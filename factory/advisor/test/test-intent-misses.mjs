@@ -31,8 +31,43 @@ const scenarios = async (dir) => {
   // guard: a claim that someone else is cheaper is not a discount request (cp11 #788 turned PASS -> FAIL on a looser cue)
   const g = engine.respond(initialState(), 'AI can do this cheaper now').reply;
   check('#788 "AI can do this cheaper now" is not a discount request', !g.intents.includes('price.discount'), g.band + ':' + g.intents.join('+'));
+  // job C3: golden turns from the stress set (test/stress/questions.json), one block per cause of the stress report, each seen red
+  // before its fix. A turn goes through the card's own order (flow.route, then flow.scripted or engine.respond), as the site does.
+  const adv = createAdvisor(pack);
+  const card = (lines) => {
+    let progress = { flow: 'idle', step: 0 }, chips = [...adv.flow.faq], fromScript = false, state = adv.initialState(), out;
+    for (const text of lines) {
+      if (adv.flow.route(text, progress, chips, fromScript)) {
+        const r = adv.flow.scripted(text, { ...progress });
+        state = adv.engine.observe(state, text); progress = r.progress; chips = r.quickReplies; fromScript = true;
+        out = { band: 'flow', intents: ['flow:' + r.progress.flow], text: r.text, slots: state.slots };
+      } else {
+        const r = adv.engine.respond(state, text); state = r.state; chips = r.reply.choices; fromScript = false; progress = { flow: 'idle', step: 0 };
+        out = { ...r.reply, slots: state.slots };
+      }
+    }
+    return out;
+  };
+  for (const [cause, id, lines, want, not] of C3) {
+    const r = card(lines);
+    const got = r.band + ':' + (r.intents ?? []).join('+') + ' ' + JSON.stringify(r.text).slice(0, 90);
+    if (want) check('C3 ' + cause + ' ' + id + ' ' + JSON.stringify(lines.at(-1).slice(0, 60)) + ' -> ' + want.join('|'), want.some((w) => w === '@fallback' ? r.band === 'fallback' : (r.intents ?? []).includes(w)), got);
+    if (not) check('C3 ' + cause + ' ' + id + ' ' + JSON.stringify(lines.at(-1).slice(0, 60)) + ' never says ' + not, !not.test(r.text + ' ' + JSON.stringify(r.slots)), got + ' ' + JSON.stringify(r.slots?.markets));
+  }
   return results;
 };
+// [cause in the stress report, turn id in questions.json, the visitor's lines, any of these intents is right (null: not checked),
+//  a pattern the reply and the noted slots must not match (null: none)]
+const TAMPA = "I've been a licensed agent in the Tampa Bay area for about eleven years and for most of that time my business came from referrals and open houses. ";
+const C3 = [
+  ['J', 'agent-wants-site-13', ['what would a single agent website cost per month'], null, /^(?:To repeat: )?Yes\b/],
+  ['J', 'compares-luxury-presence-27', ['I pay LP 1500 a month, is yours more'], null, /^(?:To repeat: )?Yes\b/],
+  ['J', 'price.monthly asked as itself', ['is that a monthly price'], ['price.monthly'], /^(?:To repeat: )?Yes\b/],
+  ['K', 'very-long-text-01', [TAMPA + 'So my question is simple: what does one dedicated caller cost per month?'], null, /Bay Area, CA/],
+  ['K', 'very-long-text-07', [TAMPA + 'What CRM do you work with? We use Follow Up Boss.'], ['crm.integrate', 'slot.crm', 'crm.tools'], /Bay Area, CA/],
+  ['K', 'Tampa Bay is kept as Tampa Bay, FL', ["we're in the tampa bay area"], null, /Bay Area, CA/],
+  ['K', 'the San Francisco Bay Area stays', ['we work the bay area'], ['slot.market', 'mkt.state'], null],
+];
 const MUTANTS = [
   { name: 'cues ignored', patches: [{ file: 'matcher.mjs', from: 'if (re.test(lower)) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);', to: 'if (false) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);' }],
     expect: [/#519/, /#560/, /#741/, /#789/, /#792/, /#859/, /#885/] },
