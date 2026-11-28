@@ -273,7 +273,7 @@ const MUTANTS = [
   { name: 'C3: the given-name rule removed', patches: [P('redact.mjs', 't = t.replace(GIVEN_NAME, (m, intro) => intro + "[name]");', '')], expect: [/private-data-09/, /private-data-24/] },
   { name: 'C3: the introduced-name rule removed', patches: [P('redact.mjs', 't = t.replace(INTRO_NAME, (m, intro) => intro + "[name]");', '')], expect: [/private-data-10/, /collector C3/] },
   { name: 'C3: the number-words rule removed', patches: [P('redact.mjs', "t = t.replace(NUMBER_WORDS, '[digits]');", '')], expect: [/private-data-07/] },
-  { name: 'C3 review: the street-name stop list removed', patches: [P('redact.mjs', "\\s+(?:${NOT_STREET}[\\p{L}'.-]+\\s+){1,3}", "\\s+(?:[\\p{L}'.-]+\\s+){1,3}")], expect: [/10 agents by the way/, /12 callers in my place/, /3 callers to drive/] },
+  { name: 'C3 review: the street-name stop list removed', patches: [P('redact.mjs', "\\s+(?:${NOT_STREET}[\\p{L}\\p{N}'.-]+\\s+){1,3}", "\\s+(?:[\\p{L}\\p{N}'.-]+\\s+){1,3}")], expect: [/10 agents by the way/, /12 callers in my place/, /3 callers to drive/] },
   { name: 'C3 review: the introduced-name stop list removed', patches: [P('redact.mjs', "\\s+)${NOT_INTRO_NAME}${NAME_WORD}", "\\s+)${NAME_WORD}")], expect: [/I'm Interested/, /I am Looking/, /it's Monday/] },
   { name: 'C4: the date-of-birth rules removed', patches: [P('redact.mjs', "t = t.replace(DOB_KEYED, (m, intro) => intro + '[dob]');", ''), P('redact.mjs', "t = t.replace(DATE_ALONE, (m) => (birthYear(m) ? '[dob]' : m));", '')], expect: [/numeric date of birth/, /written date of birth/, /dotted date/] },
   { name: 'C4: the birth-year check on a bare date removed', patches: [P('redact.mjs', "(birthYear(m) ? '[dob]' : m)", "'[dob]'")], expect: [/C4 keeps: our office opened on June 1, 2021/] },
