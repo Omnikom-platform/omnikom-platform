@@ -704,12 +704,12 @@
     "flags": ""
    },
    "SPANISH": {
-    "$rx": "¿|ñ|\\b(?:hola|cuánto|cuanto|necesito|hablan|quiero|español)\\b",
+    "$rx": "¿|ñ|\\b(?:hola|cuánto|cuanto|necesito|hablan|quiero|español|gracias|bonjour|merci|combien|parlez|français|francais|wie viel|kostet|sprechen|deutsch|danke|quanto|custa|vocês|português|portugues|obrigad[oa]|grazie|fiyat|nedir|merhaba)\\b|[Ѐ-ӿ֐-׿؀-ۿऀ-ॿ฀-๿぀-ヿ一-鿿가-힯]",
     "flags": "i",
     "line": 771
    },
    "ASKS_LANGUAGE": {
-    "$rx": "\\b(?:hablan|habla|hablas|español|espanol|spanish|inglés|ingles|english|idioma)\\b",
+    "$rx": "\\b(?:hablan|habla|hablas|español|espanol|spanish|inglés|ingles|english|idioma|parlez|français|francais|sprechen|deutsch|falam|português|portugues|العربية|تتحدثون)\\b",
     "flags": "i",
     "line": 772
    },

@@ -8573,6 +8573,24 @@
    "delta": 0.6
   },
   {
+   "pattern": "^(?![^]*\\b(?:web ?sites?|sites?|seo|charge\\w*|pay\\w*|price\\w*|pricing|cost\\w*|cheap\\w*|expensive|a month|per month|monthly|demos?|trials?|offer that)\\b|[^]*\\$)[^]*\\b(?:lux\\w* ?presen[cs]e|lp|agent ?fire|real ?geeks|placester|ylopo|boomtown|sierra interactive)\\b",
+   "flags": "",
+   "intent": "cmp.competitor",
+   "delta": 0.6
+  },
+  {
+   "pattern": "^(?=[^]*\\b(?:lux\\w* ?presen[cs]e|lp|agent ?fire|real ?geeks|placester|ylopo|boomtown|sierra interactive)\\b)(?=[^]*(?:\\b(?:charge\\w*|pay\\w*|price\\w*|pricing|cost\\w*|cheap\\w*|expensive|a month|per month|monthly)\\b|\\$))",
+   "flags": "",
+   "intent": "price.compare_vendors",
+   "delta": 0.6
+  },
+  {
+   "pattern": "^(?=[^]*\\b(?:lux\\w* ?presen[cs]e|lp|agent ?fire|real ?geeks|placester|ylopo|boomtown|sierra interactive)\\b)(?=[^]*(?:\\b(?:charge\\w*|pay\\w*|price\\w*|pricing|cost\\w*|cheap\\w*|expensive|a month|per month|monthly)\\b|\\$))",
+   "flags": "",
+   "intent": "svc.marketing_notincl",
+   "delta": -0.6
+  },
+  {
    "pattern": "\\b(?:web ?sites?|web ?design|web presence|idx|domains?|hosting|landing pages?|funnels?|seo|search engine optimi[sz]ation|top of google|first page|page one|google (?:ads?|business profile|my business|local services?(?: ads?)?|reviews?)|local service ads?|gbp|ppc|pay per click|paid (?:ads?|media|search|social)|ad spend|(?:facebook|instagram|meta|youtube|tiktok|zillow|linkedin) ads?|geo|aeo|answer engine|generative engine|ai search|ai answers|chatgpt answers|perplexity|videos?|videography|photos?|photography|photographers?|drone)\\b|\\b(?:a|my|new|existing|current|own|our) (?:new )?sites?\\b",
    "flags": "",
    "intent": "svc.marketing_notincl",
@@ -10217,12 +10235,12 @@
     "line": 749
    },
    "SPANISH": {
-    "$rx": "¿|ñ|\\b(?:hola|cuánto|cuanto|necesito|hablan|quiero|español)\\b",
+    "$rx": "¿|ñ|\\b(?:hola|cuánto|cuanto|necesito|hablan|quiero|español|gracias|bonjour|merci|combien|parlez|français|francais|wie viel|kostet|sprechen|deutsch|danke|quanto|custa|vocês|português|portugues|obrigad[oa]|grazie|fiyat|nedir|merhaba)\\b|[Ѐ-ӿ֐-׿؀-ۿऀ-ॿ฀-๿぀-ヿ一-鿿가-힯]",
     "flags": "i",
     "line": 771
    },
    "ASKS_LANGUAGE": {
-    "$rx": "\\b(?:hablan|habla|hablas|español|espanol|spanish|inglés|ingles|english|idioma)\\b",
+    "$rx": "\\b(?:hablan|habla|hablas|español|espanol|spanish|inglés|ingles|english|idioma|parlez|français|francais|sprechen|deutsch|falam|português|portugues|العربية|تتحدثون)\\b",
     "flags": "i",
     "line": 772
    },

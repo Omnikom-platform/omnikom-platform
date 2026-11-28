@@ -55,13 +55,14 @@ const scenarios = async (dir) => {
       : k.startsWith('@clarify:') ? r.band === 'clarify' && (r.pending ?? []).includes(k.slice(9)) : (r.intents ?? []).includes(k);
     return (expect.allOf ?? []).every(has) && (!(expect.anyOf ?? []).length || expect.anyOf.some(has)) && (expect.each ?? []).every((g) => g.some(has));
   };
-  for (const [cause, id, lines, want, not] of C3) {
+  for (const [cause, id, lines, want, not, must] of C3) {
     if (!lines) {
       const t = stress.find((x) => x.id === id);
       if (!t) { check('C3 ' + cause + ' ' + id + ' is a turn of the stress set', false, 'no such turn'); continue; }
       const r = card([...t.history, t.text]);
       check('C3 ' + cause + ' ' + id + ' ' + JSON.stringify(t.text.slice(0, 60)) + ' -> ' + JSON.stringify(t.expect), meets(t.expect, r),
         r.band + ':' + (r.intents ?? []).join('+') + (r.pending ? ' (' + r.pending.join(',') + ')' : ''));
+      if (must) check('C3 ' + cause + ' ' + id + ' says ' + must, must.test(r.text), JSON.stringify(r.text).slice(0, 120));
       continue;
     }
     const r = card(lines);
@@ -88,6 +89,10 @@ const C3 = [
 for (let n = 1; n <= 28; n++) if (n !== 25) C3.push(['A', 'agent-wants-site-' + String(n).padStart(2, '0')]);
 for (let n = 1; n <= 29; n++) C3.push(['A', 'seo-google-ai-' + String(n).padStart(2, '0')]);
 for (const id of ['compares-luxury-presence-08', 'compares-luxury-presence-18', 'two-questions-in-one-29', 'very-long-text-23', 'multi-turn-49']) C3.push(['A', id]);
+// cause G: a line in another language or script gets the "US markets, in English" line, not "I'm not sure I understood"
+for (let n = 7; n <= 22; n++) C3.push(['G', 'non-english-' + String(n).padStart(2, '0'), null, null, null, /US real estate markets, in English/]);
+// cause B: a named competitor gets the comparison answer (cmp.competitor, price.compare_vendors), not a guess
+for (const n of ['03', '05', '06', '07', '08', '11', '13', '15', '16', '18', '20', '21', '26', '27']) C3.push(['B', 'compares-luxury-presence-' + n]);
 const MUTANTS = [
   { name: 'cues ignored', patches: [{ file: 'matcher.mjs', from: 'if (re.test(lower)) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);', to: 'if (false) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);' }],
     expect: [/#519/, /#560/, /#741/, /#789/, /#792/, /#859/, /#885/] },
