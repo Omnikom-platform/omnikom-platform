@@ -72,8 +72,10 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots, privateKind
 
     respond(prev, rawMessage) {
       const out = this.respondTo(prev, rawMessage);
-      if (out.reply.band === "answer" || !SPANISH.test(rawMessage)) return this.abstaining(out);
-      return this.inSpanish(prev, rawMessage);
+      if (I.pii && out.reply.intents[0] === I.pii) return out;
+      // a line written in another language gets the language line, even when a word of it matched an English answer (job C4)
+      if (inForeignLanguage(rawMessage) || (out.reply.band !== "answer" && SPANISH.test(rawMessage))) return this.inSpanish(prev, rawMessage);
+      return this.abstaining(out);
     }
 
     /** A reply that only says "not published" abstains: band "abstain", its words unchanged (head 2026-11-26 23:56, cp11 #873). */
@@ -83,7 +85,8 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots, privateKind
       return { ...out, reply: { ...out.reply, band: "abstain" } };
     }
 
-    /** A message in Spanish we could not answer: the site works with US markets in English (head CP4 H13). */
+    /** A message in another language: the site works with US markets in English (head CP4 H13). Job C4: this is the answer to such
+     *  a line, not a fallback, since it tells the visitor what we can do and where to write; asking about a language adds the hand-off. */
     inSpanish(
       prev,
       rawMessage,
@@ -91,15 +94,9 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots, privateKind
       const message = rawMessage.replace(R.i01, " ").trim().slice(0, T.clip);
       const state = { ...prev, turns: prev.turns + 1, asked: [...prev.asked] };
       const intent = this.must(I.language);
-      if (ASKS_LANGUAGE.test(message)) {
-        const out = this.finish(state, [intent], "answer", message);
-        return {
-          state: out.state,
-          reply: { ...out.reply, showContactLink: true, handoff: this.handoffFor(out.state, intent) },
-        };
-      }
-      // we cannot read the question itself, so this stays a fallback: the language line and the link
-      return this.fallback(state, message, this.render(intent, state));
+      const out = this.finish(state, [intent], "answer", message);
+      const handoff = ASKS_LANGUAGE.test(message) ? this.handoffFor(out.state, intent) : undefined;
+      return { state: out.state, reply: { ...out.reply, showContactLink: true, ...(handoff ? { handoff } : {}) } };
     }
 
     respondTo(prev, rawMessage) {
@@ -732,6 +729,13 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots, privateKind
   /** Spanish (head CP4 H13): an inverted question mark, an ñ, or a few common words. */
   const SPANISH = R.SPANISH;
   const ASKS_LANGUAGE = R.ASKS_LANGUAGE;
+
+  /** Job C4: more words (or runs of another script) from the pack's list of other languages than common English words. */
+  function inForeignLanguage(text) {
+    if (!I.language || !R.FOREIGN || !R.ENGLISH) return false;
+    const foreign = (text.match(R.FOREIGN) ?? []).length;
+    return foreign > 0 && foreign > (text.match(R.ENGLISH) ?? []).length;
+  }
 
   const PRICE_WORD = R.PRICE_WORD;
   const PRICE_FILLER =
