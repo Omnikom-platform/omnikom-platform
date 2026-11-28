@@ -43,15 +43,27 @@ export function createRouting(R, RT, script) {
     }
   }
 
+  /** The script's own reply to a line it cannot read at the start: its menu of topics. */
+  let menu;
+  const NO_FLOW = { flow: "idle", step: 0 };
+  /** Job C4: at the start the script takes a line only when it reads it; a line that would only get the menu back ("I want to
+   *  know what is included", "let me talk to a real person") goes to the engine, which answers it. */
+  function scriptReads(t, progress) {
+    if (progress.flow !== "idle") return true;
+    menu ??= script.getScriptedReply("", NO_FLOW).text;
+    const r = script.getScriptedReply(t, progress);
+    return r.progress.flow !== "idle" || r.text !== menu;
+  }
+
   /** True when typed text goes to the scripted team planning; false sends it to the engine. */
   function shouldUseEnquiryScript(text, progress) {
     const t = text.trim();
     if (isSiteQuestion(t) || NOT_PLANNING.test(t)) return false;
-    if (PERSON.test(t)) return true;
+    if (PERSON.test(t)) return scriptReads(t, progress);
     if (progress.flow !== "idle") return flowAccepts(t, progress);
     if (enquiryChoices.includes(t)) return true;
     if (BUY_NOW.test(t)) return false;
-    return PLANNING.test(t);
+    return PLANNING.test(t) && scriptReads(t, progress);
   }
 
   /** The card's router: a chip the script offered goes back to the script; everything else as shouldUseEnquiryScript decides. */
