@@ -25,9 +25,21 @@ export const MOVES = [
 // A reply text changed here quotes the live omnikom.io page it now matches, with the date it was read.
 export const C3 = {
   // [intent, exact text inside that intent's one cue pattern, replacement, why]
-  cueEdits: [],
+  cueEdits: [
+    ['svc.marketing', '|seo|google ads?|ppc|landing pages?|branding|logos?|brochures?|videos?)', '|branding|logos?|brochures?)',
+      'cause A: SEO, Google ads, PPC, landing pages and video sent a visitor to the marketing service, whose own page says "Paid media, ad spend, advanced video, photography, new websites, large-scale SEO ... are not automatically included"'],
+  ],
   // [pattern, flags, intent, score added, why]
-  cues: [],
+  cues: [
+    [String.raw`\b(?:web ?sites?|web ?design|web presence|idx|domains?|hosting|landing pages?|funnels?|seo|search engine optimi[sz]ation|top of google|first page|page one|google (?:ads?|business profile|my business|local services?(?: ads?)?|reviews?)|local service ads?|gbp|ppc|pay per click|paid (?:ads?|media|search|social)|ad spend|(?:facebook|instagram|meta|youtube|tiktok|zillow|linkedin) ads?|geo|aeo|answer engine|generative engine|ai search|ai answers|chatgpt answers|perplexity|videos?|videography|photos?|photography|photographers?|drone)\b|\b(?:a|my|new|existing|current|own|our) (?:new )?sites?\b`, '', 'svc.marketing_notincl', 0.6,
+      'cause A (agent-wants-site, seo-google-ai): a website, IDX, hosting, SEO, ads, Google Business Profile, AI search, video or photos is what svc.marketing_notincl answers'],
+    [String.raw`\b(?:your|this|omnikom'?s|the omnikom) (?:web ?)?site\b`, '', 'svc.marketing_notincl', -0.6,
+      'cause A: a question about this site itself is not a request for a website'],
+    [String.raw`^(?![^]*\b(?:pages?|links?|faq|read more|learn more|more info\w*|site ?map)\b)(?=[^]*\b(?:web ?sites?|sites?)\b)`, '', 'meta.pages', -0.4,
+      'cause A: "website" alone picked the page list ("website pages"); without a page or link word it is a website request'],
+    [String.raw`\b(?:ai search|ai answers|chatgpt answers|answer engine|generative engine|perplexity|show up in|appear in|found by|rank in)\b`, '', 'chat.llm', -0.4,
+      'cause A: AI search for a business is not a question about this chat'],
+  ],
   // [intent, [phrasings added], why]
   phrasings: [],
   // [intent, the variant text now, the variant text after, source]
@@ -37,7 +49,10 @@ export const C3 = {
       'cause J (agent-wants-site-13, compares-luxury-presence-27): the opening "Yes." read as a yes to a website price and to "is yours more"; the rest is unchanged (omnikom.io home, "From $1,299/Mo", read 2026-11-28)'],
   ],
   // [file of pack.rx, pattern id, exact text inside its source, replacement, why]
-  rx: [],
+  rx: [
+    ['routing', 'NOT_PLANNING', '|customer of)', '|customer of|web ?sites?|sites?|web presence|seo|idx|domains?|landing pages?)',
+      'cause A (agent-wants-site-01, -05, -16, -24): "I need a website" went into the enquiry steps; it is a question the website answer handles'],
+  ],
   // [pattern file of pack.rx, new pattern id, source, flags, why]: patterns the engine reads only when the pack has them
   rxAdd: [],
   // [list under pack.slots, row added, why]
