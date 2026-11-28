@@ -39,7 +39,7 @@ Industry packs may add at most 2 topics, written down in their contract pack wit
 - Wording of any page, city or area page, FAQ or blog, or "a few lines in your own words".
 - Features from the old site: listings, IDX, home search, calculators. They are cut. Content reaches the site
   through the platform's content contract, and leads go to the Omnikom CRM.
-- Design, layout, page list, SEO, or anything the 547-rule checker or the 13 launch gates cover. A failing rule is our fix,
+- Design, layout, page list, SEO, or anything the 550-rule checker or the 13 launch gates cover. A failing rule is our fix,
   never a "client decision".
 - Anything we can find in a public source.
 
@@ -62,6 +62,6 @@ Industry packs may add at most 2 topics, written down in their contract pack wit
 
 ## 5. Before anything reaches a client (lead's checklist)
 1. Every question is in the catalogue. The count is 12 or fewer. Every question has a `Why we ask` line. No Q-ids or markers (the renderer fails the build if one is left).
-2. The preview shows no internal notes and no cut features. The 13 gates pass, and every high cause in the 547-rule checker passes.
+2. The preview shows no internal notes and no cut features. The 13 gates pass, and every high cause in the 550-rule checker passes.
 3. The sheet and email are checked against DECISIONS 13-17 and the V2 offer.
 4. The owner reads the sheet, the email and the live link, and says yes. Only then does it go out.

@@ -7,6 +7,10 @@
 // The ledger (AB-17, lib-ledger.mjs): LEDGER.md and ledger.json beside them, one row for every rule of the checklist: FAIL (WARN for a W rule) or WARN
 // from the program's findings, NOT CHECKED "SKIP: <why>" for a SKIP, PASS with the program's evidence, and NOT CHECKED "no program check" for a rule the
 // program does not have. The LEDGER line is printed before the CHECKER line. A broken checklist is exit 3.
+// A local business (VE-4): when the run's profile ({pewp}/approved/business.json, else {pewp}/business.json) has a local kind (LOCAL_KIND) and names a place, three
+// more rules judge the pages' JSON-LD: LOC-005 no LocalBusiness-family node (the type the kind names is said), LOC-006 a local node with no address (PostalAddress with a
+// locality and a region), LOC-007 a Person with no sameAs (a person of the business; no Person at all is no finding). They join the program's rules (rulesRun counts them).
+// A site not known to be local gets none of them, and its ledger rows say so.
 // It never says the whole checklist was checked: the rules the program has are a part of the checklist, and the rest is not checked in a live audit.
 // Exit 0: last line CHECKER: <c> causes from <f> findings, <rulesRun> of <rulesInChecklist> rules checked by program. Exit 3 (BLOCKED, nothing written, an older causes.json stays):
 // no snapshot, the rule program is not there or throws, no checklist index. Exit 2: usage.
@@ -26,6 +30,69 @@ const DEFECT = new Set(["FAIL", "WARN"]);
 // the head's table: the program's severity word to the word causes.json and the report use
 const SEVERITY = { P0: "critical", P1: "high", P2: "medium", W: "low" };
 const ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
+
+// ---- VE-4: a local business and its schema ----
+// The profile kind (intake's KIND_BY_TYPE, the other way round) to the schema.org type a business of that kind names. Every value is LocalBusiness or one of its
+// subtypes in rules/schema-subtypes.json (the test checks it). "local" is decided here and only here: a kind in this table AND at least one named place in locations[].
+const LOCAL_KIND = { "real-estate-agent": "RealEstateAgent", plumber: "Plumber", electrician: "Electrician", dentist: "Dentist", "insurance-agency": "InsuranceAgency", lawyer: "LegalService", restaurant: "Restaurant", hvac: "HVACBusiness", "roofing-contractor": "RoofingContractor", "general-contractor": "GeneralContractor", "auto-repair": "AutoRepair", "medical-practice": "MedicalBusiness", "financial-service": "FinancialService", accountant: "AccountingService", "home-services": "HomeAndConstructionBusiness", "local-service": "LocalBusiness", "professional-service": "ProfessionalService" };
+export const LOCAL_RULES = [{ id: "LOC-005", severity: "P1" }, { id: "LOC-006", severity: "P1" }, { id: "LOC-007", severity: "W" }].map((r) => ({ ...r, source: "scripts/checker-rules.mjs, checklist/search-engines.md " + r.id, notCovered: [] }));
+const LOCAL_IDS = new Set(LOCAL_RULES.map((r) => r.id));
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
+export function localFacts(pewp) {
+  const b = readJson(pewp + "/approved/business.json") || readJson(pewp + "/business.json");
+  if (!b || typeof b !== "object") return { local: false, why: "the run holds no business profile" };
+  const type = LOCAL_KIND[String(b.kind || "").trim()];
+  if (!type) return { local: false, why: "the profile's kind (" + (b.kind || "none") + ") is not a local-business kind" };
+  const places = (Array.isArray(b.locations) ? b.locations : []).filter((l) => l && typeof l === "object" && (l.name || l.address || (Array.isArray(l.serviceArea) && l.serviceArea.length)));
+  if (!places.length) return { local: false, why: "the profile names no place" };
+  return { local: true, type };
+}
+// the review and rating parts of a node hold other people's names: a Person there is a reviewer, not a person of the business
+const OTHERS = new Set(["review", "reviews", "author", "aggregateRating", "reviewRating", "comment"]);
+const typesOf = (n) => [].concat(n["@type"] ?? []).map(String);
+const text = (v) => typeof v === "string" && v.trim().length > 0;
+// a node whose only keys are @id (and @type) points at another node: it is not an entity, the full node is judged where it stands (a reference to nothing says nothing)
+const isRef = (n) => n["@id"] !== undefined && Object.keys(n).every((k) => k === "@id" || k === "@type");
+function nodesOf(page) {
+  const out = [];
+  const walk = (n, line) => {
+    if (Array.isArray(n)) return n.forEach((x) => walk(x, line));
+    if (!n || typeof n !== "object") return;
+    if (n["@type"] !== undefined && !isRef(n)) out.push({ node: n, line });
+    for (const [k, v] of Object.entries(n)) if (!OTHERS.has(k)) walk(v, line);
+  };
+  for (const blk of page.jsonld || []) if (blk && blk.parsed) walk(blk.parsed, blk.line);
+  return out;
+}
+export function localFindings(pages, facts, subtypes) {
+  const isLocalType = (t) => t === "LocalBusiness" || subtypes.includes(t);
+  const f = (rule, page, line, what, status) => ({ rule, page, line, what, status });
+  if (!pages.length) return LOCAL_RULES.map((r) => f(r.id, undefined, undefined, "no page of the site was read", "SKIP"));
+  const out = [], all = [...pages].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)).map((p) => ({ p, nodes: nodesOf(p) }));
+  if (!all.some((x) => x.nodes.some((n) => typesOf(n.node).some(isLocalType)))) {
+    const paths = pages.map((p) => p.path).sort(), shown = paths.slice(0, 5).join(", ") + (paths.length > 5 ? " and " + (paths.length - 5) + " more" : "");
+    out.push(f("LOC-005", undefined, undefined, "The site does not tell search engines it is a local business: no page carries structured data (JSON-LD) of type " + facts.type + " or of another LocalBusiness type. Expected type: " + facts.type + ". Read " + paths.length + " page" + (paths.length === 1 ? "" : "s") + ": " + shown + ".", "FAIL"));
+  }
+  const okAddress = (a) => [].concat(a ?? []).some((x) => x && typeof x === "object" && typesOf(x).includes("PostalAddress") && text(x.addressLocality) && text(x.addressRegion));
+  for (const { p, nodes } of all) for (const { node, line } of nodes) {
+    const types = typesOf(node);
+    if (types.some(isLocalType) && !okAddress(node.address)) {
+      const given = node.areaServed !== undefined && node.areaServed !== null && node.areaServed !== "" && !(Array.isArray(node.areaServed) && !node.areaServed.length);
+      out.push(f("LOC-006", p.path, line, "The " + types.find(isLocalType) + " entry" + (text(node.name) ? " for " + node.name : "") + " has no address with a town and a state or region (PostalAddress)." + (given ? " It lists the places it serves (areaServed), but that is not an address." : ""), "FAIL"));
+    }
+    if (types.includes("Person") && ![].concat(node.sameAs ?? []).some(text)) out.push(f("LOC-007", p.path, line, "The person " + (text(node.name) ? node.name : "(no name given)") + " has no sameAs link to a profile on another site.", "WARN"));
+  }
+  return out;
+}
+function subtypesOf(skillDir) {
+  const j = readJson(path.join(skillDir, "rules", "schema-subtypes.json")) || readJson(path.join(SKILL, "rules", "schema-subtypes.json"));
+  if (!Array.isArray(j?.LocalBusiness) || !j.LocalBusiness.length) throw blocked("the schema subtype table has no LocalBusiness row (rules/schema-subtypes.json)", "restore skills/programmatic-enterprise-web-performance/rules/schema-subtypes.json");
+  return j.LocalBusiness;
+}
+async function pagesOf(snapDir, skillDir, io) {
+  const load = io.loadSite || (await import(pathToFileURL(path.join(skillDir, "..", "..", "tools", "audit", "lib", "site.mjs")).href)).loadSite;
+  return [...load(snapDir).pages.values()].filter((p) => p.status === 200);
+}
 
 class Stop extends Error { constructor(message, exit) { super(message); this.exit = exit; } }
 const blocked = (what, unblocks) => new Stop("BLOCKED: " + what + " | unblocks: " + unblocks, 3);
@@ -57,15 +124,15 @@ function checklist(skillDir) {
 
 // the ledger of a live audit: a row for every rule of the checklist, from the program's result
 const NO_PROGRAM = "no program check in tools/audit (a live audit by program judges only the measurable rules)";
-function ledgerOf(ck, list, res) {
+function ledgerOf(ck, list, res, notLocal) {
   const has = new Set(list.map((r) => r.id)), rows = [];
   for (const r of ck.rules) {
-    if (!has.has(r.id)) { rows.push({ rule: r.id, verdict: "NOT CHECKED", evidence: NO_PROGRAM }); continue; }
+    if (!has.has(r.id)) { rows.push({ rule: r.id, verdict: "NOT CHECKED", evidence: notLocal && LOCAL_IDS.has(r.id) ? "not known to be a local business (" + notLocal + "): the local schema rules were not run" : NO_PROGRAM }); continue; }
     const mine = res.findings.filter((x) => x.rule === r.id), of = (s) => mine.filter((x) => x.status === s);
     if (of("FAIL").length) rows.push({ rule: r.id, verdict: r.grade === "W" ? "WARN" : "FAIL", evidence: [...new Set(of("FAIL").map(idOf))].slice(0, 3).join("; ") });
     else if (of("WARN").length) rows.push({ rule: r.id, verdict: "WARN", evidence: [...new Set(of("WARN").map(idOf))].slice(0, 3).join("; ") });
     else if (of("SKIP").length) rows.push({ rule: r.id, verdict: "NOT CHECKED", evidence: "SKIP: " + (of("SKIP")[0].what || "the rule could not judge") });
-    else rows.push({ rule: r.id, verdict: "PASS", evidence: "tools/audit rule " + r.id + ", " + res.pages.length + " pages, exit " + res.exit + " of the program" });
+    else rows.push({ rule: r.id, verdict: "PASS", evidence: LOCAL_IDS.has(r.id) ? "checker-rules local schema rule " + r.id + ", " + res.localPages + " pages read" : "tools/audit rule " + r.id + ", " + res.pages.length + " pages, exit " + res.exit + " of the program" });
   }
   return finishLedger(ck, rows);
 }
@@ -104,9 +171,18 @@ async function produce(argv, io) {
   const out = vars.work + "/checker/.checks", lines = checklist(skillDir);
   const program = io.audit && io.listRules ? { audit: io.audit, listRules: io.listRules } : await loadProgram(skillDir);
   let causes, kept, list, res;
-  try { list = program.listRules(); res = await program.audit(snap.dir, {}); ({ causes, kept } = derive(res, list, lines.text)); }
+  const facts = localFacts(vars.pewp);
+  try {
+    list = program.listRules(); res = await program.audit(snap.dir, {});
+    if (facts.local) {
+      if (!res || !Array.isArray(res.findings)) throw new Error("its result has no findings and pages");
+      const pages = await pagesOf(snap.dir, skillDir, io);
+      list = [...list, ...LOCAL_RULES]; res = { ...res, localPages: pages.length, findings: [...res.findings, ...localFindings(pages, facts, subtypesOf(skillDir))] };
+    }
+    ({ causes, kept } = derive(res, list, lines.text));
+  }
   catch (e) { throw new Stop("BLOCKED: the rule program failed (" + e.message + ") | unblocks: node tools/audit/run.mjs --help", 3); }
-  const ledger = ledgerOf(lines.ck, list, res);
+  const ledger = ledgerOf(lines.ck, list, res, facts.local ? null : facts.why);
   const said = list.length + " of " + lines.total + " rules";
   const plan = { createdAt: new Date().toISOString(), snapshot: true, engine: { rulesRun: list.length, rulesInChecklist: lines.total, pages: res.pages.length }, slices: [], skipped: {}, families: [] };
   const md = ["This list was written by program from " + said + " of the checklist, with no model; the rest of the checklist was not checked.",

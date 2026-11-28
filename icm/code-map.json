@@ -288,7 +288,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/causes-map.mjs","owner":"seo-and-audits","exports":["mapCauses","stripMarks"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/cdp-measure.mjs","owner":"seo-and-audits","exports":["CHROME_PATH","PROFILES","launchBrowser","measurePage"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/check-stability.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/checker-rules.mjs","owner":"seo-and-audits","exports":["checkerRules"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/checker-rules.mjs","owner":"seo-and-audits","exports":["LOCAL_RULES","checkerRules","localFacts","localFindings"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/classify-business.mjs","owner":"seo-and-audits","exports":["OWNER_FIELDS","classify","industryPack"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-data.mjs","owner":"seo-and-audits","exports":["collect","fmt","parsePath","stop","walk"],"tests":[],"feature":""},

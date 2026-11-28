@@ -73,7 +73,7 @@ async function scenarios(dir) {
   try {
     let lib = null, fx = null;
     try { fx = await build(dir, base); lib = fx.lib; } catch (e) { check("the fixture builds and proof-gates.mjs loads", false, e.stack); return results; }
-    check("fixture: merge.mjs --with root-b --proof on the fixture cycle exits 0 with 547 rows", fx.merge.code === 0 && /LEDGER: 547 of 547/.test(fx.merge.out), fx.merge.code + " " + fx.merge.out.slice(-500));
+    check("fixture: merge.mjs --with root-b --proof on the fixture cycle exits 0 with 550 rows", fx.merge.code === 0 && /LEDGER: 550 of 550/.test(fx.merge.out), fx.merge.code + " " + fx.merge.out.slice(-500));
     const calls = [];
     const claude = (disagree = new Set()) => (c) => { calls.push(c); const id = (/^RULE (\S+)/m.exec(c.input) || [])[1]; return { code: 0, stdout: JSON.stringify({ type: "result", result: "I re-opened the evidence.\n" + JSON.stringify({ agree: !disagree.has(id), why: "fixture" }) }) }; };
     const io = (over = {}) => ({ claude: claude(), bgProcs: () => "Pid Name Cmd\n4242 node.exe node C:\\other\\thing.mjs\n", masterSha: (rel) => { try { return sha(fs.readFileSync(path.join(dir, path.basename(rel)))); } catch { return null; } }, shipgateDir: SG, ...over });
@@ -105,7 +105,7 @@ async function scenarios(dir) {
 
     // ---- G1, G2
     const g1 = await runG(1, (c) => { const l = ledgerOf(c); l.rows = l.rows.filter((x) => x.rule !== EX); l.noRow = [EX]; W(path.join(c.ra, ".checks/ledger.json"), l); });
-    check("G1: a ledger with 546 of 547 rows is G1 FAIL naming the rule", /^G1 FAIL/.test(g1.g(1)) && g1.g(1).includes(EX) && g1.code === 1, g1.g(1));
+    check("G1: a ledger with 549 of 550 rows is G1 FAIL naming the rule", /^G1 FAIL/.test(g1.g(1)) && g1.g(1).includes(EX) && g1.code === 1, g1.g(1));
     const g1b = await runG(1, (c) => { const l = ledgerOf(c); delete l.proof; W(path.join(c.ra, ".checks/ledger.json"), l); });
     check("G1: a ledger merge wrote without --proof is G1 FAIL", /^G1 FAIL .*--proof/.test(g1b.g(1)), g1b.g(1));
     const g2 = await runG(2, (c) => W(path.join(c.proof, "head/blocked-allowed.tsv"), "ZZZ-999\towner\n"));
@@ -187,7 +187,7 @@ const MUTANTS = [{"name":"the fixture's BLOCKED row is refused by merge --proof"
   {"name":"ALL GATES PASS never printed","patches":[{"file":"proof-gates.mjs","from":"if (all) say(\"ALL GATES PASS\");","to":"if (false) say(\"ALL GATES PASS\");"}],"expect":["^a complete cycle with --verify"]},
   {"name":"G4 runs without --verify","patches":[{"file":"proof-gates.mjs","from":"if (!argv.includes(\"--verify\")) return { ok: false","to":"if (false) return { ok: false"}],"expect":["^without --verify G4 is not run"]},
   {"name":"an unknown flag is accepted","patches":[{"file":"proof-gates.mjs","from":"if (unknown.length || !cycArg || !fs.existsSync(cycArg))","to":"if (!cycArg || !fs.existsSync(cycArg))"}],"expect":["^a missing cycle folder or an unknown flag"]},
-  {"name":"G1 ignores a missing row","patches":[{"file":"proof-gates.mjs","from":"const why = ledgerProblems(L, ck);","to":"const why = [];"}],"expect":["^G1: a ledger with 546 of 547 rows"]},
+  {"name":"G1 ignores a missing row","patches":[{"file":"proof-gates.mjs","from":"const why = ledgerProblems(L, ck);","to":"const why = [];"}],"expect":["^G1: a ledger with 549 of 550 rows"]},
   {"name":"G1 accepts a ledger without --proof","patches":[{"file":"proof-gates.mjs","from":"if (!L.proof) why.push(\"the ledger was not written by merge --proof\");","to":"if (false) why.push(\"the ledger was not written by merge --proof\");"}],"expect":["^G1: a ledger merge wrote without --proof"]},
   {"name":"G2 ignores the proof problems","patches":[{"file":"proof-gates.mjs","from":"return { ok: !!L && !problems.length,","to":"return { ok: !!L,"}],"expect":["^G2: a BLOCKED row"]},
   {"name":"G3 ignores bytes mismatches","patches":[{"file":"proof-gates.mjs","from":"if (r[il] !== r[id] && !allow.has(r[iu])) mism.add(r[iu]);","to":"if (false) mism.add(r[iu]);"}],"expect":["^G3: a bytes mismatch"]},

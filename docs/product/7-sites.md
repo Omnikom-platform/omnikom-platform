@@ -72,7 +72,7 @@ Search Console and domain.
 A built site that fails any gate does not publish. Each gate has a check watched failing and a mutant (`11-rules.md`).
 - **Factory gates, per page:** one `h1`, one `main`, title 1 to 60 characters, meta description, canonical, no placeholder
   text, every form posts to `/api/lead`, every image has alt, no skipped heading level.
-- **Audit gate:** `tools/audit/run.mjs` (the SEO and audits department) runs the measurable rules of the 547-rule checklist,
+- **Audit gate:** `tools/audit/run.mjs` (the SEO and audits department) runs the measurable rules of the 550-rule checklist,
   the design-tell rules (DSN: looping motion classes, gradient text, emoji in headings, hype words, unverifiable claims, heavy
   weight at small sizes) and PMP-001. `--force-fail heading` proves it is independent of the factory.
 - **Launch gates:** the 13 gates GT-001 to GT-013, strict for a live site, with the noindex exception for a preview.

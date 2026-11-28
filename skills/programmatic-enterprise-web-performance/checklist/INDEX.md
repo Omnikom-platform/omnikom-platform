@@ -1,4 +1,6 @@
-# Checklist index (shipgate spec 8.0.0, 547 rules)
+# Checklist index (shipgate spec 8.0.0, 550 rules)
+
+LOC-005, LOC-006 and LOC-007 (search-engines) are this skill's own rules, added 2026-11-28 (VE-4); the shipgate spec 8.0.0 holds the other 547.
 
 - accessibility: 32 rules
 - answer-engines: 14 rules
@@ -11,7 +13,7 @@
 - programmatic: 56 rules
 - refactor: 14 rules
 - resilience: 8 rules
-- search-engines: 58 rules
+- search-engines: 61 rules
 - security: 77 rules
 - targeting: 12 rules
 - testing: 11 rules

@@ -4,6 +4,7 @@
 // fixture snapshot of tools/audit/fixtures (a copy of tools/audit sits beside a copy of the skill, as in the repository); ONE runs the real report-live.mjs on the files
 // the script wrote. No network (netguard-import.mjs refuses every non-local request), no browser, no model. Mutants: a patch to a copy of the scripts folder must turn the named case red.
 import fs from "node:fs";
+import zlib from "node:zlib";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
@@ -49,6 +50,7 @@ async function scenarios(dir) {
     const repo = path.join(root, "repo"), skill = path.join(repo, "skills", "programmatic-enterprise-web-performance");
     fs.cpSync(dir, path.join(skill, "scripts"), { recursive: true });
     fs.cpSync(path.join(SKILL, "checklist"), path.join(skill, "checklist"), { recursive: true });
+    fs.mkdirSync(path.join(skill, "rules"), { recursive: true }); fs.copyFileSync(path.join(SKILL, "rules", "schema-subtypes.json"), path.join(skill, "rules", "schema-subtypes.json"));
     fs.cpSync(path.join(REPO, "tools", "audit"), path.join(repo, "tools", "audit"), { recursive: true, filter: (s) => !/[\\/](fixtures|test|proof)([\\/]|$)/.test(path.relative(path.join(REPO, "tools", "audit"), s)) });
     // a small skill of our own for the invented cases: a checklist of three kinds of line and an index that says 12 rules (AB-17: a checklist whose index
     // disagrees with its lines is BROKEN, so the 12 are real lines: the five below and seven that no invented rule uses)
@@ -149,6 +151,91 @@ async function scenarios(dir) {
     const repB = await rep(w6), mdB = rd(path.join(w6.pewp, "report.md")) || "", jsB = (rd(path.join(w6.pewp, "report.json")) || "").replace(/"writtenAt": "[^"]*"/, '"writtenAt": "W"'), old = "RULES_OLD";
     const oldWords = (() => { const m = /shipgate spec ([\d.]+), (\d+) rules/.exec(rd(path.join(SKILL, "checklist", "INDEX.md")) || ""); return m ? m[2] + " rules, shipgate spec " + m[1] : "?"; })();
     check("6: with a plan.json that has no engine key, report.md and report.json are byte for byte the engine run's with the old words (the checklist's own count) in place of the new ones", repB.code === 0 && mdB.length > 500 && mdB === md6.split(said).join(oldWords) && jsB === js6.split(said).join(oldWords) && mdB.includes("- The checklist (" + oldWords + ") found 7 root causes"), (() => { const a = jsB, b = js6.split(said).join(oldWords); let i = 0; while (i < a.length && a[i] === b[i]) i++; return repB.code + " first json difference at " + i + ": " + a.slice(Math.max(0, i - 60), i + 80) + " <> " + b.slice(Math.max(0, i - 60), i + 80); })());
+    // 8. VE-4: a local business and its schema (LOC-005 no local type, LOC-006 no address, LOC-007 a Person with no sameAs). The profile is {pewp}/approved/business.json;
+    // the pages are a SYNTHETIC snapshot (no client name or text) read by the real tools/audit/lib/site.mjs; the other rules are the invented program (nothing to say).
+    const realSite = await import(pathToFileURL(path.join(repo, "tools", "audit", "lib", "site.mjs")).href);
+    const ldPage = (blocks) => "<!doctype html><html lang=\"en\"><head><title>Example page</title>" + blocks.map((b) => "<script type=\"application/ld+json\">" + JSON.stringify(b) + "</script>").join("") + "</head><body><h1>Example</h1></body></html>";
+    const LOCAL = { name: "Example Realty Test", kind: "real-estate-agent", industry: "real-estate-agent", locations: [{ name: "Springfield, ZZ", serviceArea: ["Shelbyville, ZZ"] }] };
+    // pagesBy: { "/": [node, ...], "/about": [...] } (one JSON-LD block per page, an @graph of the nodes); profile: the object, or null for no profile
+    const mkLocal = (pagesBy, profile) => {
+      const h = host(), r = mkRun(h); fs.rmSync(path.join(r.base, "snapshots"), { recursive: true });
+      const snap = path.join(r.base, "snapshots", "2026-11-28"), recs = [];
+      for (const [p, nodes] of Object.entries(pagesBy)) {
+        const slug = p === "/" ? "home" : p.replace(/^\/|\/$/g, "").replace(/\//g, "__"), url = "https://" + h + p;
+        fs.mkdirSync(path.join(snap, "pages", slug), { recursive: true });
+        fs.writeFileSync(path.join(snap, "pages", slug, "raw.html.gz"), zlib.gzipSync(ldPage(nodes.length ? [{ "@context": "https://schema.org", "@graph": nodes }] : [])));
+        writeFile(path.join(snap, "pages", slug, "response.json"), { url, finalUrl: url, status: 200, chain: [{ url, status: 200, ttfbMs: 100 }], headers: {} });
+        recs.push({ url, slug, status: 200 });
+      }
+      writeFile(path.join(snap, "_site.json"), { url: "https://" + h + "/", finishedAt: "2026-11-28T10:00:00Z", stoppedEarly: null, pages: recs });
+      if (profile) writeFile(path.join(r.base, ".pewp", "approved", "business.json"), profile);
+      return r;
+    };
+    const goLocal = (r) => go(r, { ...invented([]), loadSite: realSite.loadSite });
+    const locOf = (r, rule) => { const cs = rj(path.join(r.out, "causes.json")) || []; return cs.filter((c) => c.rules[0] === rule); };
+    const plan8 = (r) => rj(path.join(r.out, "plan.json"));
+    const ADDR = { "@type": "PostalAddress", streetAddress: "1 Example Way", addressLocality: "Springfield", addressRegion: "ZZ", postalCode: "00000" };
+    const ORG = { "@type": "Organization", "@id": "https://x.example/#organization", name: "Example Realty Test" };
+    const LINKED = { "@type": "Person", name: "Sam Linked", sameAs: ["https://profiles.example/sam-linked"] };
+
+    // L1: a local business whose pages carry no LocalBusiness-family node
+    const rL1 = mkLocal({ "/": [ORG, LINKED], "/about": [{ "@type": "WebPage", name: "About" }] }, LOCAL), xL1 = await goLocal(rL1), l1 = locOf(rL1, "LOC-005");
+    check("L1: a known local business with no LocalBusiness-family node is ONE finding LOC-005 (high), site wide", xL1.code === 0 && l1.length === 1 && l1[0].severity === "high" && JSON.stringify(l1[0].findings) === '["LOC-005@site"]', xL1.code + " " + xL1.line + " " + JSON.stringify(l1));
+    check("L1: the finding names the expected type (RealEstateAgent) and the pages read (/ and /about)", l1.length === 1 && l1[0].problem.includes("RealEstateAgent") && l1[0].problem.includes("/about") && /2 pages/.test(l1[0].problem), JSON.stringify(l1.map((c) => c.problem)));
+    check("L1: with no local node there is nothing to judge for LOC-006, and the Person has sameAs: no LOC-006, no LOC-007", locOf(rL1, "LOC-006").length === 0 && locOf(rL1, "LOC-007").length === 0, JSON.stringify(rj(path.join(rL1.out, "causes.json"))));
+    check("L1: plan.json counts the program's 9 rules and the 3 local ones: rulesRun 12", plan8(rL1) && plan8(rL1).engine.rulesRun === 12, JSON.stringify(plan8(rL1)));
+
+    // L2: a local node with no address (areaServed given), and one whose address has a locality but no region
+    const noAddr = { "@type": "RealEstateAgent", "@id": "https://x.example/#organization", name: "Example Realty Test", url: "https://x.example/", areaServed: ["Springfield", "Shelbyville"] };
+    const rL2 = mkLocal({ "/": [noAddr, LINKED], "/about": [{ ...noAddr, areaServed: undefined, address: { "@type": "PostalAddress", addressLocality: "Springfield" } }] }, LOCAL), xL2 = await goLocal(rL2), l2 = locOf(rL2, "LOC-006");
+    check("L2: a local node with no PostalAddress (locality and region) is LOC-006 (high), one finding per page", xL2.code === 0 && l2.length === 1 && l2[0].severity === "high" && l2[0].findings.length === 2 && l2[0].findings.every((f) => /^LOC-006@\/(about\/)?#\d+$/.test(f)), xL2.line + " " + JSON.stringify(l2));
+    check("L2: when the node gives areaServed the finding says so, and it stays a finding", l2.length === 1 && /areaServed/.test(l2[0].problem) && /no address/i.test(l2[0].problem), JSON.stringify(l2.map((c) => c.problem)));
+    check("L2: a node of the family is found, so LOC-005 is not raised", locOf(rL2, "LOC-005").length === 0, JSON.stringify(rj(path.join(rL2.out, "causes.json"))));
+
+    // L3: a Person with no sameAs is a low finding naming the person; a Person with sameAs and a site with no Person are not
+    const rL3 = mkLocal({ "/": [{ ...noAddr, areaServed: undefined, address: ADDR }, { "@type": "Person", name: "Pat Unlinked", sameAs: [] }, LINKED] }, LOCAL), xL3 = await goLocal(rL3), l3 = locOf(rL3, "LOC-007");
+    check("L3: a Person with an empty sameAs is LOC-007 (low) and the text names the person; the Person with sameAs is not named", xL3.code === 0 && l3.length === 1 && l3[0].severity === "low" && l3[0].problem.includes("Pat Unlinked") && !l3[0].problem.includes("Sam Linked") && l3[0].findings.length === 1, xL3.line + " " + JSON.stringify(l3));
+    const rL3b = mkLocal({ "/": [{ ...noAddr, areaServed: undefined, address: ADDR }] }, LOCAL); await goLocal(rL3b);
+    check("L3: a local site with no Person node at all has no LOC-007", locOf(rL3b, "LOC-007").length === 0, JSON.stringify(rj(path.join(rL3b.out, "causes.json"))));
+
+    // the clean twin: a local type, a full address, a Person with sameAs
+    const rT = mkLocal({ "/": [{ ...noAddr, areaServed: undefined, address: ADDR }, LINKED], "/about": [{ "@type": "WebPage", name: "About" }] }, LOCAL), xT = await goLocal(rT);
+    check("L1-L3 twin: the clean twin has no LOC cause and causes.json is []", xT.code === 0 && (rd(path.join(rT.out, "causes.json")) || "").trim() === "[]", xT.line + " " + rd(path.join(rT.out, "causes.json")));
+
+    // R1 (VE-4 ruling 3): a node whose only keys are @id (and @type) points at another node: it is not an entity. The full nodes are judged once; a reference to nothing says nothing.
+    const full = { ...noAddr, "@id": "https://x.example/#lb", areaServed: undefined, address: ADDR }, ref = (type, id) => ({ "@type": type, "@id": id });
+    const rR1 = mkLocal({ "/": [ref("RealEstateAgent", "https://x.example/#lb"), ref("Person", "https://x.example/#p"), { "@type": "Person", "@id": "https://x.example/#q" }], "/about": [full, { ...LINKED, "@id": "https://x.example/#p" }, { ...LINKED, "@id": "https://x.example/#q" }] }, LOCAL), xR1 = await goLocal(rR1);
+    check("R1: a LocalBusiness reference and a Person reference beside the full nodes (address, sameAs) raise no LOC-005, LOC-006 or LOC-007", xR1.code === 0 && (rd(path.join(rR1.out, "causes.json")) || "").trim() === "[]", xR1.line + " " + rd(path.join(rR1.out, "causes.json")));
+    const rR2 = mkLocal({ "/": [full, ref("RealEstateAgent", "https://x.example/#ghost"), ref("Person", "https://x.example/#ghost-person")] }, LOCAL), xR2 = await goLocal(rR2);
+    check("R1: a reference that resolves to nothing raises no LOC-006 and no LOC-007", xR2.code === 0 && locOf(rR2, "LOC-006").length === 0 && locOf(rR2, "LOC-007").length === 0, xR2.line + " " + rd(path.join(rR2.out, "causes.json")));
+    const rR3 = mkLocal({ "/": [ref("RealEstateAgent", "https://x.example/#lb")] }, LOCAL), xR3 = await goLocal(rR3);
+    check("R1: a local-type reference alone is not an entity: LOC-005 is raised, LOC-006 is not", xR3.code === 0 && locOf(rR3, "LOC-005").length === 1 && locOf(rR3, "LOC-006").length === 0, xR3.line + " " + rd(path.join(rR3.out, "causes.json")));
+    const rR4 = mkLocal({ "/": [{ ...full, address: undefined }, { "@type": "Person", "@id": "https://x.example/#p", name: "Pat Unlinked" }] }, LOCAL), xR4 = await goLocal(rR4);
+    check("R1: a full node with an @id but with other keys is still judged (no address, a Person with a name and no sameAs)", xR4.code === 0 && locOf(rR4, "LOC-006").length === 1 && locOf(rR4, "LOC-007").length === 1, xR4.line + " " + rd(path.join(rR4.out, "causes.json")));
+
+    // L4: a site not known to be local gets none of the three, whatever its pages hold
+    const bare = { "/": [ORG, { "@type": "Person", name: "Pat Unlinked" }], "/about": [] };
+    const rN1 = mkLocal(bare, null), xN1 = await goLocal(rN1);
+    const rN2 = mkLocal(bare, { ...LOCAL, kind: "editorial-media", industry: "editorial-media" }), xN2 = await goLocal(rN2);
+    const rN3 = mkLocal(bare, { ...LOCAL, locations: [] }), xN3 = await goLocal(rN3);
+    const none = (r) => ["LOC-005", "LOC-006", "LOC-007"].every((x) => locOf(r, x).length === 0);
+    check("L4: no profile: none of the three, exit 0, rulesRun stays 9", xN1.code === 0 && none(rN1) && plan8(rN1).engine.rulesRun === 9, xN1.line + " " + JSON.stringify(rj(path.join(rN1.out, "causes.json"))));
+    check("L4: a profile whose kind is not a local one (editorial-media): none of the three, rulesRun 9", xN2.code === 0 && none(rN2) && plan8(rN2).engine.rulesRun === 9, xN2.line + " " + JSON.stringify(rj(path.join(rN2.out, "causes.json"))));
+    check("L4: a local kind with no place (locations is empty): not known to be local, none of the three", xN3.code === 0 && none(rN3) && plan8(rN3).engine.rulesRun === 9, xN3.line + " " + JSON.stringify(rj(path.join(rN3.out, "causes.json"))));
+
+    // L5: the checklist entries (id, plain words, the search engine's own page with the date read), the counts true, and the whole chain with the real program and the real checklist
+    const pack = rd(path.join(SKILL, "checklist", "search-engines.md")) || "", locLine = (id) => pack.split(/\r?\n/).find((l) => l.startsWith("- " + id + " ")) || "";
+    check("L5: LOC-005, LOC-006 and LOC-007 are in checklist/search-engines.md, each with the page of Google Search Central it rests on and the date read", ["LOC-005", "LOC-006", "LOC-007"].every((id) => /^- LOC-00\d (P1|W) \[/.test(locLine(id)) && /developers\.google\.com\/search\/docs\/appearance\/structured-data\//.test(locLine(id)) && /read 2026-11-28/.test(locLine(id))), ["LOC-005", "LOC-006", "LOC-007"].map(locLine).join(" | "));
+    const LL = await import(pathToFileURL(path.join(dir, "lib-ledger.mjs")).href + "?" + Math.random()), ckReal = LL.readChecklist(path.join(SKILL, "checklist"));
+    check("L5: the checklist is not BROKEN (INDEX.md total and pack counts agree with the rule lines) and holds the three ids once each", !ckReal.broken && ["LOC-005", "LOC-006", "LOC-007"].every((id) => ckReal.rules.filter((x) => x.id === id).length === 1), JSON.stringify(ckReal.problems));
+    const rE = mkLocal({ "/": [ORG], "/about": [{ "@type": "WebPage", name: "About" }] }, LOCAL), xE = await exec("checker-rules.mjs", ["https://" + path.basename(rE.base) + "/", "--cwd", rE.data]), cE = rj(path.join(rE.out, "causes.json")) || [], lastE = xE.out.trim().split(/\r?\n/).pop();
+    check("L5: the real program, the real checklist and the real script on the synthetic local site: LOC-005 is a cause that carries the checklist's own sentence, the last line counts the three more rules", xE.code === 0 && cE.some((c) => c.rules[0] === "LOC-005" && c.fix.startsWith("Meet LOC-005: ") && /RealEstateAgent|LocalBusiness/.test(c.fix) === true) && idx && lastE.endsWith(", " + (ids.size + 3) + " of " + idx[1] + " rules checked by program"), xE.out.slice(-500));
+    const ledE = rj(path.join(rE.out, "ledger.json")), rowOf = (id) => ledE && ledE.rows.find((x) => x.rule === id);
+    check("L5: the ledger has a FAIL row for LOC-005 and a PASS row for LOC-006 and LOC-007 (nothing to judge is a pass of a local site)", ledE && rowOf("LOC-005") && rowOf("LOC-005").verdict === "FAIL" && rowOf("LOC-006") && rowOf("LOC-006").verdict === "PASS" && rowOf("LOC-007") && rowOf("LOC-007").verdict === "PASS", JSON.stringify([rowOf("LOC-005"), rowOf("LOC-006"), rowOf("LOC-007")]));
+    const rE2 = mkLocal({ "/": [ORG] }, { ...LOCAL, kind: "editorial-media", industry: "editorial-media" }), xE2 = await exec("checker-rules.mjs", ["https://" + path.basename(rE2.base) + "/", "--cwd", rE2.data]), ledE2 = rj(path.join(rE2.out, "ledger.json")), r2 = (id) => ledE2 && ledE2.rows.find((x) => x.rule === id);
+    check("L4: a site not known to be local: the ledger rows of the three say NOT CHECKED and why (not known to be a local business), never PASS", ledE2 && ["LOC-005", "LOC-006", "LOC-007"].every((id) => r2(id) && r2(id).verdict === "NOT CHECKED" && /not known to be a local business/.test(r2(id).evidence)), JSON.stringify([r2("LOC-005"), r2("LOC-006"), r2("LOC-007")]));
+    const rR = mkLocal({ "/": [{ ...noAddr, areaServed: undefined, address: ADDR, review: { "@type": "Review", author: { "@type": "Person", name: "Reviewer One" } } }] }, LOCAL); await goLocal(rR);
+    check("L3: a Person under review.author is a reviewer, not a person of the business: no LOC-007 for it", locOf(rR, "LOC-007").length === 0, JSON.stringify(rj(path.join(rR.out, "causes.json"))));
   } finally { rmTmp(root); }
 
   // 7. the real pipeline.json
@@ -173,6 +260,11 @@ const MUTANTS = [
   { name: "the ids do not follow the sort", patches: [{ file: CR, from: "b.pages - a.pages", to: "a.pages - b.pages" }], expect: [/^1: the order is severity/] },
   { name: "a fix sentence does not name the rule", patches: [{ file: CR, from: '"Meet " + rule + ": " + text', to: '"Meet: " + text' }], expect: [/^1: fix names the rule/] },
   { name: "causes.json is written when the program throws", patches: [{ file: CR, from: "catch (e) { throw new Stop(\"BLOCKED: the rule program failed", to: "catch (e) { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(out + \"/causes.json\", \"[]\"); throw new Stop(\"BLOCKED: the rule program failed" }], expect: [/^4: the program throws/] },
+  { name: "VE-4 L1: a local site with no local type is not told", patches: [{ file: CR, from: "if (!all.some((x) => x.nodes.some((n) => typesOf(n.node).some(isLocalType)))) {", to: "if (false) {" }], expect: [/^L1: a known local business/] },
+  { name: "VE-4 L2: areaServed stands in for the address", patches: [{ file: CR, from: "types.some(isLocalType) && !okAddress(node.address)", to: "types.some(isLocalType) && !okAddress(node.address) && !node.areaServed" }], expect: [/^L2: a local node with no PostalAddress/] },
+  { name: "VE-4 L3: a Person with no sameAs passes", patches: [{ file: CR, from: "![].concat(node.sameAs ?? []).some(text)", to: "false" }], expect: [/^L3: a Person with an empty sameAs/] },
+  { name: "VE-4 R1: a bare reference is judged as an entity", patches: [{ file: CR, from: 'if (n["@type"] !== undefined && !isRef(n)) out.push', to: 'if (n["@type"] !== undefined) out.push' }], expect: [/^R1: a LocalBusiness reference and a Person reference/] },
+  { name: "VE-4 L4: every profile counts as local", patches: [{ file: CR, from: 'const type = LOCAL_KIND[String(b.kind || "").trim()];', to: 'const type = LOCAL_KIND[String(b.kind || "").trim()] || "LocalBusiness";' }], expect: [/^L4: a profile whose kind is not a local one/] },
   { name: "report-live prints the whole checklist's count for a program run", patches: [{ file: RL, from: "engine = checkPlan?.engine &&", to: "engine = false &&" }], expect: [/^6: with an engine in plan\.json/] },
 ];
 
