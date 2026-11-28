@@ -66,6 +66,15 @@ const scenarios = async (dir) => {
   r = R('I live at 4521 Bayshore Blvd, Tampa FL 33611'); check('redact C3: a street address becomes [address] (private-data-11)', r === 'i live at [address], tampa fl [digits]', r);
   r = R('this is too expensive, i am in Tampa and my team is 5 people'); check('redact C3: "this is" before a lower-case word, a city, and a small number stay', r === 'this is too expensive, i am in tampa and my team is 5 people', r);
   r = R('we make 2 calls at 9 and look at the pricing page'); check('redact C3: the word "at" alone is not an email', r === 'we make 2 calls at 9 and look at the pricing page', r);
+  // job C3 review: the new rules must not take real content out of a line (a team size, a plan, a word typed with a capital)
+  r = R('we have 10 agents by the way, what does it cost'); check('redact C3 review: "10 agents by the way" is a team size, not an [address]', r === 'we have 10 agents by the way, what does it cost', r);
+  r = R('i have 12 callers in my place, price?'); check('redact C3 review: "12 callers in my place" is not an [address]', r === 'i have 12 callers in my place, price?', r);
+  r = R('we need 3 callers to drive more leads'); check('redact C3 review: "3 callers to drive" is not an [address]', r === 'we need 3 callers to drive more leads', r);
+  r = R("I'm Interested in cold calling for my team"); check('redact C3 review: "I\'m Interested" (capital from dictation) is not a [name]', r === "i'm interested in cold calling for my team", r);
+  r = R('I am Looking for a caller, This is Great'); check('redact C3 review: "I am Looking", "This is Great" are not a [name]', r === 'i am looking for a caller, this is great', r);
+  r = R("hi, it's Monday and I'm Sorry to ask again"); check('redact C3 review: "it\'s Monday", "I\'m Sorry" are not a [name]', r === "hi, it's monday and i'm sorry to ask again", r);
+  r = R("I'm Dave from Phoenix, how much is it"); check('redact C3 review: "I\'m Dave from Phoenix" is still a [name]', r === "i'm [name] from phoenix, how much is it", r);
+  r = R('I live at 77 Elm Avenue in Mesa'); check('redact C3 review: a short street address is still an [address]', r === 'i live at [address] in mesa', r);
 
   // 2. who may send: off by default, the listed pack only, never under GPC
   const off = { meta: { ...OMNI.meta } }; delete off.meta.report;
@@ -209,6 +218,8 @@ const MUTANTS = [
   { name: 'C3: the given-name rule removed', patches: [P('redact.mjs', 't = t.replace(GIVEN_NAME, (m, intro) => intro + "[name]");', '')], expect: [/private-data-09/, /private-data-24/] },
   { name: 'C3: the introduced-name rule removed', patches: [P('redact.mjs', 't = t.replace(INTRO_NAME, (m, intro) => intro + "[name]");', '')], expect: [/private-data-10/, /collector C3/] },
   { name: 'C3: the number-words rule removed', patches: [P('redact.mjs', "t = t.replace(NUMBER_WORDS, '[digits]');", '')], expect: [/private-data-07/] },
+  { name: 'C3 review: the street-name stop list removed', patches: [P('redact.mjs', "\\s+(?:${NOT_STREET}[\\p{L}'.-]+\\s+){1,3}", "\\s+(?:[\\p{L}'.-]+\\s+){1,3}")], expect: [/10 agents by the way/, /12 callers in my place/, /3 callers to drive/] },
+  { name: 'C3 review: the introduced-name stop list removed', patches: [P('redact.mjs', "\\s+)${NOT_INTRO_NAME}${NAME_WORD}", "\\s+)${NAME_WORD}")], expect: [/I'm Interested/, /I am Looking/, /it's Monday/] },
   { name: 'the GPC check removed', patches: [P('policy.mjs', 'if (nav?.globalPrivacyControl === true) return false;', '')], expect: [/policy: GPC on/, /collector: GPC on/] },
   { name: '=== true changed to !== false', patches: [P('policy.mjs', 'if (m.report !== true) return false;', 'if (m.report === false) return false;')], expect: [/off by default in code/] },
   { name: 'the run-time pack list check removed', patches: [P('policy.mjs', 'if (!REPORT_PACKS.includes(m.pack)) return false;', '')], expect: [/VTV copy with report: true = no report at run time/] },
