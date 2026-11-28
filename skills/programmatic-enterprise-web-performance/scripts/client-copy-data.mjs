@@ -15,6 +15,7 @@ export const stop = (line) => { const e = new Error(line); e.isStop = true; thro
 export const fmt = (n) => (typeof n === "number" ? n.toLocaleString("en-US") : n);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const ASK = ["chatgpt", "gemini"]; // the copy's two assistants: the two ai-oneshot.mjs asks (ENGINES); an answer of any other assistant on file is never read by the copy
 const isAd = isAdName; // a paid row the map list shows: never printed as a competitor (the rule is client-copy-rules.mjs)
 const street = (a, home) => { const i = a.search(new RegExp(`,\\s*${escRe(home)}`, "i")); return (i > 0 ? a.slice(0, i) : a).trim(); };
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -303,40 +304,46 @@ export function collect(cfg) {
   put("suggest", { seeds, rows: arows }, src("auto", "seeds (length), rows (length)", `${seeds}, ${arows}`));
 
   // ---- AI assistants
+  // The copy's two assistants are the two the paste step asks (ai-oneshot.mjs ENGINES). Nothing else on file (an answer of another assistant, on file from an older run) is read, counted or printed.
   const eng = {};
-  for (const e of ["chatgpt", "perplexity", "copilot", "gemini"]) {
-    eng[e] = { status: get("ai", `summary.engines[engine=${e}].status`, "text"), questions: get("ai", `summary.engines[engine=${e}].questions`, "count"), named: get("ai", `summary.engines[engine=${e}].named`, "count") };
+  const engAll = get("ai", "summary.engines", "array").map((_, i) => ({ e: get("ai", `summary.engines[${i}].engine`, "text"), i }));
+  for (const e of ASK) {
+    const at = engAll.find((x) => x.e === e);
+    const status = at ? get("ai", `summary.engines[${at.i}].status`, "text") : "not on file";
+    if (status !== "ok") stop(`STOP: ${label(defs.ai)} has no ${e} answer with status ok (${status}); the copy needs both ${ASK.join(" and ")}`);
+    eng[e] = { status, questions: get("ai", `summary.engines[${at.i}].questions`, "count"), named: get("ai", `summary.engines[${at.i}].named`, "count") };
   }
   const aiRows = get("ai", "rows", "array").map((_, i) => {
     const status = get("ai", `rows[${i}].status`, "text");
-    const r = { engine: get("ai", `rows[${i}].engine`, "text"), status, file: get("ai", `rows[${i}].file`, "text") };
+    const r = { i, engine: get("ai", `rows[${i}].engine`, "text"), status };
+    if (!ASK.includes(r.engine)) return r;   // a row of any other assistant is not read any further
+    r.file = get("ai", `rows[${i}].file`, "text");
     if (status === "ok") { r.type = get("ai", `rows[${i}].type`, "text"); r.named = get("ai", `rows[${i}].named`, "boolean"); r.question = get("ai", `rows[${i}].question`, "text"); r.signedIn = get(aicap(r.file), "signedIn", "boolean"); }
     return r;
   });
-  for (const e of ["chatgpt", "perplexity"]) {
+  for (const e of ASK) {
     const ok = aiRows.filter((r) => r.engine === e && r.status === "ok");
     eng[e].buyer = ok.filter((r) => r.type === "buyer").length;
     eng[e].buyerNamed = ok.filter((r) => r.type === "buyer" && r.named).length;
     eng[e].brandNamed = ok.filter((r) => r.type === "brand" && r.named).length;
-    eng[e].questions_ = ok.map((r) => r.question).sort().join("|");
   }
-  const okRows = aiRows.filter((r) => r.status === "ok");
+  // the rows of the copy's two assistants: the answers count and the businesses named instead are counted here from them, never read from summary.questions or summary.competitors (those also hold any other assistant's file)
+  const okRows = aiRows.filter((r) => r.status === "ok" && ASK.includes(r.engine));
   if (!okRows.length) stop(`STOP: ${label(defs.ai)} has no rows[status=ok]`);
-  const blockedWhy = ["copilot", "gemini"].filter((e) => eng[e].status === "blocked").map((e) => get("ai", `summary.blockedEngines[engine=${e}].reason`, "text"));   // an assistant that was read has no reason
-  const aiAnswers = get("ai", "summary.questions", "count");
+  const aiAnswers = okRows.length;
   put("ai", {
-    chat: eng.chatgpt, perp: eng.perplexity, sameQuestions: eng.chatgpt.questions_ === eng.perplexity.questions_,
-    allSignedIn: okRows.every((r) => r.signedIn), blockedBySignIn: ["copilot", "gemini"].every((e) => eng[e].status === "blocked") && blockedWhy.every((x) => /sign/i.test(x)),
+    chat: eng.chatgpt, gem: eng.gemini,
+    allSignedIn: okRows.every((r) => r.signedIn),
     answers: aiAnswers,
   }, src("ai", "summary.engines[engine=chatgpt].questions/named", `${eng.chatgpt.questions}/${eng.chatgpt.named}`),
-  src("ai", "summary.engines[engine=perplexity].questions/named", `${eng.perplexity.questions}/${eng.perplexity.named}`),
-  src("ai", "rows[type=buyer].named by engine", `chatgpt ${eng.chatgpt.buyerNamed}/${eng.chatgpt.buyer}, perplexity ${eng.perplexity.buyerNamed}/${eng.perplexity.buyer}`),
-  src("ai", "summary.engines[engine=copilot|gemini].status, summary.blockedEngines[*].reason", ["copilot", "gemini"].map((e) => eng[e].status)),
-  src("ai", "summary.questions (answers from both assistants)", aiAnswers),
+  src("ai", "summary.engines[engine=gemini].questions/named", `${eng.gemini.questions}/${eng.gemini.named}`),
+  src("ai", "rows[type=buyer].named by engine", `chatgpt ${eng.chatgpt.buyerNamed}/${eng.chatgpt.buyer}, gemini ${eng.gemini.buyerNamed}/${eng.gemini.buyer}`),
+  src("ai", "rows[status=ok, engine=chatgpt|gemini] (length: answers from both assistants)", aiAnswers),
   { ...src(aicap(okRows[0].file), `signedIn, in each of the ${okRows.length} answer captures named by research/ai-answers.json rows[*].file`, `${okRows.filter((r) => r.signedIn).length} of ${okRows.length} true`, okRows.map((r) => measuredOf(aicap(r.file))).sort().filter((x, i, a) => i === 0 || i === a.length - 1).join(" to ")), file: ".pewp/captures/ai/*.json" });
-  const comps = get("ai", "summary.competitors", "array");
-  const instead = comps.slice(0, 5).map((_, i) => ({ name: get("ai", `summary.competitors[${i}].name`, "text"), count: get("ai", `summary.competitors[${i}].count`, "count") }));
-  put("aiInstead", instead, src("ai", "summary.competitors[0..4]", instead.map((x) => `${x.name} ${x.count}`)));
+  const tally = new Map();
+  for (const r of okRows) for (let k = 0; k < get("ai", `rows[${r.i}].competitorsNamed`, "array").length; k++) { const nm = get("ai", `rows[${r.i}].competitorsNamed[${k}]`, "text"); tally.set(nm, (tally.get(nm) || 0) + 1); }
+  const instead = [...tally].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 5);   // the order of import-ai.mjs count()
+  put("aiInstead", instead, src("ai", "rows[status=ok, engine=chatgpt|gemini].competitorsNamed, counted (top 5)", instead.map((x) => `${x.name} ${x.count}`)));
   const citRows = get("aicit", "rows", "array").map((_, i) => ({ engine: get("aicit", `rows[${i}].engine`, "text"), i }));
   const gRows = citRows.filter((r) => r.engine === "google-ai-overview").map((r) => ({ q: get("aicit", `rows[${r.i}].question`, "text"), share: get("aicit", `rows[${r.i}].ourNameMentionedShare.value`, "number") }));
   const gNamed = gRows.filter((r) => r.share > 0);
@@ -500,9 +507,7 @@ export function collect(cfg) {
     const gLen = (id, field) => get(id, field, "array").length;
     put("nPages", gLen("serp", "captures"), src("serp", "captures (length)", gLen("serp", "captures")));
     put("nPoints", gLen("grid", "points"), src("grid", "points (length)", gLen("grid", "points")));
-    const okEng = get("ai", "summary.engines", "array").map((_, i) => ({ e: get("ai", `summary.engines[${i}].engine`, "text"), s: get("ai", `summary.engines[${i}].status`, "text") })).filter((x) => x.s === "ok");
-    if (!["chatgpt", "perplexity"].every((e) => okEng.some((x) => x.e === e))) stop(`STOP: ${label(defs.ai)} has no summary.engines with status ok for both chatgpt and perplexity`);
-    put("aiAsked", okEng.length, src("ai", "summary.engines[status=ok] (length)", okEng.length));
+    put("aiAsked", ASK.length, src("ai", "summary.engines[engine=chatgpt|gemini].status = ok (checked above)", ASK.length));
     // the tiles: every grid point's own state, by product and city (client-copy-rules.mjs mapsTile), checked against solv
     if (n !== 3) stop(`STOP: ${label(defs.grid)} has plan.n ${n}, the tile of the copy is 3 by 3`);
     const gp = get("grid", "points", "array").map((_, i) => {
@@ -543,7 +548,7 @@ export function collect(cfg) {
     const strat = get("psi", "pages[strategy=mobile].strategy", "text");
     put("lcpStrategy", strat, src("psi", "pages[strategy=mobile].strategy", strat));
     // ---- page 4: one row per question, per assistant: named, or the businesses named instead in the order of their first mention in the answer
-    const aiR = get("ai", "rows", "array").map((_, i) => ({ i, engine: get("ai", `rows[${i}].engine`, "text"), status: get("ai", `rows[${i}].status`, "text") })).filter((r) => r.status === "ok" && (r.engine === "chatgpt" || r.engine === "perplexity"));
+    const aiR = get("ai", "rows", "array").map((_, i) => ({ i, engine: get("ai", `rows[${i}].engine`, "text"), status: get("ai", `rows[${i}].status`, "text") })).filter((r) => r.status === "ok" && ASK.includes(r.engine));
     const qs = [];
     for (const r of aiR) {
       const qt = get("ai", `rows[${r.i}].question`, "text"), named = get("ai", `rows[${r.i}].named`, "boolean");
@@ -560,8 +565,8 @@ export function collect(cfg) {
       }
       row[r.engine] = { named, instead };
     }
-    for (const x of qs) for (const e of ["chatgpt", "perplexity"]) if (!x[e]) stop(`STOP: ${label(defs.ai)} has no ok row for the question "${x.question}" on ${e}`);
-    put("aiGrid", { rows: qs }, src("ai", "rows[status=ok, engine=chatgpt|perplexity].question, .type, .named, .competitorsNamed (ordered by the first mention in captures/ai/<file>.answerText)", `${qs.length} questions`));
+    for (const x of qs) for (const e of ASK) if (!x[e]) stop(`STOP: ${label(defs.ai)} has no ok row for the question "${x.question}" on ${e}`);
+    put("aiGrid", { rows: qs }, src("ai", "rows[status=ok, engine=chatgpt|gemini].question, .type, .named, .competitorsNamed (ordered by the first mention in captures/ai/<file>.answerText)", `${qs.length} questions`));
     // ---- page 5: who Maps shows in its first three (top demand product, home city): the pack rows at position 1 to 3, never top3
     const msAt = solv.findIndex((s) => s.key === demand[0].key && s.cityName === home), msQ = qOf[msAt];
     const msIdx = gp.map((p, i) => (p.query === msQ && p.city === solv[msAt].city ? i : -1)).filter((i) => i >= 0);
@@ -575,7 +580,7 @@ export function collect(cfg) {
     put("textSerp", null, ...[["google", lg], ["bing", lb]].flatMap(([e, l]) => [src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].query`, l.query),
       ...l.first5.flatMap((o) => [src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].organic[position=${o.position}].title`, o.title), src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].organic[position=${o.position}].domain`, o.domain)])]));
     put("textRival", null, ...rivals.filter((r) => r.printFrom !== "client").map((r) => (r.printFrom === "domain" ? src("comp", `sites[domain=${r.domain}].domain`, r.domain) : src("approved", `rows[domain=${r.domain}].name`, r.name))));
-    put("textAi", null, ...qs.flatMap((x) => [src("ai", `rows[question=${x.question}].question`, x.question), ...["chatgpt", "perplexity"].flatMap((e) => x[e].instead.map((nm) => src("ai", `rows[question=${x.question}&engine=${e}].competitorsNamed[name=${nm}]`, nm)))]));
+    put("textAi", null, ...qs.flatMap((x) => [src("ai", `rows[question=${x.question}].question`, x.question), ...ASK.flatMap((e) => x[e].instead.map((nm) => src("ai", `rows[question=${x.question}&engine=${e}].competitorsNamed[name=${nm}]`, nm)))]));
     put("textMaps", null, ...ms.rows.map((r) => src("grid", `points[query=${msQ}].pack[position<=3&name=${r.name}].name`, r.name)));
     put("textPlaces", null, ...cities.map((c) => src("grid", `solv[cityName=${c}].city (the part before the comma)`, solv.find((s) => s.cityName === c).city)));
     put("textDirs", null, ...dirRows.map((r) => src("cites", `[directory=${r.directory}].directory (printed as ${r.name})`, r.directory, r.at)));

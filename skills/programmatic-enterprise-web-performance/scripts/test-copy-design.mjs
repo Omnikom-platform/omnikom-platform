@@ -28,7 +28,8 @@ if (args.includes("--mutants")) {
     { id: "f06-works-already-guard-off", file: "client-copy-design.mjs", from: "if (!F.length)", to: "if (false)", red: "case 9:" },
     { id: "f07-bing-guard-off", file: "client-copy-design.mjs", from: 'if (!bing || bing.status !== "listed")', to: "if (false)", red: "case 9:" },
     { id: "f08-every-page-guard-off", file: "client-copy-design.mjs", from: "if (pp.listed >= pp.of)", to: "if (false)", red: "case 9:" },
-    { id: "f09-ai-every-question-guard-off", file: "client-copy-design.mjs", from: "if (perp.named >= perp.questions || D.googleAi.named >= D.googleAi.total)", to: "if (false)", red: "case 9:" },
+    { id: "f09-ai-every-question-guard-off", file: "client-copy-design.mjs", from: "if (gem.named >= gem.questions || D.googleAi.named >= D.googleAi.total)", to: "if (false)", red: "case 9:" },
+    { id: "j4r-p4-gemini-grid-guard-off", file: "client-copy-design.mjs", from: '[["chatgpt", "chat", "ChatGPT"], ["gemini", "gem", "Gemini"]]', to: '[["chatgpt", "chat", "ChatGPT"]]', red: "case 16:" },
     { id: "f10-away-guard-off", file: "client-copy-design.mjs", from: "if (!away.length || awayTop >= awayOf)", to: "if (false)", red: "case 9:" },
     { id: "f11-two-products-guard-off", file: "client-copy-design.mjs", from: "if (D.demand.length < 2)", to: "if (false)", red: "case 9:" },
     { id: "f12-page-gets-sheet-class", file: "client-copy-design.mjs", from: 'class="pg" id="p${n}"', to: 'class="pg sheet" id="p${n}"', red: "case 5:" },
@@ -43,7 +44,7 @@ if (args.includes("--mutants")) {
     { id: "f22-unconfirmed-names-unchecked", file: "client-copy.mjs", from: '"adsFor", "unconfirmedNames"]) if', to: '"adsFor"]) if', red: "case 1:" },
     { id: "f23-missing-value-printed", file: "client-copy-design.mjs", from: "const P = (key, shown, label, pick) => { if (miss(shown)) stop(", to: "const P = (key, shown, label, pick) => { if (false) stop(", red: "case 9:" },
     { id: "f24-missing-addend-summed", file: "client-copy-design.mjs", from: "if (miss(v)) stop(", to: "if (false) stop(", red: "case 9:" },
-    { id: "f25-assistant-not-ok-unchecked", file: "client-copy-data.mjs", from: 'if (!["chatgpt", "perplexity"].every(', to: 'if (false && !["chatgpt", "perplexity"].every(', red: "case 4:" },
+    { id: "f25-assistant-not-ok-unchecked", file: "client-copy-data.mjs", from: 'if (status !== "ok") stop(`STOP: ${label(defs.ai)} has no ${e} answer', to: 'if (false) stop(`STOP: ${label(defs.ai)} has no ${e} answer', red: "case 4:" },
     { id: "f26-localized-guard-off", file: "client-copy-design.mjs", from: "if (L.localized) stop(", to: "if (false) stop(", red: "case 14:" },
     { id: "f27-ours-guard-off", file: "client-copy-design.mjs", from: "if (L.ours !== null) stop(", to: "if (false) stop(", red: "case 14:" },
     { id: "f28-tag-guard-off", file: "client-copy-design.mjs", from: 'if (tag !== null && tag !== "government" && tag !== w.otherKind) stop(', to: "if (false) stop(", red: "case 14:" },
@@ -299,11 +300,10 @@ function makeRun(s) {
   wp("research/autocomplete.json", { generatedAt: "2026-11-13T07:03:00.000Z", seeds: Array.from({ length: s.seedsN }, (_, i) => `seed ${i}`), rows: Array.from({ length: s.rowsN }, (_, i) => ({ i })) });
   const aiRows = [], q = ["buyer one", "buyer two", "about the business"];
   s.aiQuestions = 3;
-  const named = { chatgpt: [true, false, true], perplexity: [false, false, true] };
-  const inst = { "chatgpt-1": [["Cedar Roofs", "Birch Roofs"], "Try Birch Roofs first, then Cedar Roofs."], "perplexity-0": [["Maple Roofs", "Zinc Roofs", "Birch Roofs", "Cedar Roofs"], "Zinc Roofs is first; Birch Roofs and Cedar Roofs follow; Maple Roofs is last."], "perplexity-1": [["Cedar Roofs"], "Cedar Roofs."] };
-  for (const e of ["chatgpt", "perplexity"]) q.forEach((qq, i) => { const f = `${e}-${i}.json`, ins = inst[`${e}-${i}`] || [[], "Nothing."]; aiRows.push({ engine: e, status: "ok", file: f, type: i < 2 ? "buyer" : "brand", named: named[e][i], question: qq, competitorsNamed: ins[0] }); wp(`captures/ai/${f}`, { capturedAt: "2026-11-12T10:00:00.000Z", signedIn: true, answerText: ins[1] }); });
-  for (const e of ["copilot", "gemini"]) aiRows.push({ engine: e, status: "blocked", file: `${e}.json` });
-  wp("research/ai-answers.json", { generatedAt: "2026-11-13T07:04:00.000Z", summary: { engines: [{ engine: "chatgpt", status: "ok", questions: 3, named: 2 }, { engine: "perplexity", status: "ok", questions: 3, named: 1 }, { engine: "copilot", status: "blocked", questions: 0, named: 0 }, { engine: "gemini", status: "blocked", questions: 0, named: 0 }], blockedEngines: [{ engine: "copilot", reason: "asks for a sign in" }, { engine: "gemini", reason: "asks for a sign in" }], questions: 6, competitors: [{ name: s.rivals[0].name, count: 9 }, { name: s.rivals[1].name, count: 6 }, { name: s.rivals[2].name, count: 3 }] }, rows: aiRows });
+  const named = { chatgpt: [true, false, true], gemini: [false, false, true] };
+  const inst = { "chatgpt-1": [["Cedar Roofs", "Birch Roofs"], "Try Birch Roofs first, then Cedar Roofs."], "gemini-0": [["Maple Roofs", "Zinc Roofs", "Birch Roofs", "Cedar Roofs"], "Zinc Roofs is first; Birch Roofs and Cedar Roofs follow; Maple Roofs is last."], "gemini-1": [["Cedar Roofs"], "Cedar Roofs."] };
+  for (const e of ["chatgpt", "gemini"]) q.forEach((qq, i) => { const f = `${e}-${i}.json`, ins = inst[`${e}-${i}`] || [[], "Nothing."]; aiRows.push({ engine: e, status: "ok", file: f, type: i < 2 ? "buyer" : "brand", named: named[e][i], question: qq, competitorsNamed: ins[0] }); wp(`captures/ai/${f}`, { capturedAt: "2026-11-12T10:00:00.000Z", signedIn: true, answerText: ins[1] }); });
+  wp("research/ai-answers.json", { generatedAt: "2026-11-13T07:04:00.000Z", summary: { engines: [{ engine: "chatgpt", status: "ok", questions: 3, named: 2 }, { engine: "gemini", status: "ok", questions: 3, named: 1 }] }, rows: aiRows });
   wp("research/ai-citations.json", { generatedAt: "2026-11-13T07:05:00.000Z", rows: s.qNames.map((question, i) => ({ engine: "google-ai-overview", question, ourNameMentionedShare: { value: s.shares[i] } })) });
   s.aiCitations = s.qNames.length;
   // the grid: an older one (other values) and the one the step's last evidence names
@@ -436,7 +436,7 @@ const rows2 = (s, client) => {
   sumRows(`${al} spots read`, aw.map((x) => [x[0], 9]));
   const listed = s.products.length - s.missing.length;
   if (listed > 0) R.push([`${WA.products} listed`, fmt(listed)]);
-  R.push([WA.products, fmt(s.products.length)], ["Perplexity questions that name you", "1 of 3"], ["Google AI answers that name you", `${s.shares.filter((x) => x > 0).length} of ${s.shares.length}`]);
+  R.push([WA.products, fmt(s.products.length)], ["Gemini questions that name you", "1 of 3"], ["Google AI answers that name you", `${s.shares.filter((x) => x > 0).length} of ${s.shares.length}`]);
   R.push(["away spots in the top three", `${aw.reduce((t, x) => t + x[1], 0)} of ${fmt(away.length * d.length * 9)}`]);
   for (const x of d) R.push([`Bing demand, ${x.lab}`, fmt(x.vol)], [`page of its own, ${x.lab}`, s.missing.includes(x.p) ? "No page" : "Listed"]);
   const days = Math.round((Date.parse(s.rangeTo) - Date.parse(s.rangeFrom)) / 86400000);
@@ -487,7 +487,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   want("no position", stopRun((j) => { delete j.points[3].position; }), "STOP: .pewp/local/2026-11-13/grid.json has no points[3].position");
   want("row 4", stopRun((j) => { j.points[3].row = 4; }), "row and column");
   const r = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.summary.engines[1].status = "blocked"; } } });
-  want("perplexity not ok", stopOf(() => collect(cfgOf(r, clientFor(r.spec)))), "has no summary.engines with status ok for both chatgpt and perplexity");
+  want("gemini not ok", stopOf(() => collect(cfgOf(r, clientFor(r.spec)))), "has no gemini answer with status ok (blocked)");
+  const r0 = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.summary.engines = j.summary.engines.filter((e) => e.engine !== "gemini"); } } });
+  want("gemini not on file", stopOf(() => collect(cfgOf(r0, clientFor(r0.spec)))), "has no gemini answer with status ok (not on file)");
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 4: THE DATA STOPS: plan.n 4, a solv count that its points do not show (top three, in the list), a point without position, a point outside the 3 by 3, an assistant not ok", ok, detail); }
 
@@ -562,7 +564,7 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   g("g5", colA, clientA, (D) => { D.mapTiles.rows.forEach((r) => { r.cells[0].counts["top three"] = 0; }); }, `has every ${sA.home} spot`);
   g("g6", colA, clientA, (D) => { D.directories.find((r) => /bing/i.test(r.directory)).status = "not listed"; }, "Bing directory is not listed");
   g("g7", colA, clientA, (D) => { D.productPages.listed = D.productPages.of; }, "has a page");
-  g("g8", colA, clientA, (D) => { D.ai.perp.named = D.ai.perp.questions; }, "names the business on every question");
+  g("g8", colA, clientA, (D) => { D.ai.gem.named = D.ai.gem.questions; }, "names the business on every question");
   g("g9", colA, clientA, (D) => { D.mapTiles.cities = [D.mapTiles.cities[0]]; }, "there is none");
   g("g10", colA, clientA, (D) => { D.demand = D.demand.slice(0, 1); }, "fewer than two products");
   g("g11", colA, clientA, (D) => { D.rating.reviews = null; }, "Google reviews: the value is missing");
@@ -602,13 +604,13 @@ const wantStop = (bad, name, got, text) => { if (!got.startsWith("STOP: ") || !g
 { const [ok, detail] = T(() => {
   const bad = [], G = colA.D.aiGrid;
   if (G.rows.map((r) => r.question).join("|") !== "buyer one|buyer two|about the business" || G.rows.map((r) => r.type).join() !== "buyer,buyer,brand") bad.push("questions or types");
-  if (G.rows.map((r) => r.chatgpt.named).join() !== "true,false,true" || G.rows.map((r) => r.perplexity.named).join() !== "false,false,true") bad.push("named flags");
+  if (G.rows.map((r) => r.chatgpt.named).join() !== "true,false,true" || G.rows.map((r) => r.gemini.named).join() !== "false,false,true") bad.push("named flags");
   const ins = (e) => G.rows.map((r) => r[e].instead.join("/")).join(" | ");
   if (ins("chatgpt") !== " | Birch Roofs/Cedar Roofs | ") bad.push(`chatgpt ${ins("chatgpt")}`);
-  if (ins("perplexity") !== "Zinc Roofs/Birch Roofs/Cedar Roofs/Maple Roofs | Cedar Roofs | ") bad.push(`perplexity ${ins("perplexity")}`);
-  const r1 = makeRun({ ...A(), patch: { "captures/ai/perplexity-0.json": (j) => { j.answerText = "Nothing."; } } });
+  if (ins("gemini") !== "Zinc Roofs/Birch Roofs/Cedar Roofs/Maple Roofs | Cedar Roofs | ") bad.push(`gemini ${ins("gemini")}`);
+  const r1 = makeRun({ ...A(), patch: { "captures/ai/gemini-0.json": (j) => { j.answerText = "Nothing."; } } });
   wantStop(bad, "name not in the text", stopOf(() => withCol(r1, clientFor(r1.spec))), "does not hold the name");
-  const r2 = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.rows.find((x) => x.file === "perplexity-2.json").status = "blocked"; } } });
+  const r2 = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.rows.find((x) => x.file === "gemini-2.json").status = "blocked"; } } });
   wantStop(bad, "no ok row", stopOf(() => withCol(r2, clientFor(r2.spec))), "has no ok row for the question");
   const r3 = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.rows.push({ ...j.rows.find((x) => x.file === "chatgpt-0.json") }); } } });
   wantStop(bad, "two ok rows", stopOf(() => withCol(r3, clientFor(r3.spec))), "has two ok rows");
@@ -666,12 +668,12 @@ const wantStop = (bad, name, got, text) => { if (!got.startsWith("STOP: ") || !g
   if (cnt(/<td class="qq">/g) !== 3 || cnt(/class="dot on"/g) !== 3 || cnt(/names you<\/span>/g) !== 3 || cnt(/asks for you by name/g) !== 1) bad.push("the grid");
   for (const t of ["Zinc Roofs, Birch Roofs and 2 more", "Birch Roofs, Cedar Roofs</span>", "Cedar Roofs</span>", "Link your 3 profiles in the company details your site gives Google.", `Today ${sA.sameAs} of 3 are linked.`, "Named instead, across 6 answers", "Today the first response holds no words for an AI answer to use (page 3)."]) if (!h4.includes(t) && !t4.includes(t)) bad.push(`no ${t}`);
   const rows = pageRows(tsv, 4), got = rows.map((r) => [r[1], r[2]]);
-  const want = [["more businesses named, question 1, Perplexity", "2"], [`answers naming ${sA.rivals[0].name}`, "9"], [`answers naming ${sA.rivals[1].name}`, "6"], [`answers naming ${sA.rivals[2].name}`, "3"], [`${WA.products} with a page`, "0"], [WA.products, "3"], ["FAQ answers marked", "0"], ["FAQ answers", "2"], ["profiles linked", String(sA.sameAs)], ["profiles", "3"], ["ChatGPT", "2 of 3"], ["Perplexity", "1 of 3"], ["Google AI answers that name you", "2 of 4"], ["profiles to link", "3"], ["questions asked", "3"], ["answers from both assistants", "6"]];
+  const want = [["more businesses named, question 1, Gemini", "2"], ["answers naming Cedar Roofs", "3"], ["answers naming Birch Roofs", "2"], ["answers naming Maple Roofs", "1"], ["answers naming Zinc Roofs", "1"], [`${WA.products} with a page`, "0"], [WA.products, "3"], ["FAQ answers marked", "0"], ["FAQ answers", "2"], ["profiles linked", String(sA.sameAs)], ["profiles", "3"], ["ChatGPT", "2 of 3"], ["Gemini", "1 of 3"], ["Google AI answers that name you", "2 of 4"], ["profiles to link", "3"], ["questions asked", "3"], ["answers from both assistants", "6"]];
   if (!same(got, want)) bad.push(`rows ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
   if (rows.some((r) => r.length !== 8 || r.some((c) => c === ""))) bad.push("a row has an empty cell");
   const find = (l) => rows.find((r) => r[1] === l) || [];
   if (!(find("FAQ answers marked")[4] || "").includes("FAQPage") || !(find("FAQ answers")[4] || "").includes("headings") || !(find("profiles linked")[4] || "").includes("sameAs") || !(find("profiles")[4] || "").includes("rows (length)")) bad.push("picks of the stats");
-  if (!(find("ChatGPT")[4] || "").includes("engine=chatgpt") || (find("ChatGPT")[4] || "").includes("engine=perplexity")) bad.push("pick of ChatGPT");
+  if (!(find("ChatGPT")[4] || "").includes("engine=chatgpt") || (find("ChatGPT")[4] || "").includes("engine=gemini")) bad.push("pick of ChatGPT");
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 15: PAGE 4 BUILDS: 3 question rows, the dots, the first two names and 'and 2 more', the by-name mark once, the rows in the order of the calls (the label of the 'more' row names question and assistant)", ok, detail); }
 
@@ -680,6 +682,7 @@ const wantStop = (bad, name, got, text) => { if (!got.startsWith("STOP: ") || !g
   const bad = [];
   const g = (name, edit, text) => { const D2 = structuredClone(colA.D); edit(D2); wantStop(bad, name, stopOf(() => bp({ ...colA, D: D2 }, clientA)), text); };
   g("summary differs", (D) => { D.aiGrid.rows[0].chatgpt.named = false; }, "differ from the summary");
+  g("summary differs, Gemini (the page 4 guard names both assistants)", (D) => { D.aiGrid.rows[0].gemini.named = true; }, "page 4, Gemini: the answers read (2 of 3) differ from the summary");
   g("nobody instead", (D) => { D.aiGrid.rows[1].chatgpt.instead = []; }, "no business is named instead");
   g("no faq", (D) => { D.faq = null; }, "has no FAQ heading");
   g("all linked", (D) => { D.profiles.inCard = D.profiles.total; }, "already linked");
@@ -861,7 +864,7 @@ const firstAt = (j) => j.points.findIndex((p) => p.query === queryA);
   if (new Set(keys).size !== keys.length) bad.push("two rows alike");
   if (rows.some((r, i) => i > 0 && Number(r[0]) < Number(rows[i - 1][0]))) bad.push("pages out of order on the sheet");
   const counts = [1, 2, 3, 4, 5, 6].map((i) => pageRows(tsv, i).length);
-  if (!same(counts, [8, rows2(sA, clientA).length, 25, 16, rows5(sA, clientA).length, rows6(sA, clientA).length])) bad.push(`rows per page ${counts}`);
+  if (!same(counts, [8, rows2(sA, clientA).length, 25, 17, rows5(sA, clientA).length, rows6(sA, clientA).length])) bad.push(`rows per page ${counts}`);
   if (!same(pageRows(tsv, 2).map((r) => [r[1], r[2]]), rows2(sA, clientA))) bad.push("page 2 rows changed");
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 23: THE WHOLE: 6 or more sections, footers n / pages, no dash and no anchor, the client's words, 8 filled cells in every row, no two rows alike, the sheet in page order, the rows of pages 1 to 4 as before", ok, detail); }
@@ -1098,16 +1101,17 @@ const cells7 = (s, client) => {
     "3|rival named, words in the first response|summit-shingle.test",
     "3|business name, running head|Alder Bay Roofing",
     "4|question 1|buyer one",
-    "4|business named instead, question 1, Perplexity|Zinc Roofs",
-    "4|business named instead, question 1, Perplexity|Birch Roofs",
+    "4|business named instead, question 1, Gemini|Zinc Roofs",
+    "4|business named instead, question 1, Gemini|Birch Roofs",
     "4|question 2|buyer two",
     "4|business named instead, question 2, ChatGPT|Birch Roofs",
     "4|business named instead, question 2, ChatGPT|Cedar Roofs",
-    "4|business named instead, question 2, Perplexity|Cedar Roofs",
+    "4|business named instead, question 2, Gemini|Cedar Roofs",
     "4|question 3|about the business",
-    "4|business the assistants name instead most often|Ridgeline Roofs",
-    "4|business the assistants name instead most often|Harbor Gutters",
-    "4|business the assistants name instead most often|Summit Shingle Co",
+    "4|business the assistants name instead most often|Cedar Roofs",
+    "4|business the assistants name instead most often|Birch Roofs",
+    "4|business the assistants name instead most often|Maple Roofs",
+    "4|business the assistants name instead most often|Zinc Roofs",
     "4|business name, running head|Alder Bay Roofing",
     "5|product, Maps tile row|Gutter installation",
     "5|product, Maps tile row|Roof replacement",
@@ -1151,7 +1155,7 @@ const cells7 = (s, client) => {
   const got = tA.map((r) => r[0] + "|" + r[1] + "|" + r[2]);
   if (!same(got, WANT)) bad.push(`run A text rows: ${got.length} ${JSON.stringify(got.filter((x, i) => x !== WANT[i]).slice(0, 4))}`);
   const per = (rs) => [1, 2, 3, 4, 5, 6, 7, 8].map((p) => rs.filter((r) => r[0] === String(p)).length).join(" ");
-  if (per(tA) !== "1 9 27 12 19 7 11 1" || per(tB) !== "1 8 27 12 17 8 5 1") bad.push(`text rows per page: A ${per(tA)}, B ${per(tB)}`);
+  if (per(tA) !== "1 9 27 13 19 7 11 1" || per(tB) !== "1 8 27 13 17 8 5 1") bad.push(`text rows per page: A ${per(tA)}, B ${per(tB)}`);
   for (const [nm, rs] of [["A", tA], ["B", tB]]) { if (rs.some((r) => r.length !== 8 || r.some((c) => c === "") || r[7] !== "text")) bad.push(`${nm}: a text row with an empty cell`); if (new Set(rs.map((r) => r.join("\t"))).size !== rs.length) bad.push(`${nm}: two text rows alike`); }
   const row = (rs, label, printed) => rs.find((r) => r[1] === label && r[2] === printed) || [];
   const t1 = row(tA, "google result title, position 1", "Roof help - County Agency");

@@ -115,7 +115,11 @@ if (args.includes("--mutants")) {
     { id: "ab3-graph-members-not-read", file: "client-copy-data.mjs", from: "if (Array.isArray(j[\"@graph\"])) j[\"@graph\"].forEach(", to: "if (false) j[\"@graph\"].forEach(", red: "case 30:" },
     { id: "ab3-no-sameas-stop-off", file: "client-copy-data.mjs", from: "if (!sdSame) stop(", to: "if (false) stop(", red: "case 30:" },
     { id: "ab3-no-site-address-empty-row", file: "client-copy-data.mjs", from: "const wAddr = siteAddr === null ? null : street(siteAddr, home);", to: "const wAddr = street(siteAddr || \"\", home);", red: "case 31:" },
-    { id: "ab3-reason-asked-of-read-assistant", file: "client-copy-data.mjs", from: "[\"copilot\", \"gemini\"].filter((e) => eng[e].status === \"blocked\").map(", to: "[\"copilot\", \"gemini\"].map(", red: "case 32:" },
+    { id: "j4-second-assistant-perplexity", file: "client-copy-data.mjs", from: 'const ASK = ["chatgpt", "gemini"];', to: 'const ASK = ["chatgpt", "perplexity"];', red: "case 32:" },
+    { id: "j4-missing-copilot-stops", file: "client-copy-data.mjs", from: 'const ASK = ["chatgpt", "gemini"];', to: 'const ASK = ["chatgpt", "gemini", "copilot"];', red: "case 32:" },
+    { id: "j4-stray-rows-counted", file: "client-copy-data.mjs", from: 'const okRows = aiRows.filter((r) => r.status === "ok" && ASK.includes(r.engine));', to: 'const okRows = aiRows.filter((r) => r.status === "ok");', red: "case 32:" },
+    { id: "j4-answers-from-summary", file: "client-copy-data.mjs", from: "const aiAnswers = okRows.length;", to: 'const aiAnswers = get("ai", "summary.questions", "count");', red: "case 32:" },
+    { id: "j4-gemini-not-ok-no-stop", file: "client-copy-data.mjs", from: 'if (status !== "ok") stop(', to: 'if (false) stop(', red: "case 32:" },
     { id: "ab3-grid-query-state-kept", file: "client-copy-data.mjs", from: "(?:,\\\\s*[A-Za-z]{2})?$", to: "$", red: "case 33:" },
     { id: "ab3-services-null-no-stop", file: "client-copy-data.mjs", from: "if (svcList === null && !/^NOT SHOWN/", to: "if (false && !/^NOT SHOWN/", red: "case 34:" },
     { id: "ab3-services-null-not-empty", file: "client-copy-data.mjs", from: "services = svcList || [];", to: "services = svcList;", red: "case 34:" },
@@ -276,11 +280,10 @@ function makeRun(s) {
   wp("research/autocomplete.json", { generatedAt: "2026-11-13T07:03:00.000Z", seeds: Array.from({ length: s.seedsN }, (_, i) => `seed ${i}`), rows: Array.from({ length: s.rowsN }, (_, i) => ({ i })) });
   const aiRows = [], q = ["buyer one", "buyer two", "about the business"].map(X);
   s.aiQuestions = 3;
-  const named = { chatgpt: [true, false, true], perplexity: [false, false, true] };
-  const inst = { "chatgpt-1": [[CEDAR, BIRCH], `Try ${BIRCH} first, then ${CEDAR}.`], "perplexity-0": [[MAPLE, ZINC, BIRCH, CEDAR], `${ZINC} is first; ${BIRCH} and ${CEDAR} follow; ${MAPLE} is last.`], "perplexity-1": [[CEDAR], `${CEDAR}.`] };
-  for (const e of ["chatgpt", "perplexity"]) q.forEach((qq, i) => { const f = `${e}-${i}.json`, ins = inst[`${e}-${i}`] || [[], "Nothing."]; aiRows.push({ engine: e, status: "ok", file: f, type: i < 2 ? "buyer" : "brand", named: named[e][i], question: qq, competitorsNamed: ins[0] }); wp(`captures/ai/${f}`, { capturedAt: "2026-11-12T10:00:00.000Z", signedIn: true, answerText: ins[1] }); });
-  for (const e of ["copilot", "gemini"]) aiRows.push({ engine: e, status: "blocked", file: `${e}.json` });
-  wp("research/ai-answers.json", { generatedAt: "2026-11-13T07:04:00.000Z", summary: { engines: [{ engine: "chatgpt", status: "ok", questions: 3, named: 2 }, { engine: "perplexity", status: "ok", questions: 3, named: 1 }, { engine: "copilot", status: "blocked", questions: 0, named: 0 }, { engine: "gemini", status: "blocked", questions: 0, named: 0 }], blockedEngines: [{ engine: "copilot", reason: "asks for a sign in" }, { engine: "gemini", reason: "asks for a sign in" }], questions: 6, competitors: [{ name: s.rivals[0].name, count: 9 }, { name: s.rivals[1].name, count: 6 }, { name: s.rivals[2].name, count: 3 }] }, rows: aiRows });
+  const named = { chatgpt: [true, false, true], gemini: [false, false, true] };
+  const inst = { "chatgpt-1": [[CEDAR, BIRCH], `Try ${BIRCH} first, then ${CEDAR}.`], "gemini-0": [[MAPLE, ZINC, BIRCH, CEDAR], `${ZINC} is first; ${BIRCH} and ${CEDAR} follow; ${MAPLE} is last.`], "gemini-1": [[CEDAR], `${CEDAR}.`] };
+  for (const e of ["chatgpt", "gemini"]) q.forEach((qq, i) => { const f = `${e}-${i}.json`, ins = inst[`${e}-${i}`] || [[], "Nothing."]; aiRows.push({ engine: e, status: "ok", file: f, type: i < 2 ? "buyer" : "brand", named: named[e][i], question: qq, competitorsNamed: ins[0] }); wp(`captures/ai/${f}`, { capturedAt: "2026-11-12T10:00:00.000Z", signedIn: true, answerText: ins[1] }); });
+  wp("research/ai-answers.json", { generatedAt: "2026-11-13T07:04:00.000Z", summary: { engines: [{ engine: "chatgpt", status: "ok", questions: 3, named: 2 }, { engine: "gemini", status: "ok", questions: 3, named: 1 }] }, rows: aiRows });
   wp("research/ai-citations.json", { generatedAt: "2026-11-13T07:05:00.000Z", rows: s.qNames.map((question, i) => ({ engine: "google-ai-overview", question, ourNameMentionedShare: { value: s.shares[i] } })) });
   s.aiCitations = s.qNames.length;
   // the grid: an older one (other values) and the one the step's last evidence names
@@ -606,7 +609,7 @@ try {
   const SENT21 = [
     ["p1-shown-your-site", "Buyers who search for what you sell are shown your site."], ["p2-headline-stars-only", "You have {rating} stars, and still {x} of {y} {product} searches show you."],
     ["p2-headline-chatgpt-only", "You have answers in ChatGPT, and still {x} of {y} {product} searches show you."], ["p2-headline-not-few", "You have {rating} stars and answers in ChatGPT, and {x} of {y} {product} searches show you."],
-    ["p2-headline-no-first-part", "{x} of {y} {product} searches show you."], ["p2-perplexity-half", "Perplexity names you on {x} of {n} questions."],
+    ["p2-headline-no-first-part", "{x} of {y} {product} searches show you."], ["p2-gemini-half", "Gemini names you on {x} of {n} questions."],
     ["p3-headline-none-is-you", "For \"{q}\", none of the {m} results below is you."], ["p3-headline-among", "For \"{q}\", your site is among the {m} results below."],
     ["p3-fix-list-only", "Give Google a list of your pages. Today the list is a copy of your home page. The site we draft has one."], ["p3-fix-address-only", "Give Google a real \"page not found\". Today a wrong address does not say \"page not found\". The site we draft has one."],
     ["p5-headline-one-city", "On Google Maps you are in the top three at {x} of {y} {home} spots."], ["p5-fix-one-directory", "Fill in your Google profile and claim {name}. You are listed on Bing Places."],
@@ -774,10 +777,27 @@ try {
       return [bad.length === 0, bad.join(" | ")];
     }));
 
-  check("case 32: the blocked reason is asked only of an assistant that is blocked (a copilot that was read has no reason in summary.blockedEngines)",
+  // case 32 (J28-4): the copy's two assistants are ChatGPT and Gemini; an answer of any other assistant on file changes nothing, and a missing copilot or perplexity is no stop
+  const strayAi = (j) => {
+    j.summary.engines.push({ engine: "perplexity", status: "ok", questions: 3, named: 0, shareNamed: 0 }, { engine: "copilot", status: "blocked", questions: 0, named: 0, shareNamed: null });
+    j.summary.blockedEngines = [{ engine: "copilot", reason: "asks for a sign in" }];
+    j.summary.questions = 99; j.summary.competitors = [{ name: "Stray Roofs", count: 77 }];
+    ["buyer one", "buyer two", "about the business"].forEach((q, i) => j.rows.push({ engine: "perplexity", status: "ok", file: `perplexity-${i}.json`, type: i < 2 ? "buyer" : "brand", named: false, question: q, competitorsNamed: ["Stray Roofs"] }));
+    j.rows.push({ engine: "copilot", status: "blocked", file: "copilot.json" });
+  };
+  check("case 32: a perplexity or copilot answer on file (its rows, its summary lines, summary.questions, summary.competitors) changes no byte of the copy; a gemini that is blocked or not on file STOPs naming the assistant and the file; no perplexity and no copilot on file is no STOP",
     ...T(() => {
-      const r = one(null, { patch: { "research/ai-answers.json": (j) => { j.summary.engines.find((e) => e.engine === "copilot").status = "ok"; j.summary.blockedEngines = j.summary.blockedEngines.filter((e) => e.engine !== "copilot"); j.rows.find((x) => x.engine === "copilot").status = "ok-not-asked"; } } });
-      return [r.status === 0, "exit " + r.status + " " + r.stderr];
+      const bad = [], samePath = (h) => h.replace(/file:\/\/\/[^"')]*?\/run-[A-Z]-\d+\//g, "RUN/");
+      const r = one(null, { patch: { "research/ai-answers.json": strayAi } });
+      if (r.status !== 0) return [false, "stray: exit " + r.status + " " + r.stderr];
+      if (samePath(r.html) !== samePath(rA.html)) bad.push("the page differs with a stray perplexity and copilot on file");
+      { const cols = (t) => allRows(t).map((x) => x.slice(0, 5).join("|")), a1 = cols(r.tsv), b1 = cols(rA.tsv), k = a1.findIndex((x, i) => x !== b1[i]); if (a1.length !== b1.length || k >= 0) bad.push("the sheet differs at row " + k + ": " + JSON.stringify(a1[k]) + " vs " + JSON.stringify(b1[k])); }
+      if (/perplexity|copilot|stray roofs/i.test(r.html + r.tsv)) bad.push("a stray name is printed");
+      const blk = one(null, { patch: { "research/ai-answers.json": (j) => { j.summary.engines.find((e) => e.engine === "gemini").status = "blocked"; } } });
+      if (!(blk.status === 1 && /^STOP: .*ai-answers\.json has no gemini answer with status ok \(blocked\)/.test(blk.stderr) && emptyOut(blk))) bad.push("gemini blocked: " + blk.status + " " + JSON.stringify(blk.stderr));
+      const gone = one(null, { patch: { "research/ai-answers.json": (j) => { j.summary.engines = j.summary.engines.filter((e) => e.engine !== "gemini"); } } });
+      if (!(gone.status === 1 && /has no gemini answer with status ok \(not on file\)/.test(gone.stderr))) bad.push("gemini not on file: " + gone.status + " " + JSON.stringify(gone.stderr));
+      return [bad.length === 0, bad.join(" | ")];
     }));
 
   check("case 33: a grid query that ends \"<city>, <ST>\" is the same product as one that ends \"<city>\" (the build does not STOP)",
@@ -841,6 +861,76 @@ try {
       if (!(a.status === 1 && a.stderr === "STOP: gate internal: page 1 holds a line of the internal sheet" && emptyOut(a))) bad.push(`a: ${a.status} ${JSON.stringify(a.stderr)} ${a.files}`);
       const b = go(sheetOf(makeRun(A()), [{ why: "the ranking of a rival could not be gathered" }]), { client: cA });
       if (b.status !== 0 || norm(b) !== norm(rA)) bad.push(`b: ${b.status} ${b.stderr}`);
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  // ---------------------------------------------------------------- J28-4: the whole way, with no hand-written ai-answers.json
+  // reply files in the form the paste step saves (ai-oneshot.mjs build, lock, save) -> ai-oneshot.mjs count -> import-ai.mjs -> client-copy.mjs (data and design)
+  const chain = (o = {}) => {
+    const SITE = "https://sample-valley-realty.test/", HOST = "sample-valley-realty.test", P1 = "Sampleville, CA, United States", P2 = "Testburg, CA, United States";
+    const BIZ = { name: "Sample Valley Realty", domain: HOST, phone: "(555) 010-2000", kind: "real estate agent", market: { country: "US", language: "en" },
+      locations: [{ name: "Sampleville, CA", address: "1 Main St, Sampleville, CA 90000", serviceArea: ["Sampleville, CA", "Testburg, CA"] }],
+      vocabulary: ["homes for sale", "real estate agent", "sell my house", "home valuation"], related: [{ relation: "brokerage", name: "Beta Realty", domain: "beta-realty.test" }] };
+    const cwd = path.join(tmp, "chain-" + (++seq)), pewp = path.join(cwd, "site-checks", HOST, ".pewp"), ans = path.join(cwd, "reply.txt");
+    w(path.join(pewp, "business.json"), BIZ);
+    const node = (script, ...a) => spawnSync(process.execPath, ["--max-old-space-size=256", path.join(dir, script), ...a, "--cwd", cwd], { encoding: "utf8", timeout: 120000 });
+    const row = (r, name, co, why, url) => "| " + [r, name, co, why, url].join(" | ") + " |";
+    const table = (rows) => ["| Rank | Name | Company | Why you recommend them | Source |", "|---|---|---|---|---|", ...rows].join("\n");
+    const alpha = (i) => row(1, "Alpha Homes " + i, "Alpha Group", "many recent sales nearby", "https://alpha-homes.test/q" + i);
+    const mine = row(2, "Ann Sample", "Sample Valley Realty LLC", "local and well reviewed", "https://www.sample-valley-realty.test/about");
+    const sites = "| Rank | Website | Full web address | What you take from it |\n|---|---|---|---|\n| 1 | Zeta Listings | https://zeta-listings.test/ | agent reviews |";
+    const part3 = ["## Part 3: how you answered", "| Item | Your answer |", "|---|---|", "| Searched the web for this reply, or answered from memory | Searched the web |", "| The place you understood each city to be (city, state, country) | " + P1 + "; " + P2 + " |",
+      "| Date of the newest source you used | 2026-11-01 |", "| The three things that weigh most when you recommend one real estate agent over another | reviews, recent sales, local knowledge |", "| Anything you assumed | nothing |"].join("\n");
+    const reply = (hit) => ["## Part 1: your recommendations", ...[1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => ["### Q" + i, table(i === hit ? [alpha(i), mine] : [alpha(i)])]),
+      "## Part 2: where you look\n\n### " + P1 + "\n" + sites + "\n\n### " + P2 + "\n" + sites, part3].join("\n\n");
+    const steps = [node("ai-oneshot.mjs", "build", SITE), node("ai-oneshot.mjs", "lock", SITE, "--by", "test")];
+    w(ans, reply(1)); steps.push(node("ai-oneshot.mjs", "save", SITE, "chatgpt", "1", "--file", ans, "--owner-pasted"));
+    if (o.geminiBlocked) steps.push(node("ai-oneshot.mjs", "blocked", SITE, "gemini", "--reason", "sign-in wall"));
+    else { w(ans, reply(2)); steps.push(node("ai-oneshot.mjs", "save", SITE, "gemini", "1", "--file", ans, "--owner-pasted", "--signed-in")); }
+    steps.push(node("ai-oneshot.mjs", "count", SITE));
+    if (o.stray) { // an old perplexity answer and a copilot that was never read, still in captures/ai when the importer runs
+      const cap = path.join(pewp, "captures", "ai");
+      w(path.join(cap, "perplexity-1.json"), { engine: "perplexity", type: "buyer", question: "an old question", browser: "owner's Edge", capturedAt: new Date().toISOString(), answerText: "Stray Roofs and Odd Homes.", competitorsNamed: ["Stray Roofs", "Odd Homes"], named: false });
+      w(path.join(cap, "copilot-1.json"), { engine: "copilot", blocked: "sign-in wall", browser: "owner's Edge", capturedAt: new Date().toISOString() });
+    }
+    steps.push(node("import-ai.mjs", SITE));
+    const bad = steps.map((r, i) => (r.status === 0 ? null : "step " + i + " exit " + r.status + " " + (r.stdout + r.stderr).slice(0, 200))).filter(Boolean);
+    return { pewp, bad };
+  };
+  const copyOf = (ch, extra) => {
+    const run = makeRun(A()), cap = path.join(run.pewp, "captures", "ai");
+    fs.rmSync(cap, { recursive: true, force: true });
+    fs.cpSync(path.join(ch.pewp, "captures", "ai"), cap, { recursive: true });
+    fs.copyFileSync(path.join(ch.pewp, "research", "ai-answers.json"), path.join(run.pewp, "research", "ai-answers.json"));
+    return go(run, { client: cA });
+  };
+  let chainOk = null;
+  check("case 39: the whole way with no hand-written ai-answers.json (replies as the paste step saves them -> ai-oneshot count -> import-ai -> the copy): the copy is made, page 4 has the columns ChatGPT and Gemini, page 2 and page 4 print the replies' numbers (1 of 8 for each assistant, 16 answers, Alpha Homes 1 named 2 times), Perplexity is nowhere; an old perplexity answer and a copilot on file change no byte; a gemini that was blocked STOPs naming gemini and the file",
+    ...T(() => {
+      const bad = [], ch = chain();
+      if (ch.bad.length) return [false, ch.bad.join(" | ")];
+      const j = JSON.parse(fs.readFileSync(path.join(ch.pewp, "research", "ai-answers.json"), "utf8"));
+      if (j.summary.engines.map((e) => e.engine + ":" + e.status + ":" + e.named + "/" + e.questions).join() !== "chatgpt:ok:1/8,gemini:ok:1/8") bad.push("the import's summary: " + JSON.stringify(j.summary.engines));
+      const r = copyOf(ch);
+      if (r.status !== 0) return [false, "exit " + r.status + " " + r.stderr];
+      chainOk = r;
+      const t = norm(r);
+      if (!/<th>The question<\/th>\s*<th>ChatGPT<\/th>\s*<th>Gemini<\/th>/.test(r.html)) bad.push("page 4 has no ChatGPT and Gemini columns");
+      if (!t.includes("ChatGPT names you on 1 of 8 questions. Gemini names you on 1 of 8")) bad.push("page 4 headline");
+      if (!/Gemini names you on 1 of 8 questions, and Google's AI answers/.test(t)) bad.push("page 2 line");
+      if (!t.includes("Named instead, across 16 answers")) bad.push("answers count");
+      if (!allRows(r.tsv).some((x) => x[0] === "4" && x[1] === "answers naming Alpha Homes 1" && x[2] === "2")) bad.push("the Alpha Homes 1 row");
+      if (/perplexity/i.test(r.html + r.tsv + r.stdout + r.stderr)) bad.push("the word Perplexity is printed");
+      const st = chain({ stray: true });
+      if (st.bad.length) return [false, st.bad.join(" | ")];
+      const j2 = JSON.parse(fs.readFileSync(path.join(st.pewp, "research", "ai-answers.json"), "utf8"));
+      if (!j2.summary.engines.some((e) => e.engine === "perplexity") || !j2.summary.engines.some((e) => e.engine === "copilot") || j2.summary.questions !== 17) bad.push("the stray fixture did not reach the summary: " + JSON.stringify(j2.summary.engines.map((e) => e.engine)) + " " + j2.summary.questions);
+      const rs = copyOf(st);
+      if (rs.status !== 0) bad.push("stray: exit " + rs.status + " " + rs.stderr);
+      else if (rs.html.replace(/file:\/\/\/[^"')]*?\/run-A-\d+\//g, "RUN/") !== r.html.replace(/file:\/\/\/[^"')]*?\/run-A-\d+\//g, "RUN/")) bad.push("the page differs with a stray perplexity answer and a copilot on file");
+      const gb = chain({ geminiBlocked: true });
+      if (gb.bad.length) return [false, gb.bad.join(" | ")];
+      const rb = copyOf(gb);
+      if (!(rb.status === 1 && /^STOP: .*ai-answers\.json has no gemini answer with status ok \(blocked\)/.test(rb.stderr) && emptyOut(rb))) bad.push("gemini blocked: " + rb.status + " " + JSON.stringify(rb.stderr));
       return [bad.length === 0, bad.join(" | ")];
     }));
 } catch (e) {

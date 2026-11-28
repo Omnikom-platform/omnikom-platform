@@ -234,7 +234,7 @@ export function buildPages(ctx) {
   // =============================================================== page 2: the summary
   page = 2;
   const p2 = (() => {
-    const sv = D.serp, pp = D.productPages, T = D.mapTiles, chat = D.ai.chat, perp = D.ai.perp, topP = D.topDemand;
+    const sv = D.serp, pp = D.productPages, T = D.mapTiles, chat = D.ai.chat, gem = D.ai.gem, topP = D.topDemand;
     const F = T.rows.filter((r) => r.cells[0].counts["top three"] === r.cells[0].points); // products with every home spot in the top three, demand order
     const away = T.cities.slice(1), bing = D.directories.find((r) => /bing/i.test(r.directory));
     if (!(chat.named > 0)) stop("STOP: page 2, the headline says answers in ChatGPT: ChatGPT names the business on no question");
@@ -256,10 +256,10 @@ export function buildPages(ctx) {
     const awayOf = sum(`${andList(away)} spots read`, T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.points, "mapTiles", "query=" + c.query])));
     if (!away.length || awayTop >= awayOf) stop("STOP: page 2, away cities: there is none, or the business is in the top three at every spot");
     if (pp.listed >= pp.of) stop(`STOP: page 2, what holds you back: every ${w.product} has a page`);
-    if (perp.named >= perp.questions || D.googleAi.named >= D.googleAi.total) stop("STOP: page 2, Perplexity and Google's AI answers: one of them already names the business on every question");
+    if (gem.named >= gem.questions || D.googleAi.named >= D.googleAi.total) stop("STOP: page 2, Gemini and Google's AI answers: one of them already names the business on every question");
     const bad = [
       `Google and Bing list ${pp.listed === 0 ? "none" : "only " + P("productPages", pp.listed, `${w.products} listed`)} of your ${P("productPages", pp.of, w.products)} ${w.products}. <em>Page 3</em>`,
-      `Perplexity names you on ${P("ai", `${perp.named} of ${perp.questions}`, "Perplexity questions that name you", "summary.engines[engine=perplexity]")} questions, and Google's AI answers on ${P("googleAi", `${D.googleAi.named} of ${D.googleAi.total}`, "Google AI answers that name you")} pages. <em>Page 4</em>`,
+      `Gemini names you on ${P("ai", `${gem.named} of ${gem.questions}`, "Gemini questions that name you", "summary.engines[engine=gemini]")} questions, and Google's AI answers on ${P("googleAi", `${D.googleAi.named} of ${D.googleAi.total}`, "Google AI answers that name you")} pages. <em>Page 4</em>`,
       `In ${andList(away.map((c) => city(c, "city, away spots in the top three")))}, Google Maps puts you in its top three at ${PC(`${awayTop} of ${fmt(awayOf)}`, "away spots in the top three", "sum, see the rows of this page")} spots. <em>Page 5</em>`,
     ];
     if (D.demand.length < 2) stop("STOP: page 2, what buyers search for: fewer than two products");
@@ -337,11 +337,11 @@ export function buildPages(ctx) {
   page = 4;
   const p4 = (() => {
     const G = D.aiGrid, pr = D.profiles, pp = D.productPages;
-    for (const [e, k, E] of [["chatgpt", "chat", "ChatGPT"], ["perplexity", "perp", "Perplexity"]]) { const nm = G.rows.filter((x) => x[e].named).length; if (nm !== D.ai[k].named || G.rows.length !== D.ai[k].questions) stop(`STOP: page 4, ${E}: the answers read (${nm} of ${G.rows.length}) differ from the summary of ai-answers.json (${D.ai[k].named} of ${D.ai[k].questions})`); }
+    for (const [e, k, E] of [["chatgpt", "chat", "ChatGPT"], ["gemini", "gem", "Gemini"]]) { const nm = G.rows.filter((x) => x[e].named).length; if (nm !== D.ai[k].named || G.rows.length !== D.ai[k].questions) stop(`STOP: page 4, ${E}: the answers read (${nm} of ${G.rows.length}) differ from the summary of ai-answers.json (${D.ai[k].named} of ${D.ai[k].questions})`); }
     if (D.faq === null) stop("STOP: page 4, FAQ answers marked: the home page has no FAQ heading");
     if (!(pr.inCard < pr.total)) stop("STOP: page 4, the fix Link your profiles: every profile is already linked");
     if (!D.aiInstead.length) stop("STOP: page 4, named instead: the run lists no business the assistants name instead");
-    const chN = G.rows.filter((x) => x.chatgpt.named).length, peN = G.rows.filter((x) => x.perplexity.named).length;
+    const chN = G.rows.filter((x) => x.chatgpt.named).length, geN = G.rows.filter((x) => x.gemini.named).length;
     const cell = (x, qi, e, E) => {
       if (x[e].named) return `<td><i class="dot on"></i><span class="nm2">names you</span></td>`;
       const ns = x[e].instead;
@@ -350,17 +350,17 @@ export function buildPages(ctx) {
       const more = ns.length > 2 ? ` and ${P("aiGrid", ns.length - 2, `more businesses named, question ${qi + 1}, ${E}`)} more` : "";
       return `<td><i class="dot"></i><span class="nm2">${shown}${more}</span></td>`;
     };
-    const rows = G.rows.map((x, qi) => `<tr><td class="qq">${TX("textAi", x.question, `question ${qi + 1}`, `question=${x.question}].question`)}${x.type === "brand" ? " <u>asks for you by name</u>" : ""}</td>${cell(x, qi, "chatgpt", "ChatGPT")}${cell(x, qi, "perplexity", "Perplexity")}</tr>`).join("");
+    const rows = G.rows.map((x, qi) => `<tr><td class="qq">${TX("textAi", x.question, `question ${qi + 1}`, `question=${x.question}].question`)}${x.type === "brand" ? " <u>asks for you by name</u>" : ""}</td>${cell(x, qi, "chatgpt", "ChatGPT")}${cell(x, qi, "gemini", "Gemini")}</tr>`).join("");
     const insHtml = D.aiInstead.map((a) => `<tr><td>${TX("aiInstead", a.name, "business the assistants name instead most often", a.name)}</td><td class="r">${P("aiInstead", a.count, `answers naming ${a.name}`, `${a.name} ${a.count}`)}</td></tr>`).join("");
     const prodStat = `${P("productPages", pp.listed, `${w.products} with a page`)} of ${P("productPages", pp.of, w.products)}`;
     const faqStat = `${P("faq", D.faq.marked, "FAQ answers marked", "FAQPage")} of ${P("faq", D.faq.of, "FAQ answers", "headings")}`;
     const profStat = `${P("profiles", pr.inCard, "profiles linked", "sameAs")} of ${P("profiles", pr.total, "profiles", "rows (length)")}`;
-    const h = `ChatGPT names you on ${P("ai", `${chN} of ${G.rows.length}`, "ChatGPT", "summary.engines[engine=chatgpt]")} questions. Perplexity names you on ${P("ai", `${peN} of ${G.rows.length}`, "Perplexity", "summary.engines[engine=perplexity]")}, and Google's AI answers on ${P("googleAi", `${D.googleAi.named} of ${D.googleAi.total}`, "Google AI answers that name you")} pages.`;
+    const h = `ChatGPT names you on ${P("ai", `${chN} of ${G.rows.length}`, "ChatGPT", "summary.engines[engine=chatgpt]")} questions. Gemini names you on ${P("ai", `${geN} of ${G.rows.length}`, "Gemini", "summary.engines[engine=gemini]")}, and Google's AI answers on ${P("googleAi", `${D.googleAi.named} of ${D.googleAi.total}`, "Google AI answers that name you")} pages.`;
     const fixes = [[`Link your ${P("profiles", pr.total, "profiles to link", "rows (length)")} ${noun(pr.total, "profile", "profiles")} in the company details your site gives Google.`, `Included in the site we draft. Today ${profStat} are linked.`]];
-    return sheetPage(4, `${head("AI search \u00b7 GEO and AEO", h, `${P("aiGrid", G.rows.length, "questions asked")} questions a buyer would ask, put to ChatGPT and to Perplexity. A filled dot means the answer names you; a ring means it names other businesses.`)}<p class="sm1" style="margin-bottom:13px">GEO: being named by AI assistants. AEO: a page built to be the answer.</p>
-  <table class="grid"><tr><th>The question</th><th>ChatGPT</th><th>Perplexity</th></tr>${rows}</table>
+    return sheetPage(4, `${head("AI search \u00b7 GEO and AEO", h, `${P("aiGrid", G.rows.length, "questions asked")} questions a buyer would ask, put to ChatGPT and to Gemini. A filled dot means the answer names you; a ring means it names other businesses.`)}<p class="sm1" style="margin-bottom:13px">GEO: being named by AI assistants. AEO: a page built to be the answer.</p>
+  <table class="grid"><tr><th>The question</th><th>ChatGPT</th><th>Gemini</th></tr>${rows}</table>
   <div class="two cols2 mt">
-    <div><h3>Named instead, across ${P("ai", D.ai.answers, "answers from both assistants", "summary.questions")} answers</h3><table class="bars">${insHtml}</table></div>
+    <div><h3>Named instead, across ${P("ai", D.ai.answers, "answers from both assistants", "engine=chatgpt|gemini")} answers</h3><table class="bars">${insHtml}</table></div>
     <div><h3>Is a page built to be the answer?</h3><table class="bars"><tr><td>A page for each ${w.product}</td><td class="r state">${prodStat}</td></tr><tr><td>FAQ answers marked so Google can quote them</td><td class="r state">${faqStat}</td></tr><tr><td>Profiles linked in the company details Google reads</td><td class="r state">${profStat}</td></tr></table><p class="note">Today the first response holds no words for an AI answer to use (page 3).</p></div>
   </div>
   ${fixesOl(fixes)}`);

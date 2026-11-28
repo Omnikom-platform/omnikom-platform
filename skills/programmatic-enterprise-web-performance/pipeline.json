@@ -918,7 +918,7 @@
    "id": "ai-ask",
    "station": "assistants",
    "module": "ai",
-   "what": "ChatGPT, Perplexity and Gemini (only if signed in) are asked in the work browser, one assistant at a time: the first text and the follow-up in one chat each, at one fixed pace; a human check rings the owner and waits; every reply is saved whole and asked.json says what happened to each assistant",
+   "what": "ChatGPT and Gemini (only if signed in) are asked in the work browser (Perplexity is not asked: its terms bar a manual process), one assistant at a time: the first text and the follow-up in one chat each, at one fixed pace; a human check rings the owner and waits; every reply is saved whole and asked.json says what happened to each assistant",
    "script": "scripts/ask-assistants.mjs",
    "args": [
     "{key}",
