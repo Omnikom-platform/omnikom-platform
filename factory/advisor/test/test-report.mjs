@@ -53,6 +53,19 @@ const scenarios = async (dir) => {
   r = R('a b c', 'A'); check('redact: a one-letter name is not used', r === 'a b c', r);
   r = R('  So   MANY\n spaces '); check('redact: lower case, spaces collapsed', r === 'so many spaces', r);
   r = R('x'.repeat(300)); check('redact: cut to 200 characters', typeof r === 'string' && r.length === 200, String(r).length);
+  // job C3 (stress set, cause H): the two lines that left the browser in a report, and their neighbours
+  r = R('john dot carter at examplemail dot com'); check('redact C3: an email spelled with "dot" and "at" becomes [email] (private-data-08)', r === '[email]', r);
+  r = R('email: john.carter [at] examplemail [dot] com'); check('redact C3: an email with [at] and [dot] becomes [email] (private-data-15)', r === 'email: [email]', r);
+  r = R('this is Maria Gonzalez from Keller Williams Tampa, do you do short sale negotiation');
+  check('redact C3: a name given with "this is" becomes [name] (private-data-10)', r === 'this is [name] from keller williams tampa, do you do short sale negotiation', r);
+  r = R('my name is John Carter and I want pricing'); check('redact C3: a name given with "my name is" becomes [name] (private-data-09)', r === 'my name is [name] and i want pricing', r);
+  r = R("hi i'm Priya Raman"); check('redact C3: a name given with "i\'m" becomes [name]', r === "hi i'm [name]", r);
+  r = R('my name is priya raman'); check('redact C3: a lower-case name after "my name is" becomes [name] (private-data-24)', r === 'my name is [name]', r);
+  r = R('eight one three five five five zero one four two'); check('redact C3: a phone number in words becomes [digits] (private-data-07)', r === '[digits]', r);
+  r = R('DM me @johncarter_realtor on instagram'); check('redact C3: a social handle becomes [handle] (private-data-20)', r === 'dm me [handle] on instagram', r);
+  r = R('I live at 4521 Bayshore Blvd, Tampa FL 33611'); check('redact C3: a street address becomes [address] (private-data-11)', r === 'i live at [address], tampa fl [digits]', r);
+  r = R('this is too expensive, i am in Tampa and my team is 5 people'); check('redact C3: "this is" before a lower-case word, a city, and a small number stay', r === 'this is too expensive, i am in tampa and my team is 5 people', r);
+  r = R('we make 2 calls at 9 and look at the pricing page'); check('redact C3: the word "at" alone is not an email', r === 'we make 2 calls at 9 and look at the pricing page', r);
 
   // 2. who may send: off by default, the listed pack only, never under GPC
   const off = { meta: { ...OMNI.meta } }; delete off.meta.report;
@@ -101,6 +114,14 @@ const scenarios = async (dir) => {
     sync(() => c.observe(FALL, 'I am Dana, mail dana@x.io or call (916) 555-0142, zip 95814'));
     const s = String(sync(() => JSON.stringify(c.buildReport('Dana'))));
     check('collector: personal data in a miss is removed before it leaves the browser', s.includes('no-match') && !/dana|555|0142|95814|x\.io/i.test(s), s);
+  }
+  {
+    // job C3: the session report of private-data-08 and -10 held the spelled email and the name (no name slot on omnikom.io)
+    const { c } = session(OMNI, false);
+    sync(() => c.observe(FALL, 'john dot carter at examplemail dot com'));
+    sync(() => c.observe(FALL, 'this is Maria Gonzalez from Keller Williams Tampa, do you do short sale negotiation'));
+    const s = String(sync(() => JSON.stringify(c.buildReport())));
+    check('collector C3: a spelled email and a name given in a line are not in the report (no name passed)', s.includes('no-match') && !/john dot carter|examplemail|maria gonzalez/i.test(s), s);
   }
   {
     const { c } = session(OMNI, false);
@@ -184,6 +205,10 @@ const MUTANTS = [
   { name: 'the phone rule removed', patches: [P('redact.mjs', "t = t.replace(PHONE, (m) => (m.replace(/\\D/g, '').length >= 7 ? '[phone]' : m));", '')], expect: [/\(916\) 555-0142 becomes/] },
   { name: '5 digits changed to 6', patches: [P('redact.mjs', 'const DIGITS = /\\d{5,}/g;', 'const DIGITS = /\\d{6,}/g;')], expect: [/a ZIP/] },
   { name: 'the name rule removed', patches: [P('redact.mjs', 'if (n.length >= 2) t = t.replace(', 'if (false) t = t.replace(')], expect: [/name slot value/] },
+  { name: 'C3: the spelled email rule removed', patches: [P('redact.mjs', "t = t.replace(SPELLED_EMAIL, '[email]');", '')], expect: [/private-data-08/, /private-data-15/, /collector C3/] },
+  { name: 'C3: the given-name rule removed', patches: [P('redact.mjs', 't = t.replace(GIVEN_NAME, (m, intro) => intro + "[name]");', '')], expect: [/private-data-09/, /private-data-24/] },
+  { name: 'C3: the introduced-name rule removed', patches: [P('redact.mjs', 't = t.replace(INTRO_NAME, (m, intro) => intro + "[name]");', '')], expect: [/private-data-10/, /collector C3/] },
+  { name: 'C3: the number-words rule removed', patches: [P('redact.mjs', "t = t.replace(NUMBER_WORDS, '[digits]');", '')], expect: [/private-data-07/] },
   { name: 'the GPC check removed', patches: [P('policy.mjs', 'if (nav?.globalPrivacyControl === true) return false;', '')], expect: [/policy: GPC on/, /collector: GPC on/] },
   { name: '=== true changed to !== false', patches: [P('policy.mjs', 'if (m.report !== true) return false;', 'if (m.report === false) return false;')], expect: [/off by default in code/] },
   { name: 'the run-time pack list check removed', patches: [P('policy.mjs', 'if (!REPORT_PACKS.includes(m.pack)) return false;', '')], expect: [/VTV copy with report: true = no report at run time/] },
