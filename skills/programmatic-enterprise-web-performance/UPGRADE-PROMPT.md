@@ -51,7 +51,7 @@ or rankings; label estimates as estimates.
   guides); ideas for linkable assets.
 - Authority: our referring domains and the competitors'; the link gap (sites linking to 2+ competitors but not
   us); local citation sources; digital PR angles.
-- AI answers: ask ChatGPT, Perplexity, Gemini and Google AI Overviews the target questions. Record who is
+- AI answers: ask ChatGPT, Gemini and Google AI Overviews the target questions. Perplexity is not asked (its terms bar it). Record who is
   cited, which sources, whether we are, and what kind of source gets cited.
 `targets.json` = clusters [{ id, primaryQuery, queries[], intent, volume, difficulty, value, serpFeatures,
 winningFormat, competitorsTop3, requiredEntities[], questions[], targetPage: url | "new" }], plus
@@ -105,7 +105,7 @@ Root causes first (existing grouping), then the plan. Plain words; every term of
 ## Data sources: find, connect, never fake
 - On this machine: Ahrefs and Similarweb MCP plugins (they need `authenticate`), and the claude-in-chrome
   browser. Search Console and Bing need the owner's OAuth. CrUX and PageSpeed Insights need free API keys.
-  OpenAI, Perplexity and Gemini need API keys (or the browser).
+  OpenAI and Gemini need API keys (or the browser).
 - Before any research or measure stage, run a `doctor` script that lists each source as connected, needs auth
   (with the exact step for the user), or not available. A missing source makes that part BLOCKED, with what
   unblocks it, said in plain words. Never fill it from memory.
@@ -184,7 +184,7 @@ files sit in `proposals/vtv/.checks/` outside `scripts/`.
    result in `.pewp/doctor.json` with connected / needs auth (exact user action) / not available.
 3. No direct Google fetching in code. Top-10 and SERP features: Ahrefs SERP overview. AI Overviews, People Also Ask,
    autocomplete: a paid SERP API (DataForSEO or SerpApi) or BLOCKED with its price.
-4. AI engines by API only (OpenAI Responses with web search, Perplexity Sonar, Gemini with Google Search grounding);
+4. AI engines by API only (OpenAI Responses with web search, Gemini with Google Search grounding);
    never the consumer UIs through a browser. No key = BLOCKED.
 5. Build in gated phases, each in a fresh session from a plan file, each ending with pasted proof:
    P1 router + state.json + doctor + cache + report.json schema + `audit-live` answering Q1 with BLOCKED cards for Q2-5;
@@ -239,7 +239,7 @@ No paid tools or APIs (no Ahrefs, Similarweb, DataForSEO, SerpApi, paid OpenAI/P
   pace (the project's 2026-10-17 precedent: one page at a time, at least 45 s apart, stop at the first robot check),
   recorded with date, location and "captured in browser". Never automated scraping at scale.
 - AI citations: Gemini API free tier with Google Search grounding (free AI Studio key); Claude's own web search;
-  ChatGPT and Perplexity by owner-supervised browser capture at human pace, or BLOCKED. Repeat-and-share rule (item 4) applies.
+  ChatGPT by owner-supervised browser capture at human pace, or BLOCKED. Repeat-and-share rule (item 4) applies.
 - Speed field data: CrUX API and PageSpeed Insights (free keys).
 - Local: Business Profile via the owner's free API access (OAuth, needs approval) or a dated manual capture.
 `doctor` lists each of these as connected / needs a free key or login (exact step) / not available.

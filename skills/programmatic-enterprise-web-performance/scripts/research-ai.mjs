@@ -147,7 +147,7 @@ export async function run(ctx, { questions = [], gemini = false, runs = 3, maxCa
   const owner = importOwner(ctx, dir || path.join(ctx.pewp, "captures", "ai"));
   out.rows.push(...owner.rows); out.owner = { files: owner.files, rejected: owner.rejected, blocked: owner.blocked };
   const ov = fromSerp(ctx); out.rows.push(...ov); out.serpOverviews = ov.length;
-  if (!out.rows.length) { const m = `${out.gemini.unblock || "Gemini not run (pass --gemini with GEMINI_API_KEY set)"}; or the main session captures ChatGPT/Perplexity answers in the owner's browser (human pace, no sign-in by agents) into <pewp>/captures/ai/*.json (format in stages/research.md)`; writeBlocked(ctx, "ai-citations", m); throw new Blocked(m); }
+  if (!out.rows.length) { const m = `${out.gemini.unblock || "Gemini not run (pass --gemini with GEMINI_API_KEY set)"}; or the main session captures ChatGPT answers in the owner's browser (human pace, no sign-in by agents) into <pewp>/captures/ai/*.json (format in stages/research.md)`; writeBlocked(ctx, "ai-citations", m); throw new Blocked(m); }
   const instead = new Map();
   for (const r of out.rows) for (const d of r.citedSources) if (d !== b.domain) instead.set(d, (instead.get(d) || 0) + 1);
   return writeStep(ctx, "ai-citations", { ...out, citedInstead: [...instead].sort((a, c) => c[1] - a[1]).slice(0, 25).map(([domain, answers]) => ({ domain, answers })) });

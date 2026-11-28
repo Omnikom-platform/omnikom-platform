@@ -297,7 +297,7 @@ competitors had 7 to 9 from expertise.com, activerain.com, a chamber of commerce
   Results younger than 30 days are reused; `--refresh` re-reads (200 answers
   come from the cache). Git Bash rewrites a leading `/` in `--exclude`: run from PowerShell or the tool refuses.
 - **Never** scrape Google, Bing, ChatGPT or Perplexity result pages, submit a form, register, or log in. Those captures are the
-  owner's, at human pace.
+  owner's, at human pace, except Perplexity: it is not asked at all (its terms bar it).
 - Files (under `<pewp>/authority/`): the ones the Writes column of section 2 puts there.
   `outreach.json` rows: domain, type, owner, status (`planned`, `asked`, `listed`, `refused`), date,
   `evidenceUrl`, history. **A row is `listed` only with an evidence address on that site**; an owner is needed before a site is

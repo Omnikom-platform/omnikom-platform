@@ -204,6 +204,10 @@ async function runScenarios(sdir, only = null) {
       const ai2 = await call(port, "POST", "/save-ai?file=who-buys-houses-chatgpt.json", { body: AI_CAP });
       check("S13: /save-ai writes an AI-answer capture into captures/ai, refuses one without an answer (400), and paces it too (429)", ai.status === 200 && fs.existsSync(aif) && rj(aif).answer === AI_CAP.answer && aiBad.status === 400 && /no answer/.test(aiBad.text) && ai2.status === 429 && !fs.existsSync(path.join(dir, "who-buys-houses-chatgpt.json")), `${ai.status} ${aiBad.status} ${ai2.status}`);
 
+      const pp = await call(port, "POST", "/save-ai?file=who-buys-houses-perplexity.json", { body: { ...AI_CAP, engine: "perplexity" }, headers: { origin: "https://www.perplexity.ai" } });
+      const ppPre = await call(port, "OPTIONS", "/save-ai?file=x.json", { headers: { origin: "https://www.perplexity.ai", "access-control-request-method": "POST" } });
+      check("S13b: a page on perplexity.ai may not write a capture (403, no file, no CORS grant), Perplexity's terms bar it (J28-5)", pp.status === 403 && ppPre.status === 403 && !ppPre.headers["access-control-allow-origin"] && !fs.existsSync(path.join(aiDir, "who-buys-houses-perplexity.json")), pp.status + " " + ppPre.status + " " + JSON.stringify(ppPre.headers));
+
       const savedFiles = fs.readdirSync(dir).length + fs.readdirSync(aiDir).length;
       const savedLines = srv.lines.filter((l) => /^saved /.test(l));
       check("S14: one log line per saved file", savedLines.length === savedFiles && savedFiles === 3, `${savedLines.length} lines, ${savedFiles} files: ${savedLines.join(" / ")}`);
@@ -336,6 +340,7 @@ const MUTANTS = [
   { name: "status line counts nothing", file: "capture-server.mjs", from: "${saved.serp + saved.ai} saved (", to: "0 saved (", sc: "S", expect: [/^S7:/] },
   { name: "engine/name agreement not checked", file: "capture-server.mjs", from: 'if (kind === "serp" && v.ok && String(j.engine)', to: 'if (false && String(j.engine)', sc: "S", expect: [/^S8:/] },
   { name: "foreign Origin accepted", file: "capture-server.mjs", from: 'if (origin && !cors["access-control-allow-origin"]) return send(', to: 'if (false) return send(', sc: "S", expect: [/^S10:/] },
+  { name: "perplexity.ai origin accepted again", file: "capture-server.mjs", from: "|openai\\.com|gemini", to: "|openai\\.com|perplexity\\.ai|gemini", sc: "S", expect: [/^S13b:/] },
   { name: "foreign Host accepted", file: "capture-server.mjs", from: "if (!HOST_OK.test(req.headers.host || \"\")) return send(", to: "if (false) return send(", sc: "S", expect: [/^S10:/] },
   { name: "preflight not answered", file: "capture-server.mjs", from: 'if (req.method === "OPTIONS") { res.writeHead(204, cors); return res.end(); }', to: "", sc: "S", expect: [/^S11:/] },
   { name: "AI captures written into the results folder", file: "capture-server.mjs", from: "const file = path.join(dirs[kind], name);", to: "const file = path.join(dirs.serp, name);", sc: "S", expect: [/^S13:/] },

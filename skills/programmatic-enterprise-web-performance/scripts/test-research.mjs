@@ -632,7 +632,7 @@ try {
   check("research: BLOCKED steps are listed with what unblocks them (Bing key, ...), never silently dropped", rep.split("\n").some((l) => /^\| Bing Webmaster \| BLOCKED/.test(l) && /BING_WEBMASTER_KEY/.test(l)) && sm.steps.find((s) => s.step === "Bing Webmaster").status === "blocked" && sm.steps.find((s) => s.step === "Search Console").status === "ok", rep.slice(0, 900));
   check("research: report.md is plain words: short answer first, the numbered sections, terms explained once", /^# Research: .*\n\n\*\*Short answer:\*\*/.test(rep) && ["## 1. Demand", "## 2. What the results pages", "## 3. Competitors", "## 4. Adjacent", "## 5. AI answers", "## 6. Linkable asset ideas", "## 7. Local citation sources", "## 8. Still to do"].every((h) => rep.includes(h)) && rep.split("**cluster**").length === 2 && rep.split("**SERP**").length === 2);
   const cr = J(path.join(loc.pewp, "research", "capture-requests.json"));
-  check("research: lists the results pages still to capture (human pace 45 s) and the AI questions for the owner's browser", cr.paceSeconds === 45 && /stop at the first robot check/.test(cr.rules) && cr.items.some((i) => i.engine === "bing") && !cr.items.some((i) => i.engine === "google" && i.query === "realtor in tracy ca" && i.device === "mobile") && cr.aiRequests.some((x) => x.engine === "perplexity" && x.runs === 3), JSON.stringify(cr).slice(0, 500));
+  check("research: lists the results pages still to capture (human pace 45 s) and the AI questions for the owner's browser", cr.paceSeconds === 45 && /stop at the first robot check/.test(cr.rules) && cr.items.some((i) => i.engine === "bing") && !cr.items.some((i) => i.engine === "google" && i.query === "realtor in tracy ca" && i.device === "mobile") && cr.aiRequests.length > 0 && cr.aiRequests.every((x) => x.engine === "chatgpt" && x.runs === 3), JSON.stringify(cr).slice(0, 500));
   const asj = rd("assets"), ctj = rd("citations");
   check("research: every asset idea carries its evidence; every citation source says why it is listed, and whether the business is listed (listed|unknown); report.md has both sections", asj?.ideas.length >= 1 && asj.ideas.every((i) => i.evidence.length > 0 && i.title && i.why) && ctj?.sources.length >= 1 && ctj.sources.every((c) => ["listed", "unknown"].includes(c.status) && c.evidence.length > 0 && c.why) && /## 6\. Linkable asset ideas/.test(rep) && /## 7\. Local citation sources/.test(rep), JSON.stringify([asj?.ideas.map((i) => i.id), ctj?.sources.map((c) => c.domain)]));
   check("research: the capture list asks for autocomplete too (seed, engine, location, how), because scripts never fetch it", cr.autocompleteRequests?.length > 0 && cr.autocompleteRequests.every((x) => x.seed && x.engine && x.language && /Enter|press/.test(x.how) && /captures\/autocomplete/.test(x.saveAs)), JSON.stringify(cr.autocompleteRequests?.slice(0, 2)));
@@ -871,6 +871,33 @@ try {
   check("guard: no script fetches Google, Bing or DuckDuckGo result pages (captured in the owner's browser only)", live.length === 0, live.join("\n"));
   const paid = code.flatMap(([f, s]) => s.split("\n").filter((l) => !/^\s*\/\//.test(l)).filter((l) => /(api\.ahrefs|dataforseo|serpapi|api\.openai\.com|api\.perplexity|similarweb\.com\/v)/i.test(l)).map((l) => `${f}: ${l.trim().slice(0, 100)}`));
   check("guard: no paid API (Ahrefs, DataForSEO, SerpApi, OpenAI, Perplexity, Similarweb) is called", paid.length === 0, paid.join("\n"));
+  // H5 (J28-5, owner ruling M332): Perplexity is asked by nobody and nothing (its terms bar it). Every line of the product that names it must
+  // match a reason below; a new line that asks for, or tells a person to capture, a Perplexity answer is red with its file:line.
+  const PX_ALLOW = [
+    { re: /PerplexityBot|Perplexity-User/, why: "the crawler's own user-agent names (robots.txt checks), not an assistant we ask" },
+    { re: /the robots ChatGPT, Perplexity, Google and others use to read sites/, why: "explains what an AI crawler is" },
+    { re: /refused|left out|LEFT_OUT|barred|not asked|terms bar|left the paste form/i, why: "the line itself says Perplexity is refused, left out, barred or not asked" },
+    { file: /^scripts\/(import-ai|lib-prompt-map|lib-stops|research-existing|research-prompts|measure-sources)\.mjs$/, re: /./, why: "engine keys, stop names and file names in code that only READS old captures" },
+    { file: /^scripts\/research-ai\.mjs$/, re: /\(chatgpt\|gemini\|perplexity\|copilot\)|Owner-captured ChatGPT \/ Perplexity/, why: "reads old capture files (file-name patterns, header comment)" },
+    { file: /^scripts\/vantage\.mjs$/, re: /\["perplexity", \/\(\^\|\\\.\)perplexity/, why: "engineOf names the host so that capture can refuse it by name" },
+    { file: /^scripts\/ai-oneshot\.mjs$/, re: /./, why: "the paste form's own refusal of Perplexity (left alone, H6)" },
+    { file: /^stages\/measure\.md$/, re: /chatgpt\|perplexity\|gemini: \{/, why: "the prompt map's engine keys; old rows are still read" },
+    { file: /^stages\/authority\.md$/, re: /^AI answer products \(ChatGPT search, Perplexity/, why: "describes how AI products find sources; it asks nobody" },
+    { file: /^stages\/authority\.md$/, re: /^- \*\*Never\*\* scrape Google, Bing, ChatGPT or Perplexity result pages/, why: "a ban on scraping, which names all four pages" },
+    { file: /^stages\/research\.md$/, re: /Scripts never fetch Google, Bing, DuckDuckGo, ChatGPT or Perplexity pages/, why: "a ban on fetching" },
+    { file: /^UPGRADE-PROMPT\.md$/, re: /Verified by the Lead: no OpenAI\/Perplexity|No paid tools or APIs \(no Ahrefs/, why: "a record that no key exists, and a ban on paid APIs" },
+    { file: /^scripts\/work-browser-engines\.json$/, re: /perplexity/i, why: "J28-5b (dormant page description behind LEFT_OUT)" },
+    { file: /^scripts\/ask-assistants\.mjs$/, re: /a HUMAN check on ChatGPT and Perplexity|"ring" \(chatgpt, perplexity\)/, why: "J28-5b (stale comment)" },
+    { file: /^scripts\/lib-ask-pace\.mjs$/, re: /on ChatGPT and Perplexity a/, why: "J28-5b (stale comment)" },
+    { file: /^SKILL\.md$/, re: /^ *by the owner's words of 2026-11-22 11:43.*on ChatGPT and Perplexity/, why: "J28-5b (stale sentence)" },
+  ];
+  const skillRoot = path.dirname(dir), pxFiles = [];
+  for (const f of fs.readdirSync(dir)) if ((/\.mjs$/.test(f) && !/^(test|mutants)-/.test(f)) || f === "work-browser-engines.json") pxFiles.push("scripts/" + f);
+  if (fs.existsSync(path.join(skillRoot, "stages"))) for (const f of fs.readdirSync(path.join(skillRoot, "stages"))) if (/\.md$/.test(f)) pxFiles.push("stages/" + f);
+  for (const f of ["SOP.md", "SKILL.md", "UPGRADE-PROMPT.md", "pipeline.json"]) if (fs.existsSync(path.join(skillRoot, f))) pxFiles.push(f);
+  const pxRed = [];
+  for (const rel of pxFiles) fs.readFileSync(rel.startsWith("scripts/") ? path.join(dir, rel.slice(8)) : path.join(skillRoot, rel), "utf8").split("\n").forEach((l, i) => { if (/perplexity/i.test(l) && !PX_ALLOW.some((a) => (!a.file || a.file.test(rel)) && a.re.test(l))) pxRed.push(rel + ":" + (i + 1) + ": " + l.trim().slice(0, 110)); });
+  check("guard: no product script, stage text, SOP, SKILL, UPGRADE-PROMPT or pipeline.json asks for or captures a Perplexity answer (owner ruling M332; its terms bar it)", pxFiles.length >= 10 && pxRed.length === 0, pxFiles.length < 10 ? "too few files read: " + pxFiles.length : pxRed.join("\n"));
   const attempts = fs.existsSync(netLog) ? fs.readFileSync(netLog, "utf8").trim() : "";
   check("guard: nothing in this whole test left the machine (no live site, no Google, no paid API): the network guard saw no non-local request", attempts === "", attempts);
   const crlf = code.filter(([, s]) => /\r\n/.test(s)).map(([f]) => f);

@@ -744,7 +744,7 @@ export async function runMeasure(target, opts = {}) {
     const seen = m.rows.filter(promptObserved).length;
     const status = !m.rows.length ? "blocked" : seen === 0 ? "blocked" : seen < m.rows.length ? "partial" : "ok";
     const why = !m.rows.length ? "the prompt map has no row to measure" : `${m.rows.length - seen} of ${m.rows.length} prompts have no observation from ${m.from} (not included) to ${m.to}`;
-    if (status !== "ok") prompts.part = { status, blocked: { source: "ai-captures", reason: why, unblock: "Owner captures of ChatGPT and Perplexity answers go in captures/ai/ (one file per answer, with prompt or promptId, engine, capturedAt and sources; an `answer` text tests the business name); Gemini needs ai.geminiTermsAcknowledged and GEMINI_API_KEY." } };
+    if (status !== "ok") prompts.part = { status, blocked: { source: "ai-captures", reason: why, unblock: "Owner captures of ChatGPT answers go in captures/ai/ (one file per answer, with prompt or promptId, engine, capturedAt and sources; an `answer` text tests the business name); Gemini needs ai.geminiTermsAcknowledged and GEMINI_API_KEY." } };
     prompts.doc = { step: "prompt-map", status, date, generatedAt: new Date().toISOString(), map: { file: pinfo.rel, approved: pinfo.approved, sha256: pinfo.sha }, window: { from: m.from, to: m.to, days: cfg.ai.promptWindowDays }, observations: m.observations, observationsOutsideWindow: m.outsideWindow, observedRows: seen, filled: m.tally, unknownIds: pinfo.unknownIds, rows: m.rows };
     writeJson(promptFile, prompts.doc);
     const snap = aiAnswersSnapshot(prompts.doc, date);

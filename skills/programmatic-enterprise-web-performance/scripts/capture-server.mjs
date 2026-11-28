@@ -24,7 +24,7 @@ const SERP_NAME = /^[a-z0-9-]+\.(google|bing)\.json$/;
 const AI_NAME = /^[a-z0-9-]+\.json$/;
 const HOST_OK = /^(127\.0\.0\.1|localhost)(:\d+)?$/i;
 // the sites a capture page may POST from; a request with any other Origin is refused
-const ORIGIN_OK = /^https:\/\/([a-z0-9-]+\.)*(google\.[a-z]{2,3}(\.[a-z]{2})?|bing\.com|microsoft\.com|chatgpt\.com|openai\.com|perplexity\.ai|gemini\.google\.com|duckduckgo\.com)$/i;
+const ORIGIN_OK = /^https:\/\/([a-z0-9-]+\.)*(google\.[a-z]{2,3}(\.[a-z]{2})?|bing\.com|microsoft\.com|chatgpt\.com|openai\.com|gemini\.google\.com|duckduckgo\.com)$/i;
 
 // AI-answer capture (stages/research.md step 6): research's `sources` form or measure's `citedDomains` form.
 export function validateAiCapture(j) {

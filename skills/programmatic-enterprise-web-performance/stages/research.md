@@ -31,7 +31,7 @@ the heading's name, so pass `--existing-alias` for the owner's first name.
 
 ## Who does what
 Scripts do everything that is an API, a file or a polite crawl. **The main session** does the three things a script must not: (1) asks the
-owner anything open, as pickable options; (2) captures Google/Bing pages and ChatGPT/Perplexity answers in the owner's browser (below);
+owner anything open, as pickable options; (2) captures Google/Bing pages and ChatGPT answers in the owner's browser (below);
 (3) writes the plain-words summary. Scripts never fetch Google, Bing, DuckDuckGo, ChatGPT or Perplexity pages (a guard in the self-test
 fails if one tries) and call no paid API.
 
@@ -55,7 +55,7 @@ A plan above 150 calls needs the owner's OK, recorded with `node "<skill>/script
 | 6 | competitors | `research-competitors.mjs [--domain d] [--from-serp] [--authority]` | port of `tools/seo-kit/audit.mjs` (raw HTML as a crawler sees it: schema, FAQ, city pages, sitemap, llms.txt, AI bots blocked) + `authority.mjs` (Common Crawl: linking domains, strength, link gap) | a site that answers 403/429/503 is stopped for the run and reported BLOCKED; authority without a cached release is BLOCKED |
 | 6b | winner pages | `research-winners.mjs [--from-serp] [--max-pages 20]` | the pages that already rank for each priority cluster: words, headings, schema, FAQ -> `requiredEntities`, `requiredTerms` (06 9.5), `winningFormat`, `winningPageType` (9.3), a sourced `wordRange`. Fetching needs `--from-serp` (polite, robots first, cached, host stops at 403/429, hard page budget); a capture with domains only uses the competitor audits already cached, no request | not fetched without the flag; no URLs and no cached audit: nothing derived |
 | 4b | autocomplete | `research-autocomplete.mjs` | suggestions the main session saved (format below); each is a T1 demand ESTIMATE for that phrase and a new query. Never fetched by a script | no files: skipped, seeds to type are in `capture-requests.json` |
-| 7 | AI citations | `research-ai.mjs [--gemini] [--question Q]` | Gemini free tier with Google Search grounding (N runs per question, at least 60 s apart, 06 section 9.6; needs `GEMINI_API_KEY` and the owner's terms acknowledgement `PEWP_GEMINI_TERMS_ACK=1`, the same gate as measure) + owner-captured ChatGPT/Perplexity answers (`sources` or measure's `citedDomains`) + AI Overviews inside the SERP captures | no key, no acknowledgement, or no captures: BLOCKED with the way out |
+| 7 | AI citations | `research-ai.mjs [--gemini] [--question Q]` | Gemini free tier with Google Search grounding (N runs per question, at least 60 s apart, 06 section 9.6; needs `GEMINI_API_KEY` and the owner's terms acknowledgement `PEWP_GEMINI_TERMS_ACK=1`, the same gate as measure) + owner-captured ChatGPT answers (`sources` or measure's `citedDomains`) + AI Overviews inside the SERP captures | no key, no acknowledgement, or no captures: BLOCKED with the way out |
 | 7b | asset ideas, citation sources | `research-assets.mjs`, `research-citations.mjs` | derived from what is above, no source needed: linkable-asset ideas (tool, data, guide, outreach) and local citation sources (directories), each with its evidence | too little evidence = no idea; a directory is `listed` only when business.json proves it |
 | 8 | targets | inside `research.mjs` | clusters -> `<pewp>/targets.json`; checked by our own checks and `targets-validate.mjs` | no search has a sourced volume: BLOCKED, file not written |
 | 9 | report | inside `research.mjs` | `research/report.md` (plain words), `summary.json`, `unmeasured.json`, `capture-requests.json` | |
@@ -103,7 +103,7 @@ This is the project's 2026-10-17 precedent, kept as is. Use the claude-in-chrome
    (`--device` overrides); their location is `NOT LOCALIZED (baseline)` when the footer did not show the city (this project's run: 221 of 222). They hold domains
    only: clustering then treats a niche domain as its one page and a portal by domain + title, and they give no `competitorsTop3`; the report says so.
    The same capture saved in two folders counts once.
-6. **AI engines** (ChatGPT, Perplexity, Gemini app): the owner's browser, a fresh chat with memory off, the exact question, 3 runs,
+6. **AI engines** (ChatGPT, Gemini app; Perplexity is not asked, its terms bar it): the owner's browser, a fresh chat with memory off, the exact question, 3 runs,
    same pace and stop rule; the answer can go through the same receiver (`POST /save-ai?file=<id>.json`, checked and paced like the results pages). An engine that needs a sign-in or new terms is BLOCKED until the owner does it himself. Save
    `<pewp>/captures/ai/<id>.json`: `{"engine":"chatgpt","question","prompt","model":"as shown","capturedAt","browser","location":"what the assistant said it assumed","answer","sources":["https://..."]}`
    (one file per run). The project's `AI-<ID>.<engine>.md` files are read too.
@@ -132,7 +132,7 @@ least 2026-11-12 04:29 local** (see "What was proven").
   place line and records `{footer, footerLocation, query, url, at}` plus a browser session id. `status` passes only if that proof exists, passed (Sacramento or
   California), is under 12 hours old and belongs to the browser that is running now. Every Google capture also records its own footer location in
   `vantage.footerLocation`, so each capture proves its own vantage.
-- **Pace and walls.** At least 45 s between Google pages and between Bing pages; 60 s per host for every other host (ChatGPT, Perplexity, LinkedIn,
+- **Pace and walls.** At least 45 s between Google pages and between Bing pages; 60 s per host for every other host (ChatGPT, LinkedIn,
   Facebook, Reddit, BBB, Trustpilot). `capture` refuses inside the gap. A robot check, CAPTCHA or sign-in wall is BLOCKED and writes that engine's 24 h stop, never
   solved, never bypassed. No loop over a query list; the agent asks for each page.
 - **Stops** are one file per engine in the shared format, `~/.claude/state/omnikom-stops/<engine>.json` (`lib-stops.mjs`: engine, hosts, until, reason, setBy, setAt,
@@ -158,7 +158,7 @@ A file without seed, engine, date, language, location or suggestions is rejected
 
 ## Prompt map (DECISIONS 35; the schema is `schemas/prompt-map.md`)
 A **prompt** is a whole situation a buyer types into an AI engine: a scenario, a comparison and a constraint. `targets.json` plans a page per search; the prompt map
-is the other half: which real questions buyers ask, which page answers each, and what ChatGPT, Perplexity and Gemini say about us for it. Run it after the clusters
+is the other half: which real questions buyers ask, which page answers each, and what ChatGPT and Gemini say about us for it. Run it after the clusters
 exist, when the owner has at least one source of buyer words. **No invented rows**: a prompt with no source is not a row. No volume target, no "100 questions".
 1. **Gather the words.** `node scripts/research-prompts.mjs <target> --leads FILE.csv --reviews FILE.json` (either, both, or neither when `research/forums.json` or
    `research/existing.json` exist). `--leads` is the CSV of the dashboard lead-export of ONE workspace, saved by the owner; `--reviews` is a JSON list of public reviews
@@ -185,7 +185,7 @@ exist, when the owner has at least one source of buyer words. **No invented rows
    `target` "new" or the page the mention should point to; the plan lists it in `plan/offsite.json`). Two fixes for one prompt means two prompts or the wrong split: pick one.
 4. **Unsourced goes to its own file.** Something the owner said with no record, or a guess, is not a row: put `{ "prompt", "why" }` in `research/prompt-unsourced.json`. If the owner states it directly and
    there is a message or note to point at, it is a row with source kind `owner` and that file as `ref`.
-5. **Check, then fill the engines.** `node scripts/research-prompts.mjs <target> --check` (exit 1 names every refused row and rule). Then capture the answers: ChatGPT and Perplexity are owner captures in
+5. **Check, then fill the engines.** `node scripts/research-prompts.mjs <target> --check` (exit 1 names every refused row and rule). Then capture the answers: ChatGPT answers are owner captures in
    the owner's browser (section 6 of "Capturing results pages", one file per run in `captures/ai/`, with the exact `prompt`, or a `promptId` field); Gemini runs only under its own gate
    (`GEMINI_API_KEY` and `PEWP_GEMINI_TERMS_ACK=1`, the owner's yes) through `research-ai.mjs --questions-file` with the prompts. Then `node scripts/research-prompts.mjs <target> --engines` fills each row's
    `engines` from `research/ai-citations.json` and `captures/ai/*.json`, matched by prompt id or the EXACT prompt text; a wording that differs matches nothing, and an engine nobody checked stays `null`.

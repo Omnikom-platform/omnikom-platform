@@ -108,7 +108,7 @@ storing or monitoring grounded results and building a database from them; the ow
 tier. The script therefore stores only cited domains, counts and a hash, never the answer text, never caches the raw response,
 and **stays BLOCKED until `ai.geminiTermsAcknowledged` is set to true** after the owner has confirmed (the research stage reads the same
 confirmation as `PEWP_GEMINI_TERMS_ACK=1`; `doctor.mjs` lists it as source `gemini-terms`). Tell the owner this once.
-ChatGPT and Perplexity are captured by the owner at human pace into `captures/ai/`: either JSON
+ChatGPT answers are captured by the owner at human pace into `captures/ai/`: either JSON
 `{ "question", "engine", "model", "capturedAt", "capturedIn", "location", "citedDomains": [..] }` (research-ai's `sources` field works
 too) or the project's `AI-<ID>.<engine>.md` files (read with research-ai's parser); an answer without a date is rejected; one file per answer;
 files of the same question and engine are grouped into one row, and fewer than 3 answers is flagged `lowSample`.
@@ -127,8 +127,8 @@ so the dashboard can show "named / cited per prompt" and the next plan can see w
   `GEMINI_API_KEY`) and the same cost stop: the plan line counts the prompts, and a plan over `budgets.ai` asks nothing. The API answer
   text is never kept, so Gemini's `named` stays null from this stage (`named` for Gemini comes from `research/ai-citations.json`).
   `cited` is true when our domain is among the cited sources of at least one of the `ai.runs` answers.
-- **ChatGPT and Perplexity** are owner captures (`captures/ai/*.json`, one file per answer, `prompt` or `promptId`, `engine`,
-  `capturedAt`, `sources`; an `answer` text lets the script test the business name for `named`). The monthly re-run of these two engines
+- **ChatGPT** answers are owner captures (`captures/ai/*.json`, one file per answer, `prompt` or `promptId`, `engine`,
+  `capturedAt`, `sources`; an `answer` text lets the script test the business name for `named`). Perplexity is not asked (its terms bar it). The monthly re-run of ChatGPT
   is a human capture task at human pace; the owner's schedule (`/schedule` or a CI cron he clicks) starts the run, the slice creates none.
 - **Which month an observation belongs to.** Only an observation dated inside `(run date - ai.promptWindowDays, run date]` (31 days by
   default) counts for this run, from `research/ai-citations.json`, the owner captures and this run's Gemini answers. The `engines`
@@ -189,7 +189,7 @@ answers; no model tokens. Post-launch monitoring is this same run repeated: week
 after a migration** (`stages/migrate.md`). Schedule `node <pewp>/measure/run.mjs` with `/schedule` or a CI cron; the cost per run
 is the plan line. Do not run more often than the data changes (Search Console updates daily; Common Crawl quarterly).
 The prompt map's re-run is **monthly** (its window is 31 days): ask the owner to schedule it (`/schedule` or a CI cron he clicks) and to
-capture the ChatGPT and Perplexity answers a few days before it. This stage does not create a schedule.
+capture the ChatGPT answers a few days before it. This stage does not create a schedule.
 
 ## Pitfalls
 - Comparing a Tracy phone capture with a San Jose desktop capture. The scripts refuse; so must you.

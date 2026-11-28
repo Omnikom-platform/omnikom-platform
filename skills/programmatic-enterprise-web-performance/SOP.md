@@ -11,7 +11,7 @@ Rules that hold at every step:
   Nothing is filled from memory; a missing source makes that part BLOCKED with its unblock step.
 - **Never touch a client's live site beyond reading it**: GET only, honest user agent, robots.txt, one request every
   4 s, stop at the second rate limit, never submit a form, never log in, skip off-limits paths (`--exclude`, which
-  covers every request). Google, Bing, ChatGPT and Perplexity result pages are captured by a person in the browser at
+  covers every request). Google, Bing and ChatGPT result pages are captured by a person in the browser at
   human pace (one page at a time, at least 45 s apart, stop at the first robot check); scripts only import the captures.
 - **Questions to the owner are pickable options**, asked by the main session. The client never sees internal notes.
 - **Done means observed**: each step ends with its proof (command, exit code, output) in the run folder.

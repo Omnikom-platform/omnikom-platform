@@ -169,6 +169,8 @@ const M = [
   ["research: another cost in money than the approved one passes the cost gate","research.mjs","if (now.costInMoney !== rec.costInMoney) why.push(","if (false) why.push(","cost record: another cost in money"],
   ["approve: the signed-copy check of the cost record is skipped","approve.mjs","return have === want ? { ok: true, signed: true,","return true ? { ok: true, signed: true,","cost record: an approved record edited"],
   ["research: research-cost.json is rewritten on every --dry","research.mjs","if (JSON.stringify(J(file)) === JSON.stringify(doc)) return false;","if (false) return false;","cost record: a second --dry"],
+  ["research: Perplexity is asked for again in the capture list (J28-5)","research.mjs","[\"chatgpt\"].filter((e) =>","[\"chatgpt\", \"perplexity\"].filter((e) =>","research: lists the results pages still to capture"],
+  ["research: the old wording that sends the owner to ChatGPT and Perplexity is put back (J28-5)","research.mjs","questions in ChatGPT (the owner's browser","questions in ChatGPT and Perplexity (the owner's browser","guard: no product script"],
 ];
 
 const sel = M.filter((m) => !only || only.split("|").some((o) => m[0].includes(o))); // --only "a|b" runs the mutants whose name contains a or b

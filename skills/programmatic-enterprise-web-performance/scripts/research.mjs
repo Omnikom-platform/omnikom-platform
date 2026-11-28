@@ -271,7 +271,7 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   const ent = S.wiki?.entities || [];
   if (ent.length) L.push(`Entities with Wikipedia pageviews: ${ent.map((e) => `${e.title} ${e.article ? f(e.monthlyViews) + " views/month" : "no article"}`).join("; ")}.`, "");
   L.push("## 5. AI answers", "");
-  if (!aiRows.length) L.push("BLOCKED: no AI answer data yet (Gemini key, or owner-captured ChatGPT/Perplexity answers).", "");
+  if (!aiRows.length) L.push("BLOCKED: no AI answer data yet (Gemini key, or owner-captured ChatGPT answers).", "");
   else {
     L.push("| Question | Engine | Runs | We are cited in | Others cited (most often) |", "|---|---|---|---|---|");
     aiRows.slice(0, 30).forEach((r) => L.push(`| ${r.question} | ${r.engine} | ${r.runs}${r.lowRuns ? " (few)" : ""} | ${Math.round(r.citedShare.value * 100)}% of runs | ${r.citedSources.slice(0, 5).join(", ") || "-"} |`));
@@ -290,7 +290,7 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   L.push("## 8. Still to do", "");
   if (req?.items?.length) L.push(`- Capture ${req.items.length} results pages in the owner's browser (about ${req.estimatedMinutes} minutes at 45 s apart); list in research/capture-requests.json.`);
   if (req?.autocompleteRequests?.length) L.push(`- Capture autocomplete for ${req.autocompleteRequests.length} seed x engine pairs (type the seed, do not press Enter, save the list); list in research/capture-requests.json.`);
-  if (req?.aiRequests?.length) L.push(`- Ask ${req.aiRequests.length} questions in ChatGPT and Perplexity (the owner's browser, 3 fresh runs each); list in research/capture-requests.json.`);
+  if (req?.aiRequests?.length) L.push(`- Ask ${req.aiRequests.length} questions in ChatGPT (the owner's browser, 3 fresh runs each); list in research/capture-requests.json.`);
   const nDropped = [S.existing, S.seeds, S.clusters].reduce((n, x) => n + (x?.droppedTemplates?.length || 0), 0);
   if (nDropped) L.push(`- ${nDropped} template rows (like "home value {city} ca") had no service-area city to fill, so they were dropped, not written (research/summary.json, droppedTemplates).`);
   if (unmeasured.length) L.push(`- ${unmeasured.length} searches have no demand number from any free source, so they are NOT in targets.json (list: research/unmeasured.json): ${unmeasured.slice(0, 8).map((u) => u.primaryQuery).join("; ")}${unmeasured.length > 8 ? " ..." : ""}. A Keyword Planner export, a Bing key or Search Console would give them a number.`);
@@ -415,8 +415,8 @@ export function captureRequests(ctx, S, o) {
   }
   const cap = o.maxRequests ?? 60;
   const aiQs = heads.slice(0, o.aiQuestionCount ?? 8);
-  const haveAi = new Set((readStep(ctx, "ai-citations")?.rows || []).filter((r) => /chatgpt|perplexity/.test(r.engine)).map((r) => `${r.engine}|${normQuery(r.question)}`));
-  const aiRequests = aiQs.flatMap((q) => ["chatgpt", "perplexity"].filter((e) => !haveAi.has(`${e}|${normQuery(q)}`)).map((e) => ({ question: q, engine: e, runs: 3, fresh: "new chat, memory off" })));
+  const haveAi = new Set((readStep(ctx, "ai-citations")?.rows || []).filter((r) => r.engine === "chatgpt").map((r) => `${r.engine}|${normQuery(r.question)}`));
+  const aiRequests = aiQs.flatMap((q) => ["chatgpt"].filter((e) => !haveAi.has(`${e}|${normQuery(q)}`)).map((e) => ({ question: q, engine: e, runs: 3, fresh: "new chat, memory off" })));
   const ac = readStep(ctx, "autocomplete"), covered = new Set((ac?.rows || []).filter((r) => !r.stale).map((r) => `${r.engine}|${r.seed}`));
   const autocompleteRequests = (fromSeeds ? heads : heads.slice(0, 20)).flatMap((q) => ["google", "bing"].filter((e) => !covered.has(`${e}|${normQuery(q)}`)).map((e) => ({ seed: q, engine: e, location: placeInQuery(q, places)?.label || b.rankTracking?.locations?.[0] || null, language: b.market.language, how: "type the seed slowly into the search box, do not press Enter, save the suggestion list", saveAs: `captures/autocomplete/<id>.${e}.json` })));
   return { generatedAt: iso(), ...source, autocompleteRequests, rules: "one page at a time, at least 45 s apart, stop at the first robot check, never sign in or accept terms, record date/browser/location/device in each file", saveAs: "<pewp>/captures/serp/<id>.<engine>.json and <pewp>/captures/ai/<id>.json (formats in stages/research.md)", paceSeconds: 45, count: items.length, items: items.slice(0, cap), truncated: Math.max(0, items.length - cap), estimatedMinutes: Math.ceil((Math.min(items.length, cap) * 45) / 60), aiRequests };

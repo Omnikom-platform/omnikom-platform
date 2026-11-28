@@ -27,7 +27,7 @@ export const PROFILE_NAME = "omnikom-us-vantage";
 export const GAP_MS = 45_000; // Google, Bing
 export const AI_GAP_MS = 60_000; // every other host: per host
 export const SETTLE_QUIET_MS = 5000, SETTLE_CAP_MS = 90_000;
-export const isAi = (engine) => ["chatgpt", "perplexity", "copilot"].includes(engine);
+export const isAi = (engine) => ["chatgpt", "copilot"].includes(engine);
 export const isSearch = (engine) => engine === "google" || engine === "bing";
 export const gapFor = (engine) => (isSearch(engine) ? GAP_MS : AI_GAP_MS);
 export const STOP_MS = 24 * 3600 * 1000;
@@ -117,7 +117,7 @@ export function aiWallReason(url, text, answerLen = 0) {
 }
 // In-page read of an AI engine's answer and its cited links. The selectors are UNPROVEN until a live read: an empty answer is BLOCKED, never a guess.
 export const READ_AI = (engine) => `(() => {
-  const sels = ${JSON.stringify({ chatgpt: ['[data-message-author-role="assistant"]'], perplexity: ['[id^="markdown-content"]', "div.prose"], copilot: ['[data-content="ai-message"]', '[class*="ai-message"]'] })}[${JSON.stringify(engine)}];
+  const sels = ${JSON.stringify({ chatgpt: ['[data-message-author-role="assistant"]'], copilot: ['[data-content="ai-message"]', '[class*="ai-message"]'] })}[${JSON.stringify(engine)}];
   let els = []; for (const s of sels) { els = [...document.querySelectorAll(s)]; if (els.length) break; }
   const last = els[els.length - 1];
   const own = location.hostname.replace(/^www\\./, "");
@@ -451,7 +451,8 @@ async function cmdCapture(a) {
   const home = homeDir();
   if (!a.url || !a.out) return usage("capture needs <url> and --out FILE.json");
   const engine = engineOf(a.url);
-  if (!engine) return usage("capture takes a google, bing, chatgpt.com, perplexity.ai, copilot.microsoft.com, linkedin.com, facebook.com, reddit.com, bbb.org or trustpilot.com address");
+  if (engine === "perplexity") { console.log("REFUSED: Perplexity is not read by capture: its terms bar any manual or scripted process (owner ruling M332)"); return 1; }
+  if (!engine) return usage("capture takes a google, bing, chatgpt.com, copilot.microsoft.com, linkedin.com, facebook.com, reddit.com, bbb.org or trustpilot.com address");
   if (!/\.json$/i.test(a.out)) return usage("--out must end in .json (the html and png go beside it)");
   const refusal = captureRefusal(home, engine);
   if (refusal) { console.log(`BLOCKED: ${refusal.what} | unblocks: ${refusal.unblocks}`); return 3; }

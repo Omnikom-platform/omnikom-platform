@@ -88,6 +88,17 @@ const lastLine = (r) => r.stdout.trim().split("\n").pop();
 const G = "https://www.google.com/search?q=business+loans";
 const verified = { verified: { ok: true, at: new Date().toISOString(), egressCountry: "EG" } };
 
+t("capture refuses a perplexity.ai address before anything else (exit 1, one REFUSED line, no browser looked for, no file written)", () => {
+  const h = tmpHome(verified), out = path.join(h, "p.json"), before = fs.readdirSync(h).sort();
+  const r = cap(h, "https://www.perplexity.ai/search?q=business+loans", "--out", out), lines = r.stdout.trim().split("\n");
+  eq(r.status, 1, r.stdout + r.stderr);
+  eq(lines.length, 1, r.stdout);
+  eq(/^REFUSED: /.test(lines[0]) && /Perplexity/.test(lines[0]) && /terms/i.test(lines[0]), true, r.stdout);
+  eq(/no vantage browser|BLOCKED/.test(r.stdout), false, "it must refuse before it looks for a browser");
+  eq([fs.existsSync(out), fs.readdirSync(h).sort()], [false, before], "no file written, no stop or gap file touched");
+  const h2 = tmpHome({}, {}), r2 = cap(h2, "https://perplexity.ai/search?q=a", "--out", path.join(h2, "p.json"));
+  eq([r2.status, /^REFUSED: /.test(lastLine(r2))], [1, true], "also with no state at all and the bare host");
+});
 t("capture usage: no address, a non-search host, a non-json out are exit 2", () => {
   const h = tmpHome(verified);
   eq(cap(h).status, 2); eq(cap(h, "https://example.com/?q=x", "--out", "x.json").status, 2); eq(cap(h, G, "--out", "x.txt").status, 2);

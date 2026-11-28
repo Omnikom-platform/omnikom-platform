@@ -415,7 +415,7 @@ function computeQ5() {
 }
 const q5c = computeQ5();
 const q5 = q5c || blocked("Needs the AI citation check (research step 7 or `measure`): ask AI engines the target questions several times and record who they cite.", [
-  { id: "gemini", what: "Gemini with Google Search grounding (free tier)" }, { id: "browser-capture", what: "ChatGPT and Perplexity answers, owner-supervised" }]);
+  { id: "gemini", what: "Gemini with Google Search grounding (free tier)" }, { id: "browser-capture", what: "ChatGPT answers, owner-supervised" }]);
 
 // ---------- Q6 fix order ----------
 const fixes = (causes || []).slice().sort((x, y) => (sev[x.severity] ?? 9) - (sev[y.severity] ?? 9) || (y.pages || 0) - (x.pages || 0)).slice(0, 15)
