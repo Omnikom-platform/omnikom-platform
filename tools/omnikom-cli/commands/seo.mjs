@@ -23,7 +23,7 @@ import { importRepo, repoPath } from '../lib/repo.mjs';
 import { redact } from '../lib/redact.mjs';
 import { result } from '../lib/ctx.mjs';
 import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, norm, describe, PipelineError, RUN_OPTIONS } from '../lib/seo-manifest.mjs';
-import { runSeo, statusSeo, STATES, NOT_RUN } from '../lib/seo-run.mjs';
+import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
 
 const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates'];
@@ -160,11 +160,8 @@ async function stations(ctx, verb, manifest, skillDir, url) {
       writeFileSync(rulingsFile, JSON.stringify(next, null, 1) + '\n');
       return say(true, 'ok', `ruled ${step}: not gathered (${next[step].why})`, { step, ruling: next[step], file: norm(rulingsFile) });
     }
-    const sheet = L.buildSheet(manifest, data.steps, rulings, { station: f.station }), text = L.sheetText(sheet);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'sheet.json'), JSON.stringify(sheet, null, 1) + '\n');
-    writeFileSync(join(dir, 'sheet.md'), text + '\n');
-    return say(sheet.ok, sheet.ok ? 'ok' : 'SEO-STATION-OPEN', text, { ...sheet, files: [norm(join(dir, 'sheet.json')), norm(join(dir, 'sheet.md'))] });
+    const { sheet, text, files } = writeSheet({ manifest, rows: data.steps, rulings, pewp: dirname(data.logFile), station: f.station });   // the one function the runner uses too (VE-3a)
+    return say(sheet.ok, sheet.ok ? 'ok' : 'SEO-STATION-OPEN', text, { ...sheet, files: files.map(norm) });
   } catch (e) {
     if (!(e instanceof L.StationError)) throw e;
     if (e.exit === 2) throw new Usage(e.message);

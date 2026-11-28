@@ -9,7 +9,7 @@
 // runs; it is WAITING with its brief until its outputs are written after the run began; a script that exits 3 with a NEEDS-INPUT line is WAITING too, for the owner's answers), PARTIAL (exit 0
 // with `PARTIAL: <what is missing>` as the last line: what was read is kept, a resume runs the step again), FAILED (any other exit, a timeout, exit 0 without evidence). NOT RUN is the seventh
 // label: a step no run has reached (filtered out by --only/--from/--module, or never started).
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
 import { homedir } from 'node:os';
@@ -18,7 +18,7 @@ import { importRepo, repoPath } from './repo.mjs';
 import { redact } from './redact.mjs';
 import { isWaiting, makeVars, profileSlug, substitute, covers, resolveScript, globPaths, filesUnder, evidenceState, inputNewer, adoptStep, notCurrent, stepOutcome, outcomeState, stepStop, runOrder, norm, SLACK_MS } from './seo-manifest.mjs';
 const { readRun, writeRun } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run.mjs');
-const { rulingCounts, SOURCE_RULED } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');   // the one test of "this ruling counts": the sheet (seo station) and this runner use the same
+const { rulingCounts, SOURCE_RULED, buildSheet, sheetText } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');   // the one test of "this ruling counts": the sheet (seo station) and this runner use the same; so is the sheet itself (writeSheet below)
 
 export const STATES = ['RUN', 'SKIPPED', 'BLOCKED', 'WAITING', 'PARTIAL', 'FAILED'];
 export const NOT_RUN = 'NOT RUN';
@@ -133,6 +133,44 @@ export function selectSteps(steps, { only, from, module }) {
   return new Set(picked.map(s => s.id));
 }
 
+// ---- the sheet of the stations (VE-3a A1): ONE function writes {pewp}/stations/sheet.json and sheet.md, for `omnikom seo station` (commands/seo.mjs) and for this runner (execute, before a step that reads the sheet starts).
+// rows: the table rows (statusSeo's, or the ones made from the log entries); throws the skill's StationError for an unknown `station`. -> { sheet, text, files: [json path, md path] }
+export const SHEET_INPUT = '{pewp}/stations/sheet.json';
+export function writeSheet({ manifest, rows, rulings, pewp, station }) {
+  const sheet = buildSheet(manifest, rows, rulings, { station }), text = sheetText(sheet), dir = `${pewp}/stations`;
+  mkdirSync(dir, { recursive: true });
+  putFile(`${dir}/sheet.json`, JSON.stringify(sheet, null, 1) + '\n');   // temp file + rename: a step that reads the sheet while the runner makes it again never sees half of it
+  putFile(`${dir}/sheet.md`, text + '\n');
+  return { sheet, text, files: [`${dir}/sheet.json`, `${dir}/sheet.md`] };
+}
+function putFile(file, body) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, body);
+  for (let n = 0; ; n++) {
+    try { return renameSync(tmp, file); } catch (e) {   // Windows: a reader that has the old file open can refuse the rename for a moment; after 400 ms the file is written in place (the run goes on; the reader still sees a whole file or the old one)
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(e && e.code)) throw e;
+      if (n >= 40) { writeFileSync(file, body); try { unlinkSync(tmp); } catch { /* gone */ } return; }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
+// ---- VE-3a (A3): an input of a step is written by a step's output, or it is in this short table of what is written OUTSIDE the manifest (writer file, the text that file must hold, and why).
+// The test (test/seo-sheet-age.mjs) proves every input of the real manifest has a writer, and that each file named here holds `names`. Exactly these two; a third needs a reason a person signed.
+export const WRITTEN_OUTSIDE = [
+  { input: SHEET_INPUT, writer: 'tools/omnikom-cli/lib/seo-run.mjs', names: 'stations/sheet.json', why: 'the runner writes it (writeSheet, the function seo station uses) after a step that reads it is saved as RUNNING and before it starts: the sheet is made from the run log, so no script of the manifest can' },
+  { input: '{pewp}/research/competitors-proposed.json', writer: 'skills/programmatic-enterprise-web-performance/scripts/competitors-discover.mjs', names: 'competitors-proposed.json', why: 'deliberate: the discovery agents find the competitors and competitors-discover.mjs writes the proposal from what they found; approve-competitors is BLOCKED until it is there and its brief says so (test-pipeline.mjs pins that wording)' },
+];
+// -> [{ step, input }]: every input (as the manifest writes it) that no OTHER step's output covers (either way: the input is a file under an output folder or the other way round) and the table does not list
+export function inputsWithoutWriter(manifest, table = WRITTEN_OUTSIDE) {
+  const steps = manifest.steps, lone = [];
+  for (const s of steps) for (const raw of s.inputs || []) {
+    const written = steps.some(t => t.id !== s.id && (t.outputs || []).some(x => covers(x, raw) || covers(raw, x)));
+    if (!written && !table.some(e => e.input === raw)) lone.push({ step: s.id, input: raw });
+  }
+  return lone;
+}
+
 // ---- the rulings (AB-11): {pewp}/stations/rulings.json, which only `omnikom seo rule` writes; the runner only reads it. A file that is missing is no rulings; one that is not the shape `seo rule` writes
 // (not JSON, or not an object of step id to ruling) is no rulings too, with a one-line problem for the log. Reading never throws.
 export function readRulings(pewp) {
@@ -146,6 +184,14 @@ export function readRulings(pewp) {
 const rulingOf = (rulings, id) => (Object.hasOwn(rulings, id) ? rulings[id] : undefined);
 const failedOf = rows => rows.filter(r => r.state === 'FAILED').length;   // a FAILED step that is ruled not gathered still fails the run: the ruling closes the station, it does not undo the failure
 
+// ---- VE-3a (B1): a step whose evidence was adopted and not run now says so, with the age of the evidence against the step's limit: "adopted, 3.0 days old (limit 7)". The age is read when the table is made (now minus the
+// evidence date the log keeps as evidenceAt); the limit is the manifest's maxAgeDays, never changed here. A step that ran now has no `adopted` in its entry and says nothing. A log entry written before evidenceAt existed says what it said before.
+const adoptedWords = (entry, step, how) => {
+  if (!entry.adopted || !entry.evidenceAt || !(how === undefined || how === 'adopted' || how === 'already done')) return null;
+  const days = (Math.floor(Math.max(0, Date.now() - Date.parse(entry.evidenceAt)) / 8640000) / 10).toFixed(1);
+  return `adopted, ${days} days old (${typeof step.maxAgeDays === 'number' ? `limit ${step.maxAgeDays}` : 'no limit'})`;
+};
+
 // ---- one row of the table, from a step and its log entry (shared by run and status); `ruling` is this step's entry of rulings.json
 const where = (skillDir, p) => { const r = relative(skillDir, p).split(sep).join('/'); return r.startsWith('..') ? norm(p) : r; };
 export function rowOf(step, entry, skillDir, how, ruling) {
@@ -154,7 +200,7 @@ export function rowOf(step, entry, skillDir, how, ruling) {
   const ev = (entry.evidence || []).map(p => where(skillDir, p));
   let state = entry.state, detail = '', more = [];
   if (state === 'RUNNING') { state = 'FAILED'; detail = `interrupted: started ${entry.startedAt}, no end was recorded; resume runs it again`; }
-  else if (state === 'RUN') detail = `${ev[0] || '(no evidence recorded)'}${(entry.evidenceCount || ev.length) > 1 ? ` (+${(entry.evidenceCount || ev.length) - 1} more)` : ''}${how ? ` [${how}]` : ''}`;
+  else if (state === 'RUN') { const said = adoptedWords(entry, step, how) || how; detail = `${ev[0] || '(no evidence recorded)'}${(entry.evidenceCount || ev.length) > 1 ? ` (+${(entry.evidenceCount || ev.length) - 1} more)` : ''}${said ? ` [${said}]` : ''}`; }
   else if (state === 'WAITING') {
     const w = entry.waiting;
     detail = `needs ${w.who.join(' and ')}`;
@@ -246,7 +292,11 @@ export async function runSeo(o) {
   const entries = new Map((prior ? prior.steps : []).map(e => [e.id, e]));
   const { rulings, problem: rulingsProblem } = readRulings(pewp);   // once, here: what a ruling does to the run is decided by these, never by a file read later
   const log = { version: 1, url, client, host: vars.host, runStartedAt: iso(runStartMs), updatedAt: iso(Date.now()), ...(rulingsProblem ? { rulingsProblem } : {}), steps: [] };
-  const save = () => { log.updatedAt = iso(Date.now()); log.steps = steps.filter(s => entries.has(s.id)).map(s => entries.get(s.id)); writeRun(logFile, log); };
+  const readers = new Set();   // VE-3a: ids of the steps RUNNING that read the sheet; while any is, every save of the log makes the sheet again (rows and time both true), so the sheet is never stale for a reader (client-profile.mjs:62-63)
+  const remakeSheet = () => writeSheet({ manifest: o.manifest, rows: steps.map(s => rowOf(s, entries.get(s.id), skillDir, undefined, rulingOf(rulings, s.id))), rulings, pewp });
+  // A step that reads the sheet checks it after its own start (client-profile.mjs:62-63: sheet mtime < log updatedAt blocks). Steps in flight save the log meanwhile, so each save of the log makes the sheet again, AFTER the log is written:
+  // the sheet is never older than the log, and its rows show every step that ended (no file time is set by hand; that would make an old snapshot look new).
+  const save = () => { log.updatedAt = iso(Date.now()); log.steps = steps.filter(s => entries.has(s.id)).map(s => entries.get(s.id)); writeRun(logFile, log); if (readers.size) remakeSheet(); };
   const guard = await importRepo('tools/proc-guard/index.mjs');
   const withEnv = repoPath('tools', 'with-env.mjs');
   const kill = o.kill || guard.killTree;                      // a test hands one that does nothing, to stand for a process that survives the kill
@@ -274,7 +324,9 @@ export async function runSeo(o) {
 
   const related = (a, b) => covers(a, b) || covers(b, a);
   const writersOf = raw => steps.filter(t => t.rawOutputs.some(x => related(x, raw))).map(t => t.id);
-  const inputsMissing = step => step.inputs.map((p, i) => ({ p, raw: step.rawInputs[i] })).filter(({ p, raw }) => liveFiles(p).length === 0 && !(siteNone && step.unlessSkipped[raw]));
+  const sheetPath = substitute(SHEET_INPUT, vars);
+  const runnerWrites = (step, p) => !step.waiting && p === sheetPath;   // VE-3a (A1): the runner itself writes the sheet just before it starts a step that reads it (execute), so its absence now is not a missing input
+  const inputsMissing = step => step.inputs.map((p, i) => ({ p, raw: step.rawInputs[i] })).filter(({ p, raw }) => liveFiles(p).length === 0 && !(siteNone && step.unlessSkipped[raw]) && !runnerWrites(step, p));
 
   // a runnable step that an earlier run finished: exit 0 in the log AND the evidence, still current
   function doneBefore(step) {
@@ -323,7 +375,7 @@ export async function runSeo(o) {
     }
     if (!forced) {
       const ev = adoptable(step);
-      if (ev) return { final: { entry: runEntry(step, ev, { adopted: true, adoptedAt: iso(Date.now()) }), how: 'adopted', store: true } };
+      if (ev) return { final: { entry: runEntry(step, ev, { adopted: true, adoptedAt: iso(Date.now()), evidenceAt: iso(Math.max(...ev.files.map(f => f.mtimeMs))) }), how: 'adopted', store: true } };
     }
     // AB-11: a source ruled not gathered settles for its dependents; a step whose every source is ruled has nothing to work on and is skipped by rule (a RUN or SKIPPED source among them: it runs, and its script says what it can do without the rest)
     if (step.dependsOn.length > 0 && step.dependsOn.every(isRuled)) return { final: { entry: { id: step.id, module: step.module, state: 'SKIPPED', rule: SOURCE_RULED, line: `SKIPPED: its source ${step.dependsOn.join(', ')} was ruled not gathered`, endedAt: iso(Date.now()) }, how: null, store: true } };
@@ -369,7 +421,10 @@ export async function runSeo(o) {
     const base = { id: step.id, module: step.module, startedAt: iso(startMs), timeoutMinutes: step.timeoutMinutes };
     entries.set(step.id, { ...base, state: 'RUNNING' });
     save();
+    const readsSheet = step.inputs.some(p => runnerWrites(step, p));
+    if (readsSheet) { readers.add(step.id); remakeSheet(); }   // VE-3a (A1): after the RUNNING save, so the sheet is never older than the run log (client-profile.mjs blocks on that); an OPEN station is the step's own matter (A2)
     const r = await runStep(guard, argv, { cwd: skillDir, env: childEnv, timeout: Math.round(step.timeoutMinutes * 60000), graceMs, kill, lock });
+    readers.delete(step.id);   // the reader has ended: later saves leave the sheet as it is
     const out = redact(r.stdout || '', secrets), err = redact(r.stderr || '', secrets);
     const logPath = `${pewp}/seo-run/${step.id}.log`;
     writeFileSync(logPath, `$ ${argv.map(a => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')}\n--- stdout\n${out}\n--- stderr\n${err}\n`);
