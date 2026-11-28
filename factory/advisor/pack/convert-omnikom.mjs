@@ -464,6 +464,7 @@ mkdirSync(dirname(OUT), { recursive: true });
 // patterns that break R2 5.2 are replaced by their proven equivalents (pack/rewrites.mjs, test/test-rewrites.mjs)
 // job C3's lines go on last, on the pack as written (packs/omnikom-io/additions.mjs applyC3)
 // job C4's lines go on after C3's, the same way (packs/omnikom-io/additions.mjs C4)
-const json = JSON.stringify(ADD.applyC3(ADD.applyC3(applyRewrites(ser(pack))), ADD.C4), null, 1) + '\n';
+// Written minified (head, 2026-11-29): the file is the bytes a chat build inlines, so test-budget counts what ships.
+const json = JSON.stringify(ADD.applyC3(ADD.applyC3(applyRewrites(ser(pack))), ADD.C4)) + '\n';
 writeFileSync(OUT, json);
 console.log('wrote ' + OUT + ' (' + json.length + ' bytes, ' + intents.length + ' intents, ' + pack.cues.length + ' cues, commit ' + pack.meta.source.commit.slice(0, 8) + ')');
