@@ -253,6 +253,52 @@ async function runScenariosInner(sdir, only, results) {
     }
   }
 
+  if (want("VC")) {
+    // VE-3c: one run folder per site, whichever way the audit is started: the skill's own folder, never the shell's working directory
+    const S1 = { id: "seeds", module: "research", what: "seeds", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{skill}"], inputs: [], outputs: ["{pewp}/research/seeds.json"], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: ["{pewp}/research/seeds.json"], kind: "derived", maxAgeDays: null };
+    const mkSkill = () => {
+      const W = mkWorld(sdir), skill = path.join(W.root, "skill"), sc = path.join(skill, "scripts");
+      fs.mkdirSync(skill, { recursive: true }); fs.cpSync(sdir, sc, { recursive: true });
+      const PL = path.join(W.root, "vc-pipeline.json"); w(PL, JSON.stringify({ version: 1, name: "vc", what: "vc", conventions: {}, vars: {}, steps: [S1] }, null, 1));
+      const hostDir = (base) => path.join(base, "site-checks", "fixture.test", ".pewp");
+      const go = (extra = []) => spawnSync(node, [path.join(sc, "start.mjs"), "audit-live", URL1, "--stage-scripts", W.stubs, "--pipeline", PL, "--today", TODAY, ...extra], { cwd: W.cwd, env: { ...process.env, STUB_LOG: path.join(W.root, "calls.log"), STUB_CTL: W.ctl, STUB_REAL: sdir }, encoding: "utf8", timeout: 120000 });
+      const text = (x) => (x.stdout || "") + (x.stderr || "");
+      return { W, skill, sc, go, text, mine: hostDir(skill), theirs: hostDir(W.cwd) };
+    };
+    const text0 = (x) => ((x.stdout || "") + (x.stderr || "")).slice(0, 300);
+    const ok = (x) => path.resolve(x);
+    // K1 start.mjs: no --cwd, started from another working directory: the run is in the skill's folder, the same as the router's makeVars({data: skillDir}).pewp
+    let V = mkSkill();
+    V.go(["--ack", "plan-ok", "--by", "Test Owner"]);
+    let x = V.go(["--go", "--yes"]);
+    const lp = await import(pathToFileURL(path.join(V.sc, "lib-pipeline.mjs")).href);
+    const router = lp.makeVars({ url: URL1, client: "x", skillDir: V.skill, data: V.skill }).pewp;
+    check("VC1: start.mjs with no --cwd from another directory keeps its run in the skill's folder, the router's makeVars({data: skillDir}).pewp (state.json there)", ok(router) === ok(V.mine) && fs.existsSync(path.join(V.mine, "state.json")) && fs.existsSync(path.join(V.mine, "research", "seeds.json")), "router " + router + " | mine " + V.mine + " | " + text0(x));
+    check("VC1: and nothing is made in the working directory (no site-checks there)", !fs.existsSync(path.join(V.W.cwd, "site-checks")), fs.existsSync(path.join(V.W.cwd, "site-checks")) ? "site-checks exists in the working directory" : "");
+    // K1 explicit --cwd still wins
+    V = mkSkill(); V.go(["--cwd", V.W.cwd, "--ack", "plan-ok", "--by", "Test Owner"]); x = V.go(["--cwd", V.W.cwd, "--go", "--yes"]);
+    check("VC1: an explicit --cwd still wins: the run is in that folder and not in the skill's", fs.existsSync(path.join(V.theirs, "state.json")) && !fs.existsSync(path.join(V.skill, "site-checks")), V.text(x).slice(0, 300));
+    check("VC2: an explicit --cwd prints no note about an older folder", !/older run folder/.test(V.text(x)), V.text(x).slice(0, 300));
+    // K2: an older folder in the working directory: one line names it, the folder used and --cwd; nothing moved; the run goes on
+    V = mkSkill(); w(path.join(V.theirs, "state.json"), "{\"old\":true}");
+    V.go(["--ack", "plan-ok", "--by", "Test Owner"]); x = V.go(["--go", "--yes"]);
+    const noteLines = V.text(x).split("\n").filter((l) => l.includes(V.theirs));
+    check("VC2: with an older site-checks/<host>/.pewp in the working directory, ONE line names it, the folder used, and --cwd", noteLines.length === 1 && noteLines[0].includes(V.mine) && /--cwd/.test(noteLines[0]) && /older/.test(noteLines[0]), JSON.stringify(noteLines) + " | " + V.text(x).slice(0, 300));
+    check("VC2: it is no stop (exit 0, the run is in the skill's folder) and nothing of the older folder is moved or changed", x.status === 0 && fs.existsSync(path.join(V.mine, "state.json")) && fs.readFileSync(path.join(V.theirs, "state.json"), "utf8") === "{\"old\":true}" && fs.readdirSync(V.theirs).join() === "state.json", x.status + " " + V.text(x).slice(0, 300));
+    // K1 intake.mjs alone: no --cwd, another working directory
+    V = mkSkill();
+    const ri = spawnSync(node, [path.join(V.sc, "intake.mjs"), URL1], { cwd: V.W.cwd, env: { ...process.env }, encoding: "utf8", timeout: 120000 });
+    check("VC1: intake.mjs alone with no --cwd writes its run files in the skill's folder, not the working directory", fs.existsSync(path.join(V.mine, "intake-facts.json")) && !fs.existsSync(path.join(V.W.cwd, "site-checks")), ri.status + " " + V.text(ri).slice(0, 300));
+    V = mkSkill(); w(path.join(V.theirs, "state.json"), "{}");
+    const rj2 = spawnSync(node, [path.join(V.sc, "intake.mjs"), URL1], { cwd: V.W.cwd, env: { ...process.env }, encoding: "utf8", timeout: 120000 });
+    const nl2 = V.text(rj2).split("\n").filter((l) => l.includes(V.theirs));
+    check("VC2: intake.mjs alone prints the same ONE line about the older folder", nl2.length === 1 && nl2[0].includes(V.mine) && /--cwd/.test(nl2[0]), JSON.stringify(nl2));
+    // K3: comparing two codebases keeps the working directory as its home (a codebase audit runs in its codebase)
+    V = mkSkill(); const ra = path.join(V.W.cwd, "ra"), rb = path.join(V.W.cwd, "rb"); fs.mkdirSync(ra); fs.mkdirSync(rb);
+    x = spawnSync(node, [path.join(V.sc, "start.mjs"), "compare", "ra", "rb", "--stage-scripts", V.W.stubs, "--today", TODAY, "--go", "--yes"], { cwd: V.W.cwd, env: { ...process.env, STUB_LOG: path.join(V.W.root, "calls.log"), STUB_CTL: V.W.ctl, STUB_REAL: sdir }, encoding: "utf8", timeout: 120000 });
+    check("VC3: compare of two folders keeps the working directory as its home (site-checks/compare-... there, none in the skill)", fs.existsSync(path.join(V.W.cwd, "site-checks", "compare-ra-vs-rb")) && !fs.existsSync(path.join(V.skill, "site-checks")), x.status + " " + V.text(x).slice(0, 300));
+  }
+
   if (want("A")) {
     // audit-live: the steps are the manifest's (a small fixture manifest here: the real pipeline.json is proven by test-pipeline.mjs)
     const S1 = (id, over) => ({ id, module: "x", what: id, script: null, args: [], inputs: [], outputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: [], kind: "derived", maxAgeDays: null, ...over });
@@ -788,6 +834,11 @@ const MUTANTS = [
   { name: "the service-worker check is dropped from migrate", file: "start.mjs", from: "{ name: \"service-workers\", kind: \"script\"", to: "{ name: \"service-workers\", skipIf: () => \"x\", kind: \"script\"", sc: "D", expect: [/^D: after the review: baseline/] },
   { name: "options are not remembered between starts", file: "start.mjs", from: "if (!keys.has(k)) { A = [...A, k, ...(v == null ? [] : [v])]; remembered.push(v == null ? k : `${k} ${v}`); }", to: "if (!keys.has(k)) { }", sc: "A+D", expect: [/^A: options given once/, /^D: after the review: baseline/] },
   { name: "the cutover date from the acknowledgement is lost", file: "start.mjs", from: "const cutoverDate = () => (load(runLoc)?.stages?.cutover?.ack?.date) || val(\"--cutover-date\");", to: "const cutoverDate = () => null;", sc: "D", expect: [/^D: monitor is called with the cutover date/] },
+  // VE-3c: one run folder per site (scenario VC)
+  { name: "VE-3c K1: start.mjs with no --cwd uses the working directory as the run's home again", file: "start.mjs", from: "(mode === \"compare\" && !isUrl(T1) && !isUrl(T2)) ? base : SKILL_HOME;", to: "(mode === \"compare\" && !isUrl(T1) && !isUrl(T2)) ? base : base;", sc: "VC", expect: [/^VC1: start\.mjs with no --cwd/, /^VC1: and nothing is made in the working directory/] },
+  { name: "VE-3c K1: intake.mjs with no --cwd uses the working directory as the run's home again", file: "intake.mjs", from: "const home = a.get(\"cwd\") || SKILL_HOME;", to: "const home = a.get(\"cwd\") || process.cwd();", sc: "VC", expect: [/^VC1: intake\.mjs alone with no --cwd/] },
+  { name: "VE-3c K2: the note about an older run folder is not printed", file: "state.mjs", from: "    return `NOTE: an older run folder", to: "    return null; // `NOTE: an older run folder", sc: "VC", expect: [/^VC2: with an older site-checks/, /^VC2: intake\.mjs alone prints the same ONE line/] },
+  { name: "VE-3c K3: comparing two codebases no longer keeps the working directory", file: "start.mjs", from: "(mode === \"compare\" && !isUrl(T1) && !isUrl(T2)) ? base", to: "(false && !isUrl(T1) && !isUrl(T2)) ? base", sc: "VC", expect: [/^VC3: compare of two folders keeps the working directory/] },
   // overhaul (scenario G)
   { name: "G13: external stages run without the owner's plan ack", file: "start.mjs", from: "if (s.external && !planAckOf()) {", to: "if (false) {", sc: "G", expect: [/^G: --go without the plan ack runs doctor/] },
   { name: "G13: --yes is not recorded as the plan ack", file: "start.mjs", from: "if (go && flag(\"--yes\") && !planAckOf()) persist(", to: "if (false) persist(", sc: "G", expect: [/^G: --go --yes passes the plan-ok stop/] },

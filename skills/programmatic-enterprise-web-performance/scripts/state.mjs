@@ -9,6 +9,16 @@ import { isMain } from "./lib-main.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// The home of a site's run is the skill's own folder (<skill>/site-checks/<host>/.pewp), as the router has it; the shell's working directory decides nothing.
+export const SKILL_HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// One line (or null) for a run started with no --cwd from a directory that holds its own, older run folder of the same site.
+export function olderRunNote(target, { home = SKILL_HOME, shell = process.cwd() } = {}) {
+  try {
+    const mine = locate(target, { cwd: home }), old = locate(target, { cwd: shell });
+    if (mine.kind === "repo" || path.resolve(mine.pewp) === path.resolve(old.pewp) || !fs.existsSync(old.pewp)) return null;
+    return `NOTE: an older run folder of this site is in the working directory: ${old.pewp} . This run uses the skill's own folder: ${mine.pewp} . To use the older one, add --cwd ${path.resolve(shell)}`;
+  } catch { return null; }
+}
 export const isUrl = (t) => /^https?:\/\//i.test(String(t));
 export function locate(target, { cwd = process.cwd() } = {}) {
   const slug = /^profile:([a-z0-9]+(-[a-z0-9]+)*)$/.exec(String(target))?.[1];   // a client with no site (lib-pipeline.mjs profileSlug): the url layout, folder site-checks/<slug>, no host

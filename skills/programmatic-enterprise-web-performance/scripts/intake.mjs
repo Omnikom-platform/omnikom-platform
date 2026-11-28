@@ -23,6 +23,7 @@ import zlib from "node:zlib";
 import { rulesDir } from "./lib-rules.mjs";
 import { markStage } from "./state.mjs";
 import { latestComplete } from "./live-target.mjs";
+import { SKILL_HOME, olderRunNote } from "./state.mjs";
 import { J, W, iso, today, domainOf, slug, context, runCli, parseArgs, Usage } from "./research-lib.mjs";
 
 const GOALS = ["leads", "calls", "bookings", "sales"];
@@ -372,7 +373,9 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
 const OWNER_FIELDS = ["kind", "offer", "audience", "goals", "competitors", "brand.constraints", "vocabulary"]; // related (lib-related.mjs) is owner-only too, but only a run that declares one is asked about it
 await runCli(import.meta.url, "node intake.mjs <url | repo path> [--answers FILE] [--snapshot DIR] [--cwd DIR] [--refresh] [--require-vocabulary]", ["refresh", "require-vocabulary"], async (a) => {
   process.stdout._handle?.setBlocking?.(true); // a pipe on Linux is written without waiting: lines still queued when process.exit(3) runs are dropped
-  const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
+  const home = a.get("cwd") || SKILL_HOME;   // the skill's own folder, as the router has it; --cwd wins
+  if (!a.get("cwd")) { const note = olderRunNote(a._[0]); if (note) console.log(note); }
+  const ctx = context(a._[0], { cwd: home });
   const r = await run(ctx, { answersFile: a.get("answers"), snapshotDir: a.get("snapshot"), refresh: a.has("refresh"), requireVocabulary: a.has("require-vocabulary") });
   if (r.status === "complete") {
     console.log(`COMPLETE ${r.businessFile}${r.reused ? " (already there; --refresh rebuilds)" : ""}`); for (const x of r.accepted || []) console.log(`  accepted ${x.field}: ${JSON.stringify(x.value).slice(0, 100)}  [${x.source}]`); for (const x of r.defaulted || []) console.log(`  default  ${x.field}: ${JSON.stringify(x.value)}  (${x.why})`);

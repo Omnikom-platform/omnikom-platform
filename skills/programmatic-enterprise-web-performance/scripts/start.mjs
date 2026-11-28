@@ -45,7 +45,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { locate, load, save, init } from "./state.mjs";
+import { locate, load, save, init, SKILL_HOME, olderRunNote } from "./state.mjs";
 import { latestComplete } from "./live-target.mjs";
 import os from "node:os";
 import { loadManifest, validateManifest, runOrder, substitute, evidenceState, stepOutcome, stepKind, stepStop, describe, globPaths, hasGlob, adoptStep } from "./lib-pipeline.mjs";
@@ -90,7 +90,10 @@ if (mode === "overhaul") {
 const mangled = [...vals("--exclude"), ...snapPass].filter((x) => /^\^?[A-Za-z]:[\\/]/.test(x) || /[\\/]Program Files[\\/]Git[\\/]/i.test(x));
 if (mangled.length) die(`REFUSED: these arguments were rewritten by the shell (Git Bash turns "/x" into a Windows path): ${mangled.join(" | ")}\nRun from PowerShell, or prefix the command with MSYS_NO_PATHCONV=1. Nothing was run.`);
 
-const cwd = path.resolve(val("--cwd") || process.cwd());
+// base = where a relative folder target is read (the shell's directory, or --cwd). cwd = the home of the run (site-checks/<host>/.pewp): --cwd when given,
+// else the skill's own folder, as the router has it (VE-3c). Comparing two codebases keeps the working directory: its natural home.
+const base = path.resolve(val("--cwd") || process.cwd());
+const cwd = val("--cwd") || (mode === "compare" && !isUrl(T1) && !isUrl(T2)) ? base : SKILL_HOME;
 const stageDir = path.resolve(val("--stage-scripts") || here);
 const timeoutMs = Number(val("--stage-timeout-min", 150)) * 60_000;
 const today = val("--today") || new Date().toISOString().slice(0, 10);
@@ -99,8 +102,8 @@ const rel = (p) => String(p).replace(/\\/g, "/");
 const sha1 = (b) => crypto.createHash("sha1").update(b).digest("hex");
 
 // ---------------------------------------------------------------- where the run lives
-const dirTarget = (t) => { const d = path.resolve(cwd, t); fs.mkdirSync(d, { recursive: true }); return d; };
-const sideTarget = (t) => (isUrl(t) ? t : mode === "build" || mode === "research" ? dirTarget(t) : path.resolve(cwd, t));
+const dirTarget = (t) => { const d = path.resolve(base, t); fs.mkdirSync(d, { recursive: true }); return d; };
+const sideTarget = (t) => (isUrl(t) ? t : mode === "build" || mode === "research" ? dirTarget(t) : path.resolve(base, t));
 let loc, locA, locB, runLoc;
 if (mode === "compare") {
   locA = locate(sideTarget(T1), { cwd }); locB = locate(sideTarget(T2), { cwd });
@@ -113,12 +116,13 @@ if (mode === "compare") {
   loc = locate(sideTarget(T1), { cwd }); runLoc = loc;
 }
 // overhaul: the run lives with the live site (site-checks/<host>/.pewp); the code stages (checker, fix run) work in the repo
-const repoLoc = mode === "overhaul" ? locate(path.resolve(cwd, T2), { cwd }) : null;
+const repoLoc = mode === "overhaul" ? locate(path.resolve(base, T2), { cwd }) : null;
+if (!val("--cwd") && mode !== "compare") { const note = olderRunNote(loc.target, { home: cwd, shell: process.cwd() }); if (note) console.log(note); }
 const pewp = runLoc.pewp;
 const P = (...x) => path.join(pewp, ...x);
 const targetArg = mode === "compare" ? null : (isUrl(T1) ? T1 : loc.root);
 const newIsUrl = isUrl(T2);
-const newFolder = mode === "migrate" && T2 && !newIsUrl ? path.resolve(cwd, T2) : null;
+const newFolder = mode === "migrate" && T2 && !newIsUrl ? path.resolve(base, T2) : null;
 
 let st = load(runLoc) || init(runLoc, mode);
 // state.mjs ignores only its own files in a repo's .pewp; this script's logs and acknowledgements are run files too.
@@ -150,7 +154,7 @@ let envInfo = { file: null, loaded: [], source: "none" };
 {
   let lib = null; try { lib = await import("./lib-env.mjs"); } catch {}
   if (lib?.loadEnv) {
-    try { envInfo = lib.loadEnv({ envFile: val("--env-file") || val("--dotenv"), pewp, cwd }) || envInfo; }
+    try { envInfo = lib.loadEnv({ envFile: val("--env-file") || val("--dotenv"), pewp, cwd: base }) || envInfo; }
     catch (e) { die(`--env-file: ${e.message || e}`, 2); }
   } else if (val("--env-file") || val("--dotenv")) die("--env-file given but scripts/lib-env.mjs is not built: nothing loaded. Unblocks: deliver lib-env.mjs (contract C4).", 4);
   if (envInfo.file) console.log(`env: loaded ${envInfo.loaded.length} name(s) from ${rel(envInfo.file)} (${envInfo.source})${envInfo.skipped?.length ? `; already set, kept: ${envInfo.skipped.join(", ")}` : ""}`);
@@ -753,7 +757,7 @@ function runScript(c, logName) {
   const scriptPath = path.join(stageDir, c.script);
   if (!fs.existsSync(scriptPath)) return Promise.resolve({ code: 4, out: `scripts/${c.script} is not built yet. Unblocks: the stage owner delivers it (see PHASES.md).`, notBuilt: true });
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [scriptPath, ...c.args], { cwd: c.cwd || cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [scriptPath, ...c.args], { cwd: c.cwd || base, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     let out = "", buf = ""; let timedOut = false;
     const emit = (d) => { const t = d.toString(); out += t; buf += t; const lines = buf.split("\n"); buf = lines.pop(); for (const l of lines) console.log(`    | ${l}`); };
     child.stdout.on("data", emit); child.stderr.on("data", emit);

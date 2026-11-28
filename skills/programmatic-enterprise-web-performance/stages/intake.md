@@ -96,7 +96,7 @@ default line says so. A single place ("Tracy, CA") keeps the old default.
 
 ## Worked example (a live agent site with JSON-LD)
 ```
-node "<skill>/scripts/intake.mjs" https://www.example-realty.com/ --cwd .
+node "<skill>/scripts/intake.mjs" https://www.example-realty.com/
   accepted name: "Example Realty"  [snapshot 2026-10-20: JSON-LD RealEstateAgent.name]
   accepted market.language: "en"  [snapshot 2026-10-20: <html lang>]
   accepted locations: {"name":"Tracy, CA","address":"1 Main St, Tracy, CA, 95376","serviceArea":["Tracy","Manteca","Lathrop"]}
