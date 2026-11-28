@@ -6,7 +6,7 @@
 
 import { splitKeep } from "./split.mjs";
 
-export function createEngine({ pack, R, RC, X, L, T, Matcher, slots }) {
+export function createEngine({ pack, R, RC, X, L, T, Matcher, slots, privateKinds }) {
   const { EMAIL_RE, PHONE_RE, bareCount, extractSlots, findMarkets, money, namedService } = slots;
   /** Mutable copy of the switches so a test can prove that turning one off removes the claim. */
   const FLAGS = { ...pack.flags };
@@ -111,8 +111,9 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots }) {
       if (!message) return this.fallback(state, "");
 
       // personal contact details do not belong in the chat; a pack may name more kinds in rx.engine.PII (a card, an ID number, an
-      // email or a number spelled out, a handle, a given name)
-      if (I.pii && (EMAIL_RE.test(whole) || PHONE_RE.test(whole) || R.PII?.test(whole))) {
+      // email or a number spelled out, a handle, a given name); job C4: also a date of birth, a licence or ID number, or the visitor's own
+      // postal address (private-kinds.mjs)
+      if (I.pii && (EMAIL_RE.test(whole) || PHONE_RE.test(whole) || R.PII?.test(whole) || privateKinds?.(whole).length)) {
         return this.finish(state, [this.byId.get(I.pii)], "answer", message);
       }
 

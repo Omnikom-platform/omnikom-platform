@@ -11,6 +11,7 @@ import { createEngine } from "./engine.mjs";
 import { createScript } from "./script.mjs";
 import { createFlows } from "./flows.mjs";
 import { createRouting } from "./routing.mjs";
+import { privateKinds } from "./private-kinds.mjs";
 
 /** Packs store a pattern as { "$rx": source, "flags": flags }; give every one back as a RegExp. */
 function revive(value) {
@@ -50,6 +51,7 @@ export function createAdvisor(rawPack) {
     T,
     Matcher,
     slots,
+    privateKinds,
   });
   const flows = pack.flows?.length ? createFlows(pack.flows[0], pack.meta.version, T.messageMax) : undefined;
   const script = createScript(pack.script, T, flows);
