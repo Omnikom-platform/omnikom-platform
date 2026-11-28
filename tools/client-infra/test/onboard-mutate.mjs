@@ -31,6 +31,9 @@ const MUTANTS = [
   ['a window is left open when the invite throws', "try { r = await d.invite({ workspace: ws.id, email, role: 'owner', team_row: teamRow }); } finally { await d.db.staffClose(until); }", "r = await d.invite({ workspace: ws.id, email, role: 'owner', team_row: teamRow }); await d.db.staffClose(until);"],
   ['the window is 240 minutes long', "onboard.mjs invite-member', 5);", "onboard.mjs invite-member', 240);"],
   ['the reason does not name the tool', "'tools/client-infra/onboard.mjs invite-member'", "'a staff window for the invite'"],
+  ['a real-estate intake with no office address goes ahead', "if (get('settings.address') === undefined && /^real-estate/", "if (false && /^real-estate/"],
+  ['two phone numbers are refused in every industry', "if (/^real-estate/.test(String(get('workspace.industry'))) && p.every(", 'if (p.every('],
+  ['two phone numbers in one field go ahead', ".length > 15) p.push('settings.phone: expected one phone number');", ".length > 99) p.push('settings.phone: expected one phone number');"],
   ['a window is opened for every run', 'const j = o.intake, email = j.owner.email.toLowerCase();', "const j = o.intake, email = j.owner.email.toLowerCase(); await d.db.staffClose(await d.db.staffOpen('tools/client-infra/onboard.mjs invite-member', 5));"],
 ];
 

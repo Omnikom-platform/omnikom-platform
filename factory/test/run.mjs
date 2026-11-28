@@ -282,6 +282,43 @@ await check('build: an export with no settings row stops with a plain line, noth
   const e = clone(baseExport); e.rows = e.rows.filter((r) => r.collection !== 'settings'); const r = build({ exp: e });
   return (r.status === 1 && r.stderr.includes('BUILD STOPPED: the export has no settings row') && emptyOrMissing(r.out)) || `exit ${r.status} ${r.stderr.slice(0, 200)}`;
 });
+// VE-P5a (VE-PL row P5): a real-estate site publishes with one phone and one office address. A live site whose missing fact is an open client
+// question recorded in the repo (sites/<slug>/open-requests.json next to its look-folder, naming the request row) builds with a WARN that names
+// the row; a new site (not live) never gets that pass.
+const napDir = join(UNDER, 'sites', `nap-check-${process.pid}`); variants.push(napDir);
+cpSync(join(SITE, 'design'), join(napDir, 'design'), { recursive: true });
+const napMarker = (o) => { const f = join(napDir, 'open-requests.json'); if (o) writeFileSync(f, JSON.stringify(o)); else rmSync(f, { force: true }); };
+const napExp = ({ live = false, edit = (s) => { delete s.address; } } = {}) => { const e = clone(baseExport); edit(rowOf(e, 'settings').data); if (live) { e.site.state = 'live'; e.site.domain = 'demo-a.example.com'; } return e; };
+const napBuild = (exp) => build({ exp, design: join(napDir, 'design') });
+const NO_ADDRESS = 'BUILD STOPPED: business details: no office address';
+await check('nap (VE-P5a): a new real-estate site with no office address stops, even with an open-request marker; nothing written', () => {
+  napMarker({ open: { address: 'R4' } }); const r = napBuild(napExp());
+  return (r.status === 1 && r.stderr.includes(NO_ADDRESS) && !/WARN/.test(r.stdout) && emptyOrMissing(r.out)) || `exit ${r.status} ${r.stdout.slice(0, 200)} ${r.stderr.slice(0, 300)}`;
+});
+await check('nap (VE-P5a): a live real-estate site with no office address and the marker naming R4 builds, with a WARN naming R4', () => {
+  napMarker({ open: { address: 'R4' } }); const r = napBuild(napExp({ live: true }));
+  return (r.status === 0 && /^WARN business details: no office address; open client question R4\b/m.test(r.stdout)) || `exit ${r.status} ${r.stdout.slice(0, 300)} ${r.stderr.slice(0, 300)}`;
+});
+await check('nap (VE-P5a): the same live site with no marker stops; nothing written', () => {
+  napMarker(null); const r = napBuild(napExp({ live: true }));
+  return (r.status === 1 && r.stderr.includes(NO_ADDRESS) && emptyOrMissing(r.out)) || `exit ${r.status} ${r.stderr.slice(0, 300)}`;
+});
+await check('nap (VE-P5a): two numbers in the business phone field stop a new real-estate site', () => {
+  napMarker(null); const r = napBuild(napExp({ edit: (s) => { s.phone = '20951333239257447653'; } }));
+  return (r.status === 1 && r.stderr.includes('BUILD STOPPED: business details: the phone field holds more than one number') && emptyOrMissing(r.out)) || `exit ${r.status} ${r.stderr.slice(0, 300)}`;
+});
+await check('nap (VE-P5a): a site that is not real estate builds with no office address', () => {
+  napMarker(null); const e = napExp(); e.workspace.industry = 'dental'; const r = napBuild(e);
+  return (r.status === 0 && !/WARN/.test(r.stdout)) || `exit ${r.status} ${r.stderr.slice(0, 300)}`;
+});
+await check("nap (VE-P5a): VTV's exact case (her contract's business details, live, no address, the repo's sites/vtv marker) builds with a WARN naming R4", () => {
+  const vtv = JSON.parse(readFileSync(join(REPO, 'contracts', 'examples', 'vtv', 'contract.json'), 'utf8'));
+  const marker = JSON.parse(readFileSync(join(REPO, 'sites', 'vtv', 'open-requests.json'), 'utf8'));
+  if (vtv.collections.settings !== undefined || vtv.site.industry !== 'real-estate-agent') return 'the VTV contract no longer has the core business details or its industry changed: redo this case';
+  napMarker(marker); const e = napExp({ live: true }); e.workspace.slug = vtv.site.workspace; e.workspace.industry = vtv.site.industry;
+  const r = napBuild(e); napMarker(null);
+  return (marker.open.address === 'R4' && r.status === 0 && /^WARN business details: no office address; open client question R4\b/m.test(r.stdout)) || `exit ${r.status} ${r.stdout.slice(0, 300)} ${r.stderr.slice(0, 300)}`;
+});
 await check('build: a design folder that does not exist stops with a plain line, nothing written', () => { const r = build({ design: join(tmp('nodesign'), 'nope') }); return (r.status === 1 && /BUILD STOPPED: design:/.test(r.stderr) && emptyOrMissing(r.out)) || `exit ${r.status} ${r.stderr.slice(0, 200)}`; });
 await check('build: --built-at that is not an ISO datetime with seconds and a timezone is a usage error (exit 2)', () => build({ extra: ['--built-at', 'yesterday'] }).status === 2 || 'not 2');
 await check('build: a referenced media file that is not in --media = exit 1, nothing written', () => {

@@ -23,6 +23,7 @@ if (!W3C.test(builtAt) || Number.isNaN(Date.parse(builtAt))) die(`--built-at mus
 try {
   const r = await buildSite({ exportFile: opts.export, out: opts.out, designDir: opts.design, mediaDir: opts.media, builtAt, forceFail: opts['force-fail'] });
   for (const l of r.skipLines) console.log(l);
+  for (const l of r.warnLines) console.log(l);
   if (opts['force-fail'] === 'heading') console.log('FORCED FAILURE: heading');
   console.log(`BUILT ${r.total} pages (${r.contractPages} contract pages + ${r.itemPages} item pages) -> ${opts.out}`);
   console.log(`preview: ${r.preview}`);

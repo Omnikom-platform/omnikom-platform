@@ -28,6 +28,8 @@ const ALL_MUTANTS = [
   ['publish: a busy site (S-JOB-BUSY) is not waited for', `${R}publish.mjs`, 'for (let tries = 0, waited = 0; isBusy(ex); tries++) {', 'for (let tries = 0, waited = 0; false; tries++) {', 'refusals'],
   ['publish: every 409 on the export counts as busy', `${R}publish.mjs`, "try { return JSON.parse(r.text).code === 'S-JOB-BUSY'; }", 'try { return true; }', 'refusals'],
   // publish.mjs: build, gate, deploy
+  ['VE-P5a publish: the WARN of the build is not in the run log', `${R}publish.mjs`, '  for (const l of warn) out(l);\n', '', 'nap'],
+  ['VE-P5a publish: the WARN of the build is not in the job record', `${R}publish.mjs`, '...(warn.length ? { warn } : {}), ', '', 'nap'],
   ['publish: --force-fail is not passed to the factory', `${R}publish.mjs`, "...(opts['force-fail'] ? ['--force-fail', opts['force-fail']] : [])", '...[]', 'gate'],
   ['publish: the audit exit code is ignored', `${R}publish.mjs`, 'if (a.status !== 0) {\n    for (const f of', 'if (false) {\n    for (const f of', 'gate'],
   ['publish: an audit usage error is not told apart', `${R}publish.mjs`, 'if (a.status === 2) throw', 'if (false) throw', 'gate'],

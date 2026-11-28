@@ -194,6 +194,8 @@ async function run() {
     ...(opts['force-fail'] ? ['--force-fail', opts['force-fail']] : [])], { timeoutMs: 180000, toolEnv: childEnv() });
   if (b.status !== 0) throw new Stop('build failed', { factory: { exit: b.status, lines: tail(b.text, 20) } });
   step('build', tail(b.text, 2).join(' | '));
+  const warn = b.stdout.split(/\r?\n/).filter((l) => l.startsWith('WARN '));   // VE-P5a: a fact the build let through on an open client question, in the run log and the job record
+  for (const l of warn) out(l);
 
   // ---- 4 gating: the audit engine judges the built folder, independent of the factory's own gates
   await callback('gating');
@@ -213,7 +215,7 @@ async function run() {
     for (const f of audit.fails.slice(0, 20)) out(`  FAIL ${f.rule} ${f.page}${f.line == null ? '' : `:${f.line}`} ${f.what}`);
     throw new Stop('audit failed', { factory: 'pass', audit });
   }
-  const gateReport = { factory: 'pass', audit };
+  const gateReport = { factory: 'pass', ...(warn.length ? { warn } : {}), audit };
   step('gating', `audit exit 0 (target ${auditTarget}), ${countsLine}`);
 
   // ---- 4b the lead function ships with every deploy and answers 503 "not configured" without its three settings (5-L round 2):

@@ -1,7 +1,7 @@
 // The build, step by step (03-FRONTEND A3). buildSite() does everything in memory first (validate, place, render, launch layer, gates,
 // media), writes into a sibling temp folder only when every gate passed, and moves that folder to --out in one rename: a build that
 // stops writes nothing. factory/build.mjs is the command line around it.
-import { mkdirSync, writeFileSync, existsSync, readdirSync, rmSync, renameSync, rmdirSync, statSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readdirSync, rmSync, renameSync, rmdirSync, statSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadExport, validateExport } from './export.mjs';
@@ -41,6 +41,24 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
   const skipLines = plan.skipped.map((p) => `SKIP page ${p}: no published row`);
   const settingsRow = rows.find((r) => r.collection === 'settings');
   if (!settingsRow) throw new BuildStop(['BUILD STOPPED: the export has no settings row (business details)']);
+
+  // 2b. VE-P5a (VE-PL row P5): a real-estate site publishes with one phone and one office address (VTV shipped with two of each). A live site
+  // whose missing fact is an open client question recorded in the repo next to its look-folder (open-requests.json, { "open": { "<fact>": "R<n>" } })
+  // builds with a WARN naming the request row; a site that is not live never gets that pass.
+  const warnLines = [];
+  if (/^real-estate/.test(String(exp.workspace.industry))) {
+    const s = settingsRow.data || {}, nap = [], stops = [];
+    if (!s.address) nap.push(['address', 'no office address']);
+    if (String(s.phone || '').replace(/\D/g, '').length > 15) nap.push(['phone', 'the phone field holds more than one number']);
+    let open = {};
+    try { open = JSON.parse(readFileSync(join(dirname(resolve(designDir || join(ROOT, 'sites', exp.workspace.slug, 'design'))), 'open-requests.json'), 'utf8')).open || {}; } catch { open = {}; }
+    for (const [fact, msg] of nap) {
+      const row = exp.site.state === 'live' && /^R\d+$/.test(String(open[fact])) ? open[fact] : null;
+      if (row) warnLines.push(`WARN business details: ${msg}; open client question ${row}, the live site publishes until it is answered`);
+      else stops.push(`BUILD STOPPED: business details: ${msg} (a real-estate site shows one phone and one office address)`);
+    }
+    if (stops.length) throw new BuildStop(stops);
+  }
 
   // 3. origin
   const origin = originOf(exp.site, exp.job.preview === true);
@@ -119,5 +137,5 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
     throw new BuildStop([`BUILD STOPPED: could not write ${out}: ${e.message}`]);
   }
   const contractPages = pages.filter((p) => p.kind === 'page').length, itemPages = pages.filter((p) => p.kind === 'item').length;
-  return { skipLines, contractPages, itemPages, total: contractPages + itemPages, preview, origin, out };
+  return { skipLines, warnLines, contractPages, itemPages, total: contractPages + itemPages, preview, origin, out };
 }

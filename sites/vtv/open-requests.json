@@ -1,0 +1,7 @@
+{
+  "note": "Business details VTV has not answered yet. Each key names the missing fact and the open request row in head-of-operations/domains/vtv-enterprise/REQUESTS.md. While the site is live, the factory builds with a WARN that names the row. Remove the key when the row is answered.",
+  "open": {
+    "address": "R4",
+    "phone": "R3"
+  }
+}

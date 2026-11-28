@@ -157,6 +157,13 @@ const MUTANTS = [
   ['family gate: the build does not pass the required-wording list', `${F}lib/site.mjs`, ', { allow: design.requiredWording })', ')'],
   ['family gate: a required-wording entry with no reason is accepted', `${F}lib/design.mjs`, "if (typeof e.reason !== 'string' || !e.reason.trim()) throw", 'if (false) throw'],
   ['family gate: the build does not run it', `${F}lib/site.mjs`, 'for (const g of checkFamilies(familyPages(pages, contract, cols), { allow: design.requiredWording })) failures.push(', 'for (const g of []) failures.push('],
+  // VE-P5a (VE-PL row P5): one phone and one office address on a real-estate site; the open-request WARN for a live site only
+  ['nap: a real-estate site with no office address publishes', `${F}lib/site.mjs`, 'if (!s.address) nap.push(', 'if (false) nap.push('],
+  ['nap: a new site gets the open-request pass', `${F}lib/site.mjs`, "const row = exp.site.state === 'live' && ", 'const row = '],
+  ['nap: a live site passes with no marker', `${F}lib/site.mjs`, '/^R\\d+$/.test(String(open[fact])) ? open[fact] : null', "true ? (open[fact] || 'R4') : null"],
+  ['nap: two numbers in the phone field publish', `${F}lib/site.mjs`, ".length > 15) nap.push(['phone',", ".length > 99) nap.push(['phone',"],
+  ['nap: every industry is held to it', `${F}lib/site.mjs`, 'if (/^real-estate/.test(String(exp.workspace.industry))) {', 'if (true) {'],
+  ['nap: the WARN line is not printed', `${F}build.mjs`, '  for (const l of r.warnLines) console.log(l);', ''],
 ];
 
 // the layout the tests expect next to the factory: contracts/ (code only), sites/test-demo-a/, factory/ (no briefs, no worker)

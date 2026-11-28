@@ -186,6 +186,21 @@ await check('full run: no secret, no signed-URL token and no project ref in anyt
   !full.out.includes(RUNNER_KEY) && !full.out.includes(CF_TOKEN) && !full.out.includes(CF_ACCOUNT) && !full.out.includes('SIGNEDTOKEN123') || 'a secret reached the output');
 
 }
+// ================= 3a. VE-P5a: a live site built on an open client question (sites/<slug>/open-requests.json); its WARN reaches the run log and the job record =================
+if (on('nap')) {
+const napRoot = tmp('naproot');
+symlinkSync(join(REPO, 'factory'), join(napRoot, 'factory'), 'junction');
+cpSync(join(REPO, 'sites', 'test-demo-a', 'design'), join(napRoot, 'sites', 'test-demo-a', 'design'), { recursive: true });
+writeFileSync(join(napRoot, 'sites', 'test-demo-a', 'open-requests.json'), JSON.stringify({ open: { address: 'R4' } }));
+mkdirSync(join(napRoot, 'tools', 'audit'), { recursive: true });
+writeFileSync(join(napRoot, 'tools', 'audit', 'run.mjs'), `console.log(JSON.stringify({ v: 1, target: 'production', mode: 'fake', pass: true, exit: 0, pages: 1, rules: 1, counts: { PASS: 1, FAIL: 0, SKIP: 0 }, byFamily: {}, fails: [], truncated: 0, commit: 'fake0001' }));\n`);
+const nap = await runPublish({ env: { OMNIKOM_REPO_ROOT: napRoot }, exportMut: (e) => { LIVE(e); delete e.rows.find((r) => r.collection === 'settings').data.address; } });
+const NAP_WARN = 'WARN business details: no office address; open client question R4';
+await check('nap (VE-P5a): a live site with no office address and the R4 marker publishes to done; the WARN naming R4 is in the run log', () =>
+  (nap.code === 0 && same(nap.states, ['gating', 'deploying', 'done']) && nap.out.split(/\r?\n/).some((l) => l.startsWith(NAP_WARN))) || `exit ${nap.code} ${JSON.stringify(nap.states)}\n${nap.out.slice(-600)}`);
+await check('nap (VE-P5a): the same WARN is kept in the job record (gateReport.warn of the done callback)', () =>
+  (nap.last?.body?.state === 'done' && Array.isArray(nap.last.body.gateReport?.warn) && nap.last.body.gateReport.warn.length === 1 && nap.last.body.gateReport.warn[0].startsWith(NAP_WARN)) || JSON.stringify(nap.last?.body?.gateReport ?? null).slice(0, 300));
+}
 // ================= 3b. the environment of the build and the audit (work order 14, H0-3) =================
 // The design code the build imports and the audit run as children of the runner; neither may see a key. A fake repo root holds the real
 // factory (a junction), a copy of the Demo A look whose shell.mjs first writes the names in its environment to a file, and a fake audit

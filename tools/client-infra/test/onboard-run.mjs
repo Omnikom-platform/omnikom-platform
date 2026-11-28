@@ -137,6 +137,20 @@ t('intake checks: types, contract file exists, address parts, optional domain', 
   return [ok && want.every((x) => p.some((y) => y.startsWith(x))) && checkIntake(null).length === 1 && checkIntake([]).length === 1, p.join(' | ')];
 });
 
+t('real-estate intake (VE-P5a): one office address and one phone number are required; another industry may leave the address out', async () => {
+  const a = intake(); delete a.settings.address;
+  const b = intake(); b.settings.phone = '209 513 3323 925 744 7653';
+  const c = intake(); delete c.settings.address; c.workspace.industry = 'dental';
+  const pa = checkIntake(a), pb = checkIntake(b), pc = checkIntake(c);
+  return [pa.includes('settings.address: missing (a real-estate site shows one office address)') && pb.includes('settings.phone: expected one phone number') && pc.length === 0, [...pa, '/', ...pb, '/', ...pc].join(' | ')];
+});
+
+t('intake (VE-P5a): another industry is unchanged: a dental intake with two numbers in its phone field is not refused by the new rule', async () => {
+  const d = intake(); d.workspace.industry = 'dental'; d.settings.phone = '209 513 3323 925 744 7653';
+  const p = checkIntake(d);
+  return [p.length === 0, p.join(' | ')];
+});
+
 t('inboxes: expired or malformed entries ignored; slugify; arguments', async () => {
   const d = mkdtempSync(join(tmpdir(), 'onboard-'));
   try {
