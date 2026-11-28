@@ -52,7 +52,7 @@ and `adoptDefault` in `lib-pipeline.mjs` are the same rule for `omnikom seo run`
 - A step with `script: null` is WAITING and never run by a script: needsPerson prints NEEDS-APPROVAL (an approval: `approve.mjs`), needsBrowser "owner" and needsAi print
   WAITING-FOR with the brief. The main session (or an agent) does it and writes the evidence; the next `--go` picks it up. Every waiting step is listed at once.
 - The modules, in the order a client audit needs them: setup (doctor, intake, business approval), technical (snapshot, psi with three runs and the median, crux for real
-  visitors, the checker agent), keywords and demand (seeds and their approval, Bing estimates and the client's own site stats which stay BLOCKED until the client adds us,
+  visitors, the checker agent), keywords and demand (seeds and their approval, Bing estimates and the client's own site stats which stay BLOCKED until Omnikom has verified the domain in its own Bing Webmaster and Search Console accounts,
   autocomplete, Trends), visibility (research plan, the vantage check, the Google and Bing captures, index coverage, research), competitors, authority (Common Crawl links,
   anchors, classify, vet), local (city centres from Wikipedia, the Maps grid, directories), reputation, social, ads (each a capture in the owner's browser followed by an
   importer that writes ONE normalized JSON under `research/`), forums, report (`report-live`), verify (a fresh agent re-checks every number).

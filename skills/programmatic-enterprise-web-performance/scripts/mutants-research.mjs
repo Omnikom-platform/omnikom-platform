@@ -170,6 +170,7 @@ const M = [
   ["approve: the signed-copy check of the cost record is skipped","approve.mjs","return have === want ? { ok: true, signed: true,","return true ? { ok: true, signed: true,","cost record: an approved record edited"],
   ["research: research-cost.json is rewritten on every --dry","research.mjs","if (JSON.stringify(J(file)) === JSON.stringify(doc)) return false;","if (false) return false;","cost record: a second --dry"],
   ["research: Perplexity is asked for again in the capture list (J28-5)","research.mjs","[\"chatgpt\"].filter((e) =>","[\"chatgpt\", \"perplexity\"].filter((e) =>","research: lists the results pages still to capture"],
+  ["research: the old wording that says the client must add us in Bing is put back (E1-04)","research-bing.mjs","need the site verified in OUR Bing","need the CLIENT's access: until the client adds us as a user in Bing","guard: no live skill file says the client"],
   ["research: the old wording that sends the owner to ChatGPT and Perplexity is put back (J28-5)","research.mjs","questions in ChatGPT (the owner's browser","questions in ChatGPT and Perplexity (the owner's browser","guard: no product script"],
 ];
 

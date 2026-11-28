@@ -93,9 +93,9 @@ export const ITEMS = [
 export const ACCESS = [
   { key: "registrar-dns", header: "Domain/DNS", name: "Registrar and DNS", why: "point the domain at the site and keep the email records (MX, SPF, DKIM, DMARC) exactly as they are", role: "DNS editor for this one domain (the registrar's delegate access limited to DNS, or a DNS-only member role). Never the account owner, never transfer rights" },
   { key: "cloudflare", header: "Cloudflare", name: "Cloudflare (Pages + DNS)", why: "attach the custom domain to the Pages project, HTTPS, redirects and headers", role: "an API token scoped to Account > Cloudflare Pages: Edit (one account) and Zone > DNS: Edit + Zone: Read (one zone). Never the Global API Key" },
-  { key: "search-console", header: "Search Cons.", name: "Google Search Console", why: "verify the Domain property, submit the sitemap, inspect URLs, read search data for measure", role: "Full user; Owner only if Omnikom verifies the Domain property through a DNS TXT record" },
+  { key: "search-console", header: "Search Cons.", name: "Google Search Console", why: "verify the Domain property, submit the sitemap, inspect URLs, read search data for measure", role: "Owner of the Domain property in Omnikom's own account, verified by Omnikom through a DNS TXT record (nobody adds us)", own: true },
   { key: "business-profile", header: "Biz Profile", name: "Google Business Profile", why: "verify the profile, match name/address/phone to the site, link the site, bring reviews in", role: "Manager (never Primary owner)" },
-  { key: "bing-webmaster", header: "Bing", name: "Bing Webmaster Tools", why: "the site in Bing and in the AI answers that read Bing", role: "import from Search Console, or add omnikom as a Read/Write user" },
+  { key: "bing-webmaster", header: "Bing", name: "Bing Webmaster Tools", why: "the site in Bing and in the AI answers that read Bing", role: "the site in Omnikom's own Bing account, imported from Search Console or verified by Omnikom with a DNS record (nobody adds us)", own: true },
   { key: "analytics", header: "Analytics", name: "Analytics (platform or GA4)", why: "page views and a conversion on every lead form", role: "Editor on the one property (not the account); none if the platform's own analytics is used" },
   { key: "listing-profiles", header: "Listings", name: "Listing profiles (Zillow and similar for the industry)", why: "one identical name, address and phone everywhere, each linking to the new site", role: "a team or user seat where the platform has one; where it has none (a personal agent profile), the client makes the change from our exact text" },
   { key: "partner-sites", header: "Partner site", name: "Broker and partner websites", why: "links from the pages that already list the business", role: "none: their web admin makes the change; we send the exact URL and link text" },
@@ -211,11 +211,11 @@ function accessQuestions(l) {
   const user = l.config.omnikomUser || "the Omnikom account";
   return ACCESS.map((a) => ({
     key: a.key, header: a.header, multiSelect: false,
-    question: `${a.name}: is omnikom (${user}) added as a user? Never send passwords: add omnikom as a user.`,
+    question: a.own ? `${a.name}: has Omnikom verified the domain in its own account (${user})? Nobody adds omnikom; never send passwords.` : `${a.name}: is omnikom (${user}) added as a user? Never send passwords: add omnikom as a user.`,
     why: a.why, minimumRole: a.role, stateNow: l.access[a.key]?.state || "not asked",
     options: [
-      { label: "Granted", description: `omnikom was added as: ${a.role.split(". ")[0]}; no password was shared`, value: "granted" },
-      { label: "Asked, waiting", description: "the owner or client has been asked and has not added omnikom yet", value: "pending" },
+      { label: "Granted", description: a.own ? `Omnikom verified the domain in its own account: ${a.role.split(". ")[0]}` : `omnikom was added as: ${a.role.split(". ")[0]}; no password was shared`, value: "granted" },
+      { label: "Asked, waiting", description: a.own ? "Omnikom has not verified the domain in its own account yet" : "the owner or client has been asked and has not added omnikom yet", value: "pending" },
       { label: "Client does it", description: "no user seat possible: the client makes the change from our exact steps", value: "client" },
       { label: "Not used", description: "the business has no such account; the item that needs it uses its fallback", value: "na" },
     ],

@@ -18,7 +18,7 @@ import { createSign } from "node:crypto";
 
 export const DEFAULT_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
 export const DEFAULT_TOKEN_URL = "https://oauth2.googleapis.com/token";
-export const UNBLOCK = "the site owner adds our Google account (or the service-account email) as a user of the Search Console property, then we either set GSC_SERVICE_ACCOUNT_FILE (path to the service-account JSON) or GSC_SERVICE_ACCOUNT_JSON_B64 (the same JSON, base64), or save an OAuth token at ~/.config/pewp/gsc-token.json (or set GSC_TOKEN_FILE); see scripts/doctor.mjs";
+export const UNBLOCK = "we verify the client's Search Console property (Domain type) in our own account (DNS TXT record; we hold the domains) and add the service-account email there, then we either set GSC_SERVICE_ACCOUNT_FILE (path to the service-account JSON) or GSC_SERVICE_ACCOUNT_JSON_B64 (the same JSON, base64), or save an OAuth token at ~/.config/pewp/gsc-token.json (or set GSC_TOKEN_FILE); see scripts/doctor.mjs";
 const REFRESH_SKEW_MS = 60000;
 const TIMEOUT_MS = 30000;
 

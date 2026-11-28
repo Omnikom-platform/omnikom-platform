@@ -11,7 +11,7 @@
 // with its seed or with the business vocabulary (business.json `vocabulary`, the `offer` words and the terms of the whole seed list), AND it is not the
 // navigational name of another site (a word that is a site name in rules/directory-domains.json, a web address, or a `site:` operator) unless --keep-brands.
 // Everything dropped is listed with its reason in `droppedOffTopic` (Bing returned "how to clear cache" and "zillow homes for sale" for real-estate seeds).
-// Own-site statistics (--site-stats) need the CLIENT's access: until the client adds us as a user in Bing Webmaster Tools, Bing refuses GetQueryStats with
+// Own-site statistics (--site-stats) need the site verified in OUR Bing Webmaster Tools account (import from Search Console or DNS; nobody adds us): until it is, Bing refuses GetQueryStats with
 // {"Message":"ERROR!!! NotAuthorized"} (HTTP status UNPROVEN: 400, 401, 403 and a 200 with that body are all read as the refusal). That is a BLOCKED part,
 // not a failure: the keyword estimates go on, bing.json says siteStats.status "blocked" with what unblocks it, the last line says so, and the refused
 // answer is not cached (the next run asks again). A refused KEY on a keyword call, or any other failure, is still a BLOCKED step or an error.
@@ -65,7 +65,7 @@ export function offTopicReason(query, seed, { vocabTerms, seedListTerms, placeTe
 
 const BASE = () => (process.env.BING_API_BASE || "https://ssl.bing.com/webmaster/api.svc/json").replace(/\/$/, "");
 const UNBLOCK = "verify the site in Bing Webmaster Tools, create an API key (Settings > API access), set BING_WEBMASTER_KEY";
-const SITE_STATS_UNBLOCK = "the client adds us as a user in Bing Webmaster Tools";
+const SITE_STATS_UNBLOCK = "we verify the client's domain in our own Bing Webmaster Tools account (import it from Search Console, or verify by DNS)";
 const msDate = (s) => { const m = String(s || "").match(/\/Date\((-?\d+)/); return m ? new Date(Number(m[1])).toISOString().slice(0, 10) : String(s || "").slice(0, 10); };
 const dayStr = (d) => d.toISOString().slice(0, 10);
 

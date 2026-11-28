@@ -111,7 +111,7 @@ export async function gscAccessToken(ctx) {
 function gscFail(source, res) {
   const msg = bodyMsg(res.r);
   if (res.status === 401) return blocked(source, `Google refused the token (401): ${msg}`, "Refresh or recreate the OAuth token (see doctor: search-console).");
-  if (res.status === 403) return blocked(source, `Google says this account may not read the property (403): ${msg}`, "The site owner must add our Google account as a user of that Search Console property (Settings > Users and permissions).");
+  if (res.status === 403) return blocked(source, `Google says this account may not read the property (403): ${msg}`, "Verify the Domain property in the Omnikom Search Console account (DNS TXT record; we hold the client's domains), or add the service-account email there.");
   if (res.status === 404) return blocked(source, `the Search Console property name is wrong or unknown to this account (404)`, "Set measure.gsc.site to the exact property (sc-domain:example.com or https://example.com/).");
   if (res.status === 429) return blocked(source, "Google rate limit (429): stopped, not retried", "Run again later; the daily row limit is 50,000.");
   return blocked(source, `Search Console answered ${res.status}: ${msg}`, "Run again; if it persists check the property name and token.");

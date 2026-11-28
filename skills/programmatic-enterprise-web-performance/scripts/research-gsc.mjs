@@ -40,7 +40,7 @@ export async function run(ctx, { property = null, days = 90, country = null, max
       const list = await gsc(ctx, token, `${API()}/webmasters/v3/sites`, null);
       const sites = (list.json().siteEntry || []).map((s) => s.siteUrl);
       property = sites.find((s) => s === `sc-domain:${b.domain}`) || sites.find((s) => s.includes(b.domain)) || null;
-      if (!property) throw new Blocked(`the token's account has no Search Console property for ${b.domain} (it sees: ${sites.join(", ") || "none"}); the owner adds us as a user, or pass --property`);
+      if (!property) throw new Blocked(`the token's account has no Search Console property for ${b.domain} (it sees: ${sites.join(", ") || "none"}); verify the Domain property in the Omnikom Search Console account (DNS TXT record), or pass --property`);
     }
     const end = endDate || new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10); // GSC data lags about 2 days
     const start = new Date(Date.parse(end) - days * 86400000).toISOString().slice(0, 10);

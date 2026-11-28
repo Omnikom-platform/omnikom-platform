@@ -423,7 +423,7 @@
    "id": "demand-bing",
    "station": "demand",
    "module": "demand",
-   "what": "Bing keyword estimates and related keywords for every seed, plain and with the city and state; the client's own site statistics are BLOCKED until the client adds us as a user in Bing Webmaster Tools (the estimates go on)",
+   "what": "Bing keyword estimates and related keywords for every seed, plain and with the city and state; the client's own site statistics are BLOCKED until Omnikom has verified the domain in its own Bing Webmaster Tools account (the estimates go on)",
    "script": "scripts/research-bing.mjs",
    "args": [
     "{key}",
@@ -463,7 +463,7 @@
    "station": "demand",
    "skipWhen": "site-none",
    "module": "visibility",
-   "what": "the client's own search data; BLOCKED until the client adds us as a user",
+   "what": "the client's own search data; BLOCKED until Omnikom has verified the domain in its own Search Console account",
    "script": "scripts/research-gsc.mjs",
    "args": [
     "{key}",

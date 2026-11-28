@@ -13,7 +13,7 @@ it. A number is never filled in from memory, from an older run, or from a guess.
 | Target URL | the user | the user | ask |
 | `targets.json` (clusters, queries, questions, target pages) | `<pewp>/targets.json` | the research stage | rankings, MSR-001/003/004/008 and AI questions are BLOCKED ("run research") |
 | `business.json` (domain, market, competitors, phone/address for local) | `<pewp>/business.json` | intake | competitors are taken from `targets.json` instead |
-| Search Console OAuth token | `~/.config/pewp/gsc-token.json` or `GSC_TOKEN_FILE` | the owner adds our Google account to the property, then we save a token | Search Console part BLOCKED |
+| Search Console OAuth token | `~/.config/pewp/gsc-token.json` or `GSC_TOKEN_FILE` | Omnikom verifies the Domain property in its own Search Console account (DNS TXT), then we save a token | Search Console part BLOCKED |
 | Bing key | `BING_WEBMASTER_KEY` | the owner (Bing Webmaster Tools, Settings, API access) | Bing part BLOCKED |
 | CrUX key | `CRUX_API_KEY` | free Google Cloud key, "Chrome UX Report API" enabled | field-speed part BLOCKED |
 | Gemini key | `GEMINI_API_KEY` | free key from aistudio.google.com | the API half of AI citations BLOCKED (owner captures still count) |

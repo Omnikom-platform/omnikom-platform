@@ -20,7 +20,7 @@ one session until the stop condition holds.
 2. **Access.** `--access <pewp>` prints the owner access checklist and writes `<pewp>/launch/access-questions.json` (AskUserQuestion
    shape: header, question, 4 options with label and description; at most 4 questions per call). Ask them as pickable options;
    record each answer: `--access-set <pewp> <key>=granted|pending|client|na --by "<owner>"`. The script never prompts.
-   Never send passwords: omnikom is added as a user.
+   Never send passwords: omnikom is added as a user (Search Console and Bing are the exception: Omnikom verifies the domain in its own account, nobody adds omnikom).
 3. **Task.** `--task <pewp>` prints the one-shot brief. Start ONE agent with it (general-purpose). It loops: `--check`, fix the
    cause, `--record` an owner proof, `--block` with an allowed reason, `--check` again.
 4. **End.** `--status <pewp>` exits 0 only at the stop condition. Report the last `--check` output, pasted. Proof file:

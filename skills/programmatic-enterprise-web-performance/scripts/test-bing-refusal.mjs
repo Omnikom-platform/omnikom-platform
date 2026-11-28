@@ -1,6 +1,6 @@
 // Usage: node test-bing-refusal.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]
 // Proof of the work order 40 gap: research-bing.mjs (and so research.mjs, which calls its run() with siteStats) must not fail when Bing refuses the
-// client's OWN site statistics (GetQueryStats answers "ERROR!!! NotAuthorized" until the client adds us as a user in Bing Webmaster Tools).
+// client's OWN site statistics (GetQueryStats answers "ERROR!!! NotAuthorized" until the site is verified in our own Bing Webmaster Tools account).
 // The keyword estimates go on; the site statistics are BLOCKED with what unblocks them, in bing.json (siteStats?.status "blocked") and in the
 // last line. Any other failure of that call is still a failure, and a refused KEY (HTTP 401/403 on a keyword call) still blocks the whole step.
 // No network: a local server answers in the shapes of fixtures/bing-junk and tools/audit/metrics/fixtures/bing.json (the refusal body is the real one:
@@ -15,7 +15,7 @@ const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const KEY = "BINGKEY-SECRET-xyz";   // gitleaks:allow (a made-up test key)
-const UNBLOCK = "the client adds us as a user in Bing Webmaster Tools";
+const UNBLOCK = "we verify the client's domain in our own Bing Webmaster Tools account (import it from Search Console, or verify by DNS)";
 const SITE = "https://bing-refusal-test.test/";
 
 async function scenarios(dir) {
@@ -58,14 +58,14 @@ async function scenarios(dir) {
       check(`refusal: (${label}) the site stats are BLOCKED in bing.json with what unblocks them, and no own queries are invented`, b && b.siteStats?.status === "blocked" && b.siteStats?.blocked === UNBLOCK && Array.isArray(b.siteQueries) && b.siteQueries.length === 0, JSON.stringify(b?.siteStats));
       check(`refusal: (${label}) the output says it: "site stats BLOCKED: ${UNBLOCK}"`, r.so.includes(`site stats BLOCKED: ${UNBLOCK}`), r.out);
     }
-    // the refused answer must not be cached: after the client adds us, the next run asks again and gets the numbers
+    // the refused answer must not be cached: after the site is verified in our account, the next run asks again and gets the numbers
     mode.stats = "200"; const wc = fresh("recover");
     await go(wc, ["--site-stats"]);
     const before = statsHits();
     mode.stats = "ok";
     const r2 = await go(wc, ["--site-stats"]);
     const b2 = wc.bing();
-    check("refusal: a refused answer is not kept in the cache: once the client has added us the next run asks again and reads the own queries", r2.code === 0 && statsHits() === before + 1 && b2.siteStats?.status === "ok" && b2.siteQueries?.length === 1 && b2.siteQueries?.[0]?.query === "tracy homes realty", `${statsHits() - before} new requests; ${JSON.stringify(b2.siteStats)} ${r2.out}`);
+    check("refusal: a refused answer is not kept in the cache: once the site is verified in our own account the next run asks again and reads the own queries", r2.code === 0 && statsHits() === before + 1 && b2.siteStats?.status === "ok" && b2.siteQueries?.length === 1 && b2.siteQueries?.[0]?.query === "tracy homes realty", `${statsHits() - before} new requests; ${JSON.stringify(b2.siteStats)} ${r2.out}`);
     mode.stats = "ok"; const wo = fresh("ok");
     const ro = await go(wo, ["--site-stats"]);
     check("refusal: when the stats are allowed nothing is blocked (status ok, the line has no BLOCKED)", ro.code === 0 && wo.bing().siteStats?.status === "ok" && !/BLOCKED/.test(ro.so), `${ro.out} ${JSON.stringify(wo.bing().siteStats)}`);
@@ -99,7 +99,7 @@ const MUTANTS = [
   { name: "the refused answer stays in the cache", patches: [{ file: RB, from: "if (r.cacheFile) fs.rmSync(r.cacheFile, { force: true });", to: "" }], expect: [/^refusal: a refused answer is not kept in the cache/] },
   { name: "every failure of the site-stats call counts as a refusal", patches: [{ file: RB, from: "const refusal = r.status === 401 || r.status === 403 || /NotAuthorized/i.test(r.text);", to: "const refusal = r.status !== 200;" }], expect: [/^refusal: any OTHER failure/] },
   { name: "bing.json says ok for blocked site stats", patches: [{ file: RB, from: "status: !siteStats || !siteStatsAsked ? \"not asked\" : siteStatsBlocked ? \"blocked\" : \"ok\"", to: "status: \"ok\"" }], expect: [/^refusal: \(HTTP 400\) the site stats are BLOCKED/, /^refusal: \(HTTP 200\) the site stats are BLOCKED/] },
-  { name: "the unblock text is not the client's step", patches: [{ file: RB, from: "const SITE_STATS_UNBLOCK = \"the client adds us as a user in Bing Webmaster Tools\";", to: "const SITE_STATS_UNBLOCK = \"try again later\";" }], expect: [/^refusal: \(HTTP 400\) the site stats are BLOCKED/, /^refusal: \(HTTP 400\) the output says it/] },
+  { name: "the unblock text is not the client's step", patches: [{ file: RB, from: "const SITE_STATS_UNBLOCK = \"we verify the client's domain in our own Bing Webmaster Tools account (import it from Search Console, or verify by DNS)\";", to: "const SITE_STATS_UNBLOCK = \"try again later\";" }], expect: [/^refusal: \(HTTP 400\) the site stats are BLOCKED/, /^refusal: \(HTTP 400\) the output says it/] },
   { name: "the last line does not mention the blocked site stats", patches: [{ file: RB, from: "${r.siteStats.blocked ? ` (site stats BLOCKED: ${r.siteStats.blocked})` : \"\"}", to: "" }], expect: [/^refusal: \(HTTP 400\) the output says it/] },
   { name: "a refused key on a keyword call is tolerated", patches: [{ file: RB, from: "const r = await call(\"GetKeyword\", params);", to: "const r = await call(\"GetKeyword\", params, { tolerateRefusal: true });" }], expect: [/^refusal: a refused KEY/] },
   { name: "the own-site call is made without --site-stats", patches: [{ file: RB, from: "if (siteStats) {", to: "if (true) {" }], expect: [/^refusal: without --site-stats/] },

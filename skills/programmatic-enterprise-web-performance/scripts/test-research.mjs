@@ -898,6 +898,20 @@ try {
   const pxRed = [];
   for (const rel of pxFiles) fs.readFileSync(rel.startsWith("scripts/") ? path.join(dir, rel.slice(8)) : path.join(skillRoot, rel), "utf8").split("\n").forEach((l, i) => { if (/perplexity/i.test(l) && !PX_ALLOW.some((a) => (!a.file || a.file.test(rel)) && a.re.test(l))) pxRed.push(rel + ":" + (i + 1) + ": " + l.trim().slice(0, 110)); });
   check("guard: no product script, stage text, SOP, SKILL, UPGRADE-PROMPT or pipeline.json asks for or captures a Perplexity answer (owner ruling M332; its terms bar it)", pxFiles.length >= 10 && pxRed.length === 0, pxFiles.length < 10 ? "too few files read: " + pxFiles.length : pxRed.join("\n"));
+  // H6 (E1-04, rule of memory search-console-own-account): one Omnikom-run Search Console account and one Bing Webmaster account verify every client domain
+  // themselves (DNS TXT); no live skill text may say the client or the owner must add us. Each pattern is written so that this file does not match it.
+  const OA_PHRASES = [/\b(?:client|owner) (?:must )?adds? (?:us|our)\b/i, /\badds? our Google account/i, /\bOwner only if Omnikom verifies/i, /\badds? us as a user\b/i];
+  // E1-04 review: other wordings of the same idea. On a line that names Search Console, Bing Webmaster, GSC or a Google account: add / invite / grant (and share or
+  // delegate access) with us or Omnikom as the object ("the business grants us access", "ask the client to invite omnikom"), or a client / owner / business that adds, invites, grants,
+  // shares or delegates to Omnikom or the service account. "nobody adds us" and "a person is added BY us as an owner" (our own step) stay green.
+  const OA_SCOPE = /Search Console|Webmaster|\bGSC\b|Google account/i;
+  const OA_OBJECT = /(?<!\b(?:nobody|never|no one|not) )\b(?:add|adds|added|invite|invites|invited|grant|grants|granted)\s+(?:the\s+|an?\s+)?(?:us|omnikom|our)\b|\b(?:share|shares|shared|delegate|delegates|delegated)\s+(?:[\w-]+\s+){0,3}(?:access|ownership|permission)s?\s+(?:with|to)\s+(?:us|omnikom|our)\b|\b(?:client|owner|business|customer)\s+(?:must\s+|should\s+|needs?\s+to\s+|then\s+)?(?:invit|add|grant|shar|delegat)\w*\b[^.;]{0,30}\b(?:omnikom|service.account)/i;
+  const oaHit = (l) => OA_PHRASES.some((re) => re.test(l)) || (OA_SCOPE.test(l) && OA_OBJECT.test(l));
+  const oaFiles = pxFiles.slice();
+  for (const f of fs.readdirSync(dir)) if (/^test-.*\.mjs$/.test(f) && f !== "test-research.mjs") oaFiles.push("scripts/" + f);
+  const oaRed = [];
+  for (const rel of oaFiles) fs.readFileSync(rel.startsWith("scripts/") ? path.join(dir, rel.slice(8)) : path.join(skillRoot, rel), "utf8").split("\n").forEach((l, i) => { if (oaHit(l)) oaRed.push(rel + ":" + (i + 1) + ": " + l.trim().slice(0, 110)); });
+  check("guard: no live skill file says the client or the owner must add us to Search Console or Bing Webmaster (we verify the domain in our own account)", oaFiles.length >= 10 && oaRed.length === 0, oaFiles.length < 10 ? "too few files read: " + oaFiles.length : oaRed.length + " hit(s) (the runner cuts this detail at 600 characters; PEWP_TEST_VERBOSE=1 shows all):\n" + oaRed.join("\n"));
   const attempts = fs.existsSync(netLog) ? fs.readFileSync(netLog, "utf8").trim() : "";
   check("guard: nothing in this whole test left the machine (no live site, no Google, no paid API): the network guard saw no non-local request", attempts === "", attempts);
   const crlf = code.filter(([, s]) => /\r\n/.test(s)).map(([f]) => f);
