@@ -110,8 +110,9 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots }) {
 
       if (!message) return this.fallback(state, "");
 
-      // personal contact details do not belong in the chat
-      if (I.pii && (EMAIL_RE.test(whole) || PHONE_RE.test(whole))) {
+      // personal contact details do not belong in the chat; a pack may name more kinds in rx.engine.PII (a card, an ID number, an
+      // email or a number spelled out, a handle, a given name)
+      if (I.pii && (EMAIL_RE.test(whole) || PHONE_RE.test(whole) || R.PII?.test(whole))) {
         return this.finish(state, [this.byId.get(I.pii)], "answer", message);
       }
 

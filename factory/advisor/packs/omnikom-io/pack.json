@@ -5913,7 +5913,7 @@
    "variants": [
     {
      "when": [],
-     "text": "I don't have verified details about the founders to share here. The team can tell you directly at hello@omnikom.io."
+     "text": "Omnikom's founder and CEO is Ahmed (Dave) Hany Abdelrahman. You can read about him on the [Founder](/founder) page."
     }
    ],
    "phrasings": [
@@ -6065,7 +6065,7 @@
    "variants": [
     {
      "when": [],
-     "text": "This chat runs in your browser, and what you type here isn't sent to anyone. The team only gets your details if you submit the Get Started form."
+     "text": "This chat is answered in your browser, and what you type is not saved in full. When a chat ends, your browser sends us a short chat report: counts and the questions I could not answer, with contact details removed. No report is sent when your browser has Global Privacy Control on. The team gets your details only if you send the Get Started form."
     }
    ],
    "phrasings": [
@@ -6214,7 +6214,7 @@
    "variants": [
     {
      "when": [],
-     "text": "I can't book a time from here. The Get Started form is the way to ask for a call, and the team will contact you using the details you give."
+     "text": "Use the Book a 15-min call button on this site to book a call: it asks for your details first, then shows the calendar. You can also send the Get Started form, and the team will contact you using the details you give."
     }
    ],
    "phrasings": [
@@ -8573,6 +8573,18 @@
    "delta": 0.6
   },
   {
+   "pattern": "\\bwho (?:can )?(?:see|sees|reads?)\\b[^.?!]*\\b(?:this|my|the|our) (?:chat|conversation|messages?)\\b|\\bwhat did i (?:just )?(?:send|type|write|give)\\b|\\b(?:did|do|will) you (?:store|save|keep|record|log)\\b[^.?!]*\\b(?:it|that|this|my)\\b|\\b(?:is|are)\\b[^.?!]*\\b(?:chat|conversation|messages?)\\b[^.?!]*\\b(?:private|confidential|recorded|saved|stored|logged)\\b",
+   "flags": "",
+   "intent": "trust.privacy_chat",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:sell|share|delete|remove|erase)\\w*\\b[^.?!]*\\b(?:my|our) (?:data|info\\w*|details|personal)",
+   "flags": "",
+   "intent": "trust.privacy_policy",
+   "delta": 0.5
+  },
+  {
    "pattern": "^(?![^]*\\b(?:web ?sites?|sites?|seo|charge\\w*|pay\\w*|price\\w*|pricing|cost\\w*|cheap\\w*|expensive|a month|per month|monthly|demos?|trials?|offer that)\\b|[^]*\\$)[^]*\\b(?:lux\\w* ?presen[cs]e|lp|agent ?fire|real ?geeks|placester|ylopo|boomtown|sierra interactive)\\b",
    "flags": "",
    "intent": "cmp.competitor",
@@ -9995,7 +10007,7 @@
     "line": 95
    },
    "CONTENT_FIRST": {
-    "$rx": "^(?:price|svc|how|crm|comp|who|mkt|cmp|res|start|trust|human)\\.",
+    "$rx": "^(?:price|svc|how|crm|comp|who|mkt|cmp|res|start|trust|human)\\.|^chat\\.(?:bot|llm)$",
     "flags": "",
     "line": 97
    },
@@ -10337,6 +10349,10 @@
    "MARKUP": {
     "$rx": "<\\/?[a-z][^<>]*>",
     "flags": "gi"
+   },
+   "PII": {
+    "$rx": "\\b\\d{10}\\b|\\b\\d{3}-\\d{2}-\\d{4}\\b|\\b(?:ssn|social security number)\\b|\\b\\d{4}[ -]?\\d{4}[ -]?\\d{4}[ -]?\\d{4}\\b|\\bcard (?:number|no)\\b|\\bcvv\\b|\\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\\b|\\b[a-z0-9._-]+ ?(?:\\[at\\]|\\(at\\)| at ) ?[a-z0-9-]+ ?(?:\\[dot\\]|\\(dot\\)| dot ) ?(?:com|net|org|io|co|us|edu)\\b|(?:^|\\s)@[a-z0-9_]{3,}|\\bmy name(?:'s| is) [a-z]{2,}",
+    "flags": "i"
    }
   },
   "matcher": {

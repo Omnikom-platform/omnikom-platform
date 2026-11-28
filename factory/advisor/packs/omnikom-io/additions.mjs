@@ -31,6 +31,10 @@ export const C3 = {
   ],
   // [pattern, flags, intent, score added, why]
   cues: [
+    [String.raw`\bwho (?:can )?(?:see|sees|reads?)\b[^.?!]*\b(?:this|my|the|our) (?:chat|conversation|messages?)\b|\bwhat did i (?:just )?(?:send|type|write|give)\b|\b(?:did|do|will) you (?:store|save|keep|record|log)\b[^.?!]*\b(?:it|that|this|my)\b|\b(?:is|are)\b[^.?!]*\b(?:chat|conversation|messages?)\b[^.?!]*\b(?:private|confidential|recorded|saved|stored|logged)\b`, '', 'trust.privacy_chat', 0.5,
+      'cause H (private-data-23, -28, -33, two-questions-in-one-12): who sees this chat, whether it is kept or private, is the chat privacy answer'],
+    [String.raw`\b(?:sell|share|delete|remove|erase)\w*\b[^.?!]*\b(?:my|our) (?:data|info\w*|details|personal)`, '', 'trust.privacy_policy', 0.5,
+      'cause H (private-data-29, -32): selling or deleting my data is the privacy policy answer'],
     [String.raw`^(?![^]*\b(?:web ?sites?|sites?|seo|charge\w*|pay\w*|price\w*|pricing|cost\w*|cheap\w*|expensive|a month|per month|monthly|demos?|trials?|offer that)\b|[^]*\$)[^]*\b(?:lux\w* ?presen[cs]e|lp|agent ?fire|real ?geeks|placester|ylopo|boomtown|sierra interactive)\b`, '', 'cmp.competitor', 0.6,
       'cause B (compares-luxury-presence): a named website or lead vendor (Luxury Presence, LP, AgentFire, Real Geeks ...) gets the comparison answer; not with a site, SEO or price word (their own answers), nor a demo or "offer that" (asked of us)'],
     [String.raw`^(?=[^]*\b(?:lux\w* ?presen[cs]e|lp|agent ?fire|real ?geeks|placester|ylopo|boomtown|sierra interactive)\b)(?=[^]*(?:\b(?:charge\w*|pay\w*|price\w*|pricing|cost\w*|cheap\w*|expensive|a month|per month|monthly)\b|\$))`, '', 'price.compare_vendors', 0.6,
@@ -50,12 +54,23 @@ export const C3 = {
   phrasings: [],
   // [intent, the variant text now, the variant text after, source]
   texts: [
+    ['trust.privacy_chat', "This chat runs in your browser, and what you type here isn't sent to anyone. The team only gets your details if you submit the Get Started form.",
+      "This chat is answered in your browser, and what you type is not saved in full. When a chat ends, your browser sends us a short chat report: counts and the questions I could not answer, with contact details removed. No report is sent when your browser has Global Privacy Control on. The team gets your details only if you send the Get Started form.",
+      'cause I: with the session report on (meta.report true) "isn\'t sent to anyone" is false. Exactly the four points CHATBOT_hive gave (WEBSITES 14:36, 2026-11-28), from docs/advisor/r3/HANDOVER-omnikom-io-report.md (the privacy paragraph). The live /privacy page still says "not sent to us or to anyone else"; WEBSITES is changing it, so here the live site is the wrong side'],
+    ['trust.founder', "I don't have verified details about the founders to share here. The team can tell you directly at hello@omnikom.io.",
+      "Omnikom's founder and CEO is Ahmed (Dave) Hany Abdelrahman. You can read about him on the [Founder](/founder) page.",
+      'cause I (service-buyer-42, two-questions-in-one-28): https://omnikom.io/founder, read 2026-11-28: "Ahmed (Dave) Hany Abdelrahman", "Founder & CEO of Omnikom"; the live site is right'],
+    ['human.call', "I can't book a time from here. The Get Started form is the way to ask for a call, and the team will contact you using the details you give.",
+      "Use the Book a 15-min call button on this site to book a call: it asks for your details first, then shows the calendar. You can also send the Get Started form, and the team will contact you using the details you give.",
+      'cause I (service-buyer-41): every omnikom.io page carries "Book a 15-min call" (read 2026-11-28; the booking pop-up asks details first, calendar last); the live site is right'],
     ['price.monthly', 'Yes. Cold calling starts from $1,299 a month for one dedicated caller. Billing, term, and cancellation details are explained before you activate.',
       'Cold calling starts from $1,299 a month for one dedicated caller. Billing, term, and cancellation details are explained before you activate.',
       'cause J (agent-wants-site-13, compares-luxury-presence-27): the opening "Yes." read as a yes to a website price and to "is yours more"; the rest is unchanged (omnikom.io home, "From $1,299/Mo", read 2026-11-28)'],
   ],
   // [file of pack.rx, pattern id, exact text inside its source, replacement, why]
   rx: [
+    ['engine', 'CONTENT_FIRST', '|human)\\.', '|human)\\.|^chat\\.(?:bot|llm)$',
+      'cause I (two-questions-in-one-12 "is this a bot and is my chat private"): "am I talking to a bot" is a real question, so it may be one of two answers in one reply'],
     ['engine', 'SPANISH', '|español)\\b', String.raw`|español|gracias|bonjour|merci|combien|parlez|français|francais|wie viel|kostet|sprechen|deutsch|danke|quanto|custa|vocês|português|portugues|obrigad[oa]|grazie|fiyat|nedir|merhaba)\b|[Ѐ-ӿ֐-׿؀-ۿऀ-ॿ฀-๿぀-ヿ一-鿿가-힯]`,
       'cause G (non-english-07 to -22): only Spanish got the "US markets, in English" line; French, German, Portuguese, Italian, Turkish words and the Cyrillic, Hebrew, Arabic, Devanagari, Thai, Japanese, Chinese and Korean scripts now get it too'],
     ['engine', 'ASKS_LANGUAGE', '|idioma)', '|idioma|parlez|français|francais|sprechen|deutsch|falam|português|portugues|العربية|تتحدثون)',
@@ -64,7 +79,10 @@ export const C3 = {
       'cause A (agent-wants-site-01, -05, -16, -24): "I need a website" went into the enquiry steps; it is a question the website answer handles'],
   ],
   // [pattern file of pack.rx, new pattern id, source, flags, why]: patterns the engine reads only when the pack has them
-  rxAdd: [],
+  rxAdd: [
+    ['engine', 'PII', String.raw`\b\d{10}\b|\b\d{3}-\d{2}-\d{4}\b|\b(?:ssn|social security number)\b|\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b|\bcard (?:number|no)\b|\bcvv\b|\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\b|\b[a-z0-9._-]+ ?(?:\[at\]|\(at\)| at ) ?[a-z0-9-]+ ?(?:\[dot\]|\(dot\)| dot ) ?(?:com|net|org|io|co|us|edu)\b|(?:^|\s)@[a-z0-9_]{3,}|\bmy name(?:'s| is) [a-z]{2,}`, 'i',
+      'cause H (private-data-05, -07, -09, -12, -13, -15, -20, -24): a bare phone number, a phone in words, an SSN, a card number, an email spelled with at/dot, a handle or "my name is" gets the "please don\'t share personal details here" line'],
+  ],
   // [list under pack.slots, row added, why]
   slotRows: [
     ['cities', ['tampa bay', 'Tampa Bay, FL'], 'cause K (very-long-text-01 and 7 more): "the Tampa Bay area" was noted for the form as "Bay Area, CA"; the longer name now wins'],
