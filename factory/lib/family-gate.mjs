@@ -6,7 +6,8 @@
 //   frame     5-word shingles of the text with every bound value of the family (the city names, their variants) and every number masked;
 //             frame share of two pages = shared shingles / the smaller page's shingles
 //   sentence  a sentence of 6+ words, masked the same way, counted once per page
-// checkFamilies(pages: [{ path, family, bound, text }]) -> [{ gate, msg }]. bound: a string or a list of strings; a page with no bound
+// checkFamilies(pages: [{ path, family, bound, text }], { allow }) -> [{ gate, msg }]. allow: the design's required wording ([{ text, reason }],
+// design.mjs): a sentence equal to an entry's text (masked the same way) is not counted by the sentence check; nothing else is exempt. bound: a string or a list of strings; a page with no bound
 // value is in no family; a family of one passes. msg starts with the page path(s), as the per-page gates' lines do.
 export const FAMILY_GATES = ['family-frame', 'family-sentence'];
 export const FRAME_LIMIT = 0.2;        // a pair at or above this share fails
@@ -38,7 +39,7 @@ export function familyPages(pages, contract, cols) {
   });
 }
 
-export function checkFamilies(pages) {
+export function checkFamilies(pages, { allow = [] } = {}) {
   const out = [];
   const fams = new Map();
   for (const p of pages) {
@@ -58,9 +59,10 @@ export function checkFamilies(pages) {
       const share = +(n / Math.min(a.msh.size, c.msh.size) || 0).toFixed(3);
       if (share >= FRAME_LIMIT) out.push({ gate: 'family-frame', msg: `${a.path} ${c.path}: frame share ${share.toFixed(3)} in family ${fam} (the limit is below ${FRAME_LIMIT.toFixed(2)}): the pages are the same text with the place swapped` });
     }
+    const allowed = new Set(allow.flatMap((e) => [e.text, ...sentencesOf(e.text)]).map((x) => mask(x).replace(/\s+/g, ' ').trim()));
     const seen = new Map();
     for (const p of ps) for (const s of new Set(sentencesOf(p.text).map((x) => mask(x).replace(/\s+/g, ' ').trim()))) { if (!seen.has(s)) seen.set(s, new Set()); seen.get(s).add(p.path); }
-    for (const [s, on] of seen) if (on.size >= SENTENCE_PAGES) out.push({ gate: 'family-sentence', msg: `${[...on].join(' ')}: one sentence is on ${on.size} of ${ps.length} pages of family ${fam}: "${s.slice(0, 160)}"` });
+    for (const [s, on] of seen) if (on.size >= SENTENCE_PAGES && !allowed.has(s)) out.push({ gate: 'family-sentence', msg: `${[...on].join(' ')}: one sentence is on ${on.size} of ${ps.length} pages of family ${fam}: "${s.slice(0, 160)}"` });
   }
   return out;
 }

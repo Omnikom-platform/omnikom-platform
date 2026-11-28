@@ -52,6 +52,7 @@ shell.mjs             default export render({ page, main, ctx }) -> html
 sections/<id>.mjs     default export render({ section, data, feed, form, ctx }) -> html       one per section id of the contract
 item/<collection>.mjs default export render({ row, ctx }) -> html                              one per routed collection
 motion.js             optional; transform and opacity only, respects prefers-reduced-motion
+required-wording.json optional [{ text, reason }]: lines the law or the brokerage requires word for word (licence or DRE line, Fair Housing, broker disclosure); the doorway gate's sentence check skips them; an entry with no reason stops the build
 ```
 `shell.mjs` writes the whole document: `<head>` with `<title>`, meta description, canonical, `og:url`, `hreflang`, ONE JSON-LD
 `@graph` holding Organization, WebSite and WebPage (the WebPage `@id` is `<canonical>#webpage`); the header; `<main>` around

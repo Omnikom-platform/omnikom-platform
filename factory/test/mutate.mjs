@@ -147,13 +147,16 @@ const MUTANTS = [
   ['family gate: a share at the limit passes', `${F}lib/family-gate.mjs`, 'if (share >= FRAME_LIMIT) out.push(', 'if (share > FRAME_LIMIT) out.push('],
   ['family gate: the frame limit is 0.30', `${F}lib/family-gate.mjs`, 'export const FRAME_LIMIT = 0.2;', 'export const FRAME_LIMIT = 0.3;'],
   ['family gate: the place names are not masked', `${F}lib/family-gate.mjs`, "for (const c of terms) s = s.split(c).join(' CITY ');", ''],
-  ['family gate: a repeated sentence never fails', `${F}lib/family-gate.mjs`, 'if (on.size >= SENTENCE_PAGES) out.push(', 'if (false) out.push('],
+  ['family gate: a repeated sentence never fails', `${F}lib/family-gate.mjs`, 'if (on.size >= SENTENCE_PAGES && !allowed.has(s)) out.push(', 'if (false) out.push('],
   ['family gate: a sentence on 2 pages fails', `${F}lib/family-gate.mjs`, 'export const SENTENCE_PAGES = 3;', 'export const SENTENCE_PAGES = 2;'],
   ['family gate: pages with no bound value form a family', `${F}lib/family-gate.mjs`, 'if (!b.length || !p.family) continue;', 'if (!p.family) continue;'],
   ['family gate: a hyphenated place is not masked in its spaced form', `${F}lib/family-gate.mjs`, "[p.bind, p.bind.replace(/-/g, ' '), title]", '[p.bind, title]'],
   ['family gate: the bound row\'s name is not masked', `${F}lib/family-gate.mjs`, "[p.bind, p.bind.replace(/-/g, ' '), title]", "[p.bind, p.bind.replace(/-/g, ' ')]"],
   ['family gate: form text counts as page text', `${F}lib/family-gate.mjs`, ".replace(/<form[\\s\\S]*?<\\/form>/gi, ' ')", ''],
-  ['family gate: the build does not run it', `${F}lib/site.mjs`, 'for (const g of checkFamilies(familyPages(pages, contract, cols))) failures.push(', 'for (const g of []) failures.push('],
+  ['family gate: the required-wording list is ignored', `${F}lib/family-gate.mjs`, ' && !allowed.has(s)) out.push(', ') out.push('],
+  ['family gate: the build does not pass the required-wording list', `${F}lib/site.mjs`, ', { allow: design.requiredWording })', ')'],
+  ['family gate: a required-wording entry with no reason is accepted', `${F}lib/design.mjs`, "if (typeof e.reason !== 'string' || !e.reason.trim()) throw", 'if (false) throw'],
+  ['family gate: the build does not run it', `${F}lib/site.mjs`, 'for (const g of checkFamilies(familyPages(pages, contract, cols), { allow: design.requiredWording })) failures.push(', 'for (const g of []) failures.push('],
 ];
 
 // the layout the tests expect next to the factory: contracts/ (code only), sites/test-demo-a/, factory/ (no briefs, no worker)

@@ -418,6 +418,42 @@ await check('doorway gate: (f) the build runs it: an export whose two area guide
   const r = build({ exp });
   return (r.status === 1 && /BUILD STOPPED: gate family-frame \/homes-in-alpha\/ \/homes-in-beta\/: frame share \d\.\d{3} /.test(r.stderr) && /gate failure\(s\); nothing was written/.test(r.stderr) && emptyOrMissing(r.out)) || `exit ${r.status} ${r.stderr.slice(0, 400)}`;
 });
+const RW = 'Equal housing opportunity: we follow every federal fair housing law.';
+const RW_ENTRY = { text: RW, reason: 'Fair Housing: the brokerage requires this line word for word on every page' };
+await check('doorway gate: required wording: a line on its allowlist passes on 3 of 3 pages; the same line without its entry fails family-sentence', () => {
+  const ps = [fam('/a/', 'lakemoor', `${filler('ka')}. ${RW}`), fam('/b/', 'pine-crest', `${filler('kb')}. ${RW}`), fam('/c/', 'riverbend', `${filler('kc')}. ${RW}`)];
+  const listed = FG.checkFamilies(ps, { allow: [RW_ENTRY] }), bare = FG.checkFamilies(ps);
+  return (listed.length === 0 && bare.length === 1 && bare[0].gate === 'family-sentence' && bare[0].msg.includes('fair housing law')) || JSON.stringify({ listed, bare });
+});
+// three area guides (alpha, beta and a new gamma) with their own long text and the same required line
+const longText = (seed) => Array.from({ length: 80 }, (_, i) => `${seed}${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`).join(' ');
+function threeGuides() {
+  const exp = clone(baseExport);
+  const alpha = rowOf(exp, 'pages', (d) => d.path === '/homes-in-alpha/');
+  const gamma = clone(alpha); gamma.id = MAKE_EXPORT.uuidOf('page-gamma');
+  Object.assign(gamma.data, { path: '/homes-in-gamma/', title: 'Homes in Gamma', seo: { title: 'Homes in Gamma: Demo A test listings', description: 'The Demo A guide to the town of Gamma, with no synthetic home listed yet. Used only to test the factory.' } });
+  gamma.data.sections.intro.heading = 'Homes in Gamma';
+  exp.rows.push(gamma);
+  const area = clone(rowOf(exp, 'areas', (d) => d.slug === 'alpha')); area.id = MAKE_EXPORT.uuidOf('area-gamma');
+  Object.assign(area.data, { name: 'Gamma', slug: 'gamma', intro: 'A third invented town.' });
+  exp.rows.push(area);
+  exp.contract.pages.push({ path: '/homes-in-gamma/', type: 'buyer-guide', bind: 'gamma' });
+  for (const s of ['alpha', 'beta', 'gamma']) rowOf(exp, 'pages', (d) => d.path === `/homes-in-${s}/`).data.sections.intro.body = `${longText(s.slice(0, 2))}. ${RW}`;
+  return exp;
+}
+const withWording = (list) => variant((d) => writeFileSync(join(d, 'required-wording.json'), JSON.stringify(list)));
+await check('doorway gate: required wording through the build: the design lists the line = built; the same design without the list = exit 1, "BUILD STOPPED: gate family-sentence", nothing written', () => {
+  const exp = threeGuides();
+  const ok = build({ exp, design: withWording([RW_ENTRY]) });
+  const bare = build({ exp, design: variant(() => {}) });
+  return (ok.status === 0 && bare.status === 1 && /BUILD STOPPED: gate family-sentence \/homes-in-alpha\/ \/homes-in-beta\/ \/homes-in-gamma\/: one sentence is on 3 of 3 pages/.test(bare.stderr) && emptyOrMissing(bare.out))
+    || `listed: exit ${ok.status} ${String(ok.stderr).slice(0, 300)} | bare: exit ${bare.status} ${String(bare.stderr).slice(0, 300)}`;
+});
+await check('doorway gate: a required-wording entry with no reason, or an empty one, stops the build ("BUILD STOPPED: design: ... has no reason", nothing written)', () => {
+  const r1 = build({ design: withWording([{ text: RW }]) }), r2 = build({ design: withWording([{ text: RW, reason: ' ' }]) });
+  const good = (r) => r.status === 1 && /BUILD STOPPED: design: required-wording\.json entry 1 has no reason/.test(r.stderr) && emptyOrMissing(r.out);
+  return (good(r1) && good(r2)) || `exit ${r1.status} ${String(r1.stderr).slice(0, 200)} | exit ${r2.status} ${String(r2.stderr).slice(0, 200)}`;
+});
 
 // ---------- 6c. tenant rich text and the design gate (E18, audit H2-13) ----------
 // the home row's sections.intro.body carries each input; the strings are copied from contracts/test/run.mjs

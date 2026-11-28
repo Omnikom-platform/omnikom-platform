@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1106,
+    "sources": 1107,
     "unowned": 0
   },
   "files": [
@@ -219,6 +219,7 @@
     {"path":"factory/build.mjs","owner":"platform-build","exports":[],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/design.mjs","owner":"platform-build","exports":["DesignError","loadDesign"],"tests":["factory/test/mutate.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs"],"feature":""},
     {"path":"factory/lib/export.mjs","owner":"platform-build","exports":["SCHEMA","loadExport","mediaRecord","validateExport"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
+    {"path":"factory/lib/family-gate.mjs","owner":"platform-build","exports":["FAMILY_GATES","FRAME_LIMIT","SENTENCE_PAGES","checkFamilies","familyPages","pageText"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/fields.mjs","owner":"platform-build","exports":["referenceOptions","renderField"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/gates.mjs","owner":"platform-build","exports":["GATES","attrsOf","checkPage"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/html.mjs","owner":"platform-build","exports":["esc","html","jsonScript","markup","raw","rich"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},

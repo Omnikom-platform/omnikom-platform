@@ -103,7 +103,7 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
   const failures = [];
   for (const p of pages) for (const g of checkPage({ html: p.html, path: p.path, origin, kind: p.kind === '404' ? '404' : 'page', skip: forceFail === 'heading' ? ['heading-order'] : [] })) failures.push(`BUILD STOPPED: gate ${g.gate} ${p.path}: ${g.msg}`);
   // 6c. the doorway gate: all pages of one bound family at once (lib/family-gate.mjs); its msg starts with the page paths
-  for (const g of checkFamilies(familyPages(pages, contract, cols))) failures.push(`BUILD STOPPED: gate ${g.gate} ${g.msg}`);
+  for (const g of checkFamilies(familyPages(pages, contract, cols), { allow: design.requiredWording })) failures.push(`BUILD STOPPED: gate ${g.gate} ${g.msg}`);
   if (failures.length) throw new BuildStop([...failures.slice(0, 30), `(${failures.length} gate failure(s); nothing was written)`]);
 
   // write to a sibling temp folder, then move it into place
