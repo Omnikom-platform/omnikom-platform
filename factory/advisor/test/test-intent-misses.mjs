@@ -63,12 +63,14 @@ const scenarios = async (dir) => {
       check('C3 ' + cause + ' ' + id + ' ' + JSON.stringify(t.text.slice(0, 60)) + ' -> ' + JSON.stringify(t.expect), meets(t.expect, r),
         r.band + ':' + (r.intents ?? []).join('+') + (r.pending ? ' (' + r.pending.join(',') + ')' : ''));
       if (must) check('C3 ' + cause + ' ' + id + ' says ' + must, must.test(r.text), JSON.stringify(r.text).slice(0, 120));
+      if (not) check('C3 ' + cause + ' ' + id + ' never says ' + not, !not.test(r.text), JSON.stringify(r.text).slice(0, 120));
       continue;
     }
     const r = card(lines);
     const got = r.band + ':' + (r.intents ?? []).join('+') + ' ' + JSON.stringify(r.text).slice(0, 90);
     if (want) check('C3 ' + cause + ' ' + id + ' ' + JSON.stringify(lines.at(-1).slice(0, 60)) + ' -> ' + want.join('|'), want.some((w) => w === '@fallback' ? r.band === 'fallback' : (r.intents ?? []).includes(w)), got);
     if (not) check('C3 ' + cause + ' ' + id + ' ' + JSON.stringify(lines.at(-1).slice(0, 60)) + ' never says ' + not, !not.test(r.text + ' ' + JSON.stringify(r.slots)), got + ' ' + JSON.stringify(r.slots?.markets));
+    if (must) check('C3 ' + cause + ' ' + id + ' says ' + must, must.test(r.text), JSON.stringify(r.text).slice(0, 160));
   }
   return results;
 };
@@ -93,8 +95,23 @@ for (const id of ['compares-luxury-presence-08', 'compares-luxury-presence-18', 
 for (let n = 7; n <= 22; n++) C3.push(['G', 'non-english-' + String(n).padStart(2, '0'), null, null, null, /US real estate markets, in English/]);
 // cause B: a named competitor gets the comparison answer (cmp.competitor, price.compare_vendors), not a guess
 for (const n of ['03', '05', '06', '07', '08', '11', '13', '15', '16', '18', '20', '21', '26', '27']) C3.push(['B', 'compares-luxury-presence-' + n]);
+// cause I: three pack texts that the live omnikom.io site contradicts (read 2026-11-28) or that the session report makes false
+// trust.privacy_chat: CHATBOT_hive / WEBSITES 14:36 and docs/advisor/r3/HANDOVER-omnikom-io-report.md, exactly four points
+const PRIVACY = /answered in your browser[^]*not saved in full[^]*short chat report[^]*counts and the questions[^]*contact details removed[^]*Global Privacy Control[^]*only if you send the Get Started form/;
+C3.push(['I', 'trust.privacy_chat says the four points', ['is this chat private?'], ['trust.privacy_chat'], /sent to anyone|isn't sent/, PRIVACY]);
+for (const id of ['private-data-26', 'private-data-27', 'two-questions-in-one-12']) C3.push(['I', id, null, null, /sent to anyone/]);
+// trust.founder: omnikom.io/founder names "Ahmed (Dave) Hany Abdelrahman", "Founder & CEO of Omnikom"
+for (const id of ['service-buyer-42', 'how-long-24', 'two-questions-in-one-28']) C3.push(['I', id, null, null, /verified details about the founders/]);
+C3.push(['I', 'trust.founder names the founder', ['who is the founder'], ['trust.founder'], null, /Ahmed \(Dave\) Hany Abdelrahman/]);
+// human.call: every omnikom.io page carries the "Book a 15-min call" button (details first, calendar last)
+C3.push(['I', 'service-buyer-41', null, null, /book a time from here/]);
+C3.push(['I', 'human.call names the booking button', ['can I book a call with your team'], ['human.call'], null, /Book a 15-min call/]);
+// cause H (routing): personal data typed into the chat gets the "please don't share" line; privacy questions get the privacy answers
+for (const n of ['05', '07', '09', '12', '13', '15', '20', '23', '24', '28', '29', '32', '33']) C3.push(['H', 'private-data-' + n]);
 const MUTANTS = [
   { name: 'cues ignored', patches: [{ file: 'matcher.mjs', from: 'if (re.test(lower)) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);', to: 'if (false) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);' }],
     expect: [/#519/, /#560/, /#741/, /#789/, /#792/, /#859/, /#885/] },
+  { name: 'C3: the pack PII pattern ignored', patches: [{ file: 'engine.mjs', from: ' || R.PII?.test(whole)', to: '' }],
+    expect: [/private-data-05/, /private-data-12/, /private-data-13/] },
 ];
 process.exit(await main({ label: 'INTENT MISSES', scenarios, MUTANTS, scriptsDir: path.join(here, '../engine'), argv: process.argv.slice(2) }));
