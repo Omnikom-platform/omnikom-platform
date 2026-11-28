@@ -204,7 +204,7 @@
     {"path":"factory/advisor/test/golden-turns.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"factory/advisor/test/no-client-text.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"factory/advisor/test/script-oracle.mjs","owner":"platform-build","exports":["createScript"],"tests":[],"feature":""},
-    {"path":"factory/advisor/test/stress/drive-site.mjs","owner":"platform-build","exports":["driveSite"],"tests":[],"feature":""},
+    {"path":"factory/advisor/test/stress/drive-site.mjs","owner":"platform-build","exports":["driveSite","requestVerdict"],"tests":[],"feature":""},
     {"path":"factory/advisor/test/stress/run-stress.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"factory/advisor/test/test-budget.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"factory/advisor/test/test-compile-51.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
