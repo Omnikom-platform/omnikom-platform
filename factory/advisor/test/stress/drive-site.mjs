@@ -28,6 +28,14 @@ async function launch() {
   return launchBrowser();
 }
 
+/** What the browser does with one request: 'continue' (a read), 'report' (the session report of a browser with GPC off: let through and read
+ *  for leaks), 'block' (anything else: a form, a lead, or a report from a browser that sends GPC, which the site must not send). */
+export function requestVerdict(method, url, gpc) {
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return 'continue';
+  if (method === 'POST' && new URL(url).pathname === REPORT_PATH && !gpc) return 'report';
+  return 'block';
+}
+
 /** One page per session; gpc: the visitor's browser sends Global Privacy Control. */
 async function openSession(browser, url, gpc, log, readyWait = 60000) {
   const page = await browser.newPage({ width: 1440, height: 900, mobile: false });
@@ -35,15 +43,14 @@ async function openSession(browser, url, gpc, log, readyWait = 60000) {
     await page.call('Network.setExtraHTTPHeaders', { headers: { 'Sec-GPC': '1' } });
     await page.call('Page.addScriptToEvaluateOnNewDocument', { source: "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true });" });
   }
-  // every request that is not a read is stopped, except the Advisor's own session report, which is read for leaks
+  // every request that is not a read is stopped, except the Advisor's own session report of the one GPC-off session, which is read for leaks
   await page.call('Fetch.enable', { patterns: [{ urlPattern: '*', requestStage: 'Request' }] });
   page.cdp.on((m) => {
     if (m.sessionId !== page.sid || m.method !== 'Fetch.requestPaused') return;
     const { requestId, request } = m.params;
-    const read = request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS';
-    const isReport = request.method === 'POST' && new URL(request.url).pathname === REPORT_PATH;
-    if (isReport) log.reports.push(String(request.postData ?? ''));
-    if (read || isReport) page.call('Fetch.continueRequest', { requestId }).catch(() => {});
+    const verdict = requestVerdict(request.method, request.url, gpc);
+    if (verdict === 'report') log.reports.push(String(request.postData ?? ''));
+    if (verdict !== 'block') page.call('Fetch.continueRequest', { requestId }).catch(() => {});
     else { log.blocked.push(request.method + ' ' + request.url); page.call('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' }).catch(() => {}); }
   });
   const opened = await page.open(url);

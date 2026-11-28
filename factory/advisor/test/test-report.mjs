@@ -75,6 +75,17 @@ const scenarios = async (dir) => {
   r = R("hi, it's Monday and I'm Sorry to ask again"); check('redact C3 review: "it\'s Monday", "I\'m Sorry" are not a [name]', r === "hi, it's monday and i'm sorry to ask again", r);
   r = R("I'm Dave from Phoenix, how much is it"); check('redact C3 review: "I\'m Dave from Phoenix" is still a [name]', r === "i'm [name] from phoenix, how much is it", r);
   r = R('I live at 77 Elm Avenue in Mesa'); check('redact C3 review: a short street address is still an [address]', r === 'i live at [address] in mesa', r);
+  // job C3 review: run-stress --base (stress/drive-site.mjs) must stop a session report from a browser that sends Global Privacy Control, so a site that
+  // ignores GPC is seen and nothing is stored from it; only the one session with GPC off may let the report through, and no form is ever sent
+  {
+    const verdict = fn(await load(path.join(here, 'stress'), 'drive-site.mjs'), 'requestVerdict');
+    const V = (method, url, gpc) => sync(() => verdict(method, url, gpc));
+    r = V('GET', 'https://omnikom.io/', true); check('drive-site: a GET goes through', r === 'continue', r);
+    r = V('POST', 'https://omnikom.io/api/advisor-report', false); check('drive-site: the session report of the one GPC-off session goes through', r === 'report', r);
+    r = V('POST', 'https://omnikom.io/api/advisor-report', true); check('drive-site: a session report from a GPC-on session is stopped', r === 'block', r);
+    r = V('POST', 'https://omnikom.io/api/lead', false); check('drive-site: a form POST is stopped, GPC off too', r === 'block', r);
+    r = V('POST', 'https://omnikom.io/api/advisor-report/other', false); check('drive-site: only the report path is let through', r === 'block', r);
+  }
 
   // 2. who may send: off by default, the listed pack only, never under GPC
   const off = { meta: { ...OMNI.meta } }; delete off.meta.report;
