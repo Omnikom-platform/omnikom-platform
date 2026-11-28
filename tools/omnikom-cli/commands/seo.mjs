@@ -133,6 +133,7 @@ const seoVerb = async ctx => {
     fresh: Boolean(f.fresh), envFile: f['env-file'] === undefined ? undefined : resolve(f['env-file']), env: ctx.env,
     heavyScript: (ctx.seo && ctx.seo.heavyScript) || join(homedir(), '.claude', 'scripts', 'heavy.mjs'),
     kill: ctx.seo && ctx.seo.killTree, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
+    lockWaitMin: ctx.seo && ctx.seo.lockWaitMin, lockSlackMs: ctx.seo && ctx.seo.lockSlackMs,   // tests only: a short wait for the machine lock
     stopsDir: ctx.seo && ctx.seo.stopsDir,   // tests only: their own stop folder (else ~/.claude/state/omnikom-stops)
   });
   return fromData(data);

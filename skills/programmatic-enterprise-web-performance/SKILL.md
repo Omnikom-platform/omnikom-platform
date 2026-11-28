@@ -35,7 +35,7 @@ Read the stage file before running a mode: each lists its inputs, steps, outputs
 file does not exist is NOT BUILT: say so plainly; never improvise it from memory.
 
 ## audit-live <url>
-The step list is **`pipeline.json`** (skill root): ONE list, read by `node "<skill>/scripts/start.mjs" audit-live <url> [--client <slug>] [--go]` and by `omnikom seo run`.
+The step list is **`pipeline.json`** (skill root): ONE list, read by `node "<skill>/scripts/start.mjs" audit-live <url> [--client <slug>] [--go]` and by `omnikom seo run` (run an audit with `omnikom seo run`, and do not wrap seo run in heavy.mjs: it takes the machine lock itself, once per heavy step).
 Both use `scripts/lib-pipeline.mjs` (load, validity rules, run order, placeholders, evidence, step outcome); `start.mjs` keeps no list of its own, and
 `scripts/test-pipeline.mjs` fails if the two ever differ (ids, order, dependsOn) or if the manifest breaks a rule. To add or change a step edit `pipeline.json`
 and run that test; never add a step in `start.mjs`.

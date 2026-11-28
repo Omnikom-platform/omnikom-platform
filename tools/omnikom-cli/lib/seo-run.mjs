@@ -23,6 +23,8 @@ const { rulingCounts, SOURCE_RULED } = await importRepo('skills/programmatic-ent
 export const STATES = ['RUN', 'SKIPPED', 'BLOCKED', 'WAITING', 'PARTIAL', 'FAILED'];
 export const NOT_RUN = 'NOT RUN';
 export const MAX_PARALLEL = 4;     // independent steps in flight at once
+export const LOCK_WAIT_MIN = 30;     // heavy.mjs's own default --wait-min; written here so the runner and heavy.mjs agree on it
+export const LOCK_SLACK_MS = 60000;  // heavy.mjs ends itself at the wait bound (exit 75); the runner stops it only this long after, if it is stuck
 export const GRACE_MS = 15000;     // after a timeout kill, how long to wait for the process to be gone before naming it and going on
 const MAX_LINE = 2000;
 const WB_LIMIT_MS = 3 * 60000;     // each call of work-browser.mjs (status, open, close) is cut off after this long
@@ -35,24 +37,25 @@ const lastLine = s => String(s || '').split(/\r?\n/).map(x => x.trim()).filter(B
 const clip = s => (s !== null && s.length > MAX_LINE ? s.slice(0, MAX_LINE) + ' [cut]' : s);
 
 // One step's process, with a limit that cannot hang the run. stdout and stderr are kept apart. At `timeout` the tree is killed (`kill`, proc-guard's killTree); then
-// we wait at most `graceMs` for the exit. A process still alive then is NAMED (its pid and its children's), killed once more, and the step settles anyway:
-// -> { status, signal, stdout, stderr, timedOut, error, leftover: [pid] } (leftover is empty unless the tree did not exit after the kill)
-export function runStep(guard, argv, { cwd, env, timeout, graceMs, kill, maxBuffer = 64 * 1024 * 1024 }) {
+// we wait at most `graceMs` for the exit. A process still alive then is NAMED (its pid and its children's), killed once more, and the step settles anyway.
+// `lock` (a heavy step, run through heavy.mjs; VE-2): { heldPattern, maxWaitMs }. The limit does not start with the process but when heavy.mjs says on stderr that it
+// holds the machine lock (a line matching heldPattern): the wait for another job's lock is never on the step's clock. The wait has its own bound: heavy.mjs ends 75 by itself,
+// and if no such line has come by maxWaitMs the tree is killed and the result says waitedOut (the step never ran).
+// -> { status, signal, stdout, stderr, timedOut, waitedOut, error, leftover: [pid] } (leftover is empty unless the tree did not exit after the kill)
+export function runStep(guard, argv, { cwd, env, timeout, graceMs, kill, maxBuffer = 64 * 1024 * 1024, lock }) {
   return new Promise(resolve => {
     const out = [], err = [], timers = [];
-    let child, size = 0, timedOut = false, settled = false, error = null;
+    let child, size = 0, timedOut = false, waitedOut = false, settled = false, error = null, seen = '', gate = null;
     const finish = (status, signal, leftover = []) => {
       if (settled) return;
       settled = true;
       for (const t of timers) clearTimeout(t);
-      resolve({ status, signal, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8'), timedOut, error, leftover });
+      resolve({ status, signal, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8'), timedOut, waitedOut, error, leftover });
     };
     try { child = spawn(argv[0], argv.slice(1), { cwd, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { error = e; finish(null, null); return; }
     const take = list => d => { size += d.length; if (size > maxBuffer) { error = new Error('the step printed more than 64 MB'); kill(child.pid); return; } list.push(d); };
-    child.stdout.on('data', take(out));
-    child.stderr.on('data', take(err));
-    timers.push(setTimeout(() => {
-      timedOut = true;
+    const takeErr = take(err);
+    const stop = () => {
       kill(child.pid);
       timers.push(setTimeout(() => {
         let left = [];
@@ -66,7 +69,14 @@ export function runStep(guard, argv, { cwd, env, timeout, graceMs, kill, maxBuff
         for (const pid of left) { try { guard.killTree(pid); } catch { /* named below; nothing more to do */ } }
         finish(null, null, left);
       }, graceMs));
-    }, timeout));
+    };
+    const armLimit = () => { timers.push(setTimeout(() => { timedOut = true; stop(); }, timeout)); };
+    child.stdout.on('data', take(out));
+    child.stderr.on('data', d => {
+      takeErr(d);
+      if (gate) { seen = (seen + d.toString('utf8')).slice(-2000); if (lock.heldPattern.test(seen)) { clearTimeout(gate); gate = null; armLimit(); } }
+    });
+    if (lock) { gate = setTimeout(() => { gate = null; waitedOut = true; stop(); }, lock.maxWaitMs); timers.push(gate); } else armLimit();
     child.on('error', e => { error = e; finish(null, null); });
     child.on('exit', (code, signal) => { timers.push(setTimeout(() => finish(code, signal), 5000)); });   // a survivor holding a pipe must not hold the run: 5 s after the exit we go on
     child.on('close', (code, signal) => finish(code, signal));
@@ -241,6 +251,8 @@ export async function runSeo(o) {
   const withEnv = repoPath('tools', 'with-env.mjs');
   const kill = o.kill || guard.killTree;                      // a test hands one that does nothing, to stand for a process that survives the kill
   const graceMs = o.graceMs === undefined ? GRACE_MS : o.graceMs;
+  const lockWaitMin = o.lockWaitMin === undefined ? LOCK_WAIT_MIN : o.lockWaitMin;   // how long a heavy step waits for the machine lock (heavy.mjs --wait-min); the step's own limit starts after it
+  const lockSlackMs = o.lockSlackMs === undefined ? LOCK_SLACK_MS : o.lockSlackMs;
   const settled = new Map();   // id -> { entry, how }
   const why = new Map();       // id -> why existing evidence was not taken, shown on its row
   const stateOf = id => (settled.get(id).entry ? settled.get(id).entry.state : NOT_RUN);
@@ -351,16 +363,26 @@ export async function runSeo(o) {
     let argv = [process.execPath, script, ...step.args];
     const childEnv = { ...env };
     if (o.envFile && step.needsKeys.length) { argv = [process.execPath, withEnv, o.envFile, '--', ...argv]; childEnv.WITH_ENV_TIMEOUT_MIN = '0'; }   // keys reach only the steps that name them; the limit is ours
-    if (step.heavy) argv = [process.execPath, o.heavyScript, '--label', `SEO run ${client}: ${step.id}`, '--', ...argv];
+    if (step.heavy) argv = [process.execPath, o.heavyScript, '--wait-min', String(lockWaitMin), '--label', `SEO run ${client}: ${step.id}`, '--', ...argv];
+    const lock = step.heavy ? { heldPattern: /^heavy: running /m, maxWaitMs: Math.round(lockWaitMin * 60000) + lockSlackMs } : undefined;   // VE-2: a heavy step's clock starts when heavy.mjs holds the lock
     const startMs = Date.now();
     const base = { id: step.id, module: step.module, startedAt: iso(startMs), timeoutMinutes: step.timeoutMinutes };
     entries.set(step.id, { ...base, state: 'RUNNING' });
     save();
-    const r = await runStep(guard, argv, { cwd: skillDir, env: childEnv, timeout: Math.round(step.timeoutMinutes * 60000), graceMs, kill });
+    const r = await runStep(guard, argv, { cwd: skillDir, env: childEnv, timeout: Math.round(step.timeoutMinutes * 60000), graceMs, kill, lock });
     const out = redact(r.stdout || '', secrets), err = redact(r.stderr || '', secrets);
     const logPath = `${pewp}/seo-run/${step.id}.log`;
     writeFileSync(logPath, `$ ${argv.map(a => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')}\n--- stdout\n${out}\n--- stderr\n${err}\n`);
     const done = { ...base, endedAt: iso(Date.now()), logFile: logPath };
+    // the machine lock was not free within the wait bound (heavy.mjs ended 75 saying so, or never spoke and the runner stopped it): the step never ran. A state the run can be resumed from, not a failure.
+    const ramRefused = r.status === 75 && /^heavy: refused: .*Nothing was run\.$/m.test(err);   // heavy.mjs "refused:" is the RAM wait that ran out (it holds the lock then), not a lock wait
+    const gaveUp = r.waitedOut || ramRefused || (r.status === 75 && /^heavy: gave up after .*Nothing was run\.$/m.test(err));
+    if (gaveUp) {
+      const secs = Math.round((Date.now() - startMs) / 1000), said = (lastLine(err) || '').replace(/^heavy: /, '');
+      // waitedOut: heavy.mjs never printed its "running" line, so the step may well have started (the wording may have changed): the report must not say it was not run
+      const what = r.waitedOut ? `waited ${secs} s for the machine lock; heavy.mjs never said it held the machine lock within ${lockWaitMin} min, so the step was stopped (it may have started; see its log)` : ramRefused ? `waited ${secs} s for free RAM and the step was not run (${said})` : `waited ${secs} s for the machine lock and the step was not run (${said})`;
+      return { ...done, state: 'BLOCKED', exit: r.status, line: null, reason: `BLOCKED: ${what} | unblocks: the machine being free; run seo resume again`, outside: false };
+    }
     if (r.error && r.status === null && !r.timedOut) return { ...done, state: 'FAILED', exit: null, line: null, reason: `could not run: ${redact(String(r.error.message || r.error), secrets).slice(0, 300)}` };
     if (r.timedOut) return { ...done, state: 'FAILED', exit: r.status, timedOut: true, line: clip(redact(lastLine(err) || lastLine(out) || '', secrets) || null), ...(r.leftover.length ? { leftover: r.leftover } : {}), reason: r.leftover.length ? `timeout after ${step.timeoutMinutes} min; the process tree did not exit after the kill (pids ${r.leftover.join(', ')})` : `timeout after ${step.timeoutMinutes} min, the process tree was stopped` };
     const code = r.status === null ? -1 : r.status;
