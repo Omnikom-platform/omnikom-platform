@@ -7,7 +7,7 @@
   "version": "0.1.0",
   "source": {
    "repo": "lovable",
-   "commit": "951d93f35927cbcb3bee2507fe3f9ee7f71155ab"
+   "commit": "1afdc8ddda6bd04720313d02db195f16c2499edf"
   },
   "report": true,
   "locales": [
@@ -746,7 +746,7 @@
    "variants": [
     {
      "when": [],
-     "text": "Yes. Cold calling starts from $1,299 a month for one dedicated caller. Billing, term, and cancellation details are explained before you activate."
+     "text": "Cold calling starts from $1,299 a month for one dedicated caller. Billing, term, and cancellation details are explained before you activate."
     }
    ],
    "phrasings": [
@@ -9520,6 +9520,10 @@
    [
     "metro atlanta",
     "Atlanta, GA"
+   ],
+   [
+    "tampa bay",
+    "Tampa Bay, FL"
    ]
   ],
   "crms": [

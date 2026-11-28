@@ -462,6 +462,7 @@ for (const { phrase, from, to } of ADD.MOVES) {
 
 mkdirSync(dirname(OUT), { recursive: true });
 // patterns that break R2 5.2 are replaced by their proven equivalents (pack/rewrites.mjs, test/test-rewrites.mjs)
-const json = JSON.stringify(applyRewrites(ser(pack)), null, 1) + '\n';
+// job C3's lines go on last, on the pack as written (packs/omnikom-io/additions.mjs applyC3)
+const json = JSON.stringify(ADD.applyC3(applyRewrites(ser(pack))), null, 1) + '\n';
 writeFileSync(OUT, json);
 console.log('wrote ' + OUT + ' (' + json.length + ' bytes, ' + intents.length + ' intents, ' + pack.cues.length + ' cues, commit ' + pack.meta.source.commit.slice(0, 8) + ')');

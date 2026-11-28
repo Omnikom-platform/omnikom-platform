@@ -18,3 +18,71 @@ export const CUES = [
 export const MOVES = [
   { phrase: 'who am i talking to', from: 'chat.bot', to: 'chat.name' }, // cp11 #519
 ];
+
+// ---- job C3: the stress set (test/stress/questions.json, run by test/stress/run-stress.mjs) --------------------------------
+// The converter applies C3 last, on the pack as it is written to disk (patterns as {"$rx", "flags"}), so a line here can change
+// what the lovable source gave. Every line names its cause in the stress report (job C3, section 4) and a turn of the set.
+// A reply text changed here quotes the live omnikom.io page it now matches, with the date it was read.
+export const C3 = {
+  // [intent, exact text inside that intent's one cue pattern, replacement, why]
+  cueEdits: [],
+  // [pattern, flags, intent, score added, why]
+  cues: [],
+  // [intent, [phrasings added], why]
+  phrasings: [],
+  // [intent, the variant text now, the variant text after, source]
+  texts: [
+    ['price.monthly', 'Yes. Cold calling starts from $1,299 a month for one dedicated caller. Billing, term, and cancellation details are explained before you activate.',
+      'Cold calling starts from $1,299 a month for one dedicated caller. Billing, term, and cancellation details are explained before you activate.',
+      'cause J (agent-wants-site-13, compares-luxury-presence-27): the opening "Yes." read as a yes to a website price and to "is yours more"; the rest is unchanged (omnikom.io home, "From $1,299/Mo", read 2026-11-28)'],
+  ],
+  // [file of pack.rx, pattern id, exact text inside its source, replacement, why]
+  rx: [],
+  // [pattern file of pack.rx, new pattern id, source, flags, why]: patterns the engine reads only when the pack has them
+  rxAdd: [],
+  // [list under pack.slots, row added, why]
+  slotRows: [
+    ['cities', ['tampa bay', 'Tampa Bay, FL'], 'cause K (very-long-text-01 and 7 more): "the Tampa Bay area" was noted for the form as "Bay Area, CA"; the longer name now wins'],
+  ],
+  // [lexicon group's first word, [words added], why]
+  lexicon: [],
+};
+
+/** C3 applied to a pack in its on-disk form; throws when an anchor is missing or not unique, so a stale line cannot pass silently. */
+export function applyC3(pack, c3 = C3) {
+  const intent = (id) => { const i = pack.intents.find((x) => x.id === id); if (!i) throw new Error('C3: no intent ' + id); return i; };
+  for (const [id, from, to] of c3.cueEdits) {
+    const hits = pack.cues.filter((c) => c.intent === id && c.pattern.includes(from));
+    if (hits.length !== 1) throw new Error('C3 cueEdits: ' + JSON.stringify(from) + ' is in ' + hits.length + ' cues of ' + id);
+    hits[0].pattern = hits[0].pattern.replace(from, () => to);
+  }
+  for (const [pattern, flags, id, delta] of c3.cues) { intent(id); new RegExp(pattern, flags); pack.cues.push({ pattern, flags, intent: id, delta }); }
+  for (const [id, more] of c3.phrasings) { const i = intent(id); for (const p of more) { if (i.phrasings.includes(p)) throw new Error('C3 phrasings: ' + id + ' has ' + p); i.phrasings.push(p); } }
+  for (const [id, from, to] of c3.texts) {
+    const v = intent(id).variants.filter((x) => x.text === from);
+    if (v.length !== 1) throw new Error('C3 texts: ' + id + ' has ' + v.length + ' variants equal to the old text');
+    v[0].text = to;
+  }
+  for (const [file, id, from, to] of c3.rx) {
+    const r = pack.rx[file]?.[id];
+    if (!r || r.$rx.split(from).length !== 2) throw new Error('C3 rx: ' + file + '.' + id + ' does not hold ' + JSON.stringify(from) + ' once');
+    r.$rx = r.$rx.replace(from, () => to);
+    new RegExp(r.$rx, r.flags);
+  }
+  for (const [file, id, source, flags] of c3.rxAdd) {
+    if (pack.rx[file][id]) throw new Error('C3 rxAdd: ' + file + '.' + id + ' exists');
+    new RegExp(source, flags);
+    pack.rx[file][id] = { $rx: source, flags };
+  }
+  for (const [list, row] of c3.slotRows) {
+    const rows = pack.slots[list];
+    if (!Array.isArray(rows) || rows.some((r) => r[0] === row[0])) throw new Error('C3 slotRows: ' + list + ' already has ' + row[0]);
+    rows.push(row);
+  }
+  for (const [head, more] of c3.lexicon) {
+    const at = pack.lexicon.groups.findIndex((g) => g.startsWith(head + ': '));
+    if (at < 0) pack.lexicon.groups.push(head + ': ' + more.join(' '));
+    else pack.lexicon.groups[at] += ' ' + more.join(' ');
+  }
+  return pack;
+}
