@@ -9259,23 +9259,17 @@
   {
    "pattern": "\\bwhat(?:'s| is| are) the (?:damage|investment|ballpark|rates?|fees?|numbers?|tab|bill)\\b|\\bballpark\\b|\\bhow much (?:dough|money|cash|moolah|\\$+)\\b|\\b(?:run|set) (?:me|us) back\\b|\\bgonna (?:run|cost) (?:me|us)\\b|\\bwhat (?:do|does|will|would) (?:it|this|that) run\\b|\\bwhat (?:do|would) (?:y'all|you guys) charge\\b|\\bwhat kind of (?:budget|money|investment)\\b|\\bbudget (?:do|would|should) (?:i|we) (?:need|have|plan)\\b|\\$\\$",
    "flags": "",
-   "intent": "price.calc",
-   "delta": -0.3
-  },
-  {
-   "pattern": "\\bwhat(?:'s| is| are) the (?:damage|investment|ballpark|rates?|fees?|numbers?|tab|bill)\\b|\\bballpark\\b|\\bhow much (?:dough|money|cash|moolah|\\$+)\\b|\\b(?:run|set) (?:me|us) back\\b|\\bgonna (?:run|cost) (?:me|us)\\b|\\bwhat (?:do|does|will|would) (?:it|this|that) run\\b|\\bwhat (?:do|would) (?:y'all|you guys) charge\\b|\\bwhat kind of (?:budget|money|investment)\\b|\\bbudget (?:do|would|should) (?:i|we) (?:need|have|plan)\\b|\\$\\$",
-   "flags": "",
    "intent": "trust.phone",
    "delta": -0.4
   },
   {
-   "pattern": "\\b(?:need|want|get|give me|got)\\b[^.?!]*\\ba (?:rough |ballpark |real )?(?:number|figure|quote)\\b(?![^.?!]*\\b(?:to call|phone|reach|text|dial)\\b)",
+   "pattern": "(?:\\b(?:need|want|get|give me|got)\\b[^.?!]*\\ba (?:rough |ballpark |real )?(?:number|figure|quote)|\\bwhat (?:number|figure|amount)\\b)(?![^.?!]*\\b(?:call|phone|reach|text|dial|ring)\\b)",
    "flags": "",
    "intent": "price.base",
    "delta": 0.5
   },
   {
-   "pattern": "\\b(?:need|want|get|give me|got)\\b[^.?!]*\\ba (?:rough |ballpark |real )?(?:number|figure|quote)\\b(?![^.?!]*\\b(?:to call|phone|reach|text|dial)\\b)",
+   "pattern": "(?:\\b(?:need|want|get|give me|got)\\b[^.?!]*\\ba (?:rough |ballpark |real )?(?:number|figure|quote)|\\bwhat (?:number|figure|amount)\\b)(?![^.?!]*\\b(?:call|phone|reach|text|dial|ring)\\b)",
    "flags": "",
    "intent": "trust.phone",
    "delta": -0.5
@@ -9371,25 +9365,25 @@
    "delta": -0.3
   },
   {
-   "pattern": "\\b(?:want|get|opt|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
+   "pattern": "\\b(?:want|get|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
    "flags": "",
    "intent": "price.contract",
    "delta": 0.5
   },
   {
-   "pattern": "\\b(?:want|get|opt|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
+   "pattern": "\\b(?:want|get|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
    "flags": "",
    "intent": "cust.cancel",
    "delta": -0.3
   },
   {
-   "pattern": "\\b(?:want|get|opt|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
+   "pattern": "\\b(?:want|get|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
    "flags": "",
    "intent": "how.after_form",
    "delta": -0.4
   },
   {
-   "pattern": "\\b(?:want|get|opt|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
+   "pattern": "\\b(?:want|get|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
    "flags": "",
    "intent": "price.calc",
    "delta": -0.4
@@ -9587,12 +9581,6 @@
    "delta": -0.3
   },
   {
-   "pattern": "\\b(?:hot|qualif\\w*|ready|motivated|good|warm|real)\\b[^.?!]*\\b(?:leads?|sellers?|prospects?)\\b[^.?!]*\\b(?:pass|send|hand|give|count|enough|transfer)\\w*\\b|\\bwhat (?:makes|counts as|is) (?:a )?(?:good|hot|qualified|real|warm) (?:lead|seller|prospect)\\b",
-   "flags": "",
-   "intent": "svc.cold_qualified",
-   "delta": 0.5
-  },
-  {
    "pattern": "\\b(?:not yet|not ready|maybes?|later|in a few months|on the fence|undecided|not now)\\b[^.?!]*\\b(?:call\\w*|follow\\w*|nurtur\\w*|keep|track)\\b|\\b(?:call\\w*|follow\\w*|nurtur\\w*|keep)\\b[^.?!]*\\b(?:not yet|not ready|maybes?|on the fence|undecided)\\b",
    "flags": "",
    "intent": "svc.cold_followup",
@@ -9617,15 +9605,27 @@
    "delta": -0.3
   },
   {
-   "pattern": "^(?![^]*\\b(?:tc|isa|coordinator|inside sales|transaction\\w*)\\b)[^]*?\\b(?:haggl\\w*|negotiat\\w*|commission|my fee|listing fee)\\b",
+   "pattern": "^(?![^]*\\b(?:tc|isa|coordinator|inside sales|transaction\\w*)\\b)[^]*?\\b(?:haggl\\w*|negotiat\\w*|my (?:commission|fee)|listing fee|commission (?:split|rate)s?)\\b",
    "flags": "",
    "intent": "svc.cold_nego",
    "delta": 0.5
   },
   {
-   "pattern": "^(?![^]*\\b(?:tc|isa|coordinator|inside sales|transaction\\w*)\\b)[^]*?\\b(?:haggl\\w*|negotiat\\w*|commission|my fee|listing fee)\\b",
+   "pattern": "^(?![^]*\\b(?:tc|isa|coordinator|inside sales|transaction\\w*)\\b)[^]*?\\b(?:haggl\\w*|negotiat\\w*|my (?:commission|fee)|listing fee|commission (?:split|rate)s?)\\b",
    "flags": "",
    "intent": "price.per_lead",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bpay\\w* (?:\\w+ )?(?:only )?(?:on|per|after|when)\\b[^.?!]*\\b(?:commission|results?|clos\\w*|deals?|works?)\\b|\\b(?:commission|results?)[- ](?:only|based)\\b",
+   "flags": "",
+   "intent": "price.per_lead",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bpay\\w* (?:\\w+ )?(?:only )?(?:on|per|after|when)\\b[^.?!]*\\b(?:commission|results?|clos\\w*|deals?|works?)\\b|\\b(?:commission|results?)[- ](?:only|based)\\b",
+   "flags": "",
+   "intent": "svc.cold_nego",
    "delta": -0.4
   },
   {
@@ -9659,13 +9659,13 @@
    "delta": -0.4
   },
   {
-   "pattern": "^(?!.*\\bi(?:'m| am)\\b).*\\b(?:newbies?|rookies?|seasoned|experienced|beginners?|junior|senior|pros|green)\\b",
+   "pattern": "^(?!.*\\bi(?:'m| am)\\b).*\\b(?:newbies?|rookies?|seasoned|experienced|beginners?|junior|senior|pros(?! (?:and|&|n) cons)|rookie)\\b",
    "flags": "",
    "intent": "svc.cold_experience",
    "delta": 0.5
   },
   {
-   "pattern": "^(?!.*\\bi(?:'m| am)\\b).*\\b(?:newbies?|rookies?|seasoned|experienced|beginners?|junior|senior|pros|green)\\b",
+   "pattern": "^(?!.*\\bi(?:'m| am)\\b).*\\b(?:newbies?|rookies?|seasoned|experienced|beginners?|junior|senior|pros(?! (?:and|&|n) cons)|rookie)\\b",
    "flags": "",
    "intent": "who.new",
    "delta": -0.4
@@ -9761,45 +9761,57 @@
    "delta": -0.3
   },
   {
-   "pattern": "\\b(?:postcards?|mailers?|direct mail|flyers?|door hangers?)\\b|\\bprint(?:ed|ing)? (?:mail|ads?|marketing|materials?|flyers?|postcards?|campaigns?)\\b|\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
+   "pattern": "\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
    "flags": "",
    "intent": "svc.not_offered",
    "delta": 0.5
   },
   {
-   "pattern": "\\b(?:postcards?|mailers?|direct mail|flyers?|door hangers?)\\b|\\bprint(?:ed|ing)? (?:mail|ads?|marketing|materials?|flyers?|postcards?|campaigns?)\\b|\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
+   "pattern": "\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
    "flags": "",
    "intent": "svc.marketing",
    "delta": -0.4
   },
   {
-   "pattern": "\\b(?:postcards?|mailers?|direct mail|flyers?|door hangers?)\\b|\\bprint(?:ed|ing)? (?:mail|ads?|marketing|materials?|flyers?|postcards?|campaigns?)\\b|\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
+   "pattern": "\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
    "flags": "",
    "intent": "who.investors",
    "delta": -0.4
   },
   {
-   "pattern": "\\b(?:postcards?|mailers?|direct mail|flyers?|door hangers?)\\b|\\bprint(?:ed|ing)? (?:mail|ads?|marketing|materials?|flyers?|postcards?|campaigns?)\\b|\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
+   "pattern": "\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
    "flags": "",
    "intent": "cmp.va",
    "delta": -0.4
   },
   {
-   "pattern": "\\b(?:postcards?|mailers?|direct mail|flyers?|door hangers?)\\b|\\bprint(?:ed|ing)? (?:mail|ads?|marketing|materials?|flyers?|postcards?|campaigns?)\\b|\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
+   "pattern": "\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
    "flags": "",
    "intent": "who.other_industry",
    "delta": -0.3
   },
   {
-   "pattern": "\\bwalk me through\\b|\\bhow (?:does )?(?:this|it|the (?:whole )?(?:process|thing)) (?:all )?works?\\b",
+   "pattern": "^(?![^]*\\b(?:callers?|isa|tc|dial\\w*)\\b)(?:[^]*?\\bwalk me through\\b|[^]*?\\bhow (?:does )?(?:this|it|the (?:whole )?(?:process|thing)) (?:all )?works?\\b)",
    "flags": "",
    "intent": "how.overview",
    "delta": 0.4
   },
   {
-   "pattern": "\\bwalk me through\\b|\\bhow (?:does )?(?:this|it|the (?:whole )?(?:process|thing)) (?:all )?works?\\b",
+   "pattern": "^(?![^]*\\b(?:callers?|isa|tc|dial\\w*)\\b)(?:[^]*?\\bwalk me through\\b|[^]*?\\bhow (?:does )?(?:this|it|the (?:whole )?(?:process|thing)) (?:all )?works?\\b)",
    "flags": "",
    "intent": "svc.cold_how",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bcallers?\\b[^.?!]*\\bdo(?:es)? (?:all|each|every) day\\b|\\b(?:typical|caller's) day\\b",
+   "flags": "",
+   "intent": "svc.cold_how",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bcallers?\\b[^.?!]*\\bdo(?:es)? (?:all|each|every) day\\b|\\b(?:typical|caller's) day\\b",
+   "flags": "",
+   "intent": "how.overview",
    "delta": -0.3
   },
   {
@@ -9845,15 +9857,105 @@
    "delta": -0.4
   },
   {
-   "pattern": "\\b(?:i'?m in|count me in|sign me up|let'?s do (?:it|this)|ready to (?:go|start|sign)|where do i sign|how (?:do|can) (?:i|we) (?:enroll|join|sign up|register|get started|start|become a client)|enroll\\w*)\\b",
+   "pattern": "\\b(?:i'?m in(?=[.! ]*$|[,.!]? (?:let'?s|where|how|sign|what'?s next))|count me in|sign me up|let'?s do (?:it|this)|ready to (?:go|start|sign)|where do i sign|how (?:do|can) (?:i|we) (?:enroll|join|sign up|register|get started|start|become a client)|enroll\\w*)\\b",
    "flags": "",
    "intent": "start.begin",
    "delta": 0.5
   },
   {
-   "pattern": "\\b(?:i'?m in|count me in|sign me up|let'?s do (?:it|this)|ready to (?:go|start|sign)|where do i sign|how (?:do|can) (?:i|we) (?:enroll|join|sign up|register|get started|start|become a client)|enroll\\w*)\\b",
+   "pattern": "\\b(?:i'?m in(?=[.! ]*$|[,.!]? (?:let'?s|where|how|sign|what'?s next))|count me in|sign me up|let'?s do (?:it|this)|ready to (?:go|start|sign)|where do i sign|how (?:do|can) (?:i|we) (?:enroll|join|sign up|register|get started|start|become a client)|enroll\\w*)\\b",
    "flags": "",
    "intent": "how.after_form",
+   "delta": -0.4
+  },
+  {
+   "pattern": "^(?=[^]*\\b(?:start|begin|call|dial|going|live|running|someone|up)\\w*)[^]*?\\b(?:(?:by|before|this|next|on) (?:\\w+day|tomorrow|the weekend)|asap|right away|immediately|tomorrow)\\b",
+   "flags": "",
+   "intent": "start.urgent",
+   "delta": 0.5
+  },
+  {
+   "pattern": "^(?=[^]*\\b(?:start|begin|call|dial|going|live|running|someone|up)\\w*)[^]*?\\b(?:(?:by|before|this|next|on) (?:\\w+day|tomorrow|the weekend)|asap|right away|immediately|tomorrow)\\b",
+   "flags": "",
+   "intent": "start.begin",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?=[^]*\\b(?:start|begin|call|dial|going|live|running|someone|up)\\w*)[^]*?\\b(?:(?:by|before|this|next|on) (?:\\w+day|tomorrow|the weekend)|asap|right away|immediately|tomorrow)\\b",
+   "flags": "",
+   "intent": "human.talk",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:break|discount|deal)\\b)(?=[^]*\\b(?:cost|price|run|per month|monthly|total|how much|pay)\\b)[^]*\\b(?:(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)|a couple(?: of)?|a few|several) (?:callers?|seats?|reps?|dialers?)\\b",
+   "flags": "",
+   "intent": "price.calc",
+   "delta": 0.5
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:break|discount|deal)\\b)(?=[^]*\\b(?:cost|price|run|per month|monthly|total|how much|pay)\\b)[^]*\\b(?:(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)|a couple(?: of)?|a few|several) (?:callers?|seats?|reps?|dialers?)\\b",
+   "flags": "",
+   "intent": "slot.callers",
+   "delta": -0.4
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:break|discount|deal)\\b)(?=[^]*\\b(?:cost|price|run|per month|monthly|total|how much|pay)\\b)[^]*\\b(?:(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)|a couple(?: of)?|a few|several) (?:callers?|seats?|reps?|dialers?)\\b",
+   "flags": "",
+   "intent": "price.base",
+   "delta": -0.2
+  },
+  {
+   "pattern": "\\bwhere (?:are|r|do) (?:they|the callers|your callers) (?:based|located|from|live|sit|work\\w*)\\b|\\bwhere(?:'re| r) they\\b",
+   "flags": "",
+   "intent": "svc.cold_location",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bwhere (?:are|r|do) (?:they|the callers|your callers) (?:based|located|from|live|sit|work\\w*)\\b|\\bwhere(?:'re| r) they\\b",
+   "flags": "",
+   "intent": "trust.where",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:bot|robot)s? (?:dial|call)\\w*|\\b(?:dial|call)\\w* [^.?!]*\\b(?:bot|robot|human)s?\\b",
+   "flags": "",
+   "intent": "svc.cold_ai",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:bot|robot)s? (?:dial|call)\\w*|\\b(?:dial|call)\\w* [^.?!]*\\b(?:bot|robot|human)s?\\b",
+   "flags": "",
+   "intent": "chat.bot",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bwhat \\w+ (?:an?|the|your) isa do\\b(?![^?]*differ)",
+   "flags": "",
+   "intent": "svc.isa",
+   "delta": 0.6
+  },
+  {
+   "pattern": "\\bwhat \\w+ (?:an?|the|your) isa do\\b(?![^?]*differ)",
+   "flags": "",
+   "intent": "svc.isa_limits",
+   "delta": -0.6
+  },
+  {
+   "pattern": "\\b(?:fix|repair|unclog|clean|leak\\w*)\\b[^.?!]*\\b(?:roof|sink|toilet|drain|pipes?|faucet|carpet|furnace|car)\\b|\\b(?:roof|sink|toilet|drain|pipes?|faucet)\\b[^.?!]*\\b(?:leak|clog|broke)\\w*|\\bstains?\\b",
+   "flags": "",
+   "intent": "chat.offtopic",
+   "delta": 0.6
+  },
+  {
+   "pattern": "\\b(?:fix|repair|unclog|clean|leak\\w*)\\b[^.?!]*\\b(?:roof|sink|toilet|drain|pipes?|faucet|carpet|furnace|car)\\b|\\b(?:roof|sink|toilet|drain|pipes?|faucet)\\b[^.?!]*\\b(?:leak|clog|broke)\\w*|\\bstains?\\b",
+   "flags": "",
+   "intent": "who.other_industry",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:fix|repair|unclog|clean|leak\\w*)\\b[^.?!]*\\b(?:roof|sink|toilet|drain|pipes?|faucet|carpet|furnace|car)\\b|\\b(?:roof|sink|toilet|drain|pipes?|faucet)\\b[^.?!]*\\b(?:leak|clog|broke)\\w*|\\bstains?\\b",
+   "flags": "",
+   "intent": "how.omnikom_vs_you",
    "delta": -0.4
   },
   {
@@ -9887,25 +9989,25 @@
    "delta": -0.4
   },
   {
-   "pattern": "\\b(?:hack\\w*|breach\\w*|leak\\w*|stolen|cyber\\w*|encrypt\\w*)\\b",
+   "pattern": "\\b(?:hack\\w*|breach\\w*|stolen|cyber\\w*|encrypt\\w*)\\b|\\b(?:data|info\\w*|records?|lists?|contacts?|numbers?|details)\\b[^.?!]*\\bleak\\w*|\\bleak\\w*\\b[^.?!]*\\b(?:data|info\\w*|records?|lists?|contacts?|numbers?|details)\\b",
    "flags": "",
    "intent": "comp.security",
    "delta": 0.5
   },
   {
-   "pattern": "\\b(?:hack\\w*|breach\\w*|leak\\w*|stolen|cyber\\w*|encrypt\\w*)\\b",
+   "pattern": "\\b(?:hack\\w*|breach\\w*|stolen|cyber\\w*|encrypt\\w*)\\b|\\b(?:data|info\\w*|records?|lists?|contacts?|numbers?|details)\\b[^.?!]*\\bleak\\w*|\\bleak\\w*\\b[^.?!]*\\b(?:data|info\\w*|records?|lists?|contacts?|numbers?|details)\\b",
    "flags": "",
    "intent": "how.after_form",
    "delta": -0.3
   },
   {
-   "pattern": "\\b(?:hack\\w*|breach\\w*|leak\\w*|stolen|cyber\\w*|encrypt\\w*)\\b",
+   "pattern": "\\b(?:hack\\w*|breach\\w*|stolen|cyber\\w*|encrypt\\w*)\\b|\\b(?:data|info\\w*|records?|lists?|contacts?|numbers?|details)\\b[^.?!]*\\bleak\\w*|\\bleak\\w*\\b[^.?!]*\\b(?:data|info\\w*|records?|lists?|contacts?|numbers?|details)\\b",
    "flags": "",
    "intent": "svc.cold_ops",
    "delta": -0.3
   },
   {
-   "pattern": "\\b(?:hack\\w*|breach\\w*|leak\\w*|stolen|cyber\\w*|encrypt\\w*)\\b",
+   "pattern": "\\b(?:hack\\w*|breach\\w*|stolen|cyber\\w*|encrypt\\w*)\\b|\\b(?:data|info\\w*|records?|lists?|contacts?|numbers?|details)\\b[^.?!]*\\bleak\\w*|\\bleak\\w*\\b[^.?!]*\\b(?:data|info\\w*|records?|lists?|contacts?|numbers?|details)\\b",
    "flags": "",
    "intent": "res.refund",
    "delta": -0.3
@@ -10049,19 +10151,19 @@
    "delta": -0.4
   },
   {
-   "pattern": "\\b(?:zero|no|0|nothing|not a single)\\b[^.?!]*\\b(?:deals|leads|listings|appointments|results|closings)\\b|\\bpromis\\w*\\b[^.?!]*\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b",
+   "pattern": "^(?![^]*\\b(?:i|we)(?:'ve|'m| have| am)? (?:just|only|recently|newly|still)\\b|[^]*\\b(?:so far|yet)\\b)(?:[^]*?\\b(?:zero|no|0|nothing|not a single)\\b[^.?!]*\\b(?:deals|leads|listings|appointments|results|closings)\\b|[^]*?\\bpromis\\w*\\b[^.?!]*\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b)",
    "flags": "",
    "intent": "res.guarantee",
    "delta": 0.5
   },
   {
-   "pattern": "\\b(?:zero|no|0|nothing|not a single)\\b[^.?!]*\\b(?:deals|leads|listings|appointments|results|closings)\\b|\\bpromis\\w*\\b[^.?!]*\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b",
+   "pattern": "^(?![^]*\\b(?:i|we)(?:'ve|'m| have| am)? (?:just|only|recently|newly|still)\\b|[^]*\\b(?:so far|yet)\\b)(?:[^]*?\\b(?:zero|no|0|nothing|not a single)\\b[^.?!]*\\b(?:deals|leads|listings|appointments|results|closings)\\b|[^]*?\\bpromis\\w*\\b[^.?!]*\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b)",
    "flags": "",
    "intent": "svc.cold_nego",
    "delta": -0.4
   },
   {
-   "pattern": "\\b(?:zero|no|0|nothing|not a single)\\b[^.?!]*\\b(?:deals|leads|listings|appointments|results|closings)\\b|\\bpromis\\w*\\b[^.?!]*\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b",
+   "pattern": "^(?![^]*\\b(?:i|we)(?:'ve|'m| have| am)? (?:just|only|recently|newly|still)\\b|[^]*\\b(?:so far|yet)\\b)(?:[^]*?\\b(?:zero|no|0|nothing|not a single)\\b[^.?!]*\\b(?:deals|leads|listings|appointments|results|closings)\\b|[^]*?\\bpromis\\w*\\b[^.?!]*\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b)",
    "flags": "",
    "intent": "svc.cold_appointments",
    "delta": -0.4
@@ -12138,7 +12240,7 @@
     "flags": "gi"
    },
    "PII": {
-    "$rx": "\\b\\d{10}\\b|\\b\\d{3}-\\d{2}-\\d{4}\\b|\\b(?:ssn|social security number)\\b|\\b\\d{4}[ -]?\\d{4}[ -]?\\d{4}[ -]?\\d{4}\\b|\\bcard (?:number|no)\\b|\\bcvv\\b|\\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\\b|\\b[a-z0-9._-]+ ?(?:\\[at\\]|\\(at\\)| at ) ?[a-z0-9-]+ ?(?:\\[dot\\]|\\(dot\\)| dot ) ?(?:com|net|org|io|co|us|edu)\\b|(?:^|\\s)@[a-z0-9_]{3,}|(?:^|\\s)\\+\\d{1,3}[\\s.-]*\\(?\\d[\\d\\s().-]{6,}\\d|\\bmy name(?:'s| is) [a-z]{2,}",
+    "$rx": "\\b\\d(?:[ .-]?\\d){9}\\b|\\b\\d{3}-\\d{2}-\\d{4}\\b|\\b(?:ssn|social security number)\\b|\\b\\d{4}[ -]?\\d{4}[ -]?\\d{4}[ -]?\\d{4}\\b|\\bcard (?:number|no)\\b|\\bcvv\\b|(?:\\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ ,.-]*){7}|\\b[a-z0-9._-]+ ?(?:\\[at\\]|\\(at\\)| at ) ?[a-z0-9-]+ ?(?:\\[dot\\]|\\(dot\\)| dot ) ?(?:com|net|org|io|co|us|edu)\\b|(?:^|\\s)@[a-z0-9_]{3,}|(?:^|\\s)\\+\\d{1,3}[\\s.-]*\\(?\\d[\\d\\s().-]{6,}\\d|\\bmy name(?:'s| is) [a-z]{2,}",
     "flags": "i"
    },
    "FOREIGN": {

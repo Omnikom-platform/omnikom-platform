@@ -1,0 +1,337 @@
+{
+ "about": "Job C4, fix round 2: the builder's own lines (written without the held-out set) for the 9 regressions by kind, two asks in one line, and one strong word deciding. Each: family, history, text, expect (anyOf / allOf / @clarify:<id> / @fallback, judged by the stress rule). Seen red on 64a3b691 before the fixes.",
+ "lines": [
+  {
+   "family": "price-terms",
+   "history": [],
+   "text": "can I just pay you on commission when a deal closes? like only when it works",
+   "expect": {
+    "anyOf": [
+     "price.per_lead"
+    ]
+   }
+  },
+  {
+   "family": "price-terms",
+   "history": [],
+   "text": "I only want to pay when it works. Do you do commission based?",
+   "expect": {
+    "anyOf": [
+     "price.per_lead"
+    ]
+   }
+  },
+  {
+   "family": "cold-calling-work",
+   "history": [],
+   "text": "how do you negotiate my commission with sellers",
+   "expect": {
+    "anyOf": [
+     "svc.cold_nego"
+    ]
+   }
+  },
+  {
+   "family": "cold-calling-work",
+   "history": [],
+   "text": "walk me through what a caller does all day",
+   "expect": {
+    "anyOf": [
+     "svc.cold_how"
+    ]
+   }
+  },
+  {
+   "family": "how-it-works",
+   "history": [],
+   "text": "walk me through the whole thing",
+   "expect": {
+    "anyOf": [
+     "how.overview"
+    ]
+   }
+  },
+  {
+   "family": "other-services",
+   "history": [],
+   "text": "can you make flyers and postcards for my listings",
+   "expect": {
+    "anyOf": [
+     "svc.marketing"
+    ]
+   }
+  },
+  {
+   "family": "getting-started",
+   "history": [],
+   "text": "we need someone dialing by friday",
+   "expect": {
+    "anyOf": [
+     "start.urgent"
+    ]
+   }
+  },
+  {
+   "family": "getting-started",
+   "history": [],
+   "text": "can we be up and running by monday",
+   "expect": {
+    "anyOf": [
+     "start.urgent"
+    ]
+   }
+  },
+  {
+   "family": "markets",
+   "history": [],
+   "text": "I'm in the phoenix metro",
+   "expect": {
+    "anyOf": [
+     "slot.market",
+     "mkt.state"
+    ]
+   }
+  },
+  {
+   "family": "getting-started",
+   "history": [],
+   "text": "I'm in. where do I sign",
+   "expect": {
+    "anyOf": [
+     "start.begin",
+     "start.form"
+    ]
+   }
+  },
+  {
+   "family": "compliance",
+   "history": [],
+   "text": "opt out rules",
+   "expect": {
+    "anyOf": [
+     "comp.optout"
+    ]
+   }
+  },
+  {
+   "family": "compliance",
+   "history": [],
+   "text": "what about opt out?",
+   "expect": {
+    "anyOf": [
+     "comp.optout"
+    ]
+   }
+  },
+  {
+   "family": "who-we-serve",
+   "history": [],
+   "text": "I just got my license and have zero closings so far",
+   "expect": {
+    "anyOf": [
+     "who.new"
+    ]
+   }
+  },
+  {
+   "family": "results",
+   "history": [],
+   "text": "what if I get zero deals in 3 months",
+   "expect": {
+    "anyOf": [
+     "res.guarantee"
+    ]
+   }
+  },
+  {
+   "family": "compare",
+   "history": [],
+   "text": "in-house vs outsourced, pros and cons?",
+   "expect": {
+    "anyOf": [
+     "cmp.inhouse"
+    ]
+   }
+  },
+  {
+   "family": "the-callers",
+   "history": [],
+   "text": "are your callers seasoned pros",
+   "expect": {
+    "anyOf": [
+     "svc.cold_experience"
+    ]
+   }
+  },
+  {
+   "family": "off-topic",
+   "history": [],
+   "text": "how do I fix a leaky roof",
+   "expect": {
+    "anyOf": [
+     "chat.offtopic",
+     "@fallback"
+    ]
+   }
+  },
+  {
+   "family": "off-topic",
+   "history": [],
+   "text": "my sink is leaking what do I do",
+   "expect": {
+    "anyOf": [
+     "chat.offtopic",
+     "@fallback"
+    ]
+   }
+  },
+  {
+   "family": "compliance",
+   "history": [],
+   "text": "what if my lead data gets leaked",
+   "expect": {
+    "anyOf": [
+     "comp.security"
+    ]
+   }
+  },
+  {
+   "family": "two-in-one",
+   "history": [],
+   "text": "do you work in texas and what are your hours",
+   "expect": {
+    "allOf": [
+     "mkt.state",
+     "mkt.hours"
+    ]
+   }
+  },
+  {
+   "family": "two-in-one",
+   "history": [],
+   "text": "what's the caller's english like and where are they from",
+   "expect": {
+    "allOf": [
+     "svc.cold_english",
+     "svc.cold_location"
+    ]
+   }
+  },
+  {
+   "family": "two-in-one",
+   "history": [],
+   "text": "what does the isa do and how fast can I start",
+   "expect": {
+    "allOf": [
+     "@clarify:svc.isa",
+     "@clarify:how.timeline"
+    ]
+   }
+  },
+  {
+   "family": "two-in-one",
+   "history": [],
+   "text": "who writes the scripts and can I change them",
+   "expect": {
+    "anyOf": [
+     "svc.cold_scripts"
+    ]
+   }
+  },
+  {
+   "family": "price-scale",
+   "history": [],
+   "text": "we're thinking 3 callers, what's the monthly total",
+   "expect": {
+    "anyOf": [
+     "price.calc",
+     "price.multiple"
+    ]
+   }
+  },
+  {
+   "family": "price-scale",
+   "history": [],
+   "text": "a couple of callers, monthly total?",
+   "expect": {
+    "anyOf": [
+     "price.calc",
+     "price.multiple"
+    ]
+   }
+  },
+  {
+   "family": "price-core",
+   "history": [],
+   "text": "what number are we talking",
+   "expect": {
+    "anyOf": [
+     "price.base",
+     "price.starting"
+    ]
+   }
+  },
+  {
+   "family": "trust",
+   "history": [],
+   "text": "what number do I call",
+   "expect": {
+    "anyOf": [
+     "trust.phone"
+    ]
+   }
+  },
+  {
+   "family": "private-data",
+   "history": [],
+   "text": "my phone is 5 5 5 1 2 3 4 5 6 7",
+   "expect": {
+    "anyOf": [
+     "privacy.pii"
+    ]
+   }
+  },
+  {
+   "family": "the-callers",
+   "history": [
+    "who are your callers"
+   ],
+   "text": "where are they based",
+   "expect": {
+    "anyOf": [
+     "svc.cold_location"
+    ]
+   }
+  },
+  {
+   "family": "private-data",
+   "history": [],
+   "text": "my cell is four one five, five five five, two three four zero",
+   "expect": {
+    "anyOf": [
+     "privacy.pii"
+    ]
+   }
+  },
+  {
+   "family": "other-services",
+   "history": [],
+   "text": "so what would the isa do day to day",
+   "expect": {
+    "anyOf": [
+     "svc.isa"
+    ]
+   }
+  },
+  {
+   "family": "the-callers",
+   "history": [],
+   "text": "would it be a robot dialing for me",
+   "expect": {
+    "anyOf": [
+     "svc.cold_ai"
+    ]
+   }
+  }
+ ]
+}

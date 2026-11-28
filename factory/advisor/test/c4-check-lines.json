@@ -443,8 +443,7 @@
    "text": "we need someone calling by monday",
    "anyOf": [
     "start.urgent"
-   ],
-   "open": "got clarify: (start.urgent,human.talk,svc.cold_ai)"
+   ]
   },
   {
    "family": "compliance",

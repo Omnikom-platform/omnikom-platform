@@ -84,6 +84,14 @@ const scenarios = async (dir) => {
         t.open ? !ok : ok, r.band + ':' + (r.intents ?? []).join('+') + (r.pending ? ' (' + r.pending.join(',') + ')' : ''));
     }
   }
+  // job C4, fix round 2: c4-round2-lines.json (the 9 regressions by kind, two asks in one line, one strong word deciding), seen red on
+  // 64a3b691. Judged by the stress rule (meets); a line that names no @ key must get an answer, and a two-asks line the engine cannot
+  // answer whole must get a menu that offers both asks, never half an answer.
+  for (const t of JSON.parse(readFileSync(path.join(here, 'c4-round2-lines.json'), 'utf8')).lines) {
+    const r = card([...t.history, t.text]);
+    check('C4r2 ' + t.family + ' ' + JSON.stringify(t.text) + ' -> ' + JSON.stringify(t.expect), meets(t.expect, r) && (JSON.stringify(t.expect).includes('@') || r.band === 'answer'),
+      r.band + ':' + (r.intents ?? []).join('+') + (r.pending ? ' (' + r.pending.join(',') + ')' : ''));
+  }
   return results;
 };
 // [cause in the stress report, turn id in questions.json, the visitor's lines, any of these intents is right (null: not checked),
@@ -146,5 +154,11 @@ const MUTANTS = [
     expect: [/C4 private-data "I'm Tom Reed/, /C4 private-data "license 0712345/, /C4 private-data "my passport/] },
   { name: 'C4: the script takes a planning line it cannot read', patches: [{ file: 'routing.mjs', from: 'return PLANNING.test(t) && scriptReads(t, progress);', to: 'return PLANNING.test(t);' }],
     expect: [/C4 price-scope "I want to know what's in the package"/] },
+  { name: 'C4r2: two asks with one unclear get half an answer', patches: [{ file: 'engine.mjs', from: 'if (asks >= 2 && meant.size >= 2 && ', to: 'if (false && ' }],
+    expect: [/C4r2 two-in-one "what does the isa do and how fast can I start"/] },
+  { name: 'C4r2: a second ask that points back is read as a new ask', patches: [{ file: 'engine.mjs', from: ' && !segments.slice(1).some((s) => BACK.test(s))', to: '' }],
+    expect: [/C4r2 two-in-one "who writes the scripts and can I change them"/] },
+  { name: 'C4r2: a place in a pair stays a slot statement', patches: [{ file: 'engine.mjs', from: 'const id = b.id && this.slotRemap(b.id, extractSlots(seg, undefined), state);', to: 'const id = b.id;' }],
+    expect: [/C4r2 two-in-one "do you work in texas and what are your hours"/] },
 ];
 process.exit(await main({ label: 'INTENT MISSES', scenarios, MUTANTS, scriptsDir: path.join(here, '../engine'), argv: process.argv.slice(2) }));
