@@ -711,3 +711,5 @@ jobs:
         run: node factory/advisor/pack/validate.mjs factory/advisor/packs/omnikom-io/pack.json
       - name: Advisor pack valid (vtv)
         run: node factory/advisor/pack/validate.mjs factory/advisor/packs/vtv/pack.json
+      - name: Advisor stress set and burst
+        run: node factory/advisor/test/stress/run-stress.mjs
