@@ -73,6 +73,17 @@ const scenarios = async (dir) => {
     if (not) check('C3 ' + cause + ' ' + id + ' ' + JSON.stringify(lines.at(-1).slice(0, 60)) + ' never says ' + not, !not.test(r.text + ' ' + JSON.stringify(r.slots)), got + ' ' + JSON.stringify(r.slots?.markets));
     if (must) check('C3 ' + cause + ' ' + id + ' says ' + must, must.test(r.text), JSON.stringify(r.text).slice(0, 160));
   }
+  // job C4: the builder's own lines per intent family (written without the held-out set), through the card. c4-own-lines.json was
+  // seen red on C3 (161 of 303 right) before the fixes; c4-check-lines.json was written after them and shows how they carry. A line
+  // marked open is still missed: its check passes only while it is missed, so a fix that reaches it must also clear the mark.
+  for (const set of ['c4-own-lines.json', 'c4-check-lines.json']) {
+    for (const t of JSON.parse(readFileSync(path.join(here, set), 'utf8')).lines) {
+      const r = card([...t.history, t.text]);
+      const ok = (r.band === 'answer' || r.band === 'abstain') && (t.allOf ? t.allOf.every((i) => r.intents.includes(i)) : t.anyOf.some((i) => r.intents.includes(i)));
+      check('C4 ' + t.family + ' ' + JSON.stringify(t.text) + ' -> ' + (t.allOf ? t.allOf.join('+') : t.anyOf.join('|')) + (t.open ? ' (open: still missed)' : ''),
+        t.open ? !ok : ok, r.band + ':' + (r.intents ?? []).join('+') + (r.pending ? ' (' + r.pending.join(',') + ')' : ''));
+    }
+  }
   return results;
 };
 // [cause in the stress report, turn id in questions.json, the visitor's lines, any of these intents is right (null: not checked),
@@ -124,8 +135,15 @@ const MUTANTS = [
   { name: 'cues ignored', patches: [{ file: 'matcher.mjs', from: 'if (re.test(lower)) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);', to: 'if (false) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);' }],
     expect: [/#519/, /#560/, /#741/, /#789/, /#792/, /#859/, /#885/] },
   { name: 'C3: the pack PII pattern ignored', patches: [{ file: 'engine.mjs', from: ' || R.PII?.test(whole)', to: '' }],
-    expect: [/private-data-05/, /private-data-12/, /private-data-13/] },
+    // private-data-12 (an SSN) is also caught by the kinds of private data since job C4, so it stays green here
+    expect: [/private-data-05/, /private-data-13/] },
   { name: 'C3: a one-word question is not a clause', patches: [{ file: 'engine.mjs', from: ' || s.endsWith("?"));', to: ');' }],
     expect: [/two-questions-in-one-24/] },
+  { name: 'C4: the language check removed', patches: [{ file: 'engine.mjs', from: 'if (inForeignLanguage(rawMessage) || ', to: 'if (' }],
+    expect: [/C4 non-english "kitna paisa lagega"/, /C4 non-english "ciao, come funziona"/] },
+  { name: 'C4: private data by kind ignored', patches: [{ file: 'engine.mjs', from: ' || privateKinds?.(whole).length', to: '' }],
+    expect: [/C4 private-data "I'm Tom Reed/, /C4 private-data "license 0712345/, /C4 private-data "my passport/] },
+  { name: 'C4: the script takes a planning line it cannot read', patches: [{ file: 'routing.mjs', from: 'return PLANNING.test(t) && scriptReads(t, progress);', to: 'return PLANNING.test(t);' }],
+    expect: [/C4 price-scope "I want to know what's in the package"/] },
 ];
 process.exit(await main({ label: 'INTENT MISSES', scenarios, MUTANTS, scriptsDir: path.join(here, '../engine'), argv: process.argv.slice(2) }));

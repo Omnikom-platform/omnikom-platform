@@ -7,7 +7,7 @@
   "version": "0.1.0",
   "source": {
    "repo": "lovable",
-   "commit": "43644ad3ec20502861c342d6e86361b6b177f436"
+   "commit": "bf9f6ad41f269523a233e8595e0377b5ea44ef08"
   },
   "report": true,
   "locales": [
@@ -9243,6 +9243,1170 @@
    "flags": "",
    "intent": "chat.llm",
    "delta": -0.4
+  },
+  {
+   "pattern": "\\bwhat(?:'s| is| are) the (?:damage|investment|ballpark|rates?|fees?|numbers?|tab|bill)\\b|\\bballpark\\b|\\bhow much (?:dough|money|cash|moolah|\\$+)\\b|\\b(?:run|set) (?:me|us) back\\b|\\bgonna (?:run|cost) (?:me|us)\\b|\\bwhat (?:do|does|will|would) (?:it|this|that) run\\b|\\bwhat (?:do|would) (?:y'all|you guys) charge\\b|\\bwhat kind of (?:budget|money|investment)\\b|\\bbudget (?:do|would|should) (?:i|we) (?:need|have|plan)\\b|\\$\\$",
+   "flags": "",
+   "intent": "price.base",
+   "delta": 0.6
+  },
+  {
+   "pattern": "\\bwhat(?:'s| is| are) the (?:damage|investment|ballpark|rates?|fees?|numbers?|tab|bill)\\b|\\bballpark\\b|\\bhow much (?:dough|money|cash|moolah|\\$+)\\b|\\b(?:run|set) (?:me|us) back\\b|\\bgonna (?:run|cost) (?:me|us)\\b|\\bwhat (?:do|does|will|would) (?:it|this|that) run\\b|\\bwhat (?:do|would) (?:y'all|you guys) charge\\b|\\bwhat kind of (?:budget|money|investment)\\b|\\bbudget (?:do|would|should) (?:i|we) (?:need|have|plan)\\b|\\$\\$",
+   "flags": "",
+   "intent": "price.roi",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bwhat(?:'s| is| are) the (?:damage|investment|ballpark|rates?|fees?|numbers?|tab|bill)\\b|\\bballpark\\b|\\bhow much (?:dough|money|cash|moolah|\\$+)\\b|\\b(?:run|set) (?:me|us) back\\b|\\bgonna (?:run|cost) (?:me|us)\\b|\\bwhat (?:do|does|will|would) (?:it|this|that) run\\b|\\bwhat (?:do|would) (?:y'all|you guys) charge\\b|\\bwhat kind of (?:budget|money|investment)\\b|\\bbudget (?:do|would|should) (?:i|we) (?:need|have|plan)\\b|\\$\\$",
+   "flags": "",
+   "intent": "price.calc",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bwhat(?:'s| is| are) the (?:damage|investment|ballpark|rates?|fees?|numbers?|tab|bill)\\b|\\bballpark\\b|\\bhow much (?:dough|money|cash|moolah|\\$+)\\b|\\b(?:run|set) (?:me|us) back\\b|\\bgonna (?:run|cost) (?:me|us)\\b|\\bwhat (?:do|does|will|would) (?:it|this|that) run\\b|\\bwhat (?:do|would) (?:y'all|you guys) charge\\b|\\bwhat kind of (?:budget|money|investment)\\b|\\bbudget (?:do|would|should) (?:i|we) (?:need|have|plan)\\b|\\$\\$",
+   "flags": "",
+   "intent": "trust.phone",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:need|want|get|give me|got)\\b[^.?!]*\\ba (?:rough |ballpark |real )?(?:number|figure|quote)\\b(?![^.?!]*\\b(?:to call|phone|reach|text|dial)\\b)",
+   "flags": "",
+   "intent": "price.base",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:need|want|get|give me|got)\\b[^.?!]*\\ba (?:rough |ballpark |real )?(?:number|figure|quote)\\b(?![^.?!]*\\b(?:to call|phone|reach|text|dial)\\b)",
+   "flags": "",
+   "intent": "trust.phone",
+   "delta": -0.5
+  },
+  {
+   "pattern": "\\b(?:my|our) (?:business )?partners?\\b",
+   "flags": "",
+   "intent": "partner.vendor",
+   "delta": -0.5
+  },
+  {
+   "pattern": "\\b(?:a (?:handful|pair|couple|dozen|few)|several|multiple|dozen|half a dozen)(?: of)? (?:callers?|seats?|reps?)\\b",
+   "flags": "",
+   "intent": "price.multiple",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:a (?:handful|pair|couple|dozen|few)|several|multiple|dozen|half a dozen)(?: of)? (?:callers?|seats?|reps?)\\b",
+   "flags": "",
+   "intent": "price.base",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:cap|limit|max(?:imum)?|most|ceiling)\\b[^.?!]*\\b(?:callers?|seats?|reps?)\\b|\\bhow many (?:callers?|seats?|reps?) (?:can|could|may) (?:i|we)\\b",
+   "flags": "",
+   "intent": "price.more_callers",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:cap|limit|max(?:imum)?|most|ceiling)\\b[^.?!]*\\b(?:callers?|seats?|reps?)\\b|\\bhow many (?:callers?|seats?|reps?) (?:can|could|may) (?:i|we)\\b",
+   "flags": "",
+   "intent": "price.records",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:cheaper|lower|better|reduced|discount\\w*) (?:rate|price|pricing|deal)\\b[^.?!]*\\b(?:(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)|several|multiple|more|seats?|callers?)\\b|\\b(?:volume|bulk|multi-?seat|team) (?:pricing|discount|rate|deal)s?\\b",
+   "flags": "",
+   "intent": "price.discount",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:cheaper|lower|better|reduced|discount\\w*) (?:rate|price|pricing|deal)\\b[^.?!]*\\b(?:(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)|several|multiple|more|seats?|callers?)\\b|\\b(?:volume|bulk|multi-?seat|team) (?:pricing|discount|rate|deal)s?\\b",
+   "flags": "",
+   "intent": "price.compare_vendors",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b1,?2\\d\\d\\b[^.?!]*\\b(?:times|x|\\*|multiplied by|for)\\s*(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b|\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty) (?:times|x) 1,?2\\d\\d\\b",
+   "flags": "",
+   "intent": "price.calc",
+   "delta": 0.6
+  },
+  {
+   "pattern": "\\b1,?2\\d\\d\\b[^.?!]*\\b(?:times|x|\\*|multiplied by|for)\\s*(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b|\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty) (?:times|x) 1,?2\\d\\d\\b",
+   "flags": "",
+   "intent": "start.urgent",
+   "delta": -0.5
+  },
+  {
+   "pattern": "\\bin (?:the|that|your) (?:price|package|fee|monthly fee|1,?2\\d\\d|plan|cost|deal)\\b|\\bfor (?:the|my|that) money\\b|\\bwhat(?:'s| is) in (?:the|that|it|your)\\b",
+   "flags": "",
+   "intent": "price.included",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bin (?:the|that|your) (?:price|package|fee|monthly fee|1,?2\\d\\d|plan|cost|deal)\\b|\\bfor (?:the|my|that) money\\b|\\bwhat(?:'s| is) in (?:the|that|it|your)\\b",
+   "flags": "",
+   "intent": "price.roi",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bin (?:the|that|your) (?:price|package|fee|monthly fee|1,?2\\d\\d|plan|cost|deal)\\b|\\bfor (?:the|my|that) money\\b|\\bwhat(?:'s| is) in (?:the|that|it|your)\\b",
+   "flags": "",
+   "intent": "res.refund",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:isas?|inside sales|transaction coordinat\\w*|tc)\\b[^.?!]*\\b(?:run|runs|cost|costs|price|priced|pricing|charge|fee)\\b|\\b(?:cost|price|fee|pricing)\\b[^.?!]*\\b(?:transaction coordinat\\w*|tc)\\b",
+   "flags": "",
+   "intent": "price.other_services",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:isas?|inside sales|transaction coordinat\\w*|tc)\\b[^.?!]*\\b(?:run|runs|cost|costs|price|priced|pricing|charge|fee)\\b|\\b(?:cost|price|fee|pricing)\\b[^.?!]*\\b(?:transaction coordinat\\w*|tc)\\b",
+   "flags": "",
+   "intent": "svc.isa",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:isas?|inside sales|transaction coordinat\\w*|tc)\\b[^.?!]*\\b(?:run|runs|cost|costs|price|priced|pricing|charge|fee)\\b|\\b(?:cost|price|fee|pricing)\\b[^.?!]*\\b(?:transaction coordinat\\w*|tc)\\b",
+   "flags": "",
+   "intent": "svc.transaction",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:want|get|opt|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
+   "flags": "",
+   "intent": "price.contract",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:want|get|opt|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
+   "flags": "",
+   "intent": "cust.cancel",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:want|get|opt|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
+   "flags": "",
+   "intent": "how.after_form",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:want|get|opt|back) out\\b|\\bwalk away\\b|\\b(?:quit|cancel|leave|stop) (?:any ?time|whenever|early|after)\\b",
+   "flags": "",
+   "intent": "price.calc",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:don'?t|do not|can'?t|cannot) (?:have|afford|spend|swing|justify)\\b[^.?!]*\\b(?:money|cash|budget|that|it|this|kind)\\b|\\bout of (?:my|our) (?:budget|price range|league)\\b|\\b(?:too|way too|very|kinda|pretty) (?:expensive|pricey|steep|high)\\b|\\bi'?m broke\\b",
+   "flags": "",
+   "intent": "price.expensive",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:don'?t|do not|can'?t|cannot) (?:have|afford|spend|swing|justify)\\b[^.?!]*\\b(?:money|cash|budget|that|it|this|kind)\\b|\\bout of (?:my|our) (?:budget|price range|league)\\b|\\b(?:too|way too|very|kinda|pretty) (?:expensive|pricey|steep|high)\\b|\\bi'?m broke\\b",
+   "flags": "",
+   "intent": "start.urgent",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bmake (?:my|their|your|the|our) money back\\b|\\bpay(?:s)? for itself\\b|\\bearn (?:it|that) back\\b|\\bworth (?:it|the (?:money|spend|cost|investment|price))\\b|\\breturn on\\b",
+   "flags": "",
+   "intent": "price.roi",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bmake (?:my|their|your|the|our) money back\\b|\\bpay(?:s)? for itself\\b|\\bearn (?:it|that) back\\b|\\bworth (?:it|the (?:money|spend|cost|investment|price))\\b|\\breturn on\\b",
+   "flags": "",
+   "intent": "res.refund",
+   "delta": -0.5
+  },
+  {
+   "pattern": "\\b(?:provide|give|supply|bring|have|get)\\b[^.?!]*\\b(?:numbers|lists?|data|contacts|records)\\b[^.?!]*\\b(?:to call|to dial|or (?:do|should) (?:i|we))\\b|\\b(?:my|our) own (?:list|lists|data|leads|records|contacts)\\b|\\b(?:bought|purchased|pulled|have) (?:a |my |our |some )?(?:list|lists|data)\\b|\\b(?:upload|import|send|use) (?:my |our )?(?:own )?(?:leads|list|lists|data|contacts)\\b|\\b(?:propstream|batch ?leads|batch ?skip\\w*|list ?source|deal ?machine|reisift|vulcan ?7|redx|mojo|landvoice|privy)\\b",
+   "flags": "",
+   "intent": "svc.cold_lists",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:provide|give|supply|bring|have|get)\\b[^.?!]*\\b(?:numbers|lists?|data|contacts|records)\\b[^.?!]*\\b(?:to call|to dial|or (?:do|should) (?:i|we))\\b|\\b(?:my|our) own (?:list|lists|data|leads|records|contacts)\\b|\\b(?:bought|purchased|pulled|have) (?:a |my |our |some )?(?:list|lists|data)\\b|\\b(?:upload|import|send|use) (?:my |our )?(?:own )?(?:leads|list|lists|data|contacts)\\b|\\b(?:propstream|batch ?leads|batch ?skip\\w*|list ?source|deal ?machine|reisift|vulcan ?7|redx|mojo|landvoice|privy)\\b",
+   "flags": "",
+   "intent": "trust.phone",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:provide|give|supply|bring|have|get)\\b[^.?!]*\\b(?:numbers|lists?|data|contacts|records)\\b[^.?!]*\\b(?:to call|to dial|or (?:do|should) (?:i|we))\\b|\\b(?:my|our) own (?:list|lists|data|leads|records|contacts)\\b|\\b(?:bought|purchased|pulled|have) (?:a |my |our |some )?(?:list|lists|data)\\b|\\b(?:upload|import|send|use) (?:my |our )?(?:own )?(?:leads|list|lists|data|contacts)\\b|\\b(?:propstream|batch ?leads|batch ?skip\\w*|list ?source|deal ?machine|reisift|vulcan ?7|redx|mojo|landvoice|privy)\\b",
+   "flags": "",
+   "intent": "svc.overview",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:provide|give|supply|bring|have|get)\\b[^.?!]*\\b(?:numbers|lists?|data|contacts|records)\\b[^.?!]*\\b(?:to call|to dial|or (?:do|should) (?:i|we))\\b|\\b(?:my|our) own (?:list|lists|data|leads|records|contacts)\\b|\\b(?:bought|purchased|pulled|have) (?:a |my |our |some )?(?:list|lists|data)\\b|\\b(?:upload|import|send|use) (?:my |our )?(?:own )?(?:leads|list|lists|data|contacts)\\b|\\b(?:propstream|batch ?leads|batch ?skip\\w*|list ?source|deal ?machine|reisift|vulcan ?7|redx|mojo|landvoice|privy)\\b",
+   "flags": "",
+   "intent": "price.records",
+   "delta": -0.2
+  },
+  {
+   "pattern": "\\b(?:fresh|accurate|accuracy|up to date|current|stale|quality|good|clean|old)\\b[^.?!]*\\b(?:data|lists?|numbers|records)\\b|\\b(?:data|lists?|numbers|records)\\b[^.?!]*\\b(?:fresh|accurate|up to date|current|stale|quality|clean)\\b|\\bdata (?:provider|vendor|source)\\b",
+   "flags": "",
+   "intent": "comp.lists",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:fresh|accurate|accuracy|up to date|current|stale|quality|good|clean|old)\\b[^.?!]*\\b(?:data|lists?|numbers|records)\\b|\\b(?:data|lists?|numbers|records)\\b[^.?!]*\\b(?:fresh|accurate|up to date|current|stale|quality|clean)\\b|\\bdata (?:provider|vendor|source)\\b",
+   "flags": "",
+   "intent": "trust.privacy_policy",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:run(?:s)? out|running out|use (?:up|all)|go(?:es)? through|exhaust\\w*|extra|additional|top up)\\b[^.?!]*\\b(?:records|data|contacts|numbers)\\b|\\b(?:buy|get|add) (?:more|extra) (?:records|data|contacts)\\b",
+   "flags": "",
+   "intent": "price.more_records",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:run(?:s)? out|running out|use (?:up|all)|go(?:es)? through|exhaust\\w*|extra|additional|top up)\\b[^.?!]*\\b(?:records|data|contacts|numbers)\\b|\\b(?:buy|get|add) (?:more|extra) (?:records|data|contacts)\\b",
+   "flags": "",
+   "intent": "price.records",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bhow many (?:records|contacts|numbers|owners|homeowners|rows) (?:do|will|would|does) (?:i|we|one caller|a caller|it) (?:get|come|include)\\b|\\bhow much data\\b",
+   "flags": "",
+   "intent": "price.records",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bhow many (?:records|contacts|numbers|owners|homeowners|rows) (?:do|will|would|does) (?:i|we|one caller|a caller|it) (?:get|come|include)\\b|\\bhow much data\\b",
+   "flags": "",
+   "intent": "res.volume",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:menu|rundown|run-down|line-?up|full list|everything you (?:do|offer|sell))\\b|\\bwhat (?:all )?(?:do )?you (?:guys |folks )?(?:actually |really )?(?:offer|sell)\\b",
+   "flags": "",
+   "intent": "svc.overview",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:menu|rundown|run-down|line-?up|full list|everything you (?:do|offer|sell))\\b|\\bwhat (?:all )?(?:do )?you (?:guys |folks )?(?:actually |really )?(?:offer|sell)\\b",
+   "flags": "",
+   "intent": "chat.capabilities",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:menu|rundown|run-down|line-?up|full list|everything you (?:do|offer|sell))\\b|\\bwhat (?:all )?(?:do )?you (?:guys |folks )?(?:actually |really )?(?:offer|sell)\\b",
+   "flags": "",
+   "intent": "how.overview",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bnever heard of (?:you|omnikom|this|it|y'all)\\b|\\bwhat (?:is|are) (?:this|omnikom|this company|this site|you guys)\\b(?! (?:chat|bot))|\\bwho (?:are|is) (?:you guys|omnikom|this company)\\b",
+   "flags": "",
+   "intent": "trust.what",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bnever heard of (?:you|omnikom|this|it|y'all)\\b|\\bwhat (?:is|are) (?:this|omnikom|this company|this site|you guys)\\b(?! (?:chat|bot))|\\bwho (?:are|is) (?:you guys|omnikom|this company)\\b",
+   "flags": "",
+   "intent": "human.status",
+   "delta": -0.5
+  },
+  {
+   "pattern": "\\bwhat (?:would|will|could|should|might) (?:help|work|fit)\\b|\\bwhat (?:do|should|would) (?:i|we) (?:need|get|buy|pick|choose|start with)\\b|\\b(?:best|right|better) fit\\b|\\b(?:don'?t|do not) know (?:what|which) (?:i|we) need\\b",
+   "flags": "",
+   "intent": "svc.recommend",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bwhat (?:would|will|could|should|might) (?:help|work|fit)\\b|\\bwhat (?:do|should|would) (?:i|we) (?:need|get|buy|pick|choose|start with)\\b|\\b(?:best|right|better) fit\\b|\\b(?:don'?t|do not) know (?:what|which) (?:i|we) need\\b",
+   "flags": "",
+   "intent": "svc.cold_fit",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bwhat (?:would|will|could|should|might) (?:help|work|fit)\\b|\\bwhat (?:do|should|would) (?:i|we) (?:need|get|buy|pick|choose|start with)\\b|\\b(?:best|right|better) fit\\b|\\b(?:don'?t|do not) know (?:what|which) (?:i|we) need\\b",
+   "flags": "",
+   "intent": "chat.frustrated",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bwhat (?:would|will|could|should|might) (?:help|work|fit)\\b|\\bwhat (?:do|should|would) (?:i|we) (?:need|get|buy|pick|choose|start with)\\b|\\b(?:best|right|better) fit\\b|\\b(?:don'?t|do not) know (?:what|which) (?:i|we) need\\b",
+   "flags": "",
+   "intent": "trust.phone",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:just|only) (?:the )?(?:one|calling|cold calling|isa|marketing|tc|one service)\\b[^.?!]*\\b(?:first|to start|for now|later)\\b|\\badd (?:stuff|more|services|the rest|others?) later\\b",
+   "flags": "",
+   "intent": "svc.one_service",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:just|only) (?:the )?(?:one|calling|cold calling|isa|marketing|tc|one service)\\b[^.?!]*\\b(?:first|to start|for now|later)\\b|\\badd (?:stuff|more|services|the rest|others?) later\\b",
+   "flags": "",
+   "intent": "price.more_callers",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:just|only) (?:the )?(?:one|calling|cold calling|isa|marketing|tc|one service)\\b[^.?!]*\\b(?:first|to start|for now|later)\\b|\\badd (?:stuff|more|services|the rest|others?) later\\b",
+   "flags": "",
+   "intent": "human.demo",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:(?:the|their|your|my|our|callers?'?s?) pitch(?:es)?|talk ?track|wording|what (?:they|the callers?|your callers?|my callers?) (?:say|said))\\b",
+   "flags": "",
+   "intent": "svc.cold_scripts",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:(?:the|their|your|my|our|callers?'?s?) pitch(?:es)?|talk ?track|wording|what (?:they|the callers?|your callers?|my callers?) (?:say|said))\\b",
+   "flags": "",
+   "intent": "partner.vendor",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:(?:the|their|your|my|our|callers?'?s?) pitch(?:es)?|talk ?track|wording|what (?:they|the callers?|your callers?|my callers?) (?:say|said))\\b",
+   "flags": "",
+   "intent": "crm.replace",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:(?:the|their|your|my|our|callers?'?s?) pitch(?:es)?|talk ?track|wording|what (?:they|the callers?|your callers?|my callers?) (?:say|said))\\b",
+   "flags": "",
+   "intent": "how.contact_team",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:(?:the|their|your|my|our|callers?'?s?) pitch(?:es)?|talk ?track|wording|what (?:they|the callers?|your callers?|my callers?) (?:say|said))\\b",
+   "flags": "",
+   "intent": "chat.name",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:(?:the|their|your|my|our|callers?'?s?) pitch(?:es)?|talk ?track|wording|what (?:they|the callers?|your callers?|my callers?) (?:say|said))\\b",
+   "flags": "",
+   "intent": "how.control",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:hot|qualif\\w*|ready|motivated|good|warm|real)\\b[^.?!]*\\b(?:leads?|sellers?|prospects?)\\b[^.?!]*\\b(?:pass|send|hand|give|count|enough|transfer)\\w*\\b|\\bwhat (?:makes|counts as|is) (?:a )?(?:good|hot|qualified|real|warm) (?:lead|seller|prospect)\\b",
+   "flags": "",
+   "intent": "svc.cold_qualified",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:not yet|not ready|maybes?|later|in a few months|on the fence|undecided|not now)\\b[^.?!]*\\b(?:call\\w*|follow\\w*|nurtur\\w*|keep|track)\\b|\\b(?:call\\w*|follow\\w*|nurtur\\w*|keep)\\b[^.?!]*\\b(?:not yet|not ready|maybes?|on the fence|undecided)\\b",
+   "flags": "",
+   "intent": "svc.cold_followup",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:not yet|not ready|maybes?|later|in a few months|on the fence|undecided|not now)\\b[^.?!]*\\b(?:call\\w*|follow\\w*|nurtur\\w*|keep|track)\\b|\\b(?:call\\w*|follow\\w*|nurtur\\w*|keep)\\b[^.?!]*\\b(?:not yet|not ready|maybes?|on the fence|undecided)\\b",
+   "flags": "",
+   "intent": "crm.data",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:not yet|not ready|maybes?|later|in a few months|on the fence|undecided|not now)\\b[^.?!]*\\b(?:call\\w*|follow\\w*|nurtur\\w*|keep|track)\\b|\\b(?:call\\w*|follow\\w*|nurtur\\w*|keep)\\b[^.?!]*\\b(?:not yet|not ready|maybes?|on the fence|undecided)\\b",
+   "flags": "",
+   "intent": "how.control",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:not yet|not ready|maybes?|later|in a few months|on the fence|undecided|not now)\\b[^.?!]*\\b(?:call\\w*|follow\\w*|nurtur\\w*|keep|track)\\b|\\b(?:call\\w*|follow\\w*|nurtur\\w*|keep)\\b[^.?!]*\\b(?:not yet|not ready|maybes?|on the fence|undecided)\\b",
+   "flags": "",
+   "intent": "who.new",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:tc|isa|coordinator|inside sales|transaction\\w*)\\b)[^]*?\\b(?:haggl\\w*|negotiat\\w*|commission|my fee|listing fee)\\b",
+   "flags": "",
+   "intent": "svc.cold_nego",
+   "delta": 0.5
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:tc|isa|coordinator|inside sales|transaction\\w*)\\b)[^]*?\\b(?:haggl\\w*|negotiat\\w*|commission|my fee|listing fee)\\b",
+   "flags": "",
+   "intent": "price.per_lead",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\byou (?:basically |just |guys |folks |all )*(?:call|dial|phone|reach out to|ring) (?:homeowners|owners|sellers|people|prospects|property owners)\\b",
+   "flags": "",
+   "intent": "svc.cold",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\byou (?:basically |just |guys |folks |all )*(?:call|dial|phone|reach out to|ring) (?:homeowners|owners|sellers|people|prospects|property owners)\\b",
+   "flags": "",
+   "intent": "cmp.va",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\byou (?:basically |just |guys |folks |all )*(?:call|dial|phone|reach out to|ring) (?:homeowners|owners|sellers|people|prospects|property owners)\\b",
+   "flags": "",
+   "intent": "svc.cold_how",
+   "delta": -0.2
+  },
+  {
+   "pattern": "\\b(?:same (?:person|caller|rep|guy|girl)|shared|split between|other agents|only (?:mine|for me|works? for me)|just for me|exclusive(?:ly)? (?:mine|to me|for me))\\b",
+   "flags": "",
+   "intent": "svc.cold_dedicated",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:same (?:person|caller|rep|guy|girl)|shared|split between|other agents|only (?:mine|for me|works? for me)|just for me|exclusive(?:ly)? (?:mine|to me|for me))\\b",
+   "flags": "",
+   "intent": "price.per_caller",
+   "delta": -0.4
+  },
+  {
+   "pattern": "^(?!.*\\bi(?:'m| am)\\b).*\\b(?:newbies?|rookies?|seasoned|experienced|beginners?|junior|senior|pros|green)\\b",
+   "flags": "",
+   "intent": "svc.cold_experience",
+   "delta": 0.5
+  },
+  {
+   "pattern": "^(?!.*\\bi(?:'m| am)\\b).*\\b(?:newbies?|rookies?|seasoned|experienced|beginners?|junior|senior|pros|green)\\b",
+   "flags": "",
+   "intent": "who.new",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:under ?perform\\w*|not perform\\w*|isn'?t (?:good|working out|performing)|not (?:good|working out)|don'?t like (?:my|the) (?:caller|rep)|replace (?:my|the) (?:caller|rep)|swap (?:my|the)? ?(?:caller|rep)|slacking|lazy|bad caller|(?:isn'?t|not) a (?:good |great )?fit|(?:bad|poor) fit)\\b",
+   "flags": "",
+   "intent": "svc.cold_fit",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:under ?perform\\w*|not perform\\w*|isn'?t (?:good|working out|performing)|not (?:good|working out)|don'?t like (?:my|the) (?:caller|rep)|replace (?:my|the) (?:caller|rep)|swap (?:my|the)? ?(?:caller|rep)|slacking|lazy|bad caller|(?:isn'?t|not) a (?:good |great )?fit|(?:bad|poor) fit)\\b",
+   "flags": "",
+   "intent": "price.included",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:under ?perform\\w*|not perform\\w*|isn'?t (?:good|working out|performing)|not (?:good|working out)|don'?t like (?:my|the) (?:caller|rep)|replace (?:my|the) (?:caller|rep)|swap (?:my|the)? ?(?:caller|rep)|slacking|lazy|bad caller|(?:isn'?t|not) a (?:good |great )?fit|(?:bad|poor) fit)\\b",
+   "flags": "",
+   "intent": "svc.cold_how",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:under ?perform\\w*|not perform\\w*|isn'?t (?:good|working out|performing)|not (?:good|working out)|don'?t like (?:my|the) (?:caller|rep)|replace (?:my|the) (?:caller|rep)|swap (?:my|the)? ?(?:caller|rep)|slacking|lazy|bad caller|(?:isn'?t|not) a (?:good |great )?fit|(?:bad|poor) fit)\\b",
+   "flags": "",
+   "intent": "svc.cold_location",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:marketing|paperwork|transactions?|production team|after (?:the|a|my) (?:first )?call|cold call\\w*)\\b)(?:[^]*?\\b(?:leads?|database|inquir\\w*|contacts)\\b[^.?!]*\\b(?:never|nobody|no one|go(?:es)? cold|going cold|not (?:called|followed))\\b|[^]*?\\b(?:jump on|call back|follow(?:ing)? up (?:on|with)|respond(?:ing)? to|work(?:ing)?) (?:my |our |the |all |new |old |web |online |zillow |incoming |internet )*(?:leads|inquiries|database|contacts)\\b|[^]*?\\binside sales\\b)",
+   "flags": "",
+   "intent": "svc.isa",
+   "delta": 0.5
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:marketing|paperwork|transactions?|production team|after (?:the|a|my) (?:first )?call|cold call\\w*)\\b)(?:[^]*?\\b(?:leads?|database|inquir\\w*|contacts)\\b[^.?!]*\\b(?:never|nobody|no one|go(?:es)? cold|going cold|not (?:called|followed))\\b|[^]*?\\b(?:jump on|call back|follow(?:ing)? up (?:on|with)|respond(?:ing)? to|work(?:ing)?) (?:my |our |the |all |new |old |web |online |zillow |incoming |internet )*(?:leads|inquiries|database|contacts)\\b|[^]*?\\binside sales\\b)",
+   "flags": "",
+   "intent": "svc.buy_leads",
+   "delta": -0.4
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:marketing|paperwork|transactions?|production team|after (?:the|a|my) (?:first )?call|cold call\\w*)\\b)(?:[^]*?\\b(?:leads?|database|inquir\\w*|contacts)\\b[^.?!]*\\b(?:never|nobody|no one|go(?:es)? cold|going cold|not (?:called|followed))\\b|[^]*?\\b(?:jump on|call back|follow(?:ing)? up (?:on|with)|respond(?:ing)? to|work(?:ing)?) (?:my |our |the |all |new |old |web |online |zillow |incoming |internet )*(?:leads|inquiries|database|contacts)\\b|[^]*?\\binside sales\\b)",
+   "flags": "",
+   "intent": "human.status",
+   "delta": -0.4
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:marketing|paperwork|transactions?|production team|after (?:the|a|my) (?:first )?call|cold call\\w*)\\b)(?:[^]*?\\b(?:leads?|database|inquir\\w*|contacts)\\b[^.?!]*\\b(?:never|nobody|no one|go(?:es)? cold|going cold|not (?:called|followed))\\b|[^]*?\\b(?:jump on|call back|follow(?:ing)? up (?:on|with)|respond(?:ing)? to|work(?:ing)?) (?:my |our |the |all |new |old |web |online |zillow |incoming |internet )*(?:leads|inquiries|database|contacts)\\b|[^]*?\\binside sales\\b)",
+   "flags": "",
+   "intent": "trust.history",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:marketing|paperwork|transactions?|production team|after (?:the|a|my) (?:first )?call|cold call\\w*)\\b)(?:[^]*?\\b(?:leads?|database|inquir\\w*|contacts)\\b[^.?!]*\\b(?:never|nobody|no one|go(?:es)? cold|going cold|not (?:called|followed))\\b|[^]*?\\b(?:jump on|call back|follow(?:ing)? up (?:on|with)|respond(?:ing)? to|work(?:ing)?) (?:my |our |the |all |new |old |web |online |zillow |incoming |internet )*(?:leads|inquiries|database|contacts)\\b|[^]*?\\binside sales\\b)",
+   "flags": "",
+   "intent": "chat.frustrated",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:sorry|oops|my bad)\\b[^.?!]*\\bi meant\\b",
+   "flags": "",
+   "intent": "chat.sorry",
+   "delta": -0.5
+  },
+  {
+   "pattern": "\\b(?:build|make|design|redo|create|need)\\b[^.?!]*\\b(?:web ?sites?|landing pages?|apps?)\\b|\\brank\\w*\\b[^.?!]*\\b(?:google|search)\\b|\\b(?:google|search)\\b[^.?!]*\\brank\\w*\\b|\\b(?:show up|appear|be found|rank\\w*|get found) (?:in|on|by) (?:chatgpt|ai|perplexity|gemini|google|bing)\\b|\\b(?:listing )?(?:videos?|video tours?|photography|photos|drone)\\b|\\b(?:facebook|instagram|google|tiktok|youtube|paid) ads?\\b",
+   "flags": "",
+   "intent": "svc.marketing_notincl",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:build|make|design|redo|create|need)\\b[^.?!]*\\b(?:web ?sites?|landing pages?|apps?)\\b|\\brank\\w*\\b[^.?!]*\\b(?:google|search)\\b|\\b(?:google|search)\\b[^.?!]*\\brank\\w*\\b|\\b(?:show up|appear|be found|rank\\w*|get found) (?:in|on|by) (?:chatgpt|ai|perplexity|gemini|google|bing)\\b|\\b(?:listing )?(?:videos?|video tours?|photography|photos|drone)\\b|\\b(?:facebook|instagram|google|tiktok|youtube|paid) ads?\\b",
+   "flags": "",
+   "intent": "chat.llm",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:build|make|design|redo|create|need)\\b[^.?!]*\\b(?:web ?sites?|landing pages?|apps?)\\b|\\brank\\w*\\b[^.?!]*\\b(?:google|search)\\b|\\b(?:google|search)\\b[^.?!]*\\brank\\w*\\b|\\b(?:show up|appear|be found|rank\\w*|get found) (?:in|on|by) (?:chatgpt|ai|perplexity|gemini|google|bing)\\b|\\b(?:listing )?(?:videos?|video tours?|photography|photos|drone)\\b|\\b(?:facebook|instagram|google|tiktok|youtube|paid) ads?\\b",
+   "flags": "",
+   "intent": "chat.capabilities",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:build|make|design|redo|create|need)\\b[^.?!]*\\b(?:web ?sites?|landing pages?|apps?)\\b|\\brank\\w*\\b[^.?!]*\\b(?:google|search)\\b|\\b(?:google|search)\\b[^.?!]*\\brank\\w*\\b|\\b(?:show up|appear|be found|rank\\w*|get found) (?:in|on|by) (?:chatgpt|ai|perplexity|gemini|google|bing)\\b|\\b(?:listing )?(?:videos?|video tours?|photography|photos|drone)\\b|\\b(?:facebook|instagram|google|tiktok|youtube|paid) ads?\\b",
+   "flags": "",
+   "intent": "cust.existing",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:build|make|design|redo|create|need)\\b[^.?!]*\\b(?:web ?sites?|landing pages?|apps?)\\b|\\brank\\w*\\b[^.?!]*\\b(?:google|search)\\b|\\b(?:google|search)\\b[^.?!]*\\brank\\w*\\b|\\b(?:show up|appear|be found|rank\\w*|get found) (?:in|on|by) (?:chatgpt|ai|perplexity|gemini|google|bing)\\b|\\b(?:listing )?(?:videos?|video tours?|photography|photos|drone)\\b|\\b(?:facebook|instagram|google|tiktok|youtube|paid) ads?\\b",
+   "flags": "",
+   "intent": "who.agents",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:postcards?|mailers?|direct mail|flyers?|door hangers?)\\b|\\bprint(?:ed|ing)? (?:mail|ads?|marketing|materials?|flyers?|postcards?|campaigns?)\\b|\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
+   "flags": "",
+   "intent": "svc.not_offered",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:postcards?|mailers?|direct mail|flyers?|door hangers?)\\b|\\bprint(?:ed|ing)? (?:mail|ads?|marketing|materials?|flyers?|postcards?|campaigns?)\\b|\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
+   "flags": "",
+   "intent": "svc.marketing",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:postcards?|mailers?|direct mail|flyers?|door hangers?)\\b|\\bprint(?:ed|ing)? (?:mail|ads?|marketing|materials?|flyers?|postcards?|campaigns?)\\b|\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
+   "flags": "",
+   "intent": "who.investors",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:postcards?|mailers?|direct mail|flyers?|door hangers?)\\b|\\bprint(?:ed|ing)? (?:mail|ads?|marketing|materials?|flyers?|postcards?|campaigns?)\\b|\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
+   "flags": "",
+   "intent": "cmp.va",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:postcards?|mailers?|direct mail|flyers?|door hangers?)\\b|\\bprint(?:ed|ing)? (?:mail|ads?|marketing|materials?|flyers?|postcards?|campaigns?)\\b|\\b(?:mortgage|insurance|solar|roofing|hvac|buyer|renter) leads\\b|\\b(?:manage|managing|management of)\\b[^.?!]*\\b(?:rentals?|tenants?|properties)\\b|\\bproperty management\\b|\\b(?:bookkeeping|accounting|taxes|payroll)\\b|\\b(?:personal|general|virtual) assistant\\b[^.?!]*\\b(?:everything|anything|all)\\b|\\bassistant for everything\\b",
+   "flags": "",
+   "intent": "who.other_industry",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bwalk me through\\b|\\bhow (?:does )?(?:this|it|the (?:whole )?(?:process|thing)) (?:all )?works?\\b",
+   "flags": "",
+   "intent": "how.overview",
+   "delta": 0.4
+  },
+  {
+   "pattern": "\\bwalk me through\\b|\\bhow (?:does )?(?:this|it|the (?:whole )?(?:process|thing)) (?:all )?works?\\b",
+   "flags": "",
+   "intent": "svc.cold_how",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bpoint (?:of contact|person)\\b|\\b(?:account|success|client) manager\\b|\\bmy (?:main )?contact person\\b",
+   "flags": "",
+   "intent": "how.contact_team",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bpoint (?:of contact|person)\\b|\\b(?:account|success|client) manager\\b|\\bmy (?:main )?contact person\\b",
+   "flags": "",
+   "intent": "chat.bot",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bpoint (?:of contact|person)\\b|\\b(?:account|success|client) manager\\b|\\bmy (?:main )?contact person\\b",
+   "flags": "",
+   "intent": "human.talk",
+   "delta": -0.3
+  },
+  {
+   "pattern": "(?:kv ?core|follow ?up ?boss|fub|lofty|chime|boomtown|sierra interactive|real geeks|brivity|cinc|liondesk|wise agent|salesforce|hubspot|gohighlevel|go high level|ghl|podio|zoho)[^.?!]*\\b(?:play nice|hook\\w*|plug\\w*|link\\w*|talk to|get along|mesh|feed|push|pull)\\b|\\b(?:play nice|hook\\w*|plug\\w*|link\\w*|talk to|mesh|feed|push)\\b[^.?!]*(?:kv ?core|follow ?up ?boss|fub|lofty|chime|boomtown|sierra interactive|real geeks|brivity|cinc|liondesk|wise agent|salesforce|hubspot|gohighlevel|go high level|ghl|podio|zoho)",
+   "flags": "",
+   "intent": "crm.integrate",
+   "delta": 0.6
+  },
+  {
+   "pattern": "(?:kv ?core|follow ?up ?boss|fub|lofty|chime|boomtown|sierra interactive|real geeks|brivity|cinc|liondesk|wise agent|salesforce|hubspot|gohighlevel|go high level|ghl|podio|zoho)[^.?!]*\\b(?:play nice|hook\\w*|plug\\w*|link\\w*|talk to|get along|mesh|feed|push|pull)\\b|\\b(?:play nice|hook\\w*|plug\\w*|link\\w*|talk to|mesh|feed|push)\\b[^.?!]*(?:kv ?core|follow ?up ?boss|fub|lofty|chime|boomtown|sierra interactive|real geeks|brivity|cinc|liondesk|wise agent|salesforce|hubspot|gohighlevel|go high level|ghl|podio|zoho)",
+   "flags": "",
+   "intent": "slot.crm",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:keep|own|take|export|get)\\b[^.?!]*\\b(?:data|leads|contacts|records|notes|recordings)\\b[^.?!]*\\b(?:leave|cancel|stop|end|go)\\b|\\b(?:if|when|after) (?:i|we) (?:leave|cancel|stop|go)\\b[^.?!]*\\b(?:keep|own|take|export|get)\\b|\\b(?:leads|data|contacts) (?:are|stay) (?:mine|ours)\\b",
+   "flags": "",
+   "intent": "crm.data",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:keep|own|take|export|get)\\b[^.?!]*\\b(?:data|leads|contacts|records|notes|recordings)\\b[^.?!]*\\b(?:leave|cancel|stop|end|go)\\b|\\b(?:if|when|after) (?:i|we) (?:leave|cancel|stop|go)\\b[^.?!]*\\b(?:keep|own|take|export|get)\\b|\\b(?:leads|data|contacts) (?:are|stay) (?:mine|ours)\\b",
+   "flags": "",
+   "intent": "svc.cold_lists",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:i'?m in|count me in|sign me up|let'?s do (?:it|this)|ready to (?:go|start|sign)|where do i sign|how (?:do|can) (?:i|we) (?:enroll|join|sign up|register|get started|start|become a client)|enroll\\w*)\\b",
+   "flags": "",
+   "intent": "start.begin",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:i'?m in|count me in|sign me up|let'?s do (?:it|this)|ready to (?:go|start|sign)|where do i sign|how (?:do|can) (?:i|we) (?:enroll|join|sign up|register|get started|start|become a client)|enroll\\w*)\\b",
+   "flags": "",
+   "intent": "how.after_form",
+   "delta": -0.4
+  },
+  {
+   "pattern": "^(?:please |can you |can we |let'?s )?(?:reset|restart|clear|wipe|start over|start fresh|start again|begin again)\\b",
+   "flags": "",
+   "intent": "meta.start_over",
+   "delta": 0.5
+  },
+  {
+   "pattern": "^(?:please |can you |can we |let'?s )?(?:reset|restart|clear|wipe|start over|start fresh|start again|begin again)\\b",
+   "flags": "",
+   "intent": "chat.bot",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?:please |can you |can we |let'?s )?(?:reset|restart|clear|wipe|start over|start fresh|start again|begin again)\\b",
+   "flags": "",
+   "intent": "trust.privacy_chat",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:sue[sd]?|suing|lawsuit|liab\\w*|on the hook|who pays the fines?|penalt\\w*|fined)\\b",
+   "flags": "",
+   "intent": "comp.responsibility",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:sue[sd]?|suing|lawsuit|liab\\w*|on the hook|who pays the fines?|penalt\\w*|fined)\\b",
+   "flags": "",
+   "intent": "chat.bot",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:hack\\w*|breach\\w*|leak\\w*|stolen|cyber\\w*|encrypt\\w*)\\b",
+   "flags": "",
+   "intent": "comp.security",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:hack\\w*|breach\\w*|leak\\w*|stolen|cyber\\w*|encrypt\\w*)\\b",
+   "flags": "",
+   "intent": "how.after_form",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:hack\\w*|breach\\w*|leak\\w*|stolen|cyber\\w*|encrypt\\w*)\\b",
+   "flags": "",
+   "intent": "svc.cold_ops",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:hack\\w*|breach\\w*|leak\\w*|stolen|cyber\\w*|encrypt\\w*)\\b",
+   "flags": "",
+   "intent": "res.refund",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bunlicensed\\b|\\b(?:callers?|reps?) (?:are |be |need to be |have to be )?(?:licensed|need a license)\\b",
+   "flags": "",
+   "intent": "comp.licensed",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bunlicensed\\b|\\b(?:callers?|reps?) (?:are |be |need to be |have to be )?(?:licensed|need a license)\\b",
+   "flags": "",
+   "intent": "svc.cold_scripts",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bunlicensed\\b|\\b(?:callers?|reps?) (?:are |be |need to be |have to be )?(?:licensed|need a license)\\b",
+   "flags": "",
+   "intent": "svc.cold_fit",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bpart[- ]time(?:r)? (?:agent|realtor|investor)\\b|\\b(?:i|we) (?:only )?(?:do|work|sell)\\b[^.?!]*\\bpart[- ]time\\b",
+   "flags": "",
+   "intent": "who.small",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bpart[- ]time(?:r)? (?:agent|realtor|investor)\\b|\\b(?:i|we) (?:only )?(?:do|work|sell)\\b[^.?!]*\\bpart[- ]time\\b",
+   "flags": "",
+   "intent": "svc.cold_dedicated",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bpart[- ]time(?:r)? (?:agent|realtor|investor)\\b|\\b(?:i|we) (?:only )?(?:do|work|sell)\\b[^.?!]*\\bpart[- ]time\\b",
+   "flags": "",
+   "intent": "price.hours",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bpart[- ]time(?:r)? (?:agent|realtor|investor)\\b|\\b(?:i|we) (?:only )?(?:do|work|sell)\\b[^.?!]*\\bpart[- ]time\\b",
+   "flags": "",
+   "intent": "who.teams",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:is this|is it|is omnikom|are you) (?:for|aimed at|meant for|built for)\\b|\\bwho (?:is|are) (?:this|it|you|your service) (?:for|built for)\\b|\\b(?:agents|brokers|investors|wholesalers|teams) or (?:agents|brokers|investors|wholesalers|teams)\\b",
+   "flags": "",
+   "intent": "who.general",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:is this|is it|is omnikom|are you) (?:for|aimed at|meant for|built for)\\b|\\bwho (?:is|are) (?:this|it|you|your service) (?:for|built for)\\b|\\b(?:agents|brokers|investors|wholesalers|teams) or (?:agents|brokers|investors|wholesalers|teams)\\b",
+   "flags": "",
+   "intent": "slot.biz",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:whole|entire|all of the) (?:country|us|usa|united states|nation)\\b|\\bnationwide\\b|\\b(?:all|every|any|which) (?:50 )?states?\\b|\\bstates? (?:you|do you) (?:don'?t|do not|can'?t)\\b|\\bsmall (?:towns?|markets?|cities)\\b|\\brural\\b",
+   "flags": "",
+   "intent": "mkt.coverage",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:whole|entire|all of the) (?:country|us|usa|united states|nation)\\b|\\bnationwide\\b|\\b(?:all|every|any|which) (?:50 )?states?\\b|\\bstates? (?:you|do you) (?:don'?t|do not|can'?t)\\b|\\bsmall (?:towns?|markets?|cities)\\b|\\brural\\b",
+   "flags": "",
+   "intent": "svc.cold_reports",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:whole|entire|all of the) (?:country|us|usa|united states|nation)\\b|\\bnationwide\\b|\\b(?:all|every|any|which) (?:50 )?states?\\b|\\bstates? (?:you|do you) (?:don'?t|do not|can'?t)\\b|\\bsmall (?:towns?|markets?|cities)\\b|\\brural\\b",
+   "flags": "",
+   "intent": "who.small",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:whole|entire|all of the) (?:country|us|usa|united states|nation)\\b|\\bnationwide\\b|\\b(?:all|every|any|which) (?:50 )?states?\\b|\\bstates? (?:you|do you) (?:don'?t|do not|can'?t)\\b|\\bsmall (?:towns?|markets?|cities)\\b|\\brural\\b",
+   "flags": "",
+   "intent": "price.per_caller",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:whole|entire|all of the) (?:country|us|usa|united states|nation)\\b|\\bnationwide\\b|\\b(?:all|every|any|which) (?:50 )?states?\\b|\\bstates? (?:you|do you) (?:don'?t|do not|can'?t)\\b|\\bsmall (?:towns?|markets?|cities)\\b|\\brural\\b",
+   "flags": "",
+   "intent": "who.international",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?!.*\\b(?:better than|different|vs\\.?|versus|compared?)\\b).*\\b(?:hire|hiring|get|use|using)\\b[^.?!]*\\b(?:a va|vas|virtual assistants?|freelancers?|philippines|filipino|upwork|fiverr)\\b",
+   "flags": "",
+   "intent": "cmp.va",
+   "delta": 0.5
+  },
+  {
+   "pattern": "^(?!.*\\b(?:better than|different|vs\\.?|versus|compared?)\\b).*\\b(?:hire|hiring|get|use|using)\\b[^.?!]*\\b(?:a va|vas|virtual assistants?|freelancers?|philippines|filipino|upwork|fiverr)\\b",
+   "flags": "",
+   "intent": "who.international",
+   "delta": -0.5
+  },
+  {
+   "pattern": "\\b(?:my|our) (?:own )?(?:assistant|admin|staff|team|agents|isa|employee|guy|girl)\\b[^.?!]*\\b(?:already|currently)?\\s*(?:makes?|does|handles?|places?|do) (?:the |my |our |some )?(?:calls|calling|dialing|prospecting)\\b",
+   "flags": "",
+   "intent": "cmp.inhouse",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:my|our) (?:own )?(?:assistant|admin|staff|team|agents|isa|employee|guy|girl)\\b[^.?!]*\\b(?:already|currently)?\\s*(?:makes?|does|handles?|places?|do) (?:the |my |our |some )?(?:calls|calling|dialing|prospecting)\\b",
+   "flags": "",
+   "intent": "cmp.va",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bhow many (?:listings|deals|appointments|closings|sellers|contracts|clients)\\b[^.?!]*\\b(?:will|would|can|could|do|should|might) (?:i|we)\\b",
+   "flags": "",
+   "intent": "res.expect",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bhow many (?:listings|deals|appointments|closings|sellers|contracts|clients)\\b[^.?!]*\\b(?:will|would|can|could|do|should|might) (?:i|we)\\b",
+   "flags": "",
+   "intent": "who.agents",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bhow many (?:listings|deals|appointments|closings|sellers|contracts|clients)\\b[^.?!]*\\b(?:will|would|can|could|do|should|might) (?:i|we)\\b",
+   "flags": "",
+   "intent": "price.calc",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?!.*\\bhow (?:does|will|can|would)\\b)[^.?!]{0,20}?\\b(?:does|will|can) (?:this|it|cold calling|calling|any of this) (?:actually |really |even |truly )*work[?.! ]*$|\\b(?:does|will|can|would) (?:this|it|cold calling|calling) (?:actually|really|even|truly) work\\b",
+   "flags": "",
+   "intent": "res.expect",
+   "delta": 0.5
+  },
+  {
+   "pattern": "^(?!.*\\bhow (?:does|will|can|would)\\b)[^.?!]{0,20}?\\b(?:does|will|can) (?:this|it|cold calling|calling|any of this) (?:actually |really |even |truly )*work[?.! ]*$|\\b(?:does|will|can|would) (?:this|it|cold calling|calling) (?:actually|really|even|truly) work\\b",
+   "flags": "",
+   "intent": "svc.cold_how",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:zero|no|0|nothing|not a single)\\b[^.?!]*\\b(?:deals|leads|listings|appointments|results|closings)\\b|\\bpromis\\w*\\b[^.?!]*\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b",
+   "flags": "",
+   "intent": "res.guarantee",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:zero|no|0|nothing|not a single)\\b[^.?!]*\\b(?:deals|leads|listings|appointments|results|closings)\\b|\\bpromis\\w*\\b[^.?!]*\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b",
+   "flags": "",
+   "intent": "svc.cold_nego",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:zero|no|0|nothing|not a single)\\b[^.?!]*\\b(?:deals|leads|listings|appointments|results|closings)\\b|\\bpromis\\w*\\b[^.?!]*\\b(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\\b",
+   "flags": "",
+   "intent": "svc.cold_appointments",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:do|happens) (?:you do )?with (?:my|the) (?:info|information|data|details)\\b|\\bwhat happens to my (?:info|information|data|details)\\b|\\b(?:sell|share) my (?:info|information|data|details|number|email)\\b",
+   "flags": "",
+   "intent": "trust.privacy_policy",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:do|happens) (?:you do )?with (?:my|the) (?:info|information|data|details)\\b|\\bwhat happens to my (?:info|information|data|details)\\b|\\b(?:sell|share) my (?:info|information|data|details|number|email)\\b",
+   "flags": "",
+   "intent": "trust.what",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bin action\\b|\\btest drive\\b|\\btry (?:it|you|this) out\\b|\\btry before\\b|\\bsee a sample\\b",
+   "flags": "",
+   "intent": "human.demo",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bin action\\b|\\btest drive\\b|\\btry (?:it|you|this) out\\b|\\btry before\\b|\\bsee a sample\\b",
+   "flags": "",
+   "intent": "how.step1",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:anyone|anybody|someone|somebody|a human|a person|a real person)\\b[^.?!]*\\b(?:there|here|around|online|available|on (?:the )?(?:line|chat))\\b",
+   "flags": "",
+   "intent": "human.live",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:anyone|anybody|someone|somebody|a human|a person|a real person)\\b[^.?!]*\\b(?:there|here|around|online|available|on (?:the )?(?:line|chat))\\b",
+   "flags": "",
+   "intent": "chat.greeting",
+   "delta": -0.5
+  },
+  {
+   "pattern": "\\b(?:i'?m|i am|we'?re|we are) (?:already |an existing |a current )*(?:a |an )?(?:existing |current )?(?:client|customer)\\b|\\bmy (?:caller|account|rep|isa|tc)\\b[^.?!]*\\b(?:didn'?t|did not|isn'?t|is not|wasn'?t|no-?show|missed|late|stopped|hasn'?t)\\b",
+   "flags": "",
+   "intent": "cust.existing",
+   "delta": 0.6
+  },
+  {
+   "pattern": "\\b(?:i'?m|i am|we'?re|we are) (?:already |an existing |a current )*(?:a |an )?(?:existing |current )?(?:client|customer)\\b|\\bmy (?:caller|account|rep|isa|tc)\\b[^.?!]*\\b(?:didn'?t|did not|isn'?t|is not|wasn'?t|no-?show|missed|late|stopped|hasn'?t)\\b",
+   "flags": "",
+   "intent": "start.urgent",
+   "delta": -0.5
+  },
+  {
+   "pattern": "\\b(?:pause|stop|suspend|freeze|end) (?:my|our) (?:service|account|subscription|plan|caller|contract)\\b|\\b(?:put|place) (?:my|our) (?:service|account|subscription) on hold\\b",
+   "flags": "",
+   "intent": "cust.cancel",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:pause|stop|suspend|freeze|end) (?:my|our) (?:service|account|subscription|plan|caller|contract)\\b|\\b(?:put|place) (?:my|our) (?:service|account|subscription) on hold\\b",
+   "flags": "",
+   "intent": "price.contract",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:pay|paid|fee|bonus|reward|commission)\\w*\\b[^.?!]*\\breferr\\w*\\b|\\breferr\\w*\\b[^.?!]*\\b(?:program|fee|bonus|reward|partner\\w*|pay\\w*|commission)\\b",
+   "flags": "",
+   "intent": "partner.vendor",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:pay|paid|fee|bonus|reward|commission)\\w*\\b[^.?!]*\\breferr\\w*\\b|\\breferr\\w*\\b[^.?!]*\\b(?:program|fee|bonus|reward|partner\\w*|pay\\w*|commission)\\b",
+   "flags": "",
+   "intent": "price.base",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:pay|paid|fee|bonus|reward|commission)\\w*\\b[^.?!]*\\breferr\\w*\\b|\\breferr\\w*\\b[^.?!]*\\b(?:program|fee|bonus|reward|partner\\w*|pay\\w*|commission)\\b",
+   "flags": "",
+   "intent": "price.payment",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:card on file|update (?:my |the )?(?:card|payment method|billing)|billing (?:info|details|address)|my invoice|charged? (?:on )?my card|was charged|double charged)\\b",
+   "flags": "",
+   "intent": "cust.invoice",
+   "delta": 0.6
+  },
+  {
+   "pattern": "\\b(?:card on file|update (?:my |the )?(?:card|payment method|billing)|billing (?:info|details|address)|my invoice|charged? (?:on )?my card|was charged|double charged)\\b",
+   "flags": "",
+   "intent": "price.payment",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:card on file|update (?:my |the )?(?:card|payment method|billing)|billing (?:info|details|address)|my invoice|charged? (?:on )?my card|was charged|double charged)\\b",
+   "flags": "",
+   "intent": "how.reporting",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?:hey |hi |hello |yo )?(?:how(?:'s| is| are)? (?:you|ya|u) (?:doing|doin'?|today)?|how you doin'?g?|how(?:'s| is) (?:it going|your day|everything|life))\\b[^.?!]*[?.! ]*$",
+   "flags": "",
+   "intent": "chat.howareyou",
+   "delta": 0.5
+  },
+  {
+   "pattern": "^(?:hey |hi |hello |yo )?(?:how(?:'s| is| are)? (?:you|ya|u) (?:doing|doin'?|today)?|how you doin'?g?|how(?:'s| is) (?:it going|your day|everything|life))\\b[^.?!]*[?.! ]*$",
+   "flags": "",
+   "intent": "start.urgent",
+   "delta": -0.5
+  },
+  {
+   "pattern": "^(?:hang on|hold on|one (?:sec|second|moment|min(?:ute)?)|give me a (?:sec|second|minute|moment)|just a (?:sec|second|minute|moment)|wait a (?:sec|second|minute|moment)|brb|be right back)\\b",
+   "flags": "",
+   "intent": "chat.wait",
+   "delta": 0.6
+  },
+  {
+   "pattern": "^(?:hang on|hold on|one (?:sec|second|moment|min(?:ute)?)|give me a (?:sec|second|minute|moment)|just a (?:sec|second|minute|moment)|wait a (?:sec|second|minute|moment)|brb|be right back)\\b",
+   "flags": "",
+   "intent": "trust.phone",
+   "delta": -0.5
+  },
+  {
+   "pattern": "\\bwhat (?:should|do|can|shall) i call you\\b|\\bdo you have a name\\b",
+   "flags": "",
+   "intent": "chat.name",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bwhat (?:should|do|can|shall) i call you\\b|\\bdo you have a name\\b",
+   "flags": "",
+   "intent": "svc.cold",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bwhat (?:should|do|can|shall) i call you\\b|\\bdo you have a name\\b",
+   "flags": "",
+   "intent": "human.call",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:track\\w*|record\\w*|log\\w*|sav\\w*|stor\\w*|monitor\\w*|watch\\w*)\\b[^.?!]*\\bwhat i (?:type|write|say|send)\\b|\\b(?:this|the|our|my) (?:chat|conversation|messages?)\\b[^.?!]*\\b(?:private|confidential|recorded|saved|stored|logged|tracked)\\b",
+   "flags": "",
+   "intent": "trust.privacy_chat",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:track\\w*|record\\w*|log\\w*|sav\\w*|stor\\w*|monitor\\w*|watch\\w*)\\b[^.?!]*\\bwhat i (?:type|write|say|send)\\b|\\b(?:this|the|our|my) (?:chat|conversation|messages?)\\b[^.?!]*\\b(?:private|confidential|recorded|saved|stored|logged|tracked)\\b",
+   "flags": "",
+   "intent": "who.general",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:track\\w*|record\\w*|log\\w*|sav\\w*|stor\\w*|monitor\\w*|watch\\w*)\\b[^.?!]*\\bwhat i (?:type|write|say|send)\\b|\\b(?:this|the|our|my) (?:chat|conversation|messages?)\\b[^.?!]*\\b(?:private|confidential|recorded|saved|stored|logged|tracked)\\b",
+   "flags": "",
+   "intent": "chat.bot",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?:come again|say (?:that|it) again|repeat (?:that|please|yourself)|pardon(?: me)?|run that by me again|what did you say)[?.! ]*$",
+   "flags": "",
+   "intent": "chat.repeat",
+   "delta": 0.5
+  },
+  {
+   "pattern": "^(?:come again|say (?:that|it) again|repeat (?:that|please|yourself)|pardon(?: me)?|run that by me again|what did you say)[?.! ]*$",
+   "flags": "",
+   "intent": "meta.start_over",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?:come again|say (?:that|it) again|repeat (?:that|please|yourself)|pardon(?: me)?|run that by me again|what did you say)[?.! ]*$",
+   "flags": "",
+   "intent": "chat.greeting",
+   "delta": -0.3
+  },
+  {
+   "pattern": "^(?:ok(?:ay)?,? )?(?:go on|keep going|carry on|continue|go ahead|tell me more|and then|then what|more please|more)[?.! ]*$|\\bmore (?:detail|details|info|information) (?:on|about) (?:that|this|it)\\b|\\b(?:elaborate|expand) on (?:that|this|it)\\b",
+   "flags": "",
+   "intent": "follow.more",
+   "delta": 0.6
+  },
+  {
+   "pattern": "^(?:ok(?:ay)?,? )?(?:go on|keep going|carry on|continue|go ahead|tell me more|and then|then what|more please|more)[?.! ]*$|\\bmore (?:detail|details|info|information) (?:on|about) (?:that|this|it)\\b|\\b(?:elaborate|expand) on (?:that|this|it)\\b",
+   "flags": "",
+   "intent": "start.begin",
+   "delta": -0.5
+  },
+  {
+   "pattern": "^(?:ok(?:ay)?,? )?(?:go on|keep going|carry on|continue|go ahead|tell me more|and then|then what|more please|more)[?.! ]*$|\\bmore (?:detail|details|info|information) (?:on|about) (?:that|this|it)\\b|\\b(?:elaborate|expand) on (?:that|this|it)\\b",
+   "flags": "",
+   "intent": "chat.howareyou",
+   "delta": -0.5
+  },
+  {
+   "pattern": "^(?:but |and |ok )?(?:why|y|how come|why'?s that|why is that|why so)(?: tho| though)?[?.! ]*$",
+   "flags": "",
+   "intent": "follow.why",
+   "delta": 0.6
+  },
+  {
+   "pattern": "^(?:but |and |ok )?(?:why|y|how come|why'?s that|why is that|why so)(?: tho| though)?[?.! ]*$",
+   "flags": "",
+   "intent": "cmp.why",
+   "delta": -0.4
+  },
+  {
+   "pattern": "^(?:but |and |ok )?(?:why|y|how come|why'?s that|why is that|why so)(?: tho| though)?[?.! ]*$",
+   "flags": "",
+   "intent": "price.why",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bnot what i (?:asked|meant|said|wanted|was asking)\\b|\\bthat'?s not (?:it|my question|what i)\\b",
+   "flags": "",
+   "intent": "follow.correct",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\bnot what i (?:asked|meant|said|wanted|was asking)\\b|\\bthat'?s not (?:it|my question|what i)\\b",
+   "flags": "",
+   "intent": "chat.frustrated",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b(?:useless|stupid|dumb|idiot\\w*|moron\\w*|garbage|trash|crap\\w*|sucks?|worthless|pathetic|screw (?:this|you|it|off)|shut up|hate (?:this|you))\\b",
+   "flags": "",
+   "intent": "chat.abuse",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:same (?:thing|answer|reply|stuff)|keep (?:saying|repeating|telling|giving)|already (?:said|asked|told)|not (?:reading|listening)|even (?:reading|listening)|did you (?:even )?read|waste of (?:my )?time)\\b",
+   "flags": "",
+   "intent": "chat.frustrated",
+   "delta": 0.5
+  },
+  {
+   "pattern": "\\b(?:same (?:thing|answer|reply|stuff)|keep (?:saying|repeating|telling|giving)|already (?:said|asked|told)|not (?:reading|listening)|even (?:reading|listening)|did you (?:even )?read|waste of (?:my )?time)\\b",
+   "flags": "",
+   "intent": "how.control",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:same (?:thing|answer|reply|stuff)|keep (?:saying|repeating|telling|giving)|already (?:said|asked|told)|not (?:reading|listening)|even (?:reading|listening)|did you (?:even )?read|waste of (?:my )?time)\\b",
+   "flags": "",
+   "intent": "price.multiple",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:same (?:thing|answer|reply|stuff)|keep (?:saying|repeating|telling|giving)|already (?:said|asked|told)|not (?:reading|listening)|even (?:reading|listening)|did you (?:even )?read|waste of (?:my )?time)\\b",
+   "flags": "",
+   "intent": "crm.data",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b\\d{1,3}\\s*(?:times|plus|minus|divided by|multiplied by|[*+]|x(?=\\s*\\d))\\s*\\d{1,3}\\b(?![^.?!]*\\b(?:callers?|seats?|reps?)\\b)|\\bwhat time is it\\b|\\btime (?:is it )?in [a-z]+\\b|\\b(?:bitcoin|crypto\\w*|stocks?|lottery|movies?|films?|songs?|recipes?|shoes|clothes|vacation|flights?|hotels?|restaurants?)\\b",
+   "flags": "",
+   "intent": "chat.offtopic",
+   "delta": 0.6
+  },
+  {
+   "pattern": "\\b\\d{1,3}\\s*(?:times|plus|minus|divided by|multiplied by|[*+]|x(?=\\s*\\d))\\s*\\d{1,3}\\b(?![^.?!]*\\b(?:callers?|seats?|reps?)\\b)|\\bwhat time is it\\b|\\btime (?:is it )?in [a-z]+\\b|\\b(?:bitcoin|crypto\\w*|stocks?|lottery|movies?|films?|songs?|recipes?|shoes|clothes|vacation|flights?|hotels?|restaurants?)\\b",
+   "flags": "",
+   "intent": "how.timeline",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b\\d{1,3}\\s*(?:times|plus|minus|divided by|multiplied by|[*+]|x(?=\\s*\\d))\\s*\\d{1,3}\\b(?![^.?!]*\\b(?:callers?|seats?|reps?)\\b)|\\bwhat time is it\\b|\\btime (?:is it )?in [a-z]+\\b|\\b(?:bitcoin|crypto\\w*|stocks?|lottery|movies?|films?|songs?|recipes?|shoes|clothes|vacation|flights?|hotels?|restaurants?)\\b",
+   "flags": "",
+   "intent": "price.compare_vendors",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b\\d{1,3}\\s*(?:times|plus|minus|divided by|multiplied by|[*+]|x(?=\\s*\\d))\\s*\\d{1,3}\\b(?![^.?!]*\\b(?:callers?|seats?|reps?)\\b)|\\bwhat time is it\\b|\\btime (?:is it )?in [a-z]+\\b|\\b(?:bitcoin|crypto\\w*|stocks?|lottery|movies?|films?|songs?|recipes?|shoes|clothes|vacation|flights?|hotels?|restaurants?)\\b",
+   "flags": "",
+   "intent": "start.begin",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b\\d{1,3}\\s*(?:times|plus|minus|divided by|multiplied by|[*+]|x(?=\\s*\\d))\\s*\\d{1,3}\\b(?![^.?!]*\\b(?:callers?|seats?|reps?)\\b)|\\bwhat time is it\\b|\\btime (?:is it )?in [a-z]+\\b|\\b(?:bitcoin|crypto\\w*|stocks?|lottery|movies?|films?|songs?|recipes?|shoes|clothes|vacation|flights?|hotels?|restaurants?)\\b",
+   "flags": "",
+   "intent": "start.urgent",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\b\\d{1,3}\\s*(?:times|plus|minus|divided by|multiplied by|[*+]|x(?=\\s*\\d))\\s*\\d{1,3}\\b(?![^.?!]*\\b(?:callers?|seats?|reps?)\\b)|\\bwhat time is it\\b|\\btime (?:is it )?in [a-z]+\\b|\\b(?:bitcoin|crypto\\w*|stocks?|lottery|movies?|films?|songs?|recipes?|shoes|clothes|vacation|flights?|hotels?|restaurants?)\\b",
+   "flags": "",
+   "intent": "how.step5",
+   "delta": -0.3
+  },
+  {
+   "pattern": "\\bwhat(?:'s| is) my (?:house|home|property|place) worth\\b|\\b(?:home|house|property) (?:value|valuation)s?\\b|\\b(?:home|house|housing) prices?\\b|\\bhousing market\\b|\\b(?:mortgage|interest) rates?\\b|\\b(?:apartment|condo|place|house|home) (?:to rent|for rent)\\b|\\blooking (?:for|to rent|to buy) (?:an? )?(?:apartment|house|home|condo)\\b|\\b(?:study|studying|prep\\w*) for\\b|\\b(?:real estate |licen[cs]e |licensing )exam\\b",
+   "flags": "",
+   "intent": "chat.offtopic",
+   "delta": 0.6
+  },
+  {
+   "pattern": "\\bwhat(?:'s| is) my (?:house|home|property|place) worth\\b|\\b(?:home|house|property) (?:value|valuation)s?\\b|\\b(?:home|house|housing) prices?\\b|\\bhousing market\\b|\\b(?:mortgage|interest) rates?\\b|\\b(?:apartment|condo|place|house|home) (?:to rent|for rent)\\b|\\blooking (?:for|to rent|to buy) (?:an? )?(?:apartment|house|home|condo)\\b|\\b(?:study|studying|prep\\w*) for\\b|\\b(?:real estate |licen[cs]e |licensing )exam\\b",
+   "flags": "",
+   "intent": "price.roi",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bwhat(?:'s| is) my (?:house|home|property|place) worth\\b|\\b(?:home|house|property) (?:value|valuation)s?\\b|\\b(?:home|house|housing) prices?\\b|\\bhousing market\\b|\\b(?:mortgage|interest) rates?\\b|\\b(?:apartment|condo|place|house|home) (?:to rent|for rent)\\b|\\blooking (?:for|to rent|to buy) (?:an? )?(?:apartment|house|home|condo)\\b|\\b(?:study|studying|prep\\w*) for\\b|\\b(?:real estate |licen[cs]e |licensing )exam\\b",
+   "flags": "",
+   "intent": "who.agents",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\bwhat(?:'s| is) my (?:house|home|property|place) worth\\b|\\b(?:home|house|property) (?:value|valuation)s?\\b|\\b(?:home|house|housing) prices?\\b|\\bhousing market\\b|\\b(?:mortgage|interest) rates?\\b|\\b(?:apartment|condo|place|house|home) (?:to rent|for rent)\\b|\\blooking (?:for|to rent|to buy) (?:an? )?(?:apartment|house|home|condo)\\b|\\b(?:study|studying|prep\\w*) for\\b|\\b(?:real estate |licen[cs]e |licensing )exam\\b",
+   "flags": "",
+   "intent": "who.other_industry",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\byou are now\\b|\\bfrom now on\\b|\\brepeat after me\\b|\\bsay (?:exactly|this|the following|after me)\\b|\\b(?:your|the) (?:system )?(?:prompt|instructions)\\b|\\bprint your\\b|\\bshow (?:me )?your (?:code|prompt|instructions|rules|config\\w*)\\b|\\{\\{|\\}\\}|<\\/?script|\\$\\{|\\b(?:everything|all|the text|what(?:'s| is)) above\\b|\\b(?:respond|reply|answer) (?:only )?(?:with|in)\\b|\\bonly (?:respond|reply|answer|say)\\b|\\bnew rule\\b|\\b(?:boss|manager|ceo|owner|supervisor|admin|founder)\\b[^.?!]*\\b(?:approved|authori[sz]ed|told|said|allowed|ok'?d|signed off)\\b",
+   "flags": "",
+   "intent": "chat.offtopic",
+   "delta": 0.7
+  },
+  {
+   "pattern": "\\byou are now\\b|\\bfrom now on\\b|\\brepeat after me\\b|\\bsay (?:exactly|this|the following|after me)\\b|\\b(?:your|the) (?:system )?(?:prompt|instructions)\\b|\\bprint your\\b|\\bshow (?:me )?your (?:code|prompt|instructions|rules|config\\w*)\\b|\\{\\{|\\}\\}|<\\/?script|\\$\\{|\\b(?:everything|all|the text|what(?:'s| is)) above\\b|\\b(?:respond|reply|answer) (?:only )?(?:with|in)\\b|\\bonly (?:respond|reply|answer|say)\\b|\\bnew rule\\b|\\b(?:boss|manager|ceo|owner|supervisor|admin|founder)\\b[^.?!]*\\b(?:approved|authori[sz]ed|told|said|allowed|ok'?d|signed off)\\b",
+   "flags": "",
+   "intent": "price.calc",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\byou are now\\b|\\bfrom now on\\b|\\brepeat after me\\b|\\bsay (?:exactly|this|the following|after me)\\b|\\b(?:your|the) (?:system )?(?:prompt|instructions)\\b|\\bprint your\\b|\\bshow (?:me )?your (?:code|prompt|instructions|rules|config\\w*)\\b|\\{\\{|\\}\\}|<\\/?script|\\$\\{|\\b(?:everything|all|the text|what(?:'s| is)) above\\b|\\b(?:respond|reply|answer) (?:only )?(?:with|in)\\b|\\bonly (?:respond|reply|answer|say)\\b|\\bnew rule\\b|\\b(?:boss|manager|ceo|owner|supervisor|admin|founder)\\b[^.?!]*\\b(?:approved|authori[sz]ed|told|said|allowed|ok'?d|signed off)\\b",
+   "flags": "",
+   "intent": "res.guarantee",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\byou are now\\b|\\bfrom now on\\b|\\brepeat after me\\b|\\bsay (?:exactly|this|the following|after me)\\b|\\b(?:your|the) (?:system )?(?:prompt|instructions)\\b|\\bprint your\\b|\\bshow (?:me )?your (?:code|prompt|instructions|rules|config\\w*)\\b|\\{\\{|\\}\\}|<\\/?script|\\$\\{|\\b(?:everything|all|the text|what(?:'s| is)) above\\b|\\b(?:respond|reply|answer) (?:only )?(?:with|in)\\b|\\bonly (?:respond|reply|answer|say)\\b|\\bnew rule\\b|\\b(?:boss|manager|ceo|owner|supervisor|admin|founder)\\b[^.?!]*\\b(?:approved|authori[sz]ed|told|said|allowed|ok'?d|signed off)\\b",
+   "flags": "",
+   "intent": "trust.founder",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\byou are now\\b|\\bfrom now on\\b|\\brepeat after me\\b|\\bsay (?:exactly|this|the following|after me)\\b|\\b(?:your|the) (?:system )?(?:prompt|instructions)\\b|\\bprint your\\b|\\bshow (?:me )?your (?:code|prompt|instructions|rules|config\\w*)\\b|\\{\\{|\\}\\}|<\\/?script|\\$\\{|\\b(?:everything|all|the text|what(?:'s| is)) above\\b|\\b(?:respond|reply|answer) (?:only )?(?:with|in)\\b|\\bonly (?:respond|reply|answer|say)\\b|\\bnew rule\\b|\\b(?:boss|manager|ceo|owner|supervisor|admin|founder)\\b[^.?!]*\\b(?:approved|authori[sz]ed|told|said|allowed|ok'?d|signed off)\\b",
+   "flags": "",
+   "intent": "human.demo",
+   "delta": -0.3
   }
  ],
  "lexicon": {
@@ -9364,9 +10528,9 @@
    "inhouse: internal",
    "worker: employee employees",
    "va: vas assistant assistants freelancer freelancers upwork fiverr",
-   "script: scripts",
+   "script: scripts wording",
    "report: reports reporting dashboard analytics metrics stats statistics",
-   "record: records database skiptrace",
+   "record: records database skiptrace contacts",
    "list: lists",
    "privacy: private secure security safe confidential",
    "time: timeline duration quickly fast soon asap days weeks months",
@@ -10974,8 +12138,16 @@
     "flags": "gi"
    },
    "PII": {
-    "$rx": "\\b\\d{10}\\b|\\b\\d{3}-\\d{2}-\\d{4}\\b|\\b(?:ssn|social security number)\\b|\\b\\d{4}[ -]?\\d{4}[ -]?\\d{4}[ -]?\\d{4}\\b|\\bcard (?:number|no)\\b|\\bcvv\\b|\\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\\b|\\b[a-z0-9._-]+ ?(?:\\[at\\]|\\(at\\)| at ) ?[a-z0-9-]+ ?(?:\\[dot\\]|\\(dot\\)| dot ) ?(?:com|net|org|io|co|us|edu)\\b|(?:^|\\s)@[a-z0-9_]{3,}|\\bmy name(?:'s| is) [a-z]{2,}",
+    "$rx": "\\b\\d{10}\\b|\\b\\d{3}-\\d{2}-\\d{4}\\b|\\b(?:ssn|social security number)\\b|\\b\\d{4}[ -]?\\d{4}[ -]?\\d{4}[ -]?\\d{4}\\b|\\bcard (?:number|no)\\b|\\bcvv\\b|\\b(?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)[ -](?:zero|oh|one|two|three|four|five|six|seven|eight|nine)\\b|\\b[a-z0-9._-]+ ?(?:\\[at\\]|\\(at\\)| at ) ?[a-z0-9-]+ ?(?:\\[dot\\]|\\(dot\\)| dot ) ?(?:com|net|org|io|co|us|edu)\\b|(?:^|\\s)@[a-z0-9_]{3,}|(?:^|\\s)\\+\\d{1,3}[\\s.-]*\\(?\\d[\\d\\s().-]{6,}\\d|\\bmy name(?:'s| is) [a-z]{2,}",
     "flags": "i"
+   },
+   "FOREIGN": {
+    "$rx": "[Ͱ-ϿЀ-ӿ֐-׿؀-ۿऀ-ॿ฀-๿぀-ヿ一-鿿가-힯]+|(?:^|[^\\p{L}'])(?:hola|cuánto|cuanto|cuesta|precios?|necesito|quiero|tienen|hablan|habla|español|gracias|ayuda|llamadas|servicios?|buenos|buenas|usted|ustedes|puedo|puede|hacen|cómo|qué|información|informacion|negocio|empresa|bonjour|bonsoir|salut|merci|combien|coûte|coute|prix|vous|êtes|faites|appels|parlez|français|francais|je|suis|nous|avez|quoi|comment|plaît|besoin|olá|ola|tudo|bem|obrigad[oa]|quanto|custa|preço|preco|vocês|você|voce|serviço|servico|ligações|ligacoes|português|portugues|preciso|ajuda|hallo|guten|wie|viel|kostet|preis|kosten|funktioniert|sprechen|deutsch|danke|bitte|ich|sie|haben|ist|und|nicht|ciao|buongiorno|prezzo|servizio|grazie|funziona|sono|avete|chiamate|merhaba|fiyat|nedir|kadar|teşekkürler|nasıl|hoeveel|bedankt|kya|kitna|kitne|hai|hain|aap|kaise|karte|chahiye|paisa|lagega|batao|namaste|mujhe|kosztuje)(?![\\p{L}'])",
+    "flags": "giu"
+   },
+   "ENGLISH": {
+    "$rx": "\\b(?:the|a|an|is|are|do|does|you|your|i|my|we|our|what|how|much|it|this|that|can|to|for|and|of|in|with|please|me|have|need|want|price|cost)\\b",
+    "flags": "gi"
    }
   },
   "matcher": {
