@@ -8,6 +8,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync, m
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { spawn } from 'node:child_process';
 
 export async function seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const run_ = await lib('seo-run.mjs');
@@ -55,12 +56,34 @@ export async function seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib })
     const r2 = await run(s2);
     check('seo run sheet: the sheet is not older than the run log when the reader checks it late, although an independent step saved the log meanwhile (client-profile.mjs:62-63), and its rows show the step that ended meanwhile [seo-sheet-age]', row(r2, 'fx-late').state === 'RUN' && row(r2, 'fx-par').state === 'RUN', JSON.stringify(row(r2, 'fx-late')));
 
-    // 52+ saves of the log while a reader looks again and again: the sheet (made again by each save, after the log is written) is never found older than the log for good (strict "<" of client-profile.mjs:63; no file time is set by hand)
+    // 52+ saves of the log while a reader looks again and again: the sheet (made again by each save, after the log is written) is never found older than the log for good (client-profile.mjs:63 with its 50 ms skew; no file time is set by hand)
     const NP = 26, sib = i => S('pp' + i, { station: 'one', args: ['--id', 'pp' + i, '--out', '{pewp}/pp/pp' + i + '.json'], outputs: ['{pewp}/pp/pp' + i + '.json'], evidence: ['{pewp}/pp/pp' + i + '.json'] });
     const s3 = site(M(['one', 'two'], S('fx-poll', { station: 'two', script: 'scripts/sheet-fresh.mjs', inputs: [SHEET], args: ['--id', 'fx-poll', '--sheet', '{pewp}/stations/sheet.json', '--log', '{pewp}/seo-run.json', '--count-in', '{pewp}/pp', '--count', String(NP), '--rows-run', 'one', '--out', '{pewp}/fx-poll.json'] }), ...Array.from({ length: NP }, (_, i) => sib(i))));
     const r3 = await run(s3);
     const seenN = existsSync(join(s3.pewp, 'fx-poll.json')) ? JSON.parse(readFileSync(join(s3.pewp, 'fx-poll.json'), 'utf8')).seen : 0;
     check('seo run sheet: over ' + (2 * NP) + ' saves of the log the sheet is never left older than the log, and ends with the rows of every step that ended [seo-sheet-age]', row(r3, 'fx-poll').state === 'RUN' && Array.from({ length: NP }, (_, i) => starts(s3, 'pp' + i)).every(x => x === 1) && seenN >= 10, 'distinct log times seen: ' + seenN + '; steps started once: ' + Array.from({ length: NP }, (_, i) => starts(s3, 'pp' + i)).filter(x => x === 1).length + ' of ' + NP + '; ' + JSON.stringify(row(r3, 'fx-poll')));
+    // the fixture's own guard (sheet-fresh.mjs) mirrors client-profile.mjs:62-63 with the same 50 ms skew. Linux stamps a file with a coarse clock, so the sheet can come out 1 ms older than the log although it was written after it
+    // (CI run 46188534067); here the file times are set by the TEST to exact offsets (nothing in the runner does), in both modes of the fixture: the log's updatedAt, and the file times of the polling mode
+    const freshScript = join(FIX, 'skill', 'scripts', 'sheet-fresh.mjs');
+    const fresh = (offsetMs, poll) => new Promise(resolve => {
+      const d = join(root, 'f' + (++n)), T = Date.parse('2026-11-22T09:00:00.000Z'), logF = join(d, 'seo-run.json'), sh = join(d, 'stations', 'sheet.json'), cnt = join(d, 'cnt');
+      mkdirSync(join(d, 'stations'), { recursive: true }); mkdirSync(cnt);
+      writeFileSync(logF, JSON.stringify({ updatedAt: new Date(T).toISOString() })); writeFileSync(sh, '{}');
+      utimesSync(logF, new Date(T), new Date(T)); utimesSync(sh, new Date(T + offsetMs), new Date(T + offsetMs));
+      const args = [freshScript, '--id', 'f', '--out', join(d, 'out.json'), '--sheet', sh, '--log', logF, ...(poll ? ['--count-in', cnt, '--count', '1'] : [])];
+      const rec = join(d, 'record.jsonl');   // the fixture writes its start here before its first look: the polling mode gets its output file 500 ms AFTER that, not after a guessed time (node can start slowly on a loaded machine)
+      const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, SEO_FIXTURE_RECORD: rec } });
+      let out = ''; c.stdout.on('data', x => { out += x; }); c.stderr.on('data', x => { out += x; });
+      const kill = setTimeout(() => c.kill(), 30000);
+      const watch = poll ? setInterval(() => { if (existsSync(rec)) { clearInterval(watch); setTimeout(() => writeFileSync(join(cnt, 'one.json'), '{}'), 500); } }, 20) : null;
+      c.on('close', code => { clearTimeout(kill); if (watch) clearInterval(watch); resolve({ code, out: out.trim() }); });
+    });
+    for (const poll of [false, true]) {
+      const [near, edge, over, far] = [await fresh(-1, poll), await fresh(-50, poll), await fresh(-51, poll), await fresh(-60000, poll)];
+      check('seo run sheet: the fixture guard (' + (poll ? 'file times, polling' : "the log's updatedAt") + ') accepts a sheet 1 ms and 50 ms older than the log, and refuses one 51 ms and one clearly older [seo-sheet-age]', near.code === 0 && edge.code === 0 && over.code === 1 && far.code === 1 && /older than the run log/.test(over.out + far.out), [near, edge, over, far].map(x => x.code + ' ' + x.out).join(' | '));
+    }
+    const skewOf = f => (/const SHEET_SKEW_MS = (\d+);/.exec(readFileSync(f, 'utf8')) || [])[1];
+    check('seo run sheet: the fixture guard and the real guard (client-profile.mjs) hold the same skew [seo-sheet-age]', skewOf(freshScript) === '50' && skewOf(join(REPO_ROOT, 'skills', 'programmatic-enterprise-web-performance', 'scripts', 'client-profile.mjs')) === '50', skewOf(freshScript) + ' / ' + skewOf(join(REPO_ROOT, 'skills', 'programmatic-enterprise-web-performance', 'scripts', 'client-profile.mjs')));
     check('seo run sheet: no file time is set by hand anywhere in the runner or in seo station [seo-sheet-age]', !/utimes|futimes/.test(readFileSync(join(CLI_ROOT, 'lib', 'seo-run.mjs'), 'utf8') + readFileSync(join(CLI_ROOT, 'commands', 'seo.mjs'), 'utf8')), 'utimes found');
     check('seo sheet: writeSheet writes through a temp file and a rename (a reader never sees half a sheet) [seo-sheet-age]', /renameSync/.test(readFileSync(join(CLI_ROOT, 'lib', 'seo-run.mjs'), 'utf8').split('export function writeSheet')[1].split('// ---- VE-3a (A3)')[0]), 'no renameSync in writeSheet');
 

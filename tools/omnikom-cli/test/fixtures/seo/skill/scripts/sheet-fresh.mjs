@@ -4,11 +4,13 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { arg, begin, end, sleep, write } from './fx.mjs';
 
+// the same skew as client-profile.mjs (SHEET_SKEW_MS): a sheet written after the log can carry a file time 1 ms before it on Linux (coarse file clock); test/seo-sheet-age.mjs pins both numbers
+const SHEET_SKEW_MS = 50;
 const id = begin();
 const fail = m => { console.error(`${id}: ${m}`); process.exit(1); };
 await sleep(Number(arg('ms', 0)));
 const look = () => { if (!existsSync(arg('sheet'))) return { gone: true }; try { return { sheetMs: statSync(arg('sheet')).mtimeMs, updatedAt: JSON.parse(readFileSync(arg('log'), 'utf8')).updatedAt }; } catch { return null; } };
-const stale = l => l && !l.gone && l.sheetMs < Date.parse(l.updatedAt);
+const stale = l => l && !l.gone && l.sheetMs + SHEET_SKEW_MS < Date.parse(l.updatedAt);
 const older = l => `the sheet is older than the run log (${new Date(l.sheetMs).toISOString()} against ${l.updatedAt})`;
 const seen = new Set();
 if (arg('count-in')) {
@@ -18,7 +20,7 @@ if (arg('count-in')) {
     const l = times();
     if (!l) continue;
     seen.add(l.logMs);
-    if (l.sheetMs < l.logMs) { await sleep(200); const m = times(); if (m && m.logMs === l.logMs && m.sheetMs < m.logMs) fail('the sheet is older than the run log (' + new Date(m.sheetMs).toISOString() + ' against ' + new Date(m.logMs).toISOString() + ')'); }
+    if (l.sheetMs + SHEET_SKEW_MS < l.logMs) { await sleep(200); const m = times(); if (m && m.logMs === l.logMs && m.sheetMs + SHEET_SKEW_MS < m.logMs) fail('the sheet is older than the run log (' + new Date(m.sheetMs).toISOString() + ' against ' + new Date(m.logMs).toISOString() + ')'); }
   }
   await sleep(600);   // the last settle saves the log after the last output file is there
 }

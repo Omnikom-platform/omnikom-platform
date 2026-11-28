@@ -20,6 +20,9 @@ import { readRun } from "./lib-run.mjs";
 import { stationsOf, SOURCE_RULED } from "./lib-stations.mjs";
 
 const OWN = "client-profile", MAX_SUMMARY = 4000, MAX_FILES = 5, MAX_JSON = 300;
+// A sheet written right after the run log can carry a file time a few ms BEFORE the log's updatedAt: Linux stamps files with a coarse clock, the log's time is Date.now() (CI run 46188534067, 1 ms).
+// The guard allows this much; the fixture tools/omnikom-cli/test/fixtures/seo/skill/scripts/sheet-fresh.mjs holds the same number (a test pins both).
+const SHEET_SKEW_MS = 50;
 const USAGE = "usage: node client-profile.mjs <url or profile:slug> [--cwd DIR]";
 const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -60,7 +63,7 @@ function pool(argv) {
   const sheet = readJson(sheetFile);
   if (!sheet || !Array.isArray(sheet.stations)) throw blocked(sheetFile + " is not a sheet of the stations", "omnikom seo station " + key);
   const sheetMs = fs.statSync(sheetFile).mtimeMs, updatedMs = Date.parse(run.updatedAt);
-  if (sheetMs < updatedMs) throw blocked("the sheet is older than the run log (" + new Date(sheetMs).toISOString() + " against " + run.updatedAt + ")", "omnikom seo station " + key);
+  if (sheetMs + SHEET_SKEW_MS < updatedMs) throw blocked("the sheet is older than the run log (" + new Date(sheetMs).toISOString() + " against " + run.updatedAt + ")", "omnikom seo station " + key);
   const all = stationsOf(manifest), lacking = all.filter((s) => !sheet.stations.some((x) => x.id === s.id));
   if (lacking.length) throw blocked("the sheet lacks the station" + (lacking.length === 1 ? " " : "s ") + lacking.map((s) => s.id).join(", ") + " (it was written with --station)", "omnikom seo station " + key + " without --station");
   const open = sheet.stations.find((s) => s.id !== ownStation && s.verdict === "OPEN");

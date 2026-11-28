@@ -117,6 +117,10 @@ async function scenarios(dir) {
         ["a sheet older than the run log", mk(RUNS(), { sheetOffsetMs: -60000 }), /^BLOCKED: the sheet is older than the run log .* \| unblocks: omnikom seo station /],
         ["a sheet that lacks stations", mk(RUNS(), { sheetStation: "alpha" }), /^BLOCKED: the sheet lacks the stations beta, gamma, report \(it was written with --station\) \| unblocks: omnikom seo station /]];
       for (const [name, m, re] of bad) { const r = await go(m); check("7: " + name + ": exit 3, its own BLOCKED line, nothing written", r.code === 3 && re.test(r.last) && nothing(m), r.code + " " + r.last); }
+      // the guard allows a small skew (SHEET_SKEW_MS = 50): Linux stamps a file with a coarse clock, so a sheet written AFTER the log's updatedAt can carry a time 1 ms before it (CI run 46188534067)
+      { const near = await go(mk(RUNS(), { sheetOffsetMs: -1 })), edge = await go(mk(RUNS(), { sheetOffsetMs: -50 })), past = mk(RUNS(), { sheetOffsetMs: -51 }), pr = await go(past);
+        check("7: a sheet 1 ms older than the run log is accepted (coarse file clock): exit 0", near.code === 0, near.code + " " + near.last);
+        check("7: a sheet exactly 50 ms older is accepted, one 51 ms older is refused with its own BLOCKED line and nothing written", edge.code === 0 && pr.code === 3 && /^BLOCKED: the sheet is older than the run log /.test(pr.last) && nothing(past), edge.code + " " + pr.code + " " + pr.last); }
       const u = await exec("client-profile.mjs", []), repo = await exec("client-profile.mjs", [path.join(root, "somewhere"), "--cwd", root]);
       check("7: no argument, and a path that is no url or profile key: exit 2 (usage)", u.code === 2 && repo.code === 2, u.code + " " + repo.code + " " + repo.out); }
 
@@ -209,7 +213,9 @@ const MUTANTS = [
   { name: "an OPEN station does not block", patches: [{ file: CP, from: 's.id !== ownStation && s.verdict === "OPEN"', to: 's.id !== ownStation && s.verdict === "NEVER"' }], expect: [/^3: a station before the profile's own is OPEN/] },
   { name: "a rule skip is counted as not gathered", patches: [{ file: CP, from: 'entry.state === "SKIPPED" && entry.rule === "site-none"', to: "false" }], expect: [/^5: SKIPPED by the manifest's rule/] },
   { name: "a step skipped because its source was ruled reads as not applicable", patches: [{ file: CP, from: 'entry.state === "SKIPPED" && entry.rule === "site-none"', to: 'entry.state === "SKIPPED" && Boolean(entry.rule)' }], expect: [/^13: a ruled capture, its importer skipped/, /^13: the step skipped because its source was ruled/] },
-  { name: "a stale sheet is accepted", patches: [{ file: CP, from: "sheetMs < updatedMs", to: "false" }], expect: [/^7: a sheet older than the run log/] },
+  { name: "a stale sheet is accepted", patches: [{ file: CP, from: "sheetMs + SHEET_SKEW_MS < updatedMs", to: "false" }], expect: [/^7: a sheet older than the run log/] },
+  { name: "the skew is removed: a sheet 1 ms older is refused", patches: [{ file: CP, from: "sheetMs + SHEET_SKEW_MS < updatedMs", to: "sheetMs < updatedMs" }], expect: [/^7: a sheet 1 ms older than the run log is accepted/] },
+  { name: "the skew is wide: a sheet 51 ms older is accepted", patches: [{ file: CP, from: "SHEET_SKEW_MS = 50", to: "SHEET_SKEW_MS = 5000" }], expect: [/^7: a sheet exactly 50 ms older is accepted/] },
   { name: "the summary limit is removed", patches: [{ file: CP, from: "JSON.stringify(sm).length <= MAX_SUMMARY", to: "true" }], expect: [/^8: a summary of more than 4000/] },
   { name: "the ruling's by is dropped", patches: [{ file: CP, from: "{ why: r.why, by: r.by, at: r.at }", to: "{ why: r.why, at: r.at }" }], expect: [/^2: the step is not gathered/] },
   { name: "why is taken from the run log, not the sheet's detail", patches: [{ file: CP, from: ": row ? row.detail : null)", to: ": entry ? entry.line : null)" }], expect: [/^2: the step is not gathered/] },
