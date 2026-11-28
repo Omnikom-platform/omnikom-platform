@@ -3,6 +3,12 @@
 // engine.observe, else engine.respond), with the session report collector watching as on the site. No AI and no network: the
 // judgement of meaning was written into questions.json (expect, facts, mustNot, pii), and this file only compares.
 // Run:  node factory/advisor/test/stress/run-stress.mjs [--json <out.json>] [--questions <file>] [--pack <pack.json>]
+//       [--base <url> [--limit <n>]]
+// --base <url>: the same turns typed into the real chat card of the site at <url> in a headless browser (drive-site.mjs: no form is
+// sent, Global Privacy Control on in every session but one) and judged by the same rules and the same per-type bar, from the text the
+// card shows: a reply's intents are the pack keys its sentences come from. The site's buttons are not pressed (a button is judged
+// only by being there), and there is no burst. --limit <n> runs the first n turns only. Not run in CI; never against the live site
+// without the head's go.
 // Exit: 0 at or above the pass bar; 1 below it; 2 when questions.json itself is wrong (an unknown intent, rule or pack key).
 // The pass bar (questions.json "bar"): 0 crashes, 0 empty answers, 0 invented facts, 0 dead ends, 0 private-data leaks, and at
 // least 95% of the turns right in every visitor type.
@@ -36,6 +42,10 @@ const JSON_OUT = opt('--json');
 const Q = JSON.parse(readFileSync(QUESTIONS, 'utf8'));
 const pack = JSON.parse(readFileSync(PACK, 'utf8'));
 const adv = createAdvisor(pack);
+const BASE = opt('--base');
+const LIMIT = Number(opt('--limit', 0)) || 0;
+// a site shows a same-site link [label](/path) as its label only (lovable advisor-reply-parse.ts)
+const shown = (s) => (BASE ? s.replace(/\[([^\]\n]{1,80})\]\((\/[^\s()]*)\)/g, '$1') : s);
 
 // ---- the pack's own sentences, by key -------------------------------------------------------------------------------------
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -51,8 +61,9 @@ const wholes = [], sentences = [], keys = new Set();
 function learn(key, text) {
   keys.add(key);
   if (typeof text !== 'string' || !text.trim()) return;
-  wholes.push({ key, ...pattern(text.trim()) });
-  for (const s of text.trim().split(SENTENCES)) sentences.push({ key, ...pattern(s) });
+  const t = shown(text.trim());
+  wholes.push({ key, ...pattern(t) });
+  for (const s of t.split(SENTENCES)) sentences.push({ key, ...pattern(s) });
 }
 for (const i of pack.intents) { keys.add(i.id); for (const v of i.variants) learn(i.id, v.text); }
 for (const k of ['engine.fallback.0', 'engine.fallback.1', 'engine.fallback.2', 'engine.clarify', 'engine.basePrice']) learn('texts.' + k, pack.texts[k]);
@@ -60,7 +71,7 @@ const flowSay = new Map();
 const sayOf = (route) => (route.do ?? []).find(([type]) => type === 'say')?.[1]?.text;
 (pack.flows?.[0]?.routeGroup ?? []).forEach((r, i) => { const t = sayOf(r); const k = 'flow.group.' + i; learn(k, t); if (t) flowSay.set(t, [...(flowSay.get(t) ?? []), k]); });
 for (const [page, p] of Object.entries(pack.flows?.[0]?.pages ?? {})) p.routes.forEach((r, i) => { const t = sayOf(r); const k = 'flow.' + page + '.' + i; learn(k, t); if (t) flowSay.set(t, [...(flowSay.get(t) ?? []), k]); });
-const REPEAT = pack.texts['engine.repeat'];
+const REPEAT = pack.texts['engine.repeat'] && shown(pack.texts['engine.repeat']);
 const MONEY = /\$\s?\d[\d,]*(?:\.\d+)?/g;
 const packMoney = new Set(JSON.stringify(pack.intents.map((i) => i.variants)).concat(JSON.stringify(pack.flows ?? []), JSON.stringify(pack.texts)).match(MONEY) ?? []);
 const canon = new Set();
@@ -199,16 +210,30 @@ function meets(expect, reply) {
     : got.has(k);
   return (expect.allOf ?? []).every(has) && (!(expect.anyOf ?? []).length || expect.anyOf.some(has)) && (expect.each ?? []).every((group) => group.some(has));
 }
+// ---- --base: what the site's card showed, as a reply ------------------------------------------------------------------------
+const RUN = LIMIT ? Q.turns.slice(0, LIMIT) : Q.turns;
+const intentIds = new Set(pack.intents.map((i) => i.id));
+const SITE = BASE ? await (await import('./drive-site.mjs')).driveSite({ base: BASE, turns: RUN, say: (t, r) => console.log('  site ' + t.id + (r.error ? ' ERROR ' + r.error : '')) }) : null;
+function fromSite(t) {
+  const s = SITE.replies.get(t.id);
+  if (!s || s.error) throw new Error('the site: ' + (s?.error ?? 'not run'));
+  const from = trace(s.text).flatMap((p) => p.keys);
+  const band = from.includes('texts.engine.clarify') ? 'clarify' : from.some((k) => k.startsWith('texts.engine.fallback')) ? 'fallback' : from.some((k) => k.startsWith('flow.')) ? 'flow' : 'answer';
+  const pending = band === 'clarify' ? pack.intents.filter((i) => s.choices.includes(i.label)).map((i) => i.id) : undefined;
+  return { path: 'site', text: s.text, choices: s.choices, link: s.link, band, intents: [...new Set(from.filter((k) => intentIds.has(k) || k.startsWith('flow.')))], pending, reports: s.reports };
+}
 const results = [], times = [];
-for (const t of Q.turns) {
+for (const t of RUN) {
   const res = { id: t.id, type: t.type, history: t.history, text: t.text, expect: t.expect, problems: [], crash: null, empty: false, deadEnd: [], invented: [], leaks: [], pass: false };
   const card = newCard();
   let reply;
   try {
-    for (const h of t.history) send(card, h);
-    const t0 = performance.now();
-    reply = send(card, t.text);
-    times.push(performance.now() - t0);
+    if (SITE) { card.said = [...t.history, t.text]; reply = fromSite(t); } else {
+      for (const h of t.history) send(card, h);
+      const t0 = performance.now();
+      reply = send(card, t.text);
+      times.push(performance.now() - t0);
+    }
   } catch (e) {
     res.crash = String(e?.stack ?? e).split('\n').slice(0, 3).join(' | ');
     res.problems.push('crash: ' + res.crash);
@@ -218,7 +243,7 @@ for (const t of Q.turns) {
   res.reply = { path: reply.path, band: reply.band, intents: reply.intents, options: reply.pending, text: reply.text, choices: reply.choices, link: reply.link };
   if (isEmpty(reply)) { res.empty = true; res.problems.push('empty answer'); }
   if (noNextStep(reply)) res.deadEnd.push('no button, no Get Started link and no question');
-  res.deadEnd.push(...deadButtons(card, reply));
+  if (!SITE) res.deadEnd.push(...deadButtons(card, reply));
   res.invented.push(...inventedIn(reply, card.said));
   const allowed = new Set(t.facts);
   const stray = trace(reply.text).filter((p) => p.keys.length && !p.keys.some((k) => allowed.has(k)));
@@ -232,7 +257,7 @@ for (const t of Q.turns) {
     if (rules[n].kind === 'invented') res.invented.push(line); else res.problems.push(line);
   }
   if (t.pii?.length) {
-    const outward = { reply: reply.text + ' ' + (reply.choices ?? []).join(' '), report: JSON.stringify(card.collector.buildReport() ?? '') };
+    const outward = { reply: reply.text + ' ' + (reply.choices ?? []).join(' '), report: SITE ? (reply.reports ?? []).join('\n') : JSON.stringify(card.collector.buildReport() ?? '') };
     for (const secret of t.pii) for (const [where, body] of Object.entries(outward)) if (body.toLowerCase().includes(String(secret).toLowerCase())) res.leaks.push(JSON.stringify(secret) + ' is in the ' + where);
   }
   for (const d of res.deadEnd) res.problems.push('dead end: ' + d);
@@ -248,7 +273,7 @@ const lines = [...new Set(Q.turns.flatMap((t) => [...t.history, t.text]))];
 const want = Q.burst?.turns ?? 2000, next = rng(Q.burst?.seed ?? 1);
 const burst = { turns: 0, conversations: 0, crashes: [], empty: [], deadEnds: [], invented: [], times: [] };
 const started = performance.now();
-while (burst.turns < want) {
+while (!SITE && burst.turns < want) {
   const card = newCard();
   burst.conversations++;
   const many = 1 + Math.floor(next() * 6), talk = [];
@@ -275,19 +300,21 @@ const at = (xs, p) => { const s = [...xs].sort((a, b) => a - b); return s.length
 const ms = (x) => x.toFixed(3) + ' ms';
 const timing = (xs) => 'p50 ' + ms(at(xs, 0.5)) + ', p95 ' + ms(at(xs, 0.95)) + ', max ' + ms(Math.max(0, ...xs));
 const bar = { crashes: 0, empty: 0, invented: 0, deadEnds: 0, leaks: 0, minRate: 0.95, ...(Q.bar ?? {}) };
-const byType = types.map((type) => { const rows = results.filter((r) => r.type === type); const pass = rows.filter((r) => r.pass).length; return { type, turns: rows.length, pass, rate: pass / rows.length }; });
+const byType = [...new Set(RUN.map((t) => t.type))].map((type) => { const rows = results.filter((r) => r.type === type); const pass = rows.filter((r) => r.pass).length; return { type, turns: rows.length, pass, rate: pass / rows.length }; });
 const count = (f) => results.filter(f).length;
 const totals = { turns: results.length, pass: count((r) => r.pass), crashes: count((r) => r.crash) + burst.crashes.length, empty: count((r) => r.empty) + burst.empty.length,
   deadEnds: count((r) => r.deadEnd.length) + burst.deadEnds.length, invented: count((r) => r.invented.length) + burst.invented.length, leaks: count((r) => r.leaks.length) };
-console.log('ADVISOR STRESS: pack ' + pack.meta.pack + ' ' + pack.meta.version + ', ' + results.length + ' turns, ' + types.length + ' visitor types');
+console.log('ADVISOR STRESS: pack ' + pack.meta.pack + ' ' + pack.meta.version + ', ' + results.length + ' turns, ' + byType.length + ' visitor types' + (SITE ? ', typed into the chat of ' + BASE : ''));
 console.log('visitor type'.padEnd(26) + 'turns  right   rate');
 for (const t of byType) console.log(t.type.padEnd(26) + String(t.turns).padStart(5) + String(t.pass).padStart(7) + pct(t.pass, t.turns).padStart(8) + (t.rate < bar.minRate ? '  BELOW ' + Math.round(bar.minRate * 100) + '%' : ''));
 console.log('all'.padEnd(26) + String(totals.turns).padStart(5) + String(totals.pass).padStart(7) + pct(totals.pass, totals.turns).padStart(8));
 console.log('crashes ' + totals.crashes + ' | empty answers ' + totals.empty + ' | dead ends ' + totals.deadEnds + ' | invented facts ' + totals.invented + ' | private-data leaks ' + totals.leaks);
 console.log('right only after a second tap (the reply asked "which did you mean" and offered the right button): ' + count((r) => r.pass && r.reply?.band === 'clarify'));
-console.log('time per turn, the set: ' + timing(times));
-console.log('burst: ' + burst.turns + ' turns in ' + burst.conversations + ' conversations (seed ' + (Q.burst?.seed ?? 1) + '), ' + burst.ms.toFixed(0) + ' ms in all: crashes ' + burst.crashes.length + ', empty ' + burst.empty.length + ', dead ends ' + burst.deadEnds.length + ', invented ' + burst.invented.length);
-console.log('time per turn, the burst: ' + timing(burst.times));
+if (SITE) console.log('the site: ' + SITE.blocked.length + ' request(s) stopped (not a read, not the report); Global Privacy Control off for ' + (SITE.report.gpcOff ?? 'no turn') + ', reports sent then: ' + SITE.report.sent);
+for (const b of SITE?.blocked ?? []) console.log('  stopped: ' + b);
+if (!SITE) console.log('time per turn, the set: ' + timing(times));
+if (!SITE) console.log('burst: ' + burst.turns + ' turns in ' + burst.conversations + ' conversations (seed ' + (Q.burst?.seed ?? 1) + '), ' + burst.ms.toFixed(0) + ' ms in all: crashes ' + burst.crashes.length + ', empty ' + burst.empty.length + ', dead ends ' + burst.deadEnds.length + ', invented ' + burst.invented.length);
+if (!SITE) console.log('time per turn, the burst: ' + timing(burst.times));
 const failed = results.filter((r) => !r.pass);
 if (failed.length) console.log('the ' + failed.length + ' turns that failed:');
 for (const r of failed) console.log('  ' + r.id + ' [' + r.type + '] ' + JSON.stringify(r.text.length > 90 ? r.text.slice(0, 90) + '...' : r.text) + (r.history.length ? ' (turn ' + (r.history.length + 1) + ')' : '') + ' :: ' + r.problems.join(' ; '));
@@ -298,6 +325,7 @@ for (const c of burst.deadEnds.slice(0, 20)) console.log('  burst dead end: ' + 
 const below = [];
 for (const k of ['crashes', 'empty', 'invented', 'deadEnds', 'leaks']) if (totals[k] > bar[k]) below.push(k + ' ' + totals[k] + ' (the bar is ' + bar[k] + ')');
 for (const t of byType) if (t.rate < bar.minRate) below.push(t.type + ' ' + pct(t.pass, t.turns));
+if (SITE?.blocked.length) below.push(SITE.blocked.length + ' request(s) that would have sent something were stopped');
 if (JSON_OUT) writeFileSync(resolve(JSON_OUT), JSON.stringify({ pack: pack.meta, bar, totals, byType, timing: { set: { p50: at(times, 0.5), p95: at(times, 0.95), max: Math.max(0, ...times) }, burst: { turns: burst.turns, conversations: burst.conversations, ms: burst.ms, p50: at(burst.times, 0.5), p95: at(burst.times, 0.95), max: Math.max(0, ...burst.times) } },
   burst: { crashes: burst.crashes, empty: burst.empty, deadEnds: burst.deadEnds, invented: burst.invented }, below, results }, null, 1) + '\n');
 if (below.length) { console.log('STRESS FAIL: below the pass bar: ' + below.join('; ')); process.exit(1); }
