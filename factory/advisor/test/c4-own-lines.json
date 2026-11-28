@@ -157,8 +157,7 @@
    "text": "I'm planning to start with 2 callers and see, what's that per month",
    "anyOf": [
     "price.calc"
-   ],
-   "open": "got answer:slot.callers"
+   ]
   },
   {
    "family": "price-scale",
@@ -940,6 +939,7 @@
    "history": [],
    "text": "postcards and mailers?",
    "anyOf": [
+    "svc.marketing",
     "svc.not_offered",
     "svc.marketing_notincl"
    ]
@@ -2461,8 +2461,7 @@
    "allOf": [
     "price.base",
     "mkt.state"
-   ],
-   "open": "got answer:price.base"
+   ]
   },
   {
    "family": "two-in-one",
@@ -2471,8 +2470,7 @@
    "allOf": [
     "svc.cold_ai",
     "svc.cold_location"
-   ],
-   "open": "got answer:svc.cold_ai+trust.where"
+   ]
   },
   {
    "family": "two-in-one",
