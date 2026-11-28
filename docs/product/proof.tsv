@@ -171,3 +171,7 @@ E18	test	supabase/tests/e2e-functions.mjs	save with a script in rich text is 422
 E19	test	tools/migration-lint/test/run.mjs	fixtures: base.sql alone has no finding
 E19	test	tools/migration-lint/test/apply-proof.mjs	PATCHED script: an edited no-transaction file is refused by the hash check
 E20	test	tools/icm/test/book.mjs	pass: a consistent book
+A4	test	apps/dashboard/tests/status-undo.spec.ts	A4 Undo puts a status back
+A26	test	apps/dashboard/tests/site-switcher.spec.ts	A26 two sites: pick filters the list
+B2	test	apps/dashboard/tests/sign-out.spec.ts	B2 Sign out ends the session
+B4	test	apps/dashboard/tests/business-switch.spec.ts	B4 the switcher changes business

@@ -43,7 +43,7 @@ Short forms: `D:` = `apps/dashboard/src/`, `F:x` = `supabase/functions/x/`, `M1`
 | A1 Lead list, newest first, live new rows | WORKS | 6 fixed columns; D:pages/Leads.tsx |
 | A2 Every field of a lead visible | WORKS | every field in the panel: plan-gate.spec.ts:62 on staging 2026-11-05, DOM plan gate 0 problems; D:pages/LeadPanel.tsx |
 | A3 Every field editable (core and industry) | WORKS | staging flows 2026-11-05 (flows.spec.ts:291, 5 of 5 on a re-run; the first run's 2 reds were the label bug fixed in 33d59c2; 9 of 9 green on a GitHub runner 2026-11-10, runs 42823258511 and 42825133168; flake closed by the head of operations 2026-11-10 16:05): one industry field edited shows as an edited line; F:lead-update `fields`, journey J8 |
-| A4 Status change with Undo | PARTLY | F:lead-update; the Undo toast is in D:pages/LeadPanel.tsx. Missing: no test presses Undo after a status or an owner change. |
+| A4 Status change with Undo | WORKS | staging flows 2026-11-28 on master 0f3bf149 (GitHub flows runs 46155088814; red 46155312835) (`apps/dashboard/tests/status-undo.spec.ts` "A4 Undo puts a status back", 4 passed): Undo restores the status, its date, and the owner or no owner; watched red with FLOWS_MUTANT=undo-dropped (4 failed); F:lead-update; D:pages/LeadPanel.tsx. |
 | A5 Assign and unassign (owner only) | WORKS | M8 `lead_update` |
 | A6 Notes (append-only) | WORKS | lead panel |
 | A7 Activity timeline | WORKS | edit events (`edited`, one per changed field) proven on staging (e2e-crm 2026-11-03) |
@@ -65,15 +65,15 @@ Short forms: `D:` = `apps/dashboard/src/`, `F:x` = `supabase/functions/x/`, `M1`
 | A23 An agent sees only its own leads | WORKS | RLS `leads_read`; per-column visibility not specified |
 | A24 Industry lead fields as real columns | WORKS | staging flows 2026-11-05 (flows.spec.ts:291, 5 of 5 on a re-run; the first run's 2 reds were the label bug fixed in 33d59c2; 9 of 9 green on a GitHub runner 2026-11-10, runs 42823258511 and 42825133168; flake closed by the head of operations 2026-11-10 16:05): filter and sort on budget, the export header carries the contract's columns; typed at capture (M14) |
 | A25 Consent record with the lead | WORKS | lead panel, `consent_ledger` |
-| A26 Site switcher (2+ sites) | PARTLY | shown only with 2+ sites; untested with two. Missing: no test or staging run with two sites. |
+| A26 Site switcher (2+ sites) | WORKS | staging flows 2026-11-28 on master 0f3bf149 (GitHub flows runs 46156564077; red 46156744679 and 46157083735) (`apps/dashboard/tests/site-switcher.spec.ts` "A26 two sites: pick filters the list", 4 passed, with a temporary second site): shown only with 2+ sites on Leads and on Site, the pick filters the list, is remembered per login in this browser; watched red with FLOWS_MUTANT=sites-one and site-filter-dropped. |
 
 ### B. The dashboard
 | Feature | State | Missing half, or where it lives |
 |---|---|---|
 | B1 Sign in by magic link (10 minutes, single use) | WORKS | staging 2026-11-12: Auth site_url and uri_allow_list are the staging dashboard's Pages address, kept in `supabase/auth-emails/emails.json` and sent by `supabase/set-auth-settings.mjs` (`supabase/check-auth-settings.mjs`: 26 read, 0 differ); a sign-in mail asked on the sign-in card reached the test inbox; its link opened once landed in /w, opened again showed "That link expired. Send a new one."; `supabase/ops/prove-link-life.mjs` PASS (200 at 573 s, 403 otp_expired at 639 s) |
-| B2 Sign out | PARTLY | D:pages/SignOutButton.tsx. Missing: no test presses Sign out and checks the session ended; only the button's presence is asserted. |
+| B2 Sign out | WORKS | staging flows 2026-11-28 on master 0f3bf149 (GitHub flows runs 46159710786; red 46158167648 and 46158665637) (`apps/dashboard/tests/sign-out.spec.ts` "B2 Sign out ends the session", 2 passed): the click lands on the sign-in card, clears the stored session, and the old refresh token is refused; another device of the same login stays signed in; watched red with FLOWS_MUTANT=logout-lost and session-kept; D:pages/SignOutButton.tsx. |
 | B3 Sign out everywhere; account name and email | WORKS | D:pages/Settings.tsx (your account card, `signOut({ scope: 'global' })`, lands on `/login?ended=true`; D:pages/Login.tsx reads the session again before going on to /w, the race the first staging run caught); staging 2026-11-09 from the settings branch: the flow (member-a2, fresh sign-in) passes, and member-a1 sees only Your account and Sign out everywhere |
-| B4 Pick or switch business | PARTLY | `/w`, the rail switcher. Missing: no test uses the switcher or the picker for several businesses. |
+| B4 Pick or switch business | WORKS | staging flows 2026-11-28 on master 0f3bf149 (GitHub flows runs 46155597174; red 46155792386 and 46156311596) (`apps/dashboard/tests/business-switch.spec.ts` "B4 the switcher changes business", 3 passed, with a temporary second membership): one business goes straight in, two show the picker, both open, the rail switcher changes business and the role shows; watched red with FLOWS_MUTANT=picker-one and switch-lost; `/w`, the rail switcher. |
 | B5 Site screen: pages and collections from the contract | WORKS | `/w/$ws/site` |
 | B6 Item editor: every field type, limits, locked fields, own-only | WORKS | autosave after 10 s idle and a retry when offline (2, 4, 8, 16, then every 30 s; the draft kept) in D:pages/Editor.tsx, shown by `apps/dashboard/src/pages/EditorAutosave.test.tsx` (vitest, the real editor on fake timers); over-limit, stale edit and own-only are in `apps/dashboard/tests/site.spec.ts` |
 | B7 Save as a version, stale-edit refused | WORKS | `save_version` with base (M12) |
@@ -158,12 +158,12 @@ Short forms: `D:` = `apps/dashboard/src/`, `F:x` = `supabase/functions/x/`, `M1`
 ### Counts
 | Part | WORKS | PARTLY | MISSING | Rows |
 |---|---|---|---|---|
-| A CRM | 24 | 2 | 0 | 26 |
-| B Dashboard | 18 | 5 | 0 | 23 |
+| A CRM | 26 | 0 | 0 | 26 |
+| B Dashboard | 20 | 3 | 0 | 23 |
 | C Backend and database | 15 | 3 | 0 | 18 |
 | D Factory and forms | 10 | 0 | 0 | 10 |
 | E Hardening | 11 | 10 | 0 | 21 |
-| Total | 78 | 20 | 0 | 98 |
+| Total | 82 | 16 | 0 | 98 |
 
 Completion is reported from these counts only.
 
