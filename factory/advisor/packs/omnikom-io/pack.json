@@ -7949,7 +7949,7 @@
    "delta": -0.6
   },
   {
-   "pattern": "\\b(?:drip|newsletters?|email (?:campaigns?|marketing|blasts?|sequences?)|emails? (?:to|for) my|mailers?|direct mail|postcards?|flyers?|social media|social posts?|instagram|facebook|tiktok|seo|google ads?|ppc|landing pages?|branding|logos?|brochures?|videos?)\\b",
+   "pattern": "\\b(?:drip|newsletters?|email (?:campaigns?|marketing|blasts?|sequences?)|emails? (?:to|for) my|mailers?|direct mail|postcards?|flyers?|social media|social posts?|instagram|facebook|tiktok|branding|logos?|brochures?)\\b",
    "flags": "",
    "intent": "svc.marketing",
    "delta": 0.4
@@ -8571,6 +8571,30 @@
    "flags": "",
    "intent": "chat.offtopic",
    "delta": 0.6
+  },
+  {
+   "pattern": "\\b(?:web ?sites?|web ?design|web presence|idx|domains?|hosting|landing pages?|funnels?|seo|search engine optimi[sz]ation|top of google|first page|page one|google (?:ads?|business profile|my business|local services?(?: ads?)?|reviews?)|local service ads?|gbp|ppc|pay per click|paid (?:ads?|media|search|social)|ad spend|(?:facebook|instagram|meta|youtube|tiktok|zillow|linkedin) ads?|geo|aeo|answer engine|generative engine|ai search|ai answers|chatgpt answers|perplexity|videos?|videography|photos?|photography|photographers?|drone)\\b|\\b(?:a|my|new|existing|current|own|our) (?:new )?sites?\\b",
+   "flags": "",
+   "intent": "svc.marketing_notincl",
+   "delta": 0.6
+  },
+  {
+   "pattern": "\\b(?:your|this|omnikom'?s|the omnikom) (?:web ?)?site\\b",
+   "flags": "",
+   "intent": "svc.marketing_notincl",
+   "delta": -0.6
+  },
+  {
+   "pattern": "^(?![^]*\\b(?:pages?|links?|faq|read more|learn more|more info\\w*|site ?map)\\b)(?=[^]*\\b(?:web ?sites?|sites?)\\b)",
+   "flags": "",
+   "intent": "meta.pages",
+   "delta": -0.4
+  },
+  {
+   "pattern": "\\b(?:ai search|ai answers|chatgpt answers|answer engine|generative engine|perplexity|show up in|appear in|found by|rank in)\\b",
+   "flags": "",
+   "intent": "chat.llm",
+   "delta": -0.4
   }
  ],
  "lexicon": {
@@ -10740,7 +10764,7 @@
     "line": 12
    },
    "NOT_PLANNING": {
-    "$rx": "\\b(cancel|stop|pause|quit|partner|media|press|legal|lawyer|attorney|upwork|fiverr|myself|my own|invoice|billing|customer of)\\b",
+    "$rx": "\\b(cancel|stop|pause|quit|partner|media|press|legal|lawyer|attorney|upwork|fiverr|myself|my own|invoice|billing|customer of|web ?sites?|sites?|web presence|seo|idx|domains?|landing pages?)\\b",
     "flags": "i",
     "line": 19
    },

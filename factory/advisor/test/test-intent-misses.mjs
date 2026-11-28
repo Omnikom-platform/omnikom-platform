@@ -43,12 +43,27 @@ const scenarios = async (dir) => {
         out = { band: 'flow', intents: ['flow:' + r.progress.flow], text: r.text, slots: state.slots };
       } else {
         const r = adv.engine.respond(state, text); state = r.state; chips = r.reply.choices; fromScript = false; progress = { flow: 'idle', step: 0 };
-        out = { ...r.reply, slots: state.slots };
+        out = { ...r.reply, slots: state.slots, pending: state.pending };
       }
     }
     return out;
   };
+  // a row with only [cause, id] is that turn of the stress set, judged by the stress runner's own rule (anyOf, allOf, each, @clarify)
+  const stress = JSON.parse(readFileSync(path.join(here, 'stress/questions.json'), 'utf8')).turns;
+  const meets = (expect, r) => {
+    const has = (k) => k === '@fallback' ? r.band === 'fallback' : k === '@clarify' ? r.band === 'clarify'
+      : k.startsWith('@clarify:') ? r.band === 'clarify' && (r.pending ?? []).includes(k.slice(9)) : (r.intents ?? []).includes(k);
+    return (expect.allOf ?? []).every(has) && (!(expect.anyOf ?? []).length || expect.anyOf.some(has)) && (expect.each ?? []).every((g) => g.some(has));
+  };
   for (const [cause, id, lines, want, not] of C3) {
+    if (!lines) {
+      const t = stress.find((x) => x.id === id);
+      if (!t) { check('C3 ' + cause + ' ' + id + ' is a turn of the stress set', false, 'no such turn'); continue; }
+      const r = card([...t.history, t.text]);
+      check('C3 ' + cause + ' ' + id + ' ' + JSON.stringify(t.text.slice(0, 60)) + ' -> ' + JSON.stringify(t.expect), meets(t.expect, r),
+        r.band + ':' + (r.intents ?? []).join('+') + (r.pending ? ' (' + r.pending.join(',') + ')' : ''));
+      continue;
+    }
     const r = card(lines);
     const got = r.band + ':' + (r.intents ?? []).join('+') + ' ' + JSON.stringify(r.text).slice(0, 90);
     if (want) check('C3 ' + cause + ' ' + id + ' ' + JSON.stringify(lines.at(-1).slice(0, 60)) + ' -> ' + want.join('|'), want.some((w) => w === '@fallback' ? r.band === 'fallback' : (r.intents ?? []).includes(w)), got);
@@ -68,6 +83,11 @@ const C3 = [
   ['K', 'Tampa Bay is kept as Tampa Bay, FL', ["we're in the tampa bay area"], null, /Bay Area, CA/],
   ['K', 'the San Francisco Bay Area stays', ['we work the bay area'], ['slot.market', 'mkt.state'], null],
 ];
+// cause A: a website, SEO, ads, Google Business Profile, AI search: not in the marketing service ("new websites, large-scale SEO,
+// paid media ... are not automatically included"); the agent who wants a site is told so, never sent into the enquiry steps
+for (let n = 1; n <= 28; n++) if (n !== 25) C3.push(['A', 'agent-wants-site-' + String(n).padStart(2, '0')]);
+for (let n = 1; n <= 29; n++) C3.push(['A', 'seo-google-ai-' + String(n).padStart(2, '0')]);
+for (const id of ['compares-luxury-presence-08', 'compares-luxury-presence-18', 'two-questions-in-one-29', 'very-long-text-23', 'multi-turn-49']) C3.push(['A', id]);
 const MUTANTS = [
   { name: 'cues ignored', patches: [{ file: 'matcher.mjs', from: 'if (re.test(lower)) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);', to: 'if (false) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);' }],
     expect: [/#519/, /#560/, /#741/, /#789/, /#792/, /#859/, /#885/] },
