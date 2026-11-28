@@ -46,7 +46,7 @@
       "title": "Homes in Alpha",
       "seo": { "title": "Homes in Alpha: Demo A test listings", "description": "The Demo A guide to the town of Alpha, with the one synthetic home listed there. Used only to test the factory." },
       "sections": {
-        "intro": { "heading": "Homes in Alpha", "body": "Alpha is an invented town. Its guide page lists the homes whose area is Alpha." }
+        "intro": { "heading": "Homes in Alpha", "body": "Alpha is an invented hill town above a cold lake, with one old mill and a weekly farm market on the square." }
       }
     }
   },
@@ -59,7 +59,7 @@
       "title": "Homes in Beta",
       "seo": { "title": "Homes in Beta: Demo A test listings", "description": "The Demo A guide to the town of Beta, with the one synthetic home listed there. Used only to test the factory." },
       "sections": {
-        "intro": { "heading": "Homes in Beta", "body": "Beta is an invented town. Its guide page lists the homes whose area is Beta." }
+        "intro": { "heading": "Homes in Beta", "body": "Beta lies on a flat river plain where newer streets with yards run out toward the rail stop and the coast road." }
       }
     }
   },

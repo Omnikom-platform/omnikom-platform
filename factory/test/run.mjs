@@ -24,13 +24,14 @@ async function check(name, fn) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + detail}`);
 }
 
-let H, FL, T, X, G, L, V, PL, AUDIT, SEED, MAKE_CONTRACT, MAKE_EXPORT;
+let H, FL, T, X, G, FG, L, V, PL, AUDIT, SEED, MAKE_CONTRACT, MAKE_EXPORT;
 try {
   H = await load(FACTORY, 'lib/html.mjs');
   FL = await load(FACTORY, 'lib/fields.mjs');
   T = await load(FACTORY, 'lib/template.mjs');
   X = await load(FACTORY, 'lib/export.mjs');
   G = await load(FACTORY, 'lib/gates.mjs');
+  FG = await load(FACTORY, 'lib/family-gate.mjs');
   PL = await load(FACTORY, 'lib/plan.mjs');
   L = await load(FACTORY, 'lib/launch.mjs');
   MAKE_CONTRACT = await load(SITE, 'make-contract.mjs');
@@ -360,6 +361,62 @@ await check('gates: an <img alt=""> is not flagged (a decorative image is allowe
 await check('gates: the build runs them: a design whose hero adds a second <h1> = exit 1, "BUILD STOPPED: gate", the page named, nothing written', () => {
   const d = variant((dir) => patch(join(dir, 'sections', 'hero.mjs'), '</section>', '<h1>Second</h1></section>'));
   const r = build({ design: d }); return (r.status === 1 && /BUILD STOPPED: gate h1 \/: /.test(r.stderr) && emptyOrMissing(r.out)) || `exit ${r.status} ${r.stderr.slice(0, 300)}`;
+});
+
+// ---------- 6b. the doorway gate: pages of one bound family must not be the same text with the place swapped (VE-P1) ----------
+const fam = (path, bound, text, family = 'area-guide') => ({ path, family, bound, text });
+const famGates = (ps) => FG.checkFamilies(ps);
+const filler = (seed) => Array.from({ length: 40 }, (_, i) => `${seed}${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`).join(' ');   // letters only: digits are masked
+const frameOf = (place) => `Buying a home in ${place} starts with knowing the local market. Our team has helped many families settle in ${place} over the years. Schools, parks and quiet streets make ${place} a popular choice for buyers. Call us today to book a free consultation about homes in ${place}.`;
+await check('doorway gate: the limits are a frame share of 0.20 and a sentence on 3 pages', () => (FG.FRAME_LIMIT === 0.20 && FG.SENTENCE_PAGES === 3) || `${FG.FRAME_LIMIT} ${FG.SENTENCE_PAGES}`);
+await check('doorway gate: (a) three city pages on one shared frame fail, each pair named with its share to 3 decimals', () => {
+  const ps = [['lakemoor', 'Lakemoor'], ['pine-crest', 'Pine Crest'], ['riverbend', 'Riverbend']].map(([s, n]) => fam(`/homes-in-${s}/`, [s, n], `${frameOf(n)} ${n} has its own story too.`));
+  const g = famGates(ps).filter((x) => x.gate === 'family-frame');
+  const named = (a, b) => g.some((x) => x.msg.startsWith(`/homes-in-${a}/ /homes-in-${b}/: frame share `) && /frame share (0|1)\.\d{3} /.test(x.msg));
+  return (g.length === 3 && named('lakemoor', 'pine-crest') && named('lakemoor', 'riverbend') && named('pine-crest', 'riverbend')) || JSON.stringify(g);
+});
+await check('doorway gate: (b) three pages with their own text pass', () => {
+  const g = famGates([fam('/a/', 'lakemoor', `Lakemoor sits on a cold glacial lake. ${filler('ka')}`), fam('/b/', 'pine-crest', `Pine Crest is a ridge of old timber homes. ${filler('kb')}`), fam('/c/', 'riverbend', `Riverbend grew up around a grain mill. ${filler('kc')}`)]);
+  return g.length === 0 || JSON.stringify(g);
+});
+const shared = 'Every offer we write is checked by a licensed broker first.';
+await check('doorway gate: (c) one sentence on 3 of 3 pages fails with its page count; on 2 of 3 it passes', () => {
+  const three = famGates([fam('/a/', 'lakemoor', `${filler('ka')}. ${shared}`), fam('/b/', 'pine-crest', `${filler('kb')}. ${shared}`), fam('/c/', 'riverbend', `${filler('kc')}. ${shared}`)]);
+  const two = famGates([fam('/a/', 'lakemoor', `${filler('ka')}. ${shared}`), fam('/b/', 'pine-crest', `${filler('kb')}. ${shared}`), fam('/c/', 'riverbend', filler('kc'))]);
+  const ok3 = three.length === 1 && three[0].gate === 'family-sentence' && three[0].msg.startsWith('/a/ /b/ /c/: one sentence is on 3 of 3 pages of family area-guide') && three[0].msg.includes('licensed broker');
+  return (ok3 && two.length === 0) || JSON.stringify({ three, two });
+});
+await check('doorway gate: (d) pages that differ only by the place name (and its slug form) are not distinct: masked, they fail', () => {
+  const t = (n) => `${n} homes near ${n} parks. ${n} schools for ${n} kids. ${n} shops and ${n} cafes. Ask about ${n} today.`;
+  const g = famGates([fam('/homes-in-lakemoor/', ['lakemoor', 'Lakemoor'], t('Lakemoor')), fam('/homes-in-pine-crest/', ['pine-crest', 'pine crest', 'Pine Crest'], t('Pine Crest'))]);
+  return g.some((x) => x.gate === 'family-frame' && x.msg.startsWith('/homes-in-lakemoor/ /homes-in-pine-crest/: frame share 1.000 ')) || JSON.stringify(g);
+});
+await check('doorway gate: a pair at exactly 0.200 fails (the limit is inclusive)', () => {
+  const g = famGates([fam('/a/', 'qqq', 'one two three four five alpha beta gamma delta'), fam('/b/', 'www', 'one two three four five kappa lambda sigma omega')]);
+  return (g.length === 1 && g[0].msg.includes('frame share 0.200 ')) || JSON.stringify(g);
+});
+await check('doorway gate: (e) a family of one passes, and pages with no bound value are in no family', () => {
+  const page = frameOf('Lakemoor');
+  const g = famGates([fam('/a/', 'lakemoor', page), fam('/b/', null, page), fam('/c/', [], page), fam('/d/', 'riverbend', page, 'other-family')]);
+  return g.length === 0 || JSON.stringify(g);
+});
+await check('doorway gate: the build\'s pages give the gate a bound page type as the family, masked by its slug, the slug with spaces and the bound row\'s name; forms and unbound pages left out', () => {
+  const contract = { pageTypes: { 'area-guide': { bind: 'areas' } } };
+  const cols = { areas: { titleField: 'name' } };
+  const main = (n) => `<header>Site menu</header><main><h1>Homes in ${n}</h1><p>A guide.</p><form method="post"><label>Your name for the form</label></form></main>`;
+  const ps = FG.familyPages([
+    { kind: 'page', path: '/homes-in-st-clair/', type: 'area-guide', bind: 'st-clair', bound: { name: 'Saint Clair' }, html: main('Saint Clair') },
+    { kind: 'page', path: '/contact/', type: 'contact', html: main('us') },
+    { kind: 'item', path: '/listings/1-a-road/', type: 'listings', html: main('a road') },
+  ], contract, cols);
+  const p = ps[0] || {};
+  return (ps.length === 1 && p.family === 'area-guide' && JSON.stringify(p.bound) === JSON.stringify(['st-clair', 'st clair', 'Saint Clair']) && p.text.includes('Homes in Saint Clair') && !/form|menu/.test(p.text)) || JSON.stringify(ps);
+});
+await check('doorway gate: (f) the build runs it: an export whose two area guides share one frame = exit 1, "BUILD STOPPED: gate family-frame" with both pages, nothing written', () => {
+  const exp = clone(baseExport);
+  for (const [s, n] of [['alpha', 'Alpha'], ['beta', 'Beta']]) rowOf(exp, 'pages', (d) => d.path === `/homes-in-${s}/`).data.sections.intro.body = frameOf(n);
+  const r = build({ exp });
+  return (r.status === 1 && /BUILD STOPPED: gate family-frame \/homes-in-alpha\/ \/homes-in-beta\/: frame share \d\.\d{3} /.test(r.stderr) && /gate failure\(s\); nothing was written/.test(r.stderr) && emptyOrMissing(r.out)) || `exit ${r.status} ${r.stderr.slice(0, 400)}`;
 });
 
 // ---------- 6c. tenant rich text and the design gate (E18, audit H2-13) ----------

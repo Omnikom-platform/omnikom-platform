@@ -94,6 +94,7 @@ What a module is given:
    canonical = origin + path (not on the 404), no `[client to` and no `{{` in the HTML, every `<form>` `method="post"`
    `action="/api/lead"`, every `<img>` has `alt`, heading levels never skip. One failure prints `BUILD STOPPED: gate <gate> <path>:
    <why>` and writes nothing. The output goes to a sibling temp folder and is moved to `--out` in one rename.
+   Then the doorway gate (`lib/family-gate.mjs`), all pages of one bound page type at once: a pair with a masked frame share >= 0.20 (`family-frame`) or one sentence on 3+ of them (`family-sentence`) stops the build the same way.
 7. Prints `BUILT <n> pages (<c> contract pages + <i> item pages) -> <out>` (the 404 is not counted) and `preview: <true|false>`.
 
 **robots.txt is always `User-agent: *` / `Allow: /` / `Sitemap: <origin>/sitemap.xml`, preview or live** (decision of the head,

@@ -4,6 +4,7 @@
 // Caught = the suite exited nonzero AND printed at least one "FAIL" line (a crash with no FAIL line is not a catch: it would hide a broken
 // test); target text not found exactly once = "target text missing". Pattern: tools/audit/test/mutate.mjs.
 //   node factory/test/mutate.mjs      exit 0 = every mutant caught, none missing
+//   node factory/test/mutate.mjs --only <text>   only the mutants whose name contains <text> (the baseline still runs)
 import { readFileSync, writeFileSync, mkdtempSync, cpSync, rmSync, mkdirSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -141,6 +142,18 @@ const MUTANTS = [
   ['plan (B12-E): the addresses are not sorted', `${F}lib/plan.mjs`, '[...gone].sort()', '[...gone]'],
   ['plan (B12-E): a missing list is read as a list', `${F}lib/plan.mjs`, 'Array.isArray(exp.removed) ? exp.removed : []', 'exp.removed'],
   ['plan (B12-E): an item with no value for its route field is given an address', `${F}lib/plan.mjs`, '.some((f) => !g.data[f])', '.some(() => false)'],
+  // the doorway gate (VE-P1)
+  ['family gate: a shared frame never fails', `${F}lib/family-gate.mjs`, 'if (share >= FRAME_LIMIT) out.push(', 'if (false) out.push('],
+  ['family gate: a share at the limit passes', `${F}lib/family-gate.mjs`, 'if (share >= FRAME_LIMIT) out.push(', 'if (share > FRAME_LIMIT) out.push('],
+  ['family gate: the frame limit is 0.30', `${F}lib/family-gate.mjs`, 'export const FRAME_LIMIT = 0.2;', 'export const FRAME_LIMIT = 0.3;'],
+  ['family gate: the place names are not masked', `${F}lib/family-gate.mjs`, "for (const c of terms) s = s.split(c).join(' CITY ');", ''],
+  ['family gate: a repeated sentence never fails', `${F}lib/family-gate.mjs`, 'if (on.size >= SENTENCE_PAGES) out.push(', 'if (false) out.push('],
+  ['family gate: a sentence on 2 pages fails', `${F}lib/family-gate.mjs`, 'export const SENTENCE_PAGES = 3;', 'export const SENTENCE_PAGES = 2;'],
+  ['family gate: pages with no bound value form a family', `${F}lib/family-gate.mjs`, 'if (!b.length || !p.family) continue;', 'if (!p.family) continue;'],
+  ['family gate: a hyphenated place is not masked in its spaced form', `${F}lib/family-gate.mjs`, "[p.bind, p.bind.replace(/-/g, ' '), title]", '[p.bind, title]'],
+  ['family gate: the bound row\'s name is not masked', `${F}lib/family-gate.mjs`, "[p.bind, p.bind.replace(/-/g, ' '), title]", "[p.bind, p.bind.replace(/-/g, ' ')]"],
+  ['family gate: form text counts as page text', `${F}lib/family-gate.mjs`, ".replace(/<form[\\s\\S]*?<\\/form>/gi, ' ')", ''],
+  ['family gate: the build does not run it', `${F}lib/site.mjs`, 'for (const g of checkFamilies(familyPages(pages, contract, cols))) failures.push(', 'for (const g of []) failures.push('],
 ];
 
 // the layout the tests expect next to the factory: contracts/ (code only), sites/test-demo-a/, factory/ (no briefs, no worker)
@@ -151,6 +164,8 @@ function prepare(dir) {
   mkdirSync(join(dir, 'sites'), { recursive: true });
   cpSync(join(REPO, 'sites', 'test-demo-a'), join(dir, 'sites', 'test-demo-a'), { recursive: true });
 }
+const onlyAt = process.argv.indexOf('--only');
+if (onlyAt > 0) { const want = process.argv[onlyAt + 1] || ''; const keep = MUTANTS.filter(([n]) => n.includes(want)); MUTANTS.length = 0; MUTANTS.push(...keep); if (!keep.length) { console.log(`no mutant name contains "${want}"`); process.exit(1); } }
 const JOBS = Math.max(1, Number(process.env.MUTATE_JOBS) || 4);
 let survived = 0, missing = 0;
 function runOne([name, file, find, repl]) {
