@@ -187,6 +187,10 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots, privateKind
       const segments = splitClauses(message);
       if (segments.length >= 2) {
         const picked = [];
+        // job C4: what each question in the line could mean; two separate questions (the second does not point back: "can I change
+        // them") and only one understood give a menu of both
+        const meant = new Set();
+        let asks = 0;
         for (const seg of segments) {
           const prev = picked[picked.length - 1];
           if (prev) {
@@ -197,15 +201,19 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots, privateKind
             );
             if (f && !picked.includes(f) && CONTENT_FIRST.test(f)) {
               picked.push(f);
+              meant.add(f);
+              asks++;
               continue;
             }
           }
           const r = this.matcher.rank(seg, boost);
           const b = band(r);
-          if (b.band === "answer" && b.id && CONTENT_FIRST.test(b.id) && !picked.includes(b.id)) {
-            if (!isQuestion(seg)) continue;
-            picked.push(b.id);
-          }
+          // "do you work in texas" in a pair is the market question, as it is alone (slotRemap)
+          const id = b.id && this.slotRemap(b.id, extractSlots(seg, undefined), state);
+          if (!isQuestion(seg)) continue;
+          asks++;
+          for (const o of id ? [id] : b.options) if (CONTENT_FIRST.test(o)) meant.add(o);
+          if (b.band === "answer" && id && CONTENT_FIRST.test(id) && !picked.includes(id)) picked.push(id);
         }
         if (picked.length >= 2) {
           return this.finish(
@@ -214,6 +222,9 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots, privateKind
             "answer",
             message,
           );
+        }
+        if (asks >= 2 && meant.size >= 2 && !segments.slice(1).some((s) => BACK.test(s))) {
+          return this.finish(state, [...meant].slice(0, T.clarifyOptions + 1).map((id) => this.must(id)), "clarify", message);
         }
       }
 
@@ -867,6 +878,7 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots, privateKind
 
   const SPLIT =
     R.SPLIT;
+  const BACK = /\b(?:that|them|they|those|it)\b/i;
 
   function splitClauses(message) {
     return splitKeep(message, SPLIT)
