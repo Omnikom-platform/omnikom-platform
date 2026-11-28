@@ -243,6 +243,10 @@
   composes: primary from '../styles/controls.module.css';
 }
 
+.history {
+  margin-top: var(--card-pad);   /* the bar above pulls the card's end under itself by this much */
+}
+
 .history ol {
   display: grid;
 }
