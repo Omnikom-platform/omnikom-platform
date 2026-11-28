@@ -249,7 +249,7 @@
    }
   ],
   "groups": [
-   "price: cost pricing priced fee fees rate rates charge charged charges",
+   "price: cost pricing priced fee fees rate rates charge charged charges prise",
    "quote: quotes proposal estimate",
    "pay: paying payment payments paid",
    "pricey: expensive costly",
@@ -258,9 +258,9 @@
    "setup: onboard onboarding kickoff",
    "start: starting begin launch signup join",
    "hire: hiring recruit employ",
-   "guarantee: guaranteed warranty promise assure ensure",
+   "guarantee: guaranteed warranty promise assure ensure gaurantee garantee",
    "include: included includes including cover covers covered",
-   "contract: contracts commitment term terms lock locked minimum cancel cancellation cancelling renew renewal",
+   "contract: contracts commitment term terms lock locked minimum cancel cancellation cancelling renew renewal contarct contrct",
    "legal: legally lawful illegal compliance compliant comply regulation regulations law laws rules",
    "sms: text texts texting texted mms",
    "email: emails emailing",
@@ -804,7 +804,7 @@
     "line": 943
    },
    "MARKUP": {
-    "$rx": "<\\/?[a-z][^<>]*>",
+    "$rx": "<\\/?[a-z][^<>]*>|\\bhttps?:\\/\\/\\S+|\\bwww\\.\\S+",
     "flags": "gi"
    }
   },

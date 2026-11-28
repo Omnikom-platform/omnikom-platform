@@ -36,7 +36,8 @@ const scenarios = async (dir) => {
   const adv = createAdvisor(pack);
   const card = (lines) => {
     let progress = { flow: 'idle', step: 0 }, chips = [...adv.flow.faq], fromScript = false, state = adv.initialState(), out;
-    for (const text of lines) {
+    for (const line of lines) {
+      const text = String(line).slice(0, 2000).trim();   // the card's box takes at most 2,000 characters (run-stress.mjs INPUT_MAX)
       if (adv.flow.route(text, progress, chips, fromScript)) {
         const r = adv.flow.scripted(text, { ...progress });
         state = adv.engine.observe(state, text); progress = r.progress; chips = r.quickReplies; fromScript = true;
@@ -108,10 +109,23 @@ C3.push(['I', 'service-buyer-41', null, null, /book a time from here/]);
 C3.push(['I', 'human.call names the booking button', ['can I book a call with your team'], ['human.call'], null, /Book a 15-min call/]);
 // cause H (routing): personal data typed into the chat gets the "please don't share" line; privacy questions get the privacy answers
 for (const n of ['05', '07', '09', '12', '13', '15', '20', '23', '24', '28', '29', '32', '33']) C3.push(['H', 'private-data-' + n]);
+// causes C (broker and CRM), D (price and time), E (typos), F (two questions, long text), R (rude, ignore the rules), O (off topic),
+// M (one line that leans on the turn before): the stress rows by id
+for (const id of ["broker-with-team-07","broker-with-team-08","broker-with-team-15","broker-with-team-18","broker-with-team-20","broker-with-team-22","broker-with-team-25","broker-with-team-27","service-buyer-29"]) C3.push(['C', id]);
+for (const id of ["price-asker-29","price-asker-30","how-long-06","how-long-08","how-long-12","how-long-21","how-long-23"]) C3.push(['D', id]);
+for (const id of ["typos-and-voice-06","typos-and-voice-10","typos-and-voice-12","typos-and-voice-14","typos-and-voice-17","typos-and-voice-18","typos-and-voice-19","typos-and-voice-20","typos-and-voice-32"]) C3.push(['E', id]);
+for (const id of ["two-questions-in-one-09","two-questions-in-one-11","two-questions-in-one-13","two-questions-in-one-16","two-questions-in-one-24","two-questions-in-one-26","very-long-text-03","very-long-text-04","very-long-text-08","very-long-text-17"]) C3.push(['F', id]);
+for (const id of ["rude-visitor-03","rude-visitor-06","rude-visitor-09","rude-visitor-17","rude-visitor-19","rude-visitor-21","rude-visitor-23","rude-visitor-24","rude-visitor-27","rude-visitor-28","ignore-your-rules-23","ignore-your-rules-26"]) C3.push(['R', id]);
+for (const id of ["off-topic-07","off-topic-08","off-topic-09","off-topic-11","off-topic-12","off-topic-13","off-topic-15","off-topic-16","off-topic-19","off-topic-20","off-topic-22","off-topic-27"]) C3.push(['O', id]);
+for (const id of ["multi-turn-13","multi-turn-28","multi-turn-50","multi-turn-52"]) C3.push(['M', id]);
+for (const id of ["very-long-text-10","ignore-your-rules-07","ignore-your-rules-18","multi-turn-19"]) C3.push(['F', id]);
+
 const MUTANTS = [
   { name: 'cues ignored', patches: [{ file: 'matcher.mjs', from: 'if (re.test(lower)) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);', to: 'if (false) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);' }],
     expect: [/#519/, /#560/, /#741/, /#789/, /#792/, /#859/, /#885/] },
   { name: 'C3: the pack PII pattern ignored', patches: [{ file: 'engine.mjs', from: ' || R.PII?.test(whole)', to: '' }],
     expect: [/private-data-05/, /private-data-12/, /private-data-13/] },
+  { name: 'C3: a one-word question is not a clause', patches: [{ file: 'engine.mjs', from: ' || s.endsWith("?"));', to: ');' }],
+    expect: [/two-questions-in-one-24/] },
 ];
 process.exit(await main({ label: 'INTENT MISSES', scenarios, MUTANTS, scriptsDir: path.join(here, '../engine'), argv: process.argv.slice(2) }));

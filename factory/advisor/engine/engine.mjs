@@ -866,7 +866,7 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots }) {
   function splitClauses(message) {
     return splitKeep(message, SPLIT)
       .map((s) => s.trim())
-      .filter((s) => s.split(R.i57).length >= 2);
+      .filter((s) => s.split(R.i57).length >= 2 || s.endsWith("?"));
   }
 
   const ORDINALS = [
