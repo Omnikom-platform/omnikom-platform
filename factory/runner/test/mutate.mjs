@@ -34,7 +34,7 @@ const ALL_MUTANTS = [
   ['publish: the audit exit code is ignored', `${R}publish.mjs`, 'if (a.status !== 0) {\n    for (const f of', 'if (false) {\n    for (const f of', 'gate'],
   ['publish: an audit usage error is not told apart', `${R}publish.mjs`, 'if (a.status === 2) throw', 'if (false) throw', 'gate'],
   ['publish: the audit is not run with --summary', `${R}publish.mjs`, "'--target', auditTarget, '--summary']", "'--target', auditTarget]", 'gate'],
-  ['publish: a pass stores a made-up audit, not the summary', `${R}publish.mjs`, "const gateReport = { factory: 'pass', audit };", "const gateReport = { factory: 'pass', audit: { exit: 0, fails: [] } };", 'gate'],
+  ['publish: a pass stores a made-up audit, not the summary', `${R}publish.mjs`, "const gateReport = { factory: 'pass', ...(warn.length ? { warn } : {}), audit };", "const gateReport = { factory: 'pass', ...(warn.length ? { warn } : {}), audit: { exit: 0, fails: [] } };", 'gate'],
   ['publish: a fail stores only the exit, not the summary', `${R}publish.mjs`, "throw new Stop('audit failed', { factory: 'pass', audit });", "throw new Stop('audit failed', { factory: 'pass', audit: { exit: a.status } });", 'gate'],
   ['publish: output that is not JSON passes the audit', `${R}publish.mjs`, "if (!audit || typeof audit !== 'object'", "if (false && typeof audit !== 'object'", 'gate'],
   ['publish: a summary of another version is accepted', `${R}publish.mjs`, ' || audit.v !== 1 ||', ' ||', 'gate'],
