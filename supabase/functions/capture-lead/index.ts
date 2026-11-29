@@ -140,7 +140,10 @@ export async function handle(req: Request): Promise<Response> {
     let data: unknown;
     try { data = JSON.parse(body); } catch { return problem(400, [{ code: 'BODY', path: '', msg: 'Send the form as JSON.' }]); }
     const c = checkBody(data);
-    if (!c.ok) return problem(400, c.problems);
+    if (!c.ok) {
+      if (c.problems[0]?.code === 'HP') await event('refused', 'TRAP-FIELD');   // VE-P4: a robot is a refused post; the weekly read counts these (no lead data in the event)
+      return problem(400, c.problems);
+    }
     const L = c.lead;
     const ua = (req.headers.get('user-agent') ?? '').slice(0, 400) || null;
     let row: { id: string } | undefined;

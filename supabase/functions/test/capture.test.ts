@@ -346,3 +346,19 @@ t('capture-lead [SEC-REPLAY] a post whose signature does not verify (wrong key, 
   const ok = await send(okH); eq(ok.status, 202, 'control, an accepted post: ' + ok.text);
   eq(await claimOf(okH), 1, 'control: an accepted post leaves its own row');
 });
+
+t('capture-lead [VE-P4] a post the trap field refuses is still 400 HP, stores no lead, and is counted once as kind refused, code TRAP-FIELD, for its site and caller', async () => {
+  await seedKey();
+  const name = 'Cap Trap ' + crypto.randomUUID().slice(0, 8), ip = '203.0.113.' + (1 + Math.floor(Math.random() * 250));
+  const want = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${SITE_A}:${ip}`))), b => b.toString(16).padStart(2, '0')).join('');
+  await withSql(sql => sql`delete from public.security_event_counts where kind = 'refused' and minute = date_trunc('minute', now())`);   // a full minute folds new buckets into an overflow bucket with no site
+  const counted = () => withSql(async sql => (await sql`select coalesce(sum(n), 0)::int as n from public.security_event_counts where kind = 'refused' and code = 'TRAP-FIELD' and site_id = ${SITE_A}::uuid and ip_hash = ${want}`)[0].n as number);
+  const before = await counted();
+  const r = await (await signedPost({ form: 'contact', page: '/contact', consentText: 'I agree to be contacted', name, hp: 'filled by a robot' }, { ip }))();
+  eq(r.status, 400, 'the answer: ' + r.text); eq(JSON.parse(r.text).problems?.[0]?.code, 'HP', 'the code the form sees is unchanged');
+  eq(await counted() - before, 1, 'one TRAP-FIELD refusal counted for this site and caller');
+  const [l] = await withSql(sql => sql`select count(*)::int as n from public.leads where name = ${name}`) as { n: number }[];
+  eq(l.n, 0, 'no lead');
+  const [e] = await withSql(sql => sql`select detail from public.security_events where code = 'TRAP-FIELD' and ip_hash = ${want}`) as { detail: Record<string, unknown> }[];
+  eq(JSON.stringify(e.detail), JSON.stringify({ path: '/capture-lead' }), 'the detail is the path only: nothing of the post');
+});

@@ -115,3 +115,28 @@ export function measuredWords(measured: { domain: string | null; preview_host: s
   const where = measured.domain || measured.preview_host;
   return own ? `${t('DP-1.10-05', 'Measured for')} ${where}.` : `${t('DP-1.10-05', 'Measured for')} ${where} ${t('DP-1.10-05', 'only, not for this site.')}`;
 }
+
+// ---------- VE-P4: leads per week (slice A) ----------
+export type LeadWeek = { start: string; answered: number; robots: { atLeast: number } | null; failed: 'not-counted' };
+const DAY = 86_400_000;
+const mondayOf = (ms: number): number => { const d = Math.floor(ms / DAY) * DAY; return d - ((new Date(d).getUTCDay() + 6) % 7) * DAY; };
+
+/**
+ * The last `weeks` weeks (Monday 00:00 UTC, newest first, the current one included): answered = the leads stored that week; robots = the summed
+ * counts of the trap-field refusals (security_event_counts, kind 'refused', code 'TRAP-FIELD'), always "at least" (a minute past the anonymous
+ * ceiling folds into an overflow bucket with no site, migration 20); null = not counted (a week that ended before counting began, no
+ * `countedFrom`, or a count this reader cannot read), never 0. Failed posts write no row, so failed is never counted (see the logs).
+ */
+export function leadWeeks(leads: readonly { created_at: string }[], traps: readonly { minute: string; n: number }[] | null, now: Date, weeks: number, countedFrom: string | null): LeadWeek[] {
+  const first = mondayOf(now.getTime()), from = countedFrom === null ? null : Date.parse(countedFrom);
+  return Array.from({ length: weeks }, (_, i): LeadWeek => {
+    const start = first - i * 7 * DAY, end = start + 7 * DAY, inWeek = (s: string) => { const t = Date.parse(s); return t >= start && t < end; };
+    const counted = traps !== null && from !== null && end > from;
+    return {
+      start: new Date(start).toISOString().slice(0, 10),
+      answered: leads.filter(l => inWeek(l.created_at)).length,
+      robots: counted ? { atLeast: traps.filter(x => inWeek(x.minute)).reduce((a, x) => a + x.n, 0) } : null,
+      failed: 'not-counted',
+    };
+  });
+}

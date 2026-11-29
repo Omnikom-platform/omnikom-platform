@@ -1,7 +1,7 @@
 // The pure parts of the Search health page (B24-a): the newest check, the check by topic, the history, each source, the measured site.
 import { describe, expect, it } from 'vitest';
 import NAMES from '../../../../tools/audit/names.json';
-import { blockedWords, checkHistory, checkTopics, historyWords, measuredSite, measuredWords, newestCheck, notListedWords, problemWords, sourceViews, topicWords } from './search-health';
+import { blockedWords, checkHistory, leadWeeks, checkTopics, historyWords, measuredSite, measuredWords, newestCheck, notListedWords, problemWords, sourceViews, topicWords } from './search-health';
 import { visibilityCards, type AuditRow, type MetricRow } from './overview';
 
 const now = new Date('2026-11-12T12:00:00Z');
@@ -117,5 +117,24 @@ describe('the Search health page, its words (B24-b)', () => {
     expect(measuredWords({ domain: null, preview_host: 'p.site.test' }, true)).toBe('Measured for p.site.test.');
     expect(measuredWords({ domain: 'www.main.test', preview_host: 'p2.site.test' }, false)).toBe('Measured for www.main.test only, not for this site.');
     expect(measuredWords(null, false)).toBe('No site of this business is measured yet.');
+  });
+});
+
+describe('leads per week (VE-P4 slice A)', () => {
+  const at = new Date('2026-11-26T10:00:00Z');   // a Thursday: its week starts Monday 2026-11-23
+  it('W1: answered counts leads by the Monday (UTC) of their week, newest week first, the current week included, a week with none is 0', () => {
+    const leads = [{ created_at: '2026-11-23T00:00:00Z' }, { created_at: '2026-11-25T23:59:59Z' }, { created_at: '2026-11-22T23:59:59Z' }, { created_at: '2026-11-02T08:00:00Z' }];
+    const w = leadWeeks(leads, null, at, 4, null);
+    expect(w.map(x => x.start)).toEqual(['2026-11-23', '2026-11-16', '2026-11-09', '2026-11-02']);
+    expect(w.map(x => x.answered)).toEqual([2, 1, 0, 1]);
+  });
+  it('W2: robots are the summed TRAP-FIELD counts of the week, as at least N, from the week counting began; earlier weeks and an unreadable count are not counted (never 0); failed is never counted', () => {
+    const traps = [{ minute: '2026-11-24T10:01:00Z', n: 3 }, { minute: '2026-11-26T09:00:00Z', n: 1 }, { minute: '2026-11-17T00:00:00Z', n: 2 }, { minute: '2026-11-10T00:00:00Z', n: 9 }];
+    const w = leadWeeks([], traps, at, 3, '2026-11-18');
+    expect(w.map(x => x.robots)).toEqual([{ atLeast: 4 }, { atLeast: 2 }, null]);
+    expect(w.every(x => x.failed === 'not-counted')).toBe(true);
+    expect(leadWeeks([], traps, at, 2, null).map(x => x.robots)).toEqual([null, null]);
+    expect(leadWeeks([], null, at, 2, '2026-01-01').map(x => x.robots)).toEqual([null, null]);
+    expect(leadWeeks([], [], at, 1, '2026-01-01')[0]!.robots).toEqual({ atLeast: 0 });
   });
 });

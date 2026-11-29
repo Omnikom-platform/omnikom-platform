@@ -365,6 +365,8 @@ const MUTANTS = [
   // ---- E5: the visitor limit in capture-lead ----
   ['E5 capture-lead: the visitor is not counted', F + 'capture-lead/index.ts', 'await sql`select service.count_visitor(${site}::uuid, ${visitor})`;', 'void 0;', 'capture.test.ts'],
   ['E5 capture-lead: any visitor text is a visitor', F + 'capture-lead/index.ts', 'const VISITOR = /^[0-9a-f]{64}$/;', 'const VISITOR = /^.+$/;', 'capture.test.ts'],
+  ['VE-P4 capture-lead: a trap-field refusal is not recorded', F + 'capture-lead/index.ts', "if (c.problems[0]?.code === 'HP') await event('refused', 'TRAP-FIELD');", "if (false) await event('refused', 'TRAP-FIELD');", 'capture.test.ts'],
+  ['VE-P4 capture-lead: a trap-field refusal is recorded under another code', F + 'capture-lead/index.ts', "await event('refused', 'TRAP-FIELD');", "await event('refused', 'HP');", 'capture.test.ts'],
   ['E5 capture-lead: the lead stores the caller\'s address hash, not the visitor\'s', F + 'capture-lead/index.ts', '${L.assignee}, ${visitor}, ${ua})', '${L.assignee}, ${ipHash}, ${ua})', 'capture.test.ts'],
   // ---- E21: the Resend webhook ----
   ['E21 mail-events: a bad signature is let through', F + 'mail-events/index.ts', 'if (!ok) {', 'if (false) {', 'mail-events.test.ts'],
