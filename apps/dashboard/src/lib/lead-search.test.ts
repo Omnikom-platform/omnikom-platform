@@ -68,7 +68,7 @@ describe('leads beside search (VE-P4)', () => {
     expect(owner.note).toContain('Robots refused: not shown here.');
     expect(owner.note).not.toContain('not counted yet');
   });
-  it('L5: robots are not counted on any page until the trap-field count is live (slice A lands and sets the day)', () => {
-    expect(TRAP_COUNT_FROM).toBeNull();
+  it('L5: robots are counted from the day capture-lead began recording trap-field refusals (deployed 2026-11-29)', () => {
+    expect(TRAP_COUNT_FROM).toBe('2026-11-29');
   });
 });

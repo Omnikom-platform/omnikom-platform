@@ -8,7 +8,7 @@ import { t } from '../plan';
 
 /** The day the trap-field count went live (capture-lead records kind 'refused', code 'TRAP-FIELD'); null until that code is deployed, so
  *  every week's robots read "not counted yet". */
-export const TRAP_COUNT_FROM: string | null = null;
+export const TRAP_COUNT_FROM: string | null = '2026-11-29';
 
 export type SearchTerms = { money: string[]; cities: string[] };
 const words = (v: unknown): string[] | null => Array.isArray(v) && v.length > 0 && v.every(x => typeof x === 'string' && x.trim()) ? v as string[] : null;
