@@ -1,7 +1,7 @@
 // Tests for BL-LOCKMSG: a launchBrowser start that waits for browser.lock says so (who holds it, since when), at once and every 60 s of its own clock.
 // M328's live city-hero hung twice with no output while another run held the lock. No browser opens: the holder is this process (alive) and the wait ends BLOCKED.
 // Run alone: node tools/omnikom-cli/test/browser-lock-msg.mjs   (OMNIKOM_CLI_DIR picks another copy of the CLI)
-import { writeFileSync, rmSync, realpathSync } from 'node:fs';
+import { writeFileSync, rmSync, realpathSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
@@ -25,6 +25,11 @@ export async function browserLockMsgTests({ check, CLI_ROOT }) {
   check('browser lock: a start that waits says "waiting on browser.lock held by <pid> <label> since <time>" at once and again every 60 s (150 s of waiting = 3 lines), then is BLOCKED',
     a.notes.length === 3 && a.notes.every(n => n === want) && a.err instanceof Blocked, JSON.stringify({ notes: a.notes, err: a.err && a.err.message }));
   const b = await run({ pid: process.pid, token: 'old' }, 3000);
+  // every mutant of lib/browser.mjs in test/mutate.mjs must still find its target text once (a changed line leaves a stale mutant: CI reads "1 target text missing" and goes red)
+  const src = readFileSync(join(CLI_ROOT, 'lib', 'browser.mjs'), 'utf8');
+  const rows = readFileSync(join(CLI_ROOT, 'test', 'mutate.mjs'), 'utf8').split('\n').filter(l => /^\s*\[.*["']lib\/browser\.mjs["']/.test(l));
+  const bad = rows.map(l => { try { const m = new Function('return ' + l.trim().replace(/,$/, ''))(); return (Array.isArray(m[2]) ? m[2] : [[m[2]]]).every(([a]) => src.split(a).length - 1 === 1) ? null : m[0]; } catch (e) { return 'unreadable row: ' + l.slice(0, 60); } }).filter(Boolean);
+  check('browser lock: every mutant of lib/browser.mjs in test/mutate.mjs finds its target text exactly once (' + rows.length + ' rows)', rows.length >= 6 && bad.length === 0, JSON.stringify(bad));
   check('browser lock: a lock file written before label and time existed is named with its pid and says label and time are unknown',
     b.notes.length === 1 && b.notes[0] === `waiting on browser.lock held by ${process.pid} (label unknown) since (time unknown)`, JSON.stringify(b.notes));
 }
