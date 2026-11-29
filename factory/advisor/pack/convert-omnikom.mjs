@@ -246,6 +246,8 @@ const pack = {
     lexiconCount: 2, // matcher.ts constructor: weight of a lexicon word in the vocabulary
     cueFloor: 0.3, // matcher.ts rank: score of an intent only a cue named
     cueTotalFloor: 0.4, // matcher.ts rank: a positive cue lifts at least to this plus the cue
+    evidence: 2, // engine band (C4 r3): meaningful words of the winner needed for a full answer when the message has another one and no phrase cue
+    evidenceIdf: 1, // matcher rank (C4 r3): a word more common than this (idf below it) is generic, not evidence
     talk: { askedLong: { words: 4, f: 0.35 }, askedMid: { words: 3, f: 0.6 }, plainLong: { words: 8, f: 0.35 }, plainMid: { words: 6, f: 0.6 } }, // matcher.ts rank: small talk inside a business message, by how many words it has
     editBudget: { zero: 4, one: 7 }, // text.ts editBudget: word lengths that get 0 / 1 edit
     distanceMax: 3, // text.ts damerau default

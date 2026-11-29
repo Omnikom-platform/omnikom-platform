@@ -816,6 +816,14 @@ export function createEngine({ pack, R, RC, X, L, T, Matcher, slots, privateKind
       a.score >= T.answer &&
       (margin >= T.margin || (a.score >= T.sure && margin >= T.tie))
     ) {
+      // evidence by kind (C4 r3): an answer that rests on one meaningful word of the message, while the message has another the
+      // winner does not use, and no cue (a hand-written phrase) of its own, is a guess; offer it among the buttons instead of answering in full
+      if (T.evidence && r.strong > 1 && !r.cueN && r.evid + r.cueW < T.evidence) {
+        const options = [a.id];
+        for (const id of [...r.ranked.slice(1).filter((x) => x.score >= a.score - T.clarifyWindow).map((x) => x.id), ...DEFAULT_MENU])
+          if (options.length < T.clarifyOptions && !options.includes(id)) options.push(id);
+        return { band: "clarify", top: a, options };
+      }
       return { band: "answer", id: familyLead(r.ranked, a.id, a.score), top: a, options: [] };
     }
     if (a.score >= T.clarify) {

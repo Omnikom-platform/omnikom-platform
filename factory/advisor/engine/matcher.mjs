@@ -63,6 +63,9 @@ export function createMatcher({ R, T, L, S, cues, text, slots }) {
   /** Small-talk intents whose phrasings are one or two words; a long message that merely contains "yes" is not one. */
   const SHORT_CHAT = new Set(L.shortChat);
 
+  /** Words that point back to something said before (the engine's BACK: "can I change them"); they carry no meaning of their own. */
+  const POINTS_BACK = ["that", "them", "they", "those", "it"];
+
   class Matcher {
     /** Hand-written cues on or off (off is for measuring how much they carry). */
     useCues = true;
@@ -232,10 +235,20 @@ export function createMatcher({ R, T, L, S, cues, text, slots }) {
       let wsum = 0;
       for (const t of tokens) wsum += this.weight(t);
       const cueDelta = new Map();
+      const cueN = new Map();
+      const cueW = new Map();
       const lower = raw.toLowerCase().replace(R.i15, "'");
       if (this.useCues) {
         for (const [re, id, delta] of CUES) {
-          if (re.test(lower)) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);
+          const m = lower.match(re);
+          if (m) {
+            cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);
+            // a cue that matched a phrase, or a word the phrasings never use, is evidence of its own; one that matched a word of
+            // the phrasings' own vocabulary only repeats that word, so it counts as one word
+            const hit = m[0].trim();
+            const kind = R.i16.test(hit) || !this.idf.has(this.token(hit)) ? cueN : cueW;
+            if (delta > 0) kind.set(id, (kind.get(id) ?? 0) + 1);
+          }
         }
       }
       for (const [id, d] of cueDelta) if (d > 0 && !best.has(id)) best.set(id, T.cueFloor);
@@ -286,9 +299,17 @@ export function createMatcher({ R, T, L, S, cues, text, slots }) {
           if (o1 > mass) mass = o1;
         }
       }
+      // evidence by kind (C4 r3): the message's meaningful words (known, not generic) and how many of them the winner's own
+      // phrasings use (a word that points back, "them", is not one); a hand-written cue of the winner is evidence of its own
+      const back = new Set(POINTS_BACK.map((w) => this.token(w)));
+      const strong = tokens.filter((t) => this.idf.has(t) && this.weight(t) >= T.evidenceIdf && !back.has(t));
       return {
         ranked,
         mass,
+        strong: strong.length,
+        evid: top ? strong.filter((t) => this.tf.get(t)?.has(top.id)).length : 0,
+        cueN: top ? cueN.get(top.id) ?? 0 : 0,
+        cueW: top ? cueW.get(top.id) ?? 0 : 0,
         tokens,
         unknown,
         repaired,

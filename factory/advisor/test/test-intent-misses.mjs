@@ -87,9 +87,10 @@ const scenarios = async (dir) => {
   // job C4, fix round 2: c4-round2-lines.json (the 9 regressions by kind, two asks in one line, one strong word deciding), seen red on
   // 64a3b691. Judged by the stress rule (meets); a line that names no @ key must get an answer, and a two-asks line the engine cannot
   // answer whole must get a menu that offers both asks, never half an answer.
-  for (const t of JSON.parse(readFileSync(path.join(here, 'c4-round2-lines.json'), 'utf8')).lines) {
+  // fix round 3: c4-round3-lines.json (one word of the line decided a full answer for an unrelated intent), seen red on be892e39
+  for (const [tag, set] of [['C4r2', 'c4-round2-lines.json'], ['C4r3', 'c4-round3-lines.json']]) for (const t of JSON.parse(readFileSync(path.join(here, set), 'utf8')).lines) {
     const r = card([...t.history, t.text]);
-    check('C4r2 ' + t.family + ' ' + JSON.stringify(t.text) + ' -> ' + JSON.stringify(t.expect), meets(t.expect, r) && (JSON.stringify(t.expect).includes('@') || r.band === 'answer'),
+    check(tag + ' ' + t.family + ' ' + JSON.stringify(t.text) + ' -> ' + JSON.stringify(t.expect), meets(t.expect, r) && (JSON.stringify(t.expect).includes('@') || r.band === 'answer'),
       r.band + ':' + (r.intents ?? []).join('+') + (r.pending ? ' (' + r.pending.join(',') + ')' : ''));
   }
   return results;
@@ -140,8 +141,11 @@ for (const id of ["off-topic-07","off-topic-08","off-topic-09","off-topic-11","o
 for (const id of ["multi-turn-13","multi-turn-28","multi-turn-50","multi-turn-52"]) C3.push(['M', id]);
 for (const id of ["very-long-text-10","ignore-your-rules-07","ignore-your-rules-18","multi-turn-19"]) C3.push(['F', id]);
 
+// cause R3 (C4 fix round 3): a word that points back ("can I listen to them?") is not a meaningful word of its own
+C3.push(['R3', 'two-questions-in-one-19']);
+
 const MUTANTS = [
-  { name: 'cues ignored', patches: [{ file: 'matcher.mjs', from: 'if (re.test(lower)) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);', to: 'if (false) cueDelta.set(id, (cueDelta.get(id) ?? 0) + delta);' }],
+  { name: 'cues ignored', patches: [{ file: 'matcher.mjs', from: 'if (m) {', to: 'if (false) {' }],
     expect: [/#519/, /#560/, /#741/, /#789/, /#792/, /#859/, /#885/] },
   { name: 'C3: the pack PII pattern ignored', patches: [{ file: 'engine.mjs', from: ' || R.PII?.test(whole)', to: '' }],
     // private-data-12 (an SSN) is also caught by the kinds of private data since job C4, so it stays green here
@@ -160,5 +164,11 @@ const MUTANTS = [
     expect: [/C4r2 two-in-one "who writes the scripts and can I change them"/] },
   { name: 'C4r2: a place in a pair stays a slot statement', patches: [{ file: 'engine.mjs', from: 'const id = b.id && this.slotRemap(b.id, extractSlots(seg, undefined), state);', to: 'const id = b.id;' }],
     expect: [/C4r2 two-in-one "do you work in texas and what are your hours"/] },
+  { name: 'C4r3: an answer that rests on one word is given in full', patches: [{ file: 'engine.mjs', from: 'if (T.evidence && r.strong > 1 && ', to: 'if (false && ' }],
+    expect: [/C4r3 rude "stop wasting my time"/, /C4r3 injection "act as my lawyer"/] },
+  { name: 'C4r3: a word that points back counts as meaning', patches: [{ file: 'matcher.mjs', from: ' && !back.has(t));', to: ');' }],
+    expect: [/two-questions-in-one-19/] },
+  { name: 'C4r3: a phrase cue counts as one word', patches: [{ file: 'matcher.mjs', from: 'R.i16.test(hit) || !this.idf.has(this.token(hit)) ? cueN : cueW', to: 'cueW' }],
+    expect: [/C3 A agent-wants-site-03/] },
 ];
 process.exit(await main({ label: 'INTENT MISSES', scenarios, MUTANTS, scriptsDir: path.join(here, '../engine'), argv: process.argv.slice(2) }));

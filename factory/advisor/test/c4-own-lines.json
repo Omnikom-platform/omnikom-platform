@@ -1279,7 +1279,8 @@
    "text": "can you text people in florida",
    "anyOf": [
     "comp.texting"
-   ]
+   ],
+   "open": "got clarify: (comp.texting,price.base,svc.overview) (C4 r3: the answer rested on one word of the line; a clarify that offers it, not a full answer)"
   },
   {
    "family": "compliance",
@@ -1477,7 +1478,8 @@
    "text": "how is this different from a temp agency",
    "anyOf": [
     "cmp.staffing"
-   ]
+   ],
+   "open": "got clarify: (cmp.staffing,cmp.va,price.compare_vendors) (C4 r3: the answer rested on one word of the line; a clarify that offers it, not a full answer)"
   },
   {
    "family": "compare",

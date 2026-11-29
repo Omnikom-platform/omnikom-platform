@@ -35,7 +35,8 @@
    "text": "how expensive are you guys",
    "anyOf": [
     "price.base"
-   ]
+   ],
+   "open": "got clarify: (price.base,trust.what,price.calc) (C4 r3: the answer rested on one word of the line; a clarify that offers it, not a full answer)"
   },
   {
    "family": "price-scale",
@@ -352,7 +353,8 @@
    "anyOf": [
     "how.overview",
     "start.begin"
-   ]
+   ],
+   "open": "got clarify: (how.overview,price.base,svc.overview) (C4 r3: the answer rested on one word of the line; a clarify that offers it, not a full answer)"
   },
   {
    "family": "how-it-works",
