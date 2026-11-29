@@ -169,6 +169,7 @@ const MUTANTS = [
   ['source gate: a phone, a date, a time or a year counts as a figure', `${F}lib/source-gate.mjs`, 'for (const re of NOT_FIGURES) s = s.replace(re, \' \');', ''],
   ['source gate: the site\'s address strings count as figures', `${F}lib/source-gate.mjs`, "for (const n of [...nap].sort((x, y) => y.length - x.length)) s = s.split(n).join(' ');", ''],
   ['source gate: a time swallows the word after it (40 amazing = 40 am)', `${F}lib/source-gate.mjs`, 'p\\.m\\.)(?![a-z])|', 'p\\.m\\.)|'],
+  ['source gate: a wrapped sentence is read as two (the source newline is not squashed)', `${F}lib/source-gate.mjs`, 'sentencesOf(pageText(sec.html.replace(NEWLINES, \' \')))', 'sentencesOf(pageText(sec.html))'],
   ['source gate: a phone with a country code is a figure', `${F}lib/source-gate.mjs`, '/(?:\\+?1[\\s.-]?)?\\(?\\b', '/\\(?\\b'],
   ['source gate: the build does not run it', `${F}lib/site.mjs`, 'for (const g of checkSources({ html: p.html, path: p.path, origin, nap, ...mine })) failures.push(', 'for (const g of []) failures.push('],
   ['family gate: the build does not run it', `${F}lib/site.mjs`, 'for (const g of checkFamilies(familyPages(pages, contract, cols), { allow: design.requiredWording })) failures.push(', 'for (const g of []) failures.push('],

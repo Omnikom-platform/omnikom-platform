@@ -566,6 +566,13 @@ await check('source gate: (b) the same section with an outbound link in it passe
   const g = srcGates(`<h2>Tracy prices</h2><p>${FIG} <a href="https://county.example.gov/report">County report</a></p>`);
   return g.length === 0 || JSON.stringify(g);
 });
+await check('source gate: (b2) a figure sentence wrapped across a source newline is one sentence: refused with no link, passes with one', () => {
+  const wrapped = 'Prices rose 12%\nin Tracy last year according to the county.';
+  const bad = srcGates(`<h2>Tracy prices</h2><p>${wrapped}</p>`);
+  const one = srcGates(`<h2>Tracy prices</h2><p>${wrapped.replace('\n', ' ')}</p>`);
+  const ok = srcGates(`<h2>Tracy prices</h2><p>${wrapped} <a href="https://county.example.gov/report">County report</a></p>`);
+  return (bad.length === 1 && bad[0].gate === 'source-link' && one.length === 1 && ok.length === 0) || JSON.stringify({ bad, one, ok });
+});
 await check('source gate: (c) an outbound link in another section (or outside <main>) does not count', () => {
   const byH2 = srcGates(`<h2>Tracy prices</h2><p>${FIG}</p><h2>Sources</h2><p><a href="https://county.example.gov/report">County report</a></p>`);
   const bySection = srcGates(`<section><h2>Tracy prices</h2><p>${FIG}</p></section><section><h2>Sources</h2><p><a href="https://county.example.gov/report">County report</a></p></section>`);

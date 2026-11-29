@@ -92,6 +92,9 @@ export function listingPage(page, contract, cols) {
   return feeds.length > 0 && feeds.every((s) => listing(s.accepts)) && headingsOnly;
 }
 
+// a raw newline in the source (a wrapped paragraph) is a space; only a block tag ends a line (as phrase-gate.mjs does)
+const NEWLINES = /\s*\n\s*/g;
+
 // <main> (forms and <address> out) -> [{ heading, html }]
 export function sectionsOf(html) {
   const m = html.match(/<main[^>]*>([\s\S]*?)<\/main>/i);
@@ -101,13 +104,13 @@ export function sectionsOf(html) {
   for (const s of main.matchAll(/<section\b[^>]*>[\s\S]*?<\/section>/gi)) { rest += main.slice(last, s.index) + ' '; parts.push(s[0]); last = s.index + s[0].length; }
   rest += main.slice(last);
   parts.push(...rest.split(/(?=<h2[\s>])/i));
-  return parts.map((h) => { const hd = h.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i); return { heading: hd ? pageText(hd[1]) || '(top)' : '(top)', html: h }; });
+  return parts.map((h) => { const hd = h.match(/<h2[^>]*>([\s\S]*?)<\/h2>/i); return { heading: hd ? pageText(hd[1].replace(NEWLINES, ' ')) || '(top)' : '(top)', html: h }; });
 }
 
 export function checkSources({ html, path, origin, nap = [], domains = [], profiles = [] }) {
   const out = [];
   for (const sec of sectionsOf(html)) {
-    const figs = sentencesOf(pageText(sec.html)).filter((s) => isFigure(s, nap));
+    const figs = sentencesOf(pageText(sec.html.replace(NEWLINES, ' '))).filter((s) => isFigure(s, nap));
     if (figs.length && !outbound(sec.html, origin, { domains, profiles })) out.push({ gate: 'source-link', msg: `${path}: section "${sec.heading}" has ${figs.length} figure(s) and no source link (an outbound link in the same section): "${figs[0].slice(0, 80)}"` });
   }
   return out;
