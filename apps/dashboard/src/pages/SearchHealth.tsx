@@ -1,9 +1,10 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link, Navigate, useParams } from '@tanstack/react-router';
-import { useMe, useSites, type Site } from '../data';
+import { useContract, useLeadSearch, useMe, useSites, type LeadSearchData, type Site } from '../data';
 import { useMetricHistory, useSiteAudit } from '../overview-data';
 import { checkLine, type MetricRow, type SiteAudit } from '../lib/overview';
-import { blockedWords, checkHistory, checkTopics, historyWords, measuredSite, measuredWords, newestCheck, notListedWords, problemWords, sourceViews, topicWords } from '../lib/search-health';
+import { blockedWords, checkHistory, checkTopics, historyWords, leadWeeks, measuredSite, measuredWords, newestCheck, notListedWords, problemWords, sourceViews, topicWords } from '../lib/search-health';
+import { leadSearchTable, searchTerms, searchWeeks, TRAP_COUNT_FROM } from '../lib/lead-search';
 import { t } from '../plan';
 import { useWorkspaceValue } from '../workspace-context';
 import { NotFound } from './NotFound';
@@ -22,6 +23,8 @@ export function SearchHealth() {
   const canSee = me.data !== undefined && me.data.role !== 'member';
   const audit = useSiteAudit(siteId, canSee);
   const metrics = useMetricHistory(workspace.id, canSee);
+  const contract = useContract(workspace.id);
+  const leadSearch = useLeadSearch(workspace.id, siteId, me.data?.role === 'staff', canSee);
   useEffect(() => { document.title = t('DP-1.10-02', 'Search health'); }, []);
   if (me.data?.role === 'member') return <Navigate to="/w/$ws" params={{ ws: workspace.slug }} replace />;
   if (sites.error || me.error) return <section>{FAILED}</section>;
@@ -30,7 +33,7 @@ export function SearchHealth() {
   if (!site) return <NotFound />;
   const measuredFor = (sites.data ?? []).find(s => s.id === measuredSite(sites.data ?? [])) ?? null;
   const next = <Link to="/w/$ws/site" params={{ ws: workspace.slug }} data-plan="DP-1.10-06">Go to the Site screen</Link>;
-  return <SearchHealthView site={site} audit={audit} metrics={metrics} measuredFor={measuredFor} next={next} />;
+  return <SearchHealthView site={site} audit={audit} metrics={metrics} measuredFor={measuredFor} next={next} leadSearch={leadSearch} contract={contract} />;
 }
 
 /** A read as the page uses it (TanStack Query's result fits it). */
@@ -40,7 +43,7 @@ const FAILED = <p role="alert" data-plan="DP-1.10-07">This could not be read. Re
 
 /** The page from its reads (exported for SearchHealth.test.tsx): before the first check one empty state and its button (`next`, the page's Link);
  *  a failed read says so in its own part and the others stay; the numbers name the site they are measured for. */
-export function SearchHealthView({ site, audit, metrics, measuredFor, next, now = new Date() }: { site: Site; audit: Read<SiteAudit>; metrics: Read<MetricRow[]>; measuredFor: Site | null; next: ReactNode; now?: Date }) {
+export function SearchHealthView({ site, audit, metrics, measuredFor, next, leadSearch, contract, now = new Date() }: { site: Site; audit: Read<SiteAudit>; metrics: Read<MetricRow[]>; measuredFor: Site | null; next: ReactNode; leadSearch?: Read<LeadSearchData>; contract?: Read<unknown>; now?: Date }) {
   const live = site.state === 'live';
   const own = measuredFor?.id === site.id;
   const check = newestCheck(audit.data?.latest, live);
@@ -49,6 +52,8 @@ export function SearchHealthView({ site, audit, metrics, measuredFor, next, now 
   const history = checkHistory(audit.data?.history ?? []);
   const sources = sourceViews(metrics.data ?? [], now);
   const loading = <Skeleton />;
+  const terms = searchTerms(contract?.data);
+  const table = terms && leadSearch?.data ? leadSearchTable(searchWeeks(leadSearch.data.rows, terms, now, 8), leadWeeks(leadSearch.data.leads, leadSearch.data.traps, now, 8, TRAP_COUNT_FROM), leadSearch.data.robotsShown, now) : null;
   const title = <><h1 data-plan="DP-1.10-02">Search health</h1><p data-plan="DP-1.10-02">{site.domain || site.preview_host}</p></>;
   if (audit.data && !check) return (
     <div className={css.page}>{title}<section className={css.card} data-card="" data-plan="DP-1.10-06"><p>No search check yet: one runs each time the site is published.</p><p>{next}</p></section></div>
@@ -83,6 +88,19 @@ export function SearchHealthView({ site, audit, metrics, measuredFor, next, now 
           </div>
         )}
       </section>
+      {own && leadSearch && contract && (
+        <section className={css.card} data-card="" data-plan="DP-1.10-08">
+          <h2>Leads beside search</h2>
+          {leadSearch.error || contract.error ? FAILED : leadSearch.isLoading || contract.isLoading ? loading : !table ? <p>There are no searches to show for this site yet.</p> : <>
+            <p>Searches that name a service and one of your cities: how often your site was seen in them and clicked, beside the leads of each week. Seen and clicks count only the top 25 searches a day, so the real numbers can be higher.</p>
+            <table className={css.weeks}>
+              <thead><tr><th scope="col">Week</th><th scope="col">Seen</th><th scope="col">Clicks</th><th scope="col">Leads</th><th scope="col">Robots refused</th><th scope="col">Failed</th></tr></thead>
+              <tbody>{table.rows.map(r => <tr key={r.week}><th scope="row" data-label="Week">{r.week}</th><td data-label="Seen">{r.seen}</td><td data-label="Clicks">{r.clicks}</td><td data-label="Leads">{r.leads}</td><td data-label={t('DP-1.10-08', 'Robots refused')}>{r.robots}</td><td data-label="Failed">{r.failed}</td></tr>)}</tbody>
+            </table>
+            <p className={css.muted}>{table.note}</p>
+          </>}
+        </section>
+      )}
     </div>
   );
 }

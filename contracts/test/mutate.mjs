@@ -40,6 +40,7 @@ swap('store.mjs', 'return [...s.rows.values()].filter(r => r.publishedVersion)',
 swap('store.mjs', 'if (session.role !== \'staff\') return no(\'S-LOCKED\'', 'if (false) return no(\'S-LOCKED\'', 'locked fields open to clients');
 swap('from-plan.mjs', 'if (ref) placements.push(', 'if (false) placements.push(', 'generator stops deriving "on its place\'s page"');
 swap('from-plan.mjs', 'if (routes.some(rx => rx.test(p.path))', 'if (false', 'generator keeps pages a collection route covers');
+swap('from-plan.mjs', '...(E.search ? { search: E.search } : {}),', '', 'generator drops the money and city words (VE-P4)');
 swap('place.mjs', 'if (f.visibleWhen && !Object.entries', 'if (false && !Object.entries', 'public data ignores visibleWhen (sold price leaks)');
 swap('place.mjs', 'if (!f || f.internal) continue;', 'if (!f) continue;', 'public data shows internal fields');
 swap('validate.mjs', 'img = { ...img, width: rec.width, exifStripped: rec.exifStripped, rightsConfirmed: rec.rightsConfirmed };', '', 'photo facts taken from the row, not the media record');

@@ -47,6 +47,36 @@
   color: var(--ink-muted);
 }
 
+/* Leads beside search (DP-1.10-08): one row per week; on a phone each week is a short block of label and value, no sideways scroll. */
+.weeks {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.weeks th,
+.weeks td {
+  padding: var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-weight: 400;
+}
+
+.weeks thead th {
+  color: var(--ink-muted);
+  font-size: var(--text-md);
+  vertical-align: bottom;
+}
+
+.weeks th:first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.weeks tbody th {
+  font-weight: 600;
+}
+
 @media (max-width: 899px) {
   .page h1,
   .page h2,
@@ -56,5 +86,49 @@
 
   .cards {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 599px) {
+  .weeks thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .weeks tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: end;
+    gap: var(--s-2) var(--s-4);
+    padding: var(--s-3) 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .weeks th,
+  .weeks td {
+    display: contents;
+  }
+
+  .weeks td {
+    text-align: right;
+  }
+
+  .weeks td::before {
+    content: attr(data-label);
+    justify-self: start;
+    color: var(--ink-muted);
+    text-align: left;
+  }
+
+  .weeks tbody th {
+    display: block;
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding: 0;
+    border: 0;
+    text-align: left;
   }
 }

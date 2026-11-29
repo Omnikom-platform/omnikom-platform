@@ -11,6 +11,8 @@ import { FILTERS, type ContractForms, type Filter, type Lead, type LeadEvent, ty
 import type { Contract, Job, JobEvent, LeftOut, SiteState } from './lib/site';
 import type { Member } from './lib/settings';
 import { holdChannel, jobsWanted } from './lib/live';
+import type { MetricRow } from './lib/overview';
+import { TRAP_COUNT_FROM } from './lib/lead-search';
 
 export type Workspace = { id: string; slug: string; name: string };
 export type Role = 'owner' | 'member' | 'staff';
@@ -434,4 +436,20 @@ export type PreviewJob = Job & { left_out: LeftOut[] | null };
 export function usePreviewJob(wsId: string, siteId: string) {
   return useQuery({ queryKey: ['jobs', wsId, 'preview', siteId], enabled: Boolean(siteId), queryFn: async (): Promise<PreviewJob | null> =>
     (must(await supabase.from('publish_jobs').select('id,site_id,requested_by,rows,requested,state,gate_report,error,created_at,finished_at,left_out').eq('site_id', siteId).eq('preview', true).order('created_at', { ascending: false }).limit(1)) as PreviewJob[])[0] ?? null });
+}
+
+export type LeadSearchData = { rows: MetricRow[]; leads: { created_at: string }[]; traps: { minute: string; n: number }[] | null; robotsShown: boolean };
+/** Leads beside search (VE-P4, DP-1.10-08) for the last `weeks` weeks: the workspace's Search Console rows (one a day), the site's lead times,
+ *  and the site's trap-field refusals. Those counts are readable by staff only (RLS, migration 20): for anyone else, and before the count is
+ *  live (TRAP_COUNT_FROM), traps is null (not counted), never an empty list read as 0. */
+export function useLeadSearch(wsId: string, siteId: string, staff: boolean, enabled: boolean, weeks = 8) {
+  return useQuery({ queryKey: ['lead-search', wsId, siteId, staff, weeks], enabled, queryFn: async (): Promise<LeadSearchData> => {
+    const from = new Date(Date.now() - (weeks * 7 + 7) * 86_400_000).toISOString();
+    const [rows, leads, traps] = await Promise.all([
+      supabase.from('metrics_snapshots').select('source,day,data').eq('workspace_id', wsId).eq('source', 'search-console').gte('day', from.slice(0, 10)).order('day', { ascending: false }).limit(weeks * 7 + 7),
+      supabase.from('leads').select('created_at').eq('workspace_id', wsId).eq('site_id', siteId).gte('created_at', from).limit(5000),
+      staff && TRAP_COUNT_FROM ? supabase.from('security_event_counts').select('minute,n').eq('kind', 'refused').eq('code', 'TRAP-FIELD').eq('site_id', siteId).gte('minute', from) : Promise.resolve(null),
+    ]);
+    return { rows: must(rows) as MetricRow[], leads: must(leads) as { created_at: string }[], traps: traps === null ? null : must(traps) as { minute: string; n: number }[], robotsShown: staff };
+  } });
 }

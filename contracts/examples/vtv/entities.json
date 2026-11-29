@@ -14,6 +14,8 @@
     "style": { "type": "text", "max": 60 }, "agentNote": { "type": "richtext" } }
   }
  },
+ "search": { "money": ["homes for sale", "townhomes for sale", "real estate for sale", "homes to buy", "sell my house", "sell house", "selling a home", "home worth", "home valuation", "real estate agent", "realtor"],
+  "cities": ["Dublin", "Elk Grove", "Fremont", "Lathrop", "Livermore", "Manteca", "Milpitas", "Pleasanton", "San Jose", "San Ramon", "Tracy"] },
  "defaultForm": "contact",
  "forms": {
   "contact": { "label": "Contact", "fields": { "name": { "type": "text", "required": true, "max": 120 }, "email": { "type": "email", "required": true }, "phone": { "type": "phone" }, "message": { "type": "text", "max": 2000 } }, "consent": { "notice": "form-consent" } },

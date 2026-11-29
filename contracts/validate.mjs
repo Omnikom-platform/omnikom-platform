@@ -121,6 +121,21 @@ function checkFormFields(out, path, fields, collections) {
 // A form says how its submission sets the lead type: `leadType: "<key>"` (always that type) or `leadTypeFrom: { field, map: { <value>: "<key>" } }`
 // (the value of one of its enum, choice or reference fields picks the type); anything else is "enquiry". The database applies the same rule (migration 23).
 export const CRM_FLAGS = ['needsDate', 'needsWho', 'needsText'];
+// VE-P4: `search: { money: [...], cities: [...] }`, optional. A search query counts as money+city on the Search health page when it holds one
+// money phrase and one city word. Each list: 1 to 60 phrases of 2 to 60 characters, none repeated (case aside).
+function checkSearch(out, s) {
+  if (!s || typeof s !== 'object' || Array.isArray(s)) { err(out, 'C-SEARCH', 'search', 'search must be an object with money and cities'); return; }
+  for (const name of ['money', 'cities']) {
+    const list = s[name], seen = new Set();
+    if (!Array.isArray(list) || !list.length || list.length > 60) { err(out, 'C-SEARCH', `search.${name}`, 'must be a list of 1 to 60 phrases'); continue; }
+    for (const [i, w] of list.entries()) {
+      const k = typeof w === 'string' ? w.trim().toLowerCase() : '';
+      if (k.length < 2 || w.length > 60) err(out, 'C-SEARCH', `search.${name}[${i}]`, 'a phrase is text of 2 to 60 characters');
+      else if (seen.has(k)) err(out, 'C-SEARCH', `search.${name}[${i}]`, `"${w}" is listed twice`);
+      seen.add(k);
+    }
+  }
+}
 const CRM_STAGES = ['new', 'working', 'outcome'];
 const CRM_KEY = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 function checkCrm(out, crm) {
@@ -267,6 +282,7 @@ export function validateContract(contract) {
   }
   checkFormKeysAgree(out, contract.forms);
   if (contract.crm !== undefined) checkCrm(out, contract.crm);
+  if (contract.search !== undefined) checkSearch(out, contract.search);
   for (const [id, f] of Object.entries(contract.forms)) checkFormLeadType(out, `forms.${id}`, f, contract.crm);
 
   // Placements: where each published item goes

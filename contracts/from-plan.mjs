@@ -143,6 +143,7 @@ export function generate({ sitemap, business, existing, entities, planDir }) {
     },
     collections, pageTypes, pages, forms, placements,
     ...(E.crm ? { crm: E.crm } : {}),   // work order 20: the industry's lead type and status lists
+    ...(E.search ? { search: E.search } : {}),   // VE-P4: the money phrases and city words the Search health page counts searches by
     clientWording: E.clientWording || [],
     gateWaivers: E.gateWaivers || [],
     pageSeeds: { ...pageSeeds, ...(E.pageSeo || {}) },

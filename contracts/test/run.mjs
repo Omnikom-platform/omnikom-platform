@@ -47,6 +47,7 @@ const entities = {
       { key: 'closed', label: 'Closed', stage: 'outcome' },
     ],
   },
+  search: { money: ['homes for sale', 'realtor'], cities: ['Alpha', 'Beta'] },
   forms: {
     buyer: { label: 'Buyer', fields: { name: { type: 'text' }, email: { type: 'email' }, topic: { type: 'enum', options: ['buy', 'sell', 'other'] } }, consent: { notice: 'form-consent' },
       leadTypeFrom: { field: 'topic', map: { buy: 'buy', sell: 'sell' } } },
@@ -83,6 +84,7 @@ check('generator: item that references the page\'s place is derived onto it', JS
 check('generator: FAQ feeds derived', GOOD.placements.some(p => p.id === 'derived:faqs>buyer-guide'));
 check('generator: sitemap + schema derived for routed collections', ['listings', 'team', 'posts'].every(c => GOOD.placements.some(p => p.collection === c && p.to.sitemap)) && GOOD.placements.some(p => p.collection === 'listings' && p.to.schema === 'RealEstateListing'));
 check('generator: the entities\' crm lists ride into the contract whole', JSON.stringify(GOOD.crm) === JSON.stringify(entities.crm) && GOOD.forms.buyer.leadTypeFrom.field === 'topic');
+check('generator: the entities\' money and city words ride into the contract whole (VE-P4)', JSON.stringify(GOOD.search) === JSON.stringify(entities.search));
 check('generator: seeds the places the plan names', JSON.stringify(GOOD.seeds.areas) === '["alpha","beta"]');
 // every section below builds on GOOD and the store refuses an invalid contract, so a generator that writes an invalid one ends
 // the run here with its summary (the red check above names it) instead of dying in a later section
@@ -123,6 +125,13 @@ const contractCases = [
   ['C-PAGE-BIND', c => { delete c.pages.find(p => p.type === 'buyer-guide').bind; }],
   ['C-CONSENT', c => { delete c.forms.contact.consent; }],
   ['C-CRM', c => { c.forms.contact.crm = { nope: 'Target Area' }; }],
+  ['C-SEARCH', c => { c.search = 'homes for sale'; }],
+  // whole blocks, not edits of the generated one: a generator that drops the block must fail its own check, not crash the run
+  ['C-SEARCH', c => { c.search = { money: [], cities: ['Alpha'] }; }],
+  ['C-SEARCH', c => { c.search = { money: ['homes for sale'] }; }],
+  ['C-SEARCH', c => { c.search = { money: ['homes for sale'], cities: ['Alpha', ' '] }; }],
+  ['C-SEARCH', c => { c.search = { money: ['homes for sale', 'x'.repeat(61)], cities: ['Alpha'] }; }],
+  ['C-SEARCH', c => { c.search = { money: ['homes for sale', 'Homes For Sale'], cities: ['Alpha'] }; }],
   ['C-FIELD-TYPE', c => { c.forms.contact.fields.budget = { type: 'currency' }; }],
   ['C-FORM-TYPE', c => { c.forms.contact.fields.photo = { type: 'image' }; }],
   ['C-FORM-KEY', c => { c.forms.contact.fields.status = { type: 'text' }; }],
@@ -218,6 +227,9 @@ for (const [code, mutate] of contractCases) {
     && elev8.forms.contact.leadTypeFrom.field === 'leadType' && elev8.forms.contact.leadTypeFrom.map['listing-question'] === 'listing-question' && elev8.forms.contact.leadTypeFrom.map.buyer === 'buy' && elev8.forms.contact.leadTypeFrom.map.seller === 'sell');
   check('examples: every ELEV8 form says how it sets the lead type', Object.values(elev8.forms).every(f => f.leadType || f.leadTypeFrom));
   check('examples: Rainmaker maps its three products and sends the careers form to agent-recruiting', rm.forms.inquiry.leadTypeFrom.map.annuities === 'annuity' && rm.forms['careers-interest'].leadType === 'agent-recruiting');
+  const vtv = ex('vtv');
+  check('examples: VTV validates with its money and city words (VE-P4): her 11 cities, and no money phrase holds a city', validateContract(vtv).length === 0 && vtv.search?.cities.length === 11
+    && vtv.search.money.length > 0 && vtv.search.money.every(m => !vtv.search.cities.some(c => m.toLowerCase().includes(c.toLowerCase()))), JSON.stringify(validateContract(vtv)));
   check('examples: the statuses that need a date are the ones the owner named (call-back, follow-up, appointment-set)', elev8.crm.statuses.filter(s => s.needsDate).map(s => s.key).join() === 'call-back,follow-up,appointment-set');
 }
 

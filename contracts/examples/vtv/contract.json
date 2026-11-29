@@ -916,6 +916,34 @@
    }
   }
  ],
+ "search": {
+  "money": [
+   "homes for sale",
+   "townhomes for sale",
+   "real estate for sale",
+   "homes to buy",
+   "sell my house",
+   "sell house",
+   "selling a home",
+   "home worth",
+   "home valuation",
+   "real estate agent",
+   "realtor"
+  ],
+  "cities": [
+   "Dublin",
+   "Elk Grove",
+   "Fremont",
+   "Lathrop",
+   "Livermore",
+   "Manteca",
+   "Milpitas",
+   "Pleasanton",
+   "San Jose",
+   "San Ramon",
+   "Tracy"
+  ]
+ },
  "clientWording": [],
  "seeds": {
   "areas": [
