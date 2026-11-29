@@ -166,6 +166,14 @@ const MUTANTS = [
   ['nap: two numbers in the phone field publish', `${F}lib/site.mjs`, ".length > 15) nap.push(['phone',", ".length > 99) nap.push(['phone',"],
   ['nap: every industry is held to it', `${F}lib/site.mjs`, 'if (/^real-estate/.test(String(exp.workspace.industry))) {', 'if (true) {'],
   ['nap: the WARN line is not printed', `${F}build.mjs`, '  for (const l of r.warnLines) console.log(l);', ''],
+  // VE-P3 (VE-PL row P3): the RealEstateAgent node, agentNode() and withNode() in factory/lib/render.mjs, three checks in test/run.mjs
+  ['agent (VE-P3): the node is not added to the graph', `${F}lib/render.mjs`, "ld['@graph'].push(org ? { ...node, parentOrganization: { '@id': org['@id'] } } : node);", ''],
+  ['agent (VE-P3): a site of another industry gets the node', `${F}lib/render.mjs`, "if (!/^real-estate/.test(String(base.workspace && base.workspace.industry))) return null;", ''],
+  ['agent (VE-P3): an empty sameAs is written', `${F}lib/render.mjs`, 'if (links.length) node.sameAs = links;', 'node.sameAs = links;'],
+  ['agent (VE-P3): the profile links are not read', `${F}lib/render.mjs`, '.map((x) => x && x.url)', '.map(() => null)'],
+  ['agent (VE-P3): areaServed is left out', `${F}lib/render.mjs`, 'if (served.length) node.areaServed = served;', ''],
+  ['agent (VE-P3): the address is left out', `${F}lib/render.mjs`, '    node.address = addr;\n', ''],
+  ['agent (VE-P3): the node is not linked to the Organization', `${F}lib/render.mjs`, "{ ...node, parentOrganization: { '@id': org['@id'] } }", 'node'],
 ];
 
 // the layout the tests expect next to the factory: contracts/ (code only), sites/test-demo-a/, factory/ (no briefs, no worker)

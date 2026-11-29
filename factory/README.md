@@ -56,7 +56,10 @@ required-wording.json optional [{ text, reason }]: lines the law or the brokerag
 ```
 `shell.mjs` writes the whole document: `<head>` with `<title>`, meta description, canonical, `og:url`, `hreflang`, ONE JSON-LD
 `@graph` holding Organization, WebSite and WebPage (the WebPage `@id` is `<canonical>#webpage`); the header; `<main>` around
-`main`; the footer with the "powered by Omnikom" line (DECISIONS 31). A partial may use a `.html` template with the ported Mustache
+`main`; the footer with the "powered by Omnikom" line (DECISIONS 31). For a real-estate site (workspace industry `real-estate*`) the factory, not the
+design, adds one RealEstateAgent node to that `@graph` (`agentNode()` in `lib/render.mjs`, VE-P3): name, telephone, PostalAddress from the
+business details, areaServed = the names of the rows the built pages are bound to, sameAs = the `socials` URLs (no key when there are none),
+linked to the Organization by `parentOrganization` `@id`. A partial may use a `.html` template with the ported Mustache
 subset (`lib/template.mjs`, ported from the ELEV8 build); the module decides; `{{{x}}}` is refused in a design (E18).
 
 What a module is given:

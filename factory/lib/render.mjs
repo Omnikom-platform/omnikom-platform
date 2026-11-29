@@ -1,7 +1,7 @@
 // One page of a site as markup (03-FRONTEND A3 step 4), moved here from lib/site.mjs: the build and the dashboard's instant frame (book row B15,
 // apps/dashboard/src/lib/frame-render.ts, in a browser worker) run this same code. No file, network or process use: every input is passed in.
 import { planSite, resolveFeed, entryOf } from './plan.mjs';
-import { raw, markup } from './html.mjs';
+import { raw, markup, jsonScript } from './html.mjs';
 import { referenceOptions } from './fields.mjs';
 import { publicData } from '../../contracts/place.mjs';
 import { mergeCore } from '../../contracts/validate.mjs';
@@ -14,10 +14,48 @@ export function baseOf({ contract, rows, plan, settingsRow, used, site, workspac
   const nav = plan.built.map((b) => ({ path: b.path, type: b.type, title: b.row.data.title }));
   return { site, workspace, settings: publicData(contract, 'settings', settingsRow.data), origin, built_at: builtAt, preview, media, nav, notices, assets };
 }
+/** VE-P3 (VE-PL row P3): the RealEstateAgent node of a real-estate site, built by the factory from the business details (name, telephone, PostalAddress),
+ * the names of the rows the built pages are bound to (areaServed) and the client's profile links (sameAs, left out when there are none); null for
+ * another industry. RealEstateAgent is a LocalBusiness, so an Organization; it is linked to the design's Organization node by @id. */
+export function agentNode({ contract, rows, plan, base }) {
+  if (!/^real-estate/.test(String(base.workspace && base.workspace.industry))) return null;
+  const s = base.settings || {}, cols = mergeCore(contract), node = { '@type': 'RealEstateAgent', '@id': `${base.origin}/#realestateagent`, name: s.businessName, url: `${base.origin}/` };
+  if (s.phone) node.telephone = s.phone;
+  if (s.address) {
+    const a = s.address, addr = { '@type': 'PostalAddress' };
+    for (const [k, v] of [['streetAddress', a.street], ['addressLocality', a.city], ['addressRegion', a.region], ['postalCode', a.postalCode], ['addressCountry', a.country]]) if (v) addr[k] = v;
+    node.address = addr;
+  }
+  const served = [];
+  for (const b of plan.built) {
+    if (!b.bind) continue;
+    const coll = contract.pageTypes[b.type].bind, br = rows.find((r) => r.collection === coll && r.data.slug === b.bind);
+    const name = br && br.data[(cols[coll] || {}).titleField || 'name'];
+    if (name && !served.includes(name)) served.push(name);
+  }
+  if (served.length) node.areaServed = served;
+  const links = [...new Set((Array.isArray(s.socials) ? s.socials : []).map((x) => x && x.url).filter(Boolean))];
+  if (links.length) node.sameAs = links;
+  return node;
+}
+const LD = /(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/;
+/** The shell's markup with the node added to its JSON-LD @graph (linked to the graph's Organization); unchanged when there is no node or no graph. */
+function withNode(markupText, node) {
+  if (!node) return markupText;
+  const m = markupText.match(LD);
+  if (!m) return markupText;
+  let ld;
+  try { ld = JSON.parse(m[2]); } catch { return markupText; }
+  if (!Array.isArray(ld['@graph'])) return markupText;
+  const org = ld['@graph'].find((n) => n['@type'] === 'Organization' && n['@id']);
+  ld['@graph'].push(org ? { ...node, parentOrganization: { '@id': org['@id'] } } : node);
+  return markupText.replace(LD, (all, open, body, close) => `${open}\n${jsonScript(ld).value}\n${close}`);
+}
 /** The pages of the rows only(id) accepts (all, for the build); mark(sectionId, markup) may change a section's markup (the frame outlines a changed one). */
 export async function renderPages({ contract, rows, plan, design, base, used, only = () => true, mark = (id, s) => s }) {
   const cols = mergeCore(contract), byId = new Map(rows.map((r) => [r.id, r])), pages = [];
-  const wrap = (page, main) => markup(design.shell({ page, main, ctx: { ...base, page, path: page.path } }), 'shell.mjs');
+  const agent = agentNode({ contract, rows, plan, base });
+  const wrap = (page, main) => withNode(markup(design.shell({ page, main, ctx: { ...base, page, path: page.path } }), 'shell.mjs'), agent);
   for (const b of plan.built) {
     if (!only(b.row.id)) continue;
     const d = b.row.data, t = contract.pageTypes[b.type];

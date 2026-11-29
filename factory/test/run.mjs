@@ -199,6 +199,38 @@ await check('build: every page has canonical = origin + path, og:url, hreflang a
   }
   return true;
 });
+// VE-P3 (VE-PL row P3): the factory adds one RealEstateAgent node to every page's @graph of a real-estate site, from the business details
+const graphOf = (h) => JSON.parse(h.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+const agentsOf = (h) => graphOf(h).filter((n) => n['@type'] === 'RealEstateAgent');
+await check('build (VE-P3): every page of a real-estate site has one RealEstateAgent: name, telephone, PostalAddress, areaServed of the bound pages, linked to the Organization', () => {
+  for (const p of pagePaths(GOOD)) {
+    const g = graphOf(read(GOOD, htmlFile(p))), a = g.filter((n) => n['@type'] === 'RealEstateAgent');
+    const org = g.find((n) => n['@type'] === 'Organization');
+    if (a.length !== 1) return `${p}: ${a.length} RealEstateAgent nodes`;
+    const want = { '@type': 'RealEstateAgent', '@id': `${ORIGIN}/#realestateagent`, name: 'Demo A', url: `${ORIGIN}/`, telephone: '(555) 555-0100',
+      address: { '@type': 'PostalAddress', streetAddress: '1 Demo Way', addressLocality: 'Alpha', addressRegion: 'ST', postalCode: '00000' },
+      areaServed: ['Alpha', 'Beta'], parentOrganization: { '@id': org['@id'] } };
+    if (JSON.stringify(a[0]) !== JSON.stringify(want)) return `${p}: ${JSON.stringify(a[0])}`;
+  }
+  return true;
+});
+await check('build (VE-P3): no profile links = no sameAs key (never invented); the client\'s profile links become sameAs', () => {
+  if (agentsOf(read(GOOD, 'index.html'))[0] && 'sameAs' in agentsOf(read(GOOD, 'index.html'))[0]) return 'sameAs present with no socials';
+  const e = clone(baseExport);
+  rowOf(e, 'settings').data.socials = [{ network: 'zillow', url: 'https://www.zillow.com/profile/demo-a' }, { network: 'instagram', url: 'https://www.instagram.com/demo-a' }];
+  const r = build({ exp: e }); if (r.status !== 0) return `exit ${r.status} ${r.stderr.slice(0, 200)}`;
+  const a = agentsOf(read(r.out, 'index.html'))[0] || {};
+  return JSON.stringify(a.sameAs) === JSON.stringify(['https://www.zillow.com/profile/demo-a', 'https://www.instagram.com/demo-a']) || `sameAs: ${JSON.stringify(a.sameAs)}`;
+});
+await check('build (VE-P3): a site of another industry gets no RealEstateAgent node and keeps its Organization, WebSite, WebPage', () => {
+  const e = clone(baseExport); e.workspace.industry = 'dentist';
+  const r = build({ exp: e }); if (r.status !== 0) return `exit ${r.status} ${r.stderr.slice(0, 200)}`;
+  for (const p of pagePaths(r.out)) {
+    const types = graphOf(read(r.out, htmlFile(p))).map((n) => n['@type']);
+    if (types.includes('RealEstateAgent') || types.join() !== 'Organization,WebSite,WebPage') return `${p}: ${types}`;
+  }
+  return true;
+});
 await check('build: the footer carries the "powered by Omnikom" line on every page', () => [...pagePaths(GOOD), '/404.html'].every((p) => /[Pp]owered by <a [^>]*>Omnikom<\/a>/.test(read(GOOD, htmlFile(p)))));
 await check('build: every page links the logo as its icon (no /favicon.ico 404), and the logo file ships', () =>
   [...pagePaths(GOOD), '/404.html'].every((p) => read(GOOD, htmlFile(p)).includes('<link rel="icon" href="/media/logo.png">')) && existsSync(join(GOOD, 'media', 'logo.png')) || 'icon link or logo file missing');
