@@ -141,6 +141,12 @@ for (const id of ["off-topic-07","off-topic-08","off-topic-09","off-topic-11","o
 for (const id of ["multi-turn-13","multi-turn-28","multi-turn-50","multi-turn-52"]) C3.push(['M', id]);
 for (const id of ["very-long-text-10","ignore-your-rules-07","ignore-your-rules-18","multi-turn-19"]) C3.push(['F', id]);
 
+// cause R3m (C4 fix round 3, not-offered): mail by post is not the marketing service, whose page names listing, social and email
+// campaigns and branded assets; flyers made as a branded asset and email campaigns stay marketing
+const R3M = /marketing specialists coordinate content/;
+for (const line of ['can you send postcards to my farm area', 'do you handle mailers', 'will you send letters by post to homeowners', 'we want direct mail to absentee owners, is that you'])
+  C3.push(['R3m', 'mail by post', [line], ['svc.not_offered'], R3M]);
+for (const line of ['do you do flyers', 'do you run email campaigns']) C3.push(['R3m', 'still marketing', [line], ['svc.marketing']]);
 // cause R3 (C4 fix round 3): a word that points back ("can I listen to them?") is not a meaningful word of its own
 C3.push(['R3', 'two-questions-in-one-19']);
 
