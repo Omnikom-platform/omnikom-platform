@@ -261,8 +261,8 @@ export const C3 = {
   // [intent, the variant text now, the variant text after, source]
   texts: [
     ['trust.privacy_chat', "This chat runs in your browser, and what you type here isn't sent to anyone. The team only gets your details if you submit the Get Started form.",
-      "This chat is answered in your browser, and what you type is not saved in full. When a chat ends, your browser sends us a short chat report: counts and the questions I could not answer, with contact details removed. No report is sent when your browser has Global Privacy Control on. The team gets your details only if you send the Get Started form.",
-      'cause I: with the session report on (meta.report true) "isn\'t sent to anyone" is false. Exactly the four points CHATBOT_hive gave (WEBSITES 14:36, 2026-11-28), from docs/advisor/r3/HANDOVER-omnikom-io-report.md (the privacy paragraph). The live /privacy page still says "not sent to us or to anyone else"; WEBSITES is changing it, so here the live site is the wrong side'],
+      "The chat runs in your browser, and the conversation is not saved. Nothing about it is sent to us. Our team only gets your details if you fill in the Get Started form.",
+      'the chat report is OFF in production (WEBSITES 2026-11-29 02:04), so this is the text that is true while it is off, in the coordinator\'s words. When the report turns on, the report sentence (docs/advisor/r3/HANDOVER-omnikom-io-report.md, the privacy paragraph) comes back in that same change'],
     ['trust.founder', "I don't have verified details about the founders to share here. The team can tell you directly at hello@omnikom.io.",
       "Omnikom's founder and CEO is Ahmed (Dave) Hany Abdelrahman. You can read about him on the [Founder](/founder) page.",
       'cause I (service-buyer-42, two-questions-in-one-28): https://omnikom.io/founder, read 2026-11-28: "Ahmed (Dave) Hany Abdelrahman", "Founder & CEO of Omnikom"; the live site is right'],

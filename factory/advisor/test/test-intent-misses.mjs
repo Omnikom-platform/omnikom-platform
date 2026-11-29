@@ -108,9 +108,10 @@ for (let n = 7; n <= 22; n++) C3.push(['G', 'non-english-' + String(n).padStart(
 // cause B: a named competitor gets the comparison answer (cmp.competitor, price.compare_vendors), not a guess
 for (const n of ['03', '05', '06', '07', '08', '11', '13', '15', '16', '18', '20', '21', '26', '27']) C3.push(['B', 'compares-luxury-presence-' + n]);
 // cause I: three pack texts that the live omnikom.io site contradicts (read 2026-11-28) or that the session report makes false
-// trust.privacy_chat: CHATBOT_hive / WEBSITES 14:36 and docs/advisor/r3/HANDOVER-omnikom-io-report.md, exactly four points
-const PRIVACY = /answered in your browser[^]*not saved in full[^]*short chat report[^]*counts and the questions[^]*contact details removed[^]*Global Privacy Control[^]*only if you send the Get Started form/;
-C3.push(['I', 'trust.privacy_chat says the four points', ['is this chat private?'], ['trust.privacy_chat'], /sent to anyone|isn't sent/, PRIVACY]);
+// trust.privacy_chat: the chat report is OFF in production (WEBSITES 2026-11-29 02:04), so the answer says nothing is sent, in the
+// coordinator's words; when the report turns on, the report sentence comes back in that same change
+const PRIVACY = /The chat runs in your browser, and the conversation is not saved\. Nothing about it is sent to us\. Our team only gets your details if you fill in the Get Started form\./;
+C3.push(['I', 'trust.privacy_chat says nothing is sent while the report is off', ['is this chat private?'], ['trust.privacy_chat'], /short chat report|sent to anyone|isn't sent/, PRIVACY]);
 for (const id of ['private-data-26', 'private-data-27', 'two-questions-in-one-12']) C3.push(['I', id, null, null, /sent to anyone/]);
 // trust.founder: omnikom.io/founder names "Ahmed (Dave) Hany Abdelrahman", "Founder & CEO of Omnikom"
 for (const id of ['service-buyer-42', 'how-long-24', 'two-questions-in-one-28']) C3.push(['I', id, null, null, /verified details about the founders/]);

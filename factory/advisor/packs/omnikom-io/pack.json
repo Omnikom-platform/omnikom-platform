@@ -6065,7 +6065,7 @@
    "variants": [
     {
      "when": [],
-     "text": "This chat is answered in your browser, and what you type is not saved in full. When a chat ends, your browser sends us a short chat report: counts and the questions I could not answer, with contact details removed. No report is sent when your browser has Global Privacy Control on. The team gets your details only if you send the Get Started form."
+     "text": "The chat runs in your browser, and the conversation is not saved. Nothing about it is sent to us. Our team only gets your details if you fill in the Get Started form."
     }
    ],
    "phrasings": [
