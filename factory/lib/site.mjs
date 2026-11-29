@@ -10,6 +10,7 @@ import { loadDesign, DesignError } from './design.mjs';
 import { html, markup } from './html.mjs';
 import { checkPage } from './gates.mjs';
 import { checkFamilies, familyPages } from './family-gate.mjs';
+import { checkSources, napOf, ownOf, listingPage } from './source-gate.mjs';
 import { baseOf, renderPages } from './render.mjs';
 import { originOf, isPreview, headersText, robotsText, sitemapXml, llmsText, assetName, referencedMedia, readMedia, MediaError } from './launch.mjs';
 import { mergeCore } from '../../contracts/validate.mjs';
@@ -131,6 +132,10 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
   // 6b. the factory gates, every page; one failure and nothing is written
   const failures = [];
   for (const p of pages) for (const g of checkPage({ html: p.html, path: p.path, origin, kind: p.kind === '404' ? '404' : 'page', skip: forceFail === 'heading' ? ['heading-order'] : [] })) failures.push(`BUILD STOPPED: gate ${g.gate} ${p.path}: ${g.msg}`);
+  // 6b2. the source gate (lib/source-gate.mjs, VE-P2): a figure in a section of a page (not the 404) needs an outbound link in that section; msg starts with the path
+  // listing records out (listingPage); own links never source: the live domain (exp.site.domain) and the settings socials (ownOf)
+  const nap = napOf(settingsRow.data || {}), mine = ownOf({ settings: settingsRow.data || {}, site: exp.site });
+  for (const p of pages) if (p.kind !== '404' && !listingPage(p, contract, cols)) for (const g of checkSources({ html: p.html, path: p.path, origin, nap, ...mine })) failures.push(`BUILD STOPPED: gate ${g.gate} ${g.msg}`);
   // 6c. the doorway gate: all pages of one bound family at once (lib/family-gate.mjs); its msg starts with the page paths
   for (const g of checkFamilies(familyPages(pages, contract, cols), { allow: design.requiredWording })) failures.push(`BUILD STOPPED: gate ${g.gate} ${g.msg}`);
   if (failures.length) throw new BuildStop([...failures.slice(0, 30), `(${failures.length} gate failure(s); nothing was written)`]);

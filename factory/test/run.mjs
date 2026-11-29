@@ -24,7 +24,7 @@ async function check(name, fn) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + detail}`);
 }
 
-let H, FL, T, X, G, FG, L, V, PL, AUDIT, SEED, MAKE_CONTRACT, MAKE_EXPORT;
+let H, FL, T, X, G, FG, SG, L, V, PL, AUDIT, SEED, MAKE_CONTRACT, MAKE_EXPORT;
 try {
   H = await load(FACTORY, 'lib/html.mjs');
   FL = await load(FACTORY, 'lib/fields.mjs');
@@ -32,6 +32,7 @@ try {
   X = await load(FACTORY, 'lib/export.mjs');
   G = await load(FACTORY, 'lib/gates.mjs');
   FG = await load(FACTORY, 'lib/family-gate.mjs');
+  SG = await load(FACTORY, 'lib/source-gate.mjs');
   PL = await load(FACTORY, 'lib/plan.mjs');
   L = await load(FACTORY, 'lib/launch.mjs');
   MAKE_CONTRACT = await load(SITE, 'make-contract.mjs');
@@ -544,6 +545,118 @@ await check('doorway gate: a required-wording entry with no reason, or an empty 
   return (good(r1) && good(r2)) || `exit ${r1.status} ${String(r1.stderr).slice(0, 200)} | exit ${r2.status} ${String(r2.stderr).slice(0, 200)}`;
 });
 
+// ---------- 6b2. the source gate: every figure carries an outbound source link in its own section (VE-P2, VE-PL row P2) ----------
+// the audit (row A8) found 31 of 33 blog posts with numbers and no outbound link; a section is a <section> element, else the run from one <h2> to the next
+const SRC_ORIGIN = 'https://preview.test-site-demo-a.pages.dev';
+const FIG = 'Prices rose 12% in Tracy last year according to the county.';
+const srcPage = (body) => `<header><a href="https://elsewhere.example.org/">a link outside main</a></header><main><h1>Market notes</h1>${body}</main>`;
+const srcGates = (body, nap = []) => SG.checkSources({ html: srcPage(body), path: '/blog/market/', origin: SRC_ORIGIN, nap });
+await check('source gate: its gate name is source-link', () => JSON.stringify(SG.SOURCE_GATES) === '["source-link"]' || JSON.stringify(SG.SOURCE_GATES));
+await check('source gate: (a) a section with a figure and no outbound link fails; the message names the path, the heading, the count and the sentence', () => {
+  const g = srcGates(`<h2>Tracy prices</h2><p>${FIG}</p>`);
+  return (g.length === 1 && g[0].gate === 'source-link' && g[0].msg === `/blog/market/: section "Tracy prices" has 1 figure(s) and no source link (an outbound link in the same section): "${FIG}"`) || JSON.stringify(g);
+});
+await check('source gate: (a) a <section> element with no <h2> is named "(top)" and the sentence is cut to 80 characters', () => {
+  const long = 'Prices rose 12% in Tracy last year according to the county, and the rise held through every single month of it.';
+  const g = srcGates(`<section class="hero"><p>${long}</p></section>`);
+  return (g.length === 1 && g[0].msg.includes('section "(top)" has 1 figure(s)') && g[0].msg.endsWith(`"${long.slice(0, 80)}"`)) || JSON.stringify(g);
+});
+await check('source gate: (b) the same section with an outbound link in it passes', () => {
+  const g = srcGates(`<h2>Tracy prices</h2><p>${FIG} <a href="https://county.example.gov/report">County report</a></p>`);
+  return g.length === 0 || JSON.stringify(g);
+});
+await check('source gate: (c) an outbound link in another section (or outside <main>) does not count', () => {
+  const byH2 = srcGates(`<h2>Tracy prices</h2><p>${FIG}</p><h2>Sources</h2><p><a href="https://county.example.gov/report">County report</a></p>`);
+  const bySection = srcGates(`<section><h2>Tracy prices</h2><p>${FIG}</p></section><section><h2>Sources</h2><p><a href="https://county.example.gov/report">County report</a></p></section>`);
+  return (byH2.length === 1 && byH2[0].msg.includes('section "Tracy prices"') && bySection.length === 1 && bySection[0].msg.includes('section "Tracy prices"')) || JSON.stringify({ byH2, bySection });
+});
+await check('source gate: (d) a phone, the site\'s address, an <address>, a year alone, a date, a time and a list ordinal are not figures', () => {
+  const nap = SG.napOf({ phone: '(555) 555-0100', address: { street: '1 Demo Way', city: 'Alpha', region: 'ST', postalCode: '00000' } });
+  const napLine = '<p>Visit our office at 1 Demo Way, Alpha, ST 00000 on any weekday.</p>';
+  const g = srcGates(`<h2>About us</h2><p>Call us any day at (555) 555-0100 to book a showing.</p>${napLine}<address>12 Elm Street, Tracy, CA 95376 is where we meet each client</address>
+<p>We opened our first office in this town in 2009 with a few agents.</p><p>The open house is on March 3, 2025 at the old mill.</p><p>The next open house starts at 10:30 am on the square.</p>
+<ol><li>1. Walk the street at night before you make any offer.</li><li>2) Ask the neighbours about the noise on the weekend.</li></ol>`, nap);
+  const noNap = srcGates(`<h2>About us</h2>${napLine}`);
+  return (g.length === 0 && noNap.length === 1) || JSON.stringify({ g, noNap });
+});
+await check('source gate: (e) a link to the site\'s own pages (relative or absolute), tel: and mailto: are not sources', () => {
+  const g = srcGates(`<h2>Tracy prices</h2><p>${FIG} <a href="/market-report/">our report</a> <a href="${SRC_ORIGIN}/blog/">our blog</a> <a href="tel:5555550100">call</a> <a href="mailto:info@example.com">mail</a></p>`);
+  return (g.length === 1 && g[0].msg.includes('section "Tracy prices"')) || JSON.stringify(g);
+});
+// review of VE-P2: a time needs a word end ("40 amazing deals" is a claim, not "40 am"); a phone with a country code is a phone
+await check('source gate: (d2) a number before a word that starts with am or pm is still a figure', () => {
+  const g = srcGates('<h2>Our year</h2><p>Our team closed 40 amazing deals in the county last spring.</p><h2>Plans</h2><p>We plan 12 pmi free loans for buyers in the county.</p>');
+  return (g.length === 2 && g[0].msg.includes('section "Our year"') && g[1].msg.includes('section "Plans"')) || JSON.stringify(g);
+});
+await check('source gate: (d3) a phone written with the country code (+1 (555) 555-0100, 1-555-555-0100, +1 555 555 0100) is not a figure', () => {
+  const g = srcGates('<h2>Call us</h2><p>Call our office at +1 (555) 555-0100 for a free valuation.</p><p>Or call the desk at 1-555-555-0100 on any weekday.</p><p>Our team line is +1 555 555 0100 for any buyer.</p>');
+  return g.length === 0 || JSON.stringify(g);
+});
+await check('source gate: (f) the build runs it: a home page intro with one uncited figure = exit 1, "BUILD STOPPED: gate source-link /: section ...", nothing written', () => {
+  const exp = clone(baseExport);
+  rowOf(exp, 'pages', (d) => d.path === '/').data.sections.intro.body = FIG;
+  const r = build({ exp });
+  return (r.status === 1 && r.stderr.includes('BUILD STOPPED: gate source-link /: section "About Demo A" has 1 figure(s) and no source link') && /gate failure\(s\); nothing was written/.test(r.stderr) && emptyOrMissing(r.out)) || `exit ${r.status} ${String(r.stderr).slice(0, 400)}`;
+});
+// fix 1 of VE-P2 (head ruling on review FOUND 4 and 5): listing records are out of scope; a year, a date, hours and a short phone are read narrowly; own links never source
+const LCOLS = { listings: { schemaType: 'RealEstateListing' }, areas: { schemaType: 'Place' }, posts: { schemaType: 'BlogPosting' }, testimonials: { schemaType: 'Review' } };
+const HEAD90 = { heading: { type: 'text', required: true, max: 90 } };
+const LCONTRACT = { pageTypes: { 'listings-index': { sections: [{ id: 'intro', kind: 'fields', fields: HEAD90 }, { id: 'for-sale', kind: 'feed', accepts: 'listings' }, { id: 'sold', kind: 'feed', accepts: 'listings' }] },
+  'home-a': { sections: [{ id: 'hero', kind: 'fields', fields: { ...HEAD90, lead: { type: 'text', max: 300 } } }, { id: 'feed', kind: 'feed', accepts: 'listings' }] },
+  home: { sections: [{ id: 'intro', kind: 'fields' }, { id: 'l', kind: 'feed', accepts: 'listings' }, { id: 'a', kind: 'feed', accepts: 'areas' }] },
+  neighborhood: { bind: 'areas', sections: [{ id: 'intro', kind: 'fields' }, { id: 'l', kind: 'feed', accepts: 'listings' }] }, about: { sections: [{ id: 'bio', kind: 'fields' }] } } };
+const LISTED = 'This 3 bed, 2 bath home is listed at $450,000.';
+await check('source gate: (g) LISTING_TYPES names the records of a thing for sale or rent', () => JSON.stringify(SG.LISTING_TYPES) === JSON.stringify(['RealEstateListing', 'Product', 'Offer', 'Vehicle', 'Car', 'Accommodation', 'Residence', 'House', 'SingleFamilyResidence', 'Apartment']) || JSON.stringify(SG.LISTING_TYPES));
+await check('source gate: (g) a listing item page and a listing list page are skipped; an areas (Place) item page, a post, the home (also one whose only feed is listings) and a bound area page stay gated', () => {
+  const gated = (p) => (SG.listingPage(p, LCONTRACT, LCOLS) ? [] : srcGates('<h2>About this home</h2><p>' + LISTED + '</p>'));
+  const r = { listing: gated({ kind: 'item', collection: 'listings' }), list: gated({ kind: 'page', type: 'listings-index' }), area: gated({ kind: 'item', collection: 'areas' }),
+    post: gated({ kind: 'item', collection: 'posts' }), home: gated({ kind: 'page', type: 'home' }), homeA: gated({ kind: 'page', type: 'home-a' }), hood: gated({ kind: 'page', type: 'neighborhood' }), about: gated({ kind: 'page', type: 'about' }) };
+  return (r.listing.length === 0 && r.list.length === 0 && r.area.length === 1 && r.post.length === 1 && r.home.length === 1 && r.homeA.length === 1 && r.hood.length === 1 && r.about.length === 1) || JSON.stringify(Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v.length])));
+});
+await check('source gate: (g) through the build: a listing description with "3 bed, 2 bath ... $450,000" builds (exit 0)', () => {
+  const exp = clone(baseExport);
+  rowOf(exp, 'listings', (d) => d.slug === '12-alpha-lane').data.description = LISTED;
+  const r = build({ exp });
+  return r.status === 0 || 'exit ' + r.status + ' ' + String(r.stderr).slice(0, 400);
+});
+await check('source gate: (h) a 19xx/20xx number is a year only after in, since, by, from, until, of, a month or the copyright sign, or as 2019-2024 or (2024)', () => {
+  const figs = ['We have sold 2000 homes across the county since we opened.', 'The average home here is 1950 square feet in size.'];
+  const years = ['We opened our first office in 2009 with a few agents.', 'Our team has served buyers here since 1998 without a break.', 'Every page on this site is © 2024 by the agency.',
+    'The team topped the county sales list 2019-2024 in a row.', 'The county housing report (2024) is the latest one out.', 'Our second office opened in March 2021 near the mill.', 'The new rules apply from 2025 to every agent here.'];
+  const bad = [...figs.filter((s) => !SG.isFigure(s)), ...years.filter((s) => SG.isFigure(s))];
+  return bad.length === 0 || JSON.stringify(bad);
+});
+await check('source gate: (i) month + number is a date only for 1-31 not followed by a plural word or a unit', () => {
+  const figs = ['In March 25 homes sold in Tracy, a record for the county.', 'By June 40 agents had joined the county board this year.', 'In May 12 sq ft of storage was added to each unit here.'];
+  const dates = ['On March 25 we opened our second office in Tracy.', 'The open house is on May 3 at the old mill.', 'Our office closed on June 30 was a quiet day for us.'];
+  const bad = [...figs.filter((s) => !SG.isFigure(s)), ...dates.filter((s) => SG.isFigure(s))];
+  return bad.length === 0 || JSON.stringify(bad);
+});
+await check('source gate: (j) a link to the own domain under any subdomain (www included) or to the business\'s own profiles is not a source; a county or government link is', () => {
+  const one = (origin, href, extra = {}) => SG.checkSources({ html: srcPage('<h2>Tracy prices</h2><p>' + FIG + ' <a href="' + href + '">link</a></p>'), path: '/blog/market/', origin, ...extra }).length;
+  const r = { www: one('https://demo-a.example', 'https://www.demo-a.example/blog/'), apex: one('https://www.demo-a.example', 'https://demo-a.example/about/'),
+    sub: one('https://demo-a.example', 'https://blog.demo-a.example/'), domain: one(SRC_ORIGIN, 'https://www.demo-a.example/', { domains: ['demo-a.example'] }),
+    profile: one(SRC_ORIGIN, 'https://www.zillow.com/profile/demo-a/reviews', { profiles: ['https://www.zillow.com/profile/demo-a'] }),
+    otherProfile: one(SRC_ORIGIN, 'https://www.zillow.com/research/data/', { profiles: ['https://www.zillow.com/profile/demo-a'] }),
+    county: one('https://demo-a.example', 'https://www.sjgov.org/assessor'), gov: one('https://demo-a.example', 'https://www.census.gov/quickfacts/tracycitycalifornia'),
+    lookalike: one('https://demo-a.example', 'https://notdemo-a.example/') };
+  return (r.www === 1 && r.apex === 1 && r.sub === 1 && r.domain === 1 && r.profile === 1 && r.otherProfile === 0 && r.county === 0 && r.gov === 0 && r.lookalike === 0) || JSON.stringify(r);
+});
+await check('source gate: (j) through the build: a link to the client\'s own profile (settings socials) is not a source', () => {
+  const exp = clone(baseExport);
+  rowOf(exp, 'pages', (d) => d.path === '/').data.sections.intro.body = '<p>' + FIG + ' <a href="https://www.zillow.com/profile/demo-a">our reviews</a></p>';
+  rowOf(exp, 'settings').data.socials = [{ network: 'zillow', url: 'https://www.zillow.com/profile/demo-a' }];
+  const r = build({ exp });
+  return (r.status === 1 && r.stderr.includes('BUILD STOPPED: gate source-link /: section "About Demo A" has 1 figure(s)')) || 'exit ' + r.status + ' ' + String(r.stderr).slice(0, 400);
+});
+await check('source gate: (k) opening hours (9 to 5, 9am-5pm, Mon-Fri 9-5) and a 7-digit local phone are not figures; a range of a quantity still is', () => {
+  const not = ['Our office is open 9 to 5 on every weekday.', 'The front desk is staffed 9am-5pm for walk in visits.', 'Showings run Mon-Fri 9-5 at the Tracy office.',
+    'The open house runs from 10 to 2 on Saturday at the mill.', 'Call our office at 555-0100 for a free valuation today.'];
+  const figs = ['Prices rose 3 to 5 percent in Tracy this spring.', 'Homes here run 400-1200 square feet in size.', 'We sold 400-1200 homes in the county over time.'];
+  const bad = [...figs.filter((s) => !SG.isFigure(s)), ...not.filter((s) => SG.isFigure(s))];
+  return bad.length === 0 || JSON.stringify(bad);
+});
+
 // ---------- 6c. tenant rich text and the design gate (E18, audit H2-13) ----------
 // the home row's sections.intro.body carries each input; the strings are copied from contracts/test/run.mjs
 const RICH_OK = '<h2>A</h2><p>Plain &amp; <strong>bold</strong>, <em>stress</em>, 3 > 2: <a href="https://example.com/a?b=1&amp;c=2">web</a> <a href="http://example.com/">old</a> <a href="mailto:x@example.com">mail</a> <a href="tel:+1 (555) 010-0000">call</a> <a href="/contact/">here</a> <a class="ul" href="../one-two/">up</a> <a class="ul" href="../../one/two-three/">up two</a>. <span class="ph">blank to fill</span> <span class="prov">from the old site</span></p><h3>B</h3><ul><li>one</li></ul><ol><li>two</li></ol>';
@@ -560,7 +673,8 @@ await check('rich text: a script, an event attribute, a javascript: link, a styl
   return true;
 });
 await check('rich text: the entity-encoded forms and a look-alike of < print as text in one paragraph; no tag in <main> is theirs', () => {
-  const r = build({ exp: homeBody(ENCODED.join(' ')) }); const h = r.status === 0 ? read(r.out, 'index.html') : '';
+  // VE-P2: the strings hold a digit (alert(1)), so the source gate wants an outbound link in the same section: the body carries one after the paragraph
+  const r = build({ exp: homeBody(`<p>${ENCODED.join(' ')}</p><p><a href="https://example.com/">Source</a></p>`) }); const h = r.status === 0 ? read(r.out, 'index.html') : '';
   const main = (h.match(/<main\b[^>]*>([\s\S]*)<\/main>/) || [])[1] || '';
   return (main.includes(`<p>${ENCODED.join(' ')}</p>`) && !(main.match(/<[^>]*>/g) || []).some((t) => /^<(script|img|style)\b|\son[a-z]+=|javascript:|style=/i.test(t))) || `exit ${r.status} ${r.stderr.slice(0, 200)} ${main.slice(0, 300)}`;
 });
