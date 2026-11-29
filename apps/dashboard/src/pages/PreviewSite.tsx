@@ -5,6 +5,7 @@ import { usePreviewJob, type Site } from '../data';
 import { CallFailed } from '../lib/problems';
 import { clock, draftLink, failureLines, leftOutLine, RUNNING, type LeftOut } from '../lib/site';
 import { t } from '../plan';
+import css from './Site.module.css';
 import { useSiteValue } from '../site-context';
 import { useWorkspaceValue } from '../workspace-context';
 
@@ -19,8 +20,9 @@ export function PreviewSite({ site }: { site: Site }) {
     catch (e) { setNotice(e instanceof CallFailed ? e.problem.message : String(e)); if (e instanceof CallFailed) setRefused(e.problem.fields.flatMap(f => (f.row ? [{ row: f.row, path: f.path }] : []))); }
   };
   return (
-    <div data-plan="DP-1.4c-09">
+    <div data-plan="DP-1.4c-09" className={css.preview}>
       <button type="button" disabled={busy} onClick={() => void start()}>Preview site</button>
+      <div data-part="preview-note" className={css.previewNote}>
       <p role="status">
         {busy ? t('DP-1.4c-09', 'Building the preview: every saved change that is ready, nothing goes live.')
           : job?.state === 'done' ? <>{t('DP-1.4c-09', 'Preview from')} {clock(job.finished_at ?? job.created_at)}. {link ? <a href={link} target="_blank" rel="noopener">Open the preview</a> : t('DP-1.4c-09', 'Its link has run out: press Preview site again.')}</>
@@ -28,6 +30,7 @@ export function PreviewSite({ site }: { site: Site }) {
       </p>
       {notice && <p role="alert">{notice}</p>}
       {left.length > 0 && <><p>{t('DP-1.4c-09', 'Not in the preview:')}</p><ul>{left.map((x, i) => <li key={i}>{leftOutLine(contract, rows.find(r => r.id === x.row), x.path)}</li>)}</ul></>}
+      </div>
     </div>
   );
 }

@@ -49,6 +49,8 @@ export function humanize(name: string): string {
   if (!words.length) return name;
   return words.map((w, i) => (ACRONYMS.has(w.toLowerCase()) ? w.toUpperCase() : i === 0 ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase())).join(' ');
 }
+/** A collection's heading: the contract's label with its first letter up (a stored "listings" shows "Listings"), else its name opened up. Stored data is never changed. */
+export const collectionLabel = (id: string, col: Pick<CollectionDef, 'label'>) => (col.label ? col.label.charAt(0).toUpperCase() + col.label.slice(1) : humanize(id));
 export const fieldLabel = (name: string, def?: Pick<FieldDef, 'label'>) => def?.label || humanize(name);
 
 export const slugify = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

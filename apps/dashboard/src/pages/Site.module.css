@@ -44,6 +44,20 @@
   color: var(--ink);
 }
 
+/* Preview site: the button is an item of the header row beside Past publishes (same top, same baseline); its note is a block below the row */
+.preview {
+  display: contents;
+}
+
+.previewNote {
+  flex-basis: 100%;
+  order: 4;
+}
+
+.previewNote:not(:has(*:not(:empty))) {
+  display: none;
+}
+
 .top [role='alert'] {
   flex-basis: 100%;
   order: 4;

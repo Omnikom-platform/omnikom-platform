@@ -37,6 +37,7 @@
 .tabs {
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: var(--s-1);
 }
 
@@ -61,8 +62,8 @@
   font-weight: 600;
 }
 
-/* Sign out: quiet, at the foot of the rail */
-.nav > button:last-child {
+/* Sign out: quiet, at the foot of the rail (the last cell of the tabs box) */
+.signout {
   margin-top: auto;
   border-color: transparent;
   background: transparent;
@@ -71,7 +72,7 @@
   padding: 0 var(--s-3);
 }
 
-.nav > button:last-child:hover {
+.signout:hover {
   background: var(--surface-quiet);
   color: var(--ink);
 }
@@ -115,37 +116,17 @@
     margin: 0;
   }
 
-  /* Sign out leaves the screen's header: it sits in the bottom bar's last fifth, after the four places (it overlapped Settings in a third) */
-  .nav > button:last-child {
-    position: fixed;
-    right: 0;
-    bottom: env(safe-area-inset-bottom);
-    z-index: 11;
-    width: 20%;
-    height: var(--bar-h);
-    min-height: 0;
-    margin: 0;
-    padding: 0;
-    border-radius: 0;
-    font-size: var(--text-md);
-    text-align: center;
-    white-space: nowrap;   /* a place of the bar never breaks over two lines (a fifth of 390 px is 78 px; "Sign out" needs about 61) */
-  }
-
-  .nav > button:last-child:hover {
-    background: transparent;
-  }
-
-  /* the bottom bar: the places, centred, text only */
+  /* the bottom bar: the four places and Sign out are the five cells of this one grid, text only. A cell is never narrower than its label (max-content) and the cells are 12px apart, so two labels are never closer than 12px (at 360 "Overview" is 69px, a fifth is 65.6) */
   .tabs {
     position: fixed;
     inset: auto 0 0 0;
     z-index: 10;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);   /* Overview, Leads, Site, Settings, and Sign out (fixed over the fifth) */
-    gap: 0;
+    grid-template-columns: repeat(5, minmax(max-content, 1fr));   /* Overview, Leads, Site, Settings, Sign out */
+    column-gap: var(--s-3);
+    margin: 0;
     height: calc(var(--bar-h) + env(safe-area-inset-bottom));
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 var(--gutter) env(safe-area-inset-bottom);
     border-top: 1px solid var(--line);
     background: var(--surface);
     /* a solid strip of the page above the bar: text scrolling down meets it before the bar's line, never under the line */
@@ -159,7 +140,22 @@
     height: var(--bar-h);
     padding: 0;
     border-radius: 0;
-    white-space: nowrap;   /* "Overview" needs about 68 px of the fifth (78 px at 390, 72 at 360) */
+    white-space: nowrap;
+  }
+
+  .signout {
+    height: var(--bar-h);
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border-radius: 0;
+    font-size: var(--text-md);
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .signout:hover {
+    background: transparent;
   }
 
   .tab[aria-current='page'] {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Outlet, useParams } from '@tanstack/react-router';
 import { useContract, useDrafts, useJobs, useMe, useRows, useSites, useTeam } from '../data';
-import { canAdd, listCollections, RUNNING, rowTitle, siteUrl, stateLine, stepWords, visibleTo, type CollectionDef, type Job } from '../lib/site';
+import { canAdd, collectionLabel, listCollections, RUNNING, rowTitle, siteUrl, stateLine, stepWords, visibleTo, type CollectionDef, type Job } from '../lib/site';
 import { UNREACHABLE } from '../lib/problems';
 import { t } from '../plan';
 import { activeSiteId, rememberSite, storedSite } from '../site-choice';
@@ -70,7 +70,7 @@ export function SiteLayout() {
     const mine = rows.data.filter(r => r.collection === id && visibleTo(role, teamRow, col, r));
     return (
       <section key={id} className={css.group}>
-        <h2 data-plan="DP-1.4-06">{col.label}</h2>
+        <h2 data-plan="DP-1.4-06">{collectionLabel(id, col)}</h2>
         {canAdd(role, col) && <Link to="/w/$ws/site/$collection/$row" params={{ ws, collection: id, row: 'new' }} className={css.add} data-plan="DP-1.4-06">Add</Link>}
         {mine.length === 0 && <p data-plan="DP-1.4-22">No {col.label.toLowerCase()} yet. Add your first one.</p>}
         <ul>

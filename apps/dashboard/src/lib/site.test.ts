@@ -1,7 +1,7 @@
 // The pure parts of the Site screen. The contract here is a small one written for the tests; the app itself reads the workspace's own.
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  canAdd, canDelete, changesBetween, checksLine, draftLink, clock, dropDraft, editorCards, failureLines, feedLine, getAt, humanize, keepDraft, leftOutLine, listCollections, loadDraft, overLimits, pathKey,
+  canAdd, canDelete, changesBetween, checksLine, draftLink, clock, dropDraft, editorCards, failureLines, feedLine, getAt, humanize, keepDraft, collectionLabel, leftOutLine, listCollections, loadDraft, overLimits, pathKey,
   progressLines, restoreSteps, rowTitle, SEO_DESCRIPTION_MIN, SEO_TITLE_MIN, sameData, seoShort, setAt, siteUrl, slugify, staleLine, stateLine, stepWords, visibleTo, type Contract, type JobEvent,
 } from './site';
 
@@ -286,5 +286,15 @@ describe('putting the site back leaves an item taken off since alone (B12-b)', (
     const row = (off: string | null) => [{ id: 'off', collection: 'listings', published_version: 2, off_site_at: off, newest: { n: 3, data: { heading: 'new' } } }];
     expect(restoreSteps({ off: 2 }, row('2026-11-12T10:00:00Z'), { off: { heading: 'old' } })).toEqual([]);
     expect(restoreSteps({ off: 2 }, row(null), { off: { heading: 'old' } })).toEqual([{ row: 'off', collection: 'listings', base: 3, data: { heading: 'old' } }]);
+  });
+});
+
+describe('collectionLabel (LOOK3)', () => {
+  it('shows a stored lower-case label with its first letter up, and never touches the stored one', () => {
+    const col = { label: 'listings', kind: 'collection' as const, access: { member: 'own' as const }, fields: {} };
+    expect(collectionLabel('listings', col)).toBe('Listings');
+    expect(col.label).toBe('listings');
+    expect(collectionLabel('team', { ...col, label: 'Our team' })).toBe('Our team');
+    expect(collectionLabel('openHouses', { ...col, label: '' })).toBe('Open houses');
   });
 });
