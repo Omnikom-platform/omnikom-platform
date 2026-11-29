@@ -159,6 +159,10 @@ const MUTANTS = [
   // the source gate (VE-P2)
   ['source gate: a link to the site\'s own pages counts as a source', `${F}lib/source-gate.mjs`, ' && !own(u, origin, mine);', ';'],
   ['source gate: an outbound link anywhere on the page counts for every section', `${F}lib/source-gate.mjs`, '!outbound(sec.html, origin, { domains, profiles })', '!outbound(html, origin, { domains, profiles })'],
+  // the phrase gate (VE-P6)
+  ['phrase gate: a curly apostrophe on the page is not read as a straight one', `${F}lib/family-gate.mjs`, '.replace(/&#39;|&rsquo;|&lsquo;|\\u2019|\\u2018/g, "\'")', '.replace(/&#39;/g, "\'")'],
+  ['phrase gate: a curly apostrophe in an allowed text is not read as a straight one', `${F}lib/phrase-gate.mjs`, 's.replace(/[\\u2018\\u2019]/g, "\'").replace(', 's.replace('],
+  ['phrase gate: the text of two blocks is joined (a phrase spans a paragraph break)', `${F}lib/phrase-gate.mjs`, ".split('\\n').map(squash)", ".replace(/\\n/g, ' ').split('\\n').map(squash)"],
   // fix 1 of VE-P2: listing records are out of scope; a www (or other) subdomain of the own domain is not a source
   ['source gate: the listing types are ignored (a listing page is gated)', `${F}lib/source-gate.mjs`, 'LISTING_TYPES.includes(cols[c].schemaType)', 'false'],
   ['source gate: a www (or other) subdomain of the own domain counts as a source', `${F}lib/source-gate.mjs`, '.some((d) => h === d || h.endsWith(`.${d}`))', '.some((d) => h === d)'],

@@ -101,6 +101,7 @@ What a module is given:
    <why>` and writes nothing. The output goes to a sibling temp folder and is moved to `--out` in one rename.
    Then the doorway gate (`lib/family-gate.mjs`), all pages of one bound page type at once: a pair with a masked frame share >= 0.20 (`family-frame`) or one sentence on 3+ of them (`family-sentence`) stops the build the same way.
    And the source gate (`lib/source-gate.mjs`), every page but the 404 and the item and list pages of a listing collection (`LISTING_TYPES`): a section (a `<section>`, else `<h2>` to `<h2>`) with a figure (a 6+ word sentence with a digit that is not a phone, the site's address, a date, a time, opening hours, a year or a list ordinal) and no outbound link in it (not the client's own domain under any subdomain, not its own profiles) stops the build (`source-link`).
+   And the phrase gate (`lib/phrase-gate.mjs`), every page but the 404: a stock phrase of machine writing from `lib/machine-phrases.json` (2+ words, each with its source) in the page's `<main>` stops the build (`machine-phrase`); wording the design requires is exempt.
 7. Prints `BUILT <n> pages (<c> contract pages + <i> item pages) -> <out>` (the 404 is not counted) and `preview: <true|false>`.
 
 **robots.txt is always `User-agent: *` / `Allow: /` / `Sitemap: <origin>/sitemap.xml`, preview or live** (decision of the head,

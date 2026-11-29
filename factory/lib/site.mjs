@@ -11,6 +11,7 @@ import { html, markup } from './html.mjs';
 import { checkPage } from './gates.mjs';
 import { checkFamilies, familyPages } from './family-gate.mjs';
 import { checkSources, napOf, ownOf, listingPage } from './source-gate.mjs';
+import { checkPhrases } from './phrase-gate.mjs';
 import { baseOf, renderPages } from './render.mjs';
 import { originOf, isPreview, headersText, robotsText, sitemapXml, llmsText, assetName, referencedMedia, readMedia, MediaError } from './launch.mjs';
 import { mergeCore } from '../../contracts/validate.mjs';
@@ -136,6 +137,8 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
   // listing records out (listingPage); own links never source: the live domain (exp.site.domain) and the settings socials (ownOf)
   const nap = napOf(settingsRow.data || {}), mine = ownOf({ settings: settingsRow.data || {}, site: exp.site });
   for (const p of pages) if (p.kind !== '404' && !listingPage(p, contract, cols)) for (const g of checkSources({ html: p.html, path: p.path, origin, nap, ...mine })) failures.push(`BUILD STOPPED: gate ${g.gate} ${g.msg}`);
+  // 6b3. the phrase gate (lib/phrase-gate.mjs, VE-P6): a machine phrase (lib/machine-phrases.json) on any page but the 404 stops the build; msg starts with the path
+  for (const p of pages) if (p.kind !== '404') for (const g of checkPhrases({ html: p.html, path: p.path, allow: design.requiredWording })) failures.push(`BUILD STOPPED: gate ${g.gate} ${g.msg}`);
   // 6c. the doorway gate: all pages of one bound family at once (lib/family-gate.mjs); its msg starts with the page paths
   for (const g of checkFamilies(familyPages(pages, contract, cols), { allow: design.requiredWording })) failures.push(`BUILD STOPPED: gate ${g.gate} ${g.msg}`);
   if (failures.length) throw new BuildStop([...failures.slice(0, 30), `(${failures.length} gate failure(s); nothing was written)`]);

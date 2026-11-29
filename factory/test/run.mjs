@@ -24,7 +24,7 @@ async function check(name, fn) {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + detail}`);
 }
 
-let H, FL, T, X, G, FG, SG, L, V, PL, AUDIT, SEED, MAKE_CONTRACT, MAKE_EXPORT;
+let H, FL, T, X, G, FG, SG, PG, L, V, PL, AUDIT, SEED, MAKE_CONTRACT, MAKE_EXPORT;
 try {
   H = await load(FACTORY, 'lib/html.mjs');
   FL = await load(FACTORY, 'lib/fields.mjs');
@@ -33,6 +33,7 @@ try {
   G = await load(FACTORY, 'lib/gates.mjs');
   FG = await load(FACTORY, 'lib/family-gate.mjs');
   SG = await load(FACTORY, 'lib/source-gate.mjs');
+  PG = await load(FACTORY, 'lib/phrase-gate.mjs');
   PL = await load(FACTORY, 'lib/plan.mjs');
   L = await load(FACTORY, 'lib/launch.mjs');
   MAKE_CONTRACT = await load(SITE, 'make-contract.mjs');
@@ -655,6 +656,67 @@ await check('source gate: (k) opening hours (9 to 5, 9am-5pm, Mon-Fri 9-5) and a
   const figs = ['Prices rose 3 to 5 percent in Tracy this spring.', 'Homes here run 400-1200 square feet in size.', 'We sold 400-1200 homes in the county over time.'];
   const bad = [...figs.filter((s) => !SG.isFigure(s)), ...not.filter((s) => SG.isFigure(s))];
   return bad.length === 0 || JSON.stringify(bad);
+});
+
+// ---------- 6b3. the phrase gate: a machine phrase on a page stops the build (VE-P6, VE-PL row P6) ----------
+// the audit (row A7) found 19 of 33 blog posts opening with "Let's dive in."; the list is lib/machine-phrases.json (phrase and source)
+const phr = (body, allow) => PG.checkPhrases({ html: `<header><p>Let's dive in</p></header><main>${body}</main>`, path: '/blog/post/', allow });
+await check('phrase gate: its gate name is machine-phrase', () => JSON.stringify(PG.PHRASE_GATES) === '["machine-phrase"]' || JSON.stringify(PG.PHRASE_GATES));
+await check('phrase gate: the list file holds only phrases of 2+ words, each with a source', () => {
+  const list = JSON.parse(readFileSync(join(FACTORY, 'lib', 'machine-phrases.json'), 'utf8'));
+  const bad = list.filter((e) => !(typeof e.phrase === 'string' && e.phrase.trim().split(/\s+/).length >= 2 && e.phrase === e.phrase.toLowerCase() && typeof e.source === 'string' && e.source.length > 8));
+  return (list.length >= 5 && list.some((e) => e.phrase === "let's dive in") && bad.length === 0) || JSON.stringify(bad);
+});
+await check('phrase gate: (a) a post with "Let\'s dive in." fails; the message names the path, the phrase, the count and the sentence cut to 80', () => {
+  const s = "Let's dive in and look at what a mortgage broker does for the buyers in Tracy every single week of the year.";
+  const g = phr(`<h1>Post</h1><p>${s}</p>`);
+  return (g.length === 1 && g[0].gate === 'machine-phrase' && g[0].msg === `/blog/post/: machine phrase "let's dive in" x1: "${s.slice(0, 80)}"`) || JSON.stringify(g);
+});
+await check('phrase gate: (a2) the count is the count on the page, case aside', () => {
+  const g = phr('<p>Let\'s dive in. Later on: LET\'S DIVE IN again.</p>');
+  return (g.length === 1 && g[0].msg.includes('x2:')) || JSON.stringify(g);
+});
+await check('phrase gate: (b) a curly apostrophe (Let\u2019s dive in, &rsquo;) fails the same', () => {
+  const a = phr('<p>Let\u2019s dive in.</p>'), b = phr('<p>Let&rsquo;s dive in.</p>'), c = phr('<p>Let&#39;s  dive\n in.</p>');
+  return (a.length === 1 && b.length === 1 && c.length === 1) || JSON.stringify({ a, b, c });
+});
+await check('phrase gate: (c) "let\'s dive into the numbers" passes: a phrase matches whole words only', () => {
+  const g = phr("<p>Let's dive into the numbers. Outlets dive in value. Let's dive inward.</p>");
+  return g.length === 0 || JSON.stringify(g);
+});
+await check('phrase gate: (d) a phrase split by <b> or <a> inside one <p> fails; across two <p>, <li> or <br> it passes', () => {
+  const inline = phr("<p>Let's <b>dive</b> <a href=\"/x/\">in</a> now.</p>"), p2 = phr("<p>Let's dive</p><p>in the pool.</p>"), li = phr("<ul><li>Let's dive</li><li>in</li></ul>"), br = phr("<p>Let's dive<br>in</p>");
+  return (inline.length === 1 && p2.length === 0 && li.length === 0 && br.length === 0) || JSON.stringify({ inline, p2, li, br });
+});
+await check('phrase gate: only <main> is read, and a form in it is not', () => {
+  const g = PG.checkPhrases({ html: "<header><p>Let's dive in</p></header><main><p>Plain text.</p><form><label>Let's dive in</label></form></main><footer>Let's dive in</footer>", path: '/x/' });
+  return g.length === 0 || JSON.stringify(g);
+});
+await check('phrase gate: (e) a phrase inside a design.requiredWording text is not counted; the same phrase elsewhere on the page still is', () => {
+  const W = [{ text: "Let's dive in to our free guide.", reason: 'the brand line' }];
+  const ok = phr("<p>Let's dive in to our free guide.</p>", W), both = phr("<p>Let\u2019s dive in to our free guide.</p><p>Now let's dive in again.</p>", W), bare = phr("<p>Let's dive in to our free guide.</p>");
+  return (ok.length === 0 && both.length === 1 && both[0].msg.includes('x1:') && bare.length === 1) || JSON.stringify({ ok, both, bare });
+});
+await check('phrase gate: (e3) a curly apostrophe in the allowed text matches the straight one on the page', () => {
+  const g = phr("<p>Let's dive in to our free guide.</p>", [{ text: 'Let\u2019s dive in to our free guide.', reason: 'the brand line' }]);
+  return g.length === 0 || JSON.stringify(g);
+});
+await check('phrase gate: a stock phrase from the Wikipedia list (it is important to note) fails', () => {
+  const g = phr('<p>It is important to note that rates move.</p>');
+  return (g.length === 1 && g[0].msg.includes('"important to note"')) || JSON.stringify(g);
+});
+await check('phrase gate: (f) the build runs it: a home page intro holding "Let\'s dive in" = exit 1, "BUILD STOPPED: gate machine-phrase /: ...", nothing written', () => {
+  const exp = clone(baseExport);
+  rowOf(exp, 'pages', (d) => d.path === '/').data.sections.intro.body = "<p>Let's dive in to the market for homes in Alpha.</p>";
+  const r = build({ exp });
+  return (r.status === 1 && r.stderr.includes('BUILD STOPPED: gate machine-phrase /: machine phrase "let\'s dive in" x1: ') && /gate failure\(s\); nothing was written/.test(r.stderr) && emptyOrMissing(r.out)) || `exit ${r.status} ${String(r.stderr).slice(0, 400)}`;
+});
+await check('phrase gate: (e2) through the build: the design lists the wording = built', () => {
+  const exp = clone(baseExport);
+  const line = "Let's dive in to the market for homes in Alpha.";
+  rowOf(exp, 'pages', (d) => d.path === '/').data.sections.intro.body = '<p>' + line + '</p>';
+  const r = build({ exp, design: withWording([{ text: line, reason: 'test: wording the design requires' }]) });
+  return r.status === 0 || `exit ${r.status} ${String(r.stderr).slice(0, 300)}`;
 });
 
 // ---------- 6c. tenant rich text and the design gate (E18, audit H2-13) ----------
