@@ -325,7 +325,7 @@ const MUTANTS = [
   { name: "a broken checklist is accepted", patches: [{ file: "lib-ledger.mjs", from: "if (ck.broken) out.push(", to: "if (false) out.push(" }], expect: [/^L5: a checklist whose per-pack counts/] },
   { name: "the size skip is restored", patches: [{ file: "plan.mjs", from: "try { size = fs.statSync(path.join(root, f)).size; } catch { continue; }", to: "try { size = fs.statSync(path.join(root, f)).size; } catch { continue; }\n  if (size > MAX_FILE) { skipped.tooLarge.push(f); continue; }" }], expect: [/^L7: plan\.mjs ran/, /^L7: the chunks of both big files/] },
   { name: "a chunk may end inside a character", patches: [{ file: "plan.mjs", from: "while (b < buf.length && b > a && (buf[b] & 0xc0) === 0x80) b--;", to: "" }], expect: [/^L7: the chunks of both big files/, /^L7: each chunk is a slice of its own/] },
-  { name: "a rule outside the program becomes PASS (checker-rules)", patches: [{ file: "checker-rules.mjs", from: 'rows.push({ rule: r.id, verdict: "NOT CHECKED", evidence: NO_PROGRAM }); continue; }', to: 'rows.push({ rule: r.id, verdict: "PASS", evidence: NO_PROGRAM }); continue; }' }], expect: [/^L6: a rule outside the program/, /^L6: checker-rules: exit 0/] },
+  { name: "a rule outside the program becomes PASS (checker-rules)", patches: [{ file: "checker-rules.mjs", from: 'rows.push({ rule: r.id, verdict: "NOT CHECKED", evidence: notLocal', to: 'rows.push({ rule: r.id, verdict: "PASS", evidence: notLocal' }], expect: [/^L6: a rule outside the program/, /^L6: checker-rules: exit 0/] },
 ];
 
 // VTV-PROOF T1-T4 mutants: { name, patches: [{ file, from, to }], expect: [regex source] }

@@ -1,6 +1,6 @@
 // exit 0 unless the sheet is stale when this step looks: the check client-profile.mjs:62-63 makes (sheet mtime < run.updatedAt => blocked), made late, as that script makes it after its node start.
 // --id <id> --out <file> --sheet <sheet.json> --log <seo-run.json> [--ms <wait before the check>] [--rows-run <station id>: that station of the sheet must show a RUN step]
-// [--count-in <dir> --count <n>: look again and again until <n> files are in <dir> (the other steps' outputs); a sheet older than the log that is STILL older 150 ms later (the log unchanged) is stale, not a gap between two writes]
+// [--seen-file <f>: write there how many distinct log states have been seen] [--count-in <dir> --count <n>: look again and again until <n> files are in <dir> (the other steps' outputs); a sheet older than the log that is STILL older 150 ms later (the log unchanged) is stale, not a gap between two writes]
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { arg, begin, end, sleep, write } from './fx.mjs';
 
@@ -20,6 +20,7 @@ if (arg('count-in')) {
     const l = times();
     if (!l) continue;
     seen.add(l.logMs);
+    if (arg('seen-file')) write(arg('seen-file'), String(seen.size));   // the sign that this step has looked once: test/seo-sheet-age.mjs (fresh, polling mode) waits for this file, then writes the output file this loop waits for
     if (l.sheetMs + SHEET_SKEW_MS < l.logMs) { await sleep(200); const m = times(); if (m && m.logMs === l.logMs && m.sheetMs + SHEET_SKEW_MS < m.logMs) fail('the sheet is older than the run log (' + new Date(m.sheetMs).toISOString() + ' against ' + new Date(m.logMs).toISOString() + ')'); }
   }
   await sleep(600);   // the last settle saves the log after the last output file is there

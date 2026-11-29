@@ -51,31 +51,38 @@ export async function seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib })
     const two = station(sh, 'two');
     check('seo run sheet: the sheet is written AFTER the step\'s RUNNING entry is saved (its row says interrupted: the run log was already newer than any earlier sheet) [seo-sheet-age]', Boolean(two) && two.counts.FAILED === 1 && two.counts['NOT RUN'] === 0 && /interrupted: started/.test(JSON.stringify(two.open)), JSON.stringify(two));
 
-    // the sheet stays newer than the run log while the reader works: the reader checks it after its node start (client-profile.mjs:62-63), and an independent step that starts or ends meanwhile saves the log again
-    const s2 = site(M(['one', 'two'], S('fx-par', { station: 'one', args: ['--id', 'fx-par', '--ms', '300', '--out', '{pewp}/fx-par.json'] }), S('fx-late', { station: 'two', script: 'scripts/sheet-fresh.mjs', inputs: [SHEET], args: ['--id', 'fx-late', '--ms', '1200', '--sheet', '{pewp}/stations/sheet.json', '--log', '{pewp}/seo-run.json', '--rows-run', 'one', '--out', '{pewp}/fx-late.json'] })));
-    const r2 = await run(s2);
-    check('seo run sheet: the sheet is not older than the run log when the reader checks it late, although an independent step saved the log meanwhile (client-profile.mjs:62-63), and its rows show the step that ended meanwhile [seo-sheet-age]', row(r2, 'fx-late').state === 'RUN' && row(r2, 'fx-par').state === 'RUN', JSON.stringify(row(r2, 'fx-late')));
-
-    // 52+ saves of the log while a reader looks again and again: the sheet (made again by each save, after the log is written) is never found older than the log for good (client-profile.mjs:63 with its 50 ms skew; no file time is set by hand)
-    const NP = 26, sib = i => S('pp' + i, { station: 'one', args: ['--id', 'pp' + i, '--out', '{pewp}/pp/pp' + i + '.json'], outputs: ['{pewp}/pp/pp' + i + '.json'], evidence: ['{pewp}/pp/pp' + i + '.json'] });
-    const s3 = site(M(['one', 'two'], S('fx-poll', { station: 'two', script: 'scripts/sheet-fresh.mjs', inputs: [SHEET], args: ['--id', 'fx-poll', '--sheet', '{pewp}/stations/sheet.json', '--log', '{pewp}/seo-run.json', '--count-in', '{pewp}/pp', '--count', String(NP), '--rows-run', 'one', '--out', '{pewp}/fx-poll.json'] }), ...Array.from({ length: NP }, (_, i) => sib(i))));
-    const r3 = await run(s3);
-    const seenN = existsSync(join(s3.pewp, 'fx-poll.json')) ? JSON.parse(readFileSync(join(s3.pewp, 'fx-poll.json'), 'utf8')).seen : 0;
-    check('seo run sheet: over ' + (2 * NP) + ' saves of the log the sheet is never left older than the log, and ends with the rows of every step that ended [seo-sheet-age]', row(r3, 'fx-poll').state === 'RUN' && Array.from({ length: NP }, (_, i) => starts(s3, 'pp' + i)).every(x => x === 1) && seenN >= 10, 'distinct log times seen: ' + seenN + '; steps started once: ' + Array.from({ length: NP }, (_, i) => starts(s3, 'pp' + i)).filter(x => x === 1).length + ' of ' + NP + '; ' + JSON.stringify(row(r3, 'fx-poll')));
+    // the sheet is made again by EVERY save of the log while a step that reads it runs, and after the log is written. Proved by ORDER and by what the sheet says, with no clock and no count of time:
+    // the writes of the log and of the sheet are recorded as they happen (L = seo-run.json, J = sheet.json, M = sheet.md). The reader ("rd") starts first and writes a mark; the NS other steps end only after the mark
+    // (gate.mjs --await-file), so their saves of the log all fall while the reader runs; the reader ends only when the sheet itself shows NS RUN steps (gate.mjs --sheet), so the sheet was made again after each of those saves.
+    // Nothing here depends on how fast the machine is: the order is the same on a slow one and on a fast one.
+    const NS = 6;
+    const s2 = site(M(['one', 'two'], S('rd', { station: 'two', script: 'scripts/gate.mjs', inputs: [SHEET], args: ['--id', 'rd', '--mark', '{pewp}/gate/mark', '--sheet', '{pewp}/stations/sheet.json', '--station', 'one', '--run', String(NS), '--out', '{pewp}/rd.json'] }), ...Array.from({ length: NS }, (_, i) => S('sb' + i, { station: 'one', script: 'scripts/gate.mjs', args: ['--id', 'sb' + i, '--await-file', '{pewp}/gate/mark', '--out', '{pewp}/sb' + i + '.json'] }))));
+    const fsMod = await import('node:fs'), { syncBuiltinESMExports } = await import('node:module');
+    const kinds = [], realRename = fsMod.default.renameSync, realWrite = fsMod.default.writeFileSync;
+    const kindOf = p => { const d = String(p).replace(/\\/g, '/'); return /\/seo-run\.json$/.test(d) ? 'L' : /\/stations\/sheet\.json$/.test(d) ? 'J' : /\/stations\/sheet\.md$/.test(d) ? 'M' : ''; };
+    fsMod.default.renameSync = (a, b) => { const x = realRename(a, b); kinds.push(kindOf(b)); return x; };   // the temp file renamed over its target: the write of the target
+    fsMod.default.writeFileSync = (p, ...rest) => { const x = realWrite(p, ...rest); kinds.push(kindOf(p)); return x; };   // the in-place write (the Windows fallback of putFile); a .tmp name has no kind
+    syncBuiltinESMExports();
+    let r2;
+    try { r2 = await run(s2); } finally { fsMod.default.renameSync = realRename; fsMod.default.writeFileSync = realWrite; syncBuiltinESMExports(); }
+    const seq = kinds.join(''), win = seq.slice(Math.max(0, seq.indexOf('J')), seq.lastIndexOf('M') + 1), logsIn = (win.match(/L/g) || []).length;
+    check('seo run sheet: every save of the run log while a step that reads the sheet runs is followed by a new sheet (json, then md), and the reader sees every step that ended meanwhile [seo-sheet-age]',
+      row(r2, 'rd').state === 'RUN' && Array.from({ length: NS }, (_, i) => row(r2, 'sb' + i).state).every(x => x === 'RUN') && /^JM(LJM)+$/.test(win) && logsIn >= NS, 'writes in order: ' + seq + '; ' + JSON.stringify(row(r2, 'rd')));
     // the fixture's own guard (sheet-fresh.mjs) mirrors client-profile.mjs:62-63 with the same 50 ms skew. Linux stamps a file with a coarse clock, so the sheet can come out 1 ms older than the log although it was written after it
     // (CI run 46188534067); here the file times are set by the TEST to exact offsets (nothing in the runner does), in both modes of the fixture: the log's updatedAt, and the file times of the polling mode
     const freshScript = join(FIX, 'skill', 'scripts', 'sheet-fresh.mjs');
     const fresh = (offsetMs, poll) => new Promise(resolve => {
-      const d = join(root, 'f' + (++n)), T = Date.parse('2026-11-22T09:00:00.000Z'), logF = join(d, 'seo-run.json'), sh = join(d, 'stations', 'sheet.json'), cnt = join(d, 'cnt');
+      const d = join(root, 'f' + (++n)), T = Date.parse('2026-11-22T09:00:00.000Z'), logF = join(d, 'seo-run.json'), sh = join(d, 'stations', 'sheet.json'), cnt = join(d, 'cnt'), seenF = join(d, 'seen.txt');
       mkdirSync(join(d, 'stations'), { recursive: true }); mkdirSync(cnt);
       writeFileSync(logF, JSON.stringify({ updatedAt: new Date(T).toISOString() })); writeFileSync(sh, '{}');
       utimesSync(logF, new Date(T), new Date(T)); utimesSync(sh, new Date(T + offsetMs), new Date(T + offsetMs));
-      const args = [freshScript, '--id', 'f', '--out', join(d, 'out.json'), '--sheet', sh, '--log', logF, ...(poll ? ['--count-in', cnt, '--count', '1'] : [])];
-      const rec = join(d, 'record.jsonl');   // the fixture writes its start here before its first look: the polling mode gets its output file 500 ms AFTER that, not after a guessed time (node can start slowly on a loaded machine)
-      const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, SEO_FIXTURE_RECORD: rec } });
-      let out = ''; c.stdout.on('data', x => { out += x; }); c.stderr.on('data', x => { out += x; });
-      const kill = setTimeout(() => c.kill(), 30000);
-      const watch = poll ? setInterval(() => { if (existsSync(rec)) { clearInterval(watch); setTimeout(() => writeFileSync(join(cnt, 'one.json'), '{}'), 500); } }, 20) : null;
+      const args = [freshScript, '--id', 'f', '--out', join(d, 'out.json'), '--sheet', sh, '--log', logF, ...(poll ? ['--count-in', cnt, '--count', '1', '--seen-file', seenF] : [])];
+      const c = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      c.stdout.on('data', x => { out += x; }); c.stderr.on('data', x => { out += x; });
+      // the polling mode gets its output file when the fixture says it has looked once (its seen-file): no guessed time. Both timers are cleared when the child closes, before anything removes the folder.
+      const kill = setTimeout(() => c.kill(), 60000);
+      const watch = poll ? setInterval(() => { if (existsSync(seenF)) { clearInterval(watch); writeFileSync(join(cnt, 'one.json'), '{}'); } }, 20) : null;
       c.on('close', code => { clearTimeout(kill); if (watch) clearInterval(watch); resolve({ code, out: out.trim() }); });
     });
     for (const poll of [false, true]) {
