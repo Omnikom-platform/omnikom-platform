@@ -12,8 +12,8 @@ state: `docs/product/1-product.md`. How we work: `docs/departments/README.md`. G
   2 small product gaps, code only; 3 backups for real; 4 staging caught up and proven; 5 large tenant; 6 production
   exists; 7 protected publish and go-live; 8 the first client live; 9 search numbers and AI answers; 10 the audit by one
   command; 11 self-serve (three parts reopened 2026-11-21, after 10).
-- The method stays: one hand-over per job, the test first and seen red, the least code, one builder per job in its
-  worktree who only stages, the head's intake, one landing by `omnikom land` on a tree that passed CI. WORKS = a test or
+- The method stays: one hand-over per job, the test first and seen red, the least code, one builder per job; the
+  team's reviewer runs the intake and pushes, its head reports DONE, one landing by `omnikom land` on a tree that passed CI. WORKS = a test or
   journey step shows it; what staging has not shown says UNPROVEN. A second lane runs the audits; product lands first.
 
 ## Landed since the build reopened (owner, 2026-11-12)

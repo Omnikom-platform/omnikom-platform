@@ -58,8 +58,11 @@ job runs"); departments remain as the owners of paths and the prefixes of branch
 8. **Every change follows its chain; CI is the gate; the head of operations lands.**
    - Before a commit, `omnikom impact` lists who imports, reads or copies the changed files. A light follow-on in another
      department's file (a fixture value, a test literal) rides in the same commit, named with its owner; anything bigger
-     is a finding for the head. Builders never commit or push; the head does (a lane's session for its own jobs).
-   - The intake of every job: the staged change read against its hand-over, the job's test green and once red against
+     is a finding for the head. The builder runs its tests and stages; the department's reviewer runs the intake below,
+     commits and pushes the job's check/ branch; the department head reads the report and the CI run and reports DONE;
+     the head of operations lands. No head re-runs a helper's gate (owner 2026-11-29: "It only gets back to you
+     reported as done").
+   - The intake of every job, by the reviewer: the staged change read against its hand-over, the job's test green and once red against
      broken code, `node tools/icm/index.mjs --check`, then `gitleaks protect --staged` as its own step whose exit code is
      read (never inside a pipe or an `&&` chain: that pushed a flagged commit once), then a commit with a message file.
    - Locally only the tests of the changed files run, filtered to the job; a heavy one (mutants, `run-local`, Playwright)
