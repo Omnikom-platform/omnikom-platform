@@ -311,8 +311,15 @@ const cue = (why, pattern, scores) => Object.entries(scores).map(([id, d]) => [p
 const CRMS = String.raw`(?:kv ?core|follow ?up ?boss|fub|lofty|chime|boomtown|sierra interactive|real geeks|brivity|cinc|liondesk|wise agent|salesforce|hubspot|gohighlevel|go high level|ghl|podio|zoho)`;
 const N = String.raw`(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)`;
 export const C4 = {
-  cueEdits: [],
+  cueEdits: [
+    ['svc.marketing', '|mailers?|direct mail|postcards?|', '|postcards?|',
+      'C4 r3 not-offered: mail sent by post (mailers, direct mail) sent a visitor to the marketing service, whose page names listing, social and email campaigns and branded assets, never mail by post (postcards and flyers stay: making one is a branded asset)'],
+  ],
   cues: [
+    // not-offered: a service by post is none of the four services ("I only see four services"), so it is not the marketing answer
+    ...cue('C4 r3 not-offered: mail by post (direct mail, mailers, postcards, letters or flyers mailed out) is not one of the four services',
+      String.raw`\b(?:direct mail|mailers?|snail mail|by post|(?:send|sending|sent|mail|mailed|mailing) (?:out )?(?:\w+ )?(?:letters|postcards?|cards)|(?:mail|mailed|mailing) (?:out )?flyers?)\b`,
+      { 'svc.not_offered': 0.6, 'svc.marketing': -0.4 }),
     // price-core: money slang and "a number" meaning a price
     ...cue('C4 price-core: money slang (damage, ballpark, investment, run me, set me back, budget) asks the price',
       String.raw`\bwhat(?:'s| is| are) the (?:damage|investment|ballpark|rates?|fees?|numbers?|tab|bill)\b|\bballpark\b|\bhow much (?:dough|money|cash|moolah|\$+)\b|\b(?:run|set) (?:me|us) back\b|\bgonna (?:run|cost) (?:me|us)\b|\bwhat (?:do|does|will|would) (?:it|this|that) run\b|\bwhat (?:do|would) (?:y'all|you guys) charge\b|\bwhat kind of (?:budget|money|investment)\b|\bbudget (?:do|would|should) (?:i|we) (?:need|have|plan)\b|\$\$`,
