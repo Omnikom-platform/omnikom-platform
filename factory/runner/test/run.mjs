@@ -191,7 +191,8 @@ if (on('nap')) {
 const napRoot = tmp('naproot');
 symlinkSync(join(REPO, 'factory'), join(napRoot, 'factory'), 'junction');
 cpSync(join(REPO, 'sites', 'test-demo-a', 'design'), join(napRoot, 'sites', 'test-demo-a', 'design'), { recursive: true });
-writeFileSync(join(napRoot, 'sites', 'test-demo-a', 'open-requests.json'), JSON.stringify({ open: { address: 'R4' } }));
+const napDay = (d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);   // the runner never sets FACTORY_TODAY: the marker is dated from today (UTC), as the build reads it
+writeFileSync(join(napRoot, 'sites', 'test-demo-a', 'open-requests.json'), JSON.stringify({ open: { address: { row: 'R4', written: napDay(0), until: napDay(30) } } }));
 mkdirSync(join(napRoot, 'tools', 'audit'), { recursive: true });
 writeFileSync(join(napRoot, 'tools', 'audit', 'run.mjs'), `console.log(JSON.stringify({ v: 1, target: 'production', mode: 'fake', pass: true, exit: 0, pages: 1, rules: 1, counts: { PASS: 1, FAIL: 0, SKIP: 0 }, byFamily: {}, fails: [], truncated: 0, commit: 'fake0001' }));\n`);
 const nap = await runPublish({ env: { OMNIKOM_REPO_ROOT: napRoot }, exportMut: (e) => { LIVE(e); delete e.rows.find((r) => r.collection === 'settings').data.address; } });
