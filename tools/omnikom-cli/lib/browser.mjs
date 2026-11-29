@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Blocked } from './errors.mjs';
 import { importRepo } from './repo.mjs';
 
@@ -39,13 +39,17 @@ function alive(pid) {
 // The lock file holds { pid, token } and is made with the flag wx (it fails when the file exists). A file that is not JSON, or names a process that
 // has ended, is a lock nobody holds and is taken over. A live holder is waited for in steps of one second (the loop never spins) up to waitMs; then BLOCKED.
 // -> { release() }: removes the file only while it still holds this start's token (never another start's lock).
-async function takeBrowserLock(file, { waitMs, clock }) {
+// While it waits it says so through notify (default: a line on stderr), at once and again every noticeEveryMs, naming the holder: pid, label, since.
+// The file also gets label and since (added compatibly: older files and other readers only need pid and token); a file without them is named "(label unknown)".
+export const LOCK_NOTICE_MS = 60000;
+async function takeBrowserLock(file, { waitMs, clock, notify, noticeEveryMs, env }) {
   mkdirSync(dirname(file), { recursive: true });
   const token = randomUUID();
   const start = clock.now();
+  let lastNote = null;
   for (;;) {
     try {
-      writeFileSync(file, JSON.stringify({ pid: process.pid, token }), { flag: 'wx' });
+      writeFileSync(file, JSON.stringify({ pid: process.pid, token, label: env.OMNIKOM_BROWSER_LABEL || (process.argv[1] ? basename(process.argv[1]) : 'node'), since: new Date().toISOString() }), { flag: 'wx' });
       return { release() { try { if (JSON.parse(readFileSync(file, 'utf8')).token === token) rmSync(file, { force: true }); } catch { /* gone, or not ours */ } } };
     } catch (e) { if (e.code !== 'EEXIST') throw e; }
     let holder = null;
@@ -57,6 +61,10 @@ async function takeBrowserLock(file, { waitMs, clock }) {
     const waited = clock.now() - start;
     const pid = holder ? holder.pid : null;
     if (waited >= waitMs) throw new Blocked(`another browser of ours holds ${file} (PID ${pid}); waited ${Math.round(waited / 1000)} s`, `wait for that run to end, or remove ${file} if PID ${pid} is not a browser run of ours`);
+    if (lastNote === null || clock.now() - lastNote >= noticeEveryMs) {
+      lastNote = clock.now();
+      try { notify(`waiting on browser.lock held by ${pid} ${holder && holder.label ? holder.label : '(label unknown)'} since ${holder && holder.since ? holder.since : '(time unknown)'}`); } catch { /* a notice never stops the wait */ }
+    }
     await clock.sleep(1000);
   }
 }
@@ -209,13 +217,14 @@ export function seedProfile(dir, now = Date.now()) {
   return file;
 }
 
+// notify and noticeEveryMs are for tests too (where the "waiting on browser.lock" line goes, and its repeat).
 // devtoolsWaitMs, lockWaitMs and clock are for tests only (a stub browser, short bounds, and a clock a test advances by hand so that a wait of
 // 20 s of "browser time" costs no real seconds; clock covers the DevTools wait and the browser lock wait)
 // The start waits for the lock of one browser at a time (above), then starts the browser; a start that fails gives the lock back at once,
 // a started browser gives it back on close.
 export async function launchBrowser(opts = {}) {
-  const { env = process.env, lockWaitMs = BROWSER_LOCK_WAIT_MS, clock = { now: () => Date.now(), sleep } } = opts;
-  const lock = await takeBrowserLock(browserLockPath(env), { waitMs: lockWaitMs, clock });
+  const { env = process.env, lockWaitMs = BROWSER_LOCK_WAIT_MS, clock = { now: () => Date.now(), sleep }, notify = line => process.stderr.write(line + '\n'), noticeEveryMs = LOCK_NOTICE_MS } = opts;
+  const lock = await takeBrowserLock(browserLockPath(env), { waitMs: lockWaitMs, clock, notify, noticeEveryMs, env });
   try { return await startBrowser({ ...opts, lock }); } catch (e) { lock.release(); throw e; }
 }
 

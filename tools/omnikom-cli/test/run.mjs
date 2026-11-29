@@ -13,6 +13,7 @@ import net from 'node:net';
 import { CLI_ROOT, REPO_ROOT, startCluster, sweepClusters, clusterDiag, freshDb, cli, makeFunctionModel, makeSupabaseModel } from './harness.mjs';
 import { impactStampHooksTests } from './impact-stamp-hooks.mjs';
 import { journeyTests } from './journey.mjs';
+import { browserLockMsgTests } from './browser-lock-msg.mjs';
 import { withEnvTests } from './with-env.mjs';
 import { seoRunTests } from './seo-run.mjs';
 import { seoLockWaitTests } from './seo-lock-wait.mjs';
@@ -1762,7 +1763,7 @@ commit;`;
 }
 const PERSON = n => ({ 'member-a1': '00000000-0000-0000-0000-0000000000a1' })[n];
 
-if (!onlyDb) { await truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await units(); await toolsAndCi(); await impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await toolkitTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await journeyTests({ check, cli, CLI_ROOT, REPO_ROOT }); await mutateRunTests({ check, CLI_ROOT, REPO_ROOT }); await withEnvTests({ check, CLI_ROOT, REPO_ROOT, lib }); await seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }); await seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await wrapTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await usageTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); }
+if (!onlyDb) { await truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await units(); await toolsAndCi(); await impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await toolkitTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await journeyTests({ check, cli, CLI_ROOT, REPO_ROOT }); await browserLockMsgTests({ check, CLI_ROOT }); await mutateRunTests({ check, CLI_ROOT, REPO_ROOT }); await withEnvTests({ check, CLI_ROOT, REPO_ROOT, lib }); await seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }); await seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await wrapTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await usageTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); }
 if (!onlyUnit) await database();
 const { total, failed } = counts();
 console.log(`\n${failed ? 'FAILED' : 'OK'}: ${total - failed} of ${total} checks passed${failed ? `, ${failed} FAILED` : ''}`);
