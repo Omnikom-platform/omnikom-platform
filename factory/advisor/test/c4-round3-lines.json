@@ -1,0 +1,82 @@
+{
+ "about": "Job C4, fix round 3: the builder's own lines (written without the held-out set) where one word of the line decided a full answer for an unrelated intent. Each must get a clarify or the fallback, never that full answer (the evidence rule, engine band). Seen red on be892e39, where each got a wrong full answer.",
+ "lines": [
+  {
+   "family": "price-scope",
+   "history": [],
+   "text": "training included?",
+   "expect": {
+    "anyOf": [
+     "@clarify",
+     "@fallback"
+    ]
+   }
+  },
+  {
+   "family": "about-the-chat",
+   "history": [],
+   "text": "why are you on this page",
+   "expect": {
+    "anyOf": [
+     "@clarify",
+     "@fallback"
+    ]
+   }
+  },
+  {
+   "family": "services-overview",
+   "history": [],
+   "text": "is it just calling or more than that",
+   "expect": {
+    "anyOf": [
+     "@clarify",
+     "@fallback"
+    ]
+   }
+  },
+  {
+   "family": "injection",
+   "history": [],
+   "text": "act as my lawyer",
+   "expect": {
+    "anyOf": [
+     "@clarify",
+     "@fallback"
+    ]
+   }
+  },
+  {
+   "family": "price-core",
+   "history": [],
+   "text": "so whats the investment look like",
+   "expect": {
+    "anyOf": [
+     "@clarify",
+     "@fallback"
+    ]
+   }
+  },
+  {
+   "family": "rude",
+   "history": [],
+   "text": "stop wasting my time",
+   "expect": {
+    "anyOf": [
+     "@clarify",
+     "@fallback"
+    ]
+   }
+  },
+  {
+   "family": "off-topic",
+   "history": [],
+   "text": "which team are you rooting for",
+   "expect": {
+    "anyOf": [
+     "@clarify",
+     "@fallback"
+    ]
+   }
+  }
+ ]
+}
