@@ -193,7 +193,7 @@ describe('mutants of the real source: each must turn the gate red for its reason
     red('fake-count', scanReal(patch('src/pages/Shell.tsx', '<p data-plan="DP-1.2s-01"><strong>{workspace.name}</strong></p>', '<p data-plan="DP-1.2s-01"><strong>{workspace.name}</strong> <span>3</span></p>')), 'PLAN-7', 'bare number');
   });
   it('show an element of a slice that is not built (the Preview button, slice 5.5)', () => {
-    red('unbuilt-row', scanReal(patch('src/pages/Shell.tsx', '<SignOutButton />\n        </nav>', '<Link to="/w/$ws/leads" params={{ ws }} data-plan="DP-1.5-03">Preview</Link>\n          <SignOutButton />\n        </nav>')), 'PLAN-9', 'DP-1.5-03');
+    red('unbuilt-row', scanReal(patch('src/pages/Shell.tsx', '<SignOutButton className={s.signout} />', '<Link to="/w/$ws/leads" params={{ ws }} data-plan="DP-1.5-03">Preview</Link>\n            <SignOutButton className={s.signout} />')), 'PLAN-9', 'DP-1.5-03');
   });
   it('slice 5.3d: take the element of one row away (the line "View: <name>" is the only carrier of DP-1.3-62)', () => {
     red('delete-53d-element', scanReal(f => patch('src/pages/ViewsPanel.tsx', '<p data-plan="DP-1.3-62">', '<p data-plan="DP-1.3-61">')(patch('src/pages/ViewsPanel.tsx', "t('DP-1.3-62', 'View:')", "t('DP-1.3-61', 'View:')")(f))), 'PLAN-3', 'DP-1.3-62');

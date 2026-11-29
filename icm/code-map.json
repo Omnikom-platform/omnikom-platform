@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1113,
+    "sources": 1117,
     "unowned": 0
   },
   "files": [
@@ -52,7 +52,7 @@
     {"path":"apps/dashboard/src/lib/settings.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/lib/settings.ts","owner":"platform-build","exports":["AlertProblem","MAX_ALERTS","Member","ParsedAlerts","alertsChanged","alertsText","canRemove","canSaveAlerts","memberName","onlyYou","parseAlerts","validEmail"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/lib/site.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/lib/site.ts","owner":"platform-build","exports":["Card","Change","CollectionDef","Contract","FieldDef","FieldRef","Job","JobEvent","JobState","LeftOut","Line","Over","Path","Placement","RUNNING","RestoreStep","SEO_DESCRIPTION_MAX","SEO_DESCRIPTION_MIN","SEO_TITLE_MAX","SEO_TITLE_MIN","SectionDef","SiteState","canAdd","canDelete","changesBetween","checksLine","clock","draftLink","dropDraft","editorCards","failureLines","feedLine","fieldLabel","getAt","humanize","keepDraft","leftOutLine","listCollections","loadDraft","overLimits","pathKey","progressLines","restoreSteps","rowTitle","sameData","seoShort","setAt","siteUrl","slugify","staleLine","stateLine","stepWords","visibleTo"],"tests":["apps/dashboard/tests/site-switcher.spec.ts"],"feature":""},
+    {"path":"apps/dashboard/src/lib/site.ts","owner":"platform-build","exports":["Card","Change","CollectionDef","Contract","FieldDef","FieldRef","Job","JobEvent","JobState","LeftOut","Line","Over","Path","Placement","RUNNING","RestoreStep","SEO_DESCRIPTION_MAX","SEO_DESCRIPTION_MIN","SEO_TITLE_MAX","SEO_TITLE_MIN","SectionDef","SiteState","canAdd","canDelete","changesBetween","checksLine","clock","collectionLabel","draftLink","dropDraft","editorCards","failureLines","feedLine","fieldLabel","getAt","humanize","keepDraft","leftOutLine","listCollections","loadDraft","overLimits","pathKey","progressLines","restoreSteps","rowTitle","sameData","seoShort","setAt","siteUrl","slugify","staleLine","stateLine","stepWords","visibleTo"],"tests":["apps/dashboard/tests/site-switcher.spec.ts"],"feature":""},
     {"path":"apps/dashboard/src/lib/version-runs.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/lib/version-runs.ts","owner":"platform-build","exports":["RUN_MS","VersionRun","versionRuns"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/lib/views.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -80,6 +80,7 @@
     {"path":"apps/dashboard/src/pages/MediaLibrary.tsx","owner":"platform-build","exports":["Ask","MediaLibrary"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/NotFound.tsx","owner":"platform-build","exports":["NotFound"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/Overview.tsx","owner":"platform-build","exports":["Overview"],"tests":["apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},
+    {"path":"apps/dashboard/src/pages/PreviewSite.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/PreviewSite.tsx","owner":"platform-build","exports":["PreviewSite"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/PublishHistory.tsx","owner":"platform-build","exports":["PublishHistory"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/PublishSheet.tsx","owner":"platform-build","exports":["PublishSheet"],"tests":["apps/dashboard/src/pages/Sheet.test.ts","apps/dashboard/src/pages/SheetFocus.test.tsx","apps/dashboard/tests/plan-gate.test.mjs","apps/dashboard/tests/site.spec.ts"],"feature":""},
@@ -92,7 +93,8 @@
     {"path":"apps/dashboard/src/pages/Sheet.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/Sheet.tsx","owner":"platform-build","exports":["Sheet"],"tests":["apps/dashboard/src/pages/Sheet.test.ts"],"feature":""},
     {"path":"apps/dashboard/src/pages/SheetFocus.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/Shell.tsx","owner":"platform-build","exports":["Shell"],"tests":["apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},
+    {"path":"apps/dashboard/src/pages/Shell.tabbar.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/Shell.tsx","owner":"platform-build","exports":["Shell"],"tests":["apps/dashboard/src/pages/Shell.tabbar.test.ts","apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/SignOutButton.tsx","owner":"platform-build","exports":["SignOutButton"],"tests":["apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/SiteLayout.tsx","owner":"platform-build","exports":["NoItemChosen","SiteLayout"],"tests":["apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/StatusAsk.tsx","owner":"platform-build","exports":["StatusAsk","StatusValues"],"tests":[],"feature":""},
@@ -227,9 +229,11 @@
     {"path":"factory/lib/gates.mjs","owner":"platform-build","exports":["GATES","attrsOf","checkPage"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/html.mjs","owner":"platform-build","exports":["esc","html","jsonScript","markup","raw","rich"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/launch.mjs","owner":"platform-build","exports":["MediaError","assetName","hashOf","headersText","isPreview","llmsText","originOf","readMedia","referencedMedia","robotsText","sitemapXml"],"tests":["apps/dashboard/tests/media.spec.ts","factory/test/mutate.mjs","factory/test/run.mjs","tools/audit/test/run.mjs","tools/golive/search-gate.test.mjs","tools/golive/site-manifest.test.mjs"],"feature":""},
+    {"path":"factory/lib/phrase-gate.mjs","owner":"platform-build","exports":["PHRASE_GATES","checkPhrases"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/plan.mjs","owner":"platform-build","exports":["entryOf","goneAddresses","planSite","resolveFeed"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/render.mjs","owner":"platform-build","exports":["agentNode","baseOf","renderPages","renderRow"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/toolkit.mjs"],"feature":""},
     {"path":"factory/lib/site.mjs","owner":"platform-build","exports":["BuildStop","buildSite"],"tests":["factory/test/mutate.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs"],"feature":""},
+    {"path":"factory/lib/source-gate.mjs","owner":"platform-build","exports":["LISTING_TYPES","MIN_WORDS","SOURCE_GATES","checkSources","isFigure","listingPage","napOf","ownOf","sectionsOf"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/template.mjs","owner":"platform-build","exports":["esc","loadPartials","render"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/runner/lib/common.mjs","owner":"platform-build","exports":["LOOPBACK","SLUG","UUID","checkBase","childEnv","makePlatform","makeScrubber","numEnv","safeRelPath"],"tests":["factory/runner/test/mutate.mjs","factory/runner/test/run.mjs"],"feature":""},
     {"path":"factory/runner/lib/sign.mjs","owner":"platform-build","exports":["sign"],"tests":["factory/runner/test/mutate.mjs","factory/runner/test/run.mjs","supabase/tests/e2e-export.mjs","supabase/tests/e2e-screens.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs","tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
