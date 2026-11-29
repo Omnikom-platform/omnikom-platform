@@ -24,7 +24,7 @@ export class BuildStop extends Error {
 const NOT_FOUND_MAIN = html`<h1>Page not found</h1>
 <p>That page is not on this site. <a href="/">Go to the home page</a> to find what you need.</p>`;
 
-export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt, forceFail }) {
+export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt, forceFail, today }) {
   if (existsSync(out) && (!statSync(out).isDirectory() || readdirSync(out).length)) throw new BuildStop([`the out folder ${out} is not empty: the factory never empties a folder it was not given empty`], 2);
 
   // 1. load and re-validate every row in publish mode
@@ -43,8 +43,10 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
   if (!settingsRow) throw new BuildStop(['BUILD STOPPED: the export has no settings row (business details)']);
 
   // 2b. VE-P5a (VE-PL row P5): a real-estate site publishes with one phone and one office address (VTV shipped with two of each). A live site
-  // whose missing fact is an open client question recorded in the repo next to its look-folder (open-requests.json, { "open": { "<fact>": "R<n>" } })
-  // builds with a WARN naming the request row; a site that is not live never gets that pass.
+  // whose missing fact is an open client question recorded in the repo next to its look-folder (open-requests.json,
+  // { "open": { "<fact>": { "row": "R<n>", "written": "YYYY-MM-DD", "until": "YYYY-MM-DD" } } }) builds with a WARN naming the request row; a site
+  // that is not live never gets that pass. A marker row holds at most MARKER_DAYS days; past "until", or with a date missing or too far out, the
+  // build stops naming the row (head 23:53: the request ledger is outside the repo, so the date is what CI can check).
   const warnLines = [];
   if (/^real-estate/.test(String(exp.workspace.industry))) {
     const s = settingsRow.data || {}, nap = [], stops = [];
@@ -52,8 +54,17 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
     if (String(s.phone || '').replace(/\D/g, '').length > 15) nap.push(['phone', 'the phone field holds more than one number']);
     let open = {};
     try { open = JSON.parse(readFileSync(join(dirname(resolve(designDir || join(ROOT, 'sites', exp.workspace.slug, 'design'))), 'open-requests.json'), 'utf8')).open || {}; } catch { open = {}; }
+    const MARKER_DAYS = 30, isDay = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v)) && !Number.isNaN(Date.parse(v));
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(String(today)) ? today : new Date().toISOString().slice(0, 10);
+    for (const [fact, m] of Object.entries(open)) {
+      const o = m && typeof m === 'object' ? m : {}, row = /^R\d+$/.test(String(o.row)) ? o.row : '(no request row)';
+      const why = !/^R\d+$/.test(String(o.row)) ? 'no request row "row" (R<n>)' : !isDay(o.written) ? 'no "written" date (YYYY-MM-DD)' : !isDay(o.until) ? 'no "until" date (YYYY-MM-DD)'
+        : (Date.parse(o.until) - Date.parse(o.written)) / 864e5 > MARKER_DAYS ? `"until" is more than ${MARKER_DAYS} days after "written"` : o.until < o.written ? '"until" is before "written"'
+        : day > o.until ? `it ran out on ${o.until}` : '';
+      if (why) stops.push(`BUILD STOPPED: open-requests.json ${fact} ${row}: ${why} (a marker holds at most ${MARKER_DAYS} days; ask again or remove it)`);
+    }
     for (const [fact, msg] of nap) {
-      const row = exp.site.state === 'live' && /^R\d+$/.test(String(open[fact])) ? open[fact] : null;
+      const row = exp.site.state === 'live' && open[fact] && /^R\d+$/.test(String(open[fact].row)) ? open[fact].row : null;
       if (row) warnLines.push(`WARN business details: ${msg}; open client question ${row}, the live site publishes until it is answered`);
       else stops.push(`BUILD STOPPED: business details: ${msg} (a real-estate site shows one phone and one office address)`);
     }

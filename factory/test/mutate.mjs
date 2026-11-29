@@ -160,7 +160,9 @@ const MUTANTS = [
   // VE-P5a (VE-PL row P5): one phone and one office address on a real-estate site; the open-request WARN for a live site only
   ['nap: a real-estate site with no office address publishes', `${F}lib/site.mjs`, 'if (!s.address) nap.push(', 'if (false) nap.push('],
   ['nap: a new site gets the open-request pass', `${F}lib/site.mjs`, "const row = exp.site.state === 'live' && ", 'const row = '],
-  ['nap: a live site passes with no marker', `${F}lib/site.mjs`, '/^R\\d+$/.test(String(open[fact])) ? open[fact] : null', "true ? (open[fact] || 'R4') : null"],
+  ['nap: a marker past its until date still passes', `${F}lib/site.mjs`, ': day > o.until ? ', ': false ? '],
+  ['nap: a marker may hold 31 days', `${F}lib/site.mjs`, 'const MARKER_DAYS = 30,', 'const MARKER_DAYS = 31,'],
+  ['nap: a live site passes with no marker', `${F}lib/site.mjs`, "open[fact] && /^R\\d+$/.test(String(open[fact].row)) ? open[fact].row : null", "true ? 'R4' : null"],
   ['nap: two numbers in the phone field publish', `${F}lib/site.mjs`, ".length > 15) nap.push(['phone',", ".length > 99) nap.push(['phone',"],
   ['nap: every industry is held to it', `${F}lib/site.mjs`, 'if (/^real-estate/.test(String(exp.workspace.industry))) {', 'if (true) {'],
   ['nap: the WARN line is not printed', `${F}build.mjs`, '  for (const l of r.warnLines) console.log(l);', ''],

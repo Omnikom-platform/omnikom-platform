@@ -21,7 +21,7 @@ const builtAt = opts['built-at'] ?? new Date().toISOString().replace(/\.\d{3}Z$/
 if (!W3C.test(builtAt) || Number.isNaN(Date.parse(builtAt))) die(`--built-at must be an ISO datetime with seconds and a timezone, e.g. 2026-10-31T00:30:00Z\n${USAGE}`);
 
 try {
-  const r = await buildSite({ exportFile: opts.export, out: opts.out, designDir: opts.design, mediaDir: opts.media, builtAt, forceFail: opts['force-fail'] });
+  const r = await buildSite({ exportFile: opts.export, out: opts.out, designDir: opts.design, mediaDir: opts.media, builtAt, forceFail: opts['force-fail'], today: process.env.FACTORY_TODAY });   // FACTORY_TODAY: tests only (the runner never sets it)
   for (const l of r.skipLines) console.log(l);
   for (const l of r.warnLines) console.log(l);
   if (opts['force-fail'] === 'heading') console.log('FORCED FAILURE: heading');

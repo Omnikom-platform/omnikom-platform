@@ -76,6 +76,7 @@ What a module is given:
   of a form), `ctx.assets` (`{ css: [href], js: [href] }`, the hashed files to link).
 - `page` = `{ kind: "page" | "item" | "404", path, type, bind, title, seo, description, noindex, bound }`; `bound` is the entry of
   the row a bound page presents (a place guide), or null.
+- `sites/<slug>/open-requests.json` (optional, VE-P5a): `{ "open": { "address" | "phone": { "row": "R<n>", "written": "YYYY-MM-DD", "until": "YYYY-MM-DD" } } }` lets a LIVE real-estate site with that fact missing build with a WARN naming the row; "until" is at most 30 days after "written", and past it (or with a date missing or too far out) the build stops naming the row.
 
 ## 3. What the build does (`lib/site.mjs`, each step a function in `lib/*.mjs`; the page render is `lib/render.mjs`, which the dashboard's instant frame runs too (book row B15))
 1. Load the export, check `schema`, re-validate the contract and every row with `validateItem(..., { mode: 'publish', exists,
