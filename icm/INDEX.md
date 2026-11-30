@@ -183,7 +183,7 @@ none
 |---|---|---|---|---|---|
 | .claude/POSITION.md | head-of-operations | 189 | Block 2026-11-27 18:05 PUT DOWN (owner M334, head 18:00; this is the current block) | - **Put down.** The PARK A1 loop was stopped and the PARK file cancelled by the head at 18:00. The hand-off is E:/Omnikom Platform/head-of-operations/drafts/... |  |
 | docs/blueprint/PROGRESS.md | platform-build | 1912 | Blueprint progress (for the lead session) | Task: build-ready product engineering package (owner, 2026-10-28), raised to engineering practice, tied to published standards, then corrected by an independ... |  |
-| work/STATE.md | head-of-operations | 59 | Where things stand | Rewritten in place, never appended, under 60 lines; last 2026-11-26 by the platform lead, after the landings through A20. Every feature's state: `docs/produc... |  |
+| work/STATE.md | head-of-operations | 59 | Where things stand | **NOW (2026-11-30, owner M352): VTV only, one job and one helper at a time (WEBSITES_hive); all else below is PARKED till VTV is live.** Rewritten in place, ... |  |
 
 ## Layer unplaced (244)
 

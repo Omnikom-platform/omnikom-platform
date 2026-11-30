@@ -1,9 +1,7 @@
 # Where things stand
 
-**NOW (2026-11-30, owner M352): VTV only, one job and one helper at a time, run by WEBSITES_hive. Every other stream below is PARKED until VTV is live from main. OmniFrame (M357) is design talk only.**
-
-Rewritten in place, never appended, under 60 lines; last 2026-11-26 by the platform lead, after the landings through A20. Every feature's
-state: `docs/product/1-product.md`. How we work: `docs/departments/README.md`. Getting back in: `resume\RESUME.md`.
+**NOW (2026-11-30, owner M352): VTV only, one job and one helper at a time (WEBSITES_hive); all else below is PARKED till VTV is live.**
+Rewritten in place, under 60 lines; last 2026-11-26. Features: `docs/product/1-product.md`. Method: `docs/departments/README.md`. Back in: `resume\RESUME.md`.
 
 ## Now
 - Product: 82 of 98 rows WORK, 16 PARTLY, 0 MISSING (checked by CI). CRM 26, 0, 0 of 26; dashboard 20, 3, 0 of 23;
