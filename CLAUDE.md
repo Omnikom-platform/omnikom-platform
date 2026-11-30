@@ -12,7 +12,7 @@ book: one fact, one home, edited in place; open only the book files your work ne
 `archive/` and are not current. Where things live on disk (this repo is `E:\Omnikom Platform\code\main`; builders work in
 worktrees under `E:\Omnikom Platform\departments\`): `docs/departments/README.md` "The workspace".
 
-**Sessions:** one head of operations orients, rules, takes in every job and lands; one builder per job, in the slice's
+**Sessions:** one head of operations orders, checks the DONE line and lands; the department takes in each job; one builder per job, in the slice's
 worktree, that only stages and stops at its return (`docs/departments/README.md` "How a job runs"). The files are the memory,
 never a session: a builder's return says what it learned, and a settled choice goes into the book file it concerns, replacing
 the old text (never a growing decision log). One builder per set of files.
@@ -27,12 +27,12 @@ the old text (never a growing decision log). One builder per set of files.
 3. **Facts carry their source** (file:line, URL + date, or command output). Client-facing claims are never invented: no fake
    reviews, results, licences or numbers.
 4. **Public data only, politely.** No logins, no paid data APIs (build our own), never bypass a CAPTCHA or bot wall (stop and
-   record it), one HTTP 429 from a host = stop that host. Never submit forms on a client's live site (a test lands in their CRM).
+   record it), one HTTP 429 from a host = stop that host. A live form submit only when the order says so, marked 'TEST Omnikom check - please ignore' (M344).
 5. **Questions to the owner go as pickable options** (AskUserQuestion, recommended first), never a prose list.
 6. **Outward actions need his click:** sending email, publishing, DNS changes, payments, account settings. Drafts are fine.
    In Gmail: fill fields with form_input/JS, never the `type` action; never navigate a tab with an open compose.
 7. **Scripts go in files**, not inline `node -e`; long jobs run in the background with bounded waits.
-8. **Budget:** the owner sets a weekly usage cap (95% on 2026-10-23); check the usage line before heavy work and say when close.
+8. **Budget:** Never a stop or a usage cap (owner 2026-11-12); save by focus and exact briefs.
    Haiku for mechanical reading, Sonnet for routine builds against a written spec, the lead model for design and verification.
 9. **Keys:** the master `.env` in `creds and accounts login/` and `.secrets/api-keys.env` are git-ignored. Read a key by its
    variable name only (load the file into the environment); never print, copy, store or list a value or that folder's contents.

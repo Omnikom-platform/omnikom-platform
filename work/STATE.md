@@ -1,5 +1,7 @@
 # Where things stand
 
+**NOW (2026-11-30, owner M352): VTV only, one job and one helper at a time, run by WEBSITES_hive. Every other stream below is PARKED until VTV is live from main. OmniFrame (M357) is design talk only.**
+
 Rewritten in place, never appended, under 60 lines; last 2026-11-26 by the platform lead, after the landings through A20. Every feature's
 state: `docs/product/1-product.md`. How we work: `docs/departments/README.md`. Getting back in: `resume\RESUME.md`.
 
