@@ -1,7 +1,7 @@
 // One page of a site as markup (03-FRONTEND A3 step 4), moved here from lib/site.mjs: the build and the dashboard's instant frame (book row B15,
 // apps/dashboard/src/lib/frame-render.ts, in a browser worker) run this same code. No file, network or process use: every input is passed in.
 import { planSite, resolveFeed, entryOf } from './plan.mjs';
-import { raw, markup, jsonScript } from './html.mjs';
+import { html, raw, markup, jsonScript } from './html.mjs';
 import { referenceOptions } from './fields.mjs';
 import { publicData } from '../../contracts/place.mjs';
 import { mergeCore } from '../../contracts/validate.mjs';
@@ -95,6 +95,8 @@ export async function renderPages({ contract, rows, plan, design, base, used, on
   }
   return pages;
 }
+/** The look's stylesheet links as the shell's assets.style (the frame links the dashboard's own sheets; the build inlines the CSS instead, WG-1). */
+export const styleLinks = (hrefs) => html`${hrefs.map((h) => html`<link rel="stylesheet" href="${h}">`)}`;
 /** The one page the frame shows for a row: its own, else the home page (for a row with no page, like the business details). */
 export async function renderRow({ contract, rows, design, row, mark, ...shared }) {
   const plan = planSite(contract, rows), settingsRow = rows.find((r) => r.collection === 'settings'), used = new Set();

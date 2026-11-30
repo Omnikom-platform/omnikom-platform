@@ -259,7 +259,7 @@ await check('build: markup in a text field is escaped in the page (the html tag 
 await check('build: a design with motion.js gets it as /assets/motion.<hash>.js and a script tag on every page', () => {
   const d = variant((dir) => writeFileSync(join(dir, 'motion.js'), '// transform and opacity only\n'));
   const r = build({ design: d }); const js = r.status === 0 ? walk(r.out).filter((f) => /^assets\/motion\.[0-9a-f]{10}\.js$/.test(f)) : [];
-  return (js.length === 1 && pagePaths(r.out).every((p) => read(r.out, htmlFile(p)).includes(`src="/${js[0]}"`))) || `exit ${r.status} ${r.stderr.slice(0, 200)}`;
+  return (js.length === 1 && js[0].split('.')[1] === createHash('sha256').update(readFileSync(join(r.out, js[0]))).digest('hex').slice(0, 10) && pagePaths(r.out).every((p) => read(r.out, htmlFile(p)).includes(`src="/${js[0]}"`))) || `exit ${r.status} ${r.stderr.slice(0, 200)}`;
 });
 
 // the live build: state live and a domain
