@@ -38,8 +38,8 @@ function neededFiles(dir, seeds) {
   return [...need].sort();
 }
 const seedFiles = () => {
-  const names = new Set(["test-research.mjs"]);
-  for (const m of fs.readFileSync(path.join(here, "test-research.mjs"), "utf8").matchAll(/\b([a-z][\w-]*\.mjs)\b/g)) if (fs.existsSync(path.join(here, m[1]))) names.add(m[1]);
+  const names = new Set(["test-research.mjs", "test-research-market.mjs"]);
+  for (const t of ["test-research.mjs", "test-research-market.mjs"]) for (const m of fs.readFileSync(path.join(here, t), "utf8").matchAll(/\b([a-z][\w-]*\.mjs)\b/g)) if (fs.existsSync(path.join(here, m[1]))) names.add(m[1]);
   for (const f of fs.readdirSync(here)) if (SEED_FAMILIES.test(f)) names.add(f);
   names.delete("mutants-research.mjs"); // this harness (test-research names it in a comment) is not part of what the test runs
   return [...names];
@@ -47,7 +47,7 @@ const seedFiles = () => {
 let NEEDED;
 try { NEEDED = neededFiles(here, seedFiles()); } catch (e) { console.log(`BASELINE NOT GREEN: ${e.message}`); process.exit(1); }
 
-// [name, file, from, to, the check that must go red (substring)]
+// [name, file, from, to, the check that must go red (substring), test file (default test-research.mjs; test-research-market.mjs for the AMRIT-LIST decisions)]
 const M = [
   ["lib: overlap threshold 0.8 -> 0.5", "research-lib.mjs", "queryOverlap(a, b) >= 0.8", "queryOverlap(a, b) >= 0.5", "lib: 80% token overlap"],
   ["kwp: ranges no longer flagged estimate", "research-kwp.mjs", "const isRange = r.range && r.range.lo !== r.range.hi;", "const isRange = false;", "kwp: UTF-16 export parsed"],
@@ -81,7 +81,7 @@ const M = [
   ["ai: an owner capture without a date is accepted", "research-ai.mjs", "if (!c.capturedAt || Number.isNaN(Date.parse(c.capturedAt))) why.push(\"no capture date\");", "", "ai: a capture without a date is rejected"],
   ["existing: nothing is ever stale", "research-existing.mjs", "stale: ageDays(updated) > maxAgeDays", "stale: false", "existing: keyword map imported with its date; stale flagged"],
   ["existing: a keyword with no tier becomes volume 0","research-existing.mjs","{ ...notMeasured(ntext || \"the imported keyword map carries no search volume\"), cacheFile: file }","{ value: 0, source: \"imported\", fetchedAt: new Date().toISOString(), cacheFile: file }","existing: a keyword with no tier stays null"],
-  ["research: volumes invented for unmeasured searches", "research.mjs", "const clusters = built.filter((c) => !noDemand(c)), unmeasured", "const clusters = built.map((c) => (noDemand(c) ? { ...c, volume: { ...c.volume, value: 100, source: \"guess\" } } : c)), unmeasured0 = [], unmeasured", "targets.json: a search no source has a number for is LISTED"],
+  ["research: volumes invented for unmeasured searches", "research.mjs", "const clusters = built.filter((c) => !noDemand(c)), unmeasured", "const clusters = built.map((c) => (noDemand(c) ? { ...c, volume: { ...c.volume, value: 100, source: \"guess\" } } : c)), unmeasured0 = [], unmeasured", "targets.json: a NON-SEED search no source has a number for is LISTED"],
   ["research: two clusters may share one page", "research.mjs", "if (taken.has(key)) {", "if (false) {", "targets.json: one cluster = one page"],
   ["research: BLOCKED steps hide what unblocks them", "research.mjs", "| ${s.unblock || s.error || \"\"} |`);", "| |`);", "research: BLOCKED steps are listed with what unblocks them"],
   ["research: near-duplicate primary queries pass the gate", "research.mjs", "&& sameQuery(prim[i], prim[j])", "&& false", "gate: near-identical primary queries"],
@@ -143,7 +143,7 @@ const M = [
   ["bing: the seed list's own terms are ignored","research-bing.mjs","const seedListTerms = new Set(seeds.flatMap(termsOf));","const seedListTerms = new Set();","bing: relevance filter keeps the legitimate"],
   ["bing: --keep-brands ignored","research-bing.mjs","if (!keepBrands) {","if (true) {","bing: --keep-brands keeps"],
   ["bing: --no-related not honoured by the CLI","research-bing.mjs","related: !a.has(\"no-related\"),","related: true,","bing: --no-related asks"],
-  ["research: --no-related not passed to Bing","research.mjs","related: o.related !== false,","related: true,","research: --no-related is passed to Bing"],
+  ["research: --no-related not passed to Bing","research.mjs","related: !isLocalBusiness(b) && o.related !== false,","related: !isLocalBusiness(b),","research: --no-related is passed to Bing"],
   ["research: the off-topic count is not in report.md","research.mjs","if (S.bing?.status === \"ok\" && Array.isArray(S.bing.droppedOffTopic)) L.push(","if (false) L.push(","research: with the seeds approved"],
   ["research: the device mismatch line is not in report.md","research.mjs","if (dm) L.push(","if (false) L.push(","research: report.md says when the captures were taken"],
   ["seeds: queries written without `from`","research-seeds.mjs","out.set(q, { query: q, source, from, location:","out.set(q, { query: q, source, location:","seeds: every query says where it came from"],
@@ -171,15 +171,31 @@ const M = [
   ["research: research-cost.json is rewritten on every --dry","research.mjs","if (JSON.stringify(J(file)) === JSON.stringify(doc)) return false;","if (false) return false;","cost record: a second --dry"],
   ["research: Perplexity is asked for again in the capture list (J28-5)","research.mjs","[\"chatgpt\"].filter((e) =>","[\"chatgpt\", \"perplexity\"].filter((e) =>","research: lists the results pages still to capture"],
   ["research: the old wording that says the client must add us in Bing is put back (E1-04)","research-bing.mjs","need the site verified in OUR Bing","need the CLIENT's access: until the client adds us as a user in Bing","guard: no live skill file says the client"],
+  ["market D1: the city seeds are made without the state", "research-seeds.mjs", "[\"{service} in {city} {st}\", \"best {service} in {city} {st}\"]", "[\"{service} in {city}\", \"best {service} in {city}\"]", "seeds: the services x ALL cities", "test-research-market.mjs"],
+  ["market D2: a capture of the no-state search no longer serves the seed with the state", "research-cluster.mjs", "capOne(q) || (seed ? capOne(stateless(q)) : null)", "capOne(q)", "captures: a capture of the no-state search", "test-research-market.mjs"],
+  ["market D3: Bing is asked for related keywords of a local business", "research.mjs", "related: !isLocalBusiness(b) && o.related !== false,", "related: o.related !== false,", "bing: no GetRelatedKeywords", "test-research-market.mjs"],
+  ["market D4: placeInQuery ignores the state after the city", "research-lib.mjs", "return namesOtherPlace(q.slice(at + key.length - 1).split(\" \").filter(Boolean), p.state) ? null : p;", "return p;", "places: placeInQuery reads the state", "test-research-market.mjs"],
+  ["market D4: a non-seed search outside the area becomes a target", "research-cluster.mjs", "if (local) rows = rows.filter(", "if (false) rows = rows.filter(", "market: 0 targets name a place outside the area", "test-research-market.mjs"],
+  ["market D4: suggestions from another place are used", "research-autocomplete.mjs", "const kept = local ? rows.filter((r) => r.localized) : rows;", "const kept = rows;", "captures: nothing from an unlocalized", "test-research-market.mjs"],
+  ["market D4: a capture from another place is used", "research-serp-import.mjs", "if (isLocalBusiness(b)) { const aside", "if (false) { const aside", "captures: nothing from an unlocalized", "test-research-market.mjs"],
+  ["market D5: the cap cuts seed clusters too", "research-cluster.mjs", "...merged.filter((c) => !hasSeed(c)).slice(0, maxClusters)].sort(", "...merged.filter((c) => !hasSeed(c))].slice(0, maxClusters).sort(", "clusters: the cap counts the NON-seed clusters only", "test-research-market.mjs"],
+  ["market D6: research goes on when an owner-input file is newer than business.json", "research.mjs", "if (stale) throw new Blocked(stale);", "if (false) throw new Blocked(stale);", "stale: an owner-input file newer", "test-research-market.mjs"],
+  ["market D7: Bing is asked a volume for the city seeds", "research.mjs", ".filter((s) => s.service && !s.location)", ".filter((s) => s.service)", "bing: no GetRelatedKeywords call and no Bing call for a city seed", "test-research-market.mjs"],
+  ["market D8: seeds of different services and cities are one cluster", "research-cluster.mjs", "seedKey = (r) => `${r.service}|${r.location || \"\"}`,", "seedKey = (r) => \"one\",", "clusters: no cluster holds two services", "test-research-market.mjs"],
+  ["market D10: a seed with no number fails the validator", "targets-validate.mjs", "...(k.seed === true ? { allowNull: true } : {})", "...({})", "targets: that targets.json passes targets-validate", "test-research-market.mjs"],
+  ["market D10: a seed with no number is left out of targets.json", "research.mjs", "const noDemand = (c) => c.seed !== true && (", "const noDemand = (c) => true && (", "targets: with no Bing answer and no capture", "test-research-market.mjs"],
+  ["market D10: checkTargets rejects a seed with no number", "research.mjs", "c.volume?.value == null && c.seed !== true) errs.push(", "c.volume?.value == null) errs.push(", "targets: that targets.json passes targets-validate and the cannibalisation check", "test-research-market.mjs"],
+  ["market D11: the cannibalisation check compares the whole search", "research.mjs", "(cls[i].location ? sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j]))", "sameQuery(prim[i], prim[j])", "targets: the bare services carry the Bing number", "test-research-market.mjs"],
+  ["market D11: collides compares the whole search", "research-cluster.mjs", "(label ? sameService(a, b, label) : sameQuery(a, b))", "sameQuery(a, b)", "clusters: a service x city and the same words", "test-research-market.mjs"],
   ["research: the old wording that sends the owner to ChatGPT and Perplexity is put back (J28-5)","research.mjs","questions in ChatGPT (the owner's browser","questions in ChatGPT and Perplexity (the owner's browser","guard: no product script"],
 ];
 
 const sel = M.filter((m) => !only || only.split("|").some((o) => m[0].includes(o))); // --only "a|b" runs the mutants whose name contains a or b
 const mk = () => fs.mkdtempSync(path.join(os.tmpdir(), "pewp-mut-"));
 function copyScripts(to) { for (const f of NEEDED) fs.copyFileSync(path.join(here, f), path.join(to, f)); }
-function runTest(scriptsDir) {
+function runTest(scriptsDir, test = "test-research.mjs") {
   return new Promise((resolve) => {
-    const p = spawn(process.execPath, [path.join(scriptsDir, "test-research.mjs"), "--scripts", scriptsDir, "--json"], { env: { ...process.env, NODE_OPTIONS: "", PEWP_RULES_DIR: path.join(here, "..", "rules"), PEWP_FIXTURES_DIR: path.join(here, "..", "fixtures") } });
+    const p = spawn(process.execPath, [path.join(scriptsDir, test), "--scripts", scriptsDir, "--json"], { env: { ...process.env, NODE_OPTIONS: "", PEWP_RULES_DIR: path.join(here, "..", "rules"), PEWP_FIXTURES_DIR: path.join(here, "..", "fixtures") } });
     let out = ""; p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c));
     const t = setTimeout(() => p.kill(), 900000); // the suite takes 3 to 4 minutes on a busy laptop (3 mutants at a time): 240 s turned slow runs into NO-RESULT
     p.on("close", (code) => { clearTimeout(t); const last = out.trim().split("\n").at(-1); let j = null; try { j = JSON.parse(last); } catch {} resolve({ code, json: j, tail: out.slice(-400) }); });
@@ -188,21 +204,21 @@ function runTest(scriptsDir) {
 
 const baseDir = mk(); copyScripts(baseDir);
 console.log(`baseline: unmutated copy of the scripts (${NEEDED.length} files from the import graph; ${sel.length} mutants to run, ${jobs} at a time)`);
-const base = await runTest(baseDir);
+const base = await runTest(baseDir), base2 = await runTest(baseDir, "test-research-market.mjs");
 fs.rmSync(baseDir, { recursive: true, force: true });
-if (!base.json || base.json.failed.length) { console.log(`BASELINE NOT GREEN: ${base.json ? base.json.failed.join(" | ") : base.tail}`); process.exit(1); }
-console.log(`baseline: ${base.json.passed}/${base.json.total} green\n`);
+for (const [t, x] of [["test-research.mjs", base], ["test-research-market.mjs", base2]]) if (!x.json || x.json.failed.length) { console.log(`BASELINE NOT GREEN (${t}): ${x.json ? x.json.failed.join(" | ") : x.tail}`); process.exit(1); }
+console.log(`baseline: test-research ${base.json.passed}/${base.json.total} green, test-research-market ${base2.json.passed} green\n`);
 
 const rows = [];
 let next = 0;
 async function worker() {
   while (next < sel.length) {
-    const [name, file, from, to, expect] = sel[next++];
+    const [name, file, from, to, expect, test] = sel[next++];
     const dir = mk(); copyScripts(dir);
     const fp = path.join(dir, file), src = fs.readFileSync(fp, "utf8"), n = src.split(from).length - 1;
     if (n !== 1) { rows.push({ name, status: "PATCH-NOT-APPLIED", detail: `target text found ${n}x in ${file}` }); fs.rmSync(dir, { recursive: true, force: true }); continue; }
     fs.writeFileSync(fp, src.replace(from, () => to));
-    const r = await runTest(dir);
+    const r = await runTest(dir, test);
     fs.rmSync(dir, { recursive: true, force: true });
     if (!r.json) { rows.push({ name, status: "NO-RESULT", detail: r.tail }); continue; }
     const killed = r.json.failed.some((f) => f.includes(expect));

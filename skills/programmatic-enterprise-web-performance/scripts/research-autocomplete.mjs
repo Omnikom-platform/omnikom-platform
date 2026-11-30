@@ -9,7 +9,7 @@
 // Output: research/autocomplete.json { rows:[{seed, suggestion, position, engine, ...}], rejected }.
 import fs from "node:fs";
 import path from "node:path";
-import { Blocked, J, ageDays, context, needBusiness, runCli, writeStep, writeBlocked, normQuery, hasPlaceholder } from "./research-lib.mjs";
+import { Blocked, J, ageDays, context, needBusiness, runCli, writeStep, writeBlocked, normQuery, hasPlaceholder, isLocalBusiness } from "./research-lib.mjs";
 
 const UNBLOCK = "the main session captures autocomplete in the owner's browser: type each seed from research/capture-requests.json (autocompleteRequests) slowly into the search box, do not press Enter, save the suggestion list as <pewp>/captures/autocomplete/<id>.<engine>.json (format in stages/research.md); at least 45 s between seeds, stop at the first robot check";
 
@@ -44,7 +44,10 @@ export async function run(ctx, { dir = null, maxAgeDays = 30 } = {}) {
     const locationLabel = localized ? j.location.requested : `NOT LOCALIZED (baseline): ${j.location.footer || "no footer location recorded"}`;
     j.suggestions.forEach((s, i) => { const q = normQuery(s); if (q && !hasPlaceholder(q)) rows.push({ seed: normQuery(j.seed), suggestion: q, position: i + 1, engine: String(j.engine).toLowerCase(), language: j.language, capturedAt: j.capturedAt, browser: j.browser || null, locationLabel, localized, file, ageDays: Math.round(ageDays(j.capturedAt) * 10) / 10, stale: ageDays(j.capturedAt) > maxAgeDays }); });
   }
-  return writeStep(ctx, "autocomplete", { dir: d, maxAgeDays, files: files.length, seeds: [...new Set(rows.map((r) => r.seed))], rejected, rows });
+  // AMRIT-LIST D4 (e): suggestions made from another place (not localized to the requested city) are set aside for a local business: they name that other place's searches ("homes for sale cairo")
+  const local = isLocalBusiness(needBusiness(ctx)), setAside = local ? rows.filter((r) => !r.localized).length : 0;
+  const kept = local ? rows.filter((r) => r.localized) : rows;
+  return writeStep(ctx, "autocomplete", { dir: d, maxAgeDays, files: files.length, seeds: [...new Set(kept.map((r) => r.seed))], rejected, ...(setAside ? { setAsideNotLocalized: setAside } : {}), rows: kept });
 }
 
 await runCli(import.meta.url, "node research-autocomplete.mjs <target> [--dir DIR] [--max-age-days 30] [--cwd DIR]", [], async (a) => {

@@ -60,6 +60,8 @@ Rules the validator enforces: unique `id`; every `primaryQuery` unique across cl
 cannibalisation); every number is a sourced number with `fetchedAt`; `market` present and every cluster's numbers are
 for that market; `location` present on local intent; `targetPage` is a path or "new".
 
+A cluster made from a seed (a search the owner approved) carries `"seed": true` and may have `volume.value: null` with a `NOT MEASURED` source: a seed is a target with or without a number (AMRIT-LIST D10). Any other cluster must have a number.
+
 A cluster may also carry `wordRange`: a sourced number whose value is `[min, max]` taken from the SERP winners (without
 it a brief uses a labelled default). Searches with no sourced volume do not enter `targets.json`; research writes them
 to `research/unmeasured.json` instead. A query whose results page was not captured gets `serpFeatures.value: []` with a

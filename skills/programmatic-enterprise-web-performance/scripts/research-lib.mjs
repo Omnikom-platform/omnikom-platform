@@ -172,7 +172,7 @@ export function allPlaces(ctx, read) {
   const st = (s) => (/^california$/i.test(s) ? "CA" : /^[A-Za-z]{2}$/.test(s || "") ? s.toUpperCase() : null);
   for (const k of read("existing")?.keywords || []) for (const part of String(k.location || "").split(/\s*[\/;]\s*|\s+and\s+/)) { const m = part.match(/^(.*?),\s*([A-Za-z]+)$/); if (m) add(m[1], st(m[2])); else if (/^[A-Z][A-Za-z .'-]+$/.test(part.trim())) add(part, null); }
   for (const s of read("seeds")?.queries || []) { const m = String(s.location || "").match(/^(.*?),\s*([A-Z]{2})$/); if (m) add(m[1], m[2]); }
-  for (const c of read("serp")?.captures || []) { const m = String(c.location?.requested || "").match(/^(.*?),\s*([A-Za-z]+)$/); if (m) add(m[1], st(m[2])); }
+  for (const c of [...(read("serp")?.captures || []), ...(read("serp")?.setAsideNotLocalized || [])]) { const m = String(c.location?.requested || "").match(/^(.*?),\s*([A-Za-z]+)$/); if (m) add(m[1], st(m[2])); }
   return [...out.values()].sort((a, b) => b.city.length - a.city.length);
 }
 const NOT_PLACE = new Set("offer offers fast cash now today agent agents realtor realtors house houses home homes buyer buyers sale sell value estimate cost price prices calculator loan loans listing listings".split(" "));
@@ -190,10 +190,42 @@ export function inferPlace(query, places) {
   const st = states.length === 1 ? states[0] : null;
   return { city, state: st, label: st ? `${city}, ${st}` : city, inferred: true };
 }
+// state name -> two-letter code. AMRIT-LIST (owner M362): "fremont ohio" and "union city nj" are other towns with the same name, never the business's city.
+export const US_STATE_CODES = { alabama: "al", alaska: "ak", arizona: "az", arkansas: "ar", california: "ca", colorado: "co", connecticut: "ct", delaware: "de", florida: "fl", georgia: "ga", hawaii: "hi", idaho: "id", illinois: "il", indiana: "in", iowa: "ia", kansas: "ks", kentucky: "ky", louisiana: "la", maine: "me", maryland: "md", massachusetts: "ma", michigan: "mi", minnesota: "mn", mississippi: "ms", missouri: "mo", montana: "mt", nebraska: "ne", nevada: "nv", "new hampshire": "nh", "new jersey": "nj", "new mexico": "nm", "new york": "ny", "north carolina": "nc", "north dakota": "nd", ohio: "oh", oklahoma: "ok", oregon: "or", pennsylvania: "pa", "rhode island": "ri", "south carolina": "sc", "south dakota": "sd", tennessee: "tn", texas: "tx", utah: "ut", vermont: "vt", virginia: "va", washington: "wa", "west virginia": "wv", wisconsin: "wi", wyoming: "wy" };
+const STATE_CODE_SET = new Set(Object.values(US_STATE_CODES));
+const WORD_CODES = new Set("hi id in la me ma oh ok or pa de ar".split(" ")); // two letters that are also English words: never read as a state after a city
+// words after a city that name another state (full name, code) or a county: the search is about another place
+function namesOtherPlace(after, state) {
+  const own = state ? state.toLowerCase() : null; if (!own) return false;
+  const text = ` ${after.join(" ")} `;
+  return after.includes("county") || Object.entries(US_STATE_CODES).some(([n, c]) => c !== own && text.includes(` ${n} `)) || after.some((t) => STATE_CODE_SET.has(t) && !WORD_CODES.has(t) && t !== own);
+}
+// A business with a known place is local: its searches are held to its own area (AMRIT-LIST).
+// (a place that is only a state name is no city: a business that serves "California, New York and Florida" is not local, its searches are not held to one city)
+export const isLocalBusiness = (business) => knownPlaces(business).some((p) => !Object.hasOwn(US_STATE_CODES, String(p.city).toLowerCase()));
+// A capture or a suggestion list that was not localized to the requested city (its footer shows another place) says nothing about that city: a local business takes nothing from it.
+export const localizedOnly = (business, list) => (isLocalBusiness(business) ? (list || []).filter((x) => (x.location ? x.location.localized : x.localized) === true) : list || []);
 export function placeInQuery(query, places) {
   const q = ` ${normQuery(query).replace(/[^a-z0-9\s]/g, " ")} `;
-  return places.find((p) => q.includes(` ${p.city.toLowerCase().replace(/[^a-z0-9\s]/g, " ")} `)) || inferPlace(query, places);
+  for (const p of places) {
+    const key = ` ${p.city.toLowerCase().replace(/[^a-z0-9\s]/g, " ")} `, at = q.indexOf(key);
+    if (at >= 0) return namesOtherPlace(q.slice(at + key.length - 1).split(" ").filter(Boolean), p.state) ? null : p;
+  }
+  return inferPlace(query, places);
 }
+// The service part of a search of one place: the place's own words (city, state code, state name) taken out, so "homes for sale in union city ca" and "home value in union city ca"
+// are compared on "homes for sale" and "home value" (AMRIT-LIST cause i: the place words alone made two services 0.80 alike).
+export function serviceTokens(query, label) {
+  const [city, st] = String(label || "").toLowerCase().split(",").map((s) => s.trim());
+  const drop = new Set([...tokens(city || ""), ...(st ? [st, ...tokens(Object.keys(US_STATE_CODES).find((n) => US_STATE_CODES[n] === st) || "")] : [])]);
+  return tokens(query).filter((t) => !drop.has(t));
+}
+export function sameService(a, b, label) {
+  const A = serviceTokens(a, label), B = new Set(serviceTokens(b, label));
+  return A.length > 0 && B.size > 0 && A.filter((t) => B.has(t)).length / Math.max(A.length, B.size) >= 0.8;
+}
+// The place a search of a cluster is about: the label only when the search itself names the city (a bare service has no city, whatever the cluster's location says).
+export const labelNamedIn = (query, label) => (label && tokens(String(label).split(",")[0]).every((t) => tokens(query).includes(t)) ? label : null);
 // Intent by shipgate 06-growth 9.2 (ordered rules, first match wins; implementation in lib-growth.mjs intentDetail). CHANGED 2026-10-22: the old
 // regex ladder (question words first, "contains the brand", a fixed word list) is gone. What this wrapper adds to the spec is only data: the
 // business's own places (places[]; the gazetteer lists towns above 1,000 people, a service area may hold smaller ones) count as place names,

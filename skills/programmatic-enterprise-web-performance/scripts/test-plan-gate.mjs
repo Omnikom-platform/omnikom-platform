@@ -52,7 +52,7 @@ async function suite(scriptsDir, { full }) {
       ["fetchedAt in the future", (t) => { t.clusters[0].difficulty.fetchedAt = "2099-01-01"; }, "T-004", /future/],
       ["fetchedAt not a date", (t) => { t.clusters[0].difficulty.fetchedAt = "last week"; }, "T-004", /ISO/],
       ["a range without estimate: true", (t) => { t.clusters[0].volume.estimate = false; }, "T-004", /estimate: true/],
-      ["volume value null", (t) => { t.clusters[3].volume.value = null; }, "T-004", /must not be null/],
+      ["volume value null (a non-seed cluster: only a seed may have none, AMRIT-LIST D10)", (t) => { t.clusters[3].volume.value = null; }, "T-004", /must not be null/],
       ["serpFeatures not a list", (t) => { t.clusters[0].serpFeatures.value = "paa"; }, "T-004", /list of strings/],
       ["number measured for another market", (t) => { t.clusters[0].difficulty.market = { country: "GB" }; }, "T-005", /GB/],
       ["number located in another country", (t) => { t.clusters[0].difficulty.location = "GB"; }, "T-005", /GB/],

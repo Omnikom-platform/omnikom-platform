@@ -19,7 +19,7 @@
 // validateCapture(obj) is the one rule set scripts/capture-server.mjs also applies, so the receiver refuses what this importer would reject.
 import fs from "node:fs";
 import path from "node:path";
-import { Blocked, J, stripBom, iso, context, needBusiness, runCli, writeStep, writeBlocked, factor, normQuery, domainOf, ageDays } from "./research-lib.mjs";
+import { Blocked, J, stripBom, iso, context, needBusiness, runCli, writeStep, writeBlocked, factor, normQuery, domainOf, ageDays, isLocalBusiness } from "./research-lib.mjs";
 
 const UNBLOCK = "the main session captures the target queries in the owner's browser (claude-in-chrome): one page at a time, at least 45 s apart, stop at the first robot check, each saved as <pewp>/captures/serp/<id>.<engine>.json (format in stages/research.md); see research/capture-requests.json for the list";
 const ROBOT = /BLOCKED:\s*(Google\s*)?robot|unusual traffic|captcha|are you a robot|verify you are (a )?human|before you continue to google/i;
@@ -161,6 +161,9 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
   if (captures.length && captures.every((c) => !c.location.localized)) notes.push("baseline captures cannot support city ranking claims: every capture is NOT LOCALIZED (the page footer did not show the requested city)");
   if (counts.aiOverviewWithoutSources) notes.push(`${counts.aiOverviewWithoutSources} capture(s) show an AI Overview with no source domains (not expanded when captured): capture them again`);
   if (notes.length) doc.notes = notes;
+  // AMRIT-LIST D4 (e): a capture made from another place (its footer is not the requested city) says nothing about that city. A local business takes nothing from it, so it is set aside HERE, once,
+  // after the counts and notes above are made; every step that reads serp.captures (clusters, targets, winners, competitors, AI, assets, citations, capture requests) inherits the rule.
+  if (isLocalBusiness(b)) { const aside = captures.filter((c) => !c.location.localized && c.status !== "BLOCKED"); if (aside.length) { doc.captures = captures.filter((c) => c.location.localized || c.status === "BLOCKED"); doc.setAsideNotLocalized = aside; } } // aside = whole captures, kept for the owner (what was made from another place), read by no step
   return writeStep(ctx, "serp", doc);
 }
 

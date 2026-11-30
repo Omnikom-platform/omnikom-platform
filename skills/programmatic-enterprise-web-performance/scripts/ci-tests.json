@@ -46,5 +46,6 @@
   { "file": "test-ask-assistants.mjs", "plain": ["--groups", "G", "--no-mutants"], "mutants": ["--groups", "G", "--faults-only"] },
   { "file": "test-vantage.mjs", "plain": [], "mutants": [] },
   { "file": "test-capture.mjs", "plain": ["--no-mutants"], "mutants": ["--no-mutants"] },
-  { "file": "test-research.mjs", "plain": [], "mutants": [] }
+  { "file": "test-research.mjs", "plain": [], "mutants": [] },
+  { "file": "test-research-market.mjs", "plain": [], "mutants": [] }
 ]

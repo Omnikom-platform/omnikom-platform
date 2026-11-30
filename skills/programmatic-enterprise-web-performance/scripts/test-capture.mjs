@@ -213,8 +213,9 @@ async function runScenarios(sdir, only = null) {
       check("S14: one log line per saved file", savedLines.length === savedFiles && savedFiles === 3, `${savedLines.length} lines, ${savedFiles} files: ${savedLines.join(" / ")}`);
 
       // ---- importer on what the receiver saved: G6 flags
-      const dsk = cap({ query: "desktop no sources", device: "desktop", location: { requested: "Tracy, CA", footer: "Egypt - From your device" }, aiOverview: { present: true, text: "An overview of several agents in Tracy that buy and sell homes.", sources: [] } });
-      const mob = cap({ query: "mobile with sources", device: "mobile", location: { requested: "Tracy, CA", footer: "Egypt - From your device" }, aiOverview: { present: true, text: "An overview of several agents in Tracy that buy and sell homes.", sources: ["zillow.com"] } });
+      // AMRIT-LIST D4: a local business takes nothing from a capture made from another place, so the importer sets it aside; these two are made in the city, to be read
+      const dsk = cap({ query: "desktop no sources", device: "desktop", location: { requested: "Tracy, CA", footer: "Tracy, California - From your device" }, aiOverview: { present: true, text: "An overview of several agents in Tracy that buy and sell homes.", sources: [] } });
+      const mob = cap({ query: "mobile with sources", device: "mobile", location: { requested: "Tracy, CA", footer: "Tracy, California - From your device" }, aiOverview: { present: true, text: "An overview of several agents in Tracy that buy and sell homes.", sources: ["zillow.com"] } });
       const p1 = await call(port, "POST", "/save?file=desktop-no-sources.google.json", { body: dsk });
       const p2 = await call(port, "POST", "/save?file=mobile-with-sources.google.json", { body: mob });
       const im = importer(t);

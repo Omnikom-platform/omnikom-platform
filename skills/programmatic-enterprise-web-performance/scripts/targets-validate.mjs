@@ -93,7 +93,7 @@ export function validate(obj, { now = Date.now() } = {}) {
     if (k.intent === "local" && !nonEmpty(k.location)) c.add("T-006", `${p}.location`, 'local intent needs a location such as "Rocklin, CA"');
     else if (k.location !== null && k.location !== undefined && !nonEmpty(k.location)) c.add("T-006", `${p}.location`, "must be a string or null");
     else if (!("location" in k)) c.add("T-006", `${p}.location`, "missing (use null when the query is not local)");
-    checkSourced(c, `${p}.volume`, k.volume, { market, now });
+    checkSourced(c, `${p}.volume`, k.volume, { market, now, ...(k.seed === true ? { allowNull: true } : {}) }); // AMRIT-LIST D10: a seed is a target with no number (volume value null, source NOT MEASURED)
     for (const f of ["difficulty", "value"]) { if (k[f] === null) continue; checkSourced(c, `${p}.${f}`, k[f], { allowNull: true, market, now }); }
     checkSourced(c, `${p}.serpFeatures`, k.serpFeatures, { valueKind: "list", market, now });
     if (!nonEmpty(k.winningFormat)) c.add("T-009", `${p}.winningFormat`, "missing");

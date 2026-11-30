@@ -26,7 +26,7 @@ import { markStage } from "./state.mjs";
 import { sha256, signedCopy } from "./approve.mjs";
 import { RuleMissing } from "./lib-rules.mjs";
 import { matchPages, pageTypeOf, pageTypeOfPage, schemaInfoOf } from "./lib-growth.mjs";
-import { Blocked, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf } from "./research-lib.mjs";
+import { Blocked, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness } from "./research-lib.mjs";
 import * as existing from "./research-existing.mjs";
 import * as seeds from "./research-seeds.mjs";
 import * as gsc from "./research-gsc.mjs";
@@ -47,6 +47,14 @@ import * as citations from "./research-citations.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 // ---------- G3: the demand steps run only on seeds the owner approved ----------
+// D6: an owner-input file newer than business.json means the owner gave something after the intake (nine cities after two): the research was made from the old one. Same door as the seeds approval: nothing is fetched.
+export function staleIntake(ctx) {
+  const dir = path.join(ctx.pewp, "owner-input"), bj = path.join(ctx.pewp, "business.json");
+  if (!fs.existsSync(dir) || !fs.existsSync(bj)) return null;
+  const files = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); e.isDirectory() ? walk(p) : files.push(p); } }; walk(dir);
+  const newer = files.filter((f) => fs.statSync(f).mtimeMs > fs.statSync(bj).mtimeMs + 1000).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+  return newer ? `redo intake: ${path.relative(ctx.pewp, newer).replaceAll("\\", "/")} is newer than business.json` : null;
+}
 export class NeedsApproval extends Error { constructor(text) { super(text); this.text = text; } }
 const seedKey = (x) => normQuery(typeof x === "string" ? x : x?.query);
 // { needed, ok, reason, count }: needed = there are seeds to spend calls on; ok = <pewp>/approved/seeds.json lists exactly the queries of research/seeds.json
@@ -172,7 +180,7 @@ export function buildTargets(ctx, { clusters, captures, portals, wikiDoc, forums
     const impact = volScore * (INTENT_WEIGHT[intent] || 1) * (cpc ? 1 + Math.log10(1 + cpc) : 1);
     const ease = Math.max(0.5, (rankPos != null && rankPos <= 20 ? 3 : targetPage !== "new" ? 2 : 1) - (difficulty && difficulty.value >= 60 ? 0.5 : 0));
     out.push({
-      id: cl.id, primaryQuery: head, queries: [...new Set(cl.queries.map((m) => m.query))], intent, location,
+      id: cl.id, primaryQuery: head, queries: [...new Set(cl.queries.map((m) => m.query))], intent, location, ...(cl.fromSeed ? { seed: true } : {}), // D10: a seed is a target with or without a number
       volume: cl.volume, difficulty, value: cl.value || null, serpFeatures,
       winningFormat: win?.format || (headCap ? formatOf(top, own) : "unknown (no capture yet)"),
       winningPageType: win?.pageType || winningPageType(top, win),
@@ -206,7 +214,7 @@ export function checkTargets(t) {
     for (const q of pq) if (q === normQuery(c.primaryQuery)) errs.push(`two clusters share primaryQuery "${c.primaryQuery}"`);
     pq.push(normQuery(c.primaryQuery));
     for (const k of ["volume", "serpFeatures"]) if (!isFact(c[k])) errs.push(`${c.id}.${k} is not a sourced number`);
-    if (c.volume?.value == null) errs.push(`${c.id}.volume has no number (an unmeasured search stays out of targets.json)`);
+    if (c.volume?.value == null && c.seed !== true) errs.push(`${c.id}.volume has no number (an unmeasured search stays out of targets.json)`);
     for (const x of c.competitorsTop3 || []) if (!/^https?:\/\//.test(x.url || "")) errs.push(`${c.id}.competitorsTop3 url "${x.url}" is not absolute`);
     for (const k of ["difficulty", "value"]) if (c[k] != null && !isFact(c[k])) errs.push(`${c.id}.${k} is not a sourced number`);
     for (const [k, v] of [["primaryQuery", c.primaryQuery], ["location", c.location], ...(c.queries || []).map((q) => ["queries", q]), ...(c.questions || []).map((q) => ["questions", q]), ...(c.requiredEntities || []).map((q) => ["requiredEntities", q])]) if (/[{}]/.test(String(v ?? ""))) errs.push(`${c.id}.${k} contains an unfilled placeholder: "${v}"`);
@@ -216,7 +224,7 @@ export function checkTargets(t) {
   }
   const prim = (t.clusters || []).map((c) => c.primaryQuery);
   const cls = t.clusters || [];
-  for (let i = 0; i < prim.length; i++) for (let j = i + 1; j < prim.length; j++) if ((cls[i].location ?? null) === (cls[j].location ?? null) && sameQuery(prim[i], prim[j])) errs.push(`cannibalisation: "${prim[i]}" and "${prim[j]}" are the same query (>= 80% token overlap)`);
+  for (let i = 0; i < prim.length; i++) for (let j = i + 1; j < prim.length; j++) if ((cls[i].location ?? null) === (cls[j].location ?? null) && (cls[i].location ? sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j]))) errs.push(`cannibalisation: "${prim[i]}" and "${prim[j]}" are the same query (>= 80% token overlap)`);
   return errs;
 }
 
@@ -302,6 +310,7 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
 // ---------- the run ----------
 export async function run(ctx, o = {}) {
   const b = needBusiness(ctx);
+  const stale = staleIntake(ctx); if (stale) throw new Blocked(stale); // D6: nothing is fetched on research made from an older intake
   const steps = [], S = {};
   const step = async (name, fn, note) => {
     try { const r = await fn(); steps.push({ step: name, status: "ok", note: note ? note(r) : "" }); return r; }
@@ -324,9 +333,11 @@ export async function run(ctx, o = {}) {
   else skip("seeds", "none given (--service/--query); other sources may still supply queries");
   if (!o.yes) { const g = seedsApproval(ctx); if (g.needed && !g.ok) throw new NeedsApproval(needsApprovalText(ctx, g)); } // G3: nothing below spends a call on unapproved seeds
   const seedList = (readStep(ctx, "seeds")?.queries || []).map((s) => s.query);
+  // D3/D7: a local business never asks Bing for related keywords, and asks a volume for the bare services only (a city seed has no number there; the related list is US-wide)
+  const bingSeeds = isLocalBusiness(b) ? (readStep(ctx, "seeds")?.queries || []).filter((s) => s.service && !s.location).map((s) => s.query) : seedList;
   // 3 demand sources
   S.gsc = await step("Search Console", () => gsc.run(ctx, { property: o.gscProperty }), (r) => `${r.rowCount} rows`);
-  S.bing = await step("Bing Webmaster", () => bing.run(ctx, { seeds: seedList.slice(0, 40), related: o.related !== false, keepBrands: !!o.keepBrands, siteStats: true, maxCalls: o.bingMaxCalls ?? 60 }), (r) => `${r.keywords.length} keywords, ${r.calls} calls`);
+  S.bing = await step("Bing Webmaster", () => bing.run(ctx, { seeds: bingSeeds.slice(0, 40), related: !isLocalBusiness(b) && o.related !== false, keepBrands: !!o.keepBrands, siteStats: true, maxCalls: o.bingMaxCalls ?? 60 }), (r) => `${r.keywords.length} keywords, ${r.calls} calls`);
   S.kwp = await step("Keyword Planner CSV", () => kwp.run(ctx, { files: o.kwpFiles || [] }), (r) => `${r.keywords.length} keywords`);
   if (o.wikiTitles?.length) S.wiki = await step("Wikipedia pageviews", () => wiki.run(ctx, { titles: o.wikiTitles }), (r) => `${r.entities.length} titles`); else skip("Wikipedia pageviews", "no --wiki-title given");
   if (o.forums || o.forumQueries?.length) S.forums = await step("forum questions", () => forums.run(ctx, { queries: o.forumQueries?.length ? o.forumQueries : seedList.slice(0, 6), subreddits: o.subreddits || [] }), (r) => `${r.questions.length} questions${r.stoppedBy ? ", stopped by " + r.stoppedBy : ""}`); else skip("forum questions", "not requested (--forums)");
@@ -366,7 +377,7 @@ export async function run(ctx, o = {}) {
   if (S.clusters?.status !== "ok") { const m = "no query universe, so no clusters: give seeds (--service), connect Search Console / Bing, supply a Keyword Planner CSV, or import captures"; W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps }); throw new Blocked(m); }
   const built = buildTargets(ctx, { clusters: S.clusters.clusters, captures: S.serp?.status === "ok" ? S.serp.captures : [], portals: S.clusters.portals || [], wikiDoc: S.wiki, forumsDoc: S.forums, gscDoc: S.gsc?.status === "ok" ? S.gsc : null, pages: existingPages(ctx), winnersDoc: S.winners?.status === "ok" ? S.winners : null });
   // The contract (T-004) wants a real number in volume: a search no source has measured is listed, never given a made-up number.
-  const noDemand = (c) => c.volume.value == null || c.volume.value === 0; // a measured 0 is no demand: such a search is not a target either
+  const noDemand = (c) => c.seed !== true && (c.volume.value == null || c.volume.value === 0); // a measured 0 is no demand: such a NON-SEED search is not a target either (a seed always is: D10)
   const clusters = built.filter((c) => !noDemand(c)), unmeasured = built.filter(noDemand);
   W(path.join(ctx.rdir, "unmeasured.json"), { generatedAt: iso(), why: "no free source gave a volume for these searches (Keyword Planner export, Bing key or Search Console would); they are not in targets.json", searches: unmeasured.map((c) => ({ primaryQuery: c.primaryQuery, queries: c.queries, intent: c.intent, location: c.location, volume: c.volume })) });
   if (!clusters.length) { const m = `none of the ${built.length} searches has a sourced volume, so targets.json is not written (a volume is never invented): export Keyword Planner ideas as CSV (--kwp-file), set BING_WEBMASTER_KEY, or connect Search Console`; W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps }); W(path.join(ctx.rdir, "report.md"), reportMd(ctx, S, { clusters: [] }, steps, req, {}, unmeasured)); throw new Blocked(m); }

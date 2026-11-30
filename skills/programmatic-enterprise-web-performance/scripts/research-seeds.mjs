@@ -28,13 +28,13 @@ export function packSeeds(slug, dir = path.join(rulesDir(), "industries")) {
 
 export async function run(ctx, { services = [], patterns = [], raw = [], file = null, noPlaces = false, industry = null } = {}) {
   const b = needBusiness(ctx);
-  const pats = patterns.length ? patterns : ["{service} in {city}", "best {service} in {city}"];
+  const pats = patterns.length ? patterns : ["{service} in {city} {st}", "best {service} in {city} {st}"]; // with the state: "fremont" alone is also a town in Ohio, Nebraska ... (AMRIT-LIST)
   const out = new Map();
   const places = knownPlaces(b), dropped = [];
-  const add = (query, source, location = null, from = "--query (given by the main session)") => { // a {city} template is expanded per service-area city; anything else unfilled is dropped and listed
+  const add = (query, source, location = null, from = "--query (given by the main session)", service = null) => { // a {city} template is expanded per service-area city; anything else unfilled is dropped and listed
     const raw = String(query ?? ""), texts = expandTemplate(raw, places.map((p) => p.city));
     if (!texts.length) { if (raw.trim()) dropped.push({ text: raw, source, why: "an unfilled placeholder and no service-area city to fill it" }); return; }
-    texts.forEach((t, i) => { const q = normQuery(t); if (q && !out.has(q)) out.set(q, { query: q, source, from, location: /\{city\}/i.test(raw) ? places[i].label : location }); });
+    texts.forEach((t, i) => { const q = normQuery(t); if (q && !out.has(q)) out.set(q, { query: q, source, from, ...(service ? { service } : {}), location: /\{city\}/i.test(raw) ? places[i].label : location }); });
   };
   // no --service: the definition's vocabulary is the service list (owner-only field of business.json, C2); the seeds are still a proposal the owner approves
   const given = services.map((x) => x.trim()).filter(Boolean);
@@ -43,8 +43,8 @@ export async function run(ctx, { services = [], patterns = [], raw = [], file = 
   const svc = given.length ? given : explicit ? [] : vocab, serviceListFrom = given.length ? "service list (--service)" : svc.length ? "definition vocabulary" : null;
   const listNote = given.length ? "owner-approved service list" : "the definition's vocabulary, proposed for the owner to approve";
   for (const s of svc) {
-    add(s, `template: bare service (${listNote})`, null, serviceListFrom);
-    if (!noPlaces) for (const p of places) for (const pat of pats) add(pat.replaceAll("{service}", s).replaceAll("{city}", p.city).replaceAll("{st}", p.state || "").replace(/\s+/g, " "), `template: service x place x pattern "${pat}" (${listNote})`, p.label, serviceListFrom);
+    add(s, `template: bare service (${listNote})`, null, serviceListFrom, s);
+    if (!noPlaces) for (const p of places) for (const pat of pats) add(pat.replaceAll("{service}", s).replaceAll("{city}", p.city).replaceAll("{st}", p.state || "").replace(/\s+/g, " "), `template: service x place x pattern "${pat}" (${listNote})`, p.label, serviceListFrom, s);
   }
   for (const q of raw) add(q, "given by the main session", null, "--query (given by the main session)");
   if (industry) for (const x of packSeeds(industry)) add(x.query, x.source, null, `industry pack ${industry}`);
