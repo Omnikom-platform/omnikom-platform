@@ -196,6 +196,7 @@ browser are not printed as SKIP on every run; they are listed in the check's `no
 | SCH-001 | P0 | one JSON-LD `@graph` with WebPage, WebSite, Organization | checklist/web-delivery.md SCH-001 |
 | SE-001 | P0 | robots.txt health: 200 (404 WARN), no 5xx or 429, text/plain, <= 512,000 bytes, valid UTF-8 (snapshot; a folder: size and UTF-8) | checklist/search-engines.md SE-001 |
 | PRF-001 | P2 | snapshot only: LCP <= 2500 ms, CLS <= 0.1, TBT <= 200 ms per page; UNTRUSTED lab number is SKIP; PSI mobile preferred | checklist/performance.md PRF-001 |
+| PRF-006 | P2 | WG-1: no render-blocking stylesheet link in `<head>`, inline `<style>` at most 14 KiB gzip, a deferred sheet has a noscript fallback (logic in `lib/wg1.mjs`, shared with the skill's writing-gate.mjs) | checklist/performance.md PRF-006 |
 | PRF-016 | P2 | snapshot only: TTFB <= 600 ms per page, printed as a WARN (one cold request, not the spec's median of 5 warm) | checklist/performance.md PRF-016 |
 
 IDX-004 (status 200, text/plain) and LNK-002 (the status the crawl saw at the target) also gained their HTTP parts in snapshot mode. In folder
@@ -252,7 +253,7 @@ strength of that policy (no `*`, scheme-only or bypass-host script source, no `'
 - `tools/audit/dashboard-csp/`: the dashboard's Playwright flows against a deployed origin with a CSP guard (`run.mjs`, see its header).
 
 ## Design tells (slice 4b): the DSN rules
-32 rules now (30 before work order 38, 29 before slice 5c, 28 before slice 4c): the 17 checklist rules above, SEC-010 and SEC-075 (work order 38, below), ENV-001, PMP-001 and DSN-001 to DSN-011, the machine-checkable tells of generic AI-made design (DECISIONS 37; origin: the open skill
+33 rules now (32 before PRF-006, 30 before work order 38, 29 before slice 5c, 28 before slice 4c): the 18 checklist rules above, SEC-010 and SEC-075 (work order 38, below), ENV-001, PMP-001 and DSN-001 to DSN-011, the machine-checkable tells of generic AI-made design (DECISIONS 37; origin: the open skill
 unslop by Damir Sokolovsky, CC BY 4.0, copied to `skills/unslop/`, rewritten here in our own words). The source line of each DSN rule names the line(s) of
 that copy and the decision, e.g. DSN-005: `skills/unslop/references/signs.md:47 and skills/unslop/SKILL.md:110; planning/DECISIONS.md 37 (owner, 2026-10-31); unslop by Damir Sokolovsky, CC BY 4.0`.
 All P1; DSN-010 and DSN-011 print WARN (the exit stays 0), the other nine print FAIL. A built site that trips one does not publish.

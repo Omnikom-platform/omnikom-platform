@@ -94,7 +94,7 @@ What a module is given:
 5. Launch layer (`lib/launch.mjs`): `_headers` (HSTS, nosniff, Referrer-Policy, Permissions-Policy, X-Frame-Options DENY, COOP
    same-origin, CSP, immutable cache for `/assets/*`, and on a preview only `X-Robots-Tag: noindex, nofollow`); `robots.txt`;
    `sitemap.xml` (`<lastmod>` = `--built-at`, default the time of the build); `llms.txt` from the sitemap pages; `/media/<path>`;
-   `/assets/<name>.<sha>.css` (and `motion.<sha>.js`) with the first 10 hex characters of the sha256 of the file in the name.
+   `/assets/motion.<sha>.js` with the first 10 hex characters of the sha256 of the file in the name. The look's CSS is not a file: the engine writes it as one inline `<style>` in every page head (WG-1, no stylesheet link blocks the first paint) and the CSP `style-src` carries the sha256 of that text, never `'unsafe-inline'`; a shell head that fails WG-1 stops the build.
 6. Gates (`lib/gates.mjs`), every page: one `<h1>`, one `<main>`, a `<title>` of 1 to 60 characters, a meta description,
    canonical = origin + path (not on the 404), no `[client to` and no `{{` in the HTML, every `<form>` `method="post"`
    `action="/api/lead"`, every `<img>` has `alt`, heading levels never skip. One failure prints `BUILD STOPPED: gate <gate> <path>:

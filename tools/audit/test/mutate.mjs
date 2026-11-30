@@ -249,6 +249,10 @@ const MUTANTS = [
   ["PRF-001: a PSI desktop number is used", "checks/prf-001.mjs", "String(e.strategy).toLowerCase() === \"mobile\" &&", "true &&"],
   ["PRF-001: a page with no browser file is judged", "checks/prf-001.mjs", "if (!m) { out.push(f.skip(", "if (false) { out.push(f.skip("],
   ["PRF-001: a flat browser file is not read", "checks/prf-001.mjs", "? m.vitals : m || {};", "? m.vitals : {};"],
+  // PRF-006 (WG-1)
+  ["PRF-006: a blocking stylesheet link passes", "lib/wg1.mjs", "bad.push(`${a.href} blocks", "[].push(`${a.href} blocks"],
+  ["PRF-006: the check reports nothing", "checks/prf-006.mjs", "for (const what of wg1Page(p.raw).bad)", "for (const what of [])"],
+  ["PRF-006: inline CSS over 14 KiB gzip passes", "lib/wg1.mjs", "if (inline > INLINE_CSS_MAX)", "if (false)"],
   // slice 2: PRF-016
   ["PRF-016: a slow response passes", "checks/prf-016.mjs", "if (p.ttfbMs > limit) out.push(", "if (false) out.push("],
   ["PRF-016: a response equal to the budget warns", "checks/prf-016.mjs", "if (p.ttfbMs > limit) out.push(", "if (p.ttfbMs >= limit) out.push("],

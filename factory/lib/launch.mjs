@@ -14,7 +14,9 @@ export const assetName = (name, ext, content) => `/assets/${name}.${hashOf(conte
 
 // The security lines of the ELEV8 build, one /* block (on Workers static assets matching rules merge). A preview adds the noindex
 // header: the preview is kept out of the index by this header, not by robots.txt (decision of the head, 2026-10-31).
-export function headersText({ preview }) {
+// The look's CSS is inline in every page (WG-1), so style-src carries the hash of that one text, never 'unsafe-inline'.
+export function headersText({ preview, css }) {
+  const style = css === undefined ? '' : ` 'sha256-${createHash('sha256').update(css).digest('base64')}'`;
   return ['/*',
     '  Strict-Transport-Security: max-age=31536000; includeSubDomains',
     '  X-Content-Type-Options: nosniff',
@@ -22,7 +24,7 @@ export function headersText({ preview }) {
     '  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()',
     '  X-Frame-Options: DENY',
     '  Cross-Origin-Opener-Policy: same-origin',
-    "  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+    `  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'${style}; script-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'`,
     ...(preview ? ['  X-Robots-Tag: noindex, nofollow'] : []),
     '/assets/*',
     '  Cache-Control: public, max-age=31536000, immutable',

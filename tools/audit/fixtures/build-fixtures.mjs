@@ -249,13 +249,16 @@ export const FIXTURES = {
   "bad-SEC-010-no-csp": { expect: "Content-Security-Policy is not sent", count: 4, at: "<head", edit: (d) => add(d, "_headers", headersText({ over: { "Content-Security-Policy": null } })) },
   "bad-SEC-010-unsafe-inline": { expect: "allows 'unsafe-inline' with no nonce or hash source", count: 4, at: "<head", edit: (d) => add(d, "_headers", headersText({ over: { "Content-Security-Policy": cspOf((c) => c.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")) } })) },
   "bad-SEC-010-permissions-syntax": { expect: "does not parse as an RFC 8941 dictionary", count: 4, at: "<head", edit: (d) => add(d, "_headers", headersText({ over: { "Permissions-Policy": "camera 'none', microphone 'none'" } })) },
+  // PRF-006 (WG-1): a plain stylesheet link in <head> blocks the first paint
+  "bad-PRF-006": { expect: "/css/site.css blocks the first paint", at: "<head", edit: (d) => { add(d, "css/site.css", "body { margin: 0 }\n"); headAdd(d, "index.html", '<link rel="stylesheet" href="/css/site.css">'); } },
   "bad-SEC-075-wildcard": { expect: '"*" is not allowed (allows every host)', count: 4, at: "<head", edit: (d) => add(d, "_headers", headersText({ over: { "Content-Security-Policy": cspOf((c) => c.replace("script-src 'self'", "script-src 'self' *")) } })) },
   "bad-SEC-075-bypass-host": { expect: "cdn.jsdelivr.net serves any file of any npm package", count: 4, at: "<head", edit: (d) => add(d, "_headers", headersText({ over: { "Content-Security-Policy": cspOf((c) => c.replace("script-src 'self'", "script-src 'self' https://cdn.jsdelivr.net")) } })) },
 };
 const HOME_ANCHOR = "<h2>Learn to steep</h2>";
 function homeAdd(d, html) { rep(d, "index.html", HOME_ANCHOR, html + "\n" + HOME_ANCHOR); }
 function headAdd(d, file, html) { rep(d, file, VIEWPORT, VIEWPORT + "\n" + html); }
-function linkCss(d, file) { headAdd(d, file, '<link rel="stylesheet" href="/css/site.css">'); }
+// deferred like WG-1 wants (print, then all on load, with a noscript fallback), so a DSN fixture does not also fail PRF-006
+function linkCss(d, file) { headAdd(d, file, '<link rel="stylesheet" href="/css/site.css" media="print" onload="this.media=\'all\'"><noscript><link rel="stylesheet" href="/css/site.css"></noscript>'); }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------
 // Snapshot fixtures (slice 2): fixtures/snapshot-good/ is the good site in the form snapshot-site.mjs saves a live site (see that script's

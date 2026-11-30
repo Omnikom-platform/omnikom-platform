@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1118,
+    "sources": 1120,
     "unowned": 0
   },
   "files": [
@@ -738,6 +738,7 @@
     {"path":"tools/audit/checks/met-004.mjs","owner":"seo-and-audits","exports":["id","run","severity","source"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/checks/pmp-001.mjs","owner":"seo-and-audits","exports":["id","run","severity","source","subjects"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/checks/prf-001.mjs","owner":"seo-and-audits","exports":["id","notCovered","run","severity","source","subjects"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
+    {"path":"tools/audit/checks/prf-006.mjs","owner":"seo-and-audits","exports":["id","notCovered","run","severity","source","subjects"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/checks/prf-016.mjs","owner":"seo-and-audits","exports":["id","notCovered","run","severity","source","subjects"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/checks/sch-001.mjs","owner":"seo-and-audits","exports":["id","run","severity","source"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/checks/se-001.mjs","owner":"seo-and-audits","exports":["MAX_BYTES","id","notCovered","run","severity","source","subjects"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
@@ -767,6 +768,7 @@
     {"path":"tools/audit/lib/site.mjs","owner":"seo-and-audits","exports":["decode","googleRobotsDirectives","loadSite","normPath","parseHtml","resolveInternal","robotsNoindex","words"],"tests":["factory/test/mutate.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs"],"feature":""},
     {"path":"tools/audit/lib/sitemap-lastmod.mjs","owner":"seo-and-audits","exports":["buildClockSignature","lastmodProblem"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/lib/typography.mjs","owner":"seo-and-audits","exports":["declaredSize","declaredTracking","declaredUppercase","declaredWeight","shortText"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
+    {"path":"tools/audit/lib/wg1.mjs","owner":"seo-and-audits","exports":["INLINE_CSS_MAX","headOf","wg1Page"],"tests":["factory/test/mutate.mjs","tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/lib/xml.mjs","owner":"seo-and-audits","exports":["xmlProblems"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/live.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/audit/test/mutate.mjs","tools/audit/test/run.mjs","tools/client-infra/test/fakes.mjs","tools/golive/site-manifest.test.mjs"],"feature":""},
     {"path":"tools/audit/metrics/ai-answers.mjs","owner":"seo-and-audits","exports":["collectAiAnswers"],"tests":["tools/audit/test/metrics.mjs","tools/audit/test/mutants-metrics.mjs"],"feature":""},

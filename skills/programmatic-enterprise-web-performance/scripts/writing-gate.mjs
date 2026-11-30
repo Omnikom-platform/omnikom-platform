@@ -30,6 +30,7 @@ import fs from "node:fs";
 import { gzipSync } from "node:zlib";
 import path from "node:path";
 import { isMain } from "./lib-main.mjs";
+import { wg1Page, INLINE_CSS_MAX } from "../../../tools/audit/lib/wg1.mjs";
 import { serve, launch, Blocked, UsageError, opt } from "./lib-shots.mjs";
 import { roleViolations, startTags } from "./lib-aria-roles.mjs";
 
@@ -41,7 +42,7 @@ const TITLES = {
   "WG-7": "security headers (HSTS, COOP)",
 };
 const IDS = Object.keys(TITLES);
-const INLINE_CSS_MAX = 14 * 1024, WASTED_CSS_MAX = 8 * 1024, IMG_FULLWIDTH = 0.95, IMG_RATIO = 1.5, PSI_IMG_KIB = 10;
+const WASTED_CSS_MAX = 8 * 1024, IMG_FULLWIDTH = 0.95, IMG_RATIO = 1.5, PSI_IMG_KIB = 10;
 const kib = (n) => (n / 1024).toFixed(1) + " KiB";
 const isLocal = (h) => /^(127\.0\.0\.1|localhost|\[::1\]|::1)$/i.test(h) || /\.(localhost|test)$/i.test(h);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -87,39 +88,6 @@ function samplePages(all, max) {
 }
 
 // ---------------- WG-1: head CSS ----------------
-function headOf(html) {
-  const clean = html.replace(/<!--[\s\S]*?-->/g, "");
-  const m = clean.match(/<head\b[^>]*>([\s\S]*?)<\/head\s*>/i);
-  if (m) return m[1];
-  const b = clean.search(/<body\b/i);
-  return b >= 0 ? clean.slice(0, b) : clean;
-}
-function wg1Page(html) {
-  const head = headOf(html);
-  const noscripts = [...head.matchAll(/<noscript\b[^>]*>([\s\S]*?)<\/noscript\s*>/gi)].map((m) => m[1]);
-  const headNo = head.replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript\s*>/gi, "");
-  const bad = [], deferred = [], scripted = [];
-  for (const t of startTags(headNo.replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ""))) {
-    if (t.tag !== "link") continue;
-    const rel = String(t.attrs.rel || "").toLowerCase().split(/\s+/);
-    if (rel.includes("preload") && String(t.attrs.as || "").toLowerCase() === "style") { deferred.push(t.attrs.href || "?"); continue; }
-    if (!rel.includes("stylesheet")) continue;
-    const media = String(t.attrs.media || "").trim().toLowerCase();
-    if (media === "print") { deferred.push(t.attrs.href || "?"); if (t.attrs.onload === undefined) scripted.push(t.attrs.href || "?"); continue; }
-    bad.push(`${t.attrs.href} blocks the first paint (<link rel="stylesheet"${media ? ` media="${media}"` : ""}> in <head>)`);
-  }
-  let inlineRaw = 0, inlineText = "";
-  for (const m of head.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi)) {
-    inlineRaw += Buffer.byteLength(m[1]); inlineText += m[1];
-    if (/@import\b/i.test(m[1])) bad.push("an inline <style> has @import (a blocking chain)");
-  }
-  const fallback = noscripts.some((n) => /<link\b[^>]*rel\s*=\s*["']?stylesheet/i.test(n));
-  if (deferred.length && !fallback) bad.push(`${deferred.length} deferred stylesheet(s) but no <noscript><link rel="stylesheet"> fallback in <head>`);
-  const inline = inlineText ? gzipSync(Buffer.from(inlineText)).length : 0;   // the budget is the compressed size, as it travels
-  if (inline > INLINE_CSS_MAX) bad.push(`inline <style> in <head> is ${kib(inline)} gzip (${kib(inlineRaw)} raw; limit ${INLINE_CSS_MAX / 1024} KiB gzip)`);
-  return { bad, inline, inlineRaw, deferred: deferred.length, scripted };
-}
-
 // ---------------- WG-2/3/4 in Chromium ----------------
 const parseViewports = (s) => s.split(",").map((v) => {
   const m = v.trim().match(/^(\d{2,5})x(\d{2,5})$/);

@@ -159,19 +159,27 @@ const listingSlugs = baseExport.rows.filter((r) => r.collection === 'listings').
 await check('build: the good fixture builds, exit 0, "BUILT 6 pages (4 contract pages + 2 item pages)" and "preview: true"', () =>
   (good.status === 0 && good.stdout.includes('BUILT 6 pages (4 contract pages + 2 item pages) -> ') && /^preview: true$/m.test(good.stdout)) || `exit ${good.status}\n${good.stdout}\n${good.stderr}`);
 const expectedFiles = ['404.html', '_headers', 'contact/index.html', 'homes-in-alpha/index.html', 'homes-in-beta/index.html', 'index.html', ...listingSlugs.map((s) => `listings/${s}/index.html`), 'llms.txt', 'media/logo.png', 'robots.txt', 'sitemap.xml'];
-await check('build: writes the four pages, two item pages, 404, sitemap, robots, _headers, llms.txt, the logo and two hashed stylesheets, nothing else', () => {
-  const files = walk(GOOD); const css = files.filter((f) => /^assets\/(tokens|base)\.[0-9a-f]{10}\.css$/.test(f));
-  const rest = files.filter((f) => !css.includes(f));
-  return (css.length === 2 && JSON.stringify(rest) === JSON.stringify([...expectedFiles].sort())) || JSON.stringify(files);
+await check('build: writes the four pages, two item pages, 404, sitemap, robots, _headers, llms.txt and the logo, nothing else (the CSS is inline, no style file)', () => {
+  const files = walk(GOOD);
+  return JSON.stringify(files) === JSON.stringify([...expectedFiles].sort()) || JSON.stringify(files);
 });
 await check('build: only the media a built row references is copied (a media row nothing references stays out, its file too)', () => {
   const m = tmp('media'); cpSync(join(SITE, 'media'), m, { recursive: true }); writeFileSync(join(m, 'unused.png'), 'x');
   const e = clone(baseExport); e.media.push({ ...e.media[0], id: 'ffffffff-0000-4000-8000-000000000001', path: 'unused.png' });
   const r = build({ exp: e, media: m }); return (r.status === 0 && walk(r.out).filter((f) => f.startsWith('media/')).join() === 'media/logo.png') || `${r.status} ${walk(r.out).join()}`;
 });
-await check('build: the stylesheet link carries the content hash of the file it names', () => {
-  const home = read(GOOD, 'index.html'); const links = [...home.matchAll(/href="(\/assets\/(tokens|base)\.([0-9a-f]{10})\.css)"/g)];
-  return (links.length === 2 && links.every((m) => createHash('sha256').update(readFileSync(join(GOOD, m[1].slice(1)))).digest('hex').slice(0, 10) === m[3])) || JSON.stringify(links.map((m) => m[1]));
+await check('build: WG-1 every page has its CSS inline and no stylesheet link, and the CSP style-src carries the sha256 of that exact text (never unsafe-inline)', () => {
+  const csp = read(GOOD, '_headers').match(/style-src ([^;]*);/)[1];
+  const bad = walk(GOOD).filter((f) => f.endsWith('.html')).filter((f) => {
+    const h = read(GOOD, f); const m = h.match(/<style>([\s\S]*?)<\/style>/);
+    return /<link[^>]*rel="stylesheet"/.test(h) || !m || !csp.includes(`'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
+  });
+  return (bad.length === 0 && !csp.includes('unsafe-inline')) || `${bad.join()} | ${csp}`;
+});
+await check('build: a shell that writes a plain <link rel="stylesheet"> in <head> stops the build (WG-1)', () => {
+  const d = variant((v) => patch(join(v, 'shell.mjs'), '${assets.style}', '<link rel="stylesheet" href="/x.css">'));
+  const r = build({ design: d });
+  return (r.status !== 0 && /WG-1: .*blocks the first paint/.test(r.stdout + r.stderr)) || `${r.status} ${r.stdout}${r.stderr}`;
 });
 const sitemapLocs = (dir) => [...read(dir, 'sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 const pagePaths = (dir) => walk(dir).filter((f) => f.endsWith('.html') && f !== '404.html').map((f) => f === 'index.html' ? '/' : '/' + f.replace(/index\.html$/, ''));

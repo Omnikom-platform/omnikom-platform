@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { loadExport, validateExport } from './export.mjs';
 import { planSite } from './plan.mjs';
 import { loadDesign, DesignError } from './design.mjs';
-import { html, markup } from './html.mjs';
+import { html, markup, raw } from './html.mjs';
+import { wg1Page } from '../../tools/audit/lib/wg1.mjs';
 import { checkPage } from './gates.mjs';
 import { checkFamilies, familyPages } from './family-gate.mjs';
 import { checkSources, napOf, ownOf, listingPage } from './source-gate.mjs';
@@ -84,17 +85,23 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
   const files = new Map();
   const pages = [];
 
-  const css = design.css.map((c) => ({ href: assetName(c.name, 'css', c.text), text: c.text }));
+  // WG-1: the look's CSS is inlined in <head> by the engine (no stylesheet link, nothing blocks the first paint); the CSP names its hash.
+  const cssText = design.css.map((c) => c.text).join('\n');
   const js = design.motion ? [{ href: assetName('motion', 'js', design.motion), text: design.motion }] : [];
-  for (const a of [...css, ...js]) files.set(a.href.slice(1), a.text);
+  for (const a of js) files.set(a.href.slice(1), a.text);
 
   const mediaCtx = (asset) => {
     const m = exp.media.find((x) => x.id === asset);
     if (!m) throw new Error(`no media row "${asset}"`);
     return { url: `/media/${m.path}`, width: m.width, height: m.height };
   };
-  const base = baseOf({ contract, rows, plan, settingsRow, used, site: exp.site, workspace: exp.workspace, origin, builtAt, preview, media: mediaCtx, assets: { css: css.map((c) => c.href), js: js.map((j) => j.href) } });
-  const wrap = (page, main) => markup(design.shell({ page, main, ctx: { ...base, page, path: page.path } }), 'shell.mjs');
+  const base = baseOf({ contract, rows, plan, settingsRow, used, site: exp.site, workspace: exp.workspace, origin, builtAt, preview, media: mediaCtx, assets: { style: raw(`<style>${cssText}</style>`), js: js.map((j) => j.href) } });
+  const wrap = (page, main) => {
+    const out = markup(design.shell({ page, main, ctx: { ...base, page, path: page.path } }), 'shell.mjs');
+    const bad = wg1Page(out).bad;
+    if (bad.length) throw new DesignError(`WG-1: ${bad[0]}`);
+    return out;
+  };
 
   try {
     pages.push(...(await renderPages({ contract, rows, plan, design, base, used })));
@@ -120,7 +127,7 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
   const byPath = new Map(pages.map((p) => [p.path, p]));
   const home = byPath.get('/') || pages[0];
   const entries = sitemap.map((p) => { const pg = byPath.get(p); return { path: p, title: pg.seo.title || pg.title, description: pg.description, section: pg.kind === 'page' ? 'Pages' : (cols[pg.collection].label || pg.collection) }; });
-  files.set('_headers', headersText({ preview }));
+  files.set('_headers', headersText({ preview, css: cssText }));
   files.set('robots.txt', robotsText(origin));
   files.set('sitemap.xml', sitemapXml(origin, sitemap, builtAt));
   files.set('llms.txt', llmsText({ name: base.settings.businessName, blurb: home.description, origin, entries }));

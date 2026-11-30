@@ -29,6 +29,7 @@
     "LNK-002": { "topic": "links", "problem": "A link inside the site is broken, tells search engines to ignore it, or uses a second address for a page." },
     "A11-007": { "topic": "accessibility", "problem": "An image has no description for people who cannot see it, or the description is a file name or just image." },
     "PRF-001": { "topic": "speed", "problem": "A page is slow to show its content, shifts around, or is slow to respond on a phone." },
+    "PRF-006": { "topic": "speed", "problem": "A style file holds back the first paint of the page." },
     "PRF-016": { "topic": "speed", "problem": "The server is slow to start answering when a page is first asked for." },
     "SCH-001": { "topic": "structured-data", "problem": "A page's hidden description for search engines is missing, broken, or leaves out the business or the page." },
     "PMP-001": { "topic": "ai-questions", "problem": "A question buyers ask AI engines is not answered by any page, and no reason is given." },

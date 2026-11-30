@@ -66,6 +66,8 @@ const MUTANTS = [
   ['launch: no X-Frame-Options header', `${F}lib/launch.mjs`, "'  X-Frame-Options: DENY',", ''],
   ['launch: no COOP header', `${F}lib/launch.mjs`, "'  Cross-Origin-Opener-Policy: same-origin',", ''],
   ['launch: no Content-Security-Policy header', `${F}lib/launch.mjs`, 'Content-Security-Policy: default-src', 'X-Csp-Removed: default-src'],
+  ['launch: style-src loses the hash of the inline CSS (WG-1)', `${F}lib/launch.mjs`, "style-src 'self'${style};", "style-src 'self';"],
+  ['site: a shell link to a stylesheet is not refused (WG-1)', `${F}lib/site.mjs`, 'const bad = wg1Page(out).bad;', 'const bad = [];'],
   ['launch: assets are not cached as immutable', `${F}lib/launch.mjs`, "'  Cache-Control: public, max-age=31536000, immutable',", ''],
   ['launch: the asset hash is shortened', `${F}lib/launch.mjs`, ".digest('hex').slice(0, 10);", ".digest('hex').slice(0, 9);"],
   ['launch: the asset hash is of the name, not the content', `${F}lib/launch.mjs`, '${hashOf(content)}', '${hashOf(name)}'],
@@ -197,6 +199,8 @@ function prepare(dir) {
   cpSync(join(REPO, 'factory'), join(dir, 'factory'), { recursive: true, filter: (s) => !/[\\/]factory[\\/](briefs|worker)([\\/]|$)/.test(s) });
   // examples/crm-lists stays: the test site's plan names its real-estate lists there (crmFrom, work order 20)
   cpSync(join(REPO, 'contracts'), join(dir, 'contracts'), { recursive: true, filter: (s) => !/[\\/]contracts[\\/](examples|industry-run|test)([\\/]|$)/.test(s) || /[\\/]contracts[\\/]examples([\\/]crm-lists([\\/]|$)|$)/.test(s) });
+  mkdirSync(join(dir, 'tools', 'audit', 'lib'), { recursive: true });
+  cpSync(join(REPO, 'tools', 'audit', 'lib', 'wg1.mjs'), join(dir, 'tools', 'audit', 'lib', 'wg1.mjs'));
   mkdirSync(join(dir, 'sites'), { recursive: true });
   cpSync(join(REPO, 'sites', 'test-demo-a'), join(dir, 'sites', 'test-demo-a'), { recursive: true });
 }
