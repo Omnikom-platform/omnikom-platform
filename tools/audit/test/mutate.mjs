@@ -253,6 +253,14 @@ const MUTANTS = [
   ["PRF-006: a blocking stylesheet link passes", "lib/wg1.mjs", "bad.push(`${a.href} blocks", "[].push(`${a.href} blocks"],
   ["PRF-006: the check reports nothing", "checks/prf-006.mjs", "for (const what of wg1Page(p.raw).bad)", "for (const what of [])"],
   ["PRF-006: inline CSS over 14 KiB gzip passes", "lib/wg1.mjs", "if (inline > INLINE_CSS_MAX)", "if (false)"],
+  // PRV-043 to PRV-046 (LEGAL-6)
+  ["PRV-043: the check reports nothing","checks/prv-043.mjs","for (const p of [...site.pageList, ...sheets])","for (const p of [])"],
+  ["PRV-043: a local stylesheet is not read","checks/prv-043.mjs","r.endsWith(\".css\")","r.endsWith(\".cssx\")"],
+  ["PRV-043: Google Fonts static host passes","lib/launch.mjs","fonts\\.(?:googleapis|gstatic)\\.com","fonts\\.googleapis\\.com"],
+  ["PRV-044: a replay script that loads before consent passes","lib/launch.mjs","if (!/type=[\"']text\\/plain/i.test(m[1]) || !/data-consent/i.test(m[1])) return","if (false) return"],
+  ["PRV-044: a replay vendor the privacy page does not name passes","lib/launch.mjs","return all.some((q) =>","return true || all.some((q) =>"],
+  ["PRV-045: a privacy page with no age line passes","lib/launch.mjs","kind(p, PRIVACY_PATH) && !(/under","false && !(/under"],
+  ["PRV-046: a terms page with no DMCA agent passes","lib/launch.mjs","kind(p, TERMS_PATH) && !(/DMCA/","false && !(/DMCA/"],
   // slice 2: PRF-016
   ["PRF-016: a slow response passes", "checks/prf-016.mjs", "if (p.ttfbMs > limit) out.push(", "if (false) out.push("],
   ["PRF-016: a response equal to the budget warns", "checks/prf-016.mjs", "if (p.ttfbMs > limit) out.push(", "if (p.ttfbMs >= limit) out.push("],

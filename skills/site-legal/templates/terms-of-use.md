@@ -35,6 +35,12 @@ Text, photos and design belong to the business or its licensors; listing photos 
 ## No warranty and limits of liability [CHECK: lawyer's choice]
 Plain default: the site is provided as it is; we are not liable for losses from using it, as far as the law allows.
 
+## Copyright complaints (DMCA)
+Always present. Name the designated agent for notices of copyright infringement from `terms.dmca_agent` (name, email,
+mailing address) and say a notice goes to that agent [CHECK: lawyer to confirm the wording]. If any of the three is
+empty, write [MISSING: terms.dmca_agent - ...] and never a made-up name: the build stops with "DMCA agent not set" until
+it is filled. The agent must also be registered with the U.S. Copyright Office (a separate step that needs the owner's go).
+
 ## Privacy
 Link to the privacy policy and the privacy choices page.
 

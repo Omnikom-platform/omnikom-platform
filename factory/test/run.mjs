@@ -181,6 +181,16 @@ await check('build: a shell that writes a plain <link rel="stylesheet"> in <head
   const r = build({ design: d });
   return (r.status !== 0 && /WG-1: .*blocks the first paint/.test(r.stdout + r.stderr)) || `${r.status} ${r.stdout}${r.stderr}`;
 });
+await check('build: a shell that loads a font from fonts.gstatic.com stops the build (PRV-043)', () => {
+  const d = variant((v) => patch(join(v, 'shell.mjs'), '${assets.style}', '${assets.style}<style>@font-face{font-family:X;src:url(https://fonts.gstatic.com/s/x.woff2)}</style>'));
+  const r = build({ design: d });
+  return (r.status !== 0 && /PRV-043: .*fonts\.gstatic\.com/.test(r.stdout + r.stderr)) || `${r.status} ${r.stdout}${r.stderr}`;
+});
+await check('build: a shell that starts a session-replay script before consent stops the build (PRV-044)', () => {
+  const d = variant((v) => patch(join(v, 'shell.mjs'), '${assets.style}', '${assets.style}<script src="https://static.hotjar.com/c/hotjar-1.js"></script>'));
+  const r = build({ design: d });
+  return (r.status !== 0 && /PRV-044: .*Hotjar session replay loads before consent/.test(r.stdout + r.stderr)) || `${r.status} ${r.stdout}${r.stderr}`;
+});
 const sitemapLocs = (dir) => [...read(dir, 'sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 const pagePaths = (dir) => walk(dir).filter((f) => f.endsWith('.html') && f !== '404.html').map((f) => f === 'index.html' ? '/' : '/' + f.replace(/index\.html$/, ''));
 await check('build: the sitemap lists exactly the built pages (404 excluded), each with lastmod = the build clock', () => {

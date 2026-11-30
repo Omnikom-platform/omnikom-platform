@@ -69,6 +69,7 @@ legal sign-off questions; the client's own website. Never from another client, a
 | `children.knowingly_collects_under_16` | no | decide (CCPA minors) | Does the business knowingly collect details from anyone under 16? |
 | `terms.governing_state` | no | terms | Which state's law should govern the website terms (usually the state the business is registered in)? |
 | `terms.disputes` | no | terms (lawyer decides) | Courts or arbitration for disputes about the website, and if courts, in which county? (a lawyer's choice) |
+| `terms.dmca_agent` | yes | terms | Who receives copyright infringement notices (name, email, mailing address)? An empty field stops the build: "DMCA agent not set" |
 | `terms.content_disclaimers[]` | no | terms, industry lines | What should the site say about listing data, estimates or quotes (for example "information deemed reliable but not guaranteed")? |
 | `privacy_request_handling.offer_to_everyone` | no | privacy choices, decide D5 | Should the see, delete, correct and opt-out requests be open to every visitor, or only to people whose state law gives them the right? (The platform's request form and 45-day clock work the same either way.) |
 | `privacy_request_handling.access_delivery_method` | no (the platform) | privacy choices ("done - see" message) | How does a person get the copy of their details (a secure link, an attachment)? |

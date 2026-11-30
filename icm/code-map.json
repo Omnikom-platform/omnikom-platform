@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1121,
+    "sources": 1126,
     "unowned": 0
   },
   "files": [
@@ -228,7 +228,7 @@
     {"path":"factory/lib/fields.mjs","owner":"platform-build","exports":["referenceOptions","renderField"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/gates.mjs","owner":"platform-build","exports":["GATES","attrsOf","checkPage"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/html.mjs","owner":"platform-build","exports":["esc","html","jsonScript","markup","raw","rich"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
-    {"path":"factory/lib/launch.mjs","owner":"platform-build","exports":["MediaError","assetName","hashOf","headersText","isPreview","llmsText","originOf","readMedia","referencedMedia","robotsText","sitemapXml"],"tests":["apps/dashboard/tests/media.spec.ts","factory/test/mutate.mjs","factory/test/run.mjs","tools/audit/test/run.mjs","tools/golive/search-gate.test.mjs","tools/golive/site-manifest.test.mjs"],"feature":""},
+    {"path":"factory/lib/launch.mjs","owner":"platform-build","exports":["MediaError","assetName","hashOf","headersText","isPreview","llmsText","originOf","readMedia","referencedMedia","robotsText","sitemapXml"],"tests":["apps/dashboard/tests/media.spec.ts","factory/test/mutate.mjs","factory/test/run.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs","tools/golive/search-gate.test.mjs","tools/golive/site-manifest.test.mjs"],"feature":""},
     {"path":"factory/lib/phrase-gate.mjs","owner":"platform-build","exports":["PHRASE_GATES","checkPhrases"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/plan.mjs","owner":"platform-build","exports":["entryOf","goneAddresses","planSite","resolveFeed"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/render.mjs","owner":"platform-build","exports":["agentNode","baseOf","renderPages","renderRow","styleLinks"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/toolkit.mjs"],"feature":""},
@@ -334,7 +334,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/iterate.mjs","owner":"seo-and-audits","exports":["bands","clusterValue","run","winnability"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/judge.mjs","owner":"seo-and-audits","exports":["TOOLS","judge","realIo"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/launch-workers.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/launch.mjs","owner":"seo-and-audits","exports":["ACCESS","ALLOWED_MANUAL","ITEMS","blockValidity","checkLiveHeaders","evaluate","evaluateAll","isLocalHost","main","robotsAllows"],"tests":["apps/dashboard/tests/media.spec.ts","factory/test/mutate.mjs","factory/test/run.mjs","tools/audit/test/run.mjs","tools/golive/search-gate.test.mjs","tools/golive/site-manifest.test.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/launch.mjs","owner":"seo-and-audits","exports":["ACCESS","ALLOWED_MANUAL","ITEMS","blockValidity","checkLiveHeaders","evaluate","evaluateAll","isLocalHost","main","robotsAllows"],"tests":["apps/dashboard/tests/media.spec.ts","factory/test/mutate.mjs","factory/test/run.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs","tools/golive/search-gate.test.mjs","tools/golive/site-manifest.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-aria-roles.mjs","owner":"seo-and-audits","exports":["ANY","checkRole","parseAttrs","roleViolations","rolesFor","startTags","stripNonMarkup"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-ask-pace.mjs","owner":"seo-and-audits","exports":["FOCUS_MODES","PACE_KEYS","PaceError","checkPace","focusOf","io","pause","pieces","readingSeconds","wordCount"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-ask-test-groups.mjs","owner":"seo-and-audits","exports":["CASE_GROUP","GROUPS","NEEDS","closure","groupsFor","parseGroups"],"tests":[],"feature":""},
@@ -741,6 +741,10 @@
     {"path":"tools/audit/checks/prf-001.mjs","owner":"seo-and-audits","exports":["id","notCovered","run","severity","source","subjects"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/checks/prf-006.mjs","owner":"seo-and-audits","exports":["id","notCovered","run","severity","source","subjects"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/checks/prf-016.mjs","owner":"seo-and-audits","exports":["id","notCovered","run","severity","source","subjects"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
+    {"path":"tools/audit/checks/prv-043.mjs","owner":"seo-and-audits","exports":["id","notCovered","run","severity","source"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
+    {"path":"tools/audit/checks/prv-044.mjs","owner":"seo-and-audits","exports":["id","notCovered","run","severity","source"],"tests":[],"feature":""},
+    {"path":"tools/audit/checks/prv-045.mjs","owner":"seo-and-audits","exports":["id","notCovered","run","severity","source"],"tests":[],"feature":""},
+    {"path":"tools/audit/checks/prv-046.mjs","owner":"seo-and-audits","exports":["id","notCovered","run","severity","source"],"tests":[],"feature":""},
     {"path":"tools/audit/checks/sch-001.mjs","owner":"seo-and-audits","exports":["id","run","severity","source"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/checks/se-001.mjs","owner":"seo-and-audits","exports":["MAX_BYTES","id","notCovered","run","severity","source","subjects"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/checks/se-004.mjs","owner":"seo-and-audits","exports":["id","run","severity","source","subjects"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
@@ -763,6 +767,7 @@
     {"path":"tools/audit/lib/context.mjs","owner":"seo-and-audits","exports":["buildSite","resolveLink","xmlText"],"tests":["tools/audit/test/mutants-sec.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs"],"feature":""},
     {"path":"tools/audit/lib/design.mjs","owner":"seo-and-audits","exports":["dsnSource","lengthPx","parseCss","parseInlineStyle","plainSelectors","scanPage","splitToken"],"tests":["factory/test/mutate.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs"],"feature":""},
     {"path":"tools/audit/lib/headers.mjs","owner":"seo-and-audits","exports":["applyHeadersFile","compilePattern","headersFor","parseHeadersFile","robotsHeaderFor","servedPath"],"tests":["tools/audit/test/mutants-sec.mjs","tools/audit/test/mutate.mjs"],"feature":""},
+    {"path":"tools/audit/lib/launch.mjs","owner":"seo-and-audits","exports":["LAUNCH","PRIVACY_PATH","launchFaults"],"tests":["apps/dashboard/tests/media.spec.ts","factory/test/mutate.mjs","factory/test/run.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs","tools/golive/search-gate.test.mjs","tools/golive/site-manifest.test.mjs"],"feature":""},
     {"path":"tools/audit/lib/lines.mjs","owner":"seo-and-audits","exports":["lineAt","lineOfNth","lineOfText"],"tests":["tools/audit/test/mutate.mjs"],"feature":""},
     {"path":"tools/audit/lib/schema.mjs","owner":"seo-and-audits","exports":["WEBPAGE_TYPES","collectIds","graphOf","isObject","typesOf"],"tests":[],"feature":""},
     {"path":"tools/audit/lib/secheaders.mjs","owner":"seo-and-audits","exports":["BYPASS_HOSTS","hasNonceOrHash","hstsMaxAge","lastValidReferrerToken","parseCsp","parseSfDictionary","scriptSources"],"tests":["tools/audit/test/mutants-sec.mjs","tools/audit/test/sec.mjs"],"feature":""},

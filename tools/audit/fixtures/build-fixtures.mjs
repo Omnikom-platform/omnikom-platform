@@ -251,9 +251,18 @@ export const FIXTURES = {
   "bad-SEC-010-permissions-syntax": { expect: "does not parse as an RFC 8941 dictionary", count: 4, at: "<head", edit: (d) => add(d, "_headers", headersText({ over: { "Permissions-Policy": "camera 'none', microphone 'none'" } })) },
   // PRF-006 (WG-1): a plain stylesheet link in <head> blocks the first paint
   "bad-PRF-006": { expect: "/css/site.css blocks the first paint", at: "<head", edit: (d) => { add(d, "css/site.css", "body { margin: 0 }\n"); headAdd(d, "index.html", '<link rel="stylesheet" href="/css/site.css">'); } },
+  // PRV-043 to PRV-046 (LEGAL-6): the launch traps. A privacy or terms page is the good site's about page copied to that path, with the sitemap told.
+  "bad-PRV-043": { expect: "fonts.gstatic.com", at: "<style>", edit: (d) => headAdd(d, "index.html", "<style>@font-face{font-family:Inter;src:url(https://fonts.gstatic.com/s/inter/v1/a.woff2)}</style>") },
+  "bad-PRV-044": { expect: "Hotjar session replay loads before consent", at: "<script", edit: (d) => headAdd(d, "index.html", '<script src="https://static.hotjar.com/c/hotjar-1.js"></script>') },
+  "bad-PRV-045": { expect: "the privacy page has no age line", edit: (d) => legalAdd(d, "privacy/", "Privacy Policy for Brindlewood Tea Co.") },
+  "bad-PRV-046": { expect: "DMCA agent not set", edit: (d) => legalAdd(d, "terms/", "Terms of Use for Brindlewood Tea Co.") },
   "bad-SEC-075-wildcard": { expect: '"*" is not allowed (allows every host)', count: 4, at: "<head", edit: (d) => add(d, "_headers", headersText({ over: { "Content-Security-Policy": cspOf((c) => c.replace("script-src 'self'", "script-src 'self' *")) } })) },
   "bad-SEC-075-bypass-host": { expect: "cdn.jsdelivr.net serves any file of any npm package", count: 4, at: "<head", edit: (d) => add(d, "_headers", headersText({ over: { "Content-Security-Policy": cspOf((c) => c.replace("script-src 'self'", "script-src 'self' https://cdn.jsdelivr.net")) } })) },
 };
+function legalAdd(d, path, title) {
+  copyPage(d, "about/", path, title);
+  d.set("sitemap.xml", sitemapXml([["/", T_HOME], ["/about/", T_ABOUT], ["/tasting-room/", T_TASTING], ["/journal/how-to-steep-oolong/", T_JOURNAL], ["/" + path, T_BUILD]]));
+}
 const HOME_ANCHOR = "<h2>Learn to steep</h2>";
 function homeAdd(d, html) { rep(d, "index.html", HOME_ANCHOR, html + "\n" + HOME_ANCHOR); }
 function headAdd(d, file, html) { rep(d, file, VIEWPORT, VIEWPORT + "\n" + html); }

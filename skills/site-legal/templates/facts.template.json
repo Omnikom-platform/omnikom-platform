@@ -74,7 +74,8 @@
   "terms": {
     "governing_state": null,
     "disputes": null,
-    "content_disclaimers": []
+    "content_disclaimers": [],
+    "dmca_agent": { "name": null, "email": null, "mailing_address": null }
   },
   "privacy_request_handling": {
     "offer_to_everyone": null,

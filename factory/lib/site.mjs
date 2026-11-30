@@ -9,6 +9,7 @@ import { planSite } from './plan.mjs';
 import { loadDesign, DesignError } from './design.mjs';
 import { html, markup, raw } from './html.mjs';
 import { wg1Page } from '../../tools/audit/lib/wg1.mjs';
+import { launchFaults } from '../../tools/audit/lib/launch.mjs';
 import { checkPage } from './gates.mjs';
 import { checkFamilies, familyPages } from './family-gate.mjs';
 import { checkSources, napOf, ownOf, listingPage } from './source-gate.mjs';
@@ -146,6 +147,9 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
   for (const p of pages) if (p.kind !== '404' && !listingPage(p, contract, cols)) for (const g of checkSources({ html: p.html, path: p.path, origin, nap, ...mine })) failures.push(`BUILD STOPPED: gate ${g.gate} ${g.msg}`);
   // 6b3. the phrase gate (lib/phrase-gate.mjs, VE-P6): a machine phrase (lib/machine-phrases.json) on any page but the 404 stops the build; msg starts with the path
   for (const p of pages) if (p.kind !== '404') for (const g of checkPhrases({ html: p.html, path: p.path, allow: design.requiredWording })) failures.push(`BUILD STOPPED: gate ${g.gate} ${g.msg}`);
+  // 6b4. the launch traps (tools/audit/lib/launch.mjs, PRV-043 to PRV-046): outside font hosts, a replay script before consent, no age line, no DMCA agent
+  const launchPages = pages.map((p) => ({ path: p.path, raw: p.html }));
+  for (const p of launchPages) for (const w of launchFaults(p, launchPages)) failures.push(`BUILD STOPPED: ${w.rule}: ${p.path} ${w.what}`);
   // 6c. the doorway gate: all pages of one bound family at once (lib/family-gate.mjs); its msg starts with the page paths
   for (const g of checkFamilies(familyPages(pages, contract, cols), { allow: design.requiredWording })) failures.push(`BUILD STOPPED: gate ${g.gate} ${g.msg}`);
   if (failures.length) throw new BuildStop([...failures.slice(0, 30), `(${failures.length} gate failure(s); nothing was written)`]);

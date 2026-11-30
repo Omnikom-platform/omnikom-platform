@@ -52,8 +52,8 @@ How long we take: confirm within 10 business days, answer within 45 days, one ex
 telling you why [^ca-ccpa-timeline].
 
 ## Children
-General-audience line: the site is not for children under 13 and we do not knowingly collect their details; what we do if
-we learn we have [^us-coppa-scope]. (if CCPA and knowingly_collects_under_16) escalate.
+Age line, always present (the audit rule PRV-045 needs the words "under 13" and "knowingly"): the site is not for
+children under 13 and we do not knowingly collect their details; what we do if we learn we have [^us-coppa-scope]. (if CCPA and knowingly_collects_under_16) escalate.
 
 ## How we protect it (only if security_measures is not empty)
 Each item of `security_measures[]` in plain words; no guarantees. Empty list: leave the section out (not a marker).

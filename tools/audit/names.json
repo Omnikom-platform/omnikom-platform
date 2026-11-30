@@ -11,7 +11,8 @@
     { "id": "structured-data", "name": "Structured data" },
     { "id": "ai-questions", "name": "AI question coverage" },
     { "id": "design", "name": "Design" },
-    { "id": "setting", "name": "Preview or live setting" }
+    { "id": "setting", "name": "Preview or live setting" },
+    { "id": "legal", "name": "Privacy and legal pages" }
   ],
   "rules": {
     "MET-001": { "topic": "titles", "problem": "A page has no title or more than one, an empty or too long one, or the same title as another page." },
@@ -46,6 +47,10 @@
     "DSN-011": { "topic": "design", "problem": "Small text has its letters squeezed too tightly together." },
     "ENV-001": { "topic": "setting", "problem": "A preview could be found by search engines, or a live page is hidden from them." },
     "SEC-010": { "topic": "setting", "problem": "A page is sent without the safety settings that browsers expect, or with weak ones." },
-    "SEC-075": { "topic": "setting", "problem": "A page lets too many sources run scripts, which weakens its protection for visitors." }
+    "SEC-075": { "topic": "setting", "problem": "A page lets too many sources run scripts, which weakens its protection for visitors." },
+    "PRV-043": { "topic": "legal", "problem": "A page loads its fonts from another company's server, which tells that company who visited." },
+    "PRV-044": { "topic": "legal", "problem": "A tool that records visitors' screens starts before consent, or the privacy page does not name it." },
+    "PRV-045": { "topic": "legal", "problem": "The privacy page does not say the site is not for young children and collects nothing from them." },
+    "PRV-046": { "topic": "legal", "problem": "The terms page does not name the person who receives copyright complaints." }
   }
 }

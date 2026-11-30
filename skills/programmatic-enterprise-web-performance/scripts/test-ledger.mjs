@@ -2,7 +2,7 @@
 // Proof of the rule ledger (AB-17): one row per checklist rule in every audit, and no file skipped for size. Temp folders only; no network, no browser, no model.
 //   L1  merge.mjs combines the verdict files of two slices into LEDGER.md, ledger.json and a totals line (FAIL beats PASS, N/A, a finding, a W rule ...)
 //   L2  an invalid line (a bare PASS, no third column, a made-up verdict word, two verdicts for one id, an unknown id) is NOT CHECKED and merge exits 3
-//   L3  a rule missing from one slice, or from every slice: exit 3, the slice and the rule named, "549 of 550"
+//   L3  a rule missing from one slice, or from every slice: exit 3, the slice and the rule named, "553 of 554"
 //   L4  a slice with no verdict file: exit 3, after REPORT.md, causes.json, run-all.mjs and the ledger are written
 //   L5  a broken checklist (a small one, merge.mjs --checklist): exit 3
 //   L6  checker-rules.mjs (audit-live): a row for every rule, from the program's result (injected io) and from the real program on a real fixture
@@ -90,7 +90,7 @@ async function scenarios(dir) {
     const row = (L, id) => rowsOf(L.md).find((x) => x.rule === id);
     const find = (id, problem) => "| " + id + " | high | src/app.js:1 | " + problem + " | why | fix | none (manual) | src/app.js:1 |";
 
-    check("L0: the real checklist has 550 rules by this test's own reading, INDEX.md says 550, a W rule exists", N === 550 && new Set(IDS).size === 550 && /\b550 rules\)/.test(rd(path.join(SKILL, "checklist", "INDEX.md"))) && WIDS.length > 0 && !!X, N + " " + WIDS.length);
+    check("L0: the real checklist has 554 rules by this test's own reading, INDEX.md says 554, a W rule exists", N === 554 && new Set(IDS).size === 554 && /\b554 rules\)/.test(rd(path.join(SKILL, "checklist", "INDEX.md"))) && WIDS.length > 0 && !!X, N + " " + WIDS.length);
 
     // ---- L1: two slices with complete valid verdicts
     const s1 = vfile({ [R1]: ["FAIL"], [R2]: ["PASS", "check-s01-03.mjs exit 0"], [R3]: ["PASS"], [R4]: ["N/A", "no db code in the s01 files"], [RW]: ["FAIL"], [R6]: ["WARN"] });
@@ -100,8 +100,8 @@ async function scenarios(dir) {
     const x1 = await merge(a1), L1 = led(a1), rows1 = rowsOf(L1.md);
     const sum1 = L1.json ? Object.values(L1.json.counts).reduce((a, b) => a + b, 0) : -1;
     check("L1: two complete valid slices: exit 0 and no LEDGER FAIL", x1.code === 0 && !/LEDGER FAIL/.test(x1.out), x1.code + " " + x1.out.slice(-500));
-    check("L1: LEDGER.md has 550 rows and the totals sum to 550", rows1.length === 550 && sum1 === 550 && L1.json && L1.json.total === 550 && L1.json.indexTotal === 550 && L1.json.rows.length === 550 && L1.json.noRow.length === 0, rows1.length + " rows, counts " + JSON.stringify(L1.json && L1.json.counts));
-    check("L1: the totals line is printed, with the counts", x1.out.split(/\r?\n/).includes("LEDGER: 550 of 550 rules have a row: PASS 544, FAIL 2, WARN 3, NOT CHECKED 0, N/A 1") && (L1.md || "").startsWith("LEDGER: 550 of 550 rules have a row: PASS 544, FAIL 2, WARN 3, NOT CHECKED 0, N/A 1\n"), x1.out.slice(-400));
+    check("L1: LEDGER.md has 554 rows and the totals sum to 554", rows1.length === 554 && sum1 === 554 && L1.json && L1.json.total === 554 && L1.json.indexTotal === 554 && L1.json.rows.length === 554 && L1.json.noRow.length === 0, rows1.length + " rows, counts " + JSON.stringify(L1.json && L1.json.counts));
+    check("L1: the totals line is printed, with the counts", x1.out.split(/\r?\n/).includes("LEDGER: 554 of 554 rules have a row: PASS 548, FAIL 2, WARN 3, NOT CHECKED 0, N/A 1") && (L1.md || "").startsWith("LEDGER: 554 of 554 rules have a row: PASS 548, FAIL 2, WARN 3, NOT CHECKED 0, N/A 1\n"), x1.out.slice(-400));
     check("L1: FAIL + PASS is FAIL", row(L1, R1)?.verdict === "FAIL" && /src\/app\.js:3/.test(row(L1, R1).evidence), JSON.stringify(row(L1, R1)));
     check("L1: PASS + N/A is PASS (a check script and its exit is evidence)", row(L1, R2)?.verdict === "PASS" && /check-s01-03\.mjs exit 0/.test(row(L1, R2).evidence), JSON.stringify(row(L1, R2)));
     check("L1: PASS + NOT CHECKED on a browser rule (no all-pages script) is WARN 'sampled 1 of 2', the reason names the slice and says who passed", row(L1, R3)?.verdict === "WARN" && /^sampled 1 of 2\b/.test(row(L1, R3).evidence) && /s02/.test(row(L1, R3).evidence) && /s02 holds only css/.test(row(L1, R3).evidence) && /passed in s01/.test(row(L1, R3).evidence), JSON.stringify(row(L1, R3)));
@@ -109,8 +109,8 @@ async function scenarios(dir) {
     check("L1: FAIL on a W rule is WARN", row(L1, RW)?.verdict === "WARN" && row(L1, RW).grade === "W", JSON.stringify(row(L1, RW)));
     check("L1: WARN + PASS is WARN", row(L1, R6)?.verdict === "WARN", JSON.stringify(row(L1, R6)));
     check("L1: a finding naming a rule that every slice called PASS makes it FAIL, with the finding id; the second rule id of the text and a rejected finding change nothing", row(L1, R5)?.verdict === "FAIL" && /s01-01/.test(row(L1, R5).evidence) && row(L1, R7)?.verdict === "PASS" && row(L1, R8)?.verdict === "PASS", JSON.stringify([row(L1, R5), row(L1, R7), row(L1, R8)]));
-    check("L1: ledger.json has total, indexTotal, counts, rows, noRow and a report per slice; REPORT.md has the totals line near the top", L1.json && J(path.join(a1, ".checks/ledger.json")).slices.s01.valid === 550 && L1.json.slices.s02.noFile === false && L1.json.slices.s02.invalid.length === 0 && L1.json.slices.s02.missing.length === 0
-      && (rd(path.join(a1, ".checks/REPORT.md")) || "").split("\n").slice(0, 6).some((l) => l.startsWith("LEDGER: 550 of 550 rules have a row")), JSON.stringify(L1.json && L1.json.slices));
+    check("L1: ledger.json has total, indexTotal, counts, rows, noRow and a report per slice; REPORT.md has the totals line near the top", L1.json && J(path.join(a1, ".checks/ledger.json")).slices.s01.valid === 554 && L1.json.slices.s02.noFile === false && L1.json.slices.s02.invalid.length === 0 && L1.json.slices.s02.missing.length === 0
+      && (rd(path.join(a1, ".checks/REPORT.md")) || "").split("\n").slice(0, 6).some((l) => l.startsWith("LEDGER: 554 of 554 rules have a row")), JSON.stringify(L1.json && L1.json.slices));
     check("L1: no 'unexpected files in .checks/' warning for verdicts/, LEDGER.md and ledger.json", !/unexpected files/.test(x1.out), x1.out);
 
     // ---- L2: invalid lines
@@ -120,7 +120,7 @@ async function scenarios(dir) {
     check("L2: a bare PASS (no evidence of the shape path:12) is NOT CHECKED with 'invalid line', and merge exits 3 naming the slice", x2.code === 3 && /LEDGER FAIL: .*slice s01/.test(x2.out) && !/slice s02/.test(x2.out) && row(L2, R1)?.verdict === "NOT CHECKED" && /invalid line from s01/.test(row(L2, R1).evidence), x2.code + " " + x2.out.slice(-400) + JSON.stringify(row(L2, R1)));
     check("L2: no third column, two verdicts for one id, a verdict that is not one of the five words, an empty evidence and an unknown id are invalid lines of the slice", L2.json && ["R2", "R3", "R5", "R6"].every((k, i) => row(L2, [R2, R3, R5, R6][i])?.verdict === "NOT CHECKED" && /invalid line from s01/.test(row(L2, [R2, R3, R5, R6][i]).evidence))
       && [R1, R2, R3, R5, R6, "ZZZ-999"].every((id) => L2.json.slices.s01.invalid.includes(id)) && L2.json.slices.s02.invalid.length === 0, JSON.stringify(L2.json && L2.json.slices.s01.invalid));
-    check("L2: a rule the other slice passed and this slice made invalid still has a row, and a clean rule stays PASS", row(L2, R4)?.verdict === "PASS" && rowsOf(L2.md).length === 550, JSON.stringify(row(L2, R4)));
+    check("L2: a rule the other slice passed and this slice made invalid still has a row, and a clean rule stays PASS", row(L2, R4)?.verdict === "PASS" && rowsOf(L2.md).length === 554, JSON.stringify(row(L2, R4)));
 
     // ---- L3: a rule missing
     const a3 = mkAudit({ s01: vfile({ [X]: null }), s02: vfile() });
@@ -128,7 +128,7 @@ async function scenarios(dir) {
     check("L3: one rule missing from one slice: exit 3 naming the slice and the rule; the rule is NOT CHECKED 'no verdict from s01'", x3.code === 3 && /LEDGER FAIL: .*slice s01/.test(x3.out) && x3.out.includes(X) && row(L3, X)?.verdict === "NOT CHECKED" && /no verdict from s01/.test(row(L3, X).evidence) && L3.json.slices.s01.missing.join() === X, x3.code + " " + x3.out.slice(-300));
     const a3b = mkAudit({ s01: vfile({ [X]: null }), s02: vfile({ [X]: null }) });
     const x3b = await merge(a3b), L3b = led(a3b);
-    check("L3: one rule missing from every slice: exit 3, '549 of 550' and the rule named, no row for it", x3b.code === 3 && x3b.out.includes("LEDGER: 549 of 550 rules have a row") && new RegExp("LEDGER FAIL: .*have no row: [^|\n]*" + X).test(x3b.out) && L3b.json.noRow.join() === X && rowsOf(L3b.md).length === 549, x3b.code + " " + x3b.out.slice(-300));
+    check("L3: one rule missing from every slice: exit 3, '553 of 554' and the rule named, no row for it", x3b.code === 3 && x3b.out.includes("LEDGER: 553 of 554 rules have a row") && new RegExp("LEDGER FAIL: .*have no row: [^|\n]*" + X).test(x3b.out) && L3b.json.noRow.join() === X && rowsOf(L3b.md).length === 553, x3b.code + " " + x3b.out.slice(-300));
 
     // ---- L4: a slice with no verdict file
     const a4 = mkAudit({ s01: vfile(), s02: null });
@@ -170,23 +170,23 @@ async function scenarios(dir) {
     const x6 = lib ? await lib.checkerRules(["https://l6.example/", "--cwd", r6.data], { skillDir: tree, ...prog }) : { code: -1, line: "" };
     const L6 = { md: rd(path.join(r6.out, "LEDGER.md")), json: (() => { try { return J(path.join(r6.out, "ledger.json")); } catch { return null; } })() }, rw6 = rowsOf(L6.md);
     const v6 = (id) => rw6.find((x) => x.rule === id);
-    check("L6: checker-rules: exit 0, LEDGER.md and ledger.json hold all 550 rows, the LEDGER line comes with the unchanged CHECKER line", x6.code === 0 && rw6.length === 550 && L6.json && L6.json.rows.length === 550 && L6.json.total === 550 && L6.json.noRow.length === 0
-      && x6.ledger === "LEDGER: 550 of 550 rules have a row: PASS 2, FAIL 1, WARN 2, NOT CHECKED 545, N/A 0" && /^CHECKER: 3 causes from 3 findings, 7 of 550 rules checked by program$/.test(x6.line), x6.code + " " + x6.ledger + " | " + x6.line + " rows " + rw6.length);
+    check("L6: checker-rules: exit 0, LEDGER.md and ledger.json hold all 554 rows, the LEDGER line comes with the unchanged CHECKER line", x6.code === 0 && rw6.length === 554 && L6.json && L6.json.rows.length === 554 && L6.json.total === 554 && L6.json.noRow.length === 0
+      && x6.ledger === "LEDGER: 554 of 554 rules have a row: PASS 2, FAIL 1, WARN 2, NOT CHECKED 549, N/A 0" && /^CHECKER: 3 causes from 3 findings, 7 of 554 rules checked by program$/.test(x6.line), x6.code + " " + x6.ledger + " | " + x6.line + " rows " + rw6.length);
     check("L6: a program rule with a FAIL is FAIL (a W rule WARN), a WARN finding is WARN", v6(R1)?.verdict === "FAIL" && /alpha|@\/a#3/.test(v6(R1).evidence) && v6(RW)?.verdict === "WARN" && v6(PB2)?.verdict === "WARN", JSON.stringify([v6(R1), v6(RW), v6(PB2)]));
     check("L6: a SKIP is NOT CHECKED 'SKIP: <why>'", v6(PS)?.verdict === "NOT CHECKED" && v6(PS).evidence === "SKIP: skipped because the page has no form", JSON.stringify(v6(PS)));
     check("L6: a program rule with no finding (or only INFO) is PASS with the program's evidence", v6(PD)?.verdict === "PASS" && v6(PD).evidence === "tools/audit rule " + PD + ", 2 pages, exit 1 of the program" && v6(PE)?.verdict === "PASS", JSON.stringify([v6(PD), v6(PE)]));
-    check("L6: a rule outside the program is NOT CHECKED 'no program check' (every one of the 541 others)", rw6.filter((x) => ![R1, RW, PB2, PS, PD, PE, ...["LOC-005", "LOC-006", "LOC-007"]].includes(x.rule)).every((x) => x.verdict === "NOT CHECKED" && /^no program check in tools\/audit/.test(x.evidence)) && rw6.filter((x) => /^no program check/.test(x.evidence)).length === 541, JSON.stringify(rw6.filter((x) => x.verdict === "NOT CHECKED" && !/^no program check/.test(x.evidence) && !["LOC-005", "LOC-006", "LOC-007"].includes(x.rule)).slice(0, 2)));
+    check("L6: a rule outside the program is NOT CHECKED 'no program check' (every one of the 545 others)", rw6.filter((x) => ![R1, RW, PB2, PS, PD, PE, ...["LOC-005", "LOC-006", "LOC-007"]].includes(x.rule)).every((x) => x.verdict === "NOT CHECKED" && /^no program check in tools\/audit/.test(x.evidence)) && rw6.filter((x) => /^no program check/.test(x.evidence)).length === 545, JSON.stringify(rw6.filter((x) => x.verdict === "NOT CHECKED" && !/^no program check/.test(x.evidence) && !["LOC-005", "LOC-006", "LOC-007"].includes(x.rule)).slice(0, 2)));
     check("L6: the three local schema rules, with no business profile, are NOT CHECKED 'not known to be a local business' (own reason, not 'no program check')", ["LOC-005", "LOC-006", "LOC-007"].every((id) => v6(id)?.verdict === "NOT CHECKED" && /^not known to be a local business \(the run holds no business profile\): the local schema rules were not run$/.test(v6(id).evidence)), JSON.stringify(["LOC-005", "LOC-006", "LOC-007"].map(v6)));
     // a broken checklist: the heading says 548
     const broken = path.join(root, "brokenskill"); fs.cpSync(path.join(tree, "checklist"), path.join(broken, "checklist"), { recursive: true });
-    fs.writeFileSync(path.join(broken, "checklist", "INDEX.md"), rd(path.join(broken, "checklist", "INDEX.md")).replace("550 rules)", "551 rules)"));
+    fs.writeFileSync(path.join(broken, "checklist", "INDEX.md"), rd(path.join(broken, "checklist", "INDEX.md")).replace("554 rules)", "551 rules)"));
     const r6b = mkRun("l6b.example"), x6b = lib ? await lib.checkerRules(["https://l6b.example/", "--cwd", r6b.data], { skillDir: broken, ...prog }) : { code: -1, line: "" };
     check("L6: a broken checklist is exit 3 with 'checklist' named and nothing written", x6b.code === 3 && /^BLOCKED: the checklist is broken/.test(x6b.line) && !fs.existsSync(r6b.out), x6b.code + " " + x6b.line);
     // the real program on a real fixture, the real script as a child process
     const r6c = mkRun("fixture-bad.example"); fs.rmSync(path.join(r6c.base, "snapshots"), { recursive: true });
     fs.cpSync(path.join(REPO, "tools", "audit", "fixtures", "snapshot-bad-MET-003"), path.join(r6c.base, "snapshots", "2026-10-30"), { recursive: true });
     const x6c = await exec("checker-rules.mjs", ["https://fixture-bad.example/", "--cwd", r6c.data]), ls6 = x6c.out.trim().split(/\r?\n/), j6 = (() => { try { return J(path.join(r6c.out, "ledger.json")); } catch { return null; } })();
-    check("L6: the real program on a real fixture: exit 0, the LEDGER line is printed before the CHECKER line (the last), 550 rows, MET-003 is FAIL", x6c.code === 0 && ls6[ls6.length - 2]?.startsWith("LEDGER: 550 of 550 rules have a row:") && /^CHECKER: /.test(ls6[ls6.length - 1]) && j6 && j6.rows.length === 550 && j6.rows.find((x) => x.rule === "MET-003")?.verdict === "FAIL", x6c.code + " " + x6c.out.slice(-400));
+    check("L6: the real program on a real fixture: exit 0, the LEDGER line is printed before the CHECKER line (the last), 554 rows, MET-003 is FAIL", x6c.code === 0 && ls6[ls6.length - 2]?.startsWith("LEDGER: 554 of 554 rules have a row:") && /^CHECKER: /.test(ls6[ls6.length - 1]) && j6 && j6.rows.length === 554 && j6.rows.find((x) => x.rule === "MET-003")?.verdict === "FAIL", x6c.code + " " + x6c.out.slice(-400));
 
     // ---- L7: plan.mjs, no file skipped for size
     const pr = path.join(root, "planrepo"), pw = (rel, buf) => { fs.mkdirSync(path.dirname(path.join(pr, rel)), { recursive: true }); fs.writeFileSync(path.join(pr, rel), buf); };
@@ -296,7 +296,7 @@ async function scenarios(dir) {
     writeFile(path.join(proof, "head", "blocked-allowed.tsv"), B1 + "\towner\n" + B2 + "\towner\n" + B3 + "\towner\n" + B5 + "\towner\n" + B6 + "\towner\n");
     const a12 = mkAudit({ s01: vfile({ [B1]: ["NOT CHECKED", blk("registrar data", "the owner reads the registrar page")] }) }, {}, path.join(proof, "cycle-1", "root-a"));
     const x12 = await merge(a12, ["--proof"]), o12 = x12.out.split(/\r?\n/);
-    check("L12: --proof with one allowed BLOCKED row: exit 0, the LEDGER line as it is, then 'BLOCKED: 1 (ids ...)'", x12.code === 0 && o12.includes("LEDGER: 550 of 550 rules have a row: PASS 549, FAIL 0, WARN 0, NOT CHECKED 1, N/A 0") && o12[o12.indexOf("LEDGER: 550 of 550 rules have a row: PASS 549, FAIL 0, WARN 0, NOT CHECKED 1, N/A 0") + 1] === "BLOCKED: 1 (ids " + B1 + ")", x12.code + " " + x12.out.slice(-400));
+    check("L12: --proof with one allowed BLOCKED row: exit 0, the LEDGER line as it is, then 'BLOCKED: 1 (ids ...)'", x12.code === 0 && o12.includes("LEDGER: 554 of 554 rules have a row: PASS 553, FAIL 0, WARN 0, NOT CHECKED 1, N/A 0") && o12[o12.indexOf("LEDGER: 554 of 554 rules have a row: PASS 553, FAIL 0, WARN 0, NOT CHECKED 1, N/A 0") + 1] === "BLOCKED: 1 (ids " + B1 + ")", x12.code + " " + x12.out.slice(-400));
     const a12b = mkAudit({ s01: vfile({ [B1]: ["NOT CHECKED", blk("registrar data", "the owner reads the registrar page")], [B2]: ["NOT CHECKED", blk("x", "y", "rdap.mjs exit 1;;")], [B6]: ["NOT CHECKED", blk("x", "y", "rdap.mjs exit 1; asked the owner")], [B3]: ["NOT CHECKED", blk("lab numbers", "run psi.mjs with the key")],
       [B4]: ["NOT CHECKED", blk("registrar data", "the owner reads it")], [B5]: ["NOT CHECKED", "not in this slice"] }) }, {}, path.join(proof, "cycle-2", "root-a"));
     const x12b = await merge(a12b, ["--proof"]), fail12 = (x12b.out.match(/LEDGER FAIL: [^\n]*/) || [""])[0];

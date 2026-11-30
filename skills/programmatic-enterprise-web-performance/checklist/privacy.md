@@ -44,3 +44,7 @@ P0 = blocks release, P1 = must fix, P2 = should fix, W = warning. [kinds]: stati
 - PRV-040 P1 [html, data] Regulated-product disclosures, with ecommerce in project.kinds (Regulation (EU) 2017/1369 Art
 - PRV-041 P1 [html, browser] Marketing e-mail consent capture (GDPR Arts 4(11), 7(3); Directive 2002/58/EC Art
 - PRV-042 P1 [html, browser] User-content duties outside the EU, with us-ugc or uk-osa; otherwise notApplicable
+- PRV-043 P1 [html] Fonts only from the site's own host: no fonts.googleapis.com, fonts.gstatic.com or other font CDN in any page or local stylesheet
+- PRV-044 P1 [html] A session-replay script loads only after consent (held: type="text/plain" with data-consent) and its vendor is named in the privacy page
+- PRV-045 P1 [html] The privacy page carries an age line: not aimed at children under 13, no data knowingly collected from them (COPPA)
+- PRV-046 P1 [html] The terms page names a DMCA designated agent with an email, filled from the site's settings; an empty setting stops the build with "DMCA agent not set"
