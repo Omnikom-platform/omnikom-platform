@@ -12,6 +12,9 @@ import { pathToFileURL } from 'node:url';
 import http from 'node:http';
 import { pidAlive } from './harness.mjs';
 
+// The skill's files the CLI loads from the repo root, so a copy of the repo that runs the CLI must hold all of them: lib-pipeline.mjs imports lib-lanes.mjs and lib-stops.mjs, so a new import there is added to this one list (run.mjs uses it too).
+export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-lanes.mjs', 'lib-stops.mjs', 'lib-run.mjs', 'lib-stations.mjs'];
+
 export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const { validateManifest, covers, describe } = await lib('seo-manifest.mjs');
   const { skillDirOf, SKILL } = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'seo.mjs')).href);
@@ -137,7 +140,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     writeFileSync(join(fakeRepo, 'skills', SKILL[1], 'scripts', 'ok.mjs'), '// x\n');
     const withLeadEndpoint = dir => { mkdirSync(join(dir, 'factory', 'worker'), { recursive: true }); cpSync(join(REPO_ROOT, 'factory', 'worker', 'lead-endpoint.mjs'), join(dir, 'factory', 'worker', 'lead-endpoint.mjs')); };   // lib/sign.mjs imports it from the repository at load
     withLeadEndpoint(fakeRepo);
-    for (const f of ['lib-pipeline.mjs', 'lib-stops.mjs', 'lib-run.mjs', 'lib-stations.mjs']) cpSync(join(REPO_ROOT, ...SKILL, 'scripts', f), join(fakeRepo, 'skills', SKILL[1], 'scripts', f));   // the CLI takes the rule engine from the repository at load
+    for (const f of RULE_ENGINE_FILES) cpSync(join(REPO_ROOT, ...SKILL, 'scripts', f), join(fakeRepo, 'skills', SKILL[1], 'scripts', f));   // the CLI takes the rule engine from the repository at load
     writeFileSync(join(fakeRepo, 'skills', SKILL[1], 'pipeline.json'), JSON.stringify(M(S('only-in-repo-copy'))));
     const sub = await new Promise(res => {
       const c = spawn(process.execPath, [join(CLI_ROOT, 'omnikom.mjs'), 'seo', 'status', URL_, '--json'], { env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, OMNIKOM_REPO_ROOT: fakeRepo }, windowsHide: true });
@@ -325,7 +328,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     const stopRepo = join(root, 'stop-repo');
     const stopSkill = join(stopRepo, ...SKILL);
     cpSync(join(FIX, 'skill'), stopSkill, { recursive: true });
-    for (const f of ['lib-pipeline.mjs', 'lib-stops.mjs', 'lib-run.mjs', 'lib-stations.mjs']) cpSync(join(REPO_ROOT, ...SKILL, 'scripts', f), join(stopSkill, 'scripts', f));   // this child is a whole CLI process: it takes the rule engine from its repository at load
+    for (const f of RULE_ENGINE_FILES) cpSync(join(REPO_ROOT, ...SKILL, 'scripts', f), join(stopSkill, 'scripts', f));   // this child is a whole CLI process: it takes the rule engine from its repository at load
     withLeadEndpoint(stopRepo);
     cpSync(join(REPO_ROOT, 'tools', 'proc-guard'), join(stopRepo, 'tools', 'proc-guard'), { recursive: true, filter: f => !/[\\/]test([\\/]|$)/.test(f) });
     const stopManifest = slow => M(S('first'), S('slow', slow ? { script: 'scripts/hang.mjs', args: ['--id', 'slow', '--pidfile', '{work}/pid'], timeoutMinutes: 5, dependsOn: ['first'] } : { dependsOn: ['first'] }));
