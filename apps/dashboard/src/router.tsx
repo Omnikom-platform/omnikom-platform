@@ -15,6 +15,7 @@ import { Editor } from './pages/Editor';
 import { MediaLibrary } from './pages/MediaLibrary';
 import { Settings } from './pages/Settings';
 import { NotFound } from './pages/NotFound';
+import { Legal } from './pages/Legal';
 import { parseAddress } from './lib/views';
 import { ErrorScreen } from './ErrorScreen';
 
@@ -42,6 +43,10 @@ const loginRoute = createRoute({
     return <Login expired={Boolean(search.expired)} ended={Boolean(search.ended)} />;
   },
 });
+
+// the two legal pages are public like /login: the build also writes them as real pages (scripts/legal-pages.mjs)
+const privacyRoute = createRoute({ getParentRoute: () => rootRoute, path: 'privacy', component: () => <Legal page="privacy" /> });
+const termsRoute = createRoute({ getParentRoute: () => rootRoute, path: 'terms', component: () => <Legal page="terms" /> });
 
 const confirmRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -101,6 +106,8 @@ const notFound = () => (
 const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
+  privacyRoute,
+  termsRoute,
   confirmRoute,
   authedRoute.addChildren([
     workspacesRoute,

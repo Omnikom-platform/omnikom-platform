@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1126,
+    "sources": 1131,
     "unowned": 0
   },
   "files": [
@@ -11,6 +11,8 @@
     {"path":"apps/dashboard/scripts/check-bundle-secrets.mjs","owner":"platform-build","exports":["MIN_LENGTH","SECRET_NAME","checkFolder","findLeaks","listFiles","secretVariables"],"tests":["apps/dashboard/scripts/check-bundle-secrets.test.mjs"],"feature":""},
     {"path":"apps/dashboard/scripts/check-bundle-secrets.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/scripts/ci.mjs","owner":"platform-build","exports":[],"tests":["tools/omnikom-cli/test/mutate-run.mjs","tools/omnikom-cli/test/mutate.mjs"],"feature":""},
+    {"path":"apps/dashboard/scripts/legal-pages.mjs","owner":"platform-build","exports":["legalPages","writeLegalPages"],"tests":["apps/dashboard/scripts/legal-pages.test.mjs"],"feature":""},
+    {"path":"apps/dashboard/scripts/legal-pages.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/scripts/preview-port.mjs","owner":"platform-build","exports":["BIND_FAILURE","BLOCK","LISTEN","MAX_TRIES","PORT_ENV","baseUrl","choosePort","inBlock","isBindFailure","nextPort","pickPort","portForPlaywright","portFromEnv","probe","startOnBlock"],"tests":["apps/dashboard/tests/preview-port.mutants.mjs","apps/dashboard/tests/preview-port.test.mjs","apps/dashboard/tests/support/staging.ts","tools/omnikom-cli/test/journey.mjs"],"feature":""},
     {"path":"apps/dashboard/scripts/preview-staging.mjs","owner":"platform-build","exports":[],"tests":["apps/dashboard/tests/preview-port.mutants.mjs","apps/dashboard/tests/preview-port.test.mjs","tools/omnikom-cli/test/journey.mjs"],"feature":""},
     {"path":"apps/dashboard/scripts/staging-env.mjs","owner":"platform-build","exports":["ASK_EMAIL","ROOT","runWithStaging","stagingBuildEnv"],"tests":["apps/dashboard/scripts/staging-env.test.mjs","apps/dashboard/tests/flows.spec.ts"],"feature":""},
@@ -40,6 +42,7 @@
     {"path":"apps/dashboard/src/lib/lead-search.ts","owner":"platform-build","exports":["DASH","SearchTerms","SearchWeek","TRAP_COUNT_FROM","WeekRow","isMoneyCity","leadSearchTable","searchTerms","searchWeeks"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/lib/leads.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/lib/leads.ts","owner":"platform-build","exports":["ContractForms","FILTERS","FLOOR_LISTS","Filter","Lead","LeadEvent","Lists","Names","SEARCH_MIN","SPAM","StatusDef","TimelineLine","TypeDef","allKeys","answerRows","dayWords","editedLine","filterCounts","filterLeads","followUpLine","formLabel","labelWords","leadsTitle","listsFrom","marketingLine","newKeys","newestFirst","plainValue","receivedWords","searchLeads","smsLine","statusCarries","statusChoices","statusDef","statusLabel","statusWords","taskLine","telHref","timelineLines","typeLabel","visibleLeads","withoutTrailingSlashes"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/lib/legalMarkdown.ts","owner":"platform-build","exports":["legalHtml"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/lib/live.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/lib/live.ts","owner":"platform-build","exports":["heldTopics","holdChannel","jobsWanted"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/lib/media.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -76,6 +79,8 @@
     {"path":"apps/dashboard/src/pages/LeadPanel.tsx","owner":"platform-build","exports":["LeadPanel","PanelClose"],"tests":["apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/LeadTasks.tsx","owner":"platform-build","exports":["LeadTasks"],"tests":["apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/Leads.tsx","owner":"platform-build","exports":["LeadsLayout","NoLeadChosen"],"tests":["apps/dashboard/src/ErrorScreen.test.tsx","apps/dashboard/src/lib/leads.test.ts","apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},
+    {"path":"apps/dashboard/src/pages/Legal.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/Legal.tsx","owner":"platform-build","exports":["Legal"],"tests":["apps/dashboard/scripts/legal-pages.test.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/Login.tsx","owner":"platform-build","exports":["Login"],"tests":["apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/MediaLibrary.tsx","owner":"platform-build","exports":["Ask","MediaLibrary"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/NotFound.tsx","owner":"platform-build","exports":["NotFound"],"tests":[],"feature":""},
@@ -761,7 +766,7 @@
     {"path":"tools/audit/dashboard-csp/run.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"tools/audit/fixtures/build-fixtures.mjs","owner":"seo-and-audits","exports":["FIXTURES","SEC_HEADERS","SNAPSHOT_FIXTURES","buildAll","diffAgainstDisk","headersText","snapshotGood"],"tests":["tools/audit/test/run.mjs","tools/audit/test/sec.mjs","tools/golive/search-gate.test.mjs"],"feature":""},
     {"path":"tools/audit/fixtures/live-target-standin.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/audit/test/run.mjs"],"feature":""},
-    {"path":"tools/audit/index.mjs","owner":"seo-and-audits","exports":["AuditError","DEFAULT_CONFIG","REQUIRE_TARGET_FOR_FOLDER","TARGETS","audit","listRules"],"tests":["factory/test/run.mjs","tools/audit/test/harness.mjs","tools/audit/test/mutants-sec.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs","tools/audit/test/sec.mjs"],"feature":""},
+    {"path":"tools/audit/index.mjs","owner":"seo-and-audits","exports":["AuditError","DEFAULT_CONFIG","REQUIRE_TARGET_FOR_FOLDER","TARGETS","audit","listRules"],"tests":["apps/dashboard/scripts/legal-pages.test.mjs","factory/test/run.mjs","tools/audit/test/harness.mjs","tools/audit/test/mutants-sec.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs","tools/audit/test/sec.mjs"],"feature":""},
     {"path":"tools/audit/lib/check.mjs","owner":"seo-and-audits","exports":["bodyLine","codePoints","headLine","mk"],"tests":["clients/test/run.mjs","supabase/auth-emails/sender.test.mjs","supabase/ops/test/bring-up.test.mjs","tools/departments/test/mutate.mjs","tools/departments/test/run.mjs","tools/test/test-alert-sender.mjs"],"feature":""},
     {"path":"tools/audit/lib/colour.mjs","owner":"seo-and-audits","exports":["GREY_RULE","HUE_FAMILIES","TW_FAMILY","TW_NO_FAMILY","colourFamily","familyOfHue","gradientStops","gradientsIn","parseColour","splitTop"],"tests":["tools/audit/test/mutate.mjs","tools/audit/test/run.mjs"],"feature":""},
     {"path":"tools/audit/lib/context.mjs","owner":"seo-and-audits","exports":["buildSite","resolveLink","xmlText"],"tests":["tools/audit/test/mutants-sec.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs"],"feature":""},

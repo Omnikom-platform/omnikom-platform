@@ -6,6 +6,18 @@ import { ErrorScreen } from './ErrorScreen';
 
 vi.mock('./supabase', () => ({ supabase: {} }));   // no client and no keys in a test (vi.mock runs before the imports)
 
+describe('the public legal pages (OMNI-LEGAL-PAGES)', () => {
+  it('/privacy and /terms are children of the root beside /login, with no sign-in check', () => {
+    for (const path of ['/privacy', '/terms']) {
+      const r = router.routesByPath[path as '/privacy'];
+      expect(r, path).toBeTruthy();
+      expect(r.parentRoute.id).toBe('__root__');
+      expect(r.options.beforeLoad, path).toBeUndefined();
+      expect(router.matchRoutes(path, {}).map((m) => m.routeId)).toEqual(['__root__', path]);
+    }
+  });
+});
+
 describe('the router (E7)', () => {
   it('the root route carries the error screen', () => {
     expect(router.routeTree.options.errorComponent).toBe(ErrorScreen);

@@ -1,0 +1,161 @@
+{
+  "test": false,
+  "facts_version": 1,
+  "prepared_on": "2026-12-01",
+  "business": {
+    "legal_name": null,
+    "public_name": "Omnikom",
+    "entity_type": null,
+    "formed_in_state": null,
+    "website": "https://app.omnikom.ai",
+    "office_address": null,
+    "phone": null,
+    "general_email": null,
+    "states_served": [],
+    "customers_outside_us": null
+  },
+  "industry": "software platform: websites and a lead inbox for businesses (apps/dashboard is the sign-in part)",
+  "licences": [],
+  "privacy_contact": {
+    "email": null,
+    "mailing_address": null,
+    "toll_free_phone": null,
+    "web_form": null,
+    "sign_off_person": null
+  },
+  "size": {
+    "annual_gross_revenue_usd": null,
+    "california_consumers_per_year": null,
+    "residents_per_year_by_state": {},
+    "revenue_share_from_selling_or_sharing_data": null,
+    "employees": null,
+    "sba_small_business": null
+  },
+  "collects": [
+    {
+      "what": "email address of a login, and the name on its team profile",
+      "from": "the person, when invited or signing in",
+      "why": "to send the sign-in link and show the business team",
+      "kept_for": null
+    },
+    {
+      "what": "what a login saves for its business: site text and photos, settings, alert addresses, the team list",
+      "from": "the logged-in owner or member",
+      "why": "to run the business website and the lead inbox",
+      "kept_for": null
+    },
+    {
+      "what": "leads: what visitors of the business website send through its forms (name, contact details, message), notes on them, and the consent wording they saw",
+      "from": "the business website visitors and the business team",
+      "why": "to deliver the lead to the business and keep proof of consent",
+      "kept_for": "messages 1461 days; the consent record has no end date and outlives a deleted lead"
+    },
+    {
+      "what": "a record of who did what and when in the dashboard",
+      "from": "the dashboard and its functions",
+      "why": "to keep a trail of changes",
+      "kept_for": "730 days (a two-year proposal, no sourced rule)"
+    },
+    {
+      "what": "a record of refused calls, failed signatures and quota hits, with the source of each",
+      "from": "the dashboard and its functions",
+      "why": "to protect the service",
+      "kept_for": "365 days; staff only"
+    },
+    {
+      "what": "in the browser: the sign-in session, unsaved editor drafts and the last site chosen (local storage, no cookies)",
+      "from": "the browser of the person",
+      "why": "to keep the person signed in and not lose a draft",
+      "kept_for": "until the person signs out or clears the browser data"
+    }
+  ],
+  "sensitive_data": null,
+  "recipients": [
+    {
+      "who": "Supabase",
+      "role": "service provider",
+      "gets": "the database, sign-in (Auth), file storage and the functions: all data above; region US West",
+      "why": "to run the service"
+    },
+    {
+      "who": "Cloudflare",
+      "role": "service provider",
+      "gets": "the technical data of each visit to app.omnikom.ai",
+      "why": "to host the dashboard and its address"
+    },
+    {
+      "who": "Resend",
+      "role": "service provider",
+      "gets": "the address and text of sign-in links, invites and new-lead alerts",
+      "why": "to send those emails"
+    }
+  ],
+  "sells_personal_info": null,
+  "shares_for_cross_context_ads": null,
+  "trackers_on_build": [
+    {
+      "name": "none found in index.html and its own-host assets",
+      "kind": "scan",
+      "sets_cookies": false,
+      "purpose": null,
+      "strictly_necessary": null,
+      "scanned_on": "2026-11-30"
+    }
+  ],
+  "honors_global_privacy_control": null,
+  "honors_do_not_track": null,
+  "security_measures": [
+    "the dashboard is served only over HTTPS (HSTS header, apps/dashboard/public/_headers)",
+    "each business sees only its own data (row-level security, docs/product/3-database.md)",
+    "sign-in is by an emailed link; the dashboard has no password"
+  ],
+  "after_form": {
+    "calls": null,
+    "texts": null,
+    "automated_dialing_or_texting_platform": null,
+    "prerecorded_or_ai_voice": null,
+    "text_frequency": null,
+    "text_sender_number": null,
+    "postal_address_in_every_email": null,
+    "marketing_email": false,
+    "marketing_email_service": null,
+    "unsubscribe_link_in_every_email": null,
+    "who_contacts": null,
+    "stop_keyword_works": null
+  },
+  "children": {
+    "directed_to_children_under_13": false,
+    "knowingly_collects_under_16": null,
+    "action_on_discovery": null
+  },
+  "build": {
+    "cookie_settings_available": null,
+    "map_loads_only_after_consent": null
+  },
+  "terms": {
+    "governing_state": null,
+    "disputes": null,
+    "content_disclaimers": [],
+    "dmca_agent": {
+      "name": null,
+      "email": null,
+      "mailing_address": null
+    }
+  },
+  "privacy_request_handling": {
+    "offer_to_everyone": null,
+    "access_delivery_method": null,
+    "records_kept_after_delete": "the consent record (consent_ledger) is kept after a lead is deleted",
+    "verification_method": null,
+    "who_handles": null
+  },
+  "sources": {
+    "business.public_name": "the repository names the product Omnikom; the dashboard sender is \"Omnikom Dashboard\" (docs/blueprint/16-DESIGN-PARTS.md DP-email-07)",
+    "collects": "docs/product/3-database.md lines 16, 36, 68, 95-96, 100, 116; apps/dashboard/src/supabase.ts:7, src/lib/site.ts:350, src/site-choice.ts:9 (no document.cookie in apps/dashboard/src, grep 2026-12-01)",
+    "recipients": "docs/product/2-architecture.md lines 73-79 (Part / Runs on)",
+    "trackers_on_build": "head-of-operations/drafts/hive/PLATFORM/jobs/LEGAL-6/omnikom-hosts.md rows 3-4 (2026-11-30); apps/dashboard/public/_headers CSP script-src self",
+    "after_form.marketing_email": "omnikom-hosts.md row 1 (grep \"unsubscribe\" in supabase/functions = 0 files)",
+    "children.directed_to_children_under_13": "docs/product/3-database.md line 16: a login is a person invited into a business workspace",
+    "security_measures": "apps/dashboard/public/_headers; docs/product/3-database.md; apps/dashboard/tests/plan-gate.test.mjs (no password)"
+  }
+}

@@ -1,0 +1,436 @@
+{
+  "skill": "site-legal",
+  "skill_rules_checked_on": "2026-11-21",
+  "drafted_on": "2026-12-01",
+  "test": false,
+  "business": {
+    "legal_name": null,
+    "public_name": "Omnikom",
+    "website": "https://app.omnikom.ai"
+  },
+  "facts_file": "apps/dashboard/legal/facts.json",
+  "status": "DRAFT - for a licensed lawyer's read; not legal advice",
+  "pages": [
+    {
+      "file": "privacy-policy.md",
+      "route": "/privacy",
+      "missing": 9,
+      "check": 11
+    },
+    {
+      "file": "terms-of-use.md",
+      "route": "/terms",
+      "missing": 6,
+      "check": 4
+    }
+  ],
+  "decisions": [
+    {
+      "id": "D0",
+      "question": "Escalations?",
+      "answer": "undecided",
+      "reason": "sensitive data, sale and sharing are unanswered, not false",
+      "facts_used": [
+        "sensitive_data",
+        "sells_personal_info"
+      ],
+      "rules": []
+    },
+    {
+      "id": "D1",
+      "question": "Does the CCPA apply?",
+      "answer": "undecided",
+      "reason": "revenue, consumers and sale or sharing unknown",
+      "facts_used": [
+        "size.annual_gross_revenue_usd"
+      ],
+      "rules": [
+        "CA-CCPA-THRESHOLD"
+      ]
+    },
+    {
+      "id": "D2",
+      "question": "Does CalOPPA apply?",
+      "answer": "applies",
+      "reason": "logins can be Californian; no size threshold",
+      "facts_used": [
+        "business.states_served"
+      ],
+      "rules": [
+        "CA-CALOPPA-CONTENT"
+      ]
+    },
+    {
+      "id": "D5",
+      "question": "Which request rules?",
+      "answer": "undecided",
+      "reason": "offer_to_everyone unanswered; drafted with a CHECK",
+      "facts_used": [
+        "privacy_request_handling.offer_to_everyone"
+      ],
+      "rules": [
+        "CA-CCPA-RIGHTS",
+        "CA-CCPA-TIMELINE",
+        "CA-CCPA-METHODS",
+        "CA-CCPA-VERIFY"
+      ]
+    },
+    {
+      "id": "D7",
+      "question": "Children?",
+      "answer": "does-not-apply",
+      "reason": "a login is an invited business person; general-audience line",
+      "facts_used": [
+        "children.directed_to_children_under_13"
+      ],
+      "rules": [
+        "US-COPPA-SCOPE"
+      ]
+    }
+  ],
+  "laws_applied": [
+    {
+      "law": "CCPA/CPRA",
+      "answer": "undecided",
+      "decision": "D1"
+    },
+    {
+      "law": "CalOPPA",
+      "answer": "applies",
+      "decision": "D2"
+    }
+  ],
+  "facts_used": [
+    {
+      "field": "business.public_name",
+      "value": "Omnikom",
+      "source": "facts.json sources"
+    },
+    {
+      "field": "collects[0-5]",
+      "value": "see facts.json",
+      "source": "docs/product/3-database.md"
+    },
+    {
+      "field": "recipients[0-2]",
+      "value": "Supabase, Cloudflare, Resend",
+      "source": "docs/product/2-architecture.md:73-79"
+    }
+  ],
+  "missing_facts": [
+    {
+      "field": "business.legal_name",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "What is the legal name, entity type and state of formation of the company that runs Omnikom?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "business.office_address / privacy_contact.mailing_address",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Which postal address goes on the terms and receives privacy requests?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "privacy_contact.email",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Which email address receives privacy requests?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "business.general_email",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Which email address receives questions about the terms?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "terms.dmca_agent",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Who is the designated DMCA agent (name, email, mailing address)? Registration at the Copyright Office ($6) needs the owner's go.",
+      "client_topic": "Regulated identity"
+    },
+    {
+      "field": "terms.governing_state / terms.disputes",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Which state's law governs the terms and where are disputes heard? (lawyer's choice)",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "sells_personal_info / shares_for_cross_context_ads",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Does Omnikom sell or share personal information for advertising? Answer in writing.",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "sensitive_data",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Does the dashboard hold sensitive details (leads hold what each business form asks)? What wording does the lawyer want?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "size.* and business.states_served",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Revenue band, California consumers a year and states served, to decide whether the CCPA and other state laws apply (D1, D3).",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "privacy_request_handling.offer_to_everyone",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Does Omnikom offer see, correct, delete and opt out to everyone?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "privacy_request_handling.verification_method",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "How does Omnikom confirm a person before it shows or deletes details?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "privacy_request_handling.who_handles",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Who handles requests, and does Omnikom pass a lead's request on to the business that owns the lead?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "collects[0].kept_for",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "How long are a login's details kept after it leaves a business?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "honors_do_not_track / honors_global_privacy_control",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Does the dashboard do anything on Do Not Track or Global Privacy Control?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "privacy.material_change_notice / children.action_on_discovery",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "How are people told of a material change, and what do we do when we learn we hold a child's details?",
+      "client_topic": "Legal sign-off"
+    },
+    {
+      "field": "content ownership; security_events source",
+      "pages": [
+        "privacy-policy.md",
+        "terms-of-use.md"
+      ],
+      "question": "Who owns what a business saves in the dashboard? Does the security record's source hold an IP address?",
+      "client_topic": "Legal sign-off"
+    }
+  ],
+  "schema_gaps": [
+    {
+      "field": "privacy.material_change_notice",
+      "pages": [
+        "privacy-policy.md"
+      ],
+      "why": "a page needed this fact and the facts template has no field for it"
+    }
+  ],
+  "check_facts": [
+    {
+      "field": "collects[3].kept_for",
+      "why": "730 days is a proposal with no sourced rule"
+    }
+  ],
+  "questions": [
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "What is the legal name, entity type and state of formation of the company that runs Omnikom?",
+      "fact": "business.legal_name"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Which postal address goes on the terms and receives privacy requests?",
+      "fact": "business.office_address / privacy_contact.mailing_address"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Which email address receives privacy requests?",
+      "fact": "privacy_contact.email"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Which email address receives questions about the terms?",
+      "fact": "business.general_email"
+    },
+    {
+      "to": "owner",
+      "topic": "Regulated identity",
+      "question": "Who is the designated DMCA agent (name, email, mailing address)? Registration at the Copyright Office ($6) needs the owner's go.",
+      "fact": "terms.dmca_agent"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Which state's law governs the terms and where are disputes heard? (lawyer's choice)",
+      "fact": "terms.governing_state / terms.disputes"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Does Omnikom sell or share personal information for advertising? Answer in writing.",
+      "fact": "sells_personal_info / shares_for_cross_context_ads"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Does the dashboard hold sensitive details (leads hold what each business form asks)? What wording does the lawyer want?",
+      "fact": "sensitive_data"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Revenue band, California consumers a year and states served, to decide whether the CCPA and other state laws apply (D1, D3).",
+      "fact": "size.* and business.states_served"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Does Omnikom offer see, correct, delete and opt out to everyone?",
+      "fact": "privacy_request_handling.offer_to_everyone"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "How does Omnikom confirm a person before it shows or deletes details?",
+      "fact": "privacy_request_handling.verification_method"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Who handles requests, and does Omnikom pass a lead's request on to the business that owns the lead?",
+      "fact": "privacy_request_handling.who_handles"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "How long are a login's details kept after it leaves a business?",
+      "fact": "collects[0].kept_for"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Does the dashboard do anything on Do Not Track or Global Privacy Control?",
+      "fact": "honors_do_not_track / honors_global_privacy_control"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "How are people told of a material change, and what do we do when we learn we hold a child's details?",
+      "fact": "privacy.material_change_notice / children.action_on_discovery"
+    },
+    {
+      "to": "owner",
+      "topic": "Legal sign-off",
+      "question": "Who owns what a business saves in the dashboard? Does the security record's source hold an IP address?",
+      "fact": "content ownership; security_events source"
+    }
+  ],
+  "escalations": [],
+  "rules_cited": [
+    {
+      "id": "CA-CALOPPA-CONTENT",
+      "url": "https://www.leginfo.ca.gov/pub/13-14/bill/asm/ab_0351-0400/ab_370_bill_20130927_chaptered.htm",
+      "read_on": "2026-11-21",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "US-COPPA-SCOPE",
+      "url": "https://www.ecfr.gov/api/renderer/v1/content/enhanced/current/title-16?part=312&section=312.3",
+      "read_on": "2026-11-21",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "US-FTC-PRIVACY-PROMISES",
+      "url": "https://www.ftc.gov/business-guidance/privacy-security",
+      "read_on": "2026-11-21",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "CA-CCPA-THRESHOLD",
+      "url": "https://cppa.ca.gov/pdf/20260101_ccpa_statute.pdf",
+      "read_on": "2026-11-21",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "CA-CCPA-RIGHTS",
+      "url": "https://cppa.ca.gov/regulations/pdf/ccpa_statute_eff_20260101.pdf",
+      "read_on": "2026-11-21",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "CA-CCPA-TIMELINE",
+      "url": "https://cppa.ca.gov/regulations/pdf/ccpa_statute_eff_20260101.pdf",
+      "read_on": "2026-11-21",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "CA-CCPA-METHODS",
+      "url": "https://cppa.ca.gov/regulations/pdf/ccpa_statute_eff_20260101.pdf",
+      "read_on": "2026-11-21",
+      "status": "CONFIRMED"
+    },
+    {
+      "id": "CA-CCPA-VERIFY",
+      "url": "https://cppa.ca.gov/regulations/pdf/ccpa_statute_eff_20260101.pdf",
+      "read_on": "2026-11-21",
+      "status": "CONFIRMED"
+    }
+  ],
+  "next_steps": [
+    "Run the official legal plugin's compliance-check on these drafts and summary.json (plugin not installed here: NOT DONE)",
+    "Owner answers questions.md; re-run the skill",
+    "Licensed lawyer reads and approves",
+    "Remove the review box and notes; refuse any page with [MISSING or [CHECK"
+  ]
+}

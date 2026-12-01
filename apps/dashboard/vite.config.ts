@@ -2,6 +2,7 @@ import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { BLOCK, LISTEN } from './scripts/preview-port.mjs';
+import { legalPages } from './scripts/legal-pages.mjs';
 
 // The instant frame's worker (book row B15) bundles the factory's renderer: ES output (it loads design modules on demand), and contracts/validate.mjs's
 // node:fs, node:url and node:path (its command line only) resolve to a stub whose functions throw.
@@ -18,7 +19,7 @@ export default defineConfig(({ mode }) => {
     ? { '/functions/v1': { target: env.VITE_SUPABASE_URL, changeOrigin: true, secure: true } }
     : undefined;
   return {
-    plugins: [react()],
+    plugins: [react(), legalPages()],
     // vite dev serves files outside the app only from this list (the frame's renderer, contracts and site designs, and names.json); never the repository root, which holds git-ignored key folders.
     server: { port: 5173, strictPort: true, proxy: forward, fs: { allow: ['.', '../../factory/lib', '../../contracts', '../../sites', '../../tools/audit/names.json'] } },
     preview: { host: LISTEN, port: BLOCK[0], strictPort: true, proxy: forward },   // plain `vite preview`; the Playwright server is chosen by scripts/preview-port.mjs

@@ -51,6 +51,11 @@ describe('the plan itself', () => {
     expect(plan.get('DP-1.2-06')?.slice).toBe('5.3');
     expect(plan.get('DP-1.3-05')?.slice).toBe('5.3b');
   });
+  it('has each row id once (readPlan keeps the last, so a repeated id hides the first row)', () => {
+    const md = readFileSync(resolve(ROOT, '..', '..', 'docs', 'blueprint', '16-DESIGN-PARTS.md'), 'utf8');
+    const ids = [...md.matchAll(/^\|\s*(DP-[0-9a-z.]+-\d+)\s*\|/gm)].map(m => m[1]);
+    expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
+  });
 });
 
 describe('the sign-in screen offers no password (book 6-dashboard.md:39: email magic link only)', () => {
