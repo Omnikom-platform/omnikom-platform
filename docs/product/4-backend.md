@@ -148,6 +148,7 @@ a Vault name. A script reads a key by its variable name from the git-ignored `.e
 | Cron key | function environment (`CRON_KEY`) and Vault (`metrics_cron_key`, with `project_url`) | the signature of `metrics-pull` and `sitemap-submit`; Vault is where pg_cron reads it |
 | PageSpeed, CrUX and Bing Webmaster keys | function environment | `metrics-pull` (a missing one is a BLOCKED row) |
 | Omnikom Search Console service-account key (`GOOGLE_SERVICE_ACCOUNT_JSON`, one for staging and production) | function environment | `metrics-pull`, `sitemap-submit` (absent: the BLOCKED row "the Omnikom Search Console account is not connected") |
+| Omnikom GCP universal controls key (`GCP_UNIVERSAL_SA_JSON`, base64 of an Owner service-account key for project omnikom-seo) | laptop only, `creds and accounts login/omnikom.env` | Compute exit machines (`us-vantage-1` to `us-vantage-5`); never in a function environment |
 | Site signing key, one per site | the site's Pages project and Vault; hash in `api_keys` | `/api/lead` to `capture-lead`; `flows.yml` once the staging test site's is a GitHub secret (`omnikom lead send`; without it a flow that sends a lead stops before the browser) |
 | Resend key, alert sender | function environment | lead alert, sign-in mail through Supabase Auth SMTP |
 | Mail outbox key | function environment and Vault `mail_outbox_key` | pg_cron to `mail-outbox` |
