@@ -50,8 +50,10 @@ export async function run(ctx, { dir = null, maxAgeDays = 30 } = {}) {
   return writeStep(ctx, "autocomplete", { dir: d, maxAgeDays, files: files.length, seeds: [...new Set(kept.map((r) => r.seed))], rejected, ...(setAside ? { setAsideNotLocalized: setAside } : {}), rows: kept });
 }
 
+// AUDIT-MINUTES decision 4: the run line counts what it set aside; "0 suggestions for 0 seeds" beside 30 capture files said nothing
+export function runLine(r) { return `${r.rows.length} suggestions kept for ${r.seeds.length} seeds from ${r.files} capture files, ${r.setAsideNotLocalized || 0} set aside as not localized, ${r.rejected.length} files rejected`; }
 await runCli(import.meta.url, "node research-autocomplete.mjs <target> [--dir DIR] [--max-age-days 30] [--cwd DIR]", [], async (a) => {
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
   const r = await run(ctx, { dir: a.get("dir"), maxAgeDays: a.num("max-age-days", 30) });
-  return `OK autocomplete: ${r.rows.length} suggestions for ${r.seeds.length} seeds, ${r.rejected.length} files rejected${r.rejected.map((x) => `\n  rejected ${path.basename(x.file)}: ${x.reason}`).join("")}\n  -> ${path.join(ctx.rdir, "autocomplete.json")}`;
+  return `OK autocomplete: ${runLine(r)}${r.rejected.map((x) => `\n  rejected ${path.basename(x.file)}: ${x.reason}`).join("")}\n  -> ${path.join(ctx.rdir, "autocomplete.json")}`;
 });

@@ -567,6 +567,7 @@
   {
    "id": "capture-google",
    "station": "search",
+   "lane": ["desktop"],
    "module": "visibility",
    "what": "Google results pages: every buyer search, the brand searches, each service + city, with the AI answer, People Also Ask and related searches",
    "script": null,
@@ -601,6 +602,7 @@
   {
    "id": "capture-bing",
    "station": "search",
+   "lane": ["work"],
    "module": "visibility",
    "what": "Bing results pages for the same buyer and brand searches",
    "script": "scripts/read-bing.mjs",
@@ -639,6 +641,7 @@
   {
    "id": "capture-index",
    "station": "search",
+   "lane": ["work", "desktop"],
    "skipWhen": "site-none",
    "module": "visibility",
    "what": "index coverage: site: searches on Google and Bing, and whether each service has an indexed page",
@@ -707,6 +710,7 @@
   {
    "id": "capture-autocomplete",
    "station": "demand",
+   "lane": ["request", "work", "desktop"],
    "module": "keywords",
    "what": "autocomplete suggestions on Google and Bing for each service + city and the brand",
    "script": null,
@@ -776,6 +780,7 @@
   {
    "id": "capture-trends",
    "station": "demand",
+   "lane": ["desktop"],
    "module": "demand",
    "what": "Google Trends interest by region for each service: the state among states, the metro within the state",
    "script": null,
@@ -917,6 +922,7 @@
   {
    "id": "ai-ask",
    "station": "assistants",
+   "lane": ["work"],
    "module": "ai",
    "what": "ChatGPT and Gemini (only if signed in) are asked in the work browser (Perplexity is not asked: its terms bar a manual process), one assistant at a time: the first text and the follow-up in one chat each, at one fixed pace; a human check rings the owner and waits; every reply is saved whole and asked.json says what happened to each assistant",
    "script": "scripts/ask-assistants.mjs",
@@ -1145,6 +1151,7 @@
   {
    "id": "capture-maps",
    "station": "local",
+   "lane": ["desktop", "request"],
    "module": "local",
    "what": "Google Maps by viewport: the client's own listing, and each service at the city centre and the grid points",
    "script": null,
@@ -1448,6 +1455,7 @@
   {
    "id": "capture-directories",
    "station": "local",
+   "lane": ["work"],
    "module": "reputation",
    "what": "the business's listings on directories (Yelp, BBB, Bing Places, Apple Maps, Manta, Yellow Pages and the market's own) for name, address and phone",
    "script": null,
@@ -1517,6 +1525,7 @@
   {
    "id": "capture-reputation",
    "station": "standing",
+   "lane": ["work"],
    "module": "reputation",
    "what": "reviews and complaints: Google reviews, BBB (rating, accreditation, complaints), Trustpilot, Yelp; for the client and the top local competitors",
    "script": null,
@@ -1582,6 +1591,7 @@
   {
    "id": "capture-social",
    "station": "standing",
+   "lane": ["request", "work"],
    "module": "social",
    "what": "public social profiles: YouTube, TikTok, Instagram, LinkedIn (company and people), Facebook; counts, newest post, the link to the site",
    "script": null,
@@ -1647,6 +1657,7 @@
   {
    "id": "capture-ads",
    "station": "standing",
+   "lane": ["request", "work"],
    "module": "ads",
    "what": "ads the client and its top competitors run: Google Ads Transparency Center and the Meta Ad Library",
    "script": null,

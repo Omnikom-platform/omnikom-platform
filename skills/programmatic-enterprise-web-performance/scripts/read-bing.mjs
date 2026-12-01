@@ -27,6 +27,7 @@ import { isStopped, writeStop } from "./lib-stops.mjs";
 import { context, slug } from "./research-lib.mjs";
 import { io, pause, PaceError } from "./lib-ask-pace.mjs";
 import { isMain } from "./lib-main.mjs";
+import { siteResultsVerdict } from "./lib-lanes.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const USAGE = "usage: node read-bing.mjs <url or profile:slug> [--cwd DIR] [--port N] [--pages-file F]";
@@ -109,11 +110,15 @@ export function buildCapture({ item, page, now = new Date(), devices = [item.dev
 }
 
 // the decision after a load: { status, check, wall, matched } -> { act: "read" } | { act: "stop", reason } | { act: "notread", why }
-export function decide({ status, check, wall, matched }) {
+// content: { query, urls } (AUDIT-MINUTES decision 2: a page passes on CONTENT, never on HTTP 200): a site:<host> query whose results are on other sites (Bing answered site:amritre.com with ten github.com results) is BLOCKED, not read
+export function decide({ status, check, wall, matched, content = null }) {
   if (status === 429 || status === 403) return { act: "stop", reason: "bing answered HTTP " + status };
   if (check) return { act: "stop", reason: "a robot or human check showed on the results page" };
   if (wall) return { act: "stop", reason: wall + " hides the results" };
   if (!(matched > 0)) return { act: "notread", why: NOT_MATCHED };
+  const site = content && /^\s*site:(\S+)/i.exec(String(content.query));
+  const v = site ? siteResultsVerdict(site[1], content.urls) : null;
+  if (v && v.verdict === "blocked") return { act: "notread", why: "BLOCKED content: " + v.reason };
   return { act: "read" };
 }
 
@@ -249,7 +254,7 @@ export async function run(argv, opts = {}) {
       }
       const built = buildCapture({ item: t.item, page: pg, now: new Date(), devices: t.devices });
       const href = String(pg.href || ""), title = String(pg.title || ""), text = String(pg.bodyText || "");
-      const verdict = decide({ status: Number(pg.status), check: isCheck(href, title, text), wall: built.matched > 0 ? null : wallOf(href, text), matched: built.matched });
+      const verdict = decide({ status: Number(pg.status), check: isCheck(href, title, text), wall: built.matched > 0 ? null : wallOf(href, text), matched: built.matched, content: { query: t.item.query, urls: built.capture.organic.map((o) => o.url) } });
       if (verdict.act === "stop") {
         await drv.closePage(cdp, tab.targetId); tab = null;
         const { reason } = verdict;

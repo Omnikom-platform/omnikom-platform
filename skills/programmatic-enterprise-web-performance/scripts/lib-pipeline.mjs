@@ -45,6 +45,7 @@
 //             BLOCKED with the stop's until and reason and never starts it (psi and crux are keyed APIs outside the search stop and carry none)
 //   [partialSettles] optional true or false (default false): read by omnikom seo run and by start.mjs audit-live. A dependent of a PARTIAL step whose partialSettles is true may run (the step stays PARTIAL in the table, the log and the stage's own record).
 //   [skip-when] optional skipWhen ("site-none") and unlessSkipped ({input as written: id of a step with skipWhen}): read by omnikom seo run, which never starts a skipWhen step on a run whose run-key.json says site none; start.mjs ignores both
+//   [lane] optional lane (AUDIT-MINUTES): a non-empty list of lanes (request | work | desktop; lib-lanes.mjs), where the step's sources are read, the first is where it starts; the 11 capture steps in CAPTURE_LANES must carry exactly their row there (a capture step with no lane is a fault: it would wait in one queue)
 //   [needs] optional needs ({state key: one value, or a list of values}; the keys and their values are STATE_KEYS): the state of the client that the step needs. needsMet(step, state) answers for a run; no run asks it yet (job J4b)
 // Run order: file order, except that a step never comes before a step it depends on (the first step in file order whose dependencies are all placed goes next).
 // Outcome of a step that ran (stepOutcome): exit 0 = done (then its evidence must be done, else fail), or partial when its last line is `PARTIAL: <what is missing>` (then run again to continue);
@@ -56,11 +57,12 @@
 import nodeFs from "node:fs";
 import path from "node:path";
 import { KNOWN_ENGINES, isStopped as realIsStopped } from "./lib-stops.mjs";
+import { LANES, CAPTURE_LANES } from "./lib-lanes.mjs";
 
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
 export const REQUIRED = ["id", "module", "what", "script", "args", "inputs", "outputs", "dependsOn", "needsBrowser", "needsAi", "needsPerson", "needsKeys", "heavy", "hits", "pace", "timeoutMinutes", "evidence", "kind", "maxAgeDays"];
-export const OPTIONAL = ["brief", "exit", "engines", "needs", "partialSettles", "skipWhen", "unlessSkipped", "station"];
+export const OPTIONAL = ["brief", "exit", "engines", "needs", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane"];
 export const STEP_KEYS = [...REQUIRED, ...OPTIONAL];
 export const BROWSER = ["none", "headless", "owner", "work"];
 export const KINDS = ["stable", "time-sensitive", "derived"];
@@ -303,6 +305,8 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
       if (!Array.isArray(s.engines) || !s.engines.length) bad("engines", at, "engines must be a list of strings (at least one engine name)");
       else for (const e of s.engines) if (!Object.hasOwn(KNOWN_ENGINES, e)) bad("engines", at, `engines holds '${e}', which is not a known engine (${Object.keys(KNOWN_ENGINES).join(", ")})`);
     }
+    if ("lane" in s && (!Array.isArray(s.lane) || !s.lane.length || s.lane.some((l) => !LANES.includes(l)))) bad("lane", at, `lane must be a list of ${LANES.join(", ")} (at least one)`);
+    else if (isStr(s.id) && Object.hasOwn(CAPTURE_LANES, s.id) && JSON.stringify(s.lane) !== JSON.stringify(CAPTURE_LANES[s.id])) bad("lane", at, `the capture step ${s.id} must carry lane ${JSON.stringify(CAPTURE_LANES[s.id])}, it has ${JSON.stringify(s.lane ?? null)}`);
     if (Array.isArray(s.needsKeys)) for (const k of s.needsKeys) if (!KEY_NAME.test(k)) bad("type", at, `needsKeys holds '${k}', which is not a variable name`);
     for (const k of ["args", "inputs", "outputs", "evidence"]) for (const text of Array.isArray(s[k]) ? s[k] : []) for (const name of placeholdersIn(text)) if (!PLACEHOLDERS.includes(name)) bad("placeholder", at, `${k} uses the placeholder {${name}}, which is not one of ${PLACEHOLDERS.map((v) => `{${v}}`).join(" ")}`);
     if (typeof s.brief === "string") for (const name of placeholdersIn(s.brief)) if (!PLACEHOLDERS.includes(name)) bad("placeholder", at, `brief uses the placeholder {${name}}, which is not one of ${PLACEHOLDERS.map((v) => `{${v}}`).join(" ")}`);

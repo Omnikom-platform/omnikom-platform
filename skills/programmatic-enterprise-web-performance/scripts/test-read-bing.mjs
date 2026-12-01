@@ -194,6 +194,12 @@ async function scenarios(dir) {
       if (d({ check: true, matched: 0 }).act !== "stop") bad.push("a check with nothing matched is not a stop");
       if (d({ status: 404, matched: 0 }).act !== "notread") bad.push("another status is not a stop");
       check("P5: the decision: 429, 403, a check, a sign-in wall and a consent wall are each a stop with their own reason; nothing matched is not read, never an empty capture", bad.length === 0, bad.join(" | "));
+      {   // AUDIT-MINUTES decision 2: a site: page passes on CONTENT, never on HTTP 200 (Bing answered site:amritre.com with ten github.com results)
+        const gh = Array.from({ length: 10 }, (_, i) => "https://github.com/u/r" + i), own = ["https://www.amritre.com/", "https://amritre.com/about"];
+        const c = (urls, q = "site:amritre.com") => mod.decide({ status: 200, check: false, wall: null, matched: urls.length, content: { query: q, urls } });
+        const trap = c(gh), good = c(own), plain = c(gh, "homes for sale in fremont");
+        check("P5b: a 200 site: page whose results are on other sites (ten github.com results) is BLOCKED and not read; results on the site are read; a plain query is not judged by site", trap.act === "notread" && /^BLOCKED content: 10 of 10 results are not on amritre\.com/.test(trap.why || "") && good.act === "read" && plain.act === "read", JSON.stringify([trap, good, plain]));
+      }
       // two not read in a row end the run, no stop; one apart they do not
       newStops();
       const f = fresh(tmp, "p5a", [item("q one"), item("q two"), item("q three")]);

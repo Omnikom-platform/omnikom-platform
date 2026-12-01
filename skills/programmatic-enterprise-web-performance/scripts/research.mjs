@@ -1,7 +1,7 @@
 // S2 research: runs the free-source research steps in order from state and writes <pewp>/research/*.json, research/report.md and
 // <pewp>/targets.json (schemas/targets.md). Each step is also usable alone (research-*.mjs). A step whose source is missing is recorded
 // BLOCKED with what unblocks it and the run goes on; nothing is ever filled from memory. Scripts never prompt and never fetch Google.
-// Usage: node research.mjs <url | repo path> [--cwd DIR] [--dry] [--yes]
+// Usage: node research.mjs <url | repo path> [--cwd DIR] [--dry] [--yes] [--lanes]
 //   seeds:        --service S (repeat) [--pattern P]... [--query Q]...      (or research/seeds.json already there; with none of these and a business.json
 //                 `vocabulary`, the vocabulary is the service list). The seeds are a PROPOSAL (G3): the demand steps (Bing, forums, the capture list)
 //                 refuse to run (exit 3, "NEEDS-APPROVAL seeds:") unless <pewp>/approved/seeds.json lists the same queries as research/seeds.json
@@ -296,9 +296,8 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   const wn = S.winners?.clusters || [];
   if (wn.length) L.push(`Winner pages: ${wn.filter((c) => c.wordRange).length} of ${wn.length} top clusters have a word range from audited winners; ${S.winners.pagesFetched} page(s) were fetched this run; the rest came from competitor audits already cached (see research/winners.json for each cluster's basis).`, "");
   L.push("## 8. Still to do", "");
-  if (req?.items?.length) L.push(`- Capture ${req.items.length} results pages in the owner's browser (about ${req.estimatedMinutes} minutes at 45 s apart); list in research/capture-requests.json.`);
+  if (req?.items?.length) L.push(`- Capture ${req.items.length} results pages, one search per cluster: the request lane and the work browser run side by side (node run-lanes.mjs, or --lanes), Google results: NOT MEASURED, waits RESULTS-READER (at most 20 Google requests a run); list in research/capture-requests.json.`);
   if (req?.autocompleteRequests?.length) L.push(`- Capture autocomplete for ${req.autocompleteRequests.length} seed x engine pairs (type the seed, do not press Enter, save the list); list in research/capture-requests.json.`);
-  if (req?.aiRequests?.length) L.push(`- Ask ${req.aiRequests.length} questions in ChatGPT (the owner's browser, 3 fresh runs each); list in research/capture-requests.json.`);
   const nDropped = [S.existing, S.seeds, S.clusters].reduce((n, x) => n + (x?.droppedTemplates?.length || 0), 0);
   if (nDropped) L.push(`- ${nDropped} template rows (like "home value {city} ca") had no service-area city to fill, so they were dropped, not written (research/summary.json, droppedTemplates).`);
   if (unmeasured.length) L.push(`- ${unmeasured.length} searches have no demand number from any free source, so they are NOT in targets.json (list: research/unmeasured.json): ${unmeasured.slice(0, 8).map((u) => u.primaryQuery).join("; ")}${unmeasured.length > 8 ? " ..." : ""}. A Keyword Planner export, a Bing key or Search Console would give them a number.`);
@@ -345,7 +344,7 @@ export async function run(ctx, o = {}) {
   const seenDir = new Set(), extraDirs = [...(o.captureDirs || []), ...(o.useExistingCaptures ? S.existing?.serpDirs || [] : [])].map((d) => path.resolve(d)).filter((d) => { const k = d.toLowerCase(); if (seenDir.has(k)) return false; seenDir.add(k); return true; }); // the same folder named twice is read once
   S.serp = await step("SERP captures", () => serp.run(ctx, { dirs: extraDirs.length ? [path.join(ctx.pewp, "captures", "serp"), ...extraDirs] : [], defaultDevice: o.device || null, maxAgeDays: age }), (r) => `${r.counts.captures} captures, ${r.counts.rejected} rejected, ${r.counts.stale} stale`);
   // 4b autocomplete suggestions captured by the main session (never fetched by a script)
-  if (fs.existsSync(path.join(ctx.pewp, "captures", "autocomplete"))) S.autocomplete = await step("autocomplete suggestions", () => autocomplete.run(ctx, { maxAgeDays: age }), (r) => `${r.rows.length} suggestions for ${r.seeds.length} seeds, ${r.rejected.length} rejected`);
+  if (fs.existsSync(path.join(ctx.pewp, "captures", "autocomplete"))) S.autocomplete = await step("autocomplete suggestions", () => autocomplete.run(ctx, { maxAgeDays: age }), (r) => autocomplete.runLine(r));
   else skip("autocomplete suggestions", "no captures yet; the seeds to type are in research/capture-requests.json (autocompleteRequests)");
   // 5 clusters
   S.clusters = await step("clusters", () => cluster.run(ctx, { engine: "google", shared: o.shared ?? 4, maxClusters: o.maxClusters ?? 80 }), (r) => `${r.clusters.length} clusters from ${r.universe} queries`);
@@ -418,19 +417,18 @@ export function captureRequests(ctx, S, o) {
   const caps = (readStep(ctx, "serp")?.captures || []);
   const { queries: universe, ...source } = captureUniverse(ctx), fromSeeds = source.universe === "approved seeds";   // source: { universe, clustersPassedOver? }, written below
   const heads = fromSeeds ? universe : (readStep(ctx, "clusters")?.clusters || []).map((c) => c.head);   // what the AI questions and autocomplete seeds are drawn from
+  // AUDIT-MINUTES decision 4: ONE results search per cluster (its primary query), not one per seed; the seeds' own asks are the autocomplete list below
+  const clusterHeads = (readStep(ctx, "clusters")?.clusters || []).map((c) => c.head).filter(Boolean), resultQs = clusterHeads.length ? clusterHeads : universe;
   const items = [];
-  for (const q of universe) for (const engine of ["google", "bing"]) for (const device of devices) {
+  for (const q of resultQs) for (const engine of ["google", "bing"]) for (const device of devices) {
     const have = caps.find((c) => normQuery(c.query) === normQuery(q) && c.engine === engine && c.device === device && ageDays(c.capturedAt) <= age && c.status !== "BLOCKED");
     if (have) continue;
     items.push({ query: q, engine, device, location: placeInQuery(q, places)?.label || b.rankTracking?.locations?.[0] || null, language: b.market.language });
   }
-  const cap = o.maxRequests ?? 60;
-  const aiQs = heads.slice(0, o.aiQuestionCount ?? 8);
-  const haveAi = new Set((readStep(ctx, "ai-citations")?.rows || []).filter((r) => r.engine === "chatgpt").map((r) => `${r.engine}|${normQuery(r.question)}`));
-  const aiRequests = aiQs.flatMap((q) => ["chatgpt"].filter((e) => !haveAi.has(`${e}|${normQuery(q)}`)).map((e) => ({ question: q, engine: e, runs: 3, fresh: "new chat, memory off" })));
+  const cap = o.maxRequests ?? items.length;   // no hidden cut: an explicit --max-requests truncates, and "truncated" then says how many
   const ac = readStep(ctx, "autocomplete"), covered = new Set((ac?.rows || []).filter((r) => !r.stale).map((r) => `${r.engine}|${r.seed}`));
   const autocompleteRequests = (fromSeeds ? heads : heads.slice(0, 20)).flatMap((q) => ["google", "bing"].filter((e) => !covered.has(`${e}|${normQuery(q)}`)).map((e) => ({ seed: q, engine: e, location: placeInQuery(q, places)?.label || b.rankTracking?.locations?.[0] || null, language: b.market.language, how: "type the seed slowly into the search box, do not press Enter, save the suggestion list", saveAs: `captures/autocomplete/<id>.${e}.json` })));
-  return { generatedAt: iso(), ...source, autocompleteRequests, rules: "one page at a time, at least 45 s apart, stop at the first robot check, never sign in or accept terms, record date/browser/location/device in each file", saveAs: "<pewp>/captures/serp/<id>.<engine>.json and <pewp>/captures/ai/<id>.json (formats in stages/research.md)", paceSeconds: 45, count: items.length, items: items.slice(0, cap), truncated: Math.max(0, items.length - cap), estimatedMinutes: Math.ceil((Math.min(items.length, cap) * 45) / 60), aiRequests };
+  return { generatedAt: iso(), ...source, autocompleteRequests, rules: "one page at a time, at least 45 s apart, stop at the first robot check, never sign in or accept terms, record date/browser/location/device in each file", saveAs: "<pewp>/captures/serp/<id>.<engine>.json and <pewp>/captures/ai/<id>.json (formats in stages/research.md)", paceSeconds: 45, count: items.length, items: items.slice(0, cap), truncated: Math.max(0, items.length - cap), estimatedMinutes: Math.ceil((Math.min(items.length, cap) * 45) / 60) };   // owner M380: no AI question here; the assistants get the two locked texts (ai-oneshot)
 }
 
 // SKILL-ADOPT-1 R3: research/capture-requests.json is written only when what it asks for changes (its generatedAt apart), so the captures made from it stay adopted.
@@ -486,7 +484,7 @@ export function planText(ctx, o) {
   return { text, total, calls, sites };
 }
 
-await runCli(import.meta.url, "node research.mjs <url | repo path> [--dry] [--yes] [options: see the top of the file]", ["dry", "yes", "forums", "authority", "gemini", "use-existing-captures", "from-serp", "no-related", "keep-brands"], async (a) => {
+await runCli(import.meta.url, "node research.mjs <url | repo path> [--dry] [--yes] [options: see the top of the file]", ["dry", "yes", "forums", "authority", "gemini", "use-existing-captures", "from-serp", "no-related", "keep-brands", "lanes"], async (a) => {
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
   needBusiness(ctx);
   const o = {
@@ -494,8 +492,13 @@ await runCli(import.meta.url, "node research.mjs <url | repo path> [--dry] [--ye
     services: a.all("service"), patterns: a.all("pattern"), queries: a.all("query"), gscProperty: a.get("gsc-property"), kwpFiles: a.all("kwp-file"), bingMaxCalls: a.num("bing-max-calls", 60), wikiTitles: a.all("wiki-title"),
     forums: a.has("forums"), forumQueries: a.all("forum-query"), subreddits: a.all("subreddit"), captureDirs: a.all("capture-dir"), device: a.get("device"), useExistingCaptures: a.has("use-existing-captures"),
     competitors: a.all("competitor"), competitorsFromSerp: a.has("from-serp"), winnerPages: a.num("winner-pages", 20), winnersPerCluster: a.num("winner-per-cluster", 3), winnerClusters: a.num("winner-clusters", 10), existingAliases: a.all("existing-alias"), maxCompetitors: a.num("max-competitors", 12), authority: a.has("authority"), authorityCache: a.get("authority-cache"), authorityRelease: a.get("authority-release"),
-    gemini: a.has("gemini"), runs: a.num("runs", 3), aiQuestionCount: a.num("ai-questions", 8), aiMaxCalls: a.num("ai-max-calls", 30), aiQuestions: a.all("question"), existingDirs: a.all("existing-dir").map((d) => path.resolve(d)), maxAgeDays: a.num("max-age-days", 30), maxClusters: a.num("max-clusters", 80), shared: a.num("shared", 4), maxRequests: a.num("max-requests", 60),
+    gemini: a.has("gemini"), runs: a.num("runs", 3), aiQuestionCount: a.num("ai-questions", 8), aiMaxCalls: a.num("ai-max-calls", 30), aiQuestions: a.all("question"), existingDirs: a.all("existing-dir").map((d) => path.resolve(d)), maxAgeDays: a.num("max-age-days", 30), maxClusters: a.num("max-clusters", 80), shared: a.num("shared", 4), maxRequests: a.num("max-requests"),
   };
+  // --lanes (opt-in, AUDIT-MINUTES): the capture lanes run side by side first (run-lanes.mjs: request, work browser, desktop queue); what they write is read by the steps below
+  if (a.has("lanes") && !a.has("dry")) {
+    const lr = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), "run-lanes.mjs"), a._[0], "--cwd", a.get("cwd") || process.cwd()], { encoding: "utf8", timeout: 40 * 60000 });
+    console.log(String(lr.stdout || "").trim().split("\n").slice(-1)[0] || "LANES: no output (exit " + lr.status + ")");
+  }
   const plan = planText(ctx, o);
   console.log(plan.text);
   if (a.has("dry")) {
