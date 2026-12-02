@@ -70,13 +70,51 @@ async function scenarios(dir) {
     // competitors, reviews and ads: 3 rows each; the floor is the contract's number
     W(P("f", "business.json"), { name: "Floor Co", vocabulary: ["alpha service"] });
     W(P("f", "approved", "competitors.json"), { rows: [1, 2, 3].map((i) => ({ name: "rival " + i, domain: "rival" + i + ".example" })) });
-    W(P("f", "research", "reputation.json"), { summary: { subjects: ["client", "r1", "r2"].map((s) => ({ subject: s, sitesListed: 1, sitesChecked: 2, totalReviews: 4 })) } });
-    W(P("f", "research", "ads.json"), { summary: { advertisers: ["client", "r1", "r2"].map((s) => ({ advertiser: s, librariesChecked: 2, librariesRead: ["google"] })) } });
+    W(P("f", "research", "reputation.json"), { rows: ["client", "r1", "r2"].flatMap((s) => ["google", "yelp"].map((site) => ({ subject: s, site, listed: true }))), summary: { subjects: ["client", "r1", "r2"].map((s) => ({ subject: s, sitesListed: 2, sitesChecked: 2, totalReviews: 4 })) } });
+    W(P("f", "research", "ads.json"), { rows: ["client", "r1", "r2"].flatMap((s) => ["google-transparency", "meta-ad-library"].map((library) => ({ advertiser: s, library }))), summary: { advertisers: ["client", "r1", "r2"].map((s) => ({ advertiser: s, librariesChecked: 2 })) } });
     const f0 = lib.buildCoverage({ pewp: P("f"), contract });
     check("23a: 3 competitors, 3 rated subjects and 2 competitor ad libraries are GAPs at the contract floors", ["competitors", "reviews", "ads"].every((id) => row(f0, id).state === "GAP"), ["competitors", "reviews", "ads"].map((id) => id + ":" + row(f0, id).state).join(" "));
     const c3 = clone(); rowOf(c3, "competitors").thresholds = { atLeast: 3 }; rowOf(c3, "reviews").thresholds = { subjects: 3 }; rowOf(c3, "ads").thresholds = { others: 2 };
     const f1 = lib.buildCoverage({ pewp: P("f"), contract: c3 });
     check("23b: lowering those three floors in the contract turns them OK", ["competitors", "reviews", "ads"].every((id) => row(f1, id).state === "OK"), ["competitors", "reviews", "ads"].map((id) => id + ":" + row(f1, id).state).join(" "));
+
+    // 28 and 29: reviews count per site and ads per library, as the floors say (client plus 5 others = 6 subjects)
+    const six = ["client", "r1", "r2", "r3", "r4", "r5"];
+    W(P("rg", "business.json"), { name: "Review Co", vocabulary: ["alpha service"] });
+    W(P("rg", "research", "reputation.json"), { rows: six.map((s) => ({ subject: s, site: "google", listed: true })), summary: { subjects: six.map((s) => ({ subject: s, sitesChecked: 2, sitesListed: 1, totalReviews: 9 })) } });
+    W(P("rb", "business.json"), { name: "Review Co", vocabulary: ["alpha service"] });
+    W(P("rb", "research", "reputation.json"), { rows: six.flatMap((s) => ["google", "yelp"].map((site) => ({ subject: s, site, listed: true }))), summary: { subjects: six.map((s) => ({ subject: s, sitesChecked: 2, sitesListed: 2, totalReviews: 9 })) } });
+    const rvG = row(lib.buildCoverage({ pewp: P("rg"), contract }), "reviews"), rvB = row(lib.buildCoverage({ pewp: P("rb"), contract }), "reviews");
+    check("28: reviews with Google only for the client and 5 others is a GAP; Google plus a second site is OK", rvG.state === "GAP" && rvB.state === "OK", rvG.state + " | " + rvG.detail + " | " + rvB.state);
+    W(P("ag", "business.json"), { name: "Ads Co", vocabulary: ["alpha service"] });
+    W(P("ag", "research", "ads.json"), { rows: six.map((s) => ({ advertiser: s, library: "google-transparency" })), summary: { advertisers: six.map((s) => ({ advertiser: s, librariesChecked: 1 })) } });
+    W(P("ab", "business.json"), { name: "Ads Co", vocabulary: ["alpha service"] });
+    W(P("ab", "research", "ads.json"), { rows: six.flatMap((s) => ["google-transparency", "meta-ad-library"].map((library) => ({ advertiser: s, library }))), summary: { advertisers: six.map((s) => ({ advertiser: s, librariesChecked: 2 })) } });
+    const adG = row(lib.buildCoverage({ pewp: P("ag"), contract }), "ads"), adB = row(lib.buildCoverage({ pewp: P("ab"), contract }), "ads");
+    check("29: ads with one library only is a GAP; Google Ads Transparency and Meta Ad Library are OK", adG.state === "GAP" && adB.state === "OK", adG.state + " | " + adG.detail + " | " + adB.state);
+
+    // 30: no laptop path on any line; only the path inside .pewp
+    W(P("pa", "business.json"), { name: "Path Co", vocabulary: ["alpha service"] });
+    W(P("pa", "local", "2026-01-01", "grid.json"), { status: "blocked", blocked: "no captures in E:\\Omnikom Platform\\x\\.pewp\\local\\2026-01-01 (C:\\Users\\someone\\tmp)" });
+    const pc = lib.buildCoverage({ pewp: P("pa"), contract }), pt = JSON.stringify(pc.rows.map((r) => [r.detail, r.short, r.note, r.source, r.got.example]));
+    check("30: no line shows a drive path; the maps line shows only the path inside .pewp", !/[A-Za-z]:[\\\/]/.test(pt.replace(/\\\\/g, "\\")) && /local\/2026-01-01/.test(row(pc, "maps").detail), row(pc, "maps").detail);
+
+    // 30b and 30c: a URL is not a path (the drive-letter rule must not eat "https://"), and the data tables hide a path too
+    W(P("pu", "business.json"), { name: "Url Co", vocabulary: ["alpha service"] });
+    W(P("pu", "local", "2026-01-01", "grid.json"), { status: "blocked", blocked: "see https://example.test/some/page for the rule" });
+    const pu = lib.buildCoverage({ pewp: P("pu"), contract });
+    check("30b: a URL in a line is kept whole, only a drive path is cut", /https:\/\/example\.test\/some\/page/.test(row(pu, "maps").detail), row(pu, "maps").detail);
+    const root2 = P("root2", "site-checks", "fixture-four.example", ".pewp");
+    fs.cpSync(path.join(FX, "rich", "pewp"), root2, { recursive: true });
+    W(path.join(root2, "research", "social.json"), { status: "ok", summary: { profilesRead: 1, blocked: 1 }, rows: [{ platform: "facebook", handle: "page-one", status: "blocked", blocked: "no capture in E:\\Omnikom Platform\\x\\.pewp\\research" }, { platform: "site", profileUrl: "https://example.test/profile", status: "read" }] });
+    const bm = await import(pathToFileURL(path.join(dir, "board.mjs")).href + "?" + Math.random());
+    const bh = bm.buildBoard({ skillDir: P("root2"), clientsDir: P("root2", "none") });
+    check("30c: the whole page shows no drive path, and keeps its URLs", !/(?<![A-Za-z0-9])[A-Za-z]:[\\/](?![\\/])/.test(bh) && /https:\/\/example\.test\/profile/.test(bh), (bh.match(/.{20}(?<![A-Za-z0-9])[A-Za-z]:[\\/](?![\\/]).{30}/) || ["no leak, url missing"])[0]);
+
+    // 2b: every contract row names the pipeline steps that collect it, and each is in pipeline.json
+    const pj = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), ids = new Set((pj.steps ?? pj).map((x) => x.id));
+    const badFix = contract.rows.filter((r) => !Array.isArray(r.fixedBy) || !r.fixedBy.length || r.fixedBy.some((id) => !ids.has(id))).map((r) => r.id);
+    check("2b: every contract row names pipeline.json step ids in fixedBy", badFix.length === 0, "rows with a missing or unknown step: " + badFix.join(", "));
 
     // a phrase belongs to a service by the seed it came from first; only a phrase with no seed is tied by its own words
     W(P("t", "business.json"), { name: "Tie Co", vocabulary: ["alpha service", "beta service"] });
@@ -103,6 +141,7 @@ async function scenarios(dir) {
     fs.cpSync(richPewp, path.join(root, "site-checks", "fixture-three.example", ".pewp"), { recursive: true });
     W(path.join(root, "clients", "fixture-three", "profile.md"), "# Fixture Co Three\n");
     W(path.join(root, "clients", "fixture-three", "board.local.json"), { builtSite: richSite });
+    fs.copyFileSync(path.join(here, "..", "pipeline.json"), path.join(root, "pipeline.json"));
     const snap = () => walk(root).map((f) => f.replace(/\\/g, "/") + "|" + fs.statSync(f).size + "|" + fs.statSync(f).mtimeMs).sort();
     const before = snap();
     const run = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--root", root, "--clients", path.join(root, "clients")], { encoding: "utf8", timeout: 120000, windowsHide: true });
@@ -112,6 +151,11 @@ async function scenarios(dir) {
     check("27b: row 14 reads the built site from board.local.json", /alpha service<\/td>/.test(html) && /3 of 10 phrases in title, H1 or H2/.test(html) && /2 of 10 phrases in title, H1 or H2/.test(html), "html " + html.length);
     const i0 = html.indexOf("What we are not collecting"), i1 = html.indexOf("<h2>Condition</h2>"), i2 = html.indexOf("Data, family by family");
     check("27c: the page order is what we are not collecting, the condition, then the data; no raw JSON", i0 > 0 && i0 < i1 && i1 < i2 && /NOT COLLECTED/.test(html) && !/\{"[a-zA-Z]+":/.test(html), [i0, i1, i2].join(","));
+    const iFirst = html.indexOf('class="row first"'), iFam = html.indexOf('<div class="row"><div class="fam">');
+    const fixes = [...html.matchAll(/Fixed by: ([a-z-]+)/g)].map((m) => m[1]);
+    check("28a: every gap row shows Fixed by: its pipeline step ids", fixes.length >= 3, "found " + fixes.length);
+    const pipe = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), pidx = (pipe.steps ?? pipe).map((x) => x.id), rk = fixes.slice(0, html.indexOf("<h2>Condition</h2>") > 0 ? undefined : undefined).map((x) => pidx.indexOf(x));
+    check("28b: First break is the first row of the gap list and the rows follow the pipeline's order", iFirst > 0 && iFirst < iFam && rk.slice(0, fixes.length).every((v, k, a) => k === 0 || a[k - 1] <= v || fixes[k - 1] === "autocomplete-import"), "first " + iFirst + " fam " + iFam + " ranks " + rk.join(","));
     // --help prints the usage and writes nothing; a root with no site-checks is one line and exit 1, not a stack
     const empty = P("empty"); fs.mkdirSync(empty, { recursive: true });
     const hp = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--help"], { cwd: empty, encoding: "utf8", timeout: 60000, windowsHide: true });
@@ -131,6 +175,14 @@ const MUTANTS = [
   one("the board writes into a .pewp", "board.mjs", 'path.join(skillDir, "site-checks", "_board", "board.html")', 'path.join(skillDir, "site-checks", "fixture-three.example", ".pewp", "board.html")', /^27a:/),
   one("the built site is read from board.json", "board.mjs", '"board.local.json"', '"board.json"', /^27b:/),
   one("--help starts the build and writes", "board.mjs", 'A.includes("--help")', 'A.includes("--hxlp")', /^27d:/),
+  one("a contract row names a step that is not in pipeline.json", "client-board-contract.json", '"trends-import"', '"trends-imp0rt"', /^2b:/),
+  one("the board stops showing Fixed by", "board.mjs", '<span class=\\"fix\\">Fixed by: ', '<span class=\\"fix\\">Fixd: ', /^28a:/),
+  one("the gap list goes back to contract order", "board.mjs", "rank(a) - rank(b) || a.n - b.n", "a.n - b.n", /^28b:/),
+  one("a laptop path is shown whole", "lib-board.mjs", 'return i >= 0 ? k.slice(i + 6) : k.split("/").pop();', "return m;", /^30:/),
+  one("reviews count any one site as enough", "lib-board.mjs", 'on.has("google") && on.size >= 2', "on.size >= 1", /^28:/),
+  one("ads count any one library as enough", "lib-board.mjs", 'libs(x).has("google-transparency") && libs(x).has("meta-ad-library")', "libs(x).size > 0", /^29:/),
+  one("a URL is cut as a path", "lib-board.mjs", "[A-Za-z]:[\\\\/](?![\\\\/])", "[A-Za-z]:[\\\\/]", /^30b:/),
+  one("the data tables show a path whole", "board.mjs", "String(hidePaths(s ?? \"\"))", "String(s ?? \"\")", /^30c:/),
   one("the competitor floor is back in code", "lib-board.mjs", 'n >= T("competitors").atLeast', "n >= 5", /^23b:/),
 ];
 

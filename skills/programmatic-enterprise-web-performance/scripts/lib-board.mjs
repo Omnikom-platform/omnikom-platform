@@ -75,7 +75,9 @@ export function pageFor(siteRoot, service) {
   return hit ? path.join(siteRoot, hit, "index.html") : null;
 }
 
-const cut = (s) => { s = String(s); return s.length > 90 ? s.slice(0, 90).replace(/\s\S*$/, "") + "..." : s; };
+// no laptop path ever reaches the board: a drive path is cut to the part inside .pewp (or its last name)
+export const hidePaths = (s) => String(s).replace(/[A-Za-z]:[\\/](?![\\/])[^,;"')\n]*/g, (m) => { const k = m.replace(/\\/g, "/"), i = k.indexOf(".pewp/"); return i >= 0 ? k.slice(i + 6) : k.split("/").pop(); });
+const cut = (s) => { s = hidePaths(s); return s.length > 90 ? s.slice(0, 90).replace(/\s\S*$/, "") + "..." : s; };
 const n0 = (x) => (Number.isFinite(x) ? x : 0);
 const latest = (dir, pat) => { try { return fs.readdirSync(dir).filter((f) => pat.test(f)).sort().pop() ?? null; } catch { return null; } };
 
@@ -84,7 +86,8 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
   const T = (id) => contract.rows.find((r) => r.id === id).thresholds ?? {};
   const rows = [], put = (id, state, count, detail, extra = {}) => {
     const c = contract.rows.find((r) => r.id === id);
-    rows.push({ n: c.n, id, family: c.family, state, got: { count, example: extra.example ?? null, ...(extra.got ?? {}) }, needs: c.floor, source: extra.source ?? c.files.join(", "), detail, short: extra.short ?? detail, note: extra.note ?? "" });
+    const H = (x) => (typeof x === "string" ? hidePaths(x) : x);
+    rows.push({ n: c.n, id, family: c.family, state, got: { count, example: H(extra.example ?? null), ...(extra.got ?? {}) }, needs: c.floor, source: H(extra.source ?? c.files.join(", ")), detail: H(detail), short: H(extra.short ?? detail), note: H(extra.note ?? ""), fixedBy: c.fixedBy ?? [] });
   };
   const nc = (id, why, files) => put(id, "NOT COLLECTED", null, why, files ? { source: files } : {});
   const J = (f) => readJson(path.join(pewp, f));
@@ -144,8 +147,10 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
   // 7 reviews
   { const d = J("research/reputation.json"), b = blockedOf(d);
     if (!d || b) nc("reviews", b ?? "no file");
-    else { const subs = d.summary?.subjects ?? [], rated = subs.filter((s) => n0(s.sitesListed) > 0), client = subs.find((s) => s.subject === "client");
-      put("reviews", client && n0(client.sitesListed) > 0 && rated.length >= T("reviews").subjects ? "OK" : "GAP", rated.length, rated.length + " of " + subs.length + " subjects have a rating; client listed on " + n0(client?.sitesListed) + " of " + n0(client?.sitesChecked) + " sites", { example: rated[0] ? rated[0].subject + ", " + rated[0].totalReviews + " reviews" : null }); } }
+    else { const subs = d.summary?.subjects ?? [], listedOn = (s) => new Set((d.rows ?? []).filter((r) => r.subject === s && r.listed).map((r) => lc(r.site))), client = subs.find((s) => s.subject === "client");
+      // the floor is per site: Google and at least 1 other site, for the client and the top competitors
+      const full = subs.filter((s) => { const on = listedOn(s.subject); return on.has("google") && on.size >= 2; }), clientOk = client && full.includes(client), clientSites = [...listedOn("client")];
+      put("reviews", clientOk && full.length >= T("reviews").subjects ? "OK" : "GAP", full.length, full.length + " of " + subs.length + " subjects are rated on Google and at least 1 other site; client is on " + (clientSites.length ? clientSites.join(", ") : "no site"), { example: full[0] ? full[0].subject + ", " + full[0].totalReviews + " reviews" : null }); } }
 
   // 8 ai
   { const o = J("research/ai-oneshot.json"), a = J("research/ai-answers.json"), texts = fs.existsSync(path.join(pewp, "research/ai-oneshot-1.txt")) || fs.existsSync(path.join(pewp, "research/ai-oneshot-prompt.json"));
@@ -157,8 +162,10 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
   // 9 ads
   { const d = J("research/ads.json"), b = blockedOf(d);
     if (!d || b) nc("ads", b ?? "no file");
-    else { const ad = d.summary?.advertisers ?? [], read = ad.filter((a) => n0(a.librariesChecked) > 0), cl = ad.find((a) => a.advertiser === "client"), others = read.filter((a) => a.advertiser !== "client").length;
-      put("ads", cl && n0(cl.librariesChecked) > 0 && others >= T("ads").others ? "OK" : "GAP", read.length, read.length + " of " + ad.length + " advertisers read; client " + (cl && n0(cl.librariesChecked) > 0 ? "read" : "not read"), { example: read.find((a) => a.running)?.advertiser ?? null }); } }
+    else { const ad = d.summary?.advertisers ?? [], libs = (x) => new Set((d.rows ?? []).filter((r) => r.advertiser === x).map((r) => lc(r.library)));
+      // the floor is per library: Google Ads Transparency AND Meta Ad Library, for the client and the top competitors
+      const both = (x) => libs(x).has("google-transparency") && libs(x).has("meta-ad-library"), full = ad.filter((a) => both(a.advertiser)), clientOk = ad.some((a) => a.advertiser === "client") && both("client"), others = full.filter((a) => a.advertiser !== "client").length;
+      put("ads", clientOk && others >= T("ads").others ? "OK" : "GAP", full.length, full.length + " of " + ad.length + " advertisers read in both libraries (Google Ads Transparency and Meta Ad Library); client " + (clientOk ? "read in both" : "in " + ([...libs("client")].join(", ") || "none")), { example: full.find((a) => a.running)?.advertiser ?? null }); } }
 
   // 10 index
   { const d = J("research/index.json"), b = blockedOf(d);

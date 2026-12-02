@@ -1,6 +1,6 @@
 {
  "formatVersion": 1,
- "note": "The coverage contract. A floor is changed here and nowhere else. Approved by the head 2026-12-02 21:10 (rows 1-13 as written, row 14 added). Row 5 reads 'maps', row 14 'site-phrases'. The board reads status first: a file with status blocked is NOT COLLECTED with its own text.",
+ "note": "The coverage contract. A floor is changed here and nowhere else. Approved by the head 2026-12-02 21:10 (rows 1-13 as written, row 14 added). Row 5 reads 'maps', row 14 'site-phrases'. The board reads status first: a file with status blocked is NOT COLLECTED with its own text. fixedBy names the pipeline.json step ids that collect the family (checked against pipeline.json by the test).",
  "rows": [
   {
    "n": 1,
@@ -19,7 +19,13 @@
     "distinct": 150,
     "kinds": 3,
     "perService": 10
-   }
+   },
+   "fixedBy": [
+    "autocomplete-import",
+    "demand-bing",
+    "search-console",
+    "capture-collect"
+   ]
   },
   {
    "n": 2,
@@ -33,7 +39,10 @@
    "reason": "Trends must add phrases and seasons, not one word",
    "thresholds": {
     "perService": 10
-   }
+   },
+   "fixedBy": [
+    "trends-import"
+   ]
   },
   {
    "n": 3,
@@ -44,7 +53,10 @@
    ],
    "count": "captures; captures whose location.localized is false",
    "floor": "a localized results page for every service in the main city and each service-area city up to 20 per run; 0 not localized",
-   "reason": "A ranking read from another city says nothing about the market"
+   "reason": "A ranking read from another city says nothing about the market",
+   "fixedBy": [
+    "capture-collect"
+   ]
   },
   {
    "n": 4,
@@ -56,7 +68,11 @@
    ],
    "count": "keywords with a volume; seeds skipped by the call budget; the Bing site: count",
    "floor": "a keyword number for every seed and a Bing site: count",
-   "reason": "Bing is the one free source of search counts"
+   "reason": "Bing is the one free source of search counts",
+   "fixedBy": [
+    "demand-bing",
+    "index-import"
+   ]
   },
   {
    "n": 5,
@@ -70,7 +86,13 @@
    ],
    "count": "grid captures localized against planned captures; cities covered against service-area cities; pack part status",
    "floor": "the local pack for each service at each service-area city centre and a 3x3 grid on the main city",
-   "reason": "Local buyers choose from the map"
+   "reason": "Local buyers choose from the map",
+   "fixedBy": [
+    "local-grid-plan",
+    "capture-maps",
+    "local-grid-import",
+    "local"
+   ]
   },
   {
    "n": 6,
@@ -85,7 +107,11 @@
    "thresholds": {
     "atLeast": 5
    },
-   "reason": "A gap is only real against named rivals"
+   "reason": "A gap is only real against named rivals",
+   "fixedBy": [
+    "competitors",
+    "approve-competitors"
+   ]
   },
   {
    "n": 7,
@@ -100,7 +126,11 @@
    "thresholds": {
     "subjects": 6
    },
-   "reason": "Reviews decide the map pack and the call"
+   "reason": "Reviews decide the map pack and the call",
+   "fixedBy": [
+    "capture-directories",
+    "reputation-import"
+   ]
   },
   {
    "n": 8,
@@ -112,7 +142,14 @@
    ],
    "count": "engines whose replies are read; answers counted",
    "floor": "both locked texts asked on ChatGPT and Gemini, replies saved and counted (owner M380)",
-   "reason": "Named by AI is one of the six report questions"
+   "reason": "Named by AI is one of the six report questions",
+   "fixedBy": [
+    "ai-prompt",
+    "ai-lock",
+    "ai-ask",
+    "ai-count",
+    "ai-import"
+   ]
   },
   {
    "n": 9,
@@ -126,7 +163,10 @@
    "thresholds": {
     "others": 5
    },
-   "reason": "Who pays to be seen is part of the market picture"
+   "reason": "Who pays to be seen is part of the market picture",
+   "fixedBy": [
+    "ads-import"
+   ]
   },
   {
    "n": 10,
@@ -137,7 +177,10 @@
    ],
    "count": "engines with a site: count; services with an indexed page",
    "floor": "a Google and a Bing site: count and every service checked for an indexed page",
-   "reason": "A page that is not indexed does not exist to a buyer"
+   "reason": "A page that is not indexed does not exist to a buyer",
+   "fixedBy": [
+    "index-import"
+   ]
   },
   {
    "n": 11,
@@ -148,7 +191,10 @@
    ],
    "count": "profiles read; profiles blocked",
    "floor": "every profile linked from the site read, 0 blocked",
-   "reason": "Activity and links are part of the condition"
+   "reason": "Activity and links are part of the condition",
+   "fixedBy": [
+    "social-import"
+   ]
   },
   {
    "n": 12,
@@ -160,7 +206,11 @@
    ],
    "count": "pages with a PageSpeed median of 3 on phone and desktop; CrUX rows (no data counts as collected)",
    "floor": "PageSpeed phone and desktop (median of 3) and CrUX for the page or origin",
-   "reason": "Speed is a ranking and a lead factor"
+   "reason": "Speed is a ranking and a lead factor",
+   "fixedBy": [
+    "psi",
+    "crux"
+   ]
   },
   {
    "n": 13,
@@ -171,7 +221,13 @@
    ],
    "count": "domains found in the link graph with anchors, client and competitors",
    "floor": "referring domains for the client and every approved competitor, with anchors",
-   "reason": "Links are what a new page lacks most"
+   "reason": "Links are what a new page lacks most",
+   "fixedBy": [
+    "authority",
+    "authority-anchors",
+    "authority-classify",
+    "authority-vet"
+   ]
   },
   {
    "n": 14,
@@ -187,7 +243,10 @@
    "thresholds": {
     "top": 10,
     "atLeast": 3
-   }
+   },
+   "fixedBy": [
+    "verify"
+   ]
   }
  ]
 }
