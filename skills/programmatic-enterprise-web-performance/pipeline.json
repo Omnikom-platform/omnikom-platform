@@ -1071,7 +1071,7 @@
    "needsKeys": [],
    "heavy": true,
    "hits": "third-party:google.com",
-   "pace": "one page at least 45 s apart; stop at the first robot check",
+   "pace": null,
    "timeoutMinutes": 45,
    "evidence": [
     "{pewp}/captures/local/grid/"
@@ -1378,7 +1378,7 @@
    "needsKeys": [],
    "heavy": false,
    "hits": "third-party:directories",
-   "pace": "one page at least 45 s apart per site",
+   "pace": null,
    "timeoutMinutes": 15,
    "evidence": [
     "{pewp}/captures/local/citations.json"
