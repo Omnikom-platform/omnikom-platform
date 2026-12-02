@@ -1,7 +1,7 @@
 // Tests for `omnikom tunnels on | off | status` (commands/tunnels.mjs). No real machine, key or tunnel: gcloud and curl are a fake ctx.spawn, ssh is a node script
 // that only sleeps (OMNIKOM_TUNNEL_SSH), and the ports are 1181-1185 (OMNIKOM_TUNNEL_PORTS), so off can never touch the real 1081-1085 or an interim keeper.
 //   node tools/omnikom-cli/test/tunnels.mjs [--bail]      exit 0 = every check passed; lines start with "ok  " or "FAIL "
-import { mkdtempSync, writeFileSync, rmSync, realpathSync, writeSync, readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, realpathSync, writeSync, readFileSync, readlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { join, resolve, dirname } from 'node:path';
@@ -31,18 +31,24 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     if (/compute/.test(cmd + ' ' + args.join(' ')) && /gcloud|node/i.test(cmd)) return { status: 0, stdout: JSON.stringify([...LIST].reverse()) };
     if (cmd === 'curl.exe') { const port = Number(/:(\d+)$/.exec(args[args.indexOf('--socks5-hostname') + 1])[1]); const ip = port === 1181 ? ADDR['us-vantage-101'] : ADDR['us-vantage-103']; return { status: 0, stdout: 'fl=1\nip=' + ip + '\nloc=' + loc + '\n' }; }
     if (cmd === 'schtasks') return { status: 0, stdout: 'SUCCESS' };
+    if (!isWin && cmd === 'taskkill') { try { process.kill(Number(args[1])); } catch { /* gone */ } return { status: 0, stdout: '' }; }
+    if (!isWin && cmd === 'powershell' && opts && opts.env && opts.env.TUNNEL_PAT) { const re = new RegExp(opts.env.TUNNEL_PAT, 'i'); return { status: 0, stdout: listProcs().filter(p => re.test(p.cmd) && p.pid !== process.pid).map(p => p.pid).join('\n') }; }
     if (cmd === 'powershell' && /Register-ScheduledTask/.test(Buffer.from(args[args.length - 1], 'base64').toString('utf16le'))) return regFail ? { status: 1, stdout: '', stderr: 'Access is denied' } : { status: 0, stdout: '' };
     return spawnSync(cmd, args, opts);
   };
   const run = (argv, f = machine) => cli([...argv, '--json'], env(f), { spawn: fake, sleep: () => Promise.resolve() });
   const state = () => { try { return JSON.parse(readFileSync(join(root, 'state', 'us-tunnels.json'), 'utf8')); } catch { return {}; } };
   const wait = async (fn, ms = 12000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 300)); } return false; };
-  // the pids of the fake ssh processes of this test (their command line holds this test's folder)
-  const sshPids = () => {
-    const ps = '$e=$env:TUNNEL_TAG;Get-CimInstance Win32_Process|Where-Object{$_.CommandLine -like "*fake-ssh.mjs*" -and $_.CommandLine -like "*127.0.0.1:118*" -and $_.CommandLine -like "*$e*"}|ForEach-Object{$_.ProcessId}';
-    const r = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TUNNEL_TAG: tag } });
-    return String(r.stdout).split(/\s+/).filter(x => /^\d+$/.test(x)).map(Number);
+  // every process of the machine as { pid, cmd }: CI runs this on Linux (ps), the laptop on Windows (CIM); the fake spawn below answers the command's own powershell and taskkill the same way off Windows
+  const isWin = process.platform === 'win32';
+  const listProcs = () => {
+    const ps = 'Get-CimInstance Win32_Process|ForEach-Object{[string]$_.ProcessId+"|"+$_.CommandLine}';
+    const r = isWin ? spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 }) : spawnSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', timeout: 60000 });
+    return String(r.stdout).split(/\r?\n/).map(l => (isWin ? /^(\d+)\|(.*)$/ : /^\s*(\d+)\s+(.*)$/).exec(l)).filter(Boolean).map(m => ({ pid: Number(m[1]), cmd: m[2] }));
   };
+  // the pids of the fake ssh processes of this test (their command line holds this test's folder)
+  const sshPids = () => listProcs().filter(p => p.cmd.includes('fake-ssh.mjs') && p.cmd.includes('127.0.0.1:118') && p.cmd.includes(tag)).map(p => p.pid);
+  const killPid = pid => { if (isWin) spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 30000 }); else try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
   const t = async (name, fn) => { let ok = false, d = ''; try { const [g, i] = await fn(); ok = g === true; d = ok ? '' : JSON.stringify(i); } catch (e) { d = 'threw ' + (e && e.message); } check('tunnels: ' + name, ok, d); };
   const fromTag = (ssh) => ssh;
   void fromTag;
@@ -63,9 +69,9 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       return [r.exit === 0 && JSON.stringify(ids2) === JSON.stringify(ids1) && JSON.stringify(p.sort()) === JSON.stringify([...p1].sort()), { exit: r.exit, ids1, ids2, p1, p }];
     });
     await t('c a killed ssh is started again by its keeper within 10 s', async () => {
-      spawnSync('taskkill', ['/PID', String(p1[0]), '/F'], { timeout: 30000 });
+      killPid(p1[0]);
       const back = await wait(() => { const p = sshPids(); return p.length === 2 && !p.includes(p1[0]) && p; }, 10000);
-      return [Boolean(back), { back, p1 }];
+      return [Boolean(back), { back, p1, now: sshPids(), killed: p1[0], keepers: Object.values(state()).map(k => [k.pid, (() => { try { process.kill(k.pid, 0); return 'up'; } catch { return 'down'; } })()]) }];
     });
     await t('status prints one line per port', async () => {
       const r = await run(['tunnels', 'status']);
@@ -99,18 +105,18 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     await t('i a keeper does not hold the folder it was started from (a worktree can be removed while tunnels are up)', async () => {
       const home = process.cwd(), dir = mkdtempSync(join(tmpdir(), 'omnikom-tunnels-cwd-'));
       process.chdir(dir);
-      let r, rm = '';
+      let r, rm = '', cwds = [];
       try { r = await run(['tunnels', 'on']); } finally { process.chdir(home); }
-      try { rmSync(dir, { recursive: true }); } catch (e) { rm = e.code || String(e); }
+      // Windows: a folder that a keeper holds cannot be removed. Linux can remove it, so read each keeper's own cwd there.
+      if (isWin) { try { rmSync(dir, { recursive: true }); } catch (e) { rm = e.code || String(e); } }
+      else cwds = Object.values(state()).map(k => { try { return readlinkSync('/proc/' + k.pid + '/cwd'); } catch { return '?'; } });
       await run(['tunnels', 'off']);
       rmSync(dir, { recursive: true, force: true });
-      return [r.exit === 0 && rm === '', { exit: r.exit, rm }];
+      return [r.exit === 0 && rm === '' && cwds.every(c => c !== '?' && c !== realpathSync(dir)) && (isWin || cwds.length === 2), { exit: r.exit, rm, cwds, dir }];
     });
     await t('j a keeper runs the CLI file it was started from (code\\main when run from code\\main), not another folder', async () => {
       const r = await run(['tunnels', 'on']);
-      const ps = '$e=$env:TUNNEL_TAG;Get-CimInstance Win32_Process|Where-Object{$_.CommandLine -like "* tunnels keep 118*" -and $_.CommandLine -like "*omnikom.mjs*"}|ForEach-Object{$_.CommandLine}';
-      const q = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TUNNEL_TAG: tag } });
-      const lines = String(q.stdout).split(/\r?\n/).filter(x => x.includes('tunnels keep 118'));
+      const lines = listProcs().map(p => p.cmd).filter(x => x.includes(' tunnels keep 118') && x.includes('omnikom.mjs'));
       await run(['tunnels', 'off']);
       return [r.exit === 0 && lines.length >= 2 && lines.every(l => l.toLowerCase().includes(resolve(CLI_ROOT, 'omnikom.mjs').toLowerCase())), { exit: r.exit, lines, want: resolve(CLI_ROOT, 'omnikom.mjs') }];
     });
