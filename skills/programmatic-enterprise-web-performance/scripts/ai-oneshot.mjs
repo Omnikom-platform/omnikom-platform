@@ -176,7 +176,7 @@ function save(ctx, a, engine, nRaw) {
   if (!boxOk) throw new Refused(`the box was not checked for ${engine} message ${t.n} (no BOX OK on file for this text): a reply is saved only for a text that was checked before it was sent`);
   const out = path.join(t.f.dir, `${engine}-${t.n}.json`);
   if (fs.existsSync(out)) throw new Refused(`${engine} message ${t.n} is already saved: a reply is never overwritten and never asked again`);
-  if (engine === "gemini" && !a.has("signed-in")) throw new Refused("a Gemini reply is saved with --signed-in (Gemini web without a sign-in is recorded with: blocked <url> gemini --reason \"sign-in wall\")");
+  // Gemini runs logged-out (free; owner 2026-12-02 "just use them they are free"); signedIn:false is recorded honestly via --mode. A genuine wall is still recorded with: blocked <url> gemini --reason "sign-in wall".
   const text = lf(input(a)).trim();
   if (text.length < 200) throw new Refused(`the text is ${text.length} characters: too short to be the whole reply (copy the reply with the page's own copy button)`);
   if (firstDiff(words(text), words(t.text)) < 0) throw new Refused("this is the text that was sent, not the reply");

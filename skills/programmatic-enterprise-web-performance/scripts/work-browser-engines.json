@@ -1,11 +1,47 @@
 {
-  "pace": { "tabsAtOnce": 1, "afterLoadSeconds": 8, "typeCharactersPerSecond": 8, "beforeSendSeconds": 3, "readSecondsPer100Words": 12, "readSecondsMin": 15, "readSecondsMax": 90, "betweenAssistantsSeconds": 180, "checkWaitSeconds": 300, "checkLookSeconds": 5 },
+  "pace": {
+    "tabsAtOnce": 1,
+    "afterLoadSeconds": 8,
+    "typeCharactersPerSecond": 8,
+    "beforeSendSeconds": 3,
+    "readSecondsPer100Words": 12,
+    "readSecondsMin": 15,
+    "readSecondsMax": 90,
+    "betweenAssistantsSeconds": 180,
+    "checkWaitSeconds": 300,
+    "checkLookSeconds": 5
+  },
   "chatgpt": {
-    "selectors": "NOT SET",
-    "humanCheck": "ring"
+    "base": "https://chatgpt.com/",
+    "match": "chatgpt.com",
+    "origin": "https://chatgpt.com",
+    "composer": "#prompt-textarea, div[contenteditable='true'], textarea",
+    "entry": "paste",
+    "send": "enter",
+    "wake": "network",
+    "streamRe": "conversation/updates|ndjson",
+    "copy": "button[aria-label='Copy response']",
+    "dismiss": "stay logged out|close",
+    "humanCheck": "ring",
+    "doneCopy": "button[aria-label='Copy response']",
+    "doneResponse": "article, [data-message-author-role='assistant'], main",
+    "blockUrls": [
+      "*conversation-source-dil*"
+    ]
   },
   "gemini": {
-    "selectors": "NOT SET",
+    "base": "https://gemini.google.com/app",
+    "match": "gemini.google.com",
+    "origin": "https://gemini.google.com",
+    "composer": "rich-textarea .ql-editor, div[contenteditable='true']",
+    "entry": "insert",
+    "send": "click",
+    "sendSel": "button[aria-label='Send message']",
+    "wake": "dom",
+    "doneResponse": "response-container, message-content",
+    "doneCopy": "button[aria-label='Copy']",
+    "copy": "button[aria-label='Copy']",
+    "dismiss": "no thanks|not now|dismiss",
     "humanCheck": "stop"
   },
   "perplexity": {
@@ -17,7 +53,9 @@
     "send": "button[aria-label=\"Submit\"]",
     "reply": "div.prose",
     "modeProof": "button[aria-label=\"Exit incognito\"]",
-    "modeSteps": ["button[aria-label^=\"Use incognito\"]"],
+    "modeSteps": [
+      "button[aria-label^=\"Use incognito\"]"
+    ],
     "capSeconds": 180,
     "quietSeconds": 8,
     "humanCheck": "ring"

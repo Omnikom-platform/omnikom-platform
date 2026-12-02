@@ -18,3 +18,6 @@ supabase/.temp/
 
 # owner's film work (moved into this checkout 2026-11-04, work order 04): never committed
 film/
+
+# owner 2026-12-02: browser profiles for the logged-out AI-ask engine (22 MB, machine-local): never committed
+.profiles/

@@ -173,7 +173,7 @@ const PACKFIX = "The owner searches '<service> <city>' on a phone in each city (
 const packLine = (w) => "- NOT MEASURED, pack: no captures in " + path.join(w.cap, "pack") + ". To fix: " + PACKFIX;
 const NAP = "- NOT MEASURED, nap: business.json lacks business.json: there is no canonical name/address/phone to compare against. To fix: Add name, locations[0].address and phone (string) to business.json; the owner confirms the exact wording once.";
 const REV = "- NOT MEASURED, reviews: needs both our profile and local-pack captures. To fix: " + PACKFIX;
-const gridLine = (w) => "- NOT MEASURED, grid: no grid captures in " + path.join(w.cap, "grid") + ". To fix: Run `local-grid.mjs plan`, then capture requests.json at human pace (45 s apart, stop at the first robot check) into that folder.";
+const gridLine = (w) => "- NOT MEASURED, grid: no grid captures in " + path.join(w.cap, "grid") + ". To fix: Run `local-grid.mjs plan`, then run: node scripts/capture-collect.mjs <pewp> --maps-only — the antidetect collector captures the grid from the US exits into that folder.";
 const nline = (b) => "- NOT READ, " + b.id + ": " + b.reason.replace(/\.$/, "") + ". To fix: " + b.unblock;
 {
   const bl = J(path.join(W1.od, "profile.json")).blocked, [b1, b6, b10] = [ent(bl, 0), ent(bl, 1), ent(bl, 2)];
@@ -254,7 +254,7 @@ const OUT = "local 2026-10-22: ";
 }
 {
   // job 5: a teammate or the brokerage (lib-related.mjs) is no business to compare reviews with: the command is run twice on the same invented pack, once with no relation (the control)
-  const PACK = { query: "home loans tracy", city: "Tracy, CA", location: "Tracy, CA", device: "mobile", language: "en", capturedAt: "2026-10-20T10:00:00Z", pack: [{ position: 1, name: "Maple Loans", rating: 4.9, reviews: 300 }, { position: 2, name: "Elm Lending", rating: 4.1, reviews: 100 }, { position: 3, name: "Casey Teammate Loans", rating: 4.7, reviews: 900 }] };
+  const PACK = { query: "home loans tracy", city: "Tracy, CA", location: "Tracy, CA", device: "mobile", language: "en", capturedAt: "2026-10-20T10:00:00Z", method: "maps-viewport", viewport: "@37.74,-121.44", point: { lat: 37.74, lng: -121.44 }, pack: [{ position: 1, name: "Maple Loans", rating: 4.9, reviews: 300 }, { position: 2, name: "Elm Lending", rating: 4.1, reviews: 100 }, { position: 3, name: "Casey Teammate Loans", rating: 4.7, reviews: 900 }] };
   const runWith = (n, related) => { const w = world(n, BASE); fs.mkdirSync(path.join(w.cap, "pack"), { recursive: true }); fs.writeFileSync(path.join(w.cap, "pack", "p1.json"), JSON.stringify(PACK));
     if (related) { fs.mkdirSync(path.join(w.root, ".pewp", "approved"), { recursive: true }); fs.writeFileSync(path.join(w.root, ".pewp", "approved", "competitors.json"), JSON.stringify({ rows: [], excluded: [{ domain: null, name: "casey teammate loans.", relation: "teammate", reason: "declared teammate of the business" }, { domain: "x.example", relation: "brokerage", reason: "declared" }] })); }
     const c = cli(w), rv = fs.existsSync(path.join(c.od, "reviews.json")) ? J(path.join(c.od, "reviews.json")) : {}, md = fs.existsSync(path.join(c.od, "report.md")) ? fs.readFileSync(path.join(c.od, "report.md"), "utf8") : "";
