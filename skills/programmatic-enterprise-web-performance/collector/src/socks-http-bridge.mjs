@@ -37,5 +37,10 @@ export function startBridge({ listen = 1080, socksPort = 1081 } = {}) {
       up.on('error', kill); client.on('error', kill); client.on('close', () => up.destroy());
     } catch (e) { try { client.write('HTTP/1.1 502 Bad Gateway\r\n\r\n'); } catch {} client.destroy(); }
   });
-  return new Promise((resolve) => server.listen(listen, '127.0.0.1', () => resolve(server)));
+  return new Promise((resolve, reject) => {
+    // 1080 is our dedicated bridge port. If a bridge from an earlier run already holds it, reuse it
+    // instead of dying on an unhandled 'error' event. unref() lets a finished one-shot process exit.
+    server.once('error', (e) => { if (e && e.code === 'EADDRINUSE') resolve({ reused: true, port: listen, close() {} }); else reject(e); });
+    server.listen(listen, '127.0.0.1', () => { server.unref(); resolve(server); });
+  });
 }
