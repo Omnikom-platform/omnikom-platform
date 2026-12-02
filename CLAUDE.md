@@ -26,8 +26,10 @@ the old text (never a growing decision log). One builder per set of files.
    Watched-fail every new check (break it, see it red for the right reason, restore).
 3. **Facts carry their source** (file:line, URL + date, or command output). Client-facing claims are never invented: no fake
    reviews, results, licences or numbers.
-4. **Public data only, politely.** No logins, no paid data APIs (build our own), never bypass a CAPTCHA or bot wall (stop and
-   record it), one HTTP 429 from a host = stop that host. A live form submit only when the order says so, marked 'TEST Omnikom check - please ignore' (M344).
+4. **Public data only, politely.** No logins, no paid data APIs (build our own). A robot checkbox is ticked and bypassed; a 429/403/503
+   or a lingering wall gets the hard refresh and, if that fails, the tab restarts (owner 2026-12-02); only a true image-grid / no-checkbox
+   IP-reputation wall is recorded BLOCKED (never solved). Nothing writes a 24 h stop and there is no per-address cooldown. A live form
+   submit only when the order says so, marked 'TEST Omnikom check - please ignore' (M344).
 5. **Questions to the owner go as pickable options** (AskUserQuestion, recommended first), never a prose list.
 6. **Outward actions need his click:** sending email, publishing, DNS changes, payments, account settings. Drafts are fine.
    In Gmail: fill fields with form_input/JS, never the `type` action; never navigate a tab with an open compose.
