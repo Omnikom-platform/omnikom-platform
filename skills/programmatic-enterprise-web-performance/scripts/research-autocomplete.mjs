@@ -40,7 +40,9 @@ export async function run(ctx, { dir = null, maxAgeDays = 30 } = {}) {
     }
     if (why.length) { rejected.push({ file, reason: why.join("; ") }); continue; }
     const req = j.location.requested ? j.location.requested.split(",")[0].trim().toLowerCase() : null;
-    const localized = !!(req && j.location.footer && j.location.footer.toLowerCase().includes(req));
+    // B-LOC11: an "From your IP address" footer is the egress machine's place, not a deliberate localization — never localized, even if the datacenter city matches.
+    const ipBased = !!(j.location.footer && /from your ip address/i.test(j.location.footer));
+    const localized = !!(req && j.location.footer && j.location.footer.toLowerCase().includes(req) && !ipBased);
     const locationLabel = localized ? j.location.requested : `NOT LOCALIZED (baseline): ${j.location.footer || "no footer location recorded"}`;
     j.suggestions.forEach((s, i) => { const q = normQuery(s); if (q && !hasPlaceholder(q)) rows.push({ seed: normQuery(j.seed), suggestion: q, position: i + 1, engine: String(j.engine).toLowerCase(), language: j.language, capturedAt: j.capturedAt, browser: j.browser || null, locationLabel, localized, file, ageDays: Math.round(ageDays(j.capturedAt) * 10) / 10, stale: ageDays(j.capturedAt) > maxAgeDays }); });
   }

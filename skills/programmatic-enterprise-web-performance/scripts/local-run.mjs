@@ -4,7 +4,7 @@
 //   captures/local/profile.json        the owner's Business Profile API export or a dated manual capture
 //   captures/local/competitors/*.json  competitor listings read by hand
 //   captures/local/pack/*.json         local-pack captures per query, city and device
-//   captures/local/citations.json      directory listings read by hand
+//   captures/local/citations.json      directory presence from the collector (capture-directories, --directories-only)
 // Usage: node local-run.mjs <url|repo> [--site <snapshot dir or built folder>] [--today YYYY-MM-DD] [--cwd DIR]
 import fs from "node:fs";
 import { isMain } from "./lib-main.mjs";

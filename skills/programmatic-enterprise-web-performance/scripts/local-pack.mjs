@@ -17,6 +17,20 @@ export function findOurs(pack, { name = null, domain = null, aliases = [], phone
   return pack.find((p) => (name && p.name && normName(p.name) === normName(name)) || (domain && p.website && isOurs(p.website, domain, aliases)) || (phone && p.phone && normPhone(p.phone) && normPhone(p.phone) === normPhone(phone))) || null;
 }
 
+// B-LOC11: when is a map-pack capture a deliberate localization? Either a coordinate/viewport capture (the map pack localizes by
+// viewport — B-MAPS), or a footer that names the requested city and is NOT derived "from your IP address" (the egress machine's own
+// place is never a deliberate localization — the same rule research-serp-import applies). No location evidence at all is NOT localized.
+export function packLocalized(c) {
+  const requested = c.location || c.city;
+  const reqCity = words(String(requested).split(",")[0]);
+  const method = String(c.method || (c.location && c.location.method) || "").toLowerCase();
+  if (/maps-viewport|@-?\d/.test(method) || (c.viewport && c.point)) return { localized: true, location: requested };
+  const shown = c.locationShown;
+  if (!shown) return { localized: false, location: requested };
+  if (/from your ip address/i.test(shown)) return { localized: false, location: shown };
+  return words(shown).some((w) => reqCity.includes(w)) ? { localized: true, location: requested } : { localized: false, location: shown };
+}
+
 export function importPackCaptures(dir, { name = null, domain = null, aliases = [], phone = null } = {}) {
   const caps = Array.isArray(dir) ? dir : loadCaptures(dir);
   const rows = [], rejected = [];
@@ -25,8 +39,8 @@ export function importPackCaptures(dir, { name = null, domain = null, aliases = 
     if (!c.query) miss.push("query"); if (!(c.location || c.city)) miss.push("location"); if (!c.device) miss.push("device"); if (!c.language) miss.push("language"); if (!c.capturedAt) miss.push("capturedAt");
     if (!Array.isArray(c.pack)) miss.push("pack[]");
     if (miss.length) { rejected.push({ file: c._file, query: c.query || null, reason: `missing ${miss.join(", ")}` }); continue; }
-    const requested = c.location || c.city; let location = requested, localized = true;
-    if (c.locationShown && !words(c.locationShown).some((w) => words(requested.split(",")[0]).includes(w))) { location = c.locationShown; localized = false; }
+    const requested = c.location || c.city;
+    const { localized, location } = packLocalized(c);
     const pack = c.pack.map((p, i) => ({ position: Number(p.position ?? i + 1), name: p.name || null, rating: p.rating ?? null, reviews: p.reviews ?? p.reviewCount ?? null, category: p.category || null, address: p.address || null, phone: p.phone || null, website: p.website || null }));
     const mine = findOurs(pack, { name, domain, aliases, phone });
     const src = `owner browser capture (${c.capturedIn || "browser, details not recorded"})`;

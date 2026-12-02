@@ -82,7 +82,9 @@ export function finish(cap, { defaultDevice = null, defaultLanguage = null, file
   const loc = cap.location || {};
   if (loc.footer && /^none$/i.test(loc.footer.trim())) loc.footer = null;
   const reqCity = loc.requested ? loc.requested.split(",")[0].trim().toLowerCase() : null;
-  const localized = !!(reqCity && loc.footer && loc.footer.toLowerCase().includes(reqCity));
+  // B-LOC11: a footer Google derived "From your IP address" is the egress machine's own place, never a deliberate localization — never read it as localized, even when the datacenter city matches the requested city.
+  const ipBased = !!(loc.footer && /from your ip address/i.test(loc.footer));
+  const localized = !!(reqCity && loc.footer && loc.footer.toLowerCase().includes(reqCity) && !ipBased);
   cap.location = { ...loc, localized };
   cap.locationLabel = localized ? loc.requested : loc.footer || loc.requested ? `NOT LOCALIZED (baseline): ${loc.footer || "no footer location recorded"}${loc.requested ? ` (asked for ${loc.requested})` : ""}` : null;
   if (!cap.locationLabel && cap.engine === "bing") cap.locationLabel = "NOT LOCALIZED (baseline): Bing has no location setting; the machine's own location applies";

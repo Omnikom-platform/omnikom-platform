@@ -26,15 +26,42 @@
   "work": "{runDir}/work"
  },
  "stations": [
-  { "id": "site", "what": "the site itself: reach, snapshot, speed, the checks" },
-  { "id": "business", "what": "who the business is, what it sells, the seeds" },
-  { "id": "demand", "what": "what people search for" },
-  { "id": "search", "what": "where the site stands in Google and Bing" },
-  { "id": "assistants", "what": "what the AI assistants answer" },
-  { "id": "local", "what": "the map, the listing, the directories" },
-  { "id": "rivals", "what": "competitors and links" },
-  { "id": "standing", "what": "reviews, social profiles, ads" },
-  { "id": "report", "what": "the report and the client's copy" }
+  {
+   "id": "site",
+   "what": "the site itself: reach, snapshot, speed, the checks"
+  },
+  {
+   "id": "business",
+   "what": "who the business is, what it sells, the seeds"
+  },
+  {
+   "id": "demand",
+   "what": "what people search for"
+  },
+  {
+   "id": "search",
+   "what": "where the site stands in Google and Bing"
+  },
+  {
+   "id": "assistants",
+   "what": "what the AI assistants answer"
+  },
+  {
+   "id": "local",
+   "what": "the map, the listing, the directories"
+  },
+  {
+   "id": "rivals",
+   "what": "competitors and links"
+  },
+  {
+   "id": "standing",
+   "what": "reviews, social profiles, ads"
+  },
+  {
+   "id": "report",
+   "what": "the report and the client's copy"
+  }
  ],
  "steps": [
   {
@@ -529,6 +556,49 @@
    "maxAgeDays": null
   },
   {
+   "id": "capture-collect",
+   "station": "demand",
+   "module": "capture",
+   "what": "serp, index, autocomplete, trends, reputation, social and ads in one antidetect pass from the US exit at the client location (maps is its own later step)",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "A,B",
+    "0",
+    "200",
+    "us,us2,us3,us4,us5"
+   ],
+   "inputs": [
+    "{pewp}/research/capture-requests.json"
+   ],
+   "outputs": [
+    "{pewp}/captures/serp/",
+    "{pewp}/captures/index/",
+    "{pewp}/captures/autocomplete/",
+    "{pewp}/captures/trends/",
+    "{pewp}/captures/reputation/",
+    "{pewp}/captures/social/",
+    "{pewp}/captures/ads/"
+   ],
+   "dependsOn": [
+    "research-plan"
+   ],
+   "needsBrowser": "headless",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": true,
+   "hits": "none",
+   "pace": null,
+   "timeoutMinutes": 60,
+   "evidence": [
+    "{pewp}/captures/autocomplete/",
+    "{pewp}/captures/serp/"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 30
+  },
+  {
    "id": "approve-cost",
    "station": "demand",
    "module": "visibility",
@@ -565,114 +635,6 @@
    "brief": "The head's stamp is written by rule (the owner's ruling of 2026-11-21, scripts/sign-off-rule.json): a plan of 150 requests or fewer is signed through approve.mjs research-cost. Above 150 the step prints one NEEDS-INPUT line with the total, the ceiling and the owner's own command and signs nothing: the owner signs it himself (`node scripts/approve.mjs {key} research-cost --by \"<owner>\" --cwd {skill}`), then run this step again."
   },
   {
-   "id": "capture-google",
-   "station": "search",
-   "lane": ["desktop"],
-   "module": "visibility",
-   "what": "Google results pages: every buyer search, the brand searches, each service + city, with the AI answer, People Also Ask and related searches",
-   "script": null,
-   "args": [],
-   "inputs": [
-    "{pewp}/research/capture-requests.json"
-   ],
-   "outputs": [
-    "{pewp}/captures/serp/"
-   ],
-   "dependsOn": [
-    "research-plan"
-   ],
-   "needsBrowser": "owner",
-   "needsAi": false,
-   "needsPerson": false,
-   "needsKeys": [],
-   "heavy": false,
-   "hits": "third-party:google.com",
-   "pace": "one page at least 45 s apart; stop at the first robot check",
-   "timeoutMinutes": 0,
-   "evidence": [
-    "{pewp}/captures/serp/*.google.json"
-   ],
-   "kind": "time-sensitive",
-   "maxAgeDays": 30,
-   "brief": "In the owner's Edge, open each Google request in capture-requests.json plus the brand searches (business name, short name, domain) and each service + city. Save each page in the serp capture format with its footer location (a location outside the market makes it a national baseline, not local).",
-   "engines": [
-    "google"
-   ]
-  },
-  {
-   "id": "capture-bing",
-   "station": "search",
-   "lane": ["work"],
-   "module": "visibility",
-   "what": "Bing results pages for the same buyer and brand searches",
-   "script": "scripts/read-bing.mjs",
-   "args": [
-    "{key}",
-    "--cwd",
-    "{skill}"
-   ],
-   "inputs": [
-    "{pewp}/research/capture-requests.json"
-   ],
-   "outputs": [
-    "{pewp}/captures/serp/"
-   ],
-   "dependsOn": [
-    "research-plan"
-   ],
-   "needsBrowser": "work",
-   "needsAi": false,
-   "needsPerson": false,
-   "needsKeys": [],
-   "heavy": false,
-   "hits": "third-party:bing.com",
-   "pace": "one tab and one page at a time, the wait after each load and the gap between loads of the pace block of read-pages.json, no retry; a robot check, a refusal or a wall is a stop for bing",
-   "timeoutMinutes": 45,
-   "evidence": [
-    "{pewp}/captures/serp/bing-read.json"
-   ],
-   "kind": "time-sensitive",
-   "maxAgeDays": 30,
-   "brief": "The run reads the Bing results page of each bing request itself, in the work browser: one tab, one page at a time, at the pace of read-pages.json, nothing typed or clicked. A robot check, a refusal or a wall stops bing for a day. A capture a person made in the same format is still accepted.",
-   "engines": [
-    "bing"
-   ]
-  },
-  {
-   "id": "capture-index",
-   "station": "search",
-   "lane": ["work", "desktop"],
-   "skipWhen": "site-none",
-   "module": "visibility",
-   "what": "index coverage: site: searches on Google and Bing, and whether each service has an indexed page",
-   "script": null,
-   "args": [],
-   "inputs": [],
-   "outputs": [
-    "{pewp}/captures/index/"
-   ],
-   "dependsOn": [
-    "research-plan"
-   ],
-   "needsBrowser": "owner",
-   "needsAi": false,
-   "needsPerson": false,
-   "needsKeys": [],
-   "heavy": false,
-   "hits": "third-party:google.com",
-   "pace": "one page at least 45 s apart",
-   "timeoutMinutes": 0,
-   "evidence": [
-    "{pewp}/captures/index/*.json"
-   ],
-   "kind": "time-sensitive",
-   "maxAgeDays": 30,
-   "brief": "site:{host} on Google and Bing: record the result count shown and the addresses listed; then for each service, whether a page for it is listed.",
-   "engines": [
-    "google"
-   ]
-  },
-  {
    "id": "index-import",
    "station": "search",
    "skipWhen": "site-none",
@@ -691,7 +653,7 @@
     "{pewp}/research/index.json"
    ],
    "dependsOn": [
-    "capture-index"
+    "capture-collect"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -706,42 +668,6 @@
    ],
    "kind": "derived",
    "maxAgeDays": null
-  },
-  {
-   "id": "capture-autocomplete",
-   "station": "demand",
-   "lane": ["request", "work", "desktop"],
-   "module": "keywords",
-   "what": "autocomplete suggestions on Google and Bing for each service + city and the brand",
-   "script": null,
-   "args": [],
-   "inputs": [
-    "{pewp}/approved/seeds.json"
-   ],
-   "outputs": [
-    "{pewp}/captures/autocomplete/"
-   ],
-   "dependsOn": [
-    "approve-seeds"
-   ],
-   "needsBrowser": "owner",
-   "needsAi": false,
-   "needsPerson": false,
-   "needsKeys": [],
-   "heavy": false,
-   "hits": "third-party:google.com",
-   "pace": "type slowly, never press Enter, 45 s between seeds",
-   "timeoutMinutes": 0,
-   "evidence": [
-    "{pewp}/captures/autocomplete/*.json"
-   ],
-   "kind": "time-sensitive",
-   "maxAgeDays": 30,
-   "brief": "Type each seed slowly into the search box without pressing Enter and save the list shown, in the format at the top of scripts/research-autocomplete.mjs.",
-   "engines": [
-    "google",
-    "bing"
-   ]
   },
   {
    "id": "autocomplete-import",
@@ -761,7 +687,7 @@
     "{pewp}/research/autocomplete.json"
    ],
    "dependsOn": [
-    "capture-autocomplete"
+    "capture-collect"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -776,41 +702,6 @@
    ],
    "kind": "derived",
    "maxAgeDays": null
-  },
-  {
-   "id": "capture-trends",
-   "station": "demand",
-   "lane": ["desktop"],
-   "module": "demand",
-   "what": "Google Trends interest by region for each service: the state among states, the metro within the state",
-   "script": null,
-   "args": [],
-   "inputs": [
-    "{pewp}/approved/seeds.json"
-   ],
-   "outputs": [
-    "{pewp}/captures/trends/"
-   ],
-   "dependsOn": [
-    "approve-seeds"
-   ],
-   "needsBrowser": "owner",
-   "needsAi": false,
-   "needsPerson": false,
-   "needsKeys": [],
-   "heavy": false,
-   "hits": "third-party:trends.google.com",
-   "pace": "one page at least 45 s apart",
-   "timeoutMinutes": 0,
-   "evidence": [
-    "{pewp}/captures/trends/*.json"
-   ],
-   "kind": "time-sensitive",
-   "maxAgeDays": 30,
-   "brief": "trends.google.com, past 12 months, one service per page: the country's region table (the client's state and its rank) and the state's metro table (the client's metro). Save the tables with the address read.",
-   "engines": [
-    "google"
-   ]
   },
   {
    "id": "trends-import",
@@ -830,7 +721,7 @@
     "{pewp}/research/trends.json"
    ],
    "dependsOn": [
-    "capture-trends"
+    "capture-collect"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -922,7 +813,9 @@
   {
    "id": "ai-ask",
    "station": "assistants",
-   "lane": ["work"],
+   "lane": [
+    "work"
+   ],
    "module": "ai",
    "what": "ChatGPT and Gemini (only if signed in) are asked in the work browser (Perplexity is not asked: its terms bar a manual process), one assistant at a time: the first text and the follow-up in one chat each, at one fixed pace; a human check rings the owner and waits; every reply is saved whole and asked.json says what happened to each assistant",
    "script": "scripts/ask-assistants.mjs",
@@ -1047,8 +940,7 @@
     "{pewp}/research/ai-citations.json"
    ],
    "dependsOn": [
-    "capture-google",
-    "capture-bing",
+    "capture-collect",
     "demand-bing",
     "autocomplete-import",
     "approve-cost"
@@ -1151,35 +1043,41 @@
   {
    "id": "capture-maps",
    "station": "local",
-   "lane": ["desktop", "request"],
+   "lane": [
+    "desktop",
+    "request"
+   ],
    "module": "local",
-   "what": "Google Maps by viewport: the client's own listing, and each service at the city centre and the grid points",
-   "script": null,
-   "args": [],
+   "what": "the local grid through the US exits at the client viewport (collector maps-only pass)",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "--maps-only",
+    "200",
+    "us,us2,us3,us4,us5"
+   ],
    "inputs": [
     "{pewp}/captures/local/grid/requests.json"
    ],
    "outputs": [
-    "{pewp}/captures/local/grid/",
-    "{pewp}/captures/local/profile.json"
+    "{pewp}/captures/local/grid/"
    ],
    "dependsOn": [
     "local-grid-plan"
    ],
-   "needsBrowser": "owner",
+   "needsBrowser": "headless",
    "needsAi": false,
    "needsPerson": false,
    "needsKeys": [],
-   "heavy": false,
+   "heavy": true,
    "hits": "third-party:google.com",
    "pace": "one page at least 45 s apart; stop at the first robot check",
-   "timeoutMinutes": 0,
+   "timeoutMinutes": 45,
    "evidence": [
-    "{pewp}/captures/local/grid/*__*.json"
+    "{pewp}/captures/local/grid/"
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
-   "brief": "Google Maps ranks by the map's viewport, not by IP (work order 40: a browser outside the market cannot localize web results). Open https://www.google.com/maps/search/<service>/@<lat>,<lng>,14z for each point in the grid requests, and record the results list in the local-pack format with method \"maps-viewport\" and viewport {lat, lng, zoom} read back from the page's address after the list has loaded. Then search the business's own name: record its profile (rating, reviews, category, photos), or that none exists.",
    "engines": [
     "google"
    ]
@@ -1455,11 +1353,16 @@
   {
    "id": "capture-directories",
    "station": "local",
-   "lane": ["work"],
+   "lane": [
+    "work"
+   ],
    "module": "reputation",
-   "what": "the business's listings on directories (Yelp, BBB, Bing Places, Apple Maps, Manta, Yellow Pages and the market's own) for name, address and phone",
-   "script": null,
-   "args": [],
+   "what": "the business's presence on each citation directory (Yelp, BBB, Bing Places, Apple, Manta, Yellow Pages + the market's own) from a US-located Bing web fetch — name/address/phone where a listing surfaces, honest BLOCKED when this exit's SERP is degraded",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "--directories-only"
+   ],
    "inputs": [
     "{pewp}/approved/business.json"
    ],
@@ -1469,20 +1372,20 @@
    "dependsOn": [
     "approve-business"
    ],
-   "needsBrowser": "owner",
+   "needsBrowser": "headless",
    "needsAi": false,
    "needsPerson": false,
    "needsKeys": [],
    "heavy": false,
    "hits": "third-party:directories",
    "pace": "one page at least 45 s apart per site",
-   "timeoutMinutes": 0,
+   "timeoutMinutes": 15,
    "evidence": [
     "{pewp}/captures/local/citations.json"
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 90,
-   "brief": "Search each directory for the business by name and city, read only. Record the name, address and phone it shows, or that it is not listed, in the citations.json format at the top of scripts/local-nap.mjs."
+   "brief": "Automated by the collector (scripts/capture-collect.mjs --directories-only): resolves the directory list from rules/citation-sources.json (US + the client industry), does one US-located Bing web fetch per name+city search, maps result hosts to the directories, writes citations.json in the local-nap.mjs schema. A flagged datacenter exit returns BLOCKED; a residential US exit returns listed/not-listed with NAP."
   },
   {
    "id": "local",
@@ -1523,38 +1426,6 @@
    "maxAgeDays": null
   },
   {
-   "id": "capture-reputation",
-   "station": "standing",
-   "lane": ["work"],
-   "module": "reputation",
-   "what": "reviews and complaints: Google reviews, BBB (rating, accreditation, complaints), Trustpilot, Yelp; for the client and the top local competitors",
-   "script": null,
-   "args": [],
-   "inputs": [
-    "{pewp}/research/competitors.json"
-   ],
-   "outputs": [
-    "{pewp}/captures/reputation/"
-   ],
-   "dependsOn": [
-    "competitors"
-   ],
-   "needsBrowser": "owner",
-   "needsAi": false,
-   "needsPerson": false,
-   "needsKeys": [],
-   "heavy": false,
-   "hits": "third-party:review-sites",
-   "pace": "one page at least 45 s apart per site",
-   "timeoutMinutes": 0,
-   "evidence": [
-    "{pewp}/captures/reputation/*.json"
-   ],
-   "kind": "time-sensitive",
-   "maxAgeDays": 30,
-   "brief": "Read only, no login. Per site and business: the rating, review count, newest review date, complaint count and accreditation, or 'not listed'. Never copy a reviewer's name."
-  },
-  {
    "id": "reputation-import",
    "station": "standing",
    "module": "reputation",
@@ -1572,7 +1443,7 @@
     "{pewp}/research/reputation.json"
    ],
    "dependsOn": [
-    "capture-reputation"
+    "capture-collect"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -1587,38 +1458,6 @@
    ],
    "kind": "derived",
    "maxAgeDays": null
-  },
-  {
-   "id": "capture-social",
-   "station": "standing",
-   "lane": ["request", "work"],
-   "module": "social",
-   "what": "public social profiles: YouTube, TikTok, Instagram, LinkedIn (company and people), Facebook; counts, newest post, the link to the site",
-   "script": null,
-   "args": [],
-   "inputs": [
-    "{pewp}/business.json"
-   ],
-   "outputs": [
-    "{pewp}/captures/social/"
-   ],
-   "dependsOn": [
-    "intake"
-   ],
-   "needsBrowser": "owner",
-   "needsAi": false,
-   "needsPerson": false,
-   "needsKeys": [],
-   "heavy": false,
-   "hits": "third-party:social-sites",
-   "pace": "one page at least 45 s apart per site",
-   "timeoutMinutes": 0,
-   "evidence": [
-    "{pewp}/captures/social/*.json"
-   ],
-   "kind": "time-sensitive",
-   "maxAgeDays": 90,
-   "brief": "Public pages only, nothing clicked beyond reading. Per profile: followers, posts or videos (with Shorts counted: work order 40), views, the newest post date, and where its link goes (open the link and record the status the visitor sees). A login wall means BLOCKED."
   },
   {
    "id": "social-import",
@@ -1638,7 +1477,7 @@
     "{pewp}/research/social.json"
    ],
    "dependsOn": [
-    "capture-social"
+    "capture-collect"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -1653,38 +1492,6 @@
    ],
    "kind": "derived",
    "maxAgeDays": null
-  },
-  {
-   "id": "capture-ads",
-   "station": "standing",
-   "lane": ["request", "work"],
-   "module": "ads",
-   "what": "ads the client and its top competitors run: Google Ads Transparency Center and the Meta Ad Library",
-   "script": null,
-   "args": [],
-   "inputs": [
-    "{pewp}/research/competitors.json"
-   ],
-   "outputs": [
-    "{pewp}/captures/ads/"
-   ],
-   "dependsOn": [
-    "competitors"
-   ],
-   "needsBrowser": "owner",
-   "needsAi": false,
-   "needsPerson": false,
-   "needsKeys": [],
-   "heavy": false,
-   "hits": "third-party:ad-libraries",
-   "pace": "one page at least 45 s apart",
-   "timeoutMinutes": 0,
-   "evidence": [
-    "{pewp}/captures/ads/*.json"
-   ],
-   "kind": "time-sensitive",
-   "maxAgeDays": 30,
-   "brief": "adstransparency.google.com and facebook.com/ads/library, US: per advertiser, whether ads are running, how many, since when, and the formats. Read only."
   },
   {
    "id": "ads-import",
@@ -1704,7 +1511,7 @@
     "{pewp}/research/ads.json"
    ],
    "dependsOn": [
-    "capture-ads"
+    "capture-collect"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -1906,12 +1713,8 @@
     "report-live",
     "local",
     "authority-vet",
-    "capture-reputation",
-    "capture-social",
-    "capture-ads",
-    "ai-count",
-    "capture-index",
-    "capture-trends"
+    "capture-collect",
+    "ai-count"
    ],
    "needsBrowser": "none",
    "needsAi": true,

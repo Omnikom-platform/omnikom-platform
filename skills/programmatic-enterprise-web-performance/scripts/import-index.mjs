@@ -40,11 +40,12 @@ const def = {
       if (!Array.isArray(j.serviceChecks) || j.serviceChecks.some((c) => !nonEmpty(c?.service) || typeof c?.listed !== "boolean")) e.push("serviceChecks must be a list of { service, listed: true|false }");
       else checks = j.serviceChecks.map((c) => ({ service: c.service.trim().toLowerCase(), listed: c.listed, url: c.url || null }));
     }
+    const declared = toNum(j.declaredUrls);
     if (e.length) return { errors: e };
-    return { errors: [], row: { engine, query: j.query, resultCount: n, countText: j.resultCountText ?? null, countShown: n != null, listedUrls: listed.length, serviceChecks: checks } };
+    return { errors: [], row: { engine, query: j.query, resultCount: n, countText: j.resultCountText ?? null, countShown: n != null, declaredUrls: declared != null && declared >= 0 ? declared : null, listedUrls: listed.length, serviceChecks: checks } };
   },
   summarize(rows) {
-    const eng = (name) => { const r = rows.filter((x) => x.engine === name).sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))[0]; return r ? { indexedCount: r.resultCount, listedUrls: r.listedUrls, file: r.file } : null; };
+    const eng = (name) => { const r = rows.filter((x) => x.engine === name).sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))[0]; return r ? { indexedCount: r.resultCount, declaredUrls: r.declaredUrls ?? null, listedUrls: r.listedUrls, file: r.file } : null; };
     const svc = new Map();
     for (const r of rows) for (const c of r.serviceChecks) svc.set(c.service, (svc.get(c.service) || false) || c.listed);
     return { google: eng("google"), bing: eng("bing"), servicesChecked: svc.size, servicesListed: [...svc.values()].filter(Boolean).length, servicesMissing: [...svc].filter(([, v]) => !v).map(([k]) => k).sort() };
