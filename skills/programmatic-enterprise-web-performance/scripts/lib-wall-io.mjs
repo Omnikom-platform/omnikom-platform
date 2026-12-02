@@ -1,7 +1,8 @@
 // lib-wall-io.mjs — builds clearWall()'s io from a CDP session, so the browser-capture scripts (vantage.mjs, read-bing.mjs)
 // recover a robot check the owner's sanctioned way (2026-12-01: tick the checkbox and bypass). An image grid or a
-// no-checkbox IP-reputation wall is reported by clearWall and the caller records BLOCKED with NO 24 h stop. HTTP 429/403
-// host-throttle stays the caller's job and is unchanged. Pure orchestration: every CDP action is injected (unit-testable).
+// no-checkbox IP-reputation wall is reported by clearWall and the caller records BLOCKED with NO 24 h stop. An HTTP 429/403/503
+// (read from the CDP Network domain via io.status) gets the hard refresh and, if that fails, io.restart reopens the tab (owner 2026-12-02).
+// Pure orchestration: every CDP action is injected (unit-testable).
 import { clearWall } from "./lib-wall-clear.mjs";
 
 const CHECKBOX_SEL = 'iframe[src*="challenges.cloudflare.com"], iframe[src*="turnstile"], iframe[title*="Cloudflare"], iframe[src*="recaptcha/api2/anchor"], iframe[title*="reCAPTCHA"]';
@@ -16,6 +17,7 @@ export function wallIo(io) {
     imagePresent: async () => !!(await io.evalJS("!!document.querySelector('" + esc(IMAGE_SEL) + "')")),
     boxOf: async () => io.evalJS("(function(){var f=document.querySelector('" + esc(CHECKBOX_SEL) + "');if(!f)return null;var r=f.getBoundingClientRect();if(!r.width||!r.height)return null;return {x:r.x,y:r.y,w:r.width,h:r.height}})()"),
     reload: io.reload, clickXY: io.clickXY, sleep: io.sleep,
+    status: io.status, restart: io.restart,
   };
 }
 export async function recoverWall(io, opts = {}) { return clearWall(wallIo(io), opts); }

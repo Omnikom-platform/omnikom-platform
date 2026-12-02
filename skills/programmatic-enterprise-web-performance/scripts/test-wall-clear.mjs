@@ -3,7 +3,7 @@ import { clearWall } from './lib-wall-clear.mjs';
 let n = 0, fails = 0;
 const eq = (a, b, m) => { n++; if (JSON.stringify(a) !== JSON.stringify(b)) { fails++; console.log('FAIL ' + m + ': got ' + JSON.stringify(a) + ' want ' + JSON.stringify(b)); } else console.log('ok   ' + m); };
 // scripted io: wallSeq[i] is the current walled state; reload/click can advance i (clear the wall). box may be null (no checkbox yet) or a rect.
-function io({ wallSeq, image = false, box = { x: 100, y: 200, w: 300, h: 70 }, boxSeq, onReload, onClick }) {
+function io({ wallSeq, image = false, box = { x: 100, y: 200, w: 300, h: 70 }, boxSeq, statusSeq, onReload, onClick, onRestart }) {
   let i = 0; const ev = [];
   return {
     ev,
@@ -13,6 +13,8 @@ function io({ wallSeq, image = false, box = { x: 100, y: 200, w: 300, h: 70 }, b
     reload: async () => { ev.push('reload'); if (onReload) onReload(() => { i++; }); },
     clickXY: async (x, y) => { ev.push(['click', x, y]); if (onClick) onClick(() => { i++; }); },
     sleep: async () => {},
+    ...(statusSeq ? { status: async () => statusSeq[Math.min(i, statusSeq.length - 1)] } : {}),
+    ...(onRestart ? { restart: async () => { ev.push('restart'); onRestart(() => { i++; }); } } : {}),
   };
 }
 // 1: checkbox present, clears on the first click — and does NOT reload first
@@ -36,5 +38,19 @@ function io({ wallSeq, image = false, box = { x: 100, y: 200, w: 300, h: 70 }, b
 // 6: a clean page clears immediately, no reload, no click
 { const o = io({ wallSeq: [false] });
   const r = await clearWall(o); eq([r.cleared, r.reloads, r.clicks, o.ev.length], [true, 0, 0, 0], '6: clean page, nothing done'); }
+// 7: an HTTP 429 with no checkbox clears on a hard refresh (status-driven; the page text shows no challenge)
+{ const o = io({ wallSeq: [false, false], statusSeq: [429, 200], onReload: (adv) => adv() });
+  const r = await clearWall(o); eq([r.cleared, r.reloads, r.restarts, r.clicks], [true, 1, 0, 0], '7: a 429 clears on a hard refresh, no restart needed'); }
+// 8: a 429 the refresh cannot clear is cleared by a tab restart
+{ const o = io({ wallSeq: [false, false], statusSeq: [429, 200], onReload: () => {}, onRestart: (adv) => adv() });
+  const r = await clearWall(o); eq([r.cleared, r.reloads, r.restarts, r.clicks], [true, 3, 1, 0], '8: refresh exhausts, then a tab restart clears the 429');
+  eq(o.ev.filter((e) => e === 'restart').length, 1, '8: exactly one restart'); }
+// 9: a 429 that survives refresh AND restart is recorded as a throttle wall (never a stop)
+{ const o = io({ wallSeq: [false], statusSeq: [429], onReload: () => {}, onRestart: () => {} });
+  const r = await clearWall(o); eq([r.cleared, r.wall, r.restarts], [false, 'throttled', 1], '9: 429 survives everything -> wall throttled, no stop'); }
+// 10: a 429 goes straight to the refresh and never clicks a checkbox even if one is present
+{ const o = io({ wallSeq: [false, false], statusSeq: [429, 200], box: { x: 1, y: 2, w: 3, h: 4 }, onReload: (adv) => adv() });
+  const r = await clearWall(o); eq([r.cleared, r.clicks, r.reloads], [true, 0, 1], '10: a 429 refreshes, never clicks the box');
+  eq(o.ev.some((e) => Array.isArray(e) && e[0] === 'click'), false, '10: no click on a throttle'); }
 console.log('\nWALL-CLEAR TEST ' + (fails ? 'FAIL' : 'PASS') + ': ' + (n - fails) + ' of ' + n);
 process.exit(fails ? 1 : 0);

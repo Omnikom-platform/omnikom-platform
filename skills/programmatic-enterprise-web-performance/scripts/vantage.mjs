@@ -147,12 +147,32 @@ export async function connect(port) {
   return { send, listeners, version: ver.Browser, userAgent: ver["User-Agent"], close: () => { try { ws.close(); } catch { /* gone */ } } };
 }
 
+/** Tracks the main document's real HTTP status from CDP Network events, so recovery can key on a true 429/403/503. Fed every CDP message; the main
+ * document loads before any iframe, so the first Document response fixes the main frame and later iframe (e.g. a Cloudflare challenge) documents are ignored; a reload of the main frame updates it. */
+export function docStatusTracker() {
+  let mainFrame = null, status = null, requestId = null;
+  return {
+    onEvent(m, sessionId) {
+      if (m.sessionId !== sessionId) return;
+      if (m.method !== "Network.responseReceived" || m.params?.type !== "Document") return;
+      const fid = m.params.frameId;
+      if (mainFrame === null) mainFrame = fid;
+      if (fid !== mainFrame) return;
+      status = m.params.response?.status ?? null; requestId = m.params.requestId ?? null;
+    },
+    status: () => status, requestId: () => requestId,
+  };
+}
 // The one body of both openers, so that they cannot drift. plain: no permission is granted and no location is set (the work browser's own rule: no geolocation override).
 async function openTab(cdp, url, { plain, extraOrigins = [], nap = sleep }) {
   if (!plain) await cdp.send("Browser.grantPermissions", { origins: [...ORIGINS, ...extraOrigins], permissions: ["geolocation"] });
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
   await cdp.send("Page.enable", {}, sessionId);
+  await cdp.send("Network.enable", {}, sessionId); // read the main document's real HTTP status (recovery keys on a true 429/403/503)
+  const track = docStatusTracker();
+  const onEvt = (m) => track.onEvent(m, sessionId);
+  cdp.listeners.add(onEvt);
   if (!plain) await cdp.send("Emulation.setGeolocationOverride", { latitude: GEO.lat, longitude: GEO.lon, accuracy: GEO.accuracy }, sessionId);
   let timer = null;
   const loaded = new Promise((res) => {
@@ -163,7 +183,7 @@ async function openTab(cdp, url, { plain, extraOrigins = [], nap = sleep }) {
   const ok = await loaded;
   clearTimeout(timer);
   await nap(2000); // let the footer and late scripts settle
-  return { sessionId, targetId, loaded: ok };
+  return { sessionId, targetId, loaded: ok, status: track.status, requestId: track.requestId, detach: () => cdp.listeners.delete(onEvt) };
 }
 /** Open a tab, give it the Sacramento location, load `url`, wait for load. Returns { sessionId, targetId }. For the vantage tool's own captures. */
 export const openPage = (cdp, url, extraOrigins = []) => openTab(cdp, url, { plain: false, extraOrigins });
@@ -264,7 +284,7 @@ export async function footerProof(cdp, home, shotDir) {
   await tickBoxBypass(cdp, g.sessionId).catch(() => {}); // tick a robot checkbox up front and bypass
   const f = await evalIn(cdp, g.sessionId, READ_FOOTER);
   const proof = { ok: false, at: new Date().toISOString(), session: readState(home).session, query: FOOTER_QUERY, url: f.url, footer: f.footer, footerLocation: null, why: "" };
-  if (looksLikeRobotCheck(f.url, f.body)) { proof.why = "Google showed a robot check that did not clear after the box was ticked; no stop, the browser stays up for other hosts"; }
+  if (looksLikeRobotCheck(f.url, f.body)) { proof.why = "Google showed a robot check that did not clear after tick, refresh and tab restart; no stop, the browser stays up for other hosts"; }
   else { proof.footerLocation = footerLocationOf(f.footer, f.body); const v = footerVerdict(proof.footerLocation); proof.ok = v.ok; proof.why = v.why; }
   try {
     const shot = await cdp.send("Page.captureScreenshot", { format: "png" }, g.sessionId, 20_000);
@@ -453,8 +473,21 @@ async function cmdCapture(a) {
   const cdp = await connect(port);
   let code = 0;
   try {
-    const p = await openPage(cdp, url);
-    await tickBoxBypass(cdp, p.sessionId).catch(() => {}); // tick a robot checkbox up front and bypass; no stop ever
+    let p = await openPage(cdp, url);
+    // owner 2026-12-02: recover the sanctioned way — tick the checkbox, else hard-refresh, else restart the tab, keyed on the real HTTP status from the CDP Network domain. Never a stop.
+    const recover = () => recoverWall({
+      readText: async () => { try { return await evalIn(cdp, p.sessionId, "document.body ? document.body.innerText.slice(0,2000) : document.title"); } catch { return ""; } },
+      evalJS: (expr) => evalIn(cdp, p.sessionId, expr),
+      reload: async () => { await cdp.send("Page.reload", { ignoreCache: true }, p.sessionId, 20000); await sleep(2500); },
+      clickXY: async (x, y) => { await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); },
+      status: () => p.status(),
+      restart: async () => { p.detach(); await closePage(cdp, p.targetId); p = await openPage(cdp, url); },
+      sleep: () => sleep(1500),
+    });
+    const recovered = await recover().catch(() => ({ cleared: false }));
+    // the raw main-document body the browser received, straight from the CDP Network layer, as wall/throttle evidence (best-effort; the rendered html is still saved below)
+    try { const nb = await cdp.send("Network.getResponseBody", { requestId: p.requestId() }, p.sessionId, 10000); if (nb?.body) fs.writeFileSync(a.out.replace(/\.json$/i, "") + ".net.html", nb.base64Encoded ? Buffer.from(nb.body, "base64") : nb.body); } catch { /* body may be evicted */ }
+    if (!recovered.cleared && recovered.wall === "throttled") console.log(`NOTE: ${engine} returned an HTTP throttle that survived ${recovered.reloads} refresh(es) and ${recovered.restarts} restart(s); capturing what rendered`);
     const base = a.out.replace(/\.json$/i, "");
     fs.mkdirSync(path.dirname(path.resolve(a.out)), { recursive: true });
     // answers stream in: wait until the text has stopped changing (always for the AI engines, on request for every other host)
@@ -471,7 +504,7 @@ async function cmdCapture(a) {
     if (isAi(engine)) {
       const r = await evalIn(cdp, p.sessionId, READ_AI(engine));
       const wall = aiWallReason(r.url, r.body, r.answer.length);
-      if (wall) { console.log(`BLOCKED: ${engine} ${wall} at ${r.url}, evidence in ${base}.html (robot checkbox auto-ticked up front; no 24 h stop) | unblocks: a sign-in or image-grid wall is recorded and the run continues`); code = 3; }
+      if (wall) { console.log(`BLOCKED: ${engine} ${wall} at ${r.url}, evidence in ${base}.html (robot checkbox ticked, page refreshed, tab restarted; no 24 h stop) | unblocks: a sign-in or image-grid wall is recorded and the run continues`); code = 3; }
       else if (!r.answer) { console.log(`BLOCKED: no ${engine} answer found (selectors matched ${r.matched} element(s); settle ${settled.capped ? "hit the 90 s cap" : "ended"}) | unblocks: read ${base}.html and fix READ_AI in vantage.mjs`); code = 3; }
       else {
         const vantage = vantageRecord({ state: readState(home), footer: null, url });
@@ -482,14 +515,14 @@ async function cmdCapture(a) {
     } else if (!isSearch(engine)) {
       const r = await evalIn(cdp, p.sessionId, READ_PAGE);
       const wall = pageWallReason(r.url, r.text);
-      if (wall) { console.log(`BLOCKED: ${engine} ${wall} at ${r.url}, evidence in ${base}.html (robot checkbox auto-ticked up front; no 24 h stop) | unblocks: a sign-in or image-grid wall is recorded and the run continues`); code = 3; }
+      if (wall) { console.log(`BLOCKED: ${engine} ${wall} at ${r.url}, evidence in ${base}.html (robot checkbox ticked, page refreshed, tab restarted; no 24 h stop) | unblocks: a sign-in or image-grid wall is recorded and the run continues`); code = 3; }
       else {
         const vantage = vantageRecord({ state: readState(home), footer: null, url });
         fs.writeFileSync(a.out, JSON.stringify({ engine, url: r.url, requestedUrl: a.url, title: r.title, capturedAt: new Date().toISOString(), browser: cdp.version, text: r.text, links: r.links, jsonLd: r.jsonLd, settle: settleRec, wall: null, vantage }, null, 2) + "\n");
         console.log(`saved ${a.out} | "${String(r.title).slice(0, 60)}" | ${r.text.length} chars | ${r.links.length} links${settled ? ` | settle ${settled.settled ? "settled" : "CAPPED"} after ${Math.round(settled.waitedMs / 1000)} s` : ""}`);
       }
     } else if (looksLikeRobotCheck(f.url, f.body)) {
-      console.log(`BLOCKED: ${engine} robot check at ${f.url} did not clear after the box was ticked, evidence in ${base}.html (no 24 h stop) | unblocks: the run continues; a true image-grid wall needs a residential IP`);
+      console.log(`BLOCKED: ${engine} robot check at ${f.url} did not clear after tick, refresh and tab restart, evidence in ${base}.html (no 24 h stop) | unblocks: the run continues; a true image-grid wall needs a residential IP`);
       code = 3;
     } else {
       await evalIn(cdp, p.sessionId, fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "serp-capture.js"), "utf8"));
@@ -501,7 +534,7 @@ async function cmdCapture(a) {
         cap.location.method = `${cap.vantage.method}; ${cap.location.method}`;
         if (settleRec) cap.settle = settleRec;
         fs.writeFileSync(a.out, JSON.stringify(cap, null, 2) + "\n");
-        if (cap.robotCheck) { console.log(`BLOCKED: ${engine} robot check in the page did not clear after the box was ticked (no 24 h stop) | unblocks: the run continues`); code = 3; }
+        if (cap.robotCheck) { console.log(`BLOCKED: ${engine} robot check in the page did not clear after tick, refresh and tab restart (no 24 h stop) | unblocks: the run continues`); code = 3; }
         else {
           if (a.city && cap.localPack?.length) {
             fs.writeFileSync(`${base}.localpack.json`, JSON.stringify({ query, city: a.city, location: a.city, locationShown: cap.location.footer, device: cap.device, language: cap.language, capturedAt: cap.capturedAt, capturedIn: `omnikom-us-vantage, signed out, ${cap.vantage.method}`, vantage: cap.vantage, pack: cap.localPack.map((x, i) => ({ position: i + 1, name: x.name, rating: x.rating, reviews: x.reviews })) }, null, 2) + "\n");
@@ -510,7 +543,7 @@ async function cmdCapture(a) {
         }
       }
     }
-    await closePage(cdp, p.targetId);
+    p.detach(); await closePage(cdp, p.targetId);
   } finally { cdp.close(); }
   return code;
 }

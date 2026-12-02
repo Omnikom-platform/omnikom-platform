@@ -54,6 +54,19 @@ t("the geolocation read-back must be Sacramento", () => {
   eq(V.geoReadsBack({ error: "denied" }), false);
   eq(V.geoReadsBack(null), false);
 });
+t("docStatusTracker reads the main document status from CDP Network events and ignores other sessions and iframes", () => {
+  const sid = "S1", tr = V.docStatusTracker();
+  tr.onEvent({ sessionId: "other", method: "Network.responseReceived", params: { type: "Document", frameId: "F", response: { status: 200 } } }, sid);
+  eq(tr.status(), null, "another session is ignored");
+  tr.onEvent({ sessionId: sid, method: "Network.responseReceived", params: { type: "Document", frameId: "MAIN", requestId: "r1", response: { status: 200 } } }, sid);
+  eq([tr.status(), tr.requestId()], [200, "r1"], "the main document fixes the frame and its status");
+  tr.onEvent({ sessionId: sid, method: "Network.responseReceived", params: { type: "Document", frameId: "IFRAME", response: { status: 403 } } }, sid);
+  eq(tr.status(), 200, "a challenge iframe document does not change the main status");
+  tr.onEvent({ sessionId: sid, method: "Network.responseReceived", params: { type: "XHR", frameId: "MAIN", response: { status: 500 } } }, sid);
+  eq(tr.status(), 200, "a non-document response is ignored");
+  tr.onEvent({ sessionId: sid, method: "Network.responseReceived", params: { type: "Document", frameId: "MAIN", requestId: "r2", response: { status: 429 } } }, sid);
+  eq([tr.status(), tr.requestId()], [429, "r2"], "a reload of the main frame updates the status");
+});
 t("main exits 2 on a usage error and 4 while no browser runs (status)", () => {
   const r = spawnSync(process.execPath, [target, "frobnicate"], { encoding: "utf8", env: process.env, timeout: 30_000 });
   eq(r.status, 2);
