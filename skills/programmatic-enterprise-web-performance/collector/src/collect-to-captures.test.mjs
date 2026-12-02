@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
-import { writeTrendsCaptures, writeSocialCaptures, writeReputationCaptures, writeAdsCaptures, writeMapsCaptures } from './collect-to-captures.mjs';
+import { writeTrendsCaptures, writeSocialCaptures, writeReputationCaptures, writeAdsCaptures, writeMapsCaptures, writeIndexCaptures } from './collect-to-captures.mjs';
 
 const SKILL = process.env.PEWP_SCRIPTS || 'E:/Omnikom Platform/code/main/skills/programmatic-enterprise-web-performance/scripts';
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cap-'));
@@ -112,6 +112,24 @@ const writeRaw = (pewp, dirName, name, obj) => { const f = path.join(pewp, 'capt
   const missing = types.filter(t => { try { return fs.readdirSync(path.join(p, ...dirs[t].split('/'))).length === 0; } catch { return true; } });
   chk(missing.length === 0, 'wiring: every capture dir has a file (' + (missing.join(',') || 'all present') + ')');
   chk(fs.existsSync(path.join(p, 'captures', 'local', 'profile.json')), 'wiring: maps profile.json written');
+}
+
+// ---------- INDEX TIER: site-none is SKIPPED (no site), never 0 (collector side, B-WIRE follow-up) ----------
+{
+  const { indexSkipMarker } = await import('./index-tier.mjs');
+  const withSite = indexSkipMarker('amritre.com');
+  const noSite = indexSkipMarker('');
+  // a real site -> null, so collect's `indexSkipMarker(d) || indexCoverage(d)` falls through and CALLS indexCoverage
+  chk(withSite === null, 'index tier: a client WITH a site returns null (collect then calls indexCoverage)');
+  // site-none -> a truthy skip marker, so || short-circuits and indexCoverage is NEVER called
+  chk(!!noSite && noSite.type === 'index' && noSite.skipped === 'no site', 'index tier: site-none marked skipped (no site), indexCoverage never called');
+  // the marker carries NO count of any kind -> a site-less client can never read as "0 pages indexed"
+  const carriesCount = !!noSite && ('declaredUrls' in noSite || (noSite.serp && typeof noSite.serp.declaredUrls === 'number') || typeof noSite.resultCount === 'number');
+  chk(!carriesCount, 'index tier: the skip marker carries no count -> never read as 0 indexed');
+  // writeIndexCaptures writes NO index capture from a snapshot whose only index entry is the skip marker
+  const p = tmp();
+  const res = writeIndexCaptures({ at: '2026-12-01T06:00:00.000Z', egress: 'US', data: { browser: [noSite] } }, p);
+  chk(res.count === 0, 'index tier: writeIndexCaptures emits no index file for a skip marker (count ' + res.count + ')');
 }
 
 console.log(pass ? 'ALL GREEN' : 'RED');

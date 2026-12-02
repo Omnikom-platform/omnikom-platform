@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1183,
+    "sources": 1187,
     "unowned": 0
   },
   "files": [
@@ -290,9 +290,10 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/fetchDirect.mjs","owner":"seo-and-audits","exports":["fetchDirect"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/google-local.mjs","owner":"seo-and-audits","exports":["buildPb","findBusinessArrays","googleLocal","googleLocalUrl","normalizeBusiness","normalizeLocal","placeReviews"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/index-coverage.mjs","owner":"seo-and-audits","exports":["declaredPages","indexCoverage","robotsIndexability"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/src/index-tier.mjs","owner":"seo-and-audits","exports":["indexSkipMarker"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs","owner":"seo-and-audits","exports":["EXTRACT_JS","cardToData","cidFromHref","parseCard","parseCategoryStreet","parseOpenAndPhone","parseRating","searchUrl","unwrapWebsite","zoomForCellKm"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/mapsList.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/mapsList.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/collector/src/net.mjs","owner":"seo-and-audits","exports":["ensureBridge","ensureExits","ensureUsExit","exitStatus","portForExit","stopBridge","usExit"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.test.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/src/net.mjs","owner":"seo-and-audits","exports":["ensureBridge","ensureBridgeFor","ensureExits","ensureUsExit","exitStatus","portForExit","stopBridge","usExit"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/pool.mjs","owner":"seo-and-audits","exports":["pool"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/profile.mjs","owner":"seo-and-audits","exports":["SAMPLE","STATE_FULL","deriveSeeds","stateFull","validateProfile"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/profiles.mjs","owner":"seo-and-audits","exports":["getProfile","list","retire"],"tests":[],"feature":""},
@@ -305,8 +306,10 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/sources.mjs","owner":"seo-and-audits","exports":["autocomplete","bingAutocomplete","browserJob","competitorHtml","wikiEntity"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/speed.mjs","owner":"seo-and-audits","exports":["crux","psi","speedReport"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/stream-collect.mjs","owner":"seo-and-audits","exports":["autocomplete","collectLocal","collectLocalBing","fetchSite","geoFor","matchBusiness"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/src/transport.mjs","owner":"seo-and-audits","exports":["httpSend","isBotCatch","liveExits","request","setLiveExits","swapOnCatch"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/transport.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/uule.mjs","owner":"seo-and-audits","exports":["uuleFor"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/test/collect-import-closure.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/test/transport.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/fixtures/build-fixtures.mjs","owner":"seo-and-audits","exports":["PLAN_FLAGS"],"tests":["tools/audit/test/run.mjs","tools/audit/test/sec.mjs","tools/golive/search-gate.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/fixtures/freshness-sites.mjs","owner":"seo-and-audits","exports":["SITES","makeFreshnessSites"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/measure/run.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -497,6 +500,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-client-copy-pdf.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-client-copy.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-client-profile.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-collector-offline.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-collector-present.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-compare.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-copy-design.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

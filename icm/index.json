@@ -1,15 +1,16 @@
 {
   "version": 1,
   "counts": {
-    "docs": 409,
-    "unownedDocs": 29,
-    "unplaced": 252,
+    "docs": 410,
+    "unownedDocs": 30,
+    "unplaced": 253,
     "over300": 11
   },
   "docs": [
-    {"path":".claude/POSITION.md","title":"Block 2026-11-27 18:05 PUT DOWN (owner M334, head 18:00; this is the current block)","summary":"- **Put down.** The PARK A1 loop was stopped and the PARK file cancelled by the head at 18:00. The hand-off is E:/Omnikom Platform/head-of-operations/drafts/...","owner":"head-of-operations","layer":4,"lines":189,"loadFor":[]},
+    {"path":".claude/POSITION.md","title":"Block 2026-11-27 18:05 PUT DOWN (owner M334, head 18:00; this is the current block)","summary":"- **Put down.** The PARK A1 loop was stopped and the PARK file cancelled by the head at 18:00. The hand-off is E:/Omnikom Platform/head-of-operations/drafts/...","owner":"head-of-operations","layer":4,"lines":202,"loadFor":[]},
     {"path":"CLAUDE.md","title":"Omnikom Platform: Layer 0 (always loaded)","summary":"**What this is.** A self-serve platform that replaces services like Luxury Presence: it researches and scores any business's digital presence, builds a progr...","owner":"head-of-operations","layer":0,"lines":46,"loadFor":[]},
     {"path":"README.md","title":"Omnikom Platform","summary":"Self-serve platform to replace services like Luxury Presence: programmatically SEO-correct client websites (design-first, then agent-built with the programma...","owner":"head-of-operations","layer":"unplaced","lines":26,"loadFor":[]},
+    {"path":"_S3-BRIEF.md","title":"S3 slice brief — one transport + swap-on-catch (Opus 4.8) — CORE STEP ONLY","summary":"MODEL-REASON: owner order 2026-12-02 15:05 and 15:26 (relayed by HEAD-OF-OPERATIONS_Fable_2026-11-11): the OmniFrame slice-BUILD helpers run on Opus 4.8. Thi...","owner":null,"layer":"unplaced","lines":20,"loadFor":[]},
     {"path":"apps/dashboard/README.md","title":"Dashboard (step 5): the shell, sign in, Leads, and the Site screen","summary":"The client dashboard, built as plain semantic HTML on purpose (DECISIONS 21, 39): `main`, `nav`, `form`, `label`, `button`, `table`, `section`. There is no s...","owner":"platform-build","layer":"unplaced","lines":118,"loadFor":[]},
     {"path":"apps/dashboard/legal/privacy-policy.md","title":"privacy-policy","summary":"> **DRAFT - not legal advice.** Written by the site-legal skill on 2026-12-01 for [MISSING: business.legal_name - What is the legal name of the company that ...","owner":"platform-build","layer":"unplaced","lines":88,"loadFor":[]},
     {"path":"apps/dashboard/legal/questions.md","title":"Questions for the owner (Omnikom privacy and terms drafts, 2026-12-01)","summary":"Each is a visible [MISSING] or [CHECK] in the drafts; none was filled with a guess. Grouped by the topics of sops/clients/client-questions.md.","owner":"platform-build","layer":"unplaced","lines":20,"loadFor":[]},

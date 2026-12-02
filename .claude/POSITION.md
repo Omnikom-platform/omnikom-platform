@@ -187,3 +187,16 @@ Brief: E:\Omnikom Platform\head-of-operations\briefs\ADVISOR-ENGINE.md (read onc
 Head: HEAD-OF-OPERATIONS_Fable_2026-11-11 (SendMessage; 8-line reports at round ends and blockers).
 Round now: R1 Research (docs/advisor/R1-research.md), not started.
 Branch: advisor/engine (to make). Nothing built, nothing installed, nothing deployed.
+
+### 22:47 — OMNIFRAME S3 build (OMNIFRAME_code-mode, under HEAD order)
+master=0526ac82. S3 core rebased clean: tip 1fa6bfdf (parent 0526ac82); transport.test 9/9 on new base; no conflict (master touched none of net/fetchDirect/collect.mjs).
+- COMMIT bc2dfbdd: S3 core (one transport + swap-on-catch) [was uncommitted, now committed + rebased]
+- COMMIT 8116e911: step-3 collector-offline wiring. scripts/test-collector-offline.mjs (OFFLINE=socks-http-bridge,mapsList,collect-to-captures,transport; SKIP_BROWSER=bing-local,collect-import-closure, grep-able; drift guard). ci-tests.json entry added. Watched-failed both ways via PLAIN node (CI's call): GREEN exit0 pass20+2; broke transport.test->exit1 names transport.test.mjs; drift named a stray. node --test alone is vacuous (recursive ctx).
+AWAITING HEAD on scope of (a) capture-collect field checks + (b) site-none skips the index tier (sent my read 22:46). Then commit those, gitleaks, push check/seo/omniframe-s3. S4 after.
+Branch still check/omniframe/s3-transport (rename to check/seo/omniframe-s3 at push). NOT pushed yet.
+
+### 23:00 — OMNIFRAME S3 follow-ups (a) + (b) built (OMNIFRAME_code-mode, under HEAD order)
+HEAD scoped both precisely. BUILT + watched-failed, light/offline only (loop: push suites to CI).
+- (a) capture-collect step field checks — put in test-pipeline.mjs M: section (NOT test-read-bing P10: both read the real pipeline.json; the mutant harness only patches scripts/, so a pipeline.json mutation can't bite there; M: mutates the manifest object in-memory, first-class). New FACT asserts capture-collect's real contract (script, args {pewp} A,B 0 200 us..us5, needsBrowser headless, 30 min, NOT waiting, engines google/bing, dependsOn research-plan, inputs business+capture-requests, 7 output folders, evidence serp+index). The M: loop's own watched-red fired (mutate needsBrowser->"work" => red). test-pipeline --no-mutants --no-scripts: PASS 190/190 incl. both.
+- (b) site-none skips the index tier (collector side) — NEW collector/src/index-tier.mjs: indexSkipMarker(domain) returns the skip marker {type:index,skipped:'no site'} for site-none, null for a real site. collect.mjs gates the ONE indexCoverage call through it: `indexSkipMarker(d) || await safe(indexCoverage(d,...))` — site-none short-circuits, indexCoverage NEVER called; the marker lands in snap.data.browser so the output marks index skipped, no count (never 0). import-index needs /^site:\S+/ so an empty-domain capture can't be written; writeIndexCaptures already ignores the marker; absence => summarize indexedCount null, never 0. Test in collect-to-captures.test.mjs (offline, light module, not collect's patchright closure): 4 checks GREEN. Watched-fail: marker+declaredUrls:0 => "never read as 0 indexed" RED exit1; restored byte-identical, ALL GREEN.
+icm --check exit 0 (hook regenerated for index-tier.mjs). Next: gitleaks own step, commit, rename branch check/seo/omniframe-s3, push backup-gh. NOT pushed yet.

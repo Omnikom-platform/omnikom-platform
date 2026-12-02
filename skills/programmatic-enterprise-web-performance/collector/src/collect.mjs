@@ -6,6 +6,7 @@ import * as src from './sources.mjs';
 import { writeSnapshot } from './snapshot.mjs';
 import { mapsGrid, trends, social, reputation, ads, indexCoverage } from './sources-extra.mjs';
 import { discoverCompetitors } from './discover.mjs';
+import { indexSkipMarker } from './index-tier.mjs';
 
 // Staged lanes (a small DAG), not a flat fan-out:
 //   STAGE 1 RESOLVE  (network)  seeds both engines + entities      -> feeds everything
@@ -94,7 +95,9 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
     let mp = { maps: [] }; if (pewpDir) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
     snap.data.trends = bucket.trends; snap.data.social = bucket.social; snap.data.reputation = bucket.reputation; snap.data.ads = bucket.ads; snap.data.maps = mp.maps;
     // index coverage (curl-Bing site:<domain>, the engine's primary proxy when Google is walled) -> appended to browser[] for writeIndexCaptures
-    const idx = clientDomain ? await safe(indexCoverage(clientDomain, { socksPort: Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081 }), 'index') : null;
+    // site-none: no client site -> indexCoverage is NOT called (|| short-circuits past it); the tier is
+    // marked skipped (no site) in the snapshot output, never read as 0 indexed. A real site returns null here.
+    const idx = indexSkipMarker(clientDomain) || await safe(indexCoverage(clientDomain, { socksPort: Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081 }), 'index');
     if (idx) (snap.data.browser = snap.data.browser || []).push(idx);
     clog('index done');
     if (mp.note) snap.timing.mapsNote = mp.note;
