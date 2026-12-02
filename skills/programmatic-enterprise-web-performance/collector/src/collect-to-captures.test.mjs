@@ -2,9 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { writeTrendsCaptures, writeSocialCaptures, writeReputationCaptures, writeAdsCaptures, writeMapsCaptures, writeIndexCaptures } from './collect-to-captures.mjs';
 
-const SKILL = process.env.PEWP_SCRIPTS || 'E:/Omnikom Platform/code/main/skills/programmatic-enterprise-web-performance/scripts';
+const SKILL = process.env.PEWP_SCRIPTS || fileURLToPath(new URL('../../scripts/', import.meta.url));
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cap-'));
 function runImporter(mod, dirName, pewp) {
   try {
