@@ -304,24 +304,15 @@ async function scenarios(dir) {
       check("P12: read-bing.mjs has no Google address, no input, no user agent, no reload, no random wait, no environment variable and no fresh browser context", bad.length === 0, bad.join(" | "));
     }
 
-    // ------------------------------------------------------------ P10 the manifest (the real tree, not the mutated copy)
+    // ------------------------------------------------------------ P10 the manifest (the real tree): the collector replaced the per-engine capture-bing step
     {
       const lib = await import(pathToFileURL(path.join(here, "lib-pipeline.mjs")).href);
-      const man = lib.loadManifest(path.join(here, "..", "pipeline.json")).manifest, s = man.steps.find((x) => x.id === "capture-bing"), bad = [], Js = JSON.stringify;
-      if (!s) bad.push("no capture-bing step");
-      else {
-        const want = { script: "scripts/read-bing.mjs", needsBrowser: "work", heavy: false, timeoutMinutes: 45, needsAi: false, needsPerson: false, hits: "third-party:bing.com", station: "search", module: "visibility", kind: "time-sensitive", maxAgeDays: 30 };
-        for (const [k, v] of Object.entries(want)) if (s[k] !== v) bad.push(k + " = " + Js(s[k]));
-        if (Js(s.args) !== Js(["{key}", "--cwd", "{skill}"])) bad.push("args " + Js(s.args));
-        if (Js(s.dependsOn) !== Js(["research-plan"]) || Js(s.inputs) !== Js(["{pewp}/research/capture-requests.json"]) || Js(s.outputs) !== Js(["{pewp}/captures/serp/"])) bad.push("dependsOn / inputs / outputs");
-        if (Js(s.evidence) !== Js(["{pewp}/captures/serp/bing-read.json"])) bad.push("evidence " + Js(s.evidence));
-        if (Js(s.engines) !== Js(["bing"])) bad.push("engines " + Js(s.engines));
-        if (lib.isWaiting(s)) bad.push("the step still waits");
-        if (typeof s.pace !== "string" || /\d/.test(s.pace) || typeof s.brief !== "string" || /owner's Edge/.test(s.brief)) bad.push("pace / brief words: " + Js([s.pace, s.brief]));
-      }
+      const man = lib.loadManifest(path.join(here, "..", "pipeline.json")).manifest, bad = [];
+      if (man.steps.some((x) => x.id === "capture-bing")) bad.push("capture-bing is still a step; the collector (capture-collect) replaced the per-engine Bing capture");
+      if (!man.steps.some((x) => x.id === "capture-collect")) bad.push("no capture-collect step");
       const v = lib.validateManifest(man, { skillDir: path.dirname(here) });
       if (!v.ok) bad.push("validateManifest: " + v.problems.map(lib.describe).join("; "));
-      check("P10: the manifest: capture-bing is a program step (read-bing.mjs, its args, the work browser, 45 minutes, its evidence), not waiting, and validateManifest has no problem", bad.length === 0, bad.join(" | "));
+      check("P10: the manifest: the collector replaced the per-engine capture-bing step (none now), capture-collect is present, and validateManifest has no problem", bad.length === 0, bad.join(" | "));
     }
   } finally { delete process.env.OMNIKOM_STOPS_DIR; rmTmp(tmp); }
   return results;

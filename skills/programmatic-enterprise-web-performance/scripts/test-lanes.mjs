@@ -29,13 +29,9 @@ const OLD = [
   ["demand-bing", "2026-11-14T21:14:48.572Z", "2026-11-14T21:15:26.524Z"],
   ["search-console", "2026-11-14T21:15:29.772Z", "2026-11-14T21:15:30.466Z"],
   ["research-plan", "2026-11-14T21:15:35.841Z", "2026-11-14T21:15:37.037Z"],
-  ["capture-google", "2026-11-14T20:39:43.655Z", "2026-11-15T01:06:29.139Z"],
-  ["capture-bing", "2026-11-14T20:39:43.655Z", "2026-11-15T01:06:32.890Z"],
-  ["capture-index", "2026-11-14T20:39:43.655Z", "2026-11-15T01:06:36.806Z"],
+  ["capture-collect", "2026-11-14T20:39:43.655Z", "2026-11-15T01:06:36.806Z"],
   ["index-import", "2026-11-15T01:06:40.752Z", "2026-11-15T01:06:41.463Z"],
-  ["capture-autocomplete", "2026-11-14T20:39:43.655Z", "2026-11-15T01:19:39.427Z"],
   ["autocomplete-import", "2026-11-15T01:19:43.774Z", "2026-11-15T01:19:44.561Z"],
-  ["capture-trends", "2026-11-14T20:39:43.655Z", "2026-11-15T03:42:33.237Z"],
   ["trends-import", "2026-11-15T03:42:35.538Z", "2026-11-15T03:42:36.123Z"],
   ["capture-ai", "2026-11-14T20:39:43.655Z", "2026-11-15T09:31:33.067Z"],
   ["ai-import", "2026-11-15T09:31:33.637Z", "2026-11-15T09:31:33.763Z"],
@@ -51,11 +47,8 @@ const OLD = [
   ["local-grid-import", "2026-11-15T05:51:32.723Z", "2026-11-15T05:51:32.887Z"],
   ["capture-directories", "2026-11-14T20:39:43.655Z", "2026-11-15T04:21:58.385Z"],
   ["local", "2026-11-15T08:10:03.673Z", "2026-11-15T08:10:03.886Z"],
-  ["capture-reputation", "2026-11-14T20:39:43.655Z", "2026-11-15T08:12:21.460Z"],
   ["reputation-import", "2026-11-15T08:12:22.030Z", "2026-11-15T08:12:22.182Z"],
-  ["capture-social", "2026-11-14T20:39:43.655Z", "2026-11-15T03:42:25.822Z"],
   ["social-import", "2026-11-15T03:42:28.963Z", "2026-11-15T03:42:30.246Z"],
-  ["capture-ads", "2026-11-14T20:39:43.655Z", "2026-11-15T08:10:02.420Z"],
   ["ads-import", "2026-11-15T08:10:02.989Z", "2026-11-15T08:10:03.118Z"],
 ];
 const oldRecord = () => ({ runStartedAt: "2026-11-14T20:39:43.655Z", steps: OLD.map(([id, startedAt, endedAt]) => ({ id, startedAt, endedAt })) });
@@ -142,20 +135,20 @@ await t("a network failure is an error row, not a stop and not a crash", async (
   const r = await h.get("https://x"); eq([r.ok, r.status, !!r.stopped], [false, 0, false]);
 });
 
-await t("the lane table names each of the 11 capture steps as the head ruled (decision 5)", () => {
-  eq(CAPTURE_LANES, { "capture-ads": ["request", "work"], "ai-ask": ["work"], "capture-autocomplete": ["request", "work", "desktop"], "capture-bing": ["work"], "capture-directories": ["work"], "capture-google": ["desktop"], "capture-index": ["work", "desktop"], "capture-maps": ["desktop", "request"], "capture-reputation": ["work"], "capture-social": ["request", "work"], "capture-trends": ["desktop"] });
+await t("the lane table names each of the 4 capture steps the collector left (decision 5)", () => {
+  eq(CAPTURE_LANES, { "capture-collect": ["request"], "ai-ask": ["work"], "capture-directories": ["work"], "capture-maps": ["desktop", "request"] });
   eq(laneOf("capture-ai"), "work");
 });
-await t("pipeline.json: every one of the 11 capture steps carries exactly its lanes, and a manifest that drops one is invalid", async () => {
+await t("pipeline.json: every one of the 4 capture steps carries exactly its lanes, and a manifest that drops one is invalid", async () => {
   const P = await import("./lib-pipeline.mjs");
   const m = JSON.parse(fs.readFileSync(path.join(HERE, "..", "pipeline.json"), "utf8"));
   for (const [id, lanes] of Object.entries(CAPTURE_LANES)) eq(m.steps.find((s) => s.id === id)?.lane, lanes, id);
   const skillDir = path.join(HERE, "..");
   const ok = P.validateManifest(m, { skillDir, repoRoot: path.join(skillDir, "..", ".."), exists: () => true }); eq(ok.problems.filter((p) => p.rule === "lane"), []);
-  const bad = JSON.parse(JSON.stringify(m)); delete bad.steps.find((s) => s.id === "capture-ads").lane;
-  has(P.validateManifest(bad, { skillDir, repoRoot: path.join(skillDir, "..", ".."), exists: () => true }).problems.filter((p) => p.rule === "lane").map((p) => p.detail), /capture-ads/);
-  const wrong = JSON.parse(JSON.stringify(m)); wrong.steps.find((s) => s.id === "capture-google").lane = ["request"];
-  has(P.validateManifest(wrong, { skillDir, repoRoot: path.join(skillDir, "..", ".."), exists: () => true }).problems.filter((p) => p.rule === "lane").map((p) => p.detail), /capture-google/);
+  const bad = JSON.parse(JSON.stringify(m)); delete bad.steps.find((s) => s.id === "capture-directories").lane;
+  has(P.validateManifest(bad, { skillDir, repoRoot: path.join(skillDir, "..", ".."), exists: () => true }).problems.filter((p) => p.rule === "lane").map((p) => p.detail), /capture-directories/);
+  const wrong = JSON.parse(JSON.stringify(m)); wrong.steps.find((s) => s.id === "capture-collect").lane = ["work"];
+  has(P.validateManifest(wrong, { skillDir, repoRoot: path.join(skillDir, "..", ".."), exists: () => true }).problems.filter((p) => p.rule === "lane").map((p) => p.detail), /capture-collect/);
 });
 
 await t("one Google budget per address: 20 requests to www.google.com, then the rest goes to the desktop queue (no wall); the gap is 4 s +/-30%", async () => {

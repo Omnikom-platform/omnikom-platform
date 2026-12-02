@@ -5,6 +5,8 @@
 // solves a CAPTCHA; routes fail-closed through the US tunnels.
 //
 //   node scripts/capture-collect.mjs <pewpDir> [tiers=A,B] [seedLimit=0] [mapsMax=200] [exits=us,us2,us3,us4,us5]
+//   node scripts/capture-collect.mjs <pewpDir> --maps-only [mapsMax] [exits]   (the local-grid step: just the Maps grid)
+//   node scripts/capture-collect.mjs <pewpDir> --directories-only              (the citations step: directories, curl-only)
 //
 // Exit codes: 0 ok · 2 bad usage · 3 collector home/entry missing (pipeline marks BLOCKED) · else child's code.
 import { spawnSync } from 'node:child_process';
