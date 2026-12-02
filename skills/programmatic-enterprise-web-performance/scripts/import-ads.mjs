@@ -14,7 +14,7 @@ import { cli, nonEmpty, toNum, toDate, daysSince, isHttp } from "./lib-captures.
 
 const LIBRARIES = ["google-transparency", "meta-ad-library"];
 
-const def = {
+export const def = {
   module: "ads", dir: "ads", out: "ads", script: "import-ads.mjs",
   how: "the main session reads the Google Ads Transparency Center and the Meta Ad Library in the owner's browser (US, read only, 45 s apart) and saves one file per advertiser and library as <pewp>/captures/ads/<advertiser>-<library>.json in the format at the top of scripts/import-ads.mjs",
   check(j) {

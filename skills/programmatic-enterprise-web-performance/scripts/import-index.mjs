@@ -20,7 +20,7 @@ export function countFromText(t) {
   return m ? toNum(m[1].replace(/\.(?=\d{3}\b)/g, "")) : null;
 }
 
-const def = {
+export const def = {
   module: "index", dir: "index", out: "index", script: "import-index.mjs",
   how: "the main session captures index coverage in the owner's browser: site:<host> on Google and on Bing, one page at a time at least 45 s apart, and saves each as <pewp>/captures/index/<engine>.json in the format at the top of scripts/import-index.mjs",
   check(j) {

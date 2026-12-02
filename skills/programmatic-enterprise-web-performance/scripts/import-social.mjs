@@ -18,7 +18,7 @@ import { cli, nonEmpty, toNum, toDate, daysSince, isHttp } from "./lib-captures.
 
 const PLATFORMS = ["youtube", "tiktok", "instagram", "linkedin", "facebook", "x"];
 
-const def = {
+export const def = {
   module: "social", dir: "social", out: "social", script: "import-social.mjs",
   how: "the main session reads each public profile in the owner's browser (no login, 45 s apart per site; a login wall is recorded as blocked) and saves one file per profile as <pewp>/captures/social/<platform>-<handle>.json in the format at the top of scripts/import-social.mjs",
   check(j) {

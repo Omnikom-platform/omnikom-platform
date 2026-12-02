@@ -16,7 +16,7 @@ import { cli, nonEmpty, toNum, toDate, daysSince, round, isHttp } from "./lib-ca
 const PRIVATE = ["reviews", "reviewers", "reviewer", "reviewerNames", "authors", "author", "reviewText", "comments"];
 
 const sumRead = (rows, k) => { const v = rows.map((r) => r[k]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) : null; };
-const def = {
+export const def = {
   module: "reputation", dir: "reputation", out: "reputation", script: "import-reputation.mjs",
   how: "the main session reads each review site in the owner's browser (no login, 45 s apart, never a reviewer's name) and saves one file per subject and site as <pewp>/captures/reputation/<subject>-<site>.json in the format at the top of scripts/import-reputation.mjs",
   check(j) {

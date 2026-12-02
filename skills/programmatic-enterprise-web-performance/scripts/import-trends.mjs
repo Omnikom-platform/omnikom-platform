@@ -18,7 +18,7 @@ const rankOf = (table, name) => {
 };
 const table = (t) => (Array.isArray(t) ? t.map((r) => ({ name: String(r?.name ?? "").trim(), value: toNum(r?.value) })) : null);
 
-const def = {
+export const def = {
   module: "trends", dir: "trends", out: "trends", script: "import-trends.mjs",
   how: "the main session captures Google Trends in the owner's browser (past 12 months, one service per page, 45 s apart): the country's region table and the state's metro table, saved as <pewp>/captures/trends/<service>.json in the format at the top of scripts/import-trends.mjs",
   check(j) {
