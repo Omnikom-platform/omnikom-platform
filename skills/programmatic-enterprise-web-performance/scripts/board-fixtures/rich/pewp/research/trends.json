@@ -1,0 +1,40 @@
+{
+ "step": "trends",
+ "status": "ok",
+ "rows": [
+  {
+   "service": "alpha service",
+   "stateRank": 1,
+   "metroRank": 1,
+   "related": [
+    "alpha service r0",
+    "alpha service r1",
+    "alpha service r2",
+    "alpha service r3",
+    "alpha service r4",
+    "alpha service r5",
+    "alpha service r6",
+    "alpha service r7",
+    "alpha service r8",
+    "alpha service r9"
+   ]
+  },
+  {
+   "service": "beta service",
+   "stateRank": 1,
+   "metroRank": 1,
+   "related": [
+    "beta service r0",
+    "beta service r1",
+    "beta service r2",
+    "beta service r3",
+    "beta service r4",
+    "beta service r5",
+    "beta service r6",
+    "beta service r7",
+    "beta service r8",
+    "beta service r9"
+   ]
+  }
+ ]
+}

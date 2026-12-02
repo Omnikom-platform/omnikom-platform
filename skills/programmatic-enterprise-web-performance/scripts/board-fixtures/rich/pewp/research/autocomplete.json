@@ -1,0 +1,310 @@
+{
+ "step": "autocomplete",
+ "status": "ok",
+ "seeds": [
+  "alpha service",
+  "beta service"
+ ],
+ "rows": [
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a01",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a02",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a03",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a04",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a05",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a06",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a07",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a08",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a09",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a10",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a11",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a12",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a13",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a14",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a15",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a16",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a17",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a18",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a19",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a20",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a21",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a22",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a23",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a24",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a25",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a26",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a27",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a28",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a29",
+   "localized": true
+  },
+  {
+   "seed": "alpha service",
+   "suggestion": "alpha service a30",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a01",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a02",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a03",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a04",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a05",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a06",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a07",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a08",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a09",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a10",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a11",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a12",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a13",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a14",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a15",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a16",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a17",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a18",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a19",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a20",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a21",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a22",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a23",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a24",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a25",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a26",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a27",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a28",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a29",
+   "localized": true
+  },
+  {
+   "seed": "beta service",
+   "suggestion": "beta service a30",
+   "localized": true
+  }
+ ]
+}

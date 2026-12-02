@@ -1,0 +1,426 @@
+{
+ "step": "bing",
+ "status": "ok",
+ "keywords": [
+  {
+   "query": "alpha service b01",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b02",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b03",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b04",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b05",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b06",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b07",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b08",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b09",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b10",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b11",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b12",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b13",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b14",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b15",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b16",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b17",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b18",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b19",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b20",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b21",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b22",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b23",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b24",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b25",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b26",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b27",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b28",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b29",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "alpha service b30",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b01",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b02",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b03",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b04",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b05",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b06",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b07",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b08",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b09",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b10",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b11",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b12",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b13",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b14",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b15",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b16",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b17",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b18",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b19",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b20",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b21",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b22",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b23",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b24",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b25",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b26",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b27",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b28",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b29",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  },
+  {
+   "query": "beta service b30",
+   "related": true,
+   "volume": {
+    "value": null
+   }
+  }
+ ]
+}

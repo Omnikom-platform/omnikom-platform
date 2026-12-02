@@ -134,5 +134,20 @@
       "exits": { "0": "the gate passed, strict", "1": "the manifest refused, or the gate FAILED or could not judge", "2": "wrong command line", "3": "BLOCKED: no research or no page plan for the host, or no sitemap in the built site (the last line says what to run or write)" },
       "output": "the gate's lines, NOTHING TO CHECK lines for checks that had no input, then PASS|FAIL|ERROR search-gate <site>: <counts>, or one BLOCKED: <what> | unblocks: <what> line",
       "example": "omnikom site search-gate --manifest /work/demo-site/golive.site.json --built /work/demo-site/live --out /work/demo-site/evidence/search-gate"
+    },
+    "client board": {
+      "script": "skills/programmatic-enterprise-web-performance/scripts/board.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-client-board.mjs",
+      "summary": "Write the staff board of every client's data coverage as one HTML page, with its gaps first",
+      "usage": "omnikom client board [--out <file>] [--only <host part>] [--root <skill folder>] [--clients <clients folder>]",
+      "args": "none; the data is read, never written, from site-checks/<host>/.pewp and clients/<slug>/ (the floors are in client-board-contract.json)",
+      "flags": {
+        "out": { "value": true, "help": "the HTML file to write (default: site-checks/_board/board.html, git-ignored)" },
+        "only": { "value": true, "help": "one client: part of its host" },
+        "root": { "value": true, "help": "the SEO skill's folder (default: this repository's copy)" },
+        "clients": { "value": true, "help": "the clients folder (default: this repository's clients/)" }
+      },
+      "exits": { "0": "the board is written", "1": "a file could not be read or written", "2": "wrong command line" },
+      "output": "the path of the HTML file",
+      "example": "omnikom client board --only example.com"
     }
   } }

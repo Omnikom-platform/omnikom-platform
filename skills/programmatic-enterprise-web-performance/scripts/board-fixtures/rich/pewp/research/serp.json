@@ -1,0 +1,68 @@
+{
+ "step": "serp",
+ "status": "ok",
+ "counts": {
+  "captures": 2,
+  "notLocalized": 0
+ },
+ "captures": [
+  {
+   "id": "a",
+   "location": {
+    "localized": true
+   },
+   "paa": [
+    "alpha service c01",
+    "alpha service c02",
+    "alpha service c03",
+    "alpha service c04",
+    "alpha service c05",
+    "alpha service c06",
+    "alpha service c07",
+    "alpha service c08",
+    "alpha service c09",
+    "alpha service c10",
+    "alpha service c11",
+    "alpha service c12",
+    "alpha service c13",
+    "alpha service c14",
+    "alpha service c15",
+    "alpha service c16",
+    "alpha service c17",
+    "alpha service c18",
+    "alpha service c19",
+    "alpha service c20"
+   ],
+   "relatedSearches": []
+  },
+  {
+   "id": "b",
+   "location": {
+    "localized": true
+   },
+   "paa": [
+    "beta service c01",
+    "beta service c02",
+    "beta service c03",
+    "beta service c04",
+    "beta service c05",
+    "beta service c06",
+    "beta service c07",
+    "beta service c08",
+    "beta service c09",
+    "beta service c10",
+    "beta service c11",
+    "beta service c12",
+    "beta service c13",
+    "beta service c14",
+    "beta service c15",
+    "beta service c16",
+    "beta service c17",
+    "beta service c18",
+    "beta service c19",
+    "beta service c20"
+   ],
+   "relatedSearches": []
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "step": "trends",
+ "status": "ok",
+ "rows": [
+  {
+   "service": "service one",
+   "stateRank": 4,
+   "metroRank": 2
+  }
+ ]
+}

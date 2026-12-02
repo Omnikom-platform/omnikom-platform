@@ -1,0 +1,102 @@
+// board.mjs: the client board (CLIENT-BOARD). Reads clients/<slug>/ and site-checks/<host>/.pewp and writes ONE self-contained HTML:
+// an index of clients, then one profile per client: what we are not collecting, the condition, then each data family with real titles.
+// Reads only: it never writes to a .pewp or a client folder. The output goes where --out says (default: site-checks/_board/, which is git-ignored).
+// Usage: node board.mjs [--root <skill dir>] [--clients <clients dir>] [--out <file>] [--only <host part>]   Prints the HTML path.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { isMain } from "./lib-main.mjs";
+import { buildCoverage, readJson, servicesOf, demandOf, topPhrases, slug } from "./lib-board.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const num = (n) => (Number.isFinite(n) ? n.toLocaleString("en-US") : "");
+const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+const lc = (s) => String(s ?? "").toLowerCase();
+
+// The client folder of a host: the one whose profile title starts with the business name, else whose name starts the host's first label.
+export function clientFolder(clientsDir, host, name) {
+  let dirs = []; try { dirs = fs.readdirSync(clientsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return null; }
+  const title = (d) => { try { return /^#\s*(.+)/m.exec(fs.readFileSync(path.join(clientsDir, d, "profile.md"), "utf8"))?.[1] ?? ""; } catch { return ""; } };
+  const label = lc(host).split(".")[0];
+  return dirs.find((d) => name && lc(title(d)).startsWith(lc(name))) ?? dirs.find((d) => d.length > 2 && label.startsWith(lc(d)) && d !== "test") ?? null;
+}
+const builtSiteOf = (clientsDir, folder) => { const j = folder ? readJson(path.join(clientsDir, folder, "board.local.json")) : null; return j?.builtSite && fs.existsSync(j.builtSite) ? j.builtSite : null; };
+
+export function readClient({ skillDir, clientsDir, host, contract }) {
+  const pewp = path.join(skillDir, "site-checks", host, ".pewp");
+  const { business, services } = servicesOf(pewp);
+  const folder = clientFolder(clientsDir, host, business.name), siteRoot = builtSiteOf(clientsDir, folder);
+  const cov = buildCoverage({ pewp, contract, siteRoot });
+  const J = (f) => readJson(path.join(pewp, f));
+  const report = J("report.json");
+  const status = folder ? (() => { try { return /\*\*One line[^*]*\*\*\s*(.+)/.exec(fs.readFileSync(path.join(clientsDir, folder, "status.md"), "utf8"))?.[1] ?? null; } catch { return null; } })() : null;
+  const dates = ["research/seeds.json", "research/autocomplete.json", "research/serp.json", "research/trends.json", "research/ads.json"].map((f) => J(f)?.generatedAt).filter(Boolean).sort();
+  return { host, pewp, business, services, cov, report, status, siteRoot, readOn: dates.length ? dates[dates.length - 1].slice(0, 10) : null, J, folder };
+}
+
+// ---- sections: real titles and names from the files
+const table = (head, rows, cls = "") => rows.length ? "<table" + (cls ? ' class="' + cls + '"' : "") + "><thead><tr>" + head.map((h) => "<th>" + esc(h) + "</th>").join("") + "</tr></thead><tbody>" +
+  rows.map((r) => "<tr>" + r.map((c, i) => '<td data-label="' + esc(head[i]) + '">' + esc(c) + "</td>").join("") + "</tr>").join("") + "</tbody></table>" : "";
+const SECTION = {
+  demand: (c) => { const d = demandOf(c.pewp, c.services); return table(["Service", "Phrases", "Needed", "Top searcher phrases"], c.services.map((s) => [s, num(d.per[s].length), "10", topPhrases(d.per[s], 5).join("; ") || "none"])); },
+  trends: (c) => table(["Service", "State rank", "Metro rank", "Period"], (c.J("research/trends.json")?.rows ?? []).map((r) => [r.service, r.stateRank + " of " + r.statesCount, r.metroRank + " of " + r.metrosCount, r.period])),
+  serp: (c) => table(["Search", "Location read", "Top results"], (c.J("research/serp.json")?.captures ?? []).slice(0, 8).map((x) => [x.query, x.location?.localized ? "localized" : "not localized (" + (x.location?.footer ?? "?") + ")", (x.organic ?? []).slice(0, 3).map((o) => o.title).join(" | ")])),
+  bing: (c) => table(["Keyword", "Bing volume"], (c.J("research/bing.json")?.keywords ?? []).filter((k) => k.volume?.value != null).sort((a, b) => b.volume.value - a.volume.value).slice(0, 10).map((k) => [k.query, num(k.volume.value)])),
+  maps: (c) => { const base = path.join(c.pewp, "local"), dir = fs.existsSync(base) ? fs.readdirSync(base).filter((f) => /^\d{4}-/.test(f)).sort().pop() : null; const g = dir ? readJson(path.join(base, dir, "grid.json")) : null;
+    return table(["Search", "City", "Points read", "Points in the top 3"], (g?.solv ?? []).map((s) => [s.query, s.city, s.localizedPoints + " of " + s.plannedPoints, s.pointsIn3Pack])); },
+  competitors: (c) => table(["Competitor", "Site", "Closeness"], (c.J("approved/competitors.json")?.rows ?? []).slice(0, 15).map((r) => [r.name, r.domain ?? "none", r.closeness ?? ""])),
+  reviews: (c) => table(["Subject", "Sites listed", "Reviews", "Rating"], (c.J("research/reputation.json")?.summary?.subjects ?? []).map((s) => [s.subject, s.sitesListed + " of " + s.sitesChecked, s.totalReviews ?? "", s.weightedRating ?? "none"])),
+  ai: (c) => { const o = c.J("research/ai-oneshot.json"); return table(["Assistant", "Status", "Answers counted", "Business listed"], (o?.engines ?? []).map((e) => [e.engine, e.status, e.counted ?? "", e.listed ?? ""])) + (o?.instead?.length ? "<p class=\"note\">Named instead: " + esc(o.instead.slice(0, 5).map((x) => x.name + " (" + x.count + ")").join(", ")) + "</p>" : ""); },
+  ads: (c) => table(["Advertiser", "Libraries read", "Running", "Ads"], (c.J("research/ads.json")?.summary?.advertisers ?? []).slice(0, 12).map((a) => [a.advertiser, a.librariesRead?.join(", ") || "none", a.running == null ? "not known" : a.running ? "yes" : "no", a.adCount ?? ""])),
+  index: (c) => table(["Engine", "Pages counted", "Read on"], (c.J("research/index.json")?.rows ?? []).map((r) => [r.engine, r.countText ?? r.resultCount, String(r.capturedAt ?? "").slice(0, 10)])),
+  social: (c) => table(["Platform", "Profile", "Status"], (c.J("research/social.json")?.rows ?? []).map((r) => [r.platform, r.handle ?? r.profileUrl ?? "", r.status + (r.blocked ? ": " + r.blocked : "")])),
+  speed: (c) => { const d = fs.existsSync(path.join(c.pewp, "psi")) ? fs.readdirSync(path.join(c.pewp, "psi")).filter((f) => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().pop() : null; const ps = d ? readJson(path.join(c.pewp, "psi", d)) : null;
+    return table(["Page", "Device", "Score", "Main content shows (s)"], (ps?.pages ?? []).map((p) => [p.url, p.strategy, p.performance, (p.lcpMs / 1000).toFixed(1)])); },
+  authority: (c) => table(["Domain", "In the link data", "Links to competitors"], (c.J("authority.json")?.results ?? []).slice(0, 10).map((r) => [r.domain, r.inGraph === false ? "no" : "yes", r.linksToCompetitors ?? ""])),
+  "site-phrases": (c) => table(["Service", "Result"], (c.cov.rows.find((r) => r.id === "site-phrases").got.perService ?? []).map((r) => [r.s, r.none ? "no page found" : r.hit + " of 10 phrases in title, H1 or H2"])),
+};
+
+const STATE_ORDER = { "NOT COLLECTED": 0, GAP: 1, "CANNOT CHECK": 2 };
+const short = (c) => c.cov.rows.filter((r) => !["OK", "NOT BUILT"].includes(r.state));
+
+function profileHtml(c) {
+  const name = c.business.name ?? c.host, rows = c.cov.rows, gaps = short(c).sort((a, b) => STATE_ORDER[a.state] - STATE_ORDER[b.state] || a.n - b.n);
+  const ledger = gaps.map((r) => "<div class=\"row\"><div class=\"fam\">" + esc(cap(r.family)) + "<span class=\"state\">" + esc(r.state) + "</span></div><div><b>Got</b> " + esc(r.got.count == null ? "nothing. " + cap(r.detail) : r.short) + (r.got.example ? ". For example: " + esc(r.got.example) : "") + "</div><div><b>Needs</b> " + esc(r.needs) + "</div><div class=\"src\">" + esc(r.source) + "</div></div>").join("");
+  const q = c.report?.questions ?? [];
+  const cond = c.report ? "<p>" + esc(c.report.shortAnswer) + "</p><ol>" + q.map((x) => "<li><b>" + esc(x.q) + "</b> " + esc(x.status) + (x.problems?.length ? "<ul>" + x.problems.map((p) => "<li>" + esc(p) + "</li>").join("") + "</ul>" : "") + "</li>").join("") + "</ol>"
+    : "<p>No audit report has been written for this client yet.</p>" + (c.status ? "<p>" + esc(c.status) + "</p>" : "");
+  const secs = rows.map((r) => "<section class=\"fam-sec\" id=\"" + slug(c.host) + "-" + r.id + "\"><h3>" + r.n + ". " + esc(cap(r.family)) + " <span class=\"state\">" + esc(r.state) + "</span></h3><p class=\"muted\">" + esc(r.detail || "") + (r.got.example ? " Example: " + esc(r.got.example) + "." : "") + (r.note ? " Note: " + esc(r.note) + "." : "") + " Source: " + esc(r.source) + "</p>" +
+    (r.state === "NOT COLLECTED" || r.state === "NOT BUILT" ? "" : (SECTION[r.id]?.(c) ?? "")) + "</section>").join("");
+  return "<article id=\"" + slug(c.host) + "\"><p class=\"crumb\"><a href=\"#index\">Clients</a> / " + esc(name) + "</p><h1>" + esc(name) + "</h1><p class=\"meta\">" + esc(c.host) + (c.readOn ? ", data read " + esc(c.readOn) : "") + ", " + gaps.length + " of " + rows.length + " families short</p>" +
+    "<p class=\"first\">" + esc(c.cov.firstBreak) + "</p><h2>What we are not collecting</h2>" + (ledger ? "<div class=\"ledger\">" + ledger + "</div>" : "<p>Every family meets its floor.</p>") + "<h2>Condition</h2>" + cond + "<h2>Data, family by family</h2>" + secs + "</article>";
+}
+
+export function renderBoard(clients) {
+  const fams = clients[0]?.cov.rows.map((r) => r.family) ?? [];
+  const idx = "<section id=\"index\"><h1>Client profiles</h1><p class=\"meta\">Built from the files on this laptop. A floor is set in client-board-contract.json; a gap is a count under its floor, and NOT COLLECTED means there is no file.</p>" +
+    "<div class=\"ledger\">" + clients.map((c) => "<div class=\"row idx\"><div class=\"fam\"><a href=\"#" + slug(c.host) + "\">" + esc(c.business.name ?? c.host) + "</a><span class=\"muted\">" + esc(c.host) + "</span></div><div>" + short(c).length + " of " + c.cov.rows.length + " families short</div><div class=\"wide\">" + esc(c.cov.firstBreak) + "</div></div>").join("") + "</div>" +
+    "<h2>Every family, every client</h2>" + table(["Family", ...clients.map((c) => c.business.name ?? c.host)], fams.map((f, i) => [cap(f), ...clients.map((c) => c.cov.rows[i].state)])) + "</section>";
+  const css = ":root{--ink:#111;--ink2:#444;--mute:#6b6b6b;--line:#d9d9d9;--band:#f5f5f3;--accent:#0b5cab}*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,'Segoe UI',sans-serif;color:var(--ink);background:#fff}" +
+    "main{max-width:1080px;margin:0 auto;padding:32px 24px 64px}h1{font-size:28px;line-height:1.2;margin:0 0 8px;font-weight:600}h2{font-size:20px;margin:48px 0 16px;font-weight:600}h3{font-size:16px;margin:32px 0 8px;font-weight:600}" +
+    "article,#index{padding-top:16px;margin-bottom:64px;border-top:1px solid var(--line)}#index{border-top:0}a{color:var(--accent)}.crumb,.meta,.muted,.src,.note{overflow-wrap:anywhere;font-size:14px;color:var(--mute);margin:0 0 8px}.meta{color:var(--ink2);margin-bottom:16px}.first{margin:16px 0;padding-left:16px;border-left:4px solid var(--accent);color:var(--ink)}" +
+    ".ledger .row{display:grid;grid-template-columns:200px 1.4fr 1fr 160px;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}.ledger .row.idx{grid-template-columns:240px 200px 1fr}.fam{font-weight:600;display:flex;flex-direction:column}.state{font-size:14px;font-weight:600;color:var(--ink2)}.fam .muted{font-weight:400}" +
+    "table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 16px}th{text-align:left;font-weight:600;color:var(--ink2);border-bottom:1px solid var(--ink);padding:8px 16px 8px 0}td{padding:8px 16px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}" +
+    "@media(max-width:700px){main{padding:24px 16px 48px}.ledger .row,.ledger .row.idx{grid-template-columns:1fr;gap:8px}thead{display:none}tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)}td{display:block;border:0;padding:4px 0}td:before{content:attr(data-label) ': ';color:var(--mute)}td:first-child{font-weight:600;padding-top:0}td:first-child:before{content:none}}";
+  return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Client board</title><style>" + css + "</style></head><body><main>" + idx + clients.map(profileHtml).join("") + "</main></body></html>\n";
+}
+
+export function buildBoard({ skillDir = path.resolve(here, ".."), clientsDir = path.resolve(skillDir, "..", "..", "clients"), only = null, contract = readJson(path.join(here, "client-board-contract.json")) } = {}) {
+  const sc = path.join(skillDir, "site-checks");
+  const hosts = fs.readdirSync(sc, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(sc, d.name, ".pewp")) && (!only || d.name.includes(only))).map((d) => d.name).sort();
+  return renderBoard(hosts.map((host) => readClient({ skillDir, clientsDir, host, contract })));
+}
+
+if (isMain(import.meta.url)) {
+  const A = process.argv.slice(2), opt = (k) => (A.includes(k) ? A[A.indexOf(k) + 1] : null);
+  const skillDir = path.resolve(opt("--root") ?? path.resolve(here, ".."));
+  const out = path.resolve(opt("--out") ?? path.join(skillDir, "site-checks", "_board", "board.html"));
+  const html = buildBoard({ skillDir, clientsDir: opt("--clients") ? path.resolve(opt("--clients")) : undefined, only: opt("--only") });
+  fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, html);
+  console.log(out);
+}

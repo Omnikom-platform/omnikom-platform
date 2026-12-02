@@ -1,0 +1,544 @@
+{
+ "step": "autocomplete",
+ "status": "ok",
+ "seeds": [
+  "service one in town 01",
+  "service one in town 02",
+  "service one in town 03",
+  "service one in town 04",
+  "service one in town 05",
+  "service one in town 06",
+  "service one in town 07",
+  "service one in town 08",
+  "service one in town 09",
+  "service one in town 10",
+  "service one in town 11"
+ ],
+ "rows": [
+  {
+   "seed": "service one in town 01",
+   "suggestion": "service one in town 01 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 01",
+   "suggestion": "service one in town 01 q0",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 01",
+   "suggestion": "service one in town 01 q0",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 01",
+   "suggestion": "service one in town 01 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 01",
+   "suggestion": "service one in town 01 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 01",
+   "suggestion": "service one in town 01 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 01",
+   "suggestion": "service one in town 01 q6",
+   "position": 7,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 02",
+   "suggestion": "service one in town 02 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 02",
+   "suggestion": "service one in town 02 q1",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 02",
+   "suggestion": "service one in town 02 q2",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 02",
+   "suggestion": "service one in town 02 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 02",
+   "suggestion": "service one in town 02 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 02",
+   "suggestion": "service one in town 02 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 02",
+   "suggestion": "service one in town 02 q6",
+   "position": 7,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 03",
+   "suggestion": "service one in town 03 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 03",
+   "suggestion": "service one in town 03 q1",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 03",
+   "suggestion": "service one in town 03 q2",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 03",
+   "suggestion": "service one in town 03 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 03",
+   "suggestion": "service one in town 03 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 03",
+   "suggestion": "service one in town 03 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 03",
+   "suggestion": "service one in town 03 q6",
+   "position": 7,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 04",
+   "suggestion": "service one in town 04 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 04",
+   "suggestion": "service one in town 04 q1",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 04",
+   "suggestion": "service one in town 04 q2",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 04",
+   "suggestion": "service one in town 04 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 04",
+   "suggestion": "service one in town 04 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 04",
+   "suggestion": "service one in town 04 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 04",
+   "suggestion": "service one in town 04 q6",
+   "position": 7,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 05",
+   "suggestion": "service one in town 05 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 05",
+   "suggestion": "service one in town 05 q1",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 05",
+   "suggestion": "service one in town 05 q2",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 05",
+   "suggestion": "service one in town 05 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 05",
+   "suggestion": "service one in town 05 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 05",
+   "suggestion": "service one in town 05 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 05",
+   "suggestion": "service one in town 05 q6",
+   "position": 7,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 06",
+   "suggestion": "service one in town 06 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 06",
+   "suggestion": "service one in town 06 q1",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 06",
+   "suggestion": "service one in town 06 q2",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 06",
+   "suggestion": "service one in town 06 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 06",
+   "suggestion": "service one in town 06 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 06",
+   "suggestion": "service one in town 06 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 06",
+   "suggestion": "service one in town 06 q6",
+   "position": 7,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 07",
+   "suggestion": "service one in town 07 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 07",
+   "suggestion": "service one in town 07 q1",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 07",
+   "suggestion": "service one in town 07 q2",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 07",
+   "suggestion": "service one in town 07 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 07",
+   "suggestion": "service one in town 07 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 07",
+   "suggestion": "service one in town 07 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 07",
+   "suggestion": "service one in town 07 q6",
+   "position": 7,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 08",
+   "suggestion": "service one in town 08 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 08",
+   "suggestion": "service one in town 08 q1",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 08",
+   "suggestion": "service one in town 08 q2",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 08",
+   "suggestion": "service one in town 08 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 08",
+   "suggestion": "service one in town 08 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 08",
+   "suggestion": "service one in town 08 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 08",
+   "suggestion": "service one in town 08 q6",
+   "position": 7,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 09",
+   "suggestion": "service one in town 09 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 09",
+   "suggestion": "service one in town 09 q1",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 09",
+   "suggestion": "service one in town 09 q2",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 09",
+   "suggestion": "service one in town 09 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 09",
+   "suggestion": "service one in town 09 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 09",
+   "suggestion": "service one in town 09 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 09",
+   "suggestion": "service one in town 09 q6",
+   "position": 7,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 10",
+   "suggestion": "service one in town 10 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 10",
+   "suggestion": "service one in town 10 q1",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 10",
+   "suggestion": "service one in town 10 q2",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 10",
+   "suggestion": "service one in town 10 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 10",
+   "suggestion": "service one in town 10 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 10",
+   "suggestion": "service one in town 10 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 11",
+   "suggestion": "service one in town 11 q0",
+   "position": 1,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 11",
+   "suggestion": "service one in town 11 q1",
+   "position": 2,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 11",
+   "suggestion": "service one in town 11 q2",
+   "position": 3,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 11",
+   "suggestion": "service one in town 11 q3",
+   "position": 4,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 11",
+   "suggestion": "service one in town 11 q4",
+   "position": 5,
+   "engine": "google",
+   "localized": false
+  },
+  {
+   "seed": "service one in town 11",
+   "suggestion": "service one in town 11 q5",
+   "position": 6,
+   "engine": "google",
+   "localized": false
+  }
+ ]
+}

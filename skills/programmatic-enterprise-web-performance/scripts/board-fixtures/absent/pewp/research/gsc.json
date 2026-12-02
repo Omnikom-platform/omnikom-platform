@@ -1,0 +1,5 @@
+{
+ "step": "gsc",
+ "status": "blocked",
+ "blocked": "the token has expired and has no refresh"
+}

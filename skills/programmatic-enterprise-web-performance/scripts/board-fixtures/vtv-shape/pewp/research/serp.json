@@ -1,0 +1,147 @@
+{
+ "step": "serp",
+ "status": "ok",
+ "counts": {
+  "files": 15,
+  "captures": 15,
+  "notLocalized": 15,
+  "blocked": 0
+ },
+ "captures": [
+  {
+   "id": "c0",
+   "query": "service one 0",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c1",
+   "query": "service one 1",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c2",
+   "query": "service one 2",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c3",
+   "query": "service one 3",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c4",
+   "query": "service one 4",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c5",
+   "query": "service one 5",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c6",
+   "query": "service one 6",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c7",
+   "query": "service one 7",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c8",
+   "query": "service one 8",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c9",
+   "query": "service one 9",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c10",
+   "query": "service one 10",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c11",
+   "query": "service one 11",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c12",
+   "query": "service one 12",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c13",
+   "query": "service one 13",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  },
+  {
+   "id": "c14",
+   "query": "service one 14",
+   "location": {
+    "localized": false
+   },
+   "paa": [],
+   "relatedSearches": []
+  }
+ ]
+}

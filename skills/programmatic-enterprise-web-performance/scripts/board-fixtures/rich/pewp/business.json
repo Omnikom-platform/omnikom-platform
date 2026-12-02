@@ -1,0 +1,8 @@
+{
+ "name": "Fixture Co Three",
+ "domain": "fixture-three.example",
+ "vocabulary": [
+  "alpha service",
+  "beta service"
+ ]
+}

@@ -1,0 +1,834 @@
+{
+ "step": "seeds",
+ "status": "ok",
+ "queries": [
+  {
+   "query": "service one in town 0",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 1",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 2",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 3",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 4",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 5",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 6",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 7",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 8",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 9",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 10",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 11",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 12",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 13",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 14",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 15",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 16",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 17",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 18",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 19",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 20",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 21",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 22",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 23",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 24",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 25",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 26",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 27",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 28",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 29",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 30",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 31",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 32",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 33",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 34",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 35",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 36",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 37",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 38",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 39",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 40",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 41",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 42",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 43",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 44",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 45",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 46",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 47",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 48",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 49",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 50",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 51",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 52",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 53",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 54",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 55",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 56",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 57",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 58",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 59",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 60",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 61",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 62",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 63",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 64",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 65",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 66",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 67",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 68",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 69",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 70",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 71",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 72",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 73",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 74",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 75",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 76",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 77",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 78",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 79",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 80",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 81",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 82",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 83",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 84",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 85",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 86",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 87",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 88",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 89",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 90",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 91",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 92",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 93",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 94",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 95",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 96",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 97",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 98",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 99",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 100",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 101",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 102",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 103",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 104",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 105",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 106",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 107",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 108",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 109",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 110",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 111",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 112",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 113",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 114",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 115",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 116",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 117",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 118",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 119",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 120",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 121",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 122",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 123",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 124",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 125",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 126",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 127",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 128",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 129",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 130",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 131",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 132",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 133",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 134",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 135",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 136",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  },
+  {
+   "query": "service one in town 137",
+   "source": "template: service x place x pattern",
+   "from": "definition vocabulary",
+   "location": null
+  }
+ ]
+}

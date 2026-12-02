@@ -1,0 +1,193 @@
+{
+ "formatVersion": 1,
+ "note": "The coverage contract. A floor is changed here and nowhere else. Approved by the head 2026-12-02 21:10 (rows 1-13 as written, row 14 added). Row 5 reads 'maps', row 14 'site-phrases'. The board reads status first: a file with status blocked is NOT COLLECTED with its own text.",
+ "rows": [
+  {
+   "n": 1,
+   "id": "demand",
+   "family": "demand phrases",
+   "files": [
+    "research/autocomplete.json",
+    "research/bing.json",
+    "research/serp.json",
+    "research/gsc.json"
+   ],
+   "count": "distinct phrases a searcher typed, per source kind (autocomplete suggestions, Bing related keywords, results-page questions and related searches, Search Console queries); seeds.json templates never count. A phrase belongs to a service by where it came from first: the seed it was asked for (autocomplete seed, Bing relatedTo, the results page's query); only a phrase whose source gives no seed that names a service is tied by words (all of the service name's words appear in it, first 4 letters)",
+   "floor": "at least 150 distinct, at least 3 source kinds, every approved service at least 10",
+   "reason": "Owner M385: pages and titles are written from the phrases people use; a template only echoes our own words",
+   "thresholds": {
+    "distinct": 150,
+    "kinds": 3,
+    "perService": 10
+   }
+  },
+  {
+   "n": 2,
+   "id": "trends",
+   "family": "trends",
+   "files": [
+    "research/trends.json"
+   ],
+   "count": "rows with a region rank per approved service; related or rising queries per row (a file with no such field counts 0)",
+   "floor": "every approved service has a region row and at least 10 related or rising queries",
+   "reason": "Trends must add phrases and seasons, not one word",
+   "thresholds": {
+    "perService": 10
+   }
+  },
+  {
+   "n": 3,
+   "id": "serp",
+   "family": "Google organic",
+   "files": [
+    "research/serp.json"
+   ],
+   "count": "captures; captures whose location.localized is false",
+   "floor": "a localized results page for every service in the main city and each service-area city up to 20 per run; 0 not localized",
+   "reason": "A ranking read from another city says nothing about the market"
+  },
+  {
+   "n": 4,
+   "id": "bing",
+   "family": "Bing",
+   "files": [
+    "research/bing.json",
+    "research/index.json"
+   ],
+   "count": "keywords with a volume; seeds skipped by the call budget; the Bing site: count",
+   "floor": "a keyword number for every seed and a Bing site: count",
+   "reason": "Bing is the one free source of search counts"
+  },
+  {
+   "n": 5,
+   "id": "maps",
+   "family": "Maps / local pack",
+   "files": [
+    "local/*/grid.json",
+    "local/*/pack.json",
+    "local/*/reviews.json",
+    "local/*/summary.json"
+   ],
+   "count": "grid captures localized against planned captures; cities covered against service-area cities; pack part status",
+   "floor": "the local pack for each service at each service-area city centre and a 3x3 grid on the main city",
+   "reason": "Local buyers choose from the map"
+  },
+  {
+   "n": 6,
+   "id": "competitors",
+   "family": "local competitors",
+   "files": [
+    "approved/competitors.json",
+    "research/competitors.json"
+   ],
+   "count": "approved rows with a domain or a profile",
+   "floor": "at least 5 named local competitors, each with a site or a Business Profile",
+   "thresholds": {
+    "atLeast": 5
+   },
+   "reason": "A gap is only real against named rivals"
+  },
+  {
+   "n": 7,
+   "id": "reviews",
+   "family": "reviews",
+   "files": [
+    "research/reputation.json",
+    "local/*/reviews.json"
+   ],
+   "count": "subjects with a rating and a count; sites where the client is listed",
+   "floor": "rating and count for the client and the top 5 competitors, on Google and at least 1 other site",
+   "thresholds": {
+    "subjects": 6
+   },
+   "reason": "Reviews decide the map pack and the call"
+  },
+  {
+   "n": 8,
+   "id": "ai",
+   "family": "AI answers",
+   "files": [
+    "research/ai-oneshot.json",
+    "research/ai-answers.json"
+   ],
+   "count": "engines whose replies are read; answers counted",
+   "floor": "both locked texts asked on ChatGPT and Gemini, replies saved and counted (owner M380)",
+   "reason": "Named by AI is one of the six report questions"
+  },
+  {
+   "n": 9,
+   "id": "ads",
+   "family": "ads",
+   "files": [
+    "research/ads.json"
+   ],
+   "count": "advertisers whose library was read",
+   "floor": "Google Ads Transparency and Meta Ad Library for the client and the top 5 competitors",
+   "thresholds": {
+    "others": 5
+   },
+   "reason": "Who pays to be seen is part of the market picture"
+  },
+  {
+   "n": 10,
+   "id": "index",
+   "family": "index",
+   "files": [
+    "research/index.json"
+   ],
+   "count": "engines with a site: count; services with an indexed page",
+   "floor": "a Google and a Bing site: count and every service checked for an indexed page",
+   "reason": "A page that is not indexed does not exist to a buyer"
+  },
+  {
+   "n": 11,
+   "id": "social",
+   "family": "social",
+   "files": [
+    "research/social.json"
+   ],
+   "count": "profiles read; profiles blocked",
+   "floor": "every profile linked from the site read, 0 blocked",
+   "reason": "Activity and links are part of the condition"
+  },
+  {
+   "n": 12,
+   "id": "speed",
+   "family": "speed / CrUX",
+   "files": [
+    "psi/*.json",
+    "crux/*.json"
+   ],
+   "count": "pages with a PageSpeed median of 3 on phone and desktop; CrUX rows (no data counts as collected)",
+   "floor": "PageSpeed phone and desktop (median of 3) and CrUX for the page or origin",
+   "reason": "Speed is a ranking and a lead factor"
+  },
+  {
+   "n": 13,
+   "id": "authority",
+   "family": "authority",
+   "files": [
+    "authority.json"
+   ],
+   "count": "domains found in the link graph with anchors, client and competitors",
+   "floor": "referring domains for the client and every approved competitor, with anchors",
+   "reason": "Links are what a new page lacks most"
+  },
+  {
+   "n": 14,
+   "id": "site-phrases",
+   "family": "phrases on the site",
+   "files": [
+    "<siteRoot>/**/index.html",
+    "research/autocomplete.json (the demand family)"
+   ],
+   "count": "per approved service: of its top 10 searcher phrases, how many appear in the title, H1 or H2 of that service page; siteRoot from clients/<slug>/board.local.json (git-ignored); none = NOT BUILT; demand below floor = cannot check: demand below floor (names row demand)",
+   "floor": "at least 3 of 10 per approved service",
+   "reason": "The end-to-end hole the owner saw: the built site lacks the phrases people use",
+   "thresholds": {
+    "top": 10,
+    "atLeast": 3
+   }
+  }
+ ]
+}

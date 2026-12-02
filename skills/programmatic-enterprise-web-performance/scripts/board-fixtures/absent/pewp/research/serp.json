@@ -1,0 +1,17 @@
+{
+ "step": "serp",
+ "status": "ok",
+ "counts": {
+  "captures": 3,
+  "notLocalized": 0,
+  "blocked": 0
+ },
+ "captures": [
+  {
+   "id": "c1",
+   "location": {
+    "localized": true
+   }
+  }
+ ]
+}

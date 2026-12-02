@@ -1,0 +1,12 @@
+{
+ "name": "Fixture Co One",
+ "domain": "fixture-one.example",
+ "vocabulary": [
+  "service one",
+  "service two",
+  "service three",
+  "service four",
+  "service five",
+  "service six"
+ ]
+}
