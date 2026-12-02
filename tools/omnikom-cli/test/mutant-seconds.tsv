@@ -1,0 +1,629 @@
+# Seconds one CLI mutant took in CI (run 46875354569, shards 1, 2, 4 and 5; the lost shards 3 and 6 are priced at the default in mutate-run.mjs).
+# Name, a tab, seconds. Read by test/mutate-run.mjs: it prices every share of the split, and the slowest must stay under the target. Regenerate from the log of a green run (the gap between two 'caught' lines); a mutant not listed costs the default.
+DB_URL variables are not treated as secret by name	5.9
+render skips the redaction	0
+status opens a writable connection	0.4
+seed test: logins of the earlier seed are not repaired	3.3
+a fixture outside the folder needs no --real	2.4
+BLOCKED exits 1	0.2
+lead send --retry sends only once	0.4
+the signature is not the endpoint's	2.8
+person token: staff stay at aal1	3.8
+staff act without MFA	2.4
+a runner can send a website lead	4.3
+privacy11b: list names a column that does not exist	11.5
+status ignores a changed migration	1.5
+job get runs without the person's claims	2.9
+people: the key registry is not checked for owners	4.1
+verify exits 0 whatever failed	12.3
+key mint counts registry rows instead of taking the highest number (the old formula back)	17.1
+verify does not check the consent_ledger count of an accepted lead	1.9
+key mint hides a Vault name collision (the name is silently changed when --n is given)	2.7
+audit: the printed lines skip the redaction	1.8
+audit and gate: any --target value is accepted (a database environment name reaches the engine) [small-fixes]	1.6
+audit: an empty --only is accepted	2.6
+audit: a crash exits 1 (reads like a FAIL)	1.8
+audit and gate: a built folder with no --target is given a default target [4c-flip]	1.8
+tools ensure: a url that changes when parsed (dot segments) is accepted	2.7
+tools ensure: a raw tool (the asset is the executable) is still run through tar	1.7
+tools ensure: the cause of a failed fetch is not printed	1.8
+ci: the Dependency scan steps are not mapped	6.1
+ci: .tools/bin is dropped from the child's PATH	1.5
+ci: shell syntax in a run line is accepted	2.3
+ci: a download step does not run tools ensure	6
+ci: a tool missing from .tools/bin is run anyway	1.5
+ci: text mode prints the JSON object	1.9
+impact: the named literal copies are ignored	6.5
+impact: a // comment is scanned as code	1.4
+impact: --staged is not a switch	1.7
+ghrun: a failed gh call is read as no run, not Blocked	8.8
+hooks: the fast-forward check is off	3
+hooks: a foreign pre-push hook is overwritten	1.8
+land: a red verdict is pushed	9.8
+land: a department prefix need not end at a '-'	3.6
+land lock: the stale bound is off (a fresh lock gets broken)	9
+cluster guard: the sweep also stops a live owner's cluster	26.7
+cluster sweep: the error code is not reported	3.5
+cluster port: the old ephemeral-range ports (57000+) are back	10.5
+cluster port: 9 tries instead of 5	29.2
+cluster port: the walk says the wrong next port [held-port]	1.4
+ci-heavy: the child exit code is ignored	11.8
+ci: --commit is ignored (the index tree is used)	13.7
+impact: the GATES table is not read	11.7
+ci-heavy: prose is not suite-only [ci-runners]	4
+seed test: a ref:<id> in a row is left unresolved [seed-site]	1.7
+ci-functions: the shard is not handed on [ci-runners]	0.7
+test walls: the @test emails are left unmapped [seed-site]	5.9
+test walls: the before/after fingerprint comparison is always equal [seed-site]	4.3
+seed test: with no site the earlier content is not seeded [seed-site]	3.2
+production guard: audit and gate are refused on production again [small-fixes]	6.2
+ghrun billing line: a job whose step list is unknown counts as no step [small-fixes]	2.7
+land local move: the merge runs in this checkout, not where master is checked out (work order 04) [small-fixes]	5.9
+land release: the lock delete is never tried again after a network failure [small-fixes]	22.5
+journey J3: the runner ignores the dashboard test result (a broken publish stays green)	14.1
+journey: the zero-tests guard is removed	5.3
+journey: production allows the test command	1.4
+journey J4: the screenshot is printed without being written (browser reports success, writes nothing)	25.5
+journey J6/J7: a pass with no lead at all (lead send stored nothing)	12.8
+journey J7: the CSV header is not compared to the contract [crm-journey]	2
+journey csv: blank lines are kept as rows [crm-journey]	25.4
+journey J6/J7/J8: the lead from lead send does not remember its answers [crm-journey]	14.1
+journey J8: more than 2 edited events pass [crm-journey]	2.6
+journey J9: the range filter need not keep the lead [crm-journey]	24.8
+journey J9: 9 and 10 are not compared over the two leads of the run [crm-journey]	11.3
+journey J10: the answer of the bulk status (changed 1) is not checked [crm-journey]	3.2
+journey J10: the lead need not still exist after the refused delete [crm-journey]	28
+journey J10: bulk acts as another person than owner-a [crm-journey]	11.4
+journey seam sendLead: the lead send fixture carries no industry answers [crm-journey]	2
+seed workspace: the resolved contract is built without the ordered leadColumns [crm-journey]	4
+journey clean-up: it deletes without the confirm flag [crm-journey]	24.7
+journey J11: add-lead need not refuse a bad typed answer [crm-io]	13.8
+journey J11: the duplicate need not be skipped [crm-io]	4.1
+journey J12: the owner test (J12a) is not run [journey-crm]	25.1
+journey J12: the owner test's title no longer matches flows.spec.ts [journey-crm]	11.5
+journey J12 marker lead: the lead for the shots is never made [journey-crm]	5.5
+journey J12 shots: the marker lead is not looked for on the list [journey-crm]	25.5
+journey J13: the script is not run at all [journey-settings]	10.3
+journey J13: a script that ran 0 checks passes [journey-settings]	5.8
+journey J13: it runs after J1 failed [journey-settings]	25.7
+journey J14: a script that ran 0 checks passes [journey-audit]	8.5
+journey J14: no job id is not BLOCKED, the script runs anyway [journey-audit]	4.3
+journey J3 keeps the id of a job that did not end done [journey-audit]	27.7
+mutant runner: --bail stops at the first check, FAIL or not [mw]	0.2
+journey browser start: the poll loop is a single check (gives up after the first look) [mw]	7.4
+journey J6 inbox: the old-address check no longer sees the address in a URL [mw]	4.6
+mutant runner: the sweep removes a copy with no owner marker [mw]	92.6
+with-env: a fraction of a minute is refused	47
+land retry: the retry helper retries a failure that is not the network [land-retry]	55.1
+with-env: the timeout line gives the limit in milliseconds	11.7
+land retry: the read of master is not retried [land-retry]	27.1
+land retry: ci unknown is printed on every poll [land-retry]	11.2
+land lock after ci: a red ci takes the lock [land-lock]	5.2
+with-env: the child is not in its own process group (POSIX only: caught on Linux CI)	8.4
+land lock after ci: a rerun takes over a lock of its own branch and commit but keeps no lease on it [land-lock]	28.1
+ci-heavy: a skipped shard is silent [ci-shards]	16.6
+shard: mutate.mjs ignores --shard (every shard runs every mutant) [ci-shards]	42.4
+functions shard: the unscoped mutants are not dealt on their own (one index over the whole list) [functions-shards]	46
+functions shard: the sharded run does not say which shard it is [functions-shards]	43.4
+ci-team-kit: a failing hook test is passed on as 0 [team-kit-ci]	3.7
+browser: the seed says the OS password is blank [browser-seed]	40
+ci-team-kit: a change to the job's own files is not counted [team-kit-ci]	2.9
+seo run --only: a step not selected and not in the log is made up and written into the log [notsel]	97.8
+seo modes: --fresh is reported as RESUME [seo-run]	49.7
+seo rulings: the runner does not read rulings.json, a ruled source holds its dependents back [seo-run]	45.1
+seo rulings: the last line of seo status ignores the rulings [seo-run]	55.9
+seo modes: --fresh lists nothing it discards [seo-run]	50.8
+seo status runs the steps [seo-run]	4.4
+seo rule: a REFUSED ruling still writes the rulings file [seo-run]	95.9
+seo ledger/proof-gates: the folder is passed as written, not absolute [seo-run]	45
+seo ledger/proof-gates: the output is not redacted [seo-run]	43.1
+seo ledger/proof-gates: a missing script is not BLOCKED [seo-run]	58.1
+seo lock wait: a heavy step that runs past its limit is not stopped (no limit) [seo-lock-wait]	100.5
+seo sheet age: an input that no step writes and no table entry covers passes [seo-sheet-age]	21.8
+seo sheet age: the fixture guard (updatedAt) takes a sheet 1 ms older than the log as stale [seo-sheet-age]	45
+seo run: a process that survives the kill is not named [seo-run]	43.9
+seo run: a missing input file does not stop the step [seo-run]	31
+seo run: two steps that hit the same host run at once [seo-run]	58.4
+seo run: a script's output is not redacted [seo-run]	61
+seo resume: no run log is accepted [seo-run]	41.8
+seo run: a PARTIAL step turns the exit code to 1 [partial]	12.7
+seo key: a slug takes over the folder of a site run [nosite-key]	90.7
+seo skip: adoption beats the rule [nosite-skip]	48
+seo status: finished is always yes [nosite-skip]	44.8
+seo status: every BLOCKED line counts as outside [nosite-skip]	50.8
+[toolkit] fetch: no gap between two requests to one host	42
+[toolkit] fetch: a request has no time limit	34.5
+[wrap] a 4 with no SKIPPED: line comes back 0	7.1
+[toolkit] machine: a missing key is not refused	40.8
+[wrap] the production guard runs after the script has started	6.9
+[lockmsg] browser: the waiting line leaves out the holder's start time	30.8
+[truth] truth is not a registered command	0.2
+[truth] a name read in a workflow is checked against the env file	0.3
+[truth] a computed read is not counted	0.3
+[truth] a book name no code mentions passes	3.1
+[truth] a failed secret list reads as empty	5
+[truth] a migration unknown to the tree passes	5
+[truth] fresh work is drift	5.2
+[truth] a family's lines go to another indicator	0.8
+[session-check] the head's window is not 600000	125.6
+[usage] a stale reading counts	42.1
+[skill-check] a main checkout behind backup-gh/master passes	47.8
+[engine] seo: a rule list is written in a CLI file (the skill's engine is not the only one)	42.8
+[session] a lane without an area starts	96.5
+[walls-foreign] untied again: T13 sent message, the foreign row first	9.4
+[walls-foreign] untied again: T21 who	9.8
+[walls-foreign] untied again: T23 ledger rows	10.4
+[adopt] seo run: the row does not say why	18.3
+[session] max effort is taken	4.2
+[tunnels] off keeps the recorded keepers	154.2
+[tunnels] the logon task runs another folder's CLI than the one called	42.1
+[tunnels] a logon task that failed gives no reason	42.3
+production apply does not pass --url-env PROD_DB_URL	0.3
+key list shows the whole hash	5
+--real prints no warning	0.3
+seed test: nobody is not seeded	0.1
+a missing target variable is not BLOCKED	3.8
+a site signs with the runner header	1.4
+person token: the admin key is not required	3.7
+a flag without a value is accepted	5.3
+verify does not check that a retry stored one row	2
+privacy11b: staff act with no window	3.6
+lead list runs without the person's claims	6.8
+people: the test leads are left behind	3.5
+content save skips the validator	0.6
+key mint registers the key without its site	7.3
+verify does not check B's key	7.5
+key mint ignores the env file's record line when computing n	12.1
+verify does not check that a retry adds no consent_ledger row	2.7
+gate: the FAIL lines are not collected	2.2
+key mint reads the Vault even when there is none (a database without the Vault)	2.6
+audit and gate: --expect is accepted (a FAIL can be told to match)	0.6
+audit: the engine's refusal (unknown rule id) is a crash, not usage	2
+audit: a crash exits 0	2.7
+tools ensure: the sha256 comparison is always true	0.6
+tools ensure: a missing published date is accepted	2
+tools ensure: a raw tool is copied without the size and sha256 check	2.7
+tools ensure: an HTTP 404 is retried	0.6
+ci: the osv-scanner download step is not mapped	5.4
+ci: the shellcheck flag is dropped	2.5
+ci: a step key the runner does not model is ignored	0.6
+tools and ci: the result shows a target	5
+ci: a download step's url and sha256 need not equal the manifest's	0.2
+ci: the text lines skip the redaction	2.7
+impact: text mode prints the JSON object	0.1
+impact: the secret scan job is printed as a gate	5.8
+impact: a registry entry names a file that does not exist	1
+ghrun: a cancelled run counts	3.5
+hooks: a remote master this clone does not have is not refused	7.1
+hooks: uninstall removes a foreign hook	0.5
+land: the fast-forward check is off [small-fixes]	6.6
+land: the push is forced	6.7
+land lock: the stale bound is 89 minutes	8.4
+cluster guard: a planted marker can aim the sweep at any folder	13.9
+cluster sweep: startCluster's sweep ignores the folder remover	5.5
+cluster port: the server listens on localhost again (half bound on ::1)	8.6
+cluster port: the marker keeps the first port after a walk	14
+cluster diag: a failed create database names no cluster	7.5
+ci-heavy: a file the cli job reads through impact is not counted	6.3
+ci: --staged runs on the working tree, not the checkout	11.1
+ci-functions: a needed change skips the shard [ci-runners]	5.8
+impact: new URL(..., import.meta.url) is not a read	3.4
+seed test: the repair path is dropped (a changed row is never re-versioned) [seed-site]	1
+status: the function role is always present [seed-site]	0.5
+test walls: the test- slugs are left unmapped [seed-site]	4.3
+land local move: the dirty-path check is skipped [small-fixes]	8.2
+land local move: update-ref has no lease [small-fixes]	6.6
+ghrun billing line: the annotation message is not cut to 200 characters [small-fixes]	3.3
+land lock wait: it never polls (refuses at once with the default) [small-fixes]	15.6
+land release: a lease refusal is tried again too [small-fixes]	6.7
+journey J3: a present spec file whose title is missing passes the title check	28.4
+journey: a report that ran another test as well still passes	6.7
+functions shard: a shard job that calls mutate.mjs itself is accepted [ci-runners]	0.8
+journey J5: a stored lead row is not required	22.8
+journey J7: the lead send fallback is made without checking the alert list	8.5
+journey J2: a login that reads another workspace still passes	0.3
+journey J7: the expected header has no industry columns (the old fixed shape) [crm-journey]	22.8
+journey answers: a number is not kept inside the contract's range [crm-journey]	8.8
+journey J8/J10: two leads for the marker are taken for one [crm-journey]	25.3
+journey J5: a radio is filled like a text box instead of ticked [crm-journey]	4.1
+journey J9: the range filter need not exclude a lead outside it [crm-journey]	3.6
+journey J9: a second lead that add-lead did not store counts as stored [crm-journey]	23.8
+journey J10: the bulk status is not read back [crm-journey]	3.8
+journey J10: the confirmed delete is sent without the confirm flag [crm-journey]	4.5
+seed test: the resolved contract drops the ordered leadColumns (the CRM columns lose form order after every seed test) [crm-journey]	0.4
+seed workspace: the dry run lists no lead columns [crm-journey]	5
+journey CRM: the list is asked without the workspace [crm-journey]	16.8
+journey clean-up: it does not look again before saying 0 left [crm-journey]	9.2
+journey J11: the export header is not compared to the map [crm-io]	5.6
+journey J11: the consent sentence is not checked [crm-io]	16.4
+journey J12: the agent test (J12b) is not run [journey-crm]	10
+journey J12: the agent test's title no longer matches flows.spec.ts [journey-crm]	6.8
+journey J12 marker lead: the lead is not removed after the shots [journey-crm]	16.8
+journey J13: a red dashboard test is counted as passed [journey-settings]	9.8
+journey J13: a FAIL line of e2e-settings is ignored [journey-settings]	7.1
+journey J13: a script that exits non-zero with no FAIL line passes [journey-settings]	16
+journey J13: the owner test's title no longer matches flows.spec.ts [journey-settings]	10.3
+journey J14: a script that exits non-zero with no FAIL line passes [journey-audit]	8.1
+journey J14: no job id is a PASS [journey-audit]	17.5
+journey J3 keeps an id when the read before its test failed [journey-audit]	9.6
+journey browser start: a read error of the DevTools file (EBUSY while the browser writes it) is thrown instead of looked at again [mw]	52.4
+mutant runner: a mutant's suite is started without --bail [mw]	42.7
+mutant runner: a suite that printed a FAIL line but exited 0 is reported survived [mw]	39.9
+mutant runner: the sweep removes any folder in the temp dir, not only the mutant copies [mw]	46.2
+with-env: the limit is read from the env file as well (the file wins)	38.9
+land retry: the retry helper has no bound [land-retry]	23.5
+land retry: the lock push and the lock read are not retried [land-retry]	26.8
+with-env: a timeout stops only the child, not its tree	0.5
+land lock after ci: a ci with no run takes the lock before it is Blocked [land-lock]	16.2
+land retry: ci unknown does not poll again (the land ends at the first blip) [land-retry]	12
+with-env: SIGTERM is not passed on to the child's tree (POSIX only: caught on Linux CI)	15.1
+ci-heavy: a bad flag runs anyway [ci-shards]	30.4
+shard: share i takes index mod N = i, not i - 1 (shard N is empty, index 0 is nobody's) [ci-shards]	14.9
+shard: a shard with no mutant is a pass [ci-shards]	42
+functions shard: the unscoped class is read from the wrong slot of a mutant (the replacement text, not the scope) [functions-shards]	38.6
+ci-team-kit: a hook test that cannot start is a pass [team-kit-ci]	29
+functions shard: a functions job that still runs the mutants (or a bare mutate.mjs line) is accepted [functions-shards]	12.2
+ci-team-kit: the wrong hook test is run [team-kit-ci]	19.5
+browser: the seed overwrites an existing Local State [browser-seed]	18.6
+seo run --only: a step not selected is printed RUN whatever its log state is [notsel]	81.1
+seo rulings: a ruling whose detail changed still counts [seo-run]	48.6
+seo work browser: it is opened although it was already open [seo-run]	44
+seo rulings: a missing input of a ruled source still blocks [seo-run]	34.8
+seo modes: an adopted step is not done on the next run (it runs again) [seo-run]	42.9
+seo run: a FAILED step exits 0 [seo-run]	9.3
+seo station: an unknown station or step id is not a usage fault [seo-run]	79
+seo ledger/proof-gates: a path flag is passed as written, not absolute [seo-run]	32.4
+seo ledger/proof-gates: no folder is accepted [seo-run]	38.7
+seo ledger/proof-gates: the ledger limit is the vantage one [seo-run]	52.4
+seo sheet age: a step's own output counts as the writer of its own input [seo-sheet-age]	111
+seo lock wait: a heavy.mjs that stays silent has no bound on the wait [seo-lock-wait]	4.1
+seo sheet age: the fixture guard (polling) takes a sheet 1 ms older than the log as stale [seo-sheet-age]	37
+seo run: a step starts before its dependencies have settled [seo-run]	41.9
+seo run: a missing key does not stop the step [seo-run]	40.4
+seo run: heavy steps run at once [seo-run]	57.9
+seo run: --only is ignored [seo-run]	48.9
+seo status: a step that was running when its run was stopped is shown as RUN [seo-run]	39.7
+seo resume: a PARTIAL step is adopted from its partial file instead of run again [partial]	12.1
+seo skip: the rule never skips [nosite-skip]	76
+seo skip: the rule holds for another key's run-key.json [nosite-skip]	39.4
+seo run prints the finished line too [nosite-skip]	41
+seo status: the marker is read anywhere in the line [nosite-skip]	44.2
+[toolkit] fetch: a gap under 1000 ms is allowed to any host	30.3
+[toolkit] browser: a second browser starts while one of ours is open	25.6
+[wrap] the wrap adds a line to the child's stdout	16.2
+[toolkit] browser: a dead holder's lock is never taken over	9.6
+[toolkit] machine: the reaper runs for real	19.1
+[wrap] a row may take an engine's first word	13.9
+[truth] an engine result's exit is ignored	0.4
+[truth] the provided names are not excused	2.1
+[truth] a name set and read nowhere passes	1.8
+[truth] a book without a Secrets section is OK	2.5
+[truth] a failed gh list reads as empty	3.5
+[truth] a function not deployed passes	3.8
+[truth] the baseline ignores backup-gh/master	4.6
+[truth] the text shows every item, not 20	0.3
+[session-check] a headless helper has Remote Control on	107.7
+[usage] the 2-point margin is dropped	39.3
+[skill-check] a worktree is taken for the main checkout	45.1
+[engine] seo stops: a live stop is not read through the engine	34.2
+[session] the dry run writes and opens	85.7
+[walls-foreign] untied again: T13 one provider event	6.8
+[walls-foreign] untied again: T22 one audit row per bulk call	6.6
+[walls-foreign] untied again: T23 audit rows	6.3
+[adopt] seo run: a BLOCKED row hides why	23.4
+[session] the dry run starts the helper	2.2
+[tunnels] the gcloud path is not read from the machine file	136.9
+[tunnels] the logon task stops on battery	38
+[tunnels] a keeper runs another folder's CLI than the one called	43.6
+seed test: logins are inserted again every run	3.3
+a 64-digit hex (signature, key) is not redacted by shape	2.7
+local may point at another machine	0
+a mismatch exits 0	6.7
+seed workspace: pages are seeded again every run	4.3
+person token: an Auth refusal is ignored	3.1
+verify does not check that a copy stores one row	17.1
+a quote in a value is not doubled	5.9
+mfa verify uses a stale code (previous step)	4.1
+privacy11b: a refused window does not stop it	1.9
+people: no staff window is opened	2.1
+lead update casts the status to the dropped enum	10.1
+job wait hangs on a finished job	3.7
+verify forgets to put a paused site back	12.8
+walls: any answer from a service function counts as refused	4.4
+audit: the exit is forced to pass	6.2
+gate: the printed FAIL lines skip the redaction	6
+key mint ignores the Vault when computing n	3.7
+verify does not check the security_events delta of the refused signatures	1.4
+audit: a stray argument is accepted	0.9
+audit: an unexpected throw in the command becomes a pass	3.7
+audit and gate: text mode prints the JSON object	1.5
+tools ensure: the 7-day check is removed	1
+tools ensure: the .ok skip ignores the version	3.4
+tools ensure: the archive is read by a tar found on PATH, not the system one	1.4
+tools ensure: a refused tool still exits 0	1.2
+ci: the Migration applier proof step is not mapped	6.9
+ci: --job is ignored	1.1
+ci: a job key the runner does not model is ignored	1.2
+ci: the shellcheck in .tools/bin may be any version	6.5
+ci: a failing command's last line is not the last of stderr	0.9
+ci: --install is not a switch	1.7
+impact: the owner is the first matching path, not the longest	6.5
+impact: a push of prose is not announced as prose only	1
+ghrun: the ci.yml job-name list is not checked	3.6
+ghrun: the run's own conclusion is not checked	6.8
+hooks: a master delete is allowed	2.6
+hooks: core.hooksPath is ignored	2.9
+land: no ci run is waited for forever (no 5 minute bound)	10
+land lock: the lock is not taken	1.9
+land lock: the lock is a plain push of the lock but the holder is not read	9.5
+cluster sweep: a folder that cannot be removed aborts the sweep	19.3
+mutate targets: a replacement that changes nothing is not a miss	1.7
+ci: the CLI full suite step is not mapped	9.3
+cluster port: any start failure walks on, not only a bind failure	1.9
+cluster port: a start that names its port gets the shared cluster of the environment	17.4
+ci-heavy: the suite skips prose and the dashboard app too [ci-runners]	11.1
+ci-functions: migrations are not an input [ci-runners]	1.8
+impact: repoPath() and importRepo() are not reads	9
+ci: a checkout root containing claude is accepted	0.7
+seed test: a settings row that names a media row of A is not honoured [seed-site]	5
+status: a disabled function is listed as enabled [seed-site]	0.6
+ci-heavy: no base is not needed	1.6
+test walls: the beginning of an id written on its own is left unmapped [seed-site-b]	2.9
+audit: the --target value is not passed to the engine [small-fixes]	5.2
+land local move: a rename line is read with one path [small-fixes]	6.5
+land local move: every blocking path is named [small-fixes]	4.9
+land lock wait: the holder line is printed on every poll [small-fixes]	9.4
+land release: the retry does not wait [small-fixes]	11.2
+journey: NOT BUILT YET is counted as a PASS	26.2
+journey J5/J6: the alert list is not checked before an alert is sent	9
+journey J4: uncaught exceptions are ignored	6.6
+journey: the printed text skips the redaction	19.2
+journey J6 inbox: the page is opened at localhost:4173 again [mw]	8.8
+journey J7: a lead with no industry answer passes [crm-journey]	7.5
+journey answers: the edit value at the top of the range goes up [crm-journey]	18.9
+journey J8: the answer of lead-update (changed 2) is not checked [crm-journey]	8.6
+journey J9: the eq filter need not keep the lead [crm-journey]	7.1
+journey J9: the sort order is not checked [crm-journey]	20.7
+journey J10: only the marker lead is deleted, the sort lead stays [crm-journey]	8.2
+journey J10: the bulk owner is not read back [crm-journey]	9.7
+journey J10: the lead may remain after the confirmed delete [crm-journey]	17.6
+journey seam crmFields: the first field of the contract is dropped [crm-journey]	8.6
+journey session: a session is never refreshed [crm-journey]	9.3
+journey clean-up: a clean-up that cannot run leaves the run ok [crm-journey]	16.9
+journey session: the cache is kept after the inbox shot (J6) [crm-journey]	8
+journey J11: the dry run may write [crm-io]	10.9
+journey J11: the clean-up of the orchestrator ignores a run that only made import leads [crm-io]	18.5
+journey J12: a Leads list with no rows passes [journey-crm]	6.4
+journey J12 shots: the rows on screen are not counted [journey-crm]	11.7
+journey J12 marker lead: a removal that failed is not reported [journey-crm]	17
+journey J13: the owner test (J13a) is not run [journey-settings]	8.4
+journey J13: a BLOCKED part is reported as PASS [journey-settings]	11.4
+journey J13: the invite skip is not reported [journey-settings]	16.7
+journey J13: the agent test's title no longer matches flows.spec.ts [journey-settings]	8.8
+journey J14: the script is run without the job id [journey-audit]	10.8
+journey J14: a red script is reported as PASS [journey-audit]	15.9
+journey J14: a failed read of the newest job answers no job [journey-audit]	7.7
+journey browser start: an exit with code 0 fails at once (no hand-over wait)	55.5
+mutant runner: a suite cut off by the timeout (no exit code) is reported survived [mw]	40.8
+with-env: an empty WITH_ENV_TIMEOUT_MIN is an error, not the default	47.6
+with-env: a huge limit is not held at the largest timer	40.6
+land retry: EOF is only read at the end of the whole text, not of a line [land-retry]	25.9
+mutant runner: a mutant is picked only when its name holds all of the --only texts [mw]	7.5
+land retry: the retry helper prints no line [land-retry]	19.6
+land retry: the ci wait has no 5 minute bound for an unknown verdict [land-retry]	13.4
+land lock after ci: master is not read again under the lock [land-lock]	16.2
+with-env: a command that cannot start exits 1, not 127	1.2
+land retry: a lock for this branch at another commit is taken over [land-retry]	2.3
+shard: every shard from the second on runs the same mutants [ci-shards]	76.2
+functions shard: share i takes the rank mod N = i, not i - 1 (the last share is empty, rank 0 is nobody's) [functions-shards]	41.5
+shard: the sharded run does not say which shard it is [ci-shards]	40.5
+ci-team-kit: the scope check always says not needed (the hook test never runs) [team-kit-ci]	35.5
+functions shard: a share with no mutant is a pass [functions-shards]	6
+ci-team-kit: the path prefix is too wide (tools/) [team-kit-ci]	32
+ci-team-kit: no base is not needed (fail safe lost) [team-kit-ci]	7
+functions shard: N need not be the job count in a run line [functions-shards]	5.2
+seo stops: a desktop lift is ignored for the owner-browser capture [seo-run]	114.6
+seo work browser: it is not closed after a step FAILED [seo-run]	46.2
+seo rulings: a step with one gathered dependency is skipped because another is ruled [seo-run]	37
+seo rulings: an input also owed by a step that ran is waved through [seo-run]	50.8
+seo run: only the first problem of a manifest is listed [seo-run]	6
+seo vantage: a missing script is not BLOCKED [seo-run]	73.5
+seo vantage: any flag is accepted [seo-run]	45.3
+seo ledger/proof-gates: the script runs in the caller's folder [seo-run]	43.7
+seo ledger/proof-gates: any flag is accepted [seo-run]	41.4
+seo lock wait: a lock that was waited out is reported FAILED [seo-lock-wait]	64.3
+seo sheet age: the run does not write the sheet of the stations before a step that reads it [seo-sheet-age]	55.3
+seo sheet age: a step that ran now is shown as adopted [seo-sheet-age]	33.7
+seo sheet age: the age of adopted evidence is not shown [seo-sheet-age]	10.9
+seo run: --fresh does not force a step to run again [seo-run]	48.7
+seo run: a heavy step with no heavy.mjs is not BLOCKED [seo-run]	40.5
+seo run: a heavy step does not go through heavy.mjs [seo-run]	60.8
+seo run: --module is ignored [seo-run]	47.5
+seo run: the key of one step is read for every step [partial]	11.8
+seo key: run-key.json is written for a url run too [nosite-key]	79.1
+seo skip: --only beats the rule [nosite-skip]	40.9
+seo skip: the waiver applies to every run [nosite-skip]	42.6
+seo status: an engine stop is not from outside [nosite-skip]	52.1
+seo status: NOT RUN is finished [nosite-skip]	43.6
+[toolkit] fetch: a 429 is returned as an answer	36.1
+[wrap] a row's script is not checked by checkRegistry	42.1
+[lockmsg] browser: the waiting line is said once and not repeated	31.8
+[toolkit] browser: close keeps the lock	2.8
+[wrap] a valued flag given twice is accepted	12.2
+[toolkit] heavy: a lock wait that ran out is not BLOCKED	18.3
+[truth] BLOCKED does not outrank DRIFT	3.5
+[truth] an untracked file is scanned	1.9
+[truth] a name in the API keys file is not a store for scripts	2.5
+[truth] a name of .github/production is a workflow name	0.2
+[truth] the env file's whole line is kept	0.2
+[truth] a staging that did not answer is OK	4.2
+[truth] a missing icm index script is OK	0.5
+[session-check] the headless settings file holds a second key	122.7
+[usage] over the pace exits 0	40.8
+[skill-check] a real folder passes as the junction	46.1
+[skill-check] seo vantage passes exit 4 through	32.1
+[session] a head starts without Remote Control	97.7
+[walls-foreign] the fixture loads no row, so the case is not the one staging is in	7.3
+[walls-foreign] untied again: T21 the sent row	6.9
+[walls-foreign] untied again: T23 dry run, audit	7.4
+[adopt] seo run: maxAgeDays does not reach the engine	21.1
+[session] the helper has no turn limit	2.6
+[tunnels] a second on starts a second keeper	141.9
+[tunnels] a keeper holds the folder it was started from	45.4
+[tunnels] a line shows the ssh key path	34.6
+production apply needs no --i-mean-production	0
+a real-looking email passes as a fixture	0.4
+seed test: logins written without aud and role (GoTrue cannot find them)	6.9
+--expect is ignored	8.3
+person token: the session is not registered for masking	7.4
+verify sends its retry in the same second	1
+seed test --clean fails on a login that is still referenced	15.5
+the connection password goes nowhere	7.2
+privacy11b: list runs without the person's claims	6.6
+people: owner B is not checked	5.5
+people: the staff window is left open	0.3
+lead update keeps a status list of its own	13.4
+key mint writes without an env file to receive the value (both layers)	6.7
+verify leaves its leads behind	15.7
+walls: rows returned to anon count as nothing	3
+gate: the exit is forced to pass	7.4
+gate: a result that says fail is ignored when no line starts with FAIL	7.2
+the model refuses a header that cannot verify only after asking the database	4
+audit: --only is not passed to the library	3.6
+key mint ignores the registry when computing n	0.4
+audit: an unreadable library result is accepted	3.5
+audit and gate: the result shows a target	3.6
+tools ensure: the host check is removed	0.6
+tools ensure: the .ok skip ignores the executable's hash	3.4
+tools ensure: a .ok without the executable's hash is trusted	4
+tools: --target is accepted	0.6
+ci: the Migration lint steps are not mapped	7.1
+ci: a step with if: always() is skipped after a failure	3
+ci: a top-level key the runner does not model is ignored	0.8
+ci: the node version check always passes	6.7
+ci: --target is accepted	3.3
+impact: the import scan is off	1
+impact: a bullet's except paths are ignored	6.5
+impact: a deleted file is not in the graph	3.6
+ghrun: a red run beside a green one is ignored	4
+ghrun: the url of another host is read as github.com	6.2
+hooks: a check branch is refused	4.9
+hooks: the shim has CRLF line endings	3.7
+land: the department check is off	9.1
+land lock: the lock is not released after a refusal or the success	6.1
+hooks: the land queue ref is refused	24.2
+cluster sweep: the marker of a stuck folder is removed anyway	9.6
+mutate targets: only the first text of a layered rule is counted	5.7
+ci: the CLI mutants shard step is not mapped [ci-shards]	11.7
+cluster port: the walk is silent	12.9
+cluster port: a start that names its port gets the shared cluster (the held-port check in a mutate copy)	12.9
+ci: the checkout is not removed after a failed job	15.4
+ci-heavy: the shard is decided as the suite [ci-runners]	0.3
+seed test: the test site's rows are seeded again every run (find-by-key dropped) [seed-site]	4.9
+impact: the laptop lines are dropped	7
+seed test: the preview host update is dropped [seed-site]	0.8
+ci-functions: a folder input matches any prefix (contracts.md counts) [ci-runners]	0.9
+test walls: the fingerprint column is called t again, so the rows aggregate as bare strings [seed-site-b]	1
+status: a folder without index.ts is listed as a function [seed-site]	4.5
+gate: the --target value is not passed to the engine [small-fixes]	7
+land local move: the merge is not --ff-only [small-fixes]	10.4
+land local move: the other worktree's status is not read, this checkout's is (work order 04) [small-fixes]	1.5
+land lock wait: the 180 minute cap is off [small-fixes]	17.6
+land release: the warning does not say how many tries were made [small-fixes]	14.3
+journey: a SKIPPED step is printed as PASS	28.7
+journey J4: sideways scroll is ignored	21.8
+journey: J5 and J6 need no --alert-to	5.1
+journey browser: close leaves the browser running (both kill layers removed)	19.9
+journey J7: any line is taken for the marker lead [crm-journey]	26.2
+journey answers: the edit of a number the lead does not hold is NaN [crm-journey]	23.5
+journey J5: the Thank-you page is not accepted as a sent answer	13.1
+journey J8: the edited values are not read back [crm-journey]	14
+journey J9: the eq filter need not exclude a non-match [crm-journey]	19.6
+journey J9: a descending sort is checked as ascending [crm-journey]	12.8
+journey J9: it does not wait for J8 [crm-journey]	14.5
+journey J10: a delete without the confirm flag need not be refused [crm-journey]	18.8
+journey J10: a failed check does not remove the lead [crm-journey]	13.3
+journey seam editedEvents: it counts another kind of event [crm-journey]	15.2
+journey session: a person shares the session of another [crm-journey]	19.2
+journey clean-up: it also deletes leads whose name does not carry the run id [crm-journey]	11.9
+journey J11: a member may save a map [crm-io]	14.3
+journey J11: the import without the consent tick may go through [crm-io]	18.2
+journey J11: the consent text need not name the file [crm-io]	13.2
+journey J12: a shot that was not written passes [journey-crm]	13.4
+journey J12 shots: both widths open the same sign-in link [journey-crm]	18.8
+journey J12 marker lead: found is ignored (a list without the marker lead passes) [journey-crm]	12.9
+journey J13: the agent test (J13c) is not run [journey-settings]	15.8
+journey J13: a BLOCKED part outranks a red one [journey-settings]	19.9
+journey J13: the script gets SETTINGS_INVITE_EMAIL in its environment (it would send a real mail) [journey-settings]	12.5
+journey J14: a FAIL line of e2e-site-audit is ignored [journey-audit]	17.7
+journey J14: the step passes no job id to the script [journey-audit]	20.8
+journey J14: only the first red part is named [journey-audit]	12.3
+walls re-run: the security_event_counts are not emptied before the walls re-run [journey-settings]	8.6
+journey browser start: after a hand-over the ended process's number is still tree-killed	74.2
+mutant runner: the copy name carries the pid (the reaper's <prefix>+6 shape no longer matches) [mw]	56.1
+with-env: 0 is a one-millisecond timer, not no limit	93.9
+mutant runner: --bail does not stop the run at the first FAIL [mw]	37
+with-env: a timeout exits 127 like a command that cannot start	11.1
+land retry: a refused login with a network word beside it is a network failure [land-retry]	28.2
+land retry: the ls-remote of the branch is not retried [land-retry]	12.6
+with-env: the child's exit status is lost	24.8
+land retry: the 5 minute bound is 4 minutes [land-retry]	7.1
+land retry: a lock for this commit under another branch is taken over [land-retry]	12.2
+land lock after ci: the refusal of a master that moved does not name its sha [land-lock]	2.2
+shard: i greater than N is accepted [ci-shards]	29.1
+ci-heavy: --shard is not handed to mutate.mjs (every shard job runs every mutant) [ci-shards]	9.7
+ci: the function mutants shard step is not mapped [functions-shards]	12.2
+ci-team-kit: the scope check always says needed (the hook test runs on every change) [team-kit-ci]	49.5
+functions shard: the last mutant of the list is in no share [functions-shards]	0.6
+ci: the team kit hook test step is not mapped [team-kit-ci]	13.5
+functions shard: --list does not stop (every listed mutant is then run) [functions-shards]	35.5
+ci-team-kit: the path prefix is the wrong folder [team-kit-ci]	2.5
+seo modes: valid evidence is not adopted (the step runs again) [seo-run]	118.6
+seo rulings: a hand-written ruling for an approval counts [seo-run]	50.1
+seo work browser: two work steps start together [seo-run]	48
+seo rulings: an input folder that holds only ruled outputs still blocks [seo-run]	61.5
+seo run: a missing manifest is not refused [seo-run]	8.8
+seo station: an OPEN station exits 0 [seo-run]	89.9
+seo vantage: the script's exit code is forced to 0 [seo-run]	55.1
+seo ledger/proof-gates: the script's output is rewritten [seo-run]	46.6
+seo ledger/proof-gates: a flag with an empty value is accepted [seo-run]	51.4
+seo lock wait: heavy.mjs 'refused: RAM' is worded as a lock wait [seo-lock-wait]	81.1
+seo sheet age: the sheet is written in place, not through a temp file and a rename, so a reader can see half of it [seo-sheet-age]	60.9
+seo run: a SKIPPED step blocks its dependents [seo-run]	45.2
+seo sheet age: save() does not make the sheet again while its reader runs: the sheet is older than the run log and its rows miss the step that ended meanwhile [seo-sheet-age]	58.1
+seo run: --fresh does not start a new run [seo-run]	8.1
+seo resume: a waiting step counts as RUN with outputs older than the run [seo-run]	50.9
+seo run: the heavy label is only the step id [seo-run]	86.3
+seo run: an unknown --only id is accepted [seo-run]	55
+seo run: partialSettles lets a FAILED or BLOCKED step settle too [partial]	16.4
+seo key: a key and another --client are accepted [nosite-key]	98.4
+seo skip: --from beats the rule [nosite-skip]	53.7
+seo skip: skipped/<id>.json is not written [nosite-skip]	47.4
+seo status: the marker is not read [nosite-skip]	66
+seo status: WAITING and PARTIAL are finished [nosite-skip]	54
+[toolkit] fetch: a stopped host is asked again	48.4
+[wrap] the wrapped path skips the production guard	33
+[toolkit] browser: release removes another start's lock	48.8
+[wrap] the command table answers to every object's names (constructor, toString)	7.2
+[lockmsg] browser: the waiting line comes every second, not every 60 s	0.4
+[toolkit] desktop: any script name is run	38.9
+[truth] a missing env file is OK	4
+[truth] the env.X form is not scanned	2.3
+[truth] the API keys file is not checked for names read nowhere	4.2
+[truth] a name mentioned only in a comment counts as read	4.2
+[truth] a pending migration passes	4.9
+[truth] a leftover worktree passes	5.5
+[truth] an index that exits 2 is read as no problem	1.1
+[usage] the running maximum is broken	129.5
+[usage] a fit from fewer than 3 windows	45.4
+[skill-check] a junction to another folder passes	51.8
+[skill-check] seo vantage still takes start and stop	41.3
+[session] a marker is left set	115.5
+[walls-foreign] the fixture is left behind	15.3
+[walls-foreign] untied again: T21 the refused host	11.6
+[walls-foreign] untied again: T23 dry run, ledger	12.4
+[session] the helper names no permission mode	11.3
+[adopt] seo run: a step the log knows is kept over age or as a record	0.6
+[tunnels] the keeper does not reopen ssh	182.8
+[tunnels] the logon task is not at logon	38.9
+[tunnels] gcloud is called with shell:true and an args array	41.9

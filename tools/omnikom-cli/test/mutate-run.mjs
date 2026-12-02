@@ -41,6 +41,13 @@ export function parseShard(argv) {
 }
 export const shardMutants = (list, shard) => (shard ? list.filter((_, idx) => idx % shard.n === shard.i - 1) : list);
 
+// What each of N shards costs, in minutes, from the seconds one mutant took in CI (test/mutant-seconds.tsv: name, a tab, seconds): the sum of its mutants, a mutant not in the
+// table at fill seconds, and shard 1 also runs the baseline (base seconds; the other shards skip it). The slowest must stay well under the job limit of 60 minutes
+// (runs 46875354569: 6 shards of 48 to 60+ minutes, 2 cancelled by the clock).
+export const readSeconds = text => new Map(text.split('\n').filter(l => l && !l.startsWith('#')).map(l => [l.slice(0, l.lastIndexOf('\t')), Number(l.slice(l.lastIndexOf('\t') + 1))]));
+export const shardLoads = (names, seconds, n, { base = 240, fill = 23.4 } = {}) =>
+  Array.from({ length: n }, (_, k) => shardMutants(names, { i: k + 1, n }).reduce((sum, name) => sum + (seconds.get(name) ?? fill), k === 0 ? base : 0) / 60);
+
 // The functions mutants (supabase/functions/test/mutate.mjs, the jobs functions-mutants-1..N): [name, file, find, to, scope]. A mutant with no `scope` (index 4)
 // runs the whole Deno test folder, about 10 times the cost of one that names its test file (38 of them; work order 18 adds more), so a plain index modulo N could
 // hand one shard most of them. The rule: deal the unscoped mutants round-robin on their own (the k-th unscoped one, by list order, goes to shard (k mod N) + 1),
@@ -160,12 +167,12 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   const listOf = args => {
     const r = spawnSync(process.execPath, [join(CLI_ROOT, 'test', 'mutate.mjs'), '--list', ...args], { encoding: 'utf8', timeout: 90000, env: { ...process.env, OMNIKOM_REPO_ROOT: REPO_ROOT } });
     const out = String(r.stdout || '');
-    return { status: r.status, out: out + String(r.stderr || ''), rows: out.split('\n').filter(l => /^mutant \d+\t/.test(l)).map(l => Number(/^mutant (\d+)\t/.exec(l)[1])) };
+    return { status: r.status, out: out + String(r.stderr || ''), rows: out.split('\n').filter(l => /^mutant \d+\t/.test(l)).map(l => Number(/^mutant (\d+)\t/.exec(l)[1])), names: out.split('\n').filter(l => /^mutant \d+\t/.test(l)).map(l => l.slice(l.indexOf('\t') + 1)) };
   };
   const whole = listOf([]), total = whole.rows.length;
   const realBad = [];
   let cliOne = -1;   // rows of --shard 1/1
-  for (const n of [1, 2, 3, 6, 8]) {
+  for (const n of [1, 2, 3, 6, 8, 14]) {
     const seen = new Map();
     for (let i = 1; i <= n; i++) {
       const s = listOf(['--shard', `${i}/${n}`]);
@@ -176,7 +183,7 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
     if (seen.size !== total || [...seen.values()].some(c => c !== 1)) realBad.push(`N=${n}: ${seen.size} different mutants of ${total}, ${[...seen.values()].filter(c => c !== 1).length} run more than once`);
   }
   check(`mutate shard: the whole --list arrives complete (${total} rows = ${cliOne} rows in --shard 1/1; cut short it read 308 of 611 in CI 42935935825)`, total > 0 && total === cliOne, JSON.stringify({ total, cliOne }));
-  check('mutate shard: the real mutant list (mutate.mjs --list) split by --shard i/N for N = 1, 2, 3, 6, 8: every shard has mutants, no mutant is in two shards, the shards add up to the whole list',
+  check('mutate shard: the real mutant list (mutate.mjs --list) split by --shard i/N for N = 1, 2, 3, 6, 8, 14: every shard has mutants, no mutant is in two shards, the shards add up to the whole list',
     whole.status === 0 && total > 500 && whole.rows.every((x, k) => x === k) && realBad.length === 0, JSON.stringify({ total, status: whole.status, realBad }));
   const empty = listOf(['--shard', `${total + 1}/${total + 1}`]), badShards = [['--shard', '0/3'], ['--shard', '4/3'], ['--shard']].map(a => ({ a: a.join(' '), s: listOf(a) }));
   check('mutate shard: a shard that is assigned no mutant (shard 550/550 of 549) is exit 1 with a FAIL line, never a pass; a bad --shard value is exit 2',
@@ -187,15 +194,23 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   const real = shardJobsProblems(ciReal);
   const numberOf = ciReal.split(/\r?\n/).filter(l => /^ {2}cli-mutants-\d+:/.test(l)).length;
   check('mutate shard: ci.yml has the jobs cli-mutants-1..N, identical apart from their number, each running ci-heavy.mjs --shard i/N with N the job count; the cli job runs --suite; no ci-heavy.mjs line is bare', real.length === 0 && numberOf >= 2, JSON.stringify({ problems: real, shardJobs: numberOf }));
+  // the time of the split [ci-shards]: every share priced from what its mutants took in CI (mutant-seconds.tsv); the slowest of the ci.yml job count stays under the target,
+  // the old 6 jobs would not (run 46875354569: 48 to 60+ minutes), and shardLoads itself is exact on a small list (base on shard 1 only, a mutant not in the table at the default)
+  const secs = readSeconds(readFileSync(join(CLI_ROOT, 'test', 'mutant-seconds.tsv'), 'utf8'));
+  const slowest = n => Math.max(...shardLoads(whole.names, secs, n));
+  const tiny = shardLoads(['a', 'b', 'c', 'x'], new Map([['a', 60], ['b', 120], ['c', 60]]), 2, { base: 60, fill: 30 }).join();
+  check(`mutate shard: with ${numberOf} shard jobs the slowest share is predicted at most 35 minutes (${slowest(numberOf).toFixed(1)}; the 6 jobs of run 46875354569 would be ${slowest(6).toFixed(1)}, over 40)`,
+    secs.size > 500 && whole.names.length === total && numberOf >= 12 && slowest(numberOf) <= 35 && slowest(6) > 40, JSON.stringify({ table: secs.size, names: whole.names.length, numberOf, slowest: slowest(numberOf), six: slowest(6) }));
+  check('mutate shard: shardLoads prices a share as its mutants plus 30 s for one not in the table, and the baseline on shard 1 only (3 and 2.5 minutes)', tiny === '3,2.5', tiny);
   const jobBlock = n => { const m = new RegExp(`^  cli-mutants-${n}:\\n(?:(?: {3,}.*|\\s*)\\n)*`, 'm').exec(ciReal); return m ? m[0] : ''; };
   const wrong = {
-    'a shard job is missing (3 of 6)': ciReal.replace(jobBlock(3), ''),
+    'a shard job is missing (3 of N)': ciReal.replace(jobBlock(3), ''),
     'a shard job is a copy of another (job 4 runs 3/6)': ciReal.replace(jobBlock(4), jobBlock(4).replace(/--shard 4\//, '--shard 3/')),
-    'N differs from the job count (every run line says /7)': ciReal.replace(/(ci-heavy\.mjs --shard \d+)\/6/g, '$1/7'),
+    'N differs from the job count (every run line says one more)': ciReal.replace(/(ci-heavy\.mjs --shard \d+)\/\d+/g, `$1/${numberOf + 1}`),
     'a shard job has an extra step': ciReal.replace(jobBlock(5), jobBlock(5) + '      - name: Extra\n        run: node x.mjs\n'),
     'a shard job has another timeout': ciReal.replace(jobBlock(2), jobBlock(2).replace('timeout-minutes: 60', 'timeout-minutes: 99')),
     'the cli job runs every mutant too (a bare ci-heavy.mjs)': ciReal.replace('ci-heavy.mjs --suite', 'ci-heavy.mjs'),
-    'a shard job runs a bare ci-heavy.mjs': ciReal.replace(/ci-heavy\.mjs --shard 1\/6/, 'ci-heavy.mjs'),
+    'a shard job runs a bare ci-heavy.mjs': ciReal.replace(/ci-heavy\.mjs --shard 1\/\d+/, 'ci-heavy.mjs'),
     'no shard job at all': ciReal.replace(/cli-mutants-\d+/g, 'cli-other'),
   };
   const missed = Object.entries(wrong).filter(([k, t]) => t === ciReal || shardJobsProblems(t).length === 0).map(([k]) => k);

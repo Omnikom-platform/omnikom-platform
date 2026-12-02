@@ -690,6 +690,9 @@ const MUTANTS = [
   ['ci-heavy: --suite runs the mutants too (the cli job takes 50 minutes again) [ci-shards]', 'test/ci-heavy.mjs', "suite ? [['run.mjs', []]] :", "suite ? [['run.mjs', []], ['mutate.mjs', []]] :", 'unit'],
   ['ci-heavy: a skipped shard is silent [ci-shards]', 'test/ci-heavy.mjs', 'if (suite || shard) log(', 'if (false) log(', 'unit'],
   ['ci-heavy: a bad flag runs anyway [ci-shards]', 'test/ci-heavy.mjs', 'if (stray.length || (suite && shard)) {', 'if (false) {', 'unit'],
+  ['shard time: the baseline of shard 1 is not counted in its minutes [ci-shards]', 'test/mutate-run.mjs', 'k === 0 ? base : 0)', '0)', 'unit'],
+  ['shard time: a mutant not in the times table costs nothing [ci-shards]', 'test/mutate-run.mjs', '(seconds.get(name) ?? fill)', '(seconds.get(name) ?? 0)', 'unit'],
+  ['shard time: the share of shard k is priced from the shard after it [ci-shards]', 'test/mutate-run.mjs', 'shardMutants(names, { i: k + 1, n }).reduce', 'shardMutants(names, { i: (k + 1) % n + 1, n }).reduce', 'unit'],
   ['ci-heavy: a bad --shard value exits 0 [ci-shards]', 'test/ci-heavy.mjs', 'log(`ci-heavy: ${e.message}`); return 2; }', 'log(`ci-heavy: ${e.message}`); return 0; }', 'unit'],
   // ---- the function mutants' shards (functions/test/mutate.mjs --shard i/N, the jobs functions-mutants-1..N of ci.yml) [functions-shards]
   ['functions shard: share i takes the rank mod N = i, not i - 1 (the last share is empty, rank 0 is nobody\'s) [functions-shards]', 'test/mutate-run.mjs', '(heavy(m) ? h++ : l++) % shard.n === shard.i - 1', '(heavy(m) ? h++ : l++) % shard.n === shard.i', 'unit'],
