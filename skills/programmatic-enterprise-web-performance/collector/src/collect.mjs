@@ -1,5 +1,6 @@
 import { validateProfile, deriveSeeds } from './profile.mjs';
 import { ensureExits, ensureBridge, stopBridge } from './net.mjs';
+import { setLiveExits, swapOnCatch } from './transport.mjs';
 import { pool } from './pool.mjs';
 import * as src from './sources.mjs';
 import { writeSnapshot } from './snapshot.mjs';
@@ -19,11 +20,13 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
   const clog = (m) => console.error('[collect] ' + m + ' +' + ((Date.now() - t0) / 1000).toFixed(1) + 's');
   const exitChk = await ensureExits(exits);     // fail-closed per lane: base us mandatory, dead lanes dropped, never the real IP
   exits = exitChk.live;
+  setLiveExits(exits);                           // the ONE transport swaps fetchDirect onto these verified-live lanes
   const exit = exitChk.base;
   await ensureBridge();                          // network stages (1 and 3) ride the US bridge
   clog('bridge up; exits=' + exits.join(','));
-  // B-GOV: a browser lane that throws swaps to another live exit and retries once (each call re-paces); it never sinks the run.
-  const swap = async (fn, egress, ctx) => { try { return await fn(egress); } catch (e) { const alt = exits.find(x => x !== egress) || egress; try { return await fn(alt); } catch (e2) { return { error: String((e2 && e2.message) || e2).slice(0, 160), status: 'ERROR', ctx, swapped: alt !== egress, at: Date.now() }; } } };
+  // B-GOV: every browser lane rides the SAME swap-on-catch contract as the HTTP transport — a throw OR
+  // an exit-level bot-catch (BLOCK / 429 / 403) retries ONCE on another live exit and surfaces the swap; it never sinks the run.
+  const swap = (fn, egress, ctx) => swapOnCatch(fn, egress, exits, ctx);
   try {
   let seeds = seedsOverride || deriveSeeds(profile);
   if (seedLimit) seeds = seeds.slice(0, seedLimit);

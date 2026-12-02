@@ -23,9 +23,9 @@ export async function exitStatus(name = 'us') {
   } catch (e) { return { name, port, loc: null, ip: null, us: false, error: String(e.message).slice(0, 80) }; }
 }
 export async function usExit() { return exitStatus('us'); }
-export async function ensureUsExit() {
-  const e = await usExit();
-  if (!e.us) throw new Error('FAIL-CLOSED: egress not US (loc=' + e.loc + ', ip=' + e.ip + ')');
+export async function ensureUsExit(name = 'us') {
+  const e = await exitStatus(name);
+  if (!e.us) throw new Error('FAIL-CLOSED: egress not US (name=' + name + ', loc=' + e.loc + ', ip=' + e.ip + ')');
   return e;
 }
 // Verify every requested exit is a live US tunnel. The base 'us' is mandatory (fail-closed); other lanes that are down are dropped with a warning, never run on the real IP.
@@ -47,7 +47,30 @@ export async function ensureBridge() {
   _bridge = await startBridge({ listen: 1080, socksPort: 1081 });
   return 'http://127.0.0.1:1080';
 }
-export function stopBridge() { if (_bridge) { _bridge.close(); _bridge = null; } }
+
+// A per-exit HTTP bridge so the ONE transport (transport.request) can swap the got-scraping path onto
+// another live US lane on a bot-catch. 'us'/'us1' keeps the canonical 1080 bridge (engine + legacy
+// callers expect it); every other lane gets its own cached bridge on a unique local port.
+const _bridges = new Map();   // key 'usN' -> { server, proxyUrl }
+export async function ensureBridgeFor(egress = 'us') {
+  const socksPort = portForExit(egress);
+  if (!socksPort) throw new Error('ensureBridgeFor: unknown exit ' + egress);
+  if (egress === 'us' || egress === 'us1' || socksPort === 1081) return ensureBridge();
+  const key = 'us' + (socksPort - 1080);
+  const have = _bridges.get(key);
+  if (have) return have.proxyUrl;
+  await ensureUsExit(egress);                 // fail-closed: the swap target must itself be a live US lane
+  const listen = 2000 + socksPort;            // unique local HTTP port per exit, clear of 1080
+  const server = await startBridge({ listen, socksPort });
+  const proxyUrl = 'http://127.0.0.1:' + listen;
+  _bridges.set(key, { server, proxyUrl });
+  return proxyUrl;
+}
+export function stopBridge() {
+  if (_bridge) { _bridge.close(); _bridge = null; }
+  for (const { server } of _bridges.values()) { try { server.close(); } catch {} }
+  _bridges.clear();
+}
 
 // CLI healthcheck: `node src/net.mjs status [us us2 ...]` prints each exit's loc/ip/US and exits non-zero when the base 'us'
 // tunnel is down — an HONEST egress check (the module used to load and exit 0 silently, which read as a false "tunnel up").
