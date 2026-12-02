@@ -1,0 +1,156 @@
+// Tests for `omnikom tunnels on | off | status` (commands/tunnels.mjs). No real machine, key or tunnel: gcloud and curl are a fake ctx.spawn, ssh is a node script
+// that only sleeps (OMNIKOM_TUNNEL_SSH), and the ports are 1181-1185 (OMNIKOM_TUNNEL_PORTS), so off can never touch the real 1081-1085 or an interim keeper.
+//   node tools/omnikom-cli/test/tunnels.mjs [--bail]      exit 0 = every check passed; lines start with "ok  " or "FAIL "
+import { mkdtempSync, writeFileSync, rmSync, realpathSync, writeSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
+  void REPO_ROOT; void lib;
+  const root = mkdtempSync(join(tmpdir(), 'omnikom-tunnels-'));
+  const tag = root.split(/[\\/]/).pop();
+  const fakeSsh = join(root, 'fake-ssh.mjs');
+  writeFileSync(fakeSsh, 'setInterval(() => {}, 1000);\n');
+  const machine = join(root, 'machine.json'), bare = join(root, 'bare.json');
+  writeFileSync(machine, JSON.stringify({ gcloudCmd: process.execPath }));
+  writeFileSync(bare, '{}');
+  const SECRET = 'sa-secret-value-0123456789';
+  const env = f => ({ OMNIKOM_MACHINE_FILE: f, OMNIKOM_TUNNEL_PORTS: '1181-1185', OMNIKOM_TUNNEL_SSH: fakeSsh, GCP_UNIVERSAL_SA_JSON: SECRET, ...Object.fromEntries(['OMNIKOM_REPO_ROOT', 'OMNIKOM_CLI_DIR'].filter(k => process.env[k]).map(k => [k, process.env[k]])) });   // the keeper is a child node: a copy of the CLI (mutants) must reach its own files
+  const ADDR = { 'us-vantage-101': '10.0.0.1', 'us-vantage-103': '10.0.0.3' };
+  const LIST = [
+    { name: 'us-vantage-101', status: 'RUNNING', networkInterfaces: [{ accessConfigs: [{ natIP: ADDR['us-vantage-101'] }] }] },
+    { name: 'us-vantage-102', status: 'TERMINATED', networkInterfaces: [{ accessConfigs: [{ natIP: '10.0.0.2' }] }] },
+    { name: 'us-vantage-103', status: 'RUNNING', networkInterfaces: [{ accessConfigs: [{ natIP: ADDR['us-vantage-103'] }] }] },
+  ];
+  const calls = [];
+  let loc = 'US', regFail = false;
+  const fake = (cmd, args, opts) => {
+    calls.push({ cmd, args, opts, shell: Boolean(opts && opts.shell) });
+    if (/compute/.test(cmd + ' ' + args.join(' ')) && /gcloud|node/i.test(cmd)) return { status: 0, stdout: JSON.stringify([...LIST].reverse()) };
+    if (cmd === 'curl.exe') { const port = Number(/:(\d+)$/.exec(args[args.indexOf('--socks5-hostname') + 1])[1]); const ip = port === 1181 ? ADDR['us-vantage-101'] : ADDR['us-vantage-103']; return { status: 0, stdout: 'fl=1\nip=' + ip + '\nloc=' + loc + '\n' }; }
+    if (cmd === 'schtasks') return { status: 0, stdout: 'SUCCESS' };
+    if (cmd === 'powershell' && /Register-ScheduledTask/.test(Buffer.from(args[args.length - 1], 'base64').toString('utf16le'))) return regFail ? { status: 1, stdout: '', stderr: 'Access is denied' } : { status: 0, stdout: '' };
+    return spawnSync(cmd, args, opts);
+  };
+  const run = (argv, f = machine) => cli([...argv, '--json'], env(f), { spawn: fake, sleep: () => Promise.resolve() });
+  const state = () => { try { return JSON.parse(readFileSync(join(root, 'state', 'us-tunnels.json'), 'utf8')); } catch { return {}; } };
+  const wait = async (fn, ms = 12000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 300)); } return false; };
+  // the pids of the fake ssh processes of this test (their command line holds this test's folder)
+  const sshPids = () => {
+    const ps = '$e=$env:TUNNEL_TAG;Get-CimInstance Win32_Process|Where-Object{$_.CommandLine -like "*fake-ssh.mjs*" -and $_.CommandLine -like "*127.0.0.1:118*" -and $_.CommandLine -like "*$e*"}|ForEach-Object{$_.ProcessId}';
+    const r = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TUNNEL_TAG: tag } });
+    return String(r.stdout).split(/\s+/).filter(x => /^\d+$/.test(x)).map(Number);
+  };
+  const t = async (name, fn) => { let ok = false, d = ''; try { const [g, i] = await fn(); ok = g === true; d = ok ? '' : JSON.stringify(i); } catch (e) { d = 'threw ' + (e && e.message); } check('tunnels: ' + name, ok, d); };
+  const fromTag = (ssh) => ssh;
+  void fromTag;
+  try {
+    let r1, ids1 = [], p1 = [];
+    await t('a on starts one keeper per RUNNING machine and skips the TERMINATED one by name', async () => {
+      r1 = await run(['tunnels', 'on']);
+      const L = r1.json && r1.json.data && r1.json.data.lines || [];
+      const s = state();
+      p1 = await wait(() => { const p = sshPids(); return p.length === 2 && p; });
+      ids1 = Object.values(s).map(k => k.pid);
+      return [r1.exit === 0 && L.includes('1181 us-vantage-101 ip=10.0.0.1 loc=US') && L.includes('1183 us-vantage-103 ip=10.0.0.3 loc=US') && L.includes('skipped us-vantage-102: TERMINATED') && L.findIndex(l => l.startsWith('1181')) < L.findIndex(l => l.startsWith('1183')) && Object.keys(s).join() === '1181,1183' && ids1.length === 2 && p1.length === 2, { exit: r1.exit, L, s, p1 }];
+    });
+    await t('b a second on starts nothing new', async () => {
+      const r = await run(['tunnels', 'on']);
+      const ids2 = Object.values(state()).map(k => k.pid);
+      const p = sshPids();
+      return [r.exit === 0 && JSON.stringify(ids2) === JSON.stringify(ids1) && JSON.stringify(p.sort()) === JSON.stringify([...p1].sort()), { exit: r.exit, ids1, ids2, p1, p }];
+    });
+    await t('c a killed ssh is started again by its keeper within 10 s', async () => {
+      spawnSync('taskkill', ['/PID', String(p1[0]), '/F'], { timeout: 30000 });
+      const back = await wait(() => { const p = sshPids(); return p.length === 2 && !p.includes(p1[0]) && p; }, 10000);
+      return [Boolean(back), { back, p1 }];
+    });
+    await t('status prints one line per port', async () => {
+      const r = await run(['tunnels', 'status']);
+      const L = r.json && r.json.data && r.json.data.lines || [];
+      return [r.exit === 0 && L.length === 2 && /^1181 us-vantage-101 keeper up/.test(L[0]), L];
+    });
+    await t('d off leaves no keeper and no ssh', async () => {
+      const r = await run(['tunnels', 'off']);
+      const gone = await wait(() => sshPids().length === 0 && ids1.every(pid => { try { process.kill(pid, 0); return false; } catch { return true; } }), 8000);
+      return [r.exit === 0 && gone && Object.keys(state()).length === 0, { exit: r.exit, ssh: sshPids(), ids1 }];
+    });
+    await t('e the gcloud path comes from the machine file; a missing key is Blocked, exit 3', async () => {
+      const r = await run(['tunnels', 'on'], bare);
+      const used = calls.filter(c => /compute/.test(c.cmd + ' ' + c.args.join(' '))).map(c => c.cmd.split(' compute')[0]);
+      const shellWithArgs = calls.filter(c => c.shell && c.args.length > 0).length;   // node prints DEP0190 on every such call
+      await run(['tunnels', 'off']);
+      return [r.exit === 3 && r.json.code === 'BLOCKED' && /gcloudCmd/.test(r.json.error) && used.length > 0 && used.every(c => c === '"' + process.execPath + '"') && shellWithArgs === 0, { exit: r.exit, err: r.json && r.json.error, used, shellWithArgs }];
+    });
+    await t('f no output holds an env value or the ssh key path', async () => {
+      const outs = [await run(['tunnels', 'on']), await run(['tunnels', 'status']), await run(['tunnels', 'off'])].map(r => r.all).join('\n');
+      return [!outs.includes(SECRET) && !outs.includes('omnikom-us-vantage') && !/PRIVATE KEY/.test(outs), outs.slice(0, 200)];
+    });
+    await t('g a port that does not exit in the US is closed and FAILED, exit 1', async () => {
+      loc = 'DE';
+      const r = await run(['tunnels', 'on']);
+      loc = 'US';
+      const L = r.json && r.json.data && r.json.data.lines || [];
+      await run(['tunnels', 'off']);
+      return [r.exit === 1 && L.filter(l => l.startsWith('FAILED 118')).length === 2 && L.every(l => !l.startsWith('118')), L];
+    });
+    await t('i a keeper does not hold the folder it was started from (a worktree can be removed while tunnels are up)', async () => {
+      const home = process.cwd(), dir = mkdtempSync(join(tmpdir(), 'omnikom-tunnels-cwd-'));
+      process.chdir(dir);
+      let r, rm = '';
+      try { r = await run(['tunnels', 'on']); } finally { process.chdir(home); }
+      try { rmSync(dir, { recursive: true }); } catch (e) { rm = e.code || String(e); }
+      await run(['tunnels', 'off']);
+      rmSync(dir, { recursive: true, force: true });
+      return [r.exit === 0 && rm === '', { exit: r.exit, rm }];
+    });
+    await t('j a keeper runs the CLI file it was started from (code\\main when run from code\\main), not another folder', async () => {
+      const r = await run(['tunnels', 'on']);
+      const ps = '$e=$env:TUNNEL_TAG;Get-CimInstance Win32_Process|Where-Object{$_.CommandLine -like "* tunnels keep 118*" -and $_.CommandLine -like "*omnikom.mjs*"}|ForEach-Object{$_.CommandLine}';
+      const q = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000, env: { ...process.env, TUNNEL_TAG: tag } });
+      const lines = String(q.stdout).split(/\r?\n/).filter(x => x.includes('tunnels keep 118'));
+      await run(['tunnels', 'off']);
+      return [r.exit === 0 && lines.length >= 2 && lines.every(l => l.toLowerCase().includes(resolve(CLI_ROOT, 'omnikom.mjs').toLowerCase())), { exit: r.exit, lines, want: resolve(CLI_ROOT, 'omnikom.mjs') }];
+    });
+    await t('h --at-logon registers one task Omnikom\\US tunnels, off --at-logon deletes it; an unknown verb is usage', async () => {
+      calls.length = 0;
+      const a = await run(['tunnels', 'on', '--at-logon']);
+      const reg = calls.find(x => x.cmd === 'powershell' && /Register-ScheduledTask/.test(Buffer.from(x.args[x.args.length - 1], 'base64').toString('utf16le')));
+      const script = reg ? Buffer.from(reg.args[reg.args.length - 1], 'base64').toString('utf16le') : '';
+      const c = calls.find(x => x.cmd === 'schtasks' && x.args[0] === '/create');   // schtasks /create is Access denied for a non-elevated user: the task is registered with Register-ScheduledTask
+      const b = await run(['tunnels', 'off', '--at-logon']);
+      const d = calls.find(x => x.cmd === 'schtasks' && x.args[0] === '/delete');
+      const u = await run(['tunnels', 'sideways']);
+      return [a.exit === 0 && !c && reg && /-AtLogOn/.test(script) && /-Force/.test(script) && /-AllowStartIfOnBatteries/.test(script) && /'US tunnels'/.test(script) && /Omnikom/.test(script) && reg.opts.env.TUNNEL_ARGS.toLowerCase() === ('"' + resolve(CLI_ROOT, 'omnikom.mjs') + '" tunnels on').toLowerCase() && reg.opts.env.TUNNEL_EXE === process.execPath && b.exit === 0 && d && d.args.includes('Omnikom\\US tunnels') && u.exit === 2, { reg: Boolean(reg), args: reg && reg.opts.env.TUNNEL_ARGS, want: resolve(CLI_ROOT, 'omnikom.mjs'), c, d, u: u.exit }];
+    });
+    await t('h2 a logon task that cannot be registered is FAILED with the reason, exit 1', async () => {
+      regFail = true;
+      const a = await run(['tunnels', 'on', '--at-logon']);
+      regFail = false;
+      const L = a.json && a.json.data && a.json.data.lines || [];
+      await run(['tunnels', 'off']);
+      return [a.exit === 1 && L.some(l => /^FAILED logon task not registered: Access is denied/.test(l)), L];
+    });
+  } finally {
+    await run(['tunnels', 'off']).catch(() => {});
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(); } })();
+if (isMain) {
+  const cliDir = process.env.OMNIKOM_CLI_DIR ? resolve(process.env.OMNIKOM_CLI_DIR) : resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  process.env.OMNIKOM_CLI_DIR = cliDir;
+  const repoRoot = process.env.OMNIKOM_REPO_ROOT ? resolve(process.env.OMNIKOM_REPO_ROOT) : resolve(cliDir, '..', '..');
+  const at = f => import(pathToFileURL(join(cliDir, f)).href);
+  const { makeCheck } = await at('test/mutate-run.mjs');
+  const { cli } = await at('test/harness.mjs');
+  const say = text => { try { writeSync(1, text); } catch { process.stdout.write(text); } };
+  const { check, counts } = makeCheck({ bail: process.argv.includes('--bail'), timed: false, out: line => say(line + '\n') });
+  await tunnelsTests({ check, cli, CLI_ROOT: cliDir, REPO_ROOT: repoRoot, lib: f => at(join('lib', f)) });
+  const c = counts();
+  say(c.total - c.failed + ' of ' + c.total + ' checks passed, ' + c.failed + ' FAILED\n');
+  process.exit(c.failed ? 1 : 0);
+}

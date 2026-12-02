@@ -1021,6 +1021,26 @@ const MUTANTS = [
     ['T23 ledger rows', "where x.form = 'import' and x.workspace_id = 'aaaaaaaa-0000-0000-0000-000000000000' and c.consent_text", "where x.form = 'import' and c.consent_text"],
     ['T23 audit rows', "(select count(*) from audit_log where action = 'lead-import' and workspace_id = 'aaaaaaaa-0000-0000-0000-000000000000') = 2", "(select count(*) from audit_log where action = 'lead-import') = 2"],
   ].map(([at, tied, untied]) => [`[walls-foreign] untied again: ${at}`, 'commands/apply.mjs', "const original = readFileSync(repoPath('supabase', 'tests', 'tenancy.test.sql'), 'utf8');", `const original = readFileSync(repoPath('supabase', 'tests', 'tenancy.test.sql'), 'utf8').split(${JSON.stringify(tied)}).join(${JSON.stringify(untied)});`, 'db']),
+  // ---- tunnels on|off|status (US-TUNNELS)
+  ["[tunnels] a machine that is not RUNNING gets a keeper", "commands/tunnels.mjs", "if (m.status !== 'RUNNING' || !addr) {", "if (!addr) {", 'unit'],
+  ["[tunnels] a second on starts a second keeper", "commands/tunnels.mjs", "if (!(k && k.addr === addr && alive(k.pid))) {", "if (true) {", 'unit'],
+  ["[tunnels] the keeper does not reopen ssh", "commands/tunnels.mjs", "    for (;;) {\n      await new Promise(done", "    for (let n = 0; n < 1; n++) {\n      await new Promise(done", 'unit'],
+  ["[tunnels] off stops no keeper and no ssh", "commands/tunnels.mjs", [["if (alive(k.pid)) kill(ctx, k.pid); ",""],["{ kill(ctx, pid); lines.push(`stopped process ${pid}`); }","{ lines.push(`stopped process ${pid}`); }"]], null, 'unit'],
+  ["[tunnels] off keeps the recorded keepers", "commands/tunnels.mjs", "saveState(env, {});\n", "", 'unit'],
+  ["[tunnels] the gcloud path is not read from the machine file", "commands/tunnels.mjs", "machinePath('gcloudCmd', 'file', env)", "process.execPath", 'unit'],
+  ["[tunnels] a port with the wrong exit stays open", "commands/tunnels.mjs", "if (ip === addr && loc === 'US') lines", "if (ip === addr) lines", 'unit'],
+  ["[tunnels] a line shows the ssh key path", "commands/tunnels.mjs", "lines.push(`${port} ${m.name} ip=${ip} loc=${loc}`)", "lines.push(`${port} ${m.name} ip=${ip} loc=${loc} ${join(homedir(), '.ssh', 'omnikom-us-vantage')}`)", 'unit'],
+  ["[tunnels] the logon task is not at logon", "commands/tunnels.mjs", "New-ScheduledTaskTrigger -AtLogOn", "New-ScheduledTaskTrigger -Once -At 3am", 'unit'],
+  ["[tunnels] the logon task is made with schtasks /create (Access denied unelevated)", "commands/tunnels.mjs", "const r = sp(ctx, 'powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(reg, 'utf16le')", "const r = sp(ctx, 'schtasks', ['/create', '/tn', 'x', '/tr', 'x'], {}) || sp(ctx, 'powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(reg, 'utf16le')", 'unit'],
+  ["[tunnels] a logon task that failed gives no reason", "commands/tunnels.mjs", "'FAILED logon task not registered: ' + String(r.stderr || r.stdout || '').trim().split('\\n')[0]", "'FAILED logon task not registered'", 'unit'],
+  ["[tunnels] the logon task stops on battery", "commands/tunnels.mjs", "-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries ", "", 'unit'],
+  ["[tunnels] off --at-logon leaves the logon task", "commands/tunnels.mjs", "sp(ctx, 'schtasks', ['/delete', ...task, '/f']); ", "", 'unit'],
+  ["[tunnels] a keeper holds the folder it was started from", "commands/tunnels.mjs", "windowsHide: true, env, cwd: homedir() }", "windowsHide: true, env }", 'unit'],
+  ["[tunnels] gcloud is called with shell:true and an args array", "commands/tunnels.mjs", "instances list --project omnikom-seo --format=json`, [], { shell: true }", "instances list`, ['--project', 'omnikom-seo', '--format=json'], { shell: true }", 'unit'],
+  ["[tunnels] the lines are not in port order", "commands/tunnels.mjs", "machines.sort((a, b) => String(a.name).localeCompare(String(b.name), 'en', { numeric: true }))", "machines", 'unit'],
+  ["[tunnels] the logon task runs another folder's CLI than the one called","commands/tunnels.mjs","TUNNEL_ARGS: `\"${fileURLToPath(new URL('../omnikom.mjs', import.meta.url))}\" tunnels on`","TUNNEL_ARGS: '\"C:\\\\elsewhere\\\\omnikom.mjs\" tunnels on'",'unit'],
+  ["[tunnels] a keeper runs another folder's CLI than the one called","commands/tunnels.mjs","[fileURLToPath(new URL('../omnikom.mjs', import.meta.url)), 'tunnels', 'keep'","['C:\\\\elsewhere\\\\omnikom.mjs', 'tunnels', 'keep'",'unit'],
+  ["[tunnels] at-logon is not a switch", "lib/args.mjs", "SWITCHES.add('at-logon'); // tunnels: also the logon task", "", 'unit'],
 ];
 
 const list = pickMutants(shardMutants(MUTANTS, shard), only);   // sharded by the index in the whole list, then narrowed by --only

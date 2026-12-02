@@ -1,0 +1,91 @@
+// tunnels on | off | status [--at-logon]   the SOCKS tunnels (127.0.0.1:1081-1085) to our US machines, kept up by one hidden keeper per port
+// No target. The machines come from gcloud (machine file key gcloudCmd); a machine that is not RUNNING is skipped, never started. A keeper is
+// this file's own "tunnels keep <port> <address>": it runs ssh and reopens it 5 s after it ends. Keepers are recorded in <machine file folder>/state/us-tunnels.json.
+// Prints nothing: returns lines (exit 0 ok, 1 FAILED), or throws Usage (2) or Blocked (3). Test seams: ctx.spawn (gcloud, curl, taskkill, powershell, schtasks),
+// OMNIKOM_TUNNEL_PORTS (default 1081-1085, the only ports off may close), OMNIKOM_TUNNEL_SSH (a script node runs in place of ssh).
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { connect } from 'node:net';
+import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+import { Usage, Blocked } from '../lib/errors.mjs';
+import { result } from '../lib/ctx.mjs';
+import { machinePath, machineFilePath } from '../lib/machine.mjs';
+
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const ports = env => { const [lo, hi] = (env.OMNIKOM_TUNNEL_PORTS || '1081-1085').split('-').map(Number); return { lo, hi, legacy: !env.OMNIKOM_TUNNEL_PORTS }; };
+const stateFile = env => join(dirname(machineFilePath(env)), 'state', 'us-tunnels.json');
+const readState = env => { try { return JSON.parse(readFileSync(stateFile(env), 'utf8')); } catch { return {}; } };
+const saveState = (env, s) => { mkdirSync(dirname(stateFile(env)), { recursive: true }); writeFileSync(stateFile(env), JSON.stringify(s, null, 2)); };
+const sp = (ctx, cmd, args, o = {}) => ctx.spawn(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 60000, ...o });
+const kill = (ctx, pid) => sp(ctx, 'taskkill', ['/PID', String(pid), '/T', '/F']);
+const listening = port => new Promise(ok => { const c = connect(port, '127.0.0.1'); c.setTimeout(1000); c.on('connect', () => { c.destroy(); ok(true); }); c.on('error', () => ok(false)); c.on('timeout', () => { c.destroy(); ok(false); }); });
+const sshArgs = (port, addr) => ['-N', '-D', `127.0.0.1:${port}`, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-i', join(homedir(), '.ssh', 'omnikom-us-vantage'), `vantage@${addr}`];
+
+export async function tunnelsGroup(ctx) {
+  const [, verb, ...rest] = ctx.positionals;
+  const env = ctx.env, { lo, hi, legacy } = ports(env), atLogon = ctx.flags['at-logon'] === true;
+  if (verb === 'keep') {   // the keeper itself: never returns
+    const [port, addr] = rest, [cmd, ...pre] = env.OMNIKOM_TUNNEL_SSH ? [process.execPath, env.OMNIKOM_TUNNEL_SSH] : ['ssh'];
+    for (;;) {
+      await new Promise(done => spawn(cmd, [...pre, ...sshArgs(port, addr)], { stdio: 'ignore', windowsHide: true }).on('exit', done).on('error', done));
+      await ctx.sleep(5000);
+    }
+  }
+  if (!['on', 'off', 'status'].includes(verb)) throw new Usage('tunnels on | off | status [--at-logon]');
+  for (const f of Object.keys(ctx.flags)) if (!['at-logon', 'json'].includes(f) || (f === 'at-logon' && verb === 'status')) throw new Usage(`tunnels ${verb} takes no --${f}`);
+  const task = ['/tn', 'Omnikom\\US tunnels'];
+  const state = readState(env), lines = [];
+  if (verb === 'off') {
+    for (const [port, k] of Object.entries(state)) { if (alive(k.pid)) kill(ctx, k.pid); lines.push(`${port} keeper stopped`); }
+    saveState(env, {});
+    // then every ssh on the ports and, by default, the interim keepers; the pattern goes in the environment so the query never matches itself
+    const P = `-D 127\\.0\\.0\\.1:(${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).join("|")})( |$)|tunnels keep (${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).join("|")}) ` + (legacy ? '|keeper\\.ps1' : '');
+    const ps = '$p=Get-CimInstance Win32_Process|Where-Object{$_.CommandLine -match $env:TUNNEL_PAT -and $_.ProcessId -ne $PID}|ForEach-Object{$_.ProcessId};$p';
+    const found = sp(ctx, 'powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { env: { ...env, TUNNEL_PAT: P } });
+    for (const pid of String(found.stdout || '').split(/\s+/).filter(x => /^\d+$/.test(x) && +x !== process.pid)) { kill(ctx, pid); lines.push(`stopped process ${pid}`); }
+    if (atLogon) { sp(ctx, 'schtasks', ['/delete', ...task, '/f']); lines.push('logon task removed'); }
+    return result(true, 'ok', { lines });
+  }
+  if (verb === 'status') {
+    for (const [port, k] of Object.entries(state)) lines.push(`${port} ${k.name} keeper ${alive(k.pid) ? "up" : "down"} port ${await listening(+port) ? "listening" : "closed"}`);
+    return result(true, 'ok', { lines: lines.length ? lines : ['no tunnels recorded'] });
+  }
+  const gcloud = machinePath('gcloudCmd', 'file', env);
+  const g = sp(ctx, `"${gcloud}" compute instances list --project omnikom-seo --format=json`, [], { shell: true });   // one string: node warns (DEP0190) when shell:true has an args array
+  let machines = [];
+  try { machines = JSON.parse(g.stdout); } catch { throw new Blocked('gcloud did not list the machines', 'sign gcloud in as the omnikom-universal service account'); }
+  let ok = true;
+  for (const m of machines.sort((a, b) => String(a.name).localeCompare(String(b.name), 'en', { numeric: true }))) {   // port order, whatever order gcloud lists
+    const n = /^us-vantage-(\d+)$/.exec(m.name || ''), port = n && 1080 + +n[1];
+    if (!n || port < lo || port > hi) continue;
+    const addr = (((m.networkInterfaces || [])[0] || {}).accessConfigs || [])[0]?.natIP;
+    if (m.status !== 'RUNNING' || !addr) { lines.push(`skipped ${m.name}: ${m.status}`); continue; }
+    const k = state[port];
+    if (!(k && k.addr === addr && alive(k.pid))) {
+      if (k && alive(k.pid)) kill(ctx, k.pid);
+      const keeper = spawn(process.execPath, [fileURLToPath(new URL('../omnikom.mjs', import.meta.url)), 'tunnels', 'keep', String(port), addr], { detached: true, stdio: 'ignore', windowsHide: true, env, cwd: homedir() });
+      keeper.unref();
+      state[port] = { name: m.name, pid: keeper.pid, addr };
+      saveState(env, state);
+    }
+    let ip = '', loc = '';
+    for (let i = 0; i < 10 && !(ip && loc); i++) {   // the keeper needs a moment to open the port
+      if (i) await ctx.sleep(2000);
+      const t = String(sp(ctx, 'curl.exe', ['-s', '-m', '10', '--socks5-hostname', `127.0.0.1:${port}`, 'https://www.cloudflare.com/cdn-cgi/trace']).stdout || '');
+      ip = (/^ip=(.*)$/m.exec(t) || [])[1] || ''; loc = (/^loc=(.*)$/m.exec(t) || [])[1] || '';
+    }
+    if (ip === addr && loc === 'US') lines.push(`${port} ${m.name} ip=${ip} loc=${loc}`);
+    else { ok = false; kill(ctx, state[port].pid); delete state[port]; saveState(env, state); lines.push(`FAILED ${port} ${ip ? "exits at " + ip + " loc=" + loc : "no answer through the tunnel"}`); }
+  }
+  if (atLogon) {
+    // Register-ScheduledTask, not schtasks /create: that is "Access is denied" for a user who is not elevated. -Force replaces the one task. On battery it still runs and is never stopped.
+    const reg = "$a=New-ScheduledTaskAction -Execute $env:TUNNEL_EXE -Argument $env:TUNNEL_ARGS;$t=New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME;$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero);Register-ScheduledTask -TaskPath '\\Omnikom\\' -TaskName 'US tunnels' -Action $a -Trigger $t -Settings $s -Force|Out-Null";
+    const r = sp(ctx, 'powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(reg, 'utf16le').toString('base64')], { env: { ...env, TUNNEL_EXE: process.execPath, TUNNEL_ARGS: `"${fileURLToPath(new URL('../omnikom.mjs', import.meta.url))}" tunnels on` } });
+    if (r.status !== 0) { ok = false; lines.push('FAILED logon task not registered: ' + String(r.stderr || r.stdout || '').trim().split('\n')[0]); } else lines.push('logon task registered: Omnikom\\US tunnels');
+  }
+  return result(ok, ok ? 'ok' : 'FAILED', { lines });
+}
+
+export const tunnelsText = obj => obj.data ? obj.data.lines.join('\n') + '\n' : `ERROR ${obj.error || obj.code}\n` + (obj.unblock ? `  to unblock: ${obj.unblock}\n` : '');
