@@ -1,0 +1,348 @@
+// us-browser-reader.mjs  (OmniFrame S5 -- Google ORGANIC SERP + Trends via the US-machine real, non-headless Edge)
+//
+// Why this exists: the datacenter tunnel path through readPage (sources.mjs serp, sources-extra.mjs trends) returns a
+// 429 / google /sorry robot wall and an IP-walled Trends. A REAL, non-headless Edge driven through the same US SOCKS
+// tunnel loads Google organic results with no check (owner proof 2026-11-21). This module is the WALLED FALLBACK for
+// those two sources only.
+//
+// How it drives the browser: it launches the ACTUAL msedge.exe (not patchright, not the bundled chromium) headful,
+// through the US tunnel, with a dedicated DevTools port (NOT 9333, the owner's debug Edge), and drives it by raw CDP
+// over the DevTools WebSocket (Node >=20 global WebSocket/fetch -- zero npm deps so the parser test runs with an empty
+// node_modules). It only NAVIGATES and READS (document.documentElement.outerHTML + passive network bodies). It NEVER
+// solves or clicks past a CAPTCHA/robot check, never types or clicks beyond navigation, never fabricates a row or
+// number, never uses Claude-in-Chrome / the owner's main Edge / port 9333.
+//
+// It mirrors head-of-operations/tools/us-vantage-browser.ps1's safety (tunnel on 127.0.0.1:1081, loc=US gate, the
+// Local-State profile seed that stops a fresh profile from testing the DELL account's blank password, the same msedge
+// flags). It cannot CALL that launcher because the launcher opens a port-less window that Edge's single-instance would
+// fold a CDP launch into, defeating CDP; so the launch is reproduced here, in scope, with the port added.
+//
+// Rules that bind every use (owner M373 / CLAUDE.md rule 4): public data only, politely; 45s gap between loads; stop at
+// the FIRST robot check on a host and report robot:true; one HTTP 429 = stop that host.
+
+import { spawn, execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const US_IP = '34.42.198.254';
+const EDGE_PATHS = [
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+];
+function killByProfile(name) {
+  try { execFileSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object { $_.CommandLine -like '*" + name + "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"], { stdio: 'ignore', timeout: 15000 }); } catch {}
+}
+function edgeExe() {
+  for (const p of EDGE_PATHS) { try { if (fs.existsSync(p)) return p; } catch {} }
+  throw new Error('msedge.exe not found in the known locations');
+}
+
+// ---- profile seed (identical to us-vantage-browser.ps1 step 3: a fresh profile must not test the account password) ----
+function seedProfile(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const ls = path.join(dir, 'Local State');
+  if (!fs.existsSync(ls)) {
+    const micros = String(Math.round((Date.now() + 11644473600000) * 1000)); // ms since 1601-01-01 * 1000, as the ps1 does
+    fs.writeFileSync(ls, JSON.stringify({ password_manager: { os_password_blank: false, os_password_last_changed: micros } }), 'utf8');
+  }
+  return dir;
+}
+
+// ---- the loc=US gate (never open a browser unless the tunnel really exits at our US machine) ----
+export async function exitIsUS(socksPort = 1081) {
+  try {
+    const out = execFileSync('curl.exe', ['-s', '-m', '20', '--socks5-hostname', '127.0.0.1:' + socksPort, 'https://www.cloudflare.com/cdn-cgi/trace'], { encoding: 'utf8', timeout: 25000 });
+    const loc = (out.match(/^loc=(\S+)/m) || [])[1];
+    const ip = (out.match(/^ip=(\S+)/m) || [])[1];
+    return { ok: loc === 'US' && ip === US_IP, loc, ip };
+  } catch (e) { return { ok: false, error: String(e.message).slice(0, 120) }; }
+}
+
+// ---- a tiny raw-CDP client over one page target's WebSocket ----
+async function httpJson(url) { const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); return r.json(); }
+function cdpConn(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  let nextId = 1; const pending = new Map(); const listeners = new Set();
+  const ready = new Promise((res, rej) => { ws.onopen = () => res(); ws.onerror = () => rej(new Error('cdp ws error')); });
+  ws.onmessage = (ev) => {
+    let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
+    else if (m.method) for (const fn of listeners) try { fn(m); } catch {}
+  };
+  return {
+    ready,
+    send(method, params = {}) { const id = nextId++; return new Promise((res, rej) => { pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); }); },
+    on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    close() { try { ws.close(); } catch {} },
+  };
+}
+
+async function waitFor(fn, ms, step = 400) { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, step)); } return null; }
+
+// ---- launch the real Edge, drive it by CDP, hand the page session to work(), always clean up ----
+async function withEdge(opts, work) {
+  const { socksPort = 1081, debugPort = 9335, profileName = 'omnikom-audit-browser' } = opts;
+  const gate = await exitIsUS(socksPort);
+  if (!gate.ok) throw new Error('US exit gate failed (loc=' + gate.loc + ' ip=' + gate.ip + '): no browser opened');
+  const base = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), profileName);
+  let lastErr;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    // A UNIQUE seeded profile per launch, under the brief's omnikom-audit-browser path, so a prior Edge still tearing
+    // down can never make this launch fold into another instance (the intermittent "DevTools endpoint never came up").
+    const runId = 'run-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+    const profileDir = seedProfile(path.join(base, runId));
+    const dtapFile = path.join(profileDir, 'DevToolsActivePort');
+    const args = [
+      '--user-data-dir=' + profileDir,
+      '--proxy-server=socks5://127.0.0.1:' + socksPort,
+      '--remote-debugging-port=' + debugPort,
+      '--remote-allow-origins=*',               // newer Edge rejects a CDP ws upgrade whose Origin is not allow-listed
+      '--disable-features=msImplicitSignin',
+      '--disable-sync', '--no-first-run', '--no-default-browser-check',
+      '--new-window', '--window-size=1300,900', 'about:blank',
+    ];
+    const proc = spawn(edgeExe(), args, { detached: false, stdio: 'ignore' });
+    let bconn, conn, targetId;
+    const cleanup = async () => {
+      if (conn) conn.close();
+      if (bconn) { try { await bconn.send('Target.closeTarget', { targetId }); } catch {} bconn.close(); }
+      try { proc.kill(); } catch {}
+      try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 10000 }); } catch {}
+      killByProfile(runId);                 // unique dir -> kills only THIS run's Edge, never a sibling reader's
+      await new Promise((r) => setTimeout(r, 1200));
+      try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {}
+    };
+    try {
+      // Edge may honor the requested port or downgrade it to 0 (random) and write the real one to DevToolsActivePort.
+      let port = debugPort;
+      let ver = await waitFor(async () => { try { return await httpJson('http://127.0.0.1:' + debugPort + '/json/version'); } catch { return null; } }, 15000);
+      if (!ver) {
+        const rp = await waitFor(async () => { try { const m = fs.readFileSync(dtapFile, 'utf8').match(/^(\d+)/); return (m && +m[1] > 0) ? m[1] : null; } catch { return null; } }, 10000);
+        if (rp) { port = rp; ver = await waitFor(async () => { try { return await httpJson('http://127.0.0.1:' + port + '/json/version'); } catch { return null; } }, 8000); }
+      }
+      if (!ver || !ver.webSocketDebuggerUrl) throw new Error('DevTools endpoint never came up (requested port ' + debugPort + ', attempt ' + attempt + ')');
+      bconn = cdpConn(ver.webSocketDebuggerUrl); await bconn.ready;
+      const created = await bconn.send('Target.createTarget', { url: 'about:blank' }); targetId = created.targetId;
+      conn = cdpConn('ws://127.0.0.1:' + port + '/devtools/page/' + targetId); await conn.ready;
+    } catch (e) {
+      lastErr = e; await cleanup();
+      if (attempt < 2) { await new Promise((r) => setTimeout(r, 2000)); continue; }   // retry the LAUNCH only
+      throw lastErr;
+    }
+    // Connected. Run the caller's work exactly once -- a live Google load is never retried (M373 pacing).
+    try { return await work(conn); } finally { await cleanup(); }
+  }
+  throw lastErr || new Error('withEdge: all launch attempts failed');
+}
+
+// read the fully rendered HTML of the current page
+async function renderedHtml(conn) {
+  const r = await conn.send('Runtime.evaluate', { expression: 'document.documentElement.outerHTML', returnByValue: true });
+  return (r && r.result && typeof r.result.value === 'string') ? r.result.value : '';
+}
+
+// navigate, settle (human pace), return rendered HTML + any captured trends widget bodies
+async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, waitForSel = null, scroll = false, waitNet = false, waitNetMs = 16000 } = {}) {
+  const bodies = [];
+  let offNet = null;
+  if (captureNet) {
+    await conn.send('Network.enable', {});
+    const reqUrl = new Map();
+    offNet = conn.on(async (m) => {
+      if (m.method === 'Network.requestWillBeSent') reqUrl.set(m.params.requestId, m.params.request.url);
+      else if (m.method === 'Network.loadingFinished') {
+        const u = reqUrl.get(m.params.requestId);
+        if (u && captureNet.test(u)) {
+          try { const b = await conn.send('Network.getResponseBody', { requestId: m.params.requestId }); bodies.push({ url: u, body: b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body }); } catch {}
+        }
+      }
+    });
+  }
+  await conn.send('Page.enable', {});
+  await conn.send('Page.navigate', { url });
+  await new Promise(r => setTimeout(r, settleMs));
+  // wait for the first captured XHR body (the Trends explore SPA fires /api/explore then the widgetdata calls; this can
+  // take well over the initial settle, especially on a cold profile) -- poll the bodies the network listener fills
+  if (captureNet && waitNet) { await waitFor(async () => bodies.length >= 1, waitNetMs, 500); await new Promise(r => setTimeout(r, 1500)); }
+  // wait for the content selector to hydrate (organic results can render after domcontentloaded), then scroll to pull
+  // lazy blocks into the DOM; purely reading, no clicks/typing
+  if (waitForSel) {
+    await waitFor(async () => { try { const r = await conn.send('Runtime.evaluate', { expression: 'document.querySelectorAll(' + JSON.stringify(waitForSel) + ').length', returnByValue: true }); return r && r.result && r.result.value > 0; } catch { return false; } }, 9000, 600);
+  }
+  if (scroll) { try { await conn.send('Runtime.evaluate', { expression: 'window.scrollTo(0, document.body.scrollHeight); window.scrollTo(0, 0);' }); } catch {} await new Promise(r => setTimeout(r, 1500)); }
+  const html = await renderedHtml(conn);
+  if (offNet) offNet();
+  return { html, bodies };
+}
+
+// ---- dry smoke test (non-Google): launch + CDP + navigate + read outerHTML, to validate the mechanism ----
+export async function dry({ url = 'https://example.com/', socksPort = 1081, debugPort = 9335 } = {}) {
+  return withEdge({ socksPort, debugPort }, async (conn) => {
+    const { html } = await loadAndRead(conn, url, { settleMs: 4000 });
+    const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
+    return { url, bytes: html.length, title: title.trim().slice(0, 80), sample: html.slice(0, 200) };
+  });
+}
+
+// ---- public reader ----
+// opts: { query, city, geo, which:'serp'|'trends', socksPort, debugPort, dumpDir }
+// returns {rows, footer, footerCity, robot} for serp, or {series, regions, robot} for trends.
+export async function read(opts) {
+  const { which = 'serp', query = '', geo = 'US', socksPort = 1081, debugPort = 9335, dumpDir = null } = opts;
+  return withEdge({ socksPort, debugPort }, async (conn) => {
+    if (which === 'serp') {
+      const url = 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&num=20&pws=0&gl=us&hl=en';
+      const { html } = await loadAndRead(conn, url, { settleMs: 8000, waitForSel: 'a h3', scroll: true });
+      if (dumpDir) fs.writeFileSync(path.join(dumpDir, 'google-serp-us.html'), html, 'utf8');
+      const p = parseSerpHtml(html);
+      return { which, query, url, ...p, htmlBytes: html.length };
+    } else {
+      const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(query);
+      const { html, bodies } = await loadAndRead(conn, url, { settleMs: 10000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, waitNet: true, waitNetMs: 18000, scroll: true });
+      if (dumpDir) {
+        fs.writeFileSync(path.join(dumpDir, 'google-trends-us.html'), html, 'utf8');
+        bodies.forEach((b, i) => fs.writeFileSync(path.join(dumpDir, 'google-trends-payload-' + i + '.json'), b.body, 'utf8'));
+      }
+      let out = null;
+      for (const b of bodies) { const r = parseTrends(b.body); if (r && ((r.regions || []).length || (r.series || []).length)) { out = r; break; } }
+      if (!out) out = parseTrends(html);
+      return { which, query, geo, url, ...(out || { robot: /unusual traffic|\/sorry|not a robot|error 429|too many requests/i.test(html), regions: [], series: [] }), htmlBytes: html.length, payloads: bodies.length };
+    }
+  });
+}
+
+// ---- WALK spike: dump raw rendered HTML + trends payloads, NO parsing (used to capture the test fixtures) ----
+export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = 1081, debugPort = 9335, dumpDir }) {
+  fs.mkdirSync(dumpDir, { recursive: true });
+  return withEdge({ socksPort, debugPort }, async (conn) => {
+    const out = {};
+    if (serpQuery) {
+      const url = 'https://www.google.com/search?q=' + encodeURIComponent(serpQuery) + '&num=20&pws=0&gl=us&hl=en';
+      const { html } = await loadAndRead(conn, url, { settleMs: 8000 });
+      const f = path.join(dumpDir, 'google-serp-us.html');
+      fs.writeFileSync(f, html, 'utf8');
+      out.serp = { url, file: f, bytes: html.length, robotSniff: /unusual traffic|our systems have detected|not a robot|\/sorry\/|recaptcha/i.test(html) };
+    }
+    if (serpQuery && trendsQuery) await new Promise(r => setTimeout(r, 45000)); // M373: 45s gap between loads
+    if (trendsQuery) {
+      const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(trendsQuery);
+      const { html, bodies } = await loadAndRead(conn, url, { settleMs: 12000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i });
+      const hf = path.join(dumpDir, 'google-trends-us.html');
+      fs.writeFileSync(hf, html, 'utf8');
+      const pf = bodies.map((b, i) => { const p = path.join(dumpDir, 'google-trends-payload-' + i + '.json'); fs.writeFileSync(p, b.body, 'utf8'); return { url: b.url, file: p, bytes: b.body.length }; });
+      out.trends = { url, htmlFile: hf, htmlBytes: html.length, payloads: pf };
+    }
+    return out;
+  });
+}
+
+// =====================================================================================================================
+// PARSERS  (pure, dependency-free, network-free -- the test targets).
+// =====================================================================================================================
+
+// A real Google /search results page links to /sorry/ in its own markup, so a bare '/sorry/' substring is NOT a robot
+// signal. Flag robot only on the sorry page's own distinctive text / title.
+const SERP_ROBOT = /our systems have detected unusual traffic|unusual traffic from your (?:computer|device) network|detected unusual traffic|are you a robot|please (?:solve|complete) the (?:captcha|security check)/i;
+
+export function parseSerpHtml(html) {
+  const h = String(html || '');
+  if (SERP_ROBOT.test(h) || /<title[^>]*>\s*(?:sorry|error 429)/i.test(h)) return { robot: true, rows: [], footer: '', footerCity: '' };
+  const decodeHref = (s) => s.replace(/&amp;/g, '&').replace(/&#38;/g, '&');
+  const decodeText = (s) => { let t = s.replace(/<[^>]+>/g, ' '); for (let i = 0; i < 2; i++) t = t.replace(/&amp;/g, '&'); return t.replace(/&#0?39;/g, "'").replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&nbsp;/gi, ' ').replace(/\s+/g, ' ').trim(); };
+  const isOrganicUrl = (u) => {
+    if (!/^https?:\/\//i.test(u)) return false;
+    if (/\/aclk\?|\/search\?|\/goto\?/i.test(u)) return false;
+    let host = ''; try { host = new URL(u).hostname.replace(/^www\./, ''); } catch { return false; }
+    return !(/(?:^|\.)google\.com$/i.test(host) || /(?:^|\.)googleadservices\.com$/i.test(host) || /(?:^|\.)googleusercontent\.com$/i.test(host) || /(?:^|\.)gstatic\.com$/i.test(host));
+  };
+  // modern Google hides the organic destination behind /goto?url=<opaque token>; the real URL survives only in the
+  // visible <cite> display line ("https://host > path"). Take its origin -- the ranking domain the audit needs.
+  const citeOrigin = (raw) => { let t = decodeText(raw).split(/\u203a/)[0].trim(); if (!t) return ''; if (!/^https?:\/\//i.test(t)) t = 'https://' + t.replace(/^\/+/, ''); try { return new URL(t).origin; } catch { return ''; } };
+  const anchors = [...h.matchAll(/<a\b[^>]*\bhref="([^"]+)"[^>]*>/gi)].map((m) => ({ i: m.index, end: m.index + m[0].length, href: m[1] }));
+  const cites = [...h.matchAll(/<cite[^>]*>([\s\S]*?)<\/cite>/gi)].map((m) => ({ i: m.index, url: citeOrigin(m[1]) }));
+  const rows = []; const seen = new Set();
+  for (const m of h.matchAll(/<h3\b([^>]*)>([\s\S]*?)<\/h3>/gi)) {
+    const h3i = m.index; const isLC = /LC20lb/.test(m[1] || '');
+    let url = '';
+    // classic layout: an organic result is a:has(h3) -- the nearest preceding anchor that still wraps this h3
+    let cand = null;
+    for (const a of anchors) { if (a.i < h3i) cand = a; else break; }
+    if (cand && !h.slice(cand.end, h3i).includes('</a>')) {
+      let u = decodeHref(cand.href);
+      const q = u.match(/^\/url\?(?:[^#]*&)?q=([^&]+)/); if (q) { try { u = decodeURIComponent(q[1]); } catch {} }
+      if (isOrganicUrl(u)) url = u;
+    }
+    // goto layout: no organic href on the anchor; pair the LC20lb title h3 with its nearest following <cite> origin
+    if (!url && isLC) {
+      let best = null;
+      for (const c of cites) { const d = c.i - h3i; if (d > 0 && d < 2500 && c.url && (best === null || d < best.d)) best = { d, url: c.url }; }
+      if (best && isOrganicUrl(best.url)) url = best.url;
+    }
+    if (!url || seen.has(url)) continue;
+    const title = decodeText(m[2]); if (!title) continue;
+    seen.add(url);
+    rows.push({ title: title.slice(0, 160), url });
+  }
+  // located city: Google's results footer ('#footcnt'): "<City, ST> - From your IP address"
+  let footer = '';
+  const fi = h.indexOf('id="footcnt"');
+  if (fi >= 0) footer = h.slice(fi, fi + 2500).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+  let footerCity = '';
+  const mi = footer.match(/([A-Za-z][A-Za-z.\s,]+?)\s*[-\u2013]\s*(?:From your IP address|Based on your)/i);
+  if (mi) footerCity = mi[1].replace(/^Results are not personalized\s*/i, '').trim();
+  if (!footerCity) { const rf = h.match(/Results for\s+([A-Za-z][A-Za-z.\s,]+?)\s*[<\n]/i); if (rf) footerCity = rf[1].trim(); }
+  return { robot: false, rows, footer, footerCity };
+}
+
+// Google Trends widgetdata (comparedgeo = interest by region; multiline = interest over time). The response is XSSI-
+// guarded JSON (")]}',\n" prefix). Returns {regions:[{name,value}], series:[n]} or null (robot/empty -> no fake number).
+export function parseTrends(payload) {
+  const s = String(payload || '');
+  if (/unusual traffic|are you a robot|captcha|<html/i.test(s)) return null;    // robot / HTML, not a data payload
+  let json; try { json = JSON.parse(s.replace(/^\)\]\}'?,?\s*/, '')); } catch { return null; }
+  const def = json && json.default; if (!def) return null;
+  let regions = [], series = [];
+  if (Array.isArray(def.geoMapData)) {
+    regions = def.geoMapData
+      .filter((d) => d && (Array.isArray(d.hasData) ? d.hasData[0] : true) && Array.isArray(d.value))
+      .map((d) => ({ name: d.geoName, value: d.value[0] }))
+      .filter((g) => g.name && Number.isFinite(g.value) && g.value > 0);
+  }
+  if (Array.isArray(def.timelineData)) {
+    series = def.timelineData.map((d) => (Array.isArray(d.value) ? d.value[0] : d.value)).filter(Number.isFinite);
+  }
+  if (!regions.length && !series.length) return null;
+  return { regions, series, robot: false };
+}
+
+// ---- CLI ----
+function argOf(flag, def) { const i = process.argv.indexOf(flag); return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : def; }
+const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return path.resolve(process.argv[1] || '').toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(); } })();
+if (isMain) {
+  const mode = argOf('--mode', 'read');
+  if (mode === 'dry') {
+    dry({ url: argOf('--url', 'https://example.com/'), socksPort: +argOf('--socks', '1081'), debugPort: +argOf('--port', '9335') })
+      .then((r) => { console.log(JSON.stringify(r)); process.exit(0); })
+      .catch((e) => { console.error('DRY ERROR:', e.message); process.exit(1); });
+  } else if (mode === 'spike') {
+    const serpQuery = argOf('--serp', '');
+    const trendsQuery = argOf('--trends', '');
+    const geo = argOf('--geo', 'US');
+    const dumpDir = argOf('--dump', '.');
+    spike({ serpQuery, trendsQuery, geo, dumpDir, socksPort: +argOf('--socks', '1081'), debugPort: +argOf('--port', '9335') })
+      .then((r) => { console.log(JSON.stringify(r, null, 1)); process.exit(0); })
+      .catch((e) => { console.error('SPIKE ERROR:', e.message); process.exit(1); });
+  } else {
+  const which = argOf('--which', 'serp');
+  const query = argOf('--query', '');
+  const geo = argOf('--geo', 'US');
+  const dumpDir = argOf('--dump', null);
+  const socksPort = +argOf('--socks', '1081');
+  const debugPort = +argOf('--port', '9335');
+  read({ which, query, geo, dumpDir, socksPort, debugPort })
+    .then((r) => { console.log(JSON.stringify(r)); process.exit(0); })
+    .catch((e) => { console.error('READER ERROR:', e.message); process.exit(1); });
+  }
+}

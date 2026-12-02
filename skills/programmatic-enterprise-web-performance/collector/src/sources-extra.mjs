@@ -5,6 +5,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const pexec = promisify(execFile);
 import { parseCard, cardToData } from './mapsList.mjs';
+import { read as usBrowserRead } from './us-browser-reader.mjs';
 
 const pace = () => new Promise(r => setTimeout(r, 9000 + Math.random() * 6000)); // >=4s human pace per request
 
@@ -87,10 +88,16 @@ function extractTrends() {
 export async function trends(service, geo, { egress = 'us' } = {}) {
   await pace();
   const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo || 'US') + '&q=' + encodeURIComponent(service);
-  const r = await readPage({ url, selector: 'widget, .widget, trends-widget', egress, device: 'desktop', profileId: 'trends-' + service.replace(/\W/g, '').slice(0, 16), extract: 'basic', evaluate: extractTrends, waitMs: 5000 });
-  const ex = r.extracted;
-  if (!ex || ex.robot || !(ex.regions || []).length) return null; // no fake number: skip -> no capture, importer sees fewer rows
-  return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: ex.regions, client: { state: null }, at: Date.now() };
+  let ex = null;
+  try {
+    const r = await readPage({ url, selector: 'widget, .widget, trends-widget', egress, device: 'desktop', profileId: 'trends-' + service.replace(/\W/g, '').slice(0, 16), extract: 'basic', evaluate: extractTrends, waitMs: 5000 });
+    ex = r.extracted;
+  } catch { ex = null; }  // the datacenter path is IP-walled for Trends; fall through to the US real-Edge reader
+  if (ex && !ex.robot && (ex.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: ex.regions, client: { state: null }, source: 'google-trends', at: Date.now() };
+  // Walled fallback: read the interest-by-region series through the US real, non-headless Edge (us-browser-reader).
+  const fb = await usBrowserRead({ which: 'trends', query: service, geo: geo || 'US' }).catch(() => null);
+  if (fb && !fb.robot && (fb.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: fb.regions, client: { state: null }, source: 'us-browser-reader', at: Date.now() };
+  return null; // no fake number: skip -> no capture, importer sees fewer rows
 }
 
 // ---------- SOCIAL (public profiles; login walls -> blocked) ----------
