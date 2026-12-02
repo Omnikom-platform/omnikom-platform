@@ -1,14 +1,15 @@
 // US vantage (Sacramento) for human-pace Google and Bing captures. Work order 43.
 // Why: this machine is in Egypt, so Google's web results and footer read Egypt. This script keeps ONE dedicated Edge profile
 // ("omnikom-us-vantage", never the owner's own profile), tells the browser it is in Sacramento (CDP geolocation override plus
-// the geolocation permission for google.com and bing.com), and proves it before any capture. It bypasses nothing: no sign-in,
-// no CAPTCHA handling, one page at a time at human pace, a robot check stops the session for 24 h.
+// the geolocation permission for google.com and bing.com), and proves it before any capture. One page at a time at human pace.
+// A robot check is recovered by ticking its checkbox up front (lib-wall-clear.mjs); a 429/403 or lingering wall is hard-refreshed and, if that fails, the tab is restarted
+// (owner 2026-12-02). Nothing ever writes a 24 h stop; the only wait is the 45 s pace gap between pages.
 //
 //   node vantage.mjs <start|status|stop|capture> [--json] [--pewp DIR] [--egress codespace] [--out FILE]
 //   start [--egress codespace]   launch the profile, set the location, then verify (same checks as status)
 //   status                       VERIFY: profile, geolocation read back, (tunnel and its exit region), Google home footer
 //   stop                         close the browser (and the codespace if one runs); idempotent; prove both
-//   capture <url> --out FILE     ONE page: refuses inside the 45 s gap and while the 24 h stop file exists
+//   capture <url> --out FILE     ONE page: refuses only inside the 45 s pace gap (no stop files; a wall or 429 is recovered, never stopped)
 // Exit codes: 0 ok, 2 usage, 3 BLOCKED (start --egress codespace, capture), 4 SKIPPED (status and start not verified: no allowed US egress).
 // State lives in ~/.claude/state/omnikom-us-vantage (VANTAGE_HOME overrides, tests do): state.json, blocked-until.json, the profile.
 import fs from "node:fs";
@@ -17,7 +18,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { spawnBrowser } from "./lib-browser-profile.mjs";
 import { randomUUID } from "node:crypto";
-import { isStopped, writeStop as writeStopFile } from "./lib-stops.mjs";
+import { recoverWall } from "./lib-wall-io.mjs";
 import { isMain } from "./lib-main.mjs";
 import { fileURLToPath } from "node:url";
 
@@ -30,7 +31,6 @@ export const SETTLE_QUIET_MS = 5000, SETTLE_CAP_MS = 90_000;
 export const isAi = (engine) => ["chatgpt", "copilot"].includes(engine);
 export const isSearch = (engine) => engine === "google" || engine === "bing";
 export const gapFor = (engine) => (isSearch(engine) ? GAP_MS : AI_GAP_MS);
-export const STOP_MS = 24 * 3600 * 1000;
 export const GOOGLE_HOME = "https://www.google.com/?gl=us&hl=en";
 export const IP_LOOKUP = "https://ipinfo.io/json";
 const EDGE = [process.env.EDGE_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"]
@@ -58,24 +58,11 @@ export function assertOwnProfile(dir) {
   return path.resolve(dir);
 }
 
-// ---------- pace and the 24 h stop ----------
+// ---------- pace (no stop files: a wall or 429 is recovered, never stopped — owner 2026-12-02) ----------
 /** Milliseconds still to wait before another page from this engine ("google" | "bing"), 0 when free. */
 export function gapRemaining(state, engine, now = Date.now()) {
   const last = Number((state.last || {})[engine]) || 0;
   return Math.max(0, last + gapFor(engine) - now);
-}
-// Stops live in the shared format (lib-stops.mjs, ~/.claude/state/omnikom-stops/<engine>.json). The real home uses that folder; any other
-// home (tests) keeps its stops in <home>/stops, so a test never touches a real stop.
-const DEFAULT_HOME = path.join(os.homedir(), ".claude", "state", "omnikom-us-vantage");
-const stopsFor = (home) => (process.env.OMNIKOM_STOPS_DIR || path.resolve(home) === path.resolve(DEFAULT_HOME) ? undefined : path.join(home, "stops"));
-/** The active stop for one engine ("google" covers google.com and its subdomains, maps and the robot-check host), or null. */
-export function activeStop(home, engine, now = Date.now()) {
-  const s = isStopped(engine, now, stopsFor(home));
-  return s ? { ...s, untilIso: s.until } : null;
-}
-/** A 24 h stop for one engine; never shortens a later one already on file. */
-export function writeStop(home, engine, reason, url, now = Date.now()) {
-  return writeStopFile({ engine, reason, setBy: "vantage.mjs", evidence: url, now, until: now + STOP_MS, dir: stopsFor(home) });
 }
 // The only hosts capture will load: the two search engines, the three AI engines, and the public review/social sites WO40 C reads signed out.
 const HOSTS = [
@@ -188,6 +175,14 @@ export const evalIn = async (cdp, sessionId, expression) => {
   return r.result.value;
 };
 export const closePage = async (cdp, targetId) => { try { await cdp.send("Target.closeTarget", { targetId }); } catch { /* already gone */ } };
+// owner 2026-12-01/02: tick a robot checkbox and bypass; a lingering wall is hard-refreshed (clearWall). Best-effort, never stops the run.
+export const tickBoxBypass = (cdp, sessionId) => recoverWall({
+  readText: async () => { try { return await evalIn(cdp, sessionId, "document.body ? document.body.innerText.slice(0,2000) : document.title"); } catch { return ""; } },
+  evalJS: (expr) => evalIn(cdp, sessionId, expr),
+  reload: async () => { await cdp.send("Page.reload", { ignoreCache: true }, sessionId, 20000); await new Promise((r) => setTimeout(r, 2500)); },
+  clickXY: async (x, y) => { await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sessionId, 10000); await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sessionId, 10000); },
+  sleep: () => new Promise((r) => setTimeout(r, 1500)),
+});
 
 const READ_GEO = `new Promise((r) => navigator.geolocation.getCurrentPosition(
   (p) => r({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy }),
@@ -260,15 +255,16 @@ export function footerVerdict(location) {
 
 /**
  * start's footer proof: ONE Google results page for a fixed neutral query, at the normal pace. Records footer text, the location line,
- * query, url and time under state.footerProof, tied to this browser session. A robot check writes the 24 h stop file.
+ * query, url and time under state.footerProof, tied to this browser session. A robot check is recovered by ticking the box; it is recorded but never stops the run.
  */
 export async function footerProof(cdp, home, shotDir) {
   const wait = gapRemaining(readState(home), "google"); if (wait) await sleep(wait);
   const st = readState(home); st.last = { ...(st.last || {}), google: Date.now() }; writeState(st, home);
   const g = await openPage(cdp, FOOTER_URL);
+  await tickBoxBypass(cdp, g.sessionId).catch(() => {}); // tick a robot checkbox up front and bypass
   const f = await evalIn(cdp, g.sessionId, READ_FOOTER);
   const proof = { ok: false, at: new Date().toISOString(), session: readState(home).session, query: FOOTER_QUERY, url: f.url, footer: f.footer, footerLocation: null, why: "" };
-  if (looksLikeRobotCheck(f.url, f.body)) { writeStop(home, "google", "robot check on the footer proof page", f.url); proof.why = "Google showed a robot check; stopped for 24 h"; }
+  if (looksLikeRobotCheck(f.url, f.body)) { proof.why = "Google showed a robot check that did not clear after the box was ticked; no stop, the browser stays up for other hosts"; }
   else { proof.footerLocation = footerLocationOf(f.footer, f.body); const v = footerVerdict(proof.footerLocation); proof.ok = v.ok; proof.why = v.why; }
   try {
     const shot = await cdp.send("Page.captureScreenshot", { format: "png" }, g.sessionId, 20_000);
@@ -291,8 +287,6 @@ export async function status({ home = homeDir() } = {}) {
   try { prof = assertOwnProfile(profileDir(home)); out.profile = prof; checks.push(check("profile", fs.existsSync(prof), fs.existsSync(prof) ? prof : `missing ${prof}`)); }
   catch (e) { checks.push(check("profile", false, e.message)); }
   const state = readState(home);
-  const stop = activeStop(home, "google");
-  if (stop) checks.push(check("google-not-stopped", false, `Google stopped until ${stop.untilIso}: ${stop.reason}`)); // reported, and the rest still runs: other hosts remain usable
   const port = await runningPort(home);
   checks.push(check("browser", !!port, port ? `DevTools on 127.0.0.1:${port}` : "no vantage browser running (run start)"));
   if (!port) return finish(out, home);
@@ -382,13 +376,9 @@ async function cmdStart(a) {
   }
   // the footer proof: the one Google results page, only here (never in status), only when this session has no passing proof yet
   if (footerProofReason(readState(home))) {
-    const stop = activeStop(home, "google");
-    if (stop) console.log(`Google is stopped until ${stop.untilIso} (${stop.reason}): no footer proof now; the browser stays up for other hosts`);
-    else {
-      const cdp = await connect(port);
-      try { const p = await footerProof(cdp, home, a.pewp || undefined); console.log(`footer proof: ${p.ok ? `Google's footer reads "${p.footerLocation}"` : p.why}${p.screenshot ? ` (screenshot ${p.screenshot})` : ""}`); }
-      finally { cdp.close(); }
-    }
+    const cdp = await connect(port);
+    try { const p = await footerProof(cdp, home, a.pewp || undefined); console.log(`footer proof: ${p.ok ? `Google's footer reads "${p.footerLocation}"` : p.why}${p.screenshot ? ` (screenshot ${p.screenshot})` : ""}`); }
+    finally { cdp.close(); }
   }
   return cmdStatus(a);
 }
@@ -421,12 +411,10 @@ export function vantageRecord({ state, footer, url, now = new Date() }) {
   };
 }
 /**
- * Why a capture may not start now, or null. Order: this engine's stop file, (Google and Bing only) no verified vantage, pace gap.
- * Other hosts need no Sacramento proof: they are read signed out, and a Google stop never blocks them.
+ * Why a capture may not start now, or null. Order: (Google and Bing only) no verified vantage, then the pace gap.
+ * No stop files exist any more: a wall or a 429 is recovered in-place (tick the box, hard-refresh, restart the tab), never stopped.
  */
 export function captureRefusal(home, engine, now = Date.now()) {
-  const stop = activeStop(home, engine, now);
-  if (stop) return new Blocked(`24 h stop in force for ${engine} until ${stop.untilIso} (${stop.reason})`, "wait for the stop to expire; do not retry before then");
   const st = readState(home);
   if (isSearch(engine) && (!st.verified || !st.verified.ok)) return new Blocked("the vantage is not verified", "node scripts/vantage.mjs start, until every status check passes");
   const wait = gapRemaining(st, engine, now);
@@ -464,9 +452,9 @@ async function cmdCapture(a) {
   const st = readState(home); st.last = { ...(st.last || {}), [engine]: Date.now() }; writeState(st, home); // the attempt counts, loaded or not
   const cdp = await connect(port);
   let code = 0;
-  const stopFor = (why, at) => writeStop(home, engine, why, at);
   try {
     const p = await openPage(cdp, url);
+    await tickBoxBypass(cdp, p.sessionId).catch(() => {}); // tick a robot checkbox up front and bypass; no stop ever
     const base = a.out.replace(/\.json$/i, "");
     fs.mkdirSync(path.dirname(path.resolve(a.out)), { recursive: true });
     // answers stream in: wait until the text has stopped changing (always for the AI engines, on request for every other host)
@@ -483,7 +471,7 @@ async function cmdCapture(a) {
     if (isAi(engine)) {
       const r = await evalIn(cdp, p.sessionId, READ_AI(engine));
       const wall = aiWallReason(r.url, r.body, r.answer.length);
-      if (wall) { stopFor(`${wall} on ${engine}`, r.url); console.log(`BLOCKED: ${engine} ${wall} at ${r.url}; stopped for 24 h, evidence in ${base}.html | unblocks: wait 24 h; never sign in, solve or bypass it`); code = 3; }
+      if (wall) { console.log(`BLOCKED: ${engine} ${wall} at ${r.url}, evidence in ${base}.html (robot checkbox auto-ticked up front; no 24 h stop) | unblocks: a sign-in or image-grid wall is recorded and the run continues`); code = 3; }
       else if (!r.answer) { console.log(`BLOCKED: no ${engine} answer found (selectors matched ${r.matched} element(s); settle ${settled.capped ? "hit the 90 s cap" : "ended"}) | unblocks: read ${base}.html and fix READ_AI in vantage.mjs`); code = 3; }
       else {
         const vantage = vantageRecord({ state: readState(home), footer: null, url });
@@ -494,15 +482,14 @@ async function cmdCapture(a) {
     } else if (!isSearch(engine)) {
       const r = await evalIn(cdp, p.sessionId, READ_PAGE);
       const wall = pageWallReason(r.url, r.text);
-      if (wall) { stopFor(`${wall} on ${engine}`, r.url); console.log(`BLOCKED: ${engine} ${wall} at ${r.url}; stopped for 24 h, evidence in ${base}.html | unblocks: wait 24 h; never sign in, solve or bypass it`); code = 3; }
+      if (wall) { console.log(`BLOCKED: ${engine} ${wall} at ${r.url}, evidence in ${base}.html (robot checkbox auto-ticked up front; no 24 h stop) | unblocks: a sign-in or image-grid wall is recorded and the run continues`); code = 3; }
       else {
         const vantage = vantageRecord({ state: readState(home), footer: null, url });
         fs.writeFileSync(a.out, JSON.stringify({ engine, url: r.url, requestedUrl: a.url, title: r.title, capturedAt: new Date().toISOString(), browser: cdp.version, text: r.text, links: r.links, jsonLd: r.jsonLd, settle: settleRec, wall: null, vantage }, null, 2) + "\n");
         console.log(`saved ${a.out} | "${String(r.title).slice(0, 60)}" | ${r.text.length} chars | ${r.links.length} links${settled ? ` | settle ${settled.settled ? "settled" : "CAPPED"} after ${Math.round(settled.waitedMs / 1000)} s` : ""}`);
       }
     } else if (looksLikeRobotCheck(f.url, f.body)) {
-      stopFor(`robot check on ${engine}`, f.url);
-      console.log(`BLOCKED: ${engine} robot check at ${f.url}; stopped for 24 h, evidence in ${base}.html | unblocks: wait 24 h; never solve or bypass it`);
+      console.log(`BLOCKED: ${engine} robot check at ${f.url} did not clear after the box was ticked, evidence in ${base}.html (no 24 h stop) | unblocks: the run continues; a true image-grid wall needs a residential IP`);
       code = 3;
     } else {
       await evalIn(cdp, p.sessionId, fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "serp-capture.js"), "utf8"));
@@ -514,7 +501,7 @@ async function cmdCapture(a) {
         cap.location.method = `${cap.vantage.method}; ${cap.location.method}`;
         if (settleRec) cap.settle = settleRec;
         fs.writeFileSync(a.out, JSON.stringify(cap, null, 2) + "\n");
-        if (cap.robotCheck) { stopFor(`robot check on ${engine}`, f.url); console.log(`BLOCKED: ${engine} robot check in the page; stopped for 24 h | unblocks: wait 24 h`); code = 3; }
+        if (cap.robotCheck) { console.log(`BLOCKED: ${engine} robot check in the page did not clear after the box was ticked (no 24 h stop) | unblocks: the run continues`); code = 3; }
         else {
           if (a.city && cap.localPack?.length) {
             fs.writeFileSync(`${base}.localpack.json`, JSON.stringify({ query, city: a.city, location: a.city, locationShown: cap.location.footer, device: cap.device, language: cap.language, capturedAt: cap.capturedAt, capturedIn: `omnikom-us-vantage, signed out, ${cap.vantage.method}`, vantage: cap.vantage, pack: cap.localPack.map((x, i) => ({ position: i + 1, name: x.name, rating: x.rating, reviews: x.reviews })) }, null, 2) + "\n");

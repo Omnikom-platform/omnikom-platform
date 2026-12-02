@@ -12,7 +12,6 @@ const V = "vantage.mjs", L = "lib-stops.mjs";
 const MUTANTS = [
   // ---- vantage.mjs, tested by test-vantage.mjs
   { name: "no gap", from: "return Math.max(0, last + gapFor(engine) - now);", to: "return 0;", red: "gap refusal" },
-  { name: "stop file lasts 1 h", from: "export const STOP_MS = 24 * 3600 * 1000;", to: "export const STOP_MS = 3600 * 1000;", red: "stop file" },
   { name: "any folder name is a profile", from: "if (path.basename(p) !== PROFILE_NAME) throw", to: "if (false) throw", red: "owner's default" },
   { name: "browser's own tree allowed", from: "if (/\\/user data(\\/|$)/.test(p) || /\\/(microsoft\\/edge|google\\/chrome)\\b/.test(p)) throw", to: "if (false) throw", red: "owner's default" },
   { name: "/sorry/ not a robot check", from: "|\\/sorry\\//i;", to: "|NEVERMATCH_xyz/i;", red: "robot-check" },
@@ -22,8 +21,6 @@ const MUTANTS = [
   { name: "status always 0", from: "if (o.ok) return 0;", to: "return 0;", red: "exits 2 on a usage error and 4" },
   { name: "SKIPPED line renamed", from: "console.log(\"SKIPPED: no allowed US egress\");", to: "console.log(\"NOT OK: no allowed US egress\");", red: "exits 2 on a usage error and 4" },
   { name: "capture ignores the gap", from: "if (wait) return new Blocked(`${engine} gap:", to: "if (false) return new Blocked(`${engine} gap:", red: "inside the 45 s gap" },
-  { name: "capture ignores the stop file", from: "if (stop) return new Blocked(`24 h stop in force", to: "if (false) return new Blocked(`24 h stop in force", red: "24 h stop file exists" },
-  { name: "a Google stop blocks every host", from: "const stop = activeStop(home, engine, now);", to: "const stop = activeStop(home, \"google\", now);", red: "Google stop refuses google.com and allows chatgpt.com" },
   { name: "capture without a verified vantage", from: "if (isSearch(engine) && (!st.verified || !st.verified.ok)) return new Blocked", to: "if (false) return new Blocked", red: "not verified" },
   { name: "every host needs the Sacramento proof", from: "if (isSearch(engine) && (!st.verified", to: "if ((!st.verified", red: "need no Sacramento proof" },
   { name: "gap shared by both engines", from: "Number((state.last || {})[engine])", to: "Number((state.last || {}).google)", red: "per engine" },

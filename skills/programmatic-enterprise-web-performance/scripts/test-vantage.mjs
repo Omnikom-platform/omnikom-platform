@@ -36,16 +36,6 @@ t("gap refusal: 45 s between pages of one engine, the other engine is free", () 
   eq(V.gapRemaining(st, "google", now - 10_000 + 45_000), 0);
   eq(V.gapRemaining({}, "google", now), 0);
 });
-t("the stop file blocks for 24 h and then expires", () => {
-  eq(V.activeStop(home, "google"), null);
-  const now = Date.now();
-  V.writeStop(home, "google", "robot check", "https://www.google.com/sorry/index", now);
-  const s = V.activeStop(home, "google", now + 3600_000);
-  eq(s && s.reason, "robot check");
-  eq(V.activeStop(home, "google", now + 23 * 3600_000) !== null, true, "still active at 23 h");
-  eq(V.activeStop(home, "google", now + 24 * 3600_000 + 1000), null, "expired after 24 h");
-  fs.rmSync(path.join(home, "stops", "google.json"));
-});
 t("a robot-check page is recognised by address or text", () => {
   eq(V.looksLikeRobotCheck("https://www.google.com/sorry/index?continue=x", ""), true);
   eq(V.looksLikeRobotCheck("https://www.google.com/search?q=x", "Our systems have detected unusual traffic from your computer network"), true);
@@ -113,24 +103,11 @@ t("the gap is per engine: a Bing page is not refused for a Google page's gap (it
   const r = cap(h, "https://www.bing.com/search?q=business+loans", "--out", path.join(h, "x.json"));
   eq(r.status, 3); eq(/no vantage browser running/.test(r.stdout), true, r.stdout);
 });
-t("capture refuses while the 24 h stop file exists (exit 3), even with the gap clear", () => {
+t("override 2026-12-02: a stale stop fixture never refuses a capture — stops are gone, walls recover in-place", () => {
   const h = tmpHome(verified, { google: STOP_G });
-  const r = cap(h, G, "--out", path.join(h, "x.json"));
-  eq(r.status, 3); eq(/24 h stop in force for google/.test(r.stdout), true, r.stdout);
-});
-t("a Google stop refuses google.com and allows chatgpt.com (it reaches the browser check)", () => {
-  const h = tmpHome(verified, { google: STOP_G });
-  const g = cap(h, G, "--out", path.join(h, "g.json")), c = cap(h, "https://chatgpt.com/?q=business+loans", "--out", path.join(h, "c.json"));
-  eq([g.status, /stop in force for google/.test(g.stdout)], [3, true]);
-  eq([c.status, /stop in force/.test(c.stdout), /no vantage browser running/.test(c.stdout)], [3, false, true], c.stdout);
-  eq(V.captureRefusal(h, "chatgpt"), null, "no refusal at all for chatgpt");
-  eq(V.captureRefusal(h, "google") !== null, true);
-});
-t("a Bing stop does not block Google, and a Google stop does not block Bing", () => {
-  const h = tmpHome(verified, { bing: STOP_G });
-  eq(V.captureRefusal(h, "google"), null); eq(V.captureRefusal(h, "bing") !== null, true);
-  const h2 = tmpHome(verified, { google: STOP_G });
-  eq(V.captureRefusal(h2, "bing"), null);
+  eq(V.captureRefusal(h, "google"), null, "a stop file must NOT block: no 24 h stop exists any more");
+  eq(typeof V.writeStop, "undefined", "writeStop export is removed");
+  eq(typeof V.activeStop, "undefined", "activeStop export is removed");
 });
 t("hosts other than Google and Bing need no Sacramento proof, only the browser", () => {
   const h = tmpHome({});
