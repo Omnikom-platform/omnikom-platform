@@ -141,7 +141,7 @@ async function scenarios(dir) {
     const rr2 = await run("report-live.mjs", [SITE, "--cwd", R2.cwd, "--snapshot", path.join(R2.cwd, "site-checks", HOST, "snapshots", "2026-10-24")], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "" } });
     const rf2 = path.join(R2.cwd, "site-checks", HOST, ".pewp", "report.md"), none2 = (fs.existsSync(rf2) ? fs.readFileSync(rf2, "utf8") : "").split("\n").includes("- gemini: no list was counted: 8 layout not followed");
     check("case 9: the live report prints the one-prompt run in its own words: lists of recommendations per assistant, what was not counted, the follow-up by name apart; never 'answers name the business'", rr.code === 0 && rr2.code === 0 && none2 && want.every((x) => rl.includes(x)) && !rl.some((l) => /answers name the business|named in \d+ of/.test(l)) && rl.some((l) => l.startsWith("- Listed most often instead: ") && !l.includes("Beta Realty")), `exit ${rr.code} | ${JSON.stringify(rl)}`);
-    // ---- case 18h: the check record of ask-assistants.mjs (captures/ai-oneshot/<engine>-check.json, owner 2026-11-22 11:43) is not a reply: count, lock and blocked do not trip over it
+    // ---- case 18h: a stray <engine>-check.json left in captures/ai-oneshot/ by the old ask-assistants.mjs human check (owner 2026-11-22 11:43) is not a reply: count, lock and blocked do not trip over it
     const CKW = world(BIZ), ckd = path.join(CKW.pewp, "captures", "ai-oneshot"), rec18 = (engine) => ({ engine, host: engine + ".test", shownAt: new Date().toISOString(), stage: "load", rang: true, answered: true, waitedSeconds: 10, secondShowing: false });
     await cmd(CKW, "build"); const lk1 = await cmd(CKW, "lock", "--by", "test");
     W(path.join(ckd, "chatgpt-check.json"), rec18("chatgpt")); W(path.join(ckd, "gemini-check.json"), rec18("gemini")); W(path.join(A.pewp, "captures", "ai-oneshot", "chatgpt-check.json"), rec18("chatgpt"));
@@ -151,7 +151,7 @@ async function scenarios(dir) {
     const cc2 = await cmd(A, "count"), res2 = jr(path.join(A.pewp, "research", "ai-oneshot.json")) || {};
     check("case 18h: with a <engine>-check.json in the folder: blocked is written, a changed prompt is locked again (a check file is not a reply), and count gives the same engines as without it",
       lk1.code === 0 && bk.code === 0 && fs.existsSync(path.join(ckd, "gemini-blocked.json")) && lb.code === 0 && lk2.code === 0 && cc2.code === 0 && JSON.stringify(res2.engines) === JSON.stringify(res.engines) && (res2.engines || []).length > 0, [lk1, bk, lb, lk2, cc2].map(d).join(" || "));
-    // ---- case 20 (AB-9): the steps ai-prompt and ai-lock of pipeline.json run these commands; asked.json (ask-assistants.mjs's record of a run) is not a reply
+    // ---- case 20 (AB-9): the steps ai-prompt and ai-lock of pipeline.json run these commands; asked.json (ai-ask-engine.mjs's record of a run) is not a reply
     const PM = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), argAfter = (id, flag) => { const a = PM.steps.find((s) => s.id === id)?.args || []; return a[a.indexOf(flag) + 1] ?? ""; };
     const byText = argAfter("ai-lock", "--by");   // the manifest's own text: what the run says about who froze the texts
     const LK = world(BIZ), lkf = path.join(LK.pewp, "captures", "ai-oneshot", "prompt-lock.json"), pfl = path.join(LK.pewp, "research", "ai-oneshot-prompt.json");

@@ -1,0 +1,101 @@
+// Usage: node test-ai-ask-engine.mjs [--no-mutants] [--mutant <text>] [--json]
+// Test of ai-ask-engine.mjs (OMNIFRAME S4, 2026-12-02): the script the pipeline's ai-ask step now runs in place of ask-assistants.mjs. The engine
+// drives the WORK BROWSER by raw CDP (fetch + WebSocket to its debugging port); this test NEVER opens a browser and NEVER asks a real assistant. It proves:
+//  E1  the engine saves each reply through ai-oneshot.mjs save --mode ai-ask (the capture ai-count counts and import-ai.mjs reads);
+//  E2  the engine writes asked.json into {pewp}/captures/ai-oneshot/ (the ai-ask step's evidence path), resolved from the url and --cwd, NOT into the cwd;
+//  E3  with no work browser open and a dead port the engine stops honestly (exit 0 after recording the run), never crashing and never faking a reply;
+//  E4  the manifest chains the engine's output to the importer: ai-ask runs ai-ask-engine.mjs and writes {pewp}/captures/ai-oneshot/, ai-count reads that
+//      dir and depends on ai-ask, and ai-import depends on ai-count;
+//  E5  a robot or human wall is recorded with ai-oneshot blocked (never passed) and no model or LLM API is ever called;
+//  E6  with NO --port, the engine resolves the open direct browser's port from directPort() (an async fn, so it must be awaited) and passes the browser-open gate
+//      instead of a false BLOCKED — the bug Number((await import(..)).directPort()) is NaN→null and wedges the manifest ai-ask step (which passes no --port).
+// Watched-fail mutants patch a copy of the scripts folder and must turn the named assertions red.
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync, spawn } from "node:child_process";
+import http from "node:http";
+import { fileURLToPath } from "node:url";
+import { isMain } from "./lib-main.mjs";
+import { checker, main } from "./lib-test-kit.mjs";
+
+const A = process.argv.slice(2);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
+const SITE = "https://sample-valley-realty.test/", HOST = "sample-valley-realty.test";
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8"));
+const step = (id) => MANIFEST.steps.find((s) => s.id === id) || {};
+
+async function scenarios(dir) {
+  const results = [], check = checker(results);
+  const tmp = fs.mkdtempSync(path.join(require_os(), "pewp-ai-ask-engine-"));
+  const src = fs.readFileSync(path.join(dir, "ai-ask-engine.mjs"), "utf8");
+  try {
+    // E1: the engine's own save goes through ai-oneshot save with --mode ai-ask
+    check("E1: the engine saves each reply through ai-oneshot.mjs save --mode ai-ask (the capture ai-count and import-ai read)",
+      /ai-oneshot\.mjs/.test(src) && /aoo\(\['save'/.test(src) && /'--mode','ai-ask'/.test(src),
+      "the engine does not save via ai-oneshot save --mode ai-ask");
+
+    // E2 + E3: run the engine with a dead port and no work browser; asked.json must land at the evidence path, not the cwd
+    const cwd = path.join(tmp, "run"); fs.mkdirSync(cwd, { recursive: true });
+    const r = spawnSync(process.execPath, [path.join(dir, "ai-ask-engine.mjs"), SITE, "--cwd", cwd, "--port", "59999", "--engines", "chatgpt"],
+      { encoding: "utf8", windowsHide: true, timeout: 60000 });
+    const out = (r.stdout || "") + (r.stderr || "");
+    const evidence = path.join(cwd, "site-checks", HOST, ".pewp", "captures", "ai-oneshot", "asked.json");
+    const wrong = path.join(cwd, "asked.json");
+    check("E2: asked.json is written into {pewp}/captures/ai-oneshot/ (the ai-ask step evidence path), not into the cwd",
+      fs.existsSync(evidence) && !fs.existsSync(wrong), `evidence=${fs.existsSync(evidence)} wrong=${fs.existsSync(wrong)} | exit ${r.status} | ${out.slice(0, 300)}`);
+    check("E3: with a dead port and no work browser the engine stops honestly (exit 0, ASKED_JSON printed), never crashing or faking a reply",
+      r.status === 0 && /ASKED_JSON /.test(out) && !/fatal|TypeError|is not a function|unhandled/i.test(out), `exit ${r.status} | ${out.slice(0, 300)}`);
+
+    // E4: the manifest chains the engine's output to the importer
+    const ask = step("ai-ask"), cnt = step("ai-count"), imp = step("ai-import");
+    check("E4: the manifest runs ai-ask-engine.mjs for ai-ask, writes {pewp}/captures/ai-oneshot/, ai-count reads that dir and depends on ai-ask, and ai-import depends on ai-count",
+      ask.script === "scripts/ai-ask-engine.mjs" && (ask.outputs || []).includes("{pewp}/captures/ai-oneshot/") &&
+      (cnt.dependsOn || []).includes("ai-ask") && (cnt.inputs || []).includes("{pewp}/captures/ai-oneshot/") &&
+      (imp.dependsOn || []).includes("ai-count"),
+      JSON.stringify({ ask: ask.script, out: ask.outputs, cntDep: cnt.dependsOn, cntIn: cnt.inputs, impDep: imp.dependsOn }));
+
+    // E5: a wall is recorded with ai-oneshot blocked, and no model / LLM API is ever called
+    check("E5: a robot or human wall is recorded with ai-oneshot blocked (never passed), and the engine calls no model or LLM API",
+      /aoo\(\['blocked',URL,engine,'--reason',blocked,'--cwd',cwd\]\)/.test(src) &&
+      !/api\.openai\.com|api\.anthropic\.com|generativelanguage|googleapis|openai|anthropic/i.test(src),
+      "the engine does not record a wall via ai-oneshot blocked, or it names an LLM API");
+
+    // E6: with NO --port the engine must read the OPEN direct browser's port from directPort() (async). A tiny local server answers /json/version so
+    //     direct-browser.mjs's directPort resolves the fake port from $DIRECT_BROWSER_HOME/state.json; the engine must then pass the browser-open gate.
+    const wbh = path.join(tmp, "wbhome"); fs.mkdirSync(wbh, { recursive: true });
+    const srv = http.createServer((_req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
+    await new Promise((res) => srv.listen(0, "127.0.0.1", res));
+    const fakePort = srv.address().port;
+    fs.writeFileSync(path.join(wbh, "state.json"), JSON.stringify({ port: fakePort }));
+    const cwd6 = path.join(tmp, "run6"); fs.mkdirSync(cwd6, { recursive: true });
+    let out6 = "", status6 = null;
+    try {
+      // async spawn (NOT spawnSync): spawnSync would block this process's event loop and the local server could not answer the engine's /json/version fetch
+      const r6 = await new Promise((resolve) => {
+        const ch = spawn(process.execPath, [path.join(dir, "ai-ask-engine.mjs"), SITE, "--cwd", cwd6, "--engines", "nosuchengine"],
+          { windowsHide: true, env: { ...process.env, DIRECT_BROWSER_HOME: wbh } });
+        let o = ""; ch.stdout.on("data", (d) => o += d); ch.stderr.on("data", (d) => o += d);
+        const to = setTimeout(() => { try { ch.kill(); } catch { /* gone */ } resolve({ status: null, out: o }); }, 60000);
+        ch.on("close", (code) => { clearTimeout(to); resolve({ status: code, out: o }); });
+      });
+      out6 = r6.out; status6 = r6.status;
+    } finally { srv.close(); }
+    check("E6: with no --port the engine resolves the open direct browser's port from directPort() (awaited) and passes the browser-open gate, not a false BLOCKED",
+      status6 === 0 && !/the direct browser is not open/.test(out6), `exit ${status6} | ${out6.slice(0, 300)}`);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); }
+  return results;
+}
+function require_os() { return process.env.TEMP || process.env.TMP || process.env.TMPDIR || "/tmp"; }
+
+const ENG = "ai-ask-engine.mjs";
+const MUTANTS = [
+  { name: "asked.json goes back to the cwd", patches: [{ file: ENG, from: "path.join(ctx.pewp,'captures','ai-oneshot','asked.json')", to: "path.join(cwd,'asked.json')" }], expect: [/^E2:/] },
+  { name: "a wall is no longer recorded with ai-oneshot blocked", patches: [{ file: ENG, from: "aoo(['blocked',URL,engine,'--reason',blocked,'--cwd',cwd]);", to: ";" }], expect: [/^E5:/] },
+  { name: "the open direct browser's port is not awaited (Number(Promise)=NaN -> false BLOCKED)", patches: [{ file: ENG, from: "Number(await (await import('./direct-browser.mjs')).directPort())", to: "Number((await import('./direct-browser.mjs')).directPort())" }], expect: [/^E6:/] },
+];
+
+if (isMain(import.meta.url)) {
+  if (A.includes("--help")) { console.log("usage: node test-ai-ask-engine.mjs [--no-mutants] [--mutant <text>] [--json]"); process.exit(0); }
+  process.exit(await main({ label: "AI ASK ENGINE", scenarios, MUTANTS, scriptsDir, argv: A }));
+}

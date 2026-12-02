@@ -1,13 +1,16 @@
 // ai-ask-engine.mjs — the ai-ask slot (OMNIFRAME, 2026-12-02): ChatGPT and Gemini are asked in the work browser, logged-out or signed-in, one at a time,
-// the locked text 1 then the follow-up text 2 in the SAME chat each, at the work browser's debugging port. Text goes in by paste/insertText (never key-typed);
+// the locked text 1 then the follow-up text 2 in the SAME chat each, at the direct (residential-IP) browser's debugging port. Text goes in by paste/insertText (never key-typed);
 // the send is per engine (Enter for ChatGPT, the Send button for Gemini); the reply is waited for by an in-page MutationObserver that resolves when the Copy button appears (render-complete);
 // the reply is taken by the page's OWN copy button, called through CDP by selector with userGesture (no coordinate click); ai-oneshot.mjs does every box/save/blocked check.
 // A sign-in form is never typed into; a robot/human wall is never passed — it is recorded with: ai-oneshot blocked <url> <engine> --reason "...". No model is called.
+// The only Emulation call is Emulation.setFocusEmulationEnabled (focus so the backgrounded tab renders and can copy, not geolocation): no location override and no permission grant, ever.
 // Usage: node ai-ask-engine.mjs <url> [--cwd DIR] [--port N] [--engines a,b] [--engines-file F]
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { context } from './research-lib.mjs';
+import { clearWall } from './lib-wall-clear.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2), pos = [], opt = new Map();
 for (let i=0;i<argv.length;i++){ if(!argv[i].startsWith('--')){pos.push(argv[i]);continue;} const k=argv[i].slice(2); opt.set(k, (i+1<argv.length && !argv[i+1].startsWith('--'))?argv[++i]:'true'); }
@@ -16,11 +19,17 @@ const cwd = opt.get('cwd') || process.cwd();
 const engList = (opt.get('engines')||'chatgpt,gemini').split(',').map(s=>s.trim()).filter(Boolean);
 const engFile = opt.get('engines-file') || path.join(here,'work-browser-engines.json');
 const CFGALL = JSON.parse(fs.readFileSync(engFile,'utf8'));
-// port: --port, else the open work browser's port
-let port = opt.has('port') ? Number(opt.get('port')) : null;
-if(!port){ try { port = Number((await import('./work-browser.mjs')).workPort()) || null; } catch { port = null; } }
-if(!port){ console.error('BLOCKED: the work browser is not open | unblocks: node work-browser.mjs open'); process.exit(3); }
-const base='http://127.0.0.1:'+port;
+// port: --port forces every engine onto one browser; else each engine uses its own residential browser — chatgpt the clean logged-out profile, gemini the signed-in audit profile
+const forcedPort = opt.has('port') ? Number(opt.get('port')) : null;
+const portCache = new Map();
+async function portFor(kind){
+  if(forcedPort) return forcedPort;
+  if(portCache.has(kind)) return portCache.get(kind);
+  let p=null;
+  try { p = kind==='clean' ? Number(await (await import('./clean-browser.mjs')).cleanPort()) || null : Number(await (await import('./direct-browser.mjs')).directPort()) || null; } catch { p=null; }
+  portCache.set(kind,p);
+  return p;
+}
 const aoo=(args)=>{const r=spawnSync(process.execPath,[path.join(here,'ai-oneshot.mjs'),...args],{cwd:here,encoding:'utf8',timeout:30000});const out=((r.stdout||'')+(r.stderr||'')).trim();return {code:r.status,out};};
 const ps=(cmd)=>{const r=spawnSync('powershell',['-NoProfile','-ExecutionPolicy','Bypass','-Command',cmd],{encoding:'utf8',timeout:15000});return (r.stdout||'');};
 const getClip=()=>ps('Get-Clipboard -Raw');
@@ -29,6 +38,10 @@ const q=s=>String(s).replace(/'/g,"\\'");
 const log=[]; const asked={}; const say=(m)=>{log.push(m); console.log(m);};
 async function run(engine){
   const C = CFGALL[engine]; if(!C){say(engine+': no config');return;}
+  const kind = C.browser==='clean' ? 'clean' : 'audit';
+  const port = await portFor(kind);
+  if(!port){ say(engine+': BLOCKED the '+kind+' browser is not open | unblocks: node '+(kind==='clean'?'clean-browser':'direct-browser')+'.mjs open'); asked[engine]={asked:false,blocked:'no browser'}; return; }
+  const base='http://127.0.0.1:'+port;
   asked[engine]={asked:false};
   const listR=await fetch(base+'/json/list',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
   // always start on a FRESH renderer: a wedged tab can't process Page.navigate, so close any existing tab for this engine and open a new one. The /json HTTP endpoints are renderer-independent.
@@ -62,11 +75,28 @@ async function run(engine){
   try{await cmd('Emulation.setFocusEmulationEnabled',{enabled:true});}catch(e){}
   await cmd('Page.navigate',{url:C.base});
   try{await cmd('Emulation.setFocusEmulationEnabled',{enabled:true});}catch(e){}
-  { let ready=false; for(let i=0;i<30;i++){ await sleep(1000); if((await evalJS(focusExpr,true))==='ok'){ready=true;break;} } say(engine+(ready?' composer ready':' composer NOT ready after 30s')); }
+  // owner 2026-12-02 ("check box on the gpt page not being checked"): clear a Cloudflare/robot interstitial (e.g. ChatGPT's "Just a moment...") the sanctioned way —
+  // hard-reload a few times, then at most two trusted CDP checkbox clicks; an image grid is a true wall and is never solved (lib-wall-clear.mjs, owner 2026-12-01).
+  let blocked=null;
+  const CHALLENGE_RE=/just a moment|attention required|checking your browser|verifying you are human|verify you are human/i;
+  const ROBOT_RE=/unusual traffic|before you continue|i'?m not a robot|are you a robot|our systems have detected|detected unusual/i;
+  const CHECKBOX_SEL='iframe[src*="challenges.cloudflare.com"], iframe[src*="turnstile"], iframe[title*="Cloudflare"], iframe[src*="recaptcha/api2/anchor"], iframe[title*="reCAPTCHA"]';
+  const IMAGE_SEL='.rc-imageselect, #rc-imageselect, iframe[title*="recaptcha challenge" i]';
+  const headText=async()=>String(await evalJS("(function(){return (document.title||'')+' '+((document.body&&document.body.innerText)||'').slice(0,600)})()")||'');
+  const wallLook=async()=>{ const s=await headText(); return CHALLENGE_RE.test(s)||ROBOT_RE.test(s); };
+  const wallBox=async(sel)=>await evalJS("(function(){var f=document.querySelector('"+q(sel)+"');if(!f)return null;var r=f.getBoundingClientRect();if(!r.width||!r.height)return null;return {x:r.x,y:r.y,w:r.width,h:r.height}})()");
+  const wallClick=async(x,y)=>{ await cmd('Input.dispatchMouseEvent',{type:'mouseMoved',x,y}); await sleep(120); await cmd('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1}); await sleep(70); await cmd('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1}); };
+  await sleep(3000);
+  if(await wallLook()){
+    const wall=await clearWall({ look:wallLook, imagePresent:async()=>!!(await wallBox(IMAGE_SEL)), boxOf:async()=>wallBox(CHECKBOX_SEL), reload:async()=>{ await cmd('Page.reload',{ignoreCache:true}); await sleep(5500); }, clickXY:wallClick, sleep:async()=>sleep(5000) });
+    say(engine+' robot check: '+(wall.cleared?'cleared':'NOT cleared')+' (reloads '+wall.reloads+', clicks '+wall.clicks+(wall.wall?', '+wall.wall:'')+')');
+    if(!wall.cleared) blocked = wall.wall==='image-challenge' ? 'image challenge' : 'robot check';
+  }
+  if(!blocked){ { let ready=false; for(let i=0;i<30;i++){ await sleep(1000); if((await evalJS(focusExpr,true))==='ok'){ready=true;break;} } say(engine+(ready?' composer ready':' composer NOT ready after 30s')); } }
   await evalJS(dismissExpr,true);
   const fillComposer=async(txt)=>{ setClip(txt); await evalJS(focusExpr,true); await sleep(300); await key('a',65,2); await sleep(150); if(C.entry==='paste'){await key('v',86,2);}else{await cmd('Input.insertText',{text:txt});} await sleep(1000); return (await evalJS(readExpr)||''); };
-  let blocked=null;
   for(const n of [1,2]){
+    if(blocked)break;
     const clip=aoo(['clip',URL,engine,String(n),'--cwd',cwd]); if(clip.code!==0){say(engine+' msg'+n+' clip: '+clip.out.split('\n')[0]);blocked='clip';break;}
     const text=getClip();
     const comp=await fillComposer(text);
@@ -89,7 +119,7 @@ async function run(engine){
       }
       if(!ans||ans.trim().length<=200){blocked='empty capture';break;}
       setClip(ans);
-      const save=aoo(['save',URL,engine,String(n),'--from-clipboard','--browser','work browser port '+port,'--mode','ai-ask','--cwd',cwd]);
+      const save=aoo(['save',URL,engine,String(n),'--from-clipboard','--browser','residential '+kind+' browser port '+port,'--mode','ai-ask','--cwd',cwd]);
       say(engine+' msg'+n+': netcap='+ans.trim().length+'ch | '+save.out.split('\n')[0]);
       if(save.code!==0){blocked='save';break;}
       asked[engine]={asked:true,['msg'+n]:true,...asked[engine]};
@@ -119,7 +149,7 @@ async function run(engine){
     if(cp==='NO_BTN'){say(engine+' msg'+n+' no copy button');blocked='no copy';break;}
     if(clipLen<=200){say(engine+' msg'+n+' copy empty ('+clipLen+' chars)');blocked='empty copy';break;}
     setClip(cap);
-    const save=aoo(['save',URL,engine,String(n),'--from-clipboard','--browser','work browser port '+port,'--mode','ai-ask','--cwd',cwd]);
+    const save=aoo(['save',URL,engine,String(n),'--from-clipboard','--browser','residential '+kind+' browser port '+port,'--mode','ai-ask','--cwd',cwd]);
     say(engine+' msg'+n+': wake='+how+' copy='+cp+' | '+save.out.split('\n')[0]);
     if(save.code!==0){blocked='save';break;}
     asked[engine]={asked:true,['msg'+n]:true,...asked[engine]};
@@ -130,8 +160,10 @@ async function run(engine){
 for(const e of engList){ try{ await run(e);}catch(err){ say(e+' ERROR '+err.message); asked[e]={asked:false,error:err.message}; } }
 // evidence
 try{ const ctxOut=aoo(['count',URL,'--cwd',cwd]); say('--- COUNT ---'); say(ctxOut.out); }catch(e){}
-// write asked.json into the captures dir (resolve via ai-oneshot's own path by reading count output is indirect; write beside _clip)
-const askedPath=(opt.get('asked-out'))||path.join(cwd,'asked.json');
-fs.writeFileSync(askedPath, JSON.stringify({askedAt:new Date().toISOString(),url:URL,port,engines:asked,log},null,1));
+// write asked.json into the captures dir ({pewp}/captures/ai-oneshot/, the ai-ask step's evidence path), resolved the same way ai-oneshot does from the URL and --cwd
+const ctx=context(URL,{cwd});
+const askedPath=(opt.get('asked-out'))||path.join(ctx.pewp,'captures','ai-oneshot','asked.json');
+fs.mkdirSync(path.dirname(askedPath),{recursive:true});
+fs.writeFileSync(askedPath, JSON.stringify({askedAt:new Date().toISOString(),url:URL,port:forcedPort,engines:asked,log},null,1));
 console.log('ASKED_JSON '+askedPath);
 process.exit(0);

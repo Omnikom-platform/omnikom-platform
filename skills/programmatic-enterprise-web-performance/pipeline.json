@@ -826,8 +826,8 @@
     "work"
    ],
    "module": "ai",
-   "what": "ChatGPT and Gemini (only if signed in) are asked in the work browser (Perplexity is not asked: its terms bar a manual process), one assistant at a time: the first text and the follow-up in one chat each, at one fixed pace; a human check rings the owner and waits; every reply is saved whole and asked.json says what happened to each assistant",
-   "script": "scripts/ask-assistants.mjs",
+   "what": "ChatGPT and Gemini (only if signed in) are asked in the work browser (Perplexity is not asked: its terms bar a manual process), one assistant at a time: the first text and the follow-up in one chat each, at one fixed pace; the reply is taken by the page's own Copy button or from its NDJSON network stream; a robot or human wall is never passed, it is recorded; every reply is saved whole and asked.json says what happened to each assistant",
+   "script": "scripts/ai-ask-engine.mjs",
    "args": [
     "{key}",
     "--cwd",

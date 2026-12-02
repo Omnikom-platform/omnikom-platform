@@ -117,7 +117,7 @@ console.log("stand-in crawl done");
       "targets-validate": "its own contract is 0 pass, 1 fail, 2 cannot judge (a missing targets.json); research writes that file before this step can run",
       local: "exit 0 with every part (profile, pack, nap, reviews, grid) reported as BLOCKED inside local/<date>/summary.json: a suite of parts, not one step that blocks",
       "client-copy": "a missing client file is a STOP, exit 1 by design (the engine blocks a run with no client file before the script starts); the copy is built by test-client-copy.mjs",
-      "ai-ask": "it drives the work browser (our own window on a debugging port): the run opens that browser, never this test, and its asking and its BLOCKED paths are test-ask-assistants.mjs's, a browser test the head runs through the machine lock",
+      "ai-ask": "it drives the work browser (our own window on a debugging port) by running ai-ask-engine.mjs: the run opens that browser, never this test; the asking and the BLOCKED paths are proven on one live ask the head runs through the machine lock, and its asked.json path and capture->count->import chain are test-ai-ask-engine.mjs's",
       "client-copy-pdf": "a missing copy is exit 1 by design (the engine blocks it before the script starts); the PDF needs a headless browser, never started here",
     };
     const kEnv = { VANTAGE_HOME: path.join(tmp, "vantage-home") };
@@ -246,7 +246,7 @@ console.log("stand-in crawl done");
         "client-profile": "a finished run, its sheet of the stations and its rulings; test-client-profile.mjs builds them",
         "analysis-judge": "a headless model call (a network host); test-judge.mjs runs it with a fake model",
         "client-copy-pdf": "a headless browser prints the copy",
-        "ai-ask": "it drives the work browser: the run opens that browser, never this test; test-ask-assistants.mjs asks invented pages in a test browser (the head runs it through the machine lock)",
+        "ai-ask": "it drives the work browser by running ai-ask-engine.mjs: the run opens that browser, never this test; it is proven on one live ask the head runs through the machine lock, and test-ai-ask-engine.mjs covers its asked.json path and its capture->count->import chain",
         "capture-bing": "it drives the work browser: the run opens that browser, never this test; test-read-bing.mjs proves it with a fake browser and test-read-bing-browser.mjs reads invented pages in a test browser (the head runs that one through the machine lock)",
         checker: "the rule program judges a snapshot folder; test-checker-rules.mjs builds it",
         "approve-business": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders", "approve-seeds": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders",

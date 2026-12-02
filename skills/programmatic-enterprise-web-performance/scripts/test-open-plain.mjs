@@ -59,18 +59,15 @@ async function scenarios(dir) {
   }); check("O2: openPage on the same fake still sends Browser.grantPermissions first and the Sacramento Emulation.setGeolocationOverride before Page.navigate (its old calls, in its old order)", ok, detail); }
 
   { const [ok, detail] = await T(async () => {
-    const bad = [], ra = fs.readFileSync(path.join(dir, "read-bing.mjs"), "utf8"), aa = fs.readFileSync(path.join(dir, "ask-assistants.mjs"), "utf8");
-    for (const [name, text] of [["read-bing.mjs", ra], ["ask-assistants.mjs", aa]]) {
+    const bad = [], ra = fs.readFileSync(path.join(dir, "read-bing.mjs"), "utf8");
+    for (const [name, text] of [["read-bing.mjs", ra]]) {
       if (/\bopenPage\b/.test(text)) bad.push(name + " mentions openPage");
       if (/grantPermissions|setGeolocationOverride/.test(text)) bad.push(name + " grants a permission or sets a location");
       if (!/\bopenPlain\b/.test(text)) bad.push(name + " does not use openPlain");
     }
     if (/Emulation\./.test(ra)) bad.push("read-bing.mjs has Emulation.");
-    // ask-assistants.mjs keeps its one declared behaviour, the focus emulation (header FOCUS): it is not a location or a permission, and it is the ONLY text there that starts with "Emulation."
-    const em = aa.match(/Emulation\.\w+/g) || [];
-    if (!em.length || em.some((m) => m !== "Emulation.setFocusEmulationEnabled")) bad.push("ask-assistants.mjs: the only Emulation text must be Emulation.setFocusEmulationEnabled, found " + JSON.stringify([...new Set(em)]));
     return [bad.length === 0, bad.join(" | ")];
-  }); check("O3: the text of read-bing.mjs and of ask-assistants.mjs holds no openPage, no grantPermissions, no location override, uses openPlain, and no Emulation call of any other kind in read-bing.mjs", ok, detail); }
+  }); check("O3: the text of read-bing.mjs holds no openPage, no grantPermissions, no location override, uses openPlain, and no Emulation call of any kind (ai-ask-engine.mjs's no-grant/no-override is covered by O5's blanket scan)", ok, detail); }
 
   { const [ok, detail] = await T(async () => {
     const mod = await imp(dir, "read-bing.mjs"), c = fakeCdp(), bad = [];
@@ -97,24 +94,17 @@ async function scenarios(dir) {
     const ace = await imp(dir, "lib-ask-pace.mjs"), bad = [];
     if (ace.focusOf("chatgpt", {}) !== "emulated" || ace.focusOf("chatgpt", { focus: "emulated" }) !== "emulated" || ace.focusOf("chatgpt", { focus: "front" }) !== "front" || ace.focusOf("chatgpt", undefined) !== "emulated") bad.push("the good values");
     for (const v of ["back", "", "Front", 1, null, true, ["front"]]) { try { ace.focusOf("chatgpt", { focus: v }); bad.push("focus " + JSON.stringify(v) + " is accepted"); } catch (e) { if (!/chatgpt/.test(e.message) || !/focus/.test(e.message)) bad.push("the refusal of " + JSON.stringify(v) + " does not name the engine and the key: " + e.message); } }
-    // through the command: no browser is asked for, nothing is loaded (the check comes before the port)
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "open-plain-")), real = JSON.parse(fs.readFileSync(path.join(dir, "work-browser-engines.json"), "utf8"));
-    try {
-      const f = path.join(tmp, "engines.json"); fs.writeFileSync(f, JSON.stringify({ ...real, chatgpt: { ...real.chatgpt, focus: "sideways" } }));
-      const r = spawnSync(process.execPath, [path.join(dir, "ask-assistants.mjs"), "https://x.test/", "--engines-file", f, "--cwd", tmp], { encoding: "utf8", windowsHide: true, timeout: 30000 });
-      const out = String(r.stdout || "") + String(r.stderr || "");
-      if (r.status !== 2 || !/chatgpt/.test(out) || !/focus/.test(out)) bad.push("the command: exit " + r.status + " " + out.slice(0, 200));
-    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    // ask-assistants.mjs is gone (replaced by ai-ask-engine.mjs, which has no focus key): focusOf (lib-ask-pace.mjs, imported by read-bing.mjs) is the one gate
     return [bad.length === 0, bad.join(" | ")];
-  }); check("O6: the engine key focus is \"emulated\" (absent means emulated) or \"front\"; any other value is refused naming the engine and the key, and ask-assistants.mjs exits 2 on it before any page is loaded", ok, detail); }
+  }); check("O6: the engine key focus is \"emulated\" (absent means emulated) or \"front\"; any other value is refused naming the engine and the key (lib-ask-pace.mjs focusOf, imported by read-bing.mjs)", ok, detail); }
 
   // O7: the rule in words, where the next reader looks
   { const [ok, detail] = await T(async () => {
     const bad = [], rd = (f) => fs.readFileSync(path.join(dir, f), "utf8");
     if (!rd("work-browser.mjs").includes("no location override and no permission grant, ever")) bad.push("work-browser.mjs");
-    for (const f of ["read-bing.mjs", "ask-assistants.mjs"]) if (!rd(f).includes("no location override and no permission grant")) bad.push(f);
+    for (const f of ["read-bing.mjs", "ai-ask-engine.mjs"]) if (!rd(f).includes("no location override and no permission grant")) bad.push(f);
     return [bad.length === 0, "the words are missing in " + bad.join(", ")];
-  }); check("O7: work-browser.mjs says \"no location override and no permission grant, ever\" and the what-is-NOT-done sentences of read-bing.mjs and ask-assistants.mjs say it too", ok, detail); }
+  }); check("O7: work-browser.mjs says \"no location override and no permission grant, ever\" and the what-is-NOT-done sentences of read-bing.mjs and ai-ask-engine.mjs say it too", ok, detail); }
   // O8: the shipped engines file holds the perplexity page description measured on the real page (2026-11-23)
   { const [ok, detail] = await T(async () => {
     const real = JSON.parse(fs.readFileSync(path.join(dir, "work-browser-engines.json"), "utf8"));
@@ -124,11 +114,10 @@ async function scenarios(dir) {
   return results;
 }
 
-const VA = "vantage.mjs", AA = "ask-assistants.mjs", RB = "read-bing.mjs";
+const VA = "vantage.mjs", RB = "read-bing.mjs";
 const MUTANTS = [
   { name: "openPlain sets the location", patches: [{ file: VA, from: 'if (!plain) await cdp.send("Emulation.setGeolocationOverride"', to: 'if (true) await cdp.send("Emulation.setGeolocationOverride"' }], expect: [/^O1:/, /^O4:/] },
   { name: "openPlain grants the permission", patches: [{ file: VA, from: 'if (!plain) await cdp.send("Browser.grantPermissions"', to: 'if (true) await cdp.send("Browser.grantPermissions"' }], expect: [/^O1:/, /^O4:/] },
-  { name: "ask-assistants opens with openPage again", patches: [{ file: AA, from: "else tab = await openPlain(c, sp.url);", to: "else tab = await openPage(c, sp.url);" }], expect: [/^O3:/] },
   { name: "read-bing opens with openPage again", patches: [{ file: RB, from: "import { connect, openPlain, evalIn,", to: "import { connect, openPage, openPlain, evalIn," }, { file: RB, from: "connect, openPlain, navigate, evalIn, closePage,", to: "connect, openPlain: openPage, navigate, evalIn, closePage," }], expect: [/^O3:/, /^O4:/] },
   { name: "a second script gains a location override", patches: [{ file: "lib-ask-pace.mjs", from: "export const pause = (seconds, why)", to: 'const LOC = "Emulation.setGeolocationOverride"; export const pause = (seconds, why)' }], expect: [/^O5:/] },
   { name: "a bad focus value is accepted", patches: [{ file: "lib-ask-pace.mjs", from: "if (!FOCUS_MODES.has(v)) throw new Error(", to: "if (false) throw new Error(" }], expect: [/^O6:/] },

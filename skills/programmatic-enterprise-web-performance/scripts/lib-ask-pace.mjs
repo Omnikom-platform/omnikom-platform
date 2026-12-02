@@ -21,7 +21,7 @@ export const io = {
 };
 export const pause = (seconds, why) => io.sleep(seconds * 1000, why);
 
-// An engine's "focus" (ask-assistants.mjs, header FOCUS): "emulated" (the default when the key is absent) or "front"; any other value is refused, the engine and the key named.
+// An engine's "focus": "emulated" (the default when the key is absent) or "front"; any other value is refused, the engine and the key named. Used by read-bing.mjs.
 export const FOCUS_MODES = new Set(["emulated", "front"]);
 export function focusOf(name, spec) {
   const v = spec && spec.focus;

@@ -1,7 +1,7 @@
 // The work-browser lane of a client research run (AUDIT-MINUTES, owner M365/M366). Runs beside the request lane; bounded to 30 min.
 // Our own Edge on a debugging port (work-browser.mjs), NEVER a Google page. Bing suggestions: a same-origin request from a bing.com tab (a plain request
 // with our client name gave nothing, so the browser asks), paced, content-checked (readOsjson), the first 429/403/robot answer stops the host.
-// Bing results: the existing read-bing.mjs (its own pace, stop and content check). Assistants: the existing ask-assistants.mjs, only when its engines are set.
+// Bing results: the existing read-bing.mjs (its own pace, stop and content check). Assistants run on the pipeline's ai-ask step (ai-ask-engine.mjs), not from this lane.
 // A source with no reader yet gets a recorded line: BLOCKED: <what> | unblocks: <what>. Never silence.
 // Usage: node work-lane.mjs <url> [--cwd DIR] [--seeds-file F] [--max-seeds N]. Writes <pewp>/lanes/work.json. Last line: WORK LANE: ... Exit 0 (a stop is recorded, not a failure), 2 usage.
 import fs from "node:fs";

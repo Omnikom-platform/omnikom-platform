@@ -13,6 +13,7 @@
   },
   "chatgpt": {
     "base": "https://chatgpt.com/",
+    "browser": "clean",
     "match": "chatgpt.com",
     "origin": "https://chatgpt.com",
     "composer": "#prompt-textarea, div[contenteditable='true'], textarea",
@@ -31,6 +32,7 @@
   },
   "gemini": {
     "base": "https://gemini.google.com/app",
+    "browser": "audit",
     "match": "gemini.google.com",
     "origin": "https://gemini.google.com",
     "composer": "rich-textarea .ql-editor, div[contenteditable='true']",
