@@ -13,17 +13,17 @@
 //   4. the HTML is parsed for links to the targets. One page read serves every target it links to.
 // The WAT files hold the same links but have no per-record offsets (reading one means scanning terabytes): not used.
 // Budgets: K pages and --blocks index blocks per referring domain, referring domains per target, requests per run (every request counts,
-// cache hits do not; HARD CAP 600, the cluster.idx download counts as one), a gap between requests (>= 3 s). ONE 403, 429 or 503, or ONE dropped
-// connection, stops the run and writes a 24 h stop file (~/.claude/state/omnikom-stops/commoncrawl.json, the shared stop format of lib-stops.mjs): no run
-// starts while it is in force (exit 3). Five index-block reads failing in a row (a 500, a bad range) stop it too (an unreachable index is never
-// "no pages"). The part read is written. Every response is cached on disk. Why so slow: index.commoncrawl.org dropped every request from this
+// cache hits do not; HARD CAP 600, the cluster.idx download counts as one), a self-tuning gap between requests (>= 5 s, raised 5 s per rate wall). ONE 403, 429 or 503, or ONE dropped
+// connection stops the run and raises the learned gap for next time (lib-pace.mjs, ~/.claude/state/omnikom-pace/commoncrawl.json); no run is ever
+// refused. Five index-block reads failing in a row (a 500, a bad range) stop it too (an unreachable index is never "no pages"). The part read is written.
+// Every response is cached on disk. Why so slow: index.commoncrawl.org dropped every request from this
 // machine from 03:59 to 04:12 (UTC+2) on 2026-11-11, cause unknown, possibly throttling at our 1 s pace; that drop is our signal to slow down.
 // Nothing here ever requests a referring site. Honest scope: a domain's pages are SAMPLED (N of M blocks, said in every coverage line);
 // "not found in the pages sampled" is never "does not link".
 // Writes <out-dir>/anchors.json and anchors.md (default <pewp>/authority/). Cache: --cache, else machine.local.json "seoKitCache"/anchors,
 // else <pewp>/cache/anchors. Exit 0 written (also when the request budget ended it, and when Common Crawl or an unreachable index stopped the run: the partial result is
-// written and the last line is `PARTIAL: <why>; what was read is kept, run again to continue`), 1 failed, 2 usage, 3 BLOCKED (no authority.json, free disk below the floor,
-// or a 24 h stop in force).
+// written and the last line is `PARTIAL: <why>; what was read is kept, run again to continue`), 1 failed, 2 usage, 3 BLOCKED (no authority.json
+// or free disk below the floor).
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -32,7 +32,7 @@ import crypto from "node:crypto";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { isMain } from "./lib-main.mjs";
-import { isStopped, writeStop } from "./lib-stops.mjs"; // the skill's one stop format: ~/.claude/state/omnikom-stops/commoncrawl.json
+import { readPace, onWall, onClean } from "./lib-pace.mjs"; // self-tuning pace, no persisted stop that refuses a run (owner 2026-12-03)
 import { pace, J } from "./research-lib.mjs";
 import { numArg, politeMs, UsageError, isLocalUrl } from "./lib-polite.mjs";
 import { decode, visibleText, hostIs, hostOf } from "./authority-lib.mjs";
@@ -48,8 +48,11 @@ const okShard = (f) => /^cdx-\d{5}\.gz$/.test(String(f)); // an index block is r
 const okCrawl = (c) => /^CC-MAIN-\d{4}-\d{2}$/.test(String(c));
 const INDEX_FAILS_STOP = 5; // this many index-block reads failing in a row (not "nothing found") is an unreachable index, not five empty domains
 export const HARD_CAP = 600; // requests per run, never more (the head of operations, 2026-11-11)
-export const MIN_GAP_MS = 3000; // the gap to data.commoncrawl.org, never shorter for the real host
-export const INCIDENT = "index.commoncrawl.org dropped every request from this machine from 03:59 to 04:12 (UTC+2) on 2026-11-11, cause unknown, possibly throttling at our 1 s pace. This step uses only data.commoncrawl.org, at a gap of 3 s or more, and stops for 24 h on one 403, 429, 503 or dropped connection.";
+export const MIN_GAP_MS = 5000; // the floor gap to data.commoncrawl.org; the learned pace only ever raises it (owner 2026-12-03)
+export const PACE_STEP_MS = 5000; // a rate wall (403/429/503/dropped) raises the learned gap by this much, to find the gap the host does not throttle
+export const PACE_CLEAR_RUNS = 3; // more than this many runs in a row with no rate wall = the sweet spot is found and the gap is locked (written)
+const WALL_KINDS = new Set(["dropped", "http-403", "http-429", "http-503"]); // stop kinds that mean the host is throttling us: they bump the pace
+export const INCIDENT = "index.commoncrawl.org dropped every request from this machine from 03:59 to 04:12 (UTC+2) on 2026-11-11, cause unknown, possibly throttling at our 1 s pace. This step uses only data.commoncrawl.org, starts at a 5 s gap and self-tunes: a 403, 429, 503 or dropped connection stops the run and raises the learned gap by 5 s for next time; it never writes a stop that refuses a run.";
 const MAX_RECORD = 3_000_000; // a WARC record longer than this is not read
 const TOPIC = "lender|lending|funding|fund|loan|financ|capital|credit|review|best|top-|compar|alternativ|-vs-|list|directory|resource|partner|rank|guide|merchant|advance";
 
@@ -192,7 +195,7 @@ export function blockRows(text, domain) {
 }
 
 // ------------------------------------------------------------------------------------------------ the polite Common Crawl client
-const dropped = (url, e) => new Stop(`the connection to ${url} was dropped (${String(e.cause?.code || e.name === "TimeoutError" ? "timeout" : e.message || e).slice(0, 80)}): the run stops here and stays stopped for 24 h`, "dropped");
+const dropped = (url, e) => new Stop(`the connection to ${url} was dropped (${String(e.cause?.code || e.name === "TimeoutError" ? "timeout" : e.message || e).slice(0, 80)}): the run stops here`, "dropped");
 function makeClient({ pewp, cacheDir, gapMs, maxRequests }) {
   const dir = cacheDir, stats = { requests: 0, listing: 0, cluster: 0, blocks: 0, pages: 0, cached: 0, indexErrors: 0 };
   const spend = async (url, kind) => {
@@ -263,12 +266,11 @@ export async function runAnchors({ pewp, authorityFile, outDir, cacheDir, k = 20
   k = numArg("--k", k, { def: 20, min: 1, int: true }); referrers = numArg("--referrers", referrers, { def: 25, min: 1, int: true }); blockCap = numArg("--blocks", blockCap, { def: 3, min: 1, int: true });
   maxRequests = numArg("--max-requests", maxRequests, { def: HARD_CAP, min: 1, int: true }); if (maxRequests > HARD_CAP) throw new UsageError(`--max-requests ${maxRequests} is above the hard cap of ${HARD_CAP} requests per run`); crawlsN = numArg("--crawls", crawlsN, { def: 1, min: 1, int: true }); minFreeGb = numArg("--min-free-gb", minFreeGb, { def: 15, min: 0 });
   gapMs = politeMs("--gap-ms", numArg("--gap-ms", gapMs, { def: MIN_GAP_MS, min: 0 }), [dataBase()], MIN_GAP_MS);
+  const paceState = readPace("commoncrawl", { floorMs: MIN_GAP_MS }); gapMs = Math.max(gapMs, paceState.gapMs); // the learned pace only raises the gap, never lowers it
   for (const c of crawls) if (!okCrawl(c)) throw new UsageError(`--crawl ${JSON.stringify(c)} is not a crawl id like CC-MAIN-2026-43`);
   authorityFile ||= path.join(pewp, "authority.json"); outDir ||= path.join(pewp, "authority"); cacheDir ||= defaultCluster(pewp);
   const auth = J(authorityFile);
   if (!auth || !Array.isArray(auth.results)) { const e = new Error(`BLOCKED: ${authorityFile} is missing or has no results; unblocks: run authority.mjs for this site first`); e.blocked = true; throw e; }
-  const inForce = isStopped("commoncrawl"); // before anything is requested
-  if (inForce) { const e = new Error(`BLOCKED: Common Crawl stopped us until ${inForce.until}: ${inForce.reason}; unblocks: wait for that time (or the head of operations deletes ${inForce.file})`); e.blocked = true; throw e; }
   const client = makeClient({ pewp, cacheDir, gapMs, maxRequests });
   const targets = auth.results.map((r) => ({ domain: r.domain, role: r.role || (r.domain === auth.target ? "target" : "competitor"), inGraph: !!r.inGraph, referrers: r.strongestLinkingDomains || [] }));
   const inGraph = targets.filter((t) => t.inGraph);
@@ -283,7 +285,7 @@ export async function runAnchors({ pewp, authorityFile, outDir, cacheDir, k = 20
   const skipped = [], plan = new Map(); // R -> targets it is a candidate for
   const order = []; for (let i = 0; i < referrers; i++) for (const t of inGraph) { const d = queues.get(t.domain)[i]; if (!d) continue; if (denied(d)) { if (!skipped.some((s) => s.domain === d)) skipped.push({ domain: d, why: "on the owner's do-not-request list" }); continue; } if (!plan.has(d)) { plan.set(d, []); order.push(d); } plan.get(d).push(t.domain); }
   const out = { fetchedAt: new Date().toISOString(), source: "Common Crawl CDX index blocks (via cluster.idx) + WARC records, all from data.commoncrawl.org (no referring site is requested)", release: auth.release || null, crawls: [], crawlNote: null,
-    budget: { k, blocksPerDomain: blockCap, referringDomainsPerTarget: referrers, maxRequests, gapMs }, requests: null, stopped: null, skipped, readDomains: [], targets: {} };
+    budget: { k, blocksPerDomain: blockCap, referringDomainsPerTarget: referrers, maxRequests, gapMs }, requests: null, stopped: null, pace: null, skipped, readDomains: [], targets: {} };
   const rowsByTarget = new Map(targets.map((t) => [t.domain, []]));
   const read = new Map(); // R -> { domain, targets, pages, status, links }
   let stop = null, indexFails = 0, cur = null;
@@ -347,7 +349,10 @@ export async function runAnchors({ pewp, authorityFile, outDir, cacheDir, k = 20
     }
   } catch (e) { if (e instanceof Stop) stop = e; else throw e; }
   out.stopped = stop ? { kind: stop.kind, status: stop.status, message: stop.message } : null;
-  if (stop && stop.kind !== "budget") writeStop({ engine: "commoncrawl", reason: stop.message, setBy: "authority-anchors.mjs", evidence: `${stop.kind}${stop.status ? ` ${stop.status}` : ""}` });
+  const hitWall = stop && WALL_KINDS.has(stop.kind); // a rate wall: raise the learned gap so the next run waits longer
+  if (hitWall) out.pace = onWall("commoncrawl", { stepMs: PACE_STEP_MS, floorMs: MIN_GAP_MS, status: stop.status });
+  else if (!stop || stop.kind === "budget") out.pace = onClean("commoncrawl", { clearRuns: PACE_CLEAR_RUNS, floorMs: MIN_GAP_MS }); // a full or budget run with no wall counts toward the sweet spot
+  else out.pace = readPace("commoncrawl", { floorMs: MIN_GAP_MS }); // index-unreachable and the like: neither bump the gap nor count a clean run
   out.incident = INCIDENT;
   out.requests = { ...client.stats };
   out.readDomains = [...read.values()].map(({ domain, targets: t, pages, cdxRows, pageErrors, indexErrors, blocksSampled, blocksTotal, status, links }) => ({ domain, targets: t, pages, cdxRows, pageErrors, indexErrors, blocksSampled, blocksTotal, status, links }));

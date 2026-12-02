@@ -35,8 +35,9 @@ if (args.includes("--mutants")) {
     { id: "budget-off", from: "if (stats.requests >= maxRequests) throw", to: "if (false) throw", red: "budget" },
     { id: "stop-on-503-off", from: "res.status === 429 || res.status === 503 || res.status === 403", to: "false", red: "stop:" },
     { id: "dropped-not-stopping", from: "catch (e) { throw dropped(url, e); }\n    await limited(res, url);\n    if (range", to: 'catch (e) { return { status: 0, error: "x" }; }\n    await limited(res, url);\n    if (range', red: "stop: a dropped connection" },
-    { id: "stop-file-not-written", from: 'if (stop && stop.kind !== "budget") writeStop(', to: "if (false) writeStop(", red: "stop file" },
-    { id: "stop-file-ignored", from: "if (inForce) {", to: "if (false) {", red: "stop file" },
+    { id: "pace-wall-not-bumped", from: 'if (hitWall) out.pace = onWall(', to: "if (false) out.pace = onWall(", red: "pace: a 503" },
+    { id: "pace-clean-not-counted", from: 'else if (!stop || stop.kind === "budget") out.pace = onClean(', to: "else if (false) out.pace = onClean(", red: "pace: a clean run" },
+    { id: "pace-gap-not-applied", from: "gapMs = Math.max(gapMs, paceState.gapMs);", to: "gapMs = Math.max(gapMs, 0);", red: "pace: after a wall" },
     { id: "cache-off", from: "if (fs.existsSync(file) && fs.statSync(file).size > 0) {", to: "if (false) {", red: "cache" },
     { id: "coverage-claims-no-link", from: "; the rest: not found in the pages sampled", to: "; the rest: no link", red: "coverage line" },
     { id: "sampled-not-said", from: "(sampled ${blocksSampled} of ${blocksTotal} index blocks)", to: "", red: "coverage line" },
@@ -88,7 +89,8 @@ process.env.PEWP_TEST_GAP_MS = "0";
 
 // ---------------------------------------------------------------- harness
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-anchors-"));
-process.env.OMNIKOM_STOPS_DIR = path.join(tmp, "state"); // the 24 h stop file of every in-process run lands here, never in ~/.claude/state
+process.env.OMNIKOM_STOPS_DIR = path.join(tmp, "state"); // kept for legacy; a run's pace file lands under tmp, never in ~/.claude/state
+process.env.OMNIKOM_PACE_DIR = path.join(tmp, "state", "pace");
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok: !!ok, detail }); if (!quiet) console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : " :: " + String(detail).slice(0, 500)}`); else if (!ok) console.log(`FAIL ${name} :: ${String(detail).slice(0, 500)}`); };
 const w = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, typeof s === "string" ? s : JSON.stringify(s, null, 1)); return p; };
@@ -97,6 +99,8 @@ const lastLine = (o) => String(o).trim().split("\n").pop();
 const spawnP = (cmd, a, opts) => new Promise((res) => { const p = spawn(cmd, a, { ...opts, stdio: ["ignore", "pipe", "pipe"] }); let o = "", e = ""; p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d)); const t = setTimeout(() => p.kill(), 60000); p.on("close", (code) => { clearTimeout(t); res({ code, out: o, err: e }); }); });
 const stopFile = () => path.join(process.env.OMNIKOM_STOPS_DIR, "commoncrawl.json");
 const clearStop = () => fs.rmSync(stopFile(), { force: true });
+const paceFile = (d) => path.join(d || process.env.OMNIKOM_PACE_DIR, "commoncrawl.json");
+const clearPace = (d) => fs.rmSync(paceFile(d), { force: true });
 
 // ---------------------------------------------------------------- fixture: Common Crawl (data host only)
 const CRAWL = "CC-MAIN-2026-40", WARC = `crawl-data/${CRAWL}/segments/1/warc/warc-seg-1.warc.gz`;
@@ -184,7 +188,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 process.env.PEWP_CC_DATA = base;
-const cliEnv = (state2) => ({ ...process.env, PEWP_CC_DATA: base, PEWP_TEST_GAP_MS: "0", OMNIKOM_STOPS_DIR: state2 || path.join(tmp, "state-cli") });
+const cliEnv = (state2) => ({ ...process.env, PEWP_CC_DATA: base, PEWP_TEST_GAP_MS: "0", OMNIKOM_STOPS_DIR: state2 || path.join(tmp, "state-cli"), OMNIKOM_PACE_DIR: path.join(state2 || path.join(tmp, "state-cli"), "pace") });
 
 // ---------------------------------------------------------------- fixture: authority.json (what authority.mjs wrote)
 const authority = (extra = {}) => ({ release: "cc-main-2026-aug-sep-oct", target: "paragonaltcap.com",
@@ -229,7 +233,7 @@ try {
   check("blocks: only HTML 200 pages of the domain and its subdomains are kept (404, an image and a look-alike domain are not)", blk.map((r) => r.url).join() === "https://lendio.com/a,https://blog.lendio.com/d", JSON.stringify(blk.map((r) => r.url)));
 
   // ================================================================ the main run (fixture CC)
-  LOG.length = 0; resetState(); clearStop();
+  LOG.length = 0; resetState(); clearStop(); clearPace();
   const pA = freshPewp("a");
   const A = await imp.runAnchors(opts(pA, { keywords: ["small business loans"] }));
   const tk = A.targets["kapitus.com"], tl = A.targets["lendio.com"], tp = A.targets["paragonaltcap.com"];
@@ -254,7 +258,7 @@ try {
   check("filename guard: an index record whose file is not a crawl-data warc on the data host is not requested", !logA.some((l) => l.path.startsWith("/crawl-data/") && /http:|\.\./.test(l.path + l.range)) && recOf("r5.example")?.pages === 0 && recOf("r5.example")?.status === "no-pages-sampled", JSON.stringify([logA.filter((l) => l.range).map((l) => l.path), recOf("r5.example")]));
   check("shard guard: a cluster entry that names a file outside the crawl's cdx shards is never requested", !logA.some((l) => /passwd|etc/.test(l.path)) && recOf("zbad.example")?.blocksSampled === recOf("zbad.example")?.blocksTotal - 1, JSON.stringify([logA.filter((l) => /etc|passwd/.test(l.path)), recOf("zbad.example")]));
   check("run: only GET (and the one HEAD), an honest user agent, nothing outside the one Common Crawl data host", logA.every((l) => (l.method === "GET" || (l.method === "HEAD" && l.path.endsWith("cluster.idx"))) && /^PEWP-Anchors\/1\.0/.test(l.ua)) && guardLog.length === 0, guardLog.join() + JSON.stringify(logA.map((l) => l.method + l.path)));
-  check("budget: the default is the hard cap of 600 requests and nothing in the stop file after a clean run", A.budget.maxRequests === 600 && A.budget.gapMs === 0 && imp.HARD_CAP === 600 && imp.MIN_GAP_MS === 3000 && !fs.existsSync(stopFile()), JSON.stringify([A.budget, imp.HARD_CAP, imp.MIN_GAP_MS]));
+  check("budget: the hard cap is 600 requests, the gap starts at the 5 s floor, and a clean run is counted toward the sweet spot (no refusing stop is ever written)", A.budget.maxRequests === 600 && A.budget.gapMs === imp.MIN_GAP_MS && imp.HARD_CAP === 600 && imp.MIN_GAP_MS === 5000 && !fs.existsSync(stopFile()) && J(paceFile())?.cleanRuns === 1 && J(paceFile())?.gapMs === imp.MIN_GAP_MS && J(paceFile())?.locked === false, JSON.stringify([A.budget, imp.HARD_CAP, imp.MIN_GAP_MS, J(paceFile())]));
 
   // ================================================================ cache
   const before = LOG.length;
@@ -281,19 +285,16 @@ try {
   check("budget: the run stops at the cap and says the rest was not reached", LOG.length === 3 && B.requests.requests === 3 && B.stopped?.kind === "budget" && /were not reached because the run stopped/.test(B.targets["kapitus.com"].coverage), `${LOG.length} requests; ${JSON.stringify(B.stopped)}; ${B.targets["kapitus.com"].coverage}`);
   check("budget: a partial result is still written, and a budget stop leaves no stop file", fs.existsSync(path.join(pB, "authority", "anchors.md")) && /Stopped early:\*\* request budget of 3 reached/.test(md(pB)) && !fs.existsSync(stopFile()), md(pB).slice(0, 400));
 
-  // ================================================================ stops (through the CLI: exit 0 and a PARTIAL: last line) and the 24 h stop file
+  // ================================================================ stops (through the CLI: exit 0 and a PARTIAL: last line) and the self-tuning pace
   const stateS = path.join(tmp, "state-503");
   resetState(); LOG.length = 0; state.failPage = { at: 2, status: 503 };
   const p503 = freshPewp("s503"), c503 = await cli(p503, [], stateS);
-  const stop503 = J(path.join(stateS, "commoncrawl.json")), j503 = J(path.join(p503, "authority", "anchors.json"));
+  const pace503 = J(paceFile(path.join(stateS, "pace"))), j503 = J(path.join(p503, "authority", "anchors.json"));
   check("stop: a 503 from Common Crawl stops the run at once (exit 0 with a PARTIAL: last line, nothing sent after it, partial result written)", c503.code === 0 && state.failed && state.afterFail === 0 && j503?.stopped?.status === 503 && /^PARTIAL: /.test(lastLine(c503.out)), `exit ${c503.code}; after the 503: ${state.afterFail}; ${c503.err.slice(0, 200)}`);
-  check("stop file: after a stop, a 24 h stop file exists and the next run refuses to start (exit 3, no request)", stop503 && Date.parse(stop503.until) - Date.now() > 23.9 * 3600e3 && Date.parse(stop503.until) - Date.now() <= 24 * 3600e3 + 1000 && stop503.engine === "commoncrawl" && stop503.setBy === "authority-anchors.mjs" && /503/.test(stop503.reason), JSON.stringify(stop503));
+  check("pace: a 503 raises the learned gap by 5 s and resets the clean count, and writes NO refusing stop file (exit 0, never 3)", pace503 && pace503.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && pace503.cleanRuns === 0 && pace503.locked === false && !fs.existsSync(path.join(stateS, "commoncrawl.json")), JSON.stringify([pace503, fs.existsSync(path.join(stateS, "commoncrawl.json"))]));
   const n0 = LOG.length; resetState();
   const cAgain = await cli(freshPewp("s503b"), [], stateS);
-  check("stop file: while it is in force no request is sent and the message says until when", cAgain.code === 3 && LOG.length === n0 && /stopped us until/.test(cAgain.err) && /BLOCKED/.test(cAgain.err), `exit ${cAgain.code}; ${LOG.length - n0} requests; ${cAgain.err.slice(0, 200)}`);
-  fs.writeFileSync(path.join(stateS, "commoncrawl.json"), JSON.stringify({ engine: "commoncrawl", hosts: ["data.commoncrawl.org"], until: new Date(Date.now() - 1000).toISOString(), reason: "old", setBy: "test", setAt: new Date(Date.now() - 90000000).toISOString(), evidence: null }));
-  const cExpired = await cli(freshPewp("s503c"), [], stateS);
-  check("stop file: a stop file past its time no longer blocks", cExpired.code === 0, `exit ${cExpired.code}; ${cExpired.err.slice(0, 200)}`);
+  check("pace: the run after a wall is NOT refused — it runs (exit 0, requests sent), proving there is no 24 h lockout", cAgain.code === 0 && LOG.length > n0 && J(paceFile(path.join(stateS, "pace")))?.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && J(paceFile(path.join(stateS, "pace")))?.cleanRuns === 1, `exit ${cAgain.code}; ${LOG.length - n0} requests; ${cAgain.err.slice(0, 200)}`);
   const stateT = path.join(tmp, "state-429");
   resetState(); LOG.length = 0; state.failIndex = { at: 3, status: 429 };
   const p429 = freshPewp("s429"), c429 = await cli(p429, [], stateT);
@@ -301,13 +302,25 @@ try {
   const stateD = path.join(tmp, "state-drop");
   resetState(); LOG.length = 0; state.dropBlocks = true;
   const pD = freshPewp("drop"), cD = await cli(pD, [], stateD), jD = J(path.join(pD, "authority", "anchors.json"));
-  check("stop: a dropped connection (the first index block read) stops the run at once, exit 0 with a PARTIAL: last line, and starts the 24 h stop file", cD.code === 0 && /^PARTIAL: /.test(lastLine(cD.out)) && jD?.stopped?.kind === "dropped" && LOG.filter((l) => l.path.includes("/indexes/cdx-")).length === 1 && fs.existsSync(path.join(stateD, "commoncrawl.json")) && /dropped/.test(J(path.join(stateD, "commoncrawl.json"))?.reason || ""), `exit ${cD.code}; ${JSON.stringify(jD?.stopped)}; block requests ${LOG.filter((l) => l.path.includes("/indexes/cdx-")).length}`);
+  check("stop: a dropped connection (the first index block read) stops the run at once, exit 0 with a PARTIAL: last line, and raises the learned gap by 5 s (dropped is a rate wall), writing no refusing stop", cD.code === 0 && /^PARTIAL: /.test(lastLine(cD.out)) && jD?.stopped?.kind === "dropped" && LOG.filter((l) => l.path.includes("/indexes/cdx-")).length === 1 && J(paceFile(path.join(stateD, "pace")))?.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && String(J(paceFile(path.join(stateD, "pace")))?.lastEvent).startsWith("wall") && !fs.existsSync(path.join(stateD, "commoncrawl.json")), `exit ${cD.code}; ${JSON.stringify(jD?.stopped)}; pace ${JSON.stringify(J(paceFile(path.join(stateD, "pace"))))}`);
   resetState(); LOG.length = 0; state.blocks500 = true; clearStop();
   const pI = freshPewp("indexdown"), I = await imp.runAnchors(opts(pI));
   state.blocks500 = false;
   const nBlk = LOG.filter((l) => l.path.includes("/indexes/cdx-")).length;
   check("index failure: five index block reads failing in a row (a 500) stop the run; those domains are 'index-error', never 'no pages'", I.stopped?.kind === "index-unreachable" && nBlk === 5 && I.readDomains.length > 0 && I.readDomains.every((d) => d.status === "index-error") && /could not be read because the index failed/.test(I.targets["kapitus.com"].coverage), `stopped ${JSON.stringify(I.stopped)}; block reads ${nBlk}; ${JSON.stringify(I.readDomains.map((d) => d.status))}`);
   clearStop();
+
+  // ================================================================ pace: the learned gap is applied, clean runs count, and more than 3 locks the sweet spot
+  const paceWall = path.join(tmp, "pace-wall"), savedPD = process.env.OMNIKOM_PACE_DIR; process.env.OMNIKOM_PACE_DIR = paceWall;
+  resetState(); LOG.length = 0; state.failPage = { at: 2, status: 503 };
+  const W1 = await imp.runAnchors(opts(freshPewp("pw1"))); const pw = J(paceFile(paceWall));
+  resetState(); state.failPage = null;
+  const W2 = await imp.runAnchors(opts(freshPewp("pw2")));
+  check("pace: after a wall the learned gap is applied to the next run (it runs at the raised 10 s gap, never refused)", W1.stopped?.status === 503 && pw.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && W2.budget.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && W2.pace.cleanRuns === 1, JSON.stringify([pw, W2.budget.gapMs, W2.pace]));
+  const paceLock = path.join(tmp, "pace-lock"); process.env.OMNIKOM_PACE_DIR = paceLock; const locks = [];
+  for (let i = 0; i < 4; i++) { resetState(); await imp.runAnchors(opts(freshPewp("lk" + i))); locks.push(J(paceFile(paceLock))); }
+  process.env.OMNIKOM_PACE_DIR = savedPD;
+  check("pace: a clean run is counted and more than 3 clean runs in a row lock the gap as the found sweet spot (written)", locks[0]?.cleanRuns === 1 && locks[0]?.locked === false && locks[2]?.cleanRuns === 3 && locks[2]?.locked === false && locks[3]?.cleanRuns === 4 && locks[3]?.locked === true && locks[3]?.gapMs === imp.MIN_GAP_MS, JSON.stringify(locks.map((s) => [s?.cleanRuns, s?.locked, s?.gapMs])));
 
   // ================================================================ disk floor, usage (in-process, so the network guard is on)
   resetState(); LOG.length = 0;
@@ -318,7 +331,7 @@ try {
   const pU = freshPewp("usage"); let ue = null; guardLog.length = 0;
   try { await imp.runAnchors(opts(pU, { gapMs: 2000 })); } catch (e) { ue = e; }
   process.env.PEWP_CC_DATA = savedD;
-  check("usage: gap under 3000 ms to the real Common Crawl is refused before any request", ue?.constructor?.name === "UsageError" && /polite minimum of 3000/.test(ue.message) && guardLog.length === 0, `${ue?.constructor?.name}: ${ue?.message} guard: ${guardLog.join()}`);
+  check("usage: gap under 5000 ms to the real Common Crawl is refused before any request", ue?.constructor?.name === "UsageError" && /polite minimum of 5000/.test(ue.message) && guardLog.length === 0, `${ue?.constructor?.name}: ${ue?.message} guard: ${guardLog.join()}`);
   let he = null; try { await imp.runAnchors(opts(pU, { maxRequests: 601 })); } catch (e) { he = e; }
   check("usage: hard cap, more than 600 requests per run is refused", he?.constructor?.name === "UsageError" && /hard cap of 600/.test(he.message), `${he?.constructor?.name}: ${he?.message}`);
   let ue2 = null, ue3 = null; try { await imp.runAnchors(opts(pU, { k: "abc" })); } catch (e) { ue2 = e; } try { await imp.runAnchors(opts(pU, { crawls: ["../x"] })); } catch (e) { ue3 = e; }
