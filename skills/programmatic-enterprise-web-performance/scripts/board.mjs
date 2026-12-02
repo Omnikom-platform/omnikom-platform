@@ -94,9 +94,12 @@ export function buildBoard({ skillDir = path.resolve(here, ".."), clientsDir = p
 
 if (isMain(import.meta.url)) {
   const A = process.argv.slice(2), opt = (k) => (A.includes(k) ? A[A.indexOf(k) + 1] : null);
+  if (A.includes("--help")) { console.log("usage: node board.mjs [--root <skill dir>] [--clients <clients dir>] [--out <file>] [--only <host part>]   (reads only; prints the HTML path)"); process.exit(0); }
   const skillDir = path.resolve(opt("--root") ?? path.resolve(here, ".."));
   const out = path.resolve(opt("--out") ?? path.join(skillDir, "site-checks", "_board", "board.html"));
-  const html = buildBoard({ skillDir, clientsDir: opt("--clients") ? path.resolve(opt("--clients")) : undefined, only: opt("--only") });
-  fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, html);
-  console.log(out);
+  try {
+    const html = buildBoard({ skillDir, clientsDir: opt("--clients") ? path.resolve(opt("--clients")) : undefined, only: opt("--only") });
+    fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, html);
+    console.log(out);
+  } catch (e) { console.error("board: " + e.message); process.exit(1); }
 }

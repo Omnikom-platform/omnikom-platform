@@ -112,6 +112,11 @@ async function scenarios(dir) {
     check("27b: row 14 reads the built site from board.local.json", /alpha service<\/td>/.test(html) && /3 of 10 phrases in title, H1 or H2/.test(html) && /2 of 10 phrases in title, H1 or H2/.test(html), "html " + html.length);
     const i0 = html.indexOf("What we are not collecting"), i1 = html.indexOf("<h2>Condition</h2>"), i2 = html.indexOf("Data, family by family");
     check("27c: the page order is what we are not collecting, the condition, then the data; no raw JSON", i0 > 0 && i0 < i1 && i1 < i2 && /NOT COLLECTED/.test(html) && !/\{"[a-zA-Z]+":/.test(html), [i0, i1, i2].join(","));
+    // --help prints the usage and writes nothing; a root with no site-checks is one line and exit 1, not a stack
+    const empty = P("empty"); fs.mkdirSync(empty, { recursive: true });
+    const hp = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--help"], { cwd: empty, encoding: "utf8", timeout: 60000, windowsHide: true });
+    const nr = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--root", empty, "--out", path.join(empty, "x.html")], { encoding: "utf8", timeout: 60000, windowsHide: true });
+    check("27d: --help prints the usage, exit 0, writes nothing; a root with no site-checks is one line and exit 1", hp.status === 0 && /usage/i.test(hp.stdout + hp.stderr) && fs.readdirSync(empty).length === 0 && nr.status === 1 && /^board: /m.test(nr.stderr) && !/node:fs/.test(nr.stderr), JSON.stringify([hp.status, (hp.stdout + hp.stderr).slice(0, 80), fs.readdirSync(empty), nr.status, nr.stderr.slice(0, 120)]));
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -125,6 +130,7 @@ const MUTANTS = [
   one("a phrase is tied by its words, not by its seed first", "lib-board.mjs", 'tie === "origin" && origin ?', 'false && origin ?', /^24:/),
   one("the board writes into a .pewp", "board.mjs", 'path.join(skillDir, "site-checks", "_board", "board.html")', 'path.join(skillDir, "site-checks", "fixture-three.example", ".pewp", "board.html")', /^27a:/),
   one("the built site is read from board.json", "board.mjs", '"board.local.json"', '"board.json"', /^27b:/),
+  one("--help starts the build and writes", "board.mjs", 'A.includes("--help")', 'A.includes("--hxlp")', /^27d:/),
   one("the competitor floor is back in code", "lib-board.mjs", 'n >= T("competitors").atLeast', "n >= 5", /^23b:/),
 ];
 
