@@ -1004,6 +1004,15 @@
    ]
   },
   {
+   "family": "not-offered",
+   "history": [],
+   "text": "can you act as my lawyer",
+   "anyOf": [
+    "svc.not_offered"
+   ],
+   "open": "got answer:who.other_industry"
+  },
+  {
    "family": "how-it-works",
    "history": [],
    "text": "walk me through how this works",
