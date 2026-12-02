@@ -4,11 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { writeStop } from "./lib-stops.mjs";
 import { serve } from "./lib-test-kit.mjs";
 import dns from "node:dns";
 // LIB_GATE_UNDER_TEST points the test at another copy of the library (the intake). The copy stands in a folder that holds the other scripts.
-const { makeGate, readSources, parseRobots, robotsAllows, stopEngine, UA, REFUSALS, ROBOTS_HOPS, MAX_BYTES, ROBOTS_BYTES } = await import(process.env.LIB_GATE_UNDER_TEST ? pathToFileURL(process.env.LIB_GATE_UNDER_TEST).href : new URL("./lib-gate.mjs", import.meta.url).href);
+const { makeGate, readSources, parseRobots, robotsAllows, stopEngine, PACE_STEP_MS, UA, REFUSALS, ROBOTS_HOPS, MAX_BYTES, ROBOTS_BYTES } = await import(process.env.LIB_GATE_UNDER_TEST ? pathToFileURL(process.env.LIB_GATE_UNDER_TEST).href : new URL("./lib-gate.mjs", import.meta.url).href);
 
 const MUT = process.argv.includes("--mutants");
 let fails = 0, n = 0;
@@ -56,7 +55,7 @@ const clock = (t = NOW) => { const c = { t, slept: [] }; c.now = () => c.t; c.sl
 const quotaFiles = (q) => (fs.existsSync(q) ? fs.readdirSync(q).sort() : []);
 const lines = (pewp) => { try { return fs.readFileSync(path.join(pewp, "ledger", "requests.jsonl"), "utf8").split("\n").slice(0, -1).map((l) => JSON.parse(l)); } catch { return []; } };
 const ask = (gate, source, url, more = {}) => gate.request({ driver: "test-driver", source, url, ...more });
-const stopFiles = (stops) => (fs.existsSync(stops) ? fs.readdirSync(stops) : []);
+const paceFiles = (stops) => (fs.existsSync(stops) ? fs.readdirSync(stops) : []);
 const API = "https://api.example.test/v1/x?key=SECRET&q=1";
 const ROBOTS = (body) => (url) => (url.endsWith("/robots.txt") ? { status: 200, body } : { status: 200, body: "page" });
 const PAGE = "https://site.test/p";
@@ -157,16 +156,17 @@ await t("the reader does not read a barred site", async () => {
   eq(f.calls.length, 4, "requests to the two free sites");
 });
 
-await t("a stop on the host: the request is not sent", async () => {
-  const { gate, f, pewp, stops } = mk(() => ({ status: 200 }));
-  writeStop({ engine: "example", hosts: ["example.test"], reason: "a test stop", setBy: "test-gate", now: NOW, dir: stops });
+await t("a 429 raises the learned pace, and the next request to the same host still goes, after waiting the learned gap", async () => {
+  const c = clock();
+  const { gate, f, stops } = mk((url) => ({ status: url.includes("b.example.test") ? 200 : 429 }), { now: c.now, sleep: c.sleep });
+  eq((await ask(gate, "A1", API)).result, "429");
+  const p = JSON.parse(fs.readFileSync(path.join(stops, stopEngine("api.example.test") + ".json"), "utf8"));
+  eq([p.gapMs, p.lastEvent], [PACE_STEP_MS, "wall 429"], "one 429 raises the learned pace");
+  c.slept.length = 0;
   const r = await ask(gate, "A1", API);
-  eq([r.sent, r.why], [false, "stop"]);
-  eq(f.calls.length, 0, "requests");
-  eq(lines(pewp).map((l) => [l.result, l.why]), [["not sent", "stop"]]);
-  const b = mk(() => ({ status: 200 }));
-  writeStop({ engine: "example", hosts: ["example.test"], until: NOW - 1000, reason: "a stop that ended", setBy: "test-gate", now: NOW - 5000, dir: b.stops });
-  eq((await ask(b.gate, "A1", API)).sent, true, "a stop that ended");
+  eq(r.sent, true, "the request after a 429 is NOT refused");
+  eq(c.slept, [PACE_STEP_MS], "it waits the learned gap first");
+  eq(f.calls.length, 2, "both requests went out");
 });
 
 await t("three 403 answers in a row skip the host, and no stop file is written", async () => {
@@ -176,7 +176,7 @@ await t("three 403 answers in a row skip the host, and no stop file is written",
   const r4 = await ask(gate, "A1", API);
   eq([r4.sent, r4.why], [false, "refused"]);
   eq(f.calls.length, 3, "requests");
-  eq(stopFiles(stops), [], "stop files");
+  eq(paceFiles(stops), [], "stop files");
   eq(lines(pewp).map((l) => [l.result, l.why]), [["403", null], ["403", null], ["403", null], ["not sent", "refused"]]);
 });
 
@@ -207,21 +207,22 @@ await t("a later gate of the same run starts from the ledger", async () => {
   eq((await ask(later, "A1", API)).why, "refused", "a ledger with a line that cannot be read: the lines after it count");
 });
 
-await t("one 429 writes a stop file with the kind rate", async () => {
-  const { gate, f, pewp, stops } = mk((url) => (url.includes("b.example.test") ? { status: 200 } : { status: 429 }));
+await t("one 429 raises the self-tuning pace for that host, never a stop that refuses a run, and the next request still goes", async () => {
+  const c = clock();
+  const { gate, f, pewp, stops } = mk((url) => (url.includes("b.example.test") ? { status: 200 } : { status: 429 }), { now: c.now, sleep: c.sleep });
   const r = await ask(gate, "A1", API);
   eq([r.sent, r.status, r.result], [true, 429, "429"]);
-  const files = stopFiles(stops);
-  eq(files, [stopEngine("api.example.test") + ".json"], "stop files");
-  ok(/^api-example-test-[0-9a-f]{8}\.json$/.test(files[0]), "the name of the stop file: " + files[0]);
+  const files = paceFiles(stops);
+  eq(files, [stopEngine("api.example.test") + ".json"], "pace files");
+  ok(/^api-example-test-[0-9a-f]{8}\.json$/.test(files[0]), "the name of the pace file: " + files[0]);
   const raw = fs.readFileSync(path.join(stops, files[0]), "utf8"), j = JSON.parse(raw);
-  eq([j.kind, j.hosts, j.until, j.reason, j.setBy, j.evidence], ["rate", ["api.example.test"], "2026-11-28T08:00:00.000Z", "HTTP 429 from api.example.test", "lib-gate.mjs", "https://api.example.test/v1/x"]);
-  ok(!raw.includes("SECRET"), "a query value is in the stop file");
+  eq([j.gapMs, j.lastEvent, j.cleanRuns, j.engine], [PACE_STEP_MS, "wall 429", 0, stopEngine("api.example.test")], "the pace file raises the gap");
+  ok(!raw.includes("SECRET"), "no query value is in the pace file");
   const r2 = await ask(gate, "A1", API);
-  eq([r2.sent, r2.why], [false, "stop"]);
+  eq(r2.sent, true, "the request after a 429 is NOT refused");
   eq((await ask(gate, "A2", "https://b.example.test/x")).sent, true, "the other host");
-  eq(f.calls.length, 2, "requests");
-  eq(lines(pewp).map((l) => [l.result, l.why]), [["429", null], ["not sent", "stop"], ["read", null]]);
+  eq(f.calls.length, 3, "requests");
+  eq(lines(pewp).map((l) => l.result), ["429", "429", "read"], "both 429 requests went out, then the other host");
 });
 
 await t("robots.txt: the reader asks it once for each site and obeys it", async () => {
@@ -273,9 +274,9 @@ await t("robots.txt that cannot be read: a 404 allows; a 403, a 500, a 429 and a
   eq(c.f.calls.length, 1, "a failed request: the requests");
   const d = mk((url) => (url.endsWith("/robots.txt") ? { status: 429 } : { status: 200 }));
   eq((await ask(d.gate, "R1", "https://site.test/p")).why, "robots", "429");
-  eq(stopFiles(d.stops), [stopEngine("site.test") + ".json"], "429: the stop file");
-  eq((await ask(d.gate, "R1", "https://site.test/q")).why, "stop", "429, the second page");
-  eq(d.f.calls.length, 1, "429: the requests");
+  eq(paceFiles(d.stops), [stopEngine("site.test") + ".json"], "429: the pace file (not a stop)");
+  eq((await ask(d.gate, "R1", "https://site.test/q")).why, "robots", "429, the second page: robots is tried again, never refused by a stop");
+  eq(d.f.calls.length, 1, "429: robots.txt is cached per gate, so the second page is disallowed by robots, not refused by a stop");
   for (const status of [401, 403]) {
     const e = mk((url) => (url.endsWith("/robots.txt") ? { status } : { status: 200 }));
     eq((await ask(e.gate, "R1", "https://site.test/p")).why, "robots", String(status));
@@ -399,7 +400,7 @@ await t("a source at the limit of its window is not sent, and the line says limi
   eq([f.calls.length, lines(pewp).length], [2, 3], "requests and lines");
   eq(quotaFiles(quota), ["A1.2026-11-27.hits"]);
   eq(fs.readFileSync(path.join(quota, "A1.2026-11-27.hits"), "utf8").split("\n").slice(0, -1).length, 2, "hits");
-  eq(stopFiles(stops), []);
+  eq(paceFiles(stops), []);
 });
 
 await t("the window passes and the source opens again", async () => {
@@ -479,19 +480,17 @@ await t("the pace is for each host, and a robots.txt read keeps it too", async (
   eq(f.calls.length, 4, "requests");
 });
 
-await t("a robot check that the driver names writes a stop with the kind check", async () => {
+await t("a robot check that the driver names returns the check result and writes NO stop (the driver decides), and the next request still goes", async () => {
   const { gate, f, pewp, stops, quota } = mk(() => ({ status: 200, body: "challenge" }));
   const more = { sort: () => ({ result: "check" }) };
   const r = await ask(gate, "A1", API, more);
   eq([r.sent, r.status, r.result], [true, 200, "check"]);
   eq([lines(pewp)[0].result, lines(pewp)[0].status], ["check", 200]);
-  eq(stopFiles(stops).length, 1, "stop files");
-  const s = JSON.parse(fs.readFileSync(path.join(stops, stopFiles(stops)[0]), "utf8"));
-  eq([s.kind, s.hosts, s.evidence], ["check", ["api.example.test"], "https://api.example.test/v1/x"]);
+  eq(paceFiles(stops), [], "a robot check writes no pace or stop file");
   eq(quotaFiles(quota), []);
   const again = await ask(gate, "A1", API, more);
-  eq([again.sent, again.why], [false, "stop"]);
-  eq(f.calls.length, 1, "requests");
+  eq(again.sent, true, "the request after a robot check is NOT refused");
+  eq(f.calls.length, 2, "requests");
 });
 
 await t("a quota answer that the driver names holds the source for each run, and writes no stop", async () => {
@@ -501,7 +500,7 @@ await t("a quota answer that the driver names holds the source for each run, and
   const r = await ask(a.gate, "A1", API, more);
   eq([r.sent, r.status, r.result, r.until], [true, 403, "quota", NOW + DAY]);
   eq(lines(a.pewp)[0].result, "quota");
-  eq(stopFiles(a.stops), []);
+  eq(paceFiles(a.stops), []);
   eq(quotaFiles(shared), ["A1.hold.json"]);
   const h = JSON.parse(fs.readFileSync(path.join(shared, "A1.hold.json"), "utf8"));
   eq([h.source, h.until, h.setBy, h.evidence], ["A1", NOW + DAY, "lib-gate.mjs", "https://api.example.test/v1/x"]);
@@ -545,7 +544,7 @@ await t("a refused key and a sign-in wall write no stop, and neither counts as a
   const a = mk(forbid);
   for (let i = 0; i < 4; i++) { const r = await ask(a.gate, "A1", API, key); eq([r.sent, r.result], [true, "key"], "ask " + i); }
   eq(lines(a.pewp).map((l) => l.result), ["key", "key", "key", "key"]);
-  eq([stopFiles(a.stops), quotaFiles(a.quota)], [[], []]);
+  eq([paceFiles(a.stops), quotaFiles(a.quota)], [[], []]);
   eq((await ask(mk(() => ({ status: 200 })).gate, "A1", API, { sort: () => ({ result: "sign-in" }) })).result, "sign-in");
   const b = mk(forbid);
   const seq = [];
@@ -562,15 +561,17 @@ await t("a refused key and a sign-in wall write no stop, and neither counts as a
   eq([two.sent, two.why], [false, "refused"], "the later gate, again");
 });
 
-await t("a 429 is never sorted: the gate writes its stop, and the sorter is not asked", async () => {
+await t("a 429 is never sorted: the gate raises the pace and the sorter is not asked", async () => {
   let asked = 0;
   const more = { sort: () => { asked++; return { result: "key" }; } };
   const { gate, stops } = mk((url) => ({ status: url.includes("b.example.test") ? 200 : 429 }));
   eq((await ask(gate, "A2", "https://b.example.test/x", more)).result, "key");
   eq(asked, 1);
   eq((await ask(gate, "A1", API, more)).result, "429");
-  eq([asked, stopFiles(stops).length], [1, 1]);
-  eq(JSON.parse(fs.readFileSync(path.join(stops, stopFiles(stops)[0]), "utf8")).kind, "rate");
+  eq(asked, 1, "the sorter is not asked for a 429");
+  const files = paceFiles(stops);
+  eq(files.length, 1, "pace files");
+  eq(JSON.parse(fs.readFileSync(path.join(stops, files[0]), "utf8")).lastEvent, "wall 429");
 });
 
 await t("a sorter that throws or gives another value: the line says error, and nothing else is written", async () => {
@@ -579,7 +580,7 @@ await t("a sorter that throws or gives another value: the line says error, and n
     const { gate, pewp, stops, quota } = mk(() => ({ status: 403 }));
     const r = await ask(gate, "A1", API, { sort });
     eq([r.sent, r.status, r.result, r.error], [true, 403, "error", "sort"], "sorter " + i);
-    eq([lines(pewp)[0].result, lines(pewp)[0].status, stopFiles(stops), quotaFiles(quota)], ["error", 403, [], []], "sorter " + i);
+    eq([lines(pewp)[0].result, lines(pewp)[0].status, paceFiles(stops), quotaFiles(quota)], ["error", 403, [], []], "sorter " + i);
   }
   const { gate } = mk(() => ({ status: 403 }));
   for (let i = 0; i < 3; i++) await ask(gate, "A1", API, { sort: () => 5 });
@@ -629,29 +630,22 @@ await t("a sorter that gives a Promise is another value, and its rejection does 
       const { gate, pewp, stops, quota } = mk(() => ({ status: 200 }));
       const r = await ask(gate, "A1", API, { sort });
       eq([r.sent, r.status, r.result, r.error], [true, 200, "error", "sort"]);
-      eq([lines(pewp).length, stopFiles(stops), quotaFiles(quota)], [1, [], []]);
+      eq([lines(pewp).length, paceFiles(stops), quotaFiles(quota)], [1, [], []]);
     }
     await new Promise((done) => setTimeout(done, 20));
     eq(loose, [], "rejections that nobody handled");
   } finally { process.off("unhandledRejection", keep); }
 });
 
-await t("a stop on a host holds for the same host with a dot at its end, and the gate writes its stop under the host with no dot", async () => {
-  const a = mk(() => ({ status: 200 }));
-  writeStop({ engine: "site-test", hosts: ["site.test"], reason: "a test stop", setBy: "test-gate", now: NOW, dir: a.stops });
-  for (const url of ["https://site.test./p", "https://SITE.Test../p"]) {
-    const r = await ask(a.gate, "R1", url);
-    eq([r.sent, r.why], [false, "stop"], url);
-  }
-  eq(a.f.calls.length, 0, "requests");
-  eq(lines(a.pewp).map((l) => l.host), ["site.test", "site.test"]);
-  const b = mk(() => ({ status: 429 }));
+await t("the pace of a 429 is keyed to the host with no dot at its end, and the request after it still goes", async () => {
+  const c = clock();
+  const b = mk(() => ({ status: 429 }), { now: c.now, sleep: c.sleep });
   const r = await ask(b.gate, "A1", "https://api.example.test./v1/x");
   eq([r.sent, r.result], [true, "429"]);
-  eq(stopFiles(b.stops), [stopEngine("api.example.test") + ".json"], "the stop file");
-  eq(JSON.parse(fs.readFileSync(path.join(b.stops, stopFiles(b.stops)[0]), "utf8")).hosts, ["api.example.test"]);
+  eq(paceFiles(b.stops), [stopEngine("api.example.test") + ".json"], "the pace file, under the host with no dot at its end");
   const again = await ask(b.gate, "A1", "https://api.example.test/v1/x");
-  eq([again.sent, again.why], [false, "stop"], "the form with no dot");
+  eq(again.sent, true, "the form with no dot is the same host and is NOT refused");
+  eq(c.slept, [PACE_STEP_MS], "it waits the learned gap");
 });
 
 await t("the count of 403 answers is one count for a host with and with no dot at its end, also in a later gate", async () => {
@@ -682,18 +676,19 @@ await t("an API host with a dot at its end is the host of the row, with one pace
   eq(c.slept, [1000], "one pace for the two forms");
 });
 
-await t("a host with no letter and no digit gets a stop name that the stop library takes", async () => {
+await t("a host with no letter and no digit gets a pace name that the pace store takes", async () => {
   const one = stopEngine("[::]"), two = stopEngine("_");
   ok(/^host-[0-9a-f]{8}$/.test(one), one);
   ok(/^host-[0-9a-f]{8}$/.test(two), two);
-  ok(one !== two, "the two names are the same");
+  ok(one !== two, "the two names are not the same");
   eq(stopEngine("api.example.test"), "api-example-test-9277b7d0");
-  const a = mk(() => ({ status: 429 }), { sources: withRow("A1", { hosts: ["_"] }) });
+  const c = clock();
+  const a = mk(() => ({ status: 429 }), { sources: withRow("A1", { hosts: ["_"] }), now: c.now, sleep: c.sleep });
   const r = await ask(a.gate, "A1", "https://_/x");
   eq([r.sent, r.result], [true, "429"]);
-  eq(stopFiles(a.stops), [stopEngine("_") + ".json"]);
+  eq(paceFiles(a.stops), [stopEngine("_") + ".json"]);
   const again = await ask(a.gate, "A1", "https://_/x");
-  eq([again.sent, again.why], [false, "stop"]);
+  eq(again.sent, true, "the request after a 429 is NOT refused");
 });
 
 const MEANING = [["/private","/private/a",false], ["/private","/priv",true], ["/*.php$","/a/b.php",false], ["/*.php$","/a/b.php?x=1",true], ["/*.php$","/a.php5",true], ["/a*b*c","/axxbyyc",false], ["/a*b*c","/acb",true], ["/a*b*c","/abc/more",false], ["/x$","/x",false], ["/x$","/x/",true], ["/a$b","/a$b",false], ["/a$b","/a",true], ["*","/anything",false], ["/*","/",false], ["/a*a$","/aa",false], ["/a*a$","/a",true], ["/*ab*ab$","/abab",false], ["/*ab*ab$","/abxab",false], ["/*ab*ab$","/ab",true], ["/a*$","/a",false], ["/a**b","/ab",false], ["/a.b","/axb",true], ["/a?b=1","/a?b=1&c=2",false], ["/$","/",false], ["/$","/x",true], ["$","/",true], ["/a*$b","/aXX$b",false], ["/x$","/x/x",true]];
@@ -742,12 +737,14 @@ await t("an answer over the size limit is not kept: the read stops, and the line
     const x = await ask(e.gate, "A1", API);
     eq([x.sent, x.result], [true, "error"], "403 ask " + i);
   }
-  const g429 = mk(() => ({ status: 429, body: over }));
+  const gc = clock();
+  const g429 = mk(() => ({ status: 429, body: over }), { now: gc.now, sleep: gc.sleep });
   const f = await ask(g429.gate, "A1", API);
   eq([f.result, f.error], ["error", "size"]);
-  eq(stopFiles(g429.stops).length, 1, "stop files");
+  eq(paceFiles(g429.stops).length, 1, "a 429 whose body is too big to read still raises the pace (no stop)");
   const f2 = await ask(g429.gate, "A1", API);
-  eq([f2.sent, f2.why], [false, "stop"]);
+  eq(f2.sent, true, "the request after a 429 is NOT refused");
+  eq(gc.slept, [PACE_STEP_MS], "it waits the learned gap");
   const lim = mk(() => ({ status: 200, body: over }), { sources: withRow("A1", { limits: [{ count: 1, per: "run" }] }) });
   const first = await ask(lim.gate, "A1", API);
   eq([first.sent, first.result], [true, "error"]);
@@ -863,28 +860,27 @@ await t("a host with a dot at its end is found among the hosts of its row, and a
   eq(a.f.calls.length, 2, "requests");
 });
 
-await t("the stop of a 429 from a host with a dot at its end holds the host with no dot, also for a later gate", async () => {
+await t("the learned pace of a 429 persists to a later gate: it waits the gap but still sends, never refused", async () => {
   const a = mk(() => ({ status: 429 }));
   eq((await ask(a.gate, "A1", "https://api.example.test../v1/x")).result, "429");
-  eq(stopFiles(a.stops).map((f) => JSON.parse(fs.readFileSync(path.join(a.stops, f), "utf8")).hosts), [["api.example.test"]]);
+  eq(paceFiles(a.stops).map((f) => JSON.parse(fs.readFileSync(path.join(a.stops, f), "utf8")).engine), [stopEngine("api.example.test")], "the pace file engine");
+  const c = clock();
   const f2 = net(() => ({ status: 200 }));
-  const later = makeGate({ pewp: a.pewp, run: "run-1", client: "vtv", sources: TABLE(), stopsDir: a.stops, now: () => NOW, lookup: PUBLIC, fetch: f2 });
-  for (const url of ["https://api.example.test/v1/x", "https://api.example.test./v1/x"]) {
-    const r = await ask(later, "A1", url);
-    eq([r.sent, r.why], [false, "stop"], url);
-  }
-  eq(f2.calls.length, 0, "requests of the later gate");
+  const later = makeGate({ pewp: a.pewp, run: "run-1", client: "vtv", sources: TABLE(), stopsDir: a.stops, now: c.now, sleep: c.sleep, lookup: PUBLIC, fetch: f2 });
+  eq((await ask(later, "A1", "https://api.example.test/v1/x")).sent, true, "the later gate is NOT refused by any persisted stop");
+  eq((await ask(later, "A1", "https://api.example.test./v1/x")).sent, true, "and the next one too");
+  eq(c.slept, [PACE_STEP_MS], "the second request waits the persisted learned gap");
+  eq(f2.calls.length, 2, "both requests of the later gate went out");
 });
 
-await t("the stop of a robot check on a host with a dot at its end holds the host with no dot", async () => {
+await t("a robot check writes no stop even for a host with a dot at its end: the next request is not refused", async () => {
   const a = mk(() => ({ status: 200, body: "are you a robot?" }));
   const r = await ask(a.gate, "A1", "https://api.example.test./v1/x", { sort: () => ({ result: "check" }) });
   eq([r.sent, r.result], [true, "check"]);
-  eq(stopFiles(a.stops), [stopEngine("api.example.test") + ".json"], "the stop file");
-  eq(JSON.parse(fs.readFileSync(path.join(a.stops, stopFiles(a.stops)[0]), "utf8")).hosts, ["api.example.test"]);
+  eq(paceFiles(a.stops), [], "a robot check writes no pace or stop file");
   const again = await ask(a.gate, "A1", "https://api.example.test/v1/x");
-  eq([again.sent, again.why], [false, "stop"], "the form with no dot");
-  eq(a.f.calls.length, 1, "requests");
+  eq(again.sent, true, "the form with no dot is the same host and is NOT refused");
+  eq(a.f.calls.length, 2, "requests");
 });
 
 await t("after three 403 answers a host is skipped with a dot at its end too", async () => {
@@ -936,11 +932,11 @@ const RULES = [
   ["G2", "a source that is not allowed is not sent"],
   ["G3", "a URL on a host that the source does not name is not sent"],
   ["G4", "the reader does not read a barred site"],
-  ["G5", "a stop on the host: the request is not sent"],
+  ["G5", "a 429 raises the learned pace, and the next request to the same host still goes, after waiting the learned gap"],
   ["G6", "three 403 answers in a row skip the host, and no stop file is written"],
   ["G7", "an answer that is not a 403 starts the count again, and each host has its own count"],
   ["G8", "a later gate of the same run starts from the ledger"],
-  ["G9", "one 429 writes a stop file with the kind rate"],
+  ["G9", "one 429 raises the self-tuning pace for that host, never a stop that refuses a run, and the next request still goes"],
   ["G10", "robots.txt: the reader asks it once for each site and obeys it"],
   ["G11", "robots.txt: the group with our name wins over the star, and the longer rule wins"],
   ["G12", "robots.txt that cannot be read: a 404 allows; a 403, a 500, a 429 and a failed request do not"],
@@ -960,22 +956,22 @@ const RULES = [
   ["G26", "a limit for the run counts the requests of the run, also those of an earlier gate"],
   ["G27", "two requests to one host are not closer than the pace of the row"],
   ["G28", "the pace is for each host, and a robots.txt read keeps it too"],
-  ["G29", "a robot check that the driver names writes a stop with the kind check"],
+  ["G29", "a robot check that the driver names returns the check result and writes NO stop (the driver decides), and the next request still goes"],
   ["G30", "a quota answer that the driver names holds the source for each run, and writes no stop"],
   ["G31", "the hold ends at the time the driver gives, else after the longest window of the row"],
   ["G32", "a hold file that cannot be read holds for 24 hours from its writing"],
   ["G33", "a refused key and a sign-in wall write no stop, and neither counts as a 403"],
-  ["G34", "a 429 is never sorted: the gate writes its stop, and the sorter is not asked"],
+  ["G34", "a 429 is never sorted: the gate raises the pace and the sorter is not asked"],
   ["G35", "a sorter that throws or gives another value: the line says error, and nothing else is written"],
   ["G36", "the sorter sees the status, the headers and the body, and null keeps the gate's own result"],
   ["G37", "the sorter is not asked for a robots.txt read"],
   ["G38", "makeGate and request refuse a sleep, a quota folder or a sorter that is not well formed"],
   ["G39", "the time limit of a request starts after the pace wait"],
   ["G40", "a sorter that gives a Promise is another value, and its rejection does not end the run"],
-  ["G41", "a stop on a host holds for the same host with a dot at its end, and the gate writes its stop under the host with no dot"],
+  ["G41", "the pace of a 429 is keyed to the host with no dot at its end, and the request after it still goes"],
   ["G42", "the count of 403 answers is one count for a host with and with no dot at its end, also in a later gate"],
   ["G43", "an API host with a dot at its end is the host of the row, with one pace for the two forms, and the ledger line holds the host with no dot"],
-  ["G44", "a host with no letter and no digit gets a stop name that the stop library takes"],
+  ["G44", "a host with no letter and no digit gets a pace name that the pace store takes"],
   ["G45", "robots.txt: a star is each run of characters, a last $ is the end of the path, and another $ is itself"],
   ["G46", "a robots.txt rule of many stars is matched in time"],
   ["G47", "a robots.txt line of many spaces is read in time"],
@@ -989,8 +985,7 @@ const RULES = [
   ["G55", "with no lookup of the caller the gate asks the machine: localhost is not read"],
   ["G56", "an empty place in the list of a lookup is not an address, so the name is not read"],
   ["G57", "a host with a dot at its end is found among the hosts of its row, and a barred site with a dot at its end stays barred"],
-  ["G58", "the stop of a 429 from a host with a dot at its end holds the host with no dot, also for a later gate"],
-  ["G59", "the stop of a robot check on a host with a dot at its end holds the host with no dot"],
+  ["G58", "the learned pace of a 429 persists to a later gate: it waits the gap but still sends, never refused"],
   ["G60", "after three 403 answers a host is skipped with a dot at its end too"],
   ["G61", "no value but a function is taken as the lookup: null and false do not switch the address check off"],
   ["G62", "with no lookup of the caller the gate asks the machine for each address of a name, and a name with public addresses is read"],
@@ -1002,11 +997,11 @@ const MUTANTS = {
   G2: { from: "if (row.state !== \"allowed\")", to: "if (row.state === \"barred\")" },
   G3: { from: "else if (!(row.hosts || []).includes(host))", to: "else if (!host)" },
   G4: { from: "if (isBarred(host)) return \"terms\";", to: "if (!host) return \"terms\";" },
-  G5: { from: "if (isStopped(host, now(), stopsDir)) return \"stop\";", to: "if (!host) return \"stop\";" },
+  G5: { from: "const gapMs = Math.max(row.paceMs || 0, learnedMs);", to: "const gapMs = Math.max(row.paceMs || 0, 0);" },
   G6: { from: "(refusals.get(host) || 0) >= REFUSALS", to: "(refusals.get(host) || 0) >= 1e9" },
   G7: { from: "status === 403 ? (refusals.get(host) || 0) + 1 : 0", to: "(refusals.get(host) || 0) + (status === 403 ? 1 : 0)" },
   G8: { from: "line?.run === run &&", to: "line?.run === \"\" &&" },
-  G9: { from: "if (res?.status === 429) writeStop", to: "if (res?.status === 999) writeStop" },
+  G9: { from: "if (res?.status === 429) onWall", to: "if (res?.status === 999) onWall" },
   G10: { from: "rules === null || !robotsAllows(rules, u.pathname + u.search)", to: "rules === null" },
   G11: { from: "x.agents.includes(ROBOTS_NAME)", to: "x.agents.includes(\"nobody\")" },
   G12: { from: "[401, 403, 429].includes", to: "[401, 429].includes" },
@@ -1024,9 +1019,9 @@ const MUTANTS = {
   G24: { from: "[at - DAY, at]", to: "[at]" },
   G25: { from: "error = String(e?.name); }", to: "error = String(e?.name); row.limits = []; }" },
   G26: { from: "line.result !== \"not sent\") addRan", to: "line.result === \"not sent\") addRan" },
-  G27: { from: "row.paceMs - (now() - ended.get(paced))", to: "row.paceMs" },
+  G27: { from: "gapMs - (now() - ended.get(paced))", to: "gapMs" },
   G28: { from: "host = hostForm(u.hostname), paced = host;", to: "host = hostForm(u.hostname), paced = \"\";" },
-  G29: { from: "kind: \"check\"", to: "kind: \"rate\"" },
+  G29: { from: "const result = named ? named.result :", to: "const result = named ? \"read\" :" },
   G30: { from: "if (held(row.id, at)) return true;", to: "" },
   G31: { from: "(longest || HOLD_HOURS * WINDOWS.hour)", to: "(HOLD_HOURS * WINDOWS.hour)" },
   G32: { from: "until = fs.statSync(file).mtimeMs + HOLD_HOURS * WINDOWS.hour;", to: "until = 0;" },
@@ -1036,9 +1031,9 @@ const MUTANTS = {
   G36: { from: "{ status, headers: got, body: data }) : null", to: "{ status, headers: {}, body: data }) : null" },
   G37: { from: "{ timeoutMs }));", to: "{ timeoutMs, sort }));" },
   G38: { from: "sort !== undefined && typeof sort !== \"function\"", to: "sort === 5" },
-  G39: { from: "    if (row.paceMs > 0 && ended.has(paced)) {\n      const wait = row.paceMs - (now() - ended.get(paced));\n      if (wait > 0) await sleep(wait);\n    }\n    const own = Object.fromEntries(Object.entries(headers).filter(([k]) => k.toLowerCase() !== \"user-agent\"));\n    const options = { method, headers: { ...own, \"user-agent\": UA }, body, redirect: \"manual\", signal: AbortSignal.timeout(timeoutMs) };", to: "const early = AbortSignal.timeout(timeoutMs);\n    if (row.paceMs > 0 && ended.has(paced)) {\n      const wait = row.paceMs - (now() - ended.get(paced));\n      if (wait > 0) await sleep(wait);\n    }\n    const own = Object.fromEntries(Object.entries(headers).filter(([k]) => k.toLowerCase() !== \"user-agent\"));\n    const options = { method, headers: { ...own, \"user-agent\": UA }, body, redirect: \"manual\", signal: early };" },
+  G39: { from: "    if (gapMs > 0 && ended.has(paced)) {\n      const wait = gapMs - (now() - ended.get(paced));\n      if (wait > 0) await sleep(wait);\n    }\n    const own = Object.fromEntries(Object.entries(headers).filter(([k]) => k.toLowerCase() !== \"user-agent\"));\n    const options = { method, headers: { ...own, \"user-agent\": UA }, body, redirect: \"manual\", signal: AbortSignal.timeout(timeoutMs) };", to: "const early = AbortSignal.timeout(timeoutMs);\n    if (gapMs > 0 && ended.has(paced)) {\n      const wait = gapMs - (now() - ended.get(paced));\n      if (wait > 0) await sleep(wait);\n    }\n    const own = Object.fromEntries(Object.entries(headers).filter(([k]) => k.toLowerCase() !== \"user-agent\"));\n    const options = { method, headers: { ...own, \"user-agent\": UA }, body, redirect: \"manual\", signal: early };" },
   G40: { from: "if (v instanceof Promise) v.catch(() => {});", to: "" },
-  G41: { from: "if (isStopped(host, now(), stopsDir)) return \"stop\";", to: "if (isStopped(given, now(), stopsDir)) return \"stop\";" },
+  G41: { from: "if (res?.status === 429) onWall(stopEngine(host)", to: "if (res?.status === 429) onWall(stopEngine(u.hostname)" },
   G42: { from: "if (!NAMED.includes(result)) count(host, status);", to: "if (!NAMED.includes(result)) count(u.hostname, status);" },
   G43: { from: "host = hostForm(u.hostname), paced = host;", to: "host = hostForm(u.hostname), paced = u.hostname;" },
   G44: { from: ".slice(0, 30) || \"host\")", to: ".slice(0, 30))" },
@@ -1055,8 +1050,7 @@ const MUTANTS = {
   G55: { from: "lookup = (host) => dns.promises.lookup(host, { all: true })", to: "lookup = async () => [{ address: \"93.184.216.34\", family: 4 }]" },
   G56: { from: "return [...list].some((x) =>", to: "return list.some((x) =>" },
   G57: { from: "else if (!(row.hosts || []).includes(host))", to: "else if (!(row.hosts || []).includes(given))" },
-  G58: { from: "hosts: [host], kind: \"rate\"", to: "hosts: [u.hostname], kind: \"rate\"" },
-  G59: { from: "hosts: [host], kind: \"check\"", to: "hosts: [u.hostname], kind: \"check\"" },
+  G58: { from: "{ floorMs: 0, dir: stopsDir }).gapMs;", to: "{ floorMs: 0, dir: stopsDir }).cleanRuns;" },
   G60: { from: "(refusals.get(host) || 0) >= REFUSALS", to: "(refusals.get(given) || 0) >= REFUSALS" },
   G61: { from: "  if (typeof lookup !== \"function\") throw new TypeError(\"gate: lookup is a function\");\n", to: "" },
   G62: { from: "dns.promises.lookup(host, { all: true })", to: "dns.promises.lookup(host, {})" },

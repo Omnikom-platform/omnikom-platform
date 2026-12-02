@@ -1,17 +1,18 @@
 // The gate: the one request path of each driver, for each request to another company's host (router jobs J1c, J1d, J1e).
-// It asks the source table, the stop files, the refusals of this run and robots.txt; a request that may go carries our User-Agent.
+// It asks the source table, the learned pace, the refusals of this run and robots.txt; a request that may go carries our User-Agent.
 // Each request that goes out, and each refusal, writes one line in the driver ledger. It never retries and never gets around a check.
-// Five rules hold for each text of a site: one host form (no dot at its end), a stop name the stop library takes, no RegExp that a text
+// Five rules hold for each text of a site: one host form (no dot at its end), a pace name the pace store takes, no RegExp that a text
 // can make slow, a size limit (10 MiB of an answer, 512 KiB of a robots.txt), and the address check of the reader (no inner address).
 // It also keeps the limits of a source row (one count for each run on the machine, and a hold after a quota answer) and the pace of a
 // row (inside one gate), and a driver's sorter may name an answer: a robot check, a quota answer, a refused key, a sign-in wall.
+// A 429 or a robot check never writes a 24 h stop and never refuses a later run: a 429 only raises the host's self-tuning pace (owner 2026-12-02).
 import dns from "node:dns";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { isStopped, writeStop } from "./lib-stops.mjs";
+import { readPace, onWall } from "./lib-pace.mjs"; // self-tuning pace per host; no 24 h stop that refuses a run (owner 2026-12-02)
 import { record, lineOf, ledgerFile, hostForm } from "./lib-driver-ledger.mjs";
 import { UA } from "./research-lib.mjs";
 
@@ -19,6 +20,7 @@ export { UA };
 export const REFUSALS = 3; // 403 answers in a row from one host: the host is skipped for the run
 export const ROBOTS_HOPS = 5; // moves of a robots.txt that are followed
 export const HOLD_HOURS = 24; // a hold with no time of its own
+export const PACE_STEP_MS = 5000; // a 429 raises this host's learned pace gap by this much each time (self-tuning, no 24 h stop)
 export const MAX_BYTES = 10 * 1024 * 1024; // the most of an answer that the gate reads
 export const ROBOTS_BYTES = 512 * 1024; // the most of a robots.txt that the gate reads
 const ROBOTS_NAME = "omnikomaudit";
@@ -222,7 +224,6 @@ export function makeGate({ pewp, run, client, sources, stopsDir, now = () => Dat
     const host = hostForm(given);
     if (row.kind === "reader") { if (isBarred(host)) return "terms"; }
     else if (!(row.hosts || []).includes(host)) return "unknown-source";
-    if (isStopped(host, now(), stopsDir)) return "stop";
     if ((refusals.get(host) || 0) >= REFUSALS) return "refused";
     return null;
   };
@@ -231,8 +232,10 @@ export function makeGate({ pewp, run, client, sources, stopsDir, now = () => Dat
   async function send(entry, row, { method, headers, body, timeoutMs, sort, limit }) {
     lineOf({ ...entry, result: "error" }, now()); // check 7: a line the ledger refuses means no request
     const u = new URL(entry.url), host = hostForm(u.hostname), paced = host;
-    if (row.paceMs > 0 && ended.has(paced)) {
-      const wait = row.paceMs - (now() - ended.get(paced));
+    const learnedMs = readPace(stopEngine(host), { floorMs: 0, dir: stopsDir }).gapMs; // a 429 earlier raised this
+    const gapMs = Math.max(row.paceMs || 0, learnedMs);
+    if (gapMs > 0 && ended.has(paced)) {
+      const wait = gapMs - (now() - ended.get(paced));
       if (wait > 0) await sleep(wait);
     }
     const own = Object.fromEntries(Object.entries(headers).filter(([k]) => k.toLowerCase() !== "user-agent"));
@@ -256,12 +259,11 @@ export function makeGate({ pewp, run, client, sources, stopsDir, now = () => Dat
       const result = named ? named.result : status === 403 ? "403" : status === 429 ? "429" : status >= 500 ? "error" : "read";
       if (!NAMED.includes(result)) count(host, status);
       answer = { sent: true, status, ...named, result, headers: got, body: data, line: write({ ...entry, status, result, bytes: data.length, ms }) };
-      // the ledger line first, then the stop or the hold
-      if (result === "check") writeStop({ engine: stopEngine(host), hosts: [host], kind: "check", reason: "robot check from " + host, setBy: "lib-gate.mjs", evidence: u.origin + u.pathname, now: now(), dir: stopsDir });
+      // the ledger line first, then the quota hold; a robot check is returned to the driver as the "check" result and writes NO stop (owner 2026-12-02)
       if (result === "quota") writeHold(row, named.until, host, u.origin + u.pathname);
     }
-    // also when the body of the 429 could not be read: the host asked us to stop
-    if (res?.status === 429) writeStop({ engine: stopEngine(host), hosts: [host], kind: "rate", reason: "HTTP 429 from " + host, setBy: "lib-gate.mjs", evidence: u.origin + u.pathname, now: now(), dir: stopsDir });
+    // a 429 (even one whose body could not be read) raises the self-tuning pace gap for this host for the next request; never a 24 h stop (owner 2026-12-02)
+    if (res?.status === 429) onWall(stopEngine(host), { stepMs: PACE_STEP_MS, floorMs: 0, status: 429, dir: stopsDir });
     return answer;
   }
 
