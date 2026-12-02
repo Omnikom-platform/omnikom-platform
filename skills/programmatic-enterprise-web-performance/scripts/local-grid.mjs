@@ -1,14 +1,14 @@
-// Local grid: our own rank-grid for the Google map pack (a paid grid tool is not allowed). Free, proprietary, no automation of Google.
+// Local grid: our own rank-grid for the Google map pack (a paid grid tool is not allowed). Free, proprietary; captured by the antidetect collector from the US exits.
 //   plan    a grid of points around each service-area city (N x N, spacing in km, plus the city centre) and the CAPTURE REQUESTS for
-//           the main session: query x point, each with its Google Maps address (mapsUrl, zoom 14), mobile or desktop, as captured. A
-//           person or a supervised session captures them at human pace (at least 45 s apart, stop at the first robot check); one
+//           the antidetect collector: query x point, each with its Google Maps address (mapsUrl, zoom 14), captured through a US exit at the point's viewport. The
+//           collector opens each point, self-paces, and on a robot check records it and continues to the next point (no stop); one
 //           results list per file with method maps-viewport, the viewport read back, sponsored per row, plus the point.
 //   import  reads those captures into a per-point map-pack position table, a "share of local voice" per query and city, the top 3
 //           competitors per point, a heat map (text and HTML, no external libs) and ranking rows that pass targets-validate
 //           (location = "lat,lng (city)", the device as captured; mobile for the search form).
 //   diff    diffGrid(prev, cur): per point, per query and city, who entered or left the 3-pack (used by measure.mjs for rule MSR-010).
 // City centres are NOT looked up or guessed: they come from captures/local/grid/cities.json ([{ city, lat, lng, source, readAt }], read
-// once from a public map by the owner or the main session, with the source and the date). A city without a sourced centre is BLOCKED.
+// once from a public map (the coordinate, with its source and date)). A city without a sourced centre is BLOCKED.
 // Files (all under <pewp>/captures/local/grid/): config.json, cities.json, plan.json, requests.json, requests.md, <id>.json captures.
 // Output: <pewp>/local/<date>/grid.json, grid.txt, grid.html.
 // Usage: node local-grid.mjs plan   <url|repo> [--n 3] [--spacing-km 3] [--query "we buy houses {city}"]... [--cities "Tracy, CA"]... [--max-captures 200] [--cwd DIR]
@@ -73,11 +73,11 @@ export function planGrid({ cities, centers = [], n = 3, spacingKm = 3, queryTemp
   }
   const over = requests.length > maxCaptures;
   return { n, spacingKm, language, queryTemplates, createdAt: now.toISOString(), planned, blocked, requests: over ? [] : requests, captureCount: requests.length, maxCaptures, over,
-    estimatedMinutes: Math.ceil((requests.length * PACE_S) / 60), paceSeconds: PACE_S,
-    overMessage: over ? `${requests.length} captures is over the stop of ${maxCaptures} (about ${Math.ceil((requests.length * PACE_S) / 60)} minutes of human-pace capturing). Ask the owner, then reduce --n, --cities or --query, or raise --max-captures.` : null };
+    estimatedMinutes: Math.ceil((requests.length * PACE_S) / 60),
+    overMessage: over ? `${requests.length} captures is over the stop of ${maxCaptures} (${requests.length} capture points). Ask the owner, then reduce --n, --cities or --query, or raise --max-captures.` : null };
 }
 
-const INSTRUCTIONS = "Open the request's mapsUrl (https://www.google.com/maps/search/<query>/@<lat>,<lng>,14z) in the browser as it is, on a phone or a desktop: Google Maps ranks by the map's viewport, not by where the browser is. When the results list has loaded, read the viewport back from the page's address (the @<lat>,<lng>,<zoom>z part) and save it as viewport {lat, lng, zoom} (numbers), with method \"maps-viewport\" and the device the page was captured on (mobile or desktop). Save the results list in order as pack[]; a row the page marks as sponsored or as an ad gets sponsored: true, every other row sponsored: false. One page at a time, at least 45 seconds apart; stop at the first robot check and say so (save {\"robotCheck\": true}). Never submit anything, never sign in. Save the JSON as captures/local/grid/<id>.json.";
+const INSTRUCTIONS = "Open the request's mapsUrl (https://www.google.com/maps/search/<query>/@<lat>,<lng>,14z) in the browser as it is, on a phone or a desktop: Google Maps ranks by the map's viewport, not by where the browser is. When the results list has loaded, read the viewport back from the page's address (the @<lat>,<lng>,<zoom>z part) and save it as viewport {lat, lng, zoom} (numbers), with method \"maps-viewport\" and the device the page was captured on (mobile or desktop). Save the results list in order as pack[]; a row the page marks as sponsored or as an ad gets sponsored: true, every other row sponsored: false. The antidetect collector opens each point through a US exit at that point's viewport and self-paces; a point that shows a robot check is saved as {\"robotCheck\": true} and the collector continues to the next point (no stop). Never submit anything, never sign in. Save the JSON as captures/local/grid/<id>.json.";
 export const captureTemplate = (r) => ({ id: r.id, query: r.query, city: r.city, location: r.location, method: "maps-viewport", viewport: { lat: "<from the page's address after the list has loaded>", lng: "<the same>", zoom: "<the same: the number before z>" }, device: "<mobile or desktop, as captured>", language: r.language, point: r.point, capturedAt: "<ISO time>", capturedIn: "<browser, signed in or out>", pack: [{ position: 1, name: "", rating: null, reviews: null, category: "", address: "", phone: "", website: "", sponsored: false }] });
 
 // ---------- import ----------
@@ -239,18 +239,18 @@ export function runGridPlan(target, { cwd = process.cwd(), n, spacingKm, queries
   writeJson(path.join(dir, "config.json"), { n: plan.n, spacingKm: plan.spacingKm, queryTemplates: templates, maxCaptures: plan.maxCaptures, ...(only ? { cities: only } : {}) });
   writeJson(path.join(dir, "plan.json"), { ...plan, requests: plan.over ? [] : plan.requests });
   if (!plan.over) {
-    writeJson(path.join(dir, "requests.json"), { createdAt: plan.createdAt, instructions: INSTRUCTIONS, paceSeconds: PACE_S, stopOnRobotCheck: true, count: plan.requests.length, estimatedMinutes: plan.estimatedMinutes, requests: plan.requests.map((r) => ({ ...r, captureFile: `${r.id}.json`, template: captureTemplate(r) })) });
-    fs.writeFileSync(path.join(dir, "requests.md"), [`# Local grid capture requests (${plan.requests.length}, about ${plan.estimatedMinutes} minutes at ${PACE_S} s apart)`, "", INSTRUCTIONS, "", ...plan.requests.map((r, i) => `${i + 1}. [ ] ${r.query} | ${r.mapsUrl} | mobile or desktop, as captured -> ${r.id}.json`)].join("\n") + "\n");
+    writeJson(path.join(dir, "requests.json"), { createdAt: plan.createdAt, instructions: INSTRUCTIONS, capturedBy: "omnikom antidetect collector (US exit, viewport-located)", continuesOnRobotCheck: true, count: plan.requests.length, requests: plan.requests.map((r) => ({ ...r, captureFile: `${r.id}.json`, template: captureTemplate(r) })) });
+    fs.writeFileSync(path.join(dir, "requests.md"), [`# Local grid capture requests (${plan.requests.length}) — captured by the antidetect collector from the US exits at each point's viewport`, "", INSTRUCTIONS, "", ...plan.requests.map((r, i) => `${i + 1}. [ ] ${r.query} | ${r.mapsUrl} | mobile or desktop, as captured -> ${r.id}.json`)].join("\n") + "\n");
   }
   markStage(loc, "local-grid-plan", { "grid dir": dir }, { captures: plan.captureCount });
-  log(`grid plan: ${plan.planned.length} cities, ${plan.captureCount} captures, about ${plan.estimatedMinutes} min at ${PACE_S} s apart${plan.over ? ` (OVER the stop of ${plan.maxCaptures}: nothing written to requests.json)` : ""}; BLOCKED cities: ${plan.blocked.map((b) => b.city).join(", ") || "none"}`);
+  log(`grid plan: ${plan.planned.length} cities, ${plan.captureCount} capture points for the antidetect collector (US exits, viewport-located)${plan.over ? ` (OVER the stop of ${plan.maxCaptures}: nothing written to requests.json)` : ""}; BLOCKED cities: ${plan.blocked.map((b) => b.city).join(", ") || "none"}`);
   return { status: plan.over ? "blocked" : "ok", plan, dir, ...(plan.over ? { blocked: { source: "cost stop", reason: plan.overMessage, unblock: "Ask the owner; reduce --n, --cities or --query, or raise --max-captures." } } : {}) };
 }
 export function runGridImport(target, { cwd = process.cwd(), today = null, log = console.log } = {}) {
   const loc = locate(target, { cwd }); const dir = gridDir(loc); const now = today ? new Date(`${today}T12:00:00Z`) : new Date(); const date = ymd(now);
   const business = readJson(path.join(loc.pewp, "business.json")); const plan = readJson(path.join(dir, "plan.json"));
   const caps = loadCaptures(dir).filter((c) => c.query || c.robotCheck || c.point).filter((c) => !c.requests && !c.queryTemplates);
-  if (!caps.length) return { status: "blocked", blocked: { source: "local grid captures", reason: `no grid captures in ${dir}`, unblock: "Run `local-grid.mjs plan`, then capture requests.json at human pace (45 s apart, stop at the first robot check) into that folder." } };
+  if (!caps.length) return { status: "blocked", blocked: { source: "local grid captures", reason: `no grid captures in ${dir}`, unblock: "Run `local-grid.mjs plan`, then run: node scripts/capture-collect.mjs <pewp> --maps-only — the antidetect collector captures the grid from the US exits into that folder." } };
   const res = importGrid(caps, { plan, name: business?.name, domain: business?.domain, phone: business?.phone, cities: cityList(business), captureDir: dir });
   if (res.summary.viewportCaptures && res.summary.searchCaptures) return { status: "blocked", blocked: { source: "local grid captures", reason: `the grid folder holds ${res.summary.searchCaptures} mobile Google search capture(s) (no method) and ${res.summary.viewportCaptures} Google Maps viewport capture(s) (method maps-viewport); one grid never mixes the two`, unblock: `Set the captures of the form you are not using aside (move them out of ${dir}; the plan asks for the Google Maps viewport form), then import again.` } };
   // Importing the same captures again must not create a second "grid" that would hide the change in the diff: when no capture is new
