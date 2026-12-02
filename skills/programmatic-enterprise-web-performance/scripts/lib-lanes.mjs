@@ -9,17 +9,10 @@
 export const LANES = ["request", "work", "desktop"];
 // step id -> its lanes, the first is where the step starts. A step with no row here is a fault (pipeline.json [lane]).
 export const CAPTURE_LANES = {
-  "capture-ads": ["request", "work"],            // Google ads library by request; Meta ad library in the work browser
+  "capture-collect": ["request"],                // the antidetect collector runs by request through the US exit (serp, index, autocomplete, trends, social, reputation, ads)
   "ai-ask": ["work"],                            // the assistants in their real apps, asked the two locked texts only (owner M380)
-  "capture-autocomplete": ["request", "work", "desktop"], // suggestions by request; the seeds left empty in the desktop queue
-  "capture-bing": ["work"],                      // the request gave wrong data
-  "capture-directories": ["work"],    // Zillow by request; the rest in the work browser
-  "capture-google": ["desktop"],
-  "capture-index": ["work", "desktop"],          // the Bing site: check in the work browser, the Google part in the desktop queue
-  "capture-maps": ["desktop", "request"],        // Bing Maps by request (head 00:28); Google Maps keeps its desktop entry but waits for AUDIT-MAPS (owner M370): the proof run says "NOT MEASURED, waits AUDIT-MAPS"
-  "capture-reputation": ["work"],
-  "capture-social": ["request", "work"],         // the YouTube channel by request
-  "capture-trends": ["desktop"],                 // 429 by request
+  "capture-directories": ["work"],               // Zillow by request; the rest in the work browser
+  "capture-maps": ["desktop", "request"],        // Bing Maps by request (head 00:28); Google Maps keeps its desktop entry but waits for AUDIT-MAPS (owner M370)
 };
 // the one desktop queue, in the order the head ruled
 export const DESKTOP_QUEUE = ["capture-trends"];   // owner M373 then M380: Google Trends only through the proven US exit; no assistant is asked a search phrase
