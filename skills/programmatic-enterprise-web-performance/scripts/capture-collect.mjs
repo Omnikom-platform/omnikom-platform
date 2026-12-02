@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // OmniFrame capture-collect: fills {pewp}/captures/* with the antidetect collector, from the US exit at the client's
 // proper location (Maps viewport + Bing, US-exit IP). Thin in-repo adapter: the collector itself lives at
-// OMNIFRAME_COLLECTOR_HOME (owner's order keeps the prototype in head-of-operations/drafts). Public data only; never
+// OMNIFRAME_COLLECTOR_HOME, else the in-repo collector/ beside scripts/ (S1 move). Public data only; never
 // solves a CAPTCHA; routes fail-closed through the US tunnels.
 //
 //   node scripts/capture-collect.mjs <pewpDir> [tiers=A,B] [seedLimit=0] [mapsMax=200] [exits=us,us2,us3,us4,us5]
@@ -19,7 +19,7 @@ const tiers = a[1] || 'A,B', seedLimit = a[2] || '0', mapsMax = a[3] || '200', e
 
 const mapsOnly = a[1] === '--maps-only';   // the 'local'-station step: run just the grid after local-grid-plan
 const dirOnly = a[1] === '--directories-only';   // the 'local'-station citations step after approve-business (curl-only, no patchright)
-const HOME = process.env.OMNIFRAME_COLLECTOR_HOME || 'E:/Omnikom Platform/head-of-operations/drafts/omniframe/collector-prototype';
+const HOME = process.env.OMNIFRAME_COLLECTOR_HOME || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'collector');
 const entry = path.join(HOME, 'src', mapsOnly ? 'collect-maps.mjs' : dirOnly ? 'collect-directories.mjs' : 'collect-amrit.mjs');
 if (!fs.existsSync(entry)) { console.error('OmniFrame collector entry not found: ' + entry + ' (set OMNIFRAME_COLLECTOR_HOME)'); process.exit(3); }
 if (!dirOnly && !fs.existsSync(path.join(HOME, 'node_modules', 'patchright'))) { console.error('collector deps not installed at ' + HOME + ' (run: npm install there via the heavy lock)'); process.exit(3); }

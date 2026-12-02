@@ -1,0 +1,118 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
+import { writeTrendsCaptures, writeSocialCaptures, writeReputationCaptures, writeAdsCaptures, writeMapsCaptures } from './collect-to-captures.mjs';
+
+const SKILL = process.env.PEWP_SCRIPTS || 'E:/Omnikom Platform/code/main/skills/programmatic-enterprise-web-performance/scripts';
+const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'cap-'));
+function runImporter(mod, dirName, pewp) {
+  try {
+    const out = execFileSync('node', [path.join(SKILL, mod), 'https://amritre.com', '--dir', path.join(pewp, 'captures', dirName), '--cwd', pewp], { encoding: 'utf8', timeout: 60000 });
+    return { code: 0, out };
+  } catch (e) { return { code: e.status ?? 1, out: (e.stdout || '') + (e.stderr || '') }; }
+}
+let pass = true;
+const chk = (ok, msg) => { if (!ok) { pass = false; console.log('FAIL ' + msg); } else console.log('PASS ' + msg); };
+const writeRaw = (pewp, dirName, name, obj) => { const f = path.join(pewp, 'captures', dirName, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(obj, null, 1)); };
+
+// ---------- TRENDS ----------
+{
+  const snap = { at: '2026-12-01T06:00:00.000Z', egress: 'US', data: { trends: [{ service: 'hard money loans', at: '2026-12-01T06:00:00.000Z', period: 'past 12 months', geo: 'US', address: 'https://trends.google.com/trends/explore?geo=US&q=hard%20money%20loans', regions: [{ name: 'California', value: 87 }, { name: 'Texas', value: 60 }, { name: 'Nevada', value: 40 }], metros: [{ name: 'Sacramento CA', value: 100 }, { name: 'San Francisco CA', value: 80 }], client: { state: 'California', metro: 'Sacramento CA' } }] } };
+  const p = tmp(); const res = writeTrendsCaptures(snap, p);
+  const r = runImporter('import-trends.mjs', 'trends', p);
+  chk(res.count === 1 && r.code === 0 && /OK trends: 1 rows/.test(r.out), 'trends clean: ' + r.out.split('\n')[0]);
+  const p2 = tmp(); writeRaw(p2, 'trends', 'hard-money-loans.json', { service: 'hard money loans', period: 'past 12 months', geo: 'US', address: 'https://trends.google.com/x', regions: [{ name: 'California', value: 87 }] });
+  const rm = runImporter('import-trends.mjs', 'trends', p2);
+  chk(rm.code === 3 && /no client\.state/.test(rm.out), 'trends mutant (no client): exit 3 "no client.state"');
+}
+// ---------- SOCIAL ----------
+{
+  const snap = { at: '2026-12-01T06:00:00.000Z', data: { social: [{ platform: 'youtube', kind: 'channel', handle: '@amrit', profileUrl: 'https://youtube.com/@amrit', followers: 1200, posts: 58, views: 98000, newestPostDate: '2026-10-20', linkTarget: 'https://amritre.com', linkStatus: 200, linkNote: 'loads', at: '2026-12-01T06:00:00.000Z' }] } };
+  const p = tmp(); const res = writeSocialCaptures(snap, p);
+  const r = runImporter('import-social.mjs', 'social', p);
+  chk(res.count === 1 && r.code === 0 && /OK social: 1 rows/.test(r.out), 'social clean: ' + r.out.split('\n')[0]);
+  const p2 = tmp(); writeRaw(p2, 'social', 'youtube-amrit.json', { platform: 'youtube', profileUrl: 'https://youtube.com/@amrit', followers: null });
+  const rm = runImporter('import-social.mjs', 'social', p2);
+  chk(rm.code === 3 && /followers must be a number/.test(rm.out), 'social mutant (null followers): exit 3 "followers must be a number"');
+}
+// ---------- REPUTATION ----------
+{
+  const snap = { at: '2026-12-01T06:00:00.000Z', data: { reputation: [{ subject: 'client', site: 'google', url: 'https://maps.google.com/x', listed: true, rating: 4.7, ratingScale: 5, reviewCount: 123, newestReviewDate: '2026-10-01', at: '2026-12-01T06:00:00.000Z' }] } };
+  const p = tmp(); const res = writeReputationCaptures(snap, p);
+  const r = runImporter('import-reputation.mjs', 'reputation', p);
+  chk(res.count === 1 && r.code === 0 && /OK reputation: 1 rows/.test(r.out), 'reputation clean: ' + r.out.split('\n')[0]);
+  // MUTANT: a capture that leaks review text MUST be rejected (never-names guard) -- the writer can't produce this; injected to prove the guard fires.
+  const p2 = tmp(); writeRaw(p2, 'reputation', 'client-google.json', { subject: 'client', site: 'google', listed: true, rating: 4.7, reviewCount: 123, reviewText: 'Great agent, John was super helpful' });
+  const rm = runImporter('import-reputation.mjs', 'reputation', p2);
+  chk(rm.code === 3 && /holds reviewer names or review text/.test(rm.out), 'reputation mutant (leaked review text): exit 3, PII guard fires');
+}
+// ---------- ADS ----------
+{
+  const snap = { at: '2026-12-01T06:00:00.000Z', data: { ads: [{ advertiser: 'client', library: 'google-transparency', region: 'US', url: 'https://adstransparency.google.com/x', running: true, adCount: 12, since: '2026-08-01', formats: ['text', 'image'], at: '2026-12-01T06:00:00.000Z' }] } };
+  const p = tmp(); const res = writeAdsCaptures(snap, p);
+  const r = runImporter('import-ads.mjs', 'ads', p);
+  chk(res.count === 1 && r.code === 0 && /OK ads: 1 rows/.test(r.out), 'ads clean: ' + r.out.split('\n')[0]);
+  const p2 = tmp(); writeRaw(p2, 'ads', 'client-google-transparency.json', { advertiser: 'client', library: 'google-transparency', running: true });
+  const rm = runImporter('import-ads.mjs', 'ads', p2);
+  chk(rm.code === 3 && /a running advertiser needs adCount/.test(rm.out), 'ads mutant (running, no adCount): exit 3 "needs adCount"');
+}
+// ---------- MAPS (grid + profile) ----------
+{
+  const { pathToFileURL } = await import('node:url');
+  const { importGrid } = await import(pathToFileURL(path.join(SKILL, 'local-grid.mjs')).href);
+  const { importProfile } = await import(pathToFileURL(path.join(SKILL, 'local-profile.mjs')).href);
+  const pt = { id: 'r1c1', row: 1, col: 1, lat: 37.62334, lng: -122.08235, isCenter: false };
+  const snap = { at: '2026-12-01T06:00:00.000Z', data: {
+    maps: [{ id: 'union-city-ca__homes__r1c1', query: 'homes for sale Union City, CA', city: 'Union City, CA',
+      location: '37.62334,-122.08235 (Union City, CA)', viewport: { lat: 37.62334, lng: -122.08235, zoom: 14 },
+      device: 'mobile', language: 'en', point: pt,
+      pack: [{ position: 1, name: 'Amrit Real Estate', rating: 4.9, reviews: 50, category: 'Real estate agent', website: 'https://amritre.com', sponsored: false }],
+      at: '2026-12-01T06:00:00.000Z' }],
+    mapsProfile: { name: 'Amrit Real Estate', primaryCategory: 'Real estate agent', website: 'https://amritre.com',
+      reviews: { count: 50, rating: 4.9, lastReviewDate: '2026-11-01', ownerReplyRate: 0.8 }, at: '2026-12-01' } } };
+  const p = tmp(); const res = writeMapsCaptures(snap, p);
+  const cap = JSON.parse(fs.readFileSync(res.files[0], 'utf8')); cap._file = res.files[0];
+  const g = importGrid([cap], { name: 'Amrit Real Estate', domain: 'amritre.com' });
+  chk(res.count === 1 && g.rejected.length === 0 && g.summary.used === 1 && g.summary.localized === 1, 'maps grid clean: importGrid accepts, localized (rejected ' + g.rejected.length + ')');
+  const prof = importProfile(JSON.parse(fs.readFileSync(res.profile, 'utf8')), { file: res.profile });
+  chk(prof.ok === true && prof.name === 'Amrit Real Estate', 'maps profile clean: importProfile ok');
+  const bad = JSON.parse(JSON.stringify(cap)); delete bad.viewport; bad._file = 'bad.json';
+  const gm = importGrid([bad], { name: 'Amrit Real Estate' });
+  chk(gm.rejected.length === 1 && /viewport/.test(gm.rejected[0].reason), 'maps grid mutant (no viewport): rejected "' + (gm.rejected[0] ? gm.rejected[0].reason.slice(0, 40) : '') + '"');
+}
+
+// ---------- WIRING: snapshotToCaptures (all writers, one call) ----------
+{
+  const { snapshotToCaptures } = await import('./collect-to-captures.mjs');
+  const snap = {
+    at: '2026-12-01T06:00:00.000Z', egress: 'US',
+    profile: { locale: 'en-US', services: ['homes'], serviceAreas: [{ city: 'Union City', state: 'CA' }] },
+    seeds: ['homes for sale Union City CA'],
+    data: {
+      autocomplete: [{ seed: 'homes for sale Union City CA', suggestions: ['homes for sale union city ca'], at: '2026-12-01T06:00:00.000Z' }],
+      browser: [
+        { type: 'serp', query: 'homes for sale Union City CA', canonical: 'Union City,California,United States', serp: { footer: 'x', organic: [{ position: 1, url: 'https://amritre.com', domain: 'amritre.com', title: 'Amrit' }], paa: [], relatedSearches: [], aiOverview: { present: false } }, at: '2026-12-01T06:00:00.000Z' },
+        { type: 'index', domain: 'amritre.com', serp: { resultStats: 'About 120 results', organic: [{ url: 'https://amritre.com/a' }], footer: 'x' }, at: '2026-12-01T06:00:00.000Z' },
+      ],
+      trends: [{ service: 'homes', period: 'past 12 months', geo: 'US', address: 'https://trends.google.com/x', regions: [{ name: 'California', value: 90 }], client: { state: 'California' }, at: '2026-12-01T06:00:00.000Z' }],
+      social: [{ platform: 'youtube', handle: '@amrit', profileUrl: 'https://youtube.com/@amrit', followers: 100, at: '2026-12-01T06:00:00.000Z' }],
+      reputation: [{ subject: 'client', site: 'google', listed: true, rating: 4.9, reviewCount: 50, url: 'https://maps.google.com/x', at: '2026-12-01T06:00:00.000Z' }],
+      ads: [{ advertiser: 'client', library: 'meta-ad-library', running: false, url: 'https://facebook.com/ads/x', at: '2026-12-01T06:00:00.000Z' }],
+      maps: [{ id: 'union-city-ca__homes__r1c1', query: 'homes for sale Union City, CA', city: 'Union City, CA', location: '37.6,-122.0 (Union City, CA)', viewport: { lat: 37.6, lng: -122.0, zoom: 14 }, device: 'mobile', language: 'en', point: { id: 'r1c1', row: 1, col: 1, lat: 37.6, lng: -122.0, isCenter: false }, pack: [{ position: 1, name: 'Amrit', sponsored: false }], at: '2026-12-01T06:00:00.000Z' }],
+      mapsProfile: { name: 'Amrit Real Estate', primaryCategory: 'Real estate agent', website: 'https://amritre.com', reviews: { count: 50, rating: 4.9, lastReviewDate: '2026-11-01', ownerReplyRate: 0.8 }, at: '2026-12-01' },
+    },
+  };
+  const p = tmp();
+  const res = snapshotToCaptures(snap, p);
+  const types = ['autocomplete', 'serp', 'index', 'trends', 'social', 'reputation', 'ads', 'maps'];
+  const errs = types.filter(t => res[t] && res[t].error);
+  chk(errs.length === 0, 'wiring: no writer errored (' + (errs.join(',') || 'none') + ')');
+  const dirs = { autocomplete: 'captures/autocomplete', serp: 'captures/serp', index: 'captures/index', trends: 'captures/trends', social: 'captures/social', reputation: 'captures/reputation', ads: 'captures/ads', maps: 'captures/local/grid' };
+  const missing = types.filter(t => { try { return fs.readdirSync(path.join(p, ...dirs[t].split('/'))).length === 0; } catch { return true; } });
+  chk(missing.length === 0, 'wiring: every capture dir has a file (' + (missing.join(',') || 'all present') + ')');
+  chk(fs.existsSync(path.join(p, 'captures', 'local', 'profile.json')), 'wiring: maps profile.json written');
+}
+
+console.log(pass ? 'ALL GREEN' : 'RED');
+process.exit(pass ? 0 : 1);

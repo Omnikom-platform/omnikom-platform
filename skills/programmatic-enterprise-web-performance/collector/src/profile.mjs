@@ -1,0 +1,37 @@
+// The client profile is the REQUIRED input to the engine — it is never run blind. It drives seeds, geo and which sources.
+// US state abbreviation -> full name, for the Google uule canonical (Google matches GeoTarget canonical names like
+// "Union City,California,United States"; a 2-letter "CA" is NOT a canonical name and is ignored, so the uule must use the full name).
+export const STATE_FULL = { AL:'Alabama', AK:'Alaska', AZ:'Arizona', AR:'Arkansas', CA:'California', CO:'Colorado', CT:'Connecticut', DE:'Delaware', DC:'District of Columbia', FL:'Florida', GA:'Georgia', HI:'Hawaii', ID:'Idaho', IL:'Illinois', IN:'Indiana', IA:'Iowa', KS:'Kansas', KY:'Kentucky', LA:'Louisiana', ME:'Maine', MD:'Maryland', MA:'Massachusetts', MI:'Michigan', MN:'Minnesota', MS:'Mississippi', MO:'Missouri', MT:'Montana', NE:'Nebraska', NV:'Nevada', NH:'New Hampshire', NJ:'New Jersey', NM:'New Mexico', NY:'New York', NC:'North Carolina', ND:'North Dakota', OH:'Ohio', OK:'Oklahoma', OR:'Oregon', PA:'Pennsylvania', RI:'Rhode Island', SC:'South Carolina', SD:'South Dakota', TN:'Tennessee', TX:'Texas', UT:'Utah', VT:'Vermont', VA:'Virginia', WA:'Washington', WV:'West Virginia', WI:'Wisconsin', WY:'Wyoming' };
+// Expand a 2-letter state to its full name for the uule canonical; a full name or unknown value passes through unchanged.
+export function stateFull(s) { const k = String(s || '').trim(); return STATE_FULL[k.toUpperCase()] || k; }
+export function validateProfile(p) {
+  if (!p || typeof p !== 'object') throw new Error('profile: object required');
+  for (const k of ['id', 'business', 'services', 'serviceAreas']) if (!p[k]) throw new Error('profile: missing required field "' + k + '"');
+  if (!p.business.name) throw new Error('profile.business.name required');
+  if (!Array.isArray(p.services) || !p.services.length) throw new Error('profile.services must be a non-empty array');
+  if (!Array.isArray(p.serviceAreas) || !p.serviceAreas.length) throw new Error('profile.serviceAreas must be a non-empty array');
+  for (const c of p.serviceAreas) {
+    if (!c.city || !c.state) throw new Error('each serviceArea needs {city,state}');
+    if (typeof c.lat !== 'number' || typeof c.lng !== 'number') throw new Error('serviceArea ' + c.city + ' needs numeric lat,lng (for the map pack)');
+  }
+  return true;
+}
+export function deriveSeeds(p) {
+  const seeds = [];
+  for (const svc of p.services) for (const c of p.serviceAreas) {
+    seeds.push({ query: svc + ' ' + c.city + ' ' + c.state, service: svc, city: c.city, state: c.state,
+      lat: c.lat, lng: c.lng, canonical: c.city + ',' + stateFull(c.stateName || c.state) + ',United States' });
+  }
+  return seeds;
+}
+export const SAMPLE = {
+  id: 'sample-re-fremont',
+  business: { name: 'Acme Realty', domain: 'example.com', phone: '', categories: ['Real estate agency'] },
+  services: ['real estate agent'],
+  serviceAreas: [
+    { city: 'Fremont', state: 'CA', stateName: 'California', lat: 37.5485, lng: -121.9886 },
+    { city: 'San Jose', state: 'CA', stateName: 'California', lat: 37.3382, lng: -121.8863 },
+  ],
+  competitors: ['example.com'],
+  directories: [{ name: 'yelp', url: 'https://www.yelp.com/search?find_desc=real+estate+agents&find_loc={city}', selector: 'h3 a' }],
+};

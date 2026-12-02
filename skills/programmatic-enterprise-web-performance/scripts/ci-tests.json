@@ -50,5 +50,6 @@
   { "file": "test-research-market.mjs", "plain": [], "mutants": [] },
   { "file": "test-lanes.mjs", "plain": [], "mutants": [] },
   { "file": "test-request-lane.mjs", "plain": [], "mutants": [] }, { "file": "test-work-lane.mjs", "plain": [], "mutants": [] }, { "file": "test-run-lanes.mjs", "plain": [], "mutants": [] },
+  { "file": "test-collector-present.mjs", "plain": [], "mutants": [] },
   { "file": "test-capture-list.mjs", "plain": [], "mutants": [] }
 ]

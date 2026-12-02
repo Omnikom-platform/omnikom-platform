@@ -1,0 +1,19 @@
+{
+  "name": "omniframe-collector",
+  "private": true,
+  "type": "module",
+  "description": "OmniFrame GATHER layer — antidetect collector feeding the PEWP audit pipeline (US-exit, public data only).",
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "patchright": "1.64.3",
+    "got-scraping": "4.2.2",
+    "ghost-cursor": "1.4.2",
+    "header-generator": "2.1.90"
+  },
+  "scripts": {
+    "collect": "node src/collect-amrit.mjs"
+  }
+}

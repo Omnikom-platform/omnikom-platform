@@ -1,0 +1,202 @@
+import fs from 'node:fs';
+import path from 'node:path';
+function wj(p, o) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(o, null, 1)); }
+
+// Autocomplete: snapshot.data.autocomplete[] -> captures/autocomplete/<id>.google.json in the importer's shape.
+export function writeAutocompleteCaptures(snapshot, pewpDir) {
+  const dir = path.join(pewpDir, 'captures', 'autocomplete');
+  const seeds = snapshot.seeds || [];
+  const written = [];
+  (snapshot.data.autocomplete || []).forEach((a, i) => {
+    const seedObj = (snapshot.profile.services && snapshot.profile.serviceAreas) ? null : null;
+    // recover city/state from the matching seed string "<svc> <City> <ST>"
+    const area = snapshot.profile.serviceAreas.find(c => a.seed.includes(c.city)) || snapshot.profile.serviceAreas[0];
+    const id = a.seed.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 48);
+    const cap = {
+      seed: a.seed, engine: 'google',
+      capturedAt: new Date(a.at || Date.parse(snapshot.at)).toISOString(),
+      browser: 'omnikom antidetect collector (US exit)',
+      language: (snapshot.profile.locale || 'en-US').slice(0, 2),
+      location: { requested: area.city + ', ' + area.state, footer: '', method: 'google suggest endpoint via US exit (gl=us, country-level only; the suggest endpoint returns no location footer, so these are baseline/national suggestions, not city-localized)' },
+      suggestions: a.suggestions || [],
+    };
+    const f = path.join(dir, id + '.google.json');
+    wj(f, cap); written.push(f);
+  });
+  return { dir, count: written.length, files: written };
+}
+
+// Reads Google's own location footer to tell whether the requested (uule) location was honored or Google fell back to the exit IP.
+// honored: true = footer shows the requested city and not "From your IP address"; false = IP fallback or a different region; null = no footer.
+export function footerLocation(footer, requestedCity) {
+  const f = String(footer || '').trim();
+  if (!f) return { honored: null, servedFrom: '', byIp: false, note: 'no location footer shown' };
+  const byIp = /from your ip address/i.test(f);
+  const servedFrom = (f.split(/\s-\s/)[0] || '').trim();
+  const reqCity = String(requestedCity || '').split(',')[0].trim().toLowerCase();
+  const matches = !!reqCity && servedFrom.toLowerCase().includes(reqCity);
+  const honored = matches && !byIp;
+  const note = honored
+    ? 'Google served the requested location (' + servedFrom + ')'
+    : byIp
+      ? 'NOT the requested location: Google ignored the uule and served from the exit IP (' + (servedFrom || 'unknown') + '); a residential exit at the client location is needed for true local results'
+      : 'NOT the requested location: Google served ' + (servedFrom || 'an unknown region') + ', not ' + (requestedCity || 'the requested city');
+  return { honored, servedFrom, byIp, note };
+}
+
+export function writeSerpCaptures(snapshot, pewpDir) {
+  const dir = path.join(pewpDir, 'captures', 'serp');
+  const written = [];
+  (snapshot.data.browser || []).filter(b => b.type === 'serp' && b.serp).forEach(b => {
+    const area = snapshot.profile.serviceAreas.find(c => (b.query || '').includes(c.city)) || snapshot.profile.serviceAreas[0];
+    const id = (b.query || '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 48);
+    const cap = {
+      query: b.query, engine: 'google',
+      capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(),
+      browser: 'omnikom antidetect collector (US exit)', device: b.device || 'desktop',
+      language: (snapshot.profile.locale || 'en-US').slice(0, 2),
+      location: (() => { const L = footerLocation(b.serp.footer, area.city + ', ' + area.state); return { requested: area.city + ', ' + area.state, footer: b.serp.footer || '', method: 'uule=' + (b.canonical || '') + ' via US exit', honored: L.honored, servedFrom: L.servedFrom }; })(),
+      organic: b.serp.organic || [], localPack: [], paa: b.serp.paa || [],
+      aiOverview: b.serp.aiOverview || { present: false }, features: [], relatedSearches: b.serp.relatedSearches || [], robotCheck: false,
+      notes: footerLocation(b.serp.footer, area.city + ', ' + area.state).note,
+    };
+    const f = path.join(dir, id + '.google.json'); wj(f, cap); written.push(f);
+  });
+  return { dir, count: written.length, files: written };
+}
+
+export function writeIndexCaptures(snapshot, pewpDir) {
+  const dir = path.join(pewpDir, 'captures', 'index');
+  const written = [];
+  (snapshot.data.browser || []).filter(b => b.type === 'index' && (b.serp || b.blocked)).forEach(b => {
+    const engine = b.engine || 'google';
+    const declared = (b.serp && typeof b.serp.declaredUrls === 'number') ? b.serp.declaredUrls : (typeof b.declaredUrls === 'number' ? b.declaredUrls : null);
+    const sitemapsFetched = (b.sitemap && typeof b.sitemap.sitemapsFetched === 'number') ? b.sitemap.sitemapsFetched : null;
+    const base = { engine, query: 'site:' + b.domain, capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', location: { requested: snapshot.egress || '', footer: (b.serp && b.serp.footer) || '' }, serviceChecks: [], declaredUrls: declared, sitemapsFetched };
+    const cap = b.blocked
+      ? { ...base, resultCountText: 'BLOCKED: ' + b.blocked, countShown: false, listedUrls: [], blocked: b.blocked, unblock: b.unblock || null }
+      : { ...base, resultCountText: b.serp.resultStats || 'No count shown', countShown: !!b.serp.resultStats, listedUrls: (b.serp.organic || []).map(o => o.url) };
+    const f = path.join(dir, engine + '.json'); wj(f, cap); written.push(f);
+  });
+  return { dir, count: written.length, files: written };
+}
+
+// Trends: snapshot.data.trends[] -> captures/trends/<service>.json in import-trends.mjs's shape.
+// Each item carries { service, period, geo, address, regions:[{name,value}], metros?:[{name,value}], client:{state,metro?}, at }.
+export function writeTrendsCaptures(snapshot, pewpDir) {
+  const dir = path.join(pewpDir, 'captures', 'trends');
+  const written = [];
+  (snapshot.data.trends || []).forEach((t) => {
+    const id = String(t.service || '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 48);
+    const cap = {
+      service: t.service,
+      capturedAt: new Date(t.at || Date.parse(snapshot.at)).toISOString(),
+      browser: 'omnikom antidetect collector (US exit)',
+      period: t.period || 'past 12 months',
+      geo: t.geo || 'US',
+      address: t.address,
+      regions: t.regions || [],
+      client: t.client || {},
+    };
+    if (t.metros != null) cap.metros = t.metros;
+    const f = path.join(dir, id + '.json'); wj(f, cap); written.push(f);
+  });
+  return { dir, count: written.length, files: written };
+}
+
+// Social: snapshot.data.social[] -> captures/social/<platform>-<handle>.json (import-social.mjs shape). Carries only known numeric/url fields; a blocked profile writes the blocked form.
+export function writeSocialCaptures(snapshot, pewpDir) {
+  const dir = path.join(pewpDir, 'captures', 'social');
+  const written = [];
+  (snapshot.data.social || []).forEach((s) => {
+    const handle = String(s.handle || 'profile').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40);
+    const base = { platform: s.platform, profileUrl: s.profileUrl, capturedAt: new Date(s.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)' };
+    const cap = s.blocked ? { ...base, blocked: s.blocked }
+      : { ...base, kind: s.kind ?? null, handle: s.handle ?? null, followers: s.followers,
+          posts: s.posts ?? null, postsIncludeShorts: s.postsIncludeShorts ?? null, views: s.views ?? null,
+          newestPostDate: s.newestPostDate ?? null, linkTarget: s.linkTarget ?? null, linkStatus: s.linkStatus ?? null, linkNote: s.linkNote ?? null };
+    const f = path.join(dir, (s.platform || 'x') + '-' + handle + '.json'); wj(f, cap); written.push(f);
+  });
+  return { dir, count: written.length, files: written };
+}
+
+// Reputation: snapshot.data.reputation[] -> captures/reputation/<subject>-<site>.json (import-reputation.mjs shape).
+// Carries ONLY ratings/counts; it never reads or writes a reviewer name or review text (the importer rejects any such field).
+export function writeReputationCaptures(snapshot, pewpDir) {
+  const dir = path.join(pewpDir, 'captures', 'reputation');
+  const written = [];
+  (snapshot.data.reputation || []).forEach((r) => {
+    const subj = String(r.subject || '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40);
+    const cap = { subject: r.subject, site: r.site, capturedAt: new Date(r.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', url: r.url ?? null, listed: r.listed };
+    if (r.listed) {
+      cap.rating = r.rating ?? null; cap.ratingScale = r.ratingScale ?? 5; cap.reviewCount = r.reviewCount;
+      if (r.newestReviewDate != null) cap.newestReviewDate = r.newestReviewDate;
+      if (r.complaintCount != null) cap.complaintCount = r.complaintCount;
+      if (r.accredited != null) cap.accredited = r.accredited;
+    }
+    const f = path.join(dir, subj + '-' + String(r.site || 'x').toLowerCase() + '.json'); wj(f, cap); written.push(f);
+  });
+  return { dir, count: written.length, files: written };
+}
+
+// Ads: snapshot.data.ads[] -> captures/ads/<advertiser>-<library>.json (import-ads.mjs shape). A blocked advertiser writes the blocked form (no running).
+export function writeAdsCaptures(snapshot, pewpDir) {
+  const dir = path.join(pewpDir, 'captures', 'ads');
+  const written = [];
+  (snapshot.data.ads || []).forEach((a) => {
+    const adv = String(a.advertiser || '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40);
+    const base = { advertiser: a.advertiser, library: a.library, region: a.region || 'US', capturedAt: new Date(a.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', url: a.url ?? null };
+    let cap;
+    if (a.blocked) cap = { ...base, blocked: a.blocked };
+    else { cap = { ...base, running: a.running };
+      if (a.running) { cap.adCount = a.adCount; if (a.since != null) cap.since = a.since; if (a.formats != null) cap.formats = a.formats; } }
+    const f = path.join(dir, adv + '-' + String(a.library || 'x') + '.json'); wj(f, cap); written.push(f);
+  });
+  return { dir, count: written.length, files: written };
+}
+
+// Maps: snapshot.data.maps[] -> captures/local/grid/<id>.json (local-grid.mjs importGrid shape, method "maps-viewport"),
+// and snapshot.data.mapsProfile -> captures/local/profile.json (local-profile.mjs importProfile manual-capture shape).
+export function writeMapsCaptures(snapshot, pewpDir) {
+  const gridDir = path.join(pewpDir, 'captures', 'local', 'grid');
+  const written = [];
+  (snapshot.data.maps || []).forEach((m) => {
+    const at = new Date(m.at || Date.parse(snapshot.at)).toISOString();
+    const cap = m.robotCheck
+      ? { id: m.id, query: m.query, city: m.city, robotCheck: true, capturedAt: at }
+      : { id: m.id, query: m.query, city: m.city, location: m.location, method: 'maps-viewport',
+          viewport: m.viewport, device: m.device, language: m.language || 'en', point: m.point,
+          capturedAt: at, capturedIn: 'omnikom antidetect collector (US exit)',
+          pack: (m.pack || []).map((p, i) => ({ position: p.position ?? i + 1, name: p.name || '', rating: p.rating ?? null, reviews: p.reviews ?? null, category: p.category || '', address: p.address || '', phone: p.phone || '', website: p.website || '', sponsored: !!p.sponsored })) };
+    const f = path.join(gridDir, m.id + '.json'); wj(f, cap); written.push(f);
+  });
+  let profile = null;
+  if (snapshot.data.mapsProfile) {
+    const mp = snapshot.data.mapsProfile;
+    const prof = { kind: 'manual-capture', capturedAt: new Date(mp.at || Date.parse(snapshot.at)).toISOString().slice(0, 10),
+      capturedBy: 'omnikom antidetect collector (US exit)', name: mp.name || '', primaryCategory: mp.primaryCategory ?? null,
+      secondaryCategories: mp.secondaryCategories ?? [], services: mp.services ?? [], address: mp.address || '', phone: mp.phone || '',
+      website: mp.website || '', hours: mp.hours || 'present', description: mp.description || '', photosCount: mp.photosCount ?? 0,
+      postsLast90d: mp.postsLast90d ?? 0, reviews: mp.reviews || { count: 0, rating: 0, lastReviewDate: null, ownerReplyRate: 0 } };
+    profile = path.join(pewpDir, 'captures', 'local', 'profile.json'); wj(profile, prof);
+  }
+  return { dir: gridDir, count: written.length, files: written, profile };
+}
+
+// ONE call: a finished snapshot -> every capture file the engine's importers read. Each writer is guarded so a missing
+// data type never breaks the others; the return says what each produced (0 = that source gathered nothing this run).
+export function snapshotToCaptures(snapshot, pewpDir) {
+  const snap = typeof snapshot === 'string' ? JSON.parse(fs.readFileSync(snapshot, 'utf8')) : snapshot;
+  snap.data = snap.data || {};
+  const out = {};
+  const run = (name, fn) => { try { out[name] = fn(); } catch (e) { out[name] = { error: String(e && e.message || e).slice(0, 160) }; } };
+  run('autocomplete', () => writeAutocompleteCaptures(snap, pewpDir));
+  run('serp', () => writeSerpCaptures(snap, pewpDir));
+  run('index', () => writeIndexCaptures(snap, pewpDir));
+  run('trends', () => writeTrendsCaptures(snap, pewpDir));
+  run('social', () => writeSocialCaptures(snap, pewpDir));
+  run('reputation', () => writeReputationCaptures(snap, pewpDir));
+  run('ads', () => writeAdsCaptures(snap, pewpDir));
+  run('maps', () => writeMapsCaptures(snap, pewpDir));
+  return out;
+}

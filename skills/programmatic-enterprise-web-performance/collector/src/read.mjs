@@ -1,0 +1,134 @@
+import { launch } from './engine.mjs';
+import { humanScroll, humanClickXY } from './aim.mjs';
+import { classifyBlock } from './diagnose.mjs';
+
+const CHALLENGE = /just a moment|attention required|checking your browser|verifying you are human|verify you are human/i;
+const ROBOT = /unusual traffic|before you continue|i'?m not a robot|are you a robot|our systems have detected|detected unusual/i;
+const BLOCK = /datadome|access to this page has been denied|press & hold|request (could not be satisfied|blocked)|been blocked|enable javascript and cookies|access denied/i;
+const IMAGE_CHALLENGE = '.rc-imageselect, #rc-imageselect, iframe[title*="recaptcha challenge" i]';
+const CHECKBOX = 'iframe[src*="challenges.cloudflare.com"], iframe[src*="turnstile"], iframe[title*="Cloudflare"], iframe[src*="recaptcha/api2/anchor"], iframe[title*="reCAPTCHA"]';
+
+const rand = (a, b) => a + Math.random() * (b - a);
+const bodyHead = (page, n = 600) => page.evaluate((k) => document.body ? document.body.innerText.slice(0, k) : '', n).catch(() => '');
+
+async function isWalled(page) {
+  const title = await page.title().catch(() => '');
+  const head = await bodyHead(page);
+  return { walled: CHALLENGE.test(title) || ROBOT.test(head) || BLOCK.test(title) || BLOCK.test(head), title, head };
+}
+
+// The owner's 429 / robot bypass: wait ~2s, then a cache-bypass hard reload (Ctrl+Shift+R).
+async function hardReload(page) {
+  await page.waitForTimeout(rand(1800, 2600));
+  // real cache-bypass reload via CDP — the synthesized Ctrl+Shift+R was swallowed by the focused page and never cleared 429s
+  try {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+    await cdp.send('Page.reload', { ignoreCache: true });
+    await cdp.detach().catch(() => {});
+  } catch (e) {
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+  }
+  await page.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(rand(3500, 5500));
+}
+
+// Clear an interstitial: hard-reload a few times first (owner's trick), then one human checkbox click; NEVER solve an image grid.
+async function clearInterstitial(page, ms = 45000) {
+  const t0 = Date.now();
+  let reloads = 0, clicks = 0;
+  while (Date.now() - t0 < ms) {
+    const { walled } = await isWalled(page);
+    if (!walled) return { cleared: true, reloads, clicks };
+    const img = await page.$(IMAGE_CHALLENGE).catch(() => null);
+    if (img) return { cleared: false, reloads, clicks, wall: 'image-challenge' };   // true wall: stop, record, never solve
+    if (reloads < 3) { await hardReload(page); reloads++; continue; }
+    const el = await page.$(CHECKBOX).catch(() => null);
+    const box = el ? await el.boundingBox().catch(() => null) : null;
+    if (box && clicks < 2) {
+      await humanClickXY(page, box.x + Math.min(30, box.width * 0.12), box.y + box.height / 2).catch(() => {});
+      clicks++; await page.waitForTimeout(rand(4500, 6500)); continue;
+    }
+    await page.waitForTimeout(1500);
+  }
+  const { walled } = await isWalled(page);
+  return { cleared: !walled, reloads, clicks };
+}
+
+export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null }) {
+  const { ctx } = await launch({ profileId, egress, headless, device });
+  const rec = { url, profileId, egress, device };
+  const t0 = Date.now();
+  let page;
+  try {
+    page = await ctx.newPage();
+    const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    rec.status = resp ? resp.status() : null;
+    const headers = resp ? await resp.allHeaders() : {};
+    await page.waitForTimeout(rand(4500, 7000));                     // slower settle (owner: browser pace was too fast)
+    const pre = await isWalled(page);
+    if (pre.walled || rec.status === 429) rec.solve = await clearInterstitial(page);
+    if (Array.isArray(actions)) { for (const a of actions) {
+      try {
+        if (a.fill) await page.fill(a.fill[0], a.fill[1], { timeout: 8000 });
+        else if (a.type) await page.locator(a.type[0]).pressSequentially(a.type[1], { delay: 60, timeout: 8000 });
+        else if (a.click) await page.click(a.click, { timeout: 8000 });
+        else if (a.press) await page.keyboard.press(a.press);
+        else if (a.waitSelector) await page.waitForSelector(a.waitSelector, { timeout: 12000 }).catch(() => {});
+        else if (a.waitMs) await page.waitForTimeout(a.waitMs);
+      } catch (e) { rec.actionError = String(e.message).slice(0, 120); }
+    } }
+    if (scroll) await humanScroll(page, rand(1200, 2000)).catch(() => {});
+    await page.waitForTimeout(rand(1500, 3000));
+    const data = await page.evaluate((sel) => {
+      const els = document.querySelectorAll(sel);
+      const names = Array.from(els).slice(0, 6).map(a => (a.textContent || '').trim()).filter(x => x && x.length > 1 && x.length < 70);
+      const bt = document.body ? document.body.innerText : '';
+      return { title: document.title.slice(0, 70), bytes: bt.length, matches: els.length, names, head: bt.slice(0, 200) };
+    }, selector);
+    Object.assign(rec, { title: data.title, bytes: data.bytes, matches: data.matches, names: data.names });
+    if (extract === 'serp') {
+      rec.serp = await page.evaluate(() => {
+        const clean = (h) => { try { const u = new URL(h); if (u.pathname === '/url') return u.searchParams.get('q') || h; } catch {} return h; };
+        const anchors = Array.from(document.querySelectorAll('a')).filter(a => a.querySelector('h3') && /^https?:/.test(a.href));
+        const seen = new Set(); const organic = [];
+        for (const a of anchors) { const url = clean(a.href); if (seen.has(url)) continue; seen.add(url); organic.push({ position: organic.length + 1, url, title: (a.querySelector('h3').textContent || '').trim() }); if (organic.length >= 10) break; }
+        const fc = document.querySelector('#footcnt, #fbarcnt, footer');
+        const footer = fc ? (fc.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+        const bt = document.body ? document.body.innerText : '';
+        const rs = document.querySelector('#result-stats');
+        const resultStats = rs ? (rs.innerText || '').replace(/\s+/g, ' ').trim() : '';
+        return { organic, footer, paa: [], relatedSearches: [], resultStats, aiOverview: { present: /AI Overview/i.test(bt), text: '', sources: [] } };
+      }).catch(() => ({ organic: [], footer: '' }));
+    }
+    if (extract === 'bing') {
+      rec.serp = await page.evaluate(() => {
+        const unwrap = (href) => { try { const u = new URL(href); if (/bing\.com\/ck\/a/.test(href)) { const p = u.searchParams.get('u'); if (p && p.startsWith('a1')) return atob(p.slice(2).replace(/-/g, '+').replace(/_/g, '/')); } } catch {} return href; };
+        const organic = [];
+        for (const li of document.querySelectorAll('li.b_algo')) {
+          const a = li.querySelector('h2 a');
+          if (!a || !/^https?:/.test(a.href)) continue;
+          organic.push({ position: organic.length + 1, url: unwrap(a.href), title: (a.textContent || '').trim() });
+          if (organic.length >= 10) break;
+        }
+        const rc = document.querySelector('.sb_count');
+        return { organic, footer: '', paa: [], relatedSearches: [], resultStats: rc ? (rc.textContent || '').trim() : '', aiOverview: { present: false, text: '', sources: [] } };
+      }).catch(() => ({ organic: [], footer: '' }));
+    }
+    if (evaluate) {
+      if (waitSelector) await page.waitForSelector(waitSelector, { timeout: 12000 }).catch(() => {});
+      if (waitMs) await page.waitForTimeout(waitMs);
+      try { rec.extracted = await page.evaluate(evaluate, evaluateArg); } catch (e) { rec.extractError = String(e.message).slice(0, 120); }
+    }
+    rec.blocked = CHALLENGE.test(data.title) || BLOCK.test(data.title) || BLOCK.test(data.head) || ROBOT.test(data.head);
+    rec.result = (!rec.blocked && data.matches > 0) ? 'PASS' : 'BLOCK';
+    if (rec.result === 'BLOCK') rec.diag = classifyBlock({ status: rec.status, headers, title: data.title, head: data.head });
+  } catch (e) {
+    rec.error = String(e.message).slice(0, 140); rec.result = 'ERROR';
+  } finally {
+    rec.secs = Math.round((Date.now() - t0) / 1000);
+    // close ALWAYS (even on an early throw) and never hang the pool on a wedged tunnel: cap the close at 8s
+    await Promise.race([ctx.close().catch(() => {}), new Promise((r) => setTimeout(r, 8000))]);
+  }
+  return rec;
+}
