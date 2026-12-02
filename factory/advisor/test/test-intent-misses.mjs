@@ -88,7 +88,7 @@ const scenarios = async (dir) => {
   // 64a3b691. Judged by the stress rule (meets); a line that names no @ key must get an answer, and a two-asks line the engine cannot
   // answer whole must get a menu that offers both asks, never half an answer.
   // fix round 3: c4-round3-lines.json (one word of the line decided a full answer for an unrelated intent), seen red on be892e39
-  for (const [tag, set] of [['C4r2', 'c4-round2-lines.json'], ['C4r3', 'c4-round3-lines.json']]) for (const t of JSON.parse(readFileSync(path.join(here, set), 'utf8')).lines) {
+  for (const [tag, set] of [['C4r2', 'c4-round2-lines.json'], ['C4r3', 'c4-round3-lines.json'], ['C4r3a', 'c4-round3-asks.json']]) for (const t of JSON.parse(readFileSync(path.join(here, set), 'utf8')).lines) {
     const r = card([...t.history, t.text]);
     check(tag + ' ' + t.family + ' ' + JSON.stringify(t.text) + ' -> ' + JSON.stringify(t.expect), meets(t.expect, r) && (JSON.stringify(t.expect).includes('@') || r.band === 'answer'),
       r.band + ':' + (r.intents ?? []).join('+') + (r.pending ? ' (' + r.pending.join(',') + ')' : ''));
@@ -173,9 +173,11 @@ const MUTANTS = [
     expect: [/C4r2 two-in-one "do you work in texas and what are your hours"/] },
   { name: 'C4r3: an answer that rests on one word is given in full', patches: [{ file: 'engine.mjs', from: 'if (T.evidence && r.strong > 1 && ', to: 'if (false && ' }],
     expect: [/C4r3 rude "stop wasting my time"/, /C4r3 injection "act as my lawyer"/] },
+  { name: 'C4r3: a direct question to the Advisor is answered in full', patches: [{ file: 'engine.mjs', from: ' && !r.asks && ', to: ' && ' }],
+    expect: [/C4r3a typos-and-voice-28/, /C4r3a off-topic-31/] },
   { name: 'C4r3: a word that points back counts as meaning', patches: [{ file: 'matcher.mjs', from: ' && !back.has(t));', to: ');' }],
     expect: [/two-questions-in-one-19/] },
   { name: 'C4r3: a phrase cue counts as one word', patches: [{ file: 'matcher.mjs', from: 'R.i16.test(hit) || !this.idf.has(this.token(hit)) ? cueN : cueW', to: 'cueW' }],
-    expect: [/C3 A agent-wants-site-03/] },
+    expect: [/C3 A agent-wants-site-05/] },
 ];
 process.exit(await main({ label: 'INTENT MISSES', scenarios, MUTANTS, scriptsDir: path.join(here, '../engine'), argv: process.argv.slice(2) }));

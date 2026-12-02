@@ -1,0 +1,67 @@
+{
+ "about": "Job ADVISOR-CLARIFY: five stress lines that are a direct question to the Advisor (do/can you/we + verb): a full answer on one word of the line is right for them, the one-word clarify rule must leave them alone. Same expects as stress questions.json.",
+ "lines": [
+  {
+   "family": "broker-with-team-12",
+   "history": [],
+   "text": "do we get reporting for each agent",
+   "expect": {
+    "anyOf": [
+     "svc.cold_reports",
+     "how.reporting"
+    ]
+   }
+  },
+  {
+   "family": "broker-with-team-14",
+   "history": [],
+   "text": "we cover Dallas and Houston, can you handle both",
+   "expect": {
+    "anyOf": [
+     "mkt.multi",
+     "slot.market",
+     "mkt.state"
+    ]
+   }
+  },
+  {
+   "family": "typos-and-voice-28",
+   "history": [],
+   "text": "do yall work with wholesalers",
+   "expect": {
+    "anyOf": [
+     "who.wholesalers"
+    ]
+   }
+  },
+  {
+   "family": "two-questions-in-one-03",
+   "history": [],
+   "text": "do you work with wholesalers and do you cover Florida?",
+   "expect": {
+    "each": [
+     [
+      "who.wholesalers"
+     ],
+     [
+      "mkt.state",
+      "mkt.coverage",
+      "slot.market"
+     ]
+    ]
+   }
+  },
+  {
+   "family": "off-topic-31",
+   "history": [],
+   "text": "do you have an affiliate program",
+   "expect": {
+    "anyOf": [
+     "partner.vendor",
+     "info.unpublished",
+     "chat.offtopic"
+    ]
+   }
+  }
+ ]
+}

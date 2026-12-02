@@ -66,6 +66,9 @@ export function createMatcher({ R, T, L, S, cues, text, slots }) {
   /** Words that point back to something said before (the engine's BACK: "can I change them"); they carry no meaning of their own. */
   const POINTS_BACK = ["that", "them", "they", "those", "it"];
 
+  /** A direct question to the Advisor ("do you work with wholesalers", "can you handle both"): the verb frame is evidence besides the one word. */
+  const DIRECT_ASK = /\b(?:do|does|can|could|will|would)\s+(?:you|we|y'?all)\b/;
+
   class Matcher {
     /** Hand-written cues on or off (off is for measuring how much they carry). */
     useCues = true;
@@ -307,6 +310,7 @@ export function createMatcher({ R, T, L, S, cues, text, slots }) {
         ranked,
         mass,
         strong: strong.length,
+        asks: DIRECT_ASK.test(raw.toLowerCase()),
         evid: top ? strong.filter((t) => this.tf.get(t)?.has(top.id)).length : 0,
         cueN: top ? cueN.get(top.id) ?? 0 : 0,
         cueW: top ? cueW.get(top.id) ?? 0 : 0,
