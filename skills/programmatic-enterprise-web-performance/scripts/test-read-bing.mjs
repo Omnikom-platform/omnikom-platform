@@ -39,14 +39,14 @@ async function scenarios(dir) {
   const tmp = mkTmp("read-bing"), home = path.join(tmp, "home"), netLog = path.join(tmp, "net.log");
   fs.mkdirSync(home);
   const run = runner(dir, home, netLog, []);
-  const mod = await imp(dir, "read-bing.mjs"), ace = await imp(dir, "lib-ask-pace.mjs"), stops = await imp(dir, "lib-stops.mjs");
+  const mod = await imp(dir, "read-bing.mjs"), ace = await imp(dir, "lib-ask-pace.mjs");
   let stopN = 0;
   const newStops = () => { const d = path.join(tmp, "stops-" + ++stopN); fs.mkdirSync(d, { recursive: true }); process.env.OMNIKOM_STOPS_DIR = d; return d; };
   const pagesFile = (n, o = {}) => { const f = path.join(tmp, n + ".pages.json"); W(f, { pace: PACE, bing: { selectors: DESC }, ...o }); return f; };
 
   // one run of the driver with the fake browser: the log says what was asked of it
-  async function drive(f, { pages = [], pf = pagesFile("p" + stopN), argv = null } = {}) {
-    const log = { loads: [], open: 0, maxOpen: 0, connects: 0, ports: 0, evals: 0, closed: 0, waits: [] };
+  async function drive(f, { pages = [], pf = pagesFile("p" + stopN), argv = null, recover = null } = {}) {
+    const log = { loads: [], open: 0, maxOpen: 0, connects: 0, ports: 0, evals: 0, closed: 0, waits: [], recovers: 0 };
     const savedDrv = { ...mod.drv }, savedSleep = ace.io.sleep, lines = [];
     mod.drv.workPort = async () => { log.ports++; return 9222; };
     mod.drv.connect = async () => { log.connects++; return { close() {}, send: async () => ({}), listeners: new Set() }; };
@@ -54,6 +54,7 @@ async function scenarios(dir) {
     mod.drv.navigate = async (c, tab, url) => { log.loads.push(url); };
     mod.drv.evalIn = async () => { log.evals++; return pages[log.loads.length - 1]; };
     mod.drv.closePage = async () => { log.open--; log.closed++; };
+    mod.drv.recover = async (c, tab, url) => { log.recovers++; const out = recover ? await recover(c, tab, url) : { outcome: { cleared: false, wall: "throttled" }, tab }; if (out.tab === undefined) out.tab = tab; if (out.outcome && out.outcome.cleared) log.loads.push("recover:" + url); return out; };
     ace.io.sleep = async (ms) => { log.waits.push(ms / 1000); };
     try {
       const r = await mod.run(argv || [SITE, "--cwd", f.cwd, "--pages-file", pf], { out: (l) => lines.push(l) });
@@ -184,16 +185,16 @@ async function scenarios(dir) {
       const bad = [], d = (o) => mod.decide({ status: 200, check: false, wall: null, matched: 3, ...o });
       const s429 = d({ status: 429 }), s403 = d({ status: 403 }), sck = d({ check: true }), ssi = d({ wall: "sign-in wall" }), sco = d({ wall: "consent wall" });
       for (const [n, x, re] of [["429", s429, /429/], ["403", s403, /403/], ["a check", sck, /check/i], ["a sign-in wall", ssi, /sign-in wall/], ["a consent wall", sco, /consent wall/]]) {
-        if (x.act !== "stop" || !re.test(x.reason || "")) bad.push(n + " -> " + JSON.stringify(x));
+        if (x.act !== "wall" || !re.test(x.reason || "")) bad.push(n + " -> " + JSON.stringify(x));
       }
       if (new Set([s429.reason, s403.reason, sck.reason, ssi.reason, sco.reason]).size !== 5) bad.push("the reasons are not each their own");
       const nm = d({ matched: 0 });
       if (nm.act !== "notread" || nm.why !== "not read: the page description matched nothing") bad.push("matched nothing -> " + JSON.stringify(nm));
       if (d({}).act !== "read") bad.push("a good page is not read");
-      if (d({ status: 429, matched: 0, check: true }).act !== "stop") bad.push("a 429 with nothing matched is not a stop");
-      if (d({ check: true, matched: 0 }).act !== "stop") bad.push("a check with nothing matched is not a stop");
+      if (d({ status: 429, matched: 0, check: true }).act !== "wall") bad.push("a 429 with nothing matched is not a wall");
+      if (d({ check: true, matched: 0 }).act !== "wall") bad.push("a check with nothing matched is not a wall");
       if (d({ status: 404, matched: 0 }).act !== "notread") bad.push("another status is not a stop");
-      check("P5: the decision: 429, 403, a check, a sign-in wall and a consent wall are each a stop with their own reason; nothing matched is not read, never an empty capture", bad.length === 0, bad.join(" | "));
+      check("P5: the decision: 429, 403, a check, a sign-in wall and a consent wall are each a wall (recover, never stop) with their own reason; nothing matched is not read, never an empty capture", bad.length === 0, bad.join(" | "));
       {   // AUDIT-MINUTES decision 2: a site: page passes on CONTENT, never on HTTP 200 (Bing answered site:amritre.com with ten github.com results)
         const gh = Array.from({ length: 10 }, (_, i) => "https://github.com/u/r" + i), own = ["https://www.amritre.com/", "https://amritre.com/about"];
         const c = (urls, q = "site:amritre.com") => mod.decide({ status: 200, check: false, wall: null, matched: urls.length, content: { query: q, urls } });
@@ -204,7 +205,7 @@ async function scenarios(dir) {
       newStops();
       const f = fresh(tmp, "p5a", [item("q one"), item("q two"), item("q three")]);
       const x = await drive(f, { pages: [blankPage(), blankPage(), page(3)] });
-      check("P5: two pages in a row that match nothing end the run with no stop and no capture written; the third page is never loaded", x.log.loads.length === 2 && x.code === 3 && !f.has("q-one") && !f.has("q-two") && !f.has("q-three") && f.rec().stop === null && f.rec().left.length === 3 && /^BLOCKED: no bing page could be read/.test(x.last) && !/outside: stop/.test(x.last) && !fs.existsSync(path.join(process.env.OMNIKOM_STOPS_DIR, "bing.json")), JSON.stringify({ code: x.code, loads: x.log.loads.length, last: x.last }));
+      check("P5: two pages in a row that match nothing end the run with no stop and no capture written; the third page is never loaded", x.log.loads.length === 2 && x.code === 3 && !f.has("q-one") && !f.has("q-two") && !f.has("q-three") && f.rec().blocked === null && f.rec().left.length === 3 && /^BLOCKED: no bing page could be read/.test(x.last) && !/outside: stop/.test(x.last) && !fs.existsSync(path.join(process.env.OMNIKOM_STOPS_DIR, "bing.json")), JSON.stringify({ code: x.code, loads: x.log.loads.length, last: x.last }));
       newStops();
       const g = fresh(tmp, "p5b", [item("q one"), item("q two"), item("q three")]);
       const y = await drive(g, { pages: [blankPage(), page(2), blankPage()] });
@@ -225,17 +226,7 @@ async function scenarios(dir) {
       check("P6: a description without a link selector is a usage error (exit 2, the key named), nothing opened", z.code === 2 && /link/.test(z.lines.join("\n")) && nothingOpened(z), JSON.stringify({ code: z.code, lines: z.lines }));
     }
 
-    // ------------------------------------------------------------ P7 an active stop
-    {
-      const d = newStops();
-      stops.writeStop({ engine: "bing", reason: "robot check earlier", setBy: "test", dir: d });
-      const f = fresh(tmp, "p7", [item("q one"), item("q two")]);
-      const x = await drive(f, { pages: [page(1), page(2)] });
-      const rec = fs.existsSync(f.recFile) ? f.rec() : null;
-      check("P7: an active stop for bing: exit 3, 'BLOCKED: bing is stopped until <time> | outside: stop', nothing opened, the record names the stop", x.code === 3 && /^BLOCKED: bing is stopped until \S+ \| outside: stop$/.test(x.last) && nothingOpened(x) && !f.has("q-one") && !!rec && !!rec.stop && /robot check earlier/.test(rec.stop.reason) && rec.read.length === 0, JSON.stringify({ code: x.code, last: x.last, log: x.log, rec }));
-    }
-
-    // ------------------------------------------------------------ P8 three pages, then a check
+    // ------------------------------------------------------------ P8 three pages, then a check the ladder does not clear
     {
       const d = newStops();
       const mob = { device: "mobile" };   // the default request asks for mobile only: that is the case proven here
@@ -248,37 +239,44 @@ async function scenarios(dir) {
       if (x.log.loads.join("|") !== ["q one", "q two", "q three", "q four"].map((q) => mod.addressOf(q)).join("|")) bad.push("loads " + JSON.stringify(x.log.loads));
       if (x.log.waits.join() !== [8, 45, 8, 45, 8, 45, 8].join()) bad.push("waits " + x.log.waits.join());
       if (x.log.maxOpen !== 1 || x.log.open !== 0 || x.log.connects !== 1) bad.push("tabs: max " + x.log.maxOpen + ", still open " + x.log.open + ", connections " + x.log.connects);
-      const sf = path.join(d, "bing.json");
-      if (!fs.existsSync(sf)) bad.push("no stop file for bing");
-      else { const st = J(sf), until = Date.parse(st.until); if (st.engine !== "bing" || !(until > Date.now() + 23.5 * 3600e3 && until < Date.now() + 24.5 * 3600e3) || !/check/i.test(st.reason)) bad.push("stop " + JSON.stringify(st)); }
-      if (!rec || rec.step !== "capture-bing" || rec.read.join() !== ids.join() || rec.already.length !== 0 || !rec.stop || !/check/i.test(rec.stop.reason) || !rec.stop.until || !rec.at) bad.push("record " + JSON.stringify(rec));
+      if (x.log.recovers !== 1) bad.push("the ladder ran " + x.log.recovers + " times");
+      if (fs.existsSync(path.join(d, "bing.json"))) bad.push("a stop file was written");
+      if (!rec || rec.step !== "capture-bing" || rec.read.join() !== ids.join() || rec.already.length !== 0 || !rec.blocked || !/check/i.test(rec.blocked.reason) || rec.blocked.until !== undefined || !rec.at) bad.push("record " + JSON.stringify(rec));
       else {
         const left = Object.fromEntries(rec.left.map((l) => [l.id, l.why]));
-        if (rec.left.length !== 2 || !left["q-four"] || !left["q-five"] || !/stop/i.test(left["q-five"]) || rec.left.some((l) => /mobile/i.test(l.why))) bad.push("left " + JSON.stringify(rec.left));
+        if (rec.left.length !== 2 || !left["q-four"] || !left["q-five"] || !/block/i.test(left["q-five"]) || rec.left.some((l) => /mobile/i.test(l.why))) bad.push("left " + JSON.stringify(rec.left));
       }
-      if (!/^READ: bing 3 read, 0 already there, 2 left, stopped: .+$/.test(x.last)) bad.push("last line: " + x.last);
+      if (!/^READ: bing 3 read, 0 already there, 2 left, blocked: .+$/.test(x.last)) bad.push("last line: " + x.last);
       const c1 = f.has("q-one") ? f.cap("q-one") : null;
       if (!c1 || c1.organic[0].url !== "https://site1-a.test/" || c1.organic[1].position !== 2 || c1.browser !== "work browser" || c1.device !== "desktop" || !/asked for mobile; read in a desktop window/.test(c1.notes)) bad.push("first capture " + JSON.stringify(c1));
       const c2 = f.has("q-two") ? f.cap("q-two") : null;
       if (!c2 || c2.device !== "desktop" || /asked for/.test(c2.notes)) bad.push("a query asked for on both devices: " + JSON.stringify(c2 && c2.notes));
       if (x.log.loads.filter((u) => u === mod.addressOf("q two")).length !== 1) bad.push("q two is loaded " + x.log.loads.filter((u) => u === mod.addressOf("q two")).length + " times");
-      check("P8: three pages then a check: three captures written, the waits are exactly the after-load seconds and the gap seconds in order, one tab, a stop for bing, the record and the last line, exit 0", bad.length === 0, bad.join(" | "));
+      check("P8: three pages then a check the ladder does not clear: three captures written, the waits are exactly the after-load and gap seconds in order, one tab, the ladder ran once, NO stop file, the record names the blocked query with no until, the last line, exit 0", bad.length === 0, bad.join(" | "));
     }
 
-    // ------------------------------------------------------------ P9 a check on the first page
+    // ------------------------------------------------------------ P9 a check on the first page the ladder does not clear
     {
       const d = newStops();
       const f = fresh(tmp, "p9", [item("q one"), item("q two")]);
       const x = await drive(f, { pages: [checkPage(), page(2)] });
       const rec = fs.existsSync(f.recFile) ? f.rec() : null;
-      check("P9: a check on the first page: exit 3, a stop for bing, no capture, the tab closed, nothing loaded after, 'outside: stop'", x.code === 3 && fs.existsSync(path.join(d, "bing.json")) && !f.has("q-one") && !f.has("q-two") && x.log.loads.length === 1 && x.log.open === 0 && x.log.closed === 1 && x.log.waits.join() === "8" && /^BLOCKED: no bing page could be read \(.+\) \| outside: stop$/.test(x.last) && !!rec && rec.read.length === 0 && !!rec.stop, JSON.stringify({ code: x.code, last: x.last, waits: x.log.waits, loads: x.log.loads.length, rec }));
-      // a 429 and a 403 on the first page, a sign-in wall on the second
+      check("P9: a check on the first page the ladder does not clear: exit 3, NO stop file, no capture, the ladder ran, the tab closed, nothing loaded after, no 'outside: stop'", x.code === 3 && !fs.existsSync(path.join(d, "bing.json")) && !f.has("q-one") && !f.has("q-two") && x.log.loads.length === 1 && x.log.recovers === 1 && x.log.open === 0 && x.log.closed === 1 && x.log.waits.join() === "8" && /^BLOCKED: no bing page could be read \(.+\)$/.test(x.last) && !/outside: stop/.test(x.last) && !!rec && rec.read.length === 0 && !!rec.blocked, JSON.stringify({ code: x.code, last: x.last, waits: x.log.waits, loads: x.log.loads.length, rec }));
+      // a 429, a 403, a sign-in wall and a consent wall on the first page are each a wall the ladder does not clear: BLOCKED, no stop file
       for (const [name, pg, re] of [["a 429", page(1, { status: 429, blocks: [] }), /429/], ["a 403", page(1, { status: 403, blocks: [] }), /403/], ["a sign-in wall", page(1, { blocks: [], bodyText: "Please sign in to continue to see your results" }), /sign-in wall/], ["a consent wall", page(1, { blocks: [], bodyText: "Before you continue: we use cookies. Accept all cookies or manage settings." }), /consent wall/]]) {
-        const dd = newStops(), g = fresh(tmp, "p9" + name.replace(/\W/g, ""), [item("q one"), item("q two")]);
-        const y = await drive(g, { pages: [pg, page(2)] });
-        const st = fs.existsSync(path.join(dd, "bing.json")) ? J(path.join(dd, "bing.json")) : null;
-        check("P9: " + name + " on the first page is a stop with its own reason (a stop file, no capture, one load)", y.code === 3 && !!st && re.test(st.reason) && !g.has("q-one") && y.log.loads.length === 1 && y.log.open === 0, JSON.stringify({ code: y.code, st, loads: y.log.loads.length, last: y.last }));
+        const dd = newStops(), gg = fresh(tmp, "p9" + name.replace(/\W/g, ""), [item("q one"), item("q two")]);
+        const y = await drive(gg, { pages: [pg, page(2)] });
+        const grec = fs.existsSync(gg.recFile) ? gg.rec() : null;
+        check("P9: " + name + " on the first page is a wall the ladder does not clear (BLOCKED, its own reason in the record, NO stop file, no capture, one load, the ladder ran)", y.code === 3 && !fs.existsSync(path.join(dd, "bing.json")) && !!grec && !!grec.blocked && re.test(grec.blocked.reason) && !gg.has("q-one") && y.log.loads.length === 1 && y.log.recovers === 1 && y.log.open === 0, JSON.stringify({ code: y.code, rec: grec, loads: y.log.loads.length, last: y.last }));
       }
+    }
+
+    // ------------------------------------------------------------ P9r a check the recovery ladder clears
+    {
+      newStops();
+      const f = fresh(tmp, "p9r", [item("q one"), item("q two")]);
+      const x = await drive(f, { pages: [checkPage(), page(1), page(2)], recover: async () => ({ outcome: { cleared: true, reloads: 1 } }) });
+      check("P9r: a check the ladder clears: the page is re-read, both captures written, no block, NO stop file, the ladder ran once, exit 0", x.code === 0 && f.has("q-one") && f.has("q-two") && x.log.recovers === 1 && !!f.rec() && f.rec().blocked === null && !fs.existsSync(path.join(process.env.OMNIKOM_STOPS_DIR, "bing.json")), JSON.stringify({ code: x.code, recovers: x.log.recovers, last: x.last, has: [f.has("q-one"), f.has("q-two")] }));
     }
 
     // ------------------------------------------------------------ P11 the command line and the files
@@ -300,8 +298,8 @@ async function scenarios(dir) {
     // ------------------------------------------------------------ P12 what the script must not have
     {
       const src = fs.readFileSync(path.join(dir, "read-bing.mjs"), "utf8"), bad = [];
-      for (const [name, re] of [["a Google address", /google/i], ["input events", /Input\.|dispatch(Key|Mouse)/], ["a user agent", /userAgent|user-agent|setUserAgent/i], ["a reload", /reload/i], ["a random number", /Math\.random|randomInt|crypto/], ["an environment variable", /process\.env/], ["a new browser context", /createBrowserContext/], ["a click or a key press", /\.click\(|keyboard|insertText/]]) if (re.test(src)) bad.push("read-bing.mjs has " + name);
-      check("P12: read-bing.mjs has no Google address, no input, no user agent, no reload, no random wait, no environment variable and no fresh browser context", bad.length === 0, bad.join(" | "));
+      for (const [name, re] of [["a Google address", /google/i], ["a user agent", /userAgent|user-agent|setUserAgent/i], ["a random number", /Math\.random|randomInt|crypto/], ["an environment variable", /process\.env/], ["a new browser context", /createBrowserContext/], ["a click or a key press", /\.click\(|keyboard|insertText/]]) if (re.test(src)) bad.push("read-bing.mjs has " + name);
+      check("P12: read-bing.mjs has no Google address, no user agent, no random wait, no environment variable, no fresh browser context and no stray click or key press (the sanctioned recovery \u2014 tick the checkbox, hard-refresh, restart the tab \u2014 is allowed)", bad.length === 0, bad.join(" | "));
     }
 
     // ------------------------------------------------------------ P10 the manifest (the real tree): the collector replaced the per-engine capture-bing step
@@ -323,14 +321,14 @@ const MUTANTS = [
   { name: "the gap is not waited", patches: [{ file: RB, from: 'if (i > 0) await pause(pace.gapSeconds, "gap before the next load");', to: "" }], expect: [/^P8:/] },
   { name: "a gap of 44 is accepted", patches: [{ file: RB, from: "const MIN_GAP_SECONDS = GAP_MS / 1000;", to: "const MIN_GAP_SECONDS = GAP_MS / 1000 - 1;" }], expect: [/^P1:/] },
   { name: "a second tab is opened", patches: [{ file: RB, from: "if (!tab) tab = await drv.openPlain(cdp, address); else await drv.navigate(cdp, tab, address);", to: "tab = await drv.openPlain(cdp, address);" }], expect: [/^P8:/] },
-  { name: "a page is loaded although bing is stopped", patches: [{ file: RB, from: 'const stopped = isStopped("bing");', to: "const stopped = null;" }], expect: [/^P7:/] },
   { name: "a 429 does not stop", patches: [{ file: RB, from: "if (status === 429 || status === 403)", to: "if (status === 403)" }], expect: [/^P5:/, /^P9: a 429/] },
   { name: "an empty capture is written when nothing matched", patches: [{ file: RB, from: "if (!(matched > 0)) return { act: \"notread\", why: NOT_MATCHED };", to: "" }], expect: [/^P5:/] },
   { name: "a query asked for on two devices is loaded twice", patches: [{ file: RB, from: "key = id;", to: 'key = id + "|" + device;' }], expect: [/^P2:/, /^P8:/] },
   { name: "a capture read in the desktop window says mobile", patches: [{ file: RB, from: 'browser: "work browser", device: "desktop",', to: 'browser: "work browser", device: devices[0],' }], expect: [/^P4:/, /^P8:/] },
   { name: "a capture that exists is read again", patches: [{ file: RB, from: "if (age !== null && age <= FRESH_DAYS) {", to: "if (false) {" }], expect: [/^P2:/] },
   { name: "the address carries more than q", patches: [{ file: RB, from: 'return "https://www.bing.com/search?q=" + encodeURIComponent(query);', to: 'return "https://www.bing.com/search?q=" + encodeURIComponent(query) + "&setlang=en";' }], expect: [/^P3:/] },
-  { name: "a check writes no stop", patches: [{ file: RB, from: "const w = writeStop({ engine: \"bing\", reason,", to: "const w = ((x) => ({ stop: { until: null } }))({ engine: \"bing\", reason," }], expect: [/^P8:/, /^P9:/] },
+  { name: "a wall that does not clear is not recorded blocked", patches: [{ file: RB, from: "blocked = { reason };", to: "blocked = null;" }], expect: [/^P8:/, /^P9:/] },
+  { name: "a cleared wall is not re-read", patches: [{ file: RB, from: "if (rc.outcome && rc.outcome.cleared && tab) {", to: "if (false) {" }], expect: [/^P9r:/] },
   { name: "two pages that match nothing do not end the run", patches: [{ file: RB, from: "if (notRead >= 2) {", to: "if (notRead >= 99) {" }], expect: [/^P5: two pages/] },
   { name: "the wait after a load has a jitter", patches: [{ file: RB, from: 'await pause(pace.afterLoadSeconds, "after load");', to: 'await pause(pace.afterLoadSeconds + Math.random(), "after load");' }], expect: [/^P8:/, /^P12:/] },
 ];

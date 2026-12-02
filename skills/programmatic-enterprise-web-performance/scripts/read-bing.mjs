@@ -1,29 +1,30 @@
 // The Bing result pages, read by a script in the work browser (owner, 2026-11-22: the work browser's scripts do the clicks for the assistants, Bing, Maps and the site reads).
-// Bing is not a host of the other search company: it is the first results page we may read by script, politely, at one fixed pace, and a robot check is a hard stop.
+// Bing is not a host of the other search company: it is the first results page we may read by script, politely, at one fixed pace, and a robot check is recovered in place, never a hard stop.
 // Usage: node read-bing.mjs <url or profile:slug> [--cwd DIR] [--port N] [--pages-file F]
 // It reads <pewp>/research/capture-requests.json, takes the items whose engine is bing in file order, leaves out each one whose capture file already exists and is not older than 30 days,
 // (each DISTINCT query once, whatever device the request asks for: it is read in the work browser's own desktop window, nothing emulated, and the capture says device "desktop" and, when desktop was
 // not asked for, "asked for <devices>; read in a desktop window" in its notes; the importer flags a device other than the wanted one, it never rejects it), and for the others, ONE after another in ONE tab of the work browser: loads https://www.bing.com/search?q=<query> (nothing else in the address), waits afterLoadSeconds, makes the
-// robot-check look, reads the page by its description, writes the capture, and waits out the gap before the next load. It types nothing, clicks nothing, scrolls nothing, opens no
-// second tab, never loads a page a second time and never retries one.
+// robot-check look, reads the page by its description, writes the capture, and waits out the gap before the next load. On a robot check, a 429/403 or a wall it runs the sanctioned recovery
+// (tick the checkbox, hard-refresh, restart the tab) and re-reads once; otherwise it opens no second tab, scrolls nothing, and never retries a clean page.
 // THE PACE AND THE PAGE DESCRIPTION are one file, read-pages.json: { "pace": { tabsAtOnce 1, afterLoadSeconds 3..60, gapSeconds 45..600 (never under the 45 s of vantage.mjs), maxPagesPerRun 1..60 },
 //   "bing": { "selectors": { result, link, title, related } } } (set 2026-11-22 from real Bing pages). A description is { result, link, title, related?, ask?, footerPlace? } (CSS selectors; the object may stand under "selectors" or
 //   directly under "bing"). NOT SET = blocked, nothing opened. The pace block is checked before any page is loaded (exit 2, the key named). Every wait goes through pause of lib-ask-pace.mjs
 //   (its io.sleep is the one thing a test replaces). Nothing is random, and no flag and no setting outside that file changes a wait.
-// A ROBOT CHECK OR A REFUSAL IS THE HARD STOP: a robot or human check on the page, or an answer of HTTP 429 or 403, closes the tab and writes a 24 h stop for bing (lib-stops.mjs); a sign-in wall or a
-//   consent wall that hides the results is the same stop with its own reason. Nothing is clicked, dismissed or accepted. Bing has no ring-and-wait. A stop that is already in force is not gone against:
-//   nothing is opened. A page whose description matches no result block is not written as an empty capture ("not read"); two of those in a row end the run (the description is stale; no stop).
+// A ROBOT CHECK, A 429/403 OR A WALL IS RECOVERED, NEVER STOPPED (owner 2026-12-02): a robot or human check, an HTTP 429 or 403, or a sign-in or consent wall that hides the results is recovered the
+//   sanctioned way through drv.recover (lib-wall-io.mjs): the checkbox is ticked, else the page is hard-refreshed, and if that does not clear it the tab is restarted, then the page is re-read once. If the
+//   wall still stands it is a true IP-reputation wall: that query is BLOCKED for this run (no capture) and the run ends, but NOTHING writes a 24 h stop and there is no per-address cooldown; the next run
+//   starts fresh. A page whose description matches no result block is not written as an empty capture ("not read"); two of those in a row end the run (the description is stale; no block).
 // The tab is opened plainly (openPlain of vantage.mjs): no permission is granted and no location is set. Bing is read from wherever the work browser's exit is, so a reading is a national baseline
 // unless the page itself names the place (the capture's location.footer says what the page said).
 // What is NOT done here, ever: a changed or invented browser identity, a stealth patch, a faked pointer, a fresh profile, a changed exit, no location override and no permission grant. They disguise a script and are not ours.
-// The capture is the one research-serp-import.mjs reads (captures/serp/<id>.bing.json). One record per run: captures/serp/bing-read.json { step, at, read, already, left, stop } (an exit 3 adds
-// status "blocked" and blocked, so that a resume does not take a run that read nothing as done). Last line: READ: bing <r> read, <a> already there, <l> left (, stopped: <reason>).
-// Exit 0 = at least one capture read or already there. 3 = BLOCKED (nothing could be read, a stop, no work browser, no description). 2 = usage or a bad pace block.
+// The capture is the one research-serp-import.mjs reads (captures/serp/<id>.bing.json). One record per run: captures/serp/bing-read.json { step, at, read, already, left, blocked } (an exit 3 adds
+// status "blocked" (the blocked object keeps the wall reason, or is null for a stale description), so a resume does not take a run that read nothing as done). Last line: READ: bing <r> read, <a> already there, <l> left (, blocked: <reason>).
+// Exit 0 = at least one capture read or already there. 3 = BLOCKED (nothing could be read, a wall that did not clear, no work browser, no description). 2 = usage or a bad pace block.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, openPlain, evalIn, closePage, looksLikeRobotCheck, aiWallReason, GAP_MS } from "./vantage.mjs";
-import { isStopped, writeStop } from "./lib-stops.mjs";
+import { recoverWall } from "./lib-wall-io.mjs";
 import { context, slug } from "./research-lib.mjs";
 import { io, pause, PaceError } from "./lib-ask-pace.mjs";
 import { isMain } from "./lib-main.mjs";
@@ -109,12 +110,12 @@ export function buildCapture({ item, page, now = new Date(), devices = [item.dev
   return { capture, dropped: { noLink, nonHttp }, matched: organic.length };
 }
 
-// the decision after a load: { status, check, wall, matched } -> { act: "read" } | { act: "stop", reason } | { act: "notread", why }
+// the decision after a load: { status, check, wall, matched } -> { act: "read" } | { act: "wall", reason } | { act: "notread", why }
 // content: { query, urls } (AUDIT-MINUTES decision 2: a page passes on CONTENT, never on HTTP 200): a site:<host> query whose results are on other sites (Bing answered site:amritre.com with ten github.com results) is BLOCKED, not read
 export function decide({ status, check, wall, matched, content = null }) {
-  if (status === 429 || status === 403) return { act: "stop", reason: "bing answered HTTP " + status };
-  if (check) return { act: "stop", reason: "a robot or human check showed on the results page" };
-  if (wall) return { act: "stop", reason: wall + " hides the results" };
+  if (status === 429 || status === 403) return { act: "wall", reason: "bing answered HTTP " + status };
+  if (check) return { act: "wall", reason: "a robot or human check showed on the results page" };
+  if (wall) return { act: "wall", reason: wall + " hides the results" };
   if (!(matched > 0)) return { act: "notread", why: NOT_MATCHED };
   const site = content && /^\s*site:(\S+)/i.exec(String(content.query));
   const v = site ? siteResultsVerdict(site[1], content.urls) : null;
@@ -122,14 +123,14 @@ export function decide({ status, check, wall, matched, content = null }) {
   return { act: "read" };
 }
 
-export const makeRecord = ({ at, read, already, left, stop }) => ({ step: "capture-bing", at, read, already, left, stop });
-export const lastLine = (rec) => "READ: bing " + rec.read.length + " read, " + rec.already.length + " already there, " + rec.left.length + " left" + (rec.stop ? ", stopped: " + rec.stop.reason : "");
+export const makeRecord = ({ at, read, already, left, blocked }) => ({ step: "capture-bing", at, read, already, left, blocked });
+export const lastLine = (rec) => "READ: bing " + rec.read.length + " read, " + rec.already.length + " already there, " + rec.left.length + " left" + (rec.blocked ? ", blocked: " + rec.blocked.reason : "");
 // exit 0 when at least one capture is read or already there, else 3 (and the line for it)
 export function endOf(rec, blockedLine = null) {
   const line = lastLine(rec);
   if (rec.read.length + rec.already.length > 0) return { code: 0, lines: [line] };
   const why = rec.left.length ? [...new Set(rec.left.map((l) => l.why))].join("; ") : "no bing request in capture-requests.json";
-  return { code: 3, lines: [line, blockedLine || "BLOCKED: no bing page could be read (" + (rec.stop ? rec.stop.reason : why) + ")" + (rec.stop ? " | outside: stop" : "")] };
+  return { code: 3, lines: [line, blockedLine || "BLOCKED: no bing page could be read (" + (rec.blocked ? rec.blocked.reason : why) + ")"] };
 }
 
 // what a wall is, outside a robot check: a sign-in wall or a consent wall (the page text is tested here and thrown away)
@@ -169,6 +170,20 @@ async function navigate(cdp, tab, url) {
 export const drv = {
   workPort: async () => (await import("./work-browser.mjs")).workPort(),
   connect, openPlain, navigate, evalIn, closePage,
+  // owner 2026-12-02: the sanctioned recovery — tick the checkbox, else hard-refresh, else restart the tab, keyed on the page's HTTP status; never a 24 h stop. Returns { outcome, tab } (tab may be a fresh one after a restart).
+  recover: async (cdp, tab, url) => {
+    let p = tab;
+    const outcome = await recoverWall({
+      readText: async () => { try { return await evalIn(cdp, p.sessionId, "document.body ? document.body.innerText.slice(0,2000) : document.title"); } catch { return ""; } },
+      evalJS: (expr) => evalIn(cdp, p.sessionId, expr),
+      reload: async () => { await cdp.send("Page.reload", { ignoreCache: true }, p.sessionId, 20000); await new Promise((r) => setTimeout(r, 2500)); },
+      clickXY: async (x, y) => { await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); },
+      status: async () => { try { const r = await evalIn(cdp, p.sessionId, "(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0"); return Number(r) || null; } catch { return null; } },
+      restart: async () => { await closePage(cdp, p.targetId); p = await openPlain(cdp, url); },
+      sleep: () => new Promise((r) => setTimeout(r, 1500)),
+    }).catch(() => ({ cleared: false }));
+    return { outcome, tab: p };
+  },
 };
 
 // ---------------------------------------------------------------- the run
@@ -211,11 +226,11 @@ export async function run(argv, opts = {}) {
 
   const sel = selectItems(req.items, { have: haveOf(serp), cap: pace.maxPagesPerRun });
   const read = [], left = [...sel.left];
-  let stop = null;
+  let blocked = null;
   // one record per run, written on every exit from here on; the last lines say what happened
   const finish = (blockedLine = null) => {
-    const rec = makeRecord({ at: new Date().toISOString(), read, already: sel.already, left, stop }), e = endOf(rec, blockedLine);
-    const doc = e.code === 3 ? { ...rec, status: "blocked", blocked: e.lines[e.lines.length - 1] } : rec;
+    const rec = makeRecord({ at: new Date().toISOString(), read, already: sel.already, left, blocked }), e = endOf(rec, blockedLine);
+    const doc = e.code === 3 ? { ...rec, status: "blocked" } : rec;
     fs.mkdirSync(serp, { recursive: true });
     fs.writeFileSync(recFile, JSON.stringify(doc, null, 1) + "\n");
     for (const l of e.lines) say(l);
@@ -224,12 +239,6 @@ export async function run(argv, opts = {}) {
   const restLeft = (from, why) => { for (const t of sel.toRead.slice(from)) left.push({ id: t.id, why }); };
 
   if (!sel.toRead.length) return finish();   // nothing to load: no browser is needed
-  const stopped = isStopped("bing");
-  if (stopped) {
-    stop = { reason: stopped.reason, until: stopped.until };
-    restLeft(0, "bing is stopped until " + stopped.until);
-    return finish("BLOCKED: bing is stopped until " + stopped.until + " | outside: stop");
-  }
   if (!port) { try { port = Number(await drv.workPort()) || null; } catch { port = null; } }
   if (!port) { restLeft(0, "no work browser"); return finish("BLOCKED: the work browser is not open | unblocks: node work-browser.mjs open"); }
   let cdp = null, tab = null;
@@ -252,17 +261,25 @@ export async function run(argv, opts = {}) {
         restLeft(i + 1, "the run ended: the page could not be read");
         break;
       }
-      const built = buildCapture({ item: t.item, page: pg, now: new Date(), devices: t.devices });
-      const href = String(pg.href || ""), title = String(pg.title || ""), text = String(pg.bodyText || "");
-      const verdict = decide({ status: Number(pg.status), check: isCheck(href, title, text), wall: built.matched > 0 ? null : wallOf(href, text), matched: built.matched, content: { query: t.item.query, urls: built.capture.organic.map((o) => o.url) } });
-      if (verdict.act === "stop") {
-        await drv.closePage(cdp, tab.targetId); tab = null;
-        const { reason } = verdict;
-        const w = writeStop({ engine: "bing", reason, setBy: "read-bing.mjs", evidence: "the results page of " + t.id });
-        stop = { reason, until: w.stop.until };
-        left.push({ id: t.id, why: reason });
-        restLeft(i + 1, "the run stopped: " + reason);
-        break;
+      let built = buildCapture({ item: t.item, page: pg, now: new Date(), devices: t.devices });
+      const mkVerdict = () => { const href = String(pg.href || ""), title = String(pg.title || ""), text = String(pg.bodyText || ""); return decide({ status: Number(pg.status), check: isCheck(href, title, text), wall: built.matched > 0 ? null : wallOf(href, text), matched: built.matched, content: { query: t.item.query, urls: built.capture.organic.map((o) => o.url) } }); };
+      let verdict = mkVerdict();
+      if (verdict.act === "wall") {
+        // owner 2026-12-02: a robot check, a 429/403 or a lingering wall is recovered the sanctioned way (tick the box, hard-refresh, restart the tab) and the page re-read once; never a 24 h stop.
+        const rc = await drv.recover(cdp, tab, addressOf(t.query));
+        tab = rc.tab;
+        if (rc.outcome && rc.outcome.cleared && tab) {
+          pg = await drv.evalIn(cdp, tab.sessionId, readerExpr(desc));
+          if (pg && typeof pg === "object") { built = buildCapture({ item: t.item, page: pg, now: new Date(), devices: t.devices }); verdict = mkVerdict(); }
+        }
+        if (verdict.act === "wall") {   // still walled after refresh and restart: a true IP-reputation wall, BLOCKED for this run only, NO 24 h stop and NO cooldown
+          if (tab) { await drv.closePage(cdp, tab.targetId); tab = null; }
+          const reason = verdict.reason + (rc.outcome && rc.outcome.wall ? " (did not clear after refresh and tab restart: " + rc.outcome.wall + ")" : "");
+          blocked = { reason };
+          left.push({ id: t.id, why: reason });
+          restLeft(i + 1, "the run was blocked: " + reason);
+          break;
+        }
       }
       if (verdict.act === "notread") {
         left.push({ id: t.id, why: verdict.why });
