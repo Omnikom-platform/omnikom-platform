@@ -965,7 +965,7 @@ const MUTANTS = [
   ['[truth] an index that exits 1 with no problem line is OK', 'commands/truth.mjs', 'if (![...found.values()].some(l => l.length)) found.get', 'if (false) found.get', 'unit'],
   ["[truth] a family's lines go to another indicator", 'commands/truth.mjs', "  PROOF: 'proof',", "  PROOF: 'book',", 'unit'],
   ['[truth] the text shows every item, not 20', 'commands/truth.mjs', 'for (const i of x.items.slice(0, MAX_ITEMS))', 'for (const i of x.items)', 'unit'],
-  ["[truth] the registry's engines list lacks truth", 'registry.json', '"tools", "truth", "usage"', '"tools", "usage"', 'unit'],
+  ["[truth] the registry's engines list lacks truth", 'registry.json', '"tools", "truth", "tunnels", "usage"', '"tools", "tunnels", "usage"', 'unit'],
   // ---- skill check pewp, the seo vantage exit (P3.4 R1)
   ['[skill-check] a real folder passes as the junction', 'commands/skill.mjs', 'if (!st.isSymbolicLink()) problems.push(', 'if (false) problems.push(', 'unit'],
   ['[skill-check] a junction to another folder passes', 'commands/skill.mjs', 'if (realpathSync(entry) !== realpathSync(target)) problems.push(', 'if (false) problems.push(', 'unit'],

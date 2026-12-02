@@ -106,13 +106,14 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const home = process.cwd(), dir = mkdtempSync(join(tmpdir(), 'omnikom-tunnels-cwd-'));
       process.chdir(dir);
       let r, rm = '', cwds = [];
+      const real = realpathSync(dir);
       try { r = await run(['tunnels', 'on']); } finally { process.chdir(home); }
       // Windows: a folder that a keeper holds cannot be removed. Linux can remove it, so read each keeper's own cwd there.
       if (isWin) { try { rmSync(dir, { recursive: true }); } catch (e) { rm = e.code || String(e); } }
       else cwds = Object.values(state()).map(k => { try { return readlinkSync('/proc/' + k.pid + '/cwd'); } catch { return '?'; } });
       await run(['tunnels', 'off']);
       rmSync(dir, { recursive: true, force: true });
-      return [r.exit === 0 && rm === '' && cwds.every(c => c !== '?' && c !== realpathSync(dir)) && (isWin || cwds.length === 2), { exit: r.exit, rm, cwds, dir }];
+      return [r.exit === 0 && rm === '' && cwds.every(c => c !== '?' && c !== real) && (isWin || cwds.length === 2), { exit: r.exit, rm, cwds, dir }];
     });
     await t('j a keeper runs the CLI file it was started from (code\\main when run from code\\main), not another folder', async () => {
       const r = await run(['tunnels', 'on']);
