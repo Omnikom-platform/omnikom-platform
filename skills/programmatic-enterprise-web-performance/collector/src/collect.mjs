@@ -1,54 +1,108 @@
-// collect.mjs — the network-request audit engine. Replaces the browser capture-* steps with one orchestrator.
-// Runs only network requests (tbm=map local pack, Bing overlaybfpr, PSI/CrUX, sitemap, autocomplete, site fetch).
-// KEEP steps (authority via Common Crawl, citations) stay their own modules and are merged by the pipeline.
-import { googleLocal } from './google-local.mjs';
-import { collectLocal, collectLocalBing, autocomplete, fetchSite } from './stream-collect.mjs';
-import { speedReport } from './speed.mjs';
-import { indexCoverage } from './index-coverage.mjs';
+import { validateProfile, deriveSeeds } from './profile.mjs';
+import { ensureExits, ensureBridge, stopBridge } from './net.mjs';
+import { pool } from './pool.mjs';
+import * as src from './sources.mjs';
+import { writeSnapshot } from './snapshot.mjs';
+import { mapsGrid, trends, social, reputation, ads, indexCoverage } from './sources-extra.mjs';
+import { discoverCompetitors } from './discover.mjs';
 
-// spec: { domain, name, lat, lon, seeds:[{query,location}], serviceTerms:[{term,city}] }
-export async function collect(spec, { socksPort = 1081, gapMs = 900, log = () => {} } = {}) {
-  const domain = spec.domain.replace(/^https?:\/\//,'').replace(/\/$/,'');
-  const url = 'https://' + domain + '/';
-  const business = { domain, nameKey: spec.nameKey || (spec.name||'').split(/\s+/)[0], phone: (spec.phone||'').replace(/\D/g,'') };
-
-  // 1) Own Google Business Profile (rating, reviews, categories, placeId)
-  log('gbp: ' + spec.name);
-  let gbp = null, gbpErr = null;
+// Staged lanes (a small DAG), not a flat fan-out:
+//   STAGE 1 RESOLVE  (network)  seeds both engines + entities      -> feeds everything
+//   STAGE 2 DISCOVER (browser)  google+bing serp + maps per lane   -> who ranks #1-5 = real competitors
+//   STAGE 3 PROFILE  (network)  the DISCOVERED competitors' sites   -> depends on stage 2 output
+//   CROSS-CUTTING    our own reputation/social/ads/trends/maps      -> after stage 1, independent
+// Lanes fan out WITHIN a stage, spread round-robin across `exits` (one IP each); each stage gates on the one before.
+const safe = (p, ctx) => Promise.resolve(p).then(r => r, e => ({ error: String((e && e.message) || e).slice(0, 160), status: 'ERROR', ctx, at: Date.now() }));
+export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10 } = {}) {
+  validateProfile(profile);
+  const t0 = Date.now();
+  const clog = (m) => console.error('[collect] ' + m + ' +' + ((Date.now() - t0) / 1000).toFixed(1) + 's');
+  const exitChk = await ensureExits(exits);     // fail-closed per lane: base us mandatory, dead lanes dropped, never the real IP
+  exits = exitChk.live;
+  const exit = exitChk.base;
+  await ensureBridge();                          // network stages (1 and 3) ride the US bridge
+  clog('bridge up; exits=' + exits.join(','));
+  // B-GOV: a browser lane that throws swaps to another live exit and retries once (each call re-paces); it never sinks the run.
+  const swap = async (fn, egress, ctx) => { try { return await fn(egress); } catch (e) { const alt = exits.find(x => x !== egress) || egress; try { return await fn(alt); } catch (e2) { return { error: String((e2 && e2.message) || e2).slice(0, 160), status: 'ERROR', ctx, swapped: alt !== egress, at: Date.now() }; } } };
   try {
-    const rows = await googleLocal(spec.name, spec.lat, spec.lon, { socksPort });
-    const own = rows.find(r => (r.website||'').includes(domain) || (r.name||'').toLowerCase().includes((business.nameKey).toLowerCase()) || (r.phone||'').replace(/\D/g,'').endsWith(business.phone.slice(-7)));
-    gbp = own ? { found:true, name:own.name, rating:own.rating, reviews:own.reviews, placeId:own.placeId, categories:own.categories, phone:own.phone, website:own.website, lat:own.lat, lon:own.lon } : { found:false, note:'no GBP matched this name/location' };
-  } catch(e){ gbpErr = String(e.message||e).slice(0,100); }
-  await new Promise(r=>setTimeout(r, gapMs));
+  let seeds = seedsOverride || deriveSeeds(profile);
+  if (seedLimit) seeds = seeds.slice(0, seedLimit);
+  const snap = { client: profile.id, at: new Date().toISOString(), egress: exit.loc + ' ' + exit.ip, profile, seeds: seeds.map(s => s.query), data: {}, timing: {} };
+  if (exitChk.dead.length) snap.timing.deadExits = exitChk.dead.map(d => d.name + ':' + (d.loc || d.error || 'down'));
+  const clientDomain = (profile.domain || (profile.business && profile.business.domain) || '').replace(/^www\./, '').toLowerCase();
 
-  // 2) Local pack rankings (Google) + 3) Bing local
-  log('local pack: ' + spec.seeds.length + ' seeds');
-  const local = await collectLocal(spec.seeds, business, { socksPort, gapMs, log });
-  const bing = await collectLocalBing(spec.seeds, business, { socksPort, gapMs, log });
-
-  // 4) Speed (PSI + CrUX)   5) Index coverage   7) On-page
-  log('speed + index + onpage');
-  const [speed, index, onpage] = await Promise.all([
-    speedReport(url),
-    indexCoverage(domain, { socksPort }),
-    fetchSite(url, socksPort),
+  // ---------- STAGE 1 — RESOLVE (network, parallel) ----------
+  const s1 = Date.now();
+  const [autocomplete, entities] = await Promise.all([
+    Promise.all(seeds.map(async s => {
+      const [g, b] = await Promise.all([safe(src.autocomplete(s), 'autocomplete:' + s.query), safe(src.bingAutocomplete(s), 'bing-ac:' + s.query)]);
+      const suggestions = [...new Set([...(g.suggestions || []), ...(b.suggestions || [])])];
+      return { seed: s.query, status: g.status, suggestions, google: g.suggestions || [], bing: b.suggestions || [], source: 'autocomplete-google+bing', at: Date.now() };
+    })),
+    Promise.all(profile.serviceAreas.map(c => safe(src.wikiEntity(c), 'entity:' + c))),
   ]);
+  snap.data.autocomplete = autocomplete; snap.data.entities = entities;
+  snap.timing.stage1_resolve_s = +((Date.now() - s1) / 1000).toFixed(1);
+  clog('stage1 resolve done');
 
-  // 6) Keyword demand (autocomplete long-tails)
-  log('demand: ' + (spec.serviceTerms||[]).length + ' terms');
-  const demand = [];
-  for (const t of (spec.serviceTerms||[])) {
-    const q = t.city ? (t.term + ' ' + t.city) : t.term;
-    let sugg=[]; try { sugg = await autocomplete(q, socksPort); } catch {}
-    demand.push({ term:t.term, city:t.city||null, query:q, suggestions: Array.isArray(sugg)?sugg:[] });
-    await new Promise(r=>setTimeout(r, 400));
+  if (tiers.includes('B')) {
+    // ---------- STAGE 2 — DISCOVER (browser lanes, parallel across exits) ----------
+    const s2 = Date.now();
+    const jobs = [];
+    for (const s of seeds) {
+      jobs.push({ type: 'serp', s, city: s.city });          // Google organic — best-effort (datacenter IP often walled)
+      jobs.push({ type: 'bing-serp', s, city: s.city });       // Bing organic (national/organic only): the web SERP IP-localizes + degrades on our datacenter exit — NOT the local-ranking source. Local ranking = bingLocal (maps/overlaybfpr, viewport-localized; bing-local.mjs) + mapsGrid.
+      // localpack removed: mapsGrid is the canonical local-grid signal; localpack duplicated it and produced 0
+    }
+    jobs.forEach((j, i) => { j.egress = exits[i % exits.length]; });   // one IP per lane, round-robin
+    const gpool = await pool(jobs, (j) => swap((e) => src.browserJob({ ...j, egress: e }), j.egress, j.type), concurrency);
+    const dirJobs = [];
+    for (const dir of (profile.directories || [])) for (const c of profile.serviceAreas) dirJobs.push({ type: 'directory', dir, city: c, egress: exits[0] });
+    const dpool = await pool(dirJobs, (j) => src.browserJob(j), 1);     // directories serial — DataDome/Cloudflare are heat-sensitive
+    snap.data.browser = [...gpool, ...dpool];
+    snap.timing.stage2_discover_s = +((Date.now() - s2) / 1000).toFixed(1);
+    clog('stage2 discover done');
+
+    // who actually ranks = the real competitors eating #1-5 (from serp + bing-serp organic), minus the client and the platforms
+    const discovered = discoverCompetitors(gpool, clientDomain, competitorsMax);
+    snap.data.discoveredCompetitors = discovered;
+
+    // ---------- STAGE 3 — PROFILE COMPETITORS (depends on stage 2) ----------
+    const s3 = Date.now();
+    const toProfile = [...new Set([...discovered, ...(profile.competitors || [])])].slice(0, competitorsMax);
+    snap.data.competitors = await Promise.all(toProfile.map(dom => safe(src.competitorHtml(dom), 'competitor:' + dom)));
+    snap.timing.stage3_profile_s = +((Date.now() - s3) / 1000).toFixed(1);
+    clog('stage3 profile done');
+
+    // ---------- CROSS-CUTTING — our own signals (independent of discover) ----------
+    const name = profile.name || (profile.business && profile.business.name) || profile.id;
+    const socialList = (profile.social || []).filter(p => !['linkedin', 'facebook'].includes((p.platform || '').toLowerCase()));  // owner 2026-12-01: not logged in → no public data, skip
+    const cc = [];                                                     // cross-cutting browser tasks, each pinned to one exit, <= exits.length browsers at once
+    (profile.services || []).slice(0, 2).forEach(svc => cc.push({ k: 'trends', run: (e) => trends(svc, 'US', { egress: e }), ctx: 'trends:' + svc }));
+    socialList.forEach(p => cc.push({ k: 'social', run: (e) => social(p, { egress: e }), ctx: 'social:' + (p.platform || '') }));
+    ['google', 'bbb', 'yelp'].forEach(site => cc.push({ k: 'reputation', run: (e) => reputation('client', site, name, { egress: e }), ctx: 'rep:' + site }));
+    ['google-transparency', 'meta-ad-library'].forEach(lib => cc.push({ k: 'ads', run: (e) => ads('client', lib, name, { egress: e }), ctx: 'ads:' + lib }));
+    cc.forEach((t, i) => { t.egress = exits[i % exits.length]; });
+    clog('cross-cutting start (' + cc.length + ' tasks)');
+    const ccOut = await pool(cc, (t) => swap(t.run, t.egress, t.ctx), exits.length);
+    clog('cross-cutting done');
+    const bucket = { trends: [], social: [], reputation: [], ads: [] };
+    ccOut.forEach((v, i) => { if (v != null) bucket[cc[i].k].push(v); });
+    let mp = { maps: [] }; if (pewpDir) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
+    snap.data.trends = bucket.trends; snap.data.social = bucket.social; snap.data.reputation = bucket.reputation; snap.data.ads = bucket.ads; snap.data.maps = mp.maps;
+    // index coverage (curl-Bing site:<domain>, the engine's primary proxy when Google is walled) -> appended to browser[] for writeIndexCaptures
+    const idx = clientDomain ? await safe(indexCoverage(clientDomain, { socksPort: Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081 }), 'index') : null;
+    if (idx) (snap.data.browser = snap.data.browser || []).push(idx);
+    clog('index done');
+    if (mp.note) snap.timing.mapsNote = mp.note;
+  } else {
+    // A-only: no browser, so no live discovery — profile the pre-seeded competitors
+    snap.data.competitors = await Promise.all((profile.competitors || []).map(dom => safe(src.competitorHtml(dom), 'competitor:' + dom)));
   }
 
-  return {
-    engine: 'network-collector-v1', business: { name:spec.name, domain, phone:spec.phone, lat:spec.lat, lon:spec.lon },
-    gbp, gbpErr, local, bing, speed, index, onpage, demand,
-    keep_steps_pending: ['authority (Common Crawl)', 'citations/NAP', 'ai-visibility (GEO/AEO)'],
-    at: new Date().toISOString(),
-  };
+  snap.timing.total_s = +((Date.now() - t0) / 1000).toFixed(1);
+  const w = writeSnapshot(profile, snap);
+  return { snapshot: w.file, hadPrevious: w.hadPrevious, timing: snap.timing,
+    counts: { seeds: seeds.length, autocomplete: snap.data.autocomplete?.length, discovered: snap.data.discoveredCompetitors?.length, competitors: snap.data.competitors?.length, browserJobs: snap.data.browser?.length } };
+  } finally { stopBridge(); }
 }
