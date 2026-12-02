@@ -34,9 +34,9 @@ async function scenarios(dir) {
     check("nap: with one consistent, one inconsistent, one BLOCKED and one UNPROVEN row only the real comparison counts: consistent [yelp.com], 1 mismatch (bbb.org, phone), checked 2", cc.consistent.join() === "yelp.com" && cc.mismatches.length === 1 && cc.mismatches[0].directory === "bbb.org" && cc.mismatches[0].fields.join() === "phone" && cc.checked === 2, JSON.stringify({ consistent: cc.consistent, mismatches: cc.mismatches.map((m) => m.directory), checked: cc.checked }));
     check("nap: the BLOCKED and the UNPROVEN rows are listed as NOT CHECKED, each with its status and its own reason", Array.isArray(cc.notChecked) && cc.notChecked.length === 2 && cc.notChecked.find((x) => x.directory === "facebook.com")?.status === "BLOCKED" && cc.notChecked.find((x) => x.directory === "facebook.com")?.reason === "login wall" && cc.notChecked.find((x) => x.directory === "bing.com")?.status === "UNPROVEN" && /layout was not recognised/.test(cc.notChecked.find((x) => x.directory === "bing.com")?.reason || ""), JSON.stringify(cc.notChecked));
     check("nap: the consistency share is over the checked rows only (1 of 2 = 0.5, not 3 of 4), and the text prints the denominator ('1 of 2 checked')", cc.consistentShare === 0.5 && /^1 of 2 checked/.test(cc.consistency || ""), JSON.stringify([cc.consistentShare, cc.consistency]));
-    const lower = nap.checkCitations([{ ...FIX[2], status: "blocked" }, { ...FIX[3], status: "Unproven" }], canon);
+    const lower = nap.checkCitations([{ ...FIX[2], status: "blocked", name: BUSINESS.name, address: BUSINESS.locations[0].address, phone: BUSINESS.phone }, { ...FIX[3], status: "Unproven", name: BUSINESS.name, address: BUSINESS.locations[0].address, phone: BUSINESS.phone }], canon);
     check("nap: the status is read in any letter case (blocked, Unproven)", lower.notChecked?.length === 2 && lower.consistent.length === 0, JSON.stringify(lower));
-    const empty = nap.checkCitations([{ directory: "yellowpages.com", capturedAt: "2026-11-10" }, { directory: "manta.com", capturedAt: "2026-11-10", listed: false }], canon);
+    const empty = nap.checkCitations([{ directory: "yellowpages.com", capturedAt: "2026-11-10" }, { directory: "manta.com", capturedAt: "2026-11-10", listed: false, name: "Nap Test Lending", address: "100 Main St, Sacramento, CA 95814", phone: "(916) 555-0100" }], canon);
     check("nap: a row that holds no name, address or phone, and a directory where the business is not listed, are not 'consistent' either: NOT CHECKED (nothing read / not listed)", empty.consistent.length === 0 && (empty.notChecked || []).map((x) => x.status).join() === "NOTHING READ,NOT LISTED" && empty.checked === 0 && empty.consistentShare === null, JSON.stringify(empty));
     const undated = nap.checkCitations([row("mapquest.com", { capturedAt: undefined })], canon);
     check("nap: an undated capture is still a mismatch (not evidence), never consistent", undated.mismatches.length === 1 && undated.consistent.length === 0 && undated.checked === 1, JSON.stringify(undated));
@@ -49,7 +49,7 @@ async function scenarios(dir) {
       { directory: "yelp.com", url: "https://www.yelp.com/biz/nap-test", status: "BLOCKED", blocked: "Yelp robot check at the first page", unblock: "the owner reads it by hand", capturedAt: at },
       { directory: "bbb.org", status: "UNPROVEN", note: "the page loaded but the phone was not visible", unblock: "read it again", capturedAt: at },
       { directory: "facebook.com", status: "listed", ...goodRow, capturedAt: at },
-      { directory: "mapquest.com", status: "not listed", note: "searched by name and city: no listing", capturedAt: at },
+      { directory: "mapquest.com", status: "not listed", note: "searched by name and city: no listing", ...goodRow, capturedAt: at },
       { directory: "manta.com", status: "listed", ...goodRow, name: "Other Name LLC", capturedAt: at },
     ];
     const cr = nap.checkCitations(C, canon), nc = (d) => (cr.notChecked || []).find((x) => x.directory === d);
