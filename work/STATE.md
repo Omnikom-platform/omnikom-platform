@@ -28,7 +28,7 @@ Rewritten in place, under 60 lines; last 2026-11-26. Features: `docs/product/1-p
 - The truth keepers: CI checks the book and `work/map/` (rule 36); `omnikom truth` (drift report); `omnikom map` (the map).
 
 ## Not landed
-- `check/seo/ai-oneshot`; `check/seo/vtv-proof-tools` (CI green, waits for this land); `check/platform/advisor-engine` (VTV in the engine, in work).
+- `check/platform/advisor-engine` (VTV in the engine, in work). Held out of it: the engine's one-word clarify rule (original commit c3243bd1 on `advisor/engine`), because it turns 5 good answers into clarifies (run-stress 538 of 547).
 
 ## Staging, 2026-11-21
 - Reachable; 42 of 43 migrations (52 applied 2026-11-21; 53, the replay guard, NOT applied: the migration first, then its seven
