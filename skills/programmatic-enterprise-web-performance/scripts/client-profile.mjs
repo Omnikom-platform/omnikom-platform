@@ -49,7 +49,7 @@ function pool(argv) {
   if (!key || key.startsWith("--")) throw new Stop(USAGE, 2);
   const cwd = path.resolve(opt("--cwd") || process.cwd());
   let vars;
-  try { vars = makeVars({ url: key, client: "", skillDir, data: cwd }); } catch (e) { throw new Stop(e.message + "\n" + USAGE, 2); }
+  try { vars = makeVars({ url: key, client: "", skillDir, data: cwd, claim: true }); } catch (e) { throw new Stop(e.message + "\n" + USAGE, 2); }
   const pewp = vars.pewp, ml = loadManifest(path.join(skillDir, "pipeline.json"));
   if (!ml.ok) throw new Stop(ml.problems.map((p) => p.detail).join("; "), 2);
   const manifest = ml.manifest, own = manifest.steps.find((s) => s.id === OWN);

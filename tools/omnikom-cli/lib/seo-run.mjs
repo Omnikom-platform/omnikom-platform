@@ -12,13 +12,14 @@
 import { mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
-import { Usage } from './errors.mjs';
+import { Usage, Blocked } from './errors.mjs';
 import { importRepo, repoPath } from './repo.mjs';
 import { redact } from './redact.mjs';
-import { isWaiting, makeVars, profileSlug, substitute, covers, resolveScript, globPaths, filesUnder, evidenceState, inputNewer, adoptStep, notCurrent, stepOutcome, outcomeState, runOrder, norm, SLACK_MS } from './seo-manifest.mjs';
+import { isWaiting, makeVars, runOf, profileSlug, substitute, covers, resolveScript, globPaths, filesUnder, evidenceState, inputNewer, adoptStep, notCurrent, stepOutcome, outcomeState, runOrder, norm, SLACK_MS } from './seo-manifest.mjs';
 const { readRun, writeRun } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run.mjs');
 const { rulingCounts, SOURCE_RULED, buildSheet, sheetText } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');   // the one test of "this ruling counts": the sheet (seo station) and this runner use the same; so is the sheet itself (writeSheet below)
 
+const { lockRun } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-store.mjs');   // the one writer of a run in the client data store (RUN.lock)
 export const STATES = ['RUN', 'SKIPPED', 'BLOCKED', 'WAITING', 'PARTIAL', 'FAILED'];
 export const NOT_RUN = 'NOT RUN';
 export const MAX_PARALLEL = 4;     // independent steps in flight at once
@@ -230,9 +231,23 @@ export function summarize(steps, rows) {
   return { counts, modules, total: rows.length, skippedBy, notGathered, finished: { done: open.length === 0, blockedOutside: rows.filter(r => r.state === 'BLOCKED' && r.outside && !r.ruling).length, open: open.map(([s, n]) => `${n} ${s}`) } };
 }
 
+// ---- the run in the client data store and its one writer (the skill's lib-store.mjs): claim the key's CURRENT run (or a new dated one) and lock it.
+// -> { run: null, env, release() } when the data folder is not the store's business (another folder, no store). A run another writer holds is BLOCKED (exit 3) naming the holder.
+export function holdRun({ url, skillDir, data, env = process.env, newRun = false }) {
+  try {
+    const run = runOf({ url, skillDir, data, env, claim: true, newRun });
+    if (!run) return { run: null, env, release() {} };
+    const lock = lockRun(run.root, { env, skillDir });
+    return { run, env: { ...env, ...lock.env }, release: lock.release };
+  } catch (e) {
+    if (e.name !== 'RunLockError') throw e;
+    throw new Blocked(e.message, 'that writer ending (its lock goes with it), then the same command again');
+  }
+}
+
 // ---- status: the table from the run log, runs nothing
-export function statusSeo({ manifest, skillDir, data, url, client }) {
-  const vars = makeVars({ url, client: client || '', skillDir, data });
+export function statusSeo({ manifest, skillDir, data, url, client, env }) {
+  const vars = makeVars({ url, client: client || '', skillDir, data, env });
   const steps = prepare(manifest, vars);
   const logFile = `${vars.pewp}/seo-run.json`;
   const { run: log, error } = readRun(logFile);
@@ -244,12 +259,23 @@ export function statusSeo({ manifest, skillDir, data, url, client }) {
 }
 
 // ---- run and resume
-// o: { manifest, skillDir, data, repoRoot, url, client, resume, only, from, module, fresh, envFile, env, heavyScript }
+// o: { manifest, skillDir, data, repoRoot, url, client, resume, only, from, module, fresh, newRun, envFile, env, heavyScript }
 export async function runSeo(o) {
+  const holds = [];
+  try { return await runHeld(o, holds); } finally { for (const h of holds) h.release(); }   // the run's lock is this process's until the run has ended, also when it threw
+}
+async function runHeld(o, holds) {
+  if (o.newRun) o = { ...o, fresh: true };   // a new run starts over: like --fresh it is not held back by the log of the run before
   const { skillDir, data, url } = o;
-  const env = o.env || process.env;
-  const logFile0 = makeVars({ url, client: 'x', skillDir, data }).pewp + '/seo-run.json';
+  let env = o.env || process.env;
+  // whole: the run starts over. In the client data store that is a NEW dated run (nothing is overwritten); in any other folder --fresh redoes the steps where they are.
+  const wholeFresh = Boolean(o.newRun) || (o.fresh && !o.only && o.from === undefined && o.module === undefined);
+  const startNew = !o.resume && wholeFresh;
+  const look = runOf({ url, skillDir, data, env });
+  if (o.newRun && !look) throw new Usage('--new-run needs a run in the client data store; this data folder keeps one run per site (use --fresh to redo its steps)');
+  const logFile0 = makeVars({ url, client: 'x', skillDir, data, env }).pewp + '/seo-run.json';
   const read = readRun(logFile0);
+  const leftBehind = Boolean(look) && startNew;   // the log of the run before stays where it is: it neither blocks nor feeds the new run
   if (read.error && !o.fresh) throw new Usage(read.error);
   let prior = read.run;
   let client = o.client;
@@ -260,20 +286,28 @@ export async function runSeo(o) {
   } else if (prior && prior.client !== client && !o.fresh) throw new Usage(`the run log of ${url} belongs to client '${prior.client}', not '${client}' (run with --fresh to start a new run)`);
   const slug = profileSlug(url);
   if (slug && client !== slug) throw new Usage(`the key ${url} belongs to client '${slug}', not '${client}'`);   // the key names the client: nothing is written before this
-  const vars = makeVars({ url, client, skillDir, data });
+  let vars = makeVars({ url, client, skillDir, data, env });
   const own = (() => { try { return JSON.parse(readFileSync(`${vars.pewp}/run-key.json`, 'utf8')).key === url; } catch { return false; } })();   // this folder already holds this key's own run
-  if (slug && existsSync(vars.runDir) && !own) throw new Usage(`${norm(vars.runDir)} already exists and is not the run of ${url} (it has no run-key.json for it): choose another slug, or put the folder's run-key.json back`);   // ruling 4: a slug never takes over a site's folder; nothing is written before this
-  const steps = prepare(o.manifest, vars, [...(o.only || []), o.from]);
+  if (slug && !look && existsSync(vars.runDir) && !own) throw new Usage(`${norm(vars.runDir)} already exists and is not the run of ${url} (it has no run-key.json for it): choose another slug, or put the folder's run-key.json back`);   // ruling 4: a slug never takes over a site's folder; nothing is written before this
+  let steps = prepare(o.manifest, vars, [...(o.only || []), o.from]);
+  selectSteps(steps, o);                                         // a wrong --only, --from or --module, or a missing env file, is a usage error before the store is touched
+  const fileVars = o.envFile ? envFileVars(o.envFile) : {};
+  const held = holdRun({ url, skillDir, data, env, newRun: startNew && Boolean(look) });
+  holds.push(held);
+  if (held.run) {   // from here every path is the held run's, and every child of this run gets the hold
+    env = held.env;
+    vars = makeVars({ url, client, skillDir, data, env });
+    steps = prepare(o.manifest, vars, [...(o.only || []), o.from]);
+  }
+  if (leftBehind) prior = null;
   const asleep = o.manifest.steps.filter(s => s.onDemand && !steps.some(t => t.id === s.id)).map(s => s.id);   // the onDemand steps this run does not name: their records stay in the log
   const byId = new Map(steps.map(s => [s.id, s]));
   const selected = selectSteps(steps, o);
-  const wholeFresh = o.fresh && !o.only && o.from === undefined && o.module === undefined;
   // the mode (owner 2026-11-11): RESUME by default (an existing run is finished, never restarted); FRESH only with --fresh, saying what it discards
   const mode = wholeFresh ? 'FRESH' : 'RESUME';
-  const discarded = wholeFresh ? steps.filter(s => (prior && prior.steps.some(e => e.id === s.id && e.state === 'RUN')) || evidenceState(s, vars, { since: 0 }).state === 'done').map(s => s.id) : [];
+  const discarded = wholeFresh ? steps.filter(s => !leftBehind && ((prior && prior.steps.some(e => e.id === s.id && e.state === 'RUN')) || evidenceState(s, vars, { since: 0 }).state === 'done')).map(s => s.id) : [];
   if (wholeFresh) prior = null;
   const forced = o.fresh || o.from !== undefined;
-  const fileVars = o.envFile ? envFileVars(o.envFile) : {};
   const secrets = { ...env, ...fileVars };   // for redaction only: a value of the env file is masked like one of the environment
   const keyPresent = n => { const v = Object.hasOwn(fileVars, n) ? fileVars[n] : env[n]; return typeof v === 'string' && v !== ''; };
   const pewp = vars.pewp, logFile = `${pewp}/seo-run.json`;
@@ -525,5 +559,5 @@ export async function runSeo(o) {
     await wbClose();   // also when a step failed or the runner threw
   }
   const rows = steps.map(s => rowFor(s.id));
-  return { mode, discarded, url, client, host: vars.host, runStartedAt: log.runStartedAt, updatedAt: log.updatedAt, logFile, hasLog: true, order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows), ...(rulingsProblem ? { rulingsProblem } : {}) };
+  return { mode, discarded, ...(held.run ? { run: held.run.id, newRun: leftBehind } : {}), url, client, host: vars.host, runStartedAt: log.runStartedAt, updatedAt: log.updatedAt, logFile, hasLog: true, order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows), ...(rulingsProblem ? { rulingsProblem } : {}) };
 }

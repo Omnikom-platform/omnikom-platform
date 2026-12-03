@@ -9,9 +9,11 @@
 // entries and names it ("ci-tests: 14 of 15 green [shard 2 of 3]"); a shard with no entry (n larger than the list) is a STOP. Without --shard
 // every entry is started. The checks of the list below run for every shard. A list that is missing, not JSON,
 // empty, wrongly formed, with a repeated name or naming a file that is not there is a STOP: exit 1, no test started.
+// The tests never write into the real client data store: every child gets OMNIKOM_CLIENT_DATA = a fresh folder of this run under the temp folder.
 // The rule for the list: a test goes in only when it has been seen green, with its seeded faults, on GitHub's runner.
 // Exit 0 = every listed test green; 1 = a red test or a STOP; 2 = a wrong argument.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -58,14 +60,17 @@ for (const e of list) {
 if (shard && mine.length === 0) stop(`STOP: shard ${shard.i} of ${shard.n} has no entry (the list has ${list.length})`);
 if (shard) console.log(`ci-tests: shard ${shard.i} of ${shard.n} runs ${mine.length} of ${list.length} entries`);
 
+const store = fs.mkdtempSync(path.join(os.tmpdir(), "ci-tests-store-"));
+const env = { ...process.env, OMNIKOM_CLIENT_DATA: store };
 const red = [];
 for (const e of mine) {
   const words = mutantsMode ? e.mutants : e.plain;
   console.log(["ci-tests:", e.file, ...words].join(" "));
-  const r = spawnSync(process.execPath, ["--max-old-space-size=256", path.join(dir, e.file), ...words], { stdio: "inherit" }); // no-timeout: the seeded faults take minutes; the job's own timeout-minutes ends a hang
+  const r = spawnSync(process.execPath, ["--max-old-space-size=256", path.join(dir, e.file), ...words], { stdio: "inherit", env }); // no-timeout: the seeded faults take minutes; the job's own timeout-minutes ends a hang
   const green = r.status === 0;
   if (!green) red.push(e.file);
 }
+fs.rmSync(store, { recursive: true, force: true, maxRetries: 3 });   // made by this run above
 const g = mine.length - red.length;
 console.log(`ci-tests: ${g} of ${mine.length} green${red.length ? "; RED: " + red.join(", ") : ""}${shard ? ` [shard ${shard.i} of ${shard.n}]` : ""}`);
 process.exit(red.length ? 1 : 0);

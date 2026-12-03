@@ -11,9 +11,10 @@ import { randomBytes } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import http from 'node:http';
 import { pidAlive } from './harness.mjs';
+delete process.env.OMNIKOM_CLIENT_DATA;   // every fixture finds its own run folder: a store named by the caller's shell would take them all
 
 // The skill's files the CLI loads from the repo root, so a copy of the repo that runs the CLI must hold all of them: lib-pipeline.mjs imports lib-lanes.mjs and lib-engines.mjs, so a new import there is added to this one list (run.mjs uses it too).
-export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs'];
+export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-store.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs'];
 
 export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const { validateManifest, covers, describe } = await lib('seo-manifest.mjs');
@@ -333,7 +334,10 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     cpSync(join(REPO_ROOT, 'tools', 'proc-guard'), join(stopRepo, 'tools', 'proc-guard'), { recursive: true, filter: f => !/[\\/]test([\\/]|$)/.test(f) });
     const stopManifest = slow => M(S('first'), S('slow', slow ? { script: 'scripts/hang.mjs', args: ['--id', 'slow', '--pidfile', '{work}/pid'], timeoutMinutes: 5, dependsOn: ['first'] } : { dependsOn: ['first'] }));
     writeFileSync(join(stopSkill, 'pipeline.json'), JSON.stringify(stopManifest(true)));
-    const stopS = { skill: stopSkill, record: join(root, 'stop-record.jsonl'), pewp: join(stopSkill, 'site-checks', HOST, '.pewp'), work: join(stopSkill, 'site-checks', HOST, 'work') };
+    // stop-repo is a git checkout, so its run is in the client data store (lib-store): the run folder is the one CURRENT names
+    const stopRuns = join(stopRepo, 'client-data', '_unassigned', 'runs', HOST);
+    const stopRunDir = () => join(stopRuns, existsSync(join(stopRuns, 'CURRENT')) ? readFileSync(join(stopRuns, 'CURRENT'), 'utf8').trim() : 'no-run-yet');
+    const stopS = { skill: stopSkill, record: join(root, 'stop-record.jsonl'), get pewp() { return join(stopRunDir(), '.pewp'); }, get work() { return join(stopRunDir(), 'work'); } };
     // this child is a whole CLI process, so it runs the real skill check (P3.4 R1, no seam): stop-repo is a git checkout with its skill committed, at backup-gh/master,
     // and a skills folder of this test holds a junction to its copy of the skill
     const stopSkills = join(root, 'stop-skills');
@@ -637,9 +641,9 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const golden30 = { url: 'https://www.example.com/x', client: 'demo', host: 'example.com', skill: '/s', data: data30, runDir: `${data30}/site-checks/example.com`, pewp: `${data30}/site-checks/example.com/.pewp`, work: `${data30}/site-checks/example.com/work` };
       check('seo one engine: case 30, makeVars gives the golden variables ({data} is the run, work under its site folder) and resolveScript puts a repo: script under the repository [engine]', JSON.stringify(Object.entries(vars30 || {}).sort()) === JSON.stringify(Object.entries(golden30).sort()) && script30 === join('/r', 'tools/site-backup/backup.mjs'), JSON.stringify([vars30, script30]));
       // 31: the options of seo run are the engine's list; an option outside it is refused
-      const runOptions = ['client', 'only', 'from', 'module', 'fresh', 'env-file', 'json'];
+      const runOptions = ['client', 'only', 'from', 'module', 'fresh', 'new-run', 'env-file', 'json'];
       const stage = await go(site(), ['run', URL_, '--client', 'demo', '--stage', 'x', '--json']);
-      check('seo one engine: case 31, RUN_OPTIONS is client, only, from, module, fresh, env-file, json and seo run takes no other (--stage is exit 2) [engine]', JSON.stringify(LIB.RUN_OPTIONS) === JSON.stringify(runOptions) && stage.exit === 2 && Boolean(stage.json) && stage.json.error === 'seo run takes no --stage', JSON.stringify([LIB.RUN_OPTIONS, stage.exit, stage.json && stage.json.error]));
+      check('seo one engine: case 31, RUN_OPTIONS is client, only, from, module, fresh, new-run, env-file, json and seo run takes no other (--stage is exit 2) [engine]', JSON.stringify(LIB.RUN_OPTIONS) === JSON.stringify(runOptions) && stage.exit === 2 && Boolean(stage.json) && stage.json.error === 'seo run takes no --stage', JSON.stringify([LIB.RUN_OPTIONS, stage.exit, stage.json && stage.json.error]));
       // 32: T3, the CLI holds no copy of a rule: seo-manifest.mjs is the engine's names (the same objects), and no other CLI lib file (the stop code apart) defines a key list or a word table
       const reexport = await lib('seo-manifest.mjs');
       const names = Object.keys(reexport);
@@ -676,7 +680,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       k = site(M(S('u1', { args: ['--id', 'u1', '--url', '{url}', '--out', '{pewp}/u1.json'] }))); kr = await prun(k);
       check('seo key: a step that asks for {url} on a profile key is not run with the key as its url: exit 2, the run refused before any step, nothing started or written [nosite-key]', kr.exit === 2 && err(kr).includes('the placeholder {url} has no value for this run') && rec(k).length === 0 && !existsSync(join(k.skill, 'site-checks')), kr.all.slice(0, 300));
       k = site(M(S('loc', { script: 'scripts/state.mjs', args: ['{key}', '--cwd', '{skill}', '--init', 'x'], outputs: ['{pewp}/state.json'], evidence: ['{pewp}/state.json'] })));
-      for (const f of ['state.mjs', 'lib-main.mjs']) cpSync(join(REPO_ROOT, ...SKILL, 'scripts', f), join(k.skill, 'scripts', f));   // the real locate, run by the runner as a step
+      for (const f of ['state.mjs', 'lib-main.mjs', 'lib-store.mjs']) cpSync(join(REPO_ROOT, ...SKILL, 'scripts', f), join(k.skill, 'scripts', f));   // the real locate, run by the runner as a step
       kr = await prun(k);
       check('seo key: the folder the runner makes for the key is the folder state.mjs locates for it (the step wrote its state file where the runner looked) [nosite-key]', kr.exit === 0 && st(kr).loc === 'RUN' && (jf(join(pewpOf(k), 'state.json')) || {}).kind === 'profile', kr.all.slice(0, 300));
       const gi = join(pewpOf(k), '.gitignore');

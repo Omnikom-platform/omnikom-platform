@@ -1,4 +1,6 @@
-// seo run <url or profile:<slug>> --client <slug> [--only id,id] [--from id] [--module name] [--fresh] [--env-file <f>] [--json]   every mechanical step of a client SEO audit
+// seo run <url or profile:<slug>> --client <slug> [--only id,id] [--from id] [--module name] [--fresh] [--new-run] [--env-file <f>] [--json]   every mechanical step of a client SEO audit
+// A run is the CURRENT one of the site in the client data store (the skill's scripts/lib-store.mjs) and run and resume finish it; --new-run, or --fresh alone, starts a new dated run and keeps the earlier ones.
+// run, resume, station and rule write the run under its RUN.lock: while another writer holds it they are BLOCKED (exit 3). status only reads.
 // seo resume <url or profile:<slug>> [--only ..] [--from ..] [--module ..] [--env-file <f>] [--json]                                the same run, from its log (the client is read from it, nothing is redone)
 // seo status <url or profile:<slug>> [--json]                                                                                       the coverage table from the run log; runs nothing
 // seo station <url or profile:<slug>> [--station <id>] [--json]                                                              the sheet of the stations (only the steps an agent must judge): exit 0 every station CLOSED, 1 one is OPEN, 2 usage; writes {pewp}/stations/sheet.json and sheet.md
@@ -23,7 +25,7 @@ import { importRepo, repoPath } from '../lib/repo.mjs';
 import { redact } from '../lib/redact.mjs';
 import { result } from '../lib/ctx.mjs';
 import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, norm, describe, PipelineError, RUN_OPTIONS } from '../lib/seo-manifest.mjs';
-import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN } from '../lib/seo-run.mjs';
+import { runSeo, statusSeo, holdRun, writeSheet, STATES, NOT_RUN } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
 
 const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates'];
@@ -126,11 +128,11 @@ const seoVerb = async ctx => {
     if (!sc.ok) throw new Usage(`skill check pewp failed: ${sc.problems.join('; ')}`);
   }
   const manifest = loadManifest(ctx, skillDir);
-  if (verb === 'status') return fromData(statusSeo({ manifest, skillDir, data: skillDir, url, client: undefined }));
+  if (verb === 'status') return fromData(statusSeo({ manifest, skillDir, data: skillDir, url, client: undefined, env: ctx.env }));
   if (verb === 'station' || verb === 'rule') return stations(ctx, verb, manifest, skillDir, url);
   const data = await runSeo({
     manifest, skillDir, data: skillDir, repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), from: f.from, module: f.module,
-    fresh: Boolean(f.fresh), envFile: f['env-file'] === undefined ? undefined : resolve(f['env-file']), env: ctx.env,
+    fresh: Boolean(f.fresh), newRun: Boolean(f['new-run']), envFile: f['env-file'] === undefined ? undefined : resolve(f['env-file']), env: ctx.env,
     heavyScript: (ctx.seo && ctx.seo.heavyScript) || join(homedir(), '.claude', 'scripts', 'heavy.mjs'),
     kill: ctx.seo && ctx.seo.killTree, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
     lockWaitMin: ctx.seo && ctx.seo.lockWaitMin, lockSlackMs: ctx.seo && ctx.seo.lockSlackMs,   // tests only: a short wait for the machine lock
@@ -143,7 +145,12 @@ async function stations(ctx, verb, manifest, skillDir, url) {
   const L = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');
   if (L.stationsOf(manifest).length === 0) throw new Usage('the manifest declares no stations');
   if (f.station !== undefined && (f.station === true || f.station === '')) throw new Usage('--station needs a station id');
-  const data = statusSeo({ manifest, skillDir, data: skillDir, url, client: undefined });
+  const held = holdRun({ url, skillDir, data: skillDir, env: ctx.env });   // both verbs write into the run
+  try { return stationsHeld(ctx, verb, manifest, skillDir, url, L, held.env); } finally { held.release(); }
+}
+function stationsHeld(ctx, verb, manifest, skillDir, url, L, env) {
+  const f = ctx.flags;
+  const data = statusSeo({ manifest, skillDir, data: skillDir, url, client: undefined, env });
   const dir = join(dirname(data.logFile), 'stations'), rulingsFile = join(dir, 'rulings.json');
   let rulings = {};
   if (existsSync(rulingsFile)) {
@@ -186,7 +193,8 @@ export function seoText(obj, env) {
   } else {
     const idw = Math.max(4, ...d.steps.map(r => r.id.length)), mw = Math.max(6, ...d.steps.map(r => r.module.length));
     if (d.mode === 'RESUME') out.push('mode RESUME: finishing the existing run for this client (steps already done are adopted; only missing or stale steps run)');
-    if (d.mode === 'FRESH') out.push(`mode FRESH: starting over (--fresh); discarded ${d.discarded.length} step(s) done before${d.discarded.length ? `: ${d.discarded.join(', ')}` : ''}`);
+    if (d.mode === 'FRESH' && d.newRun) out.push(`mode FRESH: a new run ${d.run} in the client data store; the earlier runs are kept`);
+    else if (d.mode === 'FRESH') out.push(`mode FRESH: starting over (--fresh); discarded ${d.discarded.length} step(s) done before${d.discarded.length ? `: ${d.discarded.join(', ')}` : ''}`);
     out.push(`seo ${obj.command.split(' ')[1]}: ${d.url}  client ${d.client || '(no run yet)'}  host ${d.host}`);
     out.push(d.hasLog ? `run began ${d.runStartedAt}, last written ${d.updatedAt}, log ${norm(d.logFile)}` : `no run log yet (${norm(d.logFile)})`);
     out.push(`${'STATE'.padEnd(8)} ${'STEP'.padEnd(idw)} ${'MODULE'.padEnd(mw)} DETAIL`);

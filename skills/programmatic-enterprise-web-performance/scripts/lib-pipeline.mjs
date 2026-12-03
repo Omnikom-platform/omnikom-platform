@@ -1,12 +1,13 @@
 // The step list of a full client audit: pipeline.json (skill root). THIS FILE IS THE ONE RULE ENGINE: `start.mjs audit-live` and `omnikom seo run` (the CLI's lib/seo-manifest.mjs only re-exports it) both take the
 // manifest's rules, the variables of its paths, what "done" means for a step, what an exit code amounts to and what a stop is from here; they keep only execution (spawning, locks, printing, state files) on their own
-// side. It runs nothing, prints nothing, never exits the process. Built-ins and ./lib-engines.mjs only.
+// side. It runs nothing, prints nothing, never exits the process. Built-ins, ./lib-engines.mjs, ./lib-lanes.mjs and ./lib-store.mjs only.
 //
 // API (named exports; plain inputs; no console, no process.exit; problems come back as values, a bad placeholder or url is a typed error):
 //   loadManifest(file, { io })                         -> { ok, manifest, problems }          read + parse pipeline.json
 //   validateManifest(manifest, { skillDir, repoRoot, exists, io }) -> { ok, problems: [{ rule, step, detail }] }   every rule below
 //   runOrder(manifestOrSteps)                          -> { ok, steps, ids, problems }        the run order (see below); a cycle is a problem
-//   makeVars({ url, client, skillDir, data })          -> { url, client, host, skill, data, runDir, pewp, work } (a profile:<slug> key adds key and makes url ""; profileSlug(key) -> null | slug)   the variables of a run's paths; hostOf(url) throws PipelineError
+//   makeVars({ url, client, skillDir, data, env, claim }) -> { url, client, host, skill, data, runDir, pewp, work } (a profile:<slug> key adds key and makes url ""; profileSlug(key) -> null | slug)   the variables of a run's paths; hostOf(url) throws PipelineError
+//                                                         {data} the skill's own folder: {runDir} is the run in the client data store (lib-store.mjs; claim: true makes the first one); runOf(same) -> that run | null
 //   resolveScript(script, { skillDir, repoRoot })      -> the file a step's script is, or null when the path leaves the skill folder and the repository (`repo:` = relative to the repository)
 //   substitute(textOrList, vars)                       -> string | string[]                   fills {url} {client} {host} {skill} {data} {runDir} {pewp} {work} {key} ({key} is {url} when the run has no key);
 //                                                         throws PlaceholderError (.placeholder, .reason "unknown"|"missing") instead of returning an empty string
@@ -57,6 +58,7 @@
 import nodeFs from "node:fs";
 import path from "node:path";
 import { KNOWN_ENGINES } from "./lib-engines.mjs";
+import { storeRun } from "./lib-store.mjs";
 import { LANES, CAPTURE_LANES } from "./lib-lanes.mjs";
 
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
@@ -76,7 +78,7 @@ export const STATE_KEYS = {
   profileGrant: ["yes", "no"],
 };
 // the options of `omnikom seo run` (the CLI's allow-list IS this list)
-export const RUN_OPTIONS = ["client", "only", "from", "module", "fresh", "env-file", "json"];
+export const RUN_OPTIONS = ["client", "only", "from", "module", "fresh", "new-run", "env-file", "json"];
 export const SLACK_MS = 2000;   // file times are compared with this much give (FAT keeps two seconds; two clocks differ by milliseconds)
 const EXIT_FOR = { 0: "ok", 1: "failed", 2: "failed", 3: "blocked", 4: "skipped" };
 const ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -148,13 +150,19 @@ export function profileSlug(key) {
   if (m[1] === "localhost") throw new PipelineError(`a profile key cannot be ${key}: localhost is a host name, not a client slug`);
   return m[1];
 }
-// {data} is the run's data folder (until the run record moves, the skill folder); {runDir} is under it by host, {pewp} and {work} under {runDir} (one site's evidence is never another's)
-export function makeVars({ url, client, skillDir, data }) {
+// the run of this key in the client data store when {data} is the skill's own folder (lib-store.mjs picks it), else null; claim and newRun as lib-store.mjs storeRun
+export function runOf({ url, skillDir, data, env, claim = false, newRun = false }) {
+  const slug = profileSlug(url);
+  return storeRun({ ...(slug ? { profile: slug } : { host: hostOf(url) }), folder: data, skillDir, env, claim, newRun });
+}
+// {data} is the run's data folder (without --cwd, the skill folder: then {runDir} is the run in the client data store); else {runDir} is {data}/site-checks/<host>. {pewp} and {work} are under {runDir} (one site's evidence is never another's)
+export function makeVars({ url, client, skillDir, data, env, claim = false }) {
   const slug = profileSlug(url), host = slug ?? hostOf(url);
   if (!data) throw new PipelineError("makeVars needs data, the run's data folder");
   const skill = norm(skillDir);
   data = norm(data);
-  const runDir = `${data}/site-checks/${host}`;
+  const run = runOf({ url, skillDir: skill, data, env, claim });
+  const runDir = run ? norm(run.root) : `${data}/site-checks/${host}`;
   return { url: slug ? "" : url, ...(slug ? { key: url } : {}), client, host, skill, data, runDir, pewp: `${runDir}/.pewp`, work: `${runDir}/work` };
 }
 

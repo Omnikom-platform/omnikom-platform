@@ -21,3 +21,6 @@ film/
 
 # owner 2026-12-02: browser profiles for the logged-out AI-ask engine (22 MB, machine-local): never committed
 .profiles/
+
+# the client data store (runs of the audit pipeline, skills/programmatic-enterprise-web-performance/scripts/lib-store.mjs): client data, never committed
+client-data/

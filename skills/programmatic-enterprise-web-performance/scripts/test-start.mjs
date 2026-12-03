@@ -258,12 +258,13 @@ async function runScenariosInner(sdir, only, results) {
   if (want("VC")) {
     // VE-3c: one run folder per site, whichever way the audit is started: the skill's own folder, never the shell's working directory
     const S1 = { id: "seeds", module: "research", what: "seeds", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{skill}"], inputs: [], outputs: ["{pewp}/research/seeds.json"], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: ["{pewp}/research/seeds.json"], kind: "derived", maxAgeDays: null };
+    const bare = { ...process.env }; delete bare.OMNIKOM_CLIENT_DATA;   // the copied skill is outside git: with no store named, its runs are in its own site-checks (lib-store.mjs; test-store.mjs proves the store)
     const mkSkill = () => {
       const W = mkWorld(sdir), skill = path.join(W.root, "skill"), sc = path.join(skill, "scripts");
       fs.mkdirSync(skill, { recursive: true }); fs.cpSync(sdir, sc, { recursive: true });
       const PL = path.join(W.root, "vc-pipeline.json"); w(PL, JSON.stringify({ version: 1, name: "vc", what: "vc", conventions: {}, vars: {}, steps: [S1] }, null, 1));
       const hostDir = (base) => path.join(base, "site-checks", "fixture.test", ".pewp");
-      const go = (extra = []) => spawnSync(node, [path.join(sc, "start.mjs"), "audit-live", URL1, "--stage-scripts", W.stubs, "--pipeline", PL, "--today", TODAY, ...extra], { cwd: W.cwd, env: { ...process.env, STUB_LOG: path.join(W.root, "calls.log"), STUB_CTL: W.ctl, STUB_REAL: sdir }, encoding: "utf8", timeout: 120000 });
+      const go = (extra = []) => spawnSync(node, [path.join(sc, "start.mjs"), "audit-live", URL1, "--stage-scripts", W.stubs, "--pipeline", PL, "--today", TODAY, ...extra], { cwd: W.cwd, env: { ...bare, STUB_LOG: path.join(W.root, "calls.log"), STUB_CTL: W.ctl, STUB_REAL: sdir }, encoding: "utf8", timeout: 120000 });
       const text = (x) => (x.stdout || "") + (x.stderr || "");
       return { W, skill, sc, go, text, mine: hostDir(skill), theirs: hostDir(W.cwd) };
     };
@@ -274,7 +275,7 @@ async function runScenariosInner(sdir, only, results) {
     V.go(["--ack", "plan-ok", "--by", "Test Owner"]);
     let x = V.go(["--go", "--yes"]);
     const lp = await import(pathToFileURL(path.join(V.sc, "lib-pipeline.mjs")).href);
-    const router = lp.makeVars({ url: URL1, client: "x", skillDir: V.skill, data: V.skill }).pewp;
+    const router = lp.makeVars({ url: URL1, client: "x", skillDir: V.skill, data: V.skill, env: bare }).pewp;
     check("VC1: start.mjs with no --cwd from another directory keeps its run in the skill's folder, the router's makeVars({data: skillDir}).pewp (state.json there)", ok(router) === ok(V.mine) && fs.existsSync(path.join(V.mine, "state.json")) && fs.existsSync(path.join(V.mine, "research", "seeds.json")), "router " + router + " | mine " + V.mine + " | " + text0(x));
     check("VC1: and nothing is made in the working directory (no site-checks there)", !fs.existsSync(path.join(V.W.cwd, "site-checks")), fs.existsSync(path.join(V.W.cwd, "site-checks")) ? "site-checks exists in the working directory" : "");
     // K1 explicit --cwd still wins
@@ -289,15 +290,15 @@ async function runScenariosInner(sdir, only, results) {
     check("VC2: it is no stop (exit 0, the run is in the skill's folder) and nothing of the older folder is moved or changed", x.status === 0 && fs.existsSync(path.join(V.mine, "state.json")) && fs.readFileSync(path.join(V.theirs, "state.json"), "utf8") === "{\"old\":true}" && fs.readdirSync(V.theirs).join() === "state.json", x.status + " " + V.text(x).slice(0, 300));
     // K1 intake.mjs alone: no --cwd, another working directory
     V = mkSkill();
-    const ri = spawnSync(node, [path.join(V.sc, "intake.mjs"), URL1], { cwd: V.W.cwd, env: { ...process.env }, encoding: "utf8", timeout: 120000 });
+    const ri = spawnSync(node, [path.join(V.sc, "intake.mjs"), URL1], { cwd: V.W.cwd, env: bare, encoding: "utf8", timeout: 120000 });
     check("VC1: intake.mjs alone with no --cwd writes its run files in the skill's folder, not the working directory", fs.existsSync(path.join(V.mine, "intake-facts.json")) && !fs.existsSync(path.join(V.W.cwd, "site-checks")), ri.status + " " + V.text(ri).slice(0, 300));
     V = mkSkill(); w(path.join(V.theirs, "state.json"), "{}");
-    const rj2 = spawnSync(node, [path.join(V.sc, "intake.mjs"), URL1], { cwd: V.W.cwd, env: { ...process.env }, encoding: "utf8", timeout: 120000 });
+    const rj2 = spawnSync(node, [path.join(V.sc, "intake.mjs"), URL1], { cwd: V.W.cwd, env: bare, encoding: "utf8", timeout: 120000 });
     const nl2 = V.text(rj2).split("\n").filter((l) => l.includes(V.theirs));
     check("VC2: intake.mjs alone prints the same ONE line about the older folder", nl2.length === 1 && nl2[0].includes(V.mine) && /--cwd/.test(nl2[0]), JSON.stringify(nl2));
     // K3: comparing two codebases keeps the working directory as its home (a codebase audit runs in its codebase)
     V = mkSkill(); const ra = path.join(V.W.cwd, "ra"), rb = path.join(V.W.cwd, "rb"); fs.mkdirSync(ra); fs.mkdirSync(rb);
-    x = spawnSync(node, [path.join(V.sc, "start.mjs"), "compare", "ra", "rb", "--stage-scripts", V.W.stubs, "--today", TODAY, "--go", "--yes"], { cwd: V.W.cwd, env: { ...process.env, STUB_LOG: path.join(V.W.root, "calls.log"), STUB_CTL: V.W.ctl, STUB_REAL: sdir }, encoding: "utf8", timeout: 120000 });
+    x = spawnSync(node, [path.join(V.sc, "start.mjs"), "compare", "ra", "rb", "--stage-scripts", V.W.stubs, "--today", TODAY, "--go", "--yes"], { cwd: V.W.cwd, env: { ...bare, STUB_LOG: path.join(V.W.root, "calls.log"), STUB_CTL: V.W.ctl, STUB_REAL: sdir }, encoding: "utf8", timeout: 120000 });
     check("VC3: compare of two folders keeps the working directory as its home (site-checks/compare-... there, none in the skill)", fs.existsSync(path.join(V.W.cwd, "site-checks", "compare-ra-vs-rb")) && !fs.existsSync(path.join(V.skill, "site-checks")), x.status + " " + V.text(x).slice(0, 300));
   }
 

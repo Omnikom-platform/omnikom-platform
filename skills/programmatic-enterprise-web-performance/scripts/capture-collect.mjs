@@ -48,9 +48,11 @@ if (dirOnly) {
 } else {
   childArgs = mapsOnly ? [entry, path.resolve(pewp), a[2] || '200', a[3] || ALL_EXITS] : [entry, path.resolve(pewp), tiers, seedLimit, mapsMax, exits];
 }
-const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs });
+const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs, env: collectorEnv() });
 process.exit(typeof r.status === 'number' ? r.status : 1);
 
+// the collector's data pool (its raw snapshots) belongs to the run it reads for, not to the collector's folder
+function collectorEnv(more) { return { ...process.env, DATA_POOL: path.join(path.dirname(path.resolve(pewp)), 'datapool'), ...more }; }
 function directoryArgs(entry) {
   // resolve the directory list from the repo ruleset + the client's industry (single source of truth)
   const bizPath = [path.join(path.resolve(pewp), 'approved', 'business.json'), path.join(path.resolve(pewp), 'business.json')].find(p => fs.existsSync(p));
@@ -128,7 +130,7 @@ function runFamily(fam, wanted) {
     const args = name === 'collect-directories.mjs' ? directoryArgs(entry)
       : name === 'collect-maps.mjs' ? [entry, root, String(cap.mapsMax), ALL_EXITS]
       : [entry, root, 'A,B', String(cap.seedLimit), String(cap.mapsMax), ALL_EXITS];
-    const c = spawnSync(process.execPath, args, { cwd: home, stdio: 'inherit', timeout: timeoutMs, env: { ...process.env, OMNIFRAME_COLLECT_ONLY: fam.row } });
+    const c = spawnSync(process.execPath, args, { cwd: home, stdio: 'inherit', timeout: timeoutMs, env: collectorEnv({ OMNIFRAME_COLLECT_ONLY: fam.row }) });
     if (c.status === 3) blockedChild = name;
     else if (c.status !== 0) failed = typeof c.status === 'number' ? c.status : 1;
   }

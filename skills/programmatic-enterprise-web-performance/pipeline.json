@@ -20,8 +20,8 @@
   "client": "the client slug (clients/<slug>/ in the Omnikom repo)",
   "host": "the url's hostname without www.",
   "skill": "the skill folder",
-  "data": "the run's data folder; until row R3 the skill folder",
-  "runDir": "{data}/site-checks/{host}",
+  "data": "the run's data folder: without --cwd the skill folder",
+  "runDir": "{data}/site-checks/{host}; when {data} is the skill folder, the CURRENT run of the host in the client data store (scripts/lib-store.mjs)",
   "pewp": "{runDir}/.pewp",
   "work": "{runDir}/work"
  },

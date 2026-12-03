@@ -165,7 +165,7 @@ async function produce(argv, io) {
   const at = argv.indexOf("--cwd");
   if (!key || key.startsWith("--") || (at >= 0 && (!argv[at + 1] || argv[at + 1].startsWith("--")))) throw new Stop(USAGE, 2);
   let vars;
-  try { vars = makeVars({ url: key, client: "", skillDir, data: path.resolve(at >= 0 ? argv[at + 1] : process.cwd()) }); } catch (e) { throw new Stop(e.message + "\n" + USAGE, 2); }
+  try { vars = makeVars({ url: key, client: "", skillDir, data: path.resolve(at >= 0 ? argv[at + 1] : process.cwd()), claim: true }); } catch (e) { throw new Stop(e.message + "\n" + USAGE, 2); }
   const snapshots = vars.runDir + "/snapshots", snap = latestComplete(snapshots);
   if (!snap) throw blocked("there is no snapshot of this site (" + snapshots + ")", "run the snapshot step first");
   const out = vars.work + "/checker/.checks", lines = checklist(skillDir);

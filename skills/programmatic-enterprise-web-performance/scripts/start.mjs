@@ -35,6 +35,8 @@
 //   overhaul: the audit-live, research, refactor and build options above, plus --seed-args "<research-seeds.mjs args>", --sitemap-url <url>
 //             (default <live url>/sitemap.xml), --cc-release <Common Crawl release id> (download early), --ack deploy --release <commit or release id>, --ack builder --site <built folder>
 //   measure: --property sc-domain:example.com --fresh
+//   --new-run          a url or profile run in the client data store starts again in a new dated run (the earlier runs are kept; remembered options and the env file
+//                      come with it). --fresh alone does the same, except for measure and together with --stage. Without either, CURRENT is resumed.
 //   migrate: --gsc-file f --gsc-days N --links-csv f --fetch-sitemap --overrides f --home-ok /a,/b --min-score N --new-origin URL
 //            --gap-ms N --max-urls N --probe-old --exclude re... --snapshot-dir D --no-images --image-scope all|priority
 // Exit: 0 every stage is done (or the run ended at the documented natural pause: built, gated, waiting for launch);
@@ -46,6 +48,7 @@ import crypto from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { locate, load, save, init, SKILL_HOME, olderRunNote } from "./state.mjs";
+import { lockRun } from "./lib-store.mjs";
 import { latestComplete } from "./live-target.mjs";
 import os from "node:os";
 import { loadManifest, validateManifest, runOrder, substitute, evidenceState, stepOutcome, stepKind, describe, globPaths, hasGlob, adoptStep } from "./lib-pipeline.mjs";
@@ -104,17 +107,29 @@ const sha1 = (b) => crypto.createHash("sha1").update(b).digest("hex");
 // ---------------------------------------------------------------- where the run lives
 const dirTarget = (t) => { const d = path.resolve(base, t); fs.mkdirSync(d, { recursive: true }); return d; };
 const sideTarget = (t) => (isUrl(t) ? t : mode === "build" || mode === "research" ? dirTarget(t) : path.resolve(base, t));
+// --new-run, or --fresh alone (no step named, no --stage; measure's own --fresh only passes its cache by): a url or profile run of the client data store starts a new dated run
+const freshNext = A[A.indexOf("--fresh") + 1] || "";
+const bareFresh = flag("--fresh") && !(/^[a-z][a-z0-9,-]*$/.test(freshNext) && !MODES.includes(freshNext));
+const newRun = flag("--new-run") || (bareFresh && mode !== "measure" && !flag("--stage"));
+const locked = (fn) => { try { return fn(); } catch (e) { if (e.name !== "RunLockError") throw e; return die(e.message, 3); } };
+const runOf = (t) => locked(() => locate(sideTarget(t), { cwd, newRun }));
 let loc, locA, locB, runLoc;
 if (mode === "compare") {
-  locA = locate(sideTarget(T1), { cwd }); locB = locate(sideTarget(T2), { cwd });
+  locA = runOf(T1); locB = runOf(T2);
+  if (flag("--new-run") && !locA.run && !locB.run) die("--new-run needs a url or profile run in the client data store (not a codebase target, not --cwd); nothing was run");
   const hostOf = (l) => (l.kind === "url" ? l.host : path.basename(l.root));
   const dir = path.join(cwd, "site-checks", `compare-${hostOf(locA)}-vs-${hostOf(locB)}`);
   fs.mkdirSync(path.join(dir, ".pewp"), { recursive: true });
   if (!fs.existsSync(path.join(dir, ".pewp", ".gitignore"))) fs.writeFileSync(path.join(dir, ".pewp", ".gitignore"), "*\n");
   runLoc = { kind: "repo", target: dir, root: dir, pewp: path.join(dir, ".pewp") }; loc = runLoc;
 } else {
-  loc = locate(sideTarget(T1), { cwd }); runLoc = loc;
+  loc = runOf(T1); runLoc = loc;
+  if (flag("--new-run") && !loc.run) die("--new-run needs a url or profile run in the client data store (not a codebase target, not --cwd); nothing was run");
 }
+// one writer per run of the store: held until this process ends; the stages it starts inherit the hold (lib-store.mjs)
+const holds = [];
+process.on("exit", () => { for (const h of holds) h.release(); });
+for (const l of [loc, locA, locB]) if (l?.run) locked(() => { const h = lockRun(l.root); holds.push(h); Object.assign(process.env, h.env); });
 // overhaul: the run lives with the live site (site-checks/<host>/.pewp); the code stages (checker, fix run) work in the repo
 const repoLoc = mode === "overhaul" ? locate(path.resolve(base, T2), { cwd }) : null;
 if (!val("--cwd") && mode !== "compare") { const note = olderRunNote(loc.target, { home: cwd, shell: process.cwd() }); if (note) console.log(note); }
@@ -124,7 +139,8 @@ const targetArg = mode === "compare" ? null : (isUrl(T1) ? T1 : loc.root);
 const newIsUrl = isUrl(T2);
 const newFolder = mode === "migrate" && T2 && !newIsUrl ? path.resolve(base, T2) : null;
 
-let st = load(runLoc) || init(runLoc, mode);
+let st = load(runLoc);
+if (!st?.mode) { const carried = st; st = init(runLoc, mode); if (carried) st = save(runLoc, { ...st, ...carried }); } // a new run of the store may already hold what the run before it carries over
 // state.mjs ignores only its own files in a repo's .pewp; this script's logs and acknowledgements are run files too.
 try { const gi = path.join(pewp, ".gitignore"); const t = fs.existsSync(gi) ? fs.readFileSync(gi, "utf8") : ""; if (!/^\*$/m.test(t) && !/^start\/$/m.test(t)) fs.writeFileSync(gi, (t && !t.endsWith("\n") ? t + "\n" : t) + "start/\n"); } catch {}
 const reload = () => { st = load(runLoc) || st; return st; };
