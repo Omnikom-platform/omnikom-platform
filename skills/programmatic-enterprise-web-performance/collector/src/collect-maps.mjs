@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { mapsGrid } from './sources-extra.mjs';
 import { writeMapsCaptures } from './collect-to-captures.mjs';
+import { captureOwnProfile } from './business-profile.mjs';
 import { ensureExits, ensureBridge, stopBridge } from './net.mjs';
 
 // Maps-only capture: the local grid through the US exits at the client's viewport. Reads {pewp}/captures/local/grid/requests.json
@@ -17,7 +18,11 @@ const exits = (process.argv[4] || 'us,us2,us3,us4,us5').split(',');
 const chk = await ensureExits(exits);          // fail-closed per lane: base us mandatory, dead lanes dropped, never the real IP
 await ensureBridge();
 let r;
-try { r = await mapsGrid(pewpDir, { exits: chk.live, max }); }
+try {
+  // the client's own Business Profile first, written at once: a missing grid plan or a killed grid never loses it
+  writeMapsCaptures({ at: new Date().toISOString(), data: { mapsProfile: await captureOwnProfile(pewpDir) } }, pewpDir);
+  r = await mapsGrid(pewpDir, { exits: chk.live, max });
+}
 finally { stopBridge(); }
 
 if (r.note && (!r.maps || !r.maps.length)) { console.error('maps BLOCKED:', r.note); process.exit(3); }
