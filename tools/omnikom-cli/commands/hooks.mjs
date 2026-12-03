@@ -3,6 +3,7 @@
 // and url as arguments and, on stdin, one line per pushed ref: "<local ref> <local sha> <remote ref> <remote sha>".
 // `pre-push` decides by the REMOTE ref:
 //   refs/heads/check/**   allowed (create, update or delete): a head pushes its commit there and GitHub runs ci on it;
+//   refs/heads/land/train-STAMP  allowed: the exact name commands/train.mjs writes (lib/trainpid.mjs TRAIN_BRANCH), nothing else under land/;
 //   refs/heads/land-lock  allowed (create and delete): the landing queue of `omnikom land` (commands/land.mjs);
 //   refs/heads/master     only a fast-forward to a commit whose ci run on GitHub had every ci.yml job green (lib/ghrun.mjs, read with gh);
 //                         a delete is refused; no gh answer is a refusal (fail closed);
@@ -18,6 +19,7 @@ import { redact } from '../lib/redact.mjs';
 import { commonDirOf } from '../lib/checkout.mjs';
 import { ciVerdict, jobNamesAt, repoFromUrl } from '../lib/ghrun.mjs';
 import { LOCK_REF } from '../lib/landlock.mjs';
+import { TRAIN_BRANCH } from '../lib/trainpid.mjs';
 
 export const HOOK_MARK = '# omnikom pre-push';
 export const HOOK_TEXT = `#!/bin/sh\n${HOOK_MARK} (DECISIONS 45)\nexec node tools/omnikom-cli/omnikom.mjs hooks pre-push "$@"\n`;
@@ -77,6 +79,7 @@ export async function checkRef(ctx, git, where, [lref, lsha, rref, rsha]) {
   const ref = rref || lref;
   const isDelete = !lsha || ZERO_SHA.test(lsha);
   if (/^refs\/heads\/check\/.+/.test(ref)) return { allowed: true, lines: [`pre-push: ${ref} is a check branch, allowed`] };
+  if (ref.startsWith('refs/heads/') && TRAIN_BRANCH.test(ref.slice(11))) return { allowed: true, lines: [`pre-push: ${ref} is a landing train, allowed`] };   // omnikom train's branch (its own ci run is what land waits for)
   if (ref === LOCK_REF) return { allowed: true, lines: [`pre-push: ${ref} is the land queue, allowed`] };   // omnikom land's lock (create and delete)
   if (ref !== 'refs/heads/master') {
     return { allowed: false, lines: [`pre-push: REFUSED ${ref}: master is reached only through land, and work goes to a check branch; push to refs/heads/check/<department>/<slug> instead`] };
