@@ -84,7 +84,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
     clog('stage2 discover done');
 
     // who actually ranks = the real competitors eating #1-5 (from serp + bing-serp organic), minus the client and the platforms
-    const discovered = on('competitors') ? discoverCompetitors(gpool, clientDomain, competitorsMax) : [];
+    const discovered = discoverCompetitors(gpool, clientDomain, competitorsMax);
     snap.data.discoveredCompetitors = discovered;
 
     // ---------- STAGE 3 — PROFILE COMPETITORS (depends on stage 2) ----------
@@ -98,7 +98,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
     const name = profile.name || (profile.business && profile.business.name) || profile.id;
     const socialList = (profile.social || []).filter(p => !['linkedin', 'facebook'].includes((p.platform || '').toLowerCase()));  // owner 2026-12-01: not logged in → no public data, skip
     const cc = [];                                                     // cross-cutting browser tasks, each pinned to one exit, <= exits.length browsers at once
-    (on('trends') ? (only ? capped(profile.services || []) : (profile.services || []).slice(0, 2)) : []).forEach(svc => cc.push({ k: 'trends', run: (e) => trends(svc, 'US', { egress: e }), ctx: 'trends:' + svc }));
+    (on('trends') ? (only ? capped(profile.services || []) : (profile.services || []).slice(0, 2)) : []).forEach(svc => cc.push({ k: 'trends', run: async (e) => (await trends(svc, 'US', { egress: e })) ?? { service: svc, blocked: 'no region rows read (walled)' }, ctx: 'trends:' + svc }));
     (on('social') ? capped(socialList) : []).forEach(p => cc.push({ k: 'social', run: (e) => social(p, { egress: e }), ctx: 'social:' + (p.platform || '') }));
     (on('reputation') ? ['google', 'bbb', 'yelp'] : []).forEach(site => cc.push({ k: 'reputation', run: (e) => reputation('client', site, name, { egress: e }), ctx: 'rep:' + site }));
     (on('ads') ? ['google-transparency', 'meta-ad-library'] : []).forEach(lib => cc.push({ k: 'ads', run: (e) => ads('client', lib, name, { egress: e }), ctx: 'ads:' + lib }));

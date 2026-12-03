@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FAMILIES } from '../collector/src/families.mjs';
+import { unread } from '../collector/src/reading.mjs';
 
 const a = process.argv.slice(2);
 const pewp = a[0];
@@ -32,6 +33,7 @@ if (only !== null) {
   if (!Object.hasOwn(FAMILIES, only)) usage('not a collector family: ' + (only || '(none named)') + (only === 'ai' ? ' (own steps)' : '') + '; families: ' + Object.keys(FAMILIES).join(', '));
   const rest = a.slice(3);
   if (rest.length && !(rest.length === 2 && rest[0] === '--target' && /^[1-9]\d*$/.test(rest[1]))) usage('usage: capture-collect <pewpDir> --only <family> [--target <whole number above 0>]');
+  if (rest.length && FAMILIES[only].fixed) usage('collect ' + only + ': --target is not honoured here: it always asks ' + FAMILIES[only].fixed + '; run it without --target');
   process.exit(runFamily(FAMILIES[only], rest.length ? +rest[1] : null));
 }
 
@@ -90,16 +92,6 @@ function captureFiles(fam, root) {
   }
   return out;
 }
-// null = the row holds a reading; text = why it does not
-function unread(row) {
-  if (!row) return 'unreadable file';
-  if (row.blocked) return String(row.blocked);
-  if (row.status === 'BLOCKED') return String(row.reason || 'blocked');
-  if (row.robotCheck === true) return 'robot check';
-  if (row.listed === false) return 'no rating read (not listed, or walled)';
-  for (const [k, why] of [['suggestions', 'no suggestions returned'], ['organic', 'an empty results page'], ['regions', 'no region rows']]) if (Array.isArray(row[k]) && !row[k].length) return why;
-  return null;
-}
 function blockedLine(what, unblocks) { console.log('BLOCKED: ' + what.replace(/[\r\n|]+/g, ' ').slice(0, 220) + ' | unblocks: ' + unblocks); return 3; }
 function runFamily(fam, wanted) {
   const home = path.join(skill, 'collector'), root = path.resolve(pewp), again = 'run collect-' + fam.row + ' again';
@@ -114,14 +106,14 @@ function runFamily(fam, wanted) {
   const profile = sizingProfile(root);
   const amount = wanted ?? fam.floor(profile);
   const cap = { seedLimit: 0, mapsMax: 200, ...fam.target(amount) };
-  console.log('collect ' + fam.row + ': asking ' + (amount || 'all') + ' ' + fam.unit + (wanted ? ' (--target)' : ' (contract floor)') + '; lanes ' + fam.lanes.join(', '));
+  console.log('collect ' + fam.row + ': asking ' + (fam.fixed || (amount || 'all') + ' ' + fam.unit + (wanted ? ' (--target)' : ' (contract floor)')) + '; lanes ' + fam.lanes.join(', '));
   if (fam.gap) console.log('NOTE ' + fam.row + ': ' + fam.gap);
   if (fam.row === 'maps') {   // mapsGrid takes requests.json in file order, so a cap can leave planned cities unread: say which
     const reqs = readJson(path.join(root, 'captures', 'local', 'grid', 'requests.json'))?.requests || [];
     const all = new Set(reqs.map((q) => q.city)), read = new Set(reqs.slice(0, cap.mapsMax).map((q) => q.city));
     if (read.size < all.size) console.log('NOTE maps: ' + cap.mapsMax + ' of ' + reqs.length + ' planned captures, in plan order, reach ' + read.size + ' of ' + all.size + ' planned cities');
   }
-  const before = captureFiles(fam, root);
+  const before = captureFiles(fam, root), started = Date.now();
   let failed = 0, blockedChild = null;
   for (const [i, entry] of entries.entries()) {
     const name = fam.entries[i];
@@ -136,11 +128,15 @@ function runFamily(fam, wanted) {
   for (const [f, at] of captureFiles(fam, root)) {
     if (before.get(f) === at) continue;
     const data = readJson(f);
-    for (const row of Array.isArray(data) ? data : [data]) { const w = unread(row); if (w) why.push(w); else read++; }
+    for (const row of Array.isArray(data) ? data : [data]) {
+      const tried = row?.blockedTries?.at(-1);   // this run's try beside an earlier reading: not read now
+      const w = tried?.triedAt >= started ? tried.blocked : unread(row); if (w) why.push(w); else read++;
+    }
   }
   console.log('collect ' + fam.row + ': ' + read + ' read, ' + why.length + ' blocked');
   if (failed) return failed;   // a crashed or timed-out collector is a failure, never dressed as a block
   if (blockedChild) return blockedLine(fam.row + ': ' + blockedChild + ' stopped blocked (its reason is above); ' + read + ' rows read', 'fix the reason above, then ' + again);
   if (!read) return blockedLine(fam.row + ': ' + (why.length ? 'no row read, ' + why.length + ' blocked: ' + [...new Set(why)].join('; ') : 'the collector wrote no row'), 'check the US exits and the log above, then ' + again);
+  if (why.length) console.log('PARTIAL: ' + fam.row + ': ' + read + ' read, ' + why.length + ' blocked or not read: ' + [...new Set(why)].join('; ').replace(/[\r\n|]+/g, ' ').slice(0, 220) + '; ' + again + ' to continue');
   return 0;
 }

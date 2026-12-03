@@ -19,6 +19,7 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gather-filter-'));
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch {} });
 const put = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const copyIf = (from, to, f) => { if (fs.existsSync(path.join(from, f))) put(path.join(to, f), fs.readFileSync(path.join(from, f), 'utf8')); };
 const LANE_FAMILIES = ['ads', 'demand', 'index', 'maps', 'reviews', 'serp', 'social', 'trends'];
 let seq = 0;
 
@@ -33,11 +34,12 @@ function tree() {
   const t = path.join(TMP, 'a' + (seq++));
   put(path.join(t, 'scripts', 'capture-collect.mjs'), fs.readFileSync(path.join(ROOT, 'scripts', 'capture-collect.mjs'), 'utf8'));
   put(path.join(t, 'collector', 'src', 'families.mjs'), fs.readFileSync(path.join(SRC, 'families.mjs'), 'utf8'));
+  copyIf(SRC, path.join(t, 'collector', 'src'), 'reading.mjs');
   for (const e of ['collect-amrit.mjs', 'collect-maps.mjs', 'collect-directories.mjs']) put(path.join(t, 'collector', 'src', e), ENTRY);
   fs.mkdirSync(path.join(t, 'collector', 'node_modules', 'patchright'), { recursive: true });
   put(path.join(t, 'rules', 'citation-sources.json'), JSON.stringify({ US: ['yelp.com'] }));
   const pewp = path.join(t, 'pewp');
-  const biz = { name: 'Fixture Co', domain: 'fixture.test', vocabulary: ['alpha', 'beta', 'gamma'], locations: [{ serviceArea: ['A, CA', 'B, CA', 'C, CA', 'D, CA'] }], existing: { socials: ['https://instagram.com/x', 'https://youtube.com/y'] } };
+  const biz = { name: 'Fixture Co', domain: 'fixture.test', vocabulary: ['alpha', 'beta', 'gamma'], locations: [{ serviceArea: ['A, CA', 'B, CA', 'C, CA', 'D, CA'] }], existing: { socials: ['https://instagram.com/x', 'https://youtube.com/y', 'https://linkedin.com/company/x', 'https://facebook.com/x'] } };
   put(path.join(pewp, 'business.json'), JSON.stringify(biz));
   put(path.join(pewp, 'approved', 'business.json'), JSON.stringify(biz));
   put(path.join(pewp, 'research', 'capture-requests.json'), JSON.stringify({ items: [] }));
@@ -52,7 +54,7 @@ function run(args, { rows = [], exit = 0, before = null } = {}) {
   const out = (r.stdout || '') + (r.stderr || '');
   return { ...w, status: r.status, out, last: (r.stdout || '').trim().split('\n').pop() || '', calls };
 }
-const good = { demand: ['collect-amrit.mjs', 'captures/autocomplete/a.google.json', { suggestions: ['x'] }], maps: ['collect-maps.mjs', 'captures/local/grid/a__b__center.json', { pack: [] }], serp: ['collect-amrit.mjs', 'captures/serp/a.google.json', { organic: [{ url: 'https://x.test' }] }] };
+const good = { demand: ['collect-amrit.mjs', 'captures/autocomplete/a.google.json', { suggestions: ['x'] }], maps: ['collect-maps.mjs', 'captures/local/grid/a__b__center.json', { pack: [{ name: 'Rival' }] }], serp: ['collect-amrit.mjs', 'captures/serp/a.google.json', { organic: [{ url: 'https://x.test' }] }] };
 const rowsFor = (f) => [{ entry: good[f][0], file: good[f][1], row: good[f][2] }];
 
 // ---- collect.mjs in a temp tree: the real DAG (and the real profile / pool / discover / index-tier), every seam a recording stub
@@ -75,10 +77,11 @@ EXP const reputation = async (s, site) => { c('reputation', site); return {}; };
 EXP const ads = async (s, lib) => { c('ads', lib); return {}; };
 EXP const indexCoverage = async () => { c('index'); return { type: 'index' }; };`,
 };
-const PROFILE = { id: 'f', name: 'Fixture Co', domain: 'fixture.test', business: { name: 'Fixture Co' }, services: ['alpha', 'beta', 'gamma'], serviceAreas: [{ city: 'A', state: 'CA', lat: 1, lng: 2 }, { city: 'B', state: 'CA', lat: 1, lng: 3 }], competitors: ['rival.test'], social: [{ platform: 'instagram' }, { platform: 'youtube' }], directories: [] };
+const PROFILE = { id: 'f', name: 'Fixture Co', domain: 'fixture.test', business: { name: 'Fixture Co' }, services: ['alpha', 'beta', 'gamma'], serviceAreas: [{ city: 'A', state: 'CA', lat: 1, lng: 2 }, { city: 'B', state: 'CA', lat: 1, lng: 3 }], competitors: ['rival.test'], social: [{ platform: 'instagram' }, { platform: 'youtube' }], directories: [{ name: 'dir', url: 'https://dir.test/{city}' }] };
 async function collected(opts, env = null) {
   const t = path.join(TMP, 'c' + (seq++), 'src');
   for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'discover.mjs', 'index-tier.mjs']) put(path.join(t, f), fs.readFileSync(path.join(SRC, f), 'utf8'));
+  copyIf(SRC, t, 'reading.mjs');
   for (const [f, text] of Object.entries(STUBS)) put(path.join(t, f), text.replace(/\bEXP /g, 'export '));
   const { collect } = await import(pathToFileURL(path.join(t, 'collect.mjs')).href);
   globalThis.__calls = [];
@@ -113,13 +116,39 @@ const MUTANTS = [
   [13, 'a full step may wait for an on-demand one', 'scripts/lib-pipeline.mjs', 'else if (s.onDemand !== true && ', 'else if (false && '],
   [13, 'a station owes an on-demand step', 'scripts/lib-stations.mjs', ' && !x.onDemand)', ')'],
   [13, 'the board count owes an on-demand step', 'scripts/lib-board.mjs', '.filter((s) => !s.onDemand), N', ', N'],
+  [7, 'the directories lane leaks into every family', 'collector/src/collect.mjs', "on('directories') && ", ''],
+  [9, 'a part read is a plain success', 'scripts/capture-collect.mjs', "if (why.length) console.log('PARTIAL: ", "if (false) console.log('PARTIAL: "],
+  [14, 'a blocked try replaces a good reading', 'collector/src/reading.mjs', 'if (!old || unread(old) || !unread(row))', 'if (true)'],
+  [14, 'the kept reading counts as read now', 'scripts/capture-collect.mjs', 'tried?.triedAt >= started ?', 'false ?'],
+  [14, 'a hand-read directory row is dropped', 'collector/src/reading.mjs', ', ...old.filter((o) => !rows.some((r) => r.directory === o.directory))', ''],
+  [15, 'a walled trends read leaves no row', 'collector/src/collect.mjs', " ?? { service: svc, blocked: 'no region rows read (walled)' }", ''],
+  [15, 'a walled search leaves no row', 'collector/src/collect-to-captures.mjs', "filter(b => b.type === 'serp').forEach", "filter(b => b.type === 'serp' && b.serp).forEach"],
+  [15, 'the gate cannot see a not-read row', 'collector/src/reading.mjs', '? { ...row, blocked: why } : row', '? row : row'],
+  [15, 'the importer reads a blocked search as a result', 'scripts/research-serp-import.mjs', 'if (cap.robotCheck || cap.blocked)', 'if (cap.robotCheck)'],
+  [16, 'an empty maps list is a reading', 'collector/src/reading.mjs', ", ['pack', 'no place read in the results list']", ''],
+  [16, 'the writer saves an empty list as a reading', 'collector/src/collect-to-captures.mjs', "(m.pack || []).length ? null : 'no place read in the results list'", 'null'],
+  [16, 'an old empty pack counts as not in the pack', 'scripts/local-grid.mjs', 'if (!c.pack.length) {', 'if (false) {'],
+  [17, '--target is silently ignored', 'scripts/capture-collect.mjs', 'if (rest.length && FAMILIES[only].fixed)', 'if (false)'],
+  [17, 'a fixed set is announced as a number', 'scripts/capture-collect.mjs', 'asking \' + (fam.fixed || ', 'asking \' + ('],
+  [18, '--adopt reaches an on-demand step without --stage', 'scripts/start.mjs', 'const byName = new Map(SEQ.map(', 'const byName = new Map(ALL.map('],
+  [19, 'a failed evaluate is called a robot check', 'collector/src/sources-extra.mjs', "...(ex ? { robotCheck: true, blocked: 'robot check' } : { blocked: 'page not read' })", "robotCheck: true, blocked: 'robot check'"],
+  [19, 'the page title is not recorded', 'collector/src/collect-to-captures.mjs', 'title: m.title ?? null, ', ''],
+  [20, 'an old file counts as this run', 'scripts/capture-collect.mjs', 'if (before.get(f) === at) continue;', ''],
+  [20, 'a child that stopped blocked is green', 'scripts/capture-collect.mjs', 'if (blockedChild) return blockedLine(', 'if (false) return blockedLine('],
+  [20, 'a not-listed row is a reading', 'collector/src/reading.mjs', "if (row.listed === false) return", 'if (false) return'],
+  [20, 'a BLOCKED directory row is a reading', 'collector/src/reading.mjs', "if (row.status === 'BLOCKED') return", 'if (false) return'],
+  [20, 'an empty results page is a reading', 'collector/src/reading.mjs', "['organic', 'an empty results page'], ", ''],
+  [20, 'linkedin and facebook are sized', 'scripts/capture-collect.mjs', ".filter((u) => !/linkedin|facebook/i.test(u))", ''],
+  [20, 'the social lane is uncapped', 'collector/src/collect.mjs', "(on('social') ? capped(socialList) : [])", "(on('social') ? socialList : [])"],
 ];
 function runMutants() {
   let caught = 0;
-  for (const [n, name, file, from, to] of MUTANTS) {
+  const at = process.argv.indexOf('--only'), list = at > 0 ? MUTANTS.filter((m) => m[1] === process.argv[at + 1]) : MUTANTS;
+  for (const [n, name, file, from, to] of list) {
     const root = path.join(TMP, 'm' + (seq++));
     for (const d of ['collector/src']) for (const f of fs.readdirSync(path.join(SKILL, d))) if (f.endsWith('.mjs')) put(path.join(root, d, f), fs.readFileSync(path.join(SKILL, d, f), 'utf8'));
-    for (const f of ['scripts/capture-collect.mjs', 'scripts/client-board-contract.json', 'pipeline.json', 'scripts/start.mjs', 'scripts/lib-pipeline.mjs', 'scripts/lib-lanes.mjs', 'scripts/lib-engines.mjs', 'scripts/lib-stations.mjs', 'scripts/lib-board.mjs']) put(path.join(root, f), fs.readFileSync(path.join(SKILL, f), 'utf8'));
+    fs.cpSync(path.join(SKILL, 'scripts'), path.join(root, 'scripts'), { recursive: true });
+    put(path.join(root, 'pipeline.json'), fs.readFileSync(path.join(SKILL, 'pipeline.json'), 'utf8'));
     const src = fs.readFileSync(path.join(root, file), 'utf8');
     if (src.split(from).length !== 2) { console.log('FAIL mutant "' + name + '": the patch target is not there exactly once in ' + file); continue; }
     fs.writeFileSync(path.join(root, file), src.replace(from, () => to));
@@ -129,8 +158,8 @@ function runMutants() {
     if (red) caught++;
     console.log((red ? 'PASS' : 'FAIL') + ' mutant "' + name + '" turns case ' + n + (red ? ' red' : ' : NOT RED'));
   }
-  console.log('mutants: ' + caught + '/' + MUTANTS.length + ' red for the named case');
-  process.exitCode = caught === MUTANTS.length ? 0 : 1;
+  console.log('mutants: ' + caught + '/' + list.length + ' red for the named case');
+  process.exitCode = list.length && caught === list.length ? 0 : 1;
 }
 
 function cases() {
@@ -204,9 +233,9 @@ test('6 target-override-unit: --target n reaches the child as the cap of the fam
 });
 
 test('7 stub-lane-isolation: only the family lanes start; every other lane stub records 0 calls', async () => {
-  const all = ['ads', 'autocomplete', 'bing-autocomplete', 'browser:bing-serp', 'browser:serp', 'competitors', 'entities', 'index', 'maps', 'reputation', 'social', 'trends'];
+  const all = ['ads', 'autocomplete', 'bing-autocomplete', 'browser:bing-serp', 'browser:directory', 'browser:serp', 'competitors', 'entities', 'index', 'maps', 'reputation', 'social', 'trends'];
   assert.deepEqual(kinds(await collected({})), all, 'control: the full batch reaches every stub');
-  const want = { maps: ['maps'], demand: ['autocomplete', 'bing-autocomplete', 'browser:serp'], serp: ['browser:serp'], reviews: ['reputation'], trends: ['trends'], social: ['social'], ads: ['ads'], index: ['index'] };
+  const want = { maps: ['maps'], demand: ['autocomplete', 'bing-autocomplete', 'browser:serp'], serp: ['browser:serp'], reviews: ['browser:directory', 'reputation'], trends: ['trends'], social: ['social'], ads: ['ads'], index: ['index'] };
   for (const [f, k] of Object.entries(want)) assert.deepEqual(kinds(await collected({ only: f })), k, f);
   assert.deepEqual(await collected({}, 'maps'), ['maps:21'], 'the adapter selects the lane through OMNIFRAME_COLLECT_ONLY');
   await assert.rejects(() => collected({ only: 'bing' }), /not a collector family: bing/);
@@ -258,6 +287,8 @@ test('9 exit-contract-blocked: a blocked lane exits 3, says why on the last line
   const part = run(['--only', 'social'], { rows: [...blocked, { entry: 'collect-amrit.mjs', file: 'captures/social/youtube-y.json', row: { platform: 'youtube', followers: 4 } }] });
   assert.equal(part.status, 0, part.out);
   assert.match(part.out, /1 read, 1 blocked/);
+  assert.match(part.last, /^PARTIAL: social: 1 read, 1 .*login wall/, part.out);
+  assert.doesNotMatch(run(['--only', 'maps'], { rows: rowsFor('maps') }).out, /PARTIAL/, 'a whole read is not partial');
 });
 // the REAL collector entries with their seams stubbed: what they do on a missing input is theirs, not a stub's
 test('10 missing-input-blocked: with the collector deps installed a missing input exits 3 with the BLOCKED line; usage stays 2', () => {
@@ -328,6 +359,162 @@ test('13 on-demand-is-never-owed: the manifest rules, the stations and the board
   const pewp = path.join(TMP, 'b' + (seq++));
   put(path.join(pewp, 'seo-run.json'), JSON.stringify({ version: 1, steps: [{ id: 'base', state: 'RUN' }, { id: 'lazy', state: 'RUN' }] }));
   assert.equal(stepsRun(pewp, { steps: [base, lazy] }).text, 'steps run: 1 of 1');
+});
+
+// ---- fix 2: one rule per case
+// the real writers and entries, copied from ROOT into a temp tree; stub seams only where a page would be read
+function writers(stubs = {}) {
+  const t = path.join(TMP, 'w' + (seq++)), src = path.join(t, 'src');
+  for (const f of ['reading.mjs', 'collect-to-captures.mjs', 'collect-directories.mjs', 'sources-extra.mjs', 'mapsList.mjs']) copyIf(SRC, src, f);
+  for (const [f, text] of Object.entries(stubs)) put(path.join(src, f), text.replace(/\bEXP /g, 'export '));
+  return { t, src, load: (f) => import(pathToFileURL(path.join(src, f)).href) };
+}
+const AT = Date.parse('2026-12-03T10:00:00Z');
+const mapsRow = (over = {}) => ({ id: 'a__b__center', query: 'a', city: 'b', location: 'b', viewport: { lat: 1, lng: 2, zoom: 14 }, device: 'desktop', language: 'en', point: { id: 'center', lat: 1, lng: 2 }, pack: [{ position: 1, name: 'Rival' }], at: AT, ...over });
+const snapMaps = (...maps) => ({ at: new Date(AT).toISOString(), data: { maps } });
+const GRID = 'captures/local/grid/a__b__center.json';
+
+test('14 a-blocked-try-never-replaces-a-reading: the earlier reading stays, dated, with the try beside it', async () => {
+  const w = writers(), pewp = path.join(w.t, 'pewp'), f = path.join(pewp, GRID);
+  const { writeMapsCaptures } = await w.load('collect-to-captures.mjs');
+  writeMapsCaptures(snapMaps(mapsRow()), pewp);
+  const first = json(f);
+  writeMapsCaptures(snapMaps(mapsRow({ pack: undefined, robotCheck: true, at: AT + 1000 })), pewp);
+  writeMapsCaptures(snapMaps(mapsRow({ pack: [], at: AT + 2000 })), pewp);
+  const kept = json(f);
+  assert.deepEqual([kept.pack, kept.capturedAt, kept.robotCheck, kept.blocked], [first.pack, first.capturedAt, undefined, undefined]);
+  assert.deepEqual(kept.blockedTries?.map((x) => [!!x.blocked, x.capturedAt]), [[true, new Date(AT + 1000).toISOString()], [true, new Date(AT + 2000).toISOString()]]);
+  writeMapsCaptures(snapMaps(mapsRow({ pack: [{ position: 1, name: 'New' }], at: AT + 3000 })), pewp);
+  assert.deepEqual([json(f).pack[0].name, json(f).blockedTries], ['New', undefined], 'a new reading replaces');
+  // citations: one row per directory, a hand-read row of a directory not asked stays
+  const c = writers({ 'sources-extra.mjs': "EXP const directories = async () => [{ directory: 'yelp.com', status: 'BLOCKED', reason: 'walled' }, { directory: 'bbb.org', status: 'BLOCKED', reason: 'walled' }];" });
+  const cp = path.join(c.t, 'pewp'), cf = path.join(cp, 'captures', 'local', 'citations.json');
+  put(cf, JSON.stringify([{ directory: 'yelp.com', status: 'listed', url: 'https://yelp.com/x' }, { directory: 'hand.test', name: 'Fixture Co' }]));
+  const r = spawnSync(process.execPath, [path.join(c.src, 'collect-directories.mjs'), cp, 'Fixture Co', 'A', '["yelp.com","bbb.org"]'], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(r.status, 0, r.stderr);
+  const rows = Object.fromEntries(json(cf).map((x) => [x.directory, x]));
+  assert.deepEqual([rows['yelp.com'].status, rows['yelp.com'].blockedTries?.[0].blocked], ['listed', 'walled']);
+  assert.deepEqual([rows['bbb.org'].status, rows['bbb.org'].blocked], ['BLOCKED', 'walled'], 'the gate counts blocked, not the upper-case status');
+  assert.equal(rows['hand.test']?.name, 'Fixture Co');
+  // ... and the adapter calls such a run blocked or partial, never read
+  const kids = (...maps) => (w) => {
+    for (const e of ['collect-maps.mjs', 'collect-to-captures.mjs']) copyIf(SRC, path.join(w.t, 'collector', 'src'), e);
+    put(path.join(w.t, 'collector', 'src', 'sources-extra.mjs'), 'export const mapsGrid = async () => (' + JSON.stringify({ maps }) + ');');
+    put(path.join(w.t, 'collector', 'src', 'net.mjs'), 'export const ensureExits = async (e) => ({ live: e, dead: [] }); export const ensureBridge = async () => {}; export const stopBridge = () => {};');
+    put(path.join(w.pewp, GRID), JSON.stringify(first));
+  };
+  const walled = mapsRow({ pack: undefined, robotCheck: true, at: AT + 1000 });
+  const all = run(['--only', 'maps'], { before: kids(walled) });
+  assert.equal(all.status, 3, all.out);
+  assert.match(all.last, /^BLOCKED: .*robot check.* \| unblocks: /, all.out);
+  assert.deepEqual(json(path.join(all.pewp, GRID)).pack, first.pack);
+  const some = run(['--only', 'maps'], { before: kids(walled, mapsRow({ id: 'c__d__center' })) });
+  assert.equal(some.status, 0, some.out);
+  assert.match(some.last, /^PARTIAL: maps: 1 read, 1 .*robot check/, some.out);
+});
+
+test('15 the-gate-sees-lost-and-blocked-rows: a walled read leaves a row that says blocked', async () => {
+  await collected({ only: 'trends' });
+  const lost = globalThis.__snap.data.trends;
+  assert.deepEqual(lost.map((x) => [x.service, !!x.blocked]).sort(), [['alpha', true], ['beta', true], ['gamma', true]]);
+  const w = writers(), pewp = path.join(w.t, 'pewp');
+  const m = await w.load('collect-to-captures.mjs');
+  m.writeTrendsCaptures({ at: new Date(AT).toISOString(), data: { trends: [{ service: 'alpha', blocked: 'no region rows read' }] } }, pewp);
+  const serp = { at: new Date(AT).toISOString(), profile: { serviceAreas: [{ city: 'A', state: 'CA' }] }, data: { browser: [{ type: 'serp', query: 'alpha A', result: 'BLOCK', at: AT }] } };
+  m.writeSerpCaptures(serp, pewp);
+  m.writeMapsCaptures(snapMaps(mapsRow({ pack: undefined, robotCheck: true })), pewp);
+  m.writeAutocompleteCaptures({ at: new Date(AT).toISOString(), seeds: [], profile: { serviceAreas: [{ city: 'A', state: 'CA' }] }, data: { autocomplete: [{ seed: 'alpha A CA', suggestions: [] }] } }, pewp);
+  assert.equal(json(path.join(pewp, 'captures', 'trends', 'alpha.json')).blocked, 'no region rows read');
+  assert.match(json(path.join(pewp, 'captures', 'serp', 'alpha-a.google.json')).blocked, /BLOCK/);
+  const { blockedCount } = await import(pathToFileURL(path.join(SKILL, 'scripts', 'gather-gate.mjs')).href);
+  assert.equal(blockedCount(pewp, ['captures/trends/', 'captures/serp/', 'captures/local/grid/', 'captures/autocomplete/']), 4);
+  const imp = path.join(TMP, 'i' + (seq++));
+  put(path.join(imp, 'site-checks', 'fixture.test', '.pewp', 'business.json'), JSON.stringify({ name: 'Fixture Co', domain: 'fixture.test', market: { country: 'US', language: 'en' } }));
+  fs.cpSync(path.join(pewp, 'captures', 'serp'), path.join(imp, 'in'), { recursive: true });
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'research-serp-import.mjs'), 'https://fixture.test', '--dir', path.join(imp, 'in'), '--cwd', imp], { encoding: 'utf8', timeout: 30000 });
+  assert.match((r.stdout || '') + (r.stderr || ''), /1 blocked|"blocked": ?1/, r.stdout + r.stderr);
+});
+
+test('16 an-empty-pack-is-not-a-reading: not read, never "not in the pack"', async () => {
+  const w = writers(), pewp = path.join(w.t, 'pewp');
+  const { writeMapsCaptures } = await w.load('collect-to-captures.mjs');
+  writeMapsCaptures(snapMaps(mapsRow({ pack: [] })), pewp);
+  assert.ok(json(path.join(pewp, GRID)).blocked, 'the writer');
+  assert.equal(json(path.join(pewp, GRID)).pack, undefined, 'the writer: the not-read form carries no list at all');
+  const { importGrid } = await import(pathToFileURL(path.join(ROOT, 'scripts', 'local-grid.mjs')).href);
+  const old = { _file: 'old.json', query: 'a', city: 'b', point: { id: 'center', lat: 1, lng: 2 }, method: 'maps-viewport', viewport: { lat: 1, lng: 2, zoom: 14 }, device: 'desktop', language: 'en', capturedAt: '2026-12-03T10:00:00Z', pack: [] };
+  const g = importGrid([old, { ...json(path.join(pewp, GRID)), _file: 'new.json' }], { name: 'Fixture Co' });
+  assert.equal(g.points.length, 0);
+  assert.deepEqual(g.rejected.map((x) => [x.file, /^not read: /.test(x.reason)]), [['old.json', true], ['new.json', true]]);
+  const r = run(['--only', 'maps'], { rows: [{ entry: 'collect-maps.mjs', file: GRID, row: { pack: [] } }] });
+  assert.equal(r.status, 3, r.out);
+});
+
+test('17 target-not-honoured-is-refused: reviews, ads and index say so and never claim a number', () => {
+  for (const f of ['reviews', 'ads', 'index']) {
+    const r = run(['--only', f, '--target', '1']);
+    assert.equal(r.status, 2, f + ': ' + r.out);
+    assert.match(r.out, new RegExp(f + ': --target is not honoured'));
+    assert.equal(r.calls.length, 0, f);
+    const plain = run(['--only', f]);
+    assert.ok(plain.calls.length, f + ': ' + plain.out);
+    assert.match(plain.out, new RegExp('collect ' + f + ': asking every '), plain.out);
+    assert.doesNotMatch(plain.out, /asking \d/, plain.out);
+  }
+});
+
+test('18 adopt-and-fresh-need-stage: an on-demand step named without --stage is refused', () => {
+  const a = audit();
+  for (const flagName of ['--adopt', '--fresh']) for (const go of [['--go', '--yes'], []]) {
+    const r = a.go([...go, flagName, 'collect-maps']);
+    assert.equal(r.status, 2, flagName + ' ' + go + ': ' + r.out);
+    assert.match(r.out, /collect-maps: an on-demand step takes --adopt or --fresh only with --stage/);
+    assert.deepEqual(r.calls, []);
+  }
+  assert.equal(a.go(['--go', '--yes']).status, 0);
+  const named = a.go(['--go', '--stage', 'collect-maps', '--fresh', 'collect-maps']);
+  assert.equal(named.status, 0, named.out);
+});
+
+test('19 a-blocked-maps-row-says-what-was-on-the-page: title and extractError; a failed evaluate is no robot check', async () => {
+  const w = writers({ 'read.mjs': 'EXP const readPage = async () => globalThis.__page;', 'us-browser-reader.mjs': 'EXP const read = async () => null;' });
+  const { mapsGrid } = await w.load('sources-extra.mjs');
+  const { writeMapsCaptures } = await w.load('collect-to-captures.mjs');
+  const pewp = path.join(w.t, 'pewp');
+  put(path.join(pewp, 'captures', 'local', 'grid', 'requests.json'), JSON.stringify({ requests: [{ id: 'a__b__center', query: 'a', city: 'b', mapsUrl: 'https://maps.test', point: { id: 'center', lat: 1, lng: 2 } }] }));
+  const real = globalThis.setTimeout;
+  const read = async (page) => {
+    globalThis.__page = page;
+    globalThis.setTimeout = (fn) => real(fn, 0);   // the lane's pacing
+    try { fs.rmSync(path.join(pewp, GRID), { force: true }); writeMapsCaptures({ at: new Date(AT).toISOString(), data: { maps: (await mapsGrid(pewp)).maps } }, pewp); }
+    finally { globalThis.setTimeout = real; }
+    const x = json(path.join(pewp, GRID));
+    return [x.robotCheck, x.blocked, x.title, x.extractError];
+  };
+  assert.deepEqual(await read({ extracted: null, title: 'Maps', extractError: 'context destroyed' }), [undefined, 'page not read', 'Maps', 'context destroyed']);
+  assert.deepEqual(await read({ extracted: { robot: true }, title: 'Sorry' }), [true, 'robot check', 'Sorry', null]);
+  assert.deepEqual(await read({ extracted: { cards: [], note: 'no-feed' }, title: 'Odd page' }), [undefined, 'no place read in the results list', 'Odd page', null]);
+});
+
+test('20 the-adapter-guards: each one measured', async () => {
+  const old = run(['--only', 'maps'], { before: (w) => put(path.join(w.pewp, GRID), JSON.stringify({ pack: [{ name: 'Rival' }] })) });
+  assert.equal(old.status, 3, 'a file this run did not write is not its reading: ' + old.out);
+  assert.match(old.last, /wrote no row/);
+  const stopped = run(['--only', 'maps'], { exit: 3, rows: rowsFor('maps') });
+  assert.equal(stopped.status, 3, 'a child that stopped blocked is not green: ' + stopped.out);
+  assert.match(stopped.last, /stopped blocked/);
+  for (const [family, entry, file, row, why] of [
+    ['reviews', 'collect-amrit.mjs', 'captures/reputation/client-google.json', { listed: false }, /no rating read/],
+    ['reviews', 'collect-directories.mjs', 'captures/local/citations.json', [{ status: 'BLOCKED', reason: 'walled exit' }], /walled exit/],
+    ['serp', 'collect-amrit.mjs', 'captures/serp/a.google.json', { organic: [] }, /an empty results page/],
+  ]) {
+    const r = run(['--only', family], { rows: [{ entry, file, row }] });
+    assert.equal(r.status, 3, family + ': ' + r.out);
+    assert.match(r.last, why);
+  }
+  const s = run(['--only', 'social']);
+  assert.equal(s.calls[0]?.argv[2], '2', 'linkedin and facebook are never sized: ' + s.out);
+  assert.equal((await collected({ only: 'social', seedLimit: 1 })).length, 1, 'the social cap');
 });
 }
 

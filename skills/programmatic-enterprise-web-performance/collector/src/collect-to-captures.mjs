@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-function wj(p, o) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(o, null, 1)); }
+import { writeReading as wj } from './reading.mjs';
 
 // Autocomplete: snapshot.data.autocomplete[] -> captures/autocomplete/<id>.google.json in the importer's shape.
 export function writeAutocompleteCaptures(snapshot, pewpDir) {
@@ -47,7 +47,8 @@ export function footerLocation(footer, requestedCity) {
 export function writeSerpCaptures(snapshot, pewpDir) {
   const dir = path.join(pewpDir, 'captures', 'serp');
   const written = [];
-  (snapshot.data.browser || []).filter(b => b.type === 'serp' && b.serp).forEach(b => {
+  (snapshot.data.browser || []).filter(b => b.type === 'serp').forEach(b => {
+    const serp = b.serp || {};   // a walled search still leaves its row: a lost row is invisible to the gate
     const area = snapshot.profile.serviceAreas.find(c => (b.query || '').includes(c.city)) || snapshot.profile.serviceAreas[0];
     const id = (b.query || '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 48);
     const cap = {
@@ -55,10 +56,11 @@ export function writeSerpCaptures(snapshot, pewpDir) {
       capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(),
       browser: 'omnikom antidetect collector (US exit)', device: b.device || 'desktop',
       language: (snapshot.profile.locale || 'en-US').slice(0, 2),
-      location: (() => { const L = footerLocation(b.serp.footer, area.city + ', ' + area.state); return { requested: area.city + ', ' + area.state, footer: b.serp.footer || '', method: 'uule=' + (b.canonical || '') + ' via US exit', honored: L.honored, servedFrom: L.servedFrom }; })(),
-      organic: b.serp.organic || [], localPack: [], paa: b.serp.paa || [],
-      aiOverview: b.serp.aiOverview || { present: false }, features: [], relatedSearches: b.serp.relatedSearches || [], robotCheck: false,
-      notes: footerLocation(b.serp.footer, area.city + ', ' + area.state).note,
+      location: (() => { const L = footerLocation(serp.footer, area.city + ', ' + area.state); return { requested: area.city + ', ' + area.state, footer: serp.footer || '', method: 'uule=' + (b.canonical || '') + ' via US exit', honored: L.honored, servedFrom: L.servedFrom }; })(),
+      organic: serp.organic || [], localPack: [], paa: serp.paa || [],
+      aiOverview: serp.aiOverview || { present: false }, features: [], relatedSearches: serp.relatedSearches || [], robotCheck: false,
+      ...(b.serp ? {} : { blocked: 'results page not read: ' + (b.result || 'no answer') }),
+      notes: footerLocation(serp.footer, area.city + ', ' + area.state).note,
     };
     const f = path.join(dir, id + '.google.json'); wj(f, cap); written.push(f);
   });
@@ -99,6 +101,7 @@ export function writeTrendsCaptures(snapshot, pewpDir) {
       client: t.client || {},
     };
     if (t.metros != null) cap.metros = t.metros;
+    if (t.blocked) cap.blocked = t.blocked;
     const f = path.join(dir, id + '.json'); wj(f, cap); written.push(f);
   });
   return { dir, count: written.length, files: written };
@@ -162,8 +165,9 @@ export function writeMapsCaptures(snapshot, pewpDir) {
   const written = [];
   (snapshot.data.maps || []).forEach((m) => {
     const at = new Date(m.at || Date.parse(snapshot.at)).toISOString();
-    const cap = m.robotCheck
-      ? { id: m.id, query: m.query, city: m.city, robotCheck: true, capturedAt: at }
+    const why = m.blocked || (m.robotCheck ? 'robot check' : (m.pack || []).length ? null : 'no place read in the results list');   // an empty list is not "not in the pack"
+    const cap = why
+      ? { id: m.id, query: m.query, city: m.city, ...(m.robotCheck ? { robotCheck: true } : {}), blocked: why, title: m.title ?? null, extractError: m.extractError ?? null, capturedAt: at }
       : { id: m.id, query: m.query, city: m.city, location: m.location, method: 'maps-viewport',
           viewport: m.viewport, device: m.device, language: m.language || 'en', point: m.point,
           capturedAt: at, capturedIn: 'omnikom antidetect collector (US exit)',

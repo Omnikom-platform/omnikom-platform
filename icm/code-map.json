@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1210,
+    "sources": 1211,
     "unowned": 0
   },
   "files": [
@@ -299,6 +299,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/profile.mjs","owner":"seo-and-audits","exports":["SAMPLE","STATE_FULL","deriveSeeds","stateFull","validateProfile"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/profiles.mjs","owner":"seo-and-audits","exports":["getProfile","list","retire"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/read.mjs","owner":"seo-and-audits","exports":["readPage"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/src/reading.mjs","owner":"seo-and-audits","exports":["unread","writeReading","writeReadings"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/selftest.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/snapshot.mjs","owner":"seo-and-audits","exports":["listSnapshots","writeSnapshot"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.mjs","owner":"seo-and-audits","exports":["startBridge"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.test.mjs"],"feature":""},

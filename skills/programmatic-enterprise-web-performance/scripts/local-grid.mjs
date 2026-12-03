@@ -98,6 +98,7 @@ export function importGrid(caps, { plan = null, name = null, domain = null, alia
   const allCities = cities.length ? cities : (plan?.planned || []).map((p) => p.city);
   for (const c of caps) {
     if (c.robotCheck) { rejected.push({ file: c._file, reason: "robot check: the capture run stopped here and must not be continued automatically" }); continue; }
+    if (c.blocked) { rejected.push({ file: c._file, query: c.query || null, reason: `not read: ${c.blocked}` }); continue; }
     const miss = [];
     if (!c.query) miss.push("query"); if (!c.city) miss.push("city"); if (!c.device) miss.push("device"); if (!c.language) miss.push("language"); if (!c.capturedAt) miss.push("capturedAt");
     if (!c.point || !Number.isFinite(c.point.lat) || !Number.isFinite(c.point.lng) || !c.point.id) miss.push("point{id,lat,lng}");
@@ -108,6 +109,7 @@ export function importGrid(caps, { plan = null, name = null, domain = null, alia
     if (maps && !(Number.isFinite(c.viewport?.lat) && Number.isFinite(c.viewport?.lng) && Number.isInteger(c.viewport?.zoom))) { rejected.push({ file: c._file, query: c.query, reason: "missing viewport{lat,lng,zoom}: numbers read back from the page's address, the zoom a whole number" }); continue; }
     if (maps && c.device !== "mobile" && c.device !== "desktop") { rejected.push({ file: c._file, query: c.query, reason: "device must be mobile or desktop, as captured (ranking rules R-001 and R-002)" }); continue; }
     if (!maps && c.device !== "mobile") { rejected.push({ file: c._file, query: c.query, reason: "the grid is measured on mobile only" }); continue; }
+    if (!c.pack.length) { rejected.push({ file: c._file, query: c.query, reason: "not read: an empty results list is never counted as not in the pack" }); continue; }
     const bad = c.pack.findIndex((p) => Object.hasOwn(p, "sponsored") && typeof p.sponsored !== "boolean");
     if (bad >= 0) { rejected.push({ file: c._file, query: c.query, reason: `pack[${bad}].sponsored must be true or false, or left out` }); continue; }
     const ads = c.pack.filter((p) => p.sponsored === true).length;   // a row the page marks as sponsored is an ad, not a ranking (both forms)

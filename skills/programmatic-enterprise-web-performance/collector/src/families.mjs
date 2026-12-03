@@ -9,6 +9,7 @@
 //   entries  the collector entry files the adapter runs, in order
 //   captures where its rows land under {pewp}
 //   unit     what --target <n> counts
+//   fixed    set where no cap reaches the seams: --target is refused and this is what the run asks
 //   floor(p) the amount the contract floor asks for, p = { services, cities, social } (lists); 0 = no cap
 //   target(n) that amount as the child's cap argument (seedLimit or mapsMax)
 //   gap      what these seams cannot reach of the row's floor (printed by the adapter, never hidden)
@@ -31,6 +32,7 @@ export const FAMILIES = {
     target: (n) => ({ mapsMax: n || 200 }) },
   reviews: { row: 'reviews', seams: ['reputation (google, bbb, yelp)', 'directories (citations)'], lanes: ['reputation', 'directories'], entries: [AMRIT, 'collect-directories.mjs'],
     captures: ['captures/reputation', 'captures/local/citations.json'], unit: 'rated subjects',
+    fixed: 'every review site for the client and every directory in rules/citation-sources.json',
     floor: () => 6, target: seedCap, gap: 'the floor is 6 subjects (client and top 5 competitors); the reputation seam reads the client only, so competitor ratings are NOT collected' },
   trends: { row: 'trends', seams: ['trends'], lanes: ['trends'], entries: [AMRIT],
     captures: ['captures/trends'], unit: 'services',
@@ -40,8 +42,10 @@ export const FAMILIES = {
     floor: (p) => count(p.social), target: seedCap },
   ads: { row: 'ads', seams: ['ads (google transparency, meta ad library)'], lanes: ['ads'], entries: [AMRIT],
     captures: ['captures/ads'], unit: 'advertisers',
+    fixed: 'every ad library for the client',
     floor: () => 6, target: seedCap, gap: 'the floor is the client and the top 5 competitors; the ads seam reads the client only, so competitor ads are NOT collected' },
   index: { row: 'index', seams: ['indexCoverage (sitemap + Bing site:)'], lanes: ['index'], entries: [AMRIT],
     captures: ['captures/index'], unit: 'engines with a site: count',
+    fixed: 'every index count of the client domain',
     floor: () => 2, target: seedCap, gap: 'the seam reads the Bing site: count and the sitemap; a Google site: count and the per-service checks are NOT collected' },
 };
