@@ -22,8 +22,8 @@
 // every named audit's score (audits: { id: score }), so the Lighthouse accessibility audits (axe-core) back the A11 rules (VTV-PROOF).
 // Writes <pewp>/psi/<date>.json = { generatedAt, pages: [{ url, strategy, performance, lcpMs, cls, tbtMs, fcpMs, speedIndexMs, fetchedAt, cacheFile, medianOf, runsAsked, runs: [{ run, performance, ..., fetchedAt, cacheFile }] }], failures: [{ url, strategy, run, error }] }
 // and prints one line per page: "psi <strategy> <url>: performance N, LCP N ms" (with --runs: one line per run, then "psi <strategy> <url>: median of N: performance N, LCP N ms").
-// Exit: 0 written (a page that failed is listed under `failures`), 1 every page failed or Google answered 429 (the run stops at the first 429;
-// what was measured before it is still written), 2 usage, 3 no key.
+// Exit: 0 written (a page that failed is listed under `failures`), 1 every page failed, 2 usage, 3 no key or Google answered 429 (BLOCKED, like crux.mjs; the run stops at the first 429;
+// what was measured before it is still written).
 // The live Google endpoint is UNPROVEN here: the answer's shape is the documented v5 shape and is tested against a local fake server only.
 import fs from "node:fs";
 import path from "node:path";
@@ -119,7 +119,7 @@ export async function run(a) {
   const pages = [], failures = [];
   const pairs = urls.flatMap((url) => strategies.map((strategy) => ({ url, strategy })));
   const got = new Map(), lastAt = new Map(); // pair -> its runs that worked; pair -> when its last request was made
-  let nextAt = 0, stopped = null;
+  let nextAt = 0, stopped = null, stop429 = false;
   outer: for (let run = 1; run <= runs; run++) {
     for (const { url, strategy } of pairs) {
       const pk = `${strategy} ${url}`;
@@ -145,7 +145,7 @@ export async function run(a) {
         got.set(pk, [...(got.get(pk) || []), one]);
         console.log(runs === 1 ? `psi ${strategy} ${url}: performance ${row.performance}, LCP ${row.lcpMs} ms` : `psi ${strategy} ${url}: run ${run} of ${runs}: performance ${row.performance}, LCP ${row.lcpMs} ms`);
       } catch (e) {
-        if (e instanceof Stop429) { stopped = `${e.message}: stopped at ${strategy} ${url}; the pages after it were not asked. Try again later, or check the key's quota in Google Cloud.`; break outer; }
+        if (e instanceof Stop429) { stop429 = true; stopped = `${e.message}: stopped at ${strategy} ${url}; the pages after it were not asked. Try again later, or check the key's quota in Google Cloud.`; break outer; }
         if (e instanceof KeyLeak) { stopped = e.message; break outer; }
         const why = e.name === "TimeoutError" || e.name === "AbortError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : scrub(e.cause?.code || e.message || e).slice(0, 300);
         failures.push({ url, strategy, run, error: scrub(why) });
@@ -171,7 +171,7 @@ export async function run(a) {
   if (pages.length) W(outFile, { generatedAt: iso(), pages, failures });
   const lines = [];
   if (pages.length) lines.push(`wrote ${pages.length} page result(s) to ${outFile}${failures.length ? ` (${failures.length} failed, listed under "failures")` : ""}`);
-  if (stopped) { console.error(`STOPPED: ${stopped}`); process.exitCode = 1; }
+  if (stopped) { console.error(`STOPPED: ${stopped}`); process.exitCode = stop429 ? 3 : 1; }
   else if (!pages.length) { lines.push(`every page failed (${failures.length}): nothing was written`); process.exitCode = 1; }
   return lines.join("\n");
 }

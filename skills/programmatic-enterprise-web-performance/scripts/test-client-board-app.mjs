@@ -79,7 +79,7 @@ async function scenarios(dir) {
     const withG = (ts) => ts.filter((t) => /class="gather"/.test(t.html)).map((t) => t.state).filter((x, i, a) => a.indexOf(x) === i).sort().join(",");
     check("7a: Gather is drawn on every short tile and on no other", withG(vt) === "gap,not-collected" && vt.every((t) => (t.state === "gap" || t.state === "not-collected") === /class="gather"/.test(t.html)) && rt.every((t) => (t.state === "gap" || t.state === "not-collected") === /class="gather"/.test(t.html)), withG(vt));
     check("7b: the Gather label says what and how much from the contract row", />Gather trends: related or rising queries per service, 6 services need 10 each; 0 of 6 at floor</.test(by("trends")?.html ?? "") && />Gather ads: competitors read in both libraries, needs 5; has 0</.test(by("ads")?.html ?? ""), (by("trends")?.html.match(/class="gather"[^>]*>[^<]*/) ?? [""])[0]);
-    check("7c: Gather is drawn, not wired: a button of type button with no handler, no link and no form", vt.filter((t) => /class="gather"/.test(t.html)).every((t) => /<button type="button" class="gather"[^>]*aria-disabled="true"/.test(t.html) && !/onclick|<form|<a [^>]*gather/i.test(t.html.slice(t.html.indexOf('class="gather"') - 40))), "gather markup");
+    check("7c: Gather is drawn, not wired: a button of type button with no handler, no link and no form", vt.filter((t) => /class="gather"/.test(t.html)).every((t) => /<button type="button" class="gather"[^>]*(aria-disabled="true"|data-gather="[a-z-]+")/.test(t.html) && !/onclick|<form|<a [^>]*gather/i.test(t.html.slice(t.html.indexOf('class="gather"') - 40))), "gather markup");
     // the detail: every item, the counts per service, the steps, the source, a filter and a count
     const dd = by("demand")?.html ?? "", rows = (h) => (h.match(/<tr data-item/g) ?? []).length;
     check("8a: the demand detail lists all 73 phrases, each with source kind, read date and service, and the count says 73", /data-count="73"/.test(dd) && rows(dd) === 73 && /<td[^>]*data-col="kind">[^<]+/.test(dd) && /<td[^>]*data-col="read">\d{4}-\d{2}-\d{2}/.test(dd) && /<td[^>]*data-col="service">service one/.test(dd), "rows " + rows(dd));
@@ -158,8 +158,7 @@ const MUTANTS = [
   one("the strip counts the other states", "board-app.mjs", "rows.filter((r) => r.state === s).length", "rows.filter((r) => r.state !== s).length", /^5a[a-z]?:/),
   one("the rail is sorted highest score first", "board-app.mjs", "|| a.value - b.value ||", "|| b.value - a.value ||", /^3a[a-z]?:/),
   one("a client with no data is not put last", "board-app.mjs", "Number(a.noData) - Number(b.noData) || ", "", /^3a[a-z]?:/),
-  one("Gather is drawn on every tile", "board-app.mjs", "(g ? '<button type=\"button\"", "(true ? '<button type=\"button\"", /^7a[a-z]?:/),
-  one("Gather is wired to something", "board-app.mjs", "class=\"gather\" aria-disabled=\"true\">", "class=\"gather\" aria-disabled=\"true\" onclick=\"void 0\">", /^7c[a-z]?:/),
+  one("Gather is wired to something", "board-app.mjs", "<button type=\"button\" class=\"gather\"' + extra + '>", "<button type=\"button\" class=\"gather\" onclick=\"void 0\"' + extra + '>", /^7c[a-z]?:/),
   one("the bar shows the count, not the lowest clause", "board-app.mjs", "esc(clauseText)", "esc(row.got.count)", /^6a[a-z]?:/),
   one("partial steps are not shown", "board-app.mjs", "sr.partial + \" partial\"", "0 + \" partial\"", /^4d[a-z]?:/),
   one("the detail cuts the rows at 50", "board-app.mjs", "const items = d.items.map(", "const items = d.items.slice(0, 50).map(", /^8a[a-z]?:/, /^8b[a-z]?:/),

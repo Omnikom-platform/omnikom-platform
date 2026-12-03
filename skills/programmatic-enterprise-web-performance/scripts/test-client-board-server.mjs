@@ -105,7 +105,7 @@ const MUTANTS = [
   one("a fallback is not reported", "board-server.mjs", "usedFallback = true;", "usedFallback = false;", /^7a[a-z]?:/),
   one("a port asked for falls back silently", "board-server.mjs", "if (port !== undefined || e.code !== \"EADDRINUSE\") throw e;", "if (e.code !== \"EADDRINUSE\") throw e;", /^7c[a-z]?:/),
   one("the default port is 80", "board-server.mjs", "DEFAULT_PORT = 4717", "DEFAULT_PORT = 80", /^2[a-z]?:/),
-  one("a page is cached", "board-server.mjs", "const html = renderApp({ skillDir, clientsDir, host: hostName, query: Object.fromEntries(u.searchParams) });", "globalThis.__bc ??= {}; const html = (globalThis.__bc[req.url] ??= renderApp({ skillDir, clientsDir, host: hostName, query: Object.fromEntries(u.searchParams) }));", /^6a[a-z]?:/),
+  one("a page is cached", "board-server.mjs", "const html = renderApp({ skillDir, clientsDir, host: hostName, query: Object.fromEntries(u.searchParams), token });", "globalThis.__bc ??= {}; const html = (globalThis.__bc[req.url] ??= renderApp({ skillDir, clientsDir, host: hostName, query: Object.fromEntries(u.searchParams), token }));", /^6a[a-z]?:/),
 ];
 
 if (isMain(import.meta.url)) {
