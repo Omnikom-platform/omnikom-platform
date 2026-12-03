@@ -23,9 +23,10 @@ export const scrubber = (secrets) => (s) => {
 export function client({ fetch: fetchFn, secrets = [], timeoutMs = 30000 }) {
   const scrub = scrubber(secrets), calls = [];
   async function request(what, url, init = {}) {
-    let res, text = "", json = null, error = null;
+    let res, text = "", json = null, error = null, date = null;
     try {
       res = await fetchFn(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      date = res.headers?.get?.("date") ?? null;   // the response's Date header (GSC read-back freshness uses Google's clock); null when the fake or the host sends none
       text = await res.text();
       try { json = text ? JSON.parse(text) : null; } catch { json = null; }
     } catch (e) {
@@ -33,7 +34,7 @@ export function client({ fetch: fetchFn, secrets = [], timeoutMs = 30000 }) {
     }
     const status = res ? res.status : 0;
     calls.push({ what, status });
-    return { status, json, text: scrub(text).slice(0, 300), error, ok: status >= 200 && status < 300 };
+    return { status, json, text: scrub(text).slice(0, 300), error, ok: status >= 200 && status < 300, date };
   }
   return { request, calls, scrub };
 }

@@ -72,13 +72,17 @@ export async function collectSearchConsole({ fetch, keys, workspaceId, day, doma
 }
 
 // C16: tell Google the sitemap changed (after every live publish). Not a row: { ok, status, calls } or { ok: false, blocked }. 204 and 200 are success.
-export async function submitSitemap({ fetch, keys, domain, sitemapUrl, timeoutMs = 30000 }) {
+// `token` (optional): an access token the caller minted already (gsc-sitemap.mjs mints one and reads back with it); then no second token request is made.
+export async function submitSitemap({ fetch, keys, domain, sitemapUrl, token, timeoutMs = 30000 }) {
   if (!domain || !isHttpUrl(sitemapUrl)) throw new TypeError("submitSitemap needs a domain and a sitemapUrl that is an http(s) address");
-  if (!keys?.[KEY_NAME]) return { ok: false, blocked: { reason: NOT_CONNECTED[0], unblock: NOT_CONNECTED[1] }, calls: [] };
+  if (!token && !keys?.[KEY_NAME]) return { ok: false, blocked: { reason: NOT_CONNECTED[0], unblock: NOT_CONNECTED[1] }, calls: [] };
   const secrets = [], c = client({ fetch, secrets, timeoutMs });
-  const m = await mintToken(c, secrets, keys[KEY_NAME], SCOPE_WRITE); if (!m.token) { const [reason, unblock] = keyRefused(m.why); return { ok: false, blocked: { reason, unblock }, calls: c.calls }; }
+  const m = token ? { token } : await mintToken(c, secrets, keys[KEY_NAME], SCOPE_WRITE); if (!m.token) { const [reason, unblock] = keyRefused(m.why); return { ok: false, blocked: { reason, unblock }, calls: c.calls }; }
   const r = await c.request("sitemap-submit", `${GSC}/sites/${encodeURIComponent(`sc-domain:${domain}`)}/sitemaps/${encodeURIComponent(sitemapUrl)}`, { method: "PUT", headers: { authorization: `Bearer ${m.token}` } });
-  if (r.ok) return { ok: true, status: r.status, calls: c.calls };
+  if (r.ok) return { ok: true, status: r.status, date: r.date, calls: c.calls };
   const [reason, unblock] = refusal(r.status, r.error);
-  return { ok: false, status: r.status, blocked: { reason, unblock }, calls: c.calls };
+  return { ok: false, status: r.status, date: r.date, blocked: { reason, unblock }, calls: c.calls };
 }
+
+// For tools/audit/metrics/gsc-sitemap.mjs: the one token code, the one GSC base and the refusal texts, never copied.
+export { mintToken, refusal, keyRefused, GSC, KEY_NAME, SCOPE_WRITE, NOT_CONNECTED };

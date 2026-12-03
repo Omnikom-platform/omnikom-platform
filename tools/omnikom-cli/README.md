@@ -21,6 +21,7 @@ Secrets never leave the program: stdout and stderr pass `lib/redact.mjs`; psql g
 | `lead list/get/update/add/delete --as person` | reads as `authenticated` with the person's claims (RLS), writes through `service.*` |
 | `privacy open/list/move` | a person's privacy request |
 | `map page --out f [--truth f] [--date d]` | the progress map as one self-contained HTML page from the book, `proof.tsv` and `work/map/` (a registry row over `tools/icm/map-page.mjs`; the head publishes it) |
+| `gsc sitemap <host> <sitemap-url> [--max-locs n]` | submits a sitemap to Search Console (one PUT), reads it back and checks every `<loc>`; last line PASS or FAIL, exit 3 BLOCKED when Google refuses the property (a registry row over `tools/audit/metrics/gsc-sitemap.mjs`) |
 | `map progress [--commit sha] [--date d]` | appends one landing line to `work/map/progress.tsv` (a registry row over `tools/icm/progress.mjs`) |
 | `content save/get/history --as person` | contract_for + validator + `service.save_as`; reads through RLS |
 | `publish --as person --site s --rows ids`, `job get/wait/set` | `service.start_publish`; `job set` stands in for the runner on the SQL path |

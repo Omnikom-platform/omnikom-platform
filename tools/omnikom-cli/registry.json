@@ -2,6 +2,19 @@
   "note": "Every tool the CLI wraps: lib/wrap.mjs starts the row's script, passes its output back and maps its exit code; the CLI adds no logic. A row's script and test are tracked files; its summary, usage, args, flags, exits, output and example are its help. engines lists commands/*.mjs, the commands whose logic lives in the CLI. Checked by test/registry.mjs.",
   "engines": ["apply", "audit", "ci", "content", "contract", "helper", "hooks","impact", "journey", "key", "land", "lead", "mfa", "privacy", "publish", "seed", "seo", "session", "skill","status", "tools", "truth", "tunnels", "usage", "verify"],
   "commands": {
+    "gsc sitemap": {
+      "script": "tools/audit/metrics/gsc-sitemap.mjs", "test": "tools/audit/test/gsc-sitemap.mjs",
+      "summary": "Submit a sitemap to Search Console, read it back, and check every loc answers 200",
+      "usage": "omnikom gsc sitemap <host> <sitemap-url> [--max-locs <n>]",
+      "args": "<host>: the domain of the Search Console property (sc-domain:<host>), the sitemap's host or its parent domain; <sitemap-url>: the sitemap's address (a urlset, not an index)",
+      "flags": {
+        "max-locs": { "value": true, "help": "raise the cap of 1000 locs for one run; above the cap nothing is submitted and no loc is fetched (exit 3)" }
+      },
+      "exits": { "0": "PASS: the sitemap answers 200 with a loc, the submit is ok, lastSubmitted is fresh, errors are 0 and every loc answers 200", "1": "FAIL: a sitemap or loc problem, a stale or missing read-back, errors, or the 25-minute walk deadline", "2": "wrong command line", "3": "BLOCKED: no key, Google refused the property or the key, a rate limit, or more locs than the cap" },
+      "output": "one line per step (submitted, lastSubmitted, isPending, errors, contents), one line per bad loc, and a last line that is always the tool's own: PASS gsc-sitemap, FAIL gsc-sitemap or BLOCKED",
+      "example": "omnikom gsc sitemap omnikom.io https://omnikom.io/sitemap.xml",
+      "timeoutMinutes": 30
+    },
     "map page": {
       "script": "tools/icm/map-page.mjs", "test": "tools/icm/test/map.mjs",
       "summary": "Write the progress map as one self-contained HTML page (the head publishes it)",

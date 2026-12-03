@@ -20,6 +20,9 @@ report reads those rows back. Platform loads these modules from a Deno edge func
 
 ## Row shapes (`data`)
 
+### gsc-sitemap (job GSC-SITEMAP)
+`gsc-sitemap.mjs` is the command `omnikom gsc sitemap <host> <sitemap-url> [--max-locs n]` (a registry row; like `cli.mjs` it touches Node). It fetches the sitemap, calls `submitSitemap` once, reads the entry back (at most 3 times, 5 s apart, while `lastSubmitted` is older than the PUT answer's Date header minus 120 s), then GETs every `<loc>` with no redirect followed. The last line is its own: PASS, FAIL or BLOCKED; exit 0, 1 or 3 (2 is usage). It writes nothing to disk and moves no Google address. `util.mjs` `request()` returns the response's `Date` header as `date` (null when there is none); `submitSitemap` returns it too.
+
 ### search-console
 `{ property, window: { start, end }, totals: { clicks, impressions, ctr, position }, queries: [...], pages: [...], sitemaps: [...] }`.
 `queries` and `pages` hold up to 25 items `{ key, clicks, impressions, ctr, position }`. `sitemaps` is the list the API returns:

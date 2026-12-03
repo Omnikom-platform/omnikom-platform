@@ -51,9 +51,9 @@ export async function metricsChecks({ check, AUDIT, SKILL }) {
 
   // ---------- the Deno-loadable rule and the folder ----------
   const files = readdirSync(M).filter((f) => f.endsWith(".mjs")).sort();
-  check("metrics: the folder holds the eight modules (one per source, shapes, report, util, cli)", eq(files, ["ai-answers.mjs", "bing.mjs", "cli.mjs", "pagespeed.mjs", "report-monthly.mjs", "search-console.mjs", "shapes.mjs", "util.mjs"]), files.join(", "));
-  const nodeUse = files.filter((f) => f !== "cli.mjs").filter((f) => /from\s+["']node:|import\s+["']node:|\bprocess\.|require\(/.test(readFileSync(join(M, f), "utf8")));
-  check("metrics: no collector module imports node: or touches process (Deno-loadable); only cli.mjs may", nodeUse.length === 0 && /from "node:fs"/.test(readFileSync(join(M, "cli.mjs"), "utf8")), `uses node: ${nodeUse.join(", ")}`);
+  check("metrics: the folder holds the nine modules (one per source, shapes, report, util, cli, gsc-sitemap)", eq(files, ["ai-answers.mjs", "bing.mjs", "cli.mjs", "gsc-sitemap.mjs", "pagespeed.mjs", "report-monthly.mjs", "search-console.mjs", "shapes.mjs", "util.mjs"]), files.join(", "));
+  const nodeUse = files.filter((f) => f !== "cli.mjs" && f !== "gsc-sitemap.mjs").filter((f) => /from\s+["']node:|import\s+["']node:|\bprocess\.|require\(/.test(readFileSync(join(M, f), "utf8")));
+  check("metrics: no collector module imports node: or touches process (Deno-loadable); only cli.mjs and gsc-sitemap.mjs (the command line of omnikom gsc sitemap) may", nodeUse.length === 0 && /from "node:fs"/.test(readFileSync(join(M, "cli.mjs"), "utf8")), `uses node: ${nodeUse.join(", ")}`);
   const dashed = [...files, "README.md", "fixtures/search-console.json", "fixtures/pagespeed.json", "fixtures/bing.json", "fixtures/ai-answers.json", "fixtures/report-rows.json", "fixtures/malformed.txt"].filter((f) => readFileSync(join(M, f), "utf8").includes(EM));
   check("metrics: no em dash in any file of the folder", dashed.length === 0, dashed.join(", "));
   const fxAll = ["search-console.json", "pagespeed.json", "bing.json", "ai-answers.json", "report-rows.json", "malformed.txt"].map(fxText).join("\n");

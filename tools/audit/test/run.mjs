@@ -65,6 +65,8 @@ const ENV_SOURCE = "factory/lib/launch.mjs headersText and factory/README.md (ro
 try {
   // work order 33: the metrics collectors (tools/audit/metrics/); first, so a mutant of them is caught before the long checks run
   await (await import(pathToFileURL(join(AUDIT, "test", "metrics.mjs")).href)).metricsChecks({ check, AUDIT, SKILL: process.env.OMNIKOM_SKILL_DIR ? resolve(process.env.OMNIKOM_SKILL_DIR) : resolve(HERE, "..", "..", "..", "skills", "programmatic-enterprise-web-performance") });
+  // job GSC-SITEMAP: omnikom gsc sitemap (tools/audit/metrics/gsc-sitemap.mjs); next to the metrics checks, with its own mutants in test/mutants-metrics.mjs
+  await (await import(pathToFileURL(join(AUDIT, "test", "gsc-sitemap.mjs")).href)).gscSitemapChecks({ check, AUDIT });
   // work order 38: SEC-010 and SEC-075 (test/sec.mjs runs alone too: node tools/audit/test/sec.mjs)
   await (await import(pathToFileURL(join(AUDIT, "test", "sec.mjs")).href)).secChecks({ check, AUDIT, tmp });
   // TF-AUDIT-HARNESS: what test/mutate.mjs reads from a broken copy's run (test/harness.mjs runs alone too). OMNIKOM_AUDIT_SKIP_HARNESS=1

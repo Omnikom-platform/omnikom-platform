@@ -2,7 +2,7 @@
 // Every check of test/metrics.mjs is meant to go red under at least one of these; `MUTATE_ONLY=^metrics node tools/audit/test/mutate.mjs` runs only them.
 // The structural check "the folder holds the eight modules" cannot be mutated by a text replacement (it needs a file added or removed); it was watched red by hand.
 const off = (name, file, cond) => [name, file, cond, "false"];
-const SH = "metrics/shapes.mjs", SC = "metrics/search-console.mjs", PS = "metrics/pagespeed.mjs", BG = "metrics/bing.mjs", AI = "metrics/ai-answers.mjs", RP = "metrics/report-monthly.mjs", CL = "metrics/cli.mjs", UT = "metrics/util.mjs";
+const GS = "metrics/gsc-sitemap.mjs", SH = "metrics/shapes.mjs", SC = "metrics/search-console.mjs", PS = "metrics/pagespeed.mjs", BG = "metrics/bing.mjs", AI = "metrics/ai-answers.mjs", RP = "metrics/report-monthly.mjs", CL = "metrics/cli.mjs", UT = "metrics/util.mjs";
 
 export const METRICS_MUTANTS = [
   // the folder, the Deno rule, the fixtures
@@ -33,9 +33,9 @@ export const METRICS_MUTANTS = [
   ["metrics search-console: an answer that is not JSON is used", SC, "if (r.json === null || typeof r.json !== \"object\") return row0(", "if (false) return row0("],
   ["metrics search-console: the sitemap submit is a POST", SC, "method: \"PUT\"", "method: \"POST\""],
   ["metrics search-console: the sitemap address is not encoded in the path", SC, "sitemaps/${encodeURIComponent(sitemapUrl)}", "sitemaps/${sitemapUrl}"],
-  ["metrics search-console: 204 is not success", SC, "if (r.ok) return { ok: true, status: r.status, calls: c.calls };", "if (false) return { ok: true, status: r.status, calls: c.calls };"],
-  ["metrics search-console: a submit with no token asks anyway", SC, "if (!keys?.[KEY_NAME]) return { ok: false, blocked:", "if (false) return { ok: false, blocked:"],
-  ["metrics search-console: a refused submit says ok", SC, "return { ok: false, status: r.status, blocked: { reason, unblock }, calls: c.calls };", "return { ok: true, status: r.status, blocked: { reason, unblock }, calls: c.calls };"],
+  ["metrics search-console: 204 is not success", SC, "if (r.ok) return { ok: true, status: r.status, date: r.date, calls: c.calls };", "if (false) return { ok: true, status: r.status, date: r.date, calls: c.calls };"],
+  ["metrics search-console: a submit with no token asks anyway", SC, "if (!token && !keys?.[KEY_NAME]) return { ok: false, blocked:", "if (false) return { ok: false, blocked:"],
+  ["metrics search-console: a refused submit says ok", SC, "return { ok: false, status: r.status, date: r.date, blocked: { reason, unblock }, calls: c.calls };", "return { ok: true, status: r.status, date: r.date, blocked: { reason, unblock }, calls: c.calls };"],
   ["metrics search-console: a submit with a bad sitemap address does not throw", SC, "if (!domain || !isHttpUrl(sitemapUrl)) throw new TypeError", "if (false) throw new TypeError"],
   ["metrics search-console: no domain still asks Google", SC, "if (!domain) return row0(...NOT_VERIFIED);", "if (false) return row0(...NOT_VERIFIED);"],
   ["metrics search-console: a 404 is not told apart", SC, "|| status === 404) return NOT_VERIFIED;", "|| status === 4040) return NOT_VERIFIED;"],
@@ -231,4 +231,11 @@ export const METRICS_MUTANTS = [
   ["metrics cli: a missing option is accepted", CL, "for (const n of names) if (!opt[n]) die(", "for (const n of names) if (false) die("],
   ["metrics cli: an unknown command exits 0", CL, "} else die(USAGE);", "} else console.log(USAGE);"],
   ["metrics cli: the search-console command is gone", CL, "} else if (cmd === \"search-console\") {", "} else if (cmd === \"search-console2\") {"],
+  // omnikom gsc sitemap (job GSC-SITEMAP): test/gsc-sitemap.mjs
+  ["gsc-sitemap M-ge: lastSubmitted equal to the reference is stale", GS, "fresh = Number.isFinite(t) && t >= ref;", "fresh = Number.isFinite(t) && t > ref;"],
+  ["gsc-sitemap M-clock: the reference always comes from the laptop clock", GS, "(google ? gDate : start) - SKEW_MS", "start - SKEW_MS"],
+  ["gsc-sitemap M-fresh: the freshness compare is dropped", GS, "fresh = Number.isFinite(t) && t >= ref;", "fresh = true;"],
+  ["gsc-sitemap M-loc: a loc's status is not checked", GS, "if (status !== 200) bad.push(", "if (false) bad.push("],
+  ["gsc-sitemap M-cap: the loc cap is not checked", GS, "if (locs.length > maxLocs) return block(", "if (false) return block("],
+  ["gsc-sitemap M-retry: the PUT is sent twice", GS, "const put = await submitSitemap({ fetch, keys, domain: host, sitemapUrl, token: m.token });", "await submitSitemap({ fetch, keys, domain: host, sitemapUrl, token: m.token });\n  const put = await submitSitemap({ fetch, keys, domain: host, sitemapUrl, token: m.token });"],
 ];
