@@ -138,12 +138,13 @@ export async function runGate({ client, family, step, skillDir = path.resolve(he
   if (family === "ai" && step === "ai-ask" && !(await portOf())) return emit(was, null, "BLOCKED", REASONS.port);
   const outs = (pipeline.steps.find((s) => s.id === step)?.outputs ?? []).map((o) => String(o).replace("{pewp}/", "")).filter((o) => !o.includes("{"));
   const specs = [...(row.files ?? []), ...outs], blockedBefore = blockedCount(pewp, specs);
+  const spawnedAt = Date.now();
   const exit = await new Promise((res) => {
     const c = spawnFn(process.execPath, [startScript, String(own.mode), String(own.targets[0]), "--stage", step, "--go", "--client", client], { shell: false, stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
     c.on("error", () => res(1)); c.on("close", (code) => res(code ?? 1));
   });
   const now = count();
-  if (exit === 3) { const x = exit3Reason(readJson(path.join(pewp, "state.json"))?.start, step, pipeline, row); return emit(now, exit, x.state, x.reason, x.next); }
+  if (exit === 3) { const st = readJson(path.join(pewp, "state.json"))?.start, x = exit3Reason(Date.parse(st?.updatedAt) >= spawnedAt ? st : null, step, pipeline, row); return emit(now, exit, x.state, x.reason, x.next); }
   if (blockedCount(pewp, specs) > blockedBefore) return emit(now, exit, "BLOCKED", REASONS.blockedRows);
   return emit(now, exit, now?.state === "OK" ? "AT FLOOR" : "GAP");
 }

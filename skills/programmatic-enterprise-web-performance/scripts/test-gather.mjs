@@ -41,7 +41,7 @@ function world(tmp, name, edit, opt = {}) {
   W(path.join(pewp, "seo-run.json"), { steps: [{ id: "doctor", state: "RUN" }] });
   const fake = path.join(tmp, name, "fake-start.mjs"), cfg = path.join(tmp, name, "fake.json"), log = path.join(tmp, name, "fake.log");
   fs.writeFileSync(cfg, JSON.stringify({ exit: 0, writes: [], pewp, log }));
-  fs.writeFileSync(fake, 'import fs from "node:fs"; import path from "node:path";\nconst c = JSON.parse(fs.readFileSync(process.env.FAKE_CFG, "utf8"));\nfs.appendFileSync(c.log, JSON.stringify(process.argv.slice(2)) + "\\n");\nconsole.log("calling https://x/?key=SECRET123"); console.error("key=SECRET123");\nfor (const w of c.writes) { fs.mkdirSync(path.dirname(path.join(c.pewp, w.file)), { recursive: true }); fs.writeFileSync(path.join(c.pewp, w.file), JSON.stringify(w.json)); }\nprocess.exit(c.exit);\n');
+  fs.writeFileSync(fake, 'import fs from "node:fs"; import path from "node:path";\nconst c = JSON.parse(fs.readFileSync(process.env.FAKE_CFG, "utf8"));\nfs.appendFileSync(c.log, JSON.stringify(process.argv.slice(2)) + "\\n");\nconsole.log("calling https://x/?key=SECRET123"); console.error("key=SECRET123");\nfor (const w of c.writes) { if (w.json?.start?.updatedAt === "@now") w.json.start.updatedAt = new Date().toISOString(); fs.mkdirSync(path.dirname(path.join(c.pewp, w.file)), { recursive: true }); fs.writeFileSync(path.join(c.pewp, w.file), JSON.stringify(w.json)); }\nprocess.exit(c.exit);\n');
   const set = (o) => fs.writeFileSync(cfg, JSON.stringify({ exit: 0, writes: [], pewp, log, ...o }));
   return { root, clients, pewp, fake, cfg, log, set, host: "fixture-one.example", client: "fixture-one", calls: () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []) };
 }
@@ -99,7 +99,7 @@ async function scenarios(dir) {
     const runb = (o) => gate.runGate({ client: wb.client, family: "speed", step: "psi", skillDir: wb.root, clientsDir: wb.clients, startScript: wb.fake, portOf: async () => 1, ...o });
     wb.set({ exit: 3 }); const b1 = await runb(); const n1 = wb.calls().length;
     // 5a1-5a9: after an exit 3 the gate reads the runner's own reason from state.json start.{status,stage,message} (a fake runner writes it, then exits 3)
-    const bs = (x, start, extra = {}) => { const sf = path.join(x.pewp, "state.json"), cur = JSON.parse(fs.readFileSync(sf, "utf8")); x.set({ exit: 3, writes: [{ file: "state.json", json: { ...cur, ...extra, start: { ...cur.start, ...start } } }] }); };
+    const bs = (x, start, extra = {}) => { const sf = path.join(x.pewp, "state.json"), cur = JSON.parse(fs.readFileSync(sf, "utf8")); x.set({ exit: 3, writes: [{ file: "state.json", json: { ...cur, ...extra, start: { ...cur.start, updatedAt: "@now", ...start } } }] }); };
     const rb3 = async (start, o = {}) => { fs.rmSync(wb.log, { force: true }); bs(wb, start); const r = await runb(o); return r; };
     const lineOk = (r, state, re) => r.line?.state === state && r.line?.exit === 3 && re.test(r.line?.reason ?? "");
     const x1 = await rb3({ status: "adopt-refused", stage: "psi", message: "cannot adopt psi: input newer" });
@@ -121,6 +121,8 @@ async function scenarios(dir) {
     check("5a8: a secret inside start.message never reaches the tile, the status or the log, and the message is cut at 400 characters", x8.line?.state === "BLOCKED" && !JSON.stringify(x8).includes(SECRET) && !logText8.includes(SECRET) && !JSON.stringify(gate.readStatus(wb.root, wb.client)).includes(SECRET) && x8.line.reason.startsWith(prefix8) && x8.line.reason.length === prefix8.length + 400, JSON.stringify([x8.line?.reason?.length, x8.line?.reason?.slice(0, 120)]));
     const h8 = ['{"password":"' + SECRET + '"}', '{"apiKey": "' + SECRET + '"}', "Authorization: Bearer " + SECRET, "Bearer " + SECRET, "token: " + SECRET, "key=" + SECRET].map((m) => gate.hide(m));
     check("5a8b: hide() also hides a JSON-quoted key value and a Bearer token, not only key=value", h8.every((m) => !m.includes(SECRET)) && gate.hide("the sources need one more day") === "the sources need one more day", JSON.stringify(h8));
+    const old10 = new Date(Date.now() - 864e5).toISOString(), stale10 = await rb3({ status: "waiting-for-agent", stage: "checker", message: "checker, approve-seeds, capture-social", updatedAt: old10 }), fresh10 = await rb3({ status: "waiting-for-agent", stage: "checker", message: "checker" });
+    check("5a10: exit 3 with a start block older than the spawn gives 'runner exit 3, state.json had no reason' plus the stage, never the old status; a fresh block still gives its named reason", lineOk(stale10, "BLOCKED", /^runner exit 3, state\.json had no reason: psi$/) && !/checker|waiting for an agent/.test(JSON.stringify(stale10)) && lineOk(fresh10, "BLOCKED", /^waiting for an agent step: checker$/), JSON.stringify([stale10.line, fresh10.line]));
     const wt = world(tmp, "wt"); process.env.FAKE_CFG = wt.cfg;
     const stT = JSON.parse(fs.readFileSync(path.join(wt.pewp, "state.json"), "utf8")); stT.start = { mode: "migrate", targets: ["https://www.fixture-one.example/deep", "https://other.example/"] }; W(path.join(wt.pewp, "state.json"), stT);
     await gate.runGate({ client: wt.client, family: "speed", step: "psi", skillDir: wt.root, clientsDir: wt.clients, startScript: wt.fake, portOf: async () => 1 });
@@ -267,7 +269,8 @@ const MUTANTS = [
   one("the step runs through a shell", "gather-gate.mjs", 'shell: false, stdio: ["ignore", "ignore", "ignore"]', 'shell: true, stdio: ["ignore", "ignore", "ignore"]', /^3e:/, /^4a:/),
   one("the step's output is inherited (reaches the agent)", "gather-gate.mjs", '"ignore", "ignore", "ignore"', '"ignore", "inherit", "inherit"', /^4a:/, /^7a:/),
   one("the count is not read again after the step", "gather-gate.mjs", "const now = count();", "const now = was;", /^4c:/),
-  one("the runner's reason is not read: exit 3 gives the bare text", "gather-gate.mjs", "const x = exit3Reason(readJson(path.join(pewp, \"state.json\"))?.start, step, pipeline, row);", "const x = { state: \"BLOCKED\", reason: \"step blocked (exit 3)\" };", /^5a1:/, /^5a2:/, /^5a3:/, /^5a4:/, /^5a5:/, /^5a6:/, /^5a7:/),
+  one("the runner's reason is not read: exit 3 gives the bare text", "gather-gate.mjs", "x = exit3Reason(Date.parse(st?.updatedAt) >= spawnedAt ? st : null, step, pipeline, row);", "x = { state: \"BLOCKED\", reason: \"step blocked (exit 3)\" };", /^5a1:/, /^5a2:/, /^5a3:/, /^5a4:/, /^5a5:/, /^5a6:/, /^5a7:/),
+  one("a stale start block is trusted", "gather-gate.mjs", "Date.parse(st?.updatedAt) >= spawnedAt ? st : null", "st", /^5a10:/),
   one("the runner's message is not filtered", "gather-gate.mjs", "msg = hide(start?.message)", "msg = String(start?.message ?? \"\")", /^5a8:/),
   one("a Bearer token in the runner's message is not hidden", "gather-gate.mjs", '.replace(/\\b(?:bearer|basic)\\s+\\S+/gi, "[hidden]")', "", /^5a8b:/),
   one("a JSON-quoted key value in the runner's message is not hidden", "gather-gate.mjs", '["\']?\\s*[=:]\\s*["\']?[^\\s"\',;}]+["\']?/gi', '\\s*[=:]\\s*\\S+/gi', /^5a8b:/),
