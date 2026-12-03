@@ -1,7 +1,7 @@
 // Usage: node test-authority-anchors.mjs [--scripts <dir>] [--quiet] [--mutants [--only <id>] [--jobs N]]
 // Self-test of authority-anchors.mjs on FIXTURES ONLY: a local server plays data.commoncrawl.org (the crawl list, cluster.idx with HEAD and
 // download, gzip CDX blocks by byte range, and WARC records by byte range, each its own gzip member as in a real crawl file), and a network
-// guard refuses any non-local request. The stop file (lib-stops.mjs, engine commoncrawl) lives in a temp folder (OMNIKOM_STOPS_DIR), never in ~/.claude/state.
+// guard refuses any non-local request. The self-tuning pace file (engine commoncrawl) lives in a temp folder (OMNIKOM_PACE_DIR), never in ~/.claude/state; the 24 h stop file was removed (owner 2026-12-02), so nothing writes one.
 // --mutants: watched-fail. Copies the skill, breaks one rule at a time, runs this test on the copy and requires the named check to go red
 //   (a mutant that stays green means the check measures nothing, or the patch never applied). Exit 0 = all pass.
 import fs from "node:fs";
@@ -89,16 +89,13 @@ process.env.PEWP_TEST_GAP_MS = "0";
 
 // ---------------------------------------------------------------- harness
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-anchors-"));
-process.env.OMNIKOM_STOPS_DIR = path.join(tmp, "state"); // kept for legacy; a run's pace file lands under tmp, never in ~/.claude/state
-process.env.OMNIKOM_PACE_DIR = path.join(tmp, "state", "pace");
+process.env.OMNIKOM_PACE_DIR = path.join(tmp, "state", "pace"); // a run's pace file lands under tmp, never in ~/.claude/state
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok: !!ok, detail }); if (!quiet) console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : " :: " + String(detail).slice(0, 500)}`); else if (!ok) console.log(`FAIL ${name} :: ${String(detail).slice(0, 500)}`); };
 const w = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, typeof s === "string" ? s : JSON.stringify(s, null, 1)); return p; };
 const J = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
 const lastLine = (o) => String(o).trim().split("\n").pop();
 const spawnP = (cmd, a, opts) => new Promise((res) => { const p = spawn(cmd, a, { ...opts, stdio: ["ignore", "pipe", "pipe"] }); let o = "", e = ""; p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d)); const t = setTimeout(() => p.kill(), 60000); p.on("close", (code) => { clearTimeout(t); res({ code, out: o, err: e }); }); });
-const stopFile = () => path.join(process.env.OMNIKOM_STOPS_DIR, "commoncrawl.json");
-const clearStop = () => fs.rmSync(stopFile(), { force: true });
 const paceFile = (d) => path.join(d || process.env.OMNIKOM_PACE_DIR, "commoncrawl.json");
 const clearPace = (d) => fs.rmSync(paceFile(d), { force: true });
 
@@ -188,7 +185,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 process.env.PEWP_CC_DATA = base;
-const cliEnv = (state2) => ({ ...process.env, PEWP_CC_DATA: base, PEWP_TEST_GAP_MS: "0", OMNIKOM_STOPS_DIR: state2 || path.join(tmp, "state-cli"), OMNIKOM_PACE_DIR: path.join(state2 || path.join(tmp, "state-cli"), "pace") });
+const cliEnv = (state2) => ({ ...process.env, PEWP_CC_DATA: base, PEWP_TEST_GAP_MS: "0", OMNIKOM_PACE_DIR: path.join(state2 || path.join(tmp, "state-cli"), "pace") });
 
 // ---------------------------------------------------------------- fixture: authority.json (what authority.mjs wrote)
 const authority = (extra = {}) => ({ release: "cc-main-2026-aug-sep-oct", target: "paragonaltcap.com",
@@ -233,7 +230,7 @@ try {
   check("blocks: only HTML 200 pages of the domain and its subdomains are kept (404, an image and a look-alike domain are not)", blk.map((r) => r.url).join() === "https://lendio.com/a,https://blog.lendio.com/d", JSON.stringify(blk.map((r) => r.url)));
 
   // ================================================================ the main run (fixture CC)
-  LOG.length = 0; resetState(); clearStop(); clearPace();
+  LOG.length = 0; resetState(); clearPace();
   const pA = freshPewp("a");
   const A = await imp.runAnchors(opts(pA, { keywords: ["small business loans"] }));
   const tk = A.targets["kapitus.com"], tl = A.targets["lendio.com"], tp = A.targets["paragonaltcap.com"];
@@ -258,7 +255,7 @@ try {
   check("filename guard: an index record whose file is not a crawl-data warc on the data host is not requested", !logA.some((l) => l.path.startsWith("/crawl-data/") && /http:|\.\./.test(l.path + l.range)) && recOf("r5.example")?.pages === 0 && recOf("r5.example")?.status === "no-pages-sampled", JSON.stringify([logA.filter((l) => l.range).map((l) => l.path), recOf("r5.example")]));
   check("shard guard: a cluster entry that names a file outside the crawl's cdx shards is never requested", !logA.some((l) => /passwd|etc/.test(l.path)) && recOf("zbad.example")?.blocksSampled === recOf("zbad.example")?.blocksTotal - 1, JSON.stringify([logA.filter((l) => /etc|passwd/.test(l.path)), recOf("zbad.example")]));
   check("run: only GET (and the one HEAD), an honest user agent, nothing outside the one Common Crawl data host", logA.every((l) => (l.method === "GET" || (l.method === "HEAD" && l.path.endsWith("cluster.idx"))) && /^PEWP-Anchors\/1\.0/.test(l.ua)) && guardLog.length === 0, guardLog.join() + JSON.stringify(logA.map((l) => l.method + l.path)));
-  check("budget: the hard cap is 600 requests, the gap starts at the 5 s floor, and a clean run is counted toward the sweet spot (no refusing stop is ever written)", A.budget.maxRequests === 600 && A.budget.gapMs === imp.MIN_GAP_MS && imp.HARD_CAP === 600 && imp.MIN_GAP_MS === 5000 && !fs.existsSync(stopFile()) && J(paceFile())?.cleanRuns === 1 && J(paceFile())?.gapMs === imp.MIN_GAP_MS && J(paceFile())?.locked === false, JSON.stringify([A.budget, imp.HARD_CAP, imp.MIN_GAP_MS, J(paceFile())]));
+  check("budget: the hard cap is 600 requests, the gap starts at the 5 s floor, and a clean run is counted toward the sweet spot", A.budget.maxRequests === 600 && A.budget.gapMs === imp.MIN_GAP_MS && imp.HARD_CAP === 600 && imp.MIN_GAP_MS === 5000 && J(paceFile())?.cleanRuns === 1 && J(paceFile())?.gapMs === imp.MIN_GAP_MS && J(paceFile())?.locked === false, JSON.stringify([A.budget, imp.HARD_CAP, imp.MIN_GAP_MS, J(paceFile())]));
 
   // ================================================================ cache
   const before = LOG.length;
@@ -279,11 +276,11 @@ try {
   const r6rec = R.readDomains.find((d) => d.domain === "r6.example");
   check("range: a server that ignores Range (sends the whole file) is not read", r6rec && r6rec.links === 0 && r6rec.pageErrors === 1 && R.targets["kapitus.com"].linksFound === 0, JSON.stringify(r6rec));
 
-  // ================================================================ budget (a budget stop is not a Common Crawl stop: no stop file)
-  LOG.length = 0; resetState(); clearStop();
+  // ================================================================ budget (a budget stop halts the run; it is not a Common Crawl rate wall)
+  LOG.length = 0; resetState();
   const pB = freshPewp("budget"), B = await imp.runAnchors(opts(pB, { maxRequests: 3 }));
   check("budget: the run stops at the cap and says the rest was not reached", LOG.length === 3 && B.requests.requests === 3 && B.stopped?.kind === "budget" && /were not reached because the run stopped/.test(B.targets["kapitus.com"].coverage), `${LOG.length} requests; ${JSON.stringify(B.stopped)}; ${B.targets["kapitus.com"].coverage}`);
-  check("budget: a partial result is still written, and a budget stop leaves no stop file", fs.existsSync(path.join(pB, "authority", "anchors.md")) && /Stopped early:\*\* request budget of 3 reached/.test(md(pB)) && !fs.existsSync(stopFile()), md(pB).slice(0, 400));
+  check("budget: a partial result is still written when the run stops at the cap", fs.existsSync(path.join(pB, "authority", "anchors.md")) && /Stopped early:\*\* request budget of 3 reached/.test(md(pB)), md(pB).slice(0, 400));
 
   // ================================================================ stops (through the CLI: exit 0 and a PARTIAL: last line) and the self-tuning pace
   const stateS = path.join(tmp, "state-503");
@@ -291,7 +288,7 @@ try {
   const p503 = freshPewp("s503"), c503 = await cli(p503, [], stateS);
   const pace503 = J(paceFile(path.join(stateS, "pace"))), j503 = J(path.join(p503, "authority", "anchors.json"));
   check("stop: a 503 from Common Crawl stops the run at once (exit 0 with a PARTIAL: last line, nothing sent after it, partial result written)", c503.code === 0 && state.failed && state.afterFail === 0 && j503?.stopped?.status === 503 && /^PARTIAL: /.test(lastLine(c503.out)), `exit ${c503.code}; after the 503: ${state.afterFail}; ${c503.err.slice(0, 200)}`);
-  check("pace: a 503 raises the learned gap by 5 s and resets the clean count, and writes NO refusing stop file (exit 0, never 3)", pace503 && pace503.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && pace503.cleanRuns === 0 && pace503.locked === false && !fs.existsSync(path.join(stateS, "commoncrawl.json")), JSON.stringify([pace503, fs.existsSync(path.join(stateS, "commoncrawl.json"))]));
+  check("pace: a 503 raises the learned gap by 5 s and resets the clean count (exit 0, never 3)", pace503 && pace503.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && pace503.cleanRuns === 0 && pace503.locked === false, JSON.stringify([pace503]));
   const n0 = LOG.length; resetState();
   const cAgain = await cli(freshPewp("s503b"), [], stateS);
   check("pace: the run after a wall is NOT refused — it runs (exit 0, requests sent), proving there is no 24 h lockout", cAgain.code === 0 && LOG.length > n0 && J(paceFile(path.join(stateS, "pace")))?.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && J(paceFile(path.join(stateS, "pace")))?.cleanRuns === 1, `exit ${cAgain.code}; ${LOG.length - n0} requests; ${cAgain.err.slice(0, 200)}`);
@@ -302,14 +299,12 @@ try {
   const stateD = path.join(tmp, "state-drop");
   resetState(); LOG.length = 0; state.dropBlocks = true;
   const pD = freshPewp("drop"), cD = await cli(pD, [], stateD), jD = J(path.join(pD, "authority", "anchors.json"));
-  check("stop: a dropped connection (the first index block read) stops the run at once, exit 0 with a PARTIAL: last line, and raises the learned gap by 5 s (dropped is a rate wall), writing no refusing stop", cD.code === 0 && /^PARTIAL: /.test(lastLine(cD.out)) && jD?.stopped?.kind === "dropped" && LOG.filter((l) => l.path.includes("/indexes/cdx-")).length === 1 && J(paceFile(path.join(stateD, "pace")))?.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && String(J(paceFile(path.join(stateD, "pace")))?.lastEvent).startsWith("wall") && !fs.existsSync(path.join(stateD, "commoncrawl.json")), `exit ${cD.code}; ${JSON.stringify(jD?.stopped)}; pace ${JSON.stringify(J(paceFile(path.join(stateD, "pace"))))}`);
-  resetState(); LOG.length = 0; state.blocks500 = true; clearStop();
+  check("stop: a dropped connection (the first index block read) stops the run at once, exit 0 with a PARTIAL: last line, and raises the learned gap by 5 s (dropped is a rate wall)", cD.code === 0 && /^PARTIAL: /.test(lastLine(cD.out)) && jD?.stopped?.kind === "dropped" && LOG.filter((l) => l.path.includes("/indexes/cdx-")).length === 1 && J(paceFile(path.join(stateD, "pace")))?.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && String(J(paceFile(path.join(stateD, "pace")))?.lastEvent).startsWith("wall"), `exit ${cD.code}; ${JSON.stringify(jD?.stopped)}; pace ${JSON.stringify(J(paceFile(path.join(stateD, "pace"))))}`);
+  resetState(); LOG.length = 0; state.blocks500 = true;
   const pI = freshPewp("indexdown"), I = await imp.runAnchors(opts(pI));
   state.blocks500 = false;
   const nBlk = LOG.filter((l) => l.path.includes("/indexes/cdx-")).length;
   check("index failure: five index block reads failing in a row (a 500) stop the run; those domains are 'index-error', never 'no pages'", I.stopped?.kind === "index-unreachable" && nBlk === 5 && I.readDomains.length > 0 && I.readDomains.every((d) => d.status === "index-error") && /could not be read because the index failed/.test(I.targets["kapitus.com"].coverage), `stopped ${JSON.stringify(I.stopped)}; block reads ${nBlk}; ${JSON.stringify(I.readDomains.map((d) => d.status))}`);
-  clearStop();
-
   // ================================================================ pace: the learned gap is applied, clean runs count, and more than 3 locks the sweet spot
   const paceWall = path.join(tmp, "pace-wall"), savedPD = process.env.OMNIKOM_PACE_DIR; process.env.OMNIKOM_PACE_DIR = paceWall;
   resetState(); LOG.length = 0; state.failPage = { at: 2, status: 503 };
