@@ -1,0 +1,17 @@
+{
+  "host": "rwifinancial.com",
+  "rows": {
+    "demand": {
+      "reading": "national"
+    },
+    "trends": {
+      "reading": "national"
+    },
+    "serp": {
+      "reading": "national"
+    },
+    "competitors": {
+      "reading": "national"
+    }
+  }
+}

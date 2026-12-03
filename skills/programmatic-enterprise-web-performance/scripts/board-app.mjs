@@ -3,9 +3,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readClient, esc } from "./board.mjs";
+import { readClient, esc, clientHostsOf } from "./board.mjs";
 import { readStatus } from "./gather-gate.mjs";
-import { readJson, detailOf, gatherOf, stepsRun, scopedRow, cityListOf, CITY_BOUND } from "./lib-board.mjs";
+import { readJson, detailOf, gatherOf, stepsRun, ranStepsOf, scopedRow, cityListOf, CITY_BOUND } from "./lib-board.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SENT = { OK: "At floor", GAP: "Gap", "NOT COLLECTED": "Not collected", "NOT BUILT": "Not built", "CANNOT CHECK": "Cannot check", "NOT APPLICABLE": "Not applicable", UNKNOWN: "Unknown" };
@@ -17,17 +17,14 @@ const w = (x) => (Math.round(x * 10000) / 100).toString();
 const bar = (v) => '<i class="bar"><b data-fill="' + (Math.round(v * 10000) / 10000) + '" style="width:' + w(v) + '%"></b></i>';
 const pageOf = (host, q) => "/client/" + encodeURIComponent(host) + (q ? "?" + q : "");
 
-export function hostsOf(skillDir) {
-  const sc = path.join(skillDir, "site-checks");
-  try { return fs.readdirSync(sc, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("_") && fs.existsSync(path.join(sc, d.name, ".pewp"))).map((d) => d.name).sort(); } catch { return []; }
-}
+export const hostsOf = (skillDir, clientsDir) => clientHostsOf(skillDir, clientsDir);
 export const contractOf = (skillDir) => readJson(path.join(skillDir, "client-board-contract.json")) ?? readJson(path.join(here, "client-board-contract.json"));
 const pipelineOf = (skillDir) => readJson(path.join(skillDir, "pipeline.json")) ?? readJson(path.join(here, "..", "pipeline.json"));
 
 // the rail: every client by its score, lowest first; a client with no data (every family not collected or not built) goes last
 export function railOf({ skillDir, clientsDir }) {
   const contract = contractOf(skillDir);
-  return hostsOf(skillDir).map((host) => { const c = readClient({ skillDir, clientsDir, host, contract }); return { host, name: c.business.name ?? host, pct: c.cov.score.pct, value: c.cov.score.value, noData: c.cov.rows.every((r) => ["NOT COLLECTED", "NOT BUILT", "NOT APPLICABLE"].includes(r.state)) }; })
+  return hostsOf(skillDir, clientsDir).map((host) => { const c = readClient({ skillDir, clientsDir, host, contract }); return { host, name: c.business.name ?? host, pct: c.cov.score.pct, value: c.cov.score.value, noData: c.cov.rows.every((r) => ["NOT COLLECTED", "NOT BUILT", "NOT APPLICABLE"].includes(r.state)) }; })
     .sort((a, b) => Number(a.noData) - Number(b.noData) || a.value - b.value || (a.host < b.host ? -1 : 1));
 }
 
@@ -94,7 +91,7 @@ export function renderApp({ skillDir, clientsDir, host = null, query = {}, token
   const strip = [["OK", "at floor"], ["GAP", "gap"], ["NOT COLLECTED", "not collected"], ["NOT BUILT", "not built"], ["CANNOT CHECK", "cannot check"], ["NOT APPLICABLE", "not applicable"], ["UNKNOWN", "unknown"]].filter(([s]) => !["CANNOT CHECK", "NOT APPLICABLE", "UNKNOWN"].includes(s) || cnt(s) > 0)
     .map(([s, t]) => '<a data-strip-state="' + stateKey(s) + '" href="' + pageOf(cur, [keep, "state=" + stateKey(s)].filter(Boolean).join("&")) + '">' + t + " <b>" + cnt(s) + "</b></a>").join("");
   const shown = rows.filter((r) => !query.state || stateKey(r.state) === query.state);
-  const pj = pipelineOf(skillDir), runRec = readJson(path.join(c.pewp, "seo-run.json")), ran = new Set((runRec?.steps ?? []).filter((s) => s.state === "RUN").map((s) => s.id));
+  const pj = pipelineOf(skillDir), ran = ranStepsOf(c.pewp);
   const lastRun = [...(pj?.steps ?? [])].reverse().find((s) => ran.has(s.id));
   const q = c.report?.questions ?? [];
   const cond = '<details class="condition"><summary>Condition</summary>' + (c.report ? "<p>" + esc(c.report.shortAnswer) + "</p>" + q.map((x) => '<details class="verdict"><summary>' + esc(x.q) + " " + esc(x.status) + "</summary>" + (x.problems?.length ? "<ul>" + x.problems.map((p) => "<li>" + esc(p) + "</li>").join("") + "</ul>" : "<p>No problems listed.</p>") + "</details>").join("") : "<p>No audit report has been written for this client yet.</p>") + "</details>";
