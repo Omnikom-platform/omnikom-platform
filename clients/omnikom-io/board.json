@@ -1,0 +1,21 @@
+{
+  "rows": {
+    "maps": {
+      "applies": false,
+      "why": "national B2B, no service area",
+      "source": "F-AREA"
+    },
+    "demand": {
+      "reading": "national"
+    },
+    "trends": {
+      "reading": "national"
+    },
+    "serp": {
+      "reading": "national"
+    },
+    "competitors": {
+      "reading": "national"
+    }
+  }
+}

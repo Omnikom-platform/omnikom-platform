@@ -1,7 +1,7 @@
 // Tests for clients/check.mjs on a COPY of clients/ in a temp folder (CLIENTS_DIR), so the real records are never touched.
 //   node clients/test/run.mjs    exit 0 = every check passed. Lines start with "ok  " or "FAIL ".
 // Each case after the first is a mutant: it breaks one thing and expects the check red for that reason.
-import { mkdtempSync, cpSync, rmSync, readFileSync, writeFileSync, unlinkSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, cpSync, rmSync, readFileSync, writeFileSync, unlinkSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -42,6 +42,22 @@ try {
   edit(d, join('elev8', 'facts.md'), '| `facts\\PROFILE.md` "Licence"; https://www2.dre.ca.gov/PublicASP/pplinfo.asp?License_id=02248556 |', '|  |');
   r = run(d);
   check('mutant: a facts row without a source fails', r.status === 1 && /elev8: facts\.md ledger row 1 .* has no source/.test(r.out), r.out);
+
+  // REC1 (OMNIKOM-IO-PROFILE, M392): omnikom.io is a client record that passes the check; one facts source blanked goes red
+  d = fresh(); dirs.push(d);
+  r = run(d);
+  check('REC1: the real clients/omnikom-io record is complete and passes the check', existsSync(join(REAL, 'omnikom-io', 'facts.md')) && r.status === 0 && /omnikom-io/.test(r.out), r.out);
+  const ff = join(d, 'omnikom-io', 'facts.md');
+  if (existsSync(ff)) {
+    const t = readFileSync(ff, 'utf8').split('\n').map((l) => { if (!/^\|\s*F-AREA/.test(l)) return l; const c = l.split('|'); c[3] = ' '; return c.join('|'); }).join('\n');
+    writeFileSync(ff, t, 'utf8');
+  }
+  r = run(d);
+  check('REC1b: mutant: the omnikom-io F-AREA row without a source fails', existsSync(ff) && r.status === 1 && /omnikom-io: facts\.md ledger row \d+ .* has no source/.test(r.out), r.out);
+
+  // REC2 (review, head 2026-12-03 15:11): F-GBP states what one Maps search returned, never "not found" as if no profile exists
+  const gbp = existsSync(ff) ? (readFileSync(join(REAL, 'omnikom-io', 'facts.md'), 'utf8').split('\n').find((l) => /^\|\s*F-GBP/.test(l)) ?? '') : '';
+  check('REC2: the omnikom-io F-GBP row records the search result ("returned ...; no Omnikom profile seen"), not "not found"', /one Maps search on 2026-12-03 for "Omnikom" returned [^;]+; no Omnikom profile seen/.test(gbp) && !/not found/i.test(gbp), gbp.slice(0, 200));
 
   d = fresh(); dirs.push(d);
   edit(d, join('elev8', 'status.md'), '# ELEV8 Real Estate Group: status', '# ELEV8 Real Estate Group — status');
