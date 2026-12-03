@@ -33,6 +33,7 @@ import { truthTests } from './truth.mjs';
 import { trainTests } from './train.mjs';
 import { makeCheck, mutateRunTests } from './mutate-run.mjs';
 import { takeDbTests } from './take-db.mjs';
+import { selectTests } from './select.mjs';
 
 const onlyUnit = process.argv.includes('--unit'), onlyDb = process.argv.includes('--db');
 // --bail stops at the first FAIL (test/mutate.mjs: a caught mutant needs one red check; a run with no FAIL still runs everything); see makeCheck
@@ -1902,7 +1903,7 @@ commit;`;
 }
 const PERSON = n => ({ 'member-a1': '00000000-0000-0000-0000-0000000000a1' })[n];
 
-if (!onlyDb) { await truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await trainTests({ check, cli, CLI_ROOT }); await units(); await toolsAndCi(); await impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await toolkitTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await journeyTests({ check, cli, CLI_ROOT, REPO_ROOT }); await browserLockMsgTests({ check, CLI_ROOT }); await mutateRunTests({ check, CLI_ROOT, REPO_ROOT }); await withEnvTests({ check, CLI_ROOT, REPO_ROOT, lib }); await seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }); await seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await wrapTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await usageTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await ciWatchTests({ check, cli }); await takeTests({ check, cli }); await runSinkTests({ check, lib }); await skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); }
+if (!onlyDb) { await truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await trainTests({ check, cli, CLI_ROOT }); await selectTests({ check, cli, CLI_ROOT, REPO_ROOT }); await units(); await toolsAndCi(); await impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await toolkitTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await journeyTests({ check, cli, CLI_ROOT, REPO_ROOT }); await browserLockMsgTests({ check, CLI_ROOT }); await mutateRunTests({ check, CLI_ROOT, REPO_ROOT }); await withEnvTests({ check, CLI_ROOT, REPO_ROOT, lib }); await seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }); await seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await wrapTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await usageTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await ciWatchTests({ check, cli }); await takeTests({ check, cli }); await runSinkTests({ check, lib }); await skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); }
 if (!onlyUnit) await database();
 const { total, failed } = counts();
 console.log(`\n${failed ? 'FAILED' : 'OK'}: ${total - failed} of ${total} checks passed${failed ? `, ${failed} FAILED` : ''}`);
