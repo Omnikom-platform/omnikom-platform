@@ -16,9 +16,29 @@ import { readJson } from "./lib-board.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const MAX_CALLS = 30;
 // the only reasons a state or a tile may carry (a fixed list: nothing a step printed)
-export const REASONS = { exit3: "step blocked (exit 3)", blockedRows: "a source answered blocked", cap: "cap", runFirst: "run the audit first", port: "work browser not open | unblocks: node direct-browser.mjs open", belowFloor: "ended below the floor", noResult: "ended without a result", needsStep: "a step it depends on is not done", needsPerson: "needs a person: " };
+export const REASONS = { exit3: "step blocked (exit 3)", blockedRows: "a source answered blocked", cap: "cap", runFirst: "run the audit first", port: "work browser not open | unblocks: node direct-browser.mjs open", belowFloor: "ended below the floor", noResult: "ended without a result", needsStep: "a step it depends on is not done", needsPerson: "needs a person: ", noReason: "runner exit 3, state.json had no reason" };
 const FIELDS = ["family", "step", "exit", "have", "floor", "state", "reason"];
 const pick = (o) => Object.fromEntries(FIELDS.filter((k) => o && k in o).map((k) => [k, o[k]]));
+
+// The runner's own reason for an exit 3: a structured read of state.json start.{status,stage,message} (setRun in start.mjs writes it), never output matching.
+// The message is start.mjs's own text: a URL's query and any key=value are hidden, then it is cut at 400 characters. Only these statuses are a stop.
+const CAP_MSG = 400;
+export const hide = (s) => String(s ?? "").replace(/(https?:\/\/[^\s?#]*)\?\S*/gi, "$1").replace(/\b(?:bearer|basic)\s+\S+/gi, "[hidden]").replace(/\b([\w-]*(?:key|token|secret|password|auth)[\w-]*)["']?\s*[=:]\s*["']?[^\s"',;}]+["']?/gi, "$1=[hidden]").replace(/\b(?:sk|pk|ghp|gho|xox[a-z])[-_][A-Za-z0-9_-]{8,}/g, "[hidden]").replace(/\b[A-Za-z0-9+/_-]{32,}\b/g, "[hidden]").slice(0, CAP_MSG);
+export function exit3Reason(start, step, pipeline, row) {
+  const stage = String(start?.stage || step), msg = hide(start?.message), status = start?.status;
+  const none = { state: "BLOCKED", reason: REASONS.noReason + ": " + stage };
+  if (status === "adopt-refused") return { state: "BLOCKED", reason: "runner refused to adopt: " + stage + ": " + msg };
+  if (status === "needs-input") return { state: "BLOCKED", reason: "needs input: " + stage + ": " + msg };
+  if (status === "needs-approval") { const u = msg.match(/unblocks:\s*(.*)$/); return { state: "BLOCKED", reason: REASONS.needsPerson + (/^plan-ok/.test(msg) ? "plan-ok" : stage) + (u ? " | unblocks: " + u[1] : "") }; }
+  if (status === "waiting-for-browser") return { state: "BLOCKED", reason: "work browser not open: " + stage };
+  if (status === "waiting-for-agent") return { state: "BLOCKED", reason: "waiting for an agent step: " + stage };
+  if (status === "waiting-for-dependency") {
+    const dep = msg.split(",")[0].trim(), s = (pipeline?.steps ?? []).find((x) => x.id === dep);
+    if (!s || !closureOf(pipeline, row.fixedBy).has(dep)) return { state: "BLOCKED", reason: REASONS.runFirst };
+    return s.needsPerson === true ? { state: "BLOCKED", reason: REASONS.needsPerson + dep } : { state: "NEEDS", reason: REASONS.needsStep, next: dep };
+  }
+  return none;
+}
 
 export function closureOf(pipeline, ids) {
   const by = new Map((pipeline?.steps ?? []).map((s) => [s.id, s])), out = new Set();
@@ -110,6 +130,8 @@ export async function runGate({ client, family, step, skillDir = path.resolve(he
   if (logLines(files.log).length >= MAX_CALLS) return emit(was, null, "BLOCKED", REASONS.cap);
   if (!readJson(path.join(pewp, "seo-run.json"))) return emit(was, null, "BLOCKED", REASONS.runFirst);
   const state = readJson(path.join(pewp, "state.json")), pend = state ? pendingDeps(pipeline, row, step, state) : { outside: "state.json" };
+  const own = state?.start;
+  if (!own?.mode || !own?.targets?.[0]) return emit(was, null, "BLOCKED", REASONS.runFirst);
   if (pend?.outside) return emit(was, null, "BLOCKED", REASONS.runFirst);
   if (pend?.person) return emit(was, null, "BLOCKED", REASONS.needsPerson + pend.person);
   if (pend?.need) return emit(was, null, "NEEDS", REASONS.needsStep, pend.need);
@@ -117,11 +139,11 @@ export async function runGate({ client, family, step, skillDir = path.resolve(he
   const outs = (pipeline.steps.find((s) => s.id === step)?.outputs ?? []).map((o) => String(o).replace("{pewp}/", "")).filter((o) => !o.includes("{"));
   const specs = [...(row.files ?? []), ...outs], blockedBefore = blockedCount(pewp, specs);
   const exit = await new Promise((res) => {
-    const c = spawnFn(process.execPath, [startScript, "audit-live", "https://" + host + "/", "--stage", step, "--go", "--client", client], { shell: false, stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
+    const c = spawnFn(process.execPath, [startScript, String(own.mode), String(own.targets[0]), "--stage", step, "--go", "--client", client], { shell: false, stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
     c.on("error", () => res(1)); c.on("close", (code) => res(code ?? 1));
   });
   const now = count();
-  if (exit === 3) return emit(now, exit, "BLOCKED", REASONS.exit3);
+  if (exit === 3) { const x = exit3Reason(readJson(path.join(pewp, "state.json"))?.start, step, pipeline, row); return emit(now, exit, x.state, x.reason, x.next); }
   if (blockedCount(pewp, specs) > blockedBefore) return emit(now, exit, "BLOCKED", REASONS.blockedRows);
   return emit(now, exit, now?.state === "OK" ? "AT FLOOR" : "GAP");
 }

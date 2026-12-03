@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1205,
+    "sources": 1208,
     "unowned": 0
   },
   "files": [
@@ -328,7 +328,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/authority-outreach.mjs","owner":"seo-and-audits","exports":["FOLLOW_UP_DAYS","Invalid","STATUSES","addEntry","checkDate","checkEvidence","emptyOutreach","explainReferringDomains","followUps","outreachFile","readOutreach","reportMd","seedFromVetting","setStatus"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/authority-vet.mjs","owner":"seo-and-audits","exports":["run"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/authority.mjs","owner":"seo-and-audits","exports":["approvedDomains","authority","cachedRelease","defaultCache","eachLine","prepareRelease","rev","unrev"],"tests":["tools/audit/test/run.mjs"],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/board-app.mjs","owner":"seo-and-audits","exports":["hostsOf","railOf","renderApp","stateKey"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/board-app.mjs","owner":"seo-and-audits","exports":["contractOf","hostsOf","railOf","renderApp","stateKey"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/board-server.mjs","owner":"seo-and-audits","exports":["DEFAULT_PORT","startBoardServer"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/board.mjs","owner":"seo-and-audits","exports":["buildBoard","clientFolder","esc","lc","readClient","renderBoard"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/build-checklist.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -372,6 +372,8 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/gate-schema.mjs","owner":"seo-and-audits","exports":["id","plain","run","satisfies","title"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/gate-targets.mjs","owner":"seo-and-audits","exports":["id","plain","run","title"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/gate.mjs","owner":"seo-and-audits","exports":["CHECKS","emit","gate","reportMd"],"tests":["tools/audit/test/run.mjs","tools/golive/search-gate.test.mjs","tools/icm/test/book.mjs","tools/omnikom-cli/test/seo-sheet-age.mjs","tools/site-sign/seal-site.test.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/gather-agent.mjs","owner":"seo-and-audits","exports":["MAX_TURNS","agentArgv","buildPrompt","runGather"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/gather-gate.mjs","owner":"seo-and-audits","exports":["GATE_PATH","MAX_CALLS","REASONS","blockedCount","checkShape","closureOf","exit3Reason","gatherFiles","hide","pendingDeps","pretoolDecision","readStatus","runGate"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/grid-text-to-capture.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/guard-readonly.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-ads.mjs","owner":"seo-and-audits","exports":["def"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs","skills/programmatic-enterprise-web-performance/scripts/import-captures-accept.test.mjs"],"feature":""},
@@ -526,6 +528,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-driver-ledger.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-freshness.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-gate.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-gather.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-google-auth.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-grid-text.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-importers.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
