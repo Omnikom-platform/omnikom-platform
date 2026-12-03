@@ -8,8 +8,9 @@
 // How it drives the browser: it launches the ACTUAL msedge.exe (not patchright, not the bundled chromium) headful,
 // through the US tunnel, with a dedicated DevTools port (NOT 9333, the owner's debug Edge), and drives it by raw CDP
 // over the DevTools WebSocket (Node >=20 global WebSocket/fetch -- zero npm deps so the parser test runs with an empty
-// node_modules). It only NAVIGATES and READS (document.documentElement.outerHTML + passive network bodies). It NEVER
-// solves or clicks past a CAPTCHA/robot check, never types or clicks beyond navigation, never fabricates a row or
+// node_modules). It NAVIGATES and READS (document.documentElement.outerHTML + passive network bodies) and recovers a wall
+// the ONE sanctioned way (CLAUDE.md rule 4): it ticks a robot checkbox and hard-refreshes, else restarts the tab. It NEVER
+// solves an image-grid / no-checkbox wall, never types or clicks beyond that, never fabricates a row or
 // number, never uses Claude-in-Chrome / the owner's main Edge / port 9333.
 //
 // It mirrors head-of-operations/tools/us-vantage-browser.ps1's safety (tunnel on 127.0.0.1:1081, loc=US gate, the
@@ -17,14 +18,18 @@
 // flags). It cannot CALL that launcher because the launcher opens a port-less window that Edge's single-instance would
 // fold a CDP launch into, defeating CDP; so the launch is reproduced here, in scope, with the port added.
 //
-// Rules that bind every use (owner M373 / CLAUDE.md rule 4): public data only, politely; 45s gap between loads; stop at
-// the FIRST robot check on a host and report robot:true; one HTTP 429 = stop that host.
+// Rules that bind every use (CLAUDE.md rule 4, owner 2026-12-02): public data only, politely; a 45s gap between the SERP and Trends reads of one job (below, M373) -- the recovery ladder's own hard-refresh/restart pace is faster, bounded by its per-tab caps. A robot
+// checkbox is ticked and bypassed; a 429/403/503 or a lingering wall gets the hard refresh and, if that fails, the tab restarts.
+// Only a true image-grid / no-checkbox IP-reputation wall is reported robot:true -- BLOCKED for this run only, never solved.
+// Nothing writes a 24 h stop and there is no per-address cooldown. The recovery is the ONE shared home: recoverWall() in
+// ../../scripts/lib-wall-io.mjs (read-bing.mjs's drv.recover is the sibling wiring); never a second ladder here.
 
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { recoverWall } from '../../scripts/lib-wall-io.mjs';
 
 const US_IP = '34.42.198.254';
 const EDGE_PATHS = [
@@ -137,6 +142,42 @@ async function withEdge(opts, work) {
   throw lastErr || new Error('withEdge: all launch attempts failed');
 }
 
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Build clearWall()'s injected io from this raw-CDP page connection, so the US reader recovers a wall the ONE sanctioned way
+// (recoverWall in ../../scripts/lib-wall-io.mjs -- the same home read-bing uses): tick a checkbox, else hard-reload, else
+// restart the tab, keyed on the page's HTTP status. 'restart' on a single raw-CDP page = reopen the url by re-navigating.
+// Never solves an image grid; never writes a 24 h stop or a cooldown.
+export function wallIoFor(conn, url) {
+  const evalJS = async (expr) => {
+    try { const r = await conn.send('Runtime.evaluate', { expression: expr, returnByValue: true }); return r && r.result ? r.result.value : null; }
+    catch { return null; }
+  };
+  return {
+    readText: async () => { const v = await evalJS("document.body ? document.body.innerText.slice(0,2000) : document.title"); return v || ''; },
+    evalJS,
+    reload: async () => { try { await conn.send('Page.reload', { ignoreCache: true }); } catch {} await nap(2500); },
+    clickXY: async (x, y) => { try { await conn.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); await conn.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); } catch {} },
+    status: async () => { const v = await evalJS("(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0"); return Number(v) || null; },
+    restart: async () => { try { await conn.send('Page.navigate', { url }); } catch {} await nap(4000); },
+    sleep: () => nap(1500),
+  };
+}
+
+// One wall-aware read: load+parse once; on a wall run the ONE sanctioned ladder (recoverWall), then re-read ONCE. robot stays
+// true only if the ladder could not clear it = BLOCKED for this run (never a stop or a cooldown). Browser-pure: load/parse/conn injected.
+export async function readWithRecovery(conn, url, { load, parse }) {
+  const io = wallIoFor(conn, url);
+  const statusWall = async () => [429, 403, 503].includes(Number(await io.status().catch(() => null)));
+  let parsed = parse(await load());
+  // enter recovery on a robot/CAPTCHA page OR an HTTP 429/403/503 -- the status wall a text-only parser cannot see (CLAUDE.md rule 4)
+  if (!parsed.robot && !(await statusWall())) return { ...parsed, blocked: false, recovered: null };
+  const recovered = await recoverWall(io).catch(() => ({ cleared: false }));
+  parsed = parse(await load());                       // re-read once after the ladder cleared (or did not clear) the wall
+  const stillWalled = !!parsed.robot || (await statusWall());   // still robot, or still 429/403/503 = BLOCKED for this run (never a stop or a cooldown)
+  return { ...parsed, blocked: stillWalled, recovered };
+}
+
 // read the fully rendered HTML of the current page
 async function renderedHtml(conn) {
   const r = await conn.send('Runtime.evaluate', { expression: 'document.documentElement.outerHTML', returnByValue: true });
@@ -194,21 +235,26 @@ export async function read(opts) {
   return withEdge({ socksPort, debugPort }, async (conn) => {
     if (which === 'serp') {
       const url = 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&num=20&pws=0&gl=us&hl=en';
-      const { html } = await loadAndRead(conn, url, { settleMs: 8000, waitForSel: 'a h3', scroll: true });
-      if (dumpDir) fs.writeFileSync(path.join(dumpDir, 'google-serp-us.html'), html, 'utf8');
-      const p = parseSerpHtml(html);
-      return { which, query, url, ...p, htmlBytes: html.length };
+      const loadOpts = { settleMs: 8000, waitForSel: 'a h3', scroll: true };
+      const result = await readWithRecovery(conn, url, {
+        load: () => loadAndRead(conn, url, loadOpts),
+        parse: (r) => { if (dumpDir) fs.writeFileSync(path.join(dumpDir, 'google-serp-us.html'), r.html, 'utf8'); return { ...parseSerpHtml(r.html), htmlBytes: r.html.length }; },
+      });
+      return { which, query, url, ...result };
     } else {
       const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(query);
-      const { html, bodies } = await loadAndRead(conn, url, { settleMs: 10000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, waitNet: true, waitNetMs: 18000, scroll: true });
-      if (dumpDir) {
-        fs.writeFileSync(path.join(dumpDir, 'google-trends-us.html'), html, 'utf8');
-        bodies.forEach((b, i) => fs.writeFileSync(path.join(dumpDir, 'google-trends-payload-' + i + '.json'), b.body, 'utf8'));
-      }
-      let out = null;
-      for (const b of bodies) { const r = parseTrends(b.body); if (r && ((r.regions || []).length || (r.series || []).length)) { out = r; break; } }
-      if (!out) out = parseTrends(html);
-      return { which, query, geo, url, ...(out || { robot: /unusual traffic|\/sorry|not a robot|error 429|too many requests/i.test(html), regions: [], series: [] }), htmlBytes: html.length, payloads: bodies.length };
+      const loadOpts = { settleMs: 10000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, waitNet: true, waitNetMs: 18000, scroll: true };
+      const result = await readWithRecovery(conn, url, {
+        load: () => loadAndRead(conn, url, loadOpts),
+        parse: (r) => {
+          if (dumpDir) {
+            fs.writeFileSync(path.join(dumpDir, 'google-trends-us.html'), r.html, 'utf8');
+            r.bodies.forEach((b, i) => fs.writeFileSync(path.join(dumpDir, 'google-trends-payload-' + i + '.json'), b.body, 'utf8'));
+          }
+          return { ...parseTrendsResult(r.html, r.bodies), htmlBytes: r.html.length, payloads: r.bodies.length };
+        },
+      });
+      return { which, query, geo, url, ...result };
     }
   });
 }
@@ -241,6 +287,15 @@ export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = 10
 // =====================================================================================================================
 // PARSERS  (pure, dependency-free, network-free -- the test targets).
 // =====================================================================================================================
+
+// Pick the Trends series/regions from the captured widgetdata XHRs first, then the rendered HTML; a wall yields robot:true
+// (never a fabricated number). Pure: the same transform read() used inline, factored so readWithRecovery can re-run it.
+export function parseTrendsResult(html, bodies = []) {
+  for (const b of bodies) { const r = parseTrends(b.body); if (r && ((r.regions || []).length || (r.series || []).length)) return { ...r, robot: !!r.robot }; }
+  const h = parseTrends(html);
+  if (h) return { ...h, robot: !!h.robot };
+  return { robot: /unusual traffic|\/sorry|not a robot|error 429|too many requests/i.test(String(html || '')), regions: [], series: [] };
+}
 
 // A real Google /search results page links to /sorry/ in its own markup, so a bare '/sorry/' substring is NOT a robot
 // signal. Flag robot only on the sorry page's own distinctive text / title.

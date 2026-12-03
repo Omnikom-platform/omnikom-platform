@@ -3,18 +3,17 @@ import { readPage } from './read.mjs';
 import { uuleFor } from './uule.mjs';
 import { retire } from './profiles.mjs';
 import { read as usBrowserRead } from './us-browser-reader.mjs';
+import { usReaderToFb, usSerpFallback } from './us-browser-fallback.mjs';
 
 // Walled-fallback helpers (US real, non-headless Edge). serpWalled: the datacenter readPage came back unusable.
 function serpWalled(r) { return !r || r.result === 'BLOCK' || r.result === 'ERROR' || r.status === 429; }
 async function serpViaUsBrowser(job) {
   const r = await usBrowserRead({ which: 'serp', query: job.s.query, city: job.s.city, geo: job.egress || 'US' });
-  if (r.robot) return { robot: true };
-  const organic = (r.rows || []).map((row, i) => ({ position: i + 1, url: row.url, title: row.title }));
-  return { serp: { organic, footer: r.footer || '', paa: [], relatedSearches: [], resultStats: '', aiOverview: { present: false, text: '', sources: [] } }, footerCity: r.footerCity };
+  return usReaderToFb(r);   // {robot:true} | {blocked:true,wall} | {serp,footerCity} -- us-browser-fallback.mjs (pure, unit-tested)
 }
 
 const jitter = () => new Promise(r => setTimeout(r, 6000 + Math.random() * 8000));
-// retire a burned profile and retry once with a fresh fingerprint (google-robot = fingerprint/behaviour wall). 429 = IP throttle: no retry, cool down, continue other hosts (owner B-RULING: swap-and-continue, never whole-run hard stop).
+// retire a burned profile and retry once with a fresh fingerprint (google-robot = fingerprint/behaviour wall). A 429/403/503 swaps the profile and continues to the next host; the US-Edge reader recovers the wall the sanctioned way (tick, hard-refresh, restart) -- never a per-address cooldown or a whole-run hard stop (CLAUDE.md rule 4).
 async function withSwap(pidBase, headless, fn) {
   let pid = pidBase, attempt = 0, r, swaps = 0;
   while (attempt < 2) {
@@ -66,8 +65,8 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0') {
     let via = 'google-serp';
     if (serpWalled(r)) {
       const fb = await serpViaUsBrowser(job).catch((e) => ({ error: String(e.message).slice(0, 120) }));
-      if (fb && fb.serp && (fb.serp.organic || []).length) { r = { status: 200, result: 'PASS', serp: fb.serp, names: fb.serp.organic.map(o => o.title), diag: r && r.diag }; via = 'us-browser-reader'; }
-      else if (fb && fb.robot) { r = { ...(r || {}), result: 'BLOCK', diag: { reason: 'robot wall on both the datacenter path and the US real-Edge reader' } }; via = 'us-browser-reader'; }
+      const dec = usSerpFallback(fb, r);                      // PASS on rows, else BLOCK naming the US reader's own wall (robot / throttled); a surviving 503 no longer shows a datacenter-only reason
+      if (dec) { r = dec.r; via = dec.via; }
     }
     return { type: 'serp', query: job.s.query, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, swaps, source: via, at: Date.now() };
   }
