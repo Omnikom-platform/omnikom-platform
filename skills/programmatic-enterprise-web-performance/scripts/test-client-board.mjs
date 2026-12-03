@@ -342,7 +342,7 @@ const MUTANTS = [
   one("the partial count reads blocked steps", "lib-board.mjs", "s.state === \"PARTIAL\" && ids.has(s.id)", "s.state === \"BLOCKED\" && ids.has(s.id)", /^47[a-z]?:/),
   one("Gather is drawn for gap only", "lib-board.mjs", "[\"GAP\", \"NOT COLLECTED\"].includes(row.state)", "[\"GAP\"].includes(row.state)", /^46b[a-z]?:/),
   one("Gather is drawn for every state", "lib-board.mjs", "[\"GAP\", \"NOT COLLECTED\"].includes(row.state)", "[\"GAP\", \"NOT COLLECTED\", \"NOT BUILT\", \"CANNOT CHECK\"].includes(row.state)", /^46c[a-z]?:/),
-  one("the detail cuts a long list at 50", "lib-board.mjs", "return { id, count: kept.length, items: kept,", "return { id, count: Math.min(kept.length, 50), items: kept.slice(0, 50),", /^43a[a-z]?:/),
+  one("the detail cuts a long list at 50", "lib-board.mjs", "return { id, count: byCity.length, items: byCity,", "return { id, count: Math.min(byCity.length, 50), items: byCity.slice(0, 50),", /^43a[a-z]?:/),
   one("a service scope keeps every service's items", "lib-board.mjs", ": x.services.includes(service)) : items;", ": true) : items;", /^43b[a-z]?:/, /^43e[a-z]?:/),
   one("the detail drops the collecting steps", "lib-board.mjs", "steps: c?.fixedBy ?? []", "steps: []", /^43f[a-z]?:/),
   one("the contract loses its mean rule", "client-board-contract.json", "MEAN of min(1, count / floor)", "mean of count", /^44a[a-z]?:/),

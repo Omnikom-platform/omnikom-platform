@@ -88,16 +88,65 @@ async function scenarios(dir) {
     check("8d: every service shows in the detail with its count against the floor, including the five at 0", (dd.match(/<tr data-service-row/g) ?? []).length === 6 && /data-service-row[^>]*>[\s\S]*?service one[\s\S]*?73/.test(dd) && /service six[\s\S]*?>0</.test(dd), "service rows " + (dd.match(/data-service-row/g) ?? []).length);
     check("8e: the detail names the steps that collected it and the source file by relative name, never a drive path", /Collected by:[^<]*autocomplete-import/.test(dd) && /research\/autocomplete\.json/.test(dd) && !/(?<![A-Za-z0-9])[A-Za-z]:[\\/](?![\\/])/.test(vtv), "steps or source");
     check("8f: every clause of the family shows with its count against its floor", ["distinct", "kinds", "perService"].every((c) => new RegExp('data-clause-row="' + c + '"').test(dd)), "clause rows");
+    const css = vtv.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
     // scopes
     const one = tiles((await pg("/client/vtv.example?service=" + encodeURIComponent("service one"))).body), two = tiles((await pg("/client/vtv.example?service=" + encodeURIComponent("service two"))).body);
     check("9a: picking service one filters the demand tile to its 73 phrases and its bar to that service", rows(one.find((t) => t.id === "demand").html) === 73 && /service one: 73 of 10/.test(one.find((t) => t.id === "demand").html), "scope one");
     check("9b: picking service two shows 0 rows and 0 of 10 in demand and trends", rows(two.find((t) => t.id === "demand").html) === 0 && /service two: 0 of 10/.test(two.find((t) => t.id === "demand").html) && rows(two.find((t) => t.id === "trends").html) === 0, "scope two");
-    check("9c: the scope never changes the tile states or the strip", two.map((t) => t.id + t.state).join() === vt.map((t) => t.id + t.state).join(), "states moved");
+    check("9c: picking a service moves the tile state and the strip with it (service one reaches its floor in demand, service two does not)", one.find((t) => t.id === "demand").state === "ok" && two.find((t) => t.id === "demand").state === "gap" && vt.find((t) => t.id === "demand").state === "gap", "states");
+    // 53-56 (send-back): scopes move state, bar, rows and counts together. Fixture: rich plus a third service "gamma service" (4 phrases, all naming Tracy), phrases naming Tracy and Manteca, a 3-point grid, 5 competitors with notes, serp queries and 4 bing keywords with a volume.
+    const sx = pw("scope.example"), WR = (p, o) => W(path.join(sx, p), o);
+    fs.cpSync(path.join(FX, "rich", "pewp"), sx, { recursive: true });
+    const bz = JSON.parse(fs.readFileSync(path.join(sx, "business.json"), "utf8")); bz.vocabulary = ["alpha service", "beta service", "gamma service"]; WR("business.json", bz);
+    const acs = JSON.parse(fs.readFileSync(path.join(sx, "research", "autocomplete.json"), "utf8")), arows = [];
+    for (let i = 1; i <= 6; i++) { arows.push({ seed: "alpha service", suggestion: "alpha service in tracy " + i, localized: true }); arows.push({ seed: "alpha service", suggestion: "alpha service in manteca " + i, localized: true }); }
+    for (let i = 1; i <= 4; i++) { arows.push({ seed: "beta service", suggestion: "beta service in tracy " + i, localized: true }); arows.push({ seed: "gamma service", suggestion: "gamma service in tracy " + i, localized: true }); }
+    for (let i = 1; i <= 3; i++) arows.push({ seed: "beta service", suggestion: "beta service plain " + i, localized: true });
+    acs.rows = arows; acs.seeds = ["alpha service", "beta service", "gamma service"]; WR("research/autocomplete.json", acs);
+    const sps = JSON.parse(fs.readFileSync(path.join(sx, "research", "serp.json"), "utf8")); sps.captures[0].query = "alpha service in tracy"; sps.captures[1].query = "beta service in manteca"; WR("research/serp.json", sps);
+    WR("research/bing.json", { step: "bing", status: "ok", keywords: [["alpha service tracy", 50], ["alpha service manteca", 40], ["beta service tracy", 30], ["beta service", 20]].map(([q, v]) => ({ query: q, related: false, volume: { value: v } })) });
+    WR("approved/competitors.json", { rows: [["Comp A", "pages in Tracy"], ["Comp B", "pages in Tracy and Manteca"], ["Comp C", "Manteca only"], ["Comp D", "no city"], ["Comp E", "none"]].map(([n, t], i) => ({ name: n, domain: "c" + i + ".example", note: t })) });
+    WR("local/2026-11-28/grid.json", { status: "ok", date: "2026-11-28", plan: { captures: 3 }, summary: { localized: 3 }, points: [["Tracy, CA", "r1c1"], ["Manteca, CA", "r1c2"], ["Tracy, CA", "r2c1"]].map(([city, pointId]) => ({ query: "q", city, pointId, localized: true })) });
+    const Q = async (q) => tiles((await pg("/client/scope.example" + (q ? "?" + q : ""))).body), pageOf = async (q) => (await pg("/client/scope.example" + (q ? "?" + q : ""))).body;
+    const clauseOf = (t) => /data-clause="[^"]*"[^>]*>([^<]*)</.exec(t.html)?.[1] ?? "", fillOf = (t) => +(/data-fill="([\d.]+)"/.exec(t.html)?.[1] ?? NaN), rowsOf = (h) => (h.match(/<tr data-item/g) ?? []).length;
+    const sv = (s) => "service=" + encodeURIComponent(s), cy = (s) => "city=" + encodeURIComponent(s);
+    const base = await Q(""), gam = await Q(sv("gamma service")), alp = await Q(sv("alpha service"));
+    const of = (ts, id) => ts.find((t) => t.id === id);
+    check("53a: service gamma reads its own count against the floor in demand: 4 of 10, a gap, bar 0.4, 4 rows", of(gam, "demand").state === "gap" && clauseOf(of(gam, "demand")) === "4 of 10" && fillOf(of(gam, "demand")) === 0.4 && rowsOf(of(gam, "demand").html) === 4, clauseOf(of(gam, "demand")) + " " + of(gam, "demand").state);
+    check("53b: service alpha reaches the floor in demand (its rows against 10), and trends for gamma is a gap at 0 of 1", of(alp, "demand").state === "ok" && clauseOf(of(alp, "demand")) === rowsOf(of(alp, "demand").html) + " of 10" && rowsOf(of(alp, "demand").html) >= 10 && of(gam, "trends").state === "gap" && clauseOf(of(gam, "trends")) === "0 of 1", clauseOf(of(alp, "demand")) + " / " + of(gam, "trends").state + " " + clauseOf(of(gam, "trends")));
+    const stripOf = (h) => Object.fromEntries([...h.matchAll(/data-strip-state="([^"]+)"[^>]*>[^<]*<b>(\d+)/g)].map((m) => [m[1], +m[2]])), tally = (ts) => { const o = {}; for (const t of ts) o[t.state] = (o[t.state] ?? 0) + 1; return o; };
+    const hg = await pageOf(sv("alpha service")), hb = await pageOf("");
+    const moved = base.filter((t, i) => t.state !== alp[i].state).map((t) => t.id);
+    check("53c: the strip counts the scoped states: service alpha moves demand from gap to at floor, the strip moves by exactly the tiles that moved, and equals its tiles", moved.includes("demand") && of(base, "demand").state === "gap" && of(alp, "demand").state === "ok" && stripOf(hg).ok === stripOf(hb).ok + moved.length && stripOf(hg).gap === stripOf(hb).gap - moved.length && stripOf(hg).ok === tally(alp).ok && stripOf(hg).gap === tally(alp).gap, JSON.stringify([stripOf(hb), stripOf(hg), moved]));
+    const scopeOf = (t) => /<p class="scope">([^<]*)/.exec(t.html)?.[1] ?? "";
+    check("53d: the scope line of a service tile reads that service's own count (gamma, third in the list: 4 of 10, not 0 of 10; alpha: its rows against 10), the same as the tile's clause", scopeOf(of(gam, "demand")) === "gamma service: 4 of 10" && scopeOf(of(alp, "demand")) === "alpha service: " + clauseOf(of(alp, "demand")), scopeOf(of(gam, "demand")) + " / " + scopeOf(of(alp, "demand")));
+    // city
+    const tr = await Q(cy("Tracy, CA")), ma = await Q(cy("Manteca, CA")), hTr = await pageOf(cy("Tracy, CA"));
+    const dataRows = (t) => +(/data-rows="(\d+)"/.exec(t.html)?.[1] ?? NaN);
+    check("54a: the city menu holds the cities of the grid and no more", JSON.stringify([...(hb.match(/<select[^>]*name="city"[\s\S]*?<\/select>/)?.[0].matchAll(/<option value="([^"]*)"/g) ?? [])].map((m) => m[1])) === JSON.stringify(["", "Tracy, CA", "Manteca, CA"]), "options");
+    check("54b: Tracy filters every family that names a city: demand 14 (6 + 4 + 4), serp 1, bing 2, maps 2, competitors 2", [["demand", 14], ["serp", 1], ["bing", 2], ["maps", 2], ["competitors", 2]].every(([id, n]) => dataRows(of(tr, id)) === n && rowsOf(of(tr, id).html) === n), [...["demand", "serp", "bing", "maps", "competitors"]].map((id) => id + ":" + dataRows(of(tr, id))).join(" "));
+    check("54c: Manteca filters the same families: demand 6, serp 1, bing 1, maps 1, competitors 2", [["demand", 6], ["serp", 1], ["bing", 1], ["maps", 1], ["competitors", 2]].every(([id, n]) => dataRows(of(ma, id)) === n && rowsOf(of(ma, id).html) === n), [...["demand", "serp", "bing", "maps", "competitors"]].map((id) => id + ":" + dataRows(of(ma, id))).join(" "));
+    check("54d: a family that names no city is not filtered by a city (trends, reviews rows are the same with and without it)", ["trends", "reviews", "ai", "authority"].every((id) => rowsOf(of(tr, id).html) === rowsOf(of(base, id).html) && !/data-rows=/.test(of(tr, id).html)), "unfiltered families");
+    check("54e: the city tile says its rows in the city and its bar is their share of the family's rows (demand 14 of the whole)", clauseOf(of(tr, "demand")) === "14 in Tracy, CA" && Math.abs(fillOf(of(tr, "demand")) - 14 / rowsOf(of(base, "demand").html)) < 0.001 && /<option value="Tracy, CA" selected>/.test(hTr), clauseOf(of(tr, "demand")) + " " + fillOf(of(tr, "demand")));
+    // counts: for every menu choice, every count equals the rows shown
+    let bad = [];
+    for (const q of ["", sv("alpha service"), sv("gamma service"), cy("Tracy, CA"), cy("Manteca, CA"), sv("beta service") + "&" + cy("Tracy, CA"), sv("gamma service") + "&" + cy("Manteca, CA")]) {
+      const h = await pageOf(q), ts = tiles(h);
+      for (const t of ts) { const n = rowsOf(t.html), dc = +(/data-count="(\d+)"/.exec(t.html)?.[1] ?? NaN), sh = /data-shown>(\d+) of (\d+)</.exec(t.html), dr = /data-rows="(\d+)"/.exec(t.html); if (dc !== n || !sh || +sh[1] !== n || +sh[2] !== n || (dr && +dr[1] !== n) || (dr && clauseOf(t) !== n + " in " + decodeURIComponent(q.split(/[&=]/).slice(-1)[0]).replace(/\+/g, " "))) bad.push(q + " " + t.id + " rows " + n + " count " + dc + " shown " + (sh ? sh[0] : "none")); }
+      const st = stripOf(h), tl = tally(ts); for (const k of Object.keys({ ...st, ...tl })) if ((st[k] ?? 0) !== (tl[k] ?? 0) && !(k === "cannot-check" && !st[k] && !tl[k])) bad.push(q + " strip " + k + " " + st[k] + " vs tiles " + tl[k]);
+    }
+    check("55: for every menu choice (none, service, city, both) each tile's count, its detail rows, its n-of-m and the strip agree", bad.length === 0, bad.slice(0, 4).join(" | "));
+    check("55b: a service and a city together filter both: beta in Tracy has 4 demand rows and a city pick keeps the service-scoped state", dataRows(of(await Q(sv("beta service") + "&" + cy("Tracy, CA")), "demand")) === 4, "beta+tracy");
+    const hBT = await pageOf(sv("beta service") + "&" + cy("Tracy, CA"));
+    check("55c: a strip link keeps both menu choices, so the tiles it opens are the ones the counts counted", /data-strip-state="gap" href="[^"]*service=beta%20service[^"]*city=Tracy%2C%20CA[^"]*state=gap/.test(hBT), (/data-strip-state="gap" href="[^"]*"/.exec(hBT) ?? [""])[0]);
+    // phone gather
+    const sh = /<article[^>]*data-family="trends"[\s\S]*?<\/article>/.exec(hb)?.[0] ?? "";
+    check("56a: a short tile holds a short Gather label and the full one; a tile at floor holds neither", /<button type="button" class="gather"[^>]*><span class="gs">Gather<\/span><span class="gf">Gather trends:/.test(of(gam, "trends").html) && !/class="gather"/.test(of(base, "serp").html), "gather spans");
+    check("56b: at 700 px and below the Gather button of a closed tile is drawn (not hidden) inside the 64 px row, and opened it shows the full text", /@media\(max-width:700px\)[\s\S]*\.tile \.gather\{position:absolute/.test(css) && !/\.tile \.gather\{[^}]*display:none/.test(css) && /\.tile:has\(details\[open\]\) \.gather \.gf\{display:inline\}/.test(css), "css");
     // the condition
     const cond = vtv.match(/<details class="condition">[\s\S]*?<\/details>\s*<\/details>/)?.[0] ?? "";
     check("10: the condition opens into its verdict lines, each opens into the lines it is built from", (cond.match(/<details class="verdict"/g) ?? []).length === 2 && /problem one/.test(cond) && /problem two/.test(cond) && /Short answer here/.test(cond), cond.slice(0, 200));
     // the phone
-    const css = vtv.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
     check("11: at 700 px and below a tile is one compact row of 64 px and the rail becomes the picker", /@media\(max-width:700px\)\{[\s\S]*min-height:64px/.test(css) && /\.rail\{display:none/.test(css), "css");
     check("12: the page is one plain HTML file with no script source and no build step", !/<script[^>]*src=/.test(vtv) && !/https?:\/\/[^"' ]*\.(js|css)/.test(vtv), "external asset");
   } finally { for (const c of closers) { try { await new Promise((r) => c.server.close(r)); } catch { /* closed */ } } rmTmp(tmp); }
@@ -111,10 +160,10 @@ const MUTANTS = [
   one("a client with no data is not put last", "board-app.mjs", "Number(a.noData) - Number(b.noData) || ", "", /^3a[a-z]?:/),
   one("Gather is drawn on every tile", "board-app.mjs", "(g ? '<button type=\"button\"", "(true ? '<button type=\"button\"", /^7a[a-z]?:/),
   one("Gather is wired to something", "board-app.mjs", "class=\"gather\" aria-disabled=\"true\">", "class=\"gather\" aria-disabled=\"true\" onclick=\"void 0\">", /^7c[a-z]?:/),
-  one("the bar shows the count, not the lowest clause", "board-app.mjs", "esc(lo ? lo.text : \"\")", "esc(row.got.count)", /^6a[a-z]?:/),
+  one("the bar shows the count, not the lowest clause", "board-app.mjs", "esc(clauseText)", "esc(row.got.count)", /^6a[a-z]?:/),
   one("partial steps are not shown", "board-app.mjs", "sr.partial + \" partial\"", "0 + \" partial\"", /^4d[a-z]?:/),
   one("the detail cuts the rows at 50", "board-app.mjs", "const items = d.items.map(", "const items = d.items.slice(0, 50).map(", /^8a[a-z]?:/, /^8b[a-z]?:/),
-  one("a service pick is ignored", "board-app.mjs", "id: row.id, service, cov: c.cov", "id: row.id, service: null, cov: c.cov", /^9b[a-z]?:/),
+  one("a service pick is ignored", "board-app.mjs", "id: row.id, service, city, cov: c.cov", "id: row.id, service: null, city, cov: c.cov", /^9b[a-z]?:/),
   one("the filter box is missing", "board-app.mjs", "<input type=\"search\" data-filter", "<input type=\"text\" data-x", /^8c[a-z]?:/),
   one("not collected has no accent", "board-app.mjs", "s === \"GAP\" || s === \"NOT COLLECTED\" ? \"s-short\"", "s === \"GAP\" ? \"s-short\"", /^6c[a-z]?:/),
   one("the phone row is 96 px", "board-app.mjs", "min-height:64px", "min-height:96px", /^11[a-z]?:/),
@@ -125,6 +174,19 @@ const MUTANTS = [
   one("the data bar shows the families at floor, not the score", "board-app.mjs", 'bar(sc.value)', 'bar(sc.atFloor / sc.of)', /^4c[a-z]?:/),
   one("the steps meter percent is against a typed N", "board-app.mjs", "pct(sr.n / sr.N)", "pct(sr.n / 47)", /^4f[a-z]?:/),
   one("cannot check shows at 0", "board-app.mjs", "s !== \"CANNOT CHECK\" || cnt(s) > 0", "true", /^5b[a-z]?:/),
+  one("a service pick leaves the tile state as it was", "lib-board.mjs", 'state: low.value >= 1 ? "OK" : "GAP"', 'state: row.state', /^53[a-z]?:/),
+  one("a service pick keeps the whole-client clause value", "lib-board.mjs", "value: clamp(h[0] / cl.floor) }", "value: cl.value }", /^53[a-z]?:/),
+  one("a service pick reads the whole client's clauses too", "lib-board.mjs", 'const per = clauses.filter((cl) => cl.per === "service");', 'const per = clauses;', /^53[a-z]?:/),
+  one("the strip counts the whole client, not the scoped states", "board-app.mjs", "const cnt = (s) => rows.filter(", "const cnt = (s) => c.cov.rows.filter(", /^53c:/),
+  one("a city pick filters nothing", "lib-board.mjs", "kept.filter((x) => x.cities.includes(city))", "kept", /^54[a-z]?:/),
+  one("a city pick reaches Maps only", "lib-board.mjs", 'new Set(["demand", "serp", "bing", "maps", "competitors"])', 'new Set(["maps"])', /^54b:/, /^54c:/),
+  one("a city pick filters a family that names no city", "lib-board.mjs", 'new Set(["demand", "serp", "bing", "maps", "competitors"])', 'new Set(["demand", "serp", "bing", "maps", "competitors", "trends"])', /^54d:/),
+  one("the city tile says the whole family's count", "board-app.mjs", 'd.items.length + " in " + city', 'all + " in " + city', /^54e:/, /^55:/),
+  one("the city menu is not kept in the strip links", "board-app.mjs", '"city=" + encodeURIComponent(cy) : ""', '"" : ""', /^55c:/),
+  one("the detail count is the unscoped count", "board-app.mjs", 'data-count="' + "' + d.items.length", 'data-count="' + "' + (all || d.items.length + 1)", /^55:/),
+  one("the closed phone Gather is hidden", "board-app.mjs", ".tile .gather{position:absolute;", ".tile .gather{display:none;position:absolute;", /^56b:/),
+  one("the scope line reads the service by its place in the whole list", "board-app.mjs", "per[0].have[per[0].have.length === 1 ? 0 : c.cov.services.indexOf(service)]", "per[0].have[c.cov.services.indexOf(service)]", /^53d:/),
+  one("the short Gather label is missing", "board-app.mjs", '<span class="gs">Gather</span>', '', /^56a:/),
 ];
 
 if (isMain(import.meta.url)) {

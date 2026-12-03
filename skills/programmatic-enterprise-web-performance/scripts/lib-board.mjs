@@ -245,7 +245,7 @@ function lowestOf(cl, nSvc) {
 export function gatherOf(row) {
   const lo = row?.score?.lowest;
   if (!row || !["GAP", "NOT COLLECTED"].includes(row.state) || !lo) return null;
-  if (lo.per === "service") return "Gather " + row.family + ": " + lo.label + ", " + lo.services + " services need " + (lo.floor ?? "every one found") + " each; " + lo.atFloor + " of " + lo.services + " at floor";
+  if (lo.per === "service") return "Gather " + row.family + ": " + lo.label + ", " + (lo.services === 1 ? "1 service needs " : lo.services + " services need ") + (lo.floor ?? "every one found") + (lo.services === 1 ? "; " : " each; ") + lo.atFloor + " of " + lo.services + " at floor";
   return "Gather " + row.family + ": " + lo.label + ", needs " + (lo.floor ?? "every one found or planned") + "; has " + lo.have;
 }
 export function scoreOf(rows) {
@@ -268,10 +268,10 @@ export function stepsRun(pewp, pipeline) {
 // The rows it returns are the rows the count counts, nothing cut. Each item has {item, kind, read, services, ...}; read = the date of the file the item came from.
 // A service scope keeps the items tied to that service; items no service owns (competitors, ads, index...) are kept. Files are relative names inside .pewp.
 const dayOf = (pewp, rel) => { try { return fs.statSync(path.join(pewp, rel)).mtime.toISOString().slice(0, 10); } catch { return null; } };
-export function detailOf({ pewp, contract, siteRoot = null, id, service = null, cov: given = null }) {
+export function detailOf({ pewp, contract, siteRoot = null, id, service = null, city = null, cov: given = null }) {
   const cov = given ?? buildCoverage({ pewp, contract, siteRoot }), row = cov.rows.find((x) => x.id === id), c = contract.rows.find((x) => x.id === id);
   const services = cov.services, J = (f) => readJson(path.join(pewp, f)), tied = (txt) => services.filter((s) => tiesTo(s, txt) || lc(s) === lc(txt));
-  const items = [], used = new Set(), it = (file, o) => { items.push({ read: dayOf(pewp, file), services: [], ...o }); used.add(file); };
+  const cityList = cityListOf(pewp), items = [], used = new Set(), it = (file, o) => { const { extra, ...rest } = o; items.push({ read: dayOf(pewp, file), services: [], cities: rest.cities ?? cityHits(rest.item + " " + (extra ?? ""), cityList), ...rest }); used.add(file); };
   if (row && !["NOT COLLECTED", "NOT BUILT", "CANNOT CHECK"].includes(row.state)) {
     if (id === "demand") {
       const dm = demandOf(pewp, services), F = { autocomplete: "research/autocomplete.json", "Bing related": "research/bing.json", "results-page questions": "research/serp.json", "related searches": "research/serp.json", "Search Console": "research/gsc.json" };
@@ -280,10 +280,10 @@ export function detailOf({ pewp, contract, siteRoot = null, id, service = null, 
         it(F[ks[0]], { item: p, kind: ks.join(", "), services: [...e.services], volume: e.volume });
       }
     } else if (id === "trends") for (const r of J("research/trends.json")?.rows ?? []) it("research/trends.json", { item: r.service, kind: "region row", services: tied(r.service), related: (r.related ?? r.rising ?? []).length });
-    else if (id === "serp") for (const r of J("research/serp.json")?.captures ?? []) it("research/serp.json", { item: r.query, kind: "results page", services: tied(r.query), localized: r.location?.localized !== false });
+    else if (id === "serp") for (const r of J("research/serp.json")?.captures ?? []) it("research/serp.json", { item: r.query, extra: r.locationLabel, kind: "results page", services: tied(r.query), localized: r.location?.localized !== false });
     else if (id === "bing") for (const k of (J("research/bing.json")?.keywords ?? []).filter((x) => x.volume?.value != null)) it("research/bing.json", { item: k.query, kind: k.related ? "related keyword" : "seed keyword", services: tied(k.relatedTo ?? k.query), volume: k.volume.value });
-    else if (id === "maps") { const base = path.join(pewp, "local"), dir = latest(base, /^\d{4}-\d{2}-\d{2}$/), g = readJson(path.join(base, dir, "grid.json")); const f = "local/" + dir + "/grid.json"; for (const q of (g?.points ?? []).filter((x) => x.localized !== false).slice(0, row.got.count)) it(f, { item: String(q.city ?? q.label ?? "grid point"), kind: "localized grid capture" }); }
-    else if (id === "competitors") { const f = J("approved/competitors.json") ? "approved/competitors.json" : "research/competitors.json", d = J(f); const rs = (d?.rows ?? []).filter((r) => r.domain || r.evidenceUrl || r.profile); for (const r of rs) it(f, { item: r.name ?? r.domain, kind: r.domain ? "site" : "profile" }); }
+    else if (id === "maps") { const base = path.join(pewp, "local"), dir = latest(base, /^\d{4}-\d{2}-\d{2}$/), g = readJson(path.join(base, dir, "grid.json")); const f = "local/" + dir + "/grid.json"; for (const q of (g?.points ?? []).filter((x) => x.localized !== false).slice(0, row.got.count)) it(f, { item: String(q.city ?? q.label ?? "grid point"), kind: "localized grid capture", cities: q.city ? [String(q.city)] : [] }); }
+    else if (id === "competitors") { const f = J("approved/competitors.json") ? "approved/competitors.json" : "research/competitors.json", d = J(f); const rs = (d?.rows ?? []).filter((r) => r.domain || r.evidenceUrl || r.profile); for (const r of rs) it(f, { item: r.name ?? r.domain, extra: r.note, kind: r.domain ? "site" : "profile" }); }
     else if (id === "reviews") { const d = J("research/reputation.json"), listed = (s) => new Set((d.rows ?? []).filter((r) => r.subject === s && r.listed).map((r) => lc(r.site))); for (const s of (d?.summary?.subjects ?? []).filter((s) => listed(s.subject).has("google") && listed(s.subject).size >= 2)) it("research/reputation.json", { item: s.subject, kind: [...listed(s.subject)].join(", "), reviews: s.totalReviews }); }
     else if (id === "ai") { const o = J("research/ai-oneshot.json"), a = J("research/ai-answers.json"); const engs = [...(o?.engines ?? []).filter((e) => e.status === "read").map((e) => ({ e: e.engine, n: n0(e.counted), f: "research/ai-oneshot.json" })), ...(a?.summary?.engines ?? []).filter((e) => e.status === "ok" && !(o?.engines ?? []).some((x) => x.engine === e.engine && x.status === "read")).map((e) => ({ e: e.engine, n: n0(e.questions), f: "research/ai-answers.json" }))]; for (const g of engs) for (let i = 1; i <= g.n; i++) it(g.f, { item: g.e + " answer " + i, kind: g.e }); }
     else if (id === "ads") { const d = J("research/ads.json"), libs = (x) => new Set((d.rows ?? []).filter((r) => r.advertiser === x).map((r) => lc(r.library))); for (const a of (d?.summary?.advertisers ?? []).filter((a) => libs(a.advertiser).has("google-transparency") && libs(a.advertiser).has("meta-ad-library"))) it("research/ads.json", { item: a.advertiser, kind: "both libraries" }); }
@@ -295,6 +295,24 @@ export function detailOf({ pewp, contract, siteRoot = null, id, service = null, 
   }
   const files = [...used].filter(Boolean);
   const kept = service ? items.filter((x) => !x.services.length ? !SERVICE_BOUND.has(id) : x.services.includes(service)) : items;
-  return { id, count: kept.length, items: kept, files: files.length ? files : String(row?.source ?? "").split(", ").filter(Boolean), steps: c?.fixedBy ?? [], row };
+  const byCity = city && CITY_BOUND.has(id) ? kept.filter((x) => x.cities.includes(city)) : kept;
+  return { id, count: byCity.length, items: byCity, files: files.length ? files : String(row?.source ?? "").split(", ").filter(Boolean), steps: c?.fixedBy ?? [], row };
 }
 const SERVICE_BOUND = new Set(["demand", "trends", "serp", "bing", "site-phrases"]);
+// the families whose items name a city (a phrase, a results-page query, a grid point, a competitor note); a city pick keeps only their items that name it
+export const CITY_BOUND = new Set(["demand", "serp", "bing", "maps", "competitors"]);
+// the cities of the client: the distinct city labels of the latest local grid, in file order ("Tracy, CA")
+export function cityListOf(pewp) {
+  try { const base = path.join(pewp, "local"), g = readJson(path.join(base, latest(base, /^\d{4}-\d{2}-\d{2}$/), "grid.json")); return [...new Set((g?.points ?? []).filter((x) => x.localized !== false && x.city).map((x) => String(x.city)))]; } catch { return []; }
+}
+const cityHits = (text, list) => { const t = " " + String(text ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ") + " "; return list.filter((l) => t.includes(" " + l.split(",")[0].trim().toLowerCase().replace(/[^a-z0-9]+/g, " ") + " ")); };
+// a family's row with the service picked: each per-service clause reads that one service (its count against the floor), the other clauses stay, the state follows the lowest clause
+export function scopedRow(row, service, services) {
+  const i = services.indexOf(service);
+  if (i < 0 || !["OK", "GAP"].includes(row.state) || !row.score.clauses.length) return row;
+  const clauses = row.score.clauses.map((cl) => { if (cl.per !== "service") return cl; const h = [n0(Array.isArray(cl.have) ? cl.have[i] : 0)]; return { ...cl, have: h, value: clamp(h[0] / cl.floor) }; });
+  const per = clauses.filter((cl) => cl.per === "service");
+  if (!per.length) return row;   // no clause about a service: the family reads the same for every service
+  const low = per.reduce((a, x) => (x.value < a.value ? x : a));   // the client-wide clauses say nothing of this service, so the service's own clauses set its state and bar
+  return { ...row, state: low.value >= 1 ? "OK" : "GAP", score: { ...row.score, value: low.value, clauses, lowest: { ...lowestOf(low, 1), text: low.have[0] + " of " + low.floor } } };
+}
