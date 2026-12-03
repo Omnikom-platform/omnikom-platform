@@ -24,6 +24,7 @@ const OFFLINE = [
   'src/mapsList.test.mjs',
   'src/collect-to-captures.test.mjs',
   'test/transport.test.mjs',
+  'test/us-browser-reader.test.mjs',   // parsers on saved fixtures; imports node builtins and repo files only
 ];
 const SKIP_BROWSER = [
   'src/bing-local.test.mjs',          // -> bing-local.mjs -> engine.mjs (patchright)
