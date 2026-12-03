@@ -58,5 +58,6 @@
   { "file": "test-client-board.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-client-board-server.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-client-board-app.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-first-page-map.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-gather.mjs", "plain": ["--no-mutants"], "mutants": [] }
 ]
