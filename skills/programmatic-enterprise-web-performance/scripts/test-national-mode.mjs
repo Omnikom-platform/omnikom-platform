@@ -142,6 +142,80 @@ async function scenarios(tree) {
       }
     });
 
+    await step("state code: a city that shares a state's name is a city", () => {
+      const rows = [["New York, NY", "New York", "New York,New York,United States"], ["Washington, DC", "Washington", "Washington,District of Columbia,United States"]];
+      rows.forEach(([name, city, canonical], i) => {
+        const biz = { ...LOCAL, locations: [{ name, serviceArea: [] }], rankTracking: { locations: [name] } };
+        check(`state code: ${name} makes a business local (location and tracked place)`, lib.isLocalBusiness({ locations: [{ name }] }) && lib.isLocalBusiness({ rankTracking: { locations: [name] } }), JSON.stringify(lib.knownPlaces(biz)));
+        const p = plan.buildProfile(fixture(tmp, "code" + i, biz, [{ query: "a", location: name }, { query: "b", location: null }]).pewp), jobs = plan.planJobs(p, p._seedsOverride);
+        check(`state code: ${name} is searched as ${canonical} and keeps its city jobs`, p.national === false && p._seedsOverride.every((s) => s.canonical === canonical && code(s.canonical) === canonical && s.city === city) && p.serviceAreas.length === 1 && jobs.maps === true && jobs.entities.length === 1 && prof.validateProfile(p) === true, JSON.stringify([p._seedsOverride, p.serviceAreas]));
+      });
+      const bare = ["Florida", "New York", "Washington", "District of Columbia", "Florida, US"];
+      const wrong = bare.filter((name) => lib.isLocalBusiness({ locations: [{ name, address: "1 Main St, Miami, FL 33101" }] }) || lib.isLocalBusiness({ rankTracking: { locations: [name] } }));
+      check("state code: a bare state name stays a whole state", !wrong.length, wrong.join(" | "));
+      check("state code: a Washington, DC footer is a US footer", lib.footerOutsideUS("Washington, DC - From your IP address") === false, "");
+      const home = path.join(tmp, "stubhome");
+      W(path.join(home, "src", "collect-directories.mjs"), "console.log('CITY=' + process.argv[4]);\n");
+      const f = fixture(tmp, "codedir", { ...LOCAL, locations: [{ name: "New York and New Jersey", serviceArea: ["New York, NY"] }], rankTracking: {} }, null);
+      process.env.OMNIFRAME_COLLECTOR_HOME = home;
+      const r = run(path.join(S, "capture-collect.mjs"), [f.pewp, "--directories-only"]);
+      delete process.env.OMNIFRAME_COLLECTOR_HOME;
+      check("state code: capture-collect reads the directories of New York, NY", r.code === 0 && /CITY=New York, NY$/m.test(r.out), r.code + " " + r.out.slice(-300));
+    });
+
+    await step("whole state: searched as the state", () => {
+      const biz = { ...LOCAL, locations: [{ name: "Florida" }], rankTracking: { locations: ["Florida"] } };
+      const f = fixture(tmp, "state", biz, [{ query: "sell my house florida", location: "Florida" }, { query: "cash home buyer", location: null }]);
+      const p = plan.buildProfile(f.pewp), jobs = plan.planJobs({ ...p, directories: [{ name: "yelp", url: "https://x.example/{city}", selector: "a" }] }, p._seedsOverride);
+      check("whole state: every search asks Florida,United States, never United States", p.national === false && p._seedsOverride.length === 2 && p._seedsOverride.every((s) => s.canonical === "Florida,United States" && s.requested === "Florida" && code(s.canonical) === "Florida,United States"), JSON.stringify([p.national, p._seedsOverride]));
+      check("whole state: no city job (maps, directories, city entity) and a valid profile", p.serviceAreas.length === 0 && jobs.maps === false && !jobs.entities.length && !jobs.directory.length && jobs.search.length === 4 && prof.validateProfile(p) === true, JSON.stringify([p.serviceAreas, jobs]));
+      cap.snapshotToCaptures(snapOf(p, ""), f.pewp);
+      const locs = ["serp", "autocomplete"].flatMap((d) => files(f.pewp, d).map((c) => c.location));
+      check("whole state: capture files ask for Florida and never carry scope", locs.length === 4 && locs.every((l) => l.requested === "Florida" && !("scope" in l)), JSON.stringify(locs));
+      const r = run(path.join(S, "capture-collect.mjs"), [f.pewp, "--maps-only"]);
+      check("whole state: capture-collect --maps-only is exit 3 BLOCKED (no city)", r.code === 3 && /BLOCKED: .*no city/.test(r.out), r.code + " " + r.out.slice(-300));
+    });
+
+    await step("qualifier: a national place with a parenthesis is national", () => {
+      const long = "United States (nationwide, in the states where licensed)";
+      const shape = { name: "Northwind Platform", domain: "northwind.example", market: { country: "US", language: "en" }, vocabulary: ["website platform"], locations: [{ name: long, serviceArea: ["United States"] }], rankTracking: { locations: [long, "United States"], devices: ["mobile"] } };
+      check("qualifier: United States (nationwide, ...) is national, no place parsed from the parenthesis", lib.isLocalBusiness(shape) === false && lib.knownPlaces(shape).length === 0 && lib.isNationalPlace("(remote)"), JSON.stringify(lib.knownPlaces(shape)));
+      const p = plan.buildProfile(fixture(tmp, "qual", shape, [{ query: "a", location: long }, { query: "b", location: "United States" }, { query: "c", location: null }]).pewp);
+      check("qualifier: every search of the national business is United States", p.national === true && p._seedsOverride.length === 3 && p._seedsOverride.every((s) => s.canonical === "United States" && s.requested === "United States" && !s.city && !s.state) && p.serviceAreas.length === 0, JSON.stringify(p._seedsOverride));
+      const all = lib.allPlaces({ business: shape }, (s) => (s === "existing" ? { keywords: [{ location: long }] } : null));
+      check("qualifier: the keyword map's qualified national place adds no place", all.length === 0, JSON.stringify(all));
+      const home = "Tracy, CA (home office)", biz = { ...LOCAL, locations: [{ name: home }], rankTracking: { locations: [home] } };
+      const q = plan.buildProfile(fixture(tmp, "paren", biz, [{ query: "a", location: home }, { query: "b", location: null }]).pewp);
+      check("qualifier: Tracy, CA (home office) stays Tracy, CA", lib.knownPlaces(biz).map((x) => x.label).join("|") === "Tracy, CA" && q.national === false && q._seedsOverride.every((s) => s.canonical === "Tracy,California,United States" && s.requested === "Tracy, CA") && q.serviceAreas.length === 1, JSON.stringify([lib.knownPlaces(biz), q._seedsOverride]));
+    });
+
+    await step("lanes: two open browsers never share a profile folder", async () => {
+      const box = path.join(tmp, "lanes");
+      for (const d of ["collector/src/engine.mjs", "collector/src/profiles.mjs", "collector/src/pool.mjs", "scripts/lib-browser-profile.mjs"]) W(path.join(box, d), fs.readFileSync(path.join(tree, d), "utf8"));
+      W(path.join(box, "collector", "node_modules", "patchright", "package.json"), { name: "patchright", type: "module", exports: "./index.js" });
+      W(path.join(box, "collector", "node_modules", "patchright", "index.js"), "export const chromium = { async launchPersistentContext(dir) { if (dir.endsWith('boom') && !globalThis.boomed) { globalThis.boomed = 1; throw new Error('boom'); } let done; return { dir, on: (e, f) => { done = f; }, async close() { done?.(); } }; } };\n");
+      process.env.READER_HOME = path.join(box, "home");
+      const engine = await import(pathToFileURL(path.join(box, "collector", "src", "engine.mjs")).href), { pool } = await import(pathToFileURL(path.join(box, "collector", "src", "pool.mjs")).href);
+      const open = new Set(), shared = [], used = new Set();
+      const ids = [...Array(9).fill("serp"), "Serp", "serp-s1", "serp-s1", "serp-p1", "serp"];
+      await pool(ids, async (profileId, i) => {
+        const { ctx } = await engine.launch({ profileId });
+        const key = ctx.dir.toLowerCase();   // Windows folder names ignore case
+        if (open.has(key)) shared.push(path.basename(ctx.dir));
+        open.add(key); used.add(key);
+        if (!fs.existsSync(path.join(ctx.dir, "Local State"))) shared.push("unseeded " + ctx.dir);
+        await new Promise((r) => setTimeout(r, 5 + (i % 3) * 3));
+        open.delete(key); await ctx.close();
+      }, 3);
+      check("lanes: browsers open at the same time never use the same profile folder, each folder seeded", !shared.length, shared.join(" | "));
+      const serp = [...used].map((d) => path.basename(d)).filter((n) => /^serp(-p\d+)?$/.test(n));
+      check("lanes: the number of folders stays bounded by the concurrency", serp.length <= 4 && used.size <= 6, [...used].map((d) => path.basename(d)).join(" "));
+      await engine.launch({ profileId: "boom" }).catch(() => {});
+      const { ctx } = await engine.launch({ profileId: "boom" });
+      check("lanes: a launch that failed frees its folder", path.basename(ctx.dir) === "boom", ctx.dir);
+      await ctx.close();
+    });
+
     await step("profiles: a new collector profile folder is seeded", async () => {
       process.env.READER_HOME = path.join(tmp, "reader");
       const m = await load(path.join(C, "profiles.mjs")), p = m.getProfile("serp-x", "us");
@@ -159,13 +233,22 @@ const MUTANTS = [
   { name: "services fall back to a trade", file: CP, from: "if (!services.length) throw", to: "if (!services.length) services.push('real estate agent'); if (!services.length) throw", expect: /^blocked: no vocabulary/ },
   { name: "local first run falls back to Union City", file: CP, from: "const serviceAreas = [...areas.values()];", to: "const serviceAreas = [{ city: 'Union City', state: 'CA', lat: 37.6233, lng: -122.0823 }];", expect: /^local first run: the service areas are its own cities/ },
   { name: "a national search gets a city code", file: CP, from: "canonical: 'United States' }", to: "canonical: ',,United States' }", expect: /^national: every google search carries/ },
-  { name: "national keeps city jobs", file: CP, from: "maps: !profile.national", to: "maps: true", expect: /^national: no local pack/ },
+  { name: "national keeps city jobs", file: CP, from: "maps: cities.length > 0", to: "maps: true", expect: /^national: no local pack/ },
   { name: "captures lose scope", file: CC, from: "{ scope: 'national' }", to: "{}", expect: /^national: EVERY capture file/ },
   { name: "a local business is marked national", file: CC, from: "const isNational = (snapshot) => !!snapshot.profile?.national;", to: "const isNational = () => true;", expect: /^local first run: capture files/ },
   { name: "the exit is not looked at", file: CC, from: "usExit && ", to: "", expect: /abroad-exit/ },
   { name: "the importer keeps a foreign footer national", file: "scripts/research-serp-import.mjs", from: "&& !footerOutsideUS(loc.footer)", to: "", expect: /^national: the importer drops/ },
   { name: "autocomplete loses the national label", file: "scripts/research-autocomplete.mjs", from: "national ? `NATIONAL", to: "false ? `NATIONAL", expect: /^national: research\/autocomplete/ },
   { name: "city steps run for a national business", file: "scripts/capture-collect.mjs", from: "if (!isLocalBusiness(biz)) {", to: "if (false) {", expect: /^national: capture-collect --maps-only/ },
+  { name: "a city named like a state is a state again", file: RL, from: ' || STATE_CODE_SET.has(String(p.state || "").toLowerCase())', to: "", expect: /^state code: New York, NY makes a business local/ },
+  { name: "any two letters make a state a city", file: RL, from: 'STATE_CODE_SET.has(String(p.state || "").toLowerCase())', to: "!!p.state", expect: /^state code: a bare state name/ },
+  { name: "DC is no state code", file: RL, from: ', "district of columbia": "dc" };', to: " };", expect: /^state code: Washington, DC/ },
+  { name: "capture-collect looks for a city by its bare name", file: "scripts/capture-collect.mjs", from: "cities.find(p => p.city.toLowerCase() === first) || cities[0]", to: "knownPlaces(biz).find(p => p.city.toLowerCase() === first) || knownPlaces(biz).find(p => isLocalBusiness({ rankTracking: { locations: [p.city] } }))", expect: /^state code: capture-collect/ },
+  { name: "whole states are searched as United States", file: CP, from: "national = !places.length;", to: "national = !local;", expect: /^whole state: every search asks/ },
+  { name: "a parenthesis is part of the place name", file: RL, from: 's.replace(/\\([^()]*\\)/g, " ")', to: "s", expect: /^qualifier: / },
+  { name: "two open browsers share a folder", file: "collector/src/profiles.mjs", from: "held.has(free.toLowerCase())", to: "false", expect: /^lanes: browsers open at the same time/ },
+  { name: "a folder is never freed", file: "collector/src/profiles.mjs", from: "ctx.on('close', () => held.delete(key));", to: "", expect: /^lanes: the number of folders/ },
+  { name: "a failed launch keeps its folder", file: "collector/src/profiles.mjs", from: "catch (e) { held.delete(key); throw e; }", to: "catch (e) { throw e; }", expect: /^lanes: a launch that failed/ },
   { name: "the profile folder is not seeded", file: "collector/src/profiles.mjs", from: "seedProfile(dir);", to: "fs.mkdirSync(dir,{recursive:true});", expect: /^profiles: a new collector profile/ },
 ];
 

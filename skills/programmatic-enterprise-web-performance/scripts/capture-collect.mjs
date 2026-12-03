@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isLocalBusiness, knownPlaces } from './research-lib.mjs';
+import { barePlace, isCityPlace, isLocalBusiness, knownPlaces } from './research-lib.mjs';
 
 const a = process.argv.slice(2);
 const pewp = a[0];
@@ -26,7 +26,7 @@ const bizPath = [path.join(path.resolve(pewp), 'approved', 'business.json'), pat
 const biz = (mapsOnly || dirOnly) && bizPath ? JSON.parse(fs.readFileSync(bizPath, 'utf8')) : null;   // the full run's facts are collect-amrit's to check
 if (biz) {
   if (!isLocalBusiness(biz)) {
-    console.error('BLOCKED: national business (no city in business.json): ' + (mapsOnly ? 'the maps grid' : 'the city directory read') + ' does not apply | unblocks: a real city in business.json locations, if the business has one');
+    console.error('BLOCKED: national business or whole states only (no city in business.json): ' + (mapsOnly ? 'the maps grid' : 'the city directory read') + ' does not apply | unblocks: a real city in business.json locations, if the business has one');
     process.exit(3);
   }
 }
@@ -42,8 +42,8 @@ if (dirOnly) {
   if (!biz) { console.error('business.json not found under ' + pewp + ' (approved/ or root)'); process.exit(2); }
   const name = biz.name;
   // the business's own first city: its first location when that names one, else any city it serves
-  const places = knownPlaces(biz), first = String(biz.locations?.[0]?.name || '').split(',')[0].trim().toLowerCase();
-  const city = (places.find(p => p.city.toLowerCase() === first) || places.find(p => isLocalBusiness({ rankTracking: { locations: [p.city] } }))).label;
+  const cities = knownPlaces(biz).filter(isCityPlace), first = barePlace(biz.locations?.[0]?.name).split(',')[0].trim().toLowerCase();
+  const city = (cities.find(p => p.city.toLowerCase() === first) || cities[0]).label;
   const industry = String(biz.industry || '').toLowerCase();
   const rulesFile = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'rules', 'citation-sources.json');
   const cs = JSON.parse(fs.readFileSync(rulesFile, 'utf8'));

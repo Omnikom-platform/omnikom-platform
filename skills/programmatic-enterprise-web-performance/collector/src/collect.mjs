@@ -89,7 +89,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
     clog('cross-cutting done');
     const bucket = { trends: [], social: [], reputation: [], ads: [] };
     ccOut.forEach((v, i) => { if (v != null) bucket[cc[i].k].push(v); });
-    let mp = { maps: [], note: plan.maps ? undefined : 'national business: no maps grid' }; if (pewpDir && plan.maps) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
+    let mp = { maps: [], note: plan.maps ? undefined : 'no city (national or whole-state business): no maps grid' }; if (pewpDir && plan.maps) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
     snap.data.trends = bucket.trends; snap.data.social = bucket.social; snap.data.reputation = bucket.reputation; snap.data.ads = bucket.ads; snap.data.maps = mp.maps;
     // index coverage (curl-Bing site:<domain>, the engine's primary proxy when Google is walled) -> appended to browser[] for writeIndexCaptures
     // site-none: no client site -> indexCoverage is NOT called (|| short-circuits past it); the tier is

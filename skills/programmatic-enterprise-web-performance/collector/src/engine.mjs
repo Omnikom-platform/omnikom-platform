@@ -1,5 +1,5 @@
 import { chromium } from 'patchright';
-import { getProfile } from './profiles.mjs';
+import { openProfile } from './profiles.mjs';
 
 // Egress profiles. 'us' routes through the us-vantage SSH SOCKS tunnel and flips locale/timezone to match the IP.
 export const EGRESS = {
@@ -24,10 +24,9 @@ function resolveUs(name) {
 
 export async function launch({ profileId = 'default', egress = 'direct', headless = process.env.HEADLESS !== '0' ? true : false, webrtcLeak = false, device = 'desktop' } = {}) {
   const eg = EGRESS[egress] || resolveUs(egress) || EGRESS.direct;
-  const prof = getProfile(profileId, egress);
   const args = [...(webrtcLeak ? [] : WEBRTC_FLAGS), '--disable-features=msImplicitSignin', '--no-first-run'];
   const mobile = device === 'mobile';
-  const ctx = await chromium.launchPersistentContext(prof.dir, {
+  const { ctx, profile } = await openProfile(profileId, egress, (dir) => chromium.launchPersistentContext(dir, {
     headless,
     proxy: eg.proxy,
     locale: eg.locale,
@@ -39,6 +38,6 @@ export async function launch({ profileId = 'default', egress = 'direct', headles
     userAgent: mobile ? MOBILE_UA : undefined,     // Google keys mobile SERP off the UA; viewport+touch keep it coherent
     args,
     ignoreDefaultArgs: ['--enable-automation'],
-  });
-  return { ctx, profile: prof, egress, device };
+  }));
+  return { ctx, profile, egress, device };
 }

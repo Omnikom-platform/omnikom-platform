@@ -15,5 +15,18 @@ export function getProfile(id='default', egress='direct'){
   save(db);
   return db[id];
 }
+// Two browsers open at the same time never share a folder (a persistent context cannot open a folder twice). An id asked for while it is open takes the next free "-p<n>",
+// so the number of folders stays bounded by how many browsers are open at once.
+const held = new Set();   // the folders open in this process; lower case because Windows folder names ignore case
+export async function openProfile(id, egress, open){
+  let free = id;
+  for (let n = 1; held.has(free.toLowerCase()); n++) free = id + '-p' + n;
+  const key = free.toLowerCase(); held.add(key);
+  try {
+    const profile = getProfile(free, egress), ctx = await open(profile.dir);
+    ctx.on('close', () => held.delete(key));
+    return { ctx, profile };
+  } catch (e) { held.delete(key); throw e; }
+}
 export function retire(id, reason){ const db=load(); if(db[id]){ db[id].status='retired'; db[id].retiredReason=reason; save(db);} }
 export function list(){ return load(); }

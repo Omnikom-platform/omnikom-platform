@@ -1,9 +1,10 @@
 // What the collector knows about a client and what it plans to read, from the engine's own files only. Pure (no browser, no network).
 // NATIONAL-MODE: no client fact is invented here. A required fact that is missing is a ProfileBlocked (collect-amrit prints it and exits 3).
-// One rule says local or national: research-lib isLocalBusiness. A national business is searched as "United States" and has no city job.
+// One rule says what a business is (research-lib): a city (isLocalBusiness) = local; only whole states = each search asks its state; no place at all = national, searched as
+// "United States". Only a local business has city jobs.
 import fs from 'node:fs';
 import path from 'node:path';
-import { isLocalBusiness, isNationalPlace, knownPlaces, US_STATE_CODES } from '../../scripts/research-lib.mjs';
+import { barePlace, isCityPlace, isLocalBusiness, isNationalPlace, knownPlaces } from '../../scripts/research-lib.mjs';
 import { stateFull } from './profile.mjs';
 
 export class ProfileBlocked extends Error {
@@ -14,7 +15,6 @@ function readJson(file, field, unblock) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw new ProfileBlocked(field + ' (' + (e.code || 'not JSON') + ')', unblock); }
 }
 const NATIONAL = { city: '', state: '', requested: 'United States', canonical: 'United States' };
-const isState = (name) => Object.hasOwn(US_STATE_CODES, name.toLowerCase());
 const platform = (u) => /instagram/.test(u) ? 'instagram' : /linkedin/.test(u) ? 'linkedin' : /youtube/.test(u) ? 'youtube' : /facebook/.test(u) ? 'facebook' : /tiktok/.test(u) ? 'tiktok' : /(^|\.)x\.com|twitter/.test(u) ? 'x' : 'other';
 
 export function buildProfile(pewpDir) {
@@ -25,25 +25,24 @@ export function buildProfile(pewpDir) {
   if (!services.length) throw new ProfileBlocked('business.json vocabulary', 'answer "vocabulary" at intake: the words the business and its readers use');
   const language = biz.market && biz.market.language;
   need(language, 'business.json market.language', 'answer "market.language" at intake');
-  const national = !isLocalBusiness(biz);
-  need(!national || String((biz.market && biz.market.country) || '').toUpperCase() === 'US', 'business.json market.country (a national run needs "US": the collector reads only through US exits)', 'set market.country to US at intake, or build an exit in that country');
+  const places = knownPlaces(biz), local = isLocalBusiness(biz), national = !places.length;
+  need(local || String((biz.market && biz.market.country) || '').toUpperCase() === 'US', 'business.json market.country (a national run needs "US": the collector reads only through US exits)', 'set market.country to US at intake, or build an exit in that country');
   const device = (biz.rankTracking && biz.rankTracking.devices && biz.rankTracking.devices[0]) || 'mobile';
 
-  const places = knownPlaces(biz);
   const known = (city) => places.find((p) => p.city.toLowerCase() === city.toLowerCase());
-  const split = (text) => String(text || '').split(',').map((s) => s.trim());
+  const split = (text) => barePlace(text || '').split(',').map((s) => s.trim());
   // "City, ST" | a whole state | a national word -> what a search asks Google for
   const placeOf = (text) => {
     const [city, given] = split(text);
     if (!city || isNationalPlace(city)) return NATIONAL;
     const state = given || (known(city) && known(city).state) || '';
-    if (!state && isState(city)) return { city, state: '', requested: city, canonical: city + ',United States' };
+    if (!isCityPlace({ city, state })) return { city, state: '', requested: city, canonical: city + ',United States' };   // a whole state
     need(state, 'the state of "' + city + '" (business.json locations / rankTracking.locations)', 'write the place as "City, ST" and run the research plan again');
     return { city, state, requested: city + ', ' + state, canonical: city + ',' + stateFull(state) + ',United States' };
   };
   // the business's own places in the order it wrote them: its tracked places, then its locations and service areas
   const own = [...((biz.rankTracking && biz.rankTracking.locations) || []), ...(biz.locations || []).flatMap((l) => [l.name, ...(l.serviceArea || [])])]
-    .map((x) => known(split(x)[0])).filter((p) => p && !isState(p.city));
+    .map((x) => known(split(x)[0])).filter((p) => p && (!local || isCityPlace(p)));
 
   // search sentences = the engine's exact google plan, deduped by query+location; a search with no location takes the business's own first place
   const seeds = new Map();
@@ -56,7 +55,7 @@ export function buildProfile(pewpDir) {
 
   // service areas = the cities of its own searches and places; coordinates only where the grid plan has them (it does not exist on a first run)
   const areas = new Map();
-  if (!national) {
+  if (local) {
     for (const p of [...seedsOverride, ...own]) if (p.city && p.state) areas.set((p.city + ',' + p.state).toLowerCase(), { city: p.city, state: p.state });
     let grid = [];
     try { grid = JSON.parse(fs.readFileSync(path.join(pewpDir, 'captures', 'local', 'grid', 'requests.json'), 'utf8')).requests || []; } catch { /* no grid plan yet: no coordinates */ }
@@ -76,16 +75,16 @@ export function buildProfile(pewpDir) {
   return {
     id: domain || String(biz.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
     business: { name: biz.name, domain, phone: biz.phone || '', categories: biz.industry ? [biz.industry] : [] },
-    name: biz.name, domain, national,
+    name: biz.name, domain, national, statewide: !national && !local,
     gbp: (biz.existing && biz.existing.businessProfile) || null,
     services, serviceAreas, competitors, directories: [], social,
     seeds: seedsOverride.map((s) => s.query), _seedsOverride: seedsOverride,
   };
 }
 
-// The jobs that depend on where the business is. A national business has no city entity, directory or map job.
+// The jobs that depend on where the business is. A business with no city (national, whole states only) has no city entity, directory or map job.
 export function planJobs(profile, seeds) {
-  const cities = profile.national ? [] : profile.serviceAreas;
+  const cities = profile.serviceAreas;
   return {
     search: seeds.flatMap((s) => [
       { type: 'serp', s, city: s.city },       // Google organic -- best-effort (datacenter IP often walled)
@@ -93,6 +92,6 @@ export function planJobs(profile, seeds) {
     ]),
     entities: cities,
     directory: (profile.directories || []).flatMap((dir) => cities.map((city) => ({ type: 'directory', dir, city }))),
-    maps: !profile.national,
+    maps: cities.length > 0,
   };
 }
