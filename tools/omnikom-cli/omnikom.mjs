@@ -36,15 +36,16 @@ import { sessionGroup } from './commands/session.mjs';
 import { helperGroup } from './commands/helper.mjs';
 import { tunnelsGroup, tunnelsText } from './commands/tunnels.mjs';
 import { truth, truthText } from './commands/truth.mjs';
+import { ciWatchGroup, ciWatchText } from './commands/ci-watch.mjs';
 import { loadRegistry, findRow, runWrapped, helpText } from './lib/wrap.mjs';
 
 // both tables are looked up by a word the user typed, so they inherit nothing: constructor, toString or __proto__ is an unknown command, not a hit
-const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, audit, gate, tools: toolsGroup, ci, impact, land, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, helper: helperGroup, truth };
+const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, audit, gate, tools: toolsGroup, ci, impact, land, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, helper: helperGroup, truth };
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 // the commands that print text lines by default (with --json: the result object), and the ones that talk to no target
 const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates']);   // these print their script's output
-const TEXT = { __proto__: null, impact: impactText, land: landText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText };
-const NO_TARGET = new Set(['impact', 'land', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels']);
+const TEXT = { __proto__: null, impact: impactText, land: landText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText };
+const NO_TARGET = new Set(['impact', 'land', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch']);
 export const USAGE = [
   'status | apply [--dry-run] | test walls | verify --only lead|walls|people | mfa enroll-staff',
   'seed test [--alert-to <email>] [--clean] | seed workspace --slug --name --industry --deploy-target --preview-host (--contract <file> | --plan <dir> --entities <file>)',
@@ -68,6 +69,7 @@ export const USAGE = [
   'usage rate | usage fit --windows <file>   (the weekly meter: exit 0 inside the pace, 1 over it, 3 BLOCKED on a stale reading or no rate yet; the fit: points per list dollar per model from 3 or more windows; no target)',
   'skill check pewp   (is the machine\'s skill a junction to this repository\'s copy, with no change in it, at backup-gh/master? exit 0 yes, 1 no; no target)',
   'session start head|lane [--area <a>] [--resume <session id>] [--dry-run] | helper run <job-id> --model <id> --effort <level> --goal <exit test> [--brief <file>] [--dry-run]   (a head or lane: writes its CRLF launcher and opens it in a window; a headless helper: claude -p for one job row, waited for; --dry-run starts nothing; no target)',
+  'ci-watch poll [--once] | next --to <name> | --all [--max-hours 12] | install | stop | status   --state-dir <dir>   (one line per completed ci run of a check/ or land/ branch, from GitHub, to the department that owns the branch and the head: poll runs under the logon task "Omnikom\\CI watch"; next prints every unread line for one subscriber and waits when there is none; no target; exit 0 ok, 2 usage, 3 BLOCKED)',
   'tunnels on | off | status [--at-logon]   (the SOCKS tunnels to our US machines, ports 127.0.0.1:1081-1085, one port per machine us-vantage-N at 1080+N: on = list the machines with gcloud, start one hidden keeper per RUNNING machine (a stopped machine is skipped by name, never started), the keeper reopens a dropped tunnel within 5 s, then prove each port with the Cloudflare trace: one line "<port> <machine> ip=<address> loc=US", or "FAILED <port> <reason>" and that tunnel is closed again; running it twice starts nothing new. off = stop every keeper and every ssh on those ports. status = one line per port. --at-logon: on also registers the logon task "Omnikom\\US tunnels" (runs `tunnels on` when you log on, replaced, never doubled); off --at-logon deletes it. Needs gcloudCmd (absolute path of gcloud.cmd) in the machine file, gcloud signed in as the omnikom-universal service account, and the ssh key ~/.ssh/omnikom-us-vantage. No target; exit 0 ok, 1 FAILED, 2 usage, 3 BLOCKED)',
   'truth [--json]   (the books, the environment names, staging and the worktrees against the code: one line per indicator OK | DRIFT | BLOCKED; exit 0 no drift, 1 drift, 3 BLOCKED; staging only)',
   'flags: --target staging|local|production  --as <identity>  --expect <code>  --json  --fixture <file>  --real',

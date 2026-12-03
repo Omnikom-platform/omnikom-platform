@@ -27,6 +27,8 @@ export function makeCtx({ command, positionals, flags, deps = {} }) {
     seo: deps.seo,             // seo: a test hands its own skill folder (manifest and scripts) and heavy.mjs; otherwise this repository's skill folder and ~/.claude/scripts/heavy.mjs
     now: deps.now || (() => Math.floor(Date.now() / 1000)),
     randomUUID: deps.randomUUID || randomUUID,
+    out: deps.out,     // ci-watch next: a test hands a fake that records what is printed (and when); otherwise stdout, awaited until flushed
+    alive: deps.alive, // ci-watch poll lock: a test hands a fake pid check
     sleep: deps.sleep || (ms => new Promise(r => setTimeout(r, ms))),
     open: deps.open,   // session start: a test hands a fake (name, launcher); no window opens
     run: deps.run,     // helper run: a test hands a fake runLimited (cmd, args, opts); nothing starts
