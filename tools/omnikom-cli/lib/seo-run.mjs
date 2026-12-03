@@ -86,8 +86,8 @@ export function runStep(guard, argv, { cwd, env, timeout, graceMs, kill, maxBuff
 const liveFiles = pattern => globPaths(pattern).flatMap(p => filesUnder(p));
 
 // ---- the manifest's steps in the engine's run order, with their paths filled in (the engine's functions take these steps: their evidence, inputs, outputs and engines are all they read)
-function prepare(manifest, vars) {
-  return runOrder(manifest).steps.map(s => ({
+function prepare(manifest, vars, named = []) {
+  return runOrder(manifest).steps.filter(s => !s.onDemand || named.includes(s.id)).map(s => ({   // an onDemand step is part of a run only when --only or --from names it
     id: s.id, module: s.module, what: s.what, script: s.script, waiting: isWaiting(s), heavy: s.heavy, hits: s.hits,
     needsKeys: s.needsKeys, dependsOn: s.dependsOn, timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true,
     work: s.needsBrowser === 'work', needsBrowser: s.needsBrowser, needsAi: s.needsAi, needsPerson: s.needsPerson, engines: Array.isArray(s.engines) ? s.engines : [], skipWhen: s.skipWhen ?? null, unlessSkipped: s.unlessSkipped ?? {},
@@ -263,7 +263,8 @@ export async function runSeo(o) {
   const vars = makeVars({ url, client, skillDir, data });
   const own = (() => { try { return JSON.parse(readFileSync(`${vars.pewp}/run-key.json`, 'utf8')).key === url; } catch { return false; } })();   // this folder already holds this key's own run
   if (slug && existsSync(vars.runDir) && !own) throw new Usage(`${norm(vars.runDir)} already exists and is not the run of ${url} (it has no run-key.json for it): choose another slug, or put the folder's run-key.json back`);   // ruling 4: a slug never takes over a site's folder; nothing is written before this
-  const steps = prepare(o.manifest, vars);
+  const steps = prepare(o.manifest, vars, [...(o.only || []), o.from]);
+  const asleep = o.manifest.steps.filter(s => s.onDemand && !steps.some(t => t.id === s.id)).map(s => s.id);   // the onDemand steps this run does not name: their records stay in the log
   const byId = new Map(steps.map(s => [s.id, s]));
   const selected = selectSteps(steps, o);
   const wholeFresh = o.fresh && !o.only && o.from === undefined && o.module === undefined;
@@ -290,7 +291,7 @@ export async function runSeo(o) {
   const remakeSheet = () => writeSheet({ manifest: o.manifest, rows: steps.map(s => rowOf(s, entries.get(s.id), skillDir, undefined, rulingOf(rulings, s.id))), rulings, pewp });
   // A step that reads the sheet checks it after its own start (client-profile.mjs:62-63: sheet mtime < log updatedAt blocks). Steps in flight save the log meanwhile, so each save of the log makes the sheet again, AFTER the log is written:
   // the sheet is never older than the log, and its rows show every step that ended (no file time is set by hand; that would make an old snapshot look new).
-  const save = () => { log.updatedAt = iso(Date.now()); log.steps = steps.filter(s => entries.has(s.id)).map(s => entries.get(s.id)); writeRun(logFile, log); if (readers.size) remakeSheet(); };
+  const save = () => { log.updatedAt = iso(Date.now()); log.steps = [...steps.map(s => s.id), ...asleep].filter(id => entries.has(id)).map(id => entries.get(id)); writeRun(logFile, log); if (readers.size) remakeSheet(); };
   const guard = await importRepo('tools/proc-guard/index.mjs');
   const withEnv = repoPath('tools', 'with-env.mjs');
   const kill = o.kill || guard.killTree;                      // a test hands one that does nothing, to stand for a process that survives the kill

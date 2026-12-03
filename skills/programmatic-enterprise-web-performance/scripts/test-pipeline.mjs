@@ -419,7 +419,7 @@ async function scenarios(sdir) {
     const r = runStart(["--pipeline", PIPE]);
     const stFile = path.join(cwd, "site-checks", "fixture.test", ".pewp", "state.json");
     const seq = fs.existsSync(stFile) ? JSON.parse(fs.readFileSync(stFile, "utf8")).start?.sequence || [] : [];
-    const want = lib.runOrder(manifest.steps).steps;
+    const want = lib.runOrder(manifest.steps).steps.filter((s) => !s.onDemand);   // a full run never holds an onDemand step
     check("S: start.mjs audit-live in plan mode exits 0 on the real manifest", r.status === 0 && /Plan only/.test(r.stdout || ""), `exit ${r.status} ${(r.stdout || "").slice(-300)}${r.stderr || ""}`);
     check("S: same: the step ids and their order in start.mjs's audit-live sequence are the manifest's", seq.map((s) => s.name).join() === want.map((s) => s.id).join(), `start: ${seq.map((s) => s.name).join(" ")}\nmanifest: ${want.map((s) => s.id).join(" ")}`);
     const backFile = path.join(tmp, "backwards.json"), backM = { ...manifest, steps: [...manifest.steps].reverse() };
@@ -428,8 +428,8 @@ async function scenarios(sdir) {
     const rb = spawnSync(process.execPath, [path.join(sdir, "start.mjs"), "audit-live", URL1, "--cwd", cwdB, "--pipeline", backFile], { encoding: "utf8", timeout: 120_000 });
     const stB = path.join(cwdB, "site-checks", "fixture.test", ".pewp", "state.json");
     const seqB = fs.existsSync(stB) ? JSON.parse(fs.readFileSync(stB, "utf8")).start?.sequence || [] : [];
-    const wantB = lib.runOrder(backM.steps).ids;
-    check("S: a manifest listed backwards: start.mjs's audit-live sequence is the RUN order (every step after its dependencies), not the file order", rb.status === 0 && seqB.map((x) => x.name).join() === wantB.join() && seqB.length === backM.steps.length, `exit ${rb.status} start: ${seqB.map((x) => x.name).slice(0, 6).join(" ")} want: ${wantB.slice(0, 6).join(" ")} ${(rb.stderr || "").slice(0, 200)}`);
+    const wantB = lib.runOrder(backM.steps).steps.filter((s) => !s.onDemand).map((s) => s.id);
+    check("S: a manifest listed backwards: start.mjs's audit-live sequence is the RUN order (every step after its dependencies), not the file order", rb.status === 0 && seqB.map((x) => x.name).join() === wantB.join() && seqB.length === wantB.length, `exit ${rb.status} start: ${seqB.map((x) => x.name).slice(0, 6).join(" ")} want: ${wantB.slice(0, 6).join(" ")} ${(rb.stderr || "").slice(0, 200)}`);
     const depDiff = want.filter((s) => JSON.stringify(seq.find((x) => x.name === s.id)?.dependsOn ?? null) !== JSON.stringify(s.dependsOn));
     check("S: same: every step's dependsOn in start.mjs's sequence is the manifest's", seq.length === want.length && depDiff.length === 0, `differ: ${depDiff.map((s) => s.id).join(", ") || "(lengths differ)"}`);
     if (sdir === scriptsDir) {
@@ -504,7 +504,7 @@ const MUTANTS = [
   { name: "unknown placeholder in a brief allowed", patches: [{ file: LP, from: "if (typeof s.brief === \"string\") for (const name of placeholdersIn(s.brief)) if (!PLACEHOLDERS.includes(name)) bad(", to: "if (typeof s.brief === \"string\") for (const name of placeholdersIn(s.brief)) if (false) bad(" }], expect: [/^V: an unknown placeholder in a brief/] },
   { name: "a missing script is not noticed", patches: [{ file: LP, from: "const gone = scriptExists ? !scriptExists(s.script) : file !== null && !ex(file);", to: "const gone = false;" }], expect: [/^V: a script that does not exist is refused/] },
   { name: "an unknown step key is allowed", patches: [{ file: LP, from: "if (!STEP_KEYS.includes(k)) bad(\"step-key\"", to: "if (false) bad(\"step-key\"" }], expect: [/^V: an unknown step key is refused/] },
-  { name: 'partialSettles is not a known step key', patches: [{ file: LP, from: 'export const OPTIONAL = ["brief", "exit", "engines", "needs", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane"];', to: 'export const OPTIONAL = ["brief", "exit", "engines", "needs", "skipWhen", "unlessSkipped", "station", "lane"];' }], expect: [/^V: partialSettles true is accepted/] },
+  { name: 'partialSettles is not a known step key', patches: [{ file: LP, from: 'export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane"];', to: 'export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "skipWhen", "unlessSkipped", "station", "lane"];' }], expect: [/^V: partialSettles true is accepted/] },
   { name: 'partialSettles is not checked as true or false', patches: [{ file: LP, from: '"heavy", "partialSettles"]) if (k in s && typeof s[k] !== "boolean")', to: '"heavy"]) if (k in s && typeof s[k] !== "boolean")' }], expect: [/^V: a partialSettles that is not true or false is refused/] },
   { name: "an unknown top-level key is allowed", patches: [{ file: LP, from: "if (!TOP_KEYS.includes(k)) bad(\"top-level\"", to: "if (false) bad(\"top-level\"" }], expect: [/^V: an unknown top-level key is refused/] },
   { name: "a WAITING step needs no brief", patches: [{ file: LP, from: "if (typeof s.brief !== \"string\" || !s.brief.trim()) bad(\"waiting\"", to: "if (false) bad(\"waiting\"" }], expect: [/^V: a WAITING step without a brief/] },
@@ -573,7 +573,7 @@ const MUTANTS = [
   { name: "[station] a step may name no station", patches: [{ file: LP, from: 'if (!("station" in s)) bad("station", at,', to: 'if (false) bad("station", at,' }], expect: [/^V: a step with no station is refused/] },
   { name: "[station-order] a step may depend on a later station", patches: [{ file: LP, from: "if (rank.get(dep.station) > rank.get(s.station)) bad(", to: "if (false) bad(" }], expect: [/^V: a step that depends on a step of a later station is refused/] },
   { name: "[nosite-skip] the two keys are unknown to the validator", patches: [{ file: LP, from: "\"partialSettles\", \"skipWhen\", \"unlessSkipped\", \"station\", \"lane\"];", to: "\"partialSettles\", \"station\", \"lane\"];" }], expect: [/^V: the real pipeline\.json is valid/, /^S: start\.mjs audit-live in plan mode exits 0/] },
-  { name: "[needs] the key is unknown to the validator", patches: [{ file: LP, from: "\"engines\", \"needs\", \"partialSettles\", \"skipWhen\"", to: "\"engines\", \"partialSettles\", \"skipWhen\"" }], expect: [/^V: needs is accepted/] },
+  { name: "[needs] the key is unknown to the validator", patches: [{ file: LP, from: "\"engines\", \"needs\", \"onDemand\", \"partialSettles\", \"skipWhen\"", to: "\"engines\", \"onDemand\", \"partialSettles\", \"skipWhen\"" }], expect: [/^V: needs is accepted/] },
   { name: "[needs] a needs of any shape is read", patches: [{ file: LP, from: "if (!isObj(s.needs) || Object.keys(s.needs).length === 0)", to: "if (Object.keys(s.needs).length === 0)" }], expect: [/^V: a needs that is not an object is refused/, /^V: a needs that is a list is refused/] },
   { name: "[needs] an empty needs is accepted", patches: [{ file: LP, from: "if (!isObj(s.needs) || Object.keys(s.needs).length === 0)", to: "if (!isObj(s.needs))" }], expect: [/^V: a needs with no key is refused/] },
   { name: "[needs] any key is a state key", patches: [{ file: LP, from: "if (!Object.hasOwn(STATE_KEYS, key)) bad(", to: "if (!Object.hasOwn(STATE_KEYS, key)) continue; else if (false) bad(" }], expect: [/^V: a needs with a key that is no state key is refused/] },

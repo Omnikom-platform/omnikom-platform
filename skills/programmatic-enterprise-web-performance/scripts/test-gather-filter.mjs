@@ -40,10 +40,13 @@ function tree() {
   const biz = { name: 'Fixture Co', domain: 'fixture.test', vocabulary: ['alpha', 'beta', 'gamma'], locations: [{ serviceArea: ['A, CA', 'B, CA', 'C, CA', 'D, CA'] }], existing: { socials: ['https://instagram.com/x', 'https://youtube.com/y'] } };
   put(path.join(pewp, 'business.json'), JSON.stringify(biz));
   put(path.join(pewp, 'approved', 'business.json'), JSON.stringify(biz));
+  put(path.join(pewp, 'research', 'capture-requests.json'), JSON.stringify({ items: [] }));
+  put(path.join(pewp, 'captures', 'local', 'grid', 'requests.json'), JSON.stringify({ requests: [] }));
   return { t, pewp, log: path.join(t, 'calls.jsonl') };
 }
-function run(args, { rows = [], exit = 0 } = {}) {
+function run(args, { rows = [], exit = 0, before = null } = {}) {
   const w = tree();
+  if (before) before(w);
   const r = spawnSync(process.execPath, [path.join(w.t, 'scripts', 'capture-collect.mjs'), w.pewp, ...args], { encoding: 'utf8', timeout: 30000, env: { ...process.env, OMNIFRAME_COLLECTOR_HOME: path.join(w.t, 'not-read'), STUB_LOG: w.log, STUB_ROWS: JSON.stringify(rows), STUB_EXIT: String(exit) } });
   const calls = fs.existsSync(w.log) ? fs.readFileSync(w.log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
   const out = (r.stdout || '') + (r.stderr || '');
@@ -101,15 +104,22 @@ const MUTANTS = [
   [7, 'the index lane leaks into every family', 'collector/src/collect.mjs', "const idx = on('index') ?", 'const idx = true ?'],
   [8, 'a family drifts from its contract row', 'collector/src/families.mjs', "  trends: { row: 'trends',", "  trend: { row: 'trends',"],
   [8, 'a floor drifts from the contract threshold', 'collector/src/families.mjs', 'floor: () => 6, target: seedCap, gap: \'the floor is 6 subjects', 'floor: () => 5, target: seedCap, gap: \'the floor is 6 subjects'],
+  [8, 'a browser family is left off the machine lock', 'pipeline.json', /(?<="id": "collect-trends",[\s\S]{0,900}?)"heavy": true/, '"heavy": false'],
   [9, 'a run that read nothing is green', 'scripts/capture-collect.mjs', 'if (!read) return blockedLine(', 'if (false) return blockedLine('],
   [9, 'a crashed collector is called blocked', 'scripts/capture-collect.mjs', 'if (failed) return failed;', ''],
+  [10, 'a missing input is left for the collector to die on', 'scripts/capture-collect.mjs', 'if (gone.length) return blockedLine(', 'if (false) return blockedLine('],
+  [11, 'a full audit-live starts the on-demand steps', 'scripts/start.mjs', '!s.manifest?.onDemand || s.name', 'true || s.name'],
+  [12, '--stage cannot reach an on-demand step', 'scripts/start.mjs', '!s.manifest?.onDemand || s.name === val("--stage")', '!s.manifest?.onDemand'],
+  [13, 'a full step may wait for an on-demand one', 'scripts/lib-pipeline.mjs', 'else if (s.onDemand !== true && ', 'else if (false && '],
+  [13, 'a station owes an on-demand step', 'scripts/lib-stations.mjs', ' && !x.onDemand)', ')'],
+  [13, 'the board count owes an on-demand step', 'scripts/lib-board.mjs', '.filter((s) => !s.onDemand), N', ', N'],
 ];
 function runMutants() {
   let caught = 0;
   for (const [n, name, file, from, to] of MUTANTS) {
     const root = path.join(TMP, 'm' + (seq++));
     for (const d of ['collector/src']) for (const f of fs.readdirSync(path.join(SKILL, d))) if (f.endsWith('.mjs')) put(path.join(root, d, f), fs.readFileSync(path.join(SKILL, d, f), 'utf8'));
-    for (const f of ['scripts/capture-collect.mjs', 'scripts/client-board-contract.json', 'pipeline.json']) put(path.join(root, f), fs.readFileSync(path.join(SKILL, f), 'utf8'));
+    for (const f of ['scripts/capture-collect.mjs', 'scripts/client-board-contract.json', 'pipeline.json', 'scripts/start.mjs', 'scripts/lib-pipeline.mjs', 'scripts/lib-lanes.mjs', 'scripts/lib-engines.mjs', 'scripts/lib-stations.mjs', 'scripts/lib-board.mjs']) put(path.join(root, f), fs.readFileSync(path.join(SKILL, f), 'utf8'));
     const src = fs.readFileSync(path.join(root, file), 'utf8');
     if (src.split(from).length !== 2) { console.log('FAIL mutant "' + name + '": the patch target is not there exactly once in ' + file); continue; }
     fs.writeFileSync(path.join(root, file), src.replace(from, () => to));
@@ -212,6 +222,7 @@ test('8 cross-check-one-list: the family map, the contract and the pipeline step
   for (const r of rows) if (r.fixedBy.some((s) => collector.has(s))) assert.ok(FAMILIES[r.id], 'contract row ' + r.id + ' is fixed by a collector step and has no family');
   assert.deepEqual(Object.keys(FAMILIES).sort(), LANE_FAMILIES);
   assert.equal(rows.length, 14);
+  assert.deepEqual(steps.filter((s) => s.onDemand).map((s) => s.id).sort(), LANE_FAMILIES.map((k) => 'collect-' + k), 'only the family steps are on demand');
   // the amounts are the contract's own thresholds: a floor changed there and not here goes red
   const th = (id) => rows.find((r) => r.id === id).thresholds;
   assert.equal(FAMILIES.demand.floor({ services: [] }), Math.ceil(th('demand').distinct / th('demand').perService));
@@ -221,7 +232,9 @@ test('8 cross-check-one-list: the family map, the contract and the pipeline step
     const s = steps.find((x) => x.id === 'collect-' + k);
     assert.ok(s, 'no pipeline step collect-' + k);
     assert.deepEqual([s.script, s.args, s.partialSettles, s.timeoutMinutes, s.kind], ['scripts/capture-collect.mjs', ['{pewp}', '--only', k], true, 30, 'time-sensitive'], k);
-    assert.equal(s.heavy, ['demand', 'serp', 'maps'].includes(k), k + ' heavy');
+    // every family but index starts a headless browser, so only index stays off the machine lock
+    assert.equal(s.heavy, k !== 'index', k + ' heavy');
+    assert.equal(s.onDemand, true, k + ' onDemand');
     // every capture-collect.mjs step is declared headless (test-capture-collector-contract.mjs holds that rule), index too
     assert.equal(s.needsBrowser, 'headless', k + ' needsBrowser');
   }
@@ -245,6 +258,76 @@ test('9 exit-contract-blocked: a blocked lane exits 3, says why on the last line
   const part = run(['--only', 'social'], { rows: [...blocked, { entry: 'collect-amrit.mjs', file: 'captures/social/youtube-y.json', row: { platform: 'youtube', followers: 4 } }] });
   assert.equal(part.status, 0, part.out);
   assert.match(part.out, /1 read, 1 blocked/);
+});
+// the REAL collector entries with their seams stubbed: what they do on a missing input is theirs, not a stub's
+test('10 missing-input-blocked: with the collector deps installed a missing input exits 3 with the BLOCKED line; usage stays 2', () => {
+  const real = (w) => {
+    for (const e of ['collect-amrit.mjs', 'collect-maps.mjs']) put(path.join(w.t, 'collector', 'src', e), fs.readFileSync(path.join(SRC, e), 'utf8'));
+    for (const [f, text] of Object.entries({ 'collect.mjs': 'EXP const collect = async () => ({});', 'collect-to-captures.mjs': 'EXP const snapshotToCaptures = () => []; EXP const writeMapsCaptures = () => [];', 'profile.mjs': 'EXP const stateFull = (s) => s;',
+      'sources-extra.mjs': "EXP const mapsGrid = async () => ({ note: 'no grid plan', maps: [] });", 'net.mjs': 'EXP const ensureExits = async (e) => ({ live: e, dead: [] }); EXP const ensureBridge = async () => {}; EXP const stopBridge = () => {};' })) put(path.join(w.t, 'collector', 'src', f), text.replace(/\bEXP /g, 'export '));
+  };
+  for (const [family, gone, drop] of [['demand', 'research/capture-requests.json', ['research/capture-requests.json']], ['serp', 'business.json', ['business.json']], ['maps', 'captures/local/grid/requests.json', ['captures/local/grid/requests.json']], ['reviews', 'business.json', ['business.json', 'approved/business.json']]]) {
+    const r = run(['--only', family], { before: (w) => { real(w); for (const f of drop) fs.rmSync(path.join(w.pewp, f)); } });
+    assert.equal(r.status, 3, family + ': ' + r.out);
+    assert.match(r.last, new RegExp('^BLOCKED: .*missing input.*' + gone.replace(/[./]/g, '.') + '.* \\| unblocks: .+'), family + ': ' + r.out);
+  }
+  assert.equal(run(['--only', 'demand', '--target', 'many'], { before: (w) => fs.rmSync(path.join(w.pewp, 'business.json')) }).status, 2, 'a usage error stays 2');
+});
+
+// the real start.mjs (and the engine beside it) on a two-step manifest, its steps stubbed
+function audit() {
+  const t = path.join(TMP, 's' + (seq++)), scripts = path.join(t, 'skill', 'scripts'), stubs = path.join(t, 'stubs'), cwd = path.join(t, 'cwd'), log = path.join(t, 'calls.log');
+  fs.cpSync(path.join(SKILL, 'scripts'), scripts, { recursive: true });
+  for (const f of ['start.mjs', 'lib-pipeline.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(scripts, f));
+  const stub = "import fs from 'node:fs'; import path from 'node:path';\nfs.appendFileSync(process.env.STUB_LOG, path.basename(process.argv[1]) + '\\n'); fs.mkdirSync(path.dirname(process.argv[2]), { recursive: true }); fs.writeFileSync(process.argv[2], '{\"ok\":1}');\n";
+  for (const f of ['doctor.mjs', 'capture-collect.mjs']) put(path.join(stubs, f), stub);
+  fs.mkdirSync(cwd, { recursive: true });
+  const pl = path.join(t, 'pipeline.json');
+  put(pl, JSON.stringify({ version: 1, name: 'f', what: 'f', conventions: {}, vars: {}, steps: [step('base', 'scripts/doctor.mjs'), step('collect-maps', 'scripts/capture-collect.mjs', { dependsOn: ['base'], onDemand: true })] }));
+  const go = (extra = []) => {
+    fs.rmSync(log, { force: true });
+    const r = spawnSync(process.execPath, [path.join(scripts, 'start.mjs'), 'audit-live', 'https://fixture.test', '--stage-scripts', stubs, '--pipeline', pl, '--today', '2026-10-23', ...extra], { cwd, encoding: 'utf8', timeout: 60000, env: { ...process.env, STUB_LOG: log } });
+    return { status: r.status, out: (r.stdout || '') + (r.stderr || ''), calls: fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [] };
+  };
+  return { go };
+}
+const step = (id, script, over = {}) => ({ id, module: 'm', what: id, script, args: ['{pewp}/' + id + '.json'], inputs: [], outputs: ['{pewp}/' + id + '.json'], dependsOn: [], needsBrowser: 'none', needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: 'none', pace: null, timeoutMinutes: 1, evidence: ['{pewp}/' + id + '.json'], kind: 'derived', maxAgeDays: null, ...over });
+
+test('11 full-audit-live-never-starts-on-demand: not run, not listed, not waited for, and the run reaches all done', () => {
+  const a = audit();
+  const plan = a.go();
+  assert.ok(!/ collect-maps /.test(plan.out), 'the plan of a full run lists it: ' + plan.out);
+  const full = a.go(['--go', '--yes']);
+  assert.equal(full.status, 0, full.out);
+  assert.deepEqual(full.calls, ['doctor.mjs'], full.out);
+  assert.match(full.out, /ALL STAGES DONE/);
+});
+
+test('12 stage-starts-on-demand: --stage collect-maps runs it, and a later full run still does not', () => {
+  const a = audit();
+  a.go(['--go', '--yes']);
+  assert.match(a.go(['--stage', 'collect-maps']).out, / collect-maps /, 'a named step is in the plan of its own run');
+  const named = a.go(['--go', '--stage', 'collect-maps']);
+  assert.equal(named.status, 0, named.out);
+  assert.deepEqual(named.calls, ['capture-collect.mjs'], named.out);
+  const again = a.go(['--go', '--fresh']);
+  assert.deepEqual(again.calls, ['doctor.mjs'], again.out);
+});
+
+test('13 on-demand-is-never-owed: the manifest rules, the stations and the board count leave it out', async () => {
+  const lib = (f) => import(pathToFileURL(path.join(ROOT, 'scripts', f)).href);
+  const { validateManifest } = await lib('lib-pipeline.mjs');
+  const says = (steps) => validateManifest({ version: 1, name: 'f', what: 'f', conventions: {}, vars: {}, steps }, { scriptExists: () => true }).problems.map((p) => p.rule + ' ' + p.step);
+  const base = step('base', 'scripts/doctor.mjs'), lazy = step('lazy', 'scripts/doctor.mjs', { onDemand: true, dependsOn: ['base'] });
+  assert.deepEqual(says([base, lazy]), []);
+  assert.deepEqual(says([base, { ...lazy, onDemand: 'yes' }]), ['type lazy']);
+  assert.deepEqual(says([base, lazy, step('after', 'scripts/doctor.mjs', { dependsOn: ['lazy'] })]), ['on-demand after']);
+  const { stationsOf } = await lib('lib-stations.mjs');
+  assert.deepEqual(stationsOf({ stations: [{ id: 'x', what: 'x' }], steps: [{ ...base, station: 'x' }, { ...lazy, station: 'x' }] })[0].steps, ['base']);
+  const { stepsRun } = await lib('lib-board.mjs');
+  const pewp = path.join(TMP, 'b' + (seq++));
+  put(path.join(pewp, 'seo-run.json'), JSON.stringify({ version: 1, steps: [{ id: 'base', state: 'RUN' }, { id: 'lazy', state: 'RUN' }] }));
+  assert.equal(stepsRun(pewp, { steps: [base, lazy] }).text, 'steps run: 1 of 1');
 });
 }
 

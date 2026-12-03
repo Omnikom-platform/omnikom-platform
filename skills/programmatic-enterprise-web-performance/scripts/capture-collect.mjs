@@ -107,6 +107,10 @@ function runFamily(fam, wanted) {
   const missing = entries.find((e) => !fs.existsSync(e));
   if (missing) return blockedLine(fam.row + ': collector entry not found: ' + missing, 'restore the in-repo collector, then ' + again);
   if (fam.entries.some((e) => e !== 'collect-directories.mjs') && !fs.existsSync(path.join(home, 'node_modules', 'patchright'))) return blockedLine(fam.row + ': collector deps not installed at ' + home, 'npm install there through the heavy lock, then ' + again);
+  // what each collector entry cannot start without under {pewp} (any one file of a group); the entry itself would die on it with exit 1, which a run reads as a failure
+  const NEEDS = { 'collect-amrit.mjs': [['business.json'], ['research/capture-requests.json']], 'collect-maps.mjs': [['captures/local/grid/requests.json']], 'collect-directories.mjs': [['approved/business.json', 'business.json']] };
+  const gone = fam.entries.flatMap((e) => NEEDS[e]).filter((any) => !any.some((f) => readJson(path.join(root, f)))).map((any) => any.join(' or '));
+  if (gone.length) return blockedLine(fam.row + ': missing input (absent or not JSON) under ' + path.basename(root) + ': ' + [...new Set(gone)].join(', '), 'run the steps that write it, then ' + again);
   const profile = sizingProfile(root);
   const amount = wanted ?? fam.floor(profile);
   const cap = { seedLimit: 0, mapsMax: 200, ...fam.target(amount) };

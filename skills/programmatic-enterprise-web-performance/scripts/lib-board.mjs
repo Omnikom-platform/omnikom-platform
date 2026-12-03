@@ -254,10 +254,10 @@ export function scoreOf(rows) {
 }
 
 // ---------------------------------------------------------------- steps run: how far the audit itself has run (CLIENT-BOARD-2, 2b)
-// N = the steps in pipeline.json, read from the object given. n = the steps of the run log {pewp}/seo-run.json that are in that pipeline and ended RUN (an adopted step is RUN too).
+// N = the steps in pipeline.json that a full run owes (not onDemand), read from the object given. n = the steps of the run log {pewp}/seo-run.json that are in that pipeline and ended RUN (an adopted step is RUN too).
 // BLOCKED, FAILED, PARTIAL and SKIPPED do not count; a step id the pipeline no longer has does not count. No log = "no run yet" (nothing is built or written).
 export function stepsRun(pewp, pipeline) {
-  const N = (pipeline?.steps ?? []).length, ids = new Set((pipeline?.steps ?? []).map((s) => s.id)), d = readJson(path.join(pewp, "seo-run.json"));
+  const owed = (pipeline?.steps ?? []).filter((s) => !s.onDemand), N = owed.length, ids = new Set(owed.map((s) => s.id)), d = readJson(path.join(pewp, "seo-run.json"));
   if (!d || !Array.isArray(d.steps)) return { n: null, N, partial: 0, text: "no run yet" };
   const n = new Set(d.steps.filter((s) => s.state === "RUN" && ids.has(s.id)).map((s) => s.id)).size;
   const partial = new Set(d.steps.filter((s) => s.state === "PARTIAL" && ids.has(s.id)).map((s) => s.id)).size;

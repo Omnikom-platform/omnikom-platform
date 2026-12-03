@@ -677,6 +677,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
+   "onDemand": true,
    "partialSettles": true
   },
   {
@@ -713,6 +714,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
+   "onDemand": true,
    "partialSettles": true
   },
   {
@@ -740,7 +742,7 @@
    "needsAi": false,
    "needsPerson": false,
    "needsKeys": [],
-   "heavy": false,
+   "heavy": true,
    "hits": "third-party:google.com",
    "pace": null,
    "timeoutMinutes": 30,
@@ -749,6 +751,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
+   "onDemand": true,
    "partialSettles": true
   },
   {
@@ -776,7 +779,7 @@
    "needsAi": false,
    "needsPerson": false,
    "needsKeys": [],
-   "heavy": false,
+   "heavy": true,
    "hits": "third-party:social",
    "pace": null,
    "timeoutMinutes": 30,
@@ -785,6 +788,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
+   "onDemand": true,
    "partialSettles": true
   },
   {
@@ -812,7 +816,7 @@
    "needsAi": false,
    "needsPerson": false,
    "needsKeys": [],
-   "heavy": false,
+   "heavy": true,
    "hits": "third-party:ad-libraries",
    "pace": null,
    "timeoutMinutes": 30,
@@ -821,6 +825,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
+   "onDemand": true,
    "partialSettles": true
   },
   {
@@ -857,6 +862,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
+   "onDemand": true,
    "partialSettles": true
   },
   {
@@ -1342,6 +1348,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
+   "onDemand": true,
    "partialSettles": true
   },
   {
@@ -1677,7 +1684,7 @@
    "needsAi": false,
    "needsPerson": false,
    "needsKeys": [],
-   "heavy": false,
+   "heavy": true,
    "hits": "third-party:directories",
    "pace": null,
    "timeoutMinutes": 30,
@@ -1687,6 +1694,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 90,
+   "onDemand": true,
    "partialSettles": true
   },
   {

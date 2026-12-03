@@ -3,7 +3,7 @@
 // take the rows from statusSeo, read and write the two files, and call this.
 //
 // API (named exports):
-//   stationsOf(manifest)                                    -> [{ id, what, steps: [step id, in file order] }]   [] when the manifest declares no stations
+//   stationsOf(manifest)                                    -> [{ id, what, steps: [step id, in file order] }]   [] when the manifest declares no stations; an onDemand step is in no station's list (nothing owes it)
 //   rulingCounts(ruling, row, def)                          -> true when the ruling counts for the row (the one test: the sheet and the runner both use it; def is the manifest step)
 //   kindOf(row)                                             -> "done" | "not-run" | "by-rule" | "judge"
 //   buildSheet(manifest, rows, rulings, { station })        -> { ok, stations: [{ id, what, verdict, toJudge, notRun, counts, open: [{ id, state, detail, ruling }] }] }   throws StationError (exit 2) for an unknown station id
@@ -27,7 +27,7 @@ const refused = (what, exit = 1) => new StationError(`REFUSED: ${what}`, exit);
 
 export function stationsOf(manifest) {
   const steps = Array.isArray(manifest && manifest.steps) ? manifest.steps : [];
-  return (Array.isArray(manifest && manifest.stations) ? manifest.stations : []).map((s) => ({ id: s.id, what: s.what, steps: steps.filter((x) => x.station === s.id).map((x) => x.id) }));
+  return (Array.isArray(manifest && manifest.stations) ? manifest.stations : []).map((s) => ({ id: s.id, what: s.what, steps: steps.filter((x) => x.station === s.id && !x.onDemand).map((x) => x.id) }));
 }
 
 const byRule = (row) => row.state === "SKIPPED" && Boolean(row.rule);

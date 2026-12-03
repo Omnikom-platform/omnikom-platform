@@ -24,7 +24,7 @@
 //
 // Validity rules (rule ids in brackets; a manifest that breaks one is invalid and neither runner runs it):
 //   [top-level] only version (1), name, what, conventions, vars, stations, steps, coverage; a name [vars] vars keys are placeholders [steps] a non-empty list
-//   [step-key] a step has exactly the keys in REQUIRED, plus optionally brief, exit, engines, needs, partialSettles, skipWhen and unlessSkipped [required-key] [type] every value the right type (kind and maxAgeDays are required on every step)
+//   [step-key] a step has exactly the keys in REQUIRED, plus optionally brief, exit, engines, needs, partialSettles, skipWhen, unlessSkipped, station, lane and onDemand [required-key] [type] every value the right type (kind and maxAgeDays are required on every step)
 //   [id] [duplicate-id] ids unique, lower-case words joined by single hyphens [module] the same pattern [kind] stable | time-sensitive | derived [pace] text or null
 //   [placeholder] only {url} {client} {host} {skill} {data} {runDir} {pewp} {work} {key}, in args, inputs, outputs, evidence and brief; none in the script path
 //   [stations] when present, stations is a non-empty list of objects with exactly id (lower-case letters and hyphens, unique) and what (non-empty text)
@@ -43,6 +43,7 @@
 //   [engines] optional: a non-empty list of engine names known to lib-engines.mjs (google, bing, commoncrawl, ...): metadata naming the hosts a step talks to;
 //             the manifest check refuses an unknown name (psi and crux are keyed APIs and carry none). A wall is recovered in place by the capture step, never a stop.
 //   [partialSettles] optional true or false (default false): read by omnikom seo run and by start.mjs audit-live. A dependent of a PARTIAL step whose partialSettles is true may run (the step stays PARTIAL in the table, the log and the stage's own record).
+//   [on-demand] optional onDemand true or false (default false): such a step runs only when it is named (start.mjs --stage, omnikom seo run --only or --from); no full run starts it, lists it or counts it as open, and only another onDemand step may depend on it
 //   [skip-when] optional skipWhen ("site-none") and unlessSkipped ({input as written: id of a step with skipWhen}): read by omnikom seo run, which never starts a skipWhen step on a run whose run-key.json says site none; start.mjs ignores both
 //   [lane] optional lane (AUDIT-MINUTES): a non-empty list of lanes (request | work | desktop; lib-lanes.mjs), where the step's sources are read, the first is where it starts; the 11 capture steps in CAPTURE_LANES must carry exactly their row there (a capture step with no lane is a fault: it would wait in one queue)
 //   [needs] optional needs ({state key: one value, or a list of values}; the keys and their values are STATE_KEYS): the state of the client that the step needs. needsMet(step, state) answers for a run; no run asks it yet (job J4b)
@@ -61,7 +62,7 @@ import { LANES, CAPTURE_LANES } from "./lib-lanes.mjs";
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
 export const REQUIRED = ["id", "module", "what", "script", "args", "inputs", "outputs", "dependsOn", "needsBrowser", "needsAi", "needsPerson", "needsKeys", "heavy", "hits", "pace", "timeoutMinutes", "evidence", "kind", "maxAgeDays"];
-export const OPTIONAL = ["brief", "exit", "engines", "needs", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane"];
+export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane"];
 export const STEP_KEYS = [...REQUIRED, ...OPTIONAL];
 export const BROWSER = ["none", "headless", "owner", "work"];
 export const KINDS = ["stable", "time-sensitive", "derived"];
@@ -259,7 +260,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
     if ("module" in s && !(typeof s.module === "string" && ID.test(s.module))) bad("module", at, "module must be lowercase words joined by hyphens");
     if ("what" in s && !(typeof s.what === "string" && s.what.trim())) bad("type", at, "what must say, in words, what the step does");
     for (const k of ["args", "inputs", "outputs", "dependsOn", "needsKeys", "evidence"]) if (k in s && !isStrings(s[k])) bad("type", at, `${k} must be a list of strings`);
-    for (const k of ["needsAi", "needsPerson", "heavy", "partialSettles"]) if (k in s && typeof s[k] !== "boolean") bad("type", at, `${k} must be true or false`);
+    for (const k of ["needsAi", "needsPerson", "onDemand", "heavy", "partialSettles"]) if (k in s && typeof s[k] !== "boolean") bad("type", at, `${k} must be true or false`);
     if ("needsBrowser" in s && !BROWSER.includes(s.needsBrowser)) bad("type", at, `needsBrowser must be one of ${BROWSER.join(", ")} (got ${JSON.stringify(s.needsBrowser)})`);
     if ("hits" in s && !(typeof s.hits === "string" && /^(none|client|third-party:[a-z0-9.-]+)$/.test(s.hits))) bad("hits", at, `hits must be client, none or third-party:<name> (got ${JSON.stringify(s.hits)})`);
     if ("pace" in s && s.pace !== null && typeof s.pace !== "string") bad("pace", at, "pace must be a string or null");
@@ -341,7 +342,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
       }
     }
     if (Array.isArray(s.dependsOn)) {
-      for (const d of s.dependsOn) { if (d === s.id) bad("self-dependency", at, `dependency cycle: ${d} -> ${d}`); else if (!known.has(d)) bad("dependsOn", at, `dependsOn '${d}' is not a step`); }
+      for (const d of s.dependsOn) { if (d === s.id) bad("self-dependency", at, `dependency cycle: ${d} -> ${d}`); else if (!known.has(d)) bad("dependsOn", at, `dependsOn '${d}' is not a step`); else if (s.onDemand !== true && m.steps.some((x) => isObj(x) && x.id === d && x.onDemand === true)) bad("on-demand", at, `depends on ${d}, which runs only on demand: no full run would ever reach this step`); }
       if (isStr(s.id)) graph.set(s.id, s.dependsOn.filter((d) => known.has(d) && d !== s.id));
     }
   });
