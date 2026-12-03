@@ -62,7 +62,9 @@ if (args.includes("--mutants")) {
     { id: "doctor-psi-missing", file: D, from: 'add("psi", ', to: 'add("psi-off", ', red: "doctor psi" },
     { id: "doctor-psi-always-connected", file: D, from: 'env("PSI_API_KEY") ? "connected" : "needs"', to: '"connected"', red: "doctor psi" },
     { id: "doctor-sa-file-ignored", file: D, from: 'const gscVia = saFileOk ? "GSC_SERVICE_ACCOUNT_FILE" : saB64', to: "const gscVia = saB64", red: "doctor service account: GSC_SERVICE_ACCOUNT_FILE (an existing file)" },
-    { id: "doctor-sa-b64-ignored", file: D, from: ': saB64 ? "GSC_SERVICE_ACCOUNT_JSON_B64" : null;', to: ": null;", red: "doctor service account: GSC_SERVICE_ACCOUNT_JSON_B64" },
+    { id: "doctor-sa-b64-ignored", file: D, from: ': saB64 ? "GSC_SERVICE_ACCOUNT_JSON_B64" :', to: ": false ? null :", red: "doctor service account: GSC_SERVICE_ACCOUNT_JSON_B64" },
+    { id: "doctor-sa-google-ignored", file: D, from: ': saShared ? "GOOGLE_SERVICE_ACCOUNT_JSON" : null;', to: ": null;", red: "doctor service account: GOOGLE_SERVICE_ACCOUNT_JSON" },
+    { id: "doctor-sa-broken-file-passed-over", file: D, from: 'saShared = !saFile && !!env(', to: "saShared = !!env(", red: "doctor service account: a broken GSC_SERVICE_ACCOUNT_FILE is not replaced" },
     { id: "doctor-sa-missing-file-counts", file: D, from: "saFileOk = !!saFile && fs.existsSync(saFile) && fs.statSync(saFile).isFile()", to: "saFileOk = !!saFile", red: "doctor service account: a GSC_SERVICE_ACCOUNT_FILE that names no file" },
     { id: "doctor-sa-setby-lost", file: D, from: "gscVia ? setByOf(gscVia) :", to: "gscVia ? null :", red: "doctor service account: GSC_SERVICE_ACCOUNT_JSON_B64" },
     { id: "doctor-dotenv-usage-error-lost", file: D, from: "console.error(`usage error: ${e.message}`); process.exit(2);", to: "console.error(`usage error: ${e.message}`); process.exit(0);", red: "doctor env: a missing file named with --dotenv" },
@@ -278,9 +280,9 @@ try {
 
   // doctor as a child process with --env-file. HOME and USERPROFILE point at an empty folder so no real token file, machine.local.json or key leaks in.
   const ehome = path.join(tmp, "ehome"); fs.mkdirSync(ehome, { recursive: true });
-  const KEYS = ["BING_WEBMASTER_KEY", "CRUX_API_KEY", "GEMINI_API_KEY", "PSI_API_KEY", "PEWP_GEMINI_TERMS_ACK", "GSC_TOKEN_FILE", "GSC_SERVICE_ACCOUNT_FILE", "GSC_SERVICE_ACCOUNT_JSON_B64"];
+  const KEYS = ["BING_WEBMASTER_KEY", "CRUX_API_KEY", "GEMINI_API_KEY", "PSI_API_KEY", "PEWP_GEMINI_TERMS_ACK", "GSC_TOKEN_FILE", "GSC_SERVICE_ACCOUNT_FILE", "GSC_SERVICE_ACCOUNT_JSON_B64", "GOOGLE_SERVICE_ACCOUNT_JSON"];
   const cleanEnv = (extra = {}) => { const e = { ...process.env, USERPROFILE: ehome, HOME: ehome }; for (const k of Object.keys(e)) if (KEYS.includes(k.toUpperCase())) delete e[k]; return { ...e, ...extra }; };
-  const SEC = { bing: "bing-SECRET-aaa111", crux: "crux-SECRET-bbb222", psiFile: "psi-SECRET-ccc333", psiProc: "psi-FROMPROC-ddd444", sa: "SA-PRIVATE-KEY-eee555", b64: Buffer.from("SA-B64-SECRET-fff666").toString("base64"), token: "TOKEN-SECRET-ggg777" };
+  const SEC = { bing: "bing-SECRET-aaa111", crux: "crux-SECRET-bbb222", psiFile: "psi-SECRET-ccc333", psiProc: "psi-FROMPROC-ddd444", sa: "SA-PRIVATE-KEY-eee555", b64: Buffer.from("SA-B64-SECRET-fff666").toString("base64"), token: "TOKEN-SECRET-ggg777", google: Buffer.from("GOOGLE-B64-SECRET-hhh888").toString("base64"), googleRaw: '{"private_key":"GOOGLE-RAW-SECRET-iii999"}' };
   const envA = path.join(tmp, "doctor-A.env"); // BOM + CRLF, a comment, a quoted value, `export` + inline comment; PSI is also set in the child's environment
   w(envA, Buffer.from(`﻿# keys for the doctor test\r\nBING_WEBMASTER_KEY="${SEC.bing}"\r\nexport CRUX_API_KEY=${SEC.crux} # inline note\r\nPSI_API_KEY=${SEC.psiFile}\r\nPEWP_GEMINI_TERMS_ACK=1\r\n`, "utf8"));
   const tokenFile = path.join(tmp, "gsc-token.json"); w(tokenFile, JSON.stringify({ access_token: SEC.token }));
@@ -322,11 +324,21 @@ try {
   const eD = node("doctor.mjs", ["https://d.doctor.example/", "--offline", "--cwd", cwdE], { env: cleanEnv({ GSC_SERVICE_ACCOUNT_FILE: path.join(tmp, "no-such-sa.json") }) });
   const dD = docOf("d.doctor.example");
   check("doctor service account: a GSC_SERVICE_ACCOUNT_FILE that names no file does not connect Search Console (and says why)", srcOf(dD, "search-console")?.status === "needs" && /does not exist/.test(srcOf(dD, "search-console").detail) && dD.inputs.serviceAccountFileSha1 === "absent", JSON.stringify(srcOf(dD, "search-console")));
+  // the shared name, GOOGLE_SERVICE_ACCOUNT_JSON: base64 from an env file, the JSON itself from the process environment
+  const envF = path.join(tmp, "doctor-F.env"); w(envF, `GOOGLE_SERVICE_ACCOUNT_JSON=${SEC.google}\n`);
+  const eF = node("doctor.mjs", ["https://f.doctor.example/", "--offline", "--cwd", cwdE, "--env-file", envF], { env: cleanEnv() });
+  const eG = node("doctor.mjs", ["https://g.doctor.example/", "--offline", "--cwd", cwdE], { env: cleanEnv({ GOOGLE_SERVICE_ACCOUNT_JSON: SEC.googleRaw }) });
+  const sF = srcOf(docOf("f.doctor.example"), "search-console"), sG = srcOf(docOf("g.doctor.example"), "search-console");
+  check("doctor service account: GOOGLE_SERVICE_ACCOUNT_JSON connects Search Console as 'service account' (env file or process environment)", sF?.status === "connected" && sF.detail === "service account" && sF.setBy === `env file ${envF}` && sG?.status === "connected" && sG.setBy === "process environment", JSON.stringify([sF, sG]) + eF.stderr + eG.stderr);
+  // the library never goes past a GSC_SERVICE_ACCOUNT_FILE that is set, so doctor does not either
+  const eH = node("doctor.mjs", ["https://h.doctor.example/", "--offline", "--cwd", cwdE], { env: cleanEnv({ GSC_SERVICE_ACCOUNT_FILE: path.join(tmp, "no-such-sa.json"), GOOGLE_SERVICE_ACCOUNT_JSON: SEC.google, GSC_SERVICE_ACCOUNT_JSON_B64: SEC.b64, GSC_TOKEN_FILE: tokenFile }) });
+  const sH = srcOf(docOf("h.doctor.example"), "search-console");
+  check("doctor service account: a broken GSC_SERVICE_ACCOUNT_FILE is not replaced by another way in (as the library blocks)", sH?.status === "needs" && /does not exist/.test(sH.detail) && /GOOGLE_SERVICE_ACCOUNT_JSON/.test(sH.unblock), JSON.stringify(sH) + eH.stderr);
   // a missing file named with --dotenv is a usage error: exit 2, the path in the message, nothing written
   const eE = node("doctor.mjs", ["https://e.doctor.example/", "--offline", "--cwd", cwdE, "--dotenv", path.join(tmp, "missing.env")], { env: cleanEnv() });
   check("doctor env: a missing file named with --dotenv is a usage error (exit 2) that names the path, and doctor.json is not written", eE.status === 2 && eE.stderr.includes(path.join(tmp, "missing.env")) && !docOf("e.doctor.example"), eE.status + eE.stderr.slice(0, 200));
   // secrecy: no value from any of the files appears in anything doctor printed or wrote
-  const everything = [eA.stdout, eA.stderr, eAj.stdout, eAj.stderr, eB.stdout, eB.stderr, eC.stdout, eC.stderr, eD.stdout, eE.stdout, eE.stderr, ...["a", "b", "c", "d"].map((h) => fs.readFileSync(path.join(cwdE, "site-checks", `${h}.doctor.example`, ".pewp", "doctor.json"), "utf8"))].join("\n");
+  const everything = [eA.stdout, eA.stderr, eAj.stdout, eAj.stderr, eB.stdout, eB.stderr, eC.stdout, eC.stderr, eD.stdout, eE.stdout, eE.stderr, eF.stdout, eF.stderr, eG.stdout, eG.stderr, eH.stdout, eH.stderr, ...["a", "b", "c", "d", "f", "g", "h"].map((h) => fs.readFileSync(path.join(cwdE, "site-checks", `${h}.doctor.example`, ".pewp", "doctor.json"), "utf8"))].join("\n");
   const leaked = Object.entries(SEC).filter(([, v]) => everything.includes(v)).map(([k]) => k);
   check("doctor secrecy: no value from the env file, the token file, the service account file or the base64 string appears in stdout, stderr or doctor.json", leaked.length === 0 && everything.includes("BING_WEBMASTER_KEY") && everything.length > 2000, `leaked: ${leaked.join(",")}`);
 

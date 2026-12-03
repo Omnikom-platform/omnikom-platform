@@ -1,6 +1,6 @@
 // Google Search Console API client (free; owner OAuth): real queries, pages, clicks, impressions, average position, by country and device.
 // Usage: node research-gsc.mjs <target> [--property sc-domain:example.com | https://example.com/] [--days 90] [--country usa] [--max-rows 5000] [--cwd DIR]
-// Access (lib-google-auth.mjs, never printed, never written): a service account (GSC_SERVICE_ACCOUNT_FILE or GSC_SERVICE_ACCOUNT_JSON_B64),
+// Access (lib-google-auth.mjs, never printed, never written): a service account (GSC_SERVICE_ACCOUNT_FILE, GSC_SERVICE_ACCOUNT_JSON_B64 or GOOGLE_SERVICE_ACCOUNT_JSON),
 //   else the token file $GSC_TOKEN_FILE or ~/.config/pewp/gsc-token.json, JSON with either { access_token, expiry_date? } or
 //   { refresh_token, client_id, client_secret } (a refreshed token is kept in memory only).
 // Test hooks: GSC_API_BASE, GSC_TOKEN_URL. Every response is cached with cache.mjs (the Authorization header is not stored).
@@ -15,7 +15,7 @@ const API = () => (process.env.GSC_API_BASE || "https://searchconsole.googleapis
 export const tokenFile = () => process.env.GSC_TOKEN_FILE || path.join(os.homedir(), ".config", "pewp", "gsc-token.json");
 const UNBLOCK = GOOGLE_UNBLOCK;
 
-// One function for both ways in (lib-google-auth.mjs): a service account (GSC_SERVICE_ACCOUNT_FILE / GSC_SERVICE_ACCOUNT_JSON_B64, token kept in memory)
+// One function for both ways in (lib-google-auth.mjs): a service account (lib-google-auth.mjs lists the variables, token kept in memory)
 // or the token file above. Its refusal becomes the Blocked this script has always raised.
 async function accessToken() {
   try { return (await getGscToken({ tokenFile: tokenFile() })).token; }
