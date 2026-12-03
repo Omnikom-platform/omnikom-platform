@@ -308,6 +308,42 @@ async function scenarios(dir) {
     const fs1 = lib.detailOf?.({ pewp: full, contract, siteRoot: richSite, id: "trends", service: "alpha service" });
     check("43e: with a service picked, trends lists that service's row only", fs1?.items?.length === 1 && fs1.items[0].services.includes("alpha service"), JSON.stringify(fs1?.items?.map((x) => x.item)));
     check("43f: every detail names its files by relative name and the steps that collect it", contract.rows.every((x) => { const dt = lib.detailOf?.({ pewp: full, contract, siteRoot: richSite, id: x.id }); return Array.isArray(dt?.files) && dt.files.every((f) => !/^[A-Za-z]:|^\//.test(f)) && JSON.stringify(dt?.steps) === JSON.stringify(x.fixedBy); }), "files or steps");
+    // ---- OMNIKOM-IO-PROFILE (M392): board.json beside the record: NOT APPLICABLE, UNKNOWN and national readings
+    const naFiles = (p, caps) => {
+      W(path.join(p, "business.json"), { name: "Nat Co", vocabulary: ["alpha service", "beta service"] });
+      W(path.join(p, "research", "serp.json"), { counts: { captures: caps, notLocalized: 0 }, captures: Array.from({ length: caps }, (_, i) => ({ query: "alpha service " + i, location: { localized: true } })) });
+      W(path.join(p, "approved", "competitors.json"), { rows: [1, 2, 3].map((i) => ({ name: "rival " + i, domain: "rival" + i + ".example" })) });
+    };
+    naFiles(P("na"), 1); naFiles(P("na5"), 5);
+    const naFacts = new Set(["F-GBP"]), naBase = lib.buildCoverage({ pewp: P("na"), contract });
+    const naWith = (rows, pewp = P("na"), factIds = naFacts) => lib.buildCoverage({ pewp, contract, client: { rows, factIds } });
+    const naOk = { applies: false, why: "national B2B, no service area", source: "M392" };
+    const naC1 = naWith({ maps: naOk }), naM1 = row(naC1, "maps"), naRest = naC1.rows.filter((r) => r.id !== "maps");
+    check("NA1: an accepted NA row is NOT APPLICABLE with its why and source, no Gather, still in the list of 14, not in the gap list", naM1.state === "NOT APPLICABLE" && naM1.detail === "NOT APPLICABLE: national B2B, no service area (M392)" && lib.gatherOf(naM1) === null && naC1.rows.length === 14 && !naC1.gaps.includes(naM1.family) && naM1.score.named === "NOT APPLICABLE", JSON.stringify([naM1.state, naM1.detail, naC1.gaps]));
+    check("NA2: the NA row is neither met nor missing: label 'of 13 that apply; 1 not applicable', percent is the other rows over 13", naC1.score.of === 13 && naC1.score.na === 1 && naC1.score.text.endsWith("of 13 that apply; 1 not applicable") && naC1.score.pct === Math.round(naRest.reduce((a, r) => a + r.score.value, 0) / 13 * 100) && naC1.score.atFloor === naRest.filter((r) => r.score.value >= 1).length, JSON.stringify(naC1.score));
+    for (const [tag, bad] of [["no source", { applies: false, why: "national B2B, no service area" }], ["no why", { applies: false, source: "M392" }], ["empty why", { applies: false, why: "  ", source: "M392" }]]) {
+      const rb = naWith({ maps: bad }), mb = row(rb, "maps");
+      check("NA3: NA with " + tag + " is refused and the row scores as before", mb.state === row(naBase, "maps").state && mb.naRefused === "NA refused: needs why and source" && mb.detail.includes("NA refused: needs why and source") && rb.score.of === 14 && rb.score.na === 0 && JSON.stringify(mb.score) === JSON.stringify(row(naBase, "maps").score), JSON.stringify([mb.state, mb.naRefused, rb.score.of]));
+    }
+    const naSrc = (s, ids = naFacts) => row(naWith({ maps: { applies: false, why: "w", source: s } }, P("na"), ids), "maps").state;
+    check("NA4: the source is an M number or a facts row id that exists; any other text is refused", naSrc("M392") === "NOT APPLICABLE" && naSrc("F-GBP") === "NOT APPLICABLE" && naSrc("F-NOPE") !== "NOT APPLICABLE" && naSrc("see the owner") !== "NOT APPLICABLE" && naSrc("M") !== "NOT APPLICABLE" && naSrc("F-GBP", new Set()) !== "NOT APPLICABLE" && naSrc("F-GBP", null) !== "NOT APPLICABLE", [naSrc("M392"), naSrc("F-GBP"), naSrc("F-NOPE"), naSrc("see the owner"), naSrc("F-GBP", new Set())].join(" | "));
+    const naRD = { reading: "national" }, naNt = naWith({ serp: naRD, competitors: naRD, demand: naRD, trends: naRD }), naNs = row(naNt, "serp"), naN5 = row(naWith({ serp: naRD }, P("na5")), "serp");
+    check("NAT1: a national reading says US national, serp asks services x 1 (2 services: floor 2, a GAP at 1 page), competitors and demand and trends keep the contract numbers", /US national/.test(naNs.needs) && /services x 1/.test(naNs.needs) && naNs.score.clauses[0].floor === 2 && naNs.state === "GAP" && row(naBase, "serp").score.clauses[0].floor === 1 && ["demand", "trends", "competitors"].every((id) => /US national/.test(row(naNt, id).needs)) && row(naNt, "competitors").score.clauses[0].floor === 5 && row(naNt, "competitors").score.value === row(naBase, "competitors").score.value, JSON.stringify([naNs.needs, naNs.score.clauses[0], naNs.state]));
+    check("NAT1b: the national floor never goes below the figure for one city: 5 pages for 2 services keep a floor of 5", naN5.score.clauses[0].floor === 5 && naN5.state === "OK" && /US national/.test(naN5.needs), JSON.stringify([naN5.state, naN5.score.clauses[0]]));
+    const ns2 = naWith({ speed: naRD, maps: naRD }), naSp = row(ns2, "speed");
+    check("NAT2: a reading on a row with no city term is refused and changes nothing", naSp.readingRefused === "reading refused: no city term" && naSp.needs === row(naBase, "speed").needs && JSON.stringify(naSp.score) === JSON.stringify(row(naBase, "speed").score) && row(ns2, "maps").readingRefused === "reading refused: no city term" && row(ns2, "maps").needs === row(naBase, "maps").needs, JSON.stringify([naSp.readingRefused, naSp.needs]));
+    const naUn = naWith({ reviews: { applies: "unknown", why: "the Maps lookup could not run" } }), naUr = row(naUn, "reviews");
+    check("UNK1: UNKNOWN shows its why, scores 0, stays in the gap list and is never NA", naUr.state === "UNKNOWN" && naUr.detail === "UNKNOWN: the Maps lookup could not run" && naUr.score.value === 0 && naUn.gaps.includes(naUr.family) && naUn.score.of === 14 && naUn.score.na === 0 && naUn.score.text.includes("of 14 at floor"), JSON.stringify([naUr.state, naUr.detail, naUn.score]));
+    const naRegs = [["vtv-shape", null, "1% , 0 of 14 at floor"], ["rich", richSite, "27% , 3 of 14 at floor"]].map(([n, site, want]) => { const a = lib.buildCoverage({ pewp: path.join(FX, n, "pewp"), contract, siteRoot: site }), b = lib.buildCoverage({ pewp: path.join(FX, n, "pewp"), contract, siteRoot: site, client: { rows: {}, factIds: new Set() } }); return a.score.text === want && JSON.stringify(a) === JSON.stringify(b) && a.score.of === 14 && a.score.na === 0; });
+    check("REG: a client with no board.json scores exactly as today (VTV shape 1%, 0 of 14; rich 27%, 3 of 14), and an empty board.json changes nothing", naRegs.every(Boolean), JSON.stringify(naRegs));
+    // the naApp: board.json and facts.md are read beside the record; the NA tile is drawn grey with its why, no Gather, and the tile stays
+    for (const rel of ["business.json", "research/serp.json", "approved/competitors.json"]) { W(path.join(P("sk", "site-checks", "nat.example", ".pewp"), rel), JSON.parse(fs.readFileSync(path.join(P("na"), rel), "utf8"))); }
+    fs.mkdirSync(P("cl", "natco"), { recursive: true });
+    fs.writeFileSync(P("cl", "natco", "profile.md"), "# Nat Co\n"); fs.writeFileSync(P("cl", "natco", "facts.md"), "| Fact | Value | Source | Verified on |\n|---|---|---|---|\n| F-GBP: Google Business Profile | not found | https://maps.example 2026-12-03 | 2026-12-03 |\n");
+    W(P("cl", "natco", "board.json"), { rows: { maps: { applies: false, why: "no Google Business Profile found", source: "F-GBP" } } });
+    const naApp = await import(pathToFileURL(path.join(dir, "board-app.mjs")).href + "?" + Math.random());
+    const naHtml = naApp.renderApp({ skillDir: P("sk"), clientsDir: P("cl"), host: "nat.example" }) ?? "", naTile = (id) => (naHtml.split('<article class="tile"').find((x) => x.includes('data-family="' + id + '"')) ?? "").split("</article>")[0];
+    check("NA1b: the app draws the NA tile grey with 'NOT APPLICABLE: why (source)' read from board.json and facts.md, no Gather button, and all 14 tiles stay", (naHtml.match(/data-family=/g) ?? []).length === 14 && naTile("maps").includes('data-state="not-applicable"') && naTile("maps").includes("NOT APPLICABLE: no Google Business Profile found (F-GBP)") && !naTile("maps").includes("gather") && naTile("maps").includes("s-na") && naTile("trends").includes("gather") && naHtml.includes("of 13 that apply; 1 not applicable"), String((naHtml.match(/data-family=/g) ?? []).length) + " " + naTile("maps").slice(0, 300));
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -393,6 +429,12 @@ const MUTANTS = [
   one("clause: authority domains are all of them", "lib-board.mjs", "have: { domains: inG.length }", "have: { domains: rs.length }", /^51a[a-z]?:/),
   one("clause: authority is out of the found ones", "lib-board.mjs", "of: { domains: rs.length }", "of: { domains: inG.length }", /^51a[a-z]?:/),
   one("clause: phrases on the site are always 3", "lib-board.mjs", "have: { phrases: res.map((r) => r.hit) }", "have: { phrases: res.map(() => 3) }", /^41e[a-z]?:/),
+  // OMNIKOM-IO-PROFILE (M392): one mutant per rule of board.json
+  one("NA: a not applicable row counts as met", "lib-board.mjs", "const value = app.reduce((a, r) => a + r.score.value, 0) / n,", 'const value = rows.reduce((a, r) => a + (r.state === "NOT APPLICABLE" ? 1 : r.score.value), 0) / n,', /^NA2:/),
+  one("NA: a not applicable row is allowed without a valid source", "lib-board.mjs", "if (why && (/^M\\d+$/.test(source) ||", "if (why && (true ||", /^NA3:/, /^NA4:/),
+  one("NA: the not applicable tile is hidden from the app", "board-app.mjs", "const shown = rows.filter((r) => !query.state || stateKey(r.state) === query.state);", 'const shown = rows.filter((r) => (!query.state || stateKey(r.state) === query.state) && r.state !== "NOT APPLICABLE");', /^NA1b:/),
+  one("national: the reading lowers the results-page floor below one page per service", "lib-board.mjs", "Math.max(extra.of.localized, services.length)", "Math.max(extra.of.localized, services.length - 1)", /^NAT1:/),
+  one("UNKNOWN: an unknown row leaves the denominator like a not applicable one", "lib-board.mjs", 'const app = rows.filter((r) => r.state !== "NOT APPLICABLE"),', 'const app = rows.filter((r) => r.state !== "NOT APPLICABLE" && r.state !== "UNKNOWN"),', /^UNK1:/),
   // one mutant per scoring clause of the contract: its floor changed (a number up by one, 'of' read as 1, a thresholds key as 9999), and the per-service flag dropped
   ...(() => { const txt = fs.readFileSync(path.join(here, "client-board-contract.json"), "utf8"), cj = JSON.parse(txt), out = [];
     for (const r of cj.rows) for (const c of r.score) {

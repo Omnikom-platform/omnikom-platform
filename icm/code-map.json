@@ -330,7 +330,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/authority.mjs","owner":"seo-and-audits","exports":["approvedDomains","authority","cachedRelease","defaultCache","eachLine","prepareRelease","rev","unrev"],"tests":["tools/audit/test/run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/board-app.mjs","owner":"seo-and-audits","exports":["contractOf","hostsOf","railOf","renderApp","stateKey"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/board-server.mjs","owner":"seo-and-audits","exports":["DEFAULT_PORT","startBoardServer"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/board.mjs","owner":"seo-and-audits","exports":["buildBoard","clientFolder","esc","lc","readClient","renderBoard"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/board.mjs","owner":"seo-and-audits","exports":["buildBoard","clientFolder","clientRulesOf","esc","lc","readClient","renderBoard"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/build-checklist.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/build-site.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/cache.mjs","owner":"seo-and-audits","exports":["cachedFetch","fact"],"tests":[],"feature":""},
