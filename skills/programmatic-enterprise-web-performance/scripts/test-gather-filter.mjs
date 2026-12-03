@@ -1,0 +1,251 @@
+// GATHER-FILTER (owner M386): capture-collect --only <family> [--target <n>] captures ONE contract family. Offline: the adapter
+// and collect.mjs are COPIED into a temp tree beside stub collector entries / stub seams, so nothing here can start a live
+// run, needs node_modules, a network or a browser. Watched-fail: every case was seen red on the empty FAMILIES stub; the
+// mutants (--mutants) patch a copy of the sources and need the named case to go red.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SKILL = path.join(here, '..');
+// GATHER_FILTER_ROOT is how the mutant runner points the same cases at a patched copy
+const ROOT = process.env.GATHER_FILTER_ROOT || SKILL;
+const SRC = path.join(ROOT, 'collector', 'src');
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gather-filter-'));
+process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch {} });
+const put = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+const LANE_FAMILIES = ['ads', 'demand', 'index', 'maps', 'reviews', 'serp', 'social', 'trends'];
+let seq = 0;
+
+// ---- the adapter in a temp tree: the stub entry records its argv and the lane env, writes the rows STUB_ROWS names, exits STUB_EXIT
+const ENTRY = `import fs from 'node:fs'; import path from 'node:path';
+const argv = process.argv.slice(2), name = path.basename(process.argv[1]);
+fs.appendFileSync(process.env.STUB_LOG, JSON.stringify({ entry: name, argv, only: process.env.OMNIFRAME_COLLECT_ONLY || null }) + '\\n');
+for (const r of JSON.parse(process.env.STUB_ROWS || '[]').filter((r) => r.entry === name)) { const f = path.join(argv[0], r.file); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(r.row)); }
+process.exit(+(process.env.STUB_EXIT || 0));
+`;
+function tree() {
+  const t = path.join(TMP, 'a' + (seq++));
+  put(path.join(t, 'scripts', 'capture-collect.mjs'), fs.readFileSync(path.join(ROOT, 'scripts', 'capture-collect.mjs'), 'utf8'));
+  put(path.join(t, 'collector', 'src', 'families.mjs'), fs.readFileSync(path.join(SRC, 'families.mjs'), 'utf8'));
+  for (const e of ['collect-amrit.mjs', 'collect-maps.mjs', 'collect-directories.mjs']) put(path.join(t, 'collector', 'src', e), ENTRY);
+  fs.mkdirSync(path.join(t, 'collector', 'node_modules', 'patchright'), { recursive: true });
+  put(path.join(t, 'rules', 'citation-sources.json'), JSON.stringify({ US: ['yelp.com'] }));
+  const pewp = path.join(t, 'pewp');
+  const biz = { name: 'Fixture Co', domain: 'fixture.test', vocabulary: ['alpha', 'beta', 'gamma'], locations: [{ serviceArea: ['A, CA', 'B, CA', 'C, CA', 'D, CA'] }], existing: { socials: ['https://instagram.com/x', 'https://youtube.com/y'] } };
+  put(path.join(pewp, 'business.json'), JSON.stringify(biz));
+  put(path.join(pewp, 'approved', 'business.json'), JSON.stringify(biz));
+  return { t, pewp, log: path.join(t, 'calls.jsonl') };
+}
+function run(args, { rows = [], exit = 0 } = {}) {
+  const w = tree();
+  const r = spawnSync(process.execPath, [path.join(w.t, 'scripts', 'capture-collect.mjs'), w.pewp, ...args], { encoding: 'utf8', timeout: 30000, env: { ...process.env, OMNIFRAME_COLLECTOR_HOME: path.join(w.t, 'not-read'), STUB_LOG: w.log, STUB_ROWS: JSON.stringify(rows), STUB_EXIT: String(exit) } });
+  const calls = fs.existsSync(w.log) ? fs.readFileSync(w.log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+  const out = (r.stdout || '') + (r.stderr || '');
+  return { ...w, status: r.status, out, last: (r.stdout || '').trim().split('\n').pop() || '', calls };
+}
+const good = { demand: ['collect-amrit.mjs', 'captures/autocomplete/a.google.json', { suggestions: ['x'] }], maps: ['collect-maps.mjs', 'captures/local/grid/a__b__center.json', { pack: [] }], serp: ['collect-amrit.mjs', 'captures/serp/a.google.json', { organic: [{ url: 'https://x.test' }] }] };
+const rowsFor = (f) => [{ entry: good[f][0], file: good[f][1], row: good[f][2] }];
+
+// ---- collect.mjs in a temp tree: the real DAG (and the real profile / pool / discover / index-tier), every seam a recording stub
+// (EXP stands for the export keyword, so the code map does not read the stubs as this file's exports)
+const STUBS = {
+  'net.mjs': `EXP const ensureExits = async (e) => ({ live: e, dead: [], base: { loc: 'US', ip: '0.0.0.0' } }); EXP const ensureBridge = async () => {}; EXP const stopBridge = () => {};`,
+  'transport.mjs': `EXP const setLiveExits = () => {}; EXP const swapOnCatch = (fn, egress) => fn(egress);`,
+  'snapshot.mjs': `EXP const writeSnapshot = (p, snap) => { globalThis.__snap = snap; return { file: 'x', hadPrevious: false }; };`,
+  'sources.mjs': `const c = (...x) => (globalThis.__calls ||= []).push(x.join(':'));
+EXP const autocomplete = async (s) => { c('autocomplete', s.service, s.city); return { suggestions: [] }; };
+EXP const bingAutocomplete = async () => { c('bing-autocomplete'); return { suggestions: [] }; };
+EXP const wikiEntity = async () => { c('entities'); return {}; };
+EXP const competitorHtml = async () => { c('competitors'); return {}; };
+EXP const browserJob = async (j) => { c('browser', j.type, j.s ? j.s.service : ''); return { type: j.type, serp: { organic: [{ url: 'https://rival.test/' }] } }; };`,
+  'sources-extra.mjs': `const c = (...x) => (globalThis.__calls ||= []).push(x.join(':'));
+EXP const mapsGrid = async (d, o) => { c('maps', o.max); return { maps: [] }; };
+EXP const trends = async (s) => { c('trends', s); return null; };
+EXP const social = async (p) => { c('social', p.platform); return {}; };
+EXP const reputation = async (s, site) => { c('reputation', site); return {}; };
+EXP const ads = async (s, lib) => { c('ads', lib); return {}; };
+EXP const indexCoverage = async () => { c('index'); return { type: 'index' }; };`,
+};
+const PROFILE = { id: 'f', name: 'Fixture Co', domain: 'fixture.test', business: { name: 'Fixture Co' }, services: ['alpha', 'beta', 'gamma'], serviceAreas: [{ city: 'A', state: 'CA', lat: 1, lng: 2 }, { city: 'B', state: 'CA', lat: 1, lng: 3 }], competitors: ['rival.test'], social: [{ platform: 'instagram' }, { platform: 'youtube' }], directories: [] };
+async function collected(opts, env = null) {
+  const t = path.join(TMP, 'c' + (seq++), 'src');
+  for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'discover.mjs', 'index-tier.mjs']) put(path.join(t, f), fs.readFileSync(path.join(SRC, f), 'utf8'));
+  for (const [f, text] of Object.entries(STUBS)) put(path.join(t, f), text.replace(/\bEXP /g, 'export '));
+  const { collect } = await import(pathToFileURL(path.join(t, 'collect.mjs')).href);
+  globalThis.__calls = [];
+  const was = process.env.OMNIFRAME_COLLECT_ONLY;
+  if (env) process.env.OMNIFRAME_COLLECT_ONLY = env; else delete process.env.OMNIFRAME_COLLECT_ONLY;
+  try { await collect(PROFILE, { pewpDir: 'unused', mapsMax: 21, ...opts }); }
+  finally { if (was === undefined) delete process.env.OMNIFRAME_COLLECT_ONLY; else process.env.OMNIFRAME_COLLECT_ONLY = was; }
+  return globalThis.__calls;
+}
+const kinds = (calls) => [...new Set(calls.map((x) => { const p = x.split(':'); return p[0] === 'browser' ? 'browser:' + p[1] : p[0]; }))].sort();
+
+
+// ---------------------------------------------------------------- mutants: each seeded fault is applied to a copy of the sources and must turn its case red
+const MUTANTS = [
+  [1, 'an unknown family is not refused', 'scripts/capture-collect.mjs', 'if (!Object.hasOwn(FAMILIES, only)) usage(', 'if (false) usage('],
+  [2, 'a no-lane row gets a lane', 'collector/src/families.mjs', "  index: { row: 'index',", "  bing: { row: 'bing', lanes: ['index'], entries: [AMRIT], captures: ['captures/index'], unit: 'x', floor: () => 1, target: seedCap },\n  index: { row: 'index',"],
+  [3, 'maps runs the full collect', 'collector/src/families.mjs', "entries: ['collect-maps.mjs']", 'entries: [AMRIT]'],
+  [3, 'the lane is not handed to the child', 'scripts/capture-collect.mjs', 'OMNIFRAME_COLLECT_ONLY: fam.row', "OMNIFRAME_COLLECT_ONLY: ''"],
+  [4, 'demand runs trends', 'collector/src/families.mjs', "lanes: ['autocomplete', 'serp']", "lanes: ['autocomplete', 'serp', 'trends']"],
+  [5, 'the maps floor drops the grid', 'collector/src/families.mjs', 'count(p.cities) + 3 * 3', 'count(p.cities)'],
+  [6, 'a cap takes the first seeds only', 'collector/src/collect.mjs', 'if (only) seeds = spreadByService(seeds);', ''],
+  [7, 'the reputation lane leaks into every family', 'collector/src/collect.mjs', "(on('reputation') ?", '(true ?'],
+  [7, 'the index lane leaks into every family', 'collector/src/collect.mjs', "const idx = on('index') ?", 'const idx = true ?'],
+  [8, 'a family drifts from its contract row', 'collector/src/families.mjs', "  trends: { row: 'trends',", "  trend: { row: 'trends',"],
+  [8, 'a floor drifts from the contract threshold', 'collector/src/families.mjs', 'floor: () => 6, target: seedCap, gap: \'the floor is 6 subjects', 'floor: () => 5, target: seedCap, gap: \'the floor is 6 subjects'],
+  [9, 'a run that read nothing is green', 'scripts/capture-collect.mjs', 'if (!read) return blockedLine(', 'if (false) return blockedLine('],
+  [9, 'a crashed collector is called blocked', 'scripts/capture-collect.mjs', 'if (failed) return failed;', ''],
+];
+function runMutants() {
+  let caught = 0;
+  for (const [n, name, file, from, to] of MUTANTS) {
+    const root = path.join(TMP, 'm' + (seq++));
+    for (const d of ['collector/src']) for (const f of fs.readdirSync(path.join(SKILL, d))) if (f.endsWith('.mjs')) put(path.join(root, d, f), fs.readFileSync(path.join(SKILL, d, f), 'utf8'));
+    for (const f of ['scripts/capture-collect.mjs', 'scripts/client-board-contract.json', 'pipeline.json']) put(path.join(root, f), fs.readFileSync(path.join(SKILL, f), 'utf8'));
+    const src = fs.readFileSync(path.join(root, file), 'utf8');
+    if (src.split(from).length !== 2) { console.log('FAIL mutant "' + name + '": the patch target is not there exactly once in ' + file); continue; }
+    fs.writeFileSync(path.join(root, file), src.replace(from, () => to));
+    const env = { ...process.env, GATHER_FILTER_ROOT: root }; delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, ['--test-reporter=tap', '--test-name-pattern=^' + n + ' ', fileURLToPath(import.meta.url)], { env, encoding: 'utf8', timeout: 120000 });
+    const red = r.status !== 0 && new RegExp('^not ok \\d+ - ' + n + ' ', 'm').test(r.stdout || '');
+    if (red) caught++;
+    console.log((red ? 'PASS' : 'FAIL') + ' mutant "' + name + '" turns case ' + n + (red ? ' red' : ' : NOT RED'));
+  }
+  console.log('mutants: ' + caught + '/' + MUTANTS.length + ' red for the named case');
+  process.exitCode = caught === MUTANTS.length ? 0 : 1;
+}
+
+function cases() {
+// B-WIRE guard of the same adapter (capture-collect.test.mjs): its name does not fit ci-tests.json (test-<name>.mjs), so CI runs it from here
+if (!process.env.GATHER_FILTER_ROOT) import('./capture-collect.test.mjs');
+
+test('1 only-unknown-exit2: --only <not-a-row> is usage, nothing starts', () => {
+  const r = run(['--only', 'nonsense']);
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.out, /not a collector family: nonsense/);
+  assert.equal(r.calls.length, 0);
+  assert.equal(run(['--only']).status, 2);
+  assert.equal(run(['--only', 'maps', '--target', 'lots']).status, 2);
+});
+
+test('2 only-no-lane-row-exit2: a contract row with no collector lane is refused by name', () => {
+  for (const id of ['bing', 'ai', 'competitors', 'speed', 'authority', 'site-phrases']) {
+    const r = run(['--only', id]);
+    assert.equal(r.status, 2, id + ': ' + r.out);
+    assert.match(r.out, new RegExp('not a collector family: ' + id));
+    assert.equal(r.calls.length, 0, id);
+  }
+});
+
+test('3 only-maps-dispatch: --only maps runs the maps entry alone; the positional and flag forms still work', () => {
+  const r = run(['--only', 'maps'], { rows: rowsFor('maps') });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.calls.map((c) => [c.entry, c.only]), [['collect-maps.mjs', 'maps']]);
+  const rev = run(['--only', 'reviews'], { rows: [{ entry: 'collect-directories.mjs', file: 'captures/local/citations.json', row: [{ status: 'listed' }] }] });
+  assert.deepEqual(rev.calls.map((c) => [c.entry, c.only]), [['collect-amrit.mjs', 'reviews'], ['collect-directories.mjs', 'reviews']], rev.out);
+  assert.equal(rev.status, 0, rev.out);
+  // the old forms read OMNIFRAME_COLLECTOR_HOME as before, so run them against the temp tree's own collector
+  for (const [args, entry, rest] of [[['A,B', '0', '200', 'us'], 'collect-amrit.mjs', ['A,B', '0', '200', 'us']], [['--maps-only', '7', 'us'], 'collect-maps.mjs', ['7', 'us']], [['--directories-only'], 'collect-directories.mjs', null]]) {
+    const w = tree();
+    const o = spawnSync(process.execPath, [path.join(w.t, 'scripts', 'capture-collect.mjs'), w.pewp, ...args], { encoding: 'utf8', timeout: 30000, env: { ...process.env, OMNIFRAME_COLLECTOR_HOME: path.join(w.t, 'collector'), STUB_LOG: w.log, STUB_ROWS: '[]', STUB_EXIT: '0' } });
+    assert.equal(o.status, 0, o.stderr);
+    const c = JSON.parse(fs.readFileSync(w.log, 'utf8').trim());
+    assert.equal(c.entry, entry); assert.equal(c.only, null);
+    if (rest) assert.deepEqual(c.argv.slice(1), rest);
+  }
+});
+
+test('4 only-demand-excludes-trends: demand runs its own seams and never the trends lane', async () => {
+  const r = run(['--only', 'demand'], { rows: rowsFor('demand') });
+  assert.deepEqual(r.calls.map((c) => [c.entry, c.only]), [['collect-amrit.mjs', 'demand']], r.out);
+  const k = kinds(await collected({ only: 'demand' }));
+  assert.deepEqual(k, ['autocomplete', 'bing-autocomplete', 'browser:serp']);
+});
+
+test('5 floor-sizing-no-target: the cap comes from the contract floor', async () => {
+  const r = run(['--only', 'maps'], { rows: rowsFor('maps') });
+  assert.equal(r.calls[0]?.argv[1], String(3 * 4 + 9), r.out);        // services x cities + the 3x3 grid
+  const d = run(['--only', 'demand'], { rows: rowsFor('demand') });
+  assert.equal(d.calls[0]?.argv[2], '15', d.out);                     // 150 distinct at 10 suggestions a seed
+  const s = run(['--only', 'serp'], { rows: rowsFor('serp') });
+  assert.equal(s.calls[0]?.argv[2], '12', s.out);                     // 3 services x 4 cities, under the 20 per run
+  const { FAMILIES } = await import(pathToFileURL(path.join(SRC, 'families.mjs')).href);
+  assert.equal(FAMILIES.serp?.floor({ services: Array(9).fill('s'), cities: Array(9).fill('c') }), 20);
+  assert.equal(FAMILIES.demand?.floor({ services: Array(22).fill('s'), cities: [] }), 22);   // at least one seed per service
+});
+
+test('6 target-override-unit: --target n reaches the child as the cap of the family unit', async () => {
+  const m = run(['--only', 'maps', '--target', '7'], { rows: rowsFor('maps') });
+  assert.equal(m.calls[0]?.argv[1], '7', m.out);
+  const s = run(['--only', 'serp', '--target', '5'], { rows: rowsFor('serp') });
+  assert.deepEqual(s.calls[0]?.argv.slice(1, 4), ['A,B', '5', '200'], s.out);   // seedLimit, not mapsMax
+  // ... and the cap is spread over the services, so a small cap still asks for every one
+  const c = await collected({ only: 'serp', seedLimit: 3 });
+  assert.deepEqual(c.map((x) => x.split(':')[2]).sort(), ['alpha', 'beta', 'gamma']);
+  assert.deepEqual((await collected({ only: 'trends', seedLimit: 0 })).sort(), ['trends:alpha', 'trends:beta', 'trends:gamma']);   // every approved service, not the batch's first two
+});
+
+test('7 stub-lane-isolation: only the family lanes start; every other lane stub records 0 calls', async () => {
+  const all = ['ads', 'autocomplete', 'bing-autocomplete', 'browser:bing-serp', 'browser:serp', 'competitors', 'entities', 'index', 'maps', 'reputation', 'social', 'trends'];
+  assert.deepEqual(kinds(await collected({})), all, 'control: the full batch reaches every stub');
+  const want = { maps: ['maps'], demand: ['autocomplete', 'bing-autocomplete', 'browser:serp'], serp: ['browser:serp'], reviews: ['reputation'], trends: ['trends'], social: ['social'], ads: ['ads'], index: ['index'] };
+  for (const [f, k] of Object.entries(want)) assert.deepEqual(kinds(await collected({ only: f })), k, f);
+  assert.deepEqual(await collected({}, 'maps'), ['maps:21'], 'the adapter selects the lane through OMNIFRAME_COLLECT_ONLY');
+  await assert.rejects(() => collected({ only: 'bing' }), /not a collector family: bing/);
+});
+
+test('8 cross-check-one-list: the family map, the contract and the pipeline steps are one list', async () => {
+  const { FAMILIES } = await import(pathToFileURL(path.join(SRC, 'families.mjs')).href);
+  const rows = json(path.join(ROOT, 'scripts', 'client-board-contract.json')).rows;
+  const steps = json(path.join(ROOT, 'pipeline.json')).steps;
+  const collector = new Set(steps.filter((s) => s.script === 'scripts/capture-collect.mjs').map((s) => s.id));
+  const ids = new Set(rows.map((r) => r.id));
+  for (const [k, f] of Object.entries(FAMILIES)) { assert.ok(ids.has(k), k + ' is not a contract row'); assert.equal(f.row, k); }
+  for (const r of rows) if (r.fixedBy.some((s) => collector.has(s))) assert.ok(FAMILIES[r.id], 'contract row ' + r.id + ' is fixed by a collector step and has no family');
+  assert.deepEqual(Object.keys(FAMILIES).sort(), LANE_FAMILIES);
+  assert.equal(rows.length, 14);
+  // the amounts are the contract's own thresholds: a floor changed there and not here goes red
+  const th = (id) => rows.find((r) => r.id === id).thresholds;
+  assert.equal(FAMILIES.demand.floor({ services: [] }), Math.ceil(th('demand').distinct / th('demand').perService));
+  assert.equal(FAMILIES.reviews.floor({}), th('reviews').subjects);
+  assert.equal(FAMILIES.ads.floor({}), th('ads').others + 1);
+  for (const k of LANE_FAMILIES) {
+    const s = steps.find((x) => x.id === 'collect-' + k);
+    assert.ok(s, 'no pipeline step collect-' + k);
+    assert.deepEqual([s.script, s.args, s.partialSettles, s.timeoutMinutes, s.kind], ['scripts/capture-collect.mjs', ['{pewp}', '--only', k], true, 30, 'time-sensitive'], k);
+    assert.equal(s.heavy, ['demand', 'serp', 'maps'].includes(k), k + ' heavy');
+    // every capture-collect.mjs step is declared headless (test-capture-collector-contract.mjs holds that rule), index too
+    assert.equal(s.needsBrowser, 'headless', k + ' needsBrowser');
+  }
+});
+
+test('9 exit-contract-blocked: a blocked lane exits 3, says why on the last line, and keeps its blocked rows', () => {
+  const blocked = [{ entry: 'collect-amrit.mjs', file: 'captures/social/instagram-x.json', row: { platform: 'instagram', blocked: 'login wall' } }];
+  const r = run(['--only', 'social'], { rows: blocked });
+  assert.equal(r.status, 3, r.out);
+  assert.match(r.last, /^BLOCKED: .*social.*login wall.* \| unblocks: .+/, r.out);
+  assert.equal(json(path.join(r.pewp, 'captures', 'social', 'instagram-x.json')).blocked, 'login wall');
+  const walled = run(['--only', 'maps'], { rows: [{ entry: 'collect-maps.mjs', file: 'captures/local/grid/a__b__center.json', row: { robotCheck: true } }] });
+  assert.equal(walled.status, 3, walled.out);
+  assert.match(walled.last, /^BLOCKED: .+ \| unblocks: .+/);
+  const nothing = run(['--only', 'trends']);
+  assert.equal(nothing.status, 3, 'no row written is never a green: ' + nothing.out);
+  const child3 = run(['--only', 'maps'], { exit: 3 });
+  assert.equal(child3.status, 3, child3.out);
+  assert.match(child3.last, /^BLOCKED: .+ \| unblocks: .+/);
+  assert.equal(run(['--only', 'maps'], { exit: 1, rows: rowsFor('maps') }).status, 1, 'a crashed collector is a failure, not a block');
+  const part = run(['--only', 'social'], { rows: [...blocked, { entry: 'collect-amrit.mjs', file: 'captures/social/youtube-y.json', row: { platform: 'youtube', followers: 4 } }] });
+  assert.equal(part.status, 0, part.out);
+  assert.match(part.out, /1 read, 1 blocked/);
+});
+}
+
+if (process.argv.includes('--mutants')) runMutants(); else cases();

@@ -7,6 +7,7 @@ import { writeSnapshot } from './snapshot.mjs';
 import { mapsGrid, trends, social, reputation, ads, indexCoverage } from './sources-extra.mjs';
 import { discoverCompetitors } from './discover.mjs';
 import { indexSkipMarker } from './index-tier.mjs';
+import { FAMILIES } from './families.mjs';
 
 // Staged lanes (a small DAG), not a flat fan-out:
 //   STAGE 1 RESOLVE  (network)  seeds both engines + entities      -> feeds everything
@@ -15,7 +16,21 @@ import { indexSkipMarker } from './index-tier.mjs';
 //   CROSS-CUTTING    our own reputation/social/ads/trends/maps      -> after stage 1, independent
 // Lanes fan out WITHIN a stage, spread round-robin across `exits` (one IP each); each stage gates on the one before.
 const safe = (p, ctx) => Promise.resolve(p).then(r => r, e => ({ error: String((e && e.message) || e).slice(0, 160), status: 'ERROR', ctx, at: Date.now() }));
-export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10 } = {}) {
+// Seeds ordered one service at a time, so a cap smaller than the seed list still asks for every service it can.
+function spreadByService(seeds) {
+  const by = new Map();
+  for (const s of seeds) (by.get(s.service) || by.set(s.service, []).get(s.service)).push(s);
+  const lists = [...by.values()], out = [];
+  for (let i = 0; out.length < seeds.length; i++) for (const l of lists) if (i < l.length) out.push(l[i]);
+  return out;
+}
+// `only` (GATHER-FILTER) = one family of families.mjs: only its lanes start, and seedLimit caps that family's unit (seeds,
+// services, profiles). scripts/capture-collect.mjs selects it through OMNIFRAME_COLLECT_ONLY. Unset = the full batch.
+export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null } = {}) {
+  if (only && !Object.hasOwn(FAMILIES, only)) throw new Error('not a collector family: ' + only);
+  const lanes = only ? new Set(FAMILIES[only].lanes) : null;
+  const on = (lane) => !lanes || lanes.has(lane);
+  const capped = (list) => (only && seedLimit ? list.slice(0, seedLimit) : list);
   validateProfile(profile);
   const t0 = Date.now();
   const clog = (m) => console.error('[collect] ' + m + ' +' + ((Date.now() - t0) / 1000).toFixed(1) + 's');
@@ -30,6 +45,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
   const swap = (fn, egress, ctx) => swapOnCatch(fn, egress, exits, ctx);
   try {
   let seeds = seedsOverride || deriveSeeds(profile);
+  if (only) seeds = spreadByService(seeds);
   if (seedLimit) seeds = seeds.slice(0, seedLimit);
   const snap = { client: profile.id, at: new Date().toISOString(), egress: exit.loc + ' ' + exit.ip, profile, seeds: seeds.map(s => s.query), data: {}, timing: {} };
   if (exitChk.dead.length) snap.timing.deadExits = exitChk.dead.map(d => d.name + ':' + (d.loc || d.error || 'down'));
@@ -38,12 +54,12 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
   // ---------- STAGE 1 — RESOLVE (network, parallel) ----------
   const s1 = Date.now();
   const [autocomplete, entities] = await Promise.all([
-    Promise.all(seeds.map(async s => {
+    Promise.all((on('autocomplete') ? seeds : []).map(async s => {
       const [g, b] = await Promise.all([safe(src.autocomplete(s), 'autocomplete:' + s.query), safe(src.bingAutocomplete(s), 'bing-ac:' + s.query)]);
       const suggestions = [...new Set([...(g.suggestions || []), ...(b.suggestions || [])])];
       return { seed: s.query, status: g.status, suggestions, google: g.suggestions || [], bing: b.suggestions || [], source: 'autocomplete-google+bing', at: Date.now() };
     })),
-    Promise.all(profile.serviceAreas.map(c => safe(src.wikiEntity(c), 'entity:' + c))),
+    Promise.all((on('entities') ? profile.serviceAreas : []).map(c => safe(src.wikiEntity(c), 'entity:' + c))),
   ]);
   snap.data.autocomplete = autocomplete; snap.data.entities = entities;
   snap.timing.stage1_resolve_s = +((Date.now() - s1) / 1000).toFixed(1);
@@ -54,26 +70,26 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
     const s2 = Date.now();
     const jobs = [];
     for (const s of seeds) {
-      jobs.push({ type: 'serp', s, city: s.city });          // Google organic — best-effort (datacenter IP often walled)
-      jobs.push({ type: 'bing-serp', s, city: s.city });       // Bing organic (national/organic only): the web SERP IP-localizes + degrades on our datacenter exit — NOT the local-ranking source. Local ranking = bingLocal (maps/overlaybfpr, viewport-localized; bing-local.mjs) + mapsGrid.
+      if (on('serp')) jobs.push({ type: 'serp', s, city: s.city });          // Google organic — best-effort (datacenter IP often walled)
+      if (on('bing-serp')) jobs.push({ type: 'bing-serp', s, city: s.city });       // Bing organic (national/organic only): the web SERP IP-localizes + degrades on our datacenter exit — NOT the local-ranking source. Local ranking = bingLocal (maps/overlaybfpr, viewport-localized; bing-local.mjs) + mapsGrid.
       // localpack removed: mapsGrid is the canonical local-grid signal; localpack duplicated it and produced 0
     }
     jobs.forEach((j, i) => { j.egress = exits[i % exits.length]; });   // one IP per lane, round-robin
     const gpool = await pool(jobs, (j) => swap((e) => src.browserJob({ ...j, egress: e }), j.egress, j.type), concurrency);
     const dirJobs = [];
-    for (const dir of (profile.directories || [])) for (const c of profile.serviceAreas) dirJobs.push({ type: 'directory', dir, city: c, egress: exits[0] });
+    for (const dir of (on('directories') && profile.directories || [])) for (const c of profile.serviceAreas) dirJobs.push({ type: 'directory', dir, city: c, egress: exits[0] });
     const dpool = await pool(dirJobs, (j) => src.browserJob(j), 1);     // directories serial — DataDome/Cloudflare are heat-sensitive
     snap.data.browser = [...gpool, ...dpool];
     snap.timing.stage2_discover_s = +((Date.now() - s2) / 1000).toFixed(1);
     clog('stage2 discover done');
 
     // who actually ranks = the real competitors eating #1-5 (from serp + bing-serp organic), minus the client and the platforms
-    const discovered = discoverCompetitors(gpool, clientDomain, competitorsMax);
+    const discovered = on('competitors') ? discoverCompetitors(gpool, clientDomain, competitorsMax) : [];
     snap.data.discoveredCompetitors = discovered;
 
     // ---------- STAGE 3 — PROFILE COMPETITORS (depends on stage 2) ----------
     const s3 = Date.now();
-    const toProfile = [...new Set([...discovered, ...(profile.competitors || [])])].slice(0, competitorsMax);
+    const toProfile = on('competitors') ? [...new Set([...discovered, ...(profile.competitors || [])])].slice(0, competitorsMax) : [];
     snap.data.competitors = await Promise.all(toProfile.map(dom => safe(src.competitorHtml(dom), 'competitor:' + dom)));
     snap.timing.stage3_profile_s = +((Date.now() - s3) / 1000).toFixed(1);
     clog('stage3 profile done');
@@ -82,28 +98,28 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
     const name = profile.name || (profile.business && profile.business.name) || profile.id;
     const socialList = (profile.social || []).filter(p => !['linkedin', 'facebook'].includes((p.platform || '').toLowerCase()));  // owner 2026-12-01: not logged in → no public data, skip
     const cc = [];                                                     // cross-cutting browser tasks, each pinned to one exit, <= exits.length browsers at once
-    (profile.services || []).slice(0, 2).forEach(svc => cc.push({ k: 'trends', run: (e) => trends(svc, 'US', { egress: e }), ctx: 'trends:' + svc }));
-    socialList.forEach(p => cc.push({ k: 'social', run: (e) => social(p, { egress: e }), ctx: 'social:' + (p.platform || '') }));
-    ['google', 'bbb', 'yelp'].forEach(site => cc.push({ k: 'reputation', run: (e) => reputation('client', site, name, { egress: e }), ctx: 'rep:' + site }));
-    ['google-transparency', 'meta-ad-library'].forEach(lib => cc.push({ k: 'ads', run: (e) => ads('client', lib, name, { egress: e }), ctx: 'ads:' + lib }));
+    (on('trends') ? (only ? capped(profile.services || []) : (profile.services || []).slice(0, 2)) : []).forEach(svc => cc.push({ k: 'trends', run: (e) => trends(svc, 'US', { egress: e }), ctx: 'trends:' + svc }));
+    (on('social') ? capped(socialList) : []).forEach(p => cc.push({ k: 'social', run: (e) => social(p, { egress: e }), ctx: 'social:' + (p.platform || '') }));
+    (on('reputation') ? ['google', 'bbb', 'yelp'] : []).forEach(site => cc.push({ k: 'reputation', run: (e) => reputation('client', site, name, { egress: e }), ctx: 'rep:' + site }));
+    (on('ads') ? ['google-transparency', 'meta-ad-library'] : []).forEach(lib => cc.push({ k: 'ads', run: (e) => ads('client', lib, name, { egress: e }), ctx: 'ads:' + lib }));
     cc.forEach((t, i) => { t.egress = exits[i % exits.length]; });
     clog('cross-cutting start (' + cc.length + ' tasks)');
     const ccOut = await pool(cc, (t) => swap(t.run, t.egress, t.ctx), exits.length);
     clog('cross-cutting done');
     const bucket = { trends: [], social: [], reputation: [], ads: [] };
     ccOut.forEach((v, i) => { if (v != null) bucket[cc[i].k].push(v); });
-    let mp = { maps: [] }; if (pewpDir) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
+    let mp = { maps: [] }; if (pewpDir && on('maps')) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
     snap.data.trends = bucket.trends; snap.data.social = bucket.social; snap.data.reputation = bucket.reputation; snap.data.ads = bucket.ads; snap.data.maps = mp.maps;
     // index coverage (curl-Bing site:<domain>, the engine's primary proxy when Google is walled) -> appended to browser[] for writeIndexCaptures
     // site-none: no client site -> indexCoverage is NOT called (|| short-circuits past it); the tier is
     // marked skipped (no site) in the snapshot output, never read as 0 indexed. A real site returns null here.
-    const idx = indexSkipMarker(clientDomain) || await safe(indexCoverage(clientDomain, { socksPort: Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081 }), 'index');
+    const idx = on('index') ? indexSkipMarker(clientDomain) || await safe(indexCoverage(clientDomain, { socksPort: Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081 }), 'index') : null;
     if (idx) (snap.data.browser = snap.data.browser || []).push(idx);
     clog('index done');
     if (mp.note) snap.timing.mapsNote = mp.note;
   } else {
     // A-only: no browser, so no live discovery — profile the pre-seeded competitors
-    snap.data.competitors = await Promise.all((profile.competitors || []).map(dom => safe(src.competitorHtml(dom), 'competitor:' + dom)));
+    snap.data.competitors = await Promise.all((on('competitors') && profile.competitors || []).map(dom => safe(src.competitorHtml(dom), 'competitor:' + dom)));
   }
 
   snap.timing.total_s = +((Date.now() - t0) / 1000).toFixed(1);
