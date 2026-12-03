@@ -33,7 +33,7 @@ counts distinct linking **domains**, so use it to compare us with competitors an
 | Step | Command | Reads | Writes | Notes |
 |---|---|---|---|---|
 | 1 Who links to us and to competitors | `node scripts/authority.mjs <pewp>/authority.json --target <domain> --competitor <d>... --top 500` | Common Crawl cache | `authority.json` (+ `.md`), including the link gap | 15 to 30 minutes the first time, then cached per release (`<release>-asked.json`, `--rescan`): UNPROVEN at real scale. `--top` = linking domains kept per site (default 30) |
-| 1b How they link (anchors, follow or nofollow) | `node scripts/authority-anchors.mjs <pewp> [--keyword "<money term>"]...` | `authority.json`, Common Crawl data host (limits in 2b) | `authority/anchors.json` + `anchors.md` | optional, after step 1; see 2b. When Common Crawl stops us (24 h stop file) the run still ends exit 0 with what it read written, and its last line is `PARTIAL: <why>; what was read is kept, run again to continue` |
+| 1b How they link (anchors, follow or nofollow) | `node scripts/authority-anchors.mjs <pewp> [--keyword "<money term>"]...` | `authority.json`, Common Crawl data host (limits in 2b) | `authority/anchors.json` + `anchors.md` | optional, after step 1; see 2b. When Common Crawl refuses us (a 403, 429 or 503, or a dropped connection) the run still ends exit 0 with what it read written, and its last line is `PARTIAL: <why>; what was read is kept, run again to continue` |
 | 2 Classify and rank | `node scripts/authority-classify.mjs <target> [--industry slug] [--fetch]` | `authority.json`, `research/citations.json`, `research/ai-citations.json`, `business.json`, the pack | `authority/opportunities.json` + `.md` | no network unless `--fetch`; exit 3 = no `authority.json` yet |
 | 3 Vet before spending | `node scripts/authority-vet.mjs <target> [--domain d]... [--limit 25] [--exclude "<regex>"]` | `opportunities.json` | `authority/vetting.json` + `howto.md` | polite read-only visits, about 12 s a site; when a time or request cap stops it the run still ends exit 0 and its last line is `PARTIAL: <why>; what was read is kept, run again to continue` |
 | 4 Hand the client the how-to | `authority/howto.md` | `vetting.json` | the plain-words list | the client never sees internal notes |
@@ -65,9 +65,8 @@ for each graph competitor, over the domains `authority.json` lists. **No referri
 - **Fact, 2026-11-11 (UTC+2): `index.commoncrawl.org` dropped every request 03:59 to 04:12 and all 3 probes at 05:00** (cause unknown, maybe
   our 1 s pace; the data host answered). Slow down; do not route around.
 - Limits: hard cap **600** requests a run (cache hits are free), gap **3 s or more**, 3 index blocks and 20
-  pages per referring domain. **One 403, 429 or 503, or one dropped connection, stops the run** and writes a 24 h stop file
-  (`omnikom-stops/commoncrawl.json`, `lib-stops.mjs`): no run starts while it is in force (exit 3). Five index-block reads failing in a
-  row stop it too: an unreachable index is never "no pages". Free disk under 15 GB is BLOCKED before the cluster.idx download. The owner's
+  pages per referring domain. **One 403, 429 or 503, or one dropped connection, ends the run PARTIAL** (exit 0, what was read is kept, run again to continue); the self-tuning pace (`lib-pace.mjs`) widens the gap for the next run. No 24 h stop file is written and there is no per-address cooldown. Five index-block reads failing in a
+  row end it too: an unreachable index is never "no pages". Free disk under 15 GB is BLOCKED before the cluster.idx download. The owner's
   do-not-request hosts are never read.
 - Each link: anchor text (alt text for an image), type (follow, nofollow, ugc, sponsored; a page-level `meta robots nofollow` counts), place
   (nav, header, aside, footer, body), page URL. Anchor classes: brand, exact (a `--keyword` you gave), partial, url, generic, image, empty,

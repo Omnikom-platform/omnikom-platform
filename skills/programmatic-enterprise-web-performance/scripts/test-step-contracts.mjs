@@ -239,7 +239,7 @@ console.log("stand-in crawl done");
         doctor: "a network call (the latest Common Crawl release)", vantage: "a browser and the machine's egress (exit 4 when it cannot verify)", snapshot: "a crawl of the live site",
         psi: "a key (PSI_API_KEY) and the PageSpeed API", crux: "a key (CRUX_API_KEY) and the CrUX API", intake: "the owner's answers (NEEDS-INPUT)", "city-centres": "a read of a public map (a network host)",
         seeds: "the owner's vocabulary from intake, proposed for approval", "demand-bing": "a key (BING_WEBMASTER_KEY) and the Bing Webmaster API", "search-console": "a Search Console credential and its API",
-        competitors: "a crawl of the competitors' sites", authority: "the Common Crawl link graph (a download of several GB)", "authority-anchors": "Common Crawl index reads (a network host, a 24 h stop file)",
+        competitors: "a crawl of the competitors' sites", authority: "the Common Crawl link graph (a download of several GB)", "authority-anchors": "Common Crawl index reads (a network host)",
         "authority-classify": "the link opportunities that authority leaves (a crawl of the opportunity sites)", "authority-vet": "a visit to each opportunity site", local: "the local profile, pack, citations and reviews (captures, a browser)",
         forums: "the Reddit API and its token", "report-live": "every earlier step's output (a whole run)",
         "client-copy": "a finished run and a client file; test-client-copy.mjs builds it",

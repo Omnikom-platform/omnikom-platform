@@ -119,7 +119,7 @@ receiver** (no hand-written files, no other tool that writes captures) and repor
 not yet run. It does not decide which queries to add, does not click Allow for the owner and does not sign in. The main session reads the counts, runs
 `research.mjs` again and trusts only what the importer shows (`serp.json` counts, rejected, `deviceMismatch`, notes).
 
-## US vantage (work order 43): `scripts/vantage.mjs`, `scripts/lib-stops.mjs`
+## US vantage (work order 43): `scripts/vantage.mjs`, `scripts/lib-wall-io.mjs`, `scripts/lib-pace.mjs`
 **Status: Google web numbers stay "measured from outside the US, indicative". The Sacramento vantage is NOT PROVEN and Google is BLOCKED from it until at
 least 2026-11-12 04:29 local** (see "What was proven").
 - **What it is.** One dedicated Edge profile, `omnikom-us-vantage` (never the owner's own profile; `assertOwnProfile` refuses any other folder), started with remote
@@ -133,18 +133,15 @@ least 2026-11-12 04:29 local** (see "What was proven").
   California), is under 12 hours old and belongs to the browser that is running now. Every Google capture also records its own footer location in
   `vantage.footerLocation`, so each capture proves its own vantage.
 - **Pace and walls.** At least 45 s between Google pages and between Bing pages; 60 s per host for every other host (ChatGPT, LinkedIn,
-  Facebook, Reddit, BBB, Trustpilot). `capture` refuses inside the gap. A robot check, CAPTCHA or sign-in wall is BLOCKED and writes that engine's 24 h stop, never
-  solved, never bypassed. No loop over a query list; the agent asks for each page.
-- **Stops** are one file per engine in the shared format, `~/.claude/state/omnikom-stops/<engine>.json` (`lib-stops.mjs`: engine, hosts, until, reason, setBy, setAt,
-  evidence, kind, optional desktop-only `lift`). A Google stop blocks Google only. Scripts honour a stop until `until`; a lift frees only a person-paced desktop capture.
-- **Other hosts** need no Sacramento proof, only the running browser and their own stop. `--settle` waits until the page text has not changed for 5 s (90 s cap), then
+  Facebook, Reddit, BBB, Trustpilot). `capture` refuses inside the gap. A robot checkbox is ticked and bypassed; a 429, 403 or 503 or a lingering wall gets a hard refresh and, if that fails, the tab restarts; only a true image-grid / no-checkbox wall is recorded BLOCKED, never solved. No 24 h stop and no per-engine cooldown are written. No loop over a query list; the agent asks for each page.
+- **Pace and recovery** replace any persisted stop (owner 2026-12-02). `lib-pace.mjs` keeps one self-tuning pace file per engine under `~/.claude/state/omnikom/pace/` (it widens the gap after a wall, narrows it after clean runs) and never refuses a run. A wall is recovered in place by `lib-wall-io.mjs` (tick the checkbox, else hard refresh, else restart the tab); only a true image-grid / no-checkbox wall is BLOCKED. No `until`, no 24 h stop, no per-engine cooldown and no desktop lift.
+- **Other hosts** need no Sacramento proof, only the running browser and their own pace. `--settle` waits until the page text has not changed for 5 s (90 s cap), then
   saves; AI engines always settle. The AI answer selectors and the generic page reader are UNPROVEN until a live read (an empty answer is BLOCKED, never guessed).
   An AI capture is saved in the `captures/ai/<id>.json` shape (`engine, question, answer, sources`) plus `citations`, `settle`, `vantage`.
 - **What was proven (2026-11-11, one real run each, through `heavy.mjs`).** PROVEN: the profile starts, the browser reads back Sacramento (`38.5816, -121.4944`),
   `stop` closes it, `status` is 3 after that, the 45 s gap held. NOT PROVEN: the footer location. Google's home page footer carries no location line, and the first
   results page ("business loans", `gl=us`, signed-out Edge driven over CDP, exit IP 156.208.129.182 Giza, EG) returned Google's robot check ("Our systems have
-  detected unusual traffic from your computer network ... not a robot"). Stopped at once, evidence kept in `omnikom-stops/evidence/`, stop until
-  2026-11-12T02:29:12Z. The footer reader is tested on synthetic strings only. No retry from this IP.
+  detected unusual traffic from your computer network ... not a robot"). Stopped at once, the evidence kept with the run. This exit IP's reputation wall has no checkbox, so under the recovery ladder (owner 2026-12-02) it is recorded BLOCKED, never solved — no 24 h stop file, no retry from this IP. The footer reader is tested on synthetic strings only.
 - **Step 2 (a US egress) is BLOCKED.** A GitHub Codespace as an SSH tunnel is out: GitHub's terms (github/docs, "GitHub Terms for Additional Products and Features",
   Codespaces, fetched 2026-11-11) say "Additionally, Codespaces should not be used for: ... Any other activity unrelated to the development or testing of the
   software project associated with the repository where GitHub Codespaces is initiated." Unblocks: a US egress we are permitted to use (the owner's own server or VPN).

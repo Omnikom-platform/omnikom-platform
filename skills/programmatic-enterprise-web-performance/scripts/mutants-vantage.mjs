@@ -1,4 +1,4 @@
-// Mutants for vantage.mjs and lib-stops.mjs (work order 43): each patches a temp copy, its test file must go RED on it, and the patch must
+// Mutants for vantage.mjs (work order 43): each patches a temp copy, its test file must go RED on it, and the patch must
 // have applied exactly once (a green result with an unapplied patch would prove nothing).
 // Run: node mutants-vantage.mjs [--only <name>]   (starts no browser; run through heavy.mjs like every mutant batch)
 import fs from "node:fs";
@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const V = "vantage.mjs", L = "lib-stops.mjs";
+const V = "vantage.mjs";
 const MUTANTS = [
   // ---- vantage.mjs, tested by test-vantage.mjs
   { name: "no gap", from: "return Math.max(0, last + gapFor(engine) - now);", to: "return 0;", red: "gap refusal" },
@@ -40,17 +40,6 @@ const MUTANTS = [
   { name: "footer location is whatever the footer says", from: "return head && head.length <= 80 && /[A-Za-z]/.test(head) ? head : null;", to: "return head || null;", red: "footer location is the place name" },
   { name: "codespace egress allowed", from: "if (a.egress === \"codespace\") { console.log(CODESPACE_BLOCKED); return 3; }", to: "if (a.egress === \"codespace\") { console.log(CODESPACE_BLOCKED); return 0; }", red: "start --egress codespace" },
   { name: "stop fails when nothing runs", from: "if (!o.stopped) {", to: "if (true) {", red: "stop is idempotent" },
-  // ---- lib-stops.mjs, tested by test-lib-stops.mjs
-  { file: L, test: "test-lib-stops.mjs", name: "lib: an expired stop still stops", from: "ms(s.until) > ms(now) &&", to: "true &&", red: "an expired stop is ignored" },
-  { file: L, test: "test-lib-stops.mjs", name: "lib: a writer may shorten", from: "if (existing && ms(existing.until) > untilMs) return", to: "if (false) return", red: "never shortens" },
-  { file: L, test: "test-lib-stops.mjs", name: "lib: host suffix matches look-alikes", from: "host === h || host.endsWith(`.${h}`)", to: "host.endsWith(h)", red: "host suffix matching" },
-  { file: L, test: "test-lib-stops.mjs", name: "lib: an unreadable stop file is ignored", from: "out.push({ engine, hosts: KNOWN_ENGINES[engine] || [], until: new Date(m + STOP_HOURS * 3600_000).toISOString()", to: "continue; out.push({ engine, hosts: KNOWN_ENGINES[engine] || [], until: new Date(m + STOP_HOURS * 3600_000).toISOString()", red: "cannot be read" },
-  { file: L, test: "test-lib-stops.mjs", name: "lib: a lift frees script mode too", from: "!(mode === \"desktop\" && s.lift && s.lift.mode === \"desktop\")", to: "!(s.lift && s.lift.mode === \"desktop\")", red: "lifted for desktop" },
-  { file: L, test: "test-lib-stops.mjs", name: "lib: a lift frees desktop mode of nothing", from: "!(mode === \"desktop\" && s.lift && s.lift.mode === \"desktop\")", to: "true", red: "lifted for desktop" },
-  { file: L, test: "test-lib-stops.mjs", name: "lib: a new stop keeps the old lift", from: "const rec = { engine, hosts: h, until:", to: "const rec = { ...(existing && existing.lift ? { lift: existing.lift } : {}), engine, hosts: h, until:", red: "a lift frees nothing else" },
-  { file: L, test: "test-lib-stops.mjs", name: "lib: an engine name may be a path", from: "const ENGINE_RE = /^[a-z0-9][a-z0-9-]{0,40}$/;", to: "const ENGINE_RE = /./;", red: "bad input is refused" },
-  { file: L, test: "test-lib-stops.mjs", name: "lib: any kind is accepted", from: "if (kind !== null && !STOP_KINDS.includes(kind)) throw", to: "if (false) throw", red: "an unknown kind is refused" },
-  { file: L, test: "test-lib-stops.mjs", name: "lib: the kind is not written", from: "evidence, kind };", to: "evidence, kind: null };", red: "the kind is written" },
 ];
 
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;

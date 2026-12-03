@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { makeHost, makeGoogleGuard, suggestVerdict, CLIENT_NAME } from "./lib-lanes.mjs";
 import { context, slug, normQuery, placeInQuery, allPlaces, readStep, J } from "./research-lib.mjs";
 import { isMain } from "./lib-main.mjs";
-import { stopsDir } from "./lib-stops.mjs";
+import { stateDir } from "./lib-engines.mjs";
 
 export const PAUSE = { "www.bing.com": 3000, "suggestqueries.google.com": 1500, "www.google.com": 1500, "adstransparency.google.com": 2000, "www.youtube.com": 4000 };
 export const BING = (q) => "https://www.bing.com/osjson.aspx?query=" + encodeURIComponent(q);
@@ -73,7 +73,7 @@ export function usExitTrace(port, { spawn = spawnSync } = {}) {
 }
 export const usExitOk = (port, o) => usExitTrace(port, o).loc === "US";
 // ONE Google guard per ADDRESS (head ruling: the 120 an hour and the 24 h wall hold for the address, across every client's run): its files sit in the machine's stop folder, keyed by the exit's ip, never in one client's folder
-export const guardDir = () => process.env.GOOGLE_GUARD_DIR || path.join(stopsDir(), "google-guard");
+export const guardDir = () => process.env.GOOGLE_GUARD_DIR || path.join(stateDir(), "google-guard");
 export function makeAddressGuard({ ip, dir = guardDir(), ...rest } = {}) {
   const key = String(ip || "unknown").replace(/[^0-9a-zA-Z.:-]/g, "_").replace(/:/g, "_");
   return makeGoogleGuard({ file: path.join(dir, key + "-wall.json"), hourFile: path.join(dir, key + "-hour.json"), fs, ...rest });

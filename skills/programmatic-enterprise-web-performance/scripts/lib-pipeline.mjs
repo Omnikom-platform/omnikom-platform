@@ -1,6 +1,6 @@
 // The step list of a full client audit: pipeline.json (skill root). THIS FILE IS THE ONE RULE ENGINE: `start.mjs audit-live` and `omnikom seo run` (the CLI's lib/seo-manifest.mjs only re-exports it) both take the
 // manifest's rules, the variables of its paths, what "done" means for a step, what an exit code amounts to and what a stop is from here; they keep only execution (spawning, locks, printing, state files) on their own
-// side. It runs nothing, prints nothing, never exits the process. Built-ins and ./lib-stops.mjs only.
+// side. It runs nothing, prints nothing, never exits the process. Built-ins and ./lib-engines.mjs only.
 //
 // API (named exports; plain inputs; no console, no process.exit; problems come back as values, a bad placeholder or url is a typed error):
 //   loadManifest(file, { io })                         -> { ok, manifest, problems }          read + parse pipeline.json
@@ -17,7 +17,6 @@
 //   notCurrent(step, files, { now, io })               -> null | { rule: "over-age" | "blocked-record", message }   evidence there but no result
 //   stepOutcome(step, { code, lastLine, output, evidence }) -> { outcome, message, line }      outcome: done | partial | blocked | skipped | needs-input | fail; outcomeState(o) -> RUN | PARTIAL | BLOCKED | SKIPPED | WAITING | FAILED
 //   stepKind(step) -> "script" | "person" | "browser" | "agent"; isWaiting(step)
-//   stepStop(step, { now, dir, mode, isStopped })      -> null | { engine, until, reason, message }   a stop (lib-stops.mjs) in force for one of the step's `engines`
 //   needsMet(step, state)                              -> { met: true } | { met: false, reason }   may a run start the step on this state of the client
 //   describe(problem)                                  -> one line ("step psi: unknown key 'x'")
 //   STEP_KEYS, TOP_KEYS, PLACEHOLDERS, RUN_OPTIONS, STATE_KEYS, SLACK_MS, PipelineError, PlaceholderError
@@ -41,8 +40,8 @@
 //   [evidence] not empty, no `**`, every path is inside one of the step's outputs or inputs (a step that only checks a file)
 //   [input-order] an input another step writes must be written by a step this one depends on (directly or through others)
 //   [hits] none | client | third-party:<host-or-name>
-//   [engines] optional: a non-empty list of engine names known to lib-stops.mjs (google, bing, commoncrawl, ...): while a stop is in force for one of them the runner marks the step
-//             BLOCKED with the stop's until and reason and never starts it (psi and crux are keyed APIs outside the search stop and carry none)
+//   [engines] optional: a non-empty list of engine names known to lib-engines.mjs (google, bing, commoncrawl, ...): metadata naming the hosts a step talks to;
+//             the manifest check refuses an unknown name (psi and crux are keyed APIs and carry none). A wall is recovered in place by the capture step, never a stop.
 //   [partialSettles] optional true or false (default false): read by omnikom seo run and by start.mjs audit-live. A dependent of a PARTIAL step whose partialSettles is true may run (the step stays PARTIAL in the table, the log and the stage's own record).
 //   [skip-when] optional skipWhen ("site-none") and unlessSkipped ({input as written: id of a step with skipWhen}): read by omnikom seo run, which never starts a skipWhen step on a run whose run-key.json says site none; start.mjs ignores both
 //   [lane] optional lane (AUDIT-MINUTES): a non-empty list of lanes (request | work | desktop; lib-lanes.mjs), where the step's sources are read, the first is where it starts; the 11 capture steps in CAPTURE_LANES must carry exactly their row there (a capture step with no lane is a fault: it would wait in one queue)
@@ -56,7 +55,7 @@
 // `since`, done = all fine.
 import nodeFs from "node:fs";
 import path from "node:path";
-import { KNOWN_ENGINES, isStopped as realIsStopped } from "./lib-stops.mjs";
+import { KNOWN_ENGINES } from "./lib-engines.mjs";
 import { LANES, CAPTURE_LANES } from "./lib-lanes.mjs";
 
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
@@ -207,19 +206,6 @@ export function filesUnder(p, out = [], cap = 20000, io) {
 }
 const liveFiles = (pattern, fs) => globPaths(pattern, { io: fs }).flatMap((p) => filesUnder(p, [], 20000, fs));
 
-// The stop in force for a step, or null. `mode` is lib-stops': "script" (default: a stop holds until its `until`, nothing frees a script) or "desktop" (a person-paced capture in the owner's
-// own browser: a stop that carries a desktop lift does not hold it). isStopped is injectable (default lib-stops.mjs's, which reads OMNIKOM_STOPS_DIR); pure given that.
-export function stepStop(step, { now = Date.now(), dir, mode = "script", isStopped = realIsStopped } = {}) {
-  for (const engine of step?.engines || []) {
-    const stop = isStopped(engine, now, dir, mode);
-    if (stop) {
-      const tail = mode === "script" ? " (a stop is never lifted for a script)" : ", or a person lifts it for a desktop capture";
-      const unblock = stop.until ? `wait until then${tail}` : mode === "script" ? "its owner removing the stop file (a stop is never lifted for a script)" : "its owner lifting it for a desktop capture";
-      return { engine, until: stop.until, reason: stop.reason, message: `${engine} is stopped ${stop.until ? `until ${stop.until}` : "(no end time)"} (${stop.reason}) | unblocks: ${unblock}` };
-    }
-  }
-  return null;
-}
 
 export const stepKind = (s) => (s.script !== null ? "script" : s.needsPerson ? "person" : s.needsBrowser === "owner" ? "browser" : "agent");
 

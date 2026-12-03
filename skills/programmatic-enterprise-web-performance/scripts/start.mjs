@@ -48,7 +48,7 @@ import { fileURLToPath } from "node:url";
 import { locate, load, save, init, SKILL_HOME, olderRunNote } from "./state.mjs";
 import { latestComplete } from "./live-target.mjs";
 import os from "node:os";
-import { loadManifest, validateManifest, runOrder, substitute, evidenceState, stepOutcome, stepKind, stepStop, describe, globPaths, hasGlob, adoptStep } from "./lib-pipeline.mjs";
+import { loadManifest, validateManifest, runOrder, substitute, evidenceState, stepOutcome, stepKind, describe, globPaths, hasGlob, adoptStep } from "./lib-pipeline.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -387,8 +387,6 @@ async function runManifestLoop() {
     }
     for (const id of idList(val("--adopt"))) if (statusOf(byName.get(id)).status !== "done") tryAdopt(byName.get(id));
   }
-  // a step with `engines` is BLOCKED, never started, while a stop (lib-stops.mjs: a robot check, a 429, a sign-in wall) is in force for one of them; the stop's until and reason are quoted
-  const stopBlock = (s, stop) => { persist((x) => { x.stages[s.name] = { blocked: String(stop.message).slice(0, 300), at: new Date().toISOString(), stop: { engine: stop.engine, until: stop.until } }; }); console.log(`${s.name}: BLOCKED: ${stop.message}`); blockedNotes.push(`${s.name}: ${stop.message}`); res.set(s.name, "blocked"); };
   const queue = forced ? [byName.get(forced)] : SEQ;
   setRun("running", queue[0]?.name || null, "");
   if (forced) {
@@ -417,12 +415,8 @@ async function runManifestLoop() {
       const since = Date.parse(rec?.doneAt || 0) || 0;
       const ev = s.evidence(since);
       if (ev.ok && !forced && !isFresh) { markDone(s); console.log(`${s.name}: done (its evidence exists)`); res.set(s.name, "done"); continue; }
-      const stopW = stepStop(s.manifest, { mode: s.kind === "browser" ? "desktop" : "script" }); // a person-paced capture in the owner's own browser is freed by a desktop lift
-      if (stopW) { stopBlock(s, stopW); continue; }
       res.set(s.name, "waiting"); waiting.push({ s, ev }); continue;
     }
-    const stopS = stepStop(s.manifest, { mode: "script" });
-    if (stopS) { stopBlock(s, stopS); continue; }
     if (!planAckOf() && s.external) {
       setRun("needs-approval", s.name, "plan-ok");
       console.log(`NEEDS-APPROVAL stage=plan-ok (before ${s.name}): the owner has not seen this run plan (the steps above and their costs; not the page plan). Show it and ask as a pickable option. Then record it:\n  node "${rel(path.join(here, "start.mjs"))}" ${mode} ${JSON.stringify(T1)} --ack plan-ok --by "<owner name>"   (or pass --yes with --go when the owner already said yes in words). Nothing external ran.`);

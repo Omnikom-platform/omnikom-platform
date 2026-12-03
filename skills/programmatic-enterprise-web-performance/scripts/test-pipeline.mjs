@@ -72,7 +72,7 @@ async function scenarios(sdir) {
       ["a WAITING step without a brief", (m) => { delete step(m, "verify").brief; }, /a waiting step needs a brief/],
       ["a WAITING step with args", (m) => { step(m, "verify").args = ["x"]; }, /a WAITING step has no args/],
       ["a script step that needs a person", (m) => { step(m, "psi").needsPerson = true; }, /a waiting step \(owner browser, AI or person\) must have script null, not a script/],
-      ["an engines name that lib-stops does not know", (m) => { step(m, "capture-collect").engines = ["nope"]; }, /engines holds 'nope'/],
+      ["an engines name that lib-engines does not know", (m) => { step(m, "capture-collect").engines = ["nope"]; }, /engines holds 'nope'/],
       ["engines that is not a list of names", (m) => { step(m, "capture-collect").engines = "google"; }, /engines must be a list of strings/],
       ["an exit override that is not a digit 0 to 4", (m) => { step(m, "psi").exit = { 7: "x" }; }, /exit key '7' is not an exit code/],
       ["a partialSettles that is not true or false", (m) => { step(m, "psi").partialSettles = "yes"; }, /partialSettles must be true or false/],
@@ -270,7 +270,7 @@ async function scenarios(sdir) {
     }
 
     // ---------------- A: the API the CLI imports ----------------
-    check("A: the lib exports the API names (loadManifest, validateManifest, runOrder, substitute, evidenceState, stepOutcome, stepKind, describe and the rest the CLI takes) and prints nothing, never exits", ["loadManifest", "validateManifest", "runOrder", "makeVars", "hostOf", "resolveScript", "substitute", "covers", "globPaths", "filesUnder", "evidenceState", "inputNewer", "adoptStep", "notCurrent", "stepOutcome", "outcomeState", "stepStop", "stepKind", "isWaiting", "describe", "PipelineError", "PlaceholderError", "needsMet"].every((k) => typeof lib[k] === "function") && Array.isArray(lib.STEP_KEYS) && Array.isArray(lib.TOP_KEYS) && Array.isArray(lib.PLACEHOLDERS) && Array.isArray(lib.RUN_OPTIONS) && typeof lib.SLACK_MS === "number" && lib.STATE_KEYS !== null && typeof lib.STATE_KEYS === "object" && !/console\.|process\.exit/.test(fs.readFileSync(path.join(sdir, "lib-pipeline.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")), "missing export, or console / process.exit in the code");
+    check("A: the lib exports the API names (loadManifest, validateManifest, runOrder, substitute, evidenceState, stepOutcome, stepKind, describe and the rest the CLI takes) and prints nothing, never exits", ["loadManifest", "validateManifest", "runOrder", "makeVars", "hostOf", "resolveScript", "substitute", "covers", "globPaths", "filesUnder", "evidenceState", "inputNewer", "adoptStep", "notCurrent", "stepOutcome", "outcomeState", "stepKind", "isWaiting", "describe", "PipelineError", "PlaceholderError", "needsMet"].every((k) => typeof lib[k] === "function") && Array.isArray(lib.STEP_KEYS) && Array.isArray(lib.TOP_KEYS) && Array.isArray(lib.PLACEHOLDERS) && Array.isArray(lib.RUN_OPTIONS) && typeof lib.SLACK_MS === "number" && lib.STATE_KEYS !== null && typeof lib.STATE_KEYS === "object" && !/console\.|process\.exit/.test(fs.readFileSync(path.join(sdir, "lib-pipeline.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n")), "missing export, or console / process.exit in the code");
     const sf = (...a) => { try { return lib.loadManifest(...a); } catch (e) { return { ok: null, problems: [{ rule: "threw", detail: e.message }], manifest: { steps: [] } }; } }; // a throw is a red assertion, not a crash
     const lm = sf(PIPE), lmBad = sf(path.join(tmp, "no-such.json")), lmJson = sf("x", { io: { readFileSync: () => "{ nope" } }), lmFake = sf("x", { io: { readFileSync: () => '\uFEFF{"version":1}' } });
     check("A: loadManifest returns { ok, manifest, problems } (the real file ok; a missing file and bad JSON are problems with rule 'load', not exceptions; an injected io and a BOM work)", lm.ok && lm.manifest.steps.length === manifest.steps.length && !lmBad.ok && lmBad.problems[0].rule === "load" && !lmJson.ok && /not valid JSON/.test(lmJson.problems[0].detail) && lmFake.ok && lmFake.manifest.version === 1, JSON.stringify([lmBad, lmJson]));
@@ -295,35 +295,6 @@ async function scenarios(sdir) {
     ];
     for (const [name, got, want, re] of OUT) check(`A: stepOutcome: ${name}`, got.outcome === want && re.test(got.message), JSON.stringify(got));
 
-    // ---------------- G: stops (lib-stops.mjs) for the steps that carry engines ----------------
-    try {
-    const UNTIL = "2026-11-12T02:29:12.000Z";
-    const seen = [];
-    const fakeStopped = (stopped, lifted = false) => (e, now, dir2, mode) => { seen.push(mode); return stopped.includes(e) && !(mode === "desktop" && lifted) ? { engine: e, until: UNTIL, reason: "robot check" } : null; };
-    const none = lib.stepStop({ id: "x" }, { isStopped: fakeStopped(["google"]) });
-    const hit = lib.stepStop({ engines: ["google", "bing"] }, { isStopped: fakeStopped(["bing"]) });
-    const free = lib.stepStop({ engines: ["google"] }, { isStopped: fakeStopped([]) });
-    check("G: stepStop is null for a step with no engines and for engines that are not stopped", none === null && free === null, JSON.stringify([none, free]));
-    check("G: stepStop returns the stop of the first stopped engine with its until, reason and a message that quotes both and says how it unblocks", hit?.engine === "bing" && hit.until === UNTIL && hit.reason === "robot check" && new RegExp("^bing is stopped until " + UNTIL.replace(/\./g, "\\.") + " \\(robot check\\) \\| unblocks: wait until then").test(hit.message), JSON.stringify(hit));
-    seen.length = 0;
-    const sc = lib.stepStop({ engines: ["google"] }, { isStopped: fakeStopped(["google"], true) }), dk = lib.stepStop({ engines: ["google"] }, { mode: "desktop", isStopped: fakeStopped(["google"], true) });
-    check("G: the mode reaches isStopped: a desktop lift frees a person-paced capture (desktop: null) and never a script (script: still stopped, the message says a stop is never lifted for a script)", sc && /never lifted for a script/.test(sc.message) && dk === null && seen.join() === "script,desktop", JSON.stringify([sc, dk, seen]));
-    const stopsLib = await import(pathToFileURL(path.join(sdir, "lib-stops.mjs")).href + "?" + Math.random());
-    const sdirStops = path.join(tmp, "stops"); fs.mkdirSync(sdirStops);
-    stopsLib.writeStop({ engine: "google", until: Date.now() + 3600_000, reason: "robot check", setBy: "test", dir: sdirStops });
-    const real1 = lib.stepStop({ engines: ["google"] }, { dir: sdirStops }), real2 = lib.stepStop({ engines: ["bing"] }, { dir: sdirStops });
-    stopsLib.liftStop({ engine: "google", by: "test", note: "a person paces it", dir: sdirStops });
-    const real3 = lib.stepStop({ engines: ["google"] }, { dir: sdirStops }), real4 = lib.stepStop({ engines: ["google"] }, { dir: sdirStops, mode: "desktop" });
-    check("G: with the real lib-stops: a stop file holds the step (google), not another engine (bing); after a desktop lift the script stays stopped and a desktop capture is free", real1?.engine === "google" && real2 === null && real3?.engine === "google" && real4 === null, JSON.stringify([real1, real2, real3, real4]));
-    const past = path.join(tmp, "stops-past"); fs.mkdirSync(past);
-    stopsLib.writeStop({ engine: "google", until: Date.now() - 1000, reason: "old", setBy: "test", dir: past });
-    check("G: an expired stop does not hold the step", lib.stepStop({ engines: ["google"] }, { dir: past }) === null, "");
-    const unreadable = path.join(tmp, "stops-unreadable"), noUntil = path.join(tmp, "stops-no-until"); fs.mkdirSync(unreadable); fs.mkdirSync(noUntil);
-    fs.writeFileSync(path.join(unreadable, "google.json"), "{ not json"); fs.writeFileSync(path.join(noUntil, "google.json"), JSON.stringify({ engine: "google", reason: "x" }));
-    const u1 = lib.stepStop({ engines: ["google"] }, { dir: unreadable }), u2 = lib.stepStop({ engines: ["google"] }, { dir: noUntil });
-    check("G: with the real lib-stops: a stop file that cannot be read, and one with no valid until, each hold the step", u1?.engine === "google" && /unreadable/.test(u1.reason) && u2?.engine === "google" && /unreadable/.test(u2.reason), JSON.stringify([u1, u2]));
-    } catch (e) { check("G: stepStop and the stops run without an error (" + e.message + ")", false, String(e.stack)); }
-
     // ---------------- L: the ONE engine (P3.4 R2): what `omnikom seo run` takes from this file, the expected values written here ----------------
     try {
     const SN = 1_700_000_000_000;
@@ -346,9 +317,6 @@ async function scenarios(sdir) {
     check("L: inputNewer: an input 1 s newer than the evidence is null (the slack), one 3 s newer names the input and both times", n1 === null && n3 && n3.input === "/r/in.json" && n3.inputMtime === new Date(SN + 3000).toISOString() && n3.evidenceMtime === new Date(SN).toISOString(), JSON.stringify([n1, n3]));
     const ao = lib.adoptStep({ id: "x", evidence: ["/r/out.json"], inputs: [], outputs: ["/r/made.json"] }, { vars: {}, now: SN, io: fio({ "/r/out.json": SN }) });
     check("L: a step whose output has no non-empty file is not adopted although its evidence is there: rule output-missing, naming the output", ao.ok === false && ao.rule === "output-missing" && /\/r\/made\.json/.test(ao.reason), JSON.stringify(ao));
-    const open = () => ({ until: null, reason: "unreadable" });
-    const o1 = lib.stepStop({ engines: ["google"] }, { isStopped: open }), o2 = lib.stepStop({ engines: ["google"] }, { isStopped: open, mode: "desktop" });
-    check("L: a stop with no end time says '(no end time)' and, in script mode, 'its owner removing the stop file' (desktop mode: 'its owner lifting it for a desktop capture')", o1?.until === null && o1.message === "google is stopped (no end time) (unreadable) | unblocks: its owner removing the stop file (a stop is never lifted for a script)" && o2?.message === "google is stopped (no end time) (unreadable) | unblocks: its owner lifting it for a desktop capture", JSON.stringify([o1, o2]));
     const data10 = "/m/clients/demo/private/pewp/example.com/2026-01-01-1";
     const mv = lib.makeVars({ url: "https://www.example.com/x", client: "demo", skillDir: "/s", data: data10 });
     const wa = lib.makeVars({ url: "https://a.example/", client: null, skillDir: "/s", data: data10 }), wb = lib.makeVars({ url: "https://b.example/", client: null, skillDir: "/s", data: data10 });
@@ -517,10 +485,8 @@ const MUTANTS = [
   { name: "start.mjs does not record dependsOn", patches: [{ file: "start.mjs", from: "...(s.dependsOn ? { dependsOn: s.dependsOn } : {})", to: "...{}" }], expect: [/^S: same: every step's dependsOn/] },
   { name: "no cycle check (runOrder gives up quietly)", patches: [{ file: LP, from: "if (i < 0) return { ok: false, steps: out, ids: out.map((s) => s.id), problems: [problem(\"cycle\", null, `cycle among: ${left.map((s) => s.id).join(\", \")}`)] };", to: "if (i < 0) { out.push(...left); break; }" }], expect: [/^O: a cycle cannot be ordered/, /^A: runOrder returns/] },
   { name: "runOrder ignores dependencies", patches: [{ file: LP, from: "const i = left.findIndex((s) => (s.dependsOn || []).every((d) => placed.has(d) || !ids.has(d)));", to: "const i = 0;" }], expect: [/^O: a manifest listed backwards/] },
-  { name: "an unknown engine name is accepted", patches: [{ file: LP, from: "if (!Object.hasOwn(KNOWN_ENGINES, e)) bad(", to: "if (false) bad(" }], expect: [/^V: an engines name that lib-stops does not know/] },
+  { name: "an unknown engine name is accepted", patches: [{ file: LP, from: "if (!Object.hasOwn(KNOWN_ENGINES, e)) bad(", to: "if (false) bad(" }], expect: [/^V: an engines name that lib-engines does not know/] },
   { name: "engines may be a string", patches: [{ file: LP, from: "if (!Array.isArray(s.engines) || !s.engines.length) bad(", to: "if (false) bad(" }], expect: [/^V: engines that is not a list of names/] },
-  { name: "stepStop never finds a stop", patches: [{ file: LP, from: "if (stop) {", to: "if (false) {" }], expect: [/^G: stepStop returns the stop of the first stopped engine/, /^G: with the real lib-stops/] },
-  { name: "stepStop ignores the mode", patches: [{ file: LP, from: "const stop = isStopped(engine, now, dir, mode);", to: "const stop = isStopped(engine, now, dir, \"script\");" }], expect: [/^G: the mode reaches isStopped/, /^G: with the real lib-stops/] },
   { name: "the lib prints something", patches: [{ file: LP, from: "export const describe = ", to: "console.log('hi'); export const describe = " }], expect: [/^A: the lib exports the API names/] },
   { name: "the lib can exit the process", patches: [{ file: LP, from: "export class PipelineError extends Error {}", to: "export class PipelineError extends Error {}\nexport const boom = () => process.exit(9);" }], expect: [/^A: the lib exports the API names/] },
   { name: "stepOutcome believes exit 0 without its evidence", patches: [{ file: LP, from: "if (evidence && evidence.state !== \"done\") return", to: "if (false) return" }], expect: [/^A: stepOutcome: exit 0 whose evidence is missing/] },
@@ -552,12 +518,6 @@ const MUTANTS = [
   { name: "{work} is under {data}, shared by every site", patches: [{ file: LP, from: "work: `${runDir}/work`", to: "work: `${data}/work`" }], expect: [/^V: two sites under one data folder get two different \{work\}/, /^L: makeVars/] },
   { name: "a step whose output holds no file is adopted", patches: [{ file: LP, from: "if (outputsEmpty.length) return refuse(\"output-missing\",", to: "if (false) return refuse(\"output-missing\"," }], expect: [/^L: a step whose output has no non-empty file is not adopted/] },
   { name: "the file-time slack is 0", patches: [{ file: LP, from: "export const SLACK_MS = 2000;", to: "export const SLACK_MS = 0;" }], expect: [/^L: the file-time slack is 2 s/] },
-  { name: "an open stop does not say it has no end time", patches: [{ file: LP, from: "stop.until ? `until ${stop.until}` : \"(no end time)\"", to: "`until ${stop.until}`" }], expect: [/^L: a stop with no end time says/] },
-  { name: "[seo-run moved] seo stops: the stop end time is read backwards (a live stop counts as expired)", patches: [{ file: "lib-stops.mjs", from: "readAll(dir).filter((s) => ms(s.until) > ms(now) &&", to: "readAll(dir).filter((s) => ms(s.until) < ms(now) &&" }], expect: [/^G: with the real lib-stops: a stop file holds the step/, /^G: an expired stop does not hold the step/] },
-  { name: "[seo-run moved] seo stops: an unreadable stop file is treated as no stop (fail open)", patches: [{ file: "lib-stops.mjs", from: "      let m = 0; try { m = fs.statSync(file).mtimeMs; } catch { /* gone */ }", to: "      let m = 0; try { m = fs.statSync(file).mtimeMs; } catch { /* gone */ } if (e.message !== \"no readable until\") continue;" }], expect: [/^G: with the real lib-stops: a stop file that cannot be read/] },
-  { name: "[seo-run moved] seo stops: a stop with no valid until is treated as no stop", patches: [{ file: "lib-stops.mjs", from: "if (!j || typeof j !== \"object\" || !Number.isFinite(Date.parse(j.until))) throw new Error(\"no readable until\");", to: "if (!j || typeof j !== \"object\") throw new Error(\"no readable until\");" }], expect: [/^G: with the real lib-stops: a stop file that cannot be read/] },
-  { name: "[seo-run moved] seo stops: only the first engine of a step is checked", patches: [{ file: LP, from: "for (const engine of step?.engines || []) {", to: "for (const engine of (step?.engines || []).slice(0, 1)) {" }], expect: [/^G: stepStop returns the stop of the first stopped engine/] },
-  { name: "[seo-run moved] seo stops: a desktop lift frees script steps too", patches: [{ file: "lib-stops.mjs", from: "!(mode === \"desktop\" && s.lift && s.lift.mode === \"desktop\")", to: "!(s.lift && s.lift.mode === \"desktop\")" }], expect: [/^G: with the real lib-stops: a stop file holds the step/] },
   { name: "[seo-run moved] seo modes: an unknown kind is accepted", patches: [{ file: LP, from: "if (\"kind\" in s && !KINDS.includes(s.kind)) bad(", to: "if (false) bad(" }], expect: [/^V: an unknown kind is refused/] },
   { name: "[seo-run moved] seo validator: an unknown key at the top is accepted", patches: [{ file: LP, from: "for (const k of Object.keys(m)) if (!TOP_KEYS.includes(k)) bad(", to: "for (const k of Object.keys(m)) if (false) bad(" }], expect: [/^V: an unknown top-level key is refused/] },
   { name: "[seo-run moved] seo validator: an unknown key in a step is accepted", patches: [{ file: LP, from: "for (const k of Object.keys(s)) if (!STEP_KEYS.includes(k)) bad(", to: "for (const k of Object.keys(s)) if (false) bad(" }], expect: [/^V: an unknown step key is refused/] },

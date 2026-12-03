@@ -879,7 +879,7 @@ try {
     { re: /PerplexityBot|Perplexity-User/, why: "the crawler's own user-agent names (robots.txt checks), not an assistant we ask" },
     { re: /the robots ChatGPT, Perplexity, Google and others use to read sites/, why: "explains what an AI crawler is" },
     { re: /refused|left out|LEFT_OUT|barred|not asked|terms bar|left the paste form/i, why: "the line itself says Perplexity is refused, left out, barred or not asked" },
-    { file: /^scripts\/(import-ai|lib-prompt-map|lib-stops|research-existing|research-prompts|measure-sources)\.mjs$/, re: /./, why: "engine keys, stop names and file names in code that only READS old captures" },
+    { file: /^scripts\/(import-ai|lib-engines|lib-prompt-map|research-existing|research-prompts|measure-sources)\.mjs$/, re: /./, why: "engine keys and file names in a registry or code that only READS old captures" },
     { file: /^scripts\/research-ai\.mjs$/, re: /\(chatgpt\|gemini\|perplexity\|copilot\)|Owner-captured ChatGPT \/ Perplexity/, why: "reads old capture files (file-name patterns, header comment)" },
     { file: /^scripts\/vantage\.mjs$/, re: /\["perplexity", \/\(\^\|\\\.\)perplexity/, why: "engineOf names the host so that capture can refuse it by name" },
     { file: /^scripts\/ai-oneshot\.mjs$/, re: /./, why: "the paste form's own refusal of Perplexity (left alone, H6)" },

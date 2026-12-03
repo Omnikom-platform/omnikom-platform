@@ -15,7 +15,7 @@ const isKeyOf = (object, key) => typeof key === "string" && Object.hasOwn(object
 const isLine = (x) => isPlain(x) && typeof x.url === "string" && x.url.startsWith("https://") && isText(x.line)
   && typeof x.read === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x.read);
 
-const ENGINE = /^[a-z0-9][a-z0-9-]{0,40}$/; // the form of an engine name of lib-stops.mjs
+const ENGINE = /^[a-z0-9][a-z0-9-]{0,40}$/; // the form of an engine name
 const HOST = /^[a-z0-9][a-z0-9.-]*$/;
 const DRIVER = /^scripts\/drivers\/[a-z0-9-]+\.mjs$/;
 const KEY_PLACE = /\{[A-Z][A-Z0-9_]*\}/;
