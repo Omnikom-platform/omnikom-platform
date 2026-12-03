@@ -13,6 +13,7 @@ import { PERSONS } from '../lib/identity.mjs';
 import { mapNamespace, unmappedLiterals, complete, siteFingerprintSql, fingerprintDiff, diffLine, namespaceCountSql, failureLines, FINGERPRINT_TABLES } from '../lib/walls.mjs';
 import { WS_A, WS_B, SITE_A, SITE_B, LOGINS } from './seed.mjs';
 import { journeyGroup } from './journey.mjs';
+import { testChanged } from '../lib/select.mjs';
 
 const firstLine = s => String(s || '').trim().split(/\r?\n/)[0].slice(0, 300);
 
@@ -95,8 +96,9 @@ export async function testWalls(ctx) {
 }
 
 export function testGroup(ctx) {
+  if (ctx.flags.changed === true) return testChanged(ctx);   // CI-DIET: what this change reaches, the land run's one step (lib/select.mjs)
   const verb = ctx.positionals[1];
   if (verb === 'walls') return testWalls(ctx);
   if (verb === 'journey') return journeyGroup(ctx);
-  throw new Usage('test <walls|journey>');
+  throw new Usage('test <walls|journey> | test --changed [--base <ref>] [--list] [--json]');
 }

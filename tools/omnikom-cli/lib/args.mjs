@@ -5,6 +5,7 @@ import { Usage } from './errors.mjs';
 export const SWITCHES = new Set(['json', 'retry', 'real', 'dry-run', 'i-mean-production', 'clean', 'unassign', 'help', 'install']);
 
 SWITCHES.add('fresh');    // seo run: redo every step
+SWITCHES.add('changed'); SWITCHES.add('list');   // test --changed [--list] (CI-DIET)
 SWITCHES.add('staged');   // impact, ci: the tree of the index
 SWITCHES.add('at-logon'); // tunnels: also the logon task
 SWITCHES.add('stop-at-conflict');   // train: the first conflict ends the train

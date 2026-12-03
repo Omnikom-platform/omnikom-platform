@@ -8,7 +8,8 @@ import { makeGit } from './git.mjs';
 
 const splitZ = s => String(s || '').split('\0').filter(Boolean);
 
-export function changedSinceBase({ repo, env = process.env }) {
+// worktree: diff the base against the working tree (staged and unstaged) plus untracked files: what the laptop's `omnikom test --changed` sees
+export function changedSinceBase({ repo, env = process.env, worktree = false }) {
   const git = makeGit(repo);
   if (!git.run(['rev-parse', '--git-dir']).ok) return { ok: false, reason: `${repo} is not a git repository, fail safe` };
   let base = '';
@@ -23,7 +24,8 @@ export function changedSinceBase({ repo, env = process.env }) {
     }
   }
   if (!base) return { ok: false, reason: 'no base commit found (no OMNIKOM_CI_BASE, no origin/master or backup-gh/master), fail safe' };
-  const d = git.run(['diff', '--name-only', '-z', '--no-renames', base, 'HEAD']);
+  const d = git.run(['diff', '--name-only', '-z', '--no-renames', base, ...(worktree ? [] : ['HEAD'])]);
   if (!d.ok) return { ok: false, reason: `git diff ${base} HEAD failed (${(d.err || '').split('\n')[0].slice(0, 100)}), fail safe` };
-  return { ok: true, changed: splitZ(d.out) };
+  const extra = worktree ? splitZ(git.run(['ls-files', '--others', '--exclude-standard', '-z']).out) : [];
+  return { ok: true, changed: [...new Set([...splitZ(d.out), ...extra])] };
 }

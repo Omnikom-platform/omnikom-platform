@@ -332,7 +332,7 @@ const actions = {
 };
 
 const NODE_STEPS = ['ICM index is fresh', 'All blueprint gates', 'Factory tests', 'Factory mutants', 'Runner tests', 'Runner mutants', 'Function tests', 'Function mutants, one shard',
-  'Audit tests', 'Audit mutants', 'Search skill tests', 'Search skill mutants', 'CLI unit tests', 'CLI full suite (when the change reaches it)', 'CLI mutants, one shard (when the change reaches them)', 'Team kit hook tests (when the change touches the kit)', 'One owner per path', 'Department tool tests', 'crm-map tests and mutants', 'Client record tests', 'ICM tests', 'ICM mutants', 'Lead endpoint tests', 'Lead endpoint mutants', 'Secret receiver tests', 'Secret receiver mutants', 'Site backup URL tests', 'Client files', 'Migration lint (the real folder)', 'Migration lint tests', 'Migration lint mutants', 'Migration applier proof', 'Dashboard tests'];
+  'Audit tests', 'Audit mutants', 'Search skill tests', 'Search skill mutants', 'CLI unit tests', 'CLI full suite (when the change reaches it)', 'CLI mutants, one shard (when the change reaches them)', 'Team kit hook tests (when the change touches the kit)', 'One owner per path', 'Department tool tests', 'crm-map tests and mutants', 'Client record tests', 'ICM tests', 'ICM mutants', 'Lead endpoint tests', 'Lead endpoint mutants', 'Secret receiver tests', 'Secret receiver mutants', 'Site backup URL tests', 'Client files', 'Migration lint (the real folder)', 'Migration lint tests', 'Migration lint mutants', 'Migration applier proof', 'Dashboard tests', 'Test what this push touches'];
 const DEP_SCAN_STEPS = ['Dependency scan tests', 'Dependency scan mutants', 'Dependency scan'];   // H2-10: tools/test/dep-scan.mjs finds .tools/bin/osv-scanner itself
 // the ci.yml job advisor (factory/advisor, docs/advisor/R3-report.md)
 const ADVISOR_STEPS = ['Advisor flow tests and mutants', 'Advisor budget test and mutant', 'Advisor pack validator tests and mutants', 'Advisor VTV engine tests and mutants', 'Advisor no-meaning tests and mutants', 'Advisor intent-miss tests and mutants', 'Advisor pattern rewrite tests and mutants', 'Advisor 5.1 compiler tests and mutants', 'Advisor engine names no client text', 'Advisor golden turns', 'Advisor session report tests and mutants', 'Advisor provision script tests and mutants', 'Advisor pack valid (omnikom-io)', 'Advisor pack valid (vtv)', 'Advisor stress set and burst'];
@@ -349,6 +349,9 @@ const ROWS = [
   { name: 'Lint every workflow (with the pinned shellcheck)', run: actions['tool-run'] },
   ...[...NODE_STEPS, ...DEP_SCAN_STEPS, ...ADVISOR_STEPS].map(name => ({ name, run: actions.node })),
 ];
+
+// the ROWS row a step name maps to (null: not modelled); test/select.mjs checks ci.yml with it
+export const rowOf = name => ROWS.find(r => (typeof r.name === 'string' ? r.name === name : r.name.test(name))) || null;
 
 async function runStep(step, st) {
   let m = null;

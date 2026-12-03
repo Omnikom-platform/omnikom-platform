@@ -1,0 +1,183 @@
+// Tests for CI-DIET (lib/select.mjs, `omnikom test --changed`, the one-job ci.yml, full.yml, the full.yml alert). Called from run.mjs (units).
+// Each check name starts with its talk number (turn 4): T1 select ... T8 the real tree.
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { makeFakeGh, runRow, jobRows } from './fake-gh.mjs';
+
+const ENV = (() => { const e = { ...process.env, GIT_AUTHOR_NAME: 'zed', GIT_AUTHOR_EMAIL: 'z@example.invalid', GIT_COMMITTER_NAME: 'zed', GIT_COMMITTER_EMAIL: 'z@example.invalid' }; for (const k of Object.keys(e)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE)$/.test(k)) delete e[k]; delete e.OMNIKOM_CI_BASE; return e; })();
+const git = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8', timeout: 60000, env: ENV }); if (r.status !== 0) throw new Error('git ' + a.join(' ') + ': ' + r.stderr); return r.stdout.trim(); };
+const put = (root, files) => { for (const [p, t] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), t); } };
+const memSource = files => ({ files: Object.keys(files), read: p => (p in files ? files[p] : null), readMany: ps => new Map(ps.map(p => [p, p in files ? files[p] : null])) });
+const tryImport = async p => { try { return await import(pathToFileURL(p).href); } catch (e) { return { __error: String(e.message).slice(0, 160) }; } };
+
+export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
+  const sel = await tryImport(join(CLI_ROOT, 'lib', 'select.mjs'));
+  const G = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'graph.mjs')).href);
+  const FULL = '.github/workflows/full.yml';
+
+  // ---- T1: select on fake change lists
+  const tree = {
+    'tools/omnikom-cli/commands/land.mjs': "import '../lib/x.mjs';\n",
+    'tools/omnikom-cli/lib/x.mjs': 'export const x = 1;\n',
+    'tools/omnikom-cli/test/run.mjs': "import '../commands/land.mjs';\n",
+    'tools/omnikom-cli/test/mutate.mjs': 'export {};\n',
+    'tools/icm/index.mjs': 'export {};\n',
+    'tools/migration-lint/test/run.mjs': 'export {};\n',
+    'tools/migration-lint/test/fixtures/bad.sql': 'select 1;\n',
+    'supabase/tests/run-local.mjs': "const d = 'supabase/migrations';\n",
+    'supabase/migrations/0001_a.sql': 'create table a();\n',
+    'tools/crm-map/lib.mjs': 'export {};\n',
+    'tools/new-thing.mjs': 'export {};\n',
+    'tools/listed.mjs': 'export {};\n',
+    'docs/a.md': '# a\n',
+    '.github/workflows/ci.yml': 'name: ci\n',
+    [FULL]: 'name: full\njobs:\n  mutants:\n    name: ${{ matrix.name }}\n    strategy:\n      max-parallel: 10\n      matrix:\n        include:\n          - id: crm\n            name: crm-map tests and mutants\n            command: node tools/crm-map/lib.mjs\n    steps:\n      - run: ${{ matrix.command }}\n',
+  };
+  if (sel.__error) check('T1 select: lib/select.mjs loads', false, sel.__error);
+  else {
+    const src = memSource(tree), graph = G.buildGraph(src);
+    const noTest = sel.parseNoTest('path\towner\twhy\ntools/listed.mjs\tPLATFORM\toperator script\n');
+    const pick = changed => sel.select({ changed, graph, source: src, noTest });
+    const names = r => r.steps.map(s => s.name).sort().join(',');
+    const land = pick(['tools/omnikom-cli/commands/land.mjs']), md = pick(['docs/a.md']), fx = pick(['tools/migration-lint/test/fixtures/bad.sql']);
+    const mig = pick(['supabase/migrations/0001_a.sql']), lib = pick(['tools/omnikom-cli/lib/x.mjs']);
+    const fresh = pick(['tools/new-thing.mjs']), listed = pick(['tools/listed.mjs']), full = pick(['tools/crm-map/lib.mjs']);
+    const fastHere = sel.STEPS.filter(s => !s.postgres && (s.kind === 'deno' || tree[s.script] !== undefined)).map(s => s.name).sort().join(',');
+    const allOf = ['.github/workflows/ci.yml', FULL, 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'].map(f => sel.select({ changed: [f], graph: G.buildGraph(memSource({ ...tree, [f]: tree[f] || 'x\n' })), source: memSource({ ...tree, [f]: tree[f] || 'x\n' }), noTest }));
+    check('T1 select: land.mjs -> the CLI unit step (+ the ICM check), no mutant, no wall', names(land) === 'CLI unit tests,ICM index is fresh' && !land.postgres && land.unmapped.length === 0, JSON.stringify(land.steps.map(s => s.cmd)));
+    check('T1 select: a *.md -> only the always-on ICM check, nothing unmapped', names(md) === 'ICM index is fresh' && md.unmapped.length === 0, names(md));
+    check('T1 select: a fixture under test/fixtures/ -> its test folder\'s tests', names(fx) === 'ICM index is fresh,Migration lint tests' && fx.unmapped.length === 0, names(fx));
+    check('T1 select: a migration -> the walls it reaches, with the postgres flag', names(mig) === 'ICM index is fresh,database walls' && mig.postgres === true && mig.unmapped.length === 0, names(mig));
+    check('T1 select: a lib file the walls do not own never starts Postgres', !lib.postgres && names(lib) === 'CLI unit tests,ICM index is fresh', names(lib));
+    check('T1 select: ci.yml, full.yml, select.mjs, graph.mjs or no-test.tsv -> every FAST step, no wall', allOf.every(r => names(r) === fastHere && !r.postgres && r.all), JSON.stringify(allOf.map(names)));
+    check('T1 select: a new code file with no test and no no-test.tsv row -> UNMAPPED <file>', fresh.unmapped.join() === 'tools/new-thing.mjs' && sel.unmappedLine('tools/new-thing.mjs') === 'UNMAPPED tools/new-thing.mjs: no test reaches it; add it to the graph or to no-test.tsv', JSON.stringify(fresh));
+    check('T1 select: a listed file passes; a file only full.yml reaches passes and runs nothing fast', listed.unmapped.length === 0 && listed.listed.join() === 'tools/listed.mjs' && full.unmapped.length === 0 && full.fullOnly.join() === 'tools/crm-map/lib.mjs', JSON.stringify({ listed, full }));
+  }
+
+  // ---- T2: omnikom test --changed on a fixture repository
+  const repo = mkdtempSync(join(tmpdir(), 'omnikom-select-'));
+  try {
+    put(repo, { 'tools/icm/index.mjs': "process.exit(0);\n", 'tools/omnikom-cli/test/run.mjs': "import '../lib/a.mjs';\nimport { writeFileSync } from 'node:fs'; writeFileSync('RAN', '1');\n", 'tools/omnikom-cli/lib/a.mjs': 'export const a = 1;\n', 'docs/x.md': '# x\n' });
+    git(repo, 'init', '-q', '-b', 'master'); git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'base');
+    git(repo, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+    put(repo, { 'tools/omnikom-cli/lib/a.mjs': 'export const a = 2;\n' }); git(repo, 'commit', '-qam', 'change');
+    const list = await cli(['test', '--changed', '--list'], ENV, { repo });
+    const ranByList = existsSync(join(repo, 'RAN'));
+    const green = await cli(['test', '--changed'], ENV, { repo });
+    rmSync(join(repo, 'RAN'), { force: true });
+    put(repo, { 'tools/omnikom-cli/test/run.mjs': "import '../lib/a.mjs';\nconsole.log('broken on purpose'); process.exit(1);\n" }); git(repo, 'commit', '-qam', 'break');
+    const red = await cli(['test', '--changed'], ENV, { repo });
+    const usage = await cli(['test', '--changed', 'extra'], ENV, { repo });
+    const usage2 = await cli(['test', '--changed', '--base'], ENV, { repo });
+    const usage3 = await cli(['test', '--changed', '--group', 'nope'], ENV, { repo });
+    const gCli = await cli(['test', '--changed', '--group', 'cli', '--list'], ENV, { repo });
+    const gDep = await cli(['test', '--changed', '--group', 'secrets'], ENV, { repo });
+    check('T2 --group: an unknown group exits 2; a group lists only its own steps; a group nothing reaches prints SKIP and exits 0', usage3.exit === 2 && gCli.exit === 0 && /RUN  CLI unit tests/.test(gCli.stdout) && !/RUN  ICM/.test(gCli.stdout) && gDep.exit === 0 && /SKIP secrets/.test(gDep.stdout), usage3.all.slice(0, 200) + gCli.all.slice(0, 200) + gDep.all.slice(0, 200));
+    check('T2 test --changed --list: prints the selection and runs nothing', list.exit === 0 && /RUN  CLI unit tests/.test(list.stdout) && /RUN  ICM index is fresh/.test(list.stdout) && !ranByList, list.all.slice(0, 400));
+    check('T2 test --changed: one line per step PASS|FAIL|SKIP <step> <seconds>, then a total; exit 0 when all pass', green.exit === 0 && /^PASS CLI unit tests \d+\.\d$/m.test(green.stdout) && /^SKIP .+ 0\.0$/m.test(green.stdout) && /^total: 2 ran, 2 PASS, 0 FAIL/m.test(green.stdout), green.all.slice(0, 400));
+    check('T2 test --changed: exit 1 when one step fails, its output shown', red.exit === 1 && /^FAIL CLI unit tests \d+\.\d$/m.test(red.stdout) && /broken on purpose/.test(red.stdout), red.all.slice(0, 400));
+    check('T2 test --changed: exit 2 on a usage error (a stray word, --base with no ref)', usage.exit === 2 && usage2.exit === 2 && usage3.exit === 2, JSON.stringify([usage.exit, usage2.exit]));
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+
+  // the real tree (T3, T8): the working tree's graph, built once
+  const git0 = { cwd: REPO_ROOT };
+  const { makeGit } = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'git.mjs')).href);
+  const rg = makeGit(REPO_ROOT);
+  const realSrc = sel.laptopSource ? sel.laptopSource(rg, REPO_ROOT) : G.workingTreeSource(rg, REPO_ROOT);
+  const realGraph = G.buildGraph(realSrc);
+  const entries = G.entryPoints(realGraph, realSrc);
+
+  // ---- T3: entryPoints reads full.yml, matrix include commands included
+  const fakeEntries = G.entryPoints(G.buildGraph(memSource(tree)), memSource(tree));
+  const crm = fakeEntries.find(e => e.label === 'job crm');
+  check('T3 entryPoints: a full.yml matrix include entry (id crm, command: node tools/crm-map/lib.mjs) is a job root', !!crm && crm.reach.has('tools/crm-map/lib.mjs'), fakeEntries.map(e => e.label).join());
+  const shard1 = entries.find(e => e.label === 'job cli-mutants-1'), fn1 = entries.find(e => e.label === 'job functions-mutants-1');
+  check('T3 entryPoints: full.yml matrix entries are job roots; impact of land.mjs still names the CLI mutant shards', !!shard1 && shard1.reach.has('tools/omnikom-cli/commands/land.mjs') && !!fn1 && entries.filter(e => /^job cli-mutants-\d+$/.test(e.label)).length === 14, entries.map(e => e.label).join(',').slice(0, 300));
+
+  // ---- T4: ci.yml shape (9 jobs named as the ruleset requires); omnikom ci runs a job
+  const ciText = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const CI = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'ci.mjs')).href);
+  const wf = CI.parseWorkflow(ciText);
+  const lastRun = j => String((j.steps[j.steps.length - 1] || {}).run || '').trim();
+  check('T4 ci.yml: 9 jobs, every step in ci.mjs ROWS, no if:, Deno only in gates, each job ends with omnikom test --changed --group <its id>',
+    wf.jobs.length === 9 && wf.jobs.every(j => j.steps.every(s => CI.rowOf && CI.rowOf(s.name) && !s.if) && lastRun(j) === 'node tools/omnikom-cli/omnikom.mjs test --changed --group ' + j.id && j.steps.some(s => s.name === 'Set up Deno') === (j.id === 'gates')) && /concurrency:\n  group: ci-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true/.test(ciText),
+    JSON.stringify(wf.jobs.map(j => [j.id, j.steps.length, lastRun(j).slice(-30)])).slice(0, 400));
+  const ciRoot = mkdtempSync(join(tmpdir(), 'omnikom-ciroot-'));
+  try {
+    // Deno and the pinned tool downloads need the machine: the copy keeps the gates job and leaves out Set up Deno; every other step runs as written
+    const gatesOnly = ciText.replace(/      - name: Set up Deno\n(?:        .*\n)+?(?=      - name)/, '');
+    put(ciRoot, { '.github/workflows/ci.yml': gatesOnly, 'tools/omnikom-cli/omnikom.mjs': "console.log('stub test --changed: ' + process.argv.slice(2).join(' '));\n" });
+    const r = await cli(['ci', '--root', ciRoot, '--json', '--job', 'departments'], ENV, {});
+    const job = r.json && r.json.data && r.json.data.jobs && r.json.data.jobs[0];
+    const last = job && job.steps[job.steps.length - 1];
+    check('T4 omnikom ci: runs one job locally; its test step is mapped and PASSes', !!last && last.name === 'Test what this push touches' && last.status === 'PASS', JSON.stringify(job ? job.steps.filter(s => s.status !== 'PASS').map(s => [s.name, s.status, s.lines.slice(-2)]) : r.all.slice(0, 300)).slice(0, 500));
+  } finally { rmSync(ciRoot, { recursive: true, force: true }); }
+
+  // ---- T5: land / pre-push verdict on the 9-job ci.yml; full.yml never read
+  const { ciVerdict } = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'ghrun.mjs')).href);
+  const names = G.parseJobs(ciText).map(j => j.name);
+  const SHA = 'b'.repeat(40);
+  const gh = makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names) } }));
+  const v = await ciVerdict({ gh }, { repo: 'o/r', sha: SHA, jobNames: names });
+  const vRed = await ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names, { [names[0]]: 'failure' }) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
+  check('T5 verdict: a commit whose ci.yml has 9 jobs is green on those 9, red when one fails; gh is asked for ci.yml only, never full.yml',
+    names.length === 9 && v.state === 'green' && /9 of 9 jobs success/.test(v.lines[0]) && vRed.state === 'red' && gh.calls.every(a => !a.includes('full.yml')) && gh.calls.some(a => a.includes('ci.yml')), JSON.stringify({ names: names.length, v: v.lines }));
+
+  // ---- T9: the ruleset's 9 required names (required-checks.txt) are exactly the jobs of ci.yml
+  const reqText = (() => { try { return readFileSync(join(CLI_ROOT, 'required-checks.txt'), 'utf8'); } catch { return ''; } })();
+  const reqLines = reqText.split(/\r?\n/).filter(Boolean);
+  const req = reqLines.filter(l => !l.startsWith('#'));
+  const ruleset = JSON.stringify(JSON.parse(readFileSync(join(REPO_ROOT, '.github', 'master-ruleset.json'), 'utf8')));
+  check('T9 required-checks.txt: header names ruleset 27752725; 9 names; each is a ci.yml job name and ci.yml has no other job; each is in master-ruleset.json',
+    /^# .*27752725/.test(reqLines[0] || '') && req.length === 9 && new Set(req).size === 9 && req.every(n => names.includes(n)) && names.length === req.length && req.every(n => ruleset.includes(JSON.stringify(n))), JSON.stringify({ req: req.length, names }).slice(0, 400));
+
+  // ---- T10: every FAST step is in exactly one group; the groups are the ci.yml job ids
+  if (!sel.__error) {
+    const ids = wf.jobs.map(j => j.id);
+    const bad = sel.STEPS.filter(s => !sel.GROUPS.includes(s.group)).map(s => s.name);
+    check('T10 groups: every FAST step has exactly one group, the groups are exactly the ci.yml job ids', bad.length === 0 && JSON.stringify([...sel.GROUPS].sort()) === JSON.stringify([...ids].sort()), JSON.stringify({ bad, groups: sel.GROUPS, ids }));
+  } else check('T10 groups: lib/select.mjs loads', false, sel.__error);
+
+  // ---- T6: full.yml shape
+  const fullText = (() => { try { return readFileSync(join(REPO_ROOT, FULL), 'utf8'); } catch { return ''; } })();
+  const fj = G.parseJobs(fullText);
+  const inMatrix = m => fj.filter(j => j.matrix === m);
+  const shardsOk = (re, n) => { const got = inMatrix('mutants').map(j => (re.exec(j.run) || [])[1]).filter(Boolean); return got.length === n && new Set(got).size === n && got.every(x => x.endsWith('/' + n)); };
+  const mp = id => Number((new RegExp(`^  ${id}:\\n(?:(?: {3,}.*|\\s*)\\n)*?\\s+max-parallel: (\\d+)`, 'm').exec(fullText) || [])[1]);
+  check('T6 full.yml: checks (max-parallel 4) and mutants (14 CLI + 4 function + 3 search shards, max-parallel 7): 11 slots, 9 stay free for a land run; gitleaks and actionlint are ci.yml jobs only',
+    inMatrix('mutants').length === 21 && mp('checks') === 4 && mp('mutants') === 7 && !/actionlint|gitleaks detect/.test(fullText), JSON.stringify({ checks: inMatrix('checks').length, mutants: inMatrix('mutants').length, p: [mp('checks'), mp('mutants')] }));
+  check('T6 full.yml: every CLI shard i/14, function shard i/4 and search shard i/3 once', shardsOk(/ci-heavy\.mjs --shard (\d+\/\d+)/, 14) && shardsOk(/ci-functions\.mjs --shard (\d+\/\d+)/, 4) && shardsOk(/ci-tests\.mjs --mutants --shard (\d+\/\d+)/, 3), inMatrix('mutants').map(j => j.id).join());
+  check('T6 full.yml: triggers (master, 02:17 nightly, dispatch, *-fullproof), concurrency group full without cancel, alert needs both on failure()',
+    /concurrency:\n  group: full\n  cancel-in-progress: false/.test(fullText) && /cron: '17 2 \* \* \*'/.test(fullText) && /workflow_dispatch:/.test(fullText) && /check\/\*\/\*-fullproof/.test(fullText) && /branches: \[master, 'check\/\*\/\*-fullproof'\]/.test(fullText) &&
+    /\n  alert:\n(?:.*\n)*?    needs: \[checks, mutants\]\n    if: failure\(\)/.test(fullText), 'full.yml');
+
+  // ---- T7: the alert: commit range since the last green full.yml run (fake gh), the mail text, dry run only
+  const A = await tryImport(join(CLI_ROOT, 'lib', 'full-alert.mjs'));
+  if (A.__error) check('T7 alert: lib/full-alert.mjs loads', false, A.__error);
+  else {
+    const runs = [{ databaseId: 9, headSha: 'c'.repeat(40), conclusion: 'success', url: 'u9' }];
+    const agh = makeFakeGh(() => ({ runs }));
+    const range = await A.alertRange({ gh: agh, repo: 'o/r', sha: 'd'.repeat(40) });
+    const none = await A.alertRange({ gh: makeFakeGh(() => ({ runs: [] })), repo: 'o/r', sha: 'd'.repeat(40) });
+    const mail = A.alertMail({ runUrl: 'https://github.com/o/r/actions/runs/5', red: ['platform CLI mutants, shard 3 of 14'], range });
+    const sent = [];
+    const dry = await A.sendAlert(mail, { env: { ALERTS_TO: 'a@example.invalid', RESEND_API_KEY: 'k', LEAD_ALERT_FROM: 'f@example.invalid' }, dryRun: true, fetchImpl: async (...x) => { sent.push(x); return { ok: true, status: 200 }; } });
+    check('T7 alert: the range starts at the last green full.yml run (gh run list --workflow full.yml --status success), none when there is none',
+      range.from === 'c'.repeat(40) && range.to === 'd'.repeat(40) && range.text === `${'c'.repeat(12)}..${'d'.repeat(12)}` && none.from === null && /no green full\.yml run/.test(none.text) &&
+      agh.calls.some(a => a.join(' ').includes('--workflow full.yml') && a.join(' ').includes('--status success')), JSON.stringify({ range, none, calls: agh.calls }));
+    check('T7 alert: the mail names the run link, the red entries and the range, its subject is marked; a dry run sends nothing',
+      /^\[full\.yml red\]/.test(mail.subject) && mail.text.includes('https://github.com/o/r/actions/runs/5') && mail.text.includes('platform CLI mutants, shard 3 of 14') && mail.text.includes(range.text) && sent.length === 0 && dry.sent === false, JSON.stringify({ mail, dry }));
+  }
+
+  // ---- T8: the real tree: 0 unmapped code files outside no-test.tsv
+  if (!sel.__error) {
+    const noTest = sel.parseNoTest(realSrc.read(sel.NO_TEST) || '');
+    const code = realGraph.files.filter(sel.isCode);
+    const r = sel.select({ changed: code, graph: realGraph, source: realSrc, noTest, entries });
+    const stale = [...noTest.keys()].filter(p => !realGraph.fileSet.has(p));
+    check(`T8 the real tree: 0 of ${code.length} code files unmapped outside no-test.tsv (${noTest.size} rows), no row names a missing file`, r.unmapped.length === 0 && stale.length === 0, `${r.unmapped.length} unmapped: ${r.unmapped.slice(0, 15).join(' ')}; stale rows: ${stale.slice(0, 5).join(' ')}`);
+  } else check('T8 the real tree: lib/select.mjs loads', false, sel.__error);
+}

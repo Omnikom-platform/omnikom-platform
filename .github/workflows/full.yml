@@ -1,0 +1,387 @@
+# full.yml (CI-DIET, owner M424): the heavy sweep, off the land path. Today's ci.yml jobs, commands unchanged, as two matrix jobs: checks (11 entries,
+# max-parallel 4) and mutants (CLI 14, functions 4, search skill 3 shards; max-parallel 7): 11 runners at most, so 9 of the account's 20 stay free
+# for a land run (ci.yml, 9 jobs). the secret and workflow scans run in ci.yml only. Runs on every push to master (after each land), nightly at 02:17 UTC, on demand, and on check/*/*-fullproof
+# branches (the proof of this file before a land). One run at a time, one waiting (group full, never cancelled): lands coalesce. A red run mails
+# ALERTS_TO (job alert, tools/omnikom-cli/lib/full-alert.mjs) with the run link, the red entries and the commits since the last green run;
+# it is the landing department's first job before its next land. lib/graph.mjs reads the entries' commands as job roots (omnikom impact, select).
+name: full
+
+on:
+  push:
+    branches: [master, 'check/*/*-fullproof']
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: full
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - id: gates
+            name: gates (contracts, database walls, specs, signature, deno check)
+            timeout: 75
+            deno: true
+            postgres: true
+            command: |
+              node tools/icm/index.mjs --check
+              node docs/blueprint/specs/run-all-gates.mjs
+          - id: factory
+            name: factory and runner (tests and mutants)
+            timeout: 60
+            deno: false
+            postgres: false
+            command: |
+              npm ci --prefix factory/runner --ignore-scripts --no-fund
+              node factory/test/run.mjs
+              node factory/test/mutate.mjs
+              node factory/runner/test/run.mjs
+              node factory/runner/test/mutate.mjs
+          - id: functions
+            name: functions (Deno tests)
+            timeout: 40
+            deno: true
+            postgres: true
+            command: |
+              node supabase/functions/test/run.mjs
+          - id: audit
+            name: audit engine (tests and mutants)
+            timeout: 60
+            deno: false
+            postgres: false
+            command: |
+              node tools/audit/test/run.mjs
+              node tools/audit/test/mutate.mjs
+          - id: search_skill
+            name: search skill (tests)
+            timeout: 60
+            deno: false
+            postgres: false
+            command: |
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs
+          - id: cli
+            name: platform CLI (unit tests; full suite when the change reaches it)
+            timeout: 40
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/run.mjs --unit
+              node tools/migration-lint/test/apply-proof.mjs
+              node tools/omnikom-cli/test/ci-heavy.mjs --suite
+          - id: team-kit-hooks
+            name: team kit hook tests (when the change touches the kit)
+            timeout: 25
+            deno: false
+            postgres: false
+            command: |
+              node tools/omnikom-cli/test/ci-team-kit.mjs
+          - id: dashboard
+            name: dashboard (type check, unit tests, plan gate)
+            timeout: 20
+            deno: false
+            postgres: false
+            command: |
+              node apps/dashboard/scripts/ci.mjs
+          - id: departments
+            name: departments and client files
+            timeout: 40
+            deno: false
+            postgres: false
+            command: |
+              node tools/departments/check.mjs
+              node tools/departments/test/run.mjs
+              node tools/crm-map/test/mutate.mjs
+              node clients/test/run.mjs
+              node tools/icm/test/run.mjs
+              node tools/icm/test/mutate.mjs
+              node factory/worker/test/run.mjs
+              node factory/worker/test/mutate.mjs
+              node tools/test/test-secret-receiver.mjs
+              node tools/test/mutate-secret-receiver.mjs
+              node tools/site-backup/test-urls.mjs
+              node clients/check.mjs
+              node tools/migration-lint/lint.mjs
+              node tools/migration-lint/test/run.mjs
+              node tools/migration-lint/test/mutate.mjs
+          - id: secrets
+            name: dependency scan (osv-scanner)
+            timeout: 40
+            deno: false
+            postgres: false
+            command: |
+              mkdir -p .tools/bin
+              curl -fsSL -o .tools/bin/osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_linux_amd64
+              echo "160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b  .tools/bin/osv-scanner" | sha256sum --check -
+              chmod +x .tools/bin/osv-scanner
+              node tools/test/test-dep-scan.mjs
+              node tools/test/mutate-dep-scan.mjs
+              node tools/test/dep-scan.mjs
+          - id: advisor
+            name: advisor engine (tests, mutants, both packs)
+            timeout: 30
+            deno: false
+            postgres: false
+            command: |
+              npm ci --prefix factory/advisor --ignore-scripts --no-fund
+              node factory/advisor/test/test-flows.mjs
+              node factory/advisor/test/test-budget.mjs
+              node factory/advisor/test/test-validate.mjs
+              node factory/advisor/test/test-vtv-engine.mjs
+              node factory/advisor/test/test-no-meaning.mjs
+              node factory/advisor/test/test-intent-misses.mjs
+              node factory/advisor/test/test-rewrites.mjs
+              node factory/advisor/test/test-compile-51.mjs
+              node factory/advisor/test/no-client-text.mjs
+              node factory/advisor/test/golden-turns.mjs
+              node factory/advisor/test/test-report.mjs
+              node factory/advisor/test/test-provision.mjs
+              node factory/advisor/pack/validate.mjs factory/advisor/packs/omnikom-io/pack.json
+              node factory/advisor/pack/validate.mjs factory/advisor/packs/vtv/pack.json
+              node factory/advisor/test/stress/run-stress.mjs
+    steps:
+      - name: Check out the repository with its whole history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+      - name: Set up Deno
+        if: matrix.deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: 2.8.1
+      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
+        if: matrix.postgres
+        run: |
+          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
+            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          else
+            sudo apt-get update
+            sudo apt-get install -y postgresql
+            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+          fi
+      - name: The entry's commands (unchanged from the old ci.yml job)
+        run: ${{ matrix.command }}
+
+  mutants:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      max-parallel: 7
+      matrix:
+        include:
+          - id: functions-mutants-1
+            name: functions mutants, shard 1 of 4
+            timeout: 45
+            deno: true
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-functions.mjs --shard 1/4
+          - id: functions-mutants-2
+            name: functions mutants, shard 2 of 4
+            timeout: 45
+            deno: true
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-functions.mjs --shard 2/4
+          - id: functions-mutants-3
+            name: functions mutants, shard 3 of 4
+            timeout: 45
+            deno: true
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-functions.mjs --shard 3/4
+          - id: functions-mutants-4
+            name: functions mutants, shard 4 of 4
+            timeout: 45
+            deno: true
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-functions.mjs --shard 4/4
+          - id: search-skill-mutants-1
+            name: search skill mutants, shard 1 of 3
+            timeout: 40
+            deno: false
+            postgres: false
+            command: |
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 1/3
+          - id: search-skill-mutants-2
+            name: search skill mutants, shard 2 of 3
+            timeout: 40
+            deno: false
+            postgres: false
+            command: |
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 2/3
+          - id: search-skill-mutants-3
+            name: search skill mutants, shard 3 of 3
+            timeout: 40
+            deno: false
+            postgres: false
+            command: |
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3
+          - id: cli-mutants-1
+            name: platform CLI mutants, shard 1 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 1/14
+          - id: cli-mutants-2
+            name: platform CLI mutants, shard 2 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 2/14
+          - id: cli-mutants-3
+            name: platform CLI mutants, shard 3 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 3/14
+          - id: cli-mutants-4
+            name: platform CLI mutants, shard 4 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 4/14
+          - id: cli-mutants-5
+            name: platform CLI mutants, shard 5 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 5/14
+          - id: cli-mutants-6
+            name: platform CLI mutants, shard 6 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 6/14
+          - id: cli-mutants-7
+            name: platform CLI mutants, shard 7 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 7/14
+          - id: cli-mutants-8
+            name: platform CLI mutants, shard 8 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 8/14
+          - id: cli-mutants-9
+            name: platform CLI mutants, shard 9 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 9/14
+          - id: cli-mutants-10
+            name: platform CLI mutants, shard 10 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 10/14
+          - id: cli-mutants-11
+            name: platform CLI mutants, shard 11 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 11/14
+          - id: cli-mutants-12
+            name: platform CLI mutants, shard 12 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 12/14
+          - id: cli-mutants-13
+            name: platform CLI mutants, shard 13 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 13/14
+          - id: cli-mutants-14
+            name: platform CLI mutants, shard 14 of 14
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 14/14
+    steps:
+      - name: Check out the repository with its whole history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+      - name: Set up Deno
+        if: matrix.deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: 2.8.1
+      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
+        if: matrix.postgres
+        run: |
+          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
+            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          else
+            sudo apt-get update
+            sudo apt-get install -y postgresql
+            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+          fi
+      - name: The entry's commands (unchanged from the old ci.yml job)
+        run: ${{ matrix.command }}
+
+  alert:
+    name: alert (mail ALERTS_TO when the full run is red)
+    needs: [checks, mutants]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      LEAD_ALERT_FROM: ${{ secrets.LEAD_ALERT_FROM }}
+      ALERTS_TO: ${{ secrets.ALERTS_TO }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+      - name: Mail the red entries and the commit range
+        run: node tools/omnikom-cli/lib/full-alert.mjs --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --ref "$GITHUB_REF_NAME"

@@ -1,0 +1,10 @@
+# Required status checks of the GitHub ruleset 27752725 (protect master), one per line: each is the name: of a job in .github/workflows/ci.yml, and ci.yml has no other job. Mirror: .github/master-ruleset.json.
+gates (contracts, database walls, specs, signature, deno check)
+factory and runner (tests and mutants)
+functions (Deno tests)
+audit engine (tests and mutants)
+platform CLI (unit tests; full suite when the change reaches it)
+dashboard (type check, unit tests, plan gate)
+departments and client files
+secret scan (gitleaks)
+workflow files (actionlint, shellcheck)
