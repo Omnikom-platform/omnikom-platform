@@ -19,7 +19,7 @@
 // validateCapture(obj) is the one rule set scripts/capture-server.mjs also applies, so the receiver refuses what this importer would reject.
 import fs from "node:fs";
 import path from "node:path";
-import { Blocked, J, stripBom, iso, context, needBusiness, runCli, writeStep, writeBlocked, factor, normQuery, domainOf, ageDays, isLocalBusiness } from "./research-lib.mjs";
+import { Blocked, J, stripBom, iso, context, needBusiness, runCli, writeStep, writeBlocked, factor, normQuery, domainOf, ageDays, isLocalBusiness, isNationalPlace, footerOutsideUS } from "./research-lib.mjs";
 
 const UNBLOCK = "the main session captures the target queries in the owner's browser (claude-in-chrome): one page at a time, at least 45 s apart, stop at the first robot check, each saved as <pewp>/captures/serp/<id>.<engine>.json (format in stages/research.md); see research/capture-requests.json for the list";
 const ROBOT = /BLOCKED:\s*(Google\s*)?robot|unusual traffic|captcha|are you a robot|verify you are (a )?human|before you continue to google/i;
@@ -84,9 +84,12 @@ export function finish(cap, { defaultDevice = null, defaultLanguage = null, file
   const reqCity = loc.requested ? loc.requested.split(",")[0].trim().toLowerCase() : null;
   // B-LOC11: a footer Google derived "From your IP address" is the egress machine's own place, never a deliberate localization — never read it as localized, even when the datacenter city matches the requested city.
   const ipBased = !!(loc.footer && /from your ip address/i.test(loc.footer));
-  const localized = !!(reqCity && loc.footer && loc.footer.toLowerCase().includes(reqCity) && !ipBased);
-  cap.location = { ...loc, localized };
-  cap.locationLabel = localized ? loc.requested : loc.footer || loc.requested ? `NOT LOCALIZED (baseline): ${loc.footer || "no footer location recorded"}${loc.requested ? ` (asked for ${loc.requested})` : ""}` : null;
+  // NATIONAL-MODE: a search for the whole United States is never a localized one; it keeps scope "national" unless its footer shows a place outside the United States
+  const national = loc.scope === "national" && isNationalPlace(loc.requested) && !footerOutsideUS(loc.footer);
+  const localized = !!(reqCity && !isNationalPlace(reqCity) && loc.footer && loc.footer.toLowerCase().includes(reqCity) && !ipBased);
+  const { scope, ...rest } = loc;
+  cap.location = { ...rest, ...(national ? { scope: "national" } : {}), localized };
+  cap.locationLabel = national ? `NATIONAL (United States requested): ${loc.footer || "no footer recorded"}` : localized ? loc.requested : loc.footer || loc.requested ? `NOT LOCALIZED (baseline): ${loc.footer || "no footer location recorded"}${loc.requested ? ` (asked for ${loc.requested})` : ""}` : null;
   if (!cap.locationLabel && cap.engine === "bing") cap.locationLabel = "NOT LOCALIZED (baseline): Bing has no location setting; the machine's own location applies";
   if (!cap.locationLabel) why.push("no location (write location.footer or location.requested; 'NOT LOCALIZED' is a valid, honest label)");
   if (cap.robotCheck) { cap.status = "BLOCKED"; }

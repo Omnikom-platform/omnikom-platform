@@ -145,6 +145,12 @@ export const pathOf = (u) => { try { return new URL(u).pathname || "/"; } catch 
 const US_STATES = new Set(["alabama", "alaska", "arizona", "arkansas", "california", "colorado", "connecticut", "delaware", "florida", "georgia", "hawaii", "idaho", "illinois", "indiana", "iowa", "kansas", "kentucky", "louisiana", "maine", "maryland", "massachusetts", "michigan", "minnesota", "mississippi", "missouri", "montana", "nebraska", "nevada", "new hampshire", "new jersey", "new mexico", "new york", "north carolina", "north dakota", "ohio", "oklahoma", "oregon", "pennsylvania", "rhode island", "south carolina", "south dakota", "tennessee", "texas", "utah", "vermont", "virginia", "washington", "west virginia", "wisconsin", "wyoming", "district of columbia"]);
 // G16: a location whose name lists several places ("California, New York and Florida", "Tracy; Manteca", "A & B", "A, B, C") is a LABEL, not a place:
 // it is never expanded into seeds or tracked as a city. Each serviceArea entry is its own place.
+// NATIONAL-MODE: a location written "United States", "nationwide" or "remote" says the business has no city. It is never a place, so it never makes a business local.
+const NATIONAL_WORD = /^(?:usa|us|nationwide|national|nationally|remote|online|virtual|worldwide|global|anywhere)$/;
+export function isNationalPlace(name) {
+  const w = String(name ?? "").toLowerCase().replace(/\./g, "").replace(/\bunited states(?: of america)?\b/g, "usa").replace(/\bnation[\s-]wide\b/g, "nationwide").split(/[^a-z]+/).filter((x) => x && !/^(?:only|the|across|all|of|over|wide)$/.test(x));
+  return w.length > 0 && w.every((x) => NATIONAL_WORD.test(x));
+}
 export const isPlaceLabel = (name) => / and /i.test(String(name ?? "")) || /[&;]/.test(String(name ?? "")) || (String(name ?? "").match(/,/g) || []).length >= 2;
 export function knownPlaces(business) {
   const out = new Map();
@@ -152,6 +158,7 @@ export function knownPlaces(business) {
     const c = String(city || "").trim(); if (!c) return;
     const m = c.match(/^(.*?),\s*([A-Za-z]{2})$/);
     const name = (m ? m[1] : c).trim();
+    if (isNationalPlace(name)) return;
     // a whole state ("Florida") is its own place and needs no ", FL" (the address of a Miami office must not turn it into "Florida, FL")
     const st = !m && US_STATES.has(name.toLowerCase()) ? null : (m ? m[2] : state || null);
     const key = name.toLowerCase();
@@ -167,7 +174,7 @@ export function knownPlaces(business) {
 }
 // Places known from the business, the owner's keyword map (City column), the seeds and the captures (the city each capture asked for).
 export function allPlaces(ctx, read) {
-  const out = new Map(), add = (city, state) => { const c = String(city || "").trim().replace(/\s+/g, " "); if (!c || c.length > 40) return; const k = c.toLowerCase(); if (!out.has(k) || (!out.get(k).state && state)) out.set(k, { city: c, state: state || null, label: state ? `${c}, ${state}` : c }); };
+  const out = new Map(), add = (city, state) => { const c = String(city || "").trim().replace(/\s+/g, " "); if (!c || c.length > 40) return; if (isNationalPlace(c)) return; const k = c.toLowerCase(); if (!out.has(k) || (!out.get(k).state && state)) out.set(k, { city: c, state: state || null, label: state ? `${c}, ${state}` : c }); };
   for (const p of knownPlaces(ctx.business)) add(p.city, p.state);
   const st = (s) => (/^california$/i.test(s) ? "CA" : /^[A-Za-z]{2}$/.test(s || "") ? s.toUpperCase() : null);
   for (const k of read("existing")?.keywords || []) for (const part of String(k.location || "").split(/\s*[\/;]\s*|\s+and\s+/)) { const m = part.match(/^(.*?),\s*([A-Za-z]+)$/); if (m) add(m[1], st(m[2])); else if (/^[A-Z][A-Za-z .'-]+$/.test(part.trim())) add(part, null); }
@@ -193,6 +200,13 @@ export function inferPlace(query, places) {
 // state name -> two-letter code. AMRIT-LIST (owner M362): "fremont ohio" and "union city nj" are other towns with the same name, never the business's city.
 export const US_STATE_CODES = { alabama: "al", alaska: "ak", arizona: "az", arkansas: "ar", california: "ca", colorado: "co", connecticut: "ct", delaware: "de", florida: "fl", georgia: "ga", hawaii: "hi", idaho: "id", illinois: "il", indiana: "in", iowa: "ia", kansas: "ks", kentucky: "ky", louisiana: "la", maine: "me", maryland: "md", massachusetts: "ma", michigan: "mi", minnesota: "mn", mississippi: "ms", missouri: "mo", montana: "mt", nebraska: "ne", nevada: "nv", "new hampshire": "nh", "new jersey": "nj", "new mexico": "nm", "new york": "ny", "north carolina": "nc", "north dakota": "nd", ohio: "oh", oklahoma: "ok", oregon: "or", pennsylvania: "pa", "rhode island": "ri", "south carolina": "sc", "south dakota": "sd", tennessee: "tn", texas: "tx", utah: "ut", vermont: "vt", virginia: "va", washington: "wa", "west virginia": "wv", wisconsin: "wi", wyoming: "wy" };
 const STATE_CODE_SET = new Set(Object.values(US_STATE_CODES));
+// Does a results-page footer name a place outside the United States ("Cairo Governorate, Egypt - From your IP address")? An empty footer names none.
+export function footerOutsideUS(footer) {
+  const place = String(footer || "").split(/\s[-\u2013\u2014]\s/)[0].trim();
+  if (!place || /^(?:none|from your ip address)$/i.test(place) || /\b(?:united states|usa)\b/i.test(place)) return false;
+  const last = place.split(",").at(-1).replace(/\d{5}(?:-\d{4})?/, "").trim();
+  return !(STATE_CODE_SET.has(last.toLowerCase()) && /^[A-Z]{2}$/.test(last)) && !Object.hasOwn(US_STATE_CODES, last.toLowerCase());
+}
 const WORD_CODES = new Set("hi id in la me ma oh ok or pa de ar".split(" ")); // two letters that are also English words: never read as a state after a city
 // words after a city that name another state (full name, code) or a county: the search is about another place
 function namesOtherPlace(after, state) {

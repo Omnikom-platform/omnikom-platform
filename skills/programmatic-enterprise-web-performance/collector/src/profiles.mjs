@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { seedProfile } from '../../scripts/lib-browser-profile.mjs';
 const ROOT = path.join(process.env.READER_HOME || process.cwd(), '.profiles');
 const STORE = path.join(ROOT, 'profiles.json');
 function load(){ try { return JSON.parse(fs.readFileSync(STORE,'utf8')); } catch { return {}; } }
@@ -7,7 +8,7 @@ function save(db){ fs.mkdirSync(ROOT,{recursive:true}); fs.writeFileSync(STORE, 
 export function getProfile(id='default', egress='direct'){
   const db = load();
   const dir = path.join(ROOT, id);
-  fs.mkdirSync(dir,{recursive:true});
+  seedProfile(dir);   // before any launch: an unseeded new profile logs on to the Windows account with an empty password (lockout)
   const now = new Date().toISOString();
   db[id] = db[id] || { id, dir, egress, status:'active', createdAt: now };
   db[id].egress = egress; db[id].lastUsedAt = now;

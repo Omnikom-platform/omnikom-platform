@@ -1,6 +1,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { footerOutsideUS } from '../../scripts/research-lib.mjs';
 function wj(p, o) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(o, null, 1)); }
+
+// NATIONAL-MODE: what every capture of a national business says of its place (the client board reads these exact values).
+// A read that the exit or the page footer shows did not come from the United States is not marked national.
+const isNational = (snapshot) => !!snapshot.profile?.national;
+function nationalLocation(snapshot, footer) {
+  const usExit = !snapshot.egress || /^US\b/.test(snapshot.egress);
+  return { requested: 'United States', ...(usExit && !footerOutsideUS(footer) ? { scope: 'national' } : {}) };
+}
+const withNational = (snapshot, cap, footer = '') => (isNational(snapshot) ? { ...cap, location: { ...nationalLocation(snapshot, footer), footer } } : cap);
+// The place a search of a local business asked for: its own seed's, else the service area its text names. Never another city.
+function requestedFor(snapshot, query, canonical) {
+  const seed = (snapshot.profile._seedsOverride || []).find(s => s.query === query && s.requested && (!canonical || s.canonical === canonical));
+  if (seed) return seed.requested;
+  const area = snapshot.profile.serviceAreas.find(c => String(query || '').includes(c.city));
+  return area ? area.city + ', ' + area.state : '';
+}
 
 // Autocomplete: snapshot.data.autocomplete[] -> captures/autocomplete/<id>.google.json in the importer's shape.
 export function writeAutocompleteCaptures(snapshot, pewpDir) {
@@ -8,16 +25,13 @@ export function writeAutocompleteCaptures(snapshot, pewpDir) {
   const seeds = snapshot.seeds || [];
   const written = [];
   (snapshot.data.autocomplete || []).forEach((a, i) => {
-    const seedObj = (snapshot.profile.services && snapshot.profile.serviceAreas) ? null : null;
-    // recover city/state from the matching seed string "<svc> <City> <ST>"
-    const area = snapshot.profile.serviceAreas.find(c => a.seed.includes(c.city)) || snapshot.profile.serviceAreas[0];
     const id = a.seed.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 48);
     const cap = {
       seed: a.seed, engine: 'google',
       capturedAt: new Date(a.at || Date.parse(snapshot.at)).toISOString(),
       browser: 'omnikom antidetect collector (US exit)',
       language: (snapshot.profile.locale || 'en-US').slice(0, 2),
-      location: { requested: area.city + ', ' + area.state, footer: '', method: 'google suggest endpoint via US exit (gl=us, country-level only; the suggest endpoint returns no location footer, so these are baseline/national suggestions, not city-localized)' },
+      location: { ...(isNational(snapshot) ? nationalLocation(snapshot, '') : { requested: requestedFor(snapshot, a.seed) }), footer: '', method: 'google suggest endpoint via US exit (gl=us, country-level only; the suggest endpoint returns no location footer, so these are baseline/national suggestions, not city-localized)' },
       suggestions: a.suggestions || [],
     };
     const f = path.join(dir, id + '.google.json');
@@ -30,6 +44,7 @@ export function writeAutocompleteCaptures(snapshot, pewpDir) {
 // honored: true = footer shows the requested city and not "From your IP address"; false = IP fallback or a different region; null = no footer.
 export function footerLocation(footer, requestedCity) {
   const f = String(footer || '').trim();
+  if (String(requestedCity || '') === 'United States') return { honored: null, servedFrom: f.split(/\s-\s/)[0].trim(), byIp: /from your ip address/i.test(f), note: 'national search (United States requested): never a localized result' };
   if (!f) return { honored: null, servedFrom: '', byIp: false, note: 'no location footer shown' };
   const byIp = /from your ip address/i.test(f);
   const servedFrom = (f.split(/\s-\s/)[0] || '').trim();
@@ -48,17 +63,18 @@ export function writeSerpCaptures(snapshot, pewpDir) {
   const dir = path.join(pewpDir, 'captures', 'serp');
   const written = [];
   (snapshot.data.browser || []).filter(b => b.type === 'serp' && b.serp).forEach(b => {
-    const area = snapshot.profile.serviceAreas.find(c => (b.query || '').includes(c.city)) || snapshot.profile.serviceAreas[0];
+    const requested = isNational(snapshot) ? 'United States' : requestedFor(snapshot, b.query, b.canonical);
+    const L = footerLocation(b.serp.footer, requested);
     const id = (b.query || '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 48);
     const cap = {
       query: b.query, engine: 'google',
       capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(),
       browser: 'omnikom antidetect collector (US exit)', device: b.device || 'desktop',
       language: (snapshot.profile.locale || 'en-US').slice(0, 2),
-      location: (() => { const L = footerLocation(b.serp.footer, area.city + ', ' + area.state); return { requested: area.city + ', ' + area.state, footer: b.serp.footer || '', method: 'uule=' + (b.canonical || '') + ' via US exit', honored: L.honored, servedFrom: L.servedFrom }; })(),
+      location: { ...(isNational(snapshot) ? nationalLocation(snapshot, b.serp.footer) : { requested }), footer: b.serp.footer || '', method: 'uule=' + (b.canonical || '') + ' via US exit', honored: L.honored, servedFrom: L.servedFrom },
       organic: b.serp.organic || [], localPack: [], paa: b.serp.paa || [],
       aiOverview: b.serp.aiOverview || { present: false }, features: [], relatedSearches: b.serp.relatedSearches || [], robotCheck: false,
-      notes: footerLocation(b.serp.footer, area.city + ', ' + area.state).note,
+      notes: L.note,
     };
     const f = path.join(dir, id + '.google.json'); wj(f, cap); written.push(f);
   });
@@ -73,9 +89,9 @@ export function writeIndexCaptures(snapshot, pewpDir) {
     const declared = (b.serp && typeof b.serp.declaredUrls === 'number') ? b.serp.declaredUrls : (typeof b.declaredUrls === 'number' ? b.declaredUrls : null);
     const sitemapsFetched = (b.sitemap && typeof b.sitemap.sitemapsFetched === 'number') ? b.sitemap.sitemapsFetched : null;
     const base = { engine, query: 'site:' + b.domain, capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', location: { requested: snapshot.egress || '', footer: (b.serp && b.serp.footer) || '' }, serviceChecks: [], declaredUrls: declared, sitemapsFetched };
-    const cap = b.blocked
+    const cap = withNational(snapshot, b.blocked
       ? { ...base, resultCountText: 'BLOCKED: ' + b.blocked, countShown: false, listedUrls: [], blocked: b.blocked, unblock: b.unblock || null }
-      : { ...base, resultCountText: b.serp.resultStats || 'No count shown', countShown: !!b.serp.resultStats, listedUrls: (b.serp.organic || []).map(o => o.url) };
+      : { ...base, resultCountText: b.serp.resultStats || 'No count shown', countShown: !!b.serp.resultStats, listedUrls: (b.serp.organic || []).map(o => o.url) }, base.location.footer);
     const f = path.join(dir, engine + '.json'); wj(f, cap); written.push(f);
   });
   return { dir, count: written.length, files: written };
@@ -99,7 +115,7 @@ export function writeTrendsCaptures(snapshot, pewpDir) {
       client: t.client || {},
     };
     if (t.metros != null) cap.metros = t.metros;
-    const f = path.join(dir, id + '.json'); wj(f, cap); written.push(f);
+    const f = path.join(dir, id + '.json'); wj(f, withNational(snapshot, cap)); written.push(f);
   });
   return { dir, count: written.length, files: written };
 }
@@ -115,7 +131,7 @@ export function writeSocialCaptures(snapshot, pewpDir) {
       : { ...base, kind: s.kind ?? null, handle: s.handle ?? null, followers: s.followers,
           posts: s.posts ?? null, postsIncludeShorts: s.postsIncludeShorts ?? null, views: s.views ?? null,
           newestPostDate: s.newestPostDate ?? null, linkTarget: s.linkTarget ?? null, linkStatus: s.linkStatus ?? null, linkNote: s.linkNote ?? null };
-    const f = path.join(dir, (s.platform || 'x') + '-' + handle + '.json'); wj(f, cap); written.push(f);
+    const f = path.join(dir, (s.platform || 'x') + '-' + handle + '.json'); wj(f, withNational(snapshot, cap)); written.push(f);
   });
   return { dir, count: written.length, files: written };
 }
@@ -134,7 +150,7 @@ export function writeReputationCaptures(snapshot, pewpDir) {
       if (r.complaintCount != null) cap.complaintCount = r.complaintCount;
       if (r.accredited != null) cap.accredited = r.accredited;
     }
-    const f = path.join(dir, subj + '-' + String(r.site || 'x').toLowerCase() + '.json'); wj(f, cap); written.push(f);
+    const f = path.join(dir, subj + '-' + String(r.site || 'x').toLowerCase() + '.json'); wj(f, withNational(snapshot, cap)); written.push(f);
   });
   return { dir, count: written.length, files: written };
 }
@@ -150,7 +166,7 @@ export function writeAdsCaptures(snapshot, pewpDir) {
     if (a.blocked) cap = { ...base, blocked: a.blocked };
     else { cap = { ...base, running: a.running };
       if (a.running) { cap.adCount = a.adCount; if (a.since != null) cap.since = a.since; if (a.formats != null) cap.formats = a.formats; } }
-    const f = path.join(dir, adv + '-' + String(a.library || 'x') + '.json'); wj(f, cap); written.push(f);
+    const f = path.join(dir, adv + '-' + String(a.library || 'x') + '.json'); wj(f, withNational(snapshot, cap)); written.push(f);
   });
   return { dir, count: written.length, files: written };
 }

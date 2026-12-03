@@ -1,4 +1,5 @@
 import { validateProfile, deriveSeeds } from './profile.mjs';
+import { planJobs } from './client-plan.mjs';
 import { ensureExits, ensureBridge, stopBridge } from './net.mjs';
 import { setLiveExits, swapOnCatch } from './transport.mjs';
 import { pool } from './pool.mjs';
@@ -35,6 +36,8 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
   if (exitChk.dead.length) snap.timing.deadExits = exitChk.dead.map(d => d.name + ':' + (d.loc || d.error || 'down'));
   const clientDomain = (profile.domain || (profile.business && profile.business.domain) || '').replace(/^www\./, '').toLowerCase();
 
+  const plan = planJobs(profile, seeds);
+
   // ---------- STAGE 1 — RESOLVE (network, parallel) ----------
   const s1 = Date.now();
   const [autocomplete, entities] = await Promise.all([
@@ -43,7 +46,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
       const suggestions = [...new Set([...(g.suggestions || []), ...(b.suggestions || [])])];
       return { seed: s.query, status: g.status, suggestions, google: g.suggestions || [], bing: b.suggestions || [], source: 'autocomplete-google+bing', at: Date.now() };
     })),
-    Promise.all(profile.serviceAreas.map(c => safe(src.wikiEntity(c), 'entity:' + c))),
+    Promise.all(plan.entities.map(c => safe(src.wikiEntity(c), 'entity:' + c.city))),
   ]);
   snap.data.autocomplete = autocomplete; snap.data.entities = entities;
   snap.timing.stage1_resolve_s = +((Date.now() - s1) / 1000).toFixed(1);
@@ -52,16 +55,10 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
   if (tiers.includes('B')) {
     // ---------- STAGE 2 — DISCOVER (browser lanes, parallel across exits) ----------
     const s2 = Date.now();
-    const jobs = [];
-    for (const s of seeds) {
-      jobs.push({ type: 'serp', s, city: s.city });          // Google organic — best-effort (datacenter IP often walled)
-      jobs.push({ type: 'bing-serp', s, city: s.city });       // Bing organic (national/organic only): the web SERP IP-localizes + degrades on our datacenter exit — NOT the local-ranking source. Local ranking = bingLocal (maps/overlaybfpr, viewport-localized; bing-local.mjs) + mapsGrid.
-      // localpack removed: mapsGrid is the canonical local-grid signal; localpack duplicated it and produced 0
-    }
+    const jobs = plan.search;   // no localpack job: mapsGrid is the canonical local-grid signal; localpack duplicated it and produced 0
     jobs.forEach((j, i) => { j.egress = exits[i % exits.length]; });   // one IP per lane, round-robin
     const gpool = await pool(jobs, (j) => swap((e) => src.browserJob({ ...j, egress: e }), j.egress, j.type), concurrency);
-    const dirJobs = [];
-    for (const dir of (profile.directories || [])) for (const c of profile.serviceAreas) dirJobs.push({ type: 'directory', dir, city: c, egress: exits[0] });
+    const dirJobs = plan.directory.map(j => ({ ...j, egress: exits[0] }));
     const dpool = await pool(dirJobs, (j) => src.browserJob(j), 1);     // directories serial — DataDome/Cloudflare are heat-sensitive
     snap.data.browser = [...gpool, ...dpool];
     snap.timing.stage2_discover_s = +((Date.now() - s2) / 1000).toFixed(1);
@@ -92,7 +89,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
     clog('cross-cutting done');
     const bucket = { trends: [], social: [], reputation: [], ads: [] };
     ccOut.forEach((v, i) => { if (v != null) bucket[cc[i].k].push(v); });
-    let mp = { maps: [] }; if (pewpDir) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
+    let mp = { maps: [], note: plan.maps ? undefined : 'national business: no maps grid' }; if (pewpDir && plan.maps) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
     snap.data.trends = bucket.trends; snap.data.social = bucket.social; snap.data.reputation = bucket.reputation; snap.data.ads = bucket.ads; snap.data.maps = mp.maps;
     // index coverage (curl-Bing site:<domain>, the engine's primary proxy when Google is walled) -> appended to browser[] for writeIndexCaptures
     // site-none: no client site -> indexCoverage is NOT called (|| short-circuits past it); the tier is

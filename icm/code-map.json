@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1208,
+    "sources": 1210,
     "unowned": 0
   },
   "files": [
@@ -278,6 +278,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/aim.mjs","owner":"seo-and-audits","exports":["humanClick","humanClickXY","humanScroll"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs","owner":"seo-and-audits","exports":["bboxFromPoint","bingLocal","parseBingLocal"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/bing-local.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/bing-local.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/src/client-plan.mjs","owner":"seo-and-audits","exports":["ProfileBlocked","buildProfile","planJobs"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect-amrit.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect-directories.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect-maps.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -468,7 +469,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-forums.mjs","owner":"seo-and-audits","exports":["isQuestion","run"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-gsc.mjs","owner":"seo-and-audits","exports":["run","tokenFile"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-kwp.mjs","owner":"seo-and-audits","exports":["decodeFile","parseKeywordPlanner","run","splitRow"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/research-lib.mjs","owner":"seo-and-audits","exports":["Blocked","J","UA","US_STATE_CODES","Usage","W","ageDays","allPlaces","cachedFetch","classifyIntent","context","domainOf","expandTemplate","fact","factor","hasPlaceholder","inferPlace","isLocalBusiness","isPlaceLabel","iso","knownPlaces","labelNamedIn","listFile","localeOf","localizedOnly","mid","needBusiness","normQuery","normUrl","notMeasured","pace","parseArgs","parseCount","parseRange","pathOf","placeInQuery","queryOverlap","readStep","runCli","sameQuery","sameService","serviceTokens","sleep","slug","stem","stripBom","today","tokens","writeBlocked","writeStep"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/research-lib.mjs","owner":"seo-and-audits","exports":["Blocked","J","UA","US_STATE_CODES","Usage","W","ageDays","allPlaces","cachedFetch","classifyIntent","context","domainOf","expandTemplate","fact","factor","footerOutsideUS","hasPlaceholder","inferPlace","isLocalBusiness","isNationalPlace","isPlaceLabel","iso","knownPlaces","labelNamedIn","listFile","localeOf","localizedOnly","mid","needBusiness","normQuery","normUrl","notMeasured","pace","parseArgs","parseCount","parseRange","pathOf","placeInQuery","queryOverlap","readStep","runCli","sameQuery","sameService","serviceTokens","sleep","slug","stem","stripBom","today","tokens","writeBlocked","writeStep"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-prompts.mjs","owner":"seo-and-audits","exports":["buildCandidates","privateCtx"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-seeds.mjs","owner":"seo-and-audits","exports":["packSeeds","run"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-serp-import.mjs","owner":"seo-and-audits","exports":["finish","jsonCapture","ourPosition","parseMarkdownCapture","run","validateCapture"],"tests":["skills/programmatic-enterprise-web-performance/scripts/research-serp-import.test.mjs"],"feature":""},
@@ -544,6 +545,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-main.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-measure-prompts.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-measure.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-national-mode.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-no-capture.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-open-plain.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-pages-affected.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

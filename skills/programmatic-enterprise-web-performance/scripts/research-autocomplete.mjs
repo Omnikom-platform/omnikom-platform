@@ -9,7 +9,7 @@
 // Output: research/autocomplete.json { rows:[{seed, suggestion, position, engine, ...}], rejected }.
 import fs from "node:fs";
 import path from "node:path";
-import { Blocked, J, ageDays, context, needBusiness, runCli, writeStep, writeBlocked, normQuery, hasPlaceholder, isLocalBusiness } from "./research-lib.mjs";
+import { Blocked, J, ageDays, context, needBusiness, runCli, writeStep, writeBlocked, normQuery, hasPlaceholder, isLocalBusiness, isNationalPlace, footerOutsideUS } from "./research-lib.mjs";
 
 const UNBLOCK = "the main session captures autocomplete in the owner's browser: type each seed from research/capture-requests.json (autocompleteRequests) slowly into the search box, do not press Enter, save the suggestion list as <pewp>/captures/autocomplete/<id>.<engine>.json (format in stages/research.md); at least 45 s between seeds, stop at the first robot check";
 
@@ -42,9 +42,10 @@ export async function run(ctx, { dir = null, maxAgeDays = 30 } = {}) {
     const req = j.location.requested ? j.location.requested.split(",")[0].trim().toLowerCase() : null;
     // B-LOC11: an "From your IP address" footer is the egress machine's place, not a deliberate localization — never localized, even if the datacenter city matches.
     const ipBased = !!(j.location.footer && /from your ip address/i.test(j.location.footer));
-    const localized = !!(req && j.location.footer && j.location.footer.toLowerCase().includes(req) && !ipBased);
-    const locationLabel = localized ? j.location.requested : `NOT LOCALIZED (baseline): ${j.location.footer || "no footer location recorded"}`;
-    j.suggestions.forEach((s, i) => { const q = normQuery(s); if (q && !hasPlaceholder(q)) rows.push({ seed: normQuery(j.seed), suggestion: q, position: i + 1, engine: String(j.engine).toLowerCase(), language: j.language, capturedAt: j.capturedAt, browser: j.browser || null, locationLabel, localized, file, ageDays: Math.round(ageDays(j.capturedAt) * 10) / 10, stale: ageDays(j.capturedAt) > maxAgeDays }); });
+    const national = j.location.scope === "national" && isNationalPlace(j.location.requested) && !footerOutsideUS(j.location.footer); // NATIONAL-MODE
+    const localized = !!(req && !isNationalPlace(req) && j.location.footer && j.location.footer.toLowerCase().includes(req) && !ipBased);
+    const locationLabel = national ? `NATIONAL (United States requested): ${j.location.footer || "no footer recorded"}` : localized ? j.location.requested : `NOT LOCALIZED (baseline): ${j.location.footer || "no footer location recorded"}`;
+    j.suggestions.forEach((s, i) => { const q = normQuery(s); if (q && !hasPlaceholder(q)) rows.push({ seed: normQuery(j.seed), suggestion: q, position: i + 1, engine: String(j.engine).toLowerCase(), language: j.language, capturedAt: j.capturedAt, browser: j.browser || null, locationLabel, localized, ...(national ? { scope: "national" } : {}), file, ageDays: Math.round(ageDays(j.capturedAt) * 10) / 10, stale: ageDays(j.capturedAt) > maxAgeDays }); });
   }
   // AMRIT-LIST D4 (e): suggestions made from another place (not localized to the requested city) are set aside for a local business: they name that other place's searches ("homes for sale cairo")
   const local = isLocalBusiness(needBusiness(ctx)), setAside = local ? rows.filter((r) => !r.localized).length : 0;

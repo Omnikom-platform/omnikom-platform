@@ -9,10 +9,11 @@ export function validateProfile(p) {
   for (const k of ['id', 'business', 'services', 'serviceAreas']) if (!p[k]) throw new Error('profile: missing required field "' + k + '"');
   if (!p.business.name) throw new Error('profile.business.name required');
   if (!Array.isArray(p.services) || !p.services.length) throw new Error('profile.services must be a non-empty array');
-  if (!Array.isArray(p.serviceAreas) || !p.serviceAreas.length) throw new Error('profile.serviceAreas must be a non-empty array');
+  if (!Array.isArray(p.serviceAreas) || (!p.serviceAreas.length && !p.national)) throw new Error('profile.serviceAreas must be a non-empty array (only a national profile has none)');
   for (const c of p.serviceAreas) {
     if (!c.city || !c.state) throw new Error('each serviceArea needs {city,state}');
-    if (typeof c.lat !== 'number' || typeof c.lng !== 'number') throw new Error('serviceArea ' + c.city + ' needs numeric lat,lng (for the map pack)');
+    // coordinates come from the grid plan, which a first run does not have; only the maps grid needs them and it reads that plan itself
+    if (('lat' in c || 'lng' in c) && (typeof c.lat !== 'number' || typeof c.lng !== 'number')) throw new Error('serviceArea ' + c.city + ' needs numeric lat,lng (for the map pack)');
   }
   return true;
 }
