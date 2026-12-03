@@ -786,8 +786,9 @@ function writeRunFiles(code) {
 const finish = (code) => { writeRunFiles(code); process.exit(code); };
 
 // ---------------------------------------------------------------- main
-const SEQ = sequence();
-const byName = new Map(SEQ.map((s) => [s.name, s]));
+const ALL = sequence();
+const SEQ = ALL.filter((s) => !s.manifest?.onDemand || s.name === val("--stage")); // an onDemand step is part of a run only when --stage names it
+const byName = new Map(ALL.map((s) => [s.name, s]));
 if (val("--stage") && !byName.has(val("--stage"))) die(`no stage "${val("--stage")}" in mode ${mode}. Stages: ${SEQ.map((s) => s.name).join(", ")}`);
 
 // ---------------------------------------------------------------- the owner saw the plan (G13): recorded per mode in state.json start.planAck

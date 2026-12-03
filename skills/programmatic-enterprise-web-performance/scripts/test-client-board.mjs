@@ -181,8 +181,8 @@ async function scenarios(dir) {
     check("41f: a family under one clause is not lifted by the others: Google organic at 1 with a not-localized page drops", (() => { const p3 = P("s3"); W(path.join(p3, "business.json"), { name: "S3", vocabulary: ["alpha service"] }); W(path.join(p3, "research", "serp.json"), { status: "ok", counts: { captures: 4, notLocalized: 1 }, captures: [] }); return Math.abs((sOf(lib.buildCoverage({ pewp: p3, contract }), "serp")?.value ?? -1) - 0.75) < 1e-9; })(), "4 pages, 1 not localized = 3/4");
 
     // steps run: N is read from the pipeline given, n from the run log in the client's .pewp
-    const pj2 = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), sid = pj2.steps.map((x) => x.id);
-    W(P("sr", "seo-run.json"), { version: 1, steps: [...sid.slice(0, 5).map((id) => ({ id, state: "RUN" })), { id: sid[0], state: "RUN" }, { id: sid[5], state: "RUN", adopted: true }, { id: sid[6], state: "BLOCKED" }, { id: sid[7], state: "PARTIAL" }, { id: sid[10], state: "PARTIAL" }, { id: "capture-old", state: "PARTIAL" }, { id: sid[8], state: "FAILED" }, { id: sid[9], state: "SKIPPED" }, { id: "capture-google", state: "RUN" }] });
+    const pj2 = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), sid = pj2.steps.filter((x) => !x.onDemand).map((x) => x.id);   // an onDemand step is never owed
+    W(P("sr", "seo-run.json"), { version: 1, steps: [...sid.slice(0, 5).map((id) => ({ id, state: "RUN" })), { id: sid[0], state: "RUN" }, { id: sid[5], state: "RUN", adopted: true }, { id: sid[6], state: "BLOCKED" }, { id: sid[7], state: "PARTIAL" }, { id: sid[10], state: "PARTIAL" }, { id: "capture-old", state: "PARTIAL" }, { id: sid[8], state: "FAILED" }, { id: sid[9], state: "SKIPPED" }, { id: "capture-google", state: "RUN" }, { id: "collect-maps", state: "RUN" }] });
     const s1 = lib.stepsRun?.(P("sr"), pj2), s0 = lib.stepsRun?.(path.join(FX, "absent", "pewp"), pj2);
     check("42a: steps run counts RUN and adopted steps of the pipeline once each, not BLOCKED, PARTIAL, FAILED, SKIPPED or a step the pipeline no longer has", s1?.n === 6 && s1?.N === sid.length && s1?.text === "steps run: 6 of " + sid.length, JSON.stringify(s1));
     check("42b: N is read from the pipeline given, never typed in", lib.stepsRun?.(P("sr"), { steps: [{ id: sid[0] }, { id: sid[1] }, { id: "zz" }] })?.text === "steps run: 2 of 3", JSON.stringify(lib.stepsRun?.(P("sr"), { steps: [{ id: sid[0] }, { id: sid[1] }, { id: "zz" }] })));
@@ -347,7 +347,7 @@ const MUTANTS = [
   one("the detail drops the collecting steps", "lib-board.mjs", "steps: c?.fixedBy ?? []", "steps: []", /^43f[a-z]?:/),
   one("the contract loses its mean rule", "client-board-contract.json", "MEAN of min(1, count / floor)", "mean of count", /^44a[a-z]?:/),
   one("the contract loses its steps-run rule", "client-board-contract.json", "RUN steps only", "all steps", /^44b[a-z]?:/),
-  one("steps run: N is typed in", "lib-board.mjs", "const N = (pipeline?.steps ?? []).length,", "const N = 47,", /^42b[a-z]?:/),
+  one("steps run: N is typed in", "lib-board.mjs", "N = owed.length,", "N = 47,", /^42b[a-z]?:/),
   one("steps run: a BLOCKED step counts as run", "lib-board.mjs", "s.state === \"RUN\" && ids.has(s.id)", "(s.state === \"RUN\" || s.state === \"BLOCKED\") && ids.has(s.id)", /^42a[a-z]?:/),
   one("steps run: a FAILED step counts as run", "lib-board.mjs", "s.state === \"RUN\" && ids.has(s.id)", "(s.state === \"RUN\" || s.state === \"FAILED\") && ids.has(s.id)", /^42a[a-z]?:/),
   one("steps run: a SKIPPED step counts as run", "lib-board.mjs", "s.state === \"RUN\" && ids.has(s.id)", "(s.state === \"RUN\" || s.state === \"SKIPPED\") && ids.has(s.id)", /^42a[a-z]?:/),

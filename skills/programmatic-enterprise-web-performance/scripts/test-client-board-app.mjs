@@ -21,7 +21,7 @@ async function scenarios(dir) {
   try {
     let mod;
     try { mod = await import(pathToFileURL(path.join(dir, "board-server.mjs")).href + "?" + Math.random()); } catch (e) { check("1: board-server.mjs loads", false, e.message); return results; }
-    const pj = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), sid = pj.steps.map((x) => x.id), N = sid.length;
+    const pj = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), sid = pj.steps.filter((x) => !x.onDemand).map((x) => x.id), N = sid.length;   // an onDemand step is never owed
     const root = path.join(tmp, "skill"), clients = path.join(tmp, "clients"), pw = (h) => path.join(root, "site-checks", h, ".pewp");
     fs.cpSync(path.join(FX, "vtv-shape", "pewp"), pw("vtv.example"), { recursive: true });
     fs.cpSync(path.join(FX, "rich", "pewp"), pw("rich.example"), { recursive: true });
