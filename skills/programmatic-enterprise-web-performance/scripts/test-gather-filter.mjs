@@ -23,6 +23,10 @@ const copyIf = (from, to, f) => { if (fs.existsSync(path.join(from, f))) put(pat
 const LANE_FAMILIES = ['ads', 'demand', 'index', 'maps', 'reviews', 'serp', 'social', 'trends'];
 let seq = 0;
 
+// client-plan, the captures writer and the adapter import the engine's place rules: a copy gets the real module beside it
+// (EXP stands for the export keyword, as in the stubs below)
+const placeRules = (scripts) => put(path.join(scripts, 'research-lib.mjs'), ('EXP * from ' + JSON.stringify(pathToFileURL(path.join(SKILL, 'scripts', 'research-lib.mjs')).href) + ';\n').replace('EXP', 'ex' + 'port'));
+
 // ---- the adapter in a temp tree: the stub entry records its argv and the lane env, writes the rows STUB_ROWS names, exits STUB_EXIT
 const ENTRY = `import fs from 'node:fs'; import path from 'node:path';
 const argv = process.argv.slice(2), name = path.basename(process.argv[1]);
@@ -35,6 +39,7 @@ function tree() {
   put(path.join(t, 'scripts', 'capture-collect.mjs'), fs.readFileSync(path.join(ROOT, 'scripts', 'capture-collect.mjs'), 'utf8'));
   put(path.join(t, 'collector', 'src', 'families.mjs'), fs.readFileSync(path.join(SRC, 'families.mjs'), 'utf8'));
   copyIf(SRC, path.join(t, 'collector', 'src'), 'reading.mjs');
+  placeRules(path.join(t, 'scripts'));
   for (const e of ['collect-amrit.mjs', 'collect-maps.mjs', 'collect-directories.mjs']) put(path.join(t, 'collector', 'src', e), ENTRY);
   fs.mkdirSync(path.join(t, 'collector', 'node_modules', 'patchright'), { recursive: true });
   put(path.join(t, 'rules', 'citation-sources.json'), JSON.stringify({ US: ['yelp.com'] }));
@@ -78,16 +83,18 @@ EXP const ads = async (s, lib) => { c('ads', lib); return {}; };
 EXP const indexCoverage = async () => { c('index'); return { type: 'index' }; };`,
 };
 const PROFILE = { id: 'f', name: 'Fixture Co', domain: 'fixture.test', business: { name: 'Fixture Co' }, services: ['alpha', 'beta', 'gamma'], serviceAreas: [{ city: 'A', state: 'CA', lat: 1, lng: 2 }, { city: 'B', state: 'CA', lat: 1, lng: 3 }], competitors: ['rival.test'], social: [{ platform: 'instagram' }, { platform: 'youtube' }], directories: [{ name: 'dir', url: 'https://dir.test/{city}' }] };
-async function collected(opts, env = null) {
-  const t = path.join(TMP, 'c' + (seq++), 'src');
+async function collected(opts, env = null, profile = PROFILE) {
+  const top = path.join(TMP, 'c' + (seq++)), t = path.join(top, 'collector', 'src');
   for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'discover.mjs', 'index-tier.mjs']) put(path.join(t, f), fs.readFileSync(path.join(SRC, f), 'utf8'));
+  copyIf(SRC, t, 'client-plan.mjs');
+  placeRules(path.join(top, 'scripts'));
   copyIf(SRC, t, 'reading.mjs');
   for (const [f, text] of Object.entries(STUBS)) put(path.join(t, f), text.replace(/\bEXP /g, 'export '));
   const { collect } = await import(pathToFileURL(path.join(t, 'collect.mjs')).href);
   globalThis.__calls = [];
   const was = process.env.OMNIFRAME_COLLECT_ONLY;
   if (env) process.env.OMNIFRAME_COLLECT_ONLY = env; else delete process.env.OMNIFRAME_COLLECT_ONLY;
-  try { await collect(PROFILE, { pewpDir: 'unused', mapsMax: 21, ...opts }); }
+  try { await collect(profile, { pewpDir: 'unused', mapsMax: 21, ...opts }); }
   finally { if (was === undefined) delete process.env.OMNIFRAME_COLLECT_ONLY; else process.env.OMNIFRAME_COLLECT_ONLY = was; }
   return globalThis.__calls;
 }
@@ -116,7 +123,11 @@ const MUTANTS = [
   [13, 'a full step may wait for an on-demand one', 'scripts/lib-pipeline.mjs', 'else if (s.onDemand !== true && ', 'else if (false && '],
   [13, 'a station owes an on-demand step', 'scripts/lib-stations.mjs', ' && !x.onDemand)', ')'],
   [13, 'the board count owes an on-demand step', 'scripts/lib-board.mjs', '.filter((s) => !s.onDemand), N', ', N'],
-  [7, 'the directories lane leaks into every family', 'collector/src/collect.mjs', "on('directories') && ", ''],
+  [7, 'the directories lane leaks into every family', 'collector/src/collect.mjs', "(on('directories') ? plan.directory : [])", 'plan.directory'],
+  [21, 'the collector gives a business with no city a maps grid', 'collector/src/collect.mjs', 'pewpDir && plan.maps && on', 'pewpDir && on'],
+  [21, 'the family filter is lost on the national search plan', 'collector/src/collect.mjs', 'plan.search.filter(j => on(j.type))', 'plan.search'],
+  [21, 'the adapter runs the maps grid for a national business', 'scripts/capture-collect.mjs', "if (noCity && fam.row === 'maps')", 'if (false)'],
+  [21, 'the city directory read runs for a national business', 'scripts/capture-collect.mjs', "!(noCity && e === 'collect-directories.mjs')", 'true'],
   [9, 'a part read is a plain success', 'scripts/capture-collect.mjs', "if (why.length) console.log('PARTIAL: ", "if (false) console.log('PARTIAL: "],
   [14, 'a blocked try replaces a good reading', 'collector/src/reading.mjs', 'if (!old || unread(old) || !unread(row))', 'if (true)'],
   [14, 'the kept reading counts as read now', 'scripts/capture-collect.mjs', 'tried?.triedAt >= started ?', 'false ?'],
@@ -364,7 +375,8 @@ test('13 on-demand-is-never-owed: the manifest rules, the stations and the board
 // ---- fix 2: one rule per case
 // the real writers and entries, copied from ROOT into a temp tree; stub seams only where a page would be read
 function writers(stubs = {}) {
-  const t = path.join(TMP, 'w' + (seq++)), src = path.join(t, 'src');
+  const t = path.join(TMP, 'w' + (seq++)), src = path.join(t, 'collector', 'src');
+  placeRules(path.join(t, 'scripts'));
   for (const f of ['reading.mjs', 'collect-to-captures.mjs', 'collect-directories.mjs', 'sources-extra.mjs', 'mapsList.mjs']) copyIf(SRC, src, f);
   for (const [f, text] of Object.entries(stubs)) put(path.join(src, f), text.replace(/\bEXP /g, 'export '));
   return { t, src, load: (f) => import(pathToFileURL(path.join(src, f)).href) };
@@ -515,6 +527,34 @@ test('20 the-adapter-guards: each one measured', async () => {
   const s = run(['--only', 'social']);
   assert.equal(s.calls[0]?.argv[2], '2', 'linkedin and facebook are never sized: ' + s.out);
   assert.equal((await collected({ only: 'social', seedLimit: 1 })).length, 1, 'the social cap');
+});
+
+// ---- rebase on NATIONAL-MODE: both rules at once
+test('21 a-national-business-and-only: the national plan holds inside a family run, and the family filter holds on the national plan', async () => {
+  const biz = { name: 'Fixture Co', domain: 'fixture.test', vocabulary: ['alpha', 'beta', 'gamma'], locations: [{ name: 'United States (nationwide)' }], market: { country: 'US', language: 'en' } };
+  const national = (w) => { for (const f of ['business.json', 'approved/business.json']) put(path.join(w.pewp, f), JSON.stringify(biz)); };
+  const maps = run(['--only', 'maps'], { before: national, rows: rowsFor('maps') });
+  assert.equal(maps.status, 3, maps.out);
+  assert.equal(maps.calls.length, 0, 'no maps grid for a business with no city: ' + maps.out);
+  assert.match(maps.last, /^BLOCKED: national business .*maps grid does not apply \| unblocks: .+/);
+  const rev = run(['--only', 'reviews'], { before: national, rows: [{ entry: 'collect-amrit.mjs', file: 'captures/reputation/client-google.json', row: { listed: true, rating: 4.8 } }] });
+  assert.deepEqual(rev.calls.map((c) => [c.entry, c.only]), [['collect-amrit.mjs', 'reviews']], 'no city directory read: ' + rev.out);
+  assert.equal(rev.status, 0, rev.out);
+  assert.match(rev.out, /NOTE reviews: national business .*city directory read does not apply/);
+  const serp = run(['--only', 'serp'], { before: national, rows: rowsFor('serp') });
+  assert.deepEqual(serp.calls.map((c) => [c.entry, c.only]), [['collect-amrit.mjs', 'serp']], serp.out);
+  // collect() on a profile with no city: no entity, directory or map job, and a family still starts only its own lanes
+  const nowhere = { ...PROFILE, serviceAreas: [], national: true, directories: ['yelp'] };
+  const seedsOverride = PROFILE.services.map((s) => ({ query: s, service: s, city: '', state: '', requested: 'United States', canonical: 'United States' }));
+  const of = async (only, profile = nowhere) => kinds(await collected({ only, seedsOverride }, null, profile));
+  assert.deepEqual(await of(null), ['ads', 'autocomplete', 'bing-autocomplete', 'browser:bing-serp', 'browser:serp', 'competitors', 'index', 'reputation', 'social', 'trends']);
+  assert.deepEqual(await of('serp'), ['browser:serp']);
+  assert.deepEqual(await of('maps'), []);
+  assert.deepEqual(await of('reviews'), ['reputation']);
+  // a business with a city: its directory jobs run in the reviews family and in no other
+  const local = { ...PROFILE, directories: ['yelp'] };
+  assert.deepEqual(await of('reviews', local), ['browser:directory', 'reputation']);
+  assert.deepEqual(await of('serp', local), ['browser:serp']);
 });
 }
 

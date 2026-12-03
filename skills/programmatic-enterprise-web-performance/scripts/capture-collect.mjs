@@ -9,7 +9,8 @@
 //   node scripts/capture-collect.mjs <pewpDir> --directories-only              (the citations step: directories, curl-only)
 //   node scripts/capture-collect.mjs <pewpDir> --only <family> [--target <n>]   (the collect-<family> steps: ONE contract row of
 //       client-board-contract.json, sized from its floor; --target overrides the amount in the family's unit. The families and
-//       their lanes are collector/src/families.mjs; this form always runs the in-repo collector.)
+//       their lanes are collector/src/families.mjs; this form always runs the in-repo collector. A business with no city (national,
+//       whole states only): --only maps is BLOCKED and --only reviews reads no city directory, as the flag forms refuse.)
 //
 // Exit codes: 0 ok · 2 bad usage · 3 collector home/entry missing (pipeline marks BLOCKED) · else child's code.
 // With --only: 3 also when the family read nothing (blocked rows stay written), last line "BLOCKED: <what> | unblocks: <what>".
