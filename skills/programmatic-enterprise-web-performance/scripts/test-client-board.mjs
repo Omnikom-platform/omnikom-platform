@@ -382,7 +382,7 @@ async function scenarios(dir) {
     // steps run from state.json when there is no seo-run.json
     const srP = P("sk2", "site-checks", "omnikom.io", ".pewp");
     W(path.join(srP, "state.json"), { stages: { doctor: { doneAt: "2026-12-03T10:00:00Z" }, snapshot: { doneAt: "2026-12-03T10:05:00Z" }, vantage: { doneAt: "2026-12-03T10:06:00Z", skipped: "no allowed US egress" }, psi: {} } });
-    const srPipe = JSON.parse(fs.readFileSync(path.join(dir, "..", "pipeline.json"), "utf8")), srS = lib.stepsRun(srP, srPipe);
+    const srPipe = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), srS = lib.stepsRun(srP, srPipe);
     const srHtml = hfApp.renderApp({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "omnikom.io" }) ?? "";
     check("SR1: state.json with doctor and snapshot done and vantage skipped gives steps run 2, and the header shows a last step, not 'no run yet'", srS.n === 2 && srS.text === "steps run: 2 of " + srPipe.steps.length && /data-head="stage">Stage: [^<]*last step run snapshot/.test(srHtml) && /data-meter="steps"[^]*?<b class="big">2 of /.test(srHtml), JSON.stringify(srS) + " " + (/data-head="stage">[^<]*/.exec(srHtml)?.[0] ?? "no header"));
   } finally { rmTmp(tmp); }
@@ -391,7 +391,7 @@ async function scenarios(dir) {
 
 const one = (name, file, from, to, ...expect) => ({ name, patches: [{ file, from, to }], expect });
 const MUTANTS = [
-  one("an absent family is read as 0", "lib-board.mjs", 'put(id, "NOT COLLECTED", null, why,', 'put(id, "NOT COLLECTED", 0, why,', /^8:/, /^12:/),
+  one("an absent family is read as 0", "lib-board.mjs", 'put(id, "NOT COLLECTED", null, noRun ?', 'put(id, "NOT COLLECTED", 0, noRun ?', /^8:/, /^12:/),
   one("the floor is taken from code, not the contract", "lib-board.mjs", "const T = (id) => contract.rows.find((r) => r.id === id).thresholds ?? {};", "const T = (id) => ({ distinct: 150, kinds: 3, perService: 10, top: 10, atLeast: 3 });", /^21:/, /^22:/),
   one("row 14 is checked while demand is below its floor", "lib-board.mjs", 'else if (demandRow.state !== "OK") put("site-phrases", "CANNOT CHECK"', 'else if (false) put("site-phrases", "CANNOT CHECK"', /^11:/),
   one("template seeds are counted as searcher phrases", "lib-board.mjs", 'const gs = read("research/gsc.json");', 'for (const r of read("research/seeds.json")?.queries ?? []) add("template", r.query, null);\n  const gs = read("research/gsc.json");', /^3:/, /^25:/),
@@ -412,7 +412,7 @@ const MUTANTS = [
   one("the per-service clause takes the best service, not the mean", "lib-board.mjs", "a + clamp(n0(h[i]) / f), 0) / services.length", "Math.max(a, clamp(n0(h[i]) / f)), 0) / 1", /^41a[a-z]?:/),
   one("a clause above its floor scores over 1", "lib-board.mjs", "Math.max(0, Math.min(1, x))", "Math.max(0, x)", /^41a[a-z]?:/),
   one("a floor of 'of' is read as 1", "lib-board.mjs", "if (def.floor === \"of\") return of;", "if (def.floor === \"of\") return 1;", /^49[a-z]?:/),
-  one("the client score is the sum of the families, not the mean", "lib-board.mjs", "r.score.value, 0) / rows.length", "r.score.value, 0) / 1", /^48b[a-z]?:/),
+  one("the client score is the sum of the families, not the mean", "lib-board.mjs", "a + r.score.value, 0) / n, atFloor", "a + r.score.value, 0) / 1, atFloor", /^48b[a-z]?:/),
   one("a family at half counts as at floor", "lib-board.mjs", "r.score.value >= 1)", "r.score.value >= 0.5)", /^48b[a-z]?:/),
   one("a not-collected family scores 1", "lib-board.mjs", "return { value: 0, named: state", "return { value: 1, named: state", /^41c[a-z]?:/),
   one("steps run counts a partial step as run", "lib-board.mjs", "s.state === \"RUN\" && ids.has(s.id)", "(s.state === \"RUN\" || s.state === \"PARTIAL\") && ids.has(s.id)", /^42a[a-z]?:/, /^47[a-z]?:/),
