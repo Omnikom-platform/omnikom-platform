@@ -1,0 +1,38 @@
+// Watched-fail for remove-worktree.mjs: a broken COPY of tools/departments with ONE rule removed, test/remove-worktree.test.mjs against it
+// (OMNIKOM_DEPT_TOOLS); a mutant is caught only when the check it was written for goes red.
+//   node tools/departments/test/remove-worktree.mutants.mjs      exit 0 = every mutant caught (MUTANT_ONLY=<substring> runs just those)
+import { readFileSync, writeFileSync, mkdtempSync, cpSync, rmSync } from 'node:fs';
+import { join, resolve, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const TOOLS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const A = 'remove-worktree.mjs';
+// [name, file, exact text, replacement, the check that must go red]
+const MUTANTS = [
+  ["a site-checks or .datapool below the top level is not found", A, "if (e.name === 'site-checks' || e.name === '.datapool') dataDirs.push(p); else walk(p);", "if (e.name === 'site-checks' || e.name === '.datapool') dataDirs.push(p);", "T-keep: an untracked site-checks"],
+  ["a hit exits 0, so the caller goes on to delete", A, "Copy it out or into the store first.`); process.exit(3); }", "Copy it out or into the store first.`); process.exit(0); }", "T-keep: an untracked site-checks"],
+  ["tracked files count as client data", A, "if (tracked.has(slash(relative(root, f)))) continue;", "", "T-tracked: tracked site-checks files only"],
+];
+let survived = 0, missing = 0;
+const only = process.env.MUTANT_ONLY;
+const RUN = MUTANTS.filter(m => !only || m[0].includes(only));
+for (const [name, file, find, repl, expect] of RUN) {
+  const dir = mkdtempSync(join(tmpdir(), 'omnikom-rw-mut-'));
+  try {
+    cpSync(TOOLS, dir, { recursive: true });
+    const p = join(dir, file);
+    const t = readFileSync(p, 'utf8');
+    const n = t.split(find).length - 1;
+    if (n !== 1) { missing++; console.log(`MISSING  ${name} (target text found ${n} times in ${file})`); continue; }
+    writeFileSync(p, t.split(find).join(repl), 'utf8');
+    const r = spawnSync(process.execPath, [join(dir, 'test', 'remove-worktree.test.mjs')], { encoding: 'utf8', timeout: 120000, env: { ...process.env, OMNIKOM_DEPT_TOOLS: dir, OMNIKOM_REPO_ROOT: resolve(TOOLS, '..', '..') } });
+    const red = ((r.stdout || '').match(/^FAIL .*$/gm) || []);
+    const caught = r.status !== 0 && red.some(l => l.includes(expect));
+    if (!caught) survived++;
+    console.log(`${caught ? 'caught  ' : 'SURVIVED'} ${name.padEnd(52)} ${caught ? `(${red.length} red, incl. "${expect}")` : `(exit ${r.status}, ${red.length} red, "${expect}" not among them)`}`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+console.log(`\n${RUN.length} mutants, ${RUN.length - survived - missing} caught, ${survived} survived, ${missing} target text missing`);
+process.exit(survived || missing ? 1 : 0);
