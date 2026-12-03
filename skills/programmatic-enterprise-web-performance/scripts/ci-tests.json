@@ -59,5 +59,6 @@
   { "file": "test-client-board-server.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-client-board-app.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-gather.mjs", "plain": ["--no-mutants"], "mutants": [] },
-  { "file": "test-national-mode.mjs", "plain": [], "mutants": [] }
+  { "file": "test-national-mode.mjs", "plain": [], "mutants": [] },
+  { "file": "test-content-import.mjs", "plain": ["--no-mutants"], "mutants": [] }
 ]
