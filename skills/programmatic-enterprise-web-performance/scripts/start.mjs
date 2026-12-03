@@ -60,7 +60,7 @@ let A = dd >= 0 ? ARGV.slice(0, dd) : ARGV;
 const VALUE_FLAGS = new Set(["--cwd", "--stage-scripts", "--stage-timeout-min", "--today", "--stage", "--ack", "--by", "--site", "--cutover-date", "--max-age-days", "--launch-state", "--launch-state-a", "--launch-state-b", "--competitor", "--focus", "--workers",
   "--research-args", "--plan-args", "--brief", "--live-url", "--build", "--setup", "--causes", "--people", "--decisions", "--max-workers", "--visual-allow", "--visual-dir", "--property", "--gsc-file", "--gsc-days", "--links-csv", "--overrides", "--home-ok", "--min-score",
   "--new-origin", "--gap-ms", "--max-urls", "--exclude", "--snapshot-dir", "--image-scope", "--max-pages",
-  "--env-file", "--dotenv", "--max-parallel", "--release", "--sitemap-url", "--seed-args", "--cc-release", "--client", "--pipeline", "--adopt"]);
+  "--env-file", "--dotenv", "--max-parallel", "--release", "--sitemap-url", "--seed-args", "--cc-release", "--client", "--pipeline", "--adopt", "--answers", "--seeds-file"]);
 const flag = (k) => A.includes(k);
 const val = (k, d = null) => (A.includes(k) ? A[A.indexOf(k) + 1] : d);
 const vals = (k) => A.flatMap((x, i) => (x === k ? [A[i + 1]] : []));
@@ -135,7 +135,7 @@ const persist = (fn) => { reload(); fn(st); st.stages = st.stages || {}; save(ru
 // second --go can never forget an --exclude (a client's off-limits path) or a --no-images. Things that are decisions of the moment (--go,
 // --stage, --ack, --by, --yes, --fresh, --today) are never remembered. --forget-options starts the list again from this command line.
 const REMEMBER = new Set(["--exclude", "--max-pages", "--gap-ms", "--launch-state", "--launch-state-a", "--launch-state-b", "--competitor", "--focus", "--workers", "--research-args", "--plan-args", "--brief", "--live-url", "--build", "--setup", "--causes", "--people", "--decisions", "--max-workers", "--visual-allow", "--visual-dir", "--property", "--gsc-file", "--gsc-days", "--links-csv", "--overrides", "--home-ok", "--min-score", "--new-origin", "--max-urls", "--snapshot-dir", "--image-scope",
-  "--env-file", "--dotenv", "--max-parallel", "--sitemap-url", "--seed-args", "--cc-release"]);
+  "--env-file", "--dotenv", "--max-parallel", "--sitemap-url", "--seed-args", "--cc-release", "--answers", "--seeds-file"]);
 const BOOL_REMEMBER = new Set(["--ignore-robots", "--no-visual", "--no-images", "--fetch-sitemap", "--probe-old", "--include-suggestions", "--no-authority", "--strict", "--no-build", "--offline", "--project-merges", "--owner-merges", "--no-setup"]);
 const remembered = [];
 {
@@ -304,7 +304,8 @@ const EXTRA_ARGS = {
   "live-target.mjs": () => [...(flag("--fresh") ? ["--fresh"] : []), ...(val("--max-age-days") ? ["--max-age-days", val("--max-age-days")] : []), ...(snapshotArgs().length ? ["--", ...snapshotArgs()] : [])],
   "report-live.mjs": () => launchArgs(),
   "research.mjs": () => splitArgs(val("--research-args")),
-  "research-seeds.mjs": () => splitArgs(val("--seed-args")),
+  "research-seeds.mjs": () => [...splitArgs(val("--seed-args")), ...(val("--seeds-file") ? ["--file", val("--seeds-file")] : [])],
+  "intake.mjs": () => (val("--answers") ? ["--answers", val("--answers")] : []),
 };
 const lastLine = (out) => String(out || "").trim().split("\n").filter(Boolean).pop() || "";
 function costOf(m) {

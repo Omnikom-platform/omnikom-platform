@@ -69,6 +69,13 @@ async function scenarios(dir) {
     // 6. two phones: the JSON-LD one wins, the other is listed
     x = await intake("two_phones");
     check("contact: with two phones on the page the business's own JSON-LD number wins over a tel: link and the other number is listed under 'others' (a tracking number is not taken)", x.b?.phone === PHONE && (x.b?.contact?.phone?.others || []).some((o) => /888.*555.*0199/.test(o)), JSON.stringify([x.b?.phone, x.b?.contact?.phone]));
+    // 6b. topicFilter in the answers reaches business.json (INTAKE-FLAGS)
+    x = await intake("none", { ...ANSWERS, topicFilter: "vocabulary" });
+    check("topicFilter: an answer topicFilter \"vocabulary\" is written to business.json (lib-industry topicSetting reads it there)", x.r.code === 0 && x.b?.topicFilter === "vocabulary", JSON.stringify([x.r.code, x.b?.topicFilter]));
+    x = await intake("none");
+    check("topicFilter: with no answer business.json has no topicFilter (the pack or the default decides)", x.r.code === 0 && x.b && !("topicFilter" in x.b), JSON.stringify(x.b?.topicFilter));
+    x = await intake("none", { ...ANSWERS, topicFilter: "banana" });
+    check("topicFilter: a value other than vocabulary or off is refused (exit 3, no business.json), never written", x.r.code !== 0 && x.b === null, JSON.stringify([x.r.code, x.b?.topicFilter]));
     // 7. the business still passes its own shape check
     const tvLib = await import(pathToFileURL(path.join(dir, "targets-validate.mjs")).href + "?" + Math.random());
     const vb = tvLib.validateBusiness(firstB || {});

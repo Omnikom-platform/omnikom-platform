@@ -67,5 +67,6 @@
   { "file": "test-gather-filter.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-content-import.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-google-auth.mjs", "plain": ["--no-mutants"], "mutants": [] },
-  { "file": "test-phase1.mjs", "plain": [], "mutants": ["--mutants"] }
+  { "file": "test-phase1.mjs", "plain": [], "mutants": ["--mutants"] },
+  { "file": "test-intake-contact.mjs", "plain": [], "mutants": ["--mutants"] }
 ]
