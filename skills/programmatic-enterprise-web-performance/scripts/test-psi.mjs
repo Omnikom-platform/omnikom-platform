@@ -138,7 +138,7 @@ async function scenarios(dir) {
     const r4 = await runPsi([site("/ok"), site("/429"), site("/after"), "--cwd", c4, "--strategy", "mobile", "--gap-ms", "50", "--dotenv", envFile]);
     const mine4 = hits.slice(h4);
     const f4 = walk(path.join(pewpOf(c4), "psi"));
-    check("429: exit 1 with the message (Google answered 429, stopped, which page)", r4.code === 1 && /429/.test(r4.se) && /stopped/i.test(r4.se) && /\/429/.test(r4.se), `exit ${r4.code} ${r4.so}${r4.se}`);
+    check("429: exit 3 (BLOCKED, like crux) with the message (Google answered 429, stopped, which page)", r4.code === 3 && /429/.test(r4.se) && /stopped/i.test(r4.se) && /\/429/.test(r4.se), `exit ${r4.code} ${r4.so}${r4.se}`);
     check("429: the page after it is never asked (2 requests, not 3)", mine4.length === 2 && !mine4.some((h) => /\/after/.test(h.q.url)), mine4.map((h) => h.q.url).join(" "));
     check("429: what was measured before it is kept in the result file", f4.length === 1 && J(f4[0]).pages.length === 1 && J(f4[0]).pages[0].performance === 94, f4.join(", "));
 
@@ -227,6 +227,7 @@ const MUTANTS = [
   { name: "key stored in the cache file (redaction gone): psi.mjs notices, deletes it and refuses", patches: [
     { file: "cache.mjs", from: "const shownUrl = url.replace(/([?&](key|api_key|apikey|token|access_token)=)[^&]+/gi, \"$1REDACTED\");", to: "const shownUrl = url;" }], expect: [/^main run: exit 0/] },
   { name: "Google's error message is printed unscrubbed", patches: [{ file: "psi.mjs", from: SCRUB_FROM, to: "" }], expect: [/^a failure message from Google/, /^every page failed/] },
+  { name: "429 exits 1, not 3", patches: [{ file: "psi.mjs", from: "process.exitCode = stop429 ? 3 : 1", to: "process.exitCode = 1" }], expect: [/^429: exit 3/] },
   { name: "429 does not stop the run", patches: [{ file: "psi.mjs", from: "if (res.status === 429) throw new Stop429(", to: "if (false) throw new Stop429(" }], expect: [/^429: the page after it is never asked/] },
   { name: "the request is not bounded", patches: [{ file: "psi.mjs", from: "{ maxAgeDays: 1, timeoutMs, variant:", to: "{ maxAgeDays: 1, timeoutMs: 1e9, variant:" }], expect: [/^a request that never gets an answer/] },
   { name: "--runs asks once whatever it is given", patches: [{ file: "psi.mjs", from: "for (let run = 1; run <= runs; run++) {", to: "for (let run = 1; run <= 1; run++) {" }], expect: [/^runs: --runs 3 asks Google three times/, /^runs: the row holds the MEDIAN/] },

@@ -1,0 +1,164 @@
+// gather-gate.mjs: the ONLY command the Gather agent may run (CLIENT-BOARD-GATHER).
+//   node gather-gate.mjs <client> <family> <step-id>
+// It trusts nothing the agent types: the client must match ^[a-z0-9-]+$ and be a folder under clients/, the family one of the contract's rows with
+// gather {live:true}, the step one of the family's fixedBy ids or the steps they depend on (up to the collecting step). It runs the step through the
+// runner (start.mjs --stage <id> --go, an argv array, no shell, output thrown away) so the runner's lock, pace, needsBrowser, dependency check
+// apply and are not written again here. It counts again with lib-board's score and prints ONE JSON line {family, step, exit, have, floor, state, reason?}.
+// Exit 2 = refused before any spawn. It never retries and has no cooldown. Step output never reaches its stdout, the log or the state (a key can be in it).
+import fs from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { isMain } from "./lib-main.mjs";
+import { readClient } from "./board.mjs";
+import { readJson } from "./lib-board.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const MAX_CALLS = 30;
+// the only reasons a state or a tile may carry (a fixed list: nothing a step printed)
+export const REASONS = { exit3: "step blocked (exit 3)", blockedRows: "a source answered blocked", cap: "cap", runFirst: "run the audit first", port: "work browser not open | unblocks: node direct-browser.mjs open", belowFloor: "ended below the floor", noResult: "ended without a result", needsStep: "a step it depends on is not done", needsPerson: "needs a person: " };
+const FIELDS = ["family", "step", "exit", "have", "floor", "state", "reason"];
+const pick = (o) => Object.fromEntries(FIELDS.filter((k) => o && k in o).map((k) => [k, o[k]]));
+
+export function closureOf(pipeline, ids) {
+  const by = new Map((pipeline?.steps ?? []).map((s) => [s.id, s])), out = new Set();
+  const walk = (id) => { const s = by.get(id); if (!s || out.has(id)) return; out.add(id); if (/capture-collect\.mjs$/.test(String(s.script))) return; for (const d of s.dependsOn ?? []) walk(d); };
+  for (const id of ids ?? []) walk(id);
+  return out;
+}
+export function gatherFiles(skillDir, client) { const dir = path.join(skillDir, "site-checks", "_gather"); return { dir, state: path.join(dir, client + ".json"), log: path.join(dir, client + ".jsonl") }; }
+const logLines = (f) => { try { return fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => { try { return pick(JSON.parse(l)); } catch { return null; } }).filter(Boolean); } catch { return []; } };
+export function readStatus(skillDir, client) {
+  const f = gatherFiles(skillDir, client), st = readJson(f.state) ?? { status: "idle" }, log = logLines(f.log);
+  return { status: st.status, family: st.family ?? null, reason: st.reason ?? null, startedAt: st.startedAt ?? null, endedAt: st.endedAt ?? null, turns: st.turns ?? 0, costUsd: st.costUsd ?? 0, calls: log.length, log: log.slice(-5) };
+}
+
+// a path of a contract row or a step output: {pewp}/ already cut; "*" matches inside one name; a folder is walked (200 files at most)
+function expand(pewp, spec) {
+  let paths = [pewp];
+  for (const seg of String(spec).split("/").filter(Boolean)) {
+    const next = [];
+    for (const p of paths) {
+      if (seg.includes("*")) { const re = new RegExp("^" + seg.replace(/[.+^$(){}|[\]\\]/g, "\\$&").replace(/\*/g, "[^/]*") + "$"); let l = []; try { l = fs.readdirSync(p); } catch { /* none */ } for (const n of l) if (re.test(n)) next.push(path.join(p, n)); } else next.push(path.join(p, seg));
+    }
+    paths = next;
+  }
+  return paths;
+}
+const jsonFiles = (p, n = { c: 0 }) => { let st; try { st = fs.statSync(p); } catch { return []; } if (st.isFile()) return /\.json$/.test(p) ? [p] : []; if (!st.isDirectory() || n.c > 200) return []; return fs.readdirSync(p).flatMap((x) => { n.c++; return jsonFiles(path.join(p, x), n); }); };
+const blockedIn = (v) => (v && typeof v === "object" ? (v.blocked || v.status === "blocked" ? 1 : 0) + Object.values(v).reduce((a, x) => a + blockedIn(x), 0) : 0);
+export const blockedCount = (pewp, specs) => specs.flatMap((s) => expand(pewp, s)).flatMap((p) => jsonFiles(p)).reduce((a, f) => a + blockedIn(readJson(f)), 0);
+
+async function defaultPortOf() {
+  try { const d = Number(await (await import("./direct-browser.mjs")).directPort()) || null; if (d) return d; } catch { /* none */ }
+  try { return Number(await (await import("./clean-browser.mjs")).cleanPort()) || null; } catch { return null; }
+}
+
+// the strict shape of a call, with no folder looked at: a plain slug for each part, a family of the contract with gather live, a step of its closure.
+// runGate and the Bash hook both use it, so there is one place for the rule.
+export function checkShape({ client, family, step }, { skillDir = path.resolve(here, "..") } = {}) {
+  const slug = (x) => typeof x === "string" && /^[a-z0-9-]+$/.test(x);
+  if (!slug(client)) return { error: "the client is not a plain slug" };
+  if (!slug(family) || !slug(step)) return { error: "the family or the step is not a plain slug" };
+  const contract = readJson(path.join(skillDir, "client-board-contract.json")) ?? readJson(path.join(here, "client-board-contract.json"));
+  const row = (contract?.rows ?? []).find((r) => r.id === family);
+  if (!row) return { error: "not a family of the contract" };
+  if (row.gather?.live !== true) return { error: "gather is disabled for this family: " + String(row.gather?.reason ?? "no reason") };
+  const pipeline = readJson(path.join(skillDir, "pipeline.json")) ?? readJson(path.join(here, "..", "pipeline.json"));
+  if (!closureOf(pipeline, row.fixedBy).has(step)) return { error: "the step is not in this family's closure" };
+  return { row, pipeline, contract };
+}
+
+// The dependency pre-check: a structured read of <pewp>/state.json (stages[name].doneAt) and pipeline.json (dependsOn, needsPerson); never output matching.
+// null = every dependency of the step is done. {need: id} = a missing dependency inside the closure the agent may call next (the deepest one: its own
+// dependencies are done). {person: id} = a missing one that needs a person. {outside: id} = a missing one outside the family's closure.
+export function pendingDeps(pipeline, row, step, state) {
+  const by = new Map((pipeline?.steps ?? []).map((s) => [s.id, s])), inside = closureOf(pipeline, row.fixedBy), done = (id) => Boolean(state?.stages?.[id]?.doneAt), seen = new Set();
+  const visit = (id) => {
+    for (const d of by.get(id)?.dependsOn ?? []) {
+      if (done(d) || seen.has(d)) continue; seen.add(d);
+      if (!inside.has(d)) return { outside: d };
+      if (by.get(d)?.needsPerson === true) return { person: d };
+      const deeper = visit(d); if (deeper) return deeper;
+      return { need: d };
+    }
+    return null;
+  };
+  return visit(step);
+}
+
+export async function runGate({ client, family, step, skillDir = path.resolve(here, ".."), clientsDir = path.resolve(skillDir, "..", "..", "clients"), spawnFn = spawn, startScript = path.join(here, "start.mjs"), portOf = defaultPortOf }) {
+  const refuse = (error) => ({ code: 2, error, line: null });
+  if (typeof client !== "string" || !/^[a-z0-9-]+$/.test(client)) return refuse("the client is not a plain slug");
+  if (!fs.existsSync(path.join(clientsDir, client)) || !fs.statSync(path.join(clientsDir, client)).isDirectory()) return refuse("no such client folder");
+  const shape = checkShape({ client, family, step }, { skillDir });
+  if (shape.error) return refuse(shape.error);
+  const { row, pipeline, contract } = shape;
+  const sc = path.join(skillDir, "site-checks");
+  let hosts = []; try { hosts = fs.readdirSync(sc, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("_") && fs.existsSync(path.join(sc, d.name, ".pewp"))).map((d) => d.name); } catch { /* none */ }
+  const host = hosts.find((h) => readClient({ skillDir, clientsDir, host: h, contract }).folder === client);
+  if (!host) return refuse("no audited site for this client");
+  const pewp = path.join(sc, host, ".pewp"), files = gatherFiles(skillDir, client);
+  const count = () => readClient({ skillDir, clientsDir, host, contract }).cov.rows.find((r) => r.id === family);
+  const emit = (r, exit, state, reason, nextStep) => {
+    const lo = r?.score?.lowest, per = lo?.per === "service";
+    const line = { family, step: nextStep ?? step, exit, have: lo ? (per ? lo.atFloor : lo.have) : null, floor: lo ? (per ? lo.services : lo.floor) : null, state, ...(reason ? { reason } : {}) };
+    fs.mkdirSync(files.dir, { recursive: true }); fs.appendFileSync(files.log, JSON.stringify(pick(line)) + "\n");
+    return { code: 0, line: pick(line) };
+  };
+  const was = count();
+  if (logLines(files.log).length >= MAX_CALLS) return emit(was, null, "BLOCKED", REASONS.cap);
+  if (!readJson(path.join(pewp, "seo-run.json"))) return emit(was, null, "BLOCKED", REASONS.runFirst);
+  const state = readJson(path.join(pewp, "state.json")), pend = state ? pendingDeps(pipeline, row, step, state) : { outside: "state.json" };
+  if (pend?.outside) return emit(was, null, "BLOCKED", REASONS.runFirst);
+  if (pend?.person) return emit(was, null, "BLOCKED", REASONS.needsPerson + pend.person);
+  if (pend?.need) return emit(was, null, "NEEDS", REASONS.needsStep, pend.need);
+  if (family === "ai" && step === "ai-ask" && !(await portOf())) return emit(was, null, "BLOCKED", REASONS.port);
+  const outs = (pipeline.steps.find((s) => s.id === step)?.outputs ?? []).map((o) => String(o).replace("{pewp}/", "")).filter((o) => !o.includes("{"));
+  const specs = [...(row.files ?? []), ...outs], blockedBefore = blockedCount(pewp, specs);
+  const exit = await new Promise((res) => {
+    const c = spawnFn(process.execPath, [startScript, "audit-live", "https://" + host + "/", "--stage", step, "--go", "--client", client], { shell: false, stdio: ["ignore", "ignore", "ignore"], windowsHide: true });
+    c.on("error", () => res(1)); c.on("close", (code) => res(code ?? 1));
+  });
+  const now = count();
+  if (exit === 3) return emit(now, exit, "BLOCKED", REASONS.exit3);
+  if (blockedCount(pewp, specs) > blockedBefore) return emit(now, exit, "BLOCKED", REASONS.blockedRows);
+  return emit(now, exit, now?.state === "OK" ? "AT FLOOR" : "GAP");
+}
+
+// The hook of the agent's launch (--settings): the allow-list alone let read-only commands through (git status, cat), so every Bash call is judged here
+// first. FAIL-CLOSED: every path that is not "one exact gate call" is a DENY (exit 2), and so is a crash: the hook command ends in "|| exit 2".
+// Allowed is only one Bash command that is exactly: node "<this gate>" <slug> <family> <step>, one argv, nothing else on the line (no ; && || | backtick
+// $( > < & or newline can match the slug pattern), with a family of the contract that is live and a step of its closure.
+export const GATE_PATH = fileURLToPath(import.meta.url).replace(/\\/g, "/");
+export function pretoolDecision(input, gatePath = GATE_PATH, o = {}) {
+  const deny = (why) => ({ allow: false, reason: why });
+  try {
+    if (!input || typeof input !== "object" || input.tool_name !== "Bash") return deny("only the gather gate may run");
+    const cmd = input.tool_input?.command;
+    if (typeof cmd !== "string") return deny("only the gather gate may run");
+    const esc = gatePath.replace(/[.*+?^$()|[\]{}\\]/g, "\\$&");
+    const m = cmd.match(new RegExp('^node "' + esc + '" ([a-z0-9-]+) ([a-z0-9-]+) ([a-z0-9-]+)$'));
+    if (!m) return deny("only the gather gate may run");
+    const shape = checkShape({ client: m[1], family: m[2], step: m[3] }, o);
+    return shape.error ? deny(shape.error) : { allow: true };
+  } catch { return deny("the hook could not judge the call"); }
+}
+
+if (isMain(import.meta.url) && process.argv[2] === "--pretool") {
+  process.on("uncaughtException", () => process.exit(2));
+  let raw = ""; process.stdin.on("data", (d) => (raw += d)); process.stdin.on("error", () => process.exit(2));
+  process.stdin.on("end", () => {
+    let i = null; try { i = JSON.parse(raw); } catch { /* denied below */ }
+    const d = pretoolDecision(i);
+    if (!d.allow) { console.error(d.reason); process.exit(2); }
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow" } })); process.exit(0);
+  });
+} else if (isMain(import.meta.url)) {
+  const [client, family, step, ...rest] = process.argv.slice(2);
+  if (!client || !family || !step || rest.length) { console.error("usage: node gather-gate.mjs <client> <family> <step-id>"); process.exit(2); }
+  const r = await runGate({ client, family, step });
+  if (r.code === 2) { console.error("refused: " + r.error); process.exit(2); }
+  console.log(JSON.stringify(r.line));
+  process.exit(0);
+}

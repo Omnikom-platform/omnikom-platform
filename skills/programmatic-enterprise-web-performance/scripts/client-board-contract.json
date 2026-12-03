@@ -44,7 +44,11 @@
      "floor": "thresholds.perService",
      "per": "service"
     }
-   ]
+   ],
+   "gather": {
+    "live": false,
+    "reason": "needs capture-collect for one family (OMNIFRAME)"
+   }
   },
   {
    "n": 2,
@@ -75,7 +79,11 @@
      "floor": "thresholds.perService",
      "per": "service"
     }
-   ]
+   ],
+   "gather": {
+    "live": false,
+    "reason": "Google waits for S5G"
+   }
   },
   {
    "n": 3,
@@ -96,7 +104,11 @@
      "label": "localized results pages",
      "floor": "of"
     }
-   ]
+   ],
+   "gather": {
+    "live": false,
+    "reason": "Google waits for S5G"
+   }
   },
   {
    "n": 4,
@@ -124,7 +136,10 @@
      "label": "a Bing site: count",
      "floor": 1
     }
-   ]
+   ],
+   "gather": {
+    "live": true
+   }
   },
   {
    "n": 5,
@@ -161,7 +176,10 @@
      "label": "local pack read",
      "floor": 1
     }
-   ]
+   ],
+   "gather": {
+    "live": true
+   }
   },
   {
    "n": 6,
@@ -187,7 +205,11 @@
      "label": "named competitors",
      "floor": "thresholds.atLeast"
     }
-   ]
+   ],
+   "gather": {
+    "live": false,
+    "reason": "needs the research chain"
+   }
   },
   {
    "n": 7,
@@ -218,7 +240,10 @@
      "label": "the client rated on both",
      "floor": 1
     }
-   ]
+   ],
+   "gather": {
+    "live": true
+   }
   },
   {
    "n": 8,
@@ -249,7 +274,10 @@
      "label": "replies counted",
      "floor": 1
     }
-   ]
+   ],
+   "gather": {
+    "live": true
+   }
   },
   {
    "n": 9,
@@ -278,7 +306,11 @@
      "label": "the client read in both libraries",
      "floor": 1
     }
-   ]
+   ],
+   "gather": {
+    "live": false,
+    "reason": "needs capture-collect for one family (OMNIFRAME)"
+   }
   },
   {
    "n": 10,
@@ -309,7 +341,11 @@
      "label": "services checked for an indexed page",
      "floor": "of"
     }
-   ]
+   ],
+   "gather": {
+    "live": false,
+    "reason": "needs capture-collect for one family (OMNIFRAME)"
+   }
   },
   {
    "n": 11,
@@ -335,7 +371,11 @@
      "label": "at least one profile read",
      "floor": 1
     }
-   ]
+   ],
+   "gather": {
+    "live": false,
+    "reason": "needs capture-collect for one family (OMNIFRAME)"
+   }
   },
   {
    "n": 12,
@@ -368,7 +408,10 @@
      "label": "CrUX read",
      "floor": 1
     }
-   ]
+   ],
+   "gather": {
+    "live": true
+   }
   },
   {
    "n": 13,
@@ -392,7 +435,11 @@
      "label": "domains found in the link data",
      "floor": "of"
     }
-   ]
+   ],
+   "gather": {
+    "live": false,
+    "reason": "needs the research chain"
+   }
   },
   {
    "n": 14,
@@ -419,7 +466,11 @@
      "floor": "thresholds.atLeast",
      "per": "service"
     }
-   ]
+   ],
+   "gather": {
+    "live": false,
+    "reason": "verify has no script"
+   }
   }
  ]
 }
