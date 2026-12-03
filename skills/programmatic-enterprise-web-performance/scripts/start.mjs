@@ -383,6 +383,7 @@ async function runManifestLoop() {
     if (refused.length) {
       for (const a of refused) console.log(`ADOPT REFUSED ${a.id}: ${a.reason}`);
       console.log(`BLOCKED: cannot adopt ${refused.map((a) => a.id).join(", ")}: ${refused[0].reason} | unblocks: run the step instead (drop it from --adopt), or restore the older input, or fix its evidence`);
+      setRun("adopt-refused", refused[0].id, refused[0].reason);
       return 3;
     }
     for (const id of idList(val("--adopt"))) if (statusOf(byName.get(id)).status !== "done") tryAdopt(byName.get(id));
@@ -433,7 +434,7 @@ async function runManifestLoop() {
     if (v.outcome === "skipped") { markDone(s, {}, { skipped: String(v.message).slice(0, 300) }); console.log(`${s.name}: SKIPPED: ${v.message}`); res.set(s.name, "skipped"); continue; }
     if (v.outcome === "blocked") { persist((x) => { x.stages[s.name] = { blocked: String(v.message).slice(0, 300), at: new Date().toISOString() }; }); console.log(`${s.name}: BLOCKED: ${v.message}`); blockedNotes.push(`${s.name}: ${v.message}`); res.set(s.name, "blocked"); continue; }
     if (v.outcome === "partial") { persist((x) => { x.stages[s.name] = { partial: String(v.message).slice(0, 300), at: new Date().toISOString() }; }); console.log(`${s.name}: PARTIAL: ${v.message} (what was read is kept; run again to continue)`); blockedNotes.push(`${s.name}: partial, ${v.message}`); res.set(s.name, "partial"); continue; }
-    if (v.outcome === "needs-input") { setRun("needs-input", s.name, ""); console.log(v.message); return 3; }
+    if (v.outcome === "needs-input") { setRun("needs-input", s.name, v.message); console.log(v.message); return 3; }
     persist((x) => { x.stages[s.name] = { failed: String(v.message).slice(0, 300), at: new Date().toISOString() }; }); setRun("failed", s.name, v.message); console.log(`FAILED stage=${s.name}: ${v.message}`); return 1;
   }
   const after2 = SEQ.map((x) => ({ s: x, ...statusOf(x) }));
@@ -903,7 +904,7 @@ for (const s of targetsToRun) {
   if (v.outcome === "done") { markDone(s); if (v.message) console.log(`${s.name}: done. ${v.message}`); else console.log(`${s.name}: done`); continue; }
   if (v.outcome === "blocked" && s.optional) { persist((x) => { x.stages[s.name] = { blocked: String(v.message).slice(0, 300), at: new Date().toISOString() }; }); console.log(`${s.name}: skipped, BLOCKED (optional): ${v.message}`); continue; }
   if (v.outcome === "partial") { persist((x) => { x.stages[s.name] = { partial: String(v.message).slice(0, 300), at: new Date().toISOString() }; }); console.log(`${s.name}: PARTIAL: ${v.message} (what was read is kept; run again to continue)`); continue; }
-  if (v.outcome === "needs-input") { setRun("needs-input", s.name, ""); console.log(v.message); stoppedFor = 3; break; }
+  if (v.outcome === "needs-input") { setRun("needs-input", s.name, v.message); console.log(v.message); stoppedFor = 3; break; }
   if (v.outcome === "approval") { setRun("needs-approval", s.name, ""); console.log(v.message); stoppedFor = 3; break; }
   if (v.outcome === "blocked") { setRun("blocked", s.name, v.message); console.log(`BLOCKED stage=${s.name}: ${v.message}`); stoppedFor = 4; break; }
   setRun("failed", s.name, v.message); console.log(`FAILED stage=${s.name}: ${v.message}`); stoppedFor = 1; break;

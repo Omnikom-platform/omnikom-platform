@@ -212,6 +212,8 @@ async function runScenariosInner(sdir, only, results) {
     A.at("business.json", "{}", 3 * H); A.at("research/seeds.json", "", H);
     r = A.go(["--adopt", "seeds"]);
     check("AD: empty evidence refuses the adoption (exit 3), says the file is empty and names it, and starts nothing", r.code === 3 && /empty/.test(r.out) && /seeds\.json/.test(r.out) && A.W.calls().length === 0, `${r.code} ${A.W.calls().length} ${r.out.slice(-400)}`);
+    const sa = A.state()?.start;
+    check("AD: S-A an adopt refusal leaves start.status 'adopt-refused', its stage and its reason in state.json", sa?.status === "adopt-refused" && sa.stage === "seeds" && /empty/.test(sa.message ?? "") && /seeds\.json/.test(sa.message ?? ""), JSON.stringify(sa));
     A.W.cleanup();
     // 4. a waiting step (an owner capture) is adopted the same way
     A = world();
@@ -435,6 +437,8 @@ async function runScenariosInner(sdir, only, results) {
     W9.start("audit-live", [URL1], ["--go", "--stage", "doctor", ...P9]); W9.clear();
     r = W9.start("audit-live", [URL1], ["--go", "--stage", "intake", ...P9]);
     check("A: a step that exits 3 with a NEEDS-INPUT line (intake) asks the owner: the question list as pickable options, exit 3, state needs-input, and it is not reported as BLOCKED", r.code === 3 && /NEEDS-INPUT stage=intake: 1 question\(s\)\. Ask ALL of them/.test(r.out) && /real estate agent \[recommended\]/.test(r.out) && !/BLOCKED stage=intake|intake: BLOCKED/.test(r.out) && rj(path.join(W9.cwd, "site-checks", "fixture.test", ".pewp", "state.json")).start.status === "needs-input", `${r.code} ${r.out.slice(-500)}`);
+    const sb = rj(path.join(W9.cwd, "site-checks", "fixture.test", ".pewp", "state.json")).start;
+    check("A: S-B a needs-input verdict leaves its own message in state.json start.message", sb?.status === "needs-input" && sb.stage === "intake" && /NEEDS-INPUT stage=intake: 1 question/.test(sb.message ?? ""), JSON.stringify(sb));
     w(path.join(W9.cwd, "site-checks", "fixture.test", ".pewp", "intake-answers.json"), JSON.stringify({ industry: "real estate agent" }));
     W9.clear(); r = W9.start("audit-live", [URL1], ["--go", "--stage", "intake", ...P9]);
     check("A: with the answers written intake completes and the step is done", r.code === 0 && fs.existsSync(path.join(W9.cwd, "site-checks", "fixture.test", ".pewp", "business.json")) && /intake: done/.test(r.out), `${r.code} ${r.out.slice(-300)}`);
@@ -468,6 +472,8 @@ async function runScenariosInner(sdir, only, results) {
     let r = W.start("build", [dir], ["--go", "--brief", "none.txt"]);
     check("B: build mode: intake with open questions stops with the question list as pickable options, exit 3", r.code === 3 && /NEEDS-INPUT stage=intake: 1 question\(s\)\. Ask ALL of them/.test(r.out) && /real estate agent \[recommended\]/.test(r.out) && /QUESTIONS-JSON/.test(r.out), `${r.code} ${r.out.slice(-500)}`);
     check("B: nothing after intake ran", names(W.calls()).join() === "doctor,intake", names(W.calls()).join());
+    const sc = rj(path.join(pewp, "state.json")).start;
+    check("B: S-C a legacy-loop needs-input verdict leaves its own message in state.json start.message", sc?.status === "needs-input" && sc.stage === "intake" && /NEEDS-INPUT stage=intake: 1 question/.test(sc.message ?? ""), JSON.stringify(sc));
     w(path.join(pewp, "intake-answers.json"), JSON.stringify({ industry: "real estate agent" }));
     W.control("research.mjs.noout"); r = W.start("build", [dir], ["--go", "--stage", "research", "--research-args", "--service sell --yes"]); W.uncontrol("research.mjs.noout");
     check("B: a script that exits 0 but did not write its outputs is FAILED (exit 1)", r.code === 1 && /FAILED stage=research: the script exited 0 but did not write/.test(r.out), `${r.code} ${r.out.slice(-300)}`);
@@ -840,6 +846,9 @@ const MUTANTS = [
   { name: "a stage recorded partial is adopted on the next run", file: "start.mjs", from: "  const pr = lastRunRefusal(s); if (pr) return pr;", to: "", sc: "A", expect: [/^A: a stage recorded partial is not adopted/] },
   { name: "an explicit --adopt of a partial stage is not refused", file: "start.mjs", from: "const a = lastRunRefusal(s) || adoptStep(", to: "const a = adoptStep(", sc: "A", expect: [/^A: an explicit --adopt of a stage recorded partial is refused/] },
   { name: "a stage recorded blocked or failed is adopted", file: "start.mjs", from: 'const k = ["partial", "blocked", "failed"].find(', to: 'const k = ["partial"].find(', sc: "A", expect: [/^A: an explicit --adopt of a stage recorded blocked/, /^A: a stage recorded blocked is not adopted/, /^A: an explicit --adopt of a stage recorded failed/, /^A: a stage recorded failed is not adopted/] },
+  { name: "an adopt refusal leaves no reason in state.json", file: "start.mjs", from: "      setRun(\"adopt-refused\", refused[0].id, refused[0].reason);\n", to: "", sc: "AD", expect: [/^AD: S-A/] },
+  { name: "a needs-input verdict leaves no message in state.json", file: "start.mjs", from: "setRun(\"needs-input\", s.name, v.message); console.log(v.message); return 3; }", to: "setRun(\"needs-input\", s.name, \"\"); console.log(v.message); return 3; }", sc: "A", expect: [/^A: S-B/] },
+  { name: "a legacy-loop needs-input verdict leaves no message", file: "start.mjs", from: "setRun(\"needs-input\", s.name, v.message); console.log(v.message); stoppedFor = 3; break; }", to: "setRun(\"needs-input\", s.name, \"\"); console.log(v.message); stoppedFor = 3; break; }", sc: "B", expect: [/^B: S-C/] },
   { name: "a FAILED stage leaves no record", file: "start.mjs", from: "persist((x) => { x.stages[s.name] = { failed: String(v.message).slice(0, 300), at: new Date().toISOString() }; }); ", to: "", sc: "A", expect: [/^A: an explicit --adopt of a stage recorded failed/, /^A: a stage recorded failed is not adopted/] },
 ];
 

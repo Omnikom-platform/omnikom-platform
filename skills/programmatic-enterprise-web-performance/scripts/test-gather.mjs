@@ -35,7 +35,7 @@ function world(tmp, name, edit, opt = {}) {
   fs.mkdirSync(path.join(clients, "fixture-one"), { recursive: true }); fs.writeFileSync(path.join(clients, "fixture-one", "profile.md"), "# Fixture Co One\n");
   const pjw = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")); if (opt.pipeline) opt.pipeline(pjw); W(path.join(root, "pipeline.json"), pjw);
   // the runner's own state: every step done, except the ones a case names (the gate reads it before it spawns anything)
-  W(path.join(pewp, "state.json"), { stages: Object.fromEntries(pjw.steps.filter((s) => !(opt.undone ?? []).includes(s.id)).map((s) => [s.id, { doneAt: "2026-12-01T00:00:00.000Z" }])) });
+  W(path.join(pewp, "state.json"), { start: { mode: "audit-live", targets: ["https://www.fixture-one.example/"] }, stages: Object.fromEntries(pjw.steps.filter((s) => !(opt.undone ?? []).includes(s.id)).map((s) => [s.id, { doneAt: "2026-12-01T00:00:00.000Z" }])) });
   const contract = JSON.parse(fs.readFileSync(path.join(scriptsDir, "client-board-contract.json"), "utf8")); if (edit) edit(contract);
   W(path.join(root, "client-board-contract.json"), contract);
   W(path.join(pewp, "seo-run.json"), { steps: [{ id: "doctor", state: "RUN" }] });
@@ -98,7 +98,36 @@ async function scenarios(dir) {
     const wb = world(tmp, "wb"); process.env.FAKE_CFG = wb.cfg;
     const runb = (o) => gate.runGate({ client: wb.client, family: "speed", step: "psi", skillDir: wb.root, clientsDir: wb.clients, startScript: wb.fake, portOf: async () => 1, ...o });
     wb.set({ exit: 3 }); const b1 = await runb(); const n1 = wb.calls().length;
-    check("5a: a step's exit 3 ends BLOCKED, with a reason from the fixed list, one spawn, no retry", b1.line?.state === "BLOCKED" && b1.line?.exit === 3 && Object.values(gate.REASONS).includes(b1.line.reason) && n1 === 1, JSON.stringify([b1.line, n1]));
+    // 5a1-5a9: after an exit 3 the gate reads the runner's own reason from state.json start.{status,stage,message} (a fake runner writes it, then exits 3)
+    const bs = (x, start, extra = {}) => { const sf = path.join(x.pewp, "state.json"), cur = JSON.parse(fs.readFileSync(sf, "utf8")); x.set({ exit: 3, writes: [{ file: "state.json", json: { ...cur, ...extra, start: { ...cur.start, ...start } } }] }); };
+    const rb3 = async (start, o = {}) => { fs.rmSync(wb.log, { force: true }); bs(wb, start); const r = await runb(o); return r; };
+    const lineOk = (r, state, re) => r.line?.state === state && r.line?.exit === 3 && re.test(r.line?.reason ?? "");
+    const x1 = await rb3({ status: "adopt-refused", stage: "psi", message: "cannot adopt psi: input newer" });
+    check("5a1: an adopt refusal gives BLOCKED 'runner refused to adopt: <stage>: <message>', one spawn, no retry", lineOk(x1, "BLOCKED", /^runner refused to adopt: psi: cannot adopt psi: input newer$/) && wb.calls().length === 1, JSON.stringify([x1.line, wb.calls().length]));
+    const x2 = await rb3({ status: "waiting-for-dependency", stage: "psi", message: "doctor" }), x2b = await rb3({ status: "waiting-for-dependency", stage: "psi", message: "not-a-step" });
+    check("5a2: waiting-for-dependency gives NEEDS <dep> inside the closure, and BLOCKED 'run the audit first' for one outside it", x2.line?.state === "NEEDS" && x2.line?.step === "doctor" && x2.line?.reason === gate.REASONS.needsStep && x2b.line?.state === "BLOCKED" && x2b.line?.reason === gate.REASONS.runFirst, JSON.stringify([x2.line, x2b.line]));
+    const x3 = await rb3({ status: "needs-approval", stage: "psi", message: "plan-ok" }), x3b = await rb3({ status: "needs-approval", stage: "psi", message: "plan-ok | unblocks: the owner records --ack plan-ok" });
+    check("5a3: plan-ok gives BLOCKED 'needs a person: plan-ok', and the unblock text only when the message carries 'unblocks:'", lineOk(x3, "BLOCKED", /^needs a person: plan-ok$/) && lineOk(x3b, "BLOCKED", /^needs a person: plan-ok \| unblocks: the owner records --ack plan-ok$/), JSON.stringify([x3.line, x3b.line]));
+    const x4 = await rb3({ status: "needs-input", stage: "psi", message: "the placeholder {client} has no value" });
+    check("5a4: needs-input (the command threw) gives BLOCKED 'needs input: <stage>: <message>'", lineOk(x4, "BLOCKED", /^needs input: psi: the placeholder \{client\} has no value$/), JSON.stringify(x4.line));
+    const x5 = await rb3({ status: "needs-input", stage: "intake", message: "NEEDS-INPUT stage=intake: 1 question(s)" });
+    check("5a5: needs-input (the verdict) gives the same, with the verdict's own message", lineOk(x5, "BLOCKED", /^needs input: intake: NEEDS-INPUT stage=intake: 1 question\(s\)$/), JSON.stringify(x5.line));
+    const x6 = await rb3({ status: "needs-approval", stage: "capture-x", message: "capture-x, capture-y" }), x6b = await rb3({ status: "waiting-for-browser", stage: "capture-x", message: "capture-x" }), x6c = await rb3({ status: "waiting-for-agent", stage: "checker", message: "checker" });
+    check("5a6: an evidence wait names its stage: needs a person, work browser not open, waiting for an agent step", lineOk(x6, "BLOCKED", /^needs a person: capture-x$/) && lineOk(x6b, "BLOCKED", /^work browser not open: capture-x$/) && lineOk(x6c, "BLOCKED", /^waiting for an agent step: checker$/), JSON.stringify([x6.line, x6b.line, x6c.line]));
+    const x7 = await rb3({ status: "", stage: "psi", message: "" }), x7b = await rb3({ status: "running", stage: "psi", message: "" });
+    fs.rmSync(wb.log, { force: true }); wb.set({ exit: 3 }); const x7c = await runb();
+    check("5a7: exit 3 with an empty status, a status that is no stop, or no new start block gives BLOCKED 'runner exit 3, state.json had no reason: <stage>', never a bare 'step blocked'", [x7, x7b, x7c].every((r) => lineOk(r, "BLOCKED", /^runner exit 3, state\.json had no reason: psi$/)) && !/step blocked/.test(JSON.stringify([x7, x7b, x7c])), JSON.stringify([x7.line, x7b.line, x7c.line]));
+    const x8 = await rb3({ status: "needs-input", stage: "psi", message: "see https://x/?key=" + SECRET + " " + "ab ".repeat(300) }), logText8 = fs.readFileSync(gate.gatherFiles(wb.root, wb.client).log, "utf8"), prefix8 = "needs input: psi: ";
+    check("5a8: a secret inside start.message never reaches the tile, the status or the log, and the message is cut at 400 characters", x8.line?.state === "BLOCKED" && !JSON.stringify(x8).includes(SECRET) && !logText8.includes(SECRET) && !JSON.stringify(gate.readStatus(wb.root, wb.client)).includes(SECRET) && x8.line.reason.startsWith(prefix8) && x8.line.reason.length === prefix8.length + 400, JSON.stringify([x8.line?.reason?.length, x8.line?.reason?.slice(0, 120)]));
+    const h8 = ['{"password":"' + SECRET + '"}', '{"apiKey": "' + SECRET + '"}', "Authorization: Bearer " + SECRET, "Bearer " + SECRET, "token: " + SECRET, "key=" + SECRET].map((m) => gate.hide(m));
+    check("5a8b: hide() also hides a JSON-quoted key value and a Bearer token, not only key=value", h8.every((m) => !m.includes(SECRET)) && gate.hide("the sources need one more day") === "the sources need one more day", JSON.stringify(h8));
+    const wt = world(tmp, "wt"); process.env.FAKE_CFG = wt.cfg;
+    const stT = JSON.parse(fs.readFileSync(path.join(wt.pewp, "state.json"), "utf8")); stT.start = { mode: "migrate", targets: ["https://www.fixture-one.example/deep", "https://other.example/"] }; W(path.join(wt.pewp, "state.json"), stT);
+    await gate.runGate({ client: wt.client, family: "speed", step: "psi", skillDir: wt.root, clientsDir: wt.clients, startScript: wt.fake, portOf: async () => 1 });
+    const sentT = wt.calls()[0] ?? [], wno = world(tmp, "wno"); process.env.FAKE_CFG = wno.cfg; fs.rmSync(path.join(wno.pewp, "state.json"));
+    const rno = await gate.runGate({ client: wno.client, family: "speed", step: "psi", skillDir: wno.root, clientsDir: wno.clients, startScript: wno.fake, portOf: async () => 1 });
+    check("5a9: the spawn carries the run's own mode and first target (a www target stays www), never https://<host>/; no state.json gives BLOCKED 'run the audit first'", sentT[0] === "migrate" && sentT[1] === "https://www.fixture-one.example/deep" && rno.line?.state === "BLOCKED" && rno.line?.reason === "run the audit first" && wno.calls().length === 0, JSON.stringify([sentT, rno.line]));
+    process.env.FAKE_CFG = wb.cfg;
     wb.set({ exit: 0, writes: [{ file: "psi/2026-12-02.json", json: { pages: [], blocked: "robot check" } }] }); const b3 = await runb();
     check("5c: a NEW blocked row in the family's files ends BLOCKED (the collector never exits blocked)", b3.line?.state === "BLOCKED" && b3.line?.reason === gate.REASONS.blockedRows, JSON.stringify(b3.line));
     const wa = world(tmp, "wa"); process.env.FAKE_CFG = wa.cfg; let asked = 0;
@@ -238,7 +267,13 @@ const MUTANTS = [
   one("the step runs through a shell", "gather-gate.mjs", 'shell: false, stdio: ["ignore", "ignore", "ignore"]', 'shell: true, stdio: ["ignore", "ignore", "ignore"]', /^3e:/, /^4a:/),
   one("the step's output is inherited (reaches the agent)", "gather-gate.mjs", '"ignore", "ignore", "ignore"', '"ignore", "inherit", "inherit"', /^4a:/, /^7a:/),
   one("the count is not read again after the step", "gather-gate.mjs", "const now = count();", "const now = was;", /^4c:/),
-  one("exit 3 is not BLOCKED", "gather-gate.mjs", 'if (exit === 3) return emit(now, exit, "BLOCKED", REASONS.exit3);', 'if (false) return emit(now, exit, "BLOCKED", REASONS.exit3);', /^5a:/),
+  one("the runner's reason is not read: exit 3 gives the bare text", "gather-gate.mjs", "const x = exit3Reason(readJson(path.join(pewp, \"state.json\"))?.start, step, pipeline, row);", "const x = { state: \"BLOCKED\", reason: \"step blocked (exit 3)\" };", /^5a1:/, /^5a2:/, /^5a3:/, /^5a4:/, /^5a5:/, /^5a6:/, /^5a7:/),
+  one("the runner's message is not filtered", "gather-gate.mjs", "msg = hide(start?.message)", "msg = String(start?.message ?? \"\")", /^5a8:/),
+  one("a Bearer token in the runner's message is not hidden", "gather-gate.mjs", '.replace(/\\b(?:bearer|basic)\\s+\\S+/gi, "[hidden]")', "", /^5a8b:/),
+  one("a JSON-quoted key value in the runner's message is not hidden", "gather-gate.mjs", '["\']?\\s*[=:]\\s*["\']?[^\\s"\',;}]+["\']?/gi', '\\s*[=:]\\s*\\S+/gi', /^5a8b:/),
+  one("the runner's message is not cut at 400", "gather-gate.mjs", ".slice(0, CAP_MSG);\nexport function exit3Reason", ";\nexport function exit3Reason", /^5a8:/),
+  one("an unblock text is invented", "gather-gate.mjs", "(u ? \" | unblocks: \" + u[1] : \"\")", "\" | unblocks: invented\"", /^5a3:/),
+  one("the host target comes back", "gather-gate.mjs", "String(own.mode), String(own.targets[0]),", "\"audit-live\", \"https://\" + host + \"/\",", /^5a9:/),
   one("new blocked rows are not read", "gather-gate.mjs", "if (blockedCount(pewp, specs) > blockedBefore) return", "if (false) return", /^5c:/),
   one("ai-ask runs with no browser port check", "gather-gate.mjs", 'if (family === "ai" && step === "ai-ask" && !(await portOf()))', "if (false)", /^5d:/),
   one("a client with no run is started", "gather-gate.mjs", 'if (!readJson(path.join(pewp, "seo-run.json"))) return emit(', "if (false) return emit(", /^5g:/),
