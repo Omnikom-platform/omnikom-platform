@@ -1,0 +1,217 @@
+// select.mjs: what a change runs before it lands (CI-DIET, owner M424 "I want a test to take a few seconds"). One selector for CI (ci.yml's one job)
+// and the laptop (`omnikom test --changed`). The changed files (lib/ci-base.mjs) are mapped through the one graph (lib/graph.mjs) to the FAST
+// steps below; mutants, the CLI full suite, the industry run and order proof never run here: they run in .github/workflows/full.yml (master, nightly).
+//   STEPS      a step runs when its script's reach (import closure + the files those read) holds a changed file; always: on every change.
+//   postgres   a database wall runs only for a change under supabase/migrations/ or in the wall's own folder (head 19:25 (f)).
+//   fixtures   a file under <dir>/test/fixture(s)/ runs the steps whose script is under <dir>/test/.
+//   ALL        a change to ci.yml, full.yml, this file, graph.mjs or no-test.tsv runs every FAST step (no wall).
+//   UNMAPPED   a code file that no step, no full.yml job and no gate reaches, and that no-test.tsv does not list, fails the selection.
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join, extname, delimiter } from 'node:path';
+import { buildGraph, entryPoints, closureOf, workingTreeSource } from './graph.mjs';
+import { changedSinceBase } from './ci-base.mjs';
+import { makeGit } from './git.mjs';
+import { result } from './ctx.mjs';
+import { Usage } from './errors.mjs';
+
+const S = (name, script, o = {}) => ({ name, script, args: [], ...o });
+const SKILL = 'skills/programmatic-enterprise-web-performance/scripts/';
+const ADV = (name, f) => S(name, 'factory/advisor/' + f, { npm: 'factory/advisor' });
+export const STEPS = [
+  S('ICM index is fresh', 'tools/icm/index.mjs', { args: ['--check'], always: true }),
+  S('One owner per path', 'tools/departments/check.mjs', { always: true }),
+  S('contract tests', 'contracts/test/run.mjs'),
+  S('test cluster ports', 'supabase/tests/cluster-port.test.mjs'),
+  S('mutant lists', 'supabase/tests/mutant-lists.test.mjs'),
+  S('real migration failure named', 'supabase/tests/real-failure.test.mjs'),
+  S('test cluster port probe', 'supabase/tests/port-probe.mjs'),
+  S('head land-script gate (gate-lib)', 'factory/briefs/gate-lib.test.mjs'),
+  S('test alert tests', 'supabase/ops/test/alerts-test-alert.test.mjs'),
+  S('bring-up tests', 'supabase/ops/test/bring-up.test.mjs'),
+  S('alert sender tools', 'tools/test/test-alert-sender.mjs'),
+  S('function deploy tool', 'tools/test/test-deploy-functions.mjs'),
+  S('e2e cleanup', 'supabase/tests/e2e-cleanup.test.mjs'),
+  S('dashboard preview port', 'apps/dashboard/tests/preview-port.test.mjs'),
+  S('specs + traceability', 'docs/blueprint/specs/check-specs.mjs'),
+  S('specs: deployed-function rule', 'docs/blueprint/specs/check-specs.test.mjs'),
+  S('machine-call signature', 'supabase/functions/_shared/signature.test.mjs'),
+  S('no model in runtime (D38)', 'docs/blueprint/specs/check-no-model.test.mjs'),
+  S('site manifest tests', 'tools/golive/site-manifest.test.mjs'),
+  S('search gate tests', 'tools/golive/search-gate.test.mjs'),
+  S('site sign tests', 'tools/site-sign/sign-site.test.mjs'),
+  S('site seal tests', 'tools/site-sign/seal-site.test.mjs'),
+  S('site deploy tests', 'tools/site-sign/deploy-signed.test.mjs'),
+  S('site project tests', 'tools/site-sign/project-api.test.mjs'),
+  S('process guard tests', 'tools/proc-guard/test/run.mjs'),
+  S('deno check (changed functions)', null, { kind: 'deno', deno: true }),
+  S('Factory tests', 'factory/test/run.mjs'),
+  S('Runner tests', 'factory/runner/test/run.mjs', { npm: 'factory/runner' }),
+  S('Audit tests', 'tools/audit/test/run.mjs'),
+  S('Search skill tests', SKILL + 'ci-tests.mjs'),
+  S('CLI unit tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--unit'] }),
+  S('Team kit hook tests', 'tools/omnikom-cli/test/ci-team-kit.mjs'),
+  S('Dashboard tests', 'apps/dashboard/scripts/ci.mjs'),
+  S('Department tool tests', 'tools/departments/test/run.mjs'),
+  S('Client record tests', 'clients/test/run.mjs'),
+  S('ICM tests', 'tools/icm/test/run.mjs'),
+  S('Lead endpoint tests', 'factory/worker/test/run.mjs'),
+  S('Secret receiver tests', 'tools/test/test-secret-receiver.mjs'),
+  S('Site backup URL tests', 'tools/site-backup/test-urls.mjs'),
+  S('Client files', 'clients/check.mjs'),
+  S('Migration lint (the real folder)', 'tools/migration-lint/lint.mjs'),
+  S('Migration lint tests', 'tools/migration-lint/test/run.mjs'),
+  S('Dependency scan tests', 'tools/test/test-dep-scan.mjs'),
+  ADV('Advisor flow tests', 'test/test-flows.mjs'), ADV('Advisor budget test', 'test/test-budget.mjs'), ADV('Advisor pack validator tests', 'test/test-validate.mjs'),
+  ADV('Advisor VTV engine tests', 'test/test-vtv-engine.mjs'), ADV('Advisor no-meaning tests', 'test/test-no-meaning.mjs'), ADV('Advisor intent-miss tests', 'test/test-intent-misses.mjs'),
+  ADV('Advisor pattern rewrite tests', 'test/test-rewrites.mjs'), ADV('Advisor 5.1 compiler tests', 'test/test-compile-51.mjs'), ADV('Advisor engine names no client text', 'test/no-client-text.mjs'),
+  ADV('Advisor golden turns', 'test/golden-turns.mjs'), ADV('Advisor session report tests', 'test/test-report.mjs'), ADV('Advisor provision script tests', 'test/test-provision.mjs'),
+  // the database walls: Postgres starts only for these (postgres: true)
+  S('database walls', 'supabase/tests/run-local.mjs', { postgres: true }),
+  S('publish-ready parity (SQL vs JS)', 'supabase/tests/publish-parity.mjs', { postgres: true }),
+  S('Migration applier proof', 'tools/migration-lint/test/apply-proof.mjs', { postgres: true }),
+  S('inbox-state tests', 'supabase/ops/test/inbox-state.test.mjs', { postgres: true }),
+  S('alerts tests', 'supabase/ops/test/alerts.test.mjs', { postgres: true }),
+  S('promote-check tests', 'supabase/ops/test/promote-check.test.mjs', { postgres: true }),
+  S('backup tests', 'supabase/ops/test/backup.test.mjs', { postgres: true }),
+  S('restore drill tests', 'supabase/ops/test/6b-drill.test.mjs', { postgres: true }),
+];
+// CI-DIET turn 6: the ruleset 27752725 requires 9 check names, so ci.yml has 9 jobs and each runs one group (`test --changed --group <id>`).
+// Every FAST step is in exactly one group; a group no change reaches prints SKIP and passes. secrets and workflows hold no step: their jobs scan with gitleaks / actionlint.
+export const GROUPS = ['gates', 'factory', 'functions', 'audit', 'cli', 'dashboard', 'departments', 'secrets', 'workflows'];
+const GROUP_STEPS = { "gates": [ "contract tests", "test cluster ports", "mutant lists", "real migration failure named", "test cluster port probe", "deno check (changed functions)", "specs + traceability", "specs: deployed-function rule", "machine-call signature", "no model in runtime (D38)", "Migration lint (the real folder)", "Migration lint tests", "e2e cleanup", "dashboard preview port", "database walls", "publish-ready parity (SQL vs JS)", "Migration applier proof", "inbox-state tests", "alerts tests", "promote-check tests", "backup tests", "restore drill tests" ], "factory": [ "head land-script gate (gate-lib)", "Factory tests", "Runner tests", "Lead endpoint tests", "Advisor flow tests", "Advisor budget test", "Advisor pack validator tests", "Advisor VTV engine tests", "Advisor no-meaning tests", "Advisor intent-miss tests", "Advisor pattern rewrite tests", "Advisor 5.1 compiler tests", "Advisor engine names no client text", "Advisor golden turns", "Advisor session report tests", "Advisor provision script tests" ], "functions": [ "function deploy tool" ], "audit": [ "Audit tests", "Search skill tests", "search gate tests" ], "cli": [ "CLI unit tests", "Team kit hook tests", "process guard tests" ], "dashboard": [ "Dashboard tests" ], "departments": [ "ICM index is fresh", "One owner per path", "Department tool tests", "Client record tests", "ICM tests", "Client files", "site manifest tests", "site sign tests", "site seal tests", "site deploy tests", "site project tests", "Secret receiver tests", "Site backup URL tests", "Dependency scan tests", "test alert tests", "bring-up tests", "alert sender tools" ] };
+for (const [g, names] of Object.entries(GROUP_STEPS)) for (const n of names) { const s = STEPS.find(x => x.name === n); if (s) s.group = g; }
+export const ALL_TRIGGERS = ['.github/workflows/ci.yml', '.github/workflows/full.yml', 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'];
+export const NO_TEST = 'tools/omnikom-cli/no-test.tsv';
+const CODE = new Set(['.mjs', '.js', '.cjs', '.ts', '.tsx', '.sql', '.sh', '.ps1']);
+export const isCode = p => CODE.has(extname(p).toLowerCase()) && !/^(work|archive|film)\//.test(p);
+const dirOf = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+
+// no-test.tsv: path <TAB> owner <TAB> why; '#' lines and the header row are skipped -> Map(path -> { owner, why })
+export function parseNoTest(text) {
+  const out = new Map();
+  for (const line of String(text || '').split(/\r?\n/)) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    const [path, owner = '', why = ''] = line.split('\t');
+    if (path === 'path') continue;
+    out.set(path.trim(), { owner: owner.trim(), why: why.trim() });
+  }
+  return out;
+}
+
+const reachOf = (graph, roots) => {
+  const closure = closureOf(graph.imports, roots);
+  const out = new Set(closure);
+  for (const f of closure) for (const to of graph.reads.get(f) || []) out.add(to);
+  return out;
+};
+const fixtureTestDir = f => { const m = /^(.*\/test)\/fixtures?\//.exec(f) || /^(test)\/fixtures?\//.exec(f); return m ? m[1] + '/' : null; };
+
+// changed: repo paths; graph: buildGraph(source); source: { read }; noTest: parseNoTest(...); all: a reason to run every FAST step (fail safe)
+// -> { steps: [{ name, cmd, files, postgres, deno, npm }], skipped: [name], unmapped, fullOnly, listed, postgres, deno, all }
+export function select({ changed, graph, source, noTest = new Map(), steps = STEPS, entries = null, all = null }) {
+  entries = entries || entryPoints(graph, source);
+  const present = steps.filter(s => s.kind === 'deno' || graph.fileSet.has(s.script));
+  const reach = new Map(present.filter(s => s.script).map(s => [s, reachOf(graph, [s.script])]));
+  const trigger = changed.find(f => ALL_TRIGGERS.includes(f));
+  const allWhy = all || (trigger ? `${trigger} changed` : null);
+  const picked = new Map();
+  const pick = (s, f) => (picked.get(s) || picked.set(s, []).get(s)).push(f);
+  const unmapped = [], fullOnly = [], listed = [];
+  for (const f of changed) {
+    let hit = false;
+    const fx = fixtureTestDir(f);
+    for (const s of present) {
+      if (s.always) { pick(s, f); continue; }
+      if (s.kind === 'deno') { if (/^supabase\/functions\/.+\.tsx?$/.test(f) && graph.fileSet.has(f)) { pick(s, f); hit = true; } continue; }
+      if (!(reach.get(s).has(f) || (fx && s.script.startsWith(fx)))) continue;
+      hit = true;
+      if (s.postgres && !(f.startsWith('supabase/migrations/') || f.startsWith(dirOf(s.script) + '/'))) continue;
+      pick(s, f);
+    }
+    if (hit || !isCode(f) || !graph.fileSet.has(f)) continue;
+    if (entries.some(e => e.reach.has(f))) { fullOnly.push(f); continue; }
+    if (noTest.has(f)) { listed.push(f); continue; }
+    unmapped.push(f);
+  }
+  if (allWhy) for (const s of present) if (!s.postgres && !picked.has(s)) pick(s, allWhy);
+  const chosen = present.filter(s => picked.has(s));
+  const cmdOf = s => {
+    if (s.kind !== 'deno') return ['node', s.script, ...s.args];
+    const ts = picked.get(s).filter(f => /\.tsx?$/.test(f));
+    return ts.length ? ['deno', 'check', ...ts] : ['deno', 'task', 'check'];
+  };
+  return {
+    steps: chosen.map(s => ({ name: s.name, cmd: cmdOf(s), files: picked.get(s), postgres: !!s.postgres, deno: !!s.deno, npm: s.npm || null })),
+    skipped: present.filter(s => !picked.has(s)).map(s => s.name),
+    unmapped, fullOnly, listed,
+    postgres: chosen.some(s => s.postgres), deno: chosen.some(s => s.deno), all: allWhy,
+  };
+}
+
+export const unmappedLine = f => `UNMAPPED ${f}: no test reaches it; add it to the graph or to no-test.tsv`;
+
+// the working tree plus untracked files (a new file the laptop has not added yet)
+export function laptopSource(git, root) {
+  const s = workingTreeSource(git, root);
+  const others = git.run(['ls-files', '--others', '--exclude-standard', '-z']);
+  if (others.ok) s.files = [...new Set([...s.files, ...String(others.out).split('\0').filter(Boolean)])];
+  return s;
+}
+
+const PG_BINS = ['/usr/lib/postgresql/16/bin'];
+// runs the selected steps one after the other -> [{ name, status, seconds, tail }]
+export function runSteps(sel, { repo, env = process.env, spawn = spawnSync, now = Date.now } = {}) {
+  const out = [];
+  const pgBin = PG_BINS.find(p => existsSync(join(p, 'initdb')));
+  for (const s of sel.steps) {
+    const t0 = now();
+    const childEnv = s.postgres && pgBin ? { ...env, PATH: pgBin + delimiter + (env.PATH || '') } : env;
+    const run = (exe, args) => {
+      const node = exe === 'node';
+      const r = spawn(node ? process.execPath : exe, args, { cwd: repo, env: childEnv, encoding: 'utf8', timeout: 30 * 60000, maxBuffer: 1 << 28, windowsHide: true, shell: !node && process.platform === 'win32' });
+      return { ok: !r.error && r.status === 0, text: `${r.stdout || ''}${r.stderr || ''}${r.error ? '\n' + r.error.message : ''}` };
+    };
+    let r = { ok: true, text: '' };
+    if (s.npm && !existsSync(join(repo, s.npm, 'node_modules'))) r = run('npm', ['ci', '--prefix', s.npm, '--ignore-scripts', '--no-fund']);
+    if (r.ok) r = run(s.cmd[0], s.cmd.slice(1));
+    out.push({ name: s.name, status: r.ok ? 'PASS' : 'FAIL', seconds: (now() - t0) / 1000, tail: r.ok ? [] : r.text.trim().split(/\r?\n/).slice(-40) });
+  }
+  return out;
+}
+
+// omnikom test --changed [--base <ref>] [--group <id>] [--list] [--json]
+export async function testChanged(ctx) {
+  const f = ctx.flags;
+  if (ctx.positionals.length > 1) throw new Usage(`test --changed takes no word after it (got '${ctx.positionals[1]}')`);
+  if (f.base === true || f.base === '') throw new Usage('--base needs a ref');
+  if (f.group === true || (f.group !== undefined && !GROUPS.includes(String(f.group)))) throw new Usage(`--group takes one of: ${GROUPS.join(', ')}`);
+  const repo = ctx.repo;
+  const git = makeGit(repo);
+  const env = f.base !== undefined ? { ...ctx.env, OMNIKOM_CI_BASE: String(f.base) } : ctx.env;
+  const c = changedSinceBase({ repo, env, worktree: true });
+  const source = laptopSource(git, repo);
+  const graph = buildGraph(source);
+  const noTest = parseNoTest(source.read(NO_TEST) || '');
+  const sel = select({ changed: c.ok ? c.changed : [], graph, source, noTest, all: c.ok ? null : c.reason });
+  if (f.group !== undefined) {   // one ci.yml job: only its group's steps; unmapped files are told by the gates job
+    const mine = st => (STEPS.find(x => x.name === st.name || x.name === st) || {}).group === f.group;
+    sel.steps = sel.steps.filter(mine); sel.skipped = sel.skipped.filter(mine);
+    if (f.group !== 'gates') sel.unmapped = [];
+  }
+  const lines = [`changed: ${c.ok ? c.changed.length + ' files' : 'unknown (' + c.reason + ')'}${sel.all ? '; every fast step: ' + sel.all : ''}`];
+  lines.push(...sel.unmapped.map(unmappedLine));
+  if (f.group !== undefined && !sel.steps.length) lines.push(`SKIP ${f.group}: no change reaches this group`);
+  if (f.list === true) {
+    lines.push(...sel.steps.map(s => `RUN  ${s.name}  ${s.cmd.join(' ')}${s.postgres ? '  [postgres]' : ''}`), ...sel.skipped.map(n => `SKIP ${n}: not reached`));
+    lines.push(`selection: ${sel.steps.length} to run, ${sel.skipped.length} skipped, ${sel.unmapped.length} unmapped, ${sel.fullOnly.length} reached only by full.yml, ${sel.listed.length} on no-test.tsv`);
+    return result(sel.unmapped.length === 0, sel.unmapped.length ? 'UNMAPPED' : 'ok', { lines, selection: sel });
+  }
+  const t0 = Date.now();
+  const ran = sel.unmapped.length ? [] : runSteps(sel, { repo, env: ctx.env, spawn: ctx.spawn || spawnSync });
+  for (const r of ran) { lines.push(`${r.status} ${r.name} ${r.seconds.toFixed(1)}`); if (r.status === 'FAIL') lines.push(...r.tail.map(l => '  ' + l)); }
+  lines.push(...sel.skipped.map(n => `SKIP ${n} 0.0`));
+  const failed = ran.filter(r => r.status === 'FAIL').length + sel.unmapped.length;
+  lines.push(`total: ${ran.length} ran, ${ran.length - ran.filter(r => r.status === 'FAIL').length} PASS, ${ran.filter(r => r.status === 'FAIL').length} FAIL, ${sel.skipped.length} SKIP, ${sel.unmapped.length} UNMAPPED, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return result(failed === 0, failed ? 'TEST-FAILED' : 'ok', { lines, selection: sel, ran });
+}

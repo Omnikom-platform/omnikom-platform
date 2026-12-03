@@ -51,6 +51,7 @@ const TEXT = { __proto__: null, impact: impactText, land: landText, train: train
 const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch']);
 export const USAGE = [
   'heavy-remote <words>   (department heads only: runs the machine\'s heavyRemoteScript with the words unchanged and ends with its own exit code; BLOCKED when the machine file has no "heavyRemoteScript")',
+  'test --changed [--base <ref>] [--list] [--json]   (what this change reaches: the fast steps of lib/select.mjs, one line per step PASS | FAIL | SKIP <step> <seconds>, then a total; exit 0 all pass, 1 a step failed or a code file is UNMAPPED, 2 usage; --list runs nothing; the land run on CI is this one command)',
   'status | apply [--dry-run] | test walls | verify --only lead|walls|people | mfa enroll-staff | staff add <email> --pair <code>   (the head writes a staff row\'s factor: the login\'s one verified totp factor, the code is the first 8 hex of sha256 of its factor id; refuses, writing nothing, on no login, no or two factors, a wrong code, or a row that already has a factor)',
   'seed test [--alert-to <email>] [--clean] | seed workspace --slug --name --industry --deploy-target --preview-host (--contract <file> | --plan <dir> --entities <file>)',
   'key mint --site <slug> | key list [--site <slug>] | key revoke --id <uuid>',
@@ -152,6 +153,7 @@ export async function main(argv, deps = {}) {
     if (first === 'ci' && obj.command !== 'help' && !parsed.flags.json && !argv.includes('--json')) return { exit: obj.exit, stdout: ciText(obj, env), stderr: '' };
     if ((first === 'audit' || first === 'gate') && obj.command !== 'help' && !parsed.flags.json && !argv.includes('--json')) return { exit: obj.exit, stdout: textOutput(first, obj, env), stderr: '' };
     if (first === 'seo' && RAW_SEO.has(parsed.positionals[1]) && obj.data && obj.data.raw) return { exit: obj.data.exit, stdout: redact(obj.data.stdout, env), stderr: redact(obj.data.stderr, env) };   // the script's own output and exit code, never the JSON object
+    if (first === 'test' && parsed.flags.changed === true && obj.data && Array.isArray(obj.data.lines) && !parsed.flags.json) return { exit: obj.exit, stdout: redact(obj.data.lines.join('\n'), env) + '\n', stderr: '' };
     if (first === 'test' && parsed.positionals[1] === 'journey' && obj.data && obj.data.steps && !parsed.flags.json && !argv.includes('--json')) return { exit: obj.exit, stdout: journeyText(obj, env), stderr: '' };
     if (TEXT[first] && obj.command !== 'help' && !parsed.flags.json && !argv.includes('--json')) return { exit: obj.exit, stdout: TEXT[first](obj, env), stderr: '' };
     const lines = obj.data && Array.isArray(obj.data.lines) && obj.command === 'verify' ? obj.data.lines.map(l => redact(l, env)).join('\n') + '\n' : '';

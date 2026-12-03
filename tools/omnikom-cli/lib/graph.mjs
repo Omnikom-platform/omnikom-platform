@@ -342,7 +342,8 @@ export function parseGates(text) {
   return rows;
 }
 
-// the jobs of ci.yml: { id, timeoutMinutes, run } where run is the text of every `run:` of the job
+// the jobs of ci.yml (and full.yml): { id, timeoutMinutes, run } where run is the text of every `run:` of the job. A matrix include entry
+// (`- id: x` with `name:` and `command:` under `include:`) is a job of its own: { id, name, run: its command, matrix: the job's id } (CI-DIET).
 export function parseJobs(text) {
   const lines = String(text).split(/\r?\n/);
   const jobs = [];
@@ -355,6 +356,26 @@ export function parseJobs(text) {
     const jm = /^ {2}([A-Za-z0-9_-]+):\s*(?:#.*)?$/.exec(l);
     if (jm) { cur = { id: jm[1], name: jm[1], timeoutMinutes: null, run: '' }; jobs.push(cur); continue; }
     if (!cur) continue;
+    const em = /^(\s+)- id:\s*([A-Za-z0-9_-]+)\s*$/.exec(l);
+    if (em && cur.matrixOf === undefined) cur.matrixOf = cur.id;
+    if (em) {
+      const ind = em[1].length + 2, entry = { id: em[2], name: em[2], timeoutMinutes: null, run: '', matrix: cur.matrixOf };
+      let j = i + 1;
+      for (; j < lines.length && (lines[j].trim() === '' || lines[j].length - lines[j].trimStart().length >= ind); j++) {
+        const kv = new RegExp(`^ {${ind}}([a-z-]+):[ \\t]*(.*)$`).exec(lines[j]);
+        if (!kv) continue;
+        const v = kv[2].trim();
+        if (kv[1] === 'name') entry.name = v.replace(/^(['"])(.*)\1$/, '$2');
+        else if (kv[1] === 'timeout') entry.timeoutMinutes = Number(v);
+        else if (kv[1] === 'command') {
+          if (/^[|>][+-]?\s*$/.test(v)) { let k = j + 1; while (k < lines.length && (lines[k].trim() === '' || lines[k].length - lines[k].trimStart().length > ind)) { entry.run += lines[k].trim() + '\n'; k++; } j = k - 1; }
+          else entry.run += v.replace(/^(['"])(.*)\1$/, '$2') + '\n';
+        }
+      }
+      jobs.push(entry);
+      i = j - 1;
+      continue;
+    }
     const nm = /^ {4}name:[ \t]*(.+?)\s*$/.exec(l);          // the job's display name is what GitHub calls the job in a run
     if (nm) { cur.name = nm[1].replace(/^(['"])(.*)\1$/, '$2').replace(/\s+#.*$/, ''); continue; }
     const tm = /^ {4}timeout-minutes:\s*(\d+)/.exec(l);
@@ -401,8 +422,10 @@ export function entryPoints(graph, source) {
     gateRoots.push(script);
     entries.push({ label: `gate ${name}`, kind: 'gate', reach: reach([script]) });
   }
-  const ciText = source.read('.github/workflows/ci.yml');
-  if (ciText) {
+  // the land run (ci.yml) and the full sweep (full.yml, CI-DIET: today's jobs as matrix entries); both are job roots
+  for (const wf of ['.github/workflows/ci.yml', '.github/workflows/full.yml']) {
+    const ciText = source.read(wf);
+    if (!ciText) continue;
     for (const job of parseJobs(ciText)) {
       if (/gitleaks/.test(job.run)) continue;
       const roots = [];
