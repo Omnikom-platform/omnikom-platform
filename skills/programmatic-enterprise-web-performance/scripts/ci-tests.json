@@ -53,5 +53,7 @@
   { "file": "test-collector-present.mjs", "plain": [], "mutants": [] },
   { "file": "test-collector-offline.mjs", "plain": [], "mutants": [] },
   { "file": "test-capture-list.mjs", "plain": [], "mutants": [] },
-  { "file": "test-client-board.mjs", "plain": ["--no-mutants"], "mutants": [] }
+  { "file": "test-client-board.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-client-board-server.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-client-board-app.mjs", "plain": ["--no-mutants"], "mutants": [] }
 ]

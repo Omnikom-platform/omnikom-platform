@@ -1,0 +1,92 @@
+// board-app.mjs: the pages of the local client board app (CLIENT-BOARD-2). One plain HTML page per client, made from the files on every call.
+// Reads only. Reuses board.mjs (readClient, esc) and lib-board.mjs (the score, the detail); no framework, no build step, native details/summary and select.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { readClient, esc } from "./board.mjs";
+import { readJson, detailOf, gatherOf, stepsRun } from "./lib-board.mjs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SENT = { OK: "At floor", GAP: "Gap", "NOT COLLECTED": "Not collected", "NOT BUILT": "Not built", "CANNOT CHECK": "Cannot check" };
+export const stateKey = (s) => s.toLowerCase().replace(/ /g, "-");
+const cls = (s) => (s === "GAP" || s === "NOT COLLECTED" ? "s-short" : s === "OK" ? "s-ok" : "s-cc");
+const cap1 = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
+const pct = (x) => Math.round(x * 100);
+const w = (x) => (Math.round(x * 10000) / 100).toString();
+const bar = (v) => '<i class="bar"><b data-fill="' + (Math.round(v * 10000) / 10000) + '" style="width:' + w(v) + '%"></b></i>';
+const pageOf = (host, q) => "/client/" + encodeURIComponent(host) + (q ? "?" + q : "");
+
+export function hostsOf(skillDir) {
+  const sc = path.join(skillDir, "site-checks");
+  try { return fs.readdirSync(sc, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("_") && fs.existsSync(path.join(sc, d.name, ".pewp"))).map((d) => d.name).sort(); } catch { return []; }
+}
+const contractOf = (skillDir) => readJson(path.join(skillDir, "client-board-contract.json")) ?? readJson(path.join(here, "client-board-contract.json"));
+const pipelineOf = (skillDir) => readJson(path.join(skillDir, "pipeline.json")) ?? readJson(path.join(here, "..", "pipeline.json"));
+
+// the rail: every client by its score, lowest first; a client with no data (every family not collected or not built) goes last
+export function railOf({ skillDir, clientsDir }) {
+  const contract = contractOf(skillDir);
+  return hostsOf(skillDir).map((host) => { const c = readClient({ skillDir, clientsDir, host, contract }); return { host, name: c.business.name ?? host, pct: c.cov.score.pct, value: c.cov.score.value, noData: c.cov.rows.every((r) => ["NOT COLLECTED", "NOT BUILT"].includes(r.state)) }; })
+    .sort((a, b) => Number(a.noData) - Number(b.noData) || a.value - b.value || (a.host < b.host ? -1 : 1));
+}
+
+function tile(c, row, service, contract) {
+  const d = detailOf({ pewp: c.pewp, contract, siteRoot: c.siteRoot, id: row.id, service, cov: c.cov }), lo = row.score.lowest, g = gatherOf(row);
+  const fam = row.family.charAt(0).toUpperCase() + row.family.slice(1), per = row.score.clauses.filter((x) => x.per === "service");
+  const clauseTbl = row.score.clauses.length ? '<table class="clauses"><thead><tr><th>Clause</th><th>Have</th><th>Floor</th></tr></thead><tbody>' + row.score.clauses.map((x) => '<tr data-clause-row="' + esc(x.id) + '"><td>' + esc(cap1(x.label)) + "</td><td>" + (x.per ? x.have.filter((h) => h >= x.floor).length + " of " + x.have.length + " services" : esc(x.have)) + "</td><td>" + esc(x.floor) + (x.per ? " each" : "") + "</td></tr>").join("") + "</tbody></table>" : "";
+  const svcTbl = per.map((x) => '<table class="services"><caption>' + esc(cap1(x.label)) + '</caption><thead><tr><th>Service</th><th>Have</th><th>Floor</th></tr></thead><tbody>' + c.cov.services.map((s, i) => '<tr data-service-row><td>' + esc(s) + "</td><td>" + esc(x.have[i] ?? 0) + "</td><td>" + esc(x.floor) + "</td></tr>").join("") + "</tbody></table>").join("");
+  const sc = service && per[0] ? '<p class="scope">' + esc(service) + ": " + esc(per[0].have[c.cov.services.indexOf(service)] ?? 0) + " of " + esc(per[0].floor) + "</p>" : "";
+  const items = d.items.map((x) => "<tr data-item" + (row.id === "maps" ? ' data-city="' + esc(x.item) + '"' : "") + '><td data-col="item">' + esc(x.item) + '</td><td data-col="kind">' + esc(x.kind ?? "") + '</td><td data-col="read">' + esc(x.read ?? "") + '</td><td data-col="service">' + esc((x.services ?? []).join(", ")) + "</td></tr>").join("");
+  const body = '<div class="body"><p class="needs"><b>Needs</b> ' + esc(row.needs) + '</p><p class="got"><b>Has</b> ' + esc(row.got.count == null ? row.detail : row.detail) + "</p>" + sc + clauseTbl + svcTbl +
+    '<p class="by">Collected by: ' + esc(d.steps.join(", ")) + '</p><p class="src">Source: ' + esc(d.files.join(", ")) + "</p>" +
+    '<p class="count"><span data-count="' + d.items.length + '">' + d.items.length + '</span> items collected<span class="sp"></span><input type="search" data-filter placeholder="Filter" aria-label="Filter ' + esc(row.family) + '"><span data-shown>' + d.items.length + " of " + d.items.length + "</span></p>" +
+    (items ? '<div class="scroll"><table class="items"><thead><tr><th>Item</th><th>Source kind</th><th>Read</th><th>Service</th></tr></thead><tbody>' + items + "</tbody></table></div>" : "") + "</div>";
+  return '<article class="tile" data-family="' + esc(row.id) + '" data-state="' + stateKey(row.state) + '"><details><summary><span class="state ' + cls(row.state) + '">' + SENT[row.state] + '</span><span class="fam">' + row.n + ". " + esc(fam) + '</span><span class="clause" data-clause="' + esc(lo?.id ?? "") + '">' + esc(lo ? lo.text : "") + "</span>" + bar(lo ? lo.value : 0) + '<span class="fixed">Fixed by: ' + esc((row.fixedBy ?? []).join(", ")) + "</span></summary>" + body + "</details>" +
+    (g ? '<button type="button" class="gather" aria-disabled="true">' + esc(g) + "</button>" : "") + "</article>";
+}
+
+const CSS = ":root{--ink:#111;--ink2:#444;--mute:#6b6b6b;--line:#d9d9d9;--band:#f5f5f3;--accent:#b3261e}*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,'Segoe UI',sans-serif;color:var(--ink);background:#fff}" +
+  ".app{display:grid;grid-template-columns:280px 1fr;min-height:100vh}.rail{border-right:1px solid var(--line);padding:24px 16px;background:var(--band)}.rail h2{font-size:14px;font-weight:600;color:var(--ink2);margin:0 0 16px}.rail .item{display:grid;grid-template-columns:1fr auto;gap:4px 8px;padding:8px;color:var(--ink);text-decoration:none;border-radius:4px}.rail .item[aria-current]{background:#fff;outline:1px solid var(--line)}.rail .nm{font-weight:600;overflow-wrap:anywhere}.pct{font-variant-numeric:tabular-nums}.rail .bar{grid-column:1/-1}" +
+  ".bar{display:block;height:4px;background:var(--line);border-radius:2px;overflow:hidden}.bar b{display:block;height:100%;background:var(--ink2)}.s-short~.bar b{background:var(--accent)}.picker{display:none;width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:4px;margin:0 0 16px}" +
+  "main{padding:32px 32px 64px;min-width:0}h1{font-size:28px;line-height:1.2;margin:0 0 8px;font-weight:600}.meta{font-size:14px;color:var(--ink2);margin:0 0 24px}.meta span+span:before{content:' / '}" +
+  ".hero{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin:0 0 16px}.meter{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px solid var(--line);border-radius:4px}.meter .lab{font-size:14px;color:var(--ink2)}.meter .big{font-size:28px;line-height:1.2;font-weight:600;font-variant-numeric:tabular-nums}.meter .sub{font-size:14px;color:var(--ink2)}.meter .bar{margin-top:8px}" +
+  ".strip{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0 0 24px;font-size:14px;color:var(--ink2)}.strip a{color:var(--ink);text-decoration:underline}.strip b{font-variant-numeric:tabular-nums}" +
+  ".scopes{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 24px}.scopes select{font:inherit;padding:8px;border:1px solid var(--line);border-radius:4px;background:#fff}" +
+  ".tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;margin:0 0 48px}.tile{border:1px solid var(--line);border-radius:4px;padding:16px;display:flex;flex-direction:column;gap:16px}.tile:has(details[open]){grid-column:1/-1}" +
+  ".tile summary{display:grid;gap:4px;cursor:pointer;list-style:none}.tile summary::-webkit-details-marker{display:none}.fam{font-weight:600}.clause,.fixed{font-size:14px;color:var(--ink2)}.state{font-size:14px;font-weight:600;color:var(--ink2)}.state:before{content:'';display:inline-block;width:8px;height:8px;margin-right:8px;box-sizing:border-box}.s-short{color:var(--accent)}.s-short:before{background:var(--accent)}.s-ok{font-weight:400;color:var(--mute)}.s-ok:before{display:none}.s-cc{font-style:italic}.s-cc:before{border:1px solid var(--ink2)}" +
+  ".gather{align-self:flex-start;font:inherit;font-size:14px;padding:8px 16px;border:1px solid var(--accent);border-radius:4px;background:#fff;color:var(--accent);text-align:left;cursor:default}" +
+  ".body{padding-top:16px;font-size:14px}.body p{margin:0 0 8px}.count{display:flex;align-items:center;gap:8px}.count .sp{flex:1}.count input{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:4px}.scroll{max-height:480px;overflow:auto}" +
+  "table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 16px}caption{text-align:left;font-weight:600;padding:4px 0}th{text-align:left;font-weight:600;color:var(--ink2);border-bottom:1px solid var(--ink);padding:8px 16px 8px 0}td{padding:8px 16px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}" +
+  ".condition{border:1px solid var(--line);border-radius:4px;padding:16px;margin:0 0 48px}.condition>summary,.verdict>summary{cursor:pointer;font-weight:600}.verdict{margin:8px 0 0 16px}.verdict ul{margin:8px 0}" +
+  "@media(max-width:700px){.app{display:block}.rail{display:none}.picker{display:block}main{padding:16px 16px 48px}.hero{grid-template-columns:1fr}.tiles{grid-template-columns:1fr;gap:8px}.tile{padding:0 16px}.tile summary{min-height:64px;grid-template-columns:1fr auto;grid-template-areas:'fam state' 'clause clause' 'bar bar';align-items:center;gap:2px 8px;padding:4px 0}.tile .fam{grid-area:fam}.tile .state{grid-area:state}.tile .clause{grid-area:clause}.tile summary .bar{grid-area:bar;height:2px}.tile .fixed{display:none}.scopes{gap:8px}.scopes select{flex:1 1 140px;min-width:0}.tile .gather{display:none;margin:0 0 16px;align-self:stretch}.tile:has(details[open]) .gather{display:block}.count{flex-wrap:wrap}.count .sp{display:none}.count input{flex:1 1 140px}.items thead{display:none}.items tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)}.items td{display:inline;border:0;padding:0;color:var(--ink2)}.items td[data-col=item]{display:block;color:var(--ink);font-weight:600;padding-bottom:2px}.items td[data-col=read]:before,.items td[data-col=service]:not(:empty):before{content:' · '}}";
+const JS = "document.addEventListener('input',function(e){var i=e.target;if(!i.matches('[data-filter]'))return;var b=i.closest('.body'),q=i.value.toLowerCase(),n=0,t=0;b.querySelectorAll('tr[data-item]').forEach(function(r){t++;var s=r.textContent.toLowerCase().indexOf(q)>=0;r.hidden=!s;if(s)n++});b.querySelector('[data-shown]').textContent=n+' of '+t});" +
+  "document.addEventListener('change',function(e){var s=e.target;if(s.matches('.picker')){location=s.value}else if(s.name==='service'){var u=new URL(location);if(s.value)u.searchParams.set('service',s.value);else u.searchParams.delete('service');location=u}else if(s.name==='city'){document.querySelectorAll('tr[data-city]').forEach(function(r){r.hidden=!!s.value&&r.dataset.city!==s.value})}});";
+
+export function renderApp({ skillDir, clientsDir, host = null, query = {} }) {
+  const contract = contractOf(skillDir), rail = railOf({ skillDir, clientsDir });
+  const cur = host ?? rail[0]?.host;
+  if (!cur || !rail.some((r) => r.host === cur)) return null;
+  const c = readClient({ skillDir, clientsDir, host: cur, contract }), rows = c.cov.rows, sv = c.cov.services.includes(query.service) ? query.service : null;
+  const sr = stepsRun(c.pewp, pipelineOf(skillDir)), sc = c.cov.score, name = c.business.name ?? cur;
+  const keep = sv ? "service=" + encodeURIComponent(sv) : "";
+  const cnt = (s) => rows.filter((r) => r.state === s).length;
+  const strip = [["OK", "at floor"], ["GAP", "gap"], ["NOT COLLECTED", "not collected"], ["NOT BUILT", "not built"], ["CANNOT CHECK", "cannot check"]].filter(([s]) => s !== "CANNOT CHECK" || cnt(s) > 0)
+    .map(([s, t]) => '<a data-strip-state="' + stateKey(s) + '" href="' + pageOf(cur, [keep, "state=" + stateKey(s)].filter(Boolean).join("&")) + '">' + t + " <b>" + cnt(s) + "</b></a>").join("");
+  const shown = rows.filter((r) => !query.state || stateKey(r.state) === query.state);
+  const pj = pipelineOf(skillDir), runRec = readJson(path.join(c.pewp, "seo-run.json")), ran = new Set((runRec?.steps ?? []).filter((s) => s.state === "RUN").map((s) => s.id));
+  const lastRun = [...(pj?.steps ?? [])].reverse().find((s) => ran.has(s.id));
+  const cities = [...new Set(detailOf({ pewp: c.pewp, contract, siteRoot: c.siteRoot, id: "maps", cov: c.cov }).items.map((x) => x.item))];
+  const q = c.report?.questions ?? [];
+  const cond = '<details class="condition"><summary>Condition</summary>' + (c.report ? "<p>" + esc(c.report.shortAnswer) + "</p>" + q.map((x) => '<details class="verdict"><summary>' + esc(x.q) + " " + esc(x.status) + "</summary>" + (x.problems?.length ? "<ul>" + x.problems.map((p) => "<li>" + esc(p) + "</li>").join("") + "</ul>" : "<p>No problems listed.</p>") + "</details>").join("") : "<p>No audit report has been written for this client yet.</p>") + "</details>";
+  const opt = (v, t, sel) => '<option value="' + esc(v) + '"' + (sel ? " selected" : "") + ">" + esc(t) + "</option>";
+  const railHtml = rail.map((r) => '<a class="item" data-rail="' + esc(r.host) + '" href="' + pageOf(r.host, "") + '"' + (r.host === cur ? ' aria-current="page"' : "") + '><span class="nm">' + esc(r.name) + '</span><span class="pct">' + r.pct + '%</span><i class="bar"><b style="width:' + r.pct + '%"></b></i></a>').join("");
+  const body = '<div class="app"><nav class="rail" aria-label="Clients"><h2>Clients, lowest score first</h2>' + railHtml + "</nav><main>" +
+    '<select class="picker" aria-label="Client">' + rail.map((r) => opt(pageOf(r.host, ""), r.name + " " + r.pct + "%", r.host === cur)).join("") + "</select>" +
+    "<h1>" + esc(name) + '</h1><p class="meta"><span>' + esc(cur) + '</span><span data-head="stage">Stage: ' + (lastRun ? esc(lastRun.station) + ", last step run " + esc(lastRun.id) : "no run yet") + '</span><span data-head="read">Data read ' + esc(c.readOn ?? "date not recorded") + "</span></p>" +
+    '<section class="hero"><div class="meter" data-meter="data"><span class="lab">Data score</span><b class="big">' + sc.pct + '%</b><span class="sub">' + sc.atFloor + " of " + sc.of + " at floor</span>" + bar(sc.value) + "</div>" +
+    '<div class="meter" data-meter="steps"><span class="lab">Audit steps run</span><b class="big">' + (sr.n == null ? "no run yet" : sr.n + " of " + sr.N) + '</b><span class="sub">' + (sr.n == null ? "no run record for this client" : pct(sr.n / sr.N) + "% of the audit steps ran, " + sr.partial + " partial") + "</span>" + bar(sr.n == null ? 0 : sr.n / sr.N) + "</div></section>" +
+    '<p class="strip">' + strip + "</p>" +
+    '<form class="scopes" method="get" action="' + pageOf(cur, "") + '"><select name="service" aria-label="Service"><option value="">All services</option>' + c.cov.services.map((s) => opt(s, s, s === sv)).join("") + '</select><select name="city" aria-label="City"><option value="">All cities</option>' + cities.map((s) => opt(s, s, false)).join("") + "</select></form>" +
+    '<section class="tiles">' + shown.map((r) => tile(c, r, sv, contract)).join("") + "</section>" + cond + "</main></div>";
+  return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>" + esc(name) + " | Client board</title><style>" + CSS + "</style></head><body>" + body + "<script>" + JS + "</script></body></html>\n";
+}

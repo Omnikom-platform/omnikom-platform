@@ -87,7 +87,8 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
   const rows = [], put = (id, state, count, detail, extra = {}) => {
     const c = contract.rows.find((r) => r.id === id);
     const H = (x) => (typeof x === "string" ? hidePaths(x) : x);
-    rows.push({ n: c.n, id, family: c.family, state, got: { count, example: H(extra.example ?? null), ...(extra.got ?? {}) }, needs: c.floor, source: H(extra.source ?? c.files.join(", ")), detail: H(detail), short: H(extra.short ?? detail), note: H(extra.note ?? ""), fixedBy: c.fixedBy ?? [] });
+    const sc = scoreRow(c, state, extra.have, extra.of, services, T(id));
+    rows.push({ n: c.n, id, family: c.family, state, score: sc, got: { count, example: H(extra.example ?? null), ...(extra.got ?? {}) }, needs: c.floor, source: H(extra.source ?? c.files.join(", ")), detail: H(detail), short: H(extra.short ?? detail), note: H(extra.note ?? ""), fixedBy: c.fixedBy ?? [] });
   };
   const nc = (id, why, files) => put(id, "NOT COLLECTED", null, why, files ? { source: files } : {});
   const J = (f) => readJson(path.join(pewp, f));
@@ -103,7 +104,7 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
     const ex = [...dm.kinds[kindNames[0]].keys()].sort()[0];
     put("demand", ok ? "OK" : "GAP", distinct, distinct + " distinct phrases from " + kindNames.length + " source kinds (" + kindNames.map((k) => k + " " + dm.kinds[k].size).join(", ") + ")" +
       (short.length ? "; under " + th.perService + " phrases: " + short.map((s) => s + " " + dm.per[s].length).join(", ") : ""),
-      { example: ex, note: dm.blocked.join("; "), short: short.length ? short.length + " of " + services.length + " services have under " + th.perService + " searcher phrases (" + short.map((s) => s + " " + dm.per[s].length).join(", ") + ")" : distinct + " phrases from " + kindNames.length + " source kinds", got: { kinds: kindNames.length, perService: Object.fromEntries(services.map((s) => [s, dm.per[s].length])) } });
+      { example: ex, note: dm.blocked.join("; "), short: short.length ? short.length + " of " + services.length + " services have under " + th.perService + " searcher phrases (" + short.map((s) => s + " " + dm.per[s].length).join(", ") + ")" : distinct + " phrases from " + kindNames.length + " source kinds", got: { kinds: kindNames.length, perService: Object.fromEntries(services.map((s) => [s, dm.per[s].length])) }, have: { distinct, kinds: kindNames.length, perService: services.map((s) => dm.per[s].length) } });
   }
   const demandRow = rows[rows.length - 1];
 
@@ -115,13 +116,14 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
       const weak = services.filter((s) => !have.includes(s) || rs.filter((r) => tiesTo(s, r.service)).every((r) => rel(r) < th2.perService));
       const relTotal = rs.reduce((a, r) => a + rel(r), 0);
       put("trends", weak.length ? "GAP" : "OK", rs.length, rs.length + " row" + (rs.length === 1 ? "" : "s") + ": " + have.length + " of " + services.length + " services have a region row; " + relTotal + " related queries" + (rs.some((r) => "related" in r || "rising" in r) ? "" : " (the file has no field for them)"),
-        { short: have.length + " of " + services.length + " services have a region row, " + relTotal + " related queries", example: rs[0] ? rs[0].service + ", state rank " + rs[0].stateRank + ", metro rank " + rs[0].metroRank : null }); } }
+        { short: have.length + " of " + services.length + " services have a region row, " + relTotal + " related queries", example: rs[0] ? rs[0].service + ", state rank " + rs[0].stateRank + ", metro rank " + rs[0].metroRank : null,
+          have: { regionRow: services.map((s) => (have.includes(s) ? 1 : 0)), related: services.map((s) => Math.max(0, ...rs.filter((r) => tiesTo(s, r.service) || lc(r.service) === lc(s)).map(rel))) } }); } }
 
   // 3 serp
   { const d = J("research/serp.json"), b = blockedOf(d);
     if (!d || b) nc("serp", b ?? "no file");
     else { const k = d.counts ?? {}, caps = n0(k.captures ?? (d.captures ?? []).length), nl = n0(k.notLocalized ?? (d.captures ?? []).filter((c) => c.location?.localized === false).length);
-      put("serp", nl ? "GAP" : "OK", caps, caps + " pages, " + nl + " not localized" + (k.blocked ? ", " + k.blocked + " blocked" : ""), { example: d.captures?.[0]?.query ?? null }); } }
+      put("serp", nl ? "GAP" : "OK", caps, caps + " pages, " + nl + " not localized" + (k.blocked ? ", " + k.blocked + " blocked" : ""), { example: d.captures?.[0]?.query ?? null, have: { localized: caps - nl }, of: { localized: caps } }); } }
 
   // 4 bing
   { const d = J("research/bing.json"), x = J("research/index.json"), b = blockedOf(d);
@@ -129,20 +131,20 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
     else { const kw = (d?.keywords ?? []).filter((k) => k.volume?.value != null), skipped = (d?.skippedSeeds ?? []).length;
       const site = (x?.rows ?? []).find((r) => r.engine === "bing")?.resultCount ?? null;
       put("bing", !kw.length || skipped || site == null ? "GAP" : "OK", kw.length, kw.length + " keywords with a volume; " + skipped + " seeds skipped by the call budget; site: count " + (site ?? "not read"),
-        { example: kw[0] ? kw[0].query + ", " + kw[0].volume.value : null }); } }
+        { example: kw[0] ? kw[0].query + ", " + kw[0].volume.value : null, have: { volume: kw.length, siteCount: site == null ? 0 : 1 }, of: { volume: kw.length + skipped } }); } }
 
   // 5 maps
   { const base = path.join(pewp, "local"), dir = latest(base, /^\d{4}-\d{2}-\d{2}$/), g = dir ? readJson(path.join(base, dir, "grid.json")) : null, p = dir ? readJson(path.join(base, dir, "pack.json")) : null;
     if (!g || g.status === "blocked") nc("maps", g ? blockedOf(g) ?? "blocked" : "no local folder");
     else { const planned = n0(g.plan?.captures), used = n0(g.summary?.localized ?? g.summary?.used), cities = new Set((g.points ?? []).map((q) => q.city)), area = (business.locations ?? []).flatMap((l) => l.serviceArea ?? []);
       const packOk = p?.status === "ok", ok = used >= planned && packOk && (!area.length || cities.size >= area.length);
-      put("maps", ok ? "OK" : "GAP", used, used + " of " + planned + " grid captures localized; " + cities.size + (area.length ? " of " + area.length : "") + " cities; local pack " + (packOk ? "read" : "not read" + (blockedOf(p) ? " (" + blockedOf(p) + ")" : "")), { example: [...cities][0] ?? null, source: "local/" + dir + "/grid.json, pack.json" }); } }
+      put("maps", ok ? "OK" : "GAP", used, used + " of " + planned + " grid captures localized; " + cities.size + (area.length ? " of " + area.length : "") + " cities; local pack " + (packOk ? "read" : "not read" + (blockedOf(p) ? " (" + blockedOf(p) + ")" : "")), { example: [...cities][0] ?? null, source: "local/" + dir + "/grid.json, pack.json", have: { localized: used, cities: cities.size, pack: packOk ? 1 : 0 }, of: { localized: planned, cities: area.length || cities.size } }); } }
 
   // 6 competitors
   { const d = J("approved/competitors.json") ?? J("research/competitors.json"), b = blockedOf(d);
     if (!d || b) nc("competitors", b ?? "no file");
     else { const rs = (d.rows ?? []).filter((r) => r.domain || r.evidenceUrl || r.profile), n = rs.length || n0(d.approvedRows);
-      put("competitors", n >= T("competitors").atLeast ? "OK" : "GAP", n, n + " named competitors with a site or a profile", { example: rs[0]?.name ?? null }); } }
+      put("competitors", n >= T("competitors").atLeast ? "OK" : "GAP", n, n + " named competitors with a site or a profile", { example: rs[0]?.name ?? null, have: { named: n } }); } }
 
   // 7 reviews
   { const d = J("research/reputation.json"), b = blockedOf(d);
@@ -150,14 +152,14 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
     else { const subs = d.summary?.subjects ?? [], listedOn = (s) => new Set((d.rows ?? []).filter((r) => r.subject === s && r.listed).map((r) => lc(r.site))), client = subs.find((s) => s.subject === "client");
       // the floor is per site: Google and at least 1 other site, for the client and the top competitors
       const full = subs.filter((s) => { const on = listedOn(s.subject); return on.has("google") && on.size >= 2; }), clientOk = client && full.includes(client), clientSites = [...listedOn("client")];
-      put("reviews", clientOk && full.length >= T("reviews").subjects ? "OK" : "GAP", full.length, full.length + " of " + subs.length + " subjects are rated on Google and at least 1 other site; client is on " + (clientSites.length ? clientSites.join(", ") : "no site"), { example: full[0] ? full[0].subject + ", " + full[0].totalReviews + " reviews" : null }); } }
+      put("reviews", clientOk && full.length >= T("reviews").subjects ? "OK" : "GAP", full.length, full.length + " of " + subs.length + " subjects are rated on Google and at least 1 other site; client is on " + (clientSites.length ? clientSites.join(", ") : "no site"), { example: full[0] ? full[0].subject + ", " + full[0].totalReviews + " reviews" : null, have: { subjects: full.length, client: clientOk ? 1 : 0 } }); } }
 
   // 8 ai
   { const o = J("research/ai-oneshot.json"), a = J("research/ai-answers.json"), texts = fs.existsSync(path.join(pewp, "research/ai-oneshot-1.txt")) || fs.existsSync(path.join(pewp, "research/ai-oneshot-prompt.json"));
     if (!o && !a && !texts) nc("ai", "no file");
     else { const eng = [...(o?.engines ?? []).filter((e) => e.status === "read").map((e) => ({ engine: e.engine, counted: e.counted })), ...(a?.summary?.engines ?? []).filter((e) => e.status === "ok" && !(o?.engines ?? []).some((x) => x.engine === e.engine && x.status === "read")).map((e) => ({ engine: e.engine, counted: e.questions }))], names = eng.map((e) => e.engine), counted = eng.reduce((s, e) => s + n0(e.counted), 0);
       const both = ["chatgpt", "gemini"].every((n) => names.includes(n));
-      put("ai", both && counted ? "OK" : "GAP", counted, counted ? counted + " answers read on " + names.join(", ") : "texts built and locked, 0 replies counted", { example: names.length ? names[0] : null }); } }
+      put("ai", both && counted ? "OK" : "GAP", counted, counted ? counted + " answers read on " + names.join(", ") : "texts built and locked, 0 replies counted", { example: names.length ? names[0] : null, have: { engines: ["chatgpt", "gemini"].filter((n) => names.includes(n)).length, answers: counted ? 1 : 0 } }); } }
 
   // 9 ads
   { const d = J("research/ads.json"), b = blockedOf(d);
@@ -165,32 +167,32 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
     else { const ad = d.summary?.advertisers ?? [], libs = (x) => new Set((d.rows ?? []).filter((r) => r.advertiser === x).map((r) => lc(r.library)));
       // the floor is per library: Google Ads Transparency AND Meta Ad Library, for the client and the top competitors
       const both = (x) => libs(x).has("google-transparency") && libs(x).has("meta-ad-library"), full = ad.filter((a) => both(a.advertiser)), clientOk = ad.some((a) => a.advertiser === "client") && both("client"), others = full.filter((a) => a.advertiser !== "client").length;
-      put("ads", clientOk && others >= T("ads").others ? "OK" : "GAP", full.length, full.length + " of " + ad.length + " advertisers read in both libraries (Google Ads Transparency and Meta Ad Library); client " + (clientOk ? "read in both" : "in " + ([...libs("client")].join(", ") || "none")), { example: full.find((a) => a.running)?.advertiser ?? null }); } }
+      put("ads", clientOk && others >= T("ads").others ? "OK" : "GAP", full.length, full.length + " of " + ad.length + " advertisers read in both libraries (Google Ads Transparency and Meta Ad Library); client " + (clientOk ? "read in both" : "in " + ([...libs("client")].join(", ") || "none")), { example: full.find((a) => a.running)?.advertiser ?? null, have: { others, client: clientOk ? 1 : 0 } }); } }
 
   // 10 index
   { const d = J("research/index.json"), b = blockedOf(d);
     if (!d || b) nc("index", b ?? "no file");
     else { const rs = d.rows ?? [], eng = (e) => rs.find((r) => r.engine === e)?.resultCount ?? null, miss = (d.summary?.servicesMissing ?? []).length;
-      put("index", n0(eng("google")) > 0 && n0(eng("bing")) > 0 && !miss ? "OK" : "GAP", rs.length, "Bing site: count " + (eng("bing") ?? "not read") + ", Google " + (n0(eng("google")) > 0 ? eng("google") : "not read or 0") + "; " + n0(d.summary?.servicesListed) + " of " + n0(d.summary?.servicesChecked) + " services have an indexed page", { example: rs[0]?.countText ?? null }); } }
+      put("index", n0(eng("google")) > 0 && n0(eng("bing")) > 0 && !miss ? "OK" : "GAP", rs.length, "Bing site: count " + (eng("bing") ?? "not read") + ", Google " + (n0(eng("google")) > 0 ? eng("google") : "not read or 0") + "; " + n0(d.summary?.servicesListed) + " of " + n0(d.summary?.servicesChecked) + " services have an indexed page", { example: rs[0]?.countText ?? null, have: { google: n0(eng("google")) > 0 ? 1 : 0, bing: n0(eng("bing")) > 0 ? 1 : 0, services: Math.max(0, n0(d.summary?.servicesChecked) - miss) }, of: { services: n0(d.summary?.servicesChecked) } }); } }
 
   // 11 social
   { const d = J("research/social.json"), b = blockedOf(d);
     if (!d || b) nc("social", b ?? "no file");
     else { const s = d.summary ?? {}, read = n0(s.profilesRead), blk = n0(s.blocked);
-      put("social", read && !blk ? "OK" : "GAP", read, read + " profiles read, " + blk + " blocked", { example: d.rows?.[0]?.platform ?? null }); } }
+      put("social", read && !blk ? "OK" : "GAP", read, read + " profiles read, " + blk + " blocked", { example: d.rows?.[0]?.platform ?? null, have: { unblocked: read, read }, of: { unblocked: read + blk } }); } }
 
   // 12 speed
   { const pf = latest(path.join(pewp, "psi"), /^\d{4}-\d{2}-\d{2}\.json$/), cf = latest(path.join(pewp, "crux"), /\.json$/);
     const ps = pf ? readJson(path.join(pewp, "psi", pf)) : null, cx = cf ? readJson(path.join(pewp, "crux", cf)) : null;
     if (!ps && !cx) nc("speed", "no file");
     else { const pages = ps?.pages ?? [], strat = (s) => pages.some((p) => p.strategy === s && n0(p.medianOf) >= 3);
-      put("speed", strat("mobile") && strat("desktop") && cx ? "OK" : "GAP", pages.length, pages.length + " PageSpeed pages (" + [...new Set(pages.map((p) => p.strategy))].join(", ") + "); CrUX " + (cx?.rows ?? []).length + " rows", { example: pages[0] ? pages[0].strategy + " score " + pages[0].performance : null }); } }
+      put("speed", strat("mobile") && strat("desktop") && cx ? "OK" : "GAP", pages.length, pages.length + " PageSpeed pages (" + [...new Set(pages.map((p) => p.strategy))].join(", ") + "); CrUX " + (cx?.rows ?? []).length + " rows", { example: pages[0] ? pages[0].strategy + " score " + pages[0].performance : null, have: { mobile: strat("mobile") ? 1 : 0, desktop: strat("desktop") ? 1 : 0, crux: cx ? 1 : 0 } }); } }
 
   // 13 authority
   { const d = J("authority.json"), b = blockedOf(d);
     if (!d || b) nc("authority", b ?? "no file");
     else { const rs = d.results ?? [], inG = rs.filter((r) => r.inGraph !== false);
-      put("authority", rs.length && inG.length === rs.length ? "OK" : "GAP", inG.length, inG.length + " of " + rs.length + " domains found in the link data", { example: d.linkGap?.[0]?.domain ?? null }); } }
+      put("authority", rs.length && inG.length === rs.length ? "OK" : "GAP", inG.length, inG.length + " of " + rs.length + " domains found in the link data", { example: d.linkGap?.[0]?.domain ?? null, have: { domains: inG.length }, of: { domains: rs.length } }); } }
 
   // 14 phrases on the site
   { const c = T("site-phrases");
@@ -198,11 +200,11 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
     else if (demandRow.state !== "OK") put("site-phrases", "CANNOT CHECK", null, "cannot check: demand below floor (row " + demandRow.n + ", " + demandRow.family + ")");
     else { const res = services.map((s) => { const f = pageFor(siteRoot, s); if (!f) return { s, none: true, hit: 0 }; const hs = pageHeadings(f), top = topPhrases(dm.per[s], c.top); return { s, hit: top.filter((p) => hs.some((h) => h.includes(p))).length }; });
       const bad = res.filter((r) => r.hit < c.atLeast);
-      put("site-phrases", bad.length ? "GAP" : "OK", res.filter((r) => !r.none).length, res.map((r) => r.s + (r.none ? ": no page found" : ": " + r.hit + " of " + c.top)).join("; "), { got: { perService: res } }); } }
+      put("site-phrases", bad.length ? "GAP" : "OK", res.filter((r) => !r.none).length, res.map((r) => r.s + (r.none ? ": no page found" : ": " + r.hit + " of " + c.top)).join("; "), { got: { perService: res }, have: { phrases: res.map((r) => r.hit) } }); } }
 
   rows.sort((a, b) => a.n - b.n);
   const gaps = rows.filter((r) => !["OK", "NOT BUILT"].includes(r.state)).map((r) => r.family);
-  return { rows, gaps, services, firstBreak: firstBreak(rows) };
+  return { rows, gaps, services, firstBreak: firstBreak(rows), score: scoreOf(rows) };
 }
 
 // The chain the owner saw break: demand, then trends, then results pages, then the phrases on the built site.
@@ -210,3 +212,89 @@ export function firstBreak(rows) {
   for (const id of ["demand", "trends", "serp", "site-phrases"]) { const r = rows.find((x) => x.id === id); if (r && !["OK", "NOT BUILT"].includes(r.state)) return "First break: " + r.family + ", " + r.short; }
   return "No break in the chain from demand to the phrases on the site";
 }
+
+// ---------------------------------------------------------------- the completion score (CLIENT-BOARD-2). The floors of the clauses are in client-board-contract.json (row.score); this only counts.
+// A clause scores min(1, collected / floor); a clause marked per:"service" is the mean of that over the approved services. A family scores its lowest clause.
+// NOT COLLECTED, NOT BUILT and CANNOT CHECK score 0 and keep their own name. The client's score is the mean of the families.
+const clamp = (x) => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0);
+function floorOf(def, th, of) {
+  if (def.floor === "of") return of;
+  if (typeof def.floor === "string" && def.floor.startsWith("thresholds.")) return th[def.floor.slice(11)];
+  return def.floor;
+}
+export function scoreRow(c, state, have, of, services, th) {
+  if (state !== "OK" && state !== "GAP") {
+    const d0 = (c.score ?? [])[0], f0 = d0 ? floorOf(d0, th ?? {}, undefined) : null;
+    return { value: 0, named: state, clauses: [], lowest: d0 ? lowestOf({ id: d0.id, label: d0.label, have: d0.per === "service" ? services.map(() => 0) : 0, floor: Number.isFinite(f0) ? f0 : null, per: d0.per ?? null, value: 0 }, services.length) : null };
+  }
+  const clauses = (c.score ?? []).map((def) => {
+    const f = floorOf(def, th ?? {}, of?.[def.id]), h = have?.[def.id];
+    const value = def.per === "service" ? (services.length ? (Array.isArray(h) ? services.reduce((a, _, i) => a + clamp(n0(h[i]) / f), 0) / services.length : 0) : 0) : clamp(n0(h) / f);
+    return { id: def.id, label: def.label, have: Array.isArray(h) ? h : n0(h), floor: f, per: def.per ?? null, value };
+  });
+  const low = clauses.length ? clauses.reduce((a, x) => (x.value < a.value ? x : a)) : null;
+  return { value: low ? low.value : 0, named: null, clauses, lowest: low ? lowestOf(low, services.length) : null };
+}
+// the clause that sets a family's score, with the words its bar carries: "1 of 6 services at floor" or "73 of 150"
+function lowestOf(cl, nSvc) {
+  const atFloor = cl.per === "service" && Array.isArray(cl.have) ? cl.have.filter((h) => n0(h) >= cl.floor).length : null;
+  const text = cl.per === "service" ? atFloor + " of " + nSvc + " services at floor" : cl.have + " of " + (cl.floor == null ? "every one found or planned" : cl.floor);
+  return { id: cl.id, label: cl.label, value: cl.value, have: cl.have, floor: cl.floor, per: cl.per, services: nSvc, atFloor, text };
+}
+// the label of a Gather button: what is short and by how much, from the contract's own clause label and floor. Null when the family is not short.
+export function gatherOf(row) {
+  const lo = row?.score?.lowest;
+  if (!row || !["GAP", "NOT COLLECTED"].includes(row.state) || !lo) return null;
+  if (lo.per === "service") return "Gather " + row.family + ": " + lo.label + ", " + lo.services + " services need " + (lo.floor ?? "every one found") + " each; " + lo.atFloor + " of " + lo.services + " at floor";
+  return "Gather " + row.family + ": " + lo.label + ", needs " + (lo.floor ?? "every one found or planned") + "; has " + lo.have;
+}
+export function scoreOf(rows) {
+  const value = rows.reduce((a, r) => a + r.score.value, 0) / rows.length, atFloor = rows.filter((r) => r.score.value >= 1).length;
+  return { value, pct: Math.round(value * 100), atFloor, of: rows.length, text: Math.round(value * 100) + "% , " + atFloor + " of " + rows.length + " at floor" };
+}
+
+// ---------------------------------------------------------------- steps run: how far the audit itself has run (CLIENT-BOARD-2, 2b)
+// N = the steps in pipeline.json, read from the object given. n = the steps of the run log {pewp}/seo-run.json that are in that pipeline and ended RUN (an adopted step is RUN too).
+// BLOCKED, FAILED, PARTIAL and SKIPPED do not count; a step id the pipeline no longer has does not count. No log = "no run yet" (nothing is built or written).
+export function stepsRun(pewp, pipeline) {
+  const N = (pipeline?.steps ?? []).length, ids = new Set((pipeline?.steps ?? []).map((s) => s.id)), d = readJson(path.join(pewp, "seo-run.json"));
+  if (!d || !Array.isArray(d.steps)) return { n: null, N, partial: 0, text: "no run yet" };
+  const n = new Set(d.steps.filter((s) => s.state === "RUN" && ids.has(s.id)).map((s) => s.id)).size;
+  const partial = new Set(d.steps.filter((s) => s.state === "PARTIAL" && ids.has(s.id)).map((s) => s.id)).size;
+  return { n, N, partial, text: "steps run: " + n + " of " + N };
+}
+
+// ---------------------------------------------------------------- the detail of one family: every item collected (CLIENT-BOARD-2, M387)
+// The rows it returns are the rows the count counts, nothing cut. Each item has {item, kind, read, services, ...}; read = the date of the file the item came from.
+// A service scope keeps the items tied to that service; items no service owns (competitors, ads, index...) are kept. Files are relative names inside .pewp.
+const dayOf = (pewp, rel) => { try { return fs.statSync(path.join(pewp, rel)).mtime.toISOString().slice(0, 10); } catch { return null; } };
+export function detailOf({ pewp, contract, siteRoot = null, id, service = null, cov: given = null }) {
+  const cov = given ?? buildCoverage({ pewp, contract, siteRoot }), row = cov.rows.find((x) => x.id === id), c = contract.rows.find((x) => x.id === id);
+  const services = cov.services, J = (f) => readJson(path.join(pewp, f)), tied = (txt) => services.filter((s) => tiesTo(s, txt) || lc(s) === lc(txt));
+  const items = [], used = new Set(), it = (file, o) => { items.push({ read: dayOf(pewp, file), services: [], ...o }); used.add(file); };
+  if (row && !["NOT COLLECTED", "NOT BUILT", "CANNOT CHECK"].includes(row.state)) {
+    if (id === "demand") {
+      const dm = demandOf(pewp, services), F = { autocomplete: "research/autocomplete.json", "Bing related": "research/bing.json", "results-page questions": "research/serp.json", "related searches": "research/serp.json", "Search Console": "research/gsc.json" };
+      for (const [p, e] of [...dm.all].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const ks = Object.keys(dm.kinds).filter((k) => dm.kinds[k].has(p));
+        it(F[ks[0]], { item: p, kind: ks.join(", "), services: [...e.services], volume: e.volume });
+      }
+    } else if (id === "trends") for (const r of J("research/trends.json")?.rows ?? []) it("research/trends.json", { item: r.service, kind: "region row", services: tied(r.service), related: (r.related ?? r.rising ?? []).length });
+    else if (id === "serp") for (const r of J("research/serp.json")?.captures ?? []) it("research/serp.json", { item: r.query, kind: "results page", services: tied(r.query), localized: r.location?.localized !== false });
+    else if (id === "bing") for (const k of (J("research/bing.json")?.keywords ?? []).filter((x) => x.volume?.value != null)) it("research/bing.json", { item: k.query, kind: k.related ? "related keyword" : "seed keyword", services: tied(k.relatedTo ?? k.query), volume: k.volume.value });
+    else if (id === "maps") { const base = path.join(pewp, "local"), dir = latest(base, /^\d{4}-\d{2}-\d{2}$/), g = readJson(path.join(base, dir, "grid.json")); const f = "local/" + dir + "/grid.json"; for (const q of (g?.points ?? []).filter((x) => x.localized !== false).slice(0, row.got.count)) it(f, { item: String(q.city ?? q.label ?? "grid point"), kind: "localized grid capture" }); }
+    else if (id === "competitors") { const f = J("approved/competitors.json") ? "approved/competitors.json" : "research/competitors.json", d = J(f); const rs = (d?.rows ?? []).filter((r) => r.domain || r.evidenceUrl || r.profile); for (const r of rs) it(f, { item: r.name ?? r.domain, kind: r.domain ? "site" : "profile" }); }
+    else if (id === "reviews") { const d = J("research/reputation.json"), listed = (s) => new Set((d.rows ?? []).filter((r) => r.subject === s && r.listed).map((r) => lc(r.site))); for (const s of (d?.summary?.subjects ?? []).filter((s) => listed(s.subject).has("google") && listed(s.subject).size >= 2)) it("research/reputation.json", { item: s.subject, kind: [...listed(s.subject)].join(", "), reviews: s.totalReviews }); }
+    else if (id === "ai") { const o = J("research/ai-oneshot.json"), a = J("research/ai-answers.json"); const engs = [...(o?.engines ?? []).filter((e) => e.status === "read").map((e) => ({ e: e.engine, n: n0(e.counted), f: "research/ai-oneshot.json" })), ...(a?.summary?.engines ?? []).filter((e) => e.status === "ok" && !(o?.engines ?? []).some((x) => x.engine === e.engine && x.status === "read")).map((e) => ({ e: e.engine, n: n0(e.questions), f: "research/ai-answers.json" }))]; for (const g of engs) for (let i = 1; i <= g.n; i++) it(g.f, { item: g.e + " answer " + i, kind: g.e }); }
+    else if (id === "ads") { const d = J("research/ads.json"), libs = (x) => new Set((d.rows ?? []).filter((r) => r.advertiser === x).map((r) => lc(r.library))); for (const a of (d?.summary?.advertisers ?? []).filter((a) => libs(a.advertiser).has("google-transparency") && libs(a.advertiser).has("meta-ad-library"))) it("research/ads.json", { item: a.advertiser, kind: "both libraries" }); }
+    else if (id === "index") for (const r of J("research/index.json")?.rows ?? []) it("research/index.json", { item: r.engine + " site: " + (r.countText ?? r.resultCount), kind: "site: count" });
+    else if (id === "social") for (const r of (J("research/social.json")?.rows ?? []).filter((x) => x.status === "read").slice(0, row.got.count)) it("research/social.json", { item: r.platform, kind: "profile read" });
+    else if (id === "speed") { const pf = latest(path.join(pewp, "psi"), /^\d{4}-\d{2}-\d{2}\.json$/); for (const p of readJson(path.join(pewp, "psi", pf))?.pages ?? []) it("psi/" + pf, { item: p.url + " " + p.strategy, kind: "PageSpeed, median of " + p.medianOf, score: p.performance }); }
+    else if (id === "authority") for (const r of (J("authority.json")?.results ?? []).filter((x) => x.inGraph !== false)) it("authority.json", { item: r.domain, kind: "referring-domain data" });
+    else if (id === "site-phrases") for (const r of row.got.perService ?? []) if (!r.none) items.push({ item: r.s, kind: "page " + r.hit + " of the top phrases", read: null, services: [r.s] });
+  }
+  const files = [...used].filter(Boolean);
+  const kept = service ? items.filter((x) => !x.services.length ? !SERVICE_BOUND.has(id) : x.services.includes(service)) : items;
+  return { id, count: kept.length, items: kept, files: files.length ? files : String(row?.source ?? "").split(", ").filter(Boolean), steps: c?.fixedBy ?? [], row };
+}
+const SERVICE_BOUND = new Set(["demand", "trends", "serp", "bing", "site-phrases"]);

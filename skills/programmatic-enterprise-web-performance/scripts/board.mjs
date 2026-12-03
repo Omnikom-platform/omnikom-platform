@@ -9,10 +9,10 @@ import { isMain } from "./lib-main.mjs";
 import { buildCoverage, hidePaths, readJson, servicesOf, demandOf, topPhrases, slug } from "./lib-board.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const esc = (s) => String(hidePaths(s ?? "")).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const esc = (s) => String(hidePaths(s ?? "")).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const num = (n) => (Number.isFinite(n) ? n.toLocaleString("en-US") : "");
 const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
-const lc = (s) => String(s ?? "").toLowerCase();
+export const lc = (s) => String(s ?? "").toLowerCase();
 
 // The client folder of a host: the one whose profile title starts with the business name, else whose name starts the host's first label.
 export function clientFolder(clientsDir, host, name) {
@@ -99,12 +99,20 @@ export function buildBoard({ skillDir = path.resolve(here, ".."), clientsDir = p
 
 if (isMain(import.meta.url)) {
   const A = process.argv.slice(2), opt = (k) => (A.includes(k) ? A[A.indexOf(k) + 1] : null);
-  if (A.includes("--help")) { console.log("usage: node board.mjs [--root <skill dir>] [--clients <clients dir>] [--out <file>] [--only <host part>]   (reads only; prints the HTML path)"); process.exit(0); }
+  if (A.includes("--help")) { console.log("usage: node board.mjs [--root <skill dir>] [--clients <clients dir>] [--out <file>] [--only <host part>]   (reads only; prints the HTML path)\n       node board.mjs --serve [--port <n>] [--root <skill dir>] [--clients <clients dir>]   (the local app on 127.0.0.1 only; prints its URL; Ctrl+C stops it)"); process.exit(0); }
   const skillDir = path.resolve(opt("--root") ?? path.resolve(here, ".."));
+  if (A.includes("--serve")) {
+    const port = opt("--port") == null ? undefined : Number(opt("--port"));
+    if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port < 65536)) { console.error("board: --port needs a whole number"); process.exit(2); }
+    // not awaited: board-server imports board-app, which imports this file; awaiting here would wait on itself
+    import("./board-server.mjs").then(({ startBoardServer }) => startBoardServer({ skillDir, clientsDir: opt("--clients") ? path.resolve(opt("--clients")) : undefined, port, log: (l) => console.log(l) }))
+      .catch((e) => { console.error("board: " + e.message); process.exit(1); });
+  } else {
   const out = path.resolve(opt("--out") ?? path.join(skillDir, "site-checks", "_board", "board.html"));
   try {
     const html = buildBoard({ skillDir, clientsDir: opt("--clients") ? path.resolve(opt("--clients")) : undefined, only: opt("--only") });
     fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, html);
     console.log(out);
   } catch (e) { console.error("board: " + e.message); process.exit(1); }
+  }
 }

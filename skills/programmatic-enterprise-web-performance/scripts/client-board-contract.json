@@ -1,6 +1,7 @@
 {
  "formatVersion": 1,
- "note": "The coverage contract. A floor is changed here and nowhere else. Approved by the head 2026-12-02 21:10 (rows 1-13 as written, row 14 added). Row 5 reads 'maps', row 14 'site-phrases'. The board reads status first: a file with status blocked is NOT COLLECTED with its own text. fixedBy names the pipeline.json step ids that collect the family (checked against pipeline.json by the test).",
+ "note": "The coverage contract. A floor is changed here and nowhere else. Approved by the head 2026-12-02 21:10 (rows 1-13 as written, row 14 added). Row 5 reads 'maps', row 14 'site-phrases'. The board reads status first: a file with status blocked is NOT COLLECTED with its own text. fixedBy names the pipeline.json step ids that collect the family (checked against pipeline.json by the test). score: each row's clauses score min(1, collected / floor); floor 'of' = the total the file itself lists or planned; per:'service' = the MEAN of min(1, count / floor) over the approved services, and every service shows in the detail. A family scores its lowest clause; NOT COLLECTED, NOT BUILT and CANNOT CHECK score 0; the client's score is the mean of the 14 families (CLIENT-BOARD-2).",
+ "stepsRun": "Steps run counts RUN steps only (an adopted step is RUN), of the steps in pipeline.json; BLOCKED, FAILED, PARTIAL and SKIPPED are never counted; the PARTIAL steps are shown beside the count as 'n partial'; no run record = 'no run yet'.",
  "rows": [
   {
    "n": 1,
@@ -25,6 +26,24 @@
     "demand-bing",
     "search-console",
     "capture-collect"
+   ],
+   "score": [
+    {
+     "id": "distinct",
+     "label": "distinct phrases",
+     "floor": "thresholds.distinct"
+    },
+    {
+     "id": "kinds",
+     "label": "source kinds",
+     "floor": "thresholds.kinds"
+    },
+    {
+     "id": "perService",
+     "label": "phrases per service",
+     "floor": "thresholds.perService",
+     "per": "service"
+    }
    ]
   },
   {
@@ -42,6 +61,20 @@
    },
    "fixedBy": [
     "trends-import"
+   ],
+   "score": [
+    {
+     "id": "regionRow",
+     "label": "services with a region row",
+     "floor": 1,
+     "per": "service"
+    },
+    {
+     "id": "related",
+     "label": "related or rising queries per service",
+     "floor": "thresholds.perService",
+     "per": "service"
+    }
    ]
   },
   {
@@ -56,6 +89,13 @@
    "reason": "A ranking read from another city says nothing about the market",
    "fixedBy": [
     "capture-collect"
+   ],
+   "score": [
+    {
+     "id": "localized",
+     "label": "localized results pages",
+     "floor": "of"
+    }
    ]
   },
   {
@@ -72,6 +112,18 @@
    "fixedBy": [
     "demand-bing",
     "index-import"
+   ],
+   "score": [
+    {
+     "id": "volume",
+     "label": "keywords with a volume (of the seeds asked)",
+     "floor": "of"
+    },
+    {
+     "id": "siteCount",
+     "label": "a Bing site: count",
+     "floor": 1
+    }
    ]
   },
   {
@@ -92,6 +144,23 @@
     "capture-maps",
     "local-grid-import",
     "local"
+   ],
+   "score": [
+    {
+     "id": "localized",
+     "label": "grid captures localized (of planned)",
+     "floor": "of"
+    },
+    {
+     "id": "cities",
+     "label": "cities covered (of service-area cities)",
+     "floor": "of"
+    },
+    {
+     "id": "pack",
+     "label": "local pack read",
+     "floor": 1
+    }
    ]
   },
   {
@@ -111,6 +180,13 @@
    "fixedBy": [
     "competitors",
     "approve-competitors"
+   ],
+   "score": [
+    {
+     "id": "named",
+     "label": "named competitors",
+     "floor": "thresholds.atLeast"
+    }
    ]
   },
   {
@@ -130,6 +206,18 @@
    "fixedBy": [
     "capture-directories",
     "reputation-import"
+   ],
+   "score": [
+    {
+     "id": "subjects",
+     "label": "subjects rated on Google and one other site",
+     "floor": "thresholds.subjects"
+    },
+    {
+     "id": "client",
+     "label": "the client rated on both",
+     "floor": 1
+    }
    ]
   },
   {
@@ -149,6 +237,18 @@
     "ai-ask",
     "ai-count",
     "ai-import"
+   ],
+   "score": [
+    {
+     "id": "engines",
+     "label": "engines asked (ChatGPT, Gemini)",
+     "floor": 2
+    },
+    {
+     "id": "answers",
+     "label": "replies counted",
+     "floor": 1
+    }
    ]
   },
   {
@@ -166,6 +266,18 @@
    "reason": "Who pays to be seen is part of the market picture",
    "fixedBy": [
     "ads-import"
+   ],
+   "score": [
+    {
+     "id": "others",
+     "label": "competitors read in both libraries",
+     "floor": "thresholds.others"
+    },
+    {
+     "id": "client",
+     "label": "the client read in both libraries",
+     "floor": 1
+    }
    ]
   },
   {
@@ -180,6 +292,23 @@
    "reason": "A page that is not indexed does not exist to a buyer",
    "fixedBy": [
     "index-import"
+   ],
+   "score": [
+    {
+     "id": "google",
+     "label": "a Google site: count",
+     "floor": 1
+    },
+    {
+     "id": "bing",
+     "label": "a Bing site: count",
+     "floor": 1
+    },
+    {
+     "id": "services",
+     "label": "services checked for an indexed page",
+     "floor": "of"
+    }
    ]
   },
   {
@@ -194,6 +323,18 @@
    "reason": "Activity and links are part of the condition",
    "fixedBy": [
     "social-import"
+   ],
+   "score": [
+    {
+     "id": "unblocked",
+     "label": "profiles read (of those found)",
+     "floor": "of"
+    },
+    {
+     "id": "read",
+     "label": "at least one profile read",
+     "floor": 1
+    }
    ]
   },
   {
@@ -210,6 +351,23 @@
    "fixedBy": [
     "psi",
     "crux"
+   ],
+   "score": [
+    {
+     "id": "mobile",
+     "label": "PageSpeed phone, median of 3",
+     "floor": 1
+    },
+    {
+     "id": "desktop",
+     "label": "PageSpeed desktop, median of 3",
+     "floor": 1
+    },
+    {
+     "id": "crux",
+     "label": "CrUX read",
+     "floor": 1
+    }
    ]
   },
   {
@@ -227,6 +385,13 @@
     "authority-anchors",
     "authority-classify",
     "authority-vet"
+   ],
+   "score": [
+    {
+     "id": "domains",
+     "label": "domains found in the link data",
+     "floor": "of"
+    }
    ]
   },
   {
@@ -246,6 +411,14 @@
    },
    "fixedBy": [
     "verify"
+   ],
+   "score": [
+    {
+     "id": "phrases",
+     "label": "top phrases on the service page",
+     "floor": "thresholds.atLeast",
+     "per": "service"
+    }
    ]
   }
  ]
