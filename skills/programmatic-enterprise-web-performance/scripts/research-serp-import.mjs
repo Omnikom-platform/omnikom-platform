@@ -92,7 +92,7 @@ export function finish(cap, { defaultDevice = null, defaultLanguage = null, file
   cap.locationLabel = national ? `NATIONAL (United States requested): ${loc.footer || "no footer recorded"}` : localized ? loc.requested : loc.footer || loc.requested ? `NOT LOCALIZED (baseline): ${loc.footer || "no footer location recorded"}${loc.requested ? ` (asked for ${loc.requested})` : ""}` : null;
   if (!cap.locationLabel && cap.engine === "bing") cap.locationLabel = "NOT LOCALIZED (baseline): Bing has no location setting; the machine's own location applies";
   if (!cap.locationLabel) why.push("no location (write location.footer or location.requested; 'NOT LOCALIZED' is a valid, honest label)");
-  if (cap.robotCheck) { cap.status = "BLOCKED"; }
+  if (cap.robotCheck || cap.blocked) { cap.status = "BLOCKED"; }
   else cap.status = cap.organic.length >= 1 ? (cap.organic.length >= 5 ? "CAPTURED" : "PARTIAL") : "PARTIAL";
   cap.organic = (cap.organic || []).map((o, i) => ({ position: o.position ?? i + 1, url: o.url || null, domain: o.domain || domainOf(o.url || ""), title: o.title || null }));
   cap.features = [...new Set([...(cap.features || []), ...(cap.aiOverview?.present ? ["ai_overview"] : []), ...(cap.localPack?.length ? ["local_pack"] : []), ...(cap.paa?.length ? ["paa"] : [])])];
