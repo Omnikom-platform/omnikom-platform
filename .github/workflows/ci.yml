@@ -1,14 +1,15 @@
-# CI (02-BACKEND section 11, 10-DELIVERY section 3, 23-GROUND-RULES section 3): the same gates the head runs by hand, on every push and
-# pull request. Every job is independent, has a timeout, holds no secret, and starts from a clean checkout. Every third-party action
-# is pinned by commit SHA (supply-chain rule 7); the four downloaded binaries (gitleaks, osv-scanner, actionlint, shellcheck) are pinned by version AND sha256.
-# Expected red on the first run: see factory/README.md "Runner" (the `functions` and `gates` jobs depend on work that may not be merged).
+# CI, the land run (CI-DIET, owner M424 "I want a test to take a few seconds"). The master ruleset 27752725 requires these 9 job names
+# (tools/omnikom-cli/required-checks.txt), so there are 9 jobs; each runs one group of the fast steps for what this push touches:
+# node tools/omnikom-cli/omnikom.mjs test --changed --group <id>   (lib/select.mjs: the changed files since the merge base, mapped through the
+# impact graph). A group no change reaches prints SKIP and passes. gitleaks and actionlint always run. Mutants, the CLI full suite, the
+# industry run and order proof run in full.yml (master after each land, nightly). omnikom land and the pre-push hook wait for these 9 jobs
+# (lib/ghrun.mjs jobNamesAt). Every third-party action is pinned by commit SHA (supply-chain rule 7).
 name: ci
 
 on:
   push:
     # the land lock (tools/omnikom-cli/lib/landlock.mjs) is a queue marker, not code: its push starts no run. master starts none either:
-    # omnikom land moves it only to a commit whose check branch run was green on that exact sha (lib/ghrun.mjs), so a second run of the
-    # same tree took about 20 runner slots for nothing (runs on 887f9dd and 2486091, 2026-11-10; head of operations 22:52)
+    # omnikom land moves it only to a commit whose check branch run was green on that exact sha (lib/ghrun.mjs); full.yml runs there instead
     branches-ignore: [land-lock, master]
   pull_request:
 
@@ -23,19 +24,17 @@ jobs:
   gates:
     name: gates (contracts, database walls, specs, signature, deno check)
     runs-on: ubuntu-latest
-    # the walls gate has its own 60-minute limit inside run-all-gates.mjs (214 mutants, 17 min on a quiet laptop)
-    timeout-minutes: 75
+    timeout-minutes: 30
     steps:
-      - name: Check out the repository
+      - name: Check out the repository with its whole history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
-      - name: ICM index is fresh
-        run: node tools/icm/index.mjs --check
       - name: Set up Deno
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
@@ -49,77 +48,32 @@ jobs:
             sudo apt-get install -y postgresql
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
-      # free disk before and after: run 41187071384 attempt 1 crashed two gates the way a full disk does (evidence for next time)
-      - name: Free disk before the gates
-        run: df -h /tmp "$RUNNER_TEMP" && free -m
-      - name: All blueprint gates
-        run: node docs/blueprint/specs/run-all-gates.mjs
-      - name: Free disk after the gates
-        if: always()
-        run: df -h /tmp "$RUNNER_TEMP" && free -m
+      - name: Test what this push touches
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group gates
 
   factory:
     name: factory and runner (tests and mutants)
     runs-on: ubuntu-latest
-    # factory mutants about 20 min and the runner suite about 15 min on the laptop; a hosted runner is slower
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
-      - name: Check out the repository
+      - name: Check out the repository with its whole history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
-      - name: Install the runner's pinned dependency (sharp), install scripts off
-        run: npm ci --prefix factory/runner --ignore-scripts --no-fund
-      - name: Factory tests
-        run: node factory/test/run.mjs
-      - name: Factory mutants
-        run: node factory/test/mutate.mjs
-      - name: Runner tests
-        run: node factory/runner/test/run.mjs
-      - name: Runner mutants
-        run: node factory/runner/test/mutate.mjs
+      - name: Test what this push touches
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group factory
 
   functions:
     name: functions (Deno tests)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: Set up Deno
-        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version: 2.8.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: Function tests
-        run: node supabase/functions/test/run.mjs
-
-  # The function mutants run only when the change touches what they read (tools/omnikom-cli/test/ci-functions.mjs FUNCTION_INPUTS decides, then
-  # calls supabase/functions/test/mutate.mjs --shard i/4 unchanged); any other change makes each shard say so and succeed (head of operations 2026-11-10 23:18).
-  functions-mutants-1:
-    name: functions mutants, shard 1 of 4
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Check out the repository
+      - name: Check out the repository with its whole history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -128,209 +82,30 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
-      - name: Set up Deno
-        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version: 2.8.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: Function mutants, one shard
-        run: node tools/omnikom-cli/test/ci-functions.mjs --shard 1/4
-
-  functions-mutants-2:
-    name: functions mutants, shard 2 of 4
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: Set up Deno
-        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version: 2.8.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: Function mutants, one shard
-        run: node tools/omnikom-cli/test/ci-functions.mjs --shard 2/4
-
-  functions-mutants-3:
-    name: functions mutants, shard 3 of 4
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: Set up Deno
-        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version: 2.8.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: Function mutants, one shard
-        run: node tools/omnikom-cli/test/ci-functions.mjs --shard 3/4
-
-  functions-mutants-4:
-    name: functions mutants, shard 4 of 4
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: Set up Deno
-        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
-        with:
-          deno-version: 2.8.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: Function mutants, one shard
-        run: node tools/omnikom-cli/test/ci-functions.mjs --shard 4/4
+      - name: Test what this push touches
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group functions
 
   audit:
     name: audit engine (tests and mutants)
     runs-on: ubuntu-latest
-    # the audit engine's own tests and mutants (the search skill's tests run in the job search_skill, split off 2026-11-28)
-    # 60 since 2026-11-25; on 2026-11-28 (run 46092715803) this job took 17 min 24 s with only the audit engine in it
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
-      - name: Check out the repository
+      - name: Check out the repository with its whole history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
-      - name: Audit tests
-        run: node tools/audit/test/run.mjs
-      - name: Audit mutants
-        run: node tools/audit/test/mutate.mjs
-
-  # The search skill's tests run in this job; its seeded faults (ci-tests.mjs --mutants) run in the three jobs below, in parallel. Measured (run
-  # 46108202642, attempt 2): the one job took 41 min 8 s of its 60, the mutants step alone 39 min 3 s (longest files, seconds: test-reports 540,
-  # test-client-copy 344, test-start 313, test-ledger 307, test-proof-gates 191, test-approve 143; all 44 files 2340); more mutants are coming.
-  search_skill:
-    name: search skill (tests)
-    runs-on: ubuntu-latest
-    # 60 since 2026-11-28 (the tests alone took 1 min 29 s in run 46092715803)
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      # the search skill's tests that are proven on this runner (the list: skills/programmatic-enterprise-web-performance/scripts/ci-tests.json);
-      # a red test, a missing file or a bad list fails the step
-      - name: Search skill tests
-        run: node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs
-
-  # The search skill's mutants, 3 shards in parallel (ci-tests.mjs --mutants --shard i/3: the entry at index x of ci-tests.json goes to shard (x mod 3) + 1).
-  # Written out, not a matrix: omnikom ci models no strategy, and land (lib/ghrun.mjs) reads each job by its own name, so every shard is a job that must
-  # be green. test-ci-tests.mjs cases 7 and 11 keep the three copies equal but for the shard number.
-  search-skill-mutants-1:
-    name: search skill mutants, shard 1 of 3
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: Search skill mutants
-        run: node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 1/3
-
-  search-skill-mutants-2:
-    name: search skill mutants, shard 2 of 3
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: Search skill mutants
-        run: node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 2/3
-
-  search-skill-mutants-3:
-    name: search skill mutants, shard 3 of 3
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: Search skill mutants
-        run: node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3
+      - name: Test what this push touches
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit
 
   cli:
     name: platform CLI (unit tests; full suite when the change reaches it)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -341,486 +116,57 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI unit tests
-        run: node tools/omnikom-cli/test/run.mjs --unit
-      # E19: the real supabase/apply-staging.mjs on a throwaway cluster applies a CONCURRENTLY migration outside a transaction (platform 536d3bb)
-      - name: Migration applier proof
-        run: node tools/migration-lint/test/apply-proof.mjs
-      # the full suite (with the database part) runs only when the change can reach it (test/ci-heavy.mjs decides); the mutants run in the
-      # cli-mutants-1..14 jobs below, in parallel (one job took 53 to 78 minutes, runs 42680701873, 42688877100, 42693457902)
-      - name: CLI full suite (when the change reaches it)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --suite
-
-  # The CLI mutants, 14 shards in parallel (test/mutate.mjs --shard i/14: the mutant at index x of the list goes to shard (x mod 14) + 1; 6 shards ran 48 to 60+ minutes each,
-  # 2 cancelled at the 60 minute limit in run 46875354569; test/mutant-seconds.tsv prices 14 at about 29 minutes for the slowest). Written out, not a
-  # matrix: omnikom ci models no strategy, and land (lib/ghrun.mjs) reads each job by its own name, so every shard is a job that must be green.
-  # A change that does not reach the CLI makes each shard skip and succeed. test/mutate-run.mjs shardJobsProblems keeps the fourteen copies identical.
-  cli-mutants-1:
-    name: platform CLI mutants, shard 1 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 1/14
-
-  cli-mutants-2:
-    name: platform CLI mutants, shard 2 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 2/14
-
-  cli-mutants-3:
-    name: platform CLI mutants, shard 3 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 3/14
-
-  cli-mutants-4:
-    name: platform CLI mutants, shard 4 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 4/14
-
-  cli-mutants-5:
-    name: platform CLI mutants, shard 5 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 5/14
-
-  cli-mutants-6:
-    name: platform CLI mutants, shard 6 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 6/14
-
-  cli-mutants-7:
-    name: platform CLI mutants, shard 7 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 7/14
-
-  cli-mutants-8:
-    name: platform CLI mutants, shard 8 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 8/14
-
-  cli-mutants-9:
-    name: platform CLI mutants, shard 9 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 9/14
-
-  cli-mutants-10:
-    name: platform CLI mutants, shard 10 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 10/14
-
-  cli-mutants-11:
-    name: platform CLI mutants, shard 11 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 11/14
-
-  cli-mutants-12:
-    name: platform CLI mutants, shard 12 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 12/14
-
-  cli-mutants-13:
-    name: platform CLI mutants, shard 13 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 13/14
-
-  cli-mutants-14:
-    name: platform CLI mutants, shard 14 of 14
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
-        run: |
-          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql
-            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
-          fi
-      - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 14/14
-
-  # The team kit's hook test (51 checks, 10 mutants, about 8 minutes), its own job so it does not add to the land wait of the rest. `omnikom ci` models no
-  # `paths:` or `if:`, so the job always starts and test/ci-team-kit.mjs decides from the change's files (history needed): a change that does not touch
-  # tools/team-kit/ (or this job's own script or this file) prints "not needed" and succeeds in seconds.
-  team-kit-hooks:
-    name: team kit hook tests (when the change touches the kit)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - name: Check out the repository with its whole history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: Team kit hook tests (when the change touches the kit)
-        run: node tools/omnikom-cli/test/ci-team-kit.mjs
+      - name: Test what this push touches
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group cli
 
   dashboard:
     name: dashboard (type check, unit tests, plan gate)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      # DECISIONS 44: the plan gate (every element carries its plan id; no invented copy, dead control or placeholder data)
-      - name: Dashboard tests
-        run: node apps/dashboard/scripts/ci.mjs
-
-  departments:
-    name: departments and client files
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: One owner per path
-        run: node tools/departments/check.mjs
-      - name: Department tool tests
-        run: node tools/departments/test/run.mjs
-      # mutate.mjs first runs test/run.mjs on the unbroken copy and stops red if it fails, so this one step is both the tests and the mutants
-      - name: crm-map tests and mutants
-        run: node tools/crm-map/test/mutate.mjs
-      - name: Client record tests
-        run: node clients/test/run.mjs
-      - name: ICM tests
-        run: node tools/icm/test/run.mjs
-      - name: ICM mutants
-        run: node tools/icm/test/mutate.mjs
-      - name: Lead endpoint tests
-        run: node factory/worker/test/run.mjs
-      - name: Lead endpoint mutants
-        run: node factory/worker/test/mutate.mjs
-      - name: Secret receiver tests
-        run: node tools/test/test-secret-receiver.mjs
-      - name: Secret receiver mutants
-        run: node tools/test/mutate-secret-receiver.mjs
-      - name: Site backup URL tests
-        run: node tools/site-backup/test-urls.mjs
-      - name: Client files
-        run: node clients/check.mjs
-      # H2-14 (book row E19): the lock lint over the real supabase/migrations, in seconds, with its tests and mutants. Reads the folder, never edits it.
-      - name: Migration lint (the real folder)
-        run: node tools/migration-lint/lint.mjs
-      - name: Migration lint tests
-        run: node tools/migration-lint/test/run.mjs
-      - name: Migration lint mutants
-        run: node tools/migration-lint/test/mutate.mjs
-
-  secrets:
-    name: secret scan (gitleaks)
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+      - name: Test what this push touches
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group dashboard
+
+  departments:
+    name: departments and client files
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository with its whole history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+      - name: Test what this push touches
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group departments
+
+  secrets:
+    name: secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository with its whole history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
       - name: Download gitleaks 8.30.1 and check its sha256 (a binary, never a marketplace action)
         run: |
           curl -fsSL -o "$RUNNER_TEMP/gitleaks.tar.gz" https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
@@ -829,34 +175,23 @@ jobs:
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP/gitleaks" gitleaks
       - name: Scan the history and the tree
         run: '"$RUNNER_TEMP/gitleaks/gitleaks" detect --source . --redact --no-banner'
-      # H2-10 (book row E17): every lockfile the platform installs from is checked for a known vulnerable or malicious package. osv-scanner
-      # publishes the bare executable (tools.json says "raw"); it goes to .tools/bin, where tools/test/dep-scan.mjs looks first.
-      - name: Download osv-scanner 2.7.0 and check its sha256
-        run: |
-          mkdir -p .tools/bin
-          curl -fsSL -o .tools/bin/osv-scanner https://github.com/google/osv-scanner/releases/download/v2.7.0/osv-scanner_linux_amd64
-          echo "160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b  .tools/bin/osv-scanner" | sha256sum --check -
-          chmod +x .tools/bin/osv-scanner
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: Dependency scan tests
-        run: node tools/test/test-dep-scan.mjs
-      - name: Dependency scan mutants
-        run: node tools/test/mutate-dep-scan.mjs
-      - name: Dependency scan
-        run: node tools/test/dep-scan.mjs
+      - name: Test what this push touches
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group secrets
 
   workflows:
     name: workflow files (actionlint, shellcheck)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
-      - name: Check out the repository
+      - name: Check out the repository with its whole history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
       - name: Download actionlint 1.7.12 and check its sha256
         run: |
           curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
@@ -875,50 +210,5 @@ jobs:
       - name: Lint every workflow (with the pinned shellcheck)
         run: '"$RUNNER_TEMP/actionlint/actionlint" -color -shellcheck "$RUNNER_TEMP/shellcheck-v0.11.0/shellcheck" .github/workflows/*.yml .github/production/*.yml'
 
-  advisor:
-    name: advisor engine (tests, mutants, both packs)
-    runs-on: ubuntu-latest
-    # the site assistant's engine and packs (docs/advisor/R3-report.md): about 7 min on the laptop. cp11 (the head's harness) and the
-    # omnikom.io converter (the lovable sources) read files outside this repository, so they stay local runs.
-    timeout-minutes: 30
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24.22.1
-      - name: Install the advisor's pinned dependencies (xstate; dev @xstate/graph, fast-check, vite), install scripts off
-        run: npm ci --prefix factory/advisor --ignore-scripts --no-fund
-      - name: Advisor flow tests and mutants
-        run: node factory/advisor/test/test-flows.mjs
-      - name: Advisor budget test and mutant
-        run: node factory/advisor/test/test-budget.mjs
-      - name: Advisor pack validator tests and mutants
-        run: node factory/advisor/test/test-validate.mjs
-      - name: Advisor VTV engine tests and mutants
-        run: node factory/advisor/test/test-vtv-engine.mjs
-      - name: Advisor no-meaning tests and mutants
-        run: node factory/advisor/test/test-no-meaning.mjs
-      - name: Advisor intent-miss tests and mutants
-        run: node factory/advisor/test/test-intent-misses.mjs
-      - name: Advisor pattern rewrite tests and mutants
-        run: node factory/advisor/test/test-rewrites.mjs
-      - name: Advisor 5.1 compiler tests and mutants
-        run: node factory/advisor/test/test-compile-51.mjs
-      - name: Advisor engine names no client text
-        run: node factory/advisor/test/no-client-text.mjs
-      - name: Advisor golden turns
-        run: node factory/advisor/test/golden-turns.mjs
-      - name: Advisor session report tests and mutants
-        run: node factory/advisor/test/test-report.mjs
-      - name: Advisor provision script tests and mutants
-        run: node factory/advisor/test/test-provision.mjs
-      - name: Advisor pack valid (omnikom-io)
-        run: node factory/advisor/pack/validate.mjs factory/advisor/packs/omnikom-io/pack.json
-      - name: Advisor pack valid (vtv)
-        run: node factory/advisor/pack/validate.mjs factory/advisor/packs/vtv/pack.json
-      - name: Advisor stress set and burst
-        run: node factory/advisor/test/stress/run-stress.mjs
+      - name: Test what this push touches
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group workflows
