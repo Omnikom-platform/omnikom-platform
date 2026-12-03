@@ -15,11 +15,24 @@ const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 export const lc = (s) => String(s ?? "").toLowerCase();
 
 // The client folder of a host: the one whose profile title starts with the business name, else whose name starts the host's first label.
+// First: the folder whose board.json "host" is this host (lowercase, no leading www.). Never TEMPLATE, test or a name starting with "_".
+const nh = (h) => lc(h).replace(/^www\./, "");
+const skipDir = (d) => lc(d) === "template" || lc(d) === "test" || d.startsWith("_");
+const dirsOf = (clientsDir) => { try { return fs.readdirSync(clientsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; } };
+const hostOfBoard = (clientsDir, d) => { const h = readJson(path.join(clientsDir, d, "board.json"))?.host; return typeof h === "string" && h.trim() ? nh(h.trim()) : null; };
 export function clientFolder(clientsDir, host, name) {
-  let dirs = []; try { dirs = fs.readdirSync(clientsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return null; }
+  const dirs = dirsOf(clientsDir); if (!dirs.length) return null;
+  const byHost = dirs.find((d) => !skipDir(d) && hostOfBoard(clientsDir, d) === nh(host)); if (byHost) return byHost;
   const title = (d) => { try { return /^#\s*(.+)/m.exec(fs.readFileSync(path.join(clientsDir, d, "profile.md"), "utf8"))?.[1] ?? ""; } catch { return ""; } };
   const label = lc(host).split(".")[0];
   return dirs.find((d) => name && lc(title(d)).startsWith(lc(name))) ?? dirs.find((d) => d.length > 2 && label.startsWith(lc(d)) && d !== "test") ?? null;
+}
+// Every client host: the union of the hosts with a .pewp and the hosts named in clients/*/board.json, each once, sorted. One list for the board and the app.
+export function clientHostsOf(skillDir, clientsDir = path.resolve(skillDir, "..", "..", "clients")) {
+  const sc = path.join(skillDir, "site-checks"), out = new Set();
+  try { for (const d of fs.readdirSync(sc, { withFileTypes: true })) if (d.isDirectory() && !d.name.startsWith("_") && fs.existsSync(path.join(sc, d.name, ".pewp"))) out.add(d.name); } catch { /* no site-checks */ }
+  for (const d of dirsOf(clientsDir)) { const h = skipDir(d) ? null : hostOfBoard(clientsDir, d); if (h) out.add(h); }
+  return [...out].sort();
 }
 const builtSiteOf = (clientsDir, folder) => { const j = folder ? readJson(path.join(clientsDir, folder, "board.local.json")) : null; return j?.builtSite && fs.existsSync(j.builtSite) ? j.builtSite : null; };
 
@@ -99,9 +112,9 @@ export function renderBoard(clients) {
 }
 
 export function buildBoard({ skillDir = path.resolve(here, ".."), clientsDir = path.resolve(skillDir, "..", "..", "clients"), only = null, contract = readJson(path.join(here, "client-board-contract.json")) } = {}) {
-  const sc = path.join(skillDir, "site-checks");
   try { ORDER = Object.fromEntries((readJson(path.join(skillDir, "pipeline.json"))?.steps ?? []).map((s, i) => [s.id, i])); } catch { ORDER = {}; }
-  const hosts = fs.readdirSync(sc, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(sc, d.name, ".pewp")) && (!only || d.name.includes(only))).map((d) => d.name).sort();
+  if (!fs.existsSync(path.join(skillDir, "site-checks"))) throw new Error("no site-checks folder in " + path.basename(skillDir));
+  const hosts = clientHostsOf(skillDir, clientsDir).filter((h) => !only || h.includes(only));
   return renderBoard(hosts.map((host) => readClient({ skillDir, clientsDir, host, contract })));
 }
 

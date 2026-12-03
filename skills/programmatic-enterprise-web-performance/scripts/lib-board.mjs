@@ -105,7 +105,8 @@ export function buildCoverage({ pewp, contract, siteRoot = null, client = null }
     if (rule.na) sc.lowest = null;
     rows.push({ n: c.n, id, family: c.family, state, score: sc, got: { count: rule.na || rule.unknown ? null : count, example: H(extra.example ?? null), ...(extra.got ?? {}) }, needs, source: H(extra.source ?? c.files.join(", ")), detail: H(detail), short: H(rule.na || rule.unknown ? detail : extra.short ?? detail), note: H(extra.note ?? ""), fixedBy: c.fixedBy ?? [], ...flags });
   };
-  const nc = (id, why, files) => put(id, "NOT COLLECTED", null, why, files ? { source: files } : {});
+  const noRun = !fs.existsSync(pewp);   // a client with no run folder: every applying row says so
+  const nc = (id, why, files) => put(id, "NOT COLLECTED", null, noRun ? "no run yet" : why, files ? { source: files } : {});
   const J = (f) => readJson(path.join(pewp, f));
   const blockedOf = (d) => (d && d.status === "blocked" ? cut(typeof d.blocked === "object" ? d.blocked?.reason ?? JSON.stringify(d.blocked) : d.blocked) : null);
 
@@ -137,7 +138,10 @@ export function buildCoverage({ pewp, contract, siteRoot = null, client = null }
   // 3 serp
   { const d = J("research/serp.json"), b = blockedOf(d);
     if (!d || b) nc("serp", b ?? "no file");
-    else { const k = d.counts ?? {}, caps = n0(k.captures ?? (d.captures ?? []).length), nl = n0(k.notLocalized ?? (d.captures ?? []).filter((c) => c.location?.localized === false).length);
+    else { const k = d.counts ?? {}, caps = n0(k.captures ?? (d.captures ?? []).length);
+      // a US national reading: a localized-false capture is a national page when its scope is national, it asked for the United States and it is not BLOCKED
+      const isNat = (c) => c.location?.scope === "national" && c.location?.requested === "United States" && String(c.status ?? "").toUpperCase() !== "BLOCKED";
+      const nl = ruleOf("serp", client).national && Array.isArray(d.captures) ? d.captures.filter((c) => c.location?.localized === false && !isNat(c)).length : n0(k.notLocalized ?? (d.captures ?? []).filter((c) => c.location?.localized === false).length);
       put("serp", nl ? "GAP" : "OK", caps, caps + " pages, " + nl + " not localized" + (k.blocked ? ", " + k.blocked + " blocked" : ""), { example: d.captures?.[0]?.query ?? null, have: { localized: caps - nl }, of: { localized: caps } }); } }
 
   // 4 bing
@@ -293,9 +297,17 @@ function ruleOf(id, client) {
 // ---------------------------------------------------------------- steps run: how far the audit itself has run (CLIENT-BOARD-2, 2b)
 // N = the steps in pipeline.json, read from the object given. n = the steps of the run log {pewp}/seo-run.json that are in that pipeline and ended RUN (an adopted step is RUN too).
 // BLOCKED, FAILED, PARTIAL and SKIPPED do not count; a step id the pipeline no longer has does not count. No log = "no run yet" (nothing is built or written).
+// With no seo-run.json the record of start.mjs is read: {pewp}/state.json stages, a stage with doneAt and no "skipped" is RUN.
+export function ranStepsOf(pewp) {
+  const d = readJson(path.join(pewp, "seo-run.json"));
+  if (d && Array.isArray(d.steps)) return new Set(d.steps.filter((s) => s.state === "RUN").map((s) => s.id));
+  const st = readJson(path.join(pewp, "state.json"))?.stages;
+  return new Set(st && typeof st === "object" ? Object.entries(st).filter(([, v]) => v && v.doneAt && !v.skipped).map(([k]) => k) : []);
+}
 export function stepsRun(pewp, pipeline) {
-  const N = (pipeline?.steps ?? []).length, ids = new Set((pipeline?.steps ?? []).map((s) => s.id)), d = readJson(path.join(pewp, "seo-run.json"));
-  if (!d || !Array.isArray(d.steps)) return { n: null, N, partial: 0, text: "no run yet" };
+  const N = (pipeline?.steps ?? []).length, ids = new Set((pipeline?.steps ?? []).map((s) => s.id)), d = readJson(path.join(pewp, "seo-run.json")), st = readJson(path.join(pewp, "state.json"))?.stages;
+  if ((!d || !Array.isArray(d.steps)) && !(st && typeof st === "object")) return { n: null, N, partial: 0, text: "no run yet" };
+  if (!d || !Array.isArray(d.steps)) { const n0r = [...ranStepsOf(pewp)].filter((id) => ids.has(id)).length; return { n: n0r, N, partial: 0, text: "steps run: " + n0r + " of " + N }; }
   const n = new Set(d.steps.filter((s) => s.state === "RUN" && ids.has(s.id)).map((s) => s.id)).size;
   const partial = new Set(d.steps.filter((s) => s.state === "PARTIAL" && ids.has(s.id)).map((s) => s.id)).size;
   return { n, N, partial, text: "steps run: " + n + " of " + N };

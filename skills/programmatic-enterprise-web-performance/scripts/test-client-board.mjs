@@ -344,6 +344,47 @@ async function scenarios(dir) {
     const naApp = await import(pathToFileURL(path.join(dir, "board-app.mjs")).href + "?" + Math.random());
     const naHtml = naApp.renderApp({ skillDir: P("sk"), clientsDir: P("cl"), host: "nat.example" }) ?? "", naTile = (id) => (naHtml.split('<article class="tile"').find((x) => x.includes('data-family="' + id + '"')) ?? "").split("</article>")[0];
     check("NA1b: the app draws the NA tile grey with 'NOT APPLICABLE: why (source)' read from board.json and facts.md, no Gather button, and all 14 tiles stay", (naHtml.match(/data-family=/g) ?? []).length === 14 && naTile("maps").includes('data-state="not-applicable"') && naTile("maps").includes("NOT APPLICABLE: no Google Business Profile found (F-GBP)") && !naTile("maps").includes("gather") && naTile("maps").includes("s-na") && naTile("trends").includes("gather") && naHtml.includes("of 13 that apply; 1 not applicable"), String((naHtml.match(/data-family=/g) ?? []).length) + " " + naTile("maps").slice(0, 300));
+
+    // ---- OMNIKOM-IO-PROFILE-FIX (M403): host to folder by board.json, every client listed, national serp, steps from state.json
+    const bjIn = (slug, o, title) => { fs.mkdirSync(P("cl2", slug), { recursive: true }); W(P("cl2", slug, "board.json"), o); if (title) fs.writeFileSync(P("cl2", slug, "profile.md"), title + "\n"); };
+    bjIn("omnikom-io", { host: "omnikom.io", rows: { maps: { applies: false, why: "national B2B, no service area", source: "M392" } } }, "# Omnikom (omnikom.io): profile");
+    bjIn("norun", { host: "norun.example", rows: {} }, "# No Run Co");
+    bjIn("TEMPLATE", { host: "tmpl.example", rows: {} }); bjIn("test", { host: "test.example", rows: {} }); bjIn("_old", { host: "old.example", rows: {} });
+    bjIn("dupco", { host: "dup.example", rows: {} }, "# Dup Co");
+    fs.mkdirSync(P("sk2", "site-checks", "omnikom.io", ".pewp"), { recursive: true });
+    fs.mkdirSync(P("sk2", "site-checks", "dup.example", ".pewp"), { recursive: true });
+    fs.mkdirSync(P("sk2", "site-checks", "amrit.example", ".pewp"), { recursive: true });
+    const hfBoard = await import(pathToFileURL(path.join(dir, "board.mjs")).href + "?" + Math.random());
+    const hfApp = await import(pathToFileURL(path.join(dir, "board-app.mjs")).href + "?" + Math.random());
+    const hfC = hfBoard.readClient({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "omnikom.io", contract });
+    check("HF1: the host omnikom.io with no business.json reads clients/omnikom-io/board.json: maps NOT APPLICABLE, label 'of 13 that apply; 1 not applicable'", hfC.folder === "omnikom-io" && row(hfC.cov, "maps").state === "NOT APPLICABLE" && hfC.cov.score.text.endsWith("of 13 that apply; 1 not applicable"), JSON.stringify([hfC.folder, row(hfC.cov, "maps").state, hfC.cov.score.text]));
+    fs.mkdirSync(P("cl3", "valley-to-valley"), { recursive: true }); fs.mkdirSync(P("cl3", "paragon"), { recursive: true });
+    fs.writeFileSync(P("cl3", "valley-to-valley", "profile.md"), "# Valley to Valley Realty: profile\n"); fs.writeFileSync(P("cl3", "paragon", "profile.md"), "# Paragon Alt Cap\n");
+    check("HF2: the old rules still find a folder by the profile title and by the host's first label", hfBoard.clientFolder(P("cl3"), "valleytovalleyrealty.com", "Valley to Valley Realty") === "valley-to-valley" && hfBoard.clientFolder(P("cl3"), "paragonaltcap.com", null) === "paragon" && hfBoard.clientFolder(P("cl3"), "www.unknown.example", null) === null, JSON.stringify([hfBoard.clientFolder(P("cl3"), "paragonaltcap.com", null)]));
+    const hfList = hfApp.hostsOf(P("sk2"), P("cl2")), hfRail = hfApp.railOf({ skillDir: P("sk2"), clientsDir: P("cl2") }), hfHtml = hfBoard.buildBoard({ skillDir: P("sk2"), clientsDir: P("cl2") });
+    const hfNr = hfBoard.readClient({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "norun.example", contract });
+    const hfNrApply = hfNr.cov.rows.filter((r) => r.id !== "site-phrases");
+    check("ALL1: a board.json host with no .pewp is listed on the board and the rail; each applying row is NOT COLLECTED 'no run yet'; steps 'no run yet'", hfList.includes("norun.example") && hfRail.some((r) => r.host === "norun.example" && r.noData) && hfHtml.includes('id="norun-example"') && hfNrApply.every((r) => r.state === "NOT COLLECTED" && /no run yet/.test(r.detail)) && hfBoard.readClient({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "norun.example", contract }).cov.score.pct === 0 && lib.stepsRun(hfNr.pewp, { steps: [{ id: "doctor" }] }).text === "no run yet", JSON.stringify([hfList, hfNrApply.map((r) => r.state + ":" + r.detail).slice(0, 3)]));
+    check("ALL2: TEMPLATE, test and _-named folders are never listed, even with a board.json host", ["tmpl.example", "test.example", "old.example"].every((h) => !hfList.includes(h) && !hfRail.some((r) => r.host === h) && !hfHtml.includes('id="' + h.replace(".", "-") + '"')), JSON.stringify(hfList));
+    check("ALL3: a host with a .pewp and a board.json host is listed once; the list is the union, sorted", hfList.filter((h) => h === "dup.example").length === 1 && hfList.filter((h) => h === "omnikom.io").length === 1 && JSON.stringify(hfList) === JSON.stringify([...hfList].sort()) && hfList.includes("amrit.example"), JSON.stringify(hfList));
+    // national serp: the exact values OMNIFRAME writes
+    const natCap = (q, over) => ({ query: q, status: "OK", location: { requested: "United States", scope: "national", localized: false, locationLabel: "NATIONAL (United States requested): United States" }, ...over });
+    const natSerp = (caps) => ({ counts: { captures: caps.length, notLocalized: caps.length }, captures: caps });
+    const natPewp = (tag, caps) => { const p = P(tag); naFiles(p, 1); W(path.join(p, "research", "serp.json"), natSerp(caps)); return p; };
+    const natGood = [natCap("alpha service"), natCap("beta service")];
+    const sNat3 = row(naWith({ serp: naRD }, natPewp("nat3", natGood)), "serp");
+    check("NAT3: a national client with captures of exactly OMNIFRAME's values reaches the serp floor with no 'not localized' gap", sNat3.state === "OK" && !/[1-9]\d* not localized/.test(sNat3.detail) && sNat3.score.value === 1, JSON.stringify([sNat3.state, sNat3.detail, sNat3.score.value]));
+    const bad = [["scope missing", { location: { requested: "United States", localized: false } }], ["requested Union City, CA", { location: { requested: "Union City, CA", scope: "national", localized: false } }], ["status BLOCKED", { status: "BLOCKED" }]];
+    const natBad = bad.map(([tag, over], i) => { const r = row(naWith({ serp: naRD }, natPewp("nat4" + i, [natCap("alpha service", over), natCap("beta service")])), "serp"); return [tag, r.state, r.detail]; });
+    check("NAT4: scope missing, requested 'Union City, CA' or status BLOCKED keeps that capture a GAP with its 'not localized' reason", natBad.every(([, s, d]) => s === "GAP" && /1 not localized/.test(d)), JSON.stringify(natBad));
+    const sNat5 = row(naWith({}, natPewp("nat5", natGood)), "serp");
+    check("NAT5: a local client (no national reading) with scope national captures stays GAP, 2 not localized", sNat5.state === "GAP" && /2 not localized/.test(sNat5.detail), JSON.stringify([sNat5.state, sNat5.detail]));
+    // steps run from state.json when there is no seo-run.json
+    const srP = P("sk2", "site-checks", "omnikom.io", ".pewp");
+    W(path.join(srP, "state.json"), { stages: { doctor: { doneAt: "2026-12-03T10:00:00Z" }, snapshot: { doneAt: "2026-12-03T10:05:00Z" }, vantage: { doneAt: "2026-12-03T10:06:00Z", skipped: "no allowed US egress" }, psi: {} } });
+    const srPipe = JSON.parse(fs.readFileSync(path.join(dir, "..", "pipeline.json"), "utf8")), srS = lib.stepsRun(srP, srPipe);
+    const srHtml = hfApp.renderApp({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "omnikom.io" }) ?? "";
+    check("SR1: state.json with doctor and snapshot done and vantage skipped gives steps run 2, and the header shows a last step, not 'no run yet'", srS.n === 2 && srS.text === "steps run: 2 of " + srPipe.steps.length && /data-head="stage">Stage: [^<]*last step run snapshot/.test(srHtml) && /data-meter="steps"[^]*?<b class="big">2 of /.test(srHtml), JSON.stringify(srS) + " " + (/data-head="stage">[^<]*/.exec(srHtml)?.[0] ?? "no header"));
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -435,6 +476,16 @@ const MUTANTS = [
   one("NA: the not applicable tile is hidden from the app", "board-app.mjs", "const shown = rows.filter((r) => !query.state || stateKey(r.state) === query.state);", 'const shown = rows.filter((r) => (!query.state || stateKey(r.state) === query.state) && r.state !== "NOT APPLICABLE");', /^NA1b:/),
   one("national: the reading lowers the results-page floor below one page per service", "lib-board.mjs", "Math.max(extra.of.localized, services.length)", "Math.max(extra.of.localized, services.length - 1)", /^NAT1:/),
   one("UNKNOWN: an unknown row leaves the denominator like a not applicable one", "lib-board.mjs", 'const app = rows.filter((r) => r.state !== "NOT APPLICABLE"),', 'const app = rows.filter((r) => r.state !== "NOT APPLICABLE" && r.state !== "UNKNOWN"),', /^UNK1:/),
+  // OMNIKOM-IO-PROFILE-FIX (M403): one mutant per rule of the host list, the national serp and the state.json steps (CI runs them)
+  one("board.json host match is off", "board.mjs", "!skipDir(d) && hostOfBoard(clientsDir, d) === nh(host)", "false && hostOfBoard(clientsDir, d) === nh(host)", /^HF1:/),
+  one("the board.json hosts are not listed", "board.mjs", "if (h) out.add(h); }", "if (false) out.add(h); }", /^ALL1:/),
+  one("TEMPLATE, test and _ names are listed", "board.mjs", "const h = skipDir(d) ? null : hostOfBoard(clientsDir, d);", "const h = hostOfBoard(clientsDir, d);", /^ALL2:/),
+  one("a host with a .pewp and a board.json host is listed twice", "board.mjs", "out = new Set();", "out = { a: [], add(x) { this.a.push(x); }, [Symbol.iterator]() { return this.a[Symbol.iterator](); } };", /^ALL3:/),
+  one("steps run: state.json stages are not read", "lib-board.mjs", "st && typeof st === \"object\" ? Object.entries", "false ? Object.entries", /^SR1:/),
+  one("steps run: a skipped stage counts as run", "lib-board.mjs", "v && v.doneAt && !v.skipped", "v && v.doneAt", /^SR1:/),
+  one("national serp: the scope check is off", "lib-board.mjs", "c.location?.scope === \"national\" && c.location?.requested", "c.location?.requested", /^NAT4:/),
+  one("national serp: the requested check is off", "lib-board.mjs", " && c.location?.requested === \"United States\" && String", " && String", /^NAT4:/),
+  one("national serp: a BLOCKED capture counts as national", "lib-board.mjs", "String(c.status ?? \"\").toUpperCase() !== \"BLOCKED\"", "true", /^NAT4:/),
   // one mutant per scoring clause of the contract: its floor changed (a number up by one, 'of' read as 1, a thresholds key as 9999), and the per-service flag dropped
   ...(() => { const txt = fs.readFileSync(path.join(here, "client-board-contract.json"), "utf8"), cj = JSON.parse(txt), out = [];
     for (const r of cj.rows) for (const c of r.score) {

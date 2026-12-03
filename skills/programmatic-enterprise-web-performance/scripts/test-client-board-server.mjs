@@ -66,6 +66,15 @@ async function scenarios(dir) {
     fs.writeFileSync(path.join(pw, "business.json"), JSON.stringify({ name: "Renamed Co", domain: "fixture-one.example", vocabulary: ["service one"] }));
     const h2 = (await ask(s.port, { host: "127.0.0.1:" + s.port })).body;
     check("6a: a changed file shows in the very next answer (nothing cached)", h1 !== h2 && /Renamed Co/.test(h2 + (await ask(s.port, { p: "/client/fixture-one.example", host: "127.0.0.1:" + s.port })).body), "same page twice");
+    // OMNIKOM-IO-PROFILE-FIX: a client named only by board.json (no run folder) is served at its own page, not a 404
+    fs.mkdirSync(path.join(clients, "no-run-co"), { recursive: true }); fs.writeFileSync(path.join(clients, "no-run-co", "board.json"), JSON.stringify({ host: "norun.example", rows: {} }));
+    const nr = await ask(s.port, { p: "/client/norun.example", host: "127.0.0.1:" + s.port }), nx = await ask(s.port, { p: "/client/unlisted.example", host: "127.0.0.1:" + s.port });
+    check("6b: a client listed only by its board.json host is served (200, 'no run yet'); an unlisted host is still 404", nr.status === 200 && /no run yet/.test(nr.body) && nx.status === 404, JSON.stringify([nr.status, nx.status]));
+    // the Gather routes use the same list: a client with no run folder is not "no such client" (family "nope" is refused before any gather starts)
+    const hh = "127.0.0.1:" + s.port, tok = /data-token="([A-Za-z0-9_-]{16,})"/.exec(nr.body)?.[1];
+    const gst = await ask(s.port, { p: "/gather/status?client=norun.example", host: hh });
+    const gpost = await new Promise((res) => { const q = http.request({ host: "127.0.0.1", port: s.port, method: "POST", path: "/gather", headers: { Host: hh, Origin: "http://" + hh, "content-type": "application/json" } }, (r) => { r.resume(); r.on("end", () => res(r.statusCode)); }); q.on("error", () => res(0)); q.end(JSON.stringify({ token: tok, client: "norun.example", family: "nope" })); });
+    check("6c: for a client with no run folder GET /gather/status answers 200 and POST /gather is not 404 'no such client' (400 'no such family')", !!tok && gst.status === 200 && gpost === 400, JSON.stringify([!!tok, gst.status, gpost]));
 
     // the default port, taken: fall back to a free one and say so
     const hold = await busy(mod.DEFAULT_PORT);
@@ -98,6 +107,9 @@ async function scenarios(dir) {
 
 const one = (name, file, from, to, ...expect) => ({ name, patches: [{ file, from, to }], expect });
 const MUTANTS = [
+  one("the gather status route ignores the clients folder", "board-server.mjs", "cl = hostsOf(skillDir, clientsDir).includes(h)", "cl = hostsOf(skillDir).includes(h)", /^6c[a-z]?:/),
+  one("the gather POST route ignores the clients folder", "board-server.mjs", "!hostsOf(skillDir, clientsDir).includes(b.client)", "!hostsOf(skillDir).includes(b.client)", /^6c[a-z]?:/),
+  one("the server's host list ignores the clients folder", "board-server.mjs", "hostsOf(skillDir, clientsDir).includes(hostName)", "hostsOf(skillDir).includes(hostName)", /^6b[a-z]?:/),
   one("--serve is not read by the verb", "board.mjs", 'A.includes("--serve")', 'A.includes("--serv3")', /^8a[a-z]?:/, /^8b[a-z]?:/),
   one("the server binds every address", "board-server.mjs", "if (host !== \"127.0.0.1\") return Promise.reject(", "if (false) return Promise.reject(", /^3b[a-z]?:/, /^3c[a-z]?:/),
   one("the Host is not checked", "board-server.mjs", "if (!ok.includes(String(req.headers.host ?? \"\")))", "if (false)", /^4b[a-z]?:/),
