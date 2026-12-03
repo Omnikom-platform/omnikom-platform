@@ -1,5 +1,5 @@
 // Usage: node test-open-plain.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]
-// Test of the plain opener (AB-12): a script that drives the WORK BROWSER opens its tab plainly (work-browser.mjs: "no geolocation override"): Target.createTarget, Target.attachToTarget, Page.enable,
+// Test of the plain opener (AB-12): a script that drives the WORK BROWSER opens its tab plainly (work-browser.mjs: "no geolocation override"): Target.createTarget, Target.attachToTarget, Page.enable, Network.enable,
 // Page.navigate and the wait for the load. No permission is granted and no location is set, so a reading is the work browser's own. vantage.mjs openPage keeps its old calls for the vantage tool's own
 // captures (Sacramento location). NO browser and no network: a fake cdp records every method it is sent and answers what the opener needs. Watched-fail mutants: see lib-test-kit.mjs.
 import fs from "node:fs";
@@ -14,7 +14,7 @@ const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const imp = (dir, f) => import(pathToFileURL(path.join(dir, f)).href);
-const PLAIN = ["Target.createTarget", "Target.attachToTarget", "Page.enable", "Page.navigate"];
+const PLAIN = ["Target.createTarget", "Target.attachToTarget", "Page.enable", "Network.enable", "Page.navigate"];
 
 // the fake: records { method, params, sessionId }; answers a target, a session, and fires Page.loadEventFired for that session after Page.navigate
 function fakeCdp() {
@@ -42,19 +42,20 @@ async function scenarios(dir) {
     if (names(c).some((m) => /^(Emulation\.|Browser\.)/.test(m))) bad.push("an Emulation or Browser call was sent");
     const p = (m) => c.calls.find((x) => x.method === m) || {};
     if (JSON.stringify(p("Target.createTarget").params) !== '{"url":"about:blank"}' || JSON.stringify(p("Target.attachToTarget").params) !== '{"targetId":"T1","flatten":true}' || p("Page.enable").sessionId !== "S1" || p("Page.navigate").sessionId !== "S1" || p("Page.navigate").params.url !== "https://x.test/") bad.push("params " + JSON.stringify(c.calls));
-    if (JSON.stringify(r) !== '{"sessionId":"S1","targetId":"T1","loaded":true}') bad.push("returned " + JSON.stringify(r));
-    if (c.listeners.size !== 0) bad.push("a listener is left behind");
+    if (r.sessionId !== "S1" || r.targetId !== "T1" || r.loaded !== true) bad.push("returned " + JSON.stringify(r));
+    if (c.listeners.size !== 1) bad.push("expected only the status-tracker listener left after load, got " + c.listeners.size);
+    if (typeof r.detach !== "function") bad.push("no detach"); else { r.detach(); if (c.listeners.size !== 0) bad.push("detach did not remove the status listener"); }
     return [bad.length === 0, bad.join(" | ")];
   }); check("O1: openPlain sends exactly Target.createTarget, Target.attachToTarget, Page.enable, Page.navigate in that order, no Emulation. and no Browser.grantPermissions, and returns { sessionId, targetId, loaded: true }", ok, detail); }
 
   { const [ok, detail] = await T(async () => {
-    const c = fakeCdp(), r = await v.openPage(c, "https://x.test/", ["https://extra.test"]), bad = [];   // takes the real 2 seconds of its settle: openPage is left as it was
-    const want = ["Browser.grantPermissions", "Target.createTarget", "Target.attachToTarget", "Page.enable", "Emulation.setGeolocationOverride", "Page.navigate"];
+    const c = fakeCdp(), r = await v.openPage(c, "https://x.test/", ["https://extra.test"]), bad = [];   // takes the real 2 seconds of its settle: openPage keeps grant + location and now reads HTTP status (Network.enable) too
+    const want = ["Browser.grantPermissions", "Target.createTarget", "Target.attachToTarget", "Page.enable", "Network.enable", "Emulation.setGeolocationOverride", "Page.navigate"];
     if (names(c).join() !== want.join()) bad.push("methods " + names(c).join());
     const g = c.calls.find((x) => x.method === "Browser.grantPermissions"), e = c.calls.find((x) => x.method === "Emulation.setGeolocationOverride");
     if (!g || JSON.stringify(g.params) !== JSON.stringify({ origins: [...v.ORIGINS, "https://extra.test"], permissions: ["geolocation"] })) bad.push("grant " + JSON.stringify(g));
     if (!e || e.sessionId !== "S1" || JSON.stringify(e.params) !== JSON.stringify({ latitude: v.GEO.lat, longitude: v.GEO.lon, accuracy: v.GEO.accuracy })) bad.push("location " + JSON.stringify(e));
-    if (JSON.stringify(r) !== '{"sessionId":"S1","targetId":"T1","loaded":true}') bad.push("returned " + JSON.stringify(r));
+    if (r.sessionId !== "S1" || r.targetId !== "T1" || r.loaded !== true) bad.push("returned " + JSON.stringify(r));
     return [bad.length === 0, bad.join(" | ")];
   }); check("O2: openPage on the same fake still sends Browser.grantPermissions first and the Sacramento Emulation.setGeolocationOverride before Page.navigate (its old calls, in its old order)", ok, detail); }
 

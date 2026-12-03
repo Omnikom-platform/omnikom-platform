@@ -64,7 +64,7 @@ async function scenarios(dir) {
     // E6: with NO --port the engine must read the OPEN direct browser's port from directPort() (async). A tiny local server answers /json/version so
     //     direct-browser.mjs's directPort resolves the fake port from $DIRECT_BROWSER_HOME/state.json; the engine must then pass the browser-open gate.
     const wbh = path.join(tmp, "wbhome"); fs.mkdirSync(wbh, { recursive: true });
-    const srv = http.createServer((_req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end("{}"); });
+    const srv = http.createServer((req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end(/\/json\/list/.test(req.url || "") ? "[]" : "{}"); });
     await new Promise((res) => srv.listen(0, "127.0.0.1", res));
     const fakePort = srv.address().port;
     fs.writeFileSync(path.join(wbh, "state.json"), JSON.stringify({ port: fakePort }));
@@ -73,7 +73,7 @@ async function scenarios(dir) {
     try {
       // async spawn (NOT spawnSync): spawnSync would block this process's event loop and the local server could not answer the engine's /json/version fetch
       const r6 = await new Promise((resolve) => {
-        const ch = spawn(process.execPath, [path.join(dir, "ai-ask-engine.mjs"), SITE, "--cwd", cwd6, "--engines", "nosuchengine"],
+        const ch = spawn(process.execPath, [path.join(dir, "ai-ask-engine.mjs"), SITE, "--cwd", cwd6, "--engines", "gemini"],
           { windowsHide: true, env: { ...process.env, DIRECT_BROWSER_HOME: wbh } });
         let o = ""; ch.stdout.on("data", (d) => o += d); ch.stderr.on("data", (d) => o += d);
         const to = setTimeout(() => { try { ch.kill(); } catch { /* gone */ } resolve({ status: null, out: o }); }, 60000);
@@ -82,7 +82,7 @@ async function scenarios(dir) {
       out6 = r6.out; status6 = r6.status;
     } finally { srv.close(); }
     check("E6: with no --port the engine resolves the open direct browser's port from directPort() (awaited) and passes the browser-open gate, not a false BLOCKED",
-      status6 === 0 && !/the direct browser is not open/.test(out6), `exit ${status6} | ${out6.slice(0, 300)}`);
+      status6 === 0 && !/BLOCKED the (audit|direct) browser is not open/.test(out6) && !/gemini: no config/.test(out6), `exit ${status6} | ${out6.slice(0, 400)}`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); }
   return results;
 }
