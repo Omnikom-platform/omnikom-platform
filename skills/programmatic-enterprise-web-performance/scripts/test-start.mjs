@@ -528,6 +528,26 @@ async function runScenariosInner(sdir, only, results) {
     w(path.join(W9.cwd, "site-checks", "fixture.test", ".pewp", "intake-answers.json"), JSON.stringify({ industry: "real estate agent" }));
     W9.clear(); r = W9.start("audit-live", [URL1], ["--go", "--stage", "intake", ...P9]);
     check("A: with the answers written intake completes and the step is done", r.code === 0 && fs.existsSync(path.join(W9.cwd, "site-checks", "fixture.test", ".pewp", "business.json")) && /intake: done/.test(r.out), `${r.code} ${r.out.slice(-300)}`);
+    // A12b: the run takes the answers file and an extra-seeds file by flag (INTAKE-FLAGS): --answers goes to intake, --seeds-file goes to research-seeds as --file
+    const W10 = mkWorld(sdir); const AF = path.join(W10.root, "answers.json"), SF = path.join(W10.root, "extra-seeds.json"); w(AF, "{}"); w(SF, "{}");
+    const P10 = ["--pipeline", mkFix(W10, [S1("intake", { module: "setup", script: "scripts/intake.mjs", args: ["{url}", "--cwd", "{skill}"], dependsOn: ["doctor"], outputs: ["{pewp}/business.json"], evidence: ["{pewp}/business.json"] }), S1("seeds", { module: "keywords", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{skill}"], dependsOn: ["doctor"], outputs: ["{pewp}/research/seeds.json"], evidence: ["{pewp}/research/seeds.json"] })])];
+    W10.start("audit-live", [URL1], ["--go", "--stage", "doctor", ...P10]); W10.clear();
+    r = W10.start("audit-live", [URL1], ["--go", "--stage", "intake", "--answers", AF, ...P10]);
+    const ci = W10.calls().find((c) => c.script === "intake.mjs");
+    check("A: start.mjs --answers FILE reaches the intake step as --answers FILE", ci && ci.args.join(" ").includes("--answers " + AF), `${r.code} ${JSON.stringify(W10.calls())} ${r.out.slice(-200)}`);
+    W10.clear(); r = W10.start("audit-live", [URL1], ["--go", "--stage", "seeds", "--seeds-file", SF, ...P10]);
+    const cs = W10.calls().find((c) => c.script === "research-seeds.mjs");
+    check("A: start.mjs --seeds-file FILE reaches the seeds step as --file FILE", cs && cs.args.join(" ").includes("--file " + SF), `${r.code} ${JSON.stringify(W10.calls())} ${r.out.slice(-200)}`);
+    W10.clear(); r = W10.start("audit-live", [URL1], ["--go", "--stage", "seeds", ...P10]); // a later run without the flags: both are remembered like --seed-args
+    const cr = W10.calls().find((c) => c.script === "research-seeds.mjs");
+    check("A: --seeds-file is remembered: a later run without the flag still gives the seeds step --file FILE", cr && cr.args.join(" ").includes("--file " + SF), `${r.code} ${JSON.stringify(W10.calls())} ${r.out.slice(-200)}`);
+    W10.clear(); r = W10.start("audit-live", [URL1], ["--go", "--stage", "intake", "--fresh", ...P10]);
+    const cj = W10.calls().find((c) => c.script === "intake.mjs");
+    check("A: --answers is remembered: a later run without the flag still gives the intake step --answers FILE", cj && cj.args.join(" ").includes("--answers " + AF), `${r.code} ${JSON.stringify(W10.calls())} ${r.out.slice(-200)}`);
+    W10.clear(); r = W10.start("audit-live", [URL1], ["--go", "--stage", "seeds", "--forget-options", ...P10]);
+    const cf1 = W10.calls().find((c) => c.script === "research-seeds.mjs"); W10.clear(); r = W10.start("audit-live", [URL1], ["--go", "--stage", "intake", ...P10]);
+    const cf2 = W10.calls().find((c) => c.script === "intake.mjs");
+    check("A: --forget-options drops both: the seeds step then gets no --file and the intake step no --answers", cf1 && !cf1.args.includes("--file") && cf2 && !cf2.args.includes("--answers"), JSON.stringify([cf1, cf2]));
     // A13: {work} is outside ~/.claude when the run lives under it (the checker's headless workers cannot write there)
     const Wh = mkWorld(sdir); const fakeHome = path.join(Wh.root, "home"), cwdH = path.join(fakeHome, ".claude", "skills", "x"); fs.mkdirSync(cwdH, { recursive: true });
     const envH = { USERPROFILE: fakeHome, HOME: fakeHome };

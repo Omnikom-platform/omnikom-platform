@@ -353,6 +353,10 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
   if (!rt.devices?.length) defaulted.push({ field: "rankTracking.devices", value: ["mobile"], why: "most local searches are on phones" });
   if (!rt.source) defaulted.push({ field: "rankTracking.source", value: first.business.existing.searchConsole ? "search-console" : "browser-capture", why: "Search Console when connected, else captured in the browser" });
   const { business, missing, invalid } = assemble(cand, { industries, requireVocabulary });
+  if (cand.topicFilter !== undefined) { // how research keeps only on-topic phrases (lib-industry topicSetting reads business.json): "vocabulary" or "off"
+    if (cand.topicFilter === "vocabulary" || cand.topicFilter === "off") business.topicFilter = cand.topicFilter;
+    else invalid.push({ field: "topicFilter", why: `"${cand.topicFilter}" is not an answer: use "vocabulary" or "off"` });
+  }
   const optional = [...(cand.vocabulary === undefined ? ["vocabulary"] : []), ...(cand.notOffer === undefined ? ["notOffer"] : [])]; // asked with the rest; they do not block (vocabulary blocks with requireVocabulary)
   const questions = questionsFor(missing, invalid, facts, cand, optional);
   business.provenance = provenanceOf(business, answers, answerProv, accepted, defaulted);
