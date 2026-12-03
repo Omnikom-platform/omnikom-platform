@@ -59,6 +59,7 @@ export const checker = (results) => (name, ok, detail = "") => results.push({ na
 export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
   const opt = (k, d = null) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
   const t0 = Date.now();
+  process.env.PEWP_PROFILE_INPUTS ??= path.join(scriptsDir, "..", "schemas", "profile-inputs.json"); // intake.mjs reads the profile input contract; mutant copies of the scripts folder have no schemas folder beside them
   const out = await scenarios(scriptsDir);
   for (const r of out) console.log(`${r.ok ? "PASS" : "FAIL"} ${r.name}${r.ok ? "" : `\n     ${r.detail}`}`);
   let failed = out.filter((r) => !r.ok).length; const mainFailed = failed; let caught = 0, ran = 0;

@@ -12,6 +12,7 @@ import { runner, J, W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
 const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
+process.env.PEWP_PROFILE_INPUTS ??= path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "schemas", "profile-inputs.json"); // a mutant copy of the scripts folder has no schemas folder beside it
 const SITE_LABEL = "the site, not confirmed by the owner";
 const ADDR = "100 Main St, Sacramento, CA 95814", PHONE = "(916) 555-0100";
 
@@ -76,6 +77,15 @@ async function scenarios(dir) {
     check("topicFilter: with no answer business.json has no topicFilter (the pack or the default decides)", x.r.code === 0 && x.b && !("topicFilter" in x.b), JSON.stringify(x.b?.topicFilter));
     x = await intake("none", { ...ANSWERS, topicFilter: "banana" });
     check("topicFilter: a value other than vocabulary or off is refused (exit 3, no business.json), never written", x.r.code !== 0 && x.b === null, JSON.stringify([x.r.code, x.b?.topicFilter]));
+    // 6b. the need list comes from the contract (schemas/profile-inputs.json): a row added to it is asked for, complete answers or not
+    {
+      const cf = path.join(tmp, "contract-extra.json"), cj = J(path.resolve(here, "..", "schemas", "profile-inputs.json"));
+      cj.rows.push({ id: "extra.fact", group: "seed", type: "text", check: "present", who: "client", firstStep: "intake", requiredAt: ["intake", "plan"], routes: ["with-site", "no-site"] });
+      W(cf, cj);
+      const folder = path.join(tmp, "s-contract"); fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, "index.html"), PAGES.none); W(path.join(folder, ".pewp", "intake-answers.json"), ANSWERS);
+      const r = await run("intake.mjs", [folder, "--cwd", tmp], { env: { PEWP_PROFILE_INPUTS: cf } });
+      check("contract: a row added to schemas/profile-inputs.json (extra.fact) is a question intake asks, exit 3, no business.json", r.code === 3 && /extra\.fact/.test(fs.existsSync(path.join(folder, ".pewp", "intake-facts.json")) ? fs.readFileSync(path.join(folder, ".pewp", "intake-facts.json"), "utf8") : r.out) && !fs.existsSync(path.join(folder, ".pewp", "business.json")), `exit ${r.code} ${r.out.slice(-300)}`);
+    }
     // 7. the business still passes its own shape check
     const tvLib = await import(pathToFileURL(path.join(dir, "targets-validate.mjs")).href + "?" + Math.random());
     const vb = tvLib.validateBusiness(firstB || {});
@@ -96,6 +106,7 @@ const MUTANTS = [
   { name: "a street address in the visible text is not read", patches: [{ file: IN, from: "const streetRe =", to: "const streetRe0 = /$^/; const streetRe =" }, { file: IN, from: "visibleText(h).match(streetRe)", to: "null" }], expect: [/^contact: with neither, a street address/] },
   { name: "a tracking tel: link beats the JSON-LD number", patches: [{ file: IN, from: "const phone = ld.phone || tel[0] || visiblePhone;", to: "const phone = tel[0] || ld.phone || visiblePhone;" }], expect: [/^contact: with two phones on the page/] },
   { name: "an address is invented when the page has none", patches: [{ file: IN, from: "if (!l0.address && get(\"contact.address\")) {", to: "if (!l0.address) { cand.contact = { ...(cand.contact || {}) }; l0.address = ADDR_GUESS; } if (!l0.address && get(\"contact.address\")) {" }, { file: IN, from: "const SITE_UNCONFIRMED =", to: "const ADDR_GUESS = \"1 Unknown Way\"; const SITE_UNCONFIRMED =" }], expect: [/^contact: a page with no contact block gives no phone/] },
+  { name: "intake ignores the contract's need list", patches: [{ file: IN, from: "const rows = intakeNeed(contract || loadContract()),", to: "const rows = [].map((id) => ({ id })),", }], expect: [/^contract: a row added to schemas/] },
 ];
 
 if (isMain(import.meta.url)) {

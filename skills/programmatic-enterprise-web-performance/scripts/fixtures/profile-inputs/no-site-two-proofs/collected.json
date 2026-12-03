@@ -1,0 +1,96 @@
+{
+ "route": "no-site",
+ "scope": "local",
+ "values": {
+  "existing.businessProfile": {
+   "state": "none",
+   "source": {
+    "kind": "public-page",
+    "address": "https://fixture-co.example.test/#existing.businessProfile",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "gbp-profile"
+  },
+  "proof.primary": {
+   "state": "read",
+   "source": {
+    "kind": "public-page",
+    "address": "https://registry.example.test/fixture-co",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "proof-sources",
+   "value": {
+    "board": "state business registry",
+    "entity": "Fixture Co LLC"
+   }
+  },
+  "proof.second": {
+   "state": "read",
+   "source": {
+    "kind": "public-page",
+    "address": "https://licences.example.test/FX-0001",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "proof-sources",
+   "value": {
+    "board": "state licence board",
+    "licence": "FX-0001"
+   }
+  },
+  "demand.searches": {
+   "state": "read",
+   "source": {
+    "kind": "public-page",
+    "address": "https://fixture-co.example.test/#demand.searches",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "serp",
+   "value": {
+    "note": "fixture demand.searches"
+   }
+  },
+  "demand.rivals": {
+   "state": "read",
+   "source": {
+    "kind": "public-page",
+    "address": "https://fixture-co.example.test/#demand.rivals",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "serp",
+   "value": {
+    "note": "fixture demand.rivals"
+   }
+  },
+  "demand.localPack": {
+   "state": "read",
+   "source": {
+    "kind": "public-page",
+    "address": "https://fixture-co.example.test/#demand.localPack",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "maps",
+   "value": {
+    "note": "fixture demand.localPack"
+   }
+  },
+  "demand.aiAnswers": {
+   "state": "read",
+   "source": {
+    "kind": "public-page",
+    "address": "https://fixture-co.example.test/#demand.aiAnswers",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "ai-ask",
+   "value": {
+    "note": "fixture demand.aiAnswers"
+   }
+  }
+ }
+}

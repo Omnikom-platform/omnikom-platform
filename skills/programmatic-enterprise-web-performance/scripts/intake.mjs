@@ -23,6 +23,7 @@ import zlib from "node:zlib";
 import { rulesDir } from "./lib-rules.mjs";
 import { markStage } from "./state.mjs";
 import { latestComplete } from "./live-target.mjs";
+import { loadContract, intakeNeed, CHECKS } from "./profile-inputs.mjs";
 import { SKILL_HOME, olderRunNote } from "./state.mjs";
 import { J, W, iso, today, domainOf, slug, context, runCli, parseArgs, Usage } from "./research-lib.mjs";
 
@@ -185,26 +186,23 @@ const clean = (v) => list(v)?.map((x) => String(x).trim()).filter(Boolean) ?? nu
 const goalWord = (g) => ({ lead: "leads", leads: "leads", "lead generation": "leads", call: "calls", calls: "calls", phone: "calls", booking: "bookings", bookings: "bookings", appointments: "bookings", sale: "sales", sales: "sales", ecommerce: "sales" })[String(g).toLowerCase().trim()] || String(g).toLowerCase().trim();
 
 // Validate + normalise a candidate business; returns { business, missing: [field...], invalid: [{field, why}] }.
-export function assemble(c, { industries = null, requireVocabulary = false } = {}) {
+export function assemble(c, { industries = null, requireVocabulary = false, contract = null } = {}) {
   const missing = [], invalid = [];
   const b = {};
-  const need = (field, ok, val) => { if (ok) return val; missing.push(field); return undefined; };
-  b.name = need("name", c.name && String(c.name).trim(), String(c.name || "").trim());
-  b.domain = need("domain", c.domain, domainOf(c.domain || ""));
-  b.kind = need("kind", c.kind, slug(c.kind || ""));
+  // what must be answered is the contract's list (schemas/profile-inputs.json, rows firstStep collect or intake, requiredAt intake): see the loop before the return
+  b.name = String(c.name || "").trim();
+  b.domain = domainOf(c.domain || "");
+  b.kind = slug(c.kind || "");
   b.industry = c.industry === undefined ? (industries && b.kind && industries.includes(b.kind) ? b.kind : null) : c.industry;
   if (b.industry && industries && !industries.includes(b.industry)) { invalid.push({ field: "industry", why: `no rules/industries/${b.industry}.json (have: ${industries.join(", ") || "none"})` }); b.industry = null; }
-  b.offer = need("offer", c.offer, String(c.offer || "").trim());
-  b.audience = need("audience", c.audience, String(c.audience || "").trim());
+  b.offer = String(c.offer || "").trim();
+  b.audience = String(c.audience || "").trim();
   const country = String(c.market?.country || "").trim().toUpperCase(), language = String(c.market?.language || "").trim().toLowerCase();
   if (country && !/^[A-Z]{2}$/.test(country)) invalid.push({ field: "market.country", why: `"${country}" is not a 2-letter country code` });
   if (language && !/^[a-z]{2}$/.test(language)) invalid.push({ field: "market.language", why: `"${language}" is not a 2-letter language code` });
-  if (!/^[A-Z]{2}$/.test(country)) missing.push("market.country");
-  if (!/^[a-z]{2}$/.test(language)) missing.push("market.language");
   b.market = { country, language };
   const locIn = Array.isArray(c.locations) ? c.locations : c.locations && typeof c.locations === "object" ? [c.locations] : [];
   const locs = locIn.filter((l) => l && l.name);
-  if (!locs.length) missing.push("locations");
   b.locations = locs.map((l) => ({ name: String(l.name), address: l.address ?? null, serviceArea: clean(l.serviceArea) || [] }));
   if (c.phone != null && String(c.phone).trim()) b.phone = String(c.phone).trim();
   if (c.contact && typeof c.contact === "object" && Object.keys(c.contact).length) b.contact = c.contact;
@@ -212,8 +210,7 @@ export function assemble(c, { industries = null, requireVocabulary = false } = {
   const badGoals = goals.filter((g) => !GOALS.includes(g));
   if (badGoals.length) invalid.push({ field: "goals", why: `${badGoals.join(", ")} not in ${GOALS.join("|")}` });
   b.goals = [...new Set(goals.filter((g) => GOALS.includes(g)))];
-  if (!b.goals.length) missing.push("goals");
-  if (!Array.isArray(c.competitors)) missing.push("competitors"); // [] is a valid answer: "none known"
+  // competitors: [] is a valid answer: "none known"
   b.competitors = [...new Set((clean(c.competitors) || []).map(domainOf))];
   if (c.vocabulary !== undefined) { // owner-only; [] is not an answer (a business has words)
     const v = [...new Set(clean(c.vocabulary) || [])];
@@ -224,20 +221,21 @@ export function assemble(c, { industries = null, requireVocabulary = false } = {
     const bad = relatedErrors(c.related);
     if (bad.length) invalid.push({ field: "related", why: bad[0] }); else b.related = normalRelated(c.related);
   }
-  if (!Array.isArray(c.brand?.constraints)) missing.push("brand.constraints"); // [] is valid
+  // brand.constraints: [] is valid
   b.brand = { constraints: clean(c.brand?.constraints) || [] };
   const ex = c.existing || {};
-  if (typeof ex.searchConsole !== "boolean") missing.push("existing.searchConsole");
-  if (ex.site === undefined) missing.push("existing.site");
-  if (ex.businessProfile === undefined) missing.push("existing.businessProfile");
   b.existing = { site: ex.site ?? null, searchConsole: ex.searchConsole === true, businessProfile: ex.businessProfile ?? null, socials: clean(ex.socials) || [] };
-  if (!LAUNCH.includes(c.launchState)) { if (c.launchState != null) invalid.push({ field: "launchState", why: `"${c.launchState}" not in ${LAUNCH.join("|")}` }); missing.push("launchState"); }
+  if (!LAUNCH.includes(c.launchState)) { if (c.launchState != null) invalid.push({ field: "launchState", why: `"${c.launchState}" not in ${LAUNCH.join("|")}` }); }
   b.launchState = c.launchState;
   const rt = c.rankTracking || {};
   const src = ["search-console", "browser-capture"].includes(rt.source) ? rt.source : b.existing.searchConsole ? "search-console" : "browser-capture";
   if (c.credentials && typeof c.credentials === "object") b.credentials = c.credentials; // optional: licence number, brokerage (feeds rules/industries checks)
   b.rankTracking = { source: src, locations: clean(rt.locations) || [], devices: (clean(rt.devices) || ["mobile"]).filter((d) => ["mobile", "desktop"].includes(d)) };
   if (!b.rankTracking.devices.length) b.rankTracking.devices = ["mobile"];
+  const view = (id) => getPath(["market.country", "market.language", "locations", "goals"].includes(id) ? b : c, id); // the normalised value where intake normalises
+  const rows = intakeNeed(contract || loadContract()), pos = (id) => { const i = rows.findIndex((r) => r.id === id); return i < 0 ? rows.length : i; };
+  for (const r of rows) if (!CHECKS[r.check](view(r.id), r)) missing.push(r.id);
+  missing.sort((x, y) => pos(x) - pos(y)); // the contract's order is the question order (vocabulary, when required, stays last)
   return { business: b, missing: [...new Set(missing)], invalid };
 }
 

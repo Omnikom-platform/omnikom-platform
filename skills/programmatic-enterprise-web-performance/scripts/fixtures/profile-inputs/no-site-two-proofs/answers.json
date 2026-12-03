@@ -1,0 +1,181 @@
+{
+ "values": {
+  "name": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:name",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "operator",
+   "value": "Fixture Co"
+  },
+  "market.language": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:market.language",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "operator",
+   "value": "en"
+  },
+  "market.country": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:market.country",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "operator",
+   "value": "US"
+  },
+  "domain": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:domain",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": "fixture-co.example.test"
+  },
+  "kind": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:kind",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": "local-service"
+  },
+  "offer": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:offer",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": "Fixture offer"
+  },
+  "audience": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:audience",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": "Fixture audience"
+  },
+  "locations": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:locations",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": [
+    {
+     "name": "Fixtureville, CA"
+    }
+   ]
+  },
+  "vocabulary": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:vocabulary",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": [
+    "fixture work"
+   ]
+  },
+  "existing.site": {
+   "state": "none",
+   "source": {
+    "kind": "form",
+    "address": "form:existing.site",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client"
+  },
+  "existing.searchConsole": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:existing.searchConsole",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": false
+  },
+  "launchState": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:launchState",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": "planned"
+  },
+  "goals": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:goals",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": [
+    "leads"
+   ]
+  },
+  "competitors": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:competitors",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": []
+  },
+  "brand.constraints": {
+   "state": "read",
+   "source": {
+    "kind": "form",
+    "address": "form:brand.constraints",
+    "capture": "captures/fixture-1"
+   },
+   "date": "2026-12-03",
+   "by": "client",
+   "value": []
+  }
+ },
+ "publishes": [
+  "name",
+  "kind",
+  "offer"
+ ]
+}

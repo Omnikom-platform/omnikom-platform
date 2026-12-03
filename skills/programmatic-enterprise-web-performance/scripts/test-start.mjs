@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const A = process.argv.slice(2);
 const opt = (k, d = null) => (A.includes(k) ? A[A.indexOf(k) + 1] : d);
 const here = path.dirname(fileURLToPath(import.meta.url));
+process.env.PEWP_PROFILE_INPUTS ??= path.join(here, "..", "schemas", "profile-inputs.json"); // mutant copies of the scripts folder have no schemas folder beside them
 const scriptsDir = path.resolve(opt("--scripts", here));
 const node = process.execPath;
 const w = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
