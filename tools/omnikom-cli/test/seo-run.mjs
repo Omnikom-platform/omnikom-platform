@@ -12,8 +12,8 @@ import { pathToFileURL } from 'node:url';
 import http from 'node:http';
 import { pidAlive } from './harness.mjs';
 
-// The skill's files the CLI loads from the repo root, so a copy of the repo that runs the CLI must hold all of them: lib-pipeline.mjs imports lib-lanes.mjs and lib-stops.mjs, so a new import there is added to this one list (run.mjs uses it too).
-export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-lanes.mjs', 'lib-stops.mjs', 'lib-run.mjs', 'lib-stations.mjs'];
+// The skill's files the CLI loads from the repo root, so a copy of the repo that runs the CLI must hold all of them: lib-pipeline.mjs imports lib-lanes.mjs and lib-engines.mjs, so a new import there is added to this one list (run.mjs uses it too).
+export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs'];
 
 export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const { validateManifest, covers, describe } = await lib('seo-manifest.mjs');
@@ -547,43 +547,6 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       }
       check('seo ledger and proof-gates: the limits are 120 and 360 minutes', Boolean(TOOL_MINUTES) && TOOL_MINUTES.ledger === 120 && TOOL_MINUTES['proof-gates'] === 360, J(TOOL_MINUTES || null));
     }
-    // ================================================================ engine stops (a robot check on google, a ban): the step never starts [stops]
-    {
-      const stops = join(root, 'stops');
-      mkdirSync(stops, { recursive: true });
-      const stopFile = (engine, until, reason = 'robot check: unusual traffic') => writeFileSync(join(stops, `${engine}.json`), JSON.stringify({ engine, hosts: [`${engine}.com`], until, reason, setBy: 'test', setAt: new Date().toISOString(), evidence: 'x' }));
-      const live = new Date(Date.now() + 3600000).toISOString();
-      stopFile('google', live);
-      let s2 = site(M(S('g', { engines: ['google'] }), S('g-after', { dependsOn: ['g'] }), S('free'), W('cap-g', { engines: ['google'] }), S('cc', { engines: ['commoncrawl'] })));
-      let r2 = await run(s2, [], {}, { stopsDir: stops });
-      check('seo run: a live google stop BLOCKS the google step, which never starts, and names the engine, the end time and the reason [stops]',
-        row(r2, 'g').state === 'BLOCKED' && starts(s2, 'g') === 0 && row(r2, 'g').detail.includes(`google is stopped until ${live}`) && row(r2, 'g').detail.includes('robot check: unusual traffic') && row(r2, 'g').detail.includes('unblocks: wait until then'), JSON.stringify(row(r2, 'g')));
-      check('seo run: a waiting step on a stopped engine is BLOCKED, not handed to an agent as WAITING [stops]', row(r2, 'cap-g').state === 'BLOCKED' && row(r2, 'cap-g').detail.includes('google is stopped'), JSON.stringify(row(r2, 'cap-g')));
-      check('seo run: the stopped step\'s dependents are BLOCKED by it; steps on other engines or none run [stops]',
-        row(r2, 'g-after').state === 'BLOCKED' && starts(s2, 'g-after') === 0 && row(r2, 'free').state === 'RUN' && row(r2, 'cc').state === 'RUN', JSON.stringify(states(r2)));
-      writeFileSync(join(stops, 'google.json'), JSON.stringify({ engine: 'google', hosts: ['google.com'], until: live, reason: 'robot check', setBy: 'test', setAt: new Date().toISOString(), evidence: 'x', lift: { mode: 'desktop', by: 'owner', at: new Date().toISOString(), note: 'his own Edge, human pace' } }));
-      s2 = site(M(S('g', { engines: ['google'] }), W('cap-g', { engines: ['google'] }), W('cap-ai', { engines: ['google'], needsBrowser: 'none', needsAi: true })));
-      r2 = await run(s2, [], {}, { stopsDir: stops });
-      check('seo run: a stop lifted for desktop frees only the owner-browser capture (WAITING); the script step stays BLOCKED until the stop ends, and so does a non-browser waiting step [stops]',
-        row(r2, 'cap-g').state === 'WAITING' && row(r2, 'g').state === 'BLOCKED' && starts(s2, 'g') === 0 && row(r2, 'g').detail.includes(`google is stopped until ${live}`) && row(r2, 'cap-ai').state === 'BLOCKED', JSON.stringify(states(r2)));
-      stopFile('google', new Date(Date.now() - 60000).toISOString());
-      s2 = site(M(S('g', { engines: ['google'] })));
-      r2 = await run(s2, [], {}, { stopsDir: stops });
-      check('seo run: an expired stop counts as absent: the step runs, and the stop file stays as a record [stops]', row(r2, 'g').state === 'RUN' && starts(s2, 'g') === 1 && existsSync(join(stops, 'google.json')), JSON.stringify(row(r2, 'g')));
-      writeFileSync(join(stops, 'google.json'), '{ not json');
-      s2 = site(M(S('g', { engines: ['google'] })));
-      r2 = await run(s2, [], {}, { stopsDir: stops });
-      check('seo run: an unreadable stop file stops the engine (fail closed) and says so [stops]', row(r2, 'g').state === 'BLOCKED' && starts(s2, 'g') === 0 && row(r2, 'g').detail.includes('google is stopped') && row(r2, 'g').detail.includes('unreadable'), JSON.stringify(row(r2, 'g')));
-      writeFileSync(join(stops, 'google.json'), JSON.stringify({ engine: 'google', reason: 'x' }));
-      s2 = site(M(S('g', { engines: ['google'] })));
-      r2 = await run(s2, [], {}, { stopsDir: stops });
-      check('seo run: a stop file with no valid until stops the engine (fail closed) [stops]', row(r2, 'g').state === 'BLOCKED' && starts(s2, 'g') === 0 && row(r2, 'g').detail.includes('google is stopped') && row(r2, 'g').detail.includes('unreadable'), JSON.stringify(row(r2, 'g')));
-      rmSync(join(stops, 'google.json'));
-      stopFile('bing', live, 'bing said no');
-      s2 = site(M(S('ab', { engines: ['google', 'bing'] })));
-      r2 = await run(s2, [], {}, { stopsDir: stops });
-      check('seo run: a step on two engines is stopped when either one is [stops]', row(r2, 'ab').state === 'BLOCKED' && starts(s2, 'ab') === 0 && row(r2, 'ab').detail.includes('bing is stopped'), JSON.stringify(row(r2, 'ab')));
-    }
     // ================================================================ modes: RESUME (default, adopts) and FRESH (owner 2026-11-11) [modes]
     {
       p = broke(m => { step(m, 'fx-ok').kind = 'stable'; step(m, 'fx-ok').maxAgeDays = 90; step(m, 'fx-read').kind = 'derived'; step(m, 'fx-read').maxAgeDays = null; step(m, 'fx-wait').kind = 'time-sensitive'; step(m, 'fx-wait').maxAgeDays = 0; });
@@ -756,10 +719,6 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       // finished (ruling 3): the engine's own causes, each with its case
       const k12 = site(M(S('kb', { script: 'scripts/keys.mjs', needsKeys: ['FIXTURE_KEY'] }), S('kd', { dependsOn: ['kb'] }), S('ok1'))), r12 = await run(k12), f12 = await fin(k12);
       check('seo status: a missing key and the step that waits only on it are blocked from outside: "finished: yes, 2 blocked from outside", exit 0 [nosite-skip]', r12.exit === 0 && st(r12).kb === 'BLOCKED' && st(r12).kd === 'BLOCKED' && JSON.stringify(dat(r12).finished) === JSON.stringify({ done: true, blockedOutside: 2, open: [] }) && f12 === 'finished: yes, 2 blocked from outside', f12);
-      const stops = join(root, 'stops-skip'); mkdirSync(stops, { recursive: true });
-      writeFileSync(join(stops, 'google.json'), JSON.stringify({ engine: 'google', hosts: ['google.com'], until: new Date(Date.now() + 3600000).toISOString(), reason: 'robot check: unusual traffic', setBy: 'test', setAt: new Date().toISOString(), evidence: 'x' }));
-      const k13 = site(M(S('g', { engines: ['google'] }), S('ok1'))), r13 = await run(k13, [], {}, { stopsDir: stops }), f13 = await fin(k13);
-      check('seo status: an engine stop is blocked from outside: "finished: yes, 1 blocked from outside" [nosite-skip]', r13.exit === 0 && st(r13).g === 'BLOCKED' && starts(k13, 'g') === 0 && f13 === 'finished: yes, 1 blocked from outside', f13);
       // the marker at the end of a script's own BLOCKED line (ruling 8): the fixture blocked-line.mjs prints the line it is handed and exits 3
       const mline = (id, tail) => `BLOCKED: ${id} cannot go on | unblocks: do it${tail}`, BL = (id, line) => S(id, { script: 'scripts/blocked-line.mjs', args: ['--id', id, '--line', line] });
       const LK = mline('mk', ' | outside: key'), LS = mline('ms', ' | outside: stop'), LO = mline('mo', ' | outside: source'), LU = mline('mu', ' | outside: owner'), LM = 'BLOCKED: mm says | outside: key | inside its reason | unblocks: do it';

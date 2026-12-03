@@ -103,6 +103,7 @@ when the head of operations has released its slice.
 - Journey J9's second lead comes from add-lead (no alert), so a run of J8 to J10 sends exactly one alert mail (head of operations 2026-11-11
   05:47; the 05:44 run sent two, J9's second lead was a `lead send`). After WO41 lands. The test inbox is passed by --alert-to only, never
   written to a tracked file (the repo is public).
+- **History - 2026-12-02 (rule-4 stop-purge):** the engine-stop subsystem is removed. The skill's `lib-stops.mjs` and `stepStop`, and the CLI's `STOPS_DIR` and the engine stop files, no longer exist - a per-engine "stopped until <time>" is the per-address cooldown rule 4 forbids (owner 2026-12-01/02). References to `lib-stops.mjs`, `stepStop` or engine stops in the notes below are historical.
 - WO41 follow-ups: import SEO's lib-pipeline.mjs (rules) and lib-stops.mjs (isStopped, KNOWN_ENGINES) once on master, keeping the tests as
   the parity check; heavy.mjs giving up on the lock exits 0 having run nothing, so the step shows FAILED (no evidence) without that reason.
 - Lead type through the CLI import (finding from platform 20, A16, 2026-11-10 22:20): migration 23 lets the import template and
@@ -876,6 +877,7 @@ On master (each CI green on its exact tip): WO34 migration lint a3846cf (E19 loc
 and c02affa (platform's functions mutate.mjs, reviewed by its head; count checks "265 = 265", "613 = 613"); ci-runners 613bae0 (no CI run
 on a push to master, proven: the land of 613bae0 started none; CLI mutant shards skip prose and the dashboard app; function mutant shards
 run only on function inputs via test/ci-functions.mjs; apply-proof is the cli job's "Migration applier proof"; E19 WORKS, book 61 of 95).
+- **History - 2026-12-02 (rule-4 stop-purge):** the engine-stop subsystem is removed. The skill's `lib-stops.mjs` and `stepStop`, and the CLI's `STOPS_DIR` and the engine stop files, no longer exist - a per-engine "stopped until <time>" is the per-address cooldown rule 4 forbids (owner 2026-12-01/02). References to `lib-stops.mjs`, `stepStop` or engine stops in the landing queue and open items below are historical.
 Landing queue at handover, in order (each lands on CI green AND product-check2: no product run on the current master):
 1. WO41 check/cli/seo-run 780ad41: `omnikom seo run|resume|status|vantage` over SEO's pipeline.json; RESUME default adopts valid evidence,
    FRESH (--fresh) lists what it discards; engine stops (fail closed; desktop lift frees only owner-browser captures); 137 checks, 81 mutants.

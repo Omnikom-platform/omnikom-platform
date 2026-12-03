@@ -732,8 +732,6 @@ const MUTANTS = [
   ['seo run --only: a waiting step not selected is judged by its files and printed done [notsel]', 'lib/seo-run.mjs', 'entry: entries.get(step.id) || null, how: null, store: false', "entry: step.waiting && waitingDone(step) ? runEntry(step, waitingDone(step), entries.get(step.id) || {}) : (entries.get(step.id) || null), how: null, store: false", 'unit'],
   ['seo run --only: a step not selected and not in the log is made up and written into the log [notsel]', 'lib/seo-run.mjs', 'entry: entries.get(step.id) || null, how: null, store: false', "entry: entries.get(step.id) || { id: step.id, module: step.module, state: 'RUN', evidence: [], evidenceCount: 0 }, how: null, store: true", 'unit'],
   ['seo run --only: a step not selected is printed RUN whatever its log state is [notsel]', 'lib/seo-run.mjs', 'entry: entries.get(step.id) || null, how: null, store: false', "entry: entries.get(step.id) ? { ...entries.get(step.id), state: 'RUN' } : null, how: null, store: false", 'unit'],
-  ["seo stops: a live stop is ignored [seo-run]","lib/seo-run.mjs","    if (stop) return { final:","    if (false) return { final:",'unit'],
-  ["seo stops: a desktop lift is ignored for the owner-browser capture [seo-run]","lib/seo-run.mjs","    const stopMode = step.waiting && step.needsBrowser === 'owner' ? 'desktop' : 'script';","    const stopMode = 'script';",'unit'],
   ["seo modes: valid evidence is not adopted (the step runs again) [seo-run]","lib/seo-run.mjs","      if (ev) return { final: { entry: runEntry(step, ev, { adopted: true, adoptedAt: iso(Date.now()), evidenceAt: iso(Math.max(...ev.files.map(f => f.mtimeMs))) }), how: 'adopted', store: true } };","",'unit'],
   ["seo modes: a failure in the log is adopted away [seo-run]","lib/seo-run.mjs","    if (entries.has(step.id)) return null;   // the log knows it","    // the log knows it",'unit'],
   ["seo modes: --fresh is reported as RESUME [seo-run]","lib/seo-run.mjs","  const mode = wholeFresh ? 'FRESH' : 'RESUME';","  const mode = 'RESUME';",'unit'],
@@ -862,7 +860,6 @@ const MUTANTS = [
   ['seo status: finished is always yes [nosite-skip]', 'commands/seo.mjs', 'out.push(d.finished.done ? ', 'out.push(true ? ', 'unit'],
   ['seo run prints the finished line too [nosite-skip]', 'commands/seo.mjs', "if (obj.command === 'seo status') out.push(", 'if (true) out.push(', 'unit'],
   ['seo status: a missing key is not from outside [nosite-skip]', 'lib/seo-run.mjs', "'them'}`, true), store: true } };", "'them'}`, false), store: true } };", 'unit'],
-  ['seo status: an engine stop is not from outside [nosite-skip]', 'lib/seo-run.mjs', 'BLOCKED: ${stop.message}`, true), store: true } };', 'BLOCKED: ${stop.message}`, false), store: true } };', 'unit'],
   ['seo status: the marker is not read [nosite-skip]', 'lib/seo-run.mjs', '{ outside: outsideLine(oc.line) } : {})', '{ outside: false } : {})', 'unit'],
   ['seo status: a missing input counts as from outside [nosite-skip]', 'lib/seo-run.mjs', 'reason, outside = false) =>', 'reason, outside = true) =>', 'unit'],
   ['seo status: every BLOCKED line counts as outside [nosite-skip]', 'lib/seo-run.mjs', 'export const outsideLine = line => OUTSIDE.test(', 'export const outsideLine = line => true || OUTSIDE.test(', 'unit'],
@@ -981,7 +978,6 @@ const MUTANTS = [
   // ---- one engine (P3.4 R2)
   ['[engine] seo run: an option the engine does not list is accepted', 'commands/seo.mjs', 'run: RUN_OPTIONS,', "run: [...RUN_OPTIONS, 'stage'],", 'unit'],
   ['[engine] seo: a rule list is written in a CLI file (the skill\'s engine is not the only one)', 'lib/seo-manifest.mjs', 'const E = await importRepo(', "const KNOWN_ENGINES = ['google'];\nconst E = await importRepo(", 'unit'],
-  ['[engine] seo stops: a live stop is not read through the engine', 'lib/seo-run.mjs', 'const stop = stepStop(step, { dir: stopsDir, mode: stopMode });', 'const stop = null;', 'unit'],
   // ---- session start and helper run (P3.2 B3)
   ['[session] the launcher has no --autocompact (T1\'s red)', 'commands/session.mjs', "'--autocompact', String(k.window), ", '', 'unit'],
   ['[session] a head starts without Remote Control', 'commands/session.mjs', "...(k.remoteControl ? ['--remote-control'] : []), ", '', 'unit'],

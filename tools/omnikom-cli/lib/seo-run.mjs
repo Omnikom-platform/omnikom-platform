@@ -12,11 +12,10 @@
 import { mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
-import { homedir } from 'node:os';
 import { Usage } from './errors.mjs';
 import { importRepo, repoPath } from './repo.mjs';
 import { redact } from './redact.mjs';
-import { isWaiting, makeVars, profileSlug, substitute, covers, resolveScript, globPaths, filesUnder, evidenceState, inputNewer, adoptStep, notCurrent, stepOutcome, outcomeState, stepStop, runOrder, norm, SLACK_MS } from './seo-manifest.mjs';
+import { isWaiting, makeVars, profileSlug, substitute, covers, resolveScript, globPaths, filesUnder, evidenceState, inputNewer, adoptStep, notCurrent, stepOutcome, outcomeState, runOrder, norm, SLACK_MS } from './seo-manifest.mjs';
 const { readRun, writeRun } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run.mjs');
 const { rulingCounts, SOURCE_RULED, buildSheet, sheetText } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');   // the one test of "this ruling counts": the sheet (seo station) and this runner use the same; so is the sheet itself (writeSheet below)
 
@@ -246,12 +245,7 @@ export function statusSeo({ manifest, skillDir, data, url, client }) {
 
 // ---- run and resume
 // o: { manifest, skillDir, data, repoRoot, url, client, resume, only, from, module, fresh, envFile, env, heavyScript }
-// An engine's stop file (SEO head 2026-11-11) is read by the engine (stepStop: the skill's lib-stops.mjs); this is the folder it lives in. The stop of a step's `engines` holds the step
-// (a desktop lift frees only an owner-browser capture: `stopMode` is "desktop" for an owner-browser waiting step and "script" for everything else).
-export const STOPS_DIR = join(homedir(), '.claude', 'state', 'omnikom-stops');
-
 export async function runSeo(o) {
-  const stopsDir = o.stopsDir || STOPS_DIR;
   const { skillDir, data, url } = o;
   const env = o.env || process.env;
   const logFile0 = makeVars({ url, client: 'x', skillDir, data }).pewp + '/seo-run.json';
@@ -384,10 +378,6 @@ export async function runSeo(o) {
       const what = notRun.map(d => `${d} (${stateOf(d)})`).join(', ');
       return { final: { entry: blocked(step, `BLOCKED: waits for ${what} | unblocks: ${notRun.join(', ')} reaching RUN`, notRun.every(d => settled.get(d).entry?.outside === true)), store: true } };
     }
-    // an engine stop (a robot check, a ban): the step never starts and a waiting one is not handed to an agent either
-    const stopMode = step.waiting && step.needsBrowser === 'owner' ? 'desktop' : 'script';
-    const stop = stepStop(step, { dir: stopsDir, mode: stopMode });
-    if (stop) return { final: { entry: blocked(step, `BLOCKED: ${stop.message}`, true), store: true } };
     if (!step.waiting) {
       const lacking = step.needsKeys.filter(k => !keyPresent(k));
       if (lacking.length) return { final: { entry: blocked(step, `BLOCKED: ${lacking.length === 1 ? 'key' : 'keys'} ${lacking.join(', ')} not set | unblocks: set ${lacking.length === 1 ? 'it' : 'them'} in the environment or pass --env-file with ${lacking.length === 1 ? 'it' : 'them'}`, true), store: true } };

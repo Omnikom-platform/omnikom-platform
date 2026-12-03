@@ -571,6 +571,7 @@ options, never a fix made here.
   text at least 14 px and an h1, for `styles.spec.ts`). **Rule from the head of operations, 20:49:** locally run only the tests of
   the files changed plus gitleaks; full suites and mutant runs go to CI by pushing the branch; the heavy lock only for what CI cannot
   do (a staging proof). The head's own re-check is then the CI run on the exact tip plus a read of the diff.
+- **History - 2026-12-02 (rule-4 stop-purge):** the engine-stop subsystem is removed. The skill's `lib-stops.mjs` and `stepStop`, and the CLI's `STOPS_DIR` and the engine stop files, no longer exist - a per-engine "stopped until <time>" is the per-address cooldown rule 4 forbids (owner 2026-12-01/02). References to `lib-stops.mjs`, `stepStop` or engine stops in this and the following handover notes are historical.
 - 2026-11-11 09:25 (head of SEO), work orders 41, 42 and 43 and the skill's night of work: the skill copy in `skills/` is synced to the
   outside repo's `44e39e9` (from `98cca19`). It adds:
   - the competitor pace fix, one request per 4 s per site (`075cf19`)
