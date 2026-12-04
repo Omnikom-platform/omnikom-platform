@@ -27,6 +27,7 @@ import { toolsGroup } from './commands/tools.mjs';
 import { ci, ciText } from './commands/ci.mjs';
 import { impact, impactText } from './commands/impact.mjs';
 import { land, landText } from './commands/land.mjs';
+import { train, trainText } from './commands/train.mjs';
 import { hooksGroup, hooksText } from './commands/hooks.mjs';
 import { journeyText } from './commands/journey.mjs';
 import { seoGroup, seoText } from './commands/seo.mjs';
@@ -39,12 +40,12 @@ import { truth, truthText } from './commands/truth.mjs';
 import { loadRegistry, findRow, runWrapped, helpText } from './lib/wrap.mjs';
 
 // both tables are looked up by a word the user typed, so they inherit nothing: constructor, toString or __proto__ is an unknown command, not a hit
-const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, audit, gate, tools: toolsGroup, ci, impact, land, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, helper: helperGroup, truth };
+const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, helper: helperGroup, truth };
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 // the commands that print text lines by default (with --json: the result object), and the ones that talk to no target
 const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates']);   // these print their script's output
-const TEXT = { __proto__: null, impact: impactText, land: landText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText };
-const NO_TARGET = new Set(['impact', 'land', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels']);
+const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText };
+const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels']);
 export const USAGE = [
   'status | apply [--dry-run] | test walls | verify --only lead|walls|people | mfa enroll-staff',
   'seed test [--alert-to <email>] [--clean] | seed workspace --slug --name --industry --deploy-target --preview-host (--contract <file> | --plan <dir> --entities <file>)',
@@ -58,6 +59,7 @@ export const USAGE = [
   'ci [--job <id>] [--root <dir>] [--install]   (every job of .github/workflows/ci.yml, locally, with those binaries; text lines by default; exit 0 all PASS, 1 FAIL, 2 usage)',
   'impact <files...> | --staged | --commit <sha>   (every tracked file that imports, reads or copies the changed files, with its owner and the gates that cover it; text lines, exit 0)',
   'land check/<department>/<slug> [--remote backup-gh] [--wait-minutes 60] [--lock-wait-minutes 30]   (waits for GitHub\'s ci run of that branch\'s commit without the land lock, refuses on any red job, then takes the lock for seconds: a master that moved is refused with "rebase", otherwise it fast-forwards master and pushes and brings this checkout\'s local master along when that is safe; no target; exit 0 landed, 1 refused, 2 usage, 3 blocked)',
+  'train check/<department>/<slug>... [--remote backup-gh] [--stop-at-conflict]   (builds land/train-<UTC stamp> from master: each slice green on its own ci run, its commits cherry-picked in the order given, the -U0 patch-ids over everything but icm/ compared with the reviewed commits, icm regenerated once at the tip, then pushed; land accepts that branch and runs its own full ci; nothing is landed or deleted; exit 0 pushed, 1 refused, 2 usage, 3 blocked)',
   'hooks install | uninstall | status   (the pre-push hook: master takes only a commit with a green GitHub ci run, check/** branches are allowed)   |   ci --staged | --commit <sha> [--job <id>] [--install]   (ci on that exact tree, to reproduce a red GitHub job; no stamp)',
   'test journey --target staging [--only J4,J5] [--out <dir>] [--alert-to <our own email>]   (the test site end to end on staging, looked at in a browser: one line per step PASS | FAIL | BLOCKED | NOT BUILT YET | SKIPPED, then a summary; exit 0 only when no step failed; J5 and J6 send a real alert, so --alert-to is required for them; J13 runs the Settings tests and e2e-settings without SETTINGS_INVITE_EMAIL, so it sends no mail; J14 runs e2e-site-audit --job on the publish J3 made (it never publishes; no job id kept is BLOCKED); never looped)',
   'seo run <url or profile:<slug>> --client <slug> [--only id,id] [--from id] [--module name] [--fresh] [--env-file <f>] | seo resume <url or profile:<slug>> | seo status <url or profile:<slug>>   (every mechanical step of a client SEO audit, from SEO\'s manifest skills/programmatic-enterprise-web-performance/pipeline.json; a coverage table of RUN | SKIPPED | BLOCKED | WAITING | PARTIAL | FAILED per step, from the run log {pewp}/seo-run.json; exit 0 no FAILED step, 1 a FAILED step, 2 usage or an invalid manifest; no target; do not wrap seo run in heavy.mjs: it takes the machine lock itself, once per heavy step)',

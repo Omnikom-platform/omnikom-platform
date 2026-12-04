@@ -292,7 +292,7 @@ const MUTANTS = [
   ["land: the fast-forward check is off [small-fixes]", "commands/land.mjs", "if (hasMaster && !git.run(['merge-base', '--is-ancestor', master, sha]).ok) {", "if (false) {", 'unit'],
   ["land: a commit already in master is pushed again [small-fixes]", "commands/land.mjs", "if (hasMaster && git.run(['merge-base', '--is-ancestor', sha, master]).ok) {", "if (false) {", 'unit'],
   ["land: no ci run is waited for forever (no 5 minute bound)", "commands/land.mjs", "if (v.state === 'none' && noneMs > NONE_LIMIT_MS) throw new Blocked(", "if (false) throw new Blocked(", 'unit'],
-  ["land: the department check is off", "commands/land.mjs", "const charter = charterOf(m[1], departments);", "const charter = m[1];", 'unit'],
+  ["land: the department check is off", "commands/land.mjs", "const charter = train ? 'train' : charterOf(m[1], departments);", "const charter = train ? 'train' : m[1];", 'unit'],
   ["land: a department prefix matching two charters picks the first", "commands/land.mjs", "if (hits.length === 1) return hits[0];", "if (hits.length >= 1) return hits[0];", 'unit'],
   ["land: a department prefix need not end at a '-'", "commands/land.mjs", "departments.filter(d => d.startsWith(`${dept}-`))", "departments.filter(d => d.startsWith(dept))", 'unit'],
   ["land: the push is forced", "commands/land.mjs", "git.run(['push', remote, `${sha}:refs/heads/master`]", "git.run(['push', '--force', remote, `${sha}:refs/heads/master`]", 'unit'],
@@ -968,7 +968,7 @@ const MUTANTS = [
   ['[truth] an index that exits 1 with no problem line is OK', 'commands/truth.mjs', 'if (![...found.values()].some(l => l.length)) found.get', 'if (false) found.get', 'unit'],
   ["[truth] a family's lines go to another indicator", 'commands/truth.mjs', "  PROOF: 'proof',", "  PROOF: 'book',", 'unit'],
   ['[truth] the text shows every item, not 20', 'commands/truth.mjs', 'for (const i of x.items.slice(0, MAX_ITEMS))', 'for (const i of x.items)', 'unit'],
-  ["[truth] the registry's engines list lacks truth", 'registry.json', '"tools", "truth", "tunnels", "usage"', '"tools", "tunnels", "usage"', 'unit'],
+  ["[truth] the registry's engines list lacks truth", 'registry.json', '"train", "truth", "tunnels", "usage"', '"train", "tunnels", "usage"', 'unit'],
   // ---- skill check pewp, the seo vantage exit (P3.4 R1)
   ['[skill-check] a real folder passes as the junction', 'commands/skill.mjs', 'if (!st.isSymbolicLink()) problems.push(', 'if (false) problems.push(', 'unit'],
   ['[skill-check] a junction to another folder passes', 'commands/skill.mjs', 'if (realpathSync(entry) !== realpathSync(target)) problems.push(', 'if (false) problems.push(', 'unit'],
@@ -1070,6 +1070,19 @@ const MUTANTS = [
   ["[tunnels] the logon task runs another folder's CLI than the one called","commands/tunnels.mjs","TUNNEL_ARGS: `\"${fileURLToPath(new URL('../omnikom.mjs', import.meta.url))}\" tunnels on`","TUNNEL_ARGS: '\"C:\\\\elsewhere\\\\omnikom.mjs\" tunnels on'",'unit'],
   ["[tunnels] a keeper runs another folder's CLI than the one called","commands/tunnels.mjs","process.execPath, fileURLToPath(new URL('../omnikom.mjs', import.meta.url)), 'tunnels', 'keep'","process.execPath, 'C:\\\\elsewhere\\\\omnikom.mjs', 'tunnels', 'keep'",'unit'],
   ["[tunnels] at-logon is not a switch", "lib/args.mjs", "SWITCHES.add('at-logon'); // tunnels: also the logon task", "", 'unit'],
+  ["train: the slices are sorted by name, not kept in the command-line order", "commands/train.mjs", "for (const b of names) {", "for (const b of [...names].sort()) {", 'unit'],
+  ["train: a conflict ends the whole train", "commands/train.mjs", "if (ctx.flags['stop-at-conflict']) {", "if (true) {", 'unit'],
+  ["train: a slice that is not green boards", "commands/train.mjs", "if (v.state !== 'green') {", "if (false) {", 'unit'],
+  ["train: a slice already in master is picked again", "commands/train.mjs", "if (mine.length && mine.every(c => inMaster.has(c.id))) {", "if (false) {", 'unit'],
+  ["train: a name the remote already holds is pushed over", "commands/train.mjs", "if (refs.has(`refs/heads/${name}`)) throw new Usage(", "if (false) throw new Usage(", 'unit'],
+  ["train: the patch-id keeps three lines of context", "lib/trainpid.mjs", "'log', '-p', '-U0',", "'log', '-p', '-U3',", 'unit'],
+  ["train: icm/ is kept in the patch-id compare", "lib/trainpid.mjs", "export const NOT_ICM = ['--', '.', ':(exclude)icm'];", "export const NOT_ICM = ['--', '.'];", 'unit'],
+  ["train: the icm generator runs from the master tree", "commands/train.mjs", "{ cwd: tree, encoding: 'utf8', timeout: 600000", "{ cwd: ctx.repo, encoding: 'utf8', timeout: 600000", 'unit'],
+  ["train: the icm generator's exit is not read", "commands/train.mjs", "if (bad.status) {", "if (false) {", 'unit'],
+  ["land: a train is landed on the slices' runs (its own run is not read)", "commands/land.mjs", "v = await ciVerdict(ctx, { repo, sha, jobNames });", "v = { state: 'green', runs: [], lines: ['ci green (slices)'] };", 'unit'],
+  ["land: any land/ branch is taken, not only land/train-<stamp>", "lib/trainpid.mjs", "export const TRAIN_BRANCH = /^land\\/train-\\d{8}-\\d{6}$/;", "export const TRAIN_BRANCH = /^land\\/.*$/;", 'unit'],
+  ["hooks: any land/ branch is allowed, not only land/train-STAMP", "commands/hooks.mjs", "if (ref.startsWith('refs/heads/') && TRAIN_BRANCH.test(ref.slice(11))) return", "if (ref.startsWith('refs/heads/land/')) return", 'unit'],
+  ["land: no IN MASTER lines after a train", "commands/land.mjs", "if (train && res.ok && res.data.pushed) res.data.lines.push(...trainTail(", "if (false) res.data.lines.push(...trainTail(", 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

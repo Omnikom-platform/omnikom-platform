@@ -43,6 +43,7 @@ import { result } from '../lib/ctx.mjs';
 import { makeGit } from '../lib/git.mjs';
 import { redact } from '../lib/redact.mjs';
 import { ciVerdict, jobNamesAt } from '../lib/ghrun.mjs';
+import { trainTail, TRAIN_BRANCH } from '../lib/trainpid.mjs';
 import { repoOfRemote } from './hooks.mjs';
 import { LOCK_BRANCH, LOCK_REF, STALE_LOCK_MINUTES } from '../lib/landlock.mjs';
 
@@ -55,6 +56,7 @@ export const DEFAULT_LOCK_WAIT_MINUTES = 30;
 export const MAX_LOCK_WAIT_MINUTES = 180;
 export { LOCK_BRANCH, LOCK_REF, STALE_LOCK_MINUTES };
 
+const TRAIN = TRAIN_BRANCH;   // a landing train (commands/train.mjs): the only land/ branch land takes
 const BRANCH = /^check\/([^/]+)\/([a-z0-9][a-z0-9._-]*)$/;
 const SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 const IDENT = { GIT_AUTHOR_NAME: 'omnikom', GIT_AUTHOR_EMAIL: 'omnikom@localhost', GIT_COMMITTER_NAME: 'omnikom', GIT_COMMITTER_EMAIL: 'omnikom@localhost' };
@@ -174,10 +176,10 @@ export async function land(ctx) {
   if (ctx.positionals.length !== 2) throw new Usage('land takes exactly one branch: land check/<department>/<slug> [--remote <name>] [--wait-minutes <n>] [--lock-wait-minutes <n>]');
   if (f.target !== undefined || f.expect !== undefined) throw new Usage('land takes no --target and no --expect: a verdict that can be told to match a failure is not a gate');
   const branch = ctx.positionals[1];
-  const m = BRANCH.exec(branch);
-  if (!m || m[2].includes('..') || m[2].endsWith('.') || m[2].endsWith('.lock')) throw new Usage(`'${branch}' is not check/<department>/<slug> (the slug is lower-case letters, digits, '.', '_' and '-', starting with a letter or digit)`);
+  const train = TRAIN.test(branch), m = BRANCH.exec(branch);
+  if (!train && (!m || m[2].includes('..') || m[2].endsWith('.') || m[2].endsWith('.lock'))) throw new Usage(`'${branch}' is not check/<department>/<slug> or land/train-<stamp> (the slug is lower-case letters, digits, '.', '_' and '-', starting with a letter or digit)`);
   const departments = departmentsOf(ctx.repo);
-  const charter = charterOf(m[1], departments);
+  const charter = train ? 'train' : charterOf(m[1], departments);
   const remote = f.remote === undefined ? DEFAULT_REMOTE : String(f.remote);
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(remote)) throw new Usage(`--remote '${remote}' is not a remote name`);
   let waitMinutes = DEFAULT_WAIT_MINUTES;
@@ -196,7 +198,7 @@ export async function land(ctx) {
   if (!url.ok) throw new Usage(`no remote named '${remote}' in ${ctx.repo}`);
 
   // the commit the REMOTE holds for the branch
-  const lines = [`land: department ${m[1]} is the charter ${charter}`];
+  const lines = [train ? `land: ${branch} is a landing train; only the ci run of its own commit counts` : `land: department ${m[1]} is the charter ${charter}`];
   const ls = await withNetworkRetry(ctx, () => {
     const r = git.run(['ls-remote', remote, `refs/heads/${branch}`], { timeout: 180000 });
     if (!r.ok) throw new Blocked(`could not read ${remote}: ${firstLine(r.err || `exit ${r.status}`)}`, 'check the network and the remote');
@@ -214,7 +216,7 @@ export async function land(ctx) {
 
   lines.push(`land: ${branch} is ${sha} on ${remote}`);
   // the ci verdict first, WITHOUT the lock: a red, an unknown, a Blocked and an early finish all end here with no lock taken
-  const ci = await waitForCi(ctx, git, { branch, department: m[1], charter, sha, remote, url: url.out, waitMinutes, lines });
+  const ci = await waitForCi(ctx, git, { branch, department: train ? 'train' : m[1], charter, sha, remote, url: url.out, waitMinutes, lines });
   if (ci.done) return ci.done;
   // the queue: green, so the lock now. A held lock is waited for in line: re-read every POLL_MS (ctx.sleep), the holder printed once and again only when it changes
   const lockWaitMs = lockWaitMinutes * 60000;
@@ -245,6 +247,7 @@ export async function land(ctx) {
   const rel = await releaseLock(ctx, git, remote, lock.sha);
   res.data.lines.push(rel.line);
   res.data.lockReleased = !rel.line.includes('WARNING');
+  if (train && res.ok && res.data.pushed) res.data.lines.push(...trainTail(git, remote, sha, branch));
   return res;
 }
 

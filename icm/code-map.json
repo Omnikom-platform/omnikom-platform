@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1220,
+    "sources": 1223,
     "unowned": 0
   },
   "files": [
@@ -951,7 +951,7 @@
     {"path":"tools/golive/site-manifest.test.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/icm/book-check.mjs","owner":"head-of-operations","exports":["checkBook","parseProduct"],"tests":["tools/icm/test/book.mjs","tools/icm/test/mutate.mjs"],"feature":""},
     {"path":"tools/icm/hook.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
-    {"path":"tools/icm/index.mjs","owner":"head-of-operations","exports":["build","check"],"tests":["tools/icm/test/book.mjs","tools/icm/test/fixture/src/deep/test/own.test.mjs","tools/icm/test/fixture/src/test/all.test.mjs","tools/icm/test/map.mjs","tools/icm/test/mutate.mjs","tools/icm/test/run.mjs","tools/omnikom-cli/test/truth.mjs"],"feature":""},
+    {"path":"tools/icm/index.mjs","owner":"head-of-operations","exports":["build","check"],"tests":["tools/icm/test/book.mjs","tools/icm/test/fixture/src/deep/test/own.test.mjs","tools/icm/test/fixture/src/test/all.test.mjs","tools/icm/test/map.mjs","tools/icm/test/mutate.mjs","tools/icm/test/run.mjs","tools/omnikom-cli/test/train.mjs","tools/omnikom-cli/test/truth.mjs"],"feature":""},
     {"path":"tools/icm/map-check.mjs","owner":"head-of-operations","exports":["COMMIT_RE","VERDICTS","checkMap","isDate","readMap","sameCommit","split"],"tests":["tools/icm/test/map.mjs","tools/icm/test/mutate.mjs"],"feature":""},
     {"path":"tools/icm/map-page.mjs","owner":"head-of-operations","exports":[],"tests":["tools/icm/test/map.mjs","tools/icm/test/mutate.mjs"],"feature":""},
     {"path":"tools/icm/progress.mjs","owner":"head-of-operations","exports":[],"tests":["tools/icm/test/map.mjs","tools/icm/test/mutate.mjs"],"feature":""},
@@ -1072,6 +1072,7 @@
     {"path":"tools/omnikom-cli/commands/skill.mjs","owner":"cli-and-testing","exports":["PEWP","mainCheckoutOf","skillCheck","skillGroup"],"tests":["tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/skill-check.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/commands/status.mjs","owner":"cli-and-testing","exports":["disabledFunctions","functionNames","listFunctions","migrationsOnDisk","status"],"tests":["tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/commands/tools.mjs","owner":"cli-and-testing","exports":["toolsGroup"],"tests":["tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs"],"feature":""},
+    {"path":"tools/omnikom-cli/commands/train.mjs","owner":"cli-and-testing","exports":["train","trainStamp","trainText"],"tests":["tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/commands/truth.mjs","owner":"cli-and-testing","exports":["truth","truthText"],"tests":["tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs","tools/omnikom-cli/test/truth.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/commands/tunnels.mjs","owner":"cli-and-testing","exports":["tunnelsGroup","tunnelsText"],"tests":["tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs","tools/omnikom-cli/test/tunnels.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/commands/usage.mjs","owner":"cli-and-testing","exports":["MARGIN","STALE_MIN","WINDOW_MIN","fitWeights","meterRate","usageGroup"],"tests":["tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs","tools/omnikom-cli/test/usage.mjs"],"feature":""},
@@ -1104,6 +1105,7 @@
     {"path":"tools/omnikom-cli/lib/target.mjs","owner":"cli-and-testing","exports":["BUILD_TARGET_COMMANDS","PRODUCTION_ALLOWED","TARGET_NAMES","guardProduction","keyPresence","resolveTarget","varNames"],"tests":["supabase/tests/e2e-crm-3b.mjs","supabase/tests/e2e-crm-a16.mjs","supabase/tests/e2e-crm-io.mjs","supabase/tests/e2e-crm.mjs","supabase/tests/e2e-export.mjs","supabase/tests/e2e-functions.mjs","supabase/tests/e2e-media-limits.mjs","supabase/tests/e2e-screens.mjs","supabase/tests/e2e-settings.mjs","supabase/tests/e2e-site-audit.mjs","tools/omnikom-cli/test/journey.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/tools.mjs","owner":"cli-and-testing","exports":["MIN_AGE_DAYS","binDirOf","ensureTools","installState","listTools","loadManifest","platformKey","refusal","short","tarPath","toolsDir"],"tests":["tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/totp.mjs","owner":"cli-and-testing","exports":["base32Decode","totp"],"tests":["tools/omnikom-cli/test/harness.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs"],"feature":""},
+    {"path":"tools/omnikom-cli/lib/trainpid.mjs","owner":"cli-and-testing","exports":["NOT_ICM","TRAIN_BRANCH","pidsOf","trainTail"],"tests":["tools/omnikom-cli/test/mutate.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/truth-env.mjs","owner":"cli-and-testing","exports":["BOOK_FILE","actionsRepoOf","compareEnv","isTestPath","readActionsNames","readApiKeyNames","readBookSecrets","readEnvFileNames","readNamesByCode","readStagingSecrets"],"tests":["tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/truth.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/truth-worktrees.mjs","owner":"cli-and-testing","exports":["STALE_DAYS","readWorktrees"],"tests":["tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/truth.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/walls.mjs","owner":"cli-and-testing","exports":["FINGERPRINT_TABLES","RUN","complete","diffLine","failureLines","fingerprintDiff","mapNamespace","namespaceCountSql","siteFingerprintSql","unmappedLiterals"],"tests":["tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs"],"feature":""},
@@ -1157,6 +1159,7 @@
     {"path":"tools/omnikom-cli/test/session.mjs","owner":"cli-and-testing","exports":["sessionTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/skill-check.mjs","owner":"cli-and-testing","exports":["skillCheckTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/toolkit.mjs","owner":"cli-and-testing","exports":["toolkitTests"],"tests":[],"feature":""},
+    {"path":"tools/omnikom-cli/test/train.mjs","owner":"cli-and-testing","exports":["trainTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/truth.mjs","owner":"cli-and-testing","exports":["truthTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/tunnels.mjs","owner":"cli-and-testing","exports":["tunnelsTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/usage.mjs","owner":"cli-and-testing","exports":["usageTests"],"tests":[],"feature":""},

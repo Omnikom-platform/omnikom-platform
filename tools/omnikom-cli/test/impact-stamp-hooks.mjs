@@ -86,6 +86,7 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
     const { makeGit } = await lib('git.mjs');
     const impactMod = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'impact.mjs')).href);
     const { HOOK_TEXT, NO_VERIFY_LINE } = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'hooks.mjs')).href);
+    const { trainStamp } = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'train.mjs')).href);
 
     // ============================================================================ the scanner
     const harnessLine = "const { seedTestSql } = await import(pathToFileURL(join(REPO, 'tools', 'omnikom-cli', 'commands', 'seed.mjs')).href);";
@@ -418,6 +419,15 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
     check('pre-push: no gh answer is a refusal (fail closed), with the cause', p.exit === 1 && p.text.includes('REFUSED refs/heads/master') && /gh auth login/.test(p.text), p.text);
     p = await pp(`refs/heads/check/cli-and-testing/x ${tip} refs/heads/check/cli-and-testing/x ${zeros}\n`, { fail: 'offline' });
     check('pre-push: a check/** branch is allowed (create), with no gh call at all', p.exit === 0 && p.text === 'pre-push: refs/heads/check/cli-and-testing/x is a check branch, allowed' && p.gh.calls.length === 0, p.text);
+    {   // LANDING-TRAIN: the name train.mjs writes (its own trainStamp) is allowed to be pushed, and nothing else under land/
+      const trainRef = `refs/heads/land/train-${trainStamp(1796000000)}`;
+      p = await pp(`${trainRef} ${tip} ${trainRef} ${zeros}\n`, { fail: 'offline' });
+      check('pre-push: the land/train-STAMP branch train.mjs writes is allowed, with no gh call at all', p.exit === 0 && p.text === `pre-push: ${trainRef} is a landing train, allowed` && p.gh.calls.length === 0, p.text);
+      for (const bad of ['refs/heads/land/other', `${trainRef}/extra`, `${trainRef}x`, 'refs/heads/land/train-x/extra', 'refs/heads/land/train-x', `refs/heads/x/${trainRef.slice(11)}`]) {
+        p = await pp(`${bad} ${tip} ${bad} ${zeros}\n`, RUNS(tip));
+        check(`pre-push: ${bad} is refused (only the exact train name is allowed under land/)`, p.exit === 1 && /REFUSED/.test(p.text), p.text);
+      }
+    }
     p = await pp(`refs/heads/check/cli-and-testing/x ${zeros} refs/heads/check/cli-and-testing/x ${tip}\n`, { fail: 'offline' });
     check('pre-push: deleting a check/** branch is allowed', p.exit === 0 && /check branch, allowed/.test(p.text), p.text);
     p = await pp(`refs/heads/master ${zeros} refs/heads/master ${base0}\n`, RUNS(tip));
