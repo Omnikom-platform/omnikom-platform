@@ -1,0 +1,894 @@
+{
+ "facts": [
+  {
+   "field": "kind",
+   "value": "plumber"
+  },
+  {
+   "field": "offer",
+   "value": "We fix pipes fast and well, day or night, all year round, for every home in the whole of the county and beyond it, always on time"
+  },
+  {
+   "field": "locations.name",
+   "value": "Invented City, CA"
+  },
+  {
+   "field": "locations.serviceArea",
+   "value": [
+    "Aa, CA",
+    "Bb, CA"
+   ]
+  },
+  {
+   "field": "locations.address",
+   "value": "1 Invented Rd"
+  },
+  {
+   "field": "vocabulary.candidates",
+   "value": [
+    "w1",
+    "w2",
+    "w3",
+    "w4",
+    "w5",
+    "w6"
+   ]
+  }
+ ],
+ "out": {
+  "bare": [
+   {
+    "id": "q1",
+    "field": "name",
+    "header": "Business",
+    "question": "What is the business called (the name customers know)?",
+    "options": [
+     {
+      "label": "Type the name",
+      "description": "pick Other to type the exact name",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q2",
+    "field": "domain",
+    "header": "Website",
+    "question": "What is the website domain (no site yet: the domain it will have)?",
+    "options": [
+     {
+      "label": "Not decided yet",
+      "description": "research can still run; plan will need it",
+      "value": "not decided yet"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q3",
+    "field": "kind",
+    "header": "Business type",
+    "question": "What kind of business is it?",
+    "options": [
+     {
+      "label": "real-estate-agent",
+      "description": "licensed agent or brokerage",
+      "value": "real-estate-agent"
+     },
+     {
+      "label": "cash-home-buyer",
+      "description": "buys houses directly for cash",
+      "value": "cash-home-buyer"
+     },
+     {
+      "label": "editorial-media",
+      "description": "publisher or media platform with paid features",
+      "value": "editorial-media"
+     },
+     {
+      "label": "local-service",
+      "description": "plumber, dentist, lawyer, contractor ...",
+      "value": "local-service"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q4",
+    "field": "offer",
+    "header": "Offer",
+    "question": "What does it sell, in one line?",
+    "options": [
+     {
+      "label": "I will type it",
+      "description": "pick Other and type one line",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q5",
+    "field": "audience",
+    "header": "Audience",
+    "question": "Who is it for?",
+    "options": [
+     {
+      "label": "Households in the service area",
+      "description": "people deciding about their own home or service",
+      "value": "Households in the service area"
+     },
+     {
+      "label": "Businesses (B2B)",
+      "description": "companies buying a service",
+      "value": "Businesses"
+     },
+     {
+      "label": "Both",
+      "description": "households and businesses",
+      "value": "Households and businesses"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q6",
+    "field": "market.country",
+    "header": "Country",
+    "question": "Which country do the searchers live in? (every volume is per country)",
+    "options": [
+     {
+      "label": "US",
+      "description": "United States",
+      "value": "US"
+     },
+     {
+      "label": "CA",
+      "description": "Canada",
+      "value": "CA"
+     },
+     {
+      "label": "GB",
+      "description": "United Kingdom",
+      "value": "GB"
+     },
+     {
+      "label": "AU",
+      "description": "Australia",
+      "value": "AU"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q7",
+    "field": "market.language",
+    "header": "Language",
+    "question": "Which language do the searchers use?",
+    "options": [
+     {
+      "label": "en",
+      "description": "English",
+      "value": "en"
+     },
+     {
+      "label": "es",
+      "description": "Spanish",
+      "value": "es"
+     },
+     {
+      "label": "fr",
+      "description": "French",
+      "value": "fr"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q8",
+    "field": "locations",
+    "header": "Where",
+    "question": "Where does the business work? Name the main place and the cities or areas it serves.",
+    "options": [
+     {
+      "label": "I will list them",
+      "description": "pick Other: 'Tracy, CA; serves Manteca, Lathrop'",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q9",
+    "field": "goals",
+    "header": "Goals",
+    "multiSelect": true,
+    "question": "What should the website produce? (pick all that apply)",
+    "options": [
+     {
+      "label": "leads",
+      "description": "form fills and enquiries",
+      "value": "leads"
+     },
+     {
+      "label": "calls",
+      "description": "phone calls",
+      "value": "calls"
+     },
+     {
+      "label": "bookings",
+      "description": "appointments",
+      "value": "bookings"
+     },
+     {
+      "label": "sales",
+      "description": "online sales",
+      "value": "sales"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q10",
+    "field": "competitors",
+    "header": "Competitors",
+    "question": "Which competitors do you already know (domains)?",
+    "options": [
+     {
+      "label": "None known: research will find them",
+      "description": "the search results show who wins",
+      "value": []
+     },
+     {
+      "label": "I will type them",
+      "description": "pick Other: 'a.com, b.com'",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q11",
+    "field": "brand.constraints",
+    "header": "Brand limits",
+    "question": "Anything the content must or must not say (legal, tone, words to avoid)?",
+    "options": [
+     {
+      "label": "Nothing special",
+      "description": "no constraints beyond the industry rules",
+      "value": []
+     },
+     {
+      "label": "Regulated industry",
+      "description": "real estate, finance, health or legal claim rules apply",
+      "value": [
+       "regulated industry: follow rules/industries"
+      ]
+     },
+     {
+      "label": "I will type them",
+      "description": "pick Other",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q12",
+    "field": "existing.searchConsole",
+    "header": "Search Console",
+    "question": "Do we have Google Search Console access for this site?",
+    "options": [
+     {
+      "label": "No",
+      "description": "research uses captured search results instead",
+      "value": false
+     },
+     {
+      "label": "Yes",
+      "description": "the owner can connect it (OAuth)",
+      "value": true
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q13",
+    "field": "existing.site",
+    "header": "Current site",
+    "question": "Is there a current website?",
+    "options": [
+     {
+      "label": "No site yet",
+      "description": "a new build",
+      "value": null
+     },
+     {
+      "label": "Yes, I will type the address",
+      "description": "pick Other",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q14",
+    "field": "existing.businessProfile",
+    "header": "Google profile",
+    "question": "Is there a Google Business Profile (the map listing)?",
+    "options": [
+     {
+      "label": "None / not sure",
+      "description": "recorded as none",
+      "value": null
+     },
+     {
+      "label": "Yes, I will paste the link",
+      "description": "pick Other",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q15",
+    "field": "launchState",
+    "header": "Site state",
+    "question": "Is the site live, a preview copy, or only planned?",
+    "options": [
+     {
+      "label": "live",
+      "description": "public and meant to be found",
+      "value": "live"
+     },
+     {
+      "label": "preview",
+      "description": "a copy kept out of search on purpose",
+      "value": "preview"
+     },
+     {
+      "label": "planned",
+      "description": "nothing built yet",
+      "value": "planned"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q16",
+    "field": "vocabulary",
+    "header": "Your words",
+    "multiSelect": true,
+    "question": "Which words do you and the people who read you use for what you do? (pick the right ones; type more under Other)",
+    "options": [
+     {
+      "label": "I will type them",
+      "description": "pick Other: the words, one per line",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q17",
+    "field": "notOffer",
+    "header": "Not this",
+    "question": "What is the business NOT? (so research does not chase the wrong searches)",
+    "options": [
+     {
+      "label": "Nothing to rule out",
+      "description": "no exclusions",
+      "value": ""
+     },
+     {
+      "label": "I will type it",
+      "description": "pick Other: one line",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q18",
+    "field": "related",
+    "header": "Related",
+    "question": "Is any business a teammate of this client or the client's brokerage? (never a competitor; give relation teammate or brokerage, and a domain or a name)",
+    "options": [
+     {
+      "label": "None",
+      "description": "no teammate and no brokerage to leave out",
+      "value": []
+     },
+     {
+      "label": "I will type them",
+      "description": "pick Other: relation, domain, name for each",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   }
+  ],
+  "withFacts": [
+   {
+    "id": "q1",
+    "field": "name",
+    "header": "Business",
+    "question": "What is the business called (the name customers know)?",
+    "options": [
+     {
+      "label": "Use \"invented.test\"",
+      "description": "pick Other to type the exact name",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q2",
+    "field": "domain",
+    "header": "Website",
+    "question": "What is the website domain (no site yet: the domain it will have)?",
+    "options": [
+     {
+      "label": "Not decided yet",
+      "description": "research can still run; plan will need it",
+      "value": "not decided yet"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q3",
+    "field": "kind",
+    "header": "Business type",
+    "question": "What kind of business is it?",
+    "options": [
+     {
+      "label": "plumber",
+      "description": "found on the site's own markup",
+      "value": "plumber"
+     },
+     {
+      "label": "real-estate-agent",
+      "description": "licensed agent or brokerage",
+      "value": "real-estate-agent"
+     },
+     {
+      "label": "cash-home-buyer",
+      "description": "buys houses directly for cash",
+      "value": "cash-home-buyer"
+     },
+     {
+      "label": "editorial-media",
+      "description": "publisher or media platform with paid features",
+      "value": "editorial-media"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q4",
+    "field": "offer",
+    "header": "Offer",
+    "question": "What does it sell, in one line?",
+    "options": [
+     {
+      "label": "Use the site's own description",
+      "description": "We fix pipes fast and well, day or night, all year round, for every home in the whole of the county and beyond",
+      "value": "We fix pipes fast and well, day or night, all year round, for every home in the whole of the county and beyond it, always on time"
+     },
+     {
+      "label": "I will type it",
+      "description": "pick Other and type one line",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q5",
+    "field": "audience",
+    "header": "Audience",
+    "question": "Who is it for?",
+    "options": [
+     {
+      "label": "Households in the service area",
+      "description": "people deciding about their own home or service",
+      "value": "Households in the service area"
+     },
+     {
+      "label": "Businesses (B2B)",
+      "description": "companies buying a service",
+      "value": "Businesses"
+     },
+     {
+      "label": "Both",
+      "description": "households and businesses",
+      "value": "Households and businesses"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q6",
+    "field": "market.country",
+    "header": "Country",
+    "question": "Which country do the searchers live in? (every volume is per country)",
+    "options": [
+     {
+      "label": "US",
+      "description": "United States",
+      "value": "US"
+     },
+     {
+      "label": "CA",
+      "description": "Canada",
+      "value": "CA"
+     },
+     {
+      "label": "GB",
+      "description": "United Kingdom",
+      "value": "GB"
+     },
+     {
+      "label": "AU",
+      "description": "Australia",
+      "value": "AU"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q7",
+    "field": "market.language",
+    "header": "Language",
+    "question": "Which language do the searchers use?",
+    "options": [
+     {
+      "label": "en",
+      "description": "English",
+      "value": "en"
+     },
+     {
+      "label": "es",
+      "description": "Spanish",
+      "value": "es"
+     },
+     {
+      "label": "fr",
+      "description": "French",
+      "value": "fr"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q8",
+    "field": "locations",
+    "header": "Where",
+    "question": "Where does the business work? Name the main place and the cities or areas it serves.",
+    "options": [
+     {
+      "label": "Use Invented City, CA + 2 service-area cities found on the site",
+      "description": "found on the site",
+      "value": {
+       "name": "Invented City, CA",
+       "address": "1 Invented Rd",
+       "serviceArea": [
+        "Aa, CA",
+        "Bb, CA"
+       ]
+      }
+     },
+     {
+      "label": "I will list them",
+      "description": "pick Other: 'Tracy, CA; serves Manteca, Lathrop'",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q9",
+    "field": "goals",
+    "header": "Goals",
+    "multiSelect": true,
+    "question": "What should the website produce? (pick all that apply)",
+    "options": [
+     {
+      "label": "leads",
+      "description": "form fills and enquiries",
+      "value": "leads"
+     },
+     {
+      "label": "calls",
+      "description": "phone calls",
+      "value": "calls"
+     },
+     {
+      "label": "bookings",
+      "description": "appointments",
+      "value": "bookings"
+     },
+     {
+      "label": "sales",
+      "description": "online sales",
+      "value": "sales"
+     }
+    ],
+    "invalid": "x not in leads|calls|bookings|sales",
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q10",
+    "field": "competitors",
+    "header": "Competitors",
+    "question": "Which competitors do you already know (domains)?",
+    "options": [
+     {
+      "label": "None known: research will find them",
+      "description": "the search results show who wins",
+      "value": []
+     },
+     {
+      "label": "I will type them",
+      "description": "pick Other: 'a.com, b.com'",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q11",
+    "field": "brand.constraints",
+    "header": "Brand limits",
+    "question": "Anything the content must or must not say (legal, tone, words to avoid)?",
+    "options": [
+     {
+      "label": "Nothing special",
+      "description": "no constraints beyond the industry rules",
+      "value": []
+     },
+     {
+      "label": "Regulated industry",
+      "description": "real estate, finance, health or legal claim rules apply",
+      "value": [
+       "regulated industry: follow rules/industries"
+      ]
+     },
+     {
+      "label": "I will type them",
+      "description": "pick Other",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q12",
+    "field": "existing.searchConsole",
+    "header": "Search Console",
+    "question": "Do we have Google Search Console access for this site?",
+    "options": [
+     {
+      "label": "No",
+      "description": "research uses captured search results instead",
+      "value": false
+     },
+     {
+      "label": "Yes",
+      "description": "the owner can connect it (OAuth)",
+      "value": true
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q13",
+    "field": "existing.site",
+    "header": "Current site",
+    "question": "Is there a current website?",
+    "options": [
+     {
+      "label": "No site yet",
+      "description": "a new build",
+      "value": null
+     },
+     {
+      "label": "Yes, I will type the address",
+      "description": "pick Other",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q14",
+    "field": "existing.businessProfile",
+    "header": "Google profile",
+    "question": "Is there a Google Business Profile (the map listing)?",
+    "options": [
+     {
+      "label": "None / not sure",
+      "description": "recorded as none",
+      "value": null
+     },
+     {
+      "label": "Yes, I will paste the link",
+      "description": "pick Other",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q15",
+    "field": "launchState",
+    "header": "Site state",
+    "question": "Is the site live, a preview copy, or only planned?",
+    "options": [
+     {
+      "label": "live",
+      "description": "public and meant to be found",
+      "value": "live"
+     },
+     {
+      "label": "preview",
+      "description": "a copy kept out of search on purpose",
+      "value": "preview"
+     },
+     {
+      "label": "planned",
+      "description": "nothing built yet",
+      "value": "planned"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q16",
+    "field": "vocabulary",
+    "header": "Your words",
+    "multiSelect": true,
+    "question": "Which words do you and the people who read you use for what you do? (pick the right ones; type more under Other)",
+    "options": [
+     {
+      "label": "w1",
+      "description": "a word your own home page repeats",
+      "value": "w1"
+     },
+     {
+      "label": "w2",
+      "description": "a word your own home page repeats",
+      "value": "w2"
+     },
+     {
+      "label": "w3",
+      "description": "a word your own home page repeats",
+      "value": "w3"
+     },
+     {
+      "label": "w4",
+      "description": "a word your own home page repeats",
+      "value": "w4"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   },
+   {
+    "id": "q17",
+    "field": "notOffer",
+    "header": "Not this",
+    "question": "What is the business NOT? (so research does not chase the wrong searches)",
+    "options": [
+     {
+      "label": "Nothing to rule out",
+      "description": "no exclusions",
+      "value": ""
+     },
+     {
+      "label": "I will type it",
+      "description": "pick Other: one line",
+      "value": null
+     }
+    ],
+    "optional": true,
+    "recommended": 0,
+    "freeText": true
+   }
+  ],
+  "kindSame": [
+   {
+    "id": "q1",
+    "field": "kind",
+    "header": "Business type",
+    "question": "What kind of business is it?",
+    "options": [
+     {
+      "label": "local-service",
+      "description": "found on the site's own markup",
+      "value": "local-service"
+     },
+     {
+      "label": "real-estate-agent",
+      "description": "licensed agent or brokerage",
+      "value": "real-estate-agent"
+     },
+     {
+      "label": "cash-home-buyer",
+      "description": "buys houses directly for cash",
+      "value": "cash-home-buyer"
+     },
+     {
+      "label": "editorial-media",
+      "description": "publisher or media platform with paid features",
+      "value": "editorial-media"
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   }
+  ],
+  "noFactLoc": [
+   {
+    "id": "q1",
+    "field": "locations",
+    "header": "Where",
+    "question": "Where does the business work? Name the main place and the cities or areas it serves.",
+    "options": [
+     {
+      "label": "Use Solo, CA",
+      "description": "found on the site",
+      "value": {
+       "name": "Solo, CA",
+       "address": null,
+       "serviceArea": []
+      }
+     },
+     {
+      "label": "I will list them",
+      "description": "pick Other: 'Tracy, CA; serves Manteca, Lathrop'",
+      "value": null
+     }
+    ],
+    "recommended": 0,
+    "freeText": true
+   }
+  ]
+ }
+}

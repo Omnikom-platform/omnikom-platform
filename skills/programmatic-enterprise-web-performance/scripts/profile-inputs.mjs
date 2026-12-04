@@ -27,6 +27,7 @@ export const CHECKS = {
   defined: (v) => v !== undefined,
   bool: (v) => typeof v === "boolean",
   enum: (v, row) => (row.values || []).includes(v),
+  domainOrNotDecided: (v) => v === "not decided yet" || !!v,
   siteOrNone: (v) => v === "none" || isUrlish(v),
   reachValue: (v, row) => (row.values || []).includes(v) || (typeof v === "string" && !!v.trim()),
   stateList: (v) => Array.isArray(v) && v.every((s) => /^[A-Z]{2}$/.test(String(s))),
@@ -72,4 +73,25 @@ export function typeOptions(industry, dir = path.join(path.dirname(fileURLToPath
   const types = JSON.parse(fs.readFileSync(f, "utf8")).types;
   if (!Array.isArray(types) || !types.length) return { ok: true, options: null, note: "not decided yet" };
   return { ok: true, options: types.map(String) };
+}
+
+// One question from a row (the shape AskUserQuestion takes): header, question, options [{label, description, value}]. The row may add an option found on the site
+// (factOption: label and description templates with {value}, {value:110} = the first 110 characters, as "location" the value is {name, address, serviceArea}),
+// replace its options by the words the site repeats (candidates), or name the candidate's domain in its first option (candOption). dedupe/maxOptions: one value once, at most N options.
+const fill = (t, v) => String(t).split("{value:110}").join(String(v).slice(0, 110)).split("{value}").join(String(v));
+export function rowQuestion(row, { facts = [], cand = {} } = {}) {
+  const q = row.question, fact = (f) => facts.find((x) => x.field === f);
+  let options = (q.options || []).map((o) => ({ label: o.label, description: o.description, value: o.value }));
+  if (q.candOption && cand[q.candOption.key]) options[0] = { ...options[0], label: fill(q.candOption.label, cand[q.candOption.key]) };
+  const fo = q.factOption, f = fo && fact(fo.fact);
+  if (f) {
+    const plus = fo.plus && fact(fo.plus.fact), label = fill(fo.label, f.value) + (plus ? fill(fo.plus.text, "").split("{n}").join(String(plus.value.length)) : "");
+    const value = fo.as === "location" ? { name: f.value, address: fact("locations.address")?.value ?? null, serviceArea: plus?.value || [] } : f.value;
+    options.unshift({ label, description: fill(fo.description, f.value), value });
+  }
+  const top = q.candidates ? (fact(q.candidates.fact)?.value || []).slice(0, q.candidates.max) : [];
+  if (top.length) options = top.map((w) => ({ label: w, description: q.candidates.description, value: w }));
+  if (q.dedupe) options = options.filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i);
+  if (q.maxOptions) options = options.slice(0, q.maxOptions);
+  return { header: q.header, ...(q.multiSelect ? { multiSelect: true } : {}), question: q.question, options };
 }

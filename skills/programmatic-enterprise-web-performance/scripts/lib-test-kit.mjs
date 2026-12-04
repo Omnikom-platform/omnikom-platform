@@ -73,6 +73,7 @@ function runMutant(index, sdir) {
 // that must turn the named assertions red). Returns the exit code. label: "BING REFUSAL" etc. With --json the LAST line is one JSON object:
 // { suite, ok, assertions: { total, failed }, mutants: { ran, caught, failed } | null, wallMs }.
 export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
+  process.env.PEWP_PROFILE_INPUTS ??= path.join(scriptsDir, "..", "schemas", "profile-inputs.json"); // intake.mjs reads the profile input list; mutant copies of the scripts folder have no schemas folder beside them
   const opt = (k, d = null) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
   const mc = argv.indexOf("--mutant-child");
   if (mc >= 0) {

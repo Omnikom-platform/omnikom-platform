@@ -24,6 +24,7 @@ import { rulesDir } from "./lib-rules.mjs";
 import { markStage } from "./state.mjs";
 import { latestComplete } from "./live-target.mjs";
 import { SKILL_HOME, olderRunNote } from "./state.mjs";
+import { loadContract, intakeNeed, CHECKS, rowQuestion } from "./profile-inputs.mjs";
 import { J, W, iso, today, domainOf, slug, context, runCli, parseArgs, Usage } from "./research-lib.mjs";
 
 const GOALS = ["leads", "calls", "bookings", "sales"];
@@ -185,26 +186,24 @@ const clean = (v) => list(v)?.map((x) => String(x).trim()).filter(Boolean) ?? nu
 const goalWord = (g) => ({ lead: "leads", leads: "leads", "lead generation": "leads", call: "calls", calls: "calls", phone: "calls", booking: "bookings", bookings: "bookings", appointments: "bookings", sale: "sales", sales: "sales", ecommerce: "sales" })[String(g).toLowerCase().trim()] || String(g).toLowerCase().trim();
 
 // Validate + normalise a candidate business; returns { business, missing: [field...], invalid: [{field, why}] }.
-export function assemble(c, { industries = null, requireVocabulary = false } = {}) {
+export function assemble(c, { industries = null, requireVocabulary = false, contract = null } = {}) {
   const missing = [], invalid = [];
   const b = {};
-  const need = (field, ok, val) => { if (ok) return val; missing.push(field); return undefined; };
-  b.name = need("name", c.name && String(c.name).trim(), String(c.name || "").trim());
-  b.domain = need("domain", c.domain, domainOf(c.domain || ""));
-  b.kind = need("kind", c.kind, slug(c.kind || ""));
+  // what must be answered is the list in schemas/profile-inputs.json (rows required at intake): see the loop before the return
+  b.name = String(c.name || "").trim();
+  b.domain = String(c.domain || "").trim().toLowerCase() === "not decided yet" ? "not decided yet" : domainOf(c.domain || ""); // "not decided yet" is a valid answer for a business with no site
+  b.kind = slug(c.kind || "");
+  b.position = "position.json"; // a pointer only: the business position lives in position.json (position.mjs writes it)
   b.industry = c.industry === undefined ? (industries && b.kind && industries.includes(b.kind) ? b.kind : null) : c.industry;
   if (b.industry && industries && !industries.includes(b.industry)) { invalid.push({ field: "industry", why: `no rules/industries/${b.industry}.json (have: ${industries.join(", ") || "none"})` }); b.industry = null; }
-  b.offer = need("offer", c.offer, String(c.offer || "").trim());
-  b.audience = need("audience", c.audience, String(c.audience || "").trim());
+  b.offer = String(c.offer || "").trim();
+  b.audience = String(c.audience || "").trim();
   const country = String(c.market?.country || "").trim().toUpperCase(), language = String(c.market?.language || "").trim().toLowerCase();
   if (country && !/^[A-Z]{2}$/.test(country)) invalid.push({ field: "market.country", why: `"${country}" is not a 2-letter country code` });
   if (language && !/^[a-z]{2}$/.test(language)) invalid.push({ field: "market.language", why: `"${language}" is not a 2-letter language code` });
-  if (!/^[A-Z]{2}$/.test(country)) missing.push("market.country");
-  if (!/^[a-z]{2}$/.test(language)) missing.push("market.language");
   b.market = { country, language };
   const locIn = Array.isArray(c.locations) ? c.locations : c.locations && typeof c.locations === "object" ? [c.locations] : [];
   const locs = locIn.filter((l) => l && l.name);
-  if (!locs.length) missing.push("locations");
   b.locations = locs.map((l) => ({ name: String(l.name), address: l.address ?? null, serviceArea: clean(l.serviceArea) || [] }));
   if (c.phone != null && String(c.phone).trim()) b.phone = String(c.phone).trim();
   if (c.contact && typeof c.contact === "object" && Object.keys(c.contact).length) b.contact = c.contact;
@@ -212,8 +211,7 @@ export function assemble(c, { industries = null, requireVocabulary = false } = {
   const badGoals = goals.filter((g) => !GOALS.includes(g));
   if (badGoals.length) invalid.push({ field: "goals", why: `${badGoals.join(", ")} not in ${GOALS.join("|")}` });
   b.goals = [...new Set(goals.filter((g) => GOALS.includes(g)))];
-  if (!b.goals.length) missing.push("goals");
-  if (!Array.isArray(c.competitors)) missing.push("competitors"); // [] is a valid answer: "none known"
+  // competitors: [] is a valid answer: "none known"
   b.competitors = [...new Set((clean(c.competitors) || []).map(domainOf))];
   if (c.vocabulary !== undefined) { // owner-only; [] is not an answer (a business has words)
     const v = [...new Set(clean(c.vocabulary) || [])];
@@ -224,50 +222,40 @@ export function assemble(c, { industries = null, requireVocabulary = false } = {
     const bad = relatedErrors(c.related);
     if (bad.length) invalid.push({ field: "related", why: bad[0] }); else b.related = normalRelated(c.related);
   }
-  if (!Array.isArray(c.brand?.constraints)) missing.push("brand.constraints"); // [] is valid
+  // brand.constraints: [] is valid
   b.brand = { constraints: clean(c.brand?.constraints) || [] };
   const ex = c.existing || {};
-  if (typeof ex.searchConsole !== "boolean") missing.push("existing.searchConsole");
-  if (ex.site === undefined) missing.push("existing.site");
-  if (ex.businessProfile === undefined) missing.push("existing.businessProfile");
   b.existing = { site: ex.site ?? null, searchConsole: ex.searchConsole === true, businessProfile: ex.businessProfile ?? null, socials: clean(ex.socials) || [] };
-  if (!LAUNCH.includes(c.launchState)) { if (c.launchState != null) invalid.push({ field: "launchState", why: `"${c.launchState}" not in ${LAUNCH.join("|")}` }); missing.push("launchState"); }
+  if (!LAUNCH.includes(c.launchState)) { if (c.launchState != null) invalid.push({ field: "launchState", why: `"${c.launchState}" not in ${LAUNCH.join("|")}` }); }
   b.launchState = c.launchState;
   const rt = c.rankTracking || {};
   const src = ["search-console", "browser-capture"].includes(rt.source) ? rt.source : b.existing.searchConsole ? "search-console" : "browser-capture";
   if (c.credentials && typeof c.credentials === "object") b.credentials = c.credentials; // optional: licence number, brokerage (feeds rules/industries checks)
   b.rankTracking = { source: src, locations: clean(rt.locations) || [], devices: (clean(rt.devices) || ["mobile"]).filter((d) => ["mobile", "desktop"].includes(d)) };
   if (!b.rankTracking.devices.length) b.rankTracking.devices = ["mobile"];
+  const view = (id) => getPath(["market.country", "market.language", "locations", "goals"].includes(id) ? b : c, id); // the normalised value where intake normalises
+  const rows = intakeNeed(contract || loadContract()), pos = (id) => { const i = rows.findIndex((r) => r.id === id); return i < 0 ? rows.length : i; };
+  for (const r of rows) if (!CHECKS[r.check](view(r.id), r)) missing.push(r.id);
+  missing.sort((x, y) => pos(x) - pos(y)); // the list's order is the question order (vocabulary, when required, stays last)
   return { business: b, missing: [...new Set(missing)], invalid };
 }
 
 // ---------- questions, shaped for AskUserQuestion: recommended option first, max 4 options (the tool adds "Other") ----------
-const opt = (label, description, value) => ({ label, description, value });
-export function questionsFor(missing, invalid, facts, cand, optional = []) {
-  const fact = (f) => facts.find((x) => x.field === f);
+// The question texts live in schemas/profile-inputs.json only; rowQuestion (profile-inputs.mjs) builds one question from a row, facts and the candidate.
+export function questionsFor(missing, invalid, facts, cand, optional = [], contract = null) {
+  const rows = (contract || loadContract()).rows.filter((r) => r.id);
   const why = (f) => invalid.find((i) => i.field === f)?.why;
-  const Q = {
-    name: () => ({ header: "Business", question: "What is the business called (the name customers know)?", options: [opt(cand.domain ? `Use "${cand.domain}"` : "Type the name", "pick Other to type the exact name", null)] }),
-    domain: () => ({ header: "Website", question: "What is the website domain (no site yet: the domain it will have)?", options: [opt("Not decided yet", "research can still run; plan will need it", null)] }),
-    kind: () => { const f = fact("kind"); return { header: "Business type", question: "What kind of business is it?", options: [f && opt(f.value, "found on the site's own markup", f.value), opt("real-estate-agent", "licensed agent or brokerage", "real-estate-agent"), opt("cash-home-buyer", "buys houses directly for cash", "cash-home-buyer"), opt("editorial-media", "publisher or media platform with paid features", "editorial-media"), opt("local-service", "plumber, dentist, lawyer, contractor ...", "local-service")].filter(Boolean).filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i).slice(0, 4) }; }, // at most 4 pickable options (the tool adds Other)
-    offer: () => { const f = fact("offer"); return { header: "Offer", question: "What does it sell, in one line?", options: [f && opt("Use the site's own description", String(f.value).slice(0, 110), f.value), opt("I will type it", "pick Other and type one line", null)].filter(Boolean) }; },
-    audience: () => ({ header: "Audience", question: "Who is it for?", options: [opt("Households in the service area", "people deciding about their own home or service", "Households in the service area"), opt("Businesses (B2B)", "companies buying a service", "Businesses"), opt("Both", "households and businesses", "Households and businesses")] }),
-    "market.country": () => ({ header: "Country", question: "Which country do the searchers live in? (every volume is per country)", options: [opt("US", "United States", "US"), opt("CA", "Canada", "CA"), opt("GB", "United Kingdom", "GB"), opt("AU", "Australia", "AU")] }),
-    "market.language": () => ({ header: "Language", question: "Which language do the searchers use?", options: [opt("en", "English", "en"), opt("es", "Spanish", "es"), opt("fr", "French", "fr")] }),
-    locations: () => { const n = fact("locations.name"), s = fact("locations.serviceArea"); return { header: "Where", question: "Where does the business work? Name the main place and the cities or areas it serves.", options: [n && opt(`Use ${n.value}${s ? " + " + s.value.length + " service-area cities found on the site" : ""}`, "found on the site", { name: n.value, address: fact("locations.address")?.value ?? null, serviceArea: s?.value || [] }), opt("I will list them", "pick Other: 'Tracy, CA; serves Manteca, Lathrop'", null)].filter(Boolean) }; },
-    goals: () => ({ header: "Goals", multiSelect: true, question: "What should the website produce? (pick all that apply)", options: GOALS.map((g) => opt(g, { leads: "form fills and enquiries", calls: "phone calls", bookings: "appointments", sales: "online sales" }[g], g)) }),
-    competitors: () => ({ header: "Competitors", question: "Which competitors do you already know (domains)?", options: [opt("None known: research will find them", "the search results show who wins", []), opt("I will type them", "pick Other: 'a.com, b.com'", null)] }),
-    "brand.constraints": () => ({ header: "Brand limits", question: "Anything the content must or must not say (legal, tone, words to avoid)?", options: [opt("Nothing special", "no constraints beyond the industry rules", []), opt("Regulated industry", "real estate, finance, health or legal claim rules apply", ["regulated industry: follow rules/industries"]), opt("I will type them", "pick Other", null)] }),
-    "existing.searchConsole": () => ({ header: "Search Console", question: "Do we have Google Search Console access for this site?", options: [opt("No", "research uses captured search results instead", false), opt("Yes", "the owner can connect it (OAuth)", true)] }),
-    "existing.site": () => ({ header: "Current site", question: "Is there a current website?", options: [opt("No site yet", "a new build", null), opt("Yes, I will type the address", "pick Other", null)] }),
-    "existing.businessProfile": () => ({ header: "Google profile", question: "Is there a Google Business Profile (the map listing)?", options: [opt("None / not sure", "recorded as none", null), opt("Yes, I will paste the link", "pick Other", null)] }),
-    vocabulary: () => { const top = (fact("vocabulary.candidates")?.value || []).slice(0, 4); return { header: "Your words", multiSelect: true, question: "Which words do you and the people who read you use for what you do? (pick the right ones; type more under Other)", options: top.length ? top.map((w) => opt(w, "a word your own home page repeats", w)) : [opt("I will type them", "pick Other: the words, one per line", null)] }; },
-    notOffer: () => ({ header: "Not this", question: "What is the business NOT? (so research does not chase the wrong searches)", options: [opt("Nothing to rule out", "no exclusions", ""), opt("I will type it", "pick Other: one line", null)] }),
-    related: () => ({ header: "Related", question: "Is any business a teammate of this client or the client's brokerage? (never a competitor; give relation teammate or brokerage, and a domain or a name)", options: [opt("None", "no teammate and no brokerage to leave out", []), opt("I will type them", "pick Other: relation, domain, name for each", null)] }),
-    launchState: () => ({ header: "Site state", question: "Is the site live, a preview copy, or only planned?", options: [opt("live", "public and meant to be found", "live"), opt("preview", "a copy kept out of search on purpose", "preview"), opt("planned", "nothing built yet", "planned")] }),
-  };
   const asked = [...missing, ...invalid.map((i) => i.field).filter((f) => !missing.includes(f))];
-  return [...asked, ...optional.filter((f) => !asked.includes(f))].filter((f) => Q[f]).map((f, i) => ({ id: `q${i + 1}`, field: f, ...Q[f](), ...(why(f) ? { invalid: why(f) } : {}), ...(!asked.includes(f) ? { optional: true } : {}), recommended: 0, freeText: true }));
+  const list = [...asked, ...optional.filter((f) => !asked.includes(f))].map((f) => {
+    const row = rows.find((r) => r.id === f);
+    if (!row && missing.includes(f)) throw new Error(`no row for "${f}" in schemas/profile-inputs.json: a required answer needs its question text`);
+    if (row && !row.question?.question) throw new Error(`row "${f}" in schemas/profile-inputs.json has no question text`);
+    return row; // a field with no row (industry, topicFilter) is not asked as a question
+  }).filter(Boolean);
+  return list.map((row, i) => {
+    const f = row.id, q = rowQuestion(row, { facts, cand });
+    return { id: `q${i + 1}`, field: f, ...q, ...(why(f) ? { invalid: why(f) } : {}), ...(!asked.includes(f) ? { optional: true } : {}), recommended: 0, freeText: true };
+  });
 }
 
 // ---------- the step ----------
