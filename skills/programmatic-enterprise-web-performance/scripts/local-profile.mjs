@@ -13,10 +13,17 @@ import { fact } from "./measure-sources.mjs";
 
 export const MANUAL_EXAMPLE = { kind: "manual-capture", capturedAt: "2026-10-20", capturedBy: "owner, Chrome, public Maps listing", name: "", primaryCategory: "Real estate agent", secondaryCategories: [], services: [], address: "", phone: "", website: "", hours: "present|missing", description: "", photosCount: 0, postsLast90d: 0, reviews: { count: 0, rating: 0, lastReviewDate: "2026-10-01", ownerReplyRate: 0.0 } };
 // In a manual capture null (or a key left out) means NOT READ for primaryCategory, secondaryCategories, services, website and description: no finding, a BLOCKED check. [] or "" means read and empty: the finding.
+const UNBLOCK_STATE = {
+  none: "Every Maps search was read and no listing matched: setting up the Business Profile is a go-live item done with the client.",
+  ambiguous: "Pick one of the candidates listed in the file: write its id as profile.pick in business.json and run the capture again.",
+  blocked: "Run the capture again: a blocked or unread search is never a missing profile.",
+};
 const STARS = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 
 export function importProfile(j, { file = null } = {}) {
   if (!j || typeof j !== "object") return blocked("business-profile", "no profile file or it is not JSON", "Give the owner's Business Profile API export, or a dated manual capture (see MANUAL_EXAMPLE in local-profile.mjs).");
+  // the collector's result (GBP-PROFILE rule (g)): anything but "read" holds no profile, so nothing is concluded from it
+  if (j.state && j.state !== "read") return blocked("business-profile", `the collector's profile read is "${j.state}": ${j.reason || "no profile was read"}`, UNBLOCK_STATE[j.state] || UNBLOCK_STATE.blocked);
   if (j.kind === "manual-capture" || (!j.location && j.name)) {
     if (!j.capturedAt) return blocked("business-profile", "the manual capture has no capturedAt date", "Add the date the listing was read: a capture without a date is not evidence.");
     const r = j.reviews || {};
