@@ -158,7 +158,7 @@ export async function skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) 
     await sc('C11 seo status accepts this repository\'s own manifest (exit 0) and lists the steps in the skill\'s own run order (T2)', async () => {
       const lp = await import(pathToFileURL(join(REPO_ROOT, 'skills', PEWP, 'scripts', 'lib-pipeline.mjs')).href);
       const manifest = JSON.parse(readFileSync(join(REPO_ROOT, 'skills', PEWP, 'pipeline.json'), 'utf8'));
-      const want = lp.runOrder(manifest).ids;
+      const want = lp.runOrder(manifest).steps.filter(s => !s.onDemand).map(s => s.id);   // an onDemand step is in no full run, so status does not list it (lib/seo-run.mjs)
       const r = await cli(['seo', 'status', 'https://example.com/', '--json'], {});
       const got = r.json && r.json.data && r.json.data.order;
       return [r.exit === 0 && Array.isArray(got) && got.length > 0 && JSON.stringify(got) === JSON.stringify(want), { exit: r.exit, error: r.json && r.json.error, order: Array.isArray(got) ? got.length : got, want: want.length }];
