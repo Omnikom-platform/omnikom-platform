@@ -11,6 +11,16 @@ export function makeFakeGh(getState) {
     if (s.fail) return { ok: false, out: '', err: String(s.fail) };
     if (args[0] === 'run' && args[1] === 'list') return { ok: true, out: JSON.stringify(s.runs || []), err: '' };
     if (args[0] === 'run' && args[1] === 'view') return { ok: true, out: JSON.stringify({ jobs: (s.jobs || {})[Number(args[2])] || [] }), err: '' };
+    // gh api repos/<repo>/actions/runs?created=>=<iso>&per_page=<n> [--paginate] --jq .workflow_runs[]: { apiRuns: [ { created_at, ... } ] }; one run per line, the first page only without --paginate
+    const ar = args[0] === 'api' && /^repos\/[^/]+\/[^/]+\/actions\/runs\?(.*)$/.exec(args[1] || '');
+    if (ar) {
+      const q = new URLSearchParams(ar[1]), since = String(q.get('created') || '').replace(/^>=/, ''), per = Number(q.get('per_page')) || 100;
+      const rows = (s.apiRuns || []).filter(r => r.created_at >= since);
+      return { ok: true, out: (args.includes('--paginate') ? rows : rows.slice(0, per)).map(r => JSON.stringify(r)).join('\n'), err: '' };
+    }
+    // gh api repos/<repo>/actions/runs/<id>/attempts/<n>/jobs --jq .jobs: { attemptJobs: { '<id>:<n>': [ { name, conclusion } ] } }
+    const aj = args[0] === 'api' && /\/actions\/runs\/(\d+)\/attempts\/(\d+)\/jobs$/.exec(args[1] || '');
+    if (aj) return { ok: true, out: JSON.stringify((s.attemptJobs || {})[aj[1] + ':' + aj[2]] || []), err: '' };
     // gh api repos/<repo>/check-runs/<job id>/annotations (the billing line): { annotations: { <job id>: [ { message } ] } }, or { annotationsFail: 'text' }
     const an = args[0] === 'api' && /^repos\/[^/]+\/[^/]+\/check-runs\/(\d+)\/annotations$/.exec(args[1] || '');
     if (an) {

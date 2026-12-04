@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1223,
+    "sources": 1225,
     "unowned": 0
   },
   "files": [
@@ -1053,6 +1053,7 @@
     {"path":"tools/mint-site-key.mjs","owner":"clients","exports":[],"tests":["supabase/tests/e2e-export.mjs","supabase/tests/tenancy.test.sql"],"feature":""},
     {"path":"tools/omnikom-cli/commands/apply.mjs","owner":"cli-and-testing","exports":["apply","testGroup","testWalls"],"tests":["tools/migration-lint/test/run.mjs","tools/omnikom-cli/test/mutate.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/commands/audit.mjs","owner":"cli-and-testing","exports":["AuditCrash","audit","gate","textOutput"],"tests":["tools/omnikom-cli/test/mutate.mjs"],"feature":""},
+    {"path":"tools/omnikom-cli/commands/ci-watch.mjs","owner":"cli-and-testing","exports":["ciWatchGroup","ciWatchText"],"tests":["tools/omnikom-cli/test/ci-watch.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/commands/ci.mjs","owner":"cli-and-testing","exports":["ci","ciText","parseWorkflow"],"tests":["tools/omnikom-cli/test/mutate-run.mjs","tools/omnikom-cli/test/mutate.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/commands/content.mjs","owner":"cli-and-testing","exports":["contentGroup"],"tests":["tools/omnikom-cli/test/mutate.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/commands/contract.mjs","owner":"cli-and-testing","exports":["contractGroup"],"tests":[],"feature":""},
@@ -1116,6 +1117,7 @@
     {"path":"tools/omnikom-cli/test/ci-functions.mjs","owner":"cli-and-testing","exports":["FUNCTION_INPUTS","ciFunctions","decideFunctions","isFunctionInput"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/ci-heavy.mjs","owner":"cli-and-testing","exports":["ciHeavy","decide","suiteOnly"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/ci-team-kit.mjs","owner":"cli-and-testing","exports":["ciTeamKit","decide"],"tests":[],"feature":""},
+    {"path":"tools/omnikom-cli/test/ci-watch.mjs","owner":"cli-and-testing","exports":["ciWatchTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/cluster-child.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/fake-gh.mjs","owner":"cli-and-testing","exports":["jobRows","makeFakeGh","runRow","stepRows"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/fixtures/seo/fake-heavy.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
