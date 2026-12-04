@@ -65,5 +65,6 @@
   { "file": "test-gather-filter.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-content-import.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-intake-contact.mjs", "plain": [], "mutants": ["--mutants"] },
-  { "file": "test-profile-inputs.mjs", "plain": [], "mutants": ["--mutants"] }
+  { "file": "test-profile-inputs.mjs", "plain": [], "mutants": ["--mutants"] },
+  { "file": "test-position-write.mjs", "plain": [], "mutants": ["--mutants"] }
 ]
