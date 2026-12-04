@@ -72,6 +72,16 @@ export function validateSwitches(switches, parts) {
   return switches;
 }
 
+// The engine part ids of migration 56 (PLATFORM): the ONE line that ends with "-- engine-parts:", its array['a', 'b', ...] in order. null when there is no such line or more than one (the caller fails closed).
+export function migrationParts(sqlText) {
+  const lines = String(sqlText).split(/\r?\n/).filter((l) => /--\s*engine-parts:\s*$/.test(l));
+  if (lines.length !== 1) return null;
+  const m = lines[0].match(/array\[([^\]]*)\]/);
+  if (!m) return null;
+  const ids = [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]);
+  return ids.length ? ids : null;
+}
+
 // The place rules (one copy: position.mjs, which writes position.json, imports this).
 export function placeFaults(v) {
   const f = [];

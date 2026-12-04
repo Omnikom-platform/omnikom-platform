@@ -219,6 +219,15 @@ async function scenarios(dir) {
     check("read: a switches.json that is not a list is refused by name", bad3 instanceof L.PositionError && /switches\.json/.test(bad3.message), bad3 && bad3.message);
     fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 });
   }
+
+  // --- A6: the parts list and PLATFORM's migration 56 hold the same 20 ids (the line tagged "-- engine-parts:"); a missing file or line is a FAIL, never a skip
+  const MIG = path.resolve(SKILL, "..", "..", "supabase", "migrations", "20261204000056_beta_tables.sql");
+  const migText = fs.existsSync(MIG) ? fs.readFileSync(MIG, "utf8") : null;
+  const fromSql = typeof L.migrationParts === "function" ? L.migrationParts : () => null;
+  check("parity: migration 56 exists and holds one line tagged '-- engine-parts:'", migText !== null && fromSql(migText) !== null, "file " + MIG + (migText === null ? " is missing" : " has no (or two) tagged line(s)"));
+  eq("parity: the ids of the tagged line in migration 56 are the 20 ids of engine-parts.json, in order", migText === null ? null : fromSql(migText), PARTS.map((p) => p.id));
+  check("parity: fails closed: a migration with no tagged line gives no ids (null), and so does one with two", fromSql("create table t();\n  v constant text[] := array['a'];\n") === null && fromSql("x array['a'];   -- engine-parts:\ny array['b'];   -- engine-parts:\n") === null, "");
+  eq("parity: the parser reads the ids of one tagged line, in order", fromSql("  v constant text[] := array['b', 'a', 'c-d'];   -- engine-parts:\n"), ["b", "a", "c-d"]);
   return results;
 }
 
@@ -250,6 +259,9 @@ const MUTANTS = [
   { name: "readPositionFiles ignores switches.json", patches: [{ file: "lib-position.mjs", from: "switches: s.f ? s.j : [],", to: "switches: []," }], expect: [/^read: switches\.json is the raw list/] },
   { name: "readPositionFiles swallows an unreadable file", patches: [{ file: "lib-position.mjs", from: "catch (e) { throw new PositionError(name + \" in \" + pewp + \" cannot be read: \" + (e.code || e.message)); }", to: "catch (e) { return { f: null, j: undefined }; }" }], expect: [/^read: a position\.json that is not JSON/] },
   { name: "readPositionFiles accepts a list as the position", patches: [{ file: "lib-position.mjs", from: "if (p.f && !isObj(p.j)) throw", to: "if (false) throw" }], expect: [/^read: a position\.json that holds a list/] },
+  { name: "parity: the migration parser drops the last id", patches: [{ file: "lib-position.mjs", from: "return ids.length ? ids : null;", to: "return ids.length ? ids.slice(0, -1) : null;" }], expect: [/^parity: the ids of the tagged line/, /^parity: the parser reads/] },
+  { name: "parity: two tagged lines are accepted (the first wins)", patches: [{ file: "lib-position.mjs", from: "if (lines.length !== 1) return null;", to: "if (lines.length < 1) return null;" }], expect: [/^parity: fails closed/] },
+  { name: "parity: a migration with no tagged line reads the first array", patches: [{ file: "lib-position.mjs", from: "const lines = String(sqlText).split(/\\r?\\n/).filter((l) => /--\\s*engine-parts:\\s*$/.test(l));", to: "const lines = String(sqlText).split(/\\r?\\n/).filter((l) => /array\\[/.test(l));" }], expect: [/^parity: fails closed/] },
   { name: "readPositionFiles accepts an object as switches", patches: [{ file: "lib-position.mjs", from: "if (s.f && !Array.isArray(s.j)) throw", to: "if (false) throw" }], expect: [/^read: a switches\.json that is not a list/] },
 ];
 
