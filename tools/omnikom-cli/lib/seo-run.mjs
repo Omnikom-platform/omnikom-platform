@@ -17,6 +17,8 @@ import { importRepo, repoPath } from './repo.mjs';
 import { redact } from './redact.mjs';
 import { isWaiting, makeVars, profileSlug, substitute, covers, resolveScript, globPaths, filesUnder, evidenceState, inputNewer, adoptStep, notCurrent, stepOutcome, outcomeState, runOrder, norm, SLACK_MS } from './seo-manifest.mjs';
 const { readRun, writeRun } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run.mjs');
+const { plan: positionPlan, loadParts, PositionError, RULE_TEXT } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs');   // the rules (site-none, profile-none, not-local) are lib-position.mjs's, never copied here
+const NOT_GIVEN_LINE = 'POSITION: not given (site from the url; profile and reach unknown; every part ON; write it with position.mjs)';
 const { rulingCounts, SOURCE_RULED, buildSheet, sheetText } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');   // the one test of "this ruling counts": the sheet (seo station) and this runner use the same; so is the sheet itself (writeSheet below)
 
 export const STATES = ['RUN', 'SKIPPED', 'BLOCKED', 'WAITING', 'PARTIAL', 'FAILED'];
@@ -276,17 +278,30 @@ export async function runSeo(o) {
   const fileVars = o.envFile ? envFileVars(o.envFile) : {};
   const secrets = { ...env, ...fileVars };   // for redaction only: a value of the env file is masked like one of the environment
   const keyPresent = n => { const v = Object.hasOwn(fileVars, n) ? fileVars[n] : env[n]; return typeof v === 'string' && v !== ''; };
+  // ---- the business position (BETA-POSITION): position.json is the one home and plan() (lib-position.mjs) is the one reader; run-key.json "site: none" is read only by an old folder that has no position.json
+  const readJson = (f, what) => { if (!existsSync(f)) return null; try { return JSON.parse(readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch (e) { throw new Usage(`${what} (${norm(f)}) cannot be read: ${e.message}`); } };
+  const posPath = `${vars.pewp}/position.json`, posFile = readJson(posPath, 'position.json'), keyFile = readJson(`${vars.pewp}/run-key.json`, 'run-key.json');
+  const oldNone = Boolean(keyFile) && keyFile.site === 'none' && keyFile.key === url;   // ruling 10: the old fact holds only for the key its run-key.json is for
+  const given = posFile && typeof posFile === 'object' ? (posFile.position !== undefined ? posFile.position : posFile) : null;
+  if (given && typeof given === 'object' && (slug || oldNone) && given.site !== 'none') throw new Usage(`${slug ? `the key ${url} says there is no site` : 'run-key.json says site "none"'} but position.json says ${given.site === undefined ? 'no site' : 'site ' + JSON.stringify(given.site)} (${norm(posPath)}): neither wins silently; make them agree`);
+  const switches = readJson(`${vars.pewp}/switches.json`, 'switches.json') ?? [];
+  const newSlug = Boolean(slug) && !o.resume && !posFile;   // a new slug run with no site writes position.json {site none} below; it is the position of this run
+  const posSource = posFile ? 'position.json' : (newSlug ? 'position.json' : (oldNone ? 'run-key.json' : null));
+  const position = posFile ? given : (posSource ? { site: 'none' } : null);
+  const plan = (() => { try { return positionPlan(position, switches, { steps }, loadParts()); } catch (e) { if (e instanceof PositionError) throw new Usage(`position.json or switches.json in ${norm(vars.pewp)} is refused: ${e.message}`); throw e; } })();
+  const planRows = new Map(plan.steps.map(r => [r.id, r])), offIds = new Set(plan.steps.filter(r => r.mode === 'OFF').map(r => r.id));
+  const positionLine = !posSource ? NOT_GIVEN_LINE : posSource === 'run-key.json' ? 'POSITION: site: none, read from run-key.json (old run folder); profile and reach unknown; the rule site-none fires; write position.json with position.mjs'
+    : `POSITION: given from position.json (rules fired: ${plan.fired.join(', ') || 'none'}${plan.notes.length ? '; ' + plan.notes.join(', ') : ''}${Array.isArray(switches) && switches.length ? `; ${switches.length} manager switch${switches.length === 1 ? '' : 'es'}` : ''})`;
+  const positionData = { state: posSource ? 'given' : 'not given', source: posSource, fired: plan.fired, notes: plan.notes, findings: plan.findings, line: positionLine };
   const pewp = vars.pewp, logFile = `${pewp}/seo-run.json`;
   mkdirSync(`${pewp}/seo-run`, { recursive: true });
   mkdirSync(vars.work, { recursive: true });
-  if (slug && !o.resume) writeFileSync(`${pewp}/run-key.json`, JSON.stringify({ key: url, client, site: 'none' }, null, 1) + '\n');   // a client with no site: the rule skipWhen (NOSITE-2-SKIP) reads this; a resume finds it there (without it the folder is refused above)
-  const runKey = (() => { try { return JSON.parse(readFileSync(`${pewp}/run-key.json`, 'utf8')); } catch { return null; } })();   // written above for a profile key (NOSITE-1-KEY): the rule skipWhen reads it
-  const siteNone = Boolean(runKey) && runKey.site === 'none' && runKey.key === url;   // ruling 10: the rule holds only for the key this run is for
-  const skipRule = step => siteNone && step.skipWhen === 'site-none';
+  if (slug && !o.resume) writeFileSync(`${pewp}/run-key.json`, JSON.stringify({ key: url, client }, null, 1) + '\n');   // the key only (a resume finds it there; without it the folder is refused above); that the business has no site is position.json's
+  if (newSlug) writeFileSync(posPath, JSON.stringify({ position: { site: 'none' }, answers: [] }, null, 1) + '\n');   // a new run for a client with no site: the same file position.mjs writes, never a "site" in run-key.json
   const runStartMs = prior && Date.parse(prior.runStartedAt) ? Date.parse(prior.runStartedAt) : Date.now();
   const entries = new Map((prior ? prior.steps : []).map(e => [e.id, e]));
   const { rulings, problem: rulingsProblem } = readRulings(pewp);   // once, here: what a ruling does to the run is decided by these, never by a file read later
-  const log = { version: 1, url, client, host: vars.host, runStartedAt: iso(runStartMs), updatedAt: iso(Date.now()), ...(rulingsProblem ? { rulingsProblem } : {}), steps: [] };
+  const log = { version: 1, url, client, host: vars.host, runStartedAt: iso(runStartMs), updatedAt: iso(Date.now()), position: positionLine, ...(rulingsProblem ? { rulingsProblem } : {}), steps: [] };
   const readers = new Set();   // VE-3a: ids of the steps RUNNING that read the sheet; while any is, every save of the log makes the sheet again (rows and time both true), so the sheet is never stale for a reader (client-profile.mjs:62-63)
   const remakeSheet = () => writeSheet({ manifest: o.manifest, rows: steps.map(s => rowOf(s, entries.get(s.id), skillDir, undefined, rulingOf(rulings, s.id))), rulings, pewp });
   // A step that reads the sheet checks it after its own start (client-profile.mjs:62-63: sheet mtime < log updatedAt blocks). Steps in flight save the log meanwhile, so each save of the log makes the sheet again, AFTER the log is written:
@@ -321,7 +336,7 @@ export async function runSeo(o) {
   const writersOf = raw => steps.filter(t => t.rawOutputs.some(x => related(x, raw))).map(t => t.id);
   const sheetPath = substitute(SHEET_INPUT, vars);
   const runnerWrites = (step, p) => !step.waiting && p === sheetPath;   // VE-3a (A1): the runner itself writes the sheet just before it starts a step that reads it (execute), so its absence now is not a missing input
-  const inputsMissing = step => step.inputs.map((p, i) => ({ p, raw: step.rawInputs[i] })).filter(({ p, raw }) => liveFiles(p).length === 0 && !(siteNone && step.unlessSkipped[raw]) && !runnerWrites(step, p));
+  const inputsMissing = step => step.inputs.map((p, i) => ({ p, raw: step.rawInputs[i] })).filter(({ p, raw }) => liveFiles(p).length === 0 && !offIds.has(step.unlessSkipped[raw]) && !runnerWrites(step, p));
 
   // a runnable step that an earlier run finished: exit 0 in the log AND the evidence, still current
   function doneBefore(step) {
@@ -349,15 +364,20 @@ export async function runSeo(o) {
   const evidenceOf = ev => uniq(ev.files.map(f => f.path));
   const runEntry = (step, ev, extra = {}) => { const all = evidenceOf(ev); return { ...extra, id: step.id, module: step.module, state: 'RUN', evidence: all.slice(0, MAX_EVIDENCE), evidenceCount: all.length }; };
   const blocked = (step, reason, outside = false) => ({ id: step.id, module: step.module, state: 'BLOCKED', exit: undefined, line: null, reason, outside, endedAt: iso(Date.now()) });   // outside (ruling 3): a key, an engine stop, or a wait only on steps that are; a missing input file, a missing tool, a step that is not done are inside
-  const skipped = step => {   // the rule skips it: never started; the row says why, and {pewp}/skipped/<id>.json is the fact the client copy reads (it reads files, never the log)
+  const skipped = (step, pr) => {   // the plan turns it off: never started; the row says why, and {pewp}/skipped/<id>.json is the fact the client copy reads (it reads files, never the log)
+    const rule = pr.rule || 'manager';   // a part the manager turned OFF has no rule: rule manager, the manager's own reason
+    const source = !pr.rule ? 'switches.json' : (rule === 'site-none' && posSource === 'run-key.json' ? 'run-key.json' : 'position.json');
+    const reason = !pr.rule ? pr.reason : (rule === 'site-none' ? 'the client has no site' : pr.reason);   // site-none keeps the sentence the client copy has always read
     mkdirSync(`${pewp}/skipped`, { recursive: true });
-    writeFileSync(`${pewp}/skipped/${step.id}.json`, JSON.stringify({ id: step.id, rule: 'site-none', reason: 'the client has no site', key: runKey && runKey.key }, null, 1) + '\n');
-    return { id: step.id, module: step.module, state: 'SKIPPED', rule: 'site-none', line: 'SKIPPED: the client has no site (run-key.json)', endedAt: iso(Date.now()) };
+    writeFileSync(`${pewp}/skipped/${step.id}.json`, JSON.stringify({ id: step.id, rule, reason, key: url, source }, null, 1) + '\n');
+    return { id: step.id, module: step.module, state: 'SKIPPED', rule, line: `SKIPPED: ${reason}${pr.rule ? ` (${source})` : ''}`, endedAt: iso(Date.now()) };
   };
 
   // the decision for a step whose dependencies are all settled: { final: { entry, how, store } } or { launch: true }
   function decide(step) {
-    if (skipRule(step)) return { final: { entry: skipped(step), how: null, store: true } };   // before the selection, adoption and --fresh: nothing beats the rule
+    const pr = planRows.get(step.id);   // lib-position.mjs plan(): ON, OFF (a rule or the manager) or BLOCKED (the manager turned a part ON and its fact is missing)
+    if (pr && pr.mode === 'OFF') return { final: { entry: skipped(step, pr), how: null, store: true } };   // before the selection, adoption and --fresh: nothing beats the rule
+    if (pr && pr.mode === 'BLOCKED') return { final: { entry: blocked(step, pr.reason), how: null, store: true } };   // nothing runs on a guessed fact; the row names the question
     if (!selected.has(step.id)) return { final: { entry: entries.get(step.id) || null, how: null, store: false } };   // not selected: neither run nor judged; the table says what the run log says, and the log is not touched
     if (step.waiting) {
       const ev = waitingDone(step);
@@ -525,5 +545,5 @@ export async function runSeo(o) {
     await wbClose();   // also when a step failed or the runner threw
   }
   const rows = steps.map(s => rowFor(s.id));
-  return { mode, discarded, url, client, host: vars.host, runStartedAt: log.runStartedAt, updatedAt: log.updatedAt, logFile, hasLog: true, order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows), ...(rulingsProblem ? { rulingsProblem } : {}) };
+  return { mode, discarded, url, client, host: vars.host, runStartedAt: log.runStartedAt, updatedAt: log.updatedAt, logFile, hasLog: true, order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows), position: positionData, ...(rulingsProblem ? { rulingsProblem } : {}) };
 }
