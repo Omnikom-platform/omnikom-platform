@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { testTmp } from "./lib-test-kit.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -191,7 +192,7 @@ const M = [
 ];
 
 const sel = M.filter((m) => !only || only.split("|").some((o) => m[0].includes(o))); // --only "a|b" runs the mutants whose name contains a or b
-const mk = () => fs.mkdtempSync(path.join(os.tmpdir(), "pewp-mut-"));
+const mk = () => testTmp("pewp-mut-");
 function copyScripts(to) { for (const f of NEEDED) fs.copyFileSync(path.join(here, f), path.join(to, f)); }
 function runTest(scriptsDir, test = "test-research.mjs") {
   return new Promise((resolve) => {

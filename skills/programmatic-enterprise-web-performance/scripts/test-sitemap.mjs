@@ -13,6 +13,7 @@ import zlib from "node:zlib";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
+import { testTmp } from "./lib-test-kit.mjs";
 
 const A = process.argv.slice(2);
 const opt = (k, d = null) => (A.includes(k) ? A[A.indexOf(k) + 1] : d);
@@ -25,7 +26,7 @@ const TOKEN = "TESTTOKEN-ABC123";
 const node = process.execPath;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const homeTmp = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-sm-home-"));
+const homeTmp = testTmp("pewp-sm-home-");
 function childEnv(extra = {}) {
   const e = { ...process.env };
   for (const k of Object.keys(e)) if (/^(GSC_|BING_|PEWP_|NODE_OPTIONS|GOOGLE_)/i.test(k)) delete e[k];
