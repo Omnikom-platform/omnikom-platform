@@ -1613,7 +1613,8 @@ do $$ declare t record; n int; begin
       'list_members', 'invite_context',                -- work order 08: owner B and a member in T24
       'site_audit',                                    -- work order 10: member and owner B in T24
       'start_preview',                                 -- book row B15 (migration 42): a member and owner B in T-B15
-      'offboarding_storage', 'staff_open', 'put_back', 'set_site_state']),   -- work order 37b (migration 26): owner B and staff without MFA in T32e; E11 staff_open (migration 43): staff without MFA, owner A and a login of nothing in T39c
+      'offboarding_storage', 'staff_open', 'put_back', 'set_site_state',
+      'add_client', 'client_board', 'remove_test_client', 'staff_close']),   -- BETA-TABLES (migration 56): a login of nothing, a staff login without MFA and one without a window in T56   -- work order 37b (migration 26): owner B and staff without MFA in T32e; E11 staff_open (migration 43): staff without MFA, owner A and a login of nothing in T39c
       'service.' || t.proname || ' takes claims but has no outsider test listed in T14';
   end loop;
 end $$;
@@ -1625,6 +1626,12 @@ insert into metrics_snapshots (workspace_id, source, day, data) values ('aaaaaaa
 -- work order 18 (migration 22): a shared view and a task of A, so the loop below sees a policy opened to "true" on crm_views and lead_tasks (walls in T29)
 insert into crm_views (workspace_id, user_id, name) values ('aaaaaaaa-0000-0000-0000-000000000000', null, 'T14 fixture view');
 insert into lead_tasks (lead_id, workspace_id, text) select id, workspace_id, 'T14 fixture task' from leads where workspace_id = 'aaaaaaaa-0000-0000-0000-000000000000' order by created_at, id limit 1;
+-- BETA-TABLES (migration 56): a row of A in each of the five tables, so the loop below sees a policy opened to "true" (walls in T56)
+insert into engine_parts (workspace_id, part) values ('aaaaaaaa-0000-0000-0000-000000000000', 'demand');
+insert into business_answers (workspace_id, question, value, source) values ('aaaaaaaa-0000-0000-0000-000000000000', 'position.site', '"none"', 'told');
+insert into audit_runs (id, workspace_id, position, state, requested_by) values ('56565656-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000000', '{}', 'done', '00000000-0000-0000-0000-00000000000a');
+insert into audit_run_steps (run_id, workspace_id, step, station) values ('56565656-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000000', 'intake', 'business');
+insert into audit_documents (run_id, workspace_id, kind, body) values ('56565656-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000000', 'ranks', '{}');
 do $$ declare t record; n int; begin
   for t in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attname = 'workspace_id' and not a.attisdropped
            where s.nspname = 'public' and c.relkind = 'r' loop
@@ -4013,7 +4020,7 @@ update content_rows set published_version = null, off_site_at = null where id = 
 -- purge has a branch; service.over_budget() names exactly the tables over their measured budget, and only the service role asks it =====
 do $$ declare t text; begin
   for t in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind = 'r'
-           and c.relname <> all (array['workspaces', 'staff', 'members', 'sites', 'integrations', 'add_ons', 'connectors', 'platform_limits', 'crm_templates', 'workspace_limits', 'crm_views', 'retention_rules']) loop
+           and c.relname <> all (array['workspaces', 'staff', 'members', 'sites', 'integrations', 'add_ons', 'connectors', 'platform_limits', 'crm_templates', 'workspace_limits', 'crm_views', 'retention_rules', 'engine_parts']) loop
     assert exists (select 1 from retention_rules r where r.table_name = t and r.budget_mb > 0), 'T42 the growing table ' || t || ' has no retention rule with a budget (or name it in T42''s bounded list, with the reason)';
   end loop;
   assert not exists (select 1 from retention_rules r where r.table_name <> 'webhook_events.unprocessed' and to_regclass('public.' || quote_ident(r.table_name)) is null), 'T42 every rule names a table that exists';
@@ -4472,6 +4479,145 @@ drop function test.t55_pn();
 delete from public.workspace_limits where workspace_id = 'aaaaaaaa-0000-0000-0000-000000000000' and key = 'email_per_day_workspace';
 insert into public.workspace_limits select * from test.t55_limit;
 update public.sites set lead_alert_to = (select lead_alert_to from test.t55_site), alert_assignee = (select alert_assignee from test.t55_site) where id = 'aaaaaaaa-0000-0000-0000-00000000517e';
+
+-- ===== T56 BETA-TABLES (migration 56): five staff-only tables, add_client, client_board, remove_test_client, staff_close =====
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000056a', 'staff56a@omnikom'), ('00000000-0000-0000-0000-00000000056b', 'staff56b@omnikom'), ('00000000-0000-0000-0000-00000000056c', 'staff56c@omnikom');
+insert into staff values ('00000000-0000-0000-0000-00000000056a'), ('00000000-0000-0000-0000-00000000056b'), ('00000000-0000-0000-0000-00000000056c');
+insert into staff_access (user_id, reason, opened_at, until) values ('00000000-0000-0000-0000-00000000056a', 'T56 the staff window', now() - interval '10 minutes', now() + interval '1 hour'), ('00000000-0000-0000-0000-00000000056c', 'T56 the window to close', now() - interval '10 minutes', now() + interval '1 hour');
+-- (a) member, other owner, owner A, a login of nothing, staff without a window and staff without MFA read 0 rows of A from each table; staff in a window read them
+set role authenticated;
+do $$ declare t text; who text; aal text; n int; begin
+  foreach who in array array['00000000-0000-0000-0000-0000000000a1|aal1', '00000000-0000-0000-0000-00000000000b|aal1', '00000000-0000-0000-0000-00000000000a|aal2', '00000000-0000-0000-0000-00000000000e|aal1', '00000000-0000-0000-0000-00000000056b|aal2', '00000000-0000-0000-0000-00000000056a|aal1'] loop
+    perform test.act_as(split_part(who, '|', 1), split_part(who, '|', 2));
+    foreach t in array array['engine_parts', 'business_answers', 'audit_runs', 'audit_run_steps', 'audit_documents'] loop
+      execute format('select count(*) from public.%I', t) into n;
+      assert n = 0, 'T56a ' || who || ' reads ' || n || ' row(s) of ' || t;
+    end loop;
+  end loop;
+  perform test.act_as('00000000-0000-0000-0000-00000000056a', 'aal2');
+  foreach t in array array['engine_parts', 'business_answers', 'audit_runs', 'audit_run_steps', 'audit_documents'] loop
+    execute format('select count(*) from public.%I where workspace_id = %L', t, 'aaaaaaaa-0000-0000-0000-000000000000') into n;
+    assert n > 0, 'T56a staff in a window read none of A''s rows of ' || t;
+  end loop;
+end $$;
+reset role;
+-- (b) add_client refuses every login that is not staff with MFA in an open window
+select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000000a', 'aal2'), 'TEST T56 One', 'plumbing')$q$, 'S-NOT-FOUND');
+select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal1'), 'TEST T56 One', 'plumbing')$q$, 'S-NOT-FOUND');
+select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056b', 'aal2'), 'TEST T56 One', 'plumbing')$q$, 'S-NOT-FOUND');
+select test.expect_error($q$select service.client_board(test.cl('00000000-0000-0000-0000-00000000000a', 'aal2'))$q$, 'S-NOT-FOUND');
+select test.expect_error($q$select service.client_board(test.cl('00000000-0000-0000-0000-00000000056b', 'aal2'))$q$, 'S-NOT-FOUND');
+do $$ begin assert not exists (select 1 from workspaces where slug like 'test-t56%'), 'T56b a refused call made no client'; end $$;
+-- (c) add_client makes the workspace and 20 parts, all on, one audit row; client_board shows a client with nothing in the agreed shape
+do $$ declare v_id uuid; b jsonb; c jsonb; begin
+  v_id := service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), '  TEST T56 One ', 'plumbing');
+  insert into test.ids values ('t56_one', v_id);
+  assert (select slug from workspaces where workspaces.id = v_id) = 'test-t56-one', 'T56c the slug is made from the name';
+  assert (select count(*) from engine_parts where workspace_id = v_id) = 20 and (select count(*) from engine_parts where workspace_id = v_id and mode = 'on' and reason is null and by_staff is null) = 20, 'T56c 20 parts, all on';
+  assert enum_range(null::engine_part)::text[] = array['demand', 'trends', 'serp', 'bing', 'maps', 'competitors', 'reviews', 'ai', 'ads', 'index', 'social', 'speed', 'authority', 'site-phrases', 'site-checks', 'search-console', 'listing', 'anchors', 'directories', 'forums'], 'T56c the 20 parts in order';
+  assert (select count(*) from audit_log where action = 'client-add' and target = v_id::text and actor = '00000000-0000-0000-0000-00000000056a' and workspace_id is null) = 1, 'T56c one client-add audit row';
+  b := service.client_board(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), v_id);
+  assert jsonb_array_length(b -> 'clients') = 1, 'T56c one client';
+  c := b -> 'clients' -> 0;
+  assert (select array_agg(k order by k) from jsonb_object_keys(c) k) = array['answers', 'created_at', 'id', 'industry', 'last_run', 'name', 'parts', 'site', 'slug'], 'T56c the client keys';
+  assert c ->> 'name' = 'TEST T56 One' and c ->> 'industry' = 'plumbing' and c ->> 'slug' = 'test-t56-one', 'T56c name, industry, slug';
+  assert jsonb_typeof(c -> 'site') = 'null' and jsonb_typeof(c -> 'last_run') = 'null', 'T56c no site and no run are null';
+  assert c -> 'answers' = '{"count": 0, "confirmed": 0}'::jsonb, 'T56c no answers: ' || (c -> 'answers')::text;
+  assert jsonb_array_length(c -> 'parts') = 20 and c -> 'parts' -> 0 = '{"part": "demand", "mode": "on", "reason": null, "held_by_manager": false}'::jsonb and c -> 'parts' -> 19 ->> 'part' = 'forums', 'T56c 20 parts in enum order: ' || (c -> 'parts' -> 0)::text;
+  assert jsonb_array_length(service.client_board(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2')) -> 'clients') >= 2, 'T56c no workspace returns every client (A, B and the new one)';
+end $$;
+-- (d) the TEST marks go both ways; a taken slug, a short name and a short industry are refused
+select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'TEST T56 Marks', 'plumbing', 'real-marks')$q$, 'I-ANSWER slug');
+select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'Plain T56 Name', 'plumbing', 'test-plain')$q$, 'I-ANSWER slug');
+select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'TEST T56 One', 'plumbing')$q$, 'I-ANSWER slug');
+select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'x', 'plumbing')$q$, 'I-ANSWER name');
+select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'Plain T56 Name', 'p')$q$, 'I-ANSWER industry');
+do $$ begin assert not exists (select 1 from workspaces where slug in ('real-marks', 'test-plain', 'plain-t56-name')), 'T56d no refused call made a client'; end $$;
+-- (e) the walls of each table (positive controls first, so a wall is red for its own reason)
+do $$ declare w uuid := test.id('t56_one'); begin
+  update engine_parts set mode = 'off_criteria', reason = 'site-none' where workspace_id = w and part = 'speed';
+  update engine_parts set mode = 'off_manager', by_staff = '00000000-0000-0000-0000-00000000056a', reason = 'client asked' where workspace_id = w and part = 'ads';
+  insert into business_answers (workspace_id, question, item, value, source) values (w, 'position.place', 'testville-ca', '{"kind":"branch","city":"Testville","state":"CA","address":"1 Test Road","profile":"none"}', 'told');
+  insert into business_answers (workspace_id, question, item, value, source) values (w, 'position.place', 'testtown-ca', '{"kind":"served","city":"Testtown","state":"CA","profile":"unknown"}', 'told');
+  insert into business_answers (workspace_id, question, value, source, evidence) values (w, 'position.site', '"https://example.test"', 'found-on-them', 'https://example.test/about');
+end $$;
+select test.expect_error($q$update engine_parts set mode = 'off_criteria', reason = null where workspace_id = test.id('t56_one') and part = 'demand'$q$, 'engine_parts_reason');
+select test.expect_error($q$update engine_parts set mode = 'off_criteria', reason = 'Site None' where workspace_id = test.id('t56_one') and part = 'demand'$q$, 'engine_parts_reason');
+select test.expect_error($q$update engine_parts set mode = 'on', reason = 'site-none' where workspace_id = test.id('t56_one') and part = 'demand'$q$, 'engine_parts_reason');
+select test.expect_error($q$update engine_parts set mode = 'off_manager', by_staff = '00000000-0000-0000-0000-00000000056a', reason = 'ab' where workspace_id = test.id('t56_one') and part = 'demand'$q$, 'engine_parts_reason');
+select test.expect_error($q$update engine_parts set mode = 'off_criteria', by_staff = '00000000-0000-0000-0000-00000000056a', reason = 'site-none' where workspace_id = test.id('t56_one') and part = 'demand'$q$, 'engine_parts_reason');
+select test.expect_error($q$insert into business_answers (workspace_id, question, item, value, source) values (test.id('t56_one'), 'position.place', 'noaddress-ca', '{"kind":"branch","city":"Testville","state":"CA","profile":"none"}', 'told')$q$, 'business_answers_place');
+select test.expect_error($q$insert into business_answers (workspace_id, question, item, value, source) values (test.id('t56_one'), 'position.place', 'longstate-ca', '{"kind":"served","city":"Testville","state":"California","profile":"none"}', 'told')$q$, 'business_answers_place');
+select test.expect_error($q$insert into business_answers (workspace_id, question, item, value, source) values (test.id('t56_one'), 'position.place', 'extra-ca', '{"kind":"served","city":"Testville","state":"CA","profile":"none","note":"x"}', 'told')$q$, 'business_answers_place');
+select test.expect_error($q$insert into business_answers (workspace_id, question, item, value, source) values (test.id('t56_one'), 'position.site', 'x', '"none"', 'told')$q$, 'business_answers_place');
+select test.expect_error($q$insert into business_answers (workspace_id, question, value, source) values (test.id('t56_one'), 'position.reach', '"local"', 'found-in-market')$q$, 'business_answers_evidence');
+select test.expect_error($q$insert into business_answers (workspace_id, question, value, source, evidence) values (test.id('t56_one'), 'position.reach', '"local"', 'told', 'https://example.test')$q$, 'business_answers_evidence');
+select test.expect_error($q$insert into business_answers (workspace_id, question, value, source, by_staff, by_step) values (test.id('t56_one'), 'position.reach', '"local"', 'told', '00000000-0000-0000-0000-00000000056a', 'collect-serp')$q$, 'business_answers_by');
+select test.expect_error($q$insert into business_answers (workspace_id, question, value, source, confirmed_by) values (test.id('t56_one'), 'position.reach', '"local"', 'told', '00000000-0000-0000-0000-00000000056a')$q$, 'business_answers_confirmed');
+do $$ declare w uuid := test.id('t56_one'); r1 uuid; begin
+  insert into audit_runs (workspace_id, position, state, requested_by) values (w, '{}', 'done', '00000000-0000-0000-0000-00000000056a') returning id into r1;
+  insert into test.ids values ('t56_run', r1);
+  insert into audit_runs (workspace_id, position, state, waiting_for, requested_by) values (w, '{}', 'waiting_person', 'the owner confirms the site', '00000000-0000-0000-0000-00000000056a');
+  delete from audit_runs where workspace_id = w and state = 'waiting_person';
+  insert into audit_run_steps (run_id, workspace_id, step, station, state, skip_reason) values (r1, w, 'psi', 'site', 'skipped', 'site-none');
+  insert into audit_documents (run_id, workspace_id, kind, body) values (r1, w, 'ranks', '{"a":1}');
+  insert into audit_documents (run_id, workspace_id, kind, storage_path, sha256) values (r1, w, 'pdf', 'runs/test.pdf', repeat('a', 64));
+end $$;
+select test.expect_error($q$insert into audit_runs (workspace_id, position, state, requested_by) values (test.id('t56_one'), '{}', 'waiting_person', '00000000-0000-0000-0000-00000000056a')$q$, 'audit_runs_waiting');
+select test.expect_error($q$insert into audit_runs (workspace_id, position, state, waiting_for, requested_by) values (test.id('t56_one'), '{}', 'running', 'the owner', '00000000-0000-0000-0000-00000000056a')$q$, 'audit_runs_waiting');
+insert into audit_runs (workspace_id, position, state, requested_by) values (test.id('t56_one'), '{}', 'queued', '00000000-0000-0000-0000-00000000056a');
+select test.expect_error($q$insert into audit_runs (workspace_id, position, state, requested_by) values (test.id('t56_one'), '{}', 'running', '00000000-0000-0000-0000-00000000056a')$q$, 'audit_runs_one_active');
+select test.expect_error($q$insert into audit_run_steps (run_id, workspace_id, step, station, state) values (test.id('t56_run'), test.id('t56_one'), 'checker', 'site', 'skipped')$q$, 'audit_run_steps_skip');
+select test.expect_error($q$insert into audit_documents (run_id, workspace_id, kind, name, body, storage_path) values (test.id('t56_run'), test.id('t56_one'), 'analysis', 'both', '{}', 'runs/x')$q$, 'audit_documents_one');
+select test.expect_error($q$insert into audit_documents (run_id, workspace_id, kind, name) values (test.id('t56_run'), test.id('t56_one'), 'analysis', 'neither')$q$, 'audit_documents_one');
+select test.expect_error($q$insert into audit_documents (run_id, workspace_id, kind, name, body) values (test.id('t56_run'), test.id('t56_one'), 'analysis', 'dup', '{}'), (test.id('t56_run'), test.id('t56_one'), 'analysis', 'dup', '{}')$q$, 'audit_documents_run_id_kind_name_key');
+-- (f) remove_test_client: staff only, only a TEST client; a real-looking client stays; the cascade takes the TEST client's rows
+do $$ declare id2 uuid; begin
+  id2 := service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'Real T56 Co', 'plumbing');
+  insert into test.ids values ('t56_real', id2);
+end $$;
+select test.expect_error($q$select service.remove_test_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), test.id('t56_real'))$q$, 'I-ANSWER client');
+select test.expect_error($q$select service.remove_test_client(test.cl('00000000-0000-0000-0000-00000000000a', 'aal2'), test.id('t56_one'))$q$, 'S-NOT-FOUND');
+select test.expect_error($q$select service.remove_test_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), '56565656-0000-0000-0000-0000000000ff')$q$, 'S-NOT-FOUND');
+do $$ begin
+  assert exists (select 1 from workspaces where id = test.id('t56_real')) and (select count(*) from engine_parts where workspace_id = test.id('t56_real')) = 20, 'T56f the real-looking client and its parts are still there';
+  assert exists (select 1 from workspaces where id = test.id('t56_one')), 'T56f a refused non-staff call removed nothing';
+  perform service.remove_test_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), test.id('t56_one'));
+  assert not exists (select 1 from workspaces where id = test.id('t56_one')), 'T56f the TEST client is gone';
+  assert (select count(*) from engine_parts where workspace_id = test.id('t56_one')) + (select count(*) from business_answers where workspace_id = test.id('t56_one')) + (select count(*) from audit_runs where workspace_id = test.id('t56_one'))
+       + (select count(*) from audit_run_steps where workspace_id = test.id('t56_one')) + (select count(*) from audit_documents where workspace_id = test.id('t56_one')) = 0, 'T56f its rows went with it';
+  assert (select count(*) from audit_log where action = 'client-remove-test' and target = test.id('t56_one')::text and actor = '00000000-0000-0000-0000-00000000056a') = 1, 'T56f one client-remove-test audit row';
+  assert exists (select 1 from audit_log where action = 'client-add' and target = test.id('t56_one')::text), 'T56f the client-add audit row outlives the client';
+end $$;
+-- (g) staff_close: the caller's open windows end now; a login that is not staff is refused
+select test.expect_error($q$select service.staff_close(test.cl('00000000-0000-0000-0000-00000000000a', 'aal2'))$q$, 'S-NOT-FOUND');
+select test.expect_error($q$select service.staff_close(test.cl('00000000-0000-0000-0000-00000000056c', 'aal1'))$q$, 'S-NOT-FOUND');
+set role authenticated;
+select test.act_as('00000000-0000-0000-0000-00000000056c', 'aal2');
+do $$ begin assert (select count(*) from engine_parts) > 0, 'T56g before the close the window reads'; end $$;
+reset role;
+do $$ begin assert service.staff_close(test.cl('00000000-0000-0000-0000-00000000056c', 'aal2')) = 1, 'T56g one window closed'; end $$;
+set role authenticated;
+select test.act_as('00000000-0000-0000-0000-00000000056c', 'aal2');
+do $$ begin assert (select count(*) from engine_parts) = 0, 'T56g after the close the login reads none'; end $$;
+reset role;
+do $$ begin
+  assert service.staff_close(test.cl('00000000-0000-0000-0000-00000000056c', 'aal2')) = 0, 'T56g a second close finds none';
+  assert (select count(*) from audit_log where action = 'staff-access-close' and actor = '00000000-0000-0000-0000-00000000056c') = 2, 'T56g one audit row a call';
+  assert not exists (select 1 from staff_access where user_id = '00000000-0000-0000-0000-00000000056c' and until > now()), 'T56g no open window is left';
+end $$;
+-- (h) the grants: functions to the service roles only; tables read by authenticated only; four retention rules
+do $$ declare f text; t text; begin
+  foreach f in array array['service.add_client(jsonb,text,text,text)', 'service.client_board(jsonb,uuid)', 'service.remove_test_client(jsonb,uuid)', 'service.staff_close(jsonb)'] loop
+    assert not has_function_privilege('anon', f, 'execute') and not has_function_privilege('authenticated', f, 'execute'), 'T56h ' || f || ' is closed to anon and authenticated';
+    assert has_function_privilege('service_role', f, 'execute') and has_function_privilege('omnikom_fn', f, 'execute'), 'T56h ' || f || ' runs for the service roles';
+  end loop;
+  foreach t in array array['engine_parts', 'business_answers', 'audit_runs', 'audit_run_steps', 'audit_documents'] loop
+    assert has_table_privilege('authenticated', 'public.' || t, 'select') and not has_table_privilege('authenticated', 'public.' || t, 'insert, update, delete'), 'T56h authenticated only reads ' || t;
+    assert not has_table_privilege('service_role', 'public.' || t, 'select, insert, update, delete') and not has_table_privilege('omnikom_fn', 'public.' || t, 'select, insert, update, delete') and not has_table_privilege('anon', 'public.' || t, 'select'), 'T56h no other role touches ' || t;
+  end loop;
+  assert (select count(*) from retention_rules where set_on = '2026-12-04' and table_name in ('business_answers', 'audit_runs', 'audit_run_steps', 'audit_documents') and budget_mb = 35) = 4, 'T56h four retention rules';
+end $$;
 
 select 'ALL TENANCY TESTS PASSED' as result;
 rollback;
