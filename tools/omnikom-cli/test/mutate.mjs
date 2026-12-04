@@ -992,7 +992,7 @@ const MUTANTS = [
   ["[session] the launcher given to keep is not the one written", "commands/session.mjs", "'/k', launcher], {", "'/k', join(dirname(launcher), 'other.cmd')], {", 'unit'],
   ["[session] an already kept name is not reported as already running", "commands/session.mjs", "if (r.status === 2 && /already kept/.test(said)) throw new Blocked(", "if (false) throw new Blocked(", 'unit'],
   ["[session] a failed proc keep is not Blocked", "commands/session.mjs", "  throw new Blocked(`proc keep did not open the window of ${name}: ${said}`, 'check proc.exe with: proc kept');", "  return;", 'unit'],
-  ["[session] the start is recorded before the window opened (a refused name still counts as a start)", "commands/session.mjs", [["  openWindow(ctx, proc, name, launcher);\n  recordStart(", "  recordStart("], ["  return result(true, 'ok', { name, launcher });", "  openWindow(ctx, proc, name, launcher);\n  return result(true, 'ok', { name, launcher });"]], 'unit'],
+  ["[session] the start is recorded before the window opened (a refused name still counts as a start)", "commands/session.mjs", [["  openWindow(ctx, proc, name, launcher);\n  recordStart(", "  recordStart("], ["  return result(true, 'ok', { name, launcher });", "  openWindow(ctx, proc, name, launcher);\n  return result(true, 'ok', { name, launcher });"]], undefined, 'unit'],
   ["[session] the launcher is written before proc.exe is looked up (no proc.exe leaves a launcher behind)", "commands/session.mjs", "  const proc = procExe(ctx.env);   // before anything is written: no proc.exe is BLOCKED with nothing left behind\n  mkdirSync(dirname(launcher), { recursive: true });\n  writeFileSync(launcher, text);\n", "  mkdirSync(dirname(launcher), { recursive: true });\n  writeFileSync(launcher, text);\n  const proc = procExe(ctx.env);\n", 'unit'],
   ["[session] proc.exe is not the machine file's procExe", "commands/session.mjs", "const proc = procExe(ctx.env);", "const proc = 'proc.exe';", 'unit'],
   ['[session] the helper has no settings file', 'commands/helper.mjs', "'--settings', join(CLI_DIR, 'sessions', 'headless-helper.settings.json'), ", '', 'unit'],
@@ -1069,6 +1069,10 @@ const MUTANTS = [
   ["[tunnels] at-logon is not a switch", "lib/args.mjs", "SWITCHES.add('at-logon'); // tunnels: also the logon task", "", 'unit'],
 ];
 
+// every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
+// suite as undefined, which suiteArgs runs as --db: locally some db check went red, in CI (no db) it survived (run 47252714642, shard 7 of 14).
+const noSuite = MUTANTS.filter(m => m[4] !== 'unit' && m[4] !== 'db').map(m => m[0]);
+if (noSuite.length) { console.log(`FAIL: ${noSuite.length} mutant(s) with a suite that is not 'unit' or 'db' (a layered mutant needs undefined as its replacement):\n${noSuite.join('\n')}`); process.exit(1); }
 const list = pickMutants(shardMutants(MUTANTS, shard), only);   // sharded by the index in the whole list, then narrowed by --only
 const label = shard ? `shard ${shard.i}/${shard.n}: ` : '';
 if (shard) console.log(`${label}${list.length} of ${MUTANTS.length} mutants${only.length ? ' (after --only)' : ''}`);
