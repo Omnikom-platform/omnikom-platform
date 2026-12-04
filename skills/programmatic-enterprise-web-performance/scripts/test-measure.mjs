@@ -15,6 +15,7 @@ import http from "node:http";
 import zlib from "node:zlib";
 import { spawnSync, spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { testTmp } from "./lib-test-kit.mjs";
 
 const args = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -98,7 +99,7 @@ if (args.includes("--mutants")) {
     { id: "profile-unread-is-a-finding", file: "local-profile.mjs", from: 'if (p.services == null) notRead("LOC-P03", "services"); else ', to: "", red: "profile: a field that was not read is never a finding" },
     { id: "profile-unread-categories-compared", file: "local-profile.mjs", from: 'if (p.secondaryCategories == null) blockedChecks.push({ id: "LOC-P10"', to: 'if (false) blockedChecks.push({ id: "LOC-P10"', red: "profile: with competitor captures and our secondary categories not read" },
   ];
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-mut-"));
+  const root = testTmp("pewp-mut-");
   let ok = 0;
   // Async pool, 4 at a time: every mutant runs the whole test against its own copy of the skill.
   const runOne = (m) => new Promise((resolve) => {

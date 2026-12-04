@@ -26,6 +26,7 @@ import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
+import { testTmp } from "./lib-test-kit.mjs";
 
 const A = process.argv.slice(2);
 const opt = (k, d = null) => (A.includes(k) ? A[A.indexOf(k) + 1] : d);
@@ -88,7 +89,7 @@ async function runScenarios(skill, groups = null) {
     if (r.error && r.error.code === "ETIMEDOUT") r.stderr = (r.stderr || "") + "\nHUNG: " + script + " " + args.join(" ") + " hit the 120 s limit";
     return r;
   };
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-reports-"));
+  const root = testTmp("pewp-reports-");
   const fresh = (name) => path.join(root, name);
   const copyFixture = (name) => { const d = fresh(name); fs.cpSync(path.join(skill, "fixtures", "pewp"), d, { recursive: true }); return d; };
   const TODAY = "2026-10-20";

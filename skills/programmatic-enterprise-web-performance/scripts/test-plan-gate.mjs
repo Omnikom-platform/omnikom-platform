@@ -13,6 +13,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { spawnSync, spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { testTmp } from "./lib-test-kit.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null);
@@ -812,7 +813,7 @@ if (!args.includes("--no-mutants") && !opt("--scripts")) {
   ];
   const results = new Array(MUTANTS.length), jobs = [];
   for (const [i, [file, from, to, expectRe, why]] of MUTANTS.entries()) {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-mut-"));
+    const root = testTmp("pewp-mut-");
     fs.cpSync(SCRIPTS, path.join(root, "scripts"), { recursive: true });
     fs.cpSync(path.join(SCRIPTS, "..", "rules"), path.join(root, "rules"), { recursive: true });
     const f = path.join(root, "scripts", file), src = fs.readFileSync(f, "utf8");

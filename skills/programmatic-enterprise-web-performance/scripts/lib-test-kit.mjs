@@ -50,7 +50,15 @@ export const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes
 export const J = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 export const W = (p, o) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, typeof o === "string" ? o : JSON.stringify(o, null, 1)); };
 export const mkTmp = (label) => fs.mkdtempSync(path.join(os.tmpdir(), `pewp-${label}-`));
-export const rmTmp = (d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+// A folder in %TEMP% that the process removes when it ends (normal end, process.exit or a thrown error). Only the folders made here.
+const testTmps = new Set();
+export function testTmp(prefix) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  if (!testTmps.size) process.on("exit", () => { for (const x of testTmps) try { fs.rmSync(x, { recursive: true, force: true, maxRetries: 5 }); } catch {} });
+  testTmps.add(d);
+  return d;
+}
+export const rmTmp =(d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
 export const checker = (results) => (name, ok, detail = "") => results.push({ name, ok: !!ok, detail: ok ? "" : String(detail).slice(0, 800) });
 
 // The test's main: runs `scenarios(dir)` on the real tree, prints PASS/FAIL, then every mutant (a patch applied to a copy of the scripts folder

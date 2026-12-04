@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { testTmp } from "./lib-test-kit.mjs";
 
 const A = process.argv.slice(2);
 const opt = (k, d = null) => (A.includes(k) ? A[A.indexOf(k) + 1] : d);
@@ -130,7 +131,7 @@ const STUB_NAMES = ["doctor", "live-target", "intake", "research", "plan-site", 
 
 // ---------------- harness ----------------
 function mkWorld(sdir, { omit = [] } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-start-"));
+  const root = testTmp("pewp-start-");
   const stubs = path.join(root, "stubs"), ctl = path.join(root, "ctl"), cwd = path.join(root, "cwd");
   fs.mkdirSync(stubs); fs.mkdirSync(ctl); fs.mkdirSync(cwd);
   for (const n of STUB_NAMES) if (!omit.includes(n)) w(path.join(stubs, n + ".mjs"), STUB);
@@ -865,7 +866,7 @@ if (isMain(import.meta.url)) { // lib-main.mjs: real paths (started through a ju
     for (const mu of MUTANTS.filter((m) => !opt("--mutant") || m.name.includes(opt("--mutant")))) {
       if (mu.linuxOnly && process.platform === "win32") { console.log(`SKIPPED on win32: ${mu.name} (a Windows pipe writes at once; the fault needs Linux)`); continue; }
       ran++;
-      const mdir = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-mutant-"));
+      const mdir = testTmp("pewp-mutant-");
       const sdir = path.join(mdir, "scripts");
       // F runs the real stage scripts: they read the skill's fixtures, rules and schemas next to scripts/, so a mutant copy of F carries them
       for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); if (mu.sc.split("+").includes("F")) for (const e of fs.readdirSync(path.dirname(scriptsDir))) if (!["scripts", "runs"].includes(e)) fs.cpSync(path.join(path.dirname(scriptsDir), e), path.join(mdir, e), { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
