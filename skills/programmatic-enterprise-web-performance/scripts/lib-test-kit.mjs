@@ -61,11 +61,26 @@ export function testTmp(prefix) {
 export const rmTmp =(d) => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
 export const checker = (results) => (name, ok, detail = "") => results.push({ name, ok: !!ok, detail: ok ? "" : String(detail).slice(0, 800) });
 
+// One seeded fault, one process (2026-12-04: four board tests reached the 256 MB limit on GitHub; every fault loaded a fresh copy of the scripts
+// into the one test process, and a loaded module is never unloaded). The child is this same test started again with its own arguments plus
+// --mutant-child <index in MUTANTS> <the patched copy>: it runs scenarios(copy, fault) and writes [{ name, ok }] to <copy>.result.json.
+function runMutant(index, sdir) {
+  const c = spawnSync(process.execPath, [...process.execArgv, process.argv[1], ...process.argv.slice(2), "--mutant-child", String(index), sdir], { stdio: ["ignore", "ignore", "inherit"], windowsHide: true, timeout: 30 * 60000 });
+  try { return J(sdir + ".result.json"); } catch { return [{ name: `crashed: the fault's process ended with exit ${c.status}${c.signal ? ", " + c.signal : ""}${c.error ? ", " + c.error.message : ""} and no result`, ok: false }]; }
+}
+
 // The test's main: runs `scenarios(dir)` on the real tree, prints PASS/FAIL, then every mutant (a patch applied to a copy of the scripts folder
 // that must turn the named assertions red). Returns the exit code. label: "BING REFUSAL" etc. With --json the LAST line is one JSON object:
 // { suite, ok, assertions: { total, failed }, mutants: { ran, caught, failed } | null, wallMs }.
 export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
   const opt = (k, d = null) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
+  const mc = argv.indexOf("--mutant-child");
+  if (mc >= 0) {
+    let res;
+    try { res = await scenarios(argv[mc + 2], MUTANTS[Number(argv[mc + 1])]); } catch (e) { res = [{ name: `crashed: ${e.message}`, ok: false }]; }
+    fs.writeFileSync(argv[mc + 2] + ".result.json", JSON.stringify(res.map((r) => ({ name: r.name, ok: !!r.ok }))));
+    return 0;
+  }
   const t0 = Date.now();
   const out = await scenarios(scriptsDir);
   for (const r of out) console.log(`${r.ok ? "PASS" : "FAIL"} ${r.name}${r.ok ? "" : `\n     ${r.detail}`}`);
@@ -86,8 +101,7 @@ export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
         fs.writeFileSync(target, src.replace(p.from, () => p.to));
       }
       if (!applied) { rmTmp(mdir); continue; }
-      let res;
-      try { res = await scenarios(sdir, mu); } catch (e) { res = [{ name: `crashed: ${e.message}`, ok: false }]; }
+      const res = runMutant(MUTANTS.indexOf(mu), sdir);
       const red = res.filter((r) => !r.ok);
       const missing = mu.expect.filter((re) => !red.some((r) => re.test(r.name)));
       const ok = red.length > 0 && !missing.length;

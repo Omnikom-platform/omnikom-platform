@@ -30,6 +30,25 @@ const FIXTURE = [
   'if (process.argv[2] === "stay") setInterval(() => {}, 1000); else g.unref();',
 ].join("\n");
 
+// the fixture of K4 and K5: a small test of its own that uses main() of the kit under test; every run of its scenarios writes its process id
+const FAULTS_FIXTURE = (kitUrl) => [
+  'import fs from "node:fs";',
+  'import path from "node:path";',
+  'import { pathToFileURL } from "node:url";',
+  'import { checker, main } from ' + JSON.stringify(kitUrl) + ';',
+  'const [scriptsDir, pidLog, ...A] = process.argv.slice(2);',
+  'async function scenarios(d) {',
+  '  const results = [], check = checker(results);',
+  '  fs.appendFileSync(pidLog, process.pid + "\\n");',
+  '  const { v } = await import(pathToFileURL(path.join(d, "thing.mjs")).href + "?" + Math.random());',
+  '  check("F1: v is 1", v === 1, v);',
+  '  return results;',
+  '}',
+  'const one = (name, from, to) => ({ name, patches: [{ file: "thing.mjs", from, to }], expect: [/^F1:/] });',
+  'const MUTANTS = [one("fault: v is 2", "v = 1", "v = 2"), one("fault: v is 3", "v = 1", "v = 3"), one("harmless change", "// note", "// other")];',
+  'process.exit(await main({ label: "FIXTURE", scenarios, MUTANTS, scriptsDir, argv: A }));',
+].join("\n");
+
 async function scenarios(dir) {
   const results = [], check = checker(results);
   const { runner } = await import(pathToFileURL(path.join(dir, "lib-test-kit.mjs")).href);
@@ -60,12 +79,26 @@ async function scenarios(dir) {
     const ids2 = pidsOf(f2);
     stopPid(ids2.grand); stopPid(ids2.child);
     await within(p2, 5000);
+    // K4, K5: every seeded fault runs in its own process. 2026-12-04: four board tests reached the 256 MB limit on GitHub, because each fault
+    // loaded a fresh copy of the scripts into the one test process, and a loaded module is never unloaded.
+    const fx = path.join(tmp, "fx"), pidLog = path.join(tmp, "pids.log");
+    fs.mkdirSync(path.join(fx, "scripts"), { recursive: true });
+    fs.writeFileSync(path.join(fx, "scripts", "thing.mjs"), "export const v = 1; // note\n");
+    fs.writeFileSync(path.join(fx, "t.mjs"), FAULTS_FIXTURE(pathToFileURL(path.join(dir, "lib-test-kit.mjs")).href));
+    const runF = (...a) => spawnSync(process.execPath, [path.join(fx, "t.mjs"), path.join(fx, "scripts"), pidLog, ...a], { encoding: "utf8", timeout: 120000, windowsHide: true });
+    const r4 = runF("--mutant", "fault:");
+    const pids = fs.existsSync(pidLog) ? fs.readFileSync(pidLog, "utf8").trim().split("\n") : [];
+    check("K4: each seeded fault runs in its own process: the real tree and two faults give three process ids, both faults are caught, exit 0",
+      r4.status === 0 && /MUTANTS PASS: 2 of 2 caught/.test(r4.stdout) && pids.length === 3 && new Set(pids).size === 3, `exit ${r4.status}; pids ${pids.join(",")}; ${(r4.stdout + r4.stderr).slice(-300)}`);
+    const r5 = runF("--mutant", "harmless");
+    check("K5: a fault that turns nothing red is still FAIL (survived), exit 1", r5.status === 1 && /FAIL \(survived\) harmless change/.test(r5.stdout), `exit ${r5.status}; ${(r5.stdout + r5.stderr).slice(-300)}`);
   } finally { rmTmp(tmp); }
   return results;
 }
 
 const MUTANTS = [
   { name: "the timeout stops only the child", patches: [{ file: "lib-test-kit.mjs", from: "const stopTree = () =>", to: "const stopTree = () => c.kill(); const unused = () =>" }], expect: [/^K2:/] },
+  { name: "the faults run in the test's own process", patches: [{ file: "lib-test-kit.mjs", from: "const res = runMutant(MUTANTS.indexOf(mu), sdir);", to: "const res = await scenarios(sdir, mu);" }], expect: [/^K4:/] },
   { name: "the runner waits for close only", patches: [{ file: "lib-test-kit.mjs", from: 'c.on("exit", (code) => setTimeout(() => end(code), 1000));', to: "" }], expect: [/^K3:/] },
 ];
 
