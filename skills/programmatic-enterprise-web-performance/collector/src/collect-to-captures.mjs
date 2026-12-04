@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { footerOutsideUS } from '../../scripts/research-lib.mjs';
-import { writeReading as wj } from './reading.mjs';
+import { writeReading as wj, unread } from './reading.mjs';
 
 // NATIONAL-MODE: what every capture of a national business says of its place (the client board reads these exact values).
 // A read that the exit or the page footer shows did not come from the United States is not marked national.
@@ -204,7 +204,9 @@ export function writeMapsCaptures(snapshot, pewpDir) {
     // a person's file (the owner's export, a manual capture) is never replaced: the collector then writes beside it
     const own = path.join(pewpDir, 'captures', 'local', 'profile.json');
     let theirs = false; try { theirs = !/antidetect collector/.test(JSON.parse(fs.readFileSync(own, 'utf8')).capturedBy || ''); } catch { /* no file yet */ }
-    profile = theirs ? path.join(path.dirname(own), 'profile.collected.json') : own; wj(profile, prof);
+    profile = theirs ? path.join(path.dirname(own), 'profile.collected.json') : own;
+    // a try that is not "read" (blocked, ambiguous, none) never replaces an earlier "read" profile: reading.mjs keeps it and records the try in it
+    wj(profile, prof, (r) => unread(r) || (r.state && r.state !== 'read' ? 'the profile read is ' + r.state : null));
   }
   return { dir: gridDir, count: written.length, files: written, profile };
 }

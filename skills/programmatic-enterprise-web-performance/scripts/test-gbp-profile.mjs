@@ -23,7 +23,6 @@ const script = (f) => import(pathToFileURL(path.join(ROOT, 'scripts', f)).href);
 const PROFILE = 'captures/local/profile.json';
 const AT = '2026-12-03T10:00:00.000Z';
 
-if (process.argv.includes('--mutants')) runMutants(); else cases();
 
 function cases() {
 test('1 an-unread-field-is-null: the writer never puts 0, "" or "present" where nothing was read', async () => {
@@ -197,6 +196,21 @@ test('11 the-maps-step-writes-the-profile, with no grid plan too', async () => {
   assert.equal(r.status, 3, r.stdout + r.stderr);
   assert.equal(json(path.join(pewp, PROFILE)).phone, '(206) 555-0142');
 });
+test('12 a-read-profile-is-never-replaced-by-a-try-that-read-nothing: blocked, ambiguous and none are kept beside it; a later read replaces', async () => {
+  const { importProfile } = await script('local-profile.mjs');
+  const w = world(LINK, { a: A_PAGE }); await w.write(await w.go());
+  for (const state of ['blocked', 'ambiguous', 'none']) {
+    const kept = await w.write({ state, at: AT, candidates: [], reason: 'try ' + state });
+    assert.deepEqual([state, kept.state, kept.phone], [state, 'read', '(206) 555-0142']);
+    assert.equal(kept.blockedTries.at(-1).blocked.includes(state === 'none' ? 'none' : 'try ' + state), true, state + ': the try is recorded beside the reading');
+  }
+  const kept = json(path.join(w.pewp, PROFILE));
+  assert.equal(kept.blockedTries.length, 3);
+  const i = importProfile(kept);
+  assert.deepEqual([i.ok, i.phone], [true, '(206) 555-0142'], 'the kept reading is not reported BLOCKED because later tries failed');
+  const again = await w.write(await w.go());
+  assert.deepEqual([again.state, again.blockedTries], ['read', undefined], 'a later read replaces an earlier read');
+});
 }
 
 // ---------- watched-fail mutants (--mutants, CI): each patches a copy and must turn the named case red ----------
@@ -218,6 +232,7 @@ const MUTANTS = [
   [9, "a person's file is replaced", CTC, "profile = theirs ?", "profile = false ?"],
   [10, 'no stop after the wall', BP, "wall = 'the page was walled", "const walled = 'the page was walled"],
   [10, 'no pace', BP, "      await pace();\n", ""],
+  [12, 'a try that read nothing (none) replaces a read profile', CTC, "wj(profile, prof, (r) => unread(r) || (r.state", "wj(profile, prof, (r) => unread(r) || (false && r.state"],
   [11, 'the maps step captures no profile', 'collector/src/collect-maps.mjs', "mapsProfile: await captureOwnProfile(pewpDir)", "mapsProfile: null"],
 ];
 function runMutants() {
@@ -239,3 +254,6 @@ function runMutants() {
   console.log('mutants: ' + caught + '/' + list.length + ' red for the named case');
   process.exitCode = list.length && caught === list.length ? 0 : 1;
 }
+
+// dispatch last: the mutant list above must exist before runMutants reads it
+if (process.argv.includes('--mutants')) runMutants(); else cases();
