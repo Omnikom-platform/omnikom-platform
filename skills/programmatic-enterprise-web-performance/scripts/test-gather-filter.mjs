@@ -129,7 +129,7 @@ const MUTANTS = [
   [21, 'the adapter runs the maps grid for a national business', 'scripts/capture-collect.mjs', "if (noCity && fam.row === 'maps')", 'if (false)'],
   [21, 'the city directory read runs for a national business', 'scripts/capture-collect.mjs', "!(noCity && e === 'collect-directories.mjs')", 'true'],
   [9, 'a part read is a plain success', 'scripts/capture-collect.mjs', "if (why.length) console.log('PARTIAL: ", "if (false) console.log('PARTIAL: "],
-  [14, 'a blocked try replaces a good reading', 'collector/src/reading.mjs', 'if (!old || unread(old) || !unread(row))', 'if (true)'],
+  [14, 'a blocked try replaces a good reading', 'collector/src/reading.mjs', 'if (!old || unread(old) || !un(row))', 'if (true)'],
   [14, 'the kept reading counts as read now', 'scripts/capture-collect.mjs', 'tried?.triedAt >= started ?', 'false ?'],
   [14, 'a hand-read directory row is dropped', 'collector/src/reading.mjs', ', ...old.filter((o) => !rows.some((r) => r.directory === o.directory))', ''],
   [15, 'a walled trends read leaves no row', 'collector/src/collect.mjs', " ?? { service: svc, blocked: 'no region rows read (walled)' }", ''],
