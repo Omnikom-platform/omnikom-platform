@@ -11,8 +11,8 @@ Rewritten in place, under 60 lines; last 2026-12-05. Features: `docs/product/1-p
 - The beta (owner, 2026-12-04) is internal; clients do not sign in. Staff add a client. Its position (industry and type, site or
   none, profile or none, where it sells, its places) turns each of the 20 engine parts on or off. A part that is off shows as a pill,
   never as missing; a manager can switch it. One button queues the run. The run ends with the audit PDF and the page plan.
-- The beta's jobs: 1 the position in the engine (landed); 2 find and confirm the profile; 3 the page plan inside the run; 4 the tables
-  on staging (landed, NOT applied); 5 the writer and the job taker; 6 the dashboard screens; 7 one real client. 2, 3, 5, 6: no GO yet.
+- The beta's jobs: 1 the position in the engine (landed); 2 find and confirm the profile; 3 the page plan inside the run; 4 the tables (56 landed,
+  57 pushed, none applied); 5 the writer and the job taker; 6 the dashboard screens; 7 one real client; 8 search phrases and the rivals list by a Claude step; 9 a button that gathers only missing data; 10 import of held data. In work: 2, 3, 5, 6, 8.
 - After the beta: a clean port to production by the eleven clusters of 2026-11-20. The VTV order of 2026-11-30 (M352) stays with WEBSITES.
 - The method stays: one hand-over per job, the test first and seen red, the least code, one builder per job; the
   team's reviewer runs the intake and pushes, its head reports DONE, one landing by `omnikom land` on a tree that passed CI. WORKS = a test or
