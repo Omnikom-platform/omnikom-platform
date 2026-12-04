@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
-import { checker, main } from "./lib-test-kit.mjs";
+import { checker, main, testTmp } from "./lib-test-kit.mjs";
 
 const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -196,6 +196,29 @@ async function scenarios(dir) {
   check("real: a step whose every part a rule turns off carries that rule in its skipWhen (a mixed step does not)", PIPELINE.steps.every((s) => { const mine = PARTS.filter((p) => p.steps.includes(s.id)); return !mine.length || RULES_ALL.every((r) => !mine.every((p) => p.offWhen.includes(r)) || (Array.isArray(s.skipWhen) && s.skipWhen.includes(r))); }), PIPELINE.steps.map((s) => s.id).filter((id) => { const s = PIPELINE.steps.find((x) => x.id === id), mine = PARTS.filter((p) => p.steps.includes(id)); return mine.length && RULES_ALL.some((r) => mine.every((p) => p.offWhen.includes(r)) && !(Array.isArray(s.skipWhen) && s.skipWhen.includes(r))); }).join(" "));
   eq("real: the manager's OFF on the ai part turns off the five assistant steps", off(real(FIX.full, [sw("ai", "off", "no assistants for this client")]).steps), sorted(["ai-prompt", "ai-lock", "ai-ask", "ai-count", "ai-import"]));
   eq("real: the manager's ON on site-checks for a no-site business makes snapshot and checker BLOCKED naming position.site and leaves the other site steps OFF", [row(real(FIX.noSite, [sw("site-checks", "on", "live Monday")]).steps, "snapshot").mode, row(real(FIX.noSite, [sw("site-checks", "on", "live Monday")]).steps, "checker").reason, row(real(FIX.noSite, [sw("site-checks", "on", "live Monday")]).steps, "psi").mode], ["BLOCKED", "needs position.site: give the live url", "OFF"]);
+  // --- readPositionFiles(pewp): the one reader of position.json and switches.json (start.mjs, live-target.mjs and the profile read through it)
+  {
+    const D = testTmp("pewp-readpos-"), at = (n, o) => { fs.mkdirSync(D, { recursive: true }); fs.writeFileSync(path.join(D, n), typeof o === "string" ? o : JSON.stringify(o)); };
+    const E1 = path.join(D, "empty"); fs.mkdirSync(E1, { recursive: true });
+    eq("read: no files is no position and no switches", (({ position, switches }) => ({ position, switches }))(L.readPositionFiles(E1)), { position: null, switches: [] });
+    at("position.json", { position: { site: "none", reach: "local" }, answers: [] });
+    eq("read: the file position.mjs writes ({ position, answers }) gives its position", L.readPositionFiles(D).position, { site: "none", reach: "local" });
+    at("position.json", { site: "none", reach: "online" });
+    eq("read: a bare position object is read as it is", L.readPositionFiles(D).position, { site: "none", reach: "online" });
+    at("switches.json", [{ part: "ai", mode: "off", reason: "no assistants for this client", by_staff: "Test Staff", at: "2026-12-03T10:00:00Z" }]);
+    eq("read: switches.json is the raw list of rows", L.readPositionFiles(D).switches.map((s) => s.part), ["ai"]);
+    eq("read: it says which files it read", Object.keys(L.readPositionFiles(D).files), ["position", "switches"]);
+    at("position.json", "{ not json");
+    const bad1 = throws(() => L.readPositionFiles(D));
+    check("read: a position.json that is not JSON is refused by name (PositionError)", bad1 instanceof L.PositionError && /position\.json/.test(bad1.message), bad1 && bad1.message);
+    at("position.json", ["site"]);
+    const bad2 = throws(() => L.readPositionFiles(D));
+    check("read: a position.json that holds a list is refused by name", bad2 instanceof L.PositionError && /position\.json/.test(bad2.message), bad2 && bad2.message);
+    at("position.json", { site: "none" }); at("switches.json", { part: "ai" });
+    const bad3 = throws(() => L.readPositionFiles(D));
+    check("read: a switches.json that is not a list is refused by name", bad3 instanceof L.PositionError && /switches\.json/.test(bad3.message), bad3 && bad3.message);
+    fs.rmSync(D, { recursive: true, force: true, maxRetries: 5 });
+  }
   return results;
 }
 
@@ -222,6 +245,11 @@ const MUTANTS = [
   { name: "a reason of any length is accepted", patches: [{ file: "lib-position.mjs", from: "s.reason.length > 200", to: "s.reason.length > 2000" }], expect: [/^switches: a reason longer than 200/] },
   { name: "a two-character reason is accepted", patches: [{ file: "lib-position.mjs", from: "s.reason.trim().length < 3", to: "s.reason.trim().length < 1" }], expect: [/^switches: a reason shorter than 3/] },
   { name: "no position says given", patches: [{ file: "lib-position.mjs", from: "position: isObj(position) ? \"given\" : \"not given\"", to: "position: \"given\"" }], expect: [/^plan: no position says not given/] },
+  { name: "readPositionFiles does not unwrap { position, answers }", patches: [{ file: "lib-position.mjs", from: "isObj(p.j.position) ? p.j.position : p.j", to: "p.j" }], expect: [/^read: the file position\.mjs writes/] },
+  { name: "readPositionFiles ignores switches.json", patches: [{ file: "lib-position.mjs", from: "switches: s.f ? s.j : [],", to: "switches: []," }], expect: [/^read: switches\.json is the raw list/] },
+  { name: "readPositionFiles swallows an unreadable file", patches: [{ file: "lib-position.mjs", from: "catch (e) { throw new PositionError(name + \" in \" + pewp + \" cannot be read: \" + (e.code || e.message)); }", to: "catch (e) { return { f: null, j: undefined }; }" }], expect: [/^read: a position\.json that is not JSON/] },
+  { name: "readPositionFiles accepts a list as the position", patches: [{ file: "lib-position.mjs", from: "if (p.f && !isObj(p.j)) throw", to: "if (false) throw" }], expect: [/^read: a position\.json that holds a list/] },
+  { name: "readPositionFiles accepts an object as switches", patches: [{ file: "lib-position.mjs", from: "if (s.f && !Array.isArray(s.j)) throw", to: "if (false) throw" }], expect: [/^read: a switches\.json that is not a list/] },
 ];
 
 if (isMain(import.meta.url)) process.exit(await main({ label: "POSITION", scenarios, MUTANTS, scriptsDir, argv: A }));
