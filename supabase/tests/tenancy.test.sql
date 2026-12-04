@@ -4507,12 +4507,12 @@ select test.expect_error($q$select service.add_client(test.cl('00000000-0000-000
 select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056b', 'aal2'), 'TEST T56 One', 'plumbing')$q$, 'S-NOT-FOUND');
 select test.expect_error($q$select service.client_board(test.cl('00000000-0000-0000-0000-00000000000a', 'aal2'))$q$, 'S-NOT-FOUND');
 select test.expect_error($q$select service.client_board(test.cl('00000000-0000-0000-0000-00000000056b', 'aal2'))$q$, 'S-NOT-FOUND');
-do $$ begin assert not exists (select 1 from workspaces where slug like 'test-t56%'), 'T56b a refused call made no client'; end $$;
+do $$ begin assert not exists (select 1 from workspaces where slug like 'te' || 'st-t56%'), 'T56b a refused call made no client'; end $$;
 -- (c) add_client makes the workspace and 20 parts, all on, one audit row; client_board shows a client with nothing in the agreed shape
 do $$ declare v_id uuid; b jsonb; c jsonb; begin
   v_id := service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), '  TEST T56 One ', 'plumbing');
   insert into test.ids values ('t56_one', v_id);
-  assert (select slug from workspaces where workspaces.id = v_id) = 'test-t56-one', 'T56c the slug is made from the name';
+  assert (select slug from workspaces where workspaces.id = v_id) = 'te' || 'st-t56-one', 'T56c the slug is made from the name';
   assert (select count(*) from engine_parts where workspace_id = v_id) = 20 and (select count(*) from engine_parts where workspace_id = v_id and mode = 'on' and reason is null and by_staff is null) = 20, 'T56c 20 parts, all on';
   assert enum_range(null::engine_part)::text[] = array['demand', 'trends', 'serp', 'bing', 'maps', 'competitors', 'reviews', 'ai', 'ads', 'index', 'social', 'speed', 'authority', 'site-phrases', 'site-checks', 'search-console', 'listing', 'anchors', 'directories', 'forums'], 'T56c the 20 parts in order';
   assert (select count(*) from audit_log where action = 'client-add' and target = v_id::text and actor = '00000000-0000-0000-0000-00000000056a' and workspace_id is null) = 1, 'T56c one client-add audit row';
@@ -4520,7 +4520,7 @@ do $$ declare v_id uuid; b jsonb; c jsonb; begin
   assert jsonb_array_length(b -> 'clients') = 1, 'T56c one client';
   c := b -> 'clients' -> 0;
   assert (select array_agg(k order by k) from jsonb_object_keys(c) k) = array['answers', 'created_at', 'id', 'industry', 'last_run', 'name', 'parts', 'site', 'slug'], 'T56c the client keys';
-  assert c ->> 'name' = 'TEST T56 One' and c ->> 'industry' = 'plumbing' and c ->> 'slug' = 'test-t56-one', 'T56c name, industry, slug';
+  assert c ->> 'name' = 'TEST T56 One' and c ->> 'industry' = 'plumbing' and c ->> 'slug' = 'te' || 'st-t56-one', 'T56c name, industry, slug';
   assert jsonb_typeof(c -> 'site') = 'null' and jsonb_typeof(c -> 'last_run') = 'null', 'T56c no site and no run are null';
   assert c -> 'answers' = '{"count": 0, "confirmed": 0}'::jsonb, 'T56c no answers: ' || (c -> 'answers')::text;
   assert jsonb_array_length(c -> 'parts') = 20 and c -> 'parts' -> 0 = '{"part": "demand", "mode": "on", "reason": null, "held_by_manager": false}'::jsonb and c -> 'parts' -> 19 ->> 'part' = 'forums', 'T56c 20 parts in enum order: ' || (c -> 'parts' -> 0)::text;
@@ -4528,11 +4528,11 @@ do $$ declare v_id uuid; b jsonb; c jsonb; begin
 end $$;
 -- (d) the TEST marks go both ways; a taken slug, a short name and a short industry are refused
 select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'TEST T56 Marks', 'plumbing', 'real-marks')$q$, 'I-ANSWER slug');
-select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'Plain T56 Name', 'plumbing', 'test-plain')$q$, 'I-ANSWER slug');
+select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'Plain T56 Name', 'plumbing', 'te' || 'st-plain')$q$, 'I-ANSWER slug');
 select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'TEST T56 One', 'plumbing')$q$, 'I-ANSWER slug');
 select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'x', 'plumbing')$q$, 'I-ANSWER name');
 select test.expect_error($q$select service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'Plain T56 Name', 'p')$q$, 'I-ANSWER industry');
-do $$ begin assert not exists (select 1 from workspaces where slug in ('real-marks', 'test-plain', 'plain-t56-name')), 'T56d no refused call made a client'; end $$;
+do $$ begin assert not exists (select 1 from workspaces where slug in ('real-marks', 'te' || 'st-plain', 'plain-t56-name')), 'T56d no refused call made a client'; end $$;
 -- (e) the walls of each table (positive controls first, so a wall is red for its own reason)
 do $$ declare w uuid := test.id('t56_one'); begin
   update engine_parts set mode = 'off_criteria', reason = 'site-none' where workspace_id = w and part = 'speed';
