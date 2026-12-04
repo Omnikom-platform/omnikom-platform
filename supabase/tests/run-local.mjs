@@ -1088,6 +1088,15 @@ const MUTANTS = [
   ['alert55: the team count is of every business', "count(*) filter (where m.workspace_id = p_workspace and m.template = 'new-lead')", "count(*) filter (where m.template = 'new-lead')"],   // T55e, T55g
   ['alert55: an SMS named new-lead escapes the SMS cap', "(m.template is distinct from 'new-lead' or m.channel <> 'email'))", "m.template is distinct from 'new-lead')"],   // T55h
   ["alert55: a held team alert is not kept for the next day", "why := 'daily cap (team alerts)'", "why := 'team alerts'"],   // T55g
+  // ---- BETA-TABLES (migration 56): tests T56. Run only these: --only "beta56" ----
+  ["beta56: a select policy without is_staff", "create policy engine_parts_staff_read on public.engine_parts for select to authenticated using ((select private.is_staff()));", "create policy engine_parts_staff_read on public.engine_parts for select to authenticated using (true);"],
+  ["beta56: add_client without the staff check", "  me := service.use_claims(p_claims);\n  if not coalesce(exists (select 1 from public.staff s where s.user_id = me) and (select auth.jwt() ->> 'aal') = 'aal2', false) then raise exception 'S-NOT-FOUND: not found'; end if;\n  if not coalesce(private.is_staff(), false) then raise exception 'S-NOT-FOUND: not found'; end if;\n  v_name := btrim(coalesce(p_name, ''));", "  me := service.use_claims(p_claims);\n  v_name := btrim(coalesce(p_name, ''));"],
+  ["beta56: add_client inserting no parts", "  insert into public.engine_parts (workspace_id, part) select v_id, p from unnest(enum_range(null::public.engine_part)) p;", "  null;"],
+  ["beta56: remove_test_client without the test- check", "  if not (left(w.slug, 5) = 'test-' and left(w.name, 5) = 'TEST ') then raise exception 'I-ANSWER client: Only a TEST client is removed here.'; end if;", "  null;"],
+  ["beta56: place_ok dropped", "and private.place_ok(value) else item = ''", "and true else item = ''"],
+  ["beta56: two active runs a client", "create unique index audit_runs_one_active", "create index audit_runs_one_active"],
+  ["beta56: a document with both or neither of body and path", "  constraint audit_documents_one check (num_nonnulls(body, storage_path) = 1),\n", "  constraint audit_documents_one check (true),\n"],
+  ["beta56: found answers without evidence", "then coalesce(length(evidence) between 1 and 500, false) else evidence is null end", "then true else true end"],
 ];
 
 // 5-PORT mutants: [name, 'lib' = lib/cluster-port.mjs | 'harness' = this file, text to find, text to put instead]
