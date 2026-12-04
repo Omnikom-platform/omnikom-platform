@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { footerOutsideUS } from '../../scripts/research-lib.mjs';
-function wj(p, o) { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, JSON.stringify(o, null, 1)); }
+import { writeReading as wj } from './reading.mjs';
 
 // NATIONAL-MODE: what every capture of a national business says of its place (the client board reads these exact values).
 // A read that the exit or the page footer shows did not come from the United States is not marked national.
@@ -62,18 +62,20 @@ export function footerLocation(footer, requestedCity) {
 export function writeSerpCaptures(snapshot, pewpDir) {
   const dir = path.join(pewpDir, 'captures', 'serp');
   const written = [];
-  (snapshot.data.browser || []).filter(b => b.type === 'serp' && b.serp).forEach(b => {
+  (snapshot.data.browser || []).filter(b => b.type === 'serp').forEach(b => {
+    const serp = b.serp || {};   // a walled search still leaves its row: a lost row is invisible to the gate
     const requested = isNational(snapshot) ? 'United States' : requestedFor(snapshot, b.query, b.canonical);
-    const L = footerLocation(b.serp.footer, requested);
+    const L = footerLocation(serp.footer, requested);
     const id = (b.query || '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 48);
     const cap = {
       query: b.query, engine: 'google',
       capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(),
       browser: 'omnikom antidetect collector (US exit)', device: b.device || 'desktop',
       language: (snapshot.profile.locale || 'en-US').slice(0, 2),
-      location: { ...(isNational(snapshot) ? nationalLocation(snapshot, b.serp.footer) : { requested }), footer: b.serp.footer || '', method: 'uule=' + (b.canonical || '') + ' via US exit', honored: L.honored, servedFrom: L.servedFrom },
-      organic: b.serp.organic || [], localPack: [], paa: b.serp.paa || [],
-      aiOverview: b.serp.aiOverview || { present: false }, features: [], relatedSearches: b.serp.relatedSearches || [], robotCheck: false,
+      location: { ...(isNational(snapshot) ? nationalLocation(snapshot, serp.footer) : { requested }), footer: serp.footer || '', method: 'uule=' + (b.canonical || '') + ' via US exit', honored: L.honored, servedFrom: L.servedFrom },
+      organic: serp.organic || [], localPack: [], paa: serp.paa || [],
+      aiOverview: serp.aiOverview || { present: false }, features: [], relatedSearches: serp.relatedSearches || [], robotCheck: false,
+      ...(b.serp ? {} : { blocked: 'results page not read: ' + (b.result || 'no answer') }),
       notes: L.note,
     };
     const f = path.join(dir, id + '.google.json'); wj(f, cap); written.push(f);
@@ -115,6 +117,7 @@ export function writeTrendsCaptures(snapshot, pewpDir) {
       client: t.client || {},
     };
     if (t.metros != null) cap.metros = t.metros;
+    if (t.blocked) cap.blocked = t.blocked;
     const f = path.join(dir, id + '.json'); wj(f, withNational(snapshot, cap)); written.push(f);
   });
   return { dir, count: written.length, files: written };
@@ -178,8 +181,9 @@ export function writeMapsCaptures(snapshot, pewpDir) {
   const written = [];
   (snapshot.data.maps || []).forEach((m) => {
     const at = new Date(m.at || Date.parse(snapshot.at)).toISOString();
-    const cap = m.robotCheck
-      ? { id: m.id, query: m.query, city: m.city, robotCheck: true, capturedAt: at }
+    const why = m.blocked || (m.robotCheck ? 'robot check' : (m.pack || []).length ? null : 'no place read in the results list');   // an empty list is not "not in the pack"
+    const cap = why
+      ? { id: m.id, query: m.query, city: m.city, ...(m.robotCheck ? { robotCheck: true } : {}), blocked: why, title: m.title ?? null, extractError: m.extractError ?? null, capturedAt: at }
       : { id: m.id, query: m.query, city: m.city, location: m.location, method: 'maps-viewport',
           viewport: m.viewport, device: m.device, language: m.language || 'en', point: m.point,
           capturedAt: at, capturedIn: 'omnikom antidetect collector (US exit)',

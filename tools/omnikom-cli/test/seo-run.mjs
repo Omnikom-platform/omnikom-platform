@@ -967,6 +967,22 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       check('seo rulings R13: only one of the two captures is ruled, the other still WAITING: the dependency rule comes first, the line is "BLOCKED: waits for fx-capb (WAITING) | unblocks: fx-capb reaching RUN" (the ruled one is not named), never started', rd(r, 'fx-use').state === 'BLOCKED' && rd(r, 'fx-use').detail === 'BLOCKED: waits for fx-capb (WAITING) | unblocks: fx-capb reaching RUN' && starts(s13, 'fx-use') === 0, JSON.stringify(rd(r, 'fx-use')));
     }
 
+    // ================================================================ on demand: a step with onDemand runs only when --only (or --from) names it, and no run owes it [seo-run]
+    {
+      const s = site(M(S('base'), S('lazy', { onDemand: true, dependsOn: ['base'] })));
+      const seen = x => (x.json?.data ? x.json.data : { steps: [], finished: {} });
+      const listed = x => seen(x).steps.map(y => y.id).join();
+      let r = await run(s);
+      check('seo on demand: a full run never starts it, does not list it and is done without it', starts(s, 'lazy') === 0 && listed(r) === 'base' && seen(r).finished.done === true, `${starts(s, 'lazy')} ${listed(r)} ${JSON.stringify(seen(r).finished)}`);
+      r = await status(s);
+      check('seo on demand: status does not owe it', listed(r) === 'base' && seen(r).finished.done === true, `${listed(r)} ${JSON.stringify(seen(r).finished)}`);
+      r = await run(s, ['--only', 'lazy']);
+      check('seo on demand: --only naming it starts it', starts(s, 'lazy') === 1 && states(r).lazy === 'RUN', `${starts(s, 'lazy')} ${r.stdout}`);
+      await run(s);
+      const logged = JSON.parse(readFileSync(join(s.pewp, 'seo-run.json'), 'utf8')).steps.map(y => y.id).join();
+      check('seo on demand: a later full run does not start it again and keeps its record in the run log', starts(s, 'lazy') === 1 && logged === 'base,lazy', `${starts(s, 'lazy')} ${logged}`);
+    }
+
     // ================================================================ the work browser: the run opens it once, closes it only when it opened it [workbrowser]
     {
       const WK = (id, over = {}) => S(id, { args: ['--id', id, '--out', `{pewp}/${id}.json`, '--ms', '700'], needsBrowser: 'work', hits: `third-party:${id}`, ...over });   // two work steps hit two hosts, so only the work rule can keep them apart

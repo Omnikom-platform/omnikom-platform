@@ -58,8 +58,8 @@ export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200
    for (const q of group) {
     await pace();
     const r = await readPage({ url: q.mapsUrl, selector: 'div[role="feed"] a.hfpxzc, a[href*="/maps/place"]', egress: eg, device: 'desktop', profileId: 'maps-' + q.point.id, extract: 'basic', evaluate: mapsFeedExtract, evaluateArg: { max: perSearch }, waitSelector: 'div[role="feed"]', waitMs: 2500 });
-    const ex = r.extracted;
-    if (!ex || ex.robot) { maps.push({ id: q.id, query: q.query, city: q.city, egress: eg, robotCheck: true, at: Date.now() }); continue; }  // image-grid = recorded BLOCKED, never solved; next point continues (owner: no 24h stop)
+    const ex = r.extracted, page = { title: r.title || null, extractError: r.extractError || r.error || null };
+    if (!ex || ex.robot) { maps.push({ id: q.id, query: q.query, city: q.city, egress: eg, ...(ex ? { robotCheck: true, blocked: 'robot check' } : { blocked: 'page not read' }), ...page, at: Date.now() }); continue; }  // image-grid = recorded BLOCKED, never solved; next point continues (owner: no 24h stop)
     const seen = new Set();
     const places = [];
     for (const raw of (ex.cards || [])) {
@@ -71,7 +71,7 @@ export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200
       places.push(d);
     }
     const pack = places.slice(0, 20).map((d, i) => ({ position: i + 1, name: d.name, rating: d.rating ? +d.rating : null, reviews: d.reviewCount ? +String(d.reviewCount).replace(/,/g, '') : null, category: d.category || '', website: d.website || '', sponsored: false }));
-    maps.push({ id: q.id, query: q.query, city: q.city, location: q.location, viewport: ex.viewport, device: 'desktop', language: q.language || 'en', point: q.point, count: places.length, places, pack, note: ex.note || null, at: Date.now() });
+    maps.push({ id: q.id, query: q.query, city: q.city, location: q.location, viewport: ex.viewport, device: 'desktop', language: q.language || 'en', point: q.point, count: places.length, places, pack, note: ex.note || null, ...page, at: Date.now() });
    }
   }));
   return { maps };

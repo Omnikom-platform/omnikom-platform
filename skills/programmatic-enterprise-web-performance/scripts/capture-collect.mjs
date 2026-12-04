@@ -7,18 +7,37 @@
 //   node scripts/capture-collect.mjs <pewpDir> [tiers=A,B] [seedLimit=0] [mapsMax=200] [exits=us,us2,us3,us4,us5]
 //   node scripts/capture-collect.mjs <pewpDir> --maps-only [mapsMax] [exits]   (the local-grid step: just the Maps grid)
 //   node scripts/capture-collect.mjs <pewpDir> --directories-only              (the citations step: directories, curl-only)
+//   node scripts/capture-collect.mjs <pewpDir> --only <family> [--target <n>]   (the collect-<family> steps: ONE contract row of
+//       client-board-contract.json, sized from its floor; --target overrides the amount in the family's unit. The families and
+//       their lanes are collector/src/families.mjs; this form always runs the in-repo collector. A business with no city (national,
+//       whole states only): --only maps is BLOCKED and --only reviews reads no city directory, as the flag forms refuse.)
 //
 // Exit codes: 0 ok · 2 bad usage · 3 collector home/entry missing (pipeline marks BLOCKED) · else child's code.
+// With --only: 3 also when the family read nothing (blocked rows stay written), last line "BLOCKED: <what> | unblocks: <what>".
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { barePlace, isCityPlace, isLocalBusiness, knownPlaces } from './research-lib.mjs';
+import { FAMILIES } from '../collector/src/families.mjs';
+import { unread } from '../collector/src/reading.mjs';
 
 const a = process.argv.slice(2);
 const pewp = a[0];
 if (!pewp) { console.error('usage: capture-collect <pewpDir> [tiers] [seedLimit] [mapsMax] [exits]'); process.exit(2); }
-const tiers = a[1] || 'A,B', seedLimit = a[2] || '0', mapsMax = a[3] || '200', exits = a[4] || 'us,us2,us3,us4,us5';
+const ALL_EXITS = 'us,us2,us3,us4,us5';
+const tiers = a[1] || 'A,B', seedLimit = a[2] || '0', mapsMax = a[3] || '200', exits = a[4] || ALL_EXITS;
+const only = a[1] === '--only' ? a[2] || '' : null;
+const skill = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const timeoutMs = +(process.env.OMNIFRAME_COLLECT_TIMEOUT_MS || 1500000); // 25 min default; a full collect is minutes
+const usage = (m) => { console.error(m); process.exit(2); };
+if (only !== null) {
+  if (!Object.hasOwn(FAMILIES, only)) usage('not a collector family: ' + (only || '(none named)') + (only === 'ai' ? ' (own steps)' : '') + '; families: ' + Object.keys(FAMILIES).join(', '));
+  const rest = a.slice(3);
+  if (rest.length && !(rest.length === 2 && rest[0] === '--target' && /^[1-9]\d*$/.test(rest[1]))) usage('usage: capture-collect <pewpDir> --only <family> [--target <whole number above 0>]');
+  if (rest.length && FAMILIES[only].fixed) usage('collect ' + only + ': --target is not honoured here: it always asks ' + FAMILIES[only].fixed + '; run it without --target');
+  process.exit(runFamily(FAMILIES[only], rest.length ? +rest[1] : null));
+}
 
 const mapsOnly = a[1] === '--maps-only';   // the 'local'-station step: run just the grid after local-grid-plan
 const dirOnly = a[1] === '--directories-only';   // the 'local'-station citations step after approve-business (curl-only, no patchright)
@@ -30,14 +49,21 @@ if (biz) {
     process.exit(3);
   }
 }
-const HOME = process.env.OMNIFRAME_COLLECTOR_HOME || path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'collector');
+const HOME = process.env.OMNIFRAME_COLLECTOR_HOME || path.join(skill, 'collector');
 const entry = path.join(HOME, 'src', mapsOnly ? 'collect-maps.mjs' : dirOnly ? 'collect-directories.mjs' : 'collect-amrit.mjs');
 if (!fs.existsSync(entry)) { console.error('OmniFrame collector entry not found: ' + entry + ' (set OMNIFRAME_COLLECTOR_HOME)'); process.exit(3); }
 if (!dirOnly && !fs.existsSync(path.join(HOME, 'node_modules', 'patchright'))) { console.error('collector deps not installed at ' + HOME + ' (run: npm install there via the heavy lock)'); process.exit(3); }
 
-const timeoutMs = +(process.env.OMNIFRAME_COLLECT_TIMEOUT_MS || 1500000); // 25 min default; a full collect is minutes
 let childArgs;
 if (dirOnly) {
+  childArgs = directoryArgs(entry, biz);
+} else {
+  childArgs = mapsOnly ? [entry, path.resolve(pewp), a[2] || '200', a[3] || ALL_EXITS] : [entry, path.resolve(pewp), tiers, seedLimit, mapsMax, exits];
+}
+const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs });
+process.exit(typeof r.status === 'number' ? r.status : 1);
+
+function directoryArgs(entry, biz) {
   // resolve the directory list from the repo ruleset + the client's industry (single source of truth)
   if (!biz) { console.error('business.json not found under ' + pewp + ' (approved/ or root)'); process.exit(2); }
   const name = biz.name;
@@ -45,16 +71,89 @@ if (dirOnly) {
   const cities = knownPlaces(biz).filter(isCityPlace), first = barePlace(biz.locations?.[0]?.name).split(',')[0].trim().toLowerCase();
   const city = (cities.find(p => p.city.toLowerCase() === first) || cities[0]).label;
   const industry = String(biz.industry || '').toLowerCase();
-  const rulesFile = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'rules', 'citation-sources.json');
+  const rulesFile = path.join(skill, 'rules', 'citation-sources.json');
   const cs = JSON.parse(fs.readFileSync(rulesFile, 'utf8'));
   const subKey = Object.keys(cs).filter(k => k.startsWith('US:') && k !== 'US:aggregators')
     .find(k => { const s = k.slice(3); return industry.includes(s) || s.includes(industry); });
   const raw = [...(cs['US'] || []), ...(subKey ? cs[subKey] : [])];
   const domains = raw.map(d => String(d).split(' ')[0]);   // "google.com (Google Business Profile)" -> "google.com"
   if (!name) { console.error('business.json has no name; cannot read citations'); process.exit(2); }
-  childArgs = [entry, path.resolve(pewp), name, city, JSON.stringify(domains)];
-} else {
-  childArgs = mapsOnly ? [entry, path.resolve(pewp), a[2] || '200', a[3] || 'us,us2,us3,us4,us5'] : [entry, path.resolve(pewp), tiers, seedLimit, mapsMax, exits];
+  return [entry, path.resolve(pewp), name, city, JSON.stringify(domains)];
 }
-const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs });
-process.exit(typeof r.status === 'number' ? r.status : 1);
+
+// ---------------------------------------------------------------- --only: one contract family, to the contract's amount
+function readJson(f) { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } }
+// the approved business, else the draft one; null = neither file, or not JSON
+function businessOf(root) { return readJson(path.join(root, 'approved', 'business.json')) || readJson(path.join(root, 'business.json')); }
+// what the floors are sized from: the approved services, the service-area cities (else the planned grid's), the readable socials
+function sizingProfile(root) {
+  const biz = businessOf(root) || {};
+  let cities = [...new Set((biz.locations || []).flatMap((l) => l.serviceArea || []))];
+  if (!cities.length) cities = [...new Set((readJson(path.join(root, 'captures', 'local', 'grid', 'requests.json'))?.requests || []).map((q) => q.city))];
+  const social = (biz.existing?.socials || []).filter((u) => !/linkedin|facebook/i.test(u));   // collect.mjs skips both: no public data logged out
+  return { services: biz.vocabulary || [], cities, social };
+}
+// every capture file of the family -> its modification time, so only the rows of THIS run are judged
+function captureFiles(fam, root) {
+  const out = new Map();
+  for (const c of fam.captures) {
+    const p = path.join(root, c);
+    let names = [p];
+    if (!c.endsWith('.json')) { try { names = fs.readdirSync(p).filter((n) => n.endsWith('.json') && (!c.endsWith('/grid') || n.includes('__'))).map((n) => path.join(p, n)); } catch { names = []; } }
+    for (const f of names) { try { out.set(f, fs.statSync(f).mtimeMs); } catch { /* not written */ } }
+  }
+  return out;
+}
+function blockedLine(what, unblocks) { console.log('BLOCKED: ' + what.replace(/[\r\n|]+/g, ' ').slice(0, 220) + ' | unblocks: ' + unblocks); return 3; }
+function runFamily(fam, wanted) {
+  const home = path.join(skill, 'collector'), root = path.resolve(pewp), again = 'run collect-' + fam.row + ' again';
+  // NATIONAL-MODE, as the flag forms: a business with no city (national, whole states only) has no maps grid and no city directory read
+  const business = businessOf(root), noCity = !!business && !isLocalBusiness(business);
+  if (noCity && fam.row === 'maps') return blockedLine('national business or whole states only (no city in business.json): the maps grid does not apply', 'a real city in business.json locations, if the business has one');
+  const names = fam.entries.filter((e) => !(noCity && e === 'collect-directories.mjs'));
+  if (names.length < fam.entries.length) console.log('NOTE ' + fam.row + ': national business or whole states only (no city in business.json): the city directory read does not apply');
+  const entries = names.map((e) => path.join(home, 'src', e));
+  const missing = entries.find((e) => !fs.existsSync(e));
+  if (missing) return blockedLine(fam.row + ': collector entry not found: ' + missing, 'restore the in-repo collector, then ' + again);
+  if (fam.entries.some((e) => e !== 'collect-directories.mjs') && !fs.existsSync(path.join(home, 'node_modules', 'patchright'))) return blockedLine(fam.row + ': collector deps not installed at ' + home, 'npm install there through the heavy lock, then ' + again);
+  // what each collector entry cannot start without under {pewp} (any one file of a group); the entry itself would die on it with exit 1, which a run reads as a failure
+  const NEEDS = { 'collect-amrit.mjs': [['business.json'], ['research/capture-requests.json']], 'collect-maps.mjs': [['captures/local/grid/requests.json']], 'collect-directories.mjs': [['approved/business.json', 'business.json']] };
+  const gone = fam.entries.flatMap((e) => NEEDS[e]).filter((any) => !any.some((f) => readJson(path.join(root, f)))).map((any) => any.join(' or '));
+  if (gone.length) return blockedLine(fam.row + ': missing input (absent or not JSON) under ' + path.basename(root) + ': ' + [...new Set(gone)].join(', '), 'run the steps that write it, then ' + again);
+  const profile = sizingProfile(root);
+  const amount = wanted ?? fam.floor(profile);
+  const cap = { seedLimit: 0, mapsMax: 200, ...fam.target(amount) };
+  console.log('collect ' + fam.row + ': asking ' + (fam.fixed || (amount || 'all') + ' ' + fam.unit + (wanted ? ' (--target)' : ' (contract floor)')) + '; lanes ' + fam.lanes.join(', '));
+  if (fam.gap) console.log('NOTE ' + fam.row + ': ' + fam.gap);
+  if (fam.row === 'maps') {   // mapsGrid takes requests.json in file order, so a cap can leave planned cities unread: say which
+    const reqs = readJson(path.join(root, 'captures', 'local', 'grid', 'requests.json'))?.requests || [];
+    const all = new Set(reqs.map((q) => q.city)), read = new Set(reqs.slice(0, cap.mapsMax).map((q) => q.city));
+    if (read.size < all.size) console.log('NOTE maps: ' + cap.mapsMax + ' of ' + reqs.length + ' planned captures, in plan order, reach ' + read.size + ' of ' + all.size + ' planned cities');
+  }
+  const before = captureFiles(fam, root), started = Date.now();
+  let failed = 0, blockedChild = null;
+  for (const [i, entry] of entries.entries()) {
+    const name = names[i];
+    const args = name === 'collect-directories.mjs' ? directoryArgs(entry, business)
+      : name === 'collect-maps.mjs' ? [entry, root, String(cap.mapsMax), ALL_EXITS]
+      : [entry, root, 'A,B', String(cap.seedLimit), String(cap.mapsMax), ALL_EXITS];
+    const c = spawnSync(process.execPath, args, { cwd: home, stdio: 'inherit', timeout: timeoutMs, env: { ...process.env, OMNIFRAME_COLLECT_ONLY: fam.row } });
+    if (c.status === 3) blockedChild = name;
+    else if (c.status !== 0) failed = typeof c.status === 'number' ? c.status : 1;
+  }
+  let read = 0; const why = [];
+  for (const [f, at] of captureFiles(fam, root)) {
+    if (before.get(f) === at) continue;
+    const data = readJson(f);
+    for (const row of Array.isArray(data) ? data : [data]) {
+      const tried = row?.blockedTries?.at(-1);   // this run's try beside an earlier reading: not read now
+      const w = tried?.triedAt >= started ? tried.blocked : unread(row); if (w) why.push(w); else read++;
+    }
+  }
+  console.log('collect ' + fam.row + ': ' + read + ' read, ' + why.length + ' blocked');
+  if (failed) return failed;   // a crashed or timed-out collector is a failure, never dressed as a block
+  if (blockedChild) return blockedLine(fam.row + ': ' + blockedChild + ' stopped blocked (its reason is above); ' + read + ' rows read', 'fix the reason above, then ' + again);
+  if (!read) return blockedLine(fam.row + ': ' + (why.length ? 'no row read, ' + why.length + ' blocked: ' + [...new Set(why)].join('; ') : 'the collector wrote no row'), 'check the US exits and the log above, then ' + again);
+  if (why.length) console.log('PARTIAL: ' + fam.row + ': ' + read + ' read, ' + why.length + ' blocked or not read: ' + [...new Set(why)].join('; ').replace(/[\r\n|]+/g, ' ').slice(0, 220) + '; ' + again + ' to continue');
+  return 0;
+}

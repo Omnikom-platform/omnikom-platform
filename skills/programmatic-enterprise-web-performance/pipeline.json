@@ -644,6 +644,228 @@
    ]
   },
   {
+   "id": "collect-demand",
+   "station": "demand",
+   "module": "visibility",
+   "what": "one family: the demand phrases (autocomplete and the results pages' questions), sized from the contract floor",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "--only",
+    "demand"
+   ],
+   "inputs": [
+    "{pewp}/business.json",
+    "{pewp}/research/capture-requests.json"
+   ],
+   "outputs": [
+    "{pewp}/captures/autocomplete/"
+   ],
+   "dependsOn": [
+    "research-plan"
+   ],
+   "needsBrowser": "headless",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": true,
+   "hits": "third-party:google.com",
+   "pace": null,
+   "timeoutMinutes": 30,
+   "evidence": [
+    "{pewp}/captures/autocomplete/"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 30,
+   "onDemand": true,
+   "partialSettles": true
+  },
+  {
+   "id": "collect-serp",
+   "station": "demand",
+   "module": "visibility",
+   "what": "one family: Google results pages, every service in each city up to 20 a run",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "--only",
+    "serp"
+   ],
+   "inputs": [
+    "{pewp}/business.json",
+    "{pewp}/research/capture-requests.json"
+   ],
+   "outputs": [
+    "{pewp}/captures/serp/"
+   ],
+   "dependsOn": [
+    "research-plan"
+   ],
+   "needsBrowser": "headless",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": true,
+   "hits": "third-party:google.com",
+   "pace": null,
+   "timeoutMinutes": 30,
+   "evidence": [
+    "{pewp}/captures/serp/"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 30,
+   "onDemand": true,
+   "partialSettles": true
+  },
+  {
+   "id": "collect-trends",
+   "station": "demand",
+   "module": "visibility",
+   "what": "one family: Google Trends region rows for every approved service (the walled path reads through the US Edge)",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "--only",
+    "trends"
+   ],
+   "inputs": [
+    "{pewp}/business.json",
+    "{pewp}/research/capture-requests.json"
+   ],
+   "outputs": [
+    "{pewp}/captures/trends/"
+   ],
+   "dependsOn": [
+    "research-plan"
+   ],
+   "needsBrowser": "headless",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": true,
+   "hits": "third-party:google.com",
+   "pace": null,
+   "timeoutMinutes": 30,
+   "evidence": [
+    "{pewp}/captures/trends/"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 30,
+   "onDemand": true,
+   "partialSettles": true
+  },
+  {
+   "id": "collect-social",
+   "station": "demand",
+   "module": "visibility",
+   "what": "one family: the public social profiles linked from the site",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "--only",
+    "social"
+   ],
+   "inputs": [
+    "{pewp}/business.json",
+    "{pewp}/research/capture-requests.json"
+   ],
+   "outputs": [
+    "{pewp}/captures/social/"
+   ],
+   "dependsOn": [
+    "research-plan"
+   ],
+   "needsBrowser": "headless",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": true,
+   "hits": "third-party:social",
+   "pace": null,
+   "timeoutMinutes": 30,
+   "evidence": [
+    "{pewp}/captures/social/"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 30,
+   "onDemand": true,
+   "partialSettles": true
+  },
+  {
+   "id": "collect-ads",
+   "station": "demand",
+   "module": "visibility",
+   "what": "one family: Google Ads Transparency and Meta Ad Library for the client",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "--only",
+    "ads"
+   ],
+   "inputs": [
+    "{pewp}/business.json",
+    "{pewp}/research/capture-requests.json"
+   ],
+   "outputs": [
+    "{pewp}/captures/ads/"
+   ],
+   "dependsOn": [
+    "research-plan"
+   ],
+   "needsBrowser": "headless",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": true,
+   "hits": "third-party:ad-libraries",
+   "pace": null,
+   "timeoutMinutes": 30,
+   "evidence": [
+    "{pewp}/captures/ads/"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 30,
+   "onDemand": true,
+   "partialSettles": true
+  },
+  {
+   "id": "collect-index",
+   "station": "demand",
+   "module": "visibility",
+   "what": "one family: the sitemap and the Bing site: count, by request (no browser)",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "--only",
+    "index"
+   ],
+   "inputs": [
+    "{pewp}/business.json",
+    "{pewp}/research/capture-requests.json"
+   ],
+   "outputs": [
+    "{pewp}/captures/index/"
+   ],
+   "dependsOn": [
+    "research-plan"
+   ],
+   "needsBrowser": "headless",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "third-party:bing.com",
+   "pace": null,
+   "timeoutMinutes": 30,
+   "evidence": [
+    "{pewp}/captures/index/"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 30,
+   "onDemand": true,
+   "partialSettles": true
+  },
+  {
    "id": "index-import",
    "station": "search",
    "skipWhen": "site-none",
@@ -1094,6 +1316,42 @@
    ]
   },
   {
+   "id": "collect-maps",
+   "station": "local",
+   "module": "local",
+   "what": "one family: the Google Maps grid, each service at each city centre and a 3x3 grid on the main city",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "--only",
+    "maps"
+   ],
+   "inputs": [
+    "{pewp}/captures/local/grid/requests.json"
+   ],
+   "outputs": [
+    "{pewp}/captures/local/grid/"
+   ],
+   "dependsOn": [
+    "local-grid-plan"
+   ],
+   "needsBrowser": "headless",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": true,
+   "hits": "third-party:google.com",
+   "pace": null,
+   "timeoutMinutes": 30,
+   "evidence": [
+    "{pewp}/captures/local/grid/*__*.json"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 30,
+   "onDemand": true,
+   "partialSettles": true
+  },
+  {
    "id": "competitors",
    "station": "rivals",
    "module": "competitors",
@@ -1397,6 +1655,47 @@
    "kind": "time-sensitive",
    "maxAgeDays": 90,
    "brief": "The collector reads the citation directories only (--directories-only, curl, no browser) for the client, from the repo citation ruleset by industry."
+  },
+  {
+   "id": "collect-reviews",
+   "station": "local",
+   "module": "reputation",
+   "what": "one family: the client's ratings (Google, BBB, Yelp) and its directory listings",
+   "script": "scripts/capture-collect.mjs",
+   "args": [
+    "{pewp}",
+    "--only",
+    "reviews"
+   ],
+   "inputs": [
+    "{pewp}/business.json",
+    "{pewp}/research/capture-requests.json",
+    "{pewp}/approved/business.json"
+   ],
+   "outputs": [
+    "{pewp}/captures/reputation/",
+    "{pewp}/captures/local/citations.json"
+   ],
+   "dependsOn": [
+    "research-plan",
+    "approve-business"
+   ],
+   "needsBrowser": "headless",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": true,
+   "hits": "third-party:directories",
+   "pace": null,
+   "timeoutMinutes": 30,
+   "evidence": [
+    "{pewp}/captures/reputation/",
+    "{pewp}/captures/local/citations.json"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 90,
+   "onDemand": true,
+   "partialSettles": true
   },
   {
    "id": "local",

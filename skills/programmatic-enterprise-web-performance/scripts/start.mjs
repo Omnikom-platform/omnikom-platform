@@ -786,8 +786,11 @@ function writeRunFiles(code) {
 const finish = (code) => { writeRunFiles(code); process.exit(code); };
 
 // ---------------------------------------------------------------- main
-const SEQ = sequence();
+const ALL = sequence();
+const SEQ = ALL.filter((s) => !s.manifest?.onDemand || s.name === val("--stage")); // an onDemand step is part of a run only when --stage names it
 const byName = new Map(SEQ.map((s) => [s.name, s]));
+const asleep = [...idList(val("--adopt")), ...freshIds].filter((x) => !byName.has(x) && ALL.some((s) => s.name === x));   // --adopt and --fresh never reach a step outside this run
+if (asleep.length) die(`${asleep.join(", ")}: an on-demand step takes --adopt or --fresh only with --stage <its id>`);
 if (val("--stage") && !byName.has(val("--stage"))) die(`no stage "${val("--stage")}" in mode ${mode}. Stages: ${SEQ.map((s) => s.name).join(", ")}`);
 
 // ---------------------------------------------------------------- the owner saw the plan (G13): recorded per mode in state.json start.planAck
