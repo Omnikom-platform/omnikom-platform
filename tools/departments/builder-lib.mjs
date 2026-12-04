@@ -5,7 +5,7 @@
 // itself, so it is stopped by PID (the tree, creation time checked).
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, isAbsolute } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { ROOT, MODELS, parseCharters } from './lib.mjs';
@@ -34,6 +34,17 @@ export const sessionsDir = () => resolve(process.env.OMNIKOM_SESSIONS_DIR || joi
 export const claudeExe = () => {
   const p = resolve(process.env.OMNIKOM_CLAUDE_EXE || join(homedir(), '.local', 'bin', 'claude.exe'));
   if (!existsSync(p)) throw new BuilderError(`claude.exe not found at ${p} (set OMNIKOM_CLAUDE_EXE)`);
+  return p;
+};
+
+// proc.exe keeps a session window alive after the Claude session that started it ends (a Windows job object kills what is only detached).
+// Its path is the machine file's "procExe" (OMNIKOM_MACHINE_FILE, else ~/.claude/machine.local.json); missing is BLOCKED, never a plain start.
+export const BUILD_PROC = 'build proc.exe with C:\\Users\\DELL\\.claude\\tools\\proc\\build.cmd and put its absolute path in the machine file as "procExe"';
+export const procExe = () => {
+  const file = resolve(process.env.OMNIKOM_MACHINE_FILE || join(homedir(), '.claude', 'machine.local.json'));
+  let p = null;
+  try { p = JSON.parse(readFileSync(file, 'utf8')).procExe; } catch { p = null; }
+  if (typeof p !== 'string' || !isAbsolute(p) || !existsSync(p)) throw new BuilderError(`BLOCKED: proc.exe is not set up: ${file} needs "procExe" naming an existing file; ${BUILD_PROC}`);
   return p;
 };
 

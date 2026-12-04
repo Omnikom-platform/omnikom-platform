@@ -12,7 +12,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Usage, Blocked } from '../lib/errors.mjs';
 import { result } from '../lib/ctx.mjs';
-import { machinePath, machineFilePath } from '../lib/machine.mjs';
+import { machinePath, machineFilePath, procExe, BUILD_PROC } from '../lib/machine.mjs';
 
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const ports = env => { const [lo, hi] = (env.OMNIKOM_TUNNEL_PORTS || '1081-1085').split('-').map(Number); return { lo, hi, legacy: !env.OMNIKOM_TUNNEL_PORTS }; };
@@ -22,8 +22,6 @@ const saveState = (env, s) => { mkdirSync(dirname(stateFile(env)), { recursive: 
 const sp = (ctx, cmd, args, o = {}) => ctx.spawn(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 60000, ...o });
 const kill = (ctx, pid) => sp(ctx, 'taskkill', ['/PID', String(pid), '/T', '/F']);
 const keepName = port => `tunnel-${port}`;
-const BUILD_PROC = 'build proc.exe with C:\\Users\\DELL\\.claude\\tools\\proc\\build.cmd and put its absolute path in the machine file as "procExe"';
-const procExe = env => { try { return machinePath('procExe', 'file', env); } catch (e) { throw e instanceof Blocked ? new Blocked(e.message, `${e.unblock}; ${BUILD_PROC}`) : e; } };
 const listening = port => new Promise(ok => { const c = connect(port, '127.0.0.1'); c.setTimeout(1000); c.on('connect', () => { c.destroy(); ok(true); }); c.on('error', () => ok(false)); c.on('timeout', () => { c.destroy(); ok(false); }); });
 const sshArgs = (port, addr) => ['-N', '-D', `127.0.0.1:${port}`, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-i', join(homedir(), '.ssh', 'omnikom-us-vantage'), `vantage@${addr}`];
 

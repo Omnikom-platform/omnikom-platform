@@ -5,7 +5,7 @@
 // OMNIKOM_DEPT_TOOLS points at a copy of the tools (test/start-all.mutants.mjs runs one broken copy at a time).
 import { mkdtempSync, mkdirSync, cpSync, rmSync, writeFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
-import { join, resolve, dirname, relative, sep } from 'node:path';
+import { join, resolve, dirname, relative, sep, basename } from 'node:path';
 delete process.env.OMNIKOM_WORKSPACE;   // the workspace checks below set it themselves
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -21,6 +21,16 @@ const GUARD = existsSync(join(homedir(), '.claude', 'hooks', 'clean-launch-guard
 const gated = (name, fn) => { if (GUARD) return fn(); console.log(`SKIP ${name}: needs the clean-launch guard (~/.claude/hooks, not in the repo)`); };
 
 const tmp = mkdtempSync(join(tmpdir(), 'omnikom-sa-'));
+// A seeded fault (the old `cmd /c start`) ignores the fake spawn and really opens a window: cmd.exe /K "<this test's folder>\launch\<name>.cmd".
+// sweepWindows() ends every window of this test's folder and returns how many it found: the finally ends them, one check says there were none.
+const sweepWindows = () => {
+  if (process.platform !== 'win32') return 0;
+  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*${tmp.replace(/'/g, "''")}*' } | ForEach-Object { $_.ProcessId }`;
+  const r = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 });
+  const pids = String(r.stdout).split(/\r?\n/).map(x => Number(x.trim())).filter(Boolean);
+  for (const pid of pids) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 });
+  return pids.length;
+};
 const ROOT = join(tmp, 'repo'), DEPTS = join(ROOT, 'docs', 'departments'), SESSIONS = join(tmp, 'sessions'), LAUNCH = join(tmp, 'launch');
 cpSync(join(REPO, 'docs', 'departments'), DEPTS, { recursive: true });
 mkdirSync(join(ROOT, '.claude'), { recursive: true });
@@ -156,7 +166,27 @@ try {
     const last2 = lines2[lines2.length - 1] || '';
     check('run: a brief that was not delivered is BLOCKED on the last line, with what to type', res2.sent === false && /BLOCKED: the takeover brief was not delivered \(FAILED: no such session\)/.test(last2) && last2.includes(`Read ${sa.BRIEF}`), last2);
   });
+
+  // --- the head's window is a proc keep (the machine file's procExe, through deps.spawn), not `cmd /c start`
+  await gated('run: the head window is one proc keep named session-<name>: <procExe> keep session-<name> --window -- cmd.exe /k <launcher>; no cmd start', async () => {
+    clearSessions(); rmSync(LAUNCH, { recursive: true, force: true });
+    const fakeProc = join(tmp, 'proc-dummy.exe'), machine = join(tmp, 'machine.json');
+    writeFileSync(fakeProc, '', 'utf8'); writeFileSync(machine, JSON.stringify({ procExe: fakeProc }), 'utf8');
+    const prev = process.env.OMNIKOM_MACHINE_FILE;
+    process.env.OMNIKOM_MACHINE_FILE = machine;
+    const seen = [];
+    try {
+      let res = { name: 'none' }, herr = null;   // a seeded fault must end as a red check, not as a crash
+      try { res = await sa.startAll({}, { ...quiet, wait: async () => {}, send: () => ({ ok: true, detail: 'SENT' }),
+        spawn: (cmd, args, opts) => { seen.push({ cmd, args, opts }); if (cmd === fakeProc && args[0] === 'keep') putSession({ pid: process.pid, sessionId: 's-keep', name: basename(args[args.length - 1], '.cmd'), startedAt: Date.now() }); return { status: 0, stdout: 'kept x pid 1\n', stderr: '' }; } }); } catch (e) { herr = e; }
+      const file = join(LAUNCH, `${res.name}.cmd`);
+      check('run: the head window is one proc keep named session-<name>: <procExe> keep session-<name> --window -- cmd.exe /k <launcher>; no cmd start',
+        seen.length === 1 && seen[0].cmd === fakeProc && JSON.stringify(seen[0].args) === JSON.stringify(['keep', `session-${res.name}`, '--window', '--', 'cmd.exe', '/k', file]) && existsSync(file) && readFileSync(file, 'utf8').split('\r\n').includes(`title ${res.name}`), JSON.stringify(seen.map(x => [x.cmd, x.args])) + (herr ? ' | ' + herr.message : ''));
+      check('run: after the head start no window of this test is open (it went through the fake spawn, never cmd.exe)', sweepWindows() === 0);
+    } finally { if (prev === undefined) delete process.env.OMNIKOM_MACHINE_FILE; else process.env.OMNIKOM_MACHINE_FILE = prev; }
+  });
 } finally {
+  sweepWindows();
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(failed ? `FAILED: ${failed} of ${total}` : `OK: ${total} of ${total} checks passed`);

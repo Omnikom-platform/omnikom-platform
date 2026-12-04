@@ -11,6 +11,8 @@ const TOOLS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const A = 'start-all.mjs';
 // [name, file, exact text, replacement, the check that must go red]
 const MUTANTS = [
+  ['the head window keep is not named session-<name>', 'start-builder.mjs', "keep = `session-${name}` }, deps = {}", "keep = name }, deps = {}", 'the head window is one proc keep'],
+  ['the head window is opened by cmd start again', 'start-builder.mjs', "const r = spawn(proc, ['keep', keep, '--window', '--', 'cmd.exe', '/k', path], {", "const r = spawn('cmd.exe', ['/d', '/s', '/c', `start \"${name}\" \"${path}\"`], {", 'the head window is one proc keep'],
   ['a live head of operations is not a head', A, "if (n.startsWith(HOO_PREFIX)) return { role: 'head'", "if (false) return { role: 'head'", 'a live head of operations makes the dry run refuse'],
   ['a real start ignores the refusal', A, 'if (!opts.dryRun) throw new BuilderError(refusal);', '', 'a real start with a live head of operations is refused'],
   ['a department head is not a head', A, 'm = /^HEAD_([A-Za-z0-9-]+)_/.exec(n);', 'm = null;', 'a live department head is refused too'],

@@ -30,6 +30,13 @@ export function machinePath(key, kind, env = process.env) {
   return value;
 }
 
+// proc.exe (the keeper of processes that must outlive the Claude session that starts them: tunnels, session windows): the machine file's "procExe".
+// Missing or wrong is BLOCKED and names how to build it; there is never a fallback to a detached spawn, which dies with the session's Windows job object.
+export const BUILD_PROC = 'build proc.exe with C:\\Users\\DELL\\.claude\\tools\\proc\\build.cmd and put its absolute path in the machine file as "procExe"';
+export function procExe(env = process.env) {
+  try { return machinePath('procExe', 'file', env); } catch (e) { throw e instanceof Blocked ? new Blocked(e.message, `${e.unblock}; ${BUILD_PROC}`) : e; }
+}
+
 // The dry run of the reaper: it lists what it would end and ends nothing. Only this reaches the reaper from the CLI.
 // `run` is the tests' seam; its result is returned unchanged.
 export async function reapDry({ env = process.env, run } = {}) {

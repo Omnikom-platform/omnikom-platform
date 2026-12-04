@@ -7,11 +7,10 @@
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { spawn } from 'node:child_process';
-import { Usage } from '../lib/errors.mjs';
+import { Usage, Blocked } from '../lib/errors.mjs';
 import { result } from '../lib/ctx.mjs';
 import { isUuid } from '../lib/args.mjs';
-import { machinePath } from '../lib/machine.mjs';
+import { machinePath, procExe } from '../lib/machine.mjs';
 import { CLI_DIR } from '../lib/repo.mjs';
 
 export const KINDS = JSON.parse(readFileSync(join(CLI_DIR, 'sessions', 'kinds.json'), 'utf8'));
@@ -40,8 +39,15 @@ export function recordStart(env, entry) {
   appendFileSync(file, JSON.stringify(entry) + '\n');
 }
 
-// a window of its own, titled with the session's name (the convention of tools/departments/start-builder.mjs)
-const openWindow = (name, path) => spawn('cmd.exe', ['/d', '/s', '/c', `start "${name}" "${path}"`], { windowsVerbatimArguments: true, detached: true, stdio: 'ignore' }).unref();
+// a window of its own, kept by proc.exe (machine file key procExe) so it outlives the Claude session that ran this command: `proc keep session-<name> --window -- cmd.exe /k <launcher>`.
+// The launcher titles the window with the name (its `title` line). proc's exit 2 with "already kept" is a session of that name still running; any other failure is BLOCKED.
+const openWindow = (ctx, proc, name, launcher) => {
+  const r = ctx.spawn(proc, ['keep', `session-${name}`, '--window', '--', 'cmd.exe', '/k', launcher], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  if (r.status === 0) return;
+  const said = String(r.stderr || r.stdout || r.error || '').trim().split('\n')[0] || 'no answer';
+  if (r.status === 2 && /already kept/.test(said)) throw new Blocked(`already running ${name}`, `end it first: proc stop session-${name}`);
+  throw new Blocked(`proc keep did not open the window of ${name}: ${said}`, 'check proc.exe with: proc kept');
+};
 
 export async function sessionGroup(ctx) {
   const [, verb, kind, ...rest] = ctx.positionals;
@@ -81,9 +87,10 @@ export async function sessionGroup(ctx) {
   const launcher = join(ctx.env.OMNIKOM_LAUNCH_DIR || join(tmpdir(), 'omnikom-launchers'), `${name}.cmd`);
   // L3
   if (ctx.flags['dry-run']) return result(true, 'ok', { dryRun: true, name, launcher, text });
+  const proc = procExe(ctx.env);   // before anything is written: no proc.exe is BLOCKED with nothing left behind
   mkdirSync(dirname(launcher), { recursive: true });
   writeFileSync(launcher, text);
-  recordStart(ctx.env, { at: new Date(ctx.now() * 1000).toISOString(), kind, name, resumed: Boolean(resume) });
-  (ctx.open || openWindow)(name, launcher);
+  openWindow(ctx, proc, name, launcher);
+  recordStart(ctx.env, { at: new Date(ctx.now() * 1000).toISOString(), kind, name, resumed: Boolean(resume) });   // only a window that opened is a start
   return result(true, 'ok', { name, launcher });
 }

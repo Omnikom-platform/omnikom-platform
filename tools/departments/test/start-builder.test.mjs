@@ -5,7 +5,7 @@
 // OMNIKOM_DEPT_TOOLS points at a copy of the tools (test/start-builder.mutants.mjs runs one broken copy at a time).
 import { mkdtempSync, mkdirSync, cpSync, rmSync, readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, basename } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -26,6 +26,22 @@ const DEPTS = join(root, 'depts'), LAUNCH = join(root, 'launch'), SESSIONS = joi
 cpSync(join(REPO, 'docs', 'departments'), DEPTS, { recursive: true });
 writeFileSync(join(root, 'claude-dummy.exe'), '', 'utf8');
 const EXE = join(root, 'claude-dummy.exe');
+const FAKEPROC = join(root, 'proc-dummy.exe');   // what the machine file's procExe names here: an empty file, never run (the fake spawn answers for it)
+writeFileSync(FAKEPROC, '', 'utf8');
+const MACHINE = join(root, 'machine.json');
+writeFileSync(MACHINE, JSON.stringify({ procExe: FAKEPROC }), 'utf8');
+const NOPROC = join(root, 'machine-noproc.json');
+writeFileSync(NOPROC, '{}', 'utf8');
+// A seeded fault (the old `cmd /c start`) ignores the fake spawn and really opens a window: cmd.exe /K "<this test's folder>\launch\<name>.cmd".
+// sweepWindows() ends every window of this test's folder and returns how many it found: the finally ends them, one check says there were none.
+const sweepWindows = () => {
+  if (process.platform !== 'win32') return 0;
+  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*${root.replace(/'/g, "''")}*' } | ForEach-Object { $_.ProcessId }`;
+  const r = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 });
+  const pids = String(r.stdout).split(/\r?\n/).map(x => Number(x.trim())).filter(Boolean);
+  for (const pid of pids) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 });
+  return pids.length;
+};
 const WS = join(root, 'ws');   // the workspace whose departments\<dept>\builders\<slice> folders the builders' worktrees go to (work order 04)
 const wtOf = (dept, slice) => join(WS, 'departments', dept, 'builders', slice);
 Object.assign(process.env, { OMNIKOM_REPO_ROOT: REPO, OMNIKOM_DEPT_DIR: DEPTS, OMNIKOM_LAUNCH_DIR: LAUNCH, OMNIKOM_SESSIONS_DIR: SESSIONS, OMNIKOM_CLAUDE_EXE: EXE, OMNIKOM_WORKSPACE: WS });
@@ -142,6 +158,40 @@ try {
     err = null;
     try { await start.startBuilder({ dept: 'platform-build', slice: 'dry', dryRun: true }, { open: () => { throw new Error('must not open'); } }); } catch (e) { err = e; }
     check(N.dry, err === null && !existsSync(join(LAUNCH, 'BUILDER_platform-build_dry.cmd')), err && err.message);
+    // the window is a proc keep (the keeper outlives the Claude session that ran this), not `cmd /c start`: the machine file's procExe, through deps.spawn
+    const seen = [];
+    const spawnOf = (answer) => (cmd, args, opts) => {
+      seen.push({ cmd, args, opts });
+      if (answer.status === 0 && cmd === FAKEPROC && args[0] === 'keep') { const name = basename(args[args.length - 1], '.cmd'); putSession({ pid: process.pid, name, cwd: REPO, startedAt: Date.now(), procStart: filetime(Date.now()), status: 'idle' }); }
+      return answer;
+    };
+    const KEPT = { status: 0, stdout: 'kept builder pid 1\n', stderr: '' };
+    const prevMachine = process.env.OMNIKOM_MACHINE_FILE;
+    process.env.OMNIKOM_MACHINE_FILE = MACHINE;
+    try {
+      clearSessions(); seen.length = 0;
+      let kres = {}; err = null;   // a seeded fault must end as a red check, not as a crash: the error is kept and named in the check
+      try { kres = await start.startBuilder({ dept: 'platform-build', slice: 'step-8' }, { spawn: spawnOf(KEPT), wait: async () => {}, worktree: fakeWt }); } catch (e) { err = e; }
+      const kfile = join(LAUNCH, 'BUILDER_platform-build_step-8.cmd');
+      check('start: the window is one proc keep: <procExe> keep builder-<dept>-<slice> --window -- cmd.exe /k <launcher>, and nothing else is spawned (no cmd start)',
+        seen.length === 1 && seen[0].cmd === FAKEPROC && JSON.stringify(seen[0].args) === JSON.stringify(['keep', 'builder-platform-build-step-8', '--window', '--', 'cmd.exe', '/k', kfile]) && kres.name === 'BUILDER_platform-build_step-8', JSON.stringify(seen.map(x => [x.cmd, x.args])) + (err ? ' | ' + err.message : ''));
+      check('start: the launcher kept titles the window with the builder name (its title line), CRLF', existsSync(kfile) && readFileSync(kfile, 'utf8').split('\r\n').includes('title BUILDER_platform-build_step-8'), existsSync(kfile) ? readFileSync(kfile, 'utf8').slice(0, 300) : 'no launcher');
+      clearSessions(); seen.length = 0; err = null;
+      try { await start.startBuilder({ dept: 'platform-build', slice: 'step-9' }, { spawn: spawnOf({ status: 2, stdout: '', stderr: 'refused: builder-platform-build-step-9 is already kept' }), wait: async () => {}, worktree: fakeWt }); } catch (e) { err = e; }
+      check('start: proc keep exit 2 (already kept) is reported as already running <name>, and the launcher is removed', err && /already running BUILDER_platform-build_step-9/.test(err.message) && !existsSync(join(LAUNCH, 'BUILDER_platform-build_step-9.cmd')), err && err.message);
+      clearSessions(); err = null;
+      try { await start.startBuilder({ dept: 'platform-build', slice: 'step-11' }, { spawn: spawnOf({ status: 1, stdout: '', stderr: 'boom from proc' }), wait: async () => {}, worktree: fakeWt }); } catch (e) { err = e; }
+      check('start: any other failure of proc keep is BLOCKED with proc\'s own line (not already running), and the launcher is removed', err && /^BLOCKED: .*boom from proc/.test(err.message) && !/already running/.test(err.message) && !existsSync(join(LAUNCH, 'BUILDER_platform-build_step-11.cmd')), err && err.message);
+      const GONE = join(root, 'machine-gone.json');
+      writeFileSync(GONE, JSON.stringify({ procExe: join(root, 'no-such-proc.exe') }), 'utf8');
+      process.env.OMNIKOM_MACHINE_FILE = GONE; seen.length = 0; err = null;
+      try { await start.startBuilder({ dept: 'platform-build', slice: 'step-12' }, { spawn: spawnOf(KEPT), wait: async () => {}, worktree: fakeWt }); } catch (e) { err = e; }
+      check('start: a procExe naming a file that does not exist is BLOCKED (build.cmd named); nothing spawned', err && /^BLOCKED:/.test(err.message) && /build\.cmd/.test(err.message) && seen.length === 0, err ? err.message : 'no error');
+      process.env.OMNIKOM_MACHINE_FILE = NOPROC; seen.length = 0; err = null;
+      try { await start.startBuilder({ dept: 'platform-build', slice: 'step-10' }, { spawn: spawnOf(KEPT), wait: async () => {}, worktree: fakeWt }); } catch (e) { err = e; }
+      check('start: no procExe in the machine file is BLOCKED naming procExe and proc\'s build.cmd; nothing spawned and no launcher written', err && /^BLOCKED:/.test(err.message) && /procExe/.test(err.message) && /build\.cmd/.test(err.message) && seen.length === 0 && !existsSync(join(LAUNCH, 'BUILDER_platform-build_step-10.cmd')), err && err.message);
+      check('start: after the starts above no window of this test is open (every start went through the fake spawn; a seeded fault must never open a real window)', sweepWindows() === 0);
+    } finally { if (prevMachine === undefined) delete process.env.OMNIKOM_MACHINE_FILE; else process.env.OMNIKOM_MACHINE_FILE = prevMachine; }
   } else for (const k of ['ret', 'file', 'twin', 'dry']) gate(false, NEED_GUARD, N[k]);
   if (gate(GUARD && WIN, WIN ? NEED_GUARD : NEED_WIN, N.never)) {   // the cleanup after a timeout lists processes through processes.ps1
     err = null;
@@ -202,6 +252,7 @@ try {
   try { await stop.stopBuilder({ pid: -3 }, f.deps); } catch (e) { err = e; }
   check('stop: a non-positive pid is refused', err && /positive whole number/.test(err.message), err && err.message);
 } finally {
+  sweepWindows();
   rmSync(root, { recursive: true, force: true });
 }
 if (skipped) console.log(`SKIPPED: ${skipped} (not counted below; need Windows or the clean-launch guard)`);

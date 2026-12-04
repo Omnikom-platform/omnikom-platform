@@ -1,7 +1,7 @@
 // Tests for `omnikom session start head|lane` and `omnikom helper run <job-id>` (P3.2 B3): commands/session.mjs (the CRLF launcher of a head or a lane,
 // its window, the start registry, the name forms) and commands/helper.mjs (one headless `claude -p` for one job row, waited for, its markers cleared).
 //   node tools/omnikom-cli/test/session.mjs [--bail] [--time]      exit 0 = every check passed, 1 = a check failed; lines start with "ok  " or "FAIL "
-// No database, no network, no window, no claude: every case hands the CLI a fake `open` and a fake `run` (deps), so no case and no seeded fault can open a window or
+// No database, no network, no window, no claude: every case hands the CLI a fake `spawn` (the proc keep) and a fake `run` (deps), so no case and no seeded fault can open a window or
 // start a process. claudeExe is an empty file in the temp root, and every machine file, launch folder and start file is this test's own (OMNIKOM_MACHINE_FILE,
 // OMNIKOM_LAUNCH_DIR, OMNIKOM_STARTS_FILE), all in one temp folder removed in a finally. The code under test is reached only through `cli` (and one import
 // for the name patterns), so test/mutate.mjs can run this file against a broken COPY of the CLI.
@@ -9,12 +9,23 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync, existsSync, readFileSync
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export async function sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   void REPO_ROOT; void lib;
   const root = mkdtempSync(join(tmpdir(), 'omnikom-session-'));
+  // a seeded fault (the old `cmd /c start`) ignores the fake spawn and really opens a window: cmd.exe /K "<this test's folder>\launch...\<name>.cmd".
+  // sweep() ends every such window (and what it started) and returns how many it found: the finally ends them, S17 says there were none
+  const sweep = () => {
+    if (process.platform !== 'win32') return 0;
+    const ps = `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*${root.replace(/'/g, "''")}*' } | ForEach-Object { $_.ProcessId }`;
+    const r = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 });
+    const pids = String(r.stdout).split(/\r?\n/).map(x => Number(x.trim())).filter(Boolean);
+    for (const pid of pids) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 });
+    return pids.length;
+  };
   try {
     // local 09:05 on 2026-11-12, in seconds (the CLI's clock is deps.now)
     const NOW = Math.floor(new Date(2026, 10, 12, 9, 5).getTime() / 1000);
@@ -23,7 +34,9 @@ export async function sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     mkdirSync(ws);
     writeFileSync(brief, '{}');
     const machine = join(root, 'machine.json');
-    writeFileSync(machine, JSON.stringify({ claudeExe: exe, workspaceDir: ws }));
+    const fakeProc = join(root, 'proc.exe');   // the file the machine file's procExe names; never run: the fake spawn answers for it
+    writeFileSync(fakeProc, '');
+    writeFileSync(machine, JSON.stringify({ claudeExe: exe, workspaceDir: ws, procExe: fakeProc }));
     const machineOf = (name, obj) => { const f = join(root, `${name}.json`); writeFileSync(f, JSON.stringify(obj)); return f; };
 
     // the launch folder is never made by the test: the code makes it (S5 is the one case that reaches it; every other case has its own, so one case's fault cannot show in another)
@@ -31,16 +44,22 @@ export async function sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     const startsOf = id => join(root, `${id}.jsonl`);
     const E = id => ({ OMNIKOM_MACHINE_FILE: machine, OMNIKOM_LAUNCH_DIR: launchOf(id), OMNIKOM_STARTS_FILE: startsOf(id) });
 
-    // one run of the CLI with a fake open (name, launcher) and a fake run (cmd, args, opts) that answers `answer`
-    const go = async (id, argv, { env = {}, answer = { status: 0, stdout: '' } } = {}) => {
-      const opened = [], ran = [];
-      const deps = { now: () => NOW, open: (name, launcher) => { opened.push([name, launcher]); }, run: async (cmd, args, opts) => { ran.push({ cmd, args, opts }); return answer; } };
+    // one run of the CLI with a fake spawn (cmd, args, opts) that answers `keep` to a proc keep and a fake run (cmd, args, opts) that answers `answer`;
+    // spawned = every spawn call, opened = [session name, launcher] of every proc keep (so a window is never opened, a process never started)
+    const KEPT = { status: 0, stdout: 'kept session pid 4242\n', stderr: '' };
+    const go = async (id, argv, { env = {}, answer = { status: 0, stdout: '' }, keep = KEPT } = {}) => {
+      const opened = [], ran = [], spawned = [];
+      const deps = {
+        now: () => NOW,
+        spawn: (cmd, args, opts) => { spawned.push({ cmd, args, opts }); if (cmd === fakeProc && args[0] === 'keep') opened.push([args[1].replace(/^session-/, ''), args[args.length - 1]]); return keep; },
+        run: async (cmd, args, opts) => { ran.push({ cmd, args, opts }); return answer; },
+      };
       const r = await cli(argv, { ...E(id), ...env }, deps);
-      return { r, opened, ran, id };
+      return { r, opened, ran, spawned, id };
     };
     const shown = ({ r }) => ({ exit: r.exit, code: r.json && r.json.code, error: r.json && r.json.error, data: r.json && r.json.data, target: r.json && r.json.target });
     // nothing opened, nothing run, nothing written
-    const idle = ({ opened, ran, id }) => opened.length === 0 && ran.length === 0 && !existsSync(launchOf(id)) && !existsSync(startsOf(id));
+    const idle = ({ opened, ran, spawned, id }) => opened.length === 0 && ran.length === 0 && spawned.length === 0 && !existsSync(launchOf(id)) && !existsSync(startsOf(id));
     const nothingStarted = ({ ran, id }) => ran.length === 0 && !existsSync(startsOf(id));
     const diffAt = (a, b) => {
       const x = String(a).split('\r\n'), y = String(b).split('\r\n');
@@ -145,6 +164,44 @@ export async function sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
         ['opened once with the name and the path', same(g.opened, [[HEAD_NAME, file]])], ['run not called', g.ran.length === 0], [`start file (${JSON.stringify(starts)})`, starts === line]]);
     });
 
+    // the window is a proc keep (the keeper outlives the Claude session that ran the command), not `cmd /c start`
+    const keepArgs = (name, file) => ['keep', `session-${name}`, '--window', '--', 'cmd.exe', '/k', file];
+    await sc('S13 start head: one spawn, proc.exe keep session-<name> --window -- cmd.exe /k <launcher>, and the launcher titles the window with the name (K1)', async () => {
+      const g = await go('S13', ['session', 'start', 'head']);
+      const file = join(launchOf('S13'), `${HEAD_NAME}.cmd`);
+      const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+      const c = g.spawned[0];
+      return parts([['exit 0', g.r.exit === 0], ['one spawn', g.spawned.length === 1], ['cmd is the machine file procExe', c && c.cmd === fakeProc],
+        [`args (${JSON.stringify(c && c.args)})`, c && same(c.args, keepArgs(HEAD_NAME, file))], ['the launcher has the title line of the name', text.split('\r\n').includes(`title ${HEAD_NAME}`)],
+        ['no cmd.exe start', g.spawned.every(x => x.cmd !== 'cmd.exe')], ['the json line is name and launcher only', same(g.r.json && g.r.json.data, { name: HEAD_NAME, launcher: file })]]);
+    });
+
+    await sc('S14 start lane: the keep is named session-<lane name>; a second keep of the same name is refused and says already running (exit 2 of proc keep) with no start line (K2)', async () => {
+      const a = await go('S14', ['session', 'start', 'lane', '--area', 'seo-and-audits']);
+      const file = join(launchOf('S14'), `${LANE_NAME}.cmd`);
+      const b = await go('S14b', ['session', 'start', 'lane', '--area', 'seo-and-audits'], { keep: { status: 2, stdout: '', stderr: `refused: session-${LANE_NAME} is already kept` } });
+      const shownB = JSON.stringify(b.r.json);
+      return parts([['lane: exit 0', a.r.exit === 0], ['lane: keep args', a.spawned[0] && same(a.spawned[0].args, keepArgs(LANE_NAME, file))],
+        ['refused: exit 3 (BLOCKED)', b.r.exit === 3], [`refused: says already running <name> (${shownB})`, shownB.includes(`already running ${LANE_NAME}`)],
+        ['refused: no start line', !existsSync(startsOf('S14b'))]]);
+    });
+
+    await sc('S15 start: no procExe in the machine file is BLOCKED (exit 3) naming procExe and proc\'s build.cmd; nothing spawned, written or recorded, and no cmd.exe start; a dry run does not need it (K3)', async () => {
+      const noProc = machineOf('noproc', { claudeExe: exe, workspaceDir: ws });
+      const g = await go('S15', ['session', 'start', 'head'], { env: { OMNIKOM_MACHINE_FILE: noProc } });
+      const j = JSON.stringify(g.r.json);
+      const d = await go('S15d', ['session', 'start', 'head', '--dry-run'], { env: { OMNIKOM_MACHINE_FILE: noProc } });
+      return parts([['exit 3', g.r.exit === 3], [`names procExe (${j})`, j.includes('procExe')], ['names proc\'s build.cmd', /tools\\+proc\\+build\.cmd/.test(j)], ['nothing spawned, written or recorded', idle(g)],
+        ['dry run: exit 0', d.r.exit === 0]]);
+    });
+
+    await sc('S16 start: any other failure of proc keep is BLOCKED (exit 3) with proc\'s own line, and no start line (K4)', async () => {
+      const g = await go('S16', ['session', 'start', 'head'], { keep: { status: 1, stdout: '', stderr: 'boom from proc' } });
+      const j = JSON.stringify(g.r.json);
+      return parts([['exit 3', g.r.exit === 3], [`says what proc said (${j})`, j.includes('boom from proc')], ['not reported as already running', !j.includes('already running')],
+        ['no start line', !existsSync(startsOf('S16'))]]);
+    });
+
     await sc('S6 helper run --dry-run: the name, exe, cwd, args and time limit, nothing run or written (T1; H2, H3)', async () => {
       const g = await go('S6', [...HRUN, '--dry-run']);
       const d = g.r.json && g.r.json.data;
@@ -228,7 +285,12 @@ export async function sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       return parts([['exit 0', a.r.exit === 0], [`data.args (${d ? JSON.stringify(d.args.slice(-1)) : 'no data'})`, d && same(d.args, want)], ['missing file: exit 2', b.r.exit === 2],
         ['missing file: its text', b.r.json && b.r.json.error === "--brief takes an existing file: the job's brief"], ['run never called', a.ran.length === 0 && b.ran.length === 0]]);
     });
+    await sc('S17 after the starts above, no window of this test is open: every start went through the fake spawn, none through cmd.exe (a seeded fault must never open a real window)', async () => {
+      const left = sweep();
+      return [left === 0, { windowsFound: left }];
+    });
   } finally {
+    sweep();
     rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
   }
 }

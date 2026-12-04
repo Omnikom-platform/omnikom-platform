@@ -1,4 +1,4 @@
-// Starts one builder session for a department head: a clean launcher .cmd in a temp folder, its own window, then waits until the
+// Starts one builder session for a department head: a clean launcher .cmd in a temp folder, its own window kept by proc.exe (proc keep builder-<dept>-<slice>; no procExe in the machine file is BLOCKED), then waits until the
 // session is registered and prints one JSON line {name, pid, model, cwd, launcher}. The head sends the task with SendMessage.
 //   node tools/departments/start-builder.mjs --dept <slug> --slice <name> [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max]
 //        [--cwd <dir>] [--dry-run]
@@ -7,16 +7,24 @@
 // Exit 0 = started (or dry run), 1 = refused or not listed in 90 s, 2 = usage.
 import { mkdirSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BuilderError, plan, launcherText, launcherProblems, launchDir, claudeExe, readSessions, listProcesses, treeOf, killProcs, pidAlive, ensureWorktree, BUILDER_BASE } from './builder-lib.mjs';
+import { BuilderError, procExe, plan, launcherText, launcherProblems, launchDir, claudeExe, readSessions, listProcesses, treeOf, killProcs, pidAlive, ensureWorktree, BUILDER_BASE } from './builder-lib.mjs';
 
 export const WAIT_MS = 90000;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-const defaultOpen = (name, path) => spawn('cmd.exe', ['/d', '/s', '/c', `start "${name}" "${path}"`], { windowsVerbatimArguments: true, detached: true, stdio: 'ignore' }).unref();
+/** The window is kept by proc.exe so it outlives the Claude session that ran this: `proc keep <keep> --window -- cmd.exe /k <launcher>` (the launcher's title line names the window).
+ *  proc's exit 2 with "already kept" is a session of that keep name still running; any other failure is BLOCKED. Returns a function (name, path) that opens one window. */
+const keepOpener = (keep, spawn, proc) => (name, path) => {
+  const r = spawn(proc, ['keep', keep, '--window', '--', 'cmd.exe', '/k', path], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  if (r.status === 0) return;
+  const said = String(r.stderr || r.stdout || r.error || '').trim().split('\n')[0] || 'no answer';
+  if (r.status === 2 && /already kept/.test(said)) throw new BuilderError(`already running ${name} (proc keep ${keep} refused it); stop it first: proc stop ${keep}`);
+  throw new BuilderError(`BLOCKED: proc keep ${keep} did not open the window of ${name}: ${said}`);
+};
 
-/** deps: { open(name, path), wait(ms), now(), waitMs, worktree(dir) } so tests start nothing and make no worktree. */
+/** deps: { open(name, path), spawn(cmd, args, opts), wait(ms), now(), waitMs, worktree(dir) } so tests start nothing and make no worktree; without deps.open the window is opened by proc keep through deps.spawn. */
 export async function startBuilder(opts, deps = {}) {
   const p = plan(opts);
   const exe = claudeExe();
@@ -26,19 +34,20 @@ export async function startBuilder(opts, deps = {}) {
   if (problems.length) throw new BuilderError(`the launcher is not clean: ${problems.join('; ')}`);
   if (opts.dryRun) return { dryRun: true, name: p.name, model: p.modelId, effort: p.effort, cwd: p.cwd, worktree: p.worktree, launcher: path, text };
   if (p.worktree) (deps.worktree || ensureWorktree)(p.cwd);
-  const s = await launchSession({ name: p.name, path, text, twinHint: ' or pick another slice name' }, deps);
+  const s = await launchSession({ name: p.name, path, text, twinHint: ' or pick another slice name', keep: `builder-${p.dept}-${p.slice}` }, deps);
   return { name: p.name, pid: s.pid, model: p.modelId, cwd: p.cwd, launcher: path };
 }
 
 /** Writes the launcher, opens it, waits until a session with that name registers; returns its registry entry. Shared with start-all.mjs.
- *  deps: { open(name, path), wait(ms), now(), waitMs }. */
-export async function launchSession({ name, path, text, twinHint = '' }, deps = {}) {
+ *  keep: the proc keep name of the window (default session-<name>). deps: { open(name, path), spawn(cmd, args, opts), wait(ms), now(), waitMs }. */
+export async function launchSession({ name, path, text, twinHint = '', keep = `session-${name}` }, deps = {}) {
   const twin = readSessions().find(s => s.name === name && pidAlive(s.pid));
   if (twin) throw new BuilderError(`a session named ${name} is already running (pid ${twin.pid}); stop it with stop-builder.mjs --pid ${twin.pid}${twinHint}`);
+  const open = deps.open || keepOpener(keep, deps.spawn || spawnSync, procExe());   // no proc.exe is BLOCKED before anything is written
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text, 'utf8');
   const t0 = (deps.now || Date.now)();
-  (deps.open || defaultOpen)(name, path);
+  try { open(name, path); } catch (e) { rmSync(path, { force: true }); throw e; }
   const waitMs = deps.waitMs ?? WAIT_MS;
   const wait = deps.wait || sleep;
   for (let waited = 0; waited <= waitMs; waited += 1000) {
