@@ -1,38 +1,39 @@
 # Where things stand
 
-**NOW (2026-11-30, owner M352): VTV only, one job and one helper at a time (WEBSITES_hive); all else below is PARKED till VTV is live.**
-Rewritten in place, under 60 lines; last 2026-11-26. Features: `docs/product/1-product.md`. Method: `docs/departments/README.md`. Back in: `resume\RESUME.md`.
+**NOW (owner, 2026-12-04): the internal beta first, on staging, with real clients; then a clean port to production. The internal clients dashboard is the core.**
+Rewritten in place, under 60 lines; last 2026-12-05. Features: `docs/product/1-product.md`. Method: `docs/departments/README.md`. Back in: `resume\RESUME.md`.
 
 ## Now
 - Product: 82 of 98 rows WORK, 16 PARTLY, 0 MISSING (checked by CI). CRM 26, 0, 0 of 26; dashboard 20, 3, 0 of 23;
   backend 15, 3, 0 of 18; factory 10, 0, 0 of 10; hardening 11, 10, 0 of 21.
 - The states were read from the code on 2026-11-20; the readers ran no test, so a staging proof is the book's record.
   Production: `bring-up` ran 2026-11-21 (`BRING-UP OK: 37 changed`); no tables, data or functions yet, the first promote waits on him.
-- The order (owner, 2026-11-20): clusters, each done in one go, in this order: 1 the book tells the truth;
-  2 small product gaps, code only; 3 backups for real; 4 staging caught up and proven; 5 large tenant; 6 production
-  exists; 7 protected publish and go-live; 8 the first client live; 9 search numbers and AI answers; 10 the audit by one
-  command; 11 self-serve (three parts reopened 2026-11-21, after 10).
+- The beta (owner, 2026-12-04) is internal; clients do not sign in. Staff add a client. Its position (industry and type, site or
+  none, profile or none, where it sells, its places) turns each of the 20 engine parts on or off. A part that is off shows as a pill,
+  never as missing; a manager can switch it. One button queues the run. The run ends with the audit PDF and the page plan.
+- The beta's jobs: 1 the position in the engine (landed); 2 find and confirm the profile; 3 the page plan inside the run; 4 the tables
+  on staging (landed, NOT applied); 5 the writer and the job taker; 6 the dashboard screens; 7 one real client. 2, 3, 5, 6: no GO yet.
+- After the beta: a clean port to production by the eleven clusters of 2026-11-20. The VTV order of 2026-11-30 (M352) stays with WEBSITES.
 - The method stays: one hand-over per job, the test first and seen red, the least code, one builder per job; the
   team's reviewer runs the intake and pushes, its head reports DONE, one landing by `omnikom land` on a tree that passed CI. WORKS = a test or
   journey step shows it; what staging has not shown says UNPROVEN. A second lane runs the audits; product lands first.
 
 ## Landed since the build reopened (owner, 2026-11-12)
-- CRM (A15, A16, A20, A21, A22): bulk owner and delete, the business's own statuses, export in a saved layout with its ticks, import.
-- Dashboard: Overview (B20, B21), sign-in from a real inbox (B1), restore (B8), invites (B17), delete and take off the site
-  (B12), photos (B13, C8, B14, B25), past publishes (B11), instant frame and preview site (B15, part), Search health (B24,
-  part), a failed check read line by line (B10, B9).
-- Backend and hardening: mail outbox, lead limits, bounces, request ids and alerts, plan limits, pooler, headers, smoke and
-  rollback, token path, retention, rich text, staff windows, production script, backups and drill, E13 (part), C11 (part), deploy tool (C15).
-- C19's staff call (migration 52); the replay guard (migration 53: a machine signature is accepted once); the publish sheet tells
-  the truth once started; an audit for a client with no site; site-sign: client as author, Omnikom as generator, bundles (C54).
+- 2026-11-12 to 2026-11-26: CRM, dashboard, backend and hardening rows (the book holds each row); migrations 52 and 53; site-sign (C54).
+- The clean-up of 2026-12-04, five landing trains: reviewed branches joined (gather filter, content import, the first-page map, the
+  client's own Business Profile read, `omnikom train`, `omnikom ci-watch`); six unused files removed; one process per seeded fault.
+- The beta base, 2026-12-05: the business position and the 20 engine parts (`schemas/engine-parts.json`, `lib-position.mjs`); migration 56
+  (five staff-only tables, `add_client`, `client_board`); migration 57 (`set_answer`, `confirm_answer`, `set_part`, `apply_plan`, `queue_run`).
 - The truth keepers: CI checks the book and `work/map/` (rule 36); `omnikom truth` (drift report); `omnikom map` (the map).
 
 ## Not landed
 - `check/platform/advisor-engine` (VTV in the engine, in work). Held out of it: the engine's one-word clarify rule (original commit c3243bd1 on `advisor/engine`), because it turns 5 good answers into clarifies (run-stress 538 of 547).
+- `check/platform/ci-diet` (a shorter CI): waits on the owner's pick on rule 11.
 
-## Staging, 2026-11-21
-- Reachable; 42 of 43 migrations (52 applied 2026-11-21; 53, the replay guard, NOT applied: the migration first, then its seven
-  functions together, on the head's go); 32 functions deployed (2026-11-20). Set on 2026-11-20: `GOOGLE_SERVICE_ACCOUNT_JSON`,
+## Staging (read 2026-11-21; 54 to 57 added 2026-12-05)
+- Reachable; 42 of 47 migrations (52 applied 2026-11-21; 53, the replay guard, NOT applied: the migration first, then its seven
+  functions together, on the head's go; 54 to 57 NOT applied: on the head's go, proven with a TEST client); 32 functions
+  deployed (2026-11-20). Set on 2026-11-20: `GOOGLE_SERVICE_ACCOUNT_JSON`,
   `RESEND_WEBHOOK_SECRET`, `GITHUB_DISPATCH_TOKEN_V2`. The nightly backup is ON (`BACKUP_ENABLED` = true, 2026-11-21); restore run done.
 
 ## Migrations
@@ -55,5 +56,4 @@ Rewritten in place, under 60 lines; last 2026-11-26. Features: `docs/product/1-p
   18, 19, 17, 20, 16 (four rows inverted); repair = the order proof test + a narrow promote-check exception (ruling 2026-11-26).
 
 ## Open owner items
-- Done: the sitting of 2026-11-20 (accounts, DNS, R2) and his list of 2026-11-21; each item and its proof: `work/map/owner.tsv`.
-- Still his: later go's: the first promote, each client's domain switch and sign-offs. Every item: `work/map/owner.tsv`.
+- Done: the sitting of 2026-11-20 and his list of 2026-11-21. Still his: the first promote, each client's domain switch, sign-offs: `work/map/owner.tsv`.
