@@ -1,0 +1,130 @@
+// The mixed steps' halves (capture-maps, local): each half that cannot run says so in words, never silence.
+// lib-halves.mjs asks applies() of lib-position.mjs for the parts maps, listing and directories; capture-collect.mjs (--maps-only) and
+// local-run.mjs use it. No network, no browser: stub collector, invented businesses.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { isMain } from "./lib-main.mjs";
+import { checker, main, testTmp } from "./lib-test-kit.mjs";
+
+const A = process.argv.slice(2);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
+const SKILL = path.resolve(here, "..");
+process.env.PEWP_ENGINE_PARTS = path.join(SKILL, "schemas", "engine-parts.json");   // a mutant copy of scripts/ has no schemas/ beside it
+
+const place = (id, city, state, profile) => ({ id, kind: "branch", city, state, address: "1 Test Way", profile });
+const POS = {
+  full: { site: "https://fake-cafe.test/", reach: "local", places: [place("p1", "Fakeville", "CA", "https://maps.test/p1")] },
+  noProfile: { site: "https://fake-cafe.test/", reach: "local", places: [place("p1", "Fakeville", "CA", "none")] },
+  notLocal: { site: "https://fake-law.test/", reach: "several-states", places: [place("p1", "Mockton", "NV", "https://maps.test/p2")] },
+  neither: { site: "https://fake-law.test/", reach: "country", places: [] },
+  unknown: { site: "https://fake-cafe.test/", reach: "local", places: [place("p1", "Fakeville", "CA", "unknown")] },
+};
+const sw = (part, mode, reason = "the manager said so") => ({ part, mode, reason, by_staff: "11111111-1111-4111-8111-111111111111", at: "2026-12-04T10:00:00Z" });
+const W = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof o === "string" ? o : JSON.stringify(o, null, 1)); };
+const R = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return { halves: {}, findings: [], parts: {} }; } };   // a missing file reads as empty, so the assertion fails instead of the run
+const J = (v) => JSON.stringify(v);
+
+async function scenarios(dir) {
+  const results = [], check = checker(results);
+  const H = await import(pathToFileURL(path.join(dir, "lib-halves.mjs")).href + "?t=" + Math.random());
+  const eq = (name, got, want) => check(name, J(got) === J(want), "got " + J(got) + " want " + J(want));
+  const root = testTmp("pewp-halves-");
+  let n = 0;
+  const pewp = (position, switches) => { const p = path.join(root, "p" + ++n); fs.mkdirSync(p, { recursive: true }); if (position) W(path.join(p, "position.json"), { position, answers: [] }); if (switches) W(path.join(p, "switches.json"), switches); return p; };
+  const lines = (p, ids = ["maps", "listing", "directories"]) => Object.fromEntries(Object.entries(H.halvesOf(p, ids).halves).map(([k, v]) => [k, v.line]));
+
+  // --- the statements, per fixture
+  eq("halves: a full position runs every half (no line)", lines(pewp(POS.full)), { maps: null, listing: null, directories: null });
+  eq("halves: no position.json runs every half (nothing is guessed)", lines(pewp(null)), { maps: null, listing: null, directories: null });
+  eq("halves: no profile writes not applicable: profile-none for the listing only", lines(pewp(POS.noProfile)), { maps: null, listing: "not applicable: profile-none", directories: null });
+  eq("halves: not local writes not applicable: not-local for maps and directories, the office listing still runs", lines(pewp(POS.notLocal)), { maps: "not applicable: not-local", listing: null, directories: "not applicable: not-local" });
+  eq("halves: not local with no profile writes two statements", lines(pewp(POS.neither)), { maps: "not applicable: not-local", listing: "not applicable: profile-none", directories: "not applicable: not-local" });
+  const unk = H.halvesOf(pewp(POS.unknown), ["maps", "listing"]);
+  eq("halves: an unknown profile runs the listing and says profile unknown", [unk.halves.listing.line, unk.notes.includes("profile unknown")], [null, true]);
+  eq("halves: the finding has no Google business profile is written for profile-none", H.halvesOf(pewp(POS.noProfile), ["listing"]).findings, ["has no Google business profile"]);
+  eq("halves: no finding when the profile exists", H.halvesOf(pewp(POS.full), ["listing"]).findings, []);
+  eq("halves: no finding when the listing half is not asked", H.halvesOf(pewp(POS.noProfile), ["maps"]).findings, []);
+
+  // --- the manager
+  eq("halves: manager OFF on maps writes OFF BY MANAGER with its reason", lines(pewp(POS.full, [sw("maps", "off", "no grid this month")])).maps, "not applicable: OFF BY MANAGER: no grid this month");
+  const bl = H.halvesOf(pewp(POS.noProfile, [sw("listing", "on", "owner will send it")]), ["listing"]);
+  eq("halves: manager ON over profile-none with no profile is BLOCKED with the question", [bl.halves.listing.on, bl.halves.listing.line], [true, "BLOCKED: needs position.place: give the Google business profile of a place"]);
+  eq("halves: manager OFF on listing gives no profile-none finding (the manager's word, not the fact)", H.halvesOf(pewp(POS.noProfile, [sw("listing", "off", "skip it")]), ["listing"]).findings, []);
+  eq("halves: manager ON over not-local runs maps with no line", lines(pewp(POS.notLocal, [sw("maps", "on", "serves one city")]), ["maps"]).maps, null);
+  const bad = pewp(POS.full); W(path.join(bad, "position.json"), "{not json");
+  let err = null; try { H.halvesOf(bad, ["maps"]); } catch (e) { err = e; }
+  check("halves: a position.json that is not JSON stops the run (no guess)", err && /position\.json/.test(err.message), err && err.message);
+  const badSw = pewp(POS.full, [{ part: "maps", mode: "auto", reason: "x y z" }]);
+  err = null; try { H.halvesOf(badSw, ["maps"]); } catch (e) { err = e; }
+  check("halves: a switch row with mode auto stops the run", !!err, "no error");
+
+  // --- the record file
+  const rec = pewp(POS.neither);
+  H.recordHalves(rec, H.halvesOf(rec, ["maps", "listing"]));
+  H.recordHalves(rec, H.halvesOf(rec, ["directories"]));
+  const recFile = path.join(rec, "captures", "local", "halves.json");
+  const got = fs.existsSync(recFile) ? R(recFile) : null;
+  eq("record: both steps' statements land in captures/local/halves.json, merged", got && { m: got.halves.maps, l: got.halves.listing, d: got.halves.directories, f: got.findings }, { m: "not applicable: not-local", l: "not applicable: profile-none", d: "not applicable: not-local", f: ["has no Google business profile"] });
+  const ok2 = pewp(POS.full); H.recordHalves(ok2, H.halvesOf(rec, ["maps"]));
+  H.recordHalves(ok2, H.halvesOf(ok2, ["maps"]));
+  check("record: a half that runs now clears its old statement", !(R(path.join(ok2, "captures", "local", "halves.json")).halves.maps), "stale line kept");
+
+  // --- the two scripts, on the real tree only (a mutant copy of scripts/ has no collector/ beside it)
+  if (fs.existsSync(path.join(dir, "..", "collector"))) {
+    const home = path.join(root, "collector-stub");
+    W(path.join(home, "src", "collect-maps.mjs"), 'import fs from "node:fs"; import path from "node:path"; fs.writeFileSync(path.join(process.argv[2], "ran-maps.txt"), "ran");');
+    fs.mkdirSync(path.join(home, "node_modules", "patchright"), { recursive: true });
+    const cc = (p) => spawnSync(process.execPath, [path.join(dir, "capture-collect.mjs"), p, "--maps-only"], { encoding: "utf8", timeout: 60000, env: { ...process.env, OMNIFRAME_COLLECTOR_HOME: home } });
+    const p1 = pewp(POS.neither), r1 = cc(p1);
+    check("capture-collect: not local runs no grid, exit 0, says not applicable twice", r1.status === 0 && !fs.existsSync(path.join(p1, "ran-maps.txt")) && /not applicable: not-local/.test(r1.stdout) && /not applicable: profile-none/.test(r1.stdout), r1.status + " " + r1.stdout + r1.stderr);
+    check("capture-collect: the finding is never silent", /has no Google business profile/.test(r1.stdout), r1.stdout);
+    eq("capture-collect: the statements are recorded", R(path.join(p1, "captures", "local", "halves.json")).halves, { maps: "not applicable: not-local", listing: "not applicable: profile-none" });
+    const p2 = pewp(POS.noProfile), r2 = cc(p2);
+    check("capture-collect: local with no profile runs the grid, exit 0, writes the listing statement", r2.status === 0 && fs.existsSync(path.join(p2, "ran-maps.txt")) && /not applicable: profile-none/.test(r2.stdout), r2.status + " " + r2.stdout + r2.stderr);
+    const p3 = pewp(POS.full), r3 = cc(p3);
+    check("capture-collect: a full position runs the grid and writes no statement", r3.status === 0 && fs.existsSync(path.join(p3, "ran-maps.txt")) && !/not applicable/.test(r3.stdout), r3.status + " " + r3.stdout);
+    const p4 = pewp(POS.noProfile, [sw("listing", "on", "owner will send it")]), r4 = cc(p4);
+    check("capture-collect: the listing ON over profile-none writes BLOCKED with the question, exit 3, the grid still ran", r4.status === 3 && /BLOCKED: needs position.place/.test(r4.stdout) && fs.existsSync(path.join(p4, "ran-maps.txt")), r4.status + " " + r4.stdout);
+    const p5 = pewp(POS.full, [sw("maps", "off", "no grid this month")]), r5 = cc(p5);
+    check("capture-collect: maps OFF BY MANAGER runs no grid and says why", r5.status === 0 && !fs.existsSync(path.join(p5, "ran-maps.txt")) && /OFF BY MANAGER: no grid this month/.test(r5.stdout), r5.status + " " + r5.stdout);
+    const p6 = pewp(null), r6 = cc(p6);
+    check("capture-collect: no position runs the grid as before", r6.status === 0 && fs.existsSync(path.join(p6, "ran-maps.txt")), r6.status + " " + r6.stdout + r6.stderr);
+
+    const LR = await import(pathToFileURL(path.join(dir, "local-run.mjs")).href + "?t=" + Math.random());
+    const runL = (position, switches) => {
+      const cwd = path.join(root, "lr" + ++n); const pw = path.join(cwd, "site-checks", "invented-cafe", ".pewp");
+      fs.mkdirSync(pw, { recursive: true }); W(path.join(pw, "business.json"), { name: "Invented Cafe", address: "1 Test Way, Fakeville CA", phone: "555-0100" });
+      if (position) W(path.join(pw, "position.json"), { position, answers: [] }); if (switches) W(path.join(pw, "switches.json"), switches);
+      const res = LR.runLocal("profile:invented-cafe", { cwd, today: "2026-12-04", log: () => {} });
+      return { res, summary: R(path.join(res.dir, "summary.json")), report: fs.readFileSync(path.join(res.dir, "report.md"), "utf8"), pw };
+    };
+    const l1 = runL(POS.noProfile);
+    eq("local-run: no profile marks the own listing not applicable, never BLOCKED", l1.summary.parts.profile, "not applicable");
+    check("local-run: the report says not applicable: profile-none and the finding", /not applicable: profile-none/.test(l1.report) && /has no Google business profile/.test(l1.report), l1.report);
+    eq("local-run: the summary carries the finding", l1.summary.findings, ["has no Google business profile"]);
+    check("local-run: the directories half still runs for a local business", l1.summary.parts.nap !== "not applicable", J(l1.summary.parts));
+    const l2 = runL(POS.notLocal);
+    eq("local-run: not local marks the directories half not applicable and keeps the office listing", [l2.summary.parts.nap, l2.summary.parts.profile], ["not applicable", "BLOCKED"]);
+    check("local-run: the report says not applicable: not-local", /not applicable: not-local/.test(l2.report), l2.report);
+    const l3 = runL(POS.full);
+    check("local-run: a full position writes no statement", !/not applicable/.test(l3.report) && l3.summary.findings === undefined, l3.report);
+    const l4 = runL(null);
+    check("local-run: no position writes no statement", !/not applicable/.test(l4.report), l4.report);
+    const l5 = runL(POS.noProfile, [sw("listing", "on", "owner will send it")]);
+    eq("local-run: the listing ON over profile-none is BLOCKED with the question", l5.summary.parts.profile, "BLOCKED");
+    check("local-run: the BLOCKED line names the question", /needs position\.place/.test(l5.report), l5.report);
+    check("local-run: partialLine does not call a not applicable half PARTIAL", LR.partialLine({ profile: "not applicable", pack: "ok" }, "d") === "", LR.partialLine({ profile: "not applicable", pack: "ok" }, "d"));
+  }
+  return results;
+}
+
+// Each mutant breaks one line; the named assertions must turn red.
+const MUTANTS = [
+  { name: "profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^halves: no profile writes not applicable: profile-none/, /^halves: the finding has no Google business profile is written/] },
+];
+
+if (isMain(import.meta.url)) process.exit(await main({ label: "POSITION HALVES", scenarios, MUTANTS, scriptsDir, argv: A }));

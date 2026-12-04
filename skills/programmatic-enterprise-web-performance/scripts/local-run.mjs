@@ -20,17 +20,22 @@ import { relatedOf, leftOutLine } from "./lib-related.mjs";
 import { latestComplete } from "./live-target.mjs";
 import { runGridImport } from "./local-grid.mjs";
 import { isDay } from "./measure-sources.mjs";
+import { halvesOf, recordHalves } from "./lib-halves.mjs";
 
 export function notReadLine(b) { return "- NOT READ, " + b.id + ": " + String(b.reason).replace(/[.\s]+$/, "") + "." + (b.unblock ? " To fix: " + b.unblock : ""); }
-export function partialLine(parts, dir) { const bad = Object.entries(parts).filter(([, v]) => v !== "ok").map(([k]) => k); return bad.length ? `PARTIAL: ${bad.join(", ")} not measured (BLOCKED); see ${path.join(dir, "report.md")}` : ""; }
+export function partialLine(parts, dir) { const bad = Object.entries(parts).filter(([, v]) => v !== "ok" && v !== "not applicable").map(([k]) => k); return bad.length ? `PARTIAL: ${bad.join(", ")} not measured (BLOCKED); see ${path.join(dir, "report.md")}` : ""; }
 export function runLocal(target, { cwd = process.cwd(), site = null, today = null, log = console.log } = {}) {
   const loc = locate(target, { cwd }); const now = today ? new Date(`${today}T12:00:00Z`) : new Date(); const date = ymd(now);
   const dir = path.join(loc.pewp, "local", date); fs.mkdirSync(dir, { recursive: true });
   const cap = path.join(loc.pewp, "captures", "local"); const business = readJson(path.join(loc.pewp, "business.json"));
   const out = { date, parts: {} };
+  // the business position decides two halves: the own listing (part listing: the Business Profile and what hangs on it) and the directories (part directories: name/address/phone)
+  const hv = halvesOf(loc.pewp, ["listing", "directories"]); recordHalves(loc.pewp, hv);
+  const naOf = (x, source) => (x.line.startsWith("BLOCKED: ") ? { status: "blocked", blocked: { source, reason: x.line.slice(9), unblock: "The manager gives that fact in position.json." } } : { status: "na", line: x.line });
   // profile
   const pf = path.join(cap, "profile.json");
-  if (fs.existsSync(pf)) {
+  if (hv.halves.listing.line) out.profile = naOf(hv.halves.listing, "business-profile");
+  else if (fs.existsSync(pf)) {
     const p = importProfile(readJson(pf), { file: pf });
     if (p.ok) { const au = auditProfile(p, loadCompetitors(path.join(cap, "competitors")), { now }); out.profile = { status: "ok", profile: p, ...au }; } else out.profile = { status: "blocked", blocked: p.blocked };
   } else out.profile = { status: "blocked", blocked: { source: "business-profile", reason: `no profile file at ${pf}`, unblock: "Give the owner's Business Profile API export (needs the owner's OAuth and Google's API approval) or a dated manual capture of the public listing." } };
@@ -41,16 +46,18 @@ export function runLocal(target, { cwd = process.cwd(), site = null, today = nul
   // nap
   const citationsFile = path.join(cap, "citations.json");
   let siteDir = site; if (!siteDir && loc.kind === "url") { const l = latestComplete(loc.snapshots); siteDir = l?.dir || null; }
-  out.nap = runNap({ business, siteDir, citations: readJson(citationsFile), sources: readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "rules", "citation-sources.json")), now });
+  out.nap = hv.halves.directories.line ? naOf(hv.halves.directories, "directories") : runNap({ business, siteDir, citations: readJson(citationsFile), sources: readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "rules", "citation-sources.json")), now });
   // reviews
   const relRows = relatedOf(loc.pewp).rows; // a teammate or the brokerage is no business to compare reviews with (lib-related.mjs)
-  out.reviews = out.profile.status === "ok" && out.pack.status === "ok" ? reviewGap(out.profile.profile, out.pack.rows, relRows.map((r) => r.name).filter(Boolean)) : { status: "blocked", blocked: { source: out.profile.status !== "ok" ? "business-profile" : "local-pack captures", reason: "needs both our profile and local-pack captures", unblock: (out.profile.status !== "ok" ? out.profile.blocked : out.pack.blocked)?.unblock } };
-  for (const k of ["profile", "pack", "nap", "reviews"]) { writeJson(path.join(dir, `${k}.json`), out[k]); out.parts[k] = out[k].status === "ok" ? "ok" : "BLOCKED"; }
+  out.reviews = out.profile.status === "na" ? { status: "na", line: out.profile.line } : out.profile.status === "ok" && out.pack.status === "ok" ? reviewGap(out.profile.profile, out.pack.rows, relRows.map((r) => r.name).filter(Boolean)) : { status: "blocked", blocked: { source: out.profile.status !== "ok" ? "business-profile" : "local-pack captures", reason: "needs both our profile and local-pack captures", unblock: (out.profile.status !== "ok" ? out.profile.blocked : out.pack.blocked)?.unblock } };
+  for (const k of ["profile", "pack", "nap", "reviews"]) { writeJson(path.join(dir, `${k}.json`), out[k]); out.parts[k] = out[k].status === "ok" ? "ok" : out[k].status === "na" ? "not applicable" : "BLOCKED"; }
   // the local grid: captures per grid point (local-grid.mjs plan writes the requests, a person captures them, this imports them)
   const gr = runGridImport(target, { cwd, today, log: () => {} });
   out.grid = gr.status === "ok" ? gr : { status: "blocked", blocked: gr.blocked }; out.parts.grid = gr.status === "ok" ? "ok" : "BLOCKED";
-  const nr = out.profile.status === "ok" ? out.profile.blocked : []; const L = [`# Local search, ${date}`, "", `**${out.parts.profile === "ok" ? `${out.profile.findings.length} profile findings${nr.length ? `, ${nr.length} profile checks not read` : ""}` : "Business Profile not measured"}; ${out.parts.pack === "ok" ? `in the map pack for ${out.pack.summary.inPack} of ${out.pack.summary.localized} confirmed city/device searches` : "map pack not measured"}; ${out.parts.nap === "ok" ? `${out.nap.mismatches.length} listing mismatches, ${out.nap.missingDirectories.length} directories without a listing` : "name/address/phone not checked"}.**`, ""];
-  for (const k of ["profile", "pack", "nap", "reviews"]) if (out[k].status !== "ok") L.push(`- NOT MEASURED, ${k}: ${out[k].blocked.reason}. To fix: ${out[k].blocked.unblock}`);
+  const nr = out.profile.status === "ok" ? out.profile.blocked : []; const L = [`# Local search, ${date}`, "", `**${out.parts.profile === "ok" ? `${out.profile.findings.length} profile findings${nr.length ? `, ${nr.length} profile checks not read` : ""}` : out.parts.profile === "not applicable" ? "Business Profile not applicable" : "Business Profile not measured"}; ${out.parts.pack === "ok" ? `in the map pack for ${out.pack.summary.inPack} of ${out.pack.summary.localized} confirmed city/device searches` : "map pack not measured"}; ${out.parts.nap === "ok" ? `${out.nap.mismatches.length} listing mismatches, ${out.nap.missingDirectories.length} directories without a listing` : out.parts.nap === "not applicable" ? "directories not applicable" : "name/address/phone not checked"}.**`, ""];
+  for (const k of ["profile", "pack", "nap", "reviews"]) if (out[k].status === "na") L.push(`- ${k === "nap" ? "directories" : k}: ${out[k].line}`);
+  for (const f of hv.findings) L.push(`- Finding: ${f}`);
+  for (const k of ["profile", "pack", "nap", "reviews"]) if (out[k].status === "blocked") L.push(`- NOT MEASURED, ${k}: ${out[k].blocked.reason}. To fix: ${out[k].blocked.unblock}`);
   if (out.profile.status === "ok") for (const f of out.profile.findings) L.push(`- ${f.id} ${f.title}: ${f.detail} Fix: ${f.fix}`);
   for (const b of nr) L.push(notReadLine(b));
   if (out.nap.status === "ok") { for (const m of out.nap.mismatches) L.push(`- Listing differs: ${m.detail}`); if (out.nap.consistency) L.push(`- Listings consistent with the business record: ${out.nap.consistency.text}`); for (const x of out.nap.notCheckedDirectories || []) L.push(`- NOT CHECKED, ${x.directory} (${x.status}): ${x.reason}`); for (const i of (out.nap.site?.issues || []).filter((x) => !x.lowConfidence).slice(0, 20)) L.push(`- Site ${i.page}: ${i.field} is "${i.found}", the business record says "${i.expected}" (${i.where})`); }
@@ -59,7 +66,7 @@ export function runLocal(target, { cwd = process.cwd(), site = null, today = nul
   if (out.grid.status !== "ok") L.push(`- NOT MEASURED, grid: ${out.grid.blocked.reason}. To fix: ${out.grid.blocked.unblock}`);
   else for (const s of out.grid.solv) L.push(`- Grid, "${s.query}" around ${s.city}: in the 3-pack at ${s.pointsIn3Pack} of ${s.localizedPoints} points${s.solv3.value != null ? ` (${Math.round(s.solv3.value * 100)}%)` : ""}. Heat map: ${path.join(out.grid.dir, "grid.html")}`);
   fs.writeFileSync(path.join(dir, "report.md"), L.join("\n") + "\n");
-  writeJson(path.join(dir, "summary.json"), { date, parts: out.parts });
+  writeJson(path.join(dir, "summary.json"), { date, parts: out.parts, ...(hv.findings.length ? { findings: hv.findings } : {}) });
   markStage(loc, "local", { "local dir": dir }, { date });
   log(`local ${date}: ${Object.entries(out.parts).map(([k, v]) => `${k}=${v}`).join(" ")}; wrote ${dir}`);
   return { dir, ...out };
