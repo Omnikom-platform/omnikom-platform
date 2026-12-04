@@ -146,4 +146,5 @@ const MUTANTS = [
   { name: "cross: profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^halves: no profile writes not applicable: profile-none/, /^halves: the finding has no Google business profile is written/] },
 ];
 
+if (isMain(import.meta.url) && A.includes("--help")) { console.log("usage: node test-position-halves.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]"); process.exit(0); }
 if (isMain(import.meta.url)) process.exit(await main({ label: "POSITION HALVES", scenarios, MUTANTS, scriptsDir, argv: A }));

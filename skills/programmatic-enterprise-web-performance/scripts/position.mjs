@@ -69,6 +69,7 @@ function repoGuard(pewp) {
 }
 
 async function cli(argv) {
+  if (argv.includes("--help")) { console.log("usage: node position.mjs --answers <file> --pewp <dir> [--industries <dir>]"); return 0; }
   const get = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : null);
   const af = get("--answers"), pewp = get("--pewp"), ind = get("--industries") || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "rules", "industries");
   if (!af || !pewp) throw new Usage("node position.mjs --answers <file> --pewp <dir> [--industries <dir>]");

@@ -265,4 +265,5 @@ const MUTANTS = [
   { name: "readPositionFiles accepts an object as switches", patches: [{ file: "lib-position.mjs", from: "if (s.f && !Array.isArray(s.j)) throw", to: "if (false) throw" }], expect: [/^read: a switches\.json that is not a list/] },
 ];
 
+if (isMain(import.meta.url) && A.includes("--help")) { console.log("usage: node test-position.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]"); process.exit(0); }
 if (isMain(import.meta.url)) process.exit(await main({ label: "POSITION", scenarios, MUTANTS, scriptsDir, argv: A }));
