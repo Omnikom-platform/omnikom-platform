@@ -15,19 +15,40 @@ const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
 export const lc = (s) => String(s ?? "").toLowerCase();
 
 // The client folder of a host: the one whose profile title starts with the business name, else whose name starts the host's first label.
+// First: the folder whose board.json "host" is this host (lowercase, no leading www.). Never TEMPLATE, test or a name starting with "_".
+const nh = (h) => lc(h).replace(/^www\./, "");
+const skipDir = (d) => lc(d) === "template" || lc(d) === "test" || d.startsWith("_");
+const dirsOf = (clientsDir) => { try { return fs.readdirSync(clientsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; } };
+const hostOfBoard = (clientsDir, d) => { const h = readJson(path.join(clientsDir, d, "board.json"))?.host; return typeof h === "string" && h.trim() ? nh(h.trim()) : null; };
 export function clientFolder(clientsDir, host, name) {
-  let dirs = []; try { dirs = fs.readdirSync(clientsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return null; }
+  const dirs = dirsOf(clientsDir); if (!dirs.length) return null;
+  const byHost = dirs.find((d) => !skipDir(d) && hostOfBoard(clientsDir, d) === nh(host)); if (byHost) return byHost;
   const title = (d) => { try { return /^#\s*(.+)/m.exec(fs.readFileSync(path.join(clientsDir, d, "profile.md"), "utf8"))?.[1] ?? ""; } catch { return ""; } };
   const label = lc(host).split(".")[0];
   return dirs.find((d) => name && lc(title(d)).startsWith(lc(name))) ?? dirs.find((d) => d.length > 2 && label.startsWith(lc(d)) && d !== "test") ?? null;
 }
+// Every client host: the union of the hosts with a .pewp and the hosts named in clients/*/board.json, each once, sorted. One list for the board and the app.
+export function clientHostsOf(skillDir, clientsDir = path.resolve(skillDir, "..", "..", "clients")) {
+  const sc = path.join(skillDir, "site-checks"), out = new Set();
+  try { for (const d of fs.readdirSync(sc, { withFileTypes: true })) if (d.isDirectory() && !d.name.startsWith("_") && fs.existsSync(path.join(sc, d.name, ".pewp"))) out.add(d.name); } catch { /* no site-checks */ }
+  for (const d of dirsOf(clientsDir)) { const h = skipDir(d) ? null : hostOfBoard(clientsDir, d); if (h) out.add(h); }
+  return [...out].sort();
+}
 const builtSiteOf = (clientsDir, folder) => { const j = folder ? readJson(path.join(clientsDir, folder, "board.local.json")) : null; return j?.builtSite && fs.existsSync(j.builtSite) ? j.builtSite : null; };
 
+// board.json beside the record (committed): rows -> {applies:false, why, source} | {applies:"unknown", why} | {reading:"national"}; the ids of the facts.md rows (F-...) are what a NOT APPLICABLE source may name
+export function clientRulesOf(clientsDir, folder) {
+  const bj = folder ? readJson(path.join(clientsDir, folder, "board.json")) : null;
+  if (!bj || typeof bj.rows !== "object" || !bj.rows) return null;
+  let facts = ""; try { facts = fs.readFileSync(path.join(clientsDir, folder, "facts.md"), "utf8"); } catch { /* no facts file: no fact ids */ }
+  const factIds = new Set(facts.split("\n").map((l) => /^\|\s*(F-[A-Z0-9-]+)/.exec(l)?.[1]).filter(Boolean));
+  return { rows: bj.rows, factIds };
+}
 export function readClient({ skillDir, clientsDir, host, contract }) {
   const pewp = path.join(skillDir, "site-checks", host, ".pewp");
   const { business, services } = servicesOf(pewp);
   const folder = clientFolder(clientsDir, host, business.name), siteRoot = builtSiteOf(clientsDir, folder);
-  const cov = buildCoverage({ pewp, contract, siteRoot });
+  const cov = buildCoverage({ pewp, contract, siteRoot, client: clientRulesOf(clientsDir, folder) });
   const J = (f) => readJson(path.join(pewp, f));
   const report = J("report.json");
   const status = folder ? (() => { try { return /\*\*One line[^*]*\*\*\s*(.+)/.exec(fs.readFileSync(path.join(clientsDir, folder, "status.md"), "utf8"))?.[1] ?? null; } catch { return null; } })() : null;
@@ -58,11 +79,11 @@ const SECTION = {
 };
 
 // one accent means "short" (GAP, NOT COLLECTED); OK stays neutral; CANNOT CHECK and NOT BUILT get a neutral hollow mark. The word is always shown.
-const stateHtml = (s) => '<span class="state ' + (s === "GAP" || s === "NOT COLLECTED" ? "s-short" : s === "OK" ? "s-ok" : "s-cc") + '">' + esc(s) + "</span>";
+const stateHtml = (s) => '<span class="state ' + (s === "GAP" || s === "NOT COLLECTED" || s === "UNKNOWN" ? "s-short" : s === "OK" ? "s-ok" : s === "NOT APPLICABLE" ? "s-na" : "s-cc") + '">' + esc(s) + "</span>";
 // the gap list follows the pipeline's order, demand first: pipeline.json is read from the skill folder the board is run on
 let ORDER = {};
 const rank = (r) => (r.id === "demand" ? -1 : Math.min(999, ...(r.fixedBy ?? []).map((id) => ORDER[id] ?? 999)));
-const short = (c) => c.cov.rows.filter((r) => !["OK", "NOT BUILT"].includes(r.state));
+const short = (c) => c.cov.rows.filter((r) => !["OK", "NOT BUILT", "NOT APPLICABLE"].includes(r.state));
 
 function profileHtml(c) {
   const name = c.business.name ?? c.host, rows = c.cov.rows, gaps = short(c).sort((a, b) => rank(a) - rank(b) || a.n - b.n);
@@ -71,29 +92,29 @@ function profileHtml(c) {
   const cond = c.report ? "<p>" + esc(c.report.shortAnswer) + "</p><ol>" + q.map((x) => "<li><b>" + esc(x.q) + "</b> " + esc(x.status) + (x.problems?.length ? "<ul>" + x.problems.map((p) => "<li>" + esc(p) + "</li>").join("") + "</ul>" : "") + "</li>").join("") + "</ol>"
     : "<p>No audit report has been written for this client yet.</p>" + (c.status ? "<p>" + esc(c.status) + "</p>" : "");
   const secs = rows.map((r) => "<section class=\"fam-sec\" id=\"" + slug(c.host) + "-" + r.id + "\"><h3>" + r.n + ". " + esc(cap(r.family)) + " " + stateHtml(r.state) + "</h3><p class=\"muted\">" + esc(r.detail || "") + (r.got.example ? " Example: " + esc(r.got.example) + "." : "") + (r.note ? " Note: " + esc(r.note) + "." : "") + " Source: " + esc(r.source) + "</p>" +
-    (r.state === "NOT COLLECTED" || r.state === "NOT BUILT" ? "" : (SECTION[r.id]?.(c) ?? "")) + "</section>").join("");
-  return "<article id=\"" + slug(c.host) + "\"><p class=\"crumb\"><a href=\"#index\">Clients</a> / " + esc(name) + "</p><h1>" + esc(name) + "</h1><p class=\"meta\">" + esc(c.host) + (c.readOn ? ", data read " + esc(c.readOn) : "") + ", " + gaps.length + " of " + rows.length + " families short</p>" +
+    (["NOT COLLECTED", "NOT BUILT", "NOT APPLICABLE", "UNKNOWN"].includes(r.state) ? "" : (SECTION[r.id]?.(c) ?? "")) + "</section>").join("");
+  return "<article id=\"" + slug(c.host) + "\"><p class=\"crumb\"><a href=\"#index\">Clients</a> / " + esc(name) + "</p><h1>" + esc(name) + "</h1><p class=\"meta\">" + esc(c.host) + (c.readOn ? ", data read " + esc(c.readOn) : "") + ", " + gaps.length + " of " + c.cov.score.of + " families short</p>" +
     "<h2>What we are not collecting</h2>" + (ledger ? "<div class=\"ledger\">" + ledger + "</div>" : "<p class=\"first\">" + esc(c.cov.firstBreak) + "</p><p>Every family meets its floor.</p>") + "<h2>Condition</h2>" + cond + "<h2>Data, family by family</h2>" + secs + "</article>";
 }
 
 export function renderBoard(clients) {
   const fams = clients[0]?.cov.rows.map((r) => r.family) ?? [];
   const idx = "<section id=\"index\"><h1>Client profiles</h1><p class=\"meta\">Built from the files on this laptop. A floor is set in client-board-contract.json; a gap is a count under its floor, and NOT COLLECTED means there is no file.</p>" +
-    "<div class=\"ledger\">" + clients.map((c) => "<div class=\"row idx\"><div class=\"fam\"><a href=\"#" + slug(c.host) + "\">" + esc(c.business.name ?? c.host) + "</a><span class=\"muted\">" + esc(c.host) + "</span></div><div>" + short(c).length + " of " + c.cov.rows.length + " families short</div><div class=\"wide\">" + esc(c.cov.firstBreak) + "</div></div>").join("") + "</div>" +
+    "<div class=\"ledger\">" + clients.map((c) => "<div class=\"row idx\"><div class=\"fam\"><a href=\"#" + slug(c.host) + "\">" + esc(c.business.name ?? c.host) + "</a><span class=\"muted\">" + esc(c.host) + "</span></div><div>" + short(c).length + " of " + c.cov.score.of + " families short</div><div class=\"wide\">" + esc(c.cov.firstBreak) + "</div></div>").join("") + "</div>" +
     "<h2>Every family, every client</h2>" + table(["Family", ...clients.map((c) => c.business.name ?? c.host)], fams.map((f, i) => [cap(f), ...clients.map((c) => ({ html: stateHtml(c.cov.rows[i].state) }))])) + "</section>";
   const css = ":root{--ink:#111;--ink2:#444;--mute:#6b6b6b;--line:#d9d9d9;--band:#f5f5f3;--accent:#b3261e}*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,'Segoe UI',sans-serif;color:var(--ink);background:#fff}" +
     "main{max-width:1080px;margin:0 auto;padding:32px 24px 64px}h1{font-size:28px;line-height:1.2;margin:0 0 8px;font-weight:600}h2{font-size:20px;margin:48px 0 16px;font-weight:600}h3{font-size:16px;margin:32px 0 8px;font-weight:600}" +
     "article,#index{padding-top:16px;margin-bottom:64px;border-top:1px solid var(--line)}#index{border-top:0}a{color:var(--ink);text-decoration:underline}.crumb,.meta,.muted,.src,.note{overflow-wrap:anywhere;font-size:14px;color:var(--mute);margin:0 0 8px}.meta{color:var(--ink2);margin-bottom:16px}.first{margin:16px 0;padding-left:16px;border-left:4px solid var(--accent);color:var(--ink)}" +
-    ".ledger .row{display:grid;grid-template-columns:200px 1.3fr 1fr 224px;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}.ledger .row.idx{grid-template-columns:240px 200px 1fr}.fam{font-weight:600;display:flex;flex-direction:column}.state{font-size:14px;font-weight:600;color:var(--ink2)}.state:before{content:'';display:inline-block;width:8px;height:8px;margin-right:8px;box-sizing:border-box}.s-short{color:var(--accent)}.s-short:before{background:var(--accent)}.s-ok{font-weight:400;color:var(--mute)}.s-ok:before{display:none}.s-cc{font-style:italic}.s-cc:before{border:1px solid var(--ink2)}.row.first{grid-template-columns:1fr}.row.first .first{margin:0}.fix{display:block;margin-top:4px;color:var(--ink2)}.fam .muted{font-weight:400}" +
+    ".ledger .row{display:grid;grid-template-columns:200px 1.3fr 1fr 224px;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}.ledger .row.idx{grid-template-columns:240px 200px 1fr}.fam{font-weight:600;display:flex;flex-direction:column}.state{font-size:14px;font-weight:600;color:var(--ink2)}.state:before{content:'';display:inline-block;width:8px;height:8px;margin-right:8px;box-sizing:border-box}.s-short{color:var(--accent)}.s-short:before{background:var(--accent)}.s-ok{font-weight:400;color:var(--mute)}.s-ok:before{display:none}.s-cc{font-style:italic}.s-cc:before{border:1px solid var(--ink2)}.s-na{font-weight:400;color:var(--mute)}.s-na:before{border:1px solid var(--mute)}.row.first{grid-template-columns:1fr}.row.first .first{margin:0}.fix{display:block;margin-top:4px;color:var(--ink2)}.fam .muted{font-weight:400}" +
     "table{width:100%;border-collapse:collapse;font-size:14px;margin:8px 0 16px}th{text-align:left;font-weight:600;color:var(--ink2);border-bottom:1px solid var(--ink);padding:8px 16px 8px 0}td{padding:8px 16px 8px 0;border-bottom:1px solid var(--line);vertical-align:top;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}" +
     "@media(max-width:700px){main{padding:24px 16px 48px}.ledger .row,.ledger .row.idx{grid-template-columns:1fr;gap:8px}thead{display:none}tr{display:block;padding:8px 0;border-bottom:1px solid var(--line)}td{display:block;border:0;padding:4px 0}td:before{content:attr(data-label) ': ';color:var(--mute)}td:first-child{font-weight:600;padding-top:0}td:first-child:before{content:none}}";
   return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Client board</title><style>" + css + "</style></head><body><main>" + idx + clients.map(profileHtml).join("") + "</main></body></html>\n";
 }
 
 export function buildBoard({ skillDir = path.resolve(here, ".."), clientsDir = path.resolve(skillDir, "..", "..", "clients"), only = null, contract = readJson(path.join(here, "client-board-contract.json")) } = {}) {
-  const sc = path.join(skillDir, "site-checks");
   try { ORDER = Object.fromEntries((readJson(path.join(skillDir, "pipeline.json"))?.steps ?? []).map((s, i) => [s.id, i])); } catch { ORDER = {}; }
-  const hosts = fs.readdirSync(sc, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(sc, d.name, ".pewp")) && (!only || d.name.includes(only))).map((d) => d.name).sort();
+  if (!fs.existsSync(path.join(skillDir, "site-checks"))) throw new Error("no site-checks folder in " + path.basename(skillDir));
+  const hosts = clientHostsOf(skillDir, clientsDir).filter((h) => !only || h.includes(only));
   return renderBoard(hosts.map((host) => readClient({ skillDir, clientsDir, host, contract })));
 }
 

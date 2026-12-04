@@ -81,16 +81,32 @@ const cut = (s) => { s = hidePaths(s); return s.length > 90 ? s.slice(0, 90).rep
 const n0 = (x) => (Number.isFinite(x) ? x : 0);
 const latest = (dir, pat) => { try { return fs.readdirSync(dir).filter((f) => pat.test(f)).sort().pop() ?? null; } catch { return null; } };
 
-export function buildCoverage({ pewp, contract, siteRoot = null }) {
+export function buildCoverage({ pewp, contract, siteRoot = null, client = null }) {
   const { business, services } = servicesOf(pewp);
   const T = (id) => contract.rows.find((r) => r.id === id).thresholds ?? {};
   const rows = [], put = (id, state, count, detail, extra = {}) => {
     const c = contract.rows.find((r) => r.id === id);
     const H = (x) => (typeof x === "string" ? hidePaths(x) : x);
+    const rule = ruleOf(id, client), flags = {};
+    let needs = c.floor;
+    if (rule.national) {   // US national reading (board.json): the floor texts say so; results pages are services x 1 and never fewer than the contract's own count
+      needs = NATIONAL_NEEDS[id](c);
+      if (id === "serp" && extra.of) {
+        extra = { ...extra, of: { ...extra.of, localized: Math.max(extra.of.localized, services.length) } };
+        if (state === "OK" && count < services.length) { state = "GAP"; detail += "; US national needs " + services.length + " pages (services x 1)"; }
+      }
+      flags.reading = "national";
+    }
+    if (rule.readingRefused) flags.readingRefused = rule.readingRefused;
+    if (rule.naRefused) { flags.naRefused = rule.naRefused; detail += " (" + rule.naRefused + ")"; }
+    if (rule.na) { state = "NOT APPLICABLE"; detail = "NOT APPLICABLE: " + rule.na.why + " (" + rule.na.source + ")"; flags.na = rule.na; }
+    else if (rule.unknown) { state = "UNKNOWN"; detail = "UNKNOWN: " + rule.unknown.why; flags.unknown = rule.unknown; }
     const sc = scoreRow(c, state, extra.have, extra.of, services, T(id));
-    rows.push({ n: c.n, id, family: c.family, state, score: sc, got: { count, example: H(extra.example ?? null), ...(extra.got ?? {}) }, needs: c.floor, source: H(extra.source ?? c.files.join(", ")), detail: H(detail), short: H(extra.short ?? detail), note: H(extra.note ?? ""), fixedBy: c.fixedBy ?? [] });
+    if (rule.na) sc.lowest = null;
+    rows.push({ n: c.n, id, family: c.family, state, score: sc, got: { count: rule.na || rule.unknown ? null : count, example: H(extra.example ?? null), ...(extra.got ?? {}) }, needs, source: H(extra.source ?? c.files.join(", ")), detail: H(detail), short: H(rule.na || rule.unknown ? detail : extra.short ?? detail), note: H(extra.note ?? ""), fixedBy: c.fixedBy ?? [], ...flags });
   };
-  const nc = (id, why, files) => put(id, "NOT COLLECTED", null, why, files ? { source: files } : {});
+  const noRun = !fs.existsSync(pewp);   // a client with no run folder: every applying row says so
+  const nc = (id, why, files) => put(id, "NOT COLLECTED", null, noRun ? "no run yet" : why, files ? { source: files } : {});
   const J = (f) => readJson(path.join(pewp, f));
   const blockedOf = (d) => (d && d.status === "blocked" ? cut(typeof d.blocked === "object" ? d.blocked?.reason ?? JSON.stringify(d.blocked) : d.blocked) : null);
 
@@ -122,7 +138,10 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
   // 3 serp
   { const d = J("research/serp.json"), b = blockedOf(d);
     if (!d || b) nc("serp", b ?? "no file");
-    else { const k = d.counts ?? {}, caps = n0(k.captures ?? (d.captures ?? []).length), nl = n0(k.notLocalized ?? (d.captures ?? []).filter((c) => c.location?.localized === false).length);
+    else { const k = d.counts ?? {}, caps = n0(k.captures ?? (d.captures ?? []).length);
+      // a US national reading: a localized-false capture is a national page when its scope is national, it asked for the United States and it is not BLOCKED
+      const isNat = (c) => c.location?.scope === "national" && c.location?.requested === "United States" && String(c.status ?? "").toUpperCase() !== "BLOCKED";
+      const nl = ruleOf("serp", client).national && Array.isArray(d.captures) ? d.captures.filter((c) => c.location?.localized === false && !isNat(c)).length : n0(k.notLocalized ?? (d.captures ?? []).filter((c) => c.location?.localized === false).length);
       put("serp", nl ? "GAP" : "OK", caps, caps + " pages, " + nl + " not localized" + (k.blocked ? ", " + k.blocked + " blocked" : ""), { example: d.captures?.[0]?.query ?? null, have: { localized: caps - nl }, of: { localized: caps } }); } }
 
   // 4 bing
@@ -203,7 +222,7 @@ export function buildCoverage({ pewp, contract, siteRoot = null }) {
       put("site-phrases", bad.length ? "GAP" : "OK", res.filter((r) => !r.none).length, res.map((r) => r.s + (r.none ? ": no page found" : ": " + r.hit + " of " + c.top)).join("; "), { got: { perService: res }, have: { phrases: res.map((r) => r.hit) } }); } }
 
   rows.sort((a, b) => a.n - b.n);
-  const gaps = rows.filter((r) => !["OK", "NOT BUILT"].includes(r.state)).map((r) => r.family);
+  const gaps = rows.filter((r) => !["OK", "NOT BUILT", "NOT APPLICABLE"].includes(r.state)).map((r) => r.family);
   return { rows, gaps, services, firstBreak: firstBreak(rows), score: scoreOf(rows) };
 }
 
@@ -248,17 +267,47 @@ export function gatherOf(row) {
   if (lo.per === "service") return "Gather " + row.family + ": " + lo.label + ", " + (lo.services === 1 ? "1 service needs " : lo.services + " services need ") + (lo.floor ?? "every one found") + (lo.services === 1 ? "; " : " each; ") + lo.atFloor + " of " + lo.services + " at floor";
   return "Gather " + row.family + ": " + lo.label + ", needs " + (lo.floor ?? "every one found or planned") + "; has " + lo.have;
 }
+// An accepted NOT APPLICABLE row leaves the denominator and counts as neither met nor missing; UNKNOWN stays in and scores 0 (board.json, M392).
 export function scoreOf(rows) {
-  const value = rows.reduce((a, r) => a + r.score.value, 0) / rows.length, atFloor = rows.filter((r) => r.score.value >= 1).length;
-  return { value, pct: Math.round(value * 100), atFloor, of: rows.length, text: Math.round(value * 100) + "% , " + atFloor + " of " + rows.length + " at floor" };
+  const app = rows.filter((r) => r.state !== "NOT APPLICABLE"), na = rows.length - app.length, n = app.length || 1;
+  const value = app.reduce((a, r) => a + r.score.value, 0) / n, atFloor = app.filter((r) => r.score.value >= 1).length;
+  return { value, pct: Math.round(value * 100), atFloor, of: app.length, na, text: Math.round(value * 100) + "% , " + atFloor + " of " + app.length + (na ? " that apply; " + na + " not applicable" : " at floor") };
+}
+// What board.json says about one row: NOT APPLICABLE (needs a why and a source: an M number or a facts.md row id that exists), UNKNOWN (needs a why),
+// or the national reading (only on the rows that carry a city term). A bad entry is refused and the row scores as if it were not there.
+const NATIONAL_NEEDS = {
+  demand: (c) => c.floor + "; US national: every phrase is US-wide, no city in a phrase",
+  trends: (c) => c.floor + "; US national region",
+  serp: () => "a US national results page for every service (services x 1), 0 not localized",
+  competitors: (c) => c.floor + "; US national competitors, not local ones",
+};
+function ruleOf(id, client) {
+  const s = client?.rows?.[id];
+  if (!s || typeof s !== "object") return {};
+  const str = (x) => (typeof x === "string" ? x.trim() : ""), out = {};
+  if (s.applies === false) {
+    const why = str(s.why), source = str(s.source);
+    if (why && (/^M\d+$/.test(source) || (client.factIds instanceof Set && client.factIds.has(source)))) out.na = { why, source };
+    else out.naRefused = "NA refused: needs why and source";
+  } else if (s.applies === "unknown") out.unknown = { why: str(s.why) || "not yet known" };
+  if ("reading" in s) { if (s.reading === "national" && NATIONAL_NEEDS[id]) out.national = true; else out.readingRefused = "reading refused: no city term"; }
+  return out;
 }
 
 // ---------------------------------------------------------------- steps run: how far the audit itself has run (CLIENT-BOARD-2, 2b)
 // N = the steps in pipeline.json that a full run owes (not onDemand), read from the object given. n = the steps of the run log {pewp}/seo-run.json that are in that pipeline and ended RUN (an adopted step is RUN too).
 // BLOCKED, FAILED, PARTIAL and SKIPPED do not count; a step id the pipeline no longer has does not count. No log = "no run yet" (nothing is built or written).
+// With no seo-run.json the record of start.mjs is read: {pewp}/state.json stages, a stage with doneAt and no "skipped" is RUN.
+export function ranStepsOf(pewp) {
+  const d = readJson(path.join(pewp, "seo-run.json"));
+  if (d && Array.isArray(d.steps)) return new Set(d.steps.filter((s) => s.state === "RUN").map((s) => s.id));
+  const st = readJson(path.join(pewp, "state.json"))?.stages;
+  return new Set(st && typeof st === "object" ? Object.entries(st).filter(([, v]) => v && v.doneAt && !v.skipped).map(([k]) => k) : []);
+}
 export function stepsRun(pewp, pipeline) {
-  const owed = (pipeline?.steps ?? []).filter((s) => !s.onDemand), N = owed.length, ids = new Set(owed.map((s) => s.id)), d = readJson(path.join(pewp, "seo-run.json"));
-  if (!d || !Array.isArray(d.steps)) return { n: null, N, partial: 0, text: "no run yet" };
+  const owed = (pipeline?.steps ?? []).filter((s) => !s.onDemand), N = owed.length, ids = new Set(owed.map((s) => s.id)), d = readJson(path.join(pewp, "seo-run.json")), st = readJson(path.join(pewp, "state.json"))?.stages;
+  if ((!d || !Array.isArray(d.steps)) && !(st && typeof st === "object")) return { n: null, N, partial: 0, text: "no run yet" };
+  if (!d || !Array.isArray(d.steps)) { const n0r = [...ranStepsOf(pewp)].filter((id) => ids.has(id)).length; return { n: n0r, N, partial: 0, text: "steps run: " + n0r + " of " + N }; }
   const n = new Set(d.steps.filter((s) => s.state === "RUN" && ids.has(s.id)).map((s) => s.id)).size;
   const partial = new Set(d.steps.filter((s) => s.state === "PARTIAL" && ids.has(s.id)).map((s) => s.id)).size;
   return { n, N, partial, text: "steps run: " + n + " of " + N };
@@ -272,7 +321,7 @@ export function detailOf({ pewp, contract, siteRoot = null, id, service = null, 
   const cov = given ?? buildCoverage({ pewp, contract, siteRoot }), row = cov.rows.find((x) => x.id === id), c = contract.rows.find((x) => x.id === id);
   const services = cov.services, J = (f) => readJson(path.join(pewp, f)), tied = (txt) => services.filter((s) => tiesTo(s, txt) || lc(s) === lc(txt));
   const cityList = cityListOf(pewp), items = [], used = new Set(), it = (file, o) => { const { extra, ...rest } = o; items.push({ read: dayOf(pewp, file), services: [], cities: rest.cities ?? cityHits(rest.item + " " + (extra ?? ""), cityList), ...rest }); used.add(file); };
-  if (row && !["NOT COLLECTED", "NOT BUILT", "CANNOT CHECK"].includes(row.state)) {
+  if (row && !["NOT COLLECTED", "NOT BUILT", "CANNOT CHECK", "NOT APPLICABLE", "UNKNOWN"].includes(row.state)) {
     if (id === "demand") {
       const dm = demandOf(pewp, services), F = { autocomplete: "research/autocomplete.json", "Bing related": "research/bing.json", "results-page questions": "research/serp.json", "related searches": "research/serp.json", "Search Console": "research/gsc.json" };
       for (const [p, e] of [...dm.all].sort(([a], [b]) => (a < b ? -1 : 1))) {

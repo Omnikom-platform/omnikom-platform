@@ -308,13 +308,90 @@ async function scenarios(dir) {
     const fs1 = lib.detailOf?.({ pewp: full, contract, siteRoot: richSite, id: "trends", service: "alpha service" });
     check("43e: with a service picked, trends lists that service's row only", fs1?.items?.length === 1 && fs1.items[0].services.includes("alpha service"), JSON.stringify(fs1?.items?.map((x) => x.item)));
     check("43f: every detail names its files by relative name and the steps that collect it", contract.rows.every((x) => { const dt = lib.detailOf?.({ pewp: full, contract, siteRoot: richSite, id: x.id }); return Array.isArray(dt?.files) && dt.files.every((f) => !/^[A-Za-z]:|^\//.test(f)) && JSON.stringify(dt?.steps) === JSON.stringify(x.fixedBy); }), "files or steps");
+    // ---- OMNIKOM-IO-PROFILE (M392): board.json beside the record: NOT APPLICABLE, UNKNOWN and national readings
+    const naFiles = (p, caps) => {
+      W(path.join(p, "business.json"), { name: "Nat Co", vocabulary: ["alpha service", "beta service"] });
+      W(path.join(p, "research", "serp.json"), { counts: { captures: caps, notLocalized: 0 }, captures: Array.from({ length: caps }, (_, i) => ({ query: "alpha service " + i, location: { localized: true } })) });
+      W(path.join(p, "approved", "competitors.json"), { rows: [1, 2, 3].map((i) => ({ name: "rival " + i, domain: "rival" + i + ".example" })) });
+    };
+    naFiles(P("na"), 1); naFiles(P("na5"), 5);
+    const naFacts = new Set(["F-GBP"]), naBase = lib.buildCoverage({ pewp: P("na"), contract });
+    const naWith = (rows, pewp = P("na"), factIds = naFacts) => lib.buildCoverage({ pewp, contract, client: { rows, factIds } });
+    const naOk = { applies: false, why: "national B2B, no service area", source: "M392" };
+    const naC1 = naWith({ maps: naOk }), naM1 = row(naC1, "maps"), naRest = naC1.rows.filter((r) => r.id !== "maps");
+    check("NA1: an accepted NA row is NOT APPLICABLE with its why and source, no Gather, still in the list of 14, not in the gap list", naM1.state === "NOT APPLICABLE" && naM1.detail === "NOT APPLICABLE: national B2B, no service area (M392)" && lib.gatherOf(naM1) === null && naC1.rows.length === 14 && !naC1.gaps.includes(naM1.family) && naM1.score.named === "NOT APPLICABLE", JSON.stringify([naM1.state, naM1.detail, naC1.gaps]));
+    check("NA2: the NA row is neither met nor missing: label 'of 13 that apply; 1 not applicable', percent is the other rows over 13", naC1.score.of === 13 && naC1.score.na === 1 && naC1.score.text.endsWith("of 13 that apply; 1 not applicable") && naC1.score.pct === Math.round(naRest.reduce((a, r) => a + r.score.value, 0) / 13 * 100) && naC1.score.atFloor === naRest.filter((r) => r.score.value >= 1).length, JSON.stringify(naC1.score));
+    for (const [tag, bad] of [["no source", { applies: false, why: "national B2B, no service area" }], ["no why", { applies: false, source: "M392" }], ["empty why", { applies: false, why: "  ", source: "M392" }]]) {
+      const rb = naWith({ maps: bad }), mb = row(rb, "maps");
+      check("NA3: NA with " + tag + " is refused and the row scores as before", mb.state === row(naBase, "maps").state && mb.naRefused === "NA refused: needs why and source" && mb.detail.includes("NA refused: needs why and source") && rb.score.of === 14 && rb.score.na === 0 && JSON.stringify(mb.score) === JSON.stringify(row(naBase, "maps").score), JSON.stringify([mb.state, mb.naRefused, rb.score.of]));
+    }
+    const naSrc = (s, ids = naFacts) => row(naWith({ maps: { applies: false, why: "w", source: s } }, P("na"), ids), "maps").state;
+    check("NA4: the source is an M number or a facts row id that exists; any other text is refused", naSrc("M392") === "NOT APPLICABLE" && naSrc("F-GBP") === "NOT APPLICABLE" && naSrc("F-NOPE") !== "NOT APPLICABLE" && naSrc("see the owner") !== "NOT APPLICABLE" && naSrc("M") !== "NOT APPLICABLE" && naSrc("F-GBP", new Set()) !== "NOT APPLICABLE" && naSrc("F-GBP", null) !== "NOT APPLICABLE", [naSrc("M392"), naSrc("F-GBP"), naSrc("F-NOPE"), naSrc("see the owner"), naSrc("F-GBP", new Set())].join(" | "));
+    const naRD = { reading: "national" }, naNt = naWith({ serp: naRD, competitors: naRD, demand: naRD, trends: naRD }), naNs = row(naNt, "serp"), naN5 = row(naWith({ serp: naRD }, P("na5")), "serp");
+    check("NAT1: a national reading says US national, serp asks services x 1 (2 services: floor 2, a GAP at 1 page), competitors and demand and trends keep the contract numbers", /US national/.test(naNs.needs) && /services x 1/.test(naNs.needs) && naNs.score.clauses[0].floor === 2 && naNs.state === "GAP" && row(naBase, "serp").score.clauses[0].floor === 1 && ["demand", "trends", "competitors"].every((id) => /US national/.test(row(naNt, id).needs)) && row(naNt, "competitors").score.clauses[0].floor === 5 && row(naNt, "competitors").score.value === row(naBase, "competitors").score.value, JSON.stringify([naNs.needs, naNs.score.clauses[0], naNs.state]));
+    check("NAT1b: the national floor never goes below the figure for one city: 5 pages for 2 services keep a floor of 5", naN5.score.clauses[0].floor === 5 && naN5.state === "OK" && /US national/.test(naN5.needs), JSON.stringify([naN5.state, naN5.score.clauses[0]]));
+    const ns2 = naWith({ speed: naRD, maps: naRD }), naSp = row(ns2, "speed");
+    check("NAT2: a reading on a row with no city term is refused and changes nothing", naSp.readingRefused === "reading refused: no city term" && naSp.needs === row(naBase, "speed").needs && JSON.stringify(naSp.score) === JSON.stringify(row(naBase, "speed").score) && row(ns2, "maps").readingRefused === "reading refused: no city term" && row(ns2, "maps").needs === row(naBase, "maps").needs, JSON.stringify([naSp.readingRefused, naSp.needs]));
+    const naUn = naWith({ reviews: { applies: "unknown", why: "the Maps lookup could not run" } }), naUr = row(naUn, "reviews");
+    check("UNK1: UNKNOWN shows its why, scores 0, stays in the gap list and is never NA", naUr.state === "UNKNOWN" && naUr.detail === "UNKNOWN: the Maps lookup could not run" && naUr.score.value === 0 && naUn.gaps.includes(naUr.family) && naUn.score.of === 14 && naUn.score.na === 0 && naUn.score.text.includes("of 14 at floor"), JSON.stringify([naUr.state, naUr.detail, naUn.score]));
+    const naRegs = [["vtv-shape", null, "1% , 0 of 14 at floor"], ["rich", richSite, "27% , 3 of 14 at floor"]].map(([n, site, want]) => { const a = lib.buildCoverage({ pewp: path.join(FX, n, "pewp"), contract, siteRoot: site }), b = lib.buildCoverage({ pewp: path.join(FX, n, "pewp"), contract, siteRoot: site, client: { rows: {}, factIds: new Set() } }); return a.score.text === want && JSON.stringify(a) === JSON.stringify(b) && a.score.of === 14 && a.score.na === 0; });
+    check("REG: a client with no board.json scores exactly as today (VTV shape 1%, 0 of 14; rich 27%, 3 of 14), and an empty board.json changes nothing", naRegs.every(Boolean), JSON.stringify(naRegs));
+    // the naApp: board.json and facts.md are read beside the record; the NA tile is drawn grey with its why, no Gather, and the tile stays
+    for (const rel of ["business.json", "research/serp.json", "approved/competitors.json"]) { W(path.join(P("sk", "site-checks", "nat.example", ".pewp"), rel), JSON.parse(fs.readFileSync(path.join(P("na"), rel), "utf8"))); }
+    fs.mkdirSync(P("cl", "natco"), { recursive: true });
+    fs.writeFileSync(P("cl", "natco", "profile.md"), "# Nat Co\n"); fs.writeFileSync(P("cl", "natco", "facts.md"), "| Fact | Value | Source | Verified on |\n|---|---|---|---|\n| F-GBP: Google Business Profile | one Maps search on 2026-12-03 for Nat Co returned a different company; no Nat Co profile seen | https://maps.example 2026-12-03 | 2026-12-03 |\n");
+    W(P("cl", "natco", "board.json"), { rows: { maps: { applies: false, why: "no Google Business Profile found", source: "F-GBP" } } });
+    const naApp = await import(pathToFileURL(path.join(dir, "board-app.mjs")).href + "?" + Math.random());
+    const naHtml = naApp.renderApp({ skillDir: P("sk"), clientsDir: P("cl"), host: "nat.example" }) ?? "", naTile = (id) => (naHtml.split('<article class="tile"').find((x) => x.includes('data-family="' + id + '"')) ?? "").split("</article>")[0];
+    check("NA1b: the app draws the NA tile grey with 'NOT APPLICABLE: why (source)' read from board.json and facts.md, no Gather button, and all 14 tiles stay", (naHtml.match(/data-family=/g) ?? []).length === 14 && naTile("maps").includes('data-state="not-applicable"') && naTile("maps").includes("NOT APPLICABLE: no Google Business Profile found (F-GBP)") && !naTile("maps").includes("gather") && naTile("maps").includes("s-na") && naTile("trends").includes("gather") && naHtml.includes("of 13 that apply; 1 not applicable"), String((naHtml.match(/data-family=/g) ?? []).length) + " " + naTile("maps").slice(0, 300));
+
+    // ---- OMNIKOM-IO-PROFILE-FIX (M403): host to folder by board.json, every client listed, national serp, steps from state.json
+    const bjIn = (slug, o, title) => { fs.mkdirSync(P("cl2", slug), { recursive: true }); W(P("cl2", slug, "board.json"), o); if (title) fs.writeFileSync(P("cl2", slug, "profile.md"), title + "\n"); };
+    bjIn("omnikom-io", { host: "omnikom.io", rows: { maps: { applies: false, why: "national B2B, no service area", source: "M392" } } }, "# Omnikom (omnikom.io): profile");
+    bjIn("norun", { host: "norun.example", rows: {} }, "# No Run Co");
+    bjIn("TEMPLATE", { host: "tmpl.example", rows: {} }); bjIn("test", { host: "test.example", rows: {} }); bjIn("_old", { host: "old.example", rows: {} });
+    bjIn("dupco", { host: "dup.example", rows: {} }, "# Dup Co");
+    fs.mkdirSync(P("sk2", "site-checks", "omnikom.io", ".pewp"), { recursive: true });
+    fs.mkdirSync(P("sk2", "site-checks", "dup.example", ".pewp"), { recursive: true });
+    fs.mkdirSync(P("sk2", "site-checks", "amrit.example", ".pewp"), { recursive: true });
+    const hfBoard = await import(pathToFileURL(path.join(dir, "board.mjs")).href + "?" + Math.random());
+    const hfApp = await import(pathToFileURL(path.join(dir, "board-app.mjs")).href + "?" + Math.random());
+    const hfC = hfBoard.readClient({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "omnikom.io", contract });
+    check("HF1: the host omnikom.io with no business.json reads clients/omnikom-io/board.json: maps NOT APPLICABLE, label 'of 13 that apply; 1 not applicable'", hfC.folder === "omnikom-io" && row(hfC.cov, "maps").state === "NOT APPLICABLE" && hfC.cov.score.text.endsWith("of 13 that apply; 1 not applicable"), JSON.stringify([hfC.folder, row(hfC.cov, "maps").state, hfC.cov.score.text]));
+    fs.mkdirSync(P("cl3", "valley-to-valley"), { recursive: true }); fs.mkdirSync(P("cl3", "paragon"), { recursive: true });
+    fs.writeFileSync(P("cl3", "valley-to-valley", "profile.md"), "# Valley to Valley Realty: profile\n"); fs.writeFileSync(P("cl3", "paragon", "profile.md"), "# Paragon Alt Cap\n");
+    check("HF2: the old rules still find a folder by the profile title and by the host's first label", hfBoard.clientFolder(P("cl3"), "valleytovalleyrealty.com", "Valley to Valley Realty") === "valley-to-valley" && hfBoard.clientFolder(P("cl3"), "paragonaltcap.com", null) === "paragon" && hfBoard.clientFolder(P("cl3"), "www.unknown.example", null) === null, JSON.stringify([hfBoard.clientFolder(P("cl3"), "paragonaltcap.com", null)]));
+    const hfList = hfApp.hostsOf(P("sk2"), P("cl2")), hfRail = hfApp.railOf({ skillDir: P("sk2"), clientsDir: P("cl2") }), hfHtml = hfBoard.buildBoard({ skillDir: P("sk2"), clientsDir: P("cl2") });
+    const hfNr = hfBoard.readClient({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "norun.example", contract });
+    const hfNrApply = hfNr.cov.rows.filter((r) => r.id !== "site-phrases");
+    check("ALL1: a board.json host with no .pewp is listed on the board and the rail; each applying row is NOT COLLECTED 'no run yet'; steps 'no run yet'", hfList.includes("norun.example") && hfRail.some((r) => r.host === "norun.example" && r.noData) && hfHtml.includes('id="norun-example"') && hfNrApply.every((r) => r.state === "NOT COLLECTED" && /no run yet/.test(r.detail)) && hfBoard.readClient({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "norun.example", contract }).cov.score.pct === 0 && lib.stepsRun(hfNr.pewp, { steps: [{ id: "doctor" }] }).text === "no run yet", JSON.stringify([hfList, hfNrApply.map((r) => r.state + ":" + r.detail).slice(0, 3)]));
+    check("ALL2: TEMPLATE, test and _-named folders are never listed, even with a board.json host", ["tmpl.example", "test.example", "old.example"].every((h) => !hfList.includes(h) && !hfRail.some((r) => r.host === h) && !hfHtml.includes('id="' + h.replace(".", "-") + '"')), JSON.stringify(hfList));
+    check("ALL3: a host with a .pewp and a board.json host is listed once; the list is the union, sorted", hfList.filter((h) => h === "dup.example").length === 1 && hfList.filter((h) => h === "omnikom.io").length === 1 && JSON.stringify(hfList) === JSON.stringify([...hfList].sort()) && hfList.includes("amrit.example"), JSON.stringify(hfList));
+    // national serp: the exact values OMNIFRAME writes
+    const natCap = (q, over) => ({ query: q, status: "OK", location: { requested: "United States", scope: "national", localized: false, locationLabel: "NATIONAL (United States requested): United States" }, ...over });
+    const natSerp = (caps) => ({ counts: { captures: caps.length, notLocalized: caps.length }, captures: caps });
+    const natPewp = (tag, caps) => { const p = P(tag); naFiles(p, 1); W(path.join(p, "research", "serp.json"), natSerp(caps)); return p; };
+    const natGood = [natCap("alpha service"), natCap("beta service")];
+    const sNat3 = row(naWith({ serp: naRD }, natPewp("nat3", natGood)), "serp");
+    check("NAT3: a national client with captures of exactly OMNIFRAME's values reaches the serp floor with no 'not localized' gap", sNat3.state === "OK" && !/[1-9]\d* not localized/.test(sNat3.detail) && sNat3.score.value === 1, JSON.stringify([sNat3.state, sNat3.detail, sNat3.score.value]));
+    const bad = [["scope missing", { location: { requested: "United States", localized: false } }], ["requested Union City, CA", { location: { requested: "Union City, CA", scope: "national", localized: false } }], ["status BLOCKED", { status: "BLOCKED" }]];
+    const natBad = bad.map(([tag, over], i) => { const r = row(naWith({ serp: naRD }, natPewp("nat4" + i, [natCap("alpha service", over), natCap("beta service")])), "serp"); return [tag, r.state, r.detail]; });
+    check("NAT4: scope missing, requested 'Union City, CA' or status BLOCKED keeps that capture a GAP with its 'not localized' reason", natBad.every(([, s, d]) => s === "GAP" && /1 not localized/.test(d)), JSON.stringify(natBad));
+    const sNat5 = row(naWith({}, natPewp("nat5", natGood)), "serp");
+    check("NAT5: a local client (no national reading) with scope national captures stays GAP, 2 not localized", sNat5.state === "GAP" && /2 not localized/.test(sNat5.detail), JSON.stringify([sNat5.state, sNat5.detail]));
+    // steps run from state.json when there is no seo-run.json
+    const srP = P("sk2", "site-checks", "omnikom.io", ".pewp");
+    W(path.join(srP, "state.json"), { stages: { doctor: { doneAt: "2026-12-03T10:00:00Z" }, snapshot: { doneAt: "2026-12-03T10:05:00Z" }, vantage: { doneAt: "2026-12-03T10:06:00Z", skipped: "no allowed US egress" }, psi: {} } });
+    const srPipe = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), srS = lib.stepsRun(srP, srPipe);
+    const srHtml = hfApp.renderApp({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "omnikom.io" }) ?? "";
+    check("SR1: state.json with doctor and snapshot done and vantage skipped gives steps run 2, and the header shows a last step, not 'no run yet'", srS.n === 2 && srS.text === "steps run: 2 of " + srPipe.steps.filter((x) => !x.onDemand).length &&   /* an onDemand step is never owed (gather-filter) */ /data-head="stage">Stage: [^<]*last step run snapshot/.test(srHtml) && /data-meter="steps"[^]*?<b class="big">2 of /.test(srHtml), JSON.stringify(srS) + " " + (/data-head="stage">[^<]*/.exec(srHtml)?.[0] ?? "no header"));
   } finally { rmTmp(tmp); }
   return results;
 }
 
 const one = (name, file, from, to, ...expect) => ({ name, patches: [{ file, from, to }], expect });
 const MUTANTS = [
-  one("an absent family is read as 0", "lib-board.mjs", 'put(id, "NOT COLLECTED", null, why,', 'put(id, "NOT COLLECTED", 0, why,', /^8:/, /^12:/),
+  one("an absent family is read as 0", "lib-board.mjs", 'put(id, "NOT COLLECTED", null, noRun ?', 'put(id, "NOT COLLECTED", 0, noRun ?', /^8:/, /^12:/),
   one("the floor is taken from code, not the contract", "lib-board.mjs", "const T = (id) => contract.rows.find((r) => r.id === id).thresholds ?? {};", "const T = (id) => ({ distinct: 150, kinds: 3, perService: 10, top: 10, atLeast: 3 });", /^21:/, /^22:/),
   one("row 14 is checked while demand is below its floor", "lib-board.mjs", 'else if (demandRow.state !== "OK") put("site-phrases", "CANNOT CHECK"', 'else if (false) put("site-phrases", "CANNOT CHECK"', /^11:/),
   one("template seeds are counted as searcher phrases", "lib-board.mjs", 'const gs = read("research/gsc.json");', 'for (const r of read("research/seeds.json")?.queries ?? []) add("template", r.query, null);\n  const gs = read("research/gsc.json");', /^3:/, /^25:/),
@@ -335,7 +412,7 @@ const MUTANTS = [
   one("the per-service clause takes the best service, not the mean", "lib-board.mjs", "a + clamp(n0(h[i]) / f), 0) / services.length", "Math.max(a, clamp(n0(h[i]) / f)), 0) / 1", /^41a[a-z]?:/),
   one("a clause above its floor scores over 1", "lib-board.mjs", "Math.max(0, Math.min(1, x))", "Math.max(0, x)", /^41a[a-z]?:/),
   one("a floor of 'of' is read as 1", "lib-board.mjs", "if (def.floor === \"of\") return of;", "if (def.floor === \"of\") return 1;", /^49[a-z]?:/),
-  one("the client score is the sum of the families, not the mean", "lib-board.mjs", "r.score.value, 0) / rows.length", "r.score.value, 0) / 1", /^48b[a-z]?:/),
+  one("the client score is the sum of the families, not the mean", "lib-board.mjs", "a + r.score.value, 0) / n, atFloor", "a + r.score.value, 0) / 1, atFloor", /^48b[a-z]?:/),
   one("a family at half counts as at floor", "lib-board.mjs", "r.score.value >= 1)", "r.score.value >= 0.5)", /^48b[a-z]?:/),
   one("a not-collected family scores 1", "lib-board.mjs", "return { value: 0, named: state", "return { value: 1, named: state", /^41c[a-z]?:/),
   one("steps run counts a partial step as run", "lib-board.mjs", "s.state === \"RUN\" && ids.has(s.id)", "(s.state === \"RUN\" || s.state === \"PARTIAL\") && ids.has(s.id)", /^42a[a-z]?:/, /^47[a-z]?:/),
@@ -393,6 +470,22 @@ const MUTANTS = [
   one("clause: authority domains are all of them", "lib-board.mjs", "have: { domains: inG.length }", "have: { domains: rs.length }", /^51a[a-z]?:/),
   one("clause: authority is out of the found ones", "lib-board.mjs", "of: { domains: rs.length }", "of: { domains: inG.length }", /^51a[a-z]?:/),
   one("clause: phrases on the site are always 3", "lib-board.mjs", "have: { phrases: res.map((r) => r.hit) }", "have: { phrases: res.map(() => 3) }", /^41e[a-z]?:/),
+  // OMNIKOM-IO-PROFILE (M392): one mutant per rule of board.json
+  one("NA: a not applicable row counts as met", "lib-board.mjs", "const value = app.reduce((a, r) => a + r.score.value, 0) / n,", 'const value = rows.reduce((a, r) => a + (r.state === "NOT APPLICABLE" ? 1 : r.score.value), 0) / n,', /^NA2:/),
+  one("NA: a not applicable row is allowed without a valid source", "lib-board.mjs", "if (why && (/^M\\d+$/.test(source) ||", "if (why && (true ||", /^NA3:/, /^NA4:/),
+  one("NA: the not applicable tile is hidden from the app", "board-app.mjs", "const shown = rows.filter((r) => !query.state || stateKey(r.state) === query.state);", 'const shown = rows.filter((r) => (!query.state || stateKey(r.state) === query.state) && r.state !== "NOT APPLICABLE");', /^NA1b:/),
+  one("national: the reading lowers the results-page floor below one page per service", "lib-board.mjs", "Math.max(extra.of.localized, services.length)", "Math.max(extra.of.localized, services.length - 1)", /^NAT1:/),
+  one("UNKNOWN: an unknown row leaves the denominator like a not applicable one", "lib-board.mjs", 'const app = rows.filter((r) => r.state !== "NOT APPLICABLE"),', 'const app = rows.filter((r) => r.state !== "NOT APPLICABLE" && r.state !== "UNKNOWN"),', /^UNK1:/),
+  // OMNIKOM-IO-PROFILE-FIX (M403): one mutant per rule of the host list, the national serp and the state.json steps (CI runs them)
+  one("board.json host match is off", "board.mjs", "!skipDir(d) && hostOfBoard(clientsDir, d) === nh(host)", "false && hostOfBoard(clientsDir, d) === nh(host)", /^HF1:/),
+  one("the board.json hosts are not listed", "board.mjs", "if (h) out.add(h); }", "if (false) out.add(h); }", /^ALL1:/),
+  one("TEMPLATE, test and _ names are listed", "board.mjs", "const h = skipDir(d) ? null : hostOfBoard(clientsDir, d);", "const h = hostOfBoard(clientsDir, d);", /^ALL2:/),
+  one("a host with a .pewp and a board.json host is listed twice", "board.mjs", "out = new Set();", "out = { a: [], add(x) { this.a.push(x); }, [Symbol.iterator]() { return this.a[Symbol.iterator](); } };", /^ALL3:/),
+  one("steps run: state.json stages are not read", "lib-board.mjs", "st && typeof st === \"object\" ? Object.entries", "false ? Object.entries", /^SR1:/),
+  one("steps run: a skipped stage counts as run", "lib-board.mjs", "v && v.doneAt && !v.skipped", "v && v.doneAt", /^SR1:/),
+  one("national serp: the scope check is off", "lib-board.mjs", "c.location?.scope === \"national\" && c.location?.requested", "c.location?.requested", /^NAT4:/),
+  one("national serp: the requested check is off", "lib-board.mjs", " && c.location?.requested === \"United States\" && String", " && String", /^NAT4:/),
+  one("national serp: a BLOCKED capture counts as national", "lib-board.mjs", "String(c.status ?? \"\").toUpperCase() !== \"BLOCKED\"", "true", /^NAT4:/),
   // one mutant per scoring clause of the contract: its floor changed (a number up by one, 'of' read as 1, a thresholds key as 9999), and the per-service flag dropped
   ...(() => { const txt = fs.readFileSync(path.join(here, "client-board-contract.json"), "utf8"), cj = JSON.parse(txt), out = [];
     for (const r of cj.rows) for (const c of r.score) {

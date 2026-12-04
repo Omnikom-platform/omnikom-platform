@@ -26,10 +26,10 @@ export function startBoardServer({ skillDir = path.resolve(here, ".."), clientsD
     if (req.method !== "GET") return send(405, "text/plain; charset=utf-8", "read only", { allow: "GET" });
     try {
       const u = new URL(req.url, "http://127.0.0.1"), m = /^\/client\/([^/]+)$/.exec(u.pathname);
-      if (u.pathname === "/gather/status") { const h = u.searchParams.get("client"), cl = hostsOf(skillDir).includes(h) ? readClient({ skillDir, clientsDir, host: h, contract: contractOf(skillDir) }) : null; return cl?.folder ? send(200, "application/json; charset=utf-8", JSON.stringify(readStatus(skillDir, cl.folder))) : send(404, "text/plain; charset=utf-8", "not found"); }
+      if (u.pathname === "/gather/status") { const h = u.searchParams.get("client"), cl = hostsOf(skillDir, clientsDir).includes(h) ? readClient({ skillDir, clientsDir, host: h, contract: contractOf(skillDir) }) : null; return cl?.folder ? send(200, "application/json; charset=utf-8", JSON.stringify(readStatus(skillDir, cl.folder))) : send(404, "text/plain; charset=utf-8", "not found"); }
       if (u.pathname !== "/" && !m) return send(404, "text/plain; charset=utf-8", "not found");
       const hostName = m ? decodeURIComponent(m[1]) : null;
-      if (hostName && !hostsOf(skillDir).includes(hostName)) return send(404, "text/plain; charset=utf-8", "not found");
+      if (hostName && !hostsOf(skillDir, clientsDir).includes(hostName)) return send(404, "text/plain; charset=utf-8", "not found");
       const html = renderApp({ skillDir, clientsDir, host: hostName, query: Object.fromEntries(u.searchParams), token });
       return html ? send(200, "text/html; charset=utf-8", html) : send(404, "text/plain; charset=utf-8", "no clients");
     } catch (e) { return send(500, "text/plain; charset=utf-8", "board error: " + e.message); }
@@ -42,7 +42,7 @@ export function startBoardServer({ skillDir = path.resolve(here, ".."), clientsD
     req.on("end", () => {
       let b; try { b = JSON.parse(raw); } catch { return j(400, { error: "bad body" }); }
       if (typeof b?.token !== "string" || !same(b.token, token)) return j(403, { error: "forbidden" });
-      if (typeof b.client !== "string" || !hostsOf(skillDir).includes(b.client)) return j(404, { error: "no such client" });
+      if (typeof b.client !== "string" || !hostsOf(skillDir, clientsDir).includes(b.client)) return j(404, { error: "no such client" });
       const contract = contractOf(skillDir), row = contract.rows.find((r) => r.id === b.family);
       if (!row) return j(400, { error: "no such family" });
       if (row.gather?.live !== true) return j(403, { error: "gather is disabled", reason: row.gather?.reason ?? null });
