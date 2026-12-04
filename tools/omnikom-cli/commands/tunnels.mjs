@@ -1,8 +1,8 @@
 // tunnels on | off | status [--at-logon]   the SOCKS tunnels (127.0.0.1:1081-1085) to our US machines, kept up by one hidden keeper per port
 // No target. The machines come from gcloud (machine file key gcloudCmd); a machine that is not RUNNING is skipped, never started. A keeper is
 // this file's own "tunnels keep <port> <address>": it runs ssh and reopens it 5 s after it ends. It is started by `proc keep tunnel-<port>` (machine file key procExe:
-// proc.exe starts it outside every job object, so it outlives a Claude session; a detached node spawn does not) and, when its address changed, stopped by `proc stop tunnel-<port>`; no fallback. `off` and a failed check end it by pid (taskkill); proc drops the dead keep by itself. Keepers are recorded in <machine file folder>/state/us-tunnels.json.
-// Prints nothing: returns lines (exit 0 ok, 1 FAILED), or throws Usage (2) or Blocked (3). Test seams: ctx.spawn (gcloud, curl, taskkill, powershell, schtasks),
+// proc.exe starts it outside every job object, so it outlives a Claude session; a detached node spawn does not) and, when its address changed, stopped by `proc stop tunnel-<port>`; no fallback. `off`, a failed check and a restart end it only by that name (a stored pid may belong to a stranger after a reboot; proc checks each process's creation time); a keeper from before proc keep, recorded with no keep name, is ended by `off`'s command-line sweep. proc drops the dead keep by itself. Keepers are recorded in <machine file folder>/state/us-tunnels.json.
+// Prints nothing: returns lines (exit 0 ok, 1 FAILED), or throws Usage (2) or Blocked (3). Test seams: ctx.spawn (gcloud, curl, taskkill for the command-line sweep, powershell, schtasks),
 // OMNIKOM_TUNNEL_PORTS (default 1081-1085, the only ports off may close), OMNIKOM_TUNNEL_SSH (a script node runs in place of ssh).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -20,7 +20,12 @@ const stateFile = env => join(dirname(machineFilePath(env)), 'state', 'us-tunnel
 const readState = env => { try { return JSON.parse(readFileSync(stateFile(env), 'utf8')); } catch { return {}; } };
 const saveState = (env, s) => { mkdirSync(dirname(stateFile(env)), { recursive: true }); writeFileSync(stateFile(env), JSON.stringify(s, null, 2)); };
 const sp = (ctx, cmd, args, o = {}) => ctx.spawn(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 60000, ...o });
-const kill = (ctx, pid) => sp(ctx, 'taskkill', ['/PID', String(pid), '/T', '/F']);
+// A keeper is stopped only by name: proc stop checks each process's creation time before it kills, a stored pid may belong to a stranger after a reboot.
+// "no live keep named X" (exit 1) is already stopped; any other failure is Blocked, because the keeper may still run.
+const stop = (ctx, proc, keep) => {
+  const r = sp(ctx, proc, ['stop', keep]), said = String(r.stderr || r.stdout || r.error || '').trim().split('\n')[0] || 'no answer';
+  if (r.status !== 0 && !/no live keep named/.test(said)) throw new Blocked(`proc stop ${keep} failed: ${said}`, 'check with: proc kept');
+};
 const keepName = port => `tunnel-${port}`;
 const listening = port => new Promise(ok => { const c = connect(port, '127.0.0.1'); c.setTimeout(1000); c.on('connect', () => { c.destroy(); ok(true); }); c.on('error', () => ok(false)); c.on('timeout', () => { c.destroy(); ok(false); }); });
 const sshArgs = (port, addr) => ['-N', '-D', `127.0.0.1:${port}`, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-i', join(homedir(), '.ssh', 'omnikom-us-vantage'), `vantage@${addr}`];
@@ -40,13 +45,14 @@ export async function tunnelsGroup(ctx) {
   const task = ['/tn', 'Omnikom\\US tunnels'];
   const state = readState(env), lines = [];
   if (verb === 'off') {
-    for (const [port, k] of Object.entries(state)) { if (alive(k.pid)) kill(ctx, k.pid); lines.push(`${port} keeper stopped`); }
+    const proc = Object.values(state).some(k => k.keep) ? procExe(env) : null;
+    for (const [port, k] of Object.entries(state)) { if (k.keep) stop(ctx, proc, k.keep); lines.push(`${port} keeper stopped`); }   // an entry with no keep name is a keeper from before proc keep: the command-line sweep below ends it, never its stored pid
     saveState(env, {});
     // then every ssh on the ports and, by default, the interim keepers; the pattern goes in the environment so the query never matches itself
     const P = `-D 127\\.0\\.0\\.1:(${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).join("|")})( |$)|tunnels keep (${Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).join("|")}) ` + (legacy ? '|keeper\\.ps1' : '');
     const ps = '$p=Get-CimInstance Win32_Process|Where-Object{$_.CommandLine -match $env:TUNNEL_PAT -and $_.ProcessId -ne $PID}|ForEach-Object{$_.ProcessId};$p';
     const found = sp(ctx, 'powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { env: { ...env, TUNNEL_PAT: P } });
-    for (const pid of String(found.stdout || '').split(/\s+/).filter(x => /^\d+$/.test(x) && +x !== process.pid)) { kill(ctx, pid); lines.push(`stopped process ${pid}`); }
+    for (const pid of String(found.stdout || '').split(/\s+/).filter(x => /^\d+$/.test(x) && +x !== process.pid)) { sp(ctx, 'taskkill', ['/PID', String(pid), '/T', '/F']); lines.push(`stopped process ${pid}`); }   // a pid found just now by its command line, not a stored one
     if (atLogon) { sp(ctx, 'schtasks', ['/delete', ...task, '/f']); lines.push('logon task removed'); }
     return result(true, 'ok', { lines });
   }
@@ -67,7 +73,8 @@ export async function tunnelsGroup(ctx) {
     const k = state[port];
     if (!(k && k.addr === addr && alive(k.pid))) {
       const proc = procExe(env);
-      if (k && alive(k.pid)) { if (k.keep) sp(ctx, proc, ['stop', k.keep]); else kill(ctx, k.pid); }   // a keeper from before proc keep has no keep name: by pid
+      if (k && k.keep) stop(ctx, proc, k.keep);
+      else if (k && alive(k.pid)) throw new Blocked(`the keeper on port ${port} is from before proc keep (no keep name)`, 'run: omnikom tunnels off, then tunnels on');
       const why = `us-vantage SOCKS tunnel ${m.name}`;
       const kr = sp(ctx, proc, ['keep', keepName(port), '--why', why, '--', process.execPath, fileURLToPath(new URL('../omnikom.mjs', import.meta.url)), 'tunnels', 'keep', String(port), addr], { env, cwd: homedir() });
       const kept = /^kept \S+ pid (\d+)/m.exec(String(kr.stdout || ''));
@@ -82,7 +89,7 @@ export async function tunnelsGroup(ctx) {
       ip = (/^ip=(.*)$/m.exec(t) || [])[1] || ''; loc = (/^loc=(.*)$/m.exec(t) || [])[1] || '';
     }
     if (ip === addr && loc === 'US') lines.push(`${port} ${m.name} ip=${ip} loc=${loc}`);
-    else { ok = false; kill(ctx, state[port].pid); delete state[port]; saveState(env, state); lines.push(`FAILED ${port} ${ip ? "exits at " + ip + " loc=" + loc : "no answer through the tunnel"}`); }
+    else { ok = false; stop(ctx, procExe(env), state[port].keep); delete state[port]; saveState(env, state); lines.push(`FAILED ${port} ${ip ? "exits at " + ip + " loc=" + loc : "no answer through the tunnel"}`); }
   }
   if (atLogon) {
     // Register-ScheduledTask, not schtasks /create: that is "Access is denied" for a user who is not elevated. -Force replaces the one task. On battery it still runs and is never stopped.

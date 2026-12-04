@@ -28,7 +28,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     { name: 'us-vantage-103', status: 'RUNNING', networkInterfaces: [{ accessConfigs: [{ natIP: ADDR['us-vantage-103'] }] }] },
   ];
   const calls = [];
-  let loc = 'US', regFail = false, keepFail = false;
+  let loc = 'US', regFail = false, keepFail = false, stopFail = false;
   const keeps = {};   // what the fake proc.exe holds: name -> pid of a real keeper process
   const treeKill = pid => { if (isWin) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 }); else try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
   const fake = (cmd, args, opts) => {
@@ -40,6 +40,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       c.unref(); keeps[args[1]] = c.pid;
       return { status: 0, stdout: 'kept ' + args[1] + ' pid ' + c.pid + '\n' };
     }
+    if (cmd === fakeProc && args[0] === 'stop' && stopFail) return { status: 5, stdout: '', stderr: 'boom: access denied' };
     if (cmd === fakeProc && args[0] === 'stop') { const pid = keeps[args[1]]; if (!pid) return { status: 1, stdout: '', stderr: 'no live keep named ' + args[1] }; treeKill(pid); delete keeps[args[1]]; return { status: 0, stdout: 'stopped ' + args[1] + '\n' }; }
     if (args[0] === 'keep' || args[0] === 'stop') return { status: 127, stdout: '', stderr: 'refused: only the fake proc.exe may keep or stop here; ' + cmd + ' is not it (a seeded fault must never reach a real process)' };
     if (cmd === 'curl.exe') { const port = Number(/:(\d+)$/.exec(args[args.indexOf('--socks5-hostname') + 1])[1]); const ip = port === 1181 ? ADDR['us-vantage-101'] : ADDR['us-vantage-103']; return { status: 0, stdout: 'fl=1\nip=' + ip + '\nloc=' + loc + '\n' }; }
@@ -173,17 +174,58 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       await run(['tunnels', 'off']);
       return [r.exit === 0 && JSON.stringify(stops) === JSON.stringify(['stop tunnel-1181']) && !kills.includes(String(old)) && gone && s[1181].addr === '10.0.0.9' && s[1181].pid !== old, { exit: r.exit, stops, kills, old, s }];
     });
-    await t('n a keeper from before proc keep (no keep name in the state) is still stopped by its pid, and proc stop is not called for it', async () => {
-      const old = spawn(process.execPath, [fakeSsh], { detached: true, stdio: 'ignore', windowsHide: true }); old.unref();
-      mkdirSync(join(root, 'state'), { recursive: true });
-      writeFileSync(join(root, 'state', 'us-tunnels.json'), JSON.stringify({ 1181: { name: 'us-vantage-101', pid: old.pid, addr: '10.0.0.5' } }));
+    const stranger = () => { const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore', windowsHide: true }); c.unref(); return c.pid; };   // a live process of this test that is not a keeper and matches no keeper pattern
+    const up = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const putState = o => { mkdirSync(join(root, 'state'), { recursive: true }); writeFileSync(join(root, 'state', 'us-tunnels.json'), JSON.stringify(o)); };
+    await t('n a keeper with no keep name (state from before proc keep) is never killed by its pid: on is Blocked naming tunnels off, and the process lives', async () => {
+      const old = stranger();
+      putState({ 1181: { name: 'us-vantage-101', pid: old, addr: '10.0.0.5' } });
       calls.length = 0;
       const r = await run(['tunnels', 'on']);
       const stops = calls.filter(c => c.cmd === fakeProc && c.args[0] === 'stop').length;
       const kills = calls.filter(c => c.cmd === 'taskkill').map(c => c.args[1]);
-      const gone = await wait(() => { try { process.kill(old.pid, 0); return false; } catch { return true; } }, 8000);
+      const lived = up(old);
+      killPid(old);
+      return [r.exit === 3 && /tunnels off/.test(r.json.unblock + r.json.error) && stops === 0 && !kills.includes(String(old)) && lived, { exit: r.exit, err: r.json && r.json.error, unblock: r.json && r.json.unblock, stops, kills, old, lived }];
+    });
+    await t('r off never kills a stored pid: a state pid that belongs to a stranger (after a reboot) survives, a kept name proc does not know counts as already stopped, and the stop was proc stop <name>', async () => {
+      const a = stranger(), b = stranger();
+      putState({ 1181: { name: 'us-vantage-101', pid: a, keep: 'tunnel-1181', addr: '10.0.0.1' }, 1183: { name: 'us-vantage-103', pid: b, addr: '10.0.0.3' } });
+      calls.length = 0;
+      const r = await run(['tunnels', 'off']);
+      const stops = calls.filter(c => c.cmd === fakeProc && c.args[0] === 'stop').map(c => c.args.join(' '));
+      const kills = calls.filter(c => c.cmd === 'taskkill').map(c => c.args[1]);
+      const lived = [up(a), up(b)];
+      killPid(a); killPid(b);
+      return [r.exit === 0 && lived[0] && lived[1] && JSON.stringify(stops) === JSON.stringify(['stop tunnel-1181']) && !kills.includes(String(a)) && !kills.includes(String(b)) && Object.keys(state()).length === 0, { exit: r.exit, err: r.json && r.json.error, lived, stops, kills, a, b }];
+    });
+    await t('s off stops every recorded keeper as proc stop tunnel-<port>', async () => {
+      await run(['tunnels', 'on']);
+      const ids = Object.values(state()).map(k => k.pid);
+      calls.length = 0;
+      const r = await run(['tunnels', 'off']);
+      const stops = calls.filter(c => c.cmd === fakeProc && c.args[0] === 'stop').map(c => c.args.join(' '));
+      const gone = await wait(() => ids.every(pid => !up(pid)), 8000);
+      return [r.exit === 0 && JSON.stringify(stops) === JSON.stringify(['stop tunnel-1181', 'stop tunnel-1183']) && gone, { exit: r.exit, stops, ids }];
+    });
+    await t('t a failed check stops the keeper as proc stop tunnel-<port>, with no taskkill', async () => {
+      loc = 'DE'; calls.length = 0;
+      const r = await run(['tunnels', 'on']);
+      loc = 'US';
+      const stops = calls.filter(c => c.cmd === fakeProc && c.args[0] === 'stop').map(c => c.args.join(' '));
+      const kills = calls.filter(c => c.cmd === 'taskkill').length;
       await run(['tunnels', 'off']);
-      return [r.exit === 0 && stops === 0 && kills.includes(String(old.pid)) && gone, { exit: r.exit, stops, kills, old: old.pid }];
+      return [r.exit === 1 && JSON.stringify(stops) === JSON.stringify(['stop tunnel-1181', 'stop tunnel-1183']) && kills === 0 && Object.keys(state()).length === 0, { exit: r.exit, stops, kills }];
+    });
+    await t('u a proc stop that fails for another reason than "no live keep named" is Blocked, exit 3, and the state is kept (the keeper may still run)', async () => {
+      await run(['tunnels', 'on']);
+      const before = Object.keys(state()).join();
+      stopFail = true;
+      const r = await run(['tunnels', 'off']);
+      stopFail = false;
+      const after = Object.keys(state()).join();
+      await run(['tunnels', 'off']);
+      return [r.exit === 3 && r.json.code === 'BLOCKED' && /proc stop tunnel-1181/.test(r.json.error) && /boom/.test(r.json.error) && after === before, { exit: r.exit, err: r.json && r.json.error, before, after }];
     });
     await t('o no procExe in the machine file is Blocked, exit 3, naming the key and build.cmd; no keeper starts and nothing is spawned detached', async () => {
       calls.length = 0;
