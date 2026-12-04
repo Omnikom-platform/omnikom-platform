@@ -13,10 +13,14 @@
 // Not to judge: RUN; SKIPPED with a `rule` (the manifest's own skip, kind "by-rule"); NOT RUN (nothing happened yet: it only keeps its station OPEN).
 // A ruling is { ruling: "not gathered", why, by, at, state, detail } (state and detail are the row's at ruling time). It counts only while the row still has that state and detail.
 // A station is CLOSED when every step is RUN, skipped by rule, or to judge with a ruling that counts.
+import { RULE_IDS } from "./lib-position.mjs";
 
 // The `rule` value of a step the runner skipped because every source it depends on was ruled "not gathered" (AB-11: tools/omnikom-cli/lib/seo-run.mjs writes it, scripts/client-profile.mjs reads it).
-// The sheet reads such a row as skipped by rule; the client profile reads it as NOT GATHERED (only the manifest's own site-none rule is "not applicable").
+// The sheet reads such a row as skipped by rule; the client profile reads it as NOT GATHERED (only the rules below are "not applicable").
 export const SOURCE_RULED = "source-ruled";
+// The `rule` values of a step the runner skipped because of the business's position (the three rule ids of lib-position.mjs) or because the manager turned its part OFF ("manager"):
+// the client profile reads them as NOT APPLICABLE, never as missing.
+export const NOT_APPLICABLE_RULES = [...RULE_IDS, "manager"];
 
 export const STATES = ["RUN", "SKIPPED", "BLOCKED", "WAITING", "PARTIAL", "FAILED", "NOT RUN"];
 

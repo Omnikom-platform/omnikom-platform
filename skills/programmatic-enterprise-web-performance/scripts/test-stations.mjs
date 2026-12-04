@@ -76,6 +76,10 @@ async function scenarios(dir) {
     const byScript = sheetOf(rowsOf({ "fetch-one": { state: "SKIPPED", detail: "SKIPPED: no US egress" } }));
     check("5: SKIPPED with a rule (the manifest's own skip): not listed, CLOSED", st(byRule, "alpha").verdict === "CLOSED" && lineOf(byRule, "fetch-one") === "" && st(byRule, "alpha").open.length === 0 && st(byRule, "alpha").counts.SKIPPED === 1, text(byRule));
     check("5: SKIPPED without a rule (the script's own skip): listed, OPEN, to judge", st(byScript, "alpha").verdict === "OPEN" && lineOf(byScript, "fetch-one") === "fetch-one | SKIPPED | SKIPPED: no US egress | no ruling" && text(byScript).includes("(1 to judge, 0 not run)"), text(byScript)); }
+    {
+      for (const rl of ["profile-none", "not-local", "manager"]) { const s = sheetOf(rowsOf({ "fetch-one": { state: "SKIPPED", detail: "x", rule: rl } })); check("5: SKIPPED with the rule " + rl + " (every rule id of lib-position.mjs, and the manager's switch) is not listed, CLOSED", st(s, "alpha").verdict === "CLOSED" && lineOf(s, "fetch-one") === "" && st(s, "alpha").open.length === 0, text(s)); }
+      check("5: the rules a skipped step can carry that read as not applicable are the three rule ids of lib-position.mjs and manager", JSON.stringify(lib.NOT_APPLICABLE_RULES) === '["site-none","profile-none","not-local","manager"]', JSON.stringify(lib.NOT_APPLICABLE_RULES));
+    }
 
   // 6. NOT RUN
   { const rows = rowsOf({ "fetch-two": { state: "NOT RUN", detail: "not run yet" } });
@@ -88,6 +92,8 @@ async function scenarios(dir) {
     const bad = (fn) => { const e = refused(fn); return e && /^REFUSED/.test(e.message) ? e : null; };
     check("7: a ruling on a RUN step is REFUSED", bad(() => rule(rows, {}, "fetch-two")) !== null, "no refusal");
     check("7: a ruling on a rule-SKIPPED step is REFUSED", bad(() => rule(rows, {}, "count-one")) !== null, "no refusal");
+    { const bad = (fn) => { const e = refused(fn); return e && /^REFUSED/.test(e.message) ? e : null; };
+      check("7: a ruling on a step skipped by profile-none, not-local or the manager is REFUSED too", ["profile-none", "not-local", "manager"].every((rl) => bad(() => rule(rowsOf({ "count-one": { state: "SKIPPED", detail: "x", rule: rl } }), {}, "count-one")) !== null), "no refusal"); }
     check("7: a ruling on a step with needsPerson true is REFUSED (an approval is signed, never ruled away)", bad(() => rule(rows, {}, "approve-two")) !== null, "no refusal");
     check("7: an empty why is REFUSED", bad(() => rule(rows, {}, "fetch-one", "")) !== null, "no refusal");
     check("7: a blank why (spaces only) is REFUSED", bad(() => rule(rows, {}, "fetch-one", "   ")) !== null, "no refusal");
@@ -134,11 +140,16 @@ async function scenarios(dir) {
     check("12: the exported test says no to a ruling that is not 'not gathered', and to no ruling at all", rc({ ...ruling, ruling: "gathered" }, row, defOf("fetch-one")) === false && rc(undefined, row, defOf("fetch-one")) === false, "");
     check("12: the exported test says no to a hand-written ruling for an approval (needsPerson), and the sheet leaves its station OPEN", rc(hand, apRows.find((r) => r.id === "approve-two"), defOf("approve-two")) === false && st(sheetOf(apRows, { "approve-two": hand }), "beta").verdict === "OPEN", String(rc(hand, { id: "approve-two", state: "WAITING", detail: "needs the owner" }, defOf("approve-two"))));
     check("12: the exported test says no for a row that is not to judge (a RUN step, a step skipped by rule)", rc({ ...ruling, state: "RUN", detail: "out/x.json" }, { id: "x", state: "RUN", detail: "out/x.json" }, defOf("fetch-one")) === false && rc({ ...ruling, state: "SKIPPED", detail: "no site" }, { id: "x", state: "SKIPPED", detail: "no site", rule: "site-none" }, defOf("fetch-one")) === false, ""); }
+    { const rc = (ruling, row, def) => lib.rulingCounts(ruling, row, def), defOf = (id) => manifest.steps.find((s) => s.id === id);
+      const row = { id: "fetch-one", state: "BLOCKED", detail: BL }, ruling = rule(rowsOf({ "fetch-one": row }), {}, "fetch-one")["fetch-one"];
+      check("12: the exported test says no for a step skipped by profile-none, not-local or the manager", ["profile-none", "not-local", "manager"].every((rl) => rc({ ...ruling, state: "SKIPPED", detail: "x" }, { id: "x", state: "SKIPPED", detail: "x", rule: rl }, defOf("fetch-one")) === false), "a rule skip counted"); }
   return results;
 }
 
 const LS = "lib-stations.mjs";
 const MUTANTS = [
+  { name: "only the site-none rule skips a step by rule", patches: [{ file: LS, from: 'row.state === "SKIPPED" && Boolean(row.rule)', to: 'row.state === "SKIPPED" && row.rule === "site-none"' }], expect: [/^5: SKIPPED with the rule profile-none/, /^5: SKIPPED with the rule not-local/, /^5: SKIPPED with the rule manager/, /^7: a ruling on a step skipped by profile-none/, /^12: the exported test says no for a step skipped by profile-none/] },
+  { name: "the not-applicable rules are the site-none rule only", patches: [{ file: LS, from: '[...RULE_IDS, "manager"]', to: '["site-none"]' }], expect: [/^5: the rules a skipped step can carry/] },
   { name: "a rule-skipped step is treated as to-judge", patches: [{ file: LS, from: 'row.state === "SKIPPED" && Boolean(row.rule)', to: "false" }], expect: [/^5: SKIPPED with a rule/] },
   { name: "a stale ruling still counts", patches: [{ file: LS, from: "ruling.state === row.state && ruling.detail === row.detail", to: "true" }], expect: [/^4: the row's detail changes/, /^4: the row's state changes/] },
   { name: "a NOT RUN step closes its station", patches: [{ file: LS, from: 'kind === "done" ||', to: 'kind === "done" || kind === "not-run" ||' }], expect: [/^6: a NOT RUN step keeps its station OPEN/] },
