@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
+import { isDeepStrictEqual } from "node:util";
 import { runner, J, W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
 
 const A = process.argv.slice(2);
@@ -76,6 +77,35 @@ async function scenarios(dir) {
     check("topicFilter: with no answer business.json has no topicFilter (the pack or the default decides)", x.r.code === 0 && x.b && !("topicFilter" in x.b), JSON.stringify(x.b?.topicFilter));
     x = await intake("none", { ...ANSWERS, topicFilter: "banana" });
     check("topicFilter: a value other than vocabulary or off is refused (exit 3, no business.json), never written", x.r.code !== 0 && x.b === null, JSON.stringify([x.r.code, x.b?.topicFilter]));
+    // 6c. the need list and the question table come from schemas/profile-inputs.json (BETA-POSITION B3)
+    {
+      const schemaFile = path.resolve(here, "..", "schemas", "profile-inputs.json"), rows = J(schemaFile).rows.filter((r) => r.id);
+      const intakeLib = await import(pathToFileURL(path.join(dir, "intake.mjs")).href + "?" + Math.random());
+      const gold = J(path.join(here, "fixtures", "profile-inputs", "questions-golden.json")); // captured from the hard-coded table before B3; only the domain option value changed on purpose (null -> "not decided yet")
+      const ALL = ["name", "domain", "kind", "offer", "audience", "market.country", "market.language", "locations", "goals", "competitors", "brand.constraints", "existing.searchConsole", "existing.site", "existing.businessProfile", "launchState", "vocabulary", "notOffer", "related"];
+      const got = { bare: intakeLib.questionsFor(ALL, [], [], {}, []), withFacts: intakeLib.questionsFor(ALL.slice(0, 16), [{ field: "goals", why: "x not in leads|calls|bookings|sales" }], gold.facts, { domain: "invented.test" }, ["notOffer"]), kindSame: intakeLib.questionsFor(["kind"], [], [{ field: "kind", value: "local-service" }], {}, []), noFactLoc: intakeLib.questionsFor(["locations"], [], [{ field: "locations.name", value: "Solo, CA" }], {}, []) };
+      for (const k of Object.keys(gold.out)) check("questions: " + k + ": the 18 question objects built from the JSON rows equal the old hard-coded table's (text, options, values)", isDeepStrictEqual(got[k], gold.out[k]), k + " " + JSON.stringify(got[k]).slice(0, 300));
+      const src = fs.readFileSync(path.join(dir, "intake.mjs"), "utf8"), seen = rows.flatMap((r) => [r.question?.question, r.question?.header]).filter(Boolean).filter((t) => src.includes('"' + t + '"') || src.includes("`" + t + "`"));
+      check("questions: no question text of the JSON is left in intake.mjs", seen.length === 0, seen.join(" | "));
+      const extra = { id: "extra.fact", group: "seed", check: "present", who: "client", requiredAt: ["intake", "plan"], question: { header: "Extra", question: "What is the invented extra fact?", options: [{ label: "None", description: "nothing", value: "none" }] } };
+      const withExtra = J(schemaFile); withExtra.rows.push(extra);
+      const cf = path.join(tmp, "contract-extra.json"); W(cf, withExtra);
+      const folder = path.join(tmp, "s-contract"); fs.mkdirSync(folder, { recursive: true }); fs.writeFileSync(path.join(folder, "index.html"), PAGES.none); W(path.join(folder, ".pewp", "intake-answers.json"), ANSWERS);
+      const r = await run("intake.mjs", [folder, "--cwd", tmp], { env: { PEWP_PROFILE_INPUTS: cf } });
+      const ff = path.join(folder, ".pewp", "intake-facts.json"), qs = fs.existsSync(ff) ? J(ff).questions : [], eq = qs.find((q) => q.field === "extra.fact");
+      check("contract: a row added to the JSON (extra.fact) is asked: exit 3 exactly, no business.json, and the question object is the row's text and options", r.code === 3 && !fs.existsSync(path.join(folder, ".pewp", "business.json")) && eq?.question === extra.question.question && eq?.header === "Extra" && eq?.options?.[0]?.value === "none", JSON.stringify([r.code, eq]));
+      const noText = J(schemaFile); noText.rows.push({ ...extra, question: undefined }); const cf2 = path.join(tmp, "contract-notext.json"); W(cf2, noText);
+      const r2 = await run("intake.mjs", [folder, "--cwd", tmp, "--refresh"], { env: { PEWP_PROFILE_INPUTS: cf2 } });
+      check("contract: a row with no question text stops intake loudly (not exit 0 or 3), naming the row", r2.code !== 0 && r2.code !== 3 && /extra\.fact/.test(r2.out) && /question/.test(r2.out), r2.code + " " + r2.out.slice(-300));
+      const thr = (rows) => { try { intakeLib.questionsFor(["extra.fact"], [], [], {}, [], { rows }); return ""; } catch (e) { return String(e.message); } };
+      check("questions: a missing field whose row has no text (or no row at all) throws, naming the field (it is no longer dropped)", /extra\.fact/.test(thr([{ ...extra, question: undefined }])) && /extra\.fact/.test(thr([])), thr([]) + " | " + thr([{ ...extra, question: undefined }]));
+      x = await intake("none", { ...ANSWERS, domain: "not decided yet" });
+      check("domain: \"not decided yet\" is a valid answer for a business with no site: exit 0, business.json.domain says so", x.r.code === 0 && x.b?.domain === "not decided yet", JSON.stringify([x.r.code, x.b?.domain, x.r.out.slice(-200)]));
+      x = await intake("none", { ...ANSWERS, domain: undefined });
+      check("domain: with no domain answer at all intake still asks (exit 3, domain in the missing list)", x.r.code === 3 && x.facts?.missing?.includes("domain"), JSON.stringify([x.r.code, x.facts?.missing]));
+      x = await intake("none");
+      check("position: business.json holds the pointer \"position\": \"position.json\" and no copy of the position", x.b?.position === "position.json" && !("places" in x.b) && !("reach" in x.b), JSON.stringify(x.b?.position));
+    }
     // 7. the business still passes its own shape check
     const tvLib = await import(pathToFileURL(path.join(dir, "targets-validate.mjs")).href + "?" + Math.random());
     const vb = tvLib.validateBusiness(firstB || {});
@@ -95,7 +125,13 @@ const MUTANTS = [
   { name: "the <address> element is not read", patches: [{ file: IN, from: "const addrEl = h.match(/<address\\b[^>]*>([\\s\\S]*?)<\\/address>/i);", to: "const addrEl = null;" }], expect: [/^contact: without JSON-LD the phone is read/] },
   { name: "a street address in the visible text is not read", patches: [{ file: IN, from: "const streetRe =", to: "const streetRe0 = /$^/; const streetRe =" }, { file: IN, from: "visibleText(h).match(streetRe)", to: "null" }], expect: [/^contact: with neither, a street address/] },
   { name: "a tracking tel: link beats the JSON-LD number", patches: [{ file: IN, from: "const phone = ld.phone || tel[0] || visiblePhone;", to: "const phone = tel[0] || ld.phone || visiblePhone;" }], expect: [/^contact: with two phones on the page/] },
-  { name: "an address is invented when the page has none", patches: [{ file: IN, from: "if (!l0.address && get(\"contact.address\")) {", to: "if (!l0.address) { cand.contact = { ...(cand.contact || {}) }; l0.address = ADDR_GUESS; } if (!l0.address && get(\"contact.address\")) {" }, { file: IN, from: "const SITE_UNCONFIRMED =", to: "const ADDR_GUESS = \"1 Unknown Way\"; const SITE_UNCONFIRMED =" }], expect: [/^contact: a page with no contact block gives no phone/] },
+  { name: "an address is invented when the page has none", patches: [{ file: IN, from: "if (!l0.address && get(\"contact.address\")) {", to: "if (!l0.address) { cand.contact = { ...(cand.contact || {}) }; l0.address = ADDR_GUESS; } if (!l0.address && get(\"contact.address\")) {" }, { file: IN, from: "const SITE_UNCONFIRMED =", to: "const ADDR_GUESS = \"1 Unknown Way\"; const SITE_UNCONFIRMED =" }], expect: [/^contact: a page with no contact block gives no phone/] },,
+  { name: "intake keeps its own need list and ignores the JSON", patches: [{ file: IN, from: "const rows = intakeNeed(contract || loadContract()),", to: "const rows = [].map((id) => ({ id })),", }], expect: [/^contract: a row added to the JSON/] },
+  { name: "a required field with no row is dropped silently", patches: [{ file: IN, from: "if (!row && missing.includes(f)) throw new Error(", to: "if (false) throw new Error(" }], expect: [/^questions: a missing field whose row has no text/] },
+  { name: "a row with no question text is dropped silently", patches: [{ file: IN, from: "if (row && !row.question?.question) throw new Error(", to: "if (false) throw new Error(" }], expect: [/^questions: a missing field whose row has no text/] },
+  { name: "the domain answer not decided yet is refused", patches: [{ file: "profile-inputs.mjs", from: 'domainOrNotDecided: (v) => v === "not decided yet" || !!v,', to: "domainOrNotDecided: (v) => !!v && v !== \"not decided yet\"," }], expect: [/^domain: "not decided yet" is a valid answer/] },
+  { name: "business.json has no position pointer", patches: [{ file: IN, from: 'b.position = "position.json";', to: "" }], expect: [/^position: business.json holds the pointer/] },
+  { name: "a question text is kept in the table of intake.mjs", patches: [{ file: IN, from: "q = rowQuestion(row, { facts, cand });", to: 'q = { ...rowQuestion(row, { facts, cand }), question: "What is the business called (the name customers know)?" };' }], expect: [/^contract: a row added to the JSON/, /^questions: bare/] },
 ];
 
 if (isMain(import.meta.url)) {
