@@ -1,7 +1,7 @@
 // tunnels on | off | status [--at-logon]   the SOCKS tunnels (127.0.0.1:1081-1085) to our US machines, kept up by one hidden keeper per port
 // No target. The machines come from gcloud (machine file key gcloudCmd); a machine that is not RUNNING is skipped, never started. A keeper is
 // this file's own "tunnels keep <port> <address>": it runs ssh and reopens it 5 s after it ends. It is started by `proc keep tunnel-<port>` (machine file key procExe:
-// proc.exe starts it outside every job object, so it outlives a Claude session; a detached node spawn does not) and stopped by `proc stop tunnel-<port>`; no fallback. Keepers are recorded in <machine file folder>/state/us-tunnels.json.
+// proc.exe starts it outside every job object, so it outlives a Claude session; a detached node spawn does not) and, when its address changed, stopped by `proc stop tunnel-<port>`; no fallback. `off` and a failed check end it by pid (taskkill); proc drops the dead keep by itself. Keepers are recorded in <machine file folder>/state/us-tunnels.json.
 // Prints nothing: returns lines (exit 0 ok, 1 FAILED), or throws Usage (2) or Blocked (3). Test seams: ctx.spawn (gcloud, curl, taskkill, powershell, schtasks),
 // OMNIKOM_TUNNEL_PORTS (default 1081-1085, the only ports off may close), OMNIKOM_TUNNEL_SSH (a script node runs in place of ssh).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
