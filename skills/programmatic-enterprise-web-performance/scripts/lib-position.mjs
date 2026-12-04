@@ -72,6 +72,19 @@ export function validateSwitches(switches, parts) {
   return switches;
 }
 
+// The place rules (one copy: position.mjs, which writes position.json, imports this).
+export function placeFaults(v) {
+  const f = [];
+  if (!v || typeof v !== "object") return ["a place is { kind, city, state, address, profile }"];
+  if (v.kind !== "branch" && v.kind !== "served") f.push("kind must be branch or served");
+  if (!String(v.city || "").trim()) f.push("a place needs a city");
+  if (!/^[A-Z]{2}$/.test(String(v.state))) f.push("state must be two capital letters");
+  if (v.kind === "branch" && !String(v.address || "").trim()) f.push("a branch needs an address");
+  if (v.kind === "served" && v.address != null) f.push("a city served has no address (the address is for a branch)");
+  if (!/^(none|unknown|https?:\/\/\S+|[A-Za-z0-9_-]{10,})$/.test(String(v.profile))) f.push("profile must be a link, a place id, none or unknown");
+  return f;
+}
+
 // the three rules; a fact nobody gave never fires a rule (it goes into notes instead)
 export function rulesOf(position) {
   const fired = [], notes = [];
