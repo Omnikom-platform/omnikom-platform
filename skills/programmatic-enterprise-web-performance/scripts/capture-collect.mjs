@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { barePlace, isCityPlace, isLocalBusiness, knownPlaces } from './research-lib.mjs';
 import { FAMILIES } from '../collector/src/families.mjs';
 import { unread } from '../collector/src/reading.mjs';
+import { halvesOf, recordHalves } from './lib-halves.mjs';
 
 const a = process.argv.slice(2);
 const pewp = a[0];
@@ -40,6 +41,23 @@ if (only !== null) {
 }
 
 const mapsOnly = a[1] === '--maps-only';   // the 'local'-station step: run just the grid after local-grid-plan
+// the business position (position.json, switches.json) decides each half of this step: the grid (part maps) and the own listing (part listing).
+// A half that does not run writes "not applicable: <rule>"; a half the manager turned ON over a rule whose fact is missing writes BLOCKED with the question.
+let halfBlocked = null;
+if (mapsOnly) {
+  let h;
+  try { h = halvesOf(path.resolve(pewp), ['maps', 'listing']); } catch (e) { console.error(e.message); process.exit(2); }
+  recordHalves(path.resolve(pewp), h);
+  for (const n of h.notes) console.log('NOTE: ' + n);
+  for (const [id, x] of Object.entries(h.halves)) if (x.line) console.log((id === 'maps' ? 'maps grid' : 'own listing') + ': ' + x.line);
+  for (const f of h.findings) console.log('FINDING: ' + f);
+  const block = Object.values(h.halves).find((x) => x.blocked);
+  if (block) halfBlocked = block.blocked;
+  if (!h.halves.maps.on || h.halves.maps.blocked) {
+    if (h.halves.maps.blocked) console.log('BLOCKED: ' + h.halves.maps.blocked + ' | unblocks: the manager gives that fact');
+    process.exit(h.halves.maps.blocked ? 3 : 0);
+  }
+}
 const dirOnly = a[1] === '--directories-only';   // the 'local'-station citations step after approve-business (curl-only, no patchright)
 const bizPath = [path.join(path.resolve(pewp), 'approved', 'business.json'), path.join(path.resolve(pewp), 'business.json')].find(p => fs.existsSync(p));
 const biz = (mapsOnly || dirOnly) && bizPath ? JSON.parse(fs.readFileSync(bizPath, 'utf8')) : null;   // the full run's facts are collect-amrit's to check
@@ -61,6 +79,7 @@ if (dirOnly) {
   childArgs = mapsOnly ? [entry, path.resolve(pewp), a[2] || '200', a[3] || ALL_EXITS] : [entry, path.resolve(pewp), tiers, seedLimit, mapsMax, exits];
 }
 const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs });
+if (halfBlocked && r.status === 0) { console.log('BLOCKED: ' + halfBlocked + ' | unblocks: the manager gives that fact'); process.exit(3); }
 process.exit(typeof r.status === 'number' ? r.status : 1);
 
 function directoryArgs(entry, biz) {
