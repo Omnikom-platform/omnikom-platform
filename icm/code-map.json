@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1225,
+    "sources": 1220,
     "unowned": 0
   },
   "files": [
@@ -169,8 +169,6 @@
     {"path":"docs/advisor/r2/quotes-r2.mjs","owner":"platform-build","exports":["QUOTES"],"tests":[],"feature":""},
     {"path":"docs/advisor/r2/snippets.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"docs/advisor/r2/tally-baseline.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"docs/advisor/r3/check-deps.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"docs/advisor/r3/check-transitive.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"docs/advisor/r3/vtv/extract-site-text.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"docs/blueprint/diagrams/render.mjs","owner":"platform-build","exports":[],"tests":["factory/test/mutate.mjs","factory/test/run.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/toolkit.mjs"],"feature":""},
     {"path":"docs/blueprint/specs/check-no-model.mjs","owner":"platform-build","exports":["ALLOW","EXTENSIONS","SCOPE","TELLS","scan"],"tests":["docs/blueprint/specs/check-no-model.test.mjs"],"feature":""},
@@ -201,7 +199,6 @@
     {"path":"factory/advisor/packs/vtv/source.mjs","owner":"platform-build","exports":["default"],"tests":[],"feature":""},
     {"path":"factory/advisor/r3/mutant-advisor.mjs","owner":"platform-build","exports":["loadAdvisor"],"tests":[],"feature":""},
     {"path":"factory/advisor/r3/pack-advisor.mjs","owner":"platform-build","exports":["loadAdvisor"],"tests":[],"feature":""},
-    {"path":"factory/advisor/r3/probe-reference.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"factory/advisor/r3/reference-advisor.mjs","owner":"platform-build","exports":["loadAdvisor"],"tests":[],"feature":""},
     {"path":"factory/advisor/r3/run-cp11.mjs","owner":"platform-build","exports":["loadAdvisor"],"tests":[],"feature":""},
     {"path":"factory/advisor/r3/ts-hook.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -291,7 +288,6 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/families.mjs","owner":"seo-and-audits","exports":["FAMILIES"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/fetchDirect.mjs","owner":"seo-and-audits","exports":["fetchDirect"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/google-local.mjs","owner":"seo-and-audits","exports":["buildPb","findBusinessArrays","googleLocal","googleLocalUrl","normalizeBusiness","normalizeLocal","placeReviews"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/collector/src/index-coverage.mjs","owner":"seo-and-audits","exports":["declaredPages","indexCoverage","robotsIndexability"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/index-tier.mjs","owner":"seo-and-audits","exports":["indexSkipMarker"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs","owner":"seo-and-audits","exports":["EXTRACT_JS","cardToData","cidFromHref","parseCard","parseCategoryStreet","parseOpenAndPhone","parseRating","searchUrl","unwrapWebsite","zoomForCellKm"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/mapsList.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/mapsList.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -307,7 +303,6 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs","owner":"seo-and-audits","exports":["ads","bingDebug","directories","extractGoogleAds","indexCoverage","mapsGrid","reputation","sitemapIndex","social","trends"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/sources.mjs","owner":"seo-and-audits","exports":["autocomplete","bingAutocomplete","browserJob","competitorHtml","wikiEntity"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/us-browser-reader.test.mjs"],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/collector/src/speed.mjs","owner":"seo-and-audits","exports":["crux","psi","speedReport"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/stream-collect.mjs","owner":"seo-and-audits","exports":["autocomplete","collectLocal","collectLocalBing","fetchSite","geoFor","matchBusiness"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/transport.mjs","owner":"seo-and-audits","exports":["httpSend","isBotCatch","liveExits","request","setLiveExits","swapOnCatch"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/transport.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/us-browser-fallback.mjs","owner":"seo-and-audits","exports":["usReaderToFb","usSerpFallback"],"tests":[],"feature":""},
