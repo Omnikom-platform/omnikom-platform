@@ -95,11 +95,13 @@ async function scenarios(dir) {
     check("capture-collect: no position runs the grid as before", r6.status === 0 && fs.existsSync(path.join(p6, "ran-maps.txt")), r6.status + " " + r6.stdout + r6.stderr);
 
     const LR = await import(pathToFileURL(path.join(dir, "local-run.mjs")).href + "?t=" + Math.random());
-    const runL = (position, switches) => {
+    const runL = (position, switches, withSite = false, citations = null) => {
       const cwd = path.join(root, "lr" + ++n); const pw = path.join(cwd, "site-checks", "invented-cafe", ".pewp");
       fs.mkdirSync(pw, { recursive: true }); W(path.join(pw, "business.json"), { name: "Invented Cafe", address: "1 Test Way, Fakeville CA", phone: "555-0100" });
+      if (citations) W(path.join(pw, "captures", "local", "citations.json"), citations);
       if (position) W(path.join(pw, "position.json"), { position, answers: [] }); if (switches) W(path.join(pw, "switches.json"), switches);
-      const res = LR.runLocal("profile:invented-cafe", { cwd, today: "2026-12-04", log: () => {} });
+      const siteDir = path.join(cwd, "built"); if (withSite) W(path.join(siteDir, "index.html"), '<html><body><a href="tel:+15559999999">call</a></body></html>');
+      const res = LR.runLocal("profile:invented-cafe", { cwd, today: "2026-12-04", site: withSite ? siteDir : null, log: () => {} });
       return { res, summary: R(path.join(res.dir, "summary.json")), report: fs.readFileSync(path.join(res.dir, "report.md"), "utf8"), pw };
     };
     const l1 = runL(POS.noProfile);
@@ -108,7 +110,18 @@ async function scenarios(dir) {
     eq("local-run: the summary carries the finding", l1.summary.findings, ["has no Google business profile"]);
     check("local-run: the directories half still runs for a local business", l1.summary.parts.nap !== "not applicable", J(l1.summary.parts));
     const l2 = runL(POS.notLocal);
-    eq("local-run: not local marks the directories half not applicable and keeps the office listing", [l2.summary.parts.nap, l2.summary.parts.profile], ["not applicable", "BLOCKED"]);
+    eq("local-run: not local keeps the office listing and the site check; only the directories half is not applicable", [l2.summary.parts.nap, l2.summary.parts.profile], ["ok", "BLOCKED"]);
+    check("local-run: not local says directories: not applicable: not-local, never NOT MEASURED, nap", /directories: not applicable: not-local/.test(l2.report) && !/NOT MEASURED, nap/.test(l2.report), l2.report);
+    const l6 = runL(POS.notLocal, [], true);
+    check("local-run: not local still checks the site against the business record (the tel link differs)", /Site \/index\.html: phone is "\+15559999999"/.test(l6.report) && /directories: not applicable: not-local/.test(l6.report), l6.report);
+    const l7 = runL(POS.full, [sw("directories", "off", "no directory work this month")], true);
+    check("local-run: directories OFF BY MANAGER keeps the site check and says why", /Site \/index\.html: phone/.test(l7.report) && /directories: not applicable: OFF BY MANAGER: no directory work this month/.test(l7.report), l7.report);
+    const CIT = [{ directory: "yelp.com", url: "https://yelp.test/x", name: "Invented Cafe", address: "1 Test Way, Fakeville CA", phone: "555-0199", capturedAt: "2026-12-01" }];
+    const l9 = runL(POS.full, [], true, CIT), l10 = runL(POS.full, [sw("directories", "off", "no directory work this month")], true, CIT);
+    check("local-run: directories ON reads the citations (control)", /Listing differs/.test(l9.report), l9.report);
+    check("local-run: directories OFF reads no citation even when a file exists", !/Listing differs/.test(l10.report) && /directories: not applicable: OFF BY MANAGER/.test(l10.report), l10.report);
+    const l8 = runL({ ...POS.full, site: "none" }, [], true);
+    check("local-run: site none says the site check is not applicable: site-none and the directories half still runs", /site name\/address\/phone: not applicable: site-none/.test(l8.report) && !/Site \/index\.html/.test(l8.report) && !/directories: not applicable/.test(l8.report), l8.report);
     check("local-run: the report says not applicable: not-local", /not applicable: not-local/.test(l2.report), l2.report);
     const l3 = runL(POS.full);
     check("local-run: a full position writes no statement", !/not applicable/.test(l3.report) && l3.summary.findings === undefined, l3.report);
