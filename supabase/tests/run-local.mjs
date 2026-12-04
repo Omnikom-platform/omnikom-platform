@@ -1098,6 +1098,13 @@ const MUTANTS = [
   ["beta56: a document with both or neither of body and path", "  constraint audit_documents_one check (num_nonnulls(body, storage_path) = 1),\n", "  constraint audit_documents_one check (true),\n"],
   ["beta56: step and document not tied to the run's workspace", "  constraint audit_run_steps_run_workspace_fk foreign key (run_id, workspace_id) references public.audit_runs (id, workspace_id) on delete cascade,\n", ""],
   ["beta56: found answers without evidence", "then coalesce(length(evidence) between 1 and 500, false) else evidence is null end", "then true else true end"],
+  // ---- BETA-TABLES (migration 57): staff-side writes; tests T57. Run only these: --only "beta57" ----
+  ['beta57: apply_plan overwrites a manager-held part', "e.part = x.part and e.by_staff is null and (e.mode", "e.part = x.part and (e.mode"],   // T57c
+  ['beta57: set_part needs no reason', "if p_mode in ('on', 'off') and (why is null or length(why) not between 3 and 200) then raise exception 'I-ANSWER reason: Give a reason of 3 to 200 characters.'; end if;", "null;"],   // T57b
+  ['beta57: set_answer keeps the confirmation of a changed value', "v_clear := found and cur.value is distinct from p_value;", "v_clear := false;"],   // T57a
+  ["beta57: documents not tied to the run's workspace", "  constraint audit_documents_run_workspace_fk foreign key (run_id, workspace_id) references public.audit_runs (id, workspace_id) on delete cascade,\n", ""],   // T56
+  ['beta57: queue_run without the staff check', "me := private.staff_guard(p_claims);   -- guard:queue_run", "me := service.use_claims(p_claims);   -- guard:queue_run"],   // T57e
+  ['beta57: one function without the staff guard', "me := private.staff_guard(p_claims);   -- guard:set_part", "me := service.use_claims(p_claims);   -- guard:set_part"],   // T57e and T57g (a non-staff caller gets through)
 ];
 
 // 5-PORT mutants: [name, 'lib' = lib/cluster-port.mjs | 'harness' = this file, text to find, text to put instead]

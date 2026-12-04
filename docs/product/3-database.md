@@ -43,6 +43,7 @@ How the wall is built (each part has a test and a mutant in `supabase/tests/run-
 | `workspaces` | one client business: `slug`, `name`, `industry`, `timezone`, `state` (trial, active, suspended, offboarding, deleted) |
 | `members` | a login in a workspace with role `owner` or `member`; `team_row_id` links the login to its row in the team collection, which drives "own items" |
 | `staff` | Omnikom's own access, with a second factor (`aal2`) and only inside an open window of its own (`staff_access`, M43); every staff action is audited. Not a user feature and has no screen |
+| `engine_parts`, `audit_runs` | beta tables of the internal client dashboard (migrations 56, 57): a staff user who holds a manager switch on `engine_parts` (`by_staff`), or who queued an audit run (`audit_runs.requested_by`), cannot be deleted while that row stands. |
 | `staff_access` | a staff login's windows: `reason` (10 to 200 characters), `opened_at`, `until` (at most 4 hours later); opened only by `service.staff_open`, one `audit_log` row each; a login reads only its own. Windows are kept 365 days, cleaned as `staff_open` writes, not by `service.purge_expired` (the head's choice, no source) |
 | `workspace_limits` | per-workspace override of a platform limit: leads per hour, mail and SMS per day, sites, MB of photos and files, publishes a day |
 | `platform_limits` | the caps and their sources (email and SMS per day, quiet hours; sites, MB of photos and files and publishes a day, the three new ones, are the head's choice) |

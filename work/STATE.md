@@ -37,7 +37,7 @@ Rewritten in place, under 60 lines; last 2026-11-26. Features: `docs/product/1-p
 
 ## Migrations
 - An unlanded migration takes the next free number above every file in the tree and lands in number order (staging applies
-  in file-name order); no number is promised ahead. In the tree: through 56 (no 51).
+  in file-name order); no number is promised ahead. In the tree: through 57 (no 51).
 
 ## BLOCKED and UNPROVEN
 - E21 on staging: the webhook exists, a real bounce through it is UNPROVEN. E9's new path: the token is set, a real publish is UNPROVEN.

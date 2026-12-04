@@ -1614,7 +1614,9 @@ do $$ declare t record; n int; begin
       'site_audit',                                    -- work order 10: member and owner B in T24
       'start_preview',                                 -- book row B15 (migration 42): a member and owner B in T-B15
       'offboarding_storage', 'staff_open', 'put_back', 'set_site_state',
-      'add_client', 'client_board', 'remove_test_client', 'staff_close']),   -- BETA-TABLES (migration 56): a login of nothing, a staff login without MFA and one without a window in T56   -- work order 37b (migration 26): owner B and staff without MFA in T32e; E11 staff_open (migration 43): staff without MFA, owner A and a login of nothing in T39c
+      'add_client', 'client_board', 'remove_test_client', 'staff_close',
+      'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run']),   -- BETA-TABLES (migration 57): owner A, staff without MFA and staff without a window on each in T57e; the same S-NOT-FOUND from all nine functions of 56 and 57 in T57g
+      -- BETA-TABLES (migration 56): a login of nothing, a staff login without MFA and one without a window in T56   -- work order 37b (migration 26): owner B and staff without MFA in T32e; E11 staff_open (migration 43): staff without MFA, owner A and a login of nothing in T39c
       'service.' || t.proname || ' takes claims but has no outsider test listed in T14';
   end loop;
 end $$;
@@ -4620,6 +4622,137 @@ do $$ declare f text; t text; begin
   end loop;
   assert (select count(*) from retention_rules where set_on = '2026-12-04' and table_name in ('business_answers', 'audit_runs', 'audit_run_steps', 'audit_documents') and budget_mb = 35) = 4, 'T56h four retention rules';
 end $$;
+-- ===== T57 beta tables, staff-side writes (migration 57): staff with MFA and an open window only; one audit_log row a write. TEST rows only. Mutants "beta57: ..." in run-local.mjs =====
+create function test.t57_audits() returns bigint language sql as $$ select count(*) from audit_log where workspace_id = '57575757-0000-0000-0000-000000000000' $$;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000057a1', 't57-nowindow@test');
+insert into staff values ('00000000-0000-0000-0000-0000000057a1');
+insert into workspaces (id, slug, name, industry) values ('57575757-0000-0000-0000-000000000000', 'test-t57', 'TEST T57', 'test');
+insert into engine_parts (workspace_id, part) select '57575757-0000-0000-0000-000000000000', p from unnest(enum_range(null::engine_part)) p;
+do $$ begin perform service.staff_open(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), 'T57 beta writes test', 30); end $$;
+-- (a) answers: one row per (workspace, question, item), the editor and one audit row; a changed value clears the confirmation, the same value does not
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '57575757-0000-0000-0000-000000000000'; a1 uuid; a2 uuid; a3 uuid; n bigint; begin
+  n := test.t57_audits();
+  a1 := service.set_answer(s, w, 'test.name', '', '"T57 one"'::jsonb, 'told');
+  assert test.t57_audits() = n + 1, 'T57a set_answer leaves one audit row';
+  assert (select by_staff from business_answers where id = a1) = '00000000-0000-0000-0000-00000000005f', 'T57a the caller is the editor';
+  perform service.confirm_answer(s, a1);
+  assert (select confirmed_by from business_answers where id = a1) = '00000000-0000-0000-0000-00000000005f' and (select confirmed_at from business_answers where id = a1) is not null, 'T57a confirm_answer sets the confirmer';
+  perform service.set_answer(s, w, 'test.name', '', '"T57 one"'::jsonb, 'told');
+  assert (select confirmed_by from business_answers where id = a1) is not null, 'T57a the same value keeps the confirmation';
+  a1 := service.set_answer(s, w, 'test.name', '', '"T57 two"'::jsonb, 'told');
+  assert (select count(*) from business_answers where workspace_id = w and question = 'test.name') = 1, 'T57a one row per (workspace, question, item)';
+  assert (select confirmed_by is null and confirmed_at is null from business_answers where id = a1), 'T57a a changed value clears the confirmation';
+  a2 := service.set_answer(s, w, 'test.found', '', '"T57 found"'::jsonb, 'found-on-them', 'T57 evidence');
+  perform service.confirm_answer(s, a2);
+  assert (select source = 'found-on-them' from business_answers where id = a2), 'T57a confirm_answer never changes the source';
+  a3 := service.set_answer(s, w, 'test.step', '', '"x"'::jsonb, 'default', null, 'site-phrases');
+  assert (select by_staff is null and by_step = 'site-phrases' from business_answers where id = a3), 'T57a a step answer has no staff editor';
+  perform service.set_answer(s, w, 'position.place', 'main-office', '{"kind":"served","city":"Testville","state":"CA","profile":"none"}'::jsonb, 'told');
+  assert (select count(*) from business_answers where workspace_id = w) = 4, 'T57a four answers';
+end $$;
+-- (b) parts: on and off need a reason of 3 to 200 characters; auto hands the row back to the plan
+select test.expect_error($q$select service.set_part(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), '57575757-0000-0000-0000-000000000000', 'maps', 'off')$q$, 'I-ANSWER');
+select test.expect_error($q$select service.set_part(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), '57575757-0000-0000-0000-000000000000', 'maps', 'on', 'ab')$q$, 'I-ANSWER');
+select test.expect_error($q$select service.set_part(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), '57575757-0000-0000-0000-000000000000', 'maps', 'off', repeat('x', 201))$q$, 'I-ANSWER');
+select test.expect_error($q$select service.set_part(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), '57575757-0000-0000-0000-000000000000', 'maps', 'maybe', 'T57 reason')$q$, 'I-ANSWER');
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '57575757-0000-0000-0000-000000000000'; n bigint; begin
+  assert (select mode = 'on' and by_staff is null and reason is null from engine_parts where workspace_id = w and part = 'maps'), 'T57b a refused switch changes nothing';
+  n := test.t57_audits();
+  perform service.set_part(s, w, 'ads', 'off', 'T57 manager off');
+  assert test.t57_audits() = n + 1, 'T57b set_part leaves one audit row';
+  assert (select mode = 'off_manager' and by_staff = '00000000-0000-0000-0000-00000000005f' and reason = 'T57 manager off' from engine_parts where workspace_id = w and part = 'ads'), 'T57b off is a manager switch with its reason';
+  perform service.set_part(s, w, 'ads', 'on', 'T57 manager on');
+  assert (select mode = 'on' and by_staff is not null from engine_parts where workspace_id = w and part = 'ads'), 'T57b on by a manager is held by the manager';
+  perform service.set_part(s, w, 'ads', 'off', 'T57 manager off');
+-- (c) apply_plan leaves the manager-held row as it is and changes the others; auto hands a part back
+  assert service.apply_plan(s, w, '[{"part":"ads","mode":"off","reason":"site-none"},{"part":"serp","mode":"off","reason":"not-local"},{"part":"maps","mode":"on"}]'::jsonb) = 1, 'T57c apply_plan reports the one row it changed';
+  assert (select mode = 'off_manager' and reason = 'T57 manager off' and by_staff is not null from engine_parts where workspace_id = w and part = 'ads'), 'T57c a manager-held row stays as it is';
+  assert (select mode = 'off_criteria' and reason = 'not-local' and by_staff is null from engine_parts where workspace_id = w and part = 'serp'), 'T57c a plan row is off by criteria with its rule id';
+  assert service.apply_plan(s, w, '[{"part":"serp","mode":"off","reason":"not-local"}]'::jsonb) = 0, 'T57c the same plan changes nothing';
+  perform service.set_part(s, w, 'serp', 'auto');
+  assert (select mode = 'on' and by_staff is null and reason is null from engine_parts where workspace_id = w and part = 'serp'), 'T57c auto hands the part back as on';
+  assert service.apply_plan(s, w, '[{"part":"serp","mode":"off","reason":"profile-none"}]'::jsonb) = 1, 'T57c apply_plan after auto changes the row';
+  assert (select mode = 'off_criteria' and reason = 'profile-none' from engine_parts where workspace_id = w and part = 'serp'), 'T57c auto then apply_plan sets off_criteria';
+end $$;
+select test.expect_error($q$select service.apply_plan(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), '57575757-0000-0000-0000-000000000000', '[{"part":"serp","mode":"off"}]'::jsonb)$q$, 'I-ANSWER');
+select test.expect_error($q$select service.apply_plan(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), '57575757-0000-0000-0000-000000000000', '[{"part":"nope","mode":"on"}]'::jsonb)$q$, 'I-ANSWER');
+-- (d) queue_run: one active run, freezes the answers and the part modes
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '57575757-0000-0000-0000-000000000000'; r uuid; n bigint; begin
+  n := test.t57_audits();
+  r := service.queue_run(s, w);
+  assert test.t57_audits() = n + 1, 'T57d queue_run leaves one audit row';
+  assert (select state = 'queued' and requested_by = '00000000-0000-0000-0000-00000000005f' from audit_runs where id = r), 'T57d a queued run of the caller';
+  assert (select jsonb_array_length(position -> 'answers') = 4 and jsonb_array_length(position -> 'parts') = 20 from audit_runs where id = r), 'T57d the position holds the four answers and the 20 parts';
+  perform service.set_answer(s, w, 'test.name', '', '"T57 three"'::jsonb, 'told');
+  perform service.set_part(s, w, 'maps', 'off', 'T57 after the queue');
+  assert (select position::text like '%T57 two%' and position::text not like '%T57 three%' from audit_runs where id = r), 'T57d the answers are frozen at queue time';
+  assert (select p ->> 'mode' = 'on' from audit_runs a, jsonb_array_elements(a.position -> 'parts') p where a.id = r and p ->> 'part' = 'maps'), 'T57d the part modes are frozen at queue time';
+end $$;
+select test.expect_error($q$select service.queue_run(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), '57575757-0000-0000-0000-000000000000')$q$, 'I-ANSWER run: a run is already active');
+do $$ begin assert (select count(*) from audit_runs where workspace_id = '57575757-0000-0000-0000-000000000000') = 1, 'T57d a second queue made no run'; end $$;
+-- (e) the walls: owner of A, staff without MFA, staff without an open window: all five refused, and nothing changed
+do $$ declare c text; k int; n bigint; a uuid; begin
+  select id into a from business_answers where workspace_id = '57575757-0000-0000-0000-000000000000' limit 1;
+  n := test.t57_audits();
+  foreach c in array array['00000000-0000-0000-0000-00000000000a|aal2', '00000000-0000-0000-0000-00000000005f|aal1', '00000000-0000-0000-0000-0000000057a1|aal2'] loop
+    for k in 1..5 loop
+      begin
+        perform case k
+          when 1 then service.set_answer(test.cl(split_part(c, '|', 1), split_part(c, '|', 2)), '57575757-0000-0000-0000-000000000000', 'test.wall', '', '"x"'::jsonb, 'told') is null
+          when 2 then service.confirm_answer(test.cl(split_part(c, '|', 1), split_part(c, '|', 2)), a) is null
+          when 3 then service.set_part(test.cl(split_part(c, '|', 1), split_part(c, '|', 2)), '57575757-0000-0000-0000-000000000000', 'index', 'off', 'T57 wall') is null
+          when 4 then service.apply_plan(test.cl(split_part(c, '|', 1), split_part(c, '|', 2)), '57575757-0000-0000-0000-000000000000', '[]'::jsonb) is null
+          else service.queue_run(test.cl(split_part(c, '|', 1), split_part(c, '|', 2)), '57575757-0000-0000-0000-000000000000') is null end;
+        raise exception 'T57e function % was run by %', k, c;
+      exception when others then
+        if sqlerrm not like 'S-NOT-FOUND%' then raise exception 'T57e function % by % gave: %', k, c, sqlerrm; end if;
+      end;
+    end loop;
+  end loop;
+  assert test.t57_audits() = n, 'T57e a refused call leaves no audit row';
+  assert not exists (select 1 from business_answers where question = 'test.wall'), 'T57e a refused call wrote no answer';
+  assert (select mode = 'on' from engine_parts where workspace_id = '57575757-0000-0000-0000-000000000000' and part = 'index'), 'T57e a refused call changed no part';
+end $$;
+-- (f) every write leaves exactly one audit_log row, by the staff login
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '57575757-0000-0000-0000-000000000000'; n bigint; a uuid; begin
+  select id into a from business_answers where workspace_id = w limit 1;
+  n := test.t57_audits(); perform service.set_answer(s, w, 'test.audit', '', '1'::jsonb, 'told'); assert test.t57_audits() = n + 1, 'T57f set_answer one row';
+  n := test.t57_audits(); perform service.confirm_answer(s, a); assert test.t57_audits() = n + 1, 'T57f confirm_answer one row';
+  n := test.t57_audits(); perform service.set_part(s, w, 'index', 'auto'); assert test.t57_audits() = n + 1, 'T57f set_part one row';
+  n := test.t57_audits(); perform service.apply_plan(s, w, '[]'::jsonb); assert test.t57_audits() = n + 1, 'T57f apply_plan one row';
+  assert (select count(*) from audit_log where workspace_id = w and actor <> '00000000-0000-0000-0000-00000000005f') = 0, 'T57f every row names the staff login';
+  assert not has_function_privilege('authenticated', 'service.queue_run(jsonb,uuid,audit_type)', 'execute') and has_function_privilege('omnikom_fn', 'service.queue_run(jsonb,uuid,audit_type)', 'execute'), 'T57f closed to authenticated, open to the function role';
+end $$;
+-- (g) the same refusal from all nine functions of migrations 56 and 57 (two copies of one staff check, tied by one test): the same error code and text
+--     for owner A (no staff row) and for staff without an open window; staff_close needs only staff with MFA, so staff without a window may close (nothing to close)
+do $$ declare c text; k int; stmt text; w text := '57575757-0000-0000-0000-000000000000'; a uuid; v_msg text; n int := 0; begin
+  select id into a from business_answers where workspace_id = w::uuid limit 1;
+  foreach c in array array['00000000-0000-0000-0000-00000000000a|aal2', '00000000-0000-0000-0000-0000000057a1|aal2'] loop
+    for k in 1..9 loop
+      continue when k = 4 and c like '%57a1|%';
+      stmt := case k
+        when 1 then format('select service.add_client(test.cl(%1$L, %2$L), %3$L, %4$L)', split_part(c, '|', 1), split_part(c, '|', 2), 'TEST T57 Wall', 'plumbing')
+        when 2 then format('select service.client_board(test.cl(%1$L, %2$L))', split_part(c, '|', 1), split_part(c, '|', 2))
+        when 3 then format('select service.remove_test_client(test.cl(%1$L, %2$L), %3$L)', split_part(c, '|', 1), split_part(c, '|', 2), w)
+        when 4 then format('select service.staff_close(test.cl(%1$L, %2$L))', split_part(c, '|', 1), split_part(c, '|', 2))
+        when 5 then format('select service.set_answer(test.cl(%1$L, %2$L), %3$L, %4$L, %5$L, %6$L::jsonb, %7$L)', split_part(c, '|', 1), split_part(c, '|', 2), w, 'test.wall', '', '"x"', 'told')
+        when 6 then format('select service.confirm_answer(test.cl(%1$L, %2$L), %3$L)', split_part(c, '|', 1), split_part(c, '|', 2), a)
+        when 7 then format('select service.set_part(test.cl(%1$L, %2$L), %3$L, %4$L, %5$L, %6$L)', split_part(c, '|', 1), split_part(c, '|', 2), w, 'index', 'off', 'T57 wall')
+        when 8 then format('select service.apply_plan(test.cl(%1$L, %2$L), %3$L, %4$L::jsonb)', split_part(c, '|', 1), split_part(c, '|', 2), w, '[]')
+        else format('select service.queue_run(test.cl(%1$L, %2$L), %3$L)', split_part(c, '|', 1), split_part(c, '|', 2), w) end;
+      begin
+        execute stmt;
+        raise exception 'T57g function % ran for %', k, c;
+      exception when others then
+        v_msg := sqlerrm;
+      end;
+      assert v_msg = 'S-NOT-FOUND: not found', 'T57g function ' || k || ' by ' || c || ' gave: ' || v_msg;
+      n := n + 1;
+    end loop;
+  end loop;
+  assert n = 17, 'T57g 9 functions for a non-staff caller and 8 for staff without a window: ' || n;
+end $$;
+drop function test.t57_audits();
 
 select 'ALL TENANCY TESTS PASSED' as result;
 rollback;
