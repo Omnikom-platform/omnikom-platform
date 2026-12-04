@@ -155,7 +155,7 @@ dated line in the position log. Tests: `tools/departments/test/run.mjs`, mutants
 ## The departments (Head and Builders are the models each charter names; no department head session runs)
 | Slug | Department | Head | Builders | Owns (summary; the charter's list is the rule) |
 |---|---|---|---|---|
-| head-of-operations | Head of operations | fable | helpers per job (drafter, cross-checker, builder) | docs/product/, work/, docs/departments/, tools/departments/, icm/, tools/icm/, archive/, CLAUDE.md |
+| head-of-operations | Head of operations | opus | helpers per job (drafter, cross-checker, builder) | docs/product/, work/, docs/departments/, tools/departments/, icm/, tools/icm/, archive/, CLAUDE.md |
 | platform-build | Platform build | opus | opus per step, sonnet for mechanical pieces | supabase/, factory/, contracts/, apps/, sites/ |
 | cli-and-testing | CLI and testing tooling (the omnikom CLI, the client stand-in, the gates) | opus | sonnet per slice | tools/omnikom-cli/, tools/kit/, tools/crm-map/, tools/test/ |
 | seo-and-audits | SEO and audits | opus | sonnet per slice | skills/programmatic-enterprise-web-performance/, tools/audit/ |

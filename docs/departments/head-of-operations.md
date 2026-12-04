@@ -34,7 +34,8 @@ added at the same place (README rule 8); it writes no new text and no code there
 by a helper.
 
 ## Head session
-- Model: fable (Fable 5.2 on xhigh from 2026-11-11, the owner's order; Opus 5.5 from 2026-10-31 to 2026-11-11). Started by
+- Model: opus (Opus 5.5 from 2026-11-22 21:35, the owner's order: Opus for everything, Fable only on his word; Fable 5.2
+  from 2026-11-11 to 2026-11-22; Opus 5.5 from 2026-10-31 to 2026-11-11). Started by
   the owner, or by `resume\start-omnikom.cmd` after an account switch.
 - Reads first, in order: `CLAUDE.md`, `work/STATE.md`, `docs/departments/README.md`, this charter, then the top block of
   its own position file (README rule 2). `resume\RESUME.md` names the live sessions and their launchers.
