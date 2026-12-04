@@ -110,8 +110,9 @@ async function scenarios(dir) {
     eq("local-run: the summary carries the finding", l1.summary.findings, ["has no Google business profile"]);
     check("local-run: the directories half still runs for a local business", l1.summary.parts.nap !== "not applicable", J(l1.summary.parts));
     const l2 = runL(POS.notLocal);
-    eq("local-run: not local keeps the office listing and the site check; only the directories half is not applicable", [l2.summary.parts.nap, l2.summary.parts.profile], ["ok", "BLOCKED"]);
-    check("local-run: not local says directories: not applicable: not-local, never NOT MEASURED, nap", /directories: not applicable: not-local/.test(l2.report) && !/NOT MEASURED, nap/.test(l2.report), l2.report);
+    eq("local-run: not local with no site folder: nothing was read, so nap is BLOCKED, never ok", [l2.summary.parts.nap, l2.summary.parts.profile], ["BLOCKED", "BLOCKED"]);
+    check("local-run: that BLOCKED names the missing site and keeps the directories line", /NOT MEASURED, nap: .*no site folder or snapshot/.test(l2.report) && /directories: not applicable: not-local/.test(l2.report), l2.report);
+    check("local-run: not local says directories: not applicable: not-local", /directories: not applicable: not-local/.test(l2.report), l2.report);
     const l6 = runL(POS.notLocal, [], true);
     check("local-run: not local still checks the site against the business record (the tel link differs)", /Site \/index\.html: phone is "\+15559999999"/.test(l6.report) && /directories: not applicable: not-local/.test(l6.report), l6.report);
     const l7 = runL(POS.full, [sw("directories", "off", "no directory work this month")], true);
@@ -120,6 +121,11 @@ async function scenarios(dir) {
     const l9 = runL(POS.full, [], true, CIT), l10 = runL(POS.full, [sw("directories", "off", "no directory work this month")], true, CIT);
     check("local-run: directories ON reads the citations (control)", /Listing differs/.test(l9.report), l9.report);
     check("local-run: directories OFF reads no citation even when a file exists", !/Listing differs/.test(l10.report) && /directories: not applicable: OFF BY MANAGER/.test(l10.report), l10.report);
+    const l11 = runL({ ...POS.full, site: "none" }, [], false), l12 = runL({ ...POS.full, site: "none" }, [], false, CIT);
+    eq("local-run: site none and no citation read: nap is BLOCKED, never ok", l11.summary.parts.nap, "BLOCKED");
+    eq("local-run: site none but a citation read: nap is ok (a half ran and read its input)", l12.summary.parts.nap, "ok");
+    const l13 = runL(POS.notLocal, [], true);
+    eq("local-run: not local with a site read: nap is ok", l13.summary.parts.nap, "ok");
     const l8 = runL({ ...POS.full, site: "none" }, [], true);
     check("local-run: site none says the site check is not applicable: site-none and the directories half still runs", /site name\/address\/phone: not applicable: site-none/.test(l8.report) && !/Site \/index\.html/.test(l8.report) && !/directories: not applicable/.test(l8.report), l8.report);
     check("local-run: the report says not applicable: not-local", /not applicable: not-local/.test(l2.report), l2.report);
