@@ -96,7 +96,7 @@ const report = async (w) => {
   W(path.join(sd, "site/probes.json"), { notFound: { finalStatus: 404 } });
   W(path.join(sd, "pages", "home", "browser-mobile.json"), { url: SITE, ...pg });
   W(path.join(sd, "pages", "home", "response.json"), { headers: {} });
-  const r = await run("report-live.mjs", [SITE, "--cwd", w.cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "" } });
+  const r = await run("report-live.mjs", [SITE, "--cwd", w.cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "", GOOGLE_SERVICE_ACCOUNT_JSON: "" } });
   const f = path.join(w.pewp, "report.md"), md = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
   const sec = (md.split("### AI answers")[1] || "").split("\n### ")[0];
   return { code: r.code, sec, lines: sec.split("\n").filter((l) => l.startsWith("- ")) };

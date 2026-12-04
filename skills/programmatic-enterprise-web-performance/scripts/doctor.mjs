@@ -59,12 +59,14 @@ add("commoncrawl-graph", "Common Crawl web graph (free backlinks and authority)"
   `Set "seoKitCache" in ~/.claude/machine.local.json, then run: node scripts/authority.mjs out.json --target <domain> --release ${latest || "<release>"} (downloads about 11 GB once).`, ["audit-live Q4", "research authority"]);
 
 const gscFile = env("GSC_TOKEN_FILE") || path.join(os.homedir(), ".config", "pewp", "gsc-token.json");
-// Search Console is connected by a service account (GSC_SERVICE_ACCOUNT_FILE = path to the JSON file that exists, or
-// GSC_SERVICE_ACCOUNT_JSON_B64 = the file base64-encoded) or by the OAuth token file. The content of those is never read here, only hashed.
-const saFile = env("GSC_SERVICE_ACCOUNT_FILE"), saFileOk = !!saFile && fs.existsSync(saFile) && fs.statSync(saFile).isFile(), saB64 = !!env("GSC_SERVICE_ACCOUNT_JSON_B64"), tokenOk = fs.existsSync(gscFile);
-const gscVia = saFileOk ? "GSC_SERVICE_ACCOUNT_FILE" : saB64 ? "GSC_SERVICE_ACCOUNT_JSON_B64" : null;
-add("search-console", "Google Search Console API (real queries, clicks, positions)", gscVia || tokenOk ? "connected" : "needs", gscVia ? "service account" : tokenOk ? gscFile : saFile ? "no token; GSC_SERVICE_ACCOUNT_FILE is set but that file does not exist" : "no token",
-  "Omnikom verifies the client's Domain property in its own Search Console account (DNS TXT record; we hold the domains) and adds the service account's email there, then either set GSC_SERVICE_ACCOUNT_FILE to the service account's JSON key file (or GSC_SERVICE_ACCOUNT_JSON_B64), or save an OAuth token at ~/.config/pewp/gsc-token.json (or set GSC_TOKEN_FILE).", ["audit-live Q2", "research demand", "measure"],
+// Search Console is connected by a service account (the first set of GSC_SERVICE_ACCOUNT_FILE = path to the JSON file, which must exist;
+// GSC_SERVICE_ACCOUNT_JSON_B64 = the file base64-encoded; GOOGLE_SERVICE_ACCOUNT_JSON = the JSON or its base64) or, with none of them set,
+// by the OAuth token file: the order of lib-google-auth.mjs, which never goes past a set one. Their content is never read here (files are only hashed).
+const saFile = env("GSC_SERVICE_ACCOUNT_FILE"), saFileOk = !!saFile && fs.existsSync(saFile) && fs.statSync(saFile).isFile();
+const saB64 = !saFile && !!env("GSC_SERVICE_ACCOUNT_JSON_B64"), saShared = !saFile && !!env("GOOGLE_SERVICE_ACCOUNT_JSON"), tokenOk = !saFile && fs.existsSync(gscFile);
+const gscVia = saFileOk ? "GSC_SERVICE_ACCOUNT_FILE" : saB64 ? "GSC_SERVICE_ACCOUNT_JSON_B64" : saShared ? "GOOGLE_SERVICE_ACCOUNT_JSON" : null;
+add("search-console", "Google Search Console API (real queries, clicks, positions)", gscVia || tokenOk ? "connected" : "needs", gscVia ? "service account" : tokenOk ? gscFile : saFile ? "GSC_SERVICE_ACCOUNT_FILE is set but that file does not exist (nothing else is tried while it is set)" : "no token",
+  "Omnikom verifies the client's Domain property in its own Search Console account (DNS TXT record; we hold the domains) and adds the service account's email there, then either set GOOGLE_SERVICE_ACCOUNT_JSON (the JSON or its base64), GSC_SERVICE_ACCOUNT_FILE to the service account's JSON key file or GSC_SERVICE_ACCOUNT_JSON_B64, or save an OAuth token at ~/.config/pewp/gsc-token.json (or set GSC_TOKEN_FILE).", ["audit-live Q2", "research demand", "measure"],
   gscVia ? setByOf(gscVia) : `token file ${gscFile}`);
 add("bing-webmaster", "Bing Webmaster Tools API (free key; keyword volumes)", env("BING_WEBMASTER_KEY") ? "connected" : "needs", env("BING_WEBMASTER_KEY") ? "key set" : "no key",
   "Verify the site in Bing Webmaster Tools, create an API key (Settings > API access), set BING_WEBMASTER_KEY (in the environment or in the .env file given with --env-file).", ["research demand", "measure"], setByOf("BING_WEBMASTER_KEY"));

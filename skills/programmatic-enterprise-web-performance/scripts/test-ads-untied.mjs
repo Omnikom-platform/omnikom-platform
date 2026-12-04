@@ -116,7 +116,7 @@ const adsBlock = async (files) => {
   const w = world(files), r0 = await w.go(), sd = path.join(w.cwd, "site-checks", HOST, "snapshots", "2026-10-24");
   const pg = { measuredAt: "2026-10-24T10:00:00Z", vitals: { lcpMs: 1500, cls: 0.01, tbtMs: 100 }, totals: { bytes: 1024000, requests: 20 }, page: { canonical: "https://sample-valley-realty.test/", metaDescription: "d", h1Count: 1, structuredData: [{ ok: true, types: ["WebPage"] }], og: { "og:title": "t" }, robotsMeta: [] } };
   for (const [p, b] of [["_site.json", { finishedAt: "2026-10-24T10:00:00Z", runs: 1, stoppedEarly: null, machineLoad: null, pages: [{ url: SITE, slug: "home", status: 200 }] }], ["site/robots.json", { status: 200, groups: [{ agents: ["*"], rules: [] }] }], ["site/sitemaps.json", { urlCount: 3 }], ["site/probes.json", { notFound: { finalStatus: 404 } }], ["pages/home/browser-mobile.json", { url: SITE, ...pg }], ["pages/home/response.json", { headers: {} }]]) W(path.join(sd, ...p.split("/")), b);
-  const r = await run("report-live.mjs", [SITE, "--cwd", w.cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "" } });
+  const r = await run("report-live.mjs", [SITE, "--cwd", w.cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "", GOOGLE_SERVICE_ACCOUNT_JSON: "" } });
   const f = path.join(w.pewp, "report.md"), md = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
   return { r0, r, ads: md.split("### Ads")[1] || "" };
 };
@@ -181,7 +181,7 @@ try {
     W(path.join(sd, "site/probes.json"), { notFound: { finalStatus: 404 } });
     W(path.join(sd, "pages", "home", "browser-mobile.json"), { url: SITE, ...pg });
     W(path.join(sd, "pages", "home", "response.json"), { headers: {} });
-    const r = await run("report-live.mjs", [SITE, "--cwd", w.cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "" } });
+    const r = await run("report-live.mjs", [SITE, "--cwd", w.cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "", GOOGLE_SERVICE_ACCOUNT_JSON: "" } });
     const mdFile = path.join(w.pewp, "report.md"), md = fs.existsSync(mdFile) ? fs.readFileSync(mdFile, "utf8") : "";
     const ads = md.split("### Ads")[1] || "";
     check("case 6: report-live.mjs prints a Page that was not tied as not known, never as the business not running ads, and counts it apart",

@@ -88,7 +88,7 @@ const report = async (authDoc) => {
   W(path.join(sd, "site/probes.json"), { notFound: { finalStatus: 404 } });
   W(path.join(sd, "pages", "home", "browser-mobile.json"), { url: SITE, ...pg });
   W(path.join(sd, "pages", "home", "response.json"), { headers: {} });
-  const r = await run("report-live.mjs", [SITE, "--cwd", w.cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "" } });
+  const r = await run("report-live.mjs", [SITE, "--cwd", w.cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "", GOOGLE_SERVICE_ACCOUNT_JSON: "" } });
   const f = path.join(w.pewp, "report.md"), md = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
   const sec = (md.split(/^## 4\. /m)[1] || "").split(/^## \d\. /m)[0];
   const jf = path.join(w.pewp, "report.json"), js = fs.existsSync(jf) ? J(jf) : {};

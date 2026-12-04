@@ -26,7 +26,7 @@ async function scenarios(dir) {
   const results = [], check = checker(results);
   const tmp = mkTmp("contracts"), home = path.join(tmp, "home"), netLog = path.join(tmp, "net.log");
   fs.mkdirSync(home);
-  const run = runner(dir, home, netLog, ["STUB_FAIL", "PSI_API_KEY", "BING_WEBMASTER_KEY", "CRUX_API_KEY", "REDDIT_TOKEN", "GSC_SERVICE_ACCOUNT_FILE", "GSC_TOKEN_FILE"]);
+  const run = runner(dir, home, netLog, ["STUB_FAIL", "PSI_API_KEY", "BING_WEBMASTER_KEY", "CRUX_API_KEY", "REDDIT_TOKEN", "GSC_SERVICE_ACCOUNT_FILE", "GSC_TOKEN_FILE", "GOOGLE_SERVICE_ACCOUNT_JSON"]);
   try {
     // ---------------- A: live-target.mjs writes snapshots/latest.json on every successful run ----------------
     const mini = path.join(tmp, "mini"); fs.mkdirSync(mini);

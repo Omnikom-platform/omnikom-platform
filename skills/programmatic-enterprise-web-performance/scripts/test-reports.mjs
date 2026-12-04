@@ -106,7 +106,7 @@ async function runScenarios(skill, groups = null) {
     return { sd, pewp: path.join(base, ".pewp"), url: `https://${host}/` };
   }
   const report = (s, env = {}, extra = []) => { const r = run("report-live.mjs", [s.url, "--cwd", root, "--snapshot", s.sd, ...extra], env); return { r, md: rt(path.join(s.pewp, "report.md")), json: rj(path.join(s.pewp, "report.json")) }; };
-  const BASE_ENV = { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "" };
+  const BASE_ENV = { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "", GOOGLE_SERVICE_ACCOUNT_JSON: "" };
 
   // =============================== W: words ===============================
   if (want("W")) {
