@@ -10,24 +10,12 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { loadContract, CHECKS, typeOptions } from "./profile-inputs.mjs";
+import { placeFaults } from "./lib-position.mjs";
 
 export const REQUIRED_POSITION = ["position.industry", "position.type", "position.site", "position.reach"];
 const SOURCES = ["told", "found-on-them", "found-in-market", "default"];
 class Usage extends Error {}
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
-
-// The place rules, in one small function (a local copy: the reviewer replaces it with the lib-position import at the join, one copy of each rule).
-function placeFaults(v) {
-  const f = [];
-  if (!v || typeof v !== "object") return ["a place is { kind, city, state, address, profile }"];
-  if (v.kind !== "branch" && v.kind !== "served") f.push("kind must be branch or served");
-  if (!String(v.city || "").trim()) f.push("a place needs a city");
-  if (!/^[A-Z]{2}$/.test(String(v.state))) f.push("state must be two capital letters");
-  if (v.kind === "branch" && !String(v.address || "").trim()) f.push("a branch needs an address");
-  if (v.kind === "served" && v.address != null) f.push("a city served has no address (the address is for a branch)");
-  if (!/^(none|unknown|https?:\/\/\S+|[A-Za-z0-9_-]{10,})$/.test(String(v.profile))) f.push("profile must be a link, a place id, none or unknown");
-  return f;
-}
 
 export function checkAnswers(answers, contract, industriesDir) {
   const errs = [], rows = Object.fromEntries(contract.rows.filter((r) => r.id).map((r) => [r.id, r]));
