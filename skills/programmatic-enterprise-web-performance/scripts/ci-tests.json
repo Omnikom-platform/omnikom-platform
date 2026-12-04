@@ -63,5 +63,7 @@
   { "file": "test-national-mode.mjs", "plain": [], "mutants": [] },
   { "file": "test-first-page-map.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-gather-filter.mjs", "plain": [], "mutants": ["--mutants"] },
-  { "file": "test-content-import.mjs", "plain": ["--no-mutants"], "mutants": [] }
+  { "file": "test-content-import.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-google-auth.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-phase1.mjs", "plain": [], "mutants": ["--mutants"] }
 ]
