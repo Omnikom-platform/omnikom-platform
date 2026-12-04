@@ -1096,6 +1096,7 @@ const MUTANTS = [
   ["beta56: place_ok dropped", "and private.place_ok(value) else item = ''", "and true else item = ''"],
   ["beta56: two active runs a client", "create unique index audit_runs_one_active", "create index audit_runs_one_active"],
   ["beta56: a document with both or neither of body and path", "  constraint audit_documents_one check (num_nonnulls(body, storage_path) = 1),\n", "  constraint audit_documents_one check (true),\n"],
+  ["beta56: step and document not tied to the run's workspace", "  constraint audit_run_steps_run_workspace_fk foreign key (run_id, workspace_id) references public.audit_runs (id, workspace_id) on delete cascade,\n", ""],
   ["beta56: found answers without evidence", "then coalesce(length(evidence) between 1 and 500, false) else evidence is null end", "then true else true end"],
 ];
 

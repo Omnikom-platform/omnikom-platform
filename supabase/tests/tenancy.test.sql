@@ -4571,6 +4571,8 @@ select test.expect_error($q$insert into audit_run_steps (run_id, workspace_id, s
 select test.expect_error($q$insert into audit_documents (run_id, workspace_id, kind, name, body, storage_path) values (test.id('t56_run'), test.id('t56_one'), 'analysis', 'both', '{}', 'runs/x')$q$, 'audit_documents_one');
 select test.expect_error($q$insert into audit_documents (run_id, workspace_id, kind, name) values (test.id('t56_run'), test.id('t56_one'), 'analysis', 'neither')$q$, 'audit_documents_one');
 select test.expect_error($q$insert into audit_documents (run_id, workspace_id, kind, name, body) values (test.id('t56_run'), test.id('t56_one'), 'analysis', 'dup', '{}'), (test.id('t56_run'), test.id('t56_one'), 'analysis', 'dup', '{}')$q$, 'audit_documents_run_id_kind_name_key');
+select test.expect_error($q$insert into audit_run_steps (run_id, workspace_id, step, station, state) values (test.id('t56_run'), (select id from workspaces where id <> test.id('t56_one') limit 1), 'other-ws', 'site', 'pending')$q$, 'audit_run_steps_run_workspace_fk');
+select test.expect_error($q$insert into audit_documents (run_id, workspace_id, kind, name, body) values (test.id('t56_run'), (select id from workspaces where id <> test.id('t56_one') limit 1), 'analysis', 'other-ws', '{}')$q$, 'audit_documents_run_workspace_fk');
 -- (f) remove_test_client: staff only, only a TEST client; a real-looking client stays; the cascade takes the TEST client's rows
 do $$ declare id2 uuid; begin
   id2 := service.add_client(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), 'Real T56 Co', 'plumbing');
