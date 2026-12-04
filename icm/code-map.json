@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1213,
+    "sources": 1222,
     "unowned": 0
   },
   "files": [
@@ -919,12 +919,15 @@
     {"path":"tools/departments/context-load.mjs","owner":"head-of-operations","exports":[],"tests":["tools/departments/test/context-load.mutants.mjs","tools/departments/test/context-load.test.mjs"],"feature":""},
     {"path":"tools/departments/lib.mjs","owner":"head-of-operations","exports":["DEPT_DIR","MODELS","REQUIRED_SECTIONS","ROOT","charterFiles","parseCharter","parseCharters","sections"],"tests":[],"feature":""},
     {"path":"tools/departments/new-department.mjs","owner":"head-of-operations","exports":[],"tests":["tools/departments/test/mutate.mjs","tools/departments/test/run.mjs"],"feature":""},
+    {"path":"tools/departments/remove-worktree.mjs","owner":"head-of-operations","exports":[],"tests":["tools/departments/test/remove-worktree.mutants.mjs","tools/departments/test/remove-worktree.test.mjs"],"feature":""},
     {"path":"tools/departments/start-all.mjs","owner":"head-of-operations","exports":["BRIEF","HOO_PREFIX","accountLine","briefFrom","briefMessage","headCwd","headlessSend","liveSessions","nextName","readAccount","roleOf","scrub","staleWhy","startAll","takenNames"],"tests":["tools/departments/test/start-all.mutants.mjs","tools/departments/test/start-all.test.mjs"],"feature":""},
     {"path":"tools/departments/start-builder.mjs","owner":"head-of-operations","exports":["WAIT_MS","launchSession","startBuilder"],"tests":["tools/departments/test/start-all.mutants.mjs","tools/departments/test/start-builder.live.mjs","tools/departments/test/start-builder.mutants.mjs","tools/departments/test/start-builder.test.mjs"],"feature":""},
     {"path":"tools/departments/stop-builder.mjs","owner":"head-of-operations","exports":["CREATED_SLACK_MS","stopBuilder"],"tests":["tools/departments/test/start-all.test.mjs","tools/departments/test/start-builder.live.mjs","tools/departments/test/start-builder.mutants.mjs","tools/departments/test/start-builder.test.mjs"],"feature":""},
     {"path":"tools/departments/test/context-load.mutants.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
     {"path":"tools/departments/test/context-load.test.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
     {"path":"tools/departments/test/mutate.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
+    {"path":"tools/departments/test/remove-worktree.mutants.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
+    {"path":"tools/departments/test/remove-worktree.test.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
     {"path":"tools/departments/test/run.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
     {"path":"tools/departments/test/start-all.mutants.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
     {"path":"tools/departments/test/start-all.test.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
