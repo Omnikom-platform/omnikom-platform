@@ -101,6 +101,7 @@ create table public.audit_runs (
   started_at timestamptz,
   finished_at timestamptz,
   error text,
+  unique (id, workspace_id),   -- a step or a document names its run and that run's workspace together
   constraint audit_runs_waiting check ((state = 'waiting_person') = (waiting_for is not null and length(waiting_for) between 3 and 300))
 );
 create unique index audit_runs_one_active on public.audit_runs (workspace_id) where state in ('queued', 'running', 'waiting_person');
@@ -113,7 +114,7 @@ revoke all on public.audit_runs from public, anon, authenticated, service_role, 
 grant select on public.audit_runs to authenticated;
 
 create table public.audit_run_steps (
-  run_id uuid not null references public.audit_runs(id) on delete cascade,
+  run_id uuid not null,
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   step text not null check (step ~ '^[a-z][a-z0-9-]{1,39}$'),
   station text not null check (station ~ '^[a-z][a-z0-9-]{1,39}$'),
@@ -124,9 +125,10 @@ create table public.audit_run_steps (
   finished_at timestamptz,
   detail text check (length(detail) <= 500),
   primary key (run_id, step),
+  constraint audit_run_steps_run_workspace_fk foreign key (run_id, workspace_id) references public.audit_runs (id, workspace_id) on delete cascade,
   constraint audit_run_steps_skip check (state <> 'skipped' or (skip_reason is not null and (skip_reason ~ '^[a-z][a-z0-9-]{1,39}$' or length(skip_reason) between 3 and 200)))
 );
-create index audit_run_steps_workspace_run on public.audit_run_steps (workspace_id, run_id);
+create index audit_run_steps_workspace_run on public.audit_run_steps (workspace_id, run_id);   -- leads with workspace_id (T14) and serves the (run_id, workspace_id) key (T48 takes either order)
 alter table public.audit_run_steps enable row level security;
 create policy audit_run_steps_staff_read on public.audit_run_steps for select to authenticated using ((select private.is_staff()));
 -- Supabase gives service_role ALL on a new table by default: only the definer functions write these tables (migration 43 says why)
@@ -135,7 +137,7 @@ grant select on public.audit_run_steps to authenticated;
 
 create table public.audit_documents (
   id uuid primary key default gen_random_uuid(),
-  run_id uuid not null references public.audit_runs(id) on delete cascade,
+  run_id uuid not null,
   workspace_id uuid not null references public.workspaces(id) on delete cascade,
   kind text not null check (kind ~ '^[a-z][a-z0-9-]{1,39}$'),
   name text not null default '',
@@ -144,6 +146,7 @@ create table public.audit_documents (
   sha256 text check (sha256 ~ '^[0-9a-f]{64}$'),
   created_at timestamptz not null default now(),
   unique (run_id, kind, name),
+  constraint audit_documents_run_workspace_fk foreign key (run_id, workspace_id) references public.audit_runs (id, workspace_id) on delete cascade,
   constraint audit_documents_one check (num_nonnulls(body, storage_path) = 1),
   constraint audit_documents_size check (body is null or pg_column_size(body) <= 262144)
 );

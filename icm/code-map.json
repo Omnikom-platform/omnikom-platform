@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1228,
+    "sources": 1229,
     "unowned": 0
   },
   "files": [
@@ -750,6 +750,7 @@
     {"path":"supabase/migrations/20261120000053_signature_once.sql","owner":"platform-build","exports":["fn:service.claim_signature","table:private.signature_seen"],"tests":["supabase/functions/test/replay.test.ts"],"feature":""},
     {"path":"supabase/migrations/20261127000054_assignee_alert.sql","owner":"platform-build","exports":["fn:service.queue_lead_alert"],"tests":[],"feature":""},
     {"path":"supabase/migrations/20261128000055_team_alerts.sql","owner":"platform-build","exports":["fn:service.queue_lead_alert","fn:service.record_message"],"tests":[],"feature":""},
+    {"path":"supabase/migrations/20261204000056_beta_tables.sql","owner":"platform-build","exports":["fn:private.place_ok","fn:service.add_client","fn:service.client_board","fn:service.remove_test_client","fn:service.staff_close","table:public.audit_documents","table:public.audit_run_steps","table:public.audit_runs","table:public.business_answers","table:public.engine_parts"],"tests":[],"feature":""},
     {"path":"supabase/ops/alerts.mjs","owner":"platform-build","exports":["ALERTS","RULES","Stop","deliver","environmentOf","main","parseArgs","pgEnv","render","runQueries","statusData"],"tests":["supabase/ops/test/6b-alerts-fixture.mjs","supabase/ops/test/6b-mutate.mjs","supabase/ops/test/alerts-test-alert.test.mjs","supabase/ops/test/alerts.test.mjs"],"feature":""},
     {"path":"supabase/ops/backup.mjs","owner":"platform-build","exports":["DEFAULT_RECIPIENT","MAX_BYTES","Stop","labelOf","main","parseArgs","pgEnv","readRecipient","regionOf","scrubber","signV4","sizeS3","stampOf","uploadS3"],"tests":["supabase/ops/test/6b-fake-s3.mjs","supabase/ops/test/6b-mutate.mjs","supabase/ops/test/backup.test.mjs","supabase/ops/test/bring-up.test.mjs","tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"supabase/ops/bring-up.mjs","owner":"platform-build","exports":["bringUp","secretNames"],"tests":["supabase/ops/test/bring-up.test.mjs"],"feature":""},
