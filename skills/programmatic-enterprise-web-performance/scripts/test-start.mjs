@@ -20,6 +20,7 @@ const node = process.execPath;
 const w = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
 const rj = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 const TODAY = "2026-10-23";
+process.env.PEWP_ENGINE_PARTS = process.env.PEWP_ENGINE_PARTS || path.resolve(here, "..", "schemas", "engine-parts.json");   // a mutant copy of scripts/ has no schemas/ beside it (lib-position.mjs loadParts)
 
 // ---------------- the stand-in stage scripts (one body, copied under every script name) ----------------
 const STUB = `
@@ -256,6 +257,90 @@ async function runScenariosInner(sdir, only, results) {
     }
   }
 
+  if (want("PO")) {
+    // the business position (BETA-POSITION A4): audit-live plans every manifest step through lib-position.mjs plan() (position.json, switches.json) before it starts;
+    // the other modes refuse a position that turns a step off; the children of build-site.mjs and run-lanes.mjs run outside plan(), so each one a skipWhen step also names guards itself
+    const S1 = (id, over) => ({ id, module: "x", what: id, script: null, args: [], inputs: [], outputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: [], kind: "derived", maxAgeDays: null, ...over });
+    const STEPS = [
+      S1("doctor", { script: "scripts/doctor.mjs", args: ["{url}", "--cwd", "{skill}"], outputs: ["{pewp}/doctor.json"], evidence: ["{pewp}/doctor.json"] }),
+      S1("snapshot", { script: "scripts/ref-sw.mjs", args: ["--out", "{pewp}/sw"], outputs: ["{pewp}/sw/"], evidence: ["{pewp}/sw/*.json"], skipWhen: ["site-none"] }),
+      S1("city-centres", { script: "scripts/plan-site.mjs", args: ["{pewp}/cc"], outputs: ["{pewp}/cc/plan/"], evidence: ["{pewp}/cc/plan/sitemap.json"], skipWhen: ["not-local"] }),
+      S1("dep", { script: "scripts/plan-site.mjs", args: ["{pewp}"], dependsOn: ["snapshot", "city-centres"], inputs: ["{pewp}/sw/serviceworkers-check.json", "{pewp}/cc/plan/sitemap.json"], outputs: ["{pewp}/plan/sitemap.json"], evidence: ["{pewp}/plan/sitemap.json"],
+        unlessSkipped: { "{pewp}/sw/serviceworkers-check.json": "snapshot", "{pewp}/cc/plan/sitemap.json": "city-centres" } }),
+    ];
+    const sw = (part, mode, reason) => ({ part, mode, reason, by_staff: "Test Staff", at: "2026-12-03T10:00:00Z" });
+    const ranIds = (W) => W.calls().map((c) => (c.script === "doctor.mjs" ? "doctor" : c.script === "ref-sw.mjs" ? "snapshot" : /[\\/]cc$/.test(c.args[0]) ? "city-centres" : "dep"));
+    const world = () => {
+      const W = mkWorld(sdir), pewp = path.join(W.cwd, "site-checks", "fixture.test", ".pewp"), PL = path.join(W.root, "po-pipeline.json");
+      w(PL, JSON.stringify({ version: 1, name: "po", what: "po", conventions: {}, vars: {}, steps: STEPS }, null, 1));
+      const put = (f, o) => w(path.join(pewp, f), JSON.stringify(o));
+      return { W, pewp, PL, put, go: (extra = []) => W.start("audit-live", [URL1], ["--go", "--yes", "--pipeline", PL, ...extra]) };
+    };
+    const MSG = "this mode does not read the business position; use audit-live or omnikom seo run";
+    // 1. no position: nothing is skipped (the engine guesses nothing)
+    let P = world(); let r = P.go();
+    check("PO: no position.json: every step runs, exit 0", r.code === 0 && ranIds(P.W).join() === "doctor,snapshot,city-centres,dep", `${r.code} ${ranIds(P.W)} ${r.out.slice(0, 300)}`);
+    P.W.cleanup();
+    // 2. site-none, in the file position.mjs writes
+    P = world(); P.put("position.json", { position: { site: "none", reach: "local", places: [] }, answers: [] }); r = P.go();
+    check("PO: site-none in position.json ({ position, answers }): the snapshot step is skipped with the rule's sentence and is never started, the dependent runs, exit 0",
+      r.code === 0 && ranIds(P.W).join() === "doctor,city-centres,dep" && /snapshot: skipped \(the business has no site/.test(r.out), `${r.code} ${ranIds(P.W)} ${r.out.slice(0, 400)}`);
+    P.W.cleanup();
+    // 3. not-local, in a bare position object
+    P = world(); P.put("position.json", { site: "https://fixture.test/", reach: "online" }); r = P.go();
+    check("PO: not-local in a bare position object: city-centres is skipped with the rule's sentence, the snapshot runs",
+      r.code === 0 && ranIds(P.W).join() === "doctor,snapshot,dep" && /city-centres: skipped \(the business is not local/.test(r.out), `${r.code} ${ranIds(P.W)} ${r.out.slice(0, 400)}`);
+    P.W.cleanup();
+    // 4. the manager turns a part ON over site-none with no url: BLOCKED naming the missing fact, the others go on
+    P = world(); P.put("position.json", { site: "none", reach: "local" }); P.put("switches.json", [sw("site-checks", "on", "the site went live last week")]); r = P.go();
+    check("PO: a part ON by the manager over site-none with no url: its step is BLOCKED naming position.site, never started, its dependent waits, exit 4",
+      r.code === 4 && ranIds(P.W).join() === "doctor,city-centres" && /snapshot: BLOCKED: .*position\.site/.test(r.out) && /dep waits for snapshot/.test(r.out), `${r.code} ${ranIds(P.W)} ${r.out.slice(0, 500)}`);
+    P.W.cleanup();
+    // 5. the manager turns a part OFF
+    P = world(); P.put("position.json", { site: "https://fixture.test/", reach: "local" }); P.put("switches.json", [sw("maps", "off", "the owner closed the Maps work")]); r = P.go();
+    check("PO: a part OFF by the manager: the steps only it serves are skipped, the row names the manager and the reason",
+      r.code === 0 && ranIds(P.W).join() === "doctor,snapshot,dep" && /city-centres: skipped \(OFF BY MANAGER: the owner closed the Maps work/.test(r.out), `${r.code} ${ranIds(P.W)} ${r.out.slice(0, 400)}`);
+    P.W.cleanup();
+    // 6. a switches.json the engine refuses
+    P = world(); P.put("position.json", { site: "https://fixture.test/", reach: "local" }); P.put("switches.json", [sw("ai", "auto", "just so")]); r = P.go();
+    check("PO: a switches.json with a row of mode auto is exit 2 naming the folder and the row, nothing started",
+      r.code === 2 && /switch/.test(r.out) && /auto/.test(r.out) && P.W.calls().length === 0, `${r.code} ${P.W.calls().length} ${r.out.slice(0, 300)}`);
+    P.W.cleanup();
+    // 7. the other modes refuse a position that turns a step off (nothing ran, nothing written by a stage)
+    P = world(); P.put("position.json", { position: { site: "none" }, answers: [] });
+    const repo = path.join(P.W.cwd, "poRepo"); fs.mkdirSync(repo, { recursive: true }); fs.writeFileSync(path.join(repo, "index.html"), "<html></html>");
+    w(path.join(repo, ".pewp", "position.json"), JSON.stringify({ position: { site: "none" } }));
+    r = P.W.start("audit-repo", [repo], ["--go", "--pipeline", P.PL]);
+    check("PO: audit-repo over a folder whose position turns a step off is refused (exit 2, the words), no stage started", r.code === 2 && r.out.includes(MSG) && P.W.calls().length === 0, `${r.code} ${P.W.calls().length} ${r.out.slice(0, 300)}`);
+    r = P.W.start("audit-repo", [repo], ["--pipeline", P.PL]);
+    check("PO: the same refusal on a plan only (no --go): the plan is not shown either", r.code === 2 && r.out.includes(MSG) && !/PLAN audit-repo/.test(r.out), `${r.code} ${r.out.slice(0, 300)}`);
+    const ov = path.join(P.W.cwd, "poOver"); fs.mkdirSync(ov, { recursive: true });
+    r = P.W.start("overhaul", [URL1, ov], ["--go", "--pipeline", P.PL]);
+    check("PO: overhaul (the run lives with the live site) is refused the same way", r.code === 2 && r.out.includes(MSG) && P.W.calls().length === 0, `${r.code} ${P.W.calls().length} ${r.out.slice(0, 300)}`);
+    const repo2 = path.join(P.W.cwd, "poRepo2"); fs.mkdirSync(repo2, { recursive: true }); fs.writeFileSync(path.join(repo2, "index.html"), "<html></html>");
+    w(path.join(repo2, ".pewp", "position.json"), JSON.stringify({ position: { site: "https://fixture.test/", reach: "local" } }));
+    r = P.W.start("audit-repo", [repo2], ["--pipeline", P.PL]);
+    check("PO: a position that turns no step off is not refused in another mode", r.code === 0 && !r.out.includes(MSG) && /PLAN audit-repo/.test(r.out), `${r.code} ${r.out.slice(0, 300)}`);
+    P.W.cleanup();
+    // 8. the children of build-site.mjs and run-lanes.mjs against every step with skipWhen
+    const children = [...new Set(["build-site.mjs", "run-lanes.mjs"].flatMap((f) => [...fs.readFileSync(path.join(sdir, f), "utf8").matchAll(/"([a-z0-9-]+\.mjs)"/g)].map((m) => m[1])))].sort();
+    const REAL = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8"));
+    const skipScripts = new Set(REAL.steps.filter((s) => Array.isArray(s.skipWhen) && s.skipWhen.length).map((s) => path.basename(s.script)));
+    const reached = children.filter((c) => skipScripts.has(c));
+    check("PO: the children of build-site.mjs and run-lanes.mjs are listed (the list holds live-target.mjs, intake.mjs, gate.mjs, request-lane.mjs)", ["live-target.mjs", "intake.mjs", "gate.mjs", "request-lane.mjs"].every((c) => children.includes(c)), children.join());
+    const GUARDED = ["live-target.mjs"];   // each child that a skipWhen step also names, and the test below that proves it refuses the rule itself
+    check("PO: the children that a skipWhen step also names are exactly the guarded ones (a new one fails here until it is guarded and tested)", JSON.stringify(reached) === JSON.stringify(GUARDED), reached.join());
+    const L = world();
+    const lt = (cwd) => { const x = spawnSync(node, [path.join(sdir, "live-target.mjs"), URL1, "--cwd", cwd], { encoding: "utf8", timeout: 60000 }); return { code: x.status, out: (x.stdout || "") + (x.stderr || "") }; };
+    L.put("position.json", { position: { site: "none" }, answers: [] });
+    r = lt(L.W.cwd);
+    check("PO: live-target.mjs (it fetches the site) refuses site-none: exit 2, says there is no site, takes no snapshot", r.code === 2 && /no site/.test(r.out) && !fs.existsSync(path.join(L.W.cwd, "site-checks", "fixture.test", "snapshots", "latest.json")), `${r.code} ${r.out.slice(0, 300)}`);
+    L.put("position.json", { position: { site: "https://fixture.test/", reach: "local" }, answers: [] });
+    w(path.join(L.W.cwd, "site-checks", "fixture.test", "snapshots", "2026-12-04", "_site.json"), JSON.stringify({ finishedAt: new Date().toISOString(), pages: [{ url: URL1, slug: "home", status: 200 }] }));
+    r = lt(L.W.cwd);
+    check("PO: live-target.mjs with a site in the position still reuses the young snapshot (exit 0, REUSE)", r.code === 0 && /^REUSE /.test(r.out), `${r.code} ${r.out.slice(0, 300)}`);
+    L.W.cleanup();
+  }
   if (want("VC")) {
     // VE-3c: one run folder per site, whichever way the audit is started: the skill's own folder, never the shell's working directory
     const S1 = { id: "seeds", module: "research", what: "seeds", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{skill}"], inputs: [], outputs: ["{pewp}/research/seeds.json"], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: ["{pewp}/research/seeds.json"], kind: "derived", maxAgeDays: null };
@@ -851,6 +936,14 @@ const MUTANTS = [
   { name: "a needs-input verdict leaves no message in state.json", file: "start.mjs", from: "setRun(\"needs-input\", s.name, v.message); console.log(v.message); return 3; }", to: "setRun(\"needs-input\", s.name, \"\"); console.log(v.message); return 3; }", sc: "A", expect: [/^A: S-B/] },
   { name: "a legacy-loop needs-input verdict leaves no message", file: "start.mjs", from: "setRun(\"needs-input\", s.name, v.message); console.log(v.message); stoppedFor = 3; break; }", to: "setRun(\"needs-input\", s.name, \"\"); console.log(v.message); stoppedFor = 3; break; }", sc: "B", expect: [/^B: S-C/] },
   { name: "a FAILED stage leaves no record", file: "start.mjs", from: "persist((x) => { x.stages[s.name] = { failed: String(v.message).slice(0, 300), at: new Date().toISOString() }; }); ", to: "", sc: "A", expect: [/^A: an explicit --adopt of a stage recorded failed/, /^A: a stage recorded failed is not adopted/] },
+  { name: "PO: the loop ignores a step the plan turns OFF", file: "start.mjs", from: " : planRow && planRow.mode === \"OFF\" ? planRow.reason : null)", to: " : null)", sc: "PO", expect: [/^PO: site-none in position\.json/, /^PO: not-local in a bare/, /^PO: a part OFF by the manager/] },
+  { name: "PO: a BLOCKED plan row is run anyway", file: "start.mjs", from: "if (s.planRow?.mode === \"BLOCKED\") { persist", to: "if (false) { persist", sc: "PO", expect: [/^PO: a part ON by the manager over site-none/] },
+  { name: "PO: the other modes do not refuse", file: "start.mjs", from: "if (off.length) die(", to: "if (false) die(", sc: "PO", expect: [/^PO: audit-repo over a folder/, /^PO: overhaul/] },
+  { name: "PO: the position is not passed to plan()", file: "start.mjs", from: "planPosition(f.position, f.switches,", to: "planPosition(null, f.switches,", sc: "PO", expect: [/^PO: site-none in position\.json/, /^PO: not-local in a bare/] },
+  { name: "PO: switches.json is not read", file: "lib-position.mjs", from: "switches: s.f ? s.j : [],", to: "switches: [],", sc: "PO", expect: [/^PO: a part ON by the manager over site-none/, /^PO: a part OFF by the manager/] },
+  { name: "PO: a position wrapped as { position, answers } is not unwrapped", file: "lib-position.mjs", from: "isObj(p.j.position) ? p.j.position : p.j", to: "p.j", sc: "PO", expect: [/^PO: site-none in position\.json/] },
+  { name: "PO: live-target.mjs does not refuse site-none", file: "live-target.mjs", from: "fired.includes(\"site-none\")", to: "fired.includes(\"never\")", sc: "PO", expect: [/^PO: live-target\.mjs \(it fetches the site\) refuses/] },
+  { name: "PO: a child that fetches the site is not the guarded one", file: "run-lanes.mjs", from: "\"live-target.mjs\"", to: "\"checker-rules.mjs\"", sc: "PO", expect: [/^PO: the children of build-site/, /^PO: the children that a skipWhen step/] },
 ];
 
 if (isMain(import.meta.url)) { // lib-main.mjs: real paths (started through a junction this used to skip the whole suite)
