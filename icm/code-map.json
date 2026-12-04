@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1212,
+    "sources": 1213,
     "unowned": 0
   },
   "files": [
@@ -423,7 +423,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-source-tables.mjs","owner":"seo-and-audits","exports":["SOURCE_KINDS","SOURCE_STATES","validateSourceTables"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs","owner":"seo-and-audits","exports":["SOURCE_RULED","STATES","StationError","buildSheet","kindOf","ruleStep","rulingCounts","sheetText","stationsOf"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-step-gate.mjs","owner":"seo-and-audits","exports":["runNames","stepGate"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-test-kit.mjs","owner":"seo-and-audits","exports":["J","W","checker","main","mkTmp","rmTmp","runner","serve","walk","writeVerdicts"],"tests":["factory/advisor/test/test-budget.mjs","factory/advisor/test/test-compile-51.mjs","factory/advisor/test/test-flows.mjs","factory/advisor/test/test-intent-misses.mjs","factory/advisor/test/test-no-meaning.mjs","factory/advisor/test/test-provision.mjs","factory/advisor/test/test-report.mjs","factory/advisor/test/test-rewrites.mjs","factory/advisor/test/test-validate.mjs","factory/advisor/test/test-vtv-engine.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-test-kit.mjs","owner":"seo-and-audits","exports":["J","W","checker","main","mkTmp","rmTmp","runner","serve","testTmp","walk","writeVerdicts"],"tests":["factory/advisor/test/test-budget.mjs","factory/advisor/test/test-compile-51.mjs","factory/advisor/test/test-flows.mjs","factory/advisor/test/test-intent-misses.mjs","factory/advisor/test/test-no-meaning.mjs","factory/advisor/test/test-provision.mjs","factory/advisor/test/test-report.mjs","factory/advisor/test/test-rewrites.mjs","factory/advisor/test/test-validate.mjs","factory/advisor/test/test-vtv-engine.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-text.mjs","owner":"seo-and-audits","exports":["GENERIC_ANCHORS","LocaleMissing","STOP","THRESHOLD","containsHeadTerm","coversTerm","gazetteer","headTerm","isGenericAnchor","missing","overlap","removePlaces","requiredTerms","scanPlaces","seqContains","shingles","showsQuestion","slugify","stem","stemSet","stemmerFor","stopWordsFor","termsOf","titleCase","tokenSet","tokens","uaxWords","words"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-wall-clear.mjs","owner":"seo-and-audits","exports":["clearWall"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-wall-io.mjs","owner":"seo-and-audits","exports":["recoverWall","wallIo"],"tests":[],"feature":""},
@@ -583,6 +583,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-step-contracts.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-step-gate.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-targets-record.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-temp-leaks.mjs","owner":"seo-and-audits","exports":["CASES"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-test-kit.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-topic-filter.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-us-fallback.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
