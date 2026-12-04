@@ -124,7 +124,7 @@ async function scenarios(dir) {
 
 // Each mutant breaks one line; the named assertions must turn red.
 const MUTANTS = [
-  { name: "profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^halves: no profile writes not applicable: profile-none/, /^halves: the finding has no Google business profile is written/] },
+  { name: "cross: profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^halves: no profile writes not applicable: profile-none/, /^halves: the finding has no Google business profile is written/] },
 ];
 
 if (isMain(import.meta.url)) process.exit(await main({ label: "POSITION HALVES", scenarios, MUTANTS, scriptsDir, argv: A }));

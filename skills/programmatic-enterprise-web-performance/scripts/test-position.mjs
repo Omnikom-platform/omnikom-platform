@@ -224,6 +224,7 @@ async function scenarios(dir) {
 
 // Each mutant breaks one line of lib-position.mjs; the named assertions must turn red.
 const MUTANTS = [
+  { name: "cross: profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^rules: noProfile fires profile-none only/, /^plan: noProfile writes the finding/] },
   { name: "site-none never fires", patches: [{ file: "lib-position.mjs", from: "if (position.site === \"none\") fired.push(\"site-none\");", to: "if (false) fired.push(\"site-none\");" }], expect: [/^rules: noSite fires site-none only/, /^plan: noSite turns off exactly the six/] },
   { name: "profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^rules: noProfile fires profile-none only/, /^plan: noProfile turns off the listing part only/] },
   { name: "not-local never fires", patches: [{ file: "lib-position.mjs", from: "if (reach !== \"local\") fired.push(\"not-local\");", to: "if (false) fired.push(\"not-local\");" }], expect: [/^rules: notLocal fires not-local only/, /^plan: notLocal turns off maps and directories/] },
