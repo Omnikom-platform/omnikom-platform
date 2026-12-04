@@ -37,6 +37,7 @@
   { "file": "test-reports.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-pipeline.mjs", "plain": ["--no-mutants", "--no-scripts"], "mutants": ["--no-mutants", "--no-scripts"] },
   { "file": "test-position.mjs", "plain": [], "mutants": ["--mutants"] },
+  { "file": "test-position-halves.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-start.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-sign-by-rule.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-read-bing.mjs", "plain": ["--no-mutants"], "mutants": [] },
