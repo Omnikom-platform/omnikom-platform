@@ -4,7 +4,7 @@
 // repository that does not ignore it is refused (exit 2). Fixtures: invented businesses and invented industry files in a temp folder; no network.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { isMain } from "./lib-main.mjs";
 import { runner, J, W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
@@ -97,13 +97,18 @@ async function scenarios(dir) {
     fs.writeFileSync(path.join(repo, ".gitignore"), "client/\n");
     const ign = await go(GOOD(), { pewp: path.join(repo, "client", ".pewp") });
     check("repo: the same folder once the repository ignores it is written: exit 0", ign.r.code === 0 && ign.p !== null, `exit ${ign.r.code} ${ign.r.out.slice(-200)}`);
+    // one copy of each rule: the place rules live in lib-position.mjs, position.mjs only imports them
+    const pmSrc = fs.readFileSync(path.join(scriptsDir, "position.mjs"), "utf8"), lpSrc = fs.readFileSync(path.join(scriptsDir, "lib-position.mjs"), "utf8");
+    check("one copy: position.mjs holds no place rule of its own (no placeFaults function) and imports it from lib-position.mjs", !/function placeFaults/.test(pmSrc) && /import \{[^}]*\bplaceFaults\b[^}]*\} from "\.\/lib-position\.mjs"/.test(pmSrc) && /export function placeFaults/.test(lpSrc), "position.mjs still has its own copy or lib-position.mjs does not export placeFaults");
+    const lib = await import(pathToFileURL(path.join(scriptsDir, "lib-position.mjs")).href);
+    check("one copy: lib-position placeFaults refuses a branch with no address and passes a good place", typeof lib.placeFaults === "function" && lib.placeFaults({ kind: "branch", city: "A", state: "IL", address: null, profile: "none" }).length === 1 && lib.placeFaults({ kind: "served", city: "A", state: "IL", address: null, profile: "unknown" }).length === 0, "");
     const net = fs.existsSync(netLog) ? fs.readFileSync(netLog, "utf8").trim() : "";
     check("net: nothing in this suite left the machine", !net, net);
   } finally { rmTmp(tmp); }
   return results;
 }
 
-const PM = "position.mjs";
+const PM = "position.mjs", LP = "lib-position.mjs";
 const MUTANTS = [
   { name: "an unknown question id is accepted", patches: [{ file: PM, from: 'if (!row || !String(id).startsWith("position.")) {', to: "if (false) {" }], expect: [/^list:/] },
   { name: "a value is not checked against its row", patches: [{ file: PM, from: "if (!CHECKS[row.check](a.value, row))", to: "if (false)" }], expect: [/^value:/] },
@@ -111,10 +116,10 @@ const MUTANTS = [
   { name: "a type outside the industry's list is accepted", patches: [{ file: PM, from: "if (opts.options && !opts.options.includes(String(type.value)))", to: "if (false)" }], expect: [/^type: a type outside/] },
   { name: "an industry with no types list takes any type", patches: [{ file: PM, from: "if (!opts.options && type.value !== \"not decided yet\")", to: "if (false)" }], expect: [/^type: an industry with no types list refuses/] },
   { name: "a missing industry file is accepted", patches: [{ file: PM, from: "if (!opts.ok) errs.push(", to: "if (false) errs.push(" }], expect: [/^type: an industry with no rules file/] },
-  { name: "a branch with no address is accepted", patches: [{ file: PM, from: "if (v.kind === \"branch\" && !String(v.address || \"\").trim())", to: "if (false)" }], expect: [/^place: a branch with no address/] },
-  { name: "a state that is not two capitals is accepted", patches: [{ file: PM, from: "if (!/^[A-Z]{2}$/.test(String(v.state)))", to: "if (false)" }], expect: [/^place: a state/] },
-  { name: "any profile text is accepted", patches: [{ file: PM, from: "if (!/^(none|unknown|https?:\\/\\/\\S+|[A-Za-z0-9_-]{10,})$/.test(String(v.profile)))", to: "if (false)" }], expect: [/^place: a profile/] },
-  { name: "a city served may hold an address", patches: [{ file: PM, from: "if (v.kind === \"served\" && v.address != null)", to: "if (false)" }], expect: [/^place: a city served/] },
+  { name: "a branch with no address is accepted", patches: [{ file: LP, from: "if (v.kind === \"branch\" && !String(v.address || \"\").trim())", to: "if (false)" }], expect: [/^place: a branch with no address/] },
+  { name: "a state that is not two capitals is accepted", patches: [{ file: LP, from: "if (!/^[A-Z]{2}$/.test(String(v.state)))", to: "if (false)" }], expect: [/^place: a state/] },
+  { name: "any profile text is accepted", patches: [{ file: LP, from: "if (!/^(none|unknown|https?:\\/\\/\\S+|[A-Za-z0-9_-]{10,})$/.test(String(v.profile)))", to: "if (false)" }], expect: [/^place: a profile/] },
+  { name: "a city served may hold an address", patches: [{ file: LP, from: "if (v.kind === \"served\" && v.address != null)", to: "if (false)" }], expect: [/^place: a city served/] },
   { name: "a place id may repeat", patches: [{ file: PM, from: "else if (ids.has(a.item)) fault(", to: "else if (false) fault(" }], expect: [/^place: two places/] },
   { name: "found-on-them needs no evidence", patches: [{ file: PM, from: "if (/^found-/.test(a.source) && !String(a.evidence || \"\").trim())", to: "if (false)" }], expect: [/^answer: found-on-them with no evidence/] },
   { name: "by_staff and by_step may both be set", patches: [{ file: PM, from: "if (a.by_staff && a.by_step)", to: "if (false)" }], expect: [/^answer: both/] },
