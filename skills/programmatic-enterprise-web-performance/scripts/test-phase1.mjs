@@ -42,7 +42,7 @@ if (args.includes("--mutants")) {
     { id: "env-returns-values", file: E, from: "  return { file, loaded, skipped, source };", to: "  return { file, loaded, skipped, source, values: Object.fromEntries(loaded.map((n) => [n, process.env[n]])) };", red: "env lib: the result carries names only" },
     { id: "env-arg-ignored", file: E, from: "  if (envFile) {\n    const p", to: "  if (false) {\n    const p", red: "env lib: precedence" },
     { id: "env-state-ignored", file: E, from: "if (fromState && isFile(", to: "if (false && fromState && isFile(", red: "env lib: precedence" },
-    { id: "env-explicit-missing-silent", file: E, from: "if (!isFile(p)) throw new EnvFileError(`--env-file: no such file: ${p}`);", to: "if (!isFile(p)) return { file: null, loaded: [], skipped: [], source: \"none\" };", red: "env lib: a missing file named explicitly" },
+    { id: "env-explicit-missing-silent", file: E, from: "if (!isFile(p)) throw new EnvFileError(`--env-file / --dotenv: no such file: ${p}`);", to: "if (!isFile(p)) return { file: null, loaded: [], skipped: [], source: \"none\" };", red: "env lib: a missing file named explicitly" },
     { id: "env-default-missing-throws", file: E, from: "if (fromMachine && isFile(path.resolve(path.join(home, \".claude\"), fromMachine))) {", to: "if (fromMachine) {", red: "env lib: a missing file named only by a default" },
     { id: "env-arg-equals-form-lost", file: E, from: 'if (t.startsWith("--env-file=")) {', to: "if (false) {", red: "env lib: envFileArg" },
     { id: "env-arg-dotenv-lost", file: E, from: 't === "--env-file" || t === "--dotenv"', to: 't === "--env-file"', red: "env lib: envFileArg" },
