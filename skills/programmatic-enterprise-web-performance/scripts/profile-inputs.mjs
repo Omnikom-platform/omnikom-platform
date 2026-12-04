@@ -1,0 +1,75 @@
+// Profile input list (BETA-POSITION B2): schemas/profile-inputs.json holds one row per answer intake asks and per answer of the business position, each with the question text
+// the person sees (the only place those texts live). This module loads and validates the list (a bad row stops the load and is named), gives intake its need rows, holds the ONE
+// answer rule (a person's answer beats the collector's value) and reads the options of "type of business" from the industry's own rules file (rules/industries/<industry>.json, "types").
+// Row: { id, group, check, who, requiredAt[], question{header, question, options[], ...}, values?, noneOk?, personOwned?, optionsFrom?, why }.
+// The file is found beside the scripts (../schemas) or at PEWP_PROFILE_INPUTS (a mutant copy of the scripts folder has no schemas folder).
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const contractFile = () => process.env.PEWP_PROFILE_INPUTS || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "schemas", "profile-inputs.json");
+export const STEPS = ["intake", "plan", "position"];
+const WHO = ["collector", "client", "operator", "default"];
+// The floor: ids no list may lose (intake's need list and the position rows every plan reads).
+export const REQUIRED_IDS = ["name", "domain", "kind", "offer", "audience", "market.country", "market.language", "locations", "goals", "competitors", "brand.constraints", "existing.searchConsole", "existing.site", "existing.businessProfile", "launchState", "position.industry", "position.type", "position.site", "position.reach"];
+const rowsOf = (c) => (c.rows || []).filter((r) => r.id);
+const isUrlish = (v) => /^(https?:\/\/)?[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/\S*)?$/i.test(String(v));
+
+// one named check per row; intake and the position writer use the same table
+export const CHECKS = {
+  any: () => true,
+  text: (v) => !!String(v ?? "").trim(),
+  present: (v) => !!v,
+  country2: (v) => /^[A-Z]{2}$/.test(String(v ?? "")),
+  lang2: (v) => /^[a-z]{2}$/.test(String(v ?? "")),
+  nonEmptyList: (v) => (Array.isArray(v) ? v.length > 0 : !!v && typeof v === "object"),
+  arrayDefined: (v) => Array.isArray(v),
+  defined: (v) => v !== undefined,
+  bool: (v) => typeof v === "boolean",
+  enum: (v, row) => (row.values || []).includes(v),
+  siteOrNone: (v) => v === "none" || isUrlish(v),
+  reachValue: (v, row) => (row.values || []).includes(v) || (typeof v === "string" && !!v.trim()),
+  stateList: (v) => Array.isArray(v) && v.every((s) => /^[A-Z]{2}$/.test(String(s))),
+  servesList: (v, row) => Array.isArray(v) && v.length > 0 && v.every((s) => (row.values || []).includes(s)),
+  licenceList: (v) => Array.isArray(v) && v.every((x) => x && /^[A-Z]{2}$/.test(String(x.state))),
+  placeList: (v) => Array.isArray(v),
+};
+
+export function validateContract(c) {
+  const errors = [], ids = new Set();
+  for (const r of rowsOf(c)) {
+    if (ids.has(r.id)) errors.push("duplicate row id: " + r.id); ids.add(r.id);
+    if (!/^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*)*$/.test(r.id)) errors.push("row id is not one dotted name: " + r.id);
+    if (!WHO.includes(r.who)) errors.push("unknown who \"" + r.who + "\": " + r.id);
+    if (!(r.check in CHECKS)) errors.push("unknown check \"" + r.check + "\": " + r.id);
+    if (!Array.isArray(r.requiredAt) || r.requiredAt.some((s) => !STEPS.includes(s))) errors.push("requiredAt is not a list of steps: " + r.id);
+    const asked = r.who !== "default";
+    if (asked && !String(r.question?.question || "").trim()) errors.push("row has no question text (question.question): " + r.id);
+    if (r.check === "enum" && !(r.values || []).length) errors.push("enum row has no values: " + r.id);
+  }
+  for (const id of REQUIRED_IDS) if (!ids.has(id)) errors.push("required row missing from the list: " + id);
+  return { ok: !errors.length, errors };
+}
+export function loadContract(file = contractFile()) {
+  const c = JSON.parse(fs.readFileSync(file, "utf8")), v = validateContract(c);
+  if (!v.ok) throw new Error("profile-inputs.json is not valid: " + v.errors.join("; "));
+  return c;
+}
+export const intakeNeed = (c) => rowsOf(c).filter((r) => r.requiredAt.includes("intake") && r.check !== "any");
+
+// The one answer rule: a person's answer (even null: "not decided yet") beats the collector's value; with none, the collector's stands; with neither, no answer.
+export function pickAnswer(row, { person, collector } = {}) {
+  if (person !== undefined) return { value: person, by: "person" };
+  if (collector !== undefined) return { value: collector, by: "collector" };
+  return { value: undefined, by: null };
+}
+
+// The options of "type of business": the "types" list of rules/industries/<industry>.json. No list = "not decided yet" (never a guess). dir = the industries folder.
+export function typeOptions(industry, dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "rules", "industries")) {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(String(industry))) return { ok: false, error: "industry is not a plain name: " + industry };
+  const f = path.join(dir, industry + ".json");
+  if (!fs.existsSync(f)) return { ok: false, error: "no rules/industries/" + industry + ".json" };
+  const types = JSON.parse(fs.readFileSync(f, "utf8")).types;
+  if (!Array.isArray(types) || !types.length) return { ok: true, options: null, note: "not decided yet" };
+  return { ok: true, options: types.map(String) };
+}
