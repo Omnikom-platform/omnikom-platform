@@ -198,6 +198,15 @@ async function scenarios(dir) {
       const mH2 = mk(RUNS()); fs.mkdirSync(path.join(mH2.pewp, "captures", "local"), { recursive: true }); fs.writeFileSync(path.join(mH2.pewp, "captures", "local", "halves.json"), "[1");
       const rH2 = await go(mH2, [], { PEWP_ENGINE_PARTS: PARTS });
       check("14: a halves.json that cannot be read is BLOCKED (exit 3) naming the file, nothing written", rH2.code === 3 && /^BLOCKED: .*halves\.json/.test(rH2.last) && nothing(mH2), rH2.out);
+
+      // the live path: the halves file is written by the REAL writer of the mixed steps (lib-halves.mjs recordHalves, as capture-collect and local-run call it) from a real position.json, then read by the profile
+      const mL = mk(RUNS());
+      fs.writeFileSync(path.join(mL.pewp, "position.json"), JSON.stringify({ position: { industry: "invented", type: "x", site: "https://invented.test", reach: "one-state", places: [{ id: "p1", kind: "branch", city: "A", state: "IL", address: "1 Invented Way", profile: "none" }] }, answers: [] }));
+      const lh = await import(pathToFileURL(path.join(scriptsDir, "lib-halves.mjs")).href), oldEnv = process.env.PEWP_ENGINE_PARTS;
+      process.env.PEWP_ENGINE_PARTS = PARTS;
+      try { lh.recordHalves(mL.pewp, lh.halvesOf(mL.pewp, ["maps", "listing"])); } finally { if (oldEnv === undefined) delete process.env.PEWP_ENGINE_PARTS; else process.env.PEWP_ENGINE_PARTS = oldEnv; }
+      const rL = await go(mL, [], { PEWP_ENGINE_PARTS: PARTS }), pL = prof(mL), hL = stepOf(pL, "s-a2");
+      check("14: the live path: halves.json as the real writer wrote it reaches the profile (maps not-local, listing profile-none: both not applicable) with the finding", rL.code === 0 && JSON.stringify((hL.halves || []).map((h) => [h.part, h.bucket])) === '[["maps","not applicable"],["listing","not applicable"]]' && (pL.findings || []).includes("has no Google business profile"), rL.out + JSON.stringify(hL.halves) + JSON.stringify(pL.findings));
     }
   } finally { rmTmp(root); }
 
