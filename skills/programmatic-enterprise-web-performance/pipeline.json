@@ -131,7 +131,9 @@
   {
    "id": "snapshot",
    "station": "site",
-   "skipWhen": "site-none",
+   "skipWhen": [
+    "site-none"
+   ],
    "module": "technical",
    "what": "polite snapshot of the site, raw HTML and rendered in real Chrome, phone speed in the lab (a snapshot younger than 7 days is reused; either way snapshots/latest.json says which one this run handed on)",
    "script": "scripts/live-target.mjs",
@@ -164,7 +166,9 @@
   {
    "id": "psi",
    "station": "site",
-   "skipWhen": "site-none",
+   "skipWhen": [
+    "site-none"
+   ],
    "module": "technical",
    "what": "Google's PageSpeed test, phone and desktop, three runs each: every run's raw answer is kept and the median is recorded (medianOf says how many runs it is a median of)",
    "script": "scripts/psi.mjs",
@@ -205,7 +209,9 @@
   {
    "id": "crux",
    "station": "site",
-   "skipWhen": "site-none",
+   "skipWhen": [
+    "site-none"
+   ],
    "module": "technical",
    "what": "real-visitor speed from the Chrome UX Report, for the page and its origin on phones and desktops; NO DATA (too little traffic) is a result, not a failure",
    "script": "scripts/crux.mjs",
@@ -240,7 +246,9 @@
   {
    "id": "checker",
    "station": "site",
-   "skipWhen": "site-none",
+   "skipWhen": [
+    "site-none"
+   ],
    "module": "technical",
    "what": "the shipgate checker by program: the measurable rules judge the snapshot and write the root causes, no model",
    "script": "scripts/checker-rules.mjs",
@@ -345,6 +353,9 @@
   {
    "id": "city-centres",
    "station": "business",
+   "skipWhen": [
+    "not-local"
+   ],
    "module": "local",
    "what": "each service-area city's centre (latitude, longitude, source page, date) read from the coordinates of the city's Wikipedia page, one polite request per city; a city with no coordinates is BLOCKED by name",
    "script": "scripts/local-centres.mjs",
@@ -488,7 +499,9 @@
   {
    "id": "search-console",
    "station": "demand",
-   "skipWhen": "site-none",
+   "skipWhen": [
+    "site-none"
+   ],
    "module": "visibility",
    "what": "the client's own search data; BLOCKED until Omnikom has verified the domain in its own Search Console account",
    "script": "scripts/research-gsc.mjs",
@@ -831,6 +844,9 @@
   {
    "id": "collect-index",
    "station": "demand",
+   "skipWhen": [
+    "site-none"
+   ],
    "module": "visibility",
    "what": "one family: the sitemap and the Bing site: count, by request (no browser)",
    "script": "scripts/capture-collect.mjs",
@@ -868,7 +884,9 @@
   {
    "id": "index-import",
    "station": "search",
-   "skipWhen": "site-none",
+   "skipWhen": [
+    "site-none"
+   ],
    "module": "visibility",
    "what": "index captures become counts: the pages each engine lists for site:<host>, and which services have a listed page",
    "script": "scripts/import-index.mjs",
@@ -1233,6 +1251,9 @@
   {
    "id": "local-grid-plan",
    "station": "local",
+   "skipWhen": [
+    "not-local"
+   ],
    "module": "local",
    "what": "a grid of points around each service-area city and the capture requests for Maps",
    "script": "scripts/local-grid.mjs",
@@ -1274,6 +1295,9 @@
   {
    "id": "capture-maps",
    "station": "local",
+   "unlessSkipped": {
+    "{pewp}/captures/local/grid/requests.json": "local-grid-plan"
+   },
    "lane": [
     "desktop",
     "request"
@@ -1318,6 +1342,9 @@
   {
    "id": "collect-maps",
    "station": "local",
+   "skipWhen": [
+    "not-local"
+   ],
    "module": "local",
    "what": "one family: the Google Maps grid, each service at each city centre and a 3x3 grid on the main city",
    "script": "scripts/capture-collect.mjs",
@@ -1469,7 +1496,9 @@
   {
    "id": "authority-anchors",
    "station": "rivals",
-   "skipWhen": "site-none",
+   "skipWhen": [
+    "site-none"
+   ],
    "module": "authority",
    "what": "anchor text and follow/nofollow of the links from the referring domains to the client and its competitors, read from Common Crawl's own copies of the pages (no referring site is requested)",
    "script": "scripts/authority-anchors.mjs",
@@ -1587,6 +1616,9 @@
   {
    "id": "local-grid-import",
    "station": "local",
+   "skipWhen": [
+    "not-local"
+   ],
    "module": "local",
    "what": "Maps captures become a per-point position table and a share of local voice",
    "script": "scripts/local-grid.mjs",
@@ -1622,6 +1654,9 @@
   {
    "id": "capture-directories",
    "station": "local",
+   "skipWhen": [
+    "not-local"
+   ],
    "lane": [
     "work"
    ],
