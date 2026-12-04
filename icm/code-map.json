@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1222,
+    "sources": 1225,
     "unowned": 0
   },
   "files": [
@@ -331,7 +331,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/authority-outreach.mjs","owner":"seo-and-audits","exports":["FOLLOW_UP_DAYS","Invalid","STATUSES","addEntry","checkDate","checkEvidence","emptyOutreach","explainReferringDomains","followUps","outreachFile","readOutreach","reportMd","seedFromVetting","setStatus"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/authority-vet.mjs","owner":"seo-and-audits","exports":["run"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/authority.mjs","owner":"seo-and-audits","exports":["approvedDomains","authority","cachedRelease","defaultCache","eachLine","prepareRelease","rev","unrev"],"tests":["tools/audit/test/run.mjs"],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/board-app.mjs","owner":"seo-and-audits","exports":["contractOf","hostsOf","railOf","renderApp","stateKey"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/board-app.mjs","owner":"seo-and-audits","exports":["contractOf","fpmHtml","hostsOf","railOf","renderApp","stateKey"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/board-server.mjs","owner":"seo-and-audits","exports":["DEFAULT_PORT","startBoardServer"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/board.mjs","owner":"seo-and-audits","exports":["buildBoard","clientFolder","clientHostsOf","clientRulesOf","esc","lc","readClient","renderBoard"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/build-checklist.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -412,6 +412,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-lines.mjs","owner":"seo-and-audits","exports":["lineAt","lineOfNth","lineOfText"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-main.mjs","owner":"seo-and-audits","exports":["isMain"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-pace.mjs","owner":"seo-and-audits","exports":["onClean","onWall","paceDir","readPace"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-phrase-map.mjs","owner":"seo-and-audits","exports":["DEPTS","STATUSES","buildPhraseMap","isNationalClient","readContract","readPhraseFiles","readPhraseMap"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-pipeline.mjs","owner":"seo-and-audits","exports":["BROWSER","KINDS","OPTIONAL","PLACEHOLDERS","PipelineError","PlaceholderError","REQUIRED","RUN_OPTIONS","SLACK_MS","STATE_KEYS","STEP_KEYS","TOP_KEYS","adoptDefault","adoptStep","covers","describe","evidenceState","filesUnder","globPaths","hasGlob","hostOf","inputNewer","isWaiting","loadManifest","makeVars","needsMet","norm","notCurrent","outcomeState","placeholdersIn","profileSlug","resolveScript","runOrder","stepKind","stepOutcome","substitute","validateManifest"],"tests":["tools/omnikom-cli/test/seo-run.mjs","tools/omnikom-cli/test/skill-check.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-plan.mjs","owner":"seo-and-audits","exports":["CannotJudge","HERE","RULES_DIR","cannot","error","execute","exitCode","fail","formatResult","isIndexable","loadCtx","loadIndustry","moduleUrl","parseBrief","pass","readJson","runCli"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-polite.mjs","owner":"seo-and-audits","exports":["MIN_GAP_MS","MIN_RETRY_WAIT_MS","POLITE_GAP_MS","RETRY_WAIT_MS","UsageError","isLocalUrl","numArg","politeMs"],"tests":[],"feature":""},
@@ -449,6 +450,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/mutants-research.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/mutants-vantage.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/netguard-import.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/phrase-map.mjs","owner":"seo-and-audits","exports":["phraseMapOf","summaryOf"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan-picture.mjs","owner":"seo-and-audits","exports":["WIDTH","buildPicture","renderPng","volumeText","wrap"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan-site.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/golive/search-gate.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan.mjs","owner":"seo-and-audits","exports":[],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
@@ -534,6 +536,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-crux.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-demand-label.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-driver-ledger.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-first-page-map.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-freshness.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-gate.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-gather-filter.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

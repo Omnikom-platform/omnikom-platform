@@ -77,6 +77,8 @@ export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
       ran++;
       const mdir = mkTmp("mutant"), sdir = path.join(mdir, "scripts");
       for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
+      // research-lib reads ../rules (the intent ruleset): a copy of scripts/ alone cannot run the board, so the sibling rules/ comes with it
+      { const rsrc = path.join(scriptsDir, "..", "rules"); if (fs.existsSync(rsrc)) fs.cpSync(rsrc, path.join(mdir, "rules"), { recursive: true }); }
       let applied = true;
       for (const p of mu.patches) {
         const target = path.join(sdir, p.file), src = fs.readFileSync(target, "utf8"), count = src.split(p.from).length - 1;

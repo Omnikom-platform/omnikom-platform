@@ -1,0 +1,252 @@
+{
+ "version": 1,
+ "moneyRule": {
+  "why": "A money phrase is one a buyer of this business would type. A free-download phrase and another company's brand are not. Source: classifyIntent (research-lib.mjs) assigns buy or compare from the words only; it cannot see a brand, so this rule does (FIRST-PAGE-MAP review 2026-12-03).",
+  "notWords": ["free", "download", "downloads", "template", "templates", "printable", "pdf", "sample", "samples", "example", "examples"],
+  "otherBrands": ["bank of america", "wells fargo", "chase", "capital one", "citibank", "us bank", "pnc", "truist", "td bank", "navy federal", "quickbooks", "paypal", "square", "stripe", "shopify", "amazon", "walmart", "lendingclub", "sofi", "kabbage", "onedeck", "bluevine", "fundbox"]
+ },
+ "about": "One entry per data item a page-one result needs for a phrase. The join (lib-phrase-map.mjs) reads this file: the owner department of a gap, the file and field, the age limit and the run step all come from here. A new item is one entry plus, if it needs a new kind of check, one rule in the join.",
+ "departments": [
+  "OMNIFRAME",
+  "AUDIT",
+  "WEBSITES",
+  "PLATFORM",
+  "OWNER DECISION"
+ ],
+ "items": [
+  {
+   "id": "sources",
+   "what": "Where the phrase came from (autocomplete, Bing, results page, cluster)",
+   "file": "research/clusters.json",
+   "field": "clusters[].queries[].query, .sources; research/autocomplete.json rows[].suggestion; research/bing.json keywords[].query; research/serp.json captures[].paa, .relatedSearches",
+   "rule": "sources",
+   "maxAgeDays": 9999,
+   "step": "research",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "volume-bing",
+   "what": "Bing volume (Bing impressions, a demand estimate)",
+   "file": "research/bing.json",
+   "field": "keywords[].volume.value",
+   "rule": "bing-volume",
+   "maxAgeDays": 30,
+   "step": "research",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "volume-google-us",
+   "what": "US Google volume (no free source; shows the Bing proxy or the autocomplete position)",
+   "file": "research/bing.json",
+   "field": "keywords[].volume.value, research/autocomplete.json rows[].position",
+   "rule": "nafree",
+   "maxAgeDays": 9999,
+   "step": "none (not available free)",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "intent",
+   "what": "Intent and cluster of the phrase",
+   "file": "research/clusters.json",
+   "field": "clusters[].head, clusters[].queries[].query; intent by classifyIntent",
+   "rule": "intent",
+   "maxAgeDays": 9999,
+   "step": "research",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "trend",
+   "what": "Google Trends for this phrase (today per service only; related and rising are not collected)",
+   "file": "research/trends.json",
+   "field": "rows[].service, .stateRank, .stateValue",
+   "rule": "trend",
+   "maxAgeDays": 30,
+   "step": "research",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "google-top10",
+   "what": "Google top 10 organic results",
+   "file": "research/serp.json",
+   "field": "captures[engine=google].organic[]{position,url,domain,title}",
+   "rule": "serp:google",
+   "maxAgeDays": 30,
+   "step": "capture-collect",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "google-types",
+   "what": "Google result types (AI overview and its sources, People also ask, local pack)",
+   "file": "research/serp.json",
+   "field": "captures[engine=google].features, .paa, .aiOverview{present,text,sources}, .localPack",
+   "rule": "serp-types",
+   "maxAgeDays": 30,
+   "step": "capture-collect",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "bing-top10",
+   "what": "Bing top 10 organic results (the collector writes none yet)",
+   "file": "research/serp.json",
+   "field": "captures[engine=bing].organic[]",
+   "rule": "serp:bing",
+   "maxAgeDays": 30,
+   "step": "capture-collect",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "our-google-pos",
+   "what": "Our position in Google (absent when not in the results read)",
+   "file": "research/serp.json",
+   "field": "captures[engine=google].ourPosition{value,unit}",
+   "rule": "ourpos:google",
+   "maxAgeDays": 30,
+   "step": "capture-collect",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "our-bing-pos",
+   "what": "Our position in Bing",
+   "file": "research/serp.json",
+   "field": "captures[engine=bing].ourPosition{value,unit}",
+   "rule": "ourpos:bing",
+   "maxAgeDays": 30,
+   "step": "capture-collect",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "page-reads",
+   "what": "Top-10 page reads (title, H1, words, schema, FAQ), only with fromSerp true",
+   "file": "research/winners.json",
+   "field": "fromSerp; clusters[].pages[]{url,title,h1,words,schemaTypes,faqQuestions,fetchedAt}",
+   "rule": "winners",
+   "maxAgeDays": 30,
+   "step": "research-winners",
+   "owner": "AUDIT"
+  },
+  {
+   "id": "authority",
+   "what": "Domain authority of the top-10 domains",
+   "file": "authority.json",
+   "field": "results[]{domain,inGraph}",
+   "rule": "authority",
+   "maxAgeDays": 90,
+   "step": "authority",
+   "owner": "AUDIT"
+  },
+  {
+   "id": "speed-top10",
+   "what": "Page speed of the top-10 URLs (no per-URL reader yet)",
+   "file": "psi/latest.json",
+   "field": "pages[]{url,strategy,performance,lcpMs}",
+   "rule": "speed-top10",
+   "maxAgeDays": 30,
+   "step": "psi",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "target-page",
+   "what": "Our target page for the phrase",
+   "file": "targets.json",
+   "field": "clusters[].targetPage",
+   "rule": "target",
+   "maxAgeDays": 9999,
+   "step": "research",
+   "owner": "WEBSITES"
+  },
+  {
+   "id": "our-page",
+   "what": "Our page's title, H1 and content read (snapshot)",
+   "file": "snapshots/pages.json",
+   "field": "pages[<path>]{title,h1,words}",
+   "rule": "our-page",
+   "maxAgeDays": 90,
+   "step": "snapshot",
+   "owner": "WEBSITES"
+  },
+  {
+   "id": "indexed",
+   "what": "Our page indexed in Google and Bing (per URL is not collected; site and service level only)",
+   "file": "research/index.json",
+   "field": "rows[].serviceChecks[]{service,listed,url}",
+   "rule": "indexed",
+   "maxAgeDays": 30,
+   "step": "capture-collect",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "our-speed",
+   "what": "Our page's speed",
+   "file": "psi/latest.json",
+   "field": "pages[]{url,strategy,performance,lcpMs}",
+   "rule": "our-speed",
+   "maxAgeDays": 30,
+   "step": "psi",
+   "owner": "OMNIFRAME"
+  },
+  {
+   "id": "search-console",
+   "what": "Search Console queries for this phrase",
+   "file": "research/gsc.json",
+   "field": "rows[].query, .clicks, .impressions, .position",
+   "rule": "gsc",
+   "maxAgeDays": 30,
+   "step": "search-console",
+   "owner": "PLATFORM",
+   "ownerDecisionHosts": [
+    "omnikom.io"
+   ],
+   "ownerDecisionWhy": "Search Console for omnikom.io needs a DNS record, a file or a meta tag on the owner's own domain; the owner decides"
+  }
+ ],
+ "knownGaps": [
+  {
+   "text": "intake.mjs never reads clients/<slug>/profile.md: one client's intake asked 12 questions whose answers were already in the profile",
+   "owner": "AUDIT",
+   "kind": "wiring",
+   "found": "2026-12-03 16:43"
+  },
+  {
+   "text": "intake's kind list has no B2B service kind (real-estate-agent, cash-home-buyer, editorial-media, local-service only); a B2B service client needed Other",
+   "owner": "AUDIT",
+   "kind": "rules",
+   "found": "2026-12-03 16:43"
+  },
+  {
+   "text": "intake.mjs:207 needs locations: a national business with no city cannot pass intake, so business.json is not written and approve-business cannot run (to agree with OMNIFRAME NATIONAL-MODE)",
+   "owner": "OMNIFRAME",
+   "kind": "national mode",
+   "found": "2026-12-03 16:48"
+  },
+  {
+   "text": "stepsRun reads only seo-run.json: a start.mjs run shows no run yet (PROFILE-FIX Fix 3)",
+   "owner": "AUDIT",
+   "kind": "board",
+   "found": "2026-12-03 16:43"
+  },
+  {
+   "text": "a stored run from 2026-10-23 is a build-mode run; the board finds none of its audit files and shows 0%",
+   "owner": "AUDIT",
+   "kind": "board",
+   "found": "2026-12-03 16:54"
+  },
+  {
+   "text": "a start.mjs --stage run never writes its end, so the start block in state.json stays running (start block is stale)",
+   "owner": "AUDIT",
+   "kind": "runner",
+   "found": "2026-12-03 16:56"
+  },
+  {
+   "text": "no per-query failure record: a read with no results page is dropped, so a refused read is MISSING no record, never BLOCKED (CAPTURE-RECORD)",
+   "owner": "OMNIFRAME",
+   "kind": "capture",
+   "found": "2026-12-03 16:26"
+  },
+  {
+   "text": "the capture file name cuts the query at 48 characters: two long phrases can overwrite each other",
+   "owner": "OMNIFRAME",
+   "kind": "capture",
+   "found": "2026-12-03 16:21"
+  }
+ ]
+}
