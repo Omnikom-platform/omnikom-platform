@@ -1,0 +1,204 @@
+// Usage: node test-position.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]
+// Proof of lib-position.mjs: the three rules (site-none, profile-none, not-local), applies(part, position, switches) and plan(position, switches, manifest, parts)
+// that gives every engine part and every step ON or OFF with its rule (or the manager's reason) BEFORE a step runs. Invented businesses only; no network, no browser.
+// engine-parts.json is the one list of the 20 parts, their steps and the rule that turns each off.
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { isMain } from "./lib-main.mjs";
+import { checker, main } from "./lib-test-kit.mjs";
+
+const A = process.argv.slice(2);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
+const SKILL = path.resolve(here, "..");   // the real tree: schemas/engine-parts.json and pipeline.json are read from here, never from a mutant copy
+const PARTS = JSON.parse(fs.readFileSync(path.join(SKILL, "schemas", "engine-parts.json"), "utf8"));
+const PIPELINE = JSON.parse(fs.readFileSync(path.join(SKILL, "pipeline.json"), "utf8"));
+
+const IDS = ["demand", "trends", "serp", "bing", "maps", "competitors", "reviews", "ai", "ads", "index", "social", "speed", "authority", "site-phrases", "site-checks", "search-console", "listing", "anchors", "directories", "forums"];
+const OFF_WHEN = {
+  "site-none": ["site-checks", "speed", "search-console", "index", "site-phrases", "anchors"],
+  "profile-none": ["listing"],
+  "not-local": ["maps", "directories"],
+};
+// the steps that serve no part: they always run
+const ENGINE_STEPS = ["doctor", "vantage", "intake", "approve-business", "seeds", "approve-seeds", "research-plan", "approve-cost", "targets-validate", "client-profile", "analysis-judge", "report-live", "verify", "client-copy", "client-copy-pdf"];
+
+const place = (id, city, state, profile, kind = "branch") => ({ id, kind, city, state, address: kind === "branch" ? "1 Test Way" : null, profile });
+const URL1 = "https://maps.test/place-1", URL2 = "https://maps.test/place-2";
+const FIX = {
+  // Two-State Realty Test: has a site, a profile on each of 2 places in 2 states, local
+  full: { industry: "real-estate", site: "https://two-state-realty.test/", reach: "local", states: ["CA", "NV"], cities: ["Fakeville", "Mockton"], places: [place("p1", "Fakeville", "CA", URL1), place("p2", "Mockton", "NV", URL2)] },
+  // No-Site Plumbing Test: no site, one place with a profile, local
+  noSite: { industry: "plumbing", site: "none", reach: "local", states: ["CA"], cities: ["Fakeville"], places: [place("p1", "Fakeville", "CA", URL1)] },
+  // Profile-None Bakery Test: site, local, the one place has no profile
+  noProfile: { industry: "bakery", site: "https://profile-none-bakery.test/", reach: "local", states: ["CA"], cities: ["Fakeville"], places: [place("p1", "Fakeville", "CA", "none")] },
+  // Wide Consulting Test: site, several states, a place served that has a profile, not local
+  notLocal: { industry: "consulting", site: "https://wide-consulting.test/", reach: "several-states", states: ["CA", "NV"], cities: [], places: [place("p1", "Fakeville", "CA", URL1, "served")] },
+  // Country Software Test: not local, with one branch office that holds a profile
+  notLocalOffice: { industry: "software", site: "https://country-software.test/", reach: "country", states: [], cities: [], places: [place("p1", "Fakeville", "CA", URL1)] },
+  // Unknown Profile Cafe Test: the profile was never asked
+  unknownProfile: { industry: "cafe", site: "https://unknown-profile-cafe.test/", reach: "local", states: ["CA"], cities: ["Fakeville"], places: [place("p1", "Fakeville", "CA", "unknown")] },
+  // a position that holds only the site (an old run folder whose run-key says site none): profile and reach unknown
+  siteOnly: { site: "none" },
+  // online only, no place at all
+  online: { industry: "software", site: "https://online-only.test/", reach: "online", places: [] },
+};
+const step = (id, skipWhen) => (skipWhen ? { id, skipWhen } : { id });
+const MANIFEST = { steps: [
+  step("intake"), step("snapshot", ["site-none"]), step("psi", ["site-none"]), step("crux", ["site-none"]), step("checker", ["site-none"]),
+  step("search-console", ["site-none"]), step("index-import", ["site-none"]), step("authority-anchors", ["site-none"]),
+  step("city-centres", ["not-local"]), step("local-grid-plan", ["not-local"]), step("local-grid-import", ["not-local"]), step("capture-directories", ["not-local"]),
+  step("capture-maps"), step("local"), step("capture-collect"), step("collect-reviews"),
+] };
+const SITE_STEPS = ["snapshot", "psi", "crux", "checker", "search-console", "index-import", "authority-anchors"];
+const LOCAL_STEPS = ["city-centres", "local-grid-plan", "local-grid-import", "capture-directories"];
+
+const off = (rows) => rows.filter((r) => r.mode === "OFF").map((r) => r.id).sort();
+const row = (rows, id) => rows.find((r) => r.id === id) ?? { id, mode: "MISSING", reason: "", halves: [] };
+const J = (v) => JSON.stringify(v);
+const sw = (part, mode, reason = "the manager said so") => ({ part, mode, reason, by_staff: "11111111-1111-4111-8111-111111111111", at: "2026-12-04T10:00:00Z" });
+
+async function scenarios(dir) {
+  const results = [], check = checker(results);
+  const L = await import(pathToFileURL(path.join(dir, "lib-position.mjs")).href + "?t=" + Math.random());
+  const plan = (pos, switches = [], manifest = MANIFEST) => L.plan(pos, switches, manifest, PARTS);
+  const eq = (name, got, want) => check(name, J(got) === J(want), "got " + J(got) + " want " + J(want));
+  const throws = (fn) => { try { fn(); return null; } catch (e) { return e; } };
+
+  // --- engine-parts.json: the one list
+  eq("parts: exactly the 20 ids, in order", PARTS.map((p) => p.id), IDS);
+  check("parts: each has a label, a steps list and an offWhen list", PARTS.every((p) => typeof p.label === "string" && p.label.length > 2 && Array.isArray(p.steps) && p.steps.length && Array.isArray(p.offWhen)), "a part lacks label, steps or offWhen");
+  for (const [rule, ids] of Object.entries(OFF_WHEN)) eq("parts: rule " + rule + " turns off exactly " + ids.join(","), PARTS.filter((p) => p.offWhen.includes(rule)).map((p) => p.id).sort(), [...ids].sort());
+  check("parts: every offWhen is a known rule", PARTS.every((p) => p.offWhen.every((r) => r in OFF_WHEN)), "unknown rule in offWhen");
+  const pipeIds = PIPELINE.steps.map((s) => s.id);
+  check("parts: every listed step exists in pipeline.json", PARTS.every((p) => p.steps.every((s) => pipeIds.includes(s))), PARTS.flatMap((p) => p.steps.filter((s) => !pipeIds.includes(s)).map((s) => p.id + ":" + s)).join(" "));
+  eq("parts: the steps that serve no part are exactly the engine steps", pipeIds.filter((s) => !PARTS.some((p) => p.steps.includes(s))).sort(), [...ENGINE_STEPS].sort());
+  check("parts: no step listed twice inside one part", PARTS.every((p) => new Set(p.steps).size === p.steps.length), "duplicate step");
+
+  // --- the rules, one fixture each
+  eq("rules: full (site, profiles, local, 2 places in 2 states) fires nothing", L.rulesOf(FIX.full).fired, []);
+  eq("rules: noSite fires site-none only", L.rulesOf(FIX.noSite).fired, ["site-none"]);
+  eq("rules: noProfile fires profile-none only", L.rulesOf(FIX.noProfile).fired, ["profile-none"]);
+  eq("rules: notLocal fires not-local only", L.rulesOf(FIX.notLocal).fired, ["not-local"]);
+  eq("rules: notLocalOffice fires not-local only (its office has a profile)", L.rulesOf(FIX.notLocalOffice).fired, ["not-local"]);
+  eq("rules: one place with a profile and one without fires nothing and says nothing is unknown", L.rulesOf({ ...FIX.full, places: [place("p1", "Fakeville", "CA", URL1), place("p2", "Mockton", "NV", "none")] }), { fired: [], notes: [] });
+  eq("rules: no place at all fires profile-none", L.rulesOf(FIX.online).fired.sort(), ["not-local", "profile-none"]);
+  eq("rules: every profile unknown does not fire profile-none", L.rulesOf(FIX.unknownProfile).fired, []);
+  eq("rules: every profile unknown says so", L.rulesOf(FIX.unknownProfile).notes, ["profile unknown"]);
+  eq("rules: unknown beside none does not fire profile-none (never a guess)", L.rulesOf({ ...FIX.full, places: [place("p1", "Fakeville", "CA", "none"), place("p2", "Mockton", "NV", "unknown")] }).fired, []);
+  eq("rules: reach text of your own is not local", L.rulesOf({ ...FIX.full, reach: "the whole coast road" }).fired, ["not-local"]);
+  eq("rules: a position of the site only fires site-none and says profile and reach are unknown", L.rulesOf(FIX.siteOnly), { fired: ["site-none"], notes: ["profile unknown", "reach unknown"] });
+  eq("rules: no position fires nothing", L.rulesOf(null).fired, []);
+
+  // --- applies() per part
+  const ap = (id, pos, switches = []) => L.applies(id, pos, switches, PARTS);
+  check("applies: site-checks is OFF for noSite with rule site-none", ap("site-checks", FIX.noSite).on === false && ap("site-checks", FIX.noSite).rule === "site-none", J(ap("site-checks", FIX.noSite)));
+  check("applies: site-checks is ON for full", ap("site-checks", FIX.full).on === true && ap("site-checks", FIX.full).rule === null, J(ap("site-checks", FIX.full)));
+  check("applies: listing is OFF for noProfile with rule profile-none", ap("listing", FIX.noProfile).on === false && ap("listing", FIX.noProfile).rule === "profile-none", J(ap("listing", FIX.noProfile)));
+  check("applies: listing stays ON for notLocalOffice", ap("listing", FIX.notLocalOffice).on === true, J(ap("listing", FIX.notLocalOffice)));
+  check("applies: maps is OFF for notLocal, directories too", ap("maps", FIX.notLocal).rule === "not-local" && ap("directories", FIX.notLocal).rule === "not-local", J([ap("maps", FIX.notLocal), ap("directories", FIX.notLocal)]));
+  check("applies: a part object works as well as its id", L.applies(PARTS.find((p) => p.id === "maps"), FIX.notLocal, [], PARTS).on === false, "object form");
+  check("applies: demand is ON for every fixture", Object.values(FIX).every((f) => ap("demand", f).on), "demand off somewhere");
+  check("applies: an unknown part id throws", !!throws(() => ap("no-such-part", FIX.full)), "no throw");
+  check("applies: OFF row gives an OFF BY MANAGER reason", (() => { const a = ap("serp", FIX.full, [sw("serp", "off", "client asked us to leave it")]); return a.on === false && a.by === "manager" && a.rule === null && /^OFF BY MANAGER: client asked us to leave it$/.test(a.reason); })(), J(ap("serp", FIX.full, [sw("serp", "off", "client asked us to leave it")])));
+  check("applies: ON row over a rule says ON BY MANAGER over the rule and the reason", (() => { const a = ap("maps", FIX.notLocal, [sw("maps", "on", "serves three towns")]); return a.on === true && a.rule === "not-local" && a.reason === "ON BY MANAGER over not-local: serves three towns" && a.blocked === null; })(), J(ap("maps", FIX.notLocal, [sw("maps", "on", "serves three towns")])));
+  check("applies: ON row with the site still none is blocked and names position.site", (() => { const a = ap("site-checks", FIX.noSite, [sw("site-checks", "on", "site goes live Monday")]); return a.on === true && a.blocked === "needs position.site: give the live url"; })(), J(ap("site-checks", FIX.noSite, [sw("site-checks", "on", "site goes live Monday")])));
+  check("applies: ON row for site-checks with a url is not blocked", ap("site-checks", FIX.full, [sw("site-checks", "on", "keep it on")]).blocked === null, J(ap("site-checks", FIX.full, [sw("site-checks", "on", "keep it on")])));
+  check("applies: ON row for listing with every profile none is blocked and names position.place", /^needs position\.place/.test(ap("listing", FIX.noProfile, [sw("listing", "on", "found a profile")]).blocked || ""), J(ap("listing", FIX.noProfile, [sw("listing", "on", "found a profile")])));
+  check("applies: a row for another part changes nothing", ap("maps", FIX.notLocal, [sw("serp", "on")]).on === false, "other row leaked");
+
+  // --- switches are checked
+  const bad = (rows) => throws(() => plan(FIX.full, rows));
+  check("switches: a row with mode auto is refused (auto is never stored)", bad([sw("serp", "auto")]) instanceof L.PositionError, "no PositionError");
+  check("switches: a row with an unknown part is refused", bad([sw("nope", "off")]) instanceof L.PositionError, "no PositionError");
+  check("switches: a reason shorter than 3 characters is refused", bad([sw("serp", "off", "no")]) instanceof L.PositionError, "no PositionError");
+  check("switches: a reason longer than 200 characters is refused", bad([sw("serp", "off", "x".repeat(201))]) instanceof L.PositionError, "no PositionError");
+  check("switches: two rows for one part are refused", bad([sw("serp", "off"), sw("serp", "on")]) instanceof L.PositionError, "no PositionError");
+  check("switches: a good list is accepted", bad([sw("serp", "off")]) === null, "refused");
+
+  // --- plan(): parts and steps for each fixture
+  const p = {}; for (const [k, f] of Object.entries(FIX)) p[k] = plan(f);
+  eq("plan: full has every part ON", off(p.full.parts), []);
+  eq("plan: full has every step ON", off(p.full.steps), []);
+  eq("plan: full says position given", p.full.position, "given");
+  eq("plan: full lists 20 parts", p.full.parts.length, 20);
+  eq("plan: noSite turns off exactly the six site parts", off(p.noSite.parts), [...OFF_WHEN["site-none"]].sort());
+  eq("plan: noSite turns off exactly the site steps", off(p.noSite.steps), [...SITE_STEPS].sort());
+  check("plan: every OFF noSite step carries the rule site-none and a reason", p.noSite.steps.filter((s) => s.mode === "OFF").every((s) => s.rule === "site-none" && s.reason.length > 5 && s.by === "rule"), J(p.noSite.steps.filter((s) => s.mode === "OFF")));
+  eq("plan: noProfile turns off the listing part only", off(p.noProfile.parts), ["listing"]);
+  eq("plan: noProfile turns off no whole step (the own-listing half is stated by the step)", off(p.noProfile.steps), []);
+  eq("plan: noProfile writes the finding has no Google business profile", p.noProfile.findings.map((f) => f.text), ["has no Google business profile"]);
+  check("plan: capture-maps stays ON for noProfile and lists its listing half as not applicable", row(p.noProfile.steps, "capture-maps").mode === "ON" && J(row(p.noProfile.steps, "capture-maps").halves.map((h) => [h.part, h.rule])) === J([["listing", "profile-none"]]), J(row(p.noProfile.steps, "capture-maps")));
+  eq("plan: notLocal turns off maps and directories", off(p.notLocal.parts), ["directories", "maps"]);
+  eq("plan: notLocal turns off the four local steps whole", off(p.notLocal.steps), [...LOCAL_STEPS].sort());
+  check("plan: capture-maps and local stay ON for notLocal and list the maps half as not applicable: not-local", ["capture-maps", "local"].every((id) => row(p.notLocal.steps, id).mode === "ON" && row(p.notLocal.steps, id).halves.some((h) => h.part === "maps" && h.rule === "not-local")), J(["capture-maps", "local"].map((id) => row(p.notLocal.steps, id))));
+  eq("plan: notLocalOffice keeps the listing part ON", row(p.notLocalOffice.parts, "listing").mode, "ON");
+  eq("plan: notLocalOffice turns off the maps part", row(p.notLocalOffice.parts, "maps").mode, "OFF");
+  check("plan: notLocalOffice capture-maps lists only its maps half", J(row(p.notLocalOffice.steps, "capture-maps").halves.map((h) => h.part)) === J(["maps"]), J(row(p.notLocalOffice.steps, "capture-maps")));
+  eq("plan: unknownProfile turns nothing off", off(p.unknownProfile.parts), []);
+  eq("plan: unknownProfile states profile unknown", p.unknownProfile.notes, ["profile unknown"]);
+  eq("plan: unknownProfile writes no finding", p.unknownProfile.findings, []);
+  eq("plan: online (no place, not local) turns off listing, maps and directories", off(p.online.parts), ["directories", "listing", "maps"]);
+  eq("plan: siteOnly turns off the site parts and nothing else", off(p.siteOnly.parts), [...OFF_WHEN["site-none"]].sort());
+  const none = plan(null);
+  eq("plan: no position says not given", none.position, "not given");
+  eq("plan: no position has every part ON", off(none.parts), []);
+  eq("plan: no position has every step ON", off(none.steps), []);
+  eq("plan: no position says profile and reach unknown", none.notes, ["profile unknown", "reach unknown"]);
+  eq("plan: a step with no part and no skipWhen is always ON", row(p.noSite.steps, "intake").mode, "ON");
+  eq("plan: a step id that no part lists is ON (engine)", row(plan(FIX.noSite, [], { steps: [{ id: "doctor" }] }).steps, "doctor").mode, "ON");
+  eq("plan: steps come in the manifest order", p.full.steps.map((s) => s.id), MANIFEST.steps.map((s) => s.id));
+  eq("plan: parts come in engine-parts order", p.full.parts.map((x) => x.id), IDS);
+  eq("plan: a string skipWhen is read as a one-item list", off(plan(FIX.noSite, [], { steps: [{ id: "snapshot", skipWhen: "site-none" }] }).steps), ["snapshot"]);
+
+  // --- plan(): the manager
+  const mOff = plan(FIX.full, [sw("site-checks", "off", "the site is being rebuilt")]);
+  eq("manager: OFF turns the part OFF with no rule firing", row(mOff.parts, "site-checks").mode, "OFF");
+  eq("manager: the part row says OFF BY MANAGER and the reason", row(mOff.parts, "site-checks").reason, "OFF BY MANAGER: the site is being rebuilt");
+  eq("manager: a step whose every part is off by the manager is OFF (snapshot)", row(mOff.steps, "snapshot").mode, "OFF");
+  eq("manager: the step row carries the manager's reason", row(mOff.steps, "snapshot").reason, "OFF BY MANAGER: the site is being rebuilt");
+  const mOff2 = plan(FIX.full, [sw("maps", "off", "no grid for this client"), sw("listing", "off", "no listing either")]);
+  eq("manager: capture-maps is OFF only when both of its parts are off", row(mOff2.steps, "capture-maps").mode, "OFF");
+  eq("manager: capture-maps stays ON when only one of its parts is off", row(plan(FIX.full, [sw("maps", "off", "no grid for this client")]).steps, "capture-maps").mode, "ON");
+  const mOn = plan(FIX.noSite, [sw("site-checks", "on", "the site goes live Monday")]);
+  eq("manager: ON over site-none with no url makes snapshot BLOCKED", row(mOn.steps, "snapshot").mode, "BLOCKED");
+  eq("manager: the BLOCKED step names the question", row(mOn.steps, "snapshot").reason, "needs position.site: give the live url");
+  eq("manager: the other site steps stay OFF by the rule", row(mOn.steps, "psi").mode, "OFF");
+  eq("manager: the part row says ON BY MANAGER over site-none", row(mOn.parts, "site-checks").reason, "ON BY MANAGER over site-none: the site goes live Monday");
+  const mOn2 = plan({ ...FIX.noSite, site: "https://no-site-plumbing.test/" }, [sw("site-checks", "on", "keep it on")]);
+  eq("manager: ON with a url is ON and runs", row(mOn2.steps, "snapshot").mode, "ON");
+  const mOn3 = plan(FIX.notLocal, [sw("maps", "on", "serves three towns")]);
+  eq("manager: ON over not-local runs the grid steps (no fact is missing)", [row(mOn3.steps, "city-centres").mode, row(mOn3.steps, "local-grid-plan").mode], ["ON", "ON"]);
+  eq("manager: ON over not-local leaves the directories steps OFF", row(mOn3.steps, "capture-directories").mode, "OFF");
+  eq("manager: a part with no row is auto (the rule decides)", row(plan(FIX.noSite, [sw("serp", "off", "just so")]).parts, "speed").rule, "site-none");
+  eq("manager: ON with no rule firing says ON BY MANAGER", row(plan(FIX.full, [sw("ads", "on", "keep ads on")]).parts, "ads").reason, "ON BY MANAGER: keep ads on");
+  return results;
+}
+
+// Each mutant breaks one line of lib-position.mjs; the named assertions must turn red.
+const MUTANTS = [
+  { name: "site-none never fires", patches: [{ file: "lib-position.mjs", from: "if (position.site === \"none\") fired.push(\"site-none\");", to: "if (false) fired.push(\"site-none\");" }], expect: [/^rules: noSite fires site-none only/, /^plan: noSite turns off exactly the six/] },
+  { name: "profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^rules: noProfile fires profile-none only/, /^plan: noProfile turns off the listing part only/] },
+  { name: "not-local never fires", patches: [{ file: "lib-position.mjs", from: "if (reach !== \"local\") fired.push(\"not-local\");", to: "if (false) fired.push(\"not-local\");" }], expect: [/^rules: notLocal fires not-local only/, /^plan: notLocal turns off maps and directories/] },
+  { name: "an unknown profile counts as none (a guess)", patches: [{ file: "lib-position.mjs", from: "else if (profiles.some((v) => !(v === \"none\"))) notes.push(\"profile unknown\");", to: "else if (false) notes.push(\"profile unknown\");" }], expect: [/^rules: every profile unknown does not fire profile-none/] },
+  { name: "one place with a profile is not enough", patches: [{ file: "lib-position.mjs", from: "if (profiles.some(isUrl))", to: "if (profiles.every(isUrl))" }], expect: [/^rules: one place with a profile and one without fires nothing/] },
+  { name: "a reach nobody gave counts as not local", patches: [{ file: "lib-position.mjs", from: "else notes.push(\"reach unknown\");", to: "else fired.push(\"not-local\");" }], expect: [/^rules: a position of the site only fires site-none/] },
+  { name: "the manager's OFF is ignored", patches: [{ file: "lib-position.mjs", from: "if (row && row.mode === \"off\") return out(", to: "if (false) return out(" }], expect: [/^applies: OFF row gives an OFF BY MANAGER reason/, /^manager: OFF turns the part OFF/] },
+  { name: "the manager's ON loses to the rule", patches: [{ file: "lib-position.mjs", from: "if (row && row.mode === \"on\") return hit ?", to: "if (false) return hit ?" }], expect: [/^applies: ON row over a rule says ON BY MANAGER/] },
+  { name: "the missing fact is not named", patches: [{ file: "lib-position.mjs", from: "MISSING_FACT[hit] ?? null)", to: "null)" }], expect: [/^applies: ON row with the site still none is blocked/, /^manager: ON over site-none with no url makes snapshot BLOCKED/] },
+  { name: "applies ignores offWhen", patches: [{ file: "lib-position.mjs", from: "const hit = (p.offWhen || []).find(", to: "const hit = ([]).find(" }], expect: [/^applies: site-checks is OFF for noSite/, /^plan: noSite turns off exactly the six/] },
+  { name: "a step is OFF when any part is off by the manager", patches: [{ file: "lib-position.mjs", from: "mine.every((a) => !a.on && a.by === \"manager\")", to: "mine.some((a) => !a.on && a.by === \"manager\")" }], expect: [/^manager: capture-maps stays ON when only one of its parts is off/] },
+  { name: "skipWhen is not read", patches: [{ file: "lib-position.mjs", from: "const rule = skipList(s).find((r) => fired.includes(r));", to: "const rule = null;" }], expect: [/^plan: noSite turns off exactly the site steps/, /^plan: notLocal turns off the four local steps whole/] },
+  { name: "the manager's ON does not lift a step", patches: [{ file: "lib-position.mjs", from: "if (rule && !forced.length)", to: "if (rule)" }], expect: [/^manager: ON over not-local runs the grid steps/] },
+  { name: "a mixed step does not list its halves", patches: [{ file: "lib-position.mjs", from: "halves = mine.filter((a) => !a.on)", to: "halves = mine.filter((a) => false)" }], expect: [/^plan: capture-maps stays ON for noProfile/, /^plan: capture-maps and local stay ON for notLocal/] },
+  { name: "the no-profile finding is never written", patches: [{ file: "lib-position.mjs", from: "fired.filter((r) => r === \"profile-none\" || r === \"site-none\")", to: "fired.filter(() => false)" }], expect: [/^plan: noProfile writes the finding/] },
+  { name: "a switch with mode auto is accepted", patches: [{ file: "lib-position.mjs", from: "if (s.mode !== \"on\" && s.mode !== \"off\") throw", to: "if (false) throw" }], expect: [/^switches: a row with mode auto is refused/] },
+  { name: "a switch for an unknown part is accepted", patches: [{ file: "lib-position.mjs", from: "if (!parts.some((p) => p.id === s.part)) throw", to: "if (false) throw" }], expect: [/^switches: a row with an unknown part is refused/] },
+  { name: "two switch rows for one part are accepted", patches: [{ file: "lib-position.mjs", from: "if (seen.has(s.part)) throw new PositionError(\"switch \"", to: "if (false) throw new PositionError(\"switch \"" }], expect: [/^switches: two rows for one part are refused/] },
+  { name: "a reason of any length is accepted", patches: [{ file: "lib-position.mjs", from: "s.reason.length > 200", to: "s.reason.length > 2000" }], expect: [/^switches: a reason longer than 200/] },
+  { name: "a two-character reason is accepted", patches: [{ file: "lib-position.mjs", from: "s.reason.trim().length < 3", to: "s.reason.trim().length < 1" }], expect: [/^switches: a reason shorter than 3/] },
+  { name: "no position says given", patches: [{ file: "lib-position.mjs", from: "position: isObj(position) ? \"given\" : \"not given\"", to: "position: \"given\"" }], expect: [/^plan: no position says not given/] },
+];
+
+if (isMain(import.meta.url)) process.exit(await main({ label: "POSITION", scenarios, MUTANTS, scriptsDir, argv: A }));

@@ -1,0 +1,132 @@
+// The business position as the engine reads it: the three rules, which engine parts apply, and the plan of every part and step BEFORE a step runs.
+// ONE home for the rules (site-none, profile-none, not-local): plan(), the runners and the mixed steps (capture-maps, local) all ask this file; none holds a rule of its own.
+// The list of parts, the steps each serves and the rule that turns each off is schemas/engine-parts.json (the one list; test-position.mjs holds it).
+//
+//   rulesOf(position)                               -> { fired: [rule id], notes: ["profile unknown", "reach unknown"] }   position null = not given: nothing fires
+//   applies(part, position, switches, parts?)       -> { id, on, mode: "ON"|"OFF", rule, reason, by: "rule"|"manager"|null, blocked: null|"needs <question>: <what to give>" }
+//                                                      part = a part id or a part object; on:true with blocked set = the manager turned it ON over a rule whose fact is missing
+//   plan(position, switches, manifest, parts?)      -> { position: "given"|"not given", fired, notes, findings: [{rule, text}],
+//                                                        parts: [{id, mode, rule, reason, by, blocked}], steps: [{id, mode: "ON"|"OFF"|"BLOCKED", rule, reason, by, halves: [{part, rule, reason}]}] }
+//   loadParts(file?), validateParts(parts), validateSwitches(switches, parts), PositionError, RULE_IDS, RULE_TEXT, FINDING_TEXT, MISSING_FACT
+// switches = the manager's rows only: [{ part, mode: "on"|"off", reason (3-200 characters), by_staff, at }]. A part with no row is auto: the rule decides.
+// position (position.json): { site: "<url>"|"none", reach: "local"|"one-state"|"several-states"|"country"|"online"|"<custom text>", places: [{ id, kind, city, state, address, profile: "<url or place id>"|"none"|"unknown" }], ... }
+// The file engine-parts.json is read only when a caller passes no parts (env PEWP_ENGINE_PARTS names another file: a mutant copy of scripts/ has no schemas/ beside it).
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const RULE_IDS = ["site-none", "profile-none", "not-local"];
+export const RULE_TEXT = {
+  "site-none": "the business has no site (position.site is none)",
+  "profile-none": "the business has no Google business profile (no place has one)",
+  "not-local": "the business is not local (position.reach is not local)",
+};
+export const FINDING_TEXT = {
+  "site-none": "has no site",
+  "profile-none": "has no Google business profile",
+  "not-local": "is not a local business",
+};
+// a rule that stays on although the manager turned its part ON: the fact the part needs is still missing, so nothing runs on a guess
+export const MISSING_FACT = {
+  "site-none": "needs position.site: give the live url",
+  "profile-none": "needs position.place: give the Google business profile of a place",
+};
+export class PositionError extends Error {}
+
+const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+export function loadParts(file) {
+  const f = file || process.env.PEWP_ENGINE_PARTS || path.join(HERE, "..", "schemas", "engine-parts.json");
+  let parts;
+  try { parts = JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")); } catch (e) { throw new PositionError("cannot read the engine parts " + f + ": " + (e.code || e.message)); }
+  validateParts(parts);
+  return parts;
+}
+
+export function validateParts(parts) {
+  if (!Array.isArray(parts)) throw new PositionError("engine parts must be a list");
+  const seen = new Set();
+  for (const p of parts) {
+    if (!isObj(p) || typeof p.id !== "string" || !p.id) throw new PositionError("an engine part has no id");
+    if (seen.has(p.id)) throw new PositionError("engine part " + p.id + " is listed twice");
+    seen.add(p.id);
+    if (!Array.isArray(p.steps) || !Array.isArray(p.offWhen)) throw new PositionError("engine part " + p.id + " needs steps and offWhen lists");
+    for (const r of p.offWhen) if (!RULE_IDS.includes(r)) throw new PositionError("engine part " + p.id + " names the unknown rule " + r);
+  }
+  return parts;
+}
+
+export function validateSwitches(switches, parts) {
+  if (switches == null) return [];
+  if (!Array.isArray(switches)) throw new PositionError("switches must be a list of rows");
+  const seen = new Set();
+  for (const s of switches) {
+    if (!isObj(s)) throw new PositionError("a switch row must be an object");
+    if (!parts.some((p) => p.id === s.part)) throw new PositionError("switch names the unknown part " + JSON.stringify(s.part));
+    if (s.mode !== "on" && s.mode !== "off") throw new PositionError("switch " + s.part + ": mode must be on or off (auto is never stored), got " + JSON.stringify(s.mode));
+    if (typeof s.reason !== "string" || s.reason.trim().length < 3 || s.reason.length > 200) throw new PositionError("switch " + s.part + ": the reason must be 3 to 200 characters");
+    if (seen.has(s.part)) throw new PositionError("switch " + s.part + " has two rows");
+    seen.add(s.part);
+  }
+  return switches;
+}
+
+// the three rules; a fact nobody gave never fires a rule (it goes into notes instead)
+export function rulesOf(position) {
+  const fired = [], notes = [];
+  if (!isObj(position)) return { fired, notes: ["profile unknown", "reach unknown"] };
+  if (position.site === "none") fired.push("site-none");
+  const places = position.places;
+  if (places === undefined) notes.push("profile unknown");
+  else {
+    if (!Array.isArray(places)) throw new PositionError("position.places must be a list");
+    const profiles = places.map((p) => (isObj(p) ? p.profile : undefined));
+    const isUrl = (v) => typeof v === "string" && v !== "" && v !== "none" && v !== "unknown";
+    if (profiles.some(isUrl)) { /* one place with a profile: the rule does not fire */ }
+    else if (profiles.some((v) => !(v === "none"))) notes.push("profile unknown");
+    else fired.push("profile-none");
+  }
+  const reach = position.reach;
+  if (typeof reach === "string" && reach.trim() !== "") { if (reach !== "local") fired.push("not-local"); }
+  else notes.push("reach unknown");
+  return { fired, notes };
+}
+
+const findPart = (part, parts) => {
+  if (isObj(part)) return part;
+  const p = (parts || loadParts()).find((x) => x.id === part);
+  if (!p) throw new PositionError("unknown engine part " + JSON.stringify(part));
+  return p;
+};
+
+export function applies(part, position, switches, parts) {
+  const p = findPart(part, parts), { fired } = rulesOf(position);
+  const hit = (p.offWhen || []).find((r) => fired.includes(r)) ?? null;
+  const row = (switches || []).find((s) => s.part === p.id);
+  const out = (on, rule, reason, by, blocked = null) => ({ id: p.id, on, mode: on ? "ON" : "OFF", rule, reason, by, blocked });
+  if (row && row.mode === "off") return out(false, null, "OFF BY MANAGER: " + row.reason, "manager");
+  if (row && row.mode === "on") return hit ? out(true, hit, "ON BY MANAGER over " + hit + ": " + row.reason, "manager", MISSING_FACT[hit] ?? null) : out(true, null, "ON BY MANAGER: " + row.reason, "manager");
+  if (hit) return out(false, hit, RULE_TEXT[hit], "rule");
+  return out(true, null, null, null);
+}
+
+const skipList = (step) => (Array.isArray(step.skipWhen) ? step.skipWhen : step.skipWhen ? [step.skipWhen] : []);
+
+export function plan(position, switches, manifest, parts) {
+  const list = validateParts(parts || loadParts()), rows = validateSwitches(switches, list);
+  const { fired, notes } = rulesOf(position);
+  const partRows = list.map((p) => applies(p, position, rows, list));
+  const steps = [];
+  for (const s of (isObj(manifest) && Array.isArray(manifest.steps)) ? manifest.steps : []) {
+    const mine = partRows.filter((_, i) => list[i].steps.includes(s.id)), halves = mine.filter((a) => !a.on).map((a) => ({ part: a.id, rule: a.rule, reason: a.reason }));
+    const row = (mode, rule, reason, by, h = []) => ({ id: s.id, mode, rule, reason, by, halves: h });
+    const rule = skipList(s).find((r) => fired.includes(r));
+    const forced = mine.filter((a) => a.by === "manager" && a.on);
+    if (rule && !forced.length) steps.push(row("OFF", rule, RULE_TEXT[rule], "rule"));
+    else if (rule && forced.every((a) => a.blocked)) steps.push(row("BLOCKED", rule, forced[0].blocked, "manager"));
+    else if (mine.length && mine.every((a) => !a.on && a.by === "manager")) steps.push(row("OFF", null, mine[0].reason, "manager"));
+    else steps.push(row("ON", forced.length ? forced[0].rule : null, forced.length ? forced[0].reason : null, forced.length ? "manager" : null, halves));
+  }
+  return { position: isObj(position) ? "given" : "not given", fired, notes, findings: fired.filter((r) => r === "profile-none" || r === "site-none").map((r) => ({ rule: r, text: FINDING_TEXT[r] })), parts: partRows, steps };
+}
