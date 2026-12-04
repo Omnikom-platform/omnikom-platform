@@ -9,13 +9,14 @@ export async function ciWatchTests({ check, cli }) {
   let clock = 1800000000, n = 0;
   const iso = s => new Date(s * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
   const alive = p => p === process.pid;
-  const ROUTES = '# routes\ncheck/platform/*\tPLATFORM_hive\ncheck/seo/*\tAUDIT_hive\n';
+  const ROUTES = '# routes\ncheck/platform/*\tPLATFORM_hive\ncheck/seo/*\tAUDIT_hive\nhead\tHEAD_hive\n';
   const fresh = (state, routes = ROUTES) => { const d = join(root, 'd' + (++n)); mkdirSync(d); if (routes !== null) writeFileSync(join(d, 'ci-routes.tsv'), routes); if (state) writeFileSync(join(d, 'ci-state.json'), JSON.stringify(state)); return d; };
   const row = (id, o = {}) => ({ id, name: 'ci', head_branch: 'check/platform/x', head_sha: 'abcdef0123456789', status: 'completed', conclusion: 'success', run_attempt: 1, created_at: iso(clock - 3600), updated_at: iso(clock - 60), ...o });
   const world = rows => ({ apiRuns: rows, attemptJobs: Object.fromEntries(rows.map(r => [r.id + ':' + r.run_attempt, [{ name: 'unit', conclusion: 'success' }, { name: 'e2e', conclusion: r.conclusion === 'success' ? 'success' : 'failure' }]])) });
   const run = (d, argv, gs, extra = {}) => { const gh = extra.gh || makeFakeGh(() => gs); return cli(['ci-watch', ...argv, '--state-dir', d], {}, { gh, now: () => clock, sleep: async ms => { clock += ms / 1000; }, alive, ...extra }).then(r => ({ ...r, gh })); };
   const poll = (d, gs, extra) => run(d, ['poll', '--once'], gs, extra);
   const rd = f => existsSync(f) ? readFileSync(f, 'utf8') : null;
+  const headOf = d => ((rd(join(d, 'ci-routes.tsv')) || '').split('\n').map(l => l.split('\t')).find(c => c[0] === 'head') || [])[1];   // the head's name is a row of the test's own routes file
   const events = d => (rd(join(d, 'ci-events.jsonl')) || '').split('\n').filter(Boolean).map(l => JSON.parse(l));
   const st = d => JSON.parse(rd(join(d, 'ci-state.json')) || '{}');
   const said = (name, ok, d = '') => check('ci-watch: ' + name, ok === true, d);
@@ -55,11 +56,16 @@ export async function ciWatchTests({ check, cli }) {
     said('T-line: the line names kind, branch, run, attempt, sha 8, green count, failed jobs and the session', (ev[0] || {}).line === 'CI RED check/platform/x run 5 attempt 1 sha abcdef01 1/2 green, failed: e2e to=PLATFORM_hive', (ev[0] || {}).line);
   }
   // T-route / T-unmapped / T-workflow
-  { const d = fresh({ lastPollAt: clock - 600, seen: [] }, 'check/platform/*\tPLATFORM_hive\ncheck/*\tOTHER\n');
+  { const d = fresh({ lastPollAt: clock - 600, seen: [] }, 'check/platform/*\tPLATFORM_hive\ncheck/*\tOTHER\nhead\tHEAD_route_test\n');
     await poll(d, world([row(1, { head_branch: 'check/platform/advisor-x' }), row(2, { head_branch: 'check/misc/y' }), row(3, { head_branch: 'land/train-1' })]));
     const by = Object.fromEntries(events(d).map(e => [e.run, e]));
     said('T-route: the first matching glob wins (check/platform/advisor-x goes to PLATFORM_hive, check/misc/y to the later row)', (by[1] || {}).to === 'PLATFORM_hive' && (by[2] || {}).to === 'OTHER', JSON.stringify(by));
-    said('T-unmapped: a branch with no row goes to the head and says UNMAPPED, never dropped', (by[3] || {}).to === 'HEAD-OF-OPERATIONS_Fable_2026-11-11' && (by[3] || {}).line.endsWith(' UNMAPPED'), (by[3] || {}).line);
+    said('T-unmapped: a branch with no row goes to the head and says UNMAPPED, never dropped', (by[3] || {}).to === headOf(d) && headOf(d) === 'HEAD_route_test' && (by[3] || {}).line.endsWith(' UNMAPPED'), (by[3] || {}).line);
+  }
+  // T-no-head: no session name in the code; without a head row, install and poll refuse and send nothing
+  { const d = fresh({ lastPollAt: clock - 600, seen: [] }, 'check/platform/*\tPLATFORM_hive\n'), calls = [], spawn = (cmd, args) => { calls.push({ cmd, args }); return { status: 0, stdout: '', stderr: '' }; };
+    const p = await poll(d, world([row(1, { head_branch: 'check/misc/y' })])), i = await run(d, ['install'], {}, { spawn });
+    said('T-no-head: no head row: refused, nothing sent', p.exit === 3 && i.exit === 3 && /\bhead\b/.test(p.all) && /\bhead\b/.test(i.all) && events(d).length === 0 && p.gh.calls.length === 0 && calls.length === 0, JSON.stringify([p.exit, i.exit, p.all.slice(0, 120), events(d).length, p.gh.calls.length, calls.length]));
   }
   { const d = fresh({ lastPollAt: clock - 600, seen: [] });
     await poll(d, world([row(1, { name: 'deploy' }), row(2, { head_branch: 'master' }), row(3, { head_branch: 'feature/x' }), row(4, { status: 'in_progress', conclusion: null }), row(5, { conclusion: 'cancelled' })]));

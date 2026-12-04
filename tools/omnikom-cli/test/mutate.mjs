@@ -1087,12 +1087,13 @@ const MUTANTS = [
   ["[ci-watch] the poll window starts from now, not from the last good poll", "commands/ci-watch.mjs", "iso((st ? st.lastPollAt : now) - DAY)", "iso(now - DAY)", 'unit'],
   ["[ci-watch] the runs are read without paging (first 100 only)", "commands/ci-watch.mjs", "'--paginate', ", "", 'unit'],
   ["[ci-watch] the attempt is left out of the key (a re-run is never announced)", "commands/ci-watch.mjs", "const key = `${r.id}:${r.run_attempt}`;", "const key = `${r.id}`;", 'unit'],
-  ["[ci-watch] a branch with no route is dropped, not sent to the head", "commands/ci-watch.mjs", "  return { to: HEAD, unmapped: true };", "  return null;", 'unit'],
+  ["[ci-watch] a branch with no route is dropped, not sent to the head", "commands/ci-watch.mjs", "  return { to: headOf(p), unmapped: true };", "  return null;", 'unit'],
   ["[ci-watch] STALE is printed at every next, not once", "commands/ci-watch.mjs", "const says = stale && !cur.stale ?", "const says = stale ?", 'unit'],
   ["[ci-watch] the cursor is written before the lines are printed", "commands/ci-watch.mjs", [["      await out(text.join('\\n') + '\\n');\n      writeFileSync(cf + '.tmp'","      writeFileSync(cf + '.tmp'"],["      renameSync(cf + '.tmp', cf);\n","      renameSync(cf + '.tmp', cf);\n      await out(text.join('\\n') + '\\n');\n"]], null, 'unit'],
   ["[ci-watch] the lock is taken after the gh read, just before the append", "commands/ci-watch.mjs", [["  takeLock(ctx, p);\n  const release","  const release"],["        appendFileSync(p.events","        takeLock(ctx, p);\n        appendFileSync(p.events"]], null, 'unit'],
   ["[ci-watch] an empty lock (created, not yet written) reads as stale to a second poller", "commands/ci-watch.mjs", "if (!raw && Date.now()", "if (false && Date.now()", 'unit'],
   ["[ci-watch] a stale-judged lock that a live taker replaced is not put back", "commands/ci-watch.mjs", "if (readFileSync(aside, 'utf8') !== raw)", "if (false)", 'unit'],
+  ["[ci-watch] poll starts without a head row in ci-routes.tsv", "commands/ci-watch.mjs", "  needHead(p);\n  takeLock(ctx, p);", "  takeLock(ctx, p);", 'unit'],
   ["[ci-watch] more than 3 failed jobs are all named", "commands/ci-watch.mjs", "bad.slice(0, 3).join(', ')", "bad.join(', ')", 'unit'],
 ];
 

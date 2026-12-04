@@ -1,7 +1,7 @@
 // ci-watch poll [--once] | next --to <name> | --all [--max-hours 12] | install | stop | status   --state-dir <dir>
 // One line per completed ci run of a check/ or land/ branch, to the department that owns it and to the head (PACE-WATCH). poll runs under the logon task: it reads
 // gh api actions/runs every 60 s and appends to <dir>/ci-events.jsonl; next prints every unread line of one subscriber (cursor-<name>.json) and waits when there is none.
-// The state dir holds ci-routes.tsv (<glob> TAB <session>, first match, '#' comments), ci-state.json, ci-events.jsonl, ci-watch.log (500 lines), ci-watch.lock, cursor-*.json.
+// The state dir holds ci-routes.tsv (<glob> TAB <session>, first match, '#' comments; the row `head` TAB <session> names the head: unmapped branches go there, no name is in this code), ci-state.json, ci-events.jsonl, ci-watch.log (500 lines), ci-watch.lock, cursor-*.json.
 // Seams: ctx.gh (fake gh), ctx.now (seconds), ctx.sleep, ctx.alive (pid check), ctx.out (what next prints), ctx.spawn (powershell). Exit 0, 2 usage, 3 BLOCKED.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, renameSync, existsSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -13,7 +13,7 @@ import { need } from '../lib/args.mjs';
 import { redact } from '../lib/redact.mjs';
 import { looksLikeNetworkFailure } from './land.mjs';
 
-const REPO = 'Omnikom-platform/omnikom-platform', HEAD = 'HEAD-OF-OPERATIONS_Fable_2026-11-11';
+const REPO = 'Omnikom-platform/omnikom-platform';
 const DAY = 86400, STALE_S = 600, LOCK_S = 300, GOOD = ['success', 'skipped', 'neutral'];
 const iso = s => new Date(s * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
 const readJson = (f, d) => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return d; } };
@@ -22,12 +22,16 @@ const first = t => String(t || '').split('\n')[0].trim().slice(0, 200);
 const files = dir => ({ routes: join(dir, 'ci-routes.tsv'), state: join(dir, 'ci-state.json'), events: join(dir, 'ci-events.jsonl'), log: join(dir, 'ci-watch.log'), lock: join(dir, 'ci-watch.lock') });
 const logLine = (ctx, p, text) => writeFileSync(p.log, [...lines(p.log), `${iso(ctx.now())} ${redact(text, ctx.env)}`].slice(-500).join('\n') + '\n');
 
+// the head's session name: the row `head` of ci-routes.tsv; null when the file or the row is missing
+const headOf = p => { for (const l of lines(p.routes)) { const [k, who] = l.split('\t'); if (k === 'head' && who && who.trim()) return who.trim(); } return null; };
+const needHead = p => { if (!headOf(p)) throw new Blocked(`${p.routes} has no head row`, 'add a row: head TAB <the head\'s session name>'); };
+
 function route(p, branch) {
   for (const l of lines(p.routes)) {
     const [glob, who] = l.split('\t');
-    if (!l.startsWith('#') && who && new RegExp('^' + glob.trim().split('*').map(s => s.replace(/[.+?^\${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(branch)) return { to: who.trim(), unmapped: false };
+    if (!l.startsWith('#') && glob !== 'head' && who && new RegExp('^' + glob.trim().split('*').map(s => s.replace(/[.+?^\${}()|[\]\\]/g, '\\$&')).join('.*') + '$').test(branch)) return { to: who.trim(), unmapped: false };
   }
-  return { to: HEAD, unmapped: true };
+  return { to: headOf(p), unmapped: true };
 }
 
 // the lock: created with 'wx' before gh is read; a live pid on this host with a beat under 5 min keeps it; a stale one is renamed aside and created again
@@ -80,6 +84,7 @@ async function pollOnce(ctx, p) {
 
 async function poll(ctx, p) {
   const once = ctx.flags.once === true;
+  needHead(p);
   takeLock(ctx, p);
   const release = () => rmSync(p.lock, { force: true });
   if (!once) for (const s of ['SIGINT', 'SIGTERM']) process.once(s, () => { release(); process.exit(0); });
@@ -129,7 +134,8 @@ export async function ciWatchGroup(ctx) {
   if (verb === 'poll') return poll(ctx, p);
   if (verb === 'next') return next(ctx, p, dir);
   if (verb === 'install') {
-    if (!existsSync(p.routes)) throw new Blocked(`${p.routes} is missing`, 'write ci-routes.tsv (<glob> TAB <session> per line) first');
+    if (!existsSync(p.routes)) throw new Blocked(`${p.routes} is missing`, 'write ci-routes.tsv (<glob> TAB <session> per line, and the row: head TAB <session>) first');
+    needHead(p);
     const args = `--headless "${process.execPath}" "${fileURLToPath(new URL('../omnikom.mjs', import.meta.url))}" ci-watch poll --state-dir "${dir}"`.replace(/'/g, "''");
     // Register-ScheduledTask, not schtasks /create (Access is denied unelevated); conhost --headless so no window opens; restarts 3 times, 1 min apart, no time limit
     const r = ps(ctx, `$a=New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '${args}';$t=New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME;$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1);Register-ScheduledTask ${TASK} -Action $a -Trigger $t -Settings $s -Force|Out-Null`);
