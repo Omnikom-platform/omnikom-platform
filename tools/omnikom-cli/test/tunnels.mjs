@@ -1,9 +1,9 @@
 // Tests for `omnikom tunnels on | off | status` (commands/tunnels.mjs). No real machine, key or tunnel: gcloud and curl are a fake ctx.spawn, ssh is a node script
 // that only sleeps (OMNIKOM_TUNNEL_SSH), and the ports are 1181-1185 (OMNIKOM_TUNNEL_PORTS), so off can never touch the real 1081-1085 or an interim keeper.
 //   node tools/omnikom-cli/test/tunnels.mjs [--bail]      exit 0 = every check passed; lines start with "ok  " or "FAIL "
-import { mkdtempSync, writeFileSync, rmSync, realpathSync, writeSync, readFileSync, readlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync, realpathSync, writeSync, readFileSync, readlinkSync, mkdirSync } from 'node:fs';
+import { tmpdir, homedir } from 'node:os';
+import { spawnSync, spawn } from 'node:child_process';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -13,8 +13,11 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const tag = root.split(/[\\/]/).pop();
   const fakeSsh = join(root, 'fake-ssh.mjs');
   writeFileSync(fakeSsh, 'setInterval(() => {}, 1000);\n');
-  const machine = join(root, 'machine.json'), bare = join(root, 'bare.json');
-  writeFileSync(machine, JSON.stringify({ gcloudCmd: process.execPath }));
+  const machine = join(root, 'machine.json'), bare = join(root, 'bare.json'), noProc = join(root, 'noproc.json');
+  const fakeProc = join(root, 'proc.exe');   // a file only: the fake spawn answers for it (the real proc.exe is laptop-only and is never run here)
+  writeFileSync(fakeProc, '');
+  writeFileSync(machine, JSON.stringify({ gcloudCmd: process.execPath, procExe: fakeProc }));
+  writeFileSync(noProc, JSON.stringify({ gcloudCmd: process.execPath }));
   writeFileSync(bare, '{}');
   const SECRET = 'sa-secret-value-0123456789';
   const env = f => ({ OMNIKOM_MACHINE_FILE: f, OMNIKOM_TUNNEL_PORTS: '1181-1185', OMNIKOM_TUNNEL_SSH: fakeSsh, GCP_UNIVERSAL_SA_JSON: SECRET, ...Object.fromEntries(['OMNIKOM_REPO_ROOT', 'OMNIKOM_CLI_DIR'].filter(k => process.env[k]).map(k => [k, process.env[k]])) });   // the keeper is a child node: a copy of the CLI (mutants) must reach its own files
@@ -25,10 +28,20 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     { name: 'us-vantage-103', status: 'RUNNING', networkInterfaces: [{ accessConfigs: [{ natIP: ADDR['us-vantage-103'] }] }] },
   ];
   const calls = [];
-  let loc = 'US', regFail = false;
+  let loc = 'US', regFail = false, keepFail = false;
+  const keeps = {};   // what the fake proc.exe holds: name -> pid of a real keeper process
+  const treeKill = pid => { if (isWin) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 }); else try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
   const fake = (cmd, args, opts) => {
     calls.push({ cmd, args, opts, shell: Boolean(opts && opts.shell) });
     if (/compute/.test(cmd + ' ' + args.join(' ')) && /gcloud|node/i.test(cmd)) return { status: 0, stdout: JSON.stringify([...LIST].reverse()) };
+    if (cmd === fakeProc && args[0] === 'keep') {   // proc keep <name> [--why <text>] -- <cmd...>: start the command for real, outside this process, with the caller's env and cwd
+      if (keepFail) return { status: 2, stdout: '', stderr: 'refused: ' + args[1] + ' is already kept' };
+      const at = args.indexOf('--'), c = spawn(args[at + 1], args.slice(at + 2), { detached: true, stdio: 'ignore', windowsHide: true, env: opts.env, cwd: opts.cwd });
+      c.unref(); keeps[args[1]] = c.pid;
+      return { status: 0, stdout: 'kept ' + args[1] + ' pid ' + c.pid + '\n' };
+    }
+    if (cmd === fakeProc && args[0] === 'stop') { const pid = keeps[args[1]]; if (!pid) return { status: 1, stdout: '', stderr: 'no live keep named ' + args[1] }; treeKill(pid); delete keeps[args[1]]; return { status: 0, stdout: 'stopped ' + args[1] + '\n' }; }
+    if (args[0] === 'keep' || args[0] === 'stop') return { status: 127, stdout: '', stderr: 'refused: only the fake proc.exe may keep or stop here; ' + cmd + ' is not it (a seeded fault must never reach a real process)' };
     if (cmd === 'curl.exe') { const port = Number(/:(\d+)$/.exec(args[args.indexOf('--socks5-hostname') + 1])[1]); const ip = port === 1181 ? ADDR['us-vantage-101'] : ADDR['us-vantage-103']; return { status: 0, stdout: 'fl=1\nip=' + ip + '\nloc=' + loc + '\n' }; }
     if (cmd === 'schtasks') return { status: 0, stdout: 'SUCCESS' };
     if (!isWin && cmd === 'taskkill') { try { process.kill(Number(args[1])); } catch { /* gone */ } return { status: 0, stdout: '' }; }
@@ -48,6 +61,15 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   };
   // the pids of the fake ssh processes of this test (their command line holds this test's folder)
   const sshPids = () => listProcs().filter(p => p.cmd.includes('fake-ssh.mjs') && p.cmd.includes('127.0.0.1:118') && p.cmd.includes(tag)).map(p => p.pid);
+  // kills what this test's CLI copy started and returns how many were found: the keepers (their command line holds this CLI's omnikom.mjs and "tunnels keep 118") first, so none restarts its ssh, then the fake ssh of this test
+  const sweep = () => {
+    const mine = resolve(CLI_ROOT, 'omnikom.mjs').toLowerCase();
+    const keepers = listProcs().filter(p => p.cmd.toLowerCase().includes(mine) && p.cmd.includes(' tunnels keep 118') && p.pid !== process.pid);
+    for (const p of keepers) treeKill(p.pid);
+    const ssh = sshPids();
+    for (const pid of ssh) treeKill(pid);
+    return keepers.length + ssh.length;
+  };
   const killPid = pid => { if (isWin) spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 30000 }); else try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
   const t = async (name, fn) => { let ok = false, d = ''; try { const [g, i] = await fn(); ok = g === true; d = ok ? '' : JSON.stringify(i); } catch (e) { d = 'threw ' + (e && e.message); } check('tunnels: ' + name, ok, d); };
   const fromTag = (ssh) => ssh;
@@ -121,6 +143,63 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       await run(['tunnels', 'off']);
       return [r.exit === 0 && lines.length >= 2 && lines.every(l => l.toLowerCase().includes(resolve(CLI_ROOT, 'omnikom.mjs').toLowerCase())), { exit: r.exit, lines, want: resolve(CLI_ROOT, 'omnikom.mjs') }];
     });
+    await t('k a keeper is started by proc keep with exactly these arguments, in the home folder, with the caller env', async () => {
+      calls.length = 0;
+      const r = await run(['tunnels', 'on']);
+      const k = calls.filter(c => c.cmd === fakeProc && c.args[0] === 'keep');
+      const want = port => ['keep', 'tunnel-' + port, '--why', 'us-vantage SOCKS tunnel us-vantage-' + (port - 1080), '--', process.execPath, resolve(CLI_ROOT, 'omnikom.mjs'), 'tunnels', 'keep', String(port), port === 1181 ? '10.0.0.1' : '10.0.0.3'];
+      const detached = calls.filter(c => c.opts && c.opts.detached).length;
+      const ok = r.exit === 0 && k.length === 2 && JSON.stringify(k[0].args) === JSON.stringify(want(1181)) && JSON.stringify(k[1].args) === JSON.stringify(want(1183)) && k.every(c => c.opts.cwd === homedir() && c.opts.env.OMNIKOM_TUNNEL_PORTS === '1181-1185' && c.opts.env.GCP_UNIVERSAL_SA_JSON === SECRET) && detached === 0;
+      await run(['tunnels', 'off']);
+      return [ok, { exit: r.exit, k: k.map(c => c.args), want: want(1181) }];
+    });
+    await t('l the state pid is the pid that proc keep printed, and the state remembers the keep', async () => {
+      await run(['tunnels', 'on']);
+      const s = state();
+      const ok = Object.keys(s).join() === '1181,1183' && s[1181].pid === keeps['tunnel-1181'] && s[1183].pid === keeps['tunnel-1183'] && Number.isInteger(s[1181].pid) && s[1181].keep === 'tunnel-1181';
+      await run(['tunnels', 'off']);
+      return [ok, { s, keeps }];
+    });
+    await t('m a restart (new address) stops the old keep by name, not by pid, and starts a new one', async () => {
+      await run(['tunnels', 'on']);
+      const old = state()[1181].pid;
+      calls.length = 0;
+      ADDR['us-vantage-101'] = '10.0.0.9'; LIST[0].networkInterfaces[0].accessConfigs[0].natIP = '10.0.0.9';
+      const r = await run(['tunnels', 'on']);
+      ADDR['us-vantage-101'] = '10.0.0.1'; LIST[0].networkInterfaces[0].accessConfigs[0].natIP = '10.0.0.1';
+      const stops = calls.filter(c => c.cmd === fakeProc && c.args[0] === 'stop').map(c => c.args.join(' '));
+      const kills = calls.filter(c => c.cmd === 'taskkill').map(c => c.args[1]);
+      const s = state(), gone = await wait(() => { try { process.kill(old, 0); return false; } catch { return true; } }, 8000);
+      await run(['tunnels', 'off']);
+      return [r.exit === 0 && JSON.stringify(stops) === JSON.stringify(['stop tunnel-1181']) && !kills.includes(String(old)) && gone && s[1181].addr === '10.0.0.9' && s[1181].pid !== old, { exit: r.exit, stops, kills, old, s }];
+    });
+    await t('n a keeper from before proc keep (no keep name in the state) is still stopped by its pid, and proc stop is not called for it', async () => {
+      const old = spawn(process.execPath, [fakeSsh], { detached: true, stdio: 'ignore', windowsHide: true }); old.unref();
+      mkdirSync(join(root, 'state'), { recursive: true });
+      writeFileSync(join(root, 'state', 'us-tunnels.json'), JSON.stringify({ 1181: { name: 'us-vantage-101', pid: old.pid, addr: '10.0.0.5' } }));
+      calls.length = 0;
+      const r = await run(['tunnels', 'on']);
+      const stops = calls.filter(c => c.cmd === fakeProc && c.args[0] === 'stop').length;
+      const kills = calls.filter(c => c.cmd === 'taskkill').map(c => c.args[1]);
+      const gone = await wait(() => { try { process.kill(old.pid, 0); return false; } catch { return true; } }, 8000);
+      await run(['tunnels', 'off']);
+      return [r.exit === 0 && stops === 0 && kills.includes(String(old.pid)) && gone, { exit: r.exit, stops, kills, old: old.pid }];
+    });
+    await t('o no procExe in the machine file is Blocked, exit 3, naming the key and build.cmd; no keeper starts and nothing is spawned detached', async () => {
+      calls.length = 0;
+      const r = await run(['tunnels', 'on'], noProc);
+      const started = calls.filter(c => (c.opts && c.opts.detached) || c.args.includes('keep')).length;
+      await run(['tunnels', 'off']);
+      return [r.exit === 3 && r.json.code === 'BLOCKED' && /procExe/.test(r.json.error) && /build\.cmd/.test(r.json.unblock) && started === 0 && sshPids().length === 0 && Object.keys(state()).length === 0, { exit: r.exit, err: r.json && r.json.error, unblock: r.json && r.json.unblock, started }];
+    });
+    await t('p a proc keep that fails is Blocked, exit 3, with no pid recorded and no fallback keeper', async () => {
+      keepFail = true;
+      const r = await run(['tunnels', 'on']);
+      keepFail = false;
+      const ssh = sshPids().length, st = Object.keys(state()).length;
+      await run(['tunnels', 'off']);
+      return [r.exit === 3 && r.json.code === 'BLOCKED' && /proc keep/.test(r.json.error) && /already kept/.test(r.json.error) && ssh === 0 && st === 0, { exit: r.exit, err: r.json && r.json.error, ssh, st }];
+    });
     await t('h --at-logon registers one task Omnikom\\US tunnels, off --at-logon deletes it; an unknown verb is usage', async () => {
       calls.length = 0;
       const a = await run(['tunnels', 'on', '--at-logon']);
@@ -140,8 +219,14 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       await run(['tunnels', 'off']);
       return [a.exit === 1 && L.some(l => /^FAILED logon task not registered: Access is denied/.test(l)), L];
     });
+    await t('q after off, no keeper and no fake ssh of this test is left running (a seeded fault must not leave a keeper that loops on ssh forever)', async () => {
+      await run(['tunnels', 'off']);
+      const left = sweep();
+      return [left === 0, { swept: left }];
+    });
   } finally {
     await run(['tunnels', 'off']).catch(() => {});
+    sweep();   // a mutant that breaks off, or a failing check, must not leave a keeper behind: kill every keeper and fake ssh that this test's CLI copy started
     rmSync(root, { recursive: true, force: true });
   }
 }

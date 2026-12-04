@@ -1,6 +1,7 @@
 // tunnels on | off | status [--at-logon]   the SOCKS tunnels (127.0.0.1:1081-1085) to our US machines, kept up by one hidden keeper per port
 // No target. The machines come from gcloud (machine file key gcloudCmd); a machine that is not RUNNING is skipped, never started. A keeper is
-// this file's own "tunnels keep <port> <address>": it runs ssh and reopens it 5 s after it ends. Keepers are recorded in <machine file folder>/state/us-tunnels.json.
+// this file's own "tunnels keep <port> <address>": it runs ssh and reopens it 5 s after it ends. It is started by `proc keep tunnel-<port>` (machine file key procExe:
+// proc.exe starts it outside every job object, so it outlives a Claude session; a detached node spawn does not) and stopped by `proc stop tunnel-<port>`; no fallback. Keepers are recorded in <machine file folder>/state/us-tunnels.json.
 // Prints nothing: returns lines (exit 0 ok, 1 FAILED), or throws Usage (2) or Blocked (3). Test seams: ctx.spawn (gcloud, curl, taskkill, powershell, schtasks),
 // OMNIKOM_TUNNEL_PORTS (default 1081-1085, the only ports off may close), OMNIKOM_TUNNEL_SSH (a script node runs in place of ssh).
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -20,6 +21,9 @@ const readState = env => { try { return JSON.parse(readFileSync(stateFile(env), 
 const saveState = (env, s) => { mkdirSync(dirname(stateFile(env)), { recursive: true }); writeFileSync(stateFile(env), JSON.stringify(s, null, 2)); };
 const sp = (ctx, cmd, args, o = {}) => ctx.spawn(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 60000, ...o });
 const kill = (ctx, pid) => sp(ctx, 'taskkill', ['/PID', String(pid), '/T', '/F']);
+const keepName = port => `tunnel-${port}`;
+const BUILD_PROC = 'build proc.exe with C:\\Users\\DELL\\.claude\\tools\\proc\\build.cmd and put its absolute path in the machine file as "procExe"';
+const procExe = env => { try { return machinePath('procExe', 'file', env); } catch (e) { throw e instanceof Blocked ? new Blocked(e.message, `${e.unblock}; ${BUILD_PROC}`) : e; } };
 const listening = port => new Promise(ok => { const c = connect(port, '127.0.0.1'); c.setTimeout(1000); c.on('connect', () => { c.destroy(); ok(true); }); c.on('error', () => ok(false)); c.on('timeout', () => { c.destroy(); ok(false); }); });
 const sshArgs = (port, addr) => ['-N', '-D', `127.0.0.1:${port}`, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'ExitOnForwardFailure=yes', '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3', '-i', join(homedir(), '.ssh', 'omnikom-us-vantage'), `vantage@${addr}`];
 
@@ -64,10 +68,13 @@ export async function tunnelsGroup(ctx) {
     if (m.status !== 'RUNNING' || !addr) { lines.push(`skipped ${m.name}: ${m.status}`); continue; }
     const k = state[port];
     if (!(k && k.addr === addr && alive(k.pid))) {
-      if (k && alive(k.pid)) kill(ctx, k.pid);
-      const keeper = spawn(process.execPath, [fileURLToPath(new URL('../omnikom.mjs', import.meta.url)), 'tunnels', 'keep', String(port), addr], { detached: true, stdio: 'ignore', windowsHide: true, env, cwd: homedir() });
-      keeper.unref();
-      state[port] = { name: m.name, pid: keeper.pid, addr };
+      const proc = procExe(env);
+      if (k && alive(k.pid)) { if (k.keep) sp(ctx, proc, ['stop', k.keep]); else kill(ctx, k.pid); }   // a keeper from before proc keep has no keep name: by pid
+      const why = `us-vantage SOCKS tunnel ${m.name}`;
+      const kr = sp(ctx, proc, ['keep', keepName(port), '--why', why, '--', process.execPath, fileURLToPath(new URL('../omnikom.mjs', import.meta.url)), 'tunnels', 'keep', String(port), addr], { env, cwd: homedir() });
+      const kept = /^kept \S+ pid (\d+)/m.exec(String(kr.stdout || ''));
+      if (kr.status !== 0 || !kept) throw new Blocked(`proc keep did not start the keeper for port ${port}: ${String(kr.stderr || kr.stdout || kr.error || '').trim().split('\n')[0] || 'no answer'}`, `${BUILD_PROC}; if the name is already kept, run: proc stop ${keepName(port)}`);
+      state[port] = { name: m.name, pid: Number(kept[1]), keep: keepName(port), addr };
       saveState(env, state);
     }
     let ip = '', loc = '';
