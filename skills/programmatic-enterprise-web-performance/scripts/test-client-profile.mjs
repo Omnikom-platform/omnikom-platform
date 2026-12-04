@@ -62,7 +62,7 @@ async function scenarios(dir) {
       if (Object.keys(rulings).length) fs.writeFileSync(path.join(pewp, "stations", "rulings.json"), JSON.stringify(rulings));
       return { key, data, pewp, rows, sheet, host };
     };
-    const go = async (m, extra = []) => { const r = await exec("client-profile.mjs", [m.key, "--cwd", m.data, ...extra]); return { ...r, last: r.out.trim().split(/\r?\n/).pop() }; };
+    const go = async (m, extra = [], env = {}) => { const r = await exec("client-profile.mjs", [m.key, "--cwd", m.data, ...extra], { env }); return { ...r, last: r.out.trim().split(/\r?\n/).pop() }; };
     const readJ = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
     const prof = (m) => readJ(path.join(m.pewp, "profile.json"));
     const intJ = (m) => readJ(path.join(m.pewp, "internal", "not-gathered.json"));
@@ -147,7 +147,7 @@ async function scenarios(dir) {
       const pr = mk(RUNS(), { key: "profile:acme" }), r2 = await go(pr), p2 = prof(pr);
       check("10: a profile:<slug> key works the same way (key and host in the profile)", r2.code === 0 && p2 && p2.key === "profile:acme" && p2.host === "acme", r2.out); }
 
-    // 13. AB-11: a step skipped because its source was ruled not gathered is NOT GATHERED (counted under ruled), never "not applicable"; only the site-none rule is
+    // 13. AB-11: a step skipped because its source was ruled not gathered is NOT GATHERED (counted under ruled), never "not applicable"; only the position rules and the manager's switch are
     { const SKIP_LINE = "SKIPPED: its source s-a1 was ruled not gathered", SITE_LINE = "SKIPPED: the client has no site (run-key.json)";
       const m = mk(RUNS({ "s-a1": { state: "WAITING", exit: 0, line: "needs the owner's browser" }, "s-a2": { state: "SKIPPED", exit: 4, rule: "source-ruled", line: SKIP_LINE }, "s-b1": { state: "SKIPPED", exit: 4, rule: "site-none", line: SITE_LINE } }), { rulings: { "s-a1": "the page cannot be had" } });
       const r = await go(m), p = prof(m), a1 = stepOf(p, "s-a1"), a2 = stepOf(p, "s-a2"), b1 = stepOf(p, "s-b1"), i = intJ(m), md = intMd(m);
@@ -156,6 +156,49 @@ async function scenarios(dir) {
       check("13: the step skipped because its source was ruled is not gathered, why is the runner's line word for word, and it counts as ruled", a2.bucket === "not gathered" && a2.state === "SKIPPED" && a2.why === SKIP_LINE && a2.ruling !== null && a2.ruling.why === SKIP_LINE && p.notGathered.some((x) => x.step === "s-a2" && x.ruled === true && x.why === SKIP_LINE), JSON.stringify(a2));
       check("13: the ruled capture is not gathered with its own ruling, the site-none skip is not applicable with no internal row", a1.bucket === "not gathered" && a1.ruling && a1.ruling.why === "the page cannot be had" && b1.bucket === "not applicable" && b1.why === SITE_LINE && b1.ruling === null, JSON.stringify([a1.bucket, b1.bucket]));
       check("13: the internal sheet lists both not gathered steps (and not the site-none one), in the .json and in the .md", i && i.rows.length === 2 && i.rows.some((x) => x.step === "s-a1" && x.ruled === true) && i.rows.some((x) => x.step === "s-a2" && x.ruled === true && x.why === SKIP_LINE) && !i.rows.some((x) => x.step === "s-b1") && md && md.trim().split(/\r?\n/).length === 3 && md.includes("s-a2") && !md.includes("s-b1"), JSON.stringify(i && i.rows) + md); }
+    // 14. BETA-POSITION A5: every rule id of lib-position.mjs (and the manager's switch) skips a step as "not applicable"; the POSITION line, the rules fired and the findings
+    // ("has no site", "has no Google business profile") reach the profile; a half of a mixed step that runs on only one half (halves.json) says which half is not applicable
+    { const NA = (rule, line) => ({ state: "SKIPPED", exit: 4, rule, line });
+      const mA = mk(RUNS({ "s-a1": NA("not-local", "SKIPPED: the business is not local (position.reach is not local)"), "s-a2": NA("profile-none", "SKIPPED: the business has no Google business profile"), "s-b1": NA("manager", "SKIPPED: OFF BY MANAGER: the owner closed it") }));
+      const rA = await go(mA), pA = prof(mA);
+      check("14: a step skipped by not-local, profile-none or the manager is not applicable (not gathered would list it in the internal sheet): the last line counts 1 gathered, 0 not gathered, 3 not applicable", rA.code === 0 && rA.last === "PROFILE: 1 gathered, 0 not gathered (0 ruled), 3 not applicable", rA.out);
+      check("14: each of the three says not applicable, its why is the runner's line, and no internal row is written", ["s-a1", "s-a2", "s-b1"].every((id) => stepOf(pA, id).bucket === "not applicable") && stepOf(pA, "s-a1").why === "SKIPPED: the business is not local (position.reach is not local)" && stepOf(pA, "s-b1").why === "SKIPPED: OFF BY MANAGER: the owner closed it" && intJ(mA).rows.length === 0, JSON.stringify(pA && pA.counts));
+      const mU = mk(RUNS({ "s-a1": NA("banana", "SKIPPED: by a rule nobody knows") })), rU = await go(mU);
+      check("14: a skip by a rule the engine does not know is not gathered, never not applicable", rU.code === 0 && stepOf(prof(mU), "s-a1").bucket === "not gathered", rU.out);
+
+      // the position: written by position.mjs ({ position, answers }); the run log keeps the first line of the run
+      const LINE = "POSITION: given from position.json (rules fired: site-none, profile-none, not-local)";
+      const mP = mk(RUNS()); fs.writeFileSync(path.join(mP.pewp, "position.json"), JSON.stringify({ position: { site: "none", reach: "online", places: [] }, answers: [] }));
+      const logP = JSON.parse(fs.readFileSync(path.join(mP.pewp, "seo-run.json"), "utf8")); fs.writeFileSync(path.join(mP.pewp, "seo-run.json"), JSON.stringify({ ...logP, position: LINE }));
+      const rP = await go(mP), pP = prof(mP);
+      check("14: position.json reaches the profile: the run's POSITION line, state given, the rules fired in rule order, no notes", rP.code === 0 && pP && JSON.stringify(pP.position) === JSON.stringify({ line: LINE, state: "given", fired: ["site-none", "profile-none", "not-local"], notes: [] }), rP.out + JSON.stringify(pP && pP.position));
+      check("14: the findings the position writes reach the profile (no site, no Google business profile; not local is not a finding)", pP && JSON.stringify(pP.findings) === JSON.stringify(["has no site", "has no Google business profile"]), JSON.stringify(pP && pP.findings));
+      // no position at all: stated, never guessed
+      const m0 = mk(RUNS()), r0 = await go(m0), p0 = prof(m0);
+      check("14: no position.json and no POSITION line: state not given, nothing fired, no finding", r0.code === 0 && p0 && JSON.stringify(p0.position) === JSON.stringify({ line: null, state: "not given", fired: [], notes: [] }) && JSON.stringify(p0.findings) === "[]", r0.out + JSON.stringify(p0 && p0.position));
+      // an old run folder (run-key.json said site none): no position.json, but the run log's site-none skip still writes the finding
+      const mO = mk(RUNS({ "s-a1": NA("site-none", "SKIPPED: the business has no site (run-key.json)") })), OL = "POSITION: site: none, read from run-key.json (old run folder); profile and reach unknown";
+      const logO = JSON.parse(fs.readFileSync(path.join(mO.pewp, "seo-run.json"), "utf8")); fs.writeFileSync(path.join(mO.pewp, "seo-run.json"), JSON.stringify({ ...logO, position: OL }));
+      const rO = await go(mO), pO = prof(mO);
+      check("14: an old run folder (no position.json, a site-none skip): the line is kept, site-none counts as fired and the no-site finding is written", rO.code === 0 && pO && pO.position && pO.position.line === OL && pO.position.state === "not given" && JSON.stringify(pO.position.fired) === '["site-none"]' && JSON.stringify(pO.findings) === '["has no site"]', rO.out + JSON.stringify(pO && pO.position));
+      // a position.json that cannot be read stops the profile (nothing is written)
+      const mB = mk(RUNS()); fs.writeFileSync(path.join(mB.pewp, "position.json"), "{ not json");
+      const rB = await go(mB);
+      check("14: a position.json that is not JSON is BLOCKED (exit 3) naming the file, and nothing is written", rB.code === 3 && /^BLOCKED: .*position\.json/.test(rB.last) && nothing(mB), rB.out);
+
+      // the halves of the mixed steps (halves.json, written by the steps themselves) read as not applicable, not as missing
+      const PARTS = path.join(root, "parts14.json");
+      fs.writeFileSync(PARTS, JSON.stringify([{ id: "maps", label: "maps", steps: ["s-a2"], offWhen: ["not-local"] }, { id: "listing", label: "listing", steps: ["s-a2"], offWhen: ["profile-none"] }, { id: "ai", label: "ai", steps: ["s-b1"], offWhen: [] }]));
+      const BLQ = "BLOCKED: needs position.place: give the Google business profile of a place";
+      const mH = mk(RUNS()); fs.mkdirSync(path.join(mH.pewp, "captures", "local"), { recursive: true });
+      fs.writeFileSync(path.join(mH.pewp, "captures", "local", "halves.json"), JSON.stringify({ halves: { maps: "not applicable: not-local", listing: BLQ, ai: "not applicable: OFF BY MANAGER: the owner closed it" }, findings: ["has no Google business profile"] }));
+      const rH = await go(mH, [], { PEWP_ENGINE_PARTS: PARTS }), pH = prof(mH), hA = stepOf(pH, "s-a2"), hB = stepOf(pH, "s-b1");
+      check("14: halves.json reaches the step that holds each half: not applicable (a rule, then the manager) or blocked, in the parts' order, with the line word for word", rH.code === 0 && JSON.stringify(hA.halves) === JSON.stringify([{ part: "maps", bucket: "not applicable", line: "not applicable: not-local" }, { part: "listing", bucket: "blocked", line: BLQ }]) && JSON.stringify(hB.halves) === JSON.stringify([{ part: "ai", bucket: "not applicable", line: "not applicable: OFF BY MANAGER: the owner closed it" }]), rH.out + JSON.stringify(hA.halves) + JSON.stringify(hB.halves));
+      check("14: a half that is not applicable is never a not-gathered row and never moves the counts; a step without halves has no halves key; the halves' finding joins the profile's", JSON.stringify(pH.counts) === JSON.stringify({ steps: 4, gathered: 4, notGathered: 0, ruled: 0, notApplicable: 0 }) && intJ(mH).rows.length === 0 && !("halves" in stepOf(pH, "s-g1")) && JSON.stringify(pH.findings) === '["has no Google business profile"]', JSON.stringify(pH && pH.counts) + JSON.stringify(pH && pH.findings));
+      const mH2 = mk(RUNS()); fs.mkdirSync(path.join(mH2.pewp, "captures", "local"), { recursive: true }); fs.writeFileSync(path.join(mH2.pewp, "captures", "local", "halves.json"), "[1");
+      const rH2 = await go(mH2, [], { PEWP_ENGINE_PARTS: PARTS });
+      check("14: a halves.json that cannot be read is BLOCKED (exit 3) naming the file, nothing written", rH2.code === 3 && /^BLOCKED: .*halves\.json/.test(rH2.last) && nothing(mH2), rH2.out);
+    }
   } finally { rmTmp(root); }
 
   // 12. jsonFiles: every .json file under a gathered step's outputs (AB-4b)
@@ -211,8 +254,18 @@ async function scenarios(dir) {
 const CP = "client-profile.mjs";
 const MUTANTS = [
   { name: "an OPEN station does not block", patches: [{ file: CP, from: 's.id !== ownStation && s.verdict === "OPEN"', to: 's.id !== ownStation && s.verdict === "NEVER"' }], expect: [/^3: a station before the profile's own is OPEN/] },
-  { name: "a rule skip is counted as not gathered", patches: [{ file: CP, from: 'entry.state === "SKIPPED" && entry.rule === "site-none"', to: "false" }], expect: [/^5: SKIPPED by the manifest's rule/] },
-  { name: "a step skipped because its source was ruled reads as not applicable", patches: [{ file: CP, from: 'entry.state === "SKIPPED" && entry.rule === "site-none"', to: 'entry.state === "SKIPPED" && Boolean(entry.rule)' }], expect: [/^13: a ruled capture, its importer skipped/, /^13: the step skipped because its source was ruled/] },
+  { name: "a rule skip is counted as not gathered", patches: [{ file: CP, from: 'NOT_APPLICABLE_RULES.includes(entry.rule)', to: "false" }], expect: [/^5: SKIPPED by the manifest's rule/, /^14: a step skipped by not-local/] },
+  { name: "a step skipped because its source was ruled reads as not applicable", patches: [{ file: CP, from: 'NOT_APPLICABLE_RULES.includes(entry.rule)', to: 'Boolean(entry.rule)' }], expect: [/^13: a ruled capture, its importer skipped/, /^13: the step skipped because its source was ruled/] },
+  { name: "the manager's switch is not applicable", patches: [{ file: "lib-stations.mjs", from: '[...RULE_IDS, "manager"]', to: "[...RULE_IDS]" }], expect: [/^14: a step skipped by not-local/] },
+  { name: "position.json is not read into the profile", patches: [{ file: CP, from: "const given = pos.position !== null,", to: "const given = false," }], expect: [/^14: position\.json reaches the profile/] },
+  { name: "the no-profile finding is dropped", patches: [{ file: CP, from: 'r === "site-none" || r === "profile-none"', to: 'r === "site-none"' }], expect: [/^14: the findings the position writes/] },
+  { name: "an old run folder's site-none skip is not counted as fired", patches: [{ file: CP, from: 'e.state === "SKIPPED" && e.rule === r', to: "false" }], expect: [/^14: an old run folder/] },
+  { name: "a position.json that cannot be read is not BLOCKED", patches: [{ file: CP, from: "if (e instanceof PositionError) throw blocked(e.message, \"repair that file (omnikom", to: "if (false) throw blocked(e.message, \"repair that file (omnikom" }], expect: [/^14: a position\.json that is not JSON is BLOCKED/] },
+  { name: "a halves.json that cannot be read is not BLOCKED", patches: [{ file: CP, from: "const h = readJson(halvesFile);", to: "const h = readJson(halvesFile) ?? { halves: {} };" }], expect: [/^14: a halves\.json that cannot be read is BLOCKED/] },
+  { name: "the halves are not joined to the step", patches: [{ file: CP, from: 'typeof halvesDoc.halves[p.id] === "string"', to: "false" }], expect: [/^14: halves\.json reaches the step/] },
+  { name: "a half is joined to every step", patches: [{ file: CP, from: "p.steps.includes(id) &&", to: "true &&" }], expect: [/^14: halves\.json reaches the step/] },
+  { name: "a half that is not applicable reads as not gathered", patches: [{ file: CP, from: 'line.startsWith("not applicable") ? "not applicable"', to: 'line.startsWith("not applicable") ? "not gathered"' }], expect: [/^14: halves\.json reaches the step/] },
+  { name: "the findings of halves.json are dropped", patches: [{ file: CP, from: "...halvesDoc.findings])]", to: "])]" }], expect: [/^14: a half that is not applicable is never/] },
   { name: "a stale sheet is accepted", patches: [{ file: CP, from: "sheetMs + SHEET_SKEW_MS < updatedMs", to: "false" }], expect: [/^7: a sheet older than the run log/] },
   { name: "the skew is removed: a sheet 1 ms older is refused", patches: [{ file: CP, from: "sheetMs + SHEET_SKEW_MS < updatedMs", to: "sheetMs < updatedMs" }], expect: [/^7: a sheet 1 ms older than the run log is accepted/] },
   { name: "the skew is wide: a sheet 51 ms older is accepted", patches: [{ file: CP, from: "SHEET_SKEW_MS = 50", to: "SHEET_SKEW_MS = 5000" }], expect: [/^7: a sheet exactly 50 ms older is accepted/] },
