@@ -4,10 +4,11 @@
 //                                        and for a gathered step every .json file under its outputs (jsonFiles, at most 300, sorted, relative to {pewp}, forward slashes)
 //   {pewp}/internal/not-gathered.json    one row per step that was not gathered (INTERNAL: never shown to a client)
 //   {pewp}/internal/not-gathered.md      the same, one line per row; its first line says it is internal
-// It reads only: pipeline.json (one folder above scripts/), the run log {pewp}/seo-run.json, {pewp}/stations/sheet.json and rulings.json, and of each gathered step's
+// It reads only: pipeline.json (one folder above scripts/), the run log {pewp}/seo-run.json, {pewp}/stations/sheet.json and rulings.json, the business position ({pewp}/position.json and
+// switches.json, through lib-position.mjs) and the halves of the mixed steps ({pewp}/captures/local/halves.json, with the parts of schemas/engine-parts.json), and of each gathered step's
 // evidence files the size, the date and, for a JSON object, its top-level status (when text) and summary (when an object). Never a row of a capture or a research file.
 // No model, no network. It writes nothing outside {pewp}/profile.json and {pewp}/internal/.
-// A step's bucket, from its run log entry: RUN and PARTIAL are gathered (PARTIAL says so: partial true); SKIPPED by the manifest's site-none rule is not applicable (SKIPPED because every source was ruled not gathered, rule "source-ruled", is not gathered and counts as ruled); everything else,
+// A step's bucket, from its run log entry: RUN and PARTIAL are gathered (PARTIAL says so: partial true); SKIPPED by a position rule (site-none, profile-none, not-local) or by the manager's switch is not applicable (SKIPPED because every source was ruled not gathered, rule "source-ruled", is not gathered and counts as ruled); everything else,
 // and a step with no entry (NOT RUN), is not gathered, and its why is the detail of its row in the sheet, never reworded. The station that holds this step (it is the one running) is left out whole: it makes the report, it gathers nothing, so it is not in the stations, the counts or the internal sheet.
 // Refuses (BLOCKED, exit 3, nothing written) when: there is no run log; there is no sheet; the sheet is older than the run log; the sheet lacks a station (it was written
 // with --station); or a station other than the one that holds this step is OPEN. Exit 0: last line PROFILE: <g> gathered, <n> not gathered (<r> ruled), <a> not applicable. Exit 2: usage.
@@ -17,7 +18,8 @@ import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { loadManifest, makeVars, substitute, norm } from "./lib-pipeline.mjs";
 import { readRun } from "./lib-run.mjs";
-import { stationsOf, SOURCE_RULED } from "./lib-stations.mjs";
+import { stationsOf, SOURCE_RULED, NOT_APPLICABLE_RULES } from "./lib-stations.mjs";
+import { readPositionFiles, rulesOf, loadParts, RULE_IDS, FINDING_TEXT, PositionError } from "./lib-position.mjs";
 
 const OWN = "client-profile", MAX_SUMMARY = 4000, MAX_FILES = 5, MAX_JSON = 300;
 // A sheet written right after the run log can carry a file time a few ms BEFORE the log's updatedAt: Linux stamps files with a coarse clock, the log's time is Date.now() (CI run 46188534067, 1 ms).
@@ -71,6 +73,20 @@ function pool(argv) {
   const rulings = fs.existsSync(rulingsFile) ? readJson(rulingsFile) : {};
   if (!isObj(rulings)) throw blocked(rulingsFile + " is not an object of step id to ruling", "omnikom seo rule " + key + " (or repair that file)");
 
+  // the business position (position.json, switches.json) and the halves of the mixed steps (halves.json): a file that cannot be read stops the profile, nothing is guessed
+  let pos;
+  try { pos = readPositionFiles(pewp); } catch (e) { if (e instanceof PositionError) throw blocked(e.message, "repair that file (omnikom seo position " + key + ")"); throw e; }
+  const halvesFile = pewp + "/captures/local/halves.json";
+  let halvesDoc = { halves: {}, findings: [] };
+  if (fs.existsSync(halvesFile)) {
+    const h = readJson(halvesFile);
+    if (!isObj(h) || !isObj(h.halves) || (h.findings !== undefined && !Array.isArray(h.findings))) throw blocked(halvesFile + " cannot be read as halves of the mixed steps", "run the step that writes it again (omnikom seo run " + key + ")");
+    halvesDoc = { halves: h.halves, findings: h.findings || [] };
+  }
+  let parts = [];
+  if (Object.keys(halvesDoc.halves).length) { try { parts = loadParts(); } catch (e) { if (e instanceof PositionError) throw blocked(e.message, "repair schemas/engine-parts.json"); throw e; } }
+  const halvesOfStep = (id) => parts.filter((p) => p.steps.includes(id) && typeof halvesDoc.halves[p.id] === "string").map((p) => { const line = halvesDoc.halves[p.id]; return { part: p.id, bucket: line.startsWith("not applicable") ? "not applicable" : line.startsWith("BLOCKED") ? "blocked" : "not gathered", line }; });
+
   // every .json file under a step's outputs (a file output: that file; a folder: all below it), relative to pewp with forward slashes, sorted by code unit, at most MAX_JSON
   const jsonOf = (def) => {
     const found = new Set(), base = norm(pewp), visit = (abs) => {
@@ -95,7 +111,7 @@ function pool(argv) {
       const def = steps.get(id), entry = run.steps.find((e) => e.id === id), row = ss.open.find((o) => o.id === id);
       const state = entry ? entry.state : "NOT RUN";
       const gathered = state === "RUN" || state === "PARTIAL", partial = state === "PARTIAL";
-      const notApplicable = entry && entry.state === "SKIPPED" && entry.rule === "site-none";   // only the manifest's site-none rule is "not applicable"
+      const notApplicable = Boolean(entry) && entry.state === "SKIPPED" && NOT_APPLICABLE_RULES.includes(entry.rule);   // a position rule or the manager's switch: not applicable, never missing
       const bySource = Boolean(entry) && entry.state === "SKIPPED" && entry.rule === SOURCE_RULED;   // skipped because every source was ruled not gathered (AB-11): not gathered, and ruled
       const bucket = gathered ? "gathered" : notApplicable ? "not applicable" : "not gathered";
       const why = bucket === "not gathered" ? (bySource ? entry.line ?? null : row ? row.detail : null) : partial ? entry.line ?? null : notApplicable ? entry.line ?? entry.reason ?? null : null;
@@ -104,7 +120,8 @@ function pool(argv) {
       else if (bucket === "not gathered" && row && String(row.ruling).startsWith("not gathered:") && isObj(rulings[id])) { const r = rulings[id]; ruling = { why: r.why, by: r.by, at: r.at }; }
       const found = gathered ? [...new Set(entry.evidence || [])].map((p) => path.resolve(cwd, p)).filter((p) => { try { return fs.statSync(p).isFile(); } catch { return false; } }) : [];
       const files = found.map((p) => describeFile(pewp, p)).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-      outSteps.push({ id, what: def.what, state, bucket, partial, why, ruling, outputs: outputsOf(def), files: files.slice(0, MAX_FILES), fileCount: files.length, ...(gathered ? jsonOf(def) : {}) });
+      const halves = halvesOfStep(id);
+      outSteps.push({ id, what: def.what, state, bucket, partial, why, ruling, outputs: outputsOf(def), files: files.slice(0, MAX_FILES), fileCount: files.length, ...(gathered ? jsonOf(def) : {}), ...(halves.length ? { halves } : {}) });
       counts.steps++;
       if (gathered) counts.gathered++;
       else if (notApplicable) counts.notApplicable++;
@@ -118,7 +135,11 @@ function pool(argv) {
     profileStations.push({ id: st.id, what: st.what, verdict: ss.verdict, steps: outSteps });
   }
   const generatedAt = new Date().toISOString();
-  const profile = { step: OWN, generatedAt, key, host: vars.host, stations: profileStations, notGathered, counts };
+  // the position: from position.json when it was given, else (an old run folder) the rule ids the run log's skips carry; the findings are the two the report states (no site, no Google business profile)
+  const given = pos.position !== null, fired = given ? rulesOf(pos.position).fired : RULE_IDS.filter((r) => run.steps.some((e) => e.state === "SKIPPED" && e.rule === r));
+  const findings = [...new Set([...fired.filter((r) => r === "site-none" || r === "profile-none").map((r) => FINDING_TEXT[r]), ...halvesDoc.findings])];
+  const position = { line: typeof run.position === "string" ? run.position : null, state: given ? "given" : "not given", fired, notes: given ? rulesOf(pos.position).notes : [] };
+  const profile = { step: OWN, generatedAt, key, host: vars.host, position, findings, stations: profileStations, notGathered, counts };
   const md = ["INTERNAL: never shown to a client", ...rows.map((r) => [r.station, r.step, r.state, r.why, r.ruled ? "ruled by " + r.ruledBy + " on " + String(r.ruledAt).slice(0, 10) : "not ruled"].join(" | "))].join("\n") + "\n";
   fs.mkdirSync(pewp + "/internal", { recursive: true });
   fs.writeFileSync(pewp + "/internal/not-gathered.json", JSON.stringify({ generatedAt, key, rows }, null, 1) + "\n");
