@@ -49,7 +49,11 @@ export function runLocal(target, { cwd = process.cwd(), site = null, today = nul
   // a part turns off only what it names: directories off keeps the site check, site-checks off (site-none) keeps the directories half
   const dl = hv.halves.directories.line, sl = hv.halves["site-checks"].line, dirNa = dl && !dl.startsWith("BLOCKED: ");
   out.nap = dl && (sl || !dirNa) ? naOf(hv.halves.directories, "directories") : runNap({ business, siteDir: sl ? null : siteDir, citations: dirNa ? null : readJson(citationsFile), sources: readJson(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "rules", "citation-sources.json")), now });
-  if (out.nap.status === "ok") { if (dirNa) out.nap.parts.citations = { status: "na", line: dl }; if (sl) out.nap.parts.site = { status: "na", line: sl }; }
+  if (out.nap.status === "ok") {
+    if (dirNa) out.nap.parts.citations = { status: "na", line: dl }; if (sl) out.nap.parts.site = { status: "na", line: sl };
+    // ok only when a half ran and read its input: a half switched off leaves the other one blocked = nothing was read
+    if ((dirNa || sl) && out.nap.parts.site.status !== "ok" && out.nap.parts.citations.status !== "ok") out.nap = { status: "blocked", blocked: (out.nap.parts.site.blocked || out.nap.parts.citations.blocked), parts: out.nap.parts };
+  }
   // reviews
   const relRows = relatedOf(loc.pewp).rows; // a teammate or the brokerage is no business to compare reviews with (lib-related.mjs)
   out.reviews = out.profile.status === "na" ? { status: "na", line: out.profile.line } : out.profile.status === "ok" && out.pack.status === "ok" ? reviewGap(out.profile.profile, out.pack.rows, relRows.map((r) => r.name).filter(Boolean)) : { status: "blocked", blocked: { source: out.profile.status !== "ok" ? "business-profile" : "local-pack captures", reason: "needs both our profile and local-pack captures", unblock: (out.profile.status !== "ok" ? out.profile.blocked : out.pack.blocked)?.unblock } };
@@ -59,7 +63,7 @@ export function runLocal(target, { cwd = process.cwd(), site = null, today = nul
   out.grid = gr.status === "ok" ? gr : { status: "blocked", blocked: gr.blocked }; out.parts.grid = gr.status === "ok" ? "ok" : "BLOCKED";
   const nr = out.profile.status === "ok" ? out.profile.blocked : []; const L = [`# Local search, ${date}`, "", `**${out.parts.profile === "ok" ? `${out.profile.findings.length} profile findings${nr.length ? `, ${nr.length} profile checks not read` : ""}` : out.parts.profile === "not applicable" ? "Business Profile not applicable" : "Business Profile not measured"}; ${out.parts.pack === "ok" ? `in the map pack for ${out.pack.summary.inPack} of ${out.pack.summary.localized} confirmed city/device searches` : "map pack not measured"}; ${out.parts.nap === "ok" && out.nap.parts.citations.status === "na" ? `${out.nap.site ? `${out.nap.site.issues.length} site name/address/phone issues` : "site name/address/phone not checked"}, directories not applicable` : out.parts.nap === "ok" ? `${out.nap.mismatches.length} listing mismatches, ${out.nap.missingDirectories.length} directories without a listing` : out.parts.nap === "not applicable" ? "directories not applicable" : "name/address/phone not checked"}.**`, ""];
   for (const k of ["profile", "pack", "nap", "reviews"]) if (out[k].status === "na") L.push(`- ${k === "nap" ? "directories" : k}: ${out[k].line}`);
-  if (out.nap.status === "ok") for (const [k, label] of [["site", "site name/address/phone"], ["citations", "directories"]]) if (out.nap.parts[k].status === "na") L.push(`- ${label}: ${out.nap.parts[k].line}`);
+  if (out.nap.parts) for (const [k, label] of [["site", "site name/address/phone"], ["citations", "directories"]]) if (out.nap.parts[k].status === "na") L.push(`- ${label}: ${out.nap.parts[k].line}`);
   for (const f of hv.findings) L.push(`- Finding: ${f}`);
   for (const k of ["profile", "pack", "nap", "reviews"]) if (out[k].status === "blocked") L.push(`- NOT MEASURED, ${k}: ${out[k].blocked.reason}. To fix: ${out[k].blocked.unblock}`);
   if (out.profile.status === "ok") for (const f of out.profile.findings) L.push(`- ${f.id} ${f.title}: ${f.detail} Fix: ${f.fix}`);
