@@ -170,6 +170,7 @@ async function stations(ctx, verb, manifest, skillDir, url) {
 const fromData = d => result(d.failed === 0, d.failed === 0 ? 'ok' : 'SEO-FAILED', d);
 
 // What text mode prints (instead of the JSON object); every line passes through redact (section 5 rule 1):
+//   POSITION: ...        (run and resume only, the first line: where the business position came from, which rules fire, or that it was not given)
 //   seo <run|status>: <url>  client <slug>  host <host>
 //   run began <time>, log <path>
 //   STATE  STEP  MODULE  DETAIL            one row per step of the manifest, in its order; a WAITING row has its brief, inputs and outputs under it
@@ -185,6 +186,7 @@ export function seoText(obj, env) {
     out.push(d.text);
   } else {
     const idw = Math.max(4, ...d.steps.map(r => r.id.length)), mw = Math.max(6, ...d.steps.map(r => r.module.length));
+    if (d.position && d.position.line) out.push(d.position.line);   // the business position (lib-position.mjs), said first in a run: given, or not given and why every part is ON
     if (d.mode === 'RESUME') out.push('mode RESUME: finishing the existing run for this client (steps already done are adopted; only missing or stale steps run)');
     if (d.mode === 'FRESH') out.push(`mode FRESH: starting over (--fresh); discarded ${d.discarded.length} step(s) done before${d.discarded.length ? `: ${d.discarded.join(', ')}` : ''}`);
     out.push(`seo ${obj.command.split(' ')[1]}: ${d.url}  client ${d.client || '(no run yet)'}  host ${d.host}`);

@@ -13,7 +13,7 @@ import http from 'node:http';
 import { pidAlive } from './harness.mjs';
 
 // The skill's files the CLI loads from the repo root, so a copy of the repo that runs the CLI must hold all of them: lib-pipeline.mjs imports lib-lanes.mjs and lib-engines.mjs, so a new import there is added to this one list (run.mjs uses it too).
-export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs'];
+export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs', 'lib-position.mjs'];
 
 export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const { validateManifest, covers, describe } = await lib('seo-manifest.mjs');
@@ -66,6 +66,61 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const has = (problems, text) => problems.some(p => p.includes(text));
 
   try {
+    // ================================================================ the business position: position.json, switches.json, run-key.json as the old fallback, the POSITION line [beta-position]
+    {
+      const NOLINE = 'POSITION: not given (site from the url; profile and reach unknown; every part ON; write it with position.mjs)';
+      const EP = JSON.parse(readFileSync(join(REPO_ROOT, ...SKILL, 'schemas', 'engine-parts.json'), 'utf8'));
+      const jf = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
+      const dat = r => (r.json && r.json.data) || {}, err = r => (r.json && r.json.error) || '';
+      const st = r => (dat(r).steps ? states(r) : {});
+      const put = (x, name, body) => { mkdirSync(x.pewp, { recursive: true }); writeFileSync(join(x.pewp, name), JSON.stringify(body, null, 1)); };
+      const PL = profile => ({ id: 'p1', kind: 'branch', city: 'Testville', state: 'TX', address: '1 Test St', profile });
+      const FULL = { site: URL_, reach: 'local', places: [PL('https://maps.example/test')] };
+      const wrap = position => ({ position, answers: [] });
+      const SN = ['site-none'], NL = ['not-local'];
+      const MA = () => M(S('snapshot', { skipWhen: SN }), S('checker', { skipWhen: SN, dependsOn: ['snapshot'] }), S('city-centres', { skipWhen: NL }), S('local-grid-plan', { skipWhen: NL, dependsOn: ['city-centres'] }),
+        S('maps-read', { dependsOn: ['local-grid-plan'], inputs: ['{pewp}/local-grid-plan.json'], unlessSkipped: { '{pewp}/local-grid-plan.json': 'local-grid-plan' } }), S('local-read', { dependsOn: ['maps-read'] }), S('ai-prompt'));
+      const SW = (part, mode, reason = 'staff decided this part') => ({ part, mode, reason, by_staff: 'staff-1', at: '2026-12-04T10:00:00Z' });
+      const ALL_RUN = { snapshot: 'RUN', checker: 'RUN', 'city-centres': 'RUN', 'local-grid-plan': 'RUN', 'maps-read': 'RUN', 'local-read': 'RUN', 'ai-prompt': 'RUN' };
+      const rowx = (r, id) => (dat(r).steps ? row(r, id) : {}), ln = r => String((dat(r).position || {}).line || ''), SJ = (x, id) => jf(join(x.pewp, 'skipped', id + '.json'));
+      let x = site(MA()), r = await run(x);
+      const lg0 = jf(join(x.pewp, 'seo-run.json')) || {}, tx0 = await go(site(MA()), ['run', URL_, '--client', 'demo']);
+      check('seo position: a url run with no position.json and no run-key says "' + NOLINE.slice(0, 40) + '..." as its first line, in the JSON, in the run log, and every step runs (nothing is guessed) [beta-position]', r.exit === 0 && JSON.stringify(st(r)) === JSON.stringify(ALL_RUN) && ln(r) === NOLINE && (dat(r).position || {}).state === 'not given' && lg0.position === NOLINE && tx0.stdout.split('\n')[0] === NOLINE, JSON.stringify([dat(r).position, tx0.stdout.split('\n')[0]]));
+      x = site(MA()); put(x, 'position.json', wrap({ ...FULL, places: [PL('none')] })); r = await run(x);
+      check('seo position: profile-none turns off no whole step (the own-listing half is the step\'s to say), the line says it was read from position.json and names the finding [beta-position]', r.exit === 0 && JSON.stringify(st(r)) === JSON.stringify(ALL_RUN) && ln(r).startsWith('POSITION: given from position.json') && ln(r).includes('profile-none') && JSON.stringify((dat(r).position || {}).findings) === JSON.stringify([{ rule: 'profile-none', text: 'has no Google business profile' }]), JSON.stringify(dat(r).position));
+      x = site(MA()); put(x, 'position.json', wrap({ ...FULL, reach: 'online' })); r = await run(x);
+      check('seo position: not-local skips the steps whose skipWhen names it, never starts them, and the step that read their output runs (unlessSkipped holds for every rule) [beta-position]', r.exit === 0 && JSON.stringify(st(r)) === JSON.stringify({ ...ALL_RUN, 'city-centres': 'SKIPPED', 'local-grid-plan': 'SKIPPED' }) && starts(x, 'city-centres') === 0 && starts(x, 'local-grid-plan') === 0 && starts(x, 'maps-read') === 1 && rowx(r, 'city-centres').rule === 'not-local' && rowx(r, 'city-centres').detail === 'SKIPPED: the business is not local (position.reach is not local) (position.json)', JSON.stringify(st(r)) + ' ' + rowx(r, 'city-centres').detail);
+      check('seo position: the skipped file of a rule names the rule, the reason and where the position came from [beta-position]', JSON.stringify(SJ(x, 'city-centres')) === JSON.stringify({ id: 'city-centres', rule: 'not-local', reason: 'the business is not local (position.reach is not local)', key: URL_, source: 'position.json' }) && !SJ(x, 'snapshot'), JSON.stringify(SJ(x, 'city-centres')));
+      x = site(MA()); put(x, 'position.json', wrap({ ...FULL, site: 'none' })); r = await run(x);
+      check('seo position: site-none from position.json skips the site steps with the old sentence and its source [beta-position]', r.exit === 0 && JSON.stringify(st(r)) === JSON.stringify({ ...ALL_RUN, snapshot: 'SKIPPED', checker: 'SKIPPED' }) && rowx(r, 'snapshot').detail === 'SKIPPED: the client has no site (position.json)' && starts(x, 'snapshot') === 0, JSON.stringify(st(r)) + ' ' + rowx(r, 'snapshot').detail);
+      x = site(MA()); put(x, 'run-key.json', { key: URL_, client: 'demo', site: 'none' }); r = await run(x);
+      const lgOld = jf(join(x.pewp, 'seo-run.json')) || {};
+      check('seo position: a folder with a run-key site none and no position.json (an old run) still fires site-none, and the first line says where it was read from [beta-position]', r.exit === 0 && st(r).snapshot === 'SKIPPED' && st(r).checker === 'SKIPPED' && ln(r).startsWith('POSITION: site: none, read from run-key.json (old run folder)') && lgOld.position === ln(r) && rowx(r, 'snapshot').detail === 'SKIPPED: the client has no site (run-key.json)', JSON.stringify([dat(r).position, rowx(r, 'snapshot').detail]));
+      x = site(MA()); put(x, 'run-key.json', { key: URL_, client: 'demo', site: 'none' }); put(x, 'position.json', wrap({ ...FULL, site: 'none' })); r = await run(x);
+      check('seo position: run-key and position.json that agree (both site none) run, and position.json is the source named [beta-position]', r.exit === 0 && st(r).snapshot === 'SKIPPED' && ln(r).startsWith('POSITION: given from position.json') && rowx(r, 'snapshot').detail === 'SKIPPED: the client has no site (position.json)', JSON.stringify(dat(r).position));
+      x = site(MA()); put(x, 'run-key.json', { key: URL_, client: 'demo', site: 'none' }); put(x, 'position.json', wrap({ ...FULL, site: 'https://other.example/' })); r = await run(x);
+      check('seo position: run-key says site none and position.json says a url: exit 2 naming both files and both values, nothing started, no run log (neither wins silently) [beta-position]', r.exit === 2 && err(r).includes('position.json') && err(r).includes('run-key.json') && err(r).includes('https://other.example/') && err(r).includes('"none"') && rec(x).length === 0 && !existsSync(join(x.pewp, 'seo-run.json')), r.all.slice(0, 400));
+      const x2 = site(MA()); put(x2, 'run-key.json', { key: 'http://another.example/', client: 'demo', site: 'none' }); put(x2, 'position.json', wrap(FULL)); const r2 = await run(x2);
+      check('seo position: a run-key of another key is not a fact about this run, so it never conflicts with position.json [beta-position]', r2.exit === 0 && JSON.stringify(st(r2)) === JSON.stringify(ALL_RUN), r2.all.slice(0, 300));
+      // the manager's switches
+      x = site(MA()); put(x, 'position.json', wrap({ ...FULL, site: 'none' })); put(x, 'switches.json', [SW('site-checks', 'on', 'the site went live last week')]); r = await run(x);
+      check('seo position: a part ON by the manager over site-none, with no url given, makes its steps BLOCKED naming the question; they never start and the other site steps are not asked for [beta-position]', r.exit === 0 && st(r).snapshot === 'BLOCKED' && st(r).checker === 'BLOCKED' && rowx(r, 'snapshot').detail.includes('needs position.site: give the live url') && starts(x, 'snapshot') === 0 && starts(x, 'checker') === 0, JSON.stringify(st(r)) + ' ' + rowx(r, 'snapshot').detail);
+      const AI = EP.find(p => p.id === 'ai').steps[0];
+      x = site(MA()); put(x, 'position.json', wrap(FULL)); put(x, 'switches.json', [SW('ai', 'off', 'the owner asked us not to ask the assistants')]); r = await run(x);
+      check('seo position: a part OFF by the manager skips the steps only that part serves, the row says OFF BY MANAGER with the reason, and the file says rule manager [beta-position]', AI === 'ai-prompt' && r.exit === 0 && st(r)['ai-prompt'] === 'SKIPPED' && rowx(r, 'ai-prompt').detail === 'SKIPPED: OFF BY MANAGER: the owner asked us not to ask the assistants' && (SJ(x, 'ai-prompt') || {}).rule === 'manager' && st(r).snapshot === 'RUN' && starts(x, 'ai-prompt') === 0, JSON.stringify(st(r)) + ' ' + rowx(r, 'ai-prompt').detail);
+      x = site(MA()); put(x, 'position.json', wrap(FULL)); put(x, 'switches.json', [{ part: 'ai', mode: 'auto', reason: 'never stored' }]); r = await run(x);
+      check('seo position: a switches.json that the engine refuses (a row with mode auto) is exit 2 naming the file, nothing started [beta-position]', r.exit === 2 && err(r).includes('switches') && err(r).includes('auto') && rec(x).length === 0, r.all.slice(0, 300));
+      // a new slug run
+      const SLUGX = site(MA()), pkr = await go(SLUGX, ['run', 'profile:demo', '--client', 'demo', '--json']), pdir = join(SLUGX.skill, 'site-checks', 'demo', '.pewp');
+      const pj = jf(join(pdir, 'position.json')), rk = jf(join(pdir, 'run-key.json'));
+      check('seo position: a new slug run with no site writes position.json {site none} through the position and writes no "site" into run-key.json [beta-position]', pkr.exit === 0 && JSON.stringify(pj) === JSON.stringify({ position: { site: 'none' }, answers: [] }) && rk && rk.key === 'profile:demo' && !('site' in rk) && String((jf(join(pdir, 'seo-run.json')) || {}).position).startsWith('POSITION: given from position.json'), JSON.stringify([pj, rk]));
+      const own = { position: { site: 'none', reach: 'online', places: [] }, answers: [{ question: 'position.reach', value: 'online' }] };
+      writeFileSync(join(pdir, 'position.json'), JSON.stringify(own)); await go(SLUGX, ['run', 'profile:demo', '--client', 'demo', '--json']);
+      check('seo position: a second slug run leaves a position.json that staff wrote as it is [beta-position]', JSON.stringify(jf(join(pdir, 'position.json'))) === JSON.stringify(own), JSON.stringify(jf(join(pdir, 'position.json'))));
+      const SLUGY = site(MA()), pdirY = join(SLUGY.skill, 'site-checks', 'demo', '.pewp'); mkdirSync(pdirY, { recursive: true }); writeFileSync(join(pdirY, 'position.json'), JSON.stringify(wrap(FULL))); writeFileSync(join(pdirY, 'run-key.json'), JSON.stringify({ key: 'profile:demo', client: 'demo' }));
+      const ky = await go(SLUGY, ['run', 'profile:demo', '--client', 'demo', '--json']);
+      check('seo position: a slug run (the key says no site) over a position.json that names a url is exit 2 naming both, nothing started [beta-position-last]', ky.exit === 2 && (ky.json && ky.json.error || '').includes('profile:demo') && (ky.json && ky.json.error || '').includes(URL_) && (ky.json && ky.json.error || '').includes('position.json') && rec(SLUGY).length === 0, ky.all.slice(0, 300));
+    }
     // ================================================================ the validator (the skill's engine: seo-manifest.mjs only re-exports it)
     const vopts = { skillDir: join(FIX, 'skill'), repoRoot: REPO_ROOT };
     const vsentences = (m, o = vopts) => { try { return validateManifest(m, o).problems.map(describe); } catch (e) { return [`threw: ${e.message}`]; } };   // a throw is a red check, not a crash
@@ -329,6 +384,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     const stopSkill = join(stopRepo, ...SKILL);
     cpSync(join(FIX, 'skill'), stopSkill, { recursive: true });
     for (const f of RULE_ENGINE_FILES) cpSync(join(REPO_ROOT, ...SKILL, 'scripts', f), join(stopSkill, 'scripts', f));   // this child is a whole CLI process: it takes the rule engine from its repository at load
+    mkdirSync(join(stopSkill, 'schemas'), { recursive: true }); cpSync(join(REPO_ROOT, ...SKILL, 'schemas', 'engine-parts.json'), join(stopSkill, 'schemas', 'engine-parts.json'));   // a run reads the engine parts (lib-position.mjs loadParts) from the same repository
     withLeadEndpoint(stopRepo);
     cpSync(join(REPO_ROOT, 'tools', 'proc-guard'), join(stopRepo, 'tools', 'proc-guard'), { recursive: true, filter: f => !/[\\/]test([\\/]|$)/.test(f) });
     const stopManifest = slow => M(S('first'), S('slow', slow ? { script: 'scripts/hang.mjs', args: ['--id', 'slow', '--pidfile', '{work}/pid'], timeoutMinutes: 5, dependsOn: ['first'] } : { dependsOn: ['first'] }));
@@ -456,7 +512,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     r = await go(s, ['run', URL_, '--client', 'demo', '--env-file', join(root, 'no-such.env'), '--json']);
     check('seo run with an --env-file that cannot be read exits 2', r.exit === 2 && r.json.error.includes('--env-file is not readable'), r.all.slice(0, 300));
     r = await go(s, ['run', URL_, '--client', 'demo']);
-    check('seo run text mode: a header line, the table and the counts', r.exit === 0 && r.stdout.startsWith('mode RESUME: ') && r.stdout.split('\n')[1].startsWith(`seo run: ${URL_}  client demo  host ${HOST}`) && r.stdout.includes('STATE    STEP MODULE DETAIL') && r.stdout.includes('counts: RUN 1,'), r.stdout.slice(0, 400));
+    check('seo run text mode: a header line, the table and the counts', r.exit === 0 && r.stdout.startsWith('POSITION: ') && r.stdout.split('\n')[1].startsWith('mode RESUME: ') && r.stdout.split('\n')[2].startsWith(`seo run: ${URL_}  client demo  host ${HOST}`) && r.stdout.includes('STATE    STEP MODULE DETAIL') && r.stdout.includes('counts: RUN 1,'), r.stdout.slice(0, 400));
 
     // ================================================================ keys: only through with-env, only to the steps that name them, never printed
     const envFile = join(root, 'fixture.env');
@@ -563,14 +619,14 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
         row(ra, 'a1').state === 'RUN' && starts(sa, 'a1') === 0 && ra.json.data.steps.find(x => x.id === 'a1') && row(ra, 'a2').state === 'RUN' && starts(sa, 'a2') === 1 && starts(sa, 'a3') === 1, JSON.stringify({ states: states(ra), a1: starts(sa, 'a1'), a3: starts(sa, 'a3') }));
       check('seo run: the mode is RESUME by default and is the first line of the text output [modes]', ra.json.data.mode === 'RESUME', JSON.stringify(ra.json.data.mode));
       const text = await go(sa, ['run', URL_, '--client', 'demo']);
-      check('seo run (text): the first line names the mode RESUME [modes]', /^mode RESUME: finishing the existing run/.test(text.stdout), text.stdout.split('\n')[0]);
+      check('seo run (text): the first line names the mode RESUME [modes]', /^POSITION: /.test(text.stdout) && /^mode RESUME: finishing the existing run/.test(text.stdout.split('\n')[1]), text.stdout.split('\n').slice(0, 2).join(' | '));
       ra = await run(sa);
       check('seo run: a second plain run re-runs nothing (adopted and done steps stay done) [modes]', starts(sa, 'a1') === 0 && starts(sa, 'a2') === 1 && starts(sa, 'a3') === 1, JSON.stringify(rec(sa).filter(x => x.event === 'start').map(x => x.id)));
       const rf = await run(sa, ['--fresh']);
       check('seo run --fresh: the mode is FRESH, it names what it discards, and every step runs again [modes]',
         rf.json.data.mode === 'FRESH' && ['a1', 'a2', 'a3'].every(id => rf.json.data.discarded.includes(id)) && starts(sa, 'a1') === 1 && starts(sa, 'a2') === 2, JSON.stringify({ mode: rf.json.data.mode, discarded: rf.json.data.discarded }));
       const tf = await go(sa, ['run', URL_, '--client', 'demo', '--fresh']);
-      check('seo run --fresh (text): the first line says FRESH and lists the discarded steps [modes]', /^mode FRESH: starting over \(--fresh\); discarded 3 step\(s\) done before: a1, a2, a3/.test(tf.stdout), tf.stdout.split('\n')[0]);
+      check('seo run --fresh (text): the first line says FRESH and lists the discarded steps [modes]', /^POSITION: /.test(tf.stdout) && /^mode FRESH: starting over \(--fresh\); discarded 3 step\(s\) done before: a1, a2, a3/.test(tf.stdout.split('\n')[1]), tf.stdout.split('\n').slice(0, 2).join(' | '));
       // a failure the log knows is not adopted away, even when a file is there
       const sb = site(M(S('b1', { script: 'scripts/fail.mjs' })));
       await run(sb);
@@ -653,7 +709,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const PK = 'profile:demo', pewpOf = x => join(x.skill, 'site-checks', 'demo', '.pewp'), prun = (x, extra = []) => go(x, ['run', PK, '--client', 'demo', '--json', ...extra]);
       const KA = id => ['--id', id, '--key', '{key}', '--out', `{pewp}/${id}.json`], jf = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
       const ls = d => { try { return readdirSync(d).join(); } catch { return ''; } }, keyArg = f => { const j = jf(f); return j ? j.args[j.args.indexOf('--key') + 1] : null; };
-      const dat = r => (r.json && r.json.data) || {}, st = r => (dat(r).steps ? states(r) : {}), err = r => (r.json && r.json.error) || '', KEY_FILE = JSON.stringify({ key: PK, client: 'demo', site: 'none' });
+      const dat = r => (r.json && r.json.data) || {}, st = r => (dat(r).steps ? states(r) : {}), err = r => (r.json && r.json.error) || '', KEY_FILE = JSON.stringify({ key: PK, client: 'demo' });   // the key only: that the client has no site is position.json's, never a "site" in run-key.json
       let k = site(M(S('k1', { args: KA('k1') }), S('k2', { dependsOn: ['k1'], inputs: ['{pewp}/k1.json'], args: [...KA('k2'), '--read', '{pewp}/k1.json'] })));
       let kr = await prun(k);
       check('seo key: seo run profile:demo --client demo runs the manifest in site-checks/demo (the only folder), hands every step the key, writes run-key.json and the log [nosite-key]', kr.exit === 0 && dat(kr).url === PK && dat(kr).host === 'demo' && st(kr).k1 === 'RUN' && st(kr).k2 === 'RUN' && ls(join(k.skill, 'site-checks')) === 'demo' && JSON.stringify(jf(join(pewpOf(k), 'run-key.json'))) === KEY_FILE && (jf(join(pewpOf(k), 'seo-run.json')) || {}).client === 'demo' && keyArg(join(pewpOf(k), 'k1.json')) === PK, kr.all.slice(0, 300));
@@ -689,11 +745,11 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const ls = d => { try { return readdirSync(d).join(); } catch { return ''; } }, last = t => String(t).trimEnd().split('\n').at(-1);
       const dat = r => (r.json && r.json.data) || {}, st = r => (dat(r).steps ? states(r) : {}), rw = (r, id) => (dat(r).steps ? row(r, id) : {});
       const fin = async (x, key = URL_) => last((await go(x, ['status', key])).stdout), put = (x, name, body) => writeFileSync(join(x.skill, 'scripts', name), body);
-      const SK = { skipWhen: 'site-none', args: ['--id', 'sk', '--mark', '{work}/canary.s', '--out', '{pewp}/sk.json'] }, WV = { '{pewp}/sk.json': 'sk' };
+      const SK = { skipWhen: ['site-none'], args: ['--id', 'sk', '--mark', '{work}/canary.s', '--out', '{pewp}/sk.json'] }, WV = { '{pewp}/sk.json': 'sk' };
       const M1 = (...more) => M(S('a'), S('sk', SK), S('dep', { dependsOn: ['a', 'sk'], inputs: ['{pewp}/sk.json'], unlessSkipped: WV }), ...more);
       let k = site(M1()), kr = await prun(k);
-      check('seo skip: on a no-site key a step with skipWhen is never started: SKIPPED with the rule\'s sentence, its canary file absent, its dependent runs, exit 0 [nosite-skip]', kr.exit === 0 && JSON.stringify(st(kr)) === JSON.stringify({ a: 'RUN', sk: 'SKIPPED', dep: 'RUN' }) && rw(kr, 'sk').detail === 'SKIPPED: the client has no site (run-key.json)' && !existsSync(canary(k)) && starts(k, 'sk') === 0 && starts(k, 'dep') === 1, kr.all.slice(0, 400));
-      check('seo skip: {pewp}/skipped/<id>.json says which step, which rule and which key, and only a skipped step has one [nosite-skip]', JSON.stringify(jf(join(pewpOf(k), 'skipped', 'sk.json'))) === JSON.stringify({ id: 'sk', rule: 'site-none', reason: 'the client has no site', key: PK }) && ls(join(pewpOf(k), 'skipped')) === 'sk.json', ls(join(pewpOf(k), 'skipped')));
+      check('seo skip: on a no-site key a step with skipWhen is never started: SKIPPED with the rule\'s sentence, its canary file absent, its dependent runs, exit 0 [nosite-skip]', kr.exit === 0 && JSON.stringify(st(kr)) === JSON.stringify({ a: 'RUN', sk: 'SKIPPED', dep: 'RUN' }) && rw(kr, 'sk').detail === 'SKIPPED: the client has no site (position.json)' && !existsSync(canary(k)) && starts(k, 'sk') === 0 && starts(k, 'dep') === 1, kr.all.slice(0, 400));
+      check('seo skip: {pewp}/skipped/<id>.json says which step, which rule and which key, and only a skipped step has one [nosite-skip]', JSON.stringify(jf(join(pewpOf(k), 'skipped', 'sk.json'))) === JSON.stringify({ id: 'sk', rule: 'site-none', reason: 'the client has no site', key: PK, source: 'position.json' }) && ls(join(pewpOf(k), 'skipped')) === 'sk.json', ls(join(pewpOf(k), 'skipped')));
       const ku = site(M1()), ur = await run(ku);
       check('seo skip: the same manifest on a url runs the step: no run-key.json, no skipped folder, none skipped by rule [nosite-skip]', ur.exit === 0 && JSON.stringify(st(ur)) === JSON.stringify({ a: 'RUN', sk: 'RUN', dep: 'RUN' }) && existsSync(join(ku.work, 'canary.s')) && !existsSync(join(ku.pewp, 'skipped')) && !existsSync(join(ku.pewp, 'run-key.json')) && (dat(ur).skippedBy || {}).rule === 0, ur.all.slice(0, 400));
       const k4 = site(M1()), r4 = await prun(k4, ['--only', 'a']), r4b = await prun(k4, ['--only', 'sk']);
@@ -712,7 +768,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       check('seo skip: a run-key.json of another key does not skip the steps of a url run (the rule holds only when its key equals the run\'s key) [nosite-skip]', r8.exit === 0 && JSON.stringify(st(r8)) === JSON.stringify({ a: 'RUN', sk: 'RUN', dep: 'RUN' }) && existsSync(join(k8.work, 'canary.s')) && !existsSync(join(k8.pewp, 'skipped')), JSON.stringify(st(r8)));
       const k9 = site(M1(S('dep2', { dependsOn: ['sk'], inputs: ['{pewp}/sk.json'] }))), r9 = await prun(k9);
       check('seo skip: an input waived by unlessSkipped lets its reader run; the same input unwaived BLOCKS the other reader, naming the file and its writer [nosite-skip]', st(r9).dep === 'RUN' && st(r9).dep2 === 'BLOCKED' && rw(r9, 'dep2').detail.includes('sk.json (written by sk)') && starts(k9, 'dep') === 1 && starts(k9, 'dep2') === 0, r9.all.slice(0, 400));
-      const k10 = site(M(S('sk', { skipWhen: 'site-none', script: 'scripts/skipped.mjs', args: ['--id', 'sk'] }), S('dep', { dependsOn: ['sk'], inputs: ['{pewp}/sk.json'], unlessSkipped: WV }))), r10 = await run(k10);
+      const k10 = site(M(S('sk', { skipWhen: ['site-none'], script: 'scripts/skipped.mjs', args: ['--id', 'sk'] }), S('dep', { dependsOn: ['sk'], inputs: ['{pewp}/sk.json'], unlessSkipped: WV }))), r10 = await run(k10);
       check('seo skip: a step SKIPPED by its own script is not skipped by rule: on a url the waiver does not apply (the reader is BLOCKED) and the split counts it by script [nosite-skip]', st(r10).sk === 'SKIPPED' && st(r10).dep === 'BLOCKED' && rw(r10, 'dep').detail.includes('sk.json (written by sk)') && starts(k10, 'dep') === 0 && JSON.stringify(dat(r10).skippedBy) === JSON.stringify({ rule: 0, script: 1 }), r10.all.slice(0, 400));
       const t11 = await go(k, ['status', PK]), L = t11.stdout.trimEnd().split('\n'), ci = L.findIndex(l => l.startsWith('counts: '));
       check('seo status: the line "SKIPPED by rule 1, SKIPPED by script 0" follows the counts line and the last line is "finished: yes" [nosite-skip]', t11.exit === 0 && ci > 0 && L[ci + 1] === 'SKIPPED by rule 1, SKIPPED by script 0' && L.at(-1) === 'finished: yes', t11.stdout.slice(-400));
