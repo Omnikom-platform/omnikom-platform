@@ -44,7 +44,7 @@
 //             the manifest check refuses an unknown name (psi and crux are keyed APIs and carry none). A wall is recovered in place by the capture step, never a stop.
 //   [partialSettles] optional true or false (default false): read by omnikom seo run and by start.mjs audit-live. A dependent of a PARTIAL step whose partialSettles is true may run (the step stays PARTIAL in the table, the log and the stage's own record).
 //   [on-demand] optional onDemand true or false (default false): such a step runs only when it is named (start.mjs --stage, omnikom seo run --only or --from); no full run starts it, lists it or counts it as open, and only another onDemand step may depend on it
-//   [skip-when] optional skipWhen ("site-none") and unlessSkipped ({input as written: id of a step with skipWhen}): read by omnikom seo run, which never starts a skipWhen step on a run whose run-key.json says site none; start.mjs ignores both
+//   [skip-when] optional skipWhen (a non-empty list of rule ids, each one of lib-position.mjs RULE_IDS: site-none, profile-none, not-local; no repeats) and unlessSkipped ({input as written: id of a step with a skipWhen}): read by omnikom seo run, which never starts a step one of whose rules fires for the business position; start.mjs ignores both. The rules live only in lib-position.mjs
 //   [lane] optional lane (AUDIT-MINUTES): a non-empty list of lanes (request | work | desktop; lib-lanes.mjs), where the step's sources are read, the first is where it starts; the 11 capture steps in CAPTURE_LANES must carry exactly their row there (a capture step with no lane is a fault: it would wait in one queue)
 //   [needs] optional needs ({state key: one value, or a list of values}; the keys and their values are STATE_KEYS): the state of the client that the step needs. needsMet(step, state) answers for a run; no run asks it yet (job J4b)
 // Run order: file order, except that a step never comes before a step it depends on (the first step in file order whose dependencies are all placed goes next).
@@ -58,6 +58,7 @@ import nodeFs from "node:fs";
 import path from "node:path";
 import { KNOWN_ENGINES } from "./lib-engines.mjs";
 import { LANES, CAPTURE_LANES } from "./lib-lanes.mjs";
+import { RULE_IDS, RULE_TEXT, rulesOf } from "./lib-position.mjs";
 
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
@@ -111,9 +112,13 @@ const exitWord = (text) => String(text).trim().toLowerCase().split(/[^a-z]/)[0];
 export const isWaiting = (s) => s.needsBrowser === "owner" || s.needsAi === true || s.needsPerson === true;
 
 // may a run start the step on this state of the client? skipWhen first, then the keys of needs in the step's order; a fact nobody gave is not a "yes"
+export const skipRules = (step) => (Array.isArray(step && step.skipWhen) ? step.skipWhen : step && step.skipWhen ? [step.skipWhen] : []);
 export function needsMet(step, state) {
   const have = isObj(state) ? state : {};
-  if (step.skipWhen === "site-none" && have.site === "none") return { met: false, reason: "the client has no site (site: none)" };
+  const fired = [...rulesOf(have.position).fired];   // the rules are lib-position.mjs's; state.site "none" alone is the old run-key form of site-none
+  if (have.site === "none" && !fired.includes("site-none")) fired.push("site-none");
+  const rule = skipRules(step).find((r) => fired.includes(r));
+  if (rule) return { met: false, reason: rule === "site-none" ? "the client has no site (site: none)" : RULE_TEXT[rule] };
   for (const [key, value] of Object.entries(isObj(step.needs) ? step.needs : {})) {
     const wanted = Array.isArray(value) ? value : [value], says = Object.hasOwn(have, key);
     if (says && wanted.includes(have[key])) continue;
@@ -271,12 +276,12 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
       if (!("station" in s)) bad("station", at, "has no station (every step names one of the declared stations)");
       else if (!stationIds.has(s.station)) bad("station", at, `station '${s.station}' is not declared`);
     }
-    if ("skipWhen" in s && s.skipWhen !== "site-none") bad("skip-when", at, `skipWhen must be "site-none" (got ${JSON.stringify(s.skipWhen)})`);
-    if ("unlessSkipped" in s) {   // an input the step does not need when the run has no site: { input as written: id of a step that skipWhen skips }
+    if ("skipWhen" in s && !(Array.isArray(s.skipWhen) && s.skipWhen.length > 0 && s.skipWhen.every((r) => RULE_IDS.includes(r)) && new Set(s.skipWhen).size === s.skipWhen.length)) bad("skip-when", at, `skipWhen must be a list of rules (${RULE_IDS.join(", ")}), each once (got ${JSON.stringify(s.skipWhen)})`);
+    if ("unlessSkipped" in s) {   // an input the step does not need when a rule skips a step: { input as written: id of a step that has a skipWhen }
       if (!isObj(s.unlessSkipped)) bad("skip-when", at, "unlessSkipped must be an object of input -> step id");
       else for (const [inp, id] of Object.entries(s.unlessSkipped)) {
         if (!(Array.isArray(s.inputs) && s.inputs.includes(inp))) bad("skip-when", at, `unlessSkipped names '${inp}', which is not one of the step's inputs`);
-        else if (!m.steps.some((x) => isObj(x) && x.id === id && x.skipWhen === "site-none")) bad("skip-when", at, `unlessSkipped names step '${id}', which has no skipWhen`);
+        else if (!m.steps.some((x) => isObj(x) && x.id === id && skipRules(x).length > 0)) bad("skip-when", at, `unlessSkipped names step '${id}', which has no skipWhen`);
       }
     }
     if ("needs" in s) {   // [needs] the state of the client the step needs: { state key: one value, or a list of values }
