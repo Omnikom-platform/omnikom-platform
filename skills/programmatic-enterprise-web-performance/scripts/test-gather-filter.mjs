@@ -37,6 +37,9 @@ process.exit(+(process.env.STUB_EXIT || 0));
 function tree() {
   const t = path.join(TMP, 'a' + (seq++));
   put(path.join(t, 'scripts', 'capture-collect.mjs'), fs.readFileSync(path.join(ROOT, 'scripts', 'capture-collect.mjs'), 'utf8'));
+  // what the adapter imports (lib-halves.mjs, lib-position.mjs) and the parts file lib-position.mjs reads beside scripts/ (a mutant root has no schemas/: the skill's file)
+  for (const f of ['lib-halves.mjs', 'lib-position.mjs']) put(path.join(t, 'scripts', f), fs.readFileSync(path.join(ROOT, 'scripts', f), 'utf8'));
+  put(path.join(t, 'schemas', 'engine-parts.json'), fs.readFileSync([ROOT, SKILL].map((d) => path.join(d, 'schemas', 'engine-parts.json')).find((f) => fs.existsSync(f)), 'utf8'));
   put(path.join(t, 'collector', 'src', 'families.mjs'), fs.readFileSync(path.join(SRC, 'families.mjs'), 'utf8'));
   copyIf(SRC, path.join(t, 'collector', 'src'), 'reading.mjs');
   placeRules(path.join(t, 'scripts'));
@@ -321,6 +324,7 @@ function audit() {
   const t = path.join(TMP, 's' + (seq++)), scripts = path.join(t, 'skill', 'scripts'), stubs = path.join(t, 'stubs'), cwd = path.join(t, 'cwd'), log = path.join(t, 'calls.log');
   fs.cpSync(path.join(SKILL, 'scripts'), scripts, { recursive: true });
   for (const f of ['start.mjs', 'lib-pipeline.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(scripts, f));
+  put(path.join(t, 'skill', 'schemas', 'engine-parts.json'), fs.readFileSync([ROOT, SKILL].map((d) => path.join(d, 'schemas', 'engine-parts.json')).find((f) => fs.existsSync(f)), 'utf8'));   // lib-position.mjs reads schemas/ beside scripts/
   const stub = "import fs from 'node:fs'; import path from 'node:path';\nfs.appendFileSync(process.env.STUB_LOG, path.basename(process.argv[1]) + '\\n'); fs.mkdirSync(path.dirname(process.argv[2]), { recursive: true }); fs.writeFileSync(process.argv[2], '{\"ok\":1}');\n";
   for (const f of ['doctor.mjs', 'capture-collect.mjs']) put(path.join(stubs, f), stub);
   fs.mkdirSync(cwd, { recursive: true });
