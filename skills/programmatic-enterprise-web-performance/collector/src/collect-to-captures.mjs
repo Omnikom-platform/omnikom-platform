@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { footerOutsideUS } from '../../scripts/research-lib.mjs';
-import { writeReading as wj } from './reading.mjs';
+import { writeReading as wj, unread } from './reading.mjs';
 
 // NATIONAL-MODE: what every capture of a national business says of its place (the client board reads these exact values).
 // A read that the exit or the page footer shows did not come from the United States is not marked national.
@@ -192,13 +192,21 @@ export function writeMapsCaptures(snapshot, pewpDir) {
   });
   let profile = null;
   if (snapshot.data.mapsProfile) {
-    const mp = snapshot.data.mapsProfile;
-    const prof = { kind: 'manual-capture', capturedAt: new Date(mp.at || Date.parse(snapshot.at)).toISOString().slice(0, 10),
-      capturedBy: 'omnikom antidetect collector (US exit)', name: mp.name || '', primaryCategory: mp.primaryCategory ?? null,
-      secondaryCategories: mp.secondaryCategories ?? [], services: mp.services ?? [], address: mp.address || '', phone: mp.phone || '',
-      website: mp.website || '', hours: mp.hours || 'present', description: mp.description || '', photosCount: mp.photosCount ?? 0,
-      postsLast90d: mp.postsLast90d ?? 0, reviews: mp.reviews || { count: 0, rating: 0, lastReviewDate: null, ownerReplyRate: 0 } };
-    profile = path.join(pewpDir, 'captures', 'local', 'profile.json'); wj(profile, prof);
+    const { at, ...mp } = snapshot.data.mapsProfile;
+    const t = (v) => v || null, n = (v) => v ?? null;   // not shown or not read = null: local-profile.mjs reads "" / [] / 0 as read and empty
+    const state = mp.state || 'read';                   // GBP-PROFILE rule (g): read | none | ambiguous | blocked
+    const prof = { ...mp, kind: 'manual-capture', capturedAt: new Date(at || Date.parse(snapshot.at)).toISOString().slice(0, 10),
+      capturedBy: 'omnikom antidetect collector (US exit)', state, name: t(mp.name), primaryCategory: t(mp.primaryCategory),
+      secondaryCategories: n(mp.secondaryCategories), services: n(mp.services), address: t(mp.address), phone: t(mp.phone),
+      website: t(mp.website), hours: n(mp.hours), description: t(mp.description), photosCount: n(mp.photosCount),
+      postsLast90d: n(mp.postsLast90d), reviews: { count: null, rating: null, lastReviewDate: null, ownerReplyRate: null, ...mp.reviews },
+      ...(state === 'read' ? {} : { value: null }), ...(state === 'blocked' || state === 'ambiguous' ? { blocked: mp.reason || state } : {}) };
+    // a person's file (the owner's export, a manual capture) is never replaced: the collector then writes beside it
+    const own = path.join(pewpDir, 'captures', 'local', 'profile.json');
+    let theirs = false; try { theirs = !/antidetect collector/.test(JSON.parse(fs.readFileSync(own, 'utf8')).capturedBy || ''); } catch { /* no file yet */ }
+    profile = theirs ? path.join(path.dirname(own), 'profile.collected.json') : own;
+    // a try that is not "read" (blocked, ambiguous, none) never replaces an earlier "read" profile: reading.mjs keeps it and records the try in it
+    wj(profile, prof, (r) => unread(r) || (r.state && r.state !== 'read' ? 'the profile read is ' + r.state : null));
   }
   return { dir: gridDir, count: written.length, files: written, profile };
 }

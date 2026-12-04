@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import crypto from "node:crypto";
+import util from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 
@@ -160,6 +161,60 @@ async function scenarios(dir) {
     const r13 = await lib.getGscToken({ env: env({ GSC_SERVICE_ACCOUNT_FILE: saFile("india") }), tokenFile: okTok });
     check("order: with both set, the service account is used, not the token file", r13.source === "service-account" && r13.token !== "FILE-TOKEN-1", JSON.stringify(r13));
 
+    // ---- 11b GOOGLE_SERVICE_ACCOUNT_JSON, the name the rest of the platform banks the same account under (raw JSON, or base64 of it) ----
+    const issOf = (i) => (reqs[i] ? dec(reqs[i].params.assertion.split(".")[1]).iss : "");
+    const viaVar = async (o) => { const n0 = reqs.length; const r = await soft(lib.getGscToken({ env: env(o), tokenFile: okTok })); return { r, iss: reqs.length > n0 ? issOf(reqs.length - 1) : "" }; };
+    const asB64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64");
+    const gRaw = await viaVar({ GOOGLE_SERVICE_ACCOUNT_JSON: JSON.stringify(sa("juliett")) });
+    check("google var raw: GOOGLE_SERVICE_ACCOUNT_JSON holding the JSON itself is the service account", gRaw.r.source === "service-account" && gRaw.iss === "juliett@proj.iam.gserviceaccount.com", JSON.stringify(gRaw));
+    const gB64 = await viaVar({ GOOGLE_SERVICE_ACCOUNT_JSON: asB64(sa("kilo")) });
+    check("google var base64: GOOGLE_SERVICE_ACCOUNT_JSON holding base64 of the JSON (as the bank tool saves it) is the service account", gB64.r.source === "service-account" && gB64.iss === "kilo@proj.iam.gserviceaccount.com", JSON.stringify(gB64));
+    const all3 = { GSC_SERVICE_ACCOUNT_FILE: saFile("lima"), GSC_SERVICE_ACCOUNT_JSON_B64: asB64(sa("mike")), GOOGLE_SERVICE_ACCOUNT_JSON: asB64(sa("november")) };
+    const o1 = await viaVar(all3), o2 = await viaVar({ ...all3, GSC_SERVICE_ACCOUNT_FILE: "" });
+    check("google var order: GSC_SERVICE_ACCOUNT_FILE first, then GSC_SERVICE_ACCOUNT_JSON_B64, then GOOGLE_SERVICE_ACCOUNT_JSON", o1.iss.startsWith("lima@") && o2.iss.startsWith("mike@"), JSON.stringify([o1, o2]));
+    const gBlank = await viaVar({ GOOGLE_SERVICE_ACCOUNT_JSON: "  " });
+    check("google var blank: an empty GOOGLE_SERVICE_ACCOUNT_JSON counts as not set (the token file is used)", gBlank.r.source === "token-file", JSON.stringify(gBlank));
+    const before11 = reqs.length;
+    const gBad = await fail(lib.getGscToken({ env: env({ GOOGLE_SERVICE_ACCOUNT_JSON: "not-a-key" }), tokenFile: okTok }));
+    check("google var broken: BLOCKED, names GOOGLE_SERVICE_ACCOUNT_JSON, no silent fallback to the token file", gBad && gBad.kind === "sa-unreadable" && /GOOGLE_SERVICE_ACCOUNT_JSON/.test(gBad.reason) && reqs.length === before11, gBad ? gBad.message : "no error thrown");
+    const none = await fail(lib.getGscToken({ env: env(), tokenFile: path.join(toks, "nothing-here.json") }));
+    check("google var named: with no way in, the text names GOOGLE_SERVICE_ACCOUNT_JSON as a way in", none && /GOOGLE_SERVICE_ACCOUNT_JSON/.test(none.message), none && none.message);
+
+    // ---- 11c no value of any of the three variables (the key, its base64, the private key text) comes out, on success or on any error ----
+    const MARK = `NOTAKEY${crypto.randomBytes(12).toString("hex")}`;
+    const good = sa("oscar"), raw = JSON.stringify(good), b64v = asB64(good);
+    const noMail = { private_key: privateKey }, badSign = sa("papa", { private_key: `-----BEGIN PRIVATE KEY-----\n${MARK}\n-----END PRIVATE KEY-----\n` });
+    const forbidden = [MARK, raw.slice(0, 60), b64v.slice(0, 40), asB64(noMail).slice(0, 40), asB64(badSign).slice(0, 40), ...privateKey.split("\n").filter((l) => l.length > 20 && !l.startsWith("-"))];
+    const seen = []; const grab = (x) => seen.push(String(x));
+    const keep = { log: console.log, error: console.error, warn: console.warn, out: process.stdout.write, err: process.stderr.write };
+    const cases = [["success raw", { GOOGLE_SERVICE_ACCOUNT_JSON: raw }, null], ["success base64", { GOOGLE_SERVICE_ACCOUNT_JSON: b64v }, null]];
+    for (const v of ["GOOGLE_SERVICE_ACCOUNT_JSON", "GSC_SERVICE_ACCOUNT_JSON_B64"]) {
+      cases.push([`${v} garbage`, { [v]: MARK }, "sa-unreadable"]);
+      cases.push([`${v} base64 of broken JSON`, { [v]: Buffer.from(`${MARK} ${privateKey}`).toString("base64") }, "sa-unreadable"]);
+      cases.push([`${v} no client_email`, { [v]: asB64(noMail) }, "sa-invalid"]);
+      cases.push([`${v} unusable private key`, { [v]: asB64(badSign) }, "sa-sign"]);
+    }
+    cases.push(["raw broken JSON", { GOOGLE_SERVICE_ACCOUNT_JSON: `{"private_key":"${MARK}" ${MARK}` }, "sa-unreadable"]);
+    cases.push(["raw no client_email", { GOOGLE_SERVICE_ACCOUNT_JSON: JSON.stringify(noMail) }, "sa-invalid"]);
+    cases.push(["a key pasted into the _FILE variable", { GSC_SERVICE_ACCOUNT_FILE: raw }, "sa-unreadable"]);
+    cases.push(["base64 pasted into the _FILE variable", { GSC_SERVICE_ACCOUNT_FILE: b64v }, "sa-unreadable"]);
+    cases.push(["refused", { GOOGLE_SERVICE_ACCOUNT_JSON: asB64(sa("quebec")) }, "sa-refused", "deny"]);
+    cases.push(["unreachable", { GOOGLE_SERVICE_ACCOUNT_JSON: asB64(sa("romeo")) }, "sa-unreachable", "hang"]);
+    const wrong = [], leaks = [];
+    try {
+      console.log = console.error = console.warn = (...x) => grab(util.format(...x));
+      process.stdout.write = process.stderr.write = (x) => { grab(x); return true; };
+      for (const [name, o, kind, m = "ok"] of cases) {
+        mode = m; const from = seen.length;
+        try { const r = await lib.getGscToken({ env: env(o), tokenFile: okTok, timeoutMs: m === "hang" ? 300 : 5000 }); grab(JSON.stringify(r)); if (kind) wrong.push(`${name}: no error`); }
+        catch (e) { grab([e.message, e.reason, e.unblock, e.stack, util.inspect(e, { depth: 5 }), JSON.stringify(e)].join("\n")); if (e.kind !== kind) wrong.push(`${name}: ${e.kind}`); }
+        const text = seen.slice(from).join("\n");
+        if (forbidden.some((f) => text.includes(f))) leaks.push(name);
+      }
+    } finally { mode = "ok"; console.log = keep.log; console.error = keep.error; console.warn = keep.warn; process.stdout.write = keep.out; process.stderr.write = keep.err; for (const s of sockets) s.destroy(); }
+    check("secrecy paths: every success and error case takes the path it was built for", !wrong.length, wrong.join("; "));
+    check("secrecy values: no key, base64 or private key text in any output of success or of any error path", !leaks.length && seen.length >= cases.length, `leaked in: ${leaks.join(", ")}`);
+
     // ---- 12 the two callers use this one function ----
     const rg = fs.readFileSync(path.join(dir, "research-gsc.mjs"), "utf8"), ms = fs.readFileSync(path.join(dir, "measure-sources.mjs"), "utf8");
     check("callers: research-gsc.mjs and measure-sources.mjs call getGscToken and carry no token-exchange code of their own", [rg, ms].every((s) => /from "\.\/lib-google-auth\.mjs"/.test(s) && /getGscToken\(/.test(s) && !/grant_type/.test(s)), "one of them has its own token code");
@@ -192,6 +247,11 @@ const MUTANTS = [
   { name: "cache disabled", file: "lib-google-auth.mjs", from: "if (hit && hit.expiresAt - REFRESH_SKEW_MS > Date.now())", to: "if (false)", expect: [/^cache: a second call within the hour/, /^scope: the scope parameter/] },
   { name: "no 60 s renewal margin", file: "lib-google-auth.mjs", from: "hit.expiresAt - REFRESH_SKEW_MS > Date.now()", to: "hit.expiresAt > Date.now()", expect: [/^cache: a token with less than 60 s left/] },
   { name: "base64 variable ignored", file: "lib-google-auth.mjs", from: "b64 = env.GSC_SERVICE_ACCOUNT_JSON_B64;", to: "b64 = undefined;", expect: [/^b64: GSC_SERVICE_ACCOUNT_JSON_B64 works/] },
+  { name: "GOOGLE_SERVICE_ACCOUNT_JSON ignored", file: "lib-google-auth.mjs", from: 'shared = String(env.GOOGLE_SERVICE_ACCOUNT_JSON || "").trim();', to: 'shared = "";', expect: [/^google var raw/, /^google var base64/] },
+  { name: "GOOGLE_SERVICE_ACCOUNT_JSON read as base64 only", file: "lib-google-auth.mjs", from: 'shared.startsWith("{") ? shared : decode(shared)', to: "decode(shared)", expect: [/^google var raw/] },
+  { name: "GOOGLE_SERVICE_ACCOUNT_JSON read as raw JSON only", file: "lib-google-auth.mjs", from: 'shared.startsWith("{") ? shared : decode(shared)', to: "shared", expect: [/^google var base64/] },
+  { name: "GOOGLE_SERVICE_ACCOUNT_JSON goes before the GSC_ variables", file: "lib-google-auth.mjs", from: 'file ? fs.readFileSync(file, "utf8") : b64 ? decode(b64) :', to: 'shared ? (shared.startsWith("{") ? shared : decode(shared)) : file ? fs.readFileSync(file, "utf8") : b64 ? decode(b64) :', expect: [/^google var order/] },
+  { name: "an unreadable value is echoed in the error", file: "lib-google-auth.mjs", from: "`${name} is set but ${why}`", to: "`${name} is set but ${why}: ${file || b64 || shared}`", expect: [/^secrecy values/] },
   { name: "token-file fallback removed", file: "lib-google-auth.mjs", from: "return viaTokenFile({ env, tokenFile, tokenUrl, timeoutMs });", to: 'throw new GoogleAuthBlocked("no-token", "gone");', expect: [/^token file: a fresh access_token/, /^token file: an expired token/] },
   { name: "request is not bounded", file: "lib-google-auth.mjs", from: "signal: ac.signal", to: "signal: undefined", expect: [/^bounded: a token endpoint that never answers/] },
   { name: "errors echo what the server said unscrubbed", file: "lib-google-auth.mjs", from: "const scrub = (s, secrets) => {", to: 'const scrub = (s, secrets) => { return String(s ?? "");', expect: [/^refusal: the error message holds neither/, /^token file: a refused refresh/] },

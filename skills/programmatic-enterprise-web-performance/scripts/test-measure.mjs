@@ -138,8 +138,8 @@ const imp = (f) => import(pathToFileURL(path.join(dir, f)).href);
 // Async on purpose: the fixture servers live in THIS process, so a blocking spawnSync would starve them and time out.
 const spawnP = (cmd, a, opts) => new Promise((res) => { const p = spawn(cmd, a, { ...opts, stdio: ["ignore", "pipe", "pipe"] }); let o = "", e = ""; p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d)); const t = setTimeout(() => p.kill(), 240000); p.on("close", (c) => { clearTimeout(t); res({ status: c, stdout: o, stderr: e }); }); });
 const cli = (script, a, env = {}, opts = {}) => spawnP(process.execPath, [path.join(dir, script), ...a], { cwd: tmp, env: { ...cleanEnv, ...env }, ...opts });
-const cleanEnv = { ...process.env, GSC_TOKEN_FILE: path.join(tmp, "no-such-token.json"), BING_WEBMASTER_KEY: "", CRUX_API_KEY: "", GEMINI_API_KEY: "" };
-for (const k of ["GSC_TOKEN_FILE", "BING_WEBMASTER_KEY", "CRUX_API_KEY", "GEMINI_API_KEY"]) process.env[k] = cleanEnv[k];
+const cleanEnv = { ...process.env, GSC_TOKEN_FILE: path.join(tmp, "no-such-token.json"), GOOGLE_SERVICE_ACCOUNT_JSON: "", BING_WEBMASTER_KEY: "", CRUX_API_KEY: "", GEMINI_API_KEY: "" };
+for (const k of ["GSC_TOKEN_FILE", "GOOGLE_SERVICE_ACCOUNT_JSON", "BING_WEBMASTER_KEY", "CRUX_API_KEY", "GEMINI_API_KEY"]) process.env[k] = cleanEnv[k];
 const allFiles = (d) => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? allFiles(path.join(d, e.name)) : [path.join(d, e.name)]) : [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

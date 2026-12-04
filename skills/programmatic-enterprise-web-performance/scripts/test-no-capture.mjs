@@ -85,7 +85,7 @@ const rep = async (clusters, comp) => {
   fs.writeFileSync(path.join(sd, "pages", "home", "raw.html.gz"), zlib.gzipSync(HTML));
   W(path.join(pewp, "targets.json"), { createdAt: AT, clusters });
   if (comp) W(path.join(pewp, "research", "competitors.json"), comp);
-  const r = await run("report-live.mjs", [SITE, "--cwd", cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "" } });
+  const r = await run("report-live.mjs", [SITE, "--cwd", cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "", GOOGLE_SERVICE_ACCOUNT_JSON: "" } });
   const f = path.join(pewp, "report.md"), md = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
   const sec = (md.split("## 3. Is each page better than what ranks now?")[1] || "").split("\n## ")[0];
   const lines = sec.split("\n").filter((l) => l.startsWith("- "));

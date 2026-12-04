@@ -92,8 +92,8 @@ async function getCached(ctx, source, url, init = {}) {
 const bodyMsg = (r) => { try { const j = r.json(); return j.error?.message || JSON.stringify(j).slice(0, 160); } catch { return String(r.text || "").slice(0, 160); } };
 
 // ---------- Google Search Console ----------
-// The token comes from lib-google-auth.mjs (one copy for this file and research-gsc.mjs): a service account (GSC_SERVICE_ACCOUNT_FILE /
-// GSC_SERVICE_ACCOUNT_JSON_B64, kept in memory only), else the token file (access_token, or refresh_token+client_id+client_secret).
+// The token comes from lib-google-auth.mjs (one copy for this file and research-gsc.mjs): a service account (GSC_SERVICE_ACCOUNT_FILE,
+// GSC_SERVICE_ACCOUNT_JSON_B64 or GOOGLE_SERVICE_ACCOUNT_JSON; the token is kept in memory only), else the token file (access_token, or refresh_token+client_id+client_secret).
 // Only the token-file path writes anything: a token refreshed from the file is saved back to that same file, as before.
 export async function gscAccessToken(ctx) {
   let g;

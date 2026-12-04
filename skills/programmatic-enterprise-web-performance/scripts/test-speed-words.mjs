@@ -85,7 +85,7 @@ const world = async ({ trust, lcp, psiLcp, urlCount }) => {
   if (psiLcp != null) W(path.join(pewp, "psi", "2026-10-25.json"), { pages: [
     { url: PAGE, strategy: "mobile", performance: 94, lcpMs: psiLcp, cls: 0.01, tbtMs: 120, fetchedAt: "2026-10-25T20:00:00Z" },
     { url: PAGE, strategy: "desktop", performance: 99, lcpMs: 900, cls: 0, tbtMs: 10, fetchedAt: "2026-10-25T20:00:00Z" }] });
-  const r = await run("report-live.mjs", [SITE, "--cwd", cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "" } });
+  const r = await run("report-live.mjs", [SITE, "--cwd", cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "", GOOGLE_SERVICE_ACCOUNT_JSON: "" } });
   const f = path.join(pewp, "report.md"), md = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
   const jf = path.join(pewp, "report.json"), json = fs.existsSync(jf) ? J(jf) : null;
   return { code: r.code, md, json, problems: json?.questions?.[0]?.problems || [], lcpFact: json?.questions?.[2]?.clusterRows?.[0]?.lcpMs ?? null, row: md.split("\n").find((l) => l.startsWith('- /faq/ for "sample faq help"')) || "" };

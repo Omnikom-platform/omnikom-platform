@@ -88,7 +88,7 @@ const report = async () => {
   W(path.join(sd, "pages", "home", "browser-mobile.json"), { url: SITE, ...pg });
   W(path.join(sd, "pages", "home", "response.json"), { headers: {} });
   W(path.join(pewp, "targets.json"), TG);
-  const r = await run("report-live.mjs", [SITE, "--cwd", cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "" } });
+  const r = await run("report-live.mjs", [SITE, "--cwd", cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "", GOOGLE_SERVICE_ACCOUNT_JSON: "" } });
   const f = path.join(pewp, "report.md"), md = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "", jf = path.join(pewp, "report.json");
   const q2 = fs.existsSync(jf) ? (J(jf).questions || []).find((q) => q.n === 2) : null;
   return { code: r.code, md, head: md.split("\n").filter((l) => l.startsWith("| Search |")), rows: md.split("\n").filter((l) => /^\| (hard money loans|bridge loans|fix and flip|private lenders)/.test(l)), miss: q2?.missing || [] };

@@ -16,7 +16,7 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 const SKILL = path.resolve(here, "..");
 const REPO = path.resolve(SKILL, "..", "..");
 const KEYS = ["id", "severity", "rules", "fixAt", "problem", "fix", "pages", "findings", "scripts"];
-const BASE_ENV = { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "" };
+const BASE_ENV = { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "", GOOGLE_SERVICE_ACCOUNT_JSON: "" };
 const rd = (p) => { try { return fs.readFileSync(p, "utf8"); } catch { return null; } };
 const rj = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
 

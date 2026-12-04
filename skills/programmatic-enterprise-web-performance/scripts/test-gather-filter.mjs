@@ -412,6 +412,7 @@ test('14 a-blocked-try-never-replaces-a-reading: the earlier reading stays, date
   const kids = (...maps) => (w) => {
     for (const e of ['collect-maps.mjs', 'collect-to-captures.mjs']) copyIf(SRC, path.join(w.t, 'collector', 'src'), e);
     put(path.join(w.t, 'collector', 'src', 'sources-extra.mjs'), 'export const mapsGrid = async () => (' + JSON.stringify({ maps }) + ');');
+    put(path.join(w.t, 'collector', 'src', 'business-profile.mjs'), 'export const captureOwnProfile = async () => null;');   // the own-profile read is test-gbp-profile.mjs
     put(path.join(w.t, 'collector', 'src', 'net.mjs'), 'export const ensureExits = async (e) => ({ live: e, dead: [] }); export const ensureBridge = async () => {}; export const stopBridge = () => {};');
     put(path.join(w.pewp, GRID), JSON.stringify(first));
   };

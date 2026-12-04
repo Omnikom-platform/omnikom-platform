@@ -40,7 +40,7 @@ const decoy = path.join(tmp, "decoy-cwd");
 fs.mkdirSync(path.join(decoy, "icm/knowledge/seo"), { recursive: true });
 fs.writeFileSync(path.join(decoy, "icm/knowledge/seo/keywords.md"), "---\ntitle: Keyword map\nupdated: 2026-10-01\nclient: Decoy Plumbing Co (decoyplumbing.test)\n---\n| ID | Keyword | City | Difficulty | Demand signal |\n|---|---|---|---|---|\n| K-01 | emergency plumber austin tx | Austin | Hard | T1 SG-01 |\n");
 process.chdir(decoy);
-const BASE_ENV = { ...process.env, PEWP_TEST_GAP_MS: "0", GSC_TOKEN_FILE: path.join(tmp, "no-such-token.json"), BING_WEBMASTER_KEY: "", GEMINI_API_KEY: "", PEWP_GEMINI_TERMS_ACK: "", REDDIT_TOKEN: "", GSC_API_BASE: "", BING_API_BASE: "", GEMINI_API_BASE: "", REDDIT_BASE: "", WIKI_API_BASE: "" };
+const BASE_ENV = { ...process.env, PEWP_TEST_GAP_MS: "0", GSC_TOKEN_FILE: path.join(tmp, "no-such-token.json"), GOOGLE_SERVICE_ACCOUNT_JSON: "", BING_WEBMASTER_KEY: "", GEMINI_API_KEY: "", PEWP_GEMINI_TERMS_ACK: "", REDDIT_TOKEN: "", GSC_API_BASE: "", BING_API_BASE: "", GEMINI_API_BASE: "", REDDIT_BASE: "", WIKI_API_BASE: "" };
 // async on purpose: the local test servers live in THIS process, so a blocking spawnSync would starve them
 const node = (script, a, env = {}) => new Promise((resolve) => {
   const p = spawn(process.execPath, [path.join(dir, script), ...a], { env: { ...BASE_ENV, ...env } });
