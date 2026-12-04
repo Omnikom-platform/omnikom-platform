@@ -191,7 +191,7 @@ async function scenarios(tree) {
 
     await step("lanes: two open browsers never share a profile folder", async () => {
       const box = path.join(tmp, "lanes");
-      for (const d of ["collector/src/engine.mjs", "collector/src/profiles.mjs", "collector/src/pool.mjs", "scripts/lib-browser-profile.mjs"]) W(path.join(box, d), fs.readFileSync(path.join(tree, d), "utf8"));
+      for (const d of ["collector/src/engine.mjs", "collector/src/profiles.mjs", "collector/src/pool.mjs", "scripts/lib-browser-profile.mjs", "scripts/lib-keep.mjs"]) W(path.join(box, d), fs.readFileSync(path.join(tree, d), "utf8"));
       W(path.join(box, "collector", "node_modules", "patchright", "package.json"), { name: "patchright", type: "module", exports: "./index.js" });
       W(path.join(box, "collector", "node_modules", "patchright", "index.js"), "export const chromium = { async launchPersistentContext(dir) { if (dir.endsWith('boom') && !globalThis.boomed) { globalThis.boomed = 1; throw new Error('boom'); } let done; return { dir, on: (e, f) => { done = f; }, async close() { done?.(); } }; } };\n");
       process.env.READER_HOME = path.join(box, "home");

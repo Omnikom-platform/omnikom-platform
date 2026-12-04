@@ -7,6 +7,7 @@
 import nodeFs from "node:fs";
 import path from "node:path";
 import { spawn as nodeSpawn } from "node:child_process";
+import { keepProcess } from "./lib-keep.mjs";
 
 // Windows FILETIME-style stamp Chrome writes: microseconds since 1601-01-01, as a string
 export const chromeTime = (ms) => String((BigInt(ms) + 11644473600000n) * 1000n);
@@ -42,8 +43,11 @@ export function keepLocalState(dir, io = {}) {
 
 /** Seed the profile, THEN spawn the browser on it: `<exe> --user-data-dir=<dir> ...args`. io.spawn and io.fs are injectable for tests.
  *  io.keepState: true keeps a good existing "Local State" untouched (keepLocalState); without it nothing differs from before. */
-export function spawnBrowser({ exe, dir, args = [], options = {} }, io = {}) {
+export function spawnBrowser({ exe, dir, args = [], options = {}, keep }, io = {}) {
   if (io.keepState) keepLocalState(dir, io);
   else seedProfile(dir, io);
-  return (io.spawn || nodeSpawn)(exe, [`--user-data-dir=${dir}`, ...args], options);
+  const full = [`--user-data-dir=${dir}`, ...args];
+  // keep: { name, why } starts the STANDING browser through `proc keep` (outside the session's job object, lib-keep.mjs) and returns { pid, already }; options are not used then.
+  if (keep) return keepProcess({ ...keep, exe, args: full }, io);
+  return (io.spawn || nodeSpawn)(exe, full, options);
 }

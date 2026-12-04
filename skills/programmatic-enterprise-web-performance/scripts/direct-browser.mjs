@@ -17,12 +17,14 @@ import nodeFs from "node:fs";
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { spawnBrowser as libSpawnBrowser } from "./lib-browser-profile.mjs";
 import { auditDir, isAuditMain } from "./work-browser.mjs";
 
+// The standing browser starts through `proc keep` (lib-keep.mjs), outside the session's job object: a detached node spawn would die with the session.
+const KEEP_EDGE = { name: "pewp-direct-edge", why: "PEWP direct browser: audit profile Edge, no proxy, debugging port on 127.0.0.1" };
 const POLITE_WAIT_MS = 20_000, PORT_WAIT_MS = 180_000;
 // NO proxy arg: traffic leaves by the laptop's own connection. (work-browser adds --proxy-server here; this one must not.)
 const BROWSER_ARGS = ["--remote-debugging-port=0", "--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run",
@@ -64,8 +66,9 @@ export async function openBrowser(io) {
   const before = await io.failedLogons();
   const startedMs = io.now();
   let child;
-  try { child = io.spawnBrowser({ exe, dir, args: [...BROWSER_ARGS], options: { detached: true, stdio: "ignore" } }, { keepState: true }); }
-  catch (e) { return blocked(io, `the audit profile was not started: ${e.message}`, "a readable Local State in the audit profile folder (it was not touched)"); }
+  try { child = io.spawnBrowser({ exe, dir, args: [...BROWSER_ARGS], keep: KEEP_EDGE }, { keepState: true }); }
+  catch (e) { return blocked(io, `the audit profile was not started: ${e.message}`, e.unblocks || "a readable Local State in the audit profile folder (it was not touched)"); }
+  if (child?.already) { const p = await directPort(io); if (p) { io.log(`direct browser: already open on port ${p}`); return 0; } return blocked(io, "proc keep pewp-direct-edge is live but its DevTools port does not answer", "proc stop pewp-direct-edge, then run open again"); }
 
   let port = null;
   while (!port && io.now() - startedMs < PORT_WAIT_MS) {
@@ -125,7 +128,7 @@ export async function run(argv, io = realIo()) {
 
 // ---------- the real outside world ---------- (no ssh/tunnel/exitTrace: this browser uses no proxy)
 const ps = (script) => spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", timeout: 30_000, windowsHide: true });
-export function realIo(env = process.env) {
+export function realIo(env = process.env, seam = {}) { // seam: { run, exists } for lib-keep.mjs; only test-browser-keeps.mjs passes it
   return {
     env, fs: nodeFs,
     now: () => Date.now(),
@@ -139,7 +142,7 @@ export function realIo(env = process.env) {
     },
     kill: async (pid, force) => { spawnSync("taskkill", force ? ["/PID", String(pid), "/T", "/F"] : ["/PID", String(pid)], { stdio: "ignore", timeout: 15_000, windowsHide: true }); },
     fetchJson: async (url) => (await fetch(url, { signal: AbortSignal.timeout(3000) })).json(),
-    spawnBrowser: (opts, flags) => { const c = libSpawnBrowser(opts, flags); c.on("error", () => {}); c.unref(); return c; },
+    spawnBrowser: (opts, flags) => libSpawnBrowser(opts, { ...flags, ...seam }),
     activePort: async (dir) => { try { const f = path.join(dir, "DevToolsActivePort"); const st = nodeFs.statSync(f); return { port: Number(nodeFs.readFileSync(f, "utf8").split("\n")[0].trim()) || null, mtimeMs: st.mtimeMs }; } catch { return null; } },
     failedLogons: async () => { const r = ps("([ADSI]\"WinNT://$env:COMPUTERNAME/$env:USERNAME,user\").BadPasswordAttempts"); const n = Number((r.stdout || "").trim()); return Number.isFinite(n) && r.stdout?.trim() !== "" ? n : "unknown"; },
     listenerAddresses: async (port) => { const r = ps(`(Get-NetTCPConnection -LocalPort ${Number(port)} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalAddress) -join ','`); return (r.stdout || "").trim().split(",").map((s) => s.trim()).filter(Boolean); },

@@ -15,8 +15,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { spawnBrowser } from "./lib-browser-profile.mjs";
+import { KeepError } from "./lib-keep.mjs";
 import { randomUUID } from "node:crypto";
 import { recoverWall } from "./lib-wall-io.mjs";
 import { isMain } from "./lib-main.mjs";
@@ -219,15 +220,18 @@ async function answers(port) { try { await fetch(`http://127.0.0.1:${port}/json/
 /** The running vantage browser's port, or null. A recorded port that does not answer counts as not running. */
 export async function runningPort(home) { const s = readState(home); return s.port && alive(s.pid) && await answers(s.port) ? s.port : null; }
 
-export async function launchBrowser({ home, proxy }) {
+// The browser starts through `proc keep` (lib-keep.mjs), outside the session's job object: a detached node spawn would die with the session. io: { run, exists } is the seam of test-browser-keeps.mjs.
+const KEEP_EDGE = { name: "pewp-vantage-edge", why: "PEWP vantage browser: US vantage Edge profile with a debugging port on 127.0.0.1" };
+export async function launchBrowser({ home, proxy }, io = {}) {
   if (!EDGE) throw new Blocked("Microsoft Edge not found", "install Edge or set EDGE_PATH");
   const prof = assertOwnProfile(profileDir(home));
   fs.mkdirSync(prof, { recursive: true });
   try { fs.rmSync(path.join(prof, "DevToolsActivePort"), { force: true }); } catch { /* none */ }
   const args = ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check",
     "--disable-sync", "--disable-extensions", "--lang=en-US", "--window-size=1280,900", ...(proxy ? [`--proxy-server=${proxy}`] : []), "about:blank"];
-  const child = spawnBrowser({ exe: EDGE, dir: prof, args, options: { detached: true, stdio: "ignore" } }); // seeds Local State first (a first start on a new profile probes the Windows account)
-  child.on("error", () => {}); child.unref();
+  let child; // seeds Local State first (a first start on a new profile probes the Windows account), then proc keep
+  try { child = spawnBrowser({ exe: EDGE, dir: prof, args, keep: KEEP_EDGE }, io); } catch (e) { if (e instanceof KeepError) throw new Blocked(e.what, e.unblocks); throw e; }
+  if (child.already) { const p = await runningPort(home); if (p) return { pid: readState(home).pid, port: p, profile: prof }; throw new Blocked("proc keep pewp-vantage-edge is live but its DevTools port does not answer", "proc stop pewp-vantage-edge, then run start again"); }
   let port = null;
   for (let i = 0; i < 100 && !port; i++) { await sleep(150); try { port = Number(fs.readFileSync(path.join(prof, "DevToolsActivePort"), "utf8").split("\n")[0].trim()) || null; } catch { /* not yet */ } }
   if (!port || !(await answers(port))) throw new Blocked("Edge did not open its DevTools port", "close other Edge windows using this profile and run start again");

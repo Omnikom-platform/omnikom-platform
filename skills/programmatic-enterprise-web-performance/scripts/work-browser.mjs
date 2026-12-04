@@ -17,10 +17,11 @@ import nodeFs from "node:fs";
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { spawnBrowser as libSpawnBrowser } from "./lib-browser-profile.mjs";
+import { keepProcess } from "./lib-keep.mjs";
 
 const TUNNEL_PORT = 1081;
 const DEFAULT_IP = "34.42.198.254";
@@ -31,6 +32,9 @@ const PROFILE_FLAG = ["--user", "data", "dir"].join("-") + "=";
 const BROWSER_ARGS = ["--remote-debugging-port=0", `--proxy-server=socks5://127.0.0.1:${TUNNEL_PORT}`, "--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run",
   "--no-default-browser-check", "--new-window", "--window-size=1300,900", "about:blank"];
 
+// Standing processes start through `proc keep` (lib-keep.mjs), outside the session's job object: a detached node spawn would die with the session.
+const KEEP_EDGE = { name: "pewp-work-edge", why: "PEWP work browser: audit profile Edge on the US tunnel, debugging port on 127.0.0.1" };
+const KEEP_SSH = { name: "pewp-work-ssh", why: "PEWP work browser: ssh SOCKS tunnel to the US vantage machine (127.0.0.1:1081)" };
 export const auditDir = (env = process.env) => env.OMNIKOM_AUDIT_BROWSER_DIR || path.win32.join(env.LOCALAPPDATA || path.win32.join(os.homedir(), "AppData", "Local"), "omnikom-audit-browser"); // a Windows folder: joined by Windows' rules on any machine (GitHub's runner joined it with a slash)
 const stateFile = (env = process.env) => path.join(env.WORK_BROWSER_HOME || path.join(os.homedir(), ".claude", "state", "omnikom-work-browser"), "state.json");
 const readState = (io) => { try { return JSON.parse(io.fs.readFileSync(stateFile(io.env), "utf8")); } catch { return null; } };
@@ -81,7 +85,8 @@ export async function openBrowser(io) {
   const ip = io.env.OMNIKOM_US_VANTAGE_IP || DEFAULT_IP;
   if (!io.keyExists()) return blocked(io, `the key ${io.keyPath()} is missing`, "put the US machine key at that path");
   if (!(await io.portOpen(TUNNEL_PORT))) {
-    await io.startSsh(["-i", io.keyPath(), "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-D", `127.0.0.1:${TUNNEL_PORT}`, "-N", `vantage@${ip}`]);
+    try { await io.startSsh(["-i", io.keyPath(), "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-D", `127.0.0.1:${TUNNEL_PORT}`, "-N", `vantage@${ip}`]); }
+    catch (e) { return blocked(io, `the tunnel was not started: ${e.message}`, e.unblocks || "proc keep working for the ssh tunnel"); } // a keep that is already live is not an error: the port wait below decides
     await waitFor(io, TUNNEL_WAIT_MS, () => io.portOpen(TUNNEL_PORT));
   }
   if (!(await io.portOpen(TUNNEL_PORT))) return blocked(io, `the tunnel did not open on port ${TUNNEL_PORT}`, "the US machine reachable by ssh with the key");
@@ -105,8 +110,9 @@ export async function openBrowser(io) {
   const before = await io.failedLogons();
   const startedMs = io.now();
   let child;
-  try { child = io.spawnBrowser({ exe, dir, args: [...BROWSER_ARGS], options: { detached: true, stdio: "ignore" } }, { keepState: true }); }
-  catch (e) { return blocked(io, `the audit profile was not started: ${e.message}`, "a readable Local State in the audit profile folder (it was not touched)"); }
+  try { child = io.spawnBrowser({ exe, dir, args: [...BROWSER_ARGS], keep: KEEP_EDGE }, { keepState: true }); }
+  catch (e) { return blocked(io, `the audit profile was not started: ${e.message}`, e.unblocks || "a readable Local State in the audit profile folder (it was not touched)"); }
+  if (child?.already) { const p = await workPort(io); if (p) { io.log(`work browser: already open on port ${p}`); return 0; } return blocked(io, "proc keep pewp-work-edge is live but its DevTools port does not answer", "proc stop pewp-work-edge, then run open again"); }
 
   // the port Edge wrote AFTER the spawn
   let port = null;
@@ -170,7 +176,8 @@ export async function run(argv, io = realIo()) {
 
 // ---------- the real outside world ----------
 const ps = (script) => spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", timeout: 30_000, windowsHide: true });
-export function realIo(env = process.env) {
+export function realIo(env = process.env, seam = {}) { // seam: { run, exists } for lib-keep.mjs; only test-browser-keeps.mjs passes it
+  const keepSeam = { exists: nodeFs.existsSync, ...seam };
   return {
     env, fs: nodeFs,
     now: () => Date.now(),
@@ -186,10 +193,10 @@ export function realIo(env = process.env) {
     },
     kill: async (pid, force) => { spawnSync("taskkill", force ? ["/PID", String(pid), "/T", "/F"] : ["/PID", String(pid)], { stdio: "ignore", timeout: 15_000, windowsHide: true }); },
     portOpen: (port) => new Promise((res) => { const s = net.connect({ host: "127.0.0.1", port }); const done = (v) => { s.destroy(); res(v); }; s.setTimeout(1500, () => done(false)); s.on("connect", () => done(true)); s.on("error", () => done(false)); }),
-    startSsh: async (args) => { const c = spawn("ssh.exe", args, { detached: true, stdio: "ignore", windowsHide: true }); c.on("error", () => {}); c.unref(); },
+    startSsh: async (args) => { const ssh = path.win32.join(env.SystemRoot || "C:\\Windows", "System32", "OpenSSH", "ssh.exe"); keepProcess({ ...KEEP_SSH, exe: keepSeam.exists(ssh) ? ssh : "ssh.exe", args }, keepSeam); },
     exitTrace: async () => { const r = spawnSync("curl.exe", ["-s", "-m", "20", "--socks5-hostname", `127.0.0.1:${TUNNEL_PORT}`, "https://www.cloudflare.com/cdn-cgi/trace"], { encoding: "utf8", timeout: 25_000, windowsHide: true }); return r.stdout || ""; },
     fetchJson: async (url) => (await fetch(url, { signal: AbortSignal.timeout(3000) })).json(),
-    spawnBrowser: (opts, flags) => { const c = libSpawnBrowser(opts, flags); c.on("error", () => {}); c.unref(); return c; },
+    spawnBrowser: (opts, flags) => libSpawnBrowser(opts, { ...flags, ...keepSeam }),
     activePort: async (dir) => { try { const f = path.join(dir, "DevToolsActivePort"); const st = nodeFs.statSync(f); return { port: Number(nodeFs.readFileSync(f, "utf8").split("\n")[0].trim()) || null, mtimeMs: st.mtimeMs }; } catch { return null; } },
     failedLogons: async () => { const r = ps("([ADSI]\"WinNT://$env:COMPUTERNAME/$env:USERNAME,user\").BadPasswordAttempts"); const n = Number((r.stdout || "").trim()); return Number.isFinite(n) && r.stdout?.trim() !== "" ? n : "unknown"; },
     listenerAddresses: async (port) => { const r = ps(`(Get-NetTCPConnection -LocalPort ${Number(port)} -State Listen -ErrorAction SilentlyContinue | Select-Object -ExpandProperty LocalAddress) -join ','`); return (r.stdout || "").trim().split(",").map((s) => s.trim()).filter(Boolean); },
