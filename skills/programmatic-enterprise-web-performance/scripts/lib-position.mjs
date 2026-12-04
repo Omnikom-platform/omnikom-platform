@@ -111,6 +111,20 @@ export function applies(part, position, switches, parts) {
   return out(true, null, null, null);
 }
 
+// The two files of a run folder (<pewp>/position.json, <pewp>/switches.json) read in ONE place: start.mjs, live-target.mjs and the profile all call this.
+// position.json is { position: {...}, answers: [...] } (what position.mjs writes) or a bare position object; a file that is not there is null / []; a file that cannot be read is a PositionError that names it.
+export function readPositionFiles(pewp) {
+  const read = (name) => {
+    const f = path.join(pewp, name);
+    if (!fs.existsSync(f)) return { f: null, j: undefined };
+    try { return { f, j: JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")) }; } catch (e) { throw new PositionError(name + " in " + pewp + " cannot be read: " + (e.code || e.message)); }
+  };
+  const p = read("position.json"), s = read("switches.json");
+  if (p.f && !isObj(p.j)) throw new PositionError("position.json in " + pewp + " is refused: it holds " + (Array.isArray(p.j) ? "a list" : "no object") + ", not a position");
+  if (s.f && !Array.isArray(s.j)) throw new PositionError("switches.json in " + pewp + " is refused: it is not a list of rows");
+  return { position: p.f ? (isObj(p.j.position) ? p.j.position : p.j) : null, switches: s.f ? s.j : [], files: { position: p.f, switches: s.f } };
+}
+
 const skipList = (step) => (Array.isArray(step.skipWhen) ? step.skipWhen : step.skipWhen ? [step.skipWhen] : []);
 
 export function plan(position, switches, manifest, parts) {

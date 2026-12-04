@@ -49,6 +49,7 @@ import { locate, load, save, init, SKILL_HOME, olderRunNote } from "./state.mjs"
 import { latestComplete } from "./live-target.mjs";
 import os from "node:os";
 import { loadManifest, validateManifest, runOrder, substitute, evidenceState, stepOutcome, stepKind, describe, globPaths, hasGlob, adoptStep } from "./lib-pipeline.mjs";
+import { plan as planPosition, loadParts, readPositionFiles, PositionError } from "./lib-position.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skill = path.resolve(here, "..");
@@ -280,6 +281,13 @@ function approvalStage(name, what, l, kind, o = {}) {
 // ---------------------------------------------------------------- audit-live: the step list is pipeline.json (lib-pipeline.mjs) and nothing else
 // A manifest step becomes a stage here; this file keeps no list of audit-live steps of its own (test-pipeline.mjs fails if it ever does).
 const PIPELINE_FILE = path.resolve(val("--pipeline") || path.join(skill, "pipeline.json"));
+// The business position (BETA-POSITION): <pewp>/position.json and switches.json, read in ONE place (lib-position.mjs readPositionFiles) and planned in ONE place (plan()).
+// audit-live plans every manifest step through it before the first one starts; the other modes do not read it, so they refuse a position that turns a step off (positionRefusal).
+const positionPlan = (manifest) => {
+  try { const f = readPositionFiles(pewp); return planPosition(f.position, f.switches, manifest, loadParts()); }
+  catch (e) { if (e instanceof PositionError) die(`position.json or switches.json in ${rel(pewp)} is refused: ${e.message}`, 2); throw e; }
+};
+const NO_POSITION_MODE = "this mode does not read the business position; use audit-live or omnikom seo run";
 const stripSlash = (p) => String(p).replace(/[\\/]+$/, "");
 // {work}: a folder for the checker's headless workers. {runDir}/work, except when {runDir} is under ~/.claude (the outside copy of the skill), where those
 // workers cannot write: then <os temp>/pewp-work/<host>.
@@ -307,14 +315,15 @@ function costOf(m) {
   if (m.heavy) bits.push("heavy (one at a time on this laptop)");
   return bits.join("; ");
 }
-function manifestStage(m) {
+function manifestStage(m, planRow = null) {
   const waits = m.script === null;
   const kind = stepKind(m);
   const ex = (x) => substitute(x, pipelineVars());
   const safe = (arr) => arr.flatMap((x) => { try { return [ex(x)]; } catch { return []; } }); // a placeholder without a value (no --client) leaves the path out; cmd() says why
   const usesWork = JSON.stringify(m).includes("{work}");
   return { name: m.id, kind, manifest: m, dependsOn: m.dependsOn, what: m.what, cost: costOf(m), external: !waits && m.hits !== "none",
-    skipIf: () => (m.module === "authority" && flag("--no-authority") ? "--no-authority" : null),
+    planRow,
+    skipIf: () => (m.module === "authority" && flag("--no-authority") ? "--no-authority" : planRow && planRow.mode === "OFF" ? planRow.reason : null),
     inputs: () => safe(m.inputs).flatMap((p) => { const g = hasGlob(p) ? globPaths(p) : [p]; return (g.length ? g : [p]).map((abs) => ({ abs })); }),
     outputs: () => safe(m.outputs).map(stripSlash),
     evidence: (since) => evid(m, since),
@@ -339,7 +348,8 @@ function pipelineSequence() {
   const scriptExists = (p) => String(p).startsWith("repo:") || fs.existsSync(path.join(stageDir, path.basename(p)));
   const problems = lm.ok ? validateManifest(lm.manifest, { scriptExists }).problems : lm.problems;
   if (problems.length) die(`${rel(PIPELINE_FILE)} is not valid; nothing ran:\n - ${problems.map(describe).join("\n - ")}`, 2);
-  return runOrder(lm.manifest).steps.map(manifestStage);
+  const rows = new Map(positionPlan(lm.manifest).steps.map((r) => [r.id, r]));
+  return runOrder(lm.manifest).steps.map((m) => manifestStage(m, rows.get(m.id) || null));
 }
 const safeList = (arr, vars) => arr.map((x) => { try { return substitute(x, vars); } catch { return x; } }).join(", ");
 // ---------------------------------------------------------------- ADOPT (work order 41): a run resumes from where it is, never from scratch (the owner's standing rule)
@@ -398,6 +408,7 @@ async function runManifestLoop() {
   for (const s of queue) {
     const skip = s.skipIf?.();
     if (skip) { console.log(`${s.name}: skipped (${skip})`); res.set(s.name, "skipped"); continue; }
+    if (s.planRow?.mode === "BLOCKED") { persist((x) => { x.stages[s.name] = { blocked: String(s.planRow.reason).slice(0, 300), at: new Date().toISOString() }; }); console.log(`${s.name}: BLOCKED: ${s.planRow.reason}`); blockedNotes.push(`${s.name}: ${s.planRow.reason}`); res.set(s.name, "blocked"); continue; }   // the manager turned its part ON over a rule whose fact is missing: nothing runs on a guess
     const unmet = forced ? [] : s.dependsOn.filter((d) => !settles(d));
     if (unmet.length) { res.set(s.name, "held"); heldBy.set(s.name, unmet); continue; }
     const isFresh = freshAll || freshIds.has(s.name);
@@ -786,6 +797,10 @@ function writeRunFiles(code) {
 const finish = (code) => { writeRunFiles(code); process.exit(code); };
 
 // ---------------------------------------------------------------- main
+if (mode !== "audit-live") {   // the other modes never ask plan(): a position that turns a step off would be run as if nothing were off
+  const lm0 = loadManifest(PIPELINE_FILE);
+  if (lm0.ok) { const off = positionPlan(lm0.manifest).steps.filter((x) => x.mode !== "ON"); if (off.length) die(`${mode}: ${NO_POSITION_MODE} (${rel(pewp)} turns off or blocks ${off.length} step(s): ${off.map((x) => x.id).join(", ")}). Nothing was run.`, 2); }
+}
 const ALL = sequence();
 const SEQ = ALL.filter((s) => !s.manifest?.onDemand || s.name === val("--stage")); // an onDemand step is part of a run only when --stage names it
 const byName = new Map(SEQ.map((s) => [s.name, s]));
@@ -829,7 +844,7 @@ let lastStep = 0;
 SEQ.forEach((s, i) => {
   const r = rows[i]; const skip = s.skipIf?.();
   if (s.step && s.step !== lastStep) { lastStep = s.step; planLines.push(`  == step ${s.step} of 14: ${OVERHAUL_STEPS[s.step]}`); }
-  planLines.push(`  ${String(i + 1).padStart(2)}. ${s.name.padEnd(18)} ${(skip ? "skipped" : r.status).padEnd(8)} ${("[" + s.kind + "]").padEnd(10)} ${s.what}${r.note ? `  (${r.note})` : ""}${skip ? `  (skipped: ${skip})` : ""}`);
+  planLines.push(`  ${String(i + 1).padStart(2)}. ${s.name.padEnd(18)} ${(skip ? "skipped" : s.planRow?.mode === "BLOCKED" ? "BLOCKED" : r.status).padEnd(8)} ${("[" + s.kind + "]").padEnd(10)} ${s.what}${r.note ? `  (${r.note})` : ""}${skip ? `  (skipped: ${skip})` : ""}${s.planRow?.mode === "BLOCKED" ? `  (BLOCKED: ${s.planRow.reason})` : ""}`);
   if (r.status !== "done" && !skip) planLines.push(`        cost: ${s.cost}`);
 });
 if (remembered.length) planLines.push(`  options remembered from the earlier start of this run (state.json start.options; --forget-options clears them): ${remembered.join(" | ")}`);

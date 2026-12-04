@@ -2,7 +2,7 @@
 // Returns the snapshot folder to check for a live URL: the newest COMPLETE snapshot under
 // <cwd>/site-checks/<host>/snapshots/<date>/ if it is younger than --max-age-days (default 7: client sites rate-limit,
 // so a re-run reuses instead of re-crawling), else takes a new one with snapshot-site.mjs (options after --).
-// --fresh always takes a new one. Prints one line: REUSE <dir> | NEW <dir> | FAILED <dir> <why>. Exit 0 / 0 / 1.
+// --fresh always takes a new one. Prints one line: REUSE <dir> | NEW <dir> | FAILED <dir> <why>. Exit 0 / 0 / 1; 2 = usage, or REFUSED: <pewp>/position.json says the business has no site (nothing is fetched).
 // Every successful run (a reuse too) writes <cwd>/site-checks/<host>/snapshots/latest.json = { dir, finishedAt, reused, at }: the snapshot this run handed on.
 // A reuse writes nothing else, and pipeline.json's evidence for the snapshot step has to be a file written by THIS run.
 import fs from "node:fs";
@@ -12,6 +12,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { locate } from "./state.mjs";
+import { readPositionFiles, rulesOf, RULE_TEXT, PositionError } from "./lib-position.mjs";
 
 export function latestComplete(snapshotsDir) {
   if (!fs.existsSync(snapshotsDir)) return null;
@@ -33,6 +34,9 @@ if (isMain(import.meta.url)) {
   const url = a[0];
   if (!url || !/^https?:\/\//i.test(url)) { console.error("usage: node live-target.mjs <url> [--fresh] [--max-age-days 7] [--cwd DIR] [-- <snapshot-site options>]"); process.exit(2); }
   const loc = locate(url, { cwd: opt("--cwd", process.cwd()) });
+  // the one script that fetches the site (also a child of run-lanes.mjs, which does not ask plan()): a business with no site is refused here, before any request
+  try { const f = readPositionFiles(loc.pewp); if (f.position && rulesOf(f.position).fired.includes("site-none")) { console.error(`REFUSED: ${RULE_TEXT["site-none"]}: this script fetches the site, so nothing was taken (${f.files.position})`); process.exit(2); } }
+  catch (e) { if (!(e instanceof PositionError)) throw e; console.error(`REFUSED: ${e.message}`); process.exit(2); }
   // "--max-age-days abc" was NaN: no snapshot was ever young enough, so every run re-crawled the live site. A usage error now.
   let maxAge;
   try { maxAge = numArg("--max-age-days", opt("--max-age-days"), { present: a.includes("--max-age-days"), def: 7, min: 0 }) * 86400000; }
