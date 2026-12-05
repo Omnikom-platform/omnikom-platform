@@ -92,6 +92,10 @@ async function scenarios(dir) {
   const sc1 = build(files(), { business: { ...business, ownerDecision: { "search-console": "the owner decides (example.com)" } } }), sc2 = build(files());
   check("FP13: Search Console is OWNER DECISION when the run's own business data names it, and MISSING 'step not run' for another client", cell(sc1, "alpha loan", "search-console").status === "OWNER DECISION" && cell(sc2, "alpha loan", "search-console").status === "MISSING" && sc1.byDept["OWNER DECISION"].gaps > 0, JSON.stringify([cell(sc1, "alpha loan", "search-console"), cell(sc2, "alpha loan", "search-console")]));
 
+  const { assemble } = await import(pathToFileURL(path.join(scriptsDir, "intake.mjs")).href);
+  const od = { "search-console": "the owner decides (example.com)" };
+  check("FP24: intake's rewrite of business.json keeps the operator's ownerDecision (FP13 reads it from there)", JSON.stringify(assemble({ ownerDecision: od }).business.ownerDecision) === JSON.stringify(od) && assemble({}).business.ownerDecision === undefined, JSON.stringify(assemble({ ownerDecision: od }).business.ownerDecision));
+
   const c2 = JSON.parse(JSON.stringify(contract)); c2.items.find((i) => i.id === "google-top10").owner = "PLATFORM";
   const d2 = lib.buildPhraseMap({ files: {}, contract: c2, business, client: { host: "x.example", national: false }, now: NOW, intentOf: () => "learn" });
   check("FP14: the department of a gap comes from the contract file, never from code: changing one owner there moves the gap", d2.gaps.find((g) => g.item === "google-top10").owner === "PLATFORM" && d2.byDept.PLATFORM.gaps === n.byDept.PLATFORM.gaps + 1 && d2.byDept.OMNIFRAME.gaps === n.byDept.OMNIFRAME.gaps - (contract.items.find((i) => i.id === "google-top10").owner === "OMNIFRAME" ? 1 : 0), JSON.stringify([d2.byDept, n.byDept]));
