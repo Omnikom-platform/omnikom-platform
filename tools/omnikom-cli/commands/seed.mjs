@@ -208,12 +208,25 @@ begin
 end $seed$;`;
 }
 
+// STAFF-PAIR: the staff login gets a staff row by the real path (migration 59): a verified totp factor, an auth.sessions row of that factor
+// (the id util.ts sessionOf() puts in the minted JWT) and staff.factor_id = that factor. A login that already has a verified totp factor
+// (staging, after `mfa enroll-staff`) keeps it and the row points at it; nothing makes a staff row without a factor count as staff.
+const staffFactorOf = sub => '58c0f000' + sub.slice(8);
+export function staffPairSql() {
+  const sub = uuidLit(P.staff.sub), fac = uuidLit(staffFactorOf(P.staff.sub)), ses = uuidLit('58c00000' + P.staff.sub.slice(8));
+  return `insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at)
+  select ${fac}, ${sub}, 'totp', 'verified', now(), now() where not exists (select 1 from auth.mfa_factors f where f.user_id = ${sub} and f.factor_type = 'totp' and f.status = 'verified') on conflict (id) do nothing;
+insert into auth.sessions (id, user_id, factor_id, aal, created_at, updated_at) values (${ses}, ${sub}, ${fac}, 'aal2', now(), now()) on conflict (id) do nothing;
+insert into public.staff (user_id, factor_id) select ${sub}, (select f.id from auth.mfa_factors f where f.user_id = ${sub} and f.factor_type = 'totp' and f.status = 'verified' order by f.id limit 1)
+  on conflict (user_id) do update set factor_id = excluded.factor_id where public.staff.factor_id is null;`;
+}
+
 // site: the result of loadTestSite() (the command passes it); without it the earlier content is seeded
 export function seedTestSql({ alertTo = null, site = null } = {}) {
   return `begin;
 set client_min_messages = warning;
 ${loginsSql()}
-insert into staff values (${uuidLit(P.staff.sub)}) on conflict do nothing;
+${staffPairSql()}
 insert into workspaces (id, slug, name, industry) values
   (${uuidLit(WS_A)}, 'test-demo-a', 'Demo A', 'real-estate-agent'), (${uuidLit(WS_B)}, 'test-demo-b', 'Demo B', 'real-estate-agent') on conflict (id) do nothing;
 insert into sites (id, workspace_id, deploy_target, preview_host) values

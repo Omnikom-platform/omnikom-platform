@@ -22,6 +22,7 @@ import { contentGroup } from './commands/content.mjs';
 import { publish, jobGroup } from './commands/publish.mjs';
 import { verify } from './commands/verify.mjs';
 import { mfaGroup } from './commands/mfa.mjs';
+import { staffGroup } from './commands/staff.mjs';
 import { audit, gate, AuditCrash, textOutput } from './commands/audit.mjs';
 import { toolsGroup } from './commands/tools.mjs';
 import { ci, ciText } from './commands/ci.mjs';
@@ -41,14 +42,14 @@ import { ciWatchGroup, ciWatchText } from './commands/ci-watch.mjs';
 import { loadRegistry, findRow, runWrapped, helpText } from './lib/wrap.mjs';
 
 // both tables are looked up by a word the user typed, so they inherit nothing: constructor, toString or __proto__ is an unknown command, not a hit
-const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, helper: helperGroup, truth };
+const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, staff: staffGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, helper: helperGroup, truth };
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 // the commands that print text lines by default (with --json: the result object), and the ones that talk to no target
 const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates']);   // these print their script's output
 const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText };
 const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch']);
 export const USAGE = [
-  'status | apply [--dry-run] | test walls | verify --only lead|walls|people | mfa enroll-staff',
+  'status | apply [--dry-run] | test walls | verify --only lead|walls|people | mfa enroll-staff | staff add <email> --pair <code>   (the head writes a staff row\'s factor: the login\'s one verified totp factor, the code is the first 8 hex of sha256 of its factor id; refuses, writing nothing, on no login, no or two factors, a wrong code, or a row that already has a factor)',
   'seed test [--alert-to <email>] [--clean] | seed workspace --slug --name --industry --deploy-target --preview-host (--contract <file> | --plan <dir> --entities <file>)',
   'key mint --site <slug> | key list [--site <slug>] | key revoke --id <uuid>',
   'contract validate --file <f> | contract place --file <f> --rows <f>',

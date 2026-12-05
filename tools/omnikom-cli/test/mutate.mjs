@@ -1157,6 +1157,10 @@ const MUTANTS = [
   ["seo run: the would-run line counts a kept step as run", "lib/seo-run.mjs", "isHeld: s => !!(s.waiting ? doneBefore(s) : (doneBefore(s) || adoptable(s)))", "isHeld: s => !!(s.waiting ? doneBefore(s) : adoptable(s))", 'unit'],
   ["sink: a refusal answered, not thrown", "lib/run-sink.mjs", "if (!r.ok) throw new Error(safe(r.message));", "if (!r.ok) return { ok: false, message: safe(r.message) };", 'unit'],
   ["seo run: the writer built without OMNIKOM_RUN_ID", "commands/seo.mjs", "if (!id) return undefined;", "if (false) return undefined;", 'unit'],
+  // ---- staff add --pair (STAFF-PAIR)
+  ['staff add: the pair is not compared', 'commands/staff.mjs', "if (String(code).toLowerCase() !== pairCode(factors[0])) return refuse('PAIR-MISMATCH', 'the pairing code does not match the login\\'s factor');", '', 'unit'],
+  ['staff add: the factor id is not written', 'commands/staff.mjs', 'on conflict (user_id) do update set factor_id = excluded.factor_id where', 'on conflict (user_id) do update set factor_id = public.staff.factor_id where', 'unit'],
+  ['staff add: a set factor is overwritten', 'commands/staff.mjs', ' where public.staff.factor_id is null returning user_id;', ' returning user_id;', 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
