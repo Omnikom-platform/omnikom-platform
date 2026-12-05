@@ -13,9 +13,9 @@
 
 .state { margin: 0; font-weight: 600; }
 .muted { color: var(--ink-muted); }
-.wait { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); margin-bottom: var(--s-2); }
+.wait { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
 .wait p { margin: 0; }
-.approve { display: flex; flex-direction: column; align-items: stretch; gap: var(--s-3); }
+.approve { align-self: stretch; display: flex; flex-direction: column; align-items: stretch; gap: var(--s-3); }
 .approve > button { align-self: flex-start; }
 .approve p { margin: 0; }
 

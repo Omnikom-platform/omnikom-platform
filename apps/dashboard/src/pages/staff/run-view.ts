@@ -60,7 +60,17 @@ const LABEL: Record<string, string> = {
 export const stepLabel = (id: string): string => LABEL[id] ?? (id.replace(/[-_]+/g, ' ').trim().replace(/^./, c => c.toUpperCase()) || id);
 /** the reasons the worker writes, as a person's words (ONE map); any other reason shows as written */
 const REASON: [RegExp, string][] = [[/^no heartbeat/i, t('DP-1.7-14', 'The run stopped answering')]];
-export const reasonText = (r: string): string => REASON.find(([re]) => re.test(r.trim()))?.[1] ?? r;
+/** the files the run names, as a person's words (ONE map); a file not in it shows as the words of its own name, never as a path */
+const FILE: Record<string, string> = {
+  'business.json': t('DP-1.7-17', 'business details'), 'sitemap.json': t('DP-1.7-17', 'page list'), 'summary.md': t('DP-1.7-17', 'page plan summary'),
+  'findings.json': t('DP-1.7-17', 'findings'), 'seeds.json': t('DP-1.7-17', 'search seeds'), 'competitors-proposed.json': t('DP-1.7-17', 'proposed competitors'), 'research-cost.json': t('DP-1.7-17', 'research cost'),
+};
+const FILE_TOKEN = /[\w-]+(?:\/[\w.-]+)*\.(?:json|md|pdf|html|txt)\b/g;
+const isFile = (n: string): boolean => /\.(json|md|pdf|html|txt)$/i.test(n.trim());
+export const fileWords = (n: string): string => { const b = n.split('/').pop() ?? n; return FILE[b] ?? b.replace(/\.[a-z]+$/i, '').replace(/[-_]+/g, ' '); };
+/** a text with every path or file name in it put into words */
+export const plainFiles = (s: string): string => s.replace(FILE_TOKEN, fileWords);
+export const reasonText = (r: string): string => plainFiles(REASON.find(([re]) => re.test(r.trim()))?.[1] ?? r);
 
 /** a failed run after a step ran: where it stopped. Null when it did not fail or no step ran (then the start error speaks). */
 export function failedLine(run: RunRow | null, steps: StepRow[]): string | null {
@@ -111,7 +121,7 @@ export function controls(run: RunRow | null): RunControls {
   const active = isActive(run?.state);
   return {
     runDisabled: active,
-    runReason: active && run ? t('DP-1.7-14', 'A run is already going: ') + runWord(run.state).toLowerCase() : null,
+    runReason: active ? t('DP-1.7-14', 'A run is already going') : null,
     resume: run?.state === 'waiting_person',
     waitingClaude: run?.state === 'waiting_claude',
   };
@@ -135,12 +145,20 @@ export function bodyLines(b: unknown): string[] {
   if (Array.isArray(o.pages)) return o.pages.map(name);
   return Object.entries(o).flatMap(([k, v]) => v != null && typeof v !== 'object' ? [stepLabel(k) + ': ' + String(v)] : Array.isArray(v) && v.every(x => typeof x !== 'object') ? [stepLabel(k) + ': ' + v.join(', ')] : []);
 }
-export const docName = (d: DocRow): string => d.kind.startsWith(DOC_KINDS.approvalPrefix) || !d.name ? stepLabel(d.kind) : stepLabel(d.kind) + ': ' + d.name;
+export function docName(d: DocRow): string {
+  if (d.kind.startsWith(DOC_KINDS.approvalPrefix) || !d.name) return stepLabel(d.kind);
+  if (!isFile(d.name) && !d.name.includes('/')) return stepLabel(d.kind) + ': ' + d.name;
+  const from = d.step ?? (d.name.includes('/') ? d.name.split('/')[0]! : null);
+  if (d.kind === 'evidence') return from ? t('DP-1.7-17', 'Evidence from') + ' ' + stepLabel(from) : stepLabel(d.kind);
+  const w = fileWords(d.name);
+  return w.replace(/^./, c => c.toUpperCase());
+}
 
 /** what a waiting run needs: the waiting step's own detail as written, else the run's waiting_for */
 export function needOf(run: RunRow | null, steps: StepRow[]): string | null {
   if (run?.state !== 'waiting_person') return null;
-  return steps.find(s => s.state === 'waiting_person' && s.detail)?.detail ?? run.waiting_for ?? null;
+  const n = steps.find(s => s.state === 'waiting_person' && s.detail)?.detail ?? run.waiting_for ?? null;
+  return n == null ? null : plainFiles(n);
 }
 
 export interface Approval { kind: string; doc: DocRow | null }
