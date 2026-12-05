@@ -5,7 +5,7 @@ import { asCaller } from '../_shared/db.ts';
 import { assert, call, eq, fake, mint, SUB, securityEvents, t, withSql } from './util.ts';
 
 const door = (who: Parameters<typeof call>[3], body: Record<string, unknown>) => call(handle, 'staff-beta', body, who);
-const STAFF = { sub: SUB.staff, aal: 'aal2', role: 'authenticated', email: 'staff@test' };
+const STAFF: { sub: string; aal: string; role: string; email: string } = { sub: SUB.staff, aal: 'aal2', role: 'authenticated', email: 'staff@test' };
 const closeWindows = () => withSql(sql => sql`delete from public.staff_access where user_id = ${SUB.staff}::uuid`);
 const openWindow = () => withSql(sql => sql`select service.staff_open(${STAFF}::jsonb, 'TEST door: run actions on the real schema', 5)`);
 const count = (q: string, ...v: unknown[]) => withSql(async sql => (await sql.unsafe(q, v))[0].n as number);
@@ -69,7 +69,7 @@ t('[RUNDB] doc_link: staff with a window on a real document = 200 { url, seconds
     const s = await signedAudit();
     eq(s.length, 1, 'one signing in the audit bucket'); eq(s[0].path, f.path, 'that file'); eq(s[0].expiresIn, 300, '300 s');
     eq(await count(`select count(*)::int as n from public.audit_log where action = 'doc-link' and target = $1 and detail ->> 'seconds' = '300' and workspace_id = $2`, f.doc, f.ws), 1, 'one doc-link audit row');
-    assert((await withSql(sql => sql`select detail ->> 'path' as p from public.audit_log where action = 'doc-link' and target = ${f.doc}`))[0].p === f.path, 'the audit row holds the path');
+    assert(((await withSql(sql => sql`select detail ->> 'path' as p from public.audit_log where action = 'doc-link' and target = ${f.doc}`)) as { p: string }[])[0].p === f.path, 'the audit row holds the path');
   } finally { await cleanup(slug); await closeWindows(); }
 });
 
