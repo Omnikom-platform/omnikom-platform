@@ -6,6 +6,8 @@ import path from "node:path";
 import crypto from "node:crypto";
 
 export const LIMITS = { body: 200000, docs: 200, name: 300 };
+// the two steps whose files the board reads by kind (the run screen's PDF link and plan view): their documents carry the step id as the kind, every other document is "evidence"; a test reads both ids from pipeline.json
+export const KIND_STEPS = ["client-copy-pdf", "page-plan"];
 const RULE_ID = { manager: "off-manager" };
 const OUTBOX = "db-outbox.jsonl";
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
@@ -79,11 +81,11 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   const enqueue = (fn) => (queue = queue.then(fn, fn));
 
   // one file as one document: a JSON body up to the limit, else one upload first; null = left out
-  async function docOf(name, abs) {
+  async function docOf(name, abs, kind = "evidence") {
     const bytes = fs.readFileSync(abs);
-    if (bytes.length <= LIMITS.body) { try { return { kind: "evidence", name, body: JSON.parse(bytes.toString("utf8")) }; } catch { /* not JSON: upload */ } }
+    if (bytes.length <= LIMITS.body) { try { return { kind, name, body: JSON.parse(bytes.toString("utf8")) }; } catch { /* not JSON: upload */ } }
     const up = await sink.upload(name, bytes);
-    return { kind: "evidence", name, storage_path: up.storage_path, sha256: up.sha256 };
+    return { kind, name, storage_path: up.storage_path, sha256: up.sha256 };
   }
   async function documents(stepId, entry) {
     const seen = new Map();
@@ -102,7 +104,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
     if (long.length) notes.push("left out: " + long.length + " (name over 300)");
     if (all.length > LIMITS.docs) { notes.push("evidence: " + LIMITS.docs + " of " + total); all = all.slice(0, LIMITS.docs); }
     const docs = []; let failedUp = 0;
-    for (const f of all) { try { docs.push(await docOf(f.name, f.abs)); } catch (e) { failedUp++; say("DB: upload of " + f.name + " failed: " + e.message); } }
+    for (const f of all) { try { docs.push(await docOf(f.name, f.abs, KIND_STEPS.includes(stepId) ? stepId : "evidence")); } catch (e) { failedUp++; say("DB: upload of " + f.name + " failed: " + e.message); } }
     if (failedUp) notes.push("left out: " + failedUp + " (upload failed)");
     return { docs, notes };
   }
