@@ -111,6 +111,10 @@ verify_jwt = true            # dashboard user
 [functions.site-audit]
 verify_jwt = true            # dashboard user
 
+# Job 6a-1 (2026-12-05): the staff tool's door to the beta functions. Dashboard function, staff at the second factor inside an open window (checked in the database).
+[functions.staff-beta]
+verify_jwt = true            # dashboard user
+
 # supabase/functions/test holds the Deno tests, not a function. A bare `supabase functions deploy` deploys every folder of supabase/functions
 # unless it is disabled here, so the test folder is switched off (deploys are by name through tools/deploy-functions.mjs anyway).
 [functions.test]

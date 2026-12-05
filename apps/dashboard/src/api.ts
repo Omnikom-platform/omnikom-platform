@@ -229,3 +229,9 @@ export async function removeMember(workspace: string, user: string): Promise<voi
 export async function saveAlerts(workspace: string, site: string, to: string[], assignee: boolean): Promise<void> {
   await call('settings-save', { workspace, alerts: { site, to, assignee } });
 }
+
+/** staff-beta: the staff tool's one door to the beta functions (add_client, client_board, staff_open, ...). The answer is the function's JSON, or null for a 204.
+ *  A login that is not staff, is not at the second factor or has no open window gets 404 S-NOT-FOUND, which is a CallFailed like any other. */
+export async function staffBeta(action: string, args: Record<string, unknown> = {}): Promise<Record<string, unknown> | null> {
+  return (await call('staff-beta', { ...args, action })) as Record<string, unknown> | null;
+}

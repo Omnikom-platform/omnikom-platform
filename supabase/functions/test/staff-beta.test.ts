@@ -1,0 +1,109 @@
+// staff-beta: the staff tool's one door to the 10 beta functions (migrations 43, 56, 57). The walls are in the database (tenancy.test.sql T56/T57); these tests prove the function
+// passes the verified claims on, calls the right function with the right arguments, answers the documented shapes and refuses what it must: a login that is not staff, staff at aal1 and
+// staff without an open window all get 404 S-NOT-FOUND (staff_open and staff_close need staff at aal2 only), an action that is not in the table is 400, and nothing is written by a refused call. TEST rows only.
+import { handle } from '../staff-beta/index.ts';
+import { call, eq, mint, SUB, t, withSql } from './util.ts';
+
+const ACTIONS = ['add_client', 'client_board', 'remove_test_client', 'staff_open', 'staff_close', 'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run'];
+const NOBODY_ROW = '99999999-9999-4999-8999-999999999999';
+const door = (who: Parameters<typeof call>[3], body: Record<string, unknown>) => call(handle, 'staff-beta', body, who);
+const aal1 = async () => ({ token: await mint('staff', { aal: 'aal1' }) });
+/** valid arguments for each action, so a refusal is the wall's and never a bad body */
+const ARGS: Record<string, Record<string, unknown>> = {
+  add_client: { name: 'TEST door refused', industry: 'plumbing', slug: 'te' + 'st-door-refused' },
+  client_board: {}, remove_test_client: { workspace: NOBODY_ROW }, staff_open: { reason: 'TEST door: a window that must not open', minutes: 5 }, staff_close: {},
+  set_answer: { workspace: NOBODY_ROW, question: 'position.site', value: 'none', source: 'told' }, confirm_answer: { answer: NOBODY_ROW },
+  set_part: { workspace: NOBODY_ROW, part: 'speed', mode: 'off', reason: 'TEST door' }, apply_plan: { workspace: NOBODY_ROW, parts: [] }, queue_run: { workspace: NOBODY_ROW },
+};
+const closeWindows = () => withSql(sql => sql`delete from public.staff_access where user_id = ${SUB.staff}::uuid`);
+/** a window for the staff login as the database makes one (service.staff_open, the staff's own claims) */
+const openWindow = () => withSql(sql => sql`select service.staff_open(${{ sub: SUB.staff, aal: 'aal2', role: 'authenticated', email: 'staff@test' }}::jsonb, 'TEST door: functions tests', 5)`);
+const clients = (slug: string) => withSql(async sql => (await sql`select count(*)::int as n from public.workspaces where slug = ${slug}`)[0].n as number);
+
+t('staff-beta: staff at aal2 with an open window: client_board lists the TEST client that add_client made; remove_test_client removes it', async () => {
+  await closeWindows(); await openWindow();
+  const slug = 'te' + 'st-door-one';
+  try {
+    const made = await door('staff', { action: 'add_client', name: 'TEST door one', industry: 'plumbing', slug });
+    eq(made.status, 200, 'add_client: ' + made.text);
+    const id = String(made.json?.id);
+    const board = await door('staff', { action: 'client_board' });
+    eq(board.status, 200, 'client_board: ' + board.text);
+    const rows = (board.json?.clients as { id: string; slug: string; name: string }[]).filter(x => x.id === id);
+    eq(rows.length, 1, 'the board lists the new client'); eq(rows[0].slug, slug, 'its slug'); eq(rows[0].name, 'TEST door one', 'its name');
+    const one = await door('staff', { action: 'client_board', workspace: id });
+    eq((one.json?.clients as unknown[]).length, 1, 'one client when one is asked for');
+    const audits = await withSql(async sql => (await sql`select count(*)::int as n from public.audit_log where action = 'client-add' and target = ${id}`)[0].n as number);
+    eq(audits, 1, 'one client-add audit row');
+    const gone = await door('staff', { action: 'remove_test_client', workspace: id });
+    eq(gone.status, 204, 'remove_test_client: ' + gone.text); eq(await clients(slug), 0, 'the client is gone');
+  } finally { await withSql(sql => sql`delete from public.workspaces where slug = ${slug}`); await closeWindows(); }
+});
+
+t('staff-beta: the answers, the parts and a run: set_answer, confirm_answer, set_part, apply_plan and queue_run reach the database and answer their shapes', async () => {
+  await closeWindows(); await openWindow();
+  const slug = 'te' + 'st-door-two';
+  try {
+    const made = await door('staff', { action: 'add_client', name: 'TEST door two', industry: 'plumbing', slug });
+    const ws = String(made.json?.id);
+    const a = await door('staff', { action: 'set_answer', workspace: ws, question: 'position.site', value: 'none', source: 'told', by_step: 'site' });
+    eq(a.status, 200, 'set_answer: ' + a.text);
+    const answer = String(a.json?.id);
+    eq((await door('staff', { action: 'confirm_answer', answer })).status, 204, 'confirm_answer');
+    const board = await door('staff', { action: 'client_board', workspace: ws });
+    eq(JSON.stringify((board.json?.clients as { answers: unknown }[])[0].answers), JSON.stringify({ count: 1, confirmed: 1 }), 'one answer, confirmed');
+    eq((await door('staff', { action: 'set_part', workspace: ws, part: 'speed', mode: 'off', reason: 'TEST door: held by the manager' })).status, 204, 'set_part');
+    const p = await door('staff', { action: 'apply_plan', workspace: ws, parts: [] });
+    eq(p.status, 200, 'apply_plan: ' + p.text); eq(typeof p.json?.count, 'number', 'a count');
+    const r = await door('staff', { action: 'queue_run', workspace: ws });
+    eq(r.status, 200, 'queue_run: ' + r.text); eq(typeof r.json?.id, 'string', 'a run id');
+    eq((await door('staff', { action: 'set_part', workspace: ws, part: 'not-a-part', mode: 'on' })).status, 400, 'a part that is not one: 400, not 500');
+    eq((await door('staff', { action: 'set_answer', workspace: ws, question: 'position.site', value: 'none', source: 'guess' })).status, 400, 'a source that is not one: 400');
+  } finally { await withSql(sql => sql`delete from public.workspaces where slug = ${slug}`); await closeWindows(); }
+});
+
+t('staff-beta: a login that is not staff, staff at aal1 and staff without a window get 404 S-NOT-FOUND from every action; nothing is written', async () => {
+  const slug = 'te' + 'st-door-refused';
+  // a window of the staff login is open for the first three: only the claims differ, so a function that passed the wrong claims on would be seen
+  const rows: [string, () => Promise<Parameters<typeof call>[3]>][] = [['owner', async () => 'owner-a'], ['nobody', async () => 'nobody'], ['staff aal1', aal1]];
+  await closeWindows(); await openWindow();
+  try {
+    for (const action of ACTIONS) for (const [name, w] of rows) {
+      const r = await door(await w(), { action, ...ARGS[action] });
+      eq(r.status, 404, `${action} as ${name}: ${r.text}`); eq(r.json?.code, 'S-NOT-FOUND', `${action} as ${name}: code`);
+    }
+  } finally { await closeWindows(); }
+  for (const action of ACTIONS) {
+    if (action === 'staff_open' || action === 'staff_close') continue;
+    const r = await door('staff', { action, ...ARGS[action] });
+    eq(r.status, 404, `${action} as staff, no window: ${r.text}`); eq(r.json?.code, 'S-NOT-FOUND', `${action} as staff, no window: code`);
+  }
+  eq(await clients(slug), 0, 'no client was made');
+});
+
+t('staff-beta: staff_open opens a window with a reason and staff_close closes it; a short reason is 400 with the database words', async () => {
+  await closeWindows();
+  try {
+    eq((await door('staff', { action: 'staff_open', reason: 'short' })).status, 400, 'a reason under 10 characters');
+    const o = await door('staff', { action: 'staff_open', reason: 'TEST door: open and close', minutes: 5 });
+    eq(o.status, 200, 'staff_open: ' + o.text); eq(typeof o.json?.until, 'string', 'until');
+    eq((await door('staff', { action: 'client_board' })).status, 200, 'the window lets staff read');
+    await new Promise(r => setTimeout(r, 1100)); // a window closes not earlier than one second after it opened
+    const c = await door('staff', { action: 'staff_close' });
+    eq(c.status, 200, 'staff_close: ' + c.text); eq(c.json?.closed, 1, 'one window closed');
+    eq((await door('staff', { action: 'client_board' })).status, 404, 'closed: staff read nothing');
+  } finally { await closeWindows(); }
+});
+
+t('staff-beta: an unknown action, no action, bad arguments, no token and a GET', async () => {
+  await closeWindows(); await openWindow();
+  try {
+    eq((await door('staff', { action: 'drop_everything' })).status, 400, 'an unknown action');
+    eq((await door('staff', { action: 'constructor' })).status, 400, 'a name from the prototype is not an action');
+    eq((await door('staff', {})).status, 400, 'no action');
+    eq((await door('staff', { action: 'remove_test_client', workspace: 'nope' })).status, 400, 'a workspace that is not an id');
+    eq((await door('staff', { action: 'add_client', name: 'TEST door bad' })).status, 400, 'no industry');
+    eq((await door(null, { action: 'client_board' })).status, 401, 'no token');
+    eq((await call(handle, 'staff-beta', {}, 'staff', { method: 'GET' })).status, 405, 'a GET');
+  } finally { await closeWindows(); }
+});

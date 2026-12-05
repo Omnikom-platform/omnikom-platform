@@ -3236,6 +3236,106 @@
     }
    }
   },
+  "/staff-beta": {
+   "post": {
+    "operationId": "staffBeta",
+    "security": [
+     {
+      "bearerAuth": []
+     }
+    ],
+    "summary": "The staff tool's door to the beta functions: add a client, read the board, answers, parts, plan, run, window (dashboard; staff at aal2 inside an open window; supabase/functions/staff-beta)",
+    "description": "Body { action, ...arguments }. action is one of add_client { name, industry, slug? } -> 200 { id }; client_board { workspace? } -> 200 { clients }; remove_test_client { workspace } -> 204 (a TEST client only); staff_open { reason, minutes? } -> 200 { until }; staff_close -> 200 { closed }; set_answer { workspace, question, item, value, source, evidence?, by_step? } -> 200 { id }; confirm_answer { answer } -> 204; set_part { workspace, part, mode, reason? } -> 204; apply_plan { workspace, parts } -> 200 { count }; queue_run { workspace, audit_type? } -> 200 { id }. Each is one call of the service function of the same name (migrations 43, 56, 57) with the caller's verified claims; the wall is in the database.",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "action"
+        ],
+        "properties": {
+         "action": {
+          "type": "string",
+          "enum": [
+           "add_client",
+           "client_board",
+           "remove_test_client",
+           "staff_open",
+           "staff_close",
+           "set_answer",
+           "confirm_answer",
+           "set_part",
+           "apply_plan",
+           "queue_run"
+          ]
+         }
+        },
+        "additionalProperties": true
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "the action's answer (see the description)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "204": {
+      "description": "remove_test_client, confirm_answer and set_part: done"
+     },
+     "400": {
+      "description": "BODY: an action that is not in the table, or an argument that is missing or not valid (a part or a source that is not one of the allowed values)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "404": {
+      "description": "S-NOT-FOUND: the caller is not staff, is not at the second factor, or has no open window (every refusal of the database is this one answer)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "405": {
+      "$ref": "#/components/responses/MethodNotAllowed"
+     },
+     "413": {
+      "$ref": "#/components/responses/TooLarge"
+     },
+     "422": {
+      "description": "I-ANSWER: the database refused an input (a name, an industry, a slug, a reason or a number of minutes)",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Problem"
+        }
+       }
+      }
+     },
+     "500": {
+      "$ref": "#/components/responses/ServerError"
+     }
+    }
+   }
+  },
   "/lead-export": {
    "post": {
     "operationId": "leadExport",

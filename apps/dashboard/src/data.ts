@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabase';
-import { fetchDrafts, fetchTeamList, listLeads, type Draft } from './api';
+import { fetchDrafts, fetchTeamList, listLeads, staffBeta, type Draft } from './api';
+import { CallFailed } from './lib/problems';
 import { countQuery, listQuery, PAGE_SIZE, type Column, type ListAnswer, type View } from './lib/crm';
 import type { Task } from './lib/followup';
 import type { SavedView } from './lib/views';
@@ -451,5 +452,28 @@ export function useLeadSearch(wsId: string, siteId: string, staff: boolean, enab
       staff && TRAP_COUNT_FROM ? supabase.from('security_event_counts').select('minute,n').eq('kind', 'refused').eq('code', 'TRAP-FIELD').eq('site_id', siteId).gte('minute', from) : Promise.resolve(null),
     ]);
     return { rows: must(rows) as MetricRow[], leads: must(leads) as { created_at: string }[], traps: traps === null ? null : must(traps) as { minute: string; n: number }[], robotsShown: staff };
+  } });
+}
+
+export type ClientBoardRow = {
+  id: string; slug: string; name: string; industry: string; created_at: string;
+  site: { domain: string | null; state: string } | null;
+  parts: { part: string; mode: string; reason: string | null; held_by_manager: boolean }[];
+  answers: { count: number; confirmed: number };
+  last_run: { id: string; state: string; created_at: string } | null;
+};
+/** The staff board (service.client_board through staff-beta): every client, or the one asked for. Needs staff at aal2 inside an open window, else the call fails with 404. */
+export function useClientBoard(id?: string) {
+  return useQuery({ queryKey: ['client-board', id ?? 'all'], retry: false, queryFn: async (): Promise<ClientBoardRow[]> => {
+    const out = await staffBeta('client_board', id ? { workspace: id } : {});
+    return (out?.clients ?? []) as ClientBoardRow[];
+  } });
+}
+
+/** Is a staff window open? The one true test is to read through the wall: a board that answers means open; 404 S-NOT-FOUND means none. Any other failure is an error, never "closed". */
+export function useStaffWindow() {
+  return useQuery({ queryKey: ['staff-window'], retry: false, queryFn: async (): Promise<{ open: boolean }> => {
+    try { await staffBeta('client_board', {}); return { open: true }; }
+    catch (e) { if (e instanceof CallFailed && e.problem.status === 404) return { open: false }; throw e; }
   } });
 }
