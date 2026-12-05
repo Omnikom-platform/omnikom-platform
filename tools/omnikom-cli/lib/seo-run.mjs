@@ -20,6 +20,7 @@ import { isWaiting, makeVars, profileSlug, substitute, covers, resolveScript, gl
 const { readRun, writeRun } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run.mjs');
 const { plan: positionPlan, loadParts, PositionError, RULE_TEXT } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs');   // the rules (site-none, profile-none, not-local) are lib-position.mjs's, never copied here
 const NOT_GIVEN_LINE = 'POSITION: not given (site from the url; profile and reach unknown; every part ON; write it with position.mjs)';
+const { wouldRunLine } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs');   // job 9: the "gather missing data" line
 const { rulingCounts, SOURCE_RULED, buildSheet, sheetText } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');   // the one test of "this ruling counts": the sheet (seo station) and this runner use the same; so is the sheet itself (writeSheet below)
 
 export const STATES = ['RUN', 'SKIPPED', 'BLOCKED', 'WAITING', 'PARTIAL', 'FAILED'];
@@ -525,6 +526,7 @@ export async function runSeo(o) {
   }
 
   // ---- the scheduler: topological, independent steps in parallel, one step per host, one heavy step at a time, one work-browser step at a time
+  process.stderr.write(wouldRunLine({ steps: steps.filter(s => selected.has(s.id)), planRows, isHeld: s => !!(s.waiting ? doneBefore(s) : (doneBefore(s) || adoptable(s))), fresh: forced }).line + '\n');   // job 9: what a run without --fresh would run; parts off by position or manager are in neither count
   const pending = new Set(steps.map(s => s.id));
   const flying = new Map();   // id -> promise
   const hostsBusy = new Set();
@@ -534,7 +536,7 @@ export async function runSeo(o) {
     settled.set(step.id, final);
     if (final.store && final.entry) entries.set(step.id, final.entry);
     pending.delete(step.id);
-    if (o.writer) o.writer.settle(step, final.entry);   // job 5a: the one place every step ends goes to the board too (the writer queues, never throws)
+    if (o.writer) o.writer.settle(step, final.how === 'already done' ? { ...final.entry, kept: true } : final.entry);   // job 5a: the one place every step ends goes to the board too (the writer queues, never throws)
     save();
   };
   save();
