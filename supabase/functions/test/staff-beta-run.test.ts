@@ -7,12 +7,14 @@ import { assert, eq, t } from './util.ts';
 const WS = 'aaaaaaaa-0000-4000-8000-000000000001', RUN = 'bbbbbbbb-0000-4000-8000-000000000002', DOC = 'cccccccc-0000-4000-8000-000000000003';
 const GOOD = WS + '/' + RUN + '/audit.pdf';
 type Row = { id: string; workspace_id: string; run_id: string; storage_path: string | null };
-type Fake = { log: string[]; roles: string[] };
+type Fake = { log: string[]; roles: string[]; events: unknown[][] };
 
-function fake(o: { row?: Row | null; path?: string; recordFails?: boolean; resumeFails?: boolean }) {
-  const f: Fake = { log: [], roles: [] };
-  const q = (s: TemplateStringsArray, ..._v: unknown[]) => {
+function fake(o: { row?: Row | null; path?: string; recordFails?: boolean; resumeFails?: boolean; staff?: boolean }) {
+  const f: Fake = { log: [], roles: [], events: [] };
+  const q = (s: TemplateStringsArray, ...v: unknown[]) => {
     const text = s.join('?'); f.log.push(text.replace(/\s+/g, ' ').trim());
+    if (/private.is_staff/.test(text)) return Promise.resolve([{ ok: o.staff !== false }]);
+    if (/service.record_security_event/.test(text)) { f.events.push(v); return Promise.resolve([{}]); }
     if (/from public.audit_documents/.test(text)) return Promise.resolve(o.row ? [o.row] : []);
     if (/service.doc_link/.test(text)) return o.recordFails ? Promise.reject(Object.assign(new Error('S-NOT-FOUND'), { code: 'P0002' })) : Promise.resolve([{ path: o.path ?? o.row?.storage_path }]);
     if (/service.run_resume/.test(text)) return o.resumeFails ? Promise.reject(Object.assign(new Error('S-NOT-FOUND'), { code: 'P0002' })) : Promise.resolve([{}]);
@@ -20,13 +22,42 @@ function fake(o: { row?: Row | null; path?: string; recordFails?: boolean; resum
   };
   q.unsafe = (text: string) => { f.roles.push(text); return Promise.resolve([]); };
   q.begin = (fn: (tx: unknown) => unknown) => fn(q);
-  const c = { sql: q, jwtClaims: { sub: 'u', aal: 'aal2', role: 'authenticated', email: null }, workspace: null as string | null };
+  const c = { sql: q, sub: 'u', jwtClaims: { sub: 'u', aal: 'aal2', role: 'authenticated', email: null }, workspace: null as string | null };
   return { f, c };
 }
 const row = (p: Partial<Row> = {}): Row => ({ id: DOC, workspace_id: WS, run_id: RUN, storage_path: GOOD, ...p });
 const signer = () => { const calls: { path: string; seconds: number; bucket: string }[] = []; return { calls, sign: async (path: string, seconds: number, bucket: string) => { calls.push({ path, seconds, bucket }); return 'https://signed.test/' + path; } }; };
 const body = (d: Record<string, unknown>) => new Fields(d);
 const text = async (r: Response | null) => r ? await r.text() : '';
+
+// RUN-SCREEN probe (GO 2026-12-05 14:41): the staff-with-a-window wall comes first; a probe is one 'refused' event, a staff miss is none.
+// record_security_event args: kind, code, workspace, site, actor, ipHash, {fn}. No document id, path or run id is ever stored.
+const eventOk = (f: Fake, fn: string) => {
+  eq(f.events.length, 1, 'exactly one security event');
+  const [kind, code, ws, site, actor, ip, meta] = f.events[0];
+  eq(kind, 'refused', 'kind'); eq(code, 'S-NOT-FOUND', 'code'); eq(ws, null, 'no workspace'); eq(site, null, 'no site'); eq(actor, 'u', 'actor = the caller');
+  eq(ip, null, 'no ip'); eq(JSON.stringify(meta), JSON.stringify({ fn }), 'only the function name is stored');
+  const all = JSON.stringify(f.events);
+  assert(!all.includes(DOC) && !all.includes(RUN) && !all.includes(WS) && !all.includes('audit.pdf'), 'no document id, run id, workspace or path in the row');
+};
+t('doc_link: a non-staff probe is 404 and one refused event (fn doc-link); the document is not read, recorded or signed', async () => {
+  const { f, c } = fake({ row: row(), staff: false }); const s = signer();
+  const r = await docLink(c as never, body({ document: DOC }), s.sign);
+  eq(r?.status, 404, 'status'); eventOk(f, 'doc-link'); eq(s.calls.length, 0, 'nothing signed');
+  assert(!f.log.some(x => /from public.audit_documents|service.doc_link/.test(x)), 'row not read, no record call');
+});
+t('run_resume: a non-staff probe is 404 and one refused event (fn run-resume); service.run_resume is not called', async () => {
+  const { f, c } = fake({ staff: false });
+  const r = await runResume(c as never, body({ run: RUN }));
+  eq(r?.status, 404, 'status'); eventOk(f, 'run-resume'); assert(!f.log.some(x => /service.run_resume/.test(x)), 'not called');
+});
+t('doc_link and run_resume: staff with a window and a missing document is a plain 404 and no event', async () => {
+  const { f, c } = fake({ row: null, staff: true });
+  eq((await docLink(c as never, body({ document: DOC }), signer().sign))?.status, 404, 'doc_link'); eq(f.events.length, 0, 'no event');
+  const g = fake({ resumeFails: true, staff: true }); let threw = false;
+  try { await runResume(g.c as never, body({ run: RUN })); } catch { threw = true; }
+  assert(threw, 'a staff miss in the database still reaches the door'); eq(g.f.events.length, 0, 'no event from the action');
+});
 
 t('doc_link: the caller reads the row under its own role, the record is written, then the path is signed from the audit bucket for 300 s', async () => {
   const { f, c } = fake({ row: row() }); const s = signer();
