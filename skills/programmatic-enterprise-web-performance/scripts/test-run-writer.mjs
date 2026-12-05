@@ -1,0 +1,251 @@
+// Tests for lib-run-writer.mjs (job 5a-1): every settled step of a taken run goes to the database as one call, through an outbox that never skips ahead.
+// The fake sink IS the contract (RUN-TAKER-2 contract.md sections 1, 2, 5, A2, A3): it refuses with their texts word for word. Invented business: Harbour Bakery.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { main } from "./lib-test-kit.mjs";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const KEYVAL = "sbp_FAKEKEYVALUE0123456789";
+const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
+
+function fakeSink(workers = { "run-1": "w1" }) {
+  const s = { attempts: [], ok: [], refused: [], uploads: [], down: false, docsOf: new Map(), held: new Map(), rows: new Set(), runs: {} };
+  for (const [r, w] of Object.entries(workers)) s.runs[r] = { worker: w, state: "running" };
+  s.call = async (fn, a) => {
+    s.attempts.push({ fn, step: a.p_step });
+    if (s.down) throw new Error("connection refused for " + KEYVAL);
+    if (fn === "run_wait") {
+      const need = String(a.p_need || "").trim();
+      if (need.length < 3 || need.length > 300) throw new Error("I-ANSWER need: Give the need in 3 to 300 characters.");
+    }
+    const run = s.runs[a.p_run];   // private.run_mine (58:59-65): the run is running under this worker, else every call is refused
+    if (!run || run.worker !== a.p_worker || run.state !== "running") { s.refused.push(fn); throw new Error("S-RUN-STATE: this run is not running under this worker"); }
+    if (fn === "run_wait" && !s.rows.has(a.p_run + "|" + a.p_step)) { s.refused.push(fn); throw new Error("I-ANSWER step: This run has no such step."); }
+    if (fn === "run_wait") run.state = "waiting_person";   // 58:166: the worker is released
+    if (fn === "run_step") s.rows.add(a.p_run + "|" + a.p_step);
+    if (fn === "run_step") {
+      const d = a.p_documents === undefined ? [] : a.p_documents;
+      if (!Array.isArray(d)) throw new Error("I-ANSWER documents: Give the documents as a JSON array.");
+      if (d.length && !["done", "blocked"].includes(a.p_state)) throw new Error("I-ANSWER documents: Only a done or blocked step carries documents.");
+      if (d.length > 200) throw new Error("I-ANSWER documents: Send at most 200 documents in one call.");
+      const seen = new Set();
+      for (const x of d) {
+        const keys = Object.keys(x), bad = keys.some((k) => !["kind", "name", "body", "storage_path", "sha256"].includes(k)) || !/^[a-z][a-z0-9-]{1,39}$/.test(x.kind || "") ||
+          (x.body === undefined && !x.storage_path) || (x.storage_path && !x.sha256) || (x.sha256 !== undefined && !/^[0-9a-f]{64}$/.test(x.sha256)) || String(x.name || "").length > 300;
+        if (bad) throw new Error("I-ANSWER document: Each document needs a kind (a-z, 0-9, -; 2 to 40), a name of at most 300 characters, and a body or a storage_path with its sha256.");
+        if (x.body !== undefined && Buffer.byteLength(JSON.stringify(x.body)) > 262144) throw new Error("audit_documents_size");
+        const k = x.kind + "|" + x.name;
+        if (seen.has(k)) throw new Error("I-ANSWER document: A document is named twice in this step.");
+        seen.add(k);
+        const owner = s.held.get(k);
+        if (owner && owner !== a.p_step) throw new Error("I-ANSWER document: This document belongs to another step of this run.");
+      }
+      if (["done", "blocked"].includes(a.p_state)) {
+        for (const [k, o] of [...s.held]) if (o === a.p_step) s.held.delete(k);
+        for (const x of d) s.held.set(x.kind + "|" + x.name, a.p_step);
+      }
+    }
+    s.ok.push({ fn, step: a.p_step, args: JSON.parse(JSON.stringify(a)) });
+  };
+  s.upload = async (rel, bytes) => { s.uploads.push({ rel, n: bytes.length }); return { storage_path: "ws/run-1/" + rel, sha256: sha(bytes) }; };
+  return s;
+}
+const jsonOfSize = (n) => { const head = '{"pad":"'; return head + "x".repeat(n - head.length - 2) + '"}'; };
+const stateOf = (s) => s.ok.map((c) => c.fn === "run_wait" ? "wait:" + c.step : c.step + ":" + c.args.p_state);
+
+async function scenarios(dir) {
+  const results = [], tmp = fs.mkdtempSync(path.join(os.tmpdir(), "run-writer-"));
+  const ck = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail: ok ? "" : String(detail).slice(0, 800) });
+  let W;
+  try { W = await import(pathToFileURL(path.join(dir, "lib-run-writer.mjs")).href); } catch (e) { return [{ name: "lib-run-writer.mjs loads", ok: false, detail: e.message }]; }
+  const pewp = (n) => { const p = path.join(tmp, n, ".pewp"); fs.mkdirSync(p, { recursive: true }); return p; };
+  const put = (p, rel, text, mtime) => { const f = path.join(p, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); if (mtime) fs.utimesSync(f, mtime, mtime); return f; };
+  const mk = (n, extra = {}) => { const p = pewp(n), sink = extra.sink || fakeSink(), logs = []; const w = W.createWriter({ sink, pewp: p, run: extra.run || "run-1", worker: "w1", env: extra.env || {}, log: (l) => logs.push(l) }); return { p, sink, logs, w }; };
+  const step = (id) => ({ id, module: "m", station: "st", part: null });
+  const E = (state, more = {}) => ({ id: "x", module: "m", state, startedAt: "2026-12-05T01:00:00.000Z", endedAt: "2026-12-05T01:01:00.000Z", ...more });
+  const safe = async (name, fn) => { try { await fn(); } catch (e) { ck(name, false, "crashed: " + e.message); } };
+
+  await safe("writer a: crash", async () => {
+    const { p, sink, w } = mk("a");
+    const f1 = put(p, "captures/home.json", '{"title":"Harbour Bakery"}');
+    await w.settle(step("s1"), E("RUN", { evidence: [f1], evidenceCount: 1 }));
+    await w.settle(step("s2"), E("PARTIAL", { exit: 0, line: "3 of 5 pages read" }));
+    await w.settle(step("s3"), E("BLOCKED", { reason: "BLOCKED: key X not set | unblocks: set it" }));
+    await w.settle(step("s4"), E("BLOCKED"));
+    await w.settle(step("s5"), E("FAILED", { exit: 1, reason: "timeout" }));
+    await w.settle(step("s6"), E("RUN", { adopted: true, evidence: [f1] }));
+    ck("writer a: one call per settled step, in settle order, with the mapped state", JSON.stringify(stateOf(sink)) === JSON.stringify(["s1:done", "s2:done", "s3:blocked", "s4:blocked", "s5:failed", "s6:done"]), JSON.stringify(stateOf(sink)));
+    const by = (id) => (sink.ok.find((c) => c.step === id) || { args: {} }).args;
+    ck("writer a: PARTIAL keeps its line in the detail", by("s2").p_detail === "PARTIAL: 3 of 5 pages read", by("s2").p_detail);
+    ck("writer a: a BLOCKED call never has an empty detail (its line, else a stated gap)", by("s3").p_detail === "BLOCKED: key X not set | unblocks: set it" && /^BLOCKED: /.test(by("s4").p_detail || ""), JSON.stringify([by("s3").p_detail, by("s4").p_detail]));
+    ck("writer a: the call carries run, worker, step, station and the times", by("s1").p_run === "run-1" && by("s1").p_worker === "w1" && by("s1").p_station === "m" && by("s1").p_started === "2026-12-05T01:00:00.000Z" && by("s1").p_ended === "2026-12-05T01:01:00.000Z", JSON.stringify(by("s1")));
+    ck("writer a: a document name starts with its step id and the path inside the run folder", JSON.stringify((by("s1").p_documents || []).map((d) => [d.kind, d.name])) === JSON.stringify([["evidence", "s1/captures/home.json"]]), JSON.stringify(by("s1").p_documents));
+    ck("writer a: an adopted step is sent as done with its documents", by("s6").p_state === "done" && (by("s6").p_documents || []).length === 1, JSON.stringify(by("s6")));
+    ck("writer a: failed carries no documents", Array.isArray(by("s5").p_documents) && by("s5").p_documents.length === 0, JSON.stringify(by("s5")));
+  });
+
+  await safe("writer b: crash", async () => {
+    const { sink, w } = mk("b");
+    await w.settle(step("p1"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the menu page\nthen the hours", inputs: [], outputs: [], evidence: [] } }));
+    await w.settle(step("p2"), E("WAITING", { exit: 3, line: "NEEDS-INPUT: the owner's answers to the intake questions", waiting: { who: ["the owner's answers"], brief: "answer", inputs: [], outputs: [], evidence: [] } }));
+    await w.settle(step("p3"), E("WAITING", { waiting: { who: ["the owner's browser"], brief: "Sign in once", inputs: [], outputs: [], evidence: [] } }));
+    await w.finish();
+    ck("writer b: person steps give a pending row each and ONE run_wait, the last call of the run", JSON.stringify(sink.ok.map((c) => c.fn)) === JSON.stringify(["run_step", "run_step", "run_step", "run_wait"]) && sink.ok.slice(0, 3).every((c) => c.args.p_state === "pending") && sink.refused.length === 0, JSON.stringify([stateOf(sink), sink.refused]));
+    ck("writer b: the need is the NEEDS-INPUT line, else the first line of the brief; it sits in each pending row's detail; the wait carries the first step's need", JSON.stringify(sink.ok.slice(0, 3).map((c) => c.args.p_detail)) === JSON.stringify(["Check the menu page", "NEEDS-INPUT: the owner's answers to the intake questions", "Sign in once"]) && sink.ok[3].args.p_step === "p1" && sink.ok[3].args.p_need === "Check the menu page", JSON.stringify(sink.ok.map((c) => [c.args.p_detail, c.args.p_need])));
+  });
+
+  await safe("writer m: crash", async () => {
+    const { sink, w } = mk("m");
+    let e1 = "", e2 = "", e3 = "", e4 = "";
+    try { await sink.call("run_wait", { p_run: "run-1", p_worker: "w1", p_step: "nope", p_need: "abc def" }); } catch (e) { e1 = e.message; }
+    ck("writer m: run_wait for a step with no row is refused with the contract's text", e1 === "I-ANSWER step: This run has no such step.", e1);
+    await w.settle(step("q1"), E("RUN"));
+    await w.settle(step("q2"), E("WAITING", { waiting: { who: ["a person"], brief: "Check hours", inputs: [], outputs: [], evidence: [] } }));
+    await w.runDocuments([]);
+    await w.finish();
+    try { await sink.call("run_step", { p_run: "run-1", p_worker: "w1", p_step: "q3", p_state: "done", p_documents: [] }); } catch (e) { e2 = e.message; }
+    ck("writer m: after run_wait every call is refused with the run_mine text, and the writer's own calls all went before it", e2 === "S-RUN-STATE: this run is not running under this worker" && sink.ok[sink.ok.length - 1].fn === "run_wait" && sink.refused.length === 2, JSON.stringify([e2, stateOf(sink), sink.refused]));
+    const o = mk("m2", { sink: fakeSink({ "run-1": "w1" }) });
+    try { await o.sink.call("run_step", { p_run: "run-1", p_worker: "w9", p_step: "q1", p_state: "done", p_documents: [] }); } catch (e) { e3 = e.message; }
+    o.sink.runs["run-1"].state = "ended";
+    try { await o.sink.call("run_step", { p_run: "run-1", p_worker: "w1", p_step: "q1", p_state: "done", p_documents: [] }); } catch (e) { e4 = e.message; }
+    ck("writer m: a call under another worker, or on a run that is not running, is refused with the run_mine text", e3 === e4 && e3 === "S-RUN-STATE: this run is not running under this worker", JSON.stringify([e3, e4]));
+    const bad = mk("m3", { sink: fakeSink({ "run-1": "w9" }) });
+    await bad.w.settle(step("r1"), E("RUN"));
+    const fin = await bad.w.finish();
+    ck("writer m: a writer whose worker is not the run's sends nothing and ends with the DB OUTBOX line", bad.sink.ok.length === 0 && fin.exit === 1, JSON.stringify([bad.sink.ok.length, fin]));
+  });
+
+  await safe("writer c: crash", async () => {
+    const { sink, w } = mk("c");
+    await w.settle(step("c1"), E("WAITING", { line: "agent brief", waiting: { who: ["a Claude session"], brief: "write the plan", inputs: [], outputs: [], evidence: [] } }));
+    await w.settle(step("c2"), E("WAITING", { waiting: { who: ["an AI agent"], brief: "read the page", inputs: [], outputs: [], evidence: [] } }));
+    ck("writer c: a playbook step is run_step waiting_claude with no documents", JSON.stringify(stateOf(sink)) === JSON.stringify(["c1:waiting_claude", "c2:waiting_claude"]) && sink.ok.every((c) => c.args.p_documents.length === 0), JSON.stringify(stateOf(sink)));
+  });
+
+  await safe("writer d: crash", async () => {
+    const { p, sink, w } = mk("d");
+    const f = put(p, "x/a.json", '{"a":1}');
+    await w.settle(step("k1"), E("SKIPPED", { rule: "site-none", line: "SKIPPED: the client has no site", evidence: [f] }));
+    await w.settle(step("k2"), E("SKIPPED", { rule: "manager", line: "SKIPPED: turned off", evidence: [f] }));
+    const a = sink.ok.map((c) => c.args);
+    ck("writer d: a skipped step carries its rule id and an empty document list, and the sink took it", a.length === 2 && a[0].p_state === "skipped" && a[0].p_skip_reason === "site-none" && a[1].p_skip_reason === "off-manager" && a.every((x) => Array.isArray(x.p_documents) && x.p_documents.length === 0), JSON.stringify([a, sink.attempts]));
+  });
+
+  await safe("writer e: crash", async () => {
+    const { p, sink, w } = mk("e");
+    const big = put(p, "j/at-limit.json", jsonOfSize(200000)), over = put(p, "j/over.json", jsonOfSize(250000)), txt = put(p, "j/note.txt", "plain words, not json");
+    await w.settle(step("e1"), E("RUN", { evidence: [big, over, txt], evidenceCount: 3 }));
+    const d = ((sink.ok[0] || { args: {} }).args.p_documents || []), byName = (n) => d.find((x) => x.name === "e1/j/" + n) || {};
+    ck("writer e: a 200000-byte JSON file goes as body", byName("at-limit.json").body !== undefined && byName("at-limit.json").storage_path === undefined, JSON.stringify(Object.keys(byName("at-limit.json"))));
+    ck("writer e: a 250000-byte file goes as one upload with storage_path and the sha256 of its bytes, and no body", sink.uploads.filter((u) => u.rel === "e1/j/over.json").length === 1 && byName("over.json").storage_path === "ws/run-1/e1/j/over.json" && byName("over.json").sha256 === sha(fs.readFileSync(over)) && !("body" in byName("over.json")), JSON.stringify([sink.uploads, byName("over.json")]));
+    ck("writer e: a file that is not JSON is uploaded, never sent as a body", sink.uploads.some((u) => u.rel === "e1/j/note.txt") && !("body" in byName("note.txt")), JSON.stringify([sink.uploads, byName("note.txt")]));
+  });
+
+  await safe("writer f: crash", async () => {
+    const { p, sink, w } = mk("f");
+    const files = [];
+    for (let i = 1; i <= 205; i++) files.push(put(p, "many/f" + String(i).padStart(3, "0") + ".json", '{"i":' + i + "}", new Date(1780000000000 + i * 1000)));
+    await w.settle(step("f1"), E("RUN", { evidence: files, evidenceCount: 205 }));
+    const a = (sink.ok[0] || { args: { p_documents: [] } }).args, names = a.p_documents.map((x) => x.name);
+    ck("writer f: 205 files send the newest 200 and say 'evidence: 200 of 205'", names.length === 200 && names.includes("f1/many/f205.json") && !names.includes("f1/many/f005.json") && /evidence: 200 of 205/.test(a.p_detail || ""), JSON.stringify([names.length, a.p_detail, sink.attempts.length]));
+  });
+
+  await safe("writer g: crash", async () => {
+    const { p, sink, w } = mk("g");
+    const rest = 301 - "g1/n/".length - 2 * 101 - ".json".length, longRel = "n/" + ("y".repeat(100) + "/").repeat(2) + "y".repeat(rest) + ".json";   // directories of 100: one path part over 255 characters cannot exist on Windows
+    const okf = put(p, "n/fine.json", '{"a":1}'), longf = put(p, longRel, '{"b":2}');
+    await w.settle(step("g1"), E("RUN", { evidence: [okf, longf] }));
+    const a = (sink.ok[0] || { args: { p_documents: [] } }).args;
+    ck("writer g: a document name over 300 characters is left out and counted", a.p_documents.length === 1 && /left out: 1 \(name over 300\)/.test(a.p_detail || "") && ("g1/" + longRel).length === 301, JSON.stringify([a.p_documents.map((x) => x.name.length), a.p_detail]));
+    const o = mk("g2");
+    const shared = put(o.p, "shared/both.json", '{"s":1}');
+    await o.w.settle(step("h1"), E("RUN", { evidence: [shared] }));
+    await o.w.settle(step("h2"), E("RUN", { evidence: [shared] }));
+    ck("writer g: two steps that list the same file both go through (the name carries the step)", o.sink.ok.length === 2 && o.sink.attempts.length === 2, JSON.stringify([o.sink.attempts, o.logs]));
+  });
+
+  await safe("writer h: crash", async () => {
+    const { p, sink, w } = mk("h");
+    await w.settle(step("h1"), E("RUN"));
+    sink.down = true;
+    await w.settle(step("h2"), E("RUN"));
+    await w.settle(step("h3"), E("RUN"));
+    await w.settle(step("h4"), E("RUN"));
+    ck("writer h: the sink fails on call 2 of 4: calls 3 and 4 are not sent", JSON.stringify(sink.ok.map((c) => c.step)) === JSON.stringify(["h1"]) && !sink.attempts.some((x) => x.step === "h3" || x.step === "h4"), JSON.stringify(sink.attempts));
+    sink.down = false;
+    const fin = await w.finish();
+    ck("writer h: after recovery the flush sends 2, 3, 4 in that order and none twice", JSON.stringify(sink.ok.map((c) => c.step)) === JSON.stringify(["h1", "h2", "h3", "h4"]) && fin.exit === 0 && fin.line === null, JSON.stringify([sink.ok.map((c) => c.step), fin]));
+    ck("writer h: the outbox file holds the calls with a sequence number", fs.readFileSync(path.join(p, "db-outbox.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.fn).map((x) => x.seq).join() === "1,2,3,4");
+  });
+
+  await safe("writer i: crash", async () => {
+    const { p, sink, w } = mk("i");
+    sink.down = true;
+    await w.settle(step("i1"), E("RUN"));
+    await w.settle(step("i2"), E("RUN"));
+    const fin = await w.finish();
+    ck("writer i: calls left in the outbox at the end give the DB OUTBOX line and exit 1", fin.exit === 1 && fin.line === "DB OUTBOX: 2 calls not sent (db-outbox.jsonl); the run is not complete on the board", JSON.stringify(fin));
+    ck("writer i: unsentSteps names the steps with an unsent done or blocked call", JSON.stringify(W.unsentSteps(p).sort()) === JSON.stringify(["i1", "i2"]), JSON.stringify(W.unsentSteps(p)));
+    const q = mk("i2e"); await q.w.settle(step("z1"), E("RUN"));
+    const f2 = await q.w.finish();
+    ck("writer i: an empty outbox at the end writes no line and exits 0", f2.exit === 0 && f2.line === null && JSON.stringify(W.unsentSteps(q.p)) === "[]", JSON.stringify(f2));
+  });
+
+  await safe("writer j: crash", async () => {
+    const { p, sink, logs, w } = mk("j", { env: { STAGING_SUPABASE_SECRET_KEY: KEYVAL, PATH: "x" } });
+    sink.down = true;
+    await w.settle(step("j1"), E("BLOCKED", { reason: "BLOCKED: the call said " + KEYVAL + " | unblocks: nothing" }));
+    sink.down = false;
+    await w.settle(step("j2"), E("FAILED", { exit: 1, reason: "failed with " + KEYVAL }));
+    await w.finish();
+    const all = JSON.stringify([sink.ok, logs, fs.readFileSync(path.join(p, "db-outbox.jsonl"), "utf8")]);
+    ck("writer j: no key value in any row, log line or outbox line", !all.includes(KEYVAL) && logs.length > 0, all.slice(0, 300));
+  });
+
+  await safe("writer k: crash", async () => {
+    const p = pewp("k"), old = fakeSink({ "run-A": "w1" }); old.down = true;
+    const w0 = W.createWriter({ sink: old, pewp: p, run: "run-A", worker: "w1", env: {}, log: () => {} });
+    const f = put(p, "cap/page.json", '{"t":1}');
+    await w0.settle(step("a1"), E("RUN", { evidence: [f] }));
+    const before = W.unsentSteps(p);
+    const sink = fakeSink({ "run-B": "w2" }), w1 = W.createWriter({ sink, pewp: p, run: "run-B", worker: "w2", env: {}, log: () => {} });
+    await w1.settle(step("a1"), E("RUN", { adopted: true, evidence: [f] }));
+    const fin = await w1.finish(), c = sink.ok[0] || { args: {} };
+    const lines = fs.readFileSync(path.join(p, "db-outbox.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    ck("writer k: an adopted step with an unsent done call goes out in the new run as done with its documents, never as held", JSON.stringify(before) === JSON.stringify(["a1"]) && sink.ok.length === 1 && c.args.p_run === "run-B" && c.args.p_state === "done" && c.args.p_documents.length === 1 && !c.args.p_skip_reason, JSON.stringify([before, sink.ok]));
+    ck("writer k: the old unsent entry is marked closed, not sent, and nothing is left unsent", old.ok.length === 0 && lines.some((x) => x.closed === 1) && fin.exit === 0 && W.unsentSteps(p).length === 0, JSON.stringify([lines.map((x) => Object.keys(x).join("+")), fin, W.unsentSteps(p)]));
+  });
+
+  await safe("writer l: crash", async () => {
+    const { p, sink, w } = mk("l");
+    put(p, "seo-run.json", '{"steps":[]}'); put(p, "position.json", jsonOfSize(250000));
+    await w.runDocuments(["seo-run.json", "position.json", "missing.json"]);
+    await w.finish();
+    const d = sink.ok.filter((c) => c.fn === "run_document").map((c) => [c.args.p_name, c.args.p_kind, c.args.p_body !== undefined && c.args.p_body !== null, c.args.p_storage_path || null]);
+    ck("writer l: the run-level files go by run_document named run/<file>, a large one by upload", JSON.stringify(d) === JSON.stringify([["run/seo-run.json", "evidence", true, null], ["run/position.json", "evidence", false, "ws/run-1/run/position.json"]]), JSON.stringify(d));
+  });
+  return results;
+}
+
+const MUTANTS = [
+  { name: "writer: settle without the call", patches: [{ file: "lib-run-writer.mjs", from: "enqueueCall(\"run_step\", step.id, row.state,", to: "void (\"run_step\", step.id, row.state," }], expect: [/^writer a: one call/] },
+  { name: "writer: WAITING mapped to failed", patches: [{ file: "lib-run-writer.mjs", from: "const person = who.length === 0 || who.some((w) => /person|owner/i.test(w));", to: "const person = false; if (!person) { row.state = \"failed\"; row.detail = \"waiting\"; return row; }" }], expect: [/^writer b: person steps/] },
+  { name: "writer: playbook step not waiting_claude", patches: [{ file: "lib-run-writer.mjs", from: "row.state = \"waiting_claude\"; row.detail = brief || null;", to: "row.state = \"failed\"; row.detail = brief || \"x\";" }], expect: [/^writer c/] },
+  { name: "writer: documents sent with a skipped step", patches: [{ file: "lib-run-writer.mjs", from: "case \"SKIPPED\": row.state = \"skipped\";", to: "case \"SKIPPED\": row.docs = true; row.state = \"skipped\";" }], expect: [/^writer d/] },
+  { name: "writer: a body over 200000 bytes sent inline", patches: [{ file: "lib-run-writer.mjs", from: "if (bytes.length <= LIMITS.body) {", to: "if (bytes.length <= 300000) {" }], expect: [/^writer e: a 250000/] },
+  { name: "writer: more than 200 documents in one call", patches: [{ file: "lib-run-writer.mjs", from: "if (all.length > LIMITS.docs) {", to: "if (all.length > 100000) {" }], expect: [/^writer f/] },
+  { name: "writer: a document name without its step", patches: [{ file: "lib-run-writer.mjs", from: "const name = stepId + \"/\" + path", to: "const name = path" }], expect: [/^writer a: a document name/] },
+  { name: "outbox: skips ahead past a failed call", patches: [{ file: "lib-run-writer.mjs", from: "not sent: \" + err.message); return false; }", to: "not sent: \" + err.message); continue; }" }], expect: [/^writer h: the sink fails/] },
+  { name: "outbox: a duplicate send", patches: [{ file: "lib-run-writer.mjs", from: "fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + \"\\n\");", to: "" }], expect: [/^writer h: after recovery/] },
+  { name: "outbox: exit 0 with calls not sent", patches: [{ file: "lib-run-writer.mjs", from: "exit: left ? 1 : 0,", to: "exit: 0," }], expect: [/^writer i: calls left/] },
+  { name: "writer: a key value in a log line", patches: [{ file: "lib-run-writer.mjs", from: "const say = (l) => log(scrub(l));", to: "const say = (l) => log(l);" }], expect: [/^writer j/] },
+  { name: "writer: run_wait without the step's row", patches: [{ file: "lib-run-writer.mjs", from: "if (row.need) waits.push({ step: step.id, need: row.need });", to: "if (row.need) waits.push({ step: step.id, need: row.need }); if (row.need) { /* no row */ } else" }], expect: [/^writer b: person steps/] },
+  { name: "writer: run_wait before the other calls", patches: [{ file: "lib-run-writer.mjs", from: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\");", to: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\"); if (row.need && !waitSent) { waitSent = true; enqueueCall(\"run_wait\", step.id, \"waiting_person\", { p_run: run, p_worker: worker, p_step: step.id, p_need: row.need }); }" }], expect: [/^writer b: person steps/] },
+  { name: "writer: station left empty", patches: [{ file: "lib-run-writer.mjs", from: "p_station: entry.module ?? step.module ?? null,", to: "p_station: null," }], expect: [/^writer a: the call carries/] },
+  { name: "writer: an adopted step with an unsent done row sent as held", patches: [{ file: "lib-run-writer.mjs", from: "if (entry.adopted && old.length) {", to: "if (entry.adopted && old.length) { row.state = \"skipped\"; row.skipReason = \"held\"; row.docs = false; } if (false) {" }], expect: [/^writer k: an adopted/] },
+];
+process.exitCode = await main({ label: "RUN WRITER", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });
