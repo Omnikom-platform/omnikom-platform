@@ -344,6 +344,37 @@ async function units() {
   r = await cli(['lead', 'send', '--site', UUID_X, '--as', 'site:test-demo-a', '--target', 'staging', '--fixture', join(tmpdir(), 'x.json')], envSend, { fetch: answer(202) });
   check('lead send: a fixture outside the fixtures folder is refused without --real (exit 2)', r.exit === 2);
 
+  // ---- staff add <email> --pair <code> over a spy: each refusal writes nothing, the write is one guarded insert (STAFF-PAIR)
+  {
+    const { pairCode } = await lib('pair.mjs');
+    const SU = '00000000-0000-0000-0000-0000000000e1', F1 = UUID_X, F2 = '11111111-2222-3333-4444-666666666666';
+    check('pair: the pairing code is the first 8 hex of sha256 of the factor id (the dashboard pins the same vector)', pairCode(UUID_X) === '666ff6cc', pairCode(UUID_X));
+    const sent = [];
+    const spy = (found, staffHas = false) => (cmd, args, o) => {
+      const text = String(o.input); sent.push(text);
+      if (text.includes('auth.mfa_factors')) return { status: 0, stdout: JSON.stringify(found) + '\n', stderr: '' };
+      return { status: 0, stdout: (staffHas ? '' : SU) + '\n', stderr: '' };
+    };
+    const call = async (found, code, staffHas = false, email = 'boss@example.test') => { sent.length = 0; return cli(['staff', 'add', email, '--pair', code, '--target', 'local'], { LOCAL_DB_URL: 'postgres://postgres@127.0.0.1:1/x' }, { spawn: spy(found, staffHas) }); };
+    const wrote = () => sent.some(t => t.includes('insert into public.staff'));
+    let q = await call([{ user_id: SU, factor_id: F1 }], pairCode(F1));
+    check('staff add: a login with one verified factor and the right code writes the factor with one guarded insert (exit 0)',
+      q.exit === 0 && q.json.data.factorId === F1 && sent.length === 2 && wrote()
+      && sent[1].includes(`values ('${SU}'::uuid, '${F1}'::uuid) on conflict (user_id) do update set factor_id = excluded.factor_id where public.staff.factor_id is null returning user_id`), `${q.exit} ${q.all.slice(0, 300)}`);
+    q = await call([], pairCode(F1));
+    check('staff add: no login is refused (exit 1, NO-LOGIN), nothing written', q.exit === 1 && q.json.code === 'NO-LOGIN' && !wrote(), `${q.exit} ${q.all.slice(0, 200)}`);
+    q = await call([{ user_id: SU, factor_id: null }], pairCode(F1));
+    check('staff add: no verified factor is refused (exit 1, NO-FACTOR), nothing written', q.exit === 1 && q.json.code === 'NO-FACTOR' && !wrote(), `${q.exit} ${q.all.slice(0, 200)}`);
+    q = await call([{ user_id: SU, factor_id: F1 }, { user_id: SU, factor_id: F2 }], pairCode(F1));
+    check('staff add: two verified factors are refused (exit 1, MANY-FACTORS), nothing written', q.exit === 1 && q.json.code === 'MANY-FACTORS' && !wrote(), `${q.exit} ${q.all.slice(0, 200)}`);
+    q = await call([{ user_id: SU, factor_id: F1 }], pairCode(F2));
+    check('staff add: a code of another factor is refused (exit 1, PAIR-MISMATCH), nothing written', q.exit === 1 && q.json.code === 'PAIR-MISMATCH' && !wrote(), `${q.exit} ${q.all.slice(0, 200)}`);
+    q = await call([{ user_id: SU, factor_id: F1 }], pairCode(F1), true);
+    check('staff add: a staff row that already has a factor is refused (exit 1, ALREADY-PAIRED)', q.exit === 1 && q.json.code === 'ALREADY-PAIRED', `${q.exit} ${q.all.slice(0, 200)}`);
+    q = await cli(['staff', 'add', 'boss@example.test', '--target', 'local'], { LOCAL_DB_URL: 'postgres://postgres@127.0.0.1:1/x' }, { spawn: spy([], false) });
+    check('staff add: no --pair is a usage error (exit 2)', q.exit === 2, String(q.exit));
+  }
+
   // ---- privacy open | list | move over a spy: the staff window, the person's claims, the SQL text (C11-b)
   const PW = 'aaaaaaaa-0000-0000-0000-000000000000', PS = '00000000-0000-0000-0000-00000000005f';
   const PSTC = `'{"sub":"${PS}","aal":"aal2","role":"authenticated"}'::jsonb`;
@@ -1756,6 +1787,33 @@ commit;`;
           /^create database failed/.test(msg) && msg.includes('port 1') && msg.includes(join(ghost, 'data')) && /postmaster pid 999999 not alive/.test(msg) && msg.includes('LOG:  the last line'), msg.slice(0, 250));
         rmSync(ghost, { recursive: true, force: true });
       }
+    }
+
+    // ---- staff add --pair on the real database: the aal2 session of the paired factor is staff, a session of another factor is not (migration 59)
+    {
+      const { pairCode } = await lib('pair.mjs');
+      const SU = '00000000-0000-0000-0000-0000000000e2', FA = 'f0000000-0000-0000-0000-0000000000e2', FB = 'f0000000-0000-0000-0000-0000000000e3';
+      const SA = 'a0000000-0000-0000-0000-0000000000e2', SB = 'a0000000-0000-0000-0000-0000000000e3';
+      db.query(`insert into auth.users (id, email) values ('${SU}', 'pair-fixture@example.test')`);
+      db.query(`insert into auth.mfa_factors values ('${FA}', '${SU}', 'totp', 'verified'), ('${FB}', '${SU}', 'totp', 'unverified')`);
+      db.query(`insert into auth.sessions values ('${SA}', '${SU}', '${FA}', 'aal2'), ('${SB}', '${SU}', '${FB}', 'aal2')`);
+      const isStaff = s => db.query(`select private.is_staff() from (select set_config('request.jwt.claims', '{"sub":"${SU}","aal":"aal2","session_id":"${s}"}', false)) c`);
+      const staffRow = () => db.query(`select coalesce((select factor_id::text from public.staff where user_id = '${SU}'), 'none')`);
+      let q = await run(['staff', 'add', 'pair-fixture@example.test', '--pair', 'deadbeef', ...T]);
+      check('staff add (database): a wrong code is refused and no staff row is made', q.exit === 1 && q.json.code === 'PAIR-MISMATCH' && staffRow() === 'none', `${q.exit} ${q.all.slice(0, 200)}`);
+      q = await run(['staff', 'add', 'nobody-here@example.test', '--pair', pairCode(FA), ...T]);
+      check('staff add (database): an unknown email is refused (NO-LOGIN)', q.exit === 1 && q.json.code === 'NO-LOGIN', `${q.exit} ${q.all.slice(0, 200)}`);
+      q = await run(['staff', 'add', 'Pair-Fixture@example.test', '--pair', pairCode(FA), ...T]);
+      check('staff add (database): the right code makes the staff row with the factor (email case ignored)', q.exit === 0 && staffRow() === FA, `${q.exit} ${staffRow()} ${q.all.slice(0, 200)}`);
+      db.query(`insert into public.staff_access (user_id, reason, until) values ('${SU}', 'pair test window', now() + interval '5 minutes')`);
+      check('staff add (database): inside a window the aal2 session of the paired factor is staff, a session of another factor is not',
+        isStaff(SA) === 't' && isStaff(SB) === 'f', `${isStaff(SA)} ${isStaff(SB)}`);
+      q = await run(['staff', 'add', 'pair-fixture@example.test', '--pair', pairCode(FA), ...T]);
+      check('staff add (database): a row that has a factor is refused and keeps it', q.exit === 1 && q.json.code === 'ALREADY-PAIRED' && staffRow() === FA, `${q.exit} ${staffRow()}`);
+      db.query(`update public.staff set factor_id = null where user_id = '${SU}'`);
+      db.query(`update public.staff set created_at = '2020-01-01' where user_id = '${SU}'`);
+      q = await run(['staff', 'add', 'pair-fixture@example.test', '--pair', pairCode(FA), ...T]);
+      check('staff add (database): a row with no factor gets the factor and nothing else changes', q.exit === 0 && staffRow() === FA && db.query(`select created_at::date::text from public.staff where user_id = '${SU}'`) === '2020-01-01', `${q.exit} ${staffRow()}`);
     }
 
     // ---- rule 1 over the whole database session
