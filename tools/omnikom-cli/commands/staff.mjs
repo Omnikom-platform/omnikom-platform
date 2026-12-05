@@ -5,9 +5,10 @@
 // refused, nothing written. Every refusal writes nothing.
 import { Usage } from '../lib/errors.mjs';
 import { need } from '../lib/args.mjs';
-import { lit, uuidLit } from '../lib/sql.mjs';
+import { lit, uuidLit, jsonLit } from '../lib/sql.mjs';
 import { result, fromSql } from '../lib/ctx.mjs';
 import { pairCode } from '../lib/pair.mjs';
+import { deleteFactor } from '../lib/mfa.mjs';
 
 const refuse = (code, error) => result(false, code, { error });
 
@@ -29,7 +30,28 @@ function add(ctx) {
   return result(true, 'ok', { staff: r.rows[0].user_id, factorId: factors[0] });
 }
 
+// staff reset-factor <email> --yes: the head lets a login enrol again (an old verified factor, or a lost phone). By the service role: every totp
+// factor of that login is deleted (Auth admin API), staff.factor_id of that login only is set null, and ONE security event names the login (never a factor id).
+// No --yes: the email is printed and nothing runs. No login or no staff row: refused, nothing deleted or written.
+async function resetFactor(ctx) {
+  const email = ctx.positionals[2];
+  if (!email || !email.includes('@')) throw new Usage('staff reset-factor <email> --yes');
+  if (!ctx.flags.yes) return refuse('NEEDS-YES', `this would reset the factors of ${email}; nothing was changed. Run it again with --yes`);
+  const sql = ctx.sql();
+  const r = sql.rows(`select u.id as user_id, (select count(*) from public.staff s where s.user_id = u.id) as staff, coalesce((select json_agg(f.id) from auth.mfa_factors f where f.user_id = u.id and f.factor_type = 'totp'), '[]'::json) as factors from auth.users u where lower(u.email) = lower(${lit(email)})`);
+  if (!r.ok) return fromSql(r);
+  if (r.rows.length !== 1) return refuse('NO-LOGIN', 'no login with this email');
+  const { user_id: userId, staff, factors } = r.rows[0];
+  if (Number(staff) === 0) return refuse('NO-STAFF', 'this login has no staff row; nothing was changed');
+  const common = { target: ctx.target(), env: ctx.env, fetchImpl: ctx.fetch };
+  for (const factorId of factors || []) await deleteFactor({ ...common, userId, factorId });
+  const w = sql.exec(`begin; update public.staff set factor_id = null where user_id = ${uuidLit(userId)}; select service.record_security_event('refused', 'STAFF-FACTOR-RESET', null, null, ${uuidLit(userId)}, null, ${jsonLit({ by: 'service role', what: 'staff reset-factor' })}); commit;`);
+  if (!w.ok) return fromSql(w);
+  return result(true, 'ok', { staff: userId, factorsDeleted: (factors || []).length });
+}
+
 export function staffGroup(ctx) {
   if (ctx.positionals[1] === 'add') return add(ctx);
-  throw new Usage('staff add <email> --pair <code>');
+  if (ctx.positionals[1] === 'reset-factor') return resetFactor(ctx);
+  throw new Usage('staff add <email> --pair <code> | staff reset-factor <email> --yes');
 }

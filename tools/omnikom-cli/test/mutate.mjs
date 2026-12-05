@@ -61,6 +61,8 @@ const MUTANTS = [
   ['seed test: token columns left null (both layers: the insert and the repair)', 'commands/seed.mjs', [["${TOKEN_COLUMNS.map(() => \"''\").join(', ')}, ${lit(APP_META)}", "${TOKEN_COLUMNS.map(() => 'null').join(', ')}, ${lit(APP_META)}"], ["  ${TOKEN_COLUMNS.map(c => `${c} = coalesce(${c}, '')`).join(', ')},\n", ""]], null, 'db'],
   ['seed test: logins of the earlier seed are not repaired', 'commands/seed.mjs', '  where id in (${ids});`;', '  where false;`;', 'db'],
   ['seed test: nobody is not seeded', 'commands/seed.mjs', "'member-a2', 'staff', 'nobody'];", "'member-a2', 'staff'];", 'unit'],
+  ['reset-factor touches another login', 'commands/staff.mjs', "update public.staff set factor_id = null where user_id = ${uuidLit(userId)};", 'update public.staff set factor_id = null;', 'unit'],
+  ['reset-factor leaves staff.factor_id set', 'commands/staff.mjs', 'set factor_id = null where user_id = ${uuidLit(userId)};', 'set factor_id = factor_id where user_id = ${uuidLit(userId)};', 'unit'],
   ['seed test: contracts are inserted again every run', 'commands/seed.mjs', 'where not exists (select 1 from site_contracts c where c.workspace_id = v.ws);', 'where true;', 'db'],
   ['seed workspace: pages are seeded again every run', 'commands/seed.mjs', "if not exists (select 1 from content_rows c join content_versions v on v.row_id = c.id and v.n = 1 where c.workspace_id = ws and c.collection = 'pages'", "if true or not exists (select 1 from content_rows c join content_versions v on v.row_id = c.id and v.n = 1 where c.workspace_id = ws and c.collection = 'pages'", 'db'],
   ['seed test --clean fails on a login that is still referenced', 'commands/seed.mjs', 'exception when foreign_key_violation then null; ', '', 'db'],
