@@ -88,14 +88,15 @@ async function scenarios(dir) {
   const ok = cell(r6, "alpha loan", "google-top10");
   check("FP12: a read older than the item's maxAgeDays is MISSING 'older than'; a HAVE cell carries capturedAt, device and the local or national label", st.phrases && cell(st, "alpha loan", "google-top10").status === "MISSING" && /older than/.test(cell(st, "alpha loan", "google-top10").reason) && ok.capturedAt === "2026-11-20T00:00:00.000Z" && ok.device === "mobile" && ok.scope === "local", JSON.stringify([cell(st, "alpha loan", "google-top10"), ok]));
 
-  const sc1 = build(files(), { client: { host: "omnikom.io", national: true } }), sc2 = build(files());
-  check("FP13: Search Console is OWNER DECISION for omnikom.io (named in the contract) and MISSING 'step not run' for another client", cell(sc1, "alpha loan", "search-console").status === "OWNER DECISION" && cell(sc2, "alpha loan", "search-console").status === "MISSING" && sc1.byDept["OWNER DECISION"].gaps > 0, JSON.stringify([cell(sc1, "alpha loan", "search-console"), cell(sc2, "alpha loan", "search-console")]));
+  check("FP23: the contract holds no host list, no domain and no stale gap row (stepsRun reads state.json; intake.mjs:207 does not gate locations)", !JSON.stringify(contract).includes("ownerDecisionHosts") && !/[a-z0-9-]+\.(io|com|ai|net)\b/i.test(JSON.stringify(contract.items)) && !contract.knownGaps.some((g) => /stepsRun reads only|intake\.mjs:207/.test(g.text)), JSON.stringify([Object.keys(contract.items.find((i) => i.id === "search-console")), contract.knownGaps.map((g) => g.text.slice(0, 30))]));
+  const sc1 = build(files(), { business: { ...business, ownerDecision: { "search-console": "the owner decides (example.com)" } } }), sc2 = build(files());
+  check("FP13: Search Console is OWNER DECISION when the run's own business data names it, and MISSING 'step not run' for another client", cell(sc1, "alpha loan", "search-console").status === "OWNER DECISION" && cell(sc2, "alpha loan", "search-console").status === "MISSING" && sc1.byDept["OWNER DECISION"].gaps > 0, JSON.stringify([cell(sc1, "alpha loan", "search-console"), cell(sc2, "alpha loan", "search-console")]));
 
   const c2 = JSON.parse(JSON.stringify(contract)); c2.items.find((i) => i.id === "google-top10").owner = "PLATFORM";
   const d2 = lib.buildPhraseMap({ files: {}, contract: c2, business, client: { host: "x.example", national: false }, now: NOW, intentOf: () => "learn" });
   check("FP14: the department of a gap comes from the contract file, never from code: changing one owner there moves the gap", d2.gaps.find((g) => g.item === "google-top10").owner === "PLATFORM" && d2.byDept.PLATFORM.gaps === n.byDept.PLATFORM.gaps + 1 && d2.byDept.OMNIFRAME.gaps === n.byDept.OMNIFRAME.gaps - (contract.items.find((i) => i.id === "google-top10").owner === "OMNIFRAME" ? 1 : 0), JSON.stringify([d2.byDept, n.byDept]));
 
-  const need = ["intake.mjs never reads", "no B2B service kind", "locations", "stepsRun reads only", "build-mode run", "start block is stale"];
+  const need = ["intake.mjs never reads", "no B2B service kind", "locations", "build-mode run", "start block is stale"];
   check("FP15: every row of gaps-found.md is in the map's gap list with its owner", need.every((t) => n.known.some((g) => g.text.includes(t) && OWN.has(g.owner))), JSON.stringify(n.known.map((g) => g.text.slice(0, 30))));
 
   // CLI
@@ -150,7 +151,7 @@ const MUTANTS = [
   one("the department is fixed in code", "lib-phrase-map.mjs", "owner: ownerOf(item, st),", "owner: \"AUDIT\",", /^FP14:/),
   one("US Google volume shows as HAVE", "lib-phrase-map.mjs", "cellOf(\"NOT AVAILABLE FREE\", b ?", "cellOf(\"HAVE\", b ?", /^FP11:/),
   one("the age limit is ignored", "lib-phrase-map.mjs", "c.capturedAt && d > item.maxAgeDays", "false", /^FP12:/),
-  one("Search Console for omnikom.io is not an owner decision", "lib-phrase-map.mjs", "(item.ownerDecisionHosts ?? []).includes(client.host)) return cellOf(\"OWNER DECISION\"", "false) return cellOf(\"OWNER DECISION\"", /^FP13:/),
+  one("Search Console is never an owner decision", "lib-phrase-map.mjs", "business?.ownerDecision?.[item.id]) return cellOf(\"OWNER DECISION\"", "false) return cellOf(\"OWNER DECISION\"", /^FP13:/),
   one("the join does not fold case", "lib-phrase-map.mjs", "normQuery(typeof q === \"string\" ? q : q?.query)", "String(typeof q === \"string\" ? q : q?.query).trim()", /^FP2:/),
   one("the board page has no first page map", "board-app.mjs", "fpmHtml(c, skillDir, clientsDir) +", "", /^FP18:/),
   one("the run steps line is empty", "board-app.mjs", "pm.steps.length ? \"Run steps", "false ? \"Run steps", /^FP18:/),

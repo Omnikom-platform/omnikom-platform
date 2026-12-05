@@ -101,7 +101,7 @@ export function buildPhraseMap({ files, contract, business = null, client = { ho
     const f = F(item.file), rule = item.rule;
     if (rule === "sources") return cellOf("HAVE", [...U.get(k).sources].join(", "));
     if (rule === "nafree") { const b = bing.get(k); return cellOf("NOT AVAILABLE FREE", b ? "Bing proxy " + b.v + " (Bing impressions, not a Google search count)" : acPos.has(k) ? "autocomplete position, not volume (position " + acPos.get(k) + ")" : "no proxy: no Bing volume and no autocomplete row", { capturedAt: b?.at ?? null }); }
-    if (rule === "gsc" && (item.ownerDecisionHosts ?? []).includes(client.host)) return cellOf("OWNER DECISION", item.ownerDecisionWhy ?? "owner decision");
+    if (rule === "gsc" && business?.ownerDecision?.[item.id]) return cellOf("OWNER DECISION", String(business.ownerDecision[item.id]));
     if (rule === "intent") { const c = clusterOf.get(k); return f ? (c ? cellOf("HAVE", "intent " + intentFn(k) + ", cluster " + head.get(k)) : cellOf("MISSING", NO_REC)) : cellOf("MISSING", NOT_RUN); }
     if (!f) return cellOf("MISSING", NOT_RUN);
     if (rule === "bing-volume") { const b = bing.get(k); return b ? cellOf("HAVE", b.v + " Bing impressions", { capturedAt: b.at }) : cellOf("MISSING", NO_REC); }
@@ -136,7 +136,7 @@ export function buildPhraseMap({ files, contract, business = null, client = { ho
   const gapReason = (c) => (c.status === "PARTIAL" ? "partial read (under 5 results)" : c.reason.replace(/^capture overwritten:.*/, "capture overwritten").replace(/^(older than \d+ days).*/, "$1").replace(/^(not localized: asked .*?), footer .*/, "$1").replace(/^status BLOCKED: .*/, "status BLOCKED").replace(/^head [^:]*: /, "").replace(/^(no record): .*/, "$1").replace(/^(no record) for .*/, "$1"));
   const group = (item, st, reason, n) => { const id = item.id + "|" + st + "|" + reason; if (!G.has(id)) G.set(id, { item: item.id, what: item.what, owner: ownerOf(item, st), status: st, reason, count: 0, step: item.step }); G.get(id).count += n; };
   for (const p of phrases) for (const item of contract.items) { const c = p.cells[item.id]; counts[c.status]++; if (["MISSING", "BLOCKED", "PARTIAL", "OWNER DECISION"].includes(c.status)) group(item, c.status, gapReason(c), 1); }
-  for (const item of contract.items) { if (item.rule === "nafree" || item.rule === "sources") continue; if ((item.ownerDecisionHosts ?? []).includes(client.host)) group(item, "OWNER DECISION", item.ownerDecisionWhy ?? "owner decision", 0); else if (!F(item.file) && item.rule !== "intent") group(item, "MISSING", NOT_RUN, 0); }
+  for (const item of contract.items) { if (item.rule === "nafree" || item.rule === "sources") continue; if (business?.ownerDecision?.[item.id]) group(item, "OWNER DECISION", String(business.ownerDecision[item.id]), 0); else if (!F(item.file) && item.rule !== "intent") group(item, "MISSING", NOT_RUN, 0); }
   const gaps = [...G.values()], known = (contract.knownGaps ?? []).map((g) => ({ ...g }));
   const byDept = Object.fromEntries(DEPTS.map((d) => [d, { gaps: 0, cells: 0, known: 0 }]));
   for (const g of gaps) { byDept[g.owner].gaps++; byDept[g.owner].cells += g.count; }
