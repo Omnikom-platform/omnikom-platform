@@ -38,6 +38,7 @@ const MUTANTS = [
   ['a connection string is not redacted by shape', 'lib/redact.mjs', R`  [/\b(postgres(?:ql)?):\/\/[^\s"'<>]+/gi, '$1://<redacted>'],`, '', 'unit'],
   ['the password inside a connection string is not extracted', 'lib/redact.mjs', 'for (const p of urlParts(value)) if (p.length >= MIN_LEN) out.set(p, name);', '', 'unit'],
   ['DB_URL variables are not treated as secret by name', 'lib/redact.mjs', 'PASSWD|DB_URL|SIGNING', 'PASSWD|SIGNING', 'unit'],
+  ['take-db: the clean-up is skipped', 'test/take-db.mjs', "select service.remove_test_client(${CLAIMS}, '${ws}');", 'select 1;', 'db'],
   ['key list shows the whole hash', 'commands/key.mjs', 'left(k.key_hash, 12) as hash_prefix', 'k.key_hash as hash_prefix', 'db'],
   // ---- rule 2: production is read-only except apply --i-mean-production; identity, seed and verify are refused
   ['production allows seed too', 'lib/target.mjs', "new Set(['status', 'apply'])", "new Set(['status', 'apply', 'seed'])", 'unit'],

@@ -1077,7 +1077,13 @@ async function database() {
     check('apply: applies every migration through apply-staging.mjs', r.exit === 0 && nApplied >= 4, r.all.slice(0, 300));
     r = await run(['apply', ...T]);
     check('apply: a second run applies none', r.exit === 0 && r.json.data.applied.length === 0 && r.json.data.skipped.length === nApplied);
-    await takeDbTests({ check, cli, db, port: cluster.port });   // the approve chain of seo take on the real schema (TEST rows only)
+    const fpSql = "select string_agg(n.nspname || '.' || c.relname || '=' || (xpath('/row/c/text()', query_to_xml(format('select count(*) || ''/'' || coalesce(md5(string_agg(t::text, '','' order by t::text)), '''') as c from %I.%I t', n.nspname, c.relname), false, true, '')))[1]::text, ',' order by n.nspname, c.relname) from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and (n.nspname = 'public' or (n.nspname = 'auth' and c.relname = 'users')) and not (n.nspname = 'public' and c.relname = 'audit_log')";
+    const cntT = String(db.query(fpSql)).split(','), logT = String(db.query('select count(*) from public.audit_log')).trim();   // the reading before take-db
+    const tk = await takeDbTests({ check, cli, db, port: cluster.port });   // the approve chain of seo take on the real schema (TEST rows only)
+    { const cntA = String(db.query(fpSql)).split(','); const changed = cntA.filter((x, k) => x !== cntT[k]).map(x => x.split('=')[0]);
+      const logA = String(db.query(`select count(*) from public.audit_log where actor is distinct from '${tk.staff}'`)).trim();
+      if (logA !== logT) changed.push('public.audit_log (rows not of the test)');
+      check('take-db: the database is what it was, but for the append-only audit log', changed.length === 0 && cntA.length === cntT.length, 'tables changed: ' + (changed.join(', ') || 'table list differs')); }
     r = await run(['status', ...T]);
     check('status: all applied, none pending, none mismatched', r.exit === 0 && r.json.data.migrations.pending.length === 0 && r.json.data.migrations.applied.length === nApplied && r.json.data.migrations.mismatched.length === 0);
     check('status: no functions URL for a local target -> functions not checked', r.json.data.functions.checked === false);

@@ -3,7 +3,7 @@
 // and the url guard: the url given to take must be the fresh local cluster, or the test exits 3 before any psql call.
 // TEST rows only. No output line prints a database url.
 // Run: node tools/omnikom-cli/test/take-db.mjs  (starts a cluster: go through heavy.mjs)
-import { mkdtempSync, mkdirSync, writeFileSync, writeFileSync as wf, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, writeFileSync as wf, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -28,6 +28,8 @@ export async function takeDbTests({ check, cli, db, port }) {
   const SEEDS = '{"seeds":["test approve one","test approve two"]}';
   const lit = s => "'" + String(s).replace(/'/g, "''") + "'";
   q(`insert into auth.users (id, email) values ('${STAFF}', 'staff@example.test'); insert into public.staff (user_id) values ('${STAFF}');`);
+  const wss = [];
+  try {
   const POS = JSON.stringify({ answers: [{ question: 'test.name', item: '', value: 'TEST approve', source: 'told' }], parts: [{ part: 'serp', mode: 'on', reason: null }] });
   let n = 0;
   // one case: its own workspace and run; returns { ws, run, slug }
@@ -37,6 +39,7 @@ export async function takeDbTests({ check, cli, db, port }) {
     q(`insert into public.audit_runs (id, workspace_id, position, requested_by) values ('${run}', '${ws}', ${lit(POS)}::jsonb, '${STAFF}');
       insert into public.audit_run_steps (run_id, workspace_id, step, station, state) values ('${run}', '${ws}', 'seeds', 'research', 'done');
       insert into public.audit_run_steps (run_id, workspace_id, step, station, state, detail) values ('${run}', '${ws}', 'approve-seeds', 'research', 'pending', 'a person signs the seeds');`);
+    wss.push(ws);
     return { ws, slug, run };
   };
   const answer = (c, value, confirm = true) => {
@@ -92,6 +95,15 @@ export async function takeDbTests({ check, cli, db, port }) {
     if (guardLocal(url, port)) { await t.go(); } else exit = 3;
     ok('d: the guard refuses a url that is not the local cluster, exit 3, 0 psql calls', exit === 3 && t.calls.psql === 0, 'exit ' + exit + ' psql ' + t.calls.psql);
     ok('d: the guard accepts the local cluster url', guardLocal(db.url, port) === true && guardLocal('postgres://u@localhost:' + port + '/x', port) && !guardLocal('postgres://u@127.0.0.1:1/x', port)); }
+  } finally {
+    // leave the shared local cluster as it was found: the TEST clients go through the product's own remove path; the append-only audit_log rows of the test stay
+    const step = (table, sql) => { try { q(sql); } catch { check('take-db: clean-up', false, table); } };
+    for (const ws of wss) step('public.workspaces', `select service.staff_open(${CLAIMS}, 'TEST approve chain window', 5); select service.remove_test_client(${CLAIMS}, '${ws}');`);
+    step('public.staff', `delete from public.staff where user_id = '${STAFF}'`);
+    step('auth.users', `delete from auth.users where id = '${STAFF}'`);
+    try { rmSync(root, { recursive: true, force: true }); } catch { check('take-db: clean-up', false, 'temp folder'); }
+  }
+  return { staff: STAFF };
 }
 
 if ((() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })()) {
