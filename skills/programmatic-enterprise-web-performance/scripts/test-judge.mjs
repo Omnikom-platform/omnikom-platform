@@ -110,7 +110,7 @@ async function scenarios(dir) {
       if (norm(o.cwd) !== norm(m.pewp) || o.addDirs?.length !== 1 || norm(o.addDirs[0]) !== norm(m.pewp)) bad.push("working folders " + JSON.stringify([o.cwd, o.addDirs]));
       check("1: a good answer at once: exit 0 and the last line; analysis.json; analysis.checked.json with the pointers filled; run.json without the prompt's or the answer's text; ONE call whose prompt holds the pewp path, the gathered .json files only and every key, and whose opts hold the tools Read, Grep, Glob, the model and the effort", bad.length === 0, bad.join(" | "));
       const d = mk(), r2 = await go(d, [text(GOOD)]), o2 = r2.calls[0]?.opts || {};
-      check("1: with no flags the model is the analysis-judge model (sonnet, or its full id from models.json), the effort high and the limit 15 minutes", ["sonnet", "claude-sonnet-5-5"].includes(o2.model) && o2.effort === "high" && o2.timeoutMs === 15 * 60000 && readJ(d.run)?.model === o2.model, JSON.stringify([o2.model, o2.effort, o2.timeoutMs]));
+      check("1: with no flags the model is claude-sonnet-5-5, the effort high and the limit 15 minutes", o2.model === "claude-sonnet-5-5" && o2.effort === "high" && o2.timeoutMs === 15 * 60000 && readJ(d.run)?.model === "claude-sonnet-5-5", JSON.stringify([o2.model, o2.effort, o2.timeoutMs]));
     }
 
     // ---- 1b: the brief itself: it carries the wording bars of the copy's gates, and its example is a good answer
