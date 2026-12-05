@@ -1526,6 +1526,77 @@
    "maxAgeDays": null
   },
   {
+   "id": "rivals",
+   "station": "rivals",
+   "module": "competitors",
+   "what": "a Claude session, started by the runner with a written playbook, proposes who a customer would pick instead of this business (local firms from the Maps pack, national names, aggregators, social accounts), each with one page that shows it; the program checks the answer's shape and that the business itself is not in it",
+   "script": null,
+   "args": [],
+   "inputs": [
+    "{pewp}/approved/business.json"
+   ],
+   "outputs": [
+    "{pewp}/research/competitors-candidates.json",
+    "{pewp}/research/rivals/run.json"
+   ],
+   "dependsOn": [
+    "capture-maps"
+   ],
+   "needsBrowser": "none",
+   "needsAi": true,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "third-party:anthropic.com",
+   "pace": null,
+   "timeoutMinutes": 10,
+   "evidence": [
+    "{pewp}/research/competitors-candidates.json"
+   ],
+   "kind": "derived",
+   "maxAgeDays": null,
+   "runsClaude": {
+    "playbook": "playbooks/rivals.md",
+    "modelKey": "rivals",
+    "runner": "rivals"
+   },
+   "brief": "The runner starts the Claude session itself with playbooks/rivals.md; nothing for a person to do. While it runs the row says waiting for Claude. If the session fails the step is BLOCKED with the reason and approve-competitors stays blocked as before."
+  },
+  {
+   "id": "rivals-check",
+   "station": "rivals",
+   "module": "competitors",
+   "what": "every rival the session proposed is checked against its evidence page (one GET each); a row whose page does not show it stays in the list with its state and reason, and the list is written to competitors-proposed.json",
+   "script": "scripts/rivals-check.mjs",
+   "args": [
+    "{key}",
+    "--cwd",
+    "{skill}"
+   ],
+   "inputs": [
+    "{pewp}/research/competitors-candidates.json"
+   ],
+   "outputs": [
+    "{pewp}/research/competitors-proposed.json"
+   ],
+   "dependsOn": [
+    "rivals"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "third-party:competitor-sites",
+   "pace": "one request per evidence page, 15 s timeout, no retry; the first 429 stops that host",
+   "timeoutMinutes": 10,
+   "evidence": [
+    "{pewp}/research/competitors-proposed.json"
+   ],
+   "kind": "derived",
+   "maxAgeDays": null
+  },
+  {
    "id": "approve-competitors",
    "station": "rivals",
    "module": "competitors",
@@ -1544,7 +1615,8 @@
     "{pewp}/approved/competitors.json"
    ],
    "dependsOn": [
-    "competitors"
+    "competitors",
+    "rivals-check"
    ],
    "needsBrowser": "none",
    "needsAi": false,

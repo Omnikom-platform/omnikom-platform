@@ -1,4 +1,5 @@
 {
  "analysis-judge": "sonnet",
- "phrases": "claude-sonnet-5-5"
+ "phrases": "claude-sonnet-5-5",
+ "rivals": "claude-sonnet-5-5"
 }

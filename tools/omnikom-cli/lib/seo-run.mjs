@@ -425,12 +425,15 @@ export async function runSeo(o) {
   }
 
   // run the script; -> the entry
-  // the Claude session of a runsClaude step (phrases-check.mjs runClaudeStep): while it runs the row says waiting for Claude; every failure is BLOCKED with the line the session gave
+  const CLAUDE_RUNNERS = { phrases: 'phrases-check.mjs', rivals: 'rivals.mjs' };   // mark.runner (a name) -> the script in scripts/ that exports runClaudeStep; no runner = phrases
+  // the Claude session of a runsClaude step (phrases-check.mjs or rivals.mjs runClaudeStep): while it runs the row says waiting for Claude; every failure is BLOCKED with the line the session gave
   async function runClaude(step, mark) {
     const startMs = Date.now(), base = { id: step.id, module: step.module, startedAt: iso(startMs), timeoutMinutes: step.timeoutMinutes };
     entries.set(step.id, { ...base, state: 'RUNNING', line: 'waiting for Claude' });
     save();
-    const { runClaudeStep } = await import(pathToFileURL(join(skillDir, 'scripts', 'phrases-check.mjs')).href);
+    const runner = mark.runner ?? 'phrases', runnerFile = Object.hasOwn(CLAUDE_RUNNERS, runner) ? CLAUDE_RUNNERS[runner] : null;   // the mark names the runner; the file comes from the table, never from manifest text
+    if (!runnerFile) return { ...base, endedAt: iso(Date.now()), state: 'BLOCKED', exit: null, line: clip(`BLOCKED: the step names the Claude runner '${runner}', which the runner does not know | unblocks: use one of ${Object.keys(CLAUDE_RUNNERS).join(', ')}`), reason: 'unknown Claude runner', outside: false };
+    const { runClaudeStep } = await import(pathToFileURL(join(skillDir, 'scripts', runnerFile)).href);
     const r = await runClaudeStep({ mark, skillDir, pewp, env, timeoutMs: Math.round(step.timeoutMinutes * 60000), kill });
     const done = { ...base, endedAt: iso(Date.now()) };
     if (r.state === 'WAITING') return { ...done, state: 'WAITING', line: r.line, waiting: { who: ['a Claude session'], brief: r.line, inputs: step.inputs, outputs: step.outputs, evidence: step.evidence, runStartedAt: iso(runStartMs) } };

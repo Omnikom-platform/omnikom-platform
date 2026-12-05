@@ -183,7 +183,7 @@ function checkCompetitors(doc, pewp) {
   rows.forEach((r, i) => {
     if (!r || typeof r !== "object") { out.push(`row ${i + 1}: not an object`); return; }
     const name = r.name || r.domain || r.handle || `row ${i + 1}`, why = [];
-    if (!nonEmpty(r.evidenceUrl) || !/^https?:\/\//i.test(r.evidenceUrl)) why.push("no evidenceUrl");
+    if (!nonEmpty(r.evidenceUrl) || !/^https?:\/\//i.test(r.evidenceUrl)) why.push(r.state && r.state !== "shown" ? `no evidenceUrl (${r.state}${r.stateReason ? ": " + r.stateReason : ""})` : "no evidenceUrl");
     if (!nonEmpty(r.kind)) why.push("no kind");
     if (!(Number.isInteger(r.closeness) && r.closeness >= 1 && r.closeness <= 5)) why.push("closeness is not a whole number from 1 to 5");
     if (!nonEmpty(r.domain) && !nonEmpty(r.handle)) why.push("neither a domain nor a handle");

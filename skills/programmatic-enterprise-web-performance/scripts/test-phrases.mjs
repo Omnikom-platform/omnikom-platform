@@ -105,6 +105,8 @@ async function scenarios(dir) {
         if (!L.validateManifest(m2, { skillDir: REALSKILL, repoRoot: REPO }).problems.some((x) => x.rule === "runs-claude" && /does not exist/.test(x.detail))) bad2.push("a mark whose playbook is missing is not refused");
         const m3 = JSON.parse(JSON.stringify(man)); m3.steps.find((s) => s.id === "phrases").runsClaude = { playbook: "playbooks/phrases.md", modelKey: "nope" };
         if (!L.validateManifest(m3, { skillDir: REALSKILL, repoRoot: REPO }).problems.some((x) => x.rule === "runs-claude" && /models\.json/.test(x.detail))) bad2.push("a modelKey that models.json lacks is not refused");
+        const m4 = JSON.parse(JSON.stringify(man)); m4.steps.find((s) => s.id === "phrases").runsClaude = { playbook: "playbooks/phrases.md", modelKey: "phrases", runner: "nope-runner" };
+        if (!L.validateManifest(m4, { skillDir: REALSKILL, repoRoot: REPO }).problems.some((x) => x.rule === "runs-claude" && /nope-runner/.test(x.detail))) bad2.push("a mark with an unknown runner name is not refused");
         }
       }
       check("a: the validator accepts the real manifest, refuses a mark whose playbook is missing and a modelKey that models.json lacks", !bad2.length, bad2.join(" | "));
@@ -290,6 +292,7 @@ const MUTANTS = [
   { name: "the Bing cap is gone", patches: [{ file: PC, from: "const MAX_BING = 25;", to: "const MAX_BING = 99;" }], expect: [/^g: phrases-check/] },
   { name: "research.mjs takes every claude phrase into autocompleteRequests", patches: [{ file: "research.mjs", from: "++claudeTaken <= 10", to: "++claudeTaken <= 999" }], expect: [/^g: research\.mjs takes at most 10/] },
   { name: "the city form is not asked", patches: [{ file: PC, from: "const askList = [...toAsk, ...withCity];", to: "const askList = [...toAsk];" }], expect: [/^g: phrases-check asks Bing/] },
+  { name: "an unknown runner name is accepted", patches: [{ file: "lib-pipeline.mjs", from: 'else if ("runner" in rc && !["phrases", "rivals"].includes(rc.runner))', to: 'else if (false)' }], expect: [/^a: the validator/] },
   { name: "judge's model key is changed", patches: [{ file: "judge.mjs", from: 'readModels(skillDir)?.["analysis-judge"]', to: 'readModels(skillDir)?.["phrases"]' }], expect: [/^a: judge/] },
 ];
 
