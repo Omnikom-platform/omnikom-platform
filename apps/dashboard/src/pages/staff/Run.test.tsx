@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../supabase', () => ({ supabase: {} }));
 import { RunView, type RunViewProps } from './Run';
-import { bodyText, controls, nothingToRun, countSteps, countsLine, groupDocs, stepView, type DocRow, type RunRow, type RunState, type StepRow, type StepState } from './run-view';
+import { DOC_KINDS, approveGate, approvalFor, openKey, bodyText, controls, nothingToRun, countSteps, countsLine, groupDocs, stepView, type DocRow, type RunRow, type RunState, type StepRow, type StepState } from './run-view';
 import { text, walk } from './tree.test.kit';
 
 const run = (state: RunState, o: Partial<RunRow> = {}): RunRow => ({ id: 'r1', state, waiting_for: null, error: null, created_at: '2026-12-05T10:00:00Z', started_at: null, finished_at: null, ...o });
@@ -10,7 +10,7 @@ const step = (name: string, state: StepState, o: Partial<StepRow> = {}): StepRow
 const ALL_STEP_STATES: StepState[] = ['pending', 'running', 'done', 'skipped', 'waiting_person', 'waiting_claude', 'failed', 'blocked'];
 const noop = () => {};
 const props = (o: Partial<RunViewProps> & { run: RunRow | null; steps?: StepRow[]; docs?: DocRow[] }): RunViewProps => ({
-  data: { run: o.run, steps: o.steps ?? [], docs: o.docs ?? [] }, note: o.note ?? null, busy: o.busy ?? false, onRun: o.onRun ?? noop, onResume: o.onResume ?? noop, onFile: o.onFile ?? noop,
+  data: { run: o.run, steps: o.steps ?? [], docs: o.docs ?? [] }, note: o.note ?? null, busy: o.busy ?? false, onRun: o.onRun ?? noop, onResume: o.onResume ?? noop, onFile: o.onFile ?? noop, opened: o.opened, onApprove: o.onApprove,
 });
 const view = (o: Parameters<typeof props>[0]) => RunView(props(o));
 const buttons = (tree: ReturnType<typeof view>) => walk(tree).filter(e => e.type === 'button');
@@ -107,9 +107,9 @@ describe('Resume and waiting', () => {
 });
 
 describe('documents', () => {
-  const pdf: DocRow = { id: 'd1', kind: 'audit-pdf', name: '', step: null, body: null, storage_path: 'w/r1/audit.pdf' };
-  const plan: DocRow = { id: 'd2', kind: 'page-plan', name: '', step: null, body: { pages: ['home', 'contact'] }, storage_path: null };
-  const stepDoc: DocRow = { id: 'd3', kind: 'findings', name: 'speed', step: 'site-scan', body: 'plain words', storage_path: null };
+  const pdf: DocRow = { id: 'd1', kind: 'audit-pdf', name: '', step: null, body: null, storage_path: 'w/r1/audit.pdf', sha256: null };
+  const plan: DocRow = { id: 'd2', kind: 'page-plan', name: '', step: null, body: { pages: ['home', 'contact'] }, storage_path: null, sha256: null };
+  const stepDoc: DocRow = { id: 'd3', kind: 'findings', name: 'speed', step: 'site-scan', body: 'plain words', storage_path: null, sha256: null };
   it('groups by step, run-level documents first', () => {
     expect(groupDocs([stepDoc, pdf, plan]).map(g => [g.step, g.docs.map(d => d.id)])).toEqual([[null, ['d1', 'd2']], ['site-scan', ['d3']]]);
   });
@@ -132,5 +132,80 @@ describe('states of the screen', () => {
   it('a failed run shows its error line and the note of a failed press', () => {
     const t = text(view({ run: run('failed', { error: 'no heartbeat' }), note: 'The run did not start. Try again.' }));
     expect(t).toContain('no heartbeat'); expect(t).toContain('The run did not start. Try again.');
+  });
+});
+
+const SHA_A = 'a'.repeat(64), SHA_B = 'b'.repeat(64);
+const adoc = (id: string, kind: string, o: Partial<DocRow> = {}): DocRow => ({ id, kind, name: '', step: null, body: null, storage_path: null, sha256: null, ...o });
+const bodyRow = (kind: string, sha: string | null, id = 'ab-' + kind): DocRow => adoc(id, DOC_KINDS.approvalPrefix + kind, { body: { ok: 1 }, sha256: sha });
+const fileRow = (kind: string, sha: string | null, id = 'af-' + kind): DocRow => adoc(id, DOC_KINDS.approvalPrefix + kind, { storage_path: 'w/r1/' + kind + '.json', sha256: sha });
+const waitApprove = (stepId: string, docs: DocRow[], o: Partial<RunViewProps> = {}) => view({ run: run('waiting_person'), steps: [step(stepId, 'waiting_person', { detail: 'Read business.json, then approve it' })], docs, ...o });
+
+describe('the waiting need (RUN-SCREEN-2)', () => {
+  it('a waiting run shows the waiting step detail as written, above Resume', () => {
+    const tree = view({ run: run('waiting_person', { waiting_for: 'old line' }), steps: [step('site-scan', 'waiting_person', { detail: 'Person needed: confirm the address with the client' })] });
+    const t = text(tree);
+    expect(t).toContain('Person needed: confirm the address with the client');
+    expect(t.indexOf('Person needed')).toBeLessThan(t.indexOf('Resume'));
+    expect(t).not.toContain('old line');
+  });
+  it('without a step detail the run waiting_for is the line; other states show no need', () => {
+    expect(text(view({ run: run('waiting_person', { waiting_for: 'the owner' }) }))).toContain('the owner');
+    expect(walk(view({ run: run('running'), steps: [step('a', 'waiting_person', { detail: 'x' })] })).some(e => e.props['data-need'] !== undefined)).toBe(false);
+  });
+});
+
+describe('Approve on an approve-<kind> wait', () => {
+  it('shows the document and Approve, no Resume; the step ids map to their kinds', () => {
+    const tree = waitApprove('approve-business', [bodyRow('business', SHA_A)]);
+    expect(labelled(tree, 'Approve')).toBeTruthy(); expect(labelled(tree, 'Resume')).toBeUndefined();
+    expect(text(walk(tree).find(e => e.props['data-approve'] === 'business')!)).toContain('"ok"');
+    for (const [s, k] of [['approve-seeds', 'seeds'], ['approve-competitors', 'competitors'], ['approve-cost', 'research-cost']]) expect(approvalFor(run('waiting_person'), [step(s!, 'waiting_person')], [])!.kind).toBe(k);
+  });
+  it('a body row is enabled at once (its body is shown); an upload row waits for its Get the file, and a changed sha needs it again', () => {
+    const b = bodyRow('business', SHA_A), f = fileRow('business', SHA_A);
+    expect(approveGate({ kind: 'business', doc: b }, new Set()).enabled).toBe(true);
+    expect(approveGate({ kind: 'business', doc: f }, new Set()).enabled).toBe(false);
+    expect(approveGate({ kind: 'business', doc: f }, new Set([openKey(f)])).enabled).toBe(true);
+    expect(approveGate({ kind: 'business', doc: { ...f, sha256: SHA_B } }, new Set([openKey(f)])).enabled).toBe(false);
+    const tree = waitApprove('approve-business', [f]);
+    expect(labelled(tree, 'Approve')!.props.disabled).toBe(true); expect(text(tree)).toContain('Open the file first');
+    expect(labelled(waitApprove('approve-business', [f], { opened: new Set([openKey(f)]) }), 'Approve')!.props.disabled).toBe(false);
+  });
+  it('seeded fault: Approve enabled without a fingerprint (either shape), or with no document', () => {
+    for (const d of [bodyRow('business', null), fileRow('business', null)]) {
+      const tree = waitApprove('approve-business', [d], { opened: new Set([openKey(d)]) });
+      expect(labelled(tree, 'Approve')!.props.disabled).toBe(true); expect(text(tree)).toContain('This file has no fingerprint yet');
+    }
+    const none = waitApprove('approve-business', []);
+    expect(labelled(none, 'Approve')!.props.disabled).toBe(true); expect(text(none)).toContain('The file to approve is not here yet');
+  });
+  it('seeded fault: Approve sends another document\'s sha (the row of the waiting kind is the one sent; a re-read row carries the new sha)', () => {
+    const onApprove = vi.fn();
+    const docs = [bodyRow('seeds', SHA_B), bodyRow('business', SHA_A)];
+    (labelled(waitApprove('approve-business', docs, { onApprove }), 'Approve')!.props.onClick as () => void)();
+    expect(onApprove).toHaveBeenCalledWith('business', SHA_A);
+    const again = vi.fn();
+    (labelled(waitApprove('approve-business', [bodyRow('business', SHA_B)], { onApprove: again }), 'Approve')!.props.onClick as () => void)();
+    expect(again).toHaveBeenCalledWith('business', SHA_B);
+  });
+  it('a disabled Approve sends nothing even if pressed', () => {
+    const onApprove = vi.fn();
+    (labelled(waitApprove('approve-business', [bodyRow('business', null)], { onApprove }), 'Approve')!.props.onClick as () => void)();
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+});
+
+describe('Audit PDF and Page plan by kind', () => {
+  it('a done run names the two by their kind, each with its own Get the file; evidence stays as it is', () => {
+    const docs = [adoc('p1', DOC_KINDS.pdf, { storage_path: 'w/r1/a.pdf', sha256: SHA_A }), adoc('p2', DOC_KINDS.plan, { name: 'summary.md', storage_path: 'w/r1/summary.md', sha256: SHA_B }), adoc('p3', DOC_KINDS.plan, { name: 'sitemap.json', body: { pages: ['home'] } }), adoc('e1', 'evidence', { name: 'speed', body: 'x' })];
+    const tree = view({ run: run('done'), docs });
+    const name = (id: string) => text(walk(tree).find(e => e.props['data-doc'] === id)!);
+    expect(name('p1')).toContain('Audit PDF'); expect(name('p1')).not.toContain('Page plan');
+    expect(name('p2')).toContain('Page plan'); expect(name('p2')).not.toContain('Audit PDF');
+    expect(name('p3')).toContain('Page plan: sitemap.json'); expect(name('p3')).toContain('"pages"'); expect(name('p3')).not.toContain('Audit PDF');
+    expect(name('p2')).toContain('Page plan: summary.md');
+    expect(name('e1')).toContain('evidence: speed');
+    expect(buttons(tree).filter(b => text(b) === 'Get the file')).toHaveLength(2);
   });
 });

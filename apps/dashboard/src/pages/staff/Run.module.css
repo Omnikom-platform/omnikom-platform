@@ -15,6 +15,8 @@
 .muted { color: var(--ink-muted); }
 .wait { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
 .wait p { margin: 0; }
+.approve { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+.approve p { margin: 0; }
 
 .list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .line, .doc {
@@ -54,5 +56,5 @@
 
 @media (max-width: 600px) {
   .primary, .file { width: 100%; }
-  .wait { align-items: stretch; }
+  .wait, .approve { align-items: stretch; }
 }

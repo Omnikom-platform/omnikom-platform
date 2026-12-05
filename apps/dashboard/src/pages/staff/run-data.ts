@@ -10,7 +10,7 @@ type Reader = { from: (t: string) => any };   // eslint-disable-line @typescript
 
 const RUN_COLS = 'id,state,waiting_for,error,created_at,started_at,finished_at';
 const STEP_COLS = 'step,station,part,state,skip_reason,detail';
-const DOC_COLS = 'id,kind,name,step,body,storage_path';
+const DOC_COLS = 'id,kind,name,step,body,storage_path,sha256';
 
 /** the newest run of a client with its steps and documents; the reads are the caller's own, so RLS decides what comes back */
 export async function readRun(ws: string, db: Reader = supabase): Promise<RunData> {
