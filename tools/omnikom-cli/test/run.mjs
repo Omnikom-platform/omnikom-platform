@@ -374,6 +374,28 @@ async function units() {
     q = await cli(['staff', 'add', 'boss@example.test', '--target', 'local'], { LOCAL_DB_URL: 'postgres://postgres@127.0.0.1:1/x' }, { spawn: spy([], false) });
     check('staff add: no --pair is a usage error (exit 2)', q.exit === 2, String(q.exit));
   }
+  // ---- staff reset-factor <email> --yes over a spy: --yes is needed, only that login is touched, factor_id ends null, one event without a factor id (STAFF-PAIR)
+  {
+    const SU = '00000000-0000-0000-0000-0000000000e1', F1 = '11111111-2222-3333-4444-555555555555', F2 = '11111111-2222-3333-4444-666666666666';
+    const sent = [], http = [];
+    const spy = found => (cmd, args, o) => { const text = String(o.input); sent.push(text); return { status: 0, stdout: text.includes('auth.mfa_factors') ? JSON.stringify(found) + '\n' : '\n', stderr: '' }; };
+    const fetchSpy = async (url, init) => { http.push({ url: String(url), method: init.method }); return { status: 200, text: async () => '{}' }; };
+    const env = { LOCAL_DB_URL: 'postgres://postgres@127.0.0.1:1/x', LOCAL_AUTH_BASE: 'http://auth.test/auth/v1', LOCAL_SUPABASE_SECRET_KEY: 'sk-test', LOCAL_SUPABASE_PUBLISHABLE_KEY: 'pk-test' };
+    const call = async (found, flags = ['--yes'], email = 'boss@example.test') => { sent.length = 0; http.length = 0; return cli(['staff', 'reset-factor', email, ...flags, '--target', 'local'], env, { spawn: spy(found), fetch: fetchSpy }); };
+    const writes = () => sent.filter(t => /update public\.staff|record_security_event/.test(t));
+    let q = await call([{ user_id: SU, staff: 1, factors: [F1, F2] }], []);
+    check('staff reset-factor: without --yes it prints the email, exits 1, deletes and writes nothing', q.exit === 1 && q.all.includes('boss@example.test') && http.length === 0 && writes().length === 0, `${q.exit} ${q.all.slice(0, 300)}`);
+    q = await call([{ user_id: SU, staff: 1, factors: [F1, F2] }]);
+    check('staff reset-factor: --yes deletes each totp factor of that login only (DELETE /admin/users/<id>/factors/<fid>)',
+      q.exit === 0 && http.length === 2 && http.every(h => h.method === 'DELETE' && h.url.startsWith(`http://auth.test/auth/v1/admin/users/${SU}/factors/`)) && http.map(h => h.url.split('/').pop()).sort().join() === [F1, F2].sort().join(), `${q.exit} ${JSON.stringify(http)} ${q.all.slice(0, 200)}`);
+    const w = writes().join('\n');
+    check('staff reset-factor: factor_id is set null for that login only, one statement', w.split(`update public.staff set factor_id = null where user_id = '${SU}'::uuid;`).length === 2 && !/update public\.staff[^;]*;[^]*update public\.staff/.test(w), w.slice(0, 300));
+    check('staff reset-factor: one security event, naming the login, with no factor id in it', (w.match(/record_security_event/g) || []).length === 1 && w.includes(SU) && !w.includes(F1) && !w.includes(F2), w.slice(0, 400));
+    q = await call([]);
+    check('staff reset-factor: no login is refused (exit 1, NO-LOGIN), nothing deleted or written', q.exit === 1 && q.json.code === 'NO-LOGIN' && http.length === 0 && writes().length === 0, `${q.exit} ${q.all.slice(0, 200)}`);
+    q = await call([{ user_id: SU, staff: 0, factors: [F1] }]);
+    check('staff reset-factor: a login with no staff row is refused (exit 1, NO-STAFF), nothing deleted or written', q.exit === 1 && q.json.code === 'NO-STAFF' && http.length === 0 && writes().length === 0, `${q.exit} ${q.all.slice(0, 200)}`);
+  }
 
   // ---- privacy open | list | move over a spy: the staff window, the person's claims, the SQL text (C11-b)
   const PW = 'aaaaaaaa-0000-0000-0000-000000000000', PS = '00000000-0000-0000-0000-00000000005f';
