@@ -106,7 +106,8 @@ export function rolesIn(sqlText) {
 export const WALLS_NO_VAULT_SQL = 'drop schema if exists vault';
 // the reference rows the walls read: every table a migration fills at its top level (an insert or update at column 0 of a file in supabase/migrations), restored data-only into the
 // walls database after its schema. None of them has a key to a tenant's rows or a trigger; a table a later migration seeds is added here (6b-drill.test.mjs goes red until it is).
-export const WALLS_REFERENCE_TABLES = [['storage', 'buckets'], ['public', 'platform_limits'], ['public', 'retention_rules']];
+// engine_part_steps (migration 58) is reference data: the 55 rows of engine-parts.json, no tenant key, no trigger.
+export const WALLS_REFERENCE_TABLES = [['storage', 'buckets'], ['public', 'platform_limits'], ['public', 'engine_part_steps'], ['public', 'retention_rules']];
 // the restored rows' Vault names that the Vault copy lacks (an entry with an empty value counts as missing)
 export function vaultGaps(refs, entries) { const have = new Set(entries.filter(e => typeof e.secret === 'string' && e.secret.length > 0).map(e => e.name)); return refs.filter(r => !have.has(r)); }
 // where a file the site needs comes from: the media copy (null when the copy lacks it), or the stand-in logo when there is no copy
