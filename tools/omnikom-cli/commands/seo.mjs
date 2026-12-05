@@ -6,6 +6,7 @@
 // seo vantage status [--json] [--pewp <dir>]                                                                      SEO's vantage.mjs status, its output unchanged; its exit code too, except 4 (SKIPPED) comes back as 3
 // seo ledger <repo root> [--with <root-b>] [--proof] [--checklist <dir>]                                         SEO's merge.mjs, its output and exit code unchanged (0, 2, 3)
 // seo confirm-profile <pewp> --place <id> --answer yes|no|none [--link <url>] --by <name>                         SEO's confirm-profile.mjs, its output and exit code unchanged (0, 2): the staff answer to "is this the right profile?" for one place
+// seo take [--once] --target staging [--worker <name>]                                                                  the laptop takes queued audit runs from staging (commands/take.mjs; beta only: the staging owner URL)
 // seo proof-gates <cycle dir> [--verify] [--gates G1,G7] [--checklist <dir>] [--shipgate <dir>]                   SEO's proof-gates.mjs, its output and exit code unchanged (0, 1, 2)
 // The steps come ONLY from SEO's manifest (skills/programmatic-enterprise-web-performance/pipeline.json, read from this repository, never from ~/.claude):
 // lib/seo-manifest.mjs validates it (a bad manifest is exit 2 with every problem listed) and lib/seo-run.mjs runs it. This file adds no step, rewrites no
@@ -23,11 +24,12 @@ import { SLUG } from '../lib/args.mjs';
 import { importRepo, repoPath } from '../lib/repo.mjs';
 import { redact } from '../lib/redact.mjs';
 import { result } from '../lib/ctx.mjs';
-import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, norm, describe, PipelineError, RUN_OPTIONS } from '../lib/seo-manifest.mjs';
+import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, norm, describe, PipelineError, RUN_OPTIONS, makeVars } from '../lib/seo-manifest.mjs';
 import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
+import { takeVerb } from './take.mjs';
 
-const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates', 'confirm-profile'];
+const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates', 'confirm-profile', 'take'];
 const VANTAGE_VERBS = ['status'];
 const VANTAGE_MINUTES = 10;
 // ledger and proof-gates: one script of the skill each. what = the folder the script takes first; flags: true = a switch, 'path' = resolved to absolute, 'text' = passed as written
@@ -111,6 +113,7 @@ const seoVerb = async ctx => {
   if (!VERBS.includes(verb)) throw new Usage(`seo takes ${VERBS.join(' | ')}`);
   const skillDir = skillDirOf(ctx);
   if (verb === 'vantage') return vantage(ctx, skillDir);
+  if (verb === 'take') return takeVerb(ctx, slug => makeVars({ url: `profile:${slug}`, client: slug, skillDir, data: skillDir }).pewp);   // beta: the laptop takes queued runs from staging (commands/take.mjs)
   if (Object.hasOwn(TOOLS, verb)) return skillTool(ctx, skillDir, verb);
   if (ctx.positionals.length < 3) throw new Usage(`seo ${verb} needs the site's url (or profile:<slug> for a client with no site)`);
   if (verb === 'rule' && ctx.positionals.length < 4) throw new Usage('seo rule needs the site\'s url (or profile:<slug>) and the step id');
@@ -184,7 +187,7 @@ export function seoText(obj, env) {
   if (obj.error || !d) {
     out.push(`ERROR ${obj.error || obj.code}`);
     if (obj.unblock) out.push(`unblocks: ${obj.unblock}`);
-  } else if (obj.command === 'seo station' || obj.command === 'seo rule') {
+  } else if (obj.command === 'seo station' || obj.command === 'seo rule' || obj.command === 'seo take') {
     out.push(d.text);
   } else if (d.raw) {   // seo confirm-profile: the script's own line
     out.push(String(d.stdout || '').trimEnd());

@@ -1105,6 +1105,23 @@ const MUTANTS = [
   ["[ci-watch] a stale-judged lock that a live taker replaced is not put back", "commands/ci-watch.mjs", "if (readFileSync(aside, 'utf8') !== raw)", "if (false)", 'unit'],
   ["[ci-watch] poll starts without a head row in ci-routes.tsv", "commands/ci-watch.mjs", "  needHead(p);\n  takeLock(ctx, p);", "  takeLock(ctx, p);", 'unit'],
   ["[ci-watch] more than 3 failed jobs are all named", "commands/ci-watch.mjs", "bad.slice(0, 3).join(', ')", "bad.join(', ')", 'unit'],
+  // ---- seo take (commands/take.mjs, RUN-TAKER 58a; the tag [take] lets one run pick exactly these: mutate.mjs --only "[take]") ----
+  ["[take] seo take: the staging wall is removed", "commands/take.mjs", "if (f.target !== 'staging') throw new Blocked(", "if (false) throw new Blocked(", 'unit'],
+  ["[take] seo take: only production is refused", "commands/take.mjs", "if (f.target !== 'staging') throw", "if (f.target === 'production') throw", 'unit'],
+  ["[take] seo take: no heartbeat while seo run runs", "commands/take.mjs", "const timer = setInterval(beat, ", "const timer = setInterval(() => {}, ", 'unit'],
+  ["[take] seo take: a failed seo run ends the run done", "commands/take.mjs", "const state = code === 0 ? 'done' : 'failed';", "const state = 'done';", 'unit'],
+  ["[take] seo take: the position is not written for the engine", "commands/take.mjs", "  writeFileSync(join(pewp, 'position.json'), JSON.stringify(run.position, null, 1) + '\\n');\n", "", 'unit'],
+  ["[take] seo take: run_end is sent with another worker", "commands/take.mjs", "${lit(worker)}, ${lit(state)}", "'x', ${lit(state)}", 'unit'],
+  ["[take] seo take: the error line is not sent", "commands/take.mjs", "${lit(state)}, ${lit(error)}", "${lit(state)}, null", 'unit'],
+  ["[take] seo take: a bad worker name is accepted", "commands/take.mjs", "!WORKER.test(worker)", "false", 'unit'],
+  ["[take] seo take: an unknown flag is accepted", "commands/take.mjs", "if (!['once', 'target', 'worker', 'json'].includes(k)) throw new Usage", "if (false) throw new Usage", 'unit'],
+  ["[take] seo take: a failed run exits 0", "commands/take.mjs", "result(!took.some(t => t.state === 'failed')", "result(true", 'unit'],
+  ["[take] seo take: a seo run that throws leaves the run without an end", "commands/take.mjs", "  } catch (e) {\n    said = String((e && e.message) || e);\n  }", "  } catch (e) {\n    throw e;\n  }", 'unit'],
+  ["[take] seo take: the error line is not redacted", "commands/take.mjs", "redact(`seo run", "(`seo run", 'unit'],
+  ["[take] seo take: the child gets another client", "commands/take.mjs", "'--client', run.slug]", "'--client', 'x']", 'unit'],
+  ["[take] seo take: a take that fails is not BLOCKED", "commands/take.mjs", "if (!r.ok) throw new Blocked(`could not take", "if (!r.ok) throw new Usage(`could not take", 'unit'],
+  ["[take] seo take: a run_end the database refuses is ignored", "commands/take.mjs", "if (!e.ok) throw new Blocked(", "if (false) throw new Blocked(", 'unit'],
+  ["[take] seo take: the error line is not cut at 300", "commands/take.mjs", "slice(0, 300);", "slice(0, 3000);", 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

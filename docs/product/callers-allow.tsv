@@ -15,6 +15,10 @@ lead_event	-	parked: the migration says push-lead and capture-lead write it; pus
 lead_sms_stop	C11	the SMS STOP intake is the missing half of C11
 queue_run	-	internal dashboard, job 6
 remove_test_client	-	internal dashboard, job 6
+run_document	-	beta: the machine writer of the audit run is AUDIT's, not built yet; take.mjs only starts, beats and ends a run
+run_resume	-	internal dashboard: the staff button that sends a waiting run back to the queue; no screen calls it yet
+run_step	-	beta: the machine writer of the audit run is AUDIT's, not built yet; take.mjs only starts, beats and ends a run
+run_wait	-	beta: the machine writer of the audit run is AUDIT's, not built yet; take.mjs only starts, beats and ends a run
 set_addon_state	-	parked: add-ons are not built or planned until the owner unparks them (1-product.md, 10-expansion.md)
 set_answer	-	internal dashboard, job 6
 set_booking_state	-	parked: bookings and calendar are parked by the owner (1-product.md, 10-expansion.md)

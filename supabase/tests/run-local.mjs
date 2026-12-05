@@ -1105,6 +1105,31 @@ const MUTANTS = [
   ["beta57: documents not tied to the run's workspace", "  constraint audit_documents_run_workspace_fk foreign key (run_id, workspace_id) references public.audit_runs (id, workspace_id) on delete cascade,\n", ""],   // T56
   ['beta57: queue_run without the staff check', "me := private.staff_guard(p_claims);   -- guard:queue_run", "me := service.use_claims(p_claims);   -- guard:queue_run"],   // T57e
   ['beta57: one function without the staff guard', "me := private.staff_guard(p_claims);   -- guard:set_part", "me := service.use_claims(p_claims);   -- guard:set_part"],   // T57e and T57g (a non-staff caller gets through)
+  // ---- RUN-TAKER (migration 58): the laptop takes a queued run; tests T58. Run only these: --only "beta58" ----
+  ['beta58: take without skip locked', "order by q.created_at, q.id limit 1 for update skip locked)", "order by q.created_at, q.id limit 1 for update)"],   // T58a (the definition holds the clause)
+  ['beta58: beat without the worker check', "  perform private.run_mine(p_run, p_worker);   -- guard:run_beat", "  null;   -- guard:run_beat"],   // T58b
+  ['beta58: no stale rule', "  update public.audit_runs r set state = 'failed', error = 'no heartbeat', finished_at = now() where r.state = 'running' and coalesce(r.heartbeat_at, r.started_at, r.created_at) < now() - interval '15 minutes';\n", ""],   // T58c
+  ['beta58: the stale rule fails a waiting run', "where r.state = 'running' and coalesce(r.heartbeat_at", "where r.state in ('running', 'waiting_person') and coalesce(r.heartbeat_at"],   // T58e
+  ['beta58: run_step without the worker check', "  w := private.run_mine(p_run, p_worker);   -- guard:run_step", "  select r.workspace_id into w from public.audit_runs r where r.id = p_run;   -- guard:run_step"],   // T58d
+  ['beta58: run_document without the worker check', "  w := private.run_mine(p_run, p_worker);   -- guard:run_document", "  select r.workspace_id into w from public.audit_runs r where r.id = p_run;   -- guard:run_document"],   // T58d
+  ['beta58: run_document does not update on a repeat', "on conflict (run_id, kind, name) do update set body = excluded.body, storage_path = excluded.storage_path, sha256 = excluded.sha256;", "on conflict (run_id, kind, name) do nothing;"],   // T58d (the newer body)
+  ['beta58: run_wait leaves the worker set', "waiting_for = v_need, worker = null where r.id = p_run;", "waiting_for = v_need where r.id = p_run;"],   // T58e
+  ['beta58: 58 without the blocked step value', "alter type public.step_state add value 'blocked';\n", ""],   // T58d (a blocked step)
+  ['beta58: 58 without the blocked run value', "alter type public.run_state add value 'blocked';\n", ""],   // T58g (a blocked run)
+  ['beta58: a blocked step with no detail accepted', "alter table public.audit_run_steps add constraint audit_run_steps_blocked check (state::text <> 'blocked' or coalesce(length(btrim(detail)) > 0, false)) not valid;\nalter table public.audit_run_steps validate constraint audit_run_steps_blocked;\n", ""],   // T58d, T58g
+  ['beta58: a failed or blocked run with no error accepted', "alter table public.audit_runs add constraint audit_runs_error check (state::text not in ('failed', 'blocked') or coalesce(length(btrim(error)) > 0, false)) not valid;\nalter table public.audit_runs validate constraint audit_runs_error;\n", ""],   // T58g
+  ['beta58: run_end does not check the error', "  if p_state <> 'done' and v_err is null then raise exception 'I-ANSWER error: A blocked or failed run needs its error line.'; end if;   -- run_end error rule\n", ""],   // T58g
+  ['beta58: run_resume without the staff guard', "  me := private.staff_guard(p_claims);   -- guard:run_resume", "  me := service.use_claims(p_claims);   -- guard:run_resume"],   // T58f
+  ['beta58: run_resume leaves the step waiting', "  update public.audit_run_steps s set state = 'pending' where s.run_id = p_run and s.state = 'waiting_person';\n", ""],   // T58f
+  ['beta58: run_resume keeps the old position', "position = private.run_position(x.workspace_id), ", ""],   // T58f
+  ['beta58: run_take open to authenticated', "grant execute on function service.run_take(text) to service_role;", "grant execute on function service.run_take(text) to service_role, authenticated;"],   // T58h
+  ["beta58: take accepts any worker name", "  if p_worker is null or p_worker !~ '^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$' then raise exception 'I-ANSWER worker: Give a worker name of 1 to 80 letters, digits and . _ : @ -.'; end if;\n", ""],   // T58a
+  ["beta58: run_end without the worker check", "  if not found or r.worker is distinct from p_worker then raise exception 'S-RUN-STATE: this run is not held by this worker'; end if;", "  if not found then raise exception 'S-RUN-STATE: this run is not held by this worker'; end if;"],   // T58g
+  ["beta58: run_end does not repeat safely", "  if r.state::text = p_state then return; end if;   -- the same end again: nothing to do\n", ""],   // T58g (the same blocked end twice)
+  ["beta58: run_wait without the worker check", "  perform private.run_mine(p_run, p_worker);   -- guard:run_wait", "  null;   -- guard:run_wait"],   // T58e
+  ["beta58: run_resume of a run that is not waiting", "  if r.state::text <> 'waiting_person' then raise exception 'I-ANSWER run: The run is not waiting for a person.'; end if;\n", ""],   // T58f (the last assert)
+  ["beta58: run_resume writes no audit row", "'run-resume', p_run::text", "'run-resumed', p_run::text"],   // T58f
+  ["beta58: queue_run freezes its own position", "  v_pos := private.run_position(p_workspace);\n", "  v_pos := jsonb_build_object('answers', '[]'::jsonb, 'parts', '[]'::jsonb);\n"],   // T57d (the position holds the answers)
 ];
 
 // 5-PORT mutants: [name, 'lib' = lib/cluster-port.mjs | 'harness' = this file, text to find, text to put instead]

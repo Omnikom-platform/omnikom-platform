@@ -1615,7 +1615,9 @@ do $$ declare t record; n int; begin
       'start_preview',                                 -- book row B15 (migration 42): a member and owner B in T-B15
       'offboarding_storage', 'staff_open', 'put_back', 'set_site_state',
       'add_client', 'client_board', 'remove_test_client', 'staff_close',
-      'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run']),   -- BETA-TABLES (migration 57): owner A, staff without MFA and staff without a window on each in T57e; the same S-NOT-FOUND from all nine functions of 56 and 57 in T57g
+      'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run',
+      'run_resume']),   -- RUN-TAKER (migration 58): owner A, staff without MFA and staff without a window on run_resume in T58f; the machine functions of 58 take no claims (T58h)
+      -- BETA-TABLES (migration 57): owner A, staff without MFA and staff without a window on each in T57e; the same S-NOT-FOUND from all nine functions of 56 and 57 in T57g
       -- BETA-TABLES (migration 56): a login of nothing, a staff login without MFA and one without a window in T56   -- work order 37b (migration 26): owner B and staff without MFA in T32e; E11 staff_open (migration 43): staff without MFA, owner A and a login of nothing in T39c
       'service.' || t.proname || ' takes claims but has no outsider test listed in T14';
   end loop;
@@ -4754,6 +4756,155 @@ do $$ declare c text; arr text[] := array['00000000-0000-0000-0000-00000000000a|
   assert n = 17, 'T57g 9 functions for a non-staff caller and 8 for staff without a window: ' || n;
 end $$;
 drop function test.t57_audits();
+
+-- ===== T58 RUN-TAKER (migration 58): the laptop takes a queued run; machine functions for service_role only; blocked state; run_resume for staff. TEST rows only. Mutants "beta58: ..." in run-local.mjs =====
+create function test.t58_active(p_w uuid) returns uuid language sql as $$ select id from audit_runs where workspace_id = p_w and state in ('queued', 'running', 'waiting_person') $$;
+create function test.t58_audits() returns bigint language sql as $$ select count(*) from audit_log where workspace_id = '58585858-0000-0000-0000-000000000000' $$;
+insert into workspaces (id, slug, name, industry) values ('58585858-0000-0000-0000-000000000000', 'te' || 'st-t58', 'TEST T58', 'test'), ('58585858-0000-0000-0000-000000000001', 'te' || 'st-t58b', 'TEST T58B', 'test');
+insert into engine_parts (workspace_id, part) select w, p from unnest(array['58585858-0000-0000-0000-000000000000', '58585858-0000-0000-0000-000000000001']::uuid[]) w, unnest(enum_range(null::engine_part)) p;
+-- the earlier blocks left queued runs: only the two clients of this block may hold one, so "the oldest queued run" is one of ours
+delete from audit_runs where workspace_id not in ('58585858-0000-0000-0000-000000000000', '58585858-0000-0000-0000-000000000001');
+-- (a) a queued run is taken once, the oldest first; a done run is not taken; the take is a for update skip locked statement
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '58585858-0000-0000-0000-000000000000'; w2 uuid := '58585858-0000-0000-0000-000000000001'; wa text := 't58-a'; wb text := 't58-b'; r uuid; r2 uuid; t jsonb; begin
+  r2 := service.queue_run(s, w2);
+  perform test.expect_error($q$select service.run_take('bad worker')$q$, 'I-ANSWER worker');
+  perform test.expect_error($q$select service.run_take('')$q$, 'I-ANSWER worker');
+  assert (select a.state::text = 'queued' and a.worker is null from audit_runs a where a.id = r2), 'T58a a refused worker name took nothing';
+  t := service.run_take(wa);
+  assert t ->> 'id' = r2::text and t ->> 'workspace_id' = w2::text and t ->> 'slug' = 'te' || 'st-t58b', 'T58a the run comes with its workspace and slug';
+  assert t -> 'position' = (select a.position from audit_runs a where a.id = r2), 'T58a the frozen position comes with it';
+  assert (select a.state = 'running' and a.worker = wa and a.started_at is not null and a.heartbeat_at = now() from audit_runs a where a.id = r2), 'T58a taken: running, the worker, started, a heartbeat';
+  assert service.run_take(wb) is null, 'T58a two takers on one queued run get it once';
+  assert (select a.worker = wa from audit_runs a where a.id = r2), 'T58a the first taker keeps it';
+  assert pg_get_functiondef('service.run_take(text)'::regprocedure) like '%for update skip locked%', 'T58a the take locks with for update skip locked';
+  perform service.run_end(r2, wa, 'done', null);
+  assert (select a.state = 'done' and a.finished_at is not null and a.error is null from audit_runs a where a.id = r2), 'T58a run_end done';
+  assert service.run_take(wb) is null, 'T58a a done run is not taken';
+  r := service.queue_run(s, w);
+  r2 := service.queue_run(s, w2);
+  update audit_runs a set created_at = now() - interval '1 hour' where a.id = r2;
+  assert (service.run_take(wa) ->> 'id') = r2::text, 'T58a the oldest queued run is taken first';
+  assert (service.run_take(wa) ->> 'id') = r::text, 'T58a then the next one';
+  perform service.run_end(r2, wa, 'done', null);
+end $$;
+-- (b) the heartbeat: the worker only; (c) the stale rule: a RUNNING run with a heartbeat older than 15 minutes is failed by the next take
+do $$ declare w uuid := '58585858-0000-0000-0000-000000000000'; r uuid := test.t58_active('58585858-0000-0000-0000-000000000000'); t jsonb; begin
+  update audit_runs a set heartbeat_at = now() - interval '5 minutes' where a.id = r;
+  perform service.run_beat(r, 't58-a');
+  assert (select a.heartbeat_at = now() from audit_runs a where a.id = r), 'T58b run_beat sets the heartbeat';
+  update audit_runs a set heartbeat_at = now() - interval '5 minutes' where a.id = r;
+  perform test.expect_error(format($q$select service.run_beat(%L, 't58-b')$q$, r), 'S-RUN-STATE');
+  assert (select a.heartbeat_at = now() - interval '5 minutes' from audit_runs a where a.id = r), 'T58b a beat by another worker changed nothing';
+  update audit_runs a set heartbeat_at = now() - interval '14 minutes' where a.id = r;
+  t := service.run_take('t58-b'::text);
+  assert t is null and (select a.state = 'running' from audit_runs a where a.id = r), 'T58c a heartbeat 14 minutes old is not stale';
+  update audit_runs a set heartbeat_at = now() - interval '16 minutes' where a.id = r;
+  t := service.run_take('t58-b'::text);
+  assert t is null, 'T58c nothing is queued';
+  assert (select a.state = 'failed' and a.error = 'no heartbeat' and a.finished_at is not null from audit_runs a where a.id = r), 'T58c a stale running run is failed with no heartbeat';
+  perform test.expect_error(format($q$select service.run_beat(%L, 't58-a')$q$, r), 'S-RUN-STATE');
+end $$;
+-- (d) steps and documents of a run the worker holds: one row each, the workspace from the run, the worker check
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '58585858-0000-0000-0000-000000000000'; r uuid; begin
+  r := service.queue_run(s, w);
+  perform service.run_take('t58-a'::text);
+  perform service.run_step(r, 't58-a', 'capture-serp', 'gather', 'serp', 'running', null, now(), null, null);
+  assert (select count(*) = 1 and bool_and(st.workspace_id = w and st.state = 'running' and st.part = 'serp') from audit_run_steps st where st.run_id = r), 'T58d run_step writes the row with the run''s workspace';
+  perform service.run_step(r, 't58-a', 'capture-serp', 'gather', 'serp', 'done', null, now(), now(), 'T58 detail');
+  assert (select count(*) = 1 and bool_and(st.state = 'done' and st.finished_at is not null and st.detail = 'T58 detail') from audit_run_steps st where st.run_id = r and st.step = 'capture-serp'), 'T58d the same step again is one row, updated';
+  perform service.run_step(r, 't58-a', 'capture-maps', 'gather', 'maps', 'skipped', 'not-local', null, null, null);
+  perform service.run_step(r, 't58-a', 'make-pdf', 'output', null, 'blocked', null, null, null, 'BLOCKED: T58 no site');
+  assert (select count(*) = 3 from audit_run_steps st where st.run_id = r), 'T58d three steps';
+  assert (select st.state::text = 'blocked' and st.detail = 'BLOCKED: T58 no site' from audit_run_steps st where st.run_id = r and st.step = 'make-pdf'), 'T58d a blocked step is accepted with its line';
+  perform test.expect_error(format($q$select service.run_step(%L, 't58-a', 'make-pdf', 'output', null, 'blocked', null, null, null, null)$q$, r), 'audit_run_steps_blocked');
+  perform test.expect_error(format($q$select service.run_step(%L, 't58-b', 'capture-ads', 'gather', 'ads', 'running', null, null, null, null)$q$, r), 'S-RUN-STATE');
+  assert not exists (select 1 from audit_run_steps st where st.run_id = r and st.step = 'capture-ads'), 'T58d a step of another worker wrote nothing';
+  perform service.run_document(r, 't58-a', 'report', '', '{"n":1}'::jsonb, null, null);
+  perform service.run_document(r, 't58-a', 'report', '', '{"n":2}'::jsonb, null, null);
+  assert (select count(*) = 1 and bool_and(d.body = '{"n":2}'::jsonb and d.workspace_id = w) from audit_documents d where d.run_id = r), 'T58d run_document twice is one row with the newer body';
+  perform service.run_document(r, 't58-a', 'screens', 'home', null, 'a/b.png', repeat('a', 64));
+  assert (select count(*) = 2 from audit_documents d where d.run_id = r), 'T58d a second document';
+  perform test.expect_error(format($q$select service.run_document(%L, 't58-a', 'report', 'x', null, null, null)$q$, r), 'audit_documents_one');
+  perform test.expect_error(format($q$select service.run_document(%L, 't58-b', 'report', 'y', '{}'::jsonb, null, null)$q$, r), 'S-RUN-STATE');
+  assert (select count(*) = 2 from audit_documents d where d.run_id = r), 'T58d a refused document wrote nothing';
+end $$;
+-- (e) run_wait: the worker only; the step and the run wait for the person, the worker is released; a waiting run is never failed as stale and never taken
+do $$ declare w uuid := '58585858-0000-0000-0000-000000000000'; r uuid := test.t58_active('58585858-0000-0000-0000-000000000000'); t jsonb; begin
+  perform service.run_step(r, 't58-a', 'ask-owner', 'gather', null, 'running', null, now(), null, null);
+  perform test.expect_error(format($q$select service.run_wait(%L, 't58-b', 'ask-owner', 'T58 need the owner')$q$, r), 'S-RUN-STATE');
+  assert (select a.state = 'running' and a.worker = 't58-a' from audit_runs a where a.id = r), 'T58e a refused wait changed nothing';
+  perform service.run_wait(r, 't58-a', 'ask-owner', 'T58 need the owner');
+  assert (select a.state = 'waiting_person' and a.waiting_for = 'T58 need the owner' and a.worker is null from audit_runs a where a.id = r), 'T58e the run waits for the person and the worker is released';
+  assert (select st.state = 'waiting_person' from audit_run_steps st where st.run_id = r and st.step = 'ask-owner'), 'T58e the step waits for the person';
+  perform service.run_wait(r, 't58-a', 'ask-owner', 'T58 need the owner');
+  assert (select a.state = 'waiting_person' and a.worker is null from audit_runs a where a.id = r), 'T58e the same wait again changes nothing';
+  perform test.expect_error(format($q$select service.run_beat(%L, 't58-a')$q$, r), 'S-RUN-STATE');
+  update audit_runs a set heartbeat_at = now() - interval '2 hours' where a.id = r;
+  t := service.run_take('t58-b'::text);
+  assert t is null, 'T58e a waiting_person run is never taken';
+  assert (select a.state = 'waiting_person' and a.error is null from audit_runs a where a.id = r), 'T58e a waiting_person run is never failed as stale';
+end $$;
+-- (f) run_resume: staff only; the position is frozen again, the run is queued, the waiting step is pending, one audit row; the next take gets it
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '58585858-0000-0000-0000-000000000000'; r uuid := test.t58_active('58585858-0000-0000-0000-000000000000'); n bigint; c text; t jsonb; begin
+  perform service.set_answer(s, w, 'test.t58', '', '"T58 after"'::jsonb, 'told');
+  assert (select a.position::text not like '%T58 after%' from audit_runs a where a.id = r), 'T58f the old position does not hold the new answer';
+  n := test.t58_audits();
+  foreach c in array array['00000000-0000-0000-0000-00000000000a|aal2', '00000000-0000-0000-0000-00000000005f|aal1', '00000000-0000-0000-0000-0000000057a1|aal2'] loop
+    begin
+      perform service.run_resume(test.cl(split_part(c, '|', 1), split_part(c, '|', 2)), r);
+      raise exception 'T58f run_resume was run by %', c;
+    exception when others then
+      if sqlerrm not like 'S-NOT-FOUND%' then raise exception 'T58f run_resume by % gave: %', c, sqlerrm; end if;
+    end;
+  end loop;
+  assert test.t58_audits() = n and (select a.state = 'waiting_person' from audit_runs a where a.id = r), 'T58f a refused resume changed nothing and left no audit row';
+  perform test.expect_error(format($q$select service.run_resume(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), %L)$q$, '58585858-0000-0000-0000-0000000000ff'::uuid), 'S-NOT-FOUND');
+  perform service.run_resume(s, r);
+  assert test.t58_audits() = n + 1 and (select count(*) = 1 from audit_log l where l.workspace_id = w and l.action = 'run-resume' and l.target = r::text and l.actor = '00000000-0000-0000-0000-00000000005f'), 'T58f one run-resume audit row by the staff login';
+  assert (select a.state = 'queued' and a.waiting_for is null and a.worker is null and a.position::text like '%T58 after%' from audit_runs a where a.id = r), 'T58f queued again with the position frozen again';
+  assert (select st.state::text = 'pending' from audit_run_steps st where st.run_id = r and st.step = 'ask-owner'), 'T58f the waiting step is pending again';
+  assert (select st.state::text = 'done' from audit_run_steps st where st.run_id = r and st.step = 'capture-serp') and (select st.state::text = 'blocked' from audit_run_steps st where st.run_id = r and st.step = 'make-pdf'), 'T58f the other steps stay as they were';
+  t := service.run_take('t58-c'::text);
+  assert t ->> 'id' = r::text, 'T58f the next take gets the resumed run';
+  assert (select a.worker = 't58-c' and a.state = 'running' from audit_runs a where a.id = r), 'T58f taken by the new worker';
+  perform test.expect_error(format($q$select service.run_resume(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), %L)$q$, r), 'I-ANSWER run');
+end $$;
+-- (g) blocked: run_end needs its error line and the worker; a blocked run is an end state (a new run may be queued); the two checks
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '58585858-0000-0000-0000-000000000000'; r uuid := test.t58_active('58585858-0000-0000-0000-000000000000'); r5 uuid; t jsonb; begin
+  perform test.expect_error(format($q$select service.run_end(%L, 't58-c', 'blocked', null)$q$, r), 'I-ANSWER error');
+  perform test.expect_error(format($q$select service.run_end(%L, 't58-b', 'done', null)$q$, r), 'S-RUN-STATE');
+  perform test.expect_error(format($q$select service.run_end(%L, 't58-c', 'queued', null)$q$, r), 'I-ANSWER state');
+  assert (select a.state::text = 'running' from audit_runs a where a.id = r), 'T58g a refused end changed nothing';
+  perform service.run_end(r, 't58-c', 'blocked', 'BLOCKED: make-pdf: T58 no site');
+  assert (select a.state::text = 'blocked' and a.error = 'BLOCKED: make-pdf: T58 no site' and a.finished_at is not null and a.worker = 't58-c' from audit_runs a where a.id = r), 'T58g a blocked run keeps its error line and its worker';
+  perform service.run_end(r, 't58-c', 'blocked', 'BLOCKED: make-pdf: T58 no site');
+  t := service.run_take('t58-b'::text);
+  assert t is null, 'T58g a blocked run is not taken';
+  r5 := service.queue_run(s, w);
+  assert (select a.state::text = 'queued' from audit_runs a where a.id = r5), 'T58g a blocked run is an end state: a new run is queued';
+  perform test.expect_error(format($q$update audit_runs set state = 'failed', error = null where id = %L$q$, r5), 'audit_runs_error');
+  perform test.expect_error(format($q$update audit_runs set state = 'blocked', error = ' ' where id = %L$q$, r5), 'audit_runs_error');
+  perform test.expect_error(format($q$update audit_run_steps set state = 'blocked', detail = null where run_id = %L and step = 'capture-serp'$q$, r), 'audit_run_steps_blocked');
+  perform service.run_take('t58-c'::text);
+  perform service.run_end(r5, 't58-c', 'failed', 'T58 first failed step');
+  assert (select a.state::text = 'failed' and a.error = 'T58 first failed step' from audit_runs a where a.id = r5), 'T58g a failed run keeps its error';
+end $$;
+-- (h) the doors: no machine function for anon, authenticated, PUBLIC or the function role; run_resume closed to authenticated; no machine function takes claims; one queue_run
+do $$ declare f text; begin
+  foreach f in array array['service.run_take(text)', 'service.run_beat(uuid,text)', 'service.run_end(uuid,text,text,text)', 'service.run_step(uuid,text,text,text,engine_part,step_state,text,timestamptz,timestamptz,text)',
+                           'service.run_document(uuid,text,text,text,jsonb,text,text)', 'service.run_wait(uuid,text,text,text)', 'service.run_resume(jsonb,uuid)'] loop
+    assert not has_function_privilege('anon', f, 'execute') and not has_function_privilege('authenticated', f, 'execute'), f || ' is closed to anon and authenticated';
+    assert has_function_privilege('service_role', f, 'execute'), f || ' is open to service_role';
+    assert (select prosecdef and proconfig = array['search_path=""'] from pg_proc where oid = f::regprocedure), f || ' is a definer function with an empty search_path';
+    assert (select proacl is not null and not exists (select 1 from aclexplode(proacl) a where a.grantee = 0) from pg_proc where oid = f::regprocedure), f || ' is not executable by PUBLIC';
+    assert has_function_privilege('omnikom_fn', f, 'execute') = (f = 'service.run_resume(jsonb,uuid)'), f || ': only the staff function is open to the function role';
+  end loop;
+  assert not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname in ('run_take', 'run_beat', 'run_end', 'run_step', 'run_document', 'run_wait') and p.proargnames[1] = 'p_claims'), 'T58h no machine function takes claims';
+  assert (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname = 'queue_run') = 1, 'T58h one queue_run only';
+  assert not has_function_privilege('authenticated', 'private.run_position(uuid)', 'execute') and not has_function_privilege('service_role', 'private.run_mine(uuid,text)', 'execute'), 'T58h the private helpers are closed';
+end $$;
+drop function test.t58_active(uuid);
+drop function test.t58_audits();
 
 select 'ALL TENANCY TESTS PASSED' as result;
 rollback;
