@@ -110,7 +110,7 @@ async function resumeGate(ctx, sql, worker, run, pewp, steps) {
     try { d = await (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs')).approvalDocOf(pewp, open[0].step, sink.upload); if (!d) why = 'the file is not in the run folder'; } catch (e) { why = String((e && e.message) || e); }
     if (d) { const sent = sql.exec(`select service.run_document(${uuidLit(run.id)}, ${lit(worker)}, ${lit(d.kind)}, ${lit(d.name)}, ${d.body === undefined ? 'null' : lit(JSON.stringify(d.body)) + '::jsonb'}, ${d.storage_path ? lit(d.storage_path) : 'null'}, ${lit(d.sha256)});`); if (!sent.ok) why = String(sent.message || 'the database refused it'); }
     if (why !== null) {
-      const line = redact(`APPROVAL-NOT-SENT: the ${kind} file could not be sent to be checked again: ${why}`, ctx.env).substring(0, 300);
+      const line = redact(`APPROVAL-NOT-SENT: the ${kind} file could not be sent to be checked again: ${noPaths(why, pewp)}`, ctx.env).substring(0, 300);
       const b = sql.exec(`select service.run_end(${uuidLit(run.id)}, ${lit(worker)}, 'blocked', ${lit(line)});`);
       if (!b.ok) throw new Blocked(`could not end run ${run.id}: ${b.message}`, 'the run was failed as stale or is held by another worker');
       return { run: run.id, slug: run.slug, state: 'blocked', error: line };
@@ -156,4 +156,11 @@ async function work(ctx, sql, worker, run, pewpOf) {
   if (!e.ok) throw new Blocked(`could not end run ${run.id}: ${e.message}`, 'the run was failed as stale or is held by another worker');
   const ended = e.value || state;   // the state the database says the run is in: a run that waits for a person is not done
   return { run: run.id, slug: run.slug, kind: resumed ? undefined : kind, state: ended, error: ended === state ? error : null };
+}
+
+// approval-not-sent: a reason stored for a person never holds a laptop path: the run folder's prefix goes (the pewp-relative path stays), any other absolute path becomes <path>
+function noPaths(s, root) {
+  let t = String(s), r = String(root || '');
+  if (r) for (const p of [r.replace(/\//g, '\\'), r.replace(/\\/g, '/')]) t = t.split(p + '\\').join('').split(p + '/').join('');
+  return t.replace(/[A-Za-z]:[\\/][^\s'"()]*/g, '<path>').replace(/(^|[\s'"(])\/[^\s'"()]*/g, (m, a) => a + '<path>');
 }

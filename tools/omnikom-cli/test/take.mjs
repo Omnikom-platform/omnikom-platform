@@ -153,6 +153,13 @@ export async function takeTests({ check, cli }) {
     said('APPROVAL-NOT-SENT (2): a file that is not in the run folder ends the run blocked, no run_wait', notSent(r, w, 'the file is not in the run folder'), sqlAll(w).slice(0, 300) + r.all.slice(0, 300)); }
   { folder({ seeds: SEEDS.replace('plumber', 'roofer') }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()], refuseDoc: 'S-NOT-FOUND: no such run' }), rn = runner(0), r = await go(ARGS, w, rn);
     said('APPROVAL-NOT-SENT (3): a refused run_document ends the run blocked with the database message, no run_wait', notSent(r, w, 'S-NOT-FOUND: no such run'), sqlAll(w).slice(0, 300) + r.all.slice(0, 300)); }
+  { const BIG = JSON.stringify({ queries: [{ query: 'test plumber near me', from: 'owner' }], pad: 'x'.repeat(210000) });
+    const pewp = folder({ seeds: BIG }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0);
+    const msg = "ENOENT: no such file or directory, open '" + pewp + "/research/seeds.json' (also C:\\other\\x.json)", fetch = async () => { throw new Error(msg); };
+    const skillDir = join(root, 's' + (++n)), env2 = { ...env, STAGING_SUPABASE_REF: 'testref', STAGING_SUPABASE_SECRET_KEY: 'test-secret-key-value' };
+    const r = await cli(['seo', 'take', '--json', ...ARGS], env2, { spawn: w.spawn, run: rn.run, fetch, seo: { skillDir } });
+    const all = sqlAll(w), ends = all.split('\n').filter(l => /service\.run_end\(/.test(l)).join('\n'), shown = ends + r.json.data.text + String(r.json.data.took[0].error);
+    said('APPROVAL-NOT-SENT (4): a thrown message with laptop paths stores no absolute path', !ends.includes(pewp) && !ends.includes(pewp.replace(/\\/g, '/')) && !shown.includes('other') && ends.includes('research/seeds.json') && ends.includes('<path>') && /'blocked'/.test(ends) && !/service\.run_wait\(/.test(all) && r.json.data.took[0].state === 'blocked', ends.slice(0, 400)); }
   { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ confirmed: false, confirmed_by: null })] }), rn = runner(0);
     await go(ARGS, w, rn);
     said('a told (unconfirmed) answer signs nothing and the run waits', w.approves.length === 0 && rn.calls.length === 0 && /service\.run_wait\(/.test(sqlAll(w))); }
