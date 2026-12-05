@@ -28,7 +28,7 @@ export const suiteArgs = (runPath, suite, { bail = true } = {}) => [runPath, sui
 export const onlyFilters = argv => argv.flatMap((a, i) => (a === '--only' && argv[i + 1] !== undefined ? [argv[i + 1]] : []));
 export const pickMutants = (list, only) => (only.length ? list.filter(m => only.some(o => m[0].includes(o))) : list);
 
-// --shard i/N (1 <= i <= N): the ci.yml jobs cli-mutants-1..N each run one share of the list (53 to 78 minutes in one job became N jobs).
+// --shard i/N (1 <= i <= N): the full.yml entries cli-mutants-1..N each run one share of the list (53 to 78 minutes in one job became N jobs).
 // Share i holds every mutant whose index in the FULL list is i-1 modulo N: round-robin, because the slow mutants sit side by side in the list
 // (run 42688877100: a contiguous split gave 22.6 minutes for the slowest of 5 shards against 2.0 for the fastest, round-robin 11.2 against 8.7),
 // and a mutant added anywhere lands in exactly one share with no table to keep. -> null (no --shard) or { i, n }; a bad value throws.
@@ -206,10 +206,10 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
     empty.status === 1 && /shard \d+\/\d+: FAIL: no mutant is assigned/.test(empty.out) && badShards.every(b => b.s.status === 2 && /--shard needs i\/N/.test(b.s.out)), JSON.stringify({ empty: [empty.status, empty.out.slice(0, 160)], badShards: badShards.map(b => [b.a, b.s.status]) }));
 
   // the shard jobs of the real ci.yml, and the land verdict over them: land reads each job by its own name, so a shard that is red or missing is red
-  const ciReal = (() => { try { return readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'); } catch { return ''; } })();
+  const ciReal = (() => { try { return readFileSync(join(REPO_ROOT, '.github', 'workflows', 'full.yml'), 'utf8'); } catch { return ''; } })();
   const real = shardJobsProblems(ciReal);
-  const numberOf = ciReal.split(/\r?\n/).filter(l => /^ {2}cli-mutants-\d+:/.test(l)).length;
-  check('mutate shard: ci.yml has the jobs cli-mutants-1..N, identical apart from their number, each running ci-heavy.mjs --shard i/N with N the job count; the cli job runs --suite; no ci-heavy.mjs line is bare', real.length === 0 && numberOf >= 2, JSON.stringify({ problems: real, shardJobs: numberOf }));
+  const numberOf = ciReal.split(/\r?\n/).filter(l => /^ {10}- id: cli-mutants-\d+\s*$/.test(l)).length;
+  check('mutate shard: full.yml has the entries cli-mutants-1..N, identical apart from their number, each running ci-heavy.mjs --shard i/N with N the job count; the cli job runs --suite; no ci-heavy.mjs line is bare', real.length === 0 && numberOf >= 2, JSON.stringify({ problems: real, shardJobs: numberOf }));
   // the time of the split [ci-shards]: every share priced from what its mutants took in CI (mutant-seconds.tsv); the slowest of the ci.yml job count stays under the target,
   // the old 6 jobs would not (run 46875354569: 48 to 60+ minutes), and shardLoads itself is exact on a small list (base on shard 1 only, a mutant not in the table at the default)
   const secs = readSeconds(readFileSync(join(CLI_ROOT, 'test', 'mutant-seconds.tsv'), 'utf8'));
@@ -218,29 +218,29 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   check(`mutate shard: with ${numberOf} shard jobs the slowest share is predicted at most 35 minutes (${slowest(numberOf).toFixed(1)}; the 6 jobs of run 46875354569 would be ${slowest(6).toFixed(1)}, over 40)`,
     secs.size > 500 && whole.names.length === total && numberOf >= 12 && slowest(numberOf) <= 35 && slowest(6) > 40, JSON.stringify({ table: secs.size, names: whole.names.length, numberOf, slowest: slowest(numberOf), six: slowest(6) }));
   check('mutate shard: shardLoads prices a share as its mutants plus 30 s for one not in the table, and the baseline on shard 1 only (3 and 2.5 minutes)', tiny === '3,2.5', tiny);
-  const jobBlock = n => { const m = new RegExp(`^  cli-mutants-${n}:\\n(?:(?: {3,}.*|\\s*)\\n)*`, 'm').exec(ciReal); return m ? m[0] : ''; };
+  const jobBlock = n => { const m = new RegExp(`^ {10}- id: cli-mutants-${n}\\n(?:(?: {12,}.*|\\s*)\\n)*`, 'm').exec(ciReal); return m ? m[0] : ''; };
   const wrong = {
     'a shard job is missing (3 of N)': ciReal.replace(jobBlock(3), ''),
     'a shard job is a copy of another (job 4 runs 3/6)': ciReal.replace(jobBlock(4), jobBlock(4).replace(/--shard 4\//, '--shard 3/')),
     'N differs from the job count (every run line says one more)': ciReal.replace(/(ci-heavy\.mjs --shard \d+)\/\d+/g, `$1/${numberOf + 1}`),
-    'a shard job has an extra step': ciReal.replace(jobBlock(5), jobBlock(5) + '      - name: Extra\n        run: node x.mjs\n'),
-    'a shard job has another timeout': ciReal.replace(jobBlock(2), jobBlock(2).replace('timeout-minutes: 60', 'timeout-minutes: 99')),
+    'a shard job has an extra step': ciReal.replace(jobBlock(5), jobBlock(5) + '              node x.mjs\n'),
+    'a shard job has another timeout': ciReal.replace(jobBlock(2), jobBlock(2).replace('timeout: 60', 'timeout: 99')),
     'the cli job runs every mutant too (a bare ci-heavy.mjs)': ciReal.replace('ci-heavy.mjs --suite', 'ci-heavy.mjs'),
     'a shard job runs a bare ci-heavy.mjs': ciReal.replace(/ci-heavy\.mjs --shard 1\/\d+/, 'ci-heavy.mjs'),
     'no shard job at all': ciReal.replace(/cli-mutants-\d+/g, 'cli-other'),
   };
   const missed = Object.entries(wrong).filter(([k, t]) => t === ciReal || shardJobsProblems(t).length === 0).map(([k]) => k);
-  check('mutate shard: the ci.yml check goes red on each broken copy (a missing shard, a duplicated shard number, N that differs from the job count, an extra step, another timeout, a bare ci-heavy line in the cli job or a shard, no shard job)', missed.length === 0, `not caught: ${missed.join('; ')}`);
+  check('mutate shard: the full.yml check goes red on each broken copy (a missing shard, a duplicated shard number, N that differs from the job count, an extra step, another timeout, a bare ci-heavy line in the cli job or a shard, no shard job)', missed.length === 0, `not caught: ${missed.join('; ')}`);
   const { ciVerdict } = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'ghrun.mjs')).href);
   const { parseJobs } = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'graph.mjs')).href);
   const { makeFakeGh, runRow, jobRows } = await import(pathToFileURL(join(CLI_ROOT, 'test', 'fake-gh.mjs')).href);
-  const names = parseJobs(ciReal).map(j => j.name);
+  const names = [...ciReal.matchAll(/^ {12}name: (.+)$/gm)].map(m => m[1].trim());
   const SHA = 'a'.repeat(40);
   const verdict = async (shown, over = {}) => ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(shown, over) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
   const shardNames = names.filter(n => /^platform CLI mutants, shard \d+ of \d+$/.test(n));
   const vGreen = await verdict(names), vMissing = await verdict(names.filter(n => n !== shardNames[2])), vRed = await verdict(names, { [shardNames[4]]: 'failure' });
   const vSkipped = await verdict(names, { [shardNames[1]]: 'skipped' }), vOld = await verdict(names.filter(n => !shardNames.includes(n)));
-  check('land verdict over the real ci.yml names: all jobs green (shards included) is green and counts them; one shard missing, red or skipped, or a run from before the shards existed, is red and names it',
+  check('land verdict over the full.yml entry names: all jobs green (shards included) is green and counts them; one shard missing, red or skipped, or a run from before the shards existed, is red and names it',
     shardNames.length === numberOf && vGreen.state === 'green' && vGreen.lines[0].endsWith(`${names.length} of ${names.length} jobs success`) &&
     vMissing.state === 'red' && vMissing.lines.some(l => l.includes(`${shardNames[2]}  missing`)) &&
     vRed.state === 'red' && vRed.lines.some(l => l.includes(`${shardNames[4]}  failure`)) &&
@@ -314,29 +314,29 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
     /for \(const \[name, file, find, to, scope\] of list\) \{/.test(fnText) && !/of MUTANTS\) \{/.test(fnText), 'supabase/functions/test/mutate.mjs');
   // the jobs of the real ci.yml
   const fnReal = functionsShardJobsProblems(ciReal);
-  const fnNumber = ciReal.split(/\r?\n/).filter(l => /^ {2}functions-mutants-\d+:/.test(l)).length;
-  check('functions shard: ci.yml has the jobs functions-mutants-1..N, identical apart from their number, each running test/ci-functions.mjs --shard i/N with N the job count (never mutate.mjs itself); the functions job runs the Deno tests and no mutants; no mutate.mjs line is bare', fnReal.length === 0 && fnNumber >= 2, JSON.stringify({ fnReal, fnNumber }));
-  const fnBlock = n => { const m = new RegExp(`^  functions-mutants-${n}:\\n(?:(?: {3,}.*|\\s*)\\n)*`, 'm').exec(ciReal); return m ? m[0] : ''; };
+  const fnNumber = ciReal.split(/\r?\n/).filter(l => /^ {10}- id: functions-mutants-\d+\s*$/.test(l)).length;
+  check('functions shard: full.yml has the entries functions-mutants-1..N, identical apart from their number, each running test/ci-functions.mjs --shard i/N with N the job count (never mutate.mjs itself); the functions job runs the Deno tests and no mutants; no mutate.mjs line is bare', fnReal.length === 0 && fnNumber >= 2, JSON.stringify({ fnReal, fnNumber }));
+  const fnBlock = n => { const m = new RegExp(`^ {10}- id: functions-mutants-${n}\\n(?:(?: {12,}.*|\\s*)\\n)*`, 'm').exec(ciReal); return m ? m[0] : ''; };
   const fnWrong = {
     'a shard job is missing (3 of 4)': ciReal.replace(fnBlock(3), ''),
     'a shard job is a copy of another (job 4 runs 3/4)': ciReal.replace(fnBlock(4), fnBlock(4).replace(/--shard 4\//, '--shard 3/')),
     'N differs from the job count (every run line says /5)': ciReal.replace(/(test\/ci-functions\.mjs --shard \d+)\/4/g, '$1/5'),
-    'a shard job has an extra step': ciReal.replace(fnBlock(2), fnBlock(2) + '      - name: Extra\n        run: node x.mjs\n'),
-    'a shard job has another timeout': ciReal.replace(fnBlock(2), fnBlock(2).replace('timeout-minutes: 45', 'timeout-minutes: 99')),
+    'a shard job has an extra step': ciReal.replace(fnBlock(2), fnBlock(2) + '              node x.mjs\n'),
+    'a shard job has another timeout': ciReal.replace(fnBlock(2), fnBlock(2).replace('timeout: 45', 'timeout: 99')),
     'a shard job runs ci-functions.mjs with no --shard': ciReal.replace(/test\/ci-functions\.mjs --shard 1\/4/, 'test/ci-functions.mjs'),
     'a shard job calls mutate.mjs itself (no scope check) [ci-runners]': ciReal.replace(/tools\/omnikom-cli\/test\/ci-functions\.mjs --shard 2\/4/, 'supabase/functions/test/mutate.mjs --shard 2/4'),
-    'every shard job also calls mutate.mjs itself, the same way (only the direct-call rule sees it) [ci-runners]': [1, 2, 3, 4].reduce((c, n) => c.replace(fnBlock(n), fnBlock(n) + `      - name: Again\n        run: node supabase/functions/test/mutate.mjs --shard ${n}/4\n`), ciReal),
-    'a shard job calls both (the wrapper and mutate.mjs) [ci-runners]': ciReal.replace(fnBlock(3), fnBlock(3) + '      - name: Again\n        run: node supabase/functions/test/mutate.mjs --shard 3/4\n'),
-    'the functions job runs the mutants too': ciReal.replace('        run: node supabase/functions/test/run.mjs\n', '        run: node supabase/functions/test/run.mjs\n      - name: Function mutants\n        run: node supabase/functions/test/mutate.mjs\n'),
-    'the functions job no longer runs the Deno tests': ciReal.replace('        run: node supabase/functions/test/run.mjs\n', '        run: node supabase/functions/test/other.mjs\n'),
+    'every shard job also calls mutate.mjs itself, the same way (only the direct-call rule sees it) [ci-runners]': [1, 2, 3, 4].reduce((c, n) => c.replace(fnBlock(n), fnBlock(n) + `              node supabase/functions/test/mutate.mjs --shard ${n}/4\n`), ciReal),
+    'a shard job calls both (the wrapper and mutate.mjs) [ci-runners]': ciReal.replace(fnBlock(3), fnBlock(3) + '              node supabase/functions/test/mutate.mjs --shard 3/4\n'),
+    'the functions job runs the mutants too': ciReal.replace('              node supabase/functions/test/run.mjs\n', '              node supabase/functions/test/run.mjs\n              node supabase/functions/test/mutate.mjs\n'),
+    'the functions job no longer runs the Deno tests': ciReal.replace('              node supabase/functions/test/run.mjs\n', '              node supabase/functions/test/other.mjs\n'),
     'no shard job at all': ciReal.replace(/functions-mutants-\d+/g, 'functions-other'),
   };
   const fnMissed = Object.entries(fnWrong).filter(([k, t]) => t === ciReal || functionsShardJobsProblems(t).length === 0).map(([k]) => k);
-  check('functions shard: the ci.yml check goes red on each broken copy (a missing shard, a duplicated shard number, N that differs from the job count, an extra step, another timeout, a bare mutate.mjs line, the functions job running the mutants or not the tests, no shard job)', fnMissed.length === 0 && !fnWrong['a shard job is missing (3 of 4)'].includes('functions-mutants-3:'), fnMissed.join());
-  const fnNames = parseJobs(ciReal).map(j => j.name);
+  check('functions shard: the full.yml check goes red on each broken copy (a missing shard, a duplicated shard number, N that differs from the job count, an extra step, another timeout, a bare mutate.mjs line, the functions job running the mutants or not the tests, no shard job)', fnMissed.length === 0 && !fnWrong['a shard job is missing (3 of 4)'].includes('id: functions-mutants-3'), fnMissed.join());
+  const fnNames = names;
   const fnShardNames = fnNames.filter(n => /^functions mutants, shard \d+ of \d+$/.test(n));
   const fvMissing = await verdict(fnNames.filter(n => n !== fnShardNames[1])), fvRed = await verdict(fnNames, { [fnShardNames[3]]: 'failure' }), fvOld = await verdict(fnNames.filter(n => !fnShardNames.includes(n)));
-  check('land verdict over the real ci.yml names: a functions mutant shard that is missing or red, or a run from before the shards existed, is red and names it',
+  check('land verdict over the full.yml entry names: a functions mutant shard that is missing or red, or a run from before the shards existed, is red and names it',
     fnShardNames.length === fnNumber && fvMissing.state === 'red' && fvMissing.lines.some(l => l.includes(`${fnShardNames[1]}  missing`)) && fvRed.state === 'red' && fvRed.lines.some(l => l.includes(`${fnShardNames[3]}  failure`)) &&
     fvOld.state === 'red' && fnShardNames.every(n => fvOld.lines.some(l => l.includes(`${n}  missing`))), JSON.stringify({ fnShardNames, m: fvMissing.lines, r: fvRed.lines }));
 
@@ -403,20 +403,19 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   }
 }
 
-// ---- the six shard jobs of ci.yml (cli-mutants-1..N), read as text. Problems found, [] when the shape is right. The jobs are written out, not a
+// ---- the shard entries of full.yml's mutants matrix (cli-mutants-1..N), read as text. Problems found, [] when the shape is right. The jobs are written out, not a
 // matrix: omnikom ci (commands/ci.mjs parseWorkflow) models no `strategy`, and land's verdict (lib/ghrun.mjs) wants every job's own name in the run, so
 // each shard is a named job that land reads as success, red or missing. What keeps six copies honest is this check: the numbers are 1..N, N is the job
 // count and the one in every run line, and the jobs are identical apart from their number. Every ci-heavy.mjs line carries --suite or --shard (a bare
 // one would run every mutant in that job again).
 function ciJobBlocks(ciText) {
+  // full.yml: the entries of the two matrices (checks, mutants), each `- id: x` with its lines (name, timeout, command) up to the next entry
   const lines = String(ciText).split(/\r?\n/);
-  const at = lines.findIndex(l => /^jobs:\s*$/.test(l));
   const blocks = [];
   let cur = null;
-  if (at >= 0) for (let i = at + 1; i < lines.length; i++) {
-    if (/^\S/.test(lines[i]) && !/^\s*#/.test(lines[i])) break;
-    const m = /^ {2}([A-Za-z0-9_-]+):\s*(?:#.*)?$/.exec(lines[i]);
-    if (m) { cur = { id: m[1], lines: [] }; blocks.push(cur); } else if (cur && lines[i].trim() !== '' && !/^\s*#/.test(lines[i])) cur.lines.push(lines[i]);
+  for (const l of lines) {
+    const m = /^ {10}- id: ([A-Za-z0-9_-]+)\s*$/.exec(l);
+    if (m) { cur = { id: m[1], lines: [] }; blocks.push(cur); } else if (cur && /^ {12,}\S/.test(l)) cur.lines.push(l); else if (cur && l.trim() !== '' && !/^\s*#/.test(l)) cur = null;
   }
   return blocks;
 }
@@ -424,7 +423,7 @@ export function shardJobsProblems(ciText) {
   const blocks = ciJobBlocks(ciText);
   const shards = blocks.filter(b => /^cli-mutants-\d+$/.test(b.id));
   const k = shards.length;
-  if (k === 0) return ['ci.yml has no cli-mutants-<n> job'];
+  if (k === 0) return ['full.yml has no cli-mutants-<n> entry'];
   const problems = [];
   const nums = shards.map(b => Number(b.id.slice('cli-mutants-'.length)));
   if (nums.join() !== Array.from({ length: k }, (_, j) => j + 1).join()) problems.push(`the shard jobs are numbered ${nums.join(',')}, not 1..${k}`);
@@ -436,7 +435,7 @@ export function shardJobsProblems(ciText) {
   });
   for (const b of blocks) for (const l of b.lines) if (/ci-heavy\.mjs/.test(l) && !/ci-heavy\.mjs --(suite|shard \d+\/\d+)\s*$/.test(l)) problems.push(`${b.id}: ci-heavy.mjs without --suite or --shard (it would run every mutant in this job)`);
   const cli = blocks.find(b => b.id === 'cli');
-  if (!cli || !cli.lines.some(l => /ci-heavy\.mjs --suite\s*$/.test(l))) problems.push('the cli job must run ci-heavy.mjs --suite (the mutants belong to the shard jobs)');
+  if (!cli || !cli.lines.some(l => /ci-heavy\.mjs --suite\s*$/.test(l))) problems.push('the cli entry must run ci-heavy.mjs --suite (the mutants belong to the shard entries)');
   return problems;
 }
 
@@ -447,7 +446,7 @@ export function functionsShardJobsProblems(ciText) {
   const blocks = ciJobBlocks(ciText);
   const shards = blocks.filter(b => /^functions-mutants-\d+$/.test(b.id));
   const k = shards.length;
-  if (k === 0) return ['ci.yml has no functions-mutants-<n> job'];
+  if (k === 0) return ['full.yml has no functions-mutants-<n> entry'];
   const problems = [];
   const nums = shards.map(b => Number(b.id.slice('functions-mutants-'.length)));
   if (nums.join() !== Array.from({ length: k }, (_, j) => j + 1).join()) problems.push(`the functions shard jobs are numbered ${nums.join(',')}, not 1..${k}`);
