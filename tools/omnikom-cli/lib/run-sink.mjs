@@ -1,6 +1,7 @@
 // The real sink of the run writer (job 5a-2). Staging only (beta): the production port replaces it with a signed machine call.
-//   call(fn, args)       select service.<fn>(named => value, ...) over psql (makeSql, STAGING_DB_URL by name); answers { ok:true }; THROWS on any failure (the refusal text in the message)
-//   upload(relPath, bytes)  puts the bytes to the private bucket 'audit' at <workspace_id>/<run_id>/<relPath> (STAGING_SUPABASE_REF, STAGING_SUPABASE_SECRET_KEY by name);
+//   call(fn, args)       select service.<fn>(named => value, ...) over psql (makeSql, STAGING_DB_URL by name); RETURNS the function's value (null for a void one); THROWS on any failure (the refusal text in the message)
+//   setRun(id)           binds the run id when the sink was built without one (the import: run_import's id); a second different id throws; until then only run_import may be called
+//   upload(relPath, bytes)  the NAME only (<step>/<path> or run/<file>); puts the bytes to the private bucket 'audit' at <workspace_id>/<run_id>/<relPath> (STAGING_SUPABASE_REF, STAGING_SUPABASE_SECRET_KEY by name);
 //                        answers { ok:true, storage_path (no bucket), sha256 of the bytes } ; THROWS on any failure
 // No answer carries a key, a password or a response body. UNPROVEN until job 7: a real write to staging (the audit_runs.workspace_id lookup and the bucket are the contract's, not yet run).
 import { createHash } from 'node:crypto';
@@ -22,36 +23,45 @@ const valueLit = (k, v) => {
 
 export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch, runId, worker = null, workspaceId = null, target = 'staging' } = {}) {
   if (target !== 'staging') throw new Blocked('the run sink writes to staging only (beta): it runs for --target staging and for no other target', 'use --target staging');
-  if (!isUuid(runId)) throw new Usage('the run sink needs OMNIKOM_RUN_ID, a uuid');
+  if (runId !== undefined && runId !== null && !isUuid(runId)) throw new Usage('the run sink needs OMNIKOM_RUN_ID, a uuid');   // job 10b: the import builds it with no run id and binds run_import's with setRun
   const tgt = resolveTarget('staging', env);
   const sql = makeSql({ url: tgt.dbUrl, spawn, env });
   const safe = text => redact(String(text), env).slice(0, 300);
-  let ws = workspaceId;
+  let ws = workspaceId, run = runId || null;
+  const needRun = what => { if (!run) throw new Error(`the run id is not bound yet: ${what} waits for run_import and setRun`); };
+
+  function setRun(id) {
+    if (!isUuid(id)) throw new Usage('setRun needs the run id, a uuid');
+    if (run && run !== id) throw new Usage('this sink is bound to another run already');
+    run = id;
+  }
 
   async function call(fn, args = {}) {
     if (!/^[a-z_][a-z0-9_]*$/.test(fn)) throw new Usage('the sink calls a service function by its plain name');
+    if (fn !== 'run_import') needRun(`the call ${fn}`);
     const list = Object.entries(args).map(([k, v]) => {
       if (!/^p_[a-z0-9_]+$/.test(k)) throw new Usage('a sink argument is named p_<name>');
       return `${k} => ${valueLit(k, v)}`;
     });
-    const r = sql.exec(`select service.${fn}(${list.join(', ')});`);
+    const r = sql.scalar(`select service.${fn}(${list.join(', ')})`);
     if (!r.ok) throw new Error(safe(r.message));   // one meaning: a failure throws, the refusal text in the message
-    return { ok: true, message: '' };
+    return r.value === undefined || r.value === '' ? null : r.value;   // job 10b: the function's value (run_import: the run id, run_end: the state), null for a void one
   }
 
   function workspace() {
     if (ws) return ws;
-    const r = sql.scalar(`select workspace_id from public.audit_runs where id = ${uuidLit(runId)}`);
+    const r = sql.scalar(`select workspace_id from public.audit_runs where id = ${uuidLit(run)}`);
     if (!r.ok || !isUuid(r.value)) return null;
     return (ws = r.value);
   }
 
   async function upload(relPath, bytes) {
+    needRun('an upload');
     const rel = String(relPath || '');
     if (!rel || rel.startsWith('/') || rel.split('/').some(s => s === '' || s === '..')) throw new Usage('an upload path is relative, with no empty or .. part');
     const w = workspace();
     if (!w) throw new Error('could not read the workspace of the run');
-    const path = `${w}/${runId}/${rel}`;
+    const path = `${w}/${run}/${rel}`;
     const body = Buffer.from(bytes);
     const sha256 = createHash('sha256').update(body).digest('hex');
     const key = env[tgt.vars.secretKey] || '';
@@ -66,5 +76,5 @@ export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch
     return { ok: true, storage_path: path, sha256 };
   }
 
-  return { call, upload, worker, runId };
+  return { call, upload, setRun, worker, get runId() { return run; } };
 }

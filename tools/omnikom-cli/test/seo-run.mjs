@@ -327,6 +327,9 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     await run(s);
     r = await run(s);
     check('seo run: run again skips what is done (each started once)', starts(s, 'p') === 1 && starts(s, 'q') === 1 && row(r, 'q').how === 'already done' && r.exit === 0, JSON.stringify(row(r, 'q')));
+    { const errs = [], ow = process.stderr.write; process.stderr.write = (c) => { errs.push(String(c)); return true; };   // the line goes to stderr of this process
+      try { await run(s); } finally { process.stderr.write = ow; }
+      check('seo run: the would-run line of the real isHeld counts a kept (already done) step as held, not as run', errs.some(l => /^would run: 0 steps; held: 2\b/m.test(l)), errs.join('').slice(0, 300)); }   // job 9 R2, job 10b
     touch(join(s.pewp, 'p.json'), 3600 * 1000);
     r = await run(s);
     check('seo run: an input newer than the evidence makes the step stale, so it runs again (and p, with no newer input, does not)', starts(s, 'q') === 2 && starts(s, 'p') === 1 && row(r, 'q').state === 'RUN', JSON.stringify([starts(s, 'p'), starts(s, 'q')]));
@@ -1111,7 +1114,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     // ================================================================ job 5a-2: the run writer is built at the entry of seo run, only when OMNIKOM_RUN_ID is set [run-writer]
     {
       const RID = '55555555-5555-4555-8555-555555555555';
-      const fake = (fail = false) => { const f = { made: [], calls: [] }; f.make = o => { f.made.push(o); return { call: async (fn, args) => { f.calls.push({ fn, args }); if (fail) throw new Error('refused: run is not running'); return { ok: true }; }, upload: async () => { throw new Error('no upload here'); } }; }; return f; };
+      const fake = (fail = false) => { const f = { made: [], calls: [] }; f.make = o => { f.made.push(o); return { call: async (fn, args) => { f.calls.push({ fn, args }); if (fail) throw new Error('refused: run is not running'); return null; }, upload: async () => { throw new Error('no upload here'); } }; }; return f; };
       let x = site(M(S('a'), S('b', { dependsOn: ['a'] }))), f = fake(), r = await run(x, [], { OMNIKOM_RUN_ID: RID, OMNIKOM_RUN_WORKER: 'w1' }, { makeSink: f.make });
       check('seo run: with OMNIKOM_RUN_ID the writer goes to runSeo with the run-sink: one run_step per settled step, worker and run from the environment [run-writer]', r.exit === 0 && f.made.length === 1 && f.made[0].runId === RID && f.made[0].worker === 'w1'
         && f.calls.filter(c => c.fn === 'run_step').map(c => c.args.p_step).join() === 'a,b' && f.calls.every(c => c.args.p_run === RID && c.args.p_worker === 'w1'), JSON.stringify([r.exit, f.made.length, f.calls.map(c => c.fn + ':' + (c.args.p_step || ''))]));
