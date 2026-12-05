@@ -76,7 +76,7 @@ export async function takeTests({ check, cli }) {
   const sha = s => createHash('sha256').update(s).digest('hex');
   const SEEDS = JSON.stringify({ queries: [{ query: 'test plumber near me', from: 'owner' }] });
   // a world for a run that has steps: psql answers by the table in the script; any other command is the approve script (recorded, or run for real with real: true)
-  const rworld = ({ steps, answers = [], approve = { status: 0, stdout: 'approved' }, real = false, run = RUN }) => {
+  const rworld = ({ steps, answers = [], approve = { status: 0, stdout: 'approved' }, real = false, run = RUN, refuseDoc = null }) => {
     const sql = [], approves = [];
     const spawn = (cmd, args, o) => {
       if (cmd !== 'psql') { approves.push({ cmd, args, o }); return real ? spawnSync(cmd, args, o) : { status: approve.status, stdout: approve.stdout, stderr: approve.stderr || '' }; }
@@ -87,6 +87,7 @@ export async function takeTests({ check, cli }) {
         const mine = answers.filter(a => input.includes(a.workspace_id) && (a.confirmed || !/confirmed_at is not null/.test(input)));
         return { status: 0, stdout: JSON.stringify(mine.map(a => ({ question: a.question, value: a.value, confirmed_by: a.confirmed_by, name: a.name || null }))) + '\n', stderr: '' };
       }
+      if (refuseDoc && /service\.run_document\(/.test(input)) return { status: 1, stdout: '', stderr: 'ERROR:  ' + refuseDoc };
       return { status: 0, stdout: '', stderr: '' };
     };
     return { sql, spawn, approves };
@@ -140,6 +141,18 @@ export async function takeTests({ check, cli }) {
     const all = sqlAll(w), di = all.indexOf('service.run_document('), wi = all.indexOf('service.run_wait(');
     const path = RUN.workspace_id + '/' + ID + '/research/seeds.json';
     said('a re-wait of an approval file over the body limit uploads it and sends storage_path + the NEW sha256 (no body), the upload and the document before the wait', fetches.length === 1 && fetches[0].url.endsWith('/audit/' + path) && !/service\.run_wait\(/.test(fetches[0].at) && di >= 0 && wi > di && all.includes("'approval-seeds', 'research/seeds.json', null, '" + path + "', '" + sha(BIG) + "'") && !all.includes('xxxxxxxx') && !r.all.includes('xxxxxxxx'), JSON.stringify({ f: fetches.length, di, wi, e: r.all.slice(0, 300) }) + all.slice(0, 500)); }
+  // approval-not-sent: a resume that cannot send the approval file again ends blocked with the reason (no run_wait, no silent catch)
+  const notSent = (r, w, why) => { const all = sqlAll(w), ends = all.split('\n').filter(l => /service\.run_end\(/.test(l)).join('\n'), shown = r.json.data.text + String(r.json.data.took[0].error);
+    return ends.includes("'blocked', 'APPROVAL-NOT-SENT: the seeds file could not be sent to be checked again: " + why + "'") && !/service\.run_wait\(/.test(all) && r.json.data.took[0].state === 'blocked' && !/[A-Za-z]:[\\/]|\\/.test(ends + shown); };
+  { const BIG = JSON.stringify({ queries: [{ query: 'test plumber near me', from: 'owner' }], pad: 'x'.repeat(210000) });
+    folder({ seeds: BIG }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), fetch = async () => { throw new Error('network is down'); };
+    const skillDir = join(root, 's' + (++n)), env2 = { ...env, STAGING_SUPABASE_REF: 'testref', STAGING_SUPABASE_SECRET_KEY: 'test-secret-key-value' };
+    const r = await cli(['seo', 'take', '--json', ...ARGS], env2, { spawn: w.spawn, run: rn.run, fetch, seo: { skillDir } });
+    said('APPROVAL-NOT-SENT (1): an upload that throws ends the run blocked with the error, no run_wait', notSent(r, w, 'network is down'), sqlAll(w).slice(0, 300) + r.all.slice(0, 300)); }
+  { const pewp = folder(); rmSync(join(pewp, 'research', 'seeds.json')); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('APPROVAL-NOT-SENT (2): a file that is not in the run folder ends the run blocked, no run_wait', notSent(r, w, 'the file is not in the run folder'), sqlAll(w).slice(0, 300) + r.all.slice(0, 300)); }
+  { folder({ seeds: SEEDS.replace('plumber', 'roofer') }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()], refuseDoc: 'S-NOT-FOUND: no such run' }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('APPROVAL-NOT-SENT (3): a refused run_document ends the run blocked with the database message, no run_wait', notSent(r, w, 'S-NOT-FOUND: no such run'), sqlAll(w).slice(0, 300) + r.all.slice(0, 300)); }
   { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ confirmed: false, confirmed_by: null })] }), rn = runner(0);
     await go(ARGS, w, rn);
     said('a told (unconfirmed) answer signs nothing and the run waits', w.approves.length === 0 && rn.calls.length === 0 && /service\.run_wait\(/.test(sqlAll(w))); }

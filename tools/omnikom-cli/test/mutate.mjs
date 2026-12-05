@@ -339,6 +339,8 @@ const MUTANTS = [
   ["cluster diag: a failed create database names no cluster", "test/harness.mjs", " + r.stderr + clusterDiag(cluster));", " + r.stderr);", 'db'],
   ["cluster guard (real kill): a dead owner's cluster is never stopped by the sweep", "test/harness.mjs", "    if (alive(info.pid)) continue;\n", "    continue;\n", 'db'],
   ["ci: the CLI full suite step is not mapped", "commands/ci.mjs", "'CLI full suite (when the change reaches it)', ", "", 'unit'],
+  ["take approval-not-sent: an upload error is swallowed [approval-not-sent]", "commands/take.mjs", "catch (e) { why = String((e && e.message) || e); }", "catch (e) { }", 'unit'],
+  ["take approval-not-sent: a refused run_document still waits [approval-not-sent]", "commands/take.mjs", "if (!sent.ok) why =", "if (false) why =", 'unit'],
   ["ci: the CLI mutants shard step is not mapped [ci-shards]", "commands/ci.mjs", "'CLI mutants, one shard (when the change reaches them)', ", "", 'unit'],
   ["ci-heavy: the scope check always says not needed", "test/ci-heavy.mjs", "if (!v.needed) {", "if (true) {", 'unit'],
   ["ci-heavy: the child exit code is ignored", "test/ci-heavy.mjs", "if (code !== 0) {", "if (false) {", 'unit'],

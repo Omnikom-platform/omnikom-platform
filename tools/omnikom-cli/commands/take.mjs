@@ -105,8 +105,16 @@ async function resumeGate(ctx, sql, worker, run, pewp, steps) {
     const need = `approval of ${kind}: ${s.reasons[kind] || 'no confirmed approval yet'}`.substring(0, 300);
     // the file may have changed since the writer sent it: send the writer's approval document again (same run, kind, name: the row is replaced), before the wait; a file over the body limit goes up by the same upload the writer uses (storage_path + the new sha256, no body)
     const sink = makeRunSink({ env: ctx.env, spawn: ctx.spawn, fetch: ctx.fetch, runId: run.id, worker, workspaceId: run.workspace_id });
-    const d = await (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs')).approvalDocOf(pewp, open[0].step, sink.upload).catch(() => null);
-    if (d) sql.exec(`select service.run_document(${uuidLit(run.id)}, ${lit(worker)}, ${lit(d.kind)}, ${lit(d.name)}, ${d.body === undefined ? 'null' : lit(JSON.stringify(d.body)) + '::jsonb'}, ${d.storage_path ? lit(d.storage_path) : 'null'}, ${lit(d.sha256)});`);
+    // approval-not-sent: a file that cannot be sent again ends the run blocked with the reason, never a wait on a stale or missing document
+    let d = null, why = null;
+    try { d = await (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs')).approvalDocOf(pewp, open[0].step, sink.upload); if (!d) why = 'the file is not in the run folder'; } catch (e) { why = String((e && e.message) || e); }
+    if (d) { const sent = sql.exec(`select service.run_document(${uuidLit(run.id)}, ${lit(worker)}, ${lit(d.kind)}, ${lit(d.name)}, ${d.body === undefined ? 'null' : lit(JSON.stringify(d.body)) + '::jsonb'}, ${d.storage_path ? lit(d.storage_path) : 'null'}, ${lit(d.sha256)});`); if (!sent.ok) why = String(sent.message || 'the database refused it'); }
+    if (why !== null) {
+      const line = redact(`APPROVAL-NOT-SENT: the ${kind} file could not be sent to be checked again: ${why}`, ctx.env).substring(0, 300);
+      const b = sql.exec(`select service.run_end(${uuidLit(run.id)}, ${lit(worker)}, 'blocked', ${lit(line)});`);
+      if (!b.ok) throw new Blocked(`could not end run ${run.id}: ${b.message}`, 'the run was failed as stale or is held by another worker');
+      return { run: run.id, slug: run.slug, state: 'blocked', error: line };
+    }
     const w = sql.exec(`select service.run_wait(${uuidLit(run.id)}, ${lit(worker)}, ${lit(open[0].step)}, ${lit(need)});`);
     if (!w.ok) throw new Blocked(`could not make run ${run.id} wait: ${w.message}`, 'the run is held by another worker or has no such step');
     return { run: run.id, slug: run.slug, state: 'waiting_person', error: null, notes: s.notes };
