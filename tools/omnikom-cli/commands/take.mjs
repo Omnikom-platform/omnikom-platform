@@ -47,8 +47,8 @@ export async function takeVerb(ctx, pewpOf) {
 }
 
 // job 7c: the approval kinds a person signs, the file each signs (approve.mjs FILE_KINDS) and the pipeline step that waits for each
-const APPROVAL_FILE = { business: 'business.json', seeds: 'research/seeds.json', competitors: 'research/competitors-proposed.json', 'research-cost': 'research/research-cost.json' };
-const APPROVAL_STEP = { 'approve-business': 'business', 'approve-seeds': 'seeds', 'approve-competitors': 'competitors', 'approve-cost': 'research-cost' };
+// the maps live once, in the skill's lib-approval-files.mjs (the run writer reads them too, to send the file a person approves)
+const { APPROVAL_FILE, APPROVAL_STEP } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-approval-files.mjs');
 const lastLine = s => String(s || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).pop() || '';
 
 // the run folder of THIS run is on this laptop: <pewp>/db-outbox.jsonl holds a call line with run = this id
@@ -90,7 +90,7 @@ function signApprovals(ctx, sql, run, pewp) {
 }
 
 // a taken run that already has step rows is a resume: the folder gate, the signatures, the wait. Answers null (go on and resume) or the result of the run.
-function resumeGate(ctx, sql, worker, run, pewp, steps) {
+async function resumeGate(ctx, sql, worker, run, pewp, steps) {
   if (!ownsFolder(pewp, run.id)) {
     const line = redact(`RESUME-NO-FOLDER: run ${run.id} was taken on another laptop or its folder is gone`, ctx.env).substring(0, 300);
     const b = sql.exec(`select service.run_end(${uuidLit(run.id)}, ${lit(worker)}, 'blocked', ${lit(line)});`);
@@ -102,6 +102,9 @@ function resumeGate(ctx, sql, worker, run, pewp, steps) {
   if (open.length) {
     const kind = APPROVAL_STEP[open[0].step];
     const need = `approval of ${kind}: ${s.reasons[kind] || 'no confirmed approval yet'}`.substring(0, 300);
+    // the file may have changed since the writer sent it: send the writer's approval document again (same run, kind, name: the row is replaced), before the wait; no upload here, a file over the limit keeps its row
+    const d = await (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs')).approvalDocOf(pewp, open[0].step, null).catch(() => null);
+    if (d) sql.exec(`select service.run_document(${uuidLit(run.id)}, ${lit(worker)}, ${lit(d.kind)}, ${lit(d.name)}, ${lit(JSON.stringify(d.body))}::jsonb, null, ${lit(d.sha256)});`);
     const w = sql.exec(`select service.run_wait(${uuidLit(run.id)}, ${lit(worker)}, ${lit(open[0].step)}, ${lit(need)});`);
     if (!w.ok) throw new Blocked(`could not make run ${run.id} wait: ${w.message}`, 'the run is held by another worker or has no such step');
     return { run: run.id, slug: run.slug, state: 'waiting_person', error: null, notes: s.notes };
@@ -115,7 +118,7 @@ async function work(ctx, sql, worker, run, pewpOf) {
   const st = sql.rows(`select step, state, detail from public.audit_run_steps where run_id = ${uuidLit(run.id)}`);
   if (!st.ok) throw new Blocked(`could not read the steps of run ${run.id}: ${st.message}`, 'check STAGING_DB_URL and that migration 56 is applied on staging');
   const resumed = st.rows.length > 0;
-  if (resumed) { const held = resumeGate(ctx, sql, worker, run, pewp, st.rows); if (held) return held; }
+  if (resumed) { const held = await resumeGate(ctx, sql, worker, run, pewp, st.rows); if (held) return held; }
   const kind = run.kind === undefined || run.kind === null ? 'full' : String(run.kind);   // job 7g: no kind key = full (an old run_take)
   if (!resumed && kind !== 'full' && kind !== 'missing') {
     const line = redact(`UNKNOWN-KIND: run ${run.id} has kind '${kind.slice(0, 40)}': take starts only full or missing runs`, ctx.env).substring(0, 300);

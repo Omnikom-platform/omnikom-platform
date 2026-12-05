@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { APPROVAL_FILE, APPROVAL_STEP } from "./lib-approval-files.mjs";
 
 export const LIMITS = { body: 200000, docs: 200, name: 300 };
 // the two steps whose files the board reads by kind (the run screen's PDF link and plan view): their documents carry the step id as the kind, every other document is "evidence"; a test reads both ids from pipeline.json
@@ -71,6 +72,20 @@ export function toRows(step, entry) {
   return row;
 }
 
+// one file as one document: a JSON body up to the limit, else one upload first. A body carries the sha256 of the file's RAW bytes beside it (58:156-165): an approval is signed only when the answer holds that sha256 (take.mjs)
+export async function fileDoc(name, abs, kind, upload) {
+  const bytes = fs.readFileSync(abs);
+  if (bytes.length <= LIMITS.body) { try { return { kind, name, sha256: crypto.createHash("sha256").update(bytes).digest("hex"), body: JSON.parse(bytes.toString("utf8")) }; } catch { /* not JSON: upload */ } }
+  if (!upload) return null;
+  const up = await upload(name, bytes);
+  return { kind, name, storage_path: up.storage_path, sha256: up.sha256 };
+}
+// the approval file of step approve-<kind> in the run folder as one document, or null (no such step, no file, over the limit with no upload). take.mjs calls it with no upload when it re-waits.
+export async function approvalDocOf(pewp, stepId, upload) {
+  const rel = APPROVAL_FILE[APPROVAL_STEP[stepId]], abs = rel && path.join(pewp, ...rel.split("/"));
+  return abs && fs.existsSync(abs) ? fileDoc(rel, abs, "approval-" + APPROVAL_STEP[stepId], upload) : null;
+}
+
 export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], log = () => {}, now = () => new Date().toISOString() }) {
   const file = path.join(pewp, OUTBOX);
   const keys = [...secrets, ...Object.entries(env).filter(([k, v]) => /KEY|SECRET|TOKEN|PASSWORD|DB_URL/i.test(k) && typeof v === "string" && v.length >= 8).map(([, v]) => v)];
@@ -80,12 +95,14 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   const waits = []; let waitSent = false;   // person steps in settle order: ONE run_wait goes last (58:166 releases the worker, every later call is refused)
   const enqueue = (fn) => (queue = queue.then(fn, fn));
 
-  // one file as one document: a JSON body up to the limit, else one upload first; null = left out
-  async function docOf(name, abs, kind = "evidence") {
-    const bytes = fs.readFileSync(abs);
-    if (bytes.length <= LIMITS.body) { try { return { kind, name, body: JSON.parse(bytes.toString("utf8")) }; } catch { /* not JSON: upload */ } }
-    const up = await sink.upload(name, bytes);
-    return { kind, name, storage_path: up.storage_path, sha256: up.sha256 };
+  // one file as one document (fileDoc below); null = left out
+  const docOf = (name, abs, kind = "evidence") => fileDoc(name, abs, kind, sink.upload);
+  // the file a person reads at approve-<kind>, as a run document of kind approval-<kind>, named by its path in the run folder; enqueued before the one run_wait (58:166 refuses every later call)
+  async function approvalDocument(stepId) {
+    try {
+      const d = await approvalDocOf(pewp, stepId, sink.upload);
+      if (d) enqueueCall("run_document", "approval/" + d.name, null, { p_run: run, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: d.storage_path ?? null, p_sha256: d.sha256 ?? null });
+    } catch (e) { say("DB: approval file for " + stepId + " not written: " + e.message); }
   }
   async function documents(stepId, entry) {
     const seen = new Map();
@@ -143,6 +160,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
         enqueueCall("run_step", step.id, row.state, { p_run: run, p_worker: worker, p_step: step.id, p_station: entry.module ?? step.module ?? null, p_part: step.part ?? null, p_state: row.state, p_skip_reason: row.skipReason,
           p_started: entry.startedAt ?? null, p_ended: entry.endedAt ?? now(), p_detail: detail, p_fresh_until: freshUntil, p_documents: docs });
       }
+      if (row.need && APPROVAL_STEP[step.id]) await approvalDocument(step.id);
       for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + "\n");
     } catch (e) { say("DB: step " + step.id + " not written: " + e.message); }
     await flush();

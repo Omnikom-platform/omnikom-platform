@@ -127,6 +127,10 @@ export async function takeTests({ check, cli }) {
     said('an answer with no approved key signs nothing (NOT SIGNED with a reason, no approve.mjs call)', w.approves.length === 0 && rn.calls.length === 0 && /NOT SIGNED: seeds: \S/.test(r.json.data.text), r.all.slice(0, 300)); }
   { folder({ seeds: SEEDS.replace('plumber', 'roofer') }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), r = await go(ARGS, w, rn);
     said('a file that changed since it was read is not signed: the run waits with the reason, no child, no run_end', w.approves.length === 0 && rn.calls.length === 0 && /service\.run_wait\('11111111[^']*'::uuid, 'w1', 'approve-seeds', '[^']*the file changed since it was read[^']*'\)/.test(sqlAll(w)) && !/service\.run_end\(/.test(sqlAll(w)) && r.json.data.took[0].state === 'waiting_person' && /NOT SIGNED: seeds: the file changed since it was read/.test(r.json.data.text), r.all.slice(0, 400)); }
+  // approval-docs R2: take re-waits an unsigned approval itself; the file may have changed since the writer sent it, so the document goes again, before the wait, with the NEW sha256
+  { const NEW = SEEDS.replace('plumber', 'roofer'); folder({ seeds: NEW }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0); await go(ARGS, w, rn);
+    const all = sqlAll(w), di = all.indexOf('service.run_document('), wi = all.indexOf('service.run_wait(');
+    said('a re-wait of an unsigned approval sends the file again as approval-seeds with the NEW sha256, before the wait', di >= 0 && wi > di && /'approval-seeds', 'research\/seeds\.json'/.test(all) && all.includes(sha(NEW)) && !all.includes(sha(SEEDS)) && !all.includes('roofer') === false, all.slice(0, 600)); }
   { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ confirmed: false, confirmed_by: null })] }), rn = runner(0);
     await go(ARGS, w, rn);
     said('a told (unconfirmed) answer signs nothing and the run waits', w.approves.length === 0 && rn.calls.length === 0 && /service\.run_wait\(/.test(sqlAll(w))); }
