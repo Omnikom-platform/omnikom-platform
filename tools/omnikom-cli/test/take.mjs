@@ -92,7 +92,7 @@ export async function takeTests({ check, cli }) {
     return { sql, spawn, approves };
   };
   const SEEDS_STEPS = [{ step: 'seeds', state: 'done', detail: null }, { step: 'approve-seeds', state: 'pending', detail: 'a person signs the seeds' }];
-  const ans = (o = {}) => ({ workspace_id: WS, question: 'approval.seeds', value: { sha256: sha(SEEDS) }, confirmed: true, confirmed_by: PERSON, name: null, ...o });
+  const ans = (o = {}) => ({ workspace_id: WS, question: 'approval.seeds', value: { sha256: sha(SEEDS), approved: true }, confirmed: true, confirmed_by: PERSON, name: null, ...o });
   // a run folder for the next go(): the seeds file, and the outbox of this run unless noOutbox
   const folder = ({ noOutbox = false, seeds = SEEDS } = {}) => {
     const pewp = join(root, 's' + (n + 1), 'site-checks', 'test-take', '.pewp');
@@ -123,6 +123,8 @@ export async function takeTests({ check, cli }) {
     said('the RESUME-NO-FOLDER line names no laptop path (no drive path, no backslash) in run_end or in the printed line', /RESUME-NO-FOLDER/.test(sent) && /RESUME-NO-FOLDER/.test(shown) && !/[A-Za-z]:[\\/]|\\/.test(sent + shown), (sent + shown).slice(0, 300)); }
   { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ value: { sha256: sha(SEEDS), approved: false } })] }), rn = runner(0), r = await go(ARGS, w, rn);
     said('an answer with approved: false signs nothing (NOT SIGNED with a reason, no approve.mjs call, the run waits)', w.approves.length === 0 && rn.calls.length === 0 && /NOT SIGNED: seeds: \S/.test(r.json.data.text) && /service\.run_wait\(/.test(sqlAll(w)), r.all.slice(0, 300)); }
+  { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ value: { sha256: sha(SEEDS) } })] }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('an answer with no approved key signs nothing (NOT SIGNED with a reason, no approve.mjs call)', w.approves.length === 0 && rn.calls.length === 0 && /NOT SIGNED: seeds: \S/.test(r.json.data.text), r.all.slice(0, 300)); }
   { folder({ seeds: SEEDS.replace('plumber', 'roofer') }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), r = await go(ARGS, w, rn);
     said('a file that changed since it was read is not signed: the run waits with the reason, no child, no run_end', w.approves.length === 0 && rn.calls.length === 0 && /service\.run_wait\('11111111[^']*'::uuid, 'w1', 'approve-seeds', '[^']*the file changed since it was read[^']*'\)/.test(sqlAll(w)) && !/service\.run_end\(/.test(sqlAll(w)) && r.json.data.took[0].state === 'waiting_person' && /NOT SIGNED: seeds: the file changed since it was read/.test(r.json.data.text), r.all.slice(0, 400)); }
   { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ confirmed: false, confirmed_by: null })] }), rn = runner(0);

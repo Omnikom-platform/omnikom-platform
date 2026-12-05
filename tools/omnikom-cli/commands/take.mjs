@@ -69,7 +69,7 @@ function signApprovals(ctx, sql, run, pewp) {
     if (!APPROVAL_FILE[kind]) continue;
     const file = join(pewp, ...APPROVAL_FILE[kind].split('/'));
     const want = a.value && typeof a.value === 'object' ? a.value.sha256 : null;
-    if (a.value && a.value.approved === false) {
+    if (a.value && a.value.approved !== true) {
       out.reasons[kind] = 'the person did not approve it';
       out.notes.push(`NOT SIGNED: ${kind}: the person did not approve it`);
       continue;
