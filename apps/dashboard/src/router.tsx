@@ -83,7 +83,7 @@ const workspacesRoute = createRoute({ getParentRoute: () => authedRoute, path: '
 const staffRoute = createRoute({ getParentRoute: () => authedRoute, path: 'staff', component: StaffShell });
 const staffIndexRoute = createRoute({ getParentRoute: () => staffRoute, path: '/', component: ClientList });
 const staffAddRoute = createRoute({ getParentRoute: () => staffRoute, path: 'add', component: AddClient });
-const staffRunRoute = createRoute({ getParentRoute: () => staffRoute, path: 'run', component: Run });
+const staffRunRoute = createRoute({ getParentRoute: () => staffRoute, path: 'run/$ws', component: Run });
 const staffPartsRoute = createRoute({ getParentRoute: () => staffRoute, path: 'parts/$ws', component: Parts });
 
 const wsRoute = createRoute({ getParentRoute: () => authedRoute, path: 'w/$ws', component: Shell });

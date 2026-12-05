@@ -1,0 +1,58 @@
+/* The run screen: one column on the staff page; the same spacing tokens, pill and quiet surface as the parts board. */
+
+.run { display: flex; flex-direction: column; gap: var(--s-4); }
+.run h2, .run h3 { margin: 0; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3); }
+.bar p { margin: 0; }
+
+.primary {
+  composes: primary from '../../styles/controls.module.css';
+  min-height: 44px;
+}
+
+.state { margin: 0; font-weight: 600; }
+.muted { color: var(--ink-muted); }
+.wait { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
+.wait p { margin: 0; }
+
+.list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.line, .doc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-4);
+  min-height: 48px;
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--line);
+}
+.name { overflow-wrap: anywhere; font-weight: 600; }
+.group { display: flex; flex-direction: column; gap: var(--s-2); }
+
+.pill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-quiet);
+}
+
+.file { composes: primary from '../../styles/controls.module.css'; min-height: 44px; }
+.body {
+  flex: 1 1 100%;
+  max-width: 100%;
+  margin: 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+}
+
+@media (max-width: 600px) {
+  .primary, .file { width: 100%; }
+  .wait { align-items: stretch; }
+}

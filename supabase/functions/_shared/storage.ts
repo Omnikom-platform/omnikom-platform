@@ -15,9 +15,9 @@ export function storageCfg(): StorageCfg | null {
 
 const encodePath = (p: string) => p.split('/').map(encodeURIComponent).join('/');
 
-async function sign(cfg: StorageCfg, endpoint: string, path: string, body: string, extra: Record<string, string>, field: 'signedURL' | 'url'): Promise<string | null> {
+async function sign(cfg: StorageCfg, endpoint: string, path: string, body: string, extra: Record<string, string>, field: 'signedURL' | 'url', bucket = 'media'): Promise<string | null> {
   try {
-    const r = await fetch(`${cfg.base}/storage/v1/${endpoint}/media/${encodePath(path)}`, {
+    const r = await fetch(`${cfg.base}/storage/v1/${endpoint}/${bucket}/${encodePath(path)}`, {
       method: 'POST', headers: { authorization: `Bearer ${cfg.key}`, apikey: cfg.key, 'content-type': 'application/json', ...extra }, body, signal: AbortSignal.timeout(10000),
     });
     if (!r.ok) { console.error('storage sign answered', r.status); await r.body?.cancel(); return null; }
@@ -28,8 +28,8 @@ async function sign(cfg: StorageCfg, endpoint: string, path: string, body: strin
 }
 
 /** A signed download URL for one object of the media bucket, or null when Storage did not sign it (the object is not there, or Storage is down). */
-export const signDownload = (cfg: StorageCfg, path: string, expiresIn = 3600) =>
-  sign(cfg, 'object/sign', path, JSON.stringify({ expiresIn }), {}, 'signedURL');
+export const signDownload = (cfg: StorageCfg, path: string, expiresIn = 3600, bucket = 'media') =>
+  sign(cfg, 'object/sign', path, JSON.stringify({ expiresIn }), {}, 'signedURL', bucket);
 
 /** A signed upload URL for one object of the media bucket (the client PUTs to it). */
 export const signUpload = (cfg: StorageCfg, path: string) =>

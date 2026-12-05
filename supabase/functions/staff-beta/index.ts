@@ -1,9 +1,10 @@
 // staff-beta: the staff tool's one door to the beta functions of migrations 43, 56 and 57. Body { action, ...args }; the action names the function, the rest are its arguments.
 // Every action is one call of service.<fn>(<the login's claims>::jsonb, ...): the wall (staff + aal2 + an open window) is in the database, never here. A refusal from the
 // database is the platform's answer for it (a wall: 404 S-NOT-FOUND, a security event; bad input: 400 with the database's words), an action that is not in the table is 400 BODY, a CHECK or NOT NULL of a table that the function does not test first (23514, 23502) is 400 with the rule's name, and anything else is a plain 500.
-// Answers: add_client { id }, client_board the board, remove_test_client / confirm_answer / set_part 204, staff_open { until }, staff_close { closed }, set_answer { id }, apply_plan { count }, queue_run { id } (body: workspace, audit_type, kind full or missing; no kind is full).
+// Answers: add_client { id }, client_board the board, remove_test_client / confirm_answer / set_part 204, staff_open { until }, staff_close { closed }, set_answer { id }, apply_plan { count }, queue_run { id } (body: workspace, audit_type, kind full or missing; no kind is full), run_resume 204, doc_link { url, seconds } (run-actions.ts: it reads the row as the caller and signs after the record).
 import { dashboard, badBody, type Ctx } from '../_shared/dashboard.ts';
 import { Fields, json, noContent, problem, serve } from '../_shared/http.ts';
+import { docLink, runResume } from './run-actions.ts';
 
 type Act = (c: Ctx, f: Fields, d: Record<string, unknown>) => Promise<Response | null>;
 
@@ -93,6 +94,8 @@ export const ACTIONS: Record<string, Act> = {
     const [{ id }] = await c.sql`select service.queue_run(${c.jwtClaims}::jsonb, ${ws}::uuid, ${type ?? 'one'}::public.audit_type, ${kind}::text) as id`;
     return json(200, { id });
   },
+  run_resume: (c, f) => runResume(c, f),
+  doc_link: (c, f) => docLink(c, f),
 };
 
 /** A value that breaks a CHECK (23514) or a NOT NULL (23502) of a table the function does not test first is bad input: 400 with the rule's own name. Any other error is not ours to word: it stays a 500. */
