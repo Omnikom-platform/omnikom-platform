@@ -84,5 +84,6 @@
   { "file": "test-intake-contact.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-profile-inputs.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-position-write.mjs", "plain": [], "mutants": ["--mutants"] },
-  { "file": "test-topic-filter.mjs", "plain": ["--no-mutants"], "mutants": [] }
+  { "file": "test-topic-filter.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-industry.mjs", "plain": ["--no-mutants"], "mutants": [] }
 ]
