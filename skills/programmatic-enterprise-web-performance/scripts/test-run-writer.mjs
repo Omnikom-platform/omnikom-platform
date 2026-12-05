@@ -265,6 +265,22 @@ async function scenarios(dir) {
     ck("writer i: an empty outbox at the end writes no line and exits 0", f2.exit === 0 && f2.line === null && JSON.stringify(W.unsentSteps(q.p)) === "[]", JSON.stringify(f2));
   });
 
+  await safe("writer up: crash", async () => {   // UPLOAD-LEFT: a failed upload is not a done run (rehearsal run 9 A8-up; JOB-7 sheet J:55). take.mjs:149 stores the LAST stderr line, so the line must be the last log line.
+    const throwUp = (s) => { s.upload = async () => { throw new Error("upload refused"); }; return s; };
+    const u = mk("up1", { sink: throwUp(fakeSink()) });
+    await u.w.settle(step("u1"), E("RUN", { evidence: [put(u.p, "j/note.txt", "plain words, not json")], evidenceCount: 1 }));
+    const f1 = await u.w.finish(), L1 = "DB UPLOADS: 1 files not stored; the run is not complete on the board";
+    ck("writer up: a failed upload gives exit 1 and the DB UPLOADS line, as the last log line", f1.exit === 1 && f1.line === L1 && u.logs[u.logs.length - 1] === L1, JSON.stringify([f1, u.logs]));
+    const b = mk("up2", { sink: throwUp(fakeSink()) }); b.sink.down = true;
+    await b.w.settle(step("u2"), E("RUN", { evidence: [put(b.p, "j/note.txt", "plain words, not json")], evidenceCount: 1 }));
+    const f2 = await b.w.finish(), L2 = "DB OUTBOX: 1 calls not sent (db-outbox.jsonl); DB UPLOADS: 1 files not stored; the run is not complete on the board";
+    ck("writer up: calls and uploads both left give ONE line with both halves, as the last log line", f2.exit === 1 && f2.line === L2 && b.logs[b.logs.length - 1] === L2, JSON.stringify([f2, b.logs]));
+    const c = mk("up3"); c.sink.down = true;
+    await c.w.settle(step("u3"), E("RUN"));
+    const f3 = await c.w.finish(), L3 = "DB OUTBOX: 1 calls not sent (db-outbox.jsonl); the run is not complete on the board";
+    ck("writer up: calls only keep today's text, as the last log line", f3.exit === 1 && f3.line === L3 && c.logs[c.logs.length - 1] === L3, JSON.stringify([f3, c.logs]));
+  });
+
   await safe("writer j: crash", async () => {
     const { p, sink, logs, w } = mk("j", { env: { STAGING_SUPABASE_SECRET_KEY: KEYVAL, PATH: "x" } });
     sink.down = true;
@@ -401,6 +417,7 @@ const MUTANTS = [
   { name: "outbox: a duplicate send", patches: [{ file: "lib-run-writer.mjs", from: "fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + \"\\n\");", to: "" }], expect: [/^writer h: after recovery/] },
   { name: "outbox: exit 0 with calls not sent", patches: [{ file: "lib-run-writer.mjs", from: "exit: left ? 1 : 0,", to: "exit: 0," }], expect: [/^writer i: calls left/] },
   { name: "writer: a key value in a log line", patches: [{ file: "lib-run-writer.mjs", from: "const say = (l) => log(scrub(l));", to: "const say = (l) => log(l);" }], expect: [/^writer j/] },
+  { name: "writer: failed uploads dropped from the exit", patches: [{ file: "lib-run-writer.mjs", from: "upLeft ? \"DB UPLOADS: \" + upLeft", to: "0 ? \"DB UPLOADS: \" + upLeft" }], expect: [/^writer up: a failed upload/] },
   { name: "writer: run_wait without the step's row", patches: [{ file: "lib-run-writer.mjs", from: "if (row.need) waits.push({ step: step.id, need: row.need });", to: "if (row.need) waits.push({ step: step.id, need: row.need }); if (row.need) { /* no row */ } else" }], expect: [/^writer b: person steps/] },
   { name: "writer: run_wait before the other calls", patches: [{ file: "lib-run-writer.mjs", from: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\");", to: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\"); if (row.need && !waitSent) { waitSent = true; enqueueCall(\"run_wait\", step.id, \"waiting_person\", { p_run: run, p_worker: worker, p_step: step.id, p_need: row.need }); }" }], expect: [/^writer b: person steps/] },
   { name: "a Claude step nobody answers is left to the sweep", patches: [{ file: "lib-run-writer.mjs", from: "if (row.claude) waits.push(", to: "if (false) waits.push(" }], expect: [/^writer o \(a\)/, /^writer o \(c\)/] },
