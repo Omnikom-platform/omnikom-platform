@@ -2,7 +2,7 @@
 // doc_link: (1) the caller reads the document row under its OWN role (RLS: staff + aal2 + an open window, so anyone else sees no row: 404),
 // (2) the row's path must sit under "<workspace_id>/<run_id>/" of that same row, (3) service.doc_link writes the audit_log row ('doc-link') and returns the path (no row = no link),
 // (4) only then is the path signed, from the bucket 'audit', for 300 s with the service key. It runs on the press only; the page's re-read never calls it.
-import { asCaller } from '../_shared/db.ts';
+import { asCaller, recordEvent } from '../_shared/db.ts';
 import type { Ctx } from '../_shared/dashboard.ts';
 import { json, noContent, problem, type Fields } from '../_shared/http.ts';
 import { signDownload, storageCfg } from '../_shared/storage.ts';
@@ -16,12 +16,20 @@ const defaultSign: Sign = async (path, seconds, bucket) => {
   return cfg ? await signDownload(cfg, path, seconds, bucket) : null;
 };
 const NOT_FOUND = () => problem(404, 'S-NOT-FOUND', 'Not found.');
+/** RUN-SCREEN probe: the wall comes first. Not staff with an open window = 404 and ONE 'refused' event (workspace, actor, fn only: the probe's input is never stored); staff = null, the action goes on. */
+async function wall(c: Ctx, fn: string): Promise<Response | null> {
+  const [r] = (await asCaller(c.sql, c.jwtClaims, tx => tx`select private.is_staff() as ok`)) as { ok: boolean }[];
+  if (r?.ok === true) return null;
+  await recordEvent(c.sql, 'refused', 'S-NOT-FOUND', { workspace: null, actor: c.sub, fn });
+  return NOT_FOUND();
+}
 /** the path is a file of its own run: <workspace>/<run>/<name>, with no dot segment */
 const inside = (path: string, ws: string, run: string) => path.startsWith(ws + '/' + run + '/') && path.length > ws.length + run.length + 2 && !path.split('/').some(s => s === '..' || s === '.' || s === '');
 
 export async function docLink(c: Ctx, f: Fields, sign: Sign = defaultSign): Promise<Response | null> {
   const doc = f.uuid('document');
   if (f.problems.length || !doc) return null;
+  const no = await wall(c, 'doc-link'); if (no) return no;
   const [row] = (await asCaller(c.sql, c.jwtClaims, tx => tx`select id, workspace_id, run_id, storage_path from public.audit_documents where id = ${doc}::uuid`)) as DocRow[];
   if (!row || typeof row.storage_path !== 'string') return NOT_FOUND();
   c.workspace = row.workspace_id;
@@ -37,6 +45,7 @@ export async function docLink(c: Ctx, f: Fields, sign: Sign = defaultSign): Prom
 export async function runResume(c: Ctx, f: Fields): Promise<Response | null> {
   const run = f.uuid('run');
   if (f.problems.length || !run) return null;
+  const no = await wall(c, 'run-resume'); if (no) return no;
   await c.sql`select service.run_resume(${c.jwtClaims}::jsonb, ${run}::uuid)`;
   return noContent();
 }
