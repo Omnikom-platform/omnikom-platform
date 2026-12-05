@@ -227,7 +227,7 @@ const MUTANTS = [
   ["ci: an unmapped step passes", "commands/ci.mjs", "if (!row) return { ok: false, lines: [`step not mapped:", "if (!row) return { ok: true, lines: [`step not mapped:", 'unit'],
   ["ci: the Dependency scan steps are not mapped", "commands/ci.mjs", "const DEP_SCAN_STEPS = ['Dependency scan tests', 'Dependency scan mutants', 'Dependency scan'];", "const DEP_SCAN_STEPS = [];", 'unit'],
   ["ci: the osv-scanner download step is not mapped", "commands/ci.mjs", "gitleaks|osv-scanner|shellcheck)", "gitleaks|shellcheck)", 'unit'],
-  ["ci: the Dashboard tests step is not mapped", "commands/ci.mjs", "'Migration applier proof', 'Dashboard tests'];", "'Migration applier proof'];", 'unit'],
+  ["ci: the Test what this push touches step is not mapped", "commands/ci.mjs", "'Dashboard tests', 'Test what this push touches'];", "'Dashboard tests'];", 'unit'],
   ["ci: the Migration applier proof step is not mapped", "commands/ci.mjs", "'Migration lint mutants', 'Migration applier proof', ", "'Migration lint mutants', ", 'unit'],
   ["ci: the Migration lint steps are not mapped", "commands/ci.mjs", "'Client files', 'Migration lint (the real folder)', 'Migration lint tests', 'Migration lint mutants', ", "'Client files', ", 'unit'],
   ["ci: a FAIL job is counted as PASS", "commands/ci.mjs", "const status = steps.some(s => s.status === 'FAIL') ? 'FAIL' : 'PASS';", "const status = 'PASS';", 'unit'],
