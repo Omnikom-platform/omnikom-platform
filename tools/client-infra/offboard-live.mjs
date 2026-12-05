@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { resolveTarget } from '../omnikom-cli/lib/target.mjs';
-import { parseIdentity, claimsFor } from '../omnikom-cli/lib/identity.mjs';
+import { parseIdentity } from '../omnikom-cli/lib/identity.mjs';
+import { staffClaims, psqlError } from './staff-claims.mjs';
 import { liveDeps } from './live.mjs';
 
 const BY = 'tools/client-infra/offboard.mjs';
@@ -28,16 +29,16 @@ export function offboardDeps({ log }) {
   const target = resolveTarget('staging', process.env, { needDb: false });
   const secret = process.env[target.vars.secretKey];
   const staff = parseIdentity('staff');
-  const claims = JSON.stringify(claimsFor(staff));
   const { cf: cfBase, scrub: cfScrub } = liveDeps({ log, allowed: [] });
   const scrub = (s) => cfScrub(String(s).split(dbUrl).join('[db]').split(secret || '\u0000').join('[hidden]'));
 
+  const claims = () => staffClaims(staff, psql);   // the staff login with its paired session (migration 59), read at each call: no session, no call
   const quote = (v) => `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/\r?\n/g, '\\n')}'`;
   const psql = (sql, vars = {}) => {
     const head = Object.entries(vars).map(([k, v]) => `\\set ${k} ${quote(v)}\n`).join('');
     const r = spawnSync('psql', [dbUrl, '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-f', '-'],
       { encoding: 'utf8', input: head + sql, timeout: 300000, maxBuffer: 1024 * 1024 * 1024, windowsHide: true });
-    if (r.status !== 0) throw new Error(scrub(`psql exit ${r.status}: ${(r.stderr || r.error?.message || '').split('\n').slice(0, 3).join(' ')}`));
+    if (r.status !== 0) throw psqlError(r.status, r.stderr || r.error?.message, scrub);
     return (r.stdout || '').trim();
   };
   const one = (sql, vars, what) => { const t = psql(sql, vars); if (t !== '1') throw new Error(`${what}: ${t || 0} rows changed, expected 1`); };
@@ -67,12 +68,12 @@ export function offboardDeps({ log }) {
     },
     async staffOk() { return psql(`select exists (select 1 from public.staff where user_id = :'sub'::uuid);`, { sub: staff.sub }) === 't'; },
     // migration 43: offboard.mjs (withWindows) opens a window of 1 minute around each staff call and closes it after
-    async staffOpen(reason, minutes) { return psql(`select service.staff_open(:'claims'::jsonb, :'reason', :'min'::int);`, { claims, reason, min: minutes }); },
+    async staffOpen(reason, minutes) { return psql(`select service.staff_open(:'claims'::jsonb, :'reason', :'min'::int);`, { claims: claims(), reason, min: minutes }); },
     async staffClose(until) {   // the window this call opened, by its end: exactly 1 row
       one(`with c as (update public.staff_access set until = now() where user_id = :'sub'::uuid and until = :'u'::timestamptz returning 1) select count(*) from c;`, { sub: staff.sub, u: until }, 'closing the staff window');
     },
     async setState(ws, state, reason) {
-      psql(`select service.set_workspace_state(:'claims'::jsonb, :'ws'::uuid, :'st'::public.workspace_state, :'reason');`, { claims, ws, st: state, reason: `${reason} (${BY})` });
+      psql(`select service.set_workspace_state(:'claims'::jsonb, :'ws'::uuid, :'st'::public.workspace_state, :'reason');`, { claims: claims(), ws, st: state, reason: `${reason} (${BY})` });
     },
     async ticket(id) {
       const t = psql(`select row_to_json(r) from (select id, workspace_id, kind::text as kind, state::text as state, subject, lead_ids from public.privacy_requests where id = :'id'::uuid) r;`, { id });
@@ -86,9 +87,9 @@ export function offboardDeps({ log }) {
         or (right(regexp_replace(coalesce(l.phone, ''), '[^0-9]', '', 'g'), 10) = right(regexp_replace(:'s', '[^0-9]', '', 'g'), 10) and length(regexp_replace(:'s', '[^0-9]', '', 'g')) >= 7));`,
       { ws, s: subject, ids: `{${ids.join(',')}}` }));
     },
-    async deleteLead(id, reason) { psql(`select service.delete_lead(:'claims'::jsonb, :'id'::uuid, :'reason');`, { claims, id, reason }); },
+    async deleteLead(id, reason) { psql(`select service.delete_lead(:'claims'::jsonb, :'id'::uuid, :'reason');`, { claims: claims(), id, reason }); },
     async setTicket(id, state, notes) {
-      psql(`select service.set_privacy_request_state(:'claims'::jsonb, :'id'::uuid, :'st'::public.privacy_request_state, nullif(:'notes', ''));`, { claims, id, st: state, notes: notes || '' });
+      psql(`select service.set_privacy_request_state(:'claims'::jsonb, :'id'::uuid, :'st'::public.privacy_request_state, nullif(:'notes', ''));`, { claims: claims(), id, st: state, notes: notes || '' });
     },
     // every table of the workspace (privacy_requests aside: it keeps the address to answer the person) for the email or the number
     async scan(ws, key) {
@@ -136,7 +137,7 @@ export function offboardDeps({ log }) {
     },
     // migration 26: staff with MFA, an offboarding workspace only; the paths its Storage files are deleted by
     async offboardingStorage(ws) {
-      return JSON.parse(psql(`select coalesce(json_agg(s.path order by s.path), '[]') from service.offboarding_storage(:'claims'::jsonb, :'ws'::uuid) s;`, { claims, ws }));
+      return JSON.parse(psql(`select coalesce(json_agg(s.path order by s.path), '[]') from service.offboarding_storage(:'claims'::jsonb, :'ws'::uuid) s;`, { claims: claims(), ws }));
     },
     async audit(ws, action, target) {
       one(`with a as (insert into public.audit_log (workspace_id, actor, action, target, detail) values (:'ws'::uuid, :'actor'::uuid, :'act', :'t', jsonb_build_object('by', :'by')) returning 1) select count(*) from a;`,

@@ -39,12 +39,15 @@ export function claimsFor(identity) {
 // 59 (staff_factor.sql:10): is_staff = a staff row with factor_id not null, AND factor_id = the factor of the session named by the JWT's session_id,
 // AND aal2, AND an open window. The staff call must carry such a session: the newest live one of this login on its paired factor.
 export class NoStaffSession extends Error { constructor() { super('NEEDS-STAFF-SESSION: this staff login has no signed-in session on its paired device'); this.name = 'NoStaffSession'; } }
+export const staffSessionSql = identity => `select x.id from auth.sessions x join public.staff s on s.user_id = x.user_id and s.factor_id is not null and s.factor_id = x.factor_id where x.user_id = ${uuidLit(identity.sub)} and (x.not_after is null or x.not_after > now()) order by x.created_at desc limit 1`;
 export function staffSession(sql, identity) {
-  const q = `select x.id from auth.sessions x join public.staff s on s.user_id = x.user_id and s.factor_id is not null and s.factor_id = x.factor_id where x.user_id = ${uuidLit(identity.sub)} and (x.not_after is null or x.not_after > now()) order by x.created_at desc limit 1`;
-  const r = sql.rows(q);
+  const r = sql.rows(staffSessionSql(identity));
   if (!r.ok || !r.rows[0]) throw new NoStaffSession();
   return r.rows[0].id;
 }
+// The claims of a call made through SQL: an aal2 person (staff) carries the paired live session (read once, here), others the plain claims.
+// The id goes into the claims only; it is never printed (a caller catches NoStaffSession and prints its fixed message).
+export const sqlClaims = (sql, identity) => (identity.aal === 'aal2' ? { ...claimsFor(identity), session_id: staffSession(sql, identity) } : claimsFor(identity));
 
 // The secret a machine identity signs with. The variable's NAME goes in the message, never its value.
 export function machineKey(identity, env = process.env) {

@@ -108,6 +108,7 @@ const MUTANTS = [
   ['platform error codes are not extracted', 'lib/sql.mjs', 'const m = /^([A-Z]{1,2}-[A-Z0-9-]+)/.exec(message);', 'const m = null;', 'unit'],
   ['a runner can send a website lead', 'commands/lead.mjs', "if (identity.kind !== 'site') throw new Usage(", 'if (false) throw new Usage(', 'unit'],
   ['staffSession: the factor filter dropped', 'lib/identity.mjs', ' and s.factor_id = x.factor_id where', ' where', 'db'],
+  ['sqlClaims: the session id is dropped', 'lib/identity.mjs', 'session_id: staffSession(sql, identity) }', '}', 'db'],
   ['staffSession: the user filter dropped', 'lib/identity.mjs', 'where x.user_id = ${uuidLit(identity.sub)} and (x.not_after', 'where (x.not_after', 'db'],
   ['privacy11b: staff act with no window', 'commands/privacy.mjs',
     "if (id.aal !== 'aal2') return run();", 'return run();', 'unit'],

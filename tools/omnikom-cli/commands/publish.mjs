@@ -9,7 +9,7 @@ import { Usage } from '../lib/errors.mjs';
 import { need, needUuid, isUuid } from '../lib/args.mjs';
 import { lit, uuidLit, jsonLit } from '../lib/sql.mjs';
 import { result, fromSql } from '../lib/ctx.mjs';
-import { parseIdentity, claimsFor } from '../lib/identity.mjs';
+import { parseIdentity, claimsFor, sqlClaims, NoStaffSession } from '../lib/identity.mjs';
 
 const STATES = ['queued', 'building', 'gating', 'deploying', 'done', 'failed'];
 const TERMINAL = ['done', 'failed'];
@@ -19,7 +19,11 @@ const uuidList = (s, what) => {
   return list;
 };
 
+const noSession = e => { if (e instanceof NoStaffSession) return result(false, 'NEEDS-STAFF-SESSION', { error: e.message }); throw e; };
 export function publish(ctx) {
+  try { return publishRun(ctx); } catch (e) { return noSession(e); }
+}
+function publishRun(ctx) {
   const f = ctx.flags;
   const id = parseIdentity(f.as); claimsFor(id);
   const site = ctx.site(need(f, 'site'));
@@ -32,13 +36,13 @@ export function publish(ctx) {
   const rowsSql = `array[${rows.map(uuidLit).join(',')}]`;
   const versionsSql = versions ? `array[${versions.join(',')}]::int[]`
     : `array(select (select max(n) from content_versions v where v.row_id = x.r) from unnest(${rowsSql}) with ordinality x(r, i) order by i)`;
-  const r = ctx.sql().rows(`select service.start_publish(${jsonLit(claimsFor(id))}, ${uuidLit(site.id)}, ${rowsSql}, ${versionsSql}) as job`);
+  const r = ctx.sql().rows(`select service.start_publish(${jsonLit(sqlClaims(ctx.sql(), id))}, ${uuidLit(site.id)}, ${rowsSql}, ${versionsSql}) as job`);
   if (!r.ok) return fromSql(r, { as: id.name });
   return result(true, 'ok', { as: id.name, job: r.rows[0].job, state: 'queued' });
 }
 
 const readJob = (ctx, job, identity) => {
-  const claims = identity ? { claims: claimsFor(identity) } : {};
+  const claims = identity ? { claims: sqlClaims(ctx.sql(), identity) } : {};
   const j = ctx.sql().rows(`select id, state, site_id, rows, requested, snapshot, gate_report, deploy_id, error, created_at, finished_at from publish_jobs where id = ${uuidLit(job)}`, claims);
   if (!j.ok || !j.rows.length) return { ...j, job: null };
   const e = ctx.sql().rows(`select state, at from publish_job_events where job_id = ${uuidLit(job)} order by at, state`, claims);
@@ -87,7 +91,10 @@ function jobSet(ctx) {
   return fromSql(r, { job, state });
 }
 
-export function jobGroup(ctx) {
+export async function jobGroup(ctx) {
+  try { return await jobVerb(ctx); } catch (e) { return noSession(e); }
+}
+function jobVerb(ctx) {
   const verb = ctx.positionals[1];
   if (verb === 'get') return jobGet(ctx);
   if (verb === 'wait') return jobWait(ctx);

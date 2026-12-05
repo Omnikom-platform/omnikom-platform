@@ -17,7 +17,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolveTarget } from '../omnikom-cli/lib/target.mjs';
-import { parseIdentity, claimsFor } from '../omnikom-cli/lib/identity.mjs';
+import { parseIdentity } from '../omnikom-cli/lib/identity.mjs';
+import { staffClaims, psqlError } from './staff-claims.mjs';
 import { contentHash } from './offboard.mjs';
 
 const SLUG = 'test-wo37', SITE = 'test-site-wo37', HOST = 'wo37-test.example.com';
@@ -26,19 +27,20 @@ const need = (n) => { const v = process.env[n]; if (!v) throw new Error(`set ${n
 const dbUrl = need('STAGING_DB_URL'), pagesToken = need('CLOUDFLARE_PAGES_TOKEN'), account = need('CLOUDFLARE_ACCOUNT_ID');
 const target = resolveTarget('staging', process.env, { needDb: false });
 const secret = need(target.vars.secretKey);
-const claims = JSON.stringify(claimsFor(parseIdentity('staff')));
 const scrub = (s) => [dbUrl, pagesToken, account, secret].reduce((t, x) => t.split(x).join('[hidden]'), String(s));
 
 const quote = (v) => `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/\r?\n/g, '\\n')}'`;
 const psql = (sql, vars = {}) => {
   const head = Object.entries(vars).map(([k, v]) => `\\set ${k} ${quote(v)}\n`).join('');
   const r = spawnSync('psql', [dbUrl, '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-f', '-'], { encoding: 'utf8', input: head + sql, timeout: 120000, windowsHide: true });
-  if (r.status !== 0) throw new Error(scrub(`psql exit ${r.status}: ${(r.stderr || '').split('\n').slice(0, 3).join(' ')}`));
+  if (r.status !== 0) throw psqlError(r.status, r.stderr, scrub);
   return (r.stdout || '').trim();
 };
+const staff = parseIdentity('staff');
+const claims = () => staffClaims(staff, psql);
 // migration 43: the staff service calls below run inside a staff window of 1 minute that this opens and closes (the reason names this tool)
 const staffPsql = (sql, vars = {}) => {
-  const until = psql(`select service.staff_open(:'c'::jsonb, :'why', 1);`, { c: claims, why: `tools/client-infra/proof-offboard.mjs ${process.argv[2]}` });
+  const until = psql(`select service.staff_open(:'c'::jsonb, :'why', 1);`, { c: claims(), why: `tools/client-infra/proof-offboard.mjs ${process.argv[2]}` });
   try { return psql(sql, vars); } finally {
     const n = psql(`with c as (update public.staff_access set until = now() where user_id = :'sub'::uuid and until = :'u'::timestamptz returning 1) select count(*) from c;`, { sub: parseIdentity('staff').sub, u: until });
     if (n !== '1') throw new Error(`closing the staff window changed ${n} rows`);
@@ -67,8 +69,8 @@ if (mode === '--seed') {
     const has = psql(`select id from public.leads where workspace_id = :'ws'::uuid and lower(email) = :'e' limit 1;`, { ws: ws.id, e: email });
     if (has) { console.log(`ok   lead ${email} is there`); continue; }
     const id = staffPsql(`select service.add_lead(:'c'::jsonb, :'site'::uuid, :'n', :'e', :'p', '{"message":"work order 37 test lead"}'::jsonb, 'Test consent text (work order 37).', 'manual', null);`,
-      { c: claims, site: ws.site_id, n: name, e: email, p: phone });
-    if (email === ERASE) staffPsql(`select service.lead_update(:'c'::jsonb, :'id'::uuid, null::text, null::uuid, 'work order 37 note: called, left a message', false);`, { c: claims, id });
+      { c: claims(), site: ws.site_id, n: name, e: email, p: phone });
+    if (email === ERASE) staffPsql(`select service.lead_update(:'c'::jsonb, :'id'::uuid, null::text, null::uuid, 'work order 37 note: called, left a message', false);`, { c: claims(), id });
     console.log(`done lead ${email} (${id})`);
   }
   const objName = `${ws.id}/${FILE}`;
@@ -101,7 +103,7 @@ if (mode === '--seed') {
   }
   let req = psql(`select id from public.privacy_requests where workspace_id = :'ws'::uuid and kind = 'delete' and lower(subject) = :'e' order by received_at limit 1;`, { ws: ws.id, e: ERASE });
   if (req) console.log(`ok   privacy request ${req} is there`);
-  else { req = staffPsql(`select service.open_privacy_request(:'c'::jsonb, :'ws'::uuid, 'delete', :'e', 'work order 37 test request');`, { c: claims, ws: ws.id, e: ERASE.toUpperCase() }); console.log(`done privacy request ${req} (subject in capitals on purpose)`); }
+  else { req = staffPsql(`select service.open_privacy_request(:'c'::jsonb, :'ws'::uuid, 'delete', :'e', 'work order 37 test request');`, { c: claims(), ws: ws.id, e: ERASE.toUpperCase() }); console.log(`done privacy request ${req} (subject in capitals on purpose)`); }
   console.log(`REQUEST ${req}`);
 } else if (mode === '--seed2') {
   // work order 37b (migration 26): a second person with every copy delete_lead must now reach. The lead and its copies are written as
@@ -122,7 +124,7 @@ if (mode === '--seed') {
   }
   let req = psql(`select id from public.privacy_requests where workspace_id = :'ws'::uuid and kind = 'delete' and lower(subject) = :'e' order by received_at limit 1;`, { ws: ws.id, e: ERASE2 });
   if (req) console.log(`ok   privacy request ${req} is there`);
-  else { req = staffPsql(`select service.open_privacy_request(:'c'::jsonb, :'ws'::uuid, 'delete', :'e', 'work order 37b test request');`, { c: claims, ws: ws.id, e: ERASE2 }); console.log(`done privacy request ${req}`); }
+  else { req = staffPsql(`select service.open_privacy_request(:'c'::jsonb, :'ws'::uuid, 'delete', :'e', 'work order 37b test request');`, { c: claims(), ws: ws.id, e: ERASE2 }); console.log(`done privacy request ${req}`); }
   console.log(`REQUEST ${req}`);
 } else if (mode === '--check2') {
   // work order 37b: the copies are gone, the ledger keeps hashes and the time, Storage is empty, the state is deleted

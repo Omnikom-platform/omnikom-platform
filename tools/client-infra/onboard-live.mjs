@@ -6,19 +6,20 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 // repo and inboxes are passed in by onboard.mjs (importing it here would be a cycle that deadlocks its top-level await)
 import { resolveTarget } from '../omnikom-cli/lib/target.mjs';
-import { parseIdentity, personToken, claimsFor } from '../omnikom-cli/lib/identity.mjs';
+import { parseIdentity, personToken } from '../omnikom-cli/lib/identity.mjs';
+import { staffClaims, psqlError } from './staff-claims.mjs';
 
 export function onboardDeps({ log, repo: REPO, inboxes }) {
   if (!REPO || !Array.isArray(inboxes)) throw new Error('onboardDeps needs repo and inboxes');
   const dbUrl = process.env.STAGING_DB_URL;
   if (!dbUrl) throw new Error('set STAGING_DB_URL (read by name, never printed)');
   const scrub = (s) => String(s).split(dbUrl).join('[db]');
-  const staff = parseIdentity('staff'), claims = JSON.stringify(claimsFor(staff));   // one identity: its claims open the window, its token makes the call
+  const staff = parseIdentity('staff');   // one identity: its claims (with its paired session, read when the window opens) open the window, its token makes the call
   const psql = (sql, vars = {}) => {
     const args = [dbUrl, '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A'];
     for (const [k, v] of Object.entries(vars)) args.push('-v', `${k}=${v}`);
     const r = spawnSync('psql', [...args, '-f', '-'], { encoding: 'utf8', input: sql, timeout: 60000, windowsHide: true });
-    if (r.status !== 0) throw new Error(scrub(`psql exit ${r.status}: ${(r.stderr || r.error?.message || '').split('\n').slice(0, 3).join(' ')}`));
+    if (r.status !== 0) throw psqlError(r.status, r.stderr || r.error?.message, scrub);
     return (r.stdout || '').trim();
   };
 
@@ -55,7 +56,7 @@ export function onboardDeps({ log, repo: REPO, inboxes }) {
       return id;
     },
     // migration 43: onboard.mjs opens a window of 5 minutes around the invite and closes it after. The call itself is the staff TOKEN calling invite-member; the window is the staff login's own and holds for it
-    async staffOpen(reason, minutes) { return psql(`select service.staff_open(:'claims'::jsonb, :'reason', :'min'::int);`, { claims, reason, min: minutes }); },
+    async staffOpen(reason, minutes) { return psql(`select service.staff_open(:'claims'::jsonb, :'reason', :'min'::int);`, { claims: staffClaims(staff, psql), reason, min: minutes }); },
     async staffClose(until) {   // the window this call opened, by its end: exactly 1 row
       const n = psql(`with c as (update public.staff_access set until = now() where user_id = :'sub'::uuid and until = :'u'::timestamptz returning 1) select count(*) from c;`, { sub: staff.sub, u: until });
       if (n !== '1') throw new Error(`closing the staff window: ${n || 0} rows changed, expected 1`);   // the landed offboard-live.mjs wording

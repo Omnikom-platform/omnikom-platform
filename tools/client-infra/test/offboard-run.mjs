@@ -208,6 +208,42 @@ t('proof-offboard.mjs: each staff call goes through staffPsql, which opens a win
   const bare = calls.filter((l) => !l.includes('staffPsql('));
   return [calls.length === 4 && bare.length === 0 && /service\.staff_open\(/.test(src) && /update public\.staff_access set until = now\(\)/.test(src), `${calls.length} calls, ${bare.length} outside staffPsql`];
 });
+// ---- STAFF-SESSION-CALLERS (migration 59): the staff claims of the three tools carry the paired session, fail closed, never print it
+const CI_DIR = join(HERE, '..');
+const SC = await import(pathToFileURL(process.env.OFFBOARD_CLAIMS ? resolve(process.env.OFFBOARD_CLAIMS) : join(CI_DIR, 'staff-claims.mjs')).href);
+const { parseIdentity } = await import(pathToFileURL(join(CI_DIR, '..', 'omnikom-cli', 'lib', 'identity.mjs')).href);
+const STAFF = parseIdentity('staff');
+const SID = '58c00000-0000-0000-0000-00000000005f';
+t('staff-claims: an id gives claims with session_id; the sql asked is the session read', async () => {
+  const asked = [];
+  const c = JSON.parse(SC.staffClaims(STAFF, (sql) => { asked.push(sql); return SID; }));
+  return [c.session_id === SID && c.aal === 'aal2' && asked.length === 1 && /auth\.sessions/.test(asked[0]), JSON.stringify(c) + asked.length];
+});
+t('staff-claims: an empty answer throws NEEDS-STAFF-SESSION (fail closed), the message holds no id', async () => {
+  let m = null; try { SC.staffClaims(STAFF, () => ''); } catch (e) { m = e; }
+  return [m && /^NEEDS-STAFF-SESSION/.test(m.message) && !m.message.includes('00000000-0000-0000-0000-00000000005f'), m ? m.message : 'did not throw'];
+});
+t('staff-claims: a failing psql call throws only the ERROR line, never the LINE echo that holds the claims and the session id', async () => {
+  const claims = JSON.stringify({ sub: 'x', aal: 'aal2', session_id: SID });
+  const stderr = `psql:<stdin>:3: ERROR:  S-NOT-FOUND: not found\nLINE 1: select service.staff_open('${claims}'::jsonb, 'r', 1);\n                                   ^\n`;
+  const text = typeof SC.psqlError === 'function' ? SC.psqlError(1, stderr, (s) => s).message : 'psqlError is not exported';
+  return [typeof text === 'string' && /S-NOT-FOUND/.test(text) && !text.includes(SID) && !text.includes('LINE 1'), text];
+});
+t('the three tools throw psql failures through psqlError, none slices the raw stderr', async () => {
+  const bad = ['onboard-live.mjs', 'offboard-live.mjs', 'proof-offboard.mjs'].filter((f) => { const s = readFileSync(join(CI_DIR, f), 'utf8'); return !/psqlError\(/.test(s) || /\.split\('\\n'\)\.slice\(0, 3\)/.test(s); });
+  return [bad.length === 0, bad.join(' ')];
+});
+t('every client-infra tool that calls claims() defines it (a ReferenceError at run time otherwise)', async () => {
+  const bad = ['onboard-live.mjs', 'offboard-live.mjs', 'proof-offboard.mjs', 'proof-staging.mjs', 'live.mjs'].filter((f) => {
+    const s = readFileSync(join(CI_DIR, f), 'utf8');
+    return /(^|[^.\w])claims\(/.test(s) && !/(const|let|function)\s+claims\b|import\s*{[^}]*\bclaims\b/.test(s);
+  });
+  return [bad.length === 0, 'claims is not defined in: ' + bad.join(' ')];
+});
+t('proof-offboard.mjs: its claims() runs staffClaims on the staff identity (source check)', async () => {
+  const s = readFileSync(PROOF, 'utf8');
+  return [/const claims = \(\) => staffClaims\(staff, psql\)/.test(s) && /staffSession|staffSessionSql|staffClaims/.test(s), 'no claims = () => staffClaims(staff, psql)'];
+});
 t('rulings, arguments and the content hash', async () => {
   const d = mkdtempSync(join(tmpdir(), 'offboard-'));
   try {

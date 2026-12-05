@@ -4,9 +4,9 @@ import { result } from '../lib/ctx.mjs';
 import { need, needUuid } from '../lib/args.mjs';
 import { lit, uuidLit, jsonLit } from '../lib/sql.mjs';
 import { fromSql } from '../lib/ctx.mjs';
-import { parseIdentity, claimsFor, staffSession, NoStaffSession } from '../lib/identity.mjs';
-// an aal2 person carries the paired session (read once, before anything is written); others carry the plain claims
-const claimsOf = (ctx, id) => (id.aal === 'aal2' ? { ...claimsFor(id), session_id: staffSession(ctx.sql(), id) } : claimsFor(id));
+import { parseIdentity, claimsFor, sqlClaims, NoStaffSession } from '../lib/identity.mjs';
+// an aal2 person carries the paired session (read once, before anything is written): lib/identity.mjs sqlClaims
+const claimsOf = (ctx, id) => sqlClaims(ctx.sql(), id);
 const person = ctx => { const id = parseIdentity(ctx.flags.as); claimsFor(id); return id; };   // a machine: usage error
 const note = f => (f.note ? lit(f.note) : 'null::text');
 function windowed(ctx, id, verb, run, claims) {   // staff act only inside a window (migration 43): 5 minutes, closed after

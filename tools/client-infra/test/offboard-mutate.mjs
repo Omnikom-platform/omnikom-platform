@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, writeFileSync, copyFileSync, rmSync } from '
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, '..', 'offboard.mjs');
@@ -49,28 +49,33 @@ const MUTANTS = [
   ['proof-offboard: the first request has no window', "staffPsql(`select service.open_privacy_request(:'c'::jsonb, :'ws'::uuid, 'delete', :'e', 'work order 37 test", "psql(`select service.open_privacy_request(:'c'::jsonb, :'ws'::uuid, 'delete', :'e', 'work order 37 test", 'proof'],
   ['proof-offboard: the second request has no window', "staffPsql(`select service.open_privacy_request(:'c'::jsonb, :'ws'::uuid, 'delete', :'e', 'work order 37b test", "psql(`select service.open_privacy_request(:'c'::jsonb, :'ws'::uuid, 'delete', :'e', 'work order 37b test", 'proof'],
   ['proof-offboard: a window is never closed', 'set until = now()', 'set until = until', 'proof'],
+  ['staffClaims: no session still gives claims', 'if (!sid) throw new NoStaffSession();', '', 'claims'],
 ];
 
 const dir = mkdtempSync(join(tmpdir(), 'offboard-mut-'));
 const lib = join(dir, 'offboard.mjs');
+const CLAIMS = join(HERE, '..', 'staff-claims.mjs');
+const claimsCopy = join(dir, 'staff-claims.mjs');
+// the copy sits in a temp dir: its import of identity.mjs points at the real file
+const claimsSrc = readFileSync(CLAIMS, 'utf8').replace("'../omnikom-cli/lib/identity.mjs'", () => JSON.stringify(pathToFileURL(join(HERE, '..', '..', 'omnikom-cli', 'lib', 'identity.mjs')).href));
   const proofCopy = join(dir, 'proof-offboard.mjs');
-const runTests = () => spawnSync(process.execPath, [join(HERE, 'offboard-run.mjs')], { encoding: 'utf8', timeout: 120000, env: { ...process.env, OFFBOARD_LIB: lib, OFFBOARD_PROOF: proofCopy } });
+const runTests = () => spawnSync(process.execPath, [join(HERE, 'offboard-run.mjs')], { encoding: 'utf8', timeout: 120000, env: { ...process.env, OFFBOARD_LIB: lib, OFFBOARD_PROOF: proofCopy, OFFBOARD_CLAIMS: claimsCopy } });
 let failed = 0;
 try {
-  copyFileSync(SRC, lib); copyFileSync(PROOF, proofCopy);
+  copyFileSync(SRC, lib); copyFileSync(PROOF, proofCopy); writeFileSync(claimsCopy, claimsSrc);
   const base = runTests();
   console.log(`${base.status === 0 ? 'ok  ' : 'FAIL'} baseline: the unbroken copy passes`);
   if (base.status !== 0) {
     console.log(base.stdout.split('\n').filter((l) => l.startsWith('FAIL')).join('\n'));
     throw new Error('the unbroken copy fails, so no mutant result would mean anything; fix the tests first');
   }
-  const srcs = { lib: readFileSync(SRC, 'utf8'), proof: readFileSync(PROOF, 'utf8') };
+  const srcs = { lib: readFileSync(SRC, 'utf8'), proof: readFileSync(PROOF, 'utf8'), claims: claimsSrc };
   for (const [name, from, to, which = 'lib'] of MUTANTS) {
     const src = srcs[which];
     if (src.split(from).length !== 2) { failed++; console.log(`FAIL mutant "${name}": target text not found exactly once`); continue; }
-    writeFileSync(which === 'proof' ? proofCopy : lib, src.replace(from, () => to));
+    writeFileSync(which === 'proof' ? proofCopy : which === 'claims' ? claimsCopy : lib, src.replace(from, () => to));
     const r = runTests();
-    copyFileSync(SRC, lib); copyFileSync(PROOF, proofCopy);   // the next mutant starts from two unbroken copies
+    copyFileSync(SRC, lib); copyFileSync(PROOF, proofCopy); writeFileSync(claimsCopy, claimsSrc);   // the next mutant starts from two unbroken copies
     const red = r.status === 1 && /^FAIL /m.test(r.stdout);
     if (!red) failed++;
     console.log(`${red ? 'ok  ' : 'FAIL'} mutant "${name}": ${red ? 'caught by ' + (r.stdout.match(/^FAIL (?!offboard tests).*$/m) || ['?'])[0].slice(5, 90) : 'NOT caught'}`);

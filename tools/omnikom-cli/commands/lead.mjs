@@ -8,7 +8,7 @@ import { Usage } from '../lib/errors.mjs';
 import { need, needUuid, isUuid } from '../lib/args.mjs';
 import { lit, uuidLit, jsonLit } from '../lib/sql.mjs';
 import { result, fromSql } from '../lib/ctx.mjs';
-import { parseIdentity, claimsFor, machineKey } from '../lib/identity.mjs';
+import { parseIdentity, claimsFor, sqlClaims, machineKey, NoStaffSession } from '../lib/identity.mjs';
 import { callFunction } from '../lib/fn.mjs';
 import { loadFixture } from '../lib/fixtures.mjs';
 
@@ -48,14 +48,15 @@ function list(ctx) {
   const id = person(ctx);
   const where = ctx.flags.status ? `where status = ${lit(ctx.flags.status)}` : '';   // text since migration 23: no cast, an unknown key matches nothing
   const limit = Math.min(Number(ctx.flags.limit) || 50, 500);
-  const r = ctx.sql().rows(`select id, status, name, form, flow, page_path, owner_team_row, created_at from leads ${where} order by created_at desc limit ${limit}`, { claims: claimsFor(id) });
+  const claims = sqlClaims(ctx.sql(), id);
+  const r = ctx.sql().rows(`select id, status, name, form, flow, page_path, owner_team_row, created_at from leads ${where} order by created_at desc limit ${limit}`, { claims });
   return fromSql(r, { as: id.name, count: r.rows.length, leads: r.rows });
 }
 
 function get(ctx) {
   const id = person(ctx);
   const lead = needUuid(ctx.flags, 'lead');
-  const claims = claimsFor(id);
+  const claims = sqlClaims(ctx.sql(), id);
   const l = ctx.sql().rows(`select id, workspace_id, site_id, status, name, email, phone, form, flow, cta, page_path, owner_team_row, answers, consent_text, created_at from leads where id = ${uuidLit(lead)}`, { claims });
   if (!l.ok) return fromSql(l);
   if (!l.rows.length) return result(false, 'S-NOT-FOUND', { as: id.name, error: 'not found' });
@@ -68,7 +69,8 @@ function update(ctx) {
   const f = ctx.flags;
   const lead = needUuid(f, 'lead');
   if (f.owner && !isUuid(f.owner)) throw new Usage('--owner must be a team row uuid');
-  const r = ctx.sql().exec(`select service.lead_update(${jsonLit(claimsFor(id))}, ${uuidLit(lead)}, ${f.status ? lit(f.status) : 'null'}::text, ${f.owner ? uuidLit(f.owner) : 'null::uuid'}, ${f.note ? lit(f.note) : 'null::text'}, ${f.unassign ? 'true' : 'false'});`);
+  const claims = sqlClaims(ctx.sql(), id);
+  const r = ctx.sql().exec(`select service.lead_update(${jsonLit(claims)}, ${uuidLit(lead)}, ${f.status ? lit(f.status) : 'null'}::text, ${f.owner ? uuidLit(f.owner) : 'null::uuid'}, ${f.note ? lit(f.note) : 'null::text'}, ${f.unassign ? 'true' : 'false'});`);
   return fromSql(r, { as: id.name, lead });
 }
 
@@ -84,18 +86,24 @@ function add(ctx) {
   }
   if (!src.consentText) throw new Usage('a lead needs its consent wording: --consent <text> or a fixture with consentText');
   const owner = f.owner ? uuidLit(f.owner) : 'null::uuid';
-  const r = ctx.sql().exec(`select service.add_lead(${jsonLit(claimsFor(id))}, ${uuidLit(site.id)}, ${lit(src.name)}, ${lit(src.email)}, ${lit(src.phone)}, ${jsonLit(src.answers || {})}, ${lit(src.consentText)}, 'manual', ${owner});`);
+  const claims = sqlClaims(ctx.sql(), id);
+  const r = ctx.sql().exec(`select service.add_lead(${jsonLit(claims)}, ${uuidLit(site.id)}, ${lit(src.name)}, ${lit(src.email)}, ${lit(src.phone)}, ${jsonLit(src.answers || {})}, ${lit(src.consentText)}, 'manual', ${owner});`);
   return fromSql(r, { as: id.name, lead: r.ok ? r.out.split(/\r?\n/).pop() : undefined });
 }
 
 function del(ctx) {
   const id = person(ctx);
   const lead = needUuid(ctx.flags, 'lead');
-  const r = ctx.sql().exec(`select service.delete_lead(${jsonLit(claimsFor(id))}, ${uuidLit(lead)}, ${ctx.flags.reason ? lit(ctx.flags.reason) : 'null::text'});`);
+  const claims = sqlClaims(ctx.sql(), id);
+  const r = ctx.sql().exec(`select service.delete_lead(${jsonLit(claims)}, ${uuidLit(lead)}, ${ctx.flags.reason ? lit(ctx.flags.reason) : 'null::text'});`);
   return fromSql(r, { as: id.name, deleted: lead });
 }
 
+const noSession = e => { if (e instanceof NoStaffSession) return result(false, 'NEEDS-STAFF-SESSION', { error: e.message }); throw e; };
 export function leadGroup(ctx) {
+  try { return leadVerb(ctx); } catch (e) { return noSession(e); }
+}
+function leadVerb(ctx) {
   const verb = ctx.positionals[1];
   if (verb === 'send') return send(ctx);
   if (verb === 'list') return list(ctx);

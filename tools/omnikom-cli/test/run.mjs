@@ -1541,7 +1541,15 @@ commit;`;
       r = await run(['privacy', 'open', ...T, '--as', 'staff', '--workspace', WS_A, '--kind', 'access', '--subject', 'priv-b-4@example.test']);
       const noSes = r;
       const t1 = tally();
+      const noLead = await run(['lead', 'list', ...T, '--as', 'staff', '--workspace', WS_A]);
+      const noContent = await run(['content', 'get', ...T, '--as', 'staff', '--workspace', WS_A, '--row', UUID_X]);
       ses(SS, SU, SF, 'now()');
+      check('lead list as staff with no paired session: exit 1 and the NEEDS-STAFF-SESSION line',
+        noLead.exit === 1 && noLead.all.includes('NEEDS-STAFF-SESSION: this staff login has no signed-in session on its paired device'), `${noLead.exit} ${noLead.all.slice(0, 200)}`);
+      check('content get as staff with no paired session: exit 1 and the NEEDS-STAFF-SESSION line',
+        noContent.exit === 1 && noContent.all.includes('NEEDS-STAFF-SESSION: this staff login has no signed-in session on its paired device'), `${noContent.exit} ${noContent.all.slice(0, 200)}`);
+      const okLead = await run(['lead', 'list', '--json', ...T, '--as', 'staff', '--workspace', WS_A]);
+      check('a passing lead list --as staff --json does not hold the session id', okLead.exit === 0 && !okLead.all.includes(SS), `${okLead.exit} ${okLead.all.slice(0, 200)}`);
       check('privacy open as staff with no paired session: exit 1, the NEEDS-STAFF-SESSION line, and no window, audit row or request is written',
         noSes.exit === 1 && noSes.all.includes('NEEDS-STAFF-SESSION: this staff login has no signed-in session on its paired device') && t1 === t0, `${noSes.exit} ${t0} ${t1} ${noSes.all.slice(0, 200)}`);
       check('privacy open as staff with no session: the output holds no session id, no factor id and no email',
