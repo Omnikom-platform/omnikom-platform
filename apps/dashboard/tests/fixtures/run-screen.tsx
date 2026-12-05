@@ -24,11 +24,12 @@ const businessFile = (sha: string | null) => doc('af1', 'approval-business', { s
 export const STATES: Record<string, { data: RunData; opened?: boolean; note?: string }> = {
   queued: { data: { run: run('queued', { started_at: null }), steps: [], docs: [] } },
   running: { data: { run: run('running'), steps: [step('site-scan', 'done'), step('search-snapshot', 'running'), step('page-plan', 'pending')], docs: [] } },
-  failed: { data: { run: run('failed', { error: 'no heartbeat from the worker', finished_at: '2026-12-05T10:09:00Z' }), steps: [step('site-scan', 'done'), step('search-snapshot', 'failed', { detail: 'Search page did not load' })], docs: [] }, note: 'The run did not start. Try again.' },
+  failed: { data: { run: run('failed', { error: 'no heartbeat from the worker', finished_at: '2026-12-05T10:09:00Z' }), steps: [step('site-scan', 'done'), step('search-snapshot', 'failed', { detail: 'Search page did not load' })], docs: [] } },
   done: { data: { run: run('done', { finished_at: '2026-12-05T10:20:00Z' }), steps: done, docs: [
-    doc('d1', 'audit-pdf', { storage_path: 'test/r1/audit.pdf' }),
-    doc('d2', 'page-plan', { body: { pages: ['home', 'services', 'contact'] } }),
-    doc('d3', 'findings', { name: 'speed', step: 'site-scan', body: 'The home page loads in two seconds on a phone.' }),
+    doc('d1', 'client-copy-pdf', { storage_path: 'test/r1/audit.pdf', sha256: SHA }),
+    doc('d2', 'page-plan', { name: 'sitemap.json', body: { pages: ['home', 'services', 'contact'] } }),
+    doc('d4', 'page-plan', { name: 'summary.md', storage_path: 'test/r1/summary.md', sha256: SHA }),
+    doc('d3', 'evidence', { name: 'site-scan/findings.json', step: 'site-scan', body: 'The home page loads in two seconds on a phone.' }),
   ] } },
   waiting: { data: { run: run('waiting_person'), steps: [step('site-scan', 'waiting_person', { detail: 'Person needed: confirm the address with the client' })], docs: [] } },
   'approve-disabled': { data: waiting([businessFile(SHA)]) },

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../supabase', () => ({ supabase: {} }));
 import { RunView, type RunViewProps } from './Run';
-import { DOC_KINDS, approveGate, approvalFor, openKey, bodyText, controls, nothingToRun, countSteps, countsLine, groupDocs, stepView, type DocRow, type RunRow, type RunState, type StepRow, type StepState } from './run-view';
+import { DOC_KINDS, approveGate, approvalFor, openKey, bodyText, controls, nothingToRun, countSteps, countsLine, groupDocs, stepView, stepLabel, reasonText, type DocRow, type RunRow, type RunState, type StepRow, type StepState } from './run-view';
 import { text, walk } from './tree.test.kit';
 
 const run = (state: RunState, o: Partial<RunRow> = {}): RunRow => ({ id: 'r1', state, waiting_for: null, error: null, created_at: '2026-12-05T10:00:00Z', started_at: null, finished_at: null, ...o });
@@ -131,7 +131,7 @@ describe('states of the screen', () => {
   it('a run with no steps or documents says so', () => { const t = text(view({ run: run('queued') })); expect(t).toContain('No steps yet.'); expect(t).toContain('No documents yet.'); });
   it('a failed run shows its error line and the note of a failed press', () => {
     const t = text(view({ run: run('failed', { error: 'no heartbeat' }), note: 'The run did not start. Try again.' }));
-    expect(t).toContain('no heartbeat'); expect(t).toContain('The run did not start. Try again.');
+    expect(t).toContain('The run stopped answering'); expect(t).toContain('The run did not start. Try again.');
   });
 });
 
@@ -205,7 +205,47 @@ describe('Audit PDF and Page plan by kind', () => {
     expect(name('p2')).toContain('Page plan'); expect(name('p2')).not.toContain('Audit PDF');
     expect(name('p3')).toContain('Page plan: sitemap.json'); expect(name('p3')).toContain('"pages"'); expect(name('p3')).not.toContain('Audit PDF');
     expect(name('p2')).toContain('Page plan: summary.md');
-    expect(name('e1')).toContain('evidence: speed');
+    expect(name('e1')).toContain('Evidence: speed');
     expect(buttons(tree).filter(b => text(b) === 'Get the file')).toHaveLength(2);
+  });
+});
+
+describe('the run screen speaks words (RS2-LOOKFIX)', () => {
+  const RAW = ['site-scan', 'search-snapshot', 'page-plan', 'audit-pdf', 'approval-business', 'findings: speed', 'client-copy-pdf', 'evidence:'];
+  const docs = [adoc('p1', DOC_KINDS.pdf, { storage_path: 'w/a.pdf', sha256: SHA_A }), adoc('p2', DOC_KINDS.plan, { name: 'sitemap.json', body: { pages: ['home', 'services', 'contact'] } }),
+    adoc('p3', 'evidence', { name: 'findings.json', step: 'site-scan', body: 'plain words' }), adoc('p4', 'approval-business', { name: 'business.json', step: 'page-plan', storage_path: 'w/b.json', sha256: SHA_B })];
+  const steps = [step('site-scan', 'done'), step('search-snapshot', 'failed', { detail: 'Search page did not load' }), step('page-plan', 'pending')];
+  it('every step and document name comes from one label map; an unknown id falls back to words', () => {
+    const t = text(view({ run: run('done'), steps, docs }));
+    for (const raw of RAW) expect(t).not.toContain(raw);
+    for (const w of ['Site scan', 'Search snapshot', 'Page plan', 'Audit PDF', 'Business file', 'Evidence: findings.json']) expect(t).toContain(w);
+    expect(stepLabel('some-new-step')).toBe('Some new step');
+    expect(text(view({ run: run('done'), steps: [step('some-new-step', 'done')] }))).toContain('Some new step');
+  });
+  it('a run that failed after a step ran says where it stopped; "did not start" is only for a start error', () => {
+    const t = text(view({ run: run('failed'), steps }));
+    expect(t).toContain('The run stopped at Search snapshot'); expect(t).not.toContain('did not start');
+    expect(text(view({ run: run('failed'), steps: [step('site-scan', 'pending')] }))).not.toContain('The run stopped at');
+  });
+  it('a known reason is a plain sentence from one map, and a failed step puts its reason on its own line', () => {
+    expect(reasonText('no heartbeat from the worker')).toBe('The run stopped answering');
+    expect(reasonText('something else')).toBe('something else');
+    const t = text(view({ run: run('failed', { error: 'no heartbeat from the worker' }), steps }));
+    expect(t).toContain('The run stopped answering'); expect(t).not.toContain('heartbeat');
+    const li = walk(view({ run: run('failed'), steps })).find(e => e.props['data-step'] === 'search-snapshot')!;
+    expect(walk(li).some(e => e.props['data-reason'] !== undefined && text(e) === 'Search page did not load')).toBe(true);
+  });
+  it('the page plan shows as a list of page names, never as JSON text', () => {
+    const tree = view({ run: run('done'), docs });
+    const lines = walk(tree).find(e => e.props['data-doc'] === 'p2')!;
+    const list = walk(lines).find(e => e.props['data-lines'] !== undefined)!;
+    expect(text(list)).toBe('HomeServicesContact');
+    expect(text(list)).not.toMatch(/[{}"]/);
+  });
+  it('an approval file has ONE Get the file button, not a second row under Documents', () => {
+    const f = fileRow('business', SHA_A);
+    const tree = waitApprove('approve-business', [f, adoc('x', 'evidence', { body: 'w' })]);
+    expect(buttons(tree).filter(b => text(b) === 'Get the file')).toHaveLength(1);
+    expect(walk(tree).filter(e => e.props['data-doc'] === f.id)).toHaveLength(1);
   });
 });
