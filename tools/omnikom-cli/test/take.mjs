@@ -157,6 +157,14 @@ export async function takeTests({ check, cli }) {
   { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()], run: { ...RUN, kind: 'full' } }), rn = runner(0); await go(ARGS, w, rn);
     const args = rn.calls.length === 1 ? rn.calls[0].args.slice(1) : [];
     said('a resumed run of kind full starts seo resume without --fresh', args[1] === 'resume' && !args.includes('--fresh'), JSON.stringify(args)); }
+  // reviewer 7g: a resume never gets --fresh whatever its kind (missing, import, full), and an unknown kind on a resume is not blocked
+  for (const k of ['missing', 'import', 'weird']) { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()], run: { ...RUN, kind: k } }), rn = runner(0); await go(ARGS, w, rn);
+    const args = rn.calls.length === 1 ? rn.calls[0].args.slice(1) : [];
+    said('a resumed run of kind ' + k + ' starts seo resume without --fresh', args[1] === 'resume' && !args.includes('--fresh'), JSON.stringify(args)); }
+  // reviewer 7g: the blocked end is ONE run_end blocked, no heartbeat, no position.json, no other write
+  { const w = world([{ ...RUN, kind: 'import' }]), rn = runner(0), r = await go(ARGS, w, rn);
+    const writes = w.sql.filter(s => /service\.run_(end|beat|wait|step)/.test(s));
+    said('an unknown kind makes exactly one run_end blocked, no run_beat, no position.json', rn.calls.length === 0 && writes.length === 1 && /service\.run_end\([^)]*'blocked'/.test(writes[0]) && !w.sql.some(s => /run_beat/.test(s)) && !existsSync(join(r.skillDir, 'site-checks', 'test-take', '.pewp', 'position.json')), JSON.stringify(w.sql.map(s => s.slice(0, 60)))); }
   for (const k of ['import', 'weird']) {
     const w = world([{ ...RUN, kind: k }]), rn = runner(0), r = await go(ARGS, w, rn);
     said('a new run of kind ' + k + ' starts no child and ends blocked with a line naming the kind', rn.calls.length === 0 && new RegExp("service\\.run_end\\('11111111[^']*'::uuid, 'w1', 'blocked', 'UNKNOWN-KIND[^\\n]*" + k).test(sqlAll(w)) && r.json && r.json.data.took[0].state === 'blocked', r.all.slice(0, 300)); }
