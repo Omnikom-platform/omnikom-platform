@@ -175,3 +175,5 @@ A4	test	apps/dashboard/tests/status-undo.spec.ts	A4 Undo puts a status back
 A26	test	apps/dashboard/tests/site-switcher.spec.ts	A26 two sites: pick filters the list
 B2	test	apps/dashboard/tests/sign-out.spec.ts	B2 Sign out ends the session
 B4	test	apps/dashboard/tests/business-switch.spec.ts	B4 the switcher changes business
+B26	test	apps/dashboard/src/pages/staff/ClientList.test.tsx	each row links to its parts screen
+B28	test	apps/dashboard/src/pages/staff/PartsBoard.test.tsx	has one Apply the plan button

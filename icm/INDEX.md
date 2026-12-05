@@ -69,7 +69,7 @@ none
 
 | Path | Owner | Lines | Title | Summary | Load for |
 |---|---|---|---|---|---|
-| docs/product/1-product.md | head-of-operations | 187 | The product | Omnikom Platform replaces services like Luxury Presence for local businesses. It researches and scores a business's presence in search and AI answers, builds... |  |
+| docs/product/1-product.md | head-of-operations | 191 | The product | Omnikom Platform replaces services like Luxury Presence for local businesses. It researches and scores a business's presence in search and AI answers, builds... |  |
 | docs/product/10-expansion.md | head-of-operations | 64 | Expansion | The only place that says how the product grows. Two directions: vertical (more value for one business, through add-ons it switches on) and horizontal (more i... |  |
 | docs/product/11-rules.md | head-of-operations | 125 | Engineering rules | The rules every change is held to. A rule that can be checked by a tool is a check, not a sentence: each rule below names its check where one exists. How ses... |  |
 | docs/product/2-architecture.md | head-of-operations | 137 | Architecture | Three kinds of people touch it. The business uses one magic-link sign-in for two products: the Omnikom CRM and the dashboard. Visitors only ever see the busi... |  |
