@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1284,
+    "sources": 1286,
     "unowned": 0
   },
   "files": [
@@ -11,6 +11,8 @@
     {"path":"apps/dashboard/scripts/check-bundle-secrets.mjs","owner":"platform-build","exports":["MIN_LENGTH","SECRET_NAME","checkFolder","findLeaks","listFiles","secretVariables"],"tests":["apps/dashboard/scripts/check-bundle-secrets.test.mjs"],"feature":""},
     {"path":"apps/dashboard/scripts/check-bundle-secrets.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/scripts/ci.mjs","owner":"platform-build","exports":[],"tests":["tools/omnikom-cli/test/mutate-run.mjs","tools/omnikom-cli/test/mutate.mjs"],"feature":""},
+    {"path":"apps/dashboard/scripts/industry-slugs.mjs","owner":"platform-build","exports":["industrySlugs","industrySlugsPlugin"],"tests":["apps/dashboard/scripts/industry-slugs.test.mjs"],"feature":""},
+    {"path":"apps/dashboard/scripts/industry-slugs.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/scripts/legal-pages.mjs","owner":"platform-build","exports":["legalPages","writeLegalPages"],"tests":["apps/dashboard/scripts/legal-pages.test.mjs"],"feature":""},
     {"path":"apps/dashboard/scripts/legal-pages.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/scripts/preview-port.mjs","owner":"platform-build","exports":["BIND_FAILURE","BLOCK","LISTEN","MAX_TRIES","PORT_ENV","baseUrl","choosePort","inBlock","isBindFailure","nextPort","pickPort","portForPlaywright","portFromEnv","probe","startOnBlock"],"tests":["apps/dashboard/tests/preview-port.mutants.mjs","apps/dashboard/tests/preview-port.test.mjs","apps/dashboard/tests/support/staging.ts","tools/omnikom-cli/test/journey.mjs"],"feature":""},
@@ -146,7 +148,7 @@
     {"path":"apps/dashboard/src/site-context.ts","owner":"platform-build","exports":["SiteContext","SiteValue","useSiteValue"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/supabase.ts","owner":"platform-build","exports":["supabase"],"tests":["apps/dashboard/tests/sign-out.spec.ts"],"feature":""},
     {"path":"apps/dashboard/src/toast.tsx","owner":"platform-build","exports":["ToastAction","ToastProvider","UNDO","useToast"],"tests":["apps/dashboard/tests/site.spec.ts","apps/dashboard/tests/status-undo.spec.ts"],"feature":""},
-    {"path":"apps/dashboard/src/vite-env.d.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/vite-env.d.ts","owner":"platform-build","exports":["default"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/workspace-context.ts","owner":"platform-build","exports":["WorkspaceContext","WorkspaceValue","useWorkspaceValue"],"tests":[],"feature":""},
     {"path":"apps/dashboard/tests/business-switch-mutants.ts","owner":"platform-build","exports":["BusinessSwitchMutant","active","installBusinessSwitchMutant"],"tests":[],"feature":""},
     {"path":"apps/dashboard/tests/business-switch.spec.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -175,7 +177,7 @@
     {"path":"apps/dashboard/tests/support/own-lead.ts","owner":"platform-build","exports":["OwnLead","makeOwnLead","removeOwnLeads"],"tests":[],"feature":""},
     {"path":"apps/dashboard/tests/support/reset-staging-drafts.mjs","owner":"platform-build","exports":["WORKSPACE_A","plan","removeRows","stagingOnly"],"tests":[],"feature":""},
     {"path":"apps/dashboard/tests/support/staging.ts","owner":"platform-build","exports":["BASE_URL","PEOPLE","Person","RUN","TEST_MARK","WS","callAs","leadLabel","mintTokenHash","need","personAccessToken","serviceDelete","serviceGet","serviceRepeat","supabaseHost","supabaseUrl"],"tests":[],"feature":""},
-    {"path":"apps/dashboard/vite.config.ts","owner":"platform-build","exports":["default"],"tests":["apps/dashboard/tests/preview-port.mutants.mjs","apps/dashboard/tests/preview-port.test.mjs"],"feature":""},
+    {"path":"apps/dashboard/vite.config.ts","owner":"platform-build","exports":["default"],"tests":["apps/dashboard/scripts/industry-slugs.test.mjs","apps/dashboard/tests/preview-port.mutants.mjs","apps/dashboard/tests/preview-port.test.mjs"],"feature":""},
     {"path":"clients/check.mjs","owner":"clients","exports":[],"tests":["clients/test/run.mjs","supabase/auth-emails/sender.test.mjs","supabase/ops/test/bring-up.test.mjs","tools/departments/test/mutate.mjs","tools/departments/test/run.mjs","tools/test/test-alert-sender.mjs"],"feature":""},
     {"path":"clients/test/run.mjs","owner":"clients","exports":[],"tests":[],"feature":""},
     {"path":"contracts/examples/crm-lists/build.mjs","owner":"platform-build","exports":[],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
