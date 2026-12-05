@@ -32,6 +32,7 @@ import { sessionTests } from './session.mjs';
 import { truthTests } from './truth.mjs';
 import { trainTests } from './train.mjs';
 import { makeCheck, mutateRunTests } from './mutate-run.mjs';
+import { takeDbTests } from './take-db.mjs';
 
 const onlyUnit = process.argv.includes('--unit'), onlyDb = process.argv.includes('--db');
 // --bail stops at the first FAIL (test/mutate.mjs: a caught mutant needs one red check; a run with no FAIL still runs everything); see makeCheck
@@ -1076,6 +1077,7 @@ async function database() {
     check('apply: applies every migration through apply-staging.mjs', r.exit === 0 && nApplied >= 4, r.all.slice(0, 300));
     r = await run(['apply', ...T]);
     check('apply: a second run applies none', r.exit === 0 && r.json.data.applied.length === 0 && r.json.data.skipped.length === nApplied);
+    await takeDbTests({ check, cli, db, port: cluster.port });   // the approve chain of seo take on the real schema (TEST rows only)
     r = await run(['status', ...T]);
     check('status: all applied, none pending, none mismatched', r.exit === 0 && r.json.data.migrations.pending.length === 0 && r.json.data.migrations.applied.length === nApplied && r.json.data.migrations.mismatched.length === 0);
     check('status: no functions URL for a local target -> functions not checked', r.json.data.functions.checked === false);
