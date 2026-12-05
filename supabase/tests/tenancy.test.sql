@@ -4725,11 +4725,12 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
 end $$;
 -- (g) the same refusal from all nine functions of migrations 56 and 57 (two copies of one staff check, tied by one test): the same error code and text
 --     for owner A (no staff row) and for staff without an open window; staff_close needs only staff with MFA, so staff without a window may close (nothing to close)
-do $$ declare c text; k int; stmt text; w text := '57575757-0000-0000-0000-000000000000'; a uuid; v_msg text; n int := 0; begin
+do $$ declare c text; arr text[] := array['00000000-0000-0000-0000-00000000000a|aal2', '00000000-0000-0000-0000-0000000057a1|aal2']; i int; k int; stmt text; w text := '57575757-0000-0000-0000-000000000000'; a uuid; v_msg text; n int := 0; begin
   select id into a from business_answers where workspace_id = w::uuid limit 1;
-  foreach c in array array['00000000-0000-0000-0000-00000000000a|aal2', '00000000-0000-0000-0000-0000000057a1|aal2'] loop
+  for i in 1..2 loop   -- by position: the walls namespace renames the uuid text, so no test may match on it
+    c := arr[i];
     for k in 1..9 loop
-      continue when k = 4 and c like '%57a1|%';
+      continue when k = 4 and i = 2;
       stmt := case k
         when 1 then format('select service.add_client(test.cl(%1$L, %2$L), %3$L, %4$L)', split_part(c, '|', 1), split_part(c, '|', 2), 'TEST T57 Wall', 'plumbing')
         when 2 then format('select service.client_board(test.cl(%1$L, %2$L))', split_part(c, '|', 1), split_part(c, '|', 2))
