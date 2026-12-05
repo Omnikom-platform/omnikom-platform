@@ -6,6 +6,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { main } from "./lib-test-kit.mjs";
+import { isMain } from "./lib-main.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const KEYVAL = "sbp_FAKEKEYVALUE0123456789";
@@ -415,4 +416,5 @@ const MUTANTS = [
   { name: "missing: a kept step sent as done", patches: [{ file: "lib-run-writer.mjs", from: "(entry.adopted || entry.kept) && !new Set", to: "entry.adopted && !new Set" }], expect: [/^writer m9 \(R1\): a kept step in a new run/] },
   { name: "missing: a resumed run resends a done step as held", patches: [{ file: "lib-run-writer.mjs", from: "if (entry.kept && sentHere.entries", to: "if (false && sentHere.entries" }], expect: [/^writer m9 \(R1\): a kept step in the same run id/] },
 ];
-if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(); } })()) process.exitCode = await main({ label: "RUN WRITER", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });
+if (isMain(import.meta.url) && process.argv.slice(2).includes("--help")) { console.log("usage: node test-run-writer.mjs [--no-mutants] [--mutant <name part>]"); process.exit(0); }
+if (isMain(import.meta.url)) process.exitCode = await main({ label: "RUN WRITER", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });

@@ -2,9 +2,7 @@
 // usage: node run-check.mjs <run id> --target staging [--want <step>,<step>]   exit 0 all good, 1 something wrong, 2 usage, 3 not staging
 // sql and fetch are injected (the tests give fakes; the real ones are makeSql over resolveTarget('staging').dbUrl and global fetch). No output line carries a key, a URL or a document body.
 import crypto from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { isMain } from "./lib-main.mjs";
 
 export const CLI_LIB = "../../../tools/omnikom-cli/lib/";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -62,6 +60,6 @@ export async function runCheck({ argv, sql = null, fetchFn = (u, o) => fetch(u, 
   return bad ? 1 : 0;
 }
 
-if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(); } })()) {
+if (isMain(import.meta.url)) {
   process.exitCode = await runCheck({ argv: process.argv.slice(2), env: process.env });
 }

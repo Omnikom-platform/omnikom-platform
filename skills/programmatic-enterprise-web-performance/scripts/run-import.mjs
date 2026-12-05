@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LIMITS, toRows } from "./lib-run-writer.mjs";
+import { isMain } from "./lib-main.mjs";
 
 const BEAT_AFTER_MS = 60000;   // an upload that ends this long after the last beat is followed by one (run_take fails a run with no beat for 15 minutes)
 const codeOf = (e) => (String(e && e.message).match(/^[A-Z]-[A-Z-]+/) || ["the call failed"])[0];
@@ -110,7 +111,7 @@ export async function runImport({ argv, sink = null, makeSink = null, pipeline, 
   return failedAt || endFailed ? 1 : 0;
 }
 
-if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(); } })()) {
+if (isMain(import.meta.url)) {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const pipeline = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8"));
   process.exitCode = await runImport({ argv: process.argv.slice(2), pipeline, env: process.env });
