@@ -71,6 +71,7 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
                   {gate?.reason ? <p className={css.muted} data-plan="DP-1.7-14">{gate.reason}</p> : null}
                   <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy || !gate?.enabled}
                     onClick={() => { if (approval.doc?.sha256) onApprove(approval.kind, approval.doc.sha256); }}>{WORDS.approve}</button>
+                  {approval.doc && !approval.doc.sha256 ? <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={onResume}>{WORDS.resume}</button> : null}
                 </div>
               ) : (
                 <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={onResume}>{WORDS.resume}</button>

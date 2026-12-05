@@ -175,10 +175,23 @@ describe('Approve on an approve-<kind> wait', () => {
   it('seeded fault: Approve enabled without a fingerprint (either shape), or with no document', () => {
     for (const d of [bodyRow('business', null), fileRow('business', null)]) {
       const tree = waitApprove('approve-business', [d], { opened: new Set([openKey(d)]) });
-      expect(labelled(tree, 'Approve')!.props.disabled).toBe(true); expect(text(tree)).toContain('Not checked yet, so it cannot be approved. Start a new run when this one ends.');
+      expect(labelled(tree, 'Approve')!.props.disabled).toBe(true); expect(text(tree)).toContain('Not checked yet, so it cannot be approved. Press Resume to check it again.');
     }
     const none = waitApprove('approve-business', []);
     expect(labelled(none, 'Approve')!.props.disabled).toBe(true); expect(text(none)).toContain('The file to approve is not here yet');
+  });
+  it('an unchecked file names a real way on: the sentence, and Resume shown and enabled (Approve stays off)', () => {
+    const onResume = vi.fn();
+    for (const d of [bodyRow('business', null), fileRow('business', null)]) {
+      const tree = waitApprove('approve-business', [d], { opened: new Set([openKey(d)]), onResume });
+      expect(text(tree)).toContain('Not checked yet, so it cannot be approved. Press Resume to check it again.');
+      expect(labelled(tree, 'Approve')!.props.disabled).toBe(true);
+      const r = labelled(tree, 'Resume')!;
+      expect(r).toBeDefined(); expect(r.props.disabled).toBe(false);
+      (r.props.onClick as () => void)();
+    }
+    expect(onResume).toHaveBeenCalledTimes(2);
+    expect(labelled(waitApprove('approve-business', [bodyRow('business', SHA_A)]), 'Resume')).toBeUndefined();
   });
   it('seeded fault: Approve sends another document\'s sha (the row of the waiting kind is the one sent; a re-read row carries the new sha)', () => {
     const onApprove = vi.fn();
