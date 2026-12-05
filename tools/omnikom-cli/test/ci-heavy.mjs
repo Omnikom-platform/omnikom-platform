@@ -30,6 +30,7 @@ import { parseShard } from './mutate-run.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI_DIR = 'tools/omnikom-cli/';
 const CI_YML = '.github/workflows/ci.yml';
+const CI_FILES = [CI_YML, '.github/workflows/full.yml'];   // full.yml holds the shard jobs that run this script
 
 // a reached file that runs the suite but not the mutants (the shards line above)
 export const suiteOnly = f => /\.md$/i.test(f) || (f.startsWith('apps/dashboard/') && !f.startsWith('apps/dashboard/e2e/'));
@@ -40,7 +41,7 @@ export function decide({ repo, env = process.env, mutants = false }) {
   const c = changedSinceBase({ repo, env });
   if (!c.ok) return { needed: true, reason: c.reason, changed: [] };
   const changed = c.changed;
-  const direct = changed.filter(f => f.startsWith(CLI_DIR) || f === CI_YML);
+  const direct = changed.filter(f => f.startsWith(CLI_DIR) || CI_FILES.includes(f));
   if (direct.length) return { needed: true, reason: direct.slice(0, 5).join(', '), changed };
   if (changed.length === 0) return { needed: false, reason: '0 changed files, none read by the CLI suite', changed };
   let reached;

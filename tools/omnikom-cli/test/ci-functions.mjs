@@ -23,7 +23,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 // a path that is, or sits under, one of these moves the function mutants' verdict
 export const FUNCTION_INPUTS = ['supabase/functions/', 'supabase/migrations/', 'supabase/tests/', 'contracts/', 'tools/crm-map/', 'tools/proc-guard/',
   'tools/omnikom-cli/test/mutate-run.mjs', 'tools/omnikom-cli/test/ci-functions.mjs', 'tools/omnikom-cli/commands/seed.mjs', 'tools/omnikom-cli/lib/',
-  'sites/test-demo-a/', 'deno.json', 'deno.lock', '.github/workflows/ci.yml'];
+  'sites/test-demo-a/', 'deno.json', 'deno.lock', '.github/workflows/ci.yml', '.github/workflows/full.yml'];
 export const isFunctionInput = f => FUNCTION_INPUTS.some(p => (p.endsWith('/') ? f.startsWith(p) : f === p));
 
 // -> { needed, reason }   (never throws: anything unreadable means needed)
