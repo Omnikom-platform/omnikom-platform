@@ -19,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { validate, validateBusiness } from "./targets-validate.mjs";
-import { tokens, overlap, slugify, titleCase, STOP } from "./lib-text.mjs";
+import { tokens, overlap, slugify, titleCase, STOP, THRESHOLD } from "./lib-text.mjs";
 import { normPath } from "./lib-site.mjs";
 import { loadIndustry, RULES_DIR } from "./lib-plan.mjs";
 import { compatibleTypes } from "./lib-growth.mjs";
@@ -393,11 +393,32 @@ const order = [...items, ...off].map((x) => ({ ...x, score: Math.round((x.impact
   .sort((a, b) => Number(b.quickWin) - Number(a.quickWin) || b.score - a.score || b.clusterPriority - a.clusterPriority || a.id.localeCompare(b.id)).map((x, i) => ({ rank: i + 1, ...x }));
 writeJson("priorities.json", { version: 1, generatedAt: OPTS.today, rule: "quick wins (effort 1, impact >= 2) first, then impact / effort, then the cluster priority from targets.json", items: order });
 
+// header menu, and the gaps between the plan and the business's services and kept phrases (job PAGE-PLAN-B)
+const menuPage = (x) => ({ label: x.title, path: x.path });
+writeJson("menu.json", { version: 1, generatedAt: OPTS.today, items: pages.filter((x) => x.parent === "/").sort(byPrio).map((x) => ({ ...menuPage(x), children: pages.filter((c) => c.parent === x.path).sort(byPrio).map(menuPage) })) });
+const clusterPages = pages.filter((x) => x.cluster);
+const heldBy = (words, texts) => texts.some((t) => overlap(words, t) >= THRESHOLD);
+const svcList = Array.isArray(business.services) ? business.services.map((s) => String(s).trim()).filter(Boolean) : null;
+const svcHeld = (s) => clusterPages.some((x) => heldBy(s, [x.cluster.primaryQuery, x.title || ""]));
+const svcMissing = (svcList || []).filter((s) => !svcHeld(s));
+let phrasesDoc = null;
+try { phrasesDoc = j(path.join(pewp, "research", "phrases-checked.json")); } catch { phrasesDoc = null; }
+const kept = phrasesDoc && Array.isArray(phrasesDoc.kept) ? phrasesDoc.kept.map((k) => String(k.phrase ?? k).trim()).filter(Boolean) : null;
+const phraseMissing = (kept || []).filter((p) => !clusterPages.some((x) => heldBy(p, [x.cluster.primaryQuery, ...(x.cluster.queries || [])])));
+writeJson("gaps.json", { version: 1, generatedAt: OPTS.today,
+  services: { state: svcList ? "from-services-list" : "from-clusters-only", missing: svcMissing },
+  phrases: { state: kept ? "checked" : "not-checked", kept: kept ? kept.length : 0, missing: phraseMissing } });
+const gapLines = [
+  ...(svcList ? svcMissing.map((s) => `service with no page: ${s}`) : ["services: checked against the page queries only (business.json has no services list)"]),
+  ...(kept ? [`${pages.length} pages for ${kept.length} kept phrases`, ...phraseMissing.map((p) => `kept phrase with no page: ${p}`)] : ["phrases: not checked (no phrases-check output)"]),
+];
+
 fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.name}, ${OPTS.today})`, "",
   `${pages.length} pages (${pages.filter((x) => x.cluster).length} from clusters, ${pages.filter((x) => !x.cluster).length} support), ${links.length} planned internal links, ${progPages.length} programmatic pages.`, "",
   "Page titles:", ...pages.map((x) => `- ${x.path}: ${x.title}`), "",
   "This is the page plan (the file plan/sitemap.json): which pages the site should have and which search each one targets. It is not the sitemap file search engines read (sitemap.xml); that file is made later from the pages that are built.", "",
   "| Rank | Item | Impact | Effort | Quick win |", "|---|---|---|---|---|", ...order.map((x) => `| ${x.rank} | ${x.what} | ${x.impact} | ${x.effort} | ${x.quickWin ? "yes" : ""} |`), "",
+  ...gapLines, "",
   `Programmatic data source: ${OPTS.dataSource || "TO DECIDE (plan/programmatic.json)"}.`, `Off-site link gap: ${offsite.links.status}.`,
   ...(pm ? [`Prompt map (${pm.rel}): ${promptLine}; the file plan/prompt-coverage.json says which page answers which prompt.`] : []), ""].join("\n"));
 

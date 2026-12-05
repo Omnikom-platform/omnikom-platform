@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1243,
+    "sources": 1244,
     "unowned": 0
   },
   "files": [
@@ -570,6 +570,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-phrases.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-pipeline.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-plan-gate.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-plan-menu.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-plan-merge.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-plan-prev.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-position-halves.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

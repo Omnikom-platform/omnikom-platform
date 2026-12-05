@@ -2280,7 +2280,9 @@
    ],
    "outputs": [
     "{pewp}/plan/sitemap.json",
-    "{pewp}/plan/summary.md"
+    "{pewp}/plan/summary.md",
+    "{pewp}/plan/menu.json",
+    "{pewp}/plan/gaps.json"
    ],
    "dependsOn": [
     "targets-validate",
