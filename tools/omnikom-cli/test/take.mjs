@@ -54,6 +54,9 @@ export async function takeTests({ check, cli }) {
   // a run that waits for a person: the database answers waiting_person to the end, and that is the state reported (never done)
   { const w = world([RUN], { endAnswer: 'waiting_person' }), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, runner(0));
     said('a run that waits for a person is reported waiting_person, not done (exit 0)', r.exit === 0 && r.json.data.took.length === 1 && r.json.data.took[0].state === 'waiting_person' && /waiting_person/.test(r.json.data.text) && !/: done/.test(r.json.data.text), r.all.slice(0, 300)); }
+  // the child gets the run id and the worker (job 5a-2): the writer is on only when OMNIKOM_RUN_ID is set
+  { const w = world([RUN]), rn = runner(0), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, rn), ce = (rn.calls[0] && rn.calls[0].o && rn.calls[0].o.env) || {};
+    said('the child gets OMNIKOM_RUN_ID and OMNIKOM_RUN_WORKER', r.exit === 0 && ce.OMNIKOM_RUN_ID === ID && ce.OMNIKOM_RUN_WORKER === 'w1', JSON.stringify([ce.OMNIKOM_RUN_ID, ce.OMNIKOM_RUN_WORKER])); }
   // nothing queued: no start, no end, exit 0
   { const w = world([]), rn = runner(0), r = await go(['--once', '--target', 'staging'], w, rn);
     said('nothing queued: nothing runs and nothing is ended (exit 0)', r.exit === 0 && rn.calls.length === 0 && w.sql.length === 1 && r.json.data.took.length === 0, r.all.slice(0, 200)); }

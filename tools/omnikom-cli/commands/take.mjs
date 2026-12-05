@@ -51,7 +51,7 @@ async function work(ctx, sql, worker, run, pewpOf) {
   let code = null, said = '';
   try {
     const runner = ctx.run || (await importRepo('tools/proc-guard/index.mjs')).runLimited;
-    const r = await runner(process.execPath, [OMNIKOM, 'seo', 'run', `profile:${run.slug}`, '--client', run.slug], { cwd: ctx.repo, env: ctx.env, timeout: SEO_MINUTES * 60000 });
+    const r = await runner(process.execPath, [OMNIKOM, 'seo', 'run', `profile:${run.slug}`, '--client', run.slug], { cwd: ctx.repo, env: { ...ctx.env, OMNIKOM_RUN_ID: run.id, OMNIKOM_RUN_WORKER: worker }, timeout: SEO_MINUTES * 60000 });
     code = typeof r.status === 'number' ? r.status : null;
     said = String(r.stderr || '').split(/\r?\n/).filter(Boolean).pop() || '';
   } catch (e) {

@@ -1123,6 +1123,11 @@ const MUTANTS = [
   ["[take] seo take: a run_end the database refuses is ignored", "commands/take.mjs", "if (!e.ok) throw new Blocked(", "if (false) throw new Blocked(", 'unit'],
   ["[take] seo take: a waiting run reported done", "commands/take.mjs", "state: ended, error: ended === state ? error : null", "state, error", 'unit'],
   ["[take] seo take: the error line is not cut at 300", "commands/take.mjs", "slice(0, 300);", "slice(0, 3000);", 'unit'],
+  // ---- run sink (job 5a-2): the real sink of the run writer and the run id in the taken run's child
+  ["sink: run_step without p_documents", "lib/run-sink.mjs", "const list = Object.entries(args).map(", "const list = Object.entries(args).filter(([k]) => k !== 'p_documents').map(", 'unit'],
+  ["sink: upload path without the workspace", "lib/run-sink.mjs", "const path = `${w}/${runId}/${rel}`;", "const path = `${runId}/${rel}`;", 'unit'],
+  ["sink: sha256 of the text, not the bytes", "lib/run-sink.mjs", ".update(body).digest('hex')", ".update(body.toString('utf8')).digest('hex')", 'unit'],
+  ["take: the child does not get the run id", "commands/take.mjs", "OMNIKOM_RUN_ID: run.id, ", "", 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
