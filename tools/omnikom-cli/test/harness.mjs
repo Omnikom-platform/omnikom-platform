@@ -247,7 +247,7 @@ export async function makeSupabaseModel({ makeSql, dbUrl, anonKey, secretKey, to
   const sql = makeSql({ url: dbUrl });
   const lit = v => `'${String(v).replace(/'/g, "''")}'`;
   const b64u = o => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
-  const jwt = claims => `${b64u({ alg: 'HS256', typ: 'JWT' })}.${b64u({ role: 'authenticated', exp: 4102444800, ...claims })}.${Buffer.from(String(Math.random()) + String(Math.random())).toString('hex').slice(0, 43)}`;
+  const jwt = claims => `${b64u({ alg: 'HS256', typ: 'JWT' })}.${b64u({ role: 'authenticated', exp: 4102444800, session_id: '58c00000' + String(claims.sub).slice(8), ...claims })}.${Buffer.from(String(Math.random()) + String(Math.random())).toString('hex').slice(0, 43)}`;
   const claimsOf = auth => { try { return JSON.parse(Buffer.from(String(auth).replace(/^Bearer /, '').split('.')[1], 'base64url').toString()); } catch { return null; } };
   const reply = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json' } });
   const FACTOR = '11111111-aaaa-4aaa-8aaa-111111111111';
@@ -281,7 +281,7 @@ export async function makeSupabaseModel({ makeSql, dbUrl, anonKey, secretKey, to
       if (p === `/factors/${FACTOR}/verify`) {
         const now = Date.now() / 1000;
         const ok = [now - 30, now, now + 30].some(t => totp(totpSecret || issued, t) === body.code);
-        return ok && body.challenge_id === 'challenge-1' ? reply(200, { access_token: jwt({ sub: c.sub, aal: 'aal2' }) }) : reply(400, { msg: 'Invalid TOTP code entered' });
+        return ok && body.challenge_id === 'challenge-1' ? reply(200, { access_token: jwt({ sub: c.sub, aal: 'aal2', session_id: '58c00000' + String(c.sub).slice(8) }) }) : reply(400, { msg: 'Invalid TOTP code entered' });
       }
       return reply(404, { msg: 'no such Auth endpoint in the model' });
     }
@@ -296,12 +296,12 @@ export async function makeSupabaseModel({ makeSql, dbUrl, anonKey, secretKey, to
     const ids = (u.searchParams.get('id') || '').replace(/^(in\.\(|eq\.)/, '').replace(/\)$/, '').split(',').filter(Boolean);
     const where = ids.length ? `where id in (${ids.map(i => `${lit(i)}::uuid`).join(', ')})` : '';
     if (init.method === 'PATCH') {
-      const script = `begin;\nset local role authenticated;\nselect set_config('request.jwt.claims', ${lit(JSON.stringify({ sub: claims.sub, aal: claims.aal, role: 'authenticated' }))}, true), set_config('request.jwt.claim.sub', ${lit(claims.sub)}, true);\nupdate leads set status = ${lit(body.status)}::text ${where};\ncommit;`;
+      const script = `begin;\nset local role authenticated;\nselect set_config('request.jwt.claims', ${lit(JSON.stringify({ sub: claims.sub, aal: claims.aal, session_id: claims.session_id, role: 'authenticated' }))}, true), set_config('request.jwt.claim.sub', ${lit(claims.sub)}, true);\nupdate leads set status = ${lit(body.status)}::text ${where};\ncommit;`;
       const r = sql.exec(script);
       return r.ok ? reply(200, []) : reply(/permission denied/.test(r.message) ? 403 : 400, { code: '42501' });
     }
     const q = `select id from public.${table} ${where} limit ${Number(u.searchParams.get('limit')) || 1000}`;
-    const r = leaky ? sql.rows(q) : sql.rows(q, { claims: { sub: claims.sub, aal: noMfa ? 'aal2' : claims.aal, role: 'authenticated' } });
+    const r = leaky ? sql.rows(q) : sql.rows(q, { claims: { sub: claims.sub, aal: noMfa ? 'aal2' : claims.aal, session_id: claims.session_id, role: 'authenticated' } });
     return r.ok ? reply(200, r.rows) : reply(403, { code: '42501' });
   }
   model.calls = calls;

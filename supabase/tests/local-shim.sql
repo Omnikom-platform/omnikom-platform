@@ -23,7 +23,7 @@ create table auth.users (id uuid primary key, email text unique, encrypted_passw
   email_change_token_current varchar(255) default '', phone_change text default '', phone_change_token varchar(255) default '', reauthentication_token varchar(255) default '',
   raw_app_meta_data jsonb, raw_user_meta_data jsonb, is_sso_user boolean not null default false, is_anonymous boolean not null default false);
 -- Supabase's own record of each session; factor_id is the factor the session used (migration 59 reads it)
-create table auth.sessions (id uuid primary key, user_id uuid not null, factor_id uuid, aal text, created_at timestamptz default now(), updated_at timestamptz default now());
+create table auth.sessions (id uuid primary key, user_id uuid not null, factor_id uuid, aal text, not_after timestamptz, created_at timestamptz default now(), updated_at timestamptz default now());
 -- the second factors of a login (STAFF-PAIR: the CLI reads the one verified totp factor)
 create table auth.mfa_factors (id uuid primary key, user_id uuid not null, factor_type text not null, status text not null, created_at timestamptz default now(), updated_at timestamptz default now());
 create function auth.jwt() returns jsonb language sql stable as

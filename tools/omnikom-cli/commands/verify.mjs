@@ -15,7 +15,7 @@
 import { Usage, Blocked } from '../lib/errors.mjs';
 import { uuidLit, lit, jsonLit } from '../lib/sql.mjs';
 import { result } from '../lib/ctx.mjs';
-import { parseIdentity, machineKey, personToken, PERSONS } from '../lib/identity.mjs';
+import { parseIdentity, machineKey, personToken, PERSONS, staffSession } from '../lib/identity.mjs';
 import { WS_A, WS_B } from './seed.mjs';
 import { callFunction } from '../lib/fn.mjs';
 import { loadFixture } from '../lib/fixtures.mjs';
@@ -243,7 +243,8 @@ async function verifyPeople(ctx) {
     r = await call('/api_keys?select=id&limit=5', 'member-a1');
     add('a member reading the key registry gets nothing', '200, 0 rows', r.status, same(idsOf(r), []));
     if (withStaff) {
-      const win = sql.scalar(`select service.staff_open(${jsonLit({ sub: PERSONS.staff.sub, aal: 'aal2' })}, 'omnikom verify --only people: the staff checks', 5)`);
+      let staffSessionId; try { staffSessionId = staffSession(sql, PERSONS.staff); } catch (e) { throw new Blocked(e.message, 'seed the staff login with omnikom seed test'); }
+      const win = sql.scalar(`select service.staff_open(${jsonLit({ sub: PERSONS.staff.sub, aal: 'aal2', session_id: staffSessionId })}, 'omnikom verify --only people: the staff checks', 5)`);
       if (!win.ok || !win.value) throw new Blocked(`could not open a staff window (${win.code}: ${win.message})`, 'apply migration 43 (service.staff_open) to this target first');
       r = await call(q, 'staff');
       add('staff at aal2 read every lead (control: MFA session works)', 'both test leads', r.status, same(idsOf(r), made));

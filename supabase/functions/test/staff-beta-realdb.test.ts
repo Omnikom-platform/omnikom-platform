@@ -2,10 +2,10 @@
 // The fake storage records every signing (harness.mjs: buckets 'media' and 'audit'). Tests are tagged [RUNDB] (FN_TEST_FILTER="[RUNDB]").
 import { handle } from '../staff-beta/index.ts';
 import { asCaller } from '../_shared/db.ts';
-import { assert, call, eq, fake, mint, SUB, securityEvents, t, withSql } from './util.ts';
+import { assert, call, eq, fake, mint, SUB, securityEvents, sessionOf, t, withSql } from './util.ts';
 
 const door = (who: Parameters<typeof call>[3], body: Record<string, unknown>) => call(handle, 'staff-beta', body, who);
-const STAFF: { sub: string; aal: string; role: string; email: string } = { sub: SUB.staff, aal: 'aal2', role: 'authenticated', email: 'staff@test' };
+const STAFF: { sub: string; aal: string; role: string; email: string; session_id: string } = { sub: SUB.staff, aal: 'aal2', role: 'authenticated', email: 'staff@test', session_id: sessionOf(SUB.staff) };
 const closeWindows = () => withSql(sql => sql`delete from public.staff_access where user_id = ${SUB.staff}::uuid`);
 const openWindow = () => withSql(sql => sql`select service.staff_open(${STAFF}::jsonb, 'TEST door: run actions on the real schema', 5)`);
 const count = (q: string, ...v: unknown[]) => withSql(async sql => (await sql.unsafe(q, v))[0].n as number);

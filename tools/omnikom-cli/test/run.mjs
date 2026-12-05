@@ -400,31 +400,32 @@ async function units() {
 
   // ---- privacy open | list | move over a spy: the staff window, the person's claims, the SQL text (C11-b)
   const PW = 'aaaaaaaa-0000-0000-0000-000000000000', PS = '00000000-0000-0000-0000-00000000005f';
-  const PSTC = `'{"sub":"${PS}","aal":"aal2","role":"authenticated"}'::jsonb`;
+  const PSESS = '58c00000' + PS.slice(8);   // the session STAFF-PAIR seeds for the staff login; the CLI reads it (identity.staffSession) and sends it as session_id
+  const PSTC = `'{"sub":"${PS}","aal":"aal2","role":"authenticated","session_id":"${PSESS}"}'::jsonb`;
   const psent = [];
   const pspy = bad => (cmd, args, o) => {
     const text = String(o.input);
     psent.push(text);
     if (bad !== null && text.includes(bad)) return { status: 1, stdout: '', stderr: 'psql: ERROR:  S-NOT-FOUND: not found\n' };
-    const out = text.includes('staff_open') ? '[{"v":"2030-01-01T00:05:00+00:00"}]' : text.includes('open_privacy') ? UUID_X : '[]';
+    const out = text.includes('auth.sessions') ? `[{"id":"${PSESS}"}]` : text.includes('staff_open') ? '[{"v":"2030-01-01T00:05:00+00:00"}]' : text.includes('open_privacy') ? UUID_X : '[]';
     return { status: 0, stdout: out + '\n', stderr: '' };
   };
   const pcall = async (pa, bad = null) => { psent.length = 0; return cli(['privacy', ...pa, '--target', 'local'], { LOCAL_DB_URL: 'postgres://postgres@127.0.0.1:1/x' }, { spawn: pspy(bad) }); };
   r = await pcall(['open', '--as', 'staff', '--workspace', PW, '--kind', 'access', '--subject', 'p@example.test', '--note', 'n1']);
   check('privacy open: staff open a 5 minute window, act with their claims and close it after',
-    r.exit === 0 && r.json.data.request === UUID_X && psent.length === 3 && psent[0].includes("'omnikom privacy open', 5)")
-    && psent[1].includes(`service.open_privacy_request(${PSTC}, '${PW}'::uuid, 'access'::public.privacy_request_kind, 'p@example.test', 'n1');`)
-    && psent[2].includes('set until = now() where') && psent[2].includes("until = '2030-01-01T00:05:00+00:00'::timestamptz"), `exit ${r.exit} ${psent.length} ${r.all.slice(0, 300)}`);
+    r.exit === 0 && r.json.data.request === UUID_X && psent.length === 4 && psent[0].includes('from auth.sessions') && psent[1].includes("'omnikom privacy open', 5)")
+    && psent[2].includes(`service.open_privacy_request(${PSTC}, '${PW}'::uuid, 'access'::public.privacy_request_kind, 'p@example.test', 'n1');`)
+    && psent[3].includes('set until = now() where') && psent[3].includes("until = '2030-01-01T00:05:00+00:00'::timestamptz"), `exit ${r.exit} ${psent.length} ${r.all.slice(0, 300)}`);
   r = await pcall(['open', '--as', 'owner-a', '--workspace', PW, '--kind', 'opt-out', '--subject', 'p@example.test']);
   const pown = [...psent];
   const rPb = await pcall(['open', '--as', 'staff', '--workspace', PW, '--kind', 'access', '--subject', 'p@example.test'], 'staff_open');
   check('privacy open: an owner opens no window; a refused window stops a staff call (exit 1, S-NOT-FOUND, nothing else sent)',
     r.exit === 0 && pown.length === 1 && !pown[0].includes('staff_open') && pown[0].includes("'opt-out'::public.privacy_request_kind")
-    && rPb.exit === 1 && rPb.json.code === 'S-NOT-FOUND' && psent.length === 1, `${r.exit} ${rPb.exit} ${psent.length}`);
+    && rPb.exit === 1 && rPb.json.code === 'S-NOT-FOUND' && psent.length === 2, `${r.exit} ${rPb.exit} ${psent.length}`);
   r = await pcall(['list', '--as', 'staff']);
   check('privacy list: staff list inside a window, with their claims, not done and not refused, window closed after',
-    r.exit === 0 && psent.length === 3 && psent[1].includes('set local role authenticated') && psent[1].includes(PS)
-    && psent[1].includes("from public.privacy_requests where state not in ('done', 'refused')") && psent[2].includes('set until = now()'), `exit ${r.exit} ${psent.length}`);
+    r.exit === 0 && psent.length === 4 && psent[2].includes('set local role authenticated') && psent[2].includes(PS) && psent[2].includes(PSESS)
+    && psent[2].includes("from public.privacy_requests where state not in ('done', 'refused')") && psent[3].includes('set until = now()'), `exit ${r.exit} ${psent.length}`);
   r = await pcall(['list', '--as', 'owner-b', '--workspace', PW, '--state', 'done']);
   check('privacy list: --state and --workspace narrow it, no window for an owner',
     r.exit === 0 && psent.length === 1 && psent[0].includes(`where state = 'done'::public.privacy_request_state and workspace_id = '${PW}'::uuid order by`) && !psent[0].includes('not in'), `exit ${r.exit} ${psent.length}`);
@@ -432,8 +433,8 @@ async function units() {
   const rPm = await pcall(['move', '--as', 'owner-a', '--request', UUID_X, '--to', 'done']);
   check('privacy move: the state and note go to service.set_privacy_request_state; no note is null::text',
     r.exit === 0 && rPm.exit === 0 && psent.length === 1 && psent[0].includes(", 'done'::public.privacy_request_state, null::text);")
-    && (await pcall(['move', '--as', 'staff', '--request', UUID_X, '--to', 'in-progress', '--note', 'n2'])) && psent.length === 3
-    && psent[1].includes(`service.set_privacy_request_state(${PSTC}, '${UUID_X}'::uuid, 'in-progress'::public.privacy_request_state, 'n2');`), `exit ${r.exit} ${rPm.exit} ${psent.length}`);
+    && (await pcall(['move', '--as', 'staff', '--request', UUID_X, '--to', 'in-progress', '--note', 'n2'])) && psent.length === 4
+    && psent[2].includes(`service.set_privacy_request_state(${PSTC}, '${UUID_X}'::uuid, 'in-progress'::public.privacy_request_state, 'n2');`), `exit ${r.exit} ${rPm.exit} ${psent.length}`);
   const pbad = [['open', '--as', 'staff', '--kind', 'access', '--subject', 'p@example.test'], ['open', '--as', 'staff', '--workspace', 'nope', '--kind', 'access', '--subject', 'p@example.test'],
     ['open', '--as', 'runner', '--workspace', PW, '--kind', 'access', '--subject', 'p@example.test'], ['move', '--as', 'staff', '--request', UUID_X], ['list']];
   let pusage = true;
@@ -1527,6 +1528,39 @@ commit;`;
     r = await run(['privacy', 'open', ...T, '--as', 'staff', '--workspace', WS_A, '--kind', 'bogus', '--subject', 'priv-b-3@example.test']);
     check('privacy open: an owner opens no window (still 1 window row); a bogus kind is refused by the database (exit 1); no window stays open',
       oOwner && wStill && r.exit === 1 && db.query("select count(*) from public.privacy_requests where subject like 'priv-b-%@example.test'") === '2' && db.query(popen) === '0', r.all.slice(0, 300));
+    // ---- STAFF-SESSION-3B: a staff call carries the paired session of the login (migration 59), read once before anything is written
+    {
+      const SU = PERSONS.staff.sub, SS = '58c00000' + SU.slice(8), SF = '58c0f000' + SU.slice(8), SN = 'bad00000' + SU.slice(8), S2 = '00000000-0000-0000-0000-0000000000c2';
+      const OF = '0ff00000' + SU.slice(8), F2 = '58c0f000' + S2.slice(8), SS2 = '58c00000' + S2.slice(8);
+      const tally = () => db.query("select (select count(*) from staff_access) || '/' || (select count(*) from audit_log) || '/' || (select count(*) from public.privacy_requests)");
+      const lst = () => run(['privacy', 'list', ...T, '--as', 'staff', '--workspace', WS_A]);
+      const ses = (id, user, factor, created, notAfter = 'null') => db.query(`insert into auth.sessions (id, user_id, factor_id, aal, created_at, not_after) values ('${id}', '${user}', '${factor}', 'aal2', ${created}, ${notAfter})`);
+      const drop = id => db.query(`delete from auth.sessions where id = '${id}'`);
+      const t0 = tally();
+      db.query(`delete from auth.sessions where id = '${SS}'`);
+      r = await run(['privacy', 'open', ...T, '--as', 'staff', '--workspace', WS_A, '--kind', 'access', '--subject', 'priv-b-4@example.test']);
+      const noSes = r;
+      const t1 = tally();
+      ses(SS, SU, SF, 'now()');
+      check('privacy open as staff with no paired session: exit 1, the NEEDS-STAFF-SESSION line, and no window, audit row or request is written',
+        noSes.exit === 1 && noSes.all.includes('NEEDS-STAFF-SESSION: this staff login has no signed-in session on its paired device') && t1 === t0, `${noSes.exit} ${t0} ${t1} ${noSes.all.slice(0, 200)}`);
+      check('privacy open as staff with no session: the output holds no session id, no factor id and no email',
+        [SS, SF, SN, OF, 'staff@omnikom'].every(x => !noSes.all.includes(x)), noSes.all.slice(0, 200));
+      ses(SN, SU, OF, "now() + interval '1 minute'");   // the newest session is of another factor: 59 refuses it, so it is not used
+      const wf = await lst(); drop(SN);
+      ses(SN, SU, SF, "now() + interval '1 minute'", "now() - interval '1 hour'");   // the newest session is expired: not used either
+      const ex = await lst(); drop(SN);
+      check('staff list: a newer session of another factor and a newer expired session are skipped; the paired live one is used', wf.exit === 0 && ex.exit === 0, `${wf.exit} ${ex.exit} ${(wf.all + ex.all).slice(0, 200)}`);
+      // another staff login with a newer session of its own factor: not used for this login
+      db.query(`insert into auth.users (id, email) values ('${S2}', 'staff2@test') on conflict do nothing`);
+      db.query(`insert into auth.mfa_factors (id, user_id, factor_type, status) values ('${F2}', '${S2}', 'totp', 'verified') on conflict do nothing`);
+      db.query(`insert into public.staff (user_id, factor_id) values ('${S2}', '${F2}') on conflict do nothing`);
+      ses(SS2, S2, F2, "now() + interval '1 minute'");
+      const other = await lst();
+      db.query(`delete from auth.sessions where id = '${SS2}'`); db.query(`delete from public.staff where user_id = '${S2}'`);
+      db.query(`delete from auth.mfa_factors where id = '${F2}'`); db.query(`delete from auth.users where id = '${S2}'`);
+      check("staff list: another login's newer session is not used", other.exit === 0, other.all.slice(0, 200));
+    }
     db.query("delete from public.privacy_requests where subject like 'priv-b-%@example.test'");
 
     // ---- content save / get / history

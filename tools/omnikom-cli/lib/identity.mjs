@@ -8,6 +8,7 @@
 import { Blocked, Usage } from './errors.mjs';
 import { registerSecret } from './redact.mjs';
 import { listFactors, aal2Session } from './mfa.mjs';
+import { uuidLit } from './sql.mjs';
 
 export const PERSONS = {
   'owner-a':   { sub: '00000000-0000-0000-0000-00000000000a', email: 'owner-a@test', workspace: 'a', aal: 'aal1' },
@@ -33,6 +34,16 @@ export function parseIdentity(spec) {
 export function claimsFor(identity) {
   if (identity.kind !== 'person') throw new Usage(`${identity.name} is a machine identity: it has no login claims`);
   return { sub: identity.sub, aal: identity.aal, role: 'authenticated' };
+}
+
+// 59 (staff_factor.sql:10): is_staff = a staff row with factor_id not null, AND factor_id = the factor of the session named by the JWT's session_id,
+// AND aal2, AND an open window. The staff call must carry such a session: the newest live one of this login on its paired factor.
+export class NoStaffSession extends Error { constructor() { super('NEEDS-STAFF-SESSION: this staff login has no signed-in session on its paired device'); this.name = 'NoStaffSession'; } }
+export function staffSession(sql, identity) {
+  const q = `select x.id from auth.sessions x join public.staff s on s.user_id = x.user_id and s.factor_id is not null and s.factor_id = x.factor_id where x.user_id = ${uuidLit(identity.sub)} and (x.not_after is null or x.not_after > now()) order by x.created_at desc limit 1`;
+  const r = sql.rows(q);
+  if (!r.ok || !r.rows[0]) throw new NoStaffSession();
+  return r.rows[0].id;
 }
 
 // The secret a machine identity signs with. The variable's NAME goes in the message, never its value.
