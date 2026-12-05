@@ -4,10 +4,23 @@ import { UNREACHABLE } from '../../lib/problems';
 import { t } from '../../plan';
 import { Skeleton } from '../../Skeleton';
 import { SignOutButton } from '../SignOutButton';
-import { enrolAfter, startEnrol, submitCode, type EnrolState, type Mfa } from './staff-mfa';
+import { enrolAfter, pairingAfter, startEnrol, submitCode, type EnrolState, type Mfa } from './staff-mfa';
 import css from './StaffShell.module.css';
 
 const WRONG_CODE = t('DP-1.7-09', 'That code is not right. Try again.');
+
+/** After the code is accepted (DP-1.7-09): the pairing code the person reads to the head of operations, who writes the person's factor with it. It never goes into a sign-in field. */
+export function PairView({ code, onContinue }: { code: string; onContinue: () => void }) {
+  return (
+    <main className={css.page}>
+      <div className={css.card} data-card="">
+        <h1 data-plan="DP-1.7-09">Authenticator app set up</h1>
+        <p data-plan="DP-1.7-09">{t('DP-1.7-09', 'Your pairing code: ') + code + t('DP-1.7-09', '. Read it to the head of operations.')}</p>
+        <button type="button" className={css.go} data-plan="DP-1.7-09" onClick={onContinue}>Continue</button>
+      </div>
+    </main>
+  );
+}
 
 /** The first-time enrol (DP-1.7-09): the QR is drawn once, from the state, and is gone when the code is accepted. The secret is never written anywhere else. */
 export function EnrolView({ qr, code, onCode, onSubmit, wrong, busy }: { qr: string; code: string; onCode: (v: string) => void; onSubmit: () => void; wrong: boolean; busy: boolean }) {
@@ -32,7 +45,7 @@ export function EnrolView({ qr, code, onCode, onSubmit, wrong, busy }: { qr: str
 }
 
 /** Enrol: asks the auth service for one factor (never when the login already has a verified one), shows its QR, takes the code. */
-export function Enrol({ onDone }: { onDone: () => void }) {
+export function Enrol({ onPaired }: { onPaired: (code: string) => void }) {
   const [state, setState] = useState<EnrolState | null>(null);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,7 +61,8 @@ export function Enrol({ onDone }: { onDone: () => void }) {
     try {
       const r = await submitCode(supabase.auth.mfa as unknown as Mfa, state.factorId, code.trim());
       setState(enrolAfter(state, r)); setCode('');
-      if (r === 'ok') onDone();
+      const pair = await pairingAfter(state.factorId, r);
+      if (pair) onPaired(pair);
     } catch { setFailed(true); } finally { setBusy(false); }
   }
   if (failed) return <main className={css.page}><p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p><SignOutButton /></main>;

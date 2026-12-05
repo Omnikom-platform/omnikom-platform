@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AlreadyEnrolled, enrolAfter, startEnrol, submitCode, verifiedFactorId, type Mfa } from './staff-mfa';
+import { AlreadyEnrolled, enrolAfter, pairCode, pairingAfter, startEnrol, submitCode, verifiedFactorId, type Mfa } from './staff-mfa';
+import { isValidElement, type ReactNode } from 'react';
+import { PairView } from './Enrol';
+
+vi.mock('../../supabase', () => ({ supabase: { auth: { mfa: {} } } }));
+const text = (n: ReactNode): string => (Array.isArray(n) ? n.map(text).join(' ') : isValidElement(n) ? text((n.props as { children?: ReactNode }).children) : n == null || typeof n === 'boolean' ? '' : String(n));
 
 const SEED = 'fake seed for the test only';
 const QR = 'data:image/svg+xml;utf8,<svg>TEST-QR</svg>';
@@ -78,5 +83,24 @@ describe('Enrol: the first-time screen of a staff login with no verified factor'
       expect(out).not.toContain(SEED);
       expect(out).not.toContain('TEST-QR');
     } finally { spies.forEach(sp => sp.mockRestore()); }
+  });
+});
+
+// STAFF-PAIR: the pairing code is the first 8 hex of sha256(factor id); the CLI (tools/omnikom-cli/lib/pair.mjs) pins the same vector in its test
+describe('the pairing code of a new staff factor', () => {
+  it('is the first 8 hex of sha256 of the factor id (one pinned vector, the same one the CLI test pins)', async () => {
+    expect(await pairCode('11111111-2222-3333-4444-555555555555')).toBe('666ff6cc');
+    expect(await pairCode('11111111-2222-3333-4444-555555555556')).not.toBe('666ff6cc');
+  });
+  it('shows only after the code is accepted: a wrong code gives none, a right code gives the code of that factor', async () => {
+    const { mfa } = fake();
+    const id = '11111111-2222-3333-4444-555555555555';
+    expect(await pairingAfter(id, await submitCode(mfa, id, '000000'))).toBeNull();
+    expect(await pairingAfter(id, await submitCode(mfa, id, '123456'))).toBe('666ff6cc');
+  });
+  it('the screen says the code and who to read it to', () => {
+    const v = text(PairView({ code: '666ff6cc', onContinue: () => {} }));
+    expect(v).toContain('Your pairing code: 666ff6cc. Read it to the head of operations.');
+    expect(v).toContain('Continue');
   });
 });

@@ -10,7 +10,7 @@ import { t } from '../../plan';
 import { Skeleton } from '../../Skeleton';
 import { NotFound } from '../NotFound';
 import { SignOutButton } from '../SignOutButton';
-import { Enrol } from './Enrol';
+import { Enrol, PairView } from './Enrol';
 import { stage, type Stage } from './staff-gate';
 import { submitCode, verifiedFactorId, type Mfa } from './staff-mfa';
 import css from './StaffShell.module.css';
@@ -95,9 +95,9 @@ function OpenWindow({ onOpened }: { onOpened: (until: string) => void }) {
 }
 
 /** The screen for a stage: the tool's own children only at 'tool'. Plain, so a test reads which screen a login gets. */
-export function StaffScreen({ at, onDone, onOpened, children }: { at: Stage; onDone: () => void; onOpened: (until: string) => void; children: ReactNode }) {
+export function StaffScreen({ at, onDone, onPaired, onOpened, children }: { at: Stage; onDone: () => void; onPaired: (code: string) => void; onOpened: (until: string) => void; children: ReactNode }) {
   if (at === 'not-found') return <main data-plan="DP-1.7-07"><NotFound /></main>;
-  if (at === 'enrol') return <Enrol onDone={onDone} />;
+  if (at === 'enrol') return <Enrol onPaired={onPaired} />;
   if (at === 'code') return <CodePrompt onDone={onDone} />;
   if (at === 'window') return <OpenWindow onOpened={onOpened} />;
   return <>{children}</>;
@@ -116,15 +116,17 @@ export function StaffShell() {
   const verified = useVerifiedFactor(userId, isStaff && !second);
   const win = useStaffWindow(isStaff && second);
   const [until, setUntil] = useState('');
+  const [pair, setPair] = useState<string | null>(null);   // held here: accepting the code makes the login aal2, the gate re-reads and would drop the enrol screen with the code
   useEffect(() => { document.title = t('DP-1.7-10', 'Open a window'); }, []);
 
+  const refresh = () => { void qc.invalidateQueries({ queryKey: ['staff-aal'] }); void qc.invalidateQueries({ queryKey: ['staff-verified'] }); void qc.invalidateQueries({ queryKey: ['staff-window'] }); };
+  if (pair) return <PairView code={pair} onContinue={() => { setPair(null); refresh(); }} />;
   if (aal.error || verified.error || win.error) return <main className={css.page}><p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p><SignOutButton /></main>;
   if (aal.isLoading || (isStaff && !second && verified.isLoading) || (isStaff && second && win.isLoading)) return <main className={css.page}><Skeleton /></main>;
 
   const at = stage({ isStaff, level: aal.data?.level ?? null, hasVerified: verified.data === true, windowOpen: win.data?.open === true });
-  const refresh = () => { void qc.invalidateQueries({ queryKey: ['staff-aal'] }); void qc.invalidateQueries({ queryKey: ['staff-verified'] }); void qc.invalidateQueries({ queryKey: ['staff-window'] }); };
   return (
-    <StaffScreen at={at} onDone={refresh} onOpened={u => { setUntil(u); refresh(); }}>
+    <StaffScreen at={at} onDone={refresh} onPaired={setPair} onOpened={u => { setUntil(u); refresh(); }}>
       {until && clock(until) && <p className={css.until} data-plan="DP-1.7-11">Window open until {clock(until)}</p>}
       <Outlet />
     </StaffScreen>

@@ -46,5 +46,14 @@ export async function verifiedFactorId(mfa: Mfa): Promise<string | null> {
   return l.data.totp[0]?.id ?? null;
 }
 
+/** The pairing code of a new staff factor: the first 8 hex of sha256 of the factor id. The head's CLI (tools/omnikom-cli/lib/pair.mjs) computes the same; both tests pin one vector. It names no secret: the factor id is not the TOTP secret. */
+export async function pairCode(factorId: string): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(factorId)));
+  return Array.from(d.slice(0, 4), b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** The code to show after a code attempt: only once the code is accepted, never on a wrong one. */
+export const pairingAfter = async (factorId: string, r: 'ok' | 'wrong'): Promise<string | null> => (r === 'ok' ? pairCode(factorId) : null);
+
 /** After a code: the QR stays for another try on a wrong code and is gone once the code is accepted. */
 export const enrolAfter = (s: EnrolState, r: 'ok' | 'wrong'): EnrolState => (r === 'ok' ? { ...s, qr: null, wrong: false } : { ...s, wrong: true });
