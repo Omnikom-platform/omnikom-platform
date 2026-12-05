@@ -1108,6 +1108,18 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       p = broke(m => { step(m, 'fx-ok').needsBrowser = 'robot'; });
       check('seo validator: the refusal of a bad needsBrowser lists work among the values [workbrowser]', has(p, 'none, headless, owner, work'), p.join(' | '));
     }
+    // ================================================================ job 5a-2: the run writer is built at the entry of seo run, only when OMNIKOM_RUN_ID is set [run-writer]
+    {
+      const RID = '55555555-5555-4555-8555-555555555555';
+      const fake = (fail = false) => { const f = { made: [], calls: [] }; f.make = o => { f.made.push(o); return { call: async (fn, args) => { f.calls.push({ fn, args }); if (fail) throw new Error('refused: run is not running'); return { ok: true }; }, upload: async () => { throw new Error('no upload here'); } }; }; return f; };
+      let x = site(M(S('a'), S('b', { dependsOn: ['a'] }))), f = fake(), r = await run(x, [], { OMNIKOM_RUN_ID: RID, OMNIKOM_RUN_WORKER: 'w1' }, { makeSink: f.make });
+      check('seo run: with OMNIKOM_RUN_ID the writer goes to runSeo with the run-sink: one run_step per settled step, worker and run from the environment [run-writer]', r.exit === 0 && f.made.length === 1 && f.made[0].runId === RID && f.made[0].worker === 'w1'
+        && f.calls.filter(c => c.fn === 'run_step').map(c => c.args.p_step).join() === 'a,b' && f.calls.every(c => c.args.p_run === RID && c.args.p_worker === 'w1'), JSON.stringify([r.exit, f.made.length, f.calls.map(c => c.fn + ':' + (c.args.p_step || ''))]));
+      x = site(M(S('a'))); f = fake(); r = await run(x, [], {}, { makeSink: f.make });
+      check('seo run: no OMNIKOM_RUN_ID = no writer, no sink, no outbox file [run-writer]', r.exit === 0 && f.made.length === 0 && f.calls.length === 0 && !existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, f.made.length, f.calls.length, existsSync(join(x.pewp, 'db-outbox.jsonl'))]));
+      x = site(M(S('a'))); f = fake(true); r = await run(x, [], { OMNIKOM_RUN_ID: RID, OMNIKOM_RUN_WORKER: 'w1' }, { makeSink: f.make });
+      check('seo run: a sink that throws leaves calls in the outbox: exit 1 and the DB OUTBOX line in the data [run-writer]', r.exit === 1 && /^DB OUTBOX: \d+ calls not sent/.test(String(r.json && r.json.data && r.json.data.dbOutbox)) && existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, r.json && r.json.data && r.json.data.dbOutbox]));
+    }
   } catch (e) {
     if (!(e && e.seoDeadline)) throw e;
     try { guard.killFolderProcs(root); } catch { /* the list of processes failed; the folder removal below may then fail too */ }   // whatever the command left running under the test folder

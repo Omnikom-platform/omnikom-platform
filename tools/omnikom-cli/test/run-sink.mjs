@@ -45,7 +45,14 @@ export async function runSinkTests({ check, lib }) {
     let e; try { makeRunSink({ env: { ...env, PROD_DB_URL: env.STAGING_DB_URL + 'x' }, target: t, spawn: world().spawn, fetch: world().fetch, runId: RUN }); } catch (x) { e = x; }
     said('target ' + t + ' is refused (Blocked)', e instanceof Blocked, String(e)); }
   { let e; try { makeRunSink({ env, spawn: world().spawn, fetch: world().fetch, runId: 'not-a-uuid' }); } catch (x) { e = x; } said('a run id that is no uuid is refused', !!e, String(e)); }
-  { const w = world({ failSql: true, failFetch: true }), s = mk(w), c = await s.call('run_step', { p_run: RUN }), u = await s.upload('a/b', Buffer.from('z'), {}).catch(x => ({ ok: false, message: String(x.message) }));
+  // ONE meaning (head 07:18): call and upload THROW on any failure, the refusal text in the message; they never answer { ok: false } (the writer acks a call that returns)
+  const thrown = async fn => { try { return { ok: true, value: await fn() }; } catch (e) { return { ok: false, message: String((e && e.message) || e) }; } };
+  { const w = world({ failSql: true, failFetch: true }), s = mk(w), c = await thrown(() => s.call('run_step', { p_run: RUN })), u = await thrown(() => s.upload('a/b', Buffer.from('z')));
     const all = JSON.stringify([c, u]);
-    said('a failed call and a failed upload say so and carry no key or password', c.ok === false && u.ok === false && !all.includes(KEY) && !all.includes(PW), all.slice(0, 300)); }
+    said('a failed call and a failed upload THROW (never answer ok:false) and carry no key or password', c.ok === false && u.ok === false && !all.includes(KEY) && !all.includes(PW), all.slice(0, 300)); }
+  { const w = world({ failSql: true }), s = mk(w), c = await thrown(() => s.call('run_step', { p_run: RUN }));
+    said('a refusal of the database is in the error message', c.ok === false && /could not connect to the database/.test(c.message), c.message); }
+  { const w = world({ failFetch: true }), s = mk(w, { workspaceId: WS }), u = await thrown(() => s.upload('a/b', Buffer.from('z')));
+    said('an upload the storage refuses throws with the HTTP status', u.ok === false && /HTTP 500/.test(u.message), u.message); }
+  { const w = world(), s = mk(w), r = await s.call('run_step', { p_run: RUN }); said('a good call answers and does not throw', r && r.ok === true, JSON.stringify(r)); }
 }

@@ -28,6 +28,7 @@ import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, no
 import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
 import { takeVerb } from './take.mjs';
+import { makeRunSink } from '../lib/run-sink.mjs';
 
 const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates', 'confirm-profile', 'take'];
 const VANTAGE_VERBS = ['status'];
@@ -133,8 +134,9 @@ const seoVerb = async ctx => {
   const manifest = loadManifest(ctx, skillDir);
   if (verb === 'status') return fromData(statusSeo({ manifest, skillDir, data: skillDir, url, client: undefined }));
   if (verb === 'station' || verb === 'rule') return stations(ctx, verb, manifest, skillDir, url);
+  const writer = await runWriter(ctx, manifest, skillDir, url);
   const data = await runSeo({
-    manifest, skillDir, data: skillDir, repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), from: f.from, module: f.module,
+    writer, manifest, skillDir, data: skillDir, repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), from: f.from, module: f.module,
     fresh: Boolean(f.fresh), envFile: f['env-file'] === undefined ? undefined : resolve(f['env-file']), env: ctx.env,
     heavyScript: (ctx.seo && ctx.seo.heavyScript) || join(homedir(), '.claude', 'scripts', 'heavy.mjs'),
     kill: ctx.seo && ctx.seo.killTree, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
@@ -142,6 +144,17 @@ const seoVerb = async ctx => {
   });
   return fromData(data);
 };
+// job 5a-2: the ONE place the run writer is built: only when OMNIKOM_RUN_ID is set (the taker's child); a local seo run writes nothing, makes no sink and no outbox file.
+// The sink is the run sink (staging only); a test hands its own in ctx.seo.makeSink.
+async function runWriter(ctx, manifest, skillDir, url) {
+  const id = ctx.env.OMNIKOM_RUN_ID;
+  if (!id) return undefined;
+  const { createWriter } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs');
+  const worker = ctx.env.OMNIKOM_RUN_WORKER || null;
+  const sink = ((ctx.seo && ctx.seo.makeSink) || makeRunSink)({ env: ctx.env, runId: id, worker });
+  const pewp = dirname(statusSeo({ manifest, skillDir, data: skillDir, url, client: undefined }).logFile);
+  return createWriter({ sink, pewp, run: id, worker, env: ctx.env, log: line => process.stderr.write(line + '\n') });
+}
 // station and rule: thin. The rows are statusSeo's; the sheet, its text and the rulings are lib-stations.mjs (the skill's, loaded here only when a station verb runs); this writes the files and picks the exit.
 async function stations(ctx, verb, manifest, skillDir, url) {
   const f = ctx.flags;

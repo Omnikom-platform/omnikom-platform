@@ -1128,6 +1128,8 @@ const MUTANTS = [
   ["sink: upload path without the workspace", "lib/run-sink.mjs", "const path = `${w}/${runId}/${rel}`;", "const path = `${runId}/${rel}`;", 'unit'],
   ["sink: sha256 of the text, not the bytes", "lib/run-sink.mjs", ".update(body).digest('hex')", ".update(body.toString('utf8')).digest('hex')", 'unit'],
   ["take: the child does not get the run id", "commands/take.mjs", "OMNIKOM_RUN_ID: run.id, ", "", 'unit'],
+  ["sink: a refusal answered, not thrown", "lib/run-sink.mjs", "if (!r.ok) throw new Error(safe(r.message));", "if (!r.ok) return { ok: false, message: safe(r.message) };", 'unit'],
+  ["seo run: the writer built without OMNIKOM_RUN_ID", "commands/seo.mjs", "if (!id) return undefined;", "if (false) return undefined;", 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
