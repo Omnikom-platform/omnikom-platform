@@ -42,7 +42,32 @@ export const WORDS = {
   notQueued: t('DP-1.7-14', 'The run did not start. Try again.'),
   notResumed: t('DP-1.7-14', 'The run did not resume. Try again.'),
   noLink: t('DP-1.7-17', 'The file link could not be made. Try again.'),
+  stopped: t('DP-1.7-14', 'The run stopped'),
+  stoppedAt: t('DP-1.7-14', 'The run stopped at'),
+  showData: t('DP-1.7-17', 'Show data'),
 };
+
+/** ONE label map for every step id and document kind the screen shows; an id not in it shows as words (dashes to spaces, a capital first letter) */
+const LABEL: Record<string, string> = {
+  'site-scan': t('DP-1.7-16', 'Site scan'), 'search-snapshot': t('DP-1.7-16', 'Search snapshot'), 'page-plan': t('DP-1.7-17', 'Page plan'),
+  'approve-business': t('DP-1.7-16', 'Business file approval'), 'approve-seeds': t('DP-1.7-16', 'Seeds approval'),
+  'approve-competitors': t('DP-1.7-16', 'Competitors approval'), 'approve-cost': t('DP-1.7-16', 'Research cost approval'),
+  'audit-pdf': t('DP-1.7-17', 'Audit PDF'), 'client-copy-pdf': t('DP-1.7-17', 'Audit PDF'),
+  'approval-business': t('DP-1.7-17', 'Business file'), 'approval-seeds': t('DP-1.7-17', 'Seeds file'),
+  'approval-competitors': t('DP-1.7-17', 'Competitors file'), 'approval-research-cost': t('DP-1.7-17', 'Research cost file'),
+  findings: t('DP-1.7-17', 'Findings'), evidence: t('DP-1.7-17', 'Evidence'),
+};
+export const stepLabel = (id: string): string => LABEL[id] ?? (id.replace(/[-_]+/g, ' ').trim().replace(/^./, c => c.toUpperCase()) || id);
+/** the reasons the worker writes, as a person's words (ONE map); any other reason shows as written */
+const REASON: [RegExp, string][] = [[/^no heartbeat/i, t('DP-1.7-14', 'The run stopped answering')]];
+export const reasonText = (r: string): string => REASON.find(([re]) => re.test(r.trim()))?.[1] ?? r;
+
+/** a failed run after a step ran: where it stopped. Null when it did not fail or no step ran (then the start error speaks). */
+export function failedLine(run: RunRow | null, steps: StepRow[]): string | null {
+  if (run?.state !== 'failed' || !steps.some(s => s.state !== 'pending' && s.state !== 'skipped')) return null;
+  const f = steps.find(s => s.state === 'failed');
+  return f ? WORDS.stoppedAt + ' ' + stepLabel(f.step) : WORDS.stopped;
+}
 
 const RUN_WORD: Record<RunState, string> = {
   queued: t('DP-1.7-14', 'Queued'), running: t('DP-1.7-14', 'Running'), waiting_person: t('DP-1.7-14', 'Waiting for a person'), waiting_claude: t('DP-1.7-14', 'Waiting for Claude'),
@@ -66,7 +91,7 @@ export function stepView(s: StepRow): StepView {
   const label = STEP_WORD[s.state] ?? s.state;
   if (s.state === 'skipped') return { step: s.step, kind: 'pill', label, note: s.skip_reason };
   if (s.state === 'blocked') return { step: s.step, kind: 'pill', label, note: s.detail };
-  return { step: s.step, kind: 'plain', label, note: s.state === 'failed' ? s.detail : null };
+  return { step: s.step, kind: 'plain', label, note: s.state === 'failed' && s.detail ? reasonText(s.detail) : null };
 }
 
 export interface Counts { done: number; skipped: number; blocked: number; failed: number; missing: number }
@@ -102,7 +127,15 @@ export function groupDocs(docs: DocRow[]): DocGroup[] {
 }
 /** a body document as text: a string as it is, anything else as indented JSON */
 export const bodyText = (b: unknown): string => typeof b === 'string' ? b : JSON.stringify(b, null, 2);
-export const docName = (d: DocRow): string => d.kind === DOC_KINDS.pdf ? WORDS.auditPdf : d.kind === DOC_KINDS.plan ? (d.name ? WORDS.pagePlan + ': ' + d.name : WORDS.pagePlan) : d.name ? `${d.kind}: ${d.name}` : d.kind;
+/** a body as lines of words: the pages of a plan, one per line; other documents as key: value lines. Raw data stays behind "Show data". */
+export function bodyLines(b: unknown): string[] {
+  if (b == null || typeof b !== 'object') return [];
+  const o = b as Record<string, unknown>;
+  const name = (p: unknown): string => typeof p === 'string' ? stepLabel(p) : p && typeof p === 'object' ? stepLabel(String((p as Record<string, unknown>).title ?? (p as Record<string, unknown>).name ?? (p as Record<string, unknown>).slug ?? (p as Record<string, unknown>).path ?? '')) : String(p);
+  if (Array.isArray(o.pages)) return o.pages.map(name);
+  return Object.entries(o).flatMap(([k, v]) => v != null && typeof v !== 'object' ? [stepLabel(k) + ': ' + String(v)] : Array.isArray(v) && v.every(x => typeof x !== 'object') ? [stepLabel(k) + ': ' + v.join(', ')] : []);
+}
+export const docName = (d: DocRow): string => d.kind.startsWith(DOC_KINDS.approvalPrefix) || !d.name ? stepLabel(d.kind) : stepLabel(d.kind) + ': ' + d.name;
 
 /** what a waiting run needs: the waiting step's own detail as written, else the run's waiting_for */
 export function needOf(run: RunRow | null, steps: StepRow[]): string | null {

@@ -7,7 +7,7 @@ import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import { useRun, type RunData } from './run-data';
 import { makeApprover, runCalls } from './run-calls';
-import { WORDS, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
+import { WORDS, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, reasonText, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
 import css from './Run.module.css';
 import staff from './Staff.module.css';
 
@@ -31,7 +31,12 @@ function doc(d: DocRow, onFile: (id: string) => void) {
       {d.storage_path ? (
         <button type="button" className={css.file} data-plan="DP-1.7-17" onClick={() => onFile(d.id)}>{WORDS.getFile}</button>
       ) : (
-        <pre className={css.body} data-plan="DP-1.7-17">{bodyText(d.body)}</pre>
+        typeof d.body === 'string' ? <pre className={css.body} data-plan="DP-1.7-17">{d.body}</pre> : (
+          <div className={css.body}>
+            {bodyLines(d.body).length ? <ul className={css.lines} data-lines="">{bodyLines(d.body).map((l, i) => <li key={i} data-plan="DP-1.7-17">{l}</li>)}</ul> : null}
+            <details data-plan="DP-1.7-17"><summary data-plan="DP-1.7-17">{WORDS.showData}</summary><pre className={css.raw}>{bodyText(d.body)}</pre></details>
+          </div>
+        )
       )}
     </li>
   );
@@ -54,7 +59,8 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
         <>
           <p className={css.state} data-state={run.state} data-plan="DP-1.7-14">{runWord(run.state)}</p>
           {nothingToRun(run, steps) !== null ? <p className={css.muted} data-nothing="" data-plan="DP-1.7-14">{nothingLine(nothingToRun(run, steps)!)}</p> : null}
-          {run.error ? <p className={css.muted} data-plan="DP-1.7-14">{run.error}</p> : null}
+          {failedLine(run, steps) ? <p role="alert" data-plan="DP-1.7-14">{failedLine(run, steps)}</p> : null}
+          {run.error ? <p className={css.muted} data-plan="DP-1.7-14">{reasonText(run.error)}</p> : null}
           {c.resume ? (
             <div className={css.wait} data-wait="person">
               {need ? <p data-need="" data-plan="DP-1.7-14">{need}</p> : null}
@@ -80,10 +86,11 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
                   const v = stepView(s);
                   return (
                     <li key={s.step} className={css.line} data-step={s.step} data-state={s.state}>
-                      <span className={css.name}>{s.step}</span>
+                      <span className={css.name}>{stepLabel(s.step)}</span>
                       {v.kind === 'pill'
                         ? <span className={css.pill} data-pill="" data-plan="DP-1.7-16">{v.label}{v.note ? <span className={css.muted}>{v.note}</span> : null}</span>
-                        : <span data-plan="DP-1.7-16">{v.label}{v.note ? <span className={css.muted}> {v.note}</span> : null}</span>}
+                        : <span data-plan="DP-1.7-16">{v.label}</span>}
+                      {v.kind === 'plain' && v.note ? <span className={css.reason} data-reason="">{v.note}</span> : null}
                     </li>
                   );
                 })}
@@ -91,9 +98,9 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
             </>
           )}
           <h2 data-plan="DP-1.7-17">{WORDS.docsHeading}</h2>
-          {docs.length === 0 ? <p data-plan="DP-1.7-17">{WORDS.noDocs}</p> : groupDocs(docs).map(g => (
+          {docs.length === 0 ? <p data-plan="DP-1.7-17">{WORDS.noDocs}</p> : groupDocs(docs.filter(d => d.id !== approval?.doc?.id)).map(g => (
             <div key={g.step ?? '(run)'} className={css.group} data-group={g.step ?? ''}>
-              <h3 data-plan="DP-1.7-17">{g.step ?? WORDS.runDocs}</h3>
+              <h3 data-plan="DP-1.7-17">{g.step ? stepLabel(g.step) : WORDS.runDocs}</h3>
               <ul className={css.list}>{g.docs.map(d => doc(d, onFile))}</ul>
             </div>
           ))}
