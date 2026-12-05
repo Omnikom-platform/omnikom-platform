@@ -1125,7 +1125,7 @@ const MUTANTS = [
   ['beta58: run_take open to authenticated', "grant execute on function service.run_take(text) to service_role;", "grant execute on function service.run_take(text) to service_role, authenticated;"],   // T58h
   ["beta58: take accepts any worker name", "  if p_worker is null or p_worker !~ '^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$' then raise exception 'I-ANSWER worker: Give a worker name of 1 to 80 letters, digits and . _ : @ -.'; end if;\n", ""],   // T58a
   ["beta58: run_end without the worker check", "  if not found or r.worker is distinct from p_worker then raise exception 'S-RUN-STATE: this run is not held by this worker'; end if;", "  if not found then raise exception 'S-RUN-STATE: this run is not held by this worker'; end if;"],   // T58g
-  ["beta58: run_end does not repeat safely", "  if r.state::text = p_state then return; end if;   -- the same end again: nothing to do\n", ""],   // T58g (the same blocked end twice)
+  ["beta58: run_end does not repeat safely", "  if r.state::text = p_state then return p_state; end if;   -- the same end again: nothing to do\n", ""],   // T58g (the same blocked end twice)
   ["beta58: run_wait without the worker check", "  perform private.run_mine(p_run, p_worker);   -- guard:run_wait", "  null;   -- guard:run_wait"],   // T58e
   ["beta58: run_resume of a run that is not waiting", "  if r.state::text <> 'waiting_person' then raise exception 'I-ANSWER run: The run is not waiting for a person.'; end if;\n", ""],   // T58f (the last assert)
   ["beta58: run_resume writes no audit row", "'run-resume', p_run::text", "'run-resumed', p_run::text"],   // T58f
