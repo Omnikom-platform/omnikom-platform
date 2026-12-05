@@ -71,6 +71,21 @@ export async function ciWatchTests({ check, cli }) {
     await poll(d, world([row(1, { name: 'deploy' }), row(2, { head_branch: 'master' }), row(3, { head_branch: 'feature/x' }), row(4, { status: 'in_progress', conclusion: null }), row(5, { conclusion: 'cancelled' })]));
     said('T-workflow: only completed ci runs of check/ and land/ count (a cancelled one is CANCELLED)', same(events(d).map(e => e.kind), ['CANCELLED']), JSON.stringify(events(d).map(e => e.run)));
   }
+  // T-full: a completed 'full' run on master (or a fullproof branch) is read; a 'ci' run on master and a 'full' run on a feature branch are not
+  { const d = fresh({ lastPollAt: clock - 600, seen: [] });
+    await poll(d, world([row(1, { name: 'full', head_branch: 'master', conclusion: 'failure' })]));
+    const a = events(d), e = a[0] || {};
+    said('T-full: a red full run on master gives 1 event to the head, with full and master in its line and its failed job', a.length === 1 && e.kind === 'RED' && e.to === headOf(d) && /\bfull\b/.test(e.line) && /\bmaster\b/.test(e.line) && /failed: e2e/.test(e.line) && e.workflow === 'full', JSON.stringify(a));
+    const g = fresh({ lastPollAt: clock - 600, seen: [] });
+    await poll(g, world([row(2, { name: 'full', head_branch: 'master' })]));
+    said('T-full: a green full run on master gives a GREEN event', same(events(g).map(x => x.kind), ['GREEN']), JSON.stringify(events(g)));
+    const c = fresh({ lastPollAt: clock - 600, seen: [] });
+    await poll(c, world([row(3, { head_branch: 'master', conclusion: 'failure' })]));
+    said('T-full: a ci run on master still gives no event', events(c).length === 0, JSON.stringify(events(c)));
+    const f = fresh({ lastPollAt: clock - 600, seen: [] });
+    await poll(f, world([row(4, { name: 'full', head_branch: 'feature/x', conclusion: 'failure' }), row(5, { name: 'full', head_branch: 'check/tools/x-fullproof', conclusion: 'failure' })]));
+    said('T-full: a full run on feature/x gives no event; one on check/tools/x-fullproof is read and routed like a check branch', same(events(f).map(x => x.run), [5]), JSON.stringify(events(f).map(x => x.branch)));
+  }
   // T-net: a gh failure is a log line, never an event, never RED, and does not move lastPollAt
   { const d = fresh({ lastPollAt: clock - 600, seen: [] }), t0 = st(d).lastPollAt;
     await poll(d, { fail: 'Post https://api.github.com: dial tcp: no such host Authorization: Bearer ghp_abcdefghijklmnop1234567890\nsecond line' });
