@@ -94,7 +94,7 @@ async function scenarios(dir) {
       if (!pc || !["autocomplete-import", "demand-bing"].every((d) => pc.dependsOn.includes(d)) || pc.needsAi) bad.push("phrases-check: " + JSON.stringify(pc && pc.dependsOn));
       check("a: the manifest: phrases between seeds and approve-seeds with the runsClaude mark and its playbook; analysis-judge has the mark; phrases-check follows autocomplete-import and demand-bing", !bad.length, bad.join(" | "));
       let models = null; try { models = J(path.join(REALSKILL, "schemas", "models.json")); } catch { /* none */ }
-      check("a: schemas/models.json holds analysis-judge = sonnet (unchanged) and phrases = claude-sonnet-5-5", models && models.analysis_judge === undefined && models["analysis-judge"] === "sonnet" && models.phrases === "claude-sonnet-5-5", JSON.stringify(models));
+      check("a: schemas/models.json holds analysis-judge = claude-sonnet-5-5 (the full id, JUDGE-READ) and phrases = claude-sonnet-5-5", models && models.analysis_judge === undefined && models["analysis-judge"] === "claude-sonnet-5-5" && models.phrases === "claude-sonnet-5-5", JSON.stringify(models));
       const bad2 = [];
       if (!L || !L.validateManifest) bad2.push("no validator");
       else {
@@ -114,7 +114,7 @@ async function scenarios(dir) {
       const jroot = path.join(tmp, "judge"); W(path.join(jroot, "site-checks", "inv-judge", ".pewp", "profile.json"), { stations: [] });
       let model = null;
       try { const Jm = await imp(path.join(dir, "judge.mjs")); await Jm.judge({ log() {}, now: () => Date.now(), fixes: () => [], brief: () => "" }, ["profile:inv-judge", "--cwd", jroot]); model = J(path.join(jroot, "site-checks", "inv-judge", ".pewp", "judge", "run.json")).model; } catch (e) { model = "threw: " + e.message; }
-      check("a: judge.mjs takes its model from models.json and the value is unchanged (sonnet)", model === "sonnet", String(model));
+      check("a: judge.mjs takes its model from models.json and the value is the full id claude-sonnet-5-5", model === "claude-sonnet-5-5", String(model));
     }
     if (!P || !P.runClaudeStep) { check("b to g: phrases-check.mjs exports runClaudeStep and checkPhrases", false, P && P.importError ? P.importError : "missing export"); return results; }
 
