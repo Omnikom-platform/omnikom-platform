@@ -1,7 +1,7 @@
 // _shared/auth.ts: the second wall. A token signed by a generated ES256 key against a JWKS served by the harness; a wrong key, an expired
 // token, a wrong audience, a non-uuid subject and a made-up algorithm are each refused.
 import { verifyUserJwt, resetJwksCache, sqlClaims } from '../_shared/auth.ts';
-import { assert, env, eq, mint, SUB, t } from './util.ts';
+import { assert, env, eq, mint, SUB, sessionOf, t } from './util.ts';
 
 const jwksUrl = () => env('JWKS_URL');
 const req = (token: string | null) => new Request('http://localhost/x', { headers: token ? { authorization: `Bearer ${token}` } : {} });
@@ -16,12 +16,35 @@ t('auth: a token signed by the project key is accepted and gives sub, aal, role'
   eq(c.role, 'authenticated', 'role');
 });
 
-t('auth: the claims handed to SQL are exactly sub, aal, role, email', async () => {
+t('auth: the claims handed to SQL are exactly sub, aal, role, email, session_id', async () => {
   resetJwksCache();
   const c = await verify(await mint('staff'));
   assert(c, 'accepted');
-  eq(JSON.stringify(Object.keys(sqlClaims(c)).sort()), JSON.stringify(['aal', 'email', 'role', 'sub']), 'the keys');
+  eq(JSON.stringify(Object.keys(sqlClaims(c)).sort()), JSON.stringify(['aal', 'email', 'role', 'session_id', 'sub']), 'the keys');
   eq(sqlClaims(c).aal, 'aal2', 'the aal value reaches SQL (private.is_staff reads it)');
+  eq(sqlClaims(c).session_id, sessionOf(SUB.staff), 'the session_id reaches SQL (private.is_staff reads it, migration 59)');
+});
+
+t('auth: a session_id that is not a UUID reaches SQL as null; an upper-case one is lower-cased', async () => {
+  resetJwksCache();
+  for (const bad of ['not-a-uuid', '', "x'; drop table staff; --"]) {
+    const c = await verify(await mint('staff', { session_id: bad }));
+    assert(c, 'accepted');
+    eq(sqlClaims(c).session_id, null, 'null for ' + JSON.stringify(bad));
+  }
+  const up = await verify(await mint('staff', { session_id: sessionOf(SUB.staff).toUpperCase() }));
+  assert(up, 'accepted');
+  eq(sqlClaims(up).session_id, sessionOf(SUB.staff), 'lower-cased');
+});
+
+t('auth: a header that names a session_id changes nothing (it comes from the verified token only)', async () => {
+  resetJwksCache();
+  const other = '11111111-1111-4111-8111-111111111111';
+  const token = await mint('staff');
+  const r = new Request('http://localhost/x', { headers: { authorization: `Bearer ${token}`, 'x-session-id': other, 'x-session_id': other, session_id: other } });
+  const c = await verifyUserJwt(r, { jwksUrl: jwksUrl() });
+  assert(c, 'accepted');
+  eq(sqlClaims(c).session_id, sessionOf(SUB.staff), 'the token\'s own session');
 });
 
 t('auth: a token signed by another key (same kid) is refused', async () => {

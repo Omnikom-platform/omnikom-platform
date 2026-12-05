@@ -2,7 +2,7 @@
 // passes the verified claims on, calls the right function with the right arguments, answers the documented shapes and refuses what it must: a login that is not staff, staff at aal1 and
 // staff without an open window all get 404 S-NOT-FOUND (staff_open and staff_close need staff at aal2 only), an action that is not in the table is 400, and nothing is written by a refused call. TEST rows only.
 import { handle } from '../staff-beta/index.ts';
-import { call, eq, mint, SUB, t, withSql } from './util.ts';
+import { call, eq, mint, SUB, sessionOf, t, withSql } from './util.ts';
 
 const ACTIONS = ['add_client', 'client_board', 'remove_test_client', 'staff_open', 'staff_close', 'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run', 'run_resume', 'doc_link'];
 const NOBODY_ROW = '99999999-9999-4999-8999-999999999999';
@@ -39,6 +39,38 @@ t('staff-beta: staff at aal2 with an open window: client_board lists the TEST cl
     const gone = await door('staff', { action: 'remove_test_client', workspace: id });
     eq(gone.status, 204, 'remove_test_client: ' + gone.text); eq(await clients(slug), 0, 'the client is gone');
   } finally { await withSql(sql => sql`delete from public.workspaces where slug = ${slug}`); await closeWindows(); }
+});
+
+/** a second, unverified factor of the staff login and a session that used it: a session of ANOTHER factor than the one the staff row names (migration 59) */
+const otherSession = '58c00001-0000-4000-8000-0000000000aa', otherFactor = '58c0f001-0000-4000-8000-0000000000aa';
+const makeOtherSession = () => withSql(async sql => {
+  await sql`insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at) values (${otherFactor}::uuid, ${SUB.staff}::uuid, 'totp', 'unverified', now(), now()) on conflict (id) do nothing`;
+  await sql`insert into auth.sessions (id, user_id, factor_id, aal, created_at, updated_at) values (${otherSession}::uuid, ${SUB.staff}::uuid, ${otherFactor}::uuid, 'aal2', now(), now()) on conflict (id) do nothing`;
+});
+const dropOtherSession = () => withSql(async sql => { await sql`delete from auth.sessions where id = ${otherSession}::uuid`; await sql`delete from auth.mfa_factors where id = ${otherFactor}::uuid`; });
+
+t('staff-beta: staff at aal2 whose session sits on another factor gets 404; a body or header that names the paired session changes nothing', async () => {
+  await closeWindows(); await openWindow(); await makeOtherSession();
+  const slug = 'te' + 'st-door-session';
+  try {
+    // control: the paired session (the token's own) passes, so the 404 below is the factor and not a closed door (red when session_id is not sent to SQL)
+    const ok = await door('staff', { action: 'client_board' });
+    eq(ok.status, 200, 'the paired session: ' + ok.text);
+    const wrong = { token: await mint('staff', { session_id: otherSession }) };
+    const no = await door(wrong, { action: 'client_board' });
+    eq(no.status, 404, 'a session of another factor: ' + no.text); eq(no.json?.code, 'S-NOT-FOUND', 'its code');
+    const made = await door(wrong, { action: 'add_client', name: 'TEST door session', industry: 'plumbing', slug });
+    eq(made.status, 404, 'add_client on that session: ' + made.text); eq(await clients(slug), 0, 'nothing written');
+    // the body or a header naming the paired session does not lend it
+    const paired = sessionOf(SUB.staff);
+    const viaBody = await door(wrong, { action: 'client_board', session_id: paired, claims: { session_id: paired } });
+    eq(viaBody.status, 404, 'a body naming the paired session: ' + viaBody.text);
+    const viaHeader = await handle(new Request('http://localhost/staff-beta', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + wrong.token, 'x-session-id': paired, session_id: paired }, body: JSON.stringify({ action: 'client_board' }) }));
+    eq(viaHeader.status, 404, 'a header naming the paired session');
+    // no session_id in the token at all
+    const bare = await door({ token: await mint('staff', { session_id: 'none' }) }, { action: 'client_board' });
+    eq(bare.status, 404, 'a token without a usable session_id: ' + bare.text);
+  } finally { await withSql(sql => sql`delete from public.workspaces where slug = ${slug}`); await dropOtherSession(); await closeWindows(); }
 });
 
 t('staff-beta: the answers, the parts and a run: set_answer, confirm_answer, set_part, apply_plan and queue_run reach the database and answer their shapes', async () => {
