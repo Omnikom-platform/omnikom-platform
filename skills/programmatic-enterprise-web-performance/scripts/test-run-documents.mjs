@@ -7,6 +7,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { main } from "./lib-test-kit.mjs";
+import { isMain } from "./lib-main.mjs";
 import { fakeSink } from "./test-run-writer.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -61,4 +62,7 @@ const MUTANTS = [
   { name: "documents: every kind back to evidence", patches: [{ file: "lib-run-writer.mjs", from: "KIND_STEPS.includes(stepId) ? stepId : \"evidence\"", to: "\"evidence\"" }], expect: [/^documents a: the PDF/, /^documents b/, /^documents c/] },
   { name: "documents: a non-JSON file sent as a body", patches: [{ file: "lib-run-writer.mjs", from: "catch { /* not JSON: upload */ }", to: "catch { return { kind, name, body: bytes.toString(\"base64\") }; }" }], expect: [/^documents a: the PDF/] },
 ];
-if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(); } })()) process.exitCode = await main({ label: "RUN DOCUMENTS", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });
+if (isMain(import.meta.url)) {
+  if (process.argv.slice(2).includes("--help")) { console.log("usage: node test-run-documents.mjs [--no-mutants] [--mutant <name part>]"); process.exit(0); }
+  process.exitCode = await main({ label: "RUN DOCUMENTS", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });
+}

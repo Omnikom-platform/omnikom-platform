@@ -7,6 +7,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { main } from "./lib-test-kit.mjs";
+import { isMain } from "./lib-main.mjs";
 import { fakeSink } from "./test-run-writer.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -101,4 +102,7 @@ const MUTANTS = [
     { file: "lib-run-writer.mjs", from: "p_need: waits[0].need }); await flush(); }", to: "p_need: waits[0].need }); await flush(); for (const s of lateDocs) await approvalDocument(s); await flush(); }" }], expect: [/^approval d/, /^approval f/] },
   { name: "approval: the kind left as evidence", patches: [{ file: "lib-run-writer.mjs", from: "const d = await docOf(rel, abs, \"approval-\" + kind);", to: "const d = await docOf(rel, abs);" }], expect: [/^approval a/] },
 ];
-process.exitCode = await main({ label: "APPROVAL DOCS", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });
+if (isMain(import.meta.url)) {
+  if (process.argv.slice(2).includes("--help")) { console.log("usage: node test-approval-docs.mjs [--no-mutants] [--mutant <name part>]"); process.exit(0); }
+  process.exitCode = await main({ label: "APPROVAL DOCS", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });
+}
