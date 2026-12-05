@@ -10,6 +10,8 @@
 import { readJson, writeJson, blocked, ymd, loadCaptures, normAddress, normPhone } from "./local-lib.mjs";
 import { isMain } from "./lib-main.mjs";
 import { fact } from "./measure-sources.mjs";
+import fs from "node:fs";
+import path from "node:path";
 
 export const MANUAL_EXAMPLE = { kind: "manual-capture", capturedAt: "2026-10-20", capturedBy: "owner, Chrome, public Maps listing", name: "", primaryCategory: "Real estate agent", secondaryCategories: [], services: [], address: "", phone: "", website: "", hours: "present|missing", description: "", photosCount: 0, postsLast90d: 0, reviews: { count: 0, rating: 0, lastReviewDate: "2026-10-01", ownerReplyRate: 0.0 } };
 // In a manual capture null (or a key left out) means NOT READ for primaryCategory, secondaryCategories, services, website and description: no finding, a BLOCKED check. [] or "" means read and empty: the finding.
@@ -20,8 +22,18 @@ const UNBLOCK_STATE = {
 };
 const STARS = { ONE: 1, TWO: 2, THREE: 3, FOUR: 4, FIVE: 5 };
 
+function approvedRejection(file) {
+  if (!file) return null;
+  let a = null; try { a = JSON.parse(fs.readFileSync(path.join(path.dirname(file), "..", "..", "approved", "profile.json"), "utf8")); } catch { return null; }
+  const no = Object.entries(a?.answers || {}).find(([, r]) => r && r.answer === "no" && r.offered);
+  return no ? "the profile read is not the right one: " + (no[1].by || "staff") + " answered no for place " + no[0] + (no[1].link ? " and gave " + no[1].link : "") : null;
+}
+
 export function importProfile(j, { file = null } = {}) {
   if (!j || typeof j !== "object") return blocked("business-profile", "no profile file or it is not JSON", "Give the owner's Business Profile API export, or a dated manual capture (see MANUAL_EXAMPLE in local-profile.mjs).");
+  // staff answers (confirm-profile.mjs, <pewp>/approved/profile.json, two folders above captures/local/profile.json): a profile staff said is not the right one is never used
+  const no = approvedRejection(file);
+  if (no) return blocked("business-profile", no, "Re-reading the link staff gave is a collector follow-up (NOT DONE); until then write the right profile as a dated manual capture in captures/local/profile.json.");
   // the collector's result (GBP-PROFILE rule (g)): anything but "read" holds no profile, so nothing is concluded from it
   if (j.state && j.state !== "read") return blocked("business-profile", `the collector's profile read is "${j.state}": ${j.reason || "no profile was read"}`, UNBLOCK_STATE[j.state] || UNBLOCK_STATE.blocked);
   if (j.kind === "manual-capture" || (!j.location && j.name)) {

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1239,
+    "sources": 1241,
     "unowned": 0
   },
   "files": [
@@ -354,6 +354,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-profile.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/omnikom-cli/test/fixtures/seo/skill/scripts/sheet-fresh.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/seo-sheet-age.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/compare.mjs","owner":"seo-and-audits","exports":["allowedRoot","compare","parseRobotsTxt"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/competitors-discover.mjs","owner":"seo-and-audits","exports":["KINDS","PLATFORMS","brief","firstUrl","kindOf","mergeRows","normaliseCandidate","parseCompetitorsMd","platformOf","rowFromTable","run","table","tablesOf"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/confirm-profile.mjs","owner":"seo-and-audits","exports":["LINK","foundProfile"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/crux.mjs","owner":"seo-and-audits","exports":["readRecord","run"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/direct-browser.mjs","owner":"seo-and-audits","exports":["closeBrowser","directPort","openBrowser","realIo","run","statusBrowser"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/doctor.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -529,6 +530,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-collector-offline.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-collector-present.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-compare.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-confirm-profile.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-content-import.mjs","owner":"seo-and-audits","exports":["MUTANTS"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-copy-design.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-copy-gates.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

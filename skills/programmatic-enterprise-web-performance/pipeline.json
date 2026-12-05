@@ -1379,6 +1379,39 @@
    "partialSettles": true
   },
   {
+   "id": "confirm-profile",
+   "station": "local",
+   "module": "local",
+   "what": "staff confirm the Google business profile found for each place: one question per place, the run waits for the answers",
+   "script": "scripts/confirm-profile.mjs",
+   "args": [
+    "{pewp}",
+    "--check"
+   ],
+   "inputs": [
+    "{pewp}/captures/local/profile.json"
+   ],
+   "outputs": [
+    "{pewp}/approved/profile.json"
+   ],
+   "dependsOn": [
+    "capture-maps"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "none",
+   "pace": null,
+   "timeoutMinutes": 1,
+   "evidence": [
+    "{pewp}/approved/profile.json"
+   ],
+   "kind": "derived",
+   "maxAgeDays": null
+  },
+  {
    "id": "competitors",
    "station": "rivals",
    "module": "competitors",
@@ -1754,7 +1787,8 @@
    "dependsOn": [
     "capture-maps",
     "capture-directories",
-    "snapshot"
+    "snapshot",
+    "confirm-profile"
    ],
    "needsBrowser": "none",
    "needsAi": false,

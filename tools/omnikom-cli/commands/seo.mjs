@@ -5,6 +5,7 @@
 // seo rule <url or profile:<slug>> <step> --why <text> --by <who> [--json]                                                     records "not gathered" for one step in {pewp}/stations/rulings.json: exit 0 written, 1 REFUSED, 2 usage
 // seo vantage status [--json] [--pewp <dir>]                                                                      SEO's vantage.mjs status, its output unchanged; its exit code too, except 4 (SKIPPED) comes back as 3
 // seo ledger <repo root> [--with <root-b>] [--proof] [--checklist <dir>]                                         SEO's merge.mjs, its output and exit code unchanged (0, 2, 3)
+// seo confirm-profile <pewp> --place <id> --answer yes|no|none [--link <url>] --by <name>                         SEO's confirm-profile.mjs, its output and exit code unchanged (0, 2): the staff answer to "is this the right profile?" for one place
 // seo proof-gates <cycle dir> [--verify] [--gates G1,G7] [--checklist <dir>] [--shipgate <dir>]                   SEO's proof-gates.mjs, its output and exit code unchanged (0, 1, 2)
 // The steps come ONLY from SEO's manifest (skills/programmatic-enterprise-web-performance/pipeline.json, read from this repository, never from ~/.claude):
 // lib/seo-manifest.mjs validates it (a bad manifest is exit 2 with every problem listed) and lib/seo-run.mjs runs it. This file adds no step, rewrites no
@@ -26,14 +27,15 @@ import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, no
 import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
 
-const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates'];
+const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates', 'confirm-profile'];
 const VANTAGE_VERBS = ['status'];
 const VANTAGE_MINUTES = 10;
 // ledger and proof-gates: one script of the skill each. what = the folder the script takes first; flags: true = a switch, 'path' = resolved to absolute, 'text' = passed as written
-export const TOOL_MINUTES = { ledger: 120, 'proof-gates': 360 };   // merge re-runs every check script (600 s each); gate G4 runs claude -p
+export const TOOL_MINUTES = { ledger: 120, 'proof-gates': 360, 'confirm-profile': 1 };   // merge re-runs every check script (600 s each); gate G4 runs claude -p
 const TOOLS = {
   ledger: { script: 'merge.mjs', what: 'the repo root', flags: { with: 'path', proof: true, checklist: 'path' } },
   'proof-gates': { script: 'proof-gates.mjs', what: 'the cycle folder', flags: { verify: true, gates: 'text', checklist: 'path', shipgate: 'path' } },
+  'confirm-profile': { script: 'confirm-profile.mjs', what: 'the run folder (.pewp)', flags: { place: 'text', answer: 'text', link: 'text', by: 'text' } },
 };
 export const SKILL = ['skills', 'programmatic-enterprise-web-performance'];
 
@@ -184,6 +186,8 @@ export function seoText(obj, env) {
     if (obj.unblock) out.push(`unblocks: ${obj.unblock}`);
   } else if (obj.command === 'seo station' || obj.command === 'seo rule') {
     out.push(d.text);
+  } else if (d.raw) {   // seo confirm-profile: the script's own line
+    out.push(String(d.stdout || '').trimEnd());
   } else {
     const idw = Math.max(4, ...d.steps.map(r => r.id.length)), mw = Math.max(6, ...d.steps.map(r => r.module.length));
     if (d.position && d.position.line) out.push(d.position.line);   // the business position (lib-position.mjs), said first in a run: given, or not given and why every part is ON
