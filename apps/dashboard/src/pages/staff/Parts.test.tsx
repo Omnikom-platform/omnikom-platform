@@ -46,3 +46,12 @@ describe('partsCalls', () => {
     expect(fixture.clients.length).toBeGreaterThan(0);
   });
 });
+
+describe('partsCalls queueRun', () => {
+  it('queue_run goes once with the workspace and the kind', async () => {
+    const send = vi.fn(async () => null);
+    await partsCalls('ws-1', send).queueRun('missing');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('queue_run', { workspace: 'ws-1', kind: 'missing' });
+  });
+});

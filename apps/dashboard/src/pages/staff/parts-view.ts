@@ -31,6 +31,10 @@ export const WORDS = {
   reason: t('DP-1.7-05', 'Reason'),
   reasonAnswer: t('DP-1.7-05', 'Give a reason of 3 to 200 characters.'),
   failed: t('DP-1.7-05', 'This could not be saved. Try again.'),
+  gather: t('DP-1.7-04', 'Gather missing data'),
+  gatherNothing: t('DP-1.7-04', 'Nothing is missing.'),
+  gatherActive: t('DP-1.7-04', 'A run is active.'),
+  gathered: t('DP-1.7-04', 'Gathering was queued.'),
   apply: t('DP-1.7-06', 'Apply the plan'),
   applied: t('DP-1.7-06', 'The plan was applied.'),
 } as const;
@@ -80,6 +84,31 @@ export async function applyAll(parts: BoardPart[], applyPlan: (list: PlanEntry[]
 /** The list apply_plan takes: every part, off with its rule id when the criteria switched it off, on for the rest (the function leaves a manager's hold alone). */
 export function planList(parts: BoardPart[]): PlanEntry[] {
   return parts.map(p => (p.mode === 'off_criteria' && p.reason ? { part: p.part, mode: 'off', reason: p.reason } : { part: p.part, mode: 'on' }));
+}
+
+/** The states of audit_runs that count as active (migration 58:70, private.run_active): queue_run refuses while one holds. */
+export const ACTIVE_RUN_STATES = ['queued', 'running', 'waiting_person', 'waiting_claude'] as const;
+export interface ActiveRun { state: string }
+export interface GatherCheck { ok: boolean; reason: string | null }
+/** The Gather missing data button: on parts whose data word says missing or too old; a part off (by criteria or a manager) never counts; never while a run is active. Reads the data words only, no clock. */
+export function canGather(parts: BoardPart[], activeRun: ActiveRun | null): GatherCheck {
+  if (activeRun && (ACTIVE_RUN_STATES as readonly string[]).includes(activeRun.state)) return { ok: false, reason: WORDS.gatherActive };
+  if (!parts.some(p => p.mode === 'on' && (p.data === 'missing' || p.data === 'too_old'))) return { ok: false, reason: WORDS.gatherNothing };
+  return { ok: true, reason: null };
+}
+export type QueueRun = (kind: 'missing') => Promise<unknown>;
+/** One press: queue_run with kind missing, once (a press while the first is in flight sends nothing). */
+export function makeGatherer(queueRun: QueueRun): (parts: BoardPart[], activeRun: ActiveRun | null) => Promise<{ ok: boolean; notice: string }> {
+  let busy = false;
+  return async (parts, activeRun) => {
+    const c = canGather(parts, activeRun);
+    if (!c.ok) return { ok: false, notice: c.reason ?? WORDS.failed };
+    if (busy) return { ok: false, notice: WORDS.gatherActive };
+    busy = true;
+    try { await queueRun('missing'); return { ok: true, notice: WORDS.gathered }; }
+    catch { return { ok: false, notice: WORDS.failed }; }
+    finally { busy = false; }
+  };
 }
 
 /** The engine's parts that a board does not carry, by id, in the engine's order. */

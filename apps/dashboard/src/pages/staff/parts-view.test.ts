@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ENGINE_IDS, MODES, need, parts, partOf, withPart } from './parts.test.kit';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { canGather, makeGatherer } from './parts-view';
 import { WORDS, applyAll, flipPart, missingPartIds, partView, pillReason, planList, reasonOk } from './parts-view';
 
 const P0 = need(parts[0], 'board part 0');
@@ -133,5 +136,60 @@ describe('planList', () => {
     expect(plan.find(e => e.part === LOCAL)).toEqual({ part: LOCAL, mode: 'off', reason: 'not-local' });
     expect(plan.find(e => e.part === FIRST)).toEqual({ part: FIRST, mode: 'on' });
     expect(plan.filter(e => e.mode === 'off')).toHaveLength(list.filter(p => p.mode === 'off_criteria').length);
+  });
+});
+
+const allHeld = parts.map(p => ({ ...p, data: 'held' as const }));
+const withData = (list: typeof parts, id: string, data: 'missing' | 'too_old' | 'held' | null) => list.map(p => (p.part === id ? { ...p, data } : p));
+
+describe('canGather', () => {
+  it('nothing missing: disabled, with the nothing-missing reason', () => {
+    const gatherable = allHeld.filter(p => p.mode === 'on' && (p.data as string) !== 'held').length;
+    expect(gatherable).toBe(0);
+    expect(canGather(allHeld, null)).toEqual({ ok: false, reason: WORDS.gatherNothing });
+  });
+  it('a run is active: disabled with the run-active reason, even with data missing', () => {
+    for (const state of ['queued', 'running', 'waiting_person', 'waiting_claude']) {
+      expect(canGather(withData(allHeld, FIRST, 'missing'), { state })).toEqual({ ok: false, reason: WORDS.gatherActive });
+    }
+    expect(canGather(withData(allHeld, FIRST, 'missing'), { state: 'done' }).ok).toBe(true);
+  });
+  it('one part missing is gatherable', () => { expect(canGather(withData(allHeld, FIRST, 'missing'), null)).toEqual({ ok: true, reason: null }); });
+  it('one part too old is gatherable', () => { expect(canGather(withData(allHeld, FIRST, 'too_old'), null)).toEqual({ ok: true, reason: null }); });
+  it('a part off by criteria with data missing is not gatherable (owner 19:40)', () => {
+    const off = withPart(withData(allHeld, LOCAL, 'missing'), LOCAL, 'off_criteria', 'not-local', false);
+    expect(canGather(off, null)).toEqual({ ok: false, reason: WORDS.gatherNothing });
+  });
+  it('a part off by a manager, or with no data word, is not gatherable', () => {
+    const off = withPart(withData(allHeld, FIRST, 'missing'), FIRST, 'off_manager', 'held', true);
+    expect(canGather(off, null).ok).toBe(false);
+    expect(canGather(withData(allHeld, FIRST, null), null).ok).toBe(false);
+  });
+  it('parts-view.ts reads no clock', () => {
+    const src = readFileSync(resolve(import.meta.dirname, 'parts-view.ts'), 'utf8');
+    expect(src.match(/Date|now\(/g) ?? []).toHaveLength(0);
+  });
+});
+
+describe('makeGatherer', () => {
+  const one = withData(allHeld, FIRST, 'missing');
+  it('sends kind missing exactly once, also on a double press', async () => {
+    let release = () => {};
+    const queue = vi.fn(() => new Promise<void>(r => { release = r; }));
+    const gather = makeGatherer(queue);
+    const a = gather(one, null); const b = gather(one, null);
+    release();
+    await Promise.all([a, b]);
+    expect(queue).toHaveBeenCalledTimes(1);
+    expect(queue).toHaveBeenCalledWith('missing');
+  });
+  it('sends nothing when canGather is not ok', async () => {
+    const queue = vi.fn(async () => {});
+    expect((await makeGatherer(queue)(allHeld, null)).ok).toBe(false);
+    expect((await makeGatherer(queue)(one, { state: 'running' })).ok).toBe(false);
+    expect(queue).not.toHaveBeenCalled();
+  });
+  it('a refused call is the failed notice', async () => {
+    expect(await makeGatherer(async () => { throw new Error('409'); })(one, null)).toEqual({ ok: false, notice: WORDS.failed });
   });
 });
