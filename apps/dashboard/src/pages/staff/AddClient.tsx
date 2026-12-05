@@ -35,7 +35,7 @@ export function AddClient({ api = staffBeta as Api }: { api?: Api }) {
       {step === 2 && <StepLink api={api} ws={ws} question="position.profile" step="profile" has={t('DP-1.7-13', 'It has a Google business profile')} none={t('DP-1.7-13', 'It has none')} linkLabel={t('DP-1.7-13', 'Does it have a Google business profile?')} onSaved={saved} />}
       {step === 3 && <StepReach api={api} ws={ws} onSaved={saved} />}
       {step === 4 && <StepPlaces api={api} ws={ws} places={places} onSaved={add} onNext={next} />}
-      {step === 5 && <StepReview ws={ws} name={biz.name} industry={biz.industry} answers={answers} />}
+      {step === 5 && <StepReview api={api} ws={ws} name={biz.name} industry={biz.industry} answers={answers} onAnswer={a => setAnswers(old => old.map(x => (x.id === a.id ? a : x)))} />}
     </section>
   );
 }
