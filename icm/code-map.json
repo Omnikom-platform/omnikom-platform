@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1316,
+    "sources": 1317,
     "unowned": 0
   },
   "files": [
@@ -108,7 +108,8 @@
     {"path":"apps/dashboard/src/pages/Unreachable.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/ViewsPanel.tsx","owner":"platform-build","exports":["ViewsPanel"],"tests":["apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/Widgets.tsx","owner":"platform-build","exports":["AskUs","FieldError","FieldWidget","WidgetCtx"],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/Workspaces.tsx","owner":"platform-build","exports":["Workspaces"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/Workspaces.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/Workspaces.tsx","owner":"platform-build","exports":["Workspaces","landingOf"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/labels.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/AddClient.model.ts","owner":"platform-build","exports":["Answer","Api","CALL_ARGS","FormProblem","Place","REACH","addClient","confirmAnswer","describe","isFound","placeItem","placeProblem","placeValue","reviewRows","saveLink","savePlace","saveReach","saveType","setAnswer","startClient"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/AddClient.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
