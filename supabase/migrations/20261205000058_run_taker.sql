@@ -99,7 +99,7 @@ begin
   perform private.run_sweep();   -- run_take sweep
   update public.audit_runs r set state = 'running', worker = p_worker, started_at = coalesce(r.started_at, now()), heartbeat_at = now()
    where r.id = (select q.id from public.audit_runs q where q.state = 'queued' order by q.created_at, q.id limit 1 for update skip locked)
-  returning jsonb_build_object('id', r.id, 'workspace_id', r.workspace_id, 'slug', (select w.slug from public.workspaces w where w.id = r.workspace_id), 'position', r.position) into v_out;
+  returning jsonb_build_object('id', r.id, 'workspace_id', r.workspace_id, 'slug', (select w.slug from public.workspaces w where w.id = r.workspace_id), 'position', r.position, 'kind', r.kind) into v_out;
   return v_out;
 end $$;
 revoke all on function service.run_take(text) from public, anon, authenticated, omnikom_fn;
