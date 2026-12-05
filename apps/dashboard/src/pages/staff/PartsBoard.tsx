@@ -1,7 +1,7 @@
 // The staff parts board (BETA 6b part 1): the parts of one client as the board answers them, drawn from props. A part the client's own
 // answers switched off is a pill (no switch); every other part has a switch and a reason field. It reads and writes nothing itself:
 // the page (part 2) passes the board and the two calls. DP-1.7-01 to DP-1.7-06; the rules and the words are in parts-view.ts.
-import { useMemo, useState } from 'react';
+import { useRef, useState } from 'react';
 import css from './Parts.module.css';
 import { WORDS, applyAll, flipPart, partView, canGather, makeGatherer, type ActiveRun, type BoardPart, type ClientBoard, type PlanEntry, type QueueRun, type SetPart } from './parts-view';
 
@@ -66,7 +66,7 @@ export function PartsBoardView({ parts, drafts, notices, note, onDraft, onFlip, 
         })}
       </ul>
       <div className={css.apply}>
-        <button type="button" className={css.applyButton} disabled={!gather.ok} data-plan="DP-1.7-04" onClick={() => onGather?.()}>{WORDS.gather}</button>
+        <button type="button" className={css.gatherButton} disabled={!gather.ok} data-plan="DP-1.7-04" onClick={() => onGather?.()}>{WORDS.gather}</button>
         {!gather.ok ? <p data-plan="DP-1.7-04">{gather.reason}</p> : null}
         {gatherNote ? <p role="status" data-plan="DP-1.7-04">{gatherNote}</p> : null}
         <button type="button" className={css.applyButton} data-plan="DP-1.7-06" onClick={onApply}>{WORDS.apply}</button>
@@ -98,7 +98,7 @@ export function PartsBoard({ board, setPart, applyPlan, queueRun, activeRun = nu
     if (r.ok) setDrafts(d => ({ ...d, [part]: '' }));
   };
   const [gatherNote, setGatherNote] = useState<string | null>(null);
-  const gatherer = useMemo(() => makeGatherer(queueRun), [queueRun]);
+  const flight = useRef(false);   // one ref for the life of the board: a re-draw never resets it
   const apply = async () => setNote((await applyAll(parts, applyPlan)).notice);
   return (
     <PartsBoardView
@@ -111,7 +111,7 @@ export function PartsBoard({ board, setPart, applyPlan, queueRun, activeRun = nu
       onApply={() => { void apply(); }}
       activeRun={activeRun}
       gatherNote={gatherNote}
-      onGather={() => { void gatherer(parts, activeRun).then(r => setGatherNote(r.notice)); }}
+      onGather={() => { void makeGatherer(queueRun, flight)(parts, activeRun).then(r => setGatherNote(r.notice)); }}
     />
   );
 }

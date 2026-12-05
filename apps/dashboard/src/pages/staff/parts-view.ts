@@ -98,16 +98,15 @@ export function canGather(parts: BoardPart[], activeRun: ActiveRun | null): Gath
 }
 export type QueueRun = (kind: 'missing') => Promise<unknown>;
 /** One press: queue_run with kind missing, once (a press while the first is in flight sends nothing). */
-export function makeGatherer(queueRun: QueueRun): (parts: BoardPart[], activeRun: ActiveRun | null) => Promise<{ ok: boolean; notice: string }> {
-  let busy = false;
+export function makeGatherer(queueRun: QueueRun, flight: { current: boolean } = { current: false }): (parts: BoardPart[], activeRun: ActiveRun | null) => Promise<{ ok: boolean; notice: string }> {
   return async (parts, activeRun) => {
     const c = canGather(parts, activeRun);
     if (!c.ok) return { ok: false, notice: c.reason ?? WORDS.failed };
-    if (busy) return { ok: false, notice: WORDS.gatherActive };
-    busy = true;
+    if (flight.current) return { ok: false, notice: WORDS.gatherActive };
+    flight.current = true;
     try { await queueRun('missing'); return { ok: true, notice: WORDS.gathered }; }
     catch { return { ok: false, notice: WORDS.failed }; }
-    finally { busy = false; }
+    finally { flight.current = false; }
   };
 }
 
