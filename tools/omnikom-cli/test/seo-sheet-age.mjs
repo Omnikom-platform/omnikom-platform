@@ -119,7 +119,7 @@ export async function seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib })
     const lone = typeof run_.inputsWithoutWriter === 'function' ? run_.inputsWithoutWriter(real.manifest) : null;
     check('seo manifest writers: every input of the real manifest is a step\'s output or is in the table [seo-sheet-age]', Array.isArray(lone) && lone.length === 0, JSON.stringify(lone));
     const bare = typeof run_.inputsWithoutWriter === 'function' ? run_.inputsWithoutWriter(real.manifest, []) : null;
-    check('seo manifest writers: with an empty table exactly those two inputs have no writer (the table is the whole of what is written outside) [seo-sheet-age]', Array.isArray(bare) && bare.map(x => x.input).sort().join() === ['{pewp}/research/competitors-proposed.json', SHEET].sort().join(), JSON.stringify(bare));
+    check('seo manifest writers: with an empty table exactly one input has no writer, stations/sheet.json; research/competitors-proposed.json is written by the step rivals-check since 8b [seo-sheet-age]', Array.isArray(bare) && bare.map(x => x.input).join() === SHEET, JSON.stringify(bare));
     const ghost = typeof run_.inputsWithoutWriter === 'function' ? run_.inputsWithoutWriter(M([], S('a'), S('b', { inputs: ['{pewp}/ghost.json'] }))) : null;
     check('seo manifest writers: a step with an input that no step writes and no table entry covers is reported with the step and the input [seo-sheet-age]', Array.isArray(ghost) && ghost.length === 1 && ghost[0].step === 'b' && ghost[0].input === '{pewp}/ghost.json', JSON.stringify(ghost));
     const own = typeof run_.inputsWithoutWriter === 'function' ? run_.inputsWithoutWriter(M([], S('a', { inputs: ['{pewp}/a.json'] }))) : null;
