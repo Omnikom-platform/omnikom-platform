@@ -4787,6 +4787,17 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   assert (service.run_take(wa) ->> 'id') = r::text, 'T58a then the next one';
   perform service.run_end(r2, wa, 'done', null);
 end $$;
+-- (a2) KIND: run_take returns the run's kind (6d): a missing-only run says missing, a full run says full. An import run is never queued (run_import makes it done), so run_take never returns it.
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w2 uuid := '58585858-0000-0000-0000-000000000001'; r2 uuid; t jsonb; begin
+  r2 := service.queue_run(s, w2, 'one', 'missing');
+  t := service.run_take('t58-k');
+  assert t ->> 'id' = r2::text and t ->> 'kind' = 'missing', 'T58k a missing-only run is taken with kind missing';
+  perform service.run_end(r2, 't58-k', 'done', null);
+  r2 := service.queue_run(s, w2, 'one', 'full');
+  t := service.run_take('t58-k');
+  assert t ->> 'id' = r2::text and t ->> 'kind' = 'full', 'T58k a full run is taken with kind full';
+  perform service.run_end(r2, 't58-k', 'done', null);
+end $$;
 -- (b) the heartbeat: the worker only; (c) the stale rule: a RUNNING run with a heartbeat older than 15 minutes is failed by the next take
 do $$ declare w uuid := '58585858-0000-0000-0000-000000000000'; r uuid := test.t58_active('58585858-0000-0000-0000-000000000000'); t jsonb; begin
   update audit_runs a set heartbeat_at = now() - interval '5 minutes' where a.id = r;
