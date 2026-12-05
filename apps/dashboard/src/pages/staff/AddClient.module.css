@@ -1,0 +1,50 @@
+/* The add-client form: one column on the staff page, fields on the dashboard's spacing tokens, labels at 16px. */
+
+.steps { margin: 0; color: var(--ink-muted); }
+
+.form { display: flex; flex-direction: column; gap: var(--s-4); max-width: 560px; }
+
+.field { display: flex; flex-direction: column; gap: var(--s-1); font-size: 1rem; }
+
+.field input,
+.field select {
+  min-height: 44px;
+  padding: 0 var(--s-3);
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.choices { display: flex; flex-direction: column; gap: var(--s-2); margin: 0; padding: 0; border: 0; font-size: 1rem; }
+.choices legend { padding: 0; margin-bottom: var(--s-2); }
+.choice { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; }
+
+.error { margin: 0; font-size: 1rem; }
+
+.actions { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+.go { composes: primary from '../../styles/controls.module.css'; }
+.skip {
+  min-height: 44px;
+  padding: 0 var(--s-4);
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.placed { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.placed li { padding: var(--s-2) 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+
+.answers { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--s-2) var(--s-4); margin: 0; font-size: 1rem; }
+.answers dt { color: var(--ink-muted); }
+.answers dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 600px) {
+  .actions > * { width: 100%; text-align: center; }
+  .answers { grid-template-columns: 1fr; gap: 0; }
+  .answers dd { margin-bottom: var(--s-3); }
+}

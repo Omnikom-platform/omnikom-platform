@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1274,
+    "sources": 1283,
     "unowned": 0
   },
   "files": [
@@ -108,6 +108,8 @@
     {"path":"apps/dashboard/src/pages/Widgets.tsx","owner":"platform-build","exports":["AskUs","FieldError","FieldWidget","WidgetCtx"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/Workspaces.tsx","owner":"platform-build","exports":["Workspaces"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/labels.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/AddClient.model.ts","owner":"platform-build","exports":["Answer","Api","CALL_ARGS","FormProblem","Place","REACH","addClient","confirmAnswer","describe","placeItem","placeProblem","placeValue","reviewRows","saveLink","savePlace","saveReach","saveType","setAnswer","startClient"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/AddClient.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/AddClient.tsx","owner":"platform-build","exports":["AddClient"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/ClientList.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/ClientList.tsx","owner":"platform-build","exports":["ClientList","ClientListView","ClientRow"],"tests":[],"feature":""},
@@ -127,6 +129,13 @@
     {"path":"apps/dashboard/src/pages/staff/phone-look.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/staff-gate.ts","owner":"platform-build","exports":["Stage","stage"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/staff-mfa.ts","owner":"platform-build","exports":["AlreadyEnrolled","EnrolState","Enrolled","Mfa","enrolAfter","startEnrol","submitCode","verifiedFactorId"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/steps/AnswerList.tsx","owner":"platform-build","exports":["AnswerList"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/steps/StepBusiness.tsx","owner":"platform-build","exports":["StepBusiness"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/steps/StepLink.tsx","owner":"platform-build","exports":["StepLink"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/steps/StepPlaces.tsx","owner":"platform-build","exports":["StepPlaces"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/steps/StepReach.tsx","owner":"platform-build","exports":["StepReach"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/steps/StepReview.tsx","owner":"platform-build","exports":["StepReview"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/steps/useStep.ts","owner":"platform-build","exports":["useStep"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/tree.test.kit.ts","owner":"platform-build","exports":["El","text","walk"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/plan.ts","owner":"platform-build","exports":["t"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/router.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -789,8 +798,8 @@
     {"path":"supabase/migrations/20261120000053_signature_once.sql","owner":"platform-build","exports":["fn:service.claim_signature","table:private.signature_seen"],"tests":["supabase/functions/test/replay.test.ts"],"feature":""},
     {"path":"supabase/migrations/20261127000054_assignee_alert.sql","owner":"platform-build","exports":["fn:service.queue_lead_alert"],"tests":[],"feature":""},
     {"path":"supabase/migrations/20261128000055_team_alerts.sql","owner":"platform-build","exports":["fn:service.queue_lead_alert","fn:service.record_message"],"tests":[],"feature":""},
-    {"path":"supabase/migrations/20261204000056_beta_tables.sql","owner":"platform-build","exports":["fn:private.place_ok","fn:service.add_client","fn:service.client_board","fn:service.remove_test_client","fn:service.staff_close","table:public.audit_documents","table:public.audit_run_steps","table:public.audit_runs","table:public.business_answers","table:public.engine_parts"],"tests":[],"feature":""},
-    {"path":"supabase/migrations/20261204000057_beta_writes.sql","owner":"platform-build","exports":["fn:private.staff_guard","fn:service.apply_plan","fn:service.confirm_answer","fn:service.queue_run","fn:service.set_answer","fn:service.set_part"],"tests":[],"feature":""},
+    {"path":"supabase/migrations/20261204000056_beta_tables.sql","owner":"platform-build","exports":["fn:private.place_ok","fn:service.add_client","fn:service.client_board","fn:service.remove_test_client","fn:service.staff_close","table:public.audit_documents","table:public.audit_run_steps","table:public.audit_runs","table:public.business_answers","table:public.engine_parts"],"tests":["apps/dashboard/src/pages/staff/AddClient.test.tsx"],"feature":""},
+    {"path":"supabase/migrations/20261204000057_beta_writes.sql","owner":"platform-build","exports":["fn:private.staff_guard","fn:service.apply_plan","fn:service.confirm_answer","fn:service.queue_run","fn:service.set_answer","fn:service.set_part"],"tests":["apps/dashboard/src/pages/staff/AddClient.test.tsx"],"feature":""},
     {"path":"supabase/migrations/20261205000058_run_taker.sql","owner":"platform-build","exports":["fn:private.part_data","fn:private.run_active","fn:private.run_mine","fn:private.run_position","fn:service.client_board","fn:service.queue_run","fn:service.run_beat","fn:service.run_document","fn:service.run_end","fn:service.run_import","fn:service.run_resume","fn:service.run_step","fn:service.run_take","fn:service.run_wait","table:public.engine_part_steps"],"tests":[],"feature":""},
     {"path":"supabase/ops/alerts.mjs","owner":"platform-build","exports":["ALERTS","RULES","Stop","deliver","environmentOf","main","parseArgs","pgEnv","render","runQueries","statusData"],"tests":["supabase/ops/test/6b-alerts-fixture.mjs","supabase/ops/test/6b-mutate.mjs","supabase/ops/test/alerts-test-alert.test.mjs","supabase/ops/test/alerts.test.mjs"],"feature":""},
     {"path":"supabase/ops/backup.mjs","owner":"platform-build","exports":["DEFAULT_RECIPIENT","MAX_BYTES","Stop","labelOf","main","parseArgs","pgEnv","readRecipient","regionOf","scrubber","signV4","sizeS3","stampOf","uploadS3"],"tests":["supabase/ops/test/6b-fake-s3.mjs","supabase/ops/test/6b-mutate.mjs","supabase/ops/test/backup.test.mjs","supabase/ops/test/bring-up.test.mjs","tools/omnikom-cli/test/seo-run.mjs"],"feature":""},

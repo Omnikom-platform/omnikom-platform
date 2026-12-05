@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { addClient, startClient, savePlace, saveLink, saveReach, confirmAnswer, reviewRows, CALL_ARGS, FormProblem, type Answer, type Api, type Place } from './AddClient.model';
+import { AnswerList } from './steps/AnswerList';
+
+const WS = '11111111-1111-1111-1111-111111111111';
+type Call = { action: string; args: Record<string, unknown> };
+
+/** a fake staffBeta: records every call, answers an id like the real function */
+function fake() {
+  const calls: Call[] = [];
+  const api: Api = async (action, args = {}) => { calls.push({ action, args }); return action === 'confirm_answer' ? null : { id: action === 'add_client' ? WS : 'a-' + calls.length }; };
+  return { api, calls };
+}
+const PLACE: Place = { kind: 'served', city: 'Tampa', state: 'FL', address: '', profile: '' };
+const REPO = resolve(import.meta.dirname, '..', '..', '..', '..', '..');
+const sql = readFileSync(resolve(REPO, 'supabase/migrations/20261204000056_beta_tables.sql'), 'utf8') + readFileSync(resolve(REPO, 'supabase/migrations/20261204000057_beta_writes.sql'), 'utf8');
+/** the argument names of a service function as the migration declares them, without p_claims */
+function migrationArgs(fn: string): string[] {
+  const m = new RegExp('create function service\\.' + fn + '\\(([^)]*)\\)').exec(sql);
+  if (!m) throw new Error('not found in migrations 56/57: service.' + fn);
+  return [...(m[1] ?? '').matchAll(/\bp_(\w+)/g)].map(x => x[1] ?? '').filter(n => n !== 'claims');
+}
+
+describe('AddClient: step 1, the business', () => {
+  it('name and industry make one add_client call with exactly those', async () => {
+    const { api, calls } = fake();
+    expect(await addClient(api, '  TEST Add form  ', 'plumbing')).toBe(WS);
+    expect(calls).toEqual([{ action: 'add_client', args: { name: 'TEST Add form', industry: 'plumbing' } }]);
+  });
+  it('an add with no industry is refused on the screen and sends nothing', async () => {
+    const { api, calls } = fake();
+    await expect(addClient(api, 'TEST Add form', '   ')).rejects.toBeInstanceOf(FormProblem);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe('AddClient: steps 2 to 5', () => {
+  it('a has-no-site pick writes set_answer position.site none', async () => {
+    const { api, calls } = fake();
+    await saveLink(api, WS, 'position.site', 'site', 'none', '');
+    expect(calls).toEqual([{ action: 'set_answer', args: { workspace: WS, question: 'position.site', value: 'none', source: 'told', by_step: 'site' } }]);
+  });
+  it('a has-a-site pick without a link is refused before any call', async () => {
+    const { api, calls } = fake();
+    await expect(saveLink(api, WS, 'position.site', 'site', 'has', 'not a link')).rejects.toBeInstanceOf(FormProblem);
+    expect(calls).toHaveLength(0);
+  });
+  it('a place without a city is refused on the screen before any call', async () => {
+    const { api, calls } = fake();
+    await expect(savePlace(api, WS, { ...PLACE, city: '  ' })).rejects.toBeInstanceOf(FormProblem);
+    expect(calls).toHaveLength(0);
+  });
+  it('a branch needs an address, a place needs a state of two capitals', async () => {
+    const { api, calls } = fake();
+    await expect(savePlace(api, WS, { ...PLACE, kind: 'branch' })).rejects.toBeInstanceOf(FormProblem);
+    await expect(savePlace(api, WS, { ...PLACE, state: 'fl' })).rejects.toBeInstanceOf(FormProblem);
+    expect(calls).toHaveLength(0);
+  });
+  it('a good place is one set_answer position.place with the shape of place_ok', async () => {
+    const { api, calls } = fake();
+    await savePlace(api, WS, { ...PLACE, kind: 'branch', address: '1 Main St' });
+    expect(calls).toEqual([{ action: 'set_answer', args: { workspace: WS, question: 'position.place', item: 'fl-tampa', value: { kind: 'branch', city: 'Tampa', state: 'FL', profile: 'unknown', address: '1 Main St' }, source: 'told', by_step: 'places' } }]);
+  });
+});
+
+describe('AddClient: faults found in review', () => {
+  const ITEM = /^[a-z0-9]+(-[a-z0-9]+)*$/;   // business_answers_place, migration 56:80
+  it('a place item is a slug the database accepts, also for a city with spaces or marks', async () => {
+    for (const [city, item] of [['Fort Myers', 'fl-fort-myers'], ['St. Petersburg', 'fl-st-petersburg'], ["O'Fallon", 'fl-o-fallon'], ['Winston-Salem', 'fl-winston-salem']] as const) {
+      const { api, calls } = fake();
+      await savePlace(api, WS, { ...PLACE, city });
+      expect(calls[0]?.args.item).toBe(item);
+      expect(item).toMatch(ITEM);
+    }
+  });
+  it('a retry of step 1 after the type failed does not make a second client', async () => {
+    const calls: string[] = [];
+    let fail = true;
+    const api: Api = async (action) => { calls.push(action); if (action === 'set_answer' && fail) { fail = false; throw new Error('down'); } return { id: action === 'add_client' ? WS : 'a-1' }; };
+    const made: { id?: string } = {};
+    await expect(startClient(api, 'TEST Retry', 'plumbing', 'trade', made)).rejects.toThrow('down');
+    const r = await startClient(api, 'TEST Retry', 'plumbing', 'trade', made);
+    expect(r.id).toBe(WS);
+    expect(calls.filter(c => c === 'add_client')).toHaveLength(1);
+    expect(calls.filter(c => c === 'set_answer')).toHaveLength(2);
+  });
+});
+
+describe('AddClient: the calls hold the argument names of migrations 56 and 57', () => {
+  it('the form lists the migration arguments exactly', () => {
+    for (const fn of ['add_client', 'set_answer', 'confirm_answer'] as const) expect([...CALL_ARGS[fn]].sort(), fn).toEqual(migrationArgs(fn).sort());
+  });
+  it('every call the form makes uses only those names, and the required ones', async () => {
+    const { api, calls } = fake();
+    const a = await saveReach(api, WS, 'local', '');
+    await addClient(api, 'TEST Names', 'plumbing');
+    await savePlace(api, WS, PLACE);
+    await confirmAnswer(api, a);
+    expect(calls.map(c => c.action)).toEqual(['set_answer', 'add_client', 'set_answer', 'confirm_answer']);
+    for (const c of calls) {
+      const allowed: readonly string[] = CALL_ARGS[c.action as keyof typeof CALL_ARGS];
+      expect(allowed, c.action).toBeDefined();
+      for (const k of Object.keys(c.args)) expect(allowed, c.action + ' sent ' + k).toContain(k);
+    }
+    expect(calls[3]?.args).toEqual({ answer: a.id });
+  });
+});
+
+describe('AddClient: step 6 lists every answer', () => {
+  const answers: Answer[] = [
+    { id: '1', question: 'position.site', item: '', value: 'none', source: 'told', step: 'site', confirmed: false },
+    { id: '2', question: 'position.reach', item: '', value: 'local', source: 'told', step: 'reach', confirmed: false },
+    { id: '3', question: 'position.place', item: 'fl-tampa', value: { kind: 'served', city: 'Tampa', state: 'FL', profile: 'unknown' }, source: 'told', step: 'places', confirmed: false },
+  ];
+  it('the rows are the business and then each answer', () => {
+    const rows = reviewRows('TEST Add form', 'plumbing', answers);
+    expect(rows).toHaveLength(2 + answers.length);
+    expect(rows.map(r => r.text)).toEqual(['TEST Add form', 'plumbing', 'Has no site', 'A local area', 'City served, Tampa, FL']);
+  });
+  it('the markup shows every row', () => {
+    const rows = reviewRows('TEST Add form', 'plumbing', answers);
+    const html = renderToStaticMarkup(<AnswerList rows={rows} />);
+    expect(rows.length).toBeGreaterThan(answers.length);
+    for (const r of rows) { expect(html).toContain(r.label); expect(html).toContain(r.text); }
+  });
+});
