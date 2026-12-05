@@ -372,6 +372,21 @@ async function scenarios(dir) {
     const bad = nameProblems(sqls);
     ck("writer n: every p_ name the writer sends is a parameter of its function in migration 58, and a function missing from the file fails", bad.length === 0, JSON.stringify(bad));
   });
+  // job 7d review: the Claude-wait through the REAL makeRunSink (psql stubbed)
+  await safe("writer n2: crash", async () => {
+    const { makeRunSink } = await import(pathToFileURL(path.resolve(HERE, "../../../tools/omnikom-cli/lib/run-sink.mjs")).href);
+    const RUN = "44444444-4444-4444-8444-444444444444", sqls = [];
+    const spawn = (c, a, o) => { sqls.push(String((o && o.input) || "")); return { status: 0, stdout: '[{"v":null}]\n', stderr: "" }; };
+    const fetchF = async () => ({ ok: true, status: 200, text: async () => "{}" });
+    const env = { STAGING_DB_URL: "postgres://u:pw@db.staging.test:5432/postgres", STAGING_SUPABASE_REF: "abcdref", STAGING_SUPABASE_SECRET_KEY: KEYVAL };
+    const sink = makeRunSink({ env, spawn, fetch: fetchF, runId: RUN, workspaceId: WS_KNOWN, worker: "w1" });
+    const { w } = mk("n2", { sink, run: RUN });
+    await w.settle(step("n2a"), E("RUN"));
+    await w.settle(step("n2b"), E("WAITING", { waiting: { who: ["a Claude session"], brief: "write the plan", inputs: [], outputs: [], evidence: [] } }));
+    const fin = await w.finish(), calls = sqls.flatMap((q) => q.split(/;\s*\n?/)).filter((q) => /service\.run_(step|wait|end)\(/.test(q));
+    const last = calls[calls.length - 1] || "", m = /p_need => '((?:[^']|'')*)'/.exec(last), need = m ? m[1] : "";
+    ck("writer n2: a Claude step left waiting ends with the real sink's run_wait, reason 'Claude step <step>: ' of 3 to 300 characters", /service\.run_wait\(/.test(last) && need.startsWith("Claude step n2b: ") && need.length >= 3 && need.length <= 300 && !/run_(step|end)\(.*waiting_claude/.test(last) && fin.exit === 0, JSON.stringify([last.slice(0, 300), fin]));
+  });
   return results;
 }
 
@@ -392,6 +407,7 @@ const MUTANTS = [
   { name: "writer: run_wait before the other calls", patches: [{ file: "lib-run-writer.mjs", from: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\");", to: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\"); if (row.need && !waitSent) { waitSent = true; enqueueCall(\"run_wait\", step.id, \"waiting_person\", { p_run: run, p_worker: worker, p_step: step.id, p_need: row.need }); }" }], expect: [/^writer b: person steps/] },
   { name: "a Claude step nobody answers is left to the sweep", patches: [{ file: "lib-run-writer.mjs", from: "if (row.claude) waits.push(", to: "if (false) waits.push(" }], expect: [/^writer o \(a\)/, /^writer o \(c\)/] },
   { name: "an approval's reason starts with Claude step", patches: [{ file: "lib-run-writer.mjs", from: "row.need = need.length >= 3 ? (/^Claude step /i.test(need) ? \"Person needed: \" + need : need).slice(0, 300) : \"a person is needed\";", to: "row.need = need.length >= 3 ? need : \"a person is needed\";" }], expect: [/^writer o \(b\)/] },
+  { name: "a Claude step left waiting is not sent through the real sink", patches: [{ file: "lib-run-writer.mjs", from: "if (row.claude) waits.push(", to: "if (false) waits.push(" }], expect: [/^writer n2/] },
   { name: "writer: station left empty", patches: [{ file: "lib-run-writer.mjs", from: "p_station: entry.module ?? step.module ?? null,", to: "p_station: null," }], expect: [/^writer a: the call carries/] },
   { name: "writer: an adopted step with an unsent done row sent as held", patches: [{ file: "lib-run-writer.mjs", from: "if ((entry.adopted || entry.kept) && old.length) {", to: "if ((entry.adopted || entry.kept) && old.length) { row.state = \"skipped\"; row.skipReason = \"held\"; row.docs = false; } if (false) {" }], expect: [/^writer k: an adopted/] },
   { name: "missing: a too-old step is adopted", patches: [{ file: "lib-pipeline.mjs", from: "now - newest > step.maxAgeDays * 86400000", to: "now - newest > step.maxAgeDays * 86400000 * 1000000" }], expect: [/^writer m9 \(a\)/] },
