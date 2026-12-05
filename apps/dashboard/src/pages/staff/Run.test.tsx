@@ -203,8 +203,8 @@ describe('Audit PDF and Page plan by kind', () => {
     const name = (id: string) => text(walk(tree).find(e => e.props['data-doc'] === id)!);
     expect(name('p1')).toContain('Audit PDF'); expect(name('p1')).not.toContain('Page plan');
     expect(name('p2')).toContain('Page plan'); expect(name('p2')).not.toContain('Audit PDF');
-    expect(name('p3')).toContain('Page plan: sitemap.json'); expect(name('p3')).toContain('"pages"'); expect(name('p3')).not.toContain('Audit PDF');
-    expect(name('p2')).toContain('Page plan: summary.md');
+    expect(name('p3')).toContain('Page list'); expect(name('p3')).toContain('"pages"'); expect(name('p3')).not.toContain('Audit PDF');
+    expect(name('p2')).toContain('Page plan summary');
     expect(name('e1')).toContain('Evidence: speed');
     expect(buttons(tree).filter(b => text(b) === 'Get the file')).toHaveLength(2);
   });
@@ -218,7 +218,7 @@ describe('the run screen speaks words (RS2-LOOKFIX)', () => {
   it('every step and document name comes from one label map; an unknown id falls back to words', () => {
     const t = text(view({ run: run('done'), steps, docs }));
     for (const raw of RAW) expect(t).not.toContain(raw);
-    for (const w of ['Site scan', 'Search snapshot', 'Page plan', 'Audit PDF', 'Business file', 'Evidence: findings.json']) expect(t).toContain(w);
+    for (const w of ['Site scan', 'Search snapshot', 'Page plan', 'Audit PDF', 'Business file', 'Evidence from Site scan']) expect(t).toContain(w);
     expect(stepLabel('some-new-step')).toBe('Some new step');
     expect(text(view({ run: run('done'), steps: [step('some-new-step', 'done')] }))).toContain('Some new step');
   });
