@@ -92,7 +92,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   const scrub = (s) => keys.reduce((a, v) => a.split(v).join("[key]"), String(s));
   const say = (l) => log(scrub(l));
   let upLeft = 0;   // UPLOAD-LEFT: files of the whole run whose upload failed; finish() exits 1 for them (take.mjs:149 shows the last stderr line)
-  const END_STEPS = ["client-copy-pdf", "page-plan"], endPlanned = new Set(), endMade = new Set();   // JUDGE-DONE: a run that planned its end documents and did not make them is not done (take ends a run done on exit 0)
+  const END_STEPS = ["client-copy-pdf", "page-plan"], endPlanned = new Set(), endMade = new Set(), MADE_SKIPS = ["site-none", "profile-none", "not-local", "manager", "source-ruled"];   // a skipped end step is made only for these rule ids (lib-position.mjs:18, seo-run.mjs:370, lib-stations.mjs:20): a decision, not a fault; a script's own SKIPPED and any other rule = not made (head 20:57) // JUDGE-DONE: a run that planned its end documents and did not make them is not done (take ends a run done on exit 0)
   let queue = Promise.resolve();
   const waits = []; let waitSent = false;   // person steps in settle order: ONE run_wait goes last (58:166 releases the worker, every later call is refused)
   const enqueue = (fn) => (queue = queue.then(fn, fn));
@@ -153,7 +153,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       if (held) { row.state = "skipped"; row.skipReason = "held"; row.docs = false; }
       const base = Date.parse(entry.evidenceAt ?? entry.endedAt ?? now());
       const freshUntil = (row.state === "done" || held) && typeof step.maxAgeDays === "number" && Number.isFinite(base) ? new Date(base + step.maxAgeDays * 86400000).toISOString() : null;
-      if (END_STEPS.includes(step.id)) { endPlanned.add(step.id); if (row.state === "done" || row.state === "skipped") endMade.add(step.id); }   // skipped = held (job 9) or off by position: made
+      if (END_STEPS.includes(step.id)) { endPlanned.add(step.id); if (row.state === "done" || held || (row.state === "skipped" && MADE_SKIPS.includes(entry.rule))) endMade.add(step.id); }   // held (job 9) or skipped by a listed rule: made
       let docs = [], notes = [];
       if (row.docs) ({ docs, notes } = await documents(step.id, entry));
       if (row.claude) waits.push({ step: step.id, need: ("Claude step " + step.id + ": " + row.claude).slice(0, 300) });   // job 7d: nobody answers a Claude step in the taker's child; parked like an approval, else the sweep fails the run after 15 minutes

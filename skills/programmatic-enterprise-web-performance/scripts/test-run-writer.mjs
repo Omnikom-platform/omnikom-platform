@@ -305,9 +305,18 @@ async function scenarios(dir) {
     const f = mk("end-f"); await f.w.settle(step("s1"), E("RUN"));
     const ff = await f.w.finish();
     ck("writer end: (f): a run that plans no end step is not checked", ff.exit === 0 && ff.line === null, JSON.stringify(ff));
-    const g = mk("end-g"); await g.w.settle(step("client-copy-pdf"), E("RUN")); await g.w.settle(step("page-plan"), E("SKIPPED", { rule: "position", line: "SKIPPED: off by position" }));
+    const g = mk("end-g"); await g.w.settle(step("client-copy-pdf"), E("RUN")); await g.w.settle(step("page-plan"), E("SKIPPED", { rule: "not-local", line: "SKIPPED: off by position" }));
     const fg = await g.w.finish();
     ck("writer end: (g): a part off by position counts as made", fg.exit === 0 && fg.line === null, JSON.stringify([fg, g.logs]));
+    const h = mk("end-h"); await h.w.settle(step("client-copy-pdf"), E("RUN")); await h.w.settle(step("page-plan"), E("SKIPPED", { line: "SKIPPED: no analysis" }));
+    const fh = await h.w.finish();
+    ck("writer end: (h): a script's own SKIPPED (no rule) is not made: exit 1, 1 of 2, as the last log line", fh.exit === 1 && fh.line === END("1 of 2 not made") && last(h, fh), JSON.stringify([fh, h.logs]));
+    const i = mk("end-i"); await i.w.settle(step("client-copy-pdf"), E("RUN")); await i.w.settle(step("page-plan"), E("SKIPPED", { rule: "some-new-rule", line: "SKIPPED: x" }));
+    const fi = await i.w.finish();
+    ck("writer end: (i): a skip by a rule not on the list is not made: exit 1, 1 of 2", fi.exit === 1 && fi.line === END("1 of 2 not made") && last(i, fi), JSON.stringify([fi, i.logs]));
+    const j = mk("end-j"); await j.w.settle(step("client-copy-pdf"), E("RUN")); await j.w.settle(step("page-plan"), E("SKIPPED", { rule: "source-ruled", line: "SKIPPED: its source analysis-judge was ruled not gathered" }));
+    const fj = await j.w.finish();
+    ck("writer end: (j): a skip by source-ruled counts as made", fj.exit === 0 && fj.line === null, JSON.stringify([fj, j.logs]));
   });
 
   await safe("writer j: crash", async () => {
@@ -448,6 +457,8 @@ const MUTANTS = [
   { name: "writer: a key value in a log line", patches: [{ file: "lib-run-writer.mjs", from: "const say = (l) => log(scrub(l));", to: "const say = (l) => log(l);" }], expect: [/^writer j/] },
   { name: "writer: failed uploads dropped from the exit", patches: [{ file: "lib-run-writer.mjs", from: "upLeft ? \"DB UPLOADS: \" + upLeft", to: "0 ? \"DB UPLOADS: \" + upLeft" }], expect: [/^writer up: a failed upload/] },
   { name: "writer: end documents not checked at finish", patches: [{ file: "lib-run-writer.mjs", from: "(!waits.length && [...endPlanned].some(", to: "(false && [...endPlanned].some(" }], expect: [/^writer end:/] },
+  { name: "writer: any skipped end step counts as made", patches: [{ file: "lib-run-writer.mjs", from: '(row.state === "skipped" && MADE_SKIPS.includes(entry.rule))', to: '(row.state === "skipped")' }], expect: [/^writer end: \(h\)/, /^writer end: \(i\)/] },
+  { name: "writer: source-ruled dropped from the made list", patches: [{ file: "lib-run-writer.mjs", from: '"manager", "source-ruled"]', to: '"manager"]' }], expect: [/^writer end: \(j\)/] },
   { name: "writer: run_wait without the step's row", patches: [{ file: "lib-run-writer.mjs", from: "if (row.need) waits.push({ step: step.id, need: row.need });", to: "if (row.need) waits.push({ step: step.id, need: row.need }); if (row.need) { /* no row */ } else" }], expect: [/^writer b: person steps/] },
   { name: "writer: run_wait before the other calls", patches: [{ file: "lib-run-writer.mjs", from: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\");", to: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\"); if (row.need && !waitSent) { waitSent = true; enqueueCall(\"run_wait\", step.id, \"waiting_person\", { p_run: run, p_worker: worker, p_step: step.id, p_need: row.need }); }" }], expect: [/^writer b: person steps/] },
   { name: "a Claude step nobody answers is left to the sweep", patches: [{ file: "lib-run-writer.mjs", from: "if (row.claude) waits.push(", to: "if (false) waits.push(" }], expect: [/^writer o \(a\)/, /^writer o \(c\)/] },
