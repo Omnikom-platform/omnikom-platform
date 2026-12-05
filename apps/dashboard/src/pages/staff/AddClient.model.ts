@@ -8,6 +8,7 @@ export const CALL_ARGS = {
   add_client: ['name', 'industry', 'slug'],
   set_answer: ['workspace', 'question', 'item', 'value', 'source', 'evidence', 'by_step'],
   confirm_answer: ['answer'],
+  client_board: ['workspace'],
 } as const;
 
 /** A refusal made on the screen: nothing was sent. */
@@ -99,10 +100,29 @@ export async function savePlace(api: Api, ws: string, p: Place): Promise<Answer>
   return setAnswer(api, ws, 'position.place', placeValue(p), 'places', placeItem(p));
 }
 
-/** Confirming a found value: one confirm_answer. */
-export async function confirmAnswer(api: Api, a: Answer): Promise<Answer> {
-  await api('confirm_answer', { answer: a.id });
-  return { ...a, confirmed: true };
+/** A found value is one a person did not give (source found-on-them or found-in-market). */
+export const isFound = (a: Answer) => a.source.startsWith('found');
+
+async function confirmedCount(api: Api, ws: string): Promise<number> {
+  const n = ((await api('client_board', { workspace: ws }))?.clients as { answers?: { confirmed?: number } }[] | undefined)?.[0]?.answers?.confirmed;
+  if (typeof n !== 'number') throw new Error('client_board answered no confirmed count');
+  return n;
+}
+
+const pressed = new Map<string, Promise<Answer>>();
+/** Confirming a found value: one confirm_answer (a second press while it runs gets the same result), then the board is read again; the answer is confirmed only if the count the database holds went up. */
+export function confirmAnswer(api: Api, ws: string, a: Answer): Promise<Answer> {
+  const open = pressed.get(a.id);
+  if (open) return open;
+  const run = (async () => {
+    try {
+      const before = await confirmedCount(api, ws);
+      await api('confirm_answer', { answer: a.id });
+      return { ...a, confirmed: (await confirmedCount(api, ws)) > before };
+    } finally { pressed.delete(a.id); }
+  })();
+  pressed.set(a.id, run);
+  return run;
 }
 
 const LABELS: Record<string, string> = {
@@ -124,6 +144,6 @@ export function describe(a: Answer): { label: string; text: string } {
 }
 
 /** Step 6: every answer, in the order given, with the business first. */
-export function reviewRows(name: string, industry: string, answers: Answer[]): { label: string; text: string }[] {
-  return [{ label: 'Name', text: name }, { label: 'Industry', text: industry }, ...answers.map(describe)];
+export function reviewRows(name: string, industry: string, answers: Answer[]): { label: string; text: string; answer?: Answer }[] {
+  return [{ label: 'Name', text: name }, { label: 'Industry', text: industry }, ...answers.map(a => ({ ...describe(a), answer: a }))];
 }
