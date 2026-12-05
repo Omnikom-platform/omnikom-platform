@@ -61,7 +61,7 @@ async function pollOnce(ctx, p) {
   try {
     const since = iso((st ? st.lastPollAt : now) - DAY);
     const runs = (await ask(['api', `repos/${REPO}/actions/runs?created=%3E%3D${since}&per_page=100`, '--paginate', '--jq', '.workflow_runs[]'])).split('\n').filter(Boolean).map(l => JSON.parse(l))
-      .filter(r => r.name === 'ci' && /^(check|land)\//.test(r.head_branch) && r.status === 'completed')
+      .filter(r => ((r.name === 'ci' && /^(check|land)\//.test(r.head_branch)) || (r.name === 'full' && (r.head_branch === 'master' || /^check\/.+-fullproof$/.test(r.head_branch)))) && r.status === 'completed')
       .sort((a, b) => (a.updated_at < b.updated_at ? -1 : a.updated_at > b.updated_at ? 1 : 0));
     for (const r of runs) {
       const key = `${r.id}:${r.run_attempt}`;
@@ -71,8 +71,8 @@ async function pollOnce(ctx, p) {
         const ok = j => GOOD.includes(j.conclusion), bad = jobs.filter(j => ['failure', 'timed_out', 'startup_failure', 'action_required'].includes(j.conclusion)).map(j => j.name);
         const kind = r.conclusion === 'success' || (GOOD.includes(r.conclusion) && jobs.every(ok)) ? 'GREEN' : r.conclusion === 'cancelled' ? 'CANCELLED' : 'RED';
         const { to, unmapped } = route(p, r.head_branch), green = jobs.filter(ok).length;
-        const line = `CI ${kind} ${r.head_branch} run ${r.id} attempt ${r.run_attempt} sha ${String(r.head_sha).slice(0, 8)} ${green}/${jobs.length} green${bad.length ? `, failed: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` +${bad.length - 3} more` : ''}` : ''} to=${to}${unmapped ? ' UNMAPPED' : ''}`;
-        appendFileSync(p.events, JSON.stringify({ at: iso(ctx.now()), to, kind, branch: r.head_branch, run: r.id, attempt: r.run_attempt, sha: r.head_sha, green, total: jobs.length, failed: bad, updated: r.updated_at, line }) + '\n');
+        const line = `CI ${kind} ${r.name === 'full' ? 'full ' : ''}${r.head_branch} run ${r.id} attempt ${r.run_attempt} sha ${String(r.head_sha).slice(0, 8)} ${green}/${jobs.length} green${bad.length ? `, failed: ${bad.slice(0, 3).join(', ')}${bad.length > 3 ? ` +${bad.length - 3} more` : ''}` : ''} to=${to}${unmapped ? ' UNMAPPED' : ''}`;
+        appendFileSync(p.events, JSON.stringify({ at: iso(ctx.now()), to, kind, workflow: r.name, branch: r.head_branch, run: r.id, attempt: r.run_attempt, sha: r.head_sha, green, total: jobs.length, failed: bad, updated: r.updated_at, line }) + '\n');
       }
       seen.add(key);
       save(st ? st.lastPollAt : now);   // after the append; lastPollAt moves only when the whole poll worked
