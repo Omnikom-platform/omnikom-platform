@@ -16,8 +16,11 @@ exception when others then
   if position(code in sqlerrm) = 0 then raise exception 'EXPECTED % GOT: %', code, sqlerrm; end if;
 end $$;
 -- act_as(sub, aal): the JWT claims Supabase would put on the request
+-- 58c (migration 59): a staff login counts only with a session of its own factor; a login's session id and factor are derived from its sub
+create function test.sid(sub text) returns uuid language sql immutable as $$ select md5('session:' || sub)::uuid $$;
+create function test.fac(sub text) returns uuid language sql immutable as $$ select md5('factor:' || sub)::uuid $$;
 create function test.act_as(sub text, aal text default 'aal1') returns void language sql as $$
-  select set_config('request.jwt.claims', case when sub is null then '' else json_build_object('sub', sub, 'aal', aal)::text end, false),
+  select set_config('request.jwt.claims', case when sub is null then '' else json_build_object('sub', sub, 'aal', aal, 'session_id', test.sid(sub))::text end, false),
          set_config('request.jwt.claim.sub', coalesce(sub, ''), false) $$;
 create function test.claims() returns jsonb language sql as $$ select nullif(current_setting('request.jwt.claims', true), '')::jsonb $$;
 -- what the save / publish Edge Functions do after verifying the user's JWT (these helpers stand in for the functions)
@@ -55,6 +58,12 @@ insert into auth.users (id, email) values
  ('00000000-0000-0000-0000-00000000000a', 'owner-a@test'), ('00000000-0000-0000-0000-00000000000b', 'owner-b@test'),
  ('00000000-0000-0000-0000-0000000000a1', 'agent1-a@test'), ('00000000-0000-0000-0000-0000000000a2', 'agent2-a@test'),
  ('00000000-0000-0000-0000-00000000005f', 'staff@omnikom');
+-- 58c (migration 59): every staff fixture row gets the factor test.fac(its login) and a session row test.sid(its login) on it (a test of the wall sets factor_id by hand)
+create function test.staff_fixture() returns trigger language plpgsql as $$ begin
+  new.factor_id := coalesce(new.factor_id, test.fac(new.user_id::text));
+  insert into auth.sessions (id, user_id, factor_id, aal) values (test.sid(new.user_id::text), new.user_id, new.factor_id, 'aal2') on conflict do nothing;
+  return new; end $$;
+create trigger staff_58c_fixture before insert on staff for each row execute function test.staff_fixture();
 insert into staff values ('00000000-0000-0000-0000-00000000005f');
 insert into staff_access (user_id, reason, until) values ('00000000-0000-0000-0000-00000000005f', 'tenancy tests: the staff fixture', now() + interval '1 hour');   -- E11 (migration 43): staff act inside an open window
 insert into workspaces (id, slug, name, industry) values
@@ -787,7 +796,7 @@ do $$ begin assert (select done_at from privacy_requests where id = test.id('pr1
 -- (placed before T17 on purpose: a grant mutant of migration 9 must be seen here, on its own function, before T17 trips on the default privileges)
 -- Written before the migration (watched red: every call below failed with "function service.record_media ... does not exist"), then
 -- the migration made it pass. The Edge Functions call these as the role omnikom_fn, so the block runs as that role.
-create function test.cl(p_sub text, p_aal text default 'aal1') returns jsonb language sql as $$ select jsonb_build_object('sub', p_sub, 'aal', p_aal, 'role', 'authenticated') $$;
+create function test.cl(p_sub text, p_aal text default 'aal1') returns jsonb language sql as $$ select jsonb_build_object('sub', p_sub, 'aal', p_aal, 'role', 'authenticated', 'session_id', test.sid(p_sub)) $$;
 grant execute on function test.cl(text, text) to anon, authenticated, service_role, omnikom_fn;
 create table test.counts (k text primary key, v int);
 grant all on test.counts to anon, authenticated, service_role, omnikom_fn;
@@ -5188,6 +5197,28 @@ do $$ begin
   assert (select count(*) from public.engine_part_steps) > 0, 'T58k staff in a window read engine_part_steps';
 end $$;
 reset role;
+-- (l) 58c (migration 59): a staff login counts as staff only with its OWN second factor (T56a style: the wall shows as 0 rows of engine_part_steps)
+insert into auth.sessions (id, user_id, factor_id, aal) values ('58c00000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000005f', '58c00000-0000-0000-0000-0000000000f2', 'aal2');   -- a session of staff 5f on ANOTHER factor
+set role authenticated;
+do $$ begin
+  perform test.act_as('00000000-0000-0000-0000-00000000005f', 'aal2');
+  assert (select count(*) from public.engine_part_steps) > 0, 'T58l staff with aal2, a window and a session of its own factor read';
+  perform set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-00000000005f', 'aal', 'aal2', 'session_id', '58c00000-0000-0000-0000-000000000001')::text, false);
+  assert (select count(*) from public.engine_part_steps) = 0, 'T58l staff with aal2 on a session of another factor read 0 rows';
+  perform set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-00000000005f', 'aal', 'aal2')::text, false);
+  assert (select count(*) from public.engine_part_steps) = 0, 'T58l staff with aal2 and no session_id read 0 rows';
+end $$;
+reset role;
+update staff set factor_id = null where user_id = '00000000-0000-0000-0000-00000000005f';
+update auth.sessions set factor_id = null where id = test.sid('00000000-0000-0000-0000-00000000005f');   -- the session has no factor either: a null must not match a null
+set role authenticated;
+do $$ begin
+  perform test.act_as('00000000-0000-0000-0000-00000000005f', 'aal2');
+  assert (select count(*) from public.engine_part_steps) = 0, 'T58l a staff row with a null factor_id is not staff';
+end $$;
+reset role;
+update staff set factor_id = test.fac('00000000-0000-0000-0000-00000000005f') where user_id = '00000000-0000-0000-0000-00000000005f';
+update auth.sessions set factor_id = test.fac('00000000-0000-0000-0000-00000000005f') where id = test.sid('00000000-0000-0000-0000-00000000005f');
 drop function test.t58_data(jsonb, text);
 drop function test.t58_active(uuid);
 drop function test.t58_audits();

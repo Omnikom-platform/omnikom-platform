@@ -37,11 +37,13 @@ async function key(): Promise<CryptoKey> {
   }
   return privKey;
 }
-export type MintOpts = { aal?: string; exp?: number; aud?: string | string[]; sub?: string; key?: CryptoKey; kid?: string; alg?: string; email?: string };
+export type MintOpts = { aal?: string; exp?: number; aud?: string | string[]; sub?: string; key?: CryptoKey; kid?: string; alg?: string; email?: string; session_id?: string };
+/** 58c: the session a minted login holds (private.is_staff reads the JWT's session_id; the id is derived from the sub, a staff row's session is made for it) */
+export const sessionOf = (sub: string): string => '58c00000' + sub.slice(8);
 export async function mint(who: Who | null, o: MintOpts = {}): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const header = { alg: o.alg ?? 'ES256', typ: 'JWT', kid: o.kid ?? 'test-key-1' };
-  const payload = { sub: o.sub ?? (who ? SUB[who] : SUB.nobody), aal: o.aal ?? (who === 'staff' ? 'aal2' : 'aal1'), role: 'authenticated', aud: o.aud ?? 'authenticated', exp: o.exp ?? now + 3600, iat: now, email: o.email ?? `${who ?? 'x'}@test` };
+  const payload = { sub: o.sub ?? (who ? SUB[who] : SUB.nobody), aal: o.aal ?? (who === 'staff' ? 'aal2' : 'aal1'), role: 'authenticated', session_id: o.session_id ?? sessionOf(o.sub ?? (who ? SUB[who] : SUB.nobody)), aud: o.aud ?? 'authenticated', exp: o.exp ?? now + 3600, iat: now, email: o.email ?? `${who ?? 'x'}@test` };
   const signing = `${b64u(JSON.stringify(header))}.${b64u(JSON.stringify(payload))}`;
   const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, o.key ?? await key(), new TextEncoder().encode(signing)));
   return `${signing}.${b64u(sig)}`;
