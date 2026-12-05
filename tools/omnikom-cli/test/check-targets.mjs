@@ -20,7 +20,7 @@ export async function checkTargetsTests({ check, cli }) {
     put(repo, 'tools/audit/b.mjs', o.auditTarget === false ? 'export const b = 1;\n' : 'export const b = "beta-one";\n');
     put(repo, 'tools/audit/test/mutants-sec.mjs', 'export const SEC_MUTANTS = [\n  ["[b] beta is changed", "b.mjs", "beta-one", "beta-two"],\n];\n');
     put(repo, 'tools/audit/test/check-mutant-targets.mjs', REAL_AUDIT_CHECKER);
-    if (o.loose) put(repo, 'tools/x/lists.mjs', 'export const MUTANTS = [\n];\n');
+    for (let i = 1; i <= (o.loose === true ? 1 : o.loose || 0); i++) put(repo, 'tools/x/lists' + (o.loose === true ? '' : i) + '.mjs', 'export const MUTANTS = [\n];\n');
     return repo;
   };
   const run = async (repo, args = []) => { const r = await cli(['check-targets', ...args], {}, { repo }); return { ...r, lines: r.stdout.split('\n').filter(Boolean) }; };
@@ -37,7 +37,11 @@ export async function checkTargetsTests({ check, cli }) {
   { const r = await run(make('both-gone', { cliTarget: false, auditTarget: false }));
     check('check-targets: a gone target in each list prints both files and counts 2', r.exit === 1 && /2 missing/.test(r.lines[r.lines.length - 1]) && r.stdout.includes('mutate.mjs') && r.stdout.includes('mutants-sec.mjs'), r.stdout.slice(0, 500)); }
   { const r = await run(make('loose', { loose: true }));
-    check('check-targets: a seeded-fault list that no checker reads is named, and is not a failure', r.exit === 0 && r.stdout.includes('NOT CHECKED: tools/x/lists.mjs'), r.stdout.slice(0, 300)); }
+    check('check-targets: a seeded-fault list that no checker reads is named, and is not a failure', r.exit === 0 && r.stdout.includes('NOT CHECKED: 1 lists, first 3: tools/x/lists.mjs; --list names all'), r.stdout.slice(0, 300)); }
+  { const r = await run(make('loose5', { loose: 5 })), l = r.lines.find(x => x.startsWith('NOT CHECKED:')) || '';
+    check('check-targets: the unread lists are counted and only the first 3 are named', /^NOT CHECKED: 5 lists, first 3: tools\/x\/lists1\.mjs, tools\/x\/lists2\.mjs, tools\/x\/lists3\.mjs; --list names all$/.test(l), l);
+    const a = await run(make('loose5b', { loose: 5 }), ['--list']);
+    check('check-targets --list names every unread list, one per line', a.exit === 0 && [1, 2, 3, 4, 5].every(i => a.lines.includes('  tools/x/lists' + i + '.mjs')), a.stdout.slice(0, 400)); }
   { const r = await run(make('arg'), ['extra']);
     check('check-targets: an argument is a usage error (exit 2)', r.exit === 2, r.stdout.slice(0, 200)); }
   { // the real repository tip

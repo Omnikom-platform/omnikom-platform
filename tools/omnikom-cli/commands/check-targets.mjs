@@ -57,14 +57,14 @@ export function checkAll(repo, opts = {}) {
 }
 
 // the "target check" line of push: how many lists were read, and the lists nobody reads
-export const targetLine = t => 'target check: ' + t.lists + ' lists checked' + (t.loose.length ? '; NOT CHECKED: ' + t.loose.join(', ') : '');
+export const targetLine = t => 'target check: ' + t.lists + ' lists checked' + (t.loose.length ? '; NOT CHECKED: ' + t.loose.length + ' lists' : '');
 
 export async function checkTargetsCommand(ctx) {
   if (ctx.positionals.length > 1) throw new Usage('check-targets takes no argument');
-  for (const k of Object.keys(ctx.flags)) if (k !== 'json') throw new Usage('check-targets takes no --' + k);
+  for (const k of Object.keys(ctx.flags)) if (k !== 'json' && k !== 'list') throw new Usage('check-targets takes no --' + k);
   const t = checkAll(ctx.repo, { audit: args => { const r = ctx.spawn(process.execPath, args, { cwd: ctx.repo, encoding: 'utf8', timeout: CHILD_MS, windowsHide: true, maxBuffer: 1 << 26 }); return { status: r.error ? -1 : r.status, out: String(r.stdout || '').trim(), err: String(r.stderr || '').trim() }; } });
   const total = t.missing.length + t.auditMissing.length;
-  return { ...result(total === 0, total === 0 ? 'ok' : 'TARGETS-MISSING', { ...t, total }), exit: total === 0 ? 0 : 1 };
+  return { ...result(total === 0, total === 0 ? 'ok' : 'TARGETS-MISSING', { ...t, total, all: ctx.flags.list === true }), exit: total === 0 ? 0 : 1 };
 }
 
 export const checkTargetsText = (o, env) => {
@@ -73,7 +73,8 @@ export const checkTargetsText = (o, env) => {
   const lines = [];
   if (d.missing.length) { lines.push(CLI_LIST + ': ' + d.missing.length + ' missing'); for (const m of d.missing) lines.push('  ' + m); }
   if (d.auditMissing.length) { lines.push(AUDIT_LIST + ': ' + d.auditMissing.length + ' missing'); for (const m of d.auditMissing) lines.push('  ' + m); }
-  if (d.loose.length) lines.push('NOT CHECKED: ' + d.loose.join(', '));
+  if (d.loose.length && d.all) { lines.push('NOT CHECKED: ' + d.loose.length + ' lists'); for (const m of d.loose) lines.push('  ' + m); }
+  else if (d.loose.length) lines.push('NOT CHECKED: ' + d.loose.length + ' lists, first 3: ' + d.loose.slice(0, 3).join(', ') + '; --list names all');
   lines.push('check-targets: ' + d.total + ' missing, ' + d.lists + ' lists checked');
   return redact(lines.join('\n'), env) + '\n';
 };

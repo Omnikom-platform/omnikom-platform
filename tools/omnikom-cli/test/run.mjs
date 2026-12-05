@@ -32,6 +32,7 @@ import { skillCheckTests } from './skill-check.mjs';
 import { sessionTests } from './session.mjs';
 import { truthTests } from './truth.mjs';
 import { checkTargetsTests } from './check-targets.mjs';
+import { stagingProbeTests } from './staging-probe.mjs';
 import { trainTests } from './train.mjs';
 import { makeCheck, mutateRunTests } from './mutate-run.mjs';
 
@@ -1778,6 +1779,7 @@ const PERSON = n => ({ 'member-a1': '00000000-0000-0000-0000-0000000000a1' })[n]
 if (!onlyDb) {
   if (want('truth')) await truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
   if (want('check-targets')) await checkTargetsTests({ check, cli });
+  if (want('staging-probe')) await stagingProbeTests({ check, cli });
   if (want('train')) await trainTests({ check, cli, CLI_ROOT });
   if (want('run')) await units();
   if (want('run')) await toolsAndCi();

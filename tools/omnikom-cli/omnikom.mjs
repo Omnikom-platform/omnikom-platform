@@ -38,17 +38,18 @@ import { helperGroup } from './commands/helper.mjs';
 import { tunnelsGroup, tunnelsText } from './commands/tunnels.mjs';
 import { truth, truthText } from './commands/truth.mjs';
 import { checkTargetsCommand, checkTargetsText } from './commands/check-targets.mjs';
+import { stagingGroup, stagingText } from './commands/staging.mjs';
 import { ciWatchGroup, ciWatchText } from './commands/ci-watch.mjs';
 import { push, pushText } from './commands/push.mjs';
 import { loadRegistry, findRow, runWrapped, helpText } from './lib/wrap.mjs';
 
 // both tables are looked up by a word the user typed, so they inherit nothing: constructor, toString or __proto__ is an unknown command, not a hit
-const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, 'check-targets': checkTargetsCommand, push, helper: helperGroup, truth };
+const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, 'check-targets': checkTargetsCommand, staging: stagingGroup, push, helper: helperGroup, truth };
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 // the commands that print text lines by default (with --json: the result object), and the ones that talk to no target
 const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates']);   // these print their script's output
-const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText, push: pushText, 'check-targets': checkTargetsText };
-const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch', 'push', 'check-targets']);
+const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText, push: pushText, 'check-targets': checkTargetsText, staging: stagingText };
+const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch', 'push', 'check-targets', 'staging']);
 export const USAGE = [
   'status | apply [--dry-run] | test walls | verify --only lead|walls|people | mfa enroll-staff',
   'seed test [--alert-to <email>] [--clean] | seed workspace --slug --name --industry --deploy-target --preview-host (--contract <file> | --plan <dir> --entities <file>)',
@@ -58,7 +59,8 @@ export const USAGE = [
   'privacy open --as <person> --workspace <uuid> --kind <access|delete|correct|opt-out> --subject <email or number> [--note <t>] | privacy list --as <person> [--workspace <uuid>] [--state <s>] | privacy move --as <person> --request <uuid> --to <state> [--note <t>]',
   'content save|get|history --as <person> ... | publish --as <person> --site <slug> --rows <ids> | job get|wait|set --job <id>',
   'audit --dir <built site folder> [--only <rule ids>] [--target preview|production] | gate --dir <built site folder> [--target preview|production]   (text lines by default; --target is the build\'s target, not a database; exit 0 pass, 1 FAIL, 2 usage or crash)',
-  'check-targets   (both seeded-fault target checkers, the CLI list and the audit list: the missing targets printed per list file; exit 0 none missing, 1 any missing; push runs the same check; no target)',
+  'check-targets [--list]   (both seeded-fault target checkers, the CLI list and the audit list: the missing targets printed per list file; the lists no checker reads as a count and the first 3 names, --list names all, one per line; exit 0 none missing, 1 any missing; push runs the same check; no target)',
+  'staging probe anon-exec | staging probe function SCHEMA.NAME   (read-only probes of the staging database: five fixed SQL texts, psql with default_transaction_read_only=on, the name checked as letters, digits and _ before any call, the URL read from STAGING_DB_URL_DIRECT by name and never printed; no target; exit 0 ok, 1 psql failed, 2 usage, 3 BLOCKED no URL)',
   'push [--replace <sha>]   (the reviewer\'s checked push of a check/<department>/<slug> branch to backup-gh, then its ci run; no target)',
   'tools ensure [--only a,b] | tools list   (the binaries the checks need, from tools.json, into the git-ignored .tools/; no target)',
   'ci [--job <id>] [--root <dir>] [--install]   (every job of .github/workflows/ci.yml, locally, with those binaries; text lines by default; exit 0 all PASS, 1 FAIL, 2 usage)',

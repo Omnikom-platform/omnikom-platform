@@ -108,7 +108,7 @@ export async function pushTests({ check, cli }) {
   { const r = await run([], { repo: { files: { 'skills/a/scripts/test-one.mjs': 'const MUTANTS = [\n];\n', 'skills/a/scripts/mutants-x.mjs': 'export const MUTANTS = [\n];\n', 'tools/b/test-y.mjs': 'export const SEC_MUTANTS = [\n];\n', 'tools/c/test/note.mjs': "// the list is the text from 'const MUTANTS = [' to its end\n" } } });
     const tl = r.lines.find(l => l.startsWith('target check:')) || '';
     said('the target check line counts the lists the two checkers read (2), not the mutants of one (the fake says 7)', r.exit === 0 && /^target check: 2 lists checked; NOT CHECKED: /.test(tl), tl);
-    said('every seeded-fault list no checker reads is named, wherever it lives (skills scripts, tools test or tool folder)', ['skills/a/scripts/test-one.mjs', 'skills/a/scripts/mutants-x.mjs', 'tools/b/test-y.mjs'].every(n => tl.includes(n)), tl);
+    said('every seeded-fault list no checker reads is counted, wherever it lives (skills scripts, tools test or tool folder), and none is named', /; NOT CHECKED: 3 lists$/.test(tl), tl);
     said('a file that only mentions MUTANTS in a comment is not named', !tl.includes('tools/c/test/note.mjs'), tl); }
   { const r = await run([]);
     said('with no unchecked list the line names none', r.exit === 0 && r.lines.some(l => l === 'target check: 2 lists checked'), r.stdout); }
