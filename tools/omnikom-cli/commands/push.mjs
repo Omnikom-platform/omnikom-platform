@@ -6,7 +6,7 @@
 //      lib/tools.mjs installState (version, archive sha256, binary sha256); its path and version line are printed, and the version line must be the pinned one;
 //      a missing or unusable gitleaks is BLOCKED, never a skip;
 //   3. gitleaks protect --staged and 4. gitleaks detect over merge-base(backup-gh/master)..HEAD: each judged by its exit code only;
-//   5. the two seeded-fault target checkers (the CLI's checkTargets in process, tools/audit/test/check-mutant-targets.mjs as a child): zero missing, else stop naming
+//   5. the two seeded-fault target checkers, one call of checkAll (commands/check-targets.mjs, the code of `omnikom check-targets`; the audit checker runs as a child): zero missing, else stop naming
 //      them; the lists no checker reads are named on the "target check" line;
 //   6. HEAD must contain backup-gh/master (else "rebase first");
 //   7. git push backup-gh <branch>; --replace <sha> is --force-with-lease=<branch>:<sha>, never a bare force; a failed push is exit 1 "PUSH FAILED", no CI line;
@@ -19,35 +19,12 @@ import { result } from '../lib/ctx.mjs';
 import { redact } from '../lib/redact.mjs';
 import { loadManifest, toolsDir, platformKey, installState } from '../lib/tools.mjs';
 import { charterOf, departmentsOf, DEFAULT_REMOTE } from './land.mjs';
-import { checkTargets } from '../test/mutant-targets.mjs';
+import { checkAll, targetLine } from './check-targets.mjs';
 
 const BRANCH = /^check\/([^/]+)\/([a-z0-9][a-z0-9._-]*)$/;
 const SHA = /^[0-9a-f]{7,40}$/;
 export const MAX_LINES = 8, CI_STEP_MS = 10000, CI_STEPS = 9, CHILD_MS = 120000, PUSH_MS = 300000;
 const first = t => String(t || '').split('\n').map(s => s.trim()).find(Boolean) || '';
-const COVERED = new Set(['tools/omnikom-cli/test/mutate.mjs', 'tools/audit/test/mutants-sec.mjs']);
-
-// the seeded-fault lists (a file that declares MUTANTS or SEC_MUTANTS as an array) anywhere under skills/ and tools/ that neither checker reads
-const DECLARES = /^[ \t]*(?:export[ \t]+)?(?:const|let|var)[ \t]+(?:SEC_)?MUTANTS[ \t]*=/m;
-function unchecked(repo) {
-  const out = [];
-  const walk = (dir, depth) => {
-    if (depth > 6) return;
-    let ents = []; try { ents = readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of ents) {
-      const p = join(dir, e.name);
-      if (e.isSymbolicLink()) continue;
-      if (e.isDirectory()) { if (e.name !== 'node_modules' && e.name !== '.git' && e.name !== '.tools') walk(p, depth + 1); continue; }
-      if (!e.isFile() || !e.name.endsWith('.mjs')) continue;
-      const rel = relative(repo, p).split('\\').join('/');
-      if (COVERED.has(rel)) continue;
-      try { if (DECLARES.test(readFileSync(p, 'utf8'))) out.push(rel); } catch { /* unreadable: not a list */ }
-    }
-  };
-  walk(join(repo, 'skills'), 0); walk(join(repo, 'tools'), 0);
-  return out.sort();
-}
-
 export async function push(ctx) {
   const repo = ctx.repo, lines = [], remote = DEFAULT_REMOTE;
   const replace = ctx.flags.replace;
@@ -108,14 +85,13 @@ export async function push(ctx) {
   lines.push('gitleaks detect: exit 0, base ' + mb.out.slice(0, 8) + '..HEAD');
 
   // 5
-  const cliSide = (ctx.checkTargets || checkTargets)(join(repo, 'tools', 'omnikom-cli'));
-  const audit = child(process.execPath, [join(repo, 'tools', 'audit', 'test', 'check-mutant-targets.mjs')], PUSH_MS);
-  if (cliSide.missing.length || audit.status !== 0) {
-    const named = [...cliSide.missing.slice(0, 3), ...(audit.status !== 0 ? ['audit: ' + first(audit.out || audit.err)] : [])];
-    return refuse('PUSH-REFUSED', 'RED: seeded-fault targets missing (' + cliSide.missing.length + ' CLI' + (audit.status !== 0 ? ', audit checker exit ' + audit.status : '') + '): ' + named.join('; '));
+  let auditRun = null;
+  const t = checkAll(repo, { cliSide: ctx.checkTargets, audit: args => (auditRun = child(process.execPath, args, PUSH_MS)) });
+  if (t.missing.length || !t.auditOk) {
+    const named = [...t.missing.slice(0, 3), ...(!t.auditOk ? ['audit: ' + t.auditLine] : [])];
+    return refuse('PUSH-REFUSED', 'RED: seeded-fault targets missing (' + t.missing.length + ' CLI' + (!t.auditOk ? ', audit checker exit ' + auditRun.status : '') + '): ' + named.join('; '));
   }
-  const loose = unchecked(repo);
-  lines.push('target check: ' + COVERED.size + ' lists checked' + (loose.length ? '; NOT CHECKED: ' + loose.join(', ') : ''));
+  lines.push(targetLine(t));
 
   // 6
   const anc = git(['merge-base', '--is-ancestor', remote + '/master', 'HEAD']);

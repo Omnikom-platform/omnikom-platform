@@ -3,6 +3,7 @@
   "engines": [
     "apply",
     "audit",
+    "check-targets",
     "ci",
     "ci-watch",
     "content",
