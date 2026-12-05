@@ -11,8 +11,6 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const KEYVAL = "sbp_FAKEKEYVALUE0123456789";
 // job 10b: the real parameter names of the service functions, read BY TEXT from migration 58 (stands in for a database until job 7); a function not found in the file is a FAIL
 export const MIGRATIONS = path.resolve(HERE, "../../../supabase/migrations");   // migration 58 and every later file (58b-2 adds p_documents to run_step); the last definition of a function wins
-// KNOWN GAP (found by job 10b, 2026-12-05): service.run_step of migration 58 has 11 parameters and no p_documents, yet the writer and the importer send it. 58b-2 closes it; when it does, this case FAILS until the entry below is deleted.
-export const KNOWN_GAP = { run_step: ["p_documents"] };
 export const SEAM_FNS = ["run_step", "run_document", "run_wait", "run_beat", "run_end", "run_import"];
 export function paramsOf(fn) {
   const sql = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort().map((f) => fs.readFileSync(path.join(MIGRATIONS, f), "utf8")).join("\n");
@@ -24,9 +22,8 @@ export function nameProblems(sqls) {   // every p_ name a sent statement carries
   for (const q of sqls) {
     const m = q.match(/select service\.([a-z_]+)\(/); if (!m) continue;
     const have = paramsOf(m[1]); if (!have) { bad.push("function " + m[1] + " not found in the migration"); continue; }
-    for (const n of new Set(q.match(/\bp_[a-z0-9_]+(?= =>)/g) || [])) if (!have.includes(n) && !(KNOWN_GAP[m[1]] || []).includes(n)) bad.push(m[1] + " has no parameter " + n);
+    for (const n of new Set(q.match(/\bp_[a-z0-9_]+(?= =>)/g) || [])) if (!have.includes(n)) bad.push(m[1] + " has no parameter " + n);
   }
-  for (const [f, names] of Object.entries(KNOWN_GAP)) for (const n of names) if ((paramsOf(f) || []).includes(n)) bad.push(f + " now has " + n + ": delete it from KNOWN_GAP");
   return bad;
 }
 export const WS_KNOWN = "11111111-2222-4333-8444-555555555555";   // the one workspace the fake knows
