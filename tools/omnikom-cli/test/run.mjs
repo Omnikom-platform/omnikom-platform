@@ -691,12 +691,14 @@ async function toolsAndCi() {
   try {
     // ---- the manifest and ci.yml agree (independent of the CLI's own reader: plain regular expressions over the two files)
     const ciReal = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
+    const fullReal = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'full.yml'), 'utf8');
+    const wfReal = ciReal + '\n' + fullReal; // the four downloads sit in two files: gitleaks, actionlint, shellcheck in ci.yml; osv-scanner in full.yml
     const manReal = JSON.parse(readFileSync(join(CLI_ROOT, 'tools.json'), 'utf8'));
     const agree = (ciText, man) => {
       const bad = [];
       const urls = [...ciText.matchAll(/https:\/\/github\.com\/([^\s"/]+)\/([^\s"/]+)\/releases\/download\/v([0-9.]+)\/[^\s"]+/g)];
       const shas = [...ciText.matchAll(/echo "([0-9a-f]{64})  /g)].map(m => m[1]);
-      if (urls.length !== 4 || shas.length !== 4) bad.push(`ci.yml has ${urls.length} download urls and ${shas.length} sha256 lines (expected 4 and 4)`);
+      if (urls.length !== 4 || shas.length !== 4) bad.push(`ci.yml and full.yml together have ${urls.length} download urls and ${shas.length} sha256 lines (expected 4 and 4)`);
       urls.forEach((m, i) => {
         const name = m[2].toLowerCase(), e = man.tools[name], linux = e && e.platforms && e.platforms['linux-amd64'];
         if (!e) { bad.push(`${name}: not in tools.json`); return; }
@@ -711,12 +713,12 @@ async function toolsAndCi() {
       }
       return bad;
     };
-    const diffs = agree(ciReal, manReal);
-    check('tools.json and ci.yml agree: actionlint, gitleaks, osv-scanner and shellcheck (version, linux url, sha256), node-version and deno-version', diffs.length === 0, diffs.join('; '));
-    const firstSha = /echo "([0-9a-f]{64})  /.exec(ciReal)[1];
-    const flipped = agree(ciReal.replace(firstSha, firstSha.replace(/^./, c => (c === '0' ? '1' : '0'))), manReal);
-    check('tools.json and ci.yml agree: watched red, one changed hash in a copy of ci.yml is named (tool and "sha256")', flipped.length === 1 && /sha256 differs/.test(flipped[0]) && /^(actionlint|gitleaks|osv-scanner|shellcheck|deno):/.test(flipped[0]), flipped.join('; '));
-    check('tools.json and ci.yml agree: watched red, another node-version in a copy is named', agree(ciReal.replace('node-version: 24', 'node-version: 23'), manReal).some(m => m.startsWith('node:')));
+    const diffs = agree(wfReal, manReal);
+    check('tools.json and ci.yml + full.yml agree: actionlint, gitleaks, osv-scanner and shellcheck (version, linux url, sha256), node-version and deno-version', diffs.length === 0, diffs.join('; '));
+    const firstSha = /echo "([0-9a-f]{64})  /.exec(wfReal)[1];
+    const flipped = agree(wfReal.replace(firstSha, firstSha.replace(/^./, c => (c === '0' ? '1' : '0'))), manReal);
+    check('tools.json and ci.yml agree: watched red, one changed hash in a copy of the two workflow files is named (tool and "sha256")', flipped.length === 1 && /sha256 differs/.test(flipped[0]) && /^(actionlint|gitleaks|osv-scanner|shellcheck|deno):/.test(flipped[0]), flipped.join('; '));
+    check('tools.json and ci.yml agree: watched red, another node-version in a copy is named', agree(wfReal.replace('node-version: 24', 'node-version: 23'), manReal).some(m => m.startsWith('node:')));
     // the manifest's own rules (the head's design): every download has an official github.com release url, a sha256 and a size; node is checked only
     const rules = [];
     for (const [name, e] of Object.entries(manReal.tools)) {
