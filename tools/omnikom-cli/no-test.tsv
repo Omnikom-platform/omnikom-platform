@@ -9,8 +9,6 @@ docs/advisor/r2/measure-pack-proxy.mjs	PLATFORM	operator script with no test yet
 docs/advisor/r2/quotes-r2.mjs	PLATFORM	operator script with no test yet, LATER
 docs/advisor/r2/snippets.mjs	PLATFORM	operator script with no test yet, LATER
 docs/advisor/r2/tally-baseline.mjs	PLATFORM	operator script with no test yet, LATER
-docs/advisor/r3/check-deps.mjs	PLATFORM	operator script with no test yet, LATER
-docs/advisor/r3/check-transitive.mjs	PLATFORM	operator script with no test yet, LATER
 docs/advisor/r3/vtv/extract-site-text.mjs	PLATFORM	operator script with no test yet, LATER
 docs/blueprint/diagrams/render.mjs	PLATFORM	operator script with no test yet, LATER
 docs/blueprint/wireframes/render.mjs	PLATFORM	operator script with no test yet, LATER
@@ -31,6 +29,8 @@ skills/programmatic-enterprise-web-performance/checks-builtin/check-builtin-se00
 skills/programmatic-enterprise-web-performance/collector/src/aim.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/bing-local.test.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
+skills/programmatic-enterprise-web-performance/collector/src/business-profile.mjs	OMNIFRAME	collector file no CI job runs yet (same as its neighbours); a test step or dead, LATER
+skills/programmatic-enterprise-web-performance/collector/src/client-plan.mjs	OMNIFRAME	collector file no CI job runs yet (same as its neighbours); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/collect-amrit.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/collect-directories.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/collect-maps.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
@@ -40,24 +40,25 @@ skills/programmatic-enterprise-web-performance/collector/src/collect.mjs	OMNIFRA
 skills/programmatic-enterprise-web-performance/collector/src/diagnose.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/discover.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/engine.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
+skills/programmatic-enterprise-web-performance/collector/src/families.mjs	OMNIFRAME	collector file no CI job runs yet (same as its neighbours); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/fetchDirect.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/google-local.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
-skills/programmatic-enterprise-web-performance/collector/src/index-coverage.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/index-tier.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/mapsList.test.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/net.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/pool.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
+skills/programmatic-enterprise-web-performance/collector/src/profile-reader.mjs	OMNIFRAME	collector file no CI job runs yet (same as its neighbours); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/profile.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/profiles.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/read.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
+skills/programmatic-enterprise-web-performance/collector/src/reading.mjs	OMNIFRAME	collector file no CI job runs yet (same as its neighbours); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/selftest.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/snapshot.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.test.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/sources.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
-skills/programmatic-enterprise-web-performance/collector/src/speed.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/stream-collect.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/transport.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/collector/src/us-browser-fallback.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
@@ -69,7 +70,6 @@ skills/programmatic-enterprise-web-performance/collector/test/us-browser-reader.
 skills/programmatic-enterprise-web-performance/fixtures/build-fixtures.mjs	AUDIT	no CI job runs it yet (AUDIT 19:36); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/fixtures/freshness-sites.mjs	AUDIT	no CI job runs it yet (AUDIT 19:36); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/measure/run.mjs	AUDIT	no CI job runs it yet (AUDIT 19:36); a test step or dead, LATER
-skills/programmatic-enterprise-web-performance/runs/_after/run-start-scenarios.sh	AUDIT	no CI job runs it yet (AUDIT 19:36); a test step or dead, LATER
 supabase/set-data-api.mjs	PLATFORM	operator script with no test yet, LATER
 tools/bank-json-key.mjs	PLATFORM	operator script with no test yet, LATER
 tools/check-api-keys.mjs	PLATFORM	operator script with no test yet, LATER
@@ -98,12 +98,15 @@ tools/departments/builder-lib.mjs	PLATFORM	operator script with no test yet, LAT
 tools/departments/context-load.mjs	PLATFORM	operator script with no test yet, LATER
 tools/departments/new-department.mjs	PLATFORM	operator script with no test yet, LATER
 tools/departments/processes.ps1	PLATFORM	operator script with no test yet, LATER
+tools/departments/remove-worktree.mjs	PLATFORM	operator script with no test yet, LATER
 tools/departments/start-all.mjs	PLATFORM	operator script with no test yet, LATER
 tools/departments/start-builder.mjs	PLATFORM	operator script with no test yet, LATER
 tools/departments/stop-builder.mjs	PLATFORM	operator script with no test yet, LATER
 tools/departments/test/context-load.mutants.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/departments/test/context-load.test.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/departments/test/mutate.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
+tools/departments/test/remove-worktree.mutants.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
+tools/departments/test/remove-worktree.test.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/departments/test/start-all.mutants.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/departments/test/start-all.test.mjs	PLATFORM	1 of 22 red on master, CLAUDE_PID
 tools/departments/test/start-builder.live.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER

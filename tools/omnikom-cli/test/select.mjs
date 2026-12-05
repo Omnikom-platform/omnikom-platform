@@ -53,6 +53,21 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T1 select: a migration -> the walls it reaches, with the postgres flag', names(mig) === 'ICM index is fresh,database walls' && mig.postgres === true && mig.unmapped.length === 0, names(mig));
     check('T1 select: a lib file the walls do not own never starts Postgres', !lib.postgres && names(lib) === 'CLI unit tests,ICM index is fresh', names(lib));
     check('T1 select: ci.yml, full.yml, select.mjs, graph.mjs or no-test.tsv -> every FAST step, no wall', allOf.every(r => names(r) === fastHere && !r.postgres && r.all), JSON.stringify(allOf.map(names)));
+    // CI-DIET-2 item 1: a migration-only reach runs the walls without mutants; the walls' own folder keeps them
+    const wallsCmd = r => (r.steps.find(s => s.name === 'database walls') || { cmd: [] }).cmd;
+    const own = pick(['supabase/tests/run-local.mjs']), both = pick(['supabase/migrations/0001_a.sql', 'supabase/tests/run-local.mjs']);
+    check('T1 select: a migration-only change runs the database walls with --no-mutants', wallsCmd(mig).includes('--no-mutants'), JSON.stringify(wallsCmd(mig)));
+    check('T1 select: a change in the walls\' own folder runs them WITH mutants (no --no-mutants), also next to a migration', wallsCmd(own).length > 0 && !wallsCmd(own).includes('--no-mutants') && wallsCmd(both).length > 0 && !wallsCmd(both).includes('--no-mutants'), JSON.stringify({ own: wallsCmd(own), both: wallsCmd(both) }));
+    // run-local.mjs: the flag stops the mutant loops, the real migration and the upgrade case still run and still fail the run (UNPROVEN live: no Postgres here)
+    const rl = readFileSync(join(REPO_ROOT, 'supabase/tests/run-local.mjs'), 'utf8');
+    const iReal = rl.indexOf("real = fresh('real', src);"), iUp = rl.indexOf("const u = upgradeRun('upreal'"), iFlag = rl.indexOf("process.argv.includes('--no-mutants')");
+    check('T1 select: run-local --no-mutants skips the three mutant loops, never the real migration or the upgrade case', iFlag > 0 && iReal > 0 && iUp > 0 && /if \(NO_MUTANTS\) break;[^\n]*\n[^\n]*\n[^\n]*UPGRADE|for \(const \[name, a, b\] of UPGRADE_MUTANTS\) \{\s*\n\s*if \(NO_MUTANTS\) break;/.test(rl) && /for \(const \[name, a, b\] of MUTANTS\) \{\s*\n\s*if \(NO_MUTANTS\) break;/.test(rl) && /const portSel = NO_MUTANTS \? \[\]/.test(rl) && !/if \(NO_MUTANTS\)[^\n]*(real|upgradeRun)/.test(rl), 'no-mutants guards not found');
+    check('T1 select: in --no-mutants mode a broken real migration or upgrade still counts as failed', /if \(!\(real\.setup && real\.ok\)\) \{ failed\+\+/.test(rl) && /if \(!\(u\.setup && u\.ok\)\) \{ failed\+\+/.test(rl) && /process\.exit\(failed \? 1 : 0\)/.test(rl), 'failure counters changed');
+    // CI-DIET-2 item 8: a failing step keeps every FAIL line, not only the last 40
+    const noisy = 'FAIL x: first wall broke\n' + Array.from({ length: 50 }, (_, i) => 'PASS t' + i).join('\n') + '\nnot ok 7 - second\n' + Array.from({ length: 50 }, (_, i) => 'PASS u' + i).join('\n') + '\n';
+    const ranRed = sel.runSteps({ steps: [{ name: 'noisy', cmd: ['node', 'x.mjs'], postgres: false, npm: null }] }, { repo: tmpdir(), env: {}, spawn: () => ({ status: 1, stdout: noisy, stderr: '' }), now: () => 0 });
+    const tl = ranRed[0].tail;
+    check('T1 select: a failing step shows its FAIL and not ok lines (in order) plus the last 40, no duplicates', tl.includes('FAIL x: first wall broke') && tl.includes('not ok 7 - second') && tl.indexOf('FAIL x: first wall broke') < tl.indexOf('not ok 7 - second') && tl.includes('PASS u49') && new Set(tl).size === tl.length, JSON.stringify(tl.slice(0, 3)) + ' n=' + tl.length);
     check('T1 select: a new code file with no test and no no-test.tsv row -> UNMAPPED <file>', fresh.unmapped.join() === 'tools/new-thing.mjs' && sel.unmappedLine('tools/new-thing.mjs') === 'UNMAPPED tools/new-thing.mjs: no test reaches it; add it to the graph or to no-test.tsv', JSON.stringify(fresh));
     check('T1 select: a listed file passes; a file only full.yml reaches passes and runs nothing fast', listed.unmapped.length === 0 && listed.listed.join() === 'tools/listed.mjs' && full.unmapped.length === 0 && full.fullOnly.join() === 'tools/crm-map/lib.mjs', JSON.stringify({ listed, full }));
   }

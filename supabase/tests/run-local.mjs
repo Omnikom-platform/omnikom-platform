@@ -1,5 +1,5 @@
 // Run the migration and the tenancy tests on a throwaway local Postgres cluster (no Supabase account needed).
-//   node supabase/tests/run-local.mjs [--keep] [--shim <file>] [--only <mutant name substring>] [--tests <sql file>] [--psql-timeout-s <n>]
+//   node supabase/tests/run-local.mjs [--keep] [--shim <file>] [--only <mutant name substring>] [--no-mutants] [--tests <sql file>] [--psql-timeout-s <n>]
 // Needs initdb/pg_ctl/psql on PATH (Postgres 15+). The shim (default local-shim.sql) models Supabase's defaults.
 // Then runs each MUTANT (one wall removed from a copy of the migration) and requires the tests to fail: a wall whose
 // mutant passes has no test. Exit 0 = tests pass on the real migration AND every mutant is caught.
@@ -23,6 +23,7 @@ const arg = n => { const i = process.argv.indexOf(n); return i > 0 ? process.arg
 const MIGRATIONS_DIR = resolve(HERE, '..', 'migrations');   // every migration, in file-name order, as Supabase applies them
 const SHIM = arg('--shim') ? resolve(arg('--shim')) : join(HERE, 'local-shim.sql');
 const ONLY = arg('--only');
+const NO_MUTANTS = process.argv.includes('--no-mutants');   // CI-DIET-2: stop after the real migration, its checks and the upgrade case; no mutant loop (a migration-only change)
 const TESTS = arg('--tests') ? resolve(arg('--tests')) : join(HERE, 'tenancy.test.sql');   // --tests: another SQL file (crm-scale.sql, work order 01)
 const PSQL_MS = psqlTimeoutMs(process.argv);   // --psql-timeout-s <n>: each psql call's limit (E13-a's scale run passes 600); without it 120 s
 if (PSQL_MS === null) { console.error('usage: --psql-timeout-s takes 1 to 3600 seconds in digits; nothing was run'); process.exit(2); }
@@ -1317,6 +1318,7 @@ try {
     if (!(u.setup && u.ok)) { failed++; bad.push('upgrade (the real migration)'); }
   }
   for (const [name, a, b] of UPGRADE_MUTANTS) {
+    if (NO_MUTANTS) break;
     if (ONLY && !name.includes(ONLY)) continue;
     ran++;
     const t = migrationParts.find(([f]) => f === UP_FILE);
@@ -1328,6 +1330,7 @@ try {
     console.log(`${caught ? 'caught  ' : 'SURVIVED'} ${name.padEnd(44)} ${m.setup ? `read '${m.got}'` : 'setup failed: ' + m.out.split('\n').slice(-2).join(' | ').slice(0, 160)}`);
   }
   for (const [name, a, b] of MUTANTS) {
+    if (NO_MUTANTS) break;
     if (ONLY && !name.includes(ONLY)) continue;
     ran++;
     const pairs = Array.isArray(a) ? a : [[a, b]];
@@ -1344,7 +1347,7 @@ try {
   }
   // 5-PORT: the port rules are code, not SQL. Each mutant breaks a copy of lib/cluster-port.mjs (or of this file) and the unit test
   // (cluster-port.test.mjs) must go red. The unit test runs unbroken first and must pass.
-  const portSel = PORT_MUTANTS.filter(m => !ONLY || m[0].includes(ONLY));
+  const portSel = NO_MUTANTS ? [] : PORT_MUTANTS.filter(m => !ONLY || m[0].includes(ONLY));
   if (portSel.length) {
     const unit = (env) => run(process.execPath, [join(HERE, 'cluster-port.test.mjs')], { env: { ...process.env, ...env } });
     const u = unit({});
@@ -1389,5 +1392,5 @@ try {
 }
 // the failing statement's file, line and whole error go last, next to the summary: CI keeps only the last lines of a gate
 if (realFail) console.log(`\nFAIL real migration in ${realFail.where}${realFail.line ? ` line ${realFail.line}` : ''}:\n${realFail.error.split(/\r?\n/).slice(0, 6).join('\n')}`);
-console.log(`\n${failed ? 'FAILED' : 'OK'}: real migration ${real.ok ? 'passes' : `fails${realFail ? ` (${failedLine(realFail)})` : ''}`}; ${ran} mutants${crashed ? ' (CRASHED, see CRASH above)' : ''}${bad.length ? `; not caught: ${bad.join('; ')}` : ''}`);
+console.log(`\n${failed ? 'FAILED' : 'OK'}: real migration ${real.ok ? 'passes' : `fails${realFail ? ` (${failedLine(realFail)})` : ''}`}; ${NO_MUTANTS ? 'no mutants (--no-mutants)' : `${ran} mutants`}${crashed ? ' (CRASHED, see CRASH above)' : ''}${bad.length ? `; not caught: ${bad.join('; ')}` : ''}`);
 process.exit(failed ? 1 : 0);
