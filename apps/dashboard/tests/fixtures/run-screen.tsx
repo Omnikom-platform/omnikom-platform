@@ -24,6 +24,8 @@ const businessFile = (sha: string | null) => doc('af1', 'approval-business', { s
 export const STATES: Record<string, { data: RunData; opened?: boolean; note?: string }> = {
   queued: { data: { run: run('queued', { started_at: null }), steps: [], docs: [] } },
   running: { data: { run: run('running'), steps: [step('site-scan', 'done'), step('search-snapshot', 'running'), step('page-plan', 'pending')], docs: [] } },
+  'reason-known': { data: { run: run('blocked', { error: 'APPROVAL-NOT-SENT: the business file could not be sent to be checked again: the file is not in the run folder' }), steps: [], docs: [] } },
+  'reason-fallback': { data: { run: run('failed', { error: 'KABOOM-7: <b>x</b> the thing broke' }), steps: [], docs: [] } },
   failed: { data: { run: run('failed', { error: 'no heartbeat from the worker', finished_at: '2026-12-05T10:09:00Z' }), steps: [step('site-scan', 'done'), step('search-snapshot', 'failed', { detail: 'Search page did not load' })], docs: [] } },
   done: { data: { run: run('done', { finished_at: '2026-12-05T10:20:00Z' }), steps: done, docs: [
     doc('d1', 'client-copy-pdf', { storage_path: 'test/r1/audit.pdf', sha256: SHA }),

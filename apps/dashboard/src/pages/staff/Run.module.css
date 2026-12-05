@@ -35,6 +35,7 @@
 .name { overflow-wrap: anywhere; font-weight: 600; }
 .lines { margin: 0; padding: 0; list-style: none; }
 .reason { flex: 1 1 100%; color: var(--ink-muted); }
+.rawReason { color: var(--ink-muted); font-size: var(--text-md); overflow-wrap: anywhere; }
 .raw { margin: var(--s-2) 0 0; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; }
 .group { display: flex; flex-direction: column; gap: var(--s-2); }
 /* The one group-head style: one type step under the section heads. */

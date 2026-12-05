@@ -7,7 +7,7 @@ import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import { useRun, type RunData } from './run-data';
 import { makeApprover, runCalls } from './run-calls';
-import { WORDS, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, reasonText, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
+import { WORDS, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, runReason, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
 import css from './Run.module.css';
 import staff from './Staff.module.css';
 
@@ -61,7 +61,8 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
           <p className={css.state} data-state={run.state} data-plan="DP-1.7-14">{runWord(run.state)}</p>
           {nothingToRun(run, steps) !== null ? <p className={css.muted} data-nothing="" data-plan="DP-1.7-14">{nothingLine(nothingToRun(run, steps)!)}</p> : null}
           {failedLine(run, steps) ? <p role="alert" data-plan="DP-1.7-14">{failedLine(run, steps)}</p> : null}
-          {run.error ? <p className={css.muted} data-plan="DP-1.7-14">{reasonText(run.error)}</p> : null}
+          {run.error ? <p className={css.muted} data-plan="DP-1.7-14">{runReason(run.error).headline}</p> : null}
+          {run.error && runReason(run.error).raw !== null ? <p className={css.rawReason} data-raw-reason="">{runReason(run.error).raw}</p> : null}
           {c.resume ? (
             <div className={css.wait} data-wait="person">
               {need ? <p data-need="" data-plan="DP-1.7-14">{need}</p> : null}

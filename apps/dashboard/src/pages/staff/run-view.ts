@@ -60,6 +60,15 @@ const LABEL: Record<string, string> = {
 export const stepLabel = (id: string): string => LABEL[id] ?? (id.replace(/[-_]+/g, ' ').trim().replace(/^./, c => c.toUpperCase()) || id);
 /** the reasons the worker writes, as a person's words (ONE map); any other reason shows as written */
 const REASON: [RegExp, string][] = [[/^no heartbeat/i, t('DP-1.7-14', 'The run stopped answering')]];
+/** one row per reason prefix the worker writes (the prefix only; the why after it is not matched) */
+const HEADLINE: [RegExp, string][] = [
+  [/^no heartbeat/, t('DP-1.7-14', 'The run stopped answering')],
+  [/^RESUME-NO-FOLDER:/, t('DP-1.7-14', 'The run cannot go on: its working files are not on this laptop')],
+  [/^UNKNOWN-KIND:/, t('DP-1.7-14', 'This kind of run cannot be started here')],
+  [/^seo run exit \d+/, t('DP-1.7-14', 'The run stopped with an error')],
+  [/^seo run did not finish/, t('DP-1.7-14', 'The run did not finish')],
+];
+const NO_WORDS = t('DP-1.7-14', 'The run stopped, and the reason has no plain words yet');
 /** the files the run names, as a person's words (ONE map); a file not in it shows as the words of its own name, never as a path */
 const FILE: Record<string, string> = {
   'business.json': t('DP-1.7-17', 'business details'), 'sitemap.json': t('DP-1.7-17', 'page list'), 'summary.md': t('DP-1.7-17', 'page plan summary'),
@@ -70,6 +79,14 @@ const isFile = (n: string): boolean => /\.(json|md|pdf|html|txt)$/i.test(n.trim(
 export const fileWords = (n: string): string => { const b = n.split('/').pop() ?? n; return FILE[b] ?? b.replace(/\.[a-z]+$/i, '').replace(/[-_]+/g, ' '); };
 /** a text with every path or file name in it put into words */
 export const plainFiles = (s: string): string => s.replace(FILE_TOKEN, fileWords);
+/** a stop reason as a plain headline; a reason with no row keeps its raw line (files in words, never markup) for a second, muted line */
+export function runReason(raw: string): { headline: string; raw: string | null } {
+  const s = raw.trim();
+  const a = /^APPROVAL-NOT-SENT: the ([\w-]+) file/.exec(s);
+  if (a) { const f = APPROVAL_FILE[a[1]!]; return { headline: t('DP-1.7-14', 'The') + ' ' + (f ? fileWords(f) : a[1]!.replace(/[-_]+/g, ' ')) + ' ' + t('DP-1.7-14', 'could not be sent to be checked again'), raw: null }; }
+  const h = HEADLINE.find(([re]) => re.test(s));
+  return h ? { headline: h[1], raw: null } : { headline: NO_WORDS, raw: plainFiles(raw) };
+}
 export const reasonText = (r: string): string => plainFiles(REASON.find(([re]) => re.test(r.trim()))?.[1] ?? r);
 
 /** a failed run after a step ran: where it stopped. Null when it did not fail or no step ran (then the start error speaks). */
