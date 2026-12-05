@@ -2,9 +2,9 @@
 import { mkdtempSync, readFileSync, existsSync, rmSync, mkdirSync, writeFileSync, cpSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 export async function takeTests({ check, cli }) {
   const root = mkdtempSync(join(tmpdir(), 'omnikom-take-'));
@@ -43,7 +43,7 @@ export async function takeTests({ check, cli }) {
     said('a queued run is taken, its position written, seo run started, ended done', r.exit === 0 && r.json.data.took.length === 1 && r.json.data.took[0].state === 'done'
       && /service\.run_take\('w1'\)/.test(w.sql[0]) && w.sql.filter(s => /service\.run_end\(/.test(s)).length === 1 && /service\.run_end\('11111111-1111-4111-8111-111111111111'::uuid, 'w1', 'done', null\)/.test(w.sql.join('\n'))
       && existsSync(file) && JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))) === JSON.stringify(POS)
-      && rn.calls.length === 1 && rn.calls[0].args.slice(1).join(' ') === 'seo run profile:test-take --client test-take', r.all.slice(0, 300)); }
+      && rn.calls.length === 1 && rn.calls[0].args.slice(1).join(' ') === 'seo run profile:test-take --client test-take --fresh', r.all.slice(0, 300)); }
   // a child that fails: the run ends failed with the exit and the last line; the command exits 1
   { const w = world([RUN]), rn = runner(1, 'noise\nstep serp FAILED'), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, rn);
     said('a failed seo run ends the run failed with its error line (exit 1)', r.exit === 1 && r.json.code === 'TAKE-FAILED' && /service\.run_end\('11111111[^']*'::uuid, 'w1', 'failed', 'seo run exit 1: step serp FAILED'\)/.test(w.sql.join('\n')), r.all.slice(0, 300)); }
@@ -76,12 +76,12 @@ export async function takeTests({ check, cli }) {
   const sha = s => createHash('sha256').update(s).digest('hex');
   const SEEDS = JSON.stringify({ queries: [{ query: 'test plumber near me', from: 'owner' }] });
   // a world for a run that has steps: psql answers by the table in the script; any other command is the approve script (recorded, or run for real with real: true)
-  const rworld = ({ steps, answers = [], approve = { status: 0, stdout: 'approved' }, real = false }) => {
+  const rworld = ({ steps, answers = [], approve = { status: 0, stdout: 'approved' }, real = false, run = RUN }) => {
     const sql = [], approves = [];
     const spawn = (cmd, args, o) => {
       if (cmd !== 'psql') { approves.push({ cmd, args, o }); return real ? spawnSync(cmd, args, o) : { status: approve.status, stdout: approve.stdout, stderr: approve.stderr || '' }; }
       const input = String((o && o.input) || ''); sql.push(input);
-      if (/service\.run_take\(/.test(input)) return { status: 0, stdout: JSON.stringify([{ v: RUN }]) + '\n', stderr: '' };
+      if (/service\.run_take\(/.test(input)) return { status: 0, stdout: JSON.stringify([{ v: run }]) + '\n', stderr: '' };
       if (/from public\.audit_run_steps/.test(input)) return { status: 0, stdout: JSON.stringify(steps) + '\n', stderr: '' };
       if (/from public\.business_answers/.test(input)) {
         const mine = answers.filter(a => input.includes(a.workspace_id) && (a.confirmed || !/confirmed_at is not null/.test(input)));
@@ -146,5 +146,24 @@ export async function takeTests({ check, cli }) {
     const sb = spawnSync(process.execPath, [join(skill, 'scripts', 'sign-by-rule.mjs'), 'profile:test-take', 'seeds', '--cwd', skill], { encoding: 'utf8', timeout: 60000 });
     said('the real approve.mjs signs the fixture folder (lock names the person) and the real sign-by-rule.mjs passes the step after it (exit 0, ALREADY SIGNED)',
       rn.calls.length === 1 && lock.seeds && lock.seeds.approvedBy === 'Test Staff Person' && sb.status === 0 && /ALREADY SIGNED: seeds/.test(sb.stdout), JSON.stringify(lock).slice(0, 200) + ' | ' + sb.status + ' ' + String(sb.stdout).slice(-200) + String(sb.stderr).slice(-200) + r.all.slice(0, 200)); }
+  // ---- job 7g: --fresh for a full run (or no kind key), none for a missing run or a resume; any other kind on a new run is blocked, never guessed
+  { const kinds = [['missing', false], ['full', true], [undefined, true]];
+    for (const [k, fresh] of kinds) {
+      const run = k === undefined ? RUN : { ...RUN, kind: k }, w = world([run]), rn = runner(0), r = await go(ARGS, w, rn);
+      const args = rn.calls.length === 1 ? rn.calls[0].args.slice(1) : [];
+      said('a new run of kind ' + (k || '(no kind key)') + ' starts seo run ' + (fresh ? 'with' : 'without') + ' --fresh', args[1] === 'run' && args.includes('--fresh') === fresh, JSON.stringify(args));
+      if (k !== undefined) said('the take line names the kind ' + k, r.json && new RegExp('\\(test-take, ' + k + '\\)').test(r.json.data.text), r.all.slice(0, 200));
+    } }
+  { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()], run: { ...RUN, kind: 'full' } }), rn = runner(0); await go(ARGS, w, rn);
+    const args = rn.calls.length === 1 ? rn.calls[0].args.slice(1) : [];
+    said('a resumed run of kind full starts seo resume without --fresh', args[1] === 'resume' && !args.includes('--fresh'), JSON.stringify(args)); }
+  for (const k of ['import', 'weird']) {
+    const w = world([{ ...RUN, kind: k }]), rn = runner(0), r = await go(ARGS, w, rn);
+    said('a new run of kind ' + k + ' starts no child and ends blocked with a line naming the kind', rn.calls.length === 0 && new RegExp("service\\.run_end\\('11111111[^']*'::uuid, 'w1', 'blocked', 'UNKNOWN-KIND[^\\n]*" + k).test(sqlAll(w)) && r.json && r.json.data.took[0].state === 'blocked', r.all.slice(0, 300)); }
+  // SEAM: the argv take builds, minus the node path and omnikom.mjs, is read by the REAL flag parser of the cli (lib/args.mjs, which seo run reads fresh from)
+  { const { parseArgs } = await import(pathToFileURL(join(process.env.OMNIKOM_CLI_DIR ? resolve(process.env.OMNIKOM_CLI_DIR) : fileURLToPath(new URL('..', import.meta.url)), 'lib', 'args.mjs')).href);
+    const got = {};
+    for (const k of ['missing', 'full']) { const rn = runner(0); await go(ARGS, world([{ ...RUN, kind: k }]), rn); const argv = rn.calls.length === 1 ? rn.calls[0].args.slice(1) : ['--none']; const p = parseArgs(argv); got[k] = { fresh: Boolean(p.flags.fresh), client: p.flags.client, pos: p.positionals.join(' ') }; }
+    said('the real flag parser reads fresh false for missing and true for full from the argv take builds', got.missing && got.missing.fresh === false && got.full && got.full.fresh === true && got.full.client === 'test-take' && got.full.pos === 'seo run profile:test-take', JSON.stringify(got)); }
   rmSync(root, { recursive: true, force: true });
 }

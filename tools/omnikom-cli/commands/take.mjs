@@ -42,7 +42,7 @@ export async function takeVerb(ctx, pewpOf) {
     if (r.value) { const t = await work(ctx, sql, worker, r.value, pewpOf); if (!t.notes && r.value.notes) t.notes = r.value.notes; took.push(t); }
     else if (!f.once) await ctx.sleep(IDLE_MS);
   }
-  const text = took.length ? took.map(t => `run ${t.run} (${t.slug}): ${t.state}${t.error ? ` (${t.error})` : ''}${(t.notes || []).map(x => `\n  ${x}`).join('')}`).join('\n') : 'no run is queued';
+  const text = took.length ? took.map(t => `run ${t.run} (${t.slug}${t.kind ? `, ${t.kind}` : ''}): ${t.state}${t.error ? ` (${t.error})` : ''}${(t.notes || []).map(x => `\n  ${x}`).join('')}`).join('\n') : 'no run is queued';
   return result(!took.some(t => t.state === 'failed'), took.some(t => t.state === 'failed') ? 'TAKE-FAILED' : 'ok', { text, worker, took });
 }
 
@@ -116,6 +116,13 @@ async function work(ctx, sql, worker, run, pewpOf) {
   if (!st.ok) throw new Blocked(`could not read the steps of run ${run.id}: ${st.message}`, 'check STAGING_DB_URL and that migration 56 is applied on staging');
   const resumed = st.rows.length > 0;
   if (resumed) { const held = resumeGate(ctx, sql, worker, run, pewp, st.rows); if (held) return held; }
+  const kind = run.kind === undefined || run.kind === null ? 'full' : String(run.kind);   // job 7g: no kind key = full (an old run_take)
+  if (!resumed && kind !== 'full' && kind !== 'missing') {
+    const line = redact(`UNKNOWN-KIND: run ${run.id} has kind '${kind.slice(0, 40)}': take starts only full or missing runs`, ctx.env).substring(0, 300);
+    const b = sql.exec(`select service.run_end(${uuidLit(run.id)}, ${lit(worker)}, 'blocked', ${lit(line)});`);
+    if (!b.ok) throw new Blocked(`could not end run ${run.id}: ${b.message}`, 'the run was failed as stale or is held by another worker');
+    return { run: run.id, slug: run.slug, kind, state: 'blocked', error: line };
+  }
   mkdirSync(pewp, { recursive: true });
   writeFileSync(join(pewp, 'position.json'), JSON.stringify(run.position, null, 1) + '\n');
   const beat = () => sql.exec(`select service.run_beat(${uuidLit(run.id)}, ${lit(worker)});`);
@@ -124,7 +131,7 @@ async function work(ctx, sql, worker, run, pewpOf) {
   let code = null, said = '';
   try {
     const runner = ctx.run || (await importRepo('tools/proc-guard/index.mjs')).runLimited;
-    const r = await runner(process.execPath, [OMNIKOM, 'seo', resumed ? 'resume' : 'run', `profile:${run.slug}`, '--client', run.slug], { cwd: ctx.repo, env: { ...ctx.env, OMNIKOM_RUN_ID: run.id, OMNIKOM_RUN_WORKER: worker }, timeout: SEO_MINUTES * 60000 });
+    const r = await runner(process.execPath, [OMNIKOM, 'seo', resumed ? 'resume' : 'run', `profile:${run.slug}`, '--client', run.slug, ...(!resumed && kind === 'full' ? ['--fresh'] : [])], { cwd: ctx.repo, env: { ...ctx.env, OMNIKOM_RUN_ID: run.id, OMNIKOM_RUN_WORKER: worker }, timeout: SEO_MINUTES * 60000 });
     code = typeof r.status === 'number' ? r.status : null;
     said = String(r.stderr || '').split(/\r?\n/).filter(Boolean).pop() || '';
   } catch (e) {
@@ -135,5 +142,5 @@ async function work(ctx, sql, worker, run, pewpOf) {
   const e = sql.scalar(`service.run_end(${uuidLit(run.id)}, ${lit(worker)}, ${lit(state)}, ${lit(error)})`);
   if (!e.ok) throw new Blocked(`could not end run ${run.id}: ${e.message}`, 'the run was failed as stale or is held by another worker');
   const ended = e.value || state;   // the state the database says the run is in: a run that waits for a person is not done
-  return { run: run.id, slug: run.slug, state: ended, error: ended === state ? error : null };
+  return { run: run.id, slug: run.slug, kind: resumed ? undefined : kind, state: ended, error: ended === state ? error : null };
 }
