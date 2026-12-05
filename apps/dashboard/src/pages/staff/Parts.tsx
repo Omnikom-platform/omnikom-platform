@@ -24,7 +24,7 @@ export function Parts() {
         <h1 data-plan="DP-1.7-15">{row?.name ?? 'Parts'}</h1>
         <Link to="/staff" className={css.link} data-plan="DP-1.7-15">Back to the clients</Link>
       </header>
-      {row ? <PartsBoard board={{ clients: [row] }} setPart={(p, m, r) => after(calls.setPart(p, m, r))} applyPlan={l => after(calls.applyPlan(l))} /> : <p data-plan="DP-1.7-15">This client was not found.</p>}
+      {row ? <PartsBoard board={{ clients: [row] }} setPart={(p, m, r) => after(calls.setPart(p, m, r))} applyPlan={l => after(calls.applyPlan(l))} queueRun={k => after(calls.queueRun(k))} activeRun={row.last_run} /> : <p data-plan="DP-1.7-15">This client was not found.</p>}
     </section>
   );
 }

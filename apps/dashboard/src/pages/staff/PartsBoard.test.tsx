@@ -27,6 +27,7 @@ cases = withPart(cases, MANAGED, 'off_manager', 'held for the owner', true);
 cases = withPart(cases, HELD_ON, 'on', 'owner asked', true);
 
 const noop = () => {};
+const gatherButtons = (tree: ReactNode) => walk(tree).filter(e => e.type === 'button' && text(e.props.children) === WORDS.gather);
 const view = (list: BoardPart[], over: Partial<Parameters<typeof PartsBoardView>[0]> = {}) =>
   PartsBoardView({ parts: list, drafts: {}, notices: {}, note: null, onDraft: noop, onFlip: noop, onApply: noop, ...over });
 const lines = (tree: ReactNode) => walk(tree).filter(e => e.props['data-part']);
@@ -119,9 +120,36 @@ describe('PartsBoardView', () => {
 describe('PartsBoard', () => {
   it('draws the parts of the first client, the pills of its criteria parts, and the heading', () => {
     const withPills: ClientBoard = { clients: [{ ...client, parts: cases }] };
-    const html = renderToStaticMarkup(createElement(PartsBoard, { board: withPills, setPart: async () => {}, applyPlan: async () => {} }));
+    const html = renderToStaticMarkup(createElement(PartsBoard, { board: withPills, setPart: async () => {}, applyPlan: async () => {}, queueRun: async () => {} }));
     expect(html).toContain(WORDS.heading);
     expect(html.match(/data-pill/g)).toHaveLength(cases.filter(p => p.mode === 'off_criteria').length);
     expect(html.match(/data-part="/g)).toHaveLength(ENGINE_IDS.length);
+  });
+});
+
+describe('the Gather missing data button', () => {
+  const held = parts.map(p => ({ ...p, data: 'held' as const }));
+  const one = held.map((p, i) => (i === 0 ? { ...p, data: 'missing' as const } : p));
+  it('is one button, disabled with the nothing-missing reason when nothing is missing', () => {
+    const b = gatherButtons(view(held));
+    expect(b).toHaveLength(1);
+    expect(b[0]!.props.disabled).toBe(true);
+    expect(text(view(held))).toContain(WORDS.gatherNothing);
+  });
+  it('is disabled with the run-active reason while a run is active', () => {
+    const tree = view(one, { activeRun: { state: 'running' } });
+    expect(gatherButtons(tree)[0]!.props.disabled).toBe(true);
+    expect(text(tree)).toContain(WORDS.gatherActive);
+  });
+  it('is enabled with a part missing, and a press reports once', () => {
+    const onGather = vi.fn();
+    const b = gatherButtons(view(one, { onGather }))[0]!;
+    expect(b.props.disabled).toBe(false);
+    (b.props.onClick as () => void)();
+    expect(onGather).toHaveBeenCalledTimes(1);
+  });
+  it('draws on the live component too, one button', () => {
+    const html = renderToStaticMarkup(createElement(PartsBoard, { board: { clients: [{ ...client, parts: one }] }, setPart: async () => {}, applyPlan: async () => {}, queueRun: async () => {} }));
+    expect(html.match(new RegExp(WORDS.gather, 'g'))).toHaveLength(1);
   });
 });
