@@ -116,7 +116,7 @@ export async function judge(io, argv) {
   const failed = (reason) => { outcome = "failed"; finish(); return blocked("the model did not answer (" + reason + ")", 'run it again; if it repeats, run "claude --version" in a terminal'); };
 
   for (let ask = 1; ask <= MAX_ASKS; ask++) {
-    const text = ask === 1 ? prompt : prompt + "\n\nYour last answer:\n" + lastAnswer.slice(0, MAX_ANSWER_CHARS) + "\n\nYour answer was refused:\n" + refusals[ask - 2].slice(0, MAX_REFUSAL_LINES).join("\n") + "\nGive the whole answer again and change only what these lines refuse.\n";
+    const text = ask === 1 ? prompt : prompt + "\n\nYour last answer:\n" + lastAnswer.slice(0, MAX_ANSWER_CHARS) + "\n\nYour answer was refused:\n" + refusals[ask - 2].slice(0, MAX_REFUSAL_LINES).join("\n") + "\nKeep every other part as it was. Every text stays at 160 characters or fewer.\nGive the whole answer again and change only what these lines refuse.\n";
     const t0 = io.now();
     let r = null, thrown = null;
     try { r = await io.model(text, opts); } catch (e) { thrown = e; }
@@ -166,7 +166,7 @@ export async function judge(io, argv) {
   if (code !== 0) {
     clearOutputs(); outcome = "refused"; finish();
     fs.writeFileSync(path.join(pewp, "judge", "refused.txt"), refusals.map((l, i) => "ask " + (i + 1) + ":\n" + l.join("\n")).join("\n\n") + "\n");
-    return blocked("the model's analysis was refused twice (" + refusals[0][0] + ")", "read " + norm(path.join(pewp, "judge", "refused.txt")) + ", then correct judge-brief.md or write " + norm(path.join(pewp, "analysis.json")) + " by hand and run analysis-check.mjs");
+    return blocked("the model's analysis was refused twice (" + refusals[refusals.length - 1][0] + ")", "read " + norm(path.join(pewp, "judge", "refused.txt")) + ", then correct judge-brief.md or write " + norm(path.join(pewp, "analysis.json")) + " by hand and run analysis-check.mjs");
   }
   finish();
   out("JUDGE OK: the analysis was written and checked (" + values + " values, " + asks.length + (asks.length === 1 ? " ask)" : " asks)"));
