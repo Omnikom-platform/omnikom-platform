@@ -1,5 +1,7 @@
+import { useEffect } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { t } from '../../plan';
 import { staffBeta } from '../../api';
 import { useClientBoard } from '../../data';
 import { UNREACHABLE } from '../../lib/problems';
@@ -25,6 +27,8 @@ export function Parts() {
   const { ws } = useParams({ strict: false }) as { ws: string };
   const qc = useQueryClient();
   const board = useClientBoard(ws);
+  const name = board.data?.[0]?.name;
+  useEffect(() => { document.title = name ? `${name}: ${t('DP-1.7-15', 'parts')}` : t('DP-1.7-15', 'Parts'); }, [name]);
   if (board.error) return <p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p>;
   if (board.isLoading) return <Skeleton />;
   const calls = partsCalls(ws, staffBeta);

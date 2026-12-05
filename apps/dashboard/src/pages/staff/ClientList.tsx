@@ -1,4 +1,6 @@
 import { Link } from '@tanstack/react-router';
+import { useEffect } from 'react';
+import { t } from '../../plan';
 import { useClientBoard } from '../../data';
 import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
@@ -33,6 +35,7 @@ export function ClientListView({ rows }: { rows: ClientRow[] }) {
 
 export function ClientList() {
   const board = useClientBoard();
+  useEffect(() => { document.title = t('DP-1.7-12', 'Clients'); }, []);
   if (board.error) return <p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p>;
   if (board.isLoading) return <Skeleton />;
   return <ClientListView rows={board.data ?? []} />;

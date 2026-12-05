@@ -32,6 +32,7 @@ export const WORDS = {
   reasonAnswer: t('DP-1.7-05', 'Give a reason of 3 to 200 characters.'),
   failed: t('DP-1.7-05', 'This could not be saved. Try again.'),
   gather: t('DP-1.7-04', 'Gather missing data'),
+  gatherNoParts: t('DP-1.7-04', "This client has no parts set yet. Add the client's position to set them."),
   gatherNothing: t('DP-1.7-04', 'Nothing is missing.'),
   gatherActive: t('DP-1.7-04', 'A run is active.'),
   gathered: t('DP-1.7-04', 'Gathering was queued.'),
@@ -93,6 +94,7 @@ export interface GatherCheck { ok: boolean; reason: string | null }
 /** The Gather missing data button: on parts whose data word says missing or too old; a part off (by criteria or a manager) never counts; never while a run is active. Reads the data words only, no clock. */
 export function canGather(parts: BoardPart[], activeRun: ActiveRun | null): GatherCheck {
   if (activeRun && (ACTIVE_RUN_STATES as readonly string[]).includes(activeRun.state)) return { ok: false, reason: WORDS.gatherActive };
+  if (parts.length === 0) return { ok: false, reason: WORDS.gatherNoParts };
   if (!parts.some(p => p.mode === 'on' && (p.data === 'missing' || p.data === 'too_old'))) return { ok: false, reason: WORDS.gatherNothing };
   return { ok: true, reason: null };
 }

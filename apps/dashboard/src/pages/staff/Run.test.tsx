@@ -272,3 +272,13 @@ describe('the run screen speaks words (RS2-LOOKFIX)', () => {
     expect(walk(tree).filter(e => e.props['data-doc'] === f.id)).toHaveLength(1);
   });
 });
+
+import { Run } from './Run';
+import { titleOf } from './effects.test.kit';
+vi.mock('react', async orig => ({ ...(await orig<object>()), useEffect: (f: () => void) => { ((globalThis as unknown as { __effects?: Array<() => void> }).__effects ??= []).push(f); } }));
+vi.mock('../../data', async orig => ({ ...(await orig<object>()), useClientBoard: () => ({ data: [{ id: 'ws-1', name: 'TEST title client' }], isLoading: false, error: null }) }));
+vi.mock('./run-data', async orig => ({ ...(await orig<object>()), useRun: () => ({ data: { run: null, steps: [], docs: [] }, error: false, reload() {} }) }));
+vi.mock('@tanstack/react-router', () => ({ Link: () => null, useParams: () => ({ ws: 'ws-1' }) }));
+describe('the tab title (STAFF-WORDS)', () => {
+  it('the run screen is titled with the client name from the board, then run', () => { expect(titleOf(Run, {})).toBe('TEST title client: run'); });
+});

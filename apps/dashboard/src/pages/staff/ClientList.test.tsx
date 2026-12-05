@@ -44,3 +44,12 @@ describe('ClientListView', () => {
     expect(text(tree)).toContain('Add a client');
   });
 });
+
+import { ClientList } from './ClientList';
+import { titleOf } from './effects.test.kit';
+vi.mock('react', async orig => ({ ...(await orig<object>()), useEffect: (f: () => void) => { ((globalThis as unknown as { __effects?: Array<() => void> }).__effects ??= []).push(f); } }));
+vi.mock('../../data', () => ({ useClientBoard: () => ({ data: [], isLoading: false, error: null }) }));
+vi.mock('@tanstack/react-router', () => ({ Link: () => null }));
+describe('the tab title (STAFF-WORDS)', () => {
+  it('the clients screen is titled Clients', () => { expect(titleOf(ClientList, {})).toBe('Clients'); });
+});

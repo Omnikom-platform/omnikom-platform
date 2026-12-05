@@ -143,6 +143,12 @@ const allHeld = parts.map(p => ({ ...p, data: 'held' as const }));
 const withData = (list: typeof parts, id: string, data: 'missing' | 'too_old' | 'held' | null) => list.map(p => (p.part === id ? { ...p, data } : p));
 
 describe('canGather', () => {
+  it('a client with no parts says so, and never says nothing is missing', () => {
+    const r = canGather([], null);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe(WORDS.gatherNoParts);
+    expect(r.reason).not.toBe(WORDS.gatherNothing);
+  });
   it('nothing missing: disabled, with the nothing-missing reason', () => {
     const gatherable = allHeld.filter(p => p.mode === 'on' && (p.data as string) !== 'held').length;
     expect(gatherable).toBe(0);

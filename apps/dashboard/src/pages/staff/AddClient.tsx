@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { t } from '../../plan';
 import { staffBeta } from '../../api';
@@ -15,6 +15,7 @@ const TITLES = [t('DP-1.7-13', 'The business'), t('DP-1.7-13', 'Website'), t('DP
 
 /** The add-client screen (DP-1.7-13): six steps, one client. Step 1 makes the client; each step after writes its answers. */
 export function AddClient({ api = staffBeta as Api }: { api?: Api }) {
+  useEffect(() => { document.title = t('DP-1.7-13', 'Add a client'); }, []);
   const [step, setStep] = useState(0);
   const [ws, setWs] = useState('');
   const [biz, setBiz] = useState({ name: '', industry: '' });

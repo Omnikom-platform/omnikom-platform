@@ -55,3 +55,14 @@ describe('partsCalls queueRun', () => {
     expect(send).toHaveBeenCalledWith('queue_run', { workspace: 'ws-1', kind: 'missing' });
   });
 });
+
+import { Parts } from './Parts';
+import { titleOf } from './effects.test.kit';
+vi.mock('react', async orig => ({ ...(await orig<object>()), useEffect: (f: () => void) => { ((globalThis as unknown as { __effects?: Array<() => void> }).__effects ??= []).push(f); } }));
+vi.mock('../../supabase', () => ({ supabase: {} }));
+vi.mock('../../data', async orig => ({ ...(await orig<object>()), useClientBoard: () => ({ data: [{ ...client, name: 'TEST title client' }], isLoading: false, error: null }) }));
+vi.mock('@tanstack/react-router', () => ({ Link: () => null, useParams: () => ({ ws: 'ws-1' }) }));
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries() {} }) }));
+describe('the tab title (STAFF-WORDS)', () => {
+  it('the parts screen is titled with the client name from the board, then parts', () => { expect(titleOf(Parts, {})).toBe('TEST title client: parts'); });
+});

@@ -62,3 +62,13 @@ describe('the screens of the gate', () => {
     expect(text(bad)).toContain('Give a reason of at least 10 characters.');
   });
 });
+
+import { createElement } from 'react';
+import { titleOf } from './effects.test.kit';
+vi.mock('react', async orig => ({ ...(await orig<object>()), useEffect: (f: () => void) => { ((globalThis as unknown as { __effects?: Array<() => void> }).__effects ??= []).push(f); } }));
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries() {} }) }));
+describe('the tab title of the shell (STAFF-WORDS)', () => {
+  const props = (at: Parameters<typeof StaffScreen>[0]['at']) => ({ at, onDone: noop, onPaired: noop, onOpened: noop, children: createElement('p', null, TOOL) });
+  it('the window form sets Open a window', () => { expect(titleOf(StaffScreen, props('window'))).toBe('Open a window'); });
+  it('with the gate open the shell sets no title (the tool screen owns it)', () => { expect(titleOf(StaffScreen, props('tool' as never))).toBe(''); });
+});

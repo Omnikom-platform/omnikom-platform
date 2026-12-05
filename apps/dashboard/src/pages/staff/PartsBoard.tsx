@@ -24,7 +24,7 @@ export function PartsBoardView({ parts, drafts, notices, note, onDraft, onFlip, 
   return (
     <section className={css.board}>
       <h2 data-plan="DP-1.7-01">{WORDS.heading}</h2>
-      <ul className={css.list}>
+      {parts.length === 0 ? <p data-plan="DP-1.7-04">{WORDS.gatherNoParts}</p> : <ul className={css.list}>
         {parts.map(p => {
           const v = partView(p);
           return (
@@ -64,10 +64,10 @@ export function PartsBoardView({ parts, drafts, notices, note, onDraft, onFlip, 
             </li>
           );
         })}
-      </ul>
+      </ul>}
       <div className={css.apply}>
         <button type="button" className={css.gatherButton} disabled={!gather.ok} data-plan="DP-1.7-04" onClick={() => onGather?.()}>{WORDS.gather}</button>
-        {!gather.ok ? <p data-plan="DP-1.7-04">{gather.reason}</p> : null}
+        {!gather.ok && parts.length > 0 ? <p data-plan="DP-1.7-04">{gather.reason}</p> : null}
         {gatherNote ? <p role="status" data-plan="DP-1.7-04">{gatherNote}</p> : null}
         <button type="button" className={css.applyButton} data-plan="DP-1.7-06" onClick={onApply}>{WORDS.apply}</button>
         {note ? <p role="status" data-plan="DP-1.7-06">{note}</p> : null}

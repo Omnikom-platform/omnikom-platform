@@ -1,7 +1,9 @@
 // The run screen (BETA 6c, DP-1.7-14 to DP-1.7-17): one button queues the run; the run ends with the audit PDF and the page plan. RunView is a plain function of its props;
 // Run (the page) reads by run-data.ts and sends the three presses to the staff-beta door: queue_run, run_resume, doc_link (a link is made on the press only, never on a re-read).
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
+import { t } from '../../plan';
+import { useClientBoard } from '../../data';
 import { staffBeta } from '../../api';
 import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
@@ -117,6 +119,8 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
 export function Run() {
   const { ws } = useParams({ strict: false }) as { ws: string };
   const { data, error, reload } = useRun(ws);
+  const name = useClientBoard(ws).data?.find(c => c.id === ws)?.name;
+  useEffect(() => { document.title = name ? `${name}: ${t('DP-1.7-14', 'run')}` : t('DP-1.7-14', 'Run'); }, [name]);
   const calls = runCalls(ws, staffBeta);
   const [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null), [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const approver = useRef<{ ws: string; fn: ReturnType<typeof makeApprover> } | null>(null);

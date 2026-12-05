@@ -127,6 +127,14 @@ describe('PartsBoard', () => {
   });
 });
 
+describe('a client with no parts (STAFF-WORDS)', () => {
+  it('says it has none and what to do, and never says nothing is missing', () => {
+    const t1 = text(view([]));
+    expect(t1).toContain('This client has no parts set yet. Add the client\'s position to set them.');
+    expect(t1).not.toContain('Nothing is missing.');
+  });
+});
+
 describe('the Gather missing data button', () => {
   it('is the secondary button: Apply is the one primary (the accent class), Gather is not', () => {
     const tree = view(parts.map(p => ({ ...p, data: 'held' as const })));

@@ -81,6 +81,7 @@ export function OpenWindowView({ reason, onReason, onSubmit, note, busy }: { rea
 }
 
 function OpenWindow({ onOpened }: { onOpened: (until: string) => void }) {
+  useEffect(() => { document.title = t('DP-1.7-10', 'Open a window'); }, []);
   const [reason, setReason] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,7 +118,6 @@ export function StaffShell() {
   const win = useStaffWindow(isStaff && second);
   const [until, setUntil] = useState('');
   const [pair, setPair] = useState<string | null>(null);   // held here: accepting the code makes the login aal2, the gate re-reads and would drop the enrol screen with the code
-  useEffect(() => { document.title = t('DP-1.7-10', 'Open a window'); }, []);
 
   const refresh = () => { void qc.invalidateQueries({ queryKey: ['staff-aal'] }); void qc.invalidateQueries({ queryKey: ['staff-verified'] }); void qc.invalidateQueries({ queryKey: ['staff-window'] }); };
   if (pair) return <PairView code={pair} onContinue={() => { setPair(null); refresh(); }} />;
