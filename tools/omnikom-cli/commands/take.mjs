@@ -69,6 +69,11 @@ function signApprovals(ctx, sql, run, pewp) {
     if (!APPROVAL_FILE[kind]) continue;
     const file = join(pewp, ...APPROVAL_FILE[kind].split('/'));
     const want = a.value && typeof a.value === 'object' ? a.value.sha256 : null;
+    if (a.value && a.value.approved === false) {
+      out.reasons[kind] = 'the person did not approve it';
+      out.notes.push(`NOT SIGNED: ${kind}: the person did not approve it`);
+      continue;
+    }
     if (!existsSync(file) || !want || createHash('sha256').update(readFileSync(file)).digest('hex') !== want) {
       out.reasons[kind] = 'the file changed since it was read';
       out.notes.push(`NOT SIGNED: ${kind}: the file changed since it was read`);
@@ -87,7 +92,7 @@ function signApprovals(ctx, sql, run, pewp) {
 // a taken run that already has step rows is a resume: the folder gate, the signatures, the wait. Answers null (go on and resume) or the result of the run.
 function resumeGate(ctx, sql, worker, run, pewp, steps) {
   if (!ownsFolder(pewp, run.id)) {
-    const line = redact(`RESUME-NO-FOLDER: run ${run.id} was taken on another laptop or its folder is gone: ${pewp}`, ctx.env).substring(0, 300);
+    const line = redact(`RESUME-NO-FOLDER: run ${run.id} was taken on another laptop or its folder is gone`, ctx.env).substring(0, 300);
     const b = sql.exec(`select service.run_end(${uuidLit(run.id)}, ${lit(worker)}, 'blocked', ${lit(line)});`);
     if (!b.ok) throw new Blocked(`could not end run ${run.id}: ${b.message}`, 'the run was failed as stale or is held by another worker');
     return { run: run.id, slug: run.slug, state: 'blocked', error: line };
