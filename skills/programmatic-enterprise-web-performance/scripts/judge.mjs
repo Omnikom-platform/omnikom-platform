@@ -180,6 +180,10 @@ function killTree(child, isSupervised) {
     else child.kill("SIGKILL");
   } catch { /* gone */ }
 }
+// the claude CLI's argument list for one judge start
+export function claudeArgs(o) {
+  return ["-p", "--model", o.model, "--effort", o.effort, "--output-format", "json", "--no-session-persistence", "--tools", o.tools.join(","), "--allowedTools", o.tools.join(","), "--strict-mcp-config", "--restricted", "--permission-mode", "dontAsk", "--add-dir", ...o.addDirs];
+}
 export function realIo() {
   return {
     log: (l) => console.log(l),
@@ -188,7 +192,7 @@ export function realIo() {
     fixes: () => JSON.parse(fs.readFileSync(path.join(skillDir, "client-copy", "fixes.json"), "utf8")),
     // one headless model: the prompt on STDIN, the CLI's JSON on STDOUT; -> { code, stdout, stderr, timedOut }
     model: (prompt, o) => new Promise((resolve) => {
-      const args = ["-p", "--model", o.model, "--effort", o.effort, "--output-format", "json", "--no-session-persistence", "--tools", o.tools.join(","), "--allowedTools", o.tools.join(","), "--strict-mcp-config", "--add-dir", ...o.addDirs];
+      const args = claudeArgs(o);
       const sup = supervised(whichExe("claude") || "claude", args, { cwd: o.cwd, env: { ...process.env, CLAUDE_SYNC_SKIP: "1", CLAUDE_LEARN_SKIP: "1" }, timeoutMs: o.timeoutMs + 30_000 });
       const child = spawn(sup.command, sup.args, { cwd: o.cwd, env: sup.env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
       let so = "", se = "", timedOut = false, done = false;
