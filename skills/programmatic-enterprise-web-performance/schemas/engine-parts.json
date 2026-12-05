@@ -4,7 +4,7 @@
   {"id":"serp","label":"Google search results for the market's phrases","steps":["capture-collect","collect-serp","research"],"offWhen":[]},
   {"id":"bing","label":"Bing search results and demand","steps":["demand-bing"],"offWhen":[]},
   {"id":"maps","label":"Google Maps: city centres, the grid, the local pack","steps":["city-centres","local-grid-plan","collect-maps","local-grid-import","capture-maps","local"],"offWhen":["not-local"]},
-  {"id":"competitors","label":"Local and online competitors","steps":["competitors","approve-competitors"],"offWhen":[]},
+  {"id":"competitors","label":"Local and online competitors","steps":["competitors","rivals","rivals-check","approve-competitors"],"offWhen":[]},
   {"id":"reviews","label":"Ratings and reviews on Google and review sites","steps":["collect-reviews","reputation-import"],"offWhen":[]},
   {"id":"ai","label":"AI assistants: what they say about the business","steps":["ai-prompt","ai-lock","ai-ask","ai-count","ai-import"],"offWhen":[]},
   {"id":"ads","label":"Paid ads in the market","steps":["capture-collect","collect-ads","ads-import"],"offWhen":[]},

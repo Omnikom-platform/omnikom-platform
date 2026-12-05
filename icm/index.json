@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "docs": 415,
+    "docs": 416,
     "unownedDocs": 29,
     "unplaced": 257,
     "over300": 11
@@ -204,6 +204,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/judge-brief.md","title":"The judge: the analysis of one client's audit report","summary":"You write the analysis of one client's audit report: what was found, the few figures that matter, what already works, what holds the business back, one secti...","owner":"seo-and-audits","layer":3,"lines":114,"loadFor":[]},
     {"path":"skills/programmatic-enterprise-web-performance/modes.md","title":"Modes: one skill, one router","summary":"`<cwd>` is where the skill is run. A URL target keeps everything in `<cwd>/site-checks/<host>/` (gitignored, client content): `snapshots/<date>/` + `.pewp/` ...","owner":"seo-and-audits","layer":3,"lines":49,"loadFor":[]},
     {"path":"skills/programmatic-enterprise-web-performance/playbooks/phrases.md","title":"Playbook: the search phrases of a business","summary":"You are one step of a client audit run. Your one job: list the phrases real people type or say when they look for a business like the one described in the da...","owner":"seo-and-audits","layer":3,"lines":20,"loadFor":[]},
+    {"path":"skills/programmatic-enterprise-web-performance/playbooks/rivals.md","title":"Rivals: who a customer would pick instead","summary":"You propose the businesses and accounts a customer of this business would pick instead of it, so a program can check each one against a page and a person can...","owner":"seo-and-audits","layer":3,"lines":29,"loadFor":[]},
     {"path":"skills/programmatic-enterprise-web-performance/rules/README.md","title":"rules/ - the rulesets the growth algorithms read","summary":"Everything here is read by `scripts/lib-rules.mjs` (cached; `PEWP_RULES_DIR` points it at another folder, which the tests use). A per-locale file is an objec...","owner":"seo-and-audits","layer":3,"lines":47,"loadFor":[]},
     {"path":"skills/programmatic-enterprise-web-performance/runs/2026-10-22-audit-live.md","title":"Proof: audit-live on https://valleytovalleyrealty.com (2026-10-22)","summary":"Phase 1 end-to-end run on a real live site (Francine Masudi, Luxury Presence). Snapshot reused (no re-crawl).","owner":"seo-and-audits","layer":3,"lines":49,"loadFor":[]},
     {"path":"skills/programmatic-enterprise-web-performance/runs/2026-10-22-build.md","title":"Proof: build mode end to end on a practice brief (2026-10-22)","summary":"Target: scratchpad `build-e2e/` (fictional \"Sierra Ridge Roofing\", Rocklin + Lincoln CA; PRACTICE data, labelled as such). 1. `build-site.mjs <dir> --brief b...","owner":"seo-and-audits","layer":3,"lines":20,"loadFor":[]},
