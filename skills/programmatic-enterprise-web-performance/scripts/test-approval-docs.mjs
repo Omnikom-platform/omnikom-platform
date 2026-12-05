@@ -19,6 +19,7 @@ const KINDS = [
   { step: "approve-seeds", kind: "seeds", file: "research/seeds.json" },
   { step: "approve-competitors", kind: "competitors", file: "research/competitors-proposed.json" },
   { step: "approve-cost", kind: "research-cost", file: "research/research-cost.json" },
+  { step: "approve-targets", kind: "targets", file: "targets.json" },
 ];
 const pretty = (o) => JSON.stringify(o, null, 2) + "\n";   // not the bytes JSON.stringify(parse(x)) gives: a sha of the parsed body would not match the file
 const bigJson = (n) => { const head = '{"note":"' + MARK + '","pad":"'; return head + "x".repeat(n - head.length - 2) + '"}'; };

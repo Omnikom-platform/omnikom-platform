@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../supabase', () => ({ supabase: {} }));
 import { RunView, type RunViewProps } from './Run';
-import { DOC_KINDS, approveGate, approvalFor, openKey, bodyText, controls, nothingToRun, countSteps, countsLine, groupDocs, stepView, stepLabel, reasonText, type DocRow, type RunRow, type RunState, type StepRow, type StepState } from './run-view';
+import { APPROVAL_FILE, APPROVAL_STEP, DOC_KINDS, approveGate, approvalFor, openKey, bodyText, controls, nothingToRun, countSteps, countsLine, groupDocs, stepView, stepLabel, reasonText, type DocRow, type RunRow, type RunState, type StepRow, type StepState } from './run-view';
 import { text, walk } from './tree.test.kit';
 
 const run = (state: RunState, o: Partial<RunRow> = {}): RunRow => ({ id: 'r1', state, waiting_for: null, error: null, created_at: '2026-12-05T10:00:00Z', started_at: null, finished_at: null, ...o });
@@ -156,11 +157,20 @@ describe('the waiting need (RUN-SCREEN-2)', () => {
 });
 
 describe('Approve on an approve-<kind> wait', () => {
+  it('the two kind lists equal those of lib-approval-files.mjs (the one the worker and take read)', () => {
+    const src = readFileSync(new URL('../../../../../skills/programmatic-enterprise-web-performance/scripts/lib-approval-files.mjs', import.meta.url), 'utf8');
+    const grab = (name: string): Record<string, string> => {
+      const m = new RegExp('export const ' + name + ' = (\\{[^}]*\\});').exec(src);
+      return m ? (new Function('return ' + m[1]!))() as Record<string, string> : {};
+    };
+    expect(Object.keys(grab('APPROVAL_STEP')).length).toBeGreaterThan(0);
+    expect(APPROVAL_STEP).toEqual(grab('APPROVAL_STEP')); expect(APPROVAL_FILE).toEqual(grab('APPROVAL_FILE'));
+  });
   it('shows the document and Approve, no Resume; the step ids map to their kinds', () => {
     const tree = waitApprove('approve-business', [bodyRow('business', SHA_A)]);
     expect(labelled(tree, 'Approve')).toBeTruthy(); expect(labelled(tree, 'Resume')).toBeUndefined();
     expect(text(walk(tree).find(e => e.props['data-approve'] === 'business')!)).toContain('"ok"');
-    for (const [s, k] of [['approve-seeds', 'seeds'], ['approve-competitors', 'competitors'], ['approve-cost', 'research-cost']]) expect(approvalFor(run('waiting_person'), [step(s!, 'waiting_person')], [])!.kind).toBe(k);
+    for (const [s, k] of [['approve-seeds', 'seeds'], ['approve-competitors', 'competitors'], ['approve-cost', 'research-cost'], ['approve-targets', 'targets']]) expect(approvalFor(run('waiting_person'), [step(s!, 'waiting_person')], [])!.kind).toBe(k);
   });
   it('a body row is enabled at once (its body is shown); an upload row waits for its Get the file, and a changed sha needs it again', () => {
     const b = bodyRow('business', SHA_A), f = fileRow('business', SHA_A);

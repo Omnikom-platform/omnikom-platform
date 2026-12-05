@@ -42,10 +42,10 @@ export async function takeDbTests({ check, cli, db, port }) {
     wss.push(ws);
     return { ws, slug, run };
   };
-  const answer = (c, value, confirm = true) => {
-    q(`select service.staff_open(${CLAIMS}, 'TEST approve chain window', 5); select service.set_answer(${CLAIMS}, '${c.ws}', 'approval.seeds', '', ${lit(JSON.stringify(value))}::jsonb, 'told');`);
+  const answer = (c, value, confirm = true, kind = 'seeds') => {
+    q(`select service.staff_open(${CLAIMS}, 'TEST approve chain window', 5); select service.set_answer(${CLAIMS}, '${c.ws}', 'approval.${kind}', '', ${lit(JSON.stringify(value))}::jsonb, 'told');`);
     if (!confirm) return;
-    const id = q(`select id from public.business_answers where workspace_id = '${c.ws}' and question = 'approval.seeds'`);
+    const id = q(`select id from public.business_answers where workspace_id = '${c.ws}' and question = 'approval.${kind}'`);
     q(`select service.staff_open(${CLAIMS}, 'TEST approve chain window', 5); select service.confirm_answer(${CLAIMS}, '${id}');`);
   };
   const folder = (c, skillDir, seeds = SEEDS) => {
@@ -76,6 +76,10 @@ export async function takeDbTests({ check, cli, db, port }) {
     const t = await take(db.url); folder(c, t.skillDir); const r = await t.go();
     ok('a: a confirmed approval with the right sha calls approve.mjs once for seeds', t.calls.approve.length === 1 && kinds(t.calls)[0] === 'seeds', JSON.stringify(kinds(t.calls)) + ' ' + r.all);
     ok('a: the run is not waiting for a person', !state(c).startsWith('waiting_person'), state(c)); }
+  // a2. the targets file: the same chain, its own file name
+  { const c = seed('a2'); answer(c, { sha256: sha(SEEDS), approved: true }, true, 'targets');
+    const t = await take(db.url); const pewp = folder(c, t.skillDir); writeFileSync(join(pewp, 'targets.json'), SEEDS); const r = await t.go();
+    ok('a2: a confirmed approval with the right sha calls approve.mjs once for targets', t.calls.approve.length === 1 && kinds(t.calls)[0] === 'targets', JSON.stringify(kinds(t.calls)) + ' ' + r.all); }
   // b. the file changed after the confirm
   { const c = seed('b'); answer(c, { sha256: sha(SEEDS), approved: true });
     const t = await take(db.url); const pewp = folder(c, t.skillDir, SEEDS + ' ');
