@@ -101,7 +101,7 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
           {docs.length > 0 && shown.length === 0 ? null : <h2 data-plan="DP-1.7-17">{WORDS.docsHeading}</h2>}
           {docs.length === 0 ? <p data-plan="DP-1.7-17">{WORDS.noDocs}</p> : groupDocs(shown).map(g => (
             <div key={g.step ?? '(run)'} className={css.group} data-group={g.step ?? ''}>
-              <h3 data-plan="DP-1.7-17">{g.step ? stepLabel(g.step) : WORDS.runDocs}</h3>
+              <h3 className={css.groupHead} data-plan="DP-1.7-17">{g.step ? stepLabel(g.step) : WORDS.runDocs}</h3>
               <ul className={css.list}>{g.docs.map(d => doc(d, onFile))}</ul>
             </div>
           ))}
