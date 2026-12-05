@@ -1247,6 +1247,24 @@ const MUTANTS = [
   ['run words: unknownArgs names no word (every word let through) [run-flags]', 'test/mutate-run.mjs', 'else out.push(w); } return out; };', 'else { } } return out; };', 'unit', ['mutateRunTests']],
   ["run --bail: the flag never reaches makeCheck (the run does not stop) [bail-check-time]", 'test/run.mjs', "makeCheck({ bail: process.argv.includes('--bail'),", 'makeCheck({ bail: false,', 'unit', ['mutateRunTests']],
   ["run --bail: the stop leaves only the current module and the run goes on [bail-check-time]", 'test/run.mjs', [["makeCheck({ bail: process.argv.includes('--bail'),", "makeCheck({ exit: () => { throw new Error('bail'); }, bail: process.argv.includes('--bail'),"], ['await run();', 'await run().catch(() => {});']], null, 'unit', ['mutateRunTests']],
+  // ---- push (PUSH-TOOL): the checks before a reviewer's push
+  ["[push] a red gitleaks protect --staged is pushed past", "commands/push.mjs", "if (prot.status !== 0)", "if (false)", 'unit'],
+  ["[push] a red gitleaks detect is pushed past", "commands/push.mjs", "if (det.status !== 0)", "if (false)", 'unit'],
+  ["[push] gitleaks is read from its text, not its exit", "commands/push.mjs", "if (prot.status !== 0)", "if (/leaks found/.test(prot.out) && !/no leaks/.test(prot.out))", 'unit'],
+  ["[push] a missing gitleaks is a skip", "commands/push.mjs", "if (!bin) throw new Blocked(", "if (!bin) return result(true, 'ok', { lines, skipped: true }); throw new Blocked(", 'unit'],
+  ["[push] a push goes on after missing seeded-fault targets", "commands/push.mjs", "if (cliSide.missing.length || audit.status !== 0) {", "if (false) {", 'unit'],
+  ["[push] an unchecked seeded-fault list is not named", "commands/push.mjs", "(loose.length ? '; NOT CHECKED: ' + loose.join(', ') : '')", "''", 'unit'],
+  ["[push] --replace pushes with a bare force", "commands/push.mjs", "'--force-with-lease=' + branch + ':' + replace", "'--force'", 'unit'],
+  ["[push] a branch outside check/* is pushed", "commands/push.mjs", "const branch = b.out, m = BRANCH.exec(branch);", "const branch = b.out, m = BRANCH.exec(branch) || [branch, 'cli'];", 'unit'],
+  ["[push] a department prefix that land refuses is pushed", "commands/push.mjs", "charterOf(m[1], departmentsOf(repo));", "m[1];", 'unit'],
+  ["[push] a base behind master is pushed", "commands/push.mjs", "if (!anc.ok) return", "if (false) return", 'unit'],
+  ["[push] staged changes are pushed past", "commands/push.mjs", "if (staged.out) return", "if (false) return", 'unit'],
+  ["[push] the ci run is matched by branch only", "commands/push.mjs", "hit = rows.find(r => r && r.headSha === head.out) || null;", "hit = rows.find(r => r) || null;", 'unit'],
+  ["[push] a redirected gitleaks folder is accepted", "commands/push.mjs", "if (ctx.env.OMNIKOM_TOOLS_DIR) throw", "if (false) throw", 'unit'],
+  ["[push] a gitleaks unlike its .ok is run", "commands/push.mjs", "if (st.state === 'present') { bin = st.binPath; break; }", "if (st.state === 'present' || st.state === 'stale') { bin = st.binPath; break; }", 'unit'],
+  ["[push] the main checkout's gitleaks is run without its .ok check", "commands/push.mjs", "  if (!bin) throw new Blocked('gitleaks from .tools/bin is not usable: '", "  if (!bin && common.ok) bin = join(dirname(common.out), '.tools', 'bin', entry.bin[platKey]);\n  if (!bin) throw new Blocked('gitleaks from .tools/bin is not usable: '", 'unit'],
+  ["[push] the gitleaks version line is not compared", "commands/push.mjs", "if (first(ver.out).replace(/^v/, '') !== entry.version) return refuse", "if (false) return refuse", 'unit'],
+  ["[push] a failed push still prints a CI line", "commands/push.mjs", "if (!p.ok) return refuse('PUSH-FAILED',", "if (!p.ok) lines.push('x'); if (false) return refuse('PUSH-FAILED',", 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

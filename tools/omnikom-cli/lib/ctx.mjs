@@ -29,6 +29,7 @@ export function makeCtx({ command, positionals, flags, deps = {} }) {
     now: deps.now || (() => Math.floor(Date.now() / 1000)),
     randomUUID: deps.randomUUID || randomUUID,
     out: deps.out,     // ci-watch next: a test hands a fake that records what is printed (and when); otherwise stdout, awaited until flushed
+    checkTargets: deps.checkTargets,   // push: a test hands the CLI's seeded-fault target check
     alive: deps.alive, // ci-watch poll lock: a test hands a fake pid check
     sleep: deps.sleep || (ms => new Promise(r => setTimeout(r, ms))),
     run: deps.run,     // helper run: a test hands a fake runLimited (cmd, args, opts); nothing starts
