@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // OmniFrame capture-collect: fills {pewp}/captures/* with the antidetect collector, from the US exit at the client's
 // proper location (Maps viewport + Bing, US-exit IP). Thin in-repo adapter: the collector itself lives at
-// OMNIFRAME_COLLECTOR_HOME, else the in-repo collector/ beside scripts/ (S1 move). Public data only; never
-// solves a CAPTCHA; routes fail-closed through the US tunnels.
+// OMNIFRAME_COLLECTOR_HOME, else the in-repo collector/ beside scripts/ (S1 move). Public data only. On a robot check it
+// hard-reloads up to three times, then ticks the checkbox at most twice; an image grid is never solved: that page is
+// recorded as a robot check and the run goes on. Routes fail-closed through the US tunnels.
 //
 //   node scripts/capture-collect.mjs <pewpDir> [tiers=A,B] [seedLimit=0] [mapsMax=200] [exits=us,us2,us3,us4,us5]
 //   node scripts/capture-collect.mjs <pewpDir> --maps-only [mapsMax] [exits]   (the local-grid step: just the Maps grid)

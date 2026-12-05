@@ -688,7 +688,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
-   "brief": "The antidetect collector runs once, headless, from the US exit at the client location: it fills captures/ for serp, index, autocomplete, trends, social, reputation and ads. It self-paces with antidetect timing and swap-on-catch; it never solves a CAPTCHA and stops a host on its first robot check. The grid (maps) is a separate step after local-grid-plan.",
+   "brief": "The antidetect collector runs once, headless, from the US exit at the client location: it fills captures/ for serp, index, autocomplete, trends, social, reputation and ads. It self-paces with antidetect timing and swap-on-catch; on a robot check it hard-reloads up to three times, then ticks the checkbox at most twice; an image grid is never solved: that page is recorded as a robot check and the run goes on. The grid (maps) is a separate step after local-grid-plan.",
    "engines": [
     "google",
     "bing"
@@ -1410,7 +1410,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
-   "brief": "The collector runs the local map grid only (--maps-only), headless from the US exit, after local-grid-plan has written the grid requests. Antidetect pacing, no CAPTCHA, stop a host on its first robot check.",
+   "brief": "The collector runs the local map grid only (--maps-only), headless from the US exit, after local-grid-plan has written the grid requests. Antidetect pacing. On a robot check it hard-reloads up to three times, then ticks the checkbox at most twice; an image grid is never solved: that page is recorded as a robot check and the run goes on.",
    "engines": [
     "google"
    ]
