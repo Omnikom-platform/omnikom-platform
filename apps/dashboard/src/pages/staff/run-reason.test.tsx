@@ -17,6 +17,25 @@ const PRODUCERS: [string, string][] = [
 const run = (error: string): RunRow => ({ id: 'r1', state: 'failed', waiting_for: null, error, created_at: '2026-12-05T10:00:00Z', started_at: null, finished_at: null });
 const view = (error: string) => RunView({ data: { run: run(error), steps: [], docs: [] }, note: null, busy: false, onRun: () => {}, onResume: () => {}, onFile: () => {}, opened: new Set(), onApprove: () => {} });
 
+const NOT_ON_BOARD = 'The run did its work, but part of its results did not reach the board. It is not complete here.';
+describe('a run that did not fully reach the board', () => {
+  const forms = [
+    'seo run exit 1: DB OUTBOX: 3 calls not sent (db-outbox.jsonl); the run is not complete on the board',
+    'seo run exit 1: DB UPLOADS: 2 files not stored; the run is not complete on the board',
+    'seo run exit 1: DB OUTBOX: 3 calls not sent (db-outbox.jsonl); DB UPLOADS: 2 files not stored; the run is not complete on the board',
+  ];
+  for (const f of forms) {
+    it('says part of the run did not reach the board: ' + f.slice(14, 30), () => {
+      const r = runReason(f);
+      expect(r.headline).toBe(NOT_ON_BOARD); expect(r.raw).toBeNull();
+      expect(r.headline).not.toMatch(/\d|\.jsonl|\.json|\.pdf/);
+    });
+  }
+  it('another seo run exit 1 still gives the generic headline', () => {
+    expect(runReason('seo run exit 1: something else').headline).toBe('The run stopped with an error');
+  });
+});
+
 describe('a run stop reason in plain words', () => {
   it('each producer gives its plain headline, with no code word in it', () => {
     for (const [raw, words] of PRODUCERS) {

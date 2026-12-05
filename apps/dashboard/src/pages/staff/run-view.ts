@@ -65,6 +65,7 @@ const HEADLINE: [RegExp, string][] = [
   [/^no heartbeat/, t('DP-1.7-14', 'The run stopped answering')],
   [/^RESUME-NO-FOLDER:/, t('DP-1.7-14', 'The run cannot go on: its working files are not on this laptop')],
   [/^UNKNOWN-KIND:/, t('DP-1.7-14', 'This kind of run cannot be started here')],
+  [/^seo run exit \d+: DB (OUTBOX|UPLOADS): /, t('DP-1.7-14', 'The run did its work, but part of its results did not reach the board. It is not complete here.')],
   [/^seo run exit \d+/, t('DP-1.7-14', 'The run stopped with an error')],
   [/^seo run did not finish/, t('DP-1.7-14', 'The run did not finish')],
 ];
