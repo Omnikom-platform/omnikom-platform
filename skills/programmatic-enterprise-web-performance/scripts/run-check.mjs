@@ -12,6 +12,7 @@ export const MAX_SHA = 20;
 
 export async function runCheck({ argv, sql = null, fetchFn = (u, o) => fetch(u, { ...o, signal: AbortSignal.timeout(60000) }), env = {}, out = console.log, err = console.error }) {
   const keys = Object.entries(env).filter(([k, v]) => /KEY|SECRET|TOKEN|PASSWORD|DB_URL/i.test(k) && typeof v === "string" && v.length >= 8).map(([, v]) => v);
+  if (typeof env.STAGING_SUPABASE_REF === "string" && env.STAGING_SUPABASE_REF.length >= 4) keys.push(env.STAGING_SUPABASE_REF);
   const say = (l, f = out) => f(keys.reduce((a, v) => a.split(v).join("[key]"), String(l)));
   const flagAt = (f) => argv.indexOf(f);
   const value = (f) => (flagAt(f) >= 0 ? argv[flagAt(f) + 1] : undefined);
