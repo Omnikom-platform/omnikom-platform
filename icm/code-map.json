@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1283,
+    "sources": 1284,
     "unowned": 0
   },
   "files": [
@@ -108,7 +108,7 @@
     {"path":"apps/dashboard/src/pages/Widgets.tsx","owner":"platform-build","exports":["AskUs","FieldError","FieldWidget","WidgetCtx"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/Workspaces.tsx","owner":"platform-build","exports":["Workspaces"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/labels.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/AddClient.model.ts","owner":"platform-build","exports":["Answer","Api","CALL_ARGS","FormProblem","Place","REACH","addClient","confirmAnswer","describe","placeItem","placeProblem","placeValue","reviewRows","saveLink","savePlace","saveReach","saveType","setAnswer","startClient"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/AddClient.model.ts","owner":"platform-build","exports":["Answer","Api","CALL_ARGS","FormProblem","Place","REACH","addClient","confirmAnswer","describe","isFound","placeItem","placeProblem","placeValue","reviewRows","saveLink","savePlace","saveReach","saveType","setAnswer","startClient"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/AddClient.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/AddClient.tsx","owner":"platform-build","exports":["AddClient"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/ClientList.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -122,6 +122,7 @@
     {"path":"apps/dashboard/src/pages/staff/Run.tsx","owner":"platform-build","exports":["Run"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/StaffShell.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/StaffShell.tsx","owner":"platform-build","exports":["CodePromptView","OpenWindowView","StaffScreen","StaffShell"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/industries.ts","owner":"platform-build","exports":["INDUSTRIES","industryOptions"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-calls.ts","owner":"platform-build","exports":["Send","partsCalls"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-view.ts","owner":"platform-build","exports":["BoardClient","BoardPart","ClientBoard","FlipResult","PartData","PartLine","PartMode","PlanEntry","SetPart","SetPartMode","WORDS","applyAll","flipPart","missingPartIds","partView","pillReason","planList","reasonOk"],"tests":[],"feature":""},

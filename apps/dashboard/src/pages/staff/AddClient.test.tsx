@@ -4,6 +4,8 @@ import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { addClient, startClient, savePlace, saveLink, saveReach, confirmAnswer, reviewRows, CALL_ARGS, FormProblem, type Answer, type Api, type Place } from './AddClient.model';
 import { AnswerList } from './steps/AnswerList';
+import { INDUSTRIES, industryOptions } from './industries';
+import { readdirSync } from 'node:fs';
 
 const WS = '11111111-1111-1111-1111-111111111111';
 type Call = { action: string; args: Record<string, unknown> };
@@ -14,6 +16,16 @@ function fake() {
   const api: Api = async (action, args = {}) => { calls.push({ action, args }); return action === 'confirm_answer' ? null : { id: action === 'add_client' ? WS : 'a-' + calls.length }; };
   return { api, calls };
 }
+/** a board that counts confirms like the database: `rereads` false = the count never rises */
+function fakeBoard(inner: Api, calls: Call[], rises = true): Api {
+  let confirmed = 0;
+  return async (action, args = {}) => {
+    if (action === 'client_board') { calls.push({ action, args }); return { clients: [{ answers: { count: 3, confirmed } }] }; }
+    if (action === 'confirm_answer' && rises) confirmed += 1;
+    return inner(action, args);
+  };
+}
+const FOUND: Answer = { id: 'f1', question: 'position.site', item: '', value: 'https://example.test', source: 'found-on-them', step: 'site', confirmed: false };
 const PLACE: Place = { kind: 'served', city: 'Tampa', state: 'FL', address: '', profile: '' };
 const REPO = resolve(import.meta.dirname, '..', '..', '..', '..', '..');
 const sql = readFileSync(resolve(REPO, 'supabase/migrations/20261204000056_beta_tables.sql'), 'utf8') + readFileSync(resolve(REPO, 'supabase/migrations/20261204000057_beta_writes.sql'), 'utf8');
@@ -98,14 +110,14 @@ describe('AddClient: the calls hold the argument names of migrations 56 and 57',
     const a = await saveReach(api, WS, 'local', '');
     await addClient(api, 'TEST Names', 'plumbing');
     await savePlace(api, WS, PLACE);
-    await confirmAnswer(api, a);
-    expect(calls.map(c => c.action)).toEqual(['set_answer', 'add_client', 'set_answer', 'confirm_answer']);
+    await confirmAnswer(fakeBoard(api, calls), WS, a);
+    expect(calls.map(c => c.action)).toEqual(['set_answer', 'add_client', 'set_answer', 'client_board', 'confirm_answer', 'client_board']);
     for (const c of calls) {
       const allowed: readonly string[] = CALL_ARGS[c.action as keyof typeof CALL_ARGS];
       expect(allowed, c.action).toBeDefined();
       for (const k of Object.keys(c.args)) expect(allowed, c.action + ' sent ' + k).toContain(k);
     }
-    expect(calls[3]?.args).toEqual({ answer: a.id });
+    expect(calls[4]?.args).toEqual({ answer: a.id });
   });
 });
 
@@ -125,5 +137,43 @@ describe('AddClient: step 6 lists every answer', () => {
     const html = renderToStaticMarkup(<AnswerList rows={rows} />);
     expect(rows.length).toBeGreaterThan(answers.length);
     for (const r of rows) { expect(html).toContain(r.label); expect(html).toContain(r.text); }
+  });
+});
+
+describe('AddClient: the industry pick', () => {
+  const dir = resolve(REPO, 'skills/programmatic-enterprise-web-performance/rules/industries');
+  const slugs = readdirSync(dir).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).sort();
+  it('offers exactly the industry files of the skill, by file name', () => {
+    expect(slugs.length).toBeGreaterThan(0);
+    expect(INDUSTRIES.map(o => o.value).sort()).toEqual(slugs);
+  });
+  it('a new file would be offered (options follow the paths given)', () => {
+    expect(industryOptions(['../x/rules/industries/new-thing.json']).map(o => o.value)).toEqual(['new-thing']);
+    expect(industryOptions(['../x/rules/industries/new-thing.json'])[0]?.label).toBe('New thing');
+  });
+});
+
+describe('AddClient: Confirm for a found answer', () => {
+  it('a found answer shows Confirm and a told answer does not', () => {
+    const rows = reviewRows('TEST Add form', 'plumbing', [FOUND, { ...FOUND, id: 't1', source: 'told' }]);
+    const html = renderToStaticMarkup(<AnswerList rows={rows} onConfirm={() => {}} />);
+    expect(html.match(/>Confirm</g)).toHaveLength(1);
+  });
+  it('a found answer already confirmed has no button', () => {
+    const html = renderToStaticMarkup(<AnswerList rows={reviewRows('n', 'i', [{ ...FOUND, confirmed: true }])} onConfirm={() => {}} />);
+    expect(html).not.toContain('>Confirm<');
+  });
+  it('two presses send one confirm_answer', async () => {
+    const { api, calls } = fake();
+    const board = fakeBoard(api, calls);
+    const [x, y] = await Promise.all([confirmAnswer(board, WS, FOUND), confirmAnswer(board, WS, FOUND)]);
+    expect(calls.filter(c => c.action === 'confirm_answer')).toHaveLength(1);
+    expect(x.confirmed && y.confirmed).toBe(true);
+  });
+  it('confirmed shows only when the re-read says so', async () => {
+    const { api, calls } = fake();
+    const r = await confirmAnswer(fakeBoard(api, calls, false), WS, { ...FOUND, id: 'f2' });
+    expect(calls.map(c => c.action)).toEqual(['client_board', 'confirm_answer', 'client_board']);
+    expect(r.confirmed).toBe(false);
   });
 });
