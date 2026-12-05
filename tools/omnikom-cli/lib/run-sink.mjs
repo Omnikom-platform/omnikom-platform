@@ -1,7 +1,7 @@
 // The real sink of the run writer (job 5a-2). Staging only (beta): the production port replaces it with a signed machine call.
-//   call(fn, args)       select service.<fn>(named => value, ...) over psql (makeSql, STAGING_DB_URL by name); answers { ok, message }
+//   call(fn, args)       select service.<fn>(named => value, ...) over psql (makeSql, STAGING_DB_URL by name); answers { ok:true }; THROWS on any failure (the refusal text in the message)
 //   upload(relPath, bytes)  puts the bytes to the private bucket 'audit' at <workspace_id>/<run_id>/<relPath> (STAGING_SUPABASE_REF, STAGING_SUPABASE_SECRET_KEY by name);
-//                        answers { ok:true, storage_path (no bucket), sha256 of the bytes } or { ok:false, message }
+//                        answers { ok:true, storage_path (no bucket), sha256 of the bytes } ; THROWS on any failure
 // No answer carries a key, a password or a response body. UNPROVEN until job 7: a real write to staging (the audit_runs.workspace_id lookup and the bucket are the contract's, not yet run).
 import { createHash } from 'node:crypto';
 import { Blocked, Usage } from './errors.mjs';
@@ -35,7 +35,8 @@ export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch
       return `${k} => ${valueLit(k, v)}`;
     });
     const r = sql.exec(`select service.${fn}(${list.join(', ')});`);
-    return r.ok ? { ok: true, message: '' } : { ok: false, message: safe(r.message) };
+    if (!r.ok) throw new Error(safe(r.message));   // one meaning: a failure throws, the refusal text in the message
+    return { ok: true, message: '' };
   }
 
   function workspace() {
@@ -49,19 +50,19 @@ export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch
     const rel = String(relPath || '');
     if (!rel || rel.startsWith('/') || rel.split('/').some(s => s === '' || s === '..')) throw new Usage('an upload path is relative, with no empty or .. part');
     const w = workspace();
-    if (!w) return { ok: false, message: 'could not read the workspace of the run' };
+    if (!w) throw new Error('could not read the workspace of the run');
     const path = `${w}/${runId}/${rel}`;
     const body = Buffer.from(bytes);
     const sha256 = createHash('sha256').update(body).digest('hex');
     const key = env[tgt.vars.secretKey] || '';
-    if (!tgt.ref || !key) return { ok: false, message: `${tgt.vars.ref} and ${tgt.vars.secretKey} are needed for an upload` };
+    if (!tgt.ref || !key) throw new Error(`${tgt.vars.ref} and ${tgt.vars.secretKey} are needed for an upload`);
     try {
       const res = await fetch(`https://${tgt.ref}.supabase.co/storage/v1/object/${BUCKET}/${path.split('/').map(encodeURIComponent).join('/')}`, {
         method: 'POST', body, signal: AbortSignal.timeout(120000),
         headers: { authorization: 'Bearer ' + key, apikey: key, 'content-type': 'application/octet-stream', 'x-upsert': 'true' },
       });
-      if (!res.ok) return { ok: false, message: `upload refused: HTTP ${res.status}` };
-    } catch (e) { return { ok: false, message: safe('upload failed: ' + ((e && e.message) || e)) }; }
+      if (!res.ok) throw new Error(`upload refused: HTTP ${res.status}`);
+    } catch (e) { throw new Error(safe((e && e.message) || e)); }
     return { ok: true, storage_path: path, sha256 };
   }
 
