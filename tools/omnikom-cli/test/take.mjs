@@ -9,7 +9,7 @@ export async function takeTests({ check, cli }) {
   const POS = { answers: [{ question: 'test.name', item: '', value: 'TEST take', source: 'told' }], parts: [{ part: 'serp', mode: 'on', reason: null }] };
   const RUN = { id: ID, workspace_id: '22222222-2222-4222-8222-222222222222', slug: 'test-take', position: POS };
   const env = { STAGING_DB_URL: 'postgres://u:secret@db.staging.test:5432/postgres', OMNIKOM_TAKE_BEAT_MS: '30' };
-  const world = (queue, { failTake = false, failEnd = false } = {}) => {
+  const world = (queue, { failTake = false, failEnd = false, endAnswer = null } = {}) => {
     const sql = [];
     const spawn = (cmd, args, o) => {
       const input = String((o && o.input) || '');
@@ -19,6 +19,7 @@ export async function takeTests({ check, cli }) {
         return { status: 0, stdout: JSON.stringify([{ v: queue.length ? queue.shift() : null }]) + '\n', stderr: '' };
       }
       if (failEnd && /service\.run_end\(/.test(input)) return { status: 1, stdout: '', stderr: 'psql: error: could not end the run', error: undefined };
+      if (endAnswer && /service\.run_end\(/.test(input)) return { status: 0, stdout: JSON.stringify([{ v: endAnswer }]) + '\n', stderr: '' };
       return { status: 0, stdout: '', stderr: '' };
     };
     return { sql, spawn };
@@ -50,6 +51,9 @@ export async function takeTests({ check, cli }) {
     said('the error line of a failed run is cut at 300 characters', r.exit === 1 && m && m[1].length === 300, m ? String(m[1].length) : r.all.slice(0, 200)); }
   { const w = world([RUN], { failEnd: true }), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, runner(0));
     said('a run_end the database refuses is BLOCKED (exit 3), not a quiet success', r.exit === 3 && r.json && r.json.code === 'BLOCKED', r.all.slice(0, 200)); }
+  // a run that waits for a person: the database answers waiting_person to the end, and that is the state reported (never done)
+  { const w = world([RUN], { endAnswer: 'waiting_person' }), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, runner(0));
+    said('a run that waits for a person is reported waiting_person, not done (exit 0)', r.exit === 0 && r.json.data.took.length === 1 && r.json.data.took[0].state === 'waiting_person' && /waiting_person/.test(r.json.data.text) && !/: done/.test(r.json.data.text), r.all.slice(0, 300)); }
   // nothing queued: no start, no end, exit 0
   { const w = world([]), rn = runner(0), r = await go(['--once', '--target', 'staging'], w, rn);
     said('nothing queued: nothing runs and nothing is ended (exit 0)', r.exit === 0 && rn.calls.length === 0 && w.sql.length === 1 && r.json.data.took.length === 0, r.all.slice(0, 200)); }

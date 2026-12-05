@@ -292,5 +292,12 @@
     "line": 45,
     "date": "2026-11-10",
     "reason": "The (workspace_id, lead_type) index on public.leads, for the lead-type filter. Not yet applied anywhere when waived (2026-11-10 23:10 UTC); written before the lint reached master (a3846cf) and kept as one transaction because the applier cannot run a -- no-transaction file until the applier change lands (FINDING-apply-staging.md, platform, queued after work order 20). Small tables: on 2026-11-10 20:55 staging held 2 leads across 2 workspaces in total; no production project exists (docs/product/9-blocks.md:89). set lock_timeout = 5s at line 29 bounds the wait."
+  },
+  {
+    "file": "20261205000058_run_taker.sql",
+    "rule": "L1",
+    "line": 292,
+    "date": "2026-12-05",
+    "reason": "audit_documents.step gets its foreign key (run_id, step) in migration 58 and tenancy T48 b requires a valid index leading with the FK's columns. The index is built in the migration's single transaction because the applier cannot run a -- no-transaction file. Small table: one row per document a taker writes, no production project holds data yet; set lock_timeout = 5s at the top of the file bounds the wait."
   }
 ]

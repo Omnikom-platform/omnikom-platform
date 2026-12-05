@@ -1121,6 +1121,7 @@ const MUTANTS = [
   ["[take] seo take: the child gets another client", "commands/take.mjs", "'--client', run.slug]", "'--client', 'x']", 'unit'],
   ["[take] seo take: a take that fails is not BLOCKED", "commands/take.mjs", "if (!r.ok) throw new Blocked(`could not take", "if (!r.ok) throw new Usage(`could not take", 'unit'],
   ["[take] seo take: a run_end the database refuses is ignored", "commands/take.mjs", "if (!e.ok) throw new Blocked(", "if (false) throw new Blocked(", 'unit'],
+  ["[take] seo take: a waiting run reported done", "commands/take.mjs", "state: ended, error: ended === state ? error : null", "state, error", 'unit'],
   ["[take] seo take: the error line is not cut at 300", "commands/take.mjs", "slice(0, 300);", "slice(0, 3000);", 'unit'],
 ];
 

@@ -59,7 +59,8 @@ async function work(ctx, sql, worker, run, pewpOf) {
   } finally { clearInterval(timer); }
   const state = code === 0 ? 'done' : 'failed';
   const error = state === 'done' ? null : redact(`seo run ${code === null ? 'did not finish' : `exit ${code}`}${said ? `: ${said}` : ''}`, ctx.env).slice(0, 300);
-  const e = sql.exec(`select service.run_end(${uuidLit(run.id)}, ${lit(worker)}, ${lit(state)}, ${lit(error)});`);
+  const e = sql.scalar(`service.run_end(${uuidLit(run.id)}, ${lit(worker)}, ${lit(state)}, ${lit(error)})`);
   if (!e.ok) throw new Blocked(`could not end run ${run.id}: ${e.message}`, 'the run was failed as stale or is held by another worker');
-  return { run: run.id, slug: run.slug, state, error };
+  const ended = e.value || state;   // the state the database says the run is in: a run that waits for a person is not done
+  return { run: run.id, slug: run.slug, state: ended, error: ended === state ? error : null };
 }

@@ -1616,7 +1616,7 @@ do $$ declare t record; n int; begin
       'offboarding_storage', 'staff_open', 'put_back', 'set_site_state',
       'add_client', 'client_board', 'remove_test_client', 'staff_close',
       'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run',
-      'run_resume']),   -- RUN-TAKER (migration 58): owner A, staff without MFA and staff without a window on run_resume in T58f; the machine functions of 58 take no claims (T58h)
+      'run_resume', 'doc_link']),   -- RUN-TAKER 58b-2a: doc_link: owner A, staff without MFA and a login of nothing in T58m (m3). RUN-TAKER (migration 58): owner A, staff without MFA and staff without a window on run_resume in T58f; the machine functions of 58 take no claims (T58h)
       -- BETA-TABLES (migration 57): owner A, staff without MFA and staff without a window on each in T57e; the same S-NOT-FOUND from all nine functions of 56 and 57 in T57g
       -- BETA-TABLES (migration 56): a login of nothing, a staff login without MFA and one without a window in T56   -- work order 37b (migration 26): owner B and staff without MFA in T32e; E11 staff_open (migration 43): staff without MFA, owner A and a login of nothing in T39c
       'service.' || t.proname || ' takes claims but has no outsider test listed in T14';
@@ -4891,7 +4891,7 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
 end $$;
 -- (h) the doors: no machine function for anon, authenticated, PUBLIC or the function role; run_resume closed to authenticated; no machine function takes claims; one queue_run
 do $$ declare f text; begin
-  foreach f in array array['service.run_take(text)', 'service.run_beat(uuid,text)', 'service.run_end(uuid,text,text,text)', 'service.run_step(uuid,text,text,text,engine_part,step_state,text,timestamptz,timestamptz,text,timestamptz)', 'service.run_import(uuid,jsonb,timestamptz,text,boolean)',
+  foreach f in array array['service.run_take(text)', 'service.run_beat(uuid,text)', 'service.run_end(uuid,text,text,text)', 'service.run_step(uuid,text,text,text,engine_part,step_state,text,timestamptz,timestamptz,text,timestamptz,jsonb)', 'service.run_import(uuid,jsonb,timestamptz,text,boolean)',
                            'service.run_document(uuid,text,text,text,jsonb,text,text)', 'service.run_wait(uuid,text,text,text)', 'service.run_resume(jsonb,uuid)'] loop
     assert not has_function_privilege('anon', f, 'execute') and not has_function_privilege('authenticated', f, 'execute'), f || ' is closed to anon and authenticated';
     assert has_function_privilege('service_role', f, 'execute'), f || ' is open to service_role';
@@ -4957,7 +4957,8 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   perform service.run_step(rb, 't58-d', 'demand-bing', 'gather', 'bing', 'skipped', 'held', now() + interval '1 second', now() + interval '1 second', null, null);
   perform service.run_step(rb, 't58-d', 'authority-anchors', 'gather', 'anchors', 'done', null, now(), now(), null, now() + interval '1 day');
   perform service.run_step(rb, 't58-d', 'ai-ask', 'gather', 'ai', 'waiting_claude', null, now(), null, null);
-  perform service.run_end(rb, 't58-d', 'done', null);   -- a run waiting for Claude can end
+  perform service.run_end(rb, 't58-d', 'done', null);   -- 6e: a 'done' over a run waiting for Claude changes nothing
+  perform service.run_end(rb, 't58-d', 'failed', 'T58 cleanup');   -- a run waiting for Claude can still end: failed
   b := service.client_board(s, w);
   assert test.t58_data(b, 'bing') = 'held', 'T58i a skipped (held) row does not replace the done row';
   assert test.t58_data(b, 'anchors') = 'held', 'T58i the newest done row of a step is the one that counts';
@@ -4994,6 +4995,175 @@ do $$ declare w uuid := '58585858-0000-0000-0000-000000000000'; t0 timestamptz :
   perform test.expect_error(format($q$update audit_runs set kind = 'weekly' where id = %L$q$, i1), 'audit_runs_kind');
   perform test.expect_error(format($q$update audit_runs set requested_by = null where id = %L$q$, (select a.id from audit_runs a where a.workspace_id = w and a.kind = 'full' limit 1)), 'audit_runs_requested');
 end $$;
+-- ===== 58b-2a (T58m): documents kept with their step (run_step p_documents), run-level documents (run_document), the private 'audit' bucket, service.doc_link =====
+insert into workspaces (id, slug, name, industry) values ('58585858-0000-0000-0000-0000000000a1', 'te' || 'st-t58m', 'TEST T58M', 'test'), ('58585858-0000-0000-0000-0000000000a2', 'te' || 'st-t58m2', 'TEST T58M2', 'test');
+-- (m1) the documents of a step: written with the row in one call, replaced by the next call, refused with the contract's texts
+do $$ declare w uuid := '58585858-0000-0000-0000-0000000000a1'; r uuid; r2 uuid; docs jsonb; i int; begin
+  r := service.run_import(w, '{}'::jsonb, '2026-12-02 10:00:00+00', 't58-m');
+  perform service.run_step(r, 't58-m', 'capture-serp', 'gather', 'serp', 'done', null, now(), now(), null, null, jsonb_build_array(
+    jsonb_build_object('kind', 'serp-html', 'name', 'capture-serp/a.html', 'body', '{"n":1}'::jsonb),
+    jsonb_build_object('kind', 'screens', 'name', 'capture-serp/a.png', 'storage_path', w::text || '/' || r::text || '/capture-serp/a.png', 'sha256', repeat('b', 64))));
+  assert (select count(*) = 2 and bool_and(d.step = 'capture-serp' and d.workspace_id = w) from audit_documents d where d.run_id = r), 'T58m a done step keeps its two documents with the step and the run''s workspace';
+  assert (select count(*) = 1 from audit_run_steps st where st.run_id = r and st.step = 'capture-serp' and st.state::text = 'done'), 'T58m the step row is written';
+  -- refusals: nothing is written, the old documents stay
+  perform test.expect_error(format($q$select service.run_step(%L, 't58-m', 'capture-serp', 'gather', 'serp', 'done', null, null, null, null, null, '{}'::jsonb)$q$, r), 'I-ANSWER documents: Give the documents as a JSON array.');
+  perform test.expect_error(format($q$select service.run_step(%L, 't58-m', 'capture-maps', 'gather', 'maps', 'running', null, null, null, null, null, '[{"kind":"serp-html","body":{}}]'::jsonb)$q$, r), 'I-ANSWER documents: Only a done or blocked step carries documents.');
+  perform test.expect_error(format($q$select service.run_step(%L, 't58-m', 'capture-maps', 'gather', 'maps', 'done', null, null, null, null, null, (select jsonb_agg(jsonb_build_object('kind', 'bulk', 'name', n::text, 'body', '{}'::jsonb)) from generate_series(1, 201) n))$q$, r), 'I-ANSWER documents: Send at most 200 documents in one call.');
+  perform test.expect_error(format($q$select service.run_step(%L, 't58-m', 'capture-maps', 'gather', 'maps', 'done', null, null, null, null, null, '[{"kind":"a-b","body":{}},{"kind":"a-b","body":{}}]'::jsonb)$q$, r), 'I-ANSWER document: A document is named twice in this step.');
+  foreach docs in array array[
+    '[{"kind":"a-b","body":{},"extra":1}]', '[{"body":{}}]', '[{"kind":"A","body":{}}]', '[{"kind":"a-b"}]', '[{"kind":"a-b","storage_path":"x/y"}]',
+    '[{"kind":"a-b","storage_path":"x/y","sha256":"zz"}]', '[{"kind":"a-b","name":"x\u0009y","body":{}}]', '[{"kind":"a-b","name":"x\u007fy","body":{}}]', '["text"]']::jsonb[] loop
+    perform test.expect_error(format($q$select service.run_step(%L, 't58-m', 'capture-maps', 'gather', 'maps', 'done', null, null, null, null, null, %L::jsonb)$q$, r, docs), 'I-ANSWER document: Each document needs a kind (a-z, 0-9, -; 2 to 40), a name of at most 300 characters, and a body or a storage_path with its sha256.');
+  end loop;
+  perform test.expect_error(format($q$select service.run_step(%L, 't58-m', 'capture-maps', 'gather', 'maps', 'done', null, null, null, null, null, jsonb_build_array(jsonb_build_object('kind', 'a-b', 'name', repeat('x', 301), 'body', '{}'::jsonb)))$q$, r), 'I-ANSWER document: Each document needs a kind');
+  perform service.run_step(r, 't58-m', 'capture-maps', 'gather', 'maps', 'done', null, now(), now(), null, null, jsonb_build_array(jsonb_build_object('kind', 'a-b', 'name', repeat('x', 297) || '/ok', 'body', '{}'::jsonb)));
+  assert (select count(*) = 1 from audit_documents d where d.run_id = r and d.step = 'capture-maps'), 'T58m a name of 300 characters with a slash is accepted';
+  -- a document with both a body and a storage_path is refused (contract 2: exactly one of them); the call writes neither the row nor the document
+  begin
+    perform service.run_step(r, 't58-m', 'capture-both', 'gather', 'maps', 'done', null, now(), now(), null, null, jsonb_build_array(jsonb_build_object('kind', 'a-b', 'name', 'both', 'body', '{}'::jsonb, 'storage_path', w::text || '/' || r::text || '/x.pdf', 'sha256', repeat('a', 64))));
+    raise exception 'T58m a document with both body and storage_path was accepted';
+  exception when others then
+    if sqlerrm like 'T58m%' then raise; end if;
+  end;
+  assert not exists (select 1 from audit_run_steps st where st.run_id = r and st.step = 'capture-both') and not exists (select 1 from audit_documents d where d.run_id = r and d.name = 'both'), 'T58m a document with both body and storage_path wrote neither the row nor the document';
+  -- a done row with half its documents: one bad document refuses the whole call, the step row too
+  perform test.expect_error(format($q$select service.run_step(%L, 't58-m', 'capture-ads', 'gather', 'ads', 'done', null, now(), now(), null, null, '[{"kind":"a-b","name":"good","body":{}},{"kind":"bad kind","body":{}}]'::jsonb)$q$, r), 'I-ANSWER document: Each document needs');
+  assert not exists (select 1 from audit_run_steps st where st.run_id = r and st.step = 'capture-ads') and not exists (select 1 from audit_documents d where d.run_id = r and d.name = 'good'), 'T58m a done row with half its documents: the refused call wrote neither the row nor the good document';
+  -- the same limit with 200 is accepted
+  perform service.run_step(r, 't58-m', 'capture-ads', 'gather', 'ads', 'done', null, now(), now(), null, null, (select jsonb_agg(jsonb_build_object('kind', 'bulk', 'name', n::text, 'body', '{}'::jsonb)) from generate_series(1, 200) n));
+  assert (select count(*) = 200 from audit_documents d where d.run_id = r and d.step = 'capture-ads'), 'T58m 200 documents in one call are accepted';
+  -- a done retry replaces the set
+  perform service.run_step(r, 't58-m', 'capture-serp', 'gather', 'serp', 'done', null, now(), now(), null, null, jsonb_build_array(jsonb_build_object('kind', 'serp-html', 'name', 'capture-serp/a.html', 'body', '{"n":2}'::jsonb)));
+  assert (select count(*) = 1 and bool_and(d.body = '{"n":2}'::jsonb) from audit_documents d where d.run_id = r and d.step = 'capture-serp'), 'T58m documents kept after a done retry: the step holds exactly the new array';
+  perform service.run_step(r, 't58-m', 'capture-serp', 'gather', 'serp', 'done', null, now(), now(), null, null, jsonb_build_array(jsonb_build_object('kind', 'serp-html', 'name', 'capture-serp/a.html', 'body', '{"n":2}'::jsonb)));
+  assert (select count(*) = 1 from audit_documents d where d.run_id = r and d.step = 'capture-serp'), 'T58m the same call twice is safe';
+  -- another state leaves the documents alone
+  perform service.run_step(r, 't58-m', 'capture-serp', 'gather', 'serp', 'running', null, now(), null, null, null, '[]'::jsonb);
+  assert (select count(*) = 1 from audit_documents d where d.run_id = r and d.step = 'capture-serp'), 'T58m a running call with [] leaves the documents';
+  perform service.run_step(r, 't58-m', 'capture-serp', 'gather', 'serp', 'blocked', null, now(), now(), 'BLOCKED: T58m wall', null, jsonb_build_array(jsonb_build_object('kind', 'wall', 'body', '{"w":1}'::jsonb)));
+  assert (select count(*) = 1 and bool_and(d.kind = 'wall') from audit_documents d where d.run_id = r and d.step = 'capture-serp'), 'T58m a blocked step keeps the wall''s evidence';
+  perform service.run_step(r, 't58-m', 'capture-serp', 'gather', 'serp', 'done', null, now(), now(), null, null, '[]'::jsonb);
+  assert not exists (select 1 from audit_documents d where d.run_id = r and d.step = 'capture-serp'), 'T58m a done call with [] removes the step''s documents';
+  -- (kind, name) held by another step, or by the run
+  perform test.expect_error(format($q$select service.run_step(%L, 't58-m', 'capture-serp', 'gather', 'serp', 'done', null, now(), now(), null, null, jsonb_build_array(jsonb_build_object('kind', 'a-b', 'name', repeat('x', 297) || '/ok', 'body', '{}'::jsonb)))$q$, r), 'I-ANSWER document: This document belongs to another step of this run.');
+  perform service.run_document(r, 't58-m', 'report', 'plan', '{"n":1}'::jsonb, null, null);
+  assert (select d.step is null from audit_documents d where d.run_id = r and d.kind = 'report' and d.name = 'plan'), 'T58m run_document writes a run-level document (step null)';
+  perform test.expect_error(format($q$select service.run_step(%L, 't58-m', 'capture-serp', 'gather', 'serp', 'done', null, now(), now(), null, null, '[{"kind":"report","name":"plan","body":{}}]'::jsonb)$q$, r), 'I-ANSWER document: This document belongs to another step of this run.');
+  perform test.expect_error(format($q$select service.run_document(%L, 't58-m', 'a-b', %L, '{"n":9}'::jsonb, null, null)$q$, r, repeat('x', 297) || '/ok'), 'I-ANSWER document: This document belongs to a step; send it with that step.');
+  assert (select d.body = '{}'::jsonb and d.step = 'capture-maps' from audit_documents d where d.run_id = r and d.kind = 'a-b' and d.name = repeat('x', 297) || '/ok'), 'T58m a step document written by run_document: refused, the document is unchanged';
+  -- the same (kind, name) in another run is free
+  perform service.run_end(r, 't58-m', 'done', null);
+  r2 := service.run_import(w, '{}'::jsonb, '2026-12-03 10:00:00+00', 't58-m');
+  perform service.run_step(r2, 't58-m', 'capture-ads', 'gather', 'ads', 'done', null, now(), now(), null, null, '[{"kind":"bulk","name":"1","body":{}}]'::jsonb);
+  assert (select count(*) = 1 from audit_documents d where d.run_id = r2), 'T58m (kind, name) is unique per run, not across runs';
+  -- a step's documents go with the step row
+  delete from audit_run_steps st where st.run_id = r2 and st.step = 'capture-ads';
+  assert not exists (select 1 from audit_documents d where d.run_id = r2), 'T58m the documents of a step are deleted with the step (on delete cascade)';
+  perform service.run_end(r2, 't58-m', 'done', null);
+  assert not has_function_privilege('authenticated', 'service.run_step(uuid,text,text,text,public.engine_part,public.step_state,text,timestamptz,timestamptz,text,timestamptz,jsonb)', 'execute') and has_function_privilege('service_role', 'service.run_step(uuid,text,text,text,public.engine_part,public.step_state,text,timestamptz,timestamptz,text,timestamptz,jsonb)', 'execute'), 'T58m run_step with documents is for service_role only';
+end $$;
+-- (m2) the 'audit' bucket: private, 50 MiB a file, no policy for anon or authenticated
+insert into storage.objects (bucket_id, name) values ('audit', '58585858-0000-0000-0000-0000000000a1/x/y/z.png');
+do $$ begin
+  assert (select b.public = false and b.file_size_limit = 52428800 from storage.buckets b where b.id = 'audit'), 'T58m the audit bucket is private with a 50 MiB file limit';
+end $$;
+set role authenticated;
+do $$ declare n bigint; begin
+  perform test.act_as('00000000-0000-0000-0000-00000000005f', 'aal2');
+  begin select count(*) into n from storage.objects where bucket_id = 'audit'; exception when insufficient_privilege then n := 0; end;
+  assert n = 0, 'T58m a signed-in user (even staff) reads no object of the audit bucket';
+  perform test.expect_error($q$insert into storage.objects (bucket_id, name) values ('audit', '58585858-0000-0000-0000-0000000000a1/x/y/w.png')$q$, 'row-level security');
+end $$;
+reset role;
+set role anon;
+do $$ declare n bigint; begin
+  begin select count(*) into n from storage.objects where bucket_id = 'audit'; exception when insufficient_privilege then n := 0; end;
+  assert n = 0, 'T58m an anon user reads no object of the audit bucket';
+  begin
+    insert into storage.objects (bucket_id, name) values ('audit', '58585858-0000-0000-0000-0000000000a1/x/y/anon.png');
+    raise exception 'T58m an anon user wrote to the audit bucket';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+reset role;
+-- (m3) service.doc_link: staff in a window only; the path must sit under the document's own workspace and run; one audit row, then the path
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '58585858-0000-0000-0000-0000000000a1'; wo uuid := '58585858-0000-0000-0000-0000000000a2'; r uuid; d1 uuid; d2 uuid; d3 uuid; d4 uuid; n bigint; c text; p text; begin
+  r := service.run_import(w, '{}'::jsonb, '2026-12-04 10:00:00+00', 't58-m');
+  perform service.run_document(r, 't58-m', 'report', 'plan', '{"n":1}'::jsonb, null, null);
+  perform service.run_document(r, 't58-m', 'report', 'pdf', null, w::text || '/' || r::text || '/run/audit.pdf', repeat('c', 64));
+  perform service.run_document(r, 't58-m', 'report', 'foreign', null, wo::text || '/' || r::text || '/run/audit.pdf', repeat('d', 64));
+  perform service.run_document(r, 't58-m', 'report', 'otherrun', null, w::text || '/' || gen_random_uuid()::text || '/run/audit.pdf', repeat('e', 64));
+  d1 := (select d.id from audit_documents d where d.run_id = r and d.name = 'pdf');
+  d2 := (select d.id from audit_documents d where d.run_id = r and d.name = 'foreign');
+  d3 := (select d.id from audit_documents d where d.run_id = r and d.name = 'plan');
+  d4 := (select d.id from audit_documents d where d.run_id = r and d.name = 'otherrun');
+  n := (select count(*) from audit_log l where l.action = 'doc-link');
+  foreach c in array array['00000000-0000-0000-0000-00000000000a|aal2', '00000000-0000-0000-0000-00000000005f|aal1', '00000000-0000-0000-0000-0000000057a1|aal2'] loop
+    begin
+      p := service.doc_link(test.cl(split_part(c, '|', 1), split_part(c, '|', 2)), d1);
+      raise exception 'T58m a non-staff login gets a path: %', c;
+    exception when others then
+      if sqlerrm not like 'S-NOT-FOUND%' then raise exception 'T58m doc_link by % gave: %', c, sqlerrm; end if;
+    end;
+  end loop;
+  assert (select count(*) from audit_log l where l.action = 'doc-link') = n, 'T58m a refused doc_link left no audit row';
+  perform test.expect_error(format($q$select service.doc_link(%L::jsonb, %L)$q$, s, d2), 'S-NOT-FOUND');
+  perform test.expect_error(format($q$select service.doc_link(%L::jsonb, %L)$q$, s, d4), 'S-NOT-FOUND');
+  perform test.expect_error(format($q$select service.doc_link(%L::jsonb, %L)$q$, s, d3), 'S-NOT-FOUND');
+  perform test.expect_error(format($q$select service.doc_link(%L::jsonb, %L)$q$, s, '58585858-0000-0000-0000-0000000000ff'::uuid), 'S-NOT-FOUND');
+  assert (select count(*) from audit_log l where l.action = 'doc-link') = n, 'T58m a path of another workspace or run, a body document and an unknown id: no audit row';
+  p := service.doc_link(s, d1);
+  assert p = w::text || '/' || r::text || '/run/audit.pdf', 'T58m the good call returns the path';
+  assert (select count(*) = 1 and bool_and(l.workspace_id = w and l.actor = '00000000-0000-0000-0000-00000000005f' and l.target = d1::text and l.detail = jsonb_build_object('path', p, 'seconds', 300)) from audit_log l where l.action = 'doc-link' and l.target = d1::text), 'T58m one doc-link audit row: the document''s workspace, the staff login, the path, 300 seconds';
+  assert (select count(*) from audit_log l where l.action = 'doc-link') = n + 1, 'T58m only one row for one link';
+  perform service.run_end(r, 't58-m', 'done', null);
+  assert has_function_privilege('service_role', 'service.doc_link(jsonb,uuid)', 'execute') and has_function_privilege('omnikom_fn', 'service.doc_link(jsonb,uuid)', 'execute') and not has_function_privilege('authenticated', 'service.doc_link(jsonb,uuid)', 'execute') and not has_function_privilege('anon', 'service.doc_link(jsonb,uuid)', 'execute'), 'T58m doc_link is for service_role and omnikom_fn only';
+end $$;
+-- (2b) RUN-TAKER-2 2b: the tie order of the board's data word, the import's unique_violation, and the stale sweep run_take and run_import share
+create function test.t58_race() returns trigger language plpgsql as $f$ begin raise exception 'T58 raced duplicate' using errcode = '23505'; end $f$;
+do $$ declare w uuid := '58585858-0000-0000-0000-000000000000'; t0 timestamptz := '2026-12-03 10:00:00+00'; rold uuid := '00000000-0000-0000-0000-0000000058a1'; rnew uuid := 'ffffffff-0000-0000-0000-0000000058a2'; ts timestamptz := '2026-12-02 09:00:00+00'; a uuid; b uuid; c uuid; d uuid; n bigint; begin
+  -- the tie: two done rows of the same step with the same finish time; the run created last wins (the older run has the lower run_id, so the run_id fallback would pick it)
+  insert into audit_runs (id, workspace_id, kind, position, state, started_at, finished_at, created_at) values (rold, w, 'import', '{}'::jsonb, 'done', ts, ts, now() - interval '2 hours'), (rnew, w, 'import', '{}'::jsonb, 'done', ts, ts, now() - interval '1 hour');
+  insert into audit_run_steps (run_id, workspace_id, step, station, part, state, started_at, finished_at, fresh_until) values (rold, w, 'forums', 'gather', 'forums', 'done', ts, ts, now() - interval '1 day'), (rnew, w, 'forums', 'gather', 'forums', 'done', ts, ts, now() + interval '1 day');
+  assert private.part_data(w, 'forums', 'on') = 'held', 'T58t1 on a tie of finish times the run created last counts';
+  -- unique_violation: a second import that passed the active test and met the unique index (a trigger makes the insert raise 23505): refused with the contract text, no row
+  create trigger t58_race before insert on audit_runs for each row when (new.kind = 'import' and new.worker = 't58-race') execute function test.t58_race();
+  n := (select count(*) from audit_runs x where x.workspace_id = w);
+  perform test.expect_error(format($q$select service.run_import(%L, '{}'::jsonb, %L, 't58-race')$q$, w, t0 + interval '30 minutes'), 'I-ANSWER run: a run is already active');
+  assert (select count(*) = n from audit_runs x where x.workspace_id = w), 'T58t2 a raced import made no row';
+  drop trigger t58_race on audit_runs;
+  -- the sweep: a running import with no beat for 16 minutes does not block the next import and is failed with no heartbeat
+  a := service.run_import(w, '{}'::jsonb, t0 + interval '2 hours', 't58-s');
+  update audit_runs x set heartbeat_at = now() - interval '16 minutes' where x.id = a;
+  b := service.run_import(w, '{}'::jsonb, t0 + interval '3 hours', 't58-s');
+  assert (select x.state::text = 'failed' and x.error = 'no heartbeat' and x.finished_at is not null from audit_runs x where x.id = a), 'T58t3 a run with no beat for 16 minutes is failed when an import comes';
+  assert (select x.state::text = 'running' and x.worker = 't58-s' from audit_runs x where x.id = b), 'T58t3 the import after a stale run is accepted';
+  -- a run that beat 14 minutes ago still blocks
+  update audit_runs x set heartbeat_at = now() - interval '14 minutes' where x.id = b;
+  perform test.expect_error(format($q$select service.run_import(%L, '{}'::jsonb, %L, 't58-s')$q$, w, t0 + interval '4 hours'), 'I-ANSWER run: a run is already active');
+  assert (select x.state::text = 'running' and x.error is null from audit_runs x where x.id = b), 'T58t4 a run that beat 14 minutes ago is not failed';
+  -- a run waiting for Claude with no beat for 16 minutes is swept too
+  update audit_runs x set state = 'waiting_claude', heartbeat_at = now() - interval '16 minutes' where x.id = b;
+  c := service.run_import(w, '{}'::jsonb, t0 + interval '5 hours', 't58-s');
+  assert (select x.state::text = 'failed' and x.error = 'no heartbeat' from audit_runs x where x.id = b), 'T58t5 a waiting_claude run with no beat for 16 minutes is swept by an import';
+  assert service.run_end(c, 't58-s', 'done', null) = 'done', 'T58t6 run_end returns the state of the run';
+  -- run_end after run_wait: the run waits for a person (the worker is released); the taker's end changes nothing and answers waiting_person
+  d := service.run_import(w, '{}'::jsonb, t0 + interval '6 hours', 't58-w');
+  perform service.run_step(d, 't58-w', 'ask-owner', 'gather', null, 'running', null, now(), null, null);
+  perform service.run_wait(d, 't58-w', 'ask-owner', 'T58 need the owner');
+  assert service.run_end(d, 't58-w', 'done', null) = 'waiting_person', 'T58t7 run_end(done) after run_wait answers waiting_person, no error';
+  assert service.run_end(d, 't58-w', 'failed', 'x') = 'waiting_person', 'T58t7 run_end(failed) after run_wait answers waiting_person, no error';
+  assert (select x.state::text = 'waiting_person' and x.waiting_for = 'T58 need the owner' and x.worker is null and x.error is null and x.finished_at is null from audit_runs x where x.id = d), 'T58t7 the run keeps waiting: waiting_for kept, no error, not finished';
+  update audit_runs x set state = 'failed', error = 'T58 cleanup', waiting_for = null, finished_at = now() where x.id = d;
+  -- 6e: run_end over waiting_claude: a step waits for Claude, the run is not done; a failed end still fails it
+  d := service.run_import(w, '{}'::jsonb, t0 + interval '7 hours', 't58-e');
+  perform service.run_step(d, 't58-e', 'ask-claude', 'gather', null, 'waiting_claude', null, now(), null, null);
+  assert (select x.state::text = 'waiting_claude' from audit_runs x where x.id = d), 'T58t8 the run waits for Claude after run_step waiting_claude';
+  assert service.run_end(d, 't58-e', 'done', null) = 'waiting_claude', 'T58t8 run_end(done) over waiting_claude answers waiting_claude';
+  assert (select x.state::text = 'waiting_claude' and x.worker = 't58-e' and x.finished_at is null and x.error is null from audit_runs x where x.id = d), 'T58t8 the run is kept waiting_claude: worker kept, not finished';
+  assert service.run_end(d, 't58-e', 'failed', 'x') = 'failed', 'T58t8 run_end(failed) over waiting_claude still fails the run';
+end $$;
+drop function test.t58_race();
 -- (k) engine_part_steps: the 20 parts' steps as engine-parts.json lists them (run-local.mjs compares the table with the file itself); staff read only
 do $$ begin
   assert (select count(*) from engine_part_steps) = 55 and (select string_agg(part::text || ':' || step, ',' order by part::text || ':' || step collate "C") from engine_part_steps) = 'ads:ads-import,ads:capture-collect,ads:collect-ads,ai:ai-ask,ai:ai-count,ai:ai-import,ai:ai-lock,ai:ai-prompt,anchors:authority-anchors,authority:authority,authority:authority-classify,authority:authority-vet,bing:demand-bing,competitors:approve-competitors,competitors:competitors,competitors:rivals,competitors:rivals-check,demand:autocomplete-import,demand:capture-collect,demand:collect-demand,demand:demand-bing,demand:phrases,demand:phrases-check,demand:research,directories:capture-directories,directories:collect-reviews,forums:forums,index:capture-collect,index:collect-index,index:index-import,listing:capture-maps,listing:local,maps:capture-maps,maps:city-centres,maps:collect-maps,maps:local,maps:local-grid-import,maps:local-grid-plan,reviews:collect-reviews,reviews:reputation-import,search-console:search-console,serp:capture-collect,serp:collect-serp,serp:research,site-checks:checker,site-checks:snapshot,site-phrases:autocomplete-import,social:capture-collect,social:collect-social,social:social-import,speed:crux,speed:psi,trends:capture-collect,trends:collect-trends,trends:trends-import', 'T58k engine_part_steps holds the steps of engine-parts.json';

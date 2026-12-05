@@ -4,7 +4,8 @@
 -- that puts a run waiting for a person back in the queue. 'blocked' is a state of a step and of a run (a step or an output that could not be made, with its line: not failed, not skipped).
 --  run_take    the oldest queued run, set running with the worker, started_at and a heartbeat, in one statement with for update skip locked; null when none. Before it takes, a RUNNING run
 --              whose heartbeat is older than 15 minutes is failed with the error 'no heartbeat'; a run waiting for a person is never failed as stale and never taken.
---  run_beat    the heartbeat of a run the worker holds.   run_end   done | blocked | failed (a blocked or failed run carries its error).
+--  run_beat    the heartbeat of a run the worker holds.   run_end   done | blocked | failed (a blocked or failed run carries its error); RETURNS the run's state as text. Two calls change nothing
+--              and return the state: after run_wait (worker released) it returns 'waiting_person'; a 'done' over a run in 'waiting_claude' returns 'waiting_claude' ('failed' still fails it).
 --  run_step    the upsert of one step row (workspace from the run).   run_document   the upsert of one document (workspace from the run).
 --  run_wait    the step and the run wait for a person (the run's waiting_for is the need), the worker is released.
 --  run_resume  staff: refuse unless the run waits for a person; re-freeze the position from the current answers and parts (private.run_position, the function queue_run uses too);
@@ -95,7 +96,7 @@ create function service.run_take(p_worker text) returns jsonb language plpgsql s
 declare v_out jsonb;
 begin
   if p_worker is null or p_worker !~ '^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$' then raise exception 'I-ANSWER worker: Give a worker name of 1 to 80 letters, digits and . _ : @ -.'; end if;
-  update public.audit_runs r set state = 'failed', error = 'no heartbeat', finished_at = now() where r.state::text in ('running', 'waiting_claude') and coalesce(r.heartbeat_at, r.started_at, r.created_at) < now() - interval '15 minutes';
+  perform private.run_sweep();   -- run_take sweep
   update public.audit_runs r set state = 'running', worker = p_worker, started_at = coalesce(r.started_at, now()), heartbeat_at = now()
    where r.id = (select q.id from public.audit_runs q where q.state = 'queued' order by q.created_at, q.id limit 1 for update skip locked)
   returning jsonb_build_object('id', r.id, 'workspace_id', r.workspace_id, 'slug', (select w.slug from public.workspaces w where w.id = r.workspace_id), 'position', r.position) into v_out;
@@ -112,25 +113,31 @@ end $$;
 revoke all on function service.run_beat(uuid, text) from public, anon, authenticated, omnikom_fn;
 grant execute on function service.run_beat(uuid, text) to service_role;
 
-create function service.run_end(p_run uuid, p_worker text, p_state text, p_error text default null) returns void language plpgsql security definer set search_path = '' as $$
+create function service.run_end(p_run uuid, p_worker text, p_state text, p_error text default null) returns text language plpgsql security definer set search_path = '' as $$
 declare r public.audit_runs%rowtype; v_err text := nullif(btrim(p_error), '');
 begin
   if p_state is null or p_state not in ('done', 'blocked', 'failed') then raise exception 'I-ANSWER state: Use done, blocked or failed.'; end if;
   select * into r from public.audit_runs x where x.id = p_run for update;
+  if found and r.state::text = 'waiting_person' and r.worker is null then return 'waiting_person'; end if;   -- run_end after run_wait: the run waits for a person, nothing changes
   if not found or r.worker is distinct from p_worker then raise exception 'S-RUN-STATE: this run is not held by this worker'; end if;
-  if r.state::text = p_state then return; end if;   -- the same end again: nothing to do
+  if r.state::text = 'waiting_claude' and p_state = 'done' then return 'waiting_claude'; end if;   -- run_end over waiting_claude: a step waits for Claude, the run is not done
+  if r.state::text = p_state then return p_state; end if;   -- the same end again: nothing to do
   if r.state::text not in ('running', 'waiting_claude') then raise exception 'S-RUN-STATE: this run is not running'; end if;
   if p_state <> 'done' and v_err is null then raise exception 'I-ANSWER error: A blocked or failed run needs its error line.'; end if;   -- run_end error rule
   update public.audit_runs x set state = p_state::public.run_state, error = case when p_state = 'done' then null else v_err end, finished_at = now() where x.id = p_run;
+  return p_state;
 end $$;
 revoke all on function service.run_end(uuid, text, text, text) from public, anon, authenticated, omnikom_fn;
 grant execute on function service.run_end(uuid, text, text, text) to service_role;
 
-create function service.run_step(p_run uuid, p_worker text, p_step text, p_station text, p_part public.engine_part, p_state public.step_state, p_skip_reason text, p_started timestamptz, p_ended timestamptz, p_detail text, p_fresh_until timestamptz default null)
+create function service.run_step(p_run uuid, p_worker text, p_step text, p_station text, p_part public.engine_part, p_state public.step_state, p_skip_reason text, p_started timestamptz, p_ended timestamptz, p_detail text, p_fresh_until timestamptz default null, p_documents jsonb default '[]'::jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
-declare w uuid; v_prev text;
+declare w uuid; v_prev text; v_docs jsonb := coalesce(p_documents, '[]'::jsonb); e jsonb; v_bad boolean; v_name text; v_path text; v_body jsonb;
 begin
   w := private.run_mine(p_run, p_worker);   -- guard:run_step
+  if jsonb_typeof(v_docs) <> 'array' then raise exception 'I-ANSWER documents: Give the documents as a JSON array.'; end if;
+  if jsonb_array_length(v_docs) > 0 and p_state::text not in ('done', 'blocked') then raise exception 'I-ANSWER documents: Only a done or blocked step carries documents.'; end if;
+  if jsonb_array_length(v_docs) > 200 then raise exception 'I-ANSWER documents: Send at most 200 documents in one call.'; end if;
   select s.state::text into v_prev from public.audit_run_steps s where s.run_id = p_run and s.step = p_step;
   insert into public.audit_run_steps (run_id, workspace_id, step, station, part, state, skip_reason, started_at, finished_at, detail, fresh_until)
   values (p_run, w, p_step, p_station, p_part, p_state, p_skip_reason, p_started, p_ended, p_detail, p_fresh_until)
@@ -140,16 +147,38 @@ begin
   elsif v_prev = 'waiting_claude' then
     update public.audit_runs r set state = 'running' where r.id = p_run and r.state::text = 'waiting_claude';   -- run_step back to running
   end if;
+  if p_state::text in ('done', 'blocked') then   -- run_step documents: a done or blocked call replaces the step's whole set
+    delete from public.audit_documents x where x.run_id = p_run and x.step = p_step;   -- run_step replaces the set
+    if (select count(*) - count(distinct (k.value ->> 'kind', coalesce(k.value ->> 'name', ''))) from jsonb_array_elements(v_docs) k where jsonb_typeof(k.value) = 'object') > 0 then raise exception 'I-ANSWER document: A document is named twice in this step.'; end if;
+    for e in select k.value from jsonb_array_elements(v_docs) k loop
+      v_name := e ->> 'name'; v_path := e ->> 'storage_path'; v_body := case when jsonb_typeof(e -> 'body') = 'null' then null else e -> 'body' end;
+      v_bad := jsonb_typeof(e) is distinct from 'object';
+      if not v_bad then v_bad := exists (select 1 from jsonb_object_keys(e) q where q not in ('kind', 'name', 'body', 'storage_path', 'sha256')); end if;   -- a scalar has no keys
+      if v_bad
+         or jsonb_typeof(e -> 'kind') is distinct from 'string' or (e ->> 'kind') !~ '^[a-z][a-z0-9-]{1,39}$'
+         or (e ? 'name' and jsonb_typeof(e -> 'name') not in ('string', 'null')) or length(coalesce(v_name, '')) > 300 or coalesce(v_name, '') ~ '[\x01-\x1f\x7f]'
+         or (e ? 'storage_path' and jsonb_typeof(e -> 'storage_path') not in ('string', 'null'))
+         or (v_body is null and v_path is null)
+         or (v_path is not null and (v_path = '' or (e ->> 'sha256') is null))
+         or (e ? 'sha256' and jsonb_typeof(e -> 'sha256') not in ('string', 'null'))
+         or ((e ->> 'sha256') is not null and (e ->> 'sha256') !~ '^[0-9a-f]{64}$') then
+        raise exception 'I-ANSWER document: Each document needs a kind (a-z, 0-9, -; 2 to 40), a name of at most 300 characters, and a body or a storage_path with its sha256.';   -- run_step document rule
+      end if;
+      if exists (select 1 from public.audit_documents x where x.run_id = p_run and x.kind = e ->> 'kind' and x.name = coalesce(v_name, '')) then raise exception 'I-ANSWER document: This document belongs to another step of this run.'; end if;
+      insert into public.audit_documents (run_id, workspace_id, step, kind, name, body, storage_path, sha256) values (p_run, w, p_step, e ->> 'kind', coalesce(v_name, ''), v_body, v_path, e ->> 'sha256');
+    end loop;
+  end if;
 end $$;
-revoke all on function service.run_step(uuid, text, text, text, public.engine_part, public.step_state, text, timestamptz, timestamptz, text, timestamptz) from public, anon, authenticated, omnikom_fn;
-grant execute on function service.run_step(uuid, text, text, text, public.engine_part, public.step_state, text, timestamptz, timestamptz, text, timestamptz) to service_role;
+revoke all on function service.run_step(uuid, text, text, text, public.engine_part, public.step_state, text, timestamptz, timestamptz, text, timestamptz, jsonb) from public, anon, authenticated, omnikom_fn;
+grant execute on function service.run_step(uuid, text, text, text, public.engine_part, public.step_state, text, timestamptz, timestamptz, text, timestamptz, jsonb) to service_role;
 
 create function service.run_document(p_run uuid, p_worker text, p_kind text, p_name text, p_body jsonb, p_storage_path text, p_sha256 text) returns void language plpgsql security definer set search_path = '' as $$
 declare w uuid;
 begin
   w := private.run_mine(p_run, p_worker);   -- guard:run_document
-  insert into public.audit_documents (run_id, workspace_id, kind, name, body, storage_path, sha256)
-  values (p_run, w, p_kind, coalesce(p_name, ''), p_body, p_storage_path, p_sha256)
+  if exists (select 1 from public.audit_documents d where d.run_id = p_run and d.kind = p_kind and d.name = coalesce(p_name, '') and d.step is not null) then raise exception 'I-ANSWER document: This document belongs to a step; send it with that step.'; end if;   -- run_document run-level only
+  insert into public.audit_documents (run_id, workspace_id, step, kind, name, body, storage_path, sha256)
+  values (p_run, w, null, p_kind, coalesce(p_name, ''), p_body, p_storage_path, p_sha256)
   on conflict (run_id, kind, name) do update set body = excluded.body, storage_path = excluded.storage_path, sha256 = excluded.sha256;
 end $$;
 revoke all on function service.run_document(uuid, text, text, text, jsonb, text, text) from public, anon, authenticated, omnikom_fn;
@@ -194,13 +223,22 @@ create function private.part_data(p_workspace uuid, p_part public.engine_part, p
     from public.engine_part_steps ps
     left join lateral (
       select s.state::text as state, s.fresh_until
-      from public.audit_run_steps s
+      from public.audit_run_steps s join public.audit_runs r on r.id = s.run_id
       where s.workspace_id = p_workspace and s.step = ps.step and s.state::text in ('done', 'blocked')
-      order by coalesce(s.finished_at, s.started_at) desc nulls last, s.run_id
+      order by coalesce(s.finished_at, s.started_at) desc nulls last, r.created_at desc, s.run_id
       limit 1) l on true
     where ps.part = p_part) end
 $$;
 revoke all on function private.part_data(uuid, public.engine_part, public.part_mode) from public, anon, authenticated, service_role, omnikom_fn;
+-- 58b-2b: on a tie of finish times the run created last counts (part_data's order: finish time, then audit_runs.created_at, then run_id).
+-- The one stale-run rule (run_take and run_import call it): a run that is running or waiting for Claude and has had no beat for 15 minutes is failed with 'no heartbeat'.
+-- A run waiting for a person is never swept; a dead run never blocks the next take or import.
+create function private.run_sweep() returns void language plpgsql security definer set search_path = '' as $$
+begin
+  update public.audit_runs r set state = 'failed', error = 'no heartbeat', finished_at = now()
+   where r.state::text in ('running', 'waiting_claude') and coalesce(r.heartbeat_at, r.started_at, r.created_at) < now() - interval '15 minutes';   -- the sweep window
+end $$;
+revoke all on function private.run_sweep() from public, anon, authenticated, service_role, omnikom_fn;
 
 -- the board (migration 56 again, same signature and grants): every part now carries data (private.part_data)
 -- the board: every client (or one), newest first, with its site, parts, answer counts and newest run; a client with nothing is shown
@@ -235,6 +273,7 @@ begin
   if not exists (select 1 from public.workspaces w where w.id = p_workspace) then raise exception 'S-NOT-FOUND: not found'; end if;   -- run_import workspace rule
   perform pg_advisory_xact_lock(hashtext(p_workspace::text), hashtext(p_started::text));   -- run_import lock
   if not coalesce(p_again, false) and exists (select 1 from public.audit_runs r where r.workspace_id = p_workspace and r.kind = 'import' and r.started_at = p_started) then raise exception 'S-ALREADY: this run was imported'; end if;   -- run_import guard
+  perform private.run_sweep();   -- run_import sweep
   if private.run_active(p_workspace) then raise exception 'I-ANSWER run: a run is already active'; end if;
   begin
     insert into public.audit_runs (workspace_id, kind, position, state, worker, started_at, heartbeat_at) values (p_workspace, 'import', p_position, 'running', p_worker, p_started, now()) returning id into v_id;
@@ -244,3 +283,25 @@ begin
 end $$;
 revoke all on function service.run_import(uuid, jsonb, timestamptz, text, boolean) from public, anon, authenticated, omnikom_fn;
 grant execute on function service.run_import(uuid, jsonb, timestamptz, text, boolean) to service_role;
+
+-- 58b-2a: the documents of a step, the private 'audit' bucket, service.doc_link (contract RUN-TAKER-2, sections 1-5 and 7)
+-- audit_documents.step: the step that made the document (null = a run-level document: the audit PDF, the page plan, a log); a step's documents go with the step row
+alter table public.audit_documents add column step text;
+alter table public.audit_documents add constraint audit_documents_step_fk foreign key (run_id, step) references public.audit_run_steps (run_id, step) on delete cascade not valid;
+alter table public.audit_documents validate constraint audit_documents_step_fk;
+create index audit_documents_run_step on public.audit_documents (run_id, step);   -- T48 b wants an index leading with the FK's columns; waived L1 (small table, written only by the taker)
+-- the bucket for the run's files: private, 50 MiB a file, NO policy for anon or authenticated (staff read through service.doc_link, signed by the function that holds the service key)
+insert into storage.buckets (id, name, public, file_size_limit) values ('audit', 'audit', false, 52428800) on conflict (id) do nothing;
+create function service.doc_link(p_claims jsonb, p_document uuid) returns text language plpgsql security definer set search_path = '' as $$
+declare me uuid; d record; v_prefix text;
+begin
+  me := private.staff_guard(p_claims);   -- guard:doc_link
+  select x.id, x.workspace_id, x.run_id, x.storage_path into d from public.audit_documents x where x.id = p_document;
+  if not found or d.storage_path is null then raise exception 'S-NOT-FOUND: not found'; end if;
+  v_prefix := d.workspace_id::text || '/' || d.run_id::text || '/';
+  if left(d.storage_path, length(v_prefix)) is distinct from v_prefix then raise exception 'S-NOT-FOUND: not found'; end if;   -- doc_link path rule
+  insert into public.audit_log (workspace_id, actor, action, target, detail) values (d.workspace_id, me, 'doc-link', d.id::text, jsonb_build_object('path', d.storage_path, 'seconds', 300));   -- doc_link record
+  return d.storage_path;
+end $$;
+revoke all on function service.doc_link(jsonb, uuid) from public, anon, authenticated;
+grant execute on function service.doc_link(jsonb, uuid) to service_role, omnikom_fn;
