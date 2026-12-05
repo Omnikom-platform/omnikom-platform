@@ -109,6 +109,7 @@ jobs:
               node tools/icm/test/mutate.mjs
               node factory/worker/test/run.mjs
               node factory/worker/test/mutate.mjs
+              node factory/worker/test/e2e-form.mjs
               node tools/test/test-secret-receiver.mjs
               node tools/test/mutate-secret-receiver.mjs
               node tools/site-backup/test-urls.mjs
