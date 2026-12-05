@@ -1,6 +1,6 @@
 // run-import.mjs (job 10): bring an old run folder into the tables. Reads <pewp>/seo-run.json and position.json in place; writes nothing into the folder.
 // Calls: run_import, then per known entry ONE run_step (state, fresh_until, documents), run_document for the run-level files, run_end. The sink is injected
-// ({ call(fn, args) -> value, upload(relPath, bytes) -> { storage_path, sha256 } }; the real one is 5a-2's run-sink.mjs). Output: step ids, states and counts only.
+// ({ call(fn, args) -> the function's value (throws on failure), upload(name, bytes) -> { storage_path, sha256 }, setRun(id) }; the real one is tools/omnikom-cli/lib/run-sink.mjs makeRunSink, built here with no run id). Output: step ids, states and counts only.
 // usage: node run-import.mjs <pewp> --workspace <id> [--dry] [--again]
 import fs from "node:fs";
 import os from "node:os";
@@ -11,7 +11,11 @@ import { LIMITS, toRows } from "./lib-run-writer.mjs";
 const BEAT_AFTER_MS = 60000;   // an upload that ends this long after the last beat is followed by one (run_take fails a run with no beat for 15 minutes)
 const codeOf = (e) => (String(e && e.message).match(/^[A-Z]-[A-Z-]+/) || ["the call failed"])[0];
 
-export async function runImport({ argv, sink, pipeline, clock = { now: () => Date.now() }, env = {}, host = os.hostname(), out = console.log, err = console.error }) {
+// the real sink (job 5a-2): staging only; the import builds it with no run id and binds run_import's id with setRun (job 10b)
+export const REAL_SINK = "../../../tools/omnikom-cli/lib/run-sink.mjs";
+const realMakeSink = async () => (await import(new URL(REAL_SINK, import.meta.url).href)).makeRunSink;
+
+export async function runImport({ argv, sink = null, makeSink = null, pipeline, clock = { now: () => Date.now() }, env = {}, host = os.hostname(), out = console.log, err = console.error }) {
   const flags = new Set(argv.filter((a) => a.startsWith("--") && a !== "--workspace")), wsAt = argv.indexOf("--workspace");
   const ws = wsAt >= 0 ? argv[wsAt + 1] : null, pewp = argv.find((a, i) => !a.startsWith("--") && i !== wsAt + 1);
   const dry = flags.has("--dry"), again = flags.has("--again");
@@ -29,7 +33,7 @@ export async function runImport({ argv, sink, pipeline, clock = { now: () => Dat
   async function docOf(run, name, abs) {
     const bytes = fs.readFileSync(abs);
     if (bytes.length <= LIMITS.body) { try { return { kind: "evidence", name, body: JSON.parse(bytes.toString("utf8")) }; } catch { /* not JSON: upload */ } }
-    const up = await sink.upload(ws + "/" + run + "/" + name, bytes);
+    const up = await sink.upload(name, bytes);   // the name only: the sink adds <workspace>/<run>/ once
     uploaded++;
     if (clock.now() - lastBeat >= BEAT_AFTER_MS) await beat(run);
     return { kind: "evidence", name, storage_path: up.storage_path, sha256: up.sha256 };
@@ -66,7 +70,11 @@ export async function runImport({ argv, sink, pipeline, clock = { now: () => Dat
     return 0;
   }
 
-  try { runId = await sink.call("run_import", { p_workspace: ws, p_position: position, p_started: log.runStartedAt, p_worker: worker, p_again: again }); }
+  if (!sink) {
+    try { sink = (makeSink || await realMakeSink())({ env, workspaceId: ws, worker }); }
+    catch (e) { say("import refused: no sink (" + String((e && e.message) || e).slice(0, 200) + ")", err); return 2; }
+  }
+  try { runId = await sink.call("run_import", { p_workspace: ws, p_position: position, p_started: log.runStartedAt, p_worker: worker, p_again: again }); if (typeof sink.setRun === "function") sink.setRun(runId); }
   catch (e) { say("import refused: " + codeOf(e), err); return 1; }
   lastBeat = clock.now();
   say("import: run " + runId);
@@ -94,17 +102,16 @@ export async function runImport({ argv, sink, pipeline, clock = { now: () => Dat
   const n = (s) => sent.filter((x) => x === s).length, open = n("blocked") + n("pending") + n("waiting_claude");
   const state = failedAt || n("failed") ? "failed" : open ? "blocked" : "done";
   const why = failedAt ? "import stopped at " + failedAt + "; " + sent.length + " of " + plan.length + " steps sent" : n("failed") ? n("failed") + " steps failed in the imported run" : open ? open + " steps open in the imported run" : null;
-  let ended = null;
+  let ended = null, endFailed = false;
   try { ended = await sink.call("run_end", { p_run: runId, p_worker: worker, p_state: state, p_error: why }); }
-  catch (e) { say("run " + runId + " is still open: run_take fails it after 15 minutes without a beat", err); }
+  catch (e) { endFailed = true; say("run " + runId + " is still open: run_take fails it after 15 minutes without a beat", err); }
   if (failedAt && uploaded) say("left in storage: " + uploaded + " files under " + ws + "/" + runId);
   say("import: run " + runId + " ended " + (typeof ended === "string" ? ended : state) + "; " + sent.length + " steps sent, not imported " + unknown.length);
-  return failedAt || ended === null ? 1 : 0;
+  return failedAt || endFailed ? 1 : 0;
 }
 
 if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(); } })()) {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  let mod; try { mod = await import("./run-sink.mjs"); } catch { console.error("run-sink.mjs is not in this tree yet (job 5a-2): nothing was sent"); process.exit(2); }
   const pipeline = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8"));
-  process.exitCode = await runImport({ argv: process.argv.slice(2), sink: mod.createSink({ env: process.env }), pipeline, env: process.env });
+  process.exitCode = await runImport({ argv: process.argv.slice(2), pipeline, env: process.env });
 }

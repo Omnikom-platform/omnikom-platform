@@ -8,12 +8,12 @@ export async function runSinkTests({ check, lib }) {
   const RUN = '33333333-3333-4333-8333-333333333333', WS = '44444444-4444-4444-8444-444444444444';
   const KEY = 'sk-' + randomBytes(12).toString('hex'), PW = 'pw' + randomBytes(8).toString('hex');
   const env = { STAGING_DB_URL: `postgres://u:${PW}@db.staging.test:5432/postgres`, STAGING_SUPABASE_REF: 'abcdref', STAGING_SUPABASE_SECRET_KEY: KEY };
-  const world = ({ failSql = false, failFetch = false } = {}) => {
+  const world = ({ failSql = false, failFetch = false, value = WS } = {}) => {
     const sql = [], fetches = [];
     const spawn = (cmd, args, o) => {
       const input = String((o && o.input) || ''); sql.push(input);
       if (failSql) return { status: 1, stdout: '', stderr: `psql: error: connection to server failed ${PW} ${KEY}`, error: undefined };
-      return { status: 0, stdout: JSON.stringify([{ v: WS }]) + '\n', stderr: '' };
+      return { status: 0, stdout: JSON.stringify([{ v: value }]) + '\n', stderr: '' };
     };
     const fetch = async (url, init) => { fetches.push({ url, init }); return failFetch ? { ok: false, status: 500, text: async () => `boom ${KEY}` } : { ok: true, status: 200, text: async () => '{}' }; };
     return { sql, fetches, spawn, fetch };
@@ -25,7 +25,7 @@ export async function runSinkTests({ check, lib }) {
   // call: one select service.<fn>(named arguments); p_documents goes as jsonb
   { const w = world(), s = mk(w), r = await s.call('run_step', { p_run: RUN, p_worker: 'w1', p_step: 'serp', p_state: 'done', p_documents: docs });
     const q = w.sql.join('\n');
-    said('call runs select service.run_step with the run as uuid and p_documents as jsonb', r.ok === true && /select service\.run_step\(/.test(q) && q.includes(`p_run => '${RUN}'::uuid`) && q.includes("p_state => 'done'") && q.includes(`p_documents => '${JSON.stringify(docs)}'::jsonb`), q.slice(0, 300)); }
+    said('call runs select service.run_step with the run as uuid and p_documents as jsonb', r === WS && /select service\.run_step\(/.test(q) && q.includes(`p_run => '${RUN}'::uuid`) && q.includes("p_state => 'done'") && q.includes(`p_documents => '${JSON.stringify(docs)}'::jsonb`), q.slice(0, 300)); }
   { const w = world(), s = mk(w); await s.call('run_step', { p_run: RUN, p_step: 'a', p_documents: [] });
     said('an empty p_documents is still sent as []', w.sql.join('').includes("p_documents => '[]'::jsonb"), w.sql.join('').slice(0, 200)); }
   // upload: private bucket 'audit', path <workspace>/<run>/<step>/<path>, sha256 of the BYTES
@@ -54,5 +54,20 @@ export async function runSinkTests({ check, lib }) {
     said('a refusal of the database is in the error message', c.ok === false && /could not connect to the database/.test(c.message), c.message); }
   { const w = world({ failFetch: true }), s = mk(w, { workspaceId: WS }), u = await thrown(() => s.upload('a/b', Buffer.from('z')));
     said('an upload the storage refuses throws with the HTTP status', u.ok === false && /HTTP 500/.test(u.message), u.message); }
-  { const w = world(), s = mk(w), r = await s.call('run_step', { p_run: RUN }); said('a good call answers and does not throw', r && r.ok === true, JSON.stringify(r)); }
+  { const w = world(), s = mk(w), r = await s.call('run_step', { p_run: RUN }); said('a good call answers the function value and does not throw', r === WS, JSON.stringify(r)); }
+  // job 10b: call RETURNS the value (scalar form of makeSql): the id of run_import, the state of run_end, null for a void function
+  { const w = world({ value: RUN }), s = mk(w, { runId: undefined }), id = await s.call('run_import', { p_workspace: WS, p_position: {}, p_started: '2026-12-01T00:00:00.000Z', p_worker: 'import:t', p_again: false });
+    said('call answers the value the function returned (run_import: the run id)', id === RUN && /select service\.run_import\(/.test(w.sql.join('')), JSON.stringify([id, w.sql.join('').slice(0, 120)])); }
+  { const w = world({ value: null }), s = mk(w), r = await s.call('run_beat', { p_run: RUN, p_worker: 'w1' }); said('a void function answers null', r === null, JSON.stringify(r)); }
+  { const w = world({ value: 'done' }), s = mk(w), r = await s.call('run_end', { p_run: RUN, p_worker: 'w1', p_state: 'done' }); said('run_end answers its state text', r === 'done', JSON.stringify(r)); }
+  // job 10b: built with no run id (the import): upload and every call but run_import throw until setRun binds the id; a second different id is refused
+  { const w = world({ value: RUN }), s = mk(w, { runId: undefined, workspaceId: WS });
+    const u = await thrown(() => s.upload('a/b', Buffer.from('z'))), c = await thrown(() => s.call('run_step', { p_run: RUN })), n0 = w.fetches.length + w.sql.length;
+    said('unbound: an upload and a call other than run_import throw and send nothing', u.ok === false && c.ok === false && /run_import|setRun|run id/.test(u.message + c.message) && n0 === 0, JSON.stringify([u, c, n0]));
+    const id = await s.call('run_import', { p_workspace: WS, p_position: {}, p_started: 'x', p_worker: 'import:t' });
+    s.setRun(id);
+    const r = await s.upload('s1/a.json', Buffer.from('{}'));
+    said('after setRun the upload lands at <workspace>/<run>/<name> once', r.storage_path === WS + '/' + RUN + '/s1/a.json' && w.fetches[0].url.endsWith('/audit/' + WS + '/' + RUN + '/s1/a.json') && w.fetches[0].url.split(RUN).length === 2 && w.fetches[0].url.split(WS).length === 2, JSON.stringify([r, w.fetches[0] && w.fetches[0].url]));
+    const again = await thrown(async () => s.setRun('55555555-5555-4555-8555-555555555555')), same = await thrown(async () => s.setRun(RUN)), bad = await thrown(async () => mk(w, { runId: undefined }).setRun('nope'));
+    said('setRun refuses a second different id and a non-uuid; the same id again is harmless', again.ok === false && same.ok === true && bad.ok === false, JSON.stringify([again, same, bad])); }
 }

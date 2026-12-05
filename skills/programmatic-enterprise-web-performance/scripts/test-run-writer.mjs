@@ -9,6 +9,26 @@ import { main } from "./lib-test-kit.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const KEYVAL = "sbp_FAKEKEYVALUE0123456789";
+// job 10b: the real parameter names of the service functions, read BY TEXT from migration 58 (stands in for a database until job 7); a function not found in the file is a FAIL
+export const MIGRATIONS = path.resolve(HERE, "../../../supabase/migrations");   // migration 58 and every later file (58b-2 adds p_documents to run_step); the last definition of a function wins
+// KNOWN GAP (found by job 10b, 2026-12-05): service.run_step of migration 58 has 11 parameters and no p_documents, yet the writer and the importer send it. 58b-2 closes it; when it does, this case FAILS until the entry below is deleted.
+export const KNOWN_GAP = { run_step: ["p_documents"] };
+export const SEAM_FNS = ["run_step", "run_document", "run_wait", "run_beat", "run_end", "run_import"];
+export function paramsOf(fn) {
+  const sql = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort().map((f) => fs.readFileSync(path.join(MIGRATIONS, f), "utf8")).join("\n");
+  const all = [...sql.matchAll(new RegExp("create (?:or replace )?function service\\." + fn + "\\(([\\s\\S]*?)\\)\\s*returns", "g"))], m = all[all.length - 1];
+  return m ? m[1].split(",").map((x) => x.trim().split(/\s+/)[0]) : null;
+}
+export function nameProblems(sqls) {   // every p_ name a sent statement carries must be a parameter of its function; every seam function must be in the file
+  const bad = SEAM_FNS.filter((f) => !paramsOf(f)).map((f) => "function " + f + " not found in the migration");
+  for (const q of sqls) {
+    const m = q.match(/select service\.([a-z_]+)\(/); if (!m) continue;
+    const have = paramsOf(m[1]); if (!have) { bad.push("function " + m[1] + " not found in the migration"); continue; }
+    for (const n of new Set(q.match(/\bp_[a-z0-9_]+(?= =>)/g) || [])) if (!have.includes(n) && !(KNOWN_GAP[m[1]] || []).includes(n)) bad.push(m[1] + " has no parameter " + n);
+  }
+  for (const [f, names] of Object.entries(KNOWN_GAP)) for (const n of names) if ((paramsOf(f) || []).includes(n)) bad.push(f + " now has " + n + ": delete it from KNOWN_GAP");
+  return bad;
+}
 export const WS_KNOWN = "11111111-2222-4333-8444-555555555555";   // the one workspace the fake knows
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 
@@ -66,6 +86,7 @@ export function fakeSink(workers = { "run-1": "w1" }, opt = {}) {   // opt (job 
     s.ok.push({ fn, step: a.p_step, args: JSON.parse(JSON.stringify(a)) });
     if (fn === "run_beat" || fn === "run_end") s.beats.push(opt.clock ? opt.clock.t : 0);
     if (fn === "run_end") { run.state = a.p_state; return a.p_state; }   // 6c: run_end answers the state
+    return null;   // job 10b: the real sink answers the function's value, null for a void one
   };
   s.upload = async (rel, bytes) => { tick(opt.upCost); s.uploads.push({ rel, n: bytes.length }); return { storage_path: "ws/run-1/" + rel, sha256: sha(bytes) }; };
   return s;
@@ -298,10 +319,30 @@ async function scenarios(dir) {
     const fin = await nd.w.finish();
     ck("writer m9 (d): nothing due gives the line with 0 to run, every ON step held, and the run ends with exit 0", line === "would run: 0 steps; held: 2" && fin.exit === 0 && nd.sink.ok.filter((c) => c.args.p_skip_reason === "held").length === 2 && nd.sink.ok.every((c) => c.args.p_state === "skipped"), JSON.stringify([line, fin, stateOf(nd.sink)]));
   });
+  // job 10b: the WRITER through the REAL makeRunSink (spawn and fetch injected): the SQL, the storage URL once, and every p_ name is a parameter in migration 58
+  await safe("writer n: crash", async () => {
+    const { makeRunSink } = await import(pathToFileURL(path.resolve(HERE, "../../../tools/omnikom-cli/lib/run-sink.mjs")).href);
+    const RUN = "33333333-3333-4333-8333-333333333333", sqls = [], urls = [];
+    const spawn = (c, a, o) => { sqls.push(String((o && o.input) || "")); return { status: 0, stdout: '[{"v":null}]\n', stderr: "" }; };
+    const fetchF = async (url) => { urls.push(url); return { ok: true, status: 200, text: async () => "{}" }; };
+    const env = { STAGING_DB_URL: "postgres://u:pw@db.staging.test:5432/postgres", STAGING_SUPABASE_REF: "abcdref", STAGING_SUPABASE_SECRET_KEY: KEYVAL };
+    const sink = makeRunSink({ env, spawn, fetch: fetchF, runId: RUN, workspaceId: WS_KNOWN, worker: "w1" });
+    const { p, w } = mk("n", { sink, run: RUN });
+    const small = put(p, "j/small.json", '{"a":1}'), large = put(p, "j/large.json", jsonOfSize(250000));
+    await w.settle(step("n1"), E("RUN", { evidence: [small, large] }));
+    await w.settle(step("n2"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the menu page", inputs: [], outputs: [], evidence: [] } }));
+    put(p, "seo-run.json", '{"steps":[]}'); await w.runDocuments(["seo-run.json"]);
+    const fin = await w.finish(), q0 = sqls[0] || "", want = WS_KNOWN + "/" + RUN + "/n1/j/large.json";
+    ck("writer n: a done step with a small and a large document gives select service.run_step(p_run => <run>, ...) and ONE storage URL with <ws>/<run>/<name> once", q0.includes("select service.run_step(p_run => '" + RUN + "'::uuid") && urls.length === 1 && urls[0] === "https://abcdref.supabase.co/storage/v1/object/audit/" + want && urls[0].split(WS_KNOWN).length === 2 && urls[0].split(RUN).length === 2 && q0.split(want).length === 2 && fin.exit === 0, JSON.stringify([q0.slice(0, 200), urls, fin]));
+    ck("writer n: the run_wait and the run-level run_document went through the same sink", sqls.some((q) => /select service\.run_wait\(/.test(q)) && sqls.some((q) => /select service\.run_document\(/.test(q)), JSON.stringify(sqls.map((q) => q.slice(0, 40))));
+    const bad = nameProblems(sqls);
+    ck("writer n: every p_ name the writer sends is a parameter of its function in migration 58, and a function missing from the file fails", bad.length === 0, JSON.stringify(bad));
+  });
   return results;
 }
 
 const MUTANTS = [
+  { name: "writer: an argument the function does not have", patches: [{ file: "lib-run-writer.mjs", from: "p_detail: detail, p_fresh_until", to: "p_detail: detail, p_note: null, p_fresh_until" }], expect: [/^writer n: every p_ name/] },
   { name: "writer: settle without the call", patches: [{ file: "lib-run-writer.mjs", from: "enqueueCall(\"run_step\", step.id, row.state,", to: "void (\"run_step\", step.id, row.state," }], expect: [/^writer a: one call/] },
   { name: "writer: WAITING mapped to failed", patches: [{ file: "lib-run-writer.mjs", from: "const person = who.length === 0 || who.some((w) => /person|owner/i.test(w));", to: "const person = false; if (!person) { row.state = \"failed\"; row.detail = \"waiting\"; return row; }" }], expect: [/^writer b: person steps/] },
   { name: "writer: playbook step not waiting_claude", patches: [{ file: "lib-run-writer.mjs", from: "row.state = \"waiting_claude\"; row.detail = brief || null;", to: "row.state = \"failed\"; row.detail = brief || \"x\";" }], expect: [/^writer c/] },

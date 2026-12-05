@@ -1125,9 +1125,13 @@ const MUTANTS = [
   ["[take] seo take: the error line is not cut at 300", "commands/take.mjs", "slice(0, 300);", "slice(0, 3000);", 'unit'],
   // ---- run sink (job 5a-2): the real sink of the run writer and the run id in the taken run's child
   ["sink: run_step without p_documents", "lib/run-sink.mjs", "const list = Object.entries(args).map(", "const list = Object.entries(args).filter(([k]) => k !== 'p_documents').map(", 'unit'],
-  ["sink: upload path without the workspace", "lib/run-sink.mjs", "const path = `${w}/${runId}/${rel}`;", "const path = `${runId}/${rel}`;", 'unit'],
+  ["sink: upload path without the workspace", "lib/run-sink.mjs", "const path = `${w}/${run}/${rel}`;", "const path = `${run}/${rel}`;", 'unit'],
   ["sink: sha256 of the text, not the bytes", "lib/run-sink.mjs", ".update(body).digest('hex')", ".update(body.toString('utf8')).digest('hex')", 'unit'],
   ["take: the child does not get the run id", "commands/take.mjs", "OMNIKOM_RUN_ID: run.id, ", "", 'unit'],
+  ["sink: a call's value dropped", "lib/run-sink.mjs", "return r.value === undefined || r.value === '' ? null : r.value;", "return null;", 'unit'],
+  ["sink: a call before setRun is sent", "lib/run-sink.mjs", "if (fn !== 'run_import') needRun(`the call ${fn}`);", "", 'unit'],
+  ["sink: setRun takes a second id", "lib/run-sink.mjs", "if (run && run !== id) throw", "if (false) throw", 'unit'],
+  ["seo run: the would-run line counts a kept step as run", "lib/seo-run.mjs", "isHeld: s => !!(s.waiting ? doneBefore(s) : (doneBefore(s) || adoptable(s)))", "isHeld: s => !!(s.waiting ? doneBefore(s) : adoptable(s))", 'unit'],
   ["sink: a refusal answered, not thrown", "lib/run-sink.mjs", "if (!r.ok) throw new Error(safe(r.message));", "if (!r.ok) return { ok: false, message: safe(r.message) };", 'unit'],
   ["seo run: the writer built without OMNIKOM_RUN_ID", "commands/seo.mjs", "if (!id) return undefined;", "if (false) return undefined;", 'unit'],
 ];

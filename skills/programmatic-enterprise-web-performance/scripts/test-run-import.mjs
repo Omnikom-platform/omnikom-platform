@@ -6,7 +6,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { main } from "./lib-test-kit.mjs";
-import { fakeSink as writerFake, WS_KNOWN } from "./test-run-writer.mjs";
+import { fakeSink as writerFake, WS_KNOWN, nameProblems, SEAM_FNS } from "./test-run-writer.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WS = WS_KNOWN;
@@ -96,8 +96,8 @@ async function scenarios(dir) {
   });
 
   await safe("import g: crash", async () => {
-    const r = await go(folder("g")), d = ((steps(r.sink)[2] || { args: {} }).args.p_documents || [])[0] || {}, want = WS + "/run-1/s3/cap/c.json";
-    ck("import g: a 250000-byte JSON file is uploaded once at the rule path and sent as storage_path + sha256 with no body", r.sink.uploads.length === 1 && r.sink.uploads[0].rel === want && d.storage_path === "ws/run-1/" + want && d.sha256 === sha(Buffer.from(jsonOfSize(250000))) && d.body === undefined, JSON.stringify([r.sink.uploads, d]));
+    const r = await go(folder("g")), d = ((steps(r.sink)[2] || { args: {} }).args.p_documents || [])[0] || {};
+    ck("import g: a 250000-byte JSON file is uploaded once by its name only (the sink adds the workspace and run) and sent as storage_path + sha256 with no body", r.sink.uploads.length === 1 && r.sink.uploads[0].rel === "s3/cap/c.json" && d.storage_path === "ws/run-1/" + "s3/cap/c.json" && d.sha256 === sha(Buffer.from(jsonOfSize(250000))) && d.body === undefined, JSON.stringify([r.sink.uploads, d]));
   });
 
   await safe("import h: crash", async () => {
@@ -130,6 +130,25 @@ async function scenarios(dir) {
     ck("import k: the shared fake refuses a call on an ended run, or an unknown run, with the thrown run_mine text", e1 === "S-RUN-STATE: this run is not running under this worker" && e2 === e1, JSON.stringify([e1, e2]));
   });
 
+  // job 10b: run-import.mjs through the REAL makeRunSink (spawn and fetch injected; no network, no database)
+  await safe("import m: crash", async () => {
+    const { makeRunSink } = await import(pathToFileURL(path.resolve(HERE, "../../../tools/omnikom-cli/lib/run-sink.mjs")).href);
+    const RUN = "33333333-3333-4333-8333-333333333333", sqls = [], urls = [], built = [];
+    const spawn = (c, a, o) => { const q = String((o && o.input) || ""); sqls.push(q); return { status: 0, stdout: JSON.stringify([{ v: /select service\.run_import\(/.test(q) ? RUN : null }]) + "\n", stderr: "" }; };
+    const fetchF = async (url) => { urls.push(url); return { ok: true, status: 200, text: async () => "{}" }; };
+    const env = { STAGING_DB_URL: "postgres://u:pw@db.staging.test:5432/postgres", STAGING_SUPABASE_REF: "abcdref", STAGING_SUPABASE_SECRET_KEY: KEYVAL };
+    const out = [], clock = { t: Date.parse(START) };
+    const code = await I.runImport({ argv: [folder("m"), "--workspace", WS], makeSink: (o) => { built.push(o); return makeRunSink({ ...o, spawn, fetch: fetchF }); }, pipeline, clock: { now: () => clock.t }, env, host: "testhost", out: (l) => out.push(l), err: (l) => out.push(l) });
+    const want = WS + "/" + RUN + "/s3/cap/c.json";
+    ck("import m: through the real sink the SQL has run_import first and every later call carries the returned run id", /select service\.run_import\(/.test(sqls[0] || "") && sqls.length > 8 && sqls.slice(1).every((q) => q.includes("p_run => '" + RUN + "'::uuid")) && code === 0 && out.join("\n").includes("import: run " + RUN), JSON.stringify([code, sqls.length, sqls.slice(0, 2).map((q) => q.slice(0, 90)), out.slice(0, 4)]));
+    ck("import m: the storage URL holds <ws>/<run>/<name> exactly once", urls.length === 1 && urls[0] === "https://abcdref.supabase.co/storage/v1/object/audit/" + want && urls[0].split(WS).length === 2 && urls[0].split(RUN).length === 2, JSON.stringify(urls));
+    ck("import m: the sink is built with the environment, the workspace and the worker, and no run id", built.length === 1 && built[0].workspaceId === WS && built[0].worker === "import:testhost" && built[0].env === env && built[0].runId === undefined, JSON.stringify(Object.keys(built[0] || {})));
+    ck("import m: every p_ name sent is a parameter of its function in migration 58, and all six functions are in the file", nameProblems(sqls).length === 0 && SEAM_FNS.every((f) => sqls.some((q) => q.includes("service." + f + "(")) || f === "run_wait" ), JSON.stringify(nameProblems(sqls)));
+    ck("import m: the default entry names a file that is in the tree (the real sink)", typeof I.REAL_SINK === "string" && fs.existsSync(path.resolve(HERE, I.REAL_SINK)) && /run-sink\.mjs$/.test(I.REAL_SINK), String(I.REAL_SINK));
+    const open = await I.runImport({ argv: [folder("m2"), "--workspace", WS], makeSink: (o) => { const s = makeRunSink({ ...o, spawn: (c, a, x) => ({ status: 0, stdout: '[{"v":null}]\n', stderr: "" }), fetch: fetchF }); return s; }, pipeline, clock: { now: () => clock.t }, env, host: "testhost", out: () => {}, err: () => {} });
+    ck("import m: a run_import that answers no id is refused, never a run of null", open === 1, String(open));
+  });
+
   await safe("import j: crash", async () => {
     const all = lines.join("\n");
     ck("import j: the key value and the business name, domain and address are in no output line", lines.length > 20 && !all.includes(KEYVAL) && !/fernbrook|quillon/i.test(all), all.slice(0, 300));
@@ -138,6 +157,9 @@ async function scenarios(dir) {
 }
 
 const MUTANTS = [
+  { name: "import: the upload path carries the prefix twice", patches: [{ file: "run-import.mjs", from: "await sink.upload(name, bytes);", to: "await sink.upload(ws + \"/\" + run + \"/\" + name, bytes);" }], expect: [/^import g/, /^import m: the storage URL/] },
+  { name: "import: the entry cannot build the real sink", patches: [{ file: "run-import.mjs", from: "lib/run-sink.mjs\";", to: "lib/run-sink-gone.mjs\";" }], expect: [/^import m: the default entry/] },
+  { name: "import: the run id is never bound", patches: [{ file: "run-import.mjs", from: "if (typeof sink.setRun === \"function\") sink.setRun(runId);", to: "" }], expect: [/^import m: through the real sink/] },
   { name: "import: a non-uuid workspace sent", patches: [{ file: "run-import.mjs", from: "if (!/^[0-9a-f]{8}", to: "if (false && !/^[0-9a-f]{8}" }], expect: [/^import k: a --workspace/] },
   { name: "import: an entry skipped", patches: [{ file: "run-import.mjs", from: "for (const p of plan) {\n      const { step, entry, row } = p,", to: "for (const p of plan) {\n      if (p.step.id === \"s2\") continue;\n      const { step, entry, row } = p," }], expect: [/^import a: one run_step per entry/] },
   { name: "import: end state always done", patches: [{ file: "run-import.mjs", from: "const state = failedAt || n(\"failed\") ? \"failed\" : open ? \"blocked\" : \"done\";", to: "const state = \"done\";" }], expect: [/^import a: the run-level/, /^import e: rows 1 and 2/] },
