@@ -1,7 +1,7 @@
 // The parts of test/mutate.mjs that can be tested without running a mutant: how a mutant's suite is started, how its result is read, and the
 // sweep of the tree copies a killed run left behind (briefs/mutate-parallel.md); and the check function of test/run.mjs with its --bail.
 import { readdirSync, readFileSync, writeFileSync, writeSync, rmSync, existsSync, mkdtempSync, mkdirSync, cpSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { join, basename } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -82,6 +82,17 @@ export function classify(r) {
   return { caught, fails: fails.length, why };
 }
 
+// One child run with a time limit -> { status, signal, seconds, killed, out, err }. killed = the limit stopped it (status is then null): a
+// "BASELINE FAILS" with no FAIL line then says "KILLED at the limit of N s" and is never an unproven cause again (laptop, 2026-12-05).
+export const runChild = (args, env, limitMs, start = spawn) => new Promise(res => {
+  const t0 = Date.now(); let killed = false, out = '', err = '';
+  const c = start(process.execPath, args, { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { err += d; });
+  const timer = setTimeout(() => { killed = true; c.kill(); }, limitMs);
+  c.on('close', (code, signal) => { clearTimeout(timer); res({ status: code, signal, seconds: Math.round((Date.now() - t0) / 1000), killed, out, err }); });
+});
+export const childLine = (r, limitMs) => (r.killed ? `KILLED at the limit of ${Math.round(limitMs / 1000)} s (status ${r.status}, signal ${r.signal}, ${r.seconds} s)` : `status ${r.status}, signal ${r.signal}, ${r.seconds} s`);
+
 // Remove every copy whose owner process is dead. A copy whose owner is alive is never touched; a folder with the prefix but no readable
 // owner.json (a copy of an older run, which had no marker) is not touched either: nothing says whose it is. -> [{ dir, pid, removed, why? }]
 export function sweepCopies({ tmp = tmpdir(), alive, remove = dir => rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }), list = dir => readdirSync(dir) } = {}) {
@@ -131,6 +142,11 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   const c4 = classify({ status: 0, out: 'ok   a\nFAIL the rule: detail\n\nFAILED: 1 of 2 checks passed, 1 FAILED (--bail: stopped at the first FAIL)\n', err: '' });   // saw a red check, exited 0 anyway
   check('mutate run: a suite that exits 0 with no FAIL line is a survivor; any other exit (a FAIL, a crash, a hang cut off) is caught, and so is an exit 0 that printed a FAIL line',
     c0.caught === false && c0.fails === 0 && c1.caught === true && c1.fails === 1 && c1.why === 'the rule: detail' && c2.caught === true && c2.why === 'boom: could not start' && c3.caught === true && c3.why === 'non-zero exit, no FAIL line' && c4.caught === true && c4.fails === 1, JSON.stringify([c0, c1, c2, c3, c4]));
+  // the baseline child: a run stopped by the limit says so, with its status, signal and seconds (two laptop baselines said only "BASELINE FAILS")
+  const k = await runChild(['-e', 'setTimeout(() => {}, 20000)'], {}, 1000);
+  const e1 = await runChild(['-e', 'process.exit(1)'], {}, 20000);
+  check('mutate run: a child past its limit gives "KILLED at the limit of 1 s"; a child that exits 1 gives "status 1"',
+    k.killed === true && k.status === null && childLine(k, 1000).startsWith('KILLED at the limit of 1 s') && e1.killed === false && e1.status === 1 && childLine(e1, 20000).startsWith('status 1, signal null, '), JSON.stringify([childLine(k, 1000), childLine(e1, 20000)]));
 
   // which mutants a run picks
   const list = [['a [x] one'], ['b [y] two'], ['c [z] three']];

@@ -17,7 +17,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startCluster, pidAlive } from './harness.mjs';
 import { importRepo } from '../lib/repo.mjs';
-import { makeCopy, suiteArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants } from './mutate-run.mjs';
+import { makeCopy, suiteArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, runChild, childLine } from './mutate-run.mjs';
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = process.env.OMNIKOM_REPO_ROOT ? resolve(process.env.OMNIKOM_REPO_ROOT) : resolve(CLI, '..', '..');
@@ -1175,13 +1175,7 @@ if (process.argv.includes('--list')) {
   process.exit(0);
 }
 
-const sh = (args, env) => new Promise(res => {
-  const c = spawn(process.execPath, args, { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
-  let out = '', err = '';
-  c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { err += d; });
-  const timer = setTimeout(() => { c.kill(); }, LIMIT_MS);
-  c.on('close', code => { clearTimeout(timer); res({ status: code, out, err }); });
-});
+const sh = (args, env) => runChild(args, env, LIMIT_MS);   // status, signal, seconds, killed (test/mutate-run.mjs)
 
 // copies a killed run (a stopped CI job, a closed terminal) left behind: 303 of them sat in %TEMP% on 2026-11-02. Only a dead owner's are removed.
 for (const s of sweepCopies({ alive: pidAlive })) if (s.removed) console.log(`swept the tree copy of a run that is gone (pid ${s.pid}): ${s.dir}`);
@@ -1218,7 +1212,7 @@ try {
   const skipBaseline = shard && shard.i > 1 && process.env.OMNIKOM_MUTANT_BASELINE !== 'each';
   const base = skipBaseline ? null : copyCli();
   const b = skipBaseline ? { status: 0, out: 'skipped in this shard (run in shard 1 and by the cli job)' } : await sh([join(base, 'test', 'run.mjs')], { ...env, OMNIKOM_CLI_DIR: base });
-  if (b.status !== 0) { console.log(`BASELINE FAILS: the unbroken copy does not pass\n${b.out.split('\n').filter(l => l.startsWith('FAIL')).join('\n')}${b.err}`); process.exitCode = 1; }
+  if (b.status !== 0) { console.log(`BASELINE FAILS: the unbroken copy does not pass (${childLine(b, LIMIT_MS)})\n${b.out.split('\n').filter(l => l.startsWith('FAIL')).join('\n')}${b.err}`); process.exitCode = 1; }
   else {
     console.log(`baseline: ${b.out.trim().split('\n').pop()}`);
     const queue = [...list];
