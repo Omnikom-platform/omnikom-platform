@@ -96,5 +96,6 @@
   { "file": "test-kind-options.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] },
   { "file": "test-run-home.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-lib-model.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] },
-  { "file": "test-topic-filter.mjs", "plain": ["--no-mutants"], "mutants": [] }
+  { "file": "test-topic-filter.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-industry.mjs", "plain": ["--no-mutants"], "mutants": [] }
 ]
