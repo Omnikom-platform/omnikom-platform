@@ -57,6 +57,22 @@ export async function run(ctx, { services = [], patterns = [], raw = [], file = 
   return writeStep(ctx, "seeds", { serviceListFrom, placesUsed: noPlaces ? [] : places.map((p) => p.label), patterns: pats, droppedTemplates: dropped, queries: [...out.values()] });
 }
 
+// PHRASES: the phrases a Claude session proposed (phrases-proposed.json, already checked by phrases-check.mjs's answer rules) join seeds.json marked source "claude"; this is the only writer that accepts such rows.
+// A phrase that is already a query is not added twice. -> the number added
+export function mergeClaudeSeeds(ctx, phrases) {
+  const file = path.join(ctx.rdir, "seeds.json"), doc = JSON.parse(stripBom(fs.readFileSync(file, "utf8")));
+  const have = new Set((doc.queries || []).map((q) => normQuery(q.query)));
+  let added = 0;
+  for (const p of phrases) {
+    const q = normQuery(p.phrase);
+    if (!q || have.has(q)) continue;
+    have.add(q); added++;
+    doc.queries.push({ query: q, source: "claude", from: `claude phrases.md (${p.form})`, location: p.place ?? null, why: p.why });
+  }
+  fs.writeFileSync(file, JSON.stringify(doc, null, 1));
+  return added;
+}
+
 await runCli(import.meta.url, "node research-seeds.mjs <target> --service S [--pattern P]... [--query Q]... [--file F] [--industry SLUG] [--no-places] [--cwd DIR]", ["no-places"], async (a) => {
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
   const r = await run(ctx, { services: a.all("service"), patterns: a.all("pattern"), raw: a.all("query"), file: a.get("file"), noPlaces: a.has("no-places"), industry: a.get("industry") });

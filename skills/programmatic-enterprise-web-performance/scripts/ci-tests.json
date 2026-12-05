@@ -33,6 +33,7 @@
   { "file": "test-copy-design.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-copy-gates.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-main.mjs", "plain": [], "mutants": [] },
+  { "file": "test-phrases.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-authority.mjs", "plain": ["--quiet"], "mutants": [] },
   { "file": "test-approve.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-reports.mjs", "plain": ["--no-mutants"], "mutants": [] },

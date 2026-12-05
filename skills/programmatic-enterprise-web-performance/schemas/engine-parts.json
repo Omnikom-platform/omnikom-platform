@@ -1,5 +1,5 @@
 [
-  {"id":"demand","label":"Search demand: what people ask for in this market","steps":["demand-bing","capture-collect","collect-demand","autocomplete-import","research"],"offWhen":[]},
+  {"id":"demand","label":"Search demand: what people ask for in this market","steps":["demand-bing","capture-collect","collect-demand","autocomplete-import","phrases","phrases-check","research"],"offWhen":[]},
   {"id":"trends","label":"Search trends over time","steps":["capture-collect","collect-trends","trends-import"],"offWhen":[]},
   {"id":"serp","label":"Google search results for the market's phrases","steps":["capture-collect","collect-serp","research"],"offWhen":[]},
   {"id":"bing","label":"Bing search results and demand","steps":["demand-bing"],"offWhen":[]},

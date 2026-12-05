@@ -422,6 +422,43 @@
    "maxAgeDays": null
   },
   {
+   "id": "phrases",
+   "station": "business",
+   "module": "keywords",
+   "what": "a Claude session, started by the runner with a written playbook, adds the phrases people say when they look for this kind of business (who searches, the words they use, problem and question forms, the places served); the program checks the answer and adds valid phrases to the seeds marked source claude",
+   "script": null,
+   "args": [],
+   "inputs": [
+    "{pewp}/approved/business.json",
+    "{pewp}/research/seeds.json"
+   ],
+   "outputs": [
+    "{pewp}/research/phrases-proposed.json",
+    "{pewp}/research/phrases/run.json"
+   ],
+   "dependsOn": [
+    "seeds"
+   ],
+   "needsBrowser": "none",
+   "needsAi": true,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "third-party:anthropic.com",
+   "pace": null,
+   "timeoutMinutes": 10,
+   "evidence": [
+    "{pewp}/research/phrases-proposed.json"
+   ],
+   "kind": "derived",
+   "maxAgeDays": null,
+   "runsClaude": {
+    "playbook": "playbooks/phrases.md",
+    "modelKey": "phrases"
+   },
+   "brief": "The runner starts the Claude session itself with playbooks/phrases.md; nothing for a person to do. While it runs the row says waiting for Claude. If the session fails the step is BLOCKED with the reason, the seeds stand, and approve-seeds still runs."
+  },
+  {
    "id": "approve-seeds",
    "station": "business",
    "module": "keywords",
@@ -440,7 +477,8 @@
     "{pewp}/approved/seeds.json"
    ],
    "dependsOn": [
-    "seeds"
+    "seeds",
+    "phrases"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -951,6 +989,44 @@
    ],
    "kind": "derived",
    "maxAgeDays": null
+  },
+  {
+   "id": "phrases-check",
+   "station": "demand",
+   "module": "keywords",
+   "what": "every phrase Claude proposed is checked against the demand sources: a Bing estimate above 0 (at most 25 phrases) or an autocomplete suggestion that is, or starts with, the phrase; a phrase with neither is dropped as no source, one past a cap is not measured",
+   "script": "scripts/phrases-check.mjs",
+   "args": [
+    "{key}",
+    "--cwd",
+    "{skill}"
+   ],
+   "inputs": [
+    "{pewp}/research/seeds.json",
+    "{pewp}/research/autocomplete.json",
+    "{pewp}/research/bing.json"
+   ],
+   "outputs": [
+    "{pewp}/research/phrases-checked.json",
+    "{pewp}/research/phrases-dropped.json"
+   ],
+   "dependsOn": [
+    "autocomplete-import",
+    "demand-bing"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "pace": null,
+   "hits": "third-party:ssl.bing.com",
+   "timeoutMinutes": 10,
+   "evidence": [
+    "{pewp}/research/phrases-checked.json"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 30
   },
   {
    "id": "trends-import",
@@ -2012,7 +2088,11 @@
     "{pewp}/analysis.checked.json"
    ],
    "kind": "derived",
-   "maxAgeDays": null
+   "maxAgeDays": null,
+   "runsClaude": {
+    "playbook": "judge-brief.md",
+    "modelKey": "analysis-judge"
+   }
   },
   {
    "id": "report-live",

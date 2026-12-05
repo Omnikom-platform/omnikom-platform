@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1241,
+    "sources": 1243,
     "unowned": 0
   },
   "files": [
@@ -412,7 +412,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-main.mjs","owner":"seo-and-audits","exports":["isMain"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-pace.mjs","owner":"seo-and-audits","exports":["onClean","onWall","paceDir","readPace"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-phrase-map.mjs","owner":"seo-and-audits","exports":["DEPTS","STATUSES","buildPhraseMap","isNationalClient","readContract","readPhraseFiles","readPhraseMap"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-pipeline.mjs","owner":"seo-and-audits","exports":["BROWSER","KINDS","OPTIONAL","PLACEHOLDERS","PipelineError","PlaceholderError","REQUIRED","RUN_OPTIONS","SLACK_MS","STATE_KEYS","STEP_KEYS","TOP_KEYS","adoptDefault","adoptStep","covers","describe","evidenceState","filesUnder","globPaths","hasGlob","hostOf","inputNewer","isWaiting","loadManifest","makeVars","needsMet","norm","notCurrent","outcomeState","placeholdersIn","profileSlug","resolveScript","runOrder","skipRules","stepKind","stepOutcome","substitute","validateManifest"],"tests":["tools/omnikom-cli/test/seo-run.mjs","tools/omnikom-cli/test/skill-check.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-pipeline.mjs","owner":"seo-and-audits","exports":["BROWSER","KINDS","OPTIONAL","PLACEHOLDERS","PipelineError","PlaceholderError","REQUIRED","RUN_OPTIONS","SLACK_MS","STATE_KEYS","STEP_KEYS","TOP_KEYS","adoptDefault","adoptStep","covers","describe","evidenceState","filesUnder","globPaths","hasGlob","hostOf","inputNewer","isWaiting","loadManifest","makeVars","needsMet","norm","notCurrent","outcomeState","placeholdersIn","profileSlug","readModels","resolveScript","runOrder","skipRules","stepKind","stepOutcome","substitute","validateManifest"],"tests":["tools/omnikom-cli/test/seo-run.mjs","tools/omnikom-cli/test/skill-check.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-plan.mjs","owner":"seo-and-audits","exports":["CannotJudge","HERE","RULES_DIR","cannot","error","execute","exitCode","fail","formatResult","isIndexable","loadCtx","loadIndustry","moduleUrl","parseBrief","pass","readJson","runCli"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-polite.mjs","owner":"seo-and-audits","exports":["MIN_GAP_MS","MIN_RETRY_WAIT_MS","POLITE_GAP_MS","RETRY_WAIT_MS","UsageError","isLocalUrl","numArg","politeMs"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs","owner":"seo-and-audits","exports":["FINDING_TEXT","MISSING_FACT","PositionError","RULE_IDS","RULE_TEXT","applies","loadParts","migrationParts","placeFaults","plan","readPositionFiles","rulesOf","validateParts","validateSwitches"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
@@ -451,6 +451,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/mutants-vantage.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/netguard-import.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/phrase-map.mjs","owner":"seo-and-audits","exports":["phraseMapOf","summaryOf"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/phrases-check.mjs","owner":"seo-and-audits","exports":["DATA_RULE","FENCE_END","FENCE_START","buildPrompt","checkPhrases","claudeArgs","contextOf","parseAnswer","runClaudeStep"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan-picture.mjs","owner":"seo-and-audits","exports":["WIDTH","buildPicture","renderPng","volumeText","wrap"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan-site.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/golive/search-gate.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan.mjs","owner":"seo-and-audits","exports":[],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
@@ -480,7 +481,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-kwp.mjs","owner":"seo-and-audits","exports":["decodeFile","parseKeywordPlanner","run","splitRow"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-lib.mjs","owner":"seo-and-audits","exports":["Blocked","J","UA","US_STATE_CODES","Usage","W","ageDays","allPlaces","barePlace","cachedFetch","classifyIntent","context","domainOf","expandTemplate","fact","factor","footerOutsideUS","hasPlaceholder","inferPlace","isCityPlace","isLocalBusiness","isNationalPlace","isPlaceLabel","iso","knownPlaces","labelNamedIn","listFile","localeOf","localizedOnly","mid","needBusiness","normQuery","normUrl","notMeasured","pace","parseArgs","parseCount","parseRange","pathOf","placeInQuery","queryOverlap","readStep","runCli","sameQuery","sameService","serviceTokens","sleep","slug","stem","stripBom","today","tokens","writeBlocked","writeStep"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-prompts.mjs","owner":"seo-and-audits","exports":["buildCandidates","privateCtx"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/research-seeds.mjs","owner":"seo-and-audits","exports":["packSeeds","run"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/research-seeds.mjs","owner":"seo-and-audits","exports":["mergeClaudeSeeds","packSeeds","run"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-serp-import.mjs","owner":"seo-and-audits","exports":["finish","jsonCapture","ourPosition","parseMarkdownCapture","run","validateCapture"],"tests":["skills/programmatic-enterprise-web-performance/scripts/research-serp-import.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-serp-import.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/research-topic.mjs","owner":"seo-and-audits","exports":["topicFilter","topicOff"],"tests":[],"feature":""},
@@ -566,6 +567,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-page-plan-step.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-pages-affected.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-phase1.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-phrases.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-pipeline.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-plan-gate.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-plan-merge.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

@@ -12,6 +12,7 @@
 import { mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Usage } from './errors.mjs';
 import { importRepo, repoPath } from './repo.mjs';
 import { redact } from './redact.mjs';
@@ -373,6 +374,8 @@ export async function runSeo(o) {
     return { id: step.id, module: step.module, state: 'SKIPPED', rule, line: `SKIPPED: ${reason}${pr.rule ? ` (${source})` : ''}`, endedAt: iso(Date.now()) };
   };
 
+  // PHRASES: a step with the mark "runsClaude" (and needsAi) is started by this runner itself, not waited for; the mark is read from the manifest (prepare() does not carry it)
+  const claudeMarkOf = id => { const m = o.manifest.steps.find(x => x.id === id); return m && m.needsAi === true && m.runsClaude ? m.runsClaude : null; };
   // the decision for a step whose dependencies are all settled: { final: { entry, how, store } } or { launch: true }
   function decide(step) {
     const pr = planRows.get(step.id);   // lib-position.mjs plan(): ON, OFF (a rule or the manager) or BLOCKED (the manager turned a part ON and its fact is missing)
@@ -394,7 +397,7 @@ export async function runSeo(o) {
     }
     // AB-11: a source ruled not gathered settles for its dependents; a step whose every source is ruled has nothing to work on and is skipped by rule (a RUN or SKIPPED source among them: it runs, and its script says what it can do without the rest)
     if (step.dependsOn.length > 0 && step.dependsOn.every(isRuled)) return { final: { entry: { id: step.id, module: step.module, state: 'SKIPPED', rule: SOURCE_RULED, line: `SKIPPED: its source ${step.dependsOn.join(', ')} was ruled not gathered`, endedAt: iso(Date.now()) }, how: null, store: true } };
-    const notRun = step.dependsOn.filter(d => !isRuled(d) && !(stateOf(d) === 'PARTIAL' && byId.get(d).partialSettles) && stateOf(d) !== 'RUN' && stateOf(d) !== 'SKIPPED');   // a SKIPPED step is settled: its dependents run (what they need from it is checked as an input); so is a PARTIAL one whose manifest step says partialSettles
+    const notRun = step.dependsOn.filter(d => !isRuled(d) && !(stateOf(d) === 'PARTIAL' && byId.get(d).partialSettles) && stateOf(d) !== 'RUN' && stateOf(d) !== 'SKIPPED' && !(stateOf(d) === 'BLOCKED' && claudeMarkOf(d)));   // a SKIPPED step is settled: its dependents run (what they need from it is checked as an input); so is a PARTIAL one whose manifest step says partialSettles
     if (notRun.length) {
       const what = notRun.map(d => `${d} (${stateOf(d)})`).join(', ');
       return { final: { entry: blocked(step, `BLOCKED: waits for ${what} | unblocks: ${notRun.join(', ')} reaching RUN`, notRun.every(d => settled.get(d).entry?.outside === true)), store: true } };
@@ -412,6 +415,7 @@ export async function runSeo(o) {
       return { final: { entry: blocked(step, `BLOCKED: missing input ${text} | unblocks: ${unblock.length ? `${unblock.join(', ')} writing it` : 'the file being put there'}`), store: true } };
     }
     if (step.waiting) {
+      if (claudeMarkOf(step.id)) return { launch: true, without };   // the runner starts Claude for this step (runClaude); a failed session is BLOCKED and the steps after it still run
       const who = [step.needsBrowser === 'owner' && "the owner's browser", step.needsAi && 'an AI agent', step.needsPerson && 'a person'].filter(Boolean);
       const waiting = { who, brief: step.brief, inputs: step.inputs, outputs: step.outputs, evidence: step.evidence, runStartedAt: iso(runStartMs) };
       return { final: { entry: { id: step.id, module: step.module, state: 'WAITING', waiting, ...(without ? { withoutInputs: without } : {}), endedAt: iso(Date.now()) }, store: true } };
@@ -421,7 +425,23 @@ export async function runSeo(o) {
   }
 
   // run the script; -> the entry
+  // the Claude session of a runsClaude step (phrases-check.mjs runClaudeStep): while it runs the row says waiting for Claude; every failure is BLOCKED with the line the session gave
+  async function runClaude(step, mark) {
+    const startMs = Date.now(), base = { id: step.id, module: step.module, startedAt: iso(startMs), timeoutMinutes: step.timeoutMinutes };
+    entries.set(step.id, { ...base, state: 'RUNNING', line: 'waiting for Claude' });
+    save();
+    const { runClaudeStep } = await import(pathToFileURL(join(skillDir, 'scripts', 'phrases-check.mjs')).href);
+    const r = await runClaudeStep({ mark, skillDir, pewp, env, timeoutMs: Math.round(step.timeoutMinutes * 60000), kill });
+    const done = { ...base, endedAt: iso(Date.now()) };
+    if (r.state === 'WAITING') return { ...done, state: 'WAITING', line: r.line, waiting: { who: ['a Claude session'], brief: r.line, inputs: step.inputs, outputs: step.outputs, evidence: step.evidence, runStartedAt: iso(runStartMs) } };
+    if (r.state === 'BLOCKED') return { ...done, state: 'BLOCKED', exit: null, line: clip(r.line), reason: clip(r.line), outside: false };
+    const ev = evidenceState(step, vars, { since: startMs });
+    if (ev.state !== 'done') return { ...done, state: 'FAILED', exit: 0, line: clip(r.line), reason: 'the session ended without the evidence the manifest names' };
+    return { ...runEntry(step, ev, done), exit: 0, line: clip(r.line) };
+  }
+
   async function execute(step) {
+    { const mark = step.waiting ? claudeMarkOf(step.id) : null; if (mark) return runClaude(step, mark); }
     const script = resolveScript(step.script, { skillDir, repoRoot: o.repoRoot });
     let argv = [process.execPath, script, ...step.args];
     const childEnv = { ...env };

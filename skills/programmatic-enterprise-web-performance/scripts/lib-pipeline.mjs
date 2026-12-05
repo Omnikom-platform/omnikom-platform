@@ -63,7 +63,7 @@ import { RULE_IDS, RULE_TEXT, rulesOf } from "./lib-position.mjs";
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
 export const REQUIRED = ["id", "module", "what", "script", "args", "inputs", "outputs", "dependsOn", "needsBrowser", "needsAi", "needsPerson", "needsKeys", "heavy", "hits", "pace", "timeoutMinutes", "evidence", "kind", "maxAgeDays"];
-export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane"];
+export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude"];
 export const STEP_KEYS = [...REQUIRED, ...OPTIONAL];
 export const BROWSER = ["none", "headless", "owner", "work"];
 export const KINDS = ["stable", "time-sensitive", "derived"];
@@ -109,6 +109,11 @@ const isStrings = (v) => Array.isArray(v) && v.every((x) => typeof x === "string
 export const norm = (p) => String(p).replace(/\\/g, "/");
 const exitWord = (text) => String(text).trim().toLowerCase().split(/[^a-z]/)[0];
 // a step nobody's script runs: it waits for the owner's browser, an AI agent or a person
+// schemas/models.json: one model per step that asks Claude (step id -> model). PEWP_MODELS_FILE points at another file (a test, a copy of the scripts folder).
+export function readModels(skillDir) {
+  const f = process.env.PEWP_MODELS_FILE || (skillDir ? path.join(skillDir, "schemas", "models.json") : null);
+  try { const j = JSON.parse(String(nodeFs.readFileSync(f, "utf8")).replace(/^\uFEFF/, "")); return j !== null && typeof j === "object" && !Array.isArray(j) ? j : null; } catch { return null; }
+}
 export const isWaiting = (s) => s.needsBrowser === "owner" || s.needsAi === true || s.needsPerson === true;
 
 // may a run start the step on this state of the client? skipWhen first, then the keys of needs in the step's order; a fact nobody gave is not a "yes"
@@ -266,6 +271,18 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
     if ("what" in s && !(typeof s.what === "string" && s.what.trim())) bad("type", at, "what must say, in words, what the step does");
     for (const k of ["args", "inputs", "outputs", "dependsOn", "needsKeys", "evidence"]) if (k in s && !isStrings(s[k])) bad("type", at, `${k} must be a list of strings`);
     for (const k of ["needsAi", "needsPerson", "onDemand", "heavy", "partialSettles"]) if (k in s && typeof s[k] !== "boolean") bad("type", at, `${k} must be true or false`);
+    if ("runsClaude" in s) {   // the runner starts Claude itself for this step: { playbook (a file of the skill), modelKey (a key of schemas/models.json) }; needsAi stays "an agent outside the runner"
+      const rc = s.runsClaude;
+      if (!isObj(rc) || Object.keys(rc).sort().join() !== "modelKey,playbook" || !isStr(rc.playbook) || !isStr(rc.modelKey)) bad("runs-claude", at, "runsClaude must be { playbook, modelKey }, both non-empty text");
+      else {
+        const r = scriptRel(rc.playbook);
+        if (!r || r.repo) bad("runs-claude", at, `playbook '${rc.playbook}' must be a file inside the skill folder`);
+        else if (skillDir != null && !ex(path.join(skillDir, r.rel))) bad("runs-claude", at, `playbook '${rc.playbook}' does not exist (${norm(path.join(skillDir, r.rel))})`);
+        const models = readModels(skillDir);
+        if ((skillDir != null || process.env.PEWP_MODELS_FILE) && (!models || !Object.hasOwn(models, rc.modelKey) || !isStr(models[rc.modelKey]))) bad("runs-claude", at, `modelKey '${rc.modelKey}' is not a key of schemas/models.json`);
+      }
+      if (s.needsAi === true && !(typeof s.timeoutMinutes === "number" && s.timeoutMinutes > 0)) bad("runs-claude", at, "a step the runner starts Claude for needs a timeout above 0 minutes");
+    }
     if ("needsBrowser" in s && !BROWSER.includes(s.needsBrowser)) bad("type", at, `needsBrowser must be one of ${BROWSER.join(", ")} (got ${JSON.stringify(s.needsBrowser)})`);
     if ("hits" in s && !(typeof s.hits === "string" && /^(none|client|third-party:[a-z0-9.-]+)$/.test(s.hits))) bad("hits", at, `hits must be client, none or third-party:<name> (got ${JSON.stringify(s.hits)})`);
     if ("pace" in s && s.pace !== null && typeof s.pace !== "string") bad("pace", at, "pace must be a string or null");

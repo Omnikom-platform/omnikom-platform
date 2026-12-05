@@ -427,7 +427,10 @@ export function captureRequests(ctx, S, o) {
   }
   const cap = o.maxRequests ?? items.length;   // no hidden cut: an explicit --max-requests truncates, and "truncated" then says how many
   const ac = readStep(ctx, "autocomplete"), covered = new Set((ac?.rows || []).filter((r) => !r.stale).map((r) => `${r.engine}|${r.seed}`));
-  const autocompleteRequests = (fromSeeds ? heads : heads.slice(0, 20)).flatMap((q) => ["google", "bing"].filter((e) => !covered.has(`${e}|${normQuery(q)}`)).map((e) => ({ seed: q, engine: e, location: placeInQuery(q, places)?.label || b.rankTracking?.locations?.[0] || null, language: b.market.language, how: "type the seed slowly into the search box, do not press Enter, save the suggestion list", saveAs: `captures/autocomplete/<id>.${e}.json` })));
+  // PHRASES: at most 10 of the seeds Claude proposed (source "claude" in seeds.json) are typed into the autocomplete boxes; the rest are measured by Bing only
+  const claudeSeeds = new Set((readStep(ctx, "seeds")?.queries || []).filter((s) => s.source === "claude").map((s) => normQuery(s.query))); let claudeTaken = 0;
+  const askable = (fromSeeds ? heads : heads.slice(0, 20)).filter((q) => !claudeSeeds.has(normQuery(q)) || ++claudeTaken <= 10);
+  const autocompleteRequests = askable.flatMap((q) => ["google", "bing"].filter((e) => !covered.has(`${e}|${normQuery(q)}`)).map((e) => ({ seed: q, engine: e, location: placeInQuery(q, places)?.label || b.rankTracking?.locations?.[0] || null, language: b.market.language, how: "type the seed slowly into the search box, do not press Enter, save the suggestion list", saveAs: `captures/autocomplete/<id>.${e}.json` })));
   return { generatedAt: iso(), ...source, autocompleteRequests, rules: "one page at a time, at least 45 s apart, stop at the first robot check, never sign in or accept terms, record date/browser/location/device in each file", saveAs: "<pewp>/captures/serp/<id>.<engine>.json and <pewp>/captures/ai/<id>.json (formats in stages/research.md)", paceSeconds: 45, count: items.length, items: items.slice(0, cap), truncated: Math.max(0, items.length - cap), estimatedMinutes: Math.ceil((Math.min(items.length, cap) * 45) / 60) };   // owner M380: no AI question here; the assistants get the two locked texts (ai-oneshot)
 }
 
