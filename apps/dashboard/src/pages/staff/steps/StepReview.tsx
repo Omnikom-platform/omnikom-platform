@@ -3,6 +3,7 @@ import { confirmAnswer, FormProblem, reviewRows, type Answer, type Api } from '.
 import css from '../AddClient.module.css';
 import staff from '../Staff.module.css';
 import { t } from '../../../plan';
+import { RunLink } from '../RunLink';
 import { AnswerList } from './AnswerList';
 import { useStep } from './useStep';
 
@@ -20,7 +21,7 @@ export function StepReview({ api, ws, name, industry, answers, onAnswer }: { api
       {error && <p role="alert" className={css.error} data-plan="DP-1.7-13">{error}</p>}
       <div className={css.actions}>
         <Link to="/staff/parts/$ws" params={{ ws }} className={staff.action} data-plan="DP-1.7-13">See the parts</Link>
-        <Link to="/staff/run" className={css.skip} data-plan="DP-1.7-13">Go to the run</Link>
+        <RunLink ws={ws} className={css.skip} />
       </div>
     </div>
   );

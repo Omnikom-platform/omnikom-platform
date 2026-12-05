@@ -4,9 +4,21 @@ import { staffBeta } from '../../api';
 import { useClientBoard } from '../../data';
 import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
+import { RunLink } from './RunLink';
 import { PartsBoard } from './PartsBoard';
 import { partsCalls } from './parts-calls';
 import css from './Staff.module.css';
+
+/** The head of the parts screen: the client's name, the way back, and the way to the run of that client. */
+export function PartsHead({ ws, name }: { ws: string; name: string }) {
+  return (
+    <header className={css.head}>
+      <h1 data-plan="DP-1.7-15">{name}</h1>
+      <Link to="/staff" className={css.link} data-plan="DP-1.7-15">Back to the clients</Link>
+      <RunLink ws={ws} className={css.link} />
+    </header>
+  );
+}
 
 /** The parts of one client (/staff/parts/$ws): the board answer for that client, with the switch and apply calls aimed at it (DP-1.7-15). */
 export function Parts() {
@@ -20,10 +32,7 @@ export function Parts() {
   const row = board.data?.[0];
   return (
     <section className={css.page}>
-      <header className={css.head}>
-        <h1 data-plan="DP-1.7-15">{row?.name ?? 'Parts'}</h1>
-        <Link to="/staff" className={css.link} data-plan="DP-1.7-15">Back to the clients</Link>
-      </header>
+      <PartsHead ws={ws} name={row?.name ?? 'Parts'} />
       {row ? <PartsBoard board={{ clients: [row] }} setPart={(p, m, r) => after(calls.setPart(p, m, r))} applyPlan={l => after(calls.applyPlan(l))} queueRun={k => after(calls.queueRun(k))} activeRun={row.last_run} /> : <p data-plan="DP-1.7-15">This client was not found.</p>}
     </section>
   );
