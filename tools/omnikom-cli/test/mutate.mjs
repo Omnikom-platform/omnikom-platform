@@ -1107,6 +1107,7 @@ const MUTANTS = [
   ["[ci-watch] more than 3 failed jobs are all named", "commands/ci-watch.mjs", "bad.slice(0, 3).join(', ')", "bad.join(', ')", 'unit'],
   // ---- seo take (commands/take.mjs, RUN-TAKER 58a; the tag [take] lets one run pick exactly these: mutate.mjs --only "[take]") ----
   ["[take] seo take: the staging wall is removed", "commands/take.mjs", "if (f.target !== 'staging') throw new Blocked(", "if (false) throw new Blocked(", 'unit'],
+  ["[take7c] seo take: an answer with no approved signs", "commands/take.mjs", "a.value.approved !== true", "a.value.approved === false", 'unit'],
   ["[take] seo take: only production is refused", "commands/take.mjs", "if (f.target !== 'staging') throw", "if (f.target === 'production') throw", 'unit'],
   ["[take] seo take: no heartbeat while seo run runs", "commands/take.mjs", "const timer = setInterval(beat, ", "const timer = setInterval(() => {}, ", 'unit'],
   ["[take] seo take: a failed seo run ends the run done", "commands/take.mjs", "const state = code === 0 ? 'done' : 'failed';", "const state = 'done';", 'unit'],
