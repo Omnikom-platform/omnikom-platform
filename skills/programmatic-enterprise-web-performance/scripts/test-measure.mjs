@@ -73,7 +73,7 @@ if (args.includes("--mutants")) {
     { id: "gate-vacuous-pass", file: "migrate.mjs", from: "passed: !nothing && !stopped &&", to: "passed: !stopped &&", red: "gate: with no old address to check" },
     { id: "today-unchecked", file: "measure.mjs", from: "if (opt(\"--today\") && !isDay(opt(\"--today\"))) { console.error(", to: "if (false) { console.error(", red: "today: measure, local-run and local-grid" },
     { id: "runmjs-bom-config", file: "../measure/run.mjs", from: "JSON.parse(noBom(fs.readFileSync(cfgFile, \"utf8\")))", to: "JSON.parse(fs.readFileSync(cfgFile, \"utf8\"))", red: "measure run.mjs: a config.json with a BOM" },
-    { id: "pack-unlocalized-counted", file: "local-pack.mjs", from: "location = c.locationShown; localized = false; }", to: "location = c.locationShown; localized = true; }", red: "local pack: a capture whose page showed another place" },
+    { id: "pack-unlocalized-counted", file: "local-pack.mjs", from: ": { localized: false, location: shown };", to: ": { localized: true, location: shown };", red: "local pack: a capture whose page showed another place" },
     // ---- grid capture forms (SKILL-GRID-1a)
     { id: "grid-maps-mobile-only", file: "local-grid.mjs", from: 'if (!maps && c.device !== "mobile") {', to: 'if (c.device !== "mobile") {', red: "grid maps: a capture of the Google Maps viewport at the point counts" },
     { id: "grid-maps-far-viewport-counted", file: "local-grid.mjs", from: "haversineKm(c.viewport, c.point) <= 0.5", to: "haversineKm(c.viewport, c.point) <= 5", red: "grid maps: localized exactly when the viewport centre" },
