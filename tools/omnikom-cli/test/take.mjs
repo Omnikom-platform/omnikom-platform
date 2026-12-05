@@ -131,6 +131,15 @@ export async function takeTests({ check, cli }) {
   { const NEW = SEEDS.replace('plumber', 'roofer'); folder({ seeds: NEW }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0); await go(ARGS, w, rn);
     const all = sqlAll(w), di = all.indexOf('service.run_document('), wi = all.indexOf('service.run_wait(');
     said('a re-wait of an unsigned approval sends the file again as approval-seeds with the NEW sha256, before the wait', di >= 0 && wi > di && /'approval-seeds', 'research\/seeds\.json'/.test(all) && all.includes(sha(NEW)) && !all.includes(sha(SEEDS)) && !all.includes('roofer') === false, all.slice(0, 600)); }
+  // approval-docs R3 (JOIN-3 fix): a file over the body limit is uploaded again on the re-wait: storage_path + the NEW sha256, no body, the upload before the wait (a kept old row would make the sign compare refuse a correct press)
+  { const BIG = JSON.stringify({ queries: [{ query: 'test plumber near me', from: 'owner' }], pad: 'x'.repeat(210000) });
+    const pewp = folder({ seeds: BIG }), w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), fetches = [];
+    const fetch = async (url, init) => { fetches.push({ url, at: sqlAll(w) }); return { ok: true, status: 200, text: async () => '{}' }; };
+    const skillDir = join(root, 's' + (++n)), env2 = { ...env, STAGING_SUPABASE_REF: 'testref', STAGING_SUPABASE_SECRET_KEY: 'test-secret-key-value' };
+    const r = await cli(['seo', 'take', '--json', ...ARGS], env2, { spawn: w.spawn, run: rn.run, fetch, seo: { skillDir } });
+    const all = sqlAll(w), di = all.indexOf('service.run_document('), wi = all.indexOf('service.run_wait(');
+    const path = RUN.workspace_id + '/' + ID + '/research/seeds.json';
+    said('a re-wait of an approval file over the body limit uploads it and sends storage_path + the NEW sha256 (no body), the upload and the document before the wait', fetches.length === 1 && fetches[0].url.endsWith('/audit/' + path) && !/service\.run_wait\(/.test(fetches[0].at) && di >= 0 && wi > di && all.includes("'approval-seeds', 'research/seeds.json', null, '" + path + "', '" + sha(BIG) + "'") && !all.includes('xxxxxxxx') && !r.all.includes('xxxxxxxx'), JSON.stringify({ f: fetches.length, di, wi, e: r.all.slice(0, 300) }) + all.slice(0, 500)); }
   { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ confirmed: false, confirmed_by: null })] }), rn = runner(0);
     await go(ARGS, w, rn);
     said('a told (unconfirmed) answer signs nothing and the run waits', w.approves.length === 0 && rn.calls.length === 0 && /service\.run_wait\(/.test(sqlAll(w))); }

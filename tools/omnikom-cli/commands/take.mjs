@@ -18,6 +18,7 @@ import { Usage, Blocked } from '../lib/errors.mjs';
 import { resolveTarget } from '../lib/target.mjs';
 import { makeSql, lit, uuidLit } from '../lib/sql.mjs';
 import { importRepo } from '../lib/repo.mjs';
+import { makeRunSink } from '../lib/run-sink.mjs';
 import { redact } from '../lib/redact.mjs';
 import { result } from '../lib/ctx.mjs';
 
@@ -102,9 +103,10 @@ async function resumeGate(ctx, sql, worker, run, pewp, steps) {
   if (open.length) {
     const kind = APPROVAL_STEP[open[0].step];
     const need = `approval of ${kind}: ${s.reasons[kind] || 'no confirmed approval yet'}`.substring(0, 300);
-    // the file may have changed since the writer sent it: send the writer's approval document again (same run, kind, name: the row is replaced), before the wait; no upload here, a file over the limit keeps its row
-    const d = await (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs')).approvalDocOf(pewp, open[0].step, null).catch(() => null);
-    if (d) sql.exec(`select service.run_document(${uuidLit(run.id)}, ${lit(worker)}, ${lit(d.kind)}, ${lit(d.name)}, ${lit(JSON.stringify(d.body))}::jsonb, null, ${lit(d.sha256)});`);
+    // the file may have changed since the writer sent it: send the writer's approval document again (same run, kind, name: the row is replaced), before the wait; a file over the body limit goes up by the same upload the writer uses (storage_path + the new sha256, no body)
+    const sink = makeRunSink({ env: ctx.env, spawn: ctx.spawn, fetch: ctx.fetch, runId: run.id, worker, workspaceId: run.workspace_id });
+    const d = await (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs')).approvalDocOf(pewp, open[0].step, sink.upload).catch(() => null);
+    if (d) sql.exec(`select service.run_document(${uuidLit(run.id)}, ${lit(worker)}, ${lit(d.kind)}, ${lit(d.name)}, ${d.body === undefined ? 'null' : lit(JSON.stringify(d.body)) + '::jsonb'}, ${d.storage_path ? lit(d.storage_path) : 'null'}, ${lit(d.sha256)});`);
     const w = sql.exec(`select service.run_wait(${uuidLit(run.id)}, ${lit(worker)}, ${lit(open[0].step)}, ${lit(need)});`);
     if (!w.ok) throw new Blocked(`could not make run ${run.id} wait: ${w.message}`, 'the run is held by another worker or has no such step');
     return { run: run.id, slug: run.slug, state: 'waiting_person', error: null, notes: s.notes };
