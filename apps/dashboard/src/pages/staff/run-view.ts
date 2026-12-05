@@ -7,13 +7,26 @@ export type StepState = 'pending' | 'running' | 'done' | 'skipped' | 'waiting_pe
 export interface RunRow { id: string; state: RunState; waiting_for: string | null; error: string | null; created_at: string; started_at: string | null; finished_at: string | null }
 export interface StepRow { step: string; station: string; part: string | null; state: StepState; skip_reason: string | null; detail: string | null }
 /** exactly one of body / storage_path is set (the table's own check); step null = a document of the whole run */
-export interface DocRow { id: string; kind: string; name: string; step: string | null; body: unknown; storage_path: string | null }
+export interface DocRow { id: string; kind: string; name: string; step: string | null; body: unknown; storage_path: string | null; sha256: string | null }
 
 /** the states in which a run is still going: the page re-reads, the Run button waits */
 export const ACTIVE: readonly RunState[] = ['queued', 'running', 'waiting_person', 'waiting_claude'];
 export const isActive = (s: RunState | null | undefined): boolean => s != null && ACTIVE.includes(s);
 
+/** The document kinds the run writes that this screen names (AUDIT's JOB-7DOCS and APPROVAL-DOCS): ONE place, so a changed string is one line. 'evidence' stays an ordinary document. */
+export const DOC_KINDS = { pdf: 'client-copy-pdf', plan: 'page-plan', approvalPrefix: 'approval-' } as const;
+/** the pipeline step that waits for each approval (take.mjs APPROVAL_STEP) -> the approval kind, and the file each signs (take.mjs APPROVAL_FILE) */
+export const APPROVAL_STEP: Record<string, string> = { 'approve-business': 'business', 'approve-seeds': 'seeds', 'approve-competitors': 'competitors', 'approve-cost': 'research-cost' };
+export const APPROVAL_FILE: Record<string, string> = { business: 'business.json', seeds: 'research/seeds.json', competitors: 'research/competitors-proposed.json', 'research-cost': 'research/research-cost.json' };
+
 export const WORDS = {
+  approve: t('DP-1.7-14', 'Approve'),
+  noFingerprint: t('DP-1.7-14', 'This file has no fingerprint yet'),
+  noApproveFile: t('DP-1.7-14', 'The file to approve is not here yet'),
+  openFirst: t('DP-1.7-14', 'Open the file first'),
+  notApproved: t('DP-1.7-14', 'The approval did not go through. Try again.'),
+  auditPdf: t('DP-1.7-17', 'Audit PDF'),
+  pagePlan: t('DP-1.7-17', 'Page plan'),
   heading: t('DP-1.7-14', 'Run'),
   back: t('DP-1.7-14', 'Back to the clients'),
   run: t('DP-1.7-14', 'Run'),
@@ -89,4 +102,30 @@ export function groupDocs(docs: DocRow[]): DocGroup[] {
 }
 /** a body document as text: a string as it is, anything else as indented JSON */
 export const bodyText = (b: unknown): string => typeof b === 'string' ? b : JSON.stringify(b, null, 2);
-export const docName = (d: DocRow): string => d.name ? `${d.kind}: ${d.name}` : d.kind;
+export const docName = (d: DocRow): string => d.kind === DOC_KINDS.pdf ? WORDS.auditPdf : d.kind === DOC_KINDS.plan ? (d.name ? WORDS.pagePlan + ': ' + d.name : WORDS.pagePlan) : d.name ? `${d.kind}: ${d.name}` : d.kind;
+
+/** what a waiting run needs: the waiting step's own detail as written, else the run's waiting_for */
+export function needOf(run: RunRow | null, steps: StepRow[]): string | null {
+  if (run?.state !== 'waiting_person') return null;
+  return steps.find(s => s.state === 'waiting_person' && s.detail)?.detail ?? run.waiting_for ?? null;
+}
+
+export interface Approval { kind: string; doc: DocRow | null }
+/** an approve-<kind> wait: the kind and its document (the row of kind approval-<kind>; the one named by its file when there are several) */
+export function approvalFor(run: RunRow | null, steps: StepRow[], docs: DocRow[]): Approval | null {
+  if (run?.state !== 'waiting_person') return null;
+  const w = steps.find(s => s.state === 'waiting_person' && APPROVAL_STEP[s.step]);
+  if (!w) return null;
+  const kind = APPROVAL_STEP[w.step]!;
+  const rows = docs.filter(d => d.kind === DOC_KINDS.approvalPrefix + kind);
+  return { kind, doc: rows.find(d => d.name === APPROVAL_FILE[kind]) ?? rows[0] ?? null };
+}
+/** a body row is read on screen as it is shown; an upload row is read when its link was made. The key holds the sha, so a changed file must be opened again. */
+export const openKey = (d: DocRow): string => d.id + ':' + (d.sha256 ?? '');
+export interface ApproveGate { enabled: boolean; reason: string | null }
+export function approveGate(a: Approval, opened: ReadonlySet<string>): ApproveGate {
+  if (!a.doc) return { enabled: false, reason: WORDS.noApproveFile };
+  if (!a.doc.sha256) return { enabled: false, reason: WORDS.noFingerprint };
+  if (a.doc.storage_path && !opened.has(openKey(a.doc))) return { enabled: false, reason: WORDS.openFirst };
+  return { enabled: true, reason: null };
+}

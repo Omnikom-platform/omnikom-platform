@@ -1,13 +1,13 @@
 // The run screen (BETA 6c, DP-1.7-14 to DP-1.7-17): one button queues the run; the run ends with the audit PDF and the page plan. RunView is a plain function of its props;
 // Run (the page) reads by run-data.ts and sends the three presses to the staff-beta door: queue_run, run_resume, doc_link (a link is made on the press only, never on a re-read).
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useParams } from '@tanstack/react-router';
 import { staffBeta } from '../../api';
 import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import { useRun, type RunData } from './run-data';
-import { runCalls } from './run-calls';
-import { WORDS, bodyText, controls, countSteps, countsLine, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
+import { makeApprover, runCalls } from './run-calls';
+import { WORDS, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
 import css from './Run.module.css';
 import staff from './Staff.module.css';
 
@@ -18,6 +18,9 @@ export interface RunViewProps {
   onRun: () => void;
   onResume: () => void;
   onFile: (documentId: string) => void;
+  /** the kinds-and-files this screen has opened (openKey); an upload row counts when its link was made */
+  opened?: ReadonlySet<string>;
+  onApprove?: (kind: string, sha256: string) => void;
 }
 
 /** one document (a function, not a component, so a test reads its tree): a body is text, a path is the press that asks for a link */
@@ -35,8 +38,9 @@ function doc(d: DocRow, onFile: (id: string) => void) {
 }
 
 /** The drawing: the newest run of the client, its steps and its documents. */
-export function RunView({ data, note, busy, onRun, onResume, onFile }: RunViewProps) {
+export function RunView({ data, note, busy, onRun, onResume, onFile, opened = new Set(), onApprove = () => {} }: RunViewProps) {
   const { run, steps, docs } = data;
+  const need = needOf(run, steps), approval = approvalFor(run, steps, docs), gate = approval ? approveGate(approval, opened) : null;
   const c = controls(run);
   const counts = countSteps(steps);
   return (
@@ -53,8 +57,17 @@ export function RunView({ data, note, busy, onRun, onResume, onFile }: RunViewPr
           {run.error ? <p className={css.muted} data-plan="DP-1.7-14">{run.error}</p> : null}
           {c.resume ? (
             <div className={css.wait} data-wait="person">
-              {run.waiting_for ? <p data-plan="DP-1.7-14">{run.waiting_for}</p> : null}
-              <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={onResume}>{WORDS.resume}</button>
+              {need ? <p data-need="" data-plan="DP-1.7-14">{need}</p> : null}
+              {approval ? (
+                <div className={css.approve} data-approve={approval.kind}>
+                  {approval.doc ? <ul className={css.list}>{doc(approval.doc, onFile)}</ul> : null}
+                  {gate?.reason ? <p className={css.muted} data-plan="DP-1.7-14">{gate.reason}</p> : null}
+                  <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy || !gate?.enabled}
+                    onClick={() => { if (approval.doc?.sha256) onApprove(approval.kind, approval.doc.sha256); }}>{WORDS.approve}</button>
+                </div>
+              ) : (
+                <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={onResume}>{WORDS.resume}</button>
+              )}
             </div>
           ) : null}
           {c.waitingClaude ? <p className={css.muted} data-wait="claude" data-plan="DP-1.7-14">{WORDS.waitingClaude}</p> : null}
@@ -95,7 +108,9 @@ export function Run() {
   const { ws } = useParams({ strict: false }) as { ws: string };
   const { data, error, reload } = useRun(ws);
   const calls = runCalls(ws, staffBeta);
-  const [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false), [note, setNote] = useState<string | null>(null), [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
+  const approver = useRef<{ ws: string; fn: ReturnType<typeof makeApprover> } | null>(null);
+  if (!approver.current || approver.current.ws !== ws) approver.current = { ws, fn: makeApprover(staffBeta, ws) };
   const press = async (fn: () => Promise<unknown>, fail: string) => {
     setBusy(true); setNote(null);
     try { await fn(); reload(); } catch { setNote(fail); } finally { setBusy(false); }
@@ -116,8 +131,12 @@ export function Run() {
         data={data} note={note} busy={busy}
         onRun={() => void press(() => calls.queue(), WORDS.notQueued)}
         onResume={() => void press(() => calls.resume(data.run?.id ?? ''), WORDS.notResumed)}
+        opened={opened}
+        onApprove={(kind, sha) => void press(() => approver.current!.fn(kind, sha, data.run?.id ?? ''), WORDS.notApproved)}
         onFile={id => void press(async () => {
           window.open(await calls.fileLink(id), '_blank', 'noopener');
+          const d = data.docs.find(x => x.id === id);
+          if (d) setOpened(s => new Set(s).add(openKey(d)));
         }, WORDS.noLink)}
       />
     </section>

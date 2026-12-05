@@ -95,7 +95,7 @@ function fakeDb(tables: Record<string, unknown[]>, fail?: string) {
   };
 }
 const STEP: StepRow = { step: 'site-scan', station: 'collect', part: null, state: 'done', skip_reason: null, detail: null };
-const DOC: DocRow = { id: 'd1', kind: 'audit-pdf', name: '', step: null, body: null, storage_path: 'w/r1/audit.pdf' };
+const DOC: DocRow = { id: 'd1', kind: 'audit-pdf', name: '', step: null, body: null, storage_path: 'w/r1/audit.pdf', sha256: null };
 
 describe('readRun', () => {
   it('reads the newest run of the client, then its steps and documents by that run id, by supabase.from only', async () => {
@@ -104,7 +104,7 @@ describe('readRun', () => {
     expect(d.run?.id).toBe('r1'); expect(d.steps).toEqual([STEP]); expect(d.docs).toEqual([DOC]);
     expect(calls.map(c => c.table)).toEqual(['audit_runs', 'audit_run_steps', 'audit_documents']);
     expect(calls[0]!.eq).toEqual([['workspace_id', 'ws1']]); expect(calls[1]!.eq).toEqual([['run_id', 'r1']]); expect(calls[2]!.eq).toEqual([['run_id', 'r1']]);
-    expect(calls[2]!.cols).toContain('step'); expect(calls[2]!.cols).toContain('storage_path');
+    expect(calls[2]!.cols).toContain('step'); expect(calls[2]!.cols).toContain('storage_path'); expect(calls[2]!.cols).toContain('sha256');
   });
   it('the re-read never asks for a link: only the three tables are touched (a link is signed on the press, by the function)', async () => {
     const { db, calls } = fakeDb({ audit_runs: [run('running')] });
