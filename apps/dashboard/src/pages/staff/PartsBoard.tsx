@@ -1,9 +1,9 @@
 // The staff parts board (BETA 6b part 1): the parts of one client as the board answers them, drawn from props. A part the client's own
 // answers switched off is a pill (no switch); every other part has a switch and a reason field. It reads and writes nothing itself:
 // the page (part 2) passes the board and the two calls. DP-1.7-01 to DP-1.7-06; the rules and the words are in parts-view.ts.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import css from './Parts.module.css';
-import { WORDS, applyAll, flipPart, partView, type BoardPart, type ClientBoard, type PlanEntry, type SetPart } from './parts-view';
+import { WORDS, applyAll, flipPart, partView, canGather, makeGatherer, type ActiveRun, type BoardPart, type ClientBoard, type PlanEntry, type QueueRun, type SetPart } from './parts-view';
 
 export interface PartsBoardViewProps {
   parts: BoardPart[];
@@ -13,10 +13,14 @@ export interface PartsBoardViewProps {
   onDraft: (part: string, text: string) => void;
   onFlip: (part: string) => void;
   onApply: () => void;
+  activeRun?: ActiveRun | null;
+  gatherNote?: string | null;
+  onGather?: () => void;
 }
 
 /** The drawing: a plain function of its props, so a test can read its tree. */
-export function PartsBoardView({ parts, drafts, notices, note, onDraft, onFlip, onApply }: PartsBoardViewProps) {
+export function PartsBoardView({ parts, drafts, notices, note, onDraft, onFlip, onApply, activeRun = null, gatherNote = null, onGather }: PartsBoardViewProps) {
+  const gather = canGather(parts, activeRun);
   return (
     <section className={css.board}>
       <h2 data-plan="DP-1.7-01">{WORDS.heading}</h2>
@@ -62,6 +66,9 @@ export function PartsBoardView({ parts, drafts, notices, note, onDraft, onFlip, 
         })}
       </ul>
       <div className={css.apply}>
+        <button type="button" className={css.applyButton} disabled={!gather.ok} data-plan="DP-1.7-04" onClick={() => onGather?.()}>{WORDS.gather}</button>
+        {!gather.ok ? <p data-plan="DP-1.7-04">{gather.reason}</p> : null}
+        {gatherNote ? <p role="status" data-plan="DP-1.7-04">{gatherNote}</p> : null}
         <button type="button" className={css.applyButton} data-plan="DP-1.7-06" onClick={onApply}>{WORDS.apply}</button>
         {note ? <p role="status" data-plan="DP-1.7-06">{note}</p> : null}
       </div>
@@ -73,10 +80,12 @@ export interface PartsBoardProps {
   board: ClientBoard;
   setPart: SetPart;
   applyPlan: (list: PlanEntry[]) => Promise<unknown>;
+  queueRun: QueueRun;
+  activeRun?: ActiveRun | null;
 }
 
 /** The board of the first client of the answer (the page asks client_board for one client). */
-export function PartsBoard({ board, setPart, applyPlan }: PartsBoardProps) {
+export function PartsBoard({ board, setPart, applyPlan, queueRun, activeRun = null }: PartsBoardProps) {
   const parts = board.clients[0]?.parts ?? [];
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [notices, setNotices] = useState<Record<string, string>>({});
@@ -88,6 +97,8 @@ export function PartsBoard({ board, setPart, applyPlan }: PartsBoardProps) {
     setNotices(n => { const next = { ...n }; if (r.ok) delete next[part]; else next[part] = r.notice; return next; });
     if (r.ok) setDrafts(d => ({ ...d, [part]: '' }));
   };
+  const [gatherNote, setGatherNote] = useState<string | null>(null);
+  const gatherer = useMemo(() => makeGatherer(queueRun), [queueRun]);
   const apply = async () => setNote((await applyAll(parts, applyPlan)).notice);
   return (
     <PartsBoardView
@@ -98,6 +109,9 @@ export function PartsBoard({ board, setPart, applyPlan }: PartsBoardProps) {
       onDraft={(part, text) => setDrafts(d => ({ ...d, [part]: text }))}
       onFlip={part => { void flip(part); }}
       onApply={() => { void apply(); }}
+      activeRun={activeRun}
+      gatherNote={gatherNote}
+      onGather={() => { void gatherer(parts, activeRun).then(r => setGatherNote(r.notice)); }}
     />
   );
 }

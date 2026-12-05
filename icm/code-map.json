@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1274,
+    "sources": 1275,
     "unowned": 0
   },
   "files": [
@@ -122,7 +122,7 @@
     {"path":"apps/dashboard/src/pages/staff/StaffShell.tsx","owner":"platform-build","exports":["CodePromptView","OpenWindowView","StaffScreen","StaffShell"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-calls.ts","owner":"platform-build","exports":["Send","partsCalls"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/parts-view.ts","owner":"platform-build","exports":["BoardClient","BoardPart","ClientBoard","FlipResult","PartData","PartLine","PartMode","PlanEntry","SetPart","SetPartMode","WORDS","applyAll","flipPart","missingPartIds","partView","pillReason","planList","reasonOk"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/parts-view.ts","owner":"platform-build","exports":["ACTIVE_RUN_STATES","ActiveRun","BoardClient","BoardPart","ClientBoard","FlipResult","GatherCheck","PartData","PartLine","PartMode","PlanEntry","QueueRun","SetPart","SetPartMode","WORDS","applyAll","canGather","flipPart","makeGatherer","missingPartIds","partView","pillReason","planList","reasonOk"],"tests":["apps/dashboard/src/pages/staff/parts-view.test.ts"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts.test.kit.ts","owner":"platform-build","exports":["ENGINE_IDS","MODES","client","need","partOf","parts","withPart"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/phone-look.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/staff-gate.ts","owner":"platform-build","exports":["Stage","stage"],"tests":[],"feature":""},
@@ -653,10 +653,10 @@
     {"path":"supabase/functions/_shared/contracts.ts","owner":"platform-build","exports":["applyWaivers","mergeCore","place","publicData","validateContract","validateItem"],"tests":[],"feature":""},
     {"path":"supabase/functions/_shared/crm-map.ts","owner":"platform-build","exports":["CORE_FIELDS","IndustryField","SET_ON_IMPORT","Template","crmFields","exportRows","importRows","ourFields","parseCsv","proposeMap","templateProblems","toCsv","validateTemplate"],"tests":["supabase/functions/test/import-cpu.ts","supabase/functions/test/import.test.ts","supabase/functions/test/mutate.mjs","supabase/functions/test/templates.test.ts"],"feature":""},
     {"path":"supabase/functions/_shared/csv.ts","owner":"platform-build","exports":["csvCell","csvLine"],"tests":["supabase/functions/test/mutate.mjs"],"feature":""},
-    {"path":"supabase/functions/_shared/dashboard.ts","owner":"platform-build","exports":["Ctx","Frame","Run","allowedOrigins","badBody","corsHeaders","dashboard","jwksUrl"],"tests":["supabase/functions/test/mutate.mjs"],"feature":""},
+    {"path":"supabase/functions/_shared/dashboard.ts","owner":"platform-build","exports":["Ctx","Frame","Run","allowedOrigins","badBody","corsHeaders","dashboard","jwksUrl"],"tests":["supabase/functions/test/mutate.mjs","supabase/functions/test/staff-beta-queue.test.ts"],"feature":""},
     {"path":"supabase/functions/_shared/db.ts","owner":"platform-build","exports":["ConfigError","Refusal","Sql","answerProblem","asCaller","claimSignature","connect","recordEvent","refusal","stepDown","withDb"],"tests":["supabase/functions/test/db.test.ts","supabase/functions/test/limits.test.ts","supabase/functions/test/mutate.mjs","supabase/functions/test/replay.test.ts"],"feature":""},
     {"path":"supabase/functions/_shared/dispatch.ts","owner":"platform-build","exports":["Dispatched","dispatch"],"tests":["supabase/functions/test/db.test.ts","supabase/functions/test/mutate.mjs"],"feature":""},
-    {"path":"supabase/functions/_shared/http.ts","owner":"platform-build","exports":["EMAIL","FieldProblem","Fields","H","MAX_BODY","SLUG","UUID","isDay","isInstant","json","logSink","noContent","problem","readCapped","readUpTo","requestId","serve","sha256Hex","withRequestId"],"tests":["supabase/functions/test/capture.test.ts","supabase/functions/test/import-cpu.ts","supabase/functions/test/import.test.ts","supabase/functions/test/instant.test.ts","supabase/functions/test/mutate.mjs","supabase/functions/test/request-id.test.ts","supabase/tests/tenancy.test.sql"],"feature":""},
+    {"path":"supabase/functions/_shared/http.ts","owner":"platform-build","exports":["EMAIL","FieldProblem","Fields","H","MAX_BODY","SLUG","UUID","isDay","isInstant","json","logSink","noContent","problem","readCapped","readUpTo","requestId","serve","sha256Hex","withRequestId"],"tests":["supabase/functions/test/capture.test.ts","supabase/functions/test/import-cpu.ts","supabase/functions/test/import.test.ts","supabase/functions/test/instant.test.ts","supabase/functions/test/mutate.mjs","supabase/functions/test/request-id.test.ts","supabase/functions/test/staff-beta-queue.test.ts","supabase/tests/tenancy.test.sql"],"feature":""},
     {"path":"supabase/functions/_shared/lead-alert.ts","owner":"platform-build","exports":["AlertRow","alertSubject","alertText"],"tests":["supabase/functions/test/mutate.mjs"],"feature":""},
     {"path":"supabase/functions/_shared/metrics.ts","owner":"platform-build","exports":["Collected","Row","SITEMAP_MAX_BYTES","Target","appendIndexNow","collectBing","collectPageSpeed","collectSearchConsole","dayOf","indexNowPing","keysFromEnv","originOf","pagespeedDue","pickPages","sitemapLocs","submitSitemap"],"tests":["supabase/functions/test/metrics.test.ts","supabase/functions/test/mutate.mjs"],"feature":""},
     {"path":"supabase/functions/_shared/netguard.ts","owner":"platform-build","exports":["Resolve","hostProblem","isPrivateAddress","parseV4","parseV6","privateV4","privateV6","systemResolve"],"tests":["supabase/functions/test/mutate.mjs","supabase/functions/test/netguard.test.ts","supabase/functions/test/screens-util.ts"],"feature":""},
@@ -693,7 +693,7 @@
     {"path":"supabase/functions/settings-save/index.ts","owner":"platform-build","exports":["handle"],"tests":["supabase/functions/test/cors.test.ts","supabase/functions/test/local-serve.ts","supabase/functions/test/mutate.mjs","supabase/functions/test/screens-util.ts","supabase/functions/test/team.test.ts"],"feature":""},
     {"path":"supabase/functions/site-audit/index.ts","owner":"platform-build","exports":["handle"],"tests":["supabase/functions/test/cors.test.ts","supabase/functions/test/local-serve.ts","supabase/functions/test/mutate.mjs","supabase/functions/test/site-audit.test.ts"],"feature":""},
     {"path":"supabase/functions/sitemap-submit/index.ts","owner":"platform-build","exports":["handle"],"tests":["supabase/functions/test/metrics.test.ts"],"feature":""},
-    {"path":"supabase/functions/staff-beta/index.ts","owner":"platform-build","exports":["handle"],"tests":["supabase/functions/test/staff-beta.test.ts"],"feature":""},
+    {"path":"supabase/functions/staff-beta/index.ts","owner":"platform-build","exports":["ACTIONS","handle"],"tests":["supabase/functions/test/staff-beta-queue.test.ts","supabase/functions/test/staff-beta.test.ts"],"feature":""},
     {"path":"supabase/functions/team-list/index.ts","owner":"platform-build","exports":["handle"],"tests":["supabase/functions/test/cors.test.ts","supabase/functions/test/local-serve.ts","supabase/functions/test/mutate.mjs","supabase/functions/test/team.test.ts"],"feature":""},
     {"path":"supabase/functions/test/auth.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/functions/test/capture.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -732,6 +732,7 @@
     {"path":"supabase/functions/test/settings.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/functions/test/site-audit.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/functions/test/sitekey.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"supabase/functions/test/staff-beta-queue.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/functions/test/staff-beta.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/functions/test/team.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/functions/test/templates.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
