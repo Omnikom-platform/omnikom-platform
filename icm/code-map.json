@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1252,
+    "sources": 1257,
     "unowned": 0
   },
   "files": [
@@ -108,6 +108,11 @@
     {"path":"apps/dashboard/src/pages/Widgets.tsx","owner":"platform-build","exports":["AskUs","FieldError","FieldWidget","WidgetCtx"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/Workspaces.tsx","owner":"platform-build","exports":["Workspaces"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/labels.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/PartsBoard.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/PartsBoard.tsx","owner":"platform-build","exports":["PartsBoard","PartsBoardProps","PartsBoardView","PartsBoardViewProps"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/parts-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/parts-view.ts","owner":"platform-build","exports":["BoardClient","BoardPart","ClientBoard","FlipResult","PartData","PartLine","PartMode","PlanEntry","SetPart","SetPartMode","WORDS","applyAll","flipPart","missingPartIds","partView","pillReason","planList","reasonOk"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/parts.test.kit.ts","owner":"platform-build","exports":["ENGINE_IDS","MODES","client","need","partOf","parts","withPart"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/plan.ts","owner":"platform-build","exports":["t"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/router.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/router.tsx","owner":"platform-build","exports":["router"],"tests":["apps/dashboard/tests/plan-gate.test.mjs"],"feature":""},

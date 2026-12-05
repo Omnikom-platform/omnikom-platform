@@ -278,6 +278,15 @@ only (it is the one card that changes something), enabled only when that card ch
 Keeps `04-DASHBOARD.md` section 11: workspaces, sign-off queue, jobs across sites, audit log, read-only "view as", plus the
 api_keys registry (label, kind, site, last used, Revoke, Rotate). Designed after the client screens.
 
+| Id | Slice | Part | Trigger | Result |
+|---|---|---|---|---|
+| DP-1.7-01 | 5.8 | Parts board (staff, one client): the heading "Parts", then one line per engine part in the engine's order: the part's id, its state, its data | opening a client | one line per part the board carries |
+| DP-1.7-02 | 5.8 | A part's state, one word each: "On"; "Off by criteria" (a pill: the client's answers switched it off, with its rule beside it, no switch); "Off by a manager" (a staff switch set it off, with the manager's reason); "On, set by a manager" | | two states never share a word |
+| DP-1.7-03 | 5.8 | The rule beside a pill: "Not a local business", "No site yet", "No profile yet"; a rule with no words shows its id; a pill with no rule reads "No reason recorded" | | |
+| DP-1.7-04 | 5.8 | An on part's data: "Data held", "Data missing", "Data too old"; a part that is off shows no data word | | |
+| DP-1.7-05 | 5.8 | The staff switch of a part that is not a pill: "Turn off" or "Turn on", beside the field "Reason" | click | `set_part` with the reason; with none, no call and "Give a reason of 3 to 200 characters."; a failed call: "This could not be saved. Try again." |
+| DP-1.7-06 | 5.8 | "Apply the plan" under the parts | click | `apply_plan` with the whole list once; "The plan was applied." |
+
 ### 1.8 Parts that are not screens
 The three emails (1.2), the CSV export columns, the 404 and "signed out" pages, the maintenance banner, the plain-word text of
 every gate check (one sentence per check, written once in the gate's own file so the sheet and the email say the same thing),

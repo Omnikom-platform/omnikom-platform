@@ -1,0 +1,121 @@
+/* The staff parts board: one line per part. On a phone each line is a short block (name, state, data, then the switch row); from 720px up it is one row. */
+
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  max-width: 960px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-2);
+  padding: var(--s-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.state,
+.pill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+
+/* A part the client's answers switched off: a pill on the quiet surface, no accent. */
+.pill {
+  align-self: start;
+  justify-self: start;
+  padding: var(--s-1) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-quiet);
+}
+
+.pillReason,
+.muted {
+  color: var(--ink-muted);
+}
+
+.control {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.reason {
+  width: 100%;
+}
+
+.flip {
+  min-height: var(--control-h);
+  width: 100%;
+}
+
+/* A part a manager holds: the button carries a heavier line, so the hold reads at a glance. */
+.flip[data-held='true'] {
+  border-width: 2px;
+}
+
+.notice {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  border-radius: var(--radius-control);
+  background: var(--alert);
+}
+
+.apply {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.applyButton {
+  composes: primary from '../../styles/controls.module.css';
+  width: 100%;
+}
+
+@media (min-width: 720px) {
+  .line {
+    grid-template-columns: 12rem 14rem 8rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--s-4);
+  }
+
+  .control {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .reason {
+    flex: 1 1 auto;
+  }
+
+  .flip {
+    width: auto;
+    flex: none;
+  }
+
+  .notice {
+    grid-column: 1 / -1;
+  }
+
+  .applyButton {
+    width: auto;
+    align-self: start;
+  }
+}

@@ -1,0 +1,160 @@
+{
+  "source": "E:/Omnikom Platform/head-of-operations/drafts/hive/PLATFORM/jobs/BETA-TABLES/staging-proof.txt lines 631-790 (psql '+' line ends removed), staging 2026-12-05 03:24, migrations 56/57; data: 58b, not yet applied (each part's data = private.part_data of migration 58 for the proof workspace: no run, so every on part reads missing)",
+  "clients": [
+    {
+      "id": "fdf4de54-974a-46a4-8ab6-f0bedf20c3b5",
+      "name": "TEST BETA-TABLES proof (remove)",
+      "site": null,
+      "slug": "test-beta-tables-proof",
+      "parts": [
+        {
+          "mode": "on",
+          "part": "demand",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "trends",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "serp",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "bing",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "maps",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "competitors",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "reviews",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "ai",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "ads",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "index",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "social",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "speed",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "authority",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "site-phrases",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "site-checks",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "search-console",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "listing",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "anchors",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "directories",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        },
+        {
+          "mode": "on",
+          "part": "forums",
+          "reason": null,
+          "held_by_manager": false,
+          "data": "missing"
+        }
+      ],
+      "answers": {
+        "count": 0,
+        "confirmed": 0
+      },
+      "industry": "test",
+      "last_run": null,
+      "created_at": "2026-12-05T01:24:39.557016+00:00"
+    }
+  ]
+}
