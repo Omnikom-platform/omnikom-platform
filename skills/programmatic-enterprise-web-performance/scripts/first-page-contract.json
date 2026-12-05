@@ -192,11 +192,7 @@
    "rule": "gsc",
    "maxAgeDays": 30,
    "step": "search-console",
-   "owner": "PLATFORM",
-   "ownerDecisionHosts": [
-    "omnikom.io"
-   ],
-   "ownerDecisionWhy": "Search Console for omnikom.io needs a DNS record, a file or a meta tag on the owner's own domain; the owner decides"
+   "owner": "PLATFORM"
   }
  ],
  "knownGaps": [
@@ -213,16 +209,10 @@
    "found": "2026-12-03 16:43"
   },
   {
-   "text": "intake.mjs:207 needs locations: a national business with no city cannot pass intake, so business.json is not written and approve-business cannot run (to agree with OMNIFRAME NATIONAL-MODE)",
+   "text": "intake needs locations (schemas/profile-inputs.json row locations, nonEmptyList, checked at intake.mjs:238): a national business with no city cannot pass intake, so business.json is not written and approve-business cannot run (to agree with OMNIFRAME NATIONAL-MODE)",
    "owner": "OMNIFRAME",
    "kind": "national mode",
    "found": "2026-12-03 16:48"
-  },
-  {
-   "text": "stepsRun reads only seo-run.json: a start.mjs run shows no run yet (PROFILE-FIX Fix 3)",
-   "owner": "AUDIT",
-   "kind": "board",
-   "found": "2026-12-03 16:43"
   },
   {
    "text": "a stored run from 2026-10-23 is a build-mode run; the board finds none of its audit files and shows 0%",
