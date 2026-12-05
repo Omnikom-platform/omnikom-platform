@@ -14,7 +14,6 @@ run_document	-	beta: the machine writer of the audit run is AUDIT's, not built y
 run_import	-	beta: the laptop's importer of a finished engine run is AUDIT's run-import.mjs (job 10), not built yet
 run_resume	-	internal dashboard: the staff button that sends a waiting run back to the queue; no screen calls it yet
 run_step	-	beta: the machine writer of the audit run is AUDIT's, not built yet; take.mjs only starts, beats and ends a run
-run_wait	-	beta: the machine writer of the audit run is AUDIT's, not built yet; take.mjs only starts, beats and ends a run
 set_addon_state	-	parked: add-ons are not built or planned until the owner unparks them (1-product.md, 10-expansion.md)
 set_booking_state	-	parked: bookings and calendar are parked by the owner (1-product.md, 10-expansion.md)
 set_crm_webhook	-	parked: the CRM webhook belongs to the automatic CRM push, which the owner ruled out (1-product.md, 5-crm.md)
