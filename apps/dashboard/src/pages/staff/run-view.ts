@@ -21,7 +21,7 @@ export const APPROVAL_FILE: Record<string, string> = { business: 'business.json'
 
 export const WORDS = {
   approve: t('DP-1.7-14', 'Approve'),
-  noFingerprint: t('DP-1.7-14', 'This file has no fingerprint yet'),
+  noFingerprint: t('DP-1.7-14', 'Not checked yet, so it cannot be approved. Start a new run when this one ends.'),
   noApproveFile: t('DP-1.7-14', 'The file to approve is not here yet'),
   openFirst: t('DP-1.7-14', 'Open the file first'),
   notApproved: t('DP-1.7-14', 'The approval did not go through. Try again.'),

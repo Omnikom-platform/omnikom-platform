@@ -175,7 +175,7 @@ describe('Approve on an approve-<kind> wait', () => {
   it('seeded fault: Approve enabled without a fingerprint (either shape), or with no document', () => {
     for (const d of [bodyRow('business', null), fileRow('business', null)]) {
       const tree = waitApprove('approve-business', [d], { opened: new Set([openKey(d)]) });
-      expect(labelled(tree, 'Approve')!.props.disabled).toBe(true); expect(text(tree)).toContain('This file has no fingerprint yet');
+      expect(labelled(tree, 'Approve')!.props.disabled).toBe(true); expect(text(tree)).toContain('Not checked yet, so it cannot be approved. Start a new run when this one ends.');
     }
     const none = waitApprove('approve-business', []);
     expect(labelled(none, 'Approve')!.props.disabled).toBe(true); expect(text(none)).toContain('The file to approve is not here yet');
