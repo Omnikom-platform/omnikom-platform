@@ -112,9 +112,15 @@ async function scenarios(dir) {
       check("a: the validator accepts the real manifest, refuses a mark whose playbook is missing and a modelKey that models.json lacks", !bad2.length, bad2.join(" | "));
       // judge reads models.json: its floor path writes run.json with the model it would have asked
       const jroot = path.join(tmp, "judge"); W(path.join(jroot, "site-checks", "inv-judge", ".pewp", "profile.json"), { stations: [] });
+      // a copy of the real models.json where only analysis-judge holds a test id: a swapped key or the built-in fallback gives another id and goes red
+      const jcopy = path.join(tmp, "judge-models.json"); W(jcopy, { ...(models || {}), "analysis-judge": "claude-judge-test-id" });
+      const prevModels = process.env.PEWP_MODELS_FILE;
       let model = null;
-      try { const Jm = await imp(path.join(dir, "judge.mjs")); await Jm.judge({ log() {}, now: () => Date.now(), fixes: () => [], brief: () => "" }, ["profile:inv-judge", "--cwd", jroot]); model = J(path.join(jroot, "site-checks", "inv-judge", ".pewp", "judge", "run.json")).model; } catch (e) { model = "threw: " + e.message; }
-      check("a: judge.mjs takes its model from models.json and the value is the full id claude-sonnet-5-5", model === "claude-sonnet-5-5", String(model));
+      try {
+        process.env.PEWP_MODELS_FILE = jcopy;
+        const Jm = await imp(path.join(dir, "judge.mjs")); await Jm.judge({ log() {}, now: () => Date.now(), fixes: () => [], brief: () => "" }, ["profile:inv-judge", "--cwd", jroot]); model = J(path.join(jroot, "site-checks", "inv-judge", ".pewp", "judge", "run.json")).model;
+      } catch (e) { model = "threw: " + e.message; } finally { if (prevModels === undefined) delete process.env.PEWP_MODELS_FILE; else process.env.PEWP_MODELS_FILE = prevModels; }
+      check("a: judge.mjs takes its model from models.json's analysis-judge key (a copy where only that key holds a test id)", model === "claude-judge-test-id", String(model));
     }
     if (!P || !P.runClaudeStep) { check("b to g: phrases-check.mjs exports runClaudeStep and checkPhrases", false, P && P.importError ? P.importError : "missing export"); return results; }
 
