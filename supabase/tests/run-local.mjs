@@ -1108,8 +1108,8 @@ const MUTANTS = [
   // ---- RUN-TAKER (migration 58): the laptop takes a queued run; tests T58. Run only these: --only "beta58" ----
   ['beta58: take without skip locked', "order by q.created_at, q.id limit 1 for update skip locked)", "order by q.created_at, q.id limit 1 for update)"],   // T58a (the definition holds the clause)
   ['beta58: beat without the worker check', "  perform private.run_mine(p_run, p_worker);   -- guard:run_beat", "  null;   -- guard:run_beat"],   // T58b
-  ['beta58: no stale rule', "  update public.audit_runs r set state = 'failed', error = 'no heartbeat', finished_at = now() where r.state = 'running' and coalesce(r.heartbeat_at, r.started_at, r.created_at) < now() - interval '15 minutes';\n", ""],   // T58c
-  ['beta58: the stale rule fails a waiting run', "where r.state = 'running' and coalesce(r.heartbeat_at", "where r.state in ('running', 'waiting_person') and coalesce(r.heartbeat_at"],   // T58e
+  ['beta58: no stale rule', "  update public.audit_runs r set state = 'failed', error = 'no heartbeat', finished_at = now() where r.state::text in ('running', 'waiting_claude') and coalesce(r.heartbeat_at, r.started_at, r.created_at) < now() - interval '15 minutes';\n", ""],   // T58c
+  ['beta58: the stale rule fails a waiting run', "where r.state::text in ('running', 'waiting_claude') and coalesce(r.heartbeat_at", "where r.state::text in ('running', 'waiting_claude', 'waiting_person') and coalesce(r.heartbeat_at"],   // T58e
   ['beta58: run_step without the worker check', "  w := private.run_mine(p_run, p_worker);   -- guard:run_step", "  select r.workspace_id into w from public.audit_runs r where r.id = p_run;   -- guard:run_step"],   // T58d
   ['beta58: run_document without the worker check', "  w := private.run_mine(p_run, p_worker);   -- guard:run_document", "  select r.workspace_id into w from public.audit_runs r where r.id = p_run;   -- guard:run_document"],   // T58d
   ['beta58: run_document does not update on a repeat', "on conflict (run_id, kind, name) do update set body = excluded.body, storage_path = excluded.storage_path, sha256 = excluded.sha256;", "on conflict (run_id, kind, name) do nothing;"],   // T58d (the newer body)
@@ -1130,6 +1130,40 @@ const MUTANTS = [
   ["beta58: run_resume of a run that is not waiting", "  if r.state::text <> 'waiting_person' then raise exception 'I-ANSWER run: The run is not waiting for a person.'; end if;\n", ""],   // T58f (the last assert)
   ["beta58: run_resume writes no audit row", "'run-resume', p_run::text", "'run-resumed', p_run::text"],   // T58f
   ["beta58: queue_run freezes its own position", "  v_pos := private.run_position(p_workspace);\n", "  v_pos := jsonb_build_object('answers', '[]'::jsonb, 'parts', '[]'::jsonb);\n"],   // T57d (the position holds the answers)
+  ["beta58: the stale rule spares a waiting_claude run", "where r.state::text in ('running', 'waiting_claude') and coalesce(r.heartbeat_at", "where r.state = 'running' and coalesce(r.heartbeat_at"],   // T58i
+  ["beta58: 58 keeps the old queue_run", "drop function service.queue_run(jsonb, uuid, public.audit_type);\n", ""],   // T57 (the call is ambiguous) and T58h (one queue_run)
+  ["beta58: queue_run accepts any kind", "  if p_kind is null or p_kind not in ('full', 'missing') then raise exception 'I-ANSWER kind: Use full or missing.'; end if;   -- queue_run kind rule\n", ""],   // T58i
+  ["beta58: queue_run does not store the kind", "insert into public.audit_runs (workspace_id, audit_type, kind, position, requested_by) values (p_workspace, p_audit_type, p_kind, v_pos, me)", "insert into public.audit_runs (workspace_id, audit_type, position, requested_by) values (p_workspace, p_audit_type, v_pos, me)"],   // T58i
+  ["beta58: the active test leaves out waiting_claude", "r.state::text in ('queued', 'running', 'waiting_person', 'waiting_claude'))", "r.state::text in ('queued', 'running', 'waiting_person'))"],   // T58i
+  ["beta58: the active test is gone", "  if private.run_active(p_workspace) then raise exception 'I-ANSWER run: a run is already active'; end if;\n", ""],   // T58i (queue_run and run_import)
+  ["beta58: a worker cannot hold a waiting_claude run", "r.state::text in ('running', 'waiting_claude') for update;", "r.state = 'running' for update;"],   // T58i (the beat)
+  ["beta58: run_end refuses a waiting_claude run", "if r.state::text not in ('running', 'waiting_claude') then", "if r.state::text <> 'running' then"],   // T58i (the end from waiting_claude)
+  ["beta58: run_step does not set waiting_claude", "    update public.audit_runs r set state = 'waiting_claude' where r.id = p_run;   -- run_step waiting_claude", "    null;   -- run_step waiting_claude"],   // T58i
+  ["beta58: run_step puts the run back on any write", "  elsif v_prev = 'waiting_claude' then", "  elsif true then"],   // T58i
+  ["beta58: run_step never puts the run back", "    update public.audit_runs r set state = 'running' where r.id = p_run and r.state::text = 'waiting_claude';   -- run_step back to running", "    null;   -- run_step back to running"],   // T58i
+  ["beta58: run_step does not update fresh_until", "detail = excluded.detail, fresh_until = excluded.fresh_until;", "detail = excluded.detail;"],   // T58i (the same step again)
+  ["beta58: run_step does not store fresh_until", "p_skip_reason, p_started, p_ended, p_detail, p_fresh_until)\n", "p_skip_reason, p_started, p_ended, p_detail, null)\n"],   // T58i (trends too_old)
+  ["beta58: the board counts an off part as missing", "select case when p_mode <> 'on' then null else (", "select case when p_mode <> 'on' then 'missing' else ("],   // T58i
+  ["beta58: the board lets too_old win over missing", "      when count(*) = 0 or bool_or(l.state is distinct from 'done') then 'missing'\n      when bool_or(l.fresh_until is not null and l.fresh_until < now()) then 'too_old'\n", "      when bool_or(l.fresh_until is not null and l.fresh_until < now()) then 'too_old'\n      when count(*) = 0 or bool_or(l.state is distinct from 'done') then 'missing'\n"],   // T58i (authority)
+  ["beta58: the board counts a blocked step as held", "when count(*) = 0 or bool_or(l.state is distinct from 'done') then 'missing'", "when count(*) = 0 or bool_or(l.state is null) then 'missing'"],   // T58i (reviews)
+  ["beta58: the board ignores fresh_until", "when bool_or(l.fresh_until is not null and l.fresh_until < now()) then 'too_old'", "when false then 'too_old'"],   // T58i (trends)
+  ["beta58: the board lets a skipped row replace the done row", "s.state::text in ('done', 'blocked')", "s.state::text <> 'pending'"],   // T58i (bing)
+  ["beta58: the board takes the oldest row of a step", "order by coalesce(s.finished_at, s.started_at) desc nulls last", "order by coalesce(s.finished_at, s.started_at) asc nulls last"],   // T58i (anchors)
+  ["beta58: client_board without data", "'held_by_manager', e.by_staff is not null or e.mode = 'off_manager', 'data', private.part_data(w.id, e.part, e.mode))", "'held_by_manager', e.by_staff is not null or e.mode = 'off_manager')"],   // T56c and T58i
+  ["beta58: engine_part_steps is open to everyone", "create policy engine_part_steps_staff_read on public.engine_part_steps for select to authenticated using ((select private.is_staff()));", "create policy engine_part_steps_staff_read on public.engine_part_steps for select to authenticated using (true);"],   // T58k
+  ["beta58: engine_part_steps is missing a step", "('demand', 'capture-collect'), ", ""],   // T58k (and the file compare)
+  ["beta58: the kind check is gone", "alter table public.audit_runs add constraint audit_runs_kind check (kind in ('full', 'missing', 'import')) not valid;\nalter table public.audit_runs validate constraint audit_runs_kind;\n", ""],   // T58j
+  ["beta58: a run with no requester accepted", "alter table public.audit_runs add constraint audit_runs_requested check (kind = 'import' or requested_by is not null) not valid;\nalter table public.audit_runs validate constraint audit_runs_requested;\n", ""],   // T58j
+  ["beta58: import accepts any worker name", "  if p_worker is null or p_worker !~ '^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$' then raise exception 'I-ANSWER worker: Give a worker name of 1 to 80 letters, digits and . _ : @ -.'; end if;   -- run_import worker rule\n", ""],   // T58j
+  ["beta58: import accepts no start time", "  if p_started is null then raise exception 'I-ANSWER started: Give the time the imported run started.'; end if;\n", ""],   // T58j
+  ["beta58: import accepts any position", "  if p_position is null or jsonb_typeof(p_position) is distinct from 'object' then raise exception 'I-ANSWER position: Give the position as a JSON object.'; end if;   -- run_import position rule\n", ""],   // T58j
+  ["beta58: import accepts an unknown workspace", "  if not exists (select 1 from public.workspaces w where w.id = p_workspace) then raise exception 'S-NOT-FOUND: not found'; end if;   -- run_import workspace rule\n", ""],   // T58j
+  ["beta58: import without the advisory lock", "  perform pg_advisory_xact_lock(hashtext(p_workspace::text), hashtext(p_started::text));   -- run_import lock\n", ""],   // T58j (the definition holds the lock)
+  ["beta58: 58 drops the import guard", "  if not coalesce(p_again, false) and exists (select 1 from public.audit_runs r where r.workspace_id = p_workspace and r.kind = 'import' and r.started_at = p_started) then raise exception 'S-ALREADY: this run was imported'; end if;   -- run_import guard\n", ""],   // T58j (the second import)
+  ["beta58: import ignores p_again", "if not coalesce(p_again, false) and exists", "if exists"],   // T58j (the third import)
+  ["beta58: import writes a full run", "values (p_workspace, 'import', p_position", "values (p_workspace, 'full', p_position"],   // T58j
+  ["beta58: run_import open to authenticated", "grant execute on function service.run_import(uuid, jsonb, timestamptz, text, boolean) to service_role;", "grant execute on function service.run_import(uuid, jsonb, timestamptz, text, boolean) to service_role, authenticated;"],   // T58h
+  ["beta58: the board without the open-window check", "-- the board (migration 56 again, same signature and grants): every part now carries data (private.part_data)\n-- the board: every client (or one), newest first, with its site, parts, answer counts and newest run; a client with nothing is shown\ncreate or replace function service.client_board(p_claims jsonb, p_workspace uuid default null) returns jsonb language plpgsql security definer set search_path = '' as $$\ndeclare me uuid;\nbegin\n  me := service.use_claims(p_claims);\n  if not coalesce(exists (select 1 from public.staff s where s.user_id = me) and (select auth.jwt() ->> 'aal') = 'aal2', false) then raise exception 'S-NOT-FOUND: not found'; end if;\n  if not coalesce(private.is_staff(), false) then raise exception 'S-NOT-FOUND: not found'; end if;\n", "-- the board (migration 56 again, same signature and grants): every part now carries data (private.part_data)\n-- the board: every client (or one), newest first, with its site, parts, answer counts and newest run; a client with nothing is shown\ncreate or replace function service.client_board(p_claims jsonb, p_workspace uuid default null) returns jsonb language plpgsql security definer set search_path = '' as $$\ndeclare me uuid;\nbegin\n  me := service.use_claims(p_claims);\n  if not coalesce(exists (select 1 from public.staff s where s.user_id = me) and (select auth.jwt() ->> 'aal') = 'aal2', false) then raise exception 'S-NOT-FOUND: not found'; end if;\n"],   // T57g (staff without an open window)
 ];
 
 // 5-PORT mutants: [name, 'lib' = lib/cluster-port.mjs | 'harness' = this file, text to find, text to put instead]
@@ -1207,6 +1241,16 @@ try {
     const want = `${maxBytes}|${mimes.join(',')}`, got = (b.stdout ?? '').trim();
     const same = !!maxBytes && mimes.length > 0 && got === want;
     console.log(same ? `PASS T30c media bucket limits equal upload-start (${maxBytes} bytes, ${mimes.length} types)` : `FAIL T30c media bucket limits differ from upload-start: bucket '${got || outOf(b)}' vs upload-start '${want}'`);
+    if (!same) failed++;
+  }
+  // RUN-TAKER 58b (T58k): engine_part_steps equals engine-parts.json (the file the skill reads), step for step: the table is the real database's, the list is the file's
+  if (real.setup) {
+    const ep = JSON.parse(readFileSync(join(HERE, '..', '..', 'skills', 'programmatic-enterprise-web-performance', 'schemas', 'engine-parts.json'), 'utf8'));
+    const want = ep.flatMap(p => p.steps.map(s => `${p.id}:${s}`)).sort().join(',');
+    const q = sqlOn('real', "select string_agg(part::text || ':' || step, ',' order by part::text || ':' || step collate \"C\") from public.engine_part_steps");
+    const got = (q.stdout ?? '').trim();
+    const same = want.length > 0 && got === want;
+    console.log(same ? `PASS T58k engine_part_steps equal engine-parts.json (${want.split(',').length} steps)` : `FAIL T58k engine_part_steps differ from engine-parts.json: table '${got || outOf(q)}' vs file '${want}'`);
     if (!same) failed++;
   }
   // Work order 20: the upgrade check, real and then each of its mutants (caught = the check reads something else)

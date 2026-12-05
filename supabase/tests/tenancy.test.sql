@@ -4024,7 +4024,7 @@ update content_rows set published_version = null, off_site_at = null where id = 
 -- purge has a branch; service.over_budget() names exactly the tables over their measured budget, and only the service role asks it =====
 do $$ declare t text; begin
   for t in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind = 'r'
-           and c.relname <> all (array['workspaces', 'staff', 'members', 'sites', 'integrations', 'add_ons', 'connectors', 'platform_limits', 'crm_templates', 'workspace_limits', 'crm_views', 'retention_rules', 'engine_parts']) loop
+           and c.relname <> all (array['workspaces', 'staff', 'members', 'sites', 'integrations', 'add_ons', 'connectors', 'platform_limits', 'crm_templates', 'workspace_limits', 'crm_views', 'retention_rules', 'engine_parts', 'engine_part_steps']) loop
     assert exists (select 1 from retention_rules r where r.table_name = t and r.budget_mb > 0), 'T42 the growing table ' || t || ' has no retention rule with a budget (or name it in T42''s bounded list, with the reason)';
   end loop;
   assert not exists (select 1 from retention_rules r where r.table_name <> 'webhook_events.unprocessed' and to_regclass('public.' || quote_ident(r.table_name)) is null), 'T42 every rule names a table that exists';
@@ -4527,7 +4527,7 @@ do $$ declare v_id uuid; b jsonb; c jsonb; begin
   assert c ->> 'name' = 'TEST T56 One' and c ->> 'industry' = 'plumbing' and c ->> 'slug' = 'te' || 'st-t56-one', 'T56c name, industry, slug';
   assert jsonb_typeof(c -> 'site') = 'null' and jsonb_typeof(c -> 'last_run') = 'null', 'T56c no site and no run are null';
   assert c -> 'answers' = '{"count": 0, "confirmed": 0}'::jsonb, 'T56c no answers: ' || (c -> 'answers')::text;
-  assert jsonb_array_length(c -> 'parts') = 20 and c -> 'parts' -> 0 = '{"part": "demand", "mode": "on", "reason": null, "held_by_manager": false}'::jsonb and c -> 'parts' -> 19 ->> 'part' = 'forums', 'T56c 20 parts in enum order: ' || (c -> 'parts' -> 0)::text;
+  assert jsonb_array_length(c -> 'parts') = 20 and c -> 'parts' -> 0 = '{"part": "demand", "mode": "on", "reason": null, "held_by_manager": false, "data": "missing"}'::jsonb and c -> 'parts' -> 19 ->> 'part' = 'forums', 'T56c 20 parts in enum order: ' || (c -> 'parts' -> 0)::text;
   assert jsonb_array_length(service.client_board(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2')) -> 'clients') >= 2, 'T56c no workspace returns every client (A, B and the new one)';
 end $$;
 -- (d) the TEST marks go both ways; a taken slug, a short name and a short industry are refused
@@ -4723,7 +4723,7 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   n := test.t57_audits(); perform service.set_part(s, w, 'index', 'auto'); assert test.t57_audits() = n + 1, 'T57f set_part one row';
   n := test.t57_audits(); perform service.apply_plan(s, w, '[]'::jsonb); assert test.t57_audits() = n + 1, 'T57f apply_plan one row';
   assert (select count(*) from audit_log where workspace_id = w and actor <> '00000000-0000-0000-0000-00000000005f') = 0, 'T57f every row names the staff login';
-  assert not has_function_privilege('authenticated', 'service.queue_run(jsonb,uuid,audit_type)', 'execute') and has_function_privilege('omnikom_fn', 'service.queue_run(jsonb,uuid,audit_type)', 'execute'), 'T57f closed to authenticated, open to the function role';
+  assert not has_function_privilege('authenticated', 'service.queue_run(jsonb,uuid,audit_type,text)', 'execute') and has_function_privilege('omnikom_fn', 'service.queue_run(jsonb,uuid,audit_type,text)', 'execute'), 'T57f closed to authenticated, open to the function role';
 end $$;
 -- (g) the same refusal from all nine functions of migrations 56 and 57 (two copies of one staff check, tied by one test): the same error code and text
 --     for owner A (no staff row) and for staff without an open window; staff_close needs only staff with MFA, so staff without a window may close (nothing to close)
@@ -4891,7 +4891,7 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
 end $$;
 -- (h) the doors: no machine function for anon, authenticated, PUBLIC or the function role; run_resume closed to authenticated; no machine function takes claims; one queue_run
 do $$ declare f text; begin
-  foreach f in array array['service.run_take(text)', 'service.run_beat(uuid,text)', 'service.run_end(uuid,text,text,text)', 'service.run_step(uuid,text,text,text,engine_part,step_state,text,timestamptz,timestamptz,text)',
+  foreach f in array array['service.run_take(text)', 'service.run_beat(uuid,text)', 'service.run_end(uuid,text,text,text)', 'service.run_step(uuid,text,text,text,engine_part,step_state,text,timestamptz,timestamptz,text,timestamptz)', 'service.run_import(uuid,jsonb,timestamptz,text,boolean)',
                            'service.run_document(uuid,text,text,text,jsonb,text,text)', 'service.run_wait(uuid,text,text,text)', 'service.run_resume(jsonb,uuid)'] loop
     assert not has_function_privilege('anon', f, 'execute') and not has_function_privilege('authenticated', f, 'execute'), f || ' is closed to anon and authenticated';
     assert has_function_privilege('service_role', f, 'execute'), f || ' is open to service_role';
@@ -4899,10 +4899,115 @@ do $$ declare f text; begin
     assert (select proacl is not null and not exists (select 1 from aclexplode(proacl) a where a.grantee = 0) from pg_proc where oid = f::regprocedure), f || ' is not executable by PUBLIC';
     assert has_function_privilege('omnikom_fn', f, 'execute') = (f = 'service.run_resume(jsonb,uuid)'), f || ': only the staff function is open to the function role';
   end loop;
-  assert not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname in ('run_take', 'run_beat', 'run_end', 'run_step', 'run_document', 'run_wait') and p.proargnames[1] = 'p_claims'), 'T58h no machine function takes claims';
-  assert (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname = 'queue_run') = 1, 'T58h one queue_run only';
+  assert not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname in ('run_take', 'run_beat', 'run_end', 'run_step', 'run_document', 'run_wait', 'run_import') and p.proargnames[1] = 'p_claims'), 'T58h no machine function takes claims';
+  assert (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname = 'queue_run') = 1, 'T58h one queue_run only (the old signature was dropped)';
+  assert has_function_privilege('service_role', 'service.queue_run(jsonb,uuid,audit_type,text)', 'execute') and has_function_privilege('omnikom_fn', 'service.queue_run(jsonb,uuid,audit_type,text)', 'execute') and not has_function_privilege('authenticated', 'service.queue_run(jsonb,uuid,audit_type,text)', 'execute'), 'T58h queue_run keeps its grants';
   assert not has_function_privilege('authenticated', 'private.run_position(uuid)', 'execute') and not has_function_privilege('service_role', 'private.run_mine(uuid,text)', 'execute'), 'T58h the private helpers are closed';
 end $$;
+-- (i) 58b: queue_run takes a kind (full or missing); waiting_claude keeps the worker and counts as active; the board says what each part holds
+create function test.t58_data(b jsonb, p text) returns text language sql as $$ select x ->> 'data' from jsonb_array_elements(b -> 'clients' -> 0 -> 'parts') x where x ->> 'part' = p $$;
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '58585858-0000-0000-0000-000000000000'; w2 uuid := '58585858-0000-0000-0000-000000000001'; r uuid; rb uuid; r2 uuid; n bigint; b jsonb; begin
+  n := (select count(*) from audit_runs a where a.workspace_id = w);
+  perform test.expect_error(format($q$select service.queue_run(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), %L, 'one', 'weekly')$q$, w), 'I-ANSWER kind');
+  perform test.expect_error(format($q$select service.queue_run(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), %L, 'one', 'import')$q$, w), 'I-ANSWER kind');
+  assert (select count(*) from audit_runs a where a.workspace_id = w) = n, 'T58i a refused kind made no run';
+  r := service.queue_run(s, w, 'one', 'missing');
+  assert (select a.kind = 'missing' and a.state::text = 'queued' from audit_runs a where a.id = r), 'T58i a missing run is queued with its kind';
+  perform service.run_take('t58-d'::text);
+  perform service.run_step(r, 't58-d', 'ai-ask', 'gather', 'ai', 'waiting_claude', null, now(), null, null);
+  assert (select a.state::text = 'waiting_claude' and a.worker = 't58-d' from audit_runs a where a.id = r) and (select st.state::text = 'waiting_claude' from audit_run_steps st where st.run_id = r and st.step = 'ai-ask'), 'T58i waiting_claude on the step and the run, the worker kept';
+  perform test.expect_error(format($q$select service.queue_run(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), %L)$q$, w), 'I-ANSWER run: a run is already active');
+  perform test.expect_error(format($q$select service.run_import(%L, '{}'::jsonb, now(), 't58-d')$q$, w), 'I-ANSWER run: a run is already active');
+  update audit_runs a set heartbeat_at = now() - interval '5 minutes' where a.id = r;
+  perform service.run_beat(r, 't58-d');
+  assert (select a.heartbeat_at = now() from audit_runs a where a.id = r), 'T58i a beat on a waiting_claude run';
+  perform service.run_step(r, 't58-d', 'ai-lock', 'gather', 'ai', 'running', null, now(), null, null);
+  assert (select a.state::text = 'waiting_claude' from audit_runs a where a.id = r), 'T58i a write to another step leaves the run waiting for Claude';
+  perform service.run_step(r, 't58-d', 'ai-ask', 'gather', 'ai', 'running', null, now(), null, null);
+  assert (select a.state::text = 'running' and a.worker = 't58-d' from audit_runs a where a.id = r), 'T58i the next write of the waiting step puts the run back to running';
+  -- the board: bing held (no limit), trends too_old, reviews missing (a blocked step), authority missing (missing wins over too_old), competitors held, anchors too_old, speed off, forums missing
+  update engine_parts e set mode = 'off_criteria', reason = 'site-none' where e.workspace_id = w and e.part = 'speed';
+  perform service.run_step(r, 't58-d', 'demand-bing', 'gather', 'bing', 'done', null, now(), now(), null, null);
+  perform service.run_step(r, 't58-d', 'capture-collect', 'gather', 'trends', 'done', null, now(), now(), null, now() + interval '1 day');
+  perform service.run_step(r, 't58-d', 'collect-trends', 'gather', 'trends', 'done', null, now(), now(), null, now() + interval '1 day');
+  perform service.run_step(r, 't58-d', 'collect-trends', 'gather', 'trends', 'done', null, now(), now(), null, now() - interval '1 day');   -- the same step again: the new fresh_until
+  perform service.run_step(r, 't58-d', 'trends-import', 'gather', 'trends', 'done', null, now(), now(), null, now() + interval '1 day');
+  perform service.run_step(r, 't58-d', 'collect-reviews', 'gather', 'reviews', 'done', null, now(), now(), null, now() + interval '1 day');
+  perform service.run_step(r, 't58-d', 'reputation-import', 'gather', 'reviews', 'blocked', null, now(), now(), 'BLOCKED: T58 no reviews', null);
+  perform service.run_step(r, 't58-d', 'authority', 'gather', 'authority', 'done', null, now(), now(), null, now() - interval '1 day');
+  perform service.run_step(r, 't58-d', 'competitors', 'gather', 'competitors', 'done', null, now(), now(), null, now() + interval '1 day');
+  -- the step list of each part comes from skills/programmatic-enterprise-web-performance/schemas/engine-parts.json; a part change there changes these rows
+  perform service.run_step(r, 't58-d', 'rivals', 'gather', 'competitors', 'done', null, now(), now(), null, now() + interval '1 day');
+  perform service.run_step(r, 't58-d', 'rivals-check', 'gather', 'competitors', 'done', null, now(), now(), null, now() + interval '1 day');
+  perform service.run_step(r, 't58-d', 'approve-competitors', 'gather', 'competitors', 'done', null, now(), now(), null, now() + interval '1 day');
+  perform service.run_step(r, 't58-d', 'authority-anchors', 'gather', 'anchors', 'done', null, now() - interval '2 days', now() - interval '2 days', null, now() - interval '1 day');
+  assert (select st.fresh_until is not null from audit_run_steps st where st.run_id = r and st.step = 'collect-trends'), 'T58i run_step stores fresh_until';
+  perform service.run_end(r, 't58-d', 'done', null);
+  b := service.client_board(s, w);
+  assert test.t58_data(b, 'bing') = 'held' and test.t58_data(b, 'competitors') = 'held', 'T58i a part whose steps are all done and fresh (or without a limit) is held';
+  assert test.t58_data(b, 'trends') = 'too_old' and test.t58_data(b, 'anchors') = 'too_old', 'T58i a part with a step past its fresh_until is too_old';
+  assert test.t58_data(b, 'reviews') = 'missing', 'T58i a blocked step counts as missing';
+  assert test.t58_data(b, 'authority') = 'missing', 'T58i missing wins over too_old';
+  assert test.t58_data(b, 'forums') = 'missing', 'T58i a part with no rows is missing';
+  assert (select x ->> 'data' is null and jsonb_typeof(x -> 'data') = 'null' from jsonb_array_elements(b -> 'clients' -> 0 -> 'parts') x where x ->> 'part' = 'speed'), 'T58i an off part has data null, never missing';
+  -- a later full run: a held step is written skipped/held (it does not replace the done row), a newer done row replaces the old one
+  rb := service.queue_run(s, w);
+  assert (select a.kind = 'full' from audit_runs a where a.id = rb), 'T58i the default kind is full';
+  perform service.run_take('t58-d'::text);
+  perform service.run_step(rb, 't58-d', 'demand-bing', 'gather', 'bing', 'skipped', 'held', now() + interval '1 second', now() + interval '1 second', null, null);
+  perform service.run_step(rb, 't58-d', 'authority-anchors', 'gather', 'anchors', 'done', null, now(), now(), null, now() + interval '1 day');
+  perform service.run_step(rb, 't58-d', 'ai-ask', 'gather', 'ai', 'waiting_claude', null, now(), null, null);
+  perform service.run_end(rb, 't58-d', 'done', null);   -- a run waiting for Claude can end
+  b := service.client_board(s, w);
+  assert test.t58_data(b, 'bing') = 'held', 'T58i a skipped (held) row does not replace the done row';
+  assert test.t58_data(b, 'anchors') = 'held', 'T58i the newest done row of a step is the one that counts';
+  -- a waiting_claude run is failed by the stale rule like a running one
+  r2 := service.queue_run(s, w2);
+  perform service.run_take('t58-d'::text);
+  perform service.run_step(r2, 't58-d', 'ai-ask', 'gather', 'ai', 'waiting_claude', null, now(), null, null);
+  update audit_runs a set heartbeat_at = now() - interval '16 minutes' where a.id = r2;
+  assert service.run_take('t58-e'::text) is null, 'T58i nothing is queued';
+  assert (select a.state::text = 'failed' and a.error = 'no heartbeat' from audit_runs a where a.id = r2), 'T58i a waiting_claude run with no heartbeat is failed as stale';
+end $$;
+-- (j) run_import: a run row of kind import, held by the worker; the same imported run is refused once, a second import needs p_again
+do $$ declare w uuid := '58585858-0000-0000-0000-000000000000'; t0 timestamptz := '2026-12-01 10:00:00+00'; i1 uuid; i2 uuid; i3 uuid; begin
+  perform test.expect_error(format($q$select service.run_import(%L, '{}'::jsonb, %L, 'bad worker')$q$, w, t0), 'I-ANSWER worker');
+  perform test.expect_error(format($q$select service.run_import(%L, '{}'::jsonb, null, 't58-i')$q$, w), 'I-ANSWER started');
+  perform test.expect_error(format($q$select service.run_import(%L, '[]'::jsonb, %L, 't58-i')$q$, w, t0), 'I-ANSWER position');
+  perform test.expect_error(format($q$select service.run_import(%L, '{}'::jsonb, %L, 't58-i')$q$, '58585858-0000-0000-0000-0000000000ee'::uuid, t0), 'S-NOT-FOUND');
+  assert not exists (select 1 from audit_runs a where a.kind = 'import'), 'T58j a refused import made no run';
+  i1 := service.run_import(w, '{"answers": [], "parts": []}'::jsonb, t0, 't58-i');
+  assert (select a.kind = 'import' and a.state::text = 'running' and a.worker = 't58-i' and a.started_at = t0 and a.requested_by is null and a.position = '{"answers": [], "parts": []}'::jsonb and a.heartbeat_at = now() from audit_runs a where a.id = i1), 'T58j an imported run is running, held by the worker, with its start time and no requester';
+  perform service.run_step(i1, 't58-i', 'intake', 'business', null, 'done', null, t0, t0, null, null);
+  perform service.run_document(i1, 't58-i', 'report', '', '{"n":1}'::jsonb, null, null);
+  perform service.run_end(i1, 't58-i', 'done', null);
+  assert (select a.state::text = 'done' from audit_runs a where a.id = i1) and (select count(*) = 1 from audit_run_steps st where st.run_id = i1), 'T58j the machine functions work on an imported run';
+  perform test.expect_error(format($q$select service.run_import(%L, '{}'::jsonb, %L, 't58-i')$q$, w, t0), 'S-ALREADY');
+  assert (select count(*) = 1 from audit_runs a where a.workspace_id = w and a.kind = 'import'), 'T58j a second import of the same run made no row';
+  i2 := service.run_import(w, '{}'::jsonb, t0, 't58-i', true);
+  assert i2 <> i1 and (select count(*) = 2 from audit_runs a where a.workspace_id = w and a.kind = 'import'), 'T58j p_again imports it again as a new row';
+  perform service.run_end(i2, 't58-i', 'done', null);
+  i3 := service.run_import(w, '{}'::jsonb, t0 + interval '1 hour', 't58-i');
+  assert (select count(*) = 3 from audit_runs a where a.workspace_id = w and a.kind = 'import'), 'T58j another start time is another run';
+  perform service.run_end(i3, 't58-i', 'done', null);
+  assert pg_get_functiondef('service.run_import(uuid,jsonb,timestamptz,text,boolean)'::regprocedure) like '%pg_advisory_xact_lock%', 'T58j the import locks on the workspace and the start time';
+  perform test.expect_error(format($q$update audit_runs set kind = 'weekly' where id = %L$q$, i1), 'audit_runs_kind');
+  perform test.expect_error(format($q$update audit_runs set requested_by = null where id = %L$q$, (select a.id from audit_runs a where a.workspace_id = w and a.kind = 'full' limit 1)), 'audit_runs_requested');
+end $$;
+-- (k) engine_part_steps: the 20 parts' steps as engine-parts.json lists them (run-local.mjs compares the table with the file itself); staff read only
+do $$ begin
+  assert (select count(*) from engine_part_steps) = 55 and (select string_agg(part::text || ':' || step, ',' order by part::text || ':' || step collate "C") from engine_part_steps) = 'ads:ads-import,ads:capture-collect,ads:collect-ads,ai:ai-ask,ai:ai-count,ai:ai-import,ai:ai-lock,ai:ai-prompt,anchors:authority-anchors,authority:authority,authority:authority-classify,authority:authority-vet,bing:demand-bing,competitors:approve-competitors,competitors:competitors,competitors:rivals,competitors:rivals-check,demand:autocomplete-import,demand:capture-collect,demand:collect-demand,demand:demand-bing,demand:phrases,demand:phrases-check,demand:research,directories:capture-directories,directories:collect-reviews,forums:forums,index:capture-collect,index:collect-index,index:index-import,listing:capture-maps,listing:local,maps:capture-maps,maps:city-centres,maps:collect-maps,maps:local,maps:local-grid-import,maps:local-grid-plan,reviews:collect-reviews,reviews:reputation-import,search-console:search-console,serp:capture-collect,serp:collect-serp,serp:research,site-checks:checker,site-checks:snapshot,site-phrases:autocomplete-import,social:capture-collect,social:collect-social,social:social-import,speed:crux,speed:psi,trends:capture-collect,trends:collect-trends,trends:trends-import', 'T58k engine_part_steps holds the steps of engine-parts.json';
+  assert has_table_privilege('authenticated', 'public.engine_part_steps', 'select') and not has_table_privilege('authenticated', 'public.engine_part_steps', 'insert, update, delete') and not has_table_privilege('service_role', 'public.engine_part_steps', 'select, insert, update, delete') and not has_table_privilege('anon', 'public.engine_part_steps', 'select'), 'T58k authenticated only reads engine_part_steps';
+end $$;
+set role authenticated;
+do $$ begin
+  perform test.act_as('00000000-0000-0000-0000-00000000000a', 'aal2');
+  assert (select count(*) from public.engine_part_steps) = 0, 'T58k an owner reads no engine_part_steps';
+  perform test.act_as('00000000-0000-0000-0000-00000000005f', 'aal2');
+  assert (select count(*) from public.engine_part_steps) > 0, 'T58k staff in a window read engine_part_steps';
+end $$;
+reset role;
+drop function test.t58_data(jsonb, text);
 drop function test.t58_active(uuid);
 drop function test.t58_audits();
 

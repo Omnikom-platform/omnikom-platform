@@ -31,8 +31,8 @@ Rewritten in place, under 60 lines; last 2026-12-05. Features: `docs/product/1-p
 - `check/platform/ci-diet` (a shorter CI): waits on the owner's pick on rule 11.
 
 ## Staging (read 2026-11-21; 54 to 57 added 2026-12-05)
-- Reachable; 42 of 47 migrations (52 applied 2026-11-21; 53, the replay guard, NOT applied: the migration first, then its seven
-  functions together, on the head's go; 54 to 57 NOT applied: on the head's go, proven with a TEST client); 32 functions
+- Reachable; every migration through 57 applied (2026-12-05 03:24, "DRY RUN: 0 pending of 47"; proof
+  head-of-operations/drafts/hive/PLATFORM/jobs/BETA-TABLES/staging-proof.txt); 58 NOT applied; 32 functions
   deployed (2026-11-20). Set on 2026-11-20: `GOOGLE_SERVICE_ACCOUNT_JSON`,
   `RESEND_WEBHOOK_SECRET`, `GITHUB_DISPATCH_TOKEN_V2`. The nightly backup is ON (`BACKUP_ENABLED` = true, 2026-11-21); restore run done.
 

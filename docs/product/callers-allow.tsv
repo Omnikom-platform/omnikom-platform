@@ -16,6 +16,7 @@ lead_sms_stop	C11	the SMS STOP intake is the missing half of C11
 queue_run	-	internal dashboard, job 6
 remove_test_client	-	internal dashboard, job 6
 run_document	-	beta: the machine writer of the audit run is AUDIT's, not built yet; take.mjs only starts, beats and ends a run
+run_import	-	beta: the laptop's importer of a finished engine run is AUDIT's run-import.mjs (job 10), not built yet
 run_resume	-	internal dashboard: the staff button that sends a waiting run back to the queue; no screen calls it yet
 run_step	-	beta: the machine writer of the audit run is AUDIT's, not built yet; take.mjs only starts, beats and ends a run
 run_wait	-	beta: the machine writer of the audit run is AUDIT's, not built yet; take.mjs only starts, beats and ends a run
