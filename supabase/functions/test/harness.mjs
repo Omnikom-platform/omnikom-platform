@@ -102,17 +102,18 @@ export async function startHarness() {
           if (state.signFail && path.includes(state.signFail)) return send(400, { message: 'Object not found' });
           return send(200, { url: `/object/upload/sign/media/${path}?token=fake-token`, token: 'fake-token' });
         }
-        if (req.method === 'POST' && u.pathname.startsWith('/storage/v1/object/sign/media/')) {
-          const path = decodeURIComponent(u.pathname.slice('/storage/v1/object/sign/media/'.length));
+        const dl = /^\/storage\/v1\/object\/sign\/(media|audit)\//.exec(u.pathname);   // the 'audit' bucket is the run documents' (staff-beta doc_link)
+        if (req.method === 'POST' && dl) {
+          const path = decodeURIComponent(u.pathname.slice(dl[0].length));
           const okKey = req.headers.authorization === `Bearer ${SECRET}`;
           let expiresIn = null; try { expiresIn = JSON.parse(body).expiresIn ?? null; } catch { /* recorded as null */ }
-          state.signed.push({ path, authorized: okKey, expiresIn });
+          state.signed.push({ path, authorized: okKey, expiresIn, bucket: dl[1] });
           if (!okKey) return send(401, { message: 'no' });
           state.inflight++; state.maxInflight = Math.max(state.maxInflight, state.inflight);
           return setTimeout(() => {
             state.inflight--;
             if (state.signFail && path.includes(state.signFail)) return send(400, { message: 'Object not found' });
-            send(200, { signedURL: `/object/sign/media/${path}?token=fake-download-token` });
+            send(200, { signedURL: `/object/sign/${dl[1]}/${path}?token=fake-download-token` });
           }, state.signDelayMs);
         }
         if (req.method === 'DELETE' && u.pathname === '/storage/v1/object/media') {

@@ -475,6 +475,12 @@ const MUTANTS = [
   ['E5-SIG: the cache has no cap', F + '_shared/site-keys.ts', 'if (this.m.size >= this.max)', 'if (false)', 'sitekey.test.ts'],
   ['E5-SIG: the keys are held for an hour', F + '_shared/site-keys.ts', 'export const KEY_CACHE_MS = 10_000;', 'export const KEY_CACHE_MS = 3_600_000;', 'sitekey.test.ts'],
   ['E5-SIG: a refill keeps the old entry', F + '_shared/site-keys.ts', '    this.m.delete(k);\n    if (keys.length === 0) return;', '    if (this.m.has(k)) return;\n    if (keys.length === 0) return;', 'sitekey.test.ts'],
+  // ---- STACK-2 (real-DB cases of the run screen's two actions); run only these: --only "RUNDB:" ----
+  ['RUNDB: doc_link leaves no refused event for a login that is not staff', F + 'staff-beta/run-actions.ts', "  await recordEvent(c.sql, 'refused', 'S-NOT-FOUND', { workspace: null, actor: c.sub, fn });\n", '', 'staff-beta-realdb.test.ts'],
+  ['RUNDB: doc_link has no staff wall of its own', F + 'staff-beta/run-actions.ts', "  const no = await wall(c, 'doc-link'); if (no) return no;\n", '', 'staff-beta-realdb.test.ts'],
+  ['RUNDB: doc_link signs from the media bucket', F + 'staff-beta/run-actions.ts', "await sign(path, DOC_LINK_SECONDS, 'audit')", "await sign(path, DOC_LINK_SECONDS, 'media')", 'staff-beta-realdb.test.ts'],
+  ['RUNDB: run_resume answers 204 and does not resume', F + 'staff-beta/run-actions.ts', "  await c.sql`select service.run_resume(${c.jwtClaims}::jsonb, ${run}::uuid)`;\n", '', 'staff-beta-realdb.test.ts'],
+  ['RUNDB: the step column test expects no step', F + 'test/staff-beta-realdb.test.ts', "{ step: 'capture-serp', kind: 'ranks' }", "{ step: null, kind: 'ranks' }", 'staff-beta-realdb.test.ts'],
 ];
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
