@@ -630,14 +630,14 @@ if (on('workflows')) {
   const wf = Object.fromEntries(files.map((f) => [f, readFileSync(join(WF, f), 'utf8')]));
   const lines = (f) => wf[f].split('\n');
   const jobCount = (f) => { const l = lines(f), at = l.indexOf('jobs:'); return l.slice(at + 1).filter((x) => /^  [A-Za-z0-9_-]+:\s*$/.test(x)).length; };
-  await check('workflows: the nine files exist', () => same(files, ['alerts.yml', 'backup.yml', 'ci.yml', 'flows.yml', 'keepalive.yml', 'key-rotation.yml', 'media.yml', 'publish.yml', 'restore-drill.yml']));
+  await check('workflows: the ten files exist (full.yml, the heavy sweep, is the tenth)', () => same(files, ['alerts.yml', 'backup.yml', 'ci.yml', 'flows.yml', 'full.yml', 'keepalive.yml', 'key-rotation.yml', 'media.yml', 'publish.yml', 'restore-drill.yml']));
   await check('workflows: every file sets permissions contents: read for the whole workflow', () => files.every((f) => /^permissions:\n  contents: read\n/m.test(wf[f])) || files.filter((f) => !/^permissions:\n  contents: read\n/m.test(wf[f])).join(','));
   await check('workflows: every action is pinned by a 40 hex commit SHA with its version in a comment (supply-chain rule 7)', () => {
     const uses = files.flatMap((f) => lines(f).filter((l) => /^\s+(- )?uses:/.test(l)).map((l) => [f, l.trim()]));
     const bad = uses.filter(([, l]) => !/^(- )?uses: [\w.-]+\/[\w.-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(l));
     return (uses.length >= 15 && bad.length === 0) || JSON.stringify(bad.slice(0, 2));
   });
-  await check('workflows: every job has a timeout', () => files.every((f) => jobCount(f) > 0 && (wf[f].match(/^    timeout-minutes: \d+$/gm) || []).length === jobCount(f)) || files.map((f) => [f, jobCount(f), (wf[f].match(/^    timeout-minutes: \d+$/gm) || []).length].join(':')).join(' '));
+  await check('workflows: every job has a timeout', () => files.every((f) => jobCount(f) > 0 && (wf[f].match(/^    timeout-minutes: (\d+|\$\{\{ matrix\.timeout \}\})$/gm) || []).length === jobCount(f)) || files.map((f) => [f, jobCount(f), (wf[f].match(/^    timeout-minutes: (\d+|\$\{\{ matrix\.timeout \}\})$/gm) || []).length].join(':')).join(' '));
   await check('workflows: a secret is read only into an env: entry, never into a command line', () => {
     const bad = files.flatMap((f) => lines(f).filter((l) => l.includes('secrets.') && !/^\s+[A-Z][A-Z0-9_]*: \$\{\{ secrets\.[A-Z0-9_]+ \}\}$/.test(l) && !/^\s*#/.test(l)).map((l) => f + ': ' + l.trim()));
     return bad.length === 0 || bad[0];
@@ -673,15 +673,20 @@ if (on('workflows')) {
   await check('keepalive.yml: Mondays 06:00 UTC and by hand, one status call per target staging with the four staging names', () =>
     wf['keepalive.yml'].includes("cron: '0 6 * * 1'") && wf['keepalive.yml'].includes('workflow_dispatch:') && wf['keepalive.yml'].includes('omnikom.mjs status --target staging')
     && ['STAGING_DB_URL', 'STAGING_SUPABASE_REF', 'STAGING_SUPABASE_SECRET_KEY', 'STAGING_SUPABASE_PUBLISHABLE_KEY'].every((n) => wf['keepalive.yml'].includes('secrets.' + n)));
-  await check('ci.yml: the ten jobs, and the four downloaded binaries (gitleaks, osv-scanner, actionlint, shellcheck) are pinned by exact version and sha256 and the sum is checked; actionlint is given the pinned shellcheck', () => {
+  await check('ci.yml: the nine jobs, and the binaries (gitleaks, actionlint, shellcheck in ci.yml; osv-scanner in full.yml) are pinned by exact version and sha256 and the sum is checked; actionlint is given the pinned shellcheck', () => {
     const t = wf['ci.yml'], at = t.split('\n').indexOf('jobs:');
     const jobs = t.split('\n').slice(at + 1).filter((x) => /^  [a-z]+:\s*$/.test(x)).map((x) => x.trim().slice(0, -1));
-    return same(jobs, ['gates', 'factory', 'functions', 'audit', 'cli', 'dashboard', 'departments', 'secrets', 'workflows', 'advisor'])
+    return same(jobs, ['gates', 'factory', 'functions', 'audit', 'cli', 'dashboard', 'departments', 'secrets', 'workflows'])
       && t.includes('551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb') && t.includes('8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8')
       && t.includes('b7af85e41cc99489dcc21d66c6d5f3685138f06d34651e6d34b42ec6d54fe6f6') && t.includes('shellcheck/releases/download/v0.11.0/')
       && t.includes('-shellcheck "$RUNNER_TEMP/shellcheck-v0.11.0/shellcheck"')
-      && (t.match(/sha256sum --check -/g) || []).length === 4 && t.includes('gitleaks/releases/download/v8.30.1/')
-      && t.includes('160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b') && t.includes('osv-scanner/releases/download/v2.7.0/') && t.includes('actionlint/releases/download/v1.7.12/') && t.includes('fetch-depth: 0');
+      && (t.match(/sha256sum --check -/g) || []).length === 3 && t.includes('gitleaks/releases/download/v8.30.1/')
+      && !t.includes('osv-scanner') && wf['full.yml'].includes('160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b  .tools/bin/osv-scanner" | sha256sum --check -') && wf['full.yml'].includes('osv-scanner/releases/download/v2.7.0/') && t.includes('actionlint/releases/download/v1.7.12/') && t.includes('fetch-depth: 0');
+  });
+  await check('full.yml: runs on push to master and on a nightly schedule, and its alert job calls full-alert.mjs only when the run failed', () => {
+    const t = wf['full.yml'], l = lines('full.yml'), alertAt = l.indexOf('  alert:'), alert = alertAt < 0 ? '' : l.slice(alertAt).join('\n');
+    return /^on:\n  push:\n    branches: \[master,/m.test(t) && /^  schedule:\n    - cron: '\d+ \d+ \* \* \*'$/m.test(t)
+      && /^    needs: \[checks, mutants\]$/m.test(alert) && /^    if: failure\(\)$/m.test(alert) && alert.includes('node tools/omnikom-cli/lib/full-alert.mjs ');
   });
   // FLOWS-RUNNER-1: one named staging flow on GitHub's runner, by hand (flows.yml), and its result line (.github/scripts/flows-result.mjs)
   const t = wf['flows.yml'];
