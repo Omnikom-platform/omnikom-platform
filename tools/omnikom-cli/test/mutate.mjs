@@ -1133,7 +1133,7 @@ const MUTANTS = [
   ["[take7c] seo take: a told approval signs", "commands/take.mjs", " and a.confirmed_at is not null", "", 'unit'],
   ["[take7c] seo take: another workspace's approval signs", "commands/take.mjs", "a.workspace_id = ${uuidLit(run.workspace_id)} and a.item", "a.workspace_id is not null and a.item", 'unit'],
   ["[take7c] seo take: an email becomes the --by", "commands/take.mjs", "!String(a.name).includes('@')", "true", 'unit'],
-  ["[take7c] seo take: an approved:false answer signs", "commands/take.mjs", "a.value.approved === false", "false", 'unit'],
+  ["[take7c] seo take: an approved:false answer signs", "commands/take.mjs", "a.value && a.value.approved !== true", "a.value && a.value.approved === 'never'", 'unit'],
   ["[take7c] seo take: the folder path goes into the error line", "commands/take.mjs", "or its folder is gone`", "or its folder is gone: ${pewp}`", 'unit'],
   ["[take7c] seo take: a sign without --by from the row", "commands/take.mjs", "'--cwd', skill, '--by', by]", "'--cwd', skill]", 'unit'],
   ["[take7c] seo take: a resumed run starts seo run", "commands/take.mjs", "resumed ? 'resume' : 'run'", "'run'", 'unit'],
