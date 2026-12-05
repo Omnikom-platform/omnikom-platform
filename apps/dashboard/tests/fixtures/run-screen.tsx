@@ -1,0 +1,52 @@
+// Test-only fixture page for the run screen (served by `vite dev` at /tests/fixtures/run-screen.html?state=<name>; never a route, never in dist).
+// Invented TEST rows; the senders are fakes that make no network call. Used by the captures of the run-screen jobs.
+import { createRoot } from 'react-dom/client';
+import { useState } from 'react';
+import '../../src/styles/tokens.css';
+import '../../src/styles/base.css';
+import { RunView } from '../../src/pages/staff/Run';
+import { openKey, type DocRow, type RunRow, type RunState, type StepRow, type StepState } from '../../src/pages/staff/run-view';
+import type { RunData } from '../../src/pages/staff/run-data';
+
+const run = (state: RunState, o: Partial<RunRow> = {}): RunRow => ({ id: 'r1', state, waiting_for: null, error: null, created_at: '2026-12-05T10:00:00Z', started_at: '2026-12-05T10:00:05Z', finished_at: null, ...o });
+const step = (name: string, state: StepState, o: Partial<StepRow> = {}): StepRow => ({ step: name, station: 'collect', part: null, state, skip_reason: null, detail: null, ...o });
+const doc = (id: string, kind: string, o: Partial<DocRow> = {}): DocRow => ({ id, kind, name: '', step: null, body: null, storage_path: null, sha256: null, ...o });
+const SHA = 'a'.repeat(64);
+
+const done: StepRow[] = [step('site-scan', 'done'), step('search-snapshot', 'done'), step('page-plan', 'done')];
+const waiting = (docs: DocRow[]): RunData => ({
+  run: run('waiting_person'),
+  steps: [step('site-scan', 'done'), step('approve-business', 'waiting_person', { detail: 'Read business.json, then approve it' })],
+  docs,
+});
+const businessFile = (sha: string | null) => doc('af1', 'approval-business', { storage_path: 'test/r1/business.json', sha256: sha });
+
+export const STATES: Record<string, { data: RunData; opened?: boolean; note?: string }> = {
+  queued: { data: { run: run('queued', { started_at: null }), steps: [], docs: [] } },
+  running: { data: { run: run('running'), steps: [step('site-scan', 'done'), step('search-snapshot', 'running'), step('page-plan', 'pending')], docs: [] } },
+  failed: { data: { run: run('failed', { error: 'no heartbeat from the worker', finished_at: '2026-12-05T10:09:00Z' }), steps: [step('site-scan', 'done'), step('search-snapshot', 'failed', { detail: 'Search page did not load' })], docs: [] }, note: 'The run did not start. Try again.' },
+  done: { data: { run: run('done', { finished_at: '2026-12-05T10:20:00Z' }), steps: done, docs: [
+    doc('d1', 'audit-pdf', { storage_path: 'test/r1/audit.pdf' }),
+    doc('d2', 'page-plan', { body: { pages: ['home', 'services', 'contact'] } }),
+    doc('d3', 'findings', { name: 'speed', step: 'site-scan', body: 'The home page loads in two seconds on a phone.' }),
+  ] } },
+  waiting: { data: { run: run('waiting_person'), steps: [step('site-scan', 'waiting_person', { detail: 'Person needed: confirm the address with the client' })], docs: [] } },
+  'approve-disabled': { data: waiting([businessFile(SHA)]) },
+  'approve-open': { data: waiting([businessFile(SHA)]), opened: true },
+  'no-fingerprint': { data: waiting([businessFile(null)]), opened: true },
+};
+
+function Page() {
+  const name = new URLSearchParams(location.search).get('state') ?? 'queued';
+  const s = STATES[name] ?? STATES.queued!;
+  const [opened, setOpened] = useState<Set<string>>(() => new Set(s.opened ? s.data.docs.map(openKey) : []));
+  return (
+    <main style={{ maxWidth: 720, margin: '0 auto', padding: 16 }}>
+      <RunView data={s.data} note={s.note ?? null} busy={false} opened={opened}
+        onRun={() => {}} onResume={() => {}} onApprove={() => {}}
+        onFile={id => setOpened(new Set([...opened, ...s.data.docs.filter(d => d.id === id).map(openKey)]))} />
+    </main>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<Page />);
