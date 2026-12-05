@@ -67,7 +67,8 @@ export const STEPS = [
   ADV('Advisor pattern rewrite tests', 'test/test-rewrites.mjs'), ADV('Advisor 5.1 compiler tests', 'test/test-compile-51.mjs'), ADV('Advisor engine names no client text', 'test/no-client-text.mjs'),
   ADV('Advisor golden turns', 'test/golden-turns.mjs'), ADV('Advisor session report tests', 'test/test-report.mjs'), ADV('Advisor provision script tests', 'test/test-provision.mjs'),
   // the database walls: Postgres starts only for these (postgres: true)
-  S('database walls', 'supabase/tests/run-local.mjs', { postgres: true }),
+  // noMutants: a change under supabase/migrations/ alone runs the walls with --no-mutants (the real migration and the upgrade case); the walls' own folder runs them with mutants
+  S('database walls', 'supabase/tests/run-local.mjs', { postgres: true, noMutants: true }),
   S('publish-ready parity (SQL vs JS)', 'supabase/tests/publish-parity.mjs', { postgres: true }),
   S('Migration applier proof', 'tools/migration-lint/test/apply-proof.mjs', { postgres: true }),
   S('inbox-state tests', 'supabase/ops/test/inbox-state.test.mjs', { postgres: true }),
@@ -137,7 +138,7 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
   if (allWhy) for (const s of present) if (!s.postgres && !picked.has(s)) pick(s, allWhy);
   const chosen = present.filter(s => picked.has(s));
   const cmdOf = s => {
-    if (s.kind !== 'deno') return ['node', s.script, ...s.args];
+    if (s.kind !== 'deno') return ['node', s.script, ...s.args, ...(s.noMutants && picked.get(s).every(f => f.startsWith('supabase/migrations/')) ? ['--no-mutants'] : [])];
     const ts = picked.get(s).filter(f => /\.tsx?$/.test(f));
     return ts.length ? ['deno', 'check', ...ts] : ['deno', 'task', 'check'];
   };
@@ -160,6 +161,14 @@ export function laptopSource(git, root) {
 }
 
 const PG_BINS = ['/usr/lib/postgresql/16/bin'];
+// a failing step shows every line that starts with FAIL or holds 'not ok', in order, then the last 40 lines; no line twice
+export function failTail(text, last = 40) {
+  const lines = String(text).trim().split(/\r?\n/);
+  const keep = new Set();
+  lines.forEach((l, i) => { if (/^FAIL\b|not ok/.test(l) || i >= lines.length - last) keep.add(i); });
+  return [...keep].sort((a, b) => a - b).map(i => lines[i]);
+}
+
 // runs the selected steps one after the other -> [{ name, status, seconds, tail }]
 export function runSteps(sel, { repo, env = process.env, spawn = spawnSync, now = Date.now } = {}) {
   const out = [];
@@ -175,7 +184,7 @@ export function runSteps(sel, { repo, env = process.env, spawn = spawnSync, now 
     let r = { ok: true, text: '' };
     if (s.npm && !existsSync(join(repo, s.npm, 'node_modules'))) r = run('npm', ['ci', '--prefix', s.npm, '--ignore-scripts', '--no-fund']);
     if (r.ok) r = run(s.cmd[0], s.cmd.slice(1));
-    out.push({ name: s.name, status: r.ok ? 'PASS' : 'FAIL', seconds: (now() - t0) / 1000, tail: r.ok ? [] : r.text.trim().split(/\r?\n/).slice(-40) });
+    out.push({ name: s.name, status: r.ok ? 'PASS' : 'FAIL', seconds: (now() - t0) / 1000, tail: r.ok ? [] : failTail(r.text) });
   }
   return out;
 }
