@@ -128,9 +128,18 @@ describe('AddClient: step 6 lists every answer', () => {
     { id: '3', question: 'position.place', item: 'fl-tampa', value: { kind: 'served', city: 'Tampa', state: 'FL', profile: 'unknown' }, source: 'told', step: 'places', confirmed: false },
   ];
   it('the rows are the business and then each answer', () => {
-    const rows = reviewRows('TEST Add form', 'plumbing', answers);
+    const rows = reviewRows('TEST Add form', INDUSTRIES[0]!.value, answers);
     expect(rows).toHaveLength(2 + answers.length);
-    expect(rows.map(r => r.text)).toEqual(['TEST Add form', 'plumbing', 'Has no site', 'A local area', 'City served, Tampa, FL']);
+    expect(rows.map(r => r.text)).toEqual(['TEST Add form', INDUSTRIES[0]!.label, 'Has no site', 'A local area', 'City served, Tampa, FL']);
+  });
+  it('the Industry row shows the label of the picked industry, never its slug', () => {
+    const pick = INDUSTRIES[0]!;
+    const row = reviewRows('n', pick.value, []).find(r => r.label === 'Industry');
+    expect(row?.text).toBe(pick.label);
+    expect(pick.label).not.toBe(pick.value);
+  });
+  it('an unknown industry shows the slug as typed', () => {
+    expect(reviewRows('n', 'not-a-trade', []).find(r => r.label === 'Industry')?.text).toBe('not-a-trade');
   });
   it('the markup shows every row', () => {
     const rows = reviewRows('TEST Add form', 'plumbing', answers);
