@@ -1096,7 +1096,7 @@ async function toolsAndCi() {
     check('ci on the real ci.yml: every job and step is mapped (none "not mapped"), every job PASSes with the commands faked', r.exit === 0 && r.json.data.total === jobCount && jobCount >= 8 && unmapped.length === 0, `${unmapped.map(s => s.name).join('; ')} ${r.all.slice(0, 300)}`);
     const wantNode = [...ciReal.matchAll(/^\s+run: node (.+)$/gm)].map(m => m[1].trim().split(' '));
     const gotNode = calls.filter(c => c.cmd === process.execPath && c.args[0] !== '--version' && !String(c.args[0]).endsWith('npm-cli.js')).map(c => c.args);
-    check('ci on the real ci.yml: every `run: node ...` line is run exactly as written, in file order', wantNode.length >= 12 && JSON.stringify(gotNode) === JSON.stringify(wantNode), `${gotNode.length} of ${wantNode.length}`);
+    check('ci on the real ci.yml: every `run: node ...` line is run exactly as written, in file order', wantNode.length >= 9 && JSON.stringify(gotNode) === JSON.stringify(wantNode), `${gotNode.length} of ${wantNode.length}`);
     const wantNpm = /^\s+run: npm (ci .+)$/m.exec(ciReal)[1].split(' ');
     const gotNpm = calls.find(c => String(c.args[0]).endsWith('npm-cli.js'));
     check('ci on the real ci.yml: npm ci runs as written with --install', gotNpm && JSON.stringify(gotNpm.args.slice(1)) === JSON.stringify(wantNpm), gotNpm && JSON.stringify(gotNpm.args));
