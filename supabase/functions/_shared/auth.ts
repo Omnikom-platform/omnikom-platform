@@ -6,7 +6,8 @@
 // nbf not in the future, aud includes "authenticated", sub is a uuid. The JWKS is kept in module scope for 10 minutes and fetched again
 // once when a token names a kid the cache does not know (a key rotation), but not more often than every 30 seconds, so a stream of
 // forged kids cannot turn into a stream of fetches.
-// What SQL gets is exactly { sub, aal, role, email } (sqlClaims): the aal value is what private.is_staff() reads (aal2 = MFA).
+// What SQL gets is exactly { sub, aal, role, email, session_id } (sqlClaims), all read from the verified token's own payload: the aal value and
+// the session_id are what private.is_staff() reads (aal2 = MFA; the session names the factor, migration 59). Never from a header or a body.
 export type Claims = { sub: string; aal: string; exp: number; aud: string | string[]; role: string; email?: string; [k: string]: unknown };
 export type VerifyOptions = { jwksUrl: string; now?: () => number; fetchImpl?: typeof fetch };
 
@@ -106,7 +107,12 @@ export async function verifyUserJwt(req: Request, opts: VerifyOptions): Promise<
     role: typeof payload.role === 'string' ? payload.role : 'authenticated', email: typeof payload.email === 'string' ? payload.email : undefined };
 }
 
-/** The claims handed to SQL: exactly sub, aal, role, email (private.is_staff() reads aal). */
-export function sqlClaims(c: Claims): { sub: string; aal: string; role: string; email: string | null } {
-  return { sub: c.sub, aal: c.aal, role: c.role, email: c.email ?? null };
+/** What SQL gets of a verified login (see sqlClaims). */
+export type SqlClaims = { sub: string; aal: string; role: string; email: string | null; session_id: string | null };
+
+/** The claims handed to SQL: exactly sub, aal, role, email, session_id (private.is_staff() reads aal and session_id, migration 59).
+ *  session_id is the verified token's own, lower-cased when it is a UUID string, else null. */
+export function sqlClaims(c: Claims): SqlClaims {
+  const s = c.session_id;
+  return { sub: c.sub, aal: c.aal, role: c.role, email: c.email ?? null, session_id: typeof s === 'string' && UUID.test(s) ? s.toLowerCase() : null };
 }

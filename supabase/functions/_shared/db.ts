@@ -10,6 +10,7 @@
 //  * recordEvent: a refusal rolled its own transaction back, so the security event is a call of its own (service.record_security_event).
 // capture-lead keeps its own copy of refusal (not edited in slice 4.2); the follow-up is one refusal in _shared.
 import postgres from 'npm:postgres@3.4.5';
+import type { SqlClaims } from './auth.ts';
 
 // deno-lint-ignore no-explicit-any
 export type Sql = any;
@@ -136,7 +137,7 @@ export async function claimSignature(sql: Sql, header: string | null): Promise<b
  *  caller's verified claims, which is exactly the state a signed-in browser's request has, so every policy answers as it does for that person.
  *  `set local` ends with the transaction; the next statement steps down again in its own (stepDown). SET ROLE is checked against the session user (postgres),
  *  which Supabase makes a member of authenticated; fail closed if it is not (the statement throws and nothing is read). */
-export async function asCaller<T>(sql: Sql, claims: { sub: string; aal: string; role: string; email: string | null }, fn: (tx: Sql) => Promise<T>): Promise<T> {
+export async function asCaller<T>(sql: Sql, claims: SqlClaims, fn: (tx: Sql) => Promise<T>): Promise<T> {
   return await sql.begin(async (tx: Sql) => {
     await tx.unsafe('set local role authenticated');
     await tx`select set_config('request.jwt.claims', ${JSON.stringify(claims)}, true), set_config('request.jwt.claim.sub', ${claims.sub}, true)`;

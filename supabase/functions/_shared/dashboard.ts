@@ -4,12 +4,12 @@
 //   verify_jwt is the first wall, this is the second) -> JSON object body (400 BODY) -> the function's own steps with a connection
 //   whose every statement steps down to omnikom_fn -> a refusal from the database becomes its platform code and status, and a security event
 //   (code, workspace when known, actor = the login) -> anything else is a plain 500 that says nothing about the cause.
-import { verifyUserJwt, sqlClaims, type Claims } from './auth.ts';
+import { verifyUserJwt, sqlClaims, type Claims, type SqlClaims } from './auth.ts';
 import { connect, ConfigError, refusal, recordEvent, type Sql } from './db.ts';
 import { MAX_BODY, problem, sha256Hex, type FieldProblem } from './http.ts';
 
 export type Ctx = {
-  sql: Sql; claims: Claims; sub: string; jwtClaims: { sub: string; aal: string; role: string; email: string | null }; fn: string;
+  sql: Sql; claims: Claims; sub: string; jwtClaims: SqlClaims; fn: string;
   /** the workspace this call is about, once known: refusals after that are recorded against it */
   workspace: string | null;
   site: string | null;
