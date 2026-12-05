@@ -36,6 +36,22 @@ describe('a run that did not fully reach the board', () => {
   });
 });
 
+const END_DOCS = 'The run ended without all of its end documents (the client PDF or the page plan). It is not complete here.';
+describe('a run that ended without its end documents', () => {
+  it('END DOCUMENTS 1 of 2 gives the plain headline', () => {
+    const r = runReason('seo run exit 1: END DOCUMENTS: 1 of 2 not made; the run is not complete on the board');
+    expect(r.headline).toBe(END_DOCS); expect(r.raw).toBeNull();
+  });
+  it('other counts give the same headline, with no number or file name', () => {
+    const r = runReason('seo run exit 1: END DOCUMENTS: 2 of 2 not made; the run is not complete on the board');
+    expect(r.headline).toBe(END_DOCS); expect(r.headline).not.toMatch(/\d|\.json|\.pdf/);
+  });
+  it('the joined line keeps the DB words', () => {
+    const r = runReason('seo run exit 1: DB OUTBOX: 2 calls not sent (db-outbox.jsonl); END DOCUMENTS: 1 of 2 not made; the run is not complete on the board');
+    expect(r.headline).toBe(NOT_ON_BOARD);
+  });
+});
+
 describe('a run stop reason in plain words', () => {
   it('each producer gives its plain headline, with no code word in it', () => {
     for (const [raw, words] of PRODUCERS) {
