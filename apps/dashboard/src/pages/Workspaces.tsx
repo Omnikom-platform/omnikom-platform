@@ -8,6 +8,19 @@ import { t } from '../plan';
 import css from './Login.module.css';
 import { Skeleton } from '../Skeleton';
 
+type Read<T> = { data?: T; error?: unknown; isLoading: boolean };
+type Mem = { workspace: { slug: string } };
+
+/** Where a login goes after sign in: 'wait' until both reads are back; a staff login (any level) to the staff tool; one business = its slug; else null. A failed read never gives a destination. */
+export function landingOf(mem: Read<Mem[]>, aal: Read<{ isStaff: boolean; level?: string | null }>): 'wait' | '/staff' | { ws: string } | null {
+  if (mem.error || aal.error) return null;
+  if (mem.isLoading || aal.isLoading) return 'wait';
+  if (!mem.data || !aal.data) return null;
+  if (aal.data.isStaff) return '/staff';
+  const only = mem.data[0];
+  return mem.data.length === 1 && only ? { ws: only.workspace.slug } : null;
+}
+
 /**
  * After sign in: one business = straight in (DP-1.2-07); two or more = one row per business with name, role, Open; none = DP-1.2-12;
  * a staff login without the second factor goes on to the staff tool, which asks for the code (DP-1.2-11).
@@ -19,14 +32,14 @@ export function Workspaces() {
   const mem = useMemberships(userId);
   const aal = useStaffAal(userId);
   const list = mem.data ?? [];
+  const go = landingOf(mem, aal);
   const needsSecondFactor = Boolean(aal.data?.isStaff && aal.data.level !== 'aal2');
 
   useEffect(() => { document.title = t('DP-1.2s-09', 'Choose a business'); }, []);
   useEffect(() => {
-    const only = list[0];
-    if (needsSecondFactor) void nav({ to: '/staff', replace: true });
-    else if (list.length === 1 && only) void nav({ to: '/w/$ws/leads', params: { ws: only.workspace.slug }, replace: true });
-  }, [list, needsSecondFactor, nav]);
+    if (go === '/staff') void nav({ to: '/staff', replace: true });
+    else if (go && go !== 'wait') void nav({ to: '/w/$ws/leads', params: { ws: go.ws }, replace: true });
+  }, [go, nav]);
 
   if (mem.error || aal.error) return <main className={css.page}><p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p><SignOutButton /></main>;
   if (mem.isLoading || aal.isLoading) return <main className={css.page}><Skeleton /></main>;
