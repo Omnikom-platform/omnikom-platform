@@ -64,7 +64,7 @@ async function scenarios(dir) {
   const pewp = (n) => { const p = path.join(tmp, n, ".pewp"); fs.mkdirSync(p, { recursive: true }); return p; };
   const put = (p, rel, text, mtime) => { const f = path.join(p, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); if (mtime) fs.utimesSync(f, mtime, mtime); return f; };
   const mk = (n, extra = {}) => { const p = pewp(n), sink = extra.sink || fakeSink(), logs = []; const w = W.createWriter({ sink, pewp: p, run: extra.run || "run-1", worker: "w1", env: extra.env || {}, log: (l) => logs.push(l) }); return { p, sink, logs, w }; };
-  const step = (id) => ({ id, module: "m", station: "st", part: null });
+  const step = (id, maxAgeDays) => ({ id, module: "m", station: "st", part: null, ...(maxAgeDays === undefined ? {} : { maxAgeDays }) });
   const E = (state, more = {}) => ({ id: "x", module: "m", state, startedAt: "2026-12-05T01:00:00.000Z", endedAt: "2026-12-05T01:01:00.000Z", ...more });
   const safe = async (name, fn) => { try { await fn(); } catch (e) { ck(name, false, "crashed: " + e.message); } };
 
@@ -77,13 +77,13 @@ async function scenarios(dir) {
     await w.settle(step("s4"), E("BLOCKED"));
     await w.settle(step("s5"), E("FAILED", { exit: 1, reason: "timeout" }));
     await w.settle(step("s6"), E("RUN", { adopted: true, evidence: [f1] }));
-    ck("writer a: one call per settled step, in settle order, with the mapped state", JSON.stringify(stateOf(sink)) === JSON.stringify(["s1:done", "s2:done", "s3:blocked", "s4:blocked", "s5:failed", "s6:done"]), JSON.stringify(stateOf(sink)));
+    ck("writer a: one call per settled step, in settle order, with the mapped state", JSON.stringify(stateOf(sink)) === JSON.stringify(["s1:done", "s2:done", "s3:blocked", "s4:blocked", "s5:failed", "s6:skipped"]), JSON.stringify(stateOf(sink)));
     const by = (id) => (sink.ok.find((c) => c.step === id) || { args: {} }).args;
     ck("writer a: PARTIAL keeps its line in the detail", by("s2").p_detail === "PARTIAL: 3 of 5 pages read", by("s2").p_detail);
     ck("writer a: a BLOCKED call never has an empty detail (its line, else a stated gap)", by("s3").p_detail === "BLOCKED: key X not set | unblocks: set it" && /^BLOCKED: /.test(by("s4").p_detail || ""), JSON.stringify([by("s3").p_detail, by("s4").p_detail]));
     ck("writer a: the call carries run, worker, step, station and the times", by("s1").p_run === "run-1" && by("s1").p_worker === "w1" && by("s1").p_station === "m" && by("s1").p_started === "2026-12-05T01:00:00.000Z" && by("s1").p_ended === "2026-12-05T01:01:00.000Z", JSON.stringify(by("s1")));
     ck("writer a: a document name starts with its step id and the path inside the run folder", JSON.stringify((by("s1").p_documents || []).map((d) => [d.kind, d.name])) === JSON.stringify([["evidence", "s1/captures/home.json"]]), JSON.stringify(by("s1").p_documents));
-    ck("writer a: an adopted step is sent as done with its documents", by("s6").p_state === "done" && (by("s6").p_documents || []).length === 1, JSON.stringify(by("s6")));
+    ck("writer a: an adopted step is sent as skipped, held, with no documents", by("s6").p_state === "skipped" && by("s6").p_skip_reason === "held" && Array.isArray(by("s6").p_documents) && by("s6").p_documents.length === 0, JSON.stringify(by("s6")));
     ck("writer a: failed carries no documents", Array.isArray(by("s5").p_documents) && by("s5").p_documents.length === 0, JSON.stringify(by("s5")));
   });
 
@@ -228,6 +228,59 @@ async function scenarios(dir) {
     const d = sink.ok.filter((c) => c.fn === "run_document").map((c) => [c.args.p_name, c.args.p_kind, c.args.p_body !== undefined && c.args.p_body !== null, c.args.p_storage_path || null]);
     ck("writer l: the run-level files go by run_document named run/<file>, a large one by upload", JSON.stringify(d) === JSON.stringify([["run/seo-run.json", "evidence", true, null], ["run/position.json", "evidence", false, "ws/run-1/run/position.json"]]), JSON.stringify(d));
   });
+  // job 9: the "gather missing data" run: adoption is the missing-only rule, held rows carry fresh_until, one line says what would run
+  await safe("writer m9: crash", async () => {
+    const P = await import(pathToFileURL(path.join(dir, "lib-pipeline.mjs")).href);
+    const dirM = path.join(tmp, "miss"), day = 86400000, now = Date.now(), fwd = (f) => f.split(path.sep).join("/");
+    const mkStep = (id, maxAgeDays) => { const f = fwd(path.join(dirM, id + ".json")); return { id, module: "m", evidence: [f], inputs: [], outputs: [f], maxAgeDays, file: f }; };
+    const sOk = mkStep("ok1", 7), sOk2 = mkStep("ok2", null), sOld = mkStep("old1", 7), sMiss = mkStep("miss1", 7), sOffP = mkStep("offp", 7), sOffM = mkStep("offm", 7);
+    fs.mkdirSync(dirM, { recursive: true });
+    fs.writeFileSync(sOk.file, '{"a":1}'); fs.writeFileSync(sOk2.file, '{"a":2}'); fs.writeFileSync(sOld.file, '{"a":3}');
+    const okAt = new Date(now - 2 * day), oldAt = new Date(now - 30 * day);
+    fs.utimesSync(sOk.file, okAt, okAt); fs.utimesSync(sOk2.file, okAt, okAt); fs.utimesSync(sOld.file, oldAt, oldAt);
+    const steps = [sOk, sOk2, sOld, sMiss, sOffP, sOffM];
+    const planRows = new Map([["ok1", { mode: "ON" }], ["ok2", { mode: "ON" }], ["old1", { mode: "ON" }], ["miss1", { mode: "ON" }], ["offp", { mode: "OFF", by: "rule", rule: "site-none" }], ["offm", { mode: "OFF", by: "manager", rule: null }]]);
+    const isHeld = (s) => P.adoptStep(s, { vars: {} }).ok;
+    const L = (o) => W.wouldRunLine({ steps, planRows, isHeld, ...o });
+    ck("writer m9 (a): without --fresh the line counts exactly the missing and too-old steps; the rest are held", L({}).line === "would run: 2 steps; held: 2", JSON.stringify(L({})));
+    ck("writer m9 (b): --fresh runs every step that is ON", L({ fresh: true }).line === "would run: 4 steps; held: 0", JSON.stringify(L({ fresh: true })));
+    ck("writer m9 (c): a part OFF by position is not in would-run", W.wouldRunLine({ steps: [sMiss, sOffP], planRows, isHeld }).line === "would run: 1 steps; held: 0", JSON.stringify(W.wouldRunLine({ steps: [sMiss, sOffP], planRows, isHeld })));
+    ck("writer m9 (c): a part the manager turned OFF is not in would-run", W.wouldRunLine({ steps: [sMiss, sOffM], planRows, isHeld }).line === "would run: 1 steps; held: 0", JSON.stringify(W.wouldRunLine({ steps: [sMiss, sOffM], planRows, isHeld })));
+    // the rows the runner would send: adopted steps as held, the others as done
+    const { sink, w } = mk("m9");
+    const ent = (s) => { const ev = P.adoptStep(s, { vars: {} }); return ev.ok ? E("RUN", { adopted: true, evidence: [s.file], evidenceAt: ev.at, startedAt: undefined, endedAt: ev.adoptedAt }) : E("RUN", { evidence: [], endedAt: new Date(now).toISOString() }); };
+    for (const s of [sOk, sOk2, sOld, sMiss]) await w.settle(step(s.id, s.maxAgeDays), ent(s));
+    const by = (id) => (sink.ok.find((c) => c.step === id) || { args: {} }).args;
+    ck("writer m9 (a): the held steps go as skipped, held, with '[]'; the missing and too-old steps go as done", ["ok1", "ok2"].every((id) => by(id).p_state === "skipped" && by(id).p_skip_reason === "held" && Array.isArray(by(id).p_documents) && by(id).p_documents.length === 0) && by("old1").p_state === "done" && by("miss1").p_state === "done", JSON.stringify(stateOf(sink)));
+    ck("writer m9 (a): p_fresh_until is the evidence time plus maxAgeDays; null for a step with no limit", by("ok1").p_fresh_until === new Date(okAt.getTime() + 7 * day).toISOString() && by("miss1").p_fresh_until === new Date(now + 7 * day).toISOString() && by("ok2").p_fresh_until === null, JSON.stringify([by("ok1").p_fresh_until, by("miss1").p_fresh_until, by("ok2").p_fresh_until]));
+    // R1: a step the folder's log already holds (kept: "already done") is not run now: held in a new run; nothing again in the same run id; rule k wins
+    {
+      const k = mk("m9k"), ev = put(k.p, "ws/k1.json", "{}");
+      await k.w.settle(step("k1", 7), E("RUN", { kept: true, evidence: [ev], evidenceAt: new Date(now - day).toISOString() }));
+      const a = (k.sink.ok.find((c) => c.step === "k1") || { args: {} }).args;
+      ck("writer m9 (R1): a kept step in a new run is held, with '[]' and p_fresh_until", a.p_state === "skipped" && a.p_skip_reason === "held" && Array.isArray(a.p_documents) && a.p_documents.length === 0 && a.p_fresh_until === new Date(now - day + 7 * day).toISOString(), JSON.stringify(a));
+      const r = mk("m9r", { run: "run-same", sink: fakeSink({ "run-same": "w1" }) }), ev2 = put(r.p, "ws/r1.json", "{}");
+      await r.w.settle(step("r1", 7), E("RUN", { evidence: [ev2] }));
+      const n1 = r.sink.ok.length;
+      const w2 = W.createWriter({ sink: r.sink, pewp: r.p, run: "run-same", worker: "w1", env: {}, log: () => {} });
+      await w2.settle(step("r1", 7), E("RUN", { kept: true, evidence: [ev2] }));
+      ck("writer m9 (R1): a kept step in the same run id, already sent as done, sends nothing again", n1 === 1 && r.sink.ok.length === 1, JSON.stringify(stateOf(r.sink)));
+      const u = mk("m9u", { sink: { call: async () => { throw new Error("down"); } } }), ev3 = put(u.p, "ws/u1.json", "{}");
+      await u.w.settle(step("u1", 7), E("RUN", { evidence: [ev3] }));
+      const sk2 = fakeSink({ "run-2": "w1" }), u2 = W.createWriter({ sink: sk2, pewp: u.p, run: "run-2", worker: "w1", env: {}, log: () => {} });
+      await u2.settle(step("u1", 7), E("RUN", { kept: true, evidence: [ev3] }));
+      ck("writer m9 (R2 line): kept steps count as held", W.wouldRunLine({ steps: [sOk, sMiss], planRows, isHeld: (s) => s.id === "ok1" }).line === "would run: 1 steps; held: 1", "line");
+      const ku = (sk2.ok.find((c) => c.step === "u1") || { args: {} }).args;
+      ck("writer m9 (R1 k): a kept step with an unsent done call goes done with its documents, not held", ku.p_state === "done" && ku.p_documents.length === 1, JSON.stringify(ku));
+    }
+    // (d) nothing due: every ON step held, the run ends done
+    const nd = mk("m9d"), due = [sOk, sOk2, sOffP];
+    const line = W.wouldRunLine({ steps: due, planRows, isHeld }).line;
+    for (const s of [sOk, sOk2]) await nd.w.settle(step(s.id, s.maxAgeDays), ent(s));
+    await nd.w.settle(step("offp", 7), E("SKIPPED", { rule: "site-none", line: "SKIPPED: the client has no site" }));
+    const fin = await nd.w.finish();
+    ck("writer m9 (d): nothing due gives the line with 0 to run, every ON step held, and the run ends with exit 0", line === "would run: 0 steps; held: 2" && fin.exit === 0 && nd.sink.ok.filter((c) => c.args.p_skip_reason === "held").length === 2 && nd.sink.ok.every((c) => c.args.p_state === "skipped"), JSON.stringify([line, fin, stateOf(nd.sink)]));
+  });
   return results;
 }
 
@@ -246,6 +299,13 @@ const MUTANTS = [
   { name: "writer: run_wait without the step's row", patches: [{ file: "lib-run-writer.mjs", from: "if (row.need) waits.push({ step: step.id, need: row.need });", to: "if (row.need) waits.push({ step: step.id, need: row.need }); if (row.need) { /* no row */ } else" }], expect: [/^writer b: person steps/] },
   { name: "writer: run_wait before the other calls", patches: [{ file: "lib-run-writer.mjs", from: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\");", to: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\"); if (row.need && !waitSent) { waitSent = true; enqueueCall(\"run_wait\", step.id, \"waiting_person\", { p_run: run, p_worker: worker, p_step: step.id, p_need: row.need }); }" }], expect: [/^writer b: person steps/] },
   { name: "writer: station left empty", patches: [{ file: "lib-run-writer.mjs", from: "p_station: entry.module ?? step.module ?? null,", to: "p_station: null," }], expect: [/^writer a: the call carries/] },
-  { name: "writer: an adopted step with an unsent done row sent as held", patches: [{ file: "lib-run-writer.mjs", from: "if (entry.adopted && old.length) {", to: "if (entry.adopted && old.length) { row.state = \"skipped\"; row.skipReason = \"held\"; row.docs = false; } if (false) {" }], expect: [/^writer k: an adopted/] },
+  { name: "writer: an adopted step with an unsent done row sent as held", patches: [{ file: "lib-run-writer.mjs", from: "if ((entry.adopted || entry.kept) && old.length) {", to: "if ((entry.adopted || entry.kept) && old.length) { row.state = \"skipped\"; row.skipReason = \"held\"; row.docs = false; } if (false) {" }], expect: [/^writer k: an adopted/] },
+  { name: "missing: a too-old step is adopted", patches: [{ file: "lib-pipeline.mjs", from: "now - newest > step.maxAgeDays * 86400000", to: "now - newest > step.maxAgeDays * 86400000 * 1000000" }], expect: [/^writer m9 \(a\)/] },
+  { name: "missing: a part OFF by position counts in would-run", patches: [{ file: "lib-run-writer.mjs", from: "pr.by === \"rule\") continue;", to: "pr.by === \"none\") continue;" }], expect: [/^writer m9 \(c\): a part OFF by position/] },
+  { name: "missing: a manager-OFF part counts in would-run", patches: [{ file: "lib-run-writer.mjs", from: "pr.by === \"manager\") continue;", to: "pr.by === \"none\") continue;" }], expect: [/^writer m9 \(c\): a part the manager/] },
+  { name: "missing: p_fresh_until null for a step with maxAgeDays", patches: [{ file: "lib-run-writer.mjs", from: "p_fresh_until: freshUntil,", to: "p_fresh_until: null," }], expect: [/^writer m9 \(a\): p_fresh_until/] },
+  { name: "missing: an adopted step written done, not skipped/held", patches: [{ file: "lib-run-writer.mjs", from: "const held = (entry.adopted || entry.kept) && !new Set", to: "const held = false && !new Set" }], expect: [/^writer a: an adopted step/, /^writer m9 \(a\): the held/] },
+  { name: "missing: a kept step sent as done", patches: [{ file: "lib-run-writer.mjs", from: "(entry.adopted || entry.kept) && !new Set", to: "entry.adopted && !new Set" }], expect: [/^writer m9 \(R1\): a kept step in a new run/] },
+  { name: "missing: a resumed run resends a done step as held", patches: [{ file: "lib-run-writer.mjs", from: "if (entry.kept && sentHere.entries", to: "if (false && sentHere.entries" }], expect: [/^writer m9 \(R1\): a kept step in the same run id/] },
 ];
 process.exitCode = await main({ label: "RUN WRITER", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });

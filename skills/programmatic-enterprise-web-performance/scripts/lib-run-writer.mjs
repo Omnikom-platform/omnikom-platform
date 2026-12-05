@@ -29,6 +29,20 @@ export function unsentSteps(pewp) {
   return [...new Set(readOutbox(pewp).unsent.filter((e) => e.fn === "run_step" && ["done", "blocked"].includes(e.state)).map((e) => e.step))];
 }
 
+// job 9 (the "gather missing data" run): what a run without --fresh would run and what it holds. A step off by position or by the manager is in neither count.
+// steps: the manifest's steps; planRows: id -> { mode, by }; isHeld(step): its evidence is current (adopted); fresh: --fresh holds nothing
+export function wouldRunLine({ steps, planRows, isHeld, fresh = false }) {
+  let run = 0, held = 0;
+  for (const s of steps) {
+    const pr = planRows.get(s.id);
+    if (pr && pr.mode === "OFF" && pr.by === "rule") continue;      // off by position
+    if (pr && pr.mode === "OFF" && pr.by === "manager") continue;   // turned off by a manager
+    if (pr && pr.mode === "BLOCKED") continue;
+    if (!fresh && isHeld(s)) held++; else run++;
+  }
+  return { run, held, line: "would run: " + run + " steps; held: " + held };
+}
+
 // the step's settled entry as one database row: { fn, state, skipReason, detail, need, docs }
 export function toRows(step, entry) {
   const who = (entry.waiting && entry.waiting.who) || [];
@@ -110,15 +124,21 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   const settle = (step, entry) => enqueue(async () => {
     try {
       const row = toRows(step, entry);
-      const old = entry.adopted ? readOutbox(pewp).unsent.filter((e) => e.step === step.id && e.run !== run && e.fn === "run_step" && ["done", "blocked"].includes(e.state)) : [];
-      if (entry.adopted && old.length) { row.state = old[old.length - 1].state; row.detail = old[old.length - 1].args.p_detail; row.docs = true; }
+      const old = (entry.adopted || entry.kept) ? readOutbox(pewp).unsent.filter((e) => e.step === step.id && e.run !== run && e.fn === "run_step" && ["done", "blocked"].includes(e.state)) : [];
+      if ((entry.adopted || entry.kept) && old.length) { row.state = old[old.length - 1].state; row.detail = old[old.length - 1].args.p_detail; row.docs = true; }
+      const sentHere = readOutbox(pewp);   // a resumed run (same run id): a done or blocked call for this step already sent is not sent again as held
+      if (entry.kept && sentHere.entries.some((e) => e.run === run && e.step === step.id && e.fn === "run_step" && ["done", "blocked"].includes(e.state) && !sentHere.unsent.includes(e))) return;
+      const held = (entry.adopted || entry.kept) && !new Set(unsentSteps(pewp)).has(step.id);   // job 9: current evidence is held, not sent again; a step with an unsent done or blocked call goes out with its documents (5a rule k)
+      if (held) { row.state = "skipped"; row.skipReason = "held"; row.docs = false; }
+      const base = Date.parse(entry.evidenceAt ?? entry.endedAt ?? now());
+      const freshUntil = (row.state === "done" || held) && typeof step.maxAgeDays === "number" && Number.isFinite(base) ? new Date(base + step.maxAgeDays * 86400000).toISOString() : null;
       let docs = [], notes = [];
       if (row.docs) ({ docs, notes } = await documents(step.id, entry));
       if (row.need) waits.push({ step: step.id, need: row.need });
       {
         const detail = [row.detail, ...notes].filter(Boolean).join("; ") || null;
         enqueueCall("run_step", step.id, row.state, { p_run: run, p_worker: worker, p_step: step.id, p_station: entry.module ?? step.module ?? null, p_part: step.part ?? null, p_state: row.state, p_skip_reason: row.skipReason,
-          p_started: entry.startedAt ?? null, p_ended: entry.endedAt ?? now(), p_detail: detail, p_fresh_until: null, p_documents: docs });
+          p_started: entry.startedAt ?? null, p_ended: entry.endedAt ?? now(), p_detail: detail, p_fresh_until: freshUntil, p_documents: docs });
       }
       for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + "\n");
     } catch (e) { say("DB: step " + step.id + " not written: " + e.message); }
