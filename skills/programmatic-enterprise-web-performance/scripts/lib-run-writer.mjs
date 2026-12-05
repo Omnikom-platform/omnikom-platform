@@ -91,6 +91,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   const keys = [...secrets, ...Object.entries(env).filter(([k, v]) => /KEY|SECRET|TOKEN|PASSWORD|DB_URL/i.test(k) && typeof v === "string" && v.length >= 8).map(([, v]) => v)];
   const scrub = (s) => keys.reduce((a, v) => a.split(v).join("[key]"), String(s));
   const say = (l) => log(scrub(l));
+  let upLeft = 0;   // UPLOAD-LEFT: files of the whole run whose upload failed; finish() exits 1 for them (take.mjs:149 shows the last stderr line)
   let queue = Promise.resolve();
   const waits = []; let waitSent = false;   // person steps in settle order: ONE run_wait goes last (58:166 releases the worker, every later call is refused)
   const enqueue = (fn) => (queue = queue.then(fn, fn));
@@ -121,7 +122,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
     if (long.length) notes.push("left out: " + long.length + " (name over 300)");
     if (all.length > LIMITS.docs) { notes.push("evidence: " + LIMITS.docs + " of " + total); all = all.slice(0, LIMITS.docs); }
     const docs = []; let failedUp = 0;
-    for (const f of all) { try { docs.push(await docOf(f.name, f.abs, KIND_STEPS.includes(stepId) ? stepId : "evidence")); } catch (e) { failedUp++; say("DB: upload of " + f.name + " failed: " + e.message); } }
+    for (const f of all) { try { docs.push(await docOf(f.name, f.abs, KIND_STEPS.includes(stepId) ? stepId : "evidence")); } catch (e) { failedUp++; upLeft++; say("DB: upload of " + f.name + " failed: " + e.message); } }
     if (failedUp) notes.push("left out: " + failedUp + " (upload failed)");
     return { docs, notes };
   }
@@ -173,7 +174,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       try {
         const d = await docOf("run/" + n, abs);
         enqueueCall("run_document", "run/" + n, null, { p_run: run, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: d.storage_path ?? null, p_sha256: d.sha256 ?? null });
-      } catch (e) { say("DB: run file " + n + " not written: " + e.message); }
+      } catch (e) { upLeft++; say("DB: run file " + n + " not written: " + e.message); }
     }
     await flush();
   });
@@ -182,7 +183,10 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
     await flush();
     if (waits.length && !waitSent) { waitSent = true; enqueueCall("run_wait", waits[0].step, "waiting_person", { p_run: run, p_worker: worker, p_step: waits[0].step, p_need: waits[0].need }); await flush(); }
     const left = readOutbox(pewp).unsent.filter((x) => x.run === run).length;
-    return { exit: left ? 1 : 0, line: left ? "DB OUTBOX: " + left + " calls not sent (db-outbox.jsonl); the run is not complete on the board" : null };
+    const parts = [left ? "DB OUTBOX: " + left + " calls not sent (db-outbox.jsonl)" : "", upLeft ? "DB UPLOADS: " + upLeft + " files not stored" : ""].filter(Boolean);
+    const line = parts.length ? parts.join("; ") + "; the run is not complete on the board" : null;   // ONE line, counts only: the run screen shows the child's last line
+    if (line) say(line);
+    return { exit: line ? 1 : 0, line };
   });
 
   return { settle, runDocuments, finish };
