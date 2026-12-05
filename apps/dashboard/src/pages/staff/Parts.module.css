@@ -99,6 +99,11 @@
   width: 100%;
 }
 
+/* The secondary action: the base button look (white, one line), never the accent. */
+.gatherButton {
+  width: 100%;
+}
+
 @media (min-width: 720px) {
   .line {
     grid-template-columns: 12rem 14rem 8rem minmax(0, 1fr);
@@ -125,7 +130,8 @@
     grid-column: 1 / -1;
   }
 
-  .applyButton {
+  .applyButton,
+  .gatherButton {
     width: auto;
     align-self: start;
   }
