@@ -14,6 +14,9 @@ const MUTANTS = [
   ["a site-checks or .datapool below the top level is not found", A, "if (e.name === 'site-checks' || e.name === '.datapool') dataDirs.push(p); else walk(p);", "if (e.name === 'site-checks' || e.name === '.datapool') dataDirs.push(p);", "T-keep: an untracked site-checks"],
   ["a hit exits 0, so the caller goes on to delete", A, "Copy it out or into the store first.`); process.exit(3); }", "Copy it out or into the store first.`); process.exit(0); }", "T-keep: an untracked site-checks"],
   ["tracked files count as client data", A, "if (tracked.has(slash(relative(root, f)))) continue;", "", "T-tracked: tracked site-checks files only"],
+  ["--delete-branch uses -D, not -d", A, "const del = g(['branch', '-d', branch]);", "const del = g(['branch', '-D', branch]);", "T-remote-only"],
+  ["--delete-branch skips the backup-gh/master ancestor check", A, "else if (g(['merge-base', '--is-ancestor', sha, 'backup-gh/master']).status !== 0)", "else if (false)", "T-local-only"],
+  ["--delete-branch is always on", A, "const delBranch = args.includes('--delete-branch');", "const delBranch = true;", "T-default"],
 ];
 let survived = 0, missing = 0;
 const only = process.env.MUTANT_ONLY;

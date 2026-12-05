@@ -13,6 +13,8 @@ import { ROOT, MODELS, parseCharters } from './lib.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 export class BuilderError extends Error {}
+/** A refusal that is a usage error: the command line exits 2 (e.exit). */
+const usage = (msg) => Object.assign(new BuilderError(msg), { exit: 2 });
 
 export const MODEL_IDS = { fable: 'claude-fable-5-1', opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5' };
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -69,25 +71,29 @@ const gitIn = (dir) => (args) => {
 /** The builder's worktree: kept when it is already a worktree of this repository (a restarted slice), refused when the folder is
  *  something else, otherwise `git worktree add --detach <dir> <base>` after a fetch of master (the builder names its own
  *  check/<dept>/<slug> branch). git: (args) => { ok, out, err }. Returns { dir, made, base }. */
-export function ensureWorktree(dir, git = gitIn(ROOT)) {
+export function ensureWorktree(dir, git = gitIn(ROOT), o = {}) {
   const list = git(['worktree', 'list', '--porcelain']);
   if (!list.ok) throw new BuilderError(`git worktree list failed in ${ROOT}: ${list.err.split('\n')[0]}`);
   const key = (p) => resolve(p).toLowerCase();
   if (list.out.split('\n').some(l => l.startsWith('worktree ') && key(l.slice(9).trim()) === key(dir))) return { dir, made: false, base: null };
   if (existsSync(dir)) throw new BuilderError(`${dir} exists and is not a worktree of ${ROOT}; move it away or pick another slice name`);
-  const base = BUILDER_BASE();
-  if (!process.env.OMNIKOM_BUILDER_BASE) {
+  const base = o.base || BUILDER_BASE();
+  if (o.base) {
+    const known = git(['cat-file', '-e', `${o.base}^{commit}`]);
+    if (!known.ok) throw new BuilderError(`--base ${o.base} is not a commit of ${ROOT}`);
+  }
+  if (!o.base && !process.env.OMNIKOM_BUILDER_BASE) {
     const fe = git(['fetch', 'backup-gh', 'master']);
     if (!fe.ok) throw new BuilderError(`BLOCKED: git fetch backup-gh master failed: ${fe.err.split('\n')[0]}`);
   }
-  const add = git(['worktree', 'add', '--detach', dir, base]);
+  const add = git(o.branch ? ['worktree', 'add', '-b', o.branch, dir, base] : ['worktree', 'add', '--detach', dir, base]);
   if (!add.ok) throw new BuilderError(`git worktree add ${dir} ${base} failed: ${add.err.split('\n')[0]}`);
   return { dir, made: true, base };
 }
 
 /** Checks the arguments and returns { dept, slice, name, model, modelId, effort, cwd, worktree }; throws BuilderError on the first refusal.
  *  No --cwd: the builder works in its own worktree, departments\<dept>\builders\<slice> of the workspace (worktree: true). */
-export function plan({ dept, slice, model, effort, cwd }) {
+export function plan({ dept, slice, model, effort, cwd, noSession, base, branch }) {
   if (!dept) throw new BuilderError('--dept is required');
   if (!slice) throw new BuilderError('--slice is required');
   const charter = parseCharters().find(c => c.slug === dept);
@@ -96,17 +102,23 @@ export function plan({ dept, slice, model, effort, cwd }) {
   const chosen = (model || charter.builderModel || '').toLowerCase();
   if (!MODELS.includes(chosen)) throw new BuilderError(`model "${chosen || '(none)'}" is not one of ${MODELS.join(', ')}${model ? '' : ` (the ${dept} charter names no valid builder model)`}`);
   if (effort && !EFFORTS.includes(effort)) throw new BuilderError(`effort "${effort}" is not one of ${EFFORTS.join(', ')}`);
-  const worktree = !cwd;
+  const door = !!(noSession || base || branch);   // --no-session, --base and --branch always make a worktree, always under departments\<dept>\builders
+  const worktree = !cwd || door;
   let dir;
-  if (cwd) dir = resolve(cwd);
+  if (cwd && !door) dir = resolve(cwd);
   else {
     const ws = findWorkspace();
     if (!ws) throw new BuilderError(`no workspace above ${ROOT} (a folder whose code\\main is a checkout); give --cwd or set OMNIKOM_WORKSPACE`);
     dir = builderDir(ws, dept, slice);
+    if (door && cwd) {
+      const inside = resolve(cwd).toLowerCase() === dir.toLowerCase();
+      if (!inside) throw usage(`--cwd ${resolve(cwd)} is not ${dir}: a worktree is made only at departments\\${dept}\\builders\\${slice}`);
+    }
   }
+  if (branch && branch !== `check/${dept}/${slice}`) throw usage(`--branch must be check/${dept}/${slice}, not ${branch}`);
   if (!worktree && !existsSync(dir)) throw new BuilderError(`cwd ${dir} does not exist`);
   if (/["%\r\n]|claude/i.test(dir)) throw new BuilderError(`cwd ${dir} holds a character or word a launcher cannot carry (double quote, %, line break, "claude")`);
-  return { dept, slice, name: `BUILDER_${dept}_${slice}`, model: chosen, modelId: MODEL_IDS[chosen], effort: effort || null, cwd: dir, worktree };
+  return { dept, slice, name: `BUILDER_${dept}_${slice}`, model: chosen, modelId: MODEL_IDS[chosen], effort: effort || null, cwd: dir, worktree, noSession: !!noSession, base: base || null, branch: branch || null };
 }
 
 /** The launcher text (CRLF): clears every marker, titles the window, claude with a name and a model and NO prompt. */

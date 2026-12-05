@@ -49,6 +49,29 @@ try {
   r = run([w]);
   check('T-clean: no data: removed and pruned, exit 0', r.status === 0 && !existsSync(w) && !git(main, 'worktree', 'list').stdout.includes(w.replace(/\\/g, '/')), r.out);
 
+  // --delete-branch: the branch goes only when its sha is in backup-gh/master, and only by git branch -d
+  const remote = (sha) => git(main, 'update-ref', 'refs/remotes/backup-gh/master', sha);
+  const branches = () => git(main, 'branch', '--list').stdout;
+  const withCommit = () => { const wt = tree(); const bn = 'b' + n; put(wt, 'f' + n + '.txt'); git(wt, 'add', '-A'); git(wt, 'commit', '-q', '-m', 'c' + n); return { wt, bn, sha: git(wt, 'rev-parse', 'HEAD').stdout.trim() }; };
+  let c = withCommit();
+  git(main, 'merge', '-q', '--ff-only', c.bn); remote(c.sha);
+  r = run([c.wt, '--delete-branch']);
+  check('T-merged: a branch whose sha is in backup-gh/master is deleted, DELETED branch printed', r.status === 0 && /DELETED branch b\d+/.test(r.out) && !branches().includes(c.bn) && !existsSync(c.wt), r.out + branches());
+  c = withCommit();
+  r = run([c.wt, '--delete-branch']);
+  check('T-unmerged: a commit not in backup-gh/master keeps the branch, KEPT branch <name>: not in backup-gh/master', r.status === 0 && r.out.includes('KEPT branch ' + c.bn + ': not in backup-gh/master') && branches().includes(c.bn) && !existsSync(c.wt), r.out);
+  c = withCommit();
+  git(main, 'merge', '-q', '--ff-only', c.bn);
+  r = run([c.wt, '--delete-branch']);
+  check('T-local-only: merged in local master but not in backup-gh/master is kept', r.status === 0 && r.out.includes('KEPT branch ' + c.bn + ': not in backup-gh/master') && branches().includes(c.bn), r.out);
+  c = withCommit(); remote(c.sha);
+  r = run([c.wt, '--delete-branch']);
+  check('T-remote-only: in backup-gh/master but not merged into local master: git branch -d refuses, the branch is kept (never -D)', r.status === 0 && r.out.includes('KEPT branch ' + c.bn) && branches().includes(c.bn), r.out);
+  c = withCommit();
+  git(main, 'merge', '-q', '--ff-only', c.bn); remote(c.sha);
+  r = run([c.wt]);
+  check('T-default: no flag keeps the branch, as before', r.status === 0 && !/DELETED|KEPT/.test(r.out) && branches().includes(c.bn) && !existsSync(c.wt), r.out);
+
   w = tree();
   r = run([w, '--dry-run']);
   check('T-dry: --dry-run on a clean worktree removes nothing', r.status === 0 && existsSync(w) && /DRY RUN/.test(r.out), r.out);
