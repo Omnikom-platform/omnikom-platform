@@ -16,8 +16,8 @@ export const isActive = (s: RunState | null | undefined): boolean => s != null &
 /** The document kinds the run writes that this screen names (AUDIT's JOB-7DOCS and APPROVAL-DOCS): ONE place, so a changed string is one line. 'evidence' stays an ordinary document. */
 export const DOC_KINDS = { pdf: 'client-copy-pdf', plan: 'page-plan', approvalPrefix: 'approval-' } as const;
 /** the pipeline step that waits for each approval (take.mjs APPROVAL_STEP) -> the approval kind, and the file each signs (take.mjs APPROVAL_FILE) */
-export const APPROVAL_STEP: Record<string, string> = { 'approve-business': 'business', 'approve-seeds': 'seeds', 'approve-competitors': 'competitors', 'approve-cost': 'research-cost' };
-export const APPROVAL_FILE: Record<string, string> = { business: 'business.json', seeds: 'research/seeds.json', competitors: 'research/competitors-proposed.json', 'research-cost': 'research/research-cost.json' };
+export const APPROVAL_STEP: Record<string, string> = { 'approve-business': 'business', 'approve-seeds': 'seeds', 'approve-competitors': 'competitors', 'approve-cost': 'research-cost', 'approve-targets': 'targets' };
+export const APPROVAL_FILE: Record<string, string> = { business: 'business.json', seeds: 'research/seeds.json', competitors: 'research/competitors-proposed.json', 'research-cost': 'research/research-cost.json', targets: 'targets.json' };
 
 export const WORDS = {
   approve: t('DP-1.7-14', 'Approve'),
@@ -51,10 +51,10 @@ export const WORDS = {
 const LABEL: Record<string, string> = {
   'site-scan': t('DP-1.7-16', 'Site scan'), 'search-snapshot': t('DP-1.7-16', 'Search snapshot'), 'page-plan': t('DP-1.7-17', 'Page plan'),
   'approve-business': t('DP-1.7-16', 'Business file approval'), 'approve-seeds': t('DP-1.7-16', 'Seeds approval'),
-  'approve-competitors': t('DP-1.7-16', 'Competitors approval'), 'approve-cost': t('DP-1.7-16', 'Research cost approval'),
+  'approve-competitors': t('DP-1.7-16', 'Competitors approval'), 'approve-cost': t('DP-1.7-16', 'Research cost approval'), 'approve-targets': t('DP-1.7-16', 'Targets approval'),
   'audit-pdf': t('DP-1.7-17', 'Audit PDF'), 'client-copy-pdf': t('DP-1.7-17', 'Audit PDF'),
   'approval-business': t('DP-1.7-17', 'Business file'), 'approval-seeds': t('DP-1.7-17', 'Seeds file'),
-  'approval-competitors': t('DP-1.7-17', 'Competitors file'), 'approval-research-cost': t('DP-1.7-17', 'Research cost file'),
+  'approval-competitors': t('DP-1.7-17', 'Competitors file'), 'approval-research-cost': t('DP-1.7-17', 'Research cost file'), 'approval-targets': t('DP-1.7-17', 'Targets file'),
   findings: t('DP-1.7-17', 'Findings'), evidence: t('DP-1.7-17', 'Evidence'),
 };
 export const stepLabel = (id: string): string => LABEL[id] ?? (id.replace(/[-_]+/g, ' ').trim().replace(/^./, c => c.toUpperCase()) || id);
@@ -74,7 +74,7 @@ const NO_WORDS = t('DP-1.7-14', 'The run stopped, and the reason has no plain wo
 /** the files the run names, as a person's words (ONE map); a file not in it shows as the words of its own name, never as a path */
 const FILE: Record<string, string> = {
   'business.json': t('DP-1.7-17', 'business details'), 'sitemap.json': t('DP-1.7-17', 'page list'), 'summary.md': t('DP-1.7-17', 'page plan summary'),
-  'findings.json': t('DP-1.7-17', 'findings'), 'seeds.json': t('DP-1.7-17', 'search seeds'), 'competitors-proposed.json': t('DP-1.7-17', 'proposed competitors'), 'research-cost.json': t('DP-1.7-17', 'research cost'),
+  'findings.json': t('DP-1.7-17', 'findings'), 'seeds.json': t('DP-1.7-17', 'search seeds'), 'competitors-proposed.json': t('DP-1.7-17', 'proposed competitors'), 'research-cost.json': t('DP-1.7-17', 'research cost'), 'targets.json': t('DP-1.7-17', 'targets'),
 };
 const FILE_TOKEN = /[\w-]+(?:\/[\w.-]+)*\.(?:json|md|pdf|html|txt)\b/g;
 const isFile = (n: string): boolean => /\.(json|md|pdf|html|txt)$/i.test(n.trim());
