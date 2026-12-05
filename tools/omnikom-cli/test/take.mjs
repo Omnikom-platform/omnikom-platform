@@ -1,5 +1,8 @@
 // Tests for `omnikom seo take` (commands/take.mjs): a fake psql (deps.spawn answers by the function name in the script), a fake seo run (deps.run), a temp skill folder. No database, no network, no real run.
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, existsSync, rmSync, mkdirSync, writeFileSync, cpSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -68,5 +71,71 @@ export async function takeTests({ check, cli }) {
     said('a take that fails is BLOCKED (exit 3) and prints no password', r.exit === 3 && !/secret/.test(r.all), r.all.slice(0, 200)); }
   { const r1 = await go(['--once', '--target', 'staging', '--worker', 'bad worker'], world([]), runner(0)), r2 = await go(['--once', '--target', 'staging', '--nope', 'x'], world([]), runner(0));
     said('a bad --worker or an unknown flag is usage (exit 2)', r1.exit === 2 && r2.exit === 2, r1.all.slice(0, 100) + r2.all.slice(0, 100)); }
+  // ---- job 7c: a resumed run starts seo resume, and a confirmed approval is signed into the run folder before it (invented fixture business; no database, no network)
+  const WS = RUN.workspace_id, OTHER_WS = '33333333-3333-4333-8333-333333333333', PERSON = '44444444-4444-4444-8444-444444444444';
+  const sha = s => createHash('sha256').update(s).digest('hex');
+  const SEEDS = JSON.stringify({ queries: [{ query: 'test plumber near me', from: 'owner' }] });
+  // a world for a run that has steps: psql answers by the table in the script; any other command is the approve script (recorded, or run for real with real: true)
+  const rworld = ({ steps, answers = [], approve = { status: 0, stdout: 'approved' }, real = false }) => {
+    const sql = [], approves = [];
+    const spawn = (cmd, args, o) => {
+      if (cmd !== 'psql') { approves.push({ cmd, args, o }); return real ? spawnSync(cmd, args, o) : { status: approve.status, stdout: approve.stdout, stderr: approve.stderr || '' }; }
+      const input = String((o && o.input) || ''); sql.push(input);
+      if (/service\.run_take\(/.test(input)) return { status: 0, stdout: JSON.stringify([{ v: RUN }]) + '\n', stderr: '' };
+      if (/from public\.audit_run_steps/.test(input)) return { status: 0, stdout: JSON.stringify(steps) + '\n', stderr: '' };
+      if (/from public\.business_answers/.test(input)) {
+        const mine = answers.filter(a => input.includes(a.workspace_id) && (a.confirmed || !/confirmed_at is not null/.test(input)));
+        return { status: 0, stdout: JSON.stringify(mine.map(a => ({ question: a.question, value: a.value, confirmed_by: a.confirmed_by, name: a.name || null }))) + '\n', stderr: '' };
+      }
+      return { status: 0, stdout: '', stderr: '' };
+    };
+    return { sql, spawn, approves };
+  };
+  const SEEDS_STEPS = [{ step: 'seeds', state: 'done', detail: null }, { step: 'approve-seeds', state: 'pending', detail: 'a person signs the seeds' }];
+  const ans = (o = {}) => ({ workspace_id: WS, question: 'approval.seeds', value: { sha256: sha(SEEDS) }, confirmed: true, confirmed_by: PERSON, name: null, ...o });
+  // a run folder for the next go(): the seeds file, and the outbox of this run unless noOutbox
+  const folder = ({ noOutbox = false, seeds = SEEDS } = {}) => {
+    const pewp = join(root, 's' + (n + 1), 'site-checks', 'test-take', '.pewp');
+    mkdirSync(join(pewp, 'research'), { recursive: true });
+    writeFileSync(join(pewp, 'research', 'seeds.json'), seeds);
+    if (!noOutbox) writeFileSync(join(pewp, 'db-outbox.jsonl'), JSON.stringify({ seq: 1, run: ID, fn: 'run_step', step: 'seeds', state: 'done', args: {} }) + '\n');
+    return pewp;
+  };
+  const ARGS = ['--once', '--target', 'staging', '--worker', 'w1'];
+  const sqlAll = w => w.sql.join('\n');
+  { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('a resumed run starts seo resume (not seo run)', r.exit === 0 && rn.calls.length === 1 && rn.calls[0].args.slice(1).join(' ') === 'seo resume profile:test-take --client test-take', JSON.stringify(rn.calls.map(c => c.args)) + r.all.slice(0, 200)); }
+  { const w = world([RUN]), rn = runner(0); await go(ARGS, w, rn);
+    said('a run with no step rows still starts seo run', rn.calls.length === 1 && rn.calls[0].args[1] === 'seo' && rn.calls[0].args[2] === 'run', JSON.stringify(rn.calls.map(c => c.args))); }
+  { folder({ noOutbox: true }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('RESUME-NO-FOLDER: no outbox of this run starts no child and ends the run blocked with the line', r.exit === 0 && rn.calls.length === 0 && w.approves.length === 0 && /service\.run_end\('11111111[^']*'::uuid, 'w1', 'blocked', 'RESUME-NO-FOLDER: run 11111111-1111-4111-8111-111111111111 was taken on another laptop or its folder is gone: [^']*'\)/.test(sqlAll(w)) && r.json.data.took[0].state === 'blocked', r.all.slice(0, 300)); }
+  { const pewp = folder(); writeFileSync(join(pewp, 'db-outbox.jsonl'), JSON.stringify({ seq: 1, run: OTHER_WS, fn: 'run_step' }) + '\n'); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0);
+    await go(ARGS, w, rn);
+    said('an outbox that holds another run is no folder of this run', rn.calls.length === 0 && /'blocked', 'RESUME-NO-FOLDER/.test(sqlAll(w))); }
+  { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), r = await go(ARGS, w, rn), a = w.approves[0];
+    said('a confirmed approval of the file that was read is signed by approve.mjs with --by from the row (staff:<uuid>, never an email)', w.approves.length === 1 && a && /approve\.mjs$/.test(a.args[0]) && a.args.slice(1).join('|') === 'profile:test-take|seeds|--cwd|' + join(root, 's' + n) + '|--by|staff:' + PERSON && rn.calls.length === 1 && /signed: seeds by staff:/.test(r.json.data.text), JSON.stringify(a && a.args) + r.all.slice(0, 200)); }
+  { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ name: 'Test Staff Person' })] }), rn = runner(0); await go(ARGS, w, rn);
+    said('the --by is the staff name when public.staff holds one', w.approves.length === 1 && w.approves[0].args.slice(-2).join('|') === '--by|Test Staff Person', JSON.stringify(w.approves.map(a => a.args))); }
+  { folder({ seeds: SEEDS.replace('plumber', 'roofer') }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('a file that changed since it was read is not signed: the run waits with the reason, no child, no run_end', w.approves.length === 0 && rn.calls.length === 0 && /service\.run_wait\('11111111[^']*'::uuid, 'w1', 'approve-seeds', '[^']*the file changed since it was read[^']*'\)/.test(sqlAll(w)) && !/service\.run_end\(/.test(sqlAll(w)) && r.json.data.took[0].state === 'waiting_person' && /NOT SIGNED: seeds: the file changed since it was read/.test(r.json.data.text), r.all.slice(0, 400)); }
+  { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ confirmed: false, confirmed_by: null })] }), rn = runner(0);
+    await go(ARGS, w, rn);
+    said('a told (unconfirmed) answer signs nothing and the run waits', w.approves.length === 0 && rn.calls.length === 0 && /service\.run_wait\(/.test(sqlAll(w))); }
+  { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ workspace_id: OTHER_WS })] }), rn = runner(0);
+    await go(ARGS, w, rn);
+    said("another workspace's answer signs nothing and the run waits", w.approves.length === 0 && rn.calls.length === 0 && /service\.run_wait\(/.test(sqlAll(w))); }
+  { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()], approve: { status: 1, stdout: 'seeds.json has no queries\nREFUSED: 1 of 1 queries have no from' } }), rn = runner(0), r = await go(ARGS, w, rn);
+    said("approve.mjs's refusal (its last line) is the reason of the wait", rn.calls.length === 0 && /service\.run_wait\('11111111[^']*'::uuid, 'w1', 'approve-seeds', '[^']*REFUSED: 1 of 1 queries have no from'\)/.test(sqlAll(w)) && r.json.data.took[0].state === 'waiting_person', r.all.slice(0, 400)); }
+  { folder(); const w = rworld({ steps: [{ step: 'approve-seeds', state: 'pending', detail: null }, { step: 'approve-business', state: 'done', detail: null }], answers: [] }), rn = runner(0);
+    await go(ARGS, w, rn);
+    said('a pending approval step with no need written is not waited on (the child resumes)', rn.calls.length === 1 && !/service\.run_wait\(/.test(sqlAll(w))); }
+  // THE SEAM: the real approve.mjs signs an invented fixture run folder, and the real sign-by-rule.mjs then passes that step
+  { const skill = join(root, 's' + (n + 1)), here = join(process.env.OMNIKOM_REPO_ROOT || fileURLToPath(new URL('../../..', import.meta.url)), 'skills', 'programmatic-enterprise-web-performance', 'scripts');
+    mkdirSync(skill, { recursive: true }); cpSync(here, join(skill, 'scripts'), { recursive: true });
+    const pewp = folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ name: 'Test Staff Person' })], real: true }), rn = runner(0), r = await go(ARGS, w, rn);
+    const lock = (() => { try { return JSON.parse(readFileSync(join(pewp, 'approved', 'lock.json'), 'utf8')); } catch { return {}; } })();
+    const sb = spawnSync(process.execPath, [join(skill, 'scripts', 'sign-by-rule.mjs'), 'profile:test-take', 'seeds', '--cwd', skill], { encoding: 'utf8', timeout: 60000 });
+    said('the real approve.mjs signs the fixture folder (lock names the person) and the real sign-by-rule.mjs passes the step after it (exit 0, ALREADY SIGNED)',
+      rn.calls.length === 1 && lock.seeds && lock.seeds.approvedBy === 'Test Staff Person' && sb.status === 0 && /ALREADY SIGNED: seeds/.test(sb.stdout), JSON.stringify(lock).slice(0, 200) + ' | ' + sb.status + ' ' + String(sb.stdout).slice(-200) + String(sb.stderr).slice(-200) + r.all.slice(0, 200)); }
   rmSync(root, { recursive: true, force: true });
 }
