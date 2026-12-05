@@ -47,6 +47,13 @@ describe('look 3: no raw path or file name as a label (N2)', () => {
     expect(docName(adoc('s', DOC_KINDS.plan, { name: 'summary.md' }))).toBe('Page plan summary');
     expect(docName(adoc('x', 'evidence', { name: 'speed' }))).toBe('Evidence: speed');
   });
+  it('a file outside the word map shows as words: no extension, no slash', () => {
+    const l = docName(adoc('b', DOC_KINDS.plan, { name: 'brand-guide.json' }));
+    expect(l).toBe('Brand guide');
+    expect(l).not.toMatch(/\.json|\//);
+    const n = needOf(run('waiting_person'), [step('approve-business', 'waiting_person', { detail: 'Check step/brand-guide.json first' })]);
+    expect(n).not.toMatch(/\.json/);
+  });
   it('the waiting need names the file in words', () => {
     const n = needOf(run('waiting_person'), [step('approve-business', 'waiting_person', { detail: 'Read business.json, then approve it' })]);
     expect(n).toBe('Read business details, then approve it');
