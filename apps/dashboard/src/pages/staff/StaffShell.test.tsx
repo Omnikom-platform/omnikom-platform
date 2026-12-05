@@ -10,7 +10,7 @@ const text = (n: ReactNode): string => (Array.isArray(n) ? n.map(text).join(' ')
 const noop = () => {};
 const TOOL = 'THE-TOOL';
 /** the screen a stage draws, one level: StaffScreen is a plain function */
-const screen = (at: Parameters<typeof StaffScreen>[0]['at']) => StaffScreen({ at, onDone: noop, onOpened: noop, children: TOOL }) as El;
+const screen = (at: Parameters<typeof StaffScreen>[0]['at']) => StaffScreen({ at, onDone: noop, onPaired: noop, onOpened: noop, children: TOOL }) as El;
 
 vi.mock('../../supabase', () => ({ supabase: { auth: { mfa: {}, getSession: async () => ({ data: { session: null } }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) }, from: () => ({}) } }));
 
