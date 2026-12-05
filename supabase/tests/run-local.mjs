@@ -1131,6 +1131,8 @@ const MUTANTS = [
   ["beta58: run_resume writes no audit row", "'run-resume', p_run::text", "'run-resumed', p_run::text"],   // T58f
   ["beta58: queue_run freezes its own position", "  v_pos := private.run_position(p_workspace);\n", "  v_pos := jsonb_build_object('answers', '[]'::jsonb, 'parts', '[]'::jsonb);\n"],   // T57d (the position holds the answers)
   ["beta58: the stale rule spares a waiting_claude run", "where r.state::text in ('running', 'waiting_claude') and coalesce(r.heartbeat_at", "where r.state = 'running' and coalesce(r.heartbeat_at"],   // T58i
+  ["beta58: is_staff ignores the factor", "s.factor_id is not null and s.factor_id = (select x.factor_id from auth.sessions x where x.user_id = s.user_id and x.id::text = (select auth.jwt() ->> 'session_id'))", "true"],   // T58l (another factor, no session)
+  ["beta58: a null factor counts", "s.factor_id is not null and s.factor_id = (select x.factor_id", "s.factor_id is not distinct from (select x.factor_id"],   // T58l (null on both sides)
   ["beta58: 58 keeps the old queue_run", "drop function service.queue_run(jsonb, uuid, public.audit_type);\n", ""],   // T57 (the call is ambiguous) and T58h (one queue_run)
   ["beta58: queue_run accepts any kind", "  if p_kind is null or p_kind not in ('full', 'missing') then raise exception 'I-ANSWER kind: Use full or missing.'; end if;   -- queue_run kind rule\n", ""],   // T58i
   ["beta58: queue_run does not store the kind", "insert into public.audit_runs (workspace_id, audit_type, kind, position, requested_by) values (p_workspace, p_audit_type, p_kind, v_pos, me)", "insert into public.audit_runs (workspace_id, audit_type, position, requested_by) values (p_workspace, p_audit_type, v_pos, me)"],   // T58i
