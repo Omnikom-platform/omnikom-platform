@@ -2148,6 +2148,44 @@
    ],
    "kind": "derived",
    "maxAgeDays": null
+  },
+  {
+   "id": "page-plan",
+   "station": "report",
+   "module": "report",
+   "what": "the page plan: the number of pages and their titles, written from the targets and the approved business after the analysis (plan/sitemap.json; plan/summary.md states the count, then the titles); a business that changed after its approval makes it BLOCKED, never FAILED",
+   "script": "scripts/plan-site.mjs",
+   "args": [
+    "{pewp}",
+    "--require-approved-business",
+    "--as-step"
+   ],
+   "inputs": [
+    "{pewp}/targets.json",
+    "{pewp}/approved/business.json"
+   ],
+   "outputs": [
+    "{pewp}/plan/sitemap.json",
+    "{pewp}/plan/summary.md"
+   ],
+   "dependsOn": [
+    "targets-validate",
+    "analysis-judge"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "none",
+   "pace": null,
+   "timeoutMinutes": 5,
+   "evidence": [
+    "{pewp}/plan/sitemap.json",
+    "{pewp}/plan/summary.md"
+   ],
+   "kind": "derived",
+   "maxAgeDays": null
   }
  ]
 }

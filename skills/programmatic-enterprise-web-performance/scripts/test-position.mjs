@@ -22,7 +22,7 @@ const OFF_WHEN = {
   "not-local": ["maps", "directories"],
 };
 // the steps that serve no part: they always run
-const ENGINE_STEPS = ["doctor", "vantage", "intake", "approve-business", "seeds", "approve-seeds", "research-plan", "approve-cost", "targets-validate", "client-profile", "analysis-judge", "report-live", "verify", "client-copy", "client-copy-pdf"];
+const ENGINE_STEPS = ["doctor", "vantage", "intake", "approve-business", "seeds", "approve-seeds", "research-plan", "approve-cost", "targets-validate", "client-profile", "analysis-judge", "report-live", "verify", "client-copy", "client-copy-pdf", "page-plan"];
 
 const place = (id, city, state, profile, kind = "branch") => ({ id, kind, city, state, address: kind === "branch" ? "1 Test Way" : null, profile });
 const URL1 = "https://maps.test/place-1", URL2 = "https://maps.test/place-2";

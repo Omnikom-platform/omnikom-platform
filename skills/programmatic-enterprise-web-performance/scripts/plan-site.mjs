@@ -101,6 +101,7 @@ function businessApproved() {
   try { return fs.readFileSync(path.join(pewp, "approved", "business.json")).equals(fs.readFileSync(path.join(pewp, "business.json"))); } catch { return false; }
 }
 if (args.includes("--require-approved-business") && !businessApproved()) {
+  if (args.includes("--as-step")) { console.log("BLOCKED: business.json is not the approved one | unblocks: approve.mjs <target> business --by NAME"); process.exit(3); }
   console.error("business.json is not approved by the owner: run approve.mjs <target> business --by NAME (or intake again if it changed)");
   process.exit(1);
 }
@@ -394,6 +395,7 @@ writeJson("priorities.json", { version: 1, generatedAt: OPTS.today, rule: "quick
 
 fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.name}, ${OPTS.today})`, "",
   `${pages.length} pages (${pages.filter((x) => x.cluster).length} from clusters, ${pages.filter((x) => !x.cluster).length} support), ${links.length} planned internal links, ${progPages.length} programmatic pages.`, "",
+  "Page titles:", ...pages.map((x) => `- ${x.path}: ${x.title}`), "",
   "This is the page plan (the file plan/sitemap.json): which pages the site should have and which search each one targets. It is not the sitemap file search engines read (sitemap.xml); that file is made later from the pages that are built.", "",
   "| Rank | Item | Impact | Effort | Quick win |", "|---|---|---|---|---|", ...order.map((x) => `| ${x.rank} | ${x.what} | ${x.impact} | ${x.effort} | ${x.quickWin ? "yes" : ""} |`), "",
   `Programmatic data source: ${OPTS.dataSource || "TO DECIDE (plan/programmatic.json)"}.`, `Off-site link gap: ${offsite.links.status}.`,

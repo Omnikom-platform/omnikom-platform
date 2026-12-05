@@ -24,7 +24,7 @@ const MAP = [
   ["local", "the map, the listing, the directories", "local-grid-plan capture-maps collect-maps local-grid-import capture-directories collect-reviews local"],
   ["rivals", "competitors and links", "competitors approve-competitors authority authority-anchors authority-classify authority-vet"],
   ["standing", "reviews, social profiles, ads", "reputation-import social-import ads-import"],
-  ["report", "the report and the client's copy", "client-profile analysis-judge report-live verify client-copy client-copy-pdf"],
+  ["report", "the report and the client's copy", "client-profile analysis-judge report-live verify client-copy client-copy-pdf page-plan"],
 ];
 
 async function scenarios(dir) {
@@ -125,7 +125,7 @@ async function scenarios(dir) {
     const stepsOf = (id) => (m ? m.steps.filter((s) => s.station === id).map((s) => s.id).join(" ") : "");
     const bad = MAP.filter(([id, what, steps]) => stepsOf(id) !== steps || !(m && m.stations && m.stations.some((s) => s.id === id && s.what === what)));
     check("11: the real pipeline.json declares the 9 stations in the order of the brief", got === want, got);
-    check("11: the 55 steps are mapped exactly (each station holds its steps, in file order, and every step names a station)", m && m.steps.length === 55 && bad.length === 0 && m.steps.every((s) => typeof s.station === "string") && MAP.flatMap((x) => x[2].split(" ")).length === 55, "wrong: " + bad.map((x) => x[0]).join(", ")); }
+    check("11: the 56 steps are mapped exactly (each station holds its steps, in file order, and every step names a station)", m && m.steps.length === 56 && bad.length === 0 && m.steps.every((s) => typeof s.station === "string") && MAP.flatMap((x) => x[2].split(" ")).length === 56, "wrong: " + bad.map((x) => x[0]).join(", ")); }
 
   // 12. AB-11: the one test of "this ruling counts", exported and used by the sheet and by the runner (tools/omnikom-cli/lib/seo-run.mjs)
   { const rc = (ruling, row, def) => (typeof lib.rulingCounts === "function" ? lib.rulingCounts(ruling, row, def) : "rulingCounts is not exported");
