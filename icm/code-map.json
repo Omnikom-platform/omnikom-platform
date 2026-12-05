@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1285,
+    "sources": 1286,
     "unowned": 0
   },
   "files": [
@@ -118,7 +118,7 @@
     {"path":"apps/dashboard/src/pages/staff/PartsBoard.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/PartsBoard.tsx","owner":"platform-build","exports":["PartsBoard","PartsBoardProps","PartsBoardView","PartsBoardViewProps"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/Run.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/Run.tsx","owner":"platform-build","exports":["Run","RunView","RunViewProps"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/Run.tsx","owner":"platform-build","exports":["Run","RunView","RunViewProps"],"tests":["apps/dashboard/src/pages/staff/run-look4.test.ts"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/StaffShell.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/StaffShell.tsx","owner":"platform-build","exports":["CodePromptView","OpenWindowView","StaffScreen","StaffShell"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-calls.ts","owner":"platform-build","exports":["Send","partsCalls"],"tests":[],"feature":""},
@@ -132,6 +132,7 @@
     {"path":"apps/dashboard/src/pages/staff/run-data.ts","owner":"platform-build","exports":["POLL_MS","RunData","Watch","readRun","useRun","watchRun"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-fixture-absent.test.ts","owner":"platform-build","exports":["fixtureInDist","fixtureReferences"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-look3.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/run-look4.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-view.ts","owner":"platform-build","exports":["ACTIVE","APPROVAL_FILE","APPROVAL_STEP","Approval","ApproveGate","Counts","DOC_KINDS","DocGroup","DocRow","RunControls","RunRow","RunState","StepRow","StepState","StepView","WORDS","approvalFor","approveGate","bodyLines","bodyText","controls","countSteps","countsLine","docName","failedLine","fileWords","groupDocs","isActive","needOf","nothingLine","nothingToRun","openKey","plainFiles","reasonText","runWord","stepLabel","stepView"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/staff-gate.ts","owner":"platform-build","exports":["Stage","stage"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/staff-mfa.ts","owner":"platform-build","exports":["AlreadyEnrolled","EnrolState","Enrolled","Mfa","enrolAfter","startEnrol","submitCode","verifiedFactorId"],"tests":[],"feature":""},

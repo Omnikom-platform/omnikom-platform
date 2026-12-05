@@ -18,6 +18,8 @@
 .approve { align-self: stretch; display: flex; flex-direction: column; align-items: stretch; gap: var(--s-3); }
 .approve > button { align-self: flex-start; }
 .approve p { margin: 0; }
+/* The action block (the .approve box sits inside it) is its own group: one more group step before the Steps head, so the ink gap matches the one before Documents. */
+.wait { margin-bottom: var(--s-4); }
 
 .list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .line, .doc {
@@ -35,6 +37,8 @@
 .reason { flex: 1 1 100%; color: var(--ink-muted); }
 .raw { margin: var(--s-2) 0 0; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; }
 .group { display: flex; flex-direction: column; gap: var(--s-2); }
+/* The one group-head style: one type step under the section heads. */
+.groupHead { font-size: var(--text-md); font-weight: 600; text-align: left; }
 
 .pill {
   display: inline-flex;
