@@ -9,14 +9,29 @@ import { main } from "./lib-test-kit.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const KEYVAL = "sbp_FAKEKEYVALUE0123456789";
+export const WS_KNOWN = "11111111-2222-4333-8444-555555555555";   // the one workspace the fake knows
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 
-function fakeSink(workers = { "run-1": "w1" }) {
-  const s = { attempts: [], ok: [], refused: [], uploads: [], down: false, docsOf: new Map(), held: new Map(), rows: new Set(), runs: {} };
+export function fakeSink(workers = { "run-1": "w1" }, opt = {}) {   // opt (job 10): clock {t}, cost {fn: ms}, upCost, failStep, failEnd
+  const s = { attempts: [], ok: [], refused: [], uploads: [], down: false, docsOf: new Map(), held: new Map(), rows: new Set(), runs: {}, imports: new Map(), n: 0, beats: [] };
+  const tick = (ms) => { if (opt.clock) opt.clock.t += ms || 0; };
   for (const [r, w] of Object.entries(workers)) s.runs[r] = { worker: w, state: "running" };
   s.call = async (fn, a) => {
     s.attempts.push({ fn, step: a.p_step });
     if (s.down) throw new Error("connection refused for " + KEYVAL);
+    if (opt.failStep && fn === "run_step" && a.p_step === opt.failStep) throw new Error("connection refused for " + KEYVAL + " at Fernbrook");
+    if (opt.failEnd && fn === "run_end") throw new Error("connection lost");
+    tick((opt.cost || {})[fn]);
+    if (fn === "run_import") {   // service.run_import (58:229-247): the rules word for word
+      if (!/^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$/.test(a.p_worker || "")) throw new Error("I-ANSWER worker: Give a worker name of 1 to 80 letters, digits and . _ : @ -.");   // 58:232
+      if (!a.p_started) throw new Error("I-ANSWER started: Give the time the imported run started.");   // 58:233
+      if (!a.p_position || typeof a.p_position !== "object" || Array.isArray(a.p_position)) throw new Error("I-ANSWER position: Give the position as a JSON object.");   // 58:234
+      if (a.p_workspace !== WS_KNOWN) throw new Error("S-NOT-FOUND: not found");   // 58:235
+      const k = a.p_workspace + "|" + a.p_started;
+      if (!a.p_again && s.imports.has(k)) throw new Error("S-ALREADY: this run was imported");   // 58:243
+      const id = "run-" + (++s.n); s.imports.set(k, id); s.runs[id] = { worker: a.p_worker, state: "running" };
+      s.ok.push({ fn, step: undefined, args: JSON.parse(JSON.stringify(a)) }); s.beats.push(opt.clock ? opt.clock.t : 0); return id;
+    }
     if (fn === "run_wait") {
       const need = String(a.p_need || "").trim();
       if (need.length < 3 || need.length > 300) throw new Error("I-ANSWER need: Give the need in 3 to 300 characters.");
@@ -49,8 +64,10 @@ function fakeSink(workers = { "run-1": "w1" }) {
       }
     }
     s.ok.push({ fn, step: a.p_step, args: JSON.parse(JSON.stringify(a)) });
+    if (fn === "run_beat" || fn === "run_end") s.beats.push(opt.clock ? opt.clock.t : 0);
+    if (fn === "run_end") { run.state = a.p_state; return a.p_state; }   // 6c: run_end answers the state
   };
-  s.upload = async (rel, bytes) => { s.uploads.push({ rel, n: bytes.length }); return { storage_path: "ws/run-1/" + rel, sha256: sha(bytes) }; };
+  s.upload = async (rel, bytes) => { tick(opt.upCost); s.uploads.push({ rel, n: bytes.length }); return { storage_path: "ws/run-1/" + rel, sha256: sha(bytes) }; };
   return s;
 }
 const jsonOfSize = (n) => { const head = '{"pad":"'; return head + "x".repeat(n - head.length - 2) + '"}'; };
@@ -308,4 +325,4 @@ const MUTANTS = [
   { name: "missing: a kept step sent as done", patches: [{ file: "lib-run-writer.mjs", from: "(entry.adopted || entry.kept) && !new Set", to: "entry.adopted && !new Set" }], expect: [/^writer m9 \(R1\): a kept step in a new run/] },
   { name: "missing: a resumed run resends a done step as held", patches: [{ file: "lib-run-writer.mjs", from: "if (entry.kept && sentHere.entries", to: "if (false && sentHere.entries" }], expect: [/^writer m9 \(R1\): a kept step in the same run id/] },
 ];
-process.exitCode = await main({ label: "RUN WRITER", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });
+if (process.argv[1] && (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return path.resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(); } })()) process.exitCode = await main({ label: "RUN WRITER", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });
