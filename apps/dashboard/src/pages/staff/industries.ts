@@ -1,6 +1,7 @@
 // The industries a client can be added under: one per file of the skill's rules/industries folder, read at build time (never a typed list).
+// The slugs come from scripts/industry-slugs.mjs (file names only): the files' text, the engine's rules, never reaches the public build.
 // The value is the file name without .json (add_client stores it; the engine reads rules/industries/<slug>.json). The label is the slug in plain words.
-const FILES = import.meta.glob('../../../../../skills/programmatic-enterprise-web-performance/rules/industries/*.json');
+import slugs from 'virtual:industry-slugs';
 
 export function industryOptions(paths: string[]): { value: string; label: string }[] {
   return paths.map(p => (p.split('/').pop() ?? '').replace(/\.json$/, '')).filter(Boolean).sort().map(value => {
@@ -9,4 +10,4 @@ export function industryOptions(paths: string[]): { value: string; label: string
   });
 }
 
-export const INDUSTRIES = industryOptions(Object.keys(FILES));
+export const INDUSTRIES = industryOptions(slugs);
