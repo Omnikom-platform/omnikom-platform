@@ -230,6 +230,7 @@ export function assemble(c, { industries = null, requireVocabulary = false, cont
   b.launchState = c.launchState;
   const rt = c.rankTracking || {};
   const src = ["search-console", "browser-capture"].includes(rt.source) ? rt.source : b.existing.searchConsole ? "search-console" : "browser-capture";
+  if (c.ownerDecision && typeof c.ownerDecision === "object" && !Array.isArray(c.ownerDecision)) b.ownerDecision = c.ownerDecision; // optional: first-page-map items the owner decides (item id -> why); lib-phrase-map.mjs reads it
   if (c.credentials && typeof c.credentials === "object") b.credentials = c.credentials; // optional: licence number, brokerage (feeds rules/industries checks)
   b.rankTracking = { source: src, locations: clean(rt.locations) || [], devices: (clean(rt.devices) || ["mobile"]).filter((d) => ["mobile", "desktop"].includes(d)) };
   if (!b.rankTracking.devices.length) b.rankTracking.devices = ["mobile"];
