@@ -1,0 +1,30 @@
+import { Link, useParams } from '@tanstack/react-router';
+import { useQueryClient } from '@tanstack/react-query';
+import { staffBeta } from '../../api';
+import { useClientBoard } from '../../data';
+import { UNREACHABLE } from '../../lib/problems';
+import { Skeleton } from '../../Skeleton';
+import { PartsBoard } from './PartsBoard';
+import { partsCalls } from './parts-calls';
+import css from './Staff.module.css';
+
+/** The parts of one client (/staff/parts/$ws): the board answer for that client, with the switch and apply calls aimed at it (DP-1.7-15). */
+export function Parts() {
+  const { ws } = useParams({ strict: false }) as { ws: string };
+  const qc = useQueryClient();
+  const board = useClientBoard(ws);
+  if (board.error) return <p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p>;
+  if (board.isLoading) return <Skeleton />;
+  const calls = partsCalls(ws, staffBeta);
+  const after = <T,>(p: Promise<T>) => p.then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; });
+  const row = board.data?.[0];
+  return (
+    <section className={css.page}>
+      <header className={css.head}>
+        <h1 data-plan="DP-1.7-15">{row?.name ?? 'Parts'}</h1>
+        <Link to="/staff" className={css.link} data-plan="DP-1.7-15">Back to the clients</Link>
+      </header>
+      {row ? <PartsBoard board={{ clients: [row] }} setPart={(p, m, r) => after(calls.setPart(p, m, r))} applyPlan={l => after(calls.applyPlan(l))} /> : <p data-plan="DP-1.7-15">This client was not found.</p>}
+    </section>
+  );
+}

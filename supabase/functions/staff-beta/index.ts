@@ -1,6 +1,6 @@
 // staff-beta: the staff tool's one door to the beta functions of migrations 43, 56 and 57. Body { action, ...args }; the action names the function, the rest are its arguments.
 // Every action is one call of service.<fn>(<the login's claims>::jsonb, ...): the wall (staff + aal2 + an open window) is in the database, never here. A refusal from the
-// database is the platform's answer for it (a wall: 404 S-NOT-FOUND, a security event; bad input: 400 with the database's words), an action that is not in the table is 400 BODY, and anything else is a plain 500 (a CHECK of a table that the function does not test first, such as a question the table refuses, is such a 500).
+// database is the platform's answer for it (a wall: 404 S-NOT-FOUND, a security event; bad input: 400 with the database's words), an action that is not in the table is 400 BODY, a CHECK or NOT NULL of a table that the function does not test first (23514, 23502) is 400 with the rule's name, and anything else is a plain 500.
 // Answers: add_client { id }, client_board the board, remove_test_client / confirm_answer / set_part 204, staff_open { until }, staff_close { closed }, set_answer { id }, apply_plan { count }, queue_run { id }.
 import { dashboard, badBody, type Ctx } from '../_shared/dashboard.ts';
 import { Fields, json, noContent, problem, serve } from '../_shared/http.ts';
@@ -93,12 +93,26 @@ const ACTIONS: Record<string, Act> = {
   },
 };
 
+/** A value that breaks a CHECK (23514) or a NOT NULL (23502) of a table the function does not test first is bad input: 400 with the rule's own name. Any other error is not ours to word: it stays a 500. */
+function ruleRefusal(e: unknown): string | null {
+  const x = e as { code?: unknown; constraint_name?: unknown; column_name?: unknown } | null;
+  if (x?.code === '23514') return `This value is not allowed by the rule ${String(x.constraint_name ?? 'of the table')}.`;
+  if (x?.code === '23502') return `This is needed: ${String(x.column_name ?? 'a value')}.`;
+  return null;
+}
+
 export async function handle(req: Request): Promise<Response> {
   return await dashboard(req, 'staff-beta', async (c, d) => {
     const action = typeof d.action === 'string' && Object.hasOwn(ACTIONS, d.action) ? d.action : null;
     if (!action) return problem(400, 'BODY', 'Send an action that this tool knows.', [{ code: 'ENUM', path: 'action', msg: 'Not one of the actions.' }]);
     const f = new Fields(d);
-    return (await ACTIONS[action](c, f, d)) ?? badBody(f.problems);
+    try {
+      return (await ACTIONS[action](c, f, d)) ?? badBody(f.problems);
+    } catch (e) {
+      const bad = ruleRefusal(e);
+      if (bad) return problem(400, 'BODY', bad);
+      throw e;
+    }
   });
 }
 

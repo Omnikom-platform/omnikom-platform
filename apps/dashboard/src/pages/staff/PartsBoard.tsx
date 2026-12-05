@@ -40,15 +40,17 @@ export function PartsBoardView({ parts, drafts, notices, note, onDraft, onFlip, 
               {v.data ? <span className={css.muted} data-plan="DP-1.7-04">{v.data}</span> : null}
               {v.kind === 'pill' ? null : (
                 <span className={css.control}>
-                  <input
-                    type="text"
-                    className={css.reason}
-                    aria-label={WORDS.reason}
-                    maxLength={200}
-                    value={drafts[p.part] ?? ''}
-                    data-plan="DP-1.7-05"
-                    onChange={e => onDraft(p.part, e.target.value)}
-                  />
+                  <label className={css.reasonField}>
+                    <span>{WORDS.reason}</span>
+                    <input
+                      type="text"
+                      className={css.reason}
+                      maxLength={200}
+                      value={drafts[p.part] ?? ''}
+                      data-plan="DP-1.7-05"
+                      onChange={e => onDraft(p.part, e.target.value)}
+                    />
+                  </label>
                   <button type="button" className={css.flip} aria-pressed={p.mode === 'on'} data-held={p.held_by_manager} data-plan="DP-1.7-05" onClick={() => onFlip(p.part)}>
                     {p.mode === 'on' ? WORDS.turnOff : WORDS.turnOn}
                   </button>

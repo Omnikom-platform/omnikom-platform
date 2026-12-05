@@ -10,7 +10,7 @@ import { Skeleton } from '../Skeleton';
 
 /**
  * After sign in: one business = straight in (DP-1.2-07); two or more = one row per business with name, role, Open; none = DP-1.2-12;
- * a staff login without the second factor = DP-1.2-11.
+ * a staff login without the second factor goes on to the staff tool, which asks for the code (DP-1.2-11).
  */
 export function Workspaces() {
   const { session } = useSession();
@@ -24,7 +24,8 @@ export function Workspaces() {
   useEffect(() => { document.title = t('DP-1.2s-09', 'Choose a business'); }, []);
   useEffect(() => {
     const only = list[0];
-    if (!needsSecondFactor && list.length === 1 && only) void nav({ to: '/w/$ws/leads', params: { ws: only.workspace.slug }, replace: true });
+    if (needsSecondFactor) void nav({ to: '/staff', replace: true });
+    else if (list.length === 1 && only) void nav({ to: '/w/$ws/leads', params: { ws: only.workspace.slug }, replace: true });
   }, [list, needsSecondFactor, nav]);
 
   if (mem.error || aal.error) return <main className={css.page}><p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p><SignOutButton /></main>;
@@ -33,7 +34,8 @@ export function Workspaces() {
   if (needsSecondFactor) {
     return (
       <main className={css.page}>
-        <p data-plan="DP-1.2-11">This login needs a second factor, which this dashboard does not ask for yet.</p>
+        <p data-plan="DP-1.2-11">This login needs a second factor.</p>
+        <p><Link to="/staff" data-plan="DP-1.2-11">Go to the staff tool</Link></p>
         <SignOutButton />
       </main>
     );

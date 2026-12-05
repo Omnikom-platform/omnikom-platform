@@ -1,5 +1,5 @@
 {
-  "source": "E:/Omnikom Platform/head-of-operations/drafts/hive/PLATFORM/jobs/BETA-TABLES/staging-proof.txt lines 631-790 (psql '+' line ends removed), staging 2026-12-05 03:24, migrations 56/57; data: 58b, not yet applied (each part's data = private.part_data of migration 58 for the proof workspace: no run, so every on part reads missing)",
+  "source": "staging, TEST client, 2026-12-05",
   "clients": [
     {
       "id": "fdf4de54-974a-46a4-8ab6-f0bedf20c3b5",

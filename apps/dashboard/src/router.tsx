@@ -15,6 +15,11 @@ import { Editor } from './pages/Editor';
 import { MediaLibrary } from './pages/MediaLibrary';
 import { Settings } from './pages/Settings';
 import { NotFound } from './pages/NotFound';
+import { StaffShell } from './pages/staff/StaffShell';
+import { ClientList } from './pages/staff/ClientList';
+import { AddClient } from './pages/staff/AddClient';
+import { Run } from './pages/staff/Run';
+import { Parts } from './pages/staff/Parts';
 import { Legal } from './pages/Legal';
 import { parseAddress } from './lib/views';
 import { ErrorScreen } from './ErrorScreen';
@@ -74,6 +79,13 @@ const authedRoute = createRoute({
 
 const workspacesRoute = createRoute({ getParentRoute: () => authedRoute, path: 'w', component: Workspaces });
 
+// the staff tool (DP-1.7): its own gate (code, enrol, window) is in StaffShell; its screens are children of this route
+const staffRoute = createRoute({ getParentRoute: () => authedRoute, path: 'staff', component: StaffShell });
+const staffIndexRoute = createRoute({ getParentRoute: () => staffRoute, path: '/', component: ClientList });
+const staffAddRoute = createRoute({ getParentRoute: () => staffRoute, path: 'add', component: AddClient });
+const staffRunRoute = createRoute({ getParentRoute: () => staffRoute, path: 'run', component: Run });
+const staffPartsRoute = createRoute({ getParentRoute: () => staffRoute, path: 'parts/$ws', component: Parts });
+
 const wsRoute = createRoute({ getParentRoute: () => authedRoute, path: 'w/$ws', component: Shell });
 const wsIndexRoute = createRoute({ getParentRoute: () => wsRoute, path: '/', component: Overview });
 
@@ -111,6 +123,7 @@ const routeTree = rootRoute.addChildren([
   confirmRoute,
   authedRoute.addChildren([
     workspacesRoute,
+    staffRoute.addChildren([staffIndexRoute, staffAddRoute, staffRunRoute, staffPartsRoute]),
     wsRoute.addChildren([wsIndexRoute, leadsRoute.addChildren([leadsIndexRoute, addLeadRoute, importRoute, leadRoute]), siteRoute.addChildren([siteIndexRoute, mediaRoute, itemRoute]), settingsRoute, searchRoute]),
   ]),
 ]);

@@ -95,6 +95,43 @@ t('staff-beta: staff_open opens a window with a reason and staff_close closes it
   } finally { await closeWindows(); }
 });
 
+t('staff-beta: a bad value answers 400 with the reason, never 500: a question the table CHECK refuses', async () => {
+  await closeWindows(); await openWindow();
+  const slug = 'te' + 'st-door-three';
+  try {
+    const made = await door('staff', { action: 'add_client', name: 'TEST door three', industry: 'plumbing', slug });
+    const ws = String(made.json?.id);
+    const bad = await door('staff', { action: 'set_answer', workspace: ws, question: 'Not A Question!', value: 'none', source: 'told' });
+    eq(bad.status, 400, 'a CHECK violation answers 400, not 500: ' + bad.text);
+    eq(bad.json?.code, 'BODY', 'its code');
+    eq(String(bad.json?.message ?? bad.json?.msg ?? bad.text).includes('business_answers_question_check'), true, 'the reason names the rule that refused: ' + bad.text);
+  } finally { await withSql(sql => sql`delete from public.workspaces where slug = ${slug}`); await closeWindows(); }
+});
+
+t('staff-beta: a missing value the function does not check first answers 400 "This is needed: <column>", never 500 (NOT NULL, 23502)', async () => {
+  await closeWindows(); await openWindow();
+  const slug = 'te' + 'st-door-four';
+  try {
+    const made = await door('staff', { action: 'add_client', name: 'TEST door four', industry: 'plumbing', slug });
+    const ws = String(made.json?.id);
+    const bad = await door('staff', { action: 'set_answer', workspace: ws, question: 'position.site', value: null, source: 'told' });
+    eq(bad.status, 400, 'a NOT NULL violation answers 400, not 500: ' + bad.text);
+    eq(bad.json?.code, 'BODY', 'its code');
+    eq(String(bad.json?.message ?? bad.json?.msg ?? bad.text).includes('This is needed: value'), true, 'the reason names the column: ' + bad.text);
+  } finally { await withSql(sql => sql`delete from public.workspaces where slug = ${slug}`); await closeWindows(); }
+});
+
+t('staff-beta: any other database error (a plan entry that is not an object, 22023) stays a plain 500, never 400', async () => {
+  await closeWindows(); await openWindow();
+  const slug = 'te' + 'st-door-five';
+  try {
+    const made = await door('staff', { action: 'add_client', name: 'TEST door five', industry: 'plumbing', slug });
+    eq(made.status, 200, 'the client: ' + made.text);
+    const bad = await door('staff', { action: 'apply_plan', workspace: String(made.json?.id), parts: [1] });
+    eq(bad.status, 500, 'an error that is not a CHECK or a NOT NULL stays 500: ' + bad.text);
+  } finally { await withSql(sql => sql`delete from public.workspaces where slug = ${slug}`); await closeWindows(); }
+});
+
 t('staff-beta: an unknown action, no action, bad arguments, no token and a GET', async () => {
   await closeWindows(); await openWindow();
   try {

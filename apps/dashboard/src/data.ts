@@ -458,7 +458,7 @@ export function useLeadSearch(wsId: string, siteId: string, staff: boolean, enab
 export type ClientBoardRow = {
   id: string; slug: string; name: string; industry: string; created_at: string;
   site: { domain: string | null; state: string } | null;
-  parts: { part: string; mode: string; reason: string | null; held_by_manager: boolean }[];
+  parts: { part: string; mode: 'on' | 'off_criteria' | 'off_manager'; reason: string | null; held_by_manager: boolean; data: 'held' | 'missing' | 'too_old' | null }[];
   answers: { count: number; confirmed: number };
   last_run: { id: string; state: string; created_at: string } | null;
 };
@@ -470,9 +470,21 @@ export function useClientBoard(id?: string) {
   } });
 }
 
+/** Does this staff login have a verified authenticator factor (then it gets the code prompt, else the enrol screen)? Asked only when it is needed. */
+export function useVerifiedFactor(userId: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: ['staff-verified', userId], enabled: Boolean(userId) && enabled, retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.auth.mfa.listFactors();
+      if (error) throw error;
+      return data.totp.length > 0;
+    },
+  });
+}
+
 /** Is a staff window open? The one true test is to read through the wall: a board that answers means open; 404 S-NOT-FOUND means none. Any other failure is an error, never "closed". */
-export function useStaffWindow() {
-  return useQuery({ queryKey: ['staff-window'], retry: false, queryFn: async (): Promise<{ open: boolean }> => {
+export function useStaffWindow(enabled = true) {
+  return useQuery({ queryKey: ['staff-window'], retry: false, enabled, queryFn: async (): Promise<{ open: boolean }> => {
     try { await staffBeta('client_board', {}); return { open: true }; }
     catch (e) { if (e instanceof CallFailed && e.problem.status === 404) return { open: false }; throw e; }
   } });

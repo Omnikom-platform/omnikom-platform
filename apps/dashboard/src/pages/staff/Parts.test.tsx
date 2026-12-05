@@ -1,0 +1,48 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import fixture from './__fixtures__/client-board.staging.json';
+import { partsCalls } from './parts-calls';
+import { client } from './parts.test.kit';
+
+const DATA_TS = readFileSync(resolve(import.meta.dirname, '..', '..', 'data.ts'), 'utf8');
+/** The keys of a type literal in data.ts: the top level of the braces, nested literals read by their own name. */
+function typeKeys(name: string): { top: string[]; part: string[] } {
+  const m = new RegExp(`export type ${name} = \\{([\\s\\S]*?)\\n\\};`).exec(DATA_TS);
+  if (!m) throw new Error(`type ${name} not found in data.ts`);
+  const body = m[1]!;
+  const partMatch = /parts: \{([^}]*)\}\[\]/.exec(body);
+  let flat = body;
+  while (/\{[^{}]*\}/.test(flat)) flat = flat.replace(/\{[^{}]*\}/g, '');
+  return { top: [...flat.matchAll(/(\w+)\??:/g)].map(k => k[1]!), part: [...(partMatch?.[1] ?? '').matchAll(/(\w+)\??:/g)].map(k => k[1]!) };
+}
+
+describe('the staff board types match the real answer', () => {
+  it('the keys of a client in the staging answer equal the keys of ClientBoardRow in data.ts', () => {
+    expect(Object.keys(client).sort()).toEqual(typeKeys('ClientBoardRow').top.sort());
+  });
+  it('the keys of a part in the staging answer equal the keys of a ClientBoardRow part', () => {
+    const first = client.parts[0];
+    expect(Object.keys(first ?? {}).sort()).toEqual(typeKeys('ClientBoardRow').part.sort());
+  });
+});
+
+describe('partsCalls', () => {
+  it('set_part goes to staff-beta with the workspace, the part, the mode and the reason', async () => {
+    const send = vi.fn(async () => null);
+    await partsCalls('ws-1', send).setPart('speed', 'off', 'TEST reason here');
+    expect(send).toHaveBeenCalledWith('set_part', { workspace: 'ws-1', part: 'speed', mode: 'off', reason: 'TEST reason here' });
+  });
+  it('apply_plan goes once, with the workspace and the whole list', async () => {
+    const send = vi.fn(async () => null);
+    const list = [{ part: 'speed', mode: 'on' as const }];
+    await partsCalls('ws-1', send).applyPlan(list);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('apply_plan', { workspace: 'ws-1', parts: list });
+  });
+  it('a refused call is the caller\'s error, never swallowed', async () => {
+    const send = vi.fn(async () => { throw new Error('404'); });
+    await expect(partsCalls('ws-1', send).setPart('speed', 'on', 'TEST reason here')).rejects.toThrow('404');
+    expect(fixture.clients.length).toBeGreaterThan(0);
+  });
+});

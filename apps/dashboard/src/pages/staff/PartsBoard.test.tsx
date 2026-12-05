@@ -98,6 +98,15 @@ describe('PartsBoardView', () => {
     const line = lines(view(parts, { notices: { [THIRD]: WORDS.reasonAnswer } })).find(l => l.props['data-part'] === THIRD)!;
     expect(text(line)).toContain(WORDS.reasonAnswer);
   });
+  it('every Reason field has a visible label with the word Reason (DP-1.7-05), the label wrapping its field', () => {
+    const fields = lines(view(parts)).filter(l => l.props['data-kind'] !== 'pill').map(l => need(walk(l).find(e => e.type === 'label'), `a label in the line of ${String(l.props['data-part'])}`));
+    expect(fields.length).toBeGreaterThan(0);
+    for (const label of fields) {
+      expect(walk(label).filter(e => e.type === 'input')).toHaveLength(1);
+      expect(text(label.props.children)).toBe(WORDS.reason);
+    }
+    expect(renderToStaticMarkup(view(parts))).toContain(`>${WORDS.reason}</span>`);
+  });
   it('has one Apply the plan button, and it calls once per click', () => {
     const onApply = vi.fn();
     const apply = walk(view(parts, { onApply })).filter(e => e.type === 'button' && text(e.props.children) === WORDS.apply);

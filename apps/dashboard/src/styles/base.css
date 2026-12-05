@@ -47,6 +47,15 @@ h3 {
   font-size: var(--text-lg);
 }
 
+/* The phone rule: centred headers, body left (every page, once). */
+@media (max-width: 899px) {
+  h1,
+  h2,
+  h3 {
+    text-align: center;
+  }
+}
+
 p,
 ul,
 ol,
