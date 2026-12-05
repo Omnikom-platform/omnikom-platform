@@ -108,7 +108,7 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
     const ciReal = (() => { try { return readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'); } catch { return ''; } })();
     const jobsReal = parseJobs(ciReal);
     check('impact: the jobs of ci.yml are read with their run lines and timeout-minutes',
-      jobsReal.some(j => j.id === 'functions' && /supabase\/functions\/test\/run\.mjs/.test(j.run)) && jobsReal.some(j => j.id === 'gates' && j.timeoutMinutes > 0), JSON.stringify(jobsReal.map(j => j.id)));
+      jobsReal.some(j => j.id === 'functions' && /--group functions/.test(j.run)) && jobsReal.some(j => j.id === 'gates' && j.timeoutMinutes > 0), JSON.stringify(jobsReal.map(j => j.id)));
     check('impact: the tokenizer drops a regex literal that holds a quote (the string after it is still a string)', tokenize("const r = /'/g; const s = 'lib/x.mjs';").filter(t => t.t === 'str').map(t => t.v).join(',') === 'lib/x.mjs');
 
     // ============================================================================ impact on a planted repository

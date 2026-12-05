@@ -16,7 +16,7 @@ import { changedSinceBase } from '../lib/ci-base.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const KIT_DIR = 'tools/team-kit/';
 const CI_YML = '.github/workflows/ci.yml';
-const OWN = ['tools/omnikom-cli/test/ci-team-kit.mjs', 'tools/omnikom-cli/lib/ci-base.mjs'];
+const OWN = ['tools/omnikom-cli/test/ci-team-kit.mjs', 'tools/omnikom-cli/lib/ci-base.mjs', '.github/workflows/full.yml'];   // full.yml holds the job that runs this script
 const HOOK_TEST = ['tools', 'team-kit', 'test-agent-hooks.mjs'];
 
 // -> { needed, reason, changed }   (never throws: anything unreadable means needed)
