@@ -16,8 +16,8 @@
   },
   {
     "name": "TOOL_PINS",
-    "files": [".github/workflows/ci.yml", "tools/omnikom-cli/tools.json"],
-    "why": "the pinned versions and sha256 of node, deno, actionlint, gitleaks and shellcheck, written in both (the CLI test fails when the two differ)"
+    "files": [".github/workflows/ci.yml", ".github/workflows/full.yml", "tools/omnikom-cli/tools.json"],
+    "why": "the pinned versions and sha256 of node, deno, actionlint, gitleaks, osv-scanner and shellcheck, written in the two workflow files and tools.json (the CLI test fails when the two differ)"
   },
   {
     "name": "CAPTURE_LEAD_MODEL",

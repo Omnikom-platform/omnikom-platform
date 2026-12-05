@@ -1095,13 +1095,16 @@ async function toolsAndCi() {
     r = await cli(['ci', '--install', '--json'], { OMNIKOM_TOOLS_DIR: rtools }, { manifest: manReal, platform: 'linux-amd64', spawn: allOk, fetch: async () => { throw new Error('the real ci.yml test must not fetch'); }, now: () => NOW + 400 * DAY });
     const jobCount = (ciReal.slice(ciReal.indexOf('\njobs:')).match(/^ {2}[A-Za-z0-9_-]+:\s*$/gm) || []).length;
     const unmapped = r.json ? r.json.data.jobs.flatMap(j => j.steps).filter(s => /step not mapped|does not model/.test(s.lines.join(' '))) : [];
-    check('ci on the real ci.yml: every job and step is mapped (none "not mapped"), every job PASSes with the commands faked', r.exit === 0 && r.json.data.total === jobCount && jobCount >= 8 && unmapped.length === 0, `${unmapped.map(s => s.name).join('; ')} ${r.all.slice(0, 300)}`);
+    check('ci on the real ci.yml: every job and step is mapped (none "not mapped"), every job PASSes with the commands faked', r.exit === 0 && r.json.data.total === jobCount + 1 && jobCount >= 8 && unmapped.length === 0, `${unmapped.map(s => s.name).join('; ')} ${r.all.slice(0, 300)}`);
     const wantNode = [...ciReal.matchAll(/^\s+run: node (.+)$/gm)].map(m => m[1].trim().split(' '));
     const gotNode = calls.filter(c => c.cmd === process.execPath && c.args[0] !== '--version' && !String(c.args[0]).endsWith('npm-cli.js')).map(c => c.args);
     check('ci on the real ci.yml: every `run: node ...` line is run exactly as written, in file order', wantNode.length >= 9 && JSON.stringify(gotNode) === JSON.stringify(wantNode), `${gotNode.length} of ${wantNode.length}`);
-    const wantNpm = /^\s+run: npm (ci .+)$/m.exec(ciReal)[1].split(' ');
+    // the npm ci steps moved to full.yml (CI-DIET): ci.yml may hold none, and then `ci` must run none; full.yml's download pins are one extra job of the run
+    const npmIn = /^\s+run: npm (ci .+)$/m.exec(ciReal), wantNpm = npmIn ? npmIn[1].split(' ') : null;
     const gotNpm = calls.find(c => String(c.args[0]).endsWith('npm-cli.js'));
-    check('ci on the real ci.yml: npm ci runs as written with --install', gotNpm && JSON.stringify(gotNpm.args.slice(1)) === JSON.stringify(wantNpm), gotNpm && JSON.stringify(gotNpm.args));
+    check('ci on the real ci.yml: npm ci runs as written with --install (or ci.yml holds none and none runs)', wantNpm ? gotNpm && JSON.stringify(gotNpm.args.slice(1)) === JSON.stringify(wantNpm) : !gotNpm, gotNpm && JSON.stringify(gotNpm.args));
+    const fp = r.json.data.jobs.find(j => j.id === 'full-yml-pins');
+    check('ci on the real ci.yml: the download pins of full.yml (osv-scanner) are checked against tools.json', fp && fp.status === 'PASS' && /osv-scanner/.test(fp.steps[0].lines.join(' ')), fp && fp.steps[0].lines.join(' '));
     // the files actionlint must get: the folders named by the globs on the lint line of ci.yml (read here by a regular expression), every .yml in them, sorted per glob
     const lintLine = ciReal.split('\n').find(l => l.includes('actionlint/actionlint"')) || '';
     const wfFiles = [...lintLine.matchAll(/(\.github\/[A-Za-z0-9_-]+)\/\*\.yml/g)].flatMap(m => readdirSync(join(REPO_ROOT, m[1])).filter(n => n.endsWith('.yml')).sort().map(n => `${m[1]}/${n}`));

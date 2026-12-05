@@ -397,6 +397,24 @@ export async function ci(ctx) {
   return { ...res, data: { ...res.data, tree, checkoutRemoved: info.removed === true } };
 }
 
+// every https://github.com/... download url of full.yml that tools.json knows: its sha256 line and the url must equal the manifest's (null: no full.yml here)
+function fullPins(root, manifest) {
+  const p = join(root, '.github', 'workflows', 'full.yml');
+  if (!existsSync(p)) return null;
+  const text = readFileSync(p, 'utf8');
+  const lines = [];
+  for (const [tool, e] of Object.entries(manifest.tools)) {
+    const linux = e.platforms && e.platforms['linux-amd64'];
+    if (!linux || !text.includes(linux.url.replace(/[^/]*$/, ''))) continue;
+    const at = text.indexOf(linux.url);
+    const sha = at < 0 ? null : (/\b([0-9a-f]{64})\s/.exec(text.slice(at, at + 400)) || [])[1];
+    lines.push(at < 0 || sha !== linux.sha256 ? `full.yml: the url or sha256 for ${tool} differs from tools.json` : `full.yml: ${tool} url and sha256 match tools.json`);
+  }
+  const status = lines.length > 0 && lines.every(l => l.includes('match')) ? 'PASS' : 'FAIL';
+  if (lines.length === 0) lines.push('full.yml: no download of a tools.json tool found');
+  return { id: 'full-yml-pins', name: 'full.yml download pins', status, last: lines[lines.length - 1], steps: [{ name: 'full.yml pins', status, lines }] };
+}
+
 async function ciRun(ctx, checkout) {
   const f = ctx.flags;
   if (ctx.positionals.length > 1) throw new Usage(`ci: unexpected argument '${ctx.positionals[1]}'`);
@@ -422,6 +440,7 @@ async function ciRun(ctx, checkout) {
   const st = { ctx, root, manifest, platKey: ctx.platform || platformKey(), binDir, childEnv: childEnvOf(ctx.env, binDir), flags: f };
   const out = [];
   for (const job of jobs) out.push(await runJob(job, st));
+  if (f.job === undefined) { const fp = fullPins(root, manifest); if (fp) out.push(fp); }   // full.yml holds the osv-scanner download: its pin is checked here too
   const failed = out.filter(j => j.status === 'FAIL').length;
   return result(failed === 0, failed === 0 ? 'ok' : 'CI-FAILED', { root, jobs: out, total: out.length, pass: out.length - failed, fail: failed });
 }
