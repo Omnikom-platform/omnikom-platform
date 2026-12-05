@@ -786,7 +786,7 @@ const MUTANTS = [
   ["seo ledger/proof-gates: a flag with an empty value is accepted [seo-run]", "commands/seo.mjs", "if (v === true || v === '') throw new Usage(", "if (false) throw new Usage(", 'unit'],
   ["seo ledger/proof-gates: a run past the limit does not say it was stopped [seo-run]", "commands/seo.mjs", "r.timedOut ? `seo ${verb}: stopped after", "false ? `seo ${verb}: stopped after", 'unit'],
   ["seo ledger/proof-gates: a missing script is not BLOCKED [seo-run]", "commands/seo.mjs", "if (!existsSync(toolFile)) throw new Blocked(", "if (false) throw new Blocked(", 'unit'],
-  ["seo ledger/proof-gates: the ledger limit is the vantage one [seo-run]", "commands/seo.mjs", "{ ledger: 120, 'proof-gates': 360 }", "{ ledger: 10, 'proof-gates': 360 }", 'unit'],
+  ["seo ledger/proof-gates: the ledger limit is the vantage one [seo-run]", "commands/seo.mjs", "{ ledger: 120, 'proof-gates': 360, 'confirm-profile': 1 }", "{ ledger: 10, 'proof-gates': 360, 'confirm-profile': 1 }", 'unit'],
   // ---- VE-2: the time limit of a heavy step of seo run starts when the lock is held (lib/seo-run.mjs, omnikom.mjs help); mutate.mjs --only "[seo-lock-wait]"
   ["seo lock wait: the clock of a heavy step starts before the lock is held [seo-lock-wait]", "lib/seo-run.mjs", "const lock = step.heavy ? {", "const lock = false ? {", 'unit'],
   ["seo lock wait: a lock that was waited out is reported FAILED [seo-lock-wait]", "lib/seo-run.mjs", "return { ...done, state: 'BLOCKED', exit: r.status, line: null, reason: `BLOCKED: ${what}", "return { ...done, state: 'FAILED', exit: r.status, line: null, reason: `BLOCKED: ${what}", 'unit'],
