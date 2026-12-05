@@ -1574,11 +1574,18 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
       check('ci-team-kit: a child that cannot start is a failure (exit 1), not a pass', kCrash === 1, String(kCrash));
       k = runKit(KE, 0, ['--all']);
       check('ci-team-kit: an argument is a usage error (exit 2) and nothing is spawned', k.code === 2 && k.spawned.length === 0, JSON.stringify(k));
-      // the real ci.yml: the job exists, reads the history, and runs this script (an `if:` or a missing history would skip or blind it)
-      const kYml = (() => { try { return readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'); } catch { return ''; } })();
-      const kJob = (/^ {2}team-kit-hooks:\n((?: {3,}.*|\s*)\n)*/m.exec(kYml) || [''])[0];
-      check('ci.yml: the job team-kit-hooks runs `node tools/omnikom-cli/test/ci-team-kit.mjs` with the whole history (fetch-depth: 0) and has no if:/paths: of its own',
-        /^ {8}run: node tools\/omnikom-cli\/test\/ci-team-kit\.mjs$/m.test(kJob) && /^ {10}fetch-depth: 0$/m.test(kJob) && !/^\s*(if|paths):/m.test(kJob), kJob.slice(0, 200));
+      // the real full.yml: the entry team-kit-hooks of the job checks runs this script; the job reads the history (an if: or a missing history would skip or blind it)
+      const kitOk = text => {
+        const job = (/^ {2}checks:\n((?: {3,}.*|\s*)\n)*/m.exec(text) || [''])[0];
+        const entry = (/^ {10}- id: team-kit-hooks\n((?: {11,}.*|\s*)\n)*/m.exec(job) || [''])[0];
+        const co = (/^ {6}- name: Check out the repository with its whole history\n((?: {7,}.*)\n)*/m.exec(job) || [''])[0];
+        const head = job.split(/^ {4}steps:/m)[0];
+        return /^ {14}node tools\/omnikom-cli\/test\/ci-team-kit\.mjs$/m.test(entry) && /^ {10}fetch-depth: 0$/m.test(co) && !/^\s*(if|paths):/m.test(entry) && !/^ {4}(if|paths):/m.test(head);
+      };
+      const kYml = (() => { try { return readFileSync(join(REPO_ROOT, '.github', 'workflows', 'full.yml'), 'utf8'); } catch { return ''; } })();
+      check('full.yml: the entry team-kit-hooks of the job checks runs `node tools/omnikom-cli/test/ci-team-kit.mjs` with the whole history (fetch-depth: 0) and has no if:/paths: of its own', kitOk(kYml), kYml.length ? 'full.yml read' : 'full.yml missing');
+      check('full.yml check (the reader itself): a copy without fetch-depth: 0, a copy with an if: on the entry and a copy that does not run ci-team-kit.mjs all read as not ok',
+        kitOk(kYml) && !kitOk(kYml.replace('          fetch-depth: 0\n', '')) && !kitOk(kYml.replace('          - id: team-kit-hooks\n', '          - id: team-kit-hooks\n            if: false\n')) && !kitOk(kYml.replace('node tools/omnikom-cli/test/ci-team-kit.mjs', 'node tools/omnikom-cli/test/other.mjs')));
     }
 
     // ============================================================================ ci.yml must not run on pushes of the land lock
@@ -1626,9 +1633,53 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
         pinned([LOCK_BRANCH, 'master']) && pinned(['master', LOCK_BRANCH]) && !pinned([LOCK_BRANCH]) && !pinned(['master']) && !pinned([LOCK_BRANCH, 'master', 'x']) && !pinned([LOCK_BRANCH, LOCK_BRANCH]) && !pinned(null));
       check(`ci.yml check: the repository's .github/workflows/ci.yml has push: branches-ignore: exactly [${LOCK_BRANCH}, master] (a push of the land lock must not start a ci run; nor a land to master, whose tree already ran green on its check branch)`,
         pinned(got), `branches-ignore under push: ${JSON.stringify(got)}, triggers ${JSON.stringify(triggers(realCi))}`);
-      const others = (() => { try { return readdirSync(join(REPO_ROOT, '.github', 'workflows')).filter(x => /\.ya?ml$/.test(x) && x !== 'ci.yml'); } catch { return []; } })();
-      const pushers = others.filter(x => triggers(readFileSync(join(REPO_ROOT, '.github', 'workflows', x), 'utf8')).includes('push'));
-      check('ci.yml check: ci.yml is the only workflow triggered on push (the others are schedule, dispatch or repository_dispatch)', others.length > 0 && pushers.length === 0, `triggered on push: ${pushers.join(', ')}`);
+      // the rule: ci.yml is the only workflow triggered on push to any branch; full.yml alone may also be triggered on push, and only for master and *-fullproof, exactly that list
+      const FULL_PUSH = ['master', 'check/*/*-fullproof'];
+      const pushBranches = text => {
+        const o = onBlock(text);
+        if (!o || o.first) return null;
+        const i = o.block.findIndex(l => /^ {2}push:/.test(l));
+        if (i < 0) return null;
+        const unq = x => x.trim().replace(/^['"]|['"]$/g, '');
+        const keys = [];
+        let got = null;
+        for (let j = i + 1; j < o.block.length && (o.block[j].trim() === '' || /^ {4}/.test(o.block[j])); j++) {
+          const m = /^ {4}([A-Za-z-]+):\s*(.*)$/.exec(o.block[j]);
+          if (!m) continue;
+          keys.push(m[1]);
+          if (m[1] !== 'branches') continue;
+          if (m[2].trim().startsWith('[')) got = m[2].replace(/[[\]]/g, '').split(',').map(unq).filter(Boolean);
+          else { got = []; for (let k = j + 1; k < o.block.length && /^ {6}- /.test(o.block[k]); k++) got.push(unq(o.block[k].replace(/^\s*- /, ''))); }
+        }
+        return { keys, branches: got };
+      };
+      const pushRuleOk = dir => {
+        const names = readdirSync(dir).filter(x => /\.ya?ml$/.test(x));
+        const pushers = names.filter(x => triggers(readFileSync(join(dir, x), 'utf8')).includes('push'));
+        if (!pushers.includes('ci.yml') || pushers.some(x => x !== 'ci.yml' && x !== 'full.yml')) return false;
+        if (!pushers.includes('full.yml')) return true;
+        const p = pushBranches(readFileSync(join(dir, 'full.yml'), 'utf8'));
+        return !!p && p.keys.join() === 'branches' && !!p.branches && p.branches.length === FULL_PUSH.length && [...p.branches].sort().join() === [...FULL_PUSH].sort().join();
+      };
+      const realWf = join(REPO_ROOT, '.github', 'workflows');
+      check('workflows: ci.yml is the only workflow triggered on push to any branch; full.yml alone may also be triggered on push, and only for master and *-fullproof, exactly that list', pushRuleOk(realWf), 'on push: ' + readdirSync(realWf).filter(x => /\.ya?ml$/.test(x) && triggers(readFileSync(join(realWf, x), 'utf8')).includes('push')).join(', '));
+      {
+        const wfCopy = edits => {
+          const dir = mkdtempSync(join(tmpdir(), 'omnikom-wf-'));
+          for (const x of readdirSync(realWf)) if (/\.ya?ml$/.test(x)) writeFileSync(join(dir, x), readFileSync(join(realWf, x), 'utf8'));
+          edits(dir);
+          const ok = pushRuleOk(dir);
+          rmSync(dir, { recursive: true, force: true });
+          return ok;
+        };
+        const fullTxt = readFileSync(join(realWf, 'full.yml'), 'utf8');
+        const noFilter = wfCopy(d => writeFileSync(join(d, 'full.yml'), fullTxt.replace("    branches: [master, 'check/*/*-fullproof']\n", '')));
+        const thirdFlow = wfCopy(d => writeFileSync(join(d, 'alerts.yml'), 'name: alerts\non:\n  push:\n    branches: [master]\njobs:\n'));
+        const thirdBranch = wfCopy(d => writeFileSync(join(d, 'full.yml'), fullTxt.replace("[master, 'check/*/*-fullproof']", "[master, 'check/*/*-fullproof', 'dev']")));
+        const oneMissing = wfCopy(d => writeFileSync(join(d, 'full.yml'), fullTxt.replace("[master, 'check/*/*-fullproof']", '[master]')));
+        check('workflows check (the rule itself): full.yml with no branches filter, a third workflow on push, a third branch pattern in full.yml and a missing pattern are each red',
+          !noFilter && !thirdFlow && !thirdBranch && !oneMissing, JSON.stringify({ noFilter, thirdFlow, thirdBranch, oneMissing }));
+      }
     }
   }
 }
