@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1275,
+    "sources": 1276,
     "unowned": 0
   },
   "files": [
@@ -117,6 +117,7 @@
     {"path":"apps/dashboard/src/pages/staff/Parts.tsx","owner":"platform-build","exports":["Parts"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/PartsBoard.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/PartsBoard.tsx","owner":"platform-build","exports":["PartsBoard","PartsBoardProps","PartsBoardView","PartsBoardViewProps"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/PartsGuard.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/Run.tsx","owner":"platform-build","exports":["Run"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/StaffShell.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/StaffShell.tsx","owner":"platform-build","exports":["CodePromptView","OpenWindowView","StaffScreen","StaffShell"],"tests":[],"feature":""},

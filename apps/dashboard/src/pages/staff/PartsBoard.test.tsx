@@ -128,6 +128,13 @@ describe('PartsBoard', () => {
 });
 
 describe('the Gather missing data button', () => {
+  it('is the secondary button: Apply is the one primary (the accent class), Gather is not', () => {
+    const tree = view(parts.map(p => ({ ...p, data: 'held' as const })));
+    const apply = walk(tree).find(e => e.type === 'button' && text(e.props.children) === WORDS.apply)!;
+    expect(String(apply.props.className)).toMatch(/applyButton/);
+    expect(String(gatherButtons(tree)[0]!.props.className)).toMatch(/gatherButton/);
+    expect(String(gatherButtons(tree)[0]!.props.className)).not.toMatch(/applyButton/);
+  });
   const held = parts.map(p => ({ ...p, data: 'held' as const }));
   const one = held.map((p, i) => (i === 0 ? { ...p, data: 'missing' as const } : p));
   it('is one button, disabled with the nothing-missing reason when nothing is missing', () => {
