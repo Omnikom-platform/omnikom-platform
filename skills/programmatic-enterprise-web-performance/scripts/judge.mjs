@@ -77,7 +77,7 @@ export async function judge(io, argv) {
   const usage = (why) => { out((why ? why + "\n" : "") + USAGE); return 2; };
   if (!key || key.startsWith("--")) return usage("no run was named");
   const cwd = path.resolve(opt("--cwd", process.cwd()));
-  const model = opt("--model", readModels(skillDir)?.["analysis-judge"] ?? "sonnet"), effort = opt("--effort", "high"), minutes = Number(opt("--timeout-min", 15));
+  const model = opt("--model", readModels(skillDir)?.["analysis-judge"] ?? "claude-sonnet-5-5"), effort = opt("--effort", "high"), minutes = Number(opt("--timeout-min", 15));
   if (!model || String(model).startsWith("--") || !effort || String(effort).startsWith("--") || !(minutes > 0)) return usage("an option has no usable value");
   let loc; try { loc = locate(key, { cwd }); } catch (e) { return usage(e.message); }
   const pewp = loc.pewp, profileFile = path.join(pewp, "profile.json");
