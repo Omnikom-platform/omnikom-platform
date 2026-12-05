@@ -15,7 +15,7 @@ export function PairView({ code, onContinue }: { code: string; onContinue: () =>
     <main className={css.page}>
       <div className={css.card} data-card="">
         <h1 data-plan="DP-1.7-09">Authenticator app set up</h1>
-        <p data-plan="DP-1.7-09">{t('DP-1.7-09', 'Your pairing code: ') + code + t('DP-1.7-09', '. Read it to the head of operations.')}</p>
+        <p data-plan="DP-1.7-09">{t('DP-1.7-09', 'Your pairing code: ') + code + '. ' + t('DP-1.7-09', 'Read it to the head of operations.')}</p>
         <button type="button" className={css.go} data-plan="DP-1.7-09" onClick={onContinue}>Continue</button>
       </div>
     </main>
