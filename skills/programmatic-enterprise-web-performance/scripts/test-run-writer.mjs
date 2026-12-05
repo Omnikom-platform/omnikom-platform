@@ -281,6 +281,35 @@ async function scenarios(dir) {
     ck("writer up: calls only keep today's text, as the last log line", f3.exit === 1 && f3.line === L3 && c.logs[c.logs.length - 1] === L3, JSON.stringify([f3, c.logs]));
   });
 
+  await safe("writer end: crash", async () => {   // JUDGE-DONE: a run that planned its end documents and did not make them is not done
+    const END = (n) => "END DOCUMENTS: " + n + "; the run is not complete on the board";
+    const last = (m, f) => f.line === null ? m.logs[m.logs.length - 1] !== undefined || true : m.logs[m.logs.length - 1] === f.line;
+    const BL = E("BLOCKED", { reason: "BLOCKED: waits for analysis-judge (BLOCKED)" });
+    const a = mk("end-a"); await a.w.settle(step("client-copy-pdf"), E("RUN")); await a.w.settle(step("page-plan"), E("RUN"));
+    const fa = await a.w.finish();
+    ck("writer end: (a): both end documents made: exit 0, no line", fa.exit === 0 && fa.line === null, JSON.stringify(fa));
+    const b = mk("end-b"); await b.w.settle(step("client-copy-pdf"), E("RUN")); await b.w.settle(step("page-plan"), BL);
+    const fb = await b.w.finish();
+    ck("writer end: (b): page-plan blocked: exit 1, 1 of 2, as the last log line", fb.exit === 1 && fb.line === END("1 of 2 not made") && last(b, fb), JSON.stringify([fb, b.logs]));
+    const c = mk("end-c"); await c.w.settle(step("page-plan"), E("BLOCKED", { reason: "BLOCKED: x" }));
+    const fc = await c.w.finish();
+    ck("writer end: (c): only page-plan planned and blocked: exit 1, 1 of 1, as the last log line", fc.exit === 1 && fc.line === END("1 of 1 not made") && last(c, fc), JSON.stringify([fc, c.logs]));
+    const d = mk("end-d"); await d.w.settle(step("page-plan"), BL);
+    await d.w.settle(step("approve-business"), E("WAITING", { waiting: { who: ["a person"], brief: "Read business.json and approve" } }));
+    const fd = await d.w.finish();
+    ck("writer end: (d): a wait pending: no END line, exit 0", fd.exit === 0 && fd.line === null, JSON.stringify([fd, d.logs]));
+    const e = mk("end-e"); e.sink.down = true; await e.w.settle(step("client-copy-pdf"), E("RUN")); await e.w.settle(step("page-plan"), BL);
+    const fe = await e.w.finish();
+    const unsent = fs.readFileSync(path.join(e.p, "db-outbox.jsonl"), "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x)).filter((x) => x.fn).length;
+    ck("writer end: (e): calls left and end documents: ONE line, as the last log line", unsent > 0 && fe.exit === 1 && fe.line === "DB OUTBOX: " + unsent + " calls not sent (db-outbox.jsonl); " + END("1 of 2 not made") && last(e, fe), JSON.stringify([fe, unsent, e.logs]));
+    const f = mk("end-f"); await f.w.settle(step("s1"), E("RUN"));
+    const ff = await f.w.finish();
+    ck("writer end: (f): a run that plans no end step is not checked", ff.exit === 0 && ff.line === null, JSON.stringify(ff));
+    const g = mk("end-g"); await g.w.settle(step("client-copy-pdf"), E("RUN")); await g.w.settle(step("page-plan"), E("SKIPPED", { rule: "position", line: "SKIPPED: off by position" }));
+    const fg = await g.w.finish();
+    ck("writer end: (g): a part off by position counts as made", fg.exit === 0 && fg.line === null, JSON.stringify([fg, g.logs]));
+  });
+
   await safe("writer j: crash", async () => {
     const { p, sink, logs, w } = mk("j", { env: { STAGING_SUPABASE_SECRET_KEY: KEYVAL, PATH: "x" } });
     sink.down = true;
@@ -418,6 +447,7 @@ const MUTANTS = [
   { name: "outbox: exit 0 with calls not sent", patches: [{ file: "lib-run-writer.mjs", from: "left ? \"DB OUTBOX: \" + left", to: "0 ? \"DB OUTBOX: \" + left" }], expect: [/^writer i: calls left/] },
   { name: "writer: a key value in a log line", patches: [{ file: "lib-run-writer.mjs", from: "const say = (l) => log(scrub(l));", to: "const say = (l) => log(l);" }], expect: [/^writer j/] },
   { name: "writer: failed uploads dropped from the exit", patches: [{ file: "lib-run-writer.mjs", from: "upLeft ? \"DB UPLOADS: \" + upLeft", to: "0 ? \"DB UPLOADS: \" + upLeft" }], expect: [/^writer up: a failed upload/] },
+  { name: "writer: end documents not checked at finish", patches: [{ file: "lib-run-writer.mjs", from: "(!waits.length && [...endPlanned].some(", to: "(false && [...endPlanned].some(" }], expect: [/^writer end:/] },
   { name: "writer: run_wait without the step's row", patches: [{ file: "lib-run-writer.mjs", from: "if (row.need) waits.push({ step: step.id, need: row.need });", to: "if (row.need) waits.push({ step: step.id, need: row.need }); if (row.need) { /* no row */ } else" }], expect: [/^writer b: person steps/] },
   { name: "writer: run_wait before the other calls", patches: [{ file: "lib-run-writer.mjs", from: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\");", to: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\"); if (row.need && !waitSent) { waitSent = true; enqueueCall(\"run_wait\", step.id, \"waiting_person\", { p_run: run, p_worker: worker, p_step: step.id, p_need: row.need }); }" }], expect: [/^writer b: person steps/] },
   { name: "a Claude step nobody answers is left to the sweep", patches: [{ file: "lib-run-writer.mjs", from: "if (row.claude) waits.push(", to: "if (false) waits.push(" }], expect: [/^writer o \(a\)/, /^writer o \(c\)/] },
