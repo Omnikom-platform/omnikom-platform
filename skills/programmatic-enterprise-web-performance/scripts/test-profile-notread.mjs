@@ -52,7 +52,7 @@ if (args.includes("--mutants")) {
     { id: "partial-line-not-last", file: "local-run.mjs", from: "if (pl) console.log(pl);", to: 'if (pl) console.log(pl); console.log("end");', red: "case 18:" },
     { id: "partial-exit-changed", file: "local-run.mjs", from: "if (pl) console.log(pl);", to: "if (pl) { console.log(pl); process.exitCode = 3; }", red: "case 18:" },
     { id: "partial-names-only-the-first-part", file: "local-run.mjs", from: ".map(([k]) => k)", to: ".map(([k]) => k).slice(0, 1)", red: "case 19:" },
-    { id: "partial-names-the-ok-parts", file: "local-run.mjs", from: '.filter(([, v]) => v !== "ok")', to: '.filter(([, v]) => v === "ok")', red: "case 18:" },
+    { id: "partial-names-the-ok-parts", file: "local-run.mjs", from: '.filter(([, v]) => v !== "ok" && v !== "not applicable")', to: '.filter(([, v]) => v === "ok")', red: "case 18:" },
     { id: "tm-related-kept-in-reviews", file: "local-reviews.mjs", from: "if (left.size) packRows = packRows.map(", to: "if (false) packRows = packRows.map(", red: "case 21:" },
     { id: "tm-review-name-exact", file: "lib-related.mjs", from: "export const nameKey = (s) => String(s || \"\").toLowerCase().replace(/[^a-z0-9]+/g, \" \").trim();", to: "export const nameKey = (s) => String(s || \"\");", red: "case 21:" },
     { id: "tm-local-run-passes-no-names", file: "local-run.mjs", from: "relRows.map((r) => r.name).filter(Boolean)", to: "[]", red: "case 21:" },

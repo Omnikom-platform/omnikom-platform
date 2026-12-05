@@ -87,7 +87,7 @@ const M = [
   ["research: BLOCKED steps hide what unblocks them", "research.mjs", "| ${s.unblock || s.error || \"\"} |`);", "| |`);", "research: BLOCKED steps are listed with what unblocks them"],
   ["research: near-duplicate primary queries pass the gate", "research.mjs", "&& sameQuery(prim[i], prim[j])", "&& false", "gate: near-identical primary queries"],
   ["research: a bare number passes the gate", "research.mjs", "const isFact = (f) => f && typeof f === \"object\" && \"value\" in f && f.source && f.fetchedAt && \"cacheFile\" in f;", "const isFact = (f) => true;", "gate: a bare number (no source) is an error"],
-  ["intake: goals no longer required", "intake.mjs", "if (!b.goals.length) missing.push(\"goals\");", "", "intake: what only the owner knows is asked"],
+  ["intake: goals no longer required", "intake.mjs", "for (const r of rows) if (!CHECKS[r.check](view(r.id), r)) missing.push(r.id);", "for (const r of rows) if (r.id !== \"goals\" && !CHECKS[r.check](view(r.id), r)) missing.push(r.id);", "intake: what only the owner knows is asked"],
   ["intake: invalid answers accepted", "intake.mjs", "if (badGoals.length) invalid.push(", "if (false) invalid.push(", "intake: an answer outside the allowed set is rejected"],
   ["intake: preview hosts reported live", "intake.mjs", "const preview = PREVIEW_HOST.test(loc.host) || get(\"_noindex\") === true;", "const preview = false;", "intake: a preview host / noindex site is launchState preview"],
   ["existing: tiers ignored (everything NOT MEASURED)","research-existing.mjs","export function tierVolume(cell, file, st, line) {","export function tierVolume(cell, file, st, line) { return null;","existing: a Bing-autocomplete tier becomes a sourced ESTIMATE"],
