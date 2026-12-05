@@ -534,6 +534,7 @@ export async function runSeo(o) {
     settled.set(step.id, final);
     if (final.store && final.entry) entries.set(step.id, final.entry);
     pending.delete(step.id);
+    if (o.writer) o.writer.settle(step, final.entry);   // job 5a: the one place every step ends goes to the board too (the writer queues, never throws)
     save();
   };
   save();
@@ -567,6 +568,8 @@ export async function runSeo(o) {
   } finally {
     await wbClose();   // also when a step failed or the runner threw
   }
+  let dbLine = null;   // job 5a: run-level files, then the flush; a call left in the outbox fails the run (the taker ends it failed with this line)
+  if (o.writer) { await o.writer.runDocuments(['seo-run.json', 'position.json']); dbLine = (await o.writer.finish()).line; }
   const rows = steps.map(s => rowFor(s.id));
-  return { mode, discarded, url, client, host: vars.host, runStartedAt: log.runStartedAt, updatedAt: log.updatedAt, logFile, hasLog: true, order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows), position: positionData, ...(rulingsProblem ? { rulingsProblem } : {}) };
+  return { mode, discarded, url, client, host: vars.host, runStartedAt: log.runStartedAt, updatedAt: log.updatedAt, logFile, hasLog: true, order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows) + (dbLine ? 1 : 0), ...(dbLine ? { dbOutbox: dbLine } : {}), position: positionData, ...(rulingsProblem ? { rulingsProblem } : {}) };
 }

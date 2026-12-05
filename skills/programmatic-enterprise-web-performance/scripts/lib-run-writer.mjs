@@ -1,0 +1,148 @@
+// The run writer (job 5a-1): every step a taken run settles goes to the database as ONE call (service.run_step, service.run_wait; run-level files by service.run_document),
+// through an outbox file that is written BEFORE the send and read from its oldest unsent call on. The contract is RUN-TAKER-2 contract.md (sections 1, 2, 5, A1-A3).
+// The sink is injected: { call(fn, args), upload(name, bytes) -> { storage_path, sha256 } }. A sink failure never stops the run; finish() says what is left.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+
+export const LIMITS = { body: 200000, docs: 200, name: 300 };
+const RULE_ID = { manager: "off-manager" };
+const OUTBOX = "db-outbox.jsonl";
+const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
+const first = (t) => String(t || "").split("\n")[0].trim();
+
+// the outbox file is append-only: a call line {seq, run, fn, step, state, args}, then {ack: seq} when sent or {closed: seq} when a newer run took it over
+function readOutbox(pewp) {
+  let text = "";
+  try { text = fs.readFileSync(path.join(pewp, OUTBOX), "utf8"); } catch { return { entries: [], unsent: [], maxSeq: 0 }; }
+  const entries = [], gone = new Set();
+  for (const l of text.split("\n")) {
+    if (!l.trim()) continue;
+    let x; try { x = JSON.parse(l); } catch { continue; }
+    if (x.fn) entries.push(x); else if (x.ack !== undefined) gone.add(x.ack); else if (x.closed !== undefined) gone.add(x.closed);
+  }
+  return { entries, unsent: entries.filter((e) => !gone.has(e.seq)), maxSeq: entries.reduce((m, e) => Math.max(m, e.seq), 0) };
+}
+
+// the ids of the steps whose done or blocked call is still unsent (job 9 reads this; it never reads the outbox itself)
+export function unsentSteps(pewp) {
+  return [...new Set(readOutbox(pewp).unsent.filter((e) => e.fn === "run_step" && ["done", "blocked"].includes(e.state)).map((e) => e.step))];
+}
+
+// the step's settled entry as one database row: { fn, state, skipReason, detail, need, docs }
+export function toRows(step, entry) {
+  const who = (entry.waiting && entry.waiting.who) || [];
+  const row = { fn: "run_step", state: null, skipReason: null, detail: null, need: null, docs: false };
+  switch (entry.state) {
+    case "RUN": row.state = "done"; row.docs = true; if (entry.adopted) row.detail = "adopted"; break;
+    case "PARTIAL": row.state = "done"; row.docs = true; row.detail = "PARTIAL: " + (entry.line || "(no output)"); break;
+    case "SKIPPED": row.state = "skipped"; row.skipReason = RULE_ID[entry.rule] || entry.rule || null; row.detail = entry.line || entry.reason || null; break;
+    case "BLOCKED": row.state = "blocked"; row.docs = true; row.detail = entry.reason || entry.line || "BLOCKED: no reason was recorded"; break;
+    case "FAILED": row.state = "failed"; row.detail = entry.reason || entry.line || "failed"; break;
+    case "WAITING": {
+      const person = who.length === 0 || who.some((w) => /person|owner/i.test(w));
+      const brief = first(entry.waiting && entry.waiting.brief);
+      if (person) {
+        row.state = "pending";   // the step's row (run_wait needs it; the wait itself is sent last, at finish)
+        const need = (/^NEEDS-INPUT/.test(entry.line || "") ? entry.line : brief).trim().slice(0, 300);
+        row.need = need.length >= 3 ? need : "a person is needed";
+        row.detail = row.need;
+      } else { row.state = "waiting_claude"; row.detail = brief || null; }
+      break;
+    }
+    default: throw new Error("the writer does not know the state " + entry.state);
+  }
+  return row;
+}
+
+export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], log = () => {}, now = () => new Date().toISOString() }) {
+  const file = path.join(pewp, OUTBOX);
+  const keys = [...secrets, ...Object.entries(env).filter(([k, v]) => /KEY|SECRET|TOKEN|PASSWORD|DB_URL/i.test(k) && typeof v === "string" && v.length >= 8).map(([, v]) => v)];
+  const scrub = (s) => keys.reduce((a, v) => a.split(v).join("[key]"), String(s));
+  const say = (l) => log(scrub(l));
+  let queue = Promise.resolve();
+  const waits = []; let waitSent = false;   // person steps in settle order: ONE run_wait goes last (58:166 releases the worker, every later call is refused)
+  const enqueue = (fn) => (queue = queue.then(fn, fn));
+
+  // one file as one document: a JSON body up to the limit, else one upload first; null = left out
+  async function docOf(name, abs) {
+    const bytes = fs.readFileSync(abs);
+    if (bytes.length <= LIMITS.body) { try { return { kind: "evidence", name, body: JSON.parse(bytes.toString("utf8")) }; } catch { /* not JSON: upload */ } }
+    const up = await sink.upload(name, bytes);
+    return { kind: "evidence", name, storage_path: up.storage_path, sha256: up.sha256 };
+  }
+  async function documents(stepId, entry) {
+    const seen = new Map();
+    for (const p of entry.evidence || []) {
+      const abs = path.resolve(p);
+      let st; try { st = fs.statSync(abs); } catch { continue; }
+      if (!st.isFile()) continue;
+      const name = stepId + "/" + path.relative(pewp, abs).split(path.sep).join("/");
+      if (!seen.has(name)) seen.set(name, { name, abs, mtime: st.mtimeMs });
+    }
+    let all = [...seen.values()].sort((a, b) => b.mtime - a.mtime || (a.name < b.name ? -1 : 1));
+    const total = Math.max(entry.evidenceCount || 0, all.length);
+    const notes = [];
+    const long = all.filter((f) => f.name.length > LIMITS.name);
+    all = all.filter((f) => f.name.length <= LIMITS.name);
+    if (long.length) notes.push("left out: " + long.length + " (name over 300)");
+    if (all.length > LIMITS.docs) { notes.push("evidence: " + LIMITS.docs + " of " + total); all = all.slice(0, LIMITS.docs); }
+    const docs = []; let failedUp = 0;
+    for (const f of all) { try { docs.push(await docOf(f.name, f.abs)); } catch (e) { failedUp++; say("DB: upload of " + f.name + " failed: " + e.message); } }
+    if (failedUp) notes.push("left out: " + failedUp + " (upload failed)");
+    return { docs, notes };
+  }
+
+  const append = (obj) => fs.appendFileSync(file, scrub(JSON.stringify(obj)) + "\n");
+  function enqueueCall(fn, step, state, args) {
+    const seq = readOutbox(pewp).maxSeq + 1;
+    append({ seq, run, fn, step, state, args });
+    return seq;
+  }
+  async function flush() {
+    for (const e of readOutbox(pewp).unsent.filter((x) => x.run === run)) {
+      try { await sink.call(e.fn, e.args); } catch (err) { say("DB: step " + e.step + " not sent: " + err.message); return false; }
+      fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + "\n");
+    }
+    return true;
+  }
+
+  const settle = (step, entry) => enqueue(async () => {
+    try {
+      const row = toRows(step, entry);
+      const old = entry.adopted ? readOutbox(pewp).unsent.filter((e) => e.step === step.id && e.run !== run && e.fn === "run_step" && ["done", "blocked"].includes(e.state)) : [];
+      if (entry.adopted && old.length) { row.state = old[old.length - 1].state; row.detail = old[old.length - 1].args.p_detail; row.docs = true; }
+      let docs = [], notes = [];
+      if (row.docs) ({ docs, notes } = await documents(step.id, entry));
+      if (row.need) waits.push({ step: step.id, need: row.need });
+      {
+        const detail = [row.detail, ...notes].filter(Boolean).join("; ") || null;
+        enqueueCall("run_step", step.id, row.state, { p_run: run, p_worker: worker, p_step: step.id, p_station: entry.module ?? step.module ?? null, p_part: step.part ?? null, p_state: row.state, p_skip_reason: row.skipReason,
+          p_started: entry.startedAt ?? null, p_ended: entry.endedAt ?? now(), p_detail: detail, p_fresh_until: null, p_documents: docs });
+      }
+      for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + "\n");
+    } catch (e) { say("DB: step " + step.id + " not written: " + e.message); }
+    await flush();
+  });
+
+  const runDocuments = (names) => enqueue(async () => {
+    for (const n of names) {
+      const abs = path.join(pewp, n);
+      if (!fs.existsSync(abs)) continue;
+      try {
+        const d = await docOf("run/" + n, abs);
+        enqueueCall("run_document", "run/" + n, null, { p_run: run, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: d.storage_path ?? null, p_sha256: d.sha256 ?? null });
+      } catch (e) { say("DB: run file " + n + " not written: " + e.message); }
+    }
+    await flush();
+  });
+
+  const finish = () => enqueue(async () => {
+    await flush();
+    if (waits.length && !waitSent) { waitSent = true; enqueueCall("run_wait", waits[0].step, "waiting_person", { p_run: run, p_worker: worker, p_step: waits[0].step, p_need: waits[0].need }); await flush(); }
+    const left = readOutbox(pewp).unsent.filter((x) => x.run === run).length;
+    return { exit: left ? 1 : 0, line: left ? "DB OUTBOX: " + left + " calls not sent (db-outbox.jsonl); the run is not complete on the board" : null };
+  });
+
+  return { settle, runDocuments, finish };
+}
