@@ -27,6 +27,7 @@ A source that is not in your list was not read. Say nothing about it and imply n
 - The value pointed at must be a number or a text. A pointer to a list, an object, nothing, null or true or false is refused. A pointed text of more than 200 characters is refused.
 - No digit anywhere outside a pointer. Write "two", never 2. A JSON number is refused too.
 - Every text, at any depth, is at most 200 characters (a pointer counts as typed, before it is replaced).
+- Write every text at 160 characters or fewer: 200 is where it is refused, and a count by eye is often off by twenty.
 - A pointer to a file that is not in the list, a file name with a backslash, a drive letter, a leading slash, or a dot-dot part is refused.
 
 ## The words of the report
@@ -53,7 +54,7 @@ One JSON object with exactly these keys: business, verdict, numbers, have, back,
 - Never put a figure right after the word page or pages ("your menu page has ... words" is right; the word page and then the figure is refused: it reads as a page of this report).
 - plan: 1 to 8 items of { "fix", "why" }. The fix is a fix word from the list above, each at most once. The why is a text: the evidence for it, with pointers to the figures.
 - The plan names every fix the files give evidence for, up to 8.
-- A fix may be used only when its reason points into the kind of source named beside it; if your evidence is of another kind, take the fix that fits it or leave the row out.
+- A fix may be used only when its reason points into the kind of source named beside it; if your evidence is of another kind, take the fix that fits it or leave the row out. The pointers in a why count for the kind of the file they point into: a fix needs at least one pointer into a file of a kind named beside it, and a file about rivals counts only for a fix that may rest on what rivals do.
 
 ## An example (an invented bakery; the files, the topics and the fix words are made up)
 ```json

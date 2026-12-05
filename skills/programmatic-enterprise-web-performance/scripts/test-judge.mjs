@@ -151,7 +151,7 @@ async function scenarios(dir) {
       const ref = exists(m.refused) ? fs.readFileSync(m.refused, "utf8") : "", run = readJ(m.run), bad = [];
       const tailWant = ") | unblocks: read " + norm(m.refused) + ", then correct judge-brief.md or write " + norm(path.join(m.pewp, "analysis.json")) + " by hand and run analysis-check.mjs";
       if (r.code !== 3) bad.push("exit " + r.code);
-      if (!norm(r.last()).startsWith("BLOCKED: the model's analysis was refused twice ($.extra: is not a key here") || !norm(r.last()).endsWith(norm(tailWant))) bad.push("last line " + r.last());
+      if (!norm(r.last()).startsWith("BLOCKED: the model's analysis was refused twice ($.other: is not a key here") || !norm(r.last()).endsWith(norm(tailWant))) bad.push("last line " + r.last());
       if (r.calls.length !== 2) bad.push("calls " + r.calls.length);
       if (!/\$\.extra/.test(ref) || !/\$\.other/.test(ref) || !/ask 1:/.test(ref) || !/ask 2:/.test(ref)) bad.push("refused.txt " + ref.slice(0, 300));
       if (exists(m.ck) || exists(path.join(m.pewp, "analysis.sheet.json"))) bad.push("a checked file exists");
@@ -159,7 +159,7 @@ async function scenarios(dir) {
       check("4: two refused answers: exit 3 with the BLOCKED line; refused.txt holds both; analysis.checked.json absent (also when one was there before the run); exactly TWO calls", bad.length === 0, bad.join(" | ")); }
     { const m = mk(), r = await go(m, [text({ ...GOOD, verdict: "Your site sends 3 times fewer words than rivals do." }), text({ ...GOOD, verdict: "Your site sends 4 times fewer words than rivals do." }), text(GOOD)]);
       const ref = exists(m.refused) ? fs.readFileSync(m.refused, "utf8") : "";
-      check("4: two refusals by the check (a bare digit twice): exit 3, the BLOCKED line holds the first refusal line, refused.txt holds both, no checked file, TWO calls", r.code === 3 && r.calls.length === 2 && r.last().startsWith("BLOCKED: the model's analysis was refused twice ($.verdict: digits 3: a number must be a slot, never typed) | unblocks: read ") && /digits 3/.test(ref) && /digits 4/.test(ref) && !exists(m.ck), r.code + " " + r.last().slice(0, 200)); }
+      check("4: two refusals by the check (a bare digit twice): exit 3, the BLOCKED line holds the last ask's first refusal line, refused.txt holds both, no checked file, TWO calls", r.code === 3 && r.calls.length === 2 && r.last().startsWith("BLOCKED: the model's analysis was refused twice ($.verdict: digits 4: a number must be a slot, never typed) | unblocks: read ") && /digits 3/.test(ref) && /digits 4/.test(ref) && !exists(m.ck), r.code + " " + r.last().slice(0, 200)); }
 
     // ---- 5: the shape refusals, each through the real judge, each with the one retry
     {
@@ -432,6 +432,7 @@ const MUTANTS = [
   { name: "fileTopicsOf counts a step that gathered nothing", patches: [{ file: "analysis-shape.mjs", from: 'if (sp?.bucket !== "gathered") continue;', to: "" }], expect: [/^21:/] },
   { name: "the SKIPPED line does not say what was not gathered", patches: [{ file: JM, from: "const missingPart = () => notGatheredTopics.length ?", to: "const missingPart = () => notGatheredTopics.length > 99 ?" }], expect: [/^24:/, /^7:/, /^19:/] },
   { name: "a fix with no evidence list is accepted", patches: [{ file: "analysis-shape.mjs", from: "if (!Array.isArray(f?.evidence) || !f.evidence.length || !f.evidence.every((t) => TOPICS.includes(t))) return", to: "if (false) return" }], expect: [/^25:/] },
+  { name: "the BLOCKED line quotes the first ask", patches: [{ file: JM, from: "refusals[refusals.length - 1][0]", to: "refusals[0][0]" }], expect: [/^4:/] },
   { name: "the answer's text is written into run.json", patches: [{ file: JM, from: "const record = {", to: "const record = { answer: lastAnswer," }], expect: [/^1:/] },
 ];
 
