@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1257,
+    "sources": 1259,
     "unowned": 0
   },
   "files": [
@@ -780,9 +780,10 @@
     {"path":"supabase/ops/alerts.mjs","owner":"platform-build","exports":["ALERTS","RULES","Stop","deliver","environmentOf","main","parseArgs","pgEnv","render","runQueries","statusData"],"tests":["supabase/ops/test/6b-alerts-fixture.mjs","supabase/ops/test/6b-mutate.mjs","supabase/ops/test/alerts-test-alert.test.mjs","supabase/ops/test/alerts.test.mjs"],"feature":""},
     {"path":"supabase/ops/backup.mjs","owner":"platform-build","exports":["DEFAULT_RECIPIENT","MAX_BYTES","Stop","labelOf","main","parseArgs","pgEnv","readRecipient","regionOf","scrubber","signV4","sizeS3","stampOf","uploadS3"],"tests":["supabase/ops/test/6b-fake-s3.mjs","supabase/ops/test/6b-mutate.mjs","supabase/ops/test/backup.test.mjs","supabase/ops/test/bring-up.test.mjs","tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"supabase/ops/bring-up.mjs","owner":"platform-build","exports":["bringUp","secretNames"],"tests":["supabase/ops/test/bring-up.test.mjs"],"feature":""},
+    {"path":"supabase/ops/bucket-clean.mjs","owner":"platform-build","exports":["main"],"tests":["supabase/ops/test/bucket-clean.test.mjs"],"feature":""},
     {"path":"supabase/ops/inbox-state.mjs","owner":"platform-build","exports":["SQL","main"],"tests":["supabase/ops/test/inbox-state.test.mjs"],"feature":""},
     {"path":"supabase/ops/key-ages.mjs","owner":"platform-build","exports":["assess","main","table"],"tests":["supabase/ops/test/key-ages.test.mjs"],"feature":""},
-    {"path":"supabase/ops/promote-check.mjs","owner":"platform-build","exports":["DbError","contentDiffers","evaluate","excuse","functionNames","judgeSmoke","main","micros","psqlReadOnly","readExceptions","readLedger","readRepoMigrations","smoke"],"tests":["supabase/ops/test/bring-up.test.mjs","supabase/ops/test/inbox-state.test.mjs","supabase/ops/test/key-ages.test.mjs","supabase/ops/test/order-proof.test.mjs","supabase/ops/test/promote-check.test.mjs"],"feature":""},
+    {"path":"supabase/ops/promote-check.mjs","owner":"platform-build","exports":["DbError","contentDiffers","evaluate","excuse","functionNames","judgeSmoke","main","micros","psqlReadOnly","readExceptions","readLedger","readRepoMigrations","smoke"],"tests":["supabase/ops/test/bring-up.test.mjs","supabase/ops/test/bucket-clean.test.mjs","supabase/ops/test/inbox-state.test.mjs","supabase/ops/test/key-ages.test.mjs","supabase/ops/test/order-proof.test.mjs","supabase/ops/test/promote-check.test.mjs"],"feature":""},
     {"path":"supabase/ops/prove-link-life.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/ops/prove-retention.mjs","owner":"platform-build","exports":["main"],"tests":[],"feature":""},
     {"path":"supabase/ops/restore-drill.mjs","owner":"platform-build","exports":["NOT_VALID_SQL","OUR_SCHEMAS","WALLS_NO_VAULT_SQL","WALLS_REFERENCE_TABLES","compareCounts","drill","fmt","mediaSource","parseCounts","parseRestoreErrors","pgEnv","rolesIn","shapeExport","vaultGaps"],"tests":["supabase/ops/test/6b-drill.test.mjs","supabase/ops/test/6b-mutate.mjs","supabase/tests/cluster-port.test.mjs","supabase/tests/run-local.mjs","tools/proc-guard/test/run.mjs"],"feature":""},
@@ -796,6 +797,7 @@
     {"path":"supabase/ops/test/apply-dry.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/ops/test/backup.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/ops/test/bring-up.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"supabase/ops/test/bucket-clean.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/ops/test/cluster.mjs","owner":"platform-build","exports":["SUPABASE_DIR","loadPlatform","startCluster"],"tests":[],"feature":""},
     {"path":"supabase/ops/test/inbox-state.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"supabase/ops/test/key-ages.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
