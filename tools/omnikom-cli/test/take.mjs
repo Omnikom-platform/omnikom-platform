@@ -50,6 +50,9 @@ export async function takeTests({ check, cli }) {
     said('the error line of a failed run is cut at 300 characters', r.exit === 1 && m && m[1].length === 300, m ? String(m[1].length) : r.all.slice(0, 200)); }
   { const w = world([RUN], { failEnd: true }), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, runner(0));
     said('a run_end the database refuses is BLOCKED (exit 3), not a quiet success', r.exit === 3 && r.json && r.json.code === 'BLOCKED', r.all.slice(0, 200)); }
+  // the child gets the run id and the worker (job 5a-2): the writer is on only when OMNIKOM_RUN_ID is set
+  { const w = world([RUN]), rn = runner(0), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, rn), ce = (rn.calls[0] && rn.calls[0].o && rn.calls[0].o.env) || {};
+    said('the child gets OMNIKOM_RUN_ID and OMNIKOM_RUN_WORKER', r.exit === 0 && ce.OMNIKOM_RUN_ID === ID && ce.OMNIKOM_RUN_WORKER === 'w1', JSON.stringify([ce.OMNIKOM_RUN_ID, ce.OMNIKOM_RUN_WORKER])); }
   // nothing queued: no start, no end, exit 0
   { const w = world([]), rn = runner(0), r = await go(['--once', '--target', 'staging'], w, rn);
     said('nothing queued: nothing runs and nothing is ended (exit 0)', r.exit === 0 && rn.calls.length === 0 && w.sql.length === 1 && r.json.data.took.length === 0, r.all.slice(0, 200)); }
