@@ -56,7 +56,7 @@ async function scenarios(dir) {
     const sub = await go(["example.com", "alpha.com"]);
     const alphaCold = cold.doc.results.find((r) => r.domain === "alpha.com"), alphaSub = sub.doc.results.find((r) => r.domain === "alpha.com");
     check("cache: a subset of the asked domains is a hit (0 lines read) and gives that domain's own numbers", sub.x.code === 0 && sub.doc.scan?.fromCache === true && sub.doc.scan.linesRead === 0 && sub.doc.results.length === 2 && JSON.stringify(alphaSub) === JSON.stringify(alphaCold), JSON.stringify([sub.doc.scan, alphaSub, alphaCold]));
-    const grown = await go([...SITES, "gamma.com"]);
+    const grown = await go(["example.com", "alpha.com", "gamma.com"]); // beta is left out on purpose: it must stay in the cache anyway
     const gamma = grown.doc.results.find((r) => r.domain === "gamma.com");
     check("cache: a domain not asked before is one full read for the union (the cache only grows: 4 domains kept) and its numbers are right (gamma: linked by linkertwo and linkerthree)", grown.x.code === 0 && grown.doc.scan?.fromCache === false && grown.doc.scan.linesRead > 300000 && grown.doc.scan.domainsInCache === 4 && gamma?.linkingDomains === 2, JSON.stringify([grown.doc.scan, gamma]));
     const again = await go(["example.com", "beta.com", "gamma.com"]);
