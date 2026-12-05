@@ -1,4 +1,5 @@
 import { t } from '../../plan';
+import { INDUSTRIES } from './industries';
 
 // The add-client form's logic: what it sends to staff-beta, and what it refuses before sending. The argument names are those of migrations 56/57 (service.add_client, set_answer, confirm_answer).
 export type Api = (action: string, args?: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
@@ -145,5 +146,5 @@ export function describe(a: Answer): { label: string; text: string } {
 
 /** Step 6: every answer, in the order given, with the business first. */
 export function reviewRows(name: string, industry: string, answers: Answer[]): { label: string; text: string; answer?: Answer }[] {
-  return [{ label: 'Name', text: name }, { label: 'Industry', text: industry }, ...answers.map(a => ({ ...describe(a), answer: a }))];
+  return [{ label: 'Name', text: name }, { label: 'Industry', text: INDUSTRIES.find(o => o.value === industry)?.label ?? industry }, ...answers.map(a => ({ ...describe(a), answer: a }))];
 }
