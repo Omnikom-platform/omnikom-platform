@@ -48,10 +48,10 @@ export const STEPS = [
   S('Factory tests', 'factory/test/run.mjs'),
   S('Runner tests', 'factory/runner/test/run.mjs', { npm: 'factory/runner' }),
   S('Audit tests', 'tools/audit/test/run.mjs'),
-  S('Search skill tests', SKILL + 'ci-tests.mjs'),
+  S('Search skill tests', SKILL + 'ci-tests.mjs', { owns: 'skill' }),
   S('CLI unit tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--unit'] }),
   S('Team kit hook tests', 'tools/omnikom-cli/test/ci-team-kit.mjs'),
-  S('Dashboard tests', 'apps/dashboard/scripts/ci.mjs'),
+  S('Dashboard tests', 'apps/dashboard/scripts/ci.mjs', { owns: 'dashboard' }),
   S('Department tool tests', 'tools/departments/test/run.mjs'),
   S('Client record tests', 'clients/test/run.mjs'),
   S('ICM tests', 'tools/icm/test/run.mjs'),
@@ -76,11 +76,13 @@ export const STEPS = [
   S('promote-check tests', 'supabase/ops/test/promote-check.test.mjs', { postgres: true }),
   S('backup tests', 'supabase/ops/test/backup.test.mjs', { postgres: true }),
   S('restore drill tests', 'supabase/ops/test/6b-drill.test.mjs', { postgres: true }),
+  // run.mjs --db: only the database() part of the CLI suite; picked for a file database() reaches (databaseReach), never for a change to run.mjs or lib alone
+  S('CLI database tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--db'], postgres: true, owns: 'db' }),
 ];
 // CI-DIET turn 6: the ruleset 27752725 requires 9 check names, so ci.yml has 9 jobs and each runs one group (`test --changed --group <id>`).
 // Every FAST step is in exactly one group; a group no change reaches prints SKIP and passes. secrets and workflows hold no step: their jobs scan with gitleaks / actionlint.
 export const GROUPS = ['gates', 'factory', 'functions', 'audit', 'cli', 'dashboard', 'departments', 'secrets', 'workflows'];
-const GROUP_STEPS = { "gates": [ "contract tests", "test cluster ports", "mutant lists", "real migration failure named", "test cluster port probe", "deno check (changed functions)", "specs + traceability", "specs: deployed-function rule", "machine-call signature", "no model in runtime (D38)", "Migration lint (the real folder)", "Migration lint tests", "e2e cleanup", "dashboard preview port", "database walls", "publish-ready parity (SQL vs JS)", "Migration applier proof", "inbox-state tests", "alerts tests", "promote-check tests", "backup tests", "restore drill tests" ], "factory": [ "head land-script gate (gate-lib)", "Factory tests", "Runner tests", "Lead endpoint tests", "Advisor flow tests", "Advisor budget test", "Advisor pack validator tests", "Advisor VTV engine tests", "Advisor no-meaning tests", "Advisor intent-miss tests", "Advisor pattern rewrite tests", "Advisor 5.1 compiler tests", "Advisor engine names no client text", "Advisor golden turns", "Advisor session report tests", "Advisor provision script tests" ], "functions": [ "function deploy tool" ], "audit": [ "Audit tests", "Search skill tests", "search gate tests" ], "cli": [ "CLI unit tests", "Team kit hook tests", "process guard tests" ], "dashboard": [ "Dashboard tests" ], "departments": [ "ICM index is fresh", "One owner per path", "Department tool tests", "Client record tests", "ICM tests", "Client files", "site manifest tests", "site sign tests", "site seal tests", "site deploy tests", "site project tests", "Secret receiver tests", "Site backup URL tests", "Dependency scan tests", "test alert tests", "bring-up tests", "alert sender tools" ] };
+const GROUP_STEPS = { "gates": [ "CLI database tests", "contract tests", "test cluster ports", "mutant lists", "real migration failure named", "test cluster port probe", "deno check (changed functions)", "specs + traceability", "specs: deployed-function rule", "machine-call signature", "no model in runtime (D38)", "Migration lint (the real folder)", "Migration lint tests", "e2e cleanup", "dashboard preview port", "database walls", "publish-ready parity (SQL vs JS)", "Migration applier proof", "inbox-state tests", "alerts tests", "promote-check tests", "backup tests", "restore drill tests" ], "factory": [ "head land-script gate (gate-lib)", "Factory tests", "Runner tests", "Lead endpoint tests", "Advisor flow tests", "Advisor budget test", "Advisor pack validator tests", "Advisor VTV engine tests", "Advisor no-meaning tests", "Advisor intent-miss tests", "Advisor pattern rewrite tests", "Advisor 5.1 compiler tests", "Advisor engine names no client text", "Advisor golden turns", "Advisor session report tests", "Advisor provision script tests" ], "functions": [ "function deploy tool" ], "audit": [ "Audit tests", "Search skill tests", "search gate tests" ], "cli": [ "CLI unit tests", "Team kit hook tests", "process guard tests" ], "dashboard": [ "Dashboard tests" ], "departments": [ "ICM index is fresh", "One owner per path", "Department tool tests", "Client record tests", "ICM tests", "Client files", "site manifest tests", "site sign tests", "site seal tests", "site deploy tests", "site project tests", "Secret receiver tests", "Site backup URL tests", "Dependency scan tests", "test alert tests", "bring-up tests", "alert sender tools" ] };
 for (const [g, names] of Object.entries(GROUP_STEPS)) for (const n of names) { const s = STEPS.find(x => x.name === n); if (s) s.group = g; }
 export const ALL_TRIGGERS = ['.github/workflows/ci.yml', '.github/workflows/full.yml', 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'];
 export const NO_TEST = 'tools/omnikom-cli/no-test.tsv';
@@ -100,6 +102,21 @@ export function parseNoTest(text) {
   return out;
 }
 
+// the files run.mjs imports and database() calls into: `import { a } from './x.mjs'` where a is named inside the body of async function database()
+export function databaseReach(text, dir = 'tools/omnikom-cli/test/') {
+  const t = String(text || ''), at = t.indexOf('async function database()');
+  if (at < 0) return [];
+  const body = t.slice(at, (t.indexOf('\n}\n', at) + 1 || t.length));
+  const out = [];
+  for (const m of t.matchAll(/^import \{([^}]*)\} from '\.\/([\w.-]+\.mjs)';/gm)) if (m[1].split(',').some(n => new RegExp('\\b' + n.trim().split(/\s+as\s+/).pop() + '\\b').test(body))) out.push(dir + m[2]);
+  return out;
+}
+const OWNS = {
+  dashboard: f => /^apps\/dashboard\//.test(f),
+  skill: (f, c) => c.skillFiles.has(f),
+  db: (f, c) => c.dbFiles.has(f),
+};
+
 const reachOf = (graph, roots) => {
   const closure = closureOf(graph.imports, roots);
   const out = new Set(closure);
@@ -114,6 +131,10 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
   entries = entries || entryPoints(graph, source);
   const present = steps.filter(s => s.kind === 'deno' || graph.fileSet.has(s.script));
   const reach = new Map(present.filter(s => s.script).map(s => [s, reachOf(graph, [s.script])]));
+  const skillList = (() => { try { return JSON.parse(source.read(SKILL + 'ci-tests.json') || '[]'); } catch { return []; } })();
+  const skillFiles = new Set(skillList.length ? [SKILL + 'ci-tests.json', ...skillList.flatMap(e => [...reachOf(graph, [SKILL + e.file])].concat(SKILL + e.file))] : []);
+  const dbFiles = new Set(databaseReach(source.read('tools/omnikom-cli/test/run.mjs')));
+  const ctx = { skillFiles, dbFiles };
   const trigger = changed.find(f => ALL_TRIGGERS.includes(f));
   const allWhy = all || (trigger ? `${trigger} changed` : null);
   const picked = new Map();
@@ -125,6 +146,8 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
     for (const s of present) {
       if (s.always) { pick(s, f); continue; }
       if (s.kind === 'deno') { if (/^supabase\/functions\/.+\.tsx?$/.test(f) && graph.fileSet.has(f)) { pick(s, f); hit = true; } continue; }
+      if (s.owns && OWNS[s.owns](f, ctx)) { hit = true; pick(s, f); continue; }
+      if (s.owns === 'db') continue;
       if (!(reach.get(s).has(f) || (fx && s.script.startsWith(fx)))) continue;
       hit = true;
       if (s.postgres && !(f.startsWith('supabase/migrations/') || f.startsWith(dirOf(s.script) + '/'))) continue;
