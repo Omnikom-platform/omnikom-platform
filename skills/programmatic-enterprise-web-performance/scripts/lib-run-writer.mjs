@@ -59,9 +59,9 @@ export function toRows(step, entry) {
       if (person) {
         row.state = "pending";   // the step's row (run_wait needs it; the wait itself is sent last, at finish)
         const need = (/^NEEDS-INPUT/.test(entry.line || "") ? entry.line : brief).trim().slice(0, 300);
-        row.need = need.length >= 3 ? need : "a person is needed";
+        row.need = need.length >= 3 ? (/^Claude step /i.test(need) ? "Person needed: " + need : need).slice(0, 300) : "a person is needed";
         row.detail = row.need;
-      } else { row.state = "waiting_claude"; row.detail = brief || null; }
+      } else { row.state = "waiting_claude"; row.detail = brief || null; row.claude = brief || "the step's brief"; }
       break;
     }
     default: throw new Error("the writer does not know the state " + entry.state);
@@ -134,6 +134,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       const freshUntil = (row.state === "done" || held) && typeof step.maxAgeDays === "number" && Number.isFinite(base) ? new Date(base + step.maxAgeDays * 86400000).toISOString() : null;
       let docs = [], notes = [];
       if (row.docs) ({ docs, notes } = await documents(step.id, entry));
+      if (row.claude) waits.push({ step: step.id, need: ("Claude step " + step.id + ": " + row.claude).slice(0, 300) });   // job 7d: nobody answers a Claude step in the taker's child; parked like an approval, else the sweep fails the run after 15 minutes
       if (row.need) waits.push({ step: step.id, need: row.need });
       {
         const detail = [row.detail, ...notes].filter(Boolean).join("; ") || null;

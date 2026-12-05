@@ -157,6 +157,40 @@ async function scenarios(dir) {
     ck("writer m: a writer whose worker is not the run's sends nothing and ends with the DB OUTBOX line", bad.sink.ok.length === 0 && fin.exit === 1, JSON.stringify([bad.sink.ok.length, fin]));
   });
 
+  await safe("writer o: crash", async () => {   // job 7d: a Claude step nobody answers is parked like an approval (the sweep fails a run left waiting_claude after 15 minutes)
+    const cl = (brief) => ({ waiting: { who: ["a Claude session"], brief, inputs: [], outputs: [], evidence: [] } });
+    const pe = (more = {}) => E("WAITING", { waiting: { who: ["a person"], brief: "Check hours", inputs: [], outputs: [], evidence: [] }, ...more });
+    const a = mk("o1", { sink: fakeSink(), run: "run-1" });
+    await a.w.settle(step("o1a"), E("RUN"));
+    await a.w.settle(step("o1b"), E("WAITING", cl("write the plan\nsecond line")));
+    const fa = await a.w.finish(), last = a.sink.ok[a.sink.ok.length - 1] || { args: {} };
+    ck("writer o (a): a Claude step left waiting ends with run_wait 'Claude step <step>: <brief>', and the run is not left waiting_claude", last.fn === "run_wait" && last.step === "o1b" && last.args.p_need === "Claude step o1b: write the plan" && a.sink.runs["run-1"].state === "waiting_person" && fa.exit === 0, JSON.stringify([stateOf(a.sink), last.args.p_need, a.sink.runs["run-1"].state, fa]));
+    const l = mk("o2", { sink: fakeSink() });
+    await l.w.settle(step("o2a"), E("WAITING", cl("x".repeat(500))));
+    await l.w.finish();
+    const lw = l.sink.ok.filter((c) => c.fn === "run_wait");
+    ck("writer o (a2): a 500-character brief is cut to 300 and passes the contract's run_wait rule (3 to 300), nothing refused", lw.length === 1 && lw[0].args.p_need.length === 300 && lw[0].args.p_need.startsWith("Claude step o2a: ") && l.sink.refused.length === 0, JSON.stringify([lw.map((c) => c.args.p_need.length), l.sink.refused]));
+    const nb = mk("o3", { sink: fakeSink() });
+    await nb.w.settle(step("o3a"), E("WAITING", cl("")));
+    await nb.w.finish();
+    ck("writer o (a3): a Claude step with no brief says 'the step's brief'", (nb.sink.ok.filter((c) => c.fn === "run_wait")[0] || { args: {} }).args.p_need === "Claude step o3a: the step's brief", JSON.stringify(nb.sink.ok.map((c) => c.args.p_need)));
+    const b = mk("o4", { sink: fakeSink() });
+    await b.w.settle(step("o4a"), E("WAITING", { waiting: { who: ["a person"], brief: "Claude step phrases needs your answer", inputs: [], outputs: [], evidence: [] } }));
+    await b.w.finish();
+    const bw = b.sink.ok.filter((c) => c.fn === "run_wait");
+    ck("writer o (b): a person approval's reason never starts with 'Claude step ', also when its need text does", bw.length === 1 && !/^Claude step /i.test(bw[0].args.p_need) && bw[0].args.p_need.includes("Claude step phrases needs your answer"), JSON.stringify(bw.map((c) => c.args.p_need)));
+    const c1 = mk("o5", { sink: fakeSink() });
+    await c1.w.settle(step("o5p"), pe());
+    await c1.w.settle(step("o5c"), E("WAITING", cl("write")));
+    await c1.w.finish();
+    const c2 = mk("o6", { sink: fakeSink() });
+    await c2.w.settle(step("o6c"), E("WAITING", cl("write")));
+    await c2.w.settle(step("o6p"), pe());
+    await c2.w.finish();
+    const w1 = c1.sink.ok.filter((c) => c.fn === "run_wait"), w2 = c2.sink.ok.filter((c) => c.fn === "run_wait");
+    ck("writer o (c): a person wait and a Claude wait give ONE run_wait, for the first in settle order", w1.length === 1 && w1[0].step === "o5p" && w2.length === 1 && w2[0].step === "o6c" && w2[0].args.p_need.startsWith("Claude step o6c: ") && c1.sink.refused.length === 0 && c2.sink.refused.length === 0, JSON.stringify([w1.map((c) => c.step), w2.map((c) => c.step), c1.sink.refused, c2.sink.refused]));
+  });
+
   await safe("writer c: crash", async () => {
     const { sink, w } = mk("c");
     await w.settle(step("c1"), E("WAITING", { line: "agent brief", waiting: { who: ["a Claude session"], brief: "write the plan", inputs: [], outputs: [], evidence: [] } }));
@@ -356,6 +390,8 @@ const MUTANTS = [
   { name: "writer: a key value in a log line", patches: [{ file: "lib-run-writer.mjs", from: "const say = (l) => log(scrub(l));", to: "const say = (l) => log(l);" }], expect: [/^writer j/] },
   { name: "writer: run_wait without the step's row", patches: [{ file: "lib-run-writer.mjs", from: "if (row.need) waits.push({ step: step.id, need: row.need });", to: "if (row.need) waits.push({ step: step.id, need: row.need }); if (row.need) { /* no row */ } else" }], expect: [/^writer b: person steps/] },
   { name: "writer: run_wait before the other calls", patches: [{ file: "lib-run-writer.mjs", from: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\");", to: "for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + \"\\n\"); if (row.need && !waitSent) { waitSent = true; enqueueCall(\"run_wait\", step.id, \"waiting_person\", { p_run: run, p_worker: worker, p_step: step.id, p_need: row.need }); }" }], expect: [/^writer b: person steps/] },
+  { name: "a Claude step nobody answers is left to the sweep", patches: [{ file: "lib-run-writer.mjs", from: "if (row.claude) waits.push(", to: "if (false) waits.push(" }], expect: [/^writer o \(a\)/, /^writer o \(c\)/] },
+  { name: "an approval's reason starts with Claude step", patches: [{ file: "lib-run-writer.mjs", from: "row.need = need.length >= 3 ? (/^Claude step /i.test(need) ? \"Person needed: \" + need : need).slice(0, 300) : \"a person is needed\";", to: "row.need = need.length >= 3 ? need : \"a person is needed\";" }], expect: [/^writer o \(b\)/] },
   { name: "writer: station left empty", patches: [{ file: "lib-run-writer.mjs", from: "p_station: entry.module ?? step.module ?? null,", to: "p_station: null," }], expect: [/^writer a: the call carries/] },
   { name: "writer: an adopted step with an unsent done row sent as held", patches: [{ file: "lib-run-writer.mjs", from: "if ((entry.adopted || entry.kept) && old.length) {", to: "if ((entry.adopted || entry.kept) && old.length) { row.state = \"skipped\"; row.skipReason = \"held\"; row.docs = false; } if (false) {" }], expect: [/^writer k: an adopted/] },
   { name: "missing: a too-old step is adopted", patches: [{ file: "lib-pipeline.mjs", from: "now - newest > step.maxAgeDays * 86400000", to: "now - newest > step.maxAgeDays * 86400000 * 1000000" }], expect: [/^writer m9 \(a\)/] },
