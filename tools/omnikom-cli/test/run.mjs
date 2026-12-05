@@ -1,5 +1,5 @@
 // Tests for the omnikom CLI: units (no database) and an integration run on a throwaway local Postgres cluster with a fake fetch.
-//   node tools/omnikom-cli/test/run.mjs [--unit | --db] [--bail]      exit 0 = every check passed; --bail stops at the first FAIL (exit 1)
+//   node tools/omnikom-cli/test/run.mjs [--unit | --db | --only <name> [--list]] [--bail]      exit 0 = every check passed; --bail stops at the first FAIL (exit 1)
 // OMNIKOM_CLI_DIR points the tests at a copy of the CLI (test/mutate.mjs runs one broken copy at a time).
 // OMNIKOM_TEST_CLUSTER_PORT reuses a cluster a parent already started. Output lines start with "ok  " or "FAIL ".
 // Everything secret in these tests is generated at run time (no key literal in the file).
@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync, m
 import { spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, relative, dirname, basename, delimiter, resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import net from 'node:net';
 import { CLI_ROOT, REPO_ROOT, startCluster, sweepClusters, clusterDiag, freshDb, cli, makeFunctionModel, makeSupabaseModel } from './harness.mjs';
 import { impactStampHooksTests } from './impact-stamp-hooks.mjs';
@@ -20,6 +20,7 @@ import { seoLockWaitTests } from './seo-lock-wait.mjs';
 import { seoSheetAgeTests } from './seo-sheet-age.mjs';
 import { wrapTests } from './wrap.mjs';
 import { registryTests } from './registry.mjs';
+import { onePerLineTests } from './one-per-line.test.mjs';
 import { toolkitTests } from './toolkit.mjs';
 import { sessionCheckTests } from './session-check.mjs';
 import { usageTests } from './usage.mjs';
@@ -34,6 +35,11 @@ import { trainTests } from './train.mjs';
 import { makeCheck, mutateRunTests } from './mutate-run.mjs';
 
 const onlyUnit = process.argv.includes('--unit'), onlyDb = process.argv.includes('--db');
+// --only <name> runs the one suite whose file is test/<name>.mjs ("run" = the suites in this file) and no database; --list prints the names that would run and runs nothing
+const onlyAt = process.argv.indexOf('--only'), only = onlyAt >= 0 ? process.argv[onlyAt + 1] : undefined, listOnly = process.argv.includes('--list');
+if (onlyAt >= 0 && (!only || only.startsWith('--') || (only !== 'run' && !existsSync(join(dirname(fileURLToPath(import.meta.url)), only + '.mjs'))))) { console.error('run.mjs: --only needs the name of a file in test/ (unknown: ' + only + ')'); process.exit(2); }
+const listed = [];
+const want = name => { if (listOnly) { if (!only || only === name) { if (!listed.includes(name)) listed.push(name); } return false; } return !only || only === name; };
 // --bail stops at the first FAIL (test/mutate.mjs: a caught mutant needs one red check; a run with no FAIL still runs everything); see makeCheck
 const { check, counts } = makeCheck({ bail: process.argv.includes('--bail'), timed: process.argv.includes('--time') });
 const rand = (n = 24) => randomBytes(n).toString('hex');
@@ -1768,8 +1774,35 @@ commit;`;
 }
 const PERSON = n => ({ 'member-a1': '00000000-0000-0000-0000-0000000000a1' })[n];
 
-if (!onlyDb) { await truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await trainTests({ check, cli, CLI_ROOT }); await units(); await toolsAndCi(); await impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await toolkitTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await journeyTests({ check, cli, CLI_ROOT, REPO_ROOT }); await browserLockMsgTests({ check, CLI_ROOT }); await mutateRunTests({ check, CLI_ROOT, REPO_ROOT }); await withEnvTests({ check, CLI_ROOT, REPO_ROOT, lib }); await seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }); await seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await wrapTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await usageTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await ciWatchTests({ check, cli }); await takeTests({ check, cli }); await pushTests({ check, cli }); await skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); }
-if (!onlyUnit) await database();
+if (!onlyDb) {
+  if (want('truth')) await truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('train')) await trainTests({ check, cli, CLI_ROOT });
+  if (want('run')) await units();
+  if (want('run')) await toolsAndCi();
+  if (want('impact-stamp-hooks')) await impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('toolkit')) await toolkitTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('journey')) await journeyTests({ check, cli, CLI_ROOT, REPO_ROOT });
+  if (want('browser-lock-msg')) await browserLockMsgTests({ check, CLI_ROOT });
+  if (want('mutate-run')) await mutateRunTests({ check, CLI_ROOT, REPO_ROOT });
+  if (want('with-env')) await withEnvTests({ check, CLI_ROOT, REPO_ROOT, lib });
+  if (want('seo-run')) await seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('seo-lock-wait')) await seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT });
+  if (want('seo-sheet-age')) await seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('wrap')) await wrapTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('registry')) await registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('one-per-line.test')) await onePerLineTests({ check, CLI_ROOT });
+  if (want('session-check')) await sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('usage')) await usageTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('tunnels')) await tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('ci-watch')) await ciWatchTests({ check, cli });
+  if (want('take')) await takeTests({ check, cli });
+  if (want('push')) await pushTests({ check, cli });
+  if (want('skill-check')) await skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+  if (want('session')) await sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib });
+}
+if (listOnly) { console.log(listed.join('\n')); process.exit(0); }
+if (only && counts().total === 0) { console.error('run.mjs: --only ' + only + ' ran no check (that file holds no suite)'); process.exit(2); }
+if (!onlyUnit && !only) await database();
 const { total, failed } = counts();
 console.log(`\n${failed ? 'FAILED' : 'OK'}: ${total - failed} of ${total} checks passed${failed ? `, ${failed} FAILED` : ''}`);
 process.exit(failed ? 1 : 0);

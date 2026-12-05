@@ -978,7 +978,12 @@ const MUTANTS = [
   ['[truth] an index that exits 1 with no problem line is OK', 'commands/truth.mjs', 'if (![...found.values()].some(l => l.length)) found.get', 'if (false) found.get', 'unit'],
   ["[truth] a family's lines go to another indicator", 'commands/truth.mjs', "  PROOF: 'proof',", "  PROOF: 'book',", 'unit'],
   ['[truth] the text shows every item, not 20', 'commands/truth.mjs', 'for (const i of x.items.slice(0, MAX_ITEMS))', 'for (const i of x.items)', 'unit'],
-  ["[truth] the registry's engines list lacks truth", 'registry.json', '"train", "truth", "tunnels", "usage"', '"train", "tunnels", "usage"', 'unit'],
+  ["[truth] the registry's engines list lacks truth", 'registry.json', '    "truth",', '', 'unit'],
+  // ---- one file and one line (DOORS C): run.mjs --only and test/one-per-line.mjs
+  ['[one-per-line] run.mjs --only is ignored: --list names every suite', 'test/run.mjs', [["if (!only || only === name) { if (!listed", "if (true) { if (!listed"], ['return !only || only === name; };', 'return true; };']], 'unit'],
+  ['[one-per-line] run.mjs --only with an unknown name exits 0', 'test/run.mjs', "(unknown: ' + only + ')'); process.exit(2); }", "(unknown: ' + only + ')'); process.exit(0); }", 'unit'],
+  ['[one-per-line] the split cuts at a semicolon inside parentheses', 'test/one-per-line.mjs', "else if (c === ';' && depth === 0)", "else if (c === ';')", 'unit'],
+  ['[one-per-line] --check always exits 0', 'test/one-per-line.mjs', 'return problems.length ? 1 : 0;', 'return 0;', 'unit'],
   // ---- skill check pewp, the seo vantage exit (P3.4 R1)
   ['[skill-check] a real folder passes as the junction', 'commands/skill.mjs', 'if (!st.isSymbolicLink()) problems.push(', 'if (false) problems.push(', 'unit'],
   ['[skill-check] a junction to another folder passes', 'commands/skill.mjs', 'if (realpathSync(entry) !== realpathSync(target)) problems.push(', 'if (false) problems.push(', 'unit'],
