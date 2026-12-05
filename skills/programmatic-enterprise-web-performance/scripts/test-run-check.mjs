@@ -77,10 +77,17 @@ async function scenarios(dir) {
     const r = await go(base, { docs });
     ck("check h: at most 20 files are downloaded", r.exit === 0 && r.urls.length === 20 && r.lines[2] === "SHA: 20 of 20 checked match (25 in storage)", JSON.stringify([r.urls.length, r.lines]));
   })();
+  await (async () => {
+    const boom = { rows: () => { throw new Error("no route to db.abcdref.supabase.co"); } };
+    const lines = [];
+    const exit = await C.runCheck({ argv: base, sql: boom, fetchFn: async () => ({ ok: false }), env: ENV, out: (l) => lines.push(l), err: (l) => lines.push(l) });
+    ck("check i: the project ref is in no line when the read throws", exit === 1 && lines.length === 1 && !lines.join("\n").includes("abcdref"), JSON.stringify(lines));
+  })();
   return results;
 }
 
 const MUTANTS = [
+  { name: "check: the project ref is printed", patches: [{ file: "run-check.mjs", from: "keys.push(env.STAGING_SUPABASE_REF);", to: "0;" }], expect: [/^check i/] },
   { name: "check: a missing want passes", patches: [{ file: "run-check.mjs", from: "if (!found) bad++;", to: "" }], expect: [/^check b: a missing want/] },
   { name: "check: a wrong sha passes", patches: [{ file: "run-check.mjs", from: "if (mismatches.length) bad++;", to: "" }], expect: [/^check c/] },
   { name: "check: another target reaches the database", patches: [{ file: "run-check.mjs", from: "if (target !== \"staging\") {", to: "if (false) {" }], expect: [/^check d/] },
