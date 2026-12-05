@@ -795,6 +795,8 @@ jobs:
         run: node factory/worker/test/run.mjs
       - name: Lead endpoint mutants
         run: node factory/worker/test/mutate.mjs
+      - name: Form end-to-end
+        run: node factory/worker/test/e2e-form.mjs
       - name: Secret receiver tests
         run: node tools/test/test-secret-receiver.mjs
       - name: Secret receiver mutants
