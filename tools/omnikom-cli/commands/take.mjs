@@ -162,5 +162,6 @@ async function work(ctx, sql, worker, run, pewpOf) {
 function noPaths(s, root) {
   let t = String(s), r = String(root || '');
   if (r) for (const p of [r.replace(/\//g, '\\'), r.replace(/\\/g, '/')]) t = t.split(p + '\\').join('').split(p + '/').join('');
+  t = t.replace(/(['"])(?:[A-Za-z]:[\\/]|\/)[^'"]*\1/g, (m, q) => q + '<path>' + q);   // a quoted path goes whole, spaces and all (Node's file errors quote the path); an unquoted path with spaces cannot be cut safely
   return t.replace(/[A-Za-z]:[\\/][^\s'"()]*/g, '<path>').replace(/(^|[\s'"(])\/[^\s'"()]*/g, (m, a) => a + '<path>');
 }
