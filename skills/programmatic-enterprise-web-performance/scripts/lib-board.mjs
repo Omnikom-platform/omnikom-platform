@@ -227,8 +227,9 @@ export function buildCoverage({ pewp, contract, siteRoot = null, client = null }
 }
 
 // The chain the owner saw break: demand, then trends, then results pages, then the phrases on the built site.
+export const BREAK_CHAIN = ["demand", "trends", "serp", "site-phrases"];
 export function firstBreak(rows) {
-  for (const id of ["demand", "trends", "serp", "site-phrases"]) { const r = rows.find((x) => x.id === id); if (r && !["OK", "NOT BUILT"].includes(r.state)) return "First break: " + r.family + ", " + r.short; }
+  for (const id of BREAK_CHAIN) { const r = rows.find((x) => x.id === id); if (r && !["OK", "NOT BUILT"].includes(r.state)) return "First break: " + r.family + ", " + r.short; }
   return "No break in the chain from demand to the phrases on the site";
 }
 
