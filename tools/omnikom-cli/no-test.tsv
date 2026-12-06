@@ -82,6 +82,7 @@ tools/client-infra/onboard.mjs	PLATFORM	operator script with no test yet, LATER
 tools/client-infra/proof-offboard.mjs	PLATFORM	operator script with no test yet, LATER
 tools/client-infra/proof-staging.mjs	PLATFORM	operator script with no test yet, LATER
 tools/client-infra/provision.mjs	PLATFORM	operator script with no test yet, LATER
+tools/client-infra/staff-claims.mjs	PLATFORM	reached only by tools/client-infra/test/offboard-run.mjs, a test no CI job runs yet, LATER
 tools/client-infra/test/fakes.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/client-infra/test/mutate.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/client-infra/test/offboard-fakes.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
