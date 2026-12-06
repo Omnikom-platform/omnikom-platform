@@ -12,7 +12,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const KEYVAL = "sbp_FAKEKEYVALUE0123456789";
 // job 10b: the real parameter names of the service functions, read BY TEXT from migration 58 (stands in for a database until job 7); a function not found in the file is a FAIL
 export const MIGRATIONS = path.resolve(HERE, "../../../supabase/migrations");   // migration 58 and every later file (58b-2 adds p_documents to run_step); the last definition of a function wins
-export const SEAM_FNS = ["run_step", "run_document", "run_wait", "run_beat", "run_end", "run_import"];
+export const SEAM_FNS = ["run_step", "run_document", "run_wait", "run_beat", "run_end", "run_import", "run_families"];
 export function paramsOf(fn) {
   const sql = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort().map((f) => fs.readFileSync(path.join(MIGRATIONS, f), "utf8")).join("\n");
   const all = [...sql.matchAll(new RegExp("create (?:or replace )?function service\\." + fn + "\\(([\\s\\S]*?)\\)\\s*returns", "g"))], m = all[all.length - 1];
@@ -56,6 +56,19 @@ export function fakeSink(workers = { "run-1": "w1" }, opt = {}) {   // opt (job 
     }
     const run = s.runs[a.p_run];   // private.run_mine (58:59-65): the run is running under this worker, else every call is refused
     if (!run || run.worker !== a.p_worker || run.state !== "running") { s.refused.push(fn); throw new Error("S-RUN-STATE: this run is not running under this worker"); }
+    if (fn === "run_families") {   // service.run_families (migration 60:58-125): the wall's refusals, word for word
+      if (opt.famDown) throw new Error("connection lost");
+      if (opt.famErr) throw new Error(opt.famErr);
+      const KEYS = ["family", "n", "state", "score", "have", "of", "missing", "needs", "fixedBy", "reading", "example", "note", "source", "short", "detail", "read_on"];
+      if (!Array.isArray(a.p_rows) || a.p_rows.length > 14) throw new Error("I-ANSWER families: Send an array of 14 rows at most.");
+      const fams = new Set();
+      for (const x of a.p_rows) {
+        if (Object.keys(x).some((k) => !KEYS.includes(k))) throw new Error("I-ANSWER families: A row has a key that is not on the list.");
+        if (fams.has(x.family)) throw new Error("I-ANSWER families: A family is sent twice.");
+        fams.add(x.family);
+        if (typeof x.example === "string" && x.example.length > 200) throw new Error("I-ANSWER families: A text is too long or not text.");
+      }
+    }
     if (fn === "run_wait" && !s.rows.has(a.p_run + "|" + a.p_step)) { s.refused.push(fn); throw new Error("I-ANSWER step: This run has no such step."); }
     if (fn === "run_wait") run.state = "waiting_person";   // 58:166: the worker is released
     if (fn === "run_step") s.rows.add(a.p_run + "|" + a.p_step);
@@ -439,10 +452,48 @@ async function scenarios(dir) {
     const last = calls[calls.length - 1] || "", m = /p_need => '((?:[^']|'')*)'/.exec(last), need = m ? m[1] : "";
     ck("writer n2: a Claude step left waiting ends with the real sink's run_wait, reason 'Claude step <step>: ' of 3 to 300 characters", /service\.run_wait\(/.test(last) && need.startsWith("Claude step n2b: ") && need.length >= 3 && need.length <= 300 && !/run_(step|end)\(.*waiting_claude/.test(last) && fin.exit === 0, JSON.stringify([last.slice(0, 300), fin]));
   });
+  // J1-FAMILY-ROWS cases (a) to (e): the 14 family rows and the client score go to run_families once, before run_wait
+  const FAMS = ["demand","trends","serp","bing","maps","competitors","reviews","ai","ads","index","social","speed","authority","site-phrases"], KEYS16 = ["family", "n", "state", "score", "have", "of", "missing", "needs", "fixedBy", "reading", "example", "note", "source", "short", "detail", "read_on"];
+  const famRun = async (n, opt = {}, waiting = false) => {
+    const m = mk(n, { sink: fakeSink({ "run-1": "w1" }, opt) });
+    put(m.p, "research/serp.json", JSON.stringify({ captures: [{ query: "Harbour Bakery near me " + "x".repeat(227), location: { localized: true } }] }));
+    await m.w.settle(step("f1"), E("RUN"));
+    if (waiting) await m.w.settle(step("f2"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the menu page", inputs: [], outputs: [], evidence: [] } }));
+    const fin = await m.w.finish();
+    return { ...m, fin, fam: m.sink.ok.filter((c) => c.fn === "run_families"), tried: m.sink.attempts.filter((c) => c.fn === "run_families").length };
+  };
+  await safe("writer fam: crash", async () => {
+    const r = await famRun("fam1", {}, true), seq = r.sink.ok.map((c) => c.fn);
+    ck("writer fam (a): a run end sends ONE run_families, after the run steps and before the one run_wait", r.fam.length === 1 && JSON.stringify(seq) === JSON.stringify(["run_step", "run_step", "run_families", "run_wait"]) && r.sink.refused.length === 0, JSON.stringify([seq, r.sink.refused]));
+    const a = (r.fam[0] || { args: {} }).args, rows = a.p_rows || [];
+    ck("writer fam (b): 14 rows, each with only the 16 keys, no perService or got key", rows.length === 14 && JSON.stringify(rows.map((x) => x.family).sort()) === JSON.stringify([...FAMS].sort()) && rows.every((x) => Object.keys(x).every((k) => KEYS16.includes(k))) && !JSON.stringify(rows).includes("perService"), JSON.stringify(rows.map((x) => Object.keys(x)).slice(0, 2)));
+    const serp = rows.find((x) => x.family === "serp") || {};
+    ck("writer fam (b): an example of 250 characters goes out as 200", typeof serp.example === "string" && serp.example.length === 200, String((serp.example || "").length));
+    const fb = (a.p_client || {}).firstBreak;
+    ck("writer fam (c): firstBreak is a family id or null, never the sentence", fb === null || FAMS.includes(fb), JSON.stringify(a.p_client));
+    ck("writer fam (e): no row value appears in a log line", !r.logs.join("\n").includes("Harbour Bakery"), r.logs.join("\n").slice(0, 300));
+  });
+  await safe("writer fam d: crash", async () => {
+    const d1 = await famRun("fam-d1", { famErr: "I-ANSWER families: A family is sent twice." });
+    ck("writer fam (d1): a refused run_families is ONE line with the error code only, not resent, exit 0", d1.logs.filter((l) => /DB FAMILIES/.test(l)).join("|") === "DB FAMILIES: not written (I-ANSWER)" && d1.tried === 1 && d1.fin.exit === 0 && d1.fin.line === null && !/DB OUTBOX/.test(d1.logs.join("\n")), JSON.stringify([d1.logs, d1.tried, d1.fin]));
+    const d2 = await famRun("fam-d2", { famErr: "function service.run_families(uuid, text, jsonb, jsonb) does not exist" });
+    ck("writer fam (d2): a function missing on the database is the same: one line, exit 0, not resent", d2.logs.filter((l) => /^DB FAMILIES: not written \(.+\)$/.test(l)).length === 1 && d2.tried === 1 && d2.fin.exit === 0 && d2.fin.line === null, JSON.stringify([d2.logs, d2.tried, d2.fin]));
+    const d3 = await famRun("fam-d3", { famDown: true }), out = fs.readFileSync(path.join(d3.p, "db-outbox.jsonl"), "utf8");
+    ck("writer fam (d3): a lost connection keeps run_families in the outbox, outside the exit; the other calls are sent", d3.fam.length === 0 && /"fn":"run_families"/.test(out) && d3.sink.ok.some((c) => c.fn === "run_step") && d3.fin.exit === 0 && !/DB FAMILIES/.test(d3.logs.join("\n")), JSON.stringify([d3.fin, d3.logs]));
+  });
   return results;
 }
 
 const MUTANTS = [
+  { name: "families: the call is not sent", patches: [{ file: "lib-run-writer.mjs", from: 'enqueueCall("run_families"', to: 'void ("run_families"' }], expect: [/^writer fam \(a\)/] },
+  { name: "families: sent after run_wait", patches: [{ file: "lib-family-rows.mjs", from: "export const SEND_BEFORE_WAIT = true;", to: "export const SEND_BEFORE_WAIT = false;" }], expect: [/^writer fam \(a\)/] },
+  { name: "families: the whole got sent on the row", patches: [{ file: "lib-family-rows.mjs", from: "const row = { family: r.id,", to: "const row = { got: r.got, family: r.id," }], expect: [/^writer fam \(b\): 14 rows/] },
+  { name: "families: example not cut to 200", patches: [{ file: "lib-family-rows.mjs", from: "example: cut(r.got && r.got.example, CAP.example)", to: "example: r.got && r.got.example" }], expect: [/^writer fam \(b\): an example/] },
+  { name: "families: firstBreak is the sentence", patches: [{ file: "lib-family-rows.mjs", from: "firstBreak: breakId(cov.rows)", to: "firstBreak: String(rows.length) + \" families\"" }], expect: [/^writer fam \(c\)/] },
+  { name: "families: a refused call kept and counted", patches: [{ file: "lib-run-writer.mjs", from: 'say("DB FAMILIES: not written (" + code + ")"); continue;', to: 'say("DB OUTBOX: not written (" + code + ")"); continue;' }], expect: [/^writer fam \(d1\)/, /^writer fam \(d2\)/] },
+  { name: "families: a missing function not acked", patches: [{ file: "lib-run-writer.mjs", from: 'does not exist|could not find', to: 'never-matches-x' }], expect: [/^writer fam \(d2\)/] },
+  { name: "families: a lost connection acked as sent", patches: [{ file: "lib-run-writer.mjs", from: "const FAMILIES_KEEP_ON_CONNECTION = true;", to: "const FAMILIES_KEEP_ON_CONNECTION = false;" }], expect: [/^writer fam \(d3\)/] },
+  { name: "families: a row value in a log line", patches: [{ file: "lib-run-writer.mjs", from: 'say("DB FAMILIES: not written (" + code + ")")', to: 'say("DB FAMILIES: not written (" + err.message + ")")' }], expect: [/^writer fam \(d1\)/] },
   { name: "writer: an argument the function does not have", patches: [{ file: "lib-run-writer.mjs", from: "p_detail: detail, p_fresh_until", to: "p_detail: detail, p_note: null, p_fresh_until" }], expect: [/^writer n: every p_ name/] },
   { name: "writer: settle without the call", patches: [{ file: "lib-run-writer.mjs", from: "enqueueCall(\"run_step\", step.id, row.state,", to: "void (\"run_step\", step.id, row.state," }], expect: [/^writer a: one call/] },
   { name: "writer: WAITING mapped to failed", patches: [{ file: "lib-run-writer.mjs", from: "const person = who.length === 0 || who.some((w) => /person|owner/i.test(w));", to: "const person = false; if (!person) { row.state = \"failed\"; row.detail = \"waiting\"; return row; }" }], expect: [/^writer b: person steps/] },

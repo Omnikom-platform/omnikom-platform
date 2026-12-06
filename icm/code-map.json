@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1327,
+    "sources": 1328,
     "unowned": 0
   },
   "files": [
@@ -442,12 +442,13 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-approval-files.mjs","owner":"seo-and-audits","exports":["APPROVAL_FILE","APPROVAL_STEP"],"tests":["apps/dashboard/src/pages/staff/Run.test.tsx","tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-aria-roles.mjs","owner":"seo-and-audits","exports":["ANY","checkRole","parseAttrs","roleViolations","rolesFor","startTags","stripNonMarkup"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-ask-pace.mjs","owner":"seo-and-audits","exports":["FOCUS_MODES","PACE_KEYS","PaceError","checkPace","focusOf","io","pause","pieces","readingSeconds","wordCount"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-board.mjs","owner":"seo-and-audits","exports":["CITY_BOUND","buildCoverage","cityListOf","demandOf","detailOf","firstBreak","gatherOf","hidePaths","pageFor","ranStepsOf","readJson","scopedRow","scoreOf","scoreRow","servicesOf","slug","stepsRun","tiesTo","topPhrases"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-board.mjs","owner":"seo-and-audits","exports":["BREAK_CHAIN","CITY_BOUND","buildCoverage","cityListOf","demandOf","detailOf","firstBreak","gatherOf","hidePaths","pageFor","ranStepsOf","readJson","scopedRow","scoreOf","scoreRow","servicesOf","slug","stepsRun","tiesTo","topPhrases"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-browser-profile.mjs","owner":"seo-and-audits","exports":["chromeTime","keepLocalState","seedProfile","spawnBrowser"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-captures.mjs","owner":"seo-and-audits","exports":["cli","count","daysSince","host","isHttp","nonEmpty","round","runImporter","toDate","toNum"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-driver-ledger.mjs","owner":"seo-and-audits","exports":["KINDS","RESULTS","WHY","hostForm","ledgerFile","lineOf","record"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-engines.mjs","owner":"seo-and-audits","exports":["KNOWN_ENGINES","stateDir"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-env.mjs","owner":"seo-and-audits","exports":["EnvFileError","envFileArg","loadEnv","loadEnvOrExit","parseEnv"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-family-rows.mjs","owner":"seo-and-audits","exports":["SEND_BEFORE_WAIT","familiesOf"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-freshness.mjs","owner":"seo-and-audits","exports":["GIT_ENV","SKIP_DIRS","buildClockSignature","checkStability","collectDates","findSitemaps","formatLines","freshnessAcrossSnapshots","gitRun","isSitemapName","judge","lastmodProblem","lintSitemaps","mainTextHash","newFailures","parseSitemap","plainReason","rebuildAndJudge","runShell","supervised","walk","whichExe"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-gate.mjs","owner":"seo-and-audits","exports":["HOLD_HOURS","MAX_BYTES","PACE_STEP_MS","REFUSALS","ROBOTS_BYTES","ROBOTS_HOPS","UA","makeGate","parseRobots","readSources","robotsAllows","stopEngine"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-google-auth.mjs","owner":"seo-and-audits","exports":["DEFAULT_SCOPE","DEFAULT_TOKEN_URL","GoogleAuthBlocked","UNBLOCK","clearGoogleAuthCache","getGscToken"],"tests":[],"feature":""},
