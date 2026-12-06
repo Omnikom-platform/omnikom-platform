@@ -1,7 +1,7 @@
 // The 5.1 compiler (pack/compile-51.mjs) and the English base layer (packs/base-en/base.json): the base holds no trade or client
-// word and no intent id, and every entry it shares with omnikom.io's pack is the same entry (one English); the compiled VTV
+// word and no intent id, and every entry it shares with omnikom.io's pack is the same entry (one English); the compiled HP
 // runtime pack holds none of omnikom.io's words; each answer keeps its claim's source; a line that uses a MISSING fact becomes
-// the unknown line with the form; no claim may say a slot back. Hand-over: docs/advisor/r3/HANDOVER-vtv-engine.md.
+// the unknown line with the form; no claim may say a slot back. Hand-over: docs/advisor/r3/HANDOVER-hp-engine.md.
 // Run: node factory/advisor/test/test-compile-51.mjs  -> "COMPILE 51 TEST PASS: n of n" then "MUTANTS PASS: n of n caught"
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -29,17 +29,17 @@ function differs(b, o, at, out) {
 const scenarios = async (dir) => {
   const results = [], check = checker(results);
   const omni = J('../packs/omnikom-io/pack.json');
-  const vtv = J('../packs/vtv/pack.json');
+  const hp = J('../packs/hp/pack.json');
   let base;
   try { base = J('../packs/base-en/base.json'); } catch (e) { check('the base layer exists', false, e.message); return results; }
 
   const TRADE = ['omnikom', 'caller', 'callers', 'isa', 'isas', 'dnc', 'tcpa', 'crm', 'cold call', 'telemarket', 'skiptrace', 'wholesal',
     'prospecting', 'fub', '1,299', 'upwork', 'fiverr', ...omni.slots.crms.map(([w]) => w)];
-  const CLIENT = [vtv.meta.client, vtv.meta.domain, 'francine', 'valley to valley',
-    ...Object.values(vtv.facts).map((f) => f.value).filter((v) => typeof v === 'string').flatMap((v) => v.split(', '))];
+  const CLIENT = [hp.meta.client, hp.meta.domain, 'harbor', 'valley to valley',
+    ...Object.values(hp.facts).map((f) => f.value).filter((v) => typeof v === 'string').flatMap((v) => v.split(', '))];
   const esc = (s) => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
   const found = (text, words) => words.filter((w) => new RegExp('(?<![a-z])' + esc(w.toLowerCase()) + '(?![a-z])').test(text));
-  const ids = [...omni.intents, ...vtv.intents].map((i) => i.id).filter((id) => id.includes('.'));
+  const ids = [...omni.intents, ...hp.intents].map((i) => i.id).filter((id) => id.includes('.'));
 
   const b = show(base).toLowerCase();
   check('base-en: no trade word', !found(b, TRADE).length, found(b, TRADE).join(', '));
@@ -52,26 +52,26 @@ const scenarios = async (dir) => {
   try { ({ compile51 } = await import(pathToFileURL(path.join(dir, 'compile-51.mjs')).href)); }
   catch (e) { check('the compiler exists', false, e.message); return results; }
   let rt;
-  try { rt = compile51(base, vtv); } catch (e) { check('the VTV pack compiles', false, e.message); return results; }
+  try { rt = compile51(base, hp); } catch (e) { check('the HP pack compiles', false, e.message); return results; }
   // head 23:56: no chip shows an intent id; chip words come from the client's own pack (no new claims, no "Realtor")
   const ID_SHAPED = /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/;
   const idLabels = rt.intents.filter((i) => ID_SHAPED.test(i.label) || /realtor/i.test(i.label)).map((i) => i.id + '=' + i.label);
-  check('VTV: every intent has a chip label in words', !idLabels.length, 'label: ' + idLabels.join(', '));
+  check('HP: every intent has a chip label in words', !idLabels.length, 'label: ' + idLabels.join(', '));
   // the schema id (omnikom-advisor-pack/1) is the platform's format name, not omnikom.io's words
   const t = show({ ...rt, meta: { ...rt.meta, schema: undefined } }).toLowerCase();
-  check('VTV runtime: no omnikom.io word', !found(t, TRADE).length, found(t, TRADE).join(', '));
+  check('HP runtime: no omnikom.io word', !found(t, TRADE).length, found(t, TRADE).join(', '));
   const omniIds = omni.intents.map((i) => i.id).filter((id) => id.includes('.'));
-  check('VTV runtime: no omnikom.io intent id', !omniIds.some((id) => show(rt).includes('"' + id + '"')), omniIds.filter((id) => show(rt).includes('"' + id + '"')).join(', '));
+  check('HP runtime: no omnikom.io intent id', !omniIds.some((id) => show(rt).includes('"' + id + '"')), omniIds.filter((id) => show(rt).includes('"' + id + '"')).join(', '));
 
-  const claims = new Map(vtv.claims.map((c) => [c.id, c]));
+  const claims = new Map(hp.claims.map((c) => [c.id, c]));
   const lost = rt.intents.filter((it) => {
-    const c = claims.get(vtv.intents.find((x) => x.id === it.id)?.answer);
+    const c = claims.get(hp.intents.find((x) => x.id === it.id)?.answer);
     return c && !it.variants.every((v) => show(v.source) === show(c.source));
   }).map((it) => it.id);
   check('each answer keeps its claim\'s source', !lost.length, lost.join(', '));
 
-  const unknown = vtv.intents.find((i) => i.id === vtv.refusals.unknown);
-  const withLine = structuredClone(vtv);
+  const unknown = hp.intents.find((i) => i.id === hp.refusals.unknown);
+  const withLine = structuredClone(hp);
   withLine.claims.push({ id: 'licenceLine', text: 'Her licence number is {{fact.licence}}.', source: { kind: 'page', ref: 'test', date: '2026-11-26' } });
   const lic = withLine.intents.find((i) => i.id === 'licence');
   lic.answer = 'licenceLine';
@@ -81,7 +81,7 @@ const scenarios = async (dir) => {
   check('a line that uses a MISSING fact becomes the unknown line with the form',
     got.variants.length === 1 && got.variants[0].text === unknown.variants[0].text && got.form === unknown.form, show(got.variants) + ' form ' + got.form);
 
-  const echo = structuredClone(vtv);
+  const echo = structuredClone(hp);
   echo.claims.find((c) => c.id === 'greet').text = 'Hello {{slot.name}}.';
   let threw = '';
   try { compile51(base, echo); } catch (e) { threw = e.message; }

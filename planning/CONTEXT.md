@@ -6,14 +6,14 @@ so nobody re-learns them. Facts carry their source; anything not proven is marke
 ## The clients the platform grew out of
 | Client | Business | Old stack | Where our work is |
 |---|---|---|---|
-| Francine Masudi, Valley To Valley Realty | real-estate agent (eXp) | Luxury Presence SaaS (rated 6/10 by the owner; LP refused to hand over code, 2026-10-17) | `E:\Francine & Eli` (`proposals/vtv`, report `deliverables/docs/website-review-francine.md`) |
-| Eli Masudi, Eli Buys Homes | cash home buyer | REsimpli WordPress template | `E:\Francine & Eli` (`proposals/eli`) |
-| Monica Faulve-Stach, Rainmaker Wealth Innovations | insurance agency (mortgage protection, life, annuities, agent recruiting) | Duda site on GoDaddy DNS | `E:\Rainmaker` (full build to launch-ready; `LAUNCH.md`) |
+| Harbor Hollis, Valley To Valley Realty | real-estate agent (eXp) | Luxury Presence SaaS (rated 6/10 by the owner; LP refused to hand over code, 2026-10-17) | `E:\Harbor & Pine` (`proposals/hp`, report `deliverables/docs/website-review-harbor.md`) |
+| Pine Hollis, Pine Buys Homes | cash home buyer | REsimpli WordPress template | `E:\Harbor & Pine` (`proposals/pine`) |
+| Monica Faulve-Stach, Cedar Ridge Wealth Innovations | insurance agency (mortgage protection, life, annuities, agent recruiting) | Duda site on GoDaddy DNS | `E:\Cedar Ridge` (full build to launch-ready; `LAUNCH.md`) |
 
 The business reason (owner): free clients from builders that lock them in (Duda, WordPress, LP). Tell clients plainly what they own
 (domain, data, tracking accounts).
 
-## The process that worked (Rainmaker, end to end)
+## The process that worked (Cedar Ridge, end to end)
 1. **Content + brand intake** into an ICM knowledge folder (`icm/`), owner-supplied copy; facts with sources.
 2. **Design first, cheap:** greyscale wireframes of genuinely distinct directions (design-tournament *method*, never its auto
    pipeline); owner picks; then a real design system (`icm/knowledge/DESIGN.md`) with tokens.
@@ -32,7 +32,7 @@ The business reason (owner): free clients from builders that lock them in (Duda,
 - Phones: centre hero, section headers, closing panels, footer; body copy, cards, lists, forms left-aligned; buttons full width.
 - No "AI slop": no pills, no dash before labels, no icon circles, no boxed card triplets, no gradient CTA panels, no uppercase
   tracked micro-labels, no em-dashes in copy. Stripping to plain text is also wrong ("you are not doing the design at all").
-- Image-led, layered components (photo with an overlapping panel) won his approval on Rainmaker. Thick, round, clear headings
+- Image-led, layered components (photo with an overlapping panel) won his approval on Cedar Ridge. Thick, round, clear headings
   (Poppins 600 chosen from a font lab).
 - Never silently replace an approved design element. Animate only transform/opacity. Check at his real laptop viewport (~1536x730)
   and on a real phone.
@@ -42,16 +42,16 @@ The business reason (owner): free clients from builders that lock them in (Duda,
 
 ## Technical lessons (each one cost time once)
 - **Cloudflare no longer creates new Pages projects on this account** (API "unknown error" 2026-10-23): production = Worker with
-  static assets (`E:\Rainmaker\tools\deploy-live.mjs`). `_headers`, `_redirects`, root `/404.html` all work there (proven by
+  static assets (`E:\Cedar Ridge\tools\deploy-live.mjs`). `_headers`, `_redirects`, root `/404.html` all work there (proven by
   `tools/worker-smoke.mjs`). The 404 page must use root-absolute paths.
 - **Two `/*` blocks in `_headers` = the second replaces the first on Pages**: merge headers into one block.
 - **The saved Cloudflare API token can deploy but cannot add zones, read DNS or change zone settings**; that was done in the
   dashboard by browser. A token with Zone:Edit + DNS:Edit would make onboarding fully scriptable (needed for step E).
-- **Moving a domain to Cloudflare:** export DNS first (`E:\Rainmaker\tools\dns-export.mjs`); keep Google Workspace MX/TXT; GoDaddy
+- **Moving a domain to Cloudflare:** export DNS first (`E:\Cedar Ridge\tools\dns-export.mjs`); keep Google Workspace MX/TXT; GoDaddy
   SPF uses a helper record (`_spfm`) that does not survive the move: rewrite SPF to `include:_spf.google.com`; set GoDaddy-only
   records (payment links, `_domainconnect`) to DNS only; SSL Full (strict), Always HTTPS, TLS 1.2; turn OFF "Block AI bots" and
   managed robots.txt for visibility. The registrar login code goes to the account owner: plan for it.
-- **Forms:** Google Apps Script web app + Sheet + email alert is a working free lead backend (`E:\Rainmaker\integrations\apps-script`,
+- **Forms:** Google Apps Script web app + Sheet + email alert is a working free lead backend (`E:\Cedar Ridge\integrations\apps-script`,
   plus `Format.gs` for column widths). Guards: forms never fake success off preview hosts; the live build refuses without the
   endpoint; `method="post"` so no personal data leaks into URLs if JS fails.
 - **Versioned asset URLs** (`?v=hash`) break test routes that match exact file names: match `config.js*`.
@@ -64,9 +64,9 @@ The business reason (owner): free clients from builders that lock them in (Duda,
 - **Gmail by browser:** typed text can turn into Gmail keyboard shortcuts; fill compose fields by form_input/JS.
 
 ## Where the reusable code is (to lift into `engines/`)
-- Site generator + launch layer + tests + deploy tools: `E:\Rainmaker\site-src\build.mjs`, `E:\Rainmaker\tests\`, `E:\Rainmaker\tools\`
-- Client report renderer: `E:\Francine & Eli\tools\review-pdf.mjs`; report shape: `deliverables/docs/website-review-francine.md`
-- ICM + librarian pattern: `E:\Francine & Eli\icm\`, `tools/icm-index.mjs`, agent copy in `skills/icm-librarian.agent.md`
+- Site generator + launch layer + tests + deploy tools: `E:\Cedar Ridge\site-src\build.mjs`, `E:\Cedar Ridge\tests\`, `E:\Cedar Ridge\tools\`
+- Client report renderer: `E:\Harbor & Pine\tools\review-pdf.mjs`; report shape: `deliverables/docs/website-review-harbor.md`
+- ICM + librarian pattern: `E:\Harbor & Pine\icm\`, `tools/icm-index.mjs`, agent copy in `skills/icm-librarian.agent.md`
 - SEO/build skill (research, local, plan, approve, gate, snapshot, compare, code-check workers): `skills/programmatic-enterprise-web-performance/`
 - OmniSuite (follow-up engine to rent by API key): `E:\Omnisuite final stage the CTO Packets\omnisuite-platform` (owner,
   2026-10-24, DECISIONS.md 8). Its engine is not yet upgraded to work as an API. Not to be confused with
