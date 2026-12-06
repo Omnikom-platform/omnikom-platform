@@ -39,6 +39,25 @@ export function parseShard(argv) {
   if (!m || Number(m[1]) > Number(m[2])) throw new Error(`--shard needs i/N with 1 <= i <= N (got '${argv[at + 1] ?? ''}')`);
   return { i: Number(m[1]), n: Number(m[2]) };
 }
+// --part i/N (1 <= i <= N), only with --changed: the cli job runs the changed-parts mutants as N parts at once (lib/select.mjs CHANGED_PARTS) -> null or { i, n }; a bad value throws.
+export function parsePart(argv) {
+  const at = argv.indexOf('--part');
+  if (at < 0) return null;
+  const m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(String(argv[at + 1] ?? ''));
+  if (!m || Number(m[1]) > Number(m[2])) throw new Error(`--part needs i/N with 1 <= i <= N (got '${argv[at + 1] ?? ''}')`);
+  return { i: Number(m[1]), n: Number(m[2]) };
+}
+// splits rows into n parts of about equal seconds: longest first into the lightest part (a row not in the table costs fill seconds); each part keeps the list order.
+// Every row lands in exactly one part, so no mutant is dropped or run twice.
+export function shardChanged(rows, seconds, n, { fill = 23.4 } = {}) {
+  const parts = Array.from({ length: n }, () => ({ load: 0, idx: [] }));
+  const cost = r => seconds.get(r[0]) ?? fill;
+  rows.map((r, i) => i).sort((x, y) => cost(rows[y]) - cost(rows[x]) || x - y).forEach(i => {
+    const p = parts.reduce((a, b) => (b.load < a.load ? b : a));
+    p.load += cost(rows[i]); p.idx.push(i);
+  });
+  return parts.map(p => p.idx.sort((x, y) => x - y).map(i => rows[i]));
+}
 export const shardMutants = (list, shard) => (shard ? list.filter((_, idx) => idx % shard.n === shard.i - 1) : list);
 
 // What each of N shards costs, in minutes, from the seconds one mutant took in CI (test/mutant-seconds.tsv: name, a tab, seconds): the sum of its mutants, a mutant not in the
@@ -459,6 +478,23 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   check('changed: only the rows whose file (relative to tools/omnikom-cli/) is a changed path are kept', same(changedRows([rAudit, rLib], ['tools/omnikom-cli/commands/audit.mjs']).map(m => m[0]), ['a']) && changedRows([rAudit, rLib], ['docs/x.md']).length === 0, JSON.stringify(changedRows([rAudit, rLib], ['tools/omnikom-cli/commands/audit.mjs'])));
   check('changed: a row with a 6th slot is planned with its own baseline, a row without one against the full suite (no killer modules)', rowOwn(rAudit) === true && rowOwn(rLib) === false && planChanged([rAudit]).lines[0].includes('own baseline (takeTests)') && planChanged([rLib]).lines[0].includes('full suite: no killer modules'), JSON.stringify([planChanged([rAudit]), planChanged([rLib])]));
   check('changed: no matching row prints the one line and exits 0', planChanged([]).exit === 0 && same(planChanged([]).lines, ['CLI changed-parts mutants: no row for the changed files']) && planChanged([rLib]).exit === null, JSON.stringify(planChanged([])));
+  // ---- CI-DIET-3: the changed-parts mutants split into parts that run at once in the one cli job
+  const rowsP = Array.from({ length: 23 }, (_, i) => ['m' + i, 'lib/x.mjs', 'a', 'b', 'unit']);
+  const secP = new Map(rowsP.slice(0, 10).map((m, i) => [m[0], 100 + i * 37]));
+  const partsP = shardChanged(rowsP, secP, 4);
+  const seenOnce = partsP.flat().map(m => m[0]).sort().join() === rowsP.map(m => m[0]).sort().join() && partsP.flat().length === rowsP.length;
+  check('parts: shardChanged(rows, seconds, N) gives N parts whose union is every row exactly once, each part in list order', partsP.length === 4 && seenOnce && partsP.every(p => p.every((m, i) => i === 0 || rowsP.indexOf(p[i - 1]) < rowsP.indexOf(m))), JSON.stringify(partsP.map(p => p.length)));
+  check('parts: --part i/N is read, a bad value throws, no flag is null', same(parsePart(['--part', '2/4']), { i: 2, n: 4 }) && parsePart(['--changed', 'x']) === null && (() => { try { parsePart(['--part', '5/4']); return false; } catch { return true; } })());
+  const realPick = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'select.mjs')).href);
+  const mutText = readFileSync(join(CLI_ROOT, 'test', 'mutate.mjs'), 'utf8');
+  const wanted = ['commands/apply.mjs', 'commands/ci.mjs', 'impact-copies.json', 'lib/args.mjs', 'lib/ci-base.mjs', 'lib/graph.mjs', 'lib/select.mjs', 'omnikom.mjs', 'test/ci-functions.mjs', 'test/ci-heavy.mjs', 'test/ci-team-kit.mjs', 'test/impact-stamp-hooks.mjs', 'test/mutate-run.mjs', 'test/mutate.mjs', 'test/run.mjs'];
+  const realRows = mutText.split('\n').flatMap(l => { const x = /^\s*\[\s*(['"`])((?:\\.|(?!\1).)*)\1\s*,\s*(['"`])([^'"`]+)\3/.exec(l); return x && wanted.includes(x[4]) ? [[x[2], x[4]]] : []; });
+  const priced = readSeconds(readFileSync(join(CLI_ROOT, 'test', 'mutant-seconds.tsv'), 'utf8'));
+  const realParts = shardChanged(realRows, priced, realPick.CHANGED_PARTS);
+  const loadsReal = realParts.map(p => p.reduce((s, m) => s + (priced.get(m[0]) ?? 23.4), 240));
+  const slowestP = Math.max(...loadsReal);
+  const flatReal = realParts.flat().map(m => m[0]), dup = flatReal.length - new Set(flatReal).size;
+  check(realRows.length + ' of ' + realRows.length + ' mutants assigned to a shard, ' + dup + ' twice, ' + (realRows.length - new Set(flatReal).size) + ' missing (' + realParts.length + ' shards, loads in seconds ' + loadsReal.map(Math.round).join('/') + ', slowest ' + (slowestP / 60).toFixed(1) + ' min)', realRows.length > 150 && dup === 0 && new Set(flatReal).size === realRows.length && slowestP < 20 * 60, JSON.stringify({ rows: realRows.length, loadsReal }));
   const okOut = 'ok   one\nok   two\n';
   check('own classify: a printed FAIL line is a catch', classifyOwn({ status: 1, out: okOut + 'FAIL take: x\n', err: '' }).state === 'caught');
   check('own classify: a FAIL line with exit 0 is still a catch', classifyOwn({ status: 0, out: 'FAIL take: x\n', err: '' }).state === 'caught');

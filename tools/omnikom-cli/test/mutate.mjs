@@ -17,6 +17,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startCluster, pidAlive } from './harness.mjs';
 import { importRepo } from '../lib/repo.mjs';
+import { parsePart, shardChanged, readSeconds } from './mutate-run.mjs';
 import { makeCopy, suiteArgs, baselineArgs, mutantArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, planOwn, changedFiles, changedRows, rowOwn, planChanged, classifyOwn, ownBaselineOk, ownSurvivedLine, ownLastLine, runChild, childLine, ownExit } from './mutate-run.mjs';
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1233,6 +1234,17 @@ if (process.argv.includes('--list')) {
 
 const chg = changed ? planChanged(changedRows(list, changed)) : null;
 if (chg) { console.log(chg.lines.join('\n')); if (chg.exit === 0) process.exit(0); list = chg.rows; }
+// --part i/N (with --changed): this process runs only its share of the changed rows; the cli job starts N of them at once (lib/select.mjs)
+let part = null;
+try { part = parsePart(process.argv); } catch (e) { console.log('mutate: ' + e.message); process.exit(2); }
+if (part && !chg) { console.log('mutate: --part needs --changed'); process.exit(2); }
+if (part) {
+  const secs = readSeconds(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'mutant-seconds.tsv'), 'utf8'));
+  const all = list.length;
+  list = shardChanged(list, secs, part.n)[part.i - 1];
+  console.log(`part ${part.i}/${part.n}: ${list.length} of ${all} changed rows`);
+  if (list.length === 0) process.exit(0);
+}
 const ownRow = m => own || (!!chg && rowOwn(m));   // under --changed a row with a 6th slot runs its own modules
 const ownBase = own || (!!chg && list.every(rowOwn));
 const needCluster = !chg || list.some(m => m[4] === 'db');   // under --changed Postgres starts only for a db row
