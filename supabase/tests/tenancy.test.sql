@@ -1625,7 +1625,7 @@ do $$ declare t record; n int; begin
       'offboarding_storage', 'staff_open', 'put_back', 'set_site_state',
       'add_client', 'client_board', 'remove_test_client', 'staff_close',
       'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run',
-      'run_resume', 'doc_link']),   -- RUN-TAKER 58b-2a: doc_link: owner A, staff without MFA and a login of nothing in T58m (m3). RUN-TAKER (migration 58): owner A, staff without MFA and staff without a window on run_resume in T58f; the machine functions of 58 take no claims (T58h)
+      'run_resume', 'doc_link', 'client_data']),   -- RUN-TAKER 58b-2a: doc_link: owner A, staff without MFA and a login of nothing in T58m (m3). RUN-TAKER (migration 58): owner A, staff without MFA and staff without a window on run_resume in T58f; the machine functions of 58 take no claims (T58h)
       -- BETA-TABLES (migration 57): owner A, staff without MFA and staff without a window on each in T57e; the same S-NOT-FOUND from all nine functions of 56 and 57 in T57g
       -- BETA-TABLES (migration 56): a login of nothing, a staff login without MFA and one without a window in T56   -- work order 37b (migration 26): owner B and staff without MFA in T32e; E11 staff_open (migration 43): staff without MFA, owner A and a login of nothing in T39c
       'service.' || t.proname || ' takes claims but has no outsider test listed in T14';
@@ -1645,6 +1645,9 @@ insert into business_answers (workspace_id, question, value, source) values ('aa
 insert into audit_runs (id, workspace_id, position, state, requested_by) values ('56565656-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000000', '{}', 'done', '00000000-0000-0000-0000-00000000000a');
 insert into audit_run_steps (run_id, workspace_id, step, station) values ('56565656-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000000', 'intake', 'business');
 insert into audit_documents (run_id, workspace_id, kind, body) values ('56565656-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000000', 'ranks', '{}');
+-- migration 60: a family row and a score of A, so the loop sees a policy opened to "true" (the walls are in T60)
+insert into public.client_family (workspace_id, family, n, state, score) values ('aaaaaaaa-0000-0000-0000-000000000000', 'demand', 1, 'OK', 1);
+insert into public.client_score (workspace_id, pct, value, at_floor, "of", na) values ('aaaaaaaa-0000-0000-0000-000000000000', 100, 1, 0, 14, 0);
 do $$ declare t record; n int; begin
   for t in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attname = 'workspace_id' and not a.attisdropped
            where s.nspname = 'public' and c.relkind = 'r' loop
@@ -4033,7 +4036,7 @@ update content_rows set published_version = null, off_site_at = null where id = 
 -- purge has a branch; service.over_budget() names exactly the tables over their measured budget, and only the service role asks it =====
 do $$ declare t text; begin
   for t in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind = 'r'
-           and c.relname <> all (array['workspaces', 'staff', 'members', 'sites', 'integrations', 'add_ons', 'connectors', 'platform_limits', 'crm_templates', 'workspace_limits', 'crm_views', 'retention_rules', 'engine_parts', 'engine_part_steps']) loop
+           and c.relname <> all (array['workspaces', 'staff', 'members', 'sites', 'integrations', 'add_ons', 'connectors', 'platform_limits', 'crm_templates', 'workspace_limits', 'crm_views', 'retention_rules', 'engine_parts', 'engine_part_steps', 'client_family', 'client_score']) loop
     assert exists (select 1 from retention_rules r where r.table_name = t and r.budget_mb > 0), 'T42 the growing table ' || t || ' has no retention rule with a budget (or name it in T42''s bounded list, with the reason)';
   end loop;
   assert not exists (select 1 from retention_rules r where r.table_name <> 'webhook_events.unprocessed' and to_regclass('public.' || quote_ident(r.table_name)) is null), 'T42 every rule names a table that exists';
@@ -5222,6 +5225,212 @@ update auth.sessions set factor_id = test.fac('00000000-0000-0000-0000-000000000
 drop function test.t58_data(jsonb, text);
 drop function test.t58_active(uuid);
 drop function test.t58_audits();
+
+-- ===== T60 CLIENT-FAMILIES (migration 60): public.client_family and public.client_score, service.run_families (the laptop writes), service.client_data (staff read) =====
+insert into workspaces (id, slug, name, industry) values ('60606060-0000-0000-0000-0000000000a1', 'te' || 'st-t60a', 'TEST T60A', 'test'), ('60606060-0000-0000-0000-0000000000a2', 'te' || 'st-t60c', 'TEST T60C', 'test');
+-- a row as the laptop sends it; ro null = no read date
+create function test.t60_row(f text, st text, ro text, tag text default 'x') returns jsonb language sql as $$
+  select jsonb_build_object('family', f, 'n', array_position(array['demand','trends','serp','bing','maps','competitors','reviews','ai','ads','index','social','speed','authority','site-phrases'], f), 'state', st, 'score', 0.5, 'have', 3, 'of', 6,
+    'missing', 'missing-' || tag, 'needs', 'needs-' || tag, 'fixedBy', jsonb_build_array('collect-' || tag), 'reading', null, 'example', 'example-' || tag, 'note', 'note-' || tag, 'source', 'source-' || tag, 'short', 'short-' || tag, 'detail', 'detail-' || tag, 'read_on', ro) $$;
+create function test.t60_client(pct int, ra text) returns jsonb language sql as $$
+  select jsonb_build_object('pct', pct, 'value', pct / 100.0, 'atFloor', 1, 'of', 13, 'na', 1, 'firstBreak', 'serp', 'read_at', ra) $$;
+-- a run of the workspace held by the worker, the one before it ended
+create function test.t60_run(w uuid, wk text, t text) returns uuid language plpgsql as $$
+declare r uuid;
+begin
+  update audit_runs x set state = 'failed', error = 'T60 cleanup', waiting_for = null, finished_at = now() where x.workspace_id = w and x.state::text in ('queued', 'running', 'waiting_person', 'waiting_claude');
+  r := service.run_import(w, '{}'::jsonb, t::timestamptz, wk);
+  return r;
+end $$;
+create function test.t60_short(w uuid, f text) returns text language plpgsql as $$ declare s text; begin select c.short into s from public.client_family c where c.workspace_id = w and c.family = f; return s; end $$;
+create function test.t60_run_of(w uuid, f text) returns uuid language plpgsql as $$ declare s uuid; begin select c.run_id into s from public.client_family c where c.workspace_id = w and c.family = f; return s; end $$;
+create function test.t60_staff() returns jsonb language sql as $$ select test.cl('00000000-0000-0000-0000-00000000005f', 'aal2') $$;
+create function test.t60_err(stmt text) returns text language plpgsql as $$
+declare m text; d text; h text;
+begin
+  execute stmt;
+  return null;
+exception when others then
+  get stacked diagnostics d = pg_exception_detail, h = pg_exception_hint;
+  return coalesce(sqlerrm, '') || ' | ' || coalesce(d, '') || ' | ' || coalesce(h, '');
+end $$;
+-- (e) newest read wins PER FAMILY
+create function test.t60e() returns void language plpgsql as $$
+declare w uuid := '60606060-0000-0000-0000-0000000000a1'; c uuid := '60606060-0000-0000-0000-0000000000a2'; r1 uuid; r2 uuid; r3 uuid; r4 uuid;
+begin
+  r1 := test.t60_run(w, 't60-e', '2026-12-06 01:00:00+00');
+  perform service.run_families(r1, 't60-e', jsonb_build_array(test.t60_row('demand', 'OK', '2026-12-01', 'r1'), test.t60_row('serp', 'GAP', null, 'n1'), test.t60_row('bing', 'GAP', null, 'b1')), test.t60_client(50, '2026-12-01'));
+  assert (select count(*) = 3 from public.client_family where workspace_id = w), 'T60e three rows written';
+  assert test.t60_short(w, 'demand') = 'short-r1' and test.t60_run_of(w, 'demand') = r1, 'T60e the first read is stored with its run';
+  r2 := test.t60_run(w, 't60-e', '2026-12-06 02:00:00+00');
+  perform service.run_families(r2, 't60-e', jsonb_build_array(test.t60_row('demand', 'OK', '2026-11-30', 'r2'), test.t60_row('trends', 'OK', '2026-12-03', 't2'), test.t60_row('serp', 'OK', '2026-12-01', 'd1'), test.t60_row('bing', 'GAP', null, 'b2')), test.t60_client(10, '2026-11-30'));
+  assert test.t60_short(w, 'demand') = 'short-r1' and test.t60_run_of(w, 'demand') = r1, 'T60e an older read_on never overwrites';
+  assert test.t60_short(w, 'trends') = 'short-t2', 'T60e a new family of a later run is written (per family)';
+  assert test.t60_short(w, 'serp') = 'short-d1', 'T60e a dated row wins over a null one';
+  assert test.t60_short(w, 'bing') = 'short-b2', 'T60e null against null: the later run wins';
+  assert (select c.pct = 50 and c.read_on = '2026-12-01' and c.run_id = r1 from public.client_score c where c.workspace_id = w), 'T60e an older score read never overwrites the client score';
+  r3 := test.t60_run(w, 't60-e', '2026-12-06 03:00:00+00');
+  perform service.run_families(r3, 't60-e', jsonb_build_array(test.t60_row('demand', 'OK', '2026-12-01', 'r3'), test.t60_row('serp', 'GAP', null, 'n3')), test.t60_client(60, '2026-12-01'));
+  assert test.t60_short(w, 'demand') = 'short-r3' and test.t60_run_of(w, 'demand') = r3, 'T60e an equal read_on from a later run overwrites';
+  assert test.t60_short(w, 'serp') = 'short-d1', 'T60e a null never overwrites a dated row';
+  assert (select c.pct = 60 and c.run_id = r3 from public.client_score c where c.workspace_id = w), 'T60e an equal score read_on from a later run overwrites';
+  perform service.run_families(r3, 't60-e', jsonb_build_array(test.t60_row('demand', 'OK', '2026-12-01', 'r3b')), test.t60_client(70, '2026-12-01'));
+  assert test.t60_short(w, 'demand') = 'short-r3', 'T60e the same run sent again is a no-op';
+  assert (select c.pct = 60 from public.client_score c where c.workspace_id = w), 'T60e the same run sent again leaves the client score';
+  r4 := test.t60_run(w, 't60-e', '2026-12-06 04:00:00+00');
+  perform service.run_families(r4, 't60-e', jsonb_build_array(test.t60_row('demand', 'OK', '2026-12-02', 'r4')), test.t60_client(5, null));
+  assert test.t60_short(w, 'demand') = 'short-r4' and test.t60_run_of(w, 'demand') = r4, 'T60e a newer read_on overwrites';
+  assert (select c.pct = 60 and c.read_on = '2026-12-01' from public.client_score c where c.workspace_id = w), 'T60e a null score read never overwrites a dated one';
+  -- the client score on its own: null, null (later wins), dated (wins), null (no)
+  r1 := test.t60_run(c, 't60-e2', '2026-12-06 05:00:00+00');
+  perform service.run_families(r1, 't60-e2', '[]'::jsonb, test.t60_client(11, null));
+  r2 := test.t60_run(c, 't60-e2', '2026-12-06 06:00:00+00');
+  perform service.run_families(r2, 't60-e2', '[]'::jsonb, test.t60_client(22, null));
+  assert (select pct = 22 from public.client_score where workspace_id = c), 'T60e score null against null: the later run wins';
+  r3 := test.t60_run(c, 't60-e2', '2026-12-06 07:00:00+00');
+  perform service.run_families(r3, 't60-e2', '[]'::jsonb, test.t60_client(33, '2026-12-01'));
+  r4 := test.t60_run(c, 't60-e2', '2026-12-06 08:00:00+00');
+  perform service.run_families(r4, 't60-e2', '[]'::jsonb, test.t60_client(44, null));
+  assert (select pct = 33 and read_on = '2026-12-01' from public.client_score where workspace_id = c), 'T60e score: a dated read wins over null and a later null does not overwrite it';
+  perform service.run_end(r4, 't60-e2', 'done', null);
+end $$;
+-- (a) outsiders: no table access, no function call
+create function test.t60a() returns void language plpgsql as $$
+declare t text; f text; who text;
+begin
+  assert (select count(*) = 2 and bool_and(c.relrowsecurity) from pg_class c where c.oid in ('public.client_family'::regclass, 'public.client_score'::regclass)), 'T60a row level security is on in both tables';
+  foreach t in array array['public.client_family', 'public.client_score'] loop
+    assert not has_table_privilege('anon', t, 'select, insert, update, delete') and not has_table_privilege('authenticated', t, 'insert, update, delete') and not has_table_privilege('service_role', t, 'select, insert, update, delete'), 'T60a no role writes ' || t || ', only a login may select (and the policy shows it no row)';
+    assert not exists (select 1 from pg_policy p where p.polrelid = t::regclass and (p.polcmd <> 'r' or pg_get_expr(p.polqual, p.polrelid) is distinct from 'false')), 'T60a ' || t || ' has no policy that lets a row through';
+  end loop;
+  foreach f in array array['service.run_families(uuid,text,jsonb,jsonb)', 'service.client_data(jsonb,uuid)'] loop
+    assert not has_function_privilege('anon', f, 'execute') and not has_function_privilege('authenticated', f, 'execute') and has_function_privilege('service_role', f, 'execute'), 'T60a ' || f || ' is for the function roles only';
+  end loop;
+  set local role authenticated;
+  foreach who in array array['00000000-0000-0000-0000-00000000000a|aal2', '00000000-0000-0000-0000-00000000000e|aal1', '00000000-0000-0000-0000-00000000005f|aal2'] loop
+    perform test.act_as(split_part(who, '|', 1), split_part(who, '|', 2));
+    assert (select count(*) from public.client_family) = 0 and (select count(*) from public.client_score) = 0, 'T60a a login reads no row of either table (the policy lets none through)';
+  end loop;
+  reset role;
+  perform test.expect_error(format($q$select service.client_data(test.cl('00000000-0000-0000-0000-00000000000a', 'aal2'), %L)$q$, '60606060-0000-0000-0000-0000000000a1'), 'S-NOT-FOUND');
+  perform test.expect_error(format($q$select service.client_data(test.cl('00000000-0000-0000-0000-00000000000e', 'aal1'), %L)$q$, '60606060-0000-0000-0000-0000000000a1'), 'S-NOT-FOUND');
+end $$;
+-- (b) staff: MFA and an open window
+create function test.t60b() returns void language plpgsql as $$
+declare w uuid := '60606060-0000-0000-0000-0000000000a1'; b jsonb;
+begin
+  perform test.expect_error(format($q$select service.client_data(test.cl('00000000-0000-0000-0000-00000000056b', 'aal2'), %L)$q$, w), 'S-NOT-FOUND');   -- staff, no open window
+  perform test.expect_error(format($q$select service.client_data(test.cl('00000000-0000-0000-0000-00000000005f', 'aal1'), %L)$q$, w), 'S-NOT-FOUND');   -- a window, no MFA
+  b := service.client_data(test.t60_staff(), w);
+  assert jsonb_typeof(b -> 'rows') = 'array' and jsonb_array_length(b -> 'rows') = 4 and (b -> 'client' ->> 'pct')::int = 60, 'T60b staff in a window read the rows and the score';
+  assert (select bool_and(r ? 'read_on' and r ? 'run_id' and r ? 'written_at' and r ? 'short' and r ? 'detail' and r ? 'example') from jsonb_array_elements(b -> 'rows') r) and (b -> 'client' ? 'read_on') and (b -> 'client' ? 'run_id'), 'T60b each row carries read_on, run_id and written_at, the score its read_on and run_id';
+  assert (select r ->> 'family' = 'demand' and r ->> 'short' = 'short-r4' and r -> 'fixedBy' = '["collect-r4"]'::jsonb and r ->> 'read_on' = '2026-12-02' from jsonb_array_elements(b -> 'rows') r where r ->> 'family' = 'demand'), 'T60b the demand row reads as written';
+  b := service.client_data(test.t60_staff(), '60606060-0000-0000-0000-0000000000ff');
+  assert b -> 'rows' = '[]'::jsonb and b -> 'client' = 'null'::jsonb, 'T60b a workspace with nothing returns no rows and no score';
+end $$;
+-- (c) the worker holds the run
+create function test.t60c() returns void language plpgsql as $$
+declare w uuid := '60606060-0000-0000-0000-0000000000a1'; r uuid; n bigint;
+begin
+  r := test.t60_run(w, 't60-c', '2026-12-06 09:00:00+00');
+  n := (select count(*) from public.client_family where workspace_id = w and short = 'short-c');
+  perform test.expect_error(format($q$select service.run_families(%L, 'another-worker', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'c'))), 'S-RUN-STATE');
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-c', %L::jsonb, null)$q$, '60606060-0000-0000-0000-0000000000ee', jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'c'))), 'S-RUN-STATE');
+  perform test.expect_error(format($q$select service.run_families(null, 't60-c', %L::jsonb, null)$q$, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'c'))), 'I-ANSWER families');
+  assert not exists (select 1 from public.client_family where workspace_id = w and family = 'maps'), 'T60c a refused call wrote nothing';
+  perform service.run_end(r, 't60-c', 'done', null);
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-c', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'c'))), 'S-RUN-STATE');   -- the run has ended
+end $$;
+-- (d) keys that are not listed; (f) ids, words and lengths; (g) no value in a message
+create function test.t60d() returns void language plpgsql as $$
+declare w uuid := '60606060-0000-0000-0000-0000000000a1'; r uuid; k text;
+begin
+  r := test.t60_run(w, 't60-d', '2026-12-06 10:00:00+00');
+  foreach k in array array['perService', 'zzz', 'run_id', 'workspace_id', 'written_at'] loop
+    perform test.expect_error(format($q$select service.run_families(%L, 't60-d', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'd') || jsonb_build_object(k, 1))), 'I-ANSWER families');
+  end loop;
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-d', '[]'::jsonb, %L::jsonb)$q$, r, test.t60_client(50, '2026-12-05') || '{"zzz":1}'::jsonb), 'I-ANSWER families');
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-d', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'd'), test.t60_row('ads', 'OK', '2026-12-05', 'd') || '{"perService":[1]}'::jsonb)), 'I-ANSWER families');
+  assert not exists (select 1 from public.client_family where workspace_id = w and short in ('short-d')), 'T60d a refused call wrote none of its rows, not even the good one';
+  perform service.run_end(r, 't60-d', 'done', null);
+end $$;
+create function test.t60f() returns void language plpgsql as $$
+declare w uuid := '60606060-0000-0000-0000-0000000000a1'; r uuid; k text; fams text[] := array['demand','trends','serp','bing','maps','competitors','reviews','ai','ads','index','social','speed','authority','site-phrases']; many jsonb := '[]'::jsonb; i int; bad jsonb;
+begin
+  r := test.t60_run(w, 't60-f', '2026-12-06 11:00:00+00');
+  -- a 15th family id, a 15th row, a number outside 1 to 14
+  for i in 1..15 loop many := many || jsonb_build_array(test.t60_row(fams[least(i, 14)], 'OK', '2026-12-05', 'f')); end loop;
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, many), 'I-ANSWER families');
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'f') || '{"family":"social-media"}'::jsonb)), 'I-ANSWER families');
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'f') || '{"n":15}'::jsonb)), 'I-ANSWER families');
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'f') || '{"n":0}'::jsonb)), 'I-ANSWER families');
+  -- an unknown state word, a state in lower case
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'MAYBE', '2026-12-05', 'f'))), 'I-ANSWER families');
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'ok', '2026-12-05', 'f'))), 'I-ANSWER families');
+  -- a text over its cap is refused, a text at its cap is kept
+  foreach k in array array['example', 'note', 'source', 'needs', 'missing', 'short', 'detail'] loop
+    perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'f') || jsonb_build_object(k, repeat('x', case when k = 'example' then 201 when k in ('short', 'detail') then 1001 else 301 end)))), 'I-ANSWER families');
+  end loop;
+  perform service.run_families(r, 't60-f', jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'f') || jsonb_build_object('example', repeat('x', 200), 'note', repeat('x', 300), 'source', repeat('x', 300), 'needs', repeat('x', 300), 'missing', repeat('x', 300), 'short', repeat('x', 1000), 'detail', repeat('x', 1000))), null);
+  assert (select length(example) = 200 and length(short) = 1000 and length(detail) = 1000 from public.client_family where workspace_id = w and family = 'maps'), 'T60f texts at their caps are kept whole';
+  -- the other fields
+  foreach bad in array array['{"score":1.5}'::jsonb, '{"score":-0.1}', '{"score":"high"}', '{"reading":"local"}', '{"read_on":"2026-13-45"}', '{"read_on":"yesterday"}', '{"have":-1}', '{"have":1.5}', '{"fixedBy":"x"}', '{"fixedBy":[1]}'] loop
+    perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('ads', 'OK', '2026-12-05', 'f') || bad)), 'I-ANSWER families');
+  end loop;
+  foreach bad in array array['{"pct":101}'::jsonb, '{"pct":-1}', '{"value":1.2}', '{"firstBreak":"zz"}', '{"read_at":"soon"}', '{"atFloor":"a"}'] loop
+    perform test.expect_error(format($q$select service.run_families(%L, 't60-f', '[]'::jsonb, %L::jsonb)$q$, r, test.t60_client(50, '2026-12-05') || bad), 'I-ANSWER families');
+  end loop;
+  assert not exists (select 1 from public.client_family where workspace_id = w and family = 'ads'), 'T60f a refused call wrote nothing';
+  perform service.run_end(r, 't60-f', 'done', null);
+end $$;
+create function test.t60g() returns void language plpgsql as $$
+declare w uuid := '60606060-0000-0000-0000-0000000000a1'; r uuid; m text := 'MARK-7Q-ROWVALUE'; bad jsonb; e text;
+begin
+  r := test.t60_run(w, 't60-g', '2026-12-06 12:00:00+00');
+  foreach bad in array array[jsonb_build_object('state', m), jsonb_build_object('family', m), jsonb_build_object(m, 1), jsonb_build_object('score', m), jsonb_build_object('have', m), jsonb_build_object('n', m), jsonb_build_object('reading', m), jsonb_build_object('read_on', m), jsonb_build_object('fixedBy', jsonb_build_array(m, 1)),
+      jsonb_build_object('example', m || repeat('x', 300)), jsonb_build_object('detail', m || repeat('x', 1100)), jsonb_build_object('missing', jsonb_build_object(m, m))] loop
+    e := test.t60_err(format($q$select service.run_families(%L, 't60-g', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'g') || bad)));
+    assert e is not null, 'T60g the bad row ' || left(bad::text, 40) || ' was accepted';
+    assert position(m in e) = 0, 'T60g an error carried a row value: ' || bad::text;
+  end loop;
+  foreach bad in array array[jsonb_build_object('pct', m), jsonb_build_object('firstBreak', m), jsonb_build_object('read_at', m), jsonb_build_object(m, 1)] loop
+    e := test.t60_err(format($q$select service.run_families(%L, 't60-g', '[]'::jsonb, %L::jsonb)$q$, r, test.t60_client(50, '2026-12-05') || bad));
+    assert e is not null and position(m in e) = 0, 'T60g a client error carried a value or was accepted: ' || bad::text;
+  end loop;
+  -- a stored row value never comes back in a refusal of client_data
+  perform service.run_families(r, 't60-g', jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', m)), null);
+  e := test.t60_err(format($q$select service.client_data(test.cl('00000000-0000-0000-0000-00000000000a', 'aal2'), %L)$q$, w));
+  assert e is not null and position(m in e) = 0, 'T60g a refusal of client_data carried a stored value';
+  e := test.t60_err(format($q$select service.client_data(test.cl('00000000-0000-0000-0000-00000000056b', 'aal2'), %L)$q$, w));
+  assert e is not null and position(m in e) = 0, 'T60g a refusal of client_data (no window) carried a stored value';
+  perform service.run_end(r, 't60-g', 'done', null);
+end $$;
+-- (h) a removed run leaves the rows (run_id null); a removed workspace leaves none
+create function test.t60h() returns void language plpgsql as $$
+declare w uuid := '60606060-0000-0000-0000-0000000000a1'; c uuid := '60606060-0000-0000-0000-0000000000a2'; runs uuid[]; cnt bigint;
+begin
+  runs := array(select f.run_id from public.client_family f where f.workspace_id = w and f.run_id is not null union select s.run_id from public.client_score s where s.workspace_id = w and s.run_id is not null);
+  cnt := (select count(*) from public.client_family where workspace_id = w);
+  assert coalesce(array_length(runs, 1), 0) > 0 and cnt > 0, 'T60h setup: rows that name a run';
+  delete from audit_runs where id = any (runs);
+  assert (select count(*) = cnt from public.client_family where workspace_id = w), 'T60h a removed run leaves every row of the client';
+  assert not exists (select 1 from public.client_family f where f.run_id = any (runs)) and exists (select 1 from public.client_family f where f.workspace_id = w and f.run_id is null), 'T60h the rows of a removed run have run_id null';
+  assert (select c2.run_id is null and c2.pct = 60 from public.client_score c2 where c2.workspace_id = w), 'T60h a removed run leaves the score with run_id null';
+  assert jsonb_array_length(service.client_data(test.t60_staff(), w) -> 'rows') = cnt and (service.client_data(test.t60_staff(), w) -> 'client' -> 'run_id') = 'null'::jsonb, 'T60h client_data answers with run_id null, no error';
+  assert (select count(*) > 0 from public.client_score where workspace_id = c), 'T60h setup: the second workspace holds data';
+  delete from workspaces where id = c;
+  assert (select count(*) = 0 from public.client_family where workspace_id = c) and (select count(*) = 0 from public.client_score where workspace_id = c), 'T60h a removed workspace leaves 0 rows in both tables';
+end $$;
+select test.t60e();
+select test.t60a();
+select test.t60b();
+select test.t60c();
+select test.t60d();
+select test.t60f();
+select test.t60g();
+select test.t60h();
+drop function test.t60a(); drop function test.t60b(); drop function test.t60c(); drop function test.t60d(); drop function test.t60e(); drop function test.t60f(); drop function test.t60g(); drop function test.t60h();
+drop function test.t60_row(text, text, text, text); drop function test.t60_client(int, text); drop function test.t60_run(uuid, text, text); drop function test.t60_short(uuid, text); drop function test.t60_run_of(uuid, text); drop function test.t60_staff(); drop function test.t60_err(text);
 
 select 'ALL TENANCY TESTS PASSED' as result;
 rollback;
