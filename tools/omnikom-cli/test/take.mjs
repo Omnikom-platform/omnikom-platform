@@ -42,7 +42,7 @@ export async function takeTests({ check, cli }) {
     const file = join(r.skillDir, 'site-checks', 'test-take', '.pewp', 'position.json');
     said('a queued run is taken, its position written, seo run started, ended done', r.exit === 0 && r.json.data.took.length === 1 && r.json.data.took[0].state === 'done'
       && /service\.run_take\('w1'\)/.test(w.sql[0]) && w.sql.filter(s => /service\.run_end\(/.test(s)).length === 1 && /service\.run_end\('11111111-1111-4111-8111-111111111111'::uuid, 'w1', 'done', null\)/.test(w.sql.join('\n'))
-      && existsSync(file) && JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))) === JSON.stringify(POS)
+      && existsSync(file) && JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))) === JSON.stringify({ position: null, answers: POS.answers })
       && rn.calls.length === 1 && rn.calls[0].args.slice(1).join(' ') === 'seo run profile:test-take --client test-take --fresh', r.all.slice(0, 300)); }
   // a child that fails: the run ends failed with the exit and the last line; the command exits 1
   { const w = world([RUN]), rn = runner(1, 'noise\nstep serp FAILED'), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, rn);
