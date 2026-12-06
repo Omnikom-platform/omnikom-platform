@@ -512,6 +512,8 @@ try {
   check("ai: a refused --gemini run writes no ai-citations.json and no ai-gemini-runs.json", !fs.existsSync(path.join(loc.pewp, "research", "ai-citations.json")) && !fs.existsSync(path.join(loc.pewp, "research", "ai-gemini-runs.json")));
   check("ai: a refused --gemini run makes no request to the Gemini API base", refCount.n === 0, String(refCount.n));
   gemRef.close();
+  const rgR = await T("research.mjs", ["--gemini"]);
+  check("research: --gemini is refused (exit 2) with research-ai's words and the five commands", rgR.status === 2 && /Gemini API path is removed/.test(rgR.stderr) && ["ai-prompt", "ai-lock", "ai-ask", "ai-count", "ai-import"].every((c) => rgR.stderr.includes(c)), rgR.stdout + rgR.stderr);
   const aiMod2 = await import(pathToFileURL(path.join(dir, "research-ai.mjs")).href);
   check("ai: the module no longer exports geminiRuns or GEMINI_GAP_MS", aiMod2.geminiRuns === undefined && aiMod2.GEMINI_GAP_MS === undefined);
   const a4b = await node("research-ai.mjs", ["https://other.test/", "--cwd", tmp, "--question", "q"]);
@@ -525,6 +527,7 @@ try {
   w(path.join(aiDir, "AI-A01.gemini.md"), `# AI-A01.gemini — "best realtor in Elk Grove, CA" — Google Gemini — 2026-10-17 (night) — owner's Edge\nLocation the assistant assumed or stated: Elk Grove, California\n\n## Answer (verbatim, full)\nSuneet Agarwal is highly recommended.\n\n## Sources cited (domains)\nfastexpert.com (cited inline). zillow.com\n`);
   const a5 = await T("research-ai.mjs", []);
   const d5 = rd("ai-citations"), cg = d5?.rows.find((r) => r.engine === "chatgpt");
+  check("ai: research-ai's output has no gemini field", !!d5 && Array.isArray(d5.rows) && !("gemini" in d5), JSON.stringify(Object.keys(d5 || {})));
   check("ai: owner-captured ChatGPT answers (3 runs) give a share of runs citing us (2 of 3), with who is cited instead", a5.status === 0 && cg.runs === 3 && Math.abs(cg.citedShare.value - 2 / 3) < 0.001 && cg.citedSources.includes("yelp.com") && cg.capturedBy.includes("owner") && isFact(cg.citedShare), a5.stdout + a5.stderr + JSON.stringify(cg));
   check("ai: a capture without a date is rejected; the project's AI-<ID>.<engine>.md format is read", d5.owner.rejected.some((x) => /perplexity-nodate/.test(x.file) && /date/.test(x.reason)) && d5.rows.some((r) => r.engine === "gemini" && r.question === "best realtor in Elk Grove, CA" && r.citedSources.includes("fastexpert.com")), JSON.stringify(d5.owner.rejected));
   const cp = d5?.rows.find((r) => r.engine === "copilot");
@@ -542,6 +545,7 @@ try {
   const common = ["--query", "realtor in tracy ca", "--query", "real estate agent tracy ca", "--query", "realtor in manteca ca", "--query", "we buy houses tracy ca", "--query", "what is a cash offer on a house", "--query", "realtors tracy ca", "--kwp-file", csvFile, "--competitor", cs.url, "--max-competitors", "3", "--device", "mobile", "--existing-dir", exDir];
   const dry = await T("research.mjs", [...common, "--dry"], { ...e2eEnv, GSC_API_BASE: gs2.url });
   check("research: --dry prints the plan (stages, 0 workers, calls, $0) and fetches nothing", dry.status === 0 && /PLAN research/.test(dry.stdout) && /workers: 0/.test(dry.stdout) && /\$0/.test(dry.stdout) && /seeds: \d+ in research\/seeds.json, NOT approved/.test(dry.stdout) && !fs.existsSync(path.join(loc.pewp, "targets.json")) && gs2.reqs.length === 0 && cs.reqs.length === 0, dry.stdout + dry.stderr);
+  check("research: the plan has no Gemini grounded runs line", dry.status === 0 && /external calls, upper bound:/.test(dry.stdout) && !/gemini/i.test(dry.stdout), dry.stdout + dry.stderr);
   const big = await T("research.mjs", [...common, "--confirm-above", "1"], { ...e2eEnv, GSC_API_BASE: gs2.url });
   check("research: a plan above the call limit needs the owner's OK (exit 3), nothing fetched", big.status === 3 && /BLOCKED: .*approves/.test(big.stdout) && gs2.reqs.length === 0, big.stdout + big.stderr);
   // SKILL-RESEARCHCOST-1: the owner's approval of the plan's cost is a record (approved/research-cost.json), not a flag on the command.
@@ -589,6 +593,9 @@ try {
   fs.copyFileSync(path.join(loc.pewp, "research", "seeds.json"), path.join(loc.pewp, "approved", "seeds.json")); // the owner approved exactly this list (approve.mjs seeds copies the file)
   const rs = await T("research.mjs", common, { ...e2eEnv, GSC_API_BASE: gs2.url });
   const tg = J(path.join(loc.pewp, "targets.json"));
+  const rsReport = fs.existsSync(path.join(loc.pewp, "research", "report.md")) ? fs.readFileSync(path.join(loc.pewp, "research", "report.md"), "utf8") : "";
+  const aiStepLines = rsReport.split("\n").filter((l) => l.startsWith("| AI citations |"));
+  check("research: the AI step line names no gemini status", aiStepLines.length === 1 && /rows/.test(aiStepLines[0]) && !/gemini/i.test(aiStepLines[0]), aiStepLines.join("\n") || rs.stdout);
   check("research: runs end to end on fixtures and writes targets.json (exit 0)", rs.status === 0 && tg && tg.version === 1 && tg.business === HOST && tg.market.country === "US" && tg.clusters.length >= 4 && /targets-validate.mjs exit 0/.test(rs.stdout), rs.stdout + rs.stderr);
   const collectStrings = (o, keys, out = []) => { if (Array.isArray(o)) o.forEach((x) => collectStrings(x, keys, out)); else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) { if (keys.includes(k)) [].concat(v).forEach((x) => typeof x === "string" && out.push(x)); collectStrings(v, keys, out); } return out; };
   const QKEYS = ["query", "primaryQuery", "queries", "head", "question", "questions", "requiredEntities", "location"];

@@ -398,7 +398,7 @@ function computeQ5() {
   if (portals.size && totalCites && portalCites / totalCites >= 0.3) why.push(`${Math.round((portalCites / totalCites) * 100)}% of the sources the engines cite are big portals and directories (${[...portals].slice(0, 4).join(", ")}); a local site is cited when it is the clearest local source`);
   if (!ourCited) why.push("no answer cites this site: it has too few other sites linking to or mentioning it for the engines to treat it as a source" + (q4.status !== "answered" ? "" : inGraphQ4 ? ` (${q4.facts.referringDomains.value} referring domain${s(q4.facts.referringDomains.value)} in Common Crawl)` : ` (the site is ${NOT_IN_GRAPH}, in Common Crawl)`));
   if (lowRuns) why.push(`${lowRuns} of ${rows.length} rows were asked fewer than 3 times, so read the shares as hints, not rates`);
-  const blockedParts = [citationsM?.blocked && `${citationsM.blocked.source}: ${citationsM.blocked.reason} (unblock: ${citationsM.blocked.unblock})`, aiR?.gemini?.status === "blocked" && `gemini: ${aiR.gemini.blocked || "blocked"}`, ...(aiR?.owner?.blocked || []).map((b) => `${b.engine}: not read (${b.reason})`)].filter(Boolean);
+  const blockedParts = [citationsM?.blocked && `${citationsM.blocked.source}: ${citationsM.blocked.reason} (unblock: ${citationsM.blocked.unblock})`, ...(aiR?.owner?.blocked || []).map((b) => `${b.engine}: not read (${b.reason})`)].filter(Boolean);
   return {
     status: "answered",
     facts: {
@@ -415,7 +415,7 @@ function computeQ5() {
 }
 const q5c = computeQ5();
 const q5 = q5c || blocked("Needs the AI citation check (research step 7 or `measure`): ask AI engines the target questions several times and record who they cite.", [
-  { id: "gemini", what: "Gemini with Google Search grounding (free tier)" }, { id: "browser-capture", what: "ChatGPT answers, owner-supervised" }]);
+  { id: "browser-capture", what: "ChatGPT answers from the captures the owner takes, by the five commands: ai-prompt, ai-lock, ai-ask, ai-count, ai-import" }]);
 
 // ---------- Q6 fix order ----------
 const fixes = (causes || []).slice().sort((x, y) => (sev[x.severity] ?? 9) - (sev[y.severity] ?? 9) || (y.pages || 0) - (x.pages || 0)).slice(0, 15)

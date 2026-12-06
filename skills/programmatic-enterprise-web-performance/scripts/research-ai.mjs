@@ -13,7 +13,7 @@ import path from "node:path";
 import { Blocked, Usage, J, stripBom, context, needBusiness, runCli, readStep, writeStep, writeBlocked, factor, domainOf, normQuery } from "./research-lib.mjs";
 
 // --gemini is refused: the Gemini API path is removed; Gemini is asked in the browser by the two-prompt commands.
-const GEMINI_REFUSED = "--gemini is refused: the Gemini API path is removed; Gemini is asked in the browser by ai-prompt, ai-lock, ai-ask, ai-count, ai-import";
+export const GEMINI_REFUSED = "--gemini is refused: the Gemini API path is removed; Gemini is asked in the browser by ai-prompt, ai-lock, ai-ask, ai-count, ai-import";
 const LOC = "unspecified (API call: Google Search grounding uses the server's location; the city is only in the question text)";
 const hit = (domains, own) => domains.some((d) => d === own || d.endsWith("." + own));
 
@@ -83,7 +83,7 @@ export function fromSerp(ctx) {
 
 export async function run(ctx, { gemini = false, dir = null } = {}) {
   const b = needBusiness(ctx);
-  const out = { rows: [], gemini: { status: "not-run" }, owner: { files: 0, rejected: [], blocked: [] }, serpOverviews: 0 };
+  const out = { rows: [], owner: { files: 0, rejected: [], blocked: [] }, serpOverviews: 0 };
   if (gemini) throw new Usage(GEMINI_REFUSED);
   const owner = importOwner(ctx, dir || path.join(ctx.pewp, "captures", "ai"));
   out.rows.push(...owner.rows); out.owner = { files: owner.files, rejected: owner.rejected, blocked: owner.blocked };
@@ -97,5 +97,5 @@ export async function run(ctx, { gemini = false, dir = null } = {}) {
 await runCli(import.meta.url, "node research-ai.mjs <target> [--dir DIR] [--cwd DIR]", ["gemini"], async (a) => {
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
   const r = await run(ctx, { gemini: a.has("gemini"), dir: a.get("dir") });
-  return `OK ai-citations: ${r.rows.length} rows (gemini: ${r.gemini.status}${r.gemini.stoppedBy ? ", stopped by " + r.gemini.stoppedBy : ""}; owner captures: ${r.owner.files} files, ${r.owner.rejected.length} rejected; AI Overviews in SERP captures: ${r.serpOverviews}) -> ${path.join(ctx.rdir, "ai-citations.json")}`;
+  return `OK ai-citations: ${r.rows.length} rows (owner captures: ${r.owner.files} files, ${r.owner.rejected.length} rejected; AI Overviews in SERP captures: ${r.serpOverviews}) -> ${path.join(ctx.rdir, "ai-citations.json")}`;
 });
