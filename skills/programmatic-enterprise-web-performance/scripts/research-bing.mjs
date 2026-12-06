@@ -10,6 +10,7 @@
 // Relevance filter (G4): a RELATED keyword is kept only when it shares a meaningful term (stemmed, 3+ letters, not a stop or generic word, not a place name)
 // with its seed or with the business vocabulary (business.json `vocabulary`, the `offer` words and the terms of the whole seed list), AND it is not the
 // navigational name of another site (a word that is a site name in rules/directory-domains.json, a web address, or a `site:` operator) unless --keep-brands.
+// A shared term counts only when it is not a market word (a term of business.json `audience`, place terms left out), and only for a business that sells to trade (sellsTo); public = today's rule.
 // Everything dropped is listed with its reason in `droppedOffTopic` (Bing returned "how to clear cache" and "zillow homes for sale" for real-estate seeds).
 // Own-site statistics (--site-stats) need the site verified in OUR Bing Webmaster Tools account (import from Search Console or DNS; nobody adds us): until it is, Bing refuses GetQueryStats with
 // {"Message":"ERROR!!! NotAuthorized"} (HTTP status UNPROVEN: 400, 401, 403 and a 200 with that body are all read as the refusal). That is a BLOCKED part,
@@ -24,7 +25,7 @@ import path from "node:path";
 import { Blocked, listFile, context, needBusiness, runCli, writeStep, writeBlocked, readStep, cachedFetch, factor, pace, normQuery, tokens, stem, knownPlaces } from "./research-lib.mjs";
 import { loadRule } from "./lib-rules.mjs";
 import { topicFilter, topicOff } from "./research-topic.mjs";
-import { topicSetting } from "./lib-industry.mjs";
+import { topicSetting, sellsToSetting } from "./lib-industry.mjs";
 
 // words that make a search no more about the business even when they are shared ("cars for sale" shares "sale" with "historic homes for sale")
 const GENERIC = new Set(["sale", "sell", "buy", "find", "best", "top", "near", "nearby", "cheap", "price", "cost", "online", "free", "new", "used", "get"].map(stem));
@@ -43,7 +44,7 @@ function brandIndex() {
   return { words, phrases };
 }
 // Why a related keyword is off topic, or null when it stays. `allowed` = stemmed terms the owner/seeds use (a brand word in it is not a brand here).
-export function offTopicReason(query, seed, { vocabTerms, seedListTerms, placeTerms, ownDomain, keepBrands = false, brands = brandIndex() }) {
+export function offTopicReason(query, seed, { vocabTerms, seedListTerms, placeTerms, marketTerms = new Set(), ownDomain, keepBrands = false, brands = brandIndex() }) {
   const q = normQuery(query), own = String(ownDomain || "").toLowerCase();
   if (!keepBrands) {
     const op = q.match(new RegExp(`\\bsite:?\\s*(?:https?://)?((?:[a-z0-9-]+\\.)+[a-z]{2,})`));
@@ -55,10 +56,13 @@ export function offTopicReason(query, seed, { vocabTerms, seedListTerms, placeTe
     for (const [p, host] of brands.phrases) if ((` ${q} `).includes(` ${p} `) && !p.split(" ").every((x) => allowed.has(stem(x)))) return { drop: `navigational: "${p}" is the name of another site (${host})` };
   }
   const qt = termsOf(q), seedT = new Set(termsOf(seed)), pool = new Set([...vocabTerms, ...seedListTerms]);
-  const inSeed = qt.find((t) => seedT.has(t) && !placeTerms.has(t));
+  const svc = (t) => !placeTerms.has(t) && !marketTerms.has(t);
+  const inSeed = qt.find((t) => seedT.has(t) && svc(t));
   if (inSeed) return { keep: `shares "${inSeed}" with the seed` };
-  const inVocab = qt.find((t) => pool.has(t) && !placeTerms.has(t));
+  const inVocab = qt.find((t) => pool.has(t) && svc(t));
   if (inVocab) return { keep: `shares "${inVocab}" with the business vocabulary or the seed list` };
+  const audienceOnly = [...new Set(qt.filter((t) => (seedT.has(t) || pool.has(t)) && !placeTerms.has(t) && marketTerms.has(t)))];
+  if (audienceOnly.length) return { drop: `off topic: shares only audience words (${audienceOnly.join(", ")}) with the seed, nothing about the service` };
   const placeOnly = tokens(q).filter((t) => t.length >= 3 && placeTerms.has(t) && (seedT.has(t) || pool.has(t)));
   return { drop: placeOnly.length ? `off topic: only a place name in common (${placeOnly.join(", ")}), nothing about the business` : "off topic: no meaningful term in common with the seed, the business vocabulary or the seed list" };
 }
@@ -78,6 +82,9 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
   const vocabTerms = new Set(termsOf([...(Array.isArray(b.vocabulary) ? b.vocabulary : []), b.offer || ""].join(" ")));
   const seedListTerms = new Set(seeds.flatMap(termsOf));
   const placeTerms = new Set(knownPlaces(b).flatMap((p) => tokens(p.city)));
+  const sells = sellsToSetting(b); // only a trade business drops a row that shares nothing but an audience word
+  const marketTerms = sells.value === "trade" ? new Set(termsOf(b.audience || "").filter((t) => !placeTerms.has(t))) : new Set();
+  const relevanceRule = sells.value === "trade" ? `sellsTo trade (${sells.from}): audience words alone do not count` : `sellsTo public (${sells.from === "business.json" ? "business.json" : "the default"}): audience words count as service words`;
   const brands = brandIndex(), droppedOffTopic = [];
   const key = (process.env.BING_WEBMASTER_KEY || "").trim();
   if (!key) { blockedRecord(ctx, UNBLOCK); throw new Blocked(UNBLOCK); }
@@ -121,7 +128,7 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
         for (const x of dRows(rr)) (byQuery.get(normQuery(x.Query)) || byQuery.set(normQuery(x.Query), []).get(normQuery(x.Query))).push(x);
         for (const [query, rows] of byQuery) {
           if (!query || keywords.some((k) => k.query === query) || droppedOffTopic.some((d) => d.query === query)) continue;
-          const v = offTopicReason(query, q, { vocabTerms, seedListTerms, placeTerms, ownDomain: b.domain, keepBrands, brands });
+          const v = offTopicReason(query, q, { vocabTerms, seedListTerms, placeTerms, marketTerms, ownDomain: b.domain, keepBrands, brands });
           if (v.drop) { droppedOffTopic.push({ query, relatedTo: q, reason: v.drop }); continue; }
           keywords.push({ query, related: true, relatedTo: q, relevance: v.keep, ...volume(rows, f2) });
         }
@@ -143,7 +150,9 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
   const setting = topicSetting(b); // business.json wins either way, then the industry pack, then off
   const tf = { ...(setting.value === "vocabulary" ? topicFilter(keywords, b, { placeTerms }) : topicOff(keywords)), setting: setting.value, settingFrom: setting.from };
   droppedOffTopic.push(...tf.dropped.map(({ query, relatedTo, reason }) => ({ query, relatedTo, reason })));
-  return writeStep(ctx, "bing", { callBudget: maxCalls, calls, budgetStopped: skipped.length > 0, skippedSeeds: skipped, relatedAsked: !!related, keepBrands: !!keepBrands, droppedOffTopic, keywords: tf.kept, topicFilter: { applied: tf.applied, setting: tf.setting, settingFrom: tf.settingFrom, reason: tf.reason, topicTerms: tf.topicTerms, headTerms: tf.headTerms, dropped: tf.dropped.length }, siteQueries,
+  const droppedCounts = {}; // never silent: one count per reason kind (the text before the first ":"); they add up to droppedOffTopic.length
+  for (const d of droppedOffTopic) { const kind = String(d.reason).split(":")[0]; droppedCounts[kind] = (droppedCounts[kind] || 0) + 1; }
+  return writeStep(ctx, "bing", { callBudget: maxCalls, calls, budgetStopped: skipped.length > 0, skippedSeeds: skipped, relatedAsked: !!related, keepBrands: !!keepBrands, relevanceRule, droppedCounts, droppedOffTopic, keywords: tf.kept, topicFilter: { applied: tf.applied, setting: tf.setting, settingFrom: tf.settingFrom, reason: tf.reason, topicTerms: tf.topicTerms, headTerms: tf.headTerms, dropped: tf.dropped.length }, siteQueries,
     siteStats: { status: !siteStats || !siteStatsAsked ? "not asked" : siteStatsBlocked ? "blocked" : "ok", blocked: siteStatsBlocked } });
 }
 
