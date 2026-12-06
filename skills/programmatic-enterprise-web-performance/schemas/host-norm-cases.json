@@ -1,0 +1,50 @@
+[
+ {
+  "input": "https://example.com",
+  "expected": "example.com"
+ },
+ {
+  "input": "https://WWW.Example.COM/",
+  "expected": "example.com"
+ },
+ {
+  "input": "http://www.example.com:8080/path/page?q=1#top",
+  "expected": "example.com"
+ },
+ {
+  "input": "https://example.com./",
+  "expected": "example.com"
+ },
+ {
+  "input": "https://www.example.com.:443/",
+  "expected": "example.com"
+ },
+ {
+  "input": "HTTPS://Example.Org/Path/",
+  "expected": "example.org"
+ },
+ {
+  "input": "https://shop.example.org/a/b",
+  "expected": "shop.example.org"
+ },
+ {
+  "input": "https://www.www.example.net",
+  "expected": "www.example.net"
+ },
+ {
+  "input": "https://www2.example.net/",
+  "expected": "www2.example.net"
+ },
+ {
+  "input": "https://wwwexample.com/",
+  "expected": "wwwexample.com"
+ },
+ {
+  "input": "https://example.com/?ref=www.example.org",
+  "expected": "example.com"
+ },
+ {
+  "input": "https://example.com#www.example.org",
+  "expected": "example.com"
+ }
+]
