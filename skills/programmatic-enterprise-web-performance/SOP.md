@@ -1,7 +1,7 @@
 # SOP: getting a client found, ranked and cited (search agency workflow)
 
 Plain-words standard operating procedure for Omnikom's in-house search work, from the first look at a client's site to
-monthly reporting. It is what the Francine & Eli project did by hand (P0.2 market, P0.3 keywords, captures, competitor
+monthly reporting. It is what the Harbor & Pine project did by hand (P0.2 market, P0.3 keywords, captures, competitor
 audit, backlinks, AI answers, tracker design), made repeatable with this skill and aligned with shipgate's growth spec
 (`shipgate/spec/06-growth.md`: stage model, TR-2xx requirements, the §9 algorithms; packs targeting, measure, refactor).
 
@@ -42,7 +42,7 @@ Search Console access for our Google account (the biggest single unlock: real se
 free keys (Gemini, CrUX, Bing Webmaster after verifying the site); a Keyword Planner CSV export when available; the
 Business Profile export; presence for the human-paced browser captures.
 
-## Precedent (Francine & Eli, 2026-10-17 to 10-22)
+## Precedent (Harbor & Pine, 2026-10-17 to 10-22)
 Steps 0-6 and 12-13 were run on valleytovalleyrealty.com: 98 root causes (15 serious), 1 linking domain vs 7-9 for four
 competitors, 46 search clusters on free estimates, 0% of 109 AI answers citing her, 86 old URLs mapped (74 same path,
 8 approved redirects, 2 junk pages gone). Proof files: `runs/2026-10-22-*.md`.

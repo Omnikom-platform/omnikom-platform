@@ -1,8 +1,8 @@
 # Proof: audit-live on https://valleytovalleyrealty.com (2026-10-22)
 
-Phase 1 end-to-end run on a real live site (Francine Masudi, Luxury Presence). Snapshot reused (no re-crawl).
+Phase 1 end-to-end run on a real live site (Harbor Masudi, Luxury Presence). Snapshot reused (no re-crawl).
 
-## Commands, in order (from `E:\Francine & Eli`, PowerShell)
+## Commands, in order (from `E:\Harbor & Pine`, PowerShell)
 1. `node <skill>/scripts/doctor.mjs https://valleytovalleyrealty.com/` -> exit 0
    ```
    CONNECTED     Node.js: v24.13.0
@@ -18,7 +18,7 @@ Phase 1 end-to-end run on a real live site (Francine Masudi, Luxury Presence). S
    ```
 2. `node <skill>/scripts/live-target.mjs https://valleytovalleyrealty.com/` -> exit 0
    ```
-   REUSE E:\Francine & Eli\site-checks\valleytovalleyrealty.com\snapshots\2026-10-22 (finished 2026-10-22T05:53:16.290Z)
+   REUSE E:\Harbor & Pine\site-checks\valleytovalleyrealty.com\snapshots\2026-10-22 (finished 2026-10-22T05:53:16.290Z)
    ```
    (Snapshot: 19 pages, median of 3 phone runs each, 0 rate-limit responses. Known defect at the time, fixed since:
    `--exclude` did not cover the 9 `/home-search/sitemap-*` files robots.txt lists; they were requested once and all answered 403.)
