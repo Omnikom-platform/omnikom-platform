@@ -64,14 +64,13 @@ const bizPath = [path.join(path.resolve(pewp), 'approved', 'business.json'), pat
 const biz = (mapsOnly || dirOnly) && bizPath ? JSON.parse(fs.readFileSync(bizPath, 'utf8')) : null;   // the full run's facts are collect-amrit's to check
 if (biz) {
   if (!isLocalBusiness(biz)) {
-    console.error('BLOCKED: national business or whole states only (no city in business.json): ' + (mapsOnly ? 'the maps grid' : 'the city directory read') + ' does not apply | unblocks: a real city in business.json locations, if the business has one');
-    process.exit(3);
+    process.exit(blockedLine('national business or whole states only (no city in business.json): ' + (mapsOnly ? 'the maps grid' : 'the city directory read') + ' does not apply', 'a real city in business.json locations, if the business has one'));
   }
 }
 const HOME = process.env.OMNIFRAME_COLLECTOR_HOME || path.join(skill, 'collector');
 const entry = path.join(HOME, 'src', mapsOnly ? 'collect-maps.mjs' : dirOnly ? 'collect-directories.mjs' : 'collect-amrit.mjs');
-if (!fs.existsSync(entry)) { console.error('OmniFrame collector entry not found: ' + entry + ' (set OMNIFRAME_COLLECTOR_HOME)'); process.exit(3); }
-if (!dirOnly && !fs.existsSync(path.join(HOME, 'node_modules', 'patchright'))) { console.error('collector deps not installed at ' + HOME + ' (run: npm install there via the heavy lock)'); process.exit(3); }
+if (!fs.existsSync(entry)) process.exit(blockedLine('collector entry not found: ' + entry, 'set OMNIFRAME_COLLECTOR_HOME to a collector folder, or restore skills/programmatic-enterprise-web-performance/collector/src'));
+if (!dirOnly && !fs.existsSync(path.join(HOME, 'node_modules', 'patchright'))) process.exit(blockedLine('collector dependencies not installed at ' + HOME + ' (no node_modules/patchright)', 'npm ci in that folder (it installs what package-lock.json pins) through the heavy lock'));
 
 let childArgs;
 if (dirOnly) {
@@ -135,7 +134,7 @@ function runFamily(fam, wanted) {
   const entries = names.map((e) => path.join(home, 'src', e));
   const missing = entries.find((e) => !fs.existsSync(e));
   if (missing) return blockedLine(fam.row + ': collector entry not found: ' + missing, 'restore the in-repo collector, then ' + again);
-  if (fam.entries.some((e) => e !== 'collect-directories.mjs') && !fs.existsSync(path.join(home, 'node_modules', 'patchright'))) return blockedLine(fam.row + ': collector deps not installed at ' + home, 'npm install there through the heavy lock, then ' + again);
+  if (fam.entries.some((e) => e !== 'collect-directories.mjs') && !fs.existsSync(path.join(home, 'node_modules', 'patchright'))) return blockedLine(fam.row + ': collector deps not installed at ' + home, 'npm ci in that folder (it installs what package-lock.json pins) through the heavy lock, then ' + again);
   // what each collector entry cannot start without under {pewp} (any one file of a group); the entry itself would die on it with exit 1, which a run reads as a failure
   const NEEDS = { 'collect-amrit.mjs': [['business.json'], ['research/capture-requests.json']], 'collect-maps.mjs': [['captures/local/grid/requests.json']], 'collect-directories.mjs': [['approved/business.json', 'business.json']] };
   const gone = fam.entries.flatMap((e) => NEEDS[e]).filter((any) => !any.some((f) => readJson(path.join(root, f)))).map((any) => any.join(' or '));
