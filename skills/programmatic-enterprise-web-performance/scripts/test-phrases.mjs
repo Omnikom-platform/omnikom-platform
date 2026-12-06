@@ -187,6 +187,24 @@ async function scenarios(dir) {
       check("c: the prompt: the business text sits in ONE fenced block with exactly one real fence end (the attack text stays inside), the rule line appears once, argv has --tools with an empty list and no --allowedTools, the model comes from models.json; a playbook without the rule line is refused", !bad.length, bad.join(" | "));
     }
 
+    // ---- i: S4 model and effort come from the step's row in models.json; a missing row blocks
+    {
+      const bad = [], prev = process.env.PEWP_MODELS_FILE, mf = path.join(tmp, "s4-models.json");
+      const mark = { playbook: "playbooks/phrases.md", modelKey: "phrases" };
+      try {
+        fs.writeFileSync(mf, JSON.stringify({ "phrases": "m-row-test", "phrases.effort": "e-row-test" })); process.env.PEWP_MODELS_FILE = mf;
+        const f1 = fixture(tmp, "s4row"), r1 = await P.runClaudeStep({ mark, skillDir: skill, pewp: f1.pewp, env: stubEnv(f1, "ok", { STUB_RESULT: okAnswer }), timeoutMs: 20000, kill: guard.killTree });
+        const argv = fs.existsSync(path.join(f1.rec, "argv.json")) ? JSON.parse(rd(f1, "argv.json")) : [];
+        if (argv[argv.indexOf("--model") + 1] !== "m-row-test" || argv[argv.indexOf("--effort") + 1] !== "e-row-test") bad.push("argv not from the row: " + r1.state + " " + JSON.stringify(argv).slice(0, 160));
+        for (const [label, row] of [["no-model", { "phrases.effort": "e-row-test" }], ["no-effort", { "phrases": "m-row-test" }]]) {
+          fs.writeFileSync(mf, JSON.stringify(row));
+          const f2 = fixture(tmp, "s4" + label), r2 = await P.runClaudeStep({ mark, skillDir: skill, pewp: f2.pewp, env: stubEnv(f2, "ok", { STUB_RESULT: okAnswer }), timeoutMs: 20000, kill: guard.killTree });
+          if (r2.state !== "BLOCKED" || !/^BLOCKED: schemas\/models\.json has no model and effort for phrases \| unblocks:/.test(r2.line || "") || calls(f2) !== 0) bad.push(label + ": " + JSON.stringify(r2).slice(0, 140) + " calls " + calls(f2));
+        }
+      } catch (e) { bad.push("threw " + e.message); } finally { if (prev === undefined) delete process.env.PEWP_MODELS_FILE; else process.env.PEWP_MODELS_FILE = prev; }
+      check("i: the phrases ask carries the model and the effort of its models.json row; a missing model or effort row is BLOCKED and no session starts", !bad.length, bad.join(" | "));
+    }
+
     // ---- d: the failures
     {
       const bad = [], cases = [
@@ -312,6 +330,7 @@ async function scenarios(dir) {
 
 const PC = "phrases-check.mjs";
 const MUTANTS = [
+  { name: "phrases ignores the effort of its row", patches: [{ file: PC, from: "model, effort, systemPrompt", to: 'model, effort: "medium", systemPrompt' }], expect: [/^i: the phrases ask/] },
   { name: "the fence escape is removed", patches: [{ file: PC, from: "const escapeFence = (s) => String(s).split(FENCE_END).join(FENCE_ESCAPED);", to: "const escapeFence = (s) => String(s);" }], expect: [/^c:/] },
   { name: "a playbook without its rule line is accepted", patches: [{ file: PC, from: "if (!playbook.includes(DATA_RULE)) return", to: "if (false) return" }], expect: [/^c:/] },
   { name: "the no-tools flags are dropped", patches: [{ file: "lib-model.mjs", from: '"--tools", tools.join(","), ', to: "" }], expect: [/^c:/] },

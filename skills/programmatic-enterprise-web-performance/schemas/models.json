@@ -1,5 +1,8 @@
 {
  "analysis-judge": "claude-sonnet-5-5",
+ "analysis-judge.effort": "high",
  "phrases": "claude-sonnet-5-5",
- "rivals": "claude-sonnet-5-5"
+ "phrases.effort": "medium",
+ "rivals": "claude-sonnet-5-5",
+ "rivals.effort": "medium"
 }
