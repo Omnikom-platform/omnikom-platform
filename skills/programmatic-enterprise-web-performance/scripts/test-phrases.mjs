@@ -42,7 +42,7 @@ let stdin = "";
 process.stdin.on("data", (d) => { stdin += d; });
 process.stdin.on("end", () => {
   fs.writeFileSync(path.join(dir, "stdin.txt"), stdin);
-  const answer = (text) => process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: text, usage: { input_tokens: 111, output_tokens: 22 }, total_cost_usd: 0.0123 }));
+  const answer = (text) => process.stdout.write(JSON.stringify({ type: "result", subtype: process.env.STUB_SUBTYPE || "success", is_error: false, result: text, ...(process.env.STUB_STRUCT ? { structured_output: JSON.parse(process.env.STUB_STRUCT) } : {}), usage: { input_tokens: 111, output_tokens: 22 }, total_cost_usd: 0.0123 }));
   if (mode === "hang" || mode === "slow") {
     const g = cp.spawn(process.execPath, ["-e", "setTimeout(function(){},60000)"], { stdio: "ignore" });
     fs.writeFileSync(path.join(dir, "grandchild.txt"), String(g.pid));
@@ -281,6 +281,31 @@ async function scenarios(dir) {
       if (!(res4?.dropped || []).some((x) => x.phrase === "wax melt kits")) bad4.push("no-place phrase not dropped");
       check("g: phrases-check asks Bing for the phrase with the city too, and a phrase only the city form measures is kept as bing", !bad4.length, bad4.join(" | "));
     }
+
+    // ---- h: AI-STEPS S3: the isolated set, the structured answer first, the text parse as the fallback
+    {
+      const runJ = (a) => { try { return J(path.join(a.pewp, "research", "phrases", "run.json")); } catch { return {}; } };
+      const seedsHave = (a, p) => { try { return seedsOf(a).includes(p); } catch { return false; } };
+      const seedsOf = (a) => fs.readFileSync(path.join(a.pewp, "research", "seeds.json"), "utf8");
+      const st = (x) => JSON.stringify(x);
+      const a = await drive("h-argv", "ok", { STUB_RESULT: phrasesAnswer(ROWS3) });
+      const argv = a.state("phrases") === "RUN" ? JSON.parse(rd(a.f, "argv.json")) : [];
+      const at = (flag) => argv.indexOf(flag), bad = [];
+      if (at("--setting-sources") < 0 || argv[at("--setting-sources") + 1] !== "") bad.push("no --setting-sources with an empty value");
+      if (at("--system-prompt") < 0 || !String(argv[at("--system-prompt") + 1] ?? "").trim()) bad.push("no --system-prompt");
+      let schema = null; try { schema = JSON.parse(argv[at("--json-schema") + 1]); } catch { /* none */ }
+      if (at("--json-schema") < 0 || !schema || schema.type !== "object" || !schema.properties?.phrases) bad.push("no --json-schema with a phrases list: " + String(argv[at("--json-schema") + 1]).slice(0, 80));
+      check("h: the argv holds --setting-sources with an empty value, --system-prompt and --json-schema (a phrases list)", !bad.length, bad.join(" | "));
+      const s = await drive("h-struct", "ok", { STUB_RESULT: "sorry, no list in this text", STUB_STRUCT: st({ phrases: ROWS3 }) });
+      check("h: a structured answer is used when the result text is junk", s.state("phrases") === "RUN" && seedsHave(s, ROWS3[0].phrase), s.state("phrases") + " " + String((s.row("phrases") || {}).line).slice(0, 100));
+      const fb = await drive("h-fall", "ok", { STUB_RESULT: "Here you go:\n\u0060\u0060\u0060json\n" + st(ROWS3) + "\n\u0060\u0060\u0060" });
+      check("h: with no structured output the text parse still takes an old-shape answer (a bare list in a fence)", fb.state("phrases") === "RUN" && seedsHave(fb, ROWS3[1].phrase), fb.state("phrases") + " " + String((fb.row("phrases") || {}).line).slice(0, 100));
+      const rs = runJ(s), rf = runJ(fb);
+      check("h: the record says structured true or false and that the isolated set was used", rs.structured === true && rf.structured === false && rs.isolated === true && rf.isolated === true, st({ s: rs.structured, f: rf.structured, i1: rs.isolated, i2: rf.isolated }));
+      const co = await drive("h-cut", "ok", { STUB_RESULT: phrasesAnswer(ROWS3), STUB_SUBTYPE: "error_max_turns" });
+      const cl = String((co.row("phrases") || {}).line);
+      check("h: an answer cut off (subtype error_max_turns) ends BLOCKED with 'cut off' and nothing is merged", co.state("phrases") === "BLOCKED" && /cut off/.test(cl) && !seedsHave(co, ROWS3[0].phrase), co.state("phrases") + " " + cl.slice(0, 100));
+    }
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -300,6 +325,10 @@ const MUTANTS = [
   { name: "the city form is not asked", patches: [{ file: PC, from: "const askList = [...toAsk, ...withCity];", to: "const askList = [...toAsk];" }], expect: [/^g: phrases-check asks Bing/] },
   { name: "an unknown runner name is accepted", patches: [{ file: "lib-pipeline.mjs", from: 'else if ("runner" in rc && !["phrases", "rivals"].includes(rc.runner))', to: 'else if (false)' }], expect: [/^a: the validator/] },
   { name: "judge's model key is changed", patches: [{ file: "judge.mjs", from: 'readModels(skillDir)?.["analysis-judge"]', to: 'readModels(skillDir)?.["phrases"]' }], expect: [/^a: judge/] },
+  { name: "the isolated settings are dropped from the phrases ask", patches: [{ file: PC, from: "settingSources: \"\", ", to: "" }], expect: [/^h: the argv/] },
+  { name: "the json schema is not passed to the phrases ask", patches: [{ file: PC, from: "jsonSchema: SCHEMA, ", to: "" }], expect: [/^h: the argv/] },
+  { name: "the structured phrases answer is ignored", patches: [{ file: PC, from: "via ? JSON.stringify(r.structured) : r.answer", to: "r.answer" }], expect: [/^h: a structured answer/] },
+  { name: "a cut-off phrases answer is accepted", patches: [{ file: PC, from: "if (r.kind === \"refusal\" || r.kind === \"cut-off\")", to: "if (r.kind === \"refusal\")" }], expect: [/^h: an answer cut off/] },
 ];
 
 if (isMain(import.meta.url)) {
