@@ -120,6 +120,9 @@ async function scenarios(sdir) {
       ["two stations with one id", "stations", (m) => { m.stations.push({ id: "site", what: "again" }); }, /station id 'site' is used twice/],
       ["a station object with an extra key", "stations", (m) => { m.stations[0].colour = "red"; }, /stations\[0\] must be an object with exactly id and what/],
       ["a step that depends on a step of a later station", "station-order", (m) => { step(m, "psi").dependsOn.push("forums"); }, /step psi: depends on forums, a step of the later station 'demand'/],
+      ["a step 'zq-sign' that runs scripts/sign-by-rule.mjs", "approval-id", (m) => { const c = structuredClone(step(m, "approve-business")); c.id = "zq-sign"; m.steps.push(c); }, /step zq-sign: a step that signs or confirms must have an approve- or confirm- id/],
+      ["a step 'zq-sign' that runs scripts/approve.mjs", "approval-id", (m) => { const c = structuredClone(step(m, "approve-business")); c.id = "zq-sign"; c.script = "scripts/approve.mjs"; m.steps.push(c); }, /step zq-sign: a step that signs or confirms must have an approve- or confirm- id/],
+      ["a step 'zq-sign' that runs scripts/confirm-profile.mjs", "approval-id", (m) => { const c = structuredClone(step(m, "confirm-profile")); c.id = "zq-sign"; m.steps.push(c); }, /step zq-sign: a step that signs or confirms must have an approve- or confirm- id/],
       ["a manifest with no stations and one step that carries a station", "station", (m) => { delete m.stations; for (const s of m.steps) if (s.id !== "psi") delete s.station; }, /step psi: has a station but the manifest declares no stations/],
     ];
     for (const [name, rule, mutate, re] of STATION_RULES) {
@@ -127,6 +130,7 @@ async function scenarios(sdir) {
       let probs; try { mutate(m); probs = lib.validateManifest(m, { skillDir }).problems; } catch (e) { probs = [{ rule: "threw", step: null, detail: e.message }]; }
       check(`V: ${name} is refused`, probs.some((p) => p.rule === rule && re.test(lib.describe(p))), `wanted rule ${rule} ${re}; got ${probs.map((p) => `[${p.rule}] ${lib.describe(p)}`).join(" | ") || "no problem at all"}`);
     }
+    check("V: the real manifest has no [approval-id] problem (every step that signs or confirms is named approve- or confirm-)", !lib.validateManifest(manifest, { skillDir }).problems.some((p) => p.rule === "approval-id") && manifest.steps.filter((s) => /(^|\/)(sign-by-rule|approve|confirm-profile)\.mjs$/.test(s.script || "")).length >= 5, "");
     { const nop = clone(); delete nop.stations; for (const s of nop.steps) delete s.station; const ok = val(nop);
       check("V: a manifest that declares no stations and has no step with a station stays valid (the fixture manifests of other tests)", ok.length === 0, ok.join(" | ")); }
     check("V: the real manifest declares its stations (9, and every one of its steps names one of them)", Array.isArray(manifest.stations) && manifest.stations.length === 9 && manifest.steps.every((s) => manifest.stations.some((x) => x.id === s.station)), JSON.stringify(manifest.stations?.map((x) => x.id)));
@@ -595,6 +599,7 @@ const MUTANTS = [
   { name: "[needs] any key is a state key", patches: [{ file: LP, from: "if (!Object.hasOwn(STATE_KEYS, key)) bad(", to: "if (!Object.hasOwn(STATE_KEYS, key)) continue; else if (false) bad(" }], expect: [/^V: a needs with a key that is no state key is refused/] },
   { name: "[needs] a key that each object has is a state key", patches: [{ file: LP, from: "if (!Object.hasOwn(STATE_KEYS, key))", to: "if (!(key in STATE_KEYS))" }], expect: [/^V: a needs with a key that each object has is refused/] },
   { name: "[needs] any value is accepted", patches: [{ file: LP, from: "!values.every((x) => STATE_KEYS[key].includes(x))", to: "false" }], expect: [/^V: a needs with a value outside the values of its key is refused/, /^V: a needs with a value of another key is refused/, /^V: a needs with a value that is not text is refused/] },
+  { name: "[approval-id] a step that signs may have any id", patches: [{ file: LP, from: "&& !/^(approve|confirm)-/.test(String(s.id))) bad(\"approval-id\"", to: "&& false) bad(\"approval-id\"" }], expect: [/^V: a step 'zq-sign' that runs scripts\/sign-by-rule.mjs/, /^V: a step 'zq-sign' that runs scripts\/approve.mjs/, /^V: a step 'zq-sign' that runs scripts\/confirm-profile.mjs/] },
   { name: "[needs] an empty list is accepted", patches: [{ file: LP, from: "!values.length || !values.every(", to: "!values.every(" }], expect: [/^V: a needs with an empty list is refused/] },
   { name: "[needs] only the first value of a list is checked", patches: [{ file: LP, from: "!values.every((x) => STATE_KEYS[key]", to: "!values.slice(0, 1).every((x) => STATE_KEYS[key]" }], expect: [/^V: a needs with one bad value in a list is refused/] },
   { name: "[needs] a need is always met", patches: [{ file: LP, from: "if (says && wanted.includes(have[key])) continue;", to: "continue;" }], expect: [/^N: a need that the state does not meet/, /^N: a key that the state does not hold/] },

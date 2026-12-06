@@ -143,6 +143,50 @@ async function scenarios(dir) {
     { const rc = (ruling, row, def) => lib.rulingCounts(ruling, row, def), defOf = (id) => manifest.steps.find((s) => s.id === id);
       const row = { id: "fetch-one", state: "BLOCKED", detail: BL }, ruling = rule(rowsOf({ "fetch-one": row }), {}, "fetch-one")["fetch-one"];
       check("12: the exported test says no for a step skipped by profile-none, not-local or the manager", ["profile-none", "not-local", "manager"].every((rl) => rc({ ...ruling, state: "SKIPPED", detail: "x" }, { id: "x", state: "SKIPPED", detail: "x", rule: rl }, defOf("fetch-one")) === false), "a rule skip counted"); }
+
+  // 13. RULE-APPROVAL-HOLE: an approval is signed and a step that only waits is judged through what it waits for; neither is ruled away (invented steps and paths; check 13a reads the real pipeline.json)
+  { let real = null; try { real = JSON.parse(fs.readFileSync(PIPE, "utf8")); } catch (e) { /* red below */ }
+    const APPROVALS = ["approve-business", "approve-seeds", "approve-cost", "approve-competitors", "confirm-profile"];
+    const rBL = "BLOCKED: waiting for the signature | unblocks: sign it";
+    const realRows = (over = {}) => (real ? real.steps.map((s) => ({ id: s.id, state: "RUN", detail: "x", ...(over[s.id] || {}) })) : []);
+    const askReal = (id) => { const rows = realRows({ [id]: { state: "BLOCKED", detail: rBL } }); return refused(() => lib.ruleStep(real, rows, {}, { step: id, why: "w", by: "agent", now: NOW })); };
+    check("13a: ruleStep refuses each of the 5 approvals of the real manifest as an approval that is signed, never ruled away", real !== null && APPROVALS.every((id) => { const e = askReal(id); return e && /^REFUSED/.test(e.message) && /approval/.test(e.message) && e.exit === 1; }), real === null ? "no manifest" : APPROVALS.map((id) => { const e = askReal(id); return id + ":" + (e ? e.message : "no refusal"); }).join(" | "));
+    const hand = { ruling: "not gathered", why: "by hand", by: "agent", at: NOW, state: "BLOCKED", detail: rBL };
+    const apDef = real && real.steps.find((s) => s.id === "approve-competitors"), apRow = { id: "approve-competitors", state: "BLOCKED", detail: rBL };
+    const apSheet = real ? lib.buildSheet(real, realRows({ "approve-competitors": { state: "BLOCKED", detail: rBL } }), { "approve-competitors": hand }, { station: "rivals" }) : null;
+    check("13b: rulingCounts is false for a hand-written ruling on approve-competitors (its manifest needsPerson is false), and buildSheet keeps the station OPEN", Boolean(apDef) && lib.rulingCounts(hand, apRow, apDef) === false && apSheet && apSheet.stations[0].verdict === "OPEN", apSheet ? JSON.stringify(apSheet.stations[0].open) : "no sheet");
+
+    const m2 = { stations: [{ id: "zeta", what: "the invented block" }], steps: ["zq-w", "zq-a", "zq-b", "zq-in", "zq-key", "zq-skip"].map((id) => ({ id, station: "zeta", needsPerson: false })) };
+    const rows2 = (over = {}) => m2.steps.map((s) => ({ id: s.id, state: "RUN", detail: "out/" + s.id + ".json", ...(over[s.id] || {}) }));
+    const ask2 = (rows, step) => refused(() => lib.ruleStep(m2, rows, {}, { step, why: "w", by: "agent", now: NOW }));
+    const def2 = (id) => m2.steps.find((s) => s.id === id);
+    const handFor = (row) => ({ ruling: "not gathered", why: "by hand", by: "agent", at: NOW, state: row.state, detail: row.detail });
+    const WAIT = "BLOCKED: waits for zq-a (BLOCKED) | unblocks: zq-a reaching RUN";
+    const KEY = "BLOCKED: key ZQ_KEY not set | unblocks: set it in the environment";
+    const MISS = "BLOCKED: missing input zq/in.json (written by zq-w) | unblocks: zq-w writing it";
+    const NOW_ = "BLOCKED: missing input zq/in.json (no step of the manifest writes it) | unblocks: the file being put there";
+
+    { const rows = rows2({ "zq-a": { state: "BLOCKED", detail: KEY }, "zq-b": { state: "BLOCKED", detail: WAIT } }), row = rows.find((r) => r.id === "zq-b"), e = ask2(rows, "zq-b");
+      check("13c: ruleStep refuses a 'BLOCKED: waits for' row and names the step it waits for (zq-a)", e && /^REFUSED/.test(e.message) && e.message.includes("zq-a") && /only waits/.test(e.message) && e.exit === 1, e ? e.message : "no refusal");
+      check("13d: rulingCounts is false for a hand-written ruling on a waits-for row (with and without stateOf), and the station stays OPEN", lib.rulingCounts(handFor(row), row, def2("zq-b")) === false && lib.rulingCounts(handFor(row), row, def2("zq-b"), () => "BLOCKED") === false && lib.buildSheet(m2, rows, { "zq-a": handFor(rows[1]), "zq-b": handFor(row) }).stations[0].verdict === "OPEN", ""); }
+
+    { const rows = rows2({ "zq-key": { state: "BLOCKED", detail: KEY }, "zq-skip": { state: "SKIPPED", detail: "SKIPPED: no US egress" } });
+      const rk = rows.find((r) => r.id === "zq-key"), rs = rows.find((r) => r.id === "zq-skip");
+      const ruled = (() => { try { return lib.ruleStep(m2, rows, lib.ruleStep(m2, rows, {}, { step: "zq-key", why: "w", by: "agent", now: NOW }), { step: "zq-skip", why: "w", by: "agent", now: NOW }); } catch (e) { return null; } })();
+      check("13e: no over-reach: a 'key not set' row and a SKIPPED row of the step's own script can still be ruled, and both rulings count and close the station", ruled !== null && lib.rulingCounts(ruled["zq-key"], rk, def2("zq-key"), () => "RUN") === true && lib.rulingCounts(ruled["zq-skip"], rs, def2("zq-skip"), () => "RUN") === true && lib.buildSheet(m2, rows, ruled).stations[0].verdict === "CLOSED", ruled === null ? "a ruling was refused" : ""); }
+
+    { const wRow = { state: "BLOCKED", detail: KEY };
+      const rowsB = rows2({ "zq-w": wRow, "zq-in": { state: "BLOCKED", detail: MISS } }), rin = rowsB.find((r) => r.id === "zq-in");
+      const e = ask2(rowsB, "zq-in"), stB = (id) => (rowsB.find((r) => r.id === id) || { state: "NOT RUN" }).state;
+      const sheetB = lib.buildSheet(m2, rowsB, { "zq-w": handFor(rowsB.find((r) => r.id === "zq-w")), "zq-in": handFor(rin) });
+      check("13f: a missing-input row whose writer zq-w is BLOCKED: ruleStep refuses it and names zq-w", e && /^REFUSED/.test(e.message) && e.message.includes("zq-w") && /only waits/.test(e.message), e ? e.message : "no refusal");
+      check("13g: that row's ruling does not count (with stateOf) and buildSheet keeps the station OPEN", lib.rulingCounts(handFor(rin), rin, def2("zq-in"), stB) === false && sheetB.stations[0].verdict === "OPEN", JSON.stringify(sheetB.stations[0].open.map((o) => o.ruling)));
+      const rowsR = rows2({ "zq-in": { state: "BLOCKED", detail: MISS } }), rinR = rowsR.find((r) => r.id === "zq-in"), eR = ask2(rowsR, "zq-in");
+      check("13h: the same row with zq-w RUN is rulable, its ruling counts and the station closes", eR === null && lib.rulingCounts(handFor(rinR), rinR, def2("zq-in"), () => "RUN") === true && lib.buildSheet(m2, rowsR, { "zq-in": handFor(rinR) }).stations[0].verdict === "CLOSED", eR ? eR.message : "");
+      const rowsN = rows2({ "zq-in": { state: "BLOCKED", detail: NOW_ } }), rinN = rowsN.find((r) => r.id === "zq-in");
+      check("13i: a missing input that no manifest step writes is rulable and its ruling counts", ask2(rowsN, "zq-in") === null && lib.rulingCounts(handFor(rinN), rinN, def2("zq-in"), () => "RUN") === true, "");
+      check("13j: rulingCounts without stateOf does not count a 'written by' row (fails closed), even when the writer is RUN", lib.rulingCounts(handFor(rinR), rinR, def2("zq-in")) === false, ""); }
+  }
   return results;
 }
 
@@ -154,9 +198,14 @@ const MUTANTS = [
   { name: "a stale ruling still counts", patches: [{ file: LS, from: "ruling.state === row.state && ruling.detail === row.detail", to: "true" }], expect: [/^4: the row's detail changes/, /^4: the row's state changes/] },
   { name: "a NOT RUN step closes its station", patches: [{ file: LS, from: 'kind === "done" ||', to: 'kind === "done" || kind === "not-run" ||' }], expect: [/^6: a NOT RUN step keeps its station OPEN/] },
   { name: "a RUN step is printed", patches: [{ file: LS, from: 'const listed = (row) => kindOf(row) !== "done" && kindOf(row) !== "by-rule";', to: "const listed = () => true;" }], expect: [/^10: the sheet text holds no id of a RUN step/, /^1: every step RUN/] },
-  { name: "the needsPerson refusal is removed", patches: [{ file: LS, from: "if (def.needsPerson === true) throw", to: "if (false) throw" }], expect: [/^7: a ruling on a step with needsPerson true/] },
-  { name: "a hand-written ruling for an approval counts", patches: [{ file: LS, from: "(!def || def.needsPerson !== true) && ", to: "" }], expect: [/^12: the exported test says no to a hand-written ruling for an approval/] },
+  { name: "the needsPerson refusal is removed", patches: [{ file: LS, from: "if (isApproval(def)) throw", to: "if (false) throw" }], expect: [/^7: a ruling on a step with needsPerson true/] },
+  { name: "a hand-written ruling for an approval counts", patches: [{ file: LS, from: "!(def && isApproval(def)) && ", to: "" }], expect: [/^12: the exported test says no to a hand-written ruling for an approval/] },
   { name: "the exported test ignores the row's detail", patches: [{ file: LS, from: "ruling.state === row.state && ruling.detail === row.detail", to: "ruling.state === row.state" }], expect: [/^12: the exported test says no when the row's detail changed/, /^4: the row's detail changes/] },
+  { name: "an approval is told by needsPerson only, not by its id", patches: [{ file: LS, from: 'def?.needsPerson === true || /^(approve|confirm)-/.test(def?.id ?? "")', to: "def?.needsPerson === true" }], expect: [/^13a: /, /^13b: /] },
+  { name: "a waits-for row can be ruled by ruleStep", patches: [{ file: LS, from: "if (waitsOnly(row, stateOf)) throw", to: "if (false) throw" }], expect: [/^13c: /, /^13f: /] },
+  { name: "a hand-written ruling on a waits-for row counts", patches: [{ file: LS, from: "&& !waitsOnly(row, stateOf) &&", to: "&&" }], expect: [/^13d: /, /^13g: /] },
+  { name: "a missing-input row waits for any writer, RUN or not", patches: [{ file: LS, from: ".filter((id) => !stateOf || stateOf(id) !== \"RUN\")", to: "" }], expect: [/^13h: /] },
+  { name: "a missing-input row never waits", patches: [{ file: LS, from: "if (!detail.startsWith(MISSING)) return [];", to: "return [];" }], expect: [/^13f: /, /^13g: /] },
   { name: "the blank-why refusal is removed", patches: [{ file: LS, from: 'if (!String(why ?? "").trim()) throw', to: "if (false) throw" }], expect: [/^7: an empty why is REFUSED/, /^7: a blank why/] },
 ];
 
