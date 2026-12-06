@@ -165,7 +165,7 @@ export function readPositionFiles(pewp) {
   const p = read("position.json"), s = read("switches.json");
   if (p.f && !isObj(p.j)) throw new PositionError("position.json in " + pewp + " is refused: it holds " + (Array.isArray(p.j) ? "a list" : "no object") + ", not a position");
   if (s.f && !Array.isArray(s.j)) throw new PositionError("switches.json in " + pewp + " is refused: it is not a list of rows");
-  return { position: p.f ? (isObj(p.j.position) ? p.j.position : p.j) : null, switches: s.f ? s.j : [], files: { position: p.f, switches: s.f } };
+  return { position: p.f ? ("answers" in p.j && p.j.position === null ? null : (isObj(p.j.position) ? p.j.position : p.j)) : null, switches: s.f ? s.j : [], files: { position: p.f, switches: s.f } };
 }
 
 const skipList = (step) => (Array.isArray(step.skipWhen) ? step.skipWhen : step.skipWhen ? [step.skipWhen] : []);
