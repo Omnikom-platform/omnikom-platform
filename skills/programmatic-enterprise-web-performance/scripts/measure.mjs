@@ -56,8 +56,11 @@ export function loadConfig(loc, overrides = {}) {
   const c = readJson(configPath(loc));
   return merge(merge(DEFAULT_CONFIG, c || {}), overrides);
 }
-export function initMeasure(target, { cwd = process.cwd(), property = null, overrides = {} } = {}) {
+// the folder a run lives under (<home>/site-checks/<host>): the one named, else the one locate resolved; a repo target has none and keeps the shell folder
+const homeOf = (loc, cwd) => path.resolve(cwd ?? (loc.kind === "repo" ? process.cwd() : path.dirname(path.dirname(loc.root))));
+export function initMeasure(target, { cwd, property = null, overrides = {} } = {}) {
   const loc = locate(target, { cwd });
+  cwd = homeOf(loc, cwd);
   const domain = loc.kind === "url" ? loc.host : null;
   const cfg = merge(merge(DEFAULT_CONFIG, readJson(configPath(loc)) || {}), { target: loc.target, cwd: path.resolve(cwd), domain, skillDir: SKILL_DIR, gsc: { site: property || (domain ? `sc-domain:${domain}` : null) }, ...overrides });
   writeJson(configPath(loc), cfg);
@@ -697,8 +700,8 @@ function diffMarkdown(diff) {
 
 // ---------- the run ----------
 export async function runMeasure(target, opts = {}) {
-  const cwd = opts.cwd || process.cwd();
-  const loc = locate(target, { cwd });
+  const loc = locate(target, { cwd: opts.cwd });
+  const cwd = homeOf(loc, opts.cwd);
   const cfg = loadConfig(loc, opts.config || {});
   if (opts.today && !isDay(opts.today)) throw new Error(`--today must be a real day as YYYY-MM-DD (got ${opts.today})`);
   if (!cfg.target) { cfg.target = loc.target; cfg.domain = cfg.domain || loc.host; cfg.cwd = cwd; if (!cfg.gsc.site && cfg.domain) cfg.gsc.site = `sc-domain:${cfg.domain}`; }
@@ -807,7 +810,8 @@ if (isMain(import.meta.url)) {
   const target = a[0];
   if (!target || target.startsWith("--")) { console.error("usage: node measure.mjs <url> [--init [--property P]] [--plan] [--fresh] [--today YYYY-MM-DD] [--refresh-authority] [--cwd DIR] [--import-md DIR --device desktop [--queries file.json]]"); process.exit(2); }
   if (opt("--today") && !isDay(opt("--today"))) { console.error(`--today must be a real day as YYYY-MM-DD (got ${opt("--today")})`); process.exit(2); }
-  const cwd = opt("--cwd", process.cwd());
+  const cwd = opt("--cwd") || undefined;   // none: locate resolves the run's home (lib-home.mjs)
+  try { locate(target, { cwd }); } catch (e) { if (e?.name === "HomeError") { console.error("BLOCKED: " + e.message); process.exit(3); } throw e; }   // two homes: BLOCKED (3), never picked
   if (a.includes("--init")) { const r = initMeasure(target, { cwd, property: opt("--property") }); console.log(`wrote ${r.config}\nwrote ${r.run}\nput owner captures in ${path.join(r.loc.pewp, r.cfg.captures.rankings)} and ${path.join(r.loc.pewp, r.cfg.captures.ai)}`); process.exit(0); }
   const loc = locate(target, { cwd });
   if (opt("--import-md")) {

@@ -46,6 +46,7 @@ import crypto from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { locate, load, save, init, SKILL_HOME, olderRunNote } from "./state.mjs";
+import { runFolderOf } from "./lib-home.mjs";
 import { latestComplete } from "./live-target.mjs";
 import os from "node:os";
 import { loadManifest, validateManifest, runOrder, substitute, evidenceState, stepOutcome, stepKind, describe, globPaths, hasGlob, adoptStep } from "./lib-pipeline.mjs";
@@ -94,7 +95,8 @@ if (mangled.length) die(`REFUSED: these arguments were rewritten by the shell (G
 // base = where a relative folder target is read (the shell's directory, or --cwd). cwd = the home of the run (site-checks/<host>/.pewp): --cwd when given,
 // else the skill's own folder, as the router has it (VE-3c). Comparing two codebases keeps the working directory: its natural home.
 const base = path.resolve(val("--cwd") || process.cwd());
-const cwd = val("--cwd") || (mode === "compare" && !isUrl(T1) && !isUrl(T2)) ? base : SKILL_HOME;
+const homeOfT1 = () => { try { return runFolderOf(T1).data; } catch (e) { if (e?.name === "HomeError") die("BLOCKED: " + e.message, 3); throw e; } };   // two run folders of one key: BLOCKED, never picked
+const cwd = val("--cwd") || (mode === "compare" && !isUrl(T1) && !isUrl(T2)) ? base : (isUrl(T1) || /^profile:/i.test(String(T1 || ""))) ? homeOfT1() : SKILL_HOME;
 const stageDir = path.resolve(val("--stage-scripts") || here);
 const timeoutMs = Number(val("--stage-timeout-min", 150)) * 60_000;
 const today = val("--today") || new Date().toISOString().slice(0, 10);

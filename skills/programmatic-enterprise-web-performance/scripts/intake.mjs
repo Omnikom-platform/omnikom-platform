@@ -24,6 +24,7 @@ import { rulesDir } from "./lib-rules.mjs";
 import { markStage } from "./state.mjs";
 import { latestComplete } from "./live-target.mjs";
 import { SKILL_HOME, olderRunNote } from "./state.mjs";
+import { runFolderOf } from "./lib-home.mjs";
 import { loadContract, intakeNeed, CHECKS, rowQuestion } from "./profile-inputs.mjs";
 import { J, W, iso, today, domainOf, slug, context, runCli, parseArgs, Usage } from "./research-lib.mjs";
 
@@ -366,7 +367,8 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
 const OWNER_FIELDS = ["kind", "offer", "audience", "goals", "competitors", "brand.constraints", "vocabulary"]; // related (lib-related.mjs) is owner-only too, but only a run that declares one is asked about it
 await runCli(import.meta.url, "node intake.mjs <url | repo path> [--answers FILE] [--snapshot DIR] [--cwd DIR] [--refresh] [--require-vocabulary]", ["refresh", "require-vocabulary"], async (a) => {
   process.stdout._handle?.setBlocking?.(true); // a pipe on Linux is written without waiting: lines still queued when process.exit(3) runs are dropped
-  const home = a.get("cwd") || SKILL_HOME;   // the skill's own folder, as the router has it; --cwd wins
+  let home = a.get("cwd");   // --cwd wins; else the run's home for a url or profile target (lib-home.mjs), else the skill's own folder
+  if (!home) { try { home = /^https?:\/\/|^profile:/i.test(String(a._[0])) ? runFolderOf(String(a._[0])).data : SKILL_HOME; } catch (e) { if (e?.name === "HomeError") { console.log("BLOCKED: " + e.message); process.exitCode = 3; return; } throw e; } }
   if (!a.get("cwd")) { const note = olderRunNote(a._[0]); if (note) console.log(note); }
   const ctx = context(a._[0], { cwd: home });
   const r = await run(ctx, { answersFile: a.get("answers"), snapshotDir: a.get("snapshot"), refresh: a.has("refresh"), requireVocabulary: a.has("require-vocabulary") });

@@ -55,7 +55,7 @@ export function allowedRoot(robots, agent) {
 }
 
 function readSide(target, role, o) {
-  const loc = locate(target, { cwd: o.cwd });
+  let loc; try { loc = locate(target, { cwd: o.home }); } catch (e) { if (e?.name === "HomeError") { console.error("BLOCKED: " + e.message); process.exit(3); } throw e; }   // o.home: the --cwd value, else none: each url side resolves to its own home (lib-home.mjs)
   const rel = (p) => { const r = path.relative(o.cwd, p); return (r.startsWith("..") || path.isAbsolute(r) ? path.resolve(p) : r).split(path.sep).join("/"); };
   const side = { role, target: loc.target, kind: loc.kind, host: loc.kind === "url" ? loc.host : path.basename(loc.root), loc, rel, errors: [] };
   const business = J(path.join(loc.pewp, "business.json")) || {};
@@ -321,7 +321,7 @@ function freshnessMode(a, opt) {
   const cwd = path.resolve(opt("--cwd", process.cwd()));
   let dirA, dirB, out = null;
   if (pos.length === 1 && isUrl(pos[0])) {
-    const loc = locate(pos[0], { cwd });
+    let loc; try { loc = locate(pos[0], { cwd: opt("--cwd") ? cwd : undefined }); } catch (e) { if (e?.name === "HomeError") { console.error("BLOCKED: " + e.message); process.exit(3); } throw e; }
     const done = (fs.existsSync(loc.snapshots) ? fs.readdirSync(loc.snapshots) : []).filter((d) => /^\d{4}-\d{2}-\d{2}(-\d+)?$/.test(d)).sort()
       .filter((d) => { const s = J(path.join(loc.snapshots, d, "_site.json")); return s && !s.stoppedEarly && s.finishedAt && s.pages?.length; });
     if (done.length < 2) { console.log(`ERROR AEO-012 cannot judge: ${done.length} complete snapshot(s) of ${loc.host}; fake freshness needs two (take another with live-target.mjs --fresh on a later day)`); process.exit(2); }
@@ -350,11 +350,11 @@ function main() {
   const cwd = path.resolve(opt("--cwd", process.cwd()));
   for (const k of ["--launch-state-a", "--launch-state-b"]) if (opt(k) && !["live", "preview", "planned"].includes(opt(k))) { console.error(`${k} must be live, preview or planned`); process.exit(2); }
   if (a.includes("--refresh")) for (const t of pos.filter(isUrl)) {
-    const r = spawnSync(process.execPath, [path.join(HERE, "live-target.mjs"), t, "--cwd", cwd, ...pass], { encoding: "utf8", timeout: 4 * 3600_000 + 300_000, maxBuffer: 64 * 1024 * 1024 });
+    const r = spawnSync(process.execPath, [path.join(HERE, "live-target.mjs"), t, ...(opt("--cwd") ? ["--cwd", cwd] : []), ...pass], { encoding: "utf8", timeout: 4 * 3600_000 + 300_000, maxBuffer: 64 * 1024 * 1024 });
     if (r.error?.code === "ETIMEDOUT") { console.error(`live-target timed out for ${t} (over 4 h 5 min): stopped`); process.exit(1); }
     process.stdout.write(r.stdout || ""); if (r.status !== 0) { console.error(`live-target failed for ${t} (${r.error ? r.error.code || r.error.message : r.signal ? `killed by ${r.signal}` : `exit ${r.status}`}): ${r.stderr || r.stdout}`); process.exit(1); }
   }
-  const A = readSide(pos[0], "A", { cwd, launch: opt("--launch-state-a") }), B = readSide(pos[1], "B", { cwd, launch: opt("--launch-state-b") });
+  const A = readSide(pos[0], "A", { cwd, home: opt("--cwd") ? cwd : undefined, launch: opt("--launch-state-a") }), B = readSide(pos[1], "B", { cwd, home: opt("--cwd") ? cwd : undefined, launch: opt("--launch-state-b") });
   const errs = [...A.errors, ...B.errors];
   if (errs.length) { for (const e of errs) console.error(e); process.exit(1); }
   const c = compare(A, B, { cwd });

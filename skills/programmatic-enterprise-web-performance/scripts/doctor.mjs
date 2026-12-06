@@ -17,7 +17,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { locate } from "./state.mjs";
-import { homeProblems } from "./lib-home.mjs";
+import { homeProblems, workspaceRoot } from "./lib-home.mjs";
 import { CHROME_PATH } from "./cdp-measure.mjs";
 import { defaultCache, cachedRelease } from "./authority.mjs";
 import { whichExe } from "./lib-freshness.mjs";
@@ -27,9 +27,9 @@ const a = process.argv.slice(2);
 const opt = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : null);
 const target = a[0] && !a[0].startsWith("--") ? a[0] : null;
 const offline = a.includes("--offline");
-if (a.includes("--homes")) { const bad = homeProblems(); for (const l of bad) console.log(l); console.log(`homes: ${bad.length} FAIL`); process.exit(bad.length ? 1 : 0); }
+if (a.includes("--homes")) { console.log(workspaceRoot() ? "workspace: set" : "workspace: none, client folders not scanned"); const bad = homeProblems(); for (const l of bad) console.log(l); console.log(`homes: ${bad.length} FAIL`); process.exit(bad.length ? 1 : 0); }
 // The env file is loaded FIRST: every read below sees process.env with the file's names added (never overriding a name already set).
-const loc = target ? locate(target, { cwd: opt("--cwd") || process.cwd() }) : null;
+const loc = target ? (() => { try { return locate(target, { cwd: opt("--cwd") || undefined }); } catch (e) { if (e?.name === "HomeError") { console.error("BLOCKED: " + e.message); process.exit(3); } throw e; } })() : null;
 let envInfo;
 try { envInfo = loadEnv({ envFile: envFileArg(a), pewp: loc?.pewp || null, cwd: process.cwd() }); }
 catch (e) { if (e instanceof EnvFileError) { console.error(`usage error: ${e.message}`); process.exit(2); } throw e; }
