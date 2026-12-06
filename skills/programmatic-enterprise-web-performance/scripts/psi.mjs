@@ -19,7 +19,7 @@
 // is cached 1 day under <pewp>/cache/psi/ (a cached answer costs no request and no wait).
 // Reads lighthouseResult.categories.performance.score (0..1, written as 0..100) and the numericValue of the audits largest-contentful-paint,
 // cumulative-layout-shift, total-blocking-time, first-contentful-paint, speed-index; and records the four category scores (0..100), lighthouseVersion and
-// every named audit's score (audits: { id: score }), so the Lighthouse accessibility audits (axe-core) back the A11 rules (VTV-PROOF).
+// every named audit's score (audits: { id: score }), so the Lighthouse accessibility audits (axe-core) back the A11 rules (HP-PROOF).
 // Writes <pewp>/psi/<date>.json = { generatedAt, pages: [{ url, strategy, performance, lcpMs, cls, tbtMs, fcpMs, speedIndexMs, fetchedAt, cacheFile, medianOf, runsAsked, runs: [{ run, performance, ..., fetchedAt, cacheFile }] }], failures: [{ url, strategy, run, error }] }
 // and prints one line per page: "psi <strategy> <url>: performance N, LCP N ms" (with --runs: one line per run, then "psi <strategy> <url>: median of N: performance N, LCP N ms").
 // Exit: 0 written (a page that failed is listed under `failures`), 1 every page failed, 2 usage, 3 no key or Google answered 429 (BLOCKED, like crux.mjs; the run stops at the first 429;

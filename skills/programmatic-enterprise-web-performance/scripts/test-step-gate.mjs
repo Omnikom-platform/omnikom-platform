@@ -48,16 +48,16 @@ await t("with a record of the run, a ledger line holds the start time of the run
 
 await t("with no record, the run name is hand- and the UTC date, and the client is the one of the caller", async () => {
   const pewp = tmp();
-  eq(runNames(pewp, { client: "vtv", now: () => NOW }), { run: "hand-2026-11-27", client: "vtv" });
-  eq(runNames(pewp, { client: "vtv", now: () => Date.parse("2026-11-27T23:30:00Z") }).run, "hand-2026-11-27", "late");
-  eq(runNames(pewp, { client: "vtv", now: () => Date.parse("2026-11-28T00:30:00Z") }).run, "hand-2026-11-28", "early");
-  const today = runNames(pewp, { client: "vtv" }).run;
+  eq(runNames(pewp, { client: "hp", now: () => NOW }), { run: "hand-2026-11-27", client: "hp" });
+  eq(runNames(pewp, { client: "hp", now: () => Date.parse("2026-11-27T23:30:00Z") }).run, "hand-2026-11-27", "late");
+  eq(runNames(pewp, { client: "hp", now: () => Date.parse("2026-11-28T00:30:00Z") }).run, "hand-2026-11-28", "early");
+  const today = runNames(pewp, { client: "hp" }).run;
   ok(/^hand-\d{4}-\d{2}-\d{2}$/.test(today), "with no now: " + today);
-  const gate = stepGate(pewp, { client: "vtv", ...GOOD(), fetch: net(() => ({ status: 200 })) });
+  const gate = stepGate(pewp, { client: "hp", ...GOOD(), fetch: net(() => ({ status: 200 })) });
   await ask(gate, "A1", API);
   const l = lines(pewp);
   eq(l.length, 1, "lines");
-  eq([l[0].run, l[0].client], ["hand-2026-11-27", "vtv"]);
+  eq([l[0].run, l[0].client], ["hand-2026-11-27", "hp"]);
   typeError(() => stepGate(pewp, { ...GOOD() }), "gate: bad client", "no client");
 });
 
@@ -66,22 +66,22 @@ await t("a record that cannot be read is an error, and so is a record with no st
   const file = path.join(pewp, "seo-run.json");
   const f = net(() => ({ status: 200 }));
   fs.writeFileSync(file, "not json");
-  typeError(() => stepGate(pewp, { client: "vtv", ...GOOD(), fetch: f }), "gate: the run log ", "not json");
-  typeError(() => runNames(pewp, { client: "vtv" }), "gate: the run log ", "runNames");
+  typeError(() => stepGate(pewp, { client: "hp", ...GOOD(), fetch: f }), "gate: the run log ", "not json");
+  typeError(() => runNames(pewp, { client: "hp" }), "gate: the run log ", "runNames");
   fs.writeFileSync(file, '{"version":2,"steps":[]}');
-  typeError(() => stepGate(pewp, { client: "vtv", ...GOOD(), fetch: f }), "gate: the run log ", "version 2");
+  typeError(() => stepGate(pewp, { client: "hp", ...GOOD(), fetch: f }), "gate: the run log ", "version 2");
   eq([f.calls.length, lines(pewp)], [0, []]);
   record(pewp, { runStartedAt: undefined });
-  typeError(() => stepGate(pewp, { client: "vtv", ...GOOD() }), "gate: bad run", "no start time");
+  typeError(() => stepGate(pewp, { client: "hp", ...GOOD() }), "gate: bad run", "no start time");
   record(pewp, { runStartedAt: "" });
-  typeError(() => stepGate(pewp, { client: "vtv", ...GOOD() }), "gate: bad run", "empty start time");
+  typeError(() => stepGate(pewp, { client: "hp", ...GOOD() }), "gate: bad run", "empty start time");
 });
 
 await t("with no table given, the real source table is read: a barred source is not sent", async () => {
   const pewp = tmp();
   const x = readSources().sources.find((r) => r.state === "barred" && (r.hosts ?? []).length > 0);
   ok(x, "the real table has no barred row with a host");
-  const gate = stepGate(pewp, { client: "vtv", now: () => NOW });
+  const gate = stepGate(pewp, { client: "hp", now: () => NOW });
   const r = await ask(gate, x.id, "https://" + x.hosts[0] + "/");
   eq([r.sent, r.why], [false, "terms"]);
   const l = lines(pewp);
@@ -92,18 +92,18 @@ await t("with no table given, the real source table is read: a barred source is 
 await t("the table and the other options of the caller reach the gate", async () => {
   const pewp = tmp();
   const f = net(() => ({ status: 200, body: "hello" }));
-  const gate = stepGate(pewp, { client: "vtv", ...GOOD(), fetch: f });
+  const gate = stepGate(pewp, { client: "hp", ...GOOD(), fetch: f });
   const r = await ask(gate, "A1", API);
   eq([r.sent, r.status, r.result], [true, 200, "read"]);
   eq(f.calls.length, 1, "calls");
   eq(lines(pewp)[0].at, "2026-11-27T08:00:00.000Z", "at");
   eq((await ask(gate, "DR4", API)).why, "unknown-source", "the table of the caller");
   const stops = path.join(pewp, "stops");
-  const second = stepGate(pewp, { client: "vtv", ...GOOD(), stopsDir: stops, fetch: net(() => ({ status: 429 })) });
+  const second = stepGate(pewp, { client: "hp", ...GOOD(), stopsDir: stops, fetch: net(() => ({ status: 429 })) });
   await ask(second, "A1", API);
   ok(fs.existsSync(stops) && fs.readdirSync(stops).length > 0, "no stop file in the folder of the caller");
-  typeError(() => stepGate(pewp, { client: "vtv", ...GOOD(), sleep: 5 }), "gate: sleep is a function", "sleep");
-  typeError(() => stepGate(pewp, { client: "vtv", ...GOOD(), quotaDir: "" }), "gate: bad quotaDir", "quotaDir");
+  typeError(() => stepGate(pewp, { client: "hp", ...GOOD(), sleep: 5 }), "gate: sleep is a function", "sleep");
+  typeError(() => stepGate(pewp, { client: "hp", ...GOOD(), quotaDir: "" }), "gate: bad quotaDir", "quotaDir");
 });
 
 await t("the caller cannot name the run: the record names it", async () => {
@@ -117,8 +117,8 @@ await t("the caller cannot name the run: the record names it", async () => {
 await t("a folder name that is empty or is not a text is an error", async () => {
   const pewp = tmp();
   for (const bad of ["", undefined, null, 7]) {
-    typeError(() => runNames(bad, { client: "vtv" }), "gate: bad pewp", "runNames " + String(bad));
-    typeError(() => stepGate(bad, { client: "vtv", sources: TABLE() }), "gate: bad pewp", "stepGate " + String(bad));
+    typeError(() => runNames(bad, { client: "hp" }), "gate: bad pewp", "runNames " + String(bad));
+    typeError(() => stepGate(bad, { client: "hp", sources: TABLE() }), "gate: bad pewp", "stepGate " + String(bad));
   }
 });
 

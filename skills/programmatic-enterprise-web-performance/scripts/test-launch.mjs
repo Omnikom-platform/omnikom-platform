@@ -49,7 +49,7 @@ for (const mod of [http, https]) for (const fn of ["request", "get"]) { const re
 syncBuiltinESMExports();
 `;
 
-// stand-in for E:\Alex Sevilla\tools\detailed-seo\run.mjs: same CLI shape (<url> --out <dir>), same data.json fields the check reads
+// stand-in for E:\Alder Quill\tools\detailed-seo\run.mjs: same CLI shape (<url> --out <dir>), same data.json fields the check reads
 const FAKE_DSEO = String.raw`import fs from "node:fs";
 import path from "node:path";
 const url = process.argv[2], out = process.argv[process.argv.indexOf("--out") + 1];
