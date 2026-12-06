@@ -103,6 +103,16 @@ export function planOwn(list) {
   if (!list.length) return { exit: 1, lines: ['mutate: FAIL: no mutant is selected for --own-baseline: a run that ran nothing is not a pass'], modules: [] };
   return { exit: null, lines: [], modules: ownModules(list) };
 }
+// ---- --changed PATH (the land run's changed-parts mutants; CI never passes --own-baseline): the rows whose file is a changed path run, a row with a 6th slot on its own
+// baseline, the others on the full suite. -> changedFiles: the PATHs, null when the flag is not there.
+export const changedFiles = argv => { const l = argv.flatMap((a, i) => (a === '--changed' && argv[i + 1] !== undefined ? [argv[i + 1]] : [])); return l.length ? l : null; };
+export const changedRows = (rows, changed) => rows.filter(m => changed.includes('tools/omnikom-cli/' + m[1]));
+export const rowOwn = hasSlot;
+// -> { exit, lines, rows }: exit 0 and the one line when no row is kept, null go.
+export function planChanged(rows) {
+  if (!rows.length) return { exit: 0, lines: ['CLI changed-parts mutants: no row for the changed files'], rows };
+  return { exit: null, rows, lines: rows.map(m => 'changed: ' + m[0] + ': ' + (rowOwn(m) ? 'own baseline (' + m[5].join(',') + ')' : 'full suite: no killer modules')) };
+}
 export const countChecks = out => String(out || '').split('\n').filter(l => /^(ok  |FAIL) /.test(l)).length;
 // A catch under --own-baseline is a printed "FAIL " check line of the named modules and nothing else: a crash, a usage error (exit 2), a kill at the limit or a run that
 // printed no check is BROKEN (classify() above counts those as caught for the full runs, and keeps doing so). -> { state: 'caught' | 'survived' | 'broken', fails, why }
@@ -443,6 +453,12 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   check('own baseline: an empty 6th slot and a non-array 6th slot are refused too', planOwn([['d', 'f', 'x', 'y', 'unit', []]]).exit === 2 && planOwn([['d', 'f', 'x', 'y', 'unit', 'takeTests']]).exit === 2);
   check('own baseline: no selected row is exit 1 (a run that ran nothing is not a pass)', planOwn([]).exit === 1);
   check('own baseline: rows that all name modules are planned (exit null, the union is the baseline)', planOwn([rowA, rowB]).exit === null && same(planOwn([rowA, rowB]).modules, ['takeTests', 'runSinkTests']));
+  // ---- --changed (CI-DIET-4 B2a-2): the land run's changed-parts mutants
+  const rAudit = ['a', 'commands/audit.mjs', 'x', 'y', 'unit', ['takeTests']], rLib = ['c', 'lib/x.mjs', 'x', 'y', 'unit'];
+  check('changed: --changed PATH is read once per flag, and null when the flag is not there', same(changedFiles(['--changed', 'p', '--only', 'z', '--changed', 'q']), ['p', 'q']) && changedFiles(['--only', 'z']) === null, JSON.stringify(changedFiles(['--changed', 'p', '--changed', 'q'])));
+  check('changed: only the rows whose file (relative to tools/omnikom-cli/) is a changed path are kept', same(changedRows([rAudit, rLib], ['tools/omnikom-cli/commands/audit.mjs']).map(m => m[0]), ['a']) && changedRows([rAudit, rLib], ['docs/x.md']).length === 0, JSON.stringify(changedRows([rAudit, rLib], ['tools/omnikom-cli/commands/audit.mjs'])));
+  check('changed: a row with a 6th slot is planned with its own baseline, a row without one against the full suite (no killer modules)', rowOwn(rAudit) === true && rowOwn(rLib) === false && planChanged([rAudit]).lines[0].includes('own baseline (takeTests)') && planChanged([rLib]).lines[0].includes('full suite: no killer modules'), JSON.stringify([planChanged([rAudit]), planChanged([rLib])]));
+  check('changed: no matching row prints the one line and exits 0', planChanged([]).exit === 0 && same(planChanged([]).lines, ['CLI changed-parts mutants: no row for the changed files']) && planChanged([rLib]).exit === null, JSON.stringify(planChanged([])));
   const okOut = 'ok   one\nok   two\n';
   check('own classify: a printed FAIL line is a catch', classifyOwn({ status: 1, out: okOut + 'FAIL take: x\n', err: '' }).state === 'caught');
   check('own classify: a FAIL line with exit 0 is still a catch', classifyOwn({ status: 0, out: 'FAIL take: x\n', err: '' }).state === 'caught');
