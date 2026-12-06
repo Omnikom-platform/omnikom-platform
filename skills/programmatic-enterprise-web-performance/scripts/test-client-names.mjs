@@ -29,6 +29,7 @@ if (args.includes("--mutants")) {
     { id: "key-check-call-removed", file: "test-client-names.mjs", from: "if (!keyMatches(key, guardJson" + ".check)) {", to: "if (false) {", red: "case 7:" },
     { id: "path-words-skipped", file: "test-client-names.mjs", from: "const ph = [...new Set(wordsOf(f" + ".path)", to: "const ph = [...new Set([]", red: "case 6:" },
     { id: "dir-skip-ignored", file: "test-client-names.mjs", from: "if (dirs.some((p) => f.path.start" + "sWith(p))) {", to: "if (false) {", red: "case 8:" },
+    { id: "dir-count-check-off", file: "test-client-names.mjs", from: "n !== DIR_LINES" + "_RULED ?", to: "false ?", red: "case 10:" },
     { id: "key-self-check-skipped", file: "test-client-names.mjs", from: "=> hmacOf(key, CHECK_WORD) " + "=== check;", to: "=> true;", red: "case 5:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cnames-mut-"));
@@ -85,6 +86,8 @@ function parseAllow(text) {
   }
   return { hits, dirs, bad };
 }
+const DIR_LINES_RULED = 3;
+const dirCountLine = (n) => (n !== DIR_LINES_RULED ? "CLIENT-NAMES: " + n + " dir lines, the head ruled " + DIR_LINES_RULED : null);
 function guard({ key, list, files, allow, dirs = [] }) {
   const known = (h) => list.has(h);
   const found = [];
@@ -150,6 +153,12 @@ CASE("case 9: a dir line that matches no tracked path fails as stale", () => {
   return [!r.dirStale || r.dirStale.length !== 1 ? "stale dirs " + (r.dirStale && r.dirStale.length) : false, p.bad.length !== 1 && "a dir line without its end condition was accepted"];
 });
 
+CASE("case 10: an allow text with a fourth dir line is red, three are not", () => {
+  const three = "dir clients/ a | ends: x\ndir tools/ b | ends: y\ndir skills/ c | ends: z\n";
+  const p3 = parseAllow(three), p4 = parseAllow(three + "dir tools/x/ d | ends: w\n");
+  const r4 = guard({ key: FK, list: FL, files: FILES, allow: [], dirs: p4.dirs.filter((d) => d !== "clients/") });
+  return [p4.dirs.length !== 4 && "parsed dirs " + p4.dirs.length, dirCountLine(p3.dirs.length) !== null && "three dir lines were refused", dirCountLine(p4.dirs.length) !== "CLIENT-NAMES: 4 dir lines, the head ruled 3" && "a fourth dir line was accepted", r4.dirSkipped < 1 && "the fourth line did not match a fixture path"];
+});
 CASE("case 5: the key self-check accepts the right key and refuses a wrong one", () => {
   const chk = hmacOf(FK, CHECK_WORD);
   return [!keyMatches(FK, chk) && "right key refused", keyMatches("another-key", chk) && "wrong key accepted"];
@@ -187,6 +196,7 @@ if (!args.includes("--fixture-only")) {
   }
   const list = new Set(guardJson.names);
   const pa = parseAllow(fs.readFileSync(path.join(dir, "client-names-allow.txt"), "utf8"));
+  { const msg = dirCountLine(pa.dirs.length); if (msg) { console.log(msg); process.exit(1); } }
   for (const b of pa.bad) { console.log("CLIENT-NAMES: allow line badly formed"); process.exitCode = 1; }
   const allow = pa.hits;
   const r = guard({ key, list, files, allow, dirs: pa.dirs });
