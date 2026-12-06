@@ -1,0 +1,135 @@
+{
+ "slug": "b2b-staffing-service",
+ "title": "Managed staffing or outsourced team service sold to businesses (B2B; the seller holds no licence of its clients' trade)",
+ "jurisdiction": "US federal; state rules where marked",
+ "sources": [
+  "FTC Act section 5 (15 U.S.C. 45); FTC Policy Statement on Advertising Substantiation (1984)",
+  "FTC Guides Concerning Endorsements and Testimonials (16 CFR 255)",
+  "TCPA (47 U.S.C. 227); FCC rules (47 CFR 64.1200); FTC Telemarketing Sales Rule (16 CFR 310); CAN-SPAM Act (15 U.S.C. 7701 et seq.)",
+  "CalOPPA (Cal. Bus. & Prof. Code 22575)"
+ ],
+ "notes": "Items with severity warn are reported as WARN and fail only under --strict (launch). A business waives an item with --waive <id> when its own sign-off lifts the rule. The business values come from business.json credentials {licensed}. This pack is general: it holds no client name and no client fact.",
+ "aliases": [
+  "managed-staffing",
+  "outsourced-staffing",
+  "virtual-assistant-service",
+  "b2b-service"
+ ],
+ "types": [
+  "dedicated staff on a monthly plan",
+  "staff by the hour or task",
+  "done-for-you managed service"
+ ],
+ "items": [
+  {
+   "id": "STF-PLACEHOLDER-001",
+   "type": "forbidden-phrases",
+   "severity": "fail",
+   "description": "No unfilled placeholder such as {{PHONE}} or [TODO] visible on a published page",
+   "source": "Nothing that needs a placeholder publishes until it is filled (the same rule as every pack)",
+   "patterns": [
+    "\\{\\{\\s*[A-Z][A-Z0-9_]*\\s*\\}\\}",
+    "\\[(?:TODO|TBD|INSERT)[^\\]]*\\]"
+   ]
+  },
+  {
+   "id": "STF-GUAR-001",
+   "type": "forbidden-phrases",
+   "severity": "fail",
+   "description": "No guaranteed outcome: no guaranteed leads, appointments, results, closings, deals, sales, listings, revenue or ROI",
+   "source": "FTC Act section 5 (15 U.S.C. 45) deceptive claims; FTC Policy Statement on Advertising Substantiation (1984)",
+   "patterns": [
+    "guaranteed (?:leads|appointments|results|closings|deals|sales|listings|revenue|roi)",
+    "we guarantee (?:you )?(?:\\d+ )?(?:leads|appointments|closings|deals|results)"
+   ]
+  },
+  {
+   "id": "STF-TOP-001",
+   "type": "forbidden-phrases",
+   "severity": "warn",
+   "description": "No unproven 'number one' or 'best in the nation' claim",
+   "source": "FTC Policy Statement on Advertising Substantiation (1984); FTC Act section 5 (15 U.S.C. 45)",
+   "patterns": [
+    "(?:the |our |america'?s )?#\\s?1(?:-| )(?:rated |ranked )?(?:[a-z]+ ){0,2}(?:service|provider|company|agency|team|firm|choice)\\b",
+    "\\bnumber one (?:rated |ranked )?(?:[a-z]+ ){0,2}(?:service|provider|company|agency|team|firm|choice)\\b",
+    "\\bbest in the (?:nation|country|industry)\\b"
+   ]
+  },
+  {
+   "id": "STF-NOLIC-001",
+   "type": "forbidden-phrases",
+   "severity": "fail",
+   "unlessField": "credentials.licensed",
+   "description": "The seller does not call itself a licensed agent, broker or brokerage in its clients' trade (off when credentials.licensed is set)",
+   "source": "FTC Act section 5 (15 U.S.C. 45) (misrepresented qualifications); state licence laws forbid an unlicensed person to advertise as a licensee (state by state, UNVERIFIED per state)",
+   "patterns": [
+    "\\bwe(?:'re| are) (?:a |an |your )?licensed (?:real estate |insurance |mortgage )?(?:agents?|brokers?|brokerage|realtors?|salesperson)\\b",
+    "\\bwe(?:'re| are) (?:a |an )?(?:licensed )?(?:real estate )?brokerage\\b",
+    "\\bour licensed (?:real estate )?(?:agents|brokers|realtors)\\b"
+   ]
+  },
+  {
+   "id": "STF-COMPLY-001",
+   "type": "forbidden-phrases",
+   "severity": "warn",
+   "description": "No promise that the service makes the client legally compliant; the client's own calling stays the client's duty",
+   "source": "TCPA (47 U.S.C. 227) and the FTC Telemarketing Sales Rule (16 CFR 310) put the duty on the calling party; a compliance promise is an unsubstantiated claim (FTC Act section 5 (15 U.S.C. 45))",
+   "patterns": [
+    "100% (?:tcpa |dnc |legally )?compliant",
+    "guaranteed (?:tcpa |dnc )?complian",
+    "fully (?:tcpa|dnc) compliant",
+    "we can (?:legally )?(?:cold )?call any(?:one| homeowner| number)"
+   ]
+  },
+  {
+   "id": "STF-FORM-001",
+   "type": "required-when-present",
+   "severity": "warn",
+   "pageHasForm": true,
+   "description": "A page with a form shows consent wording (who may contact the person, by which channel) and mentions the privacy policy",
+   "source": "TCPA (47 U.S.C. 227) and FCC rules (47 CFR 64.1200): prior express written consent for marketing calls and texts; CAN-SPAM Act (15 U.S.C. 7701 et seq.). WARN because the gate sees a form, not a phone field",
+   "require": [
+    {
+     "label": "consent wording: by submitting, you agree to be contacted by call, text or email",
+     "pattern": "(?:agree|consent|authori[sz]e)[^.]{0,200}(?:calls?|texts?|sms|messages?|emails?|contact(?:ed)?)"
+    },
+    {
+     "label": "a link or mention of the privacy policy",
+     "pattern": "privacy (?:policy|notice)"
+    }
+   ]
+  },
+  {
+   "id": "STF-RESULTS-001",
+   "type": "required-when-present",
+   "severity": "warn",
+   "trigger": "case stud(?:y|ies)|testimonial|client results?|success stor(?:y|ies)",
+   "nearChars": 400,
+   "description": "A case study, testimonial or client result says within 400 characters that results are not typical or the example is illustrative",
+   "source": "FTC Guides Concerning Endorsements and Testimonials (16 CFR 255.2)",
+   "require": [
+    {
+     "label": "a note that results are not typical, or that the example is illustrative",
+     "pattern": "(?:results|outcomes) (?:are not|aren't|may not be) typical|individual results (?:vary|may vary)|not an actual (?:customer|client) result|illustrative example"
+    }
+   ]
+  },
+  {
+   "id": "STF-DISC-001",
+   "type": "required-pages",
+   "severity": "warn",
+   "description": "Disclosure pages exist: a privacy policy and an accessibility statement",
+   "source": "CalOPPA (Cal. Bus. & Prof. Code 22575) for the privacy policy; an accessibility statement as good practice (ADA Title III web coverage UNVERIFIED). WARN while planning, FAIL under --strict at launch",
+   "anyOf": [
+    [
+     "/privacy/",
+     "/privacy-policy/"
+    ],
+    [
+     "/accessibility/",
+     "/accessibility-statement/"
+    ]
+   ]
+  }
+ ]
+}
