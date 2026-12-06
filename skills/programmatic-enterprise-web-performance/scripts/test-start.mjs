@@ -322,6 +322,14 @@ async function runScenariosInner(sdir, only, results) {
     w(path.join(repo2, ".pewp", "position.json"), JSON.stringify({ position: { site: "https://fixture.test/", reach: "local" } }));
     r = P.W.start("audit-repo", [repo2], ["--pipeline", P.PL]);
     check("PO: a position that turns no step off is not refused in another mode", r.code === 0 && !r.out.includes(MSG) && /PLAN audit-repo/.test(r.out), `${r.code} ${r.out.slice(0, 300)}`);
+    // 7b. a part off by its engine-part default (forums: the beta key) is not a step the position turned off
+    const PLF = path.join(P.W.root, "po-forums.json"); w(PLF, JSON.stringify({ version: 1, name: "pof", what: "pof", conventions: {}, vars: {}, steps: [...STEPS, S1("forums", { script: "scripts/doctor.mjs", args: ["{url}"] })] }, null, 1));
+    const repo3 = path.join(P.W.cwd, "poRepo3"); fs.mkdirSync(repo3, { recursive: true }); fs.writeFileSync(path.join(repo3, "index.html"), "<html></html>");
+    r = P.W.start("audit-repo", [repo3], ["--pipeline", PLF]);
+    check("PO: audit-repo with no position answers and the forums step off by its beta default is not refused", r.code === 0 && !r.out.includes(MSG) && /PLAN audit-repo/.test(r.out), `${r.code} ${r.out.slice(0, 300)}`);
+    w(path.join(repo3, ".pewp", "position.json"), JSON.stringify({ position: { site: "none" } }));
+    r = P.W.start("audit-repo", [repo3], ["--pipeline", PLF]);
+    check("PO: audit-repo with a stated answer that turns a step off is still refused, and the refusal names that step, not forums", r.code === 2 && r.out.includes(MSG) && /snapshot/.test(r.out) && !/\bforums\b/.test(r.out), `${r.code} ${r.out.slice(0, 300)}`);
     P.W.cleanup();
     // 8. the children of build-site.mjs and run-lanes.mjs against every step with skipWhen
     const children = [...new Set(["build-site.mjs", "run-lanes.mjs"].flatMap((f) => [...fs.readFileSync(path.join(sdir, f), "utf8").matchAll(/"([a-z0-9-]+\.mjs)"/g)].map((m) => m[1])))].sort();
@@ -892,6 +900,7 @@ async function runScenariosInner(sdir, only, results) {
 
 // ---------------- mutants ----------------
 const MUTANTS = [
+  { name: "audit-repo counts a beta-default step as turned off by the position", file: "start.mjs", from: 'steps.filter((x) => x.mode !== "ON" && x.rule !== "beta"); if (off.length) die(', to: 'steps.filter((x) => x.mode !== "ON"); if (off.length) die(', sc: "PO", expect: [/^PO: audit-repo with no position answers and the forums step off/] },
   { name: "stale detection disabled", file: "start.mjs", from: "if (rec.inputsHash && rec.inputsHash !== cur.hash) {", to: "if (false) {", sc: "A+B+D", expect: [/^A: steps whose input changed are marked stale/, /^B: a changed targets\.json marks plan/, /^D: editing redirect-map\.csv/] },
   { name: "--go not needed to run stages", file: "start.mjs", from: "if (!go && !val(\"--ack\")) {", to: "if (false) {", sc: "A", expect: [/^A: plan only/] },
   { name: "approval exit 3 treated as approved", file: "start.mjs", from: "(r.code === 0 ? { outcome: \"done\", message: \"approved copy matches the working file\" } : r.code === 3 ?", to: "(r.code === 0 || r.code === 3 ? { outcome: \"done\", message: \"approved copy matches the working file\" } : r.code === 99 ?", sc: "B", expect: [/^B: the approval stop prints the diff/] },

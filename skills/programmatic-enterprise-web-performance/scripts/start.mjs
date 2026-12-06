@@ -802,7 +802,7 @@ const finish = (code) => { writeRunFiles(code); process.exit(code); };
 // ---------------------------------------------------------------- main
 if (mode !== "audit-live") {   // the other modes never ask plan(): a position that turns a step off would be run as if nothing were off
   const lm0 = loadManifest(PIPELINE_FILE);
-  if (lm0.ok) { const off = positionPlan(lm0.manifest).steps.filter((x) => x.mode !== "ON"); if (off.length) die(`${mode}: ${NO_POSITION_MODE} (${rel(pewp)} turns off or blocks ${off.length} step(s): ${off.map((x) => x.id).join(", ")}). Nothing was run.`, 2); }
+  if (lm0.ok) { const off = positionPlan(lm0.manifest).steps.filter((x) => x.mode !== "ON" && x.rule !== "beta"); if (off.length) die(`${mode}: ${NO_POSITION_MODE} (${rel(pewp)} turns off or blocks ${off.length} step(s): ${off.map((x) => x.id).join(", ")}). Nothing was run.`, 2); }
 }
 const ALL = sequence();
 const SEQ = ALL.filter((s) => !s.manifest?.onDemand || s.name === val("--stage")); // an onDemand step is part of a run only when --stage names it
