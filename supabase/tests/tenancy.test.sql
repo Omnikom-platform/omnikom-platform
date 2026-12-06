@@ -5360,7 +5360,7 @@ begin
   r := test.t60_run(w, 't60-f', '2026-12-06 11:00:00+00');
   -- a 15th family id, a 15th row, a number outside 1 to 14
   for i in 1..15 loop many := many || jsonb_build_array(test.t60_row(fams[least(i, 14)], 'OK', '2026-12-05', 'f')); end loop;
-  perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, many), 'I-ANSWER families');
+  perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, many), 'I-ANSWER families: Send an array of 14 rows at most.');
   perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'f') || '{"family":"social-media"}'::jsonb)), 'I-ANSWER families');
   perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'f') || '{"n":15}'::jsonb)), 'I-ANSWER families');
   perform test.expect_error(format($q$select service.run_families(%L, 't60-f', %L::jsonb, null)$q$, r, jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'f') || '{"n":0}'::jsonb)), 'I-ANSWER families');
@@ -5417,7 +5417,9 @@ begin
   assert not exists (select 1 from public.client_family f where f.run_id = any (runs)) and exists (select 1 from public.client_family f where f.workspace_id = w and f.run_id is null), 'T60h the rows of a removed run have run_id null';
   assert (select c2.run_id is null and c2.pct = 60 from public.client_score c2 where c2.workspace_id = w), 'T60h a removed run leaves the score with run_id null';
   assert jsonb_array_length(service.client_data(test.t60_staff(), w) -> 'rows') = cnt and (service.client_data(test.t60_staff(), w) -> 'client' -> 'run_id') = 'null'::jsonb, 'T60h client_data answers with run_id null, no error';
+  perform service.run_families(test.t60_run(c, 't60-h', '2026-12-06 13:00:00+00'), 't60-h', jsonb_build_array(test.t60_row('maps', 'OK', '2026-12-05', 'h')), null);
   assert (select count(*) > 0 from public.client_score where workspace_id = c), 'T60h setup: the second workspace holds data';
+  assert (select count(*) > 0 from public.client_family where workspace_id = c), 'T60h setup: the second workspace holds family rows';
   delete from workspaces where id = c;
   assert (select count(*) = 0 from public.client_family where workspace_id = c) and (select count(*) = 0 from public.client_score where workspace_id = c), 'T60h a removed workspace leaves 0 rows in both tables';
 end $$;
