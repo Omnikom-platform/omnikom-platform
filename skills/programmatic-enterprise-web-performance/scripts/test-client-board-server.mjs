@@ -34,7 +34,7 @@ async function scenarios(dir) {
     catch (e) { check("1: board-server.mjs loads", false, e.message); return results; }
     const contract = JSON.parse(fs.readFileSync(path.join(dir, "client-board-contract.json"), "utf8"));
     const root = path.join(tmp, "skill"), clients = path.join(tmp, "clients");
-    fs.cpSync(path.join(FX, "vtv-shape", "pewp"), path.join(root, "site-checks", "fixture-one.example", ".pewp"), { recursive: true });
+    fs.cpSync(path.join(FX, "sparse-shape", "pewp"), path.join(root, "site-checks", "fixture-one.example", ".pewp"), { recursive: true });
     fs.mkdirSync(path.join(clients, "fixture-one"), { recursive: true }); fs.writeFileSync(path.join(clients, "fixture-one", "profile.md"), "# Fixture Co One\n");
     fs.copyFileSync(path.join(here, "..", "pipeline.json"), path.join(root, "pipeline.json"));
     fs.copyFileSync(path.join(dir, "client-board-contract.json"), path.join(root, "client-board-contract.json"));
