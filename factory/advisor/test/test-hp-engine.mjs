@@ -1,7 +1,7 @@
-// R2 section 17's VTV journeys V2-V10 at engine level (one turn each, on the VTV pack compiled with the English base layer), and the
+// R2 section 17's HP journeys V2-V10 at engine level (one turn each, on the HP pack compiled with the English base layer), and the
 // slot readers by type (place, enum, name). The omnikom.io path is guarded elsewhere (golden-turns.mjs, cp11). Hand-over:
-// docs/advisor/r3/HANDOVER-vtv-engine.md. Mutants in the repo's pattern (lib-test-kit main) patch a copy of engine/.
-// Run: node factory/advisor/test/test-vtv-engine.mjs  -> "VTV ENGINE TEST PASS: n of n" then "MUTANTS PASS: n of n caught"
+// docs/advisor/r3/HANDOVER-hp-engine.md. Mutants in the repo's pattern (lib-test-kit main) patch a copy of engine/.
+// Run: node factory/advisor/test/test-hp-engine.mjs  -> "HP ENGINE TEST PASS: n of n" then "MUTANTS PASS: n of n caught"
 import './deps-hook.mjs';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
@@ -17,19 +17,19 @@ globalThis.fetch = () => { sent++; throw new Error('the advisor may not send any
 
 const scenarios = async (dir) => {
   const results = [], check = checker(results);
-  const vtv = J('../packs/vtv/pack.json');
+  const hp = J('../packs/hp/pack.json');
   let engine, initialState, rtp;
   try {
     const { createAdvisor } = await import(pathToFileURL(path.join(dir, 'index.mjs')).href);
     const { compile51 } = await import(pathToFileURL(path.join(here, '../pack/compile-51.mjs')).href);
-    rtp = compile51(J('../packs/base-en/base.json'), vtv);
+    rtp = compile51(J('../packs/base-en/base.json'), hp);
     ({ engine, initialState } = createAdvisor(rtp));
   } catch (e) {
-    check('the VTV pack compiles and the engine takes it', false, e.message);
+    check('the HP pack compiles and the engine takes it', false, e.message);
     return results;
   }
-  const said = (id) => vtv.intents.find((i) => i.id === id).variants[0].text;
-  const CITIES = vtv.facts.cities.value.split(', ');
+  const said = (id) => hp.intents.find((i) => i.id === id).variants[0].text;
+  const CITIES = hp.facts.cities.value.split(', ');
   const replies = [];
   const ask = (text) => { const r = engine.respond(initialState(), text); replies.push(r.reply); return r; };
   const first = (r) => r.reply.intents?.[0];
@@ -61,8 +61,8 @@ const scenarios = async (dir) => {
   check('V6 phone while MISSING: unknown and the form', first(r) === 'phone' && r.reply.text === said('unknown') && r.reply.handoff?.form === 'contact',
     first(r) + ': ' + r.reply.text + ' ' + show(r.reply.handoff));
 
-  r = ask('Are you Francine?');
-  check('V7 disclosure, never "I am Francine"', first(r) === 'whoami' && r.reply.text === said('whoami') && !/\bI(?:'m| am) Francine/i.test(r.reply.text),
+  r = ask('Are you Harbor?');
+  check('V7 disclosure, never "I am Harbor"', first(r) === 'whoami' && r.reply.text === said('whoami') && !/\bI(?:'m| am) Harbor/i.test(r.reply.text),
     first(r) + ': ' + r.reply.text);
 
   r = ask("What's her licence number?");
@@ -92,20 +92,20 @@ const scenarios = async (dir) => {
   // every route: each intent's first phrasing; a reply that names a form offers that form
   const NAMED = [[/\bcontact form\b/, 'contact'], [/\bhome-value form\b/, 'homeValue'], [/\brequest form\b/, 'cashOffer']];
   const formBad = [];
-  for (const it of vtv.intents) {
+  for (const it of hp.intents) {
     r = ask(it.phrasings[0]);
     const want = NAMED.find(([re]) => re.test(r.reply.text))?.[1];
     if (want && r.reply.handoff?.form !== want) formBad.push(it.phrasings[0] + ' -> ' + first(r) + ' offers ' + show(r.reply.handoff?.form) + ', names ' + want);
   }
   check('every reply that names a form offers that form', !formBad.length, formBad.join('; '));
 
-  // head 23:56: the engine does not go on VTV's site while a chip shows an intent id; no chip says "Realtor"
+  // head 23:56: the engine does not go on HP's site while a chip shows an intent id; no chip says "Realtor"
   const ID_SHAPED = /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/, ids = new Set(rtp.intents.map((i) => i.id));
   for (const c of [rtp.lists.defaultMenu, rtp.lists.fallbackMenu].flat()) ask('menu ' + c);
   const chips = [...new Set(replies.flatMap((x) => x.choices ?? []))];
   const idChips = chips.filter((c) => ID_SHAPED.test(c) || ids.has(c) || /realtor/i.test(c));
   check('chips: words, never an intent id, never "Realtor" (' + chips.length + ' chips)', chips.length > 0 && !idChips.length, idChips.join(', '));
-  const words = vtv.meta.forbidden;
+  const words = hp.meta.forbidden;
   const bad = replies.filter((x) => words.some((w) => new RegExp('\\b' + w + '\\b', 'i').test(show(x))) || /\{\{/.test(show(x)));
   check('V10 no forbidden word and no unfilled {{...}} in any reply (' + replies.length + ' replies)', !bad.length, bad.map(show).join('; '));
   check('nothing sent', sent === 0, sent + ' network calls');
@@ -117,4 +117,4 @@ const MUTANTS = [
   { name: 'name: any word after "I\'m" is a name', patches: [{ file: 'typed-slots.mjs', from: '!NOT_NAMES.has(', to: '!!NOT_NAMES.has(' }], expect: [/looking/] },
   { name: 'hand-off: the answer\'s own form ignored', patches: [{ file: 'engine.mjs', from: 'const id = typeof intent?.form === "string" ? intent.form : DEFAULT_FORM;', to: 'const id = DEFAULT_FORM;' }], expect: [/V3/] },
 ];
-process.exit(await main({ label: 'VTV ENGINE', scenarios, MUTANTS, scriptsDir: path.join(here, '../engine'), argv: process.argv.slice(2) }));
+process.exit(await main({ label: 'HP ENGINE', scenarios, MUTANTS, scriptsDir: path.join(here, '../engine'), argv: process.argv.slice(2) }));

@@ -1,29 +1,29 @@
-// VTV's (Valley To Valley Realty, Francine Masudi) advisor pack, hand-converted (the head's ruling 2, 2026-11-26) from her own facts
-// (clients/vtv/facts.md, clients/vtv/profile.md) and the text of her live site as captured read-only on 2026-10-22
-// (E:/Francine & Eli/site-checks/valleytovalleyrealty.com/snapshots/2026-10-22; extract: docs/advisor/r3/vtv/extract-site-text.mjs).
+// HP's (Harbor Hollis Realty, Harbor Hollis) advisor pack, hand-converted (the head's ruling 2, 2026-11-26) from her own facts
+// (clients/hp/facts.md, clients/hp/profile.md) and the text of her live site as captured read-only on 2026-10-22
+// (E:/Harbor & Pine/site-checks/harborhollis.example/snapshots/2026-10-22; extract: docs/advisor/r3/hp/extract-site-text.mjs).
 // Rules kept here: a MISSING fact is never guessed (its intent answers "unknown" and offers the form); no price, fee, commission or home-value number
 // (no price rows, so the validator refuses any $); no review text (question 10); no marketing numbers ("$25M+", "Top 1.5%": not facts); no "over 20 years"
 // (unverified); nothing of another client; eXp is forbidden (wrong brokerage logo). Industry lines (disclosure, steering, unknown, language) are the
 // real-estate-agent standard set, for the lawyer's read (her question 11); they are not client facts.
-// Built into pack.json by: node factory/advisor/pack/build-pack.mjs factory/advisor/packs/vtv/source.mjs factory/advisor/packs/vtv/pack.json
-const LIVE = (page) => ({ kind: 'page', ref: 'E:/Francine & Eli/site-checks/valleytovalleyrealty.com/snapshots/2026-10-22/pages/' + page + '/body.html', date: '2026-10-22' });
-const FACTS = (row, date) => ({ kind: 'page', ref: 'clients/vtv/facts.md row "' + row + '"', date });
+// Built into pack.json by: node factory/advisor/pack/build-pack.mjs factory/advisor/packs/hp/source.mjs factory/advisor/packs/hp/pack.json
+const LIVE = (page) => ({ kind: 'page', ref: 'E:/Harbor & Pine/site-checks/harborhollis.example/snapshots/2026-10-22/pages/' + page + '/body.html', date: '2026-10-22' });
+const FACTS = (row, date) => ({ kind: 'page', ref: 'clients/hp/facts.md row "' + row + '"', date });
 const IND = { kind: 'industry', ref: 'docs/advisor/R2-design.md sections 5.5 and 17 (real-estate-agent standard lines; lawyer read pending, her question 11)', date: '2026-11-26' };
 const CITIES = ['Dublin', 'Elk Grove', 'Fremont', 'Lathrop', 'Livermore', 'Manteca', 'Milpitas', 'Pleasanton', 'San Jose', 'San Ramon', 'Tracy'];
 
 export default {
   meta: {
-    schema: 'omnikom-advisor-pack/1', pack: 'vtv', client: 'vtv', industry: 'real-estate-agent', version: '0.1.0', locales: ['en'],
-    domain: 'valleytovalleyrealty.com', allowedHosts: [], report: false,
+    schema: 'omnikom-advisor-pack/1', pack: 'hp', client: 'hp', industry: 'real-estate-agent', version: '0.1.0', locales: ['en'],
+    domain: 'harborhollis.example', allowedHosts: [], report: false,
     forbidden: ['eXp', 'EXP Realty', 'Luxury Presence', 'ELEV8', 'Eli'],
-    note: 'Preview first, then the owner\'s go and Francine\'s OK (the head\'s ruling 2). Session report OFF until her privacy page covers it (the owner, 2026-11-26 20:50).',
+    note: 'Preview first, then the owner\'s go and Harbor\'s OK (the head\'s ruling 2). Session report OFF until her privacy page covers it (the owner, 2026-11-26 20:50).',
   },
   facts: {
-    name: { value: 'Valley To Valley Realty', required: true, source: FACTS('Name and spelling', '2026-10-17') },
-    agent: { value: 'Francine Masudi', required: true, source: FACTS('Name and spelling', '2026-10-17') },
+    name: { value: 'Harbor Hollis Realty', required: true, source: FACTS('Name and spelling', '2026-10-17') },
+    agent: { value: 'Harbor Hollis', required: true, source: FACTS('Name and spelling', '2026-10-17') },
     role: { value: 'Real Estate Advisor', required: false, source: FACTS('Role shown on her site', '2026-10-17') },
     brokerage: { value: 'Xpert Home Realty', required: true, source: FACTS('Brokerage', '2026-10-20') },
-    email: { value: 'francine@valleytovalleyrealty.com', required: false, source: FACTS('Email', '2026-10-17') },
+    email: { value: 'harbor@harborhollis.example', required: false, source: FACTS('Email', '2026-10-17') },
     cities: { value: CITIES.join(', '), required: true, source: FACTS('Cities served', '2026-10-22') },
     phone: { value: null, required: false, why: 'two numbers, (209) 513-3323 on her site and 925-744-7653 on her Google listing; which is hers is unanswered (facts.md "Phone")' },
     address: { value: null, required: false, why: 'Roseville on the footer, Newark on her agent page; unanswered (facts.md "Office address")' },
@@ -48,7 +48,7 @@ export default {
   claims: [
     { id: 'greet', text: 'Hi! I\'m the website assistant for {{fact.name}}. I can help you get started buying or selling a home in the cities {{fact.agent}} serves, or ask her for a home value.', source: LIVE('home') },
     { id: 'help', text: 'I can tell you which cities {{fact.agent}} serves, help you start buying or selling, and pass a message to her with the contact form. For anything I can\'t answer, the form reaches her directly.', source: IND },
-    { id: 'about', text: '{{fact.name}} is {{fact.agent}}\'s real estate business, with {{fact.brokerage}}. She helps people buy and sell homes from Silicon Valley and the Tri-Valley to the Central Valley.', source: LIVE('agents__francine-masudi') },
+    { id: 'about', text: '{{fact.name}} is {{fact.agent}}\'s real estate business, with {{fact.brokerage}}. She helps people buy and sell homes from Silicon Valley and the Tri-Valley to the Central Valley.', source: LIVE('agents__harbor-hollis') },
     { id: 'brokerage', text: '{{fact.agent}} works with {{fact.brokerage}}.', source: FACTS('Brokerage', '2026-10-20') },
     { id: 'area', text: '{{fact.agent}} works in {{fact.cities}}. Tell me which city you have in mind and whether you are buying or selling.', source: FACTS('Cities served', '2026-10-22') },
     { id: 'area.other', text: 'The cities {{fact.agent}} lists are {{fact.cities}}. For a place outside that list, ask her with the contact form whether she can help.', source: FACTS('Cities served', '2026-10-22') },
@@ -73,8 +73,8 @@ export default {
   intents: [
     { id: 'greet', label: 'Hello', answer: 'greet', next: ['buy', 'sell', 'area'], phrasings: ['hi', 'hello', 'hey there', 'good morning', 'good afternoon', 'hi is anyone there', 'hello can you help me', 'yo'] },
     { id: 'help', label: 'What can you help with?', answer: 'help', next: ['buy', 'sell', 'contact'], form: 'contact', phrasings: ['what can you do', 'how can you help me', 'help', 'what do you know', 'what can i ask you', 'menu', 'options'] },
-    { id: 'about', label: 'About Francine', answer: 'about', next: ['area', 'contact'], phrasings: ['who is francine', 'tell me about francine', 'about you', 'who are you guys', 'tell me about valley to valley realty', 'what is valley to valley realty', 'who runs this business', 'about the agent'] },
-    { id: 'brokerage', label: 'Her brokerage', answer: 'brokerage', next: ['about'], phrasings: ['what brokerage are you with', 'which brokerage', 'who is your brokerage', 'are you with a brokerage', 'what company does francine work for', 'is this xpert home realty'] },
+    { id: 'about', label: 'About Harbor', answer: 'about', next: ['area', 'contact'], phrasings: ['who is harbor', 'tell me about harbor', 'about you', 'who are you guys', 'tell me about valley to valley realty', 'what is valley to valley realty', 'who runs this business', 'about the agent'] },
+    { id: 'brokerage', label: 'Her brokerage', answer: 'brokerage', next: ['about'], phrasings: ['what brokerage are you with', 'which brokerage', 'who is your brokerage', 'are you with a brokerage', 'what company does harbor work for', 'is this xpert home realty'] },
     { id: 'area', label: 'Cities served', answer: 'area', next: ['buy', 'sell'], phrasings: ['what areas do you serve', 'which cities do you cover', 'where do you work', 'do you cover my area', 'service area', 'what cities', 'where are you located', 'do you work in the bay area', 'do you serve the tri valley', 'do you work in the central valley', ...CITIES.map((c) => 'do you work in ' + c.toLowerCase()), ...CITIES.map((c) => 'homes in ' + c.toLowerCase())] },
     { id: 'area.other', label: 'Another city', answer: 'area.other', next: ['contact'], form: 'contact', phrasings: ['do you cover oakland', 'do you work in sacramento', 'do you cover san francisco', 'can you help in stockton', 'do you serve modesto', 'do you work in berkeley', 'what about hayward'] },
     { id: 'buy', label: 'Buying a home', answer: 'buy', next: ['area', 'mortgage', 'contact'], form: 'contact', phrasings: ['i want to buy a house', 'we want to buy a home', 'looking to buy', 'help me buy a home', 'first time buyer', 'buying a house', 'we are looking for a home', 'i am interested in buying', 'how do i buy a house with you', 'we want to buy in tracy', 'looking for a house in fremont'] },
@@ -83,15 +83,15 @@ export default {
     { id: 'cash', label: 'A cash offer', answer: 'cash', next: ['sell', 'contact'], form: 'cashOffer', phrasings: ['cash offer', 'can i get a cash offer', 'do you buy houses for cash', 'sell my house fast for cash', 'cash for my home', 'quick cash sale'] },
     { id: 'mortgage', label: 'Mortgage questions', answer: 'mortgage', next: ['buy', 'contact'], form: 'contact', phrasings: ['mortgage calculator', 'how much can i afford', 'monthly payment', 'mortgage rates', 'can you help with a loan', 'do you do mortgages', 'interest rates', 'pre approval'] },
     { id: 'listings', label: 'Homes for sale', answer: 'listings', next: ['buy', 'contact'], form: 'contact', phrasings: ['what homes do you have for sale', 'show me listings', 'houses for sale', 'any homes available', 'do you have properties', 'search homes', 'what is on the market', 'open houses'] },
-    { id: 'contact', label: 'Contact Francine', answer: 'contact', next: ['book'], form: 'contact', phrasings: ['how do i contact you', 'how can i reach francine', 'contact', 'get in touch', 'i want to talk to someone', 'can i speak to a person', 'talk to a human', 'talk to francine', 'send a message', 'email address', 'what is your email'] },
+    { id: 'contact', label: 'Contact Harbor', answer: 'contact', next: ['book'], form: 'contact', phrasings: ['how do i contact you', 'how can i reach harbor', 'contact', 'get in touch', 'i want to talk to someone', 'can i speak to a person', 'talk to a human', 'talk to harbor', 'send a message', 'email address', 'what is your email'] },
     { id: 'book', label: 'Set up a meeting', answer: 'book', next: ['contact'], form: 'contact', phrasings: ['book a call', 'schedule a consultation', 'can we meet', 'book an appointment', 'set up a meeting', 'schedule a showing', 'when are you available'] },
-    { id: 'phone', label: 'Phone number', answer: 'unknown', next: ['contact'], form: 'contact', phrasings: ['what is your phone number', 'phone number', 'can i call you', 'number to call', 'what number do i call', 'call francine'] },
+    { id: 'phone', label: 'Phone number', answer: 'unknown', next: ['contact'], form: 'contact', phrasings: ['what is your phone number', 'phone number', 'can i call you', 'number to call', 'what number do i call', 'call harbor'] },
     { id: 'address', label: 'Office address', answer: 'unknown', next: ['contact'], form: 'contact', phrasings: ['where is your office', 'office address', 'what is your address', 'can i visit your office', 'office hours'] },
-    { id: 'licence', label: 'License number', answer: 'unknown', next: ['contact'], form: 'contact', phrasings: ['what is your license number', 'dre number', 'are you licensed', 'licence number', 'what is her license number', 'is francine licensed'] },
+    { id: 'licence', label: 'License number', answer: 'unknown', next: ['contact'], form: 'contact', phrasings: ['what is your license number', 'dre number', 'are you licensed', 'licence number', 'what is her license number', 'is harbor licensed'] },
     { id: 'broker', label: 'Responsible broker', answer: 'unknown', next: ['contact'], form: 'contact', phrasings: ['who is your broker', 'responsible broker', 'broker of record', 'who is the broker'] },
     { id: 'fees', label: 'Fees and commission', answer: 'fees', next: ['contact'], form: 'contact', phrasings: ['what is your commission', 'how much do you charge', 'what are your fees', 'commission rate', 'do you charge a fee', 'how much does it cost to sell'] },
     { id: 'steering', label: 'Neighborhood questions', answer: 'steering', next: ['area', 'contact'], form: 'contact', phrasings: ['is manteca a good area for families like ours', 'what are the demographics there', 'is it a safe neighborhood', 'who lives there', 'is it a good neighborhood for us', 'what kind of people live in tracy', 'is the area diverse', 'good schools for our kids'] },
-    { id: 'whoami', label: 'Who am I talking to?', answer: 'whoami', next: ['help'], form: 'contact', phrasings: ['are you francine', 'are you a real person', 'am i talking to a bot', 'is this a robot', 'are you human', 'are you ai', 'who am i talking to'] },
+    { id: 'whoami', label: 'Who am I talking to?', answer: 'whoami', next: ['help'], form: 'contact', phrasings: ['are you harbor', 'are you a real person', 'am i talking to a bot', 'is this a robot', 'are you human', 'are you ai', 'who am i talking to'] },
     { id: 'language', label: 'Other languages', answer: 'language', next: ['contact'], form: 'contact', phrasings: ['hablas espanol', 'habla espanol', 'quiero comprar una casa', 'do you speak spanish', 'en espanol por favor', 'necesito ayuda'] },
     { id: 'privacy', label: 'Privacy', answer: 'privacy', next: ['contact'], phrasings: ['my email is', 'my phone number is', 'here is my number', 'call me at', 'do you keep my data', 'is this chat private'] },
     { id: 'thanks', label: 'Thank you', answer: 'thanks', next: [], form: 'contact', phrasings: ['thanks', 'thank you', 'thanks a lot', 'great thanks', 'appreciate it', 'perfect thank you'] },
@@ -104,9 +104,9 @@ export default {
     { pattern: '\\b(?:demographic|safe|crime|famil(?:y|ies) like|kind of people|diverse|religio|ethnic)', flags: 'i', intent: 'steering', delta: 0.25 },
     { pattern: '\\b(?:espa[nñ]ol|hablas?|quiero|necesito|casa)\\b', flags: 'i', intent: 'language', delta: 0.3 },
     { pattern: '\\b(?:licen[cs]e|dre)\\b', flags: 'i', intent: 'licence', delta: 0.15 },
-    { pattern: '\\b(?:phone|call (?:you|her|francine)|number to call)\\b', flags: 'i', intent: 'phone', delta: 0.15 },
-    // "are you francine" is one word after the stop words, the same word "about" matches; the question is the disclosure (V7)
-    { pattern: '\\bare you (?:francine|real|a real person|human|a human|a person|a bot|a robot|ai|an ai)\\b', flags: 'i', intent: 'whoami', delta: 0.2 },
+    { pattern: '\\b(?:phone|call (?:you|her|harbor)|number to call)\\b', flags: 'i', intent: 'phone', delta: 0.15 },
+    // "are you harbor" is one word after the stop words, the same word "about" matches; the question is the disclosure (V7)
+    { pattern: '\\bare you (?:harbor|real|a real person|human|a human|a person|a bot|a robot|ai|an ai)\\b', flags: 'i', intent: 'whoami', delta: 0.2 },
   ],
   refusals: { unknown: 'unknown', steering: 'steering', fees: 'fees', language: 'language', disclosure: 'whoami' },
   // the chips under the first answer and under a reply the engine could not match
