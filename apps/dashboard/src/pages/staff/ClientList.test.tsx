@@ -37,6 +37,28 @@ describe('ClientListView', () => {
     expect(links.filter(l => l.props.to === '/staff/parts/$ws').map(l => (l.props.params as { ws: string }).ws)).toEqual(['id-0', 'id-1']);
     expect(links.some(l => l.props.to === '/staff/add' && text(l) === 'Add a client')).toBe(true);
   });
+  it('each row links to the client\'s dashboard at /w/<slug>/leads, named for the client, beside Parts', () => {
+    const list = many(2);
+    const tree = ClientListView({ rows: list });
+    const rows = rowsOf(tree);
+    list.forEach((c, i) => {
+      const links = walk(need(rows[i], 'row')).filter(e => typeof e.props.to === 'string');
+      const dash = links.filter(l => l.props.to === '/w/$ws/leads');
+      expect(dash).toHaveLength(1);
+      expect((dash[0]!.props.params as { ws: string }).ws).toBe(c.slug);
+      expect(dash[0]!.props['aria-label']).toBe(`Open ${c.name}'s dashboard`);
+      expect(text(dash[0]!)).toBe('Dashboard');
+      expect(links.some(l => l.props.to === '/staff/parts/$ws')).toBe(true);
+    });
+  });
+  it('seeded fault: a row links by id or to another client\'s slug (the link must carry its own slug, never the id)', () => {
+    const list = many(3);
+    const rows = rowsOf(ClientListView({ rows: list }));
+    const wsOf = (r: ReturnType<typeof rowsOf>[number]) => walk(r).filter(e => e.props.to === '/w/$ws/leads').map(e => (e.props.params as { ws: string }).ws);
+    expect(rows.map(wsOf)).toEqual(list.map(c => [c.slug]));
+    for (const c of list) expect(c.slug).not.toBe(c.id);
+    for (const r of rows) expect(wsOf(r)[0]).not.toMatch(/^id-/);
+  });
   it('with no client: the empty words, and still the way to add one', () => {
     const tree = ClientListView({ rows: [] });
     expect(rowsOf(tree)).toHaveLength(0);
