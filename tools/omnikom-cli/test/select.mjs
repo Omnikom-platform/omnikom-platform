@@ -197,6 +197,18 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     /concurrency:\n  group: full\n  cancel-in-progress: false/.test(fullText) && /cron: '17 2 \* \* \*'/.test(fullText) && /workflow_dispatch:/.test(fullText) && /check\/\*\/\*-fullproof/.test(fullText) && /branches: \[master, 'check\/\*\/\*-fullproof'\]/.test(fullText) &&
     /\n  alert:\n(?:.*\n)*?    needs: \[checks, mutants\]\n    if: failure\(\)/.test(fullText), 'full.yml');
 
+  // ---- T12: the book says what the land run proves and what the nightly proves (rule 25), and the workflows agree
+  const rulesText = (() => { try { return readFileSync(join(REPO_ROOT, 'docs', 'product', '11-rules.md'), 'utf8'); } catch { return ''; } })();
+  if (sel.__error || !sel.landRunProblems) check('T12 land rule: lib/select.mjs exports landRunProblems', false, sel.__error || 'no landRunProblems');
+  else {
+    const real = sel.landRunProblems({ rules: rulesText, ci: ciText, full: fullText });
+    const stale = sel.landRunProblems({ rules: rulesText.replace('A landing run', 'Checks run').replace('once a night', 'now and then') + '\n`ci.yml` runs every job on every push', ci: ciText, full: fullText });
+    const noNight = sel.landRunProblems({ rules: rulesText, ci: ciText, full: fullText.replace(/  schedule:\n.*\n.*\n/, '') });
+    const ciMut = sel.landRunProblems({ rules: rulesText, ci: ciText + '\n  mutants:\n    runs-on: x\n', full: fullText });
+    check('T12 land rule: rule 25 says a landing runs the reached tests plus the changed files\' mutants, target 15 minutes, and the full sweep runs on master once a night; full.yml has the schedule and the mutants job; ci.yml has no mutants job',
+      real.length === 0 && stale.length >= 2 && noNight.length === 1 && ciMut.length === 1, JSON.stringify({ real, stale, noNight, ciMut }));
+  }
+
   // ---- T7: the alert: commit range since the last green full.yml run (fake gh), the mail text, dry run only
   const A = await tryImport(join(CLI_ROOT, 'lib', 'full-alert.mjs'));
   if (A.__error) check('T7 alert: lib/full-alert.mjs loads', false, A.__error);
