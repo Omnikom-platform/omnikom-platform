@@ -17,7 +17,7 @@ const row = (cov, id) => cov.rows.find((r) => r.id === id);
 
 async function scenarios(dir) {
   const results = [], check = checker(results);
-  const need = ["vtv-shape/pewp/research/autocomplete.json", "vtv-shape/pewp/research/trends.json", "vtv-shape/pewp/research/serp.json", "absent/pewp/business.json", "rich/pewp/research/bing.json", "rich/site/alpha-service/index.html", "rich/site/beta-service/index.html"];
+  const need = ["sparse-shape/pewp/research/autocomplete.json", "sparse-shape/pewp/research/trends.json", "sparse-shape/pewp/research/serp.json", "absent/pewp/business.json", "rich/pewp/research/bing.json", "rich/site/alpha-service/index.html", "rich/site/beta-service/index.html"];
   for (const f of need) check("0: fixture present " + f, fs.existsSync(path.join(FX, f)), "missing fixture " + f);
   let lib;
   try { lib = await import(pathToFileURL(path.join(dir, "lib-board.mjs")).href + "?" + Math.random()); }
@@ -26,7 +26,7 @@ async function scenarios(dir) {
   check("2: the contract has 14 rows, each with family, files, count, floor, reason", contract.rows.length === 14 && contract.rows.every((r) => r.family && r.files?.length && r.count && r.floor && r.reason), "rows " + contract.rows.length);
 
   // a client shaped like the one the owner saw: templates, one service's autocomplete, one trends row, results pages not localized
-  const v = lib.buildCoverage({ pewp: path.join(FX, "vtv-shape", "pewp"), contract });
+  const v = lib.buildCoverage({ pewp: path.join(FX, "sparse-shape", "pewp"), contract });
   const d = row(v, "demand");
   check("3: demand is a GAP and counts 73 phrases, not the 138 template seeds", d.state === "GAP" && d.got.count === 73, JSON.stringify([d.state, d.got]));
   check("4: demand names the services under 10 phrases", /service two/.test(d.detail) && /service six/.test(d.detail), d.detail);
@@ -36,7 +36,7 @@ async function scenarios(dir) {
   check("8: a family with no file is NOT COLLECTED, never 0", row(v, "ads").state === "NOT COLLECTED" && row(v, "ads").got.count === null, JSON.stringify(row(v, "ads")));
   check("9: every row names the contract floor and the source file", v.rows.length === 14 && v.rows.every((r) => r.needs === contract.rows[r.n - 1].floor && r.source.length > 0), "rows " + v.rows.length);
   check("10: no built site is NOT BUILT, not a gap", row(v, "site-phrases").state === "NOT BUILT" && !v.gaps.includes("phrases on the site"), JSON.stringify(row(v, "site-phrases")));
-  const vs = lib.buildCoverage({ pewp: path.join(FX, "vtv-shape", "pewp"), contract, siteRoot: path.join(FX, "rich", "site") });
+  const vs = lib.buildCoverage({ pewp: path.join(FX, "sparse-shape", "pewp"), contract, siteRoot: path.join(FX, "rich", "site") });
   check("11: demand below floor: row 14 says cannot check: demand below floor and names the demand row", row(vs, "site-phrases").state === "CANNOT CHECK" && /cannot check: demand below floor/.test(row(vs, "site-phrases").detail) && /demand phrases/.test(row(vs, "site-phrases").detail), row(vs, "site-phrases").detail);
 
   // one family file absent, a blocked file, a folder with nearly nothing
@@ -174,13 +174,13 @@ async function scenarios(dir) {
     const sOf = (cov, id) => row(cov, id)?.score;
     check("40: every contract row names score clauses, each with an id, a label and a floor that is a number, 'of' or a thresholds key",
       contract.rows.every((r) => Array.isArray(r.score) && r.score.length && r.score.every((c) => c.id && c.label && (typeof c.floor === "number" || c.floor === "of" || (/^thresholds\./.test(c.floor) && (r.thresholds ?? {})[c.floor.slice(11)] != null)))), contract.rows.filter((r) => !Array.isArray(r.score)).map((r) => r.id).join(","));
-    // VTV-shape by hand. demand: distinct 73 / 150 = 0.4867; kinds 1 / 3 = 0.3333; phrases per service: service one 73 and the five others 0, each min(1, n / 10),
+    // Sparse-shape by hand. demand: distinct 73 / 150 = 0.4867; kinds 1 / 3 = 0.3333; phrases per service: service one 73 and the five others 0, each min(1, n / 10),
     //   so (1 + 0 + 0 + 0 + 0 + 0) / 6 = 0.1667. The family is its lowest clause: 1/6.
     // trends: region rows 1 of 6 services = 0.1667, related queries 0 / 10 = 0, lowest 0. Google organic: (15 - 15 not localized) / 15 = 0. Bing: site: count not read = 0, so 0.
     // the 9 families with no file score 0 (NOT COLLECTED) and row 14 scores 0 (NOT BUILT). The mean of 14 families: (1/6 + 0 x 13) / 14 = 1/84 = 0.0119, 1 %, 0 of 14 at floor.
-    check("41a: VTV-shape demand scores its lowest clause, 1/6 (0.4867, 0.3333, 0.1667 worked by hand)", Math.abs((sOf(v, "demand")?.value ?? -1) - 1 / 6) < 1e-9 && JSON.stringify((sOf(v, "demand")?.clauses ?? []).map((c) => c.id + ":" + c.value.toFixed(4))) === JSON.stringify(["distinct:0.4867", "kinds:0.3333", "perService:0.1667"]), JSON.stringify(sOf(v, "demand")));
-    check("41b: VTV-shape trends, Google organic and Bing each score 0", ["trends", "serp", "bing"].every((id) => sOf(v, id)?.value === 0), JSON.stringify(["trends", "serp", "bing"].map((id) => sOf(v, id)?.value)));
-    check("41c: VTV-shape scores 1/84 = 1 %, 0 of 14 at floor", Math.abs((v.score?.value ?? -1) - 1 / 84) < 1e-9 && v.score?.pct === 1 && v.score?.atFloor === 0 && v.score?.of === 14, JSON.stringify(v.score));
+    check("41a: Sparse-shape demand scores its lowest clause, 1/6 (0.4867, 0.3333, 0.1667 worked by hand)", Math.abs((sOf(v, "demand")?.value ?? -1) - 1 / 6) < 1e-9 && JSON.stringify((sOf(v, "demand")?.clauses ?? []).map((c) => c.id + ":" + c.value.toFixed(4))) === JSON.stringify(["distinct:0.4867", "kinds:0.3333", "perService:0.1667"]), JSON.stringify(sOf(v, "demand")));
+    check("41b: Sparse-shape trends, Google organic and Bing each score 0", ["trends", "serp", "bing"].every((id) => sOf(v, id)?.value === 0), JSON.stringify(["trends", "serp", "bing"].map((id) => sOf(v, id)?.value)));
+    check("41c: Sparse-shape scores 1/84 = 1 %, 0 of 14 at floor", Math.abs((v.score?.value ?? -1) - 1 / 84) < 1e-9 && v.score?.pct === 1 && v.score?.atFloor === 0 && v.score?.of === 14, JSON.stringify(v.score));
     check("41d: NOT COLLECTED, NOT BUILT and CANNOT CHECK score 0 and keep their own name", sOf(v, "ads")?.value === 0 && sOf(v, "ads")?.named === "NOT COLLECTED" && sOf(v, "site-phrases")?.named === "NOT BUILT" && sOf(vs, "site-phrases")?.named === "CANNOT CHECK" && sOf(vs, "site-phrases")?.value === 0, JSON.stringify([sOf(v, "ads"), sOf(vs, "site-phrases")]));
     // rich: demand 160 / 150, 3 / 3, 80 / 10 per service, all 1. trends 2 of 2 rows and 10 related per service, 1. Google organic 2 captures, 0 not localized, 1. Bing 0 keywords with a volume, 0.
     // Row 14 with the built site: alpha service has 3 of 10 phrases (3 / 3 = 1), beta service 2 of 10 (2 / 3 = 0.6667): the mean is 5/6. The other 10 families score 0.
@@ -198,7 +198,7 @@ async function scenarios(dir) {
 
     // 6b: a tile's detail lists exactly the items its count says
     const dcount = (cov, pewp, siteRoot, service) => cov.rows.map((x) => { const dt = lib.detailOf?.({ pewp, contract, siteRoot, id: x.id, service }); return { id: x.id, want: service ? null : (x.got.count ?? 0), have: Array.isArray(dt?.items) ? dt.items.length : -1, claimed: dt?.count }; });
-    for (const [nm, cov, pewp, sr] of [["VTV-shape", v, path.join(FX, "vtv-shape", "pewp"), null], ["rich", r, richPewp, richSite]]) {
+    for (const [nm, cov, pewp, sr] of [["Sparse-shape", v, path.join(FX, "sparse-shape", "pewp"), null], ["rich", r, richPewp, richSite]]) {
       const bad = dcount(cov, pewp, sr, null).filter((x) => x.want !== x.have || x.claimed !== x.have);
       check("43a: " + nm + ": every tile's detail has as many rows as its count, for all 14 families", bad.length === 0, JSON.stringify(bad.slice(0, 4)));
     }
@@ -262,7 +262,7 @@ async function scenarios(dir) {
     // reviewer round (CLIENT-BOARD-2): a family with no floor number still says "of" something, never a bare 0 (the Authority tile read "0")
     const shortText = [...v.rows, ...a.rows].filter((x) => x.score.lowest).map((x) => x.id + ": " + x.score.lowest.text);
     check("50a: every family with a lowest clause says 'N of ...' in its bar text, also when the floor is the size of a file it has not got", shortText.every((t) => / of /.test(t)), shortText.filter((t) => !/ of /.test(t)).join(" | "));
-    check("50b: VTV-shape Authority (no file) reads '0 of every one found or planned'", sOf(v, "authority")?.lowest?.text === "0 of every one found or planned", String(sOf(v, "authority")?.lowest?.text));
+    check("50b: Sparse-shape Authority (no file) reads '0 of every one found or planned'", sOf(v, "authority")?.lowest?.text === "0 of every one found or planned", String(sOf(v, "authority")?.lowest?.text));
     check("50c: a clause with a floor number keeps it: demand reads '1 of 6 services at floor', ads reads '0 of 5'", sOf(v, "demand")?.lowest?.text === "1 of 6 services at floor" && sOf(v, "ads")?.lowest?.text === "0 of 5", JSON.stringify([sOf(v, "demand")?.lowest?.text, sOf(v, "ads")?.lowest?.text]));
 
     // a per-service clause is the MEAN of min(1, count / floor) over the services, not the share of services at floor: [5, 10, 0] against 10 is (0.5 + 1 + 0) / 3 = 0.5, not 1/3
@@ -342,8 +342,8 @@ async function scenarios(dir) {
     check("NAT2: a reading on a row with no city term is refused and changes nothing", naSp.readingRefused === "reading refused: no city term" && naSp.needs === row(naBase, "speed").needs && JSON.stringify(naSp.score) === JSON.stringify(row(naBase, "speed").score) && row(ns2, "maps").readingRefused === "reading refused: no city term" && row(ns2, "maps").needs === row(naBase, "maps").needs, JSON.stringify([naSp.readingRefused, naSp.needs]));
     const naUn = naWith({ reviews: { applies: "unknown", why: "the Maps lookup could not run" } }), naUr = row(naUn, "reviews");
     check("UNK1: UNKNOWN shows its why, scores 0, stays in the gap list and is never NA", naUr.state === "UNKNOWN" && naUr.detail === "UNKNOWN: the Maps lookup could not run" && naUr.score.value === 0 && naUn.gaps.includes(naUr.family) && naUn.score.of === 14 && naUn.score.na === 0 && naUn.score.text.includes("of 14 at floor"), JSON.stringify([naUr.state, naUr.detail, naUn.score]));
-    const naRegs = [["vtv-shape", null, "1% , 0 of 14 at floor"], ["rich", richSite, "27% , 3 of 14 at floor"]].map(([n, site, want]) => { const a = lib.buildCoverage({ pewp: path.join(FX, n, "pewp"), contract, siteRoot: site }), b = lib.buildCoverage({ pewp: path.join(FX, n, "pewp"), contract, siteRoot: site, client: { rows: {}, factIds: new Set() } }); return a.score.text === want && JSON.stringify(a) === JSON.stringify(b) && a.score.of === 14 && a.score.na === 0; });
-    check("REG: a client with no board.json scores exactly as today (VTV shape 1%, 0 of 14; rich 27%, 3 of 14), and an empty board.json changes nothing", naRegs.every(Boolean), JSON.stringify(naRegs));
+    const naRegs = [["sparse-shape", null, "1% , 0 of 14 at floor"], ["rich", richSite, "27% , 3 of 14 at floor"]].map(([n, site, want]) => { const a = lib.buildCoverage({ pewp: path.join(FX, n, "pewp"), contract, siteRoot: site }), b = lib.buildCoverage({ pewp: path.join(FX, n, "pewp"), contract, siteRoot: site, client: { rows: {}, factIds: new Set() } }); return a.score.text === want && JSON.stringify(a) === JSON.stringify(b) && a.score.of === 14 && a.score.na === 0; });
+    check("REG: a client with no board.json scores exactly as today (client shape 1%, 0 of 14; rich 27%, 3 of 14), and an empty board.json changes nothing", naRegs.every(Boolean), JSON.stringify(naRegs));
     // the naApp: board.json and facts.md are read beside the record; the NA tile is drawn grey with its why, no Gather, and the tile stays
     for (const rel of ["business.json", "research/serp.json", "approved/competitors.json"]) { W(path.join(P("sk", "site-checks", "nat.example", ".pewp"), rel), JSON.parse(fs.readFileSync(path.join(P("na"), rel), "utf8"))); }
     fs.mkdirSync(P("cl", "natco"), { recursive: true });
@@ -379,9 +379,9 @@ async function scenarios(dir) {
     if (bhEnv === undefined) delete process.env.PEWP_WORKSPACE_DIR;
     check("BH1: a host with a run only in the client home is read from there (pewp is that path, the business name comes from that run)", bhC?.pewp === bhRun(P("ws4")) && bhC?.business?.name === "Home Only Co", JSON.stringify([bhC?.pewp, bhC?.business?.name, bhErr]));
     check("BH2: a host with a run in both homes does not throw and keeps the repo path", bhTwoErr === "" && bhTwo?.pewp === P("sk4", "site-checks", "home-only.example", ".pewp"), JSON.stringify([bhTwo?.pewp, bhTwoErr]));
-    fs.mkdirSync(P("cl3", "valley-to-valley"), { recursive: true }); fs.mkdirSync(P("cl3", "paragon"), { recursive: true });
-    fs.writeFileSync(P("cl3", "valley-to-valley", "profile.md"), "# Valley to Valley Realty: profile\n"); fs.writeFileSync(P("cl3", "paragon", "profile.md"), "# Paragon Alt Cap\n");
-    check("HF2: the old rules still find a folder by the profile title and by the host's first label", hfBoard.clientFolder(P("cl3"), "valleytovalleyrealty.com", "Valley to Valley Realty") === "valley-to-valley" && hfBoard.clientFolder(P("cl3"), "paragonaltcap.com", null) === "paragon" && hfBoard.clientFolder(P("cl3"), "www.unknown.example", null) === null, JSON.stringify([hfBoard.clientFolder(P("cl3"), "paragonaltcap.com", null)]));
+    fs.mkdirSync(P("cl3", "harbor-pine"), { recursive: true }); fs.mkdirSync(P("cl3", "paragon"), { recursive: true });
+    fs.writeFileSync(P("cl3", "harbor-pine", "profile.md"), "# Harbor Pine Realty: profile\n"); fs.writeFileSync(P("cl3", "paragon", "profile.md"), "# Paragon Alt Cap\n");
+    check("HF2: the old rules still find a folder by the profile title and by the host's first label", hfBoard.clientFolder(P("cl3"), "harborpinehomes.example", "Harbor Pine Realty") === "harbor-pine" && hfBoard.clientFolder(P("cl3"), "paragonaltcap.com", null) === "paragon" && hfBoard.clientFolder(P("cl3"), "www.unknown.example", null) === null, JSON.stringify([hfBoard.clientFolder(P("cl3"), "paragonaltcap.com", null)]));
     const hfList = hfApp.hostsOf(P("sk2"), P("cl2")), hfRail = hfApp.railOf({ skillDir: P("sk2"), clientsDir: P("cl2") }), hfHtml = hfBoard.buildBoard({ skillDir: P("sk2"), clientsDir: P("cl2") });
     const hfNr = hfBoard.readClient({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "norun.example", contract });
     const hfNrApply = hfNr.cov.rows.filter((r) => r.id !== "site-phrases");
