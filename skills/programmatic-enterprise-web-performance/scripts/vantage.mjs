@@ -22,6 +22,7 @@ import { randomUUID } from "node:crypto";
 import { recoverWall } from "./lib-wall-io.mjs";
 import { isMain } from "./lib-main.mjs";
 import { fileURLToPath } from "node:url";
+import { knownPlaces } from "./research-lib.mjs";
 
 export const GEO = { lat: 38.5816, lon: -121.4944, accuracy: 100, label: "Sacramento, California" };
 export const ORIGINS = ["https://www.google.com", "https://www.bing.com"];
@@ -373,7 +374,47 @@ export function parseArgs(argv) {
 const report = (a, o) => {
   if (a.json) console.log(JSON.stringify(o)); else for (const c of o.checks || []) console.log(`${c.ok ? "OK  " : "FAIL"} ${c.name}: ${c.detail}`);
 };
+// ---------- national client: the US exit (VANTAGE-US-EXIT) ----------
+// A client with no city place is read from the whole United States, so the proof is the exit's own country, not a city footer.
+export const US_EXIT = "127.0.0.1:1081";
+const SKIPPED_US = "SKIPPED: no allowed US egress";
+export const NATIONAL_WORDS = "national US reading, not city-local";
+const EXIT_TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace";
+/** The exit's own answer: its country code. VANTAGE_TRACE_FILE (a test seam) replaces the network call with a file's text. -> { loc, source } (never the address) */
+export function readUsExit({ curl, env = process.env } = {}) {
+  let text = "", source = "exit";
+  if (env.VANTAGE_TRACE_FILE) {
+    source = "trace-file";
+    try { text = fs.readFileSync(env.VANTAGE_TRACE_FILE, "utf8"); } catch { text = ""; }
+  } else {
+    const run = curl || (() => { const r = spawnSync("curl.exe", ["-s", "-m", "20", "--socks5-hostname", US_EXIT, EXIT_TRACE_URL], { encoding: "utf8", timeout: 25_000 }); return r.status === 0 ? r.stdout : ""; });
+    try { text = String(run() || ""); } catch { text = ""; }
+  }
+  const m = text.match(/^loc=([A-Za-z]{2})\s*$/m);
+  return { loc: m ? m[1].toUpperCase() : null, source };
+}
+export function isNationalClient(pewp) {
+  if (!pewp) return false;
+  // the collector's one rule: national = no known place at all (collector/src/client-plan.mjs:28); a client naming only a state is not national
+  try { const places = knownPlaces(JSON.parse(fs.readFileSync(path.join(pewp, "business.json"), "utf8"))); return places.length === 0; } catch { return false; }
+}
+function cmdNational(a) {
+  const x = readUsExit({});
+  const seam = x.source === "trace-file" ? "TEST SEAM: the trace was read from a file" : null;
+  if (x.loc === "US") {
+    // a reader treats source trace-file as not verified
+    writeJson(path.join(a.pewp, "vantage.json"), { reading: "national", source: x.source, exit: { country: "US" }, words: NATIONAL_WORDS });
+    console.log(`OK   us-exit: the exit at ${US_EXIT} reads loc=US (${NATIONAL_WORDS})`);
+    if (seam) console.log(seam);
+    return 0;
+  }
+  if (seam) console.log(seam);
+  console.log(x.loc ? `us-exit: the exit at ${US_EXIT} reads loc=${x.loc}, not US; see: omnikom tunnels status` : `us-exit: no answer from the US exit at ${US_EXIT}; start it with: omnikom tunnels on`);
+  console.log(SKIPPED_US);
+  return 4;
+}
 async function cmdStatus(a) {
+  if (isNationalClient(a.pewp)) return cmdNational(a);
   const home = homeDir();
   const o = await status({ home });
   if (a.pewp) writeJson(path.join(a.pewp, "vantage.json"), { profile: o.profile, geo: o.geo, tunnel: o.tunnel, footer: o.footer, footerLocation: o.footerLocation ?? null, query: o.query ?? null, url: o.url ?? null, at: o.at ?? null, verifiedAt: o.verifiedAt, checks: o.checks });

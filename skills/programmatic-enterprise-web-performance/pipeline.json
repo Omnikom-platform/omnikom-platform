@@ -108,7 +108,7 @@
    "id": "vantage",
    "station": "site",
    "module": "visibility",
-   "what": "US vantage (Sacramento) verified before any capture",
+   "what": "US exit verified: national clients by the exit, city clients by the city gate",
    "script": "scripts/vantage.mjs",
    "args": [
     "status",

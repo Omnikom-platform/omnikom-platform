@@ -240,6 +240,91 @@ t("a capture's own footer location is recorded for Google and absent for other h
   eq(V.vantageRecord({ state: {}, footer: null, url: "https://chatgpt.com/?q=a" }).footerLocation, null);
 });
 
+// ---- national client: the US exit (VANTAGE-US-EXIT). No network: the trace is a file (VANTAGE_TRACE_FILE) or an injected function.
+const NAT_WORDS = "national US reading, not city-local";
+const mkPewp = (business) => { const p = fs.mkdtempSync(path.join(os.tmpdir(), "vantage-pewp-")); if (business) fs.writeFileSync(path.join(p, "business.json"), JSON.stringify(business)); return p; };
+const natBiz = { name: "Test Widgets Co" };
+const cityBiz = { name: "Test Dental", locations: [{ name: "Riverton", address: "1 Main St, Riverton, WY 82501" }] };
+const traceOf = (loc) => "fl=1\nip=203.0.113.77\nloc=" + loc + "\nts=1\n";
+const statusRun = (pewp, trace, h = fs.mkdtempSync(path.join(os.tmpdir(), "vantage-nh-"))) => {
+  const env = { ...process.env, VANTAGE_HOME: h }; delete env.VANTAGE_TRACE_FILE;
+  if (trace !== undefined) { const f = path.join(h, "trace.txt"); fs.writeFileSync(f, trace); env.VANTAGE_TRACE_FILE = f; }
+  return spawnSync(process.execPath, [target, "status", ...(pewp ? ["--pewp", pewp] : [])], { encoding: "utf8", env, timeout: 60_000 });
+};
+const lines = (r) => r.stdout.trim().split("\n");
+const vj = (p) => JSON.parse(fs.readFileSync(path.join(p, "vantage.json"), "utf8"));
+t("national client, trace loc=US: exit 0, vantage.json reading national with the words", () => {
+  const p = mkPewp(natBiz); const r = statusRun(p, traceOf("US"));
+  eq(r.status, 0, "exit"); const j = vj(p);
+  eq(j.reading, "national"); eq(j.exit, { country: "US" }); eq(j.words, NAT_WORDS);
+});
+t("national client, trace loc=EG: exit 4, the line before the last names loc=EG and omnikom tunnels status, the last line is SKIPPED", () => {
+  const r = statusRun(mkPewp(natBiz), traceOf("EG")); const l = lines(r);
+  eq(r.status, 4, "exit"); eq(l[l.length - 1], "SKIPPED: no allowed US egress");
+  eq(/loc=EG, not US/.test(l[l.length - 2]) && /omnikom tunnels status/.test(l[l.length - 2]), true, "hint " + l[l.length - 2]);
+});
+t("city client with loc=US: still the city gate, exit 4, no national reading", () => {
+  const p = mkPewp(cityBiz); const r = statusRun(p, traceOf("US"));
+  eq(r.status, 4, "exit"); eq(/no vantage browser running/.test(r.stdout), true, "city gate"); eq(r.stdout.includes(NAT_WORDS), false); eq(vj(p).reading ?? null, null);
+});
+t("state-only client (knownPlaces not empty, no city): not national, the city gate", () => {
+  const p = mkPewp({ name: "Test Roofing Co", rankTracking: { locations: ["California"] } }); const r = statusRun(p, traceOf("US"));
+  eq(r.status, 4, "exit"); eq(/no vantage browser running/.test(r.stdout), true, "city gate"); eq(r.stdout.includes(NAT_WORDS), false);
+});
+t("no business.json and no --pewp: the city gate", () => {
+  const r1 = statusRun(mkPewp(null), traceOf("US")); const r2 = statusRun(null, traceOf("US"));
+  for (const r of [r1, r2]) { eq(r.status, 4, "exit"); eq(/no vantage browser running/.test(r.stdout), true, "city gate"); }
+});
+t("the status line and vantage.json carry the national words and never an IP address", () => {
+  const p = mkPewp(natBiz); const r = statusRun(p, traceOf("US"));
+  eq(r.stdout.includes(NAT_WORDS), true, "status line");
+  eq(/203\.0\.113\.77/.test(r.stdout) || /203\.0\.113\.77/.test(fs.readFileSync(path.join(p, "vantage.json"), "utf8")), false, "no ip");
+});
+t("tunnel down (empty trace file): exit 4, the start-it line is there, the last line is SKIPPED", () => {
+  const r = statusRun(mkPewp(natBiz), ""); const l = lines(r);
+  eq(r.status, 4, "exit"); eq(l[l.length - 1], "SKIPPED: no allowed US egress");
+  eq(/no answer from the US exit at 127\.0\.0\.1:1081; start it with: omnikom tunnels on/.test(l[l.length - 2]), true, "hint " + l[l.length - 2]);
+});
+t("the seam is marked: trace-file source and the TEST SEAM line (last on a pass); the real branch carries neither", () => {
+  const p = mkPewp(natBiz); const r = statusRun(p, traceOf("US")); const l = lines(r);
+  eq(vj(p).source, "trace-file"); eq(l[l.length - 1], "TEST SEAM: the trace was read from a file");
+  const real = V.readUsExit({ curl: () => traceOf("US"), env: {} });
+  eq(real.source, "exit"); eq(real.loc, "US");
+  eq(V.readUsExit({ curl: () => { throw new Error("curl must not run"); }, env: { VANTAGE_TRACE_FILE: path.join(os.tmpdir(), "no-such-trace-file") } }).source, "trace-file");
+  const q = mkPewp(natBiz); const rr = statusRun(q, traceOf("EG")); const ll = lines(rr);
+  eq(ll[ll.length - 1], "SKIPPED: no allowed US egress"); eq(ll.some((x) => x.startsWith("TEST SEAM:")), true, "seam on a fail too");
+  eq(ll.findIndex((x) => x.startsWith("TEST SEAM:")) < ll.findIndex((x) => /loc=EG/.test(x)), true, "seam before the hint");
+});
+t("the home state stays: a national pass never opens a capture and never touches a verified record", () => {
+  const h = fs.mkdtempSync(path.join(os.tmpdir(), "vantage-nh-")); const p = mkPewp(natBiz);
+  statusRun(p, traceOf("US"), h);
+  eq(V.captureRefusal(h, "google") instanceof Error, true, "still refuses");
+  const rec = { verified: { ok: true, at: "2026-11-11T09:00:00.000Z", egressCountry: "EG", footer: null, footerLocation: null } };
+  fs.writeFileSync(path.join(h, "state.json"), JSON.stringify(rec)); const before = fs.readFileSync(path.join(h, "state.json"), "utf8");
+  statusRun(mkPewp(natBiz), traceOf("US"), h);
+  eq(fs.readFileSync(path.join(h, "state.json"), "utf8"), before, "state.json unchanged");
+});
+const SI = await import(pathToFileURL(process.env.SERP_IMPORT_UNDER_TEST || path.join(here, "research-serp-import.mjs")).href + "?t=" + Date.now());
+t("the wall: a footer naming the requested city is not localized when vantage.json reads national", () => {
+  const capObj = { query: "widgets riverton", engine: "google", capturedAt: "2026-11-11T09:00:00Z", device: "desktop", language: "en", location: { requested: "Riverton, WY", footer: "Riverton, Wyoming" } };
+  const run1 = (flag) => SI.finish(SI.jsonCapture(capObj, "c.json"), { defaultLanguage: "en", file: "c.json", nationalReading: flag }).capture?.location?.localized;
+  eq(run1(false), true, "city claim stands without the flag"); eq(run1(true), false, "taken away by the flag");
+  const p = mkPewp(null); eq(SI.nationalReading(p), false);
+  fs.writeFileSync(path.join(p, "vantage.json"), JSON.stringify({ reading: "national", source: "trace-file" })); eq(SI.nationalReading(p), true, "any source");
+  eq(SI.validateCapture(capObj, { defaultLanguage: "en" }).ok, true, "validateCapture unchanged");
+});
+
+t("the wall through run(): a capture whose footer names the requested city is not localized when {pewp}/vantage.json reads national", async () => {
+  const pewp = mkPewp({ name: "Test Widgets Co", domain: "widgets.test", market: { country: "US", language: "en" } });
+  const dir = path.join(pewp, "captures", "serp"); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "c.json"), JSON.stringify({ query: "widgets riverton", engine: "google", capturedAt: new Date().toISOString(), device: "desktop", language: "en", location: { requested: "Riverton, WY", footer: "Riverton, Wyoming" }, organic: [] }));
+  const ctx = { pewp, rdir: path.join(pewp, "research"), business: JSON.parse(fs.readFileSync(path.join(pewp, "business.json"), "utf8")), market: { country: "US", language: "en" }, domain: "widgets.test" };
+  const one = async () => (await SI.run(ctx)).captures[0]?.location?.localized;
+  eq(await one(), true, "no vantage.json: the city claim stands");
+  fs.writeFileSync(path.join(pewp, "vantage.json"), JSON.stringify({ reading: "national", source: "trace-file" }));
+  eq(await one(), false, "vantage.json national: run() takes the city claim away");
+});
+
 await Promise.all(pending);
 fs.rmSync(home, { recursive: true, force: true });
 console.log(`\n${n - fails}/${n} passed`);
