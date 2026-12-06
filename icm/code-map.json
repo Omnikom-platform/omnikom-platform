@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1317,
+    "sources": 1319,
     "unowned": 0
   },
   "files": [
@@ -452,6 +452,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-google-auth.mjs","owner":"seo-and-audits","exports":["DEFAULT_SCOPE","DEFAULT_TOKEN_URL","GoogleAuthBlocked","UNBLOCK","clearGoogleAuthCache","getGscToken"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-growth.mjs","owner":"seo-and-audits","exports":["LocaleMissing","carriesQuery","categoryPath","clusterByOverlap","compatibleTypes","containsPhrase","directoryEntry","intentDetail","intentOf","isCompatible","isSchemaType","matchPages","modifiersFor","namesOtherPlace","normResultUrl","pageTypeOf","pageTypeOfPage","placesIn","queryModifiers","schemaInfoOf"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-halves.mjs","owner":"seo-and-audits","exports":["halvesOf","readPosition","recordHalves"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-home.mjs","owner":"seo-and-audits","exports":["HomeError","MERGE_LINE","engineRoot","homeProblems","hostOf","runFolderOf","workspaceRoot"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-industry.mjs","owner":"seo-and-audits","exports":["INDUSTRIES_DIR","LICENCE_DEFAULT","detectLicences","licenceDetectFor","resolvePack","topicSetting"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-keep.mjs","owner":"seo-and-audits","exports":["KeepError","keepProcess","procExe"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-lanes.mjs","owner":"seo-and-audits","exports":["CAPTURE_LANES","CLIENT_NAME","DESKTOP_QUEUE","FIRST_ANSWER_MIN","GOOGLE_HOST","GOOGLE_WALL_MS","ID_ALIASES","LANES","ROBOT_PAGE","WAITS_RESULTS_READER","judgeRecord","laneOf","makeGoogleGuard","makeHost","queryWordsVerdict","siteResultsVerdict","suggestVerdict"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
@@ -649,6 +650,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-rules.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-check.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-documents.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-home.mjs","owner":"seo-and-audits","exports":["runChecks"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-import.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-lanes.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-writer.mjs","owner":"seo-and-audits","exports":["MIGRATIONS","SEAM_FNS","WS_KNOWN","fakeSink","nameProblems","paramsOf"],"tests":[],"feature":""},
