@@ -173,6 +173,20 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
   };
 }
 
+// CI-DIET (rule 25 of docs/product/11-rules.md): the book, ci.yml and full.yml must agree on what a landing proves and what the nightly proves.
+// B2 adds the land run's changed-parts mutants to ci.yml; until then the rule names them as the target and this asserts only what exists.
+export function landRunProblems({ rules, ci, full }) {
+  const bad = [];
+  const r25 = ((/^25\. [\s\S]*?(?=\n26\. )/m.exec(rules) || [''])[0]).replace(/\s+/g, ' ');
+  if (!r25.includes('A landing runs every normal test the change reaches plus the mutants of the files it changes')) bad.push('rule 25 does not say what a landing runs');
+  if (!r25.includes('target 15 minutes')) bad.push('rule 25 names no 15 minute target');
+  if (!r25.includes('full mutant sweep runs on master once a night')) bad.push('rule 25 does not say the full mutant sweep runs once a night');
+  if (r25.includes('runs every job on every push')) bad.push('rule 25 still says ci.yml runs every job on every push');
+  if (!/^  schedule:\n\s+- cron:/m.test(full)) bad.push('full.yml has no schedule');
+  if (!/^  mutants:$/m.test(full)) bad.push('full.yml has no mutants job');
+  if (/^  mutants:$/m.test(ci)) bad.push('ci.yml has a full mutant job');
+  return bad;
+}
 export const unmappedLine = f => `UNMAPPED ${f}: no test reaches it; add it to the graph or to no-test.tsv`;
 
 // the working tree plus untracked files (a new file the laptop has not added yet)

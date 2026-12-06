@@ -28,7 +28,7 @@ Rewritten in place, under 60 lines; last 2026-12-05. Features: `docs/product/1-p
 
 ## Not landed
 - `check/platform/advisor-engine` (VTV in the engine, in work). Held out of it: the engine's one-word clarify rule (original commit c3243bd1 on `advisor/engine`), because it turns 5 good answers into clarifies (run-stress 538 of 547).
-- `check/platform/ci-diet` (a shorter CI): waits on the owner's pick on rule 11.
+- `check/platform/ci-diet` (a shorter CI): carries the owner's pick of 2026-12-06 20:13 (rule 25: a landing runs the reached tests plus the changed files' mutants, target 15 minutes; the full mutant sweep runs on master once a night); waits on B2 and the rebase.
 
 ## Staging (read 2026-11-21; 54 to 57 added 2026-12-05)
 - Reachable; every migration through 57 applied (2026-12-05 03:24, "DRY RUN: 0 pending of 47"; proof

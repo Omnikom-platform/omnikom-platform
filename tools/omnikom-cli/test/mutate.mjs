@@ -480,6 +480,7 @@ const MUTANTS = [
   ['journey J5: a radio is filled like a text box instead of ticked [crm-journey]', 'commands/journey.mjs', "if (f.type === 'choice') await page.check(pick); else await page.fill(pick, v);", 'await page.fill(pick, v);', 'unit'],
   ["select: a dashboard file no longer picks the dashboard tests [select-rules]", "lib/select.mjs", "dashboard: f => /^apps\\/dashboard\\//.test(f),", "dashboard: f => false,", "unit"],
   ["select: the ci-tests.json list is read as empty, so a listed test picks no Search skill step [select-rules]", "lib/select.mjs", "JSON.parse(source.read(SKILL + 'ci-tests.json') || '[]')", "[]", "unit"],
+  ["select: the land rule check passes a ci.yml that has a full mutant job [land-rule]", "lib/select.mjs", "if (/^  mutants:$/m.test(ci)) bad.push", "if (false) bad.push", "unit"],
   ["select: a file only database() reaches picks no CLI database step [select-rules]", "lib/select.mjs", "db: (f, c) => c.dbFiles.has(f),", "db: (f, c) => false,", "unit"],
   ['journey J5: a select is looked for as an input [crm-journey]', 'commands/journey.mjs', "`form ${f.type === 'enum' ? 'select' : 'input'}[name=${f.key}]`", '`form input[name=${f.key}]`', 'unit'],
   ['journey J8: the answer of lead-update (changed 2) is not checked [crm-journey]', 'commands/journey.mjs', 'if (e.status !== 200 || !e.json || e.json.changed !== 2) return {', 'if (false) return {', 'unit'],
