@@ -29,6 +29,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { Blocked, Usage, J, context, iso, knownPlaces } from "./research-lib.mjs";
 import { relatedOf } from "./lib-related.mjs";
+import { readPositionFiles, PositionError } from "./lib-position.mjs";
 
 class Refused extends Error {}
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +39,11 @@ const ENGINES = ["chatgpt", "gemini"];
 const OUT = { perplexity: 'its terms bar a manual process too: "or engage in any manual process to do the same" (head-of-operations/drafts/audit-router/sources/perplexity-terms.txt:97)' };
 const GAPS = Object.entries(OUT).map(([engine, reason]) => ({ engine, status: "gap", reason, standIn: "RT-A" }));
 const refuseOut = (engine) => { if (Object.hasOwn(OUT, engine)) throw new Refused(`${engine} is not asked by hand or by script: ${OUT[engine]}`); };
+// A country takes "the" in a sentence ("In the United States, which ..."): the names that start with "United " or "Republic of ", end with " Republic" or " Islands", and these.
+const THE_NAMES = new Set(["netherlands", "philippines", "bahamas", "gambia", "maldives", "seychelles", "comoros"]);
+const withThe = (country) => (/^(united |republic of )/i.test(country) || /( republic| islands)$/i.test(country) || THE_NAMES.has(country.toLowerCase()) ? `the ${country}` : country);
+// the place of a label: the city, or the country of a country place (a country is never written into the city field)
+const placeKey = (p) => p.city || p.country;
 const CLASSES = ["listed", "not listed", "no list", "layout not followed", "not reached", "other place"];
 const MARK = "---PROMPT---";
 const STATES = { AL: "alabama", AK: "alaska", AZ: "arizona", AR: "arkansas", CA: "california", CO: "colorado", CT: "connecticut", DE: "delaware", FL: "florida", GA: "georgia", HI: "hawaii", ID: "idaho", IL: "illinois", IN: "indiana", IA: "iowa", KS: "kansas", KY: "kentucky", LA: "louisiana", ME: "maine", MD: "maryland", MA: "massachusetts", MI: "michigan", MN: "minnesota", MS: "mississippi", MO: "missouri", MT: "montana", NE: "nebraska", NV: "nevada", NH: "new hampshire", NJ: "new jersey", NM: "new mexico", NY: "new york", NC: "north carolina", ND: "north dakota", OH: "ohio", OK: "oklahoma", OR: "oregon", PA: "pennsylvania", RI: "rhode island", SC: "south carolina", SD: "south dakota", TN: "tennessee", TX: "texas", UT: "utah", VT: "vermont", VA: "virginia", WA: "washington", WV: "west virginia", WI: "wisconsin", WY: "wyoming", DC: "district of columbia" };
@@ -71,9 +77,18 @@ function compose(ctx, max) {
   if (/^[A-Za-z]{2}$/.test(code)) { try { country = new Intl.DisplayNames(["en"], { type: "region" }).of(code.toUpperCase()) || code; } catch { country = code; } }
   const seen = [...(b.rankTracking?.locations || []), ...(b.locations || []).flatMap((l) => [l.name, ...(l.serviceArea || [])])].map((x) => String(x || "").replace(/,\s*[A-Za-z]{2}$/, "").trim().toLowerCase());
   const at = (p) => { const i = seen.indexOf(p.city.toLowerCase()); return i < 0 ? seen.length : i; };
-  const all = knownPlaces(b).sort((x, y) => at(x) - at(y));
-  if (!all.length) throw new Blocked("business.json names no place (locations, serviceArea) | unblocks: the intake sets the places the business serves");
+  let all = knownPlaces(b).sort((x, y) => at(x) - at(y)), placesNamed = "city";
+  if (!all.length) {
+    // no city: a business that sells in the whole country is asked with the country (position reach country or online; with no position.json, every place names only the country)
+    let pos;
+    try { pos = readPositionFiles(ctx.pewp); } catch (e) { if (e instanceof PositionError) throw new Blocked(`${e.message} | unblocks: repair that file`); throw e; }
+    const reach = pos.position?.reach, named = seen.filter(Boolean), same = (x) => norm(x) === norm(country) || norm(x) === norm(code) || (us && norm(x) === "united states of america");
+    const wholeCountry = pos.files.position ? (reach === "country" || reach === "online") : named.length > 0 && named.every(same);
+    if (!wholeCountry) throw new Blocked("business.json names no place (locations, serviceArea) | unblocks: the intake sets the places the business serves");
+    all = [{ city: null, state: null, country, full: withThe(country) }]; placesNamed = "country";
+  }
   for (const p of all) {
+    if (!p.city) continue;
     if (us && !p.state) throw new Blocked(`the place "${p.city}" has no state, and the same city name exists in several states | unblocks: write it as "City, ST" in business.json`);
     p.full = [p.city, p.state, country].filter(Boolean).join(", ");
   }
@@ -91,7 +106,7 @@ function compose(ctx, max) {
   const t1 = ` ${norm(text1)} `, d = dom(ctx.domain);
   const leak = [name, b.shortName].map(norm).filter(Boolean).find((n) => t1.includes(` ${n} `)) || (d && text1.toLowerCase().includes(d) ? d : null);
   if (leak) throw new Refused(`message 1 would hold the business's own name or address ("${leak}"): an assistant that reads the name lists the business. Take it out of kind and vocabulary in business.json`);
-  return { max, kind, name, home: fulls[0], places: places.map((p) => ({ city: p.city, state: p.state, full: p.full })), questions, dropped: { needs: needs.slice(per - 1), places: all.slice(max).map((p) => p.full) },
+  return { max, kind, name, home: fulls[0], placesNamed, places: places.map((p) => ({ city: p.city, state: p.state, ...(p.country ? { country: p.country } : {}), full: p.full })), questions, dropped: { needs: needs.slice(per - 1), places: all.slice(max).map((p) => p.full) },
     text1, text2, hash1: sha(text1), hash2: sha(text2), promptHash: sha(`${text1}\n---\n${text2}`) };
 }
 
@@ -257,7 +272,7 @@ function parseAsk(text, lock) {
     let at = null;
     for (const line of p2.lines) {
       const raw = cells(line);
-      if (!raw) { const pl = lock.places.find((x) => ` ${norm(line)} `.includes(` ${norm(x.city)} `)); if (pl) { at = { place: pl.full, rows: [] }; sites.push(at); } continue; }
+      if (!raw) { const pl = lock.places.find((x) => ` ${norm(line)} `.includes(` ${norm(placeKey(x))} `)); if (pl) { at = { place: pl.full, rows: [] }; sites.push(at); } continue; }
       const c = dataRow(raw, /^(rank|website)$/i);
       if (!c) continue;
       if (!at) { at = { place: null, rows: [] }; sites.push(at); }
@@ -298,7 +313,7 @@ const textNames = (text, b) => { const n = impNorm(b.name), d = dom(b.domain); r
 // the place the assistant says it answered for: the city, and for a place with a state its two letters (as written, capitals) or its full name
 const placeOk = (place, said) => {
   const s = ` ${norm(said)} `;
-  if (!place || !s.includes(` ${norm(place.city)} `)) return false;
+  if (!place || !s.includes(` ${norm(placeKey(place))} `)) return false;
   if (!place.state) return true;
   return new RegExp(`\\b${place.state}\\b`).test(said) || (!!STATES[place.state] && s.includes(` ${STATES[place.state]} `));
 };
@@ -360,7 +375,7 @@ function count(ctx, a) {
   const top = (m) => [...m].map(([name, v]) => ({ name, count: v.count, engines: v.engines.size })).sort((x, y) => y.count - x.count || String(x.name).localeCompare(String(y.name)));
   const read = engines.filter((e) => e.status === "read"), askedOn = read.map((e) => String(e.capturedAt).slice(0, 10)).sort()[0] || null;
   for (const e of read) for (const h of new Set(e.sites.flatMap((s) => s.rows.flatMap((r) => r.urls.map(hostOf).filter(Boolean))))) bump(siteHosts, h, e.engine);
-  W(f.out, { step: "ai-oneshot", status: "ok", generatedAt: iso(), promptHash: lock.promptHash, askedOn, questions: N, engines: [...engines, ...GAPS], instead: top(instead), sources: top(hosts), sites: top(siteHosts), ownSiteNamed: !!dom(b.domain) && hosts.has(dom(b.domain)), note: "one reply from each assistant: a business left out of one reply can be in the next; no number here is a rate" });
+  W(f.out, { step: "ai-oneshot", status: "ok", generatedAt: iso(), promptHash: lock.promptHash, askedOn, questions: N, placesNamed: lock.placesNamed || "city", engines: [...engines, ...GAPS], instead: top(instead), sources: top(hosts), sites: top(siteHosts), ownSiteNamed: !!dom(b.domain) && hosts.has(dom(b.domain)), note: "one reply from each assistant: a business left out of one reply can be in the next; no number here is a rate" });
   const line = (e) => (e.status !== "read" ? `${e.engine}: ${e.status}${e.reason ? ` (${e.reason})` : ""}`
     : `${e.engine}: the business is listed in ${e.listed} of ${e.counted} counted questions${e.questions.filter((q) => q.rank).map((q) => ` (${q.id} rank ${q.rank})`).join("")}; of ${N} asked: ${Object.entries(e.classes).map(([k, v]) => `${v} ${k}`).join(", ")}${e.placeStated ? "" : "; the place it answered for is not stated"}${e.byName ? `; by name: ${e.byName.layout === "read" ? `knows it ${e.byName.known || "?"}, phone ${e.byName.phone}, website ${e.byName.website}` : "layout not followed"}` : "; no follow-up on file"}`);
   return `OK ai-oneshot count: asked once on ${askedOn || "(no reply)"}, prompt ${lock.promptHash.slice(0, 8)}${old.length ? `; ${old.length} older file(s) moved to captures/ai-retired` : ""}\n  ${[...engines.map(line), ...GAPS.map(line), ...notes].join("\n  ")}\n  -> ${f.out}\n  next: node import-ai.mjs <url> --cwd <skill> reads captures/ai/ as before`;

@@ -50,7 +50,7 @@ function oneshotLines(d) {
   const o = J(path.join(loc.pewp, "research", "ai-oneshot.json"));
   if (!o || o.status !== "ok" || !(d.rows || []).some((r) => /-oneshot-/.test(r.file || ""))) return null;
   const all = o.engines || [], read = all.filter((e) => e.status === "read"), blocked = all.filter((e) => e.status === "blocked"), byName = read.filter((e) => e.byName && e.byName.layout === "read");
-  const out = [`- Each assistant was asked once (${o.askedOn}): one message with ${o.questions} questions, each naming the city, state and country, then one follow-up about the business by name`];
+  const out = [`- Each assistant was asked once (${o.askedOn}): one message with ${o.questions} questions, each naming the ${o.placesNamed === "country" ? "country" : "city, state and country"}, then one follow-up about the business by name`];
   for (const e of read) {
     const at = e.questions.filter((q) => q.rank).map((q) => `place ${q.rank} for "${q.text}"`), rest = Object.entries(e.classes).filter(([k]) => k !== "listed" && k !== "not listed").map(([k, v]) => `${v} ${k}`);
     out.push(e.counted ? `- ${e.engine}: the business is in ${e.listed} of ${e.counted} lists of recommendations${at.length ? ` (${at.join("; ")})` : ""}${rest.length ? `; not counted: ${rest.join(", ")}` : ""}` : `- ${e.engine}: no list was counted: ${rest.join(", ")}`);
