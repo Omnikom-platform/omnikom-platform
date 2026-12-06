@@ -1,12 +1,12 @@
 # Team kit: the ICM audit team (Lead, Researcher, SEO analyst, Reviewer)
 
-Copied 2026-10-26 from `E:\Alex Sevilla` (the ELEV8 prospect audit), where it ran end to end. How the team works:
+Copied 2026-10-26 from `E:\Alder Quill` (the ELEV8 prospect audit), where it ran end to end. How the team works:
 `sops/clients/prospect-audit-team.md`. These files are the newest working copies; they still carry ELEV8 names, so rename when starting a
 new client:
 
 | File | Goes to (in a client project) | Rename / edit |
 |---|---|---|
-| `agent-anchor.mjs` | `tools/` | the "on the ELEV8 / Alex Sevilla audit" line |
+| `agent-anchor.mjs` | `tools/` | the "on the ELEV8 / Alder Quill audit" line |
 | `write-guard.mjs`, `agent-role.mjs` | `tools/` | nothing (read `icm/agents/roles.json`) |
 | `boot.mjs` | `tools/team/` | the session names ("ELEV8 Lead", ...) and TEAM_LINE |
 | `START-TEAM.cmd` | project root | the window and tab titles |

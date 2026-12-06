@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 // A small disk: the tracker list, the phase map, one file present, one glob folder present, one file missing.
-const ROOT = 'E:/Alex Sevilla'
+const ROOT = 'E:/Alder Quill'
 const TRACKER = {
   root: ROOT,
   statusFile: 'icm/phase-0/CONTEXT.md',
