@@ -281,7 +281,7 @@ suppliers, one sponsorship. Ongoing: one local fact a month to the news site, on
 the editorial lists on the opportunity list. Monthly: update the tracker, run `measure`, send the client the plain-words
 progress (what was listed, what was refused, what is waiting).
 
-Precedent (Harbor and Pine, 2026-10-22, `valleytovalleyrealty.com`): her site had 1 linking domain (linktr.ee); four realtor
+Precedent (Harbor and Pine, 2026-10-22, `harborpine.example.com`): her site had 1 linking domain (linktr.ee); four realtor
 competitors had 7 to 9 from expertise.com, activerain.com, a chamber of commerce (msjchamber.org), a local news site
 (sanjoseinsider.org), a press-release site, a charity (giftofvision.org), partner businesses, ranking lists
 (top100realestateagents.com, findinmyzip.com, listingnearme.com), the brokerage's site and the agent's own other domain.
