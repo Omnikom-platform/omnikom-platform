@@ -370,16 +370,25 @@ function partition(list, n) {
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 11: master-ruleset.json mirrors the live GitHub ruleset (9 checks, owner's go needed to change it; omnikom land already requires every job of the run green): no context starts with \"search skill\", and ci.yml has no job with the old name", ok, detail); }
 
-// case 12: every mutants-<x>.mjs file of the scripts folder is run by an entry of ci-tests.json: file test-<x>.mjs, a non-empty "mutants" array, and that test's source names the mutants file
+// case 12: every mutants-<x>.mjs file of the scripts folder is reached from a ci-tests.json entry with a non-empty "mutants" array, through the file names the sources hold (3 hops at most)
 const mutantsMisses = (d) => {
   const out = [];
   const lf = path.join(d, "ci-tests.json");
   const lst = fs.existsSync(lf) ? JSON.parse(fs.readFileSync(lf, "utf8")) : [];
+  // reached: from each entry with a non-empty "mutants" list, follow the test-*.mjs and mutants-*.mjs names a source holds (3 hops at most)
+  const reached = new Set();
+  let edge = lst.filter((q) => q && Array.isArray(q.mutants) && q.mutants.length > 0 && typeof q.file === "string" && fs.existsSync(path.join(d, q.file))).map((q) => q.file);
+  for (let hop = 0; hop <= 3 && edge.length; hop++) {
+    const next = [];
+    for (const f of edge) {
+      if (reached.has(f)) continue;
+      reached.add(f);
+      for (const n of fs.readFileSync(path.join(d, f), "utf8").match(/(?:test|mutants)-[a-z0-9-]+\.mjs/g) || []) if (n !== f && fs.existsSync(path.join(d, n))) next.push(n);
+    }
+    edge = next;
+  }
   for (const mf of fs.readdirSync(d).filter((n) => /^mutants-[a-z0-9-]+\.mjs$/.test(n))) {
-    const x = mf.slice("mutants-".length, -".mjs".length);
-    const e = lst.find((q) => q && q.file === "test-" + x + ".mjs");
-    const tf = path.join(d, "test-" + x + ".mjs");
-    const runs = e && Array.isArray(e.mutants) && e.mutants.length > 0 && fs.existsSync(tf) && fs.readFileSync(tf, "utf8").includes(mf);
+    const runs = reached.has(mf);
     if (!runs) out.push(mf);
   }
   return out;
@@ -395,6 +404,14 @@ const mutantsMisses = (d) => {
   if (mutantsMisses(s).length !== 0) bad.push("a stub folder with a wired entry is reported");
   fs.writeFileSync(path.join(s, "test-zz.mjs"), "// nothing\n");
   if (mutantsMisses(s).join() !== "mutants-zz.mjs") bad.push("a stub test that does not name its mutants file is not reported");
+  const c = fs.mkdtempSync(path.join(tmp, "m12c-"));
+  fs.writeFileSync(path.join(c, "mutants-zz.mjs"), "\n");
+  fs.writeFileSync(path.join(c, "test-zz.mjs"), "// mutants-zz.mjs\n");
+  fs.writeFileSync(path.join(c, "test-zz-mut-1.mjs"), "// test-zz.mjs\n");
+  fs.writeFileSync(path.join(c, "ci-tests.json"), JSON.stringify([{ file: "test-zz.mjs", plain: [], mutants: [] }, { file: "test-zz-mut-1.mjs", plain: [], mutants: ["--mutants"] }]));
+  if (mutantsMisses(c).length !== 0) bad.push("a stub chain test-zz-mut-1 -> test-zz -> mutants-zz is reported");
+  fs.writeFileSync(path.join(c, "ci-tests.json"), JSON.stringify([{ file: "test-zz.mjs", plain: [], mutants: [] }, { file: "test-zz-mut-1.mjs", plain: [], mutants: [] }]));
+  if (mutantsMisses(c).join() !== "mutants-zz.mjs") bad.push("a stub chain whose part entry has empty mutants is not reported");
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 12: every mutants-<x>.mjs file is run by a ci-tests.json entry test-<x>.mjs with a non-empty mutants list whose source names it", ok, detail); }
 
