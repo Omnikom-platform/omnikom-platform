@@ -52,7 +52,7 @@ export function checkIntake(j, { repo = REPO } = {}) {
   need('owner.email', (v) => typeof v === 'string' && EMAIL_RE.test(v), 'an email address');
   need('owner.teamRole', (v) => typeof v === 'string' && v.length <= 60, 'text up to 60 characters');
   if (get('site.domain') !== undefined && get('site.domain') !== null) need('site.domain', (v) => typeof v === 'string' && HOST_RE.test(v), 'a hostname');
-  // VE-P5a: a real-estate site shows one office address (VTV shipped with two offices and two phones)
+  // VE-P5a: a real-estate site shows one office address (Harbor shipped with two offices and two phones)
   if (get('settings.address') === undefined && /^real-estate/.test(String(get('workspace.industry')))) p.push('settings.address: missing (a real-estate site shows one office address)');
   if (get('settings.address') !== undefined) {
     for (const k of ['street', 'city', 'region', 'postalCode']) need(`settings.address.${k}`, (v) => typeof v === 'string', 'text');
