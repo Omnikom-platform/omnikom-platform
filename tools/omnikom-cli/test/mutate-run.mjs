@@ -43,9 +43,7 @@ export function parseShard(argv) {
 export function parsePart(argv) {
   const at = argv.indexOf('--part');
   if (at < 0) return null;
-  const m = /^([1-9]\d*)\/([1-9]\d*)$/.exec(String(argv[at + 1] ?? ''));
-  if (!m || Number(m[1]) > Number(m[2])) throw new Error(`--part needs i/N with 1 <= i <= N (got '${argv[at + 1] ?? ''}')`);
-  return { i: Number(m[1]), n: Number(m[2]) };
+  try { return parseShard(['--shard', argv[at + 1]]); } catch { throw new Error(`--part needs i/N with 1 <= i <= N (got '${argv[at + 1] ?? ''}')`); }
 }
 // splits rows into n parts of about equal seconds: longest first into the lightest part (a row not in the table costs fill seconds); each part keeps the list order.
 // Every row lands in exactly one part, so no mutant is dropped or run twice.
