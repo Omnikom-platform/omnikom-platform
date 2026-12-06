@@ -157,7 +157,7 @@ export function gridRankingRows(points, { domain = null } = {}) {
     const v = p.position.value;
     const url = v == null ? null : p.ours?.website || (domain ? `https://${domain}/` : null);
     return { query: p.query, location: p.location, device: p.device, language: p.language, engine: "google", url, urlSource: v == null ? null : p.ours?.website ? "the listing's website in the capture" : "the business domain (the map pack lists the listing, not a page)",
-      source: "local-grid", city: p.city, pointId: p.pointId, localized: true, position: p.position, packSize: p.packSize, top3: p.top3 };
+      source: "local-grid", method: "maps-viewport", city: p.city, pointId: p.pointId, localized: true, position: p.position, packSize: p.packSize, top3: p.top3 };
   }).filter((r) => r.position.value == null || r.url);
 }
 
