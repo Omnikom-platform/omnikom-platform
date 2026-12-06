@@ -56,6 +56,7 @@ if (args.includes("--mutants")) {
     { id: "ruleset-gets-search-tests-name",file: "master-ruleset.json",rs: true,from: "          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",to: "          { \"context\": \"search skill (tests)\", \"integration_id\": 15368 },\n          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",red: "case 11:" },
     { id: "ruleset-gets-a-shard-name",file: "master-ruleset.json",rs: true,from: "          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",to: "          { \"context\": \"search skill mutants, shard 1 of 3\", \"integration_id\": 15368 },\n          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",red: "case 11:" },
     { id: "duplicate-file-accepted", file: "ci-tests.mjs", from: 'if (seen.has(e.file)) stop(`STOP: ${e.file} is listed twice`);', to: "", red: "case 5:" },
+    { id: "mutants-file-check-off", file: "test-ci-tests.mjs", from: "if (!runs) out" + ".push(mf);", to: "if (false) out" + ".push(mf);", red: "case 12:" },
     { id: "empty-list-counted-green", file: "ci-tests.mjs", from: "if (!Array.isArray(list) || list.length === 0) stop(\"STOP: the list is not a non-empty array\");", to: "", red: "case 5:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "citests-mut-"));
@@ -368,6 +369,34 @@ function partition(list, n) {
   if (jobs.some((j) => j.name === OLD_JOB)) bad.push("ci.yml still has a job named \"" + OLD_JOB + "\"");
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 11: master-ruleset.json mirrors the live GitHub ruleset (9 checks, owner's go needed to change it; omnikom land already requires every job of the run green): no context starts with \"search skill\", and ci.yml has no job with the old name", ok, detail); }
+
+// case 12: every mutants-<x>.mjs file of the scripts folder is run by an entry of ci-tests.json: file test-<x>.mjs, a non-empty "mutants" array, and that test's source names the mutants file
+const mutantsMisses = (d) => {
+  const out = [];
+  const lf = path.join(d, "ci-tests.json");
+  const lst = fs.existsSync(lf) ? JSON.parse(fs.readFileSync(lf, "utf8")) : [];
+  for (const mf of fs.readdirSync(d).filter((n) => /^mutants-[a-z0-9-]+\.mjs$/.test(n))) {
+    const x = mf.slice("mutants-".length, -".mjs".length);
+    const e = lst.find((q) => q && q.file === "test-" + x + ".mjs");
+    const tf = path.join(d, "test-" + x + ".mjs");
+    const runs = e && Array.isArray(e.mutants) && e.mutants.length > 0 && fs.existsSync(tf) && fs.readFileSync(tf, "utf8").includes(mf);
+    if (!runs) out.push(mf);
+  }
+  return out;
+};
+{ const [ok, detail] = T(() => {
+  const bad = mutantsMisses(dir).map((mf) => "case 12: " + mf + " is run by no ci-tests.json entry");
+  const s = fs.mkdtempSync(path.join(tmp, "m12-"));
+  fs.writeFileSync(path.join(s, "mutants-zz.mjs"), "\n");
+  fs.writeFileSync(path.join(s, "test-zz.mjs"), "// mutants-zz.mjs\n");
+  fs.writeFileSync(path.join(s, "ci-tests.json"), JSON.stringify([{ file: "test-zz.mjs", plain: [], mutants: [] }]));
+  if (mutantsMisses(s).join() !== "mutants-zz.mjs") bad.push("a stub folder whose entry has empty mutants is not reported");
+  fs.writeFileSync(path.join(s, "ci-tests.json"), JSON.stringify([{ file: "test-zz.mjs", plain: [], mutants: ["--mutants"] }]));
+  if (mutantsMisses(s).length !== 0) bad.push("a stub folder with a wired entry is reported");
+  fs.writeFileSync(path.join(s, "test-zz.mjs"), "// nothing\n");
+  if (mutantsMisses(s).join() !== "mutants-zz.mjs") bad.push("a stub test that does not name its mutants file is not reported");
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 12: every mutants-<x>.mjs file is run by a ci-tests.json entry test-<x>.mjs with a non-empty mutants list whose source names it", ok, detail); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 const passed = results.filter((r) => r.ok).length;

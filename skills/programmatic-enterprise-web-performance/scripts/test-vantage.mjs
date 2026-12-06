@@ -1,5 +1,5 @@
 // Tests for vantage.mjs (work order 43). No network and no browser: pure functions and a temp VANTAGE_HOME.
-// Run: node test-vantage.mjs   Mutants: node mutants-vantage.mjs (each patches a temp copy of vantage.mjs, must go red; VANTAGE_UNDER_TEST points here)
+// Run: node test-vantage.mjs   Mutants: node test-vantage.mjs --mutants (runs mutants-vantage.mjs) (each patches a temp copy of vantage.mjs, must go red; VANTAGE_UNDER_TEST points here)
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -328,4 +328,8 @@ t("the wall through run(): a capture whose footer names the requested city is no
 await Promise.all(pending);
 fs.rmSync(home, { recursive: true, force: true });
 console.log(`\n${n - fails}/${n} passed`);
+if (!fails && process.argv.includes("--mutants")) { // CI: after the cases pass, the mutant rows of mutants-vantage.mjs
+  const mv = spawnSync(process.execPath, [path.join(here, "mutants-vantage.mjs")], { stdio: "inherit", timeout: 3300000 });
+  process.exit(mv.status === null ? 1 : mv.status);
+}
 process.exit(fails ? 1 : 0);
