@@ -24,7 +24,7 @@ on `fallback` (with a next step: chips or the link). The grader is not changed.
   "how many scripts do you write" still answers; a pay question still offers the not-published answer.
 - One mutant per fix (the bare-number rule dropped; markup kept).
 - Gates: GOLDEN TURNS 10765 of 10765 (any golden turn that moves is named and ruled, never re-recorded silently), cp11 via
-  `r3/run-cp11.mjs`: these rows FAIL -> PASS, no row graded worse; PACK VALID; VTV tests stay green.
+  `r3/run-cp11.mjs`: these rows FAIL -> PASS, no row graded worse; PACK VALID; HP tests stay green.
 
 ## Ruled (head 2026-11-26 23:56): #873 A
 A reply that only says "not published" (omnikom.io's `info.unpublished`, the steer role `unpublished`) carries band `abstain`;
@@ -36,7 +36,7 @@ The 26 intent misses (pack data, phrasings or cues: #17 ... #885), next in this 
 
 ## Result (2026-11-27 00:25, builder)
 DONE on the branch, UNPROVEN on the runner until CI runs it. Files: `engine/engine.mjs` (3 rules), `pack/convert-omnikom.mjs` +
-`packs/omnikom-io/pack.json` (MARKUP), `packs/base-en/base.json` + `KEPT.md` (the same MARKUP entry, so VTV reads markup the
+`packs/omnikom-io/pack.json` (MARKUP), `packs/base-en/base.json` + `KEPT.md` (the same MARKUP entry, so HP reads markup the
 same way), `test/test-no-meaning.mjs` (new), `test/golden-turns.json` (re-recorded, every moved turn below).
 
 What was built, and where it differs from the plan above:
@@ -47,7 +47,7 @@ What was built, and where it differs from the plan above:
   "any bare number with nothing asked" moved 327 golden turns (later in a chat a number refines the team: "3 people" then "12")
   and turned cp11 #467 "there are 4 of us" PASS -> FAIL; both are now tests that stay green.
 - #873: ruling A as given: `abstaining()` sets band `abstain` when the reply is only the steer role `unpublished`; the text is
-  untouched (test: byte-equal to cp11's recorded words). VTV has no such role, so nothing changes there.
+  untouched (test: byte-equal to cp11's recorded words). HP has no such role, so nothing changes there.
 
 Output (pasted):
 ```
@@ -70,8 +70,8 @@ PATTERN REWRITES TEST PASS: 43 of 43 | MUTANTS PASS: 6 of 6 caught
 PACK VALIDATOR TEST PASS: 34 of 34 | MUTANTS PASS: 16 of 16 caught
 NO CLIENT TEXT: PASS (207 intent ids, 23 families checked)
 COMPILE 51 TEST PASS: 10 of 10 | MUTANTS PASS: 4 of 4 caught
-VTV ENGINE TEST PASS: 25 of 25 | MUTANTS PASS: 3 of 3 caught
-PACK VALID: omnikom-io 0.1.0 / PACK VALID: vtv 0.1.0
+HP ENGINE TEST PASS: 25 of 25 | MUTANTS PASS: 3 of 3 caught
+PACK VALID: omnikom-io 0.1.0 / PACK VALID: hp 0.1.0
 ```
 The 2 cp11 text diffs are #887 and #902 (now the fallback, as intended). Band moves with no grade change: #910, #911, #912
 (expected `info.unpublished`, now band `abstain`, same words).

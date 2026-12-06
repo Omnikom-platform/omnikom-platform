@@ -93,7 +93,7 @@ through. That is why the privacy paragraph asks visitors not to type personal de
 Every case is seen FAIL before the code exists. The test loads the modules with a dynamic import, so a missing module turns each case into a FAIL line and does not crash the run.
 1. Redaction: each rule on the inputs above, and each control kept ("2024", "Danahue").
 2. GPC on = no report: the omnikom-io pack, `globalPrivacyControl: true`, a no-match turn: `buildReport()` is null and the fake `sendBeacon` is never called. Control: GPC false gives one call.
-3. A client-site pack = no report: the VTV pack (`report: false`) gives null. A VTV copy with `report: true` is refused by the validator (`META_REPORT_SITE`) AND gives null at run time. Control: omnikom-io gives a report.
+3. A client-site pack = no report: the HP pack (`report: false`) gives null. A HP copy with `report: true` is refused by the validator (`META_REPORT_SITE`) AND gives null at run time. Control: omnikom-io gives a report.
 4. Off by default in code: the omnikom-io pack with `meta.report` deleted gives null.
 5. Nothing to report: no turns gives null.
 6. Personal data in a miss is removed before storage: a session that typed an email, a phone, a ZIP and its name; the report's texts hold none of them. Then the
@@ -117,7 +117,7 @@ Command: `node factory/advisor/test/test-report.mjs`. Exit 0 = every case passes
   name slot's value, used only to redact it), `report/endpoint.mjs`, `test/test-report.mjs`.
 - Changed: `factory/advisor/pack/validate.mjs` near line 129 (`META_REPORT_SITE`: `report: true` only for a pack in `REPORT_PACKS`); the ci.yml job `advisor` gets the step "Advisor session
   report tests and mutants", and the same name goes into `ADVISOR_STEPS` in `tools/omnikom-cli/commands/ci.mjs` (the job is the head's 01:58 order; the ci.mjs lines were accepted at 03:15).
-- The engine (`factory/advisor/engine/`) does not change, so cp11, the golden turns and the flow byte-equality stay as they are. Both packs already carry `report`: omnikom-io `true`, VTV `false`.
+- The engine (`factory/advisor/engine/`) does not change, so cp11, the golden turns and the flow byte-equality stay as they are. Both packs already carry `report`: omnikom-io `true`, HP `false`.
 - Must NOT have: a model call; any fetch in the endpoint; a cookie or localStorage; a retry queue; a read or list route; a log line holding visitor text or an IP; a
   dependency (Node and browser built-ins only: `crypto.subtle`, `Request`, `Response`).
 
