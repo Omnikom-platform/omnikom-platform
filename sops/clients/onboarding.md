@@ -1,7 +1,7 @@
 # SOP: onboarding a client (phase 1 of a client's life; Clients department, `docs/departments/clients.md`)
 
-Written 2026-10-30 from the three runs that exist (ELEV8 `E:\Alex Sevilla`, Rainmaker `E:\Rainmaker`, VTV and Eli
-`E:\Francine & Eli`) and the decisions that bind every client (DECISIONS 1 to 3, 9, 16, 17, 18, 19, 26, 27, 30, 31). Onboarding
+Written 2026-10-30 from the three runs that exist (ELEV8 `E:\Alder Quill`, Birch Hollow `E:\Birch Hollow`, Harbor Pine and Pine
+`E:\Harbor & Pine`) and the decisions that bind every client (DECISIONS 1 to 3, 9, 16, 17, 18, 19, 26, 27, 30, 31). Onboarding
 is the stretch from "a prospect's name" to "a signed plan the platform can build": four steps, each with its done-when and
 where the proof lands. The record of the client grows in `clients/<slug>/` as the steps run; a step whose proof is not in the
 record is NOT DONE. The client gives facts and access, never our work (DECISIONS 17).
@@ -24,7 +24,7 @@ keeps the `status.md` phase table current; the one status line is copied into `c
   a host = stop that host; never submit a form on a client's live site (CLAUDE.md rule 4).
 - Every fact carries its source; nothing client-facing is invented; an unsourced claim is our research task, then the safe
   default, then (only if in the catalogue) one merged question (`client-questions.md` section 1).
-- Never mix clients: a person who appears in two client projects (Francine Masudi: VTV client and ELEV8 team member) is shown in
+- Never mix clients: a person who appears in two client projects (Harbor Wren: Harbor Pine client and ELEV8 team member) is shown in
   each only as that client's own site and public records show them; no material crosses between the folders.
 - Showing one client's preview to another prospect needs the owner's OK first (ELEV8 brief, 2026-10-26).
 - Outward actions (sending the sheet, publishing, DNS, payments) are the owner's click; drafts are fine (CLAUDE.md rule 6).
@@ -34,8 +34,8 @@ keeps the `status.md` phase table current; the one status line is copied into `c
 ## Measured so far (sources: the project folders' position files)
 - ELEV8 prospect audit 2026-10-26: backup 1 h 50 min + 18 min verify; search grid 1 h 28 min; report, PDF and evidence about 15
   min once sourced; 4 owner review rounds (`prospect-audit-team.md` "Measured times").
-- ELEV8 preview draft: built 2026-10-28, closed 2026-10-29 20:47 after 26 gate chains (`E:\Alex Sevilla\.claude\POSITION.md`).
-- Rainmaker: audit to launch-ready preview, 2026-10-16 to 2026-10-24 (`planning/CONTEXT.md`). Times per step NOT measured there.
+- ELEV8 preview draft: built 2026-10-28, closed 2026-10-29 20:47 after 26 gate chains (`E:\Alder Quill\.claude\POSITION.md`).
+- Birch Hollow: audit to launch-ready preview, 2026-10-16 to 2026-10-24 (`planning/CONTEXT.md`). Times per step NOT measured there.
 
 ## Not built yet (findings sent up, not this department's work)
 - A live-site audit command in the SEO and audits department (`omnikom audit <url>`), so step 1 stops being an agent-team run.

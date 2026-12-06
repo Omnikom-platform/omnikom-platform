@@ -53,7 +53,7 @@ Industry packs may add at most 2 topics, written down in their contract pack wit
   - An accounts table: "Who owns each of these? Mine | Someone else | Don't have | Not sure".
   - "Never send passwords: we send an add-us-as-a-user list."
 - **Pages to read:** at most 6, read for facts only (names, licences, offer). Say plainly that the wording, design and search work are ours.
-- **The email:** short and forwardable (to Dave, who forwards it to the client), styled on the Rainmaker launch email.
+- **The email:** short and forwardable (to Dave, who forwards it to the client), styled on the Birch Hollow launch email.
   - The private preview link.
   - The sheet attached.
   - One line on what it covers.
