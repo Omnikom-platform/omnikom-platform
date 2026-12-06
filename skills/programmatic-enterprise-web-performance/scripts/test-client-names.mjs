@@ -30,6 +30,8 @@ if (args.includes("--mutants")) {
     { id: "path-words-skipped", file: "test-client-names.mjs", from: "const ph = [...new Set(wordsOf(f" + ".path)", to: "const ph = [...new Set([]", red: "case 6:" },
     { id: "dir-skip-ignored", file: "test-client-names.mjs", from: "if (dirs.some((p) => f.path.start" + "sWith(p))) {", to: "if (false) {", red: "case 8:" },
     { id: "dir-count-check-off", file: "test-client-names.mjs", from: "n !== DIR_LINES" + "_RULED ?", to: "false ?", red: "case 10:" },
+    { id: "count-lower-passes", file: "test-client-names.mjs", from: "if (got " + "< fc.n)", to: "if (false)", red: "case 13:" },
+    { id: "count-higher-passes", file: "test-client-names.mjs", from: "if (got " + "> fc.n)", to: "if (false)", red: "case 12:" },
     { id: "key-self-check-skipped", file: "test-client-names.mjs", from: "=> hmacOf(key, CHECK_WORD) " + "=== check;", to: "=> true;", red: "case 5:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cnames-mut-"));
@@ -76,23 +78,34 @@ function wordHitCount(f, key, known) {
 // files: [{path, text}]; allow: [{file, line, hmac}]. Returns the hits not allowed, the allowed count and the stale allow lines.
 // The allow text: hit lines "<file>:<line> <hmac> <reason>" and folder lines "dir <prefix>/ <reason> | ends: <end condition>" (a folder line without its end condition is bad).
 function parseAllow(text) {
-  const hits = [], dirs = [], bad = [];
+  const hits = [], dirs = [], files = [], bad = [];
   for (const l of text.split("\n")) {
     if (!l.trim() || l.startsWith("#")) continue;
     let m = /^dir (\S+\/) (\S.*) \| ends: (\S.*)$/.exec(l);
     if (m) { dirs.push(m[1]); continue; }
+    m = /^file (\S+) (\d+) # (\S.*) head-ruled 2026-12-06$/.exec(l);
+    if (m) { if (/:\d+$/.test(m[1])) bad.push(l); else files.push({ file: m[1], n: Number(m[2]) }); continue; }
     m = /^(\S+):(\d+) ([0-9a-f]{64}) \S/.exec(l);
     if (m) hits.push({ file: m[1], line: Number(m[2]), hmac: m[3] }); else bad.push(l);
   }
-  return { hits, dirs, bad };
+  return { hits, dirs, files, bad };
 }
 const DIR_LINES_RULED = 3;
 const dirCountLine = (n) => (n !== DIR_LINES_RULED ? "CLIENT-NAMES: " + n + " dir lines, the head ruled " + DIR_LINES_RULED : null);
-function guard({ key, list, files, allow, dirs = [] }) {
+const fileDriftLine = (d) => "CLIENT-NAMES: file " + d.file + " holds " + d.got + " hits, the head ruled " + d.want;
+function guard({ key, list, files, allow, dirs = [], fileCounts = [] }) {
   const known = (h) => list.has(h);
   const found = [];
-  let dirSkipped = 0;
+  let dirSkipped = 0, fileSkipped = 0;
+  const fileDrift = [];
+  for (const fc of fileCounts) {
+    const f = files.find((x) => x.path === fc.file);
+    const got = f ? wordHitCount(f, key, known) : 0;
+    if (got > fc.n) fileDrift.push({ file: fc.file, got, want: fc.n });
+    if (got < fc.n) fileDrift.push({ file: fc.file, got, want: fc.n });
+  }
   for (const f of files) {
+    if (fileCounts.some((c) => c.file === f.path) && fileDrift.every((d) => d.file !== f.path)) { fileSkipped += wordHitCount(f, key, known); continue; }
     if (dirs.some((p) => f.path.startsWith(p))) { dirSkipped += wordHitCount(f, key, known); continue; }
     const ph = [...new Set(wordsOf(f.path).map((w) => hmacOf(key, w)).filter(known))];
     if (ph.length) found.push({ file: f.path, line: 0, hs: ph });
@@ -110,7 +123,7 @@ function guard({ key, list, files, allow, dirs = [] }) {
   }
   const stale = allow.filter((_, i) => !used.has(i));
   const dirStale = dirs.filter((p) => !files.some((f) => f.path.startsWith(p)));
-  return { hits, allowed: used.size, stale, dirSkipped, dirStale };
+  return { hits, allowed: used.size, stale, dirSkipped, dirStale, fileDrift, fileSkipped };
 }
 
 const results = [];
@@ -159,6 +172,31 @@ CASE("case 10: an allow text with a fourth dir line is red, three are not", () =
   const r4 = guard({ key: FK, list: FL, files: FILES, allow: [], dirs: p4.dirs.filter((d) => d !== "clients/") });
   return [p4.dirs.length !== 4 && "parsed dirs " + p4.dirs.length, dirCountLine(p3.dirs.length) !== null && "three dir lines were refused", dirCountLine(p4.dirs.length) !== "CLIENT-NAMES: 4 dir lines, the head ruled 3" && "a fourth dir line was accepted", r4.dirSkipped < 1 && "the fourth line did not match a fixture path"];
 });
+CASE("case 11: a file-count line with exactly its hits lets them pass; the file line does not count as a dir line", () => {
+  const files = [{ path: "tools/x/p.mjs", text: "zorblax\nzorblax\nok" }, { path: "tools/x/q.mjs", text: "zorblax" }];
+  const p = parseAllow("file tools/x/p.mjs 2 # captured public page head-ruled 2026-12-06\n");
+  const r = guard({ key: FK, list: FL, files, allow: [], fileCounts: p.files });
+  return [p.files.length !== 1 && "parsed files " + p.files.length, p.bad.length !== 0 && "bad " + p.bad.length, p.dirs.length !== 0 && "a file line parsed as a dir line", r.hits.length !== 1 && "hits " + r.hits.length, r.hits[0] && r.hits[0].file !== "tools/x/q.mjs" && "wrong hit kept", !r.fileDrift && "no fileDrift", r.fileDrift && r.fileDrift.length !== 0 && "drift " + r.fileDrift.length, r.fileSkipped !== 2 && "skipped " + r.fileSkipped];
+});
+CASE("case 12: one hit more than the file-count line fails, naming the file and both counts", () => {
+  const files = [{ path: "tools/x/p.mjs", text: "zorblax\nzorblax\nzorblax" }];
+  const r = guard({ key: FK, list: FL, files, allow: [], fileCounts: [{ file: "tools/x/p.mjs", n: 2 }] });
+  return [!r.fileDrift || r.fileDrift.length !== 1 ? "drift " + (r.fileDrift && r.fileDrift.length) : fileDriftLine(r.fileDrift[0]) !== "CLIENT-NAMES: file tools/x/p.mjs holds 3 hits, the head ruled 2" && "line: " + fileDriftLine(r.fileDrift[0])];
+});
+CASE("case 13: one hit fewer than the file-count line fails the same way", () => {
+  const files = [{ path: "tools/x/p.mjs", text: "zorblax\nzorblax\nok" }];
+  const r = guard({ key: FK, list: FL, files, allow: [], fileCounts: [{ file: "tools/x/p.mjs", n: 3 }] });
+  return [!r.fileDrift || r.fileDrift.length !== 1 ? "drift " + (r.fileDrift && r.fileDrift.length) : fileDriftLine(r.fileDrift[0]) !== "CLIENT-NAMES: file tools/x/p.mjs holds 2 hits, the head ruled 3" && "line: " + fileDriftLine(r.fileDrift[0])];
+});
+CASE("case 14: a file-count line without a reason, or with a line number, is badly formed", () => {
+  const p = parseAllow("file tools/x/p.mjs 2\nfile tools/x/p.mjs 2 # head-ruled 2026-12-06\nfile tools/x/p.mjs:7 2 # captured public page head-ruled 2026-12-06\nfile tools/x/p.mjs 2 # captured public page\n");
+  return [p.bad.length !== 4 && "bad " + p.bad.length, p.files.length !== 0 && "accepted " + p.files.length];
+});
+CASE("case 15: the dir-line count still says three beside file lines", () => {
+  const t = "dir clients/ a | ends: x\ndir tools/ b | ends: y\ndir skills/ c | ends: z\nfile tools/x/p.mjs 2 # captured public page head-ruled 2026-12-06\n";
+  const p = parseAllow(t), p4 = parseAllow(t + "dir tools/x/ d | ends: w\n");
+  return [p.dirs.length !== 3 && "dirs " + p.dirs.length, dirCountLine(p.dirs.length) !== null && "three refused", dirCountLine(p4.dirs.length) !== "CLIENT-NAMES: 4 dir lines, the head ruled 3" && "fourth accepted"];
+});
 CASE("case 5: the key self-check accepts the right key and refuses a wrong one", () => {
   const chk = hmacOf(FK, CHECK_WORD);
   return [!keyMatches(FK, chk) && "right key refused", keyMatches("another-key", chk) && "wrong key accepted"];
@@ -199,13 +237,14 @@ if (!args.includes("--fixture-only")) {
   { const msg = dirCountLine(pa.dirs.length); if (msg) { console.log(msg); process.exit(1); } }
   for (const b of pa.bad) { console.log("CLIENT-NAMES: allow line badly formed"); process.exitCode = 1; }
   const allow = pa.hits;
-  const r = guard({ key, list, files, allow, dirs: pa.dirs });
+  const r = guard({ key, list, files, allow, dirs: pa.dirs, fileCounts: pa.files });
+  for (const d of r.fileDrift) { console.log(fileDriftLine(d)); process.exitCode = 1; }
   for (const s of r.dirStale) console.log("CLIENT-NAMES: allowed folder matches no tracked path: " + s);
   if (r.dirStale.length) process.exitCode = 1;
   for (const h of r.hits) console.log("CLIENT-NAMES: " + h.file + ":" + h.line + " (group " + groupOf(h.file) + ")");
   for (const s of r.stale) console.log("CLIENT-NAMES: allow line stale: " + s.file + ":" + s.line);
   console.log("CLIENT-NAMES: " + r.hits.length + " hits in " + new Set(r.hits.map((h) => h.file)).size + " files");
-  console.log("CLIENT-NAMES: allowed " + r.allowed + ", allowed dirs " + pa.dirs.length + " (skipped " + r.dirSkipped + " hits)");
+  console.log("CLIENT-NAMES: allowed " + r.allowed + ", allowed dirs " + pa.dirs.length + " (skipped " + r.dirSkipped + " hits), file lines " + pa.files.length + " (skipped " + r.fileSkipped + " hits)");
   if (r.hits.length || r.stale.length) process.exitCode = 1;
 }
 if (failed().length) process.exitCode = 1;
