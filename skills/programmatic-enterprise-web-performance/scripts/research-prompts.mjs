@@ -8,7 +8,7 @@
 //   are read when present. The scripts only draft: splitting a sentence into scenario, comparison and constraint is the session's judgement
 //   (stages/research.md, "Prompt map"); this file refuses a row whose parts are empty, whose source is missing or whose fix is not exactly one kind.
 // Engines come from research/ai-citations.json and owner captures (captures/ai/*.json), matched by prompt id or the exact prompt text. This script
-// makes no request of any kind: Gemini answers exist only when research-ai.mjs ran under its own gate (GEMINI_API_KEY and PEWP_GEMINI_TERMS_ACK=1).
+// makes no request of any kind.
 import fs from "node:fs";
 import path from "node:path";
 import { Blocked, Usage, J, W, stripBom, today, context, needBusiness, runCli, readStep, writeStep, writeBlocked, listFile, sameQuery, hasPlaceholder } from "./research-lib.mjs";

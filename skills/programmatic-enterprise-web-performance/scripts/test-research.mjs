@@ -40,7 +40,7 @@ const decoy = path.join(tmp, "decoy-cwd");
 fs.mkdirSync(path.join(decoy, "icm/knowledge/seo"), { recursive: true });
 fs.writeFileSync(path.join(decoy, "icm/knowledge/seo/keywords.md"), "---\ntitle: Keyword map\nupdated: 2026-10-01\nclient: Decoy Plumbing Co (decoyplumbing.test)\n---\n| ID | Keyword | City | Difficulty | Demand signal |\n|---|---|---|---|---|\n| K-01 | emergency plumber austin tx | Austin | Hard | T1 SG-01 |\n");
 process.chdir(decoy);
-const BASE_ENV = { ...process.env, PEWP_TEST_GAP_MS: "0", GSC_TOKEN_FILE: path.join(tmp, "no-such-token.json"), GOOGLE_SERVICE_ACCOUNT_JSON: "", BING_WEBMASTER_KEY: "", GEMINI_API_KEY: "", PEWP_GEMINI_TERMS_ACK: "", REDDIT_TOKEN: "", GSC_API_BASE: "", BING_API_BASE: "", GEMINI_API_BASE: "", REDDIT_BASE: "", WIKI_API_BASE: "" };
+const BASE_ENV = { ...process.env, PEWP_TEST_GAP_MS: "0", GSC_TOKEN_FILE: path.join(tmp, "no-such-token.json"), GOOGLE_SERVICE_ACCOUNT_JSON: "", BING_WEBMASTER_KEY: "", REDDIT_TOKEN: "", GSC_API_BASE: "", BING_API_BASE: "", GEMINI_API_BASE: "", REDDIT_BASE: "", WIKI_API_BASE: "" };
 // async on purpose: the local test servers live in THIS process, so a blocking spawnSync would starve them
 const node = (script, a, env = {}) => new Promise((resolve) => {
   const p = spawn(process.execPath, [path.join(dir, script), ...a], { env: { ...BASE_ENV, ...env } });
@@ -503,34 +503,21 @@ try {
   check("competitors: an approved list with no website is BLOCKED (exit 3, says why) and a missing file is a usage error (exit 2), neither falls back to business.json", mcH.status === 3 && /no row with a domain/.test(mcH.stdout) && mcMissing.status === 2 && /file not found/.test(mcMissing.stderr), mcH.stdout + mcMissing.stderr);
 
   // ============================ AI citations ============================
-  let gcalls = 0, gstop = 99;
-  const gem = await serve((r) => {
-    gcalls++;
-    if (r.headers["x-goog-api-key"] !== "GEM-KEY") return { status: 403, body: {} };
-    if (gcalls > gstop) return { status: 429, body: {} };
-    const ours = gcalls === 1;
-    return { body: { candidates: [{ content: { parts: [{ text: ours ? "SECRET-ANSWER-TEXT Tracy Homes Realty is a good choice." : "SECRET-ANSWER-TEXT Try zillow." }] }, groundingMetadata: { webSearchQueries: ["best realtor tracy"], groundingChunks: [{ web: { uri: "https://vertexaisearch.example/x", title: ours ? HOST : "zillow.com" } }, { web: { uri: "https://vertexaisearch.example/y", title: "yelp.com" } }] } }] } };
-  });
-  const aenv = { GEMINI_API_BASE: gem.url, GEMINI_API_KEY: "GEM-KEY", PEWP_GEMINI_TERMS_ACK: "1" };
-  fs.rmSync(path.join(loc.pewp, "captures", "ai"), { recursive: true, force: true });
-  const a0 = await T("research-ai.mjs", ["--gemini", "--question", "best realtor in tracy ca", "--runs", "3"], { ...aenv, PEWP_GEMINI_TERMS_ACK: "" });
-  const ad0 = rd("ai-citations");
-  check("ai: Gemini is BLOCKED until the owner acknowledges its terms (PEWP_GEMINI_TERMS_ACK, the same gate as measure and doctor): no call is made", a0.status === 0 && ad0?.gemini?.status === "blocked" && /PEWP_GEMINI_TERMS_ACK/.test(ad0.gemini.unblock || "") && !ad0.rows.some((r) => r.engine === "gemini-grounded") && gcalls === 0, a0.stdout + a0.stderr + ` calls ${gcalls} ` + JSON.stringify(ad0?.gemini));
-  const aiMod = await import(pathToFileURL(path.join(dir, "research-ai.mjs")).href);
-  check("ai: Gemini samples are spaced at least 60 s apart (06 section 9.6; the declared pacing constant, PEWP_TEST_GAP_MS shortens it for local servers only)", aiMod.GEMINI_GAP_MS >= 60000, String(aiMod.GEMINI_GAP_MS));
-  const a1 = await T("research-ai.mjs", ["--gemini", "--question", "best realtor in tracy ca", "--runs", "3"], aenv);
-  const ad = rd("ai-citations"), row = ad?.rows.find((r) => r.engine === "gemini-grounded");
-  check("ai: the question is asked N times; citedShare = share of runs citing our domain (1 of 3), sourced, with prompt, model, runs, location", a1.status === 0 && gcalls === 3 && row.runs === 3 && Math.abs(row.citedShare.value - 1 / 3) < 0.001 && isFact(row.citedShare) && row.prompt === "best realtor in tracy ca" && !!row.model && !!row.location && row.ourDomainCited === true && row.citedSources[0] === "yelp.com" && row.citedSources.includes("zillow.com") && row.citedSources.includes(HOST), a1.stdout + a1.stderr + JSON.stringify(row));
-  check("ai: the raw Gemini answer is never stored (grounded results may not be kept; only derived fields)", !fs.readFileSync(path.join(loc.pewp, "research", "ai-gemini-runs.json"), "utf8").includes("SECRET-ANSWER-TEXT") && !fs.readFileSync(path.join(loc.pewp, "research", "ai-citations.json"), "utf8").includes("SECRET-ANSWER-TEXT") && !fs.existsSync(path.join(loc.pewp, "cache", "gemini")));
-  const a2 = await T("research-ai.mjs", ["--gemini", "--question", "best realtor in tracy ca", "--runs", "3"], aenv);
-  check("ai: runs already paid for are not asked again", a2.status === 0 && gcalls === 3, `${gcalls} calls`);
-  gstop = 4; fs.rmSync(path.join(loc.pewp, "research", "ai-gemini-runs.json"));
-  const a3 = await T("research-ai.mjs", ["--gemini", "--question", "second question here", "--runs", "3"], aenv);
-  const d3 = rd("ai-citations");
-  check("ai: a 429 stops the Gemini part and keeps the runs already done (partial, not failed)", a3.status === 0 && d3.gemini.status === "partial" && /429/.test(d3.gemini.stoppedBy) && d3.rows.find((r) => r.engine === "gemini-grounded").runs === 1, a3.stdout + a3.stderr + JSON.stringify(d3.gemini));
-  const a4 = await node("research-ai.mjs", ["https://other.test/", "--cwd", tmp, "--gemini", "--question", "q"], { GEMINI_API_KEY: "" });
-  check("ai: no key and no captures => BLOCKED exit 3 with both ways out", a4.status === 3 && /GEMINI_API_KEY/.test(a4.stdout) && /owner'?s browser/.test(a4.stdout), a4.stdout + a4.stderr);
-  gem.close();
+  // ---- the Gemini API path is removed (C2b): --gemini is refused, nothing is asked, nothing is written ----
+  const refCount = { n: 0 };
+  const gemRef = await serve(() => { refCount.n++; return { status: 200, body: {} }; });
+  fs.rmSync(path.join(loc.pewp, "research", "ai-citations.json"), { force: true }); fs.rmSync(path.join(loc.pewp, "research", "ai-gemini-runs.json"), { force: true });
+  const rg = await T("research-ai.mjs", ["--gemini", "--question", "best realtor in tracy ca"], { GEMINI_API_BASE: gemRef.url });
+  check("ai: --gemini is refused (exit 2) and the message says the Gemini API path is removed and names the five browser commands", rg.status === 2 && /Gemini API path is removed/.test(rg.stderr) && ["ai-prompt", "ai-lock", "ai-ask", "ai-count", "ai-import"].every((c) => rg.stderr.includes(c)), rg.stdout + rg.stderr);
+  check("ai: a refused --gemini run writes no ai-citations.json and no ai-gemini-runs.json", !fs.existsSync(path.join(loc.pewp, "research", "ai-citations.json")) && !fs.existsSync(path.join(loc.pewp, "research", "ai-gemini-runs.json")));
+  check("ai: a refused --gemini run makes no request to the Gemini API base", refCount.n === 0, String(refCount.n));
+  gemRef.close();
+  const aiMod2 = await import(pathToFileURL(path.join(dir, "research-ai.mjs")).href);
+  check("ai: the module no longer exports geminiRuns or GEMINI_GAP_MS", aiMod2.geminiRuns === undefined && aiMod2.GEMINI_GAP_MS === undefined);
+  const a4b = await node("research-ai.mjs", ["https://other.test/", "--cwd", tmp, "--question", "q"]);
+  check("ai: no captures and no flag => BLOCKED exit 3, the text names the owner's browser and no --gemini or key", a4b.status === 3 && /owner'?s browser/.test(a4b.stdout) && !/--gemini|API_KEY/.test(a4b.stdout), a4b.stdout + a4b.stderr);
+  const a6 = await node("research-ai.mjs", []);
+  check("ai: the usage line has no --gemini option", a6.status === 2 && /Usage|usage/.test(a6.stderr) && !/\[--gemini\]/.test(a6.stderr), a6.stdout + a6.stderr);
   const aiDir = path.join(loc.pewp, "captures", "ai");
   for (let n = 1; n <= 3; n++) w(path.join(aiDir, `chatgpt-${n}.json`), { engine: "ChatGPT", question: "best realtor in tracy ca", prompt: "best realtor in tracy ca", capturedAt: `2026-10-2${n}`, browser: "owner's Edge", answer: n < 3 ? "Tracy Homes Realty is recommended" : "Try Zillow", sources: n < 3 ? [{ url: `https://${HOST}/about` }, { url: "https://yelp.com/x" }] : [{ url: "https://zillow.com/y" }] });
   w(path.join(aiDir, "perplexity-nodate.json"), { engine: "perplexity", question: "best realtor in tracy ca", sources: [] });
@@ -542,6 +529,7 @@ try {
   check("ai: a capture without a date is rejected; the project's AI-<ID>.<engine>.md format is read", d5.owner.rejected.some((x) => /perplexity-nodate/.test(x.file) && /date/.test(x.reason)) && d5.rows.some((r) => r.engine === "gemini" && r.question === "best realtor in Elk Grove, CA" && r.citedSources.includes("fastexpert.com")), JSON.stringify(d5.owner.rejected));
   const cp = d5?.rows.find((r) => r.engine === "copilot");
   check("ai: an owner capture in measure's citedDomains form (the same captures/ai folder) counts its citations, not zero", !!cp && cp.citedShare.value === 1 && cp.ourDomainCited === true && cp.citedSources.includes("redfin.com"), JSON.stringify(cp));
+  check("ai: a normal run on owner captures writes no ai-gemini-runs.json and no gemini-grounded row", !fs.existsSync(path.join(loc.pewp, "research", "ai-gemini-runs.json")) && !d5.rows.some((r) => r.engine === "gemini-grounded"));
   check("ai: Google AI Overviews inside SERP captures become rows (we are cited: the capture lists our domain)", d5.rows.some((r) => r.engine === "google-ai-overview" && r.question === "realtor in tracy ca" && r.citedShare.value === 1), JSON.stringify(d5.rows.map((r) => r.engine)));
 
   // ============================ research.mjs end to end ============================

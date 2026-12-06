@@ -18,5 +18,4 @@ async function check(name, key, fn) {
 }
 await check('Chrome UX Report', 'CRUX_API_KEY', (k) => fetch(`https://chromeuxreport.googleapis.com/v1/records:queryRecord?key=${k}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ origin: 'https://www.google.com' }), signal: t(30000) }));
 await check('PageSpeed Insights', 'PSI_API_KEY', (k) => fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent('https://example.com/')}&strategy=mobile&category=performance&key=${k}`, { signal: t(120000) }));
-await check('Gemini', 'GEMINI_API_KEY', (k) => fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': k }, signal: t(30000) }));
 await check('Bing Webmaster', 'BING_WEBMASTER_KEY', (k) => fetch(`https://ssl.bing.com/webmaster/api.svc/json/GetUserSites?apikey=${k}`, { signal: t(30000) }));
