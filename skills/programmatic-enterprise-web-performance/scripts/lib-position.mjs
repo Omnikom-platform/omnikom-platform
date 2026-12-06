@@ -8,6 +8,7 @@
 //   plan(position, switches, manifest, parts?)      -> { position: "given"|"not given", fired, notes, findings: [{rule, text}],
 //                                                        parts: [{id, mode, rule, reason, by, blocked}], steps: [{id, mode: "ON"|"OFF"|"BLOCKED", rule, reason, by, halves: [{part, rule, reason}]}] }
 //   loadParts(file?), validateParts(parts), validateSwitches(switches, parts), PositionError, RULE_IDS, RULE_TEXT, FINDING_TEXT, MISSING_FACT
+//   positionOf(answers)                             -> the position object from a list of answer rows { question, item, value } (position.mjs, take.mjs, staff-beta build it here; no node: API, never throws); no place row = no places key
 // switches = the manager's rows only: [{ part, mode: "on"|"off", reason (3-200 characters), by_staff, at }]. A part with no row is auto: the rule decides.
 // position (position.json): { site: "<url>"|"none", reach: "local"|"one-state"|"several-states"|"country"|"online"|"<custom text>", places: [{ id, kind, city, state, address, profile: "<url or place id>"|"none"|"unknown" }], ... }
 // The file engine-parts.json is read only when a caller passes no parts (env PEWP_ENGINE_PARTS names another file: a mutant copy of scripts/ has no schemas/ beside it).
@@ -36,14 +37,29 @@ export const MISSING_FACT = {
 export class PositionError extends Error {}
 
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 export function loadParts(file) {
-  const f = file || process.env.PEWP_ENGINE_PARTS || path.join(HERE, "..", "schemas", "engine-parts.json");
+  const f = file || process.env.PEWP_ENGINE_PARTS || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "schemas", "engine-parts.json");
   let parts;
   try { parts = JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")); } catch (e) { throw new PositionError("cannot read the engine parts " + f + ": " + (e.code || e.message)); }
   validateParts(parts);
   return parts;
+}
+
+// The position object from answer rows. Reads question, item and value only; a row that is not an object, or whose question does not start with "position.", is skipped; the last answer per question wins.
+// No "position.place" row = no places key: an empty list would read as "no place has a profile" (rule profile-none) on a fact nobody gave. Node-free: it loads in Deno and in a browser.
+export function positionOf(answers) {
+  const byId = {}, places = [];
+  for (const a of Array.isArray(answers) ? answers : []) {
+    if (!isObj(a) || typeof a.question !== "string" || !a.question.startsWith("position.")) continue;
+    if (a.question === "position.place") { places.push({ id: a.item, ...(isObj(a.value) ? a.value : {}) }); continue; }
+    byId[a.question] = a;
+  }
+  const v = (id, d) => (byId[id] ? byId[id].value : d);
+  const position = { industry: v("position.industry"), type: v("position.type"), site: v("position.site"), reach: v("position.reach"), states: v("position.states", []), cities: v("position.cities", []), serves: v("position.serves", []),
+    showsAddress: v("position.showsAddress", null), licenceStates: v("position.licenceStates", []), country: v("position.country", "US"), language: v("position.language", "en") };
+  if (places.length) position.places = places;
+  return position;
 }
 
 export function validateParts(parts) {
