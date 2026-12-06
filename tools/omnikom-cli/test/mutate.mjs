@@ -1030,7 +1030,7 @@ const MUTANTS = [
   ['[adopt] seo run: maxAgeDays does not reach the engine', 'lib/seo-run.mjs', 'timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays,', 'timeoutMinutes: s.timeoutMinutes,', 'unit'],
   ['[adopt] seo run: a step the log knows is kept over age or as a record', 'lib/seo-run.mjs', 'if (nc) { why.set(step.id, nc.message); return null; }', 'if (false) { why.set(step.id, nc.message); return null; }', 'unit'],
   ['[adopt] seo run: why a step was not adopted is lost', 'lib/seo-run.mjs', 'if (a.notCurrent) why.set(step.id, a.reason);', '', 'unit'],
-  ['[adopt] seo run: the row does not say why', 'lib/seo-run.mjs', 'rowOf(s, f.entry, skillDir, f.how || why.get(id), rulingOf(rulings, id))', 'rowOf(s, f.entry, skillDir, f.how, rulingOf(rulings, id))', 'unit'],
+  ['[adopt] seo run: the row does not say why', 'lib/seo-run.mjs', 'rowOf(s, f.entry, skillDir, f.how || why.get(id), rulingOf(rulings, id), stateOf)', 'rowOf(s, f.entry, skillDir, f.how, rulingOf(rulings, id), stateOf)', 'unit'],
   ['[adopt] seo run: a BLOCKED row hides why', 'lib/seo-run.mjs', "if (how && state !== 'RUN') detail += ` [${how}]`;", "if (false) detail += ` [${how}]`;", 'unit'],
   ['[adopt] seo run: an adopted approval goes back to WAITING', 'lib/seo-run.mjs', 'const kept = forced ? null : doneBefore(step);', 'const kept = null;', 'unit'],
   // ---- WALLS-1: test walls on a database that also holds rows no walls run made (the case staging is in); mutate.mjs --only "[walls-foreign]"
