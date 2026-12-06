@@ -98,6 +98,11 @@ if (args.includes("--mutants")) {
     { id: "profile-null-read-as-empty", file: "local-profile.mjs", from: "secondaryCategories: Array.isArray(j.secondaryCategories) ? j.secondaryCategories : null", to: "secondaryCategories: j.secondaryCategories || []", red: "profile: a manual capture's unread fields (null, or the key left out) stay not read at import" },
     { id: "profile-unread-is-a-finding", file: "local-profile.mjs", from: 'if (p.services == null) notRead("LOC-P03", "services"); else ', to: "", red: "profile: a field that was not read is never a finding" },
     { id: "profile-unread-categories-compared", file: "local-profile.mjs", from: 'if (p.secondaryCategories == null) blockedChecks.push({ id: "LOC-P10"', to: 'if (false) blockedChecks.push({ id: "LOC-P10"', red: "profile: with competitor captures and our secondary categories not read" },
+    { id: "method-method-dropped-from-the-AI-match", file: "measure.mjs", from: "if (o.method !== r.method) { d.methodChanges.push({ kind: \"ai\"", to: "if (false && o.method !== r.method) { d.methodChanges.push({ kind: \"ai\"", red: "A4: two runs that differ only in method" },
+    { id: "method-method-dropped-from-the-rank-match", file: "measure.mjs", from: "if (o.method !== r.method) { d.methodChanges.push({ kind: \"rank\"", to: "if (false && o.method !== r.method) { d.methodChanges.push({ kind: \"rank\"", red: "A4: two runs that differ only in method" },
+    { id: "method-an-unknown-method-word-is-accepted", file: "measure.mjs", from: "if (!methodWords().has(m)) {", to: "if (false && !methodWords().has(m)) {", red: "A4: an unknown method word is refused" },
+    { id: "method-a-method-change-is-reported-as-a-change", file: "measure.mjs", from: "from: o.method, to: r.method }); continue; }\n    const from = o.position.value", to: "from: o.method, to: r.method }); }\n    const from = o.position.value", red: "A4: two runs that differ only in method" },
+    { id: "method-an-old-row-with-an-unknown-source-gets-a-default-method", file: "measure.mjs", from: "m = SOURCE_METHOD[r.source];", to: "m = SOURCE_METHOD[r.source] || \"browser-serp\";", red: "A4: an old row whose source is not in the table" },
   ];
   const root = testTmp("pewp-mut-");
   let ok = 0;
@@ -766,6 +771,25 @@ try {
   const td = [];
   for (const [f, a] of [["measure.mjs", [URL_, "--today", "2026-13-01", "--cwd", tmp]], ["local-run.mjs", [URL_, "--today", "2026-02-30", "--cwd", tmp]], ["local-grid.mjs", ["import", URL_, "--today", "tomorrow", "--cwd", tmp]]]) { const r = await cli(f, a); td.push({ f, status: r.status, said: /--today must be a real day/.test(r.stderr) }); }
   check("today: measure, local-run and local-grid refuse an impossible --today with exit 2 before doing anything", td.every((x) => x.status === 2 && x.said), JSON.stringify(td));
+
+  // ================================================================ A4: the method of a row (JOB-13 A4)
+  {
+    const cfgM = { thresholds: { positionDelta: 3, minImpressions: 10, aiSampleDelta: 2 }, domain: "mysite.example", aliases: [] };
+    const rk = (o) => ({ query: "we buy houses tracy ca", engine: "google", source: "browser-capture", location: "Tracy, CA", device: "mobile", language: "en", impressions: 0, position: { value: 4 }, ...o });
+    const ai = (o) => ({ question: "who buys houses in tracy", engine: "chatgpt", method: "browser-capture", citedCount: 2, runs: 5, citedShare: { value: 0.4, fetchedAt: "2026-10-01" }, citedSources: [], ...o });
+    const run = (date, rows, aiRows) => ({ date, rankings: { rows }, ai: { rows: aiRows }, gsc: { status: "blocked" } });
+    const lines = (d) => (d.methodChanges || []).map((c) => c.key + ": method changed: " + c.from + " -> " + c.to);
+    const dm = M.diffRuns(run("2026-10-01", [rk({ method: "browser-serp", position: { value: 4 } })], [ai({ method: "browser-capture", citedCount: 1 })]), run("2026-11-01", [rk({ method: "maps-viewport", position: { value: 9 } })], [ai({ method: "gemini-api", citedCount: 5 })]), cfgM);
+    check("A4: two runs that differ only in method give 0 rank and 0 AI changes and one method changed line per key", dm.rankChanges.length === 0 && dm.aiChanges.length === 0 && dm.methodChanged === 2 && lines(dm).length === 2 && lines(dm).every((l) => /method changed: (browser-serp -> maps-viewport|browser-capture -> gemini-api)$/.test(l)), JSON.stringify([dm.rankChanges, dm.aiChanges, dm.methodChanges]));
+    const bad = M.methodRows([rk({ method: "tea-leaves" }), rk({ method: "browser-serp", query: "b" })], "rank");
+    check("A4: an unknown method word is refused with the word named", bad.rows.length === 1 && bad.rejected.length === 1 && /tea-leaves/.test(bad.rejected[0].reason), JSON.stringify(bad));
+    const old = M.methodRows([rk({ source: "search-console" }), rk({ query: "c" })], "rank"), oldAi = M.methodRows([ai({ method: "api" })], "ai");
+    check("A4: an old row with no method reads its method from its source; an old api AI row reads gemini-api", old.rows[0].method === "gsc-api" && old.rows[1].method === "browser-serp" && oldAi.rows[0].method === "gemini-api", JSON.stringify([old.rows.map((r) => r.method), oldAi.rows.map((r) => r.method)]));
+    const unk = M.methodRows([rk({ source: "tea-oracle" })], "rank");
+    check("A4: an old row whose source is not in the table is refused with the source named", unk.rows.length === 0 && /tea-oracle/.test(unk.rejected[0]?.reason || ""), JSON.stringify(unk));
+    const de = M.diffRuns(run("2026-10-01", [rk({ method: "browser-serp", position: { value: 4 } })], [ai({ citedCount: 1 })]), run("2026-11-01", [rk({ position: { value: 9 } })], [ai({ citedCount: 5 })]), cfgM);
+    check("A4: equal methods compare as before", de.methodChanged === 0 && de.rankChanges.length === 1 && de.rankChanges[0].delta === 5 && de.rankChanges[0].significant && de.aiChanges.length === 1 && de.aiChanges[0].countDelta === 4, JSON.stringify([de.rankChanges, de.aiChanges]));
+  }
 
   // ================================================================ cache / structure
   const stageDocs =["measure.md", "migrate.md", "local.md"].map((f) => path.join(skill, "stages", f));

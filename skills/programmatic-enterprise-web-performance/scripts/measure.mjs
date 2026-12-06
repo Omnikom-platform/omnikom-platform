@@ -322,6 +322,7 @@ async function collectRankings(cfg, loc, tInfo, gsc, capDir) {
   const caps = loadCaptures(capDir);
   const cr = rankingRowsFromCaptures(caps, { domain: cfg.domain, aliases: cfg.aliases, targetQueries: tInfo.queries, language: cfg.market.language });
   rows.push(...cr.rows); rejected.push(...cr.rejected);
+  { const mr = methodRows(rows.splice(0), "rank"); rows.push(...mr.rows); rejected.push(...mr.rejected); } // every rank row carries its method (A4)
   if (!caps.length) notes.push(`no browser captures in ${capDir}: city/device ranks are not measured (owner-supervised capture at human pace, see stages/measure.md)`);
   if (!rows.length) return { status: "blocked", blocked: { source: "rankings", reason: "neither Search Console nor browser captures gave a rank", unblock: "Connect Search Console, or drop capture files in " + capDir }, rows, rejected, notes };
   return { status: gsc.status === "ok" ? "ok" : "partial", rows, rejected, notes, fetchedAt: new Date().toISOString() };
@@ -541,6 +542,33 @@ export function previousRunDir(measureRoot, date) {
   return ds.length ? path.join(measureRoot, ds.at(-1)) : null;
 }
 const topN = (a, n = 15) => a.slice(0, n);
+// ---------- measure methods (JOB-13 A4): two reads made by two methods are never one difference ----------
+// The words are the one list S/schemas/measure-methods.json (read once, by the path from the skill folder). An old row with no method reads
+// its method from its source by this table; a source that is not in it is refused, never given a default.
+const SOURCE_METHOD = { "search-console": "gsc-api", "browser-capture": "browser-serp", "local-grid": "maps-viewport" };
+let METHOD_WORDS = null;
+export function methodWords() {
+  if (!METHOD_WORDS) METHOD_WORDS = new Set(JSON.parse(fs.readFileSync(path.join(SKILL_DIR, "schemas", "measure-methods.json"), "utf8")).methods.map((x) => x.word));
+  return METHOD_WORDS;
+}
+// kind "rank" or "ai": returns { rows (each with its method), rejected (each with the reason and the word or source named) }
+export function methodRows(rows, kind) {
+  const ok = [], rejected = [];
+  for (const r of rows || []) {
+    const who = kind === "ai" ? { question: r.question, engine: r.engine } : { query: r.query, source: r.source };
+    let m = r.method;
+    if (kind === "ai" && m === "api") m = "gemini-api"; // the one reader of old "api" rows
+    if (m == null && kind === "rank") {
+      m = SOURCE_METHOD[r.source];
+      if (!m) { rejected.push({ ...who, reason: `no method on the row and its source "${r.source}" is not in the method table` }); continue; }
+    }
+    if (m == null) { rejected.push({ ...who, reason: "no method on the row" }); continue; }
+    if (!methodWords().has(m)) { rejected.push({ ...who, reason: `method "${m}" is not a word of schemas/measure-methods.json` }); continue; }
+    ok.push(m === r.method ? r : { ...r, method: m });
+  }
+  return { rows: ok, rejected };
+}
+
 export function diffRuns(prev, cur, cfg) {
   const th = cfg.thresholds;
   if (!prev) return { baseline: true, note: "First run: nothing to compare yet. This run is the baseline for the next one." };
@@ -562,9 +590,13 @@ export function diffRuns(prev, cur, cfg) {
       totals: { from: prev.gsc.totals.current, to: cur.gsc.totals.current }, queries: tableDiff(prev.gsc.tables.current.query, cur.gsc.tables.current.query, "queries"), pages: tableDiff(prev.gsc.tables.current.page, cur.gsc.tables.current.page, "pages") };
   } else d.gsc = { skipped: "Search Console missing in one of the two runs" };
   // rankings: only identical (query, engine, source, place, device, language) are compared; never across places
-  const pr = new Map((prev.rankings?.rows || []).map((r) => [rankKey(r), r])); d.rankChanges = []; d.rankingsNotComparable = 0;
-  for (const r of cur.rankings?.rows || []) {
+  // a pair read by two methods is never a change (A4): it is one "method changed" line
+  const pRank = methodRows(prev.rankings?.rows, "rank"), cRank = methodRows(cur.rankings?.rows, "rank"), pAi = methodRows(prev.ai?.rows, "ai"), cAi = methodRows(cur.ai?.rows, "ai");
+  d.methodChanges = []; d.methodRejected = [...pRank.rejected, ...cRank.rejected, ...pAi.rejected, ...cAi.rejected];
+  const pr = new Map(pRank.rows.map((r) => [rankKey(r), r])); d.rankChanges = []; d.rankingsNotComparable = 0;
+  for (const r of cRank.rows) {
     const o = pr.get(rankKey(r)); if (!o) { d.rankingsNotComparable++; continue; }
+    if (o.method !== r.method) { d.methodChanges.push({ kind: "rank", key: `${r.query} [${r.source}, ${r.location}, ${r.device}]`, from: o.method, to: r.method }); continue; }
     const from = o.position.value, to = r.position.value; if (from == null && to == null) continue;
     const delta = from == null ? null : to == null ? null : to - from;
     const significant = delta != null && Math.abs(delta) >= th.positionDelta && (r.source !== "search-console" || (r.impressions >= th.minImpressions && (o.impressions || 0) >= th.minImpressions));
@@ -572,9 +604,10 @@ export function diffRuns(prev, cur, cfg) {
   }
   d.rankGains = d.rankChanges.filter((c) => c.significant && c.delta < 0 || c.entered); d.rankLosses = d.rankChanges.filter((c) => c.significant && c.delta > 0 || c.dropped);
   // AI citations: shares, not single answers; new / lost citations
-  const pa = new Map((prev.ai?.rows || []).map((r) => [nfkc(r.question) + "|" + r.engine, r])); d.aiChanges = []; d.newCitations = []; d.lostCitations = [];
-  for (const r of cur.ai?.rows || []) {
+  const pa = new Map(pAi.rows.map((r) => [nfkc(r.question) + "|" + r.engine, r])); d.aiChanges = []; d.newCitations = []; d.lostCitations = [];
+  for (const r of cAi.rows) {
     const o = pa.get(nfkc(r.question) + "|" + r.engine); if (!o) continue;
+    if (o.method !== r.method) { d.methodChanges.push({ kind: "ai", key: `${r.question} [${r.engine}]`, from: o.method, to: r.method }); continue; }
     const countDelta = r.citedCount - o.citedCount;
     const sig = o.runs === r.runs ? Math.abs(countDelta) >= th.aiSampleDelta : Math.abs(r.citedShare.value - o.citedShare.value) * Math.max(o.runs, r.runs) >= th.aiSampleDelta;
     d.aiChanges.push({ question: r.question, engine: r.engine, from: { cited: o.citedCount, runs: o.runs, share: o.citedShare.value }, to: { cited: r.citedCount, runs: r.runs, share: r.citedShare.value }, countDelta, significant: sig, fromDate: o.citedShare.fetchedAt, toDate: r.citedShare.fetchedAt });
@@ -582,6 +615,7 @@ export function diffRuns(prev, cur, cfg) {
     for (const x of B) if (!A.has(x)) d.newCitations.push({ question: r.question, engine: r.engine, domain: x, ours: isOurs(x, cfg.domain, cfg.aliases) });
     for (const x of A) if (!B.has(x)) d.lostCitations.push({ question: r.question, engine: r.engine, domain: x, ours: isOurs(x, cfg.domain, cfg.aliases) });
   }
+  d.methodChanged = d.methodChanges.length;
   // authority: referring domains gained / lost (only meaningful when the Common Crawl release differs)
   const pa2 = prev.authority, ca = cur.authority;
   if (pa2?.status === "ok" && ca?.status === "ok" && pa2.inGraph && ca.inGraph) {
@@ -692,6 +726,7 @@ function diffMarkdown(diff) {
   const L = [`# Diff ${diff.previousDate} -> ${diff.currentDate}`, ""];
   if (diff.gsc?.queries) { for (const [n, t] of [["Queries", diff.gsc.queries], ["Pages", diff.gsc.pages]]) { L.push(`## ${n}: gains and losses (clicks)`, ""); for (const x of t.gains) L.push(`- + ${x.key}: ${x.clicksFrom} -> ${x.clicksTo}${x.significant ? " (significant)" : ""}`); for (const x of t.losses) L.push(`- - ${x.key}: ${x.clicksFrom} -> ${x.clicksTo}${x.significant ? " (significant)" : ""}`); for (const x of t.newKeys) L.push(`- new: ${x.key} (${x.clicks} clicks)`); for (const x of t.lostKeys) L.push(`- lost: ${x.key} (was ${x.clicks} clicks)`); L.push(""); } }
   L.push("## Rankings (same query, source, place, device, language)", ""); for (const c of diff.rankChanges) L.push(`- ${c.query} [${c.source}, ${c.location}, ${c.device}]: ${c.from ?? "-"} -> ${c.to ?? "-"}${c.significant ? " (significant)" : ""}`);
+  L.push("", "## Method changes (two reads by two methods are not compared)", ""); for (const c of diff.methodChanges || []) L.push(`- ${c.key}: method changed: ${c.from} -> ${c.to}`);
   L.push("", "## AI citations", ""); for (const c of diff.aiChanges) L.push(`- ${c.question} [${c.engine}]: ${c.from.cited}/${c.from.runs} -> ${c.to.cited}/${c.to.runs}${c.significant ? " (significant)" : ""}`); for (const c of diff.newCitations) L.push(`- new citation: ${c.domain}${c.ours ? " (OURS)" : ""} for "${c.question}"`); for (const c of diff.lostCitations) L.push(`- lost citation: ${c.domain}${c.ours ? " (OURS)" : ""} for "${c.question}"`);
   L.push("", "## Referring domains (domain level)", ""); if (diff.authority?.skipped) L.push(diff.authority.skipped); else { L.push(diff.authority.note || `${diff.authority.fromCount} -> ${diff.authority.toCount}`); for (const x of diff.authority.gained) L.push(`- new: ${x}`); for (const x of diff.authority.lost) L.push(`- lost: ${x}`); }
   L.push(...promptDiffMarkdown(diff.promptMap));
