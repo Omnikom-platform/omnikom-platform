@@ -51,7 +51,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const land = pick(['tools/omnikom-cli/commands/land.mjs']), md = pick(['docs/a.md']), fx = pick(['tools/migration-lint/test/fixtures/bad.sql']);
     const mig = pick(['supabase/migrations/0001_a.sql']), lib = pick(['tools/omnikom-cli/lib/x.mjs']);
     const fresh = pick(['tools/new-thing.mjs']), listed = pick(['tools/listed.mjs']), full = pick(['tools/crm-map/lib.mjs']);
-    const fastHere = sel.STEPS.filter(s => !s.postgres && (s.kind === 'deno' || tree[s.script] !== undefined)).map(s => s.name).sort().join(',');
+    const fastHere = sel.STEPS.filter(s => !s.postgres && !s.changedOnly && (s.kind === 'deno' || tree[s.script] !== undefined)).map(s => s.name).sort().join(',');
     const allOf = ['.github/workflows/ci.yml', FULL, 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'].map(f => sel.select({ changed: [f], graph: G.buildGraph(memSource({ ...tree, [f]: tree[f] || 'x\n' })), source: memSource({ ...tree, [f]: tree[f] || 'x\n' }), noTest }));
     check('T1 select: land.mjs -> the CLI unit step (+ the ICM check), no mutant, no wall', names(land) === 'CLI unit tests,ICM index is fresh' && !land.postgres && land.unmapped.length === 0, JSON.stringify(land.steps.map(s => s.cmd)));
     check('T1 select: a *.md -> only the always-on ICM check, nothing unmapped', names(md) === 'ICM index is fresh' && md.unmapped.length === 0, names(md));
@@ -65,6 +65,16 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T1 select: a dashboard source file -> Dashboard tests (vitest finds its files by name, not by import)', dashR.steps.some(s => s.name === 'Dashboard tests') && dashR.unmapped.length === 0, names(dashR));
     check('T1 select: a test file ci-tests.json lists -> Search skill tests (the graph does not follow the JSON list)', skillR.steps.some(s => s.name === 'Search skill tests') && skillR.unmapped.length === 0, names(skillR));
     check('T1 select: a file only database() reaches -> CLI database tests (run.mjs --db, postgres, group gates); a change to run.mjs alone does not start Postgres', !!dbStep && dbStep.postgres === true && dbStep.cmd.join(' ') === 'node tools/omnikom-cli/test/run.mjs --db' && !!dbDef && dbDef.group === 'gates' && !land.steps.some(s => s.name === 'CLI database tests') && !pick(['tools/omnikom-cli/test/run.mjs']).postgres, JSON.stringify(dbStep || names(dbR)));
+    // CI-DIET-4 B2a-2: the land run runs the CLI mutants of the files a change touches
+    const mTree = { ...tree, 'tools/omnikom-cli/commands/audit.mjs': 'export const a = 1;\n', 'tools/omnikom-cli/commands/dbthing.mjs': 'export const d = 1;\n', 'tools/omnikom-cli/test/mutate.mjs': "const MUTANTS = [\n  ['audit: x', 'commands/audit.mjs', 'a', 'b', 'unit'],\n  ['it\\'s a db row', 'commands/dbthing.mjs', [['a', 'b']], null, 'db'],\n];\n" };
+    const mSrc = memSource(mTree), mGraph = G.buildGraph(mSrc);
+    const mPick = changed => sel.select({ changed, graph: mGraph, source: mSrc, noTest });
+    const mStep = r => r.steps.find(s => s.name === 'CLI changed-parts mutants');
+    const mAudit = mPick(['tools/omnikom-cli/commands/audit.mjs']), mDocs = mPick(['docs/a.md']), mDb = mPick(['tools/omnikom-cli/commands/dbthing.mjs']), mLib = mPick(['tools/omnikom-cli/lib/x.mjs']);
+    check('T1 select: a change to commands/audit.mjs picks "CLI changed-parts mutants" with --changed for that file, no Postgres, no --own-baseline', !!mStep(mAudit) && mStep(mAudit).cmd.join(' ') === 'node tools/omnikom-cli/test/mutate.mjs --changed tools/omnikom-cli/commands/audit.mjs' && !mStep(mAudit).postgres && !mAudit.postgres, JSON.stringify(mStep(mAudit)));
+    check('T1 select: a docs-only change and a file with no mutant row do not pick the changed-parts mutants', !mStep(mDocs) && !mStep(mLib), names(mDocs) + ' | ' + names(mLib));
+    check('T1 select: Postgres starts for the changed-parts mutants only when a picked row\'s suite is db', !!mStep(mDb) && mStep(mDb).postgres === true && mDb.postgres === true, JSON.stringify(mStep(mDb)));
+    check('T1 select: the changed-parts mutants step is in the cli group and no all-trigger runs it (it has no changed file then)', (sel.STEPS.find(s => s.name === 'CLI changed-parts mutants') || {}).group === 'cli' && allOf.every(r => !mStep(r)), 'group/all');
     // CI-DIET-2 item 1: a migration-only reach runs the walls without mutants; the walls' own folder keeps them
     const wallsCmd = r => (r.steps.find(s => s.name === 'database walls') || { cmd: [] }).cmd;
     const own = pick(['supabase/tests/run-local.mjs']), both = pick(['supabase/migrations/0001_a.sql', 'supabase/tests/run-local.mjs']);
@@ -206,9 +216,10 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const real = sel.landRunProblems({ rules: rulesText, ci: ciText, full: fullText });
     const stale = sel.landRunProblems({ rules: rulesText.replace('A landing run', 'Checks run').replace('once a night', 'now and then') + '\n`ci.yml` runs every job on every push', ci: ciText, full: fullText });
     const noNight = sel.landRunProblems({ rules: rulesText, ci: ciText, full: fullText.replace(/  schedule:\n.*\n.*\n/, '') });
+    const noStep = sel.landRunProblems({ rules: rulesText, ci: ciText.replace(/CLI changed-parts mutants/g, 'x'), full: fullText });
     const ciMut = sel.landRunProblems({ rules: rulesText, ci: ciText + '\n  mutants:\n    runs-on: x\n', full: fullText });
     check('T12 land rule: rule 25 says a landing runs the reached tests plus the changed files\' mutants, target 15 minutes, and the full sweep runs on master once a night; full.yml has the schedule and the mutants job; ci.yml has no mutants job',
-      real.length === 0 && stale.length >= 2 && noNight.length === 1 && ciMut.length === 1, JSON.stringify({ real, stale, noNight, ciMut }));
+      real.length === 0 && stale.length >= 2 && noNight.length === 1 && ciMut.length === 1 && noStep.length === 1 && /CLI changed-parts mutants/.test(noStep[0]), JSON.stringify({ real, stale, noNight, ciMut, noStep }));
   }
 
   // ---- T7: the alert: commit range since the last green full.yml run (fake gh), the mail text, dry run only
