@@ -1,5 +1,5 @@
 // Source clients and importers for `measure`, `migrate` and the local scripts. Node built-ins only. Library (no CLI).
-// Free sources only (owner decision 2026-10-22): Search Console API, Bing Webmaster API, CrUX API, Gemini API free tier
+// Free sources only (owner decision 2026-10-22): Search Console API, Bing Webmaster API, CrUX API
 // with Google Search grounding, owner-supervised browser captures, Common Crawl authority (authority.mjs).
 // Rules every client follows:
 //   - never throws on a missing key, a refused permission or a bad status: it returns { ok:false, blocked:{ source, reason, unblock } };
@@ -28,7 +28,6 @@ export const DEFAULT_ENDPOINTS = {
   token: "https://oauth2.googleapis.com/token",
   bing: "https://ssl.bing.com/webmaster/api.svc/json",
   crux: "https://chromeuxreport.googleapis.com/v1",
-  gemini: "https://generativelanguage.googleapis.com/v1beta",
 };
 
 // ---------- small helpers ----------
@@ -195,34 +194,6 @@ export async function cruxQuery(ctx, { origin, url, formFactor = "PHONE" }) {
   return { ok: true, noFieldData: false, target, formFactor, metrics, collectionPeriod: rec.collectionPeriod || null, fetchedAt: res.r.fetchedAt, cacheFile: res.r.cacheFile, source: "Chrome UX Report API (p75, field data)" };
 }
 
-// ---------- Gemini free tier with Google Search grounding (AI citations) ----------
-// 06 § 9.6: the question alone as the user message, grounding on, N samples at least 60 s apart. Not cached, not stored raw.
-export async function geminiAsk(ctx, { question, model }) {
-  const key = ctx.env?.GEMINI_API_KEY || process.env.GEMINI_API_KEY;
-  if (!key) return blocked("gemini", "no GEMINI_API_KEY", "aistudio.google.com: create a free API key, set GEMINI_API_KEY.");
-  if (!ctx.budget.take("ai")) return blocked("gemini", `AI question budget used up (${ctx.budget.max.ai} answers per run)`, "Raise measure.budgets.ai, or ask fewer questions.");
-  let res;
-  try {
-    res = await fetch(`${ctx.endpoints.gemini}/models/${model}:generateContent`, { method: "POST", headers: { "x-goog-api-key": key, "content-type": "application/json" }, signal: AbortSignal.timeout(60000),
-      body: JSON.stringify({ contents: [{ parts: [{ text: question }] }], tools: [{ google_search: {} }] }) });
-  } catch (e) { return blocked("gemini", `request failed: ${e.message}`, "Run again."); }
-  const fetchedAt = new Date().toISOString();
-  let j = {}; try { j = await res.json(); } catch {}
-  if (res.status === 429) return { ok: false, rateLimited: true, blocked: { source: "gemini", reason: "free-tier rate limit (429): stopped, not retried", unblock: "Wait for the quota to reset (per minute / per day) and run again; use a longer gap between answers." } };
-  if (!res.ok) return blocked("gemini", `Gemini answered ${res.status}: ${j.error?.message || ""}`.trim(), res.status === 400 || res.status === 403 ? "Check GEMINI_API_KEY and that the model name in measure.ai.model exists for the free tier." : "Run again later.");
-  const cand = j.candidates?.[0] || {};
-  const text = (cand.content?.parts || []).map((p) => p.text || "").join("");
-  const gm = cand.groundingMetadata || {};
-  const cited = new Set();
-  for (const c of gm.groundingChunks || []) {
-    const w = c.web || {}; const title = String(w.title || "").toLowerCase();
-    const d = /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(title) ? title.replace(/^www\./, "") : (domainOf(w.uri) && !/vertexaisearch|googleapis|google\.com$/.test(domainOf(w.uri)) ? domainOf(w.uri) : "");
-    if (d) cited.add(d);
-  }
-  for (const m of text.matchAll(/https?:\/\/[^\s)\]>"']+/g)) { const d = domainOf(m[0]); if (d) cited.add(d); }
-  return { ok: true, fetchedAt, model, answerHash: sha(text), citedDomains: [...cited].sort(), grounded: (gm.groundingChunks || []).length > 0, searchQueries: gm.webSearchQueries || [] };
-}
-
 // ---------- imports: owner-supervised browser captures ----------
 export function loadCaptures(dir) {
   if (!dir || !fs.existsSync(dir)) return [];
@@ -338,7 +309,7 @@ export function aiRowsFromCaptures(caps, { domain, aliases = [], competitors = [
     const first = list[0]; const cited = list.filter((c) => c.citedDomains.some((d) => isOurs(d, domain, aliases))).length;
     const counts = {}; for (const c of list) for (const d of new Set(c.citedDomains.map(domainOf).filter(Boolean))) counts[d] = (counts[d] || 0) + 1;
     const date = list.map((c) => c.capturedAt).filter(Boolean).sort().pop();
-    return { question: first.question, engine: first.engine, model: first.model || "not shown (consumer app)", prompt: first.prompt || first.question, runs: list.length, location: first.location || "not recorded",
+    return { question: first.question, engine: first.engine, model: first.model || "not shown (consumer app)", prompt: first.prompt || first.question, promptId: first.promptId || null, runs: list.length, location: first.location || "not recorded",
       citedShare: fact(cited / list.length, `owner browser capture (${first.capturedIn || "browser"}), ${list.length} answer(s)`, date, list.map((c) => c._file).join("; "), { estimate: list.length < 3 }), citedCount: cited,
       citedSources: Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([d]) => d), sourceCounts: counts, ourDomainCited: cited > 0,
       competitorsCited: competitors.filter((c) => counts[domainOf(c)]).map(domainOf), lowSample: list.length < 3, method: "browser-capture" };

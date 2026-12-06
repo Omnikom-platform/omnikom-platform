@@ -1,14 +1,13 @@
 // Usage: node test-measure-prompts.mjs [--scripts <dir>] [--verbose] [--no-mutants] [--json]
 // Self-test of the monthly prompt-map re-run (DECISIONS 35, slice 5d): measure.mjs reading the (approved) prompt map, asking its rows under the same cost stop, writing
 // measure/<date>/prompt-map.json (each row's engines block for that month) and the diff against the last month (named flips, cited flips, cited-page changes), and the
-// report that lists rows per prompt. SYNTHETIC input only: an invented tea shop (kettleleaf), temp folders, a local fake Gemini server, no real network, no model.
+// report that lists rows per prompt. SYNTHETIC input only: an invented tea shop (kettleleaf), temp folders, saved capture files for every engine (ChatGPT, Gemini, Perplexity), no real network, no model.
 // The M part breaks measure.mjs one rule at a time (each patch asserts its target text exists exactly once, so "the patch never applied" cannot pass as green) and
 // requires the NAMED check to go red.
 //   U pure functions   R runMeasure on a temp site   M mutants
 // Exit 0 = all pass. --json prints {passed, total, failed:[names]} as the last line.
 import fs from "node:fs";
 import os from "node:os";
-import http from "node:http";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,7 +20,7 @@ const VERBOSE = args.includes("--verbose");
 
 // the test's own day arithmetic: it must not share code with the script it checks
 const dayAdd = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
-const D2 = new Date().toISOString().slice(0, 10); // the Gemini answers carry the real clock, so the second month is today
+const D2 = new Date().toISOString().slice(0, 10); // the second month is today
 const D1 = dayAdd(D2, -31); // the first month, exactly one window earlier
 const BIZ = "Kettle & Leaf Tea";
 
@@ -35,24 +34,9 @@ async function suite(scriptsDir) {
   const imp = (f) => import(pathToFileURL(path.join(scriptsDir, f)).href);
   const M = await imp("measure.mjs"), lib = await imp("lib-prompt-map.mjs");
 
-  // ---- the fake Gemini: records what it was asked, cites kettleleaf only for the office question ----
-  const asked = [];
-  const server = http.createServer((req, res) => {
-    let b = ""; req.on("data", (c) => (b += c));
-    req.on("end", () => {
-      let j = {}; try { j = JSON.parse(b); } catch {}
-      const q = j.contents?.[0]?.parts?.[0]?.text || "";
-      asked.push({ url: req.url, q, parts: j.contents?.[0]?.parts?.length, contents: j.contents?.length, system: !!j.systemInstruction, grounded: !!j.tools?.[0]?.google_search });
-      const ours = /office/.test(q);
-      res.setHeader("content-type", "application/json");
-      res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: "SECRET_ANSWER_TEXT a tea answer" }] }, groundingMetadata: { groundingChunks: [{ web: { title: ours ? "kettleleaf.example" : "teablog.example", uri: "https://x.example/r" } }], webSearchQueries: ["tea"] } }] }));
-    });
-  });
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  const API = `http://127.0.0.1:${server.address().port}`;
+  // the AI part reads saved replies only (captures/ai): every host is dead, so a run that tried to call anything would fail loudly
   const dead = "http://127.0.0.1:1"; // refused at once: a run that is not meant to call anything cannot reach any host
-  const noEndpoints = { gsc: dead, inspect: dead, token: dead, bing: dead, crux: dead, gemini: dead };
-  const fakeEndpoints = { ...noEndpoints, gemini: API };
+  const noEndpoints = { gsc: dead, inspect: dead, token: dead, bing: dead, crux: dead };
 
   // ---- the synthetic map: three rows on the invented tea shop ----
   const T1 = "Is loose leaf green tea worth the price compared with bagged tea for someone who drinks two cups a day on a student budget?";
@@ -64,7 +48,7 @@ async function suite(scriptsDir) {
   const staleEngines = { gemini: { named: true, cited: true, pageCited: null, at: "2026-01-02", source: "research/ai-citations.json" } }; // an old observation the map itself carries
   const R1 = row(T1, { sources: [forum, lead] }), R2 = row(T2), R3 = row(T3, { engines: staleEngines });
   const mapDoc = (rows = [R1, R2, R3]) => ({ step: "prompt-map", generatedAt: "2026-01-06", market: { country: "US", language: "en" }, rows });
-  const cap = (engine, prompt, at, o = {}) => ({ engine, question: prompt, prompt, model: "test", capturedAt: `${at}T10:00:00Z`, capturedIn: "owner browser", location: "Portland, OR", answer: o.answer ?? "A general answer about tea.", sources: o.sources ?? [{ url: "https://teablog.example/post" }] });
+  const cap = (engine, prompt, at, o = {}) => ({ engine, question: prompt, prompt, model: "test", capturedAt: `${at}T10:00:00Z`, capturedIn: "owner browser", location: "Portland, OR", answer: o.answer ?? "A general answer about tea.", sources: o.sources ?? [{ url: "https://teablog.example/post" }], ...(o.promptId ? { promptId: o.promptId } : {}) });
   let seq = 0;
   // a temp site: host, business, the map, the captures; returns { url, pewp, host }
   const mk = ({ rows = mapDoc(), captures = {}, host = `tea${seq++}.example`, aiCitations = null } = {}) => {
@@ -75,10 +59,10 @@ async function suite(scriptsDir) {
     if (aiCitations) w(path.join(pewp, "research", "ai-citations.json"), aiCitations);
     return { url: `https://${host}/`, pewp, host, ours: (p) => `https://${host}${p}` };
   };
-  const run = async (s, today, { gemini = false, config = {}, plan = false } = {}) => {
+  const run = async (s, today, { config = {}, plan = false } = {}) => {
     try {
-      return await M.runMeasure(s.url, { cwd: tmp, today, log: () => {}, plan, env: gemini ? { GEMINI_API_KEY: "TESTKEY" } : {}, tokenFile: path.join(tmp, "none.json"),
-        config: { endpoints: gemini ? fakeEndpoints : noEndpoints, authority: { cache: path.join(tmp, "nocc") }, ...config, ai: { gapMs: 0, geminiTermsAcknowledged: gemini, ...(config.ai || {}) } } });
+      return await M.runMeasure(s.url, { cwd: tmp, today, log: () => {}, plan, env: { GEMINI_API_KEY: "TESTKEY" } /* a stray key must change nothing: no API path is left */, tokenFile: path.join(tmp, "none.json"),
+        config: { endpoints: noEndpoints, authority: { cache: path.join(tmp, "nocc") }, ...config, ai: { gapMs: 0, ...(config.ai || {}) } } });
     } catch (e) { return { crashed: e.message }; }
   };
   const dirOf = (s, d) => path.join(s.pewp, "measure", d);
@@ -162,13 +146,15 @@ async function suite(scriptsDir) {
     w(path.join(s.pewp, "captures", "ai", "c4.json"), cap("chatgpt", T1, dayAdd(D2, -4), { answer: "A general answer without the shop.", sources: [{ url: s.ours("/loose-leaf/") }] }));
     w(path.join(s.pewp, "captures", "ai", "c5.json"), cap("perplexity", T1, dayAdd(D2, -3), { answer: `${BIZ} is often recommended.`, sources: [{ url: s.ours("/green-tea/") }] }));
     w(path.join(s.pewp, "captures", "ai", "c6.json"), cap("perplexity", T2, dayAdd(D2, -2)));
-    const before = asked.length;
-    const r2 = await run(s, D2, { gemini: true });
+    // the Gemini answers of month 2 are saved replies too: one per prompt, the office prompt cites the shop
+    w(path.join(s.pewp, "captures", "ai", "c7.json"), cap("gemini", T1, dayAdd(D2, -1), { promptId: R1.id, answer: "SECRET_ANSWER_TEXT a general answer about tea.", sources: [{ url: "https://teablog.example/post" }] }));
+    w(path.join(s.pewp, "captures", "ai", "c8.json"), cap("gemini", T2, dayAdd(D2, -1), { promptId: R2.id, answer: `SECRET_ANSWER_TEXT ${BIZ} sells both grades.`, sources: [{ url: "https://teablog.example/post" }] }));
+    w(path.join(s.pewp, "captures", "ai", "c9.json"), cap("gemini", T3, dayAdd(D2, -1), { promptId: R3.id, answer: "SECRET_ANSWER_TEXT a tea answer.", sources: [{ url: s.ours("/subscription/") }] }));
+    const r2 = await run(s, D2);
     const d2 = dirOf(s, D2), pm2 = J(path.join(d2, "prompt-map.json")), dif = J(path.join(d2, "diff.json"))?.promptMap;
-    const mine = asked.slice(before);
-    check("R: month 2: Gemini is asked each prompt of the map, alone, three times, with grounding on and no system prompt", !r2.crashed && [T1, T2, T3].every((t) => mine.filter((a) => a.q === t).length === 3) && mine.length === 9 && mine.every((a) => a.parts === 1 && a.contents === 1 && !a.system && a.grounded), r2.crashed || JSON.stringify(mine.map((a) => a.q.slice(0, 20))));
-    check("R: month 2: the Gemini answer on the office prompt is cited (cited true, named null: the answer text is not kept), the others cited false", same(eng(pm2, R3.id, "gemini"), { named: null, cited: true, pageCited: null, at: D2, source: `measure/${D2}/ai.json (Gemini API)` }) && eng(pm2, R1.id, "gemini")?.cited === false && eng(pm2, R2.id, "gemini")?.cited === false, JSON.stringify([eng(pm2, R3.id, "gemini"), eng(pm2, R1.id, "gemini")]));
-    check("R: month 2: the grounded answer text is stored nowhere", !fs.readdirSync(d2).some((f) => rf(path.join(d2, f)).includes("SECRET_ANSWER_TEXT")), "");
+    check("R: month 2: gemini replies counted: one saved reply per prompt is read from captures/ai, nothing is asked, the AI part reads ok", !r2.crashed && [R1, R2, R3].every((r) => /^captures\/ai\/c[789]\.json$/.test(eng(pm2, r.id, "gemini")?.source || "")) && r2.summary?.parts?.ai?.status === "ok", r2.crashed || JSON.stringify([[R1, R2, R3].map((r) => eng(pm2, r.id, "gemini")), r2.summary?.parts?.ai]));
+    check("R: month 2: the Gemini reply on the office prompt cites the shop (named false: the reply does not say the name), the others cite nothing of ours", same(eng(pm2, R3.id, "gemini"), { named: false, cited: true, pageCited: s.ours("/subscription/"), at: dayAdd(D2, -1), source: "captures/ai/c9.json" }) && eng(pm2, R1.id, "gemini")?.cited === false && eng(pm2, R2.id, "gemini")?.cited === false, JSON.stringify([eng(pm2, R3.id, "gemini"), eng(pm2, R1.id, "gemini")]));
+    check("R: month 2: the reply text is stored nowhere in the month's folder", !fs.readdirSync(d2).some((f) => rf(path.join(d2, f)).includes("SECRET_ANSWER_TEXT")), "");
     check("R: month 2: the last month's captures are outside the window, the new ones are in", eng(pm2, R1.id, "chatgpt")?.source === "captures/ai/c4.json" && eng(pm2, R1.id, "perplexity")?.source === "captures/ai/c5.json" && pm2.observationsOutsideWindow >= 3, JSON.stringify([eng(pm2, R1.id, "chatgpt"), pm2?.observationsOutsideWindow]));
     check("R: diff: chatgpt on prompt 1 lost its name (true -> false)", dif?.changes?.some((c) => c.id === R1.id && c.engine === "chatgpt" && c.field === "named" && c.from === true && c.to === false), JSON.stringify(dif?.changes));
     check("R: diff: perplexity on prompt 1 gained its name and its citation", dif?.changes?.some((c) => c.id === R1.id && c.engine === "perplexity" && c.field === "named" && c.to === true) && dif.changes.some((c) => c.id === R1.id && c.engine === "perplexity" && c.field === "cited" && c.to === true), JSON.stringify(dif?.changes));
@@ -187,18 +173,15 @@ async function suite(scriptsDir) {
       check("R: ai-answers.json: one snapshot for the run day (source ai-answers), one inner row per observed prompt and engine, all valid, none refused", aa?.source === "ai-answers" && aa.day === D2 && aa.data?.date === D2 && aa.data.mapSha256 === pm2.map.sha256 && aa.data.rows.length === pairs.length && pairs.length >= 5 && pairs.every(([id, e]) => aa.data.rows.some((x) => x.promptId === id && x.engine === e)) && aa.data.rows.every((x) => !M.validateAiAnswerRow(x).length) && aa.refused.length === 0, JSON.stringify(aa).slice(0, 500));
       const x = aa?.data?.rows?.find((q) => q.promptId === R1.id && q.engine === "chatgpt");
       check("R: ai-answers.json: chatgpt on prompt 1 carries named false, cited true, the day it was captured and our cited page as evidence", x?.named === false && x.cited === true && x.asked_at === dayAdd(D2, -4) && x.evidence_url === s.ours("/loose-leaf/"), JSON.stringify(x));
-      check("R: ai-answers.json: a pair nobody looked at has no row, and the Gemini answer text is not in it", !aa?.data?.rows?.some((q) => q.promptId === R2.id && q.engine === "chatgpt") && !JSON.stringify(aa).includes("SECRET_ANSWER_TEXT"), JSON.stringify(aa?.data?.rows?.map((q) => [q.promptId, q.engine])));
+      check("R: ai-answers.json: a pair nobody looked at has no row, and the reply text is not in it", !aa?.data?.rows?.some((q) => q.promptId === R2.id && q.engine === "chatgpt") && !JSON.stringify(aa).includes("SECRET_ANSWER_TEXT"), JSON.stringify(aa?.data?.rows?.map((q) => [q.promptId, q.engine])));
     }
-    const r2b = await run(s, D2, { gemini: true }), dif2 = J(path.join(d2, "diff.json"))?.promptMap;
+    const r2b = await run(s, D2), dif2 = J(path.join(d2, "diff.json"))?.promptMap;
     check("R: running the same day again still diffs against the last month, not against itself", !r2b.crashed && dif2?.previousDate === D1 && dif2.changes?.length === dif.changes.length && dif2.changes.length > 0, JSON.stringify([dif2?.previousDate, dif2?.changes?.length]));
 
-    // plan and the cost stop
+    // plan
     {
-      const p = await run(s, D2, { gemini: true, plan: true });
-      check("R: the plan counts the map's prompts as questions (3 prompts x 3 runs = 9 answers) and names the map", !p.crashed && p.plan?.aiAnswers === 9 && p.plan.lines.some((l) => /3 of them prompts from the prompt map/.test(l)), JSON.stringify(p.plan?.lines));
-      const t = mk({ captures: {} }), c0 = asked.length;
-      const q = await run(t, D2, { gemini: true, config: { budgets: { ai: 4 } } });
-      check("R: prompts are under the same cost stop: 9 answers over a cap of 4 asks Gemini nothing and says why", !q.crashed && asked.length === c0 && /over the cost stop/.test(q.cur?.ai?.gemini?.blocked?.reason || q.cur?.ai?.blocked?.reason || ""), JSON.stringify(q.cur?.ai?.blocked || q.cur?.ai?.gemini));
+      const p = await run(s, D2, { plan: true });
+      check("R: the plan counts the map's prompts among the questions (3 prompts, read from saved replies) and names the map", !p.crashed && p.plan?.questions?.filter((q) => q.promptId).length === 3 && p.plan.lines.some((l) => /read from the saved replies/.test(l)) && p.plan.lines.some((l) => /Prompt map: 3 of 3 rows/.test(l)), JSON.stringify(p.plan?.lines));
     }
 
     // no map, an invalid map, no observation, selection, approval
@@ -214,15 +197,17 @@ async function suite(scriptsDir) {
       check("R: a map that is gone takes last run's ai-answers.json of the same day with it", thereAa && !fs.existsSync(path.join(dirOf(n, D2), "ai-answers.json")), String(thereAa));
     }
     {
-      const bad = mk({ rows: mapDoc([{ ...R1, constraint: "" }, R2]) }), c0 = asked.length, rb = await run(bad, D2, { gemini: true });
+      const bad = mk({ rows: mapDoc([{ ...R1, constraint: "" }, R2]) }), rb = await run(bad, D2);
       const f = J(path.join(dirOf(bad, D2), "prompt-map.json"));
-      check("R: an invalid map is BLOCKED with the validator's reason, no row is measured and Gemini is asked nothing", !rb.crashed && f?.status === "blocked" && f.rows.length === 0 && /invalid/.test(f.blocked?.reason || "") && rb.summary?.parts?.promptMap?.status === "BLOCKED" && asked.length === c0, JSON.stringify([f?.status, f?.blocked?.reason, asked.length - c0]));
+      check("R: an invalid map is BLOCKED with the validator's reason, no row is measured and nothing is written to ai-answers.json", !rb.crashed && f?.status === "blocked" && f.rows.length === 0 && /invalid/.test(f.blocked?.reason || "") && rb.summary?.parts?.promptMap?.status === "BLOCKED" && !fs.existsSync(path.join(dirOf(bad, D2), "ai-answers.json")), JSON.stringify([f?.status, f?.blocked?.reason]));
       check("R: an invalid map shows in the report as NOT MEASURED with the step that fixes it", /NOT MEASURED\. .*invalid/.test(rf(path.join(dirOf(bad, D2), "report.md"))) && /Prompt map\*\*: .*invalid/.test(rf(path.join(dirOf(bad, D2), "report.md"))), rf(path.join(dirOf(bad, D2), "report.md")).slice(-900));
     }
     {
       const e = mk({}), re = await run(e, D2), f = J(path.join(dirOf(e, D2), "prompt-map.json"));
       const allNull = f?.rows?.every((r) => lib.ENGINES.every((x) => same(r.engines[x], none)));
-      check("R: a map with no observation in the window is BLOCKED (with the capture step) and every engine stays null: nothing is guessed", !re.crashed && allNull && f.status === "blocked" && re.summary?.parts?.promptMap?.status === "BLOCKED" && /3 of 3 prompts have no observation/.test(re.summary.parts.promptMap.reason), JSON.stringify([f?.status, re.summary?.parts?.promptMap]));
+      check("R: a map with no observation in the window is waiting (with the capture step) and every engine stays null: nothing is guessed", !re.crashed && allNull && f.status === "waiting" && re.summary?.parts?.promptMap?.status === "waiting" && /3 of 3 prompts have no observation/.test(re.summary.parts.promptMap.reason), JSON.stringify([f?.status, re.summary?.parts?.promptMap]));
+      const aiP = re.summary?.parts?.ai, order = ["ai-oneshot.mjs <target> build", "ai-oneshot.mjs <target> lock", "ai-ask", "ai-oneshot.mjs <target> count", "import-ai.mjs <target>"].map((x) => (aiP?.unblock || "").indexOf(x));
+      check("R: a run with no counted reply reads the AI part waiting, never BLOCKED, with the five commands in order", !re.crashed && aiP?.status === "waiting" && order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])) && !JSON.stringify(re.summary?.parts?.ai).includes("BLOCKED"), JSON.stringify([aiP, order]));
     }
     {
       const sel = mk({ captures: { "c1.json": cap("chatgpt", T2, dayAdd(D2, -3)) } }), rs = await run(sel, D2, { config: { ai: { prompts: [R2.id, "pm-deadbeef"] } } });
@@ -240,7 +225,6 @@ async function suite(scriptsDir) {
       check("R: an approved map changed after the signature is not trusted: BLOCKED, no row measured", !rt.crashed && g?.status === "blocked" && g.rows.length === 0 && /cannot be trusted/.test(g.blocked?.reason || ""), JSON.stringify(g?.blocked));
     }
   } finally {
-    server.close();
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {}
   }
   return R;
@@ -267,6 +251,7 @@ if (args.includes("--json")) console.log(JSON.stringify({ passed: main.filter((r
 // ---------- M: watched-fail mutants ----------
 if (!args.includes("--no-mutants") && !opt("--scripts")) {
   const MUTANTS = [
+    ["measure-sources.mjs", "promptId: first.promptId || null, ", "", /R: citations.json \(the contract pair\)/, "a saved reply's prompt id is dropped"],
     ["measure.mjs", "o.at <= date && o.at > from);", "o.at <= date && o.at >= from);", /U: promptMonth: the day exactly one window back is out/, "an observation from the day the window starts counts as this month's"],
     ["measure.mjs", "o.at <= date && o.at > from);", "o.at > from);", /U: promptMonth: the run date is in, a day after it is out/, "an observation dated after the run counts as this month's"],
     ["measure.mjs", "fix: r.fix?.kind || null })); // engines are NOT copied from the map", "fix: r.fix?.kind || null, engines: r.engines })); // engines ARE copied", /U: promptMonth: the engines block the map carries is never copied/, "the map's old engines block passes for this month's"],
@@ -279,11 +264,12 @@ if (!args.includes("--no-mutants") && !opt("--scripts")) {
     ["measure.mjs", "for (const r of prev.rows || []) if (!now.has(r.id)) d.rowsRemoved.push(", "for (const r of prev.rows || []) if (false) d.rowsRemoved.push(", /U: diff: rows added to and gone from the map are listed/, "a row gone from the map is not listed"],
     ["measure.mjs", "if (pm.approved && lock.exists && !lock.ok) return", "if (false) return", /R: an approved map changed after the signature is not trusted/, "a tampered approved map is trusted"],
     ["measure.mjs", "rows: want ? pm.rows.filter((r) => want.includes(r.id)) : pm.rows,", "rows: pm.rows,", /R: ai\.prompts lists row ids/, "ai.prompts is ignored"],
-    ["measure.mjs", "tInfo.questions.slice(0, cfg.ai.maxQuestions)), ...pq];", "tInfo.questions.slice(0, cfg.ai.maxQuestions))];", /R: (month 2: Gemini is asked each prompt|the plan counts the map's prompts)/, "the prompts are not asked and not counted under the cost stop"],
-    ["measure.mjs", 'if (r.method !== "api" || !r.promptId) continue;', "continue;", /R: month 2: the Gemini answer on the office prompt is cited/, "this run's Gemini answers never reach the month's file"],
-    ["measure.mjs", "cited: r.ourDomainCited, pageCited: null, at, source: runSource", "cited: null, pageCited: null, at, source: runSource", /R: month 2: the Gemini answer on the office prompt is cited/, "a Gemini citation is recorded as not checked"],
+    ["measure.mjs", "tInfo.questions.slice(0, cfg.ai.maxQuestions)), ...pq];", "tInfo.questions.slice(0, cfg.ai.maxQuestions))];", /R: the plan counts the map's prompts/, "the prompts are not among the plan's questions"],
     ["measure.mjs", "&& x < date).sort().reverse()", "&& x <= date).sort().reverse()", /R: running the same day again still diffs against the last month/, "a same-day re-run diffs against itself"],
-    ["measure.mjs", 'seen === 0 ? "blocked"', 'seen === 0 ? "ok"', /R: a map with no observation in the window is BLOCKED/, "a map nobody looked at is reported ok"],
+    ["measure.mjs", 'seen === 0 ? "waiting"', 'seen === 0 ? "ok"', /R: a map with no observation in the window is waiting/, "a map nobody looked at is reported ok"],
+    ["measure.mjs", 'if (!out.rows.length) return { status: "waiting",', 'if (false) return { status: "waiting",', /R: a run with no counted reply reads the AI part waiting/, "a run with no counted reply is not waiting"],
+    ["measure.mjs", "v.status === \"waiting\" ? \"waiting\" : \"BLOCKED\"", "\"BLOCKED\"", /R: a run with no counted reply reads the AI part waiting/, "the waiting AI part reads BLOCKED in summary.json"],
+    ["measure.mjs", "const ar = aiRowsFromCaptures(caps, { domain: cfg.domain, aliases: cfg.aliases, competitors }); out.rows.push(...ar.rows);", "const ar = aiRowsFromCaptures([], { domain: cfg.domain, aliases: cfg.aliases, competitors }); out.rows.push(...ar.rows);", /R: month 2: gemini replies counted/, "the saved replies are not read"],
     ["measure.mjs", "catch (e) { if (e instanceof PromptMapError) return { present: true, ok: false, reason: e.message, lines: e.lines, rows: [], unknownIds: [] }; throw e; }", "catch (e) { if (e instanceof PromptMapError) return none; throw e; }", /R: an invalid map is BLOCKED with the validator's reason/, "an invalid map is silently treated as no map"],
     ["measure.mjs", "for (const r of rs.slice(0, 40)) L.push(", "for (const r of []) L.push(", /R: (month 1: report\.md lists every prompt id|report\.md lists the rows per prompt)/, "the report does not list the rows per prompt"],
     ["measure.mjs", "else summary.promptMap = {", "else void {", /R: no prompt map: no prompt-map\.json, summary says none/, "a site with no map leaves no word in summary.json"],
