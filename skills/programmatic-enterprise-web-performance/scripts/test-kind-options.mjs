@@ -45,7 +45,7 @@ async function scenarios(dir) {
     const q6 = ask();
     check("c6: a pack past the cut is in allOptions and not in the 4 shown options", q6.options?.length === 4 && q6.allOptions?.some((o) => o.value === "echo-works") && !q6.options.some((o) => o.value === "echo-works") && q6.options[3].value === "local-service", JSON.stringify(vals(q6.options) ?? q6.error));
     const q7 = ask({ optionsFirst: ["ghost-pack", "delta-co"] }), q7b = ask();
-    check("c7: an optionsFirst slug with no pack file is skipped, never an error, never shown (the real row names two kinds)", !q7.error && same(vals(q7.options), ["delta-co", "alpha-service", "bravo-shop", "local-service"]) && same(KIND.optionsFirst, ["real-estate-agent", "cash-home-buyer"]) && !q7b.error && same(vals(q7b.options), ["alpha-service", "bravo-shop", "charlie-firm", "local-service"]), JSON.stringify([q7.error, vals(q7.options), KIND.optionsFirst, vals(q7b.options)]));
+    check("c7: an optionsFirst slug with no pack file is skipped, never an error, never shown (the real row names three kinds)", !q7.error && same(vals(q7.options), ["delta-co", "alpha-service", "bravo-shop", "local-service"]) && same(KIND.optionsFirst, ["real-estate-agent", "cash-home-buyer", "editorial-media"]) && !q7b.error && same(vals(q7b.options), ["alpha-service", "bravo-shop", "charlie-firm", "local-service"]), JSON.stringify([q7.error, vals(q7.options), KIND.optionsFirst, vals(q7b.options)]));
   } finally { delete process.env.PEWP_INDUSTRIES_DIR; rmTmp(tmp); }
   return results;
 }

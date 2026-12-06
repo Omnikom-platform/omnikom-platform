@@ -71,8 +71,13 @@
     "id": "q3",
     "field": "kind",
     "header": "Business type",
-    "question": "What kind of business is it? (our packs: cash-home-buyer, editorial-media, insurance-agency, real-estate-agent; or local-service; pick Other to type a pack name, or your own words for general rules)",
+    "question": "What kind of business is it? (our packs: b2b-staffing-service, cash-home-buyer, editorial-media, insurance-agency, real-estate-agent; or local-service; pick Other to type a pack name, or your own words for general rules)",
     "allOptions": [
+     {
+      "label": "b2b-staffing-service",
+      "description": "Managed staffing or outsourced team service sold to businesses (B2B; the seller holds no licence of its clients' trade)",
+      "value": "b2b-staffing-service"
+     },
      {
       "label": "cash-home-buyer",
       "description": "Cash home buyer buying as a principal (not an agent or broker)",
@@ -489,8 +494,13 @@
     "id": "q3",
     "field": "kind",
     "header": "Business type",
-    "question": "What kind of business is it? (our packs: cash-home-buyer, editorial-media, insurance-agency, real-estate-agent; or local-service; pick Other to type a pack name, or your own words for general rules)",
+    "question": "What kind of business is it? (our packs: b2b-staffing-service, cash-home-buyer, editorial-media, insurance-agency, real-estate-agent; or local-service; pick Other to type a pack name, or your own words for general rules)",
     "allOptions": [
+     {
+      "label": "b2b-staffing-service",
+      "description": "Managed staffing or outsourced team service sold to businesses (B2B; the seller holds no licence of its clients' trade)",
+      "value": "b2b-staffing-service"
+     },
      {
       "label": "cash-home-buyer",
       "description": "Cash home buyer buying as a principal (not an agent or broker)",
@@ -891,8 +901,13 @@
     "id": "q1",
     "field": "kind",
     "header": "Business type",
-    "question": "What kind of business is it? (our packs: cash-home-buyer, editorial-media, insurance-agency, real-estate-agent; or local-service; pick Other to type a pack name, or your own words for general rules)",
+    "question": "What kind of business is it? (our packs: b2b-staffing-service, cash-home-buyer, editorial-media, insurance-agency, real-estate-agent; or local-service; pick Other to type a pack name, or your own words for general rules)",
     "allOptions": [
+     {
+      "label": "b2b-staffing-service",
+      "description": "Managed staffing or outsourced team service sold to businesses (B2B; the seller holds no licence of its clients' trade)",
+      "value": "b2b-staffing-service"
+     },
      {
       "label": "cash-home-buyer",
       "description": "Cash home buyer buying as a principal (not an agent or broker)",
