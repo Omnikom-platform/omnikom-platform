@@ -1,1 +1,5 @@
-# One line per allowed hit: <file>:<line> <hmac> <reason>. No patterns. The test fails on a line whose file:line no longer holds that hmac.
+# Hit lines: <file>:<line> <hmac> <reason>. No patterns. The test fails on a line whose file:line no longer holds that hmac.
+# Folder lines (exactly these three, owner-ruled): dir <prefix>/ <reason> | ends: <end condition>. The test skips hits under them and fails on one that matches no tracked path.
+dir clients/ client records an older department put in the repo on purpose | ends: CLIENT-RECORDS-OUT moves them to the workspace clients folder
+dir factory/advisor/packs/ PLATFORM renames in its advisor-engine branch | ends: that branch lands
+dir archive/ frozen record | ends: it leaves the repo with CLIENT-RECORDS-OUT
