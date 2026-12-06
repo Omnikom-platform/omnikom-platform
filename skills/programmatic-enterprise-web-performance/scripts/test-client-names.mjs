@@ -1,11 +1,12 @@
 // Usage: node test-client-names.mjs [--scripts <dir>] [--quiet] [--fixture-only] [--mutants] [--only <id>]
-// Guard: no client name in the public repository. Every tracked text file under skills/programmatic-enterprise-web-performance/ and tools/
+// Guard: no client name in the public repository. Every tracked text file of the whole repository
 // (any path with an icm folder, and binary files, are left out) is split on every non-letter, each word lower-cased, HMAC-SHA256 with the key
-// in CLIENT_NAMES_GUARD_KEY, and looked up in client-names-guard.json (a sorted array of hex HMACs; the word list itself is not in the repository).
-// Key missing: in CI (env CI set) FAIL; elsewhere "SKIP: no CLIENT_NAMES_GUARD_KEY", exit 0. A hit prints file:line and group, never a word or a hash.
+// in CLIENT_NAMES_GUARD_KEY, and looked up in client-names-guard.json ({"check": HMAC of a fixed public check word, "names": sorted hex HMACs}; the word list itself is not in the repository).
+// Key self-check: before any scan the HMAC of the check word must equal "check", else FAIL "CLIENT-NAMES: the key does not match the list", exit 1 (a wrong key finds nothing).
+// Key missing: in CI (env CI set) FAIL; elsewhere "SKIP: no CLIENT_NAMES_GUARD_KEY", exit 0. A hit prints file:line and group, never a word or a hash; a word in a file path (also of a binary file) is a hit at line 0 (allow line "<file>:0 <hmac> <reason>").
 // An allowed hit is one line of client-names-allow.txt: "<file>:<line> <hmac> <reason>" (no patterns); the test counts them and fails on a stale one.
-// Cases 1 to 4 run on an invented key and an invented word in memory; they need no key and no repository file.
-// --fixture-only: only cases 1 to 4. --mutants: watched-fail (copies the skill, breaks the HMAC compare, requires case 1 to go red).
+// Cases 1 to 5 run on an invented key and an invented word in memory; they need no key and no repository file.
+// --fixture-only: only cases 1 to 5. --mutants: watched-fail (copies the skill, breaks the HMAC compare, requires case 1 to go red).
 // Exit 0 = all pass.
 import fs from "node:fs";
 import os from "node:os";
@@ -24,6 +25,9 @@ const skill = path.dirname(dir);
 if (args.includes("--mutants")) {
   const MUT = [
     { id: "hmac-compare-always-false", file: "test-client-names.mjs", from: "const known = (h) => list" + ".has(h);", to: "const known = (h) => false;", red: "case 1:" },
+    { id: "key-check-call-removed", file: "test-client-names.mjs", from: "if (!keyMatches(key, guardJson" + ".check)) {", to: "if (false) {", red: "case 7:" },
+    { id: "path-words-skipped", file: "test-client-names.mjs", from: "const ph = [...new Set(wordsOf(f" + ".path)", to: "const ph = [...new Set([]", red: "case 6:" },
+    { id: "key-self-check-skipped", file: "test-client-names.mjs", from: "=> hmacOf(key, CHECK_WORD) " + "=== check;", to: "=> true;", red: "case 5:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cnames-mut-"));
   let ok = 0;
@@ -57,12 +61,16 @@ if (args.includes("--mutants")) {
 // ---------------------------------------------------------------- the guard
 const hmacOf = (key, word) => crypto.createHmac("sha256", key).update(word).digest("hex");
 const wordsOf = (line) => (line.toLowerCase().match(/\p{L}{3,}/gu) || []);
-const groupOf = (f) => (f.startsWith("tools/omnikom-cli/") ? "C" : f.startsWith("skills/programmatic-enterprise-web-performance/") ? "S" : "other");
+const CHECK_WORD = "guardcheckword";
+const keyMatches = (key, check) => hmacOf(key, CHECK_WORD) === check;
+const groupOf = (f) => (f.startsWith("skills/programmatic-enterprise-web-performance/") ? "S" : f.startsWith("tools/omnikom-cli/") ? "C" : f.startsWith("tools/") ? "T" : "O");
 // files: [{path, text}]; allow: [{file, line, hmac}]. Returns the hits not allowed, the allowed count and the stale allow lines.
 function guard({ key, list, files, allow }) {
   const known = (h) => list.has(h);
   const found = [];
   for (const f of files) {
+    const ph = [...new Set(wordsOf(f.path).map((w) => hmacOf(key, w)).filter(known))];
+    if (ph.length) found.push({ file: f.path, line: 0, hs: ph });
     const lines = f.text.split("\n");
     for (let i = 0; i < lines.length; i++) {
       const hs = [...new Set(wordsOf(lines[i]).map((w) => hmacOf(key, w)).filter(known))];
@@ -81,7 +89,8 @@ function guard({ key, list, files, allow }) {
 
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok: !!ok, detail }); if (!quiet) console.log((ok ? "PASS " : "FAIL ") + name + (ok ? "" : " :: " + String(detail).slice(0, 400))); else if (!ok) console.log("FAIL " + name + " :: " + String(detail).slice(0, 200)); };
-const CASE = (name, fn) => { try { const bad = fn().filter(Boolean); check(name, bad.length === 0, bad.join(" | ")); } catch (e) { check(name, false, e.stack || String(e)); } };
+const realOnly = args.includes("--real-only");
+const CASE = (name, fn) => { if (realOnly) return; try { const bad = fn().filter(Boolean); check(name, bad.length === 0, bad.join(" | ")); } catch (e) { check(name, false, e.stack || String(e)); } };
 
 // invented key, invented word, invented files: no client word anywhere in this file
 const FK = "fixture-key-not-a-secret";
@@ -106,6 +115,21 @@ CASE("case 4: an allow line that no longer holds its hmac is stale", () => {
   return [r.stale.length !== 1 && "stale " + r.stale.length, r.hits.length !== 2 && "hits " + r.hits.length];
 });
 
+CASE("case 5: the key self-check accepts the right key and refuses a wrong one", () => {
+  const chk = hmacOf(FK, CHECK_WORD);
+  return [!keyMatches(FK, chk) && "right key refused", keyMatches("another-key", chk) && "wrong key accepted"];
+});
+
+CASE("case 6: a word in a file path is a hit at line 0, in any file, also an empty one", () => {
+  const r = guard({ key: FK, list: FL, files: [{ path: "docs/zorblax/notes.md", text: "" }, { path: "tools/x/zorblax-fixture.json", text: "{}" }, { path: "tools/x/clean.mjs", text: "" }], allow: [] });
+  return [r.hits.length !== 2 && "hits " + r.hits.length, r.hits.some((h) => h.line !== 0) && "path hit not at line 0"];
+});
+CASE("case 7: the real run with a wrong key stops at the self-check, before any scan", () => {
+  const env = { ...process.env, CLIENT_NAMES_GUARD_KEY: "another-key" }; delete env.CI;
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--scripts", dir, "--real-only", "--quiet"], { encoding: "utf8", timeout: 120000, env });
+  return [r.status !== 1 && "exit " + r.status, !String(r.stdout).includes("CLIENT-NAMES: the key does not match the list") && "no mismatch line"];
+});
+
 // ---------------------------------------------------------------- the real tree
 const failed = () => results.filter((r) => !r.ok);
 if (!args.includes("--fixture-only")) {
@@ -115,17 +139,18 @@ if (!args.includes("--fixture-only")) {
     console.log("SKIP: no CLIENT_NAMES_GUARD_KEY");
     process.exit(failed().length ? 1 : 0);
   }
+  const guardJson = JSON.parse(fs.readFileSync(path.join(dir, "client-names-guard.json"), "utf8"));
+  if (!keyMatches(key, guardJson.check)) { console.log("CLIENT-NAMES: the key does not match the list"); process.exit(1); }
   const top = spawnSync("git", ["-C", here, "rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 30000 }).stdout.trim();
-  const ls = spawnSync("git", ["-C", top, "ls-files", "-z", "--", "skills/programmatic-enterprise-web-performance", "tools"], { encoding: "buffer", timeout: 60000, maxBuffer: 256 * 1024 * 1024 });
+  const ls = spawnSync("git", ["-C", top, "ls-files", "-z"], { encoding: "buffer", timeout: 60000, maxBuffer: 256 * 1024 * 1024 });
   const own = ["client-names-guard.json", "client-names-allow.txt"].map((n) => "skills/programmatic-enterprise-web-performance/scripts/" + n);
   const names = ls.stdout.toString("utf8").split("\0").filter((p) => p && !p.split("/").includes("icm") && !own.includes(p));
   const files = [];
   for (const p of names) {
     let buf; try { buf = fs.readFileSync(path.join(top, p)); } catch { continue; }
-    if (buf.subarray(0, 8000).includes(0)) continue;
-    files.push({ path: p, text: buf.toString("utf8") });
+    files.push({ path: p, text: buf.subarray(0, 8000).includes(0) ? "" : buf.toString("utf8") });
   }
-  const list = new Set(JSON.parse(fs.readFileSync(path.join(dir, "client-names-guard.json"), "utf8")));
+  const list = new Set(guardJson.names);
   const allow = [];
   for (const l of fs.readFileSync(path.join(dir, "client-names-allow.txt"), "utf8").split("\n")) {
     if (!l.trim() || l.startsWith("#")) continue;
