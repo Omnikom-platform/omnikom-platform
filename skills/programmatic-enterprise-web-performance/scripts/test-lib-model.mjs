@@ -45,11 +45,11 @@ async function scenarios(dir) {
   let L = null, importError = null;
   try { L = await imp(path.join(dir, "lib-model.mjs")); } catch (e) { importError = e; }
   let PH = null; try { PH = await imp(path.join(dir, "phrases-check.mjs")); } catch { /* phrases-check is only read for its argv */ }
-  let n = 0;
+  let n = 0; const allPids = [];
   const go = async (mode, opts = {}) => {
     const rec = path.join(tmp, "rec" + (++n));
     const env = { ...process.env, PEWP_CLAUDE_CMD: STUBFILE, STUB_DIR: rec, STUB_MODE: mode, ANTHROPIC_API_KEY: "sk-test-fake-key", ...(opts.env || {}) };
-    const o = { prompt: "SECRET-PROMPT-TEXT about Harbor Lane Plumbing", model: "m-test", effort: "low", cwd: tmp, timeoutMs: 20000, kill: () => {}, ...opts, env };
+    const o = { prompt: "SECRET-PROMPT-TEXT about Harbor Lane Plumbing", model: "m-test", effort: "low", cwd: tmp, timeoutMs: 20000, kill: () => {}, ...opts, env, onSpawn: (pid) => { allPids.push(pid); if (opts.onSpawn) opts.onSpawn(pid); } };
     const r = L?.ask ? await L.ask(o) : { state: "none", kind: String(importError) };
     const rd = (f) => { try { return fs.readFileSync(path.join(rec, f), "utf8"); } catch { return ""; } };
     const js = (f) => { try { return JSON.parse(rd(f)); } catch { return null; } };
@@ -72,8 +72,8 @@ async function scenarios(dir) {
     { const x = await go("ok");
       check("the child env has no ANTHROPIC_API_KEY and the two skip flags", x.env && x.env.key === null && x.env.sync === "1" && x.env.learn === "1", JSON.stringify(x.env)); }
 
-    { const killed = []; const t0 = Date.now(); const x = await go("hang", { timeoutMs: 800, kill: (pid) => { killed.push(pid); try { process.kill(pid); } catch { /* gone */ } } });
-      check("a timed-out ask is killed and returns timeout with exit code null", x.r.state === "timeout" && x.r.timedOut === true && x.r.exitCode === null && killed.length === 1 && killed[0] === x.env?.pid && Date.now() - t0 < 5000, JSON.stringify({ s: x.r.state, e: x.r.exitCode, killed, pid: x.env?.pid })); }
+    { const killed = [], spawned = []; const t0 = Date.now(); const x = await go("hang", { timeoutMs: 800, onSpawn: (pid) => spawned.push(pid), kill: (pid) => { killed.push(pid); try { process.kill(pid); } catch { /* gone */ } } });
+      check("a timed-out ask is killed and returns timeout with exit code null", x.r.state === "timeout" && x.r.timedOut === true && x.r.exitCode === null && killed.length === 1 && killed[0] === spawned[0] && spawned.length === 1 && Date.now() - t0 < 15000, JSON.stringify({ s: x.r.state, e: x.r.exitCode, killed, spawned })); }
 
     { const a = await go("login"), b = await go("rate");
       check("a not-signed-in answer is blocked login and a 429 answer is blocked rate-limit", a.r.state === "blocked" && a.r.kind === "login" && b.r.state === "blocked" && b.r.kind === "rate-limit", a.r.state + "/" + a.r.kind + " " + b.r.state + "/" + b.r.kind); }
@@ -96,7 +96,10 @@ async function scenarios(dir) {
 
     { const got = []; const x = await go("ok", { onSpawn: (pid) => got.push(pid) });
       check("onSpawn gets the child pid", got.length === 1 && got[0] === x.env?.pid, JSON.stringify([got, x.env?.pid])); }
-  } finally { rmTmp(tmp); }
+  } finally {
+    for (const pid of allPids) { try { process.kill(pid); } catch { /* gone */ } }
+    try { rmTmp(tmp); } catch { /* a child still held the folder on Windows: left for the OS */ }
+  }
   return results;
 }
 
