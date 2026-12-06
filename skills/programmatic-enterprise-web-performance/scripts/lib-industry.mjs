@@ -51,6 +51,15 @@ export function topicSetting(business, { dir } = {}) {
   return { value: "off", from: "the default (off): neither business.json nor an industry pack sets it" };
 }
 
+// Who the business sells to: business.json wins either way, then the pack, then public (the safe side: an unknown value never switches a drop rule on). -> { value: "trade" | "public", from }
+export function sellsToSetting(business, { dir } = {}) {
+  const own = business?.sellsTo;
+  if (own === "trade" || own === "public") return { value: own, from: "business.json" };
+  const r = resolvePack(business, { dir });
+  if (r && (r.pack.sellsTo === "trade" || r.pack.sellsTo === "public")) return { value: r.pack.sellsTo, from: `industry pack ${r.slug} (${r.via})` };
+  return { value: "public", from: "the default: neither business.json nor an industry pack says who it sells to" };
+}
+
 // The licence patterns for a business: its pack's licenceDetect, else the real-estate default. -> { detect, from }
 export function licenceDetectFor(business, { dir } = {}) {
   const r = resolvePack(business, { dir });

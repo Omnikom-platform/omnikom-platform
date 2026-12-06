@@ -1,5 +1,6 @@
 {
  "slug": "b2b-staffing-service",
+ "sellsTo": "trade",
  "title": "Managed staffing or outsourced team service sold to businesses (B2B; the seller holds no licence of its clients' trade)",
  "jurisdiction": "US federal; state rules where marked",
  "sources": [
