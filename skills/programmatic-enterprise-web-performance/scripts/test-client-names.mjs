@@ -4,6 +4,7 @@
 // in CLIENT_NAMES_GUARD_KEY, and looked up in client-names-guard.json ({"check": HMAC of a fixed public check word, "names": sorted hex HMACs}; the word list itself is not in the repository).
 // Key self-check: before any scan the HMAC of the check word must equal "check", else FAIL "CLIENT-NAMES: the key does not match the list", exit 1 (a wrong key finds nothing).
 // Key missing: in CI (env CI set) FAIL; elsewhere "SKIP: no CLIENT_NAMES_GUARD_KEY", exit 0. A hit prints file:line and group, never a word or a hash; a word in a file path (also of a binary file) is a hit at line 0 (allow line "<file>:0 <hmac> <reason>").
+// A folder line "dir <prefix>/ <reason> | ends: <end condition>" skips every hit (and path-name hit) under that prefix, counted as "allowed dirs"; a folder line that matches no tracked path FAILS.
 // An allowed hit is one line of client-names-allow.txt: "<file>:<line> <hmac> <reason>" (no patterns); the test counts them and fails on a stale one.
 // Cases 1 to 5 run on an invented key and an invented word in memory; they need no key and no repository file.
 // --fixture-only: only cases 1 to 5. --mutants: watched-fail (copies the skill, breaks the HMAC compare, requires case 1 to go red).
@@ -27,6 +28,7 @@ if (args.includes("--mutants")) {
     { id: "hmac-compare-always-false", file: "test-client-names.mjs", from: "const known = (h) => list" + ".has(h);", to: "const known = (h) => false;", red: "case 1:" },
     { id: "key-check-call-removed", file: "test-client-names.mjs", from: "if (!keyMatches(key, guardJson" + ".check)) {", to: "if (false) {", red: "case 7:" },
     { id: "path-words-skipped", file: "test-client-names.mjs", from: "const ph = [...new Set(wordsOf(f" + ".path)", to: "const ph = [...new Set([]", red: "case 6:" },
+    { id: "dir-skip-ignored", file: "test-client-names.mjs", from: "if (dirs.some((p) => f.path.start" + "sWith(p))) {", to: "if (false) {", red: "case 8:" },
     { id: "key-self-check-skipped", file: "test-client-names.mjs", from: "=> hmacOf(key, CHECK_WORD) " + "=== check;", to: "=> true;", red: "case 5:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cnames-mut-"));
@@ -64,11 +66,31 @@ const wordsOf = (line) => (line.toLowerCase().match(/\p{L}{3,}/gu) || []);
 const CHECK_WORD = "guardcheckword";
 const keyMatches = (key, check) => hmacOf(key, CHECK_WORD) === check;
 const groupOf = (f) => (f.startsWith("skills/programmatic-enterprise-web-performance/") ? "S" : f.startsWith("tools/omnikom-cli/") ? "C" : f.startsWith("tools/") ? "T" : "O");
+// Hits (path-name hit and each line hit) a file would give; counted for a file under an allowed folder.
+function wordHitCount(f, key, known) {
+  let n = wordsOf(f.path).some((w) => known(hmacOf(key, w))) ? 1 : 0;
+  for (const line of f.text.split("\n")) if (wordsOf(line).some((w) => known(hmacOf(key, w)))) n++;
+  return n;
+}
 // files: [{path, text}]; allow: [{file, line, hmac}]. Returns the hits not allowed, the allowed count and the stale allow lines.
-function guard({ key, list, files, allow }) {
+// The allow text: hit lines "<file>:<line> <hmac> <reason>" and folder lines "dir <prefix>/ <reason> | ends: <end condition>" (a folder line without its end condition is bad).
+function parseAllow(text) {
+  const hits = [], dirs = [], bad = [];
+  for (const l of text.split("\n")) {
+    if (!l.trim() || l.startsWith("#")) continue;
+    let m = /^dir (\S+\/) (\S.*) \| ends: (\S.*)$/.exec(l);
+    if (m) { dirs.push(m[1]); continue; }
+    m = /^(\S+):(\d+) ([0-9a-f]{64}) \S/.exec(l);
+    if (m) hits.push({ file: m[1], line: Number(m[2]), hmac: m[3] }); else bad.push(l);
+  }
+  return { hits, dirs, bad };
+}
+function guard({ key, list, files, allow, dirs = [] }) {
   const known = (h) => list.has(h);
   const found = [];
+  let dirSkipped = 0;
   for (const f of files) {
+    if (dirs.some((p) => f.path.startsWith(p))) { dirSkipped += wordHitCount(f, key, known); continue; }
     const ph = [...new Set(wordsOf(f.path).map((w) => hmacOf(key, w)).filter(known))];
     if (ph.length) found.push({ file: f.path, line: 0, hs: ph });
     const lines = f.text.split("\n");
@@ -84,7 +106,8 @@ function guard({ key, list, files, allow }) {
     if (a >= 0 && h.hs.length === 1) used.add(a); else hits.push(h);
   }
   const stale = allow.filter((_, i) => !used.has(i));
-  return { hits, allowed: used.size, stale };
+  const dirStale = dirs.filter((p) => !files.some((f) => f.path.startsWith(p)));
+  return { hits, allowed: used.size, stale, dirSkipped, dirStale };
 }
 
 const results = [];
@@ -113,6 +136,18 @@ CASE("case 3: an allow line takes one hit out and is counted", () => {
 CASE("case 4: an allow line that no longer holds its hmac is stale", () => {
   const r = guard({ key: FK, list: FL, files: FILES, allow: [{ file: "tools/x/a.mjs", line: 1, hmac: hmacOf(FK, FW) }] });
   return [r.stale.length !== 1 && "stale " + r.stale.length, r.hits.length !== 2 && "hits " + r.hits.length];
+});
+
+CASE("case 8: a hit under an allowed folder, also a path-name hit, is skipped and counted; others stay", () => {
+  const files = [{ path: "clients/x/a.md", text: "zorblax" }, { path: "clients/zorblax/b.md", text: "ok" }, { path: "tools/x/a.mjs", text: "zorblax" }];
+  const r = guard({ key: FK, list: FL, files, allow: [], dirs: ["clients/"] });
+  const p = parseAllow("# c\ndir clients/ older records | ends: they move out\ndir archive/ frozen | ends: it leaves\n");
+  return [r.hits.length !== 1 && "hits " + r.hits.length, r.hits[0] && r.hits[0].file !== "tools/x/a.mjs" && "wrong hit kept", r.dirSkipped !== 2 && "skipped " + r.dirSkipped, r.dirStale && r.dirStale.length !== 0 && "stale dirs " + r.dirStale.length, p.dirs.length !== 2 && "parsed dirs " + p.dirs.length, p.dirs[0] !== "clients/" && "parsed prefix", p.bad.length !== 0 && "bad lines " + p.bad.length];
+});
+CASE("case 9: a dir line that matches no tracked path fails as stale", () => {
+  const r = guard({ key: FK, list: FL, files: FILES, allow: [], dirs: ["gone/"] });
+  const p = parseAllow("dir gone/ no reason given\n");
+  return [!r.dirStale || r.dirStale.length !== 1 ? "stale dirs " + (r.dirStale && r.dirStale.length) : false, p.bad.length !== 1 && "a dir line without its end condition was accepted"];
 });
 
 CASE("case 5: the key self-check accepts the right key and refuses a wrong one", () => {
@@ -151,18 +186,16 @@ if (!args.includes("--fixture-only")) {
     files.push({ path: p, text: buf.subarray(0, 8000).includes(0) ? "" : buf.toString("utf8") });
   }
   const list = new Set(guardJson.names);
-  const allow = [];
-  for (const l of fs.readFileSync(path.join(dir, "client-names-allow.txt"), "utf8").split("\n")) {
-    if (!l.trim() || l.startsWith("#")) continue;
-    const m = /^(\S+):(\d+) ([0-9a-f]{64}) \S/.exec(l);
-    if (!m) { console.log("CLIENT-NAMES: allow line badly formed"); process.exitCode = 1; continue; }
-    allow.push({ file: m[1], line: Number(m[2]), hmac: m[3] });
-  }
-  const r = guard({ key, list, files, allow });
+  const pa = parseAllow(fs.readFileSync(path.join(dir, "client-names-allow.txt"), "utf8"));
+  for (const b of pa.bad) { console.log("CLIENT-NAMES: allow line badly formed"); process.exitCode = 1; }
+  const allow = pa.hits;
+  const r = guard({ key, list, files, allow, dirs: pa.dirs });
+  for (const s of r.dirStale) console.log("CLIENT-NAMES: allowed folder matches no tracked path: " + s);
+  if (r.dirStale.length) process.exitCode = 1;
   for (const h of r.hits) console.log("CLIENT-NAMES: " + h.file + ":" + h.line + " (group " + groupOf(h.file) + ")");
   for (const s of r.stale) console.log("CLIENT-NAMES: allow line stale: " + s.file + ":" + s.line);
   console.log("CLIENT-NAMES: " + r.hits.length + " hits in " + new Set(r.hits.map((h) => h.file)).size + " files");
-  console.log("CLIENT-NAMES: allowed " + r.allowed);
+  console.log("CLIENT-NAMES: allowed " + r.allowed + ", allowed dirs " + pa.dirs.length + " (skipped " + r.dirSkipped + " hits)");
   if (r.hits.length || r.stale.length) process.exitCode = 1;
 }
 if (failed().length) process.exitCode = 1;
