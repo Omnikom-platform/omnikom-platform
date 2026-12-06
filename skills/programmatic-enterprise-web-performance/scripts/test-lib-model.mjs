@@ -96,6 +96,21 @@ async function scenarios(dir) {
 
     { const got = []; const x = await go("ok", { onSpawn: (pid) => got.push(pid) });
       check("onSpawn gets the child pid", got.length === 1 && got[0] === x.env?.pid, JSON.stringify([got, x.env?.pid])); }
+
+    { const o = L?.argvOf ? L.argvOf({ model: "m1", effort: "low", tools: ["Read", "Grep"], restricted: true }) : [];
+      const want = ["-p", "--model", "m1", "--effort", "low", "--output-format", "json", "--no-session-persistence", "--tools", "Read,Grep", "--allowedTools", "Read,Grep", "--strict-mcp-config", "--restricted", "--permission-mode", "dontAsk", "--disable-slash-commands"];
+      check("restricted adds --allowedTools, --restricted and --permission-mode dontAsk, never bypassPermissions", JSON.stringify(o) === JSON.stringify(want) && !o.includes("bypassPermissions"), JSON.stringify(o)); }
+
+    { const okJson = JSON.stringify({ type: "result", subtype: "success", is_error: false, result: "io answer" });
+      const a = await go("ok", { io: async () => ({ code: 0, stdout: okJson, stderr: "", timedOut: false }) });
+      const b = await go("ok", { io: async () => ({ code: 1, stdout: "Not logged in. Please run /login", stderr: "", timedOut: false }) });
+      const c = await go("ok", { io: async () => { throw new Error("no way to start\nsecond line"); } });
+      check("an io answer is sorted like a spawned one", a.r?.state === "ok" && a.r?.answer === "io answer" && b.r?.state === "blocked" && b.r?.kind === "login" && c.r?.state === "blocked" && c.r?.kind === "spawn" && c.r?.said === "no way to start" && a.calls + b.calls + c.calls === 0,
+        JSON.stringify([a.r?.state, a.r?.answer, b.r?.kind, c.r?.kind, c.r?.said, a.calls, b.calls, c.calls])); }
+
+    { const seen = [];
+      const x = await go("ok", { supervise: true, supervisor: (exe, args, o) => { seen.push({ exe, args, ms: o.timeoutMs }); return { command: exe, args, env: o.env, supervised: false }; }, timeoutMs: 5000 });
+      check("supervise: true hands the supervisor the claude argv unchanged", seen.length === 1 && JSON.stringify(seen[0].args.slice(1)) === JSON.stringify(x.argv) && seen[0].ms === 35000 && x.r?.state === "ok", JSON.stringify([seen.length, seen[0]?.ms, x.r?.state, seen[0]?.args?.length, x.argv?.length])); }
   } finally {
     for (const pid of allPids) { try { process.kill(pid); } catch { /* gone */ } }
     try { rmTmp(tmp); } catch { /* a child still held the folder on Windows: left for the OS */ }
@@ -109,6 +124,9 @@ const MUTANTS = [
   { name: "the tree is not killed on a timeout", patches: [{ file: "lib-model.mjs", from: "kill(child.pid); setTimeout", to: "void kill; setTimeout" }], expect: [/^a timed-out ask/] },
   { name: "a cut-off answer is ok", patches: [{ file: "lib-model.mjs", from: "return mk(\"blocked\", \"cut-off\", b);", to: "return mk(\"ok\", null, b);" }], expect: [/^a refusal and a cut-off/] },
   { name: "the record keeps the answer text", patches: [{ file: "lib-model.mjs", from: "structured: structured !== null, outcome: state }", to: "structured: structured !== null, outcome: state, answer: cli?.result }" }], expect: [/^the record holds fixed/] },
+  { name: "a restricted ask starts without --restricted", patches: [{ file: "lib-model.mjs", from: '"--restricted", "--permission-mode", "dontAsk"', to: '"--permission-mode", "dontAsk"' }], expect: [/^restricted adds/] },
+  { name: "ask ignores the io seam", patches: [{ file: "lib-model.mjs", from: "if (opts.io) {", to: "if (false) {" }], expect: [/^an io answer is sorted/] },
+  { name: "the supervise option is ignored", patches: [{ file: "lib-model.mjs", from: "const sup = opts.supervise ?", to: "const sup = false ?" }], expect: [/^supervise: true hands/] },
   { name: "a missing usage field is 0", patches: [{ file: "lib-model.mjs", from: "? v : null);", to: "? v : 0);" }], expect: [/^a missing usage field/] },
 ];
 

@@ -2,7 +2,7 @@
 // the time limit kills the process tree; the answer is sorted into ok / blocked / timeout with one kind word; the record holds fixed fields, never text.
 import fs from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
-import { whichExe } from "./lib-freshness.mjs";
+import { whichExe, supervised } from "./lib-freshness.mjs";
 
 // slice 3 changes one line here when the CLI shows its real words
 export const CUT_OFF_SUBTYPES = ["error_max_turns", "error_max_budget_usd", "error_max_structured_output_retries"];
@@ -16,8 +16,10 @@ const KILL_GRACE_MS = 5000;
 const firstLine = (s) => String(s ?? "").split(/\r?\n/).map((x) => x.trim()).find(Boolean)?.slice(0, 200) ?? "";
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-export function argvOf({ model, effort, tools = [], addDirs = [], systemPrompt, jsonSchema, settingSources, maxBudgetUsd }) {
+export function argvOf({ model, effort, tools = [], addDirs = [], systemPrompt, jsonSchema, settingSources, maxBudgetUsd, restricted = false }) {
   const a = ["-p", "--model", model, "--effort", effort, "--output-format", "json", "--no-session-persistence", "--tools", tools.join(","), "--strict-mcp-config", "--disable-slash-commands"];
+  if (restricted) a.splice(a.indexOf("--tools") + 2, 0, "--allowedTools", tools.join(","));
+  if (restricted) a.splice(a.indexOf("--strict-mcp-config") + 1, 0, "--restricted", "--permission-mode", "dontAsk");
   for (const d of addDirs) a.push("--add-dir", d);
   if (systemPrompt !== undefined) a.push("--system-prompt", systemPrompt);
   if (jsonSchema !== undefined) a.push("--json-schema", JSON.stringify(jsonSchema));
@@ -45,6 +47,33 @@ function once(opts, n) {
     return { state, kind, said: extra.said ?? "", cli, answer: cli && typeof cli.result === "string" ? cli.result : null, structured, exitCode, timedOut, seconds, usage, costUsd,
       record: { n, at: new Date(now()).toISOString(), seconds, exitCode, timedOut, usage, costUsd, structured: structured !== null, outcome: state } };
   };
+  const t0 = now();
+  const sort = (r) => {
+    const seconds = Math.round((now() - t0) / 1000), base = { seconds, exitCode: r.timedOut ? null : r.code, timedOut: r.timedOut };
+    if (r.spawnError) return r.spawnError.code === "ENOENT" ? mk("blocked", "not-found", { ...base, said: "claude command not found" }) : mk("blocked", "spawn", { ...base, said: firstLine(r.spawnError.message) });
+    let cli = null; try { cli = JSON.parse(r.out); } catch { /* not JSON */ }
+    if (cli === null || typeof cli !== "object") cli = null;
+    const said = firstLine((cli && typeof cli.result === "string" ? cli.result : "") || r.err || r.out);
+    const b = { ...base, cli, said };
+    if (r.timedOut) return mk("timeout", "timeout", b);
+    if (cli && (CUT_OFF_SUBTYPES.includes(cli.subtype) || CUT_OFF_REASONS.includes(cli.terminal_reason))) return mk("blocked", "cut-off", b);
+    if (cli && cli.stop_reason === REFUSAL_STOP_REASON) return mk("blocked", "refusal", b);
+    const failed = r.code !== 0 || (cli && cli.is_error === true) || (cli && typeof cli.subtype === "string" && cli.subtype !== "success");
+    if (failed) {
+      const text = said + " " + r.err;
+      if (LOGIN_RE.test(text)) return mk("blocked", "login", b);
+      if (RATE_RE.test(text)) return mk("blocked", "rate-limit", b);
+      return mk("blocked", "exit", b);
+    }
+    if (!cli || typeof cli.result !== "string") return mk("blocked", "no-result", b);
+    return mk("ok", null, b);
+  };
+  if (opts.io) {   // the seam: the caller runs the model; its answer is sorted like a spawned one
+    return (async () => {
+      let r; try { r = await opts.io(prompt, opts); } catch (e) { return mk("blocked", "spawn", { said: firstLine(e?.message) }); }
+      return sort({ code: r?.code ?? null, out: r?.stdout ?? "", err: r?.stderr ?? "", timedOut: !!r?.timedOut, spawnError: null });
+    })();
+  }
   const cmd = env.PEWP_CLAUDE_CMD, args = argvOf(opts);
   let argv;
   if (cmd) argv = fs.existsSync(cmd) ? [process.execPath, cmd, ...args] : null;
@@ -52,31 +81,11 @@ function once(opts, n) {
   if (!argv) return Promise.resolve(mk("blocked", "not-found", { said: "claude command not found" }));
   const childEnv = { ...env, CLAUDE_SYNC_SKIP: "1", CLAUDE_LEARN_SKIP: "1" };
   delete childEnv.ANTHROPIC_API_KEY;
-  const t0 = now();
   return new Promise((resolve) => {
     let out = "", err = "", timedOut = false, done = false, spawnError = null, child, timer = null;
     const end = (code) => { if (done) return; done = true; clearTimeout(timer); resolve(sort({ code, out, err, timedOut, spawnError })); };
-    const sort = (r) => {
-      const seconds = Math.round((now() - t0) / 1000), base = { seconds, exitCode: r.timedOut ? null : r.code, timedOut: r.timedOut };
-      if (r.spawnError) return r.spawnError.code === "ENOENT" ? mk("blocked", "not-found", { ...base, said: "claude command not found" }) : mk("blocked", "spawn", { ...base, said: firstLine(r.spawnError.message) });
-      let cli = null; try { cli = JSON.parse(r.out); } catch { /* not JSON */ }
-      if (cli === null || typeof cli !== "object") cli = null;
-      const said = firstLine((cli && typeof cli.result === "string" ? cli.result : "") || r.err || r.out);
-      const b = { ...base, cli, said };
-      if (r.timedOut) return mk("timeout", "timeout", b);
-      if (cli && (CUT_OFF_SUBTYPES.includes(cli.subtype) || CUT_OFF_REASONS.includes(cli.terminal_reason))) return mk("blocked", "cut-off", b);
-      if (cli && cli.stop_reason === REFUSAL_STOP_REASON) return mk("blocked", "refusal", b);
-      const failed = r.code !== 0 || (cli && cli.is_error === true) || (cli && typeof cli.subtype === "string" && cli.subtype !== "success");
-      if (failed) {
-        const text = said + " " + r.err;
-        if (LOGIN_RE.test(text)) return mk("blocked", "login", b);
-        if (RATE_RE.test(text)) return mk("blocked", "rate-limit", b);
-        return mk("blocked", "exit", b);
-      }
-      if (!cli || typeof cli.result !== "string") return mk("blocked", "no-result", b);
-      return mk("ok", null, b);
-    };
-    try { child = spawn(argv[0], argv.slice(1), { cwd, env: childEnv, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" }); } catch (e) { spawnError = e; end(null); return; }
+    const sup = opts.supervise ? (opts.supervisor ?? supervised)(argv[0], argv.slice(1), { cwd, env: childEnv, timeoutMs: timeoutMs + 30_000 }) : null;
+    try { child = spawn(sup ? sup.command : argv[0], sup ? sup.args : argv.slice(1), { cwd, env: sup ? sup.env : childEnv, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" }); } catch (e) { spawnError = e; end(null); return; }
     try { onSpawn?.(child.pid); } catch { /* a caller's note must not stop the ask */ }
     child.stdout.on("data", (d) => { out += d; }); child.stderr.on("data", (d) => { err += d; });
     child.stdin.on("error", () => { /* the child ended before it read the prompt */ });
