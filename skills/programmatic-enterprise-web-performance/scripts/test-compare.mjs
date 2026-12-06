@@ -40,6 +40,7 @@ if (args.includes("--mutants")) {
     { id: "q2-gate-ignored", file: "report-live.mjs", from: 'const g = gateR?.checks?.find((x) => x.id === "GT-003");', to: "const g = null;", red: "report: Q2 counts" },
     { id: "q2-new-page-counted-as-existing", file: "report-live.mjs", from: "const have = rows.filter((r) => r.page),", to: "const have = rows,", red: "report: Q2 counts" },
     { id: "q3-entities-never-missing", file: "report-live.mjs", from: "const entMissing = (c.requiredEntities || []).filter((e) => !seqContains(tokP, e));", to: "const entMissing = [];", red: "report: Q3" },
+    { id: "q3-not-measured-emptied", file: "report-live.mjs", from: "    notMeasured: \"The speed and page weight of the winning sites were not measured; only ours are.\",", to: "    notMeasured: \"\",", red: "report: Q3" },
     { id: "q5-unweighted-share", file: "report-live.mjs", from: "* runsOf(r), 0) / totalRuns;", to: "* 1, 0) / rows.length;", red: "report: Q5 share" },
     { id: "q5-portal-flag-lost", file: "report-live.mjs", from: 'kind: portals.has(domain) ? "portal or directory"', to: 'kind: false ? "portal or directory"', red: "report: Q5 who is cited" },
     { id: "since-last-never-differs", file: "report-live.mjs", from: "if (b === n || noise) { same++; continue; }", to: "if (true) { same++; continue; }", red: "report: what changed" },
@@ -234,7 +235,17 @@ try {
   const q3 = Q(3);
   const home = q3?.siteLevel?.find((r) => /words of text/.test(r.measure));
   const cr1 = q3?.clusterRows?.find((r) => r.id === "c-web-design-services");
-  check("report: Q3 sets our pages against the audited winners (depth, schema, entities, questions) and says what is not measured", q3?.status === "answered" && q3.facts.winnersAudited.value.join() === "rival.test" && home?.winners[0].value === 2100 && cr1?.entitiesMissing.value.join() === "Seattle,WordPress" && cr1.questionsNotShown.value.notShown === 1 && cr1.winnersAudited.join() === "rival.test" && /winning sites are not measured/.test(q3.notMeasured) && /Our pages against their searches/.test(rmd), JSON.stringify(q3?.clusterRows?.[0]).slice(0, 400) + r0.stderr);
+  const q3c = [
+    ["answered", q3?.status === "answered"],
+    ["winners audited", q3?.facts?.winnersAudited?.value?.join() === "rival.test"],
+    ["home depth", home?.winners[0].value === 2100],
+    ["entities missing", cr1?.entitiesMissing.value.join() === "Seattle,WordPress"],
+    ["questions not shown", cr1?.questionsNotShown?.value?.notShown === 1],
+    ["cluster winners", cr1?.winnersAudited?.join() === "rival.test"],
+    ["not measured", /winning sites were not measured/.test(q3?.notMeasured)],
+    ["report text", /Our pages against their searches/.test(rmd)],
+  ];
+  check("report: Q3 sets our pages against the audited winners (depth, schema, entities, questions) and says what is not measured", q3c.every(([, ok]) => ok), "false: " + q3c.filter(([, ok]) => !ok).map(([n]) => n).join(", ") + " | " + String(JSON.stringify(q3?.clusterRows?.[0])).slice(0, 400) + r0.stderr);
   const q5 = Q(5);
   check("report: Q5 share is weighted by how often each question was asked (4 answers: 1 of 4 cite us = 25%)", q5?.status === "answered" && q5.facts.citedShare.value === 0.25 && q5.facts.answersChecked.value === 4 && q5.facts.rowsCitingUs.value === 1, JSON.stringify(q5?.facts?.citedShare));
   check("report: Q5 who is cited instead, portals flagged, sign-in links left out", q5?.facts.citedInstead.value[0].domain === "portal.test" && q5.facts.citedInstead.value[0].answers === 4 && q5.facts.citedInstead.value[0].kind === "portal or directory" && !q5.facts.citedInstead.value.some((x) => x.domain === "accounts.google.com") && /2 of 2 rows were asked fewer than 3 times|rows were asked fewer than 3 times/.test(rmd), JSON.stringify(q5?.facts?.citedInstead?.value));
