@@ -113,6 +113,7 @@ export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
     console.log(failed ? `MUTANTS FAIL: ${caught} of ${ran} caught` : `MUTANTS PASS: ${caught} of ${ran} caught`);
   }
   if (argv.includes("--json")) console.log(JSON.stringify({ suite: label.toLowerCase().replace(/ /g, "-"), ok: !failed, assertions: { total: out.length, failed: mainFailed }, mutants: ran ? { ran, caught, failed: ran - caught } : null, wallMs: Date.now() - t0 }));
+  await new Promise((r) => process.stdout.write("", r)); // a pipe is asynchronous on Linux: let the JSON line leave before the caller's process.exit
   return failed ? 1 : 0;
 }
 
