@@ -1,0 +1,1 @@
+# One line per allowed hit: <file>:<line> <hmac> <reason>. No patterns. The test fails on a line whose file:line no longer holds that hmac.

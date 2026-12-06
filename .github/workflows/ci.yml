@@ -274,6 +274,8 @@ jobs:
       # the search skill's tests that are proven on this runner (the list: skills/programmatic-enterprise-web-performance/scripts/ci-tests.json);
       # a red test, a missing file or a bad list fails the step
       - name: Search skill tests
+        env:
+          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}
         run: node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs
 
   # The search skill's mutants, 3 shards in parallel (ci-tests.mjs --mutants --shard i/3: the entry at index x of ci-tests.json goes to shard (x mod 3) + 1).
