@@ -6,6 +6,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { claudeArgs } from "./phrases-check.mjs";
+import { isMain } from "./lib-main.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const PROMPT = 'An invented business: Example Plumbing, example.com, a plumber in Springfield. Give 5 search phrases a customer would type, as JSON {"phrases": [5 strings]}.';
@@ -78,7 +79,7 @@ export async function runProbe({ env = process.env, out, timeoutMs = 180000, mod
   return rows;
 }
 
-if ((() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })()) {
+if (isMain(import.meta.url)) {
   const i = process.argv.indexOf("--out");
   if (i < 0 || !process.argv[i + 1]) { console.log("usage: node model-probe.mjs --out <file.md>"); process.exit(2); }
   const rows = await runProbe({ out: process.argv[i + 1] });
