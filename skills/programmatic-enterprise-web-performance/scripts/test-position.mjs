@@ -218,6 +218,8 @@ async function scenarios(dir) {
     eq("read: no files is no position and no switches", (({ position, switches }) => ({ position, switches }))(L.readPositionFiles(E1)), { position: null, switches: [] });
     at("position.json", { position: { site: "none", reach: "local" }, answers: [] });
     eq("read: the file position.mjs writes ({ position, answers }) gives its position", L.readPositionFiles(D).position, { site: "none", reach: "local" });
+    at("position.json", { position: null, answers: [] });
+    eq("read: a { position: null, answers } file is not a given position", L.readPositionFiles(D).position, null);
     at("position.json", { site: "none", reach: "online" });
     eq("read: a bare position object is read as it is", L.readPositionFiles(D).position, { site: "none", reach: "online" });
     at("switches.json", [{ part: "ai", mode: "off", reason: "no assistants for this client", by_staff: "Test Staff", at: "2026-12-03T10:00:00Z" }]);

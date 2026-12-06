@@ -137,7 +137,11 @@ async function work(ctx, sql, worker, run, pewpOf) {
     return { run: run.id, slug: run.slug, kind, state: 'blocked', error: line };
   }
   mkdirSync(pewp, { recursive: true });
-  writeFileSync(join(pewp, 'position.json'), JSON.stringify(run.position, null, 1) + '\n');
+  const snap = run.position || {}, answers = Array.isArray(snap.answers) ? snap.answers : [];
+  const position = answers.some(a => a && typeof a.question === 'string' && a.question.startsWith('position.')) ? (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs')).positionOf(answers) : null;
+  const switches = (Array.isArray(snap.parts) ? snap.parts : []).filter(p => p && typeof p.part === 'string' && (p.mode === 'off_manager' || (p.mode === 'on' && p.reason))).map(p => ({ part: p.part, mode: p.mode === 'off_manager' ? 'off' : 'on', reason: p.reason })).sort((a, b) => (a.part < b.part ? -1 : 1));
+  writeFileSync(join(pewp, 'position.json'), JSON.stringify({ position, answers }, null, 1) + '\n');
+  writeFileSync(join(pewp, 'switches.json'), JSON.stringify(switches, null, 1) + '\n');
   const beat = () => sql.exec(`select service.run_beat(${uuidLit(run.id)}, ${lit(worker)});`);
   const timer = setInterval(beat, Number(ctx.env.OMNIKOM_TAKE_BEAT_MS) || BEAT_MS);
   timer.unref();

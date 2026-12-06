@@ -11,6 +11,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { startCluster, sweepClusters, freshDb, cli } from './harness.mjs';
 import { makeCheck } from './mutate-run.mjs';
+import { readFileSync, existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 // the guard: only the fresh local cluster (host 127.0.0.1 or localhost AND the port startCluster gave)
 export function guardLocal(url, port) {
@@ -33,12 +35,12 @@ export async function takeDbTests({ check, cli, db, port }) {
   const POS = JSON.stringify({ answers: [{ question: 'test.name', item: '', value: 'TEST approve', source: 'told' }], parts: [{ part: 'serp', mode: 'on', reason: null }] });
   let n = 0;
   // one case: its own workspace and run; returns { ws, run, slug }
-  const seed = (tag) => {
+  const seed = (tag, pos = POS, steps = true) => {
     const slug = 'test-approve-db-' + tag, ws = randomUUID(), run = randomUUID();
     q(`insert into public.workspaces (id, slug, name, industry) values ('${ws}', ${lit(slug)}, 'TEST approve ${tag}', 'test');`);
-    q(`insert into public.audit_runs (id, workspace_id, position, requested_by) values ('${run}', '${ws}', ${lit(POS)}::jsonb, '${STAFF}');
-      insert into public.audit_run_steps (run_id, workspace_id, step, station, state) values ('${run}', '${ws}', 'seeds', 'research', 'done');
-      insert into public.audit_run_steps (run_id, workspace_id, step, station, state, detail) values ('${run}', '${ws}', 'approve-seeds', 'research', 'pending', 'a person signs the seeds');`);
+    q(`insert into public.audit_runs (id, workspace_id, position, requested_by) values ('${run}', '${ws}', ${lit(pos)}::jsonb, '${STAFF}');
+      ${steps ? `insert into public.audit_run_steps (run_id, workspace_id, step, station, state) values ('${run}', '${ws}', 'seeds', 'research', 'done');
+      insert into public.audit_run_steps (run_id, workspace_id, step, station, state, detail) values ('${run}', '${ws}', 'approve-seeds', 'research', 'pending', 'a person signs the seeds');` : ''}`);
     wss.push(ws);
     return { ws, slug, run };
   };
@@ -99,6 +101,37 @@ export async function takeDbTests({ check, cli, db, port }) {
     if (guardLocal(url, port)) { await t.go(); } else exit = 3;
     ok('d: the guard refuses a url that is not the local cluster, exit 3, 0 psql calls', exit === 3 && t.calls.psql === 0, 'exit ' + exit + ' psql ' + t.calls.psql);
     ok('d: the guard accepts the local cluster url', guardLocal(db.url, port) === true && guardLocal('postgres://u@localhost:' + port + '/x', port) && !guardLocal('postgres://u@127.0.0.1:1/x', port)); }
+  // e. take-shape (PLAN-WRITER slice 1): position.json is {position, answers}; switches.json holds the manager's rows; the plan of seo reads both
+  { const LP = await import(pathToFileURL(fileURLToPath(new URL('../../../skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs', import.meta.url))).href);
+    const ans = (question, item, value) => ({ question, item, value, source: 'told' });
+    const POS2 = { answers: [ans('position.industry', '', 'test'), ans('position.type', '', 'test'), ans('position.site', '', 'https://site.example.test'), ans('position.reach', '', 'online'), ans('position.place', 'p1', { kind: 'served', city: 'Testville', state: 'TS', profile: 'none' })],
+      parts: LP.loadParts().map(p => p.id === 'ai' ? { part: 'ai', mode: 'off_manager', reason: 'TEST manager off' } : p.id === 'serp' ? { part: 'serp', mode: 'on', reason: 'TEST manager hold' } : p.id === 'speed' ? { part: 'speed', mode: 'off_criteria', reason: 'site-none' } : { part: p.id, mode: 'on', reason: null }) };
+    const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;   // jsonb reorders keys in the frozen snapshot
+    const readJ = (pewp, name) => JSON.parse(readFileSync(join(pewp, name), 'utf8'));
+    const go = async (tag, pos, stale = false) => { const c = seed(tag, JSON.stringify(pos), false); const t = await take(db.url); const pewp = folder(c, t.skillDir);
+      if (stale) { writeFileSync(join(pewp, 'position.json'), '{"old":1}'); writeFileSync(join(pewp, 'switches.json'), '[{"part":"ai","mode":"off","reason":"OLD row"}]'); }
+      const r = await t.go(); return { pewp, r, c }; };
+    const e1 = await go('e1', POS2);
+    const pj = existsSync(join(e1.pewp, 'position.json')) ? readJ(e1.pewp, 'position.json') : null;
+    const want = LP.positionOf(POS2.answers);
+    ok('take-shape: position.json is {position, answers} and seo\'s plan fires not-local for reach online', !!pj && JSON.stringify(canon(pj.position)) === JSON.stringify(canon(want)) && JSON.stringify(canon(pj.answers)) === JSON.stringify(canon(POS2.answers)), JSON.stringify(pj).slice(0, 200));
+    let pl = null; try { const f2 = LP.readPositionFiles(e1.pewp); pl = LP.plan(f2.position, f2.switches, null, LP.loadParts()); } catch (e) { pl = { parts: [], err: String(e.message) }; }
+    const pt = id => (pl.parts.find(x => x.id === id) || {});
+    ok('take-shape: the plan has maps OFF and directories OFF by not-local, listing OFF', pl.fired && pl.fired.includes('not-local') && pt('maps').mode === 'OFF' && pt('maps').rule === 'not-local' && pt('directories').rule === 'not-local' && pt('listing').mode === 'OFF', JSON.stringify(pl.fired) + (pl.err || ''));
+    const sw = existsSync(join(e1.pewp, 'switches.json')) ? readJ(e1.pewp, 'switches.json') : null;
+    ok('take-shape: switches.json holds the off_manager and held rows only', JSON.stringify(sw) === JSON.stringify([{ part: 'ai', mode: 'off', reason: 'TEST manager off' }, { part: 'serp', mode: 'on', reason: 'TEST manager hold' }]), JSON.stringify(sw));
+    let accepted = false; try { LP.validateSwitches(sw, LP.loadParts()); accepted = Array.isArray(sw); } catch {}
+    ok('take-shape: validateSwitches accepts the switches', accepted);
+    ok('take-shape: the plan keeps the manager off and the held on', pt('ai').mode === 'OFF' && pt('ai').by === 'manager' && pt('serp').mode === 'ON' && pt('serp').by === 'manager', JSON.stringify([pt('ai'), pt('serp')]));
+    ok('take-shape: no output line prints an answer value', ['https://site.example.test', 'TEST manager off', 'TEST manager hold', 'Testville'].every(v => !e1.r.all.includes(v)), e1.r.all);
+    const e3 = await go('e3', JSON.parse(POS), true);
+    const f3 = LP.readPositionFiles(e3.pewp), p3 = LP.plan(f3.position, f3.switches, null, LP.loadParts());
+    const pj3 = readJ(e3.pewp, 'position.json');
+    ok('take-shape: a frozen position with no position.* answer gives position not given', pj3.position === null && Array.isArray(pj3.answers) && p3.position === 'not given' && JSON.stringify(readJ(e3.pewp, 'switches.json')) === '[]', JSON.stringify(pj3).slice(0, 200));
+    const half = { answers: POS2.answers.filter(a => a.question !== 'position.place'), parts: POS2.parts };
+    const e4 = await go('e4', half);
+    let p4 = { fired: ['x'] }; try { const f4 = LP.readPositionFiles(e4.pewp); p4 = LP.plan(f4.position, f4.switches, null, LP.loadParts()); } catch {}
+    ok('take-shape: a half-filled position (site and reach, no position.place answer) does NOT fire profile-none in seo\'s plan', p4.fired.includes('not-local') && !p4.fired.includes('profile-none'), JSON.stringify(p4.fired)); }
   } finally {
     // leave the shared local cluster as it was found: the TEST clients go through the product's own remove path; the append-only audit_log rows of the test stay
     const step = (table, sql) => { try { q(sql); } catch { check('take-db: clean-up', false, table); } };
