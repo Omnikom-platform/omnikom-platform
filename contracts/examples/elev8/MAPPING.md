@@ -1,6 +1,6 @@
 # ELEV8 -> the contract
 
-Sources (read only): approved plan `E:/Alex Sevilla/site-checks/elev8ca.com/.pewp/approved` (sitemap.json 31 pages, existing-pages.json
+Sources (read only): approved plan `E:/Alder Quill/site-checks/alderhomes.example/.pewp/approved` (sitemap.json 31 pages, existing-pages.json
 18 kept live pages, business.json), approved home design `draft-site/design/variants/v4.html`, `LISTINGS-DECISION.md`.
 Generated: `contract.json` (`node contracts/from-plan.mjs ...`), `screens.md`. Declared by hand: `entities.json`.
 

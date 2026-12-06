@@ -1,11 +1,11 @@
-# VTV (Valley To Valley Realty) -> the contract
+# Harbor Pine (Harbor Pine Realty) -> the contract
 
-Front end only: VTV's project rule forbids backend or database work before its blueprint sign-off, so this is a read-only
-mapping. Sources: `E:/Francine & Eli/proposals/vtv/sitemap.xml` (its own page list, used as a stand-in plan because VTV has no
+Front end only: Harbor Pine's project rule forbids backend or database work before its blueprint sign-off, so this is a read-only
+mapping. Sources: `E:/Harbor & Pine/proposals/harbor-pine/sitemap.xml` (its own page list, used as a stand-in plan because Harbor Pine has no
 approved SEO plan) and the field names of `_build/data.json`. Generated: `contract.json`, `screens.md`. Proof: `adapter.mjs` -> `RUN.txt`.
 
 ## Pages (22) and item pages (59)
-| VTV page | Page type | Bound to |
+| Harbor Pine page | Page type | Bound to |
 |---|---|---|
 | `/` | home: hero (video), stats (sourced), featured listings, neighborhoods, reviews, award logos, contact | |
 | `/neighborhoods/<slug>/` x11 | neighborhood guide: intro, listings in it (derived), contact | neighborhood |
