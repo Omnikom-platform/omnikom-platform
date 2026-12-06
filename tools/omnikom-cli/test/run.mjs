@@ -1912,8 +1912,44 @@ commit;`;
 }
 const PERSON = n => ({ 'member-a1': '00000000-0000-0000-0000-0000000000a1' })[n];
 
-if (!onlyDb) { await truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await trainTests({ check, cli, CLI_ROOT }); await selectTests({ check, cli, CLI_ROOT, REPO_ROOT }); await units(); await toolsAndCi(); await impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await toolkitTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await journeyTests({ check, cli, CLI_ROOT, REPO_ROOT }); await browserLockMsgTests({ check, CLI_ROOT }); await mutateRunTests({ check, CLI_ROOT, REPO_ROOT }); await withEnvTests({ check, CLI_ROOT, REPO_ROOT, lib }); await heavyRemoteTests({ check, CLI_ROOT }); await seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }); await seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await wrapTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await usageTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await ciWatchTests({ check, cli }); await takeTests({ check, cli }); await takeJointTests({ check, cli, CLI_ROOT, REPO_ROOT, RULE_ENGINE_FILES }); await runSinkTests({ check, lib }); await skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); await sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }); }
-if (!onlyUnit) await database();
+// --modules <name,...> (laptop proof, test/mutate.mjs --own-baseline): runs only the named parts of the units list below (the names are the function names, in the
+// order they run) and, when named, database. No flag: every part, as before. An unknown name is a usage error (exit 2) before anything runs.
+const MODULES = {
+  truthTests: () => truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  trainTests: () => trainTests({ check, cli, CLI_ROOT }),
+  selectTests: () => selectTests({ check, cli, CLI_ROOT, REPO_ROOT }),
+  units: () => units(),
+  toolsAndCi: () => toolsAndCi(),
+  impactStampHooksTests: () => impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  toolkitTests: () => toolkitTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  journeyTests: () => journeyTests({ check, cli, CLI_ROOT, REPO_ROOT }),
+  browserLockMsgTests: () => browserLockMsgTests({ check, CLI_ROOT }),
+  mutateRunTests: () => mutateRunTests({ check, CLI_ROOT, REPO_ROOT }),
+  withEnvTests: () => withEnvTests({ check, CLI_ROOT, REPO_ROOT, lib }),
+  heavyRemoteTests: () => heavyRemoteTests({ check, CLI_ROOT }),
+  seoRunTests: () => seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  seoLockWaitTests: () => seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }),
+  seoSheetAgeTests: () => seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  wrapTests: () => wrapTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  registryTests: () => registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  sessionCheckTests: () => sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  usageTests: () => usageTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  tunnelsTests: () => tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  ciWatchTests: () => ciWatchTests({ check, cli }),
+  takeTests: () => takeTests({ check, cli }),
+  takeJointTests: () => takeJointTests({ check, cli, CLI_ROOT, REPO_ROOT, RULE_ENGINE_FILES }),
+  runSinkTests: () => runSinkTests({ check, lib }),
+  skillCheckTests: () => skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  sessionTests: () => sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+};
+const modulesAt = process.argv.indexOf('--modules');
+const wanted = modulesAt < 0 ? null : String(process.argv[modulesAt + 1] ?? '').split(',').map(s => s.trim()).filter(Boolean);
+if (wanted) {
+  const unknown = wanted.filter(n => !(n in MODULES) && n !== 'database');
+  if (!wanted.length || unknown.length) { console.error(`run: ${wanted.length ? 'unknown module ' + unknown.join(',') : '--modules needs names'}\nknown: ${[...Object.keys(MODULES), 'database'].join(', ')}`); process.exit(2); }
+}
+if (!onlyDb) for (const [name, run] of Object.entries(MODULES)) if (!wanted || wanted.includes(name)) await run();
+if (!onlyUnit && (!wanted || wanted.includes('database'))) await database();
 const { total, failed } = counts();
 console.log(`\n${failed ? 'FAILED' : 'OK'}: ${total - failed} of ${total} checks passed${failed ? `, ${failed} FAILED` : ''}`);
 process.exit(failed ? 1 : 0);

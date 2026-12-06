@@ -1265,7 +1265,7 @@
     {"path":"tools/omnikom-cli/test/impact-stamp-hooks.mjs","owner":"cli-and-testing","exports":["impactStampHooksTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/journey.mjs","owner":"cli-and-testing","exports":["browserStartTests","journeyTests","onOldPort"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/mutant-targets.mjs","owner":"cli-and-testing","exports":["checkTargets","loadMutants"],"tests":[],"feature":""},
-    {"path":"tools/omnikom-cli/test/mutate-run.mjs","owner":"cli-and-testing","exports":["COPY_PREFIX","childLine","classify","functionsShardJobsProblems","makeCheck","makeCopy","mutateRunTests","onlyFilters","parseShard","pickMutants","planShard","readSeconds","runChild","shardBalanced","shardJobsProblems","shardLoads","shardMutants","suiteArgs","sweepCopies"],"tests":[],"feature":""},
+    {"path":"tools/omnikom-cli/test/mutate-run.mjs","owner":"cli-and-testing","exports":["CI_PIN_FILES","COPY_PREFIX","baselineArgs","childLine","ciPinHits","classify","classifyOwn","countChecks","functionsShardJobsProblems","makeCheck","makeCopy","mutantArgs","mutateRunTests","onlyFilters","ownBaselineOk","ownExit","ownLastLine","ownModules","ownSurvivedLine","parseShard","pickMutants","planOwn","planShard","readSeconds","runChild","shardBalanced","shardJobsProblems","shardLoads","shardMutants","suiteArgs","sweepCopies"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/mutate.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/port-bind-probe.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/registry.mjs","owner":"cli-and-testing","exports":["registryTests"],"tests":[],"feature":""},

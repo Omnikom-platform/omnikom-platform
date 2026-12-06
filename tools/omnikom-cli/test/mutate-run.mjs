@@ -92,6 +92,40 @@ export const runChild = (args, env, limitMs, start = spawn) => new Promise(res =
   c.on('close', (code, signal) => { clearTimeout(timer); res({ status: code, signal, seconds: Math.round((Date.now() - t0) / 1000), killed, out, err }); });
 });
 export const childLine = (r, limitMs) => (r.killed ? `KILLED at the limit of ${Math.round(limitMs / 1000)} s (status ${r.status}, signal ${r.signal}, ${r.seconds} s)` : `status ${r.status}, signal ${r.signal}, ${r.seconds} s`);
+// ---- --own-baseline (laptop proof only; CI never passes it: ciPinHits below). A row may carry a 6th slot: its killer modules, the run.mjs --modules names
+// whose checks go red for it. With --own-baseline the baseline runs the union of the selected rows' modules and each mutant runs only its own.
+export const ownModules = list => [...new Set(list.flatMap(m => (Array.isArray(m[5]) ? m[5] : [])))];
+const hasSlot = m => Array.isArray(m[5]) && m[5].length > 0 && m[5].every(x => typeof x === 'string' && x);
+// -> { exit, lines, modules }: exit 2 a row with no modules (nothing is run), 1 no row selected, null go.
+export function planOwn(list) {
+  const lacking = list.filter(m => !hasSlot(m));
+  if (lacking.length) return { exit: 2, lines: ['mutate: no own modules named: run without --own-baseline (' + lacking.length + ' row(s) with no 6th slot)', ...lacking.map(m => '  ' + m[0])], modules: [] };
+  if (!list.length) return { exit: 1, lines: ['mutate: FAIL: no mutant is selected for --own-baseline: a run that ran nothing is not a pass'], modules: [] };
+  return { exit: null, lines: [], modules: ownModules(list) };
+}
+export const countChecks = out => String(out || '').split('\n').filter(l => /^(ok  |FAIL) /.test(l)).length;
+// A catch under --own-baseline is a printed "FAIL " check line of the named modules and nothing else: a crash, a usage error (exit 2), a kill at the limit or a run that
+// printed no check is BROKEN (classify() above counts those as caught for the full runs, and keeps doing so). -> { state: 'caught' | 'survived' | 'broken', fails, why }
+export function classifyOwn(r) {
+  const fails = String(r.out || '').split('\n').filter(l => l.startsWith('FAIL '));
+  const first = String(r.err || '').split('\n').find(Boolean) || 'no text';
+  if (fails.length) return { state: 'caught', fails: fails.length, why: fails[0].slice(5, 100) };
+  if (r.killed || r.status === null) return { state: 'broken', fails: 0, why: 'killed at the limit, no FAIL line' };
+  if (r.status === 2) return { state: 'broken', fails: 0, why: 'exit 2 (usage error): ' + first };
+  if (r.status !== 0) return { state: 'broken', fails: 0, why: 'non-zero exit with no FAIL line: ' + first };
+  if (countChecks(r.out) === 0) return { state: 'broken', fails: 0, why: '0 checks ran' };
+  return { state: 'survived', fails: 0, why: '' };
+}
+// The argument lists of run.mjs: the baseline runs the union of the modules under --own-baseline and the whole suite otherwise; a mutant adds its own modules to its suite flag.
+export const baselineArgs = (runPath, own, modules) => (own ? [runPath, '--modules', modules.join(',')] : [runPath]);
+export const mutantArgs = (runPath, suite, own, mods) => (own ? [...suiteArgs(runPath, suite), '--modules', mods.join(',')] : suiteArgs(runPath, suite));
+export const ownBaselineOk = b => b.status === 0 && countChecks(b.out) > 0;
+export const ownSurvivedLine = (name, modules) => 'SURVIVED (own: ' + modules.join(',') + ') ' + name + ': may be caught only outside them; run without --own-baseline';
+export const ownLastLine = ({ total, caught, survived, broken, missing, modules }) => 'own baseline: ' + total + ' mutants, ' + caught + ' caught, ' + survived + ' survived, ' + broken + ' broken, ' + missing + ' target text missing (UNPROVEN outside ' + modules.join(',') + '; CI runs the full baseline)';
+export const ownExit = ({ survived, broken, missing }) => (survived || broken || missing ? 1 : 0);
+// The pin: these files never hold the two laptop-only flags. -> the relative paths of the files that do (a file that is not there holds nothing).
+export const CI_PIN_FILES = ['.github/workflows/ci.yml', '.github/workflows/full.yml', 'tools/omnikom-cli/test/ci-heavy.mjs', 'skills/programmatic-enterprise-web-performance/scripts/ci-tests.json'];
+export const ciPinHits = (root, files = CI_PIN_FILES) => files.filter(f => existsSync(join(root, f)) && /--own-baseline|--modules/.test(readFileSync(join(root, f), 'utf8')));
 
 // Remove every copy whose owner process is dead. A copy whose owner is alive is never touched; a folder with the prefix but no readable
 // owner.json (a copy of an older run, which had no marker) is not touched either: nothing says whose it is. -> [{ dir, pid, removed, why? }]
@@ -401,6 +435,58 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
     rmSync(src, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
   }
+  // ---- --own-baseline (talk MUTATE-OWN-BASELINE): a laptop-only narrow run; a row names its killer modules in a 6th slot
+  const rowA = ['a', 'f', 'x', 'y', 'unit', ['takeTests']], rowB = ['b', 'f', 'x', 'y', 'unit', ['runSinkTests', 'takeTests']], rowC = ['c', 'f', 'x', 'y', 'unit'];
+  check('own baseline: the modules of the selected rows are joined without a repeat, in first-seen order', same(ownModules([rowA, rowB]), ['takeTests', 'runSinkTests']), JSON.stringify(ownModules([rowA, rowB])));
+  const refused = planOwn([rowA, rowC]);
+  check('own baseline: a row with no 6th slot is refused before any run (exit 2, and the message names the row)', refused.exit === 2 && refused.lines.join('\n').includes('no own modules named: run without --own-baseline') && refused.lines.join('\n').includes('c'), JSON.stringify(refused));
+  check('own baseline: an empty 6th slot and a non-array 6th slot are refused too', planOwn([['d', 'f', 'x', 'y', 'unit', []]]).exit === 2 && planOwn([['d', 'f', 'x', 'y', 'unit', 'takeTests']]).exit === 2);
+  check('own baseline: no selected row is exit 1 (a run that ran nothing is not a pass)', planOwn([]).exit === 1);
+  check('own baseline: rows that all name modules are planned (exit null, the union is the baseline)', planOwn([rowA, rowB]).exit === null && same(planOwn([rowA, rowB]).modules, ['takeTests', 'runSinkTests']));
+  const okOut = 'ok   one\nok   two\n';
+  check('own classify: a printed FAIL line is a catch', classifyOwn({ status: 1, out: okOut + 'FAIL take: x\n', err: '' }).state === 'caught');
+  check('own classify: a FAIL line with exit 0 is still a catch', classifyOwn({ status: 0, out: 'FAIL take: x\n', err: '' }).state === 'caught');
+  check('own classify: a non-zero exit with no FAIL line is BROKEN, not a catch', classifyOwn({ status: 1, out: okOut, err: 'TypeError: x' }).state === 'broken');
+  check('own classify: exit 2 (a usage error) is BROKEN', classifyOwn({ status: 2, out: '', err: 'run: unknown module' }).state === 'broken');
+  check('own classify: a run killed at the limit (status null) is BROKEN', classifyOwn({ status: null, signal: 'SIGTERM', killed: true, out: okOut, err: '' }).state === 'broken' && classifyOwn({ status: null, out: okOut, err: '' }).state === 'broken');
+  check('own classify: exit 0, checks ran, no FAIL line is SURVIVED', classifyOwn({ status: 0, out: okOut, err: '' }).state === 'survived');
+  check('own classify: exit 0 with 0 checks is BROKEN (0 checks ran), never a survivor or a pass', classifyOwn({ status: 0, out: '\nOK: 0 of 0 checks passed\n', err: '' }).state === 'broken');
+  check('own classify: the full-run classify() is unchanged (a crash is still a catch there)', classify({ status: 1, out: okOut, err: '' }).caught === true);
+  check('own baseline: the baseline runs only the union of the modules, a mutant only its own (with its suite flag and --bail); without --own-baseline neither has --modules', same(baselineArgs('r.mjs', true, ['a', 'b']), ['r.mjs', '--modules', 'a,b']) && same(baselineArgs('r.mjs', false, ['a']), ['r.mjs']) && same(mutantArgs('r.mjs', 'unit', true, ['a']), ['r.mjs', '--unit', '--bail', '--modules', 'a']) && same(mutantArgs('r.mjs', 'db', false, ['a']), ['r.mjs', '--db', '--bail']), JSON.stringify([baselineArgs('r.mjs', true, ['a', 'b']), mutantArgs('r.mjs', 'unit', true, ['a'])]));
+  check('own baseline: a baseline with 0 checks is a failure', ownBaselineOk({ status: 0, out: '\nOK: 0 of 0 checks passed\n' }) === false && ownBaselineOk({ status: 0, out: okOut + '\nOK: 2 of 2 checks passed\n' }) === true && ownBaselineOk({ status: 1, out: okOut }) === false);
+  check('own baseline: the last line says UNPROVEN outside the modules and what CI runs', ownLastLine({ total: 3, caught: 2, survived: 1, broken: 0, missing: 0, modules: ['takeTests'] }) === 'own baseline: 3 mutants, 2 caught, 1 survived, 0 broken, 0 target text missing (UNPROVEN outside takeTests; CI runs the full baseline)', ownLastLine({ total: 3, caught: 2, survived: 1, broken: 0, missing: 0, modules: ['takeTests'] }));
+  check('own baseline: a survivor, a broken run or a missing target gives exit 1', ownExit({ survived: 1, broken: 0, missing: 0 }) === 1 && ownExit({ survived: 0, broken: 1, missing: 0 }) === 1 && ownExit({ survived: 0, broken: 0, missing: 1 }) === 1 && ownExit({ survived: 0, broken: 0, missing: 0 }) === 0);
+  check('own baseline: a survivor line carries its modules and the way out', ownSurvivedLine('nm', ['takeTests']).includes('SURVIVED (own: takeTests)') && ownSurvivedLine('nm', ['takeTests']).includes('may be caught only outside them; run without --own-baseline'));
+
+  // run.mjs --modules: one spawned run
+  const runJs = join(CLI_ROOT, 'test', 'run.mjs');
+  // A run started here with --modules must never reach this function again: if the flag were ignored it would run every module, this one too, and start the next run (so --bail, and a FAIL below).
+  const spawnRun = args => spawnSync(process.execPath, [runJs, ...args, '--bail'], { encoding: 'utf8', timeout: 120000, env: { ...process.env, OMNIKOM_CLI_DIR: CLI_ROOT, OMNIKOM_MODULES_SPAWN: '1' } });
+  if (process.env.OMNIKOM_MODULES_SPAWN) { check('run --modules: a run started by a --modules check reached mutateRunTests (the flag was ignored)', false); return; }
+  const badMod = spawnRun(['--modules', 'noSuchModule', '--unit']);
+  check('run --modules: an unknown module name is a usage error (exit 2) that lists the known names', badMod.status === 2 && (badMod.stdout + badMod.stderr).includes('known:') && !/^ok /m.test(badMod.stdout), 'status ' + badMod.status + ' ' + (badMod.stdout + badMod.stderr).slice(0, 200));
+  const known = ((badMod.stdout + badMod.stderr).match(/known: (.*)/) || [, ''])[1].trim().split(/,\s*/);
+  const srcRun = readFileSync(runJs, 'utf8');
+  const called = [...srcRun.matchAll(/^\s*(\w+): \(\) => \1\(/gm)].map(m => m[1]);
+  check('run --modules: the known names are the module calls of the units part, in order, plus database', same(known, [...called, 'database']) && called.length >= 23, JSON.stringify({ known, called }));
+  const one = spawnRun(['--modules', 'takeTests', '--unit']);
+  const oneLines = one.stdout.split('\n').filter(l => /^(ok  |FAIL) /.test(l));
+  const sink = oneLines.filter(l => /seo take/i.test(l));
+  check('run --modules takeTests --unit: only the take checks run (exit 0, every check line is a take one, the count is the line count)', one.status === 0 && oneLines.length > 0 && sink.length === oneLines.length && new RegExp('OK: ' + oneLines.length + ' of ' + oneLines.length + ' checks').test(one.stdout), 'status ' + one.status + ' lines ' + oneLines.length + ' sink ' + sink.length + ' ' + one.stdout.slice(0, 200));
+
+  // the pin: no CI file passes the laptop-only flags
+  const pinRoot = mkdtempSync(join(tmpdir(), 'own-pin-'));
+  try {
+    for (const f of CI_PIN_FILES) { mkdirSync(join(pinRoot, f, '..'), { recursive: true }); if (existsSync(join(REPO_ROOT, f))) writeFileSync(join(pinRoot, f), readFileSync(join(REPO_ROOT, f), 'utf8')); }
+    check('own pin: the four CI files are named and at least three of them exist in the repo', CI_PIN_FILES.length === 4 && CI_PIN_FILES.filter(f => existsSync(join(REPO_ROOT, f))).length >= 3, JSON.stringify(CI_PIN_FILES));
+    check('own pin: none of the CI files holds --own-baseline or --modules', same(ciPinHits(REPO_ROOT), []), JSON.stringify(ciPinHits(REPO_ROOT)));
+    check('own pin: a scratch copy with the files unchanged has no hit', same(ciPinHits(pinRoot), []), JSON.stringify(ciPinHits(pinRoot)));
+    const heavyCopy = join(pinRoot, 'tools/omnikom-cli/test/ci-heavy.mjs');
+    writeFileSync(heavyCopy, readFileSync(heavyCopy, 'utf8') + "\n// node mutate.mjs --own-baseline\n");
+    check('own pin: --own-baseline added to a scratch copy of ci-heavy.mjs is a hit', same(ciPinHits(pinRoot), ['tools/omnikom-cli/test/ci-heavy.mjs']), JSON.stringify(ciPinHits(pinRoot)));
+    writeFileSync(heavyCopy, readFileSync(join(REPO_ROOT, 'tools/omnikom-cli/test/ci-heavy.mjs'), 'utf8') + "\n// run.mjs --modules x\n");
+    check('own pin: --modules added to a scratch copy is a hit', ciPinHits(pinRoot).length === 1);
+  } finally { rmSync(pinRoot, { recursive: true, force: true }); }
 }
 
 // ---- the shard entries of full.yml's mutants matrix (cli-mutants-1..N), read as text. Problems found, [] when the shape is right. The jobs are written out, not a

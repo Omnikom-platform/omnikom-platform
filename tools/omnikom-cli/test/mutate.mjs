@@ -17,11 +17,12 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startCluster, pidAlive } from './harness.mjs';
 import { importRepo } from '../lib/repo.mjs';
-import { makeCopy, suiteArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, runChild, childLine } from './mutate-run.mjs';
+import { makeCopy, suiteArgs, baselineArgs, mutantArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, planOwn, classifyOwn, ownBaselineOk, ownSurvivedLine, ownLastLine, runChild, childLine, ownExit } from './mutate-run.mjs';
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = process.env.OMNIKOM_REPO_ROOT ? resolve(process.env.OMNIKOM_REPO_ROOT) : resolve(CLI, '..', '..');
 const only = onlyFilters(process.argv);
+const own = process.argv.includes('--own-baseline');   // laptop proof only: a baseline and a run per mutant of the rows' own modules (6th slot); CI never passes it (mutate-run.mjs ciPinHits)
 let shard = null;
 try { shard = parseShard(process.argv); } catch (e) { console.log(`mutate: ${e.message}`); process.exit(2); }
 const R = String.raw;
@@ -1202,7 +1203,14 @@ const MUTANTS = [
   ["[takejoint] seo take: the last stderr line, not the ERROR line, is the reason", "commands/take.mjs", "return err.find(isErr) || out.find(isErr) || err.pop() || out.pop() || '';", "return err.pop() || '';", "unit"],
   ["[takejoint] seo take: a profile folder of another key is taken over", "commands/take.mjs", "if (key.startsWith('profile:') && existsSync(dirname(pewp)) && !own)", "if (false && existsSync(dirname(pewp)) && !own)", "unit"],
   ["[takejoint] seo take: a full take over a kept run is not blocked", "commands/take.mjs", "if (kind === 'full' && kept > 0)", "if (false && kept > 0)", "unit"],
-  ["[takejoint] seo take: a run log of another client is not blocked", "commands/take.mjs", "if (log && log.client !== run.slug)", "if (false && log && log.client !== run.slug)", "unit"]
+  ["[takejoint] seo take: a run log of another client is not blocked", "commands/take.mjs", "if (log && log.client !== run.slug)", "if (false && log && log.client !== run.slug)", "unit"],
+  ["run --modules: the flag is ignored and every module runs [own-baseline]", "test/run.mjs", "if (!wanted || wanted.includes(name)) await run();", "await run();", 'unit', ['mutateRunTests']],
+  ["own baseline: the baseline runs the full set, not the union of the modules [own-baseline]", "test/mutate-run.mjs", "(own ? [runPath, '--modules', modules.join(',')] : [runPath])", "[runPath]", 'unit', ['mutateRunTests']],
+  ["own classify: a non-zero exit with no FAIL line is read as caught [own-baseline]", "test/mutate-run.mjs", "if (r.status !== 0) return { state: 'broken'", "if (r.status !== 0) return { state: 'caught'", 'unit', ['mutateRunTests']],
+  ["own baseline: a row with no 6th slot is accepted [own-baseline]", "test/mutate-run.mjs", "const lacking = list.filter(m => !hasSlot(m));", "const lacking = list.filter(m => false);", 'unit', ['mutateRunTests']],
+  ["own classify: a run with 0 checks is not broken, and a baseline with 0 checks passes [own-baseline]", "test/mutate-run.mjs", [["if (countChecks(r.out) === 0) return { state: 'broken'","if (false) return { state: 'broken'"],["b.status === 0 && countChecks(b.out) > 0","b.status === 0"]], undefined, 'unit', ['mutateRunTests']],
+  ["run --modules: an unknown module name is accepted [own-baseline]", "test/run.mjs", "if (!wanted.length || unknown.length) {", "if (!wanted.length) {", 'unit', ['mutateRunTests']],
+  ["own pin: the list of CI files is empty [own-baseline]", "test/mutate-run.mjs", "ciPinHits = (root, files = CI_PIN_FILES) =>", "ciPinHits = (root, files = []) =>", 'unit', ['mutateRunTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
@@ -1222,6 +1230,9 @@ if (process.argv.includes('--list')) {
   process.exit(0);
 }
 
+const plan = own ? planOwn(list) : null;
+if (plan?.exit) { console.log(plan.lines.join('\n')); process.exit(plan.exit); }
+
 const sh = (args, env) => runChild(args, env, LIMIT_MS);   // status, signal, seconds, killed (test/mutate-run.mjs)
 
 // copies a killed run (a stopped CI job, a closed terminal) left behind: 303 of them sat in %TEMP% on 2026-11-02. Only a dead owner's are removed.
@@ -1232,9 +1243,9 @@ const env = { OMNIKOM_TEST_CLUSTER_PORT: String(cluster.port), OMNIKOM_TEST_CLUS
 const copies = [];
 // guardedTemp removes the folder on every exit path of this process and writes the owner.json (the pid) the sweep above reads
 const copyCli = () => { const g = makeCopy(guard, CLI); copies.push(g); return g.dir; };
-let missing = 0, survived = 0, done = 0;
+let missing = 0, survived = 0, broken = 0, caughtOwn = 0, done = 0;
 
-async function runMutant([name, file, find, repl, suite]) {
+async function runMutant([name, file, find, repl, suite, mods]) {
   const dir = copyCli();
   const target = join(dir, file);
   const src = readFileSync(target, 'utf8');
@@ -1244,7 +1255,14 @@ async function runMutant([name, file, find, repl, suite]) {
   const mutated = pairs.reduce((s, [a, b]) => s.split(a).join(b), src);
   if (mutated === src) { missing++; console.log(`MISSING  ${name.padEnd(62)} (the replacement changed nothing)`); return; }
   writeFileSync(target, mutated);
-  const r = await sh(suiteArgs(join(dir, 'test', 'run.mjs'), suite), { ...env, OMNIKOM_CLI_DIR: dir });   // stops at the first FAIL; a survivor has none and runs everything
+  const r = await sh(mutantArgs(join(dir, 'test', 'run.mjs'), suite, own, mods), { ...env, OMNIKOM_CLI_DIR: dir });   // stops at the first FAIL; a survivor has none and runs everything
+  if (own) {
+    const o = classifyOwn(r);
+    if (o.state === 'caught') caughtOwn++; else if (o.state === 'broken') broken++; else survived++;
+    console.log(o.state === 'caught' ? `caught   ${name.padEnd(62)} (${suite}: ${o.fails} red in ${mods.join(',')}: ${o.why})` : o.state === 'broken' ? `BROKEN (own: ${mods.join(',')}) ${name}: ${o.why}` : ownSurvivedLine(name, mods));
+    done++;
+    return;
+  }
   const { caught, fails, why } = classify(r);
   if (!caught) survived++;
   console.log(`${caught ? 'caught  ' : 'SURVIVED'} ${name.padEnd(62)} ${caught ? `(${suite}: ${fails} red: ${why})` : `(${suite})`}`);
@@ -1258,15 +1276,18 @@ try {
   // and a broken tree copy is red in shard 1. OMNIKOM_MUTANT_BASELINE=each brings the old behaviour back.
   const skipBaseline = shard && shard.i > 1 && process.env.OMNIKOM_MUTANT_BASELINE !== 'each';
   const base = skipBaseline ? null : copyCli();
-  const b = skipBaseline ? { status: 0, out: 'skipped in this shard (run in shard 1 and by the cli job)' } : await sh([join(base, 'test', 'run.mjs')], { ...env, OMNIKOM_CLI_DIR: base });
-  if (b.status !== 0) { console.log(`BASELINE FAILS: the unbroken copy does not pass (${childLine(b, LIMIT_MS)})\n${b.out.split('\n').filter(l => l.startsWith('FAIL')).join('\n')}${b.err}`); process.exitCode = 1; }
+  const b = skipBaseline ? { status: 0, out: 'skipped in this shard (run in shard 1 and by the cli job)' } : await sh(baselineArgs(join(base, 'test', 'run.mjs'), own, own ? plan.modules : []), { ...env, OMNIKOM_CLI_DIR: base });
+  if (b.status !== 0 || (own && !ownBaselineOk(b))) { console.log(`BASELINE FAILS: the unbroken copy does not pass (${childLine(b, LIMIT_MS)})\n${b.out.split('\n').filter(l => l.startsWith('FAIL')).join('\n')}${b.err}`); process.exitCode = 1; }
   else {
-    console.log(`baseline: ${b.out.trim().split('\n').pop()}`);
+    console.log(`baseline${own ? ` (own: ${plan.modules.join(',')})` : ''}: ${b.out.trim().split('\n').pop()}`);
     const queue = [...list];
     const workers = Array.from({ length: 3 }, async () => { while (queue.length) await runMutant(queue.shift()); });
     await Promise.all(workers);
+    if (own) { console.log(`\n${ownLastLine({ total: list.length, caught: caughtOwn, survived, broken, missing, modules: plan.modules })}`); process.exitCode = ownExit({ survived, broken, missing }); }
+    else {
     console.log(`\n${label}${list.length} mutants, ${list.length - survived - missing} caught, ${survived} survived, ${missing} target text missing`);
     process.exitCode = survived || missing ? 1 : 0;
+    }
   }
 } finally {
   cluster.stop();
