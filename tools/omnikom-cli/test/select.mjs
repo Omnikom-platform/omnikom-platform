@@ -2,6 +2,7 @@
 // Each check name starts with its talk number (turn 4): T1 select ... T8 the real tree.
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -89,9 +90,17 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T1 select: in --no-mutants mode a broken real migration or upgrade still counts as failed', /if \(!\(real\.setup && real\.ok\)\) \{ failed\+\+/.test(rl) && /if \(!\(u\.setup && u\.ok\)\) \{ failed\+\+/.test(rl) && /process\.exit\(failed \? 1 : 0\)/.test(rl), 'failure counters changed');
     // CI-DIET-2 item 8: a failing step keeps every FAIL line, not only the last 40
     const noisy = 'FAIL x: first wall broke\n' + Array.from({ length: 50 }, (_, i) => 'PASS t' + i).join('\n') + '\nnot ok 7 - second\n' + Array.from({ length: 50 }, (_, i) => 'PASS u' + i).join('\n') + '\n';
-    const ranRed = sel.runSteps({ steps: [{ name: 'noisy', cmd: ['node', 'x.mjs'], postgres: false, npm: null }] }, { repo: tmpdir(), env: {}, spawn: () => ({ status: 1, stdout: noisy, stderr: '' }), now: () => 0 });
+    const fakeChild = (chunks, code, seen = []) => (exe, args, o) => { seen.push({ args, env: o.env }); const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); setImmediate(async () => { for (const ch of chunks) { c.stdout.emit('data', ch); await new Promise(r => setImmediate(r)); } c.emit('close', code); }); return c; };
+    const ranRed = await sel.runSteps({ steps: [{ name: 'noisy', cmd: ['node', 'x.mjs'], postgres: false, npm: null }] }, { repo: tmpdir(), env: {}, spawn: fakeChild([noisy], 1), now: () => 0, out: () => {} });
     const tl = ranRed[0].tail;
     check('T1 select: a failing step shows its FAIL and not ok lines (in order) plus the last 40, no duplicates', tl.includes('FAIL x: first wall broke') && tl.includes('not ok 7 - second') && tl.indexOf('FAIL x: first wall broke') < tl.indexOf('not ok 7 - second') && tl.includes('PASS u49') && new Set(tl).size === tl.length, JSON.stringify(tl.slice(0, 3)) + ' n=' + tl.length);
+    // CI-DIET-3: the job log shows a step's output as it comes, with a start line and an end line; the returned rows keep their shape
+    const logged = [];
+    const ranGreen = await sel.runSteps({ steps: [{ name: 's1', cmd: ['node', 'x.mjs'], postgres: false, npm: null }] }, { repo: tmpdir(), env: {}, spawn: fakeChild(['one\n', 'two\n'], 0), now: () => 0, out: s => logged.push(s) });
+    check('T1 select: runSteps prints a start line, the child output chunk by chunk, then an end line (name, PASS, seconds) and returns the same row', JSON.stringify(logged) === JSON.stringify(['step start: s1\n', 'one\n', 'two\n', 'step end: s1 PASS 0.0 s\n']) && JSON.stringify(ranGreen) === JSON.stringify([{ name: 's1', status: 'PASS', seconds: 0, tail: [] }]), JSON.stringify(logged));
+    const seenP = [], loggedP = [];
+    const ranParts = await sel.runSteps({ steps: [{ name: 'p', cmd: ['node', 'm.mjs', '--changed', 'a'], parts: 4, postgres: false, npm: null }] }, { repo: tmpdir(), env: { OMNIKOM_TEST_CLUSTER_PORT: '5999', KEEP: 'y' }, spawn: fakeChild(['FAIL x\n'], 1, seenP), now: () => 0, out: s => loggedP.push(s) });
+    check('T1 select: a step with parts runs one child per part at once ( --part k/N ), each with its own database cluster (no shared port) and its lines named by part; one red part makes the step FAIL', seenP.length === 4 && [1, 2, 3, 4].every(k => seenP.some(s => s.args.join(' ').endsWith('--changed a --part ' + k + '/4'))) && seenP.every(s => !('OMNIKOM_TEST_CLUSTER_PORT' in s.env) && s.env.KEEP === 'y') && loggedP.includes('[2/4] FAIL x\n') && ranParts[0].status === 'FAIL' && ranParts[0].tail.includes('FAIL x'), JSON.stringify({ n: seenP.length, loggedP }));
     check('T1 select: a new code file with no test and no no-test.tsv row -> UNMAPPED <file>', fresh.unmapped.join() === 'tools/new-thing.mjs' && sel.unmappedLine('tools/new-thing.mjs') === 'UNMAPPED tools/new-thing.mjs: no test reaches it; add it to the graph or to no-test.tsv', JSON.stringify(fresh));
     check('T1 select: a listed file passes; a file only full.yml reaches passes and runs nothing fast', listed.unmapped.length === 0 && listed.listed.join() === 'tools/listed.mjs' && full.unmapped.length === 0 && full.fullOnly.join() === 'tools/crm-map/lib.mjs', JSON.stringify({ listed, full }));
   }
