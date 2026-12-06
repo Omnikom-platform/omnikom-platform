@@ -210,6 +210,21 @@ async function scenarios(dir) {
       if (at("--system-prompt") < 0 || !String(argv[at("--system-prompt") + 1] ?? "").trim()) bad.push("no --system-prompt");
       let schema = null; try { schema = JSON.parse(argv[at("--json-schema") + 1]); } catch { /* none */ }
       if (at("--json-schema") < 0 || !schema || schema.type !== "object" || !schema.properties?.rows) bad.push("no --json-schema with a rows list: " + String(argv[at("--json-schema") + 1]).slice(0, 80));
+      {
+        const bad2 = [], prev = process.env.PEWP_MODELS_FILE, mf = path.join(tmp, "s4-models.json");
+        try {
+          fs.writeFileSync(mf, JSON.stringify({ "phrases": "m-row-test", "phrases.effort": "e-row-test" })); process.env.PEWP_MODELS_FILE = mf;
+          const g = fixture("s4row"), gr = await runR(g, "ok", answer(ROWS));
+          const ga = gr.state === "RUN" ? JSON.parse(fs.readFileSync(path.join(g.rec, "argv.json"), "utf8")) : [];
+          if (ga[ga.indexOf("--model") + 1] !== "m-row-test" || ga[ga.indexOf("--effort") + 1] !== "e-row-test") bad2.push("argv not from the row: " + gr.state + " " + JSON.stringify(ga).slice(0, 160));
+          for (const [label, row] of [["no-model", { "phrases.effort": "e-row-test" }], ["no-effort", { "phrases": "m-row-test" }]]) {
+            fs.writeFileSync(mf, JSON.stringify(row));
+            const h = fixture("s4" + label), hr = await runR(h, "ok", answer(ROWS));
+            if (hr.state !== "BLOCKED" || !/^BLOCKED: schemas\/models\.json has no model and effort for phrases \| unblocks:/.test(hr.line || "") || calls(h) !== 0) bad2.push(label + ": " + JSON.stringify(hr).slice(0, 140) + " calls " + calls(h));
+          }
+        } catch (e) { bad2.push("threw " + e.message); } finally { if (prev === undefined) delete process.env.PEWP_MODELS_FILE; else process.env.PEWP_MODELS_FILE = prev; }
+        check("S4: the rivals ask carries the model and the effort of its models.json row; a missing model or effort row is BLOCKED and no session starts", !bad2.length, bad2.join(" | "));
+      }
       check("f: the argv holds --setting-sources with an empty value, --system-prompt and --json-schema (a rows list)", !bad.length, bad.join(" | "));
       const s = await go("f-struct", "sorry, no list in this text", { STUB_STRUCT: st({ rows: ROWS }) });
       check("f: a structured answer is used when the result text is junk", s.r.state === "RUN" && has(s), s.r.state + " " + String(s.r.line).slice(0, 100));
@@ -229,6 +244,7 @@ async function scenarios(dir) {
 
 const RC = "rivals-check.mjs", RV = "rivals.mjs";
 const MUTANTS = [
+  { name: "rivals ignores the effort of its row", patches: [{ file: RV, from: "model, effort, systemPrompt", to: 'model, effort: "medium", systemPrompt' }], expect: [/^S4: the rivals ask/] },
   { name: "the check is skipped, every row is shown", patches: [{ file: RC, from: "checked = await checkOne(", to: "checked = { state: \"shown\", reason: \"\" }; void (" }], expect: [/^b:/] },
   { name: "a 404 page is shown", patches: [{ file: RC, from: "if (code === 404 || code === 410) return", to: "if (code === 404 || code === 410) return { state: \"shown\", reason: \"\" }; return" }], expect: [/^b:/] },
   { name: "a 429 host is asked again", patches: [{ file: RC, from: "if (limited.has(host)) {", to: "if (false) {" }], expect: [/^b:/] },

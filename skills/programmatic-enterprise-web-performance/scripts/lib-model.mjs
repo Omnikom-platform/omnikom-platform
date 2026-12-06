@@ -13,6 +13,12 @@ const LOGIN_RE = /not logged in|please run \/login|log in|login|sign in|authenti
 const RATE_RE = /rate.?limit|usage limit|too many requests|429|overloaded/i;
 const KILL_GRACE_MS = 5000;
 
+// the one reader of a step's row in schemas/models.json: the model under the step's key, its effort under "<key>.effort" (both plain strings, so every reader of the file still sees strings). null when either is missing: the caller blocks, no built-in default.
+export function modelRow(models, key) {
+  const m = models && typeof models === "object" ? models : {}, model = m[key], effort = m[key + ".effort"];
+  return typeof model === "string" && model && typeof effort === "string" && effort ? { model, effort } : null;
+}
+
 const firstLine = (s) => String(s ?? "").split(/\r?\n/).map((x) => x.trim()).find(Boolean)?.slice(0, 200) ?? "";
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 

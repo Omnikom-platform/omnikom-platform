@@ -83,6 +83,23 @@ async function scenarios(dir) {
       const at = (f) => a[a.indexOf(f) + 1];
       check("JR: the judge's claude start holds --restricted and dontAsk, and never bypassPermissions", a.includes("--restricted") && at("--permission-mode") === "dontAsk" && !a.includes("bypassPermissions"), JSON.stringify(a)); }
 
+    // ---- S4: model and effort come from the step's row in models.json; a missing row blocks
+    {
+      const prev = process.env.PEWP_MODELS_FILE, mf = path.join(tmp, "s4-models.json"), bad = [];
+      try {
+        fs.writeFileSync(mf, JSON.stringify({ "analysis-judge": "m-row-test", "analysis-judge.effort": "e-row-test" })); process.env.PEWP_MODELS_FILE = mf;
+        const a = await go(mk(), [text(GOOD)]), o = a.calls[0]?.opts || {};
+        if (o.model !== "m-row-test" || o.effort !== "e-row-test") bad.push("row not used: " + o.model + "/" + o.effort);
+        fs.writeFileSync(mf, JSON.stringify({ "analysis-judge.effort": "e-row-test" }));
+        const b = await go(mk(), [text(GOOD)]);
+        if (b.code !== 3 || b.calls.length !== 0 || !/^BLOCKED: schemas\/models\.json has no model and effort for analysis-judge \| unblocks:/.test(b.last() || "")) bad.push("no model row: exit " + b.code + " calls " + b.calls.length + " " + String(b.last()).slice(0, 120));
+        fs.writeFileSync(mf, JSON.stringify({ "analysis-judge": "m-row-test" }));
+        const c = await go(mk(), [text(GOOD)]);
+        if (c.code !== 3 || c.calls.length !== 0) bad.push("no effort row: exit " + c.code + " calls " + c.calls.length);
+      } catch (e) { bad.push("threw " + e.message); } finally { if (prev === undefined) delete process.env.PEWP_MODELS_FILE; else process.env.PEWP_MODELS_FILE = prev; }
+      check("S4: the judge's ask carries the model and the effort of its models.json row; a missing model or effort row is BLOCKED exit 3 and no ask is made", !bad.length, bad.join(" | "));
+    }
+
     // ---- 1: a good answer at once
     {
       const m = mk(), r = await go(m, [text(GOOD)], ["--model", "opus", "--effort", "low"]);
@@ -422,6 +439,7 @@ async function scenarios(dir) {
 
 const JM = "judge.mjs";
 const MUTANTS = [
+  { name: "judge falls back to a built-in model", patches: [{ file: JM, from: 'opt("--model", row?.model)', to: 'opt("--model", row?.model ?? "claude-sonnet-5-5")' }], expect: [/^S4: the judge's ask/] },
   { name: "the second ask is removed", patches: [{ file: JM, from: "const MAX_ASKS = 2;", to: "const MAX_ASKS = 1;" }], expect: [/^3:/, /^4:/, /^5:/] },
   { name: "a third ask is allowed", patches: [{ file: JM, from: "const MAX_ASKS = 2;", to: "const MAX_ASKS = 3;" }], expect: [/^4:/] },
   { name: "the second ask does not carry the first answer", patches: [{ file: JM, from: "lastAnswer.slice(0, MAX_ANSWER_CHARS)", to: '""' }], expect: [/^3:/] },

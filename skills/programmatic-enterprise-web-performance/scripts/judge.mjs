@@ -24,7 +24,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
-import { ask as askModel } from "./lib-model.mjs";
+import { ask as askModel, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { locate } from "./state.mjs";
 import { TOPICS, MIN_SECTIONS, MAX_SECTIONS, MIN_PAGES, PLAIN_TOPIC, checkShape, fullPages, isFloorLine, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
@@ -78,11 +78,12 @@ export async function judge(io, argv) {
   const usage = (why) => { out((why ? why + "\n" : "") + USAGE); return 2; };
   if (!key || key.startsWith("--")) return usage("no run was named");
   const cwd = path.resolve(opt("--cwd", process.cwd()));
-  const model = opt("--model", readModels(skillDir)?.["analysis-judge"] ?? "claude-sonnet-5-5"), effort = opt("--effort", "high"), minutes = Number(opt("--timeout-min", 15));
-  if (!model || String(model).startsWith("--") || !effort || String(effort).startsWith("--") || !(minutes > 0)) return usage("an option has no usable value");
+  const row = modelRow(readModels(skillDir), "analysis-judge"), model = opt("--model", row?.model), effort = opt("--effort", row?.effort), minutes = Number(opt("--timeout-min", 15));
+  if ((model !== undefined && (!model || String(model).startsWith("--"))) || (effort !== undefined && (!effort || String(effort).startsWith("--"))) || !(minutes > 0)) return usage("an option has no usable value");
   let loc; try { loc = locate(key, { cwd }); } catch (e) { return usage(e.message); }
   const pewp = loc.pewp, profileFile = path.join(pewp, "profile.json");
   const blocked = (what, unblocks) => { out("BLOCKED: " + what + " | unblocks: " + unblocks); return 3; };
+  if (!model || !effort) return blocked("schemas/models.json has no model and effort for analysis-judge", "add the keys analysis-judge and analysis-judge.effort to schemas/models.json");
   const fixProblem = fixesProblem(io.fixes());   // every fix names the kinds of source its reason may rest on, or nothing else is done
   if (fixProblem) return blocked("client-copy/fixes.json: " + fixProblem, "give that fix an evidence list of known topics in client-copy/fixes.json");
   let profile = null; try { profile = JSON.parse(fs.readFileSync(profileFile, "utf8").replace(/^﻿/, "")); } catch { /* none */ }
