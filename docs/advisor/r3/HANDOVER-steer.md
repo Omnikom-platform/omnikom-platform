@@ -1,12 +1,12 @@
 # Hand-over: job 3, the intents the engine steers by move into the pack (pack.steer)
 
-Head's order 2026-11-26 21:48 and 21:53: job 3 first, then the matcher race, then job 4 (VTV in the engine), then XState.
+Head's order 2026-11-26 21:48 and 21:53: job 3 first, then the matcher race, then job 4 (HP in the engine), then XState.
 Builder: ADVISOR-ENGINE (this worktree, branch advisor/engine). Files: factory/advisor/engine/{engine,matcher,index}.mjs,
 pack/convert-omnikom.mjs, pack/validate.mjs, packs/omnikom-io/pack.json (regenerated), test/{no-client-text,test-validate,golden-turns}.mjs.
 
 ## Why
 engine.mjs named 70 omnikom intent ids and families ("price.calc", "svc.", "chat.yes"...) and matcher.mjs one ("chat.").
-A second pack (VTV) has none of them. The engine must name no intent: a pack names them, by role.
+A second pack (HP) has none of them. The engine must name no intent: a pack names them, by role.
 
 ## The red test (seen red 21:47)
 test/no-client-text.mjs, extended: besides the banned words, any quoted string in engine/ that is an intent id of a pack
@@ -44,5 +44,5 @@ PACK VALID omnikom-io (same sha over 2 runs) · validator, rewrites tests and th
 
 ## Not in this job (said plainly)
 The follow-up rules keep omnikom's conversation shape in code (a count after a price, sibling services, steps): only the
-names moved. The XState job turns them into pack routes. VTV still does not run: engine/slots.mjs reads omnikom's slots
+names moved. The XState job turns them into pack routes. HP still does not run: engine/slots.mjs reads omnikom's slots
 and the engine reads the runtime shape only the omnikom converter writes. That is job 4.

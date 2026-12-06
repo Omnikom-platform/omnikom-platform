@@ -1,7 +1,7 @@
 # 05 Build plan
 
 Order agreed with the owner (2026-10-28): (1) thin end-to-end pipeline, (2) ELEV8's 42 pages on the approved V4 design with the
-launch gates, (3) dashboard v1, (4) move VTV and Rainmaker with visual-equivalence checks, (5) ELEV8 client review email.
+launch gates, (3) dashboard v1, (4) move HP and Cedar Ridge with visual-equivalence checks, (5) ELEV8 client review email.
 Later tracks: leads to OmniSuite, metrics, Presence Report engine (step A), AI operators, self-serve.
 
 ## Rules for every work order
@@ -17,7 +17,7 @@ Later tracks: leads to OmniSuite, metrics, Presence Report engine (step A), AI o
 ```
 contracts/            done: contract, validator, store model, placement, screens, tests (keep as is)
 supabase/             migrations/, tests/ (done: core schema + tenancy tests), functions/<name>/index.ts
-factory/              build.mjs, render/, launch/, gates/ (lift from E:\Rainmaker\site-src + tests)
+factory/              build.mjs, render/, launch/, gates/ (lift from E:\Cedar Ridge\site-src + tests)
 sites/<slug>/         entities.json, design/ (tokens.css, sections/*.mjs, item/*.mjs, shell.mjs), worker/ (form endpoint)
 apps/dashboard/       React + Vite SPA
 .github/workflows/    ci.yml, publish.yml, deploy-dashboard.yml
@@ -49,7 +49,7 @@ binaries on PATH, no Docker.
 ## M2 ELEV8 site on the approved design
 | WO | Work | Acceptance |
 |---|---|---|
-| W2.1 | Design package from `E:\Alex Sevilla\draft-site\design\variants\v4.html` + lab sections: tokens.css, one partial per home section | visual-equivalence diff of the rendered home vs v4.html at 1536x730, 390x844, 360x740 under the threshold; owner looks at captures before anyone else sees them |
+| W2.1 | Design package from `E:\Alder Quill\draft-site\design\variants\v4.html` + lab sections: tokens.css, one partial per home section | visual-equivalence diff of the rendered home vs v4.html at 1536x730, 390x844, 360x740 under the threshold; owner looks at captures before anyone else sees them |
 | W2.2 | (sitemap and page list include only contract pages that have a published page row; dry run 5.7) Partials for agent-in-area, buyer-guide, sell-in-area, areas-hub, service-page, home-value, contact, faq, reviews, team, privacy, terms, blog-index; item pages listing, team, article | every page of the 42 renders; render gate 0 errors at 3 sizes |
 | W2.3 | Launch layer + all gates (`03-FRONTEND.md` A5) | SEO gate 13/13 on the preview build (noindex exception), a11y 0, media, forms; breaking one (remove an alt) turns the build red |
 | W2.4 | Form endpoint in the site Worker + `capture-lead` | a test lead on the **preview** lands in staging `leads` with consent text; no lead with empty consent is stored |
@@ -68,12 +68,12 @@ binaries on PATH, no Docker.
 | W3.7 | Staff admin: workspaces, sign-off queue, audit | client edit of a locked field refused in the UI and by the API; staff change with sign-off appears in audit |
 | W3.8 | Overview + visibility (manual numbers first, pulls in M6) | values shown carry source + date |
 
-## M4 Move VTV and Rainmaker
+## M4 Move HP and Cedar Ridge
 | WO | Work | Acceptance |
 |---|---|---|
 | W4.1 | Visual-equivalence tool + threshold calibration | an untouched rebuild of a page scores 0 differences; a 4px shift is flagged |
-| W4.2 | Rainmaker on the factory: design package from `E:\Rainmaker\site-src`, rows from its pages, locked notices with sign-offs | every page equivalent; product disclosures render from locked notices; SEO gate 13/13 |
-| W4.3 | VTV on content files (front end only, its CLAUDE.md rule 1): render from `data.json`-shaped rows exported to files, no DB connection | 81 URLs identical in sitemap; pages equivalent; DB connection waits for its blueprint sign-off |
+| W4.2 | Cedar Ridge on the factory: design package from `E:\Cedar Ridge\site-src`, rows from its pages, locked notices with sign-offs | every page equivalent; product disclosures render from locked notices; SEO gate 13/13 |
+| W4.3 | HP on content files (front end only, its CLAUDE.md rule 1): render from `data.json`-shaped rows exported to files, no DB connection | 81 URLs identical in sitemap; pages equivalent; DB connection waits for its blueprint sign-off |
 
 ## M5 ELEV8 client review email
 | WO | Work | Acceptance |
@@ -131,8 +131,8 @@ See "Risks" above; owner reviews it at each milestone end; each risk has an owne
 ## Later tracks (each its own milestone)
 - **M6 Leads + metrics:** CRM webhook (signed), retries, alerts; Search Console + PSI pulls (one Omnikom Google account). OmniSuite
   adapter BLOCKED until OmniSuite's API exists (DECISIONS 8, 12).
-- **M7 Presence Report engine (step A):** runner over the skill modules; reproduce Francine's report, calibrate on Eli and
-  Rainmaker; measure time and usage per report (REQUIREMENTS 1).
+- **M7 Presence Report engine (step A):** runner over the skill modules; reproduce Harbor's report, calibrate on Pine and
+  Cedar Ridge; measure time and usage per report (REQUIREMENTS 1).
 - **M8 AI operators (step D):** proposals with evidence -> draft rows -> normal publish; spend cap per workspace.
 - **M9 Self-serve (step E):** signup -> intake -> report -> checkout -> build queue; scripted Cloudflare zone/DNS onboarding.
 - **Contract:** `plan-site` writes `entities.json` (contracts README open 1); widget section kind for calculators; locked values
@@ -140,15 +140,15 @@ See "Risks" above; owner reviews it at each milestone end; each risk has an owne
 
 ## Definition of done (whole platform v1 = M0-M5)
 ELEV8 preview built from database rows on the approved design, 42 pages, all gates green; a client owner and an agent can log in,
-edit, upload, publish and see leads in the dashboard; tenancy tests green on staging and in CI with mutants caught; VTV and
-Rainmaker render through the factory with no visible change; the ELEV8 review email drafted. Every claim above backed by a pasted
+edit, upload, publish and see leads in the dashboard; tenancy tests green on staging and in CI with mutants caught; HP and
+Cedar Ridge render through the factory with no visible change; the ELEV8 review email drafted. Every claim above backed by a pasted
 command output or a looked-at render.
 
 ## Risks
 | Risk | Effect | Mitigation |
 |---|---|---|
 | A job deploys to the wrong site | one client's build on another's domain | per-site deploy token (Editor on one Worker, Cloudflare Workers authorization docs); target from the job's registry row; W1.6 test |
-| Pages projects cannot be created on the account | TENANCY/DECISIONS wording says Pages | Workers with static assets (proven on Rainmaker); owner confirms (D2) |
+| Pages projects cannot be created on the account | TENANCY/DECISIONS wording says Pages | Workers with static assets (proven on Cedar Ridge); owner confirms (D2) |
 | Design quality bar (owner: LP 6/10, ours 6.5) | many review rounds | partials come from the approved V4; visual-equivalence diff; owner sees captures first |
 | OmniSuite API not built | no follow-up automation | inbox + CRM webhook first; adapter later |
 | Programmatic pages too thin or too similar | SEO gate fails, risk of scaled-content penalties | page held back until it has real local facts; never padded |
@@ -161,7 +161,7 @@ command output or a looked-at render.
 ## Owner decisions still open
 | # | Decision | Recommended |
 |---|---|---|
-| D1 | Supabase: account and **two projects decided (DECISIONS 15: staging + production, no Docker)**; still open: org owner, region. Plan: **Free for both** (DECISIONS 22 supersedes the earlier "Pro for production"); Pro only when a measured trigger in `18-BUDGET-ARCHITECTURE.md` section 3 fires (database over 350 MB, invocations over 400,000 a month, Realtime over 150 concurrent); backups are ours (`backup.yml`), not the vendor's | Omnikom-owned org; Free; region nearest the clients (US West for ELEV8/VTV) |
+| D1 | Supabase: account and **two projects decided (DECISIONS 15: staging + production, no Docker)**; still open: org owner, region. Plan: **Free for both** (DECISIONS 22 supersedes the earlier "Pro for production"); Pro only when a measured trigger in `18-BUDGET-ARCHITECTURE.md` section 3 fires (database over 350 MB, invocations over 400,000 a month, Realtime over 150 concurrent); backups are ours (`backup.yml`), not the vendor's | Omnikom-owned org; Free; region nearest the clients (US West for ELEV8/HP) |
 | D2 | Cloudflare: confirm Workers (static assets) instead of Pages per site (ADR 0002); token scheme | Workers; one deploy token per site (Editor on that Worker) + one staff onboarding token (Workers Admin; Zone/DNS/Zone Settings Edit when domain onboarding starts) |
 | D3 | Domains: dashboard address, preview hostnames | `app.omnikom.io` (placeholder) for the dashboard; previews on `<slug>.<omnikom-preview-domain>` or `workers.dev` |
 | D4 | GitHub: org/repo and plan the new team builds in (the "other account") | private repo under an Omnikom org. Plan matters: environment required reviewers are not available for private repos on Free/Pro/Team, and environment secrets not on Free (GitHub docs). Recommended: Team plan + production gated by an owner-only `workflow_dispatch` and branch protection, or Enterprise for required reviewers |

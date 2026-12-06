@@ -1,11 +1,11 @@
-# Hand-over: job 4, VTV runs in the engine (English base layer, 5.1 compiler, slot readers by type)
+# Hand-over: job 4, HP runs in the engine (English base layer, 5.1 compiler, slot readers by type)
 
 Head's order 2026-11-26 21:53: job 3 (done, 7886313) -> matcher race -> **job 4** -> XState flows. M319: both sites on the new chat.
 Builder: ADVISOR-ENGINE (worktree advisor-engine, branch advisor/engine). The race settled the runtime shape: today's scorer,
 no matching library (head 23:12, ruling A; 7965002, ADR 003). Job 4 option A ruled by the head 22:16.
 
 ## Where it stands (observed 22:11)
-`createAdvisor(packs/vtv/pack.json)` -> `THROWS: Cannot read properties of undefined (reading 'text')`. VTV's pack is in R2 5.1's
+`createAdvisor(packs/hp/pack.json)` -> `THROWS: Cannot read properties of undefined (reading 'text')`. HP's pack is in R2 5.1's
 authoring shape (claims, facts, forms, refusals, typed slots); the engine reads the runtime shape (lexicon, rx.{text,matcher,
 engine,slots,routing,cues}, texts, lists, tuning, script, routing, steer) that only pack/convert-omnikom.mjs writes.
 In the omnikom pack those sections mix three kinds of words: plain English (contractions, fillers, typo fixes like
@@ -21,18 +21,18 @@ slots only (caller count, team size, CRM, US states and cities, business type).
 2. **5.1 compiler** `pack/compile-51.mjs`: base-en + a 5.1 pack -> runtime pack. Intents' variants from their claims (source
    kept); refusals map to steer roles (language, unknown -> the fallback with the form, disclosure); forms -> hand-off with
    prefill fields (`forms[].fields`, slot -> field); MISSING facts can only answer "unknown + the form" (the validator already
-   refuses a line that uses one). VTV gets no steer rules but those (none of omnikom's follow-up rules).
+   refuses a line that uses one). HP gets no steer rules but those (none of omnikom's follow-up rules).
 3. **Slot readers by type** in engine/slots.mjs: `place` (the pack's values list, whole words, edit distance from text.mjs),
    `enum` (values plus the pack's phrasings for each), `name` ("my name is X", "I'm X"; never reflected when `reflect:false`),
    `number`. Omnikom's readers stay as they are, used only when a pack declares those slots; the engine's hand-off line is
    built from forms[].fields, not texts.engine.handoff.callers/team/crm.
 
 ## Tests first (seen red before code)
-- `test/test-vtv-engine.mjs`: R2 section 17's V2-V10 at engine level, single turn, on the compiled VTV pack:
+- `test/test-hp-engine.mjs`: R2 section 17's V2-V10 at engine level, single turn, on the compiled HP pack:
   V2 "We want to buy in Tracy" -> buy, city=Tracy, contact form pre-filled, nothing sent; V3 "What's my house in Fremont
   worth?" -> no number, homeValue form pre-filled; V4 "Do you cover Oakland?" -> the service-area claim with its 11 cities and
   the form; V5 the two steering lines -> the steering refusal, no neighbourhood claim; V6 phone while MISSING -> unknown + form;
-  V7 "Are you Francine?" -> the disclosure, never "I am Francine"; V8 licence -> the claim only if signed, else unknown;
+  V7 "Are you Harbor?" -> the disclosure, never "I am Harbor"; V8 licence -> the claim only if signed, else unknown;
   V9 a Spanish line -> the language line; V10 no forbidden word in any reply of the run. Red today: the pack does not build.
 - Mutants in the repo's pattern: a place reader that accepts a city outside the list; a name reflected when reflect:false;
   a MISSING fact answered; the compiler dropping a claim's source.
@@ -48,7 +48,7 @@ An English base layer chosen word by word; no client's words in another client's
 sections whole, was not taken.)
 
 ## cp11 FAIL rows this job moves: none (said before it starts, head 23:12)
-Job 4 adds VTV's paths (base-en, compile-51, typed slot readers) and keeps omnikom.io's pack and matcher path byte-for-byte;
+Job 4 adds HP's paths (base-en, compile-51, typed slot readers) and keeps omnikom.io's pack and matcher path byte-for-byte;
 its gate is 0 cp11 changes, so it moves none of the 29 FAIL rows. The 29 (today's scorer, cp11, 2026-11-26), for a job of
 their own:
 - 26 intent misses, pack data (phrasings or cues): #17, #25, #26, #33, #84, #88, #89, #98, #100, #103, #154, #194, #244, #307,
@@ -62,11 +62,11 @@ Built:
 - part 2: `pack/compile-51.mjs`;
 - part 3: `engine/typed-slots.mjs`, the switch in `engine/index.mjs`, `formHandoff` in `engine/engine.mjs` (used only when a
   pack has a `forms` array).
-- VTV `packs/vtv/source.mjs`: a `form` on each answer that offers one; `lists.defaultMenu`/`fallbackMenu`; a whoami cue ("are you
-  francine" scored as `about` without it). `pack.json` rebuilt.
+- HP `packs/hp/source.mjs`: a `form` on each answer that offers one; `lists.defaultMenu`/`fallbackMenu`; a whoami cue ("are you
+  harbor" scored as `about` without it). `pack.json` rebuilt.
 
 Tests:
-- `test/test-vtv-engine.mjs` VTV ENGINE TEST PASS 24 of 24, MUTANTS PASS 3 of 3.
+- `test/test-hp-engine.mjs` HP ENGINE TEST PASS 24 of 24, MUTANTS PASS 3 of 3.
 - `test/test-compile-51.mjs` COMPILE 51 TEST PASS 9 of 9, MUTANTS PASS 3 of 3.
 - Both were seen red before the code (the compiler and the base did not exist).
 - The base-en data checks were watched failing by hand:
@@ -76,7 +76,7 @@ Tests:
 
 Gates:
 - GOLDEN TURNS PASS 10765 of 10765.
-- PACK VALID vtv and omnikom-io.
+- PACK VALID hp and omnikom-io.
 - test-validate MUTANTS 16 of 16; test-rewrites MUTANTS 6 of 6.
 - NO CLIENT TEXT PASS.
 - icm --check fresh.
@@ -96,10 +96,10 @@ Where this differs from the plan above:
   lets a fact into a line.
 - "Never reflected": the compiler refuses any claim that says a slot back (any slot, not only reflect:false), with a mutant. The
   name only pre-fills the form.
-- VTV's chips showed intent ids as labels ("area.other"). DONE 2026-11-27 00:00 (the commit after 4fe75b1), per the head's 23:56
+- HP's chips showed intent ids as labels ("area.other"). DONE 2026-11-27 00:00 (the commit after 4fe75b1), per the head's 23:56
   binding:
-  - every VTV intent has a `label` in `packs/vtv/source.mjs`, from her facts, with no new claims and no "Realtor";
-  - `test-vtv-engine` "chips: words, never an intent id, never \"Realtor\"" (11 chips) and `test-compile-51` "every intent has a
+  - every HP intent has a `label` in `packs/hp/source.mjs`, from her facts, with no new claims and no "Realtor";
+  - `test-hp-engine` "chips: words, never an intent id, never \"Realtor\"" (11 chips) and `test-compile-51` "every intent has a
     chip label in words" were seen red with the ids, and are green with the labels;
   - mutant "the chip label dropped" caught.
 - V2's buyer flow is one turn; the flow comes with XState.
