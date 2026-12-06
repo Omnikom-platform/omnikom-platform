@@ -288,6 +288,47 @@ try {
   const mbd3 = J(path.join(MOPP, "research", "bing.json"));
   check("bing: --no-related asks for the seeds' own volumes only (no related keywords, nothing dropped)", mbNo.status === 0 && mbd3.relatedAsked === false && mbd3.keywords.length === 3 && mbd3.keywords.every((k) => k.related === false) && mbd3.droppedOffTopic.length === 0 && mbd3.calls === 3, mbNo.stdout + mbNo.stderr);
 
+  // ---- RELATED-KEYWORD-TERMS: a shared term counts only when it is not a word of the audience (market word); every drop keeps its reason and is counted ----
+  const rbMod = await imp("research-bing.mjs");
+  const zqPlaces = new Set(["zqville"]), zqSeed = "dog grooming for pet owners";
+  const zqCtx = { vocabTerms: new Set(), seedListTerms: new Set(lib.tokens ? lib.tokens(zqSeed).filter((t) => t.length >= 3) : []), placeTerms: zqPlaces, ownDomain: "zqpets.test", marketTerms: new Set(["pet", "owner"]) };
+  const zq1 = rbMod.offTopicReason("zqpet owners club", zqSeed, zqCtx);
+  check("bing: market words: a keyword that shares only audience words with the seed drops, and the reason names them (check 1)", !!zq1.drop && /^off topic: shares only audience words \(owner\) with the seed, nothing about the service$/.test(zq1.drop), JSON.stringify(zq1));
+  const zq2 = rbMod.offTopicReason("mobile dog grooming", zqSeed, zqCtx);
+  check("bing: market words: a keyword that shares a service word with the seed stays (check 2)", !!zq2.keep && !zq2.drop, JSON.stringify(zq2));
+  const zq5 = rbMod.offTopicReason("pet clubs", zqSeed, zqCtx);
+  check("bing: market words: a term in both the audience and the seed is still a market word, no exception through the seed (check 5)", !!zq5.drop && /shares only audience words \(pet\)/.test(zq5.drop), JSON.stringify(zq5));
+  const zqRows = (q) => ({ d: ["zqpet owners club", "mobile dog grooming", "site:otherco.test grooming", "how to clear cache"].map((Query) => ({ Query, Impressions: 40, BroadImpressions: 60, Date: "/Date(1760000000000)/" })) });
+  const zqSrv = await serve((r) => {
+    const u = new URL(r.url, "http://x"), m = u.pathname.split("/").pop();
+    if (u.searchParams.get("apikey") !== "ZQ-KEY-SECRET") return { status: 401, body: {} };
+    if (m === "GetKeyword") return { body: { d: { Query: u.searchParams.get("q"), Impressions: 10, BroadImpressions: 20, Date: "/Date(1760000000000)/" } } };
+    if (m === "GetRelatedKeywords") return { body: zqRows() };
+  });
+  const zqEnv = { BING_API_BASE: zqSrv.url, BING_WEBMASTER_KEY: "ZQ-KEY-SECRET" };
+  const zqBiz = (host, audience, extra = {}) => ({ name: "Zq Pets", domain: host, kind: "local-service", industry: null, offer: "Dog grooming", ...(audience ? { audience } : {}), ...extra, market: { country: "US", language: "en" }, locations: [{ name: "Zqville, CA", address: "1 Main St, Zqville, CA 90000", serviceArea: [] }], goals: ["leads"], competitors: [], vocabulary: ["dog grooming"], brand: { constraints: [] }, existing: { site: "https://" + host + "/", searchConsole: false, businessProfile: null, socials: [] }, launchState: "live" });
+  const zqPacks = path.join(tmp, "zq-packs"); w(path.join(zqPacks, "zq-trade.json"), { slug: "zq-trade", sellsTo: "trade" });
+  const zqGo = async (host, audience, extra, env2 = {}) => {
+    w(path.join(tmp, "site-checks", host, ".pewp", "business.json"), zqBiz(host, audience, extra));
+    const r = await node("research-bing.mjs", ["https://" + host + "/", "--cwd", tmp, "--seed", zqSeed], { ...zqEnv, ...env2 });
+    const dd = J(path.join(tmp, "site-checks", host, ".pewp", "research", "bing.json")) || { keywords: [], droppedOffTopic: [] };
+    return { r, dd, out: r.stdout + r.stderr + JSON.stringify([dd.relevanceRule, dd.droppedCounts]) };
+  };
+  const zqKeeps = (dd) => dd.keywords.some((k) => k.query === "zqpet owners club" && k.related);
+  const zqP = { PEWP_INDUSTRIES_DIR: zqPacks };
+  const zqN = await zqGo("zqnoaud.test", "Pet owners in Zqville", {});
+  check("bing: sellsTo: a business with audience text and no sellsTo keeps today's rule, and relevanceRule says the default (check 3)", zqN.r.status === 0 && zqKeeps(zqN.dd) && zqN.dd.relevanceRule === "sellsTo public (the default): audience words count as service words", zqN.out);
+  const zqT = await zqGo("zqpets.test", "Pet owners in Zqville", { sellsTo: "trade" });
+  const zqKinds = {}; for (const d of zqT.dd.droppedOffTopic) zqKinds[d.reason.split(":")[0]] = (zqKinds[d.reason.split(":")[0]] || 0) + 1;
+  const zqSum = Object.values(zqT.dd.droppedCounts || {}).reduce((s, n) => s + n, 0);
+  check("bing: sellsTo: a trade business drops the audience-only row with its reason (check 1a) and says sellsTo trade from business.json (check 1b)", zqT.r.status === 0 && !zqKeeps(zqT.dd) && zqT.dd.droppedOffTopic.some((d) => d.query === "zqpet owners club" && /^off topic: shares only audience words/.test(d.reason)) && zqT.dd.relevanceRule === "sellsTo trade (business.json): audience words alone do not count", zqT.out);
+  check("bing: sellsTo: droppedCounts holds a count per reason kind and the counts add up to droppedOffTopic.length (check 4)", zqT.r.status === 0 && zqT.dd.droppedOffTopic.length === 3 && zqSum === 3 && JSON.stringify(zqT.dd.droppedCounts) === JSON.stringify(zqKinds) && zqT.dd.droppedCounts?.["off topic"] === 2 && zqT.dd.droppedCounts?.navigational === 1, zqT.out);
+  const zqPk = await zqGo("zqpack.test", "Pet owners in Zqville", { industry: "zq-trade" }, zqP);
+  check("bing: sellsTo: a trade industry pack drops it too and relevanceRule names the pack (check 6)", zqPk.r.status === 0 && !zqKeeps(zqPk.dd) && /^sellsTo trade \(industry pack zq-trade/.test(zqPk.dd.relevanceRule || ""), zqPk.out);
+  const zqPub = await zqGo("zqown.test", "Pet owners in Zqville", { industry: "zq-trade", sellsTo: "public" }, zqP);
+  check("bing: sellsTo: business.json public beats a trade pack, the row stays (check 7)", zqPub.r.status === 0 && zqKeeps(zqPub.dd) && zqPub.dd.relevanceRule === "sellsTo public (business.json): audience words count as service words", zqPub.out);
+  zqSrv.close();
+
   // ============================ Wikipedia pageviews ============================
   const wk = await serve((r) => {
     if (r.url.includes("Tracy%2C_California")) return { body: { items: [{ timestamp: "2026090100", views: 9000 }, { timestamp: "2026100100", views: 11000 }] } };
