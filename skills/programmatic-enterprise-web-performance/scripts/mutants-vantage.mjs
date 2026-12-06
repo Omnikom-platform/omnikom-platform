@@ -40,6 +40,18 @@ const MUTANTS = [
   { name: "footer location is whatever the footer says", from: "return head && head.length <= 80 && /[A-Za-z]/.test(head) ? head : null;", to: "return head || null;", red: "footer location is the place name" },
   { name: "codespace egress allowed", from: "if (a.egress === \"codespace\") { console.log(CODESPACE_BLOCKED); return 3; }", to: "if (a.egress === \"codespace\") { console.log(CODESPACE_BLOCKED); return 0; }", red: "start --egress codespace" },
   { name: "stop fails when nothing runs", from: "if (!o.stopped) {", to: "if (true) {", red: "stop is idempotent" },
+  // ---- national client through the US exit (VANTAGE-US-EXIT); file names the mutated script
+  { name: "national: exit loc not checked", file: "vantage.mjs", from: "if (x.loc === \"US\") {", to: "if (x.loc) {", red: "trace loc=EG" },
+  { name: "national: exit code 4 becomes 0", file: "vantage.mjs", from: "  console.log(SKIPPED_US);\n  return 4;\n}\nasync function cmdStatus", to: "  console.log(SKIPPED_US);\n  return 0;\n}\nasync function cmdStatus", red: "trace loc=EG" },
+  { name: "national: reading word dropped", file: "vantage.mjs", from: "reading: \"national\", source: x.source,", to: "reading: \"city\", source: x.source,", red: "trace loc=US" },
+  { name: "national: state-only client treated as national", file: "vantage.mjs", from: "return places.length === 0; }", to: "return !places.some((p) => p.state); }", red: "state-only client" },
+  { name: "national: city client treated as national", file: "vantage.mjs", from: "return places.length === 0; }", to: "return true; }", red: "city client with loc=US" },
+  { name: "national: no business.json is national", file: "vantage.mjs", from: "catch { return false; }\n}\nfunction cmdNational", to: "catch { return true; }\n}\nfunction cmdNational", red: "no business.json" },
+  { name: "national: ip in the status line", file: "vantage.mjs", from: "reads loc=US (${NATIONAL_WORDS})`);", to: "reads loc=US (${NATIONAL_WORDS}) ${fs.readFileSync(process.env.VANTAGE_TRACE_FILE, \"utf8\")}`);", red: "never an IP" },
+  { name: "national: seam source not marked", file: "vantage.mjs", from: "source = \"trace-file\";", to: "source = \"exit\";", red: "the seam is marked" },
+  { name: "national: tunnel-down hint dropped", file: "vantage.mjs", from: "start it with: omnikom tunnels on", to: "start it", red: "tunnel down" },
+  { name: "national: a pass clears the verified record", file: "vantage.mjs", from: "    // a reader treats source trace-file as not verified\n", to: "    writeState({}, homeDir());\n", red: "the home state stays" },
+  { name: "serp: national reading ignored", file: "research-serp-import.mjs", from: "const localized = !nationalReading && !!(reqCity", to: "const localized = !!(reqCity", red: "the wall" },
 ];
 
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;
@@ -51,11 +63,13 @@ for (const m of MUTANTS.filter((x) => !only || x.name === only)) {
   const count = src.split(m.from).length - 1;
   if (count !== 1) { bad++; console.log(`FAIL ${m.name}: patch target found ${count} times (must be exactly 1), the patch did not apply`); continue; }
   // a clean temp folder with the mutated file and its unmodified neighbour, so each test runs the mutant and nothing else
+  // a temp folder holding a copy of every scripts/*.mjs (vantage.mjs imports research-lib and its neighbours) with the one mutated file;
+  // the test runs from the copy, so what it imports from its own folder is the mutant too
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-  for (const f of [V, L]) fs.copyFileSync(path.join(here, f), path.join(dir, f));
+  for (const f of fs.readdirSync(here).filter((x) => x.endsWith(".mjs"))) fs.copyFileSync(path.join(here, f), path.join(dir, f));
   fs.writeFileSync(path.join(dir, file), src.replace(m.from, () => m.to));
-  const env = { ...process.env, VANTAGE_UNDER_TEST: path.join(dir, V), LIB_STOPS_UNDER_TEST: path.join(dir, L) };
-  const r = spawnSync(process.execPath, [path.join(here, testFile)], { encoding: "utf8", timeout: 120_000, env });
+  const env = { ...process.env, VANTAGE_UNDER_TEST: path.join(dir, V) };
+  const r = spawnSync(process.execPath, [path.join(dir, testFile)], { encoding: "utf8", timeout: 120_000, env });
   const failedLines = (r.stdout || "").split("\n").filter((l) => l.startsWith("FAIL"));
   const rightReason = failedLines.some((l) => l.includes(m.red));
   if (r.status === 1 && rightReason) console.log(`ok   caught: ${m.name}  (${failedLines[0].slice(0, 90)})`);
