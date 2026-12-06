@@ -28,7 +28,7 @@ const FILES = {
 const T_NO_DOC_MENTION = "process.env.TOOL_ONE; process.env['TOOL_TWO']; env.ALIAS_ONE;\nprocess.env[name];\n";
 const ENV_DEFAULT = { TOOL_ONE: 'VALUE-ENV-1', TOOL_TWO: 'VALUE-ENV-2', ALIAS_ONE: 'VALUE-ENV-3', FN_TWO: 'VALUE-ENV-4' };
 const STAGING_DEFAULT = [{ name: 'FN_ONE', value: 'VALUE-API-1' }, { name: 'FN_TWO', value: 'VALUE-API-2' }, { name: 'SUPABASE_URL', value: 'VALUE-API-3' }];
-const CLEAN_STATUS = { ok: true, code: 'ok', data: { reachable: true, migrations: { onDisk: 3, inLedger: 3, applied: ['a', 'b', 'c'], pending: [], mismatched: [], unknownInDatabase: [] }, functions: { checked: true, f: 'deployed' } } };
+const CLEAN_STATUS = { ok: true, code: 'ok', data: { reachable: true, migrations: { onDisk: 3, inLedger: 3, applied: ['a', 'b', 'c'], pending: [], mismatched: [], unknownInDatabase: [] }, functions: { checked: true, names: { f: 'deployed' } } } };
 const lineOf = (text, needle) => text.split('\n').findIndex(l => l.includes(needle)) + 1;
 
 export async function truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
@@ -368,9 +368,10 @@ export async function truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     await stagingCase('a pending migration is drift', withMig({ pending: ['m4'] }), 'staging-migrations', 'DRIFT', [{ what: 'm4 is pending on staging', where: 'supabase/migrations/m4' }]);
     await stagingCase('a migration that differs from the ledger is drift', withMig({ mismatched: ['m2'] }), 'staging-migrations', 'DRIFT', [{ what: 'm2 differs from the ledger', where: 'supabase/migrations/m2' }]);
     await stagingCase('a migration in the database and not in the tree is drift', withMig({ unknownInDatabase: ['m9'] }), 'staging-migrations', 'DRIFT', [{ what: 'm9 is in the database and not in the tree', where: 'staging ledger' }]);
-    await stagingCase('a function not deployed is drift', withFn({ checked: true, f: 'not deployed' }), 'staging-functions', 'DRIFT', [{ what: 'f is in the tree and not deployed', where: 'supabase/functions/f' }]);
-    await stagingCase('an unreachable function is BLOCKED, never OK', withFn({ checked: true, f: 'unreachable' }), 'staging-functions', 'BLOCKED');
-    await stagingCase('a disabled function is ignored', withFn({ checked: true, f: 'disabled' }), 'staging-functions', 'OK', []);
+    await stagingCase('a function not deployed is drift', withFn({ checked: true, names: { f: 'not deployed' } }), 'staging-functions', 'DRIFT', [{ what: 'f is in the tree and not deployed', where: 'supabase/functions/f' }]);
+    await stagingCase('a function folder named "checked" is still listed as a function', withFn({ checked: true, names: { checked: 'not deployed' } }), 'staging-functions', 'DRIFT', [{ what: 'checked is in the tree and not deployed', where: 'supabase/functions/checked' }]);
+    await stagingCase('an unreachable function is BLOCKED, never OK', withFn({ checked: true, names: { f: 'unreachable' } }), 'staging-functions', 'BLOCKED');
+    await stagingCase('a disabled function is ignored', withFn({ checked: true, names: { f: 'disabled' } }), 'staging-functions', 'OK', []);
     await stagingCase('functions not checked is BLOCKED', withFn({ checked: false, reason: 'no functions URL' }), 'staging-functions', 'BLOCKED', undefined, 'no functions URL');
     await tc('T6 a staging that did not answer: both indicators BLOCKED with the error text, exit 3', async () => {
       const g = await go({ status: { ok: false, code: 'CONNECT', data: { reachable: false, error: 'connection refused by host x' } } });

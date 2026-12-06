@@ -71,6 +71,7 @@ function cases() {
     "const printed = process.env.FAKE_LEAK === '1' ? ['token ' + token, 'ref ' + process.env.STAGING_SUPABASE_REF, (envFile || '').trim()].filter(Boolean).join('\\n') : '';",
     "appendFileSync(process.env.FAKE_RECORD, JSON.stringify({ argv, cwd: process.cwd(), token, envFile, envFilePath, envFileExisted, printed }) + '\\n');",
     'if (printed) console.log(printed);',
+    "if (argv[0] === 'functions') console.log('https://x.example/project/TESTREF/functions');",
     "if (argv[0] === 'secrets' && argv[1] === 'list') console.log('GITHUB_REPO | 0123abcd0123abcd');",
     "process.exit(process.env.FAKE_FAIL_ON && argv.join(' ').startsWith(process.env.FAKE_FAIL_ON) ? 3 : 0);"].join('\n') + '\n');
 
@@ -105,6 +106,7 @@ function cases() {
       && one.calls.every(c => real(c.cwd) === real(REPO) && c.token === TOKEN),
       'cwd ' + JSON.stringify(one.calls.map(c => c.cwd)) + ', ' + show(one));
 
+    t('T1b deploy output holds no URL (no "://" in any printed line)', !one.all.includes('://') && one.lines.includes('OK: save deployed'), show(one));
     const two = run(['--functions', 'save,publish,lead-update', '--deploy-only'], { FAKE_FAIL_ON: 'functions deploy publish' });
     t('T2 one failed deploy: the run exits 1 and names it, and the others are still deployed',
       two.code === 1 && two.lines.includes('FAIL: publish deploy exit 3') && two.lines.includes('OK: save deployed') && two.lines.includes('OK: lead-update deployed') && two.calls.length === 3, show(two));
