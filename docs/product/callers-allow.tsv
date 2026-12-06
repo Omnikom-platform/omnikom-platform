@@ -1,6 +1,8 @@
 function	row	reason
 activate_addon	-	parked: add-ons are not built or planned until the owner unparks them (1-product.md, 10-expansion.md)
+add_entry	-	beta: the staff writer of a deploy, request or measure line is a later JOB-13 stage B job (the writer), not built yet
 alert_recipients	-	unplanned: the new-lead alert recipients of a site, written for an alert path no function calls yet
+answer_request	-	beta: the staff answer to a client request is a later JOB-13 stage B job (the writer), not built yet
 book	-	parked: bookings and calendar are parked by the owner (1-product.md, 10-expansion.md)
 crm_secret_drop	-	parked: the CRM webhook secret belongs to the automatic CRM push, which the owner ruled out (1-product.md, 5-crm.md)
 crm_secret_put	-	parked: the CRM webhook secret belongs to the automatic CRM push, which the owner ruled out (1-product.md, 5-crm.md)

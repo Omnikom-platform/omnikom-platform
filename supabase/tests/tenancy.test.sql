@@ -1625,7 +1625,7 @@ do $$ declare t record; n int; begin
       'offboarding_storage', 'staff_open', 'put_back', 'set_site_state',
       'add_client', 'client_board', 'remove_test_client', 'staff_close',
       'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run',
-      'run_resume', 'doc_link', 'client_data']),   -- RUN-TAKER 58b-2a: doc_link: owner A, staff without MFA and a login of nothing in T58m (m3). RUN-TAKER (migration 58): owner A, staff without MFA and staff without a window on run_resume in T58f; the machine functions of 58 take no claims (T58h)
+      'run_resume', 'doc_link', 'client_data', 'add_entry', 'answer_request']),   -- CLIENT-ENTRIES (migration 61): add_entry and answer_request: non-staff and staff without MFA in T61b   -- RUN-TAKER 58b-2a: doc_link: owner A, staff without MFA and a login of nothing in T58m (m3). RUN-TAKER (migration 58): owner A, staff without MFA and staff without a window on run_resume in T58f; the machine functions of 58 take no claims (T58h)
       -- BETA-TABLES (migration 57): owner A, staff without MFA and staff without a window on each in T57e; the same S-NOT-FOUND from all nine functions of 56 and 57 in T57g
       -- BETA-TABLES (migration 56): a login of nothing, a staff login without MFA and one without a window in T56   -- work order 37b (migration 26): owner B and staff without MFA in T32e; E11 staff_open (migration 43): staff without MFA, owner A and a login of nothing in T39c
       'service.' || t.proname || ' takes claims but has no outsider test listed in T14';
@@ -1648,6 +1648,8 @@ insert into audit_documents (run_id, workspace_id, kind, body) values ('56565656
 -- migration 60: a family row and a score of A, so the loop sees a policy opened to "true" (the walls are in T60)
 insert into public.client_family (workspace_id, family, n, state, score) values ('aaaaaaaa-0000-0000-0000-000000000000', 'demand', 1, 'OK', 1);
 insert into public.client_score (workspace_id, pct, value, at_floor, "of", na) values ('aaaaaaaa-0000-0000-0000-000000000000', 100, 1, 0, 14, 0);
+-- migration 61: a request of A in client_entries, so the loop sees a policy opened to "true" (the walls are in T61)
+insert into public.client_entries (workspace_id, kind, on_date, ask, why, state, fact_sha) values ('aaaaaaaa-0000-0000-0000-000000000000', 'request', '2026-12-01', 'TEST T14 fixture', 'TEST T14 why', 'open', repeat('a', 64));
 do $$ declare t record; n int; begin
   for t in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid and a.attname = 'workspace_id' and not a.attisdropped
            where s.nspname = 'public' and c.relkind = 'r' loop
@@ -4036,7 +4038,7 @@ update content_rows set published_version = null, off_site_at = null where id = 
 -- purge has a branch; service.over_budget() names exactly the tables over their measured budget, and only the service role asks it =====
 do $$ declare t text; begin
   for t in select c.relname from pg_class c join pg_namespace s on s.oid = c.relnamespace where s.nspname = 'public' and c.relkind = 'r'
-           and c.relname <> all (array['workspaces', 'staff', 'members', 'sites', 'integrations', 'add_ons', 'connectors', 'platform_limits', 'crm_templates', 'workspace_limits', 'crm_views', 'retention_rules', 'engine_parts', 'engine_part_steps', 'client_family', 'client_score']) loop
+           and c.relname <> all (array['workspaces', 'staff', 'members', 'sites', 'integrations', 'add_ons', 'connectors', 'platform_limits', 'crm_templates', 'workspace_limits', 'crm_views', 'retention_rules', 'engine_parts', 'engine_part_steps', 'client_family', 'client_score', 'client_entries']) loop
     assert exists (select 1 from retention_rules r where r.table_name = t and r.budget_mb > 0), 'T42 the growing table ' || t || ' has no retention rule with a budget (or name it in T42''s bounded list, with the reason)';
   end loop;
   assert not exists (select 1 from retention_rules r where r.table_name <> 'webhook_events.unprocessed' and to_regclass('public.' || quote_ident(r.table_name)) is null), 'T42 every rule names a table that exists';
@@ -5434,6 +5436,288 @@ select test.t60g();
 select test.t60h();
 drop function test.t60a(); drop function test.t60b(); drop function test.t60c(); drop function test.t60d(); drop function test.t60e(); drop function test.t60f(); drop function test.t60g(); drop function test.t60h();
 drop function test.t60_row(text, text, text, text); drop function test.t60_client(int, text); drop function test.t60_run(uuid, text, text); drop function test.t60_short(uuid, text); drop function test.t60_run_of(uuid, text); drop function test.t60_staff(); drop function test.t60_err(text);
+
+-- ===== T61 CLIENT-ENTRIES (migration 61, hand-over A: tests first, seen red): public.client_entries, service.add_entry, service.answer_request, private.host_norm,
+-- the go-live value check of set_answer, and four more keys of service.client_data (golive, deploys, requests, measures) =====
+-- Each line prints "ERROR: T61 <x> RED|PASS ..." (run-local.mjs filters on the word ERROR). The two lists are read from the files the skill reads (run from the repository root).
+\set t61_hn `node -p "require('fs').readFileSync('skills/programmatic-enterprise-web-performance/schemas/host-norm-cases.json','utf8')"`
+\set t61_mm `node -p "require('fs').readFileSync('skills/programmatic-enterprise-web-performance/schemas/measure-methods.json','utf8')"`
+select set_config('test.t61_hn', :'t61_hn', false), set_config('test.t61_mm', :'t61_mm', false);
+reset role;
+insert into workspaces (id, slug, name, industry) values
+  ('61616161-0000-0000-0000-0000000000a1', 'te' || 'st-t61a', 'TEST T61A', 'test'), ('61616161-0000-0000-0000-0000000000a2', 'te' || 'st-t61b', 'TEST T61B', 'test'),
+  ('61616161-0000-0000-0000-0000000000a3', 'te' || 'st-t61c', 'TEST T61C', 'test'), ('61616161-0000-0000-0000-0000000000a4', 'te' || 'st-t61d', 'TEST T61D', 'test'),
+  ('61616161-0000-0000-0000-0000000000a5', 'te' || 'st-t61e', 'TEST T61E', 'test');
+-- a1, a3, a4, a5 have a site (a2 has none); a1 and a3 share the host test-t61.example, a4 and a5 have their own
+select service.set_answer(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), w, 'position.site', '', to_jsonb(u), 'told')
+  from (values ('61616161-0000-0000-0000-0000000000a1'::uuid, 'https://www.test-t61.example/'), ('61616161-0000-0000-0000-0000000000a3', 'https://test-t61.example'),
+               ('61616161-0000-0000-0000-0000000000a4', 'https://test-t61-d.example/'), ('61616161-0000-0000-0000-0000000000a5', 'https://test-t61-e.example/')) as v(w, u);
+create function test.t61_s() returns jsonb language sql as $$ select test.cl('00000000-0000-0000-0000-00000000005f', 'aal2') $$;
+create function test.t61_dep(x jsonb default '{}') returns jsonb language sql as $$
+  select jsonb_build_object('host', 'test-t61.example', 'on_date', '2026-11-30', 'at', '2026-11-30T10:00:00Z', 'stage', 'live', 'deploy_id', 'dep-t61-1', 'project', 'test-t61',
+    'deployment', 'https://abc123.test-t61.pages.example', 'clean_sha256', repeat('a', 64), 'signed_sha256', repeat('b', 64), 'files', 12, 'evidence', repeat('c', 64)) || x $$;
+create function test.t61_req(x jsonb default '{}') returns jsonb language sql as $$ select jsonb_build_object('on_date', '2026-12-01', 'ask', 'TEST T61 which phone number goes on the site', 'why', 'TEST T61 the site shows it', 'state', 'open') || x $$;
+create function test.t61_mea(x jsonb default '{}') returns jsonb language sql as $$ select jsonb_build_object('host', 'test-t61.example', 'on_date', '2026-12-01', 'source', 'crux', 'method', 'crux-api', 'numbers', jsonb_build_object('lcp', 2100)) || x $$;
+-- the statement text of a call (the kind stays an unknown literal, so a missing function is named by its argument types)
+create function test.t61_ae(who jsonb, w text, kind text, r jsonb) returns text language sql as $$ select format('select service.add_entry(%L::jsonb, %L::uuid, %L, %L::jsonb)', who, w, kind, r) $$;
+create function test.t61_ar(who jsonb, id text, st text, ans text, d text) returns text language sql as $$ select format('select service.answer_request(%L::jsonb, %L::uuid, %L, %L, %L)', who, id, st, ans, d) $$;
+-- the statement must fail with the text; a missing function or relation is passed on as it is (that is the red of a line)
+create function test.t61_err(stmt text, want text) returns void language plpgsql as $$
+declare m text;
+begin
+  begin execute stmt; raise exception 'T61NOERR'; exception when others then m := sqlerrm; end;
+  if m = 'T61NOERR' then raise exception 'EXPECTED % GOT: (no error)', want; end if;
+  if m like '%does not exist%' then raise exception '%', m; end if;
+  if position(want in m) = 0 then raise exception 'EXPECTED % GOT: %', want, m; end if;
+end $$;
+create function test.t61_ref(kind text, r jsonb, want text, w text default '61616161-0000-0000-0000-0000000000a1') returns void language plpgsql as $$
+begin perform test.t61_err(test.t61_ae(test.t61_s(), w, kind, r), 'I-ANSWER entries: ' || want); end $$;
+-- (a) outsiders: no write, no read through a policy, no function call
+create function test.t61a() returns void language plpgsql as $$
+declare t text := 'public.client_entries'; n text; f regprocedure; r text;
+begin
+  assert (select c.relrowsecurity from pg_class c where c.oid = t::regclass), 'T61a row level security is on';
+  assert (select count(*) from pg_policy p where p.polrelid = t::regclass) = 1 and not exists (select 1 from pg_policy p where p.polrelid = t::regclass and (p.polcmd <> 'r' or pg_get_expr(p.polqual, p.polrelid) is distinct from 'false')), 'T61a the only policy is select using (false)';
+  foreach r in array array['anon', 'authenticated', 'service_role', 'omnikom_fn'] loop
+    assert not has_table_privilege(r, t, 'insert, update, delete, truncate'), 'T61a ' || r || ' writes the table';
+  end loop;
+  assert has_table_privilege('authenticated', t, 'select') and not has_table_privilege('anon', t, 'select') and not has_table_privilege('service_role', t, 'select'), 'T61a only a login has select';
+  foreach n in array array['add_entry', 'answer_request'] loop
+    assert (select count(*) from pg_proc p where p.pronamespace = 'service'::regnamespace and p.proname = n) = 1, 'T61a one ' || n;
+    select p.oid::regprocedure into f from pg_proc p where p.pronamespace = 'service'::regnamespace and p.proname = n;
+    assert not has_function_privilege('anon', f::oid, 'execute') and not has_function_privilege('authenticated', f::oid, 'execute') and has_function_privilege('service_role', f::oid, 'execute') and has_function_privilege('omnikom_fn', f::oid, 'execute'), 'T61a ' || n || ' is for the function roles only';
+  end loop;
+end $$;
+-- (b) the staff wall: a login that is not staff and a staff login without MFA are refused by both functions
+create function test.t61b() returns void language plpgsql as $$
+declare w text := '61616161-0000-0000-0000-0000000000a1'; who jsonb;
+begin
+  foreach who in array array[test.cl('00000000-0000-0000-0000-00000000000a', 'aal2'), test.cl('00000000-0000-0000-0000-00000000005f', 'aal1')] loop
+    perform test.t61_err(test.t61_ae(who, w, 'deploy', test.t61_dep()), 'S-NOT-FOUND');
+    perform test.t61_err(test.t61_ar(who, '61616161-0000-0000-0000-0000000000f1', 'answered', 'TEST T61', '2026-12-02'), 'S-NOT-FOUND');
+  end loop;
+  perform test.t61_err(test.t61_ae(test.t61_s(), '61616161-0000-0000-0000-0000000000ff', 'deploy', test.t61_dep()), 'S-NOT-FOUND: not found');
+end $$;
+-- (c) key lists
+create function test.t61c() returns void language plpgsql as $$
+begin
+  perform test.t61_ref('deploy', test.t61_dep('{"ask":"TEST T61"}'), 'A key is not on the list for this kind.');
+  perform test.t61_ref('request', test.t61_req('{"numbers":{"a":1}}'), 'A key is not on the list for this kind.');
+  perform test.t61_ref('measure', test.t61_mea() - 'method', 'A key this kind needs is missing.');
+end $$;
+-- (d) words and formats: every refusal of the table, each with its own text
+create function test.t61d() returns void language plpgsql as $$
+declare w text := '61616161-0000-0000-0000-0000000000a1'; rq jsonb; dp jsonb; ne uuid;
+begin
+  perform test.t61_ref('bogus', test.t61_dep(), 'The kind is deploy, request or measure.');
+  perform test.t61_ref('deploy', '[1]'::jsonb, 'Send the row as one object.');
+  perform test.t61_ref('deploy', test.t61_dep('{"host":"Bad Host"}'), 'The host is a lower-case host name.');
+  perform test.t61_ref('deploy', test.t61_dep('{"on_date":"2099-01-01"}'), 'A date is YYYY-MM-DD and not after today.');
+  perform test.t61_ref('deploy', test.t61_dep('{"on_date":"tomorrow"}'), 'A date is YYYY-MM-DD and not after today.');
+  perform test.t61_ref('deploy', test.t61_dep('{"at":"2026-11-30T10:00:00"}'), 'The time is an ISO time with its zone.');
+  perform test.t61_ref('deploy', test.t61_dep(jsonb_build_object('clean_sha256', 'ABC')), 'A sha256 is 64 lower-case hex characters.');
+  perform test.t61_ref('deploy', test.t61_dep(jsonb_build_object('signed_sha256', repeat('B', 64))), 'A sha256 is 64 lower-case hex characters.');
+  perform test.t61_ref('deploy', test.t61_dep(jsonb_build_object('project', repeat('p', 5000))), 'project is longer than its limit.');
+  perform test.t61_ref('deploy', test.t61_dep('{"stage":"zzz"}'), 'stage is not on its list.');
+  perform test.t61_ref('deploy', test.t61_dep('{"files":-1}'), 'files is a whole number, 0 or more.');
+  perform test.t61_ref('deploy', test.t61_dep('{"files":"x"}'), 'files is a whole number, 0 or more.');
+  perform test.t61_ref('request', test.t61_req('{"state":"zzz"}'), 'state is not on its list.');
+  perform test.t61_ref('measure', test.t61_mea('{"source":"zzz"}'), 'source is not on its list.');
+  perform test.t61_ref('measure', test.t61_mea('{"source":"crux","method":"browser-capture"}'), 'method is not on its list.');
+  perform test.t61_ref('measure', test.t61_mea('{"numbers":[1]}'), 'numbers is one object of 8 kB at most.');
+  perform test.t61_ref('measure', test.t61_mea(jsonb_build_object('numbers', jsonb_build_object('x', repeat('n', 9000)))), 'numbers is one object of 8 kB at most.');
+  perform test.t61_ref('deploy', test.t61_dep(), 'Set position.site to the live url first; a client with no site has no deploys or reads.', '61616161-0000-0000-0000-0000000000a2');
+  perform test.t61_ref('measure', test.t61_mea(), 'Set position.site to the live url first; a client with no site has no deploys or reads.', '61616161-0000-0000-0000-0000000000a2');
+  perform test.t61_ref('deploy', test.t61_dep('{"host":"other.test-t61.example"}'), 'The host is not this client''s site.');
+  -- ruling of the head 2026-12-06 21:28: state is no input (a new request is open; only answer_request moves it), a text value is text, family is derived
+  perform test.t61_ref('request', test.t61_req('{"state":"answered","answered_on":"2026-12-02"}'), 'state is not on its list.');
+  perform test.t61_ref('request', test.t61_req('{"state":"dropped"}'), 'state is not on its list.');
+  perform test.t61_ref('deploy', test.t61_dep('{"project":5}'), 'project is not text.');
+  perform test.t61_ref('request', test.t61_req('{"ask":12}'), 'ask is not text.');
+  perform test.t61_ref('measure', test.t61_mea('{"storage_path":true}'), 'storage_path is not text.');
+  perform test.t61_ref('measure', test.t61_mea('{"family":"serp"}'), 'family is not on its list.');
+  perform test.t61_ref('request', test.t61_req('{"answer":"TEST T61 x"}'), 'A key is not on the list for this kind.');
+  ne := (service.add_entry(test.t61_s(), w::uuid, 'request', test.t61_req('{"ask":"TEST T61 d no state"}') - 'state') ->> 'id')::uuid;
+  assert (select state = 'open' from public.client_entries where id = ne), 'T61d a request sent with no state is open';
+  rq := service.add_entry(test.t61_s(), w::uuid, 'request', test.t61_req());
+  dp := service.add_entry(test.t61_s(), w::uuid, 'deploy', test.t61_dep());
+  perform test.t61_err(test.t61_ar(test.t61_s(), rq ->> 'id', 'open', 'TEST T61', '2026-12-02'), 'I-ANSWER entries: answered_on is set exactly when the state is answered.');
+  perform test.t61_err(test.t61_ar(test.t61_s(), rq ->> 'id', 'answered', 'TEST T61', null), 'I-ANSWER entries: answered_on is set exactly when the state is answered.');
+  perform test.t61_err(test.t61_ar(test.t61_s(), dp ->> 'id', 'answered', 'TEST T61', '2026-12-02'), 'I-ANSWER entries: Only a request takes an answer.');
+end $$;
+-- (e) the same fact is one row
+create function test.t61e() returns void language plpgsql as $$
+declare w uuid := '61616161-0000-0000-0000-0000000000a1'; r1 jsonb; r2 jsonb; q1 jsonb; q2 jsonb; d jsonb := test.t61_dep('{"deploy_id":"dep-t61-e"}'); want text;
+begin
+  r1 := service.add_entry(test.t61_s(), w, 'deploy', d);
+  r2 := service.add_entry(test.t61_s(), w, 'deploy', d || jsonb_build_object('evidence', repeat('d', 64)));
+  assert r1 ->> 'id' = r2 ->> 'id' and (r1 ->> 'new')::boolean and not (r2 ->> 'new')::boolean, 'T61e the same deploy sent twice is one id, new then not new';
+  assert (select count(*) from public.client_entries where workspace_id = w and kind = 'deploy' and id = (r1 ->> 'id')::uuid) = 1, 'T61e one deploy row';
+  want := encode(sha256(convert_to('deploy' || E'\n' || (select jsonb_object_agg(k, v) from jsonb_each(d) as x(k, v) where k = any (array['host','on_date','at','stage','deploy_id','project','deployment','clean_sha256','signed_sha256','files']))::text, 'UTF8')), 'hex');
+  assert (select fact_sha from public.client_entries where id = (r1 ->> 'id')::uuid) = want, 'T61e fact_sha is sha256 of the kind, a newline and the identity keys as jsonb text';
+  q1 := service.add_entry(test.t61_s(), w, 'request', test.t61_req('{"ask":"TEST T61 e"}'));
+  q2 := service.add_entry(test.t61_s(), w, 'request', test.t61_req('{"ask":"TEST T61 e","why":"TEST T61 another reason"}'));
+  assert q1 ->> 'id' = q2 ->> 'id' and (select count(*) from public.client_entries where workspace_id = w and kind = 'request' and ask = 'TEST T61 e') = 1, 'T61e the same request sent twice is one row';
+end $$;
+-- (f) answering
+create function test.t61f() returns void language plpgsql as $$
+declare w uuid := '61616161-0000-0000-0000-0000000000a1'; q jsonb; dp jsonb;
+begin
+  q := service.add_entry(test.t61_s(), w, 'request', test.t61_req('{"ask":"TEST T61 f"}'));
+  dp := service.add_entry(test.t61_s(), w, 'deploy', test.t61_dep('{"deploy_id":"dep-t61-f"}'));
+  perform test.t61_err(test.t61_ar(test.t61_s(), dp ->> 'id', 'answered', 'TEST T61', '2026-12-02'), 'I-ANSWER entries: Only a request takes an answer.');
+  perform test.t61_err(test.t61_ar(test.t61_s(), q ->> 'id', 'answered', 'TEST T61', null), 'I-ANSWER entries: answered_on is set exactly when the state is answered.');
+  perform service.answer_request(test.t61_s(), (q ->> 'id')::uuid, 'answered', 'TEST T61 done', '2026-12-02');
+  assert (select state = 'answered' and answer = 'TEST T61 done' and answered_on = '2026-12-02' from public.client_entries where id = (q ->> 'id')::uuid), 'T61f state, answer and answered_on are set';
+end $$;
+-- (g) the go-live day is a date that is not after today (the landed set_answer keeps any value)
+create function test.t61g() returns void language plpgsql as $$
+declare w text := '61616161-0000-0000-0000-0000000000a1'; v text;
+begin
+  foreach v in array array['"2099-01-01"', '"not a date"', '5'] loop
+    perform test.t61_err(format('select service.set_answer(test.t61_s(), %L::uuid, ''golive.day'', '''', %L::jsonb, ''told'')', w, v), 'I-ANSWER answers: golive.day is a YYYY-MM-DD date, not after today.');
+  end loop;
+  perform service.set_answer(test.t61_s(), w::uuid, 'golive.day', '', '"2026-11-28"'::jsonb, 'told');
+  assert (select value = '"2026-11-28"'::jsonb from public.business_answers where workspace_id = w::uuid and question = 'golive.day' and item = ''), 'T61g a real day is kept';
+end $$;
+-- (h) one site: the site is position.site (and sites.domain when set); a site change hides the old host's rows and deletes none
+create function test.t61h() returns void language plpgsql as $$
+declare w uuid := '61616161-0000-0000-0000-0000000000a1'; n0 bigint; b jsonb;
+begin
+  perform test.t61_ref('measure', test.t61_mea('{"host":"other.test-t61.example"}'), 'The host is not this client''s site.');
+  perform service.add_entry(test.t61_s(), w, 'measure', test.t61_mea());
+  n0 := (select count(*) from public.client_entries where workspace_id = w);
+  assert jsonb_array_length(service.client_data(test.t61_s(), w) -> 'measures') > 0, 'T61h the site''s own measure is read';
+  perform service.set_answer(test.t61_s(), w, 'position.site', '', '"https://new.test-t61.example/"'::jsonb, 'told');
+  b := service.client_data(test.t61_s(), w);
+  assert jsonb_array_length(b -> 'measures') = 0 and jsonb_array_length(b -> 'deploys') = 0, 'T61h after the site changes no row of the old host is read';
+  assert (select count(*) from public.client_entries where workspace_id = w) = n0, 'T61h a site change deletes no entry';
+  perform test.t61_ref('measure', test.t61_mea(), 'The host is not this client''s site.');
+  perform service.set_answer(test.t61_s(), w, 'position.site', '', '"https://www.test-t61.example/"'::jsonb, 'told');
+  assert jsonb_array_length(service.client_data(test.t61_s(), w) -> 'measures') > 0, 'T61h the old host reads again when it is the site again';
+  insert into public.sites (workspace_id, deploy_target, preview_host, domain) values (w, 't61-target', 'x-t61.pages.example', 'WWW.Test-T61.example');
+  perform service.add_entry(test.t61_s(), w, 'measure', test.t61_mea('{"on_date":"2026-12-02"}'));
+  update public.sites set domain = 'other-t61.example' where deploy_target = 't61-target';
+  perform test.t61_ref('measure', test.t61_mea('{"on_date":"2026-12-03"}'), 'The host is not this client''s site.');
+  delete from public.sites where deploy_target = 't61-target';
+end $$;
+-- (i) the read shape of client_data: golive, deploys, requests, measures
+create function test.t61i() returns void language plpgsql as $$
+declare w uuid := '61616161-0000-0000-0000-0000000000a1'; e uuid := '61616161-0000-0000-0000-0000000000a5'; k text; b jsonb; first_id uuid; m jsonb; i int := 0; q1 jsonb; q2 jsonb;
+begin
+  foreach k in array array['golive', 'deploys', 'deploys_total', 'requests', 'requests_total', 'measures'] loop
+    if not (service.client_data(test.t61_s(), w) ? k) then raise exception 'EXPECTED client_data key % GOT: null', k; end if;
+  end loop;
+  assert service.client_data(test.t61_s(), '61616161-0000-0000-0000-0000000000a2') -> 'golive' = 'null'::jsonb and service.client_data(test.t61_s(), '61616161-0000-0000-0000-0000000000a2') -> 'measures' = '[]'::jsonb, 'T61i a client with nothing has golive null and no measures';
+  perform service.set_answer(test.t61_s(), e, 'golive.day', '', '"2026-11-28"'::jsonb, 'told');
+  perform service.add_entry(test.t61_s(), e, 'deploy', test.t61_dep('{"host":"test-t61-e.example","on_date":"2026-11-29","deploy_id":"d1"}'));
+  perform service.add_entry(test.t61_s(), e, 'deploy', test.t61_dep('{"host":"test-t61-e.example","on_date":"2026-12-01","deploy_id":"d2"}'));
+  q1 := service.add_entry(test.t61_s(), e, 'request', test.t61_req('{"on_date":"2026-12-01","ask":"TEST T61 i one"}'));
+  q2 := service.add_entry(test.t61_s(), e, 'request', test.t61_req('{"on_date":"2026-12-03","ask":"TEST T61 i two"}'));
+  perform service.answer_request(test.t61_s(), (q2 ->> 'id')::uuid, 'answered', 'TEST T61 yes', '2026-12-04');
+  first_id := (service.add_entry(test.t61_s(), e, 'measure', test.t61_mea('{"host":"test-t61-e.example","on_date":"2026-12-03","numbers":{"lcp":2000}}')) ->> 'id')::uuid;
+  perform service.add_entry(test.t61_s(), e, 'measure', test.t61_mea('{"host":"test-t61-e.example","on_date":"2026-12-03","numbers":{"lcp":1900}}'));
+  update public.client_entries set written_at = written_at - interval '1 hour' where id = first_id;
+  perform service.add_entry(test.t61_s(), e, 'measure', test.t61_mea('{"host":"test-t61-e.example","on_date":"2026-11-20","numbers":{"lcp":3000}}'));
+  perform service.add_entry(test.t61_s(), e, 'measure', test.t61_mea('{"host":"test-t61-e.example","on_date":"2026-11-27","numbers":{"lcp":2500}}'));
+  perform service.add_entry(test.t61_s(), e, 'measure', test.t61_mea('{"host":"test-t61-e.example","on_date":"2026-12-02","source":"ai","method":"gemini-api","numbers":{"cited":3}}'));
+  perform service.add_entry(test.t61_s(), e, 'measure', test.t61_mea('{"host":"test-t61-e.example","on_date":"2026-12-02","source":"ai","method":"browser-capture","numbers":{"cited":2}}'));
+  b := service.client_data(test.t61_s(), e);
+  assert b -> 'golive' = '{"day":"2026-11-28","source":"told","evidence":null,"by":"staff","confirmed":false}'::jsonb, 'T61i golive: ' || (b -> 'golive')::text;
+  assert (b ->> 'deploys_total')::int = 2 and jsonb_array_length(b -> 'deploys') = 2 and b -> 'deploys' -> 0 ->> 'deploy_id' = 'd2' and b -> 'deploys' -> 1 ->> 'deploy_id' = 'd1', 'T61i deploys, newest first';
+  assert (select array_agg(t.key order by t.key) from jsonb_object_keys(b -> 'deploys' -> 0) as t(key)) = array['at','clean_sha256','deploy_id','deployment','files','on','project','signed_sha256','stage'], 'T61i a deploy item has its nine keys';
+  assert (b ->> 'requests_total')::int = 2 and b -> 'requests' -> 0 ->> 'id' = q1 ->> 'id' and b -> 'requests' -> 1 ->> 'state' = 'answered', 'T61i requests, open first';
+  assert (select array_agg(t.key order by t.key) from jsonb_object_keys(b -> 'requests' -> 1) as t(key)) = array['answer','answered_on','ask','asked_again','id','on','state','why'], 'T61i a request item has its eight keys';
+  m := b -> 'measures';
+  assert jsonb_array_length(m) = 3 and (select string_agg(x ->> 'source' || '/' || (x ->> 'method'), ',') from jsonb_array_elements(m) x) = 'ai/browser-capture,ai/gemini-api,crux/crux-api', 'T61i two methods of one source are two items, ordered by source then method';
+  assert m -> 2 ->> 'family' = 'speed' and m -> 0 ->> 'family' = 'ai', 'T61i a family follows the method';
+  assert m -> 2 -> 'newest' = '{"on":"2026-12-03","numbers":{"lcp":1900}}'::jsonb, 'T61i the later written_at wins on one day: ' || (m -> 2 -> 'newest')::text;
+  assert m -> 2 -> 'start' = '{"on":"2026-11-27","numbers":{"lcp":2500}}'::jsonb, 'T61i start is the last read on or before the go-live day: ' || (m -> 2 -> 'start')::text;
+  assert m -> 0 -> 'start' = 'null'::jsonb and m -> 0 -> 'newest' ->> 'on' = '2026-12-02', 'T61i no read before the go-live day: start is null';
+  assert not (m -> 2 ? 'host') and not (m -> 2 -> 'newest' ? 'host'), 'T61i a measure item has no host';
+end $$;
+-- (j) a login reads no row
+create function test.t61j() returns void language plpgsql as $$
+declare who text;
+begin
+  assert (select count(*) from public.client_entries) > 0, 'T61j setup: rows exist';
+  set local role authenticated;
+  foreach who in array array['00000000-0000-0000-0000-00000000000a|aal2', '00000000-0000-0000-0000-00000000000e|aal1', '00000000-0000-0000-0000-00000000005f|aal2'] loop
+    perform test.act_as(split_part(who, '|', 1), split_part(who, '|', 2));
+    assert (select count(*) from public.client_entries) = 0, 'T61j a login reads no row (the policy lets none through)';
+  end loop;
+  reset role;
+end $$;
+-- (k) removal: a removed client removes its entries; a removed staff login leaves by_staff null
+create function test.t61k() returns void language plpgsql as $$
+declare w uuid := '61616161-0000-0000-0000-0000000000a3'; u uuid := '61616161-0000-0000-0000-0000000000b1'; n bigint;
+begin
+  assert (select count(*) from public.client_entries where workspace_id = w) = 0, 'T61k setup: a clean client';
+  perform service.add_entry(test.t61_s(), w, 'deploy', test.t61_dep());
+  perform service.add_entry(test.t61_s(), w, 'request', test.t61_req());
+  insert into auth.users (id, email) values (u, 'test-t61k@test');
+  update public.client_entries set by_staff = u where workspace_id = w;
+  delete from auth.users where id = u;
+  assert (select count(*) = 2 and bool_and(by_staff is null) from public.client_entries where workspace_id = w), 'T61k a removed staff login leaves the rows with by_staff null';
+  delete from workspaces where id = w;
+  assert (select count(*) from public.client_entries where workspace_id = w) = 0, 'T61k a removed client removes its entries';
+end $$;
+-- (l) private.host_norm equals the skill's hostOf on the shared list (schemas/host-norm-cases.json), and none or empty gives null
+create function test.t61l() returns void language plpgsql as $$
+declare c jsonb; got text; cases jsonb := nullif(current_setting('test.t61_hn', true), '')::jsonb; x text;
+begin
+  assert cases is not null and jsonb_array_length(cases) >= 12, 'T61l the list host-norm-cases.json was not read (run from the repository root)';
+  for c in select * from jsonb_array_elements(cases) loop
+    execute format('select private.host_norm(%L)', c ->> 'input') into got;
+    assert got is not distinct from c ->> 'expected', 'T61l host_norm(' || (c ->> 'input') || ') = ' || coalesce(got, 'null') || ', the list says ' || (c ->> 'expected');
+  end loop;
+  foreach x in array array['none', '', ' ', 'NONE'] loop
+    execute format('select private.host_norm(%L)', x) into got;
+    assert got is null, 'T61l host_norm of "' || x || '" is null';
+  end loop;
+end $$;
+-- (m) the method words are the words of schemas/measure-methods.json, as (source, method) pairs: each pair is accepted, every other pair is refused
+create function test.t61m() returns void language plpgsql as $$
+declare doc jsonb := nullif(current_setting('test.t61_mm', true), '')::jsonb; e uuid := '61616161-0000-0000-0000-0000000000a4'; s text; wd text; i int := 0; ok int := 0; no int := 0; pairs text[];
+begin
+  perform 1 from public.client_entries limit 1;
+  assert doc is not null and jsonb_array_length(doc -> 'methods') >= 10, 'T61m the list measure-methods.json was not read (run from the repository root)';
+  pairs := array(select s2 || '/' || (m ->> 'word') from jsonb_array_elements(doc -> 'methods') m, jsonb_array_elements_text(m -> 'sources') s2);
+  for s in select distinct s2 from jsonb_array_elements(doc -> 'methods') m, jsonb_array_elements_text(m -> 'sources') s2 order by 1 loop
+    for wd in select m ->> 'word' from jsonb_array_elements(doc -> 'methods') m order by 1 loop
+      i := i + 1;
+      if s || '/' || wd = any (pairs) then
+        execute test.t61_ae(test.t61_s(), e::text, 'measure', test.t61_mea(jsonb_build_object('host', 'test-t61-d.example', 'source', s, 'method', wd, 'numbers', jsonb_build_object('n', i))));
+        ok := ok + 1;
+      else
+        perform test.t61_err(test.t61_ae(test.t61_s(), e::text, 'measure', test.t61_mea(jsonb_build_object('host', 'test-t61-d.example', 'source', s, 'method', wd, 'numbers', jsonb_build_object('n', i)))), 'I-ANSWER entries: method is not on its list.');
+        no := no + 1;
+      end if;
+    end loop;
+  end loop;
+  assert ok = cardinality(pairs) and ok > 0 and no > 0, 'T61m accepted ' || ok || ' pairs of ' || cardinality(pairs) || ', refused ' || no;
+end $$;
+create function test.t61_run(x text) returns boolean language plpgsql as $$
+begin
+  execute format('select test.t61%s()', x);
+  raise warning 'ERROR: T61% PASS', x;
+  return true;
+exception when others then
+  raise warning 'ERROR: T61% RED %', x, sqlerrm;
+  return false;
+end $$;
+do $$ declare red int := 0; x text;
+begin
+  foreach x in array array['a','b','c','d','e','f','g','h','i','j','k','l','m'] loop
+    if not test.t61_run(x) then red := red + 1; end if;
+  end loop;
+  raise warning 'ERROR: T61 rows: % entries, % of 13 lines red', coalesce((select count(*)::text from public.client_entries where to_regclass('public.client_entries') is not null), 'no table'), red;
+  if red > 0 then raise exception 'T61: % of 13 lines are red', red; end if;
+end $$;
+drop function test.t61_run(text);
+drop function test.t61a(); drop function test.t61b(); drop function test.t61c(); drop function test.t61d(); drop function test.t61e(); drop function test.t61f(); drop function test.t61g(); drop function test.t61h(); drop function test.t61i(); drop function test.t61j(); drop function test.t61k(); drop function test.t61l(); drop function test.t61m();
+drop function test.t61_ref(text, jsonb, text, text); drop function test.t61_err(text, text); drop function test.t61_ar(jsonb, text, text, text, text); drop function test.t61_ae(jsonb, text, text, jsonb);
+drop function test.t61_mea(jsonb); drop function test.t61_req(jsonb); drop function test.t61_dep(jsonb); drop function test.t61_s();
 
 select 'ALL TENANCY TESTS PASSED' as result;
 rollback;
