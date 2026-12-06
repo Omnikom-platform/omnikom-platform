@@ -1,4 +1,5 @@
-// Usage: node mutants-research.mjs [--only <name substring>[|<another>]] [--jobs 3]
+// Usage: node mutants-research.mjs [--only <name substring>[|<another>]] [--part i/n] [--jobs 3]
+// --part i/n (after --only): row x (from 0) of the selection goes to part (x mod n)+1; CI runs the rows in n parts.
 // Watched-fail for test-research.mjs (CLAUDE.md Rule 2): for every mutant, copy the scripts to a temp folder, break ONE thing the test
 // claims to guard (the patch asserts its target text exists exactly once, so "the patch never applied" cannot pass as green), run the
 // test against the copy, and require that the NAMED check goes red. Baseline (unmutated copy) must be all green first.
@@ -13,6 +14,12 @@ import { testTmp } from "./lib-test-kit.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
+let part = null;
+if (args.includes("--part")) {
+  const pm = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(args[args.indexOf("--part") + 1] || "");
+  if (!pm || Number(pm[1]) > Number(pm[2])) { console.log("STOP: --part needs i/n, whole numbers, 1 <= i <= n"); process.exit(1); }
+  part = { i: Number(pm[1]), n: Number(pm[2]) };
+}
 const jobs = args.includes("--jobs") ? Number(args[args.indexOf("--jobs") + 1]) : 3;
 // What the copy needs is COMPUTED, never listed by hand: a hand list missed measure-sources.mjs once authority.mjs imported it, the
 // baseline copy crashed on the missing import and 0 of 76 mutants ran. Seeds = test-research.mjs, every script it names (it starts them
@@ -188,7 +195,10 @@ const M = [
   ["market D11: collides compares the whole search", "research-cluster.mjs", "(label ? sameService(a, b, label) : sameQuery(a, b))", "sameQuery(a, b)", "clusters: a service x city and the same words", "test-research-market.mjs"],
 ];
 
-const sel = M.filter((m) => !only || only.split("|").some((o) => m[0].includes(o))); // --only "a|b" runs the mutants whose name contains a or b
+const picked = M.filter((m) => !only || only.split("|").some((o) => m[0].includes(o))); // --only "a|b" runs the mutants whose name contains a or b
+const sel = part ? picked.filter((m, x) => x % part.n === part.i - 1) : picked;
+if (part && sel.length === 0) { console.log(`STOP: part ${part.i} of ${part.n} has no row (the selection has ${picked.length})`); process.exit(1); }
+if (part) console.log(`mutants-research: part ${part.i} of ${part.n} runs ${sel.length} of ${picked.length} rows`);
 const mk = () => testTmp("pewp-mut-");
 function copyScripts(to) { for (const f of NEEDED) fs.copyFileSync(path.join(here, f), path.join(to, f)); }
 function runTest(scriptsDir, test = "test-research.mjs") {
