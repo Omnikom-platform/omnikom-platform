@@ -24,6 +24,7 @@ export const STEPS = [
   S('contract tests', 'contracts/test/run.mjs'),
   S('test cluster ports', 'supabase/tests/cluster-port.test.mjs'),
   S('mutant lists', 'supabase/tests/mutant-lists.test.mjs'),
+  S('wall select', 'supabase/tests/wall-select.test.mjs'),
   S('real migration failure named', 'supabase/tests/real-failure.test.mjs'),
   S('test cluster port probe', 'supabase/tests/port-probe.mjs'),
   S('head land-script gate (gate-lib)', 'factory/briefs/gate-lib.test.mjs'),
@@ -67,8 +68,8 @@ export const STEPS = [
   ADV('Advisor pattern rewrite tests', 'test/test-rewrites.mjs'), ADV('Advisor 5.1 compiler tests', 'test/test-compile-51.mjs'), ADV('Advisor engine names no client text', 'test/no-client-text.mjs'),
   ADV('Advisor golden turns', 'test/golden-turns.mjs'), ADV('Advisor session report tests', 'test/test-report.mjs'), ADV('Advisor provision script tests', 'test/test-provision.mjs'),
   // the database walls: Postgres starts only for these (postgres: true)
-  // noMutants: a change under supabase/migrations/ alone runs the walls with --no-mutants (the real migration and the upgrade case); the walls' own folder runs them with mutants
-  S('database walls', 'supabase/tests/run-local.mjs', { postgres: true, noMutants: true }),
+  // noMutants: a change under supabase/migrations/ alone runs the walls with --changed-migration <file> each (the real migration, the upgrade case and only the mutants whose wall text is in those files); --jobs 4 pools the mutants (CI-DIET-4); the walls' own folder runs them with mutants
+  S('database walls', 'supabase/tests/run-local.mjs', { args: ['--jobs', '4'], postgres: true, noMutants: true }),
   S('publish-ready parity (SQL vs JS)', 'supabase/tests/publish-parity.mjs', { postgres: true }),
   S('Migration applier proof', 'tools/migration-lint/test/apply-proof.mjs', { postgres: true }),
   S('inbox-state tests', 'supabase/ops/test/inbox-state.test.mjs', { postgres: true }),
@@ -82,7 +83,7 @@ export const STEPS = [
 // CI-DIET turn 6: the ruleset 27752725 requires 9 check names, so ci.yml has 9 jobs and each runs one group (`test --changed --group <id>`).
 // Every FAST step is in exactly one group; a group no change reaches prints SKIP and passes. secrets and workflows hold no step: their jobs scan with gitleaks / actionlint.
 export const GROUPS = ['gates', 'factory', 'functions', 'audit', 'cli', 'dashboard', 'departments', 'secrets', 'workflows'];
-const GROUP_STEPS = { "gates": [ "CLI database tests", "contract tests", "test cluster ports", "mutant lists", "real migration failure named", "test cluster port probe", "deno check (changed functions)", "specs + traceability", "specs: deployed-function rule", "machine-call signature", "no model in runtime (D38)", "Migration lint (the real folder)", "Migration lint tests", "e2e cleanup", "dashboard preview port", "database walls", "publish-ready parity (SQL vs JS)", "Migration applier proof", "inbox-state tests", "alerts tests", "promote-check tests", "backup tests", "restore drill tests" ], "factory": [ "head land-script gate (gate-lib)", "Factory tests", "Runner tests", "Lead endpoint tests", "Advisor flow tests", "Advisor budget test", "Advisor pack validator tests", "Advisor VTV engine tests", "Advisor no-meaning tests", "Advisor intent-miss tests", "Advisor pattern rewrite tests", "Advisor 5.1 compiler tests", "Advisor engine names no client text", "Advisor golden turns", "Advisor session report tests", "Advisor provision script tests" ], "functions": [ "function deploy tool" ], "audit": [ "Audit tests", "Search skill tests", "search gate tests" ], "cli": [ "CLI unit tests", "Team kit hook tests", "process guard tests" ], "dashboard": [ "Dashboard tests" ], "departments": [ "ICM index is fresh", "One owner per path", "Department tool tests", "Client record tests", "ICM tests", "Client files", "site manifest tests", "site sign tests", "site seal tests", "site deploy tests", "site project tests", "Secret receiver tests", "Site backup URL tests", "Dependency scan tests", "test alert tests", "bring-up tests", "alert sender tools" ] };
+const GROUP_STEPS = { "gates": [ "CLI database tests", "contract tests", "test cluster ports", "mutant lists", "wall select", "real migration failure named", "test cluster port probe", "deno check (changed functions)", "specs + traceability", "specs: deployed-function rule", "machine-call signature", "no model in runtime (D38)", "Migration lint (the real folder)", "Migration lint tests", "e2e cleanup", "dashboard preview port", "database walls", "publish-ready parity (SQL vs JS)", "Migration applier proof", "inbox-state tests", "alerts tests", "promote-check tests", "backup tests", "restore drill tests" ], "factory": [ "head land-script gate (gate-lib)", "Factory tests", "Runner tests", "Lead endpoint tests", "Advisor flow tests", "Advisor budget test", "Advisor pack validator tests", "Advisor VTV engine tests", "Advisor no-meaning tests", "Advisor intent-miss tests", "Advisor pattern rewrite tests", "Advisor 5.1 compiler tests", "Advisor engine names no client text", "Advisor golden turns", "Advisor session report tests", "Advisor provision script tests" ], "functions": [ "function deploy tool" ], "audit": [ "Audit tests", "Search skill tests", "search gate tests" ], "cli": [ "CLI unit tests", "Team kit hook tests", "process guard tests" ], "dashboard": [ "Dashboard tests" ], "departments": [ "ICM index is fresh", "One owner per path", "Department tool tests", "Client record tests", "ICM tests", "Client files", "site manifest tests", "site sign tests", "site seal tests", "site deploy tests", "site project tests", "Secret receiver tests", "Site backup URL tests", "Dependency scan tests", "test alert tests", "bring-up tests", "alert sender tools" ] };
 for (const [g, names] of Object.entries(GROUP_STEPS)) for (const n of names) { const s = STEPS.find(x => x.name === n); if (s) s.group = g; }
 export const ALL_TRIGGERS = ['.github/workflows/ci.yml', '.github/workflows/full.yml', 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'];
 export const NO_TEST = 'tools/omnikom-cli/no-test.tsv';
@@ -161,7 +162,7 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
   if (allWhy) for (const s of present) if (!s.postgres && !picked.has(s)) pick(s, allWhy);
   const chosen = present.filter(s => picked.has(s));
   const cmdOf = s => {
-    if (s.kind !== 'deno') return ['node', s.script, ...s.args, ...(s.noMutants && picked.get(s).every(f => f.startsWith('supabase/migrations/')) ? ['--no-mutants'] : [])];
+    if (s.kind !== 'deno') return ['node', s.script, ...s.args, ...(s.noMutants && picked.get(s).length && picked.get(s).every(f => f.startsWith('supabase/migrations/')) ? picked.get(s).flatMap(f => ['--changed-migration', f]) : [])];
     const ts = picked.get(s).filter(f => /\.tsx?$/.test(f));
     return ts.length ? ['deno', 'check', ...ts] : ['deno', 'task', 'check'];
   };
