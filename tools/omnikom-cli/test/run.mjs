@@ -1534,6 +1534,8 @@ commit;`;
       const OF = '0ff00000' + SU.slice(8), F2 = '58c0f000' + S2.slice(8), SS2 = '58c00000' + S2.slice(8);
       const tally = () => db.query("select (select count(*) from staff_access) || '/' || (select count(*) from audit_log) || '/' || (select count(*) from public.privacy_requests)");
       const lst = () => run(['privacy', 'list', ...T, '--as', 'staff', '--workspace', WS_A]);
+      const { staffSessionSql } = await lib('identity.mjs');
+      const pick = () => db.query(staffSessionSql(PERSONS.staff));   // the id the CLI would send, read from the database
       const ses = (id, user, factor, created, notAfter = 'null') => db.query(`insert into auth.sessions (id, user_id, factor_id, aal, created_at, not_after) values ('${id}', '${user}', '${factor}', 'aal2', ${created}, ${notAfter})`);
       const drop = id => db.query(`delete from auth.sessions where id = '${id}'`);
       const t0 = tally();
@@ -1555,19 +1557,21 @@ commit;`;
       check('privacy open as staff with no session: the output holds no session id, no factor id and no email',
         [SS, SF, SN, OF, 'staff@omnikom'].every(x => !noSes.all.includes(x)), noSes.all.slice(0, 200));
       ses(SN, SU, OF, "now() + interval '1 minute'");   // the newest session is of another factor: 59 refuses it, so it is not used
-      const wf = await lst(); drop(SN);
+      const wf = await lst(); const pickWf = pick(); drop(SN);
       ses(SN, SU, SF, "now() + interval '1 minute'", "now() - interval '1 hour'");   // the newest session is expired: not used either
-      const ex = await lst(); drop(SN);
+      const ex = await lst(); const pickEx = pick(); drop(SN);
       check('staff list: a newer session of another factor and a newer expired session are skipped; the paired live one is used', wf.exit === 0 && ex.exit === 0, `${wf.exit} ${ex.exit} ${(wf.all + ex.all).slice(0, 200)}`);
+      check('staffSession picks the paired live session, not the newer one of another factor nor the newer expired one', pickWf === SS && pickEx === SS, `${pickWf} ${pickEx} want ${SS}`);
       // another staff login with a newer session of its own factor: not used for this login
       db.query(`insert into auth.users (id, email) values ('${S2}', 'staff2@test') on conflict do nothing`);
       db.query(`insert into auth.mfa_factors (id, user_id, factor_type, status) values ('${F2}', '${S2}', 'totp', 'verified') on conflict do nothing`);
       db.query(`insert into public.staff (user_id, factor_id) values ('${S2}', '${F2}') on conflict do nothing`);
       ses(SS2, S2, F2, "now() + interval '1 minute'");
-      const other = await lst();
+      const other = await lst(); const pickOther = pick();
       db.query(`delete from auth.sessions where id = '${SS2}'`); db.query(`delete from public.staff where user_id = '${S2}'`);
       db.query(`delete from auth.mfa_factors where id = '${F2}'`); db.query(`delete from auth.users where id = '${S2}'`);
       check("staff list: another login's newer session is not used", other.exit === 0, other.all.slice(0, 200));
+      check("staffSession picks this login's session, not the newer one of another staff login", pickOther === SS, `${pickOther} want ${SS}`);
     }
     db.query("delete from public.privacy_requests where subject like 'priv-b-%@example.test'");
 
