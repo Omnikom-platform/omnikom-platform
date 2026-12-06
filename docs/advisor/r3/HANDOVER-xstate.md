@@ -11,7 +11,7 @@ engine+pure    87079 raw 24983 gzip
 actor-only     49876 raw 13993 gzip
 pure-only      46714 raw 13199 gzip
 pack omnikom-io 324949 raw 68571 gzip
-pack vtv 28046 raw 5436 gzip
+pack hp 28046 raw 5436 gzip
 ```
 With the UI at its 15,000 B target: 15,000 + 25,775 + 68,571 = 109,346 B of 125,324 B. XState fits; no hand-written table.
 
@@ -19,7 +19,7 @@ With the UI at its 15,000 B target: 15,000 + 25,775 + 68,571 = 109,346 B of 125,
 - xstate pinned to an exact version at least 7 days old; @xstate/graph only as a devDependency and only if the owner approved it.
 - The budget test fails red by a mutant over 125,324 B.
 - Byte-equal proof: every guided-script path, cp11 and golden 10,765.
-- VTV's qualify flow stays out (its slots have no ask lines; those are client words).
+- HP's qualify flow stays out (its slots have no ask lines; those are client words).
 
 ## What is built
 - `engine/flows.mjs` (new): one XState machine per pack from `pack.flows`, run with XState's pure `transition()`. Pages are states;
@@ -70,8 +70,8 @@ baseline {"PASS":824,"PARTIAL":62,"FAIL":29} rows 915 | new {"PASS":834,"PARTIAL
 graded better=10 worse=0 | rows whose input differs=0 | rows whose reply text differs=9
 CP11 RUN PASS: zero graded drops
 results.jsonl against the 0ae1baa3 run: rows that differ in any field (timing fields aside): 0
-PACK VALID: omnikom-io 0.1.0 | PACK VALID: vtv 0.1.0 | converter twice: sha256 be2e84d2... both runs
-VTV ENGINE TEST PASS: 25 of 25 (3 of 3 caught) | NO MEANING 8 of 8 (3 of 3) | INTENT MISSES 8 of 8 (1 of 1)
+PACK VALID: omnikom-io 0.1.0 | PACK VALID: hp 0.1.0 | converter twice: sha256 be2e84d2... both runs
+HP ENGINE TEST PASS: 25 of 25 (3 of 3 caught) | NO MEANING 8 of 8 (3 of 3) | INTENT MISSES 8 of 8 (1 of 1)
 PATTERN REWRITES 43 of 43 (6 of 6) | COMPILE 51 10 of 10 (4 of 4) | NO CLIENT TEXT: PASS (207 intent ids, 23 families checked)
 ```
 cp11's FAIL -> PASS rows are unchanged from 0ae1baa3: #519 #560 #741 #789 #792 #859 #873 #885 #887 #902.
@@ -86,6 +86,6 @@ Lockfile diff in this job: none (both pinned exact in `factory/advisor/package.j
 dev). osv-scanner on `factory/advisor/package-lock.json`: "No issues found".
 
 ## NOT DONE in this job
-VTV's qualify flow (client words); the card storing the saved position in sessionStorage (OMNIKOM-IO-SITE's lane, through the head);
+HP's qualify flow (client words); the card storing the saved position in sessionStorage (OMNIKOM-IO-SITE's lane, through the head);
 the engine's own conversation (`respond`) inside the machine (ADR 002 in full). CI: the ci.yml job `advisor` came after this
 job (head 01:58), with the R3 report.
