@@ -103,6 +103,10 @@ async function scenarios(dir) {
     check("8b: the printed URL answers with the board page", cs.port ? (await ask(cs.port, { host: "127.0.0.1:" + cs.port })).status === 200 : false, "no port");
     const cb = await cli(["--serve", "--port", "abc", "--root", root, "--clients", clients]);
     check("8c: a port that is not a number is exit 2 and nothing serves", cb.code === 2 && !cb.url, JSON.stringify([cb.code, cb.err]));
+    // C2b: no records folder = exit 3 with the unblock line (the gate CLI, the workspace empty)
+    const wsG = path.join(tmp, "wsgate"); fs.mkdirSync(path.join(wsG, "clients"), { recursive: true });
+    const gg = await new Promise((res) => { let o = "", e = ""; const cp = spawn(process.execPath, [path.join(dir, "gather-gate.mjs"), "some-client", "seo", "doctor"], { env: { ...process.env, PEWP_WORKSPACE_DIR: wsG }, windowsHide: true }); cp.stdout.on("data", (d) => (o += d)); cp.stderr.on("data", (d) => (e += d)); const to = setTimeout(() => { cp.kill(); res({ code: "timeout", o, e }); }, 60000); cp.on("close", (code) => { clearTimeout(to); res({ code, o, e }); }); });
+    check("GATE3: the gate with no records folder is exit 3 and the unblock line", gg.code === 3 && /BLOCKED: no client records folder .*unblocks/.test(gg.e), JSON.stringify([gg.code, gg.e.slice(0, 200)]));
   } finally { for (const c of closers) { try { c.server ? await new Promise((r) => c.server.close(r)) : c.close?.(); } catch { /* closed */ } } rmTmp(tmp); }
   return results;
 }
@@ -113,6 +117,7 @@ const MUTANTS = [
   one("the gather POST route ignores the clients folder", "board-server.mjs", "!hostsOf(skillDir, clientsDir).includes(b.client)", "!hostsOf(skillDir).includes(b.client)", /^6c[a-z]?:/),
   one("the server's host list ignores the clients folder", "board-server.mjs", "hostsOf(skillDir, clientsDir).includes(hostName)", "hostsOf(skillDir).includes(hostName)", /^6b[a-z]?:/),
   one("--serve is not read by the verb", "board.mjs", 'A.includes("--serve")', 'A.includes("--serv3")', /^8a[a-z]?:/, /^8b[a-z]?:/),
+  one("the gate exits 2 where no records folder blocks", "gather-gate.mjs", "return { code: 3, error: e.message, line: null }", "return { code: 2, error: e.message, line: null }", /^GATE3:/),
   one("the server binds every address", "board-server.mjs", "if (host !== \"127.0.0.1\") return Promise.reject(", "if (false) return Promise.reject(", /^3b[a-z]?:/, /^3c[a-z]?:/),
   one("the Host is not checked", "board-server.mjs", "if (!ok.includes(String(req.headers.host ?? \"\")))", "if (false)", /^4b[a-z]?:/),
   one("a POST is answered", "board-server.mjs", "if (req.method !== \"GET\")", "if (false)", /^5a[a-z]?:/),

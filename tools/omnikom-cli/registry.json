@@ -157,7 +157,7 @@
         "out": { "value": true, "help": "the HTML file to write (default: site-checks/_board/board.html, git-ignored)" },
         "only": { "value": true, "help": "one client: part of its host" },
         "root": { "value": true, "help": "the SEO skill's folder (default: this repository's copy)" },
-        "clients": { "value": true, "help": "the clients folder (default: this repository's clients/)" },
+        "clients": { "value": true, "help": "the client records folder (default: every <workspace>/clients/*/record/<slug>; none found = BLOCKED, exit 3)" },
         "serve": { "value": false, "help": "run the read-only local app on 127.0.0.1 and print its URL; it stays up until stopped" },
         "port": { "value": true, "help": "with --serve: the port to ask for (default 4717; taken, a free one is used and printed; an asked port that is taken is an error)" }
       },

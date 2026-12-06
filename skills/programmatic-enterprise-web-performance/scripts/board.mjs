@@ -1,7 +1,7 @@
 // board.mjs: the client board (CLIENT-BOARD). Reads clients/<slug>/ and site-checks/<host>/.pewp and writes ONE self-contained HTML:
 // an index of clients, then one profile per client: what we are not collecting, the condition, then each data family with real titles.
 // Reads only: it never writes to a .pewp or a client folder. The output goes where --out says (default: site-checks/_board/, which is git-ignored).
-// Usage: node board.mjs [--root <skill dir>] [--clients <clients dir>] [--out <file>] [--only <host part>]   Prints the HTML path.
+// Usage: node board.mjs [--root <skill dir>] [--clients <records dir>] [--out <file>] [--only <host part>]   Prints the HTML path.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,17 +19,27 @@ export const lc = (s) => String(s ?? "").toLowerCase();
 // First: the folder whose board.json "host" is this host (lowercase, no leading www.). Never TEMPLATE, test or a name starting with "_".
 const nh = (h) => lc(h).replace(/^www\./, "");
 const skipDir = (d) => lc(d) === "template" || lc(d) === "test" || d.startsWith("_");
-const dirsOf = (clientsDir) => { try { return fs.readdirSync(clientsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; } };
-const hostOfBoard = (clientsDir, d) => { const h = readJson(path.join(clientsDir, d, "board.json"))?.host; return typeof h === "string" && h.trim() ? nh(h.trim()) : null; };
+// The records: clientsDir is a folder of record folders (--clients, the tests) or a Map slug -> record folder (the default, below).
+export const recDir = (clientsDir, slugName) => (clientsDir instanceof Map ? clientsDir.get(slugName) : path.join(clientsDir, slugName));
+const dirsOf = (clientsDir) => { if (clientsDir instanceof Map) return [...clientsDir.keys()]; try { return fs.readdirSync(clientsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name); } catch { return []; } };
+const hostOfBoard = (clientsDir, d) => { const h = readJson(path.join(recDir(clientsDir, d), "board.json"))?.host; return typeof h === "string" && h.trim() ? nh(h.trim()) : null; };
 export function clientFolder(clientsDir, host, name) {
   const dirs = dirsOf(clientsDir); if (!dirs.length) return null;
   const byHost = dirs.find((d) => !skipDir(d) && hostOfBoard(clientsDir, d) === nh(host)); if (byHost) return byHost;
-  const title = (d) => { try { return /^#\s*(.+)/m.exec(fs.readFileSync(path.join(clientsDir, d, "profile.md"), "utf8"))?.[1] ?? ""; } catch { return ""; } };
+  const title = (d) => { try { return /^#\s*(.+)/m.exec(fs.readFileSync(path.join(recDir(clientsDir, d), "profile.md"), "utf8"))?.[1] ?? ""; } catch { return ""; } };
   const label = lc(host).split(".")[0];
   return dirs.find((d) => name && lc(title(d)).startsWith(lc(name))) ?? dirs.find((d) => d.length > 2 && label.startsWith(lc(d)) && d !== "test") ?? null;
 }
+// The default records list: every <workspace>/clients/*/record/<slug> folder (the workspace is found as lib-home.mjs finds it). None = BLOCKED, exit 3, never an empty board.
+export class NoRecordsError extends Error { constructor(msg) { super(msg); this.name = "NoRecordsError"; this.exitCode = 3; } }
+export function defaultRecords(env = process.env) {
+  const ws = workspaceRoot(env), base = ws ? path.join(ws, "clients") : null, map = new Map();
+  if (base) for (const c of dirsOf(base)) for (const s of dirsOf(path.join(base, c, "record"))) if (!skipDir(s) && !map.has(s)) map.set(s, path.join(base, c, "record", s));
+  if (!map.size) throw new NoRecordsError("BLOCKED: no client records folder (" + (base ? base + "/<client folder>/record/<slug>" : "no workspace found") + ") | unblocks: run from the workspace or pass --clients");
+  return map;
+}
 // Every client host: the union of the hosts with a .pewp and the hosts named in clients/*/board.json, each once, sorted. One list for the board and the app.
-export function clientHostsOf(skillDir, clientsDir = path.resolve(skillDir, "..", "..", "clients")) {
+export function clientHostsOf(skillDir, clientsDir = defaultRecords()) {
   const sc = path.join(skillDir, "site-checks"), out = new Set();
   try { for (const d of fs.readdirSync(sc, { withFileTypes: true })) if (d.isDirectory() && !d.name.startsWith("_") && fs.existsSync(path.join(sc, d.name, ".pewp"))) out.add(d.name); } catch { /* no site-checks */ }
   // JOB-13 A12b2: a run home under <workspace>/clients/*/site-checks/<host> lists its host too (no workspace: as today)
@@ -38,13 +48,13 @@ export function clientHostsOf(skillDir, clientsDir = path.resolve(skillDir, ".."
   for (const d of dirsOf(clientsDir)) { const h = skipDir(d) ? null : hostOfBoard(clientsDir, d); if (h) out.add(h); }
   return [...out].sort();
 }
-const builtSiteOf = (clientsDir, folder) => { const j = folder ? readJson(path.join(clientsDir, folder, "board.local.json")) : null; return j?.builtSite && fs.existsSync(j.builtSite) ? j.builtSite : null; };
+const builtSiteOf = (clientsDir, folder) => { const j = folder ? readJson(path.join(recDir(clientsDir, folder), "board.local.json")) : null; return j?.builtSite && fs.existsSync(j.builtSite) ? j.builtSite : null; };
 
 // board.json beside the record (committed): rows -> {applies:false, why, source} | {applies:"unknown", why} | {reading:"national"}; the ids of the facts.md rows (F-...) are what a NOT APPLICABLE source may name
 export function clientRulesOf(clientsDir, folder) {
-  const bj = folder ? readJson(path.join(clientsDir, folder, "board.json")) : null;
+  const bj = folder ? readJson(path.join(recDir(clientsDir, folder), "board.json")) : null;
   if (!bj || typeof bj.rows !== "object" || !bj.rows) return null;
-  let facts = ""; try { facts = fs.readFileSync(path.join(clientsDir, folder, "facts.md"), "utf8"); } catch { /* no facts file: no fact ids */ }
+  let facts = ""; try { facts = fs.readFileSync(path.join(recDir(clientsDir, folder), "facts.md"), "utf8"); } catch { /* no facts file: no fact ids */ }
   const factIds = new Set(facts.split("\n").map((l) => /^\|\s*(F-[A-Z0-9-]+)/.exec(l)?.[1]).filter(Boolean));
   return { rows: bj.rows, factIds };
 }
@@ -55,7 +65,7 @@ export function readClient({ skillDir, clientsDir, host, contract }) {
   const cov = buildCoverage({ pewp, contract, siteRoot, client: clientRulesOf(clientsDir, folder) });
   const J = (f) => readJson(path.join(pewp, f));
   const report = J("report.json");
-  const status = folder ? (() => { try { return /\*\*One line[^*]*\*\*\s*(.+)/.exec(fs.readFileSync(path.join(clientsDir, folder, "status.md"), "utf8"))?.[1] ?? null; } catch { return null; } })() : null;
+  const status = folder ? (() => { try { return /\*\*One line[^*]*\*\*\s*(.+)/.exec(fs.readFileSync(path.join(recDir(clientsDir, folder), "status.md"), "utf8"))?.[1] ?? null; } catch { return null; } })() : null;
   const dates = ["research/seeds.json", "research/autocomplete.json", "research/serp.json", "research/trends.json", "research/ads.json"].map((f) => J(f)?.generatedAt).filter(Boolean).sort();
   return { host, pewp, business, services, cov, report, status, siteRoot, readOn: dates.length ? dates[dates.length - 1].slice(0, 10) : null, J, folder };
 }
@@ -115,7 +125,7 @@ export function renderBoard(clients) {
   return "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Client board</title><style>" + css + "</style></head><body><main>" + idx + clients.map(profileHtml).join("") + "</main></body></html>\n";
 }
 
-export function buildBoard({ skillDir = path.resolve(here, ".."), clientsDir = path.resolve(skillDir, "..", "..", "clients"), only = null, contract = readJson(path.join(here, "client-board-contract.json")) } = {}) {
+export function buildBoard({ skillDir = path.resolve(here, ".."), clientsDir = defaultRecords(), only = null, contract = readJson(path.join(here, "client-board-contract.json")) } = {}) {
   try { ORDER = Object.fromEntries((readJson(path.join(skillDir, "pipeline.json"))?.steps ?? []).map((s, i) => [s.id, i])); } catch { ORDER = {}; }
   if (!fs.existsSync(path.join(skillDir, "site-checks"))) throw new Error("no site-checks folder in " + path.basename(skillDir));
   const hosts = clientHostsOf(skillDir, clientsDir).filter((h) => !only || h.includes(only));
@@ -131,13 +141,13 @@ if (isMain(import.meta.url)) {
     if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port < 65536)) { console.error("board: --port needs a whole number"); process.exit(2); }
     // not awaited: board-server imports board-app, which imports this file; awaiting here would wait on itself
     import("./board-server.mjs").then(({ startBoardServer }) => startBoardServer({ skillDir, clientsDir: opt("--clients") ? path.resolve(opt("--clients")) : undefined, port, log: (l) => console.log(l) }))
-      .catch((e) => { console.error("board: " + e.message); process.exit(1); });
+      .catch((e) => { console.error(e.exitCode === 3 ? e.message : "board: " + e.message); process.exit(e.exitCode === 3 ? 3 : 1); });
   } else {
   const out = path.resolve(opt("--out") ?? path.join(skillDir, "site-checks", "_board", "board.html"));
   try {
     const html = buildBoard({ skillDir, clientsDir: opt("--clients") ? path.resolve(opt("--clients")) : undefined, only: opt("--only") });
     fs.mkdirSync(path.dirname(out), { recursive: true }); fs.writeFileSync(out, html);
     console.log(out);
-  } catch (e) { console.error("board: " + e.message); process.exit(1); }
+  } catch (e) { console.error(e.exitCode === 3 ? e.message : "board: " + e.message); process.exit(e.exitCode === 3 ? 3 : 1); }
   }
 }

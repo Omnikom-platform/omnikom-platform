@@ -10,7 +10,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
-import { readClient } from "./board.mjs";
+import { readClient, defaultRecords, recDir } from "./board.mjs";
 import { readJson } from "./lib-board.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -107,10 +107,13 @@ export function pendingDeps(pipeline, row, step, state) {
   return visit(step);
 }
 
-export async function runGate({ client, family, step, skillDir = path.resolve(here, ".."), clientsDir = path.resolve(skillDir, "..", "..", "clients"), spawnFn = spawn, startScript = path.join(here, "start.mjs"), portOf = defaultPortOf }) {
+export async function runGate({ client, family, step, skillDir = path.resolve(here, ".."), clientsDir, spawnFn = spawn, startScript = path.join(here, "start.mjs"), portOf = defaultPortOf }) {
   const refuse = (error) => ({ code: 2, error, line: null });
   if (typeof client !== "string" || !/^[a-z0-9-]+$/.test(client)) return refuse("the client is not a plain slug");
-  if (!fs.existsSync(path.join(clientsDir, client)) || !fs.statSync(path.join(clientsDir, client)).isDirectory()) return refuse("no such client folder");
+  // no records folder = BLOCKED (code 3), never "no such client"; the default is every <workspace>/clients/*/record/<slug>
+  if (!clientsDir) { try { clientsDir = defaultRecords(); } catch (e) { if (e.exitCode === 3) return { code: 3, error: e.message, line: null }; throw e; } }
+  const rec = recDir(clientsDir, client);
+  if (!rec || !fs.existsSync(rec) || !fs.statSync(rec).isDirectory()) return refuse("no such client folder");
   const shape = checkShape({ client, family, step }, { skillDir });
   if (shape.error) return refuse(shape.error);
   const { row, pipeline, contract } = shape;
@@ -181,6 +184,7 @@ if (isMain(import.meta.url) && process.argv[2] === "--pretool") {
   const [client, family, step, ...rest] = process.argv.slice(2);
   if (!client || !family || !step || rest.length) { console.error("usage: node gather-gate.mjs <client> <family> <step-id>"); process.exit(2); }
   const r = await runGate({ client, family, step });
+  if (r.code === 3) { console.error(r.error); process.exit(3); }
   if (r.code === 2) { console.error("refused: " + r.error); process.exit(2); }
   console.log(JSON.stringify(r.line));
   process.exit(0);
