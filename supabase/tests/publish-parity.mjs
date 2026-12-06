@@ -86,8 +86,8 @@ const CONTRACTS = [
   ['stress (inline)', STRESS],
   ['sites/test-demo-a', load('sites/test-demo-a/contract.json')],
   ['examples/elev8', load('contracts/examples/elev8/contract.json')],
-  ['examples/rainmaker', load('contracts/examples/rainmaker/contract.json')],
-  ['examples/vtv', load('contracts/examples/vtv/contract.json')],
+  ['examples/birch-hollow', load('contracts/examples/birch-hollow/contract.json')],
+  ['examples/harbor-pine', load('contracts/examples/harbor-pine/contract.json')],
 ];
 
 // ---------- a complete item for a collection, from its field definitions ----------

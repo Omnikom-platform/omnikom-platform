@@ -219,17 +219,17 @@ for (const [code, mutate] of contractCases) {
 {
   const { readFileSync } = await import('node:fs');
   const ex = n => JSON.parse(readFileSync(resolve(DIR, 'examples', n, 'contract.json'), 'utf8'));
-  const elev8 = ex('elev8'), rm = ex('rainmaker');
-  check('examples: ELEV8 and Rainmaker validate with their crm lists', validateContract(elev8).length === 0 && validateContract(rm).length === 0, JSON.stringify([...validateContract(elev8), ...validateContract(rm)]));
+  const elev8 = ex('elev8'), rm = ex('birch-hollow');
+  check('examples: ELEV8 and Birch Hollow validate with their crm lists', validateContract(elev8).length === 0 && validateContract(rm).length === 0, JSON.stringify([...validateContract(elev8), ...validateContract(rm)]));
   const lt = c => c.crm.lead_types.map(e => e.key);
-  check('examples: ELEV8 has the 15 real-estate types and 19 statuses; Rainmaker the 15 insurance types and 18 (the owner\'s answering machine and voicemail left are two)', lt(elev8).length === 15 && elev8.crm.statuses.length === 19 && lt(rm).length === 15 && rm.crm.statuses.length === 18 && [elev8, rm].every(c => ['answering-machine', 'voicemail-left'].every(k => c.crm.statuses.some(x => x.key === k))));
+  check('examples: ELEV8 has the 15 real-estate types and 19 statuses; Birch Hollow the 15 insurance types and 18 (the owner\'s answering machine and voicemail left are two)', lt(elev8).length === 15 && elev8.crm.statuses.length === 19 && lt(rm).length === 15 && rm.crm.statuses.length === 18 && [elev8, rm].every(c => ['answering-machine', 'voicemail-left'].every(k => c.crm.statuses.some(x => x.key === k))));
   check("examples: ELEV8's contact form allows listing-question and maps Ask about this home to it, not to buy", elev8.forms.contact.fields.leadType.options.includes('listing-question')
     && elev8.forms.contact.leadTypeFrom.field === 'leadType' && elev8.forms.contact.leadTypeFrom.map['listing-question'] === 'listing-question' && elev8.forms.contact.leadTypeFrom.map.buyer === 'buy' && elev8.forms.contact.leadTypeFrom.map.seller === 'sell');
   check('examples: every ELEV8 form says how it sets the lead type', Object.values(elev8.forms).every(f => f.leadType || f.leadTypeFrom));
-  check('examples: Rainmaker maps its three products and sends the careers form to agent-recruiting', rm.forms.inquiry.leadTypeFrom.map.annuities === 'annuity' && rm.forms['careers-interest'].leadType === 'agent-recruiting');
-  const vtv = ex('vtv');
-  check('examples: VTV validates with its money and city words (VE-P4): her 11 cities, and no money phrase holds a city', validateContract(vtv).length === 0 && vtv.search?.cities.length === 11
-    && vtv.search.money.length > 0 && vtv.search.money.every(m => !vtv.search.cities.some(c => m.toLowerCase().includes(c.toLowerCase()))), JSON.stringify(validateContract(vtv)));
+  check('examples: Birch Hollow maps its three products and sends the careers form to agent-recruiting', rm.forms.inquiry.leadTypeFrom.map.annuities === 'annuity' && rm.forms['careers-interest'].leadType === 'agent-recruiting');
+  const hp = ex('harbor-pine');
+  check('examples: Harbor Pine validates with its money and city words (VE-P4): her 11 cities, and no money phrase holds a city', validateContract(hp).length === 0 && hp.search?.cities.length === 11
+    && hp.search.money.length > 0 && hp.search.money.every(m => !hp.search.cities.some(c => m.toLowerCase().includes(c.toLowerCase()))), JSON.stringify(validateContract(hp)));
   check('examples: the statuses that need a date are the ones the owner named (call-back, follow-up, appointment-set)', elev8.crm.statuses.filter(s => s.needsDate).map(s => s.key).join() === 'call-back,follow-up,appointment-set');
 }
 
