@@ -33,6 +33,7 @@
 //   [dependsOn] names an id that exists [self-dependency] never itself [cycle] no cycle
 //   [script] a node file (.mjs, .cjs, .js) under the skill folder (or `repo:` under the repository): not absolute, no drive letter, no `..`
 //   [script-missing] the file exists (a `repo:` path is looked up only when repoRoot is given) [vantage-start] a step never calls `vantage start`
+//   [approval-id] a step whose script is sign-by-rule.mjs, approve.mjs or confirm-profile.mjs has an id that starts with approve- or confirm- (lib-stations isApproval reads the id: such a step is signed, never ruled away)
 //   [waiting] a step with script null is WAITING: it needs the owner's browser, an agent or a person, carries a brief and outputs and has no args; a step with a script never needs those
 //   [timeout] a step a script runs has a timeout above 0 minutes
 //   [work-browser] needsBrowser "work" = the step drives the work browser (our own window on a debugging port) by its script: it is NOT waiting, has a script and a timeout above 0, heavy false (the work browser never goes through the machine lock) and hits not none; the runner opens the browser once before the first such step and closes it after the run only when it opened it
@@ -347,6 +348,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
     }
     // `vantage start` opens the owner's browser session: only a person running `node scripts/vantage.mjs start` does that, never a run (the CLI wraps `seo vantage status` only)
     if (typeof s.script === "string" && /(^|\/)vantage\.mjs$/.test(norm(s.script)) && Array.isArray(s.args) && s.args.some((a) => /^start$/i.test(String(a)))) bad("vantage-start", at, "a step must never call vantage start (a run only reads its status)");
+    if (typeof s.script === "string" && /(^|\/)scripts\/(sign-by-rule|approve|confirm-profile)\.mjs$/.test(norm(s.script)) && !/^(approve|confirm)-/.test(String(s.id))) bad("approval-id", at, "a step that signs or confirms must have an approve- or confirm- id (lib-stations isApproval reads the id)");
     if (s.needsBrowser === "work") {   // [work-browser]: the script, the timeout and "not waiting" are the rules above
       if (s.heavy === true) bad("work-browser", at, "a step that drives the work browser never runs through the machine lock: heavy must be false");
       if (s.hits === "none") bad("work-browser", at, "a step that drives the work browser reaches an outside site: hits must not be none");

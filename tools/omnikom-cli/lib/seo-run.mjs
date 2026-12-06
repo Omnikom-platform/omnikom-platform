@@ -197,7 +197,7 @@ const adoptedWords = (entry, step, how) => {
 
 // ---- one row of the table, from a step and its log entry (shared by run and status); `ruling` is this step's entry of rulings.json
 const where = (skillDir, p) => { const r = relative(skillDir, p).split(sep).join('/'); return r.startsWith('..') ? norm(p) : r; };
-export function rowOf(step, entry, skillDir, how, ruling) {
+export function rowOf(step, entry, skillDir, how, ruling, stateOf) {
   const base = { id: step.id, module: step.module };
   if (!entry) return { ...base, state: NOT_RUN, detail: 'not run yet', more: [] };
   const ev = (entry.evidence || []).map(p => where(skillDir, p));
@@ -214,7 +214,7 @@ export function rowOf(step, entry, skillDir, how, ruling) {
   else if (state === 'FAILED') detail = entry.timedOut ? `${entry.reason}${entry.line ? `; last line: ${entry.line}` : ''}` : entry.exit !== undefined && entry.exit !== null ? `exit ${entry.exit}${entry.line === null && entry.reason ? '' : `: ${entry.line ?? '(no output)'}`}${entry.reason ? ` [${entry.reason}]` : ''}` : (entry.reason || 'failed');
   else detail = entry.line ?? entry.reason ?? '';   // SKIPPED, BLOCKED: the script's own line, else the pre-check's sentence
   if (how && state !== 'RUN') detail += ` [${how}]`;   // why evidence was not taken
-  const ruled = rulingCounts(ruling, { state, detail, rule: entry.rule }, step);   // a ruling counts only for the row it was made for, and never for an approval
+  const ruled = rulingCounts(ruling, { state, detail, rule: entry.rule }, step, stateOf);   // a ruling counts only for the row it was made for, and never for an approval or a row that only waits
   return { ...base, state, detail, more, ...(ruled ? { ruling: 'not gathered' } : {}), ...(entry.rule ? { rule: entry.rule } : {}), ...(Array.isArray(entry.withoutInputs) && entry.withoutInputs.length ? { withoutInputs: entry.withoutInputs } : {}), ...(entry.outside ? { outside: true } : {}), exit: entry.exit, line: entry.line ?? null, reason: entry.reason ?? null, evidence: ev, evidenceCount: entry.evidenceCount ?? ev.length, startedAt: entry.startedAt, endedAt: entry.endedAt, ...(entry.leftover ? { leftover: entry.leftover } : {}), logFile: entry.logFile ? where(skillDir, entry.logFile) : undefined, ...(entry.waiting ? { waiting: { ...entry.waiting, inputs: entry.waiting.inputs.map(p => where(skillDir, p)), outputs: entry.waiting.outputs.map(p => where(skillDir, p)) } } : {}), ...(how ? { how } : {}) };
 }
 
@@ -243,7 +243,7 @@ export function statusSeo({ manifest, skillDir, data, url, client }) {
   if (error) throw new Usage(error);
   const entries = new Map((log ? log.steps : []).map(e => [e.id, e]));
   const { rulings, problem } = readRulings(vars.pewp);
-  const rows = steps.map(s => rowOf(s, entries.get(s.id), skillDir, undefined, rulingOf(rulings, s.id)));
+  const rows = steps.map(s => rowOf(s, entries.get(s.id), skillDir, undefined, rulingOf(rulings, s.id), id => entries.get(id)?.state ?? NOT_RUN));
   return { url, client: log ? log.client : null, host: vars.host, runStartedAt: log ? log.runStartedAt : null, updatedAt: log ? log.updatedAt : null, logFile, hasLog: Boolean(log), order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows), ...(problem ? { rulingsProblem: problem } : {}) };
 }
 
@@ -305,7 +305,7 @@ export async function runSeo(o) {
   const { rulings, problem: rulingsProblem } = readRulings(pewp);   // once, here: what a ruling does to the run is decided by these, never by a file read later
   const log = { version: 1, url, client, host: vars.host, runStartedAt: iso(runStartMs), updatedAt: iso(Date.now()), position: positionLine, ...(rulingsProblem ? { rulingsProblem } : {}), steps: [] };
   const readers = new Set();   // VE-3a: ids of the steps RUNNING that read the sheet; while any is, every save of the log makes the sheet again (rows and time both true), so the sheet is never stale for a reader (client-profile.mjs:62-63)
-  const remakeSheet = () => writeSheet({ manifest: o.manifest, rows: steps.map(s => rowOf(s, entries.get(s.id), skillDir, undefined, rulingOf(rulings, s.id))), rulings, pewp });
+  const remakeSheet = () => writeSheet({ manifest: o.manifest, rows: steps.map(s => rowOf(s, entries.get(s.id), skillDir, undefined, rulingOf(rulings, s.id), id => entries.get(id)?.state ?? NOT_RUN)), rulings, pewp });
   // A step that reads the sheet checks it after its own start (client-profile.mjs:62-63: sheet mtime < log updatedAt blocks). Steps in flight save the log meanwhile, so each save of the log makes the sheet again, AFTER the log is written:
   // the sheet is never older than the log, and its rows show every step that ended (no file time is set by hand; that would make an old snapshot look new).
   const save = () => { log.updatedAt = iso(Date.now()); log.steps = [...steps.map(s => s.id), ...asleep].filter(id => entries.has(id)).map(id => entries.get(id)); writeRun(logFile, log); if (readers.size) remakeSheet(); };
@@ -318,7 +318,7 @@ export async function runSeo(o) {
   const settled = new Map();   // id -> { entry, how }
   const why = new Map();       // id -> why existing evidence was not taken, shown on its row
   const stateOf = id => (settled.get(id).entry ? settled.get(id).entry.state : NOT_RUN);
-  const rowFor = id => { const s = byId.get(id), f = settled.get(id); return rowOf(s, f.entry, skillDir, f.how || why.get(id), rulingOf(rulings, id)); };
+  const rowFor = id => { const s = byId.get(id), f = settled.get(id); return rowOf(s, f.entry, skillDir, f.how || why.get(id), rulingOf(rulings, id), stateOf); };
   const isRuled = id => rowFor(id).ruling === 'not gathered';   // a settled dependency whose ruling counts (the same test as the sheet's)
   // an input that only a ruled source could have written does not hold a step back: the path is an output (the same path, or one inside an output folder) of a step that in THIS run is ruled not gathered
   // or skipped because its sources were, and of no step that RAN (that step should have written it)
