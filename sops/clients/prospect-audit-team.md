@@ -1,6 +1,6 @@
 # SOP: run a prospect / client presence audit with an agent team (manual form of build step A)
 
-First full run: ELEV8 Real Estate Group / Alex Sevilla, `E:\Alex Sevilla`, started 2026-10-26. Copy that folder's `icm/`, `tools/`
+First full run: ELEV8 Real Estate Group / Alder Quill, `E:\Alder Quill`, started 2026-10-26. Copy that folder's `icm/`, `tools/`
 and `START-TEAM.cmd` layout for the next client. Its `BRIEF.md` is the sequence; `icm/phase-0/CONTEXT.md` the phase map.
 
 ## The team
@@ -48,7 +48,7 @@ answers are pasted by the owner; a robot check stops that host; the owner reads 
 
 ## Measured times (ELEV8 prospect audit, 2026-10-26)
 From logs and file stamps, not estimates.
-| Step | Time | Source (in E:\Alex Sevilla) |
+| Step | Time | Source (in E:\Alder Quill) |
 |---|---|---|
 | Website backup to gate | 1 h 50 min run + 18 min verify | `sops/website-backup.md` measured times |
 | Search grid, 122 result pages at >= 45 s apart (owner's browser) | 1 h 28 min (16:31 to 17:59 UTC) | `facts/search/SUMMARY.md` header |

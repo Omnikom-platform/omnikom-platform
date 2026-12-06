@@ -98,19 +98,19 @@ GL.K1p	elev8 onto the platform	look folder, content load, the two contract field
 GL.K1o	elev8: the client's items	answers, agreement, the split decision, registrar access, licences	NOT BUILT		8	
 GL.K1d	elev8: domain and live	the sheet	NOT BUILT		8	
 GL.K1l	elev8: swap the sheet path for `capture-lead`	change function, import the sheet's rows	NOT BUILT		8	
-GL.K2p	eli onto the platform	all	NOT BUILT		8	
-GL.K2o	eli: the client's items	answers, agreement, legal wording	NOT BUILT		8	
-GL.K2d	eli: domain and live	map, access, zone	NOT BUILT		8	
+GL.K2p	pine onto the platform	all	NOT BUILT		8	
+GL.K2o	pine: the client's items	answers, agreement, legal wording	NOT BUILT		8	
+GL.K2d	pine: domain and live	map, access, zone	NOT BUILT		8	
 GL.K3p	paragon onto the platform	all	NOT BUILT		8	
 GL.K3o	paragon: the client's items	contact, agreement, audit word	NOT BUILT		8	
 GL.K3d	paragon: domain and live	after the agreement	NOT BUILT		8	
-GL.K4p	rainmaker onto the platform	look folder, content load, hosting model (Workers static assets vs a Pages project)	NOT BUILT		8	
-GL.K4o	rainmaker: the client's items	who holds that zone; legal blanks; compliance OK	NOT BUILT		8	
-GL.K4d	rainmaker: domain and live	decide who holds the zone, then the sheet	NOT BUILT		8	
-GL.K4l	rainmaker: swap the sheet for `capture-lead`	the swap	NOT BUILT		8	
-GL.K5p	vtv onto the platform	look folder, content load	NOT BUILT		8	
-GL.K5o	vtv: the client's items	answers, plan, broker, legal wording	NOT BUILT		8	
-GL.K5d	vtv: domain and live	redirects map, access, switch	NOT BUILT		8	
+GL.K4p	birch-hollow onto the platform	look folder, content load, hosting model (Workers static assets vs a Pages project)	NOT BUILT		8	
+GL.K4o	birch-hollow: the client's items	who holds that zone; legal blanks; compliance OK	NOT BUILT		8	
+GL.K4d	birch-hollow: domain and live	decide who holds the zone, then the sheet	NOT BUILT		8	
+GL.K4l	birch-hollow: swap the sheet for `capture-lead`	the swap	NOT BUILT		8	
+GL.K5p	harbor-pine onto the platform	look folder, content load	NOT BUILT		8	
+GL.K5o	harbor-pine: the client's items	answers, plan, broker, legal wording	NOT BUILT		8	
+GL.K5d	harbor-pine: domain and live	redirects map, access, switch	NOT BUILT		8	
 GL.K0c	Each client's CRM layout	each client's own headers and map	HALF			
 GL.N1	Standalone-route tools: `omnikom site sign|seal|seal-check|deploy|project` (Pages project, secrets, a signed or sealed folder, live upload with `--to production --i-mean-production`)	no recorded real upload; this is the route K1l and K4l assume for the two standalone-ready sites (the lead goes to a sheet)	BUILT-UNPROVEN		7	
 GL.N2	The go-live pipeline's manifest and strict search gate (`golive.site.json`, `omnikom site search-gate`)	not wired into the platform runner (it is the standalone route's gate)	BUILT		7	

@@ -1,7 +1,7 @@
 # SOP: MLS listings feed for a client website (intake to ongoing ops)
 
 Why it exists (owner, 2026-10-27): a client already pays their MLS; their listings must run on their own domain, in our design, and
-the same procedure must work for every future real-estate client. First run: ELEV8 Real Estate Group (`E:\Alex Sevilla`).
+the same procedure must work for every future real-estate client. First run: ELEV8 Real Estate Group (`E:\Alder Quill`).
 Design: `docs/listings/REQUIREMENTS.md`, `docs/listings/ARCHITECTURE.md`. Evidence: `docs/listings/research/01-06`.
 Status of this SOP: **v0.1, UNPROVEN** (no run has happened; the time column fills in on the first run).
 
@@ -48,7 +48,7 @@ Status of this SOP: **v0.1, UNPROVEN** (no run has happened; the time column fil
 
 ## The email the client sends each MLS (L2)
 One short email per MLS from the broker of record (or the agent with the broker copied), from their own mailbox, to the MLS's IDX
-desk. Template (adapt the names; the ELEV8 version is `E:\Alex Sevilla\icm\work\p1\LISTINGS-EMAIL.md`):
+desk. Template (adapt the names; the ELEV8 version is `E:\Alder Quill\icm\work\p1\LISTINGS-EMAIL.md`):
 
 > Subject: IDX data feed request for <website domain>, vendor Omnikom
 >
