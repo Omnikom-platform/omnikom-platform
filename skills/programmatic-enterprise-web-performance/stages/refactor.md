@@ -37,7 +37,7 @@ libraries, a media folder) is missing and the baseline build fails (BLOCKED: "th
 runs in every worktree (cwd = the worktree's site root) before each build. Write it as a small script in the project's `tools/`:
 - **Copy** small inputs (a `.deps` folder of pinned libraries, `node_modules` via `npm ci`).
 - **Hard-link** big read-only inputs (photos, map tiles, film): no extra disk space, and removing the worktree removes only the
-  links, never the main checkout's files. Reference implementation: `E:/Harbor & Pine/tools/refactor-setup-vtv.mjs`
+  links, never the main checkout's files. Reference implementation: `E:/Harbor & Pine/tools/refactor-setup-hp.mjs`
   (copies `_build/.deps`, hard-links `assets/site-media`; refuses to run on the main checkout).
 - **Do not use junctions or symlinks**: `git worktree remove` followed them and left the worktree half removed (the script now also
   says so in the report's notes if a folder survives).
