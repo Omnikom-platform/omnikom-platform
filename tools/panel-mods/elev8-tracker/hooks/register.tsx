@@ -5,7 +5,7 @@ import type { ItemView, PhaseView, TrackerView } from '../types'
 
 // The ELEV8 audit tracker: every phase and every file that must be on disk when the audit is done, top to bottom.
 // The list is icm/TRACKER.json in the project; each path is checked on disk here, nothing is ticked by hand.
-const TRACKER = 'E:/Alex Sevilla/icm/TRACKER.json'
+const TRACKER = 'E:/Alder Quill/icm/TRACKER.json'
 const PANE = 'elev8-tracker'
 const TITLE = 'ELEV8 audit'
 const REFRESH_MS = 20000

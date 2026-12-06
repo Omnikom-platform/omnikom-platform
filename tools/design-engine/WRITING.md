@@ -10,7 +10,7 @@ Where each rule is measured:
 - **[gate]** the skill's `scripts/writing-gate.mjs <built site dir> [--url] [--psi-dir]`, independent of the build.
 - **[live]** the launch ledger (`sops/clients/launch.md`): `live-headers` on L-B8 and `writing` on L-B9.
 
-Source for every ELEV8 number below: `E:\Alex Sevilla\site-checks\live-audit-2026-10-29\PSI-FINDINGS.md` (PSI-FINDINGS.md, 2026-10-29).
+Source for every ELEV8 number below: `E:\Alder Quill\site-checks\live-audit-2026-10-29\PSI-FINDINGS.md` (PSI-FINDINGS.md, 2026-10-29).
 
 ## WG-1. Critical CSS inline, the rest deferred
 - **Rule:** the CSS a page needs for its first screen (critical CSS) is inline in `<head>` and is 14 KiB gzip or less per page (compressed, as it travels; raw is often 2-4x). The rest

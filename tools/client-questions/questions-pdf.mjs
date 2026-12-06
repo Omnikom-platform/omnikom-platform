@@ -1,5 +1,5 @@
 // Client question sheet -> PDF (sops/clients/client-questions.md, DECISIONS 17). The .md is the source; never edit the PDF.
-// Look: the Omnikom question-sheet renderer (toHtml from E:\Francine & Eli\tools\partner-pdf.mjs): tick boxes, "Must answer"
+// Look: the Omnikom question-sheet renderer (toHtml from E:\Harbor & Pine\tools\partner-pdf.mjs): tick boxes, "Must answer"
 // badges, "Why we ask" lines, accounts table. The build REFUSES a sheet that breaks the SOP:
 //   more than 12 questions; a question with no "Why we ask:" line; any internal reference (Q-ids, [Q-, gold markers); a "[link]"
 //   left over when --base was given.
@@ -36,9 +36,9 @@ if (base && /\[link\]/.test(md)) problems.push('a [link] placeholder is left alt
 if (problems.length) { console.error('SHEET REFUSED:\n- ' + problems.join('\n- ')); process.exit(1); }
 if (args.includes('--check')) { console.log(`SHEET OK: ${qs.length} questions, every one with "Why we ask"`); process.exit(0); }
 
-const { toHtml } = await import(pathToFileURL('E:/Francine & Eli/tools/partner-pdf.mjs').href);
+const { toHtml } = await import(pathToFileURL('E:/Harbor & Pine/tools/partner-pdf.mjs').href);
 const LOGO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'brand', 'pdf-kit', 'omnikom-logo-full.png');   // the repo's own copy, wherever the checkout lives
-const logoFile = fs.existsSync(LOGO) ? LOGO : 'E:/Francine & Eli/deliverables/brand/omnikom-logo-full.png';
+const logoFile = fs.existsSync(LOGO) ? LOGO : 'E:/Harbor & Pine/deliverables/brand/omnikom-logo-full.png';
 const logo = 'data:image/png;base64,' + fs.readFileSync(logoFile).toString('base64');
 const sheet = { client: true, who, band: 'Website · Questions before launch', foot: `Prepared by Omnikom for ${who}.` };
 const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
