@@ -122,4 +122,4 @@ for (const x of results) console.log((x.ok ? "PASS " : "FAIL ") + x.name + (x.ok
 const failed = results.filter((x) => !x.ok).map((x) => x.name);
 console.log(failed.length ? failed.length + " of " + results.length + " FAILED" : "ALL " + results.length + " PASSED");
 if (args.includes("--json")) console.log(JSON.stringify({ passed: results.length - failed.length, failed }));
-process.exit(failed.length ? 1 : 0);
+process.stdout.write("", () => process.exit(failed.length ? 1 : 0)); // drain first: on a Linux pipe a bare exit cuts the queued lines (the --json line)
