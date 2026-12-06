@@ -6,7 +6,7 @@
 //   fixtures   a file under <dir>/test/fixture(s)/ runs the steps whose script is under <dir>/test/.
 //   ALL        a change to ci.yml, full.yml, this file, graph.mjs or no-test.tsv runs every FAST step (no wall).
 //   UNMAPPED   a code file that no step, no full.yml job and no gate reaches, and that no-test.tsv does not list, fails the selection.
-import { spawnSync } from 'node:child_process';
+import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, extname, delimiter } from 'node:path';
 import { buildGraph, entryPoints, closureOf, workingTreeSource } from './graph.mjs';
@@ -176,7 +176,7 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
     return ts.length ? ['deno', 'check', ...ts] : ['deno', 'task', 'check'];
   };
   return {
-    steps: chosen.map(s => ({ name: s.name, cmd: cmdOf(s), files: picked.get(s), postgres: !!s.postgres || (!!s.changedOnly && mutDb(source, picked.get(s))), deno: !!s.deno, npm: s.npm || null })),
+    steps: chosen.map(s => ({ name: s.name, cmd: cmdOf(s), files: picked.get(s), parts: s.changedOnly ? CHANGED_PARTS : 1, postgres: !!s.postgres || (!!s.changedOnly && mutDb(source, picked.get(s))), deno: !!s.deno, npm: s.npm || null })),
     skipped: present.filter(s => !picked.has(s)).map(s => s.name),
     unmapped, fullOnly, listed,
     postgres: chosen.some(s => s.postgres || (s.changedOnly && mutDb(source, picked.get(s)))), deno: chosen.some(s => s.deno), all: allWhy,
@@ -217,24 +217,53 @@ export function failTail(text, last = 40) {
   return [...keep].sort((a, b) => a - b).map(i => lines[i]);
 }
 
-// runs the selected steps one after the other -> [{ name, status, seconds, tail }]
-export function runSteps(sel, { repo, env = process.env, spawn = spawnSync, now = Date.now } = {}) {
-  const out = [];
+// the changed-parts mutants step runs as this many parts at once in its one job (the runner has 4 cores); each part: its own cluster and copy folders
+export const CHANGED_PARTS = 4;
+
+// one child, streamed: every chunk goes to onData as it comes; resolves { ok, text } at close (spawn is node's spawn, or a fake with the same events)
+function runChild(spawn, exe, args, opts, onData) {
+  return new Promise(done => {
+    let text = '', ended = false;
+    const end = (ok, extra = '') => { if (!ended) { ended = true; done({ ok, text: text + extra }); } };
+    let c;
+    try { c = spawn(exe, args, opts); } catch (e) { return end(false, '\n' + e.message); }
+    const take = ch => { const t = String(ch); text += t; onData(t); };
+    c.stdout?.on('data', take); c.stderr?.on('data', take);
+    c.on('error', e => end(false, '\n' + e.message));
+    c.on('close', code => end(code === 0));
+  });
+}
+
+// runs the selected steps one after the other, printing a start line, the child's output as it comes and an end line -> [{ name, status, seconds, tail }]
+// a step with parts > 1 runs that many children at once (cmd + --part k/N), each line of a part named [k/N]
+export async function runSteps(sel, { repo, env = process.env, spawn = nodeSpawn, now = Date.now, out = t => process.stdout.write(t) } = {}) {
+  const res = [];
   const pgBin = PG_BINS.find(p => existsSync(join(p, 'initdb')));
   for (const s of sel.steps) {
     const t0 = now();
+    out(`step start: ${s.name}\n`);
     const childEnv = s.postgres && pgBin ? { ...env, PATH: pgBin + delimiter + (env.PATH || '') } : env;
-    const run = (exe, args) => {
+    const run = (exe, args, e = childEnv, onData = out) => {
       const node = exe === 'node';
-      const r = spawn(node ? process.execPath : exe, args, { cwd: repo, env: childEnv, encoding: 'utf8', timeout: 30 * 60000, maxBuffer: 1 << 28, windowsHide: true, shell: !node && process.platform === 'win32' });
-      return { ok: !r.error && r.status === 0, text: `${r.stdout || ''}${r.stderr || ''}${r.error ? '\n' + r.error.message : ''}` };
+      return runChild(spawn, node ? process.execPath : exe, args, { cwd: repo, env: e, timeout: 30 * 60000, windowsHide: true, shell: !node && process.platform === 'win32' }, onData);
     };
     let r = { ok: true, text: '' };
-    if (s.npm && !existsSync(join(repo, s.npm, 'node_modules'))) r = run('npm', ['ci', '--prefix', s.npm, '--ignore-scripts', '--no-fund']);
-    if (r.ok) r = run(s.cmd[0], s.cmd.slice(1));
-    out.push({ name: s.name, status: r.ok ? 'PASS' : 'FAIL', seconds: (now() - t0) / 1000, tail: r.ok ? [] : failTail(r.text) });
+    if (s.npm && !existsSync(join(repo, s.npm, 'node_modules'))) r = await run('npm', ['ci', '--prefix', s.npm, '--ignore-scripts', '--no-fund']);
+    if (r.ok && s.parts > 1) {
+      const { OMNIKOM_TEST_CLUSTER_PORT, OMNIKOM_TEST_CLUSTER_DIR, ...own } = childEnv;   // each part starts its own cluster on its own port
+      const rs = await Promise.all(Array.from({ length: s.parts }, (_, k) => {
+        let rest = '';
+        const tag = `[${k + 1}/${s.parts}] `;
+        const onData = t => { rest += t; const ls = rest.split('\n'); rest = ls.pop(); for (const l of ls) out(tag + l + '\n'); };
+        return run(s.cmd[0], [...s.cmd.slice(1), '--part', `${k + 1}/${s.parts}`], own, onData).then(x => { if (rest) out(tag + rest + '\n'); return x; });
+      }));
+      r = { ok: rs.every(x => x.ok), text: rs.filter(x => !x.ok).map(x => x.text).join('\n') };
+    } else if (r.ok) r = await run(s.cmd[0], s.cmd.slice(1));
+    const row = { name: s.name, status: r.ok ? 'PASS' : 'FAIL', seconds: (now() - t0) / 1000, tail: r.ok ? [] : failTail(r.text) };
+    out(`step end: ${row.name} ${row.status} ${row.seconds.toFixed(1)} s\n`);
+    res.push(row);
   }
-  return out;
+  return res;
 }
 
 // omnikom test --changed [--base <ref>] [--group <id>] [--list] [--json]
@@ -265,7 +294,7 @@ export async function testChanged(ctx) {
     return result(sel.unmapped.length === 0, sel.unmapped.length ? 'UNMAPPED' : 'ok', { lines, selection: sel });
   }
   const t0 = Date.now();
-  const ran = sel.unmapped.length ? [] : runSteps(sel, { repo, env: ctx.env, spawn: ctx.spawn || spawnSync });
+  const ran = sel.unmapped.length ? [] : await runSteps(sel, { repo, env: ctx.env, spawn: ctx.spawnChild || nodeSpawn });
   for (const r of ran) { lines.push(`${r.status} ${r.name} ${r.seconds.toFixed(1)}`); if (r.status === 'FAIL') lines.push(...r.tail.map(l => '  ' + l)); }
   lines.push(...sel.skipped.map(n => `SKIP ${n} 0.0`));
   const failed = ran.filter(r => r.status === 'FAIL').length + sel.unmapped.length;
