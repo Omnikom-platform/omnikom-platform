@@ -11,6 +11,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { startCluster, sweepClusters, freshDb, cli } from './harness.mjs';
 import { makeCheck } from './mutate-run.mjs';
+import { importRepo } from '../lib/repo.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -102,7 +103,7 @@ export async function takeDbTests({ check, cli, db, port }) {
     ok('d: the guard refuses a url that is not the local cluster, exit 3, 0 psql calls', exit === 3 && t.calls.psql === 0, 'exit ' + exit + ' psql ' + t.calls.psql);
     ok('d: the guard accepts the local cluster url', guardLocal(db.url, port) === true && guardLocal('postgres://u@localhost:' + port + '/x', port) && !guardLocal('postgres://u@127.0.0.1:1/x', port)); }
   // e. take-shape (PLAN-WRITER slice 1): position.json is {position, answers}; switches.json holds the manager's rows; the plan of seo reads both
-  { const LP = await import(pathToFileURL(fileURLToPath(new URL('../../../skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs', import.meta.url))).href);
+  { const LP = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs');
     const ans = (question, item, value) => ({ question, item, value, source: 'told' });
     const POS2 = { answers: [ans('position.industry', '', 'test'), ans('position.type', '', 'test'), ans('position.site', '', 'https://site.example.test'), ans('position.reach', '', 'online'), ans('position.place', 'p1', { kind: 'served', city: 'Testville', state: 'TS', profile: 'none' })],
       parts: LP.loadParts().map(p => p.id === 'ai' ? { part: 'ai', mode: 'off_manager', reason: 'TEST manager off' } : p.id === 'serp' ? { part: 'serp', mode: 'on', reason: 'TEST manager hold' } : p.id === 'speed' ? { part: 'speed', mode: 'off_criteria', reason: 'site-none' } : { part: p.id, mode: 'on', reason: null }) };
