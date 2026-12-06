@@ -149,7 +149,7 @@ export function hostOf(url) {
   let u;
   try { u = new URL(url); } catch { throw new PipelineError(`the url is not a url: ${url}`); }
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new PipelineError(`the url must be http or https: ${url}`);
-  return u.hostname.toLowerCase().replace(/^www\./, "");
+  return u.hostname.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
 }
 // A run key is a site's url or `profile:<slug>`, a client with no site (its folder is site-checks/<slug>, {key} is the key, {url} has no value). Another `profile:...` is a typed error, never read as a host; so is the slug `localhost` (a host name: its folder would be a url run's).
 export function profileSlug(key) {

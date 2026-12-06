@@ -1,0 +1,78 @@
+{
+ "note": "The one list of measure method words (JOB-13 A4; head 2026-12-06 11:54). A row's method says how its value was read; two runs whose method differs for one source are never compared as a change. Each word matches ^[a-z][a-z0-9-]{1,39}$. PLATFORM's client_entries rows and the skill's measure rows read this file.",
+ "methods": [
+  {
+   "word": "gsc-api",
+   "sources": [
+    "gsc",
+    "rankings"
+   ],
+   "read": "Search Console API (measure-sources.mjs:128; rankings positions measure.mjs:291)"
+  },
+  {
+   "word": "gsc-url-inspection",
+   "sources": [
+    "index"
+   ],
+   "read": "Search Console URL Inspection (measure.mjs:426)"
+  },
+  {
+   "word": "bing-webmaster-api",
+   "sources": [
+    "bing"
+   ],
+   "read": "Bing Webmaster API GetQueryStats / GetPageStats (measure-sources.mjs:151-158)"
+  },
+  {
+   "word": "crux-api",
+   "sources": [
+    "crux"
+   ],
+   "read": "Chrome UX Report API (measure-sources.mjs:188)"
+  },
+  {
+   "word": "commoncrawl-graph",
+   "sources": [
+    "authority"
+   ],
+   "read": "Common Crawl host and domain graph (authority.mjs)"
+  },
+  {
+   "word": "analytics-export",
+   "sources": [
+    "conversions"
+   ],
+   "read": "the owner's analytics export file (measure.mjs:394-397)"
+  },
+  {
+   "word": "gemini-api",
+   "sources": [
+    "ai",
+    "citations"
+   ],
+   "read": "Gemini API with grounding (measure.mjs:362, the row's method is \"api\" until A4)"
+  },
+  {
+   "word": "browser-capture",
+   "sources": [
+    "ai",
+    "citations"
+   ],
+   "read": "a browser capture of an AI engine's answer (measure-sources.mjs:344)"
+  },
+  {
+   "word": "browser-serp",
+   "sources": [
+    "rankings"
+   ],
+   "read": "a browser capture of a search result page; the depth read is a number of the row (measure-sources.mjs:226-250)"
+  },
+  {
+   "word": "maps-viewport",
+   "sources": [
+    "rankings"
+   ],
+   "read": "the local grid on the maps viewport (local-grid.mjs:81)"
+  }
+ ]
+}
