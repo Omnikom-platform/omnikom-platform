@@ -45,6 +45,7 @@ const RULE_WORDS: Record<string, string> = {
   'not-local': t('DP-1.7-03', 'Not a local business'),
   'site-none': t('DP-1.7-03', 'No site yet'),
   'profile-none': t('DP-1.7-03', 'No profile yet'),
+  'beta': t('DP-1.7-03', 'Not in the beta'),
 };
 
 const DATA_WORDS = { held: WORDS.dataHeld, missing: WORDS.dataMissing, too_old: WORDS.dataTooOld } as const;
