@@ -791,6 +791,10 @@ jobs:
         run: node tools/icm/test/run.mjs
       - name: ICM mutants
         run: node tools/icm/test/mutate.mjs
+      - name: Staff tool tests
+        run: node tools/staff-tool/test/run.mjs
+      - name: Staff tool mutants
+        run: node tools/staff-tool/test/mutate.mjs
       - name: Lead endpoint tests
         run: node factory/worker/test/run.mjs
       - name: Lead endpoint mutants

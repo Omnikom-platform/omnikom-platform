@@ -13,6 +13,7 @@ owner hears "works", and keep `work/STATE.md` true.
 - `archive/` (superseded files, each folder with a README.txt)
 - `icm/` (the generated index and code map, plus hand-written layer 1 notes)
 - `tools/icm/` (the indexer, its hook, tests and mutants)
+- `tools/staff-tool/` (the staff tool: a local page on 127.0.0.1, with tests of its walls and mutants)
 - `planning/`
 - `.claude/`
 - `docs/departments/`
