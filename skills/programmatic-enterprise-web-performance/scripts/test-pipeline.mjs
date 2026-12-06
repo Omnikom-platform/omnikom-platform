@@ -181,6 +181,40 @@ async function scenarios(sdir) {
       check(`V: ${name} is refused`, bad.some((b) => re.test(b)), `wanted ${re}; got ${bad.join(" | ") || "no problem at all"}`);
     }
 
+    // ---- optionalKeys: the keys a step MAY use (none required; only needsKeys blocks a step)
+    const KEYLIKE = /(_KEY|_TOKEN|_SECRET|_JSON|_JSON_B64|_ACCOUNT_FILE|_TOKEN_FILE)$/;
+    const noComments = (t) => t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+    const envReads = (t) => {
+      const out = new Set();
+      for (const re of [/process\.env\.([A-Z][A-Z0-9_]*)/g, /process\.env\[\s*["']([A-Z][A-Z0-9_]*)["']\s*\]/g, /\benv\(\s*["']([A-Z][A-Z0-9_]*)["']\s*\)/g, /ctx\.env\?\.([A-Z][A-Z0-9_]*)/g]) for (const x of noComments(t).matchAll(re)) if (KEYLIKE.test(x[1])) out.add(x[1]);
+      return [...out].sort();
+    };
+    {
+      const bad1 = clone(); step(bad1, "psi").optionalKeys = ["bad name"];
+      const bad2 = clone(); step(bad2, "psi").optionalKeys = [step(bad2, "psi").needsKeys[0]];
+      const ok = clone(); step(ok, "psi").optionalKeys = ["ZQX_OPT_KEY"];
+      const typed = (m) => val(m).filter((b) => /optionalKeys/.test(b));
+      const p1 = typed(bad1), p2 = typed(bad2), p3 = typed(ok);
+      const rules = (m) => lib.validateManifest(m, { skillDir }).problems.filter((p) => /optionalKeys/.test(lib.describe(p))).map((p) => p.rule);
+      check("V: optionalKeys with a name that is not a variable name, or a name also in needsKeys, is refused with the rule 'type'; a good list and the real manifest pass",
+        rules(bad1).includes("type") && rules(bad2).includes("type") && p3.length === 0 && val(clone()).length === 0, `bad1=${p1.join("|") || "none"} bad2=${p2.join("|") || "none"} ok=${p3.join("|") || "none"}`);
+    }
+    {
+      const want = envReads(fs.readFileSync(path.join(scriptsDir, "lib-google-auth.mjs"), "utf8").replace(/\benv\.([A-Z][A-Z0-9_]*)/g, 'process.env.$1'));
+      const got = [...(step(manifest, "search-console").optionalKeys ?? [])].sort();
+      check("V: search-console's optionalKeys is exactly the key names lib-google-auth.mjs reads", want.length >= 4 && JSON.stringify(got) === JSON.stringify(want), `wanted ${want.join(",")}; got ${got.join(",")}`);
+    }
+    {
+      const ALLOW = { "report-live.mjs": ["GSC_TOKEN_FILE", "GSC_SERVICE_ACCOUNT_FILE"] };   // a freshness sha of the files, no access
+      const lacking = [];
+      for (const s of manifest.steps) {
+        const file = path.join(skillDir, s.script || "");
+        if (!s.script || !fs.existsSync(file) || !fs.statSync(file).isFile()) continue;
+        const named = new Set([...(s.needsKeys ?? []), ...(s.optionalKeys ?? []), ...(ALLOW[path.basename(file)] ?? [])]);
+        for (const k of envReads(fs.readFileSync(file, "utf8"))) if (!named.has(k)) lacking.push(`${s.id}:${k}`);
+      }
+      check("V: every key-like name a step's own script reads from the environment is in that step's needsKeys or optionalKeys", lacking.length === 0, lacking.join(", ") || "all named");
+    }
     { const m = clone(); step(m, "psi").partialSettles = true; const ok = val(m); check("V: partialSettles true is accepted", ok.length === 0, ok.join(" | ") || "accepted"); }
     { const m = clone(); step(m, "psi").needs = { site: ["live", "ours"], fetch: "ok" }; step(m, "doctor").needs = { profile: "stated-yes" }; const ok = val(m); check("V: needs is accepted with one value, with a list of values, and beside skipWhen", ok.length === 0, ok.join(" | ") || "accepted"); }
     { const m = clone(); Object.assign(step(m, "psi"), { needsBrowser: "work", heavy: false, hits: "third-party:x.test" }); const ok = val(m); check("V: needsBrowser work is accepted on a step with a script, a timeout, heavy false and hits that is not none, and such a step is not waiting", ok.length === 0 && !lib.isWaiting(step(m, "psi")), ok.join(" | ") || "accepted but waiting"); }
@@ -590,7 +624,7 @@ const MUTANTS = [
   { name: "unknown placeholder in a brief allowed", patches: [{ file: LP, from: "if (typeof s.brief === \"string\") for (const name of placeholdersIn(s.brief)) if (!PLACEHOLDERS.includes(name)) bad(", to: "if (typeof s.brief === \"string\") for (const name of placeholdersIn(s.brief)) if (false) bad(" }], expect: [/^V: an unknown placeholder in a brief/] },
   { name: "a missing script is not noticed", patches: [{ file: LP, from: "const gone = scriptExists ? !scriptExists(s.script) : file !== null && !ex(file);", to: "const gone = false;" }], expect: [/^V: a script that does not exist is refused/] },
   { name: "an unknown step key is allowed", patches: [{ file: LP, from: "if (!STEP_KEYS.includes(k)) bad(\"step-key\"", to: "if (false) bad(\"step-key\"" }], expect: [/^V: an unknown step key is refused/] },
-  { name: 'partialSettles is not a known step key', patches: [{ file: LP, from: 'export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude"];', to: 'export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude"];' }], expect: [/^V: partialSettles true is accepted/] },
+  { name: 'partialSettles is not a known step key', patches: [{ file: LP, from: 'export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys"];', to: 'export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys"];' }], expect: [/^V: partialSettles true is accepted/] },
   { name: 'partialSettles is not checked as true or false', patches: [{ file: LP, from: '"heavy", "partialSettles"]) if (k in s && typeof s[k] !== "boolean")', to: '"heavy"]) if (k in s && typeof s[k] !== "boolean")' }], expect: [/^V: a partialSettles that is not true or false is refused/] },
   { name: "an unknown top-level key is allowed", patches: [{ file: LP, from: "if (!TOP_KEYS.includes(k)) bad(\"top-level\"", to: "if (false) bad(\"top-level\"" }], expect: [/^V: an unknown top-level key is refused/] },
   { name: "a WAITING step needs no brief", patches: [{ file: LP, from: "if (typeof s.brief !== \"string\" || !s.brief.trim()) bad(\"waiting\"", to: "if (false) bad(\"waiting\"" }], expect: [/^V: a WAITING step without a brief/] },
