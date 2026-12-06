@@ -193,7 +193,7 @@ const mk = () => testTmp("pewp-mut-");
 function copyScripts(to) { for (const f of NEEDED) fs.copyFileSync(path.join(here, f), path.join(to, f)); }
 function runTest(scriptsDir, test = "test-research.mjs") {
   return new Promise((resolve) => {
-    const p = spawn(process.execPath, [path.join(scriptsDir, test), "--scripts", scriptsDir, "--json"], { env: { ...process.env, NODE_OPTIONS: "", PEWP_RULES_DIR: path.join(here, "..", "rules"), PEWP_FIXTURES_DIR: path.join(here, "..", "fixtures") } });
+    const p = spawn(process.execPath, [path.join(scriptsDir, test), "--scripts", scriptsDir, "--json"], { env: { ...process.env, NODE_OPTIONS: "", PEWP_RULES_DIR: path.join(here, "..", "rules"), PEWP_FIXTURES_DIR: path.join(here, "..", "fixtures"), PEWP_PROFILE_INPUTS: path.join(here, "..", "schemas", "profile-inputs.json") } });
     let out = ""; p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c));
     const t = setTimeout(() => p.kill(), 900000); // the suite takes 3 to 4 minutes on a busy laptop (3 mutants at a time): 240 s turned slow runs into NO-RESULT
     p.on("close", (code) => { clearTimeout(t); const last = out.trim().split("\n").at(-1); let j = null; try { j = JSON.parse(last); } catch {} resolve({ code, json: j, tail: out.slice(-400) }); });
