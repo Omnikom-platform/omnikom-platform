@@ -3,3 +3,7 @@
 dir clients/ client records an older department put in the repo on purpose | ends: CLIENT-RECORDS-OUT moves them to the workspace clients folder
 dir factory/advisor/packs/ PLATFORM renames in its advisor-engine branch | ends: that branch lands
 dir archive/ frozen record | ends: it leaves the repo with CLIENT-RECORDS-OUT
+# File-count lines (head-ruled 2026-12-06): file <path> <n> # <reason> head-ruled 2026-12-06. No line numbers. The test fails when the file holds more or fewer hits than n.
+file skills/programmatic-enterprise-web-performance/collector/test/fixtures/google-serp-us-goto.html 1 # captured public page head-ruled 2026-12-06
+file skills/programmatic-enterprise-web-performance/collector/test/fixtures/google-serp-us.html 2 # captured public page head-ruled 2026-12-06
+file skills/programmatic-enterprise-web-performance/rules/gazetteer/us.json 1 # public place the code needs as itself head-ruled 2026-12-06
