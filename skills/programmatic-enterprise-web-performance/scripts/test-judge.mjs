@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
+import { argvOf } from "./lib-model.mjs";
 import { checker, main, mkTmp, rmTmp, W as writeFile } from "./lib-test-kit.mjs";
 
 const A = process.argv.slice(2);
@@ -78,7 +79,7 @@ async function scenarios(dir) {
   try {
     check("0: judge.mjs exists and exports judge, analysis-shape.mjs exports checkShape, and judge-brief.md is there", typeof J.judge === "function" && typeof Shape.checkShape === "function" && exists(BRIEF), J.error || Shape.error ? String((J.error || Shape.error).message).slice(0, 200) : "a file is missing");
     if (typeof J.judge !== "function") return results;
-    { const a = typeof J.claudeArgs === "function" ? J.claudeArgs({ model: "m", effort: "high", tools: ["Read"], addDirs: ["/x"] }) : [];
+    { const a = J.JUDGE_ASK ? argvOf({ model: "m", effort: "high", addDirs: ["/x"], ...J.JUDGE_ASK }) : [];
       const at = (f) => a[a.indexOf(f) + 1];
       check("JR: the judge's claude start holds --restricted and dontAsk, and never bypassPermissions", a.includes("--restricted") && at("--permission-mode") === "dontAsk" && !a.includes("bypassPermissions"), JSON.stringify(a)); }
 
@@ -414,7 +415,7 @@ const MUTANTS = [
   { name: "a not gathered step's files are in the prompt", patches: [{ file: JM, from: 'if (sp.bucket === "gathered") for', to: "if (true) for" }], expect: [/^1:/] },
   { name: "a station that gathered nothing is listed in the prompt", patches: [{ file: JM, from: "stationsGathered(profile).filter((s) => TOPICS", to: "(profile.stations || []).map((s) => ({ id: s.id, what: s.what })).filter((s) => TOPICS" }], expect: [/^1:/] },
   { name: "Write is added to the tool list", patches: [{ file: JM, from: 'export const TOOLS = ["Read", "Grep", "Glob"];', to: 'export const TOOLS = ["Read", "Grep", "Glob", "Write"];' }], expect: [/^1:/] },
-  { name: "the judge starts without --restricted", patches: [{ file: JM, from: '"--restricted", ', to: "" }], expect: [/^JR:/] },
+  { name: "the judge starts without --restricted", patches: [{ file: JM, from: 'restricted: true, supervise', to: 'restricted: false, supervise' }], expect: [/^JR:/] },
   { name: "the checked file is left behind", patches: [{ file: JM, from: "for (const f of OUTPUTS) fs.rmSync(path.join(pewp, f), { force: true });", to: "" }], expect: [/^4:/] },
   { name: "the model is started with no profile", patches: [{ file: JM, from: "if (!isObj(profile)) return blocked(", to: "if (false) return blocked(" }], expect: [/^7:/] },
   { name: "the judge reads files, not jsonFiles", patches: [{ file: JM, from: "Array.isArray(sp.jsonFiles) ? sp.jsonFiles : []", to: "(Array.isArray(sp.files) ? sp.files : []).map((f) => f?.path)" }], expect: [/^1:/] },
