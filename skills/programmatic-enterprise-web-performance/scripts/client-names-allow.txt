@@ -7,3 +7,4 @@ dir archive/ frozen record | ends: it leaves the repo with CLIENT-RECORDS-OUT
 file skills/programmatic-enterprise-web-performance/collector/test/fixtures/google-serp-us-goto.html 1 # captured public page head-ruled 2026-12-06
 file skills/programmatic-enterprise-web-performance/collector/test/fixtures/google-serp-us.html 2 # captured public page head-ruled 2026-12-06
 file skills/programmatic-enterprise-web-performance/rules/gazetteer/us.json 1 # public place the code needs as itself head-ruled 2026-12-06
+file brand/pdf-kit/omnikom-pdf-template.html 1 # encoded data, not a name head-ruled 2026-12-06
