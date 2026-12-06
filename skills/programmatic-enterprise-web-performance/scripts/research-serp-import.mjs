@@ -69,7 +69,7 @@ export function parseMarkdownCapture(text, file) {
 }
 
 // Normalise one capture, apply the rejection rules, compute the location label and the features.
-export function finish(cap, { defaultDevice = null, defaultLanguage = null, file, deviceLabel = null }) {
+export function finish(cap, { defaultDevice = null, defaultLanguage = null, file, deviceLabel = null, nationalReading = false }) {
   const why = [];
   if (!cap.query) why.push("no query");
   if (!["google", "bing"].includes(cap.engine)) why.push(`engine "${cap.engine}" is not google|bing`);
@@ -86,7 +86,8 @@ export function finish(cap, { defaultDevice = null, defaultLanguage = null, file
   const ipBased = !!(loc.footer && /from your ip address/i.test(loc.footer));
   // NATIONAL-MODE: a search for the whole United States is never a localized one; it keeps scope "national" unless its footer shows a place outside the United States
   const national = loc.scope === "national" && isNationalPlace(loc.requested) && !footerOutsideUS(loc.footer);
-  const localized = !!(reqCity && !isNationalPlace(reqCity) && loc.footer && loc.footer.toLowerCase().includes(reqCity) && !ipBased);
+  // VANTAGE-US-EXIT: a capture read through the US exit says nothing about a city, so it never counts as localized
+  const localized = !nationalReading && !!(reqCity && !isNationalPlace(reqCity) && loc.footer && loc.footer.toLowerCase().includes(reqCity) && !ipBased);
   const { scope, ...rest } = loc;
   cap.location = { ...rest, ...(national ? { scope: "national" } : {}), localized };
   cap.locationLabel = national ? `NATIONAL (United States requested): ${loc.footer || "no footer recorded"}` : localized ? loc.requested : loc.footer || loc.requested ? `NOT LOCALIZED (baseline): ${loc.footer || "no footer location recorded"}${loc.requested ? ` (asked for ${loc.requested})` : ""}` : null;
@@ -127,13 +128,18 @@ export function ourPosition(cap, domain) {
   return f(hit ? hit.position : null, hit ? {} : { unit: `not in the ${cap.organic.length} organic results captured` });
 }
 
+/** True when {pewp}/vantage.json says the vantage was read nationally (the US exit), whatever its source. */
+export function nationalReading(pewp) {
+  try { return JSON.parse(fs.readFileSync(path.join(pewp, "vantage.json"), "utf8")).reading === "national"; } catch { return false; }
+}
+
 export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, maxAgeDays = 30 } = {}) {
   const b = needBusiness(ctx);
   const roots = [...(dir ? [dir] : []), ...dirs];
   if (!roots.length) roots.push(path.join(ctx.pewp, "captures", "serp"));
   const files = roots.flatMap((d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /\.json$|\.(google|bing)\.md$/i.test(f) && f !== "bing-read.json").sort().map((f) => path.join(d, f)) : []));
   if (!files.length) { writeBlocked(ctx, "serp", UNBLOCK); throw new Blocked(UNBLOCK); }
-  const captures = [], rejected = [];
+  const captures = [], rejected = [], national = nationalReading(ctx.pewp);
   for (const file of files) {
     const f = path.basename(file);
     let cap;
@@ -144,7 +150,7 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
     // legacy text captures never recorded the device; they were read in desktop browsers (the owner's Edge, the built-in browser), so desktop is
     // assumed for THEM ONLY, labelled as an assumption. A JSON capture must carry its own device.
     const legacy = !/\.json$/i.test(f), assumed = legacy && !defaultDevice;
-    const r = finish(cap, { defaultDevice: defaultDevice || (legacy ? "desktop" : null), defaultLanguage: ctx.market.language, file, deviceLabel: assumed ? "assumed desktop: legacy text capture, device not recorded (read in the owner's Edge / built-in browser)" : null });
+    const r = finish(cap, { defaultDevice: defaultDevice || (legacy ? "desktop" : null), defaultLanguage: ctx.market.language, file, nationalReading: national, deviceLabel: assumed ? "assumed desktop: legacy text capture, device not recorded (read in the owner's Edge / built-in browser)" : null });
     if (r.rejected) rejected.push(r.rejected); else captures.push(r.capture);
   }
   // the same capture saved in two folders counts once
