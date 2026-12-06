@@ -53,7 +53,7 @@
   { "file": "test-step-gate.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-vantage.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-capture.mjs", "plain": ["--no-mutants"], "mutants": ["--no-mutants"] },
-  { "file": "test-research.mjs", "plain": [], "mutants": ["--mutants-part", "1/1"] },
+  { "file": "test-research.mjs", "plain": [], "mutants": [] },
   { "file": "test-research-mut-1.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-research-mut-2.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-research-mut-3.mjs", "plain": [], "mutants": ["--mutants"] },
