@@ -207,6 +207,26 @@ async function scenarios(dir) {
       check("6: the model fails (throws; exit code 1; past the timeout; not the CLI's JSON; the CLI's error): exit 3 BLOCKED the model did not answer, ONE call, outcome failed in run.json, no analysis.checked.json", bad.length === 0, bad.join(" | "));
     }
 
+    // ---- 6b: login, rate limit, refusal and cut-off in their own words
+    {
+      const rows = [
+        ["login", { code: 1, stdout: cliJson("Not logged in. Please run /login", { is_error: true }), stderr: "", timedOut: false }, /^BLOCKED: claude not signed in: .+ \| unblocks: sign in once with claude in a terminal \(run \/login\)$/],
+        ["rate-limit", { code: 1, stdout: "", stderr: "429 too many requests", timedOut: false }, /^BLOCKED: rate limited: .+ \| unblocks: run the judge again later$/],
+        ["refusal", { code: 0, stdout: cliJson(text(GOOD), { stop_reason: "refusal" }), stderr: "", timedOut: false }, /^BLOCKED: the answer was not usable: it was refused \| unblocks: run the judge again$/],
+        ["cut-off", { code: 0, stdout: cliJson(text(GOOD), { subtype: "error_max_turns" }), stderr: "", timedOut: false }, /^BLOCKED: the answer was not usable: it was cut off \| unblocks: run the judge again$/],
+      ];
+      const bad = [];
+      for (const [label, ans, re] of rows) {
+        const m = mk(); writeFile(m.ck, "{}");
+        const r = await go(m, [ans, text(GOOD)]), run = readJ(m.run);
+        if (r.code !== 3 || !re.test(r.last())) bad.push(label + ": exit " + r.code + " " + r.last());
+        if (r.calls.length !== 1) bad.push(label + ": calls " + r.calls.length);
+        if (run?.outcome !== "failed") bad.push(label + ": run.json " + JSON.stringify(run)?.slice(0, 120));
+        if (exists(m.ck)) bad.push(label + ": a checked file exists");
+      }
+      check("6b: a login, rate-limit, refused or cut-off answer: exit 3 BLOCKED in its own words, ONE call, outcome failed in run.json, no analysis.checked.json", bad.length === 0, bad.join(" | "));
+    }
+
     // ---- 7: no profile, no key
     { const m = mk(false), r = await go(m, [text(GOOD)]);
       check("7: no profile.json: exit 3 BLOCKED there is no profile, and ZERO calls", r.code === 3 && /^BLOCKED: there is no profile \(.*profile\.json\) \| unblocks: run client-profile first$/.test(r.last()) && r.calls.length === 0, r.code + " " + r.last() + " calls " + r.calls.length);
@@ -434,6 +454,10 @@ const MUTANTS = [
   { name: "the SKIPPED line does not say what was not gathered", patches: [{ file: JM, from: "const missingPart = () => notGatheredTopics.length ?", to: "const missingPart = () => notGatheredTopics.length > 99 ?" }], expect: [/^24:/, /^7:/, /^19:/] },
   { name: "a fix with no evidence list is accepted", patches: [{ file: "analysis-shape.mjs", from: "if (!Array.isArray(f?.evidence) || !f.evidence.length || !f.evidence.every((t) => TOPICS.includes(t))) return", to: "if (false) return" }], expect: [/^25:/] },
   { name: "the BLOCKED line quotes the first ask", patches: [{ file: JM, from: "refusals[refusals.length - 1][0]", to: "refusals[0][0]" }], expect: [/^4:/] },
+  { name: "a login answer is a plain failure", patches: [{ file: JM, from: 'if (r.kind === "login") return', to: 'if (false) return' }], expect: [/^6b:/] },
+  { name: "a rate limit is a plain failure", patches: [{ file: JM, from: 'if (r.kind === "rate-limit") return', to: 'if (false) return' }], expect: [/^6b:/] },
+  { name: "a refused answer is judged", patches: [{ file: JM, from: 'if (r.kind === "refusal") return', to: 'if (false) return' }], expect: [/^6b:/] },
+  { name: "a cut-off answer is judged", patches: [{ file: JM, from: 'if (r.kind === "cut-off") return', to: 'if (false) return' }], expect: [/^6b:/] },
   { name: "the answer's text is written into run.json", patches: [{ file: JM, from: "const record = {", to: "const record = { answer: lastAnswer," }], expect: [/^1:/] },
 ];
 

@@ -116,6 +116,8 @@ export async function judge(io, argv) {
   };
   const failed = (reason) => { outcome = "failed"; finish(); return blocked("the model did not answer (" + reason + ")", 'run it again; if it repeats, run "claude --version" in a terminal'); };
 
+  const failedWith = (what, unblocks) => { outcome = "failed"; finish(); return blocked(what, unblocks); };
+
   for (let ask = 1; ask <= MAX_ASKS; ask++) {
     const text = ask === 1 ? prompt : prompt + "\n\nYour last answer:\n" + lastAnswer.slice(0, MAX_ANSWER_CHARS) + "\n\nYour answer was refused:\n" + refusals[ask - 2].slice(0, MAX_REFUSAL_LINES).join("\n") + "\nKeep every other part as it was. Every text stays at 160 characters or fewer.\nGive the whole answer again and change only what these lines refuse.\n";
     const t0 = io.now();
@@ -123,6 +125,10 @@ export async function judge(io, argv) {
     const cli = isObj(r.cli) ? r.cli : null;
     const row = { seconds: r.seconds, exitCode: typeof r.exitCode === "number" ? r.exitCode : null, promptChars: text.length, answerChars: 0, usage: cli?.usage ?? null, costUsd: r.costUsd };
     asks.push(row);
+    if (r.kind === "login") return failedWith("claude not signed in: " + String(r.said).slice(0, 160), "sign in once with claude in a terminal (run /login)");
+    if (r.kind === "rate-limit") return failedWith("rate limited: " + String(r.said).slice(0, 160), "run the judge again later");
+    if (r.kind === "refusal") return failedWith("the answer was not usable: it was refused", "run the judge again");
+    if (r.kind === "cut-off") return failedWith("the answer was not usable: it was cut off", "run the judge again");
     if (r.kind === "spawn" || r.kind === "not-found") return failed("it could not be run: " + String(r.said).slice(0, 160));
     if (r.kind === "timeout") return failed("it ran past " + minutes + " minutes");
     if (r.exitCode !== 0) return failed("it ended with code " + r.exitCode);
