@@ -108,8 +108,8 @@ export async function run(a) {
   const runGapMs = a.num("run-gap-ms", isLocalBase(BASE()) ? gapMs : 31000, { min: 0 });
   const timeoutMs = Number(process.env.PSI_TIMEOUT_MS) > 0 ? Number(process.env.PSI_TIMEOUT_MS) : 60000;
 
-  const cwd = a.get("cwd", process.cwd());
-  const loc = locate(urls[0], { cwd });
+  const cwd = a.get("cwd") || undefined;   // none: locate resolves the run's home (lib-home.mjs)
+  let loc; try { loc = locate(urls[0], { cwd }); } catch (e) { if (e?.name === "HomeError") throw new Blocked(e.message); throw e; }
   try { loadEnv({ envFile: envFileArg(process.argv.slice(2)), pewp: loc.pewp, cwd: process.cwd() }); }
   catch (e) { if (e instanceof EnvFileError) throw new Usage(e.message); throw e; }
   const key = (process.env.PSI_API_KEY || "").trim();

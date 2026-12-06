@@ -1,7 +1,7 @@
 // Usage: node test-run-home.mjs [--scripts <dir>] [--no-mutants] [--mutants]
 // Proof of lib-home.mjs (where a run lives: the client's folder, else the engine's), of state.mjs locate and its CLI, of doctor --homes
 // and of lib-pipeline hostOf over schemas/host-norm-cases.json. Temp folders only; every root comes through an env object.
-// Plain run = the checks; --mutants = the checks, then 8 seeded faults, each of which must turn its named check red.
+// Plain run = the checks; --mutants = the checks, then 10 seeded faults, each of which must turn its named check red.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -38,13 +38,14 @@ export async function runChecks(dir) {
   const check = (name, ok, detail = "") => results.push({ name, ok: Boolean(ok), detail: ok ? "" : String(detail).slice(0, 400) });
   const H = await imp(dir, "lib-home.mjs"), ST = await imp(dir, "state.mjs"), LP = await imp(dir, "lib-pipeline.mjs");
   const URL1 = "https://www.Example.com/page";
+  const SH = newTmp();   // the shell folder of every spawned script: a temp folder, never one inside the repository
 
   { // T1
     const w = world(); run(w, "acme", "example.com");
     const r = attempt(() => H.runFolderOf(URL1, { env: w.env })).v ?? {};
     const c = path.join(w.ws, "clients", "acme");
     check("T1: a client folder with site-checks/<host> is the home (data = that client folder)", r.home === "client" && norm(r.data ?? "x") === norm(c) && norm(r.client ?? "x") === norm(c) && norm(r.runDir ?? "x") === norm(path.join(c, "site-checks", "example.com")) && norm(r.pewp ?? "x") === norm(path.join(c, "site-checks", "example.com", ".pewp")), JSON.stringify(r));
-    const cli = spawnSync(node, [path.join(dir, "state.mjs"), URL1, "--init", "audit-live"], { env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 60_000, windowsHide: true });
+    const cli = spawnSync(node, [path.join(dir, "state.mjs"), URL1, "--init", "audit-live"], { cwd: SH, env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 60_000, windowsHide: true });
     check("T1: state.mjs <url> --init with no --cwd writes the run record into the client home", cli.status === 0 && fs.existsSync(path.join(c, "site-checks", "example.com", ".pewp", "state.json")) && !fs.existsSync(path.join(w.engine, "site-checks")), (cli.stderr || "") + (cli.stdout || ""));
   }
   { // T2
@@ -71,7 +72,7 @@ export async function runChecks(dir) {
     const w2 = world(); run(w2, "acme", "example.com"); run(w2, "beta", "example.com");
     const b = attempt(() => H.runFolderOf("https://example.com/", { env: w2.env }));
     check("T5: two client folders of one key: HomeError names both paths", both(b.e, path.join(w2.ws, "clients", "acme", "site-checks", "example.com"), path.join(w2.ws, "clients", "beta", "site-checks", "example.com")), b.e?.message ?? JSON.stringify(b.v));
-    const cli = spawnSync(node, [path.join(dir, "state.mjs"), "https://example.com/"], { env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 60_000, windowsHide: true });
+    const cli = spawnSync(node, [path.join(dir, "state.mjs"), "https://example.com/"], { cwd: SH, env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 60_000, windowsHide: true });
     check("T5: state.mjs with a double home: exit 3, one line naming both paths", cli.status === 3 && (cli.stderr || "").trim().split(/\r?\n/).length === 1 && /clients/.test(cli.stderr) && /engine/.test(cli.stderr), cli.status + " " + cli.stderr);
   }
   { // T6
@@ -104,7 +105,7 @@ export async function runChecks(dir) {
     const w = world(); run(w, "acme", "example.com"); const other = mkd(w.tmp, "other");
     const l = attempt(() => ST.locate("https://example.com/", { cwd: other, env: w.env })).v ?? {};
     check("T9: an explicit cwd wins over the resolver (locate)", norm(l.root ?? "x") === norm(path.join(other, "site-checks", "example.com")), JSON.stringify(l));
-    const cli = spawnSync(node, [path.join(dir, "state.mjs"), "https://example.com/", "--cwd", other], { env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 60_000, windowsHide: true });
+    const cli = spawnSync(node, [path.join(dir, "state.mjs"), "https://example.com/", "--cwd", other], { cwd: SH, env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 60_000, windowsHide: true });
     check("T9: state.mjs --cwd wins over the resolver (CLI)", cli.status === 0 && norm(JSON.parse(cli.stdout || "{}").location?.root ?? "x") === norm(path.join(other, "site-checks", "example.com")), cli.stderr + cli.stdout.slice(0, 200));
   }
   { // T10
@@ -122,12 +123,27 @@ export async function runChecks(dir) {
     for (const base of [path.join(w.ws, "clients", "acme", "site-checks", "repo.example.com"), path.join(w.engine, "site-checks", "repo.example.com")]) put(path.join(base, ".pewp", "state.json"), JSON.stringify({ kind: "repo" }));
     const lines = attempt(() => H.homeProblems(w.env)).v ?? [];
     check("T11: homeProblems lists the double with both paths and skips _ names, compare-*, nested .pewp and repo-kind runs", lines.length === 1 && /^FAIL dup\.example\.com: /.test(lines[0]) && lines[0].split(" | ").length === 2 && lines[0].includes("clients") && lines[0].includes("engine"), JSON.stringify(lines));
-    const doc = (env) => spawnSync(node, [path.join(dir, "doctor.mjs"), "--homes"], { env: { ...process.env, ...env }, encoding: "utf8", timeout: 120_000, windowsHide: true });
+    const doc = (env) => spawnSync(node, [path.join(dir, "doctor.mjs"), "--homes"], { cwd: SH, env: { ...process.env, ...env }, encoding: "utf8", timeout: 120_000, windowsHide: true });
     const d1 = doc(w.env), o1 = (d1.stdout || "").trim().split(/\r?\n/);
     check("T11: doctor --homes exits 1 on a double and its last line is 'homes: 1 FAIL'", d1.status === 1 && o1[o1.length - 1] === "homes: 1 FAIL" && o1.some((l) => l.startsWith("FAIL dup.example.com")), d1.status + " " + d1.stdout + d1.stderr);
     const c = world(); run(c, "acme", "ok.example.com");
     const d2 = doc(c.env), o2 = (d2.stdout || "").trim().split(/\r?\n/);
     check("T11: doctor --homes exits 0 on a clean tree and says 'homes: 0 FAIL'", d2.status === 0 && o2[o2.length - 1] === "homes: 0 FAIL", d2.status + " " + d2.stdout + d2.stderr);
+  }
+  { // T12 (the state part)
+    const w = world(); run(w, "acme", "example.com"); const sh = mkd(w.tmp, "shell");
+    const cli = spawnSync(node, [path.join(dir, "state.mjs"), URL1, "--init", "audit-live"], { cwd: sh, env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 60_000, windowsHide: true });
+    check("T12: state.mjs <url> --init with no --cwd, from a temp shell folder, writes into the client home and leaves the shell folder and the engine empty", cli.status === 0 && fs.existsSync(path.join(w.ws, "clients", "acme", "site-checks", "example.com", ".pewp", "state.json")) && !fs.existsSync(path.join(sh, "site-checks")) && !fs.existsSync(path.join(w.engine, "site-checks")), (cli.stderr || "") + (cli.stdout || "") + "\n" + snap(w.tmp));
+  }
+  { // T14
+    const w = world(); run(w, "acme", "dup.example.com"); mkd(w.engine, "site-checks", "dup.example.com");
+    const doc = (env, drop) => { const e = { ...process.env, ...env }; for (const k of drop) delete e[k]; return spawnSync(node, [path.join(dir, "doctor.mjs"), "--homes"], { cwd: SH, env: e, encoding: "utf8", timeout: 120_000, windowsHide: true }); };
+    const d1 = doc(w.env, []), o1 = (d1.stdout || "").trim().split(/\r?\n/);
+    check("T14: doctor --homes with a workspace prints the line 'workspace: set' (no path) before the FAIL lines, and the last line stays 'homes: 1 FAIL'", o1[0] === "workspace: set" && o1.findIndex((l) => l.startsWith("FAIL ")) === 1 && o1[o1.length - 1] === "homes: 1 FAIL" && !o1[0].includes(path.sep), d1.status + " " + d1.stdout + d1.stderr);
+    const n = world(), env2 = { PEWP_ENGINE_DIR: n.engine, OMNIKOM_MACHINE_FILE: path.join(n.tmp, "none.json") };
+    mkd(n.engine, "site-checks", "solo.example.com");
+    const d2 = doc(env2, ["PEWP_WORKSPACE_DIR"]), o2 = (d2.stdout || "").trim().split(/\r?\n/);
+    check("T14: doctor --homes with no workspace prints 'workspace: none, client folders not scanned' first, then 'homes: 0 FAIL'", d2.status === 0 && o2[0] === "workspace: none, client folders not scanned" && o2[o2.length - 1] === "homes: 0 FAIL", d2.status + " " + d2.stdout + d2.stderr);
   }
   { // T13
     const cases = JSON.parse(fs.readFileSync(CASES, "utf8"));
@@ -146,6 +162,8 @@ const MUTANTS = [
   { name: "an empty site-checks/<key> is not a home", file: "lib-home.mjs", from: "?.isDirectory() === true;", to: "?.isDirectory() === true && fs.readdirSync(dir).length > 0;", expect: [/^T4:/] },
   { name: "realpath not compared", file: "lib-home.mjs", from: "const real = (p) => fs.realpathSync(p);", to: "const real = (p) => p;", expect: [/^T10:/] },
   { name: "nested .pewp counted", file: "lib-home.mjs", from: "// nested .pewp is never a key: a run inside a run's own store", to: "for (const n of dirsOf(path.join(sc, key, \".pewp\", \"site-checks\"))) add(n, path.join(sc, key, \".pewp\", \"site-checks\", n));", expect: [/^T11:/] },
+  { name: "state.mjs keeps process.cwd() as default", file: "state.mjs", from: 'locate(a[0], { cwd: opt("--cwd") || undefined })', to: 'locate(a[0], { cwd: opt("--cwd") || process.cwd() })', expect: [/^T12:/] },
+  { name: "the workspace line is dropped", file: "doctor.mjs", from: 'console.log(workspaceRoot() ? "workspace: set" : "workspace: none, client folders not scanned"); ', to: "", expect: [/^T14:/] },
   { name: "the trailing dot is kept", file: "lib-pipeline.mjs", from: ".replace(/^www\\./, \"\").replace(/\\.$/, \"\")", to: ".replace(/^www\\./, \"\")", expect: [/^T13:/] },
 ];
 

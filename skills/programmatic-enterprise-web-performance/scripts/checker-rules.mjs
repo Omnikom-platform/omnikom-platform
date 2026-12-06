@@ -19,6 +19,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { makeVars } from "./lib-pipeline.mjs";
+import { runFolderOf } from "./lib-home.mjs";
 import { latestComplete } from "./live-target.mjs";
 import { readChecklist, finishLedger, ledgerLine, writeLedger } from "./lib-ledger.mjs";
 
@@ -165,7 +166,7 @@ async function produce(argv, io) {
   const at = argv.indexOf("--cwd");
   if (!key || key.startsWith("--") || (at >= 0 && (!argv[at + 1] || argv[at + 1].startsWith("--")))) throw new Stop(USAGE, 2);
   let vars;
-  try { vars = makeVars({ url: key, client: "", skillDir, data: path.resolve(at >= 0 ? argv[at + 1] : process.cwd()) }); } catch (e) { throw new Stop(e.message + "\n" + USAGE, 2); }
+  try { vars = makeVars({ url: key, client: "", skillDir, data: at >= 0 ? path.resolve(argv[at + 1]) : runFolderOf(key).data }); } catch (e) { throw new Stop(e?.name === "HomeError" ? "BLOCKED: " + e.message : e.message + "\n" + USAGE, e?.name === "HomeError" ? 3 : 2); }   // no --cwd: the run's home (lib-home.mjs); two homes = BLOCKED (3)
   const snapshots = vars.runDir + "/snapshots", snap = latestComplete(snapshots);
   if (!snap) throw blocked("there is no snapshot of this site (" + snapshots + ")", "run the snapshot step first");
   const out = vars.work + "/checker/.checks", lines = checklist(skillDir);

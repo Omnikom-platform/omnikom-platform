@@ -405,7 +405,7 @@ function main() {
   const opt = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : null);
   const pos = a.filter((x, i) => !x.startsWith("--") && !["--by", "--from", "--run", "--cwd", "--pewp", "--exclude", "--as", "--name"].includes(a[i - 1]));
   if (!opt("--pewp") && pos.length < 1) { console.error('usage: node approve.mjs <target> targets|plan|business|competitors|seeds|prompt-map|research-cost [--by "<name>"] [--from proposals] [--run ID] [--cwd DIR] [--pewp DIR] | <target> --check'); process.exit(2); }
-  const pewp = opt("--pewp") ? path.resolve(opt("--pewp")) : locate(pos[0], { cwd: opt("--cwd") || process.cwd() }).pewp;
+  const pewp = opt("--pewp") ? path.resolve(opt("--pewp")) : (() => { try { return locate(pos[0], { cwd: opt("--cwd") || undefined }).pewp; } catch (e) { if (e?.name === "HomeError") { console.error("BLOCKED: " + e.message); process.exit(3); } throw e; } })();
   if (a.includes("--check")) {
     const r = verifyLock(pewp);
     if (!r.exists) { console.log("ERROR approve --check cannot judge: nothing is approved yet (no approved/ folder)"); process.exit(2); }

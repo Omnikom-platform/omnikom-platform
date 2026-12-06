@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { loadManifest, makeVars, substitute, norm } from "./lib-pipeline.mjs";
 import { readRun } from "./lib-run.mjs";
+import { runFolderOf } from "./lib-home.mjs";
 import { stationsOf, SOURCE_RULED, NOT_APPLICABLE_RULES } from "./lib-stations.mjs";
 import { readPositionFiles, rulesOf, loadParts, RULE_IDS, FINDING_TEXT, PositionError } from "./lib-position.mjs";
 
@@ -49,9 +50,8 @@ function pool(argv) {
   const opt = (k) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : undefined);
   const key = argv[0];
   if (!key || key.startsWith("--")) throw new Stop(USAGE, 2);
-  const cwd = path.resolve(opt("--cwd") || process.cwd());
-  let vars;
-  try { vars = makeVars({ url: key, client: "", skillDir, data: cwd }); } catch (e) { throw new Stop(e.message + "\n" + USAGE, 2); }
+  let cwd, vars;
+  try { cwd = path.resolve(opt("--cwd") || runFolderOf(key).data); vars = makeVars({ url: key, client: "", skillDir, data: cwd }); } catch (e) { throw new Stop(e?.name === "HomeError" ? "BLOCKED: " + e.message : e.message + "\n" + USAGE, e?.name === "HomeError" ? 3 : 2); }   // no --cwd: the run's home (lib-home.mjs); two homes = BLOCKED (3)
   const pewp = vars.pewp, ml = loadManifest(path.join(skillDir, "pipeline.json"));
   if (!ml.ok) throw new Stop(ml.problems.map((p) => p.detail).join("; "), 2);
   const manifest = ml.manifest, own = manifest.steps.find((s) => s.id === OWN);

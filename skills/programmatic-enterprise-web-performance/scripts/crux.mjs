@@ -73,8 +73,8 @@ export async function run(a) {
   catch (e) { if (e instanceof UsageError) throw new Usage(e.message); throw e; }
   const timeoutMs = Number(process.env.CRUX_TIMEOUT_MS) > 0 ? Number(process.env.CRUX_TIMEOUT_MS) : 60000;
 
-  const cwd = a.get("cwd", process.cwd());
-  const loc = locate(url, { cwd });
+  const cwd = a.get("cwd") || undefined;   // none: locate resolves the run's home (lib-home.mjs)
+  let loc; try { loc = locate(url, { cwd }); } catch (e) { if (e?.name === "HomeError") throw new Blocked(e.message); throw e; }
   try { loadEnv({ envFile: envFileArg(process.argv.slice(2)), pewp: loc.pewp, cwd: process.cwd() }); }
   catch (e) { if (e instanceof EnvFileError) throw new Usage(e.message); throw e; }
   const key = (process.env.CRUX_API_KEY || "").trim();

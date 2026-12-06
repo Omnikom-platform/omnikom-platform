@@ -33,7 +33,7 @@ if (isMain(import.meta.url)) {
   const opt = (k, d) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
   const url = a[0];
   if (!url || !/^https?:\/\//i.test(url)) { console.error("usage: node live-target.mjs <url> [--fresh] [--max-age-days 7] [--cwd DIR] [-- <snapshot-site options>]"); process.exit(2); }
-  const loc = locate(url, { cwd: opt("--cwd", process.cwd()) });
+  let loc; try { loc = locate(url, { cwd: opt("--cwd") }); } catch (e) { if (e?.name === "HomeError") { console.error("BLOCKED: " + e.message); process.exit(3); } throw e; }
   // the one script that fetches the site (also a child of run-lanes.mjs, which does not ask plan()): a business with no site is refused here, before any request
   try { const f = readPositionFiles(loc.pewp); if (f.position && rulesOf(f.position).fired.includes("site-none")) { console.error(`REFUSED: ${RULE_TEXT["site-none"]}: this script fetches the site, so nothing was taken (${f.files.position})`); process.exit(2); } }
   catch (e) { if (!(e instanceof PositionError)) throw e; console.error(`REFUSED: ${e.message}`); process.exit(2); }
