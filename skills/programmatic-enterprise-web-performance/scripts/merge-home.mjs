@@ -1,5 +1,7 @@
 #!/usr/bin/env node
-// Usage: node merge-home.mjs --from <runDir> --to <runDir> [--dry-run] [--json]
+// Usage: node merge-home.mjs --from <runDir> --to <runDir> [--dry-run] [--json] [--requests-dir <dir>] [--register-dir <dir>]
+// --requests-dir / --register-dir: the folders that hold the client's REQUESTS.md and register.tsv; each is copied (never moved)
+// to <home>/ledgers/ and listed in import-record.json (action "copy", or "absent" when the folder has no such file).
 // A runDir is site-checks/<key>/, the folder that holds .pewp; --to is the home (the client's folder).
 // One run is live as a whole: the one whose .pewp/state.json updatedAt is later. Nothing is deleted:
 // The one-shot AI sitting (the unit "ai-oneshot") is never split: it is live from the side that holds .pewp/research/ai-oneshot.json.
@@ -26,7 +28,27 @@ const UNIT_KEY = ".pewp/research/ai-oneshot.json";
 const isUnit = (rel) => UNIT_RE.test(rel);
 const skipName = (n) => n.startsWith("prev-") || n.startsWith("_merged-");
 
-function usage(msg) { console.log("merge-home: USAGE: " + msg + " (node merge-home.mjs --from <runDir> --to <runDir> [--dry-run] [--json])"); process.exit(2); }
+function usage(msg) { console.log("merge-home: USAGE: " + msg + " (node merge-home.mjs --from <runDir> --to <runDir> [--dry-run] [--json] [--requests-dir <dir>] [--register-dir <dir>])"); process.exit(2); }
+
+const LEDGERS = [["--requests-dir", "REQUESTS.md"], ["--register-dir", "register.tsv"]];
+function ledgerPlan(homeDir) { // the ledger copies asked for; the source files are only read
+  return LEDGERS.filter(([flag]) => A.includes(flag)).map(([flag, name]) => {
+    const dir = val(flag);
+    if (!dir || dir.startsWith("--")) usage(flag + " needs a folder");
+    const src = path.join(path.resolve(dir), name), rel = "ledgers/" + name;
+    return fs.existsSync(src) && fs.statSync(src).isFile() ? { rel, action: "copy", src, dst: path.join(homeDir, rel) } : { rel, action: "absent" };
+  });
+}
+function ledgerWrite(L) { // copy, read back, return the record rows
+  return L.map((i) => {
+    if (i.action === "absent") return { path: i.rel, action: "absent" };
+    fs.mkdirSync(path.dirname(i.dst), { recursive: true });
+    fs.copyFileSync(i.src, i.dst);
+    if (sha(i.dst) !== sha(i.src)) throw new Fail("the ledger copy " + i.rel + " does not read back equal");
+    return { path: i.rel, action: "copy", bytes: fs.statSync(i.src).size, sha256: sha(i.src) };
+  });
+}
+const ledgerSay = (L) => L.forEach((i) => console.log("ledger: " + i.action + " " + i.rel));
 
 function readState(dir, label) {
   const p = path.join(dir, MAIN);
@@ -53,9 +75,15 @@ function main() {
   const key = path.basename(fromDir);
   if (key !== path.basename(homeDir)) usage("the two folder names (the keys) differ");
   if (!fs.existsSync(homeDir)) usage("--to folder does not exist");
+  const LP = ledgerPlan(homeDir);
   if (!fs.existsSync(fromDir)) { // a rerun after a full merge
     const parent = path.dirname(fromDir);
     const done = fs.existsSync(parent) && fs.readdirSync(parent).some((n) => n.startsWith("_merged-" + key + "-"));
+    const recP = path.join(homeDir, ".pewp/import-record.json");
+    if (done && fs.existsSync(recP) && LP.length) { // merged already: only the ledgers are added to the record
+      ledgerSay(LP);
+      if (!DRY) { const rec = JSON.parse(fs.readFileSync(recP, "utf8")), add = ledgerWrite(LP); rec.files = (rec.files || []).filter((x) => !add.some((a) => a.path === x.path)).concat(add); fs.writeFileSync(recP, JSON.stringify(rec, null, 2) + "\n"); }
+    }
     if (done && fs.existsSync(path.join(homeDir, ".pewp/import-record.json"))) { console.log("merge-home: nothing to do (already merged; the record is in the home .pewp/import-record.json)"); return 0; }
     usage("--from folder does not exist");
   }
@@ -117,6 +145,7 @@ function main() {
   const bytes = (f) => plan.filter(f).reduce((s, i) => s + fs.statSync(i.src).size, 0);
 
   if (DRY) {
+    ledgerSay(LP);
     console.log("plan: copy " + counts.copied + " (" + bytes((i) => i.action === "copy") + " bytes), stay " + counts.stay + " (" + bytes((i) => i.action === "stays" && i.fromAbs) + " bytes), only at the home " + counts.homeOnly + ", live from the source " + counts.liveFrom + " (" + bytes((i) => i.action === "live-from") + " bytes), to prev " + counts.toPrev);
     const last = "merge-home (dry run): " + tail + "; would rename to " + path.basename(mergedDir);
     console.log(JSON_OUT ? JSON.stringify({ dryRun: true, live: liveSide, counts }) : last);
@@ -138,7 +167,9 @@ function main() {
     if (it.action === "copy") { fs.mkdirSync(path.dirname(it.homeAbs), { recursive: true }); fs.copyFileSync(it.fromAbs, it.homeAbs); } else if (it.replace) fs.copyFileSync(it.fromAbs, it.homeAbs);
   }
 
-  const rows = plan.map((i) => { const o = { path: i.rel, action: i.action, bytes: fs.statSync(i.src).size, sha256: sha(i.src) }; o.unit = i.unit; if (i.prevRel) o.prev = i.prevRel; return o; });
+  ledgerSay(LP);
+  const ledgerRows = ledgerWrite(LP);
+  const rows = plan.map((i) => { const o = { path: i.rel, action: i.action, bytes: fs.statSync(i.src).size, sha256: sha(i.src) }; o.unit = i.unit; if (i.prevRel) o.prev = i.prevRel; return o; }).concat(ledgerRows);
   fs.mkdirSync(path.join(homeDir, ".pewp"), { recursive: true });
   fs.writeFileSync(path.join(homeDir, ".pewp/import-record.json"), JSON.stringify({ key, live: liveSide, from: F, to: T, counts: { ...counts, skipped: undefined }, files: rows }, null, 2) + "\n");
   if (SEAM === "tamper") { const c = plan.find((i) => i.action === "copy"); if (c) fs.appendFileSync(c.homeAbs, "x"); }
