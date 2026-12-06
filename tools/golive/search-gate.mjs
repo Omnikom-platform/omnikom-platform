@@ -1,11 +1,11 @@
 // search-gate.mjs: the go-live pipeline's step `search-gate`. Runs the SEO skill's gate, strict, on a built site against the research plan the site manifest names; no plan is BLOCKED, never a pass.
-// usage: node tools/golive/search-gate.mjs --manifest <file> --built <folder> --out <folder> [--data <folder>]    (data: the folder that holds site-checks/<host>/.pewp; default the skill's folder)
+// usage: node tools/golive/search-gate.mjs --manifest <file> --built <folder> --out <folder> [--data <folder>]    (data: the folder that holds site-checks/<host>/.pewp; default the run home of the host: the client's folder when one holds it, else the skill's)
 // exits: 0 PASS; 1 REFUSED manifest or FAIL or ERROR (last line: PASS|FAIL|ERROR search-gate <site>: <the gate's counts>); 2 usage; 3 BLOCKED (last line: BLOCKED: <what> | unblocks: <what>)
 // a check that passed because its input was absent is never silent: a NOTHING TO CHECK line says what it found (0 of something); a built site with no sitemap is BLOCKED
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkManifest } from './site-manifest.mjs';
 
 const SKILL = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'skills', 'programmatic-enterprise-web-performance');
@@ -29,12 +29,20 @@ for (let i = 0; i < a.length; i += 2) {
   opt[a[i]] = a[i + 1];
 }
 for (const k of ['--manifest', '--built', '--out']) if (opt[k] === undefined) usage();
-const built = path.resolve(opt['--built']), out = path.resolve(opt['--out']), data = path.resolve(opt['--data'] ?? SKILL);
+const built = path.resolve(opt['--built']), out = path.resolve(opt['--out']);
 if (!isDir(built)) usage(`--built is not a folder: ${opt['--built']}`);
-if (!isDir(data)) usage(`--data is not a folder: ${data}`);
 const { manifest, faults } = checkManifest(path.resolve(opt['--manifest']));
 if (!manifest) { console.error(faults.join('\n')); process.exit(1); }
-const host = manifest.search.host, pewp = path.join(data, 'site-checks', host, '.pewp');
+const host = manifest.search.host;
+// JOB-13 A12b2: no --data = the one run home lib-home.mjs names for the host; two homes of one key = BLOCKED, never picked
+let data;
+if (opt['--data'] !== undefined) data = path.resolve(opt['--data']);
+else {
+  const H = await import(pathToFileURL(path.join(SKILL, 'scripts', 'lib-home.mjs')).href);
+  try { data = H.runFolderOf(`https://${host}/`).data; } catch (e) { if (e instanceof H.HomeError) { console.log(`BLOCKED: ${e.message} | unblocks: merge the two run folders, then run again`); process.exit(3); } throw e; }
+}
+if (!isDir(data)) usage(`--data is not a folder: ${data}`);
+const pewp = path.join(data, 'site-checks', host, '.pewp');
 for (const [what, dir] of [['the built folder', built], ['the plan folder', pewp]]) if (inside(out, dir)) usage(`--out is inside ${what}`);
 const seo = `omnikom seo run https://${host}/ --client <slug>, its research steps writing the file`;
 for (const [rel, what, fix] of [['targets.json', 'research', seo], ['business.json', 'business definition', seo], ['plan/sitemap.json', 'page plan', `node skills/programmatic-enterprise-web-performance/scripts/plan-site.mjs ${slash(pewp)}`]]) {

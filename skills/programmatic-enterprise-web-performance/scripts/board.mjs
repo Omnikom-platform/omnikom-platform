@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { workspaceRoot } from "./lib-home.mjs";
 import { isMain } from "./lib-main.mjs";
 import { buildCoverage, hidePaths, readJson, servicesOf, demandOf, topPhrases, slug } from "./lib-board.mjs";
 
@@ -31,6 +32,9 @@ export function clientFolder(clientsDir, host, name) {
 export function clientHostsOf(skillDir, clientsDir = path.resolve(skillDir, "..", "..", "clients")) {
   const sc = path.join(skillDir, "site-checks"), out = new Set();
   try { for (const d of fs.readdirSync(sc, { withFileTypes: true })) if (d.isDirectory() && !d.name.startsWith("_") && fs.existsSync(path.join(sc, d.name, ".pewp"))) out.add(d.name); } catch { /* no site-checks */ }
+  // JOB-13 A12b2: a run home under <workspace>/clients/*/site-checks/<host> lists its host too (no workspace: as today)
+  const ws = workspaceRoot();
+  if (ws) for (const c of dirsOf(path.join(ws, "clients"))) { const csc = path.join(ws, "clients", c, "site-checks"); for (const d of dirsOf(csc)) if (!d.startsWith("_") && fs.existsSync(path.join(csc, d, ".pewp"))) out.add(d); }
   for (const d of dirsOf(clientsDir)) { const h = skipDir(d) ? null : hostOfBoard(clientsDir, d); if (h) out.add(h); }
   return [...out].sort();
 }

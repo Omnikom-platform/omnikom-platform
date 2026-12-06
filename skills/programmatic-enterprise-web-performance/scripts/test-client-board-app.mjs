@@ -18,6 +18,8 @@ const W = (p, o) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.wri
 
 async function scenarios(dir) {
   const results = [], check = checker(results), tmp = mkTmp("board-app-"), closers = [];
+  // JOB-13 A12b2c: the host list scans the workspace; point it at an empty fixture so no run reads the machine file or the real workspace
+  fs.mkdirSync(path.join(tmp, "ws"), { recursive: true }); process.env.PEWP_WORKSPACE_DIR = path.join(tmp, "ws");
   try {
     let mod;
     try { mod = await import(pathToFileURL(path.join(dir, "board-server.mjs")).href + "?" + Math.random()); } catch (e) { check("1: board-server.mjs loads", false, e.message); return results; }
