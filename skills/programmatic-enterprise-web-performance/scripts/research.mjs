@@ -13,7 +13,7 @@
 //                 --max-competitors 12  --authority [--authority-cache DIR --authority-release ID]  [--approved-competitors FILE]
 //                 When <pewp>/approved/competitors.json exists (the owner-approved list) the audit reads exactly its rows with a domain (plus --competitor);
 //                 --from-serp picks are then only SUGGESTED in the report, never audited.
-//   AI answers:   --gemini [--runs 3 --ai-questions 8 --ai-max-calls 30]  --question Q  (owner captures: <pewp>/captures/ai/)
+//   AI answers:   --ai-questions 8  --question Q  (the owner's captures in <pewp>/captures/ai/ by the five commands ai-prompt, ai-lock, ai-ask, ai-count, ai-import; --gemini is refused)
 //   reuse:        --existing-dir DIR (repeat)  --max-age-days 30
 //   cost:         --dry prints the plan and the line "capture list from: ..." (which searches the capture list asks for, and why) and fetches nothing; a plan above --confirm-above (default 150) external calls runs only when the owner approved its cost (node approve.mjs <target> research-cost --by NAME, which signs research/research-cost.json) or --yes is given.
 // Exit codes: 0 targets.json written (blocked steps are listed in report.md and state), 1 a step crashed or the output failed its checks,
@@ -26,7 +26,7 @@ import { markStage } from "./state.mjs";
 import { sha256, signedCopy } from "./approve.mjs";
 import { RuleMissing } from "./lib-rules.mjs";
 import { matchPages, pageTypeOf, pageTypeOfPage, schemaInfoOf } from "./lib-growth.mjs";
-import { Blocked, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness } from "./research-lib.mjs";
+import { Blocked, Usage, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness } from "./research-lib.mjs";
 import * as existing from "./research-existing.mjs";
 import * as seeds from "./research-seeds.mjs";
 import * as gsc from "./research-gsc.mjs";
@@ -279,7 +279,7 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   const ent = S.wiki?.entities || [];
   if (ent.length) L.push(`Entities with Wikipedia pageviews: ${ent.map((e) => `${e.title} ${e.article ? f(e.monthlyViews) + " views/month" : "no article"}`).join("; ")}.`, "");
   L.push("## 5. AI answers", "");
-  if (!aiRows.length) L.push("BLOCKED: no AI answer data yet (Gemini key, or owner-captured ChatGPT answers).", "");
+  if (!aiRows.length) L.push("BLOCKED: no AI answer data yet (the owner's captures, asked with ai-prompt, ai-lock, ai-ask, ai-count and ai-import).", "");
   else {
     L.push("| Question | Engine | Runs | We are cited in | Others cited (most often) |", "|---|---|---|---|---|");
     aiRows.slice(0, 30).forEach((r) => L.push(`| ${r.question} | ${r.engine} | ${r.runs}${r.lowRuns ? " (few)" : ""} | ${Math.round(r.citedShare.value * 100)}% of runs | ${r.citedSources.slice(0, 5).join(", ") || "-"} |`));
@@ -362,7 +362,7 @@ export async function run(ctx, o = {}) {
   // 7 AI citations (questions: the biggest non-navigational clusters)
   if (S.clusters) {
     const qs = [...(o.aiQuestions || []), ...S.clusters.clusters.filter((c) => classifyIntent(c.head, { places: allPlaces(ctx, (n) => readStep(ctx, n)) }) !== "navigational").slice(0, o.aiQuestionCount ?? 8).map((c) => c.head)];
-    S.ai = await step("AI citations", () => ai.run(ctx, { questions: qs, gemini: !!o.gemini, runs: o.runs ?? 3, maxCalls: o.aiMaxCalls ?? 30, maxAgeDays: 7 }), (r) => `${r.rows.length} rows (gemini ${r.gemini.status})`);
+    S.ai = await step("AI citations", () => ai.run(ctx, { questions: qs, maxAgeDays: 7 }), (r) => `${r.rows.length} rows`);
   }
   // 7b what can be derived from everything above (no source needed): linkable-asset ideas and local citation sources
   if (S.clusters) {
@@ -478,7 +478,7 @@ export function costGate(ctx, plan, limit) {
 export function planText(ctx, o) {
   const b = ctx.business, sites = plannedCompetitors(ctx, o);
   const seedN = (o.services?.length || (Array.isArray(b.vocabulary) ? b.vocabulary.filter(Boolean).length : 0)) * Math.max(1, knownPlaces(b).length) * (o.patterns?.length || 2) + (o.queries?.length || 0) + (readStep(ctx, "seeds")?.queries?.length || 0);
-  const calls = { "Search Console": 3, "Bing Webmaster": Math.min(o.bingMaxCalls ?? 60, seedN * (o.related === false ? 1 : 2) || 0) + 1, Wikipedia: o.wikiTitles?.length || 0, Reddit: o.forums || o.forumQueries?.length ? 12 : 0, "competitor sites (1 request/s each, ~14 requests)": sites.length * 14, "winner pages (robots + page each)": o.competitorsFromSerp ? (winners.plannedWinnerUrls(ctx, { perCluster: o.winnersPerCluster ?? 3, topClusters: o.winnerClusters ?? 10, maxPages: o.winnerPages ?? 20 })?.length ?? 0) * 2 : 0, "Gemini grounded runs": o.gemini ? (o.aiMaxCalls ?? 30) : 0 };
+  const calls = { "Search Console": 3, "Bing Webmaster": Math.min(o.bingMaxCalls ?? 60, seedN * (o.related === false ? 1 : 2) || 0) + 1, Wikipedia: o.wikiTitles?.length || 0, Reddit: o.forums || o.forumQueries?.length ? 12 : 0, "competitor sites (1 request/s each, ~14 requests)": sites.length * 14, "winner pages (robots + page each)": o.competitorsFromSerp ? (winners.plannedWinnerUrls(ctx, { perCluster: o.winnersPerCluster ?? 3, topClusters: o.winnerClusters ?? 10, maxPages: o.winnerPages ?? 20 })?.length ?? 0) * 2 : 0 };
   const total = Object.values(calls).reduce((s, n) => s + n, 0);
   const text = [`PLAN research ${ctx.loc.target}`, `  stages: existing research, seeds, Search Console, Bing, Keyword Planner CSV, Wikipedia, forums, SERP capture import, autocomplete import, clusters, competitor audit${o.authority ? " + authority (disk, 15-30 min)" : ""}, winner pages, AI citations, asset ideas, citation sources, targets + report`,
     ...(o.competitorsFromSerp ? [`  winner pages to audit (--from-serp, robots first, 1 request/s per site, hard page budget ${o.winnerPages ?? 20}): ${(winners.plannedWinnerUrls(ctx, { perCluster: o.winnersPerCluster ?? 3, topClusters: o.winnerClusters ?? 10, maxPages: o.winnerPages ?? 20 }) || []).join(", ") || "(listed once the captures are imported and clustered)"}`] : []),
@@ -488,6 +488,7 @@ export function planText(ctx, o) {
 }
 
 await runCli(import.meta.url, "node research.mjs <url | repo path> [--dry] [--yes] [options: see the top of the file]", ["dry", "yes", "forums", "authority", "gemini", "use-existing-captures", "from-serp", "no-related", "keep-brands", "lanes"], async (a) => {
+  if (a.has("gemini")) throw new Usage(ai.GEMINI_REFUSED);
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
   needBusiness(ctx);
   const o = {
@@ -495,7 +496,7 @@ await runCli(import.meta.url, "node research.mjs <url | repo path> [--dry] [--ye
     services: a.all("service"), patterns: a.all("pattern"), queries: a.all("query"), gscProperty: a.get("gsc-property"), kwpFiles: a.all("kwp-file"), bingMaxCalls: a.num("bing-max-calls", 60), wikiTitles: a.all("wiki-title"),
     forums: a.has("forums"), forumQueries: a.all("forum-query"), subreddits: a.all("subreddit"), captureDirs: a.all("capture-dir"), device: a.get("device"), useExistingCaptures: a.has("use-existing-captures"),
     competitors: a.all("competitor"), competitorsFromSerp: a.has("from-serp"), winnerPages: a.num("winner-pages", 20), winnersPerCluster: a.num("winner-per-cluster", 3), winnerClusters: a.num("winner-clusters", 10), existingAliases: a.all("existing-alias"), maxCompetitors: a.num("max-competitors", 12), authority: a.has("authority"), authorityCache: a.get("authority-cache"), authorityRelease: a.get("authority-release"),
-    gemini: a.has("gemini"), runs: a.num("runs", 3), aiQuestionCount: a.num("ai-questions", 8), aiMaxCalls: a.num("ai-max-calls", 30), aiQuestions: a.all("question"), existingDirs: a.all("existing-dir").map((d) => path.resolve(d)), maxAgeDays: a.num("max-age-days", 30), maxClusters: a.num("max-clusters", 80), shared: a.num("shared", 4), maxRequests: a.num("max-requests"),
+    aiQuestionCount: a.num("ai-questions", 8), aiQuestions: a.all("question"), existingDirs: a.all("existing-dir").map((d) => path.resolve(d)), maxAgeDays: a.num("max-age-days", 30), maxClusters: a.num("max-clusters", 80), shared: a.num("shared", 4), maxRequests: a.num("max-requests"),
   };
   // --lanes (opt-in, AUDIT-MINUTES): the capture lanes run side by side first (run-lanes.mjs: request, work browser, desktop queue); what they write is read by the steps below
   if (a.has("lanes") && !a.has("dry")) {
