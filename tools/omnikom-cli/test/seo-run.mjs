@@ -13,7 +13,7 @@ import http from 'node:http';
 import { pidAlive } from './harness.mjs';
 
 // The skill's files the CLI loads from the repo root, so a copy of the repo that runs the CLI must hold all of them: lib-pipeline.mjs imports lib-lanes.mjs and lib-engines.mjs, so a new import there is added to this one list (run.mjs uses it too).
-export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-home.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs', 'lib-position.mjs', 'lib-run-writer.mjs', 'lib-approval-files.mjs'];
+export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-home.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs', 'lib-position.mjs', 'lib-run-writer.mjs', 'lib-approval-files.mjs', 'lib-family-rows.mjs', 'lib-board.mjs'];
 
 export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const { validateManifest, covers, describe } = await lib('seo-manifest.mjs');
