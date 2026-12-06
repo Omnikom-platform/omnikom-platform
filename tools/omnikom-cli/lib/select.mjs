@@ -52,6 +52,7 @@ export const STEPS = [
   S('Search skill tests', SKILL + 'ci-tests.mjs', { owns: 'skill' }),
   S('CLI unit tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--unit'] }),
   S('CLI changed-parts mutants', 'tools/omnikom-cli/test/mutate.mjs', { changedOnly: true }),
+  S('Search skill changed-parts mutants', SKILL + 'ci-tests.mjs', { skillMutants: true }),
   S('Team kit hook tests', 'tools/omnikom-cli/test/ci-team-kit.mjs'),
   S('Dashboard tests', 'apps/dashboard/scripts/ci.mjs', { owns: 'dashboard' }),
   S('Department tool tests', 'tools/departments/test/run.mjs'),
@@ -84,7 +85,7 @@ export const STEPS = [
 // CI-DIET turn 6: the ruleset 27752725 requires 9 check names, so ci.yml has 9 jobs and each runs one group (`test --changed --group <id>`).
 // Every FAST step is in exactly one group; a group no change reaches prints SKIP and passes. secrets and workflows hold no step: their jobs scan with gitleaks / actionlint.
 export const GROUPS = ['gates', 'factory', 'functions', 'audit', 'cli', 'dashboard', 'departments', 'secrets', 'workflows'];
-const GROUP_STEPS = { "gates": [ "CLI database tests", "contract tests", "test cluster ports", "mutant lists", "wall select", "real migration failure named", "test cluster port probe", "deno check (changed functions)", "specs + traceability", "specs: deployed-function rule", "machine-call signature", "no model in runtime (D38)", "Migration lint (the real folder)", "Migration lint tests", "e2e cleanup", "dashboard preview port", "database walls", "publish-ready parity (SQL vs JS)", "Migration applier proof", "inbox-state tests", "alerts tests", "promote-check tests", "backup tests", "restore drill tests" ], "factory": [ "head land-script gate (gate-lib)", "Factory tests", "Runner tests", "Lead endpoint tests", "Advisor flow tests", "Advisor budget test", "Advisor pack validator tests", "Advisor VTV engine tests", "Advisor no-meaning tests", "Advisor intent-miss tests", "Advisor pattern rewrite tests", "Advisor 5.1 compiler tests", "Advisor engine names no client text", "Advisor golden turns", "Advisor session report tests", "Advisor provision script tests" ], "functions": [ "function deploy tool" ], "audit": [ "Audit tests", "Search skill tests", "search gate tests" ], "cli": [ "CLI unit tests", "CLI changed-parts mutants", "Team kit hook tests", "process guard tests" ], "dashboard": [ "Dashboard tests" ], "departments": [ "ICM index is fresh", "One owner per path", "Department tool tests", "Client record tests", "ICM tests", "Client files", "site manifest tests", "site sign tests", "site seal tests", "site deploy tests", "site project tests", "Secret receiver tests", "Site backup URL tests", "Dependency scan tests", "test alert tests", "bring-up tests", "alert sender tools" ] };
+const GROUP_STEPS = { "gates": [ "CLI database tests", "contract tests", "test cluster ports", "mutant lists", "wall select", "real migration failure named", "test cluster port probe", "deno check (changed functions)", "specs + traceability", "specs: deployed-function rule", "machine-call signature", "no model in runtime (D38)", "Migration lint (the real folder)", "Migration lint tests", "e2e cleanup", "dashboard preview port", "database walls", "publish-ready parity (SQL vs JS)", "Migration applier proof", "inbox-state tests", "alerts tests", "promote-check tests", "backup tests", "restore drill tests" ], "factory": [ "head land-script gate (gate-lib)", "Factory tests", "Runner tests", "Lead endpoint tests", "Advisor flow tests", "Advisor budget test", "Advisor pack validator tests", "Advisor VTV engine tests", "Advisor no-meaning tests", "Advisor intent-miss tests", "Advisor pattern rewrite tests", "Advisor 5.1 compiler tests", "Advisor engine names no client text", "Advisor golden turns", "Advisor session report tests", "Advisor provision script tests" ], "functions": [ "function deploy tool" ], "audit": [ "Audit tests", "Search skill tests", "Search skill changed-parts mutants", "search gate tests" ], "cli": [ "CLI unit tests", "CLI changed-parts mutants", "Team kit hook tests", "process guard tests" ], "dashboard": [ "Dashboard tests" ], "departments": [ "ICM index is fresh", "One owner per path", "Department tool tests", "Client record tests", "ICM tests", "Client files", "site manifest tests", "site sign tests", "site seal tests", "site deploy tests", "site project tests", "Secret receiver tests", "Site backup URL tests", "Dependency scan tests", "test alert tests", "bring-up tests", "alert sender tools" ] };
 for (const [g, names] of Object.entries(GROUP_STEPS)) for (const n of names) { const s = STEPS.find(x => x.name === n); if (s) s.group = g; }
 export const ALL_TRIGGERS = ['.github/workflows/ci.yml', '.github/workflows/full.yml', 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'];
 export const NO_TEST = 'tools/omnikom-cli/no-test.tsv';
@@ -141,6 +142,8 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
   const reach = new Map(present.filter(s => s.script).map(s => [s, reachOf(graph, [s.script])]));
   const skillList = (() => { try { return JSON.parse(source.read(SKILL + 'ci-tests.json') || '[]'); } catch { return []; } })();
   const skillFiles = new Set(skillList.length ? [SKILL + 'ci-tests.json', ...skillList.flatMap(e => [...reachOf(graph, [SKILL + e.file])].concat(SKILL + e.file))] : []);
+  // the entries with seeded faults, each with its reach (its test file and what it imports): a change to one of them picks the skill mutants of that entry
+  const skillMut = skillList.filter(e => Array.isArray(e.mutants) && e.mutants.length).map(e => ({ file: e.file, set: new Set([SKILL + e.file, ...reachOf(graph, [SKILL + e.file])]) }));
   const dbFiles = new Set(databaseReach(source.read('tools/omnikom-cli/test/run.mjs')));
   const ctx = { skillFiles, dbFiles };
   const trigger = changed.find(f => ALL_TRIGGERS.includes(f));
@@ -152,6 +155,7 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
     let hit = false;
     const fx = fixtureTestDir(f);
     for (const s of present) {
+      if (s.skillMutants) { if (skillMut.some(e => e.set.has(f))) pick(s, f); continue; }
       if (s.changedOnly) { if (mutRows(source).some(r => 'tools/omnikom-cli/' + r.file === f)) pick(s, f); continue; }
       if (s.always) { pick(s, f); continue; }
       if (s.kind === 'deno') { if (/^supabase\/functions\/.+\.tsx?$/.test(f) && graph.fileSet.has(f)) { pick(s, f); hit = true; } continue; }
@@ -167,9 +171,10 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
     if (noTest.has(f)) { listed.push(f); continue; }
     unmapped.push(f);
   }
-  if (allWhy) for (const s of present) if (!s.postgres && !s.changedOnly && !picked.has(s)) pick(s, allWhy);
+  if (allWhy) for (const s of present) if (!s.postgres && !s.changedOnly && !s.skillMutants && !picked.has(s)) pick(s, allWhy);
   const chosen = present.filter(s => picked.has(s));
   const cmdOf = s => {
+    if (s.skillMutants) return ['node', s.script, '--mutants', ...skillMut.filter(e => picked.get(s).some(f => e.set.has(f))).flatMap(e => ['--file', e.file])];
     if (s.changedOnly) return ['node', s.script, ...picked.get(s).flatMap(f => ['--changed', f])];
     if (s.kind !== 'deno') return ['node', s.script, ...s.args, ...(s.noMutants && picked.get(s).length && picked.get(s).every(f => f.startsWith('supabase/migrations/')) ? picked.get(s).flatMap(f => ['--changed-migration', f]) : [])];
     const ts = picked.get(s).filter(f => /\.tsx?$/.test(f));
@@ -193,6 +198,7 @@ export function landRunProblems({ rules, ci, full }) {
   if (!r25.includes('full mutant sweep runs on master once a night')) bad.push('rule 25 does not say the full mutant sweep runs once a night');
   if (r25.includes('runs every job on every push')) bad.push('rule 25 still says ci.yml runs every job on every push');
   if (!ci.includes('CLI changed-parts mutants')) bad.push('ci.yml does not name the step "CLI changed-parts mutants"');
+  if (!ci.includes('Search skill changed-parts mutants')) bad.push('ci.yml does not name the step "Search skill changed-parts mutants"');
   if (!/^  schedule:\n\s+- cron:/m.test(full)) bad.push('full.yml has no schedule');
   if (!/^  mutants:$/m.test(full)) bad.push('full.yml has no mutants job');
   if (/^  mutants:$/m.test(ci)) bad.push('ci.yml has a full mutant job');

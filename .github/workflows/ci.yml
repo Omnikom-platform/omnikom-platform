@@ -125,6 +125,7 @@ jobs:
             sudo apt-get install -y postgresql
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
+      # this step also runs "Search skill changed-parts mutants": the seeded faults of the search skill tests the push reaches (ci-tests.mjs --mutants --file NAME)
       # this step also runs "CLI changed-parts mutants": the mutants of the CLI files the push changes (tools/omnikom-cli/test/mutate.mjs --changed)
       - name: Test what this push touches
         run: node tools/omnikom-cli/omnikom.mjs test --changed --group cli

@@ -1,4 +1,7 @@
-// Usage: node ci-tests.mjs [--mutants [--shard i/n]] [--scripts <dir>]
+// Usage: node ci-tests.mjs [--mutants [--shard i/n | --file NAME ...]] [--scripts <dir>]
+// --file NAME (repeatable, only with --mutants, not with --shard): start only the named entries, in list order, each with its own mutants words
+// (CI-DIET B2b-1: a landing runs the seeded faults of the tests its change reaches). A NAME that is not in the list is a STOP (exit 1, nothing
+// started); an entry whose mutants list is empty is skipped with one line saying so.
 // Runs the tests of this skill that GitHub runs: the list is <dir>/ci-tests.json, every test is <dir>/<file>. <dir> defaults to
 // this file's own folder. GitHub starts it in four jobs: `search_skill` (no argument: the tests) and the three jobs "search skill mutants,
 // shard i of 3" (--mutants --shard i/3: each test's seeded faults). Every listed test is started, one after another, each as a
@@ -20,10 +23,12 @@ const args = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
 let mutantsMode = false;
 let shard = null;
+const files = [];
 let dir = here;
-const usage = () => { console.log("Usage: node ci-tests.mjs [--mutants [--shard i/n]] [--scripts <dir>]"); process.exit(2); };
+const usage = () => { console.log("Usage: node ci-tests.mjs [--mutants [--shard i/n | --file NAME ...]] [--scripts <dir>]"); process.exit(2); };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--mutants") mutantsMode = true;
+  else if (args[i] === "--file" && i + 1 < args.length) files.push(args[++i]);
   else if (args[i] === "--scripts" && i + 1 < args.length) dir = path.resolve(args[++i]);
   else if (args[i] === "--shard" && i + 1 < args.length && shard === null) {
     const m = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(args[++i]);
@@ -33,6 +38,7 @@ for (let i = 0; i < args.length; i++) {
   else usage();
 }
 if (shard && !mutantsMode) usage();
+if (files.length && (!mutantsMode || shard)) usage();
 const stop = (msg) => { console.log(msg); process.exit(1); };
 const NAME = /^test-[a-z0-9-]+\.mjs$/;
 const strings = (a) => Array.isArray(a) && a.every((w) => typeof w === "string");
@@ -50,9 +56,16 @@ list.forEach((e, i) => {
   if (seen.has(e.file)) stop(`STOP: ${e.file} is listed twice`);
   seen.add(e.file);
 });
-const mine = shard ? list.filter((e, x) => x % shard.n === shard.i - 1) : list;
+let mine = shard ? list.filter((e, x) => x % shard.n === shard.i - 1) : list;
 for (const e of list) {
   if (!fs.existsSync(path.join(dir, e.file))) stop(`STOP: ${e.file} is listed but is not in ${dir}`);
+}
+
+if (files.length) {
+  for (const f of files) if (!seen.has(f)) stop(`STOP: --file ${f} is not in the list`);
+  mine = list.filter((e) => files.includes(e.file));
+  for (const e of mine.filter((x) => x.mutants.length === 0)) console.log(`ci-tests: ${e.file} has no seeded faults in the list, skipped`);
+  mine = mine.filter((e) => e.mutants.length > 0);
 }
 
 if (shard && mine.length === 0) stop(`STOP: shard ${shard.i} of ${shard.n} has no entry (the list has ${list.length})`);
