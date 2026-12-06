@@ -1,12 +1,12 @@
 // Run the migration and the tenancy tests on a throwaway local Postgres cluster (no Supabase account needed).
-//   node supabase/tests/run-local.mjs [--keep] [--shim <file>] [--only <mutant name substring>] [--no-mutants] [--tests <sql file>] [--psql-timeout-s <n>]
+//   node supabase/tests/run-local.mjs [--keep] [--shim <file>] [--only <mutant name substring>] [--no-mutants] [--changed-migration <path>]... [--jobs <n>] [--tests <sql file>] [--psql-timeout-s <n>]
 // Needs initdb/pg_ctl/psql on PATH (Postgres 15+). The shim (default local-shim.sql) models Supabase's defaults.
 // Then runs each MUTANT (one wall removed from a copy of the migration) and requires the tests to fail: a wall whose
 // mutant passes has no test. Exit 0 = tests pass on the real migration AND every mutant is caught.
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, rmSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { spawnSync, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { qualify } from './qualify.mjs';
 // 5-H: the cluster folder is guarded (stopped and removed on every exit path; swept at start when an earlier run was killed)
@@ -16,6 +16,8 @@ import { startOnBlock } from './lib/cluster-port.mjs';
 // a mutant that can never run (a missing comma, an entry in the wrong list) and a run of none are FAILs, never a quiet green
 import { mutantListProblems, noneRanProblem, psqlTimeoutMs } from './lib/mutant-lists.mjs';
 // a failing real migration is named (file, line, the whole database error) on the last lines, the only ones CI keeps
+// CI-DIET-4: --changed-migration narrows the mutant loop to the walls a changed migration holds; --jobs runs the mutants in a pool, each in its own database
+import { wallsForChanged, pool } from './lib/wall-select.mjs';
 import { whereFailed, failedLine } from './lib/real-failure.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -24,6 +26,9 @@ const MIGRATIONS_DIR = resolve(HERE, '..', 'migrations');   // every migration, 
 const SHIM = arg('--shim') ? resolve(arg('--shim')) : join(HERE, 'local-shim.sql');
 const ONLY = arg('--only');
 const NO_MUTANTS = process.argv.includes('--no-mutants');   // CI-DIET-2: stop after the real migration, its checks and the upgrade case; no mutant loop (a migration-only change)
+const CHANGED = process.argv.flatMap((a, i) => (a === '--changed-migration' && process.argv[i + 1] ? [process.argv[i + 1]] : []));   // repeatable: only the mutants whose wall text is in these files
+const JOBS = Number(arg('--jobs') || 1);   // mutants at once (each in its own database); default 1
+if (!Number.isInteger(JOBS) || JOBS < 1 || JOBS > 16) { console.error('usage: --jobs takes 1 to 16; nothing was run'); process.exit(2); }
 const TESTS = arg('--tests') ? resolve(arg('--tests')) : join(HERE, 'tenancy.test.sql');   // --tests: another SQL file (crm-scale.sql, work order 01)
 const PSQL_MS = psqlTimeoutMs(process.argv);   // --psql-timeout-s <n>: each psql call's limit (E13-a's scale run passes 600); without it 120 s
 if (PSQL_MS === null) { console.error('usage: --psql-timeout-s takes 1 to 3600 seconds in digits; nothing was run'); process.exit(2); }
@@ -83,6 +88,28 @@ const done = (name) => {
   if (x.status !== 0) console.log(`DROP FAILED ${name}: ${outOf(x).slice(0, 300)}`);
   rmSync(join(dir, `${name}.sql`), { force: true });
 };
+
+// the same steps, async, for the pooled mutant loop (the sync ones above stay for the real migration and the upgrade case)
+const runA = (cmd, args, opts = {}) => new Promise(res => execFile(cmd, args, { encoding: 'utf8', timeout: 120000, maxBuffer: 1 << 26, ...opts }, (err, stdout, stderr) =>
+  res({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, stdout, stderr, error: err && typeof err.code !== 'number' ? err : undefined })));
+const psqlA = (db, args, ms = 120000) => runA('psql', ['-h', '127.0.0.1', '-p', PORT, '-U', 'postgres', '-d', db, ...args], { timeout: ms });
+const freshA = async (name, migrationText) => {
+  await psqlA('postgres', ['-q', '-t', '-A', '-c', `create database ${name}`]);
+  const m = join(dir, `${name}.sql`);
+  writeFileSync(m, migrationText);
+  for (const f of [join(dir, 'shim.sql'), join(dir, 'cron-stub.sql'), m]) { const x = await psqlA(name, ['-v', 'ON_ERROR_STOP=1', '-q', '-f', f], PSQL_MS); if (x.status !== 0) return { setup: false, out: outOf(x) }; }
+  const t = await psqlA(name, ['-v', 'ON_ERROR_STOP=1', '-q', '-f', join(dir, 'tests.sql')], PSQL_MS);
+  return { setup: true, ok: t.status === 0, out: outOf(t) };
+};
+const doneA = async (name, lines) => {
+  const drop = ['-q', '-t', '-A', '-c', `drop database if exists ${name} with (force)`];
+  let x = await psqlA('postgres', drop);
+  if (x.status !== 0) x = await psqlA('postgres', drop);
+  if (x.status !== 0) lines.push(`DROP FAILED ${name}: ${outOf(x).slice(0, 300)}`);
+  rmSync(join(dir, `${name}.sql`), { force: true });
+};
+const REPO = resolve(HERE, '..', '..');
+const pickWalls = list => (CHANGED.length ? wallsForChanged(list, CHANGED, p => { try { return readFileSync(resolve(REPO, p), 'utf8'); } catch { return ''; } }) : list);
 
 // The walls, each removed in one mutant. Every target must exist in the migration (as written, or schema-qualified: since
 // migration 8 every SECURITY DEFINER function exists twice in the migration text, the original and its qualified copy with
@@ -1317,7 +1344,10 @@ try {
     console.log(u.setup && u.ok ? `PASS upgrade: migrations 1 to 22 with one lead of each old status and a note, then 23: ${u.got}` : `FAIL upgrade: ${u.setup ? `read '${u.got}', wanted '${UP_WANT}'` : u.out.split('\n').slice(-4).join(' | ')}`);
     if (!(u.setup && u.ok)) { failed++; bad.push('upgrade (the real migration)'); }
   }
-  for (const [name, a, b] of UPGRADE_MUTANTS) {
+  const wallSel = NO_MUTANTS ? [] : pickWalls(MUTANTS), upSel = NO_MUTANTS ? [] : pickWalls(UPGRADE_MUTANTS);
+  const QUIET_PASS = CHANGED.length && !NO_MUTANTS && !wallSel.length && !upSel.length;   // the one quiet pass: nothing to run is not a failure
+  if (QUIET_PASS) console.log('database walls: no wall mutant for the changed migrations');
+  for (const [name, a, b] of upSel) {
     if (NO_MUTANTS) break;
     if (ONLY && !name.includes(ONLY)) continue;
     ran++;
@@ -1329,25 +1359,34 @@ try {
     if (!caught) { failed++; bad.push(`${name} (survived)`); }
     console.log(`${caught ? 'caught  ' : 'SURVIVED'} ${name.padEnd(44)} ${m.setup ? `read '${m.got}'` : 'setup failed: ' + m.out.split('\n').slice(-2).join(' | ').slice(0, 160)}`);
   }
-  for (const [name, a, b] of MUTANTS) {
-    if (NO_MUTANTS) break;
-    if (ONLY && !name.includes(ONLY)) continue;
-    ran++;
+  const base = n;
+  // known limit: two pooled mutants wait on each other at the role creates in tenancy.test.sql (t32_writer :3185, t33_purger :3404), inside one transaction;
+  // the overlap is the setup and the first part of the tests. The file creates its own roles because staging, the restore drill and omnikom apply run it with no shim.
+  const results = await pool(wallSel, JOBS, async ([name, a, b], i) => {
+    if (ONLY && !name.includes(ONLY)) return null;
+    const lines = [];
     const pairs = Array.isArray(a) ? a : [[a, b]];
     const missing = pairs.find(([x]) => !src.includes(x) && !src.includes(qualify(x)));
-    if (missing) { console.log(`MUTANT TARGET MISSING: ${name}: ${missing[0].slice(0, 60)}`); failed++; bad.push(`${name} (target missing)`); continue; }
-    const db = `m${++n}`;
-    const m = fresh(db, pairs.reduce((s, [x, y]) => mutate(s, x, y), src));
-    done(db);
+    if (missing) return { lines: [`MUTANT TARGET MISSING: ${name}: ${missing[0].slice(0, 60)}`], bad: `${name} (target missing)` };
+    const db = `m${base + i + 1}`;
+    const m = await freshA(db, pairs.reduce((s, [x, y]) => mutate(s, x, y), src));
+    await doneA(db, lines);
     const caught = m.setup && !m.ok;
-    if (!caught) { failed++; bad.push(`${name} (${m.setup ? 'survived' : 'setup failed'})`); }
     const why = (m.out.match(/(EXPECTED[^\n]*|Assertion[^\n]*|assert[^\n]*|ERROR:[^\n]*|\(E[A-Z]+\))/) || [''])[0].slice(0, 120);
-    console.log(`${caught ? 'caught  ' : (m.setup ? 'SURVIVED' : 'SETUP-FAIL')} ${name.padEnd(44)} ${why}`);
-    if (!m.setup) console.log(`  setup output: ${m.out.split('\n').slice(-3).join(' | ').slice(0, 300)}\n  server log:\n${pgLogTail(8).replace(/^/gm, '    ')}`);
+    lines.push(`${caught ? 'caught  ' : (m.setup ? 'SURVIVED' : 'SETUP-FAIL')} ${name.padEnd(44)} ${why}`);
+    if (!m.setup) lines.push(`  setup output: ${m.out.split('\n').slice(-3).join(' | ').slice(0, 300)}\n  server log:\n${pgLogTail(8).replace(/^/gm, '    ')}`);
+    return { lines, bad: caught ? null : `${name} (${m.setup ? 'survived' : 'setup failed'})` };
+  });
+  n = base + wallSel.length;
+  for (const r of results) {
+    if (!r) continue;
+    ran++;
+    for (const l of r.lines) console.log(l);
+    if (r.bad) { failed++; bad.push(r.bad); }
   }
   // 5-PORT: the port rules are code, not SQL. Each mutant breaks a copy of lib/cluster-port.mjs (or of this file) and the unit test
   // (cluster-port.test.mjs) must go red. The unit test runs unbroken first and must pass.
-  const portSel = NO_MUTANTS ? [] : PORT_MUTANTS.filter(m => !ONLY || m[0].includes(ONLY));
+  const portSel = (NO_MUTANTS || CHANGED.length) ? [] : PORT_MUTANTS.filter(m => !ONLY || m[0].includes(ONLY));
   if (portSel.length) {
     const unit = (env) => run(process.execPath, [join(HERE, 'cluster-port.test.mjs')], { env: { ...process.env, ...env } });
     const u = unit({});
@@ -1376,7 +1415,7 @@ try {
       console.log(`${caught ? 'caught  ' : 'SURVIVED'} ${name.padEnd(44)} ${(outOf(m).match(/^FAIL[^\n]*/m) || [''])[0].slice(0, 120)}`);
     }
   }
-  const none = noneRanProblem(ran, ONLY);
+  const none = (QUIET_PASS || NO_MUTANTS) ? null : noneRanProblem(ran, ONLY);
   if (none) { console.log(`FAIL ${none}`); failed++; bad.push(none); }
   // no mutant database may be left behind (the disk wall above); `real` is the only database of ours
   const q = sqlOn('postgres', "select count(*) from pg_database where datname ~ '^m[0-9]+$'");
