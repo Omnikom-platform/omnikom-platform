@@ -27,8 +27,9 @@ let stdin = "";
 process.stdin.on("data", (d) => { stdin += d; });
 process.stdin.on("end", () => {
   fs.writeFileSync(path.join(dir, "stdin.txt"), stdin);
+  fs.writeFileSync(path.join(dir, "argv.json"), JSON.stringify(process.argv.slice(2)));
   if (mode === "exit") { process.stderr.write("stub failure line\n"); process.exit(1); }
-  process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: process.env.STUB_RESULT, usage: { input_tokens: 5, output_tokens: 6 }, total_cost_usd: 0.01 }));
+  process.stdout.write(JSON.stringify({ type: "result", subtype: process.env.STUB_SUBTYPE || "success", is_error: false, result: process.env.STUB_RESULT, ...(process.env.STUB_STRUCT ? { structured_output: JSON.parse(process.env.STUB_STRUCT) } : {}), usage: { input_tokens: 5, output_tokens: 6 }, total_cost_usd: 0.01 }));
 });
 `;
 
@@ -195,6 +196,30 @@ async function scenarios(dir) {
       if (calls(un.f) !== 0 || fs.existsSync(candPath(un.f))) bad.push("an unknown runner name still ran something");
       check("e: a step marked runner rivals runs rivals.mjs; a mark without runner runs phrases-check.mjs; an unknown runner name is BLOCKED with the name and runs nothing", !bad.length, bad.join(" | "));
     }
+    // ---- f: AI-STEPS S3: the isolated set, the structured answer first, the text parse as the fallback
+    {
+      const ROWS = [rowOf("Rival One Plumbing", "rival-one.test", srvs.ok.base + "/one"), rowOf("Rival Two", "rival-two.test", srvs.ok.base + "/domain")];
+      const st = (x) => JSON.stringify(x), bad = [];
+      const go = async (label, result, extra) => { const f = fixture(label); const r = await runR(f, "ok", result, { env: { ...env(f, "ok", result), ...extra } }); return { f, r }; };
+      const runJ = (a) => { try { return J(path.join(a.f.pewp, "research", "rivals", "run.json")); } catch { return {}; } };
+      const has = (a) => { try { return J(candPath(a.f)).rows.length === ROWS.length; } catch { return false; } };
+      const a = await go("f-argv", answer(ROWS));
+      const argv = a.r.state === "RUN" ? JSON.parse(fs.readFileSync(path.join(a.f.rec, "argv.json"), "utf8")) : [];
+      const at = (flag) => argv.indexOf(flag);
+      if (at("--setting-sources") < 0 || argv[at("--setting-sources") + 1] !== "") bad.push("no --setting-sources with an empty value");
+      if (at("--system-prompt") < 0 || !String(argv[at("--system-prompt") + 1] ?? "").trim()) bad.push("no --system-prompt");
+      let schema = null; try { schema = JSON.parse(argv[at("--json-schema") + 1]); } catch { /* none */ }
+      if (at("--json-schema") < 0 || !schema || schema.type !== "object" || !schema.properties?.rows) bad.push("no --json-schema with a rows list: " + String(argv[at("--json-schema") + 1]).slice(0, 80));
+      check("f: the argv holds --setting-sources with an empty value, --system-prompt and --json-schema (a rows list)", !bad.length, bad.join(" | "));
+      const s = await go("f-struct", "sorry, no list in this text", { STUB_STRUCT: st({ rows: ROWS }) });
+      check("f: a structured answer is used when the result text is junk", s.r.state === "RUN" && has(s), s.r.state + " " + String(s.r.line).slice(0, 100));
+      const fb = await go("f-fall", "Here you go:\n\u0060\u0060\u0060json\n" + st(ROWS) + "\n\u0060\u0060\u0060");
+      check("f: with no structured output the text parse still takes an old-shape answer (a bare list in a fence)", fb.r.state === "RUN" && has(fb), fb.r.state + " " + String(fb.r.line).slice(0, 100));
+      const rs = runJ(s), rf = runJ(fb);
+      check("f: the record says structured true or false and that the isolated set was used", rs.structured === true && rf.structured === false && rs.isolated === true && rf.isolated === true, st({ s: rs.structured, f: rf.structured, i1: rs.isolated, i2: rf.isolated }));
+      const co = await go("f-cut", answer(ROWS), { STUB_SUBTYPE: "error_max_turns" });
+      check("f: an answer cut off (subtype error_max_turns) ends BLOCKED with 'cut off' and no candidates are written", co.r.state === "BLOCKED" && /cut off/.test(String(co.r.line)) && !fs.existsSync(candPath(co.f)), co.r.state + " " + String(co.r.line).slice(0, 100));
+    }
   } finally {
     for (const k of Object.keys(srvs)) { srvs[k].srv.closeAllConnections?.(); srvs[k].srv.close(); }
     rmTmp(tmp);
@@ -208,6 +233,10 @@ const MUTANTS = [
   { name: "a 404 page is shown", patches: [{ file: RC, from: "if (code === 404 || code === 410) return", to: "if (code === 404 || code === 410) return { state: \"shown\", reason: \"\" }; return" }], expect: [/^b:/] },
   { name: "a 429 host is asked again", patches: [{ file: RC, from: "if (limited.has(host)) {", to: "if (false) {" }], expect: [/^b:/] },
   { name: "the business itself is accepted as a rival", patches: [{ file: RV, from: "if (isSelf(", to: "if (false && isSelf(" }], expect: [/^c:/] },
+  { name: "the isolated settings are dropped from the rivals ask", patches: [{ file: RV, from: "settingSources: \"\", ", to: "" }], expect: [/^f: the argv holds/] },
+  { name: "the json schema is not passed to the rivals ask", patches: [{ file: RV, from: "jsonSchema: SCHEMA, ", to: "" }], expect: [/^f: the argv holds/] },
+  { name: "the structured rivals answer is ignored", patches: [{ file: RV, from: "via ? JSON.stringify(r.structured) : r.answer", to: "r.answer" }], expect: [/^f: a structured answer/] },
+  { name: "a cut-off rivals answer is accepted", patches: [{ file: RV, from: "if (r.kind === \"refusal\" || r.kind === \"cut-off\")", to: "if (r.kind === \"refusal\")" }], expect: [/^f: an answer cut off/] },
 ];
 
 if (isMain(import.meta.url)) {
