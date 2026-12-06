@@ -12,7 +12,7 @@
 // page's brief (## Prompts this page answers), new-page adds a `situation` or `comparison` page, earn-mention goes to plan/offsite.json; plan/prompt-coverage.json says which
 // page covers which row (GT-014 and the publish audit read it). A comparison page's facts about the other option come from plan/comparison-facts.json, each with a URL and a date.
 // Exit 0 written, 1 targets.json / business.json / prompt-map.json / comparison facts invalid (nothing written), 2 cannot judge (file missing).
-// Ported from this project's own specs (Francine & Eli): icm/work/seo-analyst/CODE-NEEDS-SEO.md (§1 page types, §2 schema per
+// Ported from this project's own specs (Harbor & Pine): icm/work/seo-analyst/CODE-NEEDS-SEO.md (§1 page types, §2 schema per
 // page type, §5 internal-linking rules, §6 content templates and the city-page floor), icm/knowledge/market/must-have.md
 // (M-01..M-13), icm/phase-1/protocols/p1.2-site-plan (one target keyword per page, title <=60, description <=160).
 import fs from "node:fs";

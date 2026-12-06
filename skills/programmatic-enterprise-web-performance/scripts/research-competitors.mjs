@@ -1,4 +1,4 @@
-// Competitor audit + authority. Port of tools/seo-kit/audit.mjs (Francine & Eli, 2026-10-17/18): read each competitor site the way a
+// Competitor audit + authority. Port of tools/seo-kit/audit.mjs (Harbor & Pine, 2026-10-17/18): read each competitor site the way a
 // crawler does (raw HTML, no JavaScript) and record what matters for search and AI answers: platform, schema, FAQ markup, city/service
 // pages, sitemap size and freshness, llms.txt, which AI crawlers its robots.txt blocks, trust signals. Then authority (referring
 // domains, strength, link gap) from the free Common Crawl graph through authority.mjs.

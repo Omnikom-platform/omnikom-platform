@@ -1,5 +1,5 @@
 // No fake freshness (IDX-003, SE-004, AEO-012): the dates a site writes into its output must be content dates, not the clock
-// at build time. Found on proposals/vtv 2026-10-22: a fix worker added a sitemap whose <lastmod> was `new Date()` on every URL,
+// at build time. Found on proposals/hp 2026-10-22: a fix worker added a sitemap whose <lastmod> was `new Date()` on every URL,
 // so every rebuild claimed all 79 pages changed (search engines then learn to ignore the field).
 // The test here: build the site twice from the same source and compare every date field the output carries. A date that moves
 // between two builds of identical source is the build clock. Fields read (per URL or page file):

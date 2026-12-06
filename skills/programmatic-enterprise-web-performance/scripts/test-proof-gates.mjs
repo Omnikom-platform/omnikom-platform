@@ -1,5 +1,5 @@
 // Usage: node test-proof-gates.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]
-// Proof of proof-gates.mjs (VTV-PROOF brief v4, T5): the gates G1-G11 recomputed from a proof cycle's files. Temp folders only; no network and
+// Proof of proof-gates.mjs (HP-PROOF brief v4, T5): the gates G1-G11 recomputed from a proof cycle's files. Temp folders only; no network and
 // no model: G4's "claude -p", G10's master hashes and G11's process list are injected (io), as checker-rules.mjs takes its io object. G7 runs
 // its real runner (node on patched copies, under netguard) over the fixture's two small check scripts.
 // The fixture is one complete passing cycle (<proof>/cycle-1 with root-a, root-b, logs, gates, hand-overs and the head's files); its ledger is
@@ -50,7 +50,7 @@ async function build(dir, base) {
   fs.mkdirSync(path.join(base, "home"), { recursive: true });
   const m = await exec("merge.mjs", ["--with", rb, ra, "--proof", "--checklist", CK], { timeout: 300000 });
   W(path.join(logs, "merge-1.log"), m.out + "\nexit " + m.code + "\n");
-  W(path.join(logs, "signature.log"), "P0 x-omnikom-signature: omk-vtv-20261126-aaa\nP1 x-omnikom-signature: omk-vtv-20261126-aaa\nP8 x-omnikom-signature: omk-vtv-20261126-aaa\n");
+  W(path.join(logs, "signature.log"), "P0 x-omnikom-signature: omk-hp-20261126-aaa\nP1 x-omnikom-signature: omk-hp-20261126-aaa\nP8 x-omnikom-signature: omk-hp-20261126-aaa\n");
   const hs = path.join(proof, "search-baseline", "gsc-90.mjs"); W(hs, "// head script\n");
   W(path.join(logs, "runs.tsv"), [sha(fs.readFileSync(path.join(dir, "merge.mjs"))) + "\t" + path.join(dir, "merge.mjs"), sha(fs.readFileSync(hs)) + "\t" + hs].join("\n") + "\n");
   W(path.join(logs, "net-probes.tsv"), "method\thost\tpath\tstatus\nGET\tvalleytovalleyrealty.test\t/\t200\nPOST\tpagespeedonline.googleapis.com\t/x\t200\n");
@@ -113,7 +113,7 @@ async function scenarios(dir) {
     // ---- G3
     const g3 = await runG(3, (c) => fs.appendFileSync(path.join(c.logs, "bytes-check-P8.tsv"), "https://x.test/sitemap.xml\tdd\tee\n"));
     check("G3: a bytes mismatch outside head/bytes-allow.tsv is G3 FAIL naming the URL (the allowed mismatch is not)", /^G3 FAIL/.test(g3.g(3)) && g3.g(3).includes("sitemap.xml") && !g3.g(3).includes("allowed.png") && /^G3 PASS/.test(ok.g(3)), g3.g(3) + " | " + ok.g(3));
-    const g3b = await runG(3, (c) => edit(path.join(c.logs, "signature.log"), "P8 x-omnikom-signature: omk-vtv-20261126-aaa", "P8 x-omnikom-signature: omk-vtv-20261126-bbb"));
+    const g3b = await runG(3, (c) => edit(path.join(c.logs, "signature.log"), "P8 x-omnikom-signature: omk-hp-20261126-aaa", "P8 x-omnikom-signature: omk-hp-20261126-bbb"));
     check("G3: a different signature at one check point is G3 FAIL", /^G3 FAIL .*signature/.test(g3b.g(3)), g3b.g(3));
     const g3c = await runG(3, (c) => fs.appendFileSync(path.join(c.logs, "net-probes.tsv"), "POST\tvalleytovalleyrealty.test\t/api/lead\t200\n"));
     check("G3: a POST to a host outside Search Console, PageSpeed, CrUX and OSV in logs/net-probes.tsv is G3 FAIL", /^G3 FAIL .*POST/.test(g3c.g(3)) && g3c.g(3).includes("/api/lead"), g3c.g(3));
