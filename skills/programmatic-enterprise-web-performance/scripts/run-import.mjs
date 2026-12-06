@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LIMITS, toRows } from "./lib-run-writer.mjs";
 import { isMain } from "./lib-main.mjs";
+import { familiesOf } from "./lib-family-rows.mjs";
 
 const BEAT_AFTER_MS = 60000;   // an upload that ends this long after the last beat is followed by one (run_take fails a run with no beat for 15 minutes)
 const codeOf = (e) => (String(e && e.message).match(/^[A-Z]-[A-Z-]+/) || ["the call failed"])[0];
@@ -103,6 +104,8 @@ export async function runImport({ argv, sink = null, makeSink = null, pipeline, 
   const n = (s) => sent.filter((x) => x === s).length, open = n("blocked") + n("pending") + n("waiting_claude");
   const state = failedAt || n("failed") ? "failed" : open ? "blocked" : "done";
   const why = failedAt ? "import stopped at " + failedAt + "; " + sent.length + " of " + plan.length + " steps sent" : n("failed") ? n("failed") + " steps failed in the imported run" : open ? open + " steps open in the imported run" : null;
+  // J1: families before run_end
+  try { const f = familiesOf(pewp); await sink.call("run_families", { p_run: runId, p_worker: worker, p_rows: f.rows, p_client: f.client }); } catch (e) { say("DB FAMILIES: not written (" + codeOf(e) + ")"); }
   let ended = null, endFailed = false;
   try { ended = await sink.call("run_end", { p_run: runId, p_worker: worker, p_state: state, p_error: why }); }
   catch (e) { endFailed = true; say("run " + runId + " is still open: run_take fails it after 15 minutes without a beat", err); }

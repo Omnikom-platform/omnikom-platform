@@ -5,12 +5,16 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { APPROVAL_FILE, APPROVAL_STEP } from "./lib-approval-files.mjs";
+import { familiesOf, SEND_BEFORE_WAIT } from "./lib-family-rows.mjs";
 
 export const LIMITS = { body: 200000, docs: 200, name: 300 };
 // the two steps whose files the board reads by kind (the run screen's PDF link and plan view): their documents carry the step id as the kind, every other document is "evidence"; a test reads both ids from pipeline.json
 export const KIND_STEPS = ["client-copy-pdf", "page-plan"];
 const RULE_ID = { manager: "off-manager" };
 const OUTBOX = "db-outbox.jsonl";
+// J1: a lost connection keeps run_families unsent for the next resend, and keeps it out of finish()'s left count
+const FAMILIES_KEEP_ON_CONNECTION = true;
+const WALL = /I-ANSWER|^S-|does not exist|could not find/;
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
 const first = (t) => String(t || "").split("\n")[0].trim();
 
@@ -136,7 +140,12 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   }
   async function flush() {
     for (const e of readOutbox(pewp).unsent.filter((x) => x.run === run)) {
-      try { await sink.call(e.fn, e.args); } catch (err) { say("DB: step " + e.step + " not sent: " + err.message); return false; }
+      try { await sink.call(e.fn, e.args); } catch (err) {
+        if (e.fn === "run_families") {
+          if (WALL.test(String(err.message))) { const code = String(err.message).trim().split(/[\s:]/)[0]; fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + "\n"); say("DB FAMILIES: not written (" + code + ")"); continue; }
+          if (FAMILIES_KEEP_ON_CONNECTION) return false;
+        }
+        say("DB: step " + e.step + " not sent: " + err.message); return false; }
       fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + "\n");
     }
     return true;
@@ -183,8 +192,11 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
 
   const finish = () => enqueue(async () => {
     await flush();
+    const sendFamilies = async () => { try { const f = familiesOf(pewp); if (f.rows.every((x) => ["NOT COLLECTED", "NOT BUILT"].includes(x.state))) return; enqueueCall("run_families", "families", null, { p_run: run, p_worker: worker, p_rows: f.rows, p_client: f.client }); await flush(); } catch (e) { say("DB FAMILIES: not written (" + String(e.message).trim().split(/[\s:]/)[0] + ")"); } };
+    if (SEND_BEFORE_WAIT) await sendFamilies();
     if (waits.length && !waitSent) { waitSent = true; enqueueCall("run_wait", waits[0].step, "waiting_person", { p_run: run, p_worker: worker, p_step: waits[0].step, p_need: waits[0].need }); await flush(); }
-    const left = readOutbox(pewp).unsent.filter((x) => x.run === run).length;
+    if (!SEND_BEFORE_WAIT) await sendFamilies();
+    const left = readOutbox(pewp).unsent.filter((x) => x.run === run && !(FAMILIES_KEEP_ON_CONNECTION && x.fn === "run_families")).length;
     const parts = [left ? "DB OUTBOX: " + left + " calls not sent (db-outbox.jsonl)" : "", upLeft ? "DB UPLOADS: " + upLeft + " files not stored" : "", (!waits.length && [...endPlanned].some((s) => !endMade.has(s))) ? "END DOCUMENTS: " + [...endPlanned].filter((s) => !endMade.has(s)).length + " of " + endPlanned.size + " not made" : ""].filter(Boolean);
     const line = parts.length ? parts.join("; ") + "; the run is not complete on the board" : null;   // ONE line, counts only: the run screen shows the child's last line
     if (line) say(line);

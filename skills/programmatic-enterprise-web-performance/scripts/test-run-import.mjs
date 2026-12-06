@@ -149,6 +149,14 @@ async function scenarios(dir) {
     ck("import m: a run_import that answers no id is refused, never a run of null", open === 1, String(open));
   });
 
+  await safe("import f: crash", async () => {
+    const r = await go(folder("f")), fam = r.sink.ok.filter((c) => c.fn === "run_families"), seq = r.sink.ok.map((c) => c.fn);
+    const fi = seq.indexOf("run_families"), lastDoc = seq.lastIndexOf("run_document");
+    ck("import f: ONE run_families after the run_document calls and before run_end, with the import's run id", fam.length === 1 && fi > lastDoc && seq[seq.length - 1] === "run_end" && seq[seq.length - 2] === "run_families" && fam[0].args.p_run === "run-1" && (fam[0].args.p_rows || []).length === 14, JSON.stringify([seq.slice(-4), fam.length]));
+    const q = await go(folder("f2"), [], { famErr: "I-ANSWER families: A family is sent twice." }), qs = q.sink.ok.map((c) => c.fn);
+    ck("import f2: a refused run_families is one line, run_end still sent last, exit code unchanged", q.out.split("\n").filter((l) => /DB FAMILIES/.test(l)).join("|") === "DB FAMILIES: not written (I-ANSWER)" && qs[qs.length - 1] === "run_end" && q.code === r.code && q.sink.attempts.filter((c) => c.fn === "run_families").length === 1, JSON.stringify([q.code, r.code, q.out.slice(-300)]));
+  });
+
   await safe("import j: crash", async () => {
     const all = lines.join("\n");
     ck("import j: the key value and the business name, domain and address are in no output line", lines.length > 20 && !all.includes(KEYVAL) && !/fernbrook|quillon/i.test(all), all.slice(0, 300));
@@ -157,6 +165,9 @@ async function scenarios(dir) {
 }
 
 const MUTANTS = [
+  { name: "import: run_families not sent", patches: [{ file: "run-import.mjs", from: 'sink.call("run_families"', to: 'sink.noop("run_families"' }], expect: [/^import f: ONE/] },
+  { name: "import: run_families sent after run_end", patches: [{ file: "run-import.mjs", from: '  try { const f = familiesOf(pewp); await sink.call("run_families", { p_run: runId, p_worker: worker, p_rows: f.rows, p_client: f.client }); } catch (e) { say("DB FAMILIES: not written (" + codeOf(e) + ")"); }\n', to: "" }], expect: [/^import f: ONE/] },
+  { name: "import: a refused run_families fails the import", patches: [{ file: "run-import.mjs", from: 'say("DB FAMILIES: not written (" +', to: 'failedAt = "families"; say("DB FAMILIES: not written (" +' }], expect: [/^import f2/] },
   { name: "import: the upload path carries the prefix twice", patches: [{ file: "run-import.mjs", from: "await sink.upload(name, bytes);", to: "await sink.upload(ws + \"/\" + run + \"/\" + name, bytes);" }], expect: [/^import g/, /^import m: the storage URL/] },
   { name: "import: the entry cannot build the real sink", patches: [{ file: "run-import.mjs", from: "lib/run-sink.mjs\";", to: "lib/run-sink-gone.mjs\";" }], expect: [/^import m: the default entry/] },
   { name: "import: the run id is never bound", patches: [{ file: "run-import.mjs", from: "if (typeof sink.setRun === \"function\") sink.setRun(runId);", to: "" }], expect: [/^import m: through the real sink/] },
