@@ -22,6 +22,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = path.resolve(args.includes("--scripts") ? args[args.indexOf("--scripts") + 1] : here);
 const quiet = args.includes("--quiet");
 const skill = path.dirname(dir);
+const GRID_STANDS = "grid import: an unchanged import confirms the standing grid (stands, confirmedAt = this call's clock) in its own folder: same date, points, signature, no new folder";
 const GRID_CORRECTED = "grid import: a capture corrected in place is imported again; an unchanged one is not; a grid without sponsoredRemoved stands; one without pack is written again";
 
 // ---------------------------------------------------------------- mutants
@@ -62,6 +63,8 @@ if (args.includes("--mutants")) {
     { id: "grid-weak-coverage-silent", file: "measure.mjs", from: "if (s.solv3.value != null && s.solv3.value < th.gridSov3Floor)", to: "if (false)", red: "rules run B: MSR-010 reads the local grid" },
     { id: "grid-reimport-hides-diff", file: "local-grid.mjs", from: "if (lastG?.signature === signature && sameRows) {", to: "if (false) {", red: "local run imports the grid when captures exist" },
     { id: "grid-corrected-capture-ignored", file: "local-grid.mjs", from: "if (lastG?.signature === signature && sameRows) {", to: "if (lastG?.signature === signature) {", red: GRID_CORRECTED },
+    { id: "grid-standing-takes-todays-date", file: "local-grid.mjs", from: "writeJson(path.join(lroot, had.at(-1), \"grid.json\"), { ...lastG, stands: true, confirmedAt: now.toISOString() });", to: "writeJson(path.join(lroot, date, \"grid.json\"), { ...lastG, stands: true, confirmedAt: now.toISOString() });", red: GRID_STANDS },
+    { id: "grid-standing-not-rewritten", file: "local-grid.mjs", from: "writeJson(path.join(lroot, had.at(-1), \"grid.json\"), { ...lastG, stands: true, confirmedAt: now.toISOString() });", to: "", red: GRID_STANDS },
     { id: "grid-old-grid-written-twice", file: "local-grid.mjs", from: "p.sponsoredRemoved ?? 0", to: "p.sponsoredRemoved", red: GRID_CORRECTED },
     { id: "main-check-exact-path", file: "lib-main.mjs", from: "try { return norm(fs.realpathSync(arg)) === norm(fs.realpathSync(me)); }", to: "try { return norm(arg) === norm(fs.realpathSync(me)); }", red: "junction: started through a junction" },
     { id: "capture-bom-dropped", file: "measure-sources.mjs", from: "JSON.parse(stripBom(fs.readFileSync(p, \"utf8\")))", to: "JSON.parse(fs.readFileSync(p, \"utf8\"))", red: "captures: a capture file saved with a BOM" },
@@ -445,14 +448,17 @@ try {
   const kroot = path.join(tmp, "corrected-in-place"), kp = path.join(kroot, "site-checks", "mysite.example", ".pewp"), kdir = path.join(kp, "captures", "local", "grid"), kout = path.join(kp, "local", "2026-10-01", "grid.json");
   w(path.join(kp, "business.json"), bz);
   for (const r of [c22, reqOf("r1c1")]) w(path.join(kdir, `${r.id}.json`), V(r));
-  const kfile = path.join(kdir, `${c22.id}.json`), kimp = () => cli("local-grid.mjs", ["import", URL_, "--cwd", kroot, "--today", "2026-10-01"]), kstands = (r) => /that grid stands/.test(r.stdout);
+  const kfile = path.join(kdir, `${c22.id}.json`), kimp = (day = "2026-10-01") => cli("local-grid.mjs", ["import", URL_, "--cwd", kroot, "--today", day]), kstands = (r) => /that grid stands/.test(r.stdout);
   const k1 = await kimp(), k1j = J(kout), k1p = k1j?.points?.find((p) => p.file === kfile);
   const kstrip = (key) => ({ ...k1j, points: k1j.points.map(({ [key]: gone, ...p }) => p) });
   w(kout, kstrip("sponsoredRemoved")); const k4 = await kimp();   // a grid written before sponsoredRemoved existed: the same captures still stand
   w(kout, kstrip("pack")); const k5 = await kimp();               // a grid with no pack: not the same rows, written again
   w(kfile, V(c22, { pack: packWith(2).map((o, i) => (i === 0 ? { ...o, sponsored: true } : o)) }));
-  const k2 = await kimp(), k2j = J(kout), k2p = k2j?.points?.find((p) => p.file === kfile), k2bytes = fs.existsSync(kout) ? fs.readFileSync(kout) : Buffer.alloc(0), k3 = await kimp();
-  check(GRID_CORRECTED, k1.status === 0 && k1p?.sponsoredRemoved === 0 && k1p.pack.some((p) => p.name === "Maple Home Buyers") && !kstands(k2) && k2p?.sponsoredRemoved === 1 && !k2p.pack.some((p) => p.name === "Maple Home Buyers") && kstands(k3) && fs.readFileSync(kout).equals(k2bytes) && kstands(k4) && !kstands(k5), [k2.stdout, k2.stderr, k3.stdout, k4.stdout, k5.stdout, JSON.stringify(k2p?.pack?.map((p) => p.name))].join(" | "));
+  const k2 = await kimp(), k2j = J(kout), k2p = k2j?.points?.find((p) => p.file === kfile), k2bytes = fs.existsSync(kout) ? fs.readFileSync(kout) : Buffer.alloc(0), k3 = await kimp(), k3j = J(kout), kstrip2 = (g) => { const { stands, confirmedAt, ...rest } = g || {}; return JSON.stringify(rest); };
+  const ktxt = path.join(path.dirname(kout), "grid.txt"), ktxtBytes = fs.existsSync(ktxt) ? fs.readFileSync(ktxt) : Buffer.alloc(0);
+  const k6 = await kimp("2026-10-05"), k6j = J(kout);   // the clock of this call is not the reading's date
+  check(GRID_STANDS, kstands(k6) && k6j?.stands === true && k6j.confirmedAt === "2026-10-05T12:00:00.000Z" && k6j.date === "2026-10-01" && k6j.signature === k2j?.signature && JSON.stringify(k6j.points) === JSON.stringify(k2j?.points) && kstrip2(k6j) === kstrip2(k2j) && !fs.existsSync(path.join(kp, "local", "2026-10-05")) && fs.readFileSync(ktxt).equals(ktxtBytes), [k6.stdout, k6.stderr, JSON.stringify({ ...k6j, points: 0, rankings: 0 })].join(" | ").slice(0, 600));
+  check(GRID_CORRECTED, k1.status === 0 && k1p?.sponsoredRemoved === 0 && k1p.pack.some((p) => p.name === "Maple Home Buyers") && !kstands(k2) && k2p?.sponsoredRemoved === 1 && !k2p.pack.some((p) => p.name === "Maple Home Buyers") && kstands(k3) && k3j?.stands === true && kstrip2(k3j) === JSON.stringify(k2j) && !k2bytes.includes("confirmedAt") && kstands(k4) && !kstands(k5), [k2.stdout, k2.stderr, k3.stdout, k4.stdout, k5.stdout, JSON.stringify(k2p?.pack?.map((p) => p.name))].join(" | "));
 
   // ---------------- run B (a month later, things moved)
   phase = "B";
