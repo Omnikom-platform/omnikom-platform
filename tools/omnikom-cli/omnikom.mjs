@@ -37,6 +37,7 @@ import { skillGroup } from './commands/skill.mjs';
 import { sessionGroup } from './commands/session.mjs';
 import { helperGroup } from './commands/helper.mjs';
 import { tunnelsGroup, tunnelsText } from './commands/tunnels.mjs';
+import { heavyRemote } from './lib/heavy-remote.mjs';
 import { truth, truthText } from './commands/truth.mjs';
 import { ciWatchGroup, ciWatchText } from './commands/ci-watch.mjs';
 import { loadRegistry, findRow, runWrapped, helpText } from './lib/wrap.mjs';
@@ -49,6 +50,7 @@ const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates']);   // these print 
 const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText };
 const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch']);
 export const USAGE = [
+  'heavy-remote <words>   (department heads only: runs the machine\'s heavyRemoteScript with the words unchanged and ends with its own exit code; BLOCKED when the machine file has no "heavyRemoteScript")',
   'status | apply [--dry-run] | test walls | verify --only lead|walls|people | mfa enroll-staff | staff add <email> --pair <code>   (the head writes a staff row\'s factor: the login\'s one verified totp factor, the code is the first 8 hex of sha256 of its factor id; refuses, writing nothing, on no login, no or two factors, a wrong code, or a row that already has a factor)',
   'seed test [--alert-to <email>] [--clean] | seed workspace --slug --name --industry --deploy-target --preview-host (--contract <file> | --plan <dir> --entities <file>)',
   'key mint --site <slug> | key list [--site <slug>] | key revoke --id <uuid>',
@@ -85,6 +87,7 @@ const usageWith = registry => [...USAGE, ...Object.values(registry.commands).map
 export async function main(argv, deps = {}) {
   const env = deps.env || process.env;
   clearRuntimeSecrets();
+  if (argv[0] === 'heavy-remote') return heavyRemote(argv.slice(1), { env });   // the words go as they are: no flag parsing, no exit mapping
   let out;
   let wrapped = false;   // true once a registry row is taken: its own errors always print as the JSON object
   let parsed = { positionals: [], flags: {} };
