@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { main, checker } from '../../../skills/programmatic-enterprise-web-performance/scripts/lib-test-kit.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const meta = (p) => ({ meta: JSON.parse(readFileSync(path.join(here, '../packs', p, 'pack.json'), 'utf8')).meta });
-const OMNI = meta('omnikom-io'), VTV = meta('vtv');
+const OMNI = meta('omnikom-io'), HP = meta('hp');
 const SESSION = '0f8e7a52-3c1d-4b7e-9a10-2b3c4d5e6f70', SALT = 'test-salt-0123456789abcdef', IP = '203.0.113.7';
 const FALL = { band: 'fallback', intents: [] }, CLAR = { band: 'clarify', intents: [] }, ANS = (id) => ({ band: 'answer', intents: [id] });
 
@@ -124,11 +124,11 @@ const scenarios = async (dir) => {
 
   // 2. who may send: off by default, the listed pack only, never under GPC
   const off = { meta: { ...OMNI.meta } }; delete off.meta.report;
-  const vtvOn = { meta: { ...VTV.meta, report: true } };
+  const hpOn = { meta: { ...HP.meta, report: true } };
   check('policy: the omnikom-io pack, GPC off, may report (control)', sync(() => allowed(OMNI, nav(false))) === true, sync(() => allowed(OMNI, nav(false))));
   check('policy: GPC on = no report', sync(() => allowed(OMNI, nav(true))) === false, sync(() => allowed(OMNI, nav(true))));
-  check('policy: a client-site pack (VTV, report false) = no report', sync(() => allowed(VTV, nav(false))) === false, sync(() => allowed(VTV, nav(false))));
-  check('policy: a VTV copy with report: true = no report at run time', sync(() => allowed(vtvOn, nav(false))) === false, sync(() => allowed(vtvOn, nav(false))));
+  check('policy: a client-site pack (HP, report false) = no report', sync(() => allowed(HP, nav(false))) === false, sync(() => allowed(HP, nav(false))));
+  check('policy: a HP copy with report: true = no report at run time', sync(() => allowed(hpOn, nav(false))) === false, sync(() => allowed(hpOn, nav(false))));
   check('policy: off by default in code (meta.report missing)', sync(() => allowed(off, nav(false))) === false, sync(() => allowed(off, nav(false))));
   check("policy: report 'yes' is not true", sync(() => allowed({ meta: { ...OMNI.meta, report: 'yes' } }, nav(false))) === false, '');
   check('policy: the run-time list equals the validator list', JSON.stringify(policy.REPORT_PACKS) === JSON.stringify(validator.REPORT_PACKS) && Array.isArray(policy.REPORT_PACKS),
@@ -154,7 +154,7 @@ const scenarios = async (dir) => {
     const body = sync(() => JSON.parse(n.calls[0].body));
     check('collector: the beacon body is the report as JSON', body?.session === SESSION && body?.pack === 'omnikom-io' && body?.v === 1, JSON.stringify(body));
   }
-  for (const [label, pack] of [['a client-site pack (VTV)', VTV], ['a VTV copy with report: true', vtvOn], ['the omnikom-io pack with meta.report missing (off by default)', off]]) {
+  for (const [label, pack] of [['a client-site pack (HP)', HP], ['a HP copy with report: true', hpOn], ['the omnikom-io pack with meta.report missing (off by default)', off]]) {
     const { c, n } = session(pack, false);
     sync(() => c.observe(FALL, 'what about x')); sync(() => c.send());
     check('collector: ' + label + ' = no report and no beacon', sync(() => c.buildReport()) === null && n.calls.length === 0, n.calls.length);
@@ -243,7 +243,7 @@ const scenarios = async (dir) => {
     check('endpoint: a body over 8 KiB = 413, nothing stored', st === 413 && kv.puts.length === 0, st);
     kv = fakeKV(); st = await call(req(good({ ip: '1.2.3.4' })), env(kv));
     check('endpoint: a field outside the allow-list = 400, nothing stored', st === 400 && kv.puts.length === 0, st);
-    kv = fakeKV(); st = await call(req(good({ pack: 'vtv' })), env(kv));
+    kv = fakeKV(); st = await call(req(good({ pack: 'hp' })), env(kv));
     check('endpoint: a report from another pack = 400, nothing stored', st === 400 && kv.puts.length === 0, st);
     kv = fakeKV(); st = await call(req('{not json'), env(kv));
     check('endpoint: bad JSON = 400', st === 400 && kv.puts.length === 0, st);
@@ -284,7 +284,7 @@ const MUTANTS = [
   { name: 'C4: the ID four-digit floor removed', patches: [P('redact.mjs', "(id.match(/\\d/g) || []).length >= 4", "(id.match(/\\d/g) || []).length >= 1")], expect: [/C4 keeps: our license is 2 years old/] },
   { name: 'the GPC check removed', patches: [P('policy.mjs', 'if (nav?.globalPrivacyControl === true) return false;', '')], expect: [/policy: GPC on/, /collector: GPC on/] },
   { name: '=== true changed to !== false', patches: [P('policy.mjs', 'if (m.report !== true) return false;', 'if (m.report === false) return false;')], expect: [/off by default in code/] },
-  { name: 'the run-time pack list check removed', patches: [P('policy.mjs', 'if (!REPORT_PACKS.includes(m.pack)) return false;', '')], expect: [/VTV copy with report: true = no report at run time/] },
+  { name: 'the run-time pack list check removed', patches: [P('policy.mjs', 'if (!REPORT_PACKS.includes(m.pack)) return false;', '')], expect: [/HP copy with report: true = no report at run time/] },
   { name: 'the collector sends with no change', patches: [P('collect.mjs', 'if (body === lastSent) return false;', '')], expect: [/once per change/] },
   { name: "the endpoint's second redaction removed", patches: [P('endpoint.mjs', 'text: redact(m.text),', 'text: m.text,')], expect: [/crafted POST/] },
   { name: 'the 30-day TTL dropped', patches: [P('endpoint.mjs', '{ expirationTtl: KEEP_S }', '{}')], expect: [/30-day TTL/] },

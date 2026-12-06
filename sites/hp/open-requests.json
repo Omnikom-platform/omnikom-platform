@@ -1,0 +1,15 @@
+{
+  "note": "Business details HP has not answered yet. Each key names the missing fact; row is the open request in head-of-operations/domains/hp-enterprise/REQUESTS.md. While the site is live and today is not after until (at most 30 days after written), the factory builds with a WARN that names the row; after until it stops. The head removes a key in the same change that writes her answer.",
+  "open": {
+    "address": {
+      "row": "R4",
+      "written": "2026-11-28",
+      "until": "2026-12-28"
+    },
+    "phone": {
+      "row": "R3",
+      "written": "2026-11-28",
+      "until": "2026-12-28"
+    }
+  }
+}

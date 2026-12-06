@@ -3,7 +3,7 @@
 Status: **PROPOSAL, not built.** From the owner conversation of 2026-10-28 (ELEV8 session). Builds on DECISIONS.md 3, 6, 7, 9, 11.
 
 ## 1. Words
-- **Workspace**: one client business (ELEV8, VTV, Rainmaker). Everything the client owns belongs to exactly one workspace.
+- **Workspace**: one client business (ELEV8, HP, Cedar Ridge). Everything the client owns belongs to exactly one workspace.
 - **Member**: a login inside a workspace, with a role there. One person can belong to more than one workspace.
 - **Site**: one website of a workspace = one **Cloudflare Pages project** on the Omnikom account (DECISIONS 7, 11): it holds the
   deployed pages, images and code of that site, every past deploy (rollback in one click), the preview address
@@ -11,7 +11,7 @@ Status: **PROPOSAL, not built.** From the owner conversation of 2026-10-28 (ELEV
 - **Content**: rows in the one shared Supabase database (DECISIONS 6, 11), every row stamped with its `workspace_id`; uploaded files
   in storage under `<workspace_id>/...`.
 - **Contract**: the site's sections and collections, generated from that client's SEO plan (DECISIONS 3). ELEV8's plan declares
-  listings, cities and agents; Rainmaker's declares products and disclosures. No hand-written industry schemas.
+  listings, cities and agents; Cedar Ridge's declares products and disclosures. No hand-written industry schemas.
 
 ## 2. Isolation: each client sees only its own
 - **Roles**: client owner (all of the workspace) · member, e.g. an agent (own items only, such as own listings) · Omnikom staff (every
@@ -20,7 +20,7 @@ Status: **PROPOSAL, not built.** From the owner conversation of 2026-10-28 (ELEV
   when its `workspace_id` is one of theirs and the role allows it. Storage uses the same rule on the folder prefix. A guessed ID or
   path from another client returns nothing.
 - `workspace_id` is set by the server from the login, never taken from the form.
-- **Locked fields**: a contract field can be locked (Rainmaker's compliance text, licence numbers). The client sees it and cannot
+- **Locked fields**: a contract field can be locked (Cedar Ridge's compliance text, licence numbers). The client sees it and cannot
   change it; only Omnikom staff can, after a recorded sign-off.
 
 ## 3. Publishing: an upload reaches the right site
@@ -40,11 +40,11 @@ Status: **PROPOSAL, not built.** From the owner conversation of 2026-10-28 (ELEV
 - **Locked field**: a client edit of a locked field is refused.
 
 ## 5. The first three workspaces (test cases, DECISIONS 3)
-- **ELEV8** (`E:\Alex Sevilla`): built contract-first; own listings entered by hand, MLS search on Brivity
+- **ELEV8** (`E:\Alder Quill`): built contract-first; own listings entered by hand, MLS search on Brivity
   (`draft-site/design/variants/LISTINGS-DECISION.md`).
-- **VTV, Valley To Valley Realty** (`E:\Francine & Eli`, preview `francine-omnikom-website.pages.dev`): pages move onto content files
+- **HP, Valley To Valley Realty** (`E:\Harbor & Pine`, preview `harbor-omnikom-website.pages.dev`): pages move onto content files
   (front end only). Connecting it to the dashboard waits for that project's blueprint sign-off (its CLAUDE.md rule 1).
-- **Rainmaker** (`E:\Rainmaker`, preview `rainmaker-omnikom-website.pages.dev`): compliance text becomes locked fields.
+- **Cedar Ridge** (`E:\Cedar Ridge`, preview `cedarridge-omnikom-website.pages.dev`): compliance text becomes locked fields.
 - Every move: the pages look identical before and after (visual-equivalence check). Content never crosses projects.
 
 ## Open (owner)

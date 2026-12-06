@@ -46,7 +46,7 @@ export async function buildSite({ exportFile, out, designDir, mediaDir, builtAt,
   const settingsRow = rows.find((r) => r.collection === 'settings');
   if (!settingsRow) throw new BuildStop(['BUILD STOPPED: the export has no settings row (business details)']);
 
-  // 2b. VE-P5a (VE-PL row P5): a real-estate site publishes with one phone and one office address (VTV shipped with two of each). A live site
+  // 2b. VE-P5a (VE-PL row P5): a real-estate site publishes with one phone and one office address (HP shipped with two of each). A live site
   // whose missing fact is an open client question recorded in the repo next to its look-folder (open-requests.json,
   // { "open": { "<fact>": { "row": "R<n>", "written": "YYYY-MM-DD", "until": "YYYY-MM-DD" } } }) builds with a WARN naming the request row; a site
   // that is not live never gets that pass. A marker row holds at most MARKER_DAYS days; past "until", or with a date missing or too far out, the

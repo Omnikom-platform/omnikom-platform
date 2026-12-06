@@ -7,19 +7,19 @@ every name in the H1 of `clients/<slug>/profile.md` ("# <business> (<person>, <p
 
 | Index | Slug | Business (profile H1) | Person(s) | Neutral slug | Neutral business | Neutral person |
 |---|---|---|---|---|---|---|
-| [client 0] | elev8 | ELEV8 Real Estate Group | Alex Sevilla | example-a | Example A Realty Group | Agent A |
-| [client 1] | eli | Eli Buys Homes | Eli Masudi | example-b | Example B Home Buyers | Owner B |
-| [client 2] | rainmaker | Rainmaker Wealth Innovations | Monica Faulve-Stach | example-c | Example C Wealth | Advisor C |
-| [client 3] | vtv | Valley To Valley Realty | Francine Masudi | example-d | Example D Realty | Agent D |
+| [client 0] | elev8 | ELEV8 Real Estate Group | Alder Quill | example-a | Example A Realty Group | Agent A |
+| [client 1] | pine | Pine Buys Homes | Pine Hollis | example-b | Example B Home Buyers | Owner B |
+| [client 2] | cedarridge | Cedar Ridge Wealth Innovations | Monica Faulve-Stach | example-c | Example C Wealth | Advisor C |
+| [client 3] | hp | Valley To Valley Realty | Harbor Hollis | example-d | Example D Realty | Agent D |
 
 Extra terms the gate does not derive (found 14:35 in docs/departments/clients.md; neutralise them too):
 
 | Real term | Belongs to | Neutral |
 |---|---|---|
 | Sunny Azizi, Sunny buys homes, Sunny | [client 0]: its loan originator and the mortgage split site's working name | Lender A, "Example A mortgage site" |
-| Alex buys homes | [client 0]: the cash-offer split site's working name | "Example A cash site" |
+| Alder buys homes | [client 0]: the cash-offer split site's working name | "Example A cash site" |
 | Xpert Home Realty, Xpert Home Lending | broker of record of [client 0] and of [client 3] | Example Brokerage |
-| Francine (alone, e.g. the outside folder `E:\Francine & Eli`) | [client 3] | Agent D (folder: "the client's outside project folder") |
+| Harbor (alone, e.g. the outside folder `E:\Harbor & Pine`) | [client 3] | Agent D (folder: "the client's outside project folder") |
 
 These are listed as "Also known as:" lines in each `clients/<slug>/profile.md`, which the copy gate reads (14:40).
 

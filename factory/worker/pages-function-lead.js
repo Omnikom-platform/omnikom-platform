@@ -3,7 +3,7 @@
 // ("https://<project ref>.supabase.co/functions/v1"), optional THANKS_PATH (the site's thank-you page, for example /thanks/: a plain
 // form post that was sent answers 303 there; unset, it answers 303 to GET /api/lead?sent=1, a small thank-you page); encrypted secret: SITE_SIGNING_KEY (minted by tools/mint-site-key.mjs,
 // set with `wrangler pages secret put SITE_SIGNING_KEY --project-name <name>`, never written anywhere but the master .env).
-// The ELEV8 preview deploy (E:\Alex Sevilla\draft-site\site\tools\deploy-pages.mjs) replaces its stub with these two files.
+// The ELEV8 preview deploy (E:\Alder Quill\draft-site\site\tools\deploy-pages.mjs) replaces its stub with these two files.
 import { makeLeadHandler } from './lead-endpoint.mjs';
 
 const handler = (env) =>
