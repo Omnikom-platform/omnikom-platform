@@ -81,7 +81,7 @@ render-asset), SOP `sops/design-engine.md` (S0-S7 with gates), design-tournament
 
 ## Trial on ELEV8 (scratch copy, read-only on the originals)
 
-Copied `E:\Alex Sevilla\draft-site\design\variants\v4.html` + `design\assets` + `design\foundations`, and `site\dist`, into
+Copied `E:\Alder Quill\draft-site\design\variants\v4.html` + `design\assets` + `design\foundations`, and `site\dist`, into
 `scratchpad\trial\`. Ran Taste from its clone (no install) and our craft-lint on the same files.
 
 | Command (from scratch) | Result |

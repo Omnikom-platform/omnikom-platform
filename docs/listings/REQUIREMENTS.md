@@ -1,6 +1,6 @@
 # MLS listings feature: requirements (v0.1, 2026-10-27)
 
-Status: DRAFT for the owner's review. Nothing here is built. First client: ELEV8 Real Estate Group (Alex Sevilla, Partner, CA DRE
+Status: DRAFT for the owner's review. Nothing here is built. First client: ELEV8 Real Estate Group (Alder Quill, Partner, CA DRE
 02248556), 10 cities. The feature must serve every future real-estate client with the same code and the same procedure
 (`sops/listings-feed.md`). Research behind every claim: `docs/listings/research/01-06`. Architecture: `ARCHITECTURE.md`.
 
@@ -41,7 +41,7 @@ brivityidx.com; disclaimer "Bay East MLS, or CCAR MLS, or bridgeMLS", read from 
 - F12. Off-market handling: when a listing leaves the allowed statuses, the page returns **410 Gone** (or a redirect to its city page) within one sync cycle; sold pages exist only where the rule set allows sold display, within the MLS's window, with the sold-page field limits (bridgeMLS: no remarks, no list price, main photo only).
 
 ### 3.3 City and area pages (the SEO surface)
-- F13. One page per served city, `/homes-for-sale-in-<city>-ca/` (ELEV8 plan: 10 cities, 31-page site plan in `E:\Alex Sevilla\site-checks\elev8ca.com\.pewp\approved\plan\`), with original written content from the site's content contract (DB rows, decision 6) **plus** a live grid of current listings, counts, price range, newest, and links to neighbourhood / ZIP sub-pages where volume justifies them.
+- F13. One page per served city, `/homes-for-sale-in-<city>-ca/` (ELEV8 plan: 10 cities, 31-page site plan in `E:\Alder Quill\site-checks\elev8ca.com\.pewp\approved\plan\`), with original written content from the site's content contract (DB rows, decision 6) **plus** a live grid of current listings, counts, price range, newest, and links to neighbourhood / ZIP sub-pages where volume justifies them.
 - F14. Thin or filtered URLs (search with parameters, page 2+, sorts) are `noindex,follow`; city pages and listing detail pages are indexable with self-canonical and are listed in a listings sitemap regenerated every sync.
 - F15. Structured data: `RealEstateListing` + `Offer` + `Place/PostalAddress` JSON-LD on detail pages; `ItemList` on city pages; in the site's existing `@graph` convention (`planning/CONTEXT.md`).
 
@@ -58,7 +58,7 @@ brivityidx.com; disclaimer "Bay East MLS, or CCAR MLS, or bridgeMLS", read from 
 | N1 | Freshness | Incremental sync every **15 min** per feed (configurable per source); hard alert at 2 h stale; the rule limit is 12 h (MetroList 3 days) | 01/02/05 |
 | N2 | Delete / off-market propagation | Status changes within one cycle; a daily key sweep catches silent removals (Trestle-style feeds do not report deletes; Paragon / Rapattoni behaviour unconfirmed) | 04 (sync recipe) |
 | N3 | Photo freshness | New / changed photos cached within 15 min of `PhotosChangeTimestamp`; never serve an MLS URL directly | 04, 06 |
-| N4 | Speed | Listing and city pages pass the platform's render gate and PageSpeed mobile targets used on every client site: LCP under 2.5 s on a phone, images sized per card, no layout jump (the design lab fixes panel height) | `sops/design-engine.md`; `E:\Alex Sevilla\draft-site\design\lab\sections\listings.html` |
+| N4 | Speed | Listing and city pages pass the platform's render gate and PageSpeed mobile targets used on every client site: LCP under 2.5 s on a phone, images sized per card, no layout jump (the design lab fixes panel height) | `sops/design-engine.md`; `E:\Alder Quill\draft-site\design\lab\sections\listings.html` |
 | N5 | Availability | Pages keep serving from cache when the feed or the database is down (stale-while-revalidate up to the rule limit, then a "temporarily unavailable" notice, never a blank page) | ARCHITECTURE failure modes |
 | N6 | SEO | Indexable detail + city pages, `noindex` filtered pages, sitemap per sync, 410 on removed listings, canonical rules in the build gate | 06 (SEO evidence) |
 | N7 | Accessibility | WCAG 2.1 AA on all listing UI (tabs, cards, map alternative list, 44 px targets; the design lab already uses roles and focus styles) | 05 (Unruh exposure) |
@@ -100,8 +100,8 @@ TCPA consent text at the phone field, Equal Housing Opportunity statement, no fa
 VOW / login features, AVMs, agent-remark fields, rentals unless the feed includes them, mobile app, client-side editing of listing
 data, pocket / "coming soon" listings added by hand (Clear Cooperation exposure, 05 checklist 28).
 
-## 7. Open questions for the client (asked in `E:\Alex Sevilla\icm\work\p1\LISTINGS-EMAIL.md`)
-1. Which MLSs the brokerage (broker of record) and Alex belong to today: bridgeMLS / Bay East / CCAR, BAREIS, MetroList.
+## 7. Open questions for the client (asked in `E:\Alder Quill\icm\work\p1\LISTINGS-EMAIL.md`)
+1. Which MLSs the brokerage (broker of record) and Alder belong to today: bridgeMLS / Bay East / CCAR, BAREIS, MetroList.
 2. Broker of record: name, DRE number, email (signs every MLS form).
 3. Do they want Pending and Sold shown (extra licence tier at BAREIS; sold rules differ per MLS).
 4. Brivity: contract end date, admin access, lead export.

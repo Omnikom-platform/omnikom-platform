@@ -1,11 +1,11 @@
-// Visible text of VTV's live-site snapshot (2026-10-22, read-only capture of her own published site), page by page,
+// Visible text of HP's live-site snapshot (2026-10-22, read-only capture of her own published site), page by page,
 // so her pack can be hand-converted from her own words. Reads only the saved snapshot; no network.
-// Run: node docs/advisor/r3/vtv/extract-site-text.mjs <snapshotDir> <outFile>
+// Run: node docs/advisor/r3/hp/extract-site-text.mjs <snapshotDir> <outFile>
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 const [snap, out] = process.argv.slice(2);
 if (!snap || !out) { console.error('usage: extract-site-text.mjs <snapshotDir> <outFile>'); process.exit(2); }
-const PAGES = ['home', 'agents__francine-masudi', 'contact-us', 'home-valuation', 'cash-offer', 'buyers-guide', 'sellers-guide', 'neighborhoods', 'neighborhoods__elk-grove', 'team', 'testimonials', 'mortgage-calculator', 'terms-and-conditions'];
+const PAGES = ['home', 'agents__harbor-hollis', 'contact-us', 'home-valuation', 'cash-offer', 'buyers-guide', 'sellers-guide', 'neighborhoods', 'neighborhoods__elk-grove', 'team', 'testimonials', 'mortgage-calculator', 'terms-and-conditions'];
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', rsquo: "'", lsquo: "'", rdquo: '"', ldquo: '"', mdash: '-', ndash: '-', hellip: '...', copy: '(c)' };
 const decode = (s) => s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e) => e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)) : (ENT[e.toLowerCase()] ?? m));
 let all = '';
