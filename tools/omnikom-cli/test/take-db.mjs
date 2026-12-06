@@ -23,11 +23,11 @@ const sha = s => createHash('sha256').update(s).digest('hex');
 export async function takeDbTests({ check, cli, db, port }) {
   const root = mkdtempSync(join(tmpdir(), 'omnikom-take-db-'));
   const q = sql => { const r = spawnSync('psql', [db.url, '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-c', sql], { encoding: 'utf8', timeout: 60000 }); if (r.status !== 0) throw new Error('psql: ' + clean(r.stderr)); return String(r.stdout).trim(); };
-  const STAFF = randomUUID();
-  const CLAIMS = `'{"sub":"${STAFF}","aal":"aal2","role":"authenticated","email":"staff@example.test"}'::jsonb`;
+  const STAFF = randomUUID(), FACTOR = randomUUID(), SID = randomUUID();   // migration 59: is_staff needs staff.factor_id = the factor of the session named by session_id
+  const CLAIMS = `'{"sub":"${STAFF}","session_id":"${SID}","aal":"aal2","role":"authenticated","email":"staff@example.test"}'::jsonb`;
   const SEEDS = '{"seeds":["test approve one","test approve two"]}';
   const lit = s => "'" + String(s).replace(/'/g, "''") + "'";
-  q(`insert into auth.users (id, email) values ('${STAFF}', 'staff@example.test'); insert into public.staff (user_id) values ('${STAFF}');`);
+  q(`insert into auth.users (id, email) values ('${STAFF}', 'staff@example.test'); insert into public.staff (user_id, factor_id) values ('${STAFF}', '${FACTOR}'); insert into auth.sessions (id, user_id, factor_id, aal) values ('${SID}', '${STAFF}', '${FACTOR}', 'aal2');`);
   const wss = [];
   try {
   const POS = JSON.stringify({ answers: [{ question: 'test.name', item: '', value: 'TEST approve', source: 'told' }], parts: [{ part: 'serp', mode: 'on', reason: null }] });
@@ -104,6 +104,7 @@ export async function takeDbTests({ check, cli, db, port }) {
     const step = (table, sql) => { try { q(sql); } catch { check('take-db: clean-up', false, table); } };
     for (const ws of wss) step('public.workspaces', `select service.staff_open(${CLAIMS}, 'TEST approve chain window', 5); select service.remove_test_client(${CLAIMS}, '${ws}');`);
     step('public.staff', `delete from public.staff where user_id = '${STAFF}'`);
+    step('auth.sessions', `delete from auth.sessions where id = '${SID}'`);
     step('auth.users', `delete from auth.users where id = '${STAFF}'`);
     try { rmSync(root, { recursive: true, force: true }); } catch { check('take-db: clean-up', false, 'temp folder'); }
   }
