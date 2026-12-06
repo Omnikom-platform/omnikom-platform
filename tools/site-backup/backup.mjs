@@ -1,7 +1,7 @@
 // Browser-rendered website backup.
 //
 // Usage:
-//   node backup.mjs --site https://valleytovalleyrealty.com --out <dir>
+//   node backup.mjs --site https://harborpine.example.com --out <dir>
 //        [--sitemap <url>]            sitemap index (default <site>/sitemap_index.xml, falls back to /sitemap.xml)
 //        [--exclude-sitemap <regex>]  child sitemaps to skip (e.g. "home-search/sitemap-listings")
 //        [--samples-page <path> --samples-selector <css> --samples <n>]   extra sample pages linked from one page
@@ -11,6 +11,8 @@
 //        [--raw-variant "?k=v"]       also save each page's HTML from this query variant (WP Rocket: "?nowprocket=1" = clean source)
 //        [--wp-api]                   WordPress: save the public REST content (pages, posts, media, categories, tags, root) to wp-api/
 // Every run saves the sitemaps it read to sitemaps/.
+// Guard: pages that are never captured come from env SITE_BACKUP_GUARD or the git-ignored .secrets/site-backup-guard.txt of the
+// main checkout (one "<host regex>|<exclude path regex>" per line). Neither present: BLOCKED, exit 3, before any request or folder.
 //        [--delay <ms>]               pause between page captures (default 8000; the site rate-limits with HTTP 429)
 //        [--settle-max <ms>]          longest wait for a page to finish loading (default 60000), see waitForSettled
 //        [--resume]                   skip pages already captured OK in <out>/report.json
@@ -22,6 +24,8 @@
 //  - Every page is scrolled top to bottom before saving so lazy images, videos and scroll animations load.
 //  - A Cloudflare / bot challenge stops the run (stopReason in report.json). We never try to get around it.
 //  - report.json is written after every page, so a crash loses nothing and --resume continues.
+// The guard comes first: it imports no browser package, so the refusal below runs before anything heavy loads.
+import { loadGuard, excludeFor, BLOCKED_LINE } from './guard.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -34,15 +38,16 @@ import {
 const args = parseArgs(process.argv.slice(2));
 if (!args.site || !args.out || args.site === true || args.out === true) { console.error('need --site <url> and --out <dir>'); process.exit(2); }
 if (!URL.canParse(args.site) || !/^https?:$/.test(new URL(args.site).protocol)) { console.error(`--site must be a full http(s) address (got "${args.site}"; from Git Bash a "/" argument can arrive rewritten: run from PowerShell)`); process.exit(2); }
+const GUARD = loadGuard();
+if (!GUARD) { console.error('site-backup guard missing: set SITE_BACKUP_GUARD or .secrets/site-backup-guard.txt'); fs.writeSync(1, BLOCKED_LINE + '\n'); process.exit(3); }
 const SITE = new URL(args.site).origin;
 const HOST = new URL(SITE).host;
 const OUT = path.resolve(args.out);
 const DELAY = +(args.delay || 8000);
 const SETTLE_MAX = +(args['settle-max'] || 60000);
 const EXCLUDE_SM = args['exclude-sitemap'] ? new RegExp(args['exclude-sitemap']) : null;
-// valleytovalleyrealty.com's /home-search is a rate-limited listing feed (HTTP 429): owner decision 2026-10-17 =
-// captured by hand, never by this tool. Excluded by default on that domain; --allow-home-search overrides.
-const SAFE_DEFAULT_EXCLUDE = /(^|\.)valleytovalleyrealty\.com$/i.test(new URL(SITE).hostname) && !args['allow-home-search'] ? '^/home-search' : null;
+// A host named in the guard (env SITE_BACKUP_GUARD or .secrets/site-backup-guard.txt) gets its exclude by default; --allow-home-search overrides.
+const SAFE_DEFAULT_EXCLUDE = args['allow-home-search'] ? null : excludeFor(GUARD, new URL(SITE).hostname);
 const EXCLUDE_PAGES = args['exclude-pages'] ? new RegExp(args['exclude-pages'] + (SAFE_DEFAULT_EXCLUDE ? `|${SAFE_DEFAULT_EXCLUDE}` : ''))
   : (SAFE_DEFAULT_EXCLUDE ? new RegExp(SAFE_DEFAULT_EXCLUDE) : null);
 if (SAFE_DEFAULT_EXCLUDE && args['samples-page'] && new RegExp(SAFE_DEFAULT_EXCLUDE).test(args['samples-page'])) {

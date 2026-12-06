@@ -1,5 +1,5 @@
 // boot: start one ELEV8 team member as a fresh interactive Claude session in this terminal (START-TEAM.cmd opens one window per
-// role). Ported from the Francine & Eli team launcher (2026-10-21) for the ELEV8 audit, 2026-10-26.
+// role). Ported from the Harbor & Pine team launcher (2026-10-21) for the ELEV8 audit, 2026-10-26.
 // The opening message is the role's boot prompt from icm/agents/boot-prompts.md (agents carry "ICM-ROLE: <role>", which the
 // hooks in .claude/settings.json use to inject the charter, write scope, phase rows and gaps; the Lead carries none).
 // Session names ("ELEV8 Lead", ...) are how the team reaches each other with SendMessage.

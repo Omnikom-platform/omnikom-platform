@@ -1,12 +1,15 @@
 # site-backup: browser-rendered website backup that checks itself
 
-> ELEV8 copy (2026-10-26): copied from `E:\Francine & Eli\tools\site-backup`; the user agent is renamed `OmnikomSiteBackup/1.0`
-> (lib.mjs) so no other client's name reaches elev8ca.com. The Francine / Eli command lines below are that project's record,
+> ELEV8 copy (2026-10-26): copied from `E:\Harbor & Pine\tools\site-backup`; the user agent is renamed `OmnikomSiteBackup/1.0`
+> (lib.mjs) so no other client's name reaches elev8ca.com. The Harbor / Pine command lines below are that project's record,
 > kept for the options they show; nothing from that project enters this one. The ELEV8 run line is in `icm/phase-0/CONTEXT.md` (P0.1).
 
+
+**Guard (required).** backup.mjs reads which hosts have pages it must never capture, and their path regex, from env `SITE_BACKUP_GUARD` or the git-ignored file `.secrets/site-backup-guard.txt` of the main checkout (one `<host regex>|<exclude path regex>` per line; `;` also ends a line in the env value). With neither, or an unusable one, it prints one line on stderr, ends stdout with `BLOCKED: site-backup guard missing | unblocks: ...` and exits 3 before any fetch or folder write (usage errors stay exit 2). `--allow-home-search` lifts the exclude. Test: `node test-guard.mjs` (plain and `--mutants`); CI runs both through `test-urls.mjs`.
+
 ```
-# Francine's site: no new capture until LAWYER Q-78 is answered (DEFAULTS DEF-06, GOTCHAS); the line below is the 2026-10-17 run, kept for the record
-node backup.mjs --site https://valleytovalleyrealty.com --out "<dir>" --exclude-sitemap "home-search/sitemap-listings" --exclude-pages "^/home-search"   # /home-search is a rate-limited feed, done by hand (owner decision); the tool also refuses it by default on this domain
+# Harbor's site: no new capture until LAWYER Q-78 is answered (DEFAULTS DEF-06, GOTCHAS); the line below is the 2026-10-17 run, kept for the record
+node backup.mjs --site https://harborpine.example.com --out "<dir>" --exclude-sitemap "home-search/sitemap-listings" --exclude-pages "^/home-search"   # /home-search is a rate-limited feed, done by hand (owner decision); the tool also refuses it by default on this domain
 node verify.mjs --out "<dir>"            # independent gates G1-G7, exit 1 on any failure (G4 = offline replay; never pass --no-replay for a real verify)
 node view.mjs --out "<dir>" --gallery    # index.html with screenshots + scroll videos per page
 node view.mjs --out "<dir>" --page /     # open one page fully offline (served from its HAR)
@@ -16,18 +19,18 @@ node compare-backups.mjs --old <old> --new <new>   # is everything real in an ol
 node page-facts.mjs --out "<dir>" [--json]          # one row per page: title, meta, H1s, schema, canonical, robots, forms, trackers (read-only)
 ```
 
-**WordPress sites** (e.g. Eli's): add `--raw-variant "?nowprocket=1"` (clean HTML before WP Rocket rewrites it)
+**WordPress sites** (e.g. Pine's): add `--raw-variant "?nowprocket=1"` (clean HTML before WP Rocket rewrites it)
 and `--wp-api` (public REST content: pages, posts, media, categories, tags, root; never `/users`; plus **every
 media-library original**, including uploads no page shows). Pages outside the sitemap go in `--extra`; pages that
-redirect off-site go in `--exclude-pages`. Runs with the current tool also save the sitemaps they read to `sitemaps/` (Eli's 2026-10-17 capture has them; Francine's capture predates this and has none).
+redirect off-site go in `--exclude-pages`. Runs with the current tool also save the sitemaps they read to `sitemaps/` (Pine's 2026-10-17 capture has them; Harbor's capture predates this and has none).
 
-Eli's full capture:
+Pine's full capture:
 ```
-# Eli's site: no new capture until LAWYER Q-80 is answered (REsimpli terms s.9; DEFAULTS DEF-06); the line below is the earlier run, kept for the record
+# Pine's site: no new capture until LAWYER Q-80 is answered (REsimpli terms s.9; DEFAULTS DEF-06); the line below is the earlier run, kept for the record
 node backup.mjs --site https://www.elibuyshomes.com --out "../../backups/elibuyshomes.com_<date>" --extra "/account/site/,/account/site/keyword-ranking-details/" --exclude-pages "^/account/$" --raw-variant "?nowprocket=1" --wp-api
 ```
 Run from **PowerShell**. Git Bash rewrites `/` arguments into `C:/Program Files/Git/` (seen; the tool refuses it).
-`npx` breaks on the `&` in "Francine & Eli"; call `node node_modules/playwright/cli.js ...` directly.
+`npx` breaks on the `&` in "Harbor & Pine"; call `node node_modules/playwright/cli.js ...` directly.
 
 ## Traps found while building it (each one is handled in code; don't remove the handling)
 

@@ -1,4 +1,4 @@
-// ELEV8 copy of the Francine & Eli hook test (layout adapted 2026-10-26).
+// ELEV8 copy of the Harbor & Pine hook test (layout adapted 2026-10-26).
 // Proves tools/agent-anchor.mjs and tools/write-guard.mjs behave, then breaks copies of them on purpose
 // and proves the checks go red (watched-fail). Runs in a throwaway root under .claude/state/hooktest/,
 // never touches the real gap log or session cache. Usage: node tools/test-agent-hooks.mjs
