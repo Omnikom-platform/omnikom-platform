@@ -135,6 +135,12 @@ export async function runChecks(dir) {
     const cli = spawnSync(node, [path.join(dir, "state.mjs"), URL1, "--init", "audit-live"], { cwd: sh, env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 60_000, windowsHide: true });
     check("T12: state.mjs <url> --init with no --cwd, from a temp shell folder, writes into the client home and leaves the shell folder and the engine empty", cli.status === 0 && fs.existsSync(path.join(w.ws, "clients", "acme", "site-checks", "example.com", ".pewp", "state.json")) && !fs.existsSync(path.join(sh, "site-checks")) && !fs.existsSync(path.join(w.engine, "site-checks")), (cli.stderr || "") + (cli.stdout || "") + "\n" + snap(w.tmp));
   }
+  { // T12 (the seo part): the staff tool reads the client home, not the engine folder
+    const w = world(); run(w, "acme", "example.com"); const sh = mkd(w.tmp, "shell");
+    const cli = spawnSync(node, [path.join(here, "..", "..", "..", "tools", "omnikom-cli", "omnikom.mjs"), "seo", "status", URL1, "--json"], { cwd: sh, env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 120_000, windowsHide: true });
+    let lf = ""; try { lf = norm(String(JSON.parse(cli.stdout).data?.logFile ?? JSON.parse(cli.stdout).logFile ?? "")); } catch { lf = ""; }
+    check("T12: omnikom seo status <url>, from a temp shell folder, gives a logFile under the client home and not under the engine", lf.startsWith(norm(path.join(w.ws, "clients", "acme", "site-checks", "example.com", ".pewp"))) && !lf.startsWith(norm(w.engine)), (cli.stdout || "").slice(0, 400) + (cli.stderr || "").slice(0, 400));
+  }
   { // T14
     const w = world(); run(w, "acme", "dup.example.com"); mkd(w.engine, "site-checks", "dup.example.com");
     const doc = (env, drop) => { const e = { ...process.env, ...env }; for (const k of drop) delete e[k]; return spawnSync(node, [path.join(dir, "doctor.mjs"), "--homes"], { cwd: SH, env: e, encoding: "utf8", timeout: 120_000, windowsHide: true }); };
@@ -163,6 +169,7 @@ const MUTANTS = [
   { name: "realpath not compared", file: "lib-home.mjs", from: "const real = (p) => fs.realpathSync(p);", to: "const real = (p) => p;", expect: [/^T10:/] },
   { name: "nested .pewp counted", file: "lib-home.mjs", from: "// nested .pewp is never a key: a run inside a run's own store", to: "for (const n of dirsOf(path.join(sc, key, \".pewp\", \"site-checks\"))) add(n, path.join(sc, key, \".pewp\", \"site-checks\", n));", expect: [/^T11:/] },
   { name: "state.mjs keeps process.cwd() as default", file: "state.mjs", from: 'locate(a[0], { cwd: opt("--cwd") || undefined })', to: 'locate(a[0], { cwd: opt("--cwd") || process.cwd() })', expect: [/^T12:/] },
+  { name: "seo.mjs keeps data: skillDir", file: "../../../tools/omnikom-cli/commands/seo.mjs", from: "data: dataOf(url, ctx.env), url, client: undefined }));\n  if (verb === 'station'", to: "data: skillDir, url, client: undefined }));\n  if (verb === 'station'", expect: [/^T12:/] },
   { name: "the workspace line is dropped", file: "doctor.mjs", from: 'console.log(workspaceRoot() ? "workspace: set" : "workspace: none, client folders not scanned"); ', to: "", expect: [/^T14:/] },
   { name: "the trailing dot is kept", file: "lib-pipeline.mjs", from: ".replace(/^www\\./, \"\").replace(/\\.$/, \"\")", to: ".replace(/^www\\./, \"\")", expect: [/^T13:/] },
 ];

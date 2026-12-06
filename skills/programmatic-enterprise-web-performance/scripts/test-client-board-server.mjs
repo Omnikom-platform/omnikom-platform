@@ -25,6 +25,8 @@ const busy = (port) => new Promise((res) => { const s = net.createServer(); s.on
 
 async function scenarios(dir) {
   const results = [], check = checker(results), tmp = mkTmp("board-server-");
+  // JOB-13 A12b2c: the host list scans the workspace; point it at an empty fixture so no run reads the machine file or the real workspace
+  fs.mkdirSync(path.join(tmp, "ws"), { recursive: true }); process.env.PEWP_WORKSPACE_DIR = path.join(tmp, "ws");
   const closers = [];
   try {
     let mod;

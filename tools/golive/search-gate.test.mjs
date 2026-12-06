@@ -56,7 +56,7 @@ const repo = (fakeGate) => {
   fs.copyFileSync(path.join(HERE, 'site-manifest.mjs'), path.join(d, 'tools', 'golive', 'site-manifest.mjs'));
   const sk = path.join(d, 'skills', 'programmatic-enterprise-web-performance');
   if (fakeGate === undefined) { fs.mkdirSync(path.dirname(sk), { recursive: true }); fs.symlinkSync(SKILL_REAL, sk, 'junction'); }
-  else { fs.mkdirSync(path.join(sk, 'scripts'), { recursive: true }); fs.writeFileSync(path.join(sk, 'scripts', 'gate.mjs'), FAKE_HEAD + fakeGate); }
+  else { fs.mkdirSync(path.join(sk, 'scripts'), { recursive: true }); fs.writeFileSync(path.join(sk, 'scripts', 'gate.mjs'), FAKE_HEAD + fakeGate); for (const f of ['lib-home.mjs', 'lib-pipeline.mjs', 'lib-engines.mjs', 'lib-lanes.mjs', 'lib-position.mjs']) fs.copyFileSync(path.join(SKILL_REAL, 'scripts', f), path.join(sk, 'scripts', f)); }   // the default data folder is lib-home's run home
   return d;
 };
 const run = (d, ...args) => node(path.join(d, 'tools', 'golive', 'search-gate.mjs'), args);
@@ -308,7 +308,7 @@ if (process.argv.includes('--mutants')) {
     ['site name replaced by host', '${status} search-gate ${manifest.site}: ${m[2]}', '${status} search-gate ${host}: ${m[2]}', 'S1'],
     ['gate lines not passed on', "process.stdout.write(r.stdout ?? '');", '', 'S1'],
     ['plan of the deploy host', "path.join(data, 'site-checks', host, '.pewp')", "path.join(data, 'site-checks', manifest.deploy.host, '.pewp')", 'S1'],
-    ['default data folder', "opt['--data'] ?? SKILL", "opt['--data'] ?? path.join(SKILL, 'x')", 'S9'],
+    ['default data folder', "data = H.runFolderOf(`https://${host}/`).data;", "data = path.join(SKILL, 'x');", 'S9'],
     ['FAIL exits 0', "process.exitCode = status === 'PASS' ? 0 : 1;", 'process.exitCode = 0;', 'S2'],
     ['ERROR shown as FAIL', "m && m[1] === 'ERROR' ? 'ERROR'", "m && m[1] === 'ERROR' ? 'FAIL'", 'F2'],
     ['GT-009 not said', "['GT-009', 'no programmatic pages planned',", "['GT-009', 'no programmatic pages planned zz',", 'S10'],

@@ -57,6 +57,11 @@ async function scenarios(dir) {
 
   // ---- reviewer additions: the floors come from the contract, the tie rule, templates never count, the board only reads
   const tmp = mkTmp("board"), P = (...p) => path.join(tmp, ...p);
+  // JOB-13 A12b2c: a fixture workspace; every board.mjs spawn below inherits it, so no run reads the machine file or the real workspace
+  // JOB-13 A12b2d: the main board runs read an EMPTY workspace (no host, so the gap list holds one client); the guard A12b2c has its own workspace with the canary host
+  fs.mkdirSync(P("ws", "clients"), { recursive: true });
+  fs.mkdirSync(P("ws2", "clients", "fixture-client", "site-checks", "canary.example.com", ".pewp"), { recursive: true });
+  process.env.PEWP_WORKSPACE_DIR = P("ws");
   try {
     const clone = () => JSON.parse(JSON.stringify(contract)), rowOf = (c, id) => c.rows.find((x) => x.id === id);
     const richPewp = path.join(FX, "rich", "pewp"), richSite = path.join(FX, "rich", "site");
@@ -160,6 +165,9 @@ async function scenarios(dir) {
     const empty = P("empty"); fs.mkdirSync(empty, { recursive: true });
     const hp = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--help"], { cwd: empty, encoding: "utf8", timeout: 60000, windowsHide: true });
     const nr = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--root", empty, "--out", path.join(empty, "x.html")], { encoding: "utf8", timeout: 60000, windowsHide: true });
+    const gOut = P("guard", "board.html"), gRun = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--root", root, "--clients", path.join(root, "clients"), "--out", gOut], { encoding: "utf8", timeout: 120000, windowsHide: true, env: { ...process.env, PEWP_WORKSPACE_DIR: P("ws2") } });
+    const gHtml = fs.existsSync(gOut) ? fs.readFileSync(gOut, "utf8") : "";
+    check("A12b2c: a board run that reads a workspace lists its hosts (canary.example.com is listed; the main runs read an empty one and do not list it)", gRun.status === 0 && gHtml.includes("canary.example.com") && !html.includes("canary.example.com"), "exit " + gRun.status + " guard html " + gHtml.length + " main html has canary " + html.includes("canary.example.com") + " " + (gRun.stderr || "").slice(0, 200));
     check("27d: --help prints the usage, exit 0, writes nothing; a root with no site-checks is one line and exit 1", hp.status === 0 && /usage/i.test(hp.stdout + hp.stderr) && fs.readdirSync(empty).length === 0 && nr.status === 1 && /^board: /m.test(nr.stderr) && !/node:fs/.test(nr.stderr), JSON.stringify([hp.status, (hp.stdout + hp.stderr).slice(0, 80), fs.readdirSync(empty), nr.status, nr.stderr.slice(0, 120)]));
 
     // CLIENT-BOARD-2: the completion score, the steps run, the detail of a tile
@@ -397,6 +405,7 @@ const MUTANTS = [
   one("template seeds are counted as searcher phrases", "lib-board.mjs", 'const gs = read("research/gsc.json");', 'for (const r of read("research/seeds.json")?.queries ?? []) add("template", r.query, null);\n  const gs = read("research/gsc.json");', /^3:/, /^25:/),
   one("a phrase is tied by its words, not by its seed first", "lib-board.mjs", 'tie === "origin" && origin ?', 'false && origin ?', /^24:/),
   one("the board writes into a .pewp", "board.mjs", 'path.join(skillDir, "site-checks", "_board", "board.html")', 'path.join(skillDir, "site-checks", "fixture-three.example", ".pewp", "board.html")', /^27a:/),
+  one("the workspace scan is dropped", "board.mjs", 'if (ws) for (const c of dirsOf(path.join(ws, "clients")))', 'if (false) for (const c of dirsOf(path.join(ws, "clients")))', /^A12b2c:/),
   one("the built site is read from board.json", "board.mjs", '"board.local.json"', '"board.json"', /^27b:/),
   one("--help starts the build and writes", "board.mjs", 'A.includes("--help")', 'A.includes("--hxlp")', /^27d:/),
   one("a contract row names a step that is not in pipeline.json", "client-board-contract.json", '"trends-import"', '"trends-imp0rt"', /^2b:/),

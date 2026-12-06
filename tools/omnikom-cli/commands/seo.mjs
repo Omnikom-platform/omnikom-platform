@@ -28,6 +28,12 @@ import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, no
 import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
 import { takeVerb } from './take.mjs';
+// JOB-13 A12b2: the staff tool reads and writes the ONE run home lib-home.mjs names (the client's folder when one holds the site, else the engine's); two homes of one key = BLOCKED (3), never picked
+const HOME = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-home.mjs');
+// JOB-13 A12b2d: a test hands its own skill folder (deps.seo.skillDir); with no workspace the data falls back to the engine folder, so it is told that folder. In the product skillDirOf(ctx) = <repo>/skills/<SKILL> = engineRoot of lib-home.mjs (path.resolve(<skill>/scripts, '..')): the same folder, no product path changes
+export const dataOf = (url, env = process.env, skillDir) => {
+  try { return HOME.runFolderOf(url, { env: skillDir && !env.PEWP_ENGINE_DIR ? { ...env, PEWP_ENGINE_DIR: skillDir } : env }).data; } catch (e) { if (e instanceof HOME.HomeError) throw new Blocked(e.message); throw e; }
+};
 import { makeRunSink } from '../lib/run-sink.mjs';
 
 const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates', 'confirm-profile', 'take'];
@@ -114,7 +120,7 @@ const seoVerb = async ctx => {
   if (!VERBS.includes(verb)) throw new Usage(`seo takes ${VERBS.join(' | ')}`);
   const skillDir = skillDirOf(ctx);
   if (verb === 'vantage') return vantage(ctx, skillDir);
-  if (verb === 'take') return takeVerb(ctx, slug => makeVars({ url: `profile:${slug}`, client: slug, skillDir, data: skillDir }).pewp);   // beta: the laptop takes queued runs from staging (commands/take.mjs)
+  if (verb === 'take') return takeVerb(ctx, slug => makeVars({ url: `profile:${slug}`, client: slug, skillDir, data: dataOf(`profile:${slug}`, ctx.env, skillDir) }).pewp);   // beta: the laptop takes queued runs from staging (commands/take.mjs)
   if (Object.hasOwn(TOOLS, verb)) return skillTool(ctx, skillDir, verb);
   if (ctx.positionals.length < 3) throw new Usage(`seo ${verb} needs the site's url (or profile:<slug> for a client with no site)`);
   if (verb === 'rule' && ctx.positionals.length < 4) throw new Usage('seo rule needs the site\'s url (or profile:<slug>) and the step id');
@@ -132,11 +138,11 @@ const seoVerb = async ctx => {
     if (!sc.ok) throw new Usage(`skill check pewp failed: ${sc.problems.join('; ')}`);
   }
   const manifest = loadManifest(ctx, skillDir);
-  if (verb === 'status') return fromData(statusSeo({ manifest, skillDir, data: skillDir, url, client: undefined }));
+  if (verb === 'status') return fromData(statusSeo({ manifest, skillDir, data: dataOf(url, ctx.env, skillDir), url, client: undefined }));
   if (verb === 'station' || verb === 'rule') return stations(ctx, verb, manifest, skillDir, url);
   const writer = await runWriter(ctx, manifest, skillDir, url);
   const data = await runSeo({
-    writer, manifest, skillDir, data: skillDir, repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), from: f.from, module: f.module,
+    writer, manifest, skillDir, data: dataOf(url, ctx.env, skillDir), repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), from: f.from, module: f.module,
     fresh: Boolean(f.fresh), envFile: f['env-file'] === undefined ? undefined : resolve(f['env-file']), env: ctx.env,
     heavyScript: (ctx.seo && ctx.seo.heavyScript) || join(homedir(), '.claude', 'scripts', 'heavy.mjs'),
     kill: ctx.seo && ctx.seo.killTree, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
@@ -152,7 +158,7 @@ async function runWriter(ctx, manifest, skillDir, url) {
   const { createWriter } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs');
   const worker = ctx.env.OMNIKOM_RUN_WORKER || null;
   const sink = ((ctx.seo && ctx.seo.makeSink) || makeRunSink)({ env: ctx.env, runId: id, worker });
-  const pewp = dirname(statusSeo({ manifest, skillDir, data: skillDir, url, client: undefined }).logFile);
+  const pewp = dirname(statusSeo({ manifest, skillDir, data: dataOf(url, ctx.env, skillDir), url, client: undefined }).logFile);
   return createWriter({ sink, pewp, run: id, worker, env: ctx.env, log: line => process.stderr.write(line + '\n') });
 }
 // station and rule: thin. The rows are statusSeo's; the sheet, its text and the rulings are lib-stations.mjs (the skill's, loaded here only when a station verb runs); this writes the files and picks the exit.
@@ -161,7 +167,7 @@ async function stations(ctx, verb, manifest, skillDir, url) {
   const L = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');
   if (L.stationsOf(manifest).length === 0) throw new Usage('the manifest declares no stations');
   if (f.station !== undefined && (f.station === true || f.station === '')) throw new Usage('--station needs a station id');
-  const data = statusSeo({ manifest, skillDir, data: skillDir, url, client: undefined });
+  const data = statusSeo({ manifest, skillDir, data: dataOf(url, ctx.env, skillDir), url, client: undefined });
   const dir = join(dirname(data.logFile), 'stations'), rulingsFile = join(dir, 'rulings.json');
   let rulings = {};
   if (existsSync(rulingsFile)) {

@@ -13,7 +13,7 @@ import http from 'node:http';
 import { pidAlive } from './harness.mjs';
 
 // The skill's files the CLI loads from the repo root, so a copy of the repo that runs the CLI must hold all of them: lib-pipeline.mjs imports lib-lanes.mjs and lib-engines.mjs, so a new import there is added to this one list (run.mjs uses it too).
-export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs', 'lib-position.mjs', 'lib-run-writer.mjs', 'lib-approval-files.mjs'];
+export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-home.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs', 'lib-position.mjs', 'lib-run-writer.mjs', 'lib-approval-files.mjs'];
 
 export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const { validateManifest, covers, describe } = await lib('seo-manifest.mjs');
@@ -52,7 +52,8 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const bounded = (what, p) => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error(`${what} did not return in ${DEADLINE_MS / 1000} s`), { seoDeadline: true })), DEADLINE_MS); })]).finally(() => clearTimeout(t)); };
   // seo run and seo resume run the skill check first (P3.4 R1): a test never reads the real skills folder, it hands a check that passes (a case may hand its own in `seo`)
   const PASS = () => ({ ok: true, problems: [] });
-  const go = (s, argv, env = {}, seo = {}) => bounded(`omnikom seo ${argv.join(' ')}`, cli(['seo', ...argv], { SEO_FIXTURE_RECORD: s.record, ...env }, { seo: { skillDir: s.skill, heavyScript, skillCheck: PASS, ...seo } }));
+  const NO_MACHINE = join(root, 'no-machine.json');   // A12b2d: a run with no workspace of its own reads a machine file that is not there, never the laptop's
+  const go = (s, argv, env = {}, seo = {}) => bounded(`omnikom seo ${argv.join(' ')}`, cli(['seo', ...argv], { OMNIKOM_MACHINE_FILE: NO_MACHINE, SEO_FIXTURE_RECORD: s.record, ...env }, { seo: { skillDir: s.skill, heavyScript, skillCheck: PASS, ...seo } }));
   const run = (s, extra = [], env, seo) => go(s, ['run', URL_, '--client', 'demo', '--json', ...extra], env, seo);
   const resume = (s, extra = [], env, seo) => go(s, ['resume', URL_, '--json', ...extra], env, seo);
   const status = (s, extra = []) => go(s, ['status', URL_, '--json', ...extra]);
@@ -65,6 +66,8 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const touch = (file, msFromNow) => { const t = new Date(Date.now() + msFromNow); utimesSync(file, t, t); };
   const has = (problems, text) => problems.some(p => p.includes(text));
 
+  const REAL_SC = join(REPO_ROOT, ...SKILL, 'site-checks'), scList = () => (existsSync(REAL_SC) ? readdirSync(REAL_SC).sort().join('|') : '');
+  const scBefore = scList();
   try {
     // ================================================================ the business position: position.json, switches.json, run-key.json as the old fallback, the POSITION line [beta-position]
     {
@@ -122,6 +125,11 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const SLUGY = site(MA()), pdirY = join(SLUGY.skill, 'site-checks', 'demo', '.pewp'); mkdirSync(pdirY, { recursive: true }); writeFileSync(join(pdirY, 'position.json'), JSON.stringify(wrap(FULL))); writeFileSync(join(pdirY, 'run-key.json'), JSON.stringify({ key: 'profile:demo', client: 'demo' }));
       const ky = await go(SLUGY, ['run', 'profile:demo', '--client', 'demo', '--json']);
       check('seo position: a slug run (the key says no site) over a position.json that names a url is exit 2 naming both, nothing started [beta-position-last]', ky.exit === 2 && (ky.json && ky.json.error || '').includes('profile:demo') && (ky.json && ky.json.error || '').includes(URL_) && (ky.json && ky.json.error || '').includes('position.json') && rec(SLUGY).length === 0, ky.all.slice(0, 300));
+    }
+    // JOB-13 A12b2d: with no workspace the data falls back to the engine folder; a test hands its own skill folder, so the run lands there and never in the repository's skill
+    {
+      const x = site(M(S('a'))), r = await run(x), lf = String((r.json && r.json.data && r.json.data.logFile) || '');
+      check('A12b2d: a seo run with a test skillDir and no workspace writes under that skillDir and nothing under the worktree skill', r.exit === 0 && norm(lf).startsWith(norm(x.skill) + '/') && existsSync(join(x.skill, 'site-checks', HOST, '.pewp', 'seo-run.json')) && scList() === scBefore, `exit ${r.exit} log ${lf} before [${scBefore}] after [${scList()}]`);
     }
     // ================================================================ the validator (the skill's engine: seo-manifest.mjs only re-exports it)
     const vopts = { skillDir: join(FIX, 'skill'), repoRoot: REPO_ROOT };
