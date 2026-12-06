@@ -505,7 +505,7 @@ const MUTANTS = [
   { name: "writer: more than 200 documents in one call", patches: [{ file: "lib-run-writer.mjs", from: "if (all.length > LIMITS.docs) {", to: "if (all.length > 100000) {" }], expect: [/^writer f/] },
   { name: "writer: a document name without its step", patches: [{ file: "lib-run-writer.mjs", from: "const name = stepId + \"/\" + path", to: "const name = path" }], expect: [/^writer a: a document name/] },
   { name: "outbox: skips ahead past a failed call", patches: [{ file: "lib-run-writer.mjs", from: "not sent: \" + err.message); return false; }", to: "not sent: \" + err.message); continue; }" }], expect: [/^writer h: the sink fails/] },
-  { name: "outbox: a duplicate send", patches: [{ file: "lib-run-writer.mjs", from: "fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + \"\\n\");", to: "" }], expect: [/^writer h: after recovery/] },
+  { name: "outbox: a duplicate send", patches: [{ file: "lib-run-writer.mjs", from: "return false; }\n      fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + \"\\n\");", to: "return false; }\n      " }], expect: [/^writer h: after recovery/] },
   { name: "outbox: exit 0 with calls not sent", patches: [{ file: "lib-run-writer.mjs", from: "left ? \"DB OUTBOX: \" + left", to: "0 ? \"DB OUTBOX: \" + left" }], expect: [/^writer i: calls left/] },
   { name: "writer: a key value in a log line", patches: [{ file: "lib-run-writer.mjs", from: "const say = (l) => log(scrub(l));", to: "const say = (l) => log(l);" }], expect: [/^writer j/] },
   { name: "writer: failed uploads dropped from the exit", patches: [{ file: "lib-run-writer.mjs", from: "upLeft ? \"DB UPLOADS: \" + upLeft", to: "0 ? \"DB UPLOADS: \" + upLeft" }], expect: [/^writer up: a failed upload/] },
