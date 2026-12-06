@@ -74,6 +74,7 @@ describe('partView', () => {
 describe('pillReason', () => {
   it('turns a rule id into plain words and leaves an unknown id as it is', () => {
     expect(pillReason('not-local')).not.toBe('not-local');
+    expect(pillReason('beta')).toBe('Not in the beta');
     expect(pillReason('some-new-rule')).toBe('some-new-rule');
   });
 });
