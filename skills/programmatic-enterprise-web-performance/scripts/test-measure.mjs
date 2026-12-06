@@ -34,7 +34,6 @@ if (args.includes("--mutants")) {
     { id: "unlocalized-counted-as-requested", file: "measure-sources.mjs", from: "location = c.locationShown; localized = false; }", to: "location = c.locationShown; localized = true; }", red: "rankings: a capture whose page showed another place" },
     { id: "rank-key-ignores-device", file: "measure-sources.mjs", from: "nfkc(r.location), r.device, r.language].join", to: "nfkc(r.location), r.language].join", red: "diff: ranks are compared only" },
     { id: "crux-key-missing-faked", file: "measure-sources.mjs", from: 'if (!key) return blocked("crux", "no CRUX_API_KEY",', to: 'if (!key) return { ok: true, noFieldData: true, target: url || origin, formFactor, reason: "fabricated", fetchedAt: new Date().toISOString(), cacheFile: null }; if (false) return blocked("crux", "no CRUX_API_KEY",', red: "blocked: with no key" },
-    { id: "raw-answer-stored", file: "measure-sources.mjs", from: "answerHash: sha(text),", to: "answerHash: sha(text), rawText: text,", also: { file: "measure.mjs", from: "answerHashes: runs.map((r) => r.answerHash),", to: "answerHashes: runs.map((r) => r.answerHash), raw: runs,", }, red: "ai: the grounded answer text is never stored" },
     { id: "authority-gain-loss-swapped", file: "measure.mjs", from: "gained: [...B].filter((x) => !A.has(x)), lost: [...A].filter((x) => !B.has(x))", to: "gained: [...A].filter((x) => !B.has(x)), lost: [...B].filter((x) => !A.has(x))", red: "diff: referring domains" },
     { id: "authority-notingraph-competitors-dropped", file: "measure.mjs", from: "const competitors = results.filter((r) => r !== me).map(", to: "const competitors = results.filter((r) => r.role === \"competitor\").map(", red: "authority: a target the graph does not hold" },
     { id: "authority-notingraph-competitor-zero", file: "measure.mjs", from: "linkingDomains: r.inGraph ? r.linkingDomains ?? null : null }));", to: "linkingDomains: r.linkingDomains ?? 0 }));", red: "authority: a target the graph does not hold" },
@@ -103,6 +102,9 @@ if (args.includes("--mutants")) {
     { id: "method-an-unknown-method-word-is-accepted", file: "measure.mjs", from: "if (!methodWords().has(m)) {", to: "if (false && !methodWords().has(m)) {", red: "A4: an unknown method word is refused" },
     { id: "method-a-method-change-is-reported-as-a-change", file: "measure.mjs", from: "from: o.method, to: r.method }); continue; }\n    const from = o.position.value", to: "from: o.method, to: r.method }); }\n    const from = o.position.value", red: "A4: two runs that differ only in method" },
     { id: "method-an-old-row-with-an-unknown-source-gets-a-default-method", file: "measure.mjs", from: "m = SOURCE_METHOD[r.source];", to: "m = SOURCE_METHOD[r.source] || \"browser-serp\";", red: "A4: an old row whose source is not in the table" },
+    { id: "waiting-shown-as-blocked", file: "measure.mjs", from: 'v.status === "waiting" ? "waiting" : "BLOCKED"', to: 'v.status === "waiting" ? "BLOCKED" : "BLOCKED"', red: "summary.parts keeps waiting" },
+    { id: "waiting-says-gemini-terms", file: "measure.mjs", from: 'reason: "no counted AI reply is saved in captures/ai yet"', to: 'reason: "BLOCKED: Gemini terms not acknowledged"', red: "summary.parts keeps waiting" },
+    { id: "commands-out-of-order", file: "measure.mjs", from: "4) node scripts/ai-oneshot.mjs <target> count; 5) node scripts/import-ai.mjs <target>", to: "5) node scripts/import-ai.mjs <target>; 4) node scripts/ai-oneshot.mjs <target> count", red: "AI part: no counted reply is waiting" },
   ];
   const root = testTmp("pewp-mut-");
   let ok = 0;
@@ -143,8 +145,8 @@ const imp = (f) => import(pathToFileURL(path.join(dir, f)).href);
 // Async on purpose: the fixture servers live in THIS process, so a blocking spawnSync would starve them and time out.
 const spawnP = (cmd, a, opts) => new Promise((res) => { const p = spawn(cmd, a, { ...opts, stdio: ["ignore", "pipe", "pipe"] }); let o = "", e = ""; p.stdout.on("data", (d) => (o += d)); p.stderr.on("data", (d) => (e += d)); const t = setTimeout(() => p.kill(), 240000); p.on("close", (c) => { clearTimeout(t); res({ status: c, stdout: o, stderr: e }); }); });
 const cli = (script, a, env = {}, opts = {}) => spawnP(process.execPath, [path.join(dir, script), ...a], { cwd: tmp, env: { ...cleanEnv, ...env }, ...opts });
-const cleanEnv = { ...process.env, GSC_TOKEN_FILE: path.join(tmp, "no-such-token.json"), GOOGLE_SERVICE_ACCOUNT_JSON: "", BING_WEBMASTER_KEY: "", CRUX_API_KEY: "", GEMINI_API_KEY: "" };
-for (const k of ["GSC_TOKEN_FILE", "GOOGLE_SERVICE_ACCOUNT_JSON", "BING_WEBMASTER_KEY", "CRUX_API_KEY", "GEMINI_API_KEY"]) process.env[k] = cleanEnv[k];
+const cleanEnv = { ...process.env, GSC_TOKEN_FILE: path.join(tmp, "no-such-token.json"), GOOGLE_SERVICE_ACCOUNT_JSON: "", BING_WEBMASTER_KEY: "", CRUX_API_KEY: "" };
+for (const k of ["GSC_TOKEN_FILE", "GOOGLE_SERVICE_ACCOUNT_JSON", "BING_WEBMASTER_KEY", "CRUX_API_KEY"]) process.env[k] = cleanEnv[k];
 const allFiles = (d) => fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? allFiles(path.join(d, e.name)) : [path.join(d, e.name)]) : [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -182,7 +184,7 @@ try {
     for (const r of (DATA[start] || []).filter((x) => !country || x.c === country)) { const k = JSON.stringify(key(r)); const o = g.get(k) || { keys: key(r), clicks: 0, impressions: 0, pw: 0 }; o.clicks += r.clicks; o.impressions += r.imp; o.pw += r.pos * r.imp; g.set(k, o); }
     return [...g.values()].map((o) => ({ keys: o.keys, clicks: o.clicks, impressions: o.impressions, ctr: o.impressions ? o.clicks / o.impressions : 0, position: o.pw / o.impressions }));
   };
-  let phase = "A", gemMode = "normal", gemCount = {}, lastGem = null, tokenCalls = 0, gscCalls = 0, calls = [];
+  let phase = "A", tokenCalls = 0, gscCalls = 0, calls = [];
   const body = (req) => new Promise((r) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => r(b)); });
   const send = (res, status, obj) => { res.statusCode = status; res.setHeader("content-type", "application/json"); res.end(JSON.stringify(obj)); };
   const api = http.createServer(async (req, res) => {
@@ -210,21 +212,11 @@ try {
       if (j.url.endsWith("/realtor-tracy")) return send(res, 200, phase === "A" ? m(2200, 150, 0.05) : m(3100, 150, 0.05));
       return send(res, 404, { error: { message: "chrome ux report data not found" } });
     }
-    if (u.pathname.startsWith("/gemini/models/")) {
-      if (req.headers["x-goog-api-key"] !== "GEMKEY789") return send(res, 403, { error: { message: "bad key" } });
-      const j = JSON.parse(b); lastGem = j; const qn = j.contents[0].parts[0].text; gemCount[qn] = (gemCount[qn] || 0) + 1; const n = gemCount[qn];
-      if (gemMode === "429-after-2" && Object.values(gemCount).reduce((a, c) => a + c, 0) > 2) return send(res, 429, { error: { message: "quota" } });
-      const chunks = (ds) => ds.map((d) => ({ web: { uri: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/xyz", title: d } }));
-      let ds = ["maplehomebuyers.com", "webuyhouses.com"];
-      if (qn.startsWith("best realtor")) ds = ["zillow.com"];
-      if (phase === "B" && qn.startsWith("who buys")) ds = n <= 2 ? ["mysite.example", "maplehomebuyers.com"] : ["maplehomebuyers.com"];
-      return send(res, 200, { candidates: [{ content: { parts: [{ text: `SECRET_ANSWER_TEXT ${qn} #${n} see https://www.redfin.com/x` }] }, groundingMetadata: { groundingChunks: chunks(ds), webSearchQueries: [qn] } }] });
-    }
     send(res, 404, { error: "unknown " + u.pathname });
   });
   await new Promise((r) => api.listen(0, "127.0.0.1", r));
   const A = `http://127.0.0.1:${api.address().port}`;
-  const endpoints = { gsc: A + "/gsc", inspect: A + "/inspect", token: A + "/token", bing: A + "/bing", crux: A + "/crux", gemini: A + "/gemini" };
+  const endpoints = { gsc: A + "/gsc", inspect: A + "/inspect", token: A + "/token", bing: A + "/bing", crux: A + "/crux" };
 
   // fake Common Crawl web graph: release r1 has 12 linking domains, r2 only 3 (a big loss), g1.com links to both competitors
   const cc = path.join(tmp, "cc"); const rev = (d) => d.split(".").reverse().join(".");
@@ -256,18 +248,24 @@ try {
   w(path.join(pewp, "captures", "ai", "chatgpt-1.json"), { question: "who buys houses for cash in Tracy, CA", engine: "chatgpt", model: "web", capturedAt: "2026-08-28T19:00:00Z", capturedIn: "owner Edge, fresh chat", location: "Tracy, CA", citedDomains: ["maplehomebuyers.com", "listwithclever.com"] });
   w(path.join(pewp, "captures", "ai", "chatgpt-2.json"), { question: "who buys houses for cash in Tracy, CA", engine: "chatgpt", model: "web", capturedAt: "2026-08-28T19:10:00Z", capturedIn: "owner Edge, fresh chat", location: "Tracy, CA", citedDomains: ["maplehomebuyers.com"] });
 
+  const aiCap = (n, engine, at, cited) => w(path.join(pewp, "captures", "ai", n + ".json"), { question: "who buys houses for cash in Tracy, CA", engine, model: "web", capturedAt: at, capturedIn: "owner Edge, fresh chat", location: "Tracy, CA", citedDomains: cited });
+  aiCap("gemini-1", "gemini", "2026-08-28T19:20:00Z", ["maplehomebuyers.com", "webuyhouses.com", "redfin.com"]);
+  aiCap("gemini-2", "gemini", "2026-08-28T19:30:00Z", ["maplehomebuyers.com", "webuyhouses.com"]);
+  aiCap("gemini-3", "gemini", "2026-08-28T19:40:00Z", ["maplehomebuyers.com", "webuyhouses.com"]);
+  aiCap("perplexity-1", "perplexity", "2026-08-28T19:50:00Z", ["zillow.com", "redfin.com"]);
+
   const init = await cli("measure.mjs", [URL_, "--init", "--cwd", tmp]);
   const cfgFile = path.join(pewp, "measure", "config.json");
   check("measure init: config.json and the re-runnable run.mjs are written together", init.status === 0 && fs.existsSync(cfgFile) && fs.existsSync(path.join(pewp, "measure", "run.mjs")) && J(cfgFile).gsc.site === "sc-domain:mysite.example", init.stdout + init.stderr);
   const cfg = J(cfgFile);
-  Object.assign(cfg, { endpoints, ai: { ...cfg.ai, gapMs: 0, geminiTermsAcknowledged: true }, authority: { ...cfg.authority, cache: cc, release: "cc-r1" } });
+  Object.assign(cfg, { endpoints, ai: { ...cfg.ai, gapMs: 0 }, authority: { ...cfg.authority, cache: cc, release: "cc-r1" } });
   w(cfgFile, cfg);
-  const env = { GSC_TOKEN_FILE: tokenFile, BING_WEBMASTER_KEY: "BINGKEY123", CRUX_API_KEY: "CRUXKEY456", GEMINI_API_KEY: "GEMKEY789" };
+  const env = { GSC_TOKEN_FILE: tokenFile, BING_WEBMASTER_KEY: "BINGKEY123", CRUX_API_KEY: "CRUXKEY456" };
   const run = (extra) => spawnP(process.execPath, [path.join(pewp, "measure", "run.mjs"), ...extra], { cwd: tmp, env: { ...cleanEnv, ...env } });
 
   const before = calls.length;
   const plan = await run(["--plan", "--today", "2026-09-01"]);
-  check("measure plan: printed before any call, nothing fetched, nothing written", plan.status === 0 && /PLAN measure/.test(plan.stdout) && /2 questions x 3 runs = 6 Gemini answers/.test(plan.stdout) && calls.length === before && !fs.existsSync(path.join(pewp, "measure", "2026-09-01")), plan.stdout + plan.stderr);
+  check("the plan line names no Gemini answer", plan.status === 0 && /PLAN measure/.test(plan.stdout) && !/Gemini/.test(plan.stdout) && calls.length === before && !fs.existsSync(path.join(pewp, "measure", "2026-09-01")), plan.stdout + plan.stderr);
 
   // a config.json saved by Notepad / PowerShell 5.1 starts with a BOM: run.mjs read it as "no config.json" (exit 2) before the fix
   const cfgText = fs.readFileSync(cfgFile, "utf8");
@@ -297,10 +295,9 @@ try {
   check("rankings: a browser capture keeps its place and device and our position", capM && capM.position.value === 6 && capM.localized === true && capM.location === "Tracy, CA" && capM.above.length === 3, JSON.stringify(capM));
   check("rankings: a capture whose page showed another place is kept under that place, localized false", capE && capE.localized === false && capE.location.includes("Egypt") && capE.requestedLocation === "Tracy, CA", JSON.stringify(capE));
   check("rankings: a capture without a device is rejected", rankA?.rejected?.some((x) => /device/.test(x.reason)), JSON.stringify(rankA?.rejected));
-  check("ai: Gemini asked 3 times per question, question alone as the user message, Google Search grounding on", gemCount["who buys houses for cash in Tracy, CA"] === 3 && gemCount["best realtor in Tracy, CA"] === 3 && lastGem.contents.length === 1 && lastGem.contents[0].parts.length === 1 && lastGem.tools?.[0]?.google_search && !lastGem.systemInstruction, JSON.stringify(gemCount));
   const gem = aiA?.rows.find((r) => r.engine === "gemini" && r.question.startsWith("who buys"));
-  check("ai: citedShare is a sourced number between 0 and 1 with runs, cited sources and competitors cited", gem && gem.runs === 3 && gem.citedShare.value === 0 && gem.citedShare.source.includes("Gemini") && gem.citedShare.fetchedAt && gem.citedSources[0] === "maplehomebuyers.com" && gem.citedSources.includes("redfin.com") && gem.sourceCounts["maplehomebuyers.com"] === 3 && gem.competitorsCited.includes("webuyhouses.com") && gem.ourDomainCited === false, JSON.stringify(gem));
-  check("ai: the grounded answer text is never stored (only a hash)", !allFiles(pewp).some((f) => fs.readFileSync(f, "utf8").includes("SECRET_ANSWER_TEXT")) && gem.answerHashes.length === 3, "");
+  check("ai: citedShare is a sourced number between 0 and 1 with runs, cited sources and competitors cited", gem && gem.runs === 3 && gem.citedShare.value === 0 && gem.citedShare.source.includes("capture") && gem.citedShare.fetchedAt && gem.citedSources[0] === "maplehomebuyers.com" && gem.citedSources.includes("redfin.com") && gem.sourceCounts["maplehomebuyers.com"] === 3 && gem.competitorsCited.includes("webuyhouses.com") && gem.ourDomainCited === false && gem.method === "browser-capture", JSON.stringify(gem));
+  check("AI part: saved replies alone read ok", sumA?.parts.ai.status === "ok" && aiA?.status === "ok" && aiA.rows.length === 3 && ["chatgpt", "gemini", "perplexity"].every((e) => aiA.rows.some((r) => r.engine === e)) && aiA.rows.every((r) => r.method === "browser-capture"), JSON.stringify(aiA?.rows.map((r) => [r.engine, r.runs, r.method])));
   const chat = aiA?.rows.find((r) => r.engine === "chatgpt");
   check("ai: owner captures are grouped per question and engine, flagged as a low sample", chat && chat.runs === 2 && chat.lowSample === true && chat.citedShare.value === 0 && chat.method === "browser-capture", JSON.stringify(chat));
   check("authority: referring domains from the Common Crawl graph, labelled domain level", autA?.status === "ok" && autA.referringDomains.value === 12 && autA.level === "domain" && autA.release === "cc-r1" && autA.linkingDomains.length === 12 && autA.linkGap.some((g) => g.domain === "g1.com"), JSON.stringify(autA).slice(0, 300));
@@ -315,13 +312,13 @@ try {
   check("rules: every finding names its significance rule and carries sourced evidence", finA.findings.every((f) => f.significance && f.evidence && f.fix), "");
   const bl = (id) => finA.blocked.find((b) => b.rule === id);
   check("rules: MSR-009 (no analytics) and MSR-010 (no local run) are BLOCKED with an unblock step", bl("MSR-009")?.unblock && bl("MSR-010")?.unblock && !finA.findings.some((f) => f.rule === "MSR-009" || f.rule === "MSR-010"), JSON.stringify(finA.blocked));
-  const leak = allFiles(path.join(tmp, "site-checks")).filter((f) => /BINGKEY123|CRUXKEY456|GEMKEY789|REFRESHSECRET|tok-good/.test(fs.readFileSync(f, "utf8")));
+  const leak = allFiles(path.join(tmp, "site-checks")).filter((f) => /BINGKEY123|CRUXKEY456|REFRESHSECRET|tok-good/.test(fs.readFileSync(f, "utf8")));
   check("security: no API key or token is written under .pewp", leak.length === 0, leak.join(", "));
   check("run A had no earlier run: the diff says baseline", J(path.join(dA, "diff.json")).baseline === true, "");
   const repA = fs.readFileSync(path.join(dA, "report.md"), "utf8"), rjA = J(path.join(dA, "report.json"));
   check("report: one-line answer first, each term explained once, BLOCKED parts say how to fix them", /^# How mysite\.example is doing/.test(repA) && /^\*\*In the last 28 days Google sent/m.test(repA) && (repA.match(/click-through rate \(/g) || []).length === 1 && (repA.match(/an impression \(/g) || []).length === 1 && /Conversions\*\*: .*To fix: .*GA4/.test(repA), repA.slice(0, 900));
   check("report.json: every number is {value, source, fetchedAt, cacheFile}", rjA.numbers.length >= 3 && rjA.numbers.every((n) => "value" in n && n.source && n.fetchedAt && "cacheFile" in n), JSON.stringify(rjA.numbers));
-  const c0 = gscCalls; const g0 = Object.values(gemCount).reduce((a, c) => a + c, 0);
+  const c0 = gscCalls;
   await run(["--today", "2026-09-01"]);
   check("cache: a second run the same day makes no new Search Console call", gscCalls === c0, `${gscCalls} vs ${c0}`);
   // error statuses must not stay in the cache
@@ -458,9 +455,12 @@ try {
   check(GRID_CORRECTED, k1.status === 0 && k1p?.sponsoredRemoved === 0 && k1p.pack.some((p) => p.name === "Maple Home Buyers") && !kstands(k2) && k2p?.sponsoredRemoved === 1 && !k2p.pack.some((p) => p.name === "Maple Home Buyers") && kstands(k3) && fs.readFileSync(kout).equals(k2bytes) && kstands(k4) && !kstands(k5), [k2.stdout, k2.stderr, k3.stdout, k4.stdout, k5.stdout, JSON.stringify(k2p?.pack?.map((p) => p.name))].join(" | "));
 
   // ---------------- run B (a month later, things moved)
-  phase = "B"; gemCount = {};
+  phase = "B";
   cap("tracy-mobile.json", { query: q1, engine: "google", location: "Tracy, CA", locationShown: "Tracy, CA", device: "mobile", language: "en", capturedAt: "2026-09-27T18:00:00Z", capturedIn: "owner phone, signed out", organic: orgs(2) });
   cap("tracy-desktop.json", { query: q1, engine: "google", location: "Tracy, CA", locationShown: "Tracy, CA", device: "desktop", language: "en", capturedAt: "2026-09-27T18:05:00Z", capturedIn: "owner laptop, signed out", organic: orgs(5) });
+  aiCap("gemini-1", "gemini", "2026-09-27T19:20:00Z", ["mysite.example", "maplehomebuyers.com"]);
+  aiCap("gemini-2", "gemini", "2026-09-27T19:30:00Z", ["mysite.example", "maplehomebuyers.com"]);
+  aiCap("gemini-3", "gemini", "2026-09-27T19:40:00Z", ["maplehomebuyers.com"]);
   const cfgB = J(cfgFile); cfgB.authority.release = "cc-r2"; w(cfgFile, cfgB);
   const rbRun = await run(["--today", "2026-09-29", "--fresh", "--refresh-authority"]);
   const dB = path.join(pewp, "measure", "2026-09-29");
@@ -522,17 +522,24 @@ try {
   const lim = "https://limited.example/";
   const limPewp = (await imp("state.mjs")).locate(lim, { cwd: tmp }).pewp;
   w(path.join(limPewp, "targets.json"), J(path.join(pewp, "targets.json")));
-  gemMode = "429-after-2"; gemCount = {};
-  const rl = await M.runMeasure(lim, { cwd: tmp, today: "2026-09-01", log: () => {}, env: { GEMINI_API_KEY: "GEMKEY789" }, tokenFile: path.join(tmp, "none.json"), config: { endpoints, gsc: { site: "sc-domain:limited.example" }, ai: { gapMs: 0, geminiTermsAcknowledged: true } } });
-  gemMode = "normal";
+  const PQ = "who buys houses for cash in Limited, CA"; const pmId = (await imp("lib-prompt-map.mjs")).promptId(PQ);
+  w(path.join(limPewp, "research", "prompt-map.json"), { step: "prompt-map", generatedAt: "2026-08-01", market: { country: "US", language: "en" }, rows: [{ id: pmId, prompt: PQ, scenario: "a seller in a hurry", comparison: "a cash offer against a listing", constraint: "a close within two weeks", location: "Limited, CA", sources: [{ kind: "forum", ref: "research/forums.json:1", seenAt: "2026-08-01", quote: "a regular asked who buys for cash" }], fix: { kind: "improve-page", target: "/sell/", note: "answer the speed question first" } }] });
+  const rl = await M.runMeasure(lim, { cwd: tmp, today: "2026-09-01", log: () => {}, env: {}, tokenFile: path.join(tmp, "none.json"), config: { endpoints, gsc: { site: "sc-domain:limited.example" }, ai: { gapMs: 0 } } });
   const aiL = J(path.join(rl.dir, "ai.json"));
-  check("ai: a 429 from the free tier stops the AI part with a partial result and the reason", aiL.status === "partial" && aiL.gemini.blocked.reason.includes("429") && aiL.rows.length === 1 && aiL.rows[0].runs === 2 && aiL.rows[0].incomplete === true, JSON.stringify(aiL.gemini));
+  const cmds = ["ai-oneshot.mjs <target> build", "ai-oneshot.mjs <target> lock", "ai-ask", "ai-oneshot.mjs <target> count", "import-ai.mjs <target>"];
+  const pos = cmds.map((c) => (aiL?.blocked?.unblock || "").indexOf(c));
+  check("AI part: no counted reply is waiting, its brief names the 5 commands in order", aiL?.status === "waiting" && pos.every((p, i) => p >= 0 && (i === 0 || p > pos[i - 1])), JSON.stringify(aiL?.blocked));
+  check("summary.parts keeps waiting, never BLOCKED", rl.summary?.parts?.ai?.status === "waiting" && !/Gemini/.test(rl.summary.parts.ai.reason || ""), JSON.stringify(rl.summary?.parts?.ai));
+  check("promptMap keeps waiting", rl.summary?.promptMap?.status === "waiting" || rl.summary?.parts?.promptMap?.status === "waiting", JSON.stringify([rl.summary?.promptMap, rl.summary?.parts?.promptMap]));
+  check("an old config with the retired Gemini terms flag reads without error", !!aiL && !rl.crashed, JSON.stringify(aiL?.status));
 
   // ---------------- nothing connected: everything BLOCKED with its unblock step, nothing invented
   const bare = "https://bare.example/";
   const bareR = await M.runMeasure(bare, { cwd: tmp, today: "2026-09-01", log: () => {}, env: {}, tokenFile: path.join(tmp, "none.json"), config: { endpoints, authority: { cache: path.join(tmp, "nocc") } } });
   const parts = bareR.summary.parts;
-  check("blocked: with no key, token, targets or captures every part is BLOCKED with an unblock step", Object.values(parts).every((p) => p.status === "BLOCKED" && p.unblock && p.reason), JSON.stringify(parts));
+  const bareAi = J(path.join(bareR.dir, "ai.json"));
+  const barePos = cmds.map((c) => (bareAi?.blocked?.unblock || "").indexOf(c));
+  check("blocked: with no key, token, targets or captures every part but ai is BLOCKED with an unblock step, and ai is waiting", Object.entries(parts).filter(([k]) => k !== "ai").every(([, p]) => p.status === "BLOCKED" && p.unblock && p.reason) && !!parts.ai && parts.ai.status === "waiting" && bareAi?.status === "waiting" && barePos.every((p, i) => p >= 0 && (i === 0 || p > barePos[i - 1])), JSON.stringify(parts));
   const bareFiles = ["gsc", "bing", "crux", "rankings", "ai", "index"].map((k) => J(path.join(bareR.dir, k + ".json")));
   const bareReport = J(path.join(bareR.dir, "report.json")); const bareMd = fs.readFileSync(path.join(bareR.dir, "report.md"), "utf8");
   check("blocked: no data file holds invented rows, the report says NOT MEASURED, report.json has no numbers", bareFiles.every((f) => !(f.rows?.length) && !(f.results?.length) && !f.tables) && bareReport.numbers.length === 0 && /NOT MEASURED/.test(bareMd) && /not connected/.test(bareReport.headline), bareMd.slice(0, 500));

@@ -20,7 +20,7 @@ import { ENGINES, observationsFrom, fillEngines, isIsoDate } from "./lib-prompt-
 import { loadPromptMap, PromptMapError } from "./lib-prompt-plan.mjs";
 import {
   DEFAULT_ENDPOINTS, Budget, ALPHA3, fact, nfkc, words, containsWords, domainOf, isOurs, ymd, addDays, readJson, writeJson, blocked, normPath,
-  poissonInterval, clicksChanged, cwvStatus, gscQuery, gscInspect, bingCall, bingAggregate, cruxQuery, geminiAsk, loadCaptures,
+  poissonInterval, clicksChanged, cwvStatus, gscQuery, gscInspect, bingCall, bingAggregate, cruxQuery, loadCaptures,
   rankingRowsFromCaptures, aiRowsFromCaptures, loadAiCaptures, parseFreshMarkdown, validateRankingRow, rankKey, sha, isDay, stripBom,
 } from "./measure-sources.mjs";
 
@@ -32,7 +32,7 @@ export const DEFAULT_CONFIG = {
   gsc: { site: null, country: null /* gsc alpha-3 lower case, default from market */ },
   bing: { site: null },
   crux: { maxUrls: 8, formFactor: "PHONE" },
-  ai: { model: "gemini-3.8-flash", runs: 3, maxQuestions: 10, questionsPerCluster: 2, gapMs: 60000, geminiTermsAcknowledged: false, questions: null,
+  ai: { runs: 3, maxQuestions: 10, questionsPerCluster: 2, questions: null,
     prompts: null /* null = every row of the (approved) prompt map; a list of row ids = only those */, promptWindowDays: 31 /* an observation older than this is not this month's */ },
   captures: { rankings: "captures/serp" /* shared with research-serp-import.mjs */, ai: "captures/ai", conversions: "captures/conversions.json" },
   rankDevices: ["mobile"], // devices that get a (null) row when a target query has no Search Console data for them
@@ -48,7 +48,6 @@ export const DEFAULT_CTR_CURVE = { source: "built-in placeholder, UNVERIFIED ind
 const deviceName = (d) => ({ MOBILE: "mobile", DESKTOP: "desktop", TABLET: "tablet" }[String(d).toUpperCase()] || String(d).toLowerCase());
 const fmtPct = (x) => `${(x * 100).toFixed(1)}%`;
 const merge = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) o[k] = v && typeof v === "object" && !Array.isArray(v) && a?.[k] && typeof a[k] === "object" && !Array.isArray(a[k]) ? merge(a[k], v) : v; return o; };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- config ----------
 export function configPath(loc) { return path.join(loc.pewp, "measure", "config.json"); }
@@ -87,7 +86,7 @@ export function targetsInfo(loc) {
 
 // ---------- the prompt map, monthly (DECISIONS 35, slice 5d) ----------
 // ai.prompts comes from the approved prompt map (research/prompt-map.json when nothing is approved): every row, or the rows whose ids config.json lists.
-// A month's engines block is built from what was OBSERVED inside the window (research/ai-citations.json, owner captures, this run's Gemini answers); the engines
+// A month's engines block is built from what was OBSERVED inside the window (research/ai-citations.json, owner captures, saved replies only); the engines
 // the map itself carries are never copied, so an old observation cannot pass for this month's. null stays null: not checked is not "no".
 export const PROMPT_FILE = "prompt-map.json";
 export function promptMapInfo(loc, cfg, today) {
@@ -102,19 +101,14 @@ export function promptMapInfo(loc, cfg, today) {
   const have = new Set(pm.rows.map((r) => r.id));
   return { present: true, ok: true, rel: pm.rel, approved: pm.approved, sha: pm.sha, total: pm.rows.length, rows: want ? pm.rows.filter((r) => want.includes(r.id)) : pm.rows, unknownIds: want ? want.filter((x) => !have.has(x)) : [] };
 }
-// the Gemini questions a map adds to the AI part: the buyer's whole sentence, alone, like every other question
+// the questions a map adds to the plan: the buyer's whole sentence, alone, like every other question
 export const promptQuestions = (rows) => rows.map((r) => ({ question: r.prompt, clusterId: null, promptId: r.id }));
 
-// every observation of an AI engine about a prompt: research/ai-citations.json, owner captures (captures/ai/*.json), this run's Gemini answers
+// every observation of an AI engine about a prompt: research/ai-citations.json, owner captures (captures/ai/*.json), saved replies only
 export function promptObservations({ pewp, capDir, name, domain, aiRows = [], runSource }) {
   const captures = loadCaptures(capDir).map(({ _file, ...doc }) => ({ file: path.basename(_file), doc }));
   const ai = readJson(path.join(pewp, "research", "ai-citations.json"));
   const obs = observationsFrom({ aiRows: ai?.status === "ok" ? ai.rows || [] : [], captures, domain, name });
-  for (const r of aiRows) {
-    if (r.method !== "api" || !r.promptId) continue;
-    const at = (r.dates || []).map((x) => String(x).slice(0, 10)).filter(isIsoDate).sort().at(-1);
-    if (at) obs.push({ engine: "gemini", promptId: r.promptId, keys: [r.prompt], named: null /* the API answer text is never kept, so a name is not tested */, cited: r.ourDomainCited, pageCited: null, at, source: runSource, capture: false });
-  }
   return obs;
 }
 // One month of the map: the rows with the engines block of the observations inside (date - windowDays, date].
@@ -210,11 +204,10 @@ export function buildPlan(cfg, tInfo, loc, opts = {}) {
     `  windows: current ${w.current.start}..${w.current.end}, previous ${w.previous.start}..${w.previous.end}`,
     `  Search Console: 12 queries (6 tables x 2 windows, paged) for ${cfg.gsc.site || "(no property set)"}; URL Inspection up to ${Math.min(cfg.budgets.inspect, tInfo.pages.length)} pages`,
     `  Bing Webmaster: 2 calls (${env.BING_WEBMASTER_KEY ? "key set" : "no key: BLOCKED"}); CrUX: ${1 + Math.min(cfg.crux.maxUrls, tInfo.pages.length)} calls (${env.CRUX_API_KEY ? "key set" : "no key: BLOCKED"})`,
-    `  AI citations: ${qs.length} questions${pq.length ? ` (${pq.length} of them prompts from the prompt map)` : ""} x ${cfg.ai.runs} runs = ${aiAnswers} Gemini answers (cap ${cfg.budgets.ai}), ${Math.round(Math.max(0, aiAnswers - 1) * cfg.ai.gapMs / 60000)} min at ${cfg.ai.gapMs / 1000}s apart (${env.GEMINI_API_KEY ? "key set" : "no key"}; terms acknowledged: ${cfg.ai.geminiTermsAcknowledged})`,
+    `  AI answers: read from the saved replies in captures/ai (nothing is asked, no key, no wait; ${qs.length} questions in the plan)`,
     `  Total API calls capped at ${cfg.budgets.api}; no paid source is used.`,
   ];
   const over = [];
-  if (aiAnswers > cfg.budgets.ai) over.push(`AI answers ${aiAnswers} > cap ${cfg.budgets.ai}`);
   if (12 > cfg.budgets.api) over.push("API cap below the 12 Search Console queries");
   return { lines, over, windows: w, aiAnswers, questions: qs };
 }
@@ -328,45 +321,15 @@ async function collectRankings(cfg, loc, tInfo, gsc, capDir) {
   return { status: gsc.status === "ok" ? "ok" : "partial", rows, rejected, notes, fetchedAt: new Date().toISOString() };
 }
 
+// the five commands, in order, that make a counted reply (the two-prompt method)
+const AI_WAIT_BRIEF = "1) node scripts/ai-oneshot.mjs <target> build; 2) node scripts/ai-oneshot.mjs <target> lock --by NAME; 3) the ai-ask step (or clip, box and save the reply by hand); 4) node scripts/ai-oneshot.mjs <target> count; 5) node scripts/import-ai.mjs <target>";
 async function collectAi(ctx, cfg, tInfo, capDir, competitors, plan) {
   const out = { status: "ok", rows: [], notes: [], rejected: [], competitors };
   const { caps, skippedMd } = await loadAiCaptures(capDir);
   const ar = aiRowsFromCaptures(caps, { domain: cfg.domain, aliases: cfg.aliases, competitors }); out.rows.push(...ar.rows); out.rejected.push(...ar.rejected, ...skippedMd);
-  const qs = plan.questions; // cluster questions, then the prompt map's rows (buildPlan)
-  const env = ctx.env || process.env;
-  let gemBlock = null;
-  if (!cfg.ai.geminiTermsAcknowledged) gemBlock = { source: "gemini", reason: "Gemini terms not acknowledged. The Gemini API terms forbid storing or monitoring grounded results (project research, TRACKER-PROPOSAL T1b, 2026-10-18); the owner decision of 2026-10-22 says to use the free tier. Only cited domains and an answer hash are kept, never the answer text.", unblock: "The owner confirms in writing, then set ai.geminiTermsAcknowledged=true in measure/config.json." };
-  else if (!env.GEMINI_API_KEY) gemBlock = { source: "gemini", reason: "no GEMINI_API_KEY", unblock: "aistudio.google.com: create a free API key, set GEMINI_API_KEY." };
-  else if (!qs.length) gemBlock = { source: "targets.json", reason: "no questions: targets.json has no cluster questions", unblock: "Run research (clusters carry questions[]), or set ai.questions in config." };
-  else if (plan.over.length) gemBlock = { source: "gemini", reason: "over the cost stop: " + plan.over.join("; "), unblock: "Raise measure.budgets.ai or ask fewer questions / runs." };
-  if (gemBlock) { out.gemini = { status: "blocked", blocked: gemBlock }; }
-  else {
-    const rows = []; let first = true; let stopped = null;
-    outer: for (const q of qs) {
-      const runs = [];
-      for (let i = 0; i < cfg.ai.runs; i++) {
-        if (!first && cfg.ai.gapMs) await sleep(cfg.ai.gapMs); first = false;
-        const r = await geminiAsk(ctx, { question: q.question, model: cfg.ai.model });
-        if (!r.ok) { stopped = r.blocked; if (runs.length) rows.push(aiRowFromRuns(q, runs, cfg, competitors, true)); break outer; }
-        runs.push(r);
-      }
-      rows.push(aiRowFromRuns(q, runs, cfg, competitors, false));
-    }
-    out.rows.push(...rows);
-    out.gemini = stopped ? { status: rows.length ? "partial" : "blocked", blocked: stopped } : { status: "ok", answers: rows.reduce((n, r) => n + r.runs, 0) };
-  }
-  if (out.gemini.status === "blocked" && !out.rows.length) return { status: "blocked", blocked: out.gemini.blocked, rows: [], gemini: out.gemini, rejected: out.rejected, notes: ["no owner AI captures in " + capDir] };
-  out.status = out.gemini.status === "ok" ? "ok" : "partial";
-  if (out.gemini.blocked) out.blocked = out.gemini.blocked;
+  // the saved replies are the only source (owner 2026-12-06): no reply counted yet = waiting for a person, never blocked
+  if (!out.rows.length) return { status: "waiting", blocked: { source: "ai-replies", reason: "no counted AI reply is saved in captures/ai yet", unblock: AI_WAIT_BRIEF }, rows: [], rejected: out.rejected, notes: ["no saved AI replies in " + capDir] };
   return out;
-}
-function aiRowFromRuns(q, runs, cfg, competitors, cut) {
-  const ours = runs.filter((r) => r.citedDomains.some((d) => isOurs(d, cfg.domain, cfg.aliases))).length;
-  const counts = {}; for (const r of runs) for (const d of r.citedDomains) counts[d] = (counts[d] || 0) + 1;
-  return { question: q.question, clusterId: q.clusterId || null, ...(q.promptId ? { promptId: q.promptId } : {}), engine: "gemini", model: runs[0].model, prompt: q.question, runs: runs.length, location: "not settable in the API (provider default)", method: "api", incomplete: cut,
-    citedShare: fact(ours / runs.length, `Gemini API (${runs[0].model}) with Google Search grounding, ${runs.length} answer(s)`, runs.at(-1).fetchedAt, null, { estimate: runs.length < 3 }), citedCount: ours,
-    citedSources: Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([d]) => d), sourceCounts: counts, ourDomainCited: ours > 0,
-    competitorsCited: competitors.filter((c) => counts[domainOf(c)]).map(domainOf), answerHashes: runs.map((r) => r.answerHash), dates: runs.map((r) => r.fetchedAt) };
 }
 
 async function collectAuthority(cfg, loc, opts, now, extraCompetitors = []) {
@@ -681,7 +644,9 @@ export function writeReport(dir, ctx) {
   if (rules.findings.length > 40) L.push(`- ... and ${rules.findings.length - 40} more in findings.json`);
   L.push("", "## AI answers", "");
   if (cur.ai.rows?.length) for (const r of cur.ai.rows.slice(0, 15)) L.push(`- "${r.question}" on ${r.engine}: cited in ${r.citedCount} of ${r.runs} answers${r.lowSample ? " (too few answers to trust)" : ""}${r.competitorsCited.length ? `; cited instead: ${r.competitorsCited.join(", ")}` : ""}.`);
+  else if (cur.ai.status === "waiting") L.push(`Waiting for the person's turn. ${cur.ai.blocked?.reason || "no answers"}. The commands in order: ${cur.ai.blocked?.unblock || ""}`);
   else L.push(`NOT MEASURED. ${cur.ai.blocked?.reason || "no answers"}. To fix: ${cur.ai.blocked?.unblock || ""}`);
+  if (cur.ai.status === "ok") L.push("", "AI answers: read from saved replies; nothing was blocked");
   L.push("", "## Prompts (what each AI engine says to a buyer's whole question)", "");
   if (!prompts?.info?.present) L.push("No prompt map yet (the research stage writes research/prompt-map.json): nothing to re-run this month.");
   else if (!prompts.info.ok) L.push(`NOT MEASURED. ${prompts.info.reason}. To fix: run research-prompts.mjs --check, fix the rows it names, then approve the map again.`);
@@ -699,6 +664,8 @@ export function writeReport(dir, ctx) {
   L.push("", "## Not measured yet (BLOCKED)", "");
   if (!blockedAll.length && !rules.blocked.length) L.push("Nothing is blocked.");
   for (const [n, s] of blockedAll) L.push(`- **${n}**: ${s.blocked.reason}. To fix: ${s.blocked.unblock}`);
+  const waitingAll = [["AI answers", cur.ai], ...(prompts?.part ? [["Prompt map", prompts.part]] : [])].filter(([, s]) => s.status === "waiting");
+  if (waitingAll.length) { L.push("", "## Waiting for the person's turn", ""); for (const [n, s] of waitingAll) L.push(`- **${n}**: ${s.blocked.reason}. The commands in order: ${s.blocked.unblock}`); }
   for (const [n, s] of [["Search Console", cur.gsc], ["Bing", cur.bing], ["Field speed", cur.crux], ["Rankings", cur.rankings], ["AI answers", cur.ai], ["URL Inspection", cur.index], ...(prompts?.part ? [["Prompt map", prompts.part]] : [])].filter(([, s]) => s.status === "partial" && s.blocked)) L.push(`- **${n}** (only partly measured): ${s.blocked.reason}. To fix: ${s.blocked.unblock}`);
   L.push("", `Cost of this run: ${plan.lines.slice(2, 5).map((x) => x.trim()).join(" | ")}. Re-run: \`node ${path.join(cfg.cwd || ".", "site-checks", cfg.domain || "", ".pewp", "measure", "run.mjs")}\` (no model needed).`);
   fs.writeFileSync(path.join(dir, "report.md"), L.join("\n") + "\n");
@@ -777,12 +744,12 @@ export async function runMeasure(target, opts = {}) {
     prompts.part = { status: "blocked", blocked: { source: "prompt-map", reason: pinfo.reason, unblock: "Run research-prompts.mjs <target> --check, fix the rows it names, and approve the map again (approve.mjs <target> prompt-map --by NAME)." } };
     writeJson(promptFile, { step: "prompt-map", status: "blocked", date, blocked: prompts.part.blocked, rows: [] });
   } else {
-    const obs = promptObservations({ pewp: loc.pewp, capDir: path.join(loc.pewp, cfg.captures.ai), name: business.name, domain: cfg.domain, aiRows: cur.ai.rows || [], runSource: `measure/${date}/ai.json (Gemini API)` });
+    const obs = promptObservations({ pewp: loc.pewp, capDir: path.join(loc.pewp, cfg.captures.ai), name: business.name, domain: cfg.domain, aiRows: cur.ai.rows || [], runSource: `measure/${date}/ai.json` });
     const m = promptMonth(pinfo.rows, obs, date, cfg.ai.promptWindowDays);
     const seen = m.rows.filter(promptObserved).length;
-    const status = !m.rows.length ? "blocked" : seen === 0 ? "blocked" : seen < m.rows.length ? "partial" : "ok";
+    const status = !m.rows.length ? "blocked" : seen === 0 ? "waiting" : seen < m.rows.length ? "partial" : "ok";
     const why = !m.rows.length ? "the prompt map has no row to measure" : `${m.rows.length - seen} of ${m.rows.length} prompts have no observation from ${m.from} (not included) to ${m.to}`;
-    if (status !== "ok") prompts.part = { status, blocked: { source: "ai-captures", reason: why, unblock: "Owner captures of ChatGPT answers go in captures/ai/ (one file per answer, with prompt or promptId, engine, capturedAt and sources; an `answer` text tests the business name); Gemini needs ai.geminiTermsAcknowledged and GEMINI_API_KEY." } };
+    if (status !== "ok") prompts.part = { status, blocked: { source: "ai-captures", reason: why, unblock: "Owner captures of ChatGPT answers go in captures/ai/ (one file per answer, with prompt or promptId, engine, capturedAt and sources; an `answer` text tests the business name). The commands in order: " + AI_WAIT_BRIEF } };
     prompts.doc = { step: "prompt-map", status, date, generatedAt: new Date().toISOString(), map: { file: pinfo.rel, approved: pinfo.approved, sha256: pinfo.sha }, window: { from: m.from, to: m.to, days: cfg.ai.promptWindowDays }, observations: m.observations, observationsOutsideWindow: m.outsideWindow, observedRows: seen, filled: m.tally, unknownIds: pinfo.unknownIds, rows: m.rows };
     writeJson(promptFile, prompts.doc);
     const snap = aiAnswersSnapshot(prompts.doc, date);
@@ -801,9 +768,9 @@ export async function runMeasure(target, opts = {}) {
   const rules = evaluateRules(curLoaded, prev, diff, cfg, tInfo, loc, ctr);
   writeJson(path.join(dir, "findings.json"), rules);
   const summary = { date, target: cfg.target, domain: cfg.domain, windows: w, previousRun: prev?.date || null, ctrCurve: ctr.source,
-    parts: Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, { status: v.status === "ok" ? "ok" : v.status === "partial" ? "partial" : "BLOCKED", reason: v.blocked?.reason || null, unblock: v.blocked?.unblock || null }])),
+    parts: Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, { status: v.status === "ok" ? "ok" : v.status === "partial" ? "partial" : v.status === "waiting" ? "waiting" : "BLOCKED", reason: v.blocked?.reason || null, unblock: v.blocked?.unblock || null }])),
     findings: rules.findings.length, rulesBlocked: rules.blocked.map((b) => b.rule), apiCalls: ctx.budget.used };
-  if (pinfo.present) summary.parts.promptMap = { status: prompts.part ? (prompts.part.status === "partial" ? "partial" : "BLOCKED") : "ok", reason: prompts.part?.blocked.reason || null, unblock: prompts.part?.blocked.unblock || null };
+  if (pinfo.present) summary.parts.promptMap = { status: prompts.part ? (prompts.part.status === "partial" || prompts.part.status === "waiting" ? prompts.part.status : "BLOCKED") : "ok", reason: prompts.part?.blocked.reason || null, unblock: prompts.part?.blocked.unblock || null };
   else summary.promptMap = { status: "none", note: "no research/prompt-map.json or approved/prompt-map.json: no prompt is re-run" };
   writeJson(path.join(dir, "summary.json"), summary);
   writeReport(dir, { cfg, cur: curLoaded, diff, rules, plan, date, prompts });
