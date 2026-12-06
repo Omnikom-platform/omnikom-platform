@@ -42,6 +42,9 @@ const MUTANTS = [
   ['key list shows the whole hash', 'commands/key.mjs', 'left(k.key_hash, 12) as hash_prefix', 'k.key_hash as hash_prefix', 'db'],
   // ---- rule 2: production is read-only except apply --i-mean-production; identity, seed and verify are refused
   ['production allows seed too', 'lib/target.mjs', "new Set(['status', 'apply'])", "new Set(['status', 'apply', 'seed'])", 'unit'],
+  ['[heavy-remote] the exit is forced to 0', 'lib/heavy-remote.mjs', 'return { exit: r.status, stdout: r.stdout', 'return { exit: 0, stdout: r.stdout', 'unit'],
+  ['[heavy-remote] the words are cut after the first', 'lib/heavy-remote.mjs', '[script, ...words]', '[script, ...words.slice(0, 1)]', 'unit'],
+  ['[heavy-remote] the key name is changed', 'lib/heavy-remote.mjs', "machinePath('heavyRemoteScript'", "machinePath('heavyScript'", 'unit'],
   ['the production guard does nothing', 'lib/target.mjs', "  if (targetName !== 'production') return;", '  return;', 'unit'],
   ['production apply needs no --i-mean-production', 'lib/target.mjs', "if (command === 'apply' && !flags['i-mean-production']) throw new Blocked(", 'if (false) throw new Blocked(', 'unit'],
   ['the entry never calls the production guard', 'omnikom.mjs', '    guardProduction(flags.target, command, flags);\n', '', 'unit'],
