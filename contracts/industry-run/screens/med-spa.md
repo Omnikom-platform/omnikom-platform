@@ -151,7 +151,7 @@ Every content screen has the same publish bar: **Save draft** (a new version, th
 | phone | phone |  |
 | answers | field group (free answers) |  |
 | consentText | single line | required |
-| status | dropdown (new / contacted / qualified / closed / spam) | required |
+| status | single line | required |
 | owner | picker from team |  |
 | notes | repeatable rows: at, by, text |  |
 | pushes | repeatable rows: target, at, ok | not shown on the site |
