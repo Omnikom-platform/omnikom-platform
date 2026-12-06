@@ -71,21 +71,48 @@
     "id": "q3",
     "field": "kind",
     "header": "Business type",
-    "question": "What kind of business is it?",
-    "options": [
-     {
-      "label": "real-estate-agent",
-      "description": "licensed agent or brokerage",
-      "value": "real-estate-agent"
-     },
+    "question": "What kind of business is it? (our packs: cash-home-buyer, editorial-media, insurance-agency, real-estate-agent; or local-service; pick Other to type a pack name, or your own words for general rules)",
+    "allOptions": [
      {
       "label": "cash-home-buyer",
-      "description": "buys houses directly for cash",
+      "description": "Cash home buyer buying as a principal (not an agent or broker)",
       "value": "cash-home-buyer"
      },
      {
       "label": "editorial-media",
-      "description": "publisher or media platform with paid features",
+      "description": "Editorial real-estate media platform with paid features: a publisher that selects and presents properties, not a brokerage (stories, roundups, newsletters, sponsored listings)",
+      "value": "editorial-media"
+     },
+     {
+      "label": "insurance-agency",
+      "description": "Independent insurance agency or marketing organization: mortgage protection, life insurance, annuities, agent recruiting (YMYL, regulated advertising)",
+      "value": "insurance-agency"
+     },
+     {
+      "label": "real-estate-agent",
+      "description": "Real estate agent or brokerage (YMYL, regulated advertising)",
+      "value": "real-estate-agent"
+     },
+     {
+      "label": "local-service",
+      "description": "plumber, dentist, lawyer, contractor ...",
+      "value": "local-service"
+     }
+    ],
+    "options": [
+     {
+      "label": "real-estate-agent",
+      "description": "Real estate agent or brokerage (YMYL, regulated advertising)",
+      "value": "real-estate-agent"
+     },
+     {
+      "label": "cash-home-buyer",
+      "description": "Cash home buyer buying as a principal (not an agent or broker)",
+      "value": "cash-home-buyer"
+     },
+     {
+      "label": "editorial-media",
+      "description": "Editorial real-estate media platform with paid features: a publisher that selects and presents properties, not a brokerage (stories, roundups, newsletters, sponsored listings)",
       "value": "editorial-media"
      },
      {
@@ -462,7 +489,34 @@
     "id": "q3",
     "field": "kind",
     "header": "Business type",
-    "question": "What kind of business is it?",
+    "question": "What kind of business is it? (our packs: cash-home-buyer, editorial-media, insurance-agency, real-estate-agent; or local-service; pick Other to type a pack name, or your own words for general rules)",
+    "allOptions": [
+     {
+      "label": "cash-home-buyer",
+      "description": "Cash home buyer buying as a principal (not an agent or broker)",
+      "value": "cash-home-buyer"
+     },
+     {
+      "label": "editorial-media",
+      "description": "Editorial real-estate media platform with paid features: a publisher that selects and presents properties, not a brokerage (stories, roundups, newsletters, sponsored listings)",
+      "value": "editorial-media"
+     },
+     {
+      "label": "insurance-agency",
+      "description": "Independent insurance agency or marketing organization: mortgage protection, life insurance, annuities, agent recruiting (YMYL, regulated advertising)",
+      "value": "insurance-agency"
+     },
+     {
+      "label": "real-estate-agent",
+      "description": "Real estate agent or brokerage (YMYL, regulated advertising)",
+      "value": "real-estate-agent"
+     },
+     {
+      "label": "local-service",
+      "description": "plumber, dentist, lawyer, contractor ...",
+      "value": "local-service"
+     }
+    ],
     "options": [
      {
       "label": "plumber",
@@ -471,18 +525,18 @@
      },
      {
       "label": "real-estate-agent",
-      "description": "licensed agent or brokerage",
+      "description": "Real estate agent or brokerage (YMYL, regulated advertising)",
       "value": "real-estate-agent"
      },
      {
       "label": "cash-home-buyer",
-      "description": "buys houses directly for cash",
+      "description": "Cash home buyer buying as a principal (not an agent or broker)",
       "value": "cash-home-buyer"
      },
      {
-      "label": "editorial-media",
-      "description": "publisher or media platform with paid features",
-      "value": "editorial-media"
+      "label": "local-service",
+      "description": "plumber, dentist, lawyer, contractor ...",
+      "value": "local-service"
      }
     ],
     "recommended": 0,
@@ -837,7 +891,34 @@
     "id": "q1",
     "field": "kind",
     "header": "Business type",
-    "question": "What kind of business is it?",
+    "question": "What kind of business is it? (our packs: cash-home-buyer, editorial-media, insurance-agency, real-estate-agent; or local-service; pick Other to type a pack name, or your own words for general rules)",
+    "allOptions": [
+     {
+      "label": "cash-home-buyer",
+      "description": "Cash home buyer buying as a principal (not an agent or broker)",
+      "value": "cash-home-buyer"
+     },
+     {
+      "label": "editorial-media",
+      "description": "Editorial real-estate media platform with paid features: a publisher that selects and presents properties, not a brokerage (stories, roundups, newsletters, sponsored listings)",
+      "value": "editorial-media"
+     },
+     {
+      "label": "insurance-agency",
+      "description": "Independent insurance agency or marketing organization: mortgage protection, life insurance, annuities, agent recruiting (YMYL, regulated advertising)",
+      "value": "insurance-agency"
+     },
+     {
+      "label": "real-estate-agent",
+      "description": "Real estate agent or brokerage (YMYL, regulated advertising)",
+      "value": "real-estate-agent"
+     },
+     {
+      "label": "local-service",
+      "description": "plumber, dentist, lawyer, contractor ...",
+      "value": "local-service"
+     }
+    ],
     "options": [
      {
       "label": "local-service",
@@ -846,18 +927,13 @@
      },
      {
       "label": "real-estate-agent",
-      "description": "licensed agent or brokerage",
+      "description": "Real estate agent or brokerage (YMYL, regulated advertising)",
       "value": "real-estate-agent"
      },
      {
       "label": "cash-home-buyer",
-      "description": "buys houses directly for cash",
+      "description": "Cash home buyer buying as a principal (not an agent or broker)",
       "value": "cash-home-buyer"
-     },
-     {
-      "label": "editorial-media",
-      "description": "publisher or media platform with paid features",
-      "value": "editorial-media"
      }
     ],
     "recommended": 0,

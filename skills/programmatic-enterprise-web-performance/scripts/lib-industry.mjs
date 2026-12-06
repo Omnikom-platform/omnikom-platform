@@ -20,7 +20,7 @@ export const LICENCE_DEFAULT = [
   { id: "DFPI", label: "DFPI (California Department of Financial Protection and Innovation)", pattern: "\\b(?:DFPI|Department of Financial Protection (?:and|&) Innovation)\\b(?:\\s*(?:License|Licence|Lic\\.?))?(?:\\s*(?:#|No\\.?|Number))?\\s*:?\\s*(?:\\d{5,8}\\b)?", flags: "gi" },
 ];
 
-const readPacks = (dir) => {
+export const readPacks = (dir) => {
   let names = []; try { names = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort(); } catch { return []; }
   const out = [];
   for (const f of names) { try { out.push(JSON.parse(fs.readFileSync(path.join(dir, f), "utf8").replace(/^﻿/, ""))); } catch { /* an unreadable pack is not a pack */ } }
