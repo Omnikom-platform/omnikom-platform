@@ -4,8 +4,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { ItemView, PhaseView, TrackerView } from '../types'
 
 // The ELEV8 audit tracker: every phase and every file that must be on disk when the audit is done, top to bottom.
-// The list is icm/TRACKER.json in the project; each path is checked on disk here, nothing is ticked by hand.
-const TRACKER = 'E:/Alder Quill/icm/TRACKER.json'
+// The list is <session cwd>/icm/TRACKER.json: the folder the session opened in; each path is checked on disk here, nothing is ticked by hand.
+let trackerPath = 'icm/TRACKER.json'
 const PANE = 'elev8-tracker'
 const TITLE = 'ELEV8 audit'
 const REFRESH_MS = 20000
@@ -74,7 +74,7 @@ async function refresh($: EngineInterface) {
   const checkedAt = await $.clock.now()
   let next: TrackerView
   try {
-    const raw = await $.fs.read(TRACKER)
+    const raw = await $.fs.read(trackerPath)
     const tracker = JSON.parse(typeof raw === 'string' ? raw : '{}') as Tracker
     const statusText = await $.fs.read(join(tracker.root, tracker.statusFile)).catch(() => '')
     const statuses = statusById(typeof statusText === 'string' ? statusText : '')
@@ -94,7 +94,7 @@ async function refresh($: EngineInterface) {
     }
     next = { checkedAt, phases }
   } catch (err) {
-    next = { checkedAt, error: `Cannot read ${TRACKER}: ${String(err)}`, phases: [] }
+    next = { checkedAt, error: `Cannot read ${trackerPath}: ${String(err)}`, phases: [] }
   }
   await update($, view, () => next)
 }
@@ -107,6 +107,7 @@ const time = (ms: number) => {
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
+    trackerPath = `${join(e.cwd, 'icm')}/TRACKER.json`
     await $.command.register({ name: 'elev8', description: 'Show the ELEV8 audit tracker (phases and files on disk)' })
     void $.ui.open({ id: PANE, title: TITLE })
     await refresh($)
