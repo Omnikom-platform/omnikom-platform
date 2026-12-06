@@ -1,4 +1,4 @@
-// Usage: node test-research.mjs [--scripts <dir>] [--json]
+// Usage: node test-research.mjs [--scripts <dir>] [--json] | --mutants-part i/n (runs mutants-research.mjs --part i/n and exits with its code)
 // Stage S1 (intake) and S2 (research) self-test on FIXTURES ONLY: a temp folder, local http servers standing in for every API and
 // for competitor sites, saved SERP captures, a sample Keyword Planner CSV, a fake snapshot. No live site, no Google, no paid API.
 // Every check has a stable name; mutants-research.mjs breaks one thing per check and requires that check (and only it) to go red.
@@ -9,11 +9,15 @@ import path from "node:path";
 import http from "node:http";
 import zlib from "node:zlib";
 import crypto from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
 const dir = path.resolve(args.includes("--scripts") ? args[args.indexOf("--scripts") + 1] : path.dirname(fileURLToPath(import.meta.url)));
+if (args.includes("--mutants-part")) { // CI: the research mutant rows in parts, one test-server run each
+  const mr = spawnSync(process.execPath, [path.join(dir, "mutants-research.mjs"), "--part", args[args.indexOf("--mutants-part") + 1] || ""], { stdio: "inherit", timeout: 3300000 });
+  process.exit(mr.status === null ? 1 : mr.status);
+}
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-s12-"));
 const results = [];
 // NETWORK GUARD: every child process (and this one) refuses any request that is not to 127.0.0.1/localhost and logs the attempt, so a
@@ -353,7 +357,7 @@ try {
   const serpLib = await imp("research-serp-import.mjs"), libm = await imp("research-lib.mjs");
   const ctxO = libm.context("https://other.test/", { cwd: tmp });
   const lg = await serpLib.run(ctxO, { dirs: [fresh2, copy2] });
-  check("serp: legacy text captures need no --device: desktop is ASSUMED and labelled, the location stays NOT LOCALIZED, the query comes from captures/<ID>.md", (lg.captures.length + lg.setAsideNotLocalized.length) === 2 && lg.rejected.length === 0 && [...lg.captures, ...lg.setAsideNotLocalized].every((c) => c.device === "desktop" && /^assumed desktop/.test(c.deviceSource) && /^NOT LOCALIZED/.test(c.locationLabel) && c.query === "realtor in Elk Grove CA") && ![...lg.captures, ...lg.setAsideNotLocalized].some((c) => /pilot/.test(c.file)), JSON.stringify(lg.captures.map((c) => [c.engine, c.device, c.deviceSource, c.locationLabel, c.query])));
+  check("serp: legacy text captures need no --device: desktop is ASSUMED and labelled, the location stays NOT LOCALIZED, the query comes from captures/<ID>.md", (lg.captures.length + (lg.setAsideNotLocalized || []).length) === 2 && lg.rejected.length === 0 && [...lg.captures, ...(lg.setAsideNotLocalized || [])].every((c) => c.device === "desktop" && /^assumed desktop/.test(c.deviceSource) && /^NOT LOCALIZED/.test(c.locationLabel) && c.query === "realtor in Elk Grove CA") && ![...lg.captures, ...(lg.setAsideNotLocalized || [])].some((c) => /pilot/.test(c.file)), JSON.stringify(lg.captures.map((c) => [c.engine, c.device, c.deviceSource, c.locationLabel, c.query])));
   check("serp: the same capture saved in two folders counts once", lg.counts.files === 4 && lg.counts.captures === 2 && lg.counts.duplicates === 2, JSON.stringify(lg.counts));
 
   // ============================ clustering ============================
@@ -686,7 +690,7 @@ try {
   const braced = JSON.parse(JSON.stringify(tg)); braced.clusters[0].queries.push("home value {city} ca"); braced.clusters[1].questions = ["What is the price in {city}?"];
   check("gate: an unfilled {placeholder} in a query, question or location is an error", rsm.checkTargets(braced).filter((e) => /unfilled placeholder/.test(e)).length === 2 && rsm.checkTargets(good).length === 0, JSON.stringify(rsm.checkTargets(braced)));
   const mkCl = (id, q, locn) => ({ ...JSON.parse(JSON.stringify(tg.clusters[0])), id, primaryQuery: q, queries: [q], location: locn, targetPage: "new" });
-  const twoCities = { ...tg, clusters: [mkCl("c-a", "we buy houses tracy ca", "Tracy, CA"), mkCl("c-b", "we buy houses oakland ca", "Oakland, CA")] };
+  const twoCities = { ...tg, clusters: [mkCl("c-a", "we buy houses fast cash tracy ca", "Tracy, CA"), mkCl("c-b", "we buy houses fast cash oakland ca", "Oakland, CA")] };
   const oneCity = { ...tg, clusters: [mkCl("c-a", "we buy houses tracy ca", "Tracy, CA"), mkCl("c-b", "we buy houses tracy california", "Tracy, CA")] };
   check("gate: the same words for two different cities are two searches, not cannibalisation (a page per city)", rsm.checkTargets(twoCities).length === 0 && rsm.checkTargets(oneCity).some((e) => /cannibalisation/.test(e)), JSON.stringify(rsm.checkTargets(twoCities)));
   const plc = [{ city: "Tracy", state: "CA", label: "Tracy, CA" }, { city: "Livermore", state: "CA", label: "Livermore, CA" }];
