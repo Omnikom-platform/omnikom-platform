@@ -93,7 +93,7 @@ const liveFiles = pattern => globPaths(pattern).flatMap(p => filesUnder(p));
 function prepare(manifest, vars, named = []) {
   return runOrder(manifest).steps.filter(s => !s.onDemand || named.includes(s.id)).map(s => ({   // an onDemand step is part of a run only when --only or --from names it
     id: s.id, module: s.module, what: s.what, script: s.script, waiting: isWaiting(s), heavy: s.heavy, hits: s.hits,
-    needsKeys: s.needsKeys, dependsOn: s.dependsOn, timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true,
+    needsKeys: s.needsKeys, optionalKeys: s.optionalKeys ?? [], dependsOn: s.dependsOn, timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true,
     work: s.needsBrowser === 'work', needsBrowser: s.needsBrowser, needsAi: s.needsAi, needsPerson: s.needsPerson, engines: Array.isArray(s.engines) ? s.engines : [], skipWhen: s.skipWhen ?? null, unlessSkipped: s.unlessSkipped ?? {},
     args: substitute(s.args, vars),
     inputs: substitute(s.inputs, vars), outputs: substitute(s.outputs, vars),
@@ -449,7 +449,7 @@ export async function runSeo(o) {
     const script = resolveScript(step.script, { skillDir, repoRoot: o.repoRoot });
     let argv = [process.execPath, script, ...step.args];
     const childEnv = { ...env };
-    if (o.envFile && step.needsKeys.length) { argv = [process.execPath, withEnv, o.envFile, '--', ...argv]; childEnv.WITH_ENV_TIMEOUT_MIN = '0'; }   // keys reach only the steps that name them; the limit is ours
+    if (o.envFile && (step.needsKeys.length || step.optionalKeys.length)) { argv = [process.execPath, withEnv, o.envFile, '--', ...argv]; childEnv.WITH_ENV_TIMEOUT_MIN = '0'; }   // the env file reaches only the steps that name a key; with-env loads the whole file into those (the per-key filter is the follow-up job); the limit is ours
     if (step.heavy) argv = [process.execPath, o.heavyScript, '--wait-min', String(lockWaitMin), '--label', `SEO run ${client}: ${step.id}`, '--', ...argv];
     const lock = step.heavy ? { heldPattern: /^heavy: running /m, maxWaitMs: Math.round(lockWaitMin * 60000) + lockSlackMs } : undefined;   // VE-2: a heavy step's clock starts when heavy.mjs holds the lock
     const startMs = Date.now();

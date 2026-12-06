@@ -535,6 +535,15 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     const seen = id => JSON.parse(readFileSync(join(s.pewp, `${id}.json`), 'utf8'));
     check('seo run --env-file: a step that names a key gets the file\'s variables (through with-env), the key check passes', row(r, 'with-key').state === 'RUN' && seen('with-key').FIXTURE_KEY === true && seen('with-key').OMNIKOM_ENV_FILE === true, JSON.stringify(row(r, 'with-key')));
     check('seo run --env-file: a step that names no key does not get them', row(r, 'no-key').state === 'RUN' && seen('no-key').FIXTURE_KEY === false && seen('no-key').OMNIKOM_ENV_FILE === false, JSON.stringify(seen('no-key')));
+    const seenSafe = id => { try { return seen(id); } catch { return {}; } };
+    s = site(M(S('opt-key', { script: 'scripts/keys.mjs', optionalKeys: ['FIXTURE_KEY'] }), S('opt-none', { script: 'scripts/keys.mjs' })));
+    r = await run(s, ['--env-file', envFile]);
+    check('seo run --env-file: a step that names the key in optionalKeys gets it (through with-env); the same step without optionalKeys does not', seenSafe('opt-key').FIXTURE_KEY === true && seenSafe('opt-key').OMNIKOM_ENV_FILE === true && seenSafe('opt-none').FIXTURE_KEY === false && seenSafe('opt-none').OMNIKOM_ENV_FILE === false, JSON.stringify([seenSafe('opt-key'), seenSafe('opt-none')]));
+    s = site(M(S('opt-absent', { script: 'scripts/keys.mjs', optionalKeys: ['FIXTURE_ABSENT_KEY'] })));
+    r = await run(s, ['--env-file', envFile]);
+    check('seo run --env-file: a step whose optional keys are all absent is not BLOCKED, it runs and its row is its script\'s own state', row(r, 'opt-absent')?.state === 'RUN' && seenSafe('opt-absent').FIXTURE_KEY === true, JSON.stringify(row(r, 'opt-absent')));
+    s = site(M(S('with-key', { script: 'scripts/keys.mjs', needsKeys: ['FIXTURE_KEY'] }), S('no-key', { script: 'scripts/keys.mjs' }), S('leaky', { script: 'scripts/leak.mjs', needsKeys: ['FIXTURE_KEY'] })));
+    r = await run(s, ['--env-file', envFile]);
     const everything = r.all + readFileSync(join(s.pewp, 'seo-run.json'), 'utf8') + readFileSync(join(s.pewp, 'seo-run', 'leaky.log'), 'utf8');
     check('seo run: a key a script prints is masked in the quoted line, the log and the step log', row(r, 'leaky').state === 'BLOCKED' && row(r, 'leaky').line.includes('<redacted:FIXTURE_KEY>') && !everything.includes(KEY), row(r, 'leaky').line);
     r = await go(s, ['status', URL_]);

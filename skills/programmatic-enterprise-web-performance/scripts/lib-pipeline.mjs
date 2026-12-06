@@ -64,7 +64,7 @@ import { RULE_IDS, RULE_TEXT, rulesOf } from "./lib-position.mjs";
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
 export const REQUIRED = ["id", "module", "what", "script", "args", "inputs", "outputs", "dependsOn", "needsBrowser", "needsAi", "needsPerson", "needsKeys", "heavy", "hits", "pace", "timeoutMinutes", "evidence", "kind", "maxAgeDays"];
-export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude"];
+export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys"];
 export const STEP_KEYS = [...REQUIRED, ...OPTIONAL];
 export const BROWSER = ["none", "headless", "owner", "work"];
 export const KINDS = ["stable", "time-sensitive", "derived"];
@@ -270,7 +270,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
     if ("id" in s && !(typeof s.id === "string" && ID.test(s.id))) bad("id", at, "id must be lowercase words joined by hyphens");
     if ("module" in s && !(typeof s.module === "string" && ID.test(s.module))) bad("module", at, "module must be lowercase words joined by hyphens");
     if ("what" in s && !(typeof s.what === "string" && s.what.trim())) bad("type", at, "what must say, in words, what the step does");
-    for (const k of ["args", "inputs", "outputs", "dependsOn", "needsKeys", "evidence"]) if (k in s && !isStrings(s[k])) bad("type", at, `${k} must be a list of strings`);
+    for (const k of ["args", "inputs", "outputs", "dependsOn", "needsKeys", "optionalKeys", "evidence"]) if (k in s && !isStrings(s[k])) bad("type", at, `${k} must be a list of strings`);
     for (const k of ["needsAi", "needsPerson", "onDemand", "heavy", "partialSettles"]) if (k in s && typeof s[k] !== "boolean") bad("type", at, `${k} must be true or false`);
     if ("runsClaude" in s) {   // the runner starts Claude itself for this step: { playbook (a file of the skill), modelKey (a key of schemas/models.json) }; needsAi stays "an agent outside the runner"
       const rc = s.runsClaude;
@@ -319,6 +319,10 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
     if ("lane" in s && (!Array.isArray(s.lane) || !s.lane.length || s.lane.some((l) => !LANES.includes(l)))) bad("lane", at, `lane must be a list of ${LANES.join(", ")} (at least one)`);
     else if (isStr(s.id) && Object.hasOwn(CAPTURE_LANES, s.id) && JSON.stringify(s.lane) !== JSON.stringify(CAPTURE_LANES[s.id])) bad("lane", at, `the capture step ${s.id} must carry lane ${JSON.stringify(CAPTURE_LANES[s.id])}, it has ${JSON.stringify(s.lane ?? null)}`);
     if (Array.isArray(s.needsKeys)) for (const k of s.needsKeys) if (!KEY_NAME.test(k)) bad("type", at, `needsKeys holds '${k}', which is not a variable name`);
+    if (Array.isArray(s.optionalKeys)) for (const k of s.optionalKeys) {
+      if (!KEY_NAME.test(k)) bad("type", at, `optionalKeys holds '${k}', which is not a variable name`);
+      else if (Array.isArray(s.needsKeys) && s.needsKeys.includes(k)) bad("type", at, `optionalKeys holds '${k}', which needsKeys already names`);
+    }
     for (const k of ["args", "inputs", "outputs", "evidence"]) for (const text of Array.isArray(s[k]) ? s[k] : []) for (const name of placeholdersIn(text)) if (!PLACEHOLDERS.includes(name)) bad("placeholder", at, `${k} uses the placeholder {${name}}, which is not one of ${PLACEHOLDERS.map((v) => `{${v}}`).join(" ")}`);
     if (typeof s.brief === "string") for (const name of placeholdersIn(s.brief)) if (!PLACEHOLDERS.includes(name)) bad("placeholder", at, `brief uses the placeholder {${name}}, which is not one of ${PLACEHOLDERS.map((v) => `{${v}}`).join(" ")}`);
     if (typeof s.script === "string" && placeholdersIn(s.script).length) bad("placeholder", at, "the script path takes no placeholder");
