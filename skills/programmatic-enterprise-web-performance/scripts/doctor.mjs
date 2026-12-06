@@ -77,24 +77,12 @@ add("crux", "Chrome UX Report API (free; real-visitor speed)", env("CRUX_API_KEY
   "Google Cloud console: enable 'Chrome UX Report API', create a free API key, set CRUX_API_KEY. Low-traffic sites may have no field data (a result, not a failure).", ["audit-live Q1 speed", "measure"], setByOf("CRUX_API_KEY"));
 add("psi", "PageSpeed Insights API (free key; Google's own phone speed test, the trusted number when this machine is busy)", env("PSI_API_KEY") ? "connected" : "needs", env("PSI_API_KEY") ? "key set" : "no key",
   "Google Cloud console: enable 'PageSpeed Insights API', create a free API key, set PSI_API_KEY (in the environment or in the .env file given with --env-file).", ["psi.mjs", "audit-live Q1 speed", "report-live"], setByOf("PSI_API_KEY"));
-add("gemini", "Gemini API free tier with Google Search grounding (AI citations)", env("GEMINI_API_KEY") ? "connected" : "needs", env("GEMINI_API_KEY") ? "key set" : "no key",
-  "aistudio.google.com: create a free API key, set GEMINI_API_KEY.", ["audit-live Q5", "measure AI citations"], setByOf("GEMINI_API_KEY"));
 add("keyword-planner", "Google Ads Keyword Planner export (free account; volume ranges)", "needs", "imported as a CSV file",
   "In Google Ads > Keyword Planner, export the keyword ideas as CSV and give the file path to the research stage.", ["research demand"]);
 add("business-profile", "Business Profile data (owner's free API export or a dated manual capture)", "needs", "imported as a file",
   "The owner exports the Business Profile (categories, services, reviews) or the main session saves a dated capture of the public listing; give the file to local-profile.mjs.", ["local", "research", "measure"]);
 add("map-pack-captures", "Google map-pack captures per city and device (owner-supervised)", "main session", "saved captures under <pewp>/captures/local/",
   "The main session captures the map pack for each service-area city at human pace and saves them; local-pack.mjs imports them.", ["local", "measure"]);
-add("gemini-terms", "Gemini terms acknowledged for storing derived citation data", process.env.PEWP_GEMINI_TERMS_ACK === "1" ? "connected" : "needs", process.env.PEWP_GEMINI_TERMS_ACK === "1" ? "acknowledged" : "not acknowledged",
-  "The owner confirms we may keep derived fields (cited domains, whether we are cited) from grounded Gemini answers; then set PEWP_GEMINI_TERMS_ACK=1 (or ai.geminiTermsAcknowledged in the measure config).", ["measure AI citations", "research AI citations"], setByOf("PEWP_GEMINI_TERMS_ACK"));
-// G15: say which file set the acknowledgement and when (the env file's last-change time). The gate itself is unchanged: PEWP_GEMINI_TERMS_ACK === "1".
-const termsSrc = sources[sources.length - 1];
-if (termsSrc.status === "connected") {
-  let at = null;
-  if (envInfo.loaded.includes("PEWP_GEMINI_TERMS_ACK")) { try { at = fs.statSync(envInfo.file).mtime.toISOString(); } catch {} }
-  termsSrc.setAt = at;
-  termsSrc.detail = `acknowledged (set by ${termsSrc.setBy}${at ? `, file last changed ${at}` : ""})`;
-}
 add("local-grid", "Local grid captures (owner-supervised Google Maps results lists at grid points around each service-area city, mobile or desktop, as captured)", "main session", "captures/local/grid/*.json read by scripts/local-grid.mjs import; plan with scripts/local-grid.mjs plan", "Add the city centres (lat, lng, source, date) to captures/local/grid/cities.json, run local-grid.mjs plan, then capture requests.json at human pace (45 s apart, stop at the first robot check): open each request's mapsUrl and save the results list with method \"maps-viewport\" and the viewport read back from the page's address.", ["measure MSR-010", "local"]);
 add("browser-capture", "Owner-supervised browser capture (Google results, People Also Ask, local pack, ChatGPT)", "main session", "checked by the main session (claude-in-chrome); human pace, stop at the first robot check",
   "The main session confirms the claude-in-chrome extension is connected and the owner is present.", ["research SERP", "audit-live Q3/Q5"]);

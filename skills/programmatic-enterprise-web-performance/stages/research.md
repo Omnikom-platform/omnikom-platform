@@ -12,7 +12,7 @@ questions, entities); and who the AI engines name for the target questions and w
 
 ## Inputs (nothing else)
 `<pewp>/business.json` (S1; exit 3 BLOCKED without it, and `market {country, language}` is required: every volume is per country).
-Optional, all found by the scripts: Search Console token, `BING_WEBMASTER_KEY`, a Keyword Planner CSV, `GEMINI_API_KEY`, the captures folders,
+Optional, all found by the scripts: Search Console token, `BING_WEBMASTER_KEY`, a Keyword Planner CSV, the captures folders,
 earlier research (this project's `icm/knowledge/seo/*.md`, `icm/knowledge/market/*.md`, a seo-kit `COMPETITOR-AUDIT.json`), the
 Common Crawl cache (`seoKitCache` in `~/.claude/machine.local.json`). `node scripts/doctor.mjs <target>` lists which are connected.
 
@@ -55,7 +55,7 @@ A plan above 150 calls needs the owner's OK, recorded with `node "<skill>/script
 | 6 | competitors | `research-competitors.mjs [--domain d] [--from-serp] [--authority]` | port of `tools/seo-kit/audit.mjs` (raw HTML as a crawler sees it: schema, FAQ, city pages, sitemap, llms.txt, AI bots blocked) + `authority.mjs` (Common Crawl: linking domains, strength, link gap) | a site that answers 403/429/503 is stopped for the run and reported BLOCKED; authority without a cached release is BLOCKED |
 | 6b | winner pages | `research-winners.mjs [--from-serp] [--max-pages 20]` | the pages that already rank for each priority cluster: words, headings, schema, FAQ -> `requiredEntities`, `requiredTerms` (06 9.5), `winningFormat`, `winningPageType` (9.3), a sourced `wordRange`. Fetching needs `--from-serp` (polite, robots first, cached, host stops at 403/429, hard page budget); a capture with domains only uses the competitor audits already cached, no request | not fetched without the flag; no URLs and no cached audit: nothing derived |
 | 4b | autocomplete | `research-autocomplete.mjs` | suggestions the main session saved (format below); each is a T1 demand ESTIMATE for that phrase and a new query. Never fetched by a script | no files: skipped, seeds to type are in `capture-requests.json` |
-| 7 | AI citations | `research-ai.mjs [--gemini] [--question Q]` | Gemini free tier with Google Search grounding (N runs per question, at least 60 s apart, 06 section 9.6; needs `GEMINI_API_KEY` and the owner's terms acknowledgement `PEWP_GEMINI_TERMS_ACK=1`, the same gate as measure) + owner-captured ChatGPT answers (`sources` or measure's `citedDomains`) + AI Overviews inside the SERP captures | no key, no acknowledgement, or no captures: BLOCKED with the way out |
+| 7 | AI citations | `research-ai.mjs [--gemini] [--question Q]` | owner-captured Gemini and ChatGPT answers, asked in the browser by ai-prompt, ai-lock, ai-ask, ai-count and ai-import (the Gemini API path is removed; `--gemini` is refused with the two-prompt commands) + ChatGPT answers (`sources` or measure's `citedDomains`) + AI Overviews inside the SERP captures | no captures: BLOCKED with the way out |
 | 7b | asset ideas, citation sources | `research-assets.mjs`, `research-citations.mjs` | derived from what is above, no source needed: linkable-asset ideas (tool, data, guide, outreach) and local citation sources (directories), each with its evidence | too little evidence = no idea; a directory is `listed` only when business.json proves it |
 | 8 | targets | inside `research.mjs` | clusters -> `<pewp>/targets.json`; checked by our own checks and `targets-validate.mjs` | no search has a sourced volume: BLOCKED, file not written |
 | 9 | report | inside `research.mjs` | `research/report.md` (plain words), `summary.json`, `unmeasured.json`, `capture-requests.json` | |
@@ -183,15 +183,15 @@ exist, when the owner has at least one source of buyer words. **No invented rows
 4. **Unsourced goes to its own file.** Something the owner said with no record, or a guess, is not a row: put `{ "prompt", "why" }` in `research/prompt-unsourced.json`. If the owner states it directly and
    there is a message or note to point at, it is a row with source kind `owner` and that file as `ref`.
 5. **Check, then fill the engines.** `node scripts/research-prompts.mjs <target> --check` (exit 1 names every refused row and rule). Then capture the answers: ChatGPT answers are owner captures in
-   the owner's browser (section 6 of "Capturing results pages", one file per run in `captures/ai/`, with the exact `prompt`, or a `promptId` field); Gemini runs only under its own gate
-   (`GEMINI_API_KEY` and `PEWP_GEMINI_TERMS_ACK=1`, the owner's yes) through `research-ai.mjs --questions-file` with the prompts. Then `node scripts/research-prompts.mjs <target> --engines` fills each row's
+   the owner's browser (section 6 of "Capturing results pages", one file per run in `captures/ai/`, with the exact `prompt`, or a `promptId` field); Gemini is asked there too (the Gemini API path is removed)
+   through ai-prompt, ai-lock, ai-ask, ai-count and ai-import with the prompts. Then `node scripts/research-prompts.mjs <target> --engines` fills each row's
    `engines` from `research/ai-citations.json` and `captures/ai/*.json`, matched by prompt id or the EXACT prompt text; a wording that differs matches nothing, and an engine nobody checked stays `null`.
    The script makes no request. Run `--check` again.
 The monthly re-run of the map is the measure stage (`stages/measure.md`); the plan answers every row (`stages/plan.md`).
 
 ## Files written (`<pewp>/research/` unless said)
 `existing, seeds, gsc, bing, kwp, wiki, forums, serp, autocomplete, clusters, competitors, winners, ai-citations, assets, citations .json` (one per step; each starts with `step`, `status`
-`ok|blocked`, `generatedAt`, `market`, and a `blocked` text when blocked) · `ai-gemini-runs.json` (derived fields only) · `private/prompt-candidates.json` (script draft, git-ignored, under `<pewp>/private/`), `prompt-map.json` and `prompt-unsourced.json` (the session's; schema `schemas/prompt-map.md`) · `unmeasured.json` ·
+`ok|blocked`, `generatedAt`, `market`, and a `blocked` text when blocked) · `private/prompt-candidates.json` (script draft, git-ignored, under `<pewp>/private/`), `prompt-map.json` and `prompt-unsourced.json` (the session's; schema `schemas/prompt-map.md`) · `unmeasured.json` ·
 `capture-requests.json` · `summary.json` (step results, why each cluster got its target page) · `report.md` · and `<pewp>/targets.json`,
 `<pewp>/authority.json`. Every response is cached under `<pewp>/cache/<source>/`; API keys and tokens are never stored.
 
@@ -240,13 +240,11 @@ name; competitors are never listed; `listed` needs proof in business.json (socia
 ## Stop rules
 - A step without its source exits 3 with `BLOCKED: <what unblocks it>`; `research.mjs` records it and goes on. Never fill it from memory.
 - Two failed attempts at the same obstacle end it: record `BLOCKED - obstacle - what would unblock it` and move to the next step.
-- First 429/403 from Reddit, a competitor site, Search Console or Gemini stops that source for the run. First robot check stops all captures.
+- First 429/403 from Reddit, a competitor site, or Search Console stops that source for the run. First robot check stops all captures.
 - Polite crawling only: robots.txt first and obeyed, 1 request per 4 s per site, honest user agent, one attempt per URL, no forms, no logins.
-- Stay inside the cost stops: 12 competitor sites, 60 Bing calls, 12 Reddit calls, 30 Gemini calls (questions x runs), 60 captures a run,
+- Stay inside the cost stops: 12 competitor sites, 60 Bing calls, 12 Reddit calls, 60 captures a run,
   45 s a capture. Above any of them, ask the owner.
-- Gemini: only derived fields are kept (cited domains, our domain cited, name mentioned); raw grounded answers are not stored because the
-  terms reading in `icm/work/seo-analyst/TRACKER-PROPOSAL.md` (T1b) is UNVERIFIED, and the script stays BLOCKED until the owner has
-  confirmed that in writing (`PEWP_GEMINI_TERMS_ACK=1`; `doctor.mjs` source `gemini-terms`). Samples of one question go out at least 60 s
+- Gemini: asked in the browser only (the Gemini API path is removed); samples of one question go out at least 60 s
   apart (8 questions x 3 runs = about 24 minutes). Treat `ai-citations` shares as 1 of 3 runs, not a rate.
 
 ## Proof for the run file (`runs/<date>-research.md`)

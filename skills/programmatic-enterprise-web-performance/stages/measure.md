@@ -16,9 +16,8 @@ it. A number is never filled in from memory, from an older run, or from a guess.
 | Search Console access | a service account (`GOOGLE_SERVICE_ACCOUNT_JSON`, `GSC_SERVICE_ACCOUNT_FILE` or `GSC_SERVICE_ACCOUNT_JSON_B64`), else an OAuth token at `~/.config/pewp/gsc-token.json` or `GSC_TOKEN_FILE` | Omnikom verifies the Domain property in its own Search Console account (DNS TXT) and adds the account's email there, or we save a token | Search Console part BLOCKED |
 | Bing key | `BING_WEBMASTER_KEY` | the owner (Bing Webmaster Tools, Settings, API access) | Bing part BLOCKED |
 | CrUX key | `CRUX_API_KEY` | free Google Cloud key, "Chrome UX Report API" enabled | field-speed part BLOCKED |
-| Gemini key | `GEMINI_API_KEY` | free key from aistudio.google.com | the API half of AI citations BLOCKED (owner captures still count) |
 | Browser captures (rankings) | `<pewp>/captures/serp/*.json` (the folder `research-serp-import.mjs` reads; both capture formats are accepted) | the owner or a supervised session, by hand, at human pace | no city/device ranks, only Search Console's country-level average |
-| Browser captures (AI answers) | `<pewp>/captures/ai/*.json` | same | only the Gemini API answers |
+| Browser captures (AI answers) | `<pewp>/captures/ai/*.json` | same | the AI engines are not measured |
 | Prompt map | `<pewp>/approved/prompt-map.json` (signed), else `<pewp>/research/prompt-map.json` | the research stage, `schemas/prompt-map.md` | no prompt is re-run; `summary.json` says `promptMap: none` |
 | Conversions | `<pewp>/captures/conversions.json` | the owner exports from analytics | MSR-009 BLOCKED |
 | Authority | `<pewp>/authority.json` | `authority.mjs` (Common Crawl, domain level) | MSR-007 and referring-domain diff BLOCKED |
@@ -66,7 +65,7 @@ inside each window, position weighted by impressions. Bing's free quota is not s
 to publish real-visitor speed yet") and rely on the lab run for speed.
 **Rankings** of every target query: Search Console's average position (country-level, labelled estimate) plus imported browser
 captures with city and device. See the rules below.
-**AI citations**: Gemini free tier with Google Search grounding, plus imported owner captures. See the protocol below.
+**AI citations**: owner captures of the AI engines, imported. Gemini is asked in the browser by ai-prompt, ai-lock, ai-ask, ai-count and ai-import (the Gemini API path is removed). See the protocol below.
 **Authority**: `authority.mjs` result, **domain level only** (Common Crawl sees distinct linking domains in one quarterly
 release, not every link; compare sites with each other and runs with each other, never read it as an absolute count).
 **Conversions**: imported only; without analytics access MSR-009 is BLOCKED.
@@ -101,13 +100,9 @@ Each question is sent as the user message alone (no system prompt), in the marke
 times (default 3), at least 60 seconds apart (`ai.gapMs`, default 60000). A citation is a source the engine returns or a URL in
 the answer. We are cited when a cited host is our domain or an alias. The recorded unit is the **share of answers that cite us**
 (`citedShare`, with `runs`), never a single answer; the diff compares shares, and a change counts when the cited count differs by
-2 or more of the samples. Each row records question, engine, model, prompt, date, location ("not settable in the API" for Gemini),
+2 or more of the samples. Each row records question, engine, model, prompt, date, location,
 cited sources with counts, competitors cited, answer hashes.
-**Gemini terms**: the project's research (TRACKER-PROPOSAL T1b, 2026-10-18) found that the Gemini API terms forbid caching,
-storing or monitoring grounded results and building a database from them; the owner decision of 2026-10-22 says to use the free
-tier. The script therefore stores only cited domains, counts and a hash, never the answer text, never caches the raw response,
-and **stays BLOCKED until `ai.geminiTermsAcknowledged` is set to true** after the owner has confirmed (the research stage reads the same
-confirmation as `PEWP_GEMINI_TERMS_ACK=1`; `doctor.mjs` lists it as source `gemini-terms`). Tell the owner this once.
+The Gemini API path is removed: no Gemini key and no terms flag are read, and the doctor lists no Gemini source.
 ChatGPT answers are captured by the owner at human pace into `captures/ai/`: either JSON
 `{ "question", "engine", "model", "capturedAt", "capturedIn", "location", "citedDomains": [..] }` (research-ai's `sources` field works
 too) or the project's `AI-<ID>.<engine>.md` files (read with research-ai's parser); an answer without a date is rejected; one file per answer;
@@ -123,15 +118,14 @@ so the dashboard can show "named / cited per prompt" and the next plan can see w
   list of row ids = only those (a cost control; an id that is not in the map is named in the output, never asked). The text asked is
   the row's `prompt` exactly, from the map: a free sentence typed into the config is not a prompt. A signed map changed after the
   signature, or a map the 5a validator refuses, makes the prompt part BLOCKED with the reason (run `research-prompts.mjs <target> --check`).
-- **Gemini** asks each prompt like any AI question (alone, `ai.runs` times, grounded) under the same gate (`ai.geminiTermsAcknowledged`,
-  `GEMINI_API_KEY`) and the same cost stop: the plan line counts the prompts, and a plan over `budgets.ai` asks nothing. The API answer
-  text is never kept, so Gemini's `named` stays null from this stage (`named` for Gemini comes from `research/ai-citations.json`).
+- **Gemini** is not asked by this stage: Gemini is asked in the browser by ai-prompt, ai-lock, ai-ask, ai-count and ai-import (the Gemini API path is removed); the prompt map and the cost stop are the same as for the other engines.
+  The answers come in as owner captures, so Gemini's `named` comes from `research/ai-citations.json`.
   `cited` is true when our domain is among the cited sources of at least one of the `ai.runs` answers.
 - **ChatGPT** answers are owner captures (`captures/ai/*.json`, one file per answer, `prompt` or `promptId`, `engine`,
   `capturedAt`, `sources`; an `answer` text lets the script test the business name for `named`). Perplexity is not asked (its terms bar it). The monthly re-run of ChatGPT
   is a human capture task at human pace; the owner's schedule (`/schedule` or a CI cron he clicks) starts the run, the slice creates none.
 - **Which month an observation belongs to.** Only an observation dated inside `(run date - ai.promptWindowDays, run date]` (31 days by
-  default) counts for this run, from `research/ai-citations.json`, the owner captures and this run's Gemini answers. The `engines`
+  default) counts for this run, from `research/ai-citations.json`, the owner captures and the browser captures of Gemini. The `engines`
   block that the map row itself carries is never copied: it is an older month. A prompt and engine nobody looked at inside the window
   is all `null`, printed "not checked this month", and is never a "no".
 - **Output** `measure/<date>/prompt-map.json`: `{ step, status, date, map: {file, approved, sha256}, window, observedRows, rows:
@@ -184,8 +178,8 @@ The expected-CTR curve is a **placeholder labelled UNVERIFIED** until the rulese
 which curve was used). Every finding carries its significance rule and sourced evidence.
 
 ## Scheduling and cost
-A run makes about 12 Search Console calls, up to 20 inspections, 2 Bing calls, a few CrUX calls and questions x runs Gemini
-answers; no model tokens. Post-launch monitoring is this same run repeated: weekly is normal, **daily for the first 4 weeks
+A run makes about 12 Search Console calls, up to 20 inspections, 2 Bing calls, a few CrUX calls;
+no model tokens. Post-launch monitoring is this same run repeated: weekly is normal, **daily for the first 4 weeks
 after a migration** (`stages/migrate.md`). Schedule `node <pewp>/measure/run.mjs` with `/schedule` or a CI cron; the cost per run
 is the plan line. Do not run more often than the data changes (Search Console updates daily; Common Crawl quarterly).
 The prompt map's re-run is **monthly** (its window is 31 days): ask the owner to schedule it (`/schedule` or a CI cron he clicks) and to
@@ -201,7 +195,7 @@ capture the ChatGPT answers a few days before it. This stage does not create a s
 - Do not "fix" a BLOCKED part by running the stage on a different property or by quoting an old run.
 
 ## Proof
-**UNPROVEN against the live services.** Every API client (Search Console, URL Inspection, Bing, CrUX, Gemini) follows the
+**UNPROVEN against the live services.** Every API client (Search Console, URL Inspection, Bing, CrUX) follows the
 documented request and response shapes and is tested on a local fixture server only; the first real run with the owner's
 credentials is the first proof, and the first thing to read in its `summary.json` is any part that came back BLOCKED with an
 unexpected reason. Do not describe a part as working until a real run has produced it.
@@ -209,5 +203,5 @@ The folder `rankings.json` + `citations.json` follows the contract of `targets-v
 it); `rank-detail.json` and `ai.json` hold the richer rows (tablet, local pack, per-answer hashes).
 `node scripts/test-measure.mjs` (fixtures only: a local server for the APIs, a fake Common Crawl graph, two measure dates,
 BLOCKED paths) and `node scripts/test-measure.mjs --mutants` (watched-fail); `node scripts/test-measure-prompts.mjs` (the monthly
-prompt-map re-run and its diff on an invented tea shop and a fake Gemini, with its own mutants). Real runs are BLOCKED until the owner connects
+prompt-map re-run and its diff on an invented tea shop, with its own mutants). Real runs are BLOCKED until the owner connects
 Search Console; say so in `runs/<date>-measure.md`.

@@ -54,8 +54,8 @@ if (args.includes("--mutants")) {
     { id: "doctor-setby-env-file-lost", file: D, from: "(envInfo.loaded.includes(k) ? `env file ${envInfo.file}` :", to: "(false ? `env file ${envInfo.file}` :", red: "doctor setBy: a key the env file supplied" },
     { id: "doctor-setby-process-lost", file: D, from: ': env(k) ? "process environment" : null);', to: ": null);", red: "doctor setBy: a key already in the environment" },
     { id: "doctor-setby-token-lost", file: D, from: ": `token file ${gscFile}`);", to: ': "process environment");', red: "doctor setBy: Search Console connected by the token file" },
-    { id: "doctor-terms-time-lost", file: D, from: "termsSrc.setAt = at;", to: "termsSrc.setAt = null;", red: "doctor gemini-terms" },
-    { id: "doctor-terms-detail-bare", file: D, from: "termsSrc.detail = `acknowledged (set by ${termsSrc.setBy}${at ? `, file last changed ${at}` : \"\"})`;", to: 'termsSrc.detail = "acknowledged";', red: "doctor gemini-terms" },
+    { id: "doctor-still-lists-gemini-terms", file: D, from: 'add("browser-capture", "Owner-supervised', to: 'add("gemini-terms", "x", "needs", "x", "x", []);\nadd("browser-capture", "Owner-supervised', red: "doctor lists no gemini and no gemini-terms source" },
+    { id: "doctor-still-lists-gemini", file: D, from: 'add("keyword-planner", "Google Ads', to: 'add("gemini", "x", "needs", "x", "x", []);\nadd("keyword-planner", "Google Ads', red: "doctor lists no gemini and no gemini-terms source" },
     { id: "doctor-inputs-env-hash-lost", file: D, from: "envFileSha1: sha1Of(envInfo.file)", to: 'envFileSha1: "absent"', red: "doctor inputs" },
     { id: "doctor-inputs-token-hash-lost", file: D, from: "tokenFileSha1: sha1Of(gscFile)", to: 'tokenFileSha1: "absent"', red: "doctor inputs" },
     { id: "doctor-inputs-sa-hash-lost", file: D, from: "serviceAccountFileSha1: sha1Of(saFileOk ? saFile : null)", to: 'serviceAccountFileSha1: "absent"', red: "doctor service account: GSC_SERVICE_ACCOUNT_FILE (an existing file)" },
@@ -224,13 +224,13 @@ try {
   check("guard: a folder outside git passes (nothing to guard), but a git failure inside a repo is cannot judge (exit 2), never a pass", g3.status === 0 && /not a git repo/.test(g3.stdout) && g4.status === 2 && /^ERROR guard cannot judge/.test(g4.stdout), g3.stdout + " | " + g4.stdout);
 
   // ---- doctor ----
-  const d = node("doctor.mjs", ["--json", "--offline"], { env: { ...process.env, GEMINI_API_KEY: "", CRUX_API_KEY: "" } });
+  const d = node("doctor.mjs", ["--json", "--offline"], { env: { ...process.env, CRUX_API_KEY: "" } });
   let dj = null; try { dj = JSON.parse(d.stdout.slice(d.stdout.indexOf("{"))); } catch {}
   check("doctor: free-only policy; every source has a status; not-connected ones say how to unblock", dj?.policy?.includes("free") && dj.sources.length >= 8 && dj.sources.every((s) => ["connected", "needs", "not available", "main session"].includes(s.status) && (s.status === "connected" || s.unblock)), d.stdout.slice(0, 300) + d.stderr);
-  check("doctor: every TR-210 capability has a free source listed, analytics (conversions export) included", ["search-console", "bing-webmaster", "crux", "gemini", "commoncrawl-graph", "keyword-planner", "browser-capture", "analytics"].every((id) => dj?.sources.some((s) => s.id === id && (s.status === "connected" || s.unblock))), JSON.stringify(dj?.sources.map((s) => s.id)));
+  check("doctor: every TR-210 capability has a free source listed, analytics (conversions export) included", ["search-console", "bing-webmaster", "crux", "commoncrawl-graph", "keyword-planner", "browser-capture", "analytics"].every((id) => dj?.sources.some((s) => s.id === id && (s.status === "connected" || s.unblock))), JSON.stringify(dj?.sources.map((s) => s.id)));
   const dt = "https://doc.example/", dl = st.locate(dt, { cwd: tmp });
   w(path.join(dl.pewp, "cache", "gsc", "abc.json"), "{}");
-  const d2 = node("doctor.mjs", [dt, "--json", "--offline", "--cwd", tmp], { env: { ...process.env, GEMINI_API_KEY: "", CRUX_API_KEY: "" } });
+  const d2 = node("doctor.mjs", [dt, "--json", "--offline", "--cwd", tmp], { env: { ...process.env, CRUX_API_KEY: "" } });
   let dj2 = null; try { dj2 = JSON.parse(d2.stdout.slice(d2.stdout.indexOf("{"))); } catch {}
   const src2 = (id) => dj2?.sources.find((s) => s.id === id);
   check("doctor: with a target, each API source reports its last successful call (newest cache file) or null (TR-210)", !!src2("search-console")?.lastSuccessfulCall && !Number.isNaN(Date.parse(src2("search-console").lastSuccessfulCall)) && src2("bing-webmaster")?.lastSuccessfulCall === null && src2("crux")?.lastSuccessfulCall === null && !("lastSuccessfulCall" in (src2("keyword-planner") || {})), JSON.stringify([src2("search-console"), src2("bing-webmaster")]) + d2.stderr);
@@ -280,31 +280,35 @@ try {
 
   // doctor as a child process with --env-file. HOME and USERPROFILE point at an empty folder so no real token file, machine.local.json or key leaks in.
   const ehome = path.join(tmp, "ehome"); fs.mkdirSync(ehome, { recursive: true });
-  const KEYS = ["BING_WEBMASTER_KEY", "CRUX_API_KEY", "GEMINI_API_KEY", "PSI_API_KEY", "PEWP_GEMINI_TERMS_ACK", "GSC_TOKEN_FILE", "GSC_SERVICE_ACCOUNT_FILE", "GSC_SERVICE_ACCOUNT_JSON_B64", "GOOGLE_SERVICE_ACCOUNT_JSON"];
+  const KEYS = ["BING_WEBMASTER_KEY", "CRUX_API_KEY", "PSI_API_KEY", "GSC_TOKEN_FILE", "GSC_SERVICE_ACCOUNT_FILE", "GSC_SERVICE_ACCOUNT_JSON_B64", "GOOGLE_SERVICE_ACCOUNT_JSON"];
   const cleanEnv = (extra = {}) => { const e = { ...process.env, USERPROFILE: ehome, HOME: ehome }; for (const k of Object.keys(e)) if (KEYS.includes(k.toUpperCase())) delete e[k]; return { ...e, ...extra }; };
   const SEC = { bing: "bing-SECRET-aaa111", crux: "crux-SECRET-bbb222", psiFile: "psi-SECRET-ccc333", psiProc: "psi-FROMPROC-ddd444", sa: "SA-PRIVATE-KEY-eee555", b64: Buffer.from("SA-B64-SECRET-fff666").toString("base64"), token: "TOKEN-SECRET-ggg777", google: Buffer.from("GOOGLE-B64-SECRET-hhh888").toString("base64"), googleRaw: '{"private_key":"GOOGLE-RAW-SECRET-iii999"}' };
   const envA = path.join(tmp, "doctor-A.env"); // BOM + CRLF, a comment, a quoted value, `export` + inline comment; PSI is also set in the child's environment
-  w(envA, Buffer.from(`﻿# keys for the doctor test\r\nBING_WEBMASTER_KEY="${SEC.bing}"\r\nexport CRUX_API_KEY=${SEC.crux} # inline note\r\nPSI_API_KEY=${SEC.psiFile}\r\nPEWP_GEMINI_TERMS_ACK=1\r\n`, "utf8"));
+  w(envA, Buffer.from(`﻿# keys for the doctor test\r\nBING_WEBMASTER_KEY="${SEC.bing}"\r\nexport CRUX_API_KEY=${SEC.crux} # inline note\r\nPSI_API_KEY=${SEC.psiFile}\r\nPEWP_UNUSED_KEY=1\r\n`, "utf8"));
   const tokenFile = path.join(tmp, "gsc-token.json"); w(tokenFile, JSON.stringify({ access_token: SEC.token }));
   const saFile = path.join(tmp, "sa.json"); w(saFile, JSON.stringify({ private_key: SEC.sa, client_email: "x@y.iam.gserviceaccount.com" }));
   const cwdE = path.join(tmp, "cwd-env");
   const docOf = (host) => J(path.join(cwdE, "site-checks", host, ".pewp", "doctor.json"));
   const srcOf = (dj, id) => dj?.sources.find((s) => s.id === id);
-  const envMtime = fs.statSync(envA).mtime.toISOString();
   const eA = node("doctor.mjs", ["https://a.doctor.example/", "--offline", "--cwd", cwdE, "--env-file", envA], { env: cleanEnv({ PSI_API_KEY: SEC.psiProc, GSC_TOKEN_FILE: tokenFile }) });
   const eAj = node("doctor.mjs", ["https://a.doctor.example/", "--offline", "--json", "--cwd", cwdE, "--env-file", envA], { env: cleanEnv({ PSI_API_KEY: SEC.psiProc, GSC_TOKEN_FILE: tokenFile }) });
   const dA = docOf("a.doctor.example");
   const escRe = envA.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   check("doctor env: --env-file loads the names it holds (names only) and writes them to doctor.json; the name already set in the environment is not among them",
-    eA.status === 0 && dA?.env?.file === envA && dA.env.loaded.slice().sort().join() === "BING_WEBMASTER_KEY,CRUX_API_KEY,PEWP_GEMINI_TERMS_ACK" && dA.env.source === "--env-file" && srcOf(dA, "bing-webmaster")?.status === "connected" && srcOf(dA, "crux")?.status === "connected",
+    eA.status === 0 && dA?.env?.file === envA && dA.env.loaded.slice().sort().join() === "BING_WEBMASTER_KEY,CRUX_API_KEY,PEWP_UNUSED_KEY" && dA.env.source === "--env-file" && srcOf(dA, "bing-webmaster")?.status === "connected" && srcOf(dA, "crux")?.status === "connected",
     JSON.stringify(dA?.env) + eA.stdout.slice(0, 300) + eA.stderr);
   check("doctor env: one line 'env: loaded N names from <file>' (here 3; the one already set is mentioned as kept), names and path only",
     new RegExp(`^env: loaded 3 names from ${escRe}`, "m").test(eA.stdout) && /1 already set in the process environment, kept/.test(eA.stdout), eA.stdout.slice(0, 300));
   check("doctor setBy: a key the env file supplied says 'env file <path>' (quoted value, export + inline comment)", srcOf(dA, "bing-webmaster")?.setBy === `env file ${envA}` && srcOf(dA, "crux")?.setBy === `env file ${envA}`, JSON.stringify([srcOf(dA, "bing-webmaster")?.setBy, srcOf(dA, "crux")?.setBy]));
   check("doctor setBy: a key already in the environment says 'process environment' and the env file's value for it was not applied", srcOf(dA, "psi")?.status === "connected" && srcOf(dA, "psi")?.setBy === "process environment" && !dA.env.loaded.includes("PSI_API_KEY"), JSON.stringify(srcOf(dA, "psi")));
-  check("doctor setBy: Search Console connected by the token file says 'token file <path>'; a source with no key says nothing", srcOf(dA, "search-console")?.status === "connected" && srcOf(dA, "search-console")?.setBy === `token file ${tokenFile}` && srcOf(dA, "gemini")?.status === "needs" && srcOf(dA, "gemini")?.setBy === null, JSON.stringify([srcOf(dA, "search-console"), srcOf(dA, "gemini")]));
-  check("doctor gemini-terms: connected, and it says which env file set the acknowledgement and when (the file's last-change time)",
-    srcOf(dA, "gemini-terms")?.status === "connected" && srcOf(dA, "gemini-terms").setBy === `env file ${envA}` && srcOf(dA, "gemini-terms").setAt === envMtime && srcOf(dA, "gemini-terms").detail.includes(envA) && srcOf(dA, "gemini-terms").detail.includes(envMtime), JSON.stringify(srcOf(dA, "gemini-terms")));
+  check("doctor setBy: Search Console connected by the token file says 'token file <path>'; a source with no key says nothing", srcOf(dA, "search-console")?.status === "connected" && srcOf(dA, "search-console")?.setBy === `token file ${tokenFile}`, JSON.stringify(srcOf(dA, "search-console")));
+  // the old key name is built by join so this file holds no name (C2b: the Gemini API path is removed)
+  const oldKey = ["GEMINI", "API", "KEY"].join("_"), oldAck = ["PEWP", "GEMINI", "TERMS", "ACK"].join("_");
+  const eNo = node("doctor.mjs", ["https://g.doctor.example/", "--offline", "--json", "--cwd", cwdE, "--env-file", envA], { env: cleanEnv({ [oldKey]: "x", [oldAck]: "1" }) });
+  let eNoj = null; try { eNoj = JSON.parse(eNo.stdout.slice(eNo.stdout.indexOf("{"))); } catch {}
+  check("doctor lists no gemini and no gemini-terms source", !!eNoj && eNoj.sources.length > 0 && !eNoj.sources.some((s) => s.id === "gemini" || s.id === "gemini-terms"), JSON.stringify(eNoj?.sources.map((s) => s.id)) + eNo.stderr);
+  const cak = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "tools", "check-api-keys.mjs"); // found from this test file's own folder, so a mutant copy finds it too
+  check("check-api-keys names no Gemini key", fs.existsSync(cak) && !fs.readFileSync(cak, "utf8").includes(oldKey), cak);
   check("doctor inputs: doctor.json carries the sha1 of the env file and of the token file, and 'absent' for the service account file (stale-result check)",
     dA?.inputs?.envFileSha1 === sha1(envA) && dA.inputs.tokenFileSha1 === sha1(tokenFile) && dA.inputs.serviceAccountFileSha1 === "absent", JSON.stringify(dA?.inputs));
   check("doctor psi: a PageSpeed Insights source exists, is connected through PSI_API_KEY and needs a key (with how) when none is set", srcOf(dA, "psi")?.usedBy?.length > 0 && (() => { const x = node("doctor.mjs", ["--json", "--offline"], { env: cleanEnv() }); try { const p = JSON.parse(x.stdout.slice(x.stdout.indexOf("{"))).sources.find((s) => s.id === "psi"); return p?.status === "needs" && /PSI_API_KEY/.test(p.unblock); } catch { return false; } })(), JSON.stringify(srcOf(dA, "psi")));
