@@ -1686,9 +1686,7 @@
    "args": [
     "{pewp}",
     "--max-requests",
-    "600",
-    "--gap-ms",
-    "3000"
+    "600"
    ],
    "inputs": [
     "{pewp}/authority.json"
