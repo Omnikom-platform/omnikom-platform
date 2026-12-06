@@ -105,7 +105,7 @@ export function planOwn(list) {
 }
 // ---- --changed PATH (the land run's changed-parts mutants; CI never passes --own-baseline): the rows whose file is a changed path run, a row with a 6th slot on its own
 // baseline, the others on the full suite. -> changedFiles: the PATHs, null when the flag is not there.
-export const changedFiles = argv => { const l = argv.flatMap((a, i) => (a === '--changed' && argv[i + 1] !== undefined ? [argv[i + 1]] : [])); return l.length ? l : null; };
+export const changedFiles = argv => { const l = []; argv.forEach((a, i) => { if (a === '--changed' && argv[i + 1] !== undefined) l.push(argv[i + 1]); }); return l.length ? l : null; };
 export const changedRows = (rows, changed) => rows.filter(m => changed.includes('tools/omnikom-cli/' + m[1]));
 export const rowOwn = hasSlot;
 // -> { exit, lines, rows }: exit 0 and the one line when no row is kept, null go.
