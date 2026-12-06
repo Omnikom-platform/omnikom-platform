@@ -27,5 +27,5 @@ export function changedSinceBase({ repo, env = process.env, worktree = false }) 
   const d = git.run(['diff', '--name-only', '-z', '--no-renames', base, ...(worktree ? [] : ['HEAD'])]);
   if (!d.ok) return { ok: false, reason: `git diff ${base} HEAD failed (${(d.err || '').split('\n')[0].slice(0, 100)}), fail safe` };
   const extra = worktree ? splitZ(git.run(['ls-files', '--others', '--exclude-standard', '-z']).out) : [];
-  return { ok: true, changed: [...new Set([...splitZ(d.out), ...extra])] };
+  return { ok: true, base, changed: [...new Set([...splitZ(d.out), ...extra])] };
 }
