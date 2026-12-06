@@ -167,15 +167,15 @@ Report back: what was built, what each self-test printed, which modes ran end to
    PDF or dashboard can be built from data, never retyped.
 9. **Proof standard for the self-tests**: every new check and stage test gets a watched-fail (break the thing
    it guards, see it go red for the right reason, restore). End-to-end runs for this upgrade use our own
-   targets: `audit-repo` and `refactor` on `E:\Harbor & Pine\proposals\vtv` (refactor on a branch, never
-   main), `audit-live` / `compare` / `research` on https://valleytovalleyrealty.com vs
+   targets: `audit-repo` and `refactor` on `E:\Harbor & Pine\proposals\hp` (refactor on a branch, never
+   main), `audit-live` / `compare` / `research` on https://harborpine.example.com vs
    https://harbor-omnikom-website.pages.dev (her site excludes `^/home-search`), `build` on a small fixture
    brief, `measure` BLOCKED until Search Console access exists (say so).
 
 ## Fable 5.1 review (2026-10-22): verdict NOT READY as one run; these fixes are part of the prompt
 Verified by the Lead: no OpenAI/Perplexity/Gemini/CrUX/PSI/Ahrefs/SERP keys in the environment; Ahrefs and Similarweb
 plugins expose only `authenticate`; workers have unrestricted Write/Edit (`launch-workers.mjs:48`); stray `tmp-*.mjs`
-files sit in `proposals/vtv/.checks/` outside `scripts/`.
+files sit in `proposals/hp/.checks/` outside `scripts/`.
 1. Data access is decided per source BEFORE S2 is built: MCP tools only work inside a Claude session (not from Node,
    not in headless workers). Either the coordinator calls the MCP and caches every response under `.pewp/cache/` for
    scripts, or a REST API with a key and a hard per-run unit budget enforced in the fetch script. Confirm the Ahrefs
@@ -219,7 +219,7 @@ files sit in `proposals/vtv/.checks/` outside `scripts/`.
 21. `fixtures/`: a targets.json, a 6-page static site with one cannibalisation, one missing cluster page, one orphan,
     one wrong schema type, and a two-date measure pair.
 22. CrUX "no field data" is a recorded result, not a failure; PageSpeed Insights is optional (real-Chrome lab exists).
-23. E2E plan output on `proposals/vtv` is a skill test artefact under `site-checks/` or scratch, not a project blueprint
+23. E2E plan output on `proposals/hp` is a skill test artefact under `site-checks/` or scratch, not a project blueprint
     (Phase 1 sign-off rule).
 24. SKILL.md test counts come from the test output (now 21 and 14); `merge.mjs` warns on unexpected files under `.checks/`.
 25. `business.json.market = {country, language}` required, and on every keyword row (volumes are per country).

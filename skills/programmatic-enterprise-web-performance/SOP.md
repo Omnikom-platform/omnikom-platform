@@ -43,6 +43,6 @@ free keys (Gemini, CrUX, Bing Webmaster after verifying the site); a Keyword Pla
 Business Profile export; presence for the human-paced browser captures.
 
 ## Precedent (Harbor & Pine, 2026-10-17 to 10-22)
-Steps 0-6 and 12-13 were run on valleytovalleyrealty.com: 98 root causes (15 serious), 1 linking domain vs 7-9 for four
+Steps 0-6 and 12-13 were run on harborpine.example.com: 98 root causes (15 serious), 1 linking domain vs 7-9 for four
 competitors, 46 search clusters on free estimates, 0% of 109 AI answers citing her, 86 old URLs mapped (74 same path,
 8 approved redirects, 2 junk pages gone). Proof files: `runs/2026-10-22-*.md`.
