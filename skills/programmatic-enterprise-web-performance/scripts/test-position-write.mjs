@@ -102,6 +102,8 @@ async function scenarios(dir) {
     check("one copy: position.mjs holds no place rule of its own (no placeFaults function) and imports it from lib-position.mjs", !/function placeFaults/.test(pmSrc) && /import \{[^}]*\bplaceFaults\b[^}]*\} from "\.\/lib-position\.mjs"/.test(pmSrc) && /export function placeFaults/.test(lpSrc), "position.mjs still has its own copy or lib-position.mjs does not export placeFaults");
     const lib = await import(pathToFileURL(path.join(scriptsDir, "lib-position.mjs")).href);
     check("one copy: lib-position placeFaults refuses a branch with no address and passes a good place", typeof lib.placeFaults === "function" && lib.placeFaults({ kind: "branch", city: "A", state: "IL", address: null, profile: "none" }).length === 1 && lib.placeFaults({ kind: "served", city: "A", state: "IL", address: null, profile: "unknown" }).length === 0, "");
+    x = await go(edit((a) => { a.splice(5, 2); }));
+    check("good: a complete set with no place row writes no places key and reads profile unknown", x.r.code === 0 && x.p !== null && !("places" in x.p.position) && lib.rulesOf(x.p.position).notes.includes("profile unknown") && !lib.rulesOf(x.p.position).fired.includes("profile-none"), `exit ${x.r.code} ${JSON.stringify(x.p?.position)}`);
     const net = fs.existsSync(netLog) ? fs.readFileSync(netLog, "utf8").trim() : "";
     check("net: nothing in this suite left the machine", !net, net);
   } finally { rmTmp(tmp); }
@@ -124,6 +126,8 @@ const MUTANTS = [
   { name: "found-on-them needs no evidence", patches: [{ file: PM, from: "if (/^found-/.test(a.source) && !String(a.evidence || \"\").trim())", to: "if (false)" }], expect: [/^answer: found-on-them with no evidence/] },
   { name: "by_staff and by_step may both be set", patches: [{ file: PM, from: "if (a.by_staff && a.by_step)", to: "if (false)" }], expect: [/^answer: both/] },
   { name: "the run folder inside a repository is not checked", patches: [{ file: PM, from: "if (r.status === 1) throw new Usage(", to: "if (false) throw new Usage(" }], expect: [/^repo:/] },
+  { name: "no place row writes an empty places list", patches: [{ file: LP, from: "if (places.length) position.places = places;", to: "position.places = places;" }], expect: [/^good: a complete set with no place row/] },
+  { name: "positionOf's country default changes", patches: [{ file: LP, from: 'v("position.country", "US")', to: 'v("position.country", "UK")' }], expect: [/^good: country and language/] },
   { name: "position.json is written even when answers are wrong", patches: [{ file: PM, from: "if (errs.length) {", to: "if (errs.length && false) {" }], expect: [/^list:/, /^safe:/] },
 ];
 

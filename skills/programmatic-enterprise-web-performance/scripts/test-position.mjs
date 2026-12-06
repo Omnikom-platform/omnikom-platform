@@ -4,6 +4,7 @@
 // engine-parts.json is the one list of the 20 parts, their steps and the rule that turns each off.
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { checker, main, testTmp } from "./lib-test-kit.mjs";
@@ -242,6 +243,72 @@ async function scenarios(dir) {
   eq("parity: the ids of the tagged line in migration 56 are the 20 ids of engine-parts.json, in order", migText === null ? null : fromSql(migText), PARTS.map((p) => p.id));
   check("parity: fails closed: a migration with no tagged line gives no ids (null), and so does one with two", fromSql("create table t();\n  v constant text[] := array['a'];\n") === null && fromSql("x array['a'];   -- engine-parts:\ny array['b'];   -- engine-parts:\n") === null, "");
   eq("parity: the parser reads the ids of one tagged line, in order", fromSql("  v constant text[] := array['b', 'a', 'c-d'];   -- engine-parts:\n"), ["b", "a", "c-d"]);
+
+  // --- POSITION-OF: positionOf(answers) is the one builder of the position object (position.mjs, PLATFORM's take.mjs and staff-beta all call it); it needs no node: API
+  {
+    const AT = "2026-12-04T10:00:00.000Z";
+    const ans = (question, value, item = "") => ({ question, item, value, source: "told" });   // the frozen shape: no at, no confirmed, no by_*
+    const pl = (id, v) => ans("position.place", { kind: "branch", city: "Springfield", state: "IL", address: "1 Invented Way", profile: "none", ...v }, id);
+    const base = () => [ans("position.industry", "invented-bakery"), ans("position.type", "cake studio"), ans("position.site", "https://invented-loaves.test"), ans("position.reach", "several-states"), ans("position.states", ["IL", "MO"])];
+    const withPlaces = [...base(), pl("p1", {}), pl("p2", { kind: "served", city: "St Louis", state: "MO", address: null, profile: "unknown" })];
+    const noPlaces = base();
+    const tmpP = testTmp("pewp-posof-"), ind = path.join(tmpP, "industries"); fs.mkdirSync(ind);
+    fs.writeFileSync(path.join(ind, "invented-bakery.json"), JSON.stringify({ name: "invented-bakery", types: ["bread bakery", "cake studio"] }));
+    process.env.PEWP_PROFILE_INPUTS ??= path.join(SKILL, "schemas", "profile-inputs.json");
+    const PI = await import(pathToFileURL(path.join(dir, "profile-inputs.mjs")).href + "?t=" + Math.random());
+    const PO = await import(pathToFileURL(path.join(dir, "position.mjs")).href + "?t=" + Math.random());
+    const viaCheck = (rows) => PO.checkAnswers(rows.map((r) => ({ ...r, evidence: null, by_staff: "00000000-0000-4000-8000-000000000001", by_step: null, at: AT, confirmed: null })), PI.loadContract(), ind);
+    const po = (rows) => { if (typeof L.positionOf !== "function") return "positionOf is not exported"; try { return L.positionOf(rows); } catch (e) { return "positionOf threw: " + e.message; } };
+    const fixed = (rows, places) => ({ industry: "invented-bakery", type: "cake studio", site: "https://invented-loaves.test", reach: "several-states", states: ["IL", "MO"], cities: [], serves: [], showsAddress: null, licenceStates: [], country: "US", language: "en", places });
+    const c1 = viaCheck(withPlaces), c0 = viaCheck(noPlaces);
+    check("POSITION-OF P1: the fixtures pass checkAnswers (no fault), so the comparison is on a real position", c1.errors.length === 0 && c0.errors.length === 0, J(c1.errors) + J(c0.errors));
+    eq("POSITION-OF P1: positionOf on the frozen shape equals checkAnswers' position (2 places)", po(withPlaces), c1.position);
+    eq("POSITION-OF P1: positionOf on the frozen shape equals checkAnswers' position (no place)", po(noPlaces), c0.position);
+    eq("POSITION-OF P1: the position is the object spelled out: defaults US, en, [] and showsAddress null; places in order", po(withPlaces), fixed(withPlaces, [{ id: "p1", kind: "branch", city: "Springfield", state: "IL", address: "1 Invented Way", profile: "none" }, { id: "p2", kind: "served", city: "St Louis", state: "MO", address: null, profile: "unknown" }]));
+    { const f0 = fixed(noPlaces, undefined); delete f0.places; eq("POSITION-OF P1: with no place row there is no places key at all", po(noPlaces), f0); }
+    for (const bad of [null, undefined, "x", 7, { a: 1 }]) eq("POSITION-OF P2: input " + J(bad) + " (not a list) gives the all-defaults object, no places key", po(bad), { industry: undefined, type: undefined, site: undefined, reach: undefined, states: [], cities: [], serves: [], showsAddress: null, licenceStates: [], country: "US", language: "en" });
+    const odd = [null, ans("profile.x", "nope"), 5, "row", { item: "no question" }, ans("position.site", "https://no-at.test")];   // the last row has no at
+    let out2 = null, thrown = null;
+    try { out2 = L.positionOf(odd); } catch (e) { thrown = e; }
+    check("POSITION-OF P2: a null row, a non-position row and a row with no at: no throw", thrown === null, thrown && thrown.message);
+    check("POSITION-OF P2: the null, the profile.x and the junk rows are ignored; the row with no at is read", out2 && out2.site === "https://no-at.test" && out2.places === undefined && out2.industry === undefined, J(out2));
+    const later = [...withPlaces, ans("position.reach", "local"), ans("position.site", "https://later.test"), pl("p3", { city: "Alton" })];
+    const out3 = po(later);
+    check("POSITION-OF P3: places keep id = item and their order (3 places)", J(out3?.places?.map?.((p) => p.id)) === J(["p1", "p2", "p3"]) && out3.places[2].city === "Alton" && out3.places[0].city === "Springfield", J(out3?.places));
+    check("POSITION-OF P3: a later answer to a non-place question wins (reach, site)", out3?.reach === "local" && out3?.site === "https://later.test", J(out3));
+    check("POSITION-OF P3: a place whose value is not an object keeps its id only", J(po([ans("position.place", "nope", "p9")])?.places) === J([{ id: "p9" }]), J(po([ans("position.place", "nope", "p9")])));
+    // P4: a child node whose node:fs, node:url and node:path throw on any use loads lib-position.mjs, calls positionOf and applies (parts handed in): exit 0
+    const kid = path.join(tmpP, "kid"); fs.mkdirSync(kid);
+    fs.writeFileSync(path.join(kid, "register.mjs"), 'import { register } from "node:module";\nregister(new URL("./hooks.mjs", import.meta.url));\n');
+    fs.writeFileSync(path.join(kid, "hooks.mjs"), [
+      'const BAD = new Set(["node:fs", "node:url", "node:path"]);',
+      'export async function resolve(spec, ctx, next) { if (BAD.has(spec)) return { url: "poison:" + spec.slice(5), shortCircuit: true }; return next(spec, ctx); }',
+      'export async function load(url, ctx, next) {',
+      '  if (!url.startsWith("poison:")) return next(url, ctx);',
+      'const NAMES = { fs: ["readFileSync", "existsSync", "writeFileSync", "readdirSync", "statSync"], url: ["fileURLToPath", "pathToFileURL"], path: ["join", "dirname", "resolve", "basename", "extname"] };',
+      '  const names = NAMES[url.slice(7)];',
+      '  const boom = "(() => { throw new Error(\\"POISON: " + url + " was used\\"); })";',
+      '  const src = "const boom = " + boom + ";\\nexport default new Proxy(boom, { get() { boom(); }, apply() { boom(); } });\\n" + names.map((n) => "export const " + n + " = new Proxy(boom, { get() { boom(); }, apply() { boom(); } });").join("\\n");',
+      '  return { format: "module", source: src, shortCircuit: true };',
+      '}', ''].join("\n"));
+    fs.writeFileSync(path.join(kid, "child.mjs"), [
+      'const L = await import(process.argv[2]);',
+      'const parts = JSON.parse(process.argv[3]);',
+      'const pos = L.positionOf([{ question: "position.site", item: "", value: "none" }, { question: "position.reach", item: "", value: "online" }]);',
+      'const a = L.applies("site-checks", pos, [], parts);',
+      'if (pos.site !== "none" || pos.country !== "US" || a.on !== false || a.rule !== "site-none") { console.log("WRONG " + JSON.stringify([pos, a])); process.exit(4); }',
+      'console.log("OK"); process.exit(0);', ''].join("\n"));
+    const lpUrl = pathToFileURL(path.join(dir, "lib-position.mjs")).href;
+    const k = spawnSync(process.execPath, ["--import", pathToFileURL(path.join(kid, "register.mjs")).href, path.join(kid, "child.mjs"), lpUrl, J(PARTS)], { cwd: tmpP, encoding: "utf8", timeout: 60000 });
+    check("POSITION-OF P4: with node:fs, node:url and node:path poisoned, lib-position.mjs loads and positionOf and applies run: exit 0", k.status === 0 && /^OK/.test(k.stdout), "exit " + k.status + " " + String(k.stdout).slice(0, 200) + String(k.stderr).slice(0, 400));
+    fs.writeFileSync(path.join(kid, "probe.mjs"), 'import path from "node:path";\npath.dirname("x");\n');
+    const poisonProbe = spawnSync(process.execPath, ["--import", pathToFileURL(path.join(kid, "register.mjs")).href, path.join(kid, "probe.mjs")], { cwd: tmpP, encoding: "utf8", timeout: 60000 });
+    check("POSITION-OF P4: the poison works: a use of node:path in the same child throws", poisonProbe.status !== 0 && /POISON/.test(poisonProbe.stderr), "exit " + poisonProbe.status + " " + String(poisonProbe.stderr).slice(0, 300));
+    // P5: half-filled answers fire no rule from a default (no place row = no places key, so profile-none never fires on a fact nobody gave)
+    const fa = typeof L.positionOf === "function" ? L.rulesOf(po([ans("position.reach", "online")])).fired : "positionOf is not exported", fb = typeof L.positionOf === "function" ? L.rulesOf(po([])).fired : "positionOf is not exported";
+    check("POSITION-OF P5: half-filled answers fire no rule from a default (A: reach online, no place row: not-local fires, profile-none does not)", Array.isArray(fa) && fa.includes("not-local") && !fa.includes("profile-none"), J(fa));
+    check("POSITION-OF P5: half-filled answers fire no rule from a default (B: no row at all: nothing fires)", Array.isArray(fb) && fb.length === 0, J(fb));
+  }
   return results;
 }
 
@@ -280,6 +347,11 @@ const MUTANTS = [
   { name: "parity: two tagged lines are accepted (the first wins)", patches: [{ file: "lib-position.mjs", from: "if (lines.length !== 1) return null;", to: "if (lines.length < 1) return null;" }], expect: [/^parity: fails closed/] },
   { name: "parity: a migration with no tagged line reads the first array", patches: [{ file: "lib-position.mjs", from: "const lines = String(sqlText).split(/\\r?\\n/).filter((l) => /--\\s*engine-parts:\\s*$/.test(l));", to: "const lines = String(sqlText).split(/\\r?\\n/).filter((l) => /array\\[/.test(l));" }], expect: [/^parity: fails closed/] },
   { name: "readPositionFiles accepts an object as switches", patches: [{ file: "lib-position.mjs", from: "if (s.f && !Array.isArray(s.j)) throw", to: "if (false) throw" }], expect: [/^read: a switches\.json that is not a list/] },
+  { name: "HERE is worked out when the file loads", patches: [{ file: "lib-position.mjs", from: "export function loadParts(file) {", to: "const HERE0 = path.dirname(fileURLToPath(import.meta.url));\nexport function loadParts(file) {" }], expect: [/^POSITION-OF P4: with node/] },
+  { name: "positionOf drops the places", patches: [{ file: "lib-position.mjs", from: "if (places.length) position.places = places;", to: "" }], expect: [/^POSITION-OF P3: places keep/] },
+  { name: "positionOf throws on a row with no at", patches: [{ file: "lib-position.mjs", from: 'if (!isObj(a) || typeof a.question !== "string"', to: 'if (a?.at.length < 0 || !isObj(a) || typeof a.question !== "string"' }], expect: [/^POSITION-OF P2: a null row/, /^POSITION-OF P1: positionOf on the frozen shape/] },
+  { name: "positionOf's country default changes", patches: [{ file: "lib-position.mjs", from: 'v("position.country", "US")', to: 'v("position.country", "UK")' }], expect: [/^POSITION-OF P1: the position is the object spelled out/] },
+  { name: "positionOf gives an empty places list for no place row", patches: [{ file: "lib-position.mjs", from: "if (places.length) position.places = places;", to: "position.places = places;" }], expect: [/^POSITION-OF P5: .*A:/, /^POSITION-OF P1: with no place row/] },
 ];
 
 if (isMain(import.meta.url) && A.includes("--help")) { console.log("usage: node test-position.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]"); process.exit(0); }

@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { loadContract, CHECKS, typeOptions } from "./profile-inputs.mjs";
-import { placeFaults } from "./lib-position.mjs";
+import { placeFaults, positionOf } from "./lib-position.mjs";
 
 export const REQUIRED_POSITION = ["position.industry", "position.type", "position.site", "position.reach"];
 const SOURCES = ["told", "found-on-them", "found-in-market", "default"];
@@ -21,7 +21,7 @@ export function checkAnswers(answers, contract, industriesDir) {
   const errs = [], rows = Object.fromEntries(contract.rows.filter((r) => r.id).map((r) => [r.id, r]));
   const text = (id) => rows[id]?.question?.question || "";
   const fault = (id, why) => errs.push(`${id}: ${text(id)}${text(id) ? " -> " : ""}${why}`);
-  const given = new Set(), ids = new Set(), byId = {}, places = [];
+  const given = new Set(), ids = new Set(), byId = {};
   for (const a of answers) {
     const id = a?.question, row = rows[id];
     if (!row || !String(id).startsWith("position.")) { errs.push(`${id}: not in the list of position questions (schemas/profile-inputs.json)`); continue; }
@@ -36,7 +36,6 @@ export function checkAnswers(answers, contract, industriesDir) {
       else if (ids.has(a.item)) fault(id, `place id ${a.item} is used twice`);
       ids.add(a.item);
       for (const w of placeFaults(a.value)) fault(id, w);
-      places.push({ id: a.item, ...(a.value && typeof a.value === "object" ? a.value : {}) });
       continue;
     }
     byId[id] = a;
@@ -52,9 +51,7 @@ export function checkAnswers(answers, contract, industriesDir) {
       if (!opts.options && type.value !== "not decided yet") fault("position.type", `${industry.value} has no types list yet: the only answer is "not decided yet"`);
     }
   }
-  const v = (id, d) => (byId[id] ? byId[id].value : d);
-  const position = { industry: v("position.industry"), type: v("position.type"), site: v("position.site"), reach: v("position.reach"), states: v("position.states", []), cities: v("position.cities", []), serves: v("position.serves", []),
-    showsAddress: v("position.showsAddress", null), licenceStates: v("position.licenceStates", []), country: v("position.country", "US"), language: v("position.language", "en"), places };
+  const position = positionOf(answers);
   return { errors: errs, position };
 }
 
@@ -85,7 +82,7 @@ async function cli(argv) {
   fs.mkdirSync(pewp, { recursive: true });
   const out = path.join(pewp, "position.json"), tmp = out + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify({ position, answers }, null, 1) + "\n"); fs.renameSync(tmp, out);
-  console.log(`POSITION WRITTEN ${out} (${position.places.length} places)`);
+  console.log(`POSITION WRITTEN ${out} (${position.places?.length ?? 0} places)`);
   return 0;
 }
 
