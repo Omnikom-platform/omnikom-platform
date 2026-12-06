@@ -21,10 +21,10 @@
 // Every outside thing (the model, the brief, the clock, the output) comes in through one io object, so test-judge.mjs starts no model. The check runs for real, as a child process.
 import fs from "node:fs";
 import path from "node:path";
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
-import { supervised, whichExe } from "./lib-freshness.mjs";
+import { ask as askModel } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { locate } from "./state.mjs";
 import { TOPICS, MIN_SECTIONS, MAX_SECTIONS, MIN_PAGES, PLAIN_TOPIC, checkShape, fullPages, isFloorLine, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
@@ -32,6 +32,7 @@ import { TOPICS, MIN_SECTIONS, MAX_SECTIONS, MIN_PAGES, PLAIN_TOPIC, checkShape,
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillDir = path.resolve(here, "..");
 export const TOOLS = ["Read", "Grep", "Glob"];
+export const JUDGE_ASK = { tools: TOOLS, restricted: true, supervise: true };
 const MAX_ASKS = 2;
 const MAX_REFUSAL_LINES = 40;
 const MAX_ANSWER_CHARS = 20000; // the last answer goes back to the model with its refusal (the first real run rewrote everything and made new faults)
@@ -105,7 +106,7 @@ export async function judge(io, argv) {
   clearOutputs();
   const fixIds = io.fixes().map((f) => f.id), fixEvidence = Object.fromEntries(io.fixes().map((f) => [f.id, f.evidence])), fileTopics = fileTopicsOf(profile);
   const prompt = fill(io.brief(), pewp, filesOf(profile), topicStations, io.fixes());
-  const opts = { model, effort, tools: TOOLS, cwd: pewp, addDirs: [pewp], timeoutMs: Math.round(minutes * 60_000) };
+  const opts = { model, effort, ...JUDGE_ASK, cwd: pewp, addDirs: [pewp], timeoutMs: Math.round(minutes * 60_000) };
   const asks = [], refusals = [];
   let outcome = "failed", values = null, lastAnswer = "", code = 3, last = null, lastObject = null, firstObject = null;
   const finish = () => {
@@ -118,16 +119,14 @@ export async function judge(io, argv) {
   for (let ask = 1; ask <= MAX_ASKS; ask++) {
     const text = ask === 1 ? prompt : prompt + "\n\nYour last answer:\n" + lastAnswer.slice(0, MAX_ANSWER_CHARS) + "\n\nYour answer was refused:\n" + refusals[ask - 2].slice(0, MAX_REFUSAL_LINES).join("\n") + "\nKeep every other part as it was. Every text stays at 160 characters or fewer.\nGive the whole answer again and change only what these lines refuse.\n";
     const t0 = io.now();
-    let r = null, thrown = null;
-    try { r = await io.model(text, opts); } catch (e) { thrown = e; }
-    const row = { seconds: Math.round((io.now() - t0) / 1000), exitCode: r && typeof r.code === "number" ? r.code : null, promptChars: text.length, answerChars: 0, usage: null, costUsd: null };
+    const r = await askModel({ ...opts, prompt: text, io: io.model, now: io.now });
+    const cli = isObj(r.cli) ? r.cli : null;
+    const row = { seconds: r.seconds, exitCode: typeof r.exitCode === "number" ? r.exitCode : null, promptChars: text.length, answerChars: 0, usage: cli?.usage ?? null, costUsd: r.costUsd };
     asks.push(row);
-    if (thrown) return failed("it could not be run: " + String(thrown.message || thrown).slice(0, 160));
-    if (r.timedOut) return failed("it ran past " + minutes + " minutes");
-    if (r.code !== 0) return failed("it ended with code " + r.code);
-    let cli = null; try { cli = JSON.parse(r.stdout); } catch { /* not JSON */ }
-    if (!isObj(cli)) return failed("it printed what is not the CLI's JSON");
-    row.usage = cli.usage ?? null; row.costUsd = typeof cli.total_cost_usd === "number" ? cli.total_cost_usd : null;
+    if (r.kind === "spawn" || r.kind === "not-found") return failed("it could not be run: " + String(r.said).slice(0, 160));
+    if (r.kind === "timeout") return failed("it ran past " + minutes + " minutes");
+    if (r.exitCode !== 0) return failed("it ended with code " + r.exitCode);
+    if (!cli) return failed("it printed what is not the CLI's JSON");
     if (cli.is_error === true) return failed("the CLI reported an error");
     if (typeof cli.result !== "string") return failed("the CLI's JSON has no result text");
     lastAnswer = cli.result; row.answerChars = lastAnswer.length;
@@ -174,37 +173,12 @@ export async function judge(io, argv) {
 }
 
 // ---------- the real outside world ----------
-function killTree(child, isSupervised) {
-  try {
-    if (process.platform === "win32" && !isSupervised) spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", timeout: 10_000 });
-    else child.kill("SIGKILL");
-  } catch { /* gone */ }
-}
-// the claude CLI's argument list for one judge start
-export function claudeArgs(o) {
-  return ["-p", "--model", o.model, "--effort", o.effort, "--output-format", "json", "--no-session-persistence", "--tools", o.tools.join(","), "--allowedTools", o.tools.join(","), "--strict-mcp-config", "--restricted", "--permission-mode", "dontAsk", "--add-dir", ...o.addDirs];
-}
 export function realIo() {
   return {
     log: (l) => console.log(l),
     now: () => Date.now(),
     brief: () => fs.readFileSync(path.join(skillDir, "judge-brief.md"), "utf8"),
     fixes: () => JSON.parse(fs.readFileSync(path.join(skillDir, "client-copy", "fixes.json"), "utf8")),
-    // one headless model: the prompt on STDIN, the CLI's JSON on STDOUT; -> { code, stdout, stderr, timedOut }
-    model: (prompt, o) => new Promise((resolve) => {
-      const args = claudeArgs(o);
-      const sup = supervised(whichExe("claude") || "claude", args, { cwd: o.cwd, env: { ...process.env, CLAUDE_SYNC_SKIP: "1", CLAUDE_LEARN_SKIP: "1" }, timeoutMs: o.timeoutMs + 30_000 });
-      const child = spawn(sup.command, sup.args, { cwd: o.cwd, env: sup.env, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
-      let so = "", se = "", timedOut = false, done = false;
-      const end = (code) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, stdout: so, stderr: se.slice(-2000), timedOut }); };
-      child.stdout.on("data", (d) => (so += d));
-      child.stderr.on("data", (d) => (se += d));
-      child.on("error", (e) => { se += "could not start the model: " + e.message + "\n"; end(null); });
-      child.stdin.on("error", () => {});
-      const timer = setTimeout(() => { timedOut = true; killTree(child, sup.supervised); }, o.timeoutMs);
-      child.on("close", (code) => end(code));
-      child.stdin.end(prompt);
-    }),
   };
 }
 
