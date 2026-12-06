@@ -1,7 +1,7 @@
 // Usage: node test-gather.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]
 // Proof of the Gather button (CLIENT-BOARD-GATHER): POST /gather (Host, Origin, token, 409), the gate (strict arguments, closure, re-count,
-// BLOCKED causes, cap, no raw output), the agent launcher (stdin prompt, explicit isolation flags) and the contract's gather rows.
-// A FAKE start script and a FAKE agent stand in for the runner and for claude: nothing reaches the network or a model.
+// BLOCKED causes, cap, no raw output), the gather loop (a plain program over fixedBy: no model starts, an argv array, no shell, a scratch folder) and the contract's gather rows.
+// A FAKE start script stands in for the runner and a FAKE claude records any model start (there must be none): nothing reaches the network or a model.
 import fs from "node:fs";
 import os from "node:os";
 import http from "node:http";
@@ -159,7 +159,7 @@ async function scenarios(dir) {
 
     // ---- 3 the hook: fail-closed (probe 2026-12-03: git status and cat ran despite the allow-list, so every Bash call is judged first)
     const hk = path.join(tmp, "hk", "scripts"); fs.cpSync(dir, hk, { recursive: true }); fs.copyFileSync(path.join(here, "..", "pipeline.json"), path.join(tmp, "hk", "pipeline.json"));
-    const hkGate = path.join(hk, "gather-gate.mjs").replace(/\\/g, "/"), hkCmd = agent.agentArgv({ gatePath: hkGate }), hkSettings = JSON.parse(hkCmd[hkCmd.indexOf("--settings") + 1]).hooks.PreToolUse[0].hooks[0].command;
+    const hkGate = path.join(hk, "gather-gate.mjs").replace(/\\/g, "/"), hkSettings = 'node "' + hkGate + '" --pretool || exit 2';
     const runHook = (stdin, command = hkSettings) => spawnSync(command, { input: stdin, encoding: "utf8", shell: true, timeout: 30000 });
     const verdict = (r) => (r.status === 0 && /"permissionDecision":\s*"allow"/.test(r.stdout) ? "allow" : r.status === 2 ? "deny" : "odd:" + r.status + ":" + r.stdout.slice(0, 80) + r.stderr.slice(0, 80));
     const hook = (command, tool_name = "Bash") => verdict(runHook(JSON.stringify({ tool_name, tool_input: { command } })));
@@ -171,8 +171,6 @@ async function scenarios(dir) {
     check("3h: a family that is not live, an unknown family and a step outside the closure are denied by the hook before the gate sees them", ["serp", "nonsense"].every((f) => hook('node "' + hkGate + '" sparse ' + f + " psi") === "deny") && hook('node "' + hkGate + '" sparse speed ai-ask') === "deny" && hook('node "' + hkGate + '" sparse speed nope') === "deny", "");
     const fc = [["bad JSON", "{not json"], ["empty stdin", ""], ["null", "null"], ["a number", "5"], ["an array", "[]"], ["no tool_name", JSON.stringify({ tool_input: { command: good } })], ["no tool_input", JSON.stringify({ tool_name: "Bash" })], ["null tool_input", JSON.stringify({ tool_name: "Bash", tool_input: null })], ["no command", JSON.stringify({ tool_name: "Bash", tool_input: {} })], ["command not a string", JSON.stringify({ tool_name: "Bash", tool_input: { command: 5 } })], ["lower-case tool", JSON.stringify({ tool_name: "bash", tool_input: { command: good } })], ["Read", JSON.stringify({ tool_name: "Read", tool_input: { command: good } })], ["an MCP tool", JSON.stringify({ tool_name: "mcp__x__y", tool_input: { command: good } })], ["an unknown tool", JSON.stringify({ tool_name: "Zzz", tool_input: { command: good } })]].map(([n, s]) => [n, verdict(runHook(s))]);
     check("3i: fail-closed: bad JSON, empty input, a missing or mistyped field and every tool but Bash give DENY (exit 2)", fc.every(([, v]) => v === "deny"), JSON.stringify(fc.filter(([, v]) => v !== "deny")));
-    const gone = hkSettings.replace(hkGate, path.join(tmp, "no-such-hook.mjs").replace(/\\/g, "/")), vg = verdict(runHook(JSON.stringify({ tool_name: "Bash", tool_input: { command: good } }), gone));
-    check("3j: the hook command itself is fail-closed: a hook file that is missing (the process exits 1) still gives DENY, as the command ends in || exit 2", vg === "deny" && /\|\| exit 2$/.test(hkSettings), vg + " | " + hkSettings);
     check("3k: the hook never throws on odd input in process either (pretoolDecision returns a decision)", [null, undefined, 5, "x", [], {}, { tool_name: "Bash" }, { tool_name: "Bash", tool_input: { command: {} } }].every((i) => { try { return gate.pretoolDecision(i).allow === false; } catch { return false; } }) && gate.pretoolDecision({ tool_name: "Bash", tool_input: { command: good } }, 5).allow === false && gate.pretoolDecision({ tool_name: "Bash", tool_input: { command: good } }, hkGate, { skillDir: path.join(tmp, "hk") }).allow === true, "");
 
     // ---- 3l the dependency pre-check (the head's ruling 1): state.json + pipeline.json, read as structure, before any spawn
@@ -203,36 +201,42 @@ async function scenarios(dir) {
     const dn = await gate.runGate({ client: wnone.client, family: "speed", step: "psi", skillDir: wnone.root, clientsDir: wnone.clients, startScript: wnone.fake, portOf: async () => 1 });
     check("3r: no run at all (no seo-run.json, no state.json) stays 'run the audit first'", dn.line?.reason === "run the audit first" && wnone.calls().length === 0, JSON.stringify(dn));
     // ---- 8 the agent: its command line, its prompt, its state
-    const gatePath = path.join(dir, "gather-gate.mjs").replace(/\\/g, "/"), argv = agent.agentArgv({ gatePath, maxTurns: 40 }), has = (f) => argv.includes(f), after = (f) => argv[argv.indexOf(f) + 1];
-    check("8a: the argv holds the explicit isolation flags: model, dontAsk, Bash only, the gate pattern alone, strict empty MCP, setting sources, turns, no session file", after("--model") === "sonnet" && after("--permission-mode") === "dontAsk" && after("--tools") === "Bash" && after("--allowedTools") === 'Bash(node "' + gatePath + '":*)' && has("--no-chrome") && has("--disable-slash-commands") && after("--max-budget-usd") === "1" && JSON.parse(after("--settings")).hooks.PreToolUse[0].hooks[0].command === 'node "' + gatePath + '" --pretool || exit 2' && JSON.parse(after("--settings")).hooks.PreToolUse[0].matcher === "Bash" && has("--strict-mcp-config") && after("--mcp-config") === '{"mcpServers":{}}' && has("--setting-sources") && has("--max-turns") && has("--no-session-persistence") && has("-p"), JSON.stringify(argv));
-    check("8b: never bypass, never skip-permissions, never --bare, never an api-key or a port flag", !argv.some((a) => /bypass|skip-permissions|^--bare$|api-key|--port|9333/i.test(a)) && argv.filter((a) => a === "--allowedTools").length === 1, JSON.stringify(argv));
+    const gatePath = path.join(dir, "gather-gate.mjs").replace(/\\/g, "/");
     const row = JSON.parse(fs.readFileSync(path.join(ws.root, "client-board-contract.json"), "utf8")).rows.find((r) => r.id === "speed");
-    const prompt = agent.buildPrompt({ row: { ...row, score: { lowest: { label: "PageSpeed pages", have: 0, floor: 2 } } }, client: "fixture-one", family: "speed", gatePath });
-    check("8c: the prompt holds the family, the floor, the current count, the fixedBy ids and the guard rules, and no key, creds path or secret folder", /speed/.test(prompt) && prompt.includes(row.floor) && /psi/.test(prompt) && /crux/.test(prompt) && /\b2\b/.test(prompt) && /never/i.test(prompt) && !/\.secrets|creds and accounts|api-keys|\.env\b|PSI_API_KEY=/.test(prompt), prompt.slice(0, 400));
-    // a fake claude: reads its stdin, then plays a script (calls the gate in process), then a result event
-    const wg = world(tmp, "wg"); process.env.FAKE_CFG = wg.cfg; wg.set({ writes: [{ file: "psi/2026-12-01.json", json: PSI }] });
-    const launches = []; process.env.ANTHROPIC_API_KEY = "TESTKEYVALUE-not-real";
-    const fakeClaude = (script) => (cmd, args, opts) => {
-      const child = new EventEmitter(), stdout = new PassThrough(), stdin = new PassThrough(); let got = ""; stdin.on("data", (d) => (got += d)); child.stdin = stdin; child.stdout = stdout; child.stderr = new PassThrough(); child.kill = () => { child.killed = true; stdout.end(); child.emit("close", null); };
-      launches.push({ cmd, args, opts, stdin: () => got });
-      stdin.on("end", async () => { stdout.write(JSON.stringify({ type: "system", subtype: "init", permissionMode: "dontAsk", apiKeySource: "none", tools: ["Bash"], mcp_servers: [] }) + "\n"); stdout.write(JSON.stringify({ type: "assistant", message: { content: [{ type: "text", text: "key=" + SECRET }] } }) + "\n"); await script(); stdout.write(JSON.stringify({ type: "result", num_turns: 3, total_cost_usd: 0.0123 }) + "\n"); if (!child.killed) { stdout.end(); child.emit("close", 0); } });
+    // the seam: runStep replaces the model start. A fake claude is passed as spawnFn everywhere: any launch it records is a model start.
+    const launches = [];
+    const fakeClaude = (cmd, args, opts) => {
+      const child = new EventEmitter(), stdout = new PassThrough(), stdin = new PassThrough(); child.stdin = stdin; child.stdout = stdout; child.stderr = new PassThrough(); child.kill = () => { stdout.end(); child.emit("close", null); };
+      launches.push({ cmd, args, opts }); stdin.on("end", () => { stdout.end(); child.emit("close", 0); });
+      if (!(opts?.stdio?.[0] === "pipe")) setTimeout(() => { stdout.write(JSON.stringify({ family: "speed", step: args[3], exit: 0, state: "GAP" }) + "\n"); stdout.end(); child.emit("close", 0); }, 5);
       return child;
     };
-    const gateCall = (step, o = {}) => gate.runGate({ client: wg.client, family: "speed", step, skillDir: wg.root, clientsDir: wg.clients, startScript: wg.fake, portOf: async () => 1, ...o });
-    const g1 = await agent.runGather({ host: wg.host, client: wg.client, family: "speed", skillDir: wg.root, clientsDir: wg.clients, spawnFn: fakeClaude(async () => { await gateCall("psi"); }), gatePath });
-    const L = launches[0];
-    check("8d: claude is started by an argv array, no shell, the prompt written to STDIN and absent from the argv", L && L.cmd && Array.isArray(L.args) && L.opts.shell !== true && /speed/.test(L.stdin()) && !L.args.some((a) => /Gather the speed|floor/i.test(a)) && L.args.includes("-p"), JSON.stringify([L && L.args, L && L.opts && L.opts.shell]));
-    check("8e: its working folder is a scratch folder outside the repo, and ANTHROPIC_API_KEY is not passed (the CLI login is used)", L && L.opts.cwd && !path.resolve(L.opts.cwd).toLowerCase().startsWith(path.resolve(here, "..", "..", "..").toLowerCase()) && !path.resolve(L.opts.cwd).toLowerCase().startsWith(path.resolve(dir).toLowerCase()) && path.resolve(L.opts.cwd).toLowerCase().startsWith(path.resolve(os.tmpdir()).toLowerCase()) && !("ANTHROPIC_API_KEY" in (L.opts.env ?? {})), JSON.stringify([L && L.opts.cwd]));
-    const st = gate.readStatus(wg.root, wg.client);
-    check("8f: the gather ends from the gate's last state and records it in the state file", ["at floor", "blocked"].includes(st.status) && g1.status === st.status && st.family === "speed" && Array.isArray(st.log) && st.log.length >= 1 && st.turns === 3 && st.costUsd === 0.0123, JSON.stringify([g1, st]));
-    check("8g: the status and the state file hold only fixed fields and never the agent's own words or a step's output", !JSON.stringify(st).includes(SECRET) && !fs.readFileSync(gate.gatherFiles(wg.root, wg.client).state, "utf8").includes(SECRET) && st.log.every((x) => Object.keys(x).every((k) => ["family", "step", "exit", "have", "floor", "state", "reason"].includes(k))), JSON.stringify(st).slice(0, 400));
+    const gatherArgs = (w, o = {}) => ({ host: w.host, client: w.client, family: "speed", skillDir: w.root, clientsDir: w.clients, gatePath, spawnFn: fakeClaude, ...o });
+    const wl = world(tmp, "wl"), cs = [];
+    const codeOnly = fs.readFileSync(path.join(dir, "gather-agent.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+    await agent.runGather(gatherArgs(wl, { runStep: async (a) => { cs.push(a); return { family: "speed", step: a.step, state: "GAP" }; } }));
+    check("8a: gather starts no model: with a runStep given, no process is launched, and gather-agent.mjs holds no claude, model flag, argv builder or prompt builder", launches.length === 0 && !/claude|--model|agentArgv|buildPrompt/i.test(codeOnly) && typeof agent.agentArgv === "undefined", JSON.stringify([launches.length, /claude|--model|agentArgv|buildPrompt/i.exec(codeOnly)?.[0]]));
+    check("8c: the loop runs exactly the fixedBy ids, in order, each once, with the client, the family and the gate path", row.fixedBy.length >= 2 && JSON.stringify(cs.map((a) => a.step)) === JSON.stringify(row.fixedBy) && cs.every((a) => a.client === "fixture-one" && a.family === "speed"), JSON.stringify([cs.map((a) => a.step), row.fixedBy]));
+    const wd = world(tmp, "wd"); launches.length = 0; process.env.ANTHROPIC_API_KEY = "TESTKEYVALUE-not-real";
+    await agent.runGather(gatherArgs(wd));
+    const L = launches[0], envHas = L && L.opts.env && ("ANTHROPIC_API_KEY" in L.opts.env || "ANTHROPIC_AUTH_TOKEN" in L.opts.env);
     delete process.env.ANTHROPIC_API_KEY;
-    const wh = world(tmp, "wh"); process.env.FAKE_CFG = wh.cfg; wh.set({ exit: 3 }); let killedAfterBlock = false;
-    const gh = await agent.runGather({ host: wh.host, client: wh.client, family: "speed", skillDir: wh.root, clientsDir: wh.clients, gatePath, spawnFn: (cmd, args, opts) => { const c = fakeClaude(async () => { await gate.runGate({ client: wh.client, family: "speed", step: "psi", skillDir: wh.root, clientsDir: wh.clients, startScript: wh.fake, portOf: async () => 1 }); await new Promise((r) => setTimeout(r, 400)); })(cmd, args, opts); const k = c.kill; c.kill = () => { killedAfterBlock = true; k(); }; return c; } });
-    check("8h: a BLOCKED gate line ends the gather BLOCKED and the launcher stops the agent", gh.status === "blocked" && killedAfterBlock && gate.readStatus(wh.root, wh.client).status === "blocked", JSON.stringify([gh, killedAfterBlock]));
+    check("8d: the loop starts the gate by an argv array: node, the gate path, client, family, step; no shell; a scratch folder outside the repo; no model login in the environment; never claude", L && L.cmd === process.execPath && Array.isArray(L.args) && L.args[0] === gatePath && L.args[1] === "fixture-one" && L.args[2] === "speed" && L.args[3] === row.fixedBy[0] && L.opts.shell === false && launches.every((x) => !/claude/i.test(x.cmd)) && L.opts.cwd && path.resolve(L.opts.cwd).toLowerCase().startsWith(path.resolve(os.tmpdir()).toLowerCase()) && !path.resolve(L.opts.cwd).toLowerCase().startsWith(path.resolve(here, "..", "..", "..").toLowerCase()) && !envHas, JSON.stringify([L && L.cmd, L && L.args, L && L.opts && L.opts.shell, L && L.opts.cwd, envHas]));
+    const wg = world(tmp, "wg"); process.env.FAKE_CFG = wg.cfg; wg.set({ writes: [{ file: "psi/2026-12-01.json", json: PSI }] });
+    const gateCall = (w, step, o = {}) => gate.runGate({ client: w.client, family: "speed", step, skillDir: w.root, clientsDir: w.clients, startScript: w.fake, portOf: async () => 1, ...o });
+    const g1 = await agent.runGather(gatherArgs(wg, { runStep: async ({ step }) => ({ ...(await gateCall(wg, step)).line, out: "key=" + SECRET }) }));
+    const st = gate.readStatus(wg.root, wg.client);
+    check("8f: the gather ends from the gate's last state and records it in the state file", ["at floor", "blocked"].includes(st.status) && g1.status === st.status && st.family === "speed" && Array.isArray(st.log) && st.log.length >= 1, JSON.stringify([g1, st]));
+    check("8g: the status and the state file hold only fixed fields and never a step's output", !JSON.stringify(st).includes(SECRET) && !fs.readFileSync(gate.gatherFiles(wg.root, wg.client).state, "utf8").includes(SECRET) && st.log.every((x) => Object.keys(x).every((k) => ["family", "step", "exit", "have", "floor", "state", "reason"].includes(k))), JSON.stringify(st).slice(0, 400));
+    const wh = world(tmp, "wh"); process.env.FAKE_CFG = wh.cfg; wh.set({ exit: 3 }); const hc = [];
+    const gh = await agent.runGather(gatherArgs(wh, { runStep: async ({ step }) => { hc.push(step); return (await gateCall(wh, step)).line; } }));
+    check("8h: the loop stops at the first BLOCKED line and runs no later step", gh.status === "blocked" && hc.length === 1 && gate.readStatus(wh.root, wh.client).status === "blocked", JSON.stringify([gh, hc]));
     const wi = world(tmp, "wi");
-    const gi = await agent.runGather({ host: wi.host, client: wi.client, family: "speed", skillDir: wi.root, clientsDir: wi.clients, gatePath, spawnFn: fakeClaude(async () => {}) });
-    check("8i: an agent that ends without any gate line ends BLOCKED, never at floor", gi.status === "blocked" && gate.readStatus(wi.root, wi.client).status === "blocked", JSON.stringify(gi));
+    const gi = await agent.runGather(gatherArgs(wi, { runStep: async () => null }));
+    check("8i: a loop with no gate line ends BLOCKED, never at floor", gi.status === "blocked" && gate.readStatus(wi.root, wi.client).status === "blocked", JSON.stringify(gi));
+    const wj = world(tmp, "wj"), jc = [];
+    await agent.runGather(gatherArgs(wj, { runStep: async ({ step }) => { jc.push(step); return { family: "speed", step, state: "AT FLOOR" }; } }));
+    check("8j: AT FLOOR stops the loop before the next step", jc.length === 1, JSON.stringify(jc));
 
     // ---- 9 the server
     const wsrv = world(tmp, "wsrv", (c) => { c.rows.find((r) => r.id === "serp").gather.reason = "Google waits for S5G, test text"; });
@@ -294,40 +298,28 @@ const MUTANTS = [
   one("a client with no run is started", "gather-gate.mjs", 'if (!readJson(path.join(pewp, "seo-run.json"))) return emit(', "if (false) return emit(", /^5g:/),
   one("the cap is not checked", "gather-gate.mjs", "if (logLines(files.log).length >= MAX_CALLS) return", "if (false) return", /^6a:/),
   one("the cap is 3000", "gather-gate.mjs", "MAX_CALLS = 30;", "MAX_CALLS = 3000;", /^6a:/),
-  one("the agent's model is not sonnet", "gather-agent.mjs", '"--model", "sonnet"', '"--model", "opus"', /^8a:/),
-  one("the agent runs in bypass mode", "gather-agent.mjs", '"--permission-mode", "dontAsk"', '"--permission-mode", "bypassPermissions"', /^8a:/, /^8b:/),
-  one("the agent has more tools than Bash", "gather-agent.mjs", '"--tools", "Bash",', '"--tools", "Bash,Read",', /^8a:/),
-  one("the allow-list is all of Bash", "gather-agent.mjs", "'Bash(node \"' + gatePath + '\":*)'", '"Bash"', /^8a:/),
   one("the hook lets a chained line through", "gather-gate.mjs", "([a-z0-9-]+)$'));", "([a-z0-9-]+)'));", /^3g:/),
   one("the hook allows on a parse error", "gather-gate.mjs", "const d = pretoolDecision(i);", "const d = i === null ? { allow: true } : pretoolDecision(i);", /^3i:/),
   one("the hook allows a tool that is not Bash", "gather-gate.mjs", 'input.tool_name !== "Bash") return deny(', 'input.tool_name === "Zzz") return deny(', /^3i:/),
   one("the hook allows a call with no command string", "gather-gate.mjs", 'if (typeof cmd !== "string") return deny("only the gather gate may run");', 'if (typeof cmd !== "string") return { allow: true };', /^3i:/),
   one("the hook allows when it throws", "gather-gate.mjs", 'catch { return deny("the hook could not judge the call"); }', 'catch { return { allow: true }; }', /^3k:/),
   one("the hook does not judge the family or the step", "gather-gate.mjs", "return shape.error ? deny(shape.error) : { allow: true };", "return { allow: true };", /^3h:/),
-  one("a crash of the hook process is not a deny", "gather-agent.mjs", "--pretool || exit 2'", "--pretool'", /^3j:/),
   one("a deny exits 0", "gather-gate.mjs", "console.error(d.reason); process.exit(2);", "console.error(d.reason); process.exit(0);", /^3g:/, /^3i:/),
   one("a missing dependency is run anyway", "gather-gate.mjs", 'if (pend?.need) return emit(was, null, "NEEDS", REASONS.needsStep, pend.need);', "", /^3l:/, /^3m:/),
   one("a dependency that needs a person is signed for", "gather-gate.mjs", 'if (pend?.person) return emit(', 'if (false) return emit(', /^3n:/),
   one("a dependency outside the closure is not stopped", "gather-gate.mjs", "if (pend?.outside) return emit(", "if (false) return emit(", /^3o:/),
   one("NEEDS names the nearest missing step, not the deepest", "gather-gate.mjs", "const deeper = visit(d); if (deeper) return deeper;", "", /^3m:/),
   one("a done step is read as missing", "gather-gate.mjs", "done = (id) => Boolean(state?.stages?.[id]?.doneAt)", "done = (id) => false", /^3p:/),
-  one("the Bash hook is not set", "gather-agent.mjs", "command: 'node \"' + gatePath + '\" --pretool || exit 2'", 'command: "true"', /^8a:/),
-  one("Chrome is left on", "gather-agent.mjs", '"--no-chrome", ', "", /^8a:/),
-  one("MCP servers are not strict", "gather-agent.mjs", '"--strict-mcp-config", ', "", /^8a:/),
-  one("the settings sources are not named", "gather-agent.mjs", '"--setting-sources", "", ', "", /^8a:/),
-  one("the turns are not capped", "gather-agent.mjs", '"--max-turns", String(maxTurns), ', "", /^8a:/),
-  one("the session is saved", "gather-agent.mjs", '"--no-session-persistence", ', "", /^8a:/),
-  one("--bare is passed", "gather-agent.mjs", '"-p", "--model"', '"-p", "--bare", "--model"', /^8b:/),
-  one("skip-permissions is passed", "gather-agent.mjs", '"--no-session-persistence", ', '"--no-session-persistence", "--dangerously-skip-permissions", ', /^8b:/),
-  one("the prompt is not on stdin", "gather-agent.mjs", "child.stdin.end(buildPrompt({ row, client, family, gatePath }));", 'child.stdin.end("");', /^8d:/),
-  one("the agent starts through a shell", "gather-agent.mjs", 'shell: false, windowsHide: true, stdio: ["pipe", "pipe", "ignore"]', 'shell: true, windowsHide: true, stdio: ["pipe", "pipe", "ignore"]', /^8d:/),
-  one("the agent works inside the repo", "gather-agent.mjs", "cwd: scratch,", "cwd: here,", /^8e:/),
-  one("the api key is passed on", "gather-agent.mjs", "delete env.ANTHROPIC_API_KEY; ", "", /^8e:/),
-  one("raw agent output goes into the state file", "gather-agent.mjs", 'const keep = (ev) => { if (ev?.type === "result") {', 'const keep = (ev) => { st.raw = (st.raw ?? "") + JSON.stringify(ev); if (ev?.type === "result") {', /^8g:/),
-  one("the agent is not stopped at BLOCKED", "gather-agent.mjs", "if (!stopped && terminal())", "if (false)", /^8h:/),
-  one("an agent with no gate line ends at floor", "gather-agent.mjs", ': { status: "blocked", reason: REASONS.noResult }', ': { status: "at floor", reason: null }', /^8i:/),
-  one("the prompt leaves out the floor", "gather-agent.mjs", '"The floor: " + row.floor,', "", /^8c:/),
-  one("the prompt names the secrets folder", "gather-agent.mjs", '"Rules: never retry a step.', '"Rules: read .secrets/api-keys.env. Never retry a step.', /^8c:/),
+  one("the loop starts the gate through a shell", "gather-agent.mjs", 'shell: false, windowsHide: true, stdio: ["ignore", "pipe", "ignore"]', 'shell: true, windowsHide: true, stdio: ["ignore", "pipe", "ignore"]', /^8d:/),
+  one("the loop starts a model, not the gate", "gather-agent.mjs", "spawnFn(process.execPath, [gatePath,", 'spawnFn("claude", [gatePath,', /^8a:/, /^8d:/),
+  one("the loop works inside the repo", "gather-agent.mjs", "cwd: scratch,", "cwd: here,", /^8d:/),
+  one("the api key is passed on", "gather-agent.mjs", "delete env.ANTHROPIC_API_KEY; ", "", /^8d:/),
+  one("raw step output goes into the state file", "gather-agent.mjs", "const line = await run({ client, family, step, gatePath });", "const line = await run({ client, family, step, gatePath }); st.raw = JSON.stringify(line);", /^8g:/),
+  one("the loop runs a step after a BLOCKED line", "gather-agent.mjs", 'if (line?.state === "AT FLOOR" || line?.state === "BLOCKED") break;', "if (false) break;", /^8h:/),
+  one("AT FLOOR does not stop the loop", "gather-agent.mjs", 'line?.state === "AT FLOOR" || ', "", /^8j:/),
+  one("a loop with no gate line ends at floor", "gather-agent.mjs", ': { status: "blocked", reason: REASONS.noResult }', ': { status: "at floor", reason: null }', /^8i:/),
+  one("the loop skips a fixedBy id", "gather-agent.mjs", "const ids = row.fixedBy ?? [];", "const ids = (row.fixedBy ?? []).slice(1);", /^8c:/),
+  one("the loop runs a step twice", "gather-agent.mjs", "const ids = row.fixedBy ?? [];", "const ids = (row.fixedBy ?? []).concat((row.fixedBy ?? []).slice(0, 1));", /^8c:/),
   one("the Origin is not checked", "board-server.mjs", 'if (req.headers.origin !== "http://" + req.headers.host)', "if (false)", /^9b:/),
   one("the token is not checked", "board-server.mjs", "!same(b.token, token)", "false", /^9b:/),
   one("a second press is accepted", "board-server.mjs", "if (running.has(b.client)) return j(409,", "if (false) return j(409,", /^9d:/),
