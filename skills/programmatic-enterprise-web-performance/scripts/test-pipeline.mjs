@@ -37,6 +37,80 @@ function usageText(file) {
 }
 const flagRe = (f) => new RegExp(`(^|[^\\w-])${f.replace(/[-]/g, "\\-")}($|[^\\w-])`);
 
+// ---------------- U, the part that only reads (no script runs, no network) ----------------
+// A script's own minimum for --gap-ms, read from its source: its own "export const MIN_GAP_MS = n", else the MIN_GAP_MS it takes from lib-polite.mjs. null = not found.
+const ownMin = (code) => { const m = /export const MIN_GAP_MS\s*=\s*(\d+)/.exec(code); return m ? Number(m[1]) : null; };
+function minGapOf(src, file, sdir) {
+  const own = ownMin(src); if (own !== null) return own;
+  if (!/\bMIN_GAP_MS\b/.test(src) || !/from\s+["']\.\/lib-polite\.mjs["']/.test(src)) return null;
+  const lp = importedFile("./lib-polite.mjs", file, sdir);
+  return lp ? ownMin(fs.readFileSync(lp, "utf8")) : null;
+}
+let realRoot = scriptsDir; // a mutant copy of this file sets it to the real tree through uReadRows
+// a module path a script imports by a relative path; a mutant copy holds only scripts/, so a path missing there is read from the real tree
+function importedFile(spec, file, sdir) {
+  for (const base of [file, path.join(realRoot, path.relative(sdir, file))]) { const p = path.resolve(path.dirname(base), spec); if (fs.existsSync(p) && fs.statSync(p).isFile()) return p; }
+  return null;
+}
+// strip // and /* */ comments outside strings, so a word named only in a comment is not a word of the module
+function stripComments(code) {
+  let out = "", i = 0, q = null;
+  while (i < code.length) {
+    const c = code[i], n = code[i + 1];
+    if (q) { out += c; if (c === "\\") { out += n ?? ""; i += 2; continue; } if (c === q) q = null; i++; continue; }
+    if (c === '"' || c === "'" || c === "`") { q = c; out += c; i++; continue; }
+    if (c === "/" && n === "/") { while (i < code.length && code[i] !== "\n") i++; continue; }
+    if (c === "/" && n === "*") { const e = code.indexOf("*/", i + 2); i = e < 0 ? code.length : e + 2; out += " "; continue; }
+    out += c; i++;
+  }
+  return out;
+}
+// a bare word is known to a module that a script imports by a relative path (one level) when the module has it as a quoted string or as an object key
+export function importsKnow(word, file, sdir) {
+  const src = fs.readFileSync(file, "utf8");
+  const specs = [...stripComments(src).matchAll(/(?:from\s*|import\s*\(\s*)["'](\.{1,2}\/[^"']+)["']/g)].map((m) => m[1]);
+  for (const spec of specs) {
+    const p = importedFile(spec, file, sdir); if (!p) continue;
+    const code = stripComments(fs.readFileSync(p, "utf8"));
+    if (new RegExp(`(["'\`])${word}\\1`).test(code) || new RegExp(`(^|[{,])\\s*${word}\\s*:`, "m").test(code)) return true;
+  }
+  return false;
+}
+
+export async function uReadRows(sdir, manifest, real = null) {
+  if (real) realRoot = real;
+  const rows = [];
+  const add = (name, ok, detail = "", note = "") => rows.push({ name, ok: !!ok, detail: ok ? "" : String(detail).slice(0, 900), note });
+  for (const s of manifest.steps.filter((x) => x.script)) {
+    const file = path.join(sdir, path.basename(s.script));
+    if (!fs.existsSync(file)) { add(`U: ${s.id}: ${s.script} exists`, false, `${file} missing`); continue; }
+    const { text, src } = usageText(file);
+    const flags = s.args.filter((a) => /^--[a-z]/.test(a));
+    const words = s.args.filter((a) => /^[a-z]+$/.test(a));
+    const missing = flags.filter((f2) => !flagRe(f2).test(text));
+    const sourceOnly = missing.filter((f2) => src.includes(`"${f2.slice(2)}"`) || src.includes(`"${f2}"`) || src.includes(`'${f2.slice(2)}'`));
+    const unknown = missing.filter((f2) => !sourceOnly.includes(f2));
+    const lostWords = words.filter((w2) => !src.includes(`"${w2}"`) && !new RegExp(`\\b${w2}\\b`).test(text) && !importsKnow(w2, file, sdir));
+    add(`U: ${s.id}: every flag and word of its args is known to ${path.basename(s.script)}`, !unknown.length && !lostWords.length, `not in the usage text or the source: ${[...unknown, ...lostWords].join(" ")}`,
+      sourceOnly.length ? `CHECKED against usage text; source only (missing from its usage line): ${sourceOnly.join(" ")}` : "CHECKED against usage text");
+    const gi = s.args.indexOf("--gap-ms");
+    if (gi >= 0 && /^\d+$/.test(String(s.args[gi + 1]))) {
+      const v = Number(s.args[gi + 1]), min = minGapOf(src, file, sdir);
+      add(`U: ${s.id}: its --gap-ms ${v} is not below the minimum of ${path.basename(s.script)}${min === null ? "" : ` (${min})`}`, min !== null && v >= min, min === null ? `no MIN_GAP_MS found in ${path.basename(s.script)} or in lib-polite.mjs` : `--gap-ms ${v} is below the script's own minimum of ${min} ms: it exits 2 before any fetch`, "READ from the script's MIN_GAP_MS");
+    }
+  }
+  // the word check reads comment-free code of an imported module: a word only in a comment is NOT known (invented modules, no real script)
+  const inv = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-pipeline-inv-"));
+  try {
+    fs.writeFileSync(path.join(inv, "mod.mjs"), "// the word \"zebra\" and zebra: 1 are only in this comment\n/* \"zebra\" */\nexport const FAM = { quokka: 1, \"okapi\": 2 };\nexport const W = \"tapir\";\n");
+    fs.writeFileSync(path.join(inv, "one.mjs"), "import { FAM } from \"./mod.mjs\";\nexport default FAM;\n");
+    const one = path.join(inv, "one.mjs");
+    add("U: a word found only in a comment of an imported module is NOT known", !importsKnow("zebra", one, inv), "zebra is named only in a comment of mod.mjs and was reported as known");
+    add("U: a word that is an object key or a quoted string of an imported module is known", importsKnow("quokka", one, inv) && importsKnow("okapi", one, inv) && importsKnow("tapir", one, inv) && !importsKnow("gnu", one, inv), "an object key, a quoted key and a quoted string of mod.mjs are known; a word it does not hold is not");
+  } finally { fs.rmSync(inv, { recursive: true, force: true, maxRetries: 5 }); }
+  return rows;
+}
+
 async function scenarios(sdir) {
   const results = [];
   const check = (name, ok, detail = "", note = "") => results.push({ name, ok: !!ok, detail: ok ? "" : String(detail).slice(0, 900), note });
@@ -401,7 +475,7 @@ async function scenarios(sdir) {
       ["a new checker result makes the report stale: report-live's inputs hold {work}/checker/.checks/causes.json, so the engine's inputNewer names it when it is newer than report.json and finds nothing when it is older (SKILL-REPORT-1 P3)", (m) => { const cz = "/s/site-checks/fixture.test/work/checker/.checks/causes.json", rz = "/s/site-checks/fixture.test/.pewp/report.json", s = step(m, "report-live"); const at = (ms) => { const F = { [cz]: ms, [rz]: 1_700_000_000_000 }, io = { existsSync: (p) => p in F, statSync: (p) => ({ size: 5, mtimeMs: F[p], isDirectory: () => false }), readdirSync: () => [] }; return lib.inputNewer(s, vars, lib.evidenceState(s, vars, { since: 0, io }).files, { io }); }; return at(1_700_003_600_000)?.input === cz && at(1_699_996_400_000) === null; }, (m) => { step(m, "report-live").inputs = step(m, "report-live").inputs.filter((i) => i !== "{work}/checker/.checks/causes.json"); }],
       ["city-centres writes captures/local/grid/cities.json and local-grid-plan waits for it", (m) => step(m, "city-centres").outputs.join() === "{pewp}/captures/local/grid/cities.json" && step(m, "local-grid-plan").dependsOn.includes("city-centres") && step(m, "city-centres").dependsOn.join() === "approve-business", (m) => { step(m, "local-grid-plan").dependsOn = step(m, "local-grid-plan").dependsOn.filter((d) => d !== "city-centres"); }],
       ["psi asks for three runs per page and strategy, and demand-bing asks for the client's own site stats (BLOCKED until Omnikom has verified the domain in its Bing account)", (m) => step(m, "psi").args.join(" ").includes("--runs 3") && step(m, "demand-bing").args.includes("--site-stats"), (m) => { step(m, "psi").args = step(m, "psi").args.filter((a, i, arr) => a !== "--runs" && arr[i - 1] !== "--runs"); }],
-      ["authority-anchors comes from WO 42 with the head of operations' limits: it depends on authority only, 600 requests 3 s apart (data host only), 60 minutes, and keeps its exit 3 meaning; it has no exit 4 entry (a stop by Common Crawl is exit 0 with a PARTIAL: last line)", (m) => { const s = step(m, "authority-anchors"); return s.dependsOn.join() === "authority" && s.args.join(" ") === "{pewp} --max-requests 600 --gap-ms 3000" && s.timeoutMinutes === 60 && /^BLOCKED/.test(s.exit?.[3] || "") && s.exit?.[4] === undefined; }, (m) => { delete step(m, "authority-anchors").exit; }],
+      ["authority-anchors comes from WO 42 with the head of operations' limits: it depends on authority only, 600 requests and no gap of its own (the script's floor holds the pace, data host only), 60 minutes, and keeps its exit 3 meaning; it has no exit 4 entry (a stop by Common Crawl is exit 0 with a PARTIAL: last line)", (m) => { const s = step(m, "authority-anchors"); return s.dependsOn.join() === "authority" && s.args.join(" ") === "{pewp} --max-requests 600" && s.timeoutMinutes === 60 && /^BLOCKED/.test(s.exit?.[3] || "") && s.exit?.[4] === undefined; }, (m) => { delete step(m, "authority-anchors").exit; }],
       ["approve-competitors' brief names the page the owner reads, {pewp}/research/competitors-proposed.md, and the script that writes it with the proposed list, competitors-discover.mjs as the hand route, the step rivals-check as the one step that writes the list, and that script still writes both files (SKILL-APPROVE-1 A3; 8b)", (m) => { const b = step(m, "approve-competitors").brief, src = fs.readFileSync(path.join(sdir, "competitors-discover.mjs"), "utf8"); return b.includes("{pewp}/research/competitors-proposed.md") && b.includes("`node scripts/competitors-discover.mjs {key} --cwd {skill}`") && src.includes('"competitors-proposed.md"') && src.includes('"competitors-proposed.json"') && b.includes("The step rivals-check writes that file") && m.steps.filter((x) => x.outputs.some((o) => o.includes("competitors-proposed"))).map((x) => x.id).join() === "rivals-check"; }, (m) => { step(m, "approve-competitors").brief = "Show the owner the competitor list."; }],
     ];
     FACTS.push(["no step of the manifest takes {url}: a run on profile:<slug> has no url, so every target is {key}", (m) => m.steps.every((x) => !JSON.stringify([x.args, x.inputs, x.outputs, x.evidence, x.brief]).includes("{url}")), (m) => { step(m, "doctor").args.push("{url}"); }]);
@@ -457,33 +531,26 @@ async function scenarios(sdir) {
     }
 
     // ---------------- U: every script step's args are accepted by its script ----------------
-    const guard = path.join(sdir, "netguard-import.mjs");
-    const netLog = path.join(tmp, "net.log");
-    const runIt = (file, args, env) => new Promise((resolve) => {
-      const c = spawn(process.execPath, ["--import", pathToFileURL(guard).href, file, ...args], { cwd: tmp, env: { ...process.env, PEWP_NETGUARD_LOG: netLog, USERPROFILE: tmp, HOME: tmp, NODE_OPTIONS: "", PSI_API_KEY: "", BING_WEBMASTER_KEY: "", REDDIT_TOKEN: "", CRUX_API_KEY: "", ...env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
-      let out = ""; c.stdout.on("data", (d) => (out += d)); c.stderr.on("data", (d) => (out += d));
-      const timer = setTimeout(() => { out += "TIMED OUT"; c.kill(); }, 60_000);
-      c.on("close", (code) => { clearTimeout(timer); resolve({ code, out }); });
-    });
-    const runCwd = path.join(tmp, "run"); fs.mkdirSync(runCwd);
-    const pewpDir = path.join(runCwd, "site-checks", "fixture.test", ".pewp");
-    fs.mkdirSync(path.dirname(pewpDir), { recursive: true }); fs.cpSync(path.join(skillDir, "fixtures", "pewp"), pewpDir, { recursive: true });
-    fs.mkdirSync(path.join(pewpDir, "approved"), { recursive: true }); fs.writeFileSync(path.join(pewpDir, "approved", "seeds.json"), JSON.stringify({ queries: [{ query: "historic homes for sale" }] }));
-    const V = { url: URL1, client: "fixture-client", host: "fixture.test", skill: skillDir, runDir: path.join(runCwd, "site-checks", "fixture.test"), pewp: pewpDir, work: path.join(runCwd, "site-checks", "fixture.test", "work") };
-    // the mutants of S, V, O and E do not touch the scripts' arguments: U runs once, on the real tree
-    for (const s of sdir === scriptsDir && !A.includes("--no-scripts") ? manifest.steps.filter((x) => x.script) : []) {
-      const file = path.join(sdir, path.basename(s.script));
-      if (!fs.existsSync(file)) { check(`U: ${s.id}: ${s.script} exists`, false, `${file} missing`); continue; }
-      const { text, src } = usageText(file);
-      const flags = s.args.filter((a) => /^--[a-z]/.test(a));
-      const words = s.args.filter((a) => /^[a-z]+$/.test(a));
-      const missing = flags.filter((f2) => !flagRe(f2).test(text));
-      const sourceOnly = missing.filter((f2) => src.includes(`"${f2.slice(2)}"`) || src.includes(`"${f2}"`) || src.includes(`'${f2.slice(2)}'`));
-      const unknown = missing.filter((f2) => !sourceOnly.includes(f2));
-      const lostWords = words.filter((w2) => !src.includes(`"${w2}"`) && !new RegExp(`\\b${w2}\\b`).test(text));
-      check(`U: ${s.id}: every flag and word of its args is known to ${path.basename(s.script)}`, !unknown.length && !lostWords.length, `not in the usage text or the source: ${[...unknown, ...lostWords].join(" ")}`,
-        sourceOnly.length ? `CHECKED against usage text; source only (missing from its usage line): ${sourceOnly.join(" ")}` : "CHECKED against usage text");
-      if (RUN_STEPS.includes(s.id)) {
+    // the part that only READS (flags, words, a --gap-ms under the script's own minimum) runs on every plain run, CI's included;
+    // the part that RUNS the scripts stays behind --no-scripts and runs once, on the real tree
+    for (const r of await uReadRows(sdir, manifest)) check(r.name, r.ok, r.detail, r.note);
+    if (sdir === scriptsDir && !A.includes("--no-scripts")) {
+      const guard = path.join(sdir, "netguard-import.mjs");
+      const netLog = path.join(tmp, "net.log");
+      const runIt = (file, args, env) => new Promise((resolve) => {
+        const c = spawn(process.execPath, ["--import", pathToFileURL(guard).href, file, ...args], { cwd: tmp, env: { ...process.env, PEWP_NETGUARD_LOG: netLog, USERPROFILE: tmp, HOME: tmp, NODE_OPTIONS: "", PSI_API_KEY: "", BING_WEBMASTER_KEY: "", REDDIT_TOKEN: "", CRUX_API_KEY: "", ...env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+        let out = ""; c.stdout.on("data", (d) => (out += d)); c.stderr.on("data", (d) => (out += d));
+        const timer = setTimeout(() => { out += "TIMED OUT"; c.kill(); }, 60_000);
+        c.on("close", (code) => { clearTimeout(timer); resolve({ code, out }); });
+      });
+      const runCwd = path.join(tmp, "run"); fs.mkdirSync(runCwd);
+      const pewpDir = path.join(runCwd, "site-checks", "fixture.test", ".pewp");
+      fs.mkdirSync(path.dirname(pewpDir), { recursive: true }); fs.cpSync(path.join(skillDir, "fixtures", "pewp"), pewpDir, { recursive: true });
+      fs.mkdirSync(path.join(pewpDir, "approved"), { recursive: true }); fs.writeFileSync(path.join(pewpDir, "approved", "seeds.json"), JSON.stringify({ queries: [{ query: "historic homes for sale" }] }));
+      const V = { url: URL1, client: "fixture-client", host: "fixture.test", skill: skillDir, runDir: path.join(runCwd, "site-checks", "fixture.test"), pewp: pewpDir, work: path.join(runCwd, "site-checks", "fixture.test", "work") };
+      for (const s of manifest.steps.filter((x) => x.script && RUN_STEPS.includes(x.id))) {
+        const file = path.join(sdir, path.basename(s.script));
+        if (!fs.existsSync(file)) continue; // the read part has already failed this step
         const args = s.args.map((a) => lib.substitute(a, V)).map((a, i, arr) => (arr[i - 1] === "--cwd" ? runCwd : a));
         fs.rmSync(netLog, { force: true }); // one step that wrongly reaches out must not fail the steps after it
         const res = await runIt(file, args, {});
@@ -609,6 +676,11 @@ const MUTANTS = [
   { name: "[needs] the needs are asked before skipWhen", patches: [{ file: LP, from: "  if (rule) return { met: false, reason: rule === \"site-none\" ? \"the client has no site (site: none)\" : RULE_TEXT[rule] };\n", to: "" }, { file: LP, from: "  return { met: true };\n", to: "  if (rule) return { met: false, reason: rule === \"site-none\" ? \"the client has no site (site: none)\" : RULE_TEXT[rule] };\n  return { met: true };\n" }], expect: [/^N: a step with both keys/] },
   { name: "[position] needsMet does not read the position", patches: [{ file: LP, from: "rulesOf(have.position).fired", to: "[]" }], expect: [/^N: skipWhen not-local/, /^N: skipWhen profile-none/, /^N: a list of rules/] },
   { name: "[position] needsMet forgets the old state.site none", patches: [{ file: LP, from: "if (have.site === \"none\" && !fired.includes(\"site-none\")) fired.push(\"site-none\");", to: "/* off */" }], expect: [/^N: skipWhen site-none keeps its old meaning/, /^N: a step with both keys/] },
+  // via "u": only the read part of U runs, on a COPY of the manifest (m.manifest edits a structuredClone; the real pipeline.json is never written)
+  { name: "[gap-floor] 3000 back in the authority-anchors args", via: "u", manifest: (m) => { m.steps.find((x) => x.id === "authority-anchors").args.push("--gap-ms", "3000"); }, patches: [], expect: [/^U: authority-anchors: its --gap-ms 3000 is not below the minimum/] },
+  { name: "[gap-floor] a collect step names a family no module knows", via: "u", manifest: (m) => { const a = m.steps.find((x) => x.id === "collect-demand").args; a[a.indexOf("demand")] = "nofamily"; }, patches: [], expect: [/^U: collect-demand: every flag and word of its args is known to capture-collect\.mjs/] },
+  { name: "[gap-floor] the word check reads only the script's own file", via: "u", manifest: () => {}, patches: [{ file: "test-pipeline.mjs", from: " && !importsKnow(w2, file, sdir" + "));", to: ");" }], expect: [/^U: collect-demand: every flag and word/, /^U: collect-serp: every flag and word/, /^U: collect-trends: every flag and word/, /^U: collect-social: every flag and word/, /^U: collect-ads: every flag and word/, /^U: collect-index: every flag and word/] },
+  { name: "[gap-floor] a comment of an imported module names a word", via: "u", manifest: () => {}, patches: [{ file: "test-pipeline.mjs", from: "function stripComments" + "(code) {", to: "function stripComments" + "(code) { return code;" }], expect: [/^U: a word found only in a comment of an imported module is NOT known/] },
 ];
 
 if (isMain(import.meta.url)) {
@@ -633,7 +705,9 @@ if (isMain(import.meta.url)) {
       }
       if (!applied) { fs.rmSync(mdir, { recursive: true, force: true, maxRetries: 5 }); continue; }
       let res;
-      try { res = await scenarios(sdir); } catch (e) { res = [{ name: `crashed: ${e.message}`, ok: false }]; }
+      try {
+        if (mu.via === "u") { const mod = await import(pathToFileURL(path.join(sdir, "test-pipeline.mjs")).href + "?" + Math.random()); const m2 = JSON.parse(fs.readFileSync(PIPE, "utf8")); mu.manifest(m2); res = await mod.uReadRows(sdir, m2, scriptsDir); } else res = await scenarios(sdir);
+      } catch (e) { res = [{ name: `crashed: ${e.message}`, ok: false }]; }
       const red = res.filter((r) => !r.ok);
       const missing = mu.expect.filter((re) => !red.some((r) => re.test(r.name)));
       const ok = red.length > 0 && !missing.length;

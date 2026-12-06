@@ -1,5 +1,5 @@
 // Usage: node authority-anchors.mjs <pewp-dir> [--authority FILE] [--out-dir DIR] [--cache DIR] [--k 20] [--referrers 25] [--blocks 3] [--max-requests 600]
-//        [--gap-ms 3000] [--crawls 1 | --crawl CC-MAIN-YYYY-WW]... [--keyword "business loans"]... [--min-free-gb 15]
+//        [--gap-ms 5000] [--crawls 1 | --crawl CC-MAIN-YYYY-WW]... [--keyword "business loans"]... [--min-free-gb 15]
 // Anchor text and link types (follow, nofollow, ugc, sponsored) of the links that point at a target and at its competitors, read from
 // Common Crawl's own copies of the referring pages. authority.mjs says WHICH domains link and how strong they are (domain graph);
 // this step says HOW. ONE route, every request to data.commoncrawl.org (the index host index.commoncrawl.org dropped every connection
@@ -401,7 +401,7 @@ if (isMain(import.meta.url)) {
   const opt = (key) => (a.includes(key) ? a[a.indexOf(key) + 1] : undefined);
   const all = (key) => a.flatMap((x, i) => (x === key ? [a[i + 1]] : []));
   const pewp = a[0];
-  if (!pewp || pewp.startsWith("--")) { console.error("usage: node authority-anchors.mjs <pewp-dir> [--authority FILE] [--out-dir DIR] [--cache DIR] [--k 20] [--referrers 25] [--blocks 3] [--max-requests 600] [--gap-ms 3000] [--crawls 1 | --crawl ID]... [--keyword TEXT]... [--min-free-gb 15]"); process.exit(2); }
+  if (!pewp || pewp.startsWith("--")) { console.error("usage: node authority-anchors.mjs <pewp-dir> [--authority FILE] [--out-dir DIR] [--cache DIR] [--k 20] [--referrers 25] [--blocks 3] [--max-requests 600] [--gap-ms 5000] [--crawls 1 | --crawl ID]... [--keyword TEXT]... [--min-free-gb 15]"); process.exit(2); }
   try {
     const d = await runAnchors({ pewp: path.resolve(pewp), authorityFile: opt("--authority"), outDir: opt("--out-dir"), cacheDir: opt("--cache"), k: opt("--k"), referrers: opt("--referrers"), blocks: opt("--blocks"), maxRequests: opt("--max-requests"), gapMs: opt("--gap-ms"), crawlsN: opt("--crawls"), crawls: all("--crawl"), keywords: all("--keyword"), minFreeGb: opt("--min-free-gb") });
     for (const t of Object.values(d.targets)) console.log(t.inGraph ? `${t.domain}: ${t.coverage}; ${t.linksFound} links (follow ${t.follow}, nofollow ${t.nofollow})` : `${t.domain}: not in the link graph`);
