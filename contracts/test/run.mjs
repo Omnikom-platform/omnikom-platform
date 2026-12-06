@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const DIR = process.env.CONTRACTS_DIR || resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const load = m => import(pathToFileURL(resolve(DIR, m)).href);
 const { validateContract, validateItem, mergeCore, applyWaivers, leadColumns } = await load('validate.mjs');
-const { generate, seedGaps } = await load('from-plan.mjs');
+const { generate, seedGaps, slugify } = await load('from-plan.mjs');
 const { createStore } = await load('store.mjs');
 const { place, publicData } = await load('place.mjs');
 
@@ -441,5 +441,149 @@ const hidden = publicData(GOOD, 'listings', listing({ status: 'sold', soldPrice:
 const shown = publicData(GOOD, 'listings', listing({ status: 'sold', soldPrice: { amount: 1, currency: 'USD' }, showSoldPrice: true }));
 check('public data: sold price hidden unless ticked', !('soldPrice' in hidden) && 'soldPrice' in shown && 'street' in hidden);
 check('public data: internal fields never reach the site', !('order' in publicData(GOOD, 'team', { name: 'A', slug: 'a', role: 'Agent', order: 1 })));
+// ---------- entities-from-plan (PLAN-TO-SITE L5, tests first): contracts/entities-from-plan.mjs does not exist yet ----------
+{
+  const { readFileSync, mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { spawnSync } = await import('node:child_process');
+  const VAL = await load('validate.mjs');
+  const EFP = await load('entities-from-plan.mjs').catch(() => null);
+  const { INDUSTRIES } = await load('industries.mjs'), IND = Object.fromEntries(INDUSTRIES.map(i => [i.id, i]));
+  const FROM = resolve(DIR, 'from-plan.mjs'), EFPF = resolve(DIR, 'entities-from-plan.mjs');
+  const SM = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'fixtures/plan-l5/sitemap.json'), 'utf8'));
+  const need = () => { if (!EFP || typeof EFP.entitiesFromPlan !== 'function') throw new Error('contracts/entities-from-plan.mjs missing'); return EFP.entitiesFromPlan; };
+  const needVal = () => { if (typeof VAL.validateEntities !== 'function') throw new Error('validate.mjs: validateEntities export missing'); return VAL.validateEntities; };
+  const t = (name, fn) => { try { const r = fn(); check(name, r === true, r === true ? '' : String(r)); } catch (e) { check(name, false, 'threw: ' + e.message); } };
+  const TABLES = ['real-estate', 'insurance', 'cash-home-buyer', 'agency', 'b2b', 'chiropractic', 'cleaning', 'coaching', 'default', 'dental', 'fitness', 'home-services', 'legal', 'med-spa', 'solar'];
+  const FEEDS = { 'real-estate': ['listings'], insurance: ['products'], 'cash-home-buyer': ['situations', 'purchases'], agency: ['services', 'work'], b2b: ['solutions', 'sectors', 'work'], chiropractic: ['conditions', 'plans'], cleaning: ['services', 'plans'], coaching: ['programs'], default: ['services'], dental: ['treatments', 'plans'], fitness: ['programs', 'classes', 'memberships'], 'home-services': ['services', 'projects'], legal: ['practice', 'results'], 'med-spa': ['treatments', 'results', 'offers'], solar: ['systems', 'incentives', 'projects'] };
+  const mk = table => need()({ sitemap: SM, table, workspace: 'test-l5' });
+  const gen = table => generate({ sitemap: SM, business: { name: 'Test Co' }, existing: { pages: [] }, entities: mk(table).entities, planDir: 'test/plan' });
+  const ids = s => s.map(x => x.id);
+
+  t('entities-from-plan A1: all 15 tables give valid entities and a valid contract', () => {
+    for (const tb of TABLES) {
+      const e = mk(tb).entities, v = needVal()(e, SM);
+      if (!Array.isArray(v) || v.length) return tb + ' entities: ' + JSON.stringify(v);
+      const c = validateContract(gen(tb)); if (c.length) return tb + ' contract: ' + JSON.stringify(c.slice(0, 2));
+    }
+    return true;
+  });
+  t('entities-from-plan A2: every path is a page of its kind, no c- type, locations bind to the area slug', () => {
+    const c = gen('default');
+    for (const p of SM.pages) {
+      const x = c.pages.find(q => q.path === p.path);
+      if (!x) return 'no page ' + p.path;
+      if (x.type !== p.kind) return p.path + ' type ' + x.type + ' != ' + p.kind;
+      if (x.type.startsWith('c-')) return p.path + ' type starts with c-';
+      if (p.location) { const want = slugify(p.location.split(',')[0]); if (x.bind !== want) return p.path + ' bind ' + x.bind + ' != ' + want; }
+    }
+    return true;
+  });
+  t('entities-from-plan A3: section ids per table equal the Turn 2 list', () => {
+    for (const tb of TABLES) {
+      const c = gen(tb);
+      const home = ids(c.pageTypes.home.sections).join(',');
+      const want = ['hero', ...FEEDS[tb].map(x => 'feed-' + x), 'reviews', 'contact'].join(',');
+      if (home !== want) return tb + ' home ' + home + ' != ' + want;
+      for (const [ty, d] of Object.entries(c.pageTypes)) if (ty !== 'home' && ids(d.sections).join(',') !== 'intro,body,questions,contact') return tb + ' ' + ty + ' ' + ids(d.sections).join(',');
+    }
+    return true;
+  });
+  t('entities-from-plan A4: hero image optional, heading required, reviews placement, publish row ok', () => {
+    const e = mk('default').entities, c = gen('default');
+    const hero = c.pageTypes.home.sections.find(s => s.id === 'hero');
+    if (!hero || !hero.fields) return 'no hero fields section';
+    if (hero.fields.image && hero.fields.image.required) return 'hero.image is required';
+    if (!hero.fields.heading || hero.fields.heading.required !== true) return 'hero.heading not required';
+    if (!(e.placements || []).some(p => p.id === 'reviews>home' && p.collection === 'testimonials')) return 'no reviews>home placement of testimonials';
+    const v = validateItem(c, 'pages', { path: '/', type: 'home', title: 'Test title', seo: { title: 'Test title words', description: 'Test description words for the home page' }, sections: { hero: { heading: 'Test heading' } } }, { mode: 'publish' });
+    const bad = v.filter(x => x.code === 'I-REQUIRED');
+    return bad.length ? JSON.stringify(bad) : true;
+  });
+  t('entities-from-plan A5: pack slugs give their tables; ambiguous packs give default and an open row', () => {
+    const E = need();
+    const six = { 'real-estate-agent': 'real-estate', 'cash-home-buyer': 'cash-home-buyer', 'home-services': 'home-services', legal: 'legal', 'saas-b2b': 'b2b', 'local-generic': 'default' };
+    for (const [pk, tb] of Object.entries(six)) {
+      const r = E({ sitemap: SM, pack: pk, workspace: 'test-l5' });
+      if (r.open.some(o => o.key === 'table')) return pk + ' has a table open row';
+      if (!r.entities.source.includes('table ' + tb + ' from pack ' + pk)) return pk + ' source ' + r.entities.source;
+      if (Object.keys(r.entities.collections).sort().join() !== Object.keys(IND[tb].collections).sort().join()) return pk + ' collections differ from table ' + tb;
+    }
+    const amb = { 'medical-dental': ['dental', 'chiropractic', 'med-spa'], 'restaurant-hospitality': [], ecommerce: [] };
+    for (const [pk, cand] of Object.entries(amb)) {
+      const r = E({ sitemap: SM, pack: pk, workspace: 'test-l5' }), rows = r.open.filter(o => o.key === 'table');
+      if (rows.length !== 1) return pk + ' open table rows ' + rows.length;
+      if (!rows[0].why.includes('pack ' + pk)) return pk + ' why ' + rows[0].why;
+      for (const c of cand) if (!rows[0].why.includes(c)) return pk + ' why misses ' + c;
+      if (!cand.length && !/none/.test(rows[0].why)) return pk + ' why lacks none';
+      if (!r.entities.source.includes('table default from pack ' + pk)) return pk + ' source ' + r.entities.source;
+    }
+    const o = E({ sitemap: SM, pack: 'legal', table: 'solar', workspace: 'test-l5' });
+    if (!o.entities.source.includes('table solar named by a manager')) return 'source ' + o.entities.source;
+    if (Object.keys(o.entities.collections).sort().join() !== Object.keys(IND.solar.collections).sort().join()) return 'table override ignored';
+    return true;
+  });
+  t('entities-from-plan A6: same input, same bytes; open list written when empty and sorted by key', () => {
+    const d = mkdtempSync(resolve(tmpdir(), 'efp-a6-')), run = () => { mkdirSync(resolve(d, 'plan'), { recursive: true }); writeFileSync(resolve(d, 'plan/sitemap.json'), JSON.stringify(SM)); const r = spawnSync('node', [EFPF, '--plan', resolve(d, 'plan'), '--pack', 'local-generic', '--workspace', 'test-l5'], { encoding: 'utf8', timeout: 60000 }); if (r.status !== 0) throw new Error('cli exit ' + r.status + ' ' + (r.stderr || '').slice(0, 120)); return [readFileSync(resolve(d, 'plan/entities.json'), 'utf8'), readFileSync(resolve(d, 'plan/entities-open.json'), 'utf8')]; };
+    need();
+    const a = run(), b = run();
+    if (a[0] !== b[0] || a[1] !== b[1]) return 'bytes differ';
+    if (JSON.parse(a[1]).length !== 0 || a[1].trim() !== '[]') return 'open list for local-generic is not []: ' + a[1].slice(0, 80);
+    const sorted = o => Array.isArray(o) ? o.map(sorted) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map(k => [k, sorted(o[k])])) : o;
+    if (a[0].trim() !== JSON.stringify(sorted(JSON.parse(a[0])), null, 2)) return 'entities.json keys not deep-sorted';
+    const ob = mk('insurance').open.map(x => x.key);
+    if (JSON.stringify(ob) !== JSON.stringify([...ob].sort())) return 'open rows not sorted by key';
+    return true;
+  });
+  const CASES = {
+    'unknown collection type': e => { e.collections.areas.type = 'NoSuchType'; },
+    'pageTypeOf path not in the sitemap': e => { e.pageTypeOf['/not-in-plan/'] = 'page'; },
+    'pageTypeOf value starts with c-': e => { e.pageTypeOf['/'] = 'c-roof-repair'; },
+    'pageTypeOf value not a slug': e => { e.pageTypeOf['/'] = 'Bad Type'; },
+    'locations name no collection': e => { e.locations = { collection: 'nowhere' }; },
+    'locations collection is not a Place': e => { e.locations = { collection: 'services' }; },
+    'workspace missing': e => { delete e.workspace; },
+    'defaultForm names no form': e => { e.defaultForm = 'no-such-form'; },
+    'placement names an unknown collection': e => { e.placements = [...(e.placements || []), { id: 'bad', collection: 'no-such', to: { pageType: 'home', section: 'hero' } }]; },
+  };
+  const msgs = [];
+  t('entities-from-plan A7 base: the generated base entities are accepted', () => { const v = needVal()(mk('default').entities, SM); return v.length === 0 ? true : JSON.stringify(v); });
+  for (const [name, mut] of Object.entries(CASES)) t('entities-from-plan A7: validateEntities refuses ' + name, () => {
+    const e = clone(mk('default').entities); mut(e);
+    const v = needVal()(e, SM);
+    if (!Array.isArray(v) || !v.length) return 'accepted';
+    if (!v.every(x => /^E-/.test(x.code) && x.msg)) return 'bad shape ' + JSON.stringify(v[0]);
+    msgs.push(v.map(x => x.code + x.path + x.msg).join('|')); return true;
+  });
+  t('entities-from-plan A7: the 9 refusals have distinct messages', () => { needVal(); return new Set(msgs).size === 9 ? true : 'distinct ' + new Set(msgs).size + ' of ' + msgs.length; });
+  t('entities-from-plan A8: locked and sourced fields hold no value and are listed open', () => {
+    for (const [tb, key] of [['insurance', 'collections.products.fields.availableIn'], ['solar', 'collections.incentives.fields.amount'], ['dental', 'extend.team.credentials'], ['chiropractic', 'extend.team.credentials'], ['med-spa', 'extend.team.credentials'], ['legal', 'extend.team.barAdmissions']]) {
+      const r = mk(tb), parts = key.split('.');
+      const f = parts[0] === 'extend' ? (r.entities.extend && r.entities.extend[parts[1]] || {})[parts[2]] : (r.entities.collections[parts[1]].fields || {})[parts[3]];
+      if (f && ('value' in f || 'default' in f || 'options' in f && f.options.length && f.locked)) return tb + ' ' + key + ' holds a value';
+      if (!r.open.some(o => o.key === key)) return tb + ' open list lacks ' + key;
+    }
+    return true;
+  });
+  t('entities-from-plan A9: CLI writes both files; from-plan accepts them and refuses a broken file', () => {
+    need();
+    const d = mkdtempSync(resolve(tmpdir(), 'efp-a9-')); mkdirSync(resolve(d, 'plan'));
+    writeFileSync(resolve(d, 'plan/sitemap.json'), JSON.stringify(SM));
+    const sp = (f, a) => spawnSync('node', [f, ...a], { encoding: 'utf8', timeout: 60000 });
+    const r = sp(EFPF, ['--plan', resolve(d, 'plan'), '--pack', 'local-generic', '--workspace', 'test-l5']);
+    if (r.status !== 0) return 'writer exit ' + r.status + ' ' + (r.stderr || '').slice(0, 120);
+    const ent = resolve(d, 'plan/entities.json');
+    for (const f of ['entities.json', 'entities-open.json']) { try { readFileSync(resolve(d, 'plan', f)); } catch { return f + ' not written'; } }
+    const g = sp(FROM, ['--plan', resolve(d, 'plan'), '--entities', ent, '--out', resolve(d, 'contract.json')]);
+    if (g.status !== 0) return 'from-plan exit ' + g.status + ' ' + (g.stderr || '').slice(0, 160);
+    const bad = JSON.parse(readFileSync(ent, 'utf8')); bad.pageTypeOf = { '/': 'c-roof-repair' };
+    writeFileSync(resolve(d, 'bad.json'), JSON.stringify(bad));
+    const b = sp(FROM, ['--plan', resolve(d, 'plan'), '--entities', resolve(d, 'bad.json'), '--out', resolve(d, 'bad-contract.json')]);
+    if (b.status === 0) return 'broken file accepted';
+    return /E-/.test((b.stderr || '') + (b.stdout || '')) ? true : 'no validateEntities reason: ' + (b.stderr || '').slice(0, 160);
+  });
+}
+
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

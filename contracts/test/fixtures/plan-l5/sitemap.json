@@ -1,0 +1,339 @@
+{
+  "version": 1,
+  "business": "test-l5.example",
+  "generatedAt": "2026-01-01",
+  "source": "test fixture",
+  "summary": "Test fixture, no client content",
+  "pages": [
+    {
+      "path": "/",
+      "slug": "",
+      "cluster": null,
+      "role": "home",
+      "kind": "home",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query home",
+      "intent": "informational",
+      "location": null,
+      "title": "Test home title",
+      "h1": "Test home",
+      "metaDescription": "Test description for home",
+      "schema": [
+        "LocalBusiness"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for home"
+    },
+    {
+      "path": "/about/",
+      "slug": "about",
+      "cluster": null,
+      "role": "about",
+      "kind": "about",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query about",
+      "intent": "informational",
+      "location": null,
+      "title": "Test about title",
+      "h1": "Test about",
+      "metaDescription": "Test description for about",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for about"
+    },
+    {
+      "path": "/contact/",
+      "slug": "contact",
+      "cluster": null,
+      "role": "contact",
+      "kind": "contact",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query contact",
+      "intent": "informational",
+      "location": null,
+      "title": "Test contact title",
+      "h1": "Test contact",
+      "metaDescription": "Test description for contact",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for contact"
+    },
+    {
+      "path": "/services/",
+      "slug": "services",
+      "cluster": null,
+      "role": "hub",
+      "kind": "hub",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query hub",
+      "intent": "informational",
+      "location": null,
+      "title": "Test hub title",
+      "h1": "Test hub",
+      "metaDescription": "Test description for hub",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for hub"
+    },
+    {
+      "path": "/guide/test-guide/",
+      "slug": "test-guide",
+      "cluster": null,
+      "role": "guide",
+      "kind": "guide",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query guide",
+      "intent": "informational",
+      "location": null,
+      "title": "Test guide title",
+      "h1": "Test guide",
+      "metaDescription": "Test description for guide",
+      "schema": [
+        "Article"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for guide"
+    },
+    {
+      "path": "/northtown/",
+      "slug": "northtown",
+      "cluster": "c-northtown",
+      "role": "city-landing",
+      "kind": "city-landing",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query city-landing",
+      "intent": "informational",
+      "location": "Northtown, ST",
+      "title": "Test city-landing title",
+      "h1": "Test city-landing",
+      "metaDescription": "Test description for city-landing",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for city-landing"
+    },
+    {
+      "path": "/southville/",
+      "slug": "southville",
+      "cluster": "c-southville",
+      "role": "city-landing",
+      "kind": "city-landing",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query city-landing",
+      "intent": "informational",
+      "location": "Southville, ST",
+      "title": "Test city-landing title",
+      "h1": "Test city-landing",
+      "metaDescription": "Test description for city-landing",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for city-landing"
+    },
+    {
+      "path": "/roof-repair-northtown/",
+      "slug": "roof-repair-northtown",
+      "cluster": "c-roof-repair-northtown",
+      "role": "money",
+      "kind": "money",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query money",
+      "intent": "informational",
+      "location": "Northtown, ST",
+      "title": "Test money title",
+      "h1": "Test money",
+      "metaDescription": "Test description for money",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for money"
+    },
+    {
+      "path": "/northtown-roof-repair/",
+      "slug": "northtown-roof-repair",
+      "cluster": "c-northtown-roof-repair",
+      "role": "money",
+      "kind": "money",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query money",
+      "intent": "informational",
+      "location": "Northtown, ST",
+      "title": "Test money title",
+      "h1": "Test money",
+      "metaDescription": "Test description for money",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for money"
+    },
+    {
+      "path": "/roof-repair-southville/",
+      "slug": "roof-repair-southville",
+      "cluster": "c-roof-repair-southville-2",
+      "role": "money",
+      "kind": "money",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query money",
+      "intent": "informational",
+      "location": "Southville, ST",
+      "title": "Test money title",
+      "h1": "Test money",
+      "metaDescription": "Test description for money",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for money"
+    },
+    {
+      "path": "/roof-repair-near-me/",
+      "slug": "roof-repair-near-me",
+      "cluster": "c-roof-repair-near-me",
+      "role": "money",
+      "kind": "money",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query money",
+      "intent": "informational",
+      "location": null,
+      "title": "Test money title",
+      "h1": "Test money",
+      "metaDescription": "Test description for money",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for money"
+    },
+    {
+      "path": "/situations/test-situation/",
+      "slug": "test-situation",
+      "cluster": null,
+      "role": "situation",
+      "kind": "situation",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query situation",
+      "intent": "informational",
+      "location": null,
+      "title": "Test situation title",
+      "h1": "Test situation",
+      "metaDescription": "Test description for situation",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for situation",
+      "prompts": [
+        "Test prompt one",
+        "Test prompt two"
+      ]
+    },
+    {
+      "path": "/vs/test-other-option/",
+      "slug": "test-other-option",
+      "cluster": null,
+      "role": "comparison",
+      "kind": "comparison",
+      "parent": null,
+      "children": [],
+      "primaryQuery": "test query comparison",
+      "intent": "informational",
+      "location": null,
+      "title": "Test comparison title",
+      "h1": "Test comparison",
+      "metaDescription": "Test description for comparison",
+      "schema": [
+        "WebPage"
+      ],
+      "programmatic": false,
+      "isNew": true,
+      "wordRange": [
+        300,
+        600
+      ],
+      "brief": "Test brief for comparison"
+    }
+  ],
+  "links": []
+}
