@@ -74,7 +74,7 @@ export async function status(ctx) {
       const r = await callFunction({ base: target.functionsBase, name, body: '{}', fetchImpl: ctx.fetch, timeoutMs: 15000 });
       out[name] = r.status === 0 ? 'unreachable' : (r.status === 404 && r.json && r.json.code === 'NOT_FOUND') ? 'not deployed' : 'deployed';
     }
-    functions = { checked: true, ...out };
+    functions = { checked: true, names: out };
   }
 
   // the database role the Edge Functions step down to (migration 8); a missing role is shown, not a failure: a project that has not

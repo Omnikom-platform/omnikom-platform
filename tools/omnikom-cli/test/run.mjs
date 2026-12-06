@@ -1170,9 +1170,9 @@ async function database() {
     r = await run(['status', ...T], { LOCAL_FUNCTIONS_BASE: 'http://127.0.0.1:9/functions/v1' }, { fetch: async () => new Response('{}', { status: 200 }) });
     const fnDir = join(REPO_ROOT, 'supabase', 'functions');
     const fnWanted = readdirSync(fnDir, { withFileTypes: true }).filter(d => d.isDirectory() && !d.name.startsWith('_') && existsSync(join(fnDir, d.name, 'index.ts'))).map(d => d.name).sort();
-    const fnGot = r.json.data.functions.checked ? Object.keys(r.json.data.functions).filter(k => k !== 'checked').sort() : [];
+    const fnGot = r.json.data.functions.checked ? Object.keys(r.json.data.functions.names).sort() : [];
     check('status: the functions listed are the folders of supabase/functions that hold an index.ts (the test folder and _shared are not functions, so none is "not deployed" for that reason)',
-      fnWanted.length >= 10 && JSON.stringify(fnGot) === JSON.stringify(fnWanted) && !fnGot.includes('test') && fnGot.every(k => r.json.data.functions[k] === 'deployed' || r.json.data.functions[k] === 'disabled'), JSON.stringify(r.json.data.functions).slice(0, 300));
+      fnWanted.length >= 10 && JSON.stringify(fnGot) === JSON.stringify(fnWanted) && !fnGot.includes('test') && fnGot.every(k => r.json.data.functions.names[k] === 'deployed' || r.json.data.functions.names[k] === 'disabled'), JSON.stringify(r.json.data.functions).slice(0, 300));
 
     // ---- the walls on the database (before any fixture exists)
     // a failed walls run prints one " expect_error " line per passed negative test before the cause: show the lines that are not those

@@ -122,7 +122,7 @@ async function stagingIndicators(ctx) {
   else {
     const items = [], unreachable = [];
     let deployed = 0;
-    for (const [name, v] of Object.entries(fn).filter(([k]) => k !== 'checked' && k !== 'reason')) {
+    for (const [name, v] of Object.entries(fn.names || {})) {
       if (v === 'not deployed') items.push({ what: `${name} is in the tree and not deployed`, where: `supabase/functions/${name}` });
       if (v === 'unreachable') unreachable.push(name);
       if (v === 'deployed') deployed++;

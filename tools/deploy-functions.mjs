@@ -54,7 +54,7 @@ let failed = 0;
 if (!argv.includes('--secrets-only')) {
   for (const name of functions) {
     const r = sb(['functions', 'deploy', name, '--project-ref', ref]);
-    console.log(r.out.trim().split(/\r?\n/).filter(l => !/^npm notice/.test(l)).slice(-6).join('\n'));
+    console.log(r.out.trim().split(/\r?\n/).filter(l => !/^npm notice/.test(l) && !l.includes('://')).slice(-6).join('\n'));
     console.log(r.status === 0 ? `OK: ${name} deployed` : `FAIL: ${name} deploy exit ${r.status}`);
     if (r.status !== 0) failed++;
   }
