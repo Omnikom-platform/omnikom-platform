@@ -85,6 +85,15 @@
    "needsAi": false,
    "needsPerson": false,
    "needsKeys": [],
+   "optionalKeys": [
+    "BING_WEBMASTER_KEY",
+    "CRUX_API_KEY",
+    "PSI_API_KEY",
+    "GOOGLE_SERVICE_ACCOUNT_JSON",
+    "GSC_SERVICE_ACCOUNT_FILE",
+    "GSC_SERVICE_ACCOUNT_JSON_B64",
+    "GSC_TOKEN_FILE"
+   ],
    "heavy": false,
    "hits": "third-party:commoncrawl",
    "pace": null,
@@ -559,6 +568,12 @@
    "needsAi": false,
    "needsPerson": false,
    "needsKeys": [],
+   "optionalKeys": [
+    "GOOGLE_SERVICE_ACCOUNT_JSON",
+    "GSC_SERVICE_ACCOUNT_FILE",
+    "GSC_SERVICE_ACCOUNT_JSON_B64",
+    "GSC_TOKEN_FILE"
+   ],
    "heavy": false,
    "hits": "third-party:searchconsole.googleapis.com",
    "pace": null,
