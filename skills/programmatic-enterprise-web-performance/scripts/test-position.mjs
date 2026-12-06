@@ -54,7 +54,7 @@ const MANIFEST = { steps: [
 const SITE_STEPS = ["snapshot", "psi", "crux", "checker", "search-console", "index-import", "authority-anchors"];
 const LOCAL_STEPS = ["city-centres", "local-grid-plan", "local-grid-import", "capture-directories"];
 
-const off = (rows) => rows.filter((r) => r.mode === "OFF").map((r) => r.id).sort();
+const off = (rows) => rows.filter((r) => r.mode === "OFF" && r.rule !== "beta").map((r) => r.id).sort();   // the beta key (C1) is tested by its own C1: lines; these lists are the position rules'
 const row = (rows, id) => rows.find((r) => r.id === id) ?? { id, mode: "MISSING", reason: "", halves: [] };
 const J = (v) => JSON.stringify(v);
 const RULES_ALL = ["site-none", "profile-none", "not-local"];
@@ -196,6 +196,20 @@ async function scenarios(dir) {
   check("real: a step whose every part a rule turns off carries that rule in its skipWhen (a mixed step does not)", PIPELINE.steps.every((s) => { const mine = PARTS.filter((p) => p.steps.includes(s.id)); return !mine.length || RULES_ALL.every((r) => !mine.every((p) => p.offWhen.includes(r)) || (Array.isArray(s.skipWhen) && s.skipWhen.includes(r))); }), PIPELINE.steps.map((s) => s.id).filter((id) => { const s = PIPELINE.steps.find((x) => x.id === id), mine = PARTS.filter((p) => p.steps.includes(id)); return mine.length && RULES_ALL.some((r) => mine.every((p) => p.offWhen.includes(r)) && !(Array.isArray(s.skipWhen) && s.skipWhen.includes(r))); }).join(" "));
   eq("real: the manager's OFF on the ai part turns off the five assistant steps", off(real(FIX.full, [sw("ai", "off", "no assistants for this client")]).steps), sorted(["ai-prompt", "ai-lock", "ai-ask", "ai-count", "ai-import"]));
   eq("real: the manager's ON on site-checks for a no-site business makes snapshot and checker BLOCKED naming position.site and leaves the other site steps OFF", [row(real(FIX.noSite, [sw("site-checks", "on", "live Monday")]).steps, "snapshot").mode, row(real(FIX.noSite, [sw("site-checks", "on", "live Monday")]).steps, "checker").reason, row(real(FIX.noSite, [sw("site-checks", "on", "live Monday")]).steps, "psi").mode], ["BLOCKED", "needs position.site: give the live url", "OFF"]);
+  // --- C1: Reddit is not in the beta: the forums part is OFF by one key on its row (engine-parts.json "beta": "off"), SKIPPED with its reason, never BLOCKED; a manager's word still wins
+  {
+    const fp = () => PARTS.find((p) => p.id === "forums"), pl = (sws = []) => real(FIX.full, sws), fr = (rows) => row(rows, "forums");
+    const ap = L.applies("forums", FIX.full, [], PARTS);
+    check("C1: forums is OFF by beta with its reason, never BLOCKED", fp().beta === "off" && ap.on === false && ap.rule === "beta" && ap.by === "rule" && ap.blocked === null && /^Reddit is not in the beta/.test(ap.reason || "") && fr(pl().steps).mode === "OFF" && fr(pl().steps).rule === "beta" && fr(pl().steps).reason === ap.reason, J([ap, fr(pl().steps)]));
+    const on = L.applies("forums", FIX.full, [sw("forums", "on", "Reddit key is set")], PARTS);
+    check("C1: a manager ON wins over beta", on.on === true && on.by === "manager" && on.blocked === null && fr(pl([sw("forums", "on", "Reddit key is set")]).steps).mode === "ON", J(on));
+    const offm = L.applies("forums", FIX.full, [sw("forums", "off", "no forums for this client")], PARTS);
+    check("C1: a manager OFF over beta keeps the manager's reason", offm.on === false && offm.by === "manager" && offm.reason === "OFF BY MANAGER: no forums for this client" && offm.rule === null, J(offm));
+    const badBeta = throws(() => L.validateParts(PARTS.map((p) => (p.id === "forums" ? { ...p, beta: "on" } : p))));
+    check("C1: a beta value other than off is refused", badBeta instanceof L.PositionError && /forums/.test(badBeta.message), badBeta && badBeta.message);
+    const badRule = throws(() => L.validateParts(PARTS.map((p) => (p.id === "forums" ? { ...p, offWhen: ["beta"] } : p))));
+    check("C1: beta is refused as an offWhen rule", badRule instanceof L.PositionError && /beta/.test(badRule.message), badRule && badRule.message);
+  }
   // --- readPositionFiles(pewp): the one reader of position.json and switches.json (start.mjs, live-target.mjs and the profile read through it)
   {
     const D = testTmp("pewp-readpos-"), at = (n, o) => { fs.mkdirSync(D, { recursive: true }); fs.writeFileSync(path.join(D, n), typeof o === "string" ? o : JSON.stringify(o)); };
@@ -233,6 +247,9 @@ async function scenarios(dir) {
 
 // Each mutant breaks one line of lib-position.mjs; the named assertions must turn red.
 const MUTANTS = [
+  { name: "the beta key is ignored", patches: [{ file: "lib-position.mjs", from: "if (p.beta === \"off\") return out(", to: "if (false) return out(" }], expect: [/^C1: forums is OFF by beta/] },
+  { name: "a manager ON loses to beta", patches: [{ file: "lib-position.mjs", from: "if (row && row.mode === \"on\") return hit ?", to: "if (row && row.mode === \"on\" && p.beta !== \"off\") return hit ?" }], expect: [/^C1: a manager ON wins over beta/] },
+  { name: "a bad beta value is accepted", patches: [{ file: "lib-position.mjs", from: "if (p.beta !== undefined && p.beta !== \"off\") throw", to: "if (false) throw" }], expect: [/^C1: a beta value other than off is refused/] },
   { name: "cross: profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^rules: noProfile fires profile-none only/, /^plan: noProfile writes the finding/] },
   { name: "site-none never fires", patches: [{ file: "lib-position.mjs", from: "if (position.site === \"none\") fired.push(\"site-none\");", to: "if (false) fired.push(\"site-none\");" }], expect: [/^rules: noSite fires site-none only/, /^plan: noSite turns off exactly the six/] },
   { name: "profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^rules: noProfile fires profile-none only/, /^plan: noProfile turns off the listing part only/] },

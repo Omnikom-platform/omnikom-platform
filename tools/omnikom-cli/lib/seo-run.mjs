@@ -368,7 +368,7 @@ export async function runSeo(o) {
   const blocked = (step, reason, outside = false) => ({ id: step.id, module: step.module, state: 'BLOCKED', exit: undefined, line: null, reason, outside, endedAt: iso(Date.now()) });   // outside (ruling 3): a key, an engine stop, or a wait only on steps that are; a missing input file, a missing tool, a step that is not done are inside
   const skipped = (step, pr) => {   // the plan turns it off: never started; the row says why, and {pewp}/skipped/<id>.json is the fact the client copy reads (it reads files, never the log)
     const rule = pr.rule || 'manager';   // a part the manager turned OFF has no rule: rule manager, the manager's own reason
-    const source = !pr.rule ? 'switches.json' : (rule === 'site-none' && posSource === 'run-key.json' ? 'run-key.json' : 'position.json');
+    const source = !pr.rule ? 'switches.json' : rule === 'beta' ? 'engine-parts.json' : (rule === 'site-none' && posSource === 'run-key.json' ? 'run-key.json' : 'position.json');
     const reason = !pr.rule ? pr.reason : (rule === 'site-none' ? 'the client has no site' : pr.reason);   // site-none keeps the sentence the client copy has always read
     mkdirSync(`${pewp}/skipped`, { recursive: true });
     writeFileSync(`${pewp}/skipped/${step.id}.json`, JSON.stringify({ id: step.id, rule, reason, key: url, source }, null, 1) + '\n');

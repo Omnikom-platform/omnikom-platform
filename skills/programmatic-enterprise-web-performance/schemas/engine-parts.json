@@ -18,5 +18,5 @@
   {"id":"listing","label":"The business's own Google listing: name, address, phone, own reviews","steps":["capture-maps","local"],"offWhen":["profile-none"]},
   {"id":"anchors","label":"Link anchors that point at the site","steps":["authority-anchors"],"offWhen":["site-none"]},
   {"id":"directories","label":"The business's listings on directories","steps":["capture-directories","collect-reviews"],"offWhen":["not-local"]},
-  {"id":"forums","label":"Forum mentions of the business and its services","steps":["forums"],"offWhen":[]}
+  {"id":"forums","label":"Forum mentions of the business and its services","steps":["forums"],"offWhen":[],"beta":"off"}
 ]
