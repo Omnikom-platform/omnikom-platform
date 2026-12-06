@@ -4,9 +4,9 @@
 // in the shape competitors-discover.mjs reads. rivals-check.mjs then checks every row against a fetched page.
 import fs from "node:fs";
 import path from "node:path";
-import { ask } from "./lib-model.mjs";
+import { ask, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
-import { FENCE_START, FENCE_END, DATA_RULE, EFFORT } from "./phrases-check.mjs";
+import { FENCE_START, FENCE_END, DATA_RULE } from "./phrases-check.mjs";
 import { PLATFORMS, KINDS } from "./competitors-discover.mjs";
 
 const jread = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
@@ -67,8 +67,9 @@ export async function runClaudeStep({ mark, skillDir, pewp, env = process.env, t
   let playbook;
   try { playbook = fs.readFileSync(path.join(skillDir, mark.playbook), "utf8"); } catch { return blocked("the playbook " + mark.playbook + " is not readable", "put the playbook there"); }
   if (!playbook.includes(DATA_RULE)) return blocked("the playbook " + mark.playbook + " lacks its rule line (\"" + DATA_RULE + "\")", "put the rule line back into the playbook");
-  const model = readModels(skillDir)?.[mark.modelKey];
-  if (typeof model !== "string" || !model) return blocked("schemas/models.json has no model for " + mark.modelKey, "add the key to schemas/models.json");
+  const row = modelRow(readModels(skillDir), mark.modelKey);
+  if (!row) return blocked("schemas/models.json has no model and effort for " + mark.modelKey, "add the keys " + mark.modelKey + " and " + mark.modelKey + ".effort to schemas/models.json");
+  const { model, effort } = row;
   const business = jread(path.join(pewp, "approved", "business.json"));
   if (!business) return blocked("approved/business.json is not readable", "run the steps that write it");
   const held0 = jread(lockFile), held = held0 && Number.isInteger(held0.pid) && alive(held0.pid);
@@ -78,7 +79,7 @@ export async function runClaudeStep({ mark, skillDir, pewp, env = process.env, t
   const release = () => { try { fs.rmSync(lockFile, { force: true, maxRetries: 0 }); } catch { /* the next run takes a dead lock over */ } };
   try {
     const notFound = () => blocked("claude command not found", "install Claude Code and make sure \"claude\" runs in a terminal");
-    const r = await ask({ prompt: buildPrompt(playbook, business, jread(path.join(pewp, "position.json")), mapsPack(pewp)), model, effort: EFFORT, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
+    const r = await ask({ prompt: buildPrompt(playbook, business, jread(path.join(pewp, "position.json")), mapsPack(pewp)), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
     if (r.kind === "not-found") return notFound();
     if (r.kind === "spawn") return blocked("claude could not be started (" + r.said + ")", "check that \"claude\" runs in a terminal");
     const via = r.structured !== null && r.structured !== undefined;
