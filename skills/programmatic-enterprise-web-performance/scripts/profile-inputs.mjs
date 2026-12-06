@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readPacks, INDUSTRIES_DIR } from "./lib-industry.mjs";
 
 export const contractFile = () => process.env.PEWP_PROFILE_INPUTS || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "schemas", "profile-inputs.json");
 export const STEPS = ["intake", "plan", "position"];
@@ -79,7 +80,9 @@ export function typeOptions(industry, dir = path.join(path.dirname(fileURLToPath
 // (factOption: label and description templates with {value}, {value:110} = the first 110 characters, as "location" the value is {name, address, serviceArea}),
 // replace its options by the words the site repeats (candidates), or name the candidate's domain in its first option (candOption). dedupe/maxOptions: one value once, at most N options.
 const fill = (t, v) => String(t).split("{value:110}").join(String(v).slice(0, 110)).split("{value}").join(String(v));
+const PACKS_FROM = "rules/industries/*.json";
 export function rowQuestion(row, { facts = [], cand = {} } = {}) {
+  let question = row.question.question;
   const q = row.question, fact = (f) => facts.find((x) => x.field === f);
   let options = (q.options || []).map((o) => ({ label: o.label, description: o.description, value: o.value }));
   if (q.candOption && cand[q.candOption.key]) options[0] = { ...options[0], label: fill(q.candOption.label, cand[q.candOption.key]) };
@@ -91,7 +94,20 @@ export function rowQuestion(row, { facts = [], cand = {} } = {}) {
   }
   const top = q.candidates ? (fact(q.candidates.fact)?.value || []).slice(0, q.candidates.max) : [];
   if (top.length) options = top.map((w) => ({ label: w, description: q.candidates.description, value: w }));
+  let allOptions;
+  if (row.optionsFrom === PACKS_FROM) {
+    // the packs are the options: label = slug, description = the pack's title. optionsFirst orders the shown ones; local-service (the row's own option) is always the last shown
+    const packs = readPacks(INDUSTRIES_DIR).map((p) => ({ label: p.slug, description: String(p.title ?? ""), value: p.slug })).sort((a, b) => (a.value < b.value ? -1 : a.value > b.value ? 1 : 0));
+    const own = (q.options || []).map((o) => ({ label: o.label, description: o.description, value: o.value }));
+    const first = (row.optionsFirst || []).map((s) => packs.find((p) => p.value === s)).filter(Boolean); // optionsFirst: a slug with no pack file is skipped
+    const cap = Math.max(0, (q.maxOptions || 1e9) - own.length);
+    const lead = [...(f ? options.slice(0, 1) : []), ...first, ...packs.filter((p) => !first.includes(p))]
+      .filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i);
+    options = [...lead.slice(0, cap), ...own];
+    allOptions = [...packs, ...own];
+    question = question.split("{packs}").join(packs.map((p) => p.value).join(", "));
+  }
   if (q.dedupe) options = options.filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i);
   if (q.maxOptions) options = options.slice(0, q.maxOptions);
-  return { header: q.header, ...(q.multiSelect ? { multiSelect: true } : {}), question: q.question, options };
+  return { header: q.header, ...(q.multiSelect ? { multiSelect: true } : {}), question, ...(allOptions ? { allOptions } : {}), options };
 }

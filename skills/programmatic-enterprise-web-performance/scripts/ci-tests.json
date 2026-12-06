@@ -78,5 +78,6 @@
   { "file": "test-position-write.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-industry-b2b.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] },
   { "file": "test-collect-blocked.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] },
-  { "file": "test-oneshot-country.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] }
+  { "file": "test-oneshot-country.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] },
+  { "file": "test-kind-options.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] }
 ]

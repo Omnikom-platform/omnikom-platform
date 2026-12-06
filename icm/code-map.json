@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1325,
+    "sources": 1326,
     "unowned": 0
   },
   "files": [
@@ -453,7 +453,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-google-auth.mjs","owner":"seo-and-audits","exports":["DEFAULT_SCOPE","DEFAULT_TOKEN_URL","GoogleAuthBlocked","UNBLOCK","clearGoogleAuthCache","getGscToken"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-growth.mjs","owner":"seo-and-audits","exports":["LocaleMissing","carriesQuery","categoryPath","clusterByOverlap","compatibleTypes","containsPhrase","directoryEntry","intentDetail","intentOf","isCompatible","isSchemaType","matchPages","modifiersFor","namesOtherPlace","normResultUrl","pageTypeOf","pageTypeOfPage","placesIn","queryModifiers","schemaInfoOf"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-halves.mjs","owner":"seo-and-audits","exports":["halvesOf","readPosition","recordHalves"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-industry.mjs","owner":"seo-and-audits","exports":["INDUSTRIES_DIR","LICENCE_DEFAULT","detectLicences","licenceDetectFor","resolvePack","topicSetting"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-industry.mjs","owner":"seo-and-audits","exports":["INDUSTRIES_DIR","LICENCE_DEFAULT","detectLicences","licenceDetectFor","readPacks","resolvePack","topicSetting"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-keep.mjs","owner":"seo-and-audits","exports":["KeepError","keepProcess","procExe"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-lanes.mjs","owner":"seo-and-audits","exports":["CAPTURE_LANES","CLIENT_NAME","DESKTOP_QUEUE","FIRST_ANSWER_MIN","GOOGLE_HOST","GOOGLE_WALL_MS","ID_ALIASES","LANES","ROBOT_PAGE","WAITS_RESULTS_READER","judgeRecord","laneOf","makeGoogleGuard","makeHost","queryWordsVerdict","siteResultsVerdict","suggestVerdict"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-ledger.mjs","owner":"seo-and-audits","exports":["CHECKLIST_DIR","HERE","RULE_ID","RULE_LINE","SCRIPT_EXITS","TOOLS_WE_HAVE","VERDICTS","citeProblem","combine","evidenceOk","finishLedger","isBlocked","kindsOf","ledgerLine","ledgerMd","ledgerProblems","pageKind","pageList","parseVerdicts","proofProblems","readChecklist","writeLedger"],"tests":[],"feature":""},
@@ -610,6 +610,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-intake-contact.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-iterate.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-judge.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-kind-options.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-lanes.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-launch.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ledger.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
