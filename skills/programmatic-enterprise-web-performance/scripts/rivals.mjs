@@ -4,10 +4,9 @@
 // in the shape competitors-discover.mjs reads. rivals-check.mjs then checks every row against a fetched page.
 import fs from "node:fs";
 import path from "node:path";
-import { spawn } from "node:child_process";
-import { whichExe } from "./lib-freshness.mjs";
+import { ask } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
-import { FENCE_START, FENCE_END, DATA_RULE, claudeArgs } from "./phrases-check.mjs";
+import { FENCE_START, FENCE_END, DATA_RULE, EFFORT } from "./phrases-check.mjs";
 import { PLATFORMS, KINDS } from "./competitors-discover.mjs";
 
 const jread = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
@@ -75,39 +74,18 @@ export async function runClaudeStep({ mark, skillDir, pewp, env = process.env, t
   jwrite(lockFile, { pid: process.pid, startedAt: new Date(now()).toISOString() });
   const release = () => { try { fs.rmSync(lockFile, { force: true, maxRetries: 0 }); } catch { /* the next run takes a dead lock over */ } };
   try {
-    const args = claudeArgs(model), cmd = env.PEWP_CLAUDE_CMD;
-    let argv;
-    if (cmd) argv = fs.existsSync(cmd) ? [process.execPath, cmd, ...args] : null;
-    else { const exe = whichExe("claude"); argv = exe ? [exe, ...args] : null; }
     const notFound = () => blocked("claude command not found", "install Claude Code and make sure \"claude\" runs in a terminal");
-    if (!argv) return notFound();
-    const childEnv = { ...env, CLAUDE_SYNC_SKIP: "1", CLAUDE_LEARN_SKIP: "1" };
-    const prompt = buildPrompt(playbook, business, jread(path.join(pewp, "position.json")), mapsPack(pewp));
-    const t0 = now();
-    const r = await new Promise((resolve) => {
-      let out = "", err = "", timedOut = false, done = false, spawnError = null, child, timer = null;
-      const end = (code) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, out, err, timedOut, spawnError }); };
-      try { child = spawn(argv[0], argv.slice(1), { cwd: pdir, env: childEnv, stdio: ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" }); } catch (e) { spawnError = e; end(null); return; }
-      jwrite(lockFile, { pid: child.pid, startedAt: new Date(now()).toISOString() });
-      child.stdout.on("data", (d) => { out += d; }); child.stderr.on("data", (d) => { err += d; });
-      child.stdin.on("error", () => { /* the child ended before it read the prompt */ });
-      child.stdin.end(prompt);
-      child.on("error", (e) => { spawnError = e; end(null); });
-      child.on("close", (code) => end(code));
-      timer = setTimeout(() => { timedOut = true; kill(child.pid); setTimeout(() => end(null), 5000); }, timeoutMs);
-    });
-    if (r.spawnError) return r.spawnError.code === "ENOENT" ? notFound() : blocked("claude could not be started (" + firstLine(r.spawnError.message) + ")", "check that \"claude\" runs in a terminal");
-    let cli = null; try { cli = JSON.parse(r.out); } catch { /* not JSON */ }
-    jwrite(path.join(pdir, "run.json"), { model, seconds: Math.round((now() - t0) / 1000), exitCode: r.code, timedOut: r.timedOut, usage: cli?.usage ?? null, total_cost_usd: typeof cli?.total_cost_usd === "number" ? cli.total_cost_usd : null, at: new Date(now()).toISOString() });
-    if (r.timedOut) { const min = Math.round((timeoutMs / 60000) * 100) / 100; return blocked("timed out after " + min + " min (the process tree was stopped)", "run the step again; raise the step's timeoutMinutes if it repeats"); }
-    const said = firstLine((cli && typeof cli.result === "string" ? cli.result : "") || r.err || r.out);
-    if (r.code !== 0 || (cli && cli.is_error === true)) {
-      if (/not logged in|please run \/login|log in|login|sign in|authenticat|invalid api key/i.test(said + " " + r.err)) return blocked("claude not signed in: " + said, "sign in once with claude in a terminal (run /login)");
-      if (/rate.?limit|usage limit|too many requests|429|overloaded/i.test(said + " " + r.err)) return blocked("rate limited: " + said, "run the step again later");
-      return blocked("answer not usable: claude ended with code " + r.code + (said ? ": " + said : ""), "run the step again; if it repeats read research/rivals/run.json");
-    }
-    if (!cli || typeof cli.result !== "string") return blocked("answer not usable: the CLI printed no result text", "run the step again");
-    const a = parseAnswer(cli.result, business);
+    const r = await ask({ prompt: buildPrompt(playbook, business, jread(path.join(pewp, "position.json")), mapsPack(pewp)), model, effort: EFFORT, cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
+    if (r.kind === "not-found") return notFound();
+    if (r.kind === "spawn") return blocked("claude could not be started (" + r.said + ")", "check that \"claude\" runs in a terminal");
+    jwrite(path.join(pdir, "run.json"), { model, seconds: r.seconds, exitCode: r.exitCode, timedOut: r.timedOut, usage: r.cli?.usage ?? null, total_cost_usd: r.costUsd, at: new Date(now()).toISOString() });
+    if (r.state === "timeout") { const min = Math.round((timeoutMs / 60000) * 100) / 100; return blocked("timed out after " + min + " min (the process tree was stopped)", "run the step again; raise the step's timeoutMinutes if it repeats"); }
+    if (r.kind === "login") return blocked("claude not signed in: " + r.said, "sign in once with claude in a terminal (run /login)");
+    if (r.kind === "rate-limit") return blocked("rate limited: " + r.said, "run the step again later");
+    if (r.kind === "exit") return blocked("answer not usable: claude ended with code " + r.exitCode + (r.said ? ": " + r.said : ""), "run the step again; if it repeats read research/rivals/run.json");
+    if (r.kind === "refusal" || r.kind === "cut-off") return blocked("answer not usable: the answer was " + (r.kind === "refusal" ? "refused" : "cut off"), "run the step again");
+    if (r.kind === "no-result") return blocked("answer not usable: the CLI printed no result text", "run the step again");
+    const a = parseAnswer(r.answer, business);
     if (a.reason) return blocked("answer not usable: " + a.reason, "run the step again; approve-competitors stays blocked until a list exists");
     jwrite(path.join(rdir, "competitors-candidates.json"), { by: "claude", model, playbook: path.basename(mark.playbook), at: new Date(now()).toISOString(), rows: a.rows });
     return { state: "RUN", line: "RIVALS OK: " + a.rows.length + " rivals proposed by claude (" + model + "); rivals-check checks each against its page" };
