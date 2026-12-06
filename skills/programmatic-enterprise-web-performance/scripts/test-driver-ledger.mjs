@@ -11,7 +11,7 @@ const t = (name, fn) => { n++; try { fn(); console.log(`ok   ${name}`); } catch 
 const eq = (a, b, m = "") => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m} expected ${JSON.stringify(b)} got ${JSON.stringify(a)}`); };
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "driver-ledger-test-"));
 const NOW = Date.parse("2026-11-27T08:00:00Z");
-const BASE = { run: "run-1", client: "vtv", driver: "bing-webmaster", source: "DR5", kind: "api" };
+const BASE = { run: "run-1", client: "hp", driver: "bing-webmaster", source: "DR5", kind: "api" };
 const URL_X = "https://api.example.test/x";
 const good = (extra = {}) => ({ ...BASE, url: URL_X, result: "read", status: 200, ...extra });
 const raw = (d) => fs.readFileSync(path.join(d, "ledger", "requests.jsonl"), "utf8");
@@ -21,7 +21,7 @@ const one = (entry) => { const d = tmp(); record(d, entry, NOW); const l = lines
 t("T1 one sent request gives one line", () => {
   const d = tmp();
   const r = record(d, { ...BASE, url: "https://api.example.test/v1/things?b=2&a=1&b=3", status: 200, result: "read", bytes: 120, ms: 35 }, NOW);
-  eq(raw(d), '{"at":"2026-11-27T08:00:00.000Z","run":"run-1","client":"vtv","driver":"bing-webmaster","source":"DR5","host":"api.example.test","kind":"api","path":"/v1/things","params":["a","b"],"signedIn":false,"status":200,"result":"read","why":null,"bytes":120,"ms":35}\n');
+  eq(raw(d), '{"at":"2026-11-27T08:00:00.000Z","run":"run-1","client":"hp","driver":"bing-webmaster","source":"DR5","host":"api.example.test","kind":"api","path":"/v1/things","params":["a","b"],"signedIn":false,"status":200,"result":"read","why":null,"bytes":120,"ms":35}\n');
   eq(r, lines(d)[0], "return value");
 });
 t("T2 no secret reaches the file", () => {

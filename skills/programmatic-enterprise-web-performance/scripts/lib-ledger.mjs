@@ -2,7 +2,7 @@
 // Used by merge.mjs (audit-repo), checker-rules.mjs (audit-live) and test-ledger.mjs. No network, no model.
 //   readChecklist(dir)       the rules (lines of <pack>.md that match RULE_LINE) and whether the checklist is BROKEN
 //   parseVerdicts(text, ck)  one worker's .checks/verdicts/<slice>.tsv: valid verdicts, invalid lines, rules with no line
-//   combine(parts, ...)      the verdicts of every slice for one rule: FAIL > WARN > PASS > N/A > BLOCKED > NOT CHECKED (VTV-PROOF T1); a slice's
+//   combine(parts, ...)      the verdicts of every slice for one rule: FAIL > WARN > PASS > N/A > BLOCKED > NOT CHECKED (HP-PROOF T1); a slice's
 //                            PASS or N/A beats another slice's NOT CHECKED only on a rule with no html, http or browser kind, or with a check
 //                            script whose first line is "<n> pages" equal to the root's page count; else WARN "sampled N of M"
 //   citeProblem(ev, ...)     T2: each path:N exists with N within the file and a quote (at most 80 characters, in double quotes) found on line N

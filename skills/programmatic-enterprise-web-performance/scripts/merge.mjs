@@ -12,7 +12,7 @@
 // (worker-prompt.md section D). Merge combines them into .checks/LEDGER.md and ledger.json, puts the totals line in REPORT.md and prints it.
 // Exit 3 (after everything is written) when a rule has no row, the rows differ from INDEX.md's total, the checklist is broken, or a slice has
 // no verdict file or an invalid or missing line. --checklist <dir> reads another checklist (the test's small one).
-// VTV-PROOF T1-T4 (lib-ledger.mjs): a verdict line's evidence must hold (each path:N with a quote found on line N; each cited check script ran here,
+// HP-PROOF T1-T4 (lib-ledger.mjs): a verdict line's evidence must hold (each path:N with a quote found on line N; each cited check script ran here,
 // exited as cited, printed the rule id and exits 2 on an empty root; an online check-x-*.mjs is not re-run: its <cycle>/logs/<name>.log must end
 // "exit N" and be hashed in <cycle>/logs/runs.tsv, <cycle> = the root's parent), else the line is invalid. Scripts run with a 600 s timeout.
 // --with <root-b>: root B's slices (B-<id>), findings (B-<id>) and scripts join the ledger. .checks/verdicts/x-*.tsv (evidence tools) are slices
