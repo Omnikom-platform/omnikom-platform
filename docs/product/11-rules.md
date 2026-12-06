@@ -10,8 +10,9 @@ its check where one exists. How sessions and departments work (the head, helpers
    are UNPROVEN, NOT DONE, BLOCKED. Two failed approaches to the same obstacle end the attempt as BLOCKED with what would
    unblock it.
 2. **A rule is a test with a mutant.** A rule without a test watched failing for the right reason, and a mutant that removes
-   the rule and turns the test red, is not a rule. A new database wall ships with its test and mutant in
-   `supabase/tests/run-local.mjs`. A check that shares its answer with the thing it checks proves nothing.
+   the rule and turns the test red, is not a rule. Each landing proves the mutants of the files it changes; the nightly sweep
+   proves all of them (rule 25). A new database wall ships with its test and mutant in `supabase/tests/run-local.mjs`. A
+   check that shares its answer with the thing it checks proves nothing.
 3. **A user-facing feature is proven by the CLI journey on the test site** (`9-blocks.md`), and its screenshots are read for
    broken pages. A step for a feature not built prints NOT BUILT YET, never a pass.
 4. **Before saying done:** `node docs/blueprint/specs/run-all-gates.mjs` and the gates the change touches; the structural gate
@@ -76,7 +77,10 @@ its check where one exists. How sessions and departments work (the head, helpers
 24. **Every change follows its chain.** Before a commit, `omnikom impact --staged` lists who imports, reads or copies the
     changed files. A light follow-on in another department's file (a fixture value, a test literal) is made in the same commit
     and named; anything bigger goes to that file's owner.
-25. **Checks run on GitHub.** The head pushes to `check/<department>/<slug>`; `ci.yml` runs every job on every push. Master moves
+25. **Checks run on GitHub.** The head pushes to `check/<department>/<slug>`. A landing runs every normal test the change reaches
+    plus the mutants of the files it changes (`ci.yml`; the changed-files mutants are built by CI-DIET B2, until then it runs the
+    tests only), target 15 minutes. The full mutant sweep runs on master once a night (`full.yml`), and on every push to master
+    until B2 is on master. Master moves
     only by fast-forward to a commit whose exact tree passed every `ci.yml` job (`omnikom land`, with a land lock). The pre-push
     hook refuses anything else. Builders never commit or push.
 26. The repository is public on GitHub until there is budget for a paid plan; no client personal data (phone, email, home
