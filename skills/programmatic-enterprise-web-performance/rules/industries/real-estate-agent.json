@@ -3,8 +3,8 @@
   "title": "Real estate agent or brokerage (YMYL, regulated advertising)",
   "jurisdiction": "US federal + California (the rules this skill was first written against). Another state: add its pattern under licencePatterns and keep the item ids.",
   "sources": [
-    "E:/Francine & Eli/icm/knowledge/compliance/REQUIREMENTS.md rows D-01, D-02, D-05, D-07, D-27, D-28, D-29, P-26 (draft consolidation, not legal advice; lawyer review pending there)",
-    "E:/Francine & Eli/icm/gate-0-1/DEFAULTS.md DEF-03, DEF-05, DEF-07, DEF-16"
+    "E:/Harbor & Pine/icm/knowledge/compliance/REQUIREMENTS.md rows D-01, D-02, D-05, D-07, D-27, D-28, D-29, P-26 (draft consolidation, not legal advice; lawyer review pending there)",
+    "E:/Harbor & Pine/icm/gate-0-1/DEFAULTS.md DEF-03, DEF-05, DEF-07, DEF-16"
   ],
   "notes": "Items with severity warn are reported as WARN and fail only under --strict (launch). A business waives an item with --waive <id> when its own sign-off lifts the rule (the project's 'Lifts when' column). The business values come from business.json credentials {state, licenseNumber, brokerage, licensed}.",
   "items": [

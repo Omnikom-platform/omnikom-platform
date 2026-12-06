@@ -167,9 +167,9 @@ Report back: what was built, what each self-test printed, which modes ran end to
    PDF or dashboard can be built from data, never retyped.
 9. **Proof standard for the self-tests**: every new check and stage test gets a watched-fail (break the thing
    it guards, see it go red for the right reason, restore). End-to-end runs for this upgrade use our own
-   targets: `audit-repo` and `refactor` on `E:\Francine & Eli\proposals\vtv` (refactor on a branch, never
+   targets: `audit-repo` and `refactor` on `E:\Harbor & Pine\proposals\vtv` (refactor on a branch, never
    main), `audit-live` / `compare` / `research` on https://valleytovalleyrealty.com vs
-   https://francine-omnikom-website.pages.dev (her site excludes `^/home-search`), `build` on a small fixture
+   https://harbor-omnikom-website.pages.dev (her site excludes `^/home-search`), `build` on a small fixture
    brief, `measure` BLOCKED until Search Console access exists (say so).
 
 ## Fable 5.1 review (2026-10-22): verdict NOT READY as one run; these fixes are part of the prompt
@@ -227,7 +227,7 @@ files sit in `proposals/vtv/.checks/` outside `scripts/`.
 ## Owner decision (2026-10-22): FREE sources only; we build our own alternatives (supersedes every paid source above)
 No paid tools or APIs (no Ahrefs, Similarweb, DataForSEO, SerpApi, paid OpenAI/Perplexity). Each need maps to a free source:
 - Backlinks and authority: Common Crawl's free web graph, already cached at `D:\seo-kit-cache` (release
-  cc-main-2026-jul-aug-sep: domain vertices, edges, ranks; 12 GB). Port `E:\Francine & Eli\tools\seo-kit\backlinks.mjs`
+  cc-main-2026-jul-aug-sep: domain vertices, edges, ranks; 12 GB). Port `E:\Harbor & Pine\tools\seo-kit\backlinks.mjs`
   into the skill (referring domains, strongest linkers, harmonic-centrality/PageRank position, link gap vs competitors).
   Domain level only; label it so; refresh when a new quarterly release appears. Cache path in `machine.local.json`.
 - Competitor and SERP-winner page audits: port `tools/seo-kit/audit.mjs` (polite crawler, robots first, stop at 403/429).

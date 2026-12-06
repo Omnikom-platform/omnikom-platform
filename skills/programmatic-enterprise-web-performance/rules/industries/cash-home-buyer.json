@@ -3,15 +3,15 @@
   "title": "Cash home buyer buying as a principal (not an agent or broker)",
   "jurisdiction": "US federal + California (the rules this skill was first written against).",
   "sources": [
-    "E:/Francine & Eli/icm/knowledge/compliance/REQUIREMENTS.md rows D-13, D-14, D-17, D-18, D-25, D-27, D-28, D-07 (draft consolidation, not legal advice; lawyer review pending there)",
-    "E:/Francine & Eli/icm/gate-0-1/DEFAULTS.md DEF-03, DEF-05"
+    "E:/Harbor & Pine/icm/knowledge/compliance/REQUIREMENTS.md rows D-13, D-14, D-17, D-18, D-25, D-27, D-28, D-07 (draft consolidation, not legal advice; lawyer review pending there)",
+    "E:/Harbor & Pine/icm/gate-0-1/DEFAULTS.md DEF-03, DEF-05"
   ],
   "notes": "Items with severity warn are reported as WARN and fail only under --strict (launch). A business waives an item with --waive <id> when its own sign-off lifts the rule. business.json credentials.licensed = true turns the licence-claim rules off (the buyer holds a licence).",
   "items": [
     {
       "id": "CH-NOLIC-001", "type": "forbidden-phrases", "severity": "fail", "unlessField": "credentials.licensed",
       "description": "No licence claim on a principal buyer's page unless the buyer is licensed (credentials.licensed = true)",
-      "source": "REQUIREMENTS D-13, D-18; DEFAULTS DEF-03 (no licence claim on Eli's pages unless the sheet says he is licensed)",
+      "source": "REQUIREMENTS D-13, D-18; DEFAULTS DEF-03 (no licence claim on Pine's pages unless the sheet says he is licensed)",
       "patterns": ["licen[sc]ed (?:real estate )?(?:agent|broker|salesperson|realtor)", "\\bDRE\\b[^0-9]{0,25}\\d{6,8}", "(?:real estate )?licen[sc]e (?:no\\.?|number|#)\\s*\\d+"]
     },
     {

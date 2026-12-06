@@ -22,9 +22,9 @@ A repo target reads the default research folders inside that repo. Every file mu
 such as the owner's first name) or sit under the target, or it is REFUSED and listed under `refused` in `research/existing.json`; a capture folder is accepted
 when any of its files names the business. The self-test runs from a folder that holds a decoy `icm/knowledge` of another client.
 
-A file that covers TWO businesses (this project's keyword map and question bank) is read section by section. A heading names whose section it is: `(Francine)`,
-`(Eli; also Francine's /cash-offer)`, `Eli's own area`, or a legend letter such as `(E, F)` defined by `F = Francine, E = Eli, B = both`. A section that names the
-target is imported; one that names the target AND another business is imported with `sharedWith: ["Eli"]` on its rows, the cluster carries `sharedWith` in
+A file that covers TWO businesses (this project's keyword map and question bank) is read section by section. A heading names whose section it is: `(Harbor)`,
+`(Pine; also Harbor's /cash-offer)`, `Pine's own area`, or a legend letter such as `(P, H)` defined by `H = Harbor, P = Pine, B = both`. A section that names the
+target is imported; one that names the target AND another business is imported with `sharedWith: ["Pine"]` on its rows, the cluster carries `sharedWith` in
 `targets.json`, and `report.md` lists it as "Shared with another business: owner decides"; one that names only another business is refused and listed
 (`refused` with its `section`, and a "Not imported" line in the report). A table under no labelled heading is imported. The target's own name or alias must match
 the heading's name, so pass `--existing-alias` for the owner's first name.
