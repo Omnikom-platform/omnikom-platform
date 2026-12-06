@@ -1,17 +1,17 @@
 // Usage: node test-client-board-acceptance.mjs        (LAPTOP ONLY: reads real client data, which is git-ignored; never in ci-tests.json)
-// The acceptance test of CLIENT-BOARD on the real VTV .pewp: the coverage must put "demand phrases" and "trends" in the gap list, and row 14
+// The acceptance test of CLIENT-BOARD on the real client .pewp: the coverage must put "demand phrases" and "trends" in the gap list, and row 14
 // must say "cannot check: demand below floor". It fails when the data or the built site is absent (it never skips). Reads only; no network.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const PEWP = process.env.BOARD_VTV_PEWP || "E:/Omnikom Platform/code/main/skills/programmatic-enterprise-web-performance/site-checks/valleytovalleyrealty.com/.pewp";
-const SITE = process.env.BOARD_VTV_SITE || "E:/Francine & Eli/proposals/vtv/_out";
+const PEWP = process.env.BOARD_REAL_PEWP || "";
+const SITE = process.env.BOARD_REAL_SITE || "";
 let bad = 0;
 const check = (name, ok, detail) => { console.log((ok ? "PASS " : "FAIL ") + name + (ok ? "" : "\n     " + detail)); if (!ok) bad++; };
-check("A0: VTV .pewp present", fs.existsSync(path.join(PEWP, "research", "trends.json")), "missing " + PEWP);
-check("A0: VTV built site present", fs.existsSync(path.join(SITE, "sell", "index.html")), "missing " + SITE);
+check("A0: client .pewp present", fs.existsSync(path.join(PEWP, "research", "trends.json")), "missing " + PEWP);
+check("A0: client built site present", fs.existsSync(path.join(SITE, "sell", "index.html")), "missing " + SITE);
 let lib;
 try { lib = await import(pathToFileURL(path.join(here, "lib-board.mjs")).href); } catch (e) { check("A1: lib-board.mjs loads", false, e.message); process.exit(1); }
 const contract = JSON.parse(fs.readFileSync(path.join(here, "client-board-contract.json"), "utf8"));

@@ -25,29 +25,29 @@ async function scenarios(dir) {
     try { mod = await import(pathToFileURL(path.join(dir, "board-server.mjs")).href + "?" + Math.random()); } catch (e) { check("1: board-server.mjs loads", false, e.message); return results; }
     const pj = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), sid = pj.steps.filter((x) => !x.onDemand).map((x) => x.id), N = sid.length;   // an onDemand step is never owed
     const root = path.join(tmp, "skill"), clients = path.join(tmp, "clients"), pw = (h) => path.join(root, "site-checks", h, ".pewp");
-    fs.cpSync(path.join(FX, "vtv-shape", "pewp"), pw("vtv.example"), { recursive: true });
+    fs.cpSync(path.join(FX, "sparse-shape", "pewp"), pw("sparse.example"), { recursive: true });
     fs.cpSync(path.join(FX, "rich", "pewp"), pw("rich.example"), { recursive: true });
     fs.cpSync(path.join(FX, "absent", "pewp"), pw("absent.example"), { recursive: true });
     W(path.join(pw("empty.example"), "business.json"), { name: "Empty Co", vocabulary: ["service one"] });
     fs.copyFileSync(path.join(here, "..", "pipeline.json"), path.join(root, "pipeline.json"));
-    W(path.join(pw("vtv.example"), "seo-run.json"), { version: 1, steps: [...sid.slice(0, 5).map((id) => ({ id, state: "RUN" })), { id: sid[5], state: "PARTIAL" }, { id: sid[6], state: "PARTIAL" }, { id: sid[7], state: "BLOCKED" }] });
-    W(path.join(pw("vtv.example"), "report.json"), { shortAnswer: "Short answer here", questions: [{ q: "Is the site found?", status: "not met", problems: ["problem one", "problem two"] }, { q: "Is it fast?", status: "met", problems: [] }] });
+    W(path.join(pw("sparse.example"), "seo-run.json"), { version: 1, steps: [...sid.slice(0, 5).map((id) => ({ id, state: "RUN" })), { id: sid[5], state: "PARTIAL" }, { id: sid[6], state: "PARTIAL" }, { id: sid[7], state: "BLOCKED" }] });
+    W(path.join(pw("sparse.example"), "report.json"), { shortAnswer: "Short answer here", questions: [{ q: "Is the site found?", status: "not met", problems: ["problem one", "problem two"] }, { q: "Is it fast?", status: "met", problems: [] }] });
     W(path.join(clients, "fixture-one", "profile.md"), "# Fixture Co One\n");
     W(path.join(clients, "fixture-one", "board.local.json"), { builtSite: path.join(FX, "rich", "site") });
     const s = await mod.startBoardServer({ skillDir: root, clientsDir: clients, port: 0 }); closers.push(s);
     const pg = (p) => get(s.port, p);
-    const vtv = (await pg("/client/vtv.example")).body, vt = tiles(vtv), by = (id) => vt.find((t) => t.id === id);
+    const sparse = (await pg("/client/sparse.example")).body, vt = tiles(sparse), by = (id) => vt.find((t) => t.id === id);
 
     check("2: the page has 14 tiles, one per family", vt.length === 14 && new Set(vt.map((t) => t.id)).size === 14, "tiles " + vt.length);
     // the rail: lowest score first, clients with no data last, a thin bar under each %
-    const rail = [...vtv.matchAll(/data-rail="([^"]+)"[\s\S]*?class="pct">(\d+)%<\/span>\s*<i class="bar"><b style="width:([\d.]+)%/g)].map((m) => ({ host: m[1], pct: +m[2], w: +m[3] }));
-    check("3a: the rail lists every client by its score, lowest first, the client with no data last", JSON.stringify(rail.map((x) => x.host + ":" + x.pct)) === JSON.stringify(["vtv.example:1", "absent.example:7", "rich.example:21", "empty.example:0"]), JSON.stringify(rail));
+    const rail = [...sparse.matchAll(/data-rail="([^"]+)"[\s\S]*?class="pct">(\d+)%<\/span>\s*<i class="bar"><b style="width:([\d.]+)%/g)].map((m) => ({ host: m[1], pct: +m[2], w: +m[3] }));
+    check("3a: the rail lists every client by its score, lowest first, the client with no data last", JSON.stringify(rail.map((x) => x.host + ":" + x.pct)) === JSON.stringify(["sparse.example:1", "absent.example:7", "rich.example:21", "empty.example:0"]), JSON.stringify(rail));
     check("3b: each rail bar is as wide as its %", rail.length === 4 && rail.every((x) => Math.abs(x.w - x.pct) <= 1), JSON.stringify(rail));
-    check("3c: a phone picker holds the same clients as a select, and the service and city scopes are selects", (vtv.match(/<select class="picker"[\s\S]*?<\/select>/)?.[0].match(/<option/g) ?? []).length === 4 && /<select[^>]*name="service"[\s\S]*?<\/select>/.test(vtv) && (vtv.match(/<select[^>]*name="service"[\s\S]*?<\/select>/)?.[0].match(/<option/g) ?? []).length === 7 && /<select[^>]*name="city"/.test(vtv), "picker or scopes");
+    check("3c: a phone picker holds the same clients as a select, and the service and city scopes are selects", (sparse.match(/<select class="picker"[\s\S]*?<\/select>/)?.[0].match(/<option/g) ?? []).length === 4 && /<select[^>]*name="service"[\s\S]*?<\/select>/.test(sparse) && (sparse.match(/<select[^>]*name="service"[\s\S]*?<\/select>/)?.[0].match(/<option/g) ?? []).length === 7 && /<select[^>]*name="city"/.test(sparse), "picker or scopes");
     // the header and the hero
-    check("4a: the header names the client, the site, the stage and the last data date", /<h1>Fixture Co One<\/h1>/.test(vtv) && /vtv\.example/.test(vtv) && /data-head="stage"[^>]*>[^<]+/.test(vtv) && /data-head="read"/.test(vtv), "header");
-    const meters = [...vtv.matchAll(/<div class="meter" data-meter="([^"]+)">([\s\S]*?)<\/div>/g)];
-    check("4b: the hero has two labelled meters, data score and audit steps run, each with its own words and its own bar, and no third bar", meters.length === 2 && meters[0][1] === "data" && meters[1][1] === "steps" && meters.every((m) => /class="bar"/.test(m[2])) && (vtv.match(/<section class="hero"[\s\S]*?<\/section>/)?.[0].match(/class="bar"/g) ?? []).length === 2, "meters " + meters.length);
+    check("4a: the header names the client, the site, the stage and the last data date", /<h1>Fixture Co One<\/h1>/.test(sparse) && /sparse\.example/.test(sparse) && /data-head="stage"[^>]*>[^<]+/.test(sparse) && /data-head="read"/.test(sparse), "header");
+    const meters = [...sparse.matchAll(/<div class="meter" data-meter="([^"]+)">([\s\S]*?)<\/div>/g)];
+    check("4b: the hero has two labelled meters, data score and audit steps run, each with its own words and its own bar, and no third bar", meters.length === 2 && meters[0][1] === "data" && meters[1][1] === "steps" && meters.every((m) => /class="bar"/.test(m[2])) && (sparse.match(/<section class="hero"[\s\S]*?<\/section>/)?.[0].match(/class="bar"/g) ?? []).length === 2, "meters " + meters.length);
     check("4c: the data meter reads 1 % and 0 of 14 at floor", /1%/.test(meters[0]?.[2] ?? "") && /0 of 14 at floor/.test(meters[0]?.[2] ?? "") && /data-fill="0\.0119"/.test(meters[0]?.[2] ?? ""), meters[0]?.[2]);
     const pct5 = Math.round((5 / N) * 100);
     check("4d: the steps meter reads 5 of N, its %, and 2 partial", new RegExp("5 of " + N).test(meters[1]?.[2] ?? "") && new RegExp(">" + pct5 + "% of the audit steps ran").test(meters[1]?.[2] ?? "") && /2 partial/.test(meters[1]?.[2] ?? ""), meters[1]?.[2]);
@@ -55,7 +55,7 @@ async function scenarios(dir) {
     check("4e: a client with no run record shows no run yet", /no run yet/.test(rich.match(/data-meter="steps">[\s\S]*?<\/div>/)?.[0] ?? ""), "steps meter of rich");
     // 4f: N and n come from the root served: a second root with a 3-step pipeline and a run log of 2 RUN, 1 PARTIAL and 1 step the pipeline does not have
     const root2 = path.join(tmp, "skill2");
-    fs.cpSync(path.join(FX, "vtv-shape", "pewp"), path.join(root2, "site-checks", "small.example", ".pewp"), { recursive: true });
+    fs.cpSync(path.join(FX, "sparse-shape", "pewp"), path.join(root2, "site-checks", "small.example", ".pewp"), { recursive: true });
     W(path.join(root2, "site-checks", "small.example", ".pewp", "seo-run.json"), { version: 1, steps: [{ id: "a", state: "RUN" }, { id: "b", state: "RUN" }, { id: "c", state: "PARTIAL" }, { id: "gone", state: "RUN" }] });
     W(path.join(root2, "pipeline.json"), { steps: [{ id: "a", station: "x" }, { id: "b", station: "x" }, { id: "c", station: "y" }] });
     const s2 = await mod.startBoardServer({ skillDir: root2, clientsDir: clients, port: 0 }); closers.push(s2);
@@ -65,16 +65,16 @@ async function scenarios(dir) {
     // the strip
     const stripN = (html, st) => { const m = new RegExp('data-strip-state="' + st + '"[^>]*>[^<]*<b>(\\d+)</b>').exec(html); return m ? +m[1] : null; };
     const states = ["ok", "gap", "not-collected", "not-built", "cannot-check"], tcount = (ts, st) => ts.filter((t) => t.state === st).length;
-    check("5a: the strip counts equal the tile states: at floor 0, gap 4, not collected 9, not built 0, cannot check 1", JSON.stringify(states.map((x) => stripN(vtv, x))) === JSON.stringify([0, 4, 9, 0, 1]) && states.every((x) => stripN(vtv, x) === tcount(vt, x)), JSON.stringify(states.map((x) => [stripN(vtv, x), tcount(vt, x)])));
+    check("5a: the strip counts equal the tile states: at floor 0, gap 4, not collected 9, not built 0, cannot check 1", JSON.stringify(states.map((x) => stripN(sparse, x))) === JSON.stringify([0, 4, 9, 0, 1]) && states.every((x) => stripN(sparse, x) === tcount(vt, x)), JSON.stringify(states.map((x) => [stripN(sparse, x), tcount(vt, x)])));
     const rt = tiles(rich);
     check("5b: the same for a client with a not built site; cannot check is left out when it is 0", JSON.stringify(states.slice(0, 4).map((x) => stripN(rich, x))) === JSON.stringify([3, 1, 9, 1]) && stripN(rich, "cannot-check") === null && states.slice(0, 4).every((x) => stripN(rich, x) === tcount(rt, x)), JSON.stringify(states.map((x) => [stripN(rich, x), tcount(rt, x)])));
-    const gp = tiles((await pg("/client/vtv.example?state=gap")).body);
+    const gp = tiles((await pg("/client/sparse.example?state=gap")).body);
     check("5c: a strip count opens the tiles in that state: ?state=gap lists only the 4 gap tiles", gp.length === 4 && gp.every((t) => t.state === "gap"), JSON.stringify(gp.map((t) => t.id + ":" + t.state)));
     // the tile: state word, the lowest clause as the bar, Fixed by
     const dm = by("demand")?.html ?? "", dsum = dm.match(/<summary>[\s\S]*?<\/summary>/)?.[0] ?? "";
     check("6a: the demand tile's bar is its lowest clause: 1 of 6 services at floor, filled 1/6, not 73 of 150", /data-clause="perService"/.test(dsum) && /1 of 6 services at floor/.test(dsum) && /data-fill="0\.1667"/.test(dsum) && !/73 of 150/.test(dsum), dsum.slice(0, 400));
-    check("6b: a tile shows its state word in sentence case and Fixed by its steps", /class="state[^"]*">Gap</.test(dsum) && !/GAP|NOT COLLECTED/.test(vtv.replace(/<style>[\s\S]*?<\/style>/, "")) && /Fixed by: autocomplete-import, demand-bing, search-console, capture-collect/.test(dsum), dsum.slice(0, 300));
-    check("6c: Gap and Not collected share one accent class; Ok is neutral; Cannot check and Not built get the neutral mark", /class="state s-short"[^>]*>Gap</.test(vtv) && /class="state s-short"[^>]*>Not collected</.test(vtv) && /class="state s-cc"[^>]*>Cannot check</.test(vtv) && /class="state s-cc"[^>]*>Not built</.test(rich) && /class="state s-ok"[^>]*>At floor</.test(rich), "state classes");
+    check("6b: a tile shows its state word in sentence case and Fixed by its steps", /class="state[^"]*">Gap</.test(dsum) && !/GAP|NOT COLLECTED/.test(sparse.replace(/<style>[\s\S]*?<\/style>/, "")) && /Fixed by: autocomplete-import, demand-bing, search-console, capture-collect/.test(dsum), dsum.slice(0, 300));
+    check("6c: Gap and Not collected share one accent class; Ok is neutral; Cannot check and Not built get the neutral mark", /class="state s-short"[^>]*>Gap</.test(sparse) && /class="state s-short"[^>]*>Not collected</.test(sparse) && /class="state s-cc"[^>]*>Cannot check</.test(sparse) && /class="state s-cc"[^>]*>Not built</.test(rich) && /class="state s-ok"[^>]*>At floor</.test(rich), "state classes");
     const au = by("authority")?.html.match(/<summary>[\s\S]*?<\/summary>/)?.[0] ?? "";
     check("6d: Authority with no file shows what it needs, '0 of every one found or planned', not a bare 0", /data-clause="domains">0 of every one found or planned</.test(au), au.slice(0, 300));
     // Gather
@@ -88,11 +88,11 @@ async function scenarios(dir) {
     check("8b: in every tile the rows shown equal the count it says", vt.every((t) => { const c = /data-count="(\d+)"/.exec(t.html); return c && rows(t.html) === +c[1]; }) && rt.every((t) => { const c = /data-count="(\d+)"/.exec(t.html); return c && rows(t.html) === +c[1]; }), vt.map((t) => t.id + ":" + (/data-count="(\d+)"/.exec(t.html)?.[1] ?? "-") + "/" + rows(t.html)).join(" "));
     check("8c: a long list has a filter box and a shown-of count, and is never cut off", /<input type="search"[^>]*data-filter/.test(dd) && /data-shown>73 of 73</.test(dd) && !/more rows|\.\.\. and \d+ more/.test(dd), "filter");
     check("8d: every service shows in the detail with its count against the floor, including the five at 0", (dd.match(/<tr data-service-row/g) ?? []).length === 6 && /data-service-row[^>]*>[\s\S]*?service one[\s\S]*?73/.test(dd) && /service six[\s\S]*?>0</.test(dd), "service rows " + (dd.match(/data-service-row/g) ?? []).length);
-    check("8e: the detail names the steps that collected it and the source file by relative name, never a drive path", /Collected by:[^<]*autocomplete-import/.test(dd) && /research\/autocomplete\.json/.test(dd) && !/(?<![A-Za-z0-9])[A-Za-z]:[\\/](?![\\/])/.test(vtv), "steps or source");
+    check("8e: the detail names the steps that collected it and the source file by relative name, never a drive path", /Collected by:[^<]*autocomplete-import/.test(dd) && /research\/autocomplete\.json/.test(dd) && !/(?<![A-Za-z0-9])[A-Za-z]:[\\/](?![\\/])/.test(sparse), "steps or source");
     check("8f: every clause of the family shows with its count against its floor", ["distinct", "kinds", "perService"].every((c) => new RegExp('data-clause-row="' + c + '"').test(dd)), "clause rows");
-    const css = vtv.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
+    const css = sparse.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
     // scopes
-    const one = tiles((await pg("/client/vtv.example?service=" + encodeURIComponent("service one"))).body), two = tiles((await pg("/client/vtv.example?service=" + encodeURIComponent("service two"))).body);
+    const one = tiles((await pg("/client/sparse.example?service=" + encodeURIComponent("service one"))).body), two = tiles((await pg("/client/sparse.example?service=" + encodeURIComponent("service two"))).body);
     check("9a: picking service one filters the demand tile to its 73 phrases and its bar to that service", rows(one.find((t) => t.id === "demand").html) === 73 && /service one: 73 of 10/.test(one.find((t) => t.id === "demand").html), "scope one");
     check("9b: picking service two shows 0 rows and 0 of 10 in demand and trends", rows(two.find((t) => t.id === "demand").html) === 0 && /service two: 0 of 10/.test(two.find((t) => t.id === "demand").html) && rows(two.find((t) => t.id === "trends").html) === 0, "scope two");
     check("9c: picking a service moves the tile state and the strip with it (service one reaches its floor in demand, service two does not)", one.find((t) => t.id === "demand").state === "ok" && two.find((t) => t.id === "demand").state === "gap" && vt.find((t) => t.id === "demand").state === "gap", "states");
@@ -146,11 +146,11 @@ async function scenarios(dir) {
     check("56a: a short tile holds a short Gather label and the full one; a tile at floor holds neither", /<button type="button" class="gather"[^>]*><span class="gs">Gather<\/span><span class="gf">Gather trends:/.test(of(gam, "trends").html) && !/class="gather"/.test(of(base, "serp").html), "gather spans");
     check("56b: at 700 px and below the Gather button of a closed tile is drawn (not hidden) inside the 64 px row, and opened it shows the full text", /@media\(max-width:700px\)[\s\S]*\.tile \.gather\{position:absolute/.test(css) && !/\.tile \.gather\{[^}]*display:none/.test(css) && /\.tile:has\(details\[open\]\) \.gather \.gf\{display:inline\}/.test(css), "css");
     // the condition
-    const cond = vtv.match(/<details class="condition">[\s\S]*?<\/details>\s*<\/details>/)?.[0] ?? "";
+    const cond = sparse.match(/<details class="condition">[\s\S]*?<\/details>\s*<\/details>/)?.[0] ?? "";
     check("10: the condition opens into its verdict lines, each opens into the lines it is built from", (cond.match(/<details class="verdict"/g) ?? []).length === 2 && /problem one/.test(cond) && /problem two/.test(cond) && /Short answer here/.test(cond), cond.slice(0, 200));
     // the phone
     check("11: at 700 px and below a tile is one compact row of 64 px and the rail becomes the picker", /@media\(max-width:700px\)\{[\s\S]*min-height:64px/.test(css) && /\.rail\{display:none/.test(css), "css");
-    check("12: the page is one plain HTML file with no script source and no build step", !/<script[^>]*src=/.test(vtv) && !/https?:\/\/[^"' ]*\.(js|css)/.test(vtv), "external asset");
+    check("12: the page is one plain HTML file with no script source and no build step", !/<script[^>]*src=/.test(sparse) && !/https?:\/\/[^"' ]*\.(js|css)/.test(sparse), "external asset");
   } finally { for (const c of closers) { try { await new Promise((r) => c.server.close(r)); } catch { /* closed */ } } rmTmp(tmp); }
   return results;
 }

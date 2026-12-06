@@ -5,7 +5,7 @@
 // next to approved/lock.json it must still match the lock. --require-approved refuses (exit 3) without such a file, before anything is read.
 // --download-only fetches/prepares the release into the cache (the same for any competitor list), then exits 0 without computing or writing anything.
 // Who links to a site and how strong it is, from Common Crawl's FREE web graph (domain level; one release is about
-// 3 months of crawling). Port of tools/seo-kit/backlinks.mjs (Francine & Eli, 2026-10-17) with a link gap added:
+// 3 months of crawling). Port of tools/seo-kit/backlinks.mjs (Harbor & Pine, 2026-10-17) with a link gap added:
 // domains that link to 2 or more competitors but not to the target (the outreach list an agency would build).
 // Data: https://data.commoncrawl.org/projects/hyperlinkgraph/<release>/domain/ (vertices 0.9 GB, edges 8 GB, ranks 2.3 GB).
 // Cache: --cache, else machine.local.json "seoKitCache"; the release defaults to the one already in the cache, so a run

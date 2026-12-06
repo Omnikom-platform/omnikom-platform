@@ -1,7 +1,7 @@
 // Usage: node test-authority.mjs [--scripts <dir>] [--quiet] [--mutants [--only <id>]]
 // Self-test of the authority lane (stages/authority.md, rules/link-sources/, authority-classify / authority-vet / authority-outreach) on
 // FIXTURES ONLY: a local http server stands in for every site, and a network guard refuses any non-local request (the guard is itself
-// tested). Real example data: the link lists in the fixture are the domains found for the Francine and Eli realtor research (2026-10-22).
+// tested). Real example data: the link lists in the fixture are the domains found for the Harbor and Pine realtor research (2026-10-22).
 // --mutants: watched-fail. Copies the skill, breaks one rule at a time, runs this test on the copy and requires the named check to go
 //   red (a mutant that leaves it green means the check measures nothing, or the patch never applied). Exit 0 = all pass.
 import fs from "node:fs";
@@ -198,17 +198,17 @@ const countFor = (dom, p = null) => LOG.filter((l) => l.dom === dom && (p === nu
 // ---------------------------------------------------------------- fixture: the link data (domains from the realtor research)
 const L = (d, h = null) => ({ domain: d, harmonicPos: h });
 const AUTH = {
-  fetchedAt: "2026-10-22T00:00:00Z", source: "Common Crawl web graph cc-test (domain level)", release: "cc-test", target: "valleytovalleyrealty.com",
+  fetchedAt: "2026-10-22T00:00:00Z", source: "Common Crawl web graph cc-test (domain level)", release: "cc-test", target: "harborpinehomes.example",
   results: [
-    { domain: "valleytovalleyrealty.com", role: "target", inGraph: true, linkingDomains: 1, strongestLinkingDomains: [L("linktr.ee", 90000)] },
-    { domain: "ramamehra.com", role: "competitor", inGraph: true, linkingDomains: 9, strongestLinkingDomains: [L("expertise.com", 13314), L("activerain.com", 8000000), L("giftofvision.org"), L("1888pressrelease.com"), L("findinmyzip.com", 19595491), L("sangama.us"), L("linktr.ee", 90000), L("casino-links-seo.xyz"), L("laurelbuyshouses.com")] },
-    { domain: "josephsabehgroup.com", role: "competitor", inGraph: true, linkingDomains: 7, strongestLinkingDomains: [L("expertise.com", 13314), L("msjchamber.org"), L("goflydragon.com", 6693589), L("nelsonmaid.com"), L("josephsabeh.com"), L("apexleadsource.com"), L("chamberofcommerce.com")] },
-    { domain: "joeschembri.com", role: "competitor", inGraph: true, linkingDomains: 12, strongestLinkingDomains: [L("ark7.com"), L("sanjoseinsider.org"), L("goflydragon.com", 6693589), L("top100realestateagents.com"), L("listingnearme.com"), L("findinmyzip.com", 19595491), L("someschool.edu"), L("linktr.ee", 90000)] },
+    { domain: "harborpinehomes.example", role: "target", inGraph: true, linkingDomains: 1, strongestLinkingDomains: [L("linktr.ee", 90000)] },
+    { domain: "fernhollow.example", role: "competitor", inGraph: true, linkingDomains: 9, strongestLinkingDomains: [L("expertise.com", 13314), L("activerain.com", 8000000), L("giftofvision.org"), L("1888pressrelease.com"), L("findinmyzip.com", 19595491), L("sangama.us"), L("linktr.ee", 90000), L("casino-links-seo.xyz"), L("laurelbuyshouses.com")] },
+    { domain: "willowbrookgroup.example", role: "competitor", inGraph: true, linkingDomains: 7, strongestLinkingDomains: [L("expertise.com", 13314), L("msjchamber.org"), L("goflydragon.com", 6693589), L("nelsonmaid.com"), L("willowbrook.example"), L("apexleadsource.com"), L("chamberofcommerce.com")] },
+    { domain: "mapleridge.example", role: "competitor", inGraph: true, linkingDomains: 12, strongestLinkingDomains: [L("ark7.com"), L("sanjoseinsider.org"), L("goflydragon.com", 6693589), L("top100realestateagents.com"), L("listingnearme.com"), L("findinmyzip.com", 19595491), L("someschool.edu"), L("linktr.ee", 90000)] },
     { domain: "notinthegraph.com", role: "competitor", inGraph: false, note: "not in this release" },
   ],
   linkGap: [{ domain: "expertise.com", linksToCompetitors: 2, harmonicPos: 13314 }, { domain: "goflydragon.com", linksToCompetitors: 2, harmonicPos: 6693589 }, { domain: "findinmyzip.com", linksToCompetitors: 2, harmonicPos: 19595491 }],
 };
-const BUS = { name: "Valley To Valley Realty", domain: "valleytovalleyrealty.com", industry: "real-estate-agent", offer: "Residential real estate: helping people buy and sell homes in the Central Valley", competitors: ["ramamehra.com", "josephsabehgroup.com", "joeschembri.com"], phone: "(209) 555-0100", locations: [{ address: "1 Main St, Tracy, CA 95376" }], credentials: { brokerage: "Valley Realty Group" } };
+const BUS = { name: "Harbor Pine Realty", domain: "harborpinehomes.example", industry: "real-estate-agent", offer: "Residential real estate: helping people buy and sell homes in the Central Valley", competitors: ["fernhollow.example", "willowbrookgroup.example", "mapleridge.example"], phone: "(209) 555-0100", locations: [{ address: "1 Main St, Tracy, CA 95376" }], credentials: { brokerage: "Valley Realty Group" } };
 const CIT = { step: "citations", status: "ok", sources: [
   { domain: "yelp.com", why: "portal that fills many captured results pages", searches: 8, bestPosition: 1, linkedCompetitors: 0, inLinkGap: false, status: "unknown", statusEvidence: "not checked", evidence: [] },
   { domain: "zillow.com", why: "portal that fills many captured results pages", searches: 63, bestPosition: 1, linkedCompetitors: 0, inLinkGap: false, status: "listed", statusEvidence: "business.json links https://www.zillow.com/profile/x", evidence: [] },
@@ -217,20 +217,20 @@ const CIT = { step: "citations", status: "ok", sources: [
 const aiRows = [];
 const addRows = (q, n, cited) => { for (let k = 0; k < n; k++) aiRows.push({ question: q, engine: "engine" + k, citedSources: cited(k) }); };
 // answers to the client's own questions (they match clusters of targets.json): fastexpert in 12, expertise in 5, mapbox 2, google 1, the competitor 3, a provider 3, a partner 3, unknown lists
-addRows("best realtor in Tracy, CA", 12, (k) => ["fastexpert.com", ...(k < 5 ? ["expertise.com"] : []), ...(k < 2 ? ["mapbox.com", "mystery-list.example"] : []), ...(k < 1 ? ["accounts.google.com"] : []), ...(k < 3 ? ["ramamehra.com", "sellwithdealmate.com", "firstchoiceescrow.com"] : []), ...(k < 4 ? ["zzunknownlist.com"] : [])]);
+addRows("best realtor in Tracy, CA", 12, (k) => ["fastexpert.com", ...(k < 5 ? ["expertise.com"] : []), ...(k < 2 ? ["mapbox.com", "mystery-list.example"] : []), ...(k < 1 ? ["accounts.google.com"] : []), ...(k < 3 ? ["fernhollow.example", "sellwithdealmate.com", "firstchoiceescrow.com"] : []), ...(k < 4 ? ["zzunknownlist.com"] : [])]);
 // answers to questions that are NOT about the client's business (cash buyers): none of these domains may count
 addRows("we buy houses Tracy CA", 6, () => ["kindpathhomebuyers.com", "maplehomebuyers.com", "fastexpert.com"]);
 addRows("who buys houses for cash in Tracy, CA", 3, () => ["cashbuyerdirectory.example", "fastexpert.com"]);
 const AI = { step: "ai-citations", status: "ok", rows: aiRows, citedInstead: [{ domain: "fastexpert.com", answers: 21 }, { domain: "kindpathhomebuyers.com", answers: 6 }, { domain: "maplehomebuyers.com", answers: 6 }, { domain: "cashbuyerdirectory.example", answers: 3 }] };
-const TARGETS = { version: 1, business: "valleytovalleyrealty.com", clusters: [{ id: "c1", primaryQuery: "realtor in tracy ca", queries: ["realtor in tracy ca", "real estate agent tracy ca"] }, { id: "c2", primaryQuery: "home value tracy ca", queries: ["home value tracy ca"] }, { id: "c3", primaryQuery: "[def-05: record only, no page or copy] sell house fast cash buyer tracy ca", queries: ["sell house fast cash buyer tracy ca"] }] };
+const TARGETS = { version: 1, business: "harborpinehomes.example", clusters: [{ id: "c1", primaryQuery: "realtor in tracy ca", queries: ["realtor in tracy ca", "real estate agent tracy ca"] }, { id: "c2", primaryQuery: "home value tracy ca", queries: ["home value tracy ca"] }, { id: "c3", primaryQuery: "[def-05: record only, no page or copy] sell house fast cash buyer tracy ca", queries: ["sell house fast cash buyer tracy ca"] }] };
 const mkTarget = (name, { auth = AUTH, bus = BUS, cit = CIT, ai = AI, targets = TARGETS } = {}) => {
-  const root = path.join(tmp, name), pewp = path.join(root, "site-checks", "valleytovalleyrealty.com", ".pewp");
+  const root = path.join(tmp, name), pewp = path.join(root, "site-checks", "harborpinehomes.example", ".pewp");
   if (auth) w(path.join(pewp, "authority.json"), auth);
   if (bus) w(path.join(pewp, "business.json"), bus);
   if (cit) w(path.join(pewp, "research", "citations.json"), cit);
   if (ai) w(path.join(pewp, "research", "ai-citations.json"), ai);
   if (targets) w(path.join(pewp, "targets.json"), targets);
-  return { root, pewp, url: "https://valleytovalleyrealty.com/" };
+  return { root, pewp, url: "https://harborpinehomes.example/" };
 };
 
 try {
@@ -276,7 +276,7 @@ try {
   check("pack: a local pack extends local-generic (own entries first)", mp.chain.join(">") === "real-estate-agent>local-generic" && mp.domainTypes[0].pack === "real-estate-agent" && mp.domainTypes.some((e) => e.host === "yelp.com"), mp.chain.join(">"));
 
   // ================================================================ classify: domain names
-  const base = { rules, pack: mp, target: "valleytovalleyrealty.com", competitors: ["ramamehra.com", "josephsabehgroup.com", "joeschembri.com"] };
+  const base = { rules, pack: mp, target: "harborpinehomes.example", competitors: ["fernhollow.example", "willowbrookgroup.example", "mapleridge.example"] };
   const cl = (d, ctx = base) => Lib.classifyDomain(d, ctx);
   check("classify: a pack host is named by the pack", cl("activerain.com").type === "professional-association" && cl("zillow.com").type === "platform-profile" && cl("www.Zillow.com").type === "platform-profile", cl("activerain.com").type);
   check("classify: expertise.com is an editorial list", cl("expertise.com").type === "editorial-list" && cl("expertise.com").confidence === "high", "");
@@ -284,8 +284,8 @@ try {
   check("classify: press-release, charity, news and ranking-list names", cl("1888pressrelease.com").type === "press-release" && cl("giftofvision.org").type === "sponsorship-charity" && cl("sanjoseinsider.org").type === "local-news" && cl("top100realestateagents.com").type === "editorial-list", [cl("1888pressrelease.com").type, cl("giftofvision.org").type, cl("sanjoseinsider.org").type, cl("top100realestateagents.com").type].join(","));
   check("classify: link hubs, schools and government", cl("linktr.ee").type === "social-link-hub" && cl("someschool.edu").type === "edu-gov" && cl("cityoftracy.gov").type === "edu-gov" && cl("facebook.com").type === "social-link-hub", "");
   check("classify: spam words in a domain name", cl("casino-links-seo.xyz").type === "spam-suspect" && cl("buy-backlinks-now.com").type === "spam-suspect", cl("casino-links-seo.xyz").type);
-  check("classify: a competitor's own other domain", cl("josephsabeh.com").type === "competitor-own-property" && cl("ramamehra.com").type === "competitor-own-property", `${cl("josephsabeh.com").type} ${cl("ramamehra.com").type}`);
-  check("classify: the business's own other domain", cl("valleytovalleyrealty.net").type === "own-property", cl("valleytovalleyrealty.net").type);
+  check("classify: a competitor's own other domain", cl("willowbrook.example").type === "competitor-own-property" && cl("fernhollow.example").type === "competitor-own-property", `${cl("willowbrook.example").type} ${cl("fernhollow.example").type}`);
+  check("classify: the business's own other domain", cl("harborpinehomes.test").type === "own-property", cl("harborpinehomes.test").type);
   check("classify: an unknown domain stays unclassified", ["goflydragon.com", "apexleadsource.com", "nelsonmaid.com", "sangama.us", "ark7.com", "elationre.com"].every((d) => cl(d).type === "unclassified" && cl(d).ruleId === null && cl(d).confidence === null), ["goflydragon.com", "apexleadsource.com", "sangama.us"].map((d) => cl(d).type).join(","));
   check("classify: a different industry pack changes the answer", Lib.classifyDomain("avvo.com", { ...base, pack: Lib.mergedPack(rules, rules.packs.get("legal")) }).type === "platform-profile" && cl("avvo.com").type === "unclassified", "");
   check("classify: a home page title classifies by the text rules only", Lib.classifyText("Bay Area Real Estate Podcast", rules)?.type === "podcast-guest" && Lib.classifyText("Own shares of rental homes", rules) === null && Lib.classifyText("", rules) === null, "");
@@ -297,7 +297,7 @@ try {
   const o1 = r1.out, open = o1.opportunities, byD = Object.fromEntries(open.map((o) => [o.domain, o]));
   check("classify: link gap first", open.slice(0, 3).map((o) => o.domain).sort().join() === "expertise.com,findinmyzip.com,goflydragon.com" && open.slice(0, 3).every((o) => o.tier === "gap") && open.slice(3).every((o) => o.tier !== "gap") && byD["goflydragon.com"].rank < byD["activerain.com"].rank, open.slice(0, 5).map((o) => o.domain + ":" + o.tier).join(" "));
   const everyList = (d) => [...open, ...o1.unclassified, ...o1.notActionable, ...o1.alreadyHave].some((o) => o.domain === d);
-  check("classify: sources AI engines cited instead of the business come right after the gap", (() => { const i = open.findIndex((o) => o.tier === "ai"); return i === 3 && open.filter((o) => o.tier === "ai").map((o) => o.domain).join() === "fastexpert.com" && byD["fastexpert.com"].aiAnswers === 12 && /cited by AI engines in 12/.test(byD["fastexpert.com"].evidence[0]); })() && byD["expertise.com"].tier === "gap" && byD["expertise.com"].evidence.some((e) => /AI engines in 5/.test(e)) && o1.notActionable.some((a) => a.domain === "ramamehra.com") && ["mapbox.com", "accounts.google.com"].every((d) => o1.notActionable.some((a) => a.domain === d && a.type === "not-a-source")), open.slice(0, 6).map((o) => o.domain + ":" + o.tier).join(" "));
+  check("classify: sources AI engines cited instead of the business come right after the gap", (() => { const i = open.findIndex((o) => o.tier === "ai"); return i === 3 && open.filter((o) => o.tier === "ai").map((o) => o.domain).join() === "fastexpert.com" && byD["fastexpert.com"].aiAnswers === 12 && /cited by AI engines in 12/.test(byD["fastexpert.com"].evidence[0]); })() && byD["expertise.com"].tier === "gap" && byD["expertise.com"].evidence.some((e) => /AI engines in 5/.test(e)) && o1.notActionable.some((a) => a.domain === "fernhollow.example") && ["mapbox.com", "accounts.google.com"].every((d) => o1.notActionable.some((a) => a.domain === d && a.type === "not-a-source")), open.slice(0, 6).map((o) => o.domain + ":" + o.tier).join(" "));
   check("classify: AI-cited sources only count when the question belongs to the client's clusters", byD["fastexpert.com"].aiAnswers === 12 && !["kindpathhomebuyers.com", "maplehomebuyers.com", "cashbuyerdirectory.example"].some(everyList) && o1.aiFilter.rows === 21 && o1.aiFilter.kept === 12 && o1.aiFilter.dropped === 9 && o1.aiFilter.droppedQuestions.includes("we buy houses Tracy CA") && /targets\.json/.test(o1.aiFilter.mode), JSON.stringify(o1.aiFilter));
   const tOffer = mkTarget("t-offer", { targets: null });
   const oOffer = (await C.run(R.context(tOffer.url, { cwd: tOffer.root }), {})).out;
@@ -316,13 +316,13 @@ try {
   check("classify: inside a group the order is value x ease, then competitors", open.slice(0, 3).map((o) => o.domain).join() === "findinmyzip.com,expertise.com,goflydragon.com" && (() => { const t = open.filter((o) => o.tier === "competitor"); return t.every((o, i) => i === 0 || t[i - 1].score >= o.score); })(), open.slice(0, 3).map((o) => o.domain + ":" + o.score).join(" "));
   check("classify: a site that already links to the business is not an opportunity", !byD["linktr.ee"] && o1.alreadyHave.some((a) => a.domain === "linktr.ee" && /already links/.test(a.reason)), "");
   check("classify: a directory the business is already listed on", !byD["zillow.com"] && o1.alreadyHave.some((a) => a.domain === "zillow.com" && /already listed/.test(a.reason)) && byD["yelp.com"]?.tier === "serp", "");
-  check("classify: a competitor's own site and spam are shown as not actionable, not ranked", !byD["josephsabeh.com"] && !byD["casino-links-seo.xyz"] && o1.notActionable.some((a) => a.domain === "josephsabeh.com") && o1.notActionable.some((a) => a.domain === "casino-links-seo.xyz"), o1.notActionable.map((a) => a.domain).join());
+  check("classify: a competitor's own site and spam are shown as not actionable, not ranked", !byD["willowbrook.example"] && !byD["casino-links-seo.xyz"] && o1.notActionable.some((a) => a.domain === "willowbrook.example") && o1.notActionable.some((a) => a.domain === "casino-links-seo.xyz"), o1.notActionable.map((a) => a.domain).join());
   check("classify: another brokerage's roster is not an opportunity unless it is the client's brokerage", !byD["compass.com"] && o1.notActionable.some((a) => a.domain === "compass.com" && /another brokerage/.test(a.reason)), "");
   const t2 = mkTarget("t2", { bus: { ...BUS, credentials: { brokerage: "Compass" } } });
   const o2 = (await C.run(R.context(t2.url, { cwd: t2.root }), {})).out;
   check("classify: the client's own brokerage roster is an opportunity", o2.opportunities.some((o) => o.domain === "compass.com" && o.type === "parent-roster"), "");
   check("classify: the pack's usual places are listed last, marked recalled and unverified", open.filter((o) => o.tier === "baseline").length >= 4 && open.at(-1).tier === "baseline" && byD["nar.realtor"] && /UNVERIFIED/.test(byD["nar.realtor"].evidence[0]), open.at(-1)?.tier);
-  check("classify: a cut-off competitor list is said", o1.notes.some((n) => /joeschembri\.com: 12 linking domains/.test(n)) && o1.notes.some((n) => /notinthegraph\.com is not in the Common Crawl release/.test(n)), JSON.stringify(o1.notes));
+  check("classify: a cut-off competitor list is said", o1.notes.some((n) => /mapleridge\.example: 12 linking domains/.test(n)) && o1.notes.some((n) => /notinthegraph\.com is not in the Common Crawl release/.test(n)), JSON.stringify(o1.notes));
   check("classify: every opportunity carries its source and what it gives", open.every((o) => o.evidence.length && o.sources.length && o.cost && o.risk && o.gives), "");
   check("classify: the types competitors have and the business lacks are named", o1.summary.typesCompetitorsHaveAndWeLack.includes("editorial-list") && o1.summary.typesCompetitorsHaveAndWeLack.includes("chamber-local") && !o1.summary.typesCompetitorsHaveAndWeLack.includes("social-link-hub"), o1.summary.typesCompetitorsHaveAndWeLack.join());
   const md = fs.readFileSync(path.join(tgt.pewp, "authority", "opportunities.md"), "utf8");
@@ -366,7 +366,7 @@ try {
     "thin.example": "directory", "parked.example": "directory", "redirect.example": "directory", "moved.example": "directory", "dead.example": "directory", "excluded-listing.example": "directory", "trap.example": "directory", "cash-buyer.example": "unclassified", "unknown-kind.example": "unclassified", "directory-says-we-buy.example": "directory",
   };
   const tv = mkTarget("tv");
-  w(path.join(tv.pewp, "authority", "opportunities.json"), { target: "valleytovalleyrealty.com", opportunities: Object.entries(T).map(([domain, type], i) => ({ domain, type, typeLabel: rules.tax.types[type].label, evidence: [`links to a competitor`], rank: i + 1 })), alreadyHave: [], notActionable: [] });
+  w(path.join(tv.pewp, "authority", "opportunities.json"), { target: "harborpinehomes.example", opportunities: Object.entries(T).map(([domain, type], i) => ({ domain, type, typeLabel: rules.tax.types[type].label, evidence: [`links to a competitor`], rank: i + 1 })), alreadyHave: [], notActionable: [] });
   const ctxv = R.context(tv.url, { cwd: tv.root });
   LOG.length = 0;
   const rv = await V.run(ctxv, { limit: 30, origins, gapMs: 0, exclude: ["^/claim-listing"], timeoutS: 5 });
@@ -434,19 +434,19 @@ try {
   LOG.length = 0;
   const rb = await V.run(R.context(mkTarget("tb").url, { cwd: path.join(tmp, "tb") }), { domains: ["good-dir.example", "editorial.example", "thin.example"], origins, gapMs: 0, maxRequests: 2 });
   check("vet: the request budget stops the run", LOG.length <= 2 && rb.stopped && /budget/.test(rb.stopped) && rb.doc.results.some((r) => r.notVisited), `${LOG.length} ${rb.stopped}`);
-  const rtc = await cli("authority-vet.mjs", ["https://valleytovalleyrealty.com/", "--cwd", tt.root, "--domain", "good-dir.example", ...originArgs, "--max-minutes", "-1"]);
+  const rtc = await cli("authority-vet.mjs", ["https://harborpinehomes.example/", "--cwd", tt.root, "--domain", "good-dir.example", ...originArgs, "--max-minutes", "-1"]);
   check("vet: the CLI exits 0 with a PARTIAL: last line when a cap stops the run", rtc.code === 0 && /^PARTIAL: /.test(rtc.out.trim().split("\n").pop()), `${rtc.code} ${rtc.out}`);
-  const rbl = await cli("authority-vet.mjs", ["https://valleytovalleyrealty.com/", "--cwd", path.join(tmp, "nothing")]);
+  const rbl = await cli("authority-vet.mjs", ["https://harborpinehomes.example/", "--cwd", path.join(tmp, "nothing")]);
   check("vet: no opportunities and no --domain is BLOCKED (exit 3)", rbl.code === 3 && /BLOCKED/.test(rbl.out), `${rbl.code} ${rbl.out}`);
-  const rmg = await cli("authority-vet.mjs", ["https://valleytovalleyrealty.com/", "--cwd", tt.root, "--domain", "x.example", "--exclude", "C:/Program Files/Git/x"]);
+  const rmg = await cli("authority-vet.mjs", ["https://harborpinehomes.example/", "--cwd", tt.root, "--domain", "x.example", "--exclude", "C:/Program Files/Git/x"]);
   check("vet: a path the shell rewrote is refused before any request", rmg.code === 1 && /REFUSED/.test(rmg.err), `${rmg.code} ${rmg.err.slice(0, 200)}`);
-  const rrx = await cli("authority-vet.mjs", ["https://valleytovalleyrealty.com/", "--cwd", tt.root, "--domain", "x.example", "--exclude", "(unclosed"]);
+  const rrx = await cli("authority-vet.mjs", ["https://harborpinehomes.example/", "--cwd", tt.root, "--domain", "x.example", "--exclude", "(unclosed"]);
   check("vet: an --exclude that is not a valid regular expression is a usage error (exit 2) before any request, not a crash", rrx.code === 2 && /not a valid regular expression/.test(rrx.err) && !/at .*\.mjs:\d+/.test(rrx.err), `${rrx.code} ${rrx.err.slice(0, 300)}`);
   const strayPct = (() => { try { return Lib.listingCandidates([{ href: "https://x.example/50%-off/add-your-business", text: "Add your business", rel: [] }], "https://x.example/"); } catch (e) { return e.message; } })();
   check("vet: a link with a stray % in its path is read as a listing candidate, not a crash of the whole run", Array.isArray(strayPct) && strayPct.length === 1 && strayPct[0].kind === "free-listing", JSON.stringify(strayPct));
 
   // ================================================================ outreach
-  const doc = O.emptyOutreach("valleytovalleyrealty.com");
+  const doc = O.emptyOutreach("harborpinehomes.example");
   const TODAY = "2026-10-22";
   const bad = (fn) => { try { fn(); return null; } catch (e) { return e instanceof O.Invalid ? e.message : "other: " + e.message; } };
   O.addEntry(doc, { domain: "https://www.Expertise.com/x", type: "editorial-list", owner: "Dave" }, TODAY);
@@ -488,10 +488,10 @@ try {
   const a4 = await run(["explain", "--gained", "msjchamber.org,zzz.com"]);
   const a5 = await run(["list"]);
   const a6 = await run(["frobnicate"]);
-  const file = J(O.outreachFile(path.join(tc.root, "site-checks", "valleytovalleyrealty.com", ".pewp")));
+  const file = J(O.outreachFile(path.join(tc.root, "site-checks", "harborpinehomes.example", ".pewp")));
   check("outreach: the CLI adds, refuses a listing without proof (exit 2), then accepts it", a1.code === 0 && a2.code === 2 && /REFUSED/.test(a2.err) && a3.code === 0 && file.entries[0].status === "listed", `${a1.code} ${a2.code} ${a3.code} ${a2.err}`);
   check("outreach: the CLI explains, lists and rejects an unknown command", /outreach-listed/.test(a4.out) && /msjchamber\.org/.test(a5.out) && a6.code === 2, `${a4.code} ${a6.code}`);
-  check("outreach: the file measure reads is <pewp>/authority/outreach.json (readOutreach)", O.readOutreach(path.join(tc.root, "site-checks", "valleytovalleyrealty.com", ".pewp"))?.entries?.length === 1 && file.version === 1, "");
+  check("outreach: the file measure reads is <pewp>/authority/outreach.json (readOutreach)", O.readOutreach(path.join(tc.root, "site-checks", "harborpinehomes.example", ".pewp"))?.entries?.length === 1 && file.version === 1, "");
 
   // ================================================================ authority.mjs: the Common Crawl graph reader (a local server only)
   {
