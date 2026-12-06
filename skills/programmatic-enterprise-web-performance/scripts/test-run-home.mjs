@@ -15,6 +15,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(opt("--scripts", here));
 const node = process.execPath;
 process.env.PEWP_ENGINE_PARTS ??= path.join(here, "..", "schemas", "engine-parts.json");   // a mutant copy of scripts/ has no schemas/ beside it
+const REPO_ROOT = path.resolve(here, "..", "..", "..");   // a "../" mutant target is resolved from here, never from the temp copy
+const CLI = process.env.RUN_HOME_CLI || path.join(REPO_ROOT, "tools", "omnikom-cli", "omnikom.mjs");   // a mutant run points this at a patched COPY
 const CASES = path.join(here, "..", "schemas", "host-norm-cases.json");
 const MERGE_LINE = "merge them with the JOB-13 A3 merge tool; never pick one";
 const imp = (dir, f) => import(pathToFileURL(path.join(dir, f)).href);
@@ -137,7 +139,7 @@ export async function runChecks(dir) {
   }
   { // T12 (the seo part): the staff tool reads the client home, not the engine folder
     const w = world(); run(w, "acme", "example.com"); const sh = mkd(w.tmp, "shell");
-    const cli = spawnSync(node, [path.join(here, "..", "..", "..", "tools", "omnikom-cli", "omnikom.mjs"), "seo", "status", URL1, "--json"], { cwd: sh, env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 120_000, windowsHide: true });
+    const cli = spawnSync(node, [CLI, "seo", "status", URL1, "--json"], { cwd: sh, env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 120_000, windowsHide: true });
     let lf = ""; try { lf = norm(String(JSON.parse(cli.stdout).data?.logFile ?? JSON.parse(cli.stdout).logFile ?? "")); } catch { lf = ""; }
     check("T12: omnikom seo status <url>, from a temp shell folder, gives a logFile under the client home and not under the engine", lf.startsWith(norm(path.join(w.ws, "clients", "acme", "site-checks", "example.com", ".pewp"))) && !lf.startsWith(norm(w.engine)), (cli.stdout || "").slice(0, 400) + (cli.stderr || "").slice(0, 400));
   }
@@ -169,7 +171,7 @@ const MUTANTS = [
   { name: "realpath not compared", file: "lib-home.mjs", from: "const real = (p) => fs.realpathSync(p);", to: "const real = (p) => p;", expect: [/^T10:/] },
   { name: "nested .pewp counted", file: "lib-home.mjs", from: "// nested .pewp is never a key: a run inside a run's own store", to: "for (const n of dirsOf(path.join(sc, key, \".pewp\", \"site-checks\"))) add(n, path.join(sc, key, \".pewp\", \"site-checks\", n));", expect: [/^T11:/] },
   { name: "state.mjs keeps process.cwd() as default", file: "state.mjs", from: 'locate(a[0], { cwd: opt("--cwd") || undefined })', to: 'locate(a[0], { cwd: opt("--cwd") || process.cwd() })', expect: [/^T12:/] },
-  { name: "seo.mjs keeps data: skillDir", file: "../../../tools/omnikom-cli/commands/seo.mjs", from: "data: dataOf(url, ctx.env), url, client: undefined }));\n  if (verb === 'station'", to: "data: skillDir, url, client: undefined }));\n  if (verb === 'station'", expect: [/^T12:/] },
+  { name: "seo.mjs keeps data: skillDir", file: "../../../tools/omnikom-cli/commands/seo.mjs", from: "data: dataOf(url, ctx.env, skillDir), url, client: undefined }));\n  if (verb === 'station'", to: "data: skillDir, url, client: undefined }));\n  if (verb === 'station'", expect: [/^T12:/] },
   { name: "the workspace line is dropped", file: "doctor.mjs", from: 'console.log(workspaceRoot() ? "workspace: set" : "workspace: none, client folders not scanned"); ', to: "", expect: [/^T14:/] },
   { name: "the trailing dot is kept", file: "lib-pipeline.mjs", from: ".replace(/^www\\./, \"\").replace(/\\.$/, \"\")", to: ".replace(/^www\\./, \"\")", expect: [/^T13:/] },
 ];
@@ -184,12 +186,18 @@ const main = async () => {
     for (const mu of MUTANTS) {
       const mdir = newTmp(), sdir = path.join(mdir, "scripts");
       fs.cpSync(scriptsDir, sdir, { recursive: true });
-      const target = path.join(sdir, mu.file), src = fs.readFileSync(target, "utf8"), count = src.split(mu.from).length - 1;
+      let target = path.join(sdir, mu.file), cliCopy = null;
+      if (mu.file.startsWith("../")) {   // a CLI file: patch a copy of tools/omnikom-cli under the temp folder; the repository stays untouched
+        const rel = path.relative(REPO_ROOT, path.resolve(here, mu.file));
+        fs.cpSync(path.join(REPO_ROOT, "tools", "omnikom-cli"), path.join(mdir, "tools", "omnikom-cli"), { recursive: true, filter: (s) => !/[\\/]test([\\/]|$)/.test(path.relative(path.join(REPO_ROOT, "tools", "omnikom-cli"), s)) });
+        target = path.join(mdir, rel); cliCopy = path.join(mdir, "tools", "omnikom-cli", "omnikom.mjs");
+      }
+      const src = fs.readFileSync(target, "utf8"), count = src.split(mu.from).length - 1;
       if (count !== 1) { console.log("FAIL mutant \"" + mu.name + "\": patch target found " + count + " times in " + mu.file); failed++; continue; }
       fs.writeFileSync(target, src.replace(mu.from, () => mu.to));
       const chk = spawnSync(node, ["--check", target], { encoding: "utf8", timeout: 60_000 });
       if (chk.status) { console.log("FAIL mutant \"" + mu.name + "\": does not parse " + chk.stderr.slice(0, 200)); failed++; continue; }
-      const r2 = await (async () => { try { return await runChecksCopy(sdir); } catch (e) { return [{ name: "crashed", ok: false, detail: String(e) }]; } })();
+      const r2 = await (async () => { try { return await runChecksCopy(sdir, cliCopy); } catch (e) { return [{ name: "crashed", ok: false, detail: String(e) }]; } })();
       const red = r2.filter((r) => !r.ok), missing = mu.expect.filter((re) => !red.some((r) => re.test(r.name)));
       const ok = red.length > 0 && !missing.length && !red.some((r) => r.name === "crashed");
       if (ok) caught++; else failed++;
@@ -200,8 +208,9 @@ const main = async () => {
   process.exit(failed ? 1 : 0);
 };
 // a mutant copy is a different module graph: a child run of this file with --scripts <copy> gives its results
-async function runChecksCopy(sdir) {
-  const r = spawnSync(node, [path.join(here, "test-run-home.mjs"), "--scripts", sdir, "--no-mutants"], { encoding: "utf8", timeout: 600_000, windowsHide: true });
+async function runChecksCopy(sdir, cliCopy) {
+  const env = cliCopy ? { ...process.env, RUN_HOME_CLI: cliCopy, OMNIKOM_REPO_ROOT: REPO_ROOT } : process.env;
+  const r = spawnSync(node, [path.join(here, "test-run-home.mjs"), "--scripts", sdir, "--no-mutants"], { env, encoding: "utf8", timeout: 600_000, windowsHide: true });
   return String(r.stdout).split(/\r?\n/).filter((l) => /^(ok   |FAIL )/.test(l)).map((l) => ({ ok: l.startsWith("ok   "), name: l.slice(5) }));
 }
 await main();
