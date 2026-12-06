@@ -328,7 +328,7 @@ const MUTANTS = [
   { name: "a rule outside the program becomes PASS (checker-rules)", patches: [{ file: "checker-rules.mjs", from: 'rows.push({ rule: r.id, verdict: "NOT CHECKED", evidence: notLocal', to: 'rows.push({ rule: r.id, verdict: "PASS", evidence: notLocal' }], expect: [/^L6: a rule outside the program/, /^L6: checker-rules: exit 0/] },
 ];
 
-// VTV-PROOF T1-T4 mutants: { name, patches: [{ file, from, to }], expect: [regex source] }
+// HP-PROOF T1-T4 mutants: { name, patches: [{ file, from, to }], expect: [regex source] }
 MUTANTS.push(...[{"name":"a PASS no longer beats a NOT CHECKED","patches":[{"file":"lib-ledger.mjs","from":"const win = of(\"PASS\").length ? \"PASS\" : \"N/A\", wins = of(win);","to":"const win = of(\"PASS\").length ? \"PASS\" : \"N/A\", wins = of(win); if (win === \"PASS\") return { verdict: \"NOT CHECKED\", evidence: ncWhy };"}],"expect":["^L9: PASS beats another slice's NOT CHECKED"]},
   {"name":"an N/A no longer beats a NOT CHECKED","patches":[{"file":"lib-ledger.mjs","from":"const win = of(\"PASS\").length ? \"PASS\" : \"N/A\", wins = of(win);","to":"const win = of(\"PASS\").length ? \"PASS\" : \"N/A\", wins = of(win); if (win === \"N/A\") return { verdict: \"NOT CHECKED\", evidence: ncWhy };"}],"expect":["^L9: N/A beats another slice's NOT CHECKED"]},
   {"name":"a page rule passes over NOT CHECKED without covering every page","patches":[{"file":"lib-ledger.mjs","from":"if (!opts.page) return { verdict: win, evidence: ev(wins) };","to":"if (true) return { verdict: win, evidence: ev(wins) };"}],"expect":["^L9: a page rule's PASS with a file:line only","^L1: PASS \\+ NOT CHECKED on a browser rule","^L1: the totals line"]},

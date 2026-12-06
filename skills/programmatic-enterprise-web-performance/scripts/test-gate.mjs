@@ -48,7 +48,7 @@ const net = (answer) => {
 const PUBLIC = async () => [{ address: "93.184.216.34", family: 4 }]; // the lookup of a test: each name has one public address
 const mk = (answer, more = {}) => {
   const pewp = tmp(), stops = path.join(pewp, "stops"), quota = path.join(pewp, "quota"), f = net(answer);
-  return { pewp, stops, quota, f, gate: makeGate({ pewp, run: "run-1", client: "vtv", sources: TABLE(), stopsDir: stops, quotaDir: quota, now: () => NOW, fetch: f, lookup: PUBLIC, ...more }) };
+  return { pewp, stops, quota, f, gate: makeGate({ pewp, run: "run-1", client: "hp", sources: TABLE(), stopsDir: stops, quotaDir: quota, now: () => NOW, fetch: f, lookup: PUBLIC, ...more }) };
 };
 const withRow = (id, more) => { const tb = TABLE(); Object.assign(tb.sources.find((r) => r.id === id), more); return tb; };
 const clock = (t = NOW) => { const c = { t, slept: [] }; c.now = () => c.t; c.sleep = async (ms) => { c.slept.push(ms); c.t += ms; }; return c; };
@@ -83,7 +83,7 @@ await t("a request to an allowed source is sent, with one ledger line", async ()
   const l = lines(pewp);
   eq(l.length, 1, "lines");
   ok(Number.isInteger(l[0].ms) && l[0].ms >= 0, "ms is a count");
-  eq({ ...l[0], ms: 0 }, { at: "2026-11-27T08:00:00.000Z", run: "run-1", client: "vtv", driver: "test-driver", source: "A1", host: "api.example.test", kind: "api", path: "/v1/x", params: ["key", "q"], signedIn: false, status: 200, result: "read", why: null, bytes: 5, ms: 0 });
+  eq({ ...l[0], ms: 0 }, { at: "2026-11-27T08:00:00.000Z", run: "run-1", client: "hp", driver: "test-driver", source: "A1", host: "api.example.test", kind: "api", path: "/v1/x", params: ["key", "q"], signedIn: false, status: 200, result: "read", why: null, bytes: 5, ms: 0 });
   eq(r.line, l[0], "the line returned");
   ok(!JSON.stringify(l).includes("SECRET"), "a query value is in the ledger");
   const s = await ask(gate, "A1", API, { signedIn: true });
@@ -112,7 +112,7 @@ await t("on the wire: the fixture server gets our User-Agent, and a redirect is 
   const s = await serve((r) => (r.url === "/go" ? { status: 302, headers: { location: "/target" }, body: "" } : { status: 200, body: "page" }));
   try {
     const pewp = tmp();
-    const gate = makeGate({ pewp, run: "run-1", client: "vtv", sources: TABLE(), stopsDir: path.join(pewp, "stops"), now: () => NOW });
+    const gate = makeGate({ pewp, run: "run-1", client: "hp", sources: TABLE(), stopsDir: path.join(pewp, "stops"), now: () => NOW });
     const r = await ask(gate, "L1", s.url + "/go", { headers: { "user-agent": "other/1.0" } });
     eq([r.sent, r.status, r.result, r.headers.location], [true, 302, "read", "/target"]);
     eq(s.reqs.map((q) => q.url), ["/go"], "the requests the server got");
@@ -194,16 +194,16 @@ await t("a later gate of the same run starts from the ledger", async () => {
   const a = mk(() => ({ status: 403 }));
   for (let i = 0; i < 3; i++) await ask(a.gate, "A1", API);
   const f2 = net(() => ({ status: 200 }));
-  const same = makeGate({ pewp: a.pewp, run: "run-1", client: "vtv", sources: TABLE(), stopsDir: a.stops, now: () => NOW, fetch: f2 });
+  const same = makeGate({ pewp: a.pewp, run: "run-1", client: "hp", sources: TABLE(), stopsDir: a.stops, now: () => NOW, fetch: f2 });
   eq((await ask(same, "A1", API)).why, "refused", "the same run");
   eq(f2.calls.length, 0, "requests of the later gate");
-  const other = makeGate({ pewp: a.pewp, run: "run-2", client: "vtv", sources: TABLE(), stopsDir: a.stops, now: () => NOW, fetch: f2 });
+  const other = makeGate({ pewp: a.pewp, run: "run-2", client: "hp", sources: TABLE(), stopsDir: a.stops, now: () => NOW, fetch: f2 });
   eq((await ask(other, "A1", API)).sent, true, "another run");
   const b = mk(() => ({ status: 403 }));
   fs.mkdirSync(path.join(b.pewp, "ledger"));
   fs.writeFileSync(path.join(b.pewp, "ledger", "requests.jsonl"), '{"at":"2026-11-27T08:00\n');
   for (let i = 0; i < 3; i++) await ask(b.gate, "A1", API);
-  const later = makeGate({ pewp: b.pewp, run: "run-1", client: "vtv", sources: TABLE(), stopsDir: b.stops, now: () => NOW, fetch: f2 });
+  const later = makeGate({ pewp: b.pewp, run: "run-1", client: "hp", sources: TABLE(), stopsDir: b.stops, now: () => NOW, fetch: f2 });
   eq((await ask(later, "A1", API)).why, "refused", "a ledger with a line that cannot be read: the lines after it count");
 });
 
@@ -336,7 +336,7 @@ await t("a request that fails gives one line with the result error, and the coun
 });
 
 await t("makeGate and request refuse a call that is not well formed", async () => {
-  const good = () => ({ pewp: tmp(), run: "run-1", client: "vtv", sources: TABLE() });
+  const good = () => ({ pewp: tmp(), run: "run-1", client: "hp", sources: TABLE() });
   makeGate(good());
   typeError(() => makeGate(), "no argument");
   for (const k of ["pewp", "run", "client", "sources"]) typeError(() => makeGate({ ...good(), [k]: undefined }), "no " + k);
@@ -658,7 +658,7 @@ await t("the count of 403 answers is one count for a host with and with no dot a
   eq([four.sent, four.why], [false, "refused"]);
   eq(a.f.calls.length, 4, "requests");
   const f2 = net(() => ({ status: 200 }));
-  const later = makeGate({ pewp: a.pewp, run: "run-1", client: "vtv", sources: TABLE(), stopsDir: a.stops, now: () => NOW, lookup: PUBLIC, fetch: f2 });
+  const later = makeGate({ pewp: a.pewp, run: "run-1", client: "hp", sources: TABLE(), stopsDir: a.stops, now: () => NOW, lookup: PUBLIC, fetch: f2 });
   const five = await ask(later, "R1", "https://site.test/p");
   eq([five.sent, five.why], [false, "refused"], "the later gate");
   eq(f2.calls.length, 0, "requests of the later gate");
@@ -866,7 +866,7 @@ await t("the learned pace of a 429 persists to a later gate: it waits the gap bu
   eq(paceFiles(a.stops).map((f) => JSON.parse(fs.readFileSync(path.join(a.stops, f), "utf8")).engine), [stopEngine("api.example.test")], "the pace file engine");
   const c = clock();
   const f2 = net(() => ({ status: 200 }));
-  const later = makeGate({ pewp: a.pewp, run: "run-1", client: "vtv", sources: TABLE(), stopsDir: a.stops, now: c.now, sleep: c.sleep, lookup: PUBLIC, fetch: f2 });
+  const later = makeGate({ pewp: a.pewp, run: "run-1", client: "hp", sources: TABLE(), stopsDir: a.stops, now: c.now, sleep: c.sleep, lookup: PUBLIC, fetch: f2 });
   eq((await ask(later, "A1", "https://api.example.test/v1/x")).sent, true, "the later gate is NOT refused by any persisted stop");
   eq((await ask(later, "A1", "https://api.example.test./v1/x")).sent, true, "and the next one too");
   eq(c.slept, [PACE_STEP_MS], "the second request waits the persisted learned gap");

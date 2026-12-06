@@ -1,5 +1,5 @@
 // Politeness limits shared by every script that requests a site this machine does not serve (a client's live site, a competitor,
-// a directory). Project rule (Francine & Eli CLAUDE.md "Be polite to the live sites", 2026-10-17): one request at a time with a gap;
+// a directory). Project rule (Harbor & Pine CLAUDE.md "Be polite to the live sites", 2026-10-17): one request at a time with a gap;
 // the FIRST 429 of a run pauses everything for 90 s and allows one retry; a SECOND 429 anywhere in the run stops the run.
 // A numeric option that is not a number used to become NaN, and `await sleep(NaN)` waits ~1 ms: "--gap-ms abc" hammered the site
 // (3 ms gaps, a 3 ms "wait" after a 429). So every numeric option is checked here, and a gap below the polite minimum to a host

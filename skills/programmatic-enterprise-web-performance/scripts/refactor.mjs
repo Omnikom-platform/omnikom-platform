@@ -232,7 +232,7 @@ const workerArgs = (wtRoot) => [
 
 // Cost stop (modes.md): at most --max-workers fix workers per run (default 12) unless --yes. Without --causes the
 // most severe causes covering the most pages go first; the rest wait for the next run. The selection happens AFTER the
-// baseline (below), so a cause whose checks already pass on the last commit never takes a slot (batch 2 on proposals/vtv
+// baseline (below), so a cause whose checks already pass on the last commit never takes a slot (batch 2 on proposals/hp
 // ran 2 workers of 12 because fixed causes filled the batch). An explicit --causes list over the cap is refused up front.
 const maxWorkers = Number(opt("--max-workers") || 12);
 // takes no worker slot: a repo cause when all its checks pass at the baseline; a live cause when none of its live checks FAILS there (all pass: nothing to fix; all cannot judge: no fix could be proven; liveBase is filled by then)

@@ -8,7 +8,7 @@
 //     collides with a member of ANOTHER cluster, by the very test the output checks use (research.mjs checkTargets: research-lib sameQuery, >= 80%
 //     token overlap; targets-validate T-003: the same lib-text token set) and in the same place, joins that cluster with basis "token-overlap (no SERP
 //     of its own)". Two such singletons merge into one cluster, whose primary is the higher-demand one (the primary rule above). Why: research
-//     must never emit clusters its own validator rejects; on the Rainmaker target, autocomplete-only queries ("how much do life insurance agents make"
+//     must never emit clusters its own validator rejects; on the Cedar Ridge target, autocomplete-only queries ("how much do life insurance agents make"
 //     / "... a year") stayed separate clusters and checkTargets + T-003 failed on them. A query WITH its own SERP capture is NEVER merged by tokens
 //     (the spec clusters those by shared results only): if two captured primaries collide, the validator still reports it, nothing is hidden.
 // What changed from the first version (kept here so nobody restores it by accident): the "join the first cluster whose HEAD shares enough" rule
