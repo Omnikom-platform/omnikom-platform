@@ -5,7 +5,7 @@ Owner: seo-and-audits. Model: sonnet, effort high. Branch: check/seo/lead-types.
 
 ## Why
 The CRM needs a "Lead type" column: what the visitor asked or enquired about. The owner expects about 13 to 15 types for real
-estate, plus "Enquiry" for a visitor who is only asking. Insurance and financial services (client Rainmaker) come next. Platform
+estate, plus "Enquiry" for a visitor who is only asking. Insurance and financial services (client Birch Hollow) come next. Platform
 (HEAD_Platform-build_2026-11-09, its work order 20, A16) builds the column from this list, so every type must be real: each one
 needs a name, the form or question that produces it, and a public source.
 
@@ -14,8 +14,8 @@ needs a name, the form or question that produces it, and a public source.
 - `docs/product/5-crm.md` (how columns, industry fields and statuses are described; match its voice), `docs/product/1-product.md`
   row A16
 - ELEV8: `clients/elev8/sites.md` (rows "Forms and lead flows", lines 28 and 41), `clients/elev8/facts.md`; read only, the
-  built draft's forms in `E:\Alex Sevilla\draft-site\site` (find the form and wizard definitions; never edit there)
-- Rainmaker: `clients/rainmaker/*.md` (what it sells, its forms if written)
+  built draft's forms in `E:\Alder Quill\draft-site\site` (find the form and wizard definitions; never edit there)
+- Birch Hollow: `clients/birch-hollow/*.md` (what it sells, its forms if written)
 - Public web only: published lead types and lead sources from CRMs for these trades (Follow Up Boss, kvCORE / BoldTrail, Luxury
   Presence, Lofty, Sierra Interactive, Real Geeks for real estate; AgencyZoom, EZLynx, Salesforce Financial Services Cloud,
   Redtail, Wealthbox for insurance and financial), their help-centre pages, industry articles. WebSearch and WebFetch are fine.
@@ -34,8 +34,8 @@ needs a name, the form or question that produces it, and a public source.
    guide, not a target: do not pad and do not cut to fit.
 2. Check ELEV8: map each of its forms and tabs (Buyers, Sellers, Cash offer, Contact, Listing questions, and any other the draft
    has, with file and line) to a type. A form with no type is a gap; say so.
-3. Insurance and financial services: the same for Rainmaker's trade (quote requests per line of cover, claims or policy
-   questions, review, retirement or investment advice, mortgage, consultation booking, and so on), checked against Rainmaker's
+3. Insurance and financial services: the same for Birch Hollow's trade (quote requests per line of cover, claims or policy
+   questions, review, retirement or investment advice, mortgage, consultation booking, and so on), checked against Birch Hollow's
    written forms if any.
 4. Files in `work/29-lead-types/`:
    - `real-estate.json` and `insurance-financial.json`, shape `{ industry, readAt, types: [...], unsourced: [...], merged: [...],
@@ -57,15 +57,15 @@ needs a name, the form or question that produces it, and a public source.
    text, so `capture_lead` would refuse it (5-crm.md step 4). Not a lead type here; a platform decision whether to keep such a row.
 3. ELEV8 has no form for 8 of the 15 real estate types (showing request, rent, rent out, relocation, open house, new construction,
    investing, join the team). Not padding the list; a site shows only the types it offers. Do not build forms just to fill the list.
-4. Rainmaker: the Sheet files annuities and retirement in one tab ("Annuities & retirement", `Code.gs:29`); this list keeps them
-   apart. Investment management must never show on Rainmaker (it may not claim investment-adviser status, `clients/rainmaker/sites.md:26`).
+4. Birch Hollow: the Sheet files annuities and retirement in one tab ("Annuities & retirement", `Code.gs:29`); this list keeps them
+   apart. Investment management must never show on Birch Hollow (it may not claim investment-adviser status, `clients/birch-hollow/sites.md:26`).
    `Code.gs:9` header comment says the agent tab is "Agent interest"; `CONFIG.AGENT_SHEET` (`Code.gs:25`) is "Recruitment"; the comment is stale.
 5. statuses.json has one extra key, `needsText` (true only for "Interested in something specific": in what). Not in the order's shape.
 6. The five-value status (5-crm.md:62) becomes 19 values: a schema change (enum or lookup) for platform, and the open owner question
    on custom stages (A16, "Status board") now has a concrete list to decide on.
 7. "Do not contact" should also stop automated messages; recorded as proposed in the draft section, platform settles it.
 8. I put help.followupboss.com 360012456793 into two sub-agent briefs; the host answered 403 twice. See proof.md.
-9. I read three Rainmaker files outside the Inputs list (`contact.html`, `careers.html`, `Code.gs`, read only) because the form options
+9. I read three Birch Hollow files outside the Inputs list (`contact.html`, `careers.html`, `Code.gs`, read only) because the form options
    live only there.
 10. Quotes were copied by sub-agent readers and 32 pairs re-checked (all exact); the rest are UNPROVEN beyond that (proof.md).
 

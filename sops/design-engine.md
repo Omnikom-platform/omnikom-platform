@@ -2,7 +2,7 @@
 
 Why it exists (owner, 2026-10-27): "create the engine that will be used for omnikom platform, the SOP and code ... I wanna build a really
 good product and I know it will cost us to make something solid but it becomes free mostly going forward." First run: ELEV8 Real Estate
-Group (E:\Alex Sevilla\draft-site\design). Code: `tools/design-engine/`. Standard: `tools/design-engine/CRAFT.md`.
+Group (E:\Alder Quill\draft-site\design). Code: `tools/design-engine/`. Standard: `tools/design-engine/CRAFT.md`.
 
 ## The lessons this SOP encodes (each one cost a rejected round on ELEV8)
 1. **Real material first.** Real photos of the real places (licensed, credited, place verified on the source page), the client's logo as a

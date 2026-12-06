@@ -22,7 +22,7 @@ record like any other field (an `edited` event with old and new value). The cont
 | Real estate | `work/29-lead-types/real-estate.json` | 15: Buy a home, Sell a home, Home value, Cash offer, Showing request, Question about a listing, Rent a home, Rent out a property, Financing or pre-approval, Relocation, Open house, New construction, Investing, Join the team, Enquiry |
 | Insurance and financial services | `work/29-lead-types/insurance-financial.json` | 15: Auto insurance quote, Home insurance quote, Life insurance, Health insurance, Business insurance quote, Mortgage protection, Annuities, Retirement planning, Investment management, Consultation booking, Policy review, Claim, Policy change or document request, Join the agency, Enquiry |
 
-A client such as Rainmaker offers a subset (mortgage protection, life insurance, annuities, Join the agency, Enquiry) and never
+A client such as Birch Hollow offers a subset (mortgage protection, life insurance, annuities, Join the agency, Enquiry) and never
 shows Investment management, because it may not claim to be an investment adviser. Each type names the form that produces it
 (`producedBy`); a form that produces none of them is a gap to close in the contract, not a reason to leave the column blank.
 Not yet: the column, the contract's way to declare the type, and the filter (platform work order 20, A16).
