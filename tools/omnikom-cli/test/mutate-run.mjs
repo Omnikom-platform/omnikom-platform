@@ -144,6 +144,16 @@ export function classifyOwn(r) {
   return { state: 'survived', fails: 0, why: '' };
 }
 // The argument lists of run.mjs: the baseline runs the union of the modules under --own-baseline and the whole suite otherwise; a mutant adds its own modules to its suite flag.
+// --baseline-only: make the copy, run the unbroken suite once as the baseline runs it, print one line, exit by it; no mutant runs. It stands alone.
+export const planBaselineOnly = argv => {
+  if (!argv.includes('--baseline-only')) return null;
+  const clash = ['--changed', '--shard', '--only', '--part'].filter(f => argv.includes(f));
+  return clash.length ? { exit: 2, line: 'mutate: --baseline-only runs alone: not with ' + clash.join(', ') } : { exit: null, line: '' };
+};
+export function baselineOnlyResult(r, limitMs) {
+  const ok = r.status === 0 && !r.killed;
+  return { exit: ok ? 0 : 1, line: 'baseline-only: ' + (ok ? 'PASS' : 'BASELINE FAILS') + ' (' + childLine(r, limitMs) + ')' };
+}
 export const baselineArgs = (runPath, own, modules) => (own ? [runPath, '--modules', modules.join(',')] : [runPath]);
 export const mutantArgs = (runPath, suite, own, mods) => (own ? [...suiteArgs(runPath, suite), '--modules', mods.join(',')] : suiteArgs(runPath, suite));
 export const ownBaselineOk = b => b.status === 0 && countChecks(b.out) > 0;
@@ -190,6 +200,18 @@ export function makeCheck({ bail = false, timed = false, now = Date.now, out = l
 // ---- the checks of this file (run by test/run.mjs, units part)
 export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  // --baseline-only: the unbroken copy's suite runs once, one line, the exit by it; no mutant runs (fake children, no suite)
+  const fakeChild = code => () => ({ stdout: { on() {} }, stderr: { on() {} }, kill() {}, on(ev, cb) { if (ev === 'close') setImmediate(() => cb(code, null)); } });
+  const boPass = baselineOnlyResult(await runChild(['x'], {}, 5000, fakeChild(0)), 5000);
+  const boFail = baselineOnlyResult(await runChild(['x'], {}, 5000, fakeChild(1)), 5000);
+  check('baseline-only: a child that exits 0 gives PASS and exit 0', boPass.exit === 0 && /^baseline-only: PASS \(status 0, signal null, \d+ s\)$/.test(boPass.line), JSON.stringify(boPass));
+  check('baseline-only: a child that exits 1 gives BASELINE FAILS and exit 1', boFail.exit === 1 && /^baseline-only: BASELINE FAILS \(status 1, signal null, \d+ s\)$/.test(boFail.line), JSON.stringify(boFail));
+  check('baseline-only: a child killed at the limit is BASELINE FAILS, exit 1', baselineOnlyResult({ status: null, signal: 'SIGTERM', seconds: 5, killed: true }, 5000).exit === 1, 'killed run');
+  check('baseline-only: no flag gives no plan; --changed, --shard, --only or --part with it give exit 2', planBaselineOnly(['--only', 'a']) === null && planBaselineOnly(['--baseline-only']).exit === null &&
+    [['--changed', 'x'], ['--shard', '1/2'], ['--only', 'a'], ['--part', '1/2']].every(f => planBaselineOnly(['--baseline-only', ...f]).exit === 2), 'plan');
+  const boRun = spawnSync(process.execPath, [join(CLI_ROOT, 'test', 'mutate.mjs'), '--baseline-only', '--shard', '1/2'], { encoding: 'utf8', timeout: 60000 });
+  check('baseline-only: mutate.mjs --baseline-only --shard 1/2 exits 2 and runs nothing', boRun.status === 2 && /--baseline-only/.test(boRun.stdout), 'status ' + boRun.status + ' ' + String(boRun.stdout).slice(0, 120));
 
   // how a mutant's suite is started
   check('mutate run: a mutant\'s suite is started with --bail, the baseline without', same(suiteArgs('r.mjs', 'unit'), ['r.mjs', '--unit', '--bail']) && same(suiteArgs('r.mjs', 'db'), ['r.mjs', '--db', '--bail']) && same(suiteArgs('r.mjs', 'unit', { bail: false }), ['r.mjs', '--unit']),
