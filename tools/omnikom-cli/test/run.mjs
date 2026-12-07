@@ -39,6 +39,7 @@ import { takeDbTests } from './take-db.mjs';
 import { writerDbTests } from './writer-db.mjs';
 import { selectTests } from './select.mjs';
 import { probeTests } from './probe.mjs';
+import { heldImportTests } from './held-import.test.mjs';
 
 const unknownWords = unknownArgs(process.argv, { '--unit': 0, '--db': 0, '--bail': 0, '--time': 0, '--modules': 1 });
 if (unknownWords.length) { console.error(`run: unknown argument '${unknownWords[0]}'${unknownWords.length > 1 ? ` (and ${unknownWords.length - 1} more)` : ''} (known: --unit, --db, --bail, --time, --modules NAMES)`); process.exit(2); }
@@ -2007,6 +2008,7 @@ const MODULES = {
   skillCheckTests: () => skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   sessionTests: () => sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   probeTests: () => probeTests({ check, cli }),
+  heldImportTests: () => heldImportTests({ check, lib, CLI_ROOT, REPO_ROOT }),
 };
 const modulesAt = process.argv.indexOf('--modules');
 const wanted = modulesAt < 0 ? null : String(process.argv[modulesAt + 1] ?? '').split(',').map(s => s.trim()).filter(Boolean);
