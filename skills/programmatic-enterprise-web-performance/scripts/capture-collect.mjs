@@ -75,13 +75,15 @@ if (!fs.existsSync(entry)) process.exit(blockedLine('collector entry not found: 
 if (!dirOnly && !fs.existsSync(path.join(HOME, 'node_modules', 'patchright'))) process.exit(blockedLine('collector dependencies not installed at ' + HOME + ' (no node_modules/patchright)', 'npm ci in that folder (it installs what package-lock.json pins) through the heavy lock'));
 
 // the full run asks the index half too: off (or not applicable) hands the collector a skip, so no index lane starts; ON over a missing fact runs it and ends BLOCKED
-let skipLane = null;
+let skipLane = null, profileHere = false;
 if (!mapsOnly && !dirOnly) {
   let hi;
-  try { hi = halvesOf(path.resolve(pewp), ['index']); } catch (e) { console.error(e.message); process.exit(2); }
+  try { hi = halvesOf(path.resolve(pewp), ['index', 'maps', 'listing']); } catch (e) { console.error(e.message); process.exit(2); }
   recordHalves(path.resolve(pewp), hi);
   if (hi.halves.index.line) console.log('NOTE index: ' + hi.halves.index.line);
-  if (hi.halves.index.blocked) halfBlocked = hi.halves.index.blocked;
+  if (hi.halves.listing.line) console.log('NOTE listing: ' + hi.halves.listing.line);
+  profileHere = hi.halves.listing.on && !hi.halves.listing.blocked && !hi.halves.maps.on;   // a business that is not local reads its own profile here; a local one keeps its read in capture-maps
+  if (hi.halves.index.blocked || hi.halves.listing.blocked) halfBlocked = hi.halves.index.blocked || hi.halves.listing.blocked;
   else if (!hi.halves.index.on) skipLane = 'index';
 }
 
@@ -92,6 +94,8 @@ if (dirOnly) {
   childArgs = mapsOnly ? [entry, path.resolve(pewp), a[2] || '200', a[3] || ALL_EXITS] : [entry, path.resolve(pewp), tiers, seedLimit, mapsMax, exits];
 }
 const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs, env: skipLane ? { ...process.env, OMNIFRAME_COLLECT_SKIP: skipLane } : process.env });
+const rp = profileHere && r.status === 0 ? spawnSync(process.execPath, [path.join(HOME, 'src', 'collect-profile.mjs'), path.resolve(pewp)], { cwd: HOME, stdio: 'inherit', timeout: timeoutMs }) : null;
+if (rp && rp.status !== 0) process.exit(typeof rp.status === 'number' ? rp.status : 1);
 if (halfBlocked && r.status === 0) { console.log('BLOCKED: ' + halfBlocked + ' | unblocks: the manager gives that fact'); process.exit(3); }
 process.exit(typeof r.status === 'number' ? r.status : 1);
 
