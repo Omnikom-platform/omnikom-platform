@@ -160,7 +160,7 @@ try {
   else { chmodSync(join(j10.wt, 'apps', 'node_modules'), 0o555); restore.push(join(j10.wt, 'apps', 'node_modules')); }
   r = run([j10.wt]);
   let linkThere = false; try { linkThere = lstatSync(join(j10.wt, 'apps', 'dashboard', 'node_modules')).isSymbolicLink(); } catch {}
-  check('(10) a link and one real file left: exit 4 naming the file, the link and the file stay, nothing removed', r.status === 4 && r.out.includes('real.txt') && linkThere && existsSync(realF) && existsSync(join(j10.outside, 'pkg', 'index.js')), r.out);
+  check('(10) a link and one real file left: exit 4 naming the file, the file and the outside folder stay (on Windows the link stays too: on Linux git itself removes an ignored link before it meets the file)', r.status === 4 && r.out.includes('real.txt') && (linkThere || !win) && existsSync(realF) && existsSync(join(j10.outside, 'pkg', 'index.js')), r.out);
 } finally {
   for (const c of children) { try { if (c.exitCode === null) c.kill(); await c.exited; } catch {} }
   for (const p of restore) { try { chmodSync(p, 0o755); } catch {} }
