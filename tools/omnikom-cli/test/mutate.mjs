@@ -117,6 +117,7 @@ const MUTANTS = [
   ['a flag without a value is accepted', 'lib/args.mjs', "if (value === undefined || value.startsWith('--')) throw new Usage(", 'if (false) throw new Usage(', 'unit'],
   ['a uuid is not checked before it enters SQL', 'lib/sql.mjs', 'if (!isUuid(v)) throw new Usage(', 'if (false) throw new Usage(', 'unit'],
   ['a quote in a value is not doubled', 'lib/sql.mjs', 's.replace(/\'/g, "\'\'")', 's', 'unit'],
+  ['pgEnv: a malformed database URL throws with the URL in the error again', 'lib/sql.mjs', "  let u;\n  try { u = new URL(url); } catch { throw new Usage('the database URL is not a valid URL'); }   // never the URL itself: a TypeError keeps it in .input and Node prints that, password included\n", 'const u = new URL(url);\n', 'unit'],
   ['the connection password goes nowhere', 'lib/sql.mjs', 'if (u.password) e.PGPASSWORD = decodeURIComponent(u.password);', '', 'unit'],
   ['platform error codes are not extracted', 'lib/sql.mjs', 'const m = /^([A-Z]{1,2}-[A-Z0-9-]+)/.exec(message);', 'const m = null;', 'unit'],
   ["sql: classify keeps the state in the message", "lib/sql.mjs", "state = s[1]; message = message.slice(s[0].length);", "state = s[1];", 'unit'],
