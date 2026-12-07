@@ -157,7 +157,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const crm = fakeEntries.find(e => e.label === 'job crm');
   check('T3 entryPoints: a full.yml matrix include entry (id crm, command: node tools/crm-map/lib.mjs) is a job root', !!crm && crm.reach.has('tools/crm-map/lib.mjs'), fakeEntries.map(e => e.label).join());
   const shard1 = entries.find(e => e.label === 'job cli-mutants-1'), fn1 = entries.find(e => e.label === 'job functions-mutants-1');
-  check('T3 entryPoints: full.yml matrix entries are job roots; impact of land.mjs still names the CLI mutant shards', !!shard1 && shard1.reach.has('tools/omnikom-cli/commands/land.mjs') && !!fn1 && entries.filter(e => /^job cli-mutants-\d+$/.test(e.label)).length === 14, entries.map(e => e.label).join(',').slice(0, 300));
+  check('T3 entryPoints: full.yml matrix entries are job roots; impact of land.mjs still names the CLI mutant shards', !!shard1 && shard1.reach.has('tools/omnikom-cli/commands/land.mjs') && !!fn1 && entries.filter(e => /^job cli-mutants-\d+$/.test(e.label)).length === 15, entries.map(e => e.label).join(',').slice(0, 300));
 
   // ---- T4: ci.yml shape (9 jobs named as the ruleset requires); omnikom ci runs a job
   const ciText = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
@@ -219,9 +219,9 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const inMatrix = m => fj.filter(j => j.matrix === m);
   const shardsOk = (re, n) => { const got = inMatrix('mutants').map(j => (re.exec(j.run) || [])[1]).filter(Boolean); return got.length === n && new Set(got).size === n && got.every(x => x.endsWith('/' + n)); };
   const mp = id => Number((new RegExp(`^  ${id}:\\n(?:(?: {3,}.*|\\s*)\\n)*?\\s+max-parallel: (\\d+)`, 'm').exec(fullText) || [])[1]);
-  check('T6 full.yml: checks (max-parallel 4) and mutants (14 CLI + 4 function + 3 search shards, max-parallel 7): 11 slots, 9 stay free for a land run; gitleaks and actionlint are ci.yml jobs only',
+  check('T6 full.yml: checks (max-parallel 4) and mutants (15 CLI + 4 function + 3 search shards, max-parallel 7): 11 slots, 9 stay free for a land run; gitleaks and actionlint are ci.yml jobs only',
     inMatrix('mutants').length === 21 && mp('checks') === 4 && mp('mutants') === 7 && !/actionlint|gitleaks detect/.test(fullText), JSON.stringify({ checks: inMatrix('checks').length, mutants: inMatrix('mutants').length, p: [mp('checks'), mp('mutants')] }));
-  check('T6 full.yml: every CLI shard i/14, function shard i/4 and search shard i/3 once', shardsOk(/ci-heavy\.mjs --shard (\d+\/\d+)/, 14) && shardsOk(/ci-functions\.mjs --shard (\d+\/\d+)/, 4) && shardsOk(/ci-tests\.mjs --mutants --shard (\d+\/\d+)/, 3), inMatrix('mutants').map(j => j.id).join());
+  check('T6 full.yml: every CLI shard i/15, function shard i/4 and search shard i/3 once', shardsOk(/ci-heavy\.mjs --shard (\d+\/\d+)/, 15) && shardsOk(/ci-functions\.mjs --shard (\d+\/\d+)/, 4) && shardsOk(/ci-tests\.mjs --mutants --shard (\d+\/\d+)/, 3), inMatrix('mutants').map(j => j.id).join());
   check('T6 full.yml: the CLI entry runs ci-heavy.mjs --suite (units and database()) with postgres: true',
     /^ {10}- id: cli\n(?: {12}.*\n)*? {12}postgres: true\n(?: {12}.*\n)*? {14}node tools\/omnikom-cli\/test\/ci-heavy\.mjs --suite\n/m.test(fullText), 'full.yml');
   check('T6 full.yml: triggers (master, 02:17 nightly, dispatch, *-fullproof), concurrency group full without cancel, alert needs both on failure()',
