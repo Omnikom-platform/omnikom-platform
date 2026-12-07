@@ -40,17 +40,19 @@ import { tunnelsGroup, tunnelsText } from './commands/tunnels.mjs';
 import { heavyRemote } from './lib/heavy-remote.mjs';
 import { truth, truthText } from './commands/truth.mjs';
 import { ciWatchGroup, ciWatchText } from './commands/ci-watch.mjs';
+import { probe, probeText } from './commands/probe.mjs';
 import { loadRegistry, findRow, runWrapped, helpText } from './lib/wrap.mjs';
 
 // both tables are looked up by a word the user typed, so they inherit nothing: constructor, toString or __proto__ is an unknown command, not a hit
-const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, staff: staffGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, helper: helperGroup, truth };
+const COMMANDS = { __proto__: null, status, apply, probe, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, staff: staffGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, helper: helperGroup, truth };
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 // the commands that print text lines by default (with --json: the result object), and the ones that talk to no target
 const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates']);   // these print their script's output
-const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText };
-const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch']);
+const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText, probe: probeText };
+const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch', 'probe']);
 export const USAGE = [
   'heavy-remote <words>   (department heads only: runs the machine\'s heavyRemoteScript with the words unchanged and ends with its own exit code; BLOCKED when the machine file has no "heavyRemoteScript")',
+  'probe --from SHA --label LABEL [--setup node-only] -- node PATH ARGS...   (run one node test on the GitHub ubuntu runner from a throwaway probe/LABEL branch)',
   'test --changed [--base <ref>] [--list] [--json]   (what this change reaches: the fast steps of lib/select.mjs, one line per step PASS | FAIL | SKIP <step> <seconds>, then a total; exit 0 all pass, 1 a step failed or a code file is UNMAPPED, 2 usage; --list runs nothing; the land run on CI is this one command)',
   'status | apply [--dry-run] | test walls | verify --only lead|walls|people | mfa enroll-staff | staff add <email> --pair <code>   (the head writes a staff row\'s factor: the login\'s one verified totp factor, the code is the first 8 hex of sha256 of its factor id; refuses, writing nothing, on no login, no or two factors, a wrong code, or a row that already has a factor)',
   'seed test [--alert-to <email>] [--clean] | seed workspace --slug --name --industry --deploy-target --preview-host (--contract <file> | --plan <dir> --entities <file>)',
@@ -94,6 +96,8 @@ export async function main(argv, deps = {}) {
   let parsed = { positionals: [], flags: {} };
   const name = () => [parsed.positionals[0], parsed.positionals[1]].filter(Boolean).join(' ');
   try {
+    let probeCommand;
+    if (argv[0] === 'probe' && argv.includes('--')) { const k = argv.indexOf('--'); probeCommand = argv.slice(k + 1); argv = argv.slice(0, k); }
     // the registry path (lib/wrap.mjs): a tool in registry.json is run as it is, but a row is taken only when its first word is no engine command (an engine command always wins; checkRegistry calls such a row a NAME problem)
     const words = [];
     for (const a of argv) { if (a.startsWith('--')) break; words.push(a); }
@@ -131,6 +135,7 @@ export async function main(argv, deps = {}) {
     if (!run) throw new Usage(`unknown command '${command}'`);
     guardProduction(flags.target, command, flags);
     const ctx = makeCtx({ command, positionals, flags, deps });
+    if (command === 'probe') ctx.probeCommand = probeCommand;
     if (NO_TARGET.has(command)) ctx.targetName = 'none';
     if (command === 'hooks' && positionals[1] === 'pre-push' && ctx.stdin === undefined) ctx.stdin = readStdin();
     if (deps.auditLib) ctx.auditLib = deps.auditLib;   // a test hands audit/gate a library that throws

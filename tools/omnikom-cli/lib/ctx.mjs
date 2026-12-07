@@ -22,6 +22,7 @@ export function makeCtx({ command, positionals, flags, deps = {} }) {
     gatesRoot: deps.gatesRoot,   // ci --staged / --commit: where the throwaway checkout goes
     gh: deps.gh || defaultGh,  // hooks pre-push and land: the one place `gh` is spawned (a test hands a fake that answers from planted JSON)
     ghRepo: deps.ghRepo,       // owner/name; only a test sets it (a throwaway bare remote is not on github.com), never an environment variable
+    gitleaks: deps.gitleaks,   // probe: a test hands a fake; otherwise the verb spawns gitleaks itself
     gitSpy: deps.gitSpy,       // land: a test sees every git argument list
     stdin: deps.stdin,         // hooks pre-push: git's lines
     seo: deps.seo,             // seo: a test hands its own skill folder (manifest and scripts) and heavy.mjs; otherwise this repository's skill folder and ~/.claude/scripts/heavy.mjs
