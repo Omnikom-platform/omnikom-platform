@@ -217,8 +217,10 @@ export function failTail(text, last = 40) {
   return [...keep].sort((a, b) => a - b).map(i => lines[i]);
 }
 
-// the changed-parts mutants step runs as this many parts at once in its one job (the runner has 4 cores); each part: its own cluster and copy folders
-export const CHANGED_PARTS = 4;
+// the changed-parts mutants step runs as this many parts, one per runner: the matrix job 'platform CLI mutants part k of 9' of ci.yml (its part list must equal 1..CHANGED_PARTS, test T9)
+export const CHANGED_PARTS = 9;
+// the seconds one part may be planned at: the job limit of 1200 s less 90 s of setup (the setup is UNPROVEN until the proof push); test/mutate.mjs prints a red line and exits 1 over it
+export const PART_BUDGET_S = 1110;
 
 // one child, streamed: every chunk goes to onData as it comes; resolves { ok, text } at close (spawn is node's spawn, or a fake with the same events)
 function runChild(spawn, exe, args, opts, onData) {

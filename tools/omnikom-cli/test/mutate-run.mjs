@@ -56,6 +56,17 @@ export function shardChanged(rows, seconds, n, { fill = 23.4 } = {}) {
   });
   return parts.map(p => p.idx.sort((x, y) => x - y).map(i => rows[i]));
 }
+// the part plan against the limits (lib/select.mjs CHANGED_PARTS and PART_BUDGET_S, passed in as max and budget): more than max parts, or a part whose load (base seconds of baseline plus its rows) is over budget, is { ok: false } with one red line per fault naming the part and its rows
+export const PART_BASE_S = 287;
+export function planPartBudget(rows, seconds, n, { max, budget, base = PART_BASE_S, fill = 23.4 }) {
+  if (n > max) return { ok: false, lines: [`part budget: FAIL: ${n} parts planned, more than the ${max} the ci.yml matrix runs`] };
+  const lines = [];
+  shardChanged(rows, seconds, n, { fill }).forEach((p, k) => {
+    const load = base + p.reduce((s, r) => s + (seconds.get(r[0]) ?? fill), 0);
+    if (load > budget) lines.push(`part budget: FAIL: part ${k + 1}/${n} is planned at ${Math.round(load)} s, over the ${budget} s budget; rows: ${p.map(r => r[0]).join('; ')}`);
+  });
+  return { ok: lines.length === 0, lines };
+}
 export const shardMutants = (list, shard) => (shard ? list.filter((_, idx) => idx % shard.n === shard.i - 1) : list);
 
 // What each of N shards costs, in minutes, from the seconds one mutant took in CI (test/mutant-seconds.tsv: name, a tab, seconds): the sum of its mutants, a mutant not in the
@@ -505,6 +516,13 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   const seenOnce = partsP.flat().map(m => m[0]).sort().join() === rowsP.map(m => m[0]).sort().join() && partsP.flat().length === rowsP.length;
   check('parts: shardChanged(rows, seconds, N) gives N parts whose union is every row exactly once, each part in list order', partsP.length === 4 && seenOnce && partsP.every(p => p.every((m, i) => i === 0 || rowsP.indexOf(p[i - 1]) < rowsP.indexOf(m))), JSON.stringify(partsP.map(p => p.length)));
   check('parts: --part i/N is read, a bad value throws, no flag is null', same(parsePart(['--part', '2/4']), { i: 2, n: 4 }) && parsePart(['--changed', 'x']) === null && (() => { try { parsePart(['--part', '5/4']); return false; } catch { return true; } })());
+  // ---- J3: the part count and the seconds budget live in lib/select.mjs; a plan over either is red before any mutant runs
+  const budSec = new Map(rowsP.map((m, i) => [m[0], 100]));
+  check('part budget: more parts than CHANGED_PARTS is red, naming the count', (() => { const r = planPartBudget(rowsP, budSec, 10, { max: 9, budget: 99999 }); return r.ok === false && /10 parts planned, more than the 9/.test(r.lines[0]); })() && planPartBudget(rowsP, budSec, 9, { max: 9, budget: 99999 }).ok === true);
+  check('part budget: a part planned over the seconds budget is red, naming the part and its rows', (() => { const r = planPartBudget(rowsP, budSec, 4, { max: 9, budget: 800 }); return r.ok === false && r.lines.length >= 1 && /part \d\/4 is planned at \d+ s, over the 800 s budget; rows: m\d+/.test(r.lines[0]); })() && planPartBudget(rowsP, budSec, 4, { max: 9, budget: 5000 }).ok === true);
+  const realPick0 = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'select.mjs')).href);
+  const mutSrc = readFileSync(join(CLI_ROOT, 'test', 'mutate.mjs'), 'utf8');
+  check('part budget: mutate.mjs checks the plan with the limits of lib/select.mjs and exits 1 before the cluster starts', /planPartBudget\(list, secs, part\.n, \{ max: CHANGED_PARTS, budget: PART_BUDGET_S \}\)/.test(mutSrc) && mutSrc.indexOf('planPartBudget(list') < mutSrc.indexOf('startCluster()') && realPick0.PART_BUDGET_S === 1110 && realPick0.CHANGED_PARTS === 9);
   const realPick = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'select.mjs')).href);
   const mutText = readFileSync(join(CLI_ROOT, 'test', 'mutate.mjs'), 'utf8');
   const wanted = ['commands/apply.mjs', 'commands/ci.mjs', 'impact-copies.json', 'lib/args.mjs', 'lib/ci-base.mjs', 'lib/graph.mjs', 'lib/select.mjs', 'omnikom.mjs', 'test/ci-functions.mjs', 'test/ci-heavy.mjs', 'test/ci-team-kit.mjs', 'test/impact-stamp-hooks.mjs', 'test/mutate-run.mjs', 'test/mutate.mjs', 'test/run.mjs'];
