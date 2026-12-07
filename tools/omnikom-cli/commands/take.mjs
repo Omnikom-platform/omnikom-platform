@@ -1,7 +1,7 @@
 // seo take [--once] --target staging [--worker <name>] [--json]   the laptop takes queued audit runs (job 5b of the internal client dashboard)
 // Beta only: take connects with the staging owner URL (STAGING_DB_URL by name); the production port replaces it with a signed machine call. Any other --target is refused (BLOCKED, exit 3).
 // One round: service.run_take(worker) (migration 58) answers the oldest queued run (its id, workspace, slug and frozen position) or null. A run is worked in this order:
-// its position goes to {pewp}/position.json, `seo run profile:<slug> --client <slug>` runs as a child, service.run_beat(run, worker) is called every minute while it runs, then
+// its position goes to {pewp}/position.json, `seo run <key> --client <slug>` runs as a child (the key is the run's site url when its position names one, else profile:<slug>), service.run_beat(run, worker) is called every minute while it runs, then
 // service.run_end(run, worker, done | failed, error). Exit 0 of the child is done; any other exit is failed with its last stderr line. The steps, documents and waits of the run are
 // written by AUDIT's writer (service.run_step, run_document, run_wait), never here. --once takes at most one run and returns; without it the loop polls every 30 seconds until it is stopped.
 // UNPROVEN until AUDIT's writer lands: the shape of position.json that the engine reads.
@@ -12,9 +12,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { hostname } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Usage, Blocked } from '../lib/errors.mjs';
+import { PipelineError } from '../lib/seo-manifest.mjs';
 import { resolveTarget } from '../lib/target.mjs';
 import { makeSql, lit, uuidLit } from '../lib/sql.mjs';
 import { importRepo } from '../lib/repo.mjs';
@@ -26,7 +27,7 @@ const OMNIKOM = fileURLToPath(new URL('../omnikom.mjs', import.meta.url));
 export const BEAT_MS = 60000, IDLE_MS = 30000, SEO_MINUTES = 360;
 const WORKER = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$/;
 
-// pewpOf(slug): the run folder's .pewp (seo.mjs hands it over: the skill folder is its to know)
+// pewpOf(slug, key): the run folder's .pewp of the key (seo.mjs hands it over: the skill folder is its to know)
 export async function takeVerb(ctx, pewpOf) {
   const f = ctx.flags;
   if (ctx.positionals.length > 2) throw new Usage(`seo take: unexpected argument '${ctx.positionals[2]}'`);
@@ -50,6 +51,8 @@ export async function takeVerb(ctx, pewpOf) {
 // job 7c: the approval kinds a person signs, the file each signs (approve.mjs FILE_KINDS) and the pipeline step that waits for each
 // the maps live once, in the skill's lib-approval-files.mjs (the run writer reads them too, to send the file a person approves)
 const { APPROVAL_FILE, APPROVAL_STEP } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-approval-files.mjs');
+// the run key: the site url as stored when the position names an http(s) site, else profile:<slug>
+export const keyOf = (position, slug) => (position && typeof position.site === 'string' && /^https?:\/\//i.test(position.site) ? position.site : `profile:${slug}`);
 const lastLine = s => String(s || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).pop() || '';
 
 // the run folder of THIS run is on this laptop: <pewp>/db-outbox.jsonl holds a call line with run = this id
@@ -60,7 +63,7 @@ function ownsFolder(pewp, id) {
 }
 
 // sign every confirmed approval of this run's workspace; answers { notes, signed: Set of kinds, reasons: { kind: why } } or throws Blocked
-function signApprovals(ctx, sql, run, pewp) {
+function signApprovals(ctx, sql, run, pewp, key) {
   const skill = ctx.seo && ctx.seo.skillDir ? resolve(ctx.seo.skillDir) : join(ctx.repo, 'skills', 'programmatic-enterprise-web-performance');
   const q = sql.rows(`select a.question, a.value, a.confirmed_by, to_jsonb(s)->>'name' as name from public.business_answers a left join public.staff s on s.user_id = a.confirmed_by where a.workspace_id = ${uuidLit(run.workspace_id)} and a.item = '' and a.question like 'approval.%' and a.confirmed_at is not null order by a.question`);
   if (!q.ok) throw new Blocked(`could not read the approvals of run ${run.id}: ${q.message}`, 'check STAGING_DB_URL and that migrations 56 and 57 are applied on staging');
@@ -81,7 +84,7 @@ function signApprovals(ctx, sql, run, pewp) {
       continue;
     }
     const by = a.name && !String(a.name).includes('@') ? String(a.name) : `staff:${a.confirmed_by}`;
-    const r = ctx.spawn(process.execPath, [join(skill, 'scripts', 'approve.mjs'), `profile:${run.slug}`, kind, '--cwd', skill, '--by', by], { encoding: 'utf8', cwd: skill, env: ctx.env, timeout: 120000 });
+    const r = ctx.spawn(process.execPath, [join(skill, 'scripts', 'approve.mjs'), key, kind, '--cwd', skill, '--by', by], { encoding: 'utf8', cwd: skill, env: ctx.env, timeout: 120000 });
     if (r.status === 0) { out.signed.add(kind); out.notes.push(`signed: ${kind} by ${by}`); continue; }
     const why = redact(lastLine(r.stdout) || lastLine(r.stderr) || 'approve.mjs did not finish', ctx.env).slice(0, 200);
     out.reasons[kind] = why;
@@ -91,14 +94,14 @@ function signApprovals(ctx, sql, run, pewp) {
 }
 
 // a taken run that already has step rows is a resume: the folder gate, the signatures, the wait. Answers null (go on and resume) or the result of the run.
-async function resumeGate(ctx, sql, worker, run, pewp, steps) {
+async function resumeGate(ctx, sql, worker, run, pewp, steps, key) {
   if (!ownsFolder(pewp, run.id)) {
-    const line = redact(`RESUME-NO-FOLDER: run ${run.id} was taken on another laptop or its folder is gone`, ctx.env).substring(0, 300);
+    const line = redact(`RESUME-NO-FOLDER: run ${run.id} was taken on another laptop or its folder is gone (looked under ${key}), or the site changed since the first take; queue a new run`, ctx.env).substring(0, 300);
     const b = sql.exec(`select service.run_end(${uuidLit(run.id)}, ${lit(worker)}, 'blocked', ${lit(line)});`);
     if (!b.ok) throw new Blocked(`could not end run ${run.id}: ${b.message}`, 'the run was failed as stale or is held by another worker');
     return { run: run.id, slug: run.slug, state: 'blocked', error: line };
   }
-  const s = signApprovals(ctx, sql, run, pewp);
+  const s = signApprovals(ctx, sql, run, pewp, key);
   const open = steps.filter(x => x.state === 'pending' && APPROVAL_STEP[x.step] && String(x.detail || '').trim() && !s.signed.has(APPROVAL_STEP[x.step]));
   if (open.length) {
     const kind = APPROVAL_STEP[open[0].step];
@@ -123,22 +126,45 @@ async function resumeGate(ctx, sql, worker, run, pewp, steps) {
   return null;
 }
 
+const endBlocked = (ctx, sql, worker, run, kind, text) => {
+  const line = redact(text, ctx.env).substring(0, 300);
+  const b = sql.exec(`select service.run_end(${uuidLit(run.id)}, ${lit(worker)}, 'blocked', ${lit(line)});`);
+  if (!b.ok) throw new Blocked(`could not end run ${run.id}: ${b.message}`, 'the run was failed as stale or is held by another worker');
+  return { run: run.id, slug: run.slug, kind, state: 'blocked', error: line };
+};
+// the reason a refused child leaves: its first "ERROR " line (stderr, then stdout), else its last line (stderr, then stdout)
+const sayOf = r => {
+  const lines = x => String(x || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const err = lines(r.stderr), out = lines(r.stdout), isErr = l => l.startsWith('ERROR ');
+  return err.find(isErr) || out.find(isErr) || err.pop() || out.pop() || '';
+};
+
 async function work(ctx, sql, worker, run, pewpOf) {
-  const pewp = pewpOf(run.slug);
+  const snap = run.position || {}, answers = Array.isArray(snap.answers) ? snap.answers : [];
+  const position = answers.some(a => a && typeof a.question === 'string' && a.question.startsWith('position.')) ? (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs')).positionOf(answers) : null;
+  const key = keyOf(position, run.slug);
+  let pewp;
+  try { pewp = pewpOf(run.slug, key); } catch (e) { if (e instanceof Blocked || e instanceof PipelineError) return endBlocked(ctx, sql, worker, run, undefined, e.message); throw e; }
   const st = sql.rows(`select step, state, detail from public.audit_run_steps where run_id = ${uuidLit(run.id)}`);
   if (!st.ok) throw new Blocked(`could not read the steps of run ${run.id}: ${st.message}`, 'check STAGING_DB_URL and that migration 56 is applied on staging');
   const resumed = st.rows.length > 0;
-  if (resumed) { const held = await resumeGate(ctx, sql, worker, run, pewp, st.rows); if (held) return held; }
+  if (resumed) { const held = await resumeGate(ctx, sql, worker, run, pewp, st.rows, key); if (held) return held; }
   const kind = run.kind === undefined || run.kind === null ? 'full' : String(run.kind);   // job 7g: no kind key = full (an old run_take)
-  if (!resumed && kind !== 'full' && kind !== 'missing') {
-    const line = redact(`UNKNOWN-KIND: run ${run.id} has kind '${kind.slice(0, 40)}': take starts only full or missing runs`, ctx.env).substring(0, 300);
-    const b = sql.exec(`select service.run_end(${uuidLit(run.id)}, ${lit(worker)}, 'blocked', ${lit(line)});`);
-    if (!b.ok) throw new Blocked(`could not end run ${run.id}: ${b.message}`, 'the run was failed as stale or is held by another worker');
-    return { run: run.id, slug: run.slug, kind, state: 'blocked', error: line };
+  if (!resumed && kind !== 'full' && kind !== 'missing') return endBlocked(ctx, sql, worker, run, kind, `UNKNOWN-KIND: run ${run.id} has kind '${kind.slice(0, 40)}': take starts only full or missing runs`);
+  let fresh = false;
+  if (!resumed) {
+    // the walls: each ends the run blocked and writes nothing
+    const own = (() => { try { return JSON.parse(readFileSync(join(pewp, 'run-key.json'), 'utf8')).key === key; } catch { return false; } })();
+    if (key.startsWith('profile:') && existsSync(dirname(pewp)) && !own) return endBlocked(ctx, sql, worker, run, kind, `${noPaths(dirname(pewp), ctx.repo)} already exists and is not the run of ${key} (it has no run-key.json for it): choose another slug, or put the folder's run-key.json back`);
+    const { run: log, error } = (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run.mjs')).readRun(join(pewp, 'seo-run.json'));
+    if (error) return endBlocked(ctx, sql, worker, run, kind, noPaths(error, pewp));
+    if (log && log.client !== run.slug) return endBlocked(ctx, sql, worker, run, kind, `the run log of ${key} belongs to client '${log.client}', not '${run.slug}': a person decides which client owns it`);
+    const kept = log ? log.steps.filter(x => x.state === 'RUN').length : 0;
+    if (kind === 'full' && kept > 0) return endBlocked(ctx, sql, worker, run, kind, `${key} holds a run with ${kept} kept steps; queue kind 'missing' to fill what is missing`);
+    fresh = kind === 'full';
   }
   mkdirSync(pewp, { recursive: true });
-  const snap = run.position || {}, answers = Array.isArray(snap.answers) ? snap.answers : [];
-  const position = answers.some(a => a && typeof a.question === 'string' && a.question.startsWith('position.')) ? (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs')).positionOf(answers) : null;
+  if (key.startsWith('profile:')) writeFileSync(join(pewp, 'run-key.json'), JSON.stringify({ key, client: run.slug }, null, 1) + '\n');   // same bytes as seo-run.mjs; a site key has none
   const switches = (Array.isArray(snap.parts) ? snap.parts : []).filter(p => p && typeof p.part === 'string' && (p.mode === 'off_manager' || (p.mode === 'on' && p.reason))).map(p => ({ part: p.part, mode: p.mode === 'off_manager' ? 'off' : 'on', reason: p.reason })).sort((a, b) => (a.part < b.part ? -1 : 1));
   writeFileSync(join(pewp, 'position.json'), JSON.stringify({ position, answers }, null, 1) + '\n');
   writeFileSync(join(pewp, 'switches.json'), JSON.stringify(switches, null, 1) + '\n');
@@ -148,14 +174,14 @@ async function work(ctx, sql, worker, run, pewpOf) {
   let code = null, said = '';
   try {
     const runner = ctx.run || (await importRepo('tools/proc-guard/index.mjs')).runLimited;
-    const r = await runner(process.execPath, [OMNIKOM, 'seo', resumed ? 'resume' : 'run', `profile:${run.slug}`, '--client', run.slug, ...(!resumed && kind === 'full' ? ['--fresh'] : [])], { cwd: ctx.repo, env: { ...ctx.env, OMNIKOM_RUN_ID: run.id, OMNIKOM_RUN_WORKER: worker }, timeout: SEO_MINUTES * 60000 });
+    const r = await runner(process.execPath, [OMNIKOM, 'seo', resumed ? 'resume' : 'run', key, '--client', run.slug, ...(fresh ? ['--fresh'] : [])], { cwd: ctx.repo, env: { ...ctx.env, OMNIKOM_RUN_ID: run.id, OMNIKOM_RUN_WORKER: worker }, timeout: SEO_MINUTES * 60000 });
     code = typeof r.status === 'number' ? r.status : null;
-    said = String(r.stderr || '').split(/\r?\n/).filter(Boolean).pop() || '';
+    said = sayOf(r);
   } catch (e) {
     said = String((e && e.message) || e);
   } finally { clearInterval(timer); }
   const state = code === 0 ? 'done' : 'failed';
-  const error = state === 'done' ? null : redact(`seo run ${code === null ? 'did not finish' : `exit ${code}`}${said ? `: ${said}` : ''}`, ctx.env).slice(0, 300);
+  const error = state === 'done' ? null : redact(noPaths(`seo run ${code === null ? 'did not finish' : `exit ${code}`}${said ? `: ${said}` : ''}`, pewp), ctx.env).slice(0, 300);
   const e = sql.scalar(`service.run_end(${uuidLit(run.id)}, ${lit(worker)}, ${lit(state)}, ${lit(error)})`);
   if (!e.ok) throw new Blocked(`could not end run ${run.id}: ${e.message}`, 'the run was failed as stale or is held by another worker');
   const ended = e.value || state;   // the state the database says the run is in: a run that waits for a person is not done

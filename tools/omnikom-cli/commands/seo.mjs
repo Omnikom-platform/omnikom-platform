@@ -120,7 +120,7 @@ const seoVerb = async ctx => {
   if (!VERBS.includes(verb)) throw new Usage(`seo takes ${VERBS.join(' | ')}`);
   const skillDir = skillDirOf(ctx);
   if (verb === 'vantage') return vantage(ctx, skillDir);
-  if (verb === 'take') return takeVerb(ctx, slug => makeVars({ url: `profile:${slug}`, client: slug, skillDir, data: dataOf(`profile:${slug}`, ctx.env, skillDir) }).pewp);   // beta: the laptop takes queued runs from staging (commands/take.mjs)
+  if (verb === 'take') return takeVerb(ctx, (slug, key) => makeVars({ url: key, client: slug, skillDir, data: dataOf(key, ctx.env, skillDir) }).pewp);   // beta: the laptop takes queued runs from staging (commands/take.mjs)
   if (Object.hasOwn(TOOLS, verb)) return skillTool(ctx, skillDir, verb);
   if (ctx.positionals.length < 3) throw new Usage(`seo ${verb} needs the site's url (or profile:<slug> for a client with no site)`);
   if (verb === 'rule' && ctx.positionals.length < 4) throw new Usage('seo rule needs the site\'s url (or profile:<slug>) and the step id');

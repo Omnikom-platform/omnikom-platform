@@ -1124,11 +1124,11 @@ const MUTANTS = [
   // ---- seo take (commands/take.mjs, RUN-TAKER 58a; the tag [take] lets one run pick exactly these: mutate.mjs --only "[take]") ----
   ["[take] seo take: the staging wall is removed", "commands/take.mjs", "if (f.target !== 'staging') throw new Blocked(", "if (false) throw new Blocked(", 'unit'],
   ["[take7c] seo take: an answer with no approved signs", "commands/take.mjs", "a.value.approved !== true", "a.value.approved === false", 'unit'],
-  ["[take7g] seo take: a missing run passes --fresh", "commands/take.mjs", "!resumed && kind === 'full' ? ['--fresh']", "!resumed ? ['--fresh']", 'unit'],
-  ["[take7g] seo take: a full run lacks --fresh", "commands/take.mjs", "&& kind === 'full' ? ['--fresh']", "&& kind === 'full' && run.kind === undefined ? ['--fresh']", 'unit'],
+  ["[take7g] seo take: a missing run passes --fresh", "commands/take.mjs", "fresh = kind === 'full';", "fresh = true;", 'unit'],
+  ["[take7g] seo take: a full run lacks --fresh", "commands/take.mjs", "fresh = kind === 'full';", "fresh = false;", 'unit'],
   ["[take7g] seo take: a run with no kind lacks --fresh", "commands/take.mjs", "run.kind === null ? 'full' :", "run.kind === null ? 'missing' :", 'unit'],
-  ["[take7g] seo take: a resume passes --fresh", "commands/take.mjs", "(!resumed && kind === 'full'", "(kind === 'full'", 'unit'],
-  ["[take7g] seo take: a run of an unknown kind starts the child", "commands/take.mjs", "if (!resumed && kind !== 'full' && kind !== 'missing') {", "if (false) {", 'unit'],
+  ["[take7g] seo take: a resume passes --fresh", "commands/take.mjs", "(fresh ? ['--fresh']", "(kind === 'full' ? ['--fresh']", 'unit'],
+  ["[take7g] seo take: a run of an unknown kind starts the child", "commands/take.mjs", "if (!resumed && kind !== 'full' && kind !== 'missing') return endBlocked", "if (false) return endBlocked", 'unit'],
   ["[take] seo take: only production is refused", "commands/take.mjs", "if (f.target !== 'staging') throw", "if (f.target === 'production') throw", 'unit'],
   ["[take] seo take: no heartbeat while seo run runs", "commands/take.mjs", "const timer = setInterval(beat, ", "const timer = setInterval(() => {}, ", 'unit'],
   ["[take] seo take: a failed seo run ends the run done", "commands/take.mjs", "const state = code === 0 ? 'done' : 'failed';", "const state = 'done';", 'unit'],
@@ -1143,7 +1143,7 @@ const MUTANTS = [
   ["[take] seo take: an unknown flag is accepted", "commands/take.mjs", "if (!['once', 'target', 'worker', 'json'].includes(k)) throw new Usage", "if (false) throw new Usage", 'unit'],
   ["[take] seo take: a failed run exits 0", "commands/take.mjs", "result(!took.some(t => t.state === 'failed')", "result(true", 'unit'],
   ["[take] seo take: a seo run that throws leaves the run without an end", "commands/take.mjs", "  } catch (e) {\n    said = String((e && e.message) || e);\n  }", "  } catch (e) {\n    throw e;\n  }", 'unit'],
-  ["[take] seo take: the error line is not redacted", "commands/take.mjs", "redact(`seo run", "(`seo run", 'unit'],
+  ["[take] seo take: the error line is not redacted", "commands/take.mjs", "redact(noPaths(`seo run", "(noPaths(`seo run", 'unit'],
   ["[take] seo take: the child gets another client", "commands/take.mjs", "'--client', run.slug,", "'--client', 'x',", 'unit'],
   ["[take] seo take: a take that fails is not BLOCKED", "commands/take.mjs", "if (!r.ok) throw new Blocked(`could not take", "if (!r.ok) throw new Usage(`could not take", 'unit'],
   ["[take] seo take: a run_end the database refuses is ignored", "commands/take.mjs", "if (!e.ok) throw new Blocked(", "if (false) throw new Blocked(", 'unit'],
@@ -1159,7 +1159,7 @@ const MUTANTS = [
   ["[take7c] seo take: another workspace's approval signs", "commands/take.mjs", "a.workspace_id = ${uuidLit(run.workspace_id)} and a.item", "a.workspace_id is not null and a.item", 'unit'],
   ["[take7c] seo take: an email becomes the --by", "commands/take.mjs", "!String(a.name).includes('@')", "true", 'unit'],
   ["[take7c] seo take: an approved:false answer signs", "commands/take.mjs", "a.value && a.value.approved !== true", "a.value && a.value.approved === 'never'", 'unit'],
-  ["[take7c] seo take: the folder path goes into the error line", "commands/take.mjs", "or its folder is gone`", "or its folder is gone: ${pewp}`", 'unit'],
+  ["[take7c] seo take: the folder path goes into the error line", "commands/take.mjs", "or its folder is gone (looked under ${key})", "or its folder is gone (looked under ${key}: ${pewp})", 'unit'],
   ["[take7c] seo take: a sign without --by from the row", "commands/take.mjs", "'--cwd', skill, '--by', by]", "'--cwd', skill]", 'unit'],
   ["[take7c] seo take: a resumed run starts seo run", "commands/take.mjs", "resumed ? 'resume' : 'run'", "'run'", 'unit'],
   ["[take7c] seo take: a resume without its folder starts a child", "commands/take.mjs", "if (!ownsFolder(pewp, run.id)) {", "if (false) {", 'unit'],
@@ -1177,6 +1177,13 @@ const MUTANTS = [
   ['staff add: the pair is not compared', 'commands/staff.mjs', "if (String(code).toLowerCase() !== pairCode(factors[0])) return refuse('PAIR-MISMATCH', 'the pairing code does not match the login\\'s factor');", '', 'unit'],
   ['staff add: the factor id is not written', 'commands/staff.mjs', 'on conflict (user_id) do update set factor_id = excluded.factor_id where', 'on conflict (user_id) do update set factor_id = public.staff.factor_id where', 'unit'],
   ['staff add: a set factor is overwritten', 'commands/staff.mjs', ' where public.staff.factor_id is null returning user_id;', ' returning user_id;', 'unit'],
+  // ---- TAKE-JOINT: the take owns its folder and its key
+  ["[takejoint] seo take: no run-key.json is written for a profile key", "commands/take.mjs", "if (key.startsWith('profile:')) writeFileSync(", "if (false) writeFileSync(", "unit"],
+  ["[takejoint] seo take: a site url is not the run key", "commands/take.mjs", "typeof position.site === 'string' && /^https?", "false && /^https?", "unit"],
+  ["[takejoint] seo take: the last stderr line, not the ERROR line, is the reason", "commands/take.mjs", "return err.find(isErr) || out.find(isErr) || err.pop() || out.pop() || '';", "return err.pop() || '';", "unit"],
+  ["[takejoint] seo take: a profile folder of another key is taken over", "commands/take.mjs", "if (key.startsWith('profile:') && existsSync(dirname(pewp)) && !own)", "if (false && existsSync(dirname(pewp)) && !own)", "unit"],
+  ["[takejoint] seo take: a full take over a kept run is not blocked", "commands/take.mjs", "if (kind === 'full' && kept > 0)", "if (false && kept > 0)", "unit"],
+  ["[takejoint] seo take: a run log of another client is not blocked", "commands/take.mjs", "if (log && log.client !== run.slug)", "if (false && log && log.client !== run.slug)", "unit"]
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
