@@ -1,9 +1,9 @@
 {
   "version": 1,
   "counts": {
-    "docs": 416,
+    "docs": 418,
     "unownedDocs": 29,
-    "unplaced": 257,
+    "unplaced": 259,
     "over300": 11
   },
   "docs": [
@@ -361,6 +361,8 @@
     {"path":"tools/migration-lint/FINDING-apply-staging.md","title":"Finding for the platform department: `supabase/apply-staging.mjs` cannot run a CREATE INDEX CONCURRENTLY file","summary":"From: CLI and testing (work order 34, book row E19, migration lock lint). Not applied by us: `supabase/` is the platform's.","owner":"cli-and-testing","layer":"unplaced","lines":83,"loadFor":[]},
     {"path":"tools/migration-lint/README.md","title":"migration-lint","summary":"Book row E19 (hardening step H2-14): a static lock lint over `supabase/migrations/*.sql`. No dependencies. It READS the folder and never edits it (`supabase/...","owner":"cli-and-testing","layer":"unplaced","lines":94,"loadFor":[]},
     {"path":"tools/omnikom-cli/README.md","title":"omnikom: the platform CLI (slice 1)","summary":"Spec: `docs/blueprint/26-PLATFORM-CLI.md`. One Node 20+ program, no dependencies, `psql` on the path. `node tools/omnikom-cli/omnikom.mjs <command> [--target...","owner":"cli-and-testing","layer":"unplaced","lines":115,"loadFor":[]},
+    {"path":"tools/omnikom-cli/test/fixtures/held-import/home/ledgers/REQUESTS.md","title":"Requests","summary":"| # | Request | Why we need it | Asked before | Status | Answer | |---|---|---|---|---|---| | R1 | ask-a1 first test ask TESTMARKER | why-a1 | none | SENT 3 ...","owner":"cli-and-testing","layer":"unplaced","lines":10,"loadFor":[]},
+    {"path":"tools/omnikom-cli/test/fixtures/held-import/home/ledgers/extra.md","title":"extra","summary":"a file the record does not list","owner":"cli-and-testing","layer":"unplaced","lines":1,"loadFor":[]},
     {"path":"tools/panel-mods/README.md","title":"Panel mods (Claude app side panels)","summary":"`elev8-tracker/`: the phase tracker panel from the ELEV8 audit (2026-10-26). It reads a project's `icm/TRACKER.json` every 20 s and shows each phase, its ite...","owner":null,"layer":"unplaced","lines":10,"loadFor":[]},
     {"path":"tools/site-backup/README.md","title":"site-backup: browser-rendered website backup that checks itself","summary":"> ELEV8 copy (2026-10-26): copied from `E:\\Francine & Eli\\tools\\site-backup`; the user agent is renamed `OmnikomSiteBackup/1.0` > (lib.mjs) so no other clien...","owner":"platform-build","layer":"unplaced","lines":49,"loadFor":[]},
     {"path":"tools/site-sign/README.md","title":"Signing our client websites (method v2, 2026-11-12)","summary":"Nothing a browser is served can be made impossible to copy. Airtight here means: every copy carries our signature and notice in many places; well-behaved AI ...","owner":"cli-and-testing","layer":"unplaced","lines":210,"loadFor":[]},

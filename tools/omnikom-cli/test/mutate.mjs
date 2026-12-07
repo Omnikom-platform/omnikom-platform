@@ -1166,6 +1166,15 @@ const MUTANTS = [
   ['staff add: the pair is not compared', 'commands/staff.mjs', "if (String(code).toLowerCase() !== pairCode(factors[0])) return refuse('PAIR-MISMATCH', 'the pairing code does not match the login\\'s factor');", '', 'unit'],
   ['staff add: the factor id is not written', 'commands/staff.mjs', 'on conflict (user_id) do update set factor_id = excluded.factor_id where', 'on conflict (user_id) do update set factor_id = public.staff.factor_id where', 'unit'],
   ['staff add: a set factor is overwritten', 'commands/staff.mjs', ' where public.staff.factor_id is null returning user_id;', ' returning user_id;', 'unit'],
+  // ---- held import (HELD-IMPORT)
+  ["import reads a file the record does not list", "lib/held-import.mjs", "const listed = files.map(f => f.path);", "const listed = files.map(f => f.path); try { read('ledgers/extra.md'); } catch { /* ignored */ }", 'unit'],
+  ["import skips the sha check", "lib/held-import.mjs", "if (got !== files.find(f => f.path === rel).sha256) return", "if (false) return", 'unit'],
+  ["import writes without --write", "commands/import.mjs", "if (!write) { out('dry run:", "if (false) { out('dry run:", 'unit'],
+  ["import guesses a kind for an unparsed line", "lib/held-import.mjs", "if (methods.length === 1) {", "if (methods.length >= 1) {", 'unit'],
+  ["import drops the evidence path", "lib/held-import.mjs", "row.evidence = path + '@' + hash;", "row.evidence = '@' + hash;", 'unit'],
+  ["import sends fact_sha itself", "lib/held-import.mjs", "  return row;\n}\n\nfunction requests", "  row.fact_sha = hash;\n  return row;\n}\n\nfunction requests", 'unit'],
+  ["import prints a ledger cell", "commands/import.mjs", "' sha ' + String(c.row.evidence).split('@')[1].slice(0, 8));", "' sha ' + String(c.row.evidence).split('@')[1].slice(0, 8) + ' ' + (c.row.ask || ''));", 'unit'],
+  ["import accepts --as", "commands/import.mjs", "else if (a.startsWith('--')) bad = true;", "else if (a.startsWith('--')) i++;", 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
