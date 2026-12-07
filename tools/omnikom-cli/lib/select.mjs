@@ -176,7 +176,7 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
     return ts.length ? ['deno', 'check', ...ts] : ['deno', 'task', 'check'];
   };
   return {
-    steps: chosen.map(s => ({ name: s.name, cmd: cmdOf(s), files: picked.get(s), parts: s.changedOnly ? CHANGED_PARTS : 1, postgres: !!s.postgres || (!!s.changedOnly && mutDb(source, picked.get(s))), deno: !!s.deno, npm: s.npm || null })),
+    steps: chosen.map(s => ({ name: s.name, cmd: cmdOf(s), files: picked.get(s), changedOnly: !!s.changedOnly, postgres: !!s.postgres || (!!s.changedOnly && mutDb(source, picked.get(s))), deno: !!s.deno, npm: s.npm || null })),
     skipped: present.filter(s => !picked.has(s)).map(s => s.name),
     unmapped, fullOnly, listed,
     postgres: chosen.some(s => s.postgres || (s.changedOnly && mutDb(source, picked.get(s)))), deno: chosen.some(s => s.deno), all: allWhy,
@@ -237,7 +237,7 @@ function runChild(spawn, exe, args, opts, onData) {
 }
 
 // runs the selected steps one after the other, printing a start line, the child's output as it comes and an end line -> [{ name, status, seconds, tail }]
-// a step with parts > 1 runs that many children at once (cmd + --part k/N), each line of a part named [k/N]
+// one child per step; the changed-parts mutants run as the parts of the ci.yml matrix job (test --changed --group cli --part k/N), one part per runner
 export async function runSteps(sel, { repo, env = process.env, spawn = nodeSpawn, now = Date.now, out = t => process.stdout.write(t) } = {}) {
   const res = [];
   const pgBin = PG_BINS.find(p => existsSync(join(p, 'initdb')));
@@ -251,16 +251,7 @@ export async function runSteps(sel, { repo, env = process.env, spawn = nodeSpawn
     };
     let r = { ok: true, text: '' };
     if (s.npm && !existsSync(join(repo, s.npm, 'node_modules'))) r = await run('npm', ['ci', '--prefix', s.npm, '--ignore-scripts', '--no-fund']);
-    if (r.ok && s.parts > 1) {
-      const { OMNIKOM_TEST_CLUSTER_PORT, OMNIKOM_TEST_CLUSTER_DIR, ...own } = childEnv;   // each part starts its own cluster on its own port
-      const rs = await Promise.all(Array.from({ length: s.parts }, (_, k) => {
-        let rest = '';
-        const tag = `[${k + 1}/${s.parts}] `;
-        const onData = t => { rest += t; const ls = rest.split('\n'); rest = ls.pop(); for (const l of ls) out(tag + l + '\n'); };
-        return run(s.cmd[0], [...s.cmd.slice(1), '--part', `${k + 1}/${s.parts}`], own, onData).then(x => { if (rest) out(tag + rest + '\n'); return x; });
-      }));
-      r = { ok: rs.every(x => x.ok), text: rs.filter(x => !x.ok).map(x => x.text).join('\n') };
-    } else if (r.ok) r = await run(s.cmd[0], s.cmd.slice(1));
+    if (r.ok) r = await run(s.cmd[0], s.cmd.slice(1));
     const row = { name: s.name, status: r.ok ? 'PASS' : 'FAIL', seconds: (now() - t0) / 1000, tail: r.ok ? [] : failTail(r.text) };
     out(`step end: ${row.name} ${row.status} ${row.seconds.toFixed(1)} s\n`);
     res.push(row);
@@ -287,9 +278,15 @@ export async function testChanged(ctx) {
     sel.steps = sel.steps.filter(mine); sel.skipped = sel.skipped.filter(mine);
     if (f.group !== 'gates') sel.unmapped = [];
   }
+  if (f.part !== undefined) {   // one part of the changed-parts mutants (the matrix job of ci.yml): only that step, with --part k/N handed to it
+    const pm = /^([1-9]\d*)\/([1-9]\d*)$/.exec(String(f.part));
+    if (!pm || Number(pm[1]) > Number(pm[2]) || f.group !== 'cli') throw new Usage('--part takes i/N (1 <= i <= N) and goes with --group cli');
+    sel.steps = sel.steps.filter(st => st.changedOnly).map(st => ({ ...st, cmd: [...st.cmd, '--part', String(f.part)] }));
+    sel.skipped = [];
+  } else if (f.group === 'cli') sel.steps = sel.steps.filter(st => !st.changedOnly);   // the cli job leaves the mutants to the parts job
   const lines = [`changed: ${c.ok ? c.changed.length + ' files' : 'unknown (' + c.reason + ')'}${sel.all ? '; every fast step: ' + sel.all : ''}`];
   lines.push(...sel.unmapped.map(unmappedLine));
-  if (f.group !== undefined && !sel.steps.length) lines.push(`SKIP ${f.group}: no change reaches this group`);
+  if (f.group !== undefined && !sel.steps.length) lines.push(f.part !== undefined ? `SKIP part ${f.part}: no changed file reaches the mutants` : `SKIP ${f.group}: no change reaches this group`);
   if (f.list === true) {
     lines.push(...sel.steps.map(s => `RUN  ${s.name}  ${s.cmd.join(' ')}${s.postgres ? '  [postgres]' : ''}`), ...sel.skipped.map(n => `SKIP ${n}: not reached`));
     lines.push(`selection: ${sel.steps.length} to run, ${sel.skipped.length} skipped, ${sel.unmapped.length} unmapped, ${sel.fullOnly.length} reached only by full.yml, ${sel.listed.length} on no-test.tsv`);

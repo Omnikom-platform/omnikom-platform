@@ -30,13 +30,19 @@ export function defaultGh(args) {
   return { ok: r.status === 0, out: String(r.stdout || '').trim(), err: String(r.stderr || '').trim() };
 }
 
-// the `name:` of every job of .github/workflows/ci.yml at that commit; a commit with no ci.yml is Blocked
+// the job names GitHub shows for a ci.yml text: a name with ${{ matrix.part }} becomes one name per entry of the matrix's `part: [..]` list (CI-DIET J3: platform CLI mutants part k of 9), so a missing, cut or cancelled part is a missing or red job
+export function matrixNames(text) {
+  const parts = ((/^ {8}part:\s*\[([^\]]*)\]/m.exec(text) || [])[1] || '').split(',').map(x => x.trim()).filter(Boolean);
+  return parseJobs(text).flatMap(j => (j.name.includes('${{ matrix.part }}') ? parts.map(p => j.name.split('${{ matrix.part }}').join(p)) : [j.name]));
+}
+
+// the `name:` of every job of .github/workflows/ci.yml at that commit (the matrix expanded); a commit with no ci.yml is Blocked
 export function jobNamesAt(git, sha) {
   const r = git.run(['show', `${sha}:.github/workflows/ci.yml`]);
   if (!r.ok) throw new Blocked(`${sha} has no .github/workflows/ci.yml, so there is no ci run to wait for`, 'push a commit that holds the workflow');
   const jobs = parseJobs(r.out);
   if (jobs.length === 0) throw new Blocked(`.github/workflows/ci.yml at ${sha} has no jobs`, 'check the workflow file');
-  return jobs.map(j => j.name);
+  return matrixNames(r.out);
 }
 
 // When EVERY failed job has zero steps, GitHub never started them (the Actions minutes or the spending limit, as on 2026-11-01 ~10:00): one

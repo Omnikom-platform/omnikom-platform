@@ -99,8 +99,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const ranGreen = await sel.runSteps({ steps: [{ name: 's1', cmd: ['node', 'x.mjs'], postgres: false, npm: null }] }, { repo: tmpdir(), env: {}, spawn: fakeChild(['one\n', 'two\n'], 0), now: () => 0, out: s => logged.push(s) });
     check('T1 select: runSteps prints a start line, the child output chunk by chunk, then an end line (name, PASS, seconds) and returns the same row', JSON.stringify(logged) === JSON.stringify(['step start: s1\n', 'one\n', 'two\n', 'step end: s1 PASS 0.0 s\n']) && JSON.stringify(ranGreen) === JSON.stringify([{ name: 's1', status: 'PASS', seconds: 0, tail: [] }]), JSON.stringify(logged));
     const seenP = [], loggedP = [];
-    const ranParts = await sel.runSteps({ steps: [{ name: 'p', cmd: ['node', 'm.mjs', '--changed', 'a'], parts: 4, postgres: false, npm: null }] }, { repo: tmpdir(), env: { OMNIKOM_TEST_CLUSTER_PORT: '5999', KEEP: 'y' }, spawn: fakeChild(['FAIL x\n'], 1, seenP), now: () => 0, out: s => loggedP.push(s) });
-    check('T1 select: a step with parts runs one child per part at once ( --part k/N ), each with its own database cluster (no shared port) and its lines named by part; one red part makes the step FAIL', seenP.length === 4 && [1, 2, 3, 4].every(k => seenP.some(s => s.args.join(' ').endsWith('--changed a --part ' + k + '/4'))) && seenP.every(s => !('OMNIKOM_TEST_CLUSTER_PORT' in s.env) && s.env.KEEP === 'y') && loggedP.includes('[2/4] FAIL x\n') && ranParts[0].status === 'FAIL' && ranParts[0].tail.includes('FAIL x'), JSON.stringify({ n: seenP.length, loggedP }));
+    const ranParts = await sel.runSteps({ steps: [{ name: 'p', cmd: ['node', 'm.mjs', '--changed', 'a', '--part', '2/9'], changedOnly: true, postgres: false, npm: null }] }, { repo: tmpdir(), env: { KEEP: 'y' }, spawn: fakeChild(['FAIL x\n'], 1, seenP), now: () => 0, out: () => {} });
+    check('T1 select: a step runs as ONE child (the parts are the jobs of the ci.yml matrix, not children of one job); a red child makes the step FAIL', seenP.length === 1 && seenP[0].args.join(' ').endsWith('--changed a --part 2/9') && ranParts[0].status === 'FAIL' && ranParts[0].tail.includes('FAIL x'), JSON.stringify({ n: seenP.length }));
     check('T1 select: a new code file with no test and no no-test.tsv row -> UNMAPPED <file>', fresh.unmapped.join() === 'tools/new-thing.mjs' && sel.unmappedLine('tools/new-thing.mjs') === 'UNMAPPED tools/new-thing.mjs: no test reaches it; add it to the graph or to no-test.tsv', JSON.stringify(fresh));
     check('T1 select: a listed file passes; a file only full.yml reaches passes and runs nothing fast', listed.unmapped.length === 0 && listed.listed.join() === 'tools/listed.mjs' && full.unmapped.length === 0 && full.fullOnly.join() === 'tools/crm-map/lib.mjs', JSON.stringify({ listed, full }));
   }
@@ -162,7 +162,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   // ---- T4: ci.yml shape (9 jobs named as the ruleset requires); omnikom ci runs a job
   const ciText = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   const CI = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'ci.mjs')).href);
-  const wf = CI.parseWorkflow(ciText);
+  const wfAll = CI.parseWorkflow(ciText);
+  const wf = { ...wfAll, jobs: wfAll.jobs.filter(j => !j.matrix) };   // the 9 required jobs; the parts matrix has its own checks (T9)
   const lastRun = j => String((j.steps[j.steps.length - 1] || {}).run || '').trim();
   check('T4 ci.yml: 9 jobs, every step in ci.mjs ROWS, no if:, Deno only in gates, each job ends with omnikom test --changed --group <its id>',
     wf.jobs.length === 9 && wf.jobs.every(j => j.steps.every(s => CI.rowOf && CI.rowOf(s.name) && !s.if) && lastRun(j) === 'node tools/omnikom-cli/omnikom.mjs test --changed --group ' + j.id && j.steps.some(s => s.name === 'Set up Deno') === (j.id === 'gates')) && /concurrency:\n  group: ci-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true/.test(ciText),
@@ -179,26 +180,35 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   } finally { rmSync(ciRoot, { recursive: true, force: true }); }
 
   // ---- T5: land / pre-push verdict on the 9-job ci.yml; full.yml never read
-  const { ciVerdict } = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'ghrun.mjs')).href);
-  const names = G.parseJobs(ciText).map(j => j.name);
+  const { ciVerdict, matrixNames } = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'ghrun.mjs')).href);
+  const sel0 = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'select.mjs')).href);
+  const names = matrixNames(ciText);   // the 9 required names plus one name per part of the matrix
   const SHA = 'b'.repeat(40);
   const gh = makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names) } }));
   const v = await ciVerdict({ gh }, { repo: 'o/r', sha: SHA, jobNames: names });
   const vRed = await ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names, { [names[0]]: 'failure' }) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
-  check('T5 verdict: a commit whose ci.yml has 9 jobs is green on those 9, red when one fails; gh is asked for ci.yml only, never full.yml',
-    names.length === 9 && v.state === 'green' && /9 of 9 jobs success/.test(v.lines[0]) && vRed.state === 'red' && gh.calls.every(a => !a.includes('full.yml')) && gh.calls.some(a => a.includes('ci.yml')), JSON.stringify({ names: names.length, v: v.lines }));
+  check('T5 verdict: a commit whose ci.yml has 9 jobs and the parts matrix is green on all of them, red when one fails; gh is asked for ci.yml only, never full.yml',
+    names.length === 9 + sel0.CHANGED_PARTS && v.state === 'green' && new RegExp(names.length + ' of ' + names.length + ' jobs success').test(v.lines[0]) && vRed.state === 'red' && gh.calls.every(a => !a.includes('full.yml')) && gh.calls.some(a => a.includes('ci.yml')), JSON.stringify({ names: names.length, v: v.lines }));
+  const part3 = names.find(n => / part 3 of 9$/.test(n));
+  const vCut = await ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names, { [part3]: 'cancelled' }) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
+  check('T5 verdict: a cut or cancelled part of the matrix is red and the line names the part', vCut.state === 'red' && vCut.lines.some(l => l.includes(part3 + '  cancelled')), JSON.stringify(vCut.lines));
+  const vMiss = await ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names.filter(n => !/ part [89] of 9$/.test(n))) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
+  check('T5 verdict: a part missing from the run (7 of 9 parts present) is red, each missing part named', vMiss.state === 'red' && vMiss.lines.filter(l => l.endsWith('  missing')).length === 2, JSON.stringify(vMiss.lines));
 
   // ---- T9: the ruleset's 9 required names (required-checks.txt) are exactly the jobs of ci.yml
   const reqText = (() => { try { return readFileSync(join(CLI_ROOT, 'required-checks.txt'), 'utf8'); } catch { return ''; } })();
   const reqLines = reqText.split(/\r?\n/).filter(Boolean);
   const req = reqLines.filter(l => !l.startsWith('#'));
   const ruleset = JSON.stringify(JSON.parse(readFileSync(join(REPO_ROOT, '.github', 'master-ruleset.json'), 'utf8')));
-  check('T9 required-checks.txt: header names ruleset 27752725; 9 names; each is a ci.yml job name and ci.yml has no other job; each is in master-ruleset.json',
-    /^# .*27752725/.test(reqLines[0] || '') && req.length === 9 && new Set(req).size === 9 && req.every(n => names.includes(n)) && names.length === req.length && req.every(n => ruleset.includes(JSON.stringify(n))), JSON.stringify({ req: req.length, names }).slice(0, 400));
+  const partNames = names.filter(n => n.includes(' part '));
+  const matrixJobs = G.parseJobs(ciText).filter(j => j.name.includes('${{ matrix.part }}'));
+  const partList = ((/^ {8}part:\s*\[([^\]]*)\]/m.exec(ciText) || [])[1] || '').split(',').map(x => Number(x.trim()));
+  check('T9 required-checks.txt: header names ruleset 27752725; the 9 required names are ci.yml jobs; the only other job is the parts matrix, whose part list equals CHANGED_PARTS; each required name is in master-ruleset.json',
+    /^# .*27752725/.test(reqLines[0] || '') && req.length === 9 && new Set(req).size === 9 && req.every(n => names.includes(n)) && matrixJobs.length === 1 && G.parseJobs(ciText).length === req.length + 1 && partNames.length === sel0.CHANGED_PARTS && JSON.stringify(partList) === JSON.stringify(Array.from({ length: sel0.CHANGED_PARTS }, (_, k) => k + 1)) && /max-parallel: 9\b/.test(ciText) && /fail-fast: false/.test(ciText) && req.every(n => ruleset.includes(JSON.stringify(n))), JSON.stringify({ req: req.length, parts: partNames.length, partList }).slice(0, 400));
 
   // ---- T10: every FAST step is in exactly one group; the groups are the ci.yml job ids
   if (!sel.__error) {
-    const ids = wf.jobs.map(j => j.id);
+    const ids = wf.jobs.map(j => j.id);   // the required jobs
     const bad = sel.STEPS.filter(s => !sel.GROUPS.includes(s.group)).map(s => s.name);
     check('T10 groups: every FAST step has exactly one group, the groups are exactly the ci.yml job ids', bad.length === 0 && JSON.stringify([...sel.GROUPS].sort()) === JSON.stringify([...ids].sort()), JSON.stringify({ bad, groups: sel.GROUPS, ids }));
   } else check('T10 groups: lib/select.mjs loads', false, sel.__error);
