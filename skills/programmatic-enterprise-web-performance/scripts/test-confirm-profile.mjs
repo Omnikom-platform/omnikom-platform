@@ -34,7 +34,7 @@ async function scenarios(dir) {
     const confirm = stepOf("confirm-profile");
     const ci = real.steps.findIndex((s) => s.id === "confirm-profile"), cm = real.steps.findIndex((s) => s.id === "collect-maps");
     // f: the manifest, the part and the CI list
-    check("f: pipeline.json has the step confirm-profile, straight after collect-maps in the file, depending on capture-maps (the step that writes the profile file; collect-maps runs only on demand), running scripts/confirm-profile.mjs", !!confirm && ci === cm + 1 && JSON.stringify(confirm.dependsOn) === JSON.stringify(["capture-maps"]) && confirm.script === "scripts/confirm-profile.mjs" && JSON.stringify(confirm.outputs) === JSON.stringify(["{pewp}/approved/profile.json"]), "confirm-profile at " + ci + ", collect-maps at " + cm);
+    check("f: pipeline.json has the step confirm-profile, straight after collect-maps in the file, depending on capture-maps and capture-collect (capture-maps writes the profile file; collect-maps runs only on demand), running scripts/confirm-profile.mjs", !!confirm && ci === cm + 1 && JSON.stringify(confirm.dependsOn) === JSON.stringify(["capture-maps", "capture-collect"]) && confirm.script === "scripts/confirm-profile.mjs" && JSON.stringify(confirm.outputs) === JSON.stringify(["{pewp}/approved/profile.json"]), "confirm-profile at " + ci + ", collect-maps at " + cm);
     check("f: local depends on confirm-profile", (stepOf("local")?.dependsOn || []).includes("confirm-profile"), JSON.stringify(stepOf("local")?.dependsOn));
     check("f: confirm-profile serves no engine part and carries no skipWhen (no step is skipped whole by profile-none; it asks nothing when every place has none)", J(path.join(SKILL, "schemas", "engine-parts.json")).every((p) => !(p.steps || []).includes("confirm-profile")) && confirm && confirm.skipWhen === undefined, "");
     check("f: ci-tests.json lists this test", J(path.join(here, "ci-tests.json")).some((r) => r.file === "test-confirm-profile.mjs"), "");
@@ -47,7 +47,7 @@ async function scenarios(dir) {
     fs.writeFileSync(path.join(skill, "scripts", "fx-collect.mjs"), STUB);
     const S = (id, over) => Object.assign({ id, module: "local", what: "step " + id, script: "scripts/fx-collect.mjs", args: [], inputs: [], outputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 2, evidence: [], kind: "derived", maxAgeDays: null }, over);
     const collect = S("capture-maps", { args: ["{pewp}", "{work}/found.json"], outputs: ["{pewp}/captures/local/profile.json"], evidence: ["{pewp}/captures/local/profile.json"] });
-    const manifest = { version: 1, name: "t", what: "t", steps: [collect, confirm, Object.assign({}, stepOf("local"), { dependsOn: ["confirm-profile"] })].filter(Boolean) };
+    const manifest = { version: 1, name: "t", what: "t", steps: [collect, Object.assign({}, confirm, { dependsOn: ["capture-maps"] }), Object.assign({}, stepOf("local"), { dependsOn: ["confirm-profile"] })].filter(Boolean) };
     const { runSeo } = await import(pathToFileURL(path.join(REPO, "tools", "omnikom-cli", "lib", "seo-run.mjs")).href);
     const heavyScript = path.join(REPO, "tools", "omnikom-cli", "test", "fixtures", "seo", "fake-heavy.mjs");
     const folder = (host) => { const d = path.join(skill, "site-checks", host); return { pewp: path.join(d, ".pewp"), work: path.join(d, "work") }; };
