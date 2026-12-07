@@ -178,7 +178,7 @@ async function runScenariosInner(sdir, only, results) {
     // --adopt <id>[,<id>]: take over a step's valid existing outputs instead of running it (work order 41; the owner: no repeated work)
     const S1 = (id, over) => ({ id, module: "x", what: id, script: null, args: [], inputs: [], outputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: [], kind: "derived", maxAgeDays: null, ...over });
     const steps = [
-      S1("seeds", { module: "research", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{skill}"], inputs: ["{pewp}/business.json"], outputs: ["{pewp}/research/seeds.json"], evidence: ["{pewp}/research/seeds.json"] }),
+      S1("seeds", { module: "research", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{data}"], inputs: ["{pewp}/business.json"], outputs: ["{pewp}/research/seeds.json"], evidence: ["{pewp}/research/seeds.json"] }),
       S1("plan", { module: "plan", script: "scripts/plan-site.mjs", args: ["{pewp}"], dependsOn: ["seeds"], inputs: ["{pewp}/research/seeds.json"], outputs: ["{pewp}/plan/sitemap.json"], evidence: ["{pewp}/plan/sitemap.json"] }),
       S1("capture-x", { module: "visibility", needsBrowser: "owner", hits: "third-party:google.com", pace: "one page at least 45 s apart", inputs: ["{pewp}/captures-brief.md"], outputs: ["{pewp}/captures/x/"], evidence: ["{pewp}/captures/x/*.json"], brief: "Capture x in the owner's browser." }),
     ];
@@ -263,7 +263,7 @@ async function runScenariosInner(sdir, only, results) {
     // the other modes refuse a position that turns a step off; the children of build-site.mjs and run-lanes.mjs run outside plan(), so each one a skipWhen step also names guards itself
     const S1 = (id, over) => ({ id, module: "x", what: id, script: null, args: [], inputs: [], outputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: [], kind: "derived", maxAgeDays: null, ...over });
     const STEPS = [
-      S1("doctor", { script: "scripts/doctor.mjs", args: ["{url}", "--cwd", "{skill}"], outputs: ["{pewp}/doctor.json"], evidence: ["{pewp}/doctor.json"] }),
+      S1("doctor", { script: "scripts/doctor.mjs", args: ["{url}", "--cwd", "{data}"], outputs: ["{pewp}/doctor.json"], evidence: ["{pewp}/doctor.json"] }),
       S1("snapshot", { script: "scripts/ref-sw.mjs", args: ["--out", "{pewp}/sw"], outputs: ["{pewp}/sw/"], evidence: ["{pewp}/sw/*.json"], skipWhen: ["site-none"] }),
       S1("city-centres", { script: "scripts/plan-site.mjs", args: ["{pewp}/cc"], outputs: ["{pewp}/cc/plan/"], evidence: ["{pewp}/cc/plan/sitemap.json"], skipWhen: ["not-local"] }),
       S1("dep", { script: "scripts/plan-site.mjs", args: ["{pewp}"], dependsOn: ["snapshot", "city-centres"], inputs: ["{pewp}/sw/serviceworkers-check.json", "{pewp}/cc/plan/sitemap.json"], outputs: ["{pewp}/plan/sitemap.json"], evidence: ["{pewp}/plan/sitemap.json"],
@@ -352,7 +352,7 @@ async function runScenariosInner(sdir, only, results) {
   }
   if (want("VC")) {
     // VE-3c: one run folder per site, whichever way the audit is started: the skill's own folder, never the shell's working directory
-    const S1 = { id: "seeds", module: "research", what: "seeds", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{skill}"], inputs: [], outputs: ["{pewp}/research/seeds.json"], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: ["{pewp}/research/seeds.json"], kind: "derived", maxAgeDays: null };
+    const S1 = { id: "seeds", module: "research", what: "seeds", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{data}"], inputs: [], outputs: ["{pewp}/research/seeds.json"], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: ["{pewp}/research/seeds.json"], kind: "derived", maxAgeDays: null };
     const mkSkill = () => {
       const W = mkWorld(sdir), skill = path.join(W.root, "skill"), sc = path.join(skill, "scripts");
       fs.mkdirSync(skill, { recursive: true }); fs.cpSync(sdir, sc, { recursive: true });
@@ -400,12 +400,12 @@ async function runScenariosInner(sdir, only, results) {
     // audit-live: the steps are the manifest's (a small fixture manifest here: the real pipeline.json is proven by test-pipeline.mjs)
     const S1 = (id, over) => ({ id, module: "x", what: id, script: null, args: [], inputs: [], outputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: [], kind: "derived", maxAgeDays: null, ...over });
     const fixSteps = (extra = []) => [
-      S1("doctor", { module: "setup", script: "scripts/doctor.mjs", args: ["{url}", "--cwd", "{skill}", "--json"], outputs: ["{pewp}/doctor.json"], evidence: ["{pewp}/doctor.json"] }),
-      S1("snapshot", { module: "technical", script: "scripts/live-target.mjs", args: ["{url}", "--cwd", "{skill}"], dependsOn: ["doctor"], outputs: ["{runDir}/snapshots/"], evidence: ["{runDir}/snapshots/*/_site.json"], hits: "client", pace: "1 request per 4 s", needsBrowser: "headless", timeoutMinutes: 150 }),
+      S1("doctor", { module: "setup", script: "scripts/doctor.mjs", args: ["{url}", "--cwd", "{data}", "--json"], outputs: ["{pewp}/doctor.json"], evidence: ["{pewp}/doctor.json"] }),
+      S1("snapshot", { module: "technical", script: "scripts/live-target.mjs", args: ["{url}", "--cwd", "{data}"], dependsOn: ["doctor"], outputs: ["{runDir}/snapshots/"], evidence: ["{runDir}/snapshots/*/_site.json"], hits: "client", pace: "1 request per 4 s", needsBrowser: "headless", timeoutMinutes: 150 }),
       S1("checker", { module: "technical", dependsOn: ["snapshot"], inputs: ["{runDir}/snapshots/*/_site.json"], outputs: ["{work}/checker/.checks/causes.json"], evidence: ["{work}/checker/.checks/causes.json"], needsAi: true, brief: "Run ONE coordinator agent (coordinator.md) on {work}/checker." }),
       S1("authority", { module: "authority", script: "scripts/authority.mjs", args: ["{pewp}/authority.json", "--target", "{host}"], dependsOn: ["doctor"], outputs: ["{pewp}/authority.json"], evidence: ["{pewp}/authority.json"], heavy: true, hits: "third-party:commoncrawl" }),
-      S1("authority-classify", { module: "authority", script: "scripts/authority-classify.mjs", args: ["{url}", "--cwd", "{skill}"], dependsOn: ["authority"], outputs: ["{pewp}/authority/authority-classify.json"], evidence: ["{pewp}/authority/authority-classify.json"] }),
-      S1("report-live", { module: "report", script: "scripts/report-live.mjs", args: ["{url}", "--cwd", "{skill}"], dependsOn: ["snapshot", "checker"], inputs: ["{runDir}/snapshots/*/_site.json", "{work}/checker/.checks/causes.json"], outputs: ["{pewp}/report.md", "{pewp}/report.json"], evidence: ["{pewp}/report.json"] }),
+      S1("authority-classify", { module: "authority", script: "scripts/authority-classify.mjs", args: ["{url}", "--cwd", "{data}"], dependsOn: ["authority"], outputs: ["{pewp}/authority/authority-classify.json"], evidence: ["{pewp}/authority/authority-classify.json"] }),
+      S1("report-live", { module: "report", script: "scripts/report-live.mjs", args: ["{url}", "--cwd", "{data}"], dependsOn: ["snapshot", "checker"], inputs: ["{runDir}/snapshots/*/_site.json", "{work}/checker/.checks/causes.json"], outputs: ["{pewp}/report.md", "{pewp}/report.json"], evidence: ["{pewp}/report.json"] }),
       S1("approve-business", { module: "setup", dependsOn: ["doctor"], needsPerson: true, outputs: ["{pewp}/approved/business.json"], evidence: ["{pewp}/approved/business.json"], brief: "Show the owner business.json as pickable options." }),
       S1("capture-x", { module: "visibility", dependsOn: ["doctor"], needsBrowser: "owner", hits: "third-party:google.com", pace: "one page at least 45 s apart", outputs: ["{pewp}/captures/x/"], evidence: ["{pewp}/captures/x/*.json"], brief: "Capture x in the owner's browser." }),
       ...extra];
@@ -479,7 +479,7 @@ async function runScenariosInner(sdir, only, results) {
     W3.uncontrol("authority-classify.mjs.partial"); W3.control("doctor.mjs.exit", "2"); W3.clear(); r = W3.start("audit-live", [URL1], [...P3, "--stage", "doctor"]);
     check("A: exit 2 is a usage error: FAILED saying the manifest's args do not fit the script", r.code === 1 && /FAILED stage=doctor: usage error \(exit 2\)/.test(r.out), `${r.code} ${r.out.slice(-300)}`);
     // A8b: a partial step whose manifest says partialSettles settles for its dependents; without the key it holds them; the step stays partial
-    const AV = S1("authority-vet", { module: "authority", script: "scripts/authority-vet.mjs", args: ["{url}", "--cwd", "{skill}"], dependsOn: ["authority-classify"], outputs: ["{pewp}/authority/authority-vet.json"], evidence: ["{pewp}/authority/authority-vet.json"] });
+    const AV = S1("authority-vet", { module: "authority", script: "scripts/authority-vet.mjs", args: ["{url}", "--cwd", "{data}"], dependsOn: ["authority-classify"], outputs: ["{pewp}/authority/authority-vet.json"], evidence: ["{pewp}/authority/authority-vet.json"] });
     const psRun = (withKey) => { const Wp = mkWorld(sdir), PLp = mkFix(Wp, [AV], (m) => { if (withKey) m.steps.find((x) => x.id === "authority-classify").partialSettles = true; return m; }), Pp = ["--pipeline", PLp, "--go"];
       Wp.start("audit-live", [URL1], [...Pp, "--stage", "doctor"]); Wp.control("authority.mjs.skip"); Wp.start("audit-live", [URL1], [...Pp, "--stage", "authority"]); Wp.control("authority-classify.mjs.partial"); Wp.clear();
       const rp = Wp.start("audit-live", [URL1], Pp); return { rp, called: names(Wp.calls()), st: rj(path.join(Wp.cwd, "site-checks", "fixture.test", ".pewp", "state.json")).stages["authority-classify"] }; };
@@ -528,7 +528,7 @@ async function runScenariosInner(sdir, only, results) {
     r = W8.start("audit-live", [URL1], ["--go", "--pipeline", PL8b]);
     check("A: a manifest with an unknown key is invalid: exit 2, nothing ran", r.code === 2 && /step doctor: unknown key 'surprise'/.test(r.out) && W8.calls().length === 0, `${r.code} ${r.out.slice(-300)}`);
     // A12: intake exits 3 with question lines, a NEEDS-INPUT line and the BLOCKED line last: the owner is asked, it is not just BLOCKED
-    const W9 = mkWorld(sdir); const P9 = ["--pipeline", mkFix(W9, [S1("intake", { module: "setup", script: "scripts/intake.mjs", args: ["{url}", "--cwd", "{skill}"], dependsOn: ["doctor"], outputs: ["{pewp}/business.json"], evidence: ["{pewp}/business.json"] })])];
+    const W9 = mkWorld(sdir); const P9 = ["--pipeline", mkFix(W9, [S1("intake", { module: "setup", script: "scripts/intake.mjs", args: ["{url}", "--cwd", "{data}"], dependsOn: ["doctor"], outputs: ["{pewp}/business.json"], evidence: ["{pewp}/business.json"] })])];
     W9.start("audit-live", [URL1], ["--go", "--stage", "doctor", ...P9]); W9.clear();
     r = W9.start("audit-live", [URL1], ["--go", "--stage", "intake", ...P9]);
     check("A: a step that exits 3 with a NEEDS-INPUT line (intake) asks the owner: the question list as pickable options, exit 3, state needs-input, and it is not reported as BLOCKED", r.code === 3 && /NEEDS-INPUT stage=intake: 1 question\(s\)\. Ask ALL of them/.test(r.out) && /real estate agent \[recommended\]/.test(r.out) && !/BLOCKED stage=intake|intake: BLOCKED/.test(r.out) && rj(path.join(W9.cwd, "site-checks", "fixture.test", ".pewp", "state.json")).start.status === "needs-input", `${r.code} ${r.out.slice(-500)}`);
@@ -539,7 +539,7 @@ async function runScenariosInner(sdir, only, results) {
     check("A: with the answers written intake completes and the step is done", r.code === 0 && fs.existsSync(path.join(W9.cwd, "site-checks", "fixture.test", ".pewp", "business.json")) && /intake: done/.test(r.out), `${r.code} ${r.out.slice(-300)}`);
     // A12b: the run takes the answers file and an extra-seeds file by flag (INTAKE-FLAGS): --answers goes to intake, --seeds-file goes to research-seeds as --file
     const W10 = mkWorld(sdir); const AF = path.join(W10.root, "answers.json"), SF = path.join(W10.root, "extra-seeds.json"); w(AF, "{}"); w(SF, "{}");
-    const P10 = ["--pipeline", mkFix(W10, [S1("intake", { module: "setup", script: "scripts/intake.mjs", args: ["{url}", "--cwd", "{skill}"], dependsOn: ["doctor"], outputs: ["{pewp}/business.json"], evidence: ["{pewp}/business.json"] }), S1("seeds", { module: "keywords", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{skill}"], dependsOn: ["doctor"], outputs: ["{pewp}/research/seeds.json"], evidence: ["{pewp}/research/seeds.json"] })])];
+    const P10 = ["--pipeline", mkFix(W10, [S1("intake", { module: "setup", script: "scripts/intake.mjs", args: ["{url}", "--cwd", "{data}"], dependsOn: ["doctor"], outputs: ["{pewp}/business.json"], evidence: ["{pewp}/business.json"] }), S1("seeds", { module: "keywords", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{data}"], dependsOn: ["doctor"], outputs: ["{pewp}/research/seeds.json"], evidence: ["{pewp}/research/seeds.json"] })])];
     W10.start("audit-live", [URL1], ["--go", "--stage", "doctor", ...P10]); W10.clear();
     r = W10.start("audit-live", [URL1], ["--go", "--stage", "intake", "--answers", AF, ...P10]);
     const ci = W10.calls().find((c) => c.script === "intake.mjs");
@@ -916,7 +916,7 @@ const MUTANTS = [
   { name: "audit-live: a step runs before the steps it depends on are settled", file: "start.mjs", from: "const unmet = forced ? [] : s.dependsOn.filter((d) => !settles(d));", to: "const unmet = [];", sc: "A", expect: [/^A: --go runs doctor, the snapshot and authority/] },
   { name: "audit-live: external steps run without the owner's plan ack", file: "start.mjs", from: "if (!planAckOf() && s.external) {", to: "if (false) {", sc: "A", expect: [/^A: without the owner's plan ack/] },
   { name: "audit-live: --no-authority does not skip the authority module", file: "start.mjs", from: "skipIf: () => (m.module === \"authority\" && flag(\"--no-authority\") ? \"--no-authority\" : planRow", to: "skipIf: () => (planRow", sc: "A", expect: [/^A: --no-authority skips/] },
-  { name: "audit-live: the script gets the skill folder as --cwd instead of this run's", file: "start.mjs", from: "(raw[i - 1] === \"--cwd\" && m.args[i] === \"{skill}\" ? cwd : a)", to: "a", crashOk: /^TypeError: Cannot read properties of undefined \(reading 'args'\)/, sc: "A", expect: [/^A: the snapshot gets its manifest args, --cwd of this run/] },
+  { name: "audit-live: the script gets the skill folder as --cwd instead of this run's", file: "start.mjs", from: "skill, data: cwd, runDir", to: "skill, data: skill, runDir", crashOk: /^TypeError: Cannot read properties of undefined \(reading 'args'\)/, sc: "A", expect: [/^A: the snapshot gets its manifest args, --cwd of this run/] },
   { name: "audit-live: an invalid manifest still runs", file: "start.mjs", from: "if (problems.length) die(`${rel(PIPELINE_FILE)} is not valid; nothing ran:", to: "if (false) die(`${rel(PIPELINE_FILE)} is not valid; nothing ran:", sc: "A", expect: [/^A: a manifest whose script does not exist is invalid/, /^A: a manifest with an unknown key is invalid/] },
   { name: "audit-live: a PARTIAL: last line is not honoured", file: "lib-pipeline.mjs", from: "if (code === 0 && /^PARTIAL:/.test(ll)) return", to: "if (false) return", sc: "A", expect: [/^A: a step that exits 0 with a PARTIAL: last line is PARTIAL/] },
   { name: "audit-live: a SKIPPED step's reason is not recorded", file: "start.mjs", from: "markDone(s, {}, { skipped: String(v.message).slice(0, 300) });", to: "markDone(s);", sc: "A", expect: [/^A: exit 4 with 'SKIPPED/] },
