@@ -131,6 +131,34 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const x = site(M(S('a'))), r = await run(x), lf = String((r.json && r.json.data && r.json.data.logFile) || '');
       check('A12b2d: a seo run with a test skillDir and no workspace writes under that skillDir and nothing under the worktree skill', r.exit === 0 && norm(lf).startsWith(norm(x.skill) + '/') && existsSync(join(x.skill, 'site-checks', HOST, '.pewp', 'seo-run.json')) && scList() === scBefore, `exit ${r.exit} log ${lf} before [${scBefore}] after [${scList()}]`);
     }
+    // GRID-HOME: the CLI runner builds a step's command from the REAL pipeline.json with {data} = the client's run home; the real script, run with that command, must read and write that home and never the engine folder
+    {
+      const { makeVars, substitute } = await lib('seo-manifest.mjs'), { dataOf } = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'seo.mjs')).href);
+      const SK = join(REPO_ROOT, ...SKILL), manifest = JSON.parse(readFileSync(join(SK, 'pipeline.json'), 'utf8')), GK = 'profile:acme';
+      const gridStep = id => {
+        const ws = join(root, 'grid-' + id), engine = join(ws, 'engine'), home = join(ws, 'clients', 'c1', 'site-checks', 'acme'), pewp = join(home, '.pewp');
+        mkdirSync(engine, { recursive: true }); mkdirSync(pewp, { recursive: true });
+        const env = { ...process.env, PEWP_WORKSPACE_DIR: ws, PEWP_ENGINE_DIR: engine }, st = manifest.steps.find(s => s.id === id);
+        const data = dataOf(GK, env, engine), args = st ? substitute(st.args, makeVars({ url: GK, client: 'c1', skillDir: SK, data })) : [];
+        const run = () => { const r = spawnSync(process.execPath, [join(SK, st.script), ...args], { env, encoding: 'utf8', timeout: 60000 }); return { out: String(r.stdout || '') + String(r.stderr || ''), exit: r.status, args }; };
+        return { ws, engine, home, pewp, run, data };
+      };
+      const put2 = (file, o) => { mkdirSync(join(file, '..'), { recursive: true }); writeFileSync(file, JSON.stringify(o)); };
+      const noEngineSc = g => !existsSync(join(g.engine, 'site-checks'));
+      let g = gridStep('local-grid-import');
+      put2(join(g.pewp, 'business.json'), { kind: 'plumber', name: 'Acme Plumbing', domain: 'acme.example', market: { country: 'US', language: 'en' }, locations: [{ name: 'Austin, TX' }] });
+      put2(join(g.pewp, 'captures', 'local', 'grid', 'c1.json'), { query: 'plumber austin', point: { lat: 30.27, lng: -97.74 }, results: [] });
+      let r = g.run();
+      check('GRID-HOME G1: local-grid-import, built the CLI way from the real manifest, finds the grid capture in the client home (no "no grid captures" line)', !/no grid captures/.test(r.out) && noEngineSc(g), JSON.stringify(r.args) + ' ' + r.out.slice(0, 300));
+      g = gridStep('ai-prompt');
+      put2(join(g.pewp, 'business.json'), { kind: 'plumber', name: 'Acme Plumbing', domain: 'acme.example', market: { country: 'US', language: 'en' }, locations: [{ name: 'Austin, TX' }], services: ['drain cleaning'] });
+      r = g.run();
+      check('GRID-HOME G2: ai-prompt, built the CLI way, writes research/ai-oneshot-prompt.json in the client home and creates no site-checks folder under the engine', existsSync(join(g.pewp, 'research', 'ai-oneshot-prompt.json')) && noEngineSc(g), JSON.stringify(r.args) + ' ' + r.out.slice(0, 300));
+      g = gridStep('index-import');
+      put2(join(g.pewp, 'captures', 'index', 'google.json'), { engine: 'google', query: 'site:acme.example', capturedAt: new Date().toISOString(), browser: "owner's Edge", resultCountText: 'About 12 results', resultCount: 12, listedUrls: ['https://acme.example/'] });
+      r = g.run();
+      check('GRID-HOME G5: index-import, built the CLI way, writes research/index.json in the client home from captures/index/google.json', existsSync(join(g.pewp, 'research', 'index.json')) && noEngineSc(g), JSON.stringify(r.args) + ' ' + r.out.slice(0, 300));
+    }
     // ================================================================ the validator (the skill's engine: seo-manifest.mjs only re-exports it)
     const vopts = { skillDir: join(FIX, 'skill'), repoRoot: REPO_ROOT };
     const vsentences = (m, o = vopts) => { try { return validateManifest(m, o).problems.map(describe); } catch (e) { return [`threw: ${e.message}`]; } };   // a throw is a red check, not a crash

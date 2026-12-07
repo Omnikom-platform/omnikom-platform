@@ -73,7 +73,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}",
+    "{data}",
     "--json"
    ],
    "inputs": [],
@@ -140,7 +140,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [],
    "outputs": [
@@ -175,7 +175,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}",
+    "{data}",
     "--strategy",
     "mobile,desktop",
     "--runs",
@@ -218,7 +218,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [],
    "outputs": [
@@ -255,7 +255,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{runDir}/snapshots/*/_site.json"
@@ -291,7 +291,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [],
    "outputs": [
@@ -324,7 +324,7 @@
     "{key}",
     "business",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/business.json"
@@ -348,7 +348,7 @@
    ],
    "kind": "stable",
    "maxAgeDays": null,
-   "brief": "The head's stamp is written by rule (the owner's ruling of 2026-11-21, scripts/sign-off-rule.json): every owner-only field that has a value and was not answered by the owner is stamped delegated, then approve.mjs signs. A person is asked only for an owner-only field with no value (the step prints one NEEDS-INPUT line naming each): ask the owner as pickable options, write the answer as {\"value\":..., \"answeredBy\":\"owner\"} in intake-answers.json and run intake again. A field the owner answered himself is never touched. His own signature stays possible: `node scripts/approve.mjs {key} business --by \"<owner>\" --cwd {skill}`."
+   "brief": "The head's stamp is written by rule (the owner's ruling of 2026-11-21, scripts/sign-off-rule.json): every owner-only field that has a value and was not answered by the owner is stamped delegated, then approve.mjs signs. A person is asked only for an owner-only field with no value (the step prints one NEEDS-INPUT line naming each): ask the owner as pickable options, write the answer as {\"value\":..., \"answeredBy\":\"owner\"} in intake-answers.json and run intake again. A field the owner answered himself is never touched. His own signature stays possible: `node scripts/approve.mjs {key} business --by \"<owner>\" --cwd {data}`."
   },
   {
    "id": "city-centres",
@@ -362,7 +362,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/approved/business.json"
@@ -396,7 +396,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/approved/business.json"
@@ -468,7 +468,7 @@
     "{key}",
     "seeds",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/research/seeds.json"
@@ -493,7 +493,7 @@
    ],
    "kind": "stable",
    "maxAgeDays": null,
-   "brief": "The head's stamp is written by rule (the owner's ruling of 2026-11-21, scripts/sign-off-rule.json): approve.mjs checks the seeds and signs. A person is asked only when approve.mjs refuses them (the step prints one NEEDS-INPUT line with its reason): fix research/seeds.json (run research-seeds.mjs again) and run this step again. His own signature stays possible: `node scripts/approve.mjs {key} seeds --by \"<owner>\" --cwd {skill}`."
+   "brief": "The head's stamp is written by rule (the owner's ruling of 2026-11-21, scripts/sign-off-rule.json): approve.mjs checks the seeds and signs. A person is asked only when approve.mjs refuses them (the step prints one NEEDS-INPUT line with its reason): fix research/seeds.json (run research-seeds.mjs again) and run this step again. His own signature stays possible: `node scripts/approve.mjs {key} seeds --by \"<owner>\" --cwd {data}`."
   },
   {
    "id": "demand-bing",
@@ -506,7 +506,7 @@
     "--seeds-file",
     "{pewp}/approved/seeds.json",
     "--cwd",
-    "{skill}",
+    "{data}",
     "--site-stats"
    ],
    "inputs": [
@@ -546,7 +546,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [],
    "outputs": [
@@ -578,7 +578,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}",
+    "{data}",
     "--dry"
    ],
    "inputs": [
@@ -616,7 +616,7 @@
     "{key}",
     "research-cost",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/research/research-cost.json"
@@ -640,7 +640,7 @@
    ],
    "kind": "stable",
    "maxAgeDays": null,
-   "brief": "The head's stamp is written by rule (the owner's ruling of 2026-11-21, scripts/sign-off-rule.json): a plan of 150 requests or fewer is signed through approve.mjs research-cost. Above 150 the step prints one NEEDS-INPUT line with the total, the ceiling and the owner's own command and signs nothing: the owner signs it himself (`node scripts/approve.mjs {key} research-cost --by \"<owner>\" --cwd {skill}`), then run this step again."
+   "brief": "The head's stamp is written by rule (the owner's ruling of 2026-11-21, scripts/sign-off-rule.json): a plan of 150 requests or fewer is signed through approve.mjs research-cost. Above 150 the step prints one NEEDS-INPUT line with the total, the ceiling and the owner's own command and signs nothing: the owner signs it himself (`node scripts/approve.mjs {key} research-cost --by \"<owner>\" --cwd {data}`), then run this step again."
   },
   {
    "id": "capture-collect",
@@ -931,7 +931,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/captures/index/"
@@ -965,7 +965,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/captures/autocomplete/"
@@ -999,7 +999,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/research/seeds.json",
@@ -1037,7 +1037,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/captures/trends/"
@@ -1072,7 +1072,7 @@
     "build",
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/approved/seeds.json",
@@ -1110,7 +1110,7 @@
     "--by",
     "the audit run: both texts are built by program from the signed seeds and the two fixed prompt files",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/research/ai-oneshot-prompt.json"
@@ -1147,7 +1147,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/captures/ai-oneshot/prompt-lock.json"
@@ -1182,7 +1182,7 @@
     "count",
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/captures/ai-oneshot/"
@@ -1217,7 +1217,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/captures/ai/"
@@ -1251,7 +1251,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/approved/seeds.json",
@@ -1341,7 +1341,7 @@
     "--spacing-km",
     "3",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/approved/business.json",
@@ -1499,7 +1499,7 @@
     "--max",
     "12",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/research/serp.json"
@@ -1571,7 +1571,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/research/competitors-candidates.json"
@@ -1606,7 +1606,7 @@
     "{key}",
     "competitors",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/research/competitors-proposed.json"
@@ -1631,7 +1631,7 @@
    ],
    "kind": "stable",
    "maxAgeDays": null,
-   "brief": "The head's stamp is written by rule (the owner's ruling of 2026-11-21, scripts/sign-off-rule.json): approve.mjs checks {pewp}/research/competitors-proposed.json and signs. The step rivals-check writes that file from the Claude rivals list, each rival with its state; by hand, `node scripts/competitors-discover.mjs {key} --cwd {skill}` writes it with {pewp}/research/competitors-proposed.md from what the discovery agents found (stages/overhaul.md step 4); the step is BLOCKED until it is there. A person is asked only when approve.mjs refuses the list (the step prints one NEEDS-INPUT line with its reason): show the owner the list approve.mjs prints (each rival with its state; {pewp}/research/competitors-proposed.md when the hand route wrote it), local ones first, as pickable options, fix the rows and run this step again. His own signature stays possible: `node scripts/approve.mjs {key} competitors --by \"<owner>\" --cwd {skill}`."
+   "brief": "The head's stamp is written by rule (the owner's ruling of 2026-11-21, scripts/sign-off-rule.json): approve.mjs checks {pewp}/research/competitors-proposed.json and signs. The step rivals-check writes that file from the Claude rivals list, each rival with its state; by hand, `node scripts/competitors-discover.mjs {key} --cwd {data}` writes it with {pewp}/research/competitors-proposed.md from what the discovery agents found (stages/overhaul.md step 4); the step is BLOCKED until it is there. A person is asked only when approve.mjs refuses the list (the step prints one NEEDS-INPUT line with its reason): show the owner the list approve.mjs prints (each rival with its state; {pewp}/research/competitors-proposed.md when the hand route wrote it), local ones first, as pickable options, fix the rows and run this step again. His own signature stays possible: `node scripts/approve.mjs {key} competitors --by \"<owner>\" --cwd {data}`."
   },
   {
    "id": "authority",
@@ -1727,7 +1727,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}",
+    "{data}",
     "--gap-ms",
     "4000"
    ],
@@ -1767,7 +1767,7 @@
     "--gap-ms",
     "4000",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/authority/opportunities.json"
@@ -1805,7 +1805,7 @@
     "import",
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/captures/local/grid/"
@@ -1921,7 +1921,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/business.json",
@@ -1959,7 +1959,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/captures/reputation/"
@@ -1993,7 +1993,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/captures/social/"
@@ -2027,7 +2027,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/captures/ads/"
@@ -2063,7 +2063,7 @@
     "--queries-file",
     "{pewp}/approved/seeds.json",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/approved/seeds.json"
@@ -2099,7 +2099,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/stations/sheet.json"
@@ -2132,7 +2132,7 @@
    "args": [
     "{key}",
     "--cwd",
-    "{skill}"
+    "{data}"
    ],
    "inputs": [
     "{pewp}/profile.json"
@@ -2175,7 +2175,7 @@
     "--authority",
     "{pewp}/authority.json",
     "--cwd",
-    "{skill}",
+    "{data}",
     "--checks",
     "{work}/checker/.checks"
    ],
