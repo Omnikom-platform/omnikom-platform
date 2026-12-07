@@ -16,8 +16,8 @@ export const isActive = (s: RunState | null | undefined): boolean => s != null &
 /** The document kinds the run writes that this screen names (AUDIT's JOB-7DOCS and APPROVAL-DOCS): ONE place, so a changed string is one line. 'evidence' stays an ordinary document. */
 export const DOC_KINDS = { pdf: 'client-copy-pdf', plan: 'page-plan', approvalPrefix: 'approval-' } as const;
 /** the pipeline step that waits for each approval (take.mjs APPROVAL_STEP) -> the approval kind, and the file each signs (take.mjs APPROVAL_FILE) */
-export const APPROVAL_STEP: Record<string, string> = { 'approve-business': 'business', 'approve-seeds': 'seeds', 'approve-competitors': 'competitors', 'approve-cost': 'research-cost', 'approve-targets': 'targets' };
-export const APPROVAL_FILE: Record<string, string> = { business: 'business.json', seeds: 'research/seeds.json', competitors: 'research/competitors-proposed.json', 'research-cost': 'research/research-cost.json', targets: 'targets.json' };
+export const APPROVAL_STEP: Record<string, string> = { 'approve-business': 'business', 'approve-seeds': 'seeds', 'approve-competitors': 'competitors', 'approve-cost': 'research-cost', 'approve-targets': 'targets', 'approve-plan': 'plan' };
+export const APPROVAL_FILE: Record<string, string> = { business: 'business.json', seeds: 'research/seeds.json', competitors: 'research/competitors-proposed.json', 'research-cost': 'research/research-cost.json', targets: 'targets.json', plan: 'plan/sitemap.json' };
 
 export const WORDS = {
   approve: t('DP-1.7-14', 'Approve'),
@@ -54,7 +54,7 @@ const LABEL: Record<string, string> = {
   'approve-competitors': t('DP-1.7-16', 'Competitors approval'), 'approve-cost': t('DP-1.7-16', 'Research cost approval'), 'approve-targets': t('DP-1.7-16', 'Targets approval'),
   'audit-pdf': t('DP-1.7-17', 'Audit PDF'), 'client-copy-pdf': t('DP-1.7-17', 'Audit PDF'),
   'approval-business': t('DP-1.7-17', 'Business file'), 'approval-seeds': t('DP-1.7-17', 'Seeds file'),
-  'approval-competitors': t('DP-1.7-17', 'Competitors file'), 'approval-research-cost': t('DP-1.7-17', 'Research cost file'), 'approval-targets': t('DP-1.7-17', 'Targets file'),
+  'approval-competitors': t('DP-1.7-17', 'Competitors file'), 'approval-research-cost': t('DP-1.7-17', 'Research cost file'), 'approval-targets': t('DP-1.7-17', 'Targets file'), 'approval-plan': t('DP-1.7-18', 'Page plan file'),
   findings: t('DP-1.7-17', 'Findings'), evidence: t('DP-1.7-17', 'Evidence'),
 };
 export const stepLabel = (id: string): string => LABEL[id] ?? (id.replace(/[-_]+/g, ' ').trim().replace(/^./, c => c.toUpperCase()) || id);
