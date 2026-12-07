@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1360,
+    "sources": 1362,
     "unowned": 0
   },
   "files": [
@@ -193,6 +193,8 @@
     {"path":"apps/dashboard/tests/support/own-lead.ts","owner":"platform-build","exports":["OwnLead","makeOwnLead","removeOwnLeads"],"tests":[],"feature":""},
     {"path":"apps/dashboard/tests/support/reset-staging-drafts.mjs","owner":"platform-build","exports":["WORKSPACE_A","plan","removeRows","stagingOnly"],"tests":[],"feature":""},
     {"path":"apps/dashboard/tests/support/staging.ts","owner":"platform-build","exports":["BASE_URL","PEOPLE","Person","RUN","TEST_MARK","WS","callAs","leadLabel","mintTokenHash","need","personAccessToken","serviceDelete","serviceGet","serviceRepeat","supabaseHost","supabaseUrl"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/tests/unit-mutants.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/tests/unit-mutants.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/vite.config.ts","owner":"platform-build","exports":["default"],"tests":["apps/dashboard/scripts/industry-slugs.test.mjs","apps/dashboard/src/pages/staff/run-fixture-absent.test.ts","apps/dashboard/tests/preview-port.mutants.mjs","apps/dashboard/tests/preview-port.test.mjs"],"feature":""},
     {"path":"clients/check.mjs","owner":"clients","exports":[],"tests":["clients/test/run.mjs","supabase/auth-emails/sender.test.mjs","supabase/ops/test/bring-up.test.mjs","tools/departments/test/mutate.mjs","tools/departments/test/run.mjs","tools/test/test-alert-sender.mjs"],"feature":""},
     {"path":"clients/test/run.mjs","owner":"clients","exports":[],"tests":[],"feature":""},
