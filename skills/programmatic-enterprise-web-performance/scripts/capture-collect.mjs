@@ -74,13 +74,24 @@ const entry = path.join(HOME, 'src', mapsOnly ? 'collect-maps.mjs' : dirOnly ? '
 if (!fs.existsSync(entry)) process.exit(blockedLine('collector entry not found: ' + entry, 'set OMNIFRAME_COLLECTOR_HOME to a collector folder, or restore skills/programmatic-enterprise-web-performance/collector/src'));
 if (!dirOnly && !fs.existsSync(path.join(HOME, 'node_modules', 'patchright'))) process.exit(blockedLine('collector dependencies not installed at ' + HOME + ' (no node_modules/patchright)', 'npm ci in that folder (it installs what package-lock.json pins) through the heavy lock'));
 
+// the full run asks the index half too: off (or not applicable) hands the collector a skip, so no index lane starts; ON over a missing fact runs it and ends BLOCKED
+let skipLane = null;
+if (!mapsOnly && !dirOnly) {
+  let hi;
+  try { hi = halvesOf(path.resolve(pewp), ['index']); } catch (e) { console.error(e.message); process.exit(2); }
+  recordHalves(path.resolve(pewp), hi);
+  if (hi.halves.index.line) console.log('NOTE index: ' + hi.halves.index.line);
+  if (hi.halves.index.blocked) halfBlocked = hi.halves.index.blocked;
+  else if (!hi.halves.index.on) skipLane = 'index';
+}
+
 let childArgs;
 if (dirOnly) {
   childArgs = directoryArgs(entry, biz);
 } else {
   childArgs = mapsOnly ? [entry, path.resolve(pewp), a[2] || '200', a[3] || ALL_EXITS] : [entry, path.resolve(pewp), tiers, seedLimit, mapsMax, exits];
 }
-const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs });
+const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs, env: skipLane ? { ...process.env, OMNIFRAME_COLLECT_SKIP: skipLane } : process.env });
 if (halfBlocked && r.status === 0) { console.log('BLOCKED: ' + halfBlocked + ' | unblocks: the manager gives that fact'); process.exit(3); }
 process.exit(typeof r.status === 'number' ? r.status : 1);
 
