@@ -59,6 +59,9 @@ if (args.includes("--mutants")) {
     { id: "full-yml-shard-duplicated",file: "full.yml",full: true,from: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n",to: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n          - id: search-skill-mutants-3b\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n",red: "case 7:" },
     { id: "ruleset-gets-search-tests-name",file: "master-ruleset.json",rs: true,from: "          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",to: "          { \"context\": \"search skill (tests)\", \"integration_id\": 15368 },\n          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",red: "case 11:" },
     { id: "ruleset-gets-a-shard-name",file: "master-ruleset.json",rs: true,from: "          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",to: "          { \"context\": \"search skill mutants, shard 1 of 3\", \"integration_id\": 15368 },\n          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",red: "case 11:" },
+    { id: "full-yml-key-on-mutants-step",file: "full.yml",full: true,from: "      - name: The entry's commands (unchanged from the old ci.yml job)\n        run: ${{ matrix.command }}\n\n  alert:",to: "      - name: The entry's commands (unchanged from the old ci.yml job)\n        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: ${{ matrix.command }}\n\n  alert:",red: "case 13:" },
+    { id: "full-yml-key-step-runs-every-entry",file: "full.yml",full: true,from: "        if: matrix.id == 'search_skill'\n",to: "",red: "case 13:" },
+    { id: "full-yml-generic-step-lost-its-if",file: "full.yml",full: true,from: "        if: matrix.id != 'search_skill'\n",to: "",red: "case 13:" },
     { id: "duplicate-file-accepted", file: "ci-tests.mjs", from: 'if (seen.has(e.file)) stop(`STOP: ${e.file} is listed twice`);', to: "", red: "case 5:" },
     { id: "mutants-file-check-off", file: "test-ci-tests.mjs", from: "if (!runs) out" + ".push(mf);", to: "if (false) out" + ".push(mf);", red: "case 12:" },
     { id: "empty-list-counted-green", file: "ci-tests.mjs", from: "if (!Array.isArray(list) || list.length === 0) stop(\"STOP: the list is not a non-empty array\");", to: "", red: "case 5:" },
@@ -445,6 +448,32 @@ const mutantsMisses = (d) => {
   if (mutantsMisses(c).join() !== "mutants-zz.mjs") bad.push("a stub chain whose part entry has empty mutants is not reported");
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 12: every mutants-<x>.mjs file is run by a ci-tests.json entry test-<x>.mjs with a non-empty mutants list whose source names it", ok, detail); }
+
+// case 13 (2026-12-07, a merge must not widen where a secret is visible): CLIENT_NAMES_GUARD_KEY (the key test-client-names.mjs needs) is read in full.yml on exactly one
+// step: the step of the checks job whose `if:` is matrix.id == 'search_skill' and that runs only ${{ matrix.command }}, the command of the plain tests entry
+// (CI_CMD, no mutants). The generic step of the checks job (if: matrix.id != 'search_skill') and every step of the mutants job carry no env.
+{ const [ok, detail] = T(() => {
+  const KEY = "CLIENT_NAMES_GUARD_KEY", bad = [];
+  const text = fs.readFileSync(fullYml, "utf8");
+  const hits = text.split(/\r?\n/).filter((l) => l.includes(KEY)).length;
+  const jobTexts = text.split(/\r?\n(?=  [A-Za-z0-9_-]+:[ \t]*(?:\r?\n|$))/).filter((t) => /^  [A-Za-z0-9_-]+:\s*\n/.test(t));
+  const steps = [];
+  for (const jt of jobTexts) for (const st of jt.split(/\r?\n(?=      - )/).slice(1)) steps.push({ job: jt.split("\n")[0].trim(), text: st, name: ((/^ {6}- name:\s*(.*)$/m.exec(st)) || [])[1] || "" });
+  const holders = steps.filter((s) => s.text.includes(KEY));
+  if (hits !== holders.length) bad.push(KEY + " is on " + hits + " lines of full.yml but only " + holders.length + " of them sit inside a step (a job or workflow env widens it)");
+  if (holders.length !== 1) bad.push(KEY + " is on " + holders.length + " steps (" + holders.map((s) => s.job + " / " + s.name).join("; ") + "), one step needed");
+  else {
+    const h = holders[0];
+    if (h.job !== "checks:") bad.push(KEY + " is on a step of job " + h.job + " (the checks job only)");
+    if (!/^ {8}if:\s*matrix\.id == 'search_skill'\s*$/m.test(h.text)) bad.push("the step with " + KEY + " has not the line \"if: matrix.id == 'search_skill'\" (it would run every entry)");
+    if (!/^ {8}run:\s*\$\{\{ matrix\.command \}\}\s*$/m.test(h.text)) bad.push("the step with " + KEY + " does not run only matrix.command");
+  }
+  const tests = parseEntries(fullYml).filter((j) => j.name === TESTS_JOB);
+  if (tests.length === 1 && tests[0].id !== "search_skill") bad.push("the tests entry is called " + tests[0].id + ", the step's if names search_skill");
+  const generic = steps.filter((s) => s.job === "checks:" && /^ {8}if:\s*matrix\.id != 'search_skill'\s*$/m.test(s.text) && /^ {8}run:\s*\$\{\{ matrix\.command \}\}\s*$/m.test(s.text));
+  if (generic.length !== 1) bad.push(generic.length + " steps of the checks job run the other entries (if: matrix.id != 'search_skill'), one needed");
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 13: " + "CLIENT_NAMES_GUARD_KEY" + " sits on one step of full.yml only, the one that runs the search_skill entry alone", ok, detail); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 const passed = results.filter((r) => r.ok).length;

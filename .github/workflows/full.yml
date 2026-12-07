@@ -192,7 +192,11 @@ jobs:
             sudo apt-get install -y postgresql
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
-      - name: The entry's commands (unchanged from the old ci.yml job)
+      - name: The entry's commands (unchanged from the old ci.yml job; every entry but the search skill tests, which holds the key below)
+        if: matrix.id != 'search_skill'
+        run: ${{ matrix.command }}
+      - name: The search skill tests (the one step that holds the client names key; test-client-names.mjs fails without it)
+        if: matrix.id == 'search_skill'
         env:
           CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}
         run: ${{ matrix.command }}
@@ -386,8 +390,6 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: The entry's commands (unchanged from the old ci.yml job)
-        env:
-          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}
         run: ${{ matrix.command }}
 
   alert:
