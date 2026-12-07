@@ -361,7 +361,7 @@ jobs:
         run: node tools/omnikom-cli/test/ci-heavy.mjs --suite
 
   # The CLI mutants, 15 shards in parallel (test/mutate.mjs --shard i/15: the mutant at index x of the list goes to shard (x mod 15) + 1; 6 shards ran 48 to 60+ minutes each,
-  # 2 cancelled at the 60 minute limit in run 46875354569; test/mutant-seconds.tsv prices 15 at about 29 minutes for the slowest). Written out, not a
+  # 2 cancelled at the 60 minute limit in run 46875354569; test/mutant-seconds.tsv prices the split, and test/mutate-run.mjs prints the slowest share and holds it at 35 minutes). Written out, not a
   # matrix: omnikom ci models no strategy, and land (lib/ghrun.mjs) reads each job by its own name, so every shard is a job that must be green.
   # A change that does not reach the CLI makes each shard skip and succeed. test/mutate-run.mjs shardJobsProblems keeps the fifteen copies identical.
   cli-mutants-1:
