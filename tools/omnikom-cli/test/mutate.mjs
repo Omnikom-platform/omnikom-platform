@@ -1295,6 +1295,10 @@ const MUTANTS = [
   ["import prints a ledger cell", "commands/import.mjs", "' sha ' + String(c.row.evidence).split('@')[1].slice(0, 8));", "' sha ' + String(c.row.evidence).split('@')[1].slice(0, 8) + ' ' + (c.row.ask || ''));", 'unit', ['heldImportTests']],
   ["import accepts --as", "commands/import.mjs", "else if (a.startsWith('--')) bad = true;", "else if (a.startsWith('--')) i++;", 'unit', ['heldImportTests']],
   ['the glue holds its own rule', 'tools/part-plan/plan.mjs', 'return plan(positionOf(answers), switches, undefined, parts);', 'const r = plan(positionOf(answers), switches, undefined, parts); for (const p of r.parts) if (p.id === \'listing\') { p.on = false; p.mode = \'OFF\'; p.rule = \'local\'; } return r;', 'unit'],
+  // ---- entities: omnikom entities (free-text industry -> pack -> the entities writer); mutate.mjs --only "[entities]"
+  ['[entities] C1 the verb passes no industry override', 'commands/entities.mjs', 'pickPack(loadRules(), {}, industry)', 'pickPack(loadRules(), {})', 'unit'],
+  ['[entities] C2 a pickPack fallback is not listed open', 'commands/entities.mjs', "if (picked.via === 'fallback') open.push", "if (false) open.push", 'unit'],
+  ['[entities] C3 position.industry beats --industry', 'commands/entities.mjs', 'const industry = fromFlag || fromPosition;', 'const industry = fromPosition || fromFlag;', 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

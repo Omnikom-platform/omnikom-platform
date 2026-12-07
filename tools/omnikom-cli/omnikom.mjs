@@ -39,6 +39,7 @@ import { helperGroup } from './commands/helper.mjs';
 import { tunnelsGroup, tunnelsText } from './commands/tunnels.mjs';
 import { heavyRemote } from './lib/heavy-remote.mjs';
 import { truth, truthText } from './commands/truth.mjs';
+import { entities } from './commands/entities.mjs';
 import { ciWatchGroup, ciWatchText } from './commands/ci-watch.mjs';
 import { probe, probeText } from './commands/probe.mjs';
 import { push, pushText } from './commands/push.mjs';
@@ -46,12 +47,12 @@ import { importGroup, importText } from './commands/import.mjs';
 import { loadRegistry, findRow, runWrapped, helpText } from './lib/wrap.mjs';
 
 // both tables are looked up by a word the user typed, so they inherit nothing: constructor, toString or __proto__ is an unknown command, not a hit
-const COMMANDS = { __proto__: null, status, apply, probe, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, staff: staffGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, push, helper: helperGroup, truth, import: importGroup };
+const COMMANDS = { __proto__: null, status, apply, probe, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, staff: staffGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, push, helper: helperGroup, truth, import: importGroup, entities };
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 // the commands that print text lines by default (with --json: the result object), and the ones that talk to no target
 const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates']);   // these print their script's output
 const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText, probe: probeText, push: pushText, import: importText };
-const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch', 'probe', 'push']);
+const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch', 'probe', 'push', 'entities']);
 export const USAGE = [
   'heavy-remote <words>   (department heads only: runs the machine\'s heavyRemoteScript with the words unchanged and ends with its own exit code; BLOCKED when the machine file has no "heavyRemoteScript")',
   'probe --from SHA --label LABEL [--setup node-only|node-pg] -- node PATH ARGS...   (run one node test on the GitHub ubuntu runner from a throwaway probe/LABEL branch)',
@@ -60,6 +61,7 @@ export const USAGE = [
   'seed test [--alert-to <email>] [--clean] | seed workspace --slug --name --industry --deploy-target --preview-host (--contract <file> | --plan <dir> --entities <file>)',
   'key mint --site <slug> | key list [--site <slug>] | key revoke --id <uuid>',
   'contract validate --file <f> | contract place --file <f> --rows <f>',
+  'entities --plan <dir> --position <file> --workspace <slug> [--industry <x>] [--table <id>]   (the plan\'s entities.json and entities-open.json from its sitemap.json; --industry wins over position.industry and the result names the one used; no target)',
   'lead send --site <slug> [--form contact] [--fixture <f>] [--retry] [--key <uuid>] | lead list|get|update|add|delete --as <person> ...',
   'privacy open --as <person> --workspace <uuid> --kind <access|delete|correct|opt-out> --subject <email or number> [--note <t>] | privacy list --as <person> [--workspace <uuid>] [--state <s>] | privacy move --as <person> --request <uuid> --to <state> [--note <t>]',
   'content save|get|history --as <person> ... | publish --as <person> --site <slug> --rows <ids> | job get|wait|set --job <id>',
@@ -177,7 +179,7 @@ function readStdin() {
 }
 
 // only commands that talk to a target show one in their result
-const ctxUsesTarget = command => !['contract', 'audit', 'gate'].includes(command);
+const ctxUsesTarget = command => !['contract', 'audit', 'gate', 'entities'].includes(command);
 
 const isMain = (() => { try { return process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
