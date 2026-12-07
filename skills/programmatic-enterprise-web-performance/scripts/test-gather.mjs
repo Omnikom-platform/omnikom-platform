@@ -187,6 +187,12 @@ async function scenarios(dir) {
     check("3o: a missing dependency outside the family's closure ends BLOCKED 'run the audit first', nothing is spawned", d3.r.line?.state === "BLOCKED" && d3.r.line?.reason === "run the audit first" && d3.wd.calls().length === 0, JSON.stringify(d3.r));
     const d4 = await dep({}, {});
     check("3p: with every dependency done the step runs (one spawn): the pre-check does not stop a ready step", d4.wd.calls().length === 1 && d4.r.line?.state !== "NEEDS", JSON.stringify([d4.r, d4.wd.calls().length]));
+    // BOARD-HOME seam 2: a run that lives only in the client home (<ws>/clients/<c>/site-checks/<host>/.pewp) is found by the gate
+    const wh2 = world(tmp, "whome"), homePewp = path.join(tmp, "whome", "clients", "fixture-one", "site-checks", "fixture-one.example", ".pewp");
+    fs.mkdirSync(path.dirname(homePewp), { recursive: true }); fs.renameSync(wh2.pewp, homePewp); fs.writeFileSync(wh2.cfg, JSON.stringify({ exit: 0, writes: [], pewp: homePewp, log: wh2.log }));
+    const wsWas = process.env.PEWP_WORKSPACE_DIR; process.env.PEWP_WORKSPACE_DIR = path.join(tmp, "whome"); process.env.FAKE_CFG = wh2.cfg;
+    let rh; try { rh = await gate.runGate({ client: wh2.client, family: "speed", step: "psi", skillDir: wh2.root, clientsDir: wh2.clients, startScript: wh2.fake, portOf: async () => 1 }); } finally { if (wsWas === undefined) delete process.env.PEWP_WORKSPACE_DIR; else process.env.PEWP_WORKSPACE_DIR = wsWas; }
+    check("3p2: a run only in the client home is found (no 'no audited site') and the step spawns once", rh.error !== "no audited site for this client" && rh.code === 0 && wh2.calls().length === 1, JSON.stringify([rh, wh2.calls().length]));
     const d5 = await dep({}, { undone: ["approve-seeds"] }); const nd = gate.readStatus(d5.wd.root, d5.wd.client);
     check("3q: a NEEDS line is one of the log lines and holds only the fixed fields", nd.log.length === 1 && nd.log[0].state === "NEEDS" && Object.keys(nd.log[0]).every((k) => ["family", "step", "exit", "have", "floor", "state", "reason"].includes(k)), JSON.stringify(nd.log));
     const wnone = world(tmp, "wnone"); fs.rmSync(path.join(wnone.pewp, "seo-run.json")); fs.rmSync(path.join(wnone.pewp, "state.json")); process.env.FAKE_CFG = wnone.cfg;
@@ -268,6 +274,7 @@ const MUTANTS = [
   one("a step outside the closure is run", "gather-gate.mjs", "if (!closureOf(pipeline, row.fixedBy).has(step)) return { error:", "if (false) return { error:", /^3b:/, /^3c:/),
   one("the step runs through a shell", "gather-gate.mjs", 'shell: false, stdio: ["ignore", "ignore", "ignore"]', 'shell: true, stdio: ["ignore", "ignore", "ignore"]', /^3e:/, /^4a:/),
   one("the step's output is inherited (reaches the agent)", "gather-gate.mjs", '"ignore", "ignore", "ignore"', '"ignore", "inherit", "inherit"', /^4a:/, /^7a:/),
+  one("the gate reads only the repo site-checks list, not the client home", "gather-gate.mjs", "const hosts = clientHostsOf(skillDir, clientsDir);", "const hosts = fs.existsSync(path.join(skillDir, \"site-checks\", \"fixture-one.example\", \".pewp\")) ? [\"fixture-one.example\"] : [];", /^3p2:/),
   one("the count is not read again after the step", "gather-gate.mjs", "const now = count();", "const now = was;", /^4c:/),
   one("the runner's reason is not read: exit 3 gives the bare text", "gather-gate.mjs", "x = exit3Reason(Date.parse(st?.updatedAt) >= spawnedAt ? st : null, step, pipeline, row);", "x = { state: \"BLOCKED\", reason: \"step blocked (exit 3)\" };", /^5a1:/, /^5a2:/, /^5a3:/, /^5a4:/, /^5a5:/, /^5a6:/, /^5a7:/),
   one("a stale start block is trusted", "gather-gate.mjs", "Date.parse(st?.updatedAt) >= spawnedAt ? st : null", "st", /^5a10:/),
