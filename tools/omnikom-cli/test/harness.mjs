@@ -23,11 +23,9 @@ const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', ti
 export const CLUSTER_MARKER_DIR = join(tmpdir(), 'omnikom-cli-clusters');
 export const CLUSTER_PREFIX = 'omnikom-cli-pg-';
 
-// is the process alive? (EPERM means it exists but is not ours to signal: alive)
-export function pidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
-}
+// pidAlive lives in pid-alive.mjs (no Postgres or env names there, so the lane can read it); re-exported for the importers of this module
+import { pidAlive } from './pid-alive.mjs';
+export { pidAlive };
 
 // a folder this guard may delete: inside the OS temp folder and made by startCluster (a planted marker cannot aim it elsewhere)
 const norm = p => resolve(p).replace(/\\/g, '/').toLowerCase();
