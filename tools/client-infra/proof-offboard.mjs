@@ -20,6 +20,7 @@ import { resolveTarget } from '../omnikom-cli/lib/target.mjs';
 import { parseIdentity } from '../omnikom-cli/lib/identity.mjs';
 import { staffClaims, psqlError } from './staff-claims.mjs';
 import { contentHash } from './offboard.mjs';
+import { pgEnv } from '../omnikom-cli/lib/sql.mjs';
 
 const SLUG = 'test-wo37', SITE = 'test-site-wo37', HOST = 'wo37-test.example.com';
 const ERASE = 'erase-me-wo37@example.com', KEEP = 'keep-me-wo37@example.com', FILE = 'wo37-test.png', ERASE2 = 'erase-two-wo37@example.com';
@@ -32,7 +33,7 @@ const scrub = (s) => [dbUrl, pagesToken, account, secret].reduce((t, x) => t.spl
 const quote = (v) => `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/\r?\n/g, '\\n')}'`;
 const psql = (sql, vars = {}) => {
   const head = Object.entries(vars).map(([k, v]) => `\\set ${k} ${quote(v)}\n`).join('');
-  const r = spawnSync('psql', [dbUrl, '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-f', '-'], { encoding: 'utf8', input: head + sql, timeout: 120000, windowsHide: true });
+  const r = spawnSync('psql', ['-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-f', '-'], { encoding: 'utf8', input: head + sql, timeout: 120000, windowsHide: true, env: { ...process.env, ...pgEnv(dbUrl) } });
   if (r.status !== 0) throw psqlError(r.status, r.stderr, scrub);
   return (r.stdout || '').trim();
 };

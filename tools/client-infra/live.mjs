@@ -4,6 +4,7 @@
 // .../projects/subresources/domains/, https://developers.cloudflare.com/api/resources/dns/subresources/records/ (read 2026-11-10).
 import { spawnSync } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
+import { pgEnv } from '../omnikom-cli/lib/sql.mjs';
 
 const need = (n) => { const v = process.env[n]; if (!v) throw new Error(`set ${n} (read by name, never printed)`); return v; };
 
@@ -43,10 +44,11 @@ export function liveDeps({ log, allowed }) {
 
   // psql reads the SQL from stdin; values travel as psql variables. The key itself is put in the stdin text (\set), never in argv.
   const psql = (sql, vars = {}, stdinVars = {}) => {
-    const args = [dbUrl, '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A'];
-    for (const [k, v] of Object.entries(vars)) args.push('-v', `${k}=${v}`);
-    const head = Object.entries(stdinVars).map(([k, v]) => { if (!/^[0-9a-f]+$/.test(v)) throw new Error('stdin variables are hex only'); return `\\set ${k} '${v}'\n`; }).join('');
-    const r = spawnSync('psql', [...args, '-f', '-'], { encoding: 'utf8', input: head + sql, timeout: 60000, windowsHide: true });
+    const args = ['-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A'];   // no URL and no value in argv: the connection is PG* in the child's environment, each value PSQLVAR_<name> read by \getenv
+    const pv = Object.fromEntries(Object.entries(vars).map(([k, v]) => [`PSQLVAR_${k}`, String(v)]));
+    const getenv = Object.keys(vars).map((k) => `\\getenv ${k} PSQLVAR_${k}\n`).join('');
+    const head = getenv + Object.entries(stdinVars).map(([k, v]) => { if (!/^[0-9a-f]+$/.test(v)) throw new Error('stdin variables are hex only'); return `\\set ${k} '${v}'\n`; }).join('');
+    const r = spawnSync('psql', [...args, '-f', '-'], { encoding: 'utf8', input: head + sql, timeout: 60000, windowsHide: true, env: { ...process.env, ...pgEnv(dbUrl), ...pv } });
     if (r.status !== 0) throw new Error(scrub(`psql exit ${r.status}: ${(r.stderr || r.error?.message || '').split('\n').slice(0, 3).join(' ')}`));
     return (r.stdout || '').trim();
   };
