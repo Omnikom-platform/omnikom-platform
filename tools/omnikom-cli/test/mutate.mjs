@@ -1218,6 +1218,7 @@ const MUTANTS = [
   ["run --modules: an unknown module name is accepted [own-baseline]", "test/run.mjs", "if (!wanted.length || unknown.length) {", "if (!wanted.length) {", 'unit', ['mutateRunTests']],
   ["own pin: the list of CI files is empty [own-baseline]", "test/mutate-run.mjs", "ciPinHits = (root, files = CI_PIN_FILES) =>", "ciPinHits = (root, files = []) =>", 'unit', ['mutateRunTests']],
   ['baseline-only: the exit ignores the child [baseline-only]', 'test/mutate-run.mjs', "const ok = r.status === 0 && !r.killed;", 'const ok = true;', 'unit', ['mutateRunTests']],
+  ["killer map: a row mapped to an unknown module is accepted [killer-map]", "test/mutate-run.mjs", "const unknown = slot.filter(x => !modules.includes(x));", "const unknown = [];", 'unit', ['mutateRunTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
