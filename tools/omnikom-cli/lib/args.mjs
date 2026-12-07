@@ -11,6 +11,7 @@ SWITCHES.add('staged');   // impact, ci: the tree of the index
 SWITCHES.add('at-logon'); // tunnels: also the logon task
 SWITCHES.add('stop-at-conflict');   // train: the first conflict ends the train
 SWITCHES.add('once'); SWITCHES.add('all');   // ci-watch: one poll; every subscriber's line
+SWITCHES.add('write');   // import: send the rows (no --write = a dry run)
 SWITCHES.add('proof'); SWITCHES.add('verify');   // seo ledger, seo proof-gates
 
 // Flags that were renamed: a wrapped tool that is given the old spelling is told the new one (lib/wrap.mjs also refuses a row that declares one).

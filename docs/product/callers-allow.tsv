@@ -8,7 +8,6 @@ crm_secret_drop	-	parked: the CRM webhook secret belongs to the automatic CRM pu
 crm_secret_put	-	parked: the CRM webhook secret belongs to the automatic CRM push, which the owner ruled out (1-product.md, 5-crm.md)
 crm_target	-	parked: the CRM webhook target belongs to the automatic CRM push, which the owner ruled out (1-product.md, 5-crm.md)
 crm_tested	-	parked: the CRM webhook test outcome belongs to the automatic CRM push, which the owner ruled out (1-product.md, 5-crm.md)
-import_entry	-	parked: the held-import screen that calls it is a later slice (HELD-IMPORT)
 job_site	-	unplanned: the site and deploy target of a job made for job-callback, which does not call it
 lead_event	-	parked: the migration says push-lead and capture-lead write it; push-lead is not built and the CRM push is ruled out (1-product.md)
 lead_sms_stop	C11	the SMS STOP intake is the missing half of C11

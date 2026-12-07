@@ -140,7 +140,7 @@ export async function heldImportTests({ check, lib, CLI_ROOT, REPO_ROOT }) {
   await run(11, 'an imported row names the import as its maker', async () => {
     const f = fake(); await main([FIX, '--workspace', WS, '--write'], {}, f);
     if (!(f.sent.length === 9 && f.sent.every(s => s.args.key === 'TEST-HOME' && s.args.workspace === WS))) return 'expected 9 sends with key and workspace, got ' + f.sent.length + ' calls';
-    const txt = JSON.stringify(f.sent);
+    const txt = JSON.stringify(f.sent.map(s => { const { evidence, ...rest } = s.args.row; return rest; }));
     if (/by_staff|staff|@|email/i.test(txt)) return 'staff id or email in a call';
     const l = lines(), g = fake(); const m = await main([FIX, '--workspace', WS, '--write', '--as', 'someone'], {}, g, l);
     return m.code === 2 && g.sent.length === 0 && /usage/i.test(l.all().join('\n')) ? true : '--as: exit ' + m.code + ' sent ' + g.sent.length;

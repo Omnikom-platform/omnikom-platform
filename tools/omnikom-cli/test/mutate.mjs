@@ -1285,6 +1285,15 @@ const MUTANTS = [
   ["[push] the main checkout's gitleaks is run without its .ok check", "commands/push.mjs", "  if (!bin) throw new Blocked('gitleaks from .tools/bin is not usable: '", "  if (!bin && common.ok) bin = join(dirname(common.out), '.tools', 'bin', entry.bin[platKey]);\n  if (!bin) throw new Blocked('gitleaks from .tools/bin is not usable: '", 'unit'],
   ["[push] the gitleaks version line is not compared", "commands/push.mjs", "if (first(ver.out).replace(/^v/, '') !== entry.version) return refuse", "if (false) return refuse", 'unit'],
   ["[push] a failed push still prints a CI line", "commands/push.mjs", "if (!p.ok) return refuse('PUSH-FAILED',", "if (!p.ok) lines.push('x'); if (false) return refuse('PUSH-FAILED',", 'unit'],
+  // ---- held import (HELD-IMPORT)
+  ["import reads a file the record does not list", "lib/held-import.mjs", "const listed = files.map(f => f.path);", "const listed = files.map(f => f.path); try { read('ledgers/extra.md'); } catch { /* ignored */ }", 'unit', ['heldImportTests']],
+  ["import skips the sha check", "lib/held-import.mjs", "if (got !== files.find(f => f.path === rel).sha256) return", "if (false) return", 'unit', ['heldImportTests']],
+  ["import writes without --write", "commands/import.mjs", "if (!write) { out('dry run:", "if (false) { out('dry run:", 'unit', ['heldImportTests']],
+  ["import guesses a kind for an unparsed line", "lib/held-import.mjs", "if (methods.length === 1) {", "if (methods.length >= 1) {", 'unit', ['heldImportTests']],
+  ["import drops the evidence path", "lib/held-import.mjs", "row.evidence = path + '@' + hash;", "row.evidence = '@' + hash;", 'unit', ['heldImportTests']],
+  ["import sends fact_sha itself", "lib/held-import.mjs", "  return row;\n}\n\nfunction requests", "  row.fact_sha = hash;\n  return row;\n}\n\nfunction requests", 'unit', ['heldImportTests']],
+  ["import prints a ledger cell", "commands/import.mjs", "' sha ' + String(c.row.evidence).split('@')[1].slice(0, 8));", "' sha ' + String(c.row.evidence).split('@')[1].slice(0, 8) + ' ' + (c.row.ask || ''));", 'unit', ['heldImportTests']],
+  ["import accepts --as", "commands/import.mjs", "else if (a.startsWith('--')) bad = true;", "else if (a.startsWith('--')) i++;", 'unit', ['heldImportTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
