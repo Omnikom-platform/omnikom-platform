@@ -7,48 +7,53 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+// Each row is [name, script, part, ...args]. part: walls (the database walls, about 20 min), guard (the process guard, about 12 min), rest (everything else and the deno check),
+// all (the leak check: it ends every part). GATE_PART=walls|guard|rest runs one part (ci.yml / full.yml run the three at once); no GATE_PART runs the whole list in order, as before.
+// GATE_LIST=1 prints the gates the run would run ('GATE <part> <name>') and runs none.
+const PARTS = ['walls', 'guard', 'rest'];
 const GATES = [
-  ['contract tests', 'contracts/test/run.mjs'],
-  ['contract mutants', 'contracts/test/mutate.mjs'],
-  ['industry run', 'contracts/industry-run/run.mjs'],
-  ['database walls + mutants', 'supabase/tests/run-local.mjs'],
-  ['publish-ready parity (SQL vs JS)', 'supabase/tests/publish-parity.mjs'],   // slice 4.6: the SQL port of the REQUIRED rules agrees with contracts/validate.mjs on every item
-  ['test cluster ports', 'supabase/tests/cluster-port.test.mjs'],   // slice 5-PORT: every test cluster listens on a port of its block below 32768, pinned to 127.0.0.1, with the bind fallback; a fake pg_ctl, no Postgres, about 1 s (its mutants run inside the walls gate above)
-  ['mutant lists', 'supabase/tests/mutant-lists.test.mjs'],
-  ['real migration failure named', 'supabase/tests/real-failure.test.mjs'],   // a failing real migration is named by file, line and its whole database error on the gate's last lines (Clients' 37b, 2026-11-11); no Postgres, under 1 s   // run-local's lists: a missing comma, a mutant in the wrong list, a repeated name, and a run of none are FAILs (Clients' 37b, 2026-11-11); no Postgres, under 1 s
-  ['test cluster port probe', 'supabase/tests/port-probe.mjs'],   // slice 5-PORT: the Linux (and Windows) watched red/green of the port rules: a plain client socket holds 127.0.0.1:P, the old start is half-up, the pinned start fails loudly, the new start walks to P+1; picks --hold tw on Linux, est on Windows; has its own time limit (480 s), a few seconds on Linux
-  ['head land-script gate (gate-lib)', 'factory/briefs/gate-lib.test.mjs'],   // the head's land script stops at the first red step and never pushes after one (factory/briefs/gate-lib.sh)
-  ['promote-check tests','supabase/ops/test/promote-check.test.mjs'],   // slice 5-PORT: the promote script's own tests on a local cluster (ledger, dry run, read-only, function list, smoke judgement); no staging; it was run by no job before
-  ['migration order proof (KNOWN-6) + mutants', 'supabase/ops/test/order-proof.test.mjs', '--mutants'],   // KNOWN-6: staging applied 15, 18, 19, 17, 20, 16; both orders must give the same schema and data; promote-check excuses those rows only while this line is here
-  ['inbox-state tests + mutants', 'supabase/ops/test/inbox-state.test.mjs', '--mutants'],   // slice S1 (S1-B): the read-only state of one address on a local cluster; no staging
-  ['bucket-clean tests + mutants', 'supabase/ops/test/bucket-clean.test.mjs', '--mutants'],   // BUCKET-CLEAN (JOB-7 step 11): the TEST client's audit-bucket removal against a fake sql and a fake fetch; no network. The real Storage call is UNPROVEN until JOB-7 X1
-  ['alerts tests', 'supabase/ops/test/alerts.test.mjs'],   // slice S5 (E3): the alert queries, the function-errors alert and the sender (a fake Resend) on a local cluster; no network
-  ['bring-up tests + mutants', 'supabase/ops/test/bring-up.test.mjs', '--mutants'],   // slice S5 (E2): the production bring-up against local fakes; a second run changes nothing; no network
-  ['test alert tests + mutants', 'supabase/ops/test/alerts-test-alert.test.mjs', '--mutants'],   // P-MAIL: the one marked test mail of the alerts run against a fake Resend on 127.0.0.1, and the test step of the workflow file; no database, no network
-  ['alert sender tools', 'tools/test/test-alert-sender.mjs'],   // P-MAIL: the deploy tools and the secrets tool take the alert sender from supabase/auth-emails/emails.json, never from the environment; fakes only
-  ['function deploy tool', 'tools/test/test-deploy-functions.mjs'],   // C15: tools/deploy-functions.mjs against a fake Supabase CLI: order, exit codes, names, scrub, temp env file; no network, about 1 minute (its mutants: --mutants, by hand)
-  ['backup tests', 'supabase/ops/test/backup.test.mjs'],   // slice S5 (E1): database, Vault and media copies, encrypted, to fake buckets on 127.0.0.1; a local cluster, no network
-  ['restore drill tests', 'supabase/ops/test/6b-drill.test.mjs'],   // slice S5 (E1): the drill's rules and two red drills of a tiny local database
-  ['e2e cleanup + mutants', 'supabase/tests/e2e-cleanup.test.mjs'],   // slice 5.2b: the staging e2e scripts remove the content rows they create (a thrown assertion included); no staging, about 2 s
-  ['dashboard preview port', 'apps/dashboard/tests/preview-port.test.mjs'],   // slice 5-PW (DECISIONS 50 (e)): the dashboard's Playwright web server takes a free port of 27000-27899 on 127.0.0.1, walks on a taken port (5 tries, a line each), 4173 is gone; plain node, no browser, no staging, 21 mutants (its own pass), about 20 s
-  ['function tests (Deno)', 'supabase/functions/test/run.mjs'],   // slice 4.2 harness: a local cluster + the Edge Functions under Deno, about 2 to 5 minutes; its mutants (mutate.mjs) are the slice gate, too long for here
-  ['specs + traceability', 'docs/blueprint/specs/check-specs.mjs'],
-  ['specs: deployed-function rule', 'docs/blueprint/specs/check-specs.test.mjs'],   // slice 5.2b: every deployed function has an operation; planted faults in a temp copy
-  ['machine-call signature', 'supabase/functions/_shared/signature.test.mjs'],
-  ['no model in runtime (D38)', 'docs/blueprint/specs/check-no-model.test.mjs'],   // DECISIONS 38 (1): planted tells, 10 mutants, then the real tree
+  ['contract tests', 'contracts/test/run.mjs', 'rest'],
+  ['contract mutants', 'contracts/test/mutate.mjs', 'rest'],
+  ['industry run', 'contracts/industry-run/run.mjs', 'rest'],
+  ['database walls + mutants', 'supabase/tests/run-local.mjs', 'walls'],
+  ['publish-ready parity (SQL vs JS)', 'supabase/tests/publish-parity.mjs', 'rest'],   // slice 4.6: the SQL port of the REQUIRED rules agrees with contracts/validate.mjs on every item
+  ['test cluster ports', 'supabase/tests/cluster-port.test.mjs', 'rest'],   // slice 5-PORT: every test cluster listens on a port of its block below 32768, pinned to 127.0.0.1, with the bind fallback; a fake pg_ctl, no Postgres, about 1 s (its mutants run inside the walls gate above)
+  ['mutant lists', 'supabase/tests/mutant-lists.test.mjs', 'rest'],
+  ['real migration failure named', 'supabase/tests/real-failure.test.mjs', 'rest'],   // a failing real migration is named by file, line and its whole database error on the gate's last lines (Clients' 37b, 2026-11-11); no Postgres, under 1 s   // run-local's lists: a missing comma, a mutant in the wrong list, a repeated name, and a run of none are FAILs (Clients' 37b, 2026-11-11); no Postgres, under 1 s
+  ['test cluster port probe', 'supabase/tests/port-probe.mjs', 'rest'],   // slice 5-PORT: the Linux (and Windows) watched red/green of the port rules: a plain client socket holds 127.0.0.1:P, the old start is half-up, the pinned start fails loudly, the new start walks to P+1; picks --hold tw on Linux, est on Windows; has its own time limit (480 s), a few seconds on Linux
+  ['head land-script gate (gate-lib)', 'factory/briefs/gate-lib.test.mjs', 'rest'],   // the head's land script stops at the first red step and never pushes after one (factory/briefs/gate-lib.sh)
+  ['promote-check tests','supabase/ops/test/promote-check.test.mjs', 'rest'],   // slice 5-PORT: the promote script's own tests on a local cluster (ledger, dry run, read-only, function list, smoke judgement); no staging; it was run by no job before
+  ['migration order proof (KNOWN-6) + mutants', 'supabase/ops/test/order-proof.test.mjs', 'rest', '--mutants'],   // KNOWN-6: staging applied 15, 18, 19, 17, 20, 16; both orders must give the same schema and data; promote-check excuses those rows only while this line is here
+  ['inbox-state tests + mutants', 'supabase/ops/test/inbox-state.test.mjs', 'rest', '--mutants'],   // slice S1 (S1-B): the read-only state of one address on a local cluster; no staging
+  ['bucket-clean tests + mutants', 'supabase/ops/test/bucket-clean.test.mjs', 'rest', '--mutants'],   // BUCKET-CLEAN (JOB-7 step 11): the TEST client's audit-bucket removal against a fake sql and a fake fetch; no network. The real Storage call is UNPROVEN until JOB-7 X1
+  ['alerts tests', 'supabase/ops/test/alerts.test.mjs', 'rest'],   // slice S5 (E3): the alert queries, the function-errors alert and the sender (a fake Resend) on a local cluster; no network
+  ['bring-up tests + mutants', 'supabase/ops/test/bring-up.test.mjs', 'rest', '--mutants'],   // slice S5 (E2): the production bring-up against local fakes; a second run changes nothing; no network
+  ['test alert tests + mutants', 'supabase/ops/test/alerts-test-alert.test.mjs', 'rest', '--mutants'],   // P-MAIL: the one marked test mail of the alerts run against a fake Resend on 127.0.0.1, and the test step of the workflow file; no database, no network
+  ['alert sender tools', 'tools/test/test-alert-sender.mjs', 'rest'],   // P-MAIL: the deploy tools and the secrets tool take the alert sender from supabase/auth-emails/emails.json, never from the environment; fakes only
+  ['function deploy tool', 'tools/test/test-deploy-functions.mjs', 'rest'],   // C15: tools/deploy-functions.mjs against a fake Supabase CLI: order, exit codes, names, scrub, temp env file; no network, about 1 minute (its mutants: --mutants, by hand)
+  ['backup tests', 'supabase/ops/test/backup.test.mjs', 'rest'],   // slice S5 (E1): database, Vault and media copies, encrypted, to fake buckets on 127.0.0.1; a local cluster, no network
+  ['restore drill tests', 'supabase/ops/test/6b-drill.test.mjs', 'rest'],   // slice S5 (E1): the drill's rules and two red drills of a tiny local database
+  ['e2e cleanup + mutants', 'supabase/tests/e2e-cleanup.test.mjs', 'rest'],   // slice 5.2b: the staging e2e scripts remove the content rows they create (a thrown assertion included); no staging, about 2 s
+  ['dashboard preview port', 'apps/dashboard/tests/preview-port.test.mjs', 'rest'],   // slice 5-PW (DECISIONS 50 (e)): the dashboard's Playwright web server takes a free port of 27000-27899 on 127.0.0.1, walks on a taken port (5 tries, a line each), 4173 is gone; plain node, no browser, no staging, 21 mutants (its own pass), about 20 s
+  ['function tests (Deno)', 'supabase/functions/test/run.mjs', 'rest'],   // slice 4.2 harness: a local cluster + the Edge Functions under Deno, about 2 to 5 minutes; its mutants (mutate.mjs) are the slice gate, too long for here
+  ['gate parts', 'docs/blueprint/specs/run-all-gates.test.mjs', 'rest'],   // CI-DIET-GATES: every row is in one part, the parts are the whole list, a part never runs another part's rows
+  ['specs + traceability', 'docs/blueprint/specs/check-specs.mjs', 'rest'],
+  ['specs: deployed-function rule', 'docs/blueprint/specs/check-specs.test.mjs', 'rest'],   // slice 5.2b: every deployed function has an operation; planted faults in a temp copy
+  ['machine-call signature', 'supabase/functions/_shared/signature.test.mjs', 'rest'],
+  ['no model in runtime (D38)', 'docs/blueprint/specs/check-no-model.test.mjs', 'rest'],   // DECISIONS 38 (1): planted tells, 10 mutants, then the real tree
   // the go-live pipeline's site tools (tools/golive/README.md): a --mutants run first runs every case, then its seeded faults; no network, no browser
-  ['site manifest tests + mutants', 'tools/golive/site-manifest.test.mjs', '--mutants'],
-  ['search gate tests + mutants', 'tools/golive/search-gate.test.mjs', '--mutants'],
+  ['site manifest tests + mutants', 'tools/golive/site-manifest.test.mjs', 'rest', '--mutants'],
+  ['search gate tests + mutants', 'tools/golive/search-gate.test.mjs', 'rest', '--mutants'],
   // the site signing tools (tools/site-sign/README.md): a --mutants run first runs every case, then its seeded faults; no network, about 1 to 4 minutes
-  ['site sign tests + mutants', 'tools/site-sign/sign-site.test.mjs', '--mutants'],
-  ['site seal tests + mutants', 'tools/site-sign/seal-site.test.mjs', '--mutants'],
-  ['site deploy tests', 'tools/site-sign/deploy-signed.test.mjs', '--mutants'],
-  ['site project tests + mutants', 'tools/site-sign/project-api.test.mjs', '--mutants'],
+  ['site sign tests + mutants', 'tools/site-sign/sign-site.test.mjs', 'rest', '--mutants'],
+  ['site seal tests + mutants', 'tools/site-sign/seal-site.test.mjs', 'rest', '--mutants'],
+  ['site deploy tests', 'tools/site-sign/deploy-signed.test.mjs', 'rest', '--mutants'],
+  ['site project tests + mutants', 'tools/site-sign/project-api.test.mjs', 'rest', '--mutants'],
   // slice 5-H (after the 2026-11-01 restart: 1021 orphaned Edge processes, 40 Postgres): the guard's tests and mutants, then, LAST, no
   // process may still run from a temp folder of ours after every gate above has ended
-  ['process guard tests', 'tools/proc-guard/test/run.mjs'],
-  ['process guard mutants', 'tools/proc-guard/test/mutate.mjs'],
-  ['no leaked browser or cluster', 'tools/proc-guard/check-leaks.mjs'],
+  ['process guard tests', 'tools/proc-guard/test/run.mjs', 'guard'],
+  ['process guard mutants', 'tools/proc-guard/test/mutate.mjs', 'guard'],
+  ['no leaked browser or cluster', 'tools/proc-guard/check-leaks.mjs', 'all'],
 ];
 // Per-gate time limit. The wall gate ran 161 mutants in about 12 minutes on a quiet machine (2026-10-30); with 214 mutants (slice 4.2) and
 // other sessions loading the machine it passed 30 minutes twice on 2026-10-31, and this runner then printed the LAST STDOUT LINE (a "caught"
@@ -56,9 +61,17 @@ const GATES = [
 // timeout is reported as TIMEOUT with the seconds, never as the last line. GATE_TIMEOUT_MS overrides the limit (used to watch this red).
 const TIMEOUT_MS = Number(process.env.GATE_TIMEOUT_MS) || 3600000;
 const ONLY = process.env.GATE_ONLY || '';   // run the one gate whose name contains this (and skip the deno check): for watching one gate red
+const PART = process.env.GATE_PART || '';
+if (PART && !PARTS.includes(PART)) { console.error('GATE_PART takes one of: ' + PARTS.join(', ') + ' (got ' + PART + ')'); process.exit(2); }
+const mine = ([name, , part]) => (!ONLY || name.includes(ONLY)) && (!PART || part === PART || part === 'all');
+const denoHere = !ONLY && (!PART || PART === 'rest');   // the deno type check belongs to the rest part
+if (process.env.GATE_LIST) {
+  for (const g of GATES.filter(mine)) console.log('GATE ' + g[2] + ' ' + g[0]);
+  if (denoHere) console.log('GATE rest deno check');
+  process.exit(0);
+}
 let bad = 0;
-for (const [name, script, ...args] of GATES) {
-  if (ONLY && !name.includes(ONLY)) continue;
+for (const [name, script, , ...args] of GATES.filter(mine)) {
   const t0 = Date.now();
   const r = spawnSync(process.execPath, [resolve(ROOT, script), ...args], { cwd: ROOT, encoding: 'utf8', timeout: TIMEOUT_MS });
   const secs = Math.round((Date.now() - t0) / 1000);
@@ -79,8 +92,8 @@ for (const [name, script, ...args] of GATES) {
   }
 }
 // Deno type check of the shared function code (needs deno on PATH; reported, not hidden, when missing)
-const dn = ONLY ? null : spawnSync('deno', ['task', 'check'], { cwd: ROOT, encoding: 'utf8', timeout: 300000, shell: process.platform === 'win32' });
-if (!dn) console.log('SKIP deno check               GATE_ONLY set');
+const dn = !denoHere ? null : spawnSync('deno', ['task', 'check'], { cwd: ROOT, encoding: 'utf8', timeout: 300000, shell: process.platform === 'win32' });
+if (!dn) console.log('SKIP deno check               not in this run (GATE_ONLY or another part)');
 else if (dn.error) console.log('SKIP deno check               deno not found on PATH (UNPROVEN on this machine)');
 else { if (dn.status !== 0) bad++; console.log(`${dn.status === 0 ? 'PASS' : 'FAIL'} deno check                 ${(dn.stderr + dn.stdout).trim().split('\n').filter(l => /Check|error/i.test(l)).slice(-2).join(' | ')}`); }
 console.log(bad ? `${bad} gate(s) failed` : 'all gates passed');

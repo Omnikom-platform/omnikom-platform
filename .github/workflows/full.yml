@@ -31,6 +31,7 @@ jobs:
       max-parallel: 4
       matrix:
         include:
+          # the gates run in 3 parts (run-all-gates.mjs GATE_PART): the longest is about 21 minutes, not 41; the part "rest" keeps this job name
           - id: gates
             name: gates (contracts, database walls, specs, signature, deno check)
             timeout: 75
@@ -38,7 +39,21 @@ jobs:
             postgres: true
             command: |
               node tools/icm/index.mjs --check
-              node docs/blueprint/specs/run-all-gates.mjs
+              GATE_PART=rest node docs/blueprint/specs/run-all-gates.mjs
+          - id: gates-walls
+            name: gates part walls (database walls and mutants)
+            timeout: 75
+            deno: false
+            postgres: true
+            command: |
+              GATE_PART=walls node docs/blueprint/specs/run-all-gates.mjs
+          - id: gates-guard
+            name: gates part guard (process guard tests and mutants)
+            timeout: 75
+            deno: false
+            postgres: false
+            command: |
+              GATE_PART=guard node docs/blueprint/specs/run-all-gates.mjs
           - id: factory
             name: factory and runner (tests and mutants)
             timeout: 60
