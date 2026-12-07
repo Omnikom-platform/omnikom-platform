@@ -10,7 +10,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
-import { readClient } from "./board.mjs";
+import { readClient, clientHostsOf } from "./board.mjs";
 import { readJson } from "./lib-board.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -114,11 +114,10 @@ export async function runGate({ client, family, step, skillDir = path.resolve(he
   const shape = checkShape({ client, family, step }, { skillDir });
   if (shape.error) return refuse(shape.error);
   const { row, pipeline, contract } = shape;
-  const sc = path.join(skillDir, "site-checks");
-  let hosts = []; try { hosts = fs.readdirSync(sc, { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith("_") && fs.existsSync(path.join(sc, d.name, ".pewp"))).map((d) => d.name); } catch { /* none */ }
+  const hosts = clientHostsOf(skillDir, clientsDir);
   const host = hosts.find((h) => readClient({ skillDir, clientsDir, host: h, contract }).folder === client);
   if (!host) return refuse("no audited site for this client");
-  const pewp = path.join(sc, host, ".pewp"), files = gatherFiles(skillDir, client);
+  const pewp = readClient({ skillDir, clientsDir, host, contract }).pewp, files = gatherFiles(skillDir, client);
   const count = () => readClient({ skillDir, clientsDir, host, contract }).cov.rows.find((r) => r.id === family);
   const emit = (r, exit, state, reason, nextStep) => {
     const lo = r?.score?.lowest, per = lo?.per === "service";
