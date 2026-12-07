@@ -1,1 +1,12 @@
-[]
+[
+  {
+    "name": "m7 parts-view: no data word is null, not undefined",
+    "file": "apps/dashboard/src/pages/staff/parts-view.ts",
+    "from": "const data = p.data ? DATA_WORDS[p.data] : null;",
+    "to": "const data = p.data ? DATA_WORDS[p.data] : undefined;",
+    "expect": [
+      "null shows none"
+    ],
+    "test": "apps/dashboard/src/pages/staff/parts-view.test.ts"
+  }
+]
