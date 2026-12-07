@@ -683,9 +683,9 @@ if (on('workflows')) {
       && (t.match(/sha256sum --check -/g) || []).length === 3 && t.includes('gitleaks/releases/download/v8.30.1/')
       && !t.includes('osv-scanner') && wf['full.yml'].includes('160c6253e2922e9e0a6a9771c5c4c40a4b3c6090b34a3cdd5e80c96cc2e4218b  .tools/bin/osv-scanner" | sha256sum --check -') && wf['full.yml'].includes('osv-scanner/releases/download/v2.7.0/') && t.includes('actionlint/releases/download/v1.7.12/') && t.includes('fetch-depth: 0');
   });
-  await check('full.yml: runs on push to master and on a nightly schedule, and its alert job calls full-alert.mjs only when the run failed', () => {
+  await check('full.yml: runs on push to check/*/*-fullproof branches (not master) and on a nightly schedule, and its alert job calls full-alert.mjs only when the run failed', () => {
     const t = wf['full.yml'], l = lines('full.yml'), alertAt = l.indexOf('  alert:'), alert = alertAt < 0 ? '' : l.slice(alertAt).join('\n');
-    return /^on:\n  push:\n    branches: \[master,/m.test(t) && /^  schedule:\n    - cron: '\d+ \d+ \* \* \*'$/m.test(t)
+    return /^on:\n  push:\n    branches: \['check\/\*\/\*-fullproof'\]$/m.test(t) && /^  schedule:\n    - cron: '\d+ \d+ \* \* \*'$/m.test(t)
       && /^    needs: \[checks, mutants\]$/m.test(alert) && /^    if: failure\(\)$/m.test(alert) && alert.includes('node tools/omnikom-cli/lib/full-alert.mjs ');
   });
   // FLOWS-RUNNER-1: one named staging flow on GitHub's runner, by hand (flows.yml), and its result line (.github/scripts/flows-result.mjs)
