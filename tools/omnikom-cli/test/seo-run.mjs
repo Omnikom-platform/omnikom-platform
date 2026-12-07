@@ -304,6 +304,10 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     check('seo run: exit 3 without its BLOCKED line is FAILED (a contract break) naming the missing line, and quotes nothing', row(r, 'nl').state === 'FAILED' && row(r, 'nl').line === null && row(r, 'nl').detail === "exit 3 [contract break: exit 3 (BLOCKED) without a 'BLOCKED: <what> | unblocks: <what>' line]" && r.exit === 1, JSON.stringify(row(r, 'nl')));
     check('seo run: exit 4 without its SKIPPED line is FAILED (a contract break) naming the missing line', row(r, 'snl').state === 'FAILED' && row(r, 'snl').detail === "exit 4 [contract break: exit 4 (SKIPPED) without a 'SKIPPED: <reason>' line]", JSON.stringify(row(r, 'snl')));
     check('seo run: a SKIPPED step is settled, so its dependent runs', row(r, 'sk').state === 'SKIPPED' && row(r, 'after-sk').state === 'RUN' && starts(s, 'after-sk') === 1, JSON.stringify([row(r, 'sk').state, row(r, 'after-sk')]));
+    { const ms = site(M(S('sk', { script: 'scripts/skipped.mjs' }), S('pt', { ...PART }), S('bl', { script: 'scripts/blocked.mjs' })));
+      await run(ms);
+      const lg = JSON.parse(readFileSync(join(ms.pewp, 'seo-run.json'), 'utf8')).steps, e = id => lg.find(x => x.id === id) || {};
+      check('seo run: the log entry of a step whose own script exited 4 has skippedBy script; a PARTIAL and a BLOCKED entry have none', e('sk').state === 'SKIPPED' && e('sk').skippedBy === 'script' && e('pt').state === 'PARTIAL' && e('pt').skippedBy === undefined && e('bl').state === 'BLOCKED' && e('bl').skippedBy === undefined, JSON.stringify(lg.map(x => [x.id, x.state, x.skippedBy]))); }
     check('seo run: the dependent of a contract-break step is BLOCKED by it, and its independent steps went on', row(r, 'after-nl').state === 'BLOCKED' && row(r, 'after-nl').detail.includes('waits for nl (FAILED)') && row(r, 'sk').state === 'SKIPPED', JSON.stringify(row(r, 'after-nl')));
     s = site(M(S('u', { script: 'scripts/fail.mjs', args: ['--id', 'u', '--code', '2'] }), S('seven', { script: 'scripts/fail.mjs', args: ['--id', 'seven', '--code', '7'] })));
     r = await run(s);

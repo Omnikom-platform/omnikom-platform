@@ -18,17 +18,21 @@ const WALL = /I-ANSWER|^S-|does not exist|could not find/;
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
 const first = (t) => String(t || "").split("\n")[0].trim();
 
-// the outbox file is append-only: a call line {seq, run, fn, step, state, args}, then {ack: seq} when sent or {closed: seq} when a newer run took it over
+// the outbox file is append-only: a call line {seq, run, take, fn, step, state, args}, then {ack: seq} when sent, {closed: seq} when a newer run or take took it over,
+// {refused: seq|null, run, step?, error} when the database refused it (settled: never sent again), {stopped: seq, run, error} when a stop ended the flush (the call is still unsent)
+const CUT = 500, CUT_TAIL = " [cut]";
+// the detail is scrubbed by the caller first, then cut here by code points (a key cut in half would escape the scrub)
+export function cutDetail(s) { const cp = Array.from(String(s)); return cp.length <= CUT ? String(s) : cp.slice(0, CUT - Array.from(CUT_TAIL).length).join("") + CUT_TAIL; }
 function readOutbox(pewp) {
   let text = "";
-  try { text = fs.readFileSync(path.join(pewp, OUTBOX), "utf8"); } catch { return { entries: [], unsent: [], maxSeq: 0 }; }
-  const entries = [], gone = new Set();
+  try { text = fs.readFileSync(path.join(pewp, OUTBOX), "utf8"); } catch { return { entries: [], unsent: [], maxSeq: 0, refused: [] }; }
+  const entries = [], gone = new Set(), refused = [];
   for (const l of text.split("\n")) {
     if (!l.trim()) continue;
     let x; try { x = JSON.parse(l); } catch { continue; }
-    if (x.fn) entries.push(x); else if (x.ack !== undefined) gone.add(x.ack); else if (x.closed !== undefined) gone.add(x.closed);
+    if (x.fn) entries.push(x); else if (x.ack !== undefined) gone.add(x.ack); else if (x.closed !== undefined) gone.add(x.closed); else if (x.refused !== undefined) { gone.add(x.refused); refused.push(x); }   // {stopped} adds nothing: the call stays unsent
   }
-  return { entries, unsent: entries.filter((e) => !gone.has(e.seq)), maxSeq: entries.reduce((m, e) => Math.max(m, e.seq), 0) };
+  return { entries, unsent: entries.filter((e) => !gone.has(e.seq)), maxSeq: entries.reduce((m, e) => Math.max(m, e.seq), 0), refused: refused.map((r) => ({ ...r, step: r.step ?? (entries.find((e) => e.seq === r.refused) || {}).step })) };
 }
 
 // the ids of the steps whose done or blocked call is still unsent (job 9 reads this; it never reads the outbox itself)
@@ -57,7 +61,7 @@ export function toRows(step, entry) {
   switch (entry.state) {
     case "RUN": row.state = "done"; row.docs = true; if (entry.adopted) row.detail = "adopted"; break;
     case "PARTIAL": row.state = "done"; row.docs = true; row.detail = "PARTIAL: " + (entry.line || "(no output)"); break;
-    case "SKIPPED": row.state = "skipped"; row.skipReason = RULE_ID[entry.rule] || entry.rule || null; row.detail = entry.line || entry.reason || null; break;
+    case "SKIPPED": row.state = "skipped"; row.skipReason = RULE_ID[entry.rule] || entry.rule || (entry.skippedBy === "script" ? "script" : null) || (!entry.rule && !entry.skippedBy && entry.exit === 4 ? "script" : null); if (!row.skipReason) throw new Error("SKIPPED with no reason (no rule, no skippedBy, exit " + entry.exit + ")"); row.detail = entry.line || entry.reason || null; break;
     case "BLOCKED": row.state = "blocked"; row.docs = true; row.detail = entry.reason || entry.line || "BLOCKED: no reason was recorded"; break;
     case "FAILED": row.state = "failed"; row.detail = entry.reason || entry.line || "failed"; break;
     case "WAITING": {
@@ -98,6 +102,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   let upLeft = 0;   // UPLOAD-LEFT: files of the whole run whose upload failed; finish() exits 1 for them (take.mjs:149 shows the last stderr line)
   const END_STEPS = ["client-copy-pdf", "page-plan"], endPlanned = new Set(), endMade = new Set(), MADE_SKIPS = ["site-none", "profile-none", "not-local", "manager", "source-ruled"];   // a skipped end step is made only for these rule ids (lib-position.mjs:18, seo-run.mjs:370, lib-stations.mjs:20): a decision, not a fault; a script's own SKIPPED and any other rule = not made (head 20:57) // JUDGE-DONE: a run that planned its end documents and did not make them is not done (take ends a run done on exit 0)
   let queue = Promise.resolve();
+  const take = crypto.randomUUID();   // one per writer: a run_wait of another take is closed unsent (a resumed run is never put back to waiting)
   const waits = []; let waitSent = false;   // person steps in settle order: ONE run_wait goes last (58:166 releases the worker, every later call is refused)
   const enqueue = (fn) => (queue = queue.then(fn, fn));
 
@@ -135,16 +140,19 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   const append = (obj) => fs.appendFileSync(file, scrub(JSON.stringify(obj)) + "\n");
   function enqueueCall(fn, step, state, args) {
     const seq = readOutbox(pewp).maxSeq + 1;
-    append({ seq, run, fn, step, state, args });
+    append({ seq, run, take, fn, step, state, args });
     return seq;
   }
   async function flush() {
     for (const e of readOutbox(pewp).unsent.filter((x) => x.run === run)) {
+      if (e.fn === "run_wait" && e.take !== take) { append({ closed: e.seq }); continue; }
       try { await sink.call(e.fn, e.args); } catch (err) {
         if (e.fn === "run_families") {
           if (WALL.test(String(err.message))) { const code = String(err.message).trim().split(/[\s:]/)[0]; fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + "\n"); say("DB FAMILIES: not written (" + code + ")"); continue; }
           if (FAMILIES_KEEP_ON_CONNECTION) return false;
         }
+        if (err && err.kind === "refused") { append({ refused: e.seq, run, error: first(err.message) }); say("DB: step " + e.step + " refused (" + (err.code || err.state || "refused") + ")"); continue; }
+        append({ stopped: e.seq, run, error: first(err && err.message) });
         say("DB: step " + e.step + " not sent: " + err.message); return false; }
       fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + "\n");
     }
@@ -153,7 +161,8 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
 
   const settle = (step, entry) => enqueue(async () => {
     try {
-      const row = toRows(step, entry);
+      let row;
+      try { row = toRows(step, entry); } catch (e) { append({ refused: null, run, step: step.id, error: first(e.message) }); say("DB: step " + step.id + " refused (no reason)"); await flush(); return; }
       const old = (entry.adopted || entry.kept) ? readOutbox(pewp).unsent.filter((e) => e.step === step.id && e.run !== run && e.fn === "run_step" && ["done", "blocked"].includes(e.state)) : [];
       if ((entry.adopted || entry.kept) && old.length) { row.state = old[old.length - 1].state; row.detail = old[old.length - 1].args.p_detail; row.docs = true; }
       const sentHere = readOutbox(pewp);   // a resumed run (same run id): a done or blocked call for this step already sent is not sent again as held
@@ -168,7 +177,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       if (row.claude) waits.push({ step: step.id, need: ("Claude step " + step.id + ": " + row.claude).slice(0, 300) });   // job 7d: nobody answers a Claude step in the taker's child; parked like an approval, else the sweep fails the run after 15 minutes
       if (row.need) waits.push({ step: step.id, need: row.need });
       {
-        const detail = [row.detail, ...notes].filter(Boolean).join("; ") || null;
+        const detail = cutDetail(scrub([row.detail, ...notes].filter(Boolean).join("; "))) || null;
         enqueueCall("run_step", step.id, row.state, { p_run: run, p_worker: worker, p_step: step.id, p_station: entry.module ?? step.module ?? null, p_part: step.part ?? null, p_state: row.state, p_skip_reason: row.skipReason,
           p_started: entry.startedAt ?? null, p_ended: entry.endedAt ?? now(), p_detail: detail, p_fresh_until: freshUntil, p_documents: docs });
       }
@@ -197,7 +206,8 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
     if (waits.length && !waitSent) { waitSent = true; enqueueCall("run_wait", waits[0].step, "waiting_person", { p_run: run, p_worker: worker, p_step: waits[0].step, p_need: waits[0].need }); await flush(); }
     if (!SEND_BEFORE_WAIT) await sendFamilies();
     const left = readOutbox(pewp).unsent.filter((x) => x.run === run && !(FAMILIES_KEEP_ON_CONNECTION && x.fn === "run_families")).length;
-    const parts = [left ? "DB OUTBOX: " + left + " calls not sent (db-outbox.jsonl)" : "", upLeft ? "DB UPLOADS: " + upLeft + " files not stored" : "", (!waits.length && [...endPlanned].some((s) => !endMade.has(s))) ? "END DOCUMENTS: " + [...endPlanned].filter((s) => !endMade.has(s)).length + " of " + endPlanned.size + " not made" : ""].filter(Boolean);
+    const refusedNow = readOutbox(pewp).refused.filter((r) => r.run === run);
+    const parts = [left ? "DB OUTBOX: " + left + " calls not sent (db-outbox.jsonl)" : "", refusedNow.length ? "DB REFUSED: " + refusedNow.length + " calls (" + refusedNow.map((r) => r.step).join(", ") + ")" : "", upLeft ? "DB UPLOADS: " + upLeft + " files not stored" : "", (!waits.length && [...endPlanned].some((s) => !endMade.has(s))) ? "END DOCUMENTS: " + [...endPlanned].filter((s) => !endMade.has(s)).length + " of " + endPlanned.size + " not made" : ""].filter(Boolean);
     const line = parts.length ? parts.join("; ") + "; the run is not complete on the board" : null;   // ONE line, counts only: the run screen shows the child's last line
     if (line) say(line);
     return { exit: line ? 1 : 0, line };

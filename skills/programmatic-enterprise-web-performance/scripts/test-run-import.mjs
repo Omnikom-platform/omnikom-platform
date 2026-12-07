@@ -57,6 +57,9 @@ async function scenarios(dir) {
     ck("import a: a run whose entries all settled ends done", l2.fn === "run_end" && l2.args.p_state === "done" && r2.code === 0, JSON.stringify(l2));
     const adopted = folder("a3", { steps: [{ id: "s1", module: "m", state: "RUN", adopted: true, startedAt: START, endedAt: ENDED, evidence: [] }] });
     const a3 = steps((await go(adopted)).sink)[0] || { args: {} };
+    const sk4 = folder("a4", { steps: [{ id: "s1", module: "m", state: "SKIPPED", exit: 4, line: "SKIPPED: no US exit", startedAt: START, endedAt: ENDED }] });
+    let a4 = { args: {} }; try { a4 = steps((await go(sk4)).sink)[0] || a4; } catch (e) { a4 = { args: { crashed: e.message } }; }
+    ck("import a: an old log with a script SKIPPED (exit 4, no rule) imports with skip_reason script", a4.args.p_state === "skipped" && a4.args.p_skip_reason === "script", JSON.stringify(a4.args));
     ck("import a: a held (adopted) entry goes as skipped held with no documents", a3.args.p_state === "skipped" && a3.args.p_detail === "held" && Array.isArray(a3.args.p_documents) && a3.args.p_documents.length === 0, JSON.stringify(a3.args));
   });
 
@@ -184,5 +187,6 @@ const MUTANTS = [
   { name: "import: a document name without its step", patches: [{ file: "run-import.mjs", from: "const name = id + \"/\" + path.relative", to: "const name = path.relative" }], expect: [/^import a: a step carries/] },
   { name: "import: no run_beat between entries", patches: [{ file: "run-import.mjs", from: "      await beat(runId);\n", to: "" }], expect: [/^import i: no gap over 5 minutes between beats/] },
   { name: "import: no run_beat inside one entry's uploads", patches: [{ file: "run-import.mjs", from: "if (clock.now() - lastBeat >= BEAT_AFTER_MS) await beat(run);", to: "" }], expect: [/^import i: no gap over 5 minutes inside/] },
+  { name: "import: the exit-4 fallback dropped", patches: [{ file: "lib-run-writer.mjs", from: ' || (!entry.rule && !entry.skippedBy && entry.exit === 4 ? "script" : null)', to: "" }], expect: [/^import a: an old log with a script SKIPPED/] },
 ];
 process.exitCode = await main({ label: "RUN IMPORT", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });

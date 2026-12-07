@@ -8,10 +8,11 @@ export async function runSinkTests({ check, lib }) {
   const RUN = '33333333-3333-4333-8333-333333333333', WS = '44444444-4444-4444-8444-444444444444';
   const KEY = 'sk-' + randomBytes(12).toString('hex'), PW = 'pw' + randomBytes(8).toString('hex');
   const env = { STAGING_DB_URL: `postgres://u:${PW}@db.staging.test:5432/postgres`, STAGING_SUPABASE_REF: 'abcdref', STAGING_SUPABASE_SECRET_KEY: KEY };
-  const world = ({ failSql = false, failFetch = false, value = WS } = {}) => {
+  const world = ({ failSql = false, failFetch = false, value = WS, stderr = null } = {}) => {
     const sql = [], fetches = [];
     const spawn = (cmd, args, o) => {
       const input = String((o && o.input) || ''); sql.push(input);
+      if (stderr) return { status: 1, stdout: '', stderr, error: undefined };
       if (failSql) return { status: 1, stdout: '', stderr: `psql: error: connection to server failed ${PW} ${KEY}`, error: undefined };
       return { status: 0, stdout: JSON.stringify([{ v: value }]) + '\n', stderr: '' };
     };
@@ -70,4 +71,34 @@ export async function runSinkTests({ check, lib }) {
     said('after setRun the upload lands at <workspace>/<run>/<name> once', r.storage_path === WS + '/' + RUN + '/s1/a.json' && w.fetches[0].url.endsWith('/audit/' + WS + '/' + RUN + '/s1/a.json') && w.fetches[0].url.split(RUN).length === 2 && w.fetches[0].url.split(WS).length === 2, JSON.stringify([r, w.fetches[0] && w.fetches[0].url]));
     const again = await thrown(async () => s.setRun('55555555-5555-4555-8555-555555555555')), same = await thrown(async () => s.setRun(RUN)), bad = await thrown(async () => mk(w, { runId: undefined }).setRun('nope'));
     said('setRun refuses a second different id and a non-uuid; the same id again is harmless', again.ok === false && same.ok === true && bad.ok === false, JSON.stringify([again, same, bad])); }
+
+  // WRITER-SKIP-REASON: a database refusal is told from a stop by the sink (code I-*, SQLSTATE class 22 or 23 = refused; everything else = stop), and no kept text holds a host, a ref, a url, a key or a DETAIL line
+  const { classify, makeSql } = await lib('sql.mjs');
+  const TABLE = [
+    ['I-*', 'ERROR:  P0001: I-ANSWER step: This run has no such step.', 'refused', 'I-ANSWER', 'P0001'],
+    ['22P02', 'ERROR:  22P02: invalid input syntax for type uuid: "x"', 'refused', 'SQL', '22P02'],
+    ['23514', 'ERROR:  23514: new row for relation "t" violates check constraint "c"', 'refused', 'SQL', '23514'],
+    ['S-RUN-STATE', 'ERROR:  P0001: S-RUN-STATE: this run is not running under this worker', 'stop', 'S-RUN-STATE', 'P0001'],
+    ['42883', 'ERROR:  42883: function service.run_families(uuid, text, jsonb, jsonb) does not exist', 'stop', 'SQL', '42883'],
+    ['42P01', 'ERROR:  42P01: relation "x" does not exist', 'stop', 'SQL', '42P01'],
+    ['CONNECT', 'psql: error: connection to server at "db.staging.test" (10.0.0.1), port 5432 failed: Connection refused', 'stop', 'CONNECT', undefined],
+    ['no state', 'ERROR:  something odd happened', 'stop', 'SQL', undefined],
+  ];
+  for (const [what, err, kind, code, state] of TABLE) {
+    const text = 'psql:<stdin>:1: ' + err + ` at postgres://u:${PW}@db.staging.test:5432/postgres host db.staging.test ref abcdref key ${KEY}\nDETAIL:  Failing row contains (${KEY}, db.staging.test)\nLOCATION:  somewhere`;
+    let e; try { await mk(world({ stderr: text })).call('run_step', { p_run: RUN }); } catch (x) { e = x; }
+    const m = String(e && e.message);
+    said('kind of a refusal: ' + what + ' is ' + kind + ' (code ' + code + ', state ' + state + ')', !!e && e.kind === kind && e.code === code && e.state === state, JSON.stringify([e && e.kind, e && e.code, e && e.state]));
+    said('the kept text of ' + what + ' holds no url, host, ref, key, password or DETAIL line', !!e && !/postgres:\/\/|db\.staging\.test|abcdref|DETAIL|Failing row|LOCATION/.test(m) && !m.includes(KEY) && !m.includes(PW), m);
+    if (what === '42883') said('a missing function still matches the writer wall ("does not exist") after the state moved to .state', /does not exist/.test(m) && !/^42883/.test(m), m);
+  }
+  { const spawned = []; const mkSql = o => makeSql({ url: env.STAGING_DB_URL, spawn: (c, a) => { spawned.push(a); return { status: 0, stdout: '', stderr: '' }; }, ...o });
+    mkSql({}).exec('select 1'); mkSql({ verbose: true }).exec('select 1');
+    said('sql: without the option psql gets the same argv as before; with it, -v VERBOSITY=verbose follows ON_ERROR_STOP', JSON.stringify(spawned[0]) === JSON.stringify(['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-f', '-']) && JSON.stringify(spawned[1]) === JSON.stringify(['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-f', '-']), JSON.stringify(spawned)); }
+  said('sql: classify on today\'s stderr is byte-equal without the option; with it, "ERROR:  23514: x" is state 23514, code SQL, message x',
+    JSON.stringify(classify('ERROR:  23514: x')) === '{"code":"SQL","message":"23514: x"}' && JSON.stringify(classify('ERROR:  S-NOT-FOUND: not found')) === '{"code":"S-NOT-FOUND","message":"S-NOT-FOUND: not found"}' && JSON.stringify(classify('ERROR:  23514: x', true)) === '{"code":"SQL","message":"x","state":"23514"}', JSON.stringify([classify('ERROR:  23514: x'), classify('ERROR:  23514: x', true)]));
+  { const w = world(), s = makeRunSink({ env: { ...env, PROD_DB_URL: 'postgres://u:p@prod.example.test:5432/postgres' }, spawn: w.spawn, fetch: w.fetch, runId: RUN });
+    await s.call('run_step', { p_run: RUN });
+    let e1, e2; try { makeRunSink({ env, target: 'production', spawn: w.spawn, runId: RUN }); } catch (x) { e1 = x; } try { makeRunSink({ env, target: 'local', spawn: w.spawn, runId: RUN }); } catch (x) { e2 = x; }
+    said('the staging wall holds: production and local are Blocked, and a staging sink never connects to PROD_DB_URL', e1 instanceof Blocked && e2 instanceof Blocked && w.sql.length === 1, String(e1) + String(e2)); }
 }

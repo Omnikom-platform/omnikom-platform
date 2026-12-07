@@ -34,13 +34,15 @@ export const jsonLit = v => `${lit(JSON.stringify(v))}::jsonb`;
 export const textArrayLit = list => `array[${list.map(lit).join(',')}]::text[]`;
 
 // "ERROR:  S-NOT-FOUND: not found" -> { code: 'S-NOT-FOUND', message: 'S-NOT-FOUND: not found' }
-export function classify(stderr) {
+export function classify(stderr, verbose = false) {
   const text = String(stderr || '');
   const line = text.split(/\r?\n/).find(l => /ERROR:/.test(l));
   if (line) {
-    const message = line.replace(/^.*?ERROR:\s*/, '').trim();
+    let message = line.replace(/^.*?ERROR:\s*/, '').trim();
+    let state;
+    if (verbose) { const s = /^([0-9A-Z]{5}):\s+/.exec(message); if (s) { state = s[1]; message = message.slice(s[0].length); } }   // VERBOSITY=verbose puts the SQLSTATE in front of the message
     const m = /^([A-Z]{1,2}-[A-Z0-9-]+)/.exec(message);
-    return { code: m ? m[1] : 'SQL', message: message.slice(0, 300) };
+    return { code: m ? m[1] : 'SQL', message: message.slice(0, 300), ...(state ? { state } : {}) };
   }
   if (/could not connect|connection to server|connection refused|timeout expired|password authentication|no such host|could not translate/i.test(text)) return { code: 'CONNECT', message: 'could not connect to the database' };
   return { code: 'SQL', message: text.trim().split(/\r?\n/)[0].slice(0, 300) || 'psql failed' };
@@ -61,7 +63,7 @@ end $f$;
 select pg_temp.omk_fp();
 commit;`;
 
-export function makeSql({ url, spawn = spawnSync, readOnly = false, env = process.env, timeout = 120000 }) {
+export function makeSql({ url, spawn = spawnSync, readOnly = false, env = process.env, timeout = 120000, verbose = false }) {
   const childEnv = () => ({
     ...env, ...pgEnv(url),
   });
@@ -70,9 +72,9 @@ export function makeSql({ url, spawn = spawnSync, readOnly = false, env = proces
   // readOnly: the script runs in a read-only transaction (a startup option would be refused by a transaction pooler)
   function exec(script) {
     const text = readOnly && !/^begin/i.test(script) ? `begin transaction read only;\n${script}\ncommit;` : script;
-    const r = spawn('psql', ['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-f', '-'], { input: text, encoding: 'utf8', env: childEnv(), timeout });
+    const r = spawn('psql', ['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', ...(verbose ? ['-v', 'VERBOSITY=verbose'] : []), '-f', '-'], { input: text, encoding: 'utf8', env: childEnv(), timeout });
     if (r.error) return { ok: false, out: '', code: 'CONNECT', message: `could not run psql: ${r.error.code || r.error.message}` };
-    if (r.status !== 0) return { ok: false, out: (r.stdout || '').trim(), ...classify(r.stderr) };
+    if (r.status !== 0) return { ok: false, out: (r.stdout || '').trim(), ...classify(r.stderr, verbose) };
     return { ok: true, out: (r.stdout || '').trim(), code: 'ok', message: '' };
   }
 

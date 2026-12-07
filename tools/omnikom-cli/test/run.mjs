@@ -35,6 +35,7 @@ import { truthTests } from './truth.mjs';
 import { trainTests } from './train.mjs';
 import { makeCheck, mutateRunTests } from './mutate-run.mjs';
 import { takeDbTests } from './take-db.mjs';
+import { writerDbTests } from './writer-db.mjs';
 
 const onlyUnit = process.argv.includes('--unit'), onlyDb = process.argv.includes('--db');
 // --bail stops at the first FAIL (test/mutate.mjs: a caught mutant needs one red check; a run with no FAIL still runs everything); see makeCheck
@@ -1140,6 +1141,7 @@ async function database() {
       const logA = String(db.query(`select count(*) from public.audit_log where actor is distinct from '${tk.staff}'`)).trim();
       if (logA !== logT) changed.push('public.audit_log (rows not of the test)');
       check('take-db: the database is what it was, but for the append-only audit log', changed.length === 0 && cntA.length === cntT.length, 'tables changed: ' + (changed.join(', ') || 'table list differs')); }
+    await writerDbTests({ check, cli, cluster });   // the run writer's skip reason into its own database (bracket above unchanged)
     r = await run(['status', ...T]);
     check('status: all applied, none pending, none mismatched', r.exit === 0 && r.json.data.migrations.pending.length === 0 && r.json.data.migrations.applied.length === nApplied && r.json.data.migrations.mismatched.length === 0);
     check('status: no functions URL for a local target -> functions not checked', r.json.data.functions.checked === false);

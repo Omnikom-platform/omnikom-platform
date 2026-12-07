@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { main } from "./lib-test-kit.mjs";
 import { isMain } from "./lib-main.mjs";
+import { APPROVAL_FILE } from "./lib-approval-files.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const KEYVAL = "sbp_FAKEKEYVALUE0123456789";
@@ -30,6 +31,7 @@ export function nameProblems(sqls) {   // every p_ name a sent statement carries
 export const WS_KNOWN = "11111111-2222-4333-8444-555555555555";   // the one workspace the fake knows
 const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
 
+const refusal = (m) => Object.assign(new Error(m), { kind: "refused", code: "I-ANSWER" });   // what the real sink throws for a database refusal (run-sink.mjs): the writer reads err.kind
 export function fakeSink(workers = { "run-1": "w1" }, opt = {}) {   // opt (job 10): clock {t}, cost {fn: ms}, upCost, failStep, failEnd
   const s = { attempts: [], ok: [], refused: [], uploads: [], down: false, docsOf: new Map(), held: new Map(), rows: new Set(), runs: {}, imports: new Map(), n: 0, beats: [] };
   const tick = (ms) => { if (opt.clock) opt.clock.t += ms || 0; };
@@ -69,8 +71,10 @@ export function fakeSink(workers = { "run-1": "w1" }, opt = {}) {   // opt (job 
         if (typeof x.example === "string" && x.example.length > 200) throw new Error("I-ANSWER families: A text is too long or not text.");
       }
     }
-    if (fn === "run_wait" && !s.rows.has(a.p_run + "|" + a.p_step)) { s.refused.push(fn); throw new Error("I-ANSWER step: This run has no such step."); }
+    if (fn === "run_wait" && !s.rows.has(a.p_run + "|" + a.p_step)) { s.refused.push(fn); throw refusal("I-ANSWER step: This run has no such step."); }
     if (fn === "run_wait") run.state = "waiting_person";   // 58:166: the worker is released
+    if (fn === "run_step" && a.p_state === "skipped" && !a.p_skip_reason) { s.refused.push(fn); throw refusal("I-ANSWER skip_reason: Give the reason a step was skipped."); }   // 56:126 and 56:129: a skipped step with no reason is refused
+    if (fn === "run_step" && opt.refuseStep === a.p_step) { s.refused.push(fn); throw refusal("I-ANSWER step: refused for the test\nDETAIL: MARKERWORD Failing row"); }
     if (fn === "run_step") s.rows.add(a.p_run + "|" + a.p_step);
     if (fn === "run_step") {
       const d = a.p_documents === undefined ? [] : a.p_documents;
@@ -321,7 +325,7 @@ async function scenarios(dir) {
     const g = mk("end-g"); await g.w.settle(step("client-copy-pdf"), E("RUN")); await g.w.settle(step("page-plan"), E("SKIPPED", { rule: "not-local", line: "SKIPPED: off by position" }));
     const fg = await g.w.finish();
     ck("writer end: (g): a part off by position counts as made", fg.exit === 0 && fg.line === null, JSON.stringify([fg, g.logs]));
-    const h = mk("end-h"); await h.w.settle(step("client-copy-pdf"), E("RUN")); await h.w.settle(step("page-plan"), E("SKIPPED", { line: "SKIPPED: no analysis" }));
+    const h = mk("end-h"); await h.w.settle(step("client-copy-pdf"), E("RUN")); await h.w.settle(step("page-plan"), E("SKIPPED", { exit: 4, line: "SKIPPED: no analysis" }));
     const fh = await h.w.finish();
     ck("writer end: (h): a script's own SKIPPED (no rule) is not made: exit 1, 1 of 2, as the last log line", fh.exit === 1 && fh.line === END("1 of 2 not made") && last(h, fh), JSON.stringify([fh, h.logs]));
     const i = mk("end-i"); await i.w.settle(step("client-copy-pdf"), E("RUN")); await i.w.settle(step("page-plan"), E("SKIPPED", { rule: "some-new-rule", line: "SKIPPED: x" }));
@@ -482,6 +486,66 @@ async function scenarios(dir) {
     const d3 = await famRun("fam-d3", { famDown: true }), out = fs.readFileSync(path.join(d3.p, "db-outbox.jsonl"), "utf8");
     ck("writer fam (d3): a lost connection keeps run_families in the outbox, outside the exit; the other calls are sent", d3.fam.length === 0 && /"fn":"run_families"/.test(out) && d3.sink.ok.some((c) => c.fn === "run_step") && d3.fin.exit === 0 && !/DB FAMILIES/.test(d3.logs.join("\n")), JSON.stringify([d3.fin, d3.logs]));
   });
+  // WRITER-SKIP-REASON rows s1 to s10: a script's own skip reaches the board as 'script'; a refused call is recorded and passed over; a stop still stops; a resumed run is never put back to waiting
+  const boxOf = (p) => fs.readFileSync(path.join(p, "db-outbox.jsonl"), "utf8").split("\n").filter(Boolean).map((x) => JSON.parse(x));
+  const stepArgs = (sink, id) => (sink.ok.find((c) => c.fn === "run_step" && c.step === id) || { args: {} }).args;
+  await safe("writer s1-s5: crash", async () => {
+    const { p, sink, w, logs } = mk("s1", { env: { TEST_API_KEY: KEYVAL } });
+    await w.settle(step("k1"), E("SKIPPED", { skippedBy: "script", line: "SKIPPED: no US exit" }));
+    await w.settle(step("k2"), E("SKIPPED", { exit: 4, line: "SKIPPED: no US exit" }));
+    await w.settle(step("k3"), E("SKIPPED", { rule: "not-local", exit: 0, line: "SKIPPED: not local" }));
+    await w.settle(step("k3b"), E("SKIPPED", { rule: "not-local", exit: 4, skippedBy: "script", line: "SKIPPED: not local" }));
+    ck("writer s1: a step its own script skipped is skip_reason script", stepArgs(sink, "k1").p_skip_reason === "script" && stepArgs(sink, "k1").p_state === "skipped", JSON.stringify(stepArgs(sink, "k1")));
+    ck("writer s2: an old entry (SKIPPED, exit 4, no rule, no skippedBy) is script", stepArgs(sink, "k2").p_skip_reason === "script", JSON.stringify(stepArgs(sink, "k2")));
+    ck("writer s3: a rule keeps its own reason, never script (exit 0, and exit 4 with skippedBy)", stepArgs(sink, "k3").p_skip_reason === "not-local" && stepArgs(sink, "k3b").p_skip_reason === "not-local", JSON.stringify([stepArgs(sink, "k3"), stepArgs(sink, "k3b")]));
+    await w.settle(step("k4"), E("SKIPPED", { exit: 0, line: "SKIPPED: unknown" }));
+    const fin4 = await w.finish(), ref4 = boxOf(p).filter((x) => x.refused === null);
+    ck("writer s4: a skip with no rule, no skippedBy and exit 0 is refused: {refused: null}, nothing sent, finish says DB REFUSED: 1", ref4.length === 1 && ref4[0].step === "k4" && /no reason/.test(ref4[0].error || "") && !sink.attempts.some((c) => c.step === "k4") && /DB REFUSED: 1 calls \(k4\)/.test(fin4.line || "") && fin4.exit === 1 && logs.some((l) => /DB REFUSED: 1/.test(l)), JSON.stringify([ref4, fin4, logs]));
+    const m5 = mk("s5", { env: { TEST_API_KEY: KEYVAL } });
+    await m5.w.settle(step("c1"), E("SKIPPED", { skippedBy: "script", line: "SKIPPED: " + "a".repeat(481) + KEYVAL + "b".repeat(1400) }));
+    const d5 = String(stepArgs(m5.sink, "c1").p_detail), raw5 = fs.readFileSync(path.join(m5.p, "db-outbox.jsonl"), "utf8");
+    ck("writer s5: a 2000-character detail is stored as 500 code points ending ' [cut]', and holds no part of the key", Array.from(d5).length === 500 && d5.endsWith(" [cut]") && !d5.includes("sbp_") && !raw5.includes("sbp_"), JSON.stringify([Array.from(d5).length, d5.slice(-20), d5.includes("sbp_")]));
+  });
+  await safe("writer s6-s9: crash", async () => {
+    const mkr = (n, opt) => mk(n, { sink: fakeSink({ "run-1": "w1" }, opt) });
+    const a = mkr("s6", { refuseStep: "r1" });
+    await a.w.settle(step("r0"), E("RUN"));
+    await a.w.settle(step("r1"), E("BLOCKED", { reason: "BLOCKED: x | unblocks: y" }));
+    await a.w.settle(step("r2"), E("RUN"));
+    const fa = await a.w.finish(), ra = boxOf(a.p).filter((x) => x.refused !== undefined && x.refused !== null);
+    ck("writer s6: a refused call is passed over, the next call is sent, the exit is 1 and the line names the step", JSON.stringify(stateOf(a.sink)) === JSON.stringify(["r0:done", "r2:done"]) && fa.exit === 1 && /DB REFUSED: 1 calls \(r1\)/.test(fa.line || "") && !/DB OUTBOX/.test(fa.line || "") && a.logs.some((l) => /^DB: step r1 refused \(I-ANSWER\)$/.test(l)), JSON.stringify([stateOf(a.sink), fa, a.logs]));
+    ck("writer s6: {refused: seq, error} keeps the error's first line only (no DETAIL line)", ra.length === 1 && /^I-ANSWER step: refused for the test$/.test(ra[0].error || "") && !fs.readFileSync(path.join(a.p, "db-outbox.jsonl"), "utf8").includes("MARKERWORD"), JSON.stringify(ra));
+    const b = mk("s6", { sink: a.sink }), before = a.sink.attempts.filter((c) => c.step === "r1").length;
+    await b.w.settle(step("r1"), E("RUN", { kept: true }));
+    const fb = await b.w.finish();
+    ck("writer s7: a resume sends no {refused} call again and writes no held row for it", a.sink.attempts.filter((c) => c.step === "r1").length === before && boxOf(a.p).filter((x) => x.fn === "run_step" && x.step === "r1").length === 1 && fb.exit === 1, JSON.stringify([before, a.sink.attempts, fb]));
+    const c = mkr("s8", {}); c.sink.down = true;
+    await c.w.settle(step("t1"), E("RUN")); await c.w.settle(step("t2"), E("RUN"));
+    const sc = boxOf(c.p).filter((x) => x.stopped !== undefined), fc = await c.w.finish();
+    ck("writer s8: a stop writes {stopped}, the flush ends (no later call tried), the error holds no key", sc.length >= 1 && sc.every((x) => x.refused === undefined && typeof x.error === "string") && c.sink.ok.length === 0 && fc.exit === 1 && /DB OUTBOX: 2 calls not sent/.test(fc.line || ""), JSON.stringify([sc, fc]));
+    c.sink.down = false;
+    const c2 = mk("s8", { sink: c.sink }); await c2.w.finish();
+    ck("writer s8: a resume sends the stopped calls again", JSON.stringify(stateOf(c.sink)) === JSON.stringify(["t1:done", "t2:done"]), JSON.stringify(stateOf(c.sink)));
+    const d = mkr("s9", { refuseStep: "approve-business" });
+    put(d.p, APPROVAL_FILE.business, '{"approved":false}');
+    await d.w.settle(step("approve-business"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the business facts", inputs: [], outputs: [], evidence: [] } }));
+    const fd = await d.w.finish(), box9 = boxOf(d.p), waitCall = box9.find((x) => x.fn === "run_wait");
+    ck("writer s9: the refused step's run_wait is recorded refused once, and its approval document is stored", waitCall && box9.filter((x) => x.refused === waitCall.seq).length === 1 && !d.sink.ok.some((x) => x.fn === "run_wait") && d.sink.ok.some((x) => x.fn === "run_document" && x.args.p_kind === "approval-business") && fd.exit === 1, JSON.stringify([box9.map((x) => Object.keys(x)[0] + ":" + (x.fn || x.step || "")), d.sink.ok.map((x) => x.fn), fd]));
+  });
+  await safe("writer s10: crash", async () => {
+    const sink = fakeSink(), down = mk("s10", { sink }); sink.down = true;
+    await down.w.settle(step("p1"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the menu page", inputs: [], outputs: [], evidence: [] } }));
+    await down.w.finish();
+    const oldWait = boxOf(down.p).find((x) => x.fn === "run_wait");
+    sink.down = false;
+    const again = mk("s10", { sink });
+    await again.w.settle(step("p2"), E("RUN")); await again.w.finish();
+    ck("writer s10: a run_wait of another take is closed and not sent; the run_step before it is sent", !!oldWait && boxOf(down.p).some((x) => x.closed === oldWait.seq) && !sink.ok.some((x) => x.fn === "run_wait") && sink.ok.some((x) => x.step === "p1" && x.fn === "run_step"), JSON.stringify([oldWait, sink.ok.map((x) => x.fn + ":" + x.step)]));
+    const third = mk("s10", { sink });
+    await third.w.settle(step("p3"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the hours", inputs: [], outputs: [], evidence: [] } })); await third.w.finish();
+    const waits10 = sink.ok.filter((x) => x.fn === "run_wait");
+    ck("writer s10: a run_wait of this take is sent (once, for its own step)", waits10.length === 1 && waits10[0].step === "p3", JSON.stringify(waits10.map((x) => x.step)));
+  });
   return results;
 }
 
@@ -526,6 +590,19 @@ const MUTANTS = [
   { name: "missing: an adopted step written done, not skipped/held", patches: [{ file: "lib-run-writer.mjs", from: "const held = (entry.adopted || entry.kept) && !new Set", to: "const held = false && !new Set" }], expect: [/^writer a: an adopted step/, /^writer m9 \(a\): the held/] },
   { name: "missing: a kept step sent as done", patches: [{ file: "lib-run-writer.mjs", from: "(entry.adopted || entry.kept) && !new Set", to: "entry.adopted && !new Set" }], expect: [/^writer m9 \(R1\): a kept step in a new run/] },
   { name: "missing: a resumed run resends a done step as held", patches: [{ file: "lib-run-writer.mjs", from: "if (entry.kept && sentHere.entries", to: "if (false && sentHere.entries" }], expect: [/^writer m9 \(R1\): a kept step in the same run id/] },
+  { name: "writer: the script skip reason dropped", patches: [{ file: "lib-run-writer.mjs", from: "(entry.skippedBy === \"script\" ? \"script\" : null) || ", to: "" }], expect: [/^writer s1/] },
+  { name: "writer: the exit-4 fallback dropped", patches: [{ file: "lib-run-writer.mjs", from: " || (!entry.rule && !entry.skippedBy && entry.exit === 4 ? \"script\" : null)", to: "" }], expect: [/^writer s2/] },
+  { name: "writer: the exit-4 fallback before the rule", patches: [{ file: "lib-run-writer.mjs", from: "row.skipReason = RULE_ID[entry.rule] || entry.rule || ", to: "row.skipReason = (entry.exit === 4 ? \"script\" : null) || RULE_ID[entry.rule] || entry.rule || " }], expect: [/^writer s3/] },
+  { name: "writer: a refused toRows not counted", patches: [{ file: "lib-run-writer.mjs", from: "refusedNow.length ? \"DB REFUSED: \"", to: "0 ? \"DB REFUSED: \"" }], expect: [/^writer s4/] },
+  { name: "writer: the detail cut removed", patches: [{ file: "lib-run-writer.mjs", from: "return cp.length <= CUT ?", to: "return cp.length <= 1e9 ?" }], expect: [/^writer s5/] },
+  { name: "writer: the detail cut before the scrub", patches: [{ file: "lib-run-writer.mjs", from: "cutDetail(scrub([row.detail, ...notes].filter(Boolean).join(\"; \")))", to: "scrub(cutDetail([row.detail, ...notes].filter(Boolean).join(\"; \")))" }], expect: [/^writer s5/] },
+  { name: "writer: a refusal read as a stop", patches: [{ file: "lib-run-writer.mjs", from: "if (err && err.kind === \"refused\") {", to: "if (false) {" }], expect: [/^writer s6/] },
+  { name: "writer: a refusal acked silently", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(err.message) });", to: "append({ ack: e.seq });" }], expect: [/^writer s6/] },
+  { name: "writer: a refusal without its error", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(err.message) });", to: "append({ refused: e.seq, run });" }], expect: [/^writer s6: \{refused/] },
+  { name: "writer: {refused} read as unsent", patches: [{ file: "lib-run-writer.mjs", from: "{ gone.add(x.refused); refused.push(x); }", to: "{ refused.push(x); }" }], expect: [/^writer s7/] },
+  { name: "writer: an old take run_wait resent", patches: [{ file: "lib-run-writer.mjs", from: "if (e.fn === \"run_wait\" && e.take !== take) {", to: "if (false) {" }], expect: [/^writer s10/] },
+  { name: "writer: this take run_wait closed", patches: [{ file: "lib-run-writer.mjs", from: "if (e.fn === \"run_wait\" && e.take !== take) {", to: "if (e.fn === \"run_wait\") {" }], expect: [/^writer s10/] },
+  { name: "writer: the DETAIL line kept in the error", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(err.message) });", to: "append({ refused: e.seq, run, error: String(err.message) });" }], expect: [/^writer s6: \{refused/] },
 ];
 if (isMain(import.meta.url) && process.argv.slice(2).includes("--help")) { console.log("usage: node test-run-writer.mjs [--no-mutants] [--mutant <name part>]"); process.exit(0); }
 if (isMain(import.meta.url)) process.exitCode = await main({ label: "RUN WRITER", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });

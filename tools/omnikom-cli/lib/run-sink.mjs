@@ -13,7 +13,7 @@ import { redact } from './redact.mjs';
 
 export const BUCKET = 'audit';
 
-const valueLit = (k, v) => {
+export const valueLit = (k, v) => {
   if (v === null || v === undefined) return 'null';
   if (k === 'p_run') return uuidLit(v);
   if (typeof v === 'object') return jsonLit(v);
@@ -21,12 +21,31 @@ const valueLit = (k, v) => {
   return lit(v);
 };
 
+// the pure call text, shared with the local test sink (writer-db): select service.<fn>(p_a => value, ...)
+export function buildCall(fn, args = {}) {
+  const list = Object.entries(args).map(([k, v]) => {
+    if (!/^p_[a-z0-9_]+$/.test(k)) throw new Usage('a sink argument is named p_<name>');
+    return `${k} => ${valueLit(k, v)}`;
+  });
+  return `select service.${fn}(${list.join(', ')})`;
+}
+
+// a failed call as an Error: kind 'refused' (code I-*, or SQLSTATE class 22 or 23) or 'stop' (everything else)
+export function callFailure(r, safe) {
+  const e = new Error(safe(r.message));
+  e.code = r.code; e.state = r.state;
+  e.kind = (/^I-/.test(r.code || '') || /^2[23]/.test(r.state || '')) ? 'refused' : 'stop';
+  return e;
+}
+
 export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch, runId, worker = null, workspaceId = null, target = 'staging' } = {}) {
   if (target !== 'staging') throw new Blocked('the run sink writes to staging only (beta): it runs for --target staging and for no other target', 'use --target staging');
   if (runId !== undefined && runId !== null && !isUuid(runId)) throw new Usage('the run sink needs OMNIKOM_RUN_ID, a uuid');   // job 10b: the import builds it with no run id and binds run_import's with setRun
   const tgt = resolveTarget('staging', env);
-  const sql = makeSql({ url: tgt.dbUrl, spawn, env });
-  const safe = text => redact(String(text), env).slice(0, 300);
+  const sql = makeSql({ url: tgt.dbUrl, spawn, env, verbose: true });
+  const hostName = (() => { try { return new URL(tgt.dbUrl).hostname; } catch { return ''; } })();
+  const mask = (t, s, to) => (s ? t.split(s).join(to) : t);
+  const safe = text => mask(mask(redact(String(text), env), hostName, '[host]'), tgt.ref, '[ref]').slice(0, 300);
   let ws = workspaceId, run = runId || null;
   const needRun = what => { if (!run) throw new Error(`the run id is not bound yet: ${what} waits for run_import and setRun`); };
 
@@ -39,12 +58,8 @@ export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch
   async function call(fn, args = {}) {
     if (!/^[a-z_][a-z0-9_]*$/.test(fn)) throw new Usage('the sink calls a service function by its plain name');
     if (fn !== 'run_import') needRun(`the call ${fn}`);
-    const list = Object.entries(args).map(([k, v]) => {
-      if (!/^p_[a-z0-9_]+$/.test(k)) throw new Usage('a sink argument is named p_<name>');
-      return `${k} => ${valueLit(k, v)}`;
-    });
-    const r = sql.scalar(`select service.${fn}(${list.join(', ')})`);
-    if (!r.ok) throw new Error(safe(r.message));   // one meaning: a failure throws, the refusal text in the message
+    const r = sql.scalar(buildCall(fn, args));
+    if (!r.ok) throw callFailure(r, safe);   // one meaning: a failure throws, the refusal text in the message
     return r.value === undefined || r.value === '' ? null : r.value;   // job 10b: the function's value (run_import: the run id, run_end: the state), null for a void one
   }
 

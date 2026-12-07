@@ -480,7 +480,7 @@ export async function runSeo(o) {
     const oc = stepOutcome(step, { code, lastLine: [lastLine(err), lastLine(out)].filter(Boolean), output: `${out}\n${err}`, evidence: ev });
     const state = outcomeState(oc), line = clip(oc.line);
     if (state === 'RUN') return { ...runEntry(step, ev, done), exit: code, line };
-    if (state === 'PARTIAL' || state === 'BLOCKED' || state === 'SKIPPED') return { ...done, state, exit: code, line, ...(state === 'BLOCKED' ? { outside: outsideLine(oc.line) } : {}) };
+    if (state === 'PARTIAL' || state === 'BLOCKED' || state === 'SKIPPED') return { ...done, state, exit: code, line, ...(state === 'BLOCKED' ? { outside: outsideLine(oc.line) } : {}), ...(state === 'SKIPPED' ? { skippedBy: 'script' } : {}) };
     // exit 3 and the owner's answers: the step is WAITING for them (the script runs again on the next resume)
     if (state === 'WAITING') return { ...done, state, exit: code, line, waiting: { who: ["the owner's answers"], brief: oc.message, inputs: [], outputs: [], evidence: [], runStartedAt: iso(runStartMs) } };
     // a failure the engine named: exit 3 or 4 without its prefix line breaks the contract, and the table names the line that is missing (never a made-up reason)
