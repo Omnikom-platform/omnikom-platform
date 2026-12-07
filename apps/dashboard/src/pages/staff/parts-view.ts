@@ -26,6 +26,7 @@ export const WORDS = {
   dataHeld: t('DP-1.7-04', 'Data held'),
   dataMissing: t('DP-1.7-04', 'Data missing'),
   dataTooOld: t('DP-1.7-04', 'Data too old'),
+  dataBoard: t('DP-1.7-04', 'Measured by the board'),
   turnOff: t('DP-1.7-05', 'Turn off'),
   turnOn: t('DP-1.7-05', 'Turn on'),
   reason: t('DP-1.7-05', 'Reason'),
@@ -63,7 +64,7 @@ export interface PartLine { kind: 'on' | 'pill' | 'switch'; label: string; reaso
 export function partView(p: BoardPart): PartLine {
   if (p.mode === 'off_criteria') return { kind: 'pill', label: WORDS.offCriteria, reason: p.reason ? pillReason(p.reason) : WORDS.noReason, data: null };
   if (p.mode === 'off_manager') return { kind: 'switch', label: WORDS.offManager, reason: p.reason, data: null };
-  const data = p.data ? DATA_WORDS[p.data] : null;
+  const data = p.data ? DATA_WORDS[p.data] : WORDS.dataBoard;
   if (p.held_by_manager) return { kind: 'switch', label: WORDS.onByManager, reason: p.reason, data };
   return { kind: 'on', label: WORDS.on, reason: null, data };
 }

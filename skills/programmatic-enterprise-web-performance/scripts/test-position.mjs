@@ -13,7 +13,7 @@ const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const SKILL = path.resolve(here, "..");   // the real tree: schemas/engine-parts.json and pipeline.json are read from here, never from a mutant copy
-const PARTS = JSON.parse(fs.readFileSync(path.join(SKILL, "schemas", "engine-parts.json"), "utf8"));
+const PARTS_REAL = JSON.parse(fs.readFileSync(path.join(SKILL, "schemas", "engine-parts.json"), "utf8"));
 const PIPELINE = JSON.parse(fs.readFileSync(path.join(SKILL, "pipeline.json"), "utf8"));
 
 const IDS = ["demand", "trends", "serp", "bing", "maps", "competitors", "reviews", "ai", "ads", "index", "social", "speed", "authority", "site-phrases", "site-checks", "search-console", "listing", "anchors", "directories", "forums"];
@@ -61,7 +61,8 @@ const J = (v) => JSON.stringify(v);
 const RULES_ALL = ["site-none", "profile-none", "not-local"];
 const sw = (part, mode, reason = "the manager said so") => ({ part, mode, reason, by_staff: "11111111-1111-4111-8111-111111111111", at: "2026-12-04T10:00:00Z" });
 
-async function scenarios(dir) {
+async function scenarios(dir, fault) {
+  const PARTS = fault?.parts ? fault.parts(structuredClone(PARTS_REAL)) : PARTS_REAL;   // a mutant changes the parts list only; the code under test is the real one
   const results = [], check = checker(results);
   const L = await import(pathToFileURL(path.join(dir, "lib-position.mjs")).href + "?t=" + Math.random());
   const plan = (pos, switches = [], manifest = MANIFEST) => L.plan(pos, switches, manifest, PARTS);
@@ -70,7 +71,11 @@ async function scenarios(dir) {
 
   // --- engine-parts.json: the one list
   eq("parts: exactly the 20 ids, in order", PARTS.map((p) => p.id), IDS);
-  check("parts: each has a label, a steps list and an offWhen list", PARTS.every((p) => typeof p.label === "string" && p.label.length > 2 && Array.isArray(p.steps) && p.steps.length && Array.isArray(p.offWhen)), "a part lacks label, steps or offWhen");
+  check("parts: each has a label, a steps list and an offWhen list; the steps list is empty only for site-phrases", PARTS.every((p) => typeof p.label === "string" && p.label.length > 2 && Array.isArray(p.steps) && (p.steps.length > 0) !== (p.id === "site-phrases") && Array.isArray(p.offWhen)), "a part lacks label, steps or offWhen, or its steps list is empty (or full) wrongly");
+  const stepsOf = (id) => PARTS.find((p) => p.id === id)?.steps;
+  eq("parts: directories serves capture-directories, collect-reviews and local", stepsOf("directories"), ["capture-directories", "collect-reviews", "local"]);
+  eq("parts: site-checks serves snapshot, checker and local", stepsOf("site-checks"), ["snapshot", "checker", "local"]);
+  eq("parts: site-phrases serves no step", stepsOf("site-phrases"), []);
   for (const [rule, ids] of Object.entries(OFF_WHEN)) eq("parts: rule " + rule + " turns off exactly " + ids.join(","), PARTS.filter((p) => p.offWhen.includes(rule)).map((p) => p.id).sort(), [...ids].sort());
   check("parts: every offWhen is a known rule", PARTS.every((p) => p.offWhen.every((r) => r in OFF_WHEN)), "unknown rule in offWhen");
   const pipeIds = PIPELINE.steps.map((s) => s.id);
@@ -138,6 +143,8 @@ async function scenarios(dir) {
   eq("plan: notLocalOffice keeps the listing part ON", row(p.notLocalOffice.parts, "listing").mode, "ON");
   eq("plan: notLocalOffice turns off the maps part", row(p.notLocalOffice.parts, "maps").mode, "OFF");
   check("plan: notLocalOffice capture-maps lists only its maps half", J(row(p.notLocalOffice.steps, "capture-maps").halves.map((h) => h.part)) === J(["maps"]), J(row(p.notLocalOffice.steps, "capture-maps")));
+  eq("plan: online, no profile, site: local halves are maps, listing, directories", row(p.online.steps, "local").halves.map((h) => h.part), ["maps", "listing", "directories"]);
+  eq("plan: online, no profile, no site: local halves are maps, site-checks, listing, directories", row(plan({ ...FIX.online, site: "none" }).steps, "local").halves.map((h) => h.part), ["maps", "site-checks", "listing", "directories"]);
   eq("plan: unknownProfile turns nothing off", off(p.unknownProfile.parts), []);
   eq("plan: unknownProfile states profile unknown", p.unknownProfile.notes, ["profile unknown"]);
   eq("plan: unknownProfile writes no finding", p.unknownProfile.findings, []);
@@ -319,7 +326,12 @@ async function scenarios(dir) {
 }
 
 // Each mutant breaks one line of lib-position.mjs; the named assertions must turn red.
+const dropLocal = (id) => (parts) => parts.map((p) => (p.id === id ? { ...p, steps: p.steps.filter((s) => s !== "local") } : p));
 const MUTANTS = [
+  { name: "parts: directories drops local", patches: [], parts: dropLocal("directories"), expect: [/^parts: directories serves/, /^plan: online, no profile, site: local halves/] },
+  { name: "parts: site-checks drops local", patches: [], parts: dropLocal("site-checks"), expect: [/^parts: site-checks serves/, /^plan: online, no profile, no site: local halves/] },
+  { name: "parts: site-phrases takes autocomplete-import back", patches: [], parts: (parts) => parts.map((p) => (p.id === "site-phrases" ? { ...p, steps: ["autocomplete-import"] } : p)), expect: [/^parts: site-phrases serves no step/, /^parts: each has a label/] },
+  { name: "parts: forums has an empty steps list", patches: [], parts: (parts) => parts.map((p) => (p.id === "forums" ? { ...p, steps: [] } : p)), expect: [/^parts: each has a label/, /^parts: the steps that serve no part/] },
   { name: "the beta key is ignored", patches: [{ file: "lib-position.mjs", from: "if (p.beta === \"off\") return out(", to: "if (false) return out(" }], expect: [/^C1: forums is OFF by beta/] },
   { name: "a manager ON loses to beta", patches: [{ file: "lib-position.mjs", from: "if (row && row.mode === \"on\") return hit ?", to: "if (row && row.mode === \"on\" && p.beta !== \"off\") return hit ?" }], expect: [/^C1: a manager ON wins over beta/] },
   { name: "a bad beta value is accepted", patches: [{ file: "lib-position.mjs", from: "if (p.beta !== undefined && p.beta !== \"off\") throw", to: "if (false) throw" }], expect: [/^C1: a beta value other than off is refused/] },
