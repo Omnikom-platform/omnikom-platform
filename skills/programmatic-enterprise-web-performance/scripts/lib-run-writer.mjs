@@ -10,6 +10,8 @@ import { familiesOf, SEND_BEFORE_WAIT } from "./lib-family-rows.mjs";
 export const LIMITS = { body: 200000, docs: 200, name: 300 };
 // the two steps whose files the board reads by kind (the run screen's PDF link and plan view): their documents carry the step id as the kind, every other document is "evidence"; a test reads both ids from pipeline.json
 export const KIND_STEPS = ["client-copy-pdf", "page-plan"];
+// the kind of a run document that is a file a person signs FROM (an input of an approval step), named by its path in the run folder; "approval-<kind>" stays the signed file itself (run-view.ts docName reads that prefix)
+export const SIGNED_INPUT = "signed-input";
 const RULE_ID = { manager: "off-manager" };
 const OUTBOX = "db-outbox.jsonl";
 // J1: a lost connection keeps run_families unsent for the next resend, and keeps it out of finish()'s left count
@@ -94,6 +96,19 @@ export async function approvalDocOf(pewp, stepId, upload) {
   return abs && fs.existsSync(abs) ? fileDoc(rel, abs, "approval-" + APPROVAL_STEP[stepId], upload) : null;
 }
 
+// the input files of a person-waiting step (entry.waiting.inputs: the manifest step's inputs, written by tools/omnikom-cli/lib/seo-run.mjs (waiting = { inputs: step.inputs }), absolute paths, or names relative to the run folder), as { found: [{ name, abs }], missing: [name] }; no cap
+export function signedInputs(pewp, entry) {
+  const found = [], missing = [], seen = new Set();
+  for (const p of (entry.waiting && Array.isArray(entry.waiting.inputs) ? entry.waiting.inputs : [])) {
+    if (typeof p !== "string" || !p) continue;
+    const abs = path.resolve(pewp, p), name = path.relative(pewp, abs).split(path.sep).join("/");
+    if (seen.has(name)) continue; seen.add(name);
+    let ok = false; try { ok = fs.statSync(abs).isFile(); } catch { /* missing */ }
+    (ok ? found : missing).push(ok ? { name, abs } : name);
+  }
+  return { found, missing };
+}
+
 export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], log = () => {}, now = () => new Date().toISOString() }) {
   const file = path.join(pewp, OUTBOX);
   const keys = [...secrets, ...Object.entries(env).filter(([k, v]) => /KEY|SECRET|TOKEN|PASSWORD|DB_URL/i.test(k) && typeof v === "string" && v.length >= 8).map(([, v]) => v)];
@@ -109,11 +124,17 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   // one file as one document (fileDoc below); null = left out
   const docOf = (name, abs, kind = "evidence") => fileDoc(name, abs, kind, sink.upload);
   // the file a person reads at approve-<kind>, as a run document of kind approval-<kind>, named by its path in the run folder; enqueued before the one run_wait (58:166 refuses every later call)
-  async function approvalDocument(stepId) {
+  async function approvalDocument(stepId, ins = { found: [] }) {
     try {
       const d = await approvalDocOf(pewp, stepId, sink.upload);
       if (d) enqueueCall("run_document", "approval/" + d.name, null, { p_run: run, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: d.storage_path ?? null, p_sha256: d.sha256 ?? null });
     } catch (e) { say("DB: approval file for " + stepId + " not written: " + e.message); }
+    for (const f of ins.found) {   // every input the person signs from, with the sha256 of its raw bytes; LIMITS.docs does not apply
+      try {
+        const d = await docOf(f.name, f.abs, SIGNED_INPUT);
+        if (d) enqueueCall("run_document", "signed-input/" + d.name, null, { p_run: run, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: d.storage_path ?? null, p_sha256: d.sha256 ?? null });
+      } catch (e) { say("DB: signed input " + f.name + " not written: " + e.message); }
+    }
   }
   async function documents(stepId, entry) {
     const seen = new Map();
@@ -174,6 +195,8 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       if (END_STEPS.includes(step.id)) { endPlanned.add(step.id); if (row.state === "done" || held || (row.state === "skipped" && MADE_SKIPS.includes(entry.rule))) endMade.add(step.id); }   // held (job 9) or skipped by a listed rule: made
       let docs = [], notes = [];
       if (row.docs) ({ docs, notes } = await documents(step.id, entry));
+      const ins = row.need && APPROVAL_STEP[step.id] ? signedInputs(pewp, entry) : { found: [], missing: [] };   // approval stages only: a file signed from is not an input of any other wait
+      for (const m of ins.missing) notes.push("signed input missing: " + m);
       if (row.claude) waits.push({ step: step.id, need: ("Claude step " + step.id + ": " + row.claude).slice(0, 300) });   // job 7d: nobody answers a Claude step in the taker's child; parked like an approval, else the sweep fails the run after 15 minutes
       if (row.need) waits.push({ step: step.id, need: row.need });
       {
@@ -181,7 +204,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
         enqueueCall("run_step", step.id, row.state, { p_run: run, p_worker: worker, p_step: step.id, p_station: entry.module ?? step.module ?? null, p_part: step.part ?? null, p_state: row.state, p_skip_reason: row.skipReason,
           p_started: entry.startedAt ?? null, p_ended: entry.endedAt ?? now(), p_detail: detail, p_fresh_until: freshUntil, p_documents: docs });
       }
-      if (row.need && APPROVAL_STEP[step.id]) await approvalDocument(step.id);
+      if (row.need && APPROVAL_STEP[step.id]) await approvalDocument(step.id, ins);
       for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + "\n");
     } catch (e) { say("DB: step " + step.id + " not written: " + e.message); }
     await flush();
