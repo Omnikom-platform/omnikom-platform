@@ -3,7 +3,7 @@ import { Link, useParams } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { t } from '../../plan';
 import { staffBeta } from '../../api';
-import { useClientBoard } from '../../data';
+import { useClientBoard, useClientData } from '../../data';
 import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import { RunLink } from './RunLink';
@@ -27,6 +27,7 @@ export function Parts() {
   const { ws } = useParams({ strict: false }) as { ws: string };
   const qc = useQueryClient();
   const board = useClientBoard(ws);
+  const entries = useClientData(ws);
   const name = board.data?.[0]?.name;
   useEffect(() => { document.title = name ? `${name}: ${t('DP-1.7-15', 'parts')}` : t('DP-1.7-15', 'Parts'); }, [name]);
   if (board.error) return <p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p>;
@@ -37,7 +38,7 @@ export function Parts() {
   return (
     <section className={css.page}>
       <PartsHead ws={ws} name={row?.name ?? 'Parts'} />
-      {row ? <PartsBoard board={{ clients: [row] }} setPart={(p, m, r) => after(calls.setPart(p, m, r))} applyPlan={() => after(calls.replan())} queueRun={k => after(calls.queueRun(k))} activeRun={row.last_run} /> : <p data-plan="DP-1.7-15">This client was not found.</p>}
+      {row ? <PartsBoard board={{ clients: [row] }} setPart={(p, m, r) => after(calls.setPart(p, m, r))} applyPlan={() => after(calls.replan())} queueRun={k => after(calls.queueRun(k))} activeRun={row.last_run} entries={{ data: entries.data, error: entries.isError, loading: entries.isLoading }} /> : <p data-plan="DP-1.7-15">This client was not found.</p>}
     </section>
   );
 }

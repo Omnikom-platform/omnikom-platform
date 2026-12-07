@@ -11,7 +11,6 @@ crm_tested	-	parked: the CRM webhook test outcome belongs to the automatic CRM p
 job_site	-	unplanned: the site and deploy target of a job made for job-callback, which does not call it
 lead_event	-	parked: the migration says push-lead and capture-lead write it; push-lead is not built and the CRM push is ruled out (1-product.md)
 lead_sms_stop	C11	the SMS STOP intake is the missing half of C11
-client_data	-	beta: the staff tool reads a client's score and 14 families through it; the staff-beta door does not call it yet
 run_families	-	beta: the laptop's write of a client's score and 14 families is AUDIT's run-import.mjs (job 10), not built yet
 run_import	-	beta: the laptop's importer of a finished engine run is AUDIT's run-import.mjs (job 10), not built yet
 run_step	-	beta: the machine writer of the audit run is AUDIT's, not built yet; take.mjs only starts, beats and ends a run
