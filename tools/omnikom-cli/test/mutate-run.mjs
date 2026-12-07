@@ -453,6 +453,18 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   check('mutate run: without --bail every FAIL is printed and the run goes on to the end (the full run and the baseline are unchanged)',
     b3.exits.length === 0 && b3.ran === 4 && b3.said.filter(l => l.startsWith('FAIL')).length === 2 && b3.counts.failed === 2, JSON.stringify(b3));
 
+  // a child process of this runner file with --bail on a small fixture: an ok check does not stop it, the first FAIL does (the marker lines show where it went)
+  const fxDir = mkdtempSync(join(tmpdir(), 'omnikom-cli-bailfx-'));
+  try {
+    const fx = join(fxDir, 'fixture.mjs');
+    writeFileSync(fx, "import { makeCheck } from " + JSON.stringify(pathToFileURL(join(CLI_ROOT, 'test', 'mutate-run.mjs').replace(/\\/g, '/')).href) + ";\n" +
+      "const { check } = makeCheck({ bail: true });\ncheck('fx first is ok', true);\nconsole.log('MARKER after the ok check');\ncheck('fx second is red', false, 'why');\nconsole.log('MARKER after the FAIL');\ncheck('fx third', true);\n");
+    const fr = spawnSync(process.execPath, [fx], { encoding: 'utf8', timeout: 60000 });
+    const fo = String(fr.stdout);
+    check('mutate run: --bail in a child process on a fixture suite stops at its first FAIL and not at an ok check (the marker after the ok check is printed, the marker after the FAIL is not, exit 1)',
+      fr.status === 1 && fo.includes('MARKER after the ok check') && /^FAIL fx second is red: why$/m.test(fo) && !fo.includes('MARKER after the FAIL') && fo.includes('--bail: stopped at the first FAIL'), JSON.stringify({ status: fr.status, out: fo.slice(0, 300), err: String(fr.stderr).slice(0, 120) }));
+  } finally { rmSync(fxDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); }
+
   // the real run.mjs on a broken copy: one FAIL line and the stop line, long before the end of the suite. Not in the child itself (it would run this test again).
   // (and only when the fake-exit checks above showed a stop at all: a --bail that never stops would send the child through the whole suite)
   if (!process.env.OMNIKOM_BAIL_TEST_CHILD && same(b1.exits, [1]) && b2.exits.length === 0) {
