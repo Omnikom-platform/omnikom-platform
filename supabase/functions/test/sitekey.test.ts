@@ -95,6 +95,14 @@ t('sitekey [E5-SIG] U4 the site id is case-blind and clear empties', async () =>
   c.clear(); eq(c.get(SITE_A), null, 'cleared');
 });
 
+t('sitekey [E5-SIG] U5 with no clock argument the cache reads real time', async () => {
+  const { SiteKeyCache } = await fresh(); const c = new SiteKeyCache(50, 3), k = [{ id: 'k', secret: 's' }];
+  c.put(SITE_A, k);
+  eq(c.get(SITE_A), k, 'held at once');
+  await new Promise(r => setTimeout(r, 150));
+  eq(c.get(SITE_A), null, 'gone after the ttl, by the default clock');
+});
+
 t('sitekey [E5-SIG] C0 control: cold cache, door shut, a wrong-key post reaches the door', async () => {
   await fresh(); await seedAll();
   await doorShut(async () => { const r = await send({ key: WRONG }); eq(r.status, 500, 'reaches the door: ' + r.text); eq(code(r), 'CONFIG', 'CONFIG'); });
