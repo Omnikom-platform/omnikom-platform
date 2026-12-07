@@ -154,6 +154,8 @@ export function isNationalPlace(name) {
   return w.length > 0 && w.every((x) => NATIONAL_WORD.test(x));
 }
 export const isPlaceLabel = (name) => / and /i.test(String(name ?? "")) || /[&;]/.test(String(name ?? "")) || (String(name ?? "").match(/,/g) || []).length >= 2;
+// the places the writer saves: every business.locations[].serviceArea string, trimmed, once (the writer builds no top-level serviceArea)
+export const placesOf = (business) => [...new Set((business?.locations || []).flatMap((l) => l?.serviceArea || []).map((p) => String(p).trim()).filter(Boolean))];
 export function knownPlaces(business) {
   const out = new Map();
   const add = (city, state) => {
