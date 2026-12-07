@@ -359,9 +359,10 @@ export async function runSeo(o) {
   // a step the log does not know whose outputs and evidence are already there and not older than its inputs: adopted, not run again
   function adoptable(step) {
     if (entries.has(step.id)) return null;   // the log knows it (a failure stays a failure)
-    const a = adoptStep(step, { vars });
+    const mf = o.manifest.steps.find(x => x.id === step.id);   // the prepared step does not carry datedBy: read it from the manifest as claudeMarkOf does
+    const a = adoptStep(mf && typeof mf.datedBy === 'string' ? { ...step, datedBy: mf.datedBy } : step, { vars });
     if (a.notCurrent) why.set(step.id, a.reason);
-    return a.ok ? evidenceState(step, vars, { since: 0 }) : null;
+    return a.ok ? { ev: evidenceState(step, vars, { since: 0 }), at: a.at } : null;
   }
   const evidenceOf = ev => uniq(ev.files.map(f => f.path));
   const runEntry = (step, ev, extra = {}) => { const all = evidenceOf(ev); return { ...extra, id: step.id, module: step.module, state: 'RUN', evidence: all.slice(0, MAX_EVIDENCE), evidenceCount: all.length }; };
@@ -393,8 +394,8 @@ export async function runSeo(o) {
       if (ev) return { final: { entry: runEntry(step, ev, entries.get(step.id)), how: 'already done', store: false } };
     }
     if (!forced) {
-      const ev = adoptable(step);
-      if (ev) return { final: { entry: runEntry(step, ev, { adopted: true, adoptedAt: iso(Date.now()), evidenceAt: iso(Math.max(...ev.files.map(f => f.mtimeMs))) }), how: 'adopted', store: true } };
+      const ad = adoptable(step);
+      if (ad) return { final: { entry: runEntry(step, ad.ev, { adopted: true, adoptedAt: iso(Date.now()), evidenceAt: ad.at }), how: 'adopted', store: true } };
     }
     // AB-11: a source ruled not gathered settles for its dependents; a step whose every source is ruled has nothing to work on and is skipped by rule (a RUN or SKIPPED source among them: it runs, and its script says what it can do without the rest)
     if (step.dependsOn.length > 0 && step.dependsOn.every(isRuled)) return { final: { entry: { id: step.id, module: step.module, state: 'SKIPPED', rule: SOURCE_RULED, line: `SKIPPED: its source ${step.dependsOn.join(', ')} was ruled not gathered`, endedAt: iso(Date.now()) }, how: null, store: true } };

@@ -1185,7 +1185,8 @@
     "{pewp}/captures/ai-oneshot/asked.json"
    ],
    "kind": "time-sensitive",
-   "maxAgeDays": 30
+   "maxAgeDays": 30,
+   "datedBy": "askedAt"
   },
   {
    "id": "ai-count",
