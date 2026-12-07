@@ -1905,8 +1905,7 @@
     "{pewp}/approved/business.json"
    ],
    "outputs": [
-    "{pewp}/captures/reputation/",
-    "{pewp}/captures/local/citations.json"
+    "{pewp}/captures/reputation/"
    ],
    "dependsOn": [
     "research-plan",
@@ -1921,8 +1920,7 @@
    "pace": null,
    "timeoutMinutes": 30,
    "evidence": [
-    "{pewp}/captures/reputation/",
-    "{pewp}/captures/local/citations.json"
+    "{pewp}/captures/reputation/"
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 90,
