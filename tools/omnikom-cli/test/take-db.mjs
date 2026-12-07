@@ -75,10 +75,12 @@ export async function takeDbTests({ check, cli, db, port }) {
   const ok = (name, v, d = '') => check('take-db: ' + name, v === true, clean(d));
 
   // a. right sha, approved, confirmed -> signed once
+  let aKeys = null;   // the keys of the run-key.json that case a's take wrote (a profile key), for e3's planted file
   { const c = seed('a'); answer(c, { sha256: sha(SEEDS), approved: true });
     const t = await take(db.url); folder(c, t.skillDir); const r = await t.go();
     ok('a: a confirmed approval with the right sha calls approve.mjs once for seeds', t.calls.approve.length === 1 && kinds(t.calls)[0] === 'seeds', JSON.stringify(kinds(t.calls)) + ' ' + r.all);
-    ok('a: the run is not waiting for a person', !state(c).startsWith('waiting_person'), state(c)); }
+    ok('a: the run is not waiting for a person', !state(c).startsWith('waiting_person'), state(c));
+    try { aKeys = Object.keys(JSON.parse(readFileSync(join(t.skillDir, 'site-checks', c.slug, '.pewp', 'run-key.json'), 'utf8'))).sort(); } catch {} }
   // a2. the targets file: the same chain, its own file name
   { const c = seed('a2'); answer(c, { sha256: sha(SEEDS), approved: true }, true, 'targets');
     const t = await take(db.url); const pewp = folder(c, t.skillDir); writeFileSync(join(pewp, 'targets.json'), SEEDS); const r = await t.go();
@@ -109,29 +111,33 @@ export async function takeDbTests({ check, cli, db, port }) {
       parts: LP.loadParts().map(p => p.id === 'ai' ? { part: 'ai', mode: 'off_manager', reason: 'TEST manager off' } : p.id === 'serp' ? { part: 'serp', mode: 'on', reason: 'TEST manager hold' } : p.id === 'speed' ? { part: 'speed', mode: 'off_criteria', reason: 'site-none' } : { part: p.id, mode: 'on', reason: null }) };
     const canon = v => Array.isArray(v) ? v.map(canon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])])) : v;   // jsonb reorders keys in the frozen snapshot
     const readJ = (pewp, name) => JSON.parse(readFileSync(join(pewp, name), 'utf8'));
-    const go = async (tag, pos, stale = false) => { const c = seed(tag, JSON.stringify(pos), false); const t = await take(db.url); const pewp = folder(c, t.skillDir);
-      if (stale) { writeFileSync(join(pewp, 'position.json'), '{"old":1}'); writeFileSync(join(pewp, 'switches.json'), '[{"part":"ai","mode":"off","reason":"OLD row"}]'); }
-      const r = await t.go(); return { pewp, r, c }; };
+    const RK = slug => ({ key: 'profile:' + slug, client: slug });   // e3 plants its own run-key.json: the folder is this run's, so the stale files are written over
+    // the site key's folder, named from the fixture's own url as plain text (POS2 position.site https://site.example.test)
+    const go = async (tag, pos, stale = false) => { const c = seed(tag, JSON.stringify(pos), false); const t = await take(db.url); const pewp = folder(c, t.skillDir), site = join(t.skillDir, 'site-checks', 'site.example.test', '.pewp');
+      if (stale) { writeFileSync(join(pewp, 'run-key.json'), JSON.stringify(RK(c.slug), null, 1) + '\n'); writeFileSync(join(pewp, 'position.json'), '{"old":1}'); writeFileSync(join(pewp, 'switches.json'), '[{"part":"ai","mode":"off","reason":"OLD row"}]'); }
+      const r = await t.go(); return { pewp, site, r, c }; };
     const e1 = await go('e1', POS2);
-    const pj = existsSync(join(e1.pewp, 'position.json')) ? readJ(e1.pewp, 'position.json') : null;
+    const pj = existsSync(join(e1.site, 'position.json')) ? readJ(e1.site, 'position.json') : null;
     const want = LP.positionOf(POS2.answers);
     ok('take-shape: position.json is {position, answers} and seo\'s plan fires not-local for reach online', !!pj && JSON.stringify(canon(pj.position)) === JSON.stringify(canon(want)) && JSON.stringify(canon(pj.answers)) === JSON.stringify(canon(POS2.answers)), JSON.stringify(pj).slice(0, 200));
-    let pl = null; try { const f2 = LP.readPositionFiles(e1.pewp); pl = LP.plan(f2.position, f2.switches, null, LP.loadParts()); } catch (e) { pl = { parts: [], err: String(e.message) }; }
+    let pl = null; try { const f2 = LP.readPositionFiles(e1.site); pl = LP.plan(f2.position, f2.switches, null, LP.loadParts()); } catch (e) { pl = { parts: [], err: String(e.message) }; }
     const pt = id => (pl.parts.find(x => x.id === id) || {});
     ok('take-shape: the plan has maps OFF and directories OFF by not-local, listing OFF', pl.fired && pl.fired.includes('not-local') && pt('maps').mode === 'OFF' && pt('maps').rule === 'not-local' && pt('directories').rule === 'not-local' && pt('listing').mode === 'OFF', JSON.stringify(pl.fired) + (pl.err || ''));
-    const sw = existsSync(join(e1.pewp, 'switches.json')) ? readJ(e1.pewp, 'switches.json') : null;
+    const sw = existsSync(join(e1.site, 'switches.json')) ? readJ(e1.site, 'switches.json') : null;
     ok('take-shape: switches.json holds the off_manager and held rows only', JSON.stringify(sw) === JSON.stringify([{ part: 'ai', mode: 'off', reason: 'TEST manager off' }, { part: 'serp', mode: 'on', reason: 'TEST manager hold' }]), JSON.stringify(sw));
     let accepted = false; try { LP.validateSwitches(sw, LP.loadParts()); accepted = Array.isArray(sw); } catch {}
     ok('take-shape: validateSwitches accepts the switches', accepted);
+    ok('take-shape: a site key writes nothing into the profile:<slug> folder (no position.json, no switches.json)', !existsSync(join(e1.pewp, 'position.json')) && !existsSync(join(e1.pewp, 'switches.json')), 'profile folder: position.json ' + existsSync(join(e1.pewp, 'position.json')) + ', switches.json ' + existsSync(join(e1.pewp, 'switches.json')));
     ok('take-shape: the plan keeps the manager off and the held on', pt('ai').mode === 'OFF' && pt('ai').by === 'manager' && pt('serp').mode === 'ON' && pt('serp').by === 'manager', JSON.stringify([pt('ai'), pt('serp')]));
     ok('take-shape: no output line prints an answer value', ['https://site.example.test', 'TEST manager off', 'TEST manager hold', 'Testville'].every(v => !e1.r.all.includes(v)), e1.r.all);
+    ok('take-shape: the run-key.json e3 plants has the keys of the one case a\'s take wrote', JSON.stringify(Object.keys(RK('x')).sort()) === JSON.stringify(aKeys), JSON.stringify(aKeys));
     const e3 = await go('e3', JSON.parse(POS), true);
     const f3 = LP.readPositionFiles(e3.pewp), p3 = LP.plan(f3.position, f3.switches, null, LP.loadParts());
     const pj3 = readJ(e3.pewp, 'position.json');
     ok('take-shape: a frozen position with no position.* answer gives position not given', pj3.position === null && Array.isArray(pj3.answers) && p3.position === 'not given' && JSON.stringify(readJ(e3.pewp, 'switches.json')) === '[]', JSON.stringify(pj3).slice(0, 200));
     const half = { answers: POS2.answers.filter(a => a.question !== 'position.place'), parts: POS2.parts };
     const e4 = await go('e4', half);
-    let p4 = { fired: ['x'] }; try { const f4 = LP.readPositionFiles(e4.pewp); p4 = LP.plan(f4.position, f4.switches, null, LP.loadParts()); } catch {}
+    let p4 = { fired: ['x'] }; try { const f4 = LP.readPositionFiles(e4.site); p4 = LP.plan(f4.position, f4.switches, null, LP.loadParts()); } catch {}
     ok('take-shape: a half-filled position (site and reach, no position.place answer) does NOT fire profile-none in seo\'s plan', p4.fired.includes('not-local') && !p4.fired.includes('profile-none'), JSON.stringify(p4.fired)); }
   } finally {
     // leave the shared local cluster as it was found: the TEST clients go through the product's own remove path; the append-only audit_log rows of the test stay

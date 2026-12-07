@@ -1136,6 +1136,7 @@ const MUTANTS = [
   ["[take-shape] take writes the bare snapshot as the position", "commands/take.mjs", "JSON.stringify({ position, answers }, null, 1)", "JSON.stringify(run.position, null, 1)", 'db'],
   ["[take-shape] take drops the manager OFF rows", "commands/take.mjs", "(p.mode === 'off_manager' || (p.mode === 'on' && p.reason))", "(p.mode === 'on' && p.reason)", 'db'],
   ["[take-shape] take writes an off_criteria row as a switch", "commands/take.mjs", "(p.mode === 'off_manager' || (p.mode === 'on' && p.reason))", "(p.mode === 'off_manager' || p.mode === 'off_criteria' || (p.mode === 'on' && p.reason))", 'db'],
+  ["[take-shape] take keys every run by profile:<slug>, a site too", "commands/take.mjs", "? position.site : `profile:${slug}`", "? `profile:${slug}` : `profile:${slug}`", 'db'],
   ["[take-shape] take defaults places to an empty list", "commands/take.mjs", ".positionOf(answers) : null;", ".positionOf(answers) : null;\n  if (position) position.places = position.places || [];", 'db'],
   ["[take] seo take: run_end is sent with another worker", "commands/take.mjs", "${lit(worker)}, ${lit(state)}", "'x', ${lit(state)}", 'unit'],
   ["[take] seo take: the error line is not sent", "commands/take.mjs", "${lit(state)}, ${lit(error)}", "${lit(state)}, null", 'unit'],
