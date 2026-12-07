@@ -23,6 +23,7 @@ const MUTANTS = [
   ["the read pass skipped", A, "if (plan.blockers.length || plan.unreadable) {", "if (false) {", "(10)"],
   ["the link test in the walk removed", A, "if (st.isSymbolicLink()) { out.links.push(p); continue; }", "", "(11)"],
   ["readLeft: the try around readdir removed", A, "let names; try { names = readdir(dir); } catch (e) { out.unreadable = out.unreadable || { code: (e && e.code) || 'ERR', path: dir }; return; }", "const names = readdir(dir);", "(12a)"],
+  ["leftEntries: the try around readdir removed", A, "try { return { entries: readdir(root), unreadable: null }; } catch (e) { return { entries: [], unreadable: { code: (e && e.code) || 'ERR', path: root } }; }", "return { entries: readdir(root), unreadable: null };", "(12c)"],
 ];
 let survived = 0, missing = 0;
 const only = process.env.MUTANT_ONLY;
