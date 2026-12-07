@@ -230,14 +230,20 @@ async function units() {
     check('walls map: slugs, targets and emails land in walls-<run> (the names the file asserts on are mapped the same way)',
       ['walls-abc123def0-demo-a', 'walls-abc123def0-site-demo-a', 'walls-abc123def0-demo-d', "'owner-a@walls-abc123def0.test'", 'boss@walls-abc123def0.test.com', 'Boss@walls-abc123def0.Test.com', "'staff@walls-abc123def0.test'"].every(s => mw.text.includes(s))
       && mw.slugs >= 7 && mw.emails >= 30, `slugs ${mw.slugs} emails ${mw.emails}`);
+    // host names are case-insensitive: tenancy.test.sql T61 inserts the domain 'WWW.Test-T61.example' next to the host 'www.test-t61.example' and expects ONE site, so both must land in the same wall
+    const hostsMapped = walls.mapNamespace("select 'WWW.Test-T61.example', 'www.test-t61.example';", { run: RUN, newUuid: fresh }).text;
+    const hostsOut = [...hostsMapped.matchAll(/'([^']+)'/g)].map(m => m[1].toLowerCase());
+    check('walls map: WWW.Test-T61.example and www.test-t61.example map to the SAME wall (host names are case-insensitive), and neither keeps test-t61',
+      hostsOut.length === 2 && hostsOut[0] === hostsOut[1] && hostsOut[0].startsWith('www.walls-abc123def0-t61.') && !/test-t61/i.test(hostsMapped), hostsMapped);
     check('walls map: the scan finds nothing left in the mapped copy', walls.unmappedLiterals(tenancy, mw.text).length === 0, walls.unmappedLiterals(tenancy, mw.text).join(' '));
     const skipped = mw.text.split(mw.uuids.get(WS_A)).join(WS_A);
     check('walls map: a copy whose map skipped one id is named by the scan (that id, nothing else)', JSON.stringify(walls.unmappedLiterals(tenancy, skipped)) === JSON.stringify([WS_A]), walls.unmappedLiterals(tenancy, skipped).join(' '));
     check('walls map: a copy that kept one slug, or one email, is named by the scan',
       walls.unmappedLiterals(tenancy, mw.text.replace('walls-abc123def0-demo-b', 'test-demo-b')).includes('test-demo-b')
       && walls.unmappedLiterals(tenancy, mw.text.replace('owner-b@walls-abc123def0.test', 'owner-b@test')).some(x => x.includes('owner-b@test')));
-    check('walls map: the scan is wider than the map: an upper-case TEST- slug is named although the map does not rewrite it',
-      JSON.stringify(walls.unmappedLiterals("select 'TEST-demo-x';", walls.mapNamespace("select 'TEST-demo-x';", { run: RUN, newUuid: fresh }).text)) === JSON.stringify(['TEST-demo-x']));
+    // the map rewrites test- in any letter case, staff@omnikom in lower case only: the scan names the rest
+    check('walls map: the scan is wider than the map: an upper-case Staff@Omnikom is named although the map does not rewrite it',
+      JSON.stringify(walls.unmappedLiterals("select 'Staff@Omnikom';", walls.mapNamespace("select 'Staff@Omnikom';", { run: RUN, newUuid: fresh }).text)) === JSON.stringify(['Staff@Omnikom']));
     check('walls map: a run id that is not 6 to 16 lower-case letters or digits is refused', throws(() => walls.mapNamespace('x', { run: 'Bad Run', newUuid: fresh }), Error));
 
     // the fingerprint of the test site: one row per table; a difference names the table
@@ -262,14 +268,14 @@ async function units() {
       const fxScripts = join(fxRoot, 'skills', 'programmatic-enterprise-web-performance', 'scripts');   // lib/seo-manifest.mjs and lib/seo-run.mjs import the rule engine from the repo root when the CLI loads
       mkdirSync(fxScripts, { recursive: true });
       for (const f of RULE_ENGINE_FILES) cpSync(join(REPO_ROOT, 'skills', 'programmatic-enterprise-web-performance', 'scripts', f), join(fxScripts, f));
-      writeFileSync(join(fxRoot, 'supabase', 'tests', 'tenancy.test.sql'), "select 'TEST-demo-x', '00000000-0000-0000-0000-00000000000a', 'ALL TENANCY TESTS PASSED';\n");
+      writeFileSync(join(fxRoot, 'supabase', 'tests', 'tenancy.test.sql'), "select 'Staff@Omnikom', '00000000-0000-0000-0000-00000000000a', 'ALL TENANCY TESTS PASSED';\n");
       const child = spawnSync(process.execPath, [join(CLI_ROOT, 'omnikom.mjs'), 'test', 'walls', '--target', 'local'], {
         encoding: 'utf8', timeout: 120000, windowsHide: true,
         env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, OMNIKOM_REPO_ROOT: fxRoot, LOCAL_DB_URL: 'postgres://postgres@127.0.0.1:1/none' },
       });
       let out = null; try { out = JSON.parse(child.stdout); } catch { /* reported below */ }
       check('test walls: a copy that still holds a fixture literal is refused (exit 1, WALLS-UNMAPPED, the literal named) before any database is touched',
-        child.status === 1 && out && out.code === 'WALLS-UNMAPPED' && out.data.left.includes('TEST-demo-x'), `${child.status} ${String(child.stdout).slice(0, 200)} ${String(child.stderr).slice(0, 100)}`);
+        child.status === 1 && out && out.code === 'WALLS-UNMAPPED' && out.data.left.includes('Staff@Omnikom'), `${child.status} ${String(child.stdout).slice(0, 200)} ${String(child.stderr).slice(0, 100)}`);
     } finally { rmSync(fxRoot, { recursive: true, force: true }); }
   }
 

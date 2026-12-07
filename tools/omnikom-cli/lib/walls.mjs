@@ -4,7 +4,8 @@
 // unique key, so the CLI maps every fixture literal of the file to a namespace of this run, in memory only:
 //   every UUID literal            -> a fresh UUID (one map per run: the same old id always becomes the same new id, so the file's
 //                                    own cross-references hold)
-//   every `test-` slug / target   -> `walls-<run>-`   (test-demo-a -> walls-<run>-demo-a)
+//   every `test-` slug / target   -> `walls-<run>-`   (test-demo-a -> walls-<run>-demo-a; any letter case, host names are case-insensitive:
+//                                    WWW.Test-T61.example and www.test-t61.example land in the same wall)
 //   every `@test` email           -> `@walls-<run>.test` (case kept: @Test -> @walls-<run>.Test; boss@test.com -> boss@walls-<run>.test.com)
 //   `staff@omnikom`               -> `staff@walls-<run>.test`
 // Then the copy is scanned by a SECOND, wider pattern set (unmappedLiterals): any original UUID, any `test-` word in any letter case,
@@ -53,7 +54,7 @@ export function mapNamespace(text, { run, newUuid }) {
     prefixes++;
     return s.map((x, i) => levels[i].get(s.slice(0, i + 1).join('-'))).join('-') + '-';
   });
-  out = out.replace(/(?<![A-Za-z0-9_])test-(?=[a-z0-9])/g, () => { slugs++; return `walls-${run}-`; });
+  out = out.replace(/(?<![A-Za-z0-9_])test-(?=[a-z0-9])/gi, () => { slugs++; return `walls-${run}-`; });
   out = out.replace(/@(test)\b/gi, (m, word) => { emails++; return `@walls-${run}.${word}`; });
   out = out.replace(/staff@omnikom\b/g, () => { emails++; return `staff@walls-${run}.test`; });
   return { text: out, uuids, prefixes, slugs, emails };

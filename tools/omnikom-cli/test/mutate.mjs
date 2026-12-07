@@ -419,7 +419,7 @@ const MUTANTS = [
   ['status: a folder without index.ts is listed as a function [seed-site]', 'commands/status.mjs', " && existsSync(join(functionsDir, d.name, 'index.ts')))", ')', 'unit'],
   ['test walls: the staff email is left unmapped [seed-site]', 'lib/walls.mjs', '  out = out.replace(/staff@omnikom\\b/g, () => { emails++; return `staff@walls-${run}.test`; });\n', '', 'unit'],
   ['test walls: the @test emails are left unmapped [seed-site]', 'lib/walls.mjs', '  out = out.replace(/@(test)\\b/gi, (m, word) => { emails++; return `@walls-${run}.${word}`; });\n', '', 'unit'],
-  ['test walls: the test- slugs are left unmapped [seed-site]', 'lib/walls.mjs', '  out = out.replace(/(?<![A-Za-z0-9_])test-(?=[a-z0-9])/g, () => { slugs++; return `walls-${run}-`; });\n', '', 'unit'],
+  ['test walls: the test- slugs are left unmapped [seed-site]', 'lib/walls.mjs', '  out = out.replace(/(?<![A-Za-z0-9_])test-(?=[a-z0-9])/gi, () => { slugs++; return `walls-${run}-`; });\n', '', 'unit'],
   ['test walls: one fixed UUID is left unmapped [seed-site-b]', 'lib/walls.mjs', "uuids.set(k, WIDTH.map((w, i) => segFor(s, i)).join('-'));", "uuids.set(k, k === '00000000-0000-0000-0000-00000000000a' ? k : WIDTH.map((w, i) => segFor(s, i)).join('-'));", 'unit'],
   ['test walls: the beginning of an id written on its own is left unmapped [seed-site-b]', 'lib/walls.mjs', "if (!levels[s.length - 1].has(s.join('-'))) return m;", 'return m;', 'unit'],
   ['test walls: the fingerprint column is called t again, so the rows aggregate as bare strings [seed-site-b]', 'lib/walls.mjs', "`select '${label}' as tbl, count(*)::int", "`select '${label}' as t, count(*)::int", 'db'],
