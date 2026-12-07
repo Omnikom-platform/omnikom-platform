@@ -63,7 +63,7 @@ const TIMEOUT_MS = Number(process.env.GATE_TIMEOUT_MS) || 3600000;
 const ONLY = process.env.GATE_ONLY || '';   // run the one gate whose name contains this (and skip the deno check): for watching one gate red
 const PART = process.env.GATE_PART || '';
 if (PART && !PARTS.includes(PART)) { console.error('GATE_PART takes one of: ' + PARTS.join(', ') + ' (got ' + PART + ')'); process.exit(2); }
-const mine = ([name, , part]) => (!ONLY || name.includes(ONLY)) && (!PART || part === PART || part === 'all');
+const mine = ([name, , part]) => (!ONLY || name.includes(ONLY)) && (!PART || part === PART || part === 'all') && !(PART && name === 'function tests (Deno)');   // with a part, the Deno function tests are the functions job's, run once
 const denoHere = !ONLY && (!PART || PART === 'rest');   // the deno type check belongs to the rest part
 if (process.env.GATE_LIST) {
   for (const g of GATES.filter(mine)) console.log('GATE ' + g[2] + ' ' + g[0]);
