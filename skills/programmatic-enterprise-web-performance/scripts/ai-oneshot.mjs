@@ -18,6 +18,9 @@
 //                                       them as before. A reply about another place or one that ignored the layout is never counted as "not listed".
 //                                       Older files in captures/ai/ (answers to other questions) stop the count; --retire-old moves them, unchanged, to
 //                                       captures/ai-retired/.
+//   adopt <url> [--now ISO]                saved replies become the evidence of the ai-ask step: captures/ai-oneshot/asked.json (askedAt = the first reply's own capturedAt, lastAt, adoptedAt).
+//                                       Refused: another prompt than the lock, an assistant with neither a first reply nor a blocked record, a date with no zone, in the future, later than its file,
+//                                       replies more than 24 h apart, or an asked.json already there (kept). Written as a temp file and renamed; nothing else is touched.
 // Engines: chatgpt, gemini (owner, 2026-11-22: copilot is a wrapper for GPT and is out; an old copilot capture is still read by the old reader, never asked again). Perplexity is
 // REFUSED by clip, box, save and blocked (its terms bar a manual process too, owner's pick M332); count writes one gap line for it in research/ai-oneshot.json, stand-in RT-A.
 // Exit 0 = done, 1 = REFUSED (a rule above), 2 = usage, 3 = BLOCKED (something is missing).
@@ -381,9 +384,38 @@ function count(ctx, a) {
   return `OK ai-oneshot count: asked once on ${askedOn || "(no reply)"}, prompt ${lock.promptHash.slice(0, 8)}${old.length ? `; ${old.length} older file(s) moved to captures/ai-retired` : ""}\n  ${[...engines.map(line), ...GAPS.map(line), ...notes].join("\n  ")}\n  -> ${f.out}\n  next: node import-ai.mjs <url> --cwd <skill> reads captures/ai/ as before`;
 }
 
+// ---------------------------------------------------------------- adopt: saved replies become the evidence of the ai-ask step, dated by their own capturedAt
+const SLACK = 2000;   // file times and clocks are compared with this much give (the same 2 s as lib-pipeline.mjs SLACK_MS)
+const isoOf = (ms) => new Date(ms).toISOString();   // research-lib's iso() is now, whatever it is given
+const zoned = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(v) ? Date.parse(v) : NaN);
+function adopt(ctx, a) {
+  const f = F(ctx), lock = J(f.lock), nowRaw = a.get("now"), now = nowRaw === null ? Date.now() : zoned(nowRaw), out = path.join(f.dir, "asked.json");
+  if (Number.isNaN(now)) throw new Usage("--now is an ISO date with a zone");
+  if (!lock) throw new Blocked("the prompt is not locked, so there is no reply to adopt | unblocks: build, lock, then the sitting");
+  if (fs.existsSync(out)) throw new Refused("asked.json is already there: kept, never overwritten");
+  const rows = [], missing = [];
+  for (const engine of ENGINES) {
+    const names = [1, 2].map((n) => `${engine}-${n}.json`), blockedName = `${engine}-blocked.json`;
+    const got = [...names, blockedName].filter((x) => fs.existsSync(path.join(f.dir, x)));
+    if (!got.includes(names[0]) && !got.includes(blockedName)) throw new Refused(`${engine} has neither a first reply nor a blocked record: nothing to adopt, ask it first`);
+    if (!got.includes(names[1]) && got.includes(names[0])) missing.push(names[1].replace(/\.json$/, ""));
+    for (const x of got) rows.push({ x, j: J(path.join(f.dir, x)), mtimeMs: fs.statSync(path.join(f.dir, x)).mtimeMs });
+  }
+  for (const r of rows) if (r.j?.promptHash !== lock.promptHash) throw new Refused(`${r.x} answers another prompt than the locked one: it is not adopted`);
+  const ts = rows.map((r) => { const t = zoned(r.j?.capturedAt); if (Number.isNaN(t)) throw new Refused(`reply-undated: ${r.x} has no capturedAt with a zone`); return t; });
+  rows.forEach((r, i) => { if (ts[i] - now > SLACK) throw new Refused(`reply-future: ${r.x} is dated ${isoOf(ts[i])}, after now`); });
+  rows.forEach((r, i) => { if (ts[i] - r.mtimeMs > SLACK) throw new Refused(`reply-after-file: ${r.x} says ${isoOf(ts[i])}, later than the file itself`); });
+  const first = Math.min(...ts), last = Math.max(...ts);
+  if (last - first > 86400000) throw new Refused(`not one sitting: the replies are ${((last - first) / 3600000).toFixed(1)} hours apart (limit 24)`);
+  const tmpOut = `${out}.tmp-${process.pid}`;
+  W(tmpOut, { askedAt: isoOf(first), lastAt: isoOf(last), adoptedAt: isoOf(now), from: "saved replies", engines: ENGINES, missing });
+  fs.renameSync(tmpOut, out);
+  return `OK ai-oneshot adopt: ${ENGINES.join(", ")} adopted, asked ${isoOf(first)}${missing.length ? `; missing ${missing.join(", ")}` : ""}\n  -> ${out}`;
+}
+
 // ---------------------------------------------------------------- command line
-const USAGE = "usage: node ai-oneshot.mjs build|lock|clip|box|save|blocked|count <url> [engine] [1|2] [--file F | --from-clipboard] [--by WHO] [--reason WHY] [--retire-old] [--signed-in] [--browser B] [--mode M] [--max-questions N] [--cwd DIR]";
-const FLAGS = new Set(["retire-old", "signed-in", "from-clipboard", "owner-pasted"]), CMDS = { build, lock, clip, box, save, blocked, count };
+const USAGE = "usage: node ai-oneshot.mjs build|lock|clip|box|save|blocked|count|adopt <url> [engine] [1|2] [--file F | --from-clipboard] [--by WHO] [--reason WHY] [--retire-old] [--now ISO] [--signed-in] [--browser B] [--mode M] [--max-questions N] [--cwd DIR]";
+const FLAGS = new Set(["retire-old", "signed-in", "from-clipboard", "owner-pasted"]), CMDS = { build, lock, clip, box, save, blocked, count, adopt };
 try {
   const argv = process.argv.slice(2), pos = [], opt = new Map();
   for (let i = 0; i < argv.length; i++) {

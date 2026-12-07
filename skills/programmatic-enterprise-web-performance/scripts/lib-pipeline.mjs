@@ -14,7 +14,7 @@
 //   evidenceState(step, vars, { since, allFresh, io }) -> { state: "done"|"stale"|"missing", problems, files: [{ path, mtimeMs, glob, out }] }
 //   inputNewer(step, vars, files, { io })              -> null | { input, inputMtime, evidenceMtime }   an input newer than the evidence (the step is stale)
 //   adoptStep(step, { vars, now, io })                 -> { ok, ... }                          a run takes over a step's valid existing outputs
-//   notCurrent(step, files, { now, io })               -> null | { rule: "over-age" | "blocked-record", message }   evidence there but no result
+//   notCurrent(step, files, { now, io })               -> null | { rule: "over-age" | "blocked-record" | "undated" | "dated-future" | "dated-after-file", message }   evidence there but no result
 //   stepOutcome(step, { code, lastLine, output, evidence }) -> { outcome, message, line }      outcome: done | partial | blocked | skipped | needs-input | fail; outcomeState(o) -> RUN | PARTIAL | BLOCKED | SKIPPED | WAITING | FAILED
 //   stepKind(step) -> "script" | "person" | "browser" | "agent"; isWaiting(step)
 //   needsMet(step, state)                              -> { met: true } | { met: false, reason }   may a run start the step on this state of the client
@@ -64,7 +64,7 @@ import { RULE_IDS, RULE_TEXT, rulesOf } from "./lib-position.mjs";
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
 export const REQUIRED = ["id", "module", "what", "script", "args", "inputs", "outputs", "dependsOn", "needsBrowser", "needsAi", "needsPerson", "needsKeys", "heavy", "hits", "pace", "timeoutMinutes", "evidence", "kind", "maxAgeDays"];
-export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys"];
+export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys", "datedBy"];
 export const STEP_KEYS = [...REQUIRED, ...OPTIONAL];
 export const BROWSER = ["none", "headless", "owner", "work"];
 export const KINDS = ["stable", "time-sensitive", "derived"];
@@ -312,6 +312,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
       }
     }
     if ("maxAgeDays" in s && s.maxAgeDays !== null && !(typeof s.maxAgeDays === "number" && Number.isFinite(s.maxAgeDays) && s.maxAgeDays >= 0)) bad("type", at, "maxAgeDays must be null or a number of 0 or more");
+    if ("datedBy" in s && !(typeof s.datedBy === "string" && s.datedBy.length > 0)) bad("type", at, "datedBy must be the name of a date field in the evidence files (a non-empty string)");
     if ("engines" in s) {
       if (!Array.isArray(s.engines) || !s.engines.length) bad("engines", at, "engines must be a list of strings (at least one engine name)");
       else for (const e of s.engines) if (!Object.hasOwn(KNOWN_ENGINES, e)) bad("engines", at, `engines holds '${e}', which is not a known engine (${Object.keys(KNOWN_ENGINES).join(", ")})`);
@@ -447,13 +448,34 @@ export function inputNewer(step, vars, files, { io } = {}) {
 // Evidence that is there but is no result (SKILL-ADOPT-1): its newest file is older than the step's maxAgeDays (null: no limit; 0: nothing written before now counts, so verify
 // checks its own run), or every file of one evidence pattern is a BLOCKED record ({ status: "blocked", blocked: "<unblock>" | { unblock } }). `files` is evidenceState's. Pure.
 export function notCurrent(step, files, { now = Date.now(), io } = {}) {
-  const fs = ioOf(io), newest = Math.max(...files.map((f) => f.mtimeMs));
+  const fs = ioOf(io), d = datedAt(step, files, { now, fs });
+  if (d.rule) return d;
+  const newest = d.ms;
   if (typeof step.maxAgeDays === "number" && now - newest > step.maxAgeDays * 86400000) return { rule: "over-age", message: `over age: ${(Math.floor((now - newest) / 8640000) / 10).toFixed(1)} days, limit ${step.maxAgeDays}` };
   for (const glob of new Set(files.map((f) => f.glob))) {
     const mine = files.filter((f) => f.glob === glob);
     if (mine.every((f) => blockedText(f.path, fs) !== null)) return { rule: "blocked-record", message: `${glob} holds only BLOCKED records: ${blockedText(mine[0].path, fs)}` };
   }
   return null;
+}
+// An ISO date with a zone (Z or +hh:mm), to ms; NaN when it has no zone or is no date.
+export const zonedMs = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(v) ? Date.parse(v) : NaN);
+// The date of evidence: the newest file mtime, or, when the step has datedBy, the older of that and the datedBy field of each file (a saved reply is as old as its own date, never as old as its copy).
+// -> { ms } | { rule: "undated" | "dated-future" | "dated-after-file", message }. Order: undated, dated-future, dated-after-file.
+export function datedAt(step, files, { now = Date.now(), fs } = {}) {
+  let ms = Math.max(...files.map((f) => f.mtimeMs));
+  if (typeof step.datedBy !== "string") return { ms };
+  const dates = [];
+  for (const f of files) {
+    let v; try { v = JSON.parse(String(fs.readFileSync(f.path, "utf8")).replace(/^\uFEFF/, ""))?.[step.datedBy]; } catch { v = undefined; }
+    const t = zonedMs(v);
+    if (Number.isNaN(t)) return { rule: "undated", message: `${f.path} has no ${step.datedBy} date with a zone` };
+    dates.push({ f, t });
+  }
+  for (const { f, t } of dates) if (t - now > SLACK_MS) return { rule: "dated-future", message: `${f.path} ${step.datedBy} ${new Date(t).toISOString()} is in the future` };
+  for (const { f, t } of dates) if (t - f.mtimeMs > SLACK_MS) return { rule: "dated-after-file", message: `${f.path} ${step.datedBy} ${new Date(t).toISOString()} is later than the file (${new Date(f.mtimeMs).toISOString()})` };
+  for (const { t } of dates) if (t < ms) ms = t;
+  return { ms };
 }
 const blockedText = (p, fs) => { try { const j = JSON.parse(String(fs.readFileSync(p, "utf8")).replace(/^\uFEFF/, "")); return j?.status === "blocked" ? (typeof j.blocked === "string" ? j.blocked : j.blocked?.unblock ?? "no unblock text") : null; } catch { return null; } };
 const sameBytes = (a, b, fs) => { try { return fs.readFileSync(a).equals(fs.readFileSync(b)); } catch { return false; } };
@@ -462,10 +484,10 @@ const sameBytes = (a, b, fs) => { try { return fs.readFileSync(a).equals(fs.read
 // The owner's rule: once an audit has started, a run resumes from where it is, never from scratch. A step is adopted when its evidence exists and is not empty, every output holds a non-empty file AND
 // no input is newer than the evidence (more than the slack: an input exactly as old counts as not newer). With several evidence files the inputs are compared with the OLDEST of their newest
 // files; the step's date is the NEWEST evidence mtime: the evidence's own date, never now. A path that is both an input and the evidence is not compared with itself; an input that holds no file
-// cannot be newer and is listed under missingInputs. Waiting steps (script null: an owner capture, an approval) are adopted the same way. notCurrent refuses evidence over the step's maxAgeDays or holding only BLOCKED records.
+// cannot be newer and is listed under missingInputs. Waiting steps (script null: an owner capture, an approval) are adopted the same way. notCurrent refuses evidence over the step's maxAgeDays or holding only BLOCKED records; with datedBy the step's date is the older of the file's mtime and its own date (datedAt), and a file with no dated field, a date in the future or a date after the file is refused.
 // Pure: values, never an exception, no output. io (existsSync, statSync, readdirSync) and stat (statSync alone) are injectable for tests.
 // -> { ok: true, id, outcome: "adopted", exit: 0, at: <evidence mtime, ISO>, adoptedAt: <now, ISO>, evidence: [{ path, mtime }], inputsChecked, missingInputs }
-//  | { ok: false, id, rule: "placeholder" | "no-evidence" | "evidence" | "output-missing" | "input-newer" | "over-age" | "blocked-record", reason, input?, inputMtime?, evidenceMtime?, notCurrent? }
+//  | { ok: false, id, rule: "placeholder" | "no-evidence" | "evidence" | "output-missing" | "input-newer" | "over-age" | "blocked-record" | "undated" | "dated-future" | "dated-after-file", reason, input?, inputMtime?, evidenceMtime?, notCurrent? }
 export function adoptStep(step, { vars = {}, now = Date.now(), stat = null, io } = {}) {
   const base = ioOf(io), fs = stat ? { ...base, statSync: stat } : base, id = step?.id ?? null;
   const refuse = (rule, reason, extra = {}) => ({ ok: false, id, rule, reason, ...extra });
@@ -488,7 +510,7 @@ export function adoptStep(step, { vars = {}, now = Date.now(), stat = null, io }
     if (own.has(norm(p))) continue;
     if (liveFiles(p, fs).length === 0) missingInputs.push(norm(p)); else checked++;
   }
-  return { ok: true, id, outcome: "adopted", exit: 0, at: iso(Math.max(...ev.map((e) => e.mtimeMs))), adoptedAt: iso(now), evidence: ev.map((e) => ({ path: e.path, mtime: iso(e.mtimeMs) })), inputsChecked: checked, missingInputs };
+  return { ok: true, id, outcome: "adopted", exit: 0, at: iso(datedAt(step, state.files, { now, fs }).ms), adoptedAt: iso(now), evidence: ev.map((e) => ({ path: e.path, mtime: iso(e.mtimeMs) })), inputsChecked: checked, missingInputs };
 }
 // The default of a resumed run, for start.mjs and the CLI's `seo run`: adopt unless the step is to be run fresh (--fresh, --fresh <step>). -> { adopt: boolean, result }
 export function adoptDefault(step, { fresh = false, ...opts } = {}) {

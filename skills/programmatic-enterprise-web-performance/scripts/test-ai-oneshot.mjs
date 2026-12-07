@@ -202,6 +202,46 @@ async function scenarios(dir) {
     check("case 21c: with chatgpt and gemini on file the count is OK: 2 read assistants and exactly one gap line for perplexity, with the terms line as its reason and the stand-in RT-A", g1.code === 0 && JSON.stringify(ge.filter((e) => e.status === "read").map((e) => e.engine)) === JSON.stringify(["chatgpt", "gemini"]) && ge.length === 3 && gap.length === 1 && gap[0].status === "gap" && gap[0].standIn === "RT-A" && String(gap[0].reason).includes(QUOTE) && String(gap[0].reason).includes(AT) && g1.out.split("\n").filter((l) => /^\s*perplexity: gap/.test(l)).length === 1, `${d(g1)} | ${JSON.stringify(gap)}`);
     const gcap = path.join(PX.pewp, "captures", "ai"), gfiles = fs.existsSync(gcap) ? fs.readdirSync(gcap) : [];
     check("case 21d: a perplexity reply already on file is not counted (no file in captures/ai, none of its names in any total) and is left where it is", !gfiles.some((x) => x.startsWith("perplexity")) && gfiles.length > 0 && !JSON.stringify(gres).includes("Omega Homes") && fs.existsSync(old) && fs.readFileSync(old, "utf8") === oldText, `${gfiles.join(" ")} | ${JSON.stringify(gres.instead).slice(0, 300)}`);
+
+    // ---- adopt (AI-SAVED-EVIDENCE): saved replies become asked.json, dated by their own capturedAt
+    const NOW = "2026-12-07T12:00:00.000Z", crypto = await import("node:crypto"), shaF = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
+    const nw = async () => { const w = world(BIZ); await cmd(w, "build"); await cmd(w, "lock", "--by", "test"); return w; };
+    const adir = (w) => path.join(w.pewp, "captures", "ai-oneshot");
+    const rep = (w, engine, m, at, mtime) => { const p = path.join(adir(w), engine + "-" + m + ".json"); W(p, { engine, message: m, promptHash: doc.promptHash, textHash: m === 1 ? doc.hash1 : doc.hash2, capturedAt: at, signedIn: false, answerText: CHATGPT }); const t = new Date(mtime || Date.parse(at) + 60000); fs.utimesSync(p, t, t); return p; };
+    const four = (w, at = ["2026-11-25T12:00:00.000Z", "2026-11-25T12:02:00.000Z", "2026-11-25T12:03:00.000Z", "2026-11-25T12:05:00.000Z"]) => { rep(w, "chatgpt", 1, at[0]); rep(w, "chatgpt", 2, at[1]); rep(w, "gemini", 1, at[2]); rep(w, "gemini", 2, at[3]); };
+    const adopt = (w) => cmd(w, "adopt", "--now", NOW), asked = (w) => jr(path.join(adir(w), "asked.json"));
+    const dirHash = (w) => fs.readdirSync(adir(w)).filter((x) => !x.startsWith("asked.json")).map((x) => x + " " + shaF(path.join(adir(w), x)) + " " + fs.statSync(path.join(adir(w), x)).mtimeMs).join("\n");
+    const W1 = await nw(); four(W1); const h1 = dirHash(W1), r22a = await adopt(W1), k = asked(W1) || {};
+    check("case 22a: 2 assistants x 2 replies adopt (exit 0): asked.json holds askedAt = the first capturedAt, lastAt, adoptedAt = now, from 'saved replies', missing []; no reply file changed (sha256, mtime)", r22a.code === 0 && k.askedAt === "2026-11-25T12:00:00.000Z" && k.lastAt === "2026-11-25T12:05:00.000Z" && k.adoptedAt === NOW && k.from === "saved replies" && JSON.stringify(k.missing) === "[]" && dirHash(W1) === h1, d(r22a) + " | " + JSON.stringify(k));
+    const W2 = await nw(); four(W2); const bad = jr(path.join(adir(W2), "gemini-2.json")); W(path.join(adir(W2), "gemini-2.json"), { ...bad, promptHash: "0".repeat(64) }); const r22b = await adopt(W2);
+    check("case 22b: one reply under another prompt than the lock is refused (exit 1) and no asked.json is written", r22b.code === 1 && !fs.existsSync(path.join(adir(W2), "asked.json")), d(r22b));
+    const W3 = await nw(); rep(W3, "chatgpt", 1, "2026-11-25T12:00:00.000Z"); const r22c1 = await adopt(W3);
+    check("case 22c: an assistant with neither a first reply nor a blocked record is refused (exit 1) and named", r22c1.code === 1 && /gemini/.test(r22c1.out) && !fs.existsSync(path.join(adir(W3), "asked.json")), d(r22c1));
+    rep(W3, "gemini", 1, "2026-11-25T12:03:00.000Z"); const r22c2 = await adopt(W3), k3 = asked(W3) || {};
+    check("case 22c: second replies missing only: exit 0, missing lists them", r22c2.code === 0 && JSON.stringify(k3.missing) === JSON.stringify(["chatgpt-2", "gemini-2"]), d(r22c2) + " | " + JSON.stringify(k3));
+    const W3b = await nw(); rep(W3b, "chatgpt", 1, "2026-11-25T12:00:00.000Z"); W(path.join(adir(W3b), "gemini-blocked.json"), { engine: "gemini", blocked: "sign-in wall", capturedAt: "2026-11-25T12:10:00.000Z", promptHash: doc.promptHash }); const r22c3 = await adopt(W3b), k3b = asked(W3b) || {};
+    check("case 22c: an assistant recorded as blocked is adopted as blocked (exit 0, no missing reply named for it)", r22c3.code === 0 && !(k3b.missing || []).some((x) => /^gemini/.test(x)) && k3b.lastAt === "2026-11-25T12:10:00.000Z", d(r22c3) + " | " + JSON.stringify(k3b));
+    const W4 = await nw(); four(W4); const akp = path.join(adir(W4), "asked.json"); W(akp, { askedAt: "2026-10-01T00:00:00.000Z", from: "a real ask" }); const s4 = shaF(akp), r22d1 = await adopt(W4);
+    check("case 22d: an asked.json already there is kept: exit 1, the word kept, its sha256 unchanged", r22d1.code === 1 && /kept/.test(r22d1.out) && shaF(akp) === s4, d(r22d1));
+    fs.rmSync(akp); W(akp + ".tmp-1", "half"); const r22d2 = await adopt(W4);
+    check("case 22d: a leftover asked.json.tmp-<pid> is not evidence: adopt still writes asked.json, and the leftover stays", r22d2.code === 0 && asked(W4)?.from === "saved replies" && fs.readFileSync(akp + ".tmp-1", "utf8") === "half", d(r22d2));
+    const W5 = await nw(); four(W5, ["2026-11-25T12:00:00", "2026-11-25T12:02:00.000Z", "2026-11-25T12:03:00.000Z", "2026-11-25T12:05:00.000Z"]); const r22e1 = await adopt(W5);
+    check("case 22e: a capturedAt with no zone is refused (reply-undated, exit 1)", r22e1.code === 1 && /reply-undated/.test(r22e1.out) && !fs.existsSync(path.join(adir(W5), "asked.json")), d(r22e1));
+    const W5b = await nw(); four(W5b, ["2026-11-25T14:00:00.000+02:00", "2026-11-25T12:02:00.000Z", "2026-11-25T12:03:00.000Z", "2026-11-25T12:05:00.000Z"]); const r22e2 = await adopt(W5b);
+    check("case 22e: a +02:00 zone is accepted, and askedAt is that instant in Z", r22e2.code === 0 && asked(W5b)?.askedAt === "2026-11-25T12:00:00.000Z", d(r22e2));
+    const W6 = await nw(); four(W6); rep(W6, "gemini", 2, "2026-12-07T12:00:02.001Z", "2026-12-08T00:00:00.000Z"); rep(W6, "chatgpt", 1, "2026-12-07T11:59:00.000Z", "2026-12-08T00:00:00.000Z"); const r22f1 = await adopt(W6);
+    check("case 22f: a capturedAt 2.001 s after now is refused (reply-future, exit 1)", r22f1.code === 1 && /reply-future/.test(r22f1.out), d(r22f1));
+    const W6b = await nw(); rep(W6b, "chatgpt", 1, "2026-12-07T11:59:00.000Z"); rep(W6b, "gemini", 1, "2026-12-07T12:00:02.000Z"); const r22f2 = await adopt(W6b);
+    check("case 22f: a capturedAt exactly 2 s after now passes", r22f2.code === 0, d(r22f2));
+    const W7 = await nw(); four(W7); rep(W7, "gemini", 2, "2026-11-25T12:00:00.000Z", "2026-11-25T11:59:57.000Z"); const r22g1 = await adopt(W7);
+    check("case 22g: a capturedAt 3 s later than its file's mtime is refused (reply-after-file, exit 1)", r22g1.code === 1 && /reply-after-file/.test(r22g1.out), d(r22g1));
+    const W7b = await nw(); four(W7b); rep(W7b, "gemini", 2, "2026-11-25T12:00:00.000Z", "2026-11-25T11:59:59.000Z"); const r22g2 = await adopt(W7b);
+    check("case 22g: 1 s later than its file passes", r22g2.code === 0, d(r22g2));
+    const span = async (last) => { const w = await nw(); four(w); rep(w, "gemini", 2, last); return adopt(w); };
+    const [h2, h3, h4, h5] = [await span("2026-11-27T12:00:00.000Z"), await span("2026-11-26T12:00:00.000Z"), await span("2026-11-26T12:00:00.001Z"), await span("2026-11-25T12:00:00.000Z")];
+    check("case 22h: replies 2 days apart are refused (not one sitting); exactly 24 h passes; 24 h and 1 ms is refused", h2.code === 1 && /not one sitting/.test(h2.out) && h3.code === 0 && h4.code === 1 && /not one sitting/.test(h4.out) && h5.code === 0, [h2, h3, h4, h5].map(d).join(" // "));
+    const rc = await cmd(W1, "count"), cres = jr(path.join(W1.pewp, "research", "ai-oneshot.json")) || {};
+    check("case 22i: after adopt and count, research/ai-oneshot.json askedOn = the first capturedAt's day (what the report prints)", rc.code === 0 && cres.askedOn === "2026-11-25", d(rc) + " | " + cres.askedOn);
   } catch (e) {
     check("the test ran to its end", false, e.stack || e);
   }
@@ -237,6 +277,14 @@ const MUTANTS = [
   one("the gap line is not printed", "...GAPS.map(line), ", "", /^case 21c:/),
   one("perplexity is counted again", 'const ENGINES = ["chatgpt", "gemini"];', 'const ENGINES = ["chatgpt", "perplexity", "gemini"];', /^case 21d:/),
   one("older answers are counted with the new", "if (old.length && !retire) throw new Refused(", "if (false) throw new Refused(", /^case 8a:/),
+  one("a kept check may be overwritten", "if (fs.existsSync(out)) throw new Refused(\"asked.json is already there", "if (false) throw new Refused(\"asked.json is already there", /^case 22d:/),
+  one("a kept check of another prompt is adopted", "if (r.j?.promptHash !== lock.promptHash) throw new Refused(`${r.x} answers", "if (false) throw new Refused(`${r.x} answers", /^case 22b:/),
+  one("a kept check may lack the business", "if (!got.includes(names[0]) && !got.includes(blockedName)) throw new Refused(", "if (false) throw new Refused(", /^case 22c:/),
+  one("a zone-less date is taken", "(Z|[+-]\\d{2}:\\d{2})$/.test(v)", "(Z|[+-]\\d{2}:\\d{2})?$/.test(v)", /^case 22e:/),
+  one("a date in the future is taken", "if (ts[i] - now > SLACK) throw new Refused(", "if (false) throw new Refused(", /^case 22f:/),
+  one("a date after its file is taken", "if (ts[i] - r.mtimeMs > SLACK) throw new Refused(", "if (false) throw new Refused(", /^case 22g:/),
+  one("a spread over a day is taken", "if (last - first > 86400000) throw new Refused(", "if (false) throw new Refused(", /^case 22h:/),
+  one("asked at is the last reply", "askedAt: isoOf(first)", "askedAt: isoOf(last)", /^case 22a:/),
 ];
 
 process.exit(await main({ label: "AI ONESHOT", scenarios, MUTANTS, scriptsDir: here, argv: process.argv.slice(2) }));

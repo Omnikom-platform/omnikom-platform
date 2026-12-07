@@ -394,6 +394,14 @@ async function scenarios(dir) {
     const by = (id) => (sink.ok.find((c) => c.step === id) || { args: {} }).args;
     ck("writer m9 (a): the held steps go as skipped, held, with '[]'; the missing and too-old steps go as done", ["ok1", "ok2"].every((id) => by(id).p_state === "skipped" && by(id).p_skip_reason === "held" && Array.isArray(by(id).p_documents) && by(id).p_documents.length === 0) && by("old1").p_state === "done" && by("miss1").p_state === "done", JSON.stringify(stateOf(sink)));
     ck("writer m9 (a): p_fresh_until is the evidence time plus maxAgeDays; null for a step with no limit", by("ok1").p_fresh_until === new Date(okAt.getTime() + 7 * day).toISOString() && by("miss1").p_fresh_until === new Date(now + 7 * day).toISOString() && by("ok2").p_fresh_until === null, JSON.stringify([by("ok1").p_fresh_until, by("miss1").p_fresh_until, by("ok2").p_fresh_until]));
+    {   // (d) a step dated by its own field: the fresh-until is that date plus maxAgeDays, not the file's mtime
+      const NOWD = Date.parse("2026-12-07T12:00:00.000Z"), fD = fwd(path.join(dirM, "dated.json"));
+      fs.writeFileSync(fD, JSON.stringify({ askedAt: "2026-11-25T12:00:00.000Z" })); fs.utimesSync(fD, new Date(NOWD), new Date(NOWD));
+      const sD = { id: "dated", module: "m", evidence: [fD], inputs: [], outputs: [fD], maxAgeDays: 30, datedBy: "askedAt" }, evD = P.adoptStep(sD, { vars: {}, now: NOWD });
+      const kd = mk("m9d"); await kd.w.settle(step("dated", 30), E("RUN", { adopted: true, evidence: [fD], evidenceAt: evD.at }));
+      const ad = (kd.sink.ok.find((c) => c.step === "dated") || { args: {} }).args;
+      ck("writer m9 (d): a step dated by its own askedAt (mtime now) is fresh until that date plus maxAgeDays: 2026-12-25T12:00:00.000Z", evD.ok === true && ad.p_fresh_until === "2026-12-25T12:00:00.000Z", JSON.stringify([evD, ad.p_fresh_until]));
+    }
     // R1: a step the folder's log already holds (kept: "already done") is not run now: held in a new run; nothing again in the same run id; rule k wins
     {
       const k = mk("m9k"), ev = put(k.p, "ws/k1.json", "{}");
