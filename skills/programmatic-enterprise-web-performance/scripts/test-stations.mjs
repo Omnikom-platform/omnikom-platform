@@ -19,12 +19,12 @@ const MAP = [
   ["site", "the site itself: reach, snapshot, speed, the checks", "doctor vantage snapshot psi crux checker"],
   ["business", "who the business is, what it sells, the seeds", "intake approve-business city-centres seeds phrases approve-seeds"],
   ["demand", "what people search for", "demand-bing search-console research-plan approve-cost capture-collect collect-demand collect-serp collect-trends collect-social collect-ads collect-index autocomplete-import phrases-check trends-import forums"],
-  ["search", "where the site stands in Google and Bing", "index-import research targets-validate"],
+  ["search", "where the site stands in Google and Bing", "index-import research targets-validate approve-targets"],
   ["assistants", "what the AI assistants answer", "ai-prompt ai-lock ai-ask ai-count ai-import"],
   ["local", "the map, the listing, the directories", "local-grid-plan capture-maps collect-maps confirm-profile local-grid-import capture-directories collect-reviews local"],
   ["rivals", "competitors and links", "competitors rivals rivals-check approve-competitors authority authority-anchors authority-classify authority-vet"],
   ["standing", "reviews, social profiles, ads", "reputation-import social-import ads-import"],
-  ["report", "the report and the client's copy", "client-profile analysis-judge report-live verify client-copy client-copy-pdf page-plan"],
+  ["report", "the report and the client's copy", "client-profile analysis-judge report-live verify client-copy client-copy-pdf page-plan approve-plan"],
 ];
 
 async function scenarios(dir) {
@@ -125,7 +125,7 @@ async function scenarios(dir) {
     const stepsOf = (id) => (m ? m.steps.filter((s) => s.station === id).map((s) => s.id).join(" ") : "");
     const bad = MAP.filter(([id, what, steps]) => stepsOf(id) !== steps || !(m && m.stations && m.stations.some((s) => s.id === id && s.what === what)));
     check("11: the real pipeline.json declares the 9 stations in the order of the brief", got === want, got);
-    check("11: the 61 steps are mapped exactly (each station holds its steps, in file order, and every step names a station)", m && m.steps.length === 61 && bad.length === 0 && m.steps.every((s) => typeof s.station === "string") && MAP.flatMap((x) => x[2].split(" ")).length === 61, "wrong: " + bad.map((x) => x[0]).join(", ")); }
+    check("11: the 63 steps are mapped exactly (each station holds its steps, in file order, and every step names a station)", m && m.steps.length === 63 && bad.length === 0 && m.steps.every((s) => typeof s.station === "string") && MAP.flatMap((x) => x[2].split(" ")).length === 63, "wrong: " + bad.map((x) => x[0]).join(", ")); }
 
   // 12. AB-11: the one test of "this ruling counts", exported and used by the sheet and by the runner (tools/omnikom-cli/lib/seo-run.mjs)
   { const rc = (ruling, row, def) => (typeof lib.rulingCounts === "function" ? lib.rulingCounts(ruling, row, def) : "rulingCounts is not exported");
@@ -146,7 +146,7 @@ async function scenarios(dir) {
 
   // 13. RULE-APPROVAL-HOLE: an approval is signed and a step that only waits is judged through what it waits for; neither is ruled away (invented steps and paths; check 13a reads the real pipeline.json)
   { let real = null; try { real = JSON.parse(fs.readFileSync(PIPE, "utf8")); } catch (e) { /* red below */ }
-    const APPROVALS = ["approve-business", "approve-seeds", "approve-cost", "approve-competitors", "confirm-profile"];
+    const APPROVALS = ["approve-business", "approve-seeds", "approve-cost", "approve-competitors", "approve-targets", "approve-plan", "confirm-profile"];
     const rBL = "BLOCKED: waiting for the signature | unblocks: sign it";
     const realRows = (over = {}) => (real ? real.steps.map((s) => ({ id: s.id, state: "RUN", detail: "x", ...(over[s.id] || {}) })) : []);
     const askReal = (id) => { const rows = realRows({ [id]: { state: "BLOCKED", detail: rBL } }); return refused(() => lib.ruleStep(real, rows, {}, { step: id, why: "w", by: "agent", now: NOW })); };

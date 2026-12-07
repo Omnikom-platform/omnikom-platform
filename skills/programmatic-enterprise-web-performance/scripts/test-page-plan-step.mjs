@@ -26,7 +26,7 @@ async function scenarios(dir, mu = null) {
   const ps = steps.find((s) => s.id === "page-plan") || null;
   const deps = (ps && ps.dependsOn) || [];
   const pargs = (ps && ps.args) || [];
-  check("S1: the manifest's last step is page-plan, right after client-copy-pdf, in station report", ps !== null && steps.indexOf(ps) === at + 1 && steps.length === at + 2 && ps.station === "report", "steps: " + steps.map((s) => s.id).join(","));
+  check("S1: page-plan comes right after client-copy-pdf, in station report, and approve-plan is the last step", ps !== null && steps.indexOf(ps) === at + 1 && steps.length === at + 3 && steps[at + 2].id === "approve-plan" && ps.station === "report", "steps: " + steps.map((s) => s.id).join(","));
   check("S1b: page-plan depends on analysis-judge and targets-validate and has no skipWhen (a site-none business still runs it)", deps.includes("analysis-judge") && deps.includes("targets-validate") && !(ps && ps.skipWhen), JSON.stringify(deps));
   check("S1c: page-plan runs plan-site.mjs with --require-approved-business and --as-step", ps !== null && ps.script === "scripts/plan-site.mjs" && pargs.includes("--require-approved-business") && pargs.includes("--as-step"), JSON.stringify(pargs));
 
@@ -61,7 +61,7 @@ async function scenarios(dir, mu = null) {
     const claimed = /^(\d+) pages \(/m.exec(dsum);
     const titles = dsum.split("\n").filter((l) => /^- /.test(l));
     check("S6: the driver run of the manifest's own step ends done with plan/sitemap.json and plan/summary.md, and summary.md states N pages and N titles equal to sitemap.json", drv.status === 0 && doc.outcome === "done" && ev.state === "done" && dsm.pages.length > 0 && claimed !== null && Number(claimed[1]) === dsm.pages.length && titles.length === dsm.pages.length && dsm.pages.every((p, i) => titles[i] === "- " + p.path + ": " + p.title), JSON.stringify({ code: drv.status, outcome: doc.outcome, evidence: ev.state, pages: dsm.pages.length, claimed: claimed && claimed[1], titles: titles.length }));
-    check("S6c: with site none the step is ON (needsMet) and nothing depends on page-plan, so it never stops the report", ps !== null && lib.needsMet(ps, { site: "none" }).met === true && !steps.some((s) => (s.dependsOn || []).includes("page-plan")), JSON.stringify(lib.needsMet(ps || {}, { site: "none" })));
+    check("S6c: with site none the step is ON (needsMet) and only approve-plan depends on page-plan, so the report is never held by it", ps !== null && lib.needsMet(ps, { site: "none" }).met === true && steps.filter((s) => (s.dependsOn || []).includes("page-plan")).map((s) => s.id).join() === "approve-plan", JSON.stringify(lib.needsMet(ps || {}, { site: "none" })));
 
     fs.appendFileSync(bizPath, "\n");
     const stale = run(["--as-step"]);
