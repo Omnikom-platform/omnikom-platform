@@ -13,7 +13,7 @@ import { makeCheck } from './mutate-run.mjs';
 import { guardLocal } from './take-db.mjs';
 import * as RS from '../lib/run-sink.mjs';
 import { makeSql } from '../lib/sql.mjs';
-import { createWriter } from '../../../skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs';
+import { importRepo } from '../lib/repo.mjs';
 
 const clean = s => String(s).replace(/postgres(ql)?:\/\/\S+/g, 'local cluster').slice(0, 300);
 const safeEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_DB_URL|_KEY$|SECRET/i.test(k)));
@@ -39,6 +39,7 @@ export function makeLocalSink({ url, port, spawn, env = safeEnv() }) {
 }
 
 export async function writerDbTests({ check, cli: _cli, cluster }) {
+  const { createWriter } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs');
   const port = cluster.port;
   const db = freshDb(cluster);
   const work = mkdtempSync(join(tmpdir(), 'omnikom-writer-db-'));
