@@ -1,11 +1,11 @@
 // Tests for remove-worktree.mjs. Everything runs on a fixture git repo and a fixture worktree in a temp folder: no real worktree is touched.
 //   node tools/departments/test/remove-worktree.test.mjs      exit 0 = every check passed.
 // OMNIKOM_DEPT_TOOLS points at a copy of the tools (test/remove-worktree.mutants.mjs runs one broken copy at a time).
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, symlinkSync, rmdirSync, unlinkSync, lstatSync, chmodSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { spawnSync, spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOOLS = process.env.OMNIKOM_DEPT_TOOLS ? resolve(process.env.OMNIKOM_DEPT_TOOLS) : resolve(HERE, '..');
@@ -17,12 +17,13 @@ const run = (args) => { const r = spawnSync(process.execPath, [join(TOOLS, 'remo
 
 const tmp = mkdtempSync(join(tmpdir(), 'rmwt-fixture-'));
 let n = 0;
+const links = [], children = [], restore = [];
 // one fixture repo with tracked files, and a fresh worktree per case
 const main = join(tmp, 'main');
 mkdirSync(main);
 git(main, 'init', '-q', '-b', 'master');
 put(main, 'a.txt'); put(main, 'skills/pewp/site-checks/tracked.com/report.json', '{}');
-put(main, '.gitignore', 'node_modules/\ncollector/.datapool/\nskills/pewp/site-checks/*/untracked*\n');
+put(main, '.gitignore', 'node_modules\ncollector/.datapool/\nskills/pewp/site-checks/*/untracked*\n');
 git(main, 'add', '-A'); git(main, 'commit', '-q', '-m', 'init');
 const tree = () => { const p = join(tmp, 'wt' + (++n)); const r = git(main, 'worktree', 'add', '-q', '-b', 'b' + n, p); if (r.status !== 0) throw new Error(r.stderr); return p; };
 try {
@@ -58,8 +59,111 @@ try {
 
   r = run([join(tmp, 'nowhere')]);
   check('a path that is no worktree is a usage error (exit 2)', r.status === 2, r.out);
+
+  // ---- exit 2, the left folder, the real lock (talk Turns 4 and 5)
+  const win = process.platform === 'win32';
+  const skipped = (name, why) => console.log('skipped: ' + why + ' (' + name + ')');
+  const mklink = (target, path) => { symlinkSync(target, path, win ? 'junction' : 'dir'); links.push(path); };
+  const treeAt = (p, branch) => { mkdirSync(dirname(p), { recursive: true }); const g = git(main, 'worktree', 'add', '-q', '-b', branch, p); if (g.status !== 0) throw new Error(g.stderr); return p; };
+  const modUrl = JSON.stringify(pathToFileURL(join(TOOLS, 'remove-worktree.mjs')).href);
+  const child = (name, body, verify) => {
+    const c = spawnSync(process.execPath, ['--input-type=module', '-e', 'const m = await import(' + modUrl + ');\n' + body], { encoding: 'utf8', timeout: 30000 });
+    let j = null; try { j = JSON.parse(c.stdout); } catch {}
+    if (c.status !== 0 || !j) { check(name, false, 'child exit ' + c.status + ': ' + (c.stderr || c.stdout).trim()); return; }
+    check(name, verify(j), JSON.stringify(j));
+  };
+  const busyBody = 'const sl = []; const rmdir = () => { if (n++ < LIMIT) { const e = new Error("busy"); e.code = "EBUSY"; throw e; } };\n' +
+    "console.log(JSON.stringify({ r: m.removeEmptyFolder('X', { rmdir, sleep: (ms) => sl.push(ms), log: () => {} }), sl }));";
+  child('(1a) fake rmdir: EBUSY twice, then ok = gone after 3 tries, 2 sleeps of 2000', 'let n = 0;\n' + busyBody.replace('LIMIT', '2'), (j) => j.r.gone === true && j.r.tries === 3 && j.sl.join() === '2000,2000');
+  child('(1b) fake rmdir: EBUSY always = not gone after 6 tries, 5 sleeps', 'let n = 0;\n' + busyBody.replace('LIMIT', '1000'), (j) => j.r.gone === false && j.r.tries === 6 && j.sl.length === 5);
+  child('(1c) decideExit: gone = 0, folder left = 4 with the line, registered = 1, detached HEAD',
+    "const b = { path: 'P', branch: 'b', sha: 's' }; console.log(JSON.stringify({ g: m.decideExit({ ...b, registered: false, gone: true, entries: [] }), f: m.decideExit({ ...b, registered: false, gone: false, entries: ['a', 'b', 'c', 'd'] }), r: m.decideExit({ ...b, registered: true, gone: false, entries: [], text: 'T' }), d: m.decideExit({ ...b, branch: 'HEAD', registered: false, gone: false, entries: [] }) }));",
+    (j) => j.g.code === 0 && j.g.line === 'removed P' && j.f.code === 4 && j.f.line === 'unregistered, folder left: P (4 entries: a, b, c); branch b kept at s' && j.r.code === 1 && j.d.code === 4 && j.d.line.includes('detached at s'));
+
+  child('(12a) readLeft: a readdir that throws EACCES = nothing thrown, the code and the path recorded, nothing to remove',
+    "const { mkdtempSync, rmdirSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path'); const root = mkdtempSync(join(tmpdir(), 'rmwt-rl-')); const readdir = () => { const e = new Error('denied'); e.code = 'EACCES'; throw e; }; const r = m.readLeft(root, { readdir }); rmdirSync(root); console.log(JSON.stringify({ r, root }));",
+    (j) => j.r.unreadable && j.r.unreadable.code === 'EACCES' && j.r.unreadable.path === j.root && j.r.blockers.length === 0 && j.r.links.length === 0);
+  child('(12b) decideExit: an unreadable folder = 4 with the line ending (unreadable: CODE at PATH)',
+    "console.log(JSON.stringify({ u: m.decideExit({ path: 'P', branch: 'b', sha: 's', registered: false, gone: false, entries: [], unreadable: { code: 'EACCES', path: 'P/sub' } }) }));",
+    (j) => j.u.code === 4 && j.u.line === 'unregistered, folder left: P (0 entries); branch b kept at s (unreadable: EACCES at P/sub)');
+
+  // (2) refusal while registered, (3) a link in a PARENT part is not refused
+  const realDir = join(tmp, 'real'); mkdirSync(realDir);
+  const wu = treeAt(join(realDir, 'wt-u'), 'b-u'); put(wu, 'u.txt');
+  const adminU = join(main, '.git', 'worktrees', 'wt-u');
+  r = run([wu]);
+  check('(2) refusal while registered: exit 1 with git text, u.txt and the admin dir stay', r.status === 1 && /contains modified or untracked files/.test(r.out) && existsSync(join(wu, 'u.txt')) && existsSync(adminU), r.out);
+  mklink(realDir, join(tmp, 'linkparent'));
+  r = run([join(tmp, 'linkparent', 'wt-u')]);
+  check('(3) a link in a parent part is not refused: exit 1, same refusal, u.txt and the admin dir stay', r.status === 1 && /contains modified or untracked files/.test(r.out) && r.out.includes('linkparent') && existsSync(join(wu, 'u.txt')) && existsSync(adminU), r.out);
+
+  // (4) the last part is a link
+  const wc = treeAt(join(tmp, 'wt-c'), 'b-c'); put(wc, 'a.txt'); const lastlink = join(tmp, 'lastlink'); mklink(wc, lastlink);
+  const lst = () => git(main, 'worktree', 'list', '--porcelain').stdout;
+  const before = lst(); r = run([lastlink]);
+  check('(4) last part is a link: exit 2 "the last part is a link", git never ran, target untouched', r.status === 2 && r.out.includes('not a linked worktree: ' + lastlink) && r.out.includes('the last part is a link') && lst() === before && existsSync(join(wc, 'a.txt')) && lstatSync(lastlink).isSymbolicLink(), r.out);
+
+  // (5) not a linked worktree
+  r = run([main]);
+  check('(5a) the main checkout: exit 2 ".git is a folder"', r.status === 2 && r.out.includes('.git is a folder') && existsSync(join(main, 'a.txt')), r.out);
+  const bad = join(tmp, 'badgit'); put(bad, '.git', 'junk');
+  r = run([bad]);
+  check('(5b) a .git file with no gitdir line: exit 2 "no gitdir line"', r.status === 2 && r.out.includes('no gitdir line'), r.out);
+
+  // (6) Windows: a real lock. The "busy:" lines prove the hold was real.
+  const spawnReady = (cmd, args, cwd) => new Promise((res, rej) => { const c = spawn(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'ignore'] }); c.exited = new Promise((x) => c.on('exit', x)); children.push(c); const t = setTimeout(() => rej(new Error('no ready from child')), 20000); c.stdout.once('data', () => { clearTimeout(t); res(c); }); });
+  const holder = (ms) => ['-e', 'process.stdout.write("ready");setTimeout(function(){process.exit(0)},' + ms + ')'];
+  const busyN = (o) => (o.match(/^busy: .*\(try \d of 6: EBUSY\)/gm) || []).length;
+  if (win) {
+    const wl = treeAt(join(tmp, 'wt-l'), 'b-l'); const sha = git(main, 'rev-parse', '--short', 'b-l').stdout.trim();
+    const c1 = await spawnReady(process.execPath, holder(20000), wl);
+    r = run([wl]);
+    check('(6a) held past the bound: exit 4 with the line, 6 busy lines, admin dir gone, branch kept', r.status === 4 && busyN(r.out) === 6 && r.out.includes('unregistered, folder left: ' + wl + ' (0 entries); branch b-l kept at ' + sha) && !existsSync(join(main, '.git', 'worktrees', 'wt-l')) && git(main, 'branch', '--list', 'b-l').stdout.includes('b-l'), (busyN(r.out) === 0 ? 'the hold did not hold: ' : '') + r.out);
+    c1.kill(); await c1.exited; try { rmdirSync(wl); } catch {}
+    const wl2 = treeAt(join(tmp, 'wt-l2'), 'b-l2');
+    await spawnReady(process.execPath, holder(3000), wl2);
+    r = run([wl2]);
+    check('(6b) released after 3 s: exit 0 removed, 1 or 2 busy lines, folder gone, branch kept', r.status === 0 && /removed /.test(r.out) && busyN(r.out) >= 1 && busyN(r.out) <= 2 && !existsSync(wl2) && git(main, 'branch', '--list', 'b-l2').stdout.includes('b-l2'), (busyN(r.out) === 0 ? 'the hold did not hold: ' : '') + r.out);
+    skipped('(7a) (7b)', 'Linux only');
+  } else {
+    skipped('(6a) (6b)', 'Windows only');
+    const ro = join(tmp, 'ro'); mkdirSync(ro); restore.push(ro);
+    const wr = treeAt(join(ro, 'wt-r'), 'b-r'); chmodSync(ro, 0o555);
+    r = run([wr]);
+    check('(7a) read-only parent kept: exit 4 with the line, folder left', r.status === 4 && r.out.includes('unregistered, folder left: ' + wr) && existsSync(wr), r.out);
+    chmodSync(ro, 0o755);
+    const wr2 = treeAt(join(ro, 'wt-r2'), 'b-r2'); chmodSync(ro, 0o555);
+    await spawnReady(process.execPath, ['-e', 'process.stdout.write("ready");setTimeout(function(){require("fs").chmodSync(' + JSON.stringify(ro) + ',0o755)},3000)'], tmp);
+    r = run([wr2]);
+    check('(7b) parent made writable 3 s after the tool starts: exit 0, folder gone, so the tool retried', r.status === 0 && !existsSync(wr2), r.out);
+  }
+
+  // (9) (11) the real form: an ignored link at apps/dashboard/node_modules to a folder outside; (10) the same with a real file left
+  const linkedTree = (name, branch, outsideRel) => {
+    const wt = treeAt(join(tmp, name), branch); const outside = join(tmp, 'outside-' + name);
+    for (const f of outsideRel) put(outside, f);
+    mkdirSync(join(wt, 'apps', 'dashboard'), { recursive: true }); mklink(outside, join(wt, 'apps', 'dashboard', 'node_modules'));
+    return { wt, outside };
+  };
+  const j9 = linkedTree('wt-j', 'b-j', ['pkg/index.js']);
+  r = run([j9.wt]);
+  check('(9) ignored link three parts deep: exit 0 removed, folder gone, outside file stays, branch kept', r.status === 0 && /removed /.test(r.out) && !existsSync(j9.wt) && existsSync(join(j9.outside, 'pkg', 'index.js')) && git(main, 'branch', '--list', 'b-j').stdout.includes('b-j'), r.out + (existsSync(j9.wt) ? ' [folder left]' : ''));
+  const j11 = linkedTree('wt-k', 'b-k', ['sub/deep/d.txt', 'f.txt']);
+  r = run([j11.wt]);
+  check('(11) the walk never enters a link: the outside folder, its sub-folder and files all stay', r.status === 0 && existsSync(join(j11.outside, 'sub', 'deep', 'd.txt')) && existsSync(join(j11.outside, 'f.txt')) && !existsSync(j11.wt), r.out);
+  const j10 = linkedTree('wt-m', 'b-m', ['pkg/index.js']);
+  const realF = join(j10.wt, 'apps', 'node_modules', 'real.txt'); put(j10.wt, 'apps/node_modules/real.txt');
+  if (win) await spawnReady('powershell', ['-NoProfile', '-Command', "$f=[IO.File]::Open('" + realF + "','Open','ReadWrite','None'); [Console]::Out.Write('ready'); Start-Sleep -Seconds 120"], tmp);
+  else { chmodSync(join(j10.wt, 'apps', 'node_modules'), 0o555); restore.push(join(j10.wt, 'apps', 'node_modules')); }
+  r = run([j10.wt]);
+  let linkThere = false; try { linkThere = lstatSync(join(j10.wt, 'apps', 'dashboard', 'node_modules')).isSymbolicLink(); } catch {}
+  check('(10) a link and one real file left: exit 4 naming the file, the link and the file stay, nothing removed', r.status === 4 && r.out.includes('real.txt') && linkThere && existsSync(realF) && existsSync(join(j10.outside, 'pkg', 'index.js')), r.out);
 } finally {
-  rmSync(tmp, { recursive: true, force: true });
+  for (const c of children) { try { if (c.exitCode === null) c.kill(); await c.exited; } catch {} }
+  for (const p of restore) { try { chmodSync(p, 0o755); } catch {} }
+  for (const l of links) { try { if (process.platform === 'win32') rmdirSync(l); else unlinkSync(l); } catch {} }
+  try { rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); } catch {}
+  check('the temp folder is gone after the test', !existsSync(tmp), tmp);
 }
 console.log(failed ? `FAILED: ${failed} of ${total}` : `OK: ${total} of ${total} checks passed`);
 process.exit(failed ? 1 : 0);
