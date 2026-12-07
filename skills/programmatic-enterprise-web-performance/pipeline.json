@@ -1386,6 +1386,9 @@
   {
    "id": "capture-maps",
    "station": "local",
+   "skipWhen": [
+    "not-local"
+   ],
    "unlessSkipped": {
     "{pewp}/captures/local/grid/requests.json": "local-grid-plan"
    },

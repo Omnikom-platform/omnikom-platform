@@ -129,6 +129,14 @@ async function scenarios(dir) {
     const l8 = runL({ ...POS.full, site: "none" }, [], true);
     check("local-run: site none says the site check is not applicable: site-none and the directories half still runs", /site name\/address\/phone: not applicable: site-none/.test(l8.report) && !/Site \/index\.html/.test(l8.report) && !/directories: not applicable/.test(l8.report), l8.report);
     check("local-run: the report says not applicable: not-local", /not applicable: not-local/.test(l2.report), l2.report);
+    eq("local-run: not local with a profile url: pack, reviews and grid are not applicable, the profile and nap BLOCKED", l2.summary.parts, { profile: "BLOCKED", pack: "not applicable", nap: "BLOCKED", reviews: "not applicable", grid: "not applicable" });
+    check("local-run: not local: the report says pack, reviews and grid not applicable: not-local and never NOT MEASURED, grid", l2.report.includes("- pack: not applicable: not-local") && l2.report.includes("- reviews: not applicable: not-local") && l2.report.includes("- grid: not applicable: not-local") && !l2.report.includes("NOT MEASURED, grid") && !l2.report.includes("NOT MEASURED, pack") && !l2.report.includes("NOT MEASURED, reviews"), l2.report);
+    eq("local-run: not local: the first line says map pack not applicable", l2.report.split("\n").find((x) => x.startsWith("**")), "**Business Profile not measured; map pack not applicable; name/address/phone not checked.**");
+    eq("local-run: not local: partialLine names profile and nap only", LR.partialLine(l2.summary.parts, l2.res.dir), "PARTIAL: profile, nap not measured (BLOCKED); see " + path.join(l2.res.dir, "report.md"));
+    const l14 = runL({ ...POS.notLocal, places: [place("p1", "Mockton", "NV", "none")] }, null, true);
+    eq("local-run: not local with no profile and a site folder: the site half ran, nap is ok", l14.summary.parts, { profile: "not applicable", pack: "not applicable", nap: "ok", reviews: "not applicable", grid: "not applicable" });
+    check("local-run: not local with no profile: profile-none leads the profile and reviews lines, and the site half is read", l14.report.includes("- profile: not applicable: profile-none") && l14.report.includes("- reviews: not applicable: profile-none") && l14.report.includes("Site /index.html: phone is"), l14.report);
+    eq("local-run: not local with no profile and a site folder: partialLine is empty", LR.partialLine(l14.summary.parts, l14.res.dir), "");
     const l3 = runL(POS.full);
     check("local-run: a full position writes no statement", !/not applicable/.test(l3.report) && l3.summary.findings === undefined, l3.report);
     const l4 = runL(null);
@@ -143,6 +151,7 @@ async function scenarios(dir) {
 
 // Each mutant breaks one line; the named assertions must turn red.
 const MUTANTS = [
+  { name: "maps: the maps half is not acted on (pack and grid)", patches: [{ file: "local-run.mjs", from: "if (hv.halves.maps.line) out.pack = naOf(", to: "if (false) out.pack = naOf(" }, { file: "local-run.mjs", from: "if (hv.halves.maps.line) { out.grid = naOf(", to: "if (false) { out.grid = naOf(" }], expect: [/^local-run: not local with a profile url: pack, reviews and grid are not applicable/, /^local-run: not local: the report says pack, reviews and grid not applicable/, /^local-run: not local: the first line says map pack not applicable/, /^local-run: not local: partialLine names profile and nap only/, /^local-run: not local with no profile and a site folder: the site half ran, nap is ok/, /^local-run: not local with no profile and a site folder: partialLine is empty/] },
   { name: "cross: profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^halves: no profile writes not applicable: profile-none/, /^halves: the finding has no Google business profile is written/] },
 ];
 
