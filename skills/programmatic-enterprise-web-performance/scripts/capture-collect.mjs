@@ -30,6 +30,8 @@ if (!pewp) { console.error('usage: capture-collect <pewpDir> [tiers] [seedLimit]
 const ALL_EXITS = 'us,us2,us3,us4,us5';
 const tiers = a[1] || 'A,B', seedLimit = a[2] || '0', mapsMax = a[3] || '200', exits = a[4] || ALL_EXITS;
 const only = a[1] === '--only' ? a[2] || '' : null;
+const runName = only !== null ? null : a[1] === '--maps-only' ? 'maps-only' : a[1] === '--directories-only' ? 'directories-only' : String(a[1] || '').startsWith('--') ? null : 'all';
+if (runName) { const t0 = Date.now(); process.on('exit', (code) => recordTime(runName, t0, code, false)); }   // the full run and the two flag forms: one silent entry each
 const skill = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const timeoutMs = +(process.env.OMNIFRAME_COLLECT_TIMEOUT_MS || 1500000); // 25 min default; a full collect is minutes
 const usage = (m) => { console.error(m); process.exit(2); };
@@ -124,7 +126,29 @@ function captureFiles(fam, root) {
   return out;
 }
 function blockedLine(what, unblocks) { console.log('BLOCKED: ' + what.replace(/[\r\n|]+/g, ' ').slice(0, 220) + ' | unblocks: ' + unblocks); return 3; }
+// the seconds of one collector family (or "all"), merged into {pewp}/seo-run/collect-times.json; a broken file is replaced
+function recordTime(name, t0, exit, say = true) {
+  const seconds = Math.round((Date.now() - t0) / 1000);
+  if (say) console.log('collect ' + name + ': ' + seconds + ' s');   // the full run ("all") stays silent: its BLOCKED line must stay the last one
+  try {
+    const file = path.join(path.resolve(pewp), 'seo-run', 'collect-times.json');
+    const old = readJson(file), all = old && typeof old === 'object' && !Array.isArray(old) ? old : {};
+    all[name] = { seconds, endedAt: new Date().toISOString(), exit };
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(all, null, 2) + '\n');
+  } catch (e) { console.error('collect-times.json not written: ' + e.message); }
+}
 function runFamily(fam, wanted) {
+  // the BLOCKED / PARTIAL line stays the last stdout line (the run log reads it): hold it until the time line is out
+  const t0 = Date.now(), log = console.log, held = [];
+  console.log = (...m) => (/^(BLOCKED|PARTIAL): /.test(String(m[0])) ? held.push(m) : log(...m));
+  let code;
+  try { code = runFamilyRun(fam, wanted); } finally { console.log = log; }
+  recordTime(fam.row, t0, code);
+  for (const m of held) log(...m);
+  return code;
+}
+function runFamilyRun(fam, wanted) {
   const home = path.join(skill, 'collector'), root = path.resolve(pewp), again = 'run collect-' + fam.row + ' again';
   // NATIONAL-MODE, as the flag forms: a business with no city (national, whole states only) has no maps grid and no city directory read
   const business = businessOf(root), noCity = !!business && !isLocalBusiness(business);
