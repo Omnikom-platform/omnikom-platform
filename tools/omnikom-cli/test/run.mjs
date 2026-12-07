@@ -1093,17 +1093,33 @@ async function toolsAndCi() {
       return { status: 0, stdout: 'fake ok\n', stderr: '' };
     };
     r = await cli(['ci', '--install', '--json'], { OMNIKOM_TOOLS_DIR: rtools }, { manifest: manReal, platform: 'linux-amd64', spawn: allOk, fetch: async () => { throw new Error('the real ci.yml test must not fetch'); }, now: () => NOW + 400 * DAY });
-    const jobCount = (ciReal.slice(ciReal.indexOf('\njobs:')).match(/^ {2}[A-Za-z0-9_-]+:\s*$/gm) || []).length;
-    const unmapped = r.json ? r.json.data.jobs.flatMap(j => j.steps).filter(s => /step not mapped|does not model/.test(s.lines.join(' '))) : [];
-    check('ci on the real ci.yml: every job and step is mapped (none "not mapped"), every job PASSes with the commands faked', r.exit === 0 && r.json.data.total === jobCount + 1 && jobCount >= 8 && unmapped.length === 0, `${unmapped.map(s => s.name).join('; ')} ${r.all.slice(0, 300)}`);
-    const wantNode = [...ciReal.matchAll(/^\s+run: node (.+)$/gm)].map(m => m[1].trim().split(' '));
+    const jobChunks = ciReal.slice(ciReal.indexOf('\njobs:')).split(/^(?= {2}[A-Za-z0-9_-]+:\s*$)/m).slice(1);   // a matrix job is one job per part (the name GitHub shows)
+    const partsOf = c => ((/^ {8}part:\s*\[([^\]]*)\]/m.exec(c) || [])[1] || '').split(',').map(x => x.trim()).filter(Boolean);
+    const jobCount = jobChunks.reduce((n, c) => n + (/^ {4}strategy:/m.test(c) ? partsOf(c).length : 1), 0);
+    const unmapped = (r.json?.data?.jobs ?? []).flatMap(j => j.steps).filter(s => /step not mapped|does not model/.test(s.lines.join(' ')));
+    check('ci on the real ci.yml: every job and step is mapped (none "not mapped"), every job PASSes with the commands faked', r.exit === 0 && r.json?.data?.total === jobCount + 1 && jobCount >= 8 && unmapped.length === 0, `${unmapped.map(s => s.name).join('; ')} ${r.all.slice(0, 300)}`);
+    const wantNode = jobChunks.flatMap(c => (/^ {4}strategy:/m.test(c) ? partsOf(c) : [null]).flatMap(p => [...c.matchAll(/^\s+run: node (.+)$/gm)].map(m => m[1].trim().split('${{ matrix.part }}').join(p).split(' '))));
     const gotNode = calls.filter(c => c.cmd === process.execPath && c.args[0] !== '--version' && !String(c.args[0]).endsWith('npm-cli.js')).map(c => c.args);
     check('ci on the real ci.yml: every `run: node ...` line is run exactly as written, in file order', wantNode.length >= 9 && JSON.stringify(gotNode) === JSON.stringify(wantNode), `${gotNode.length} of ${wantNode.length}`);
+    // a matrix job (strategy.matrix.part) is one job per part: named as GitHub names it, ${{ matrix.part }} filled in; another ${{ }} in a run line is refused; a part list other than 1..CHANGED_PARTS is a FAIL naming the count
+    { let r, rec;   // the matrix checks keep their own result and recorder: the real-ci checks after them read the real run
+    const MX = (parts, cmd) => YML(JOB('m', CHECKOUT + RUN('Test this part of what this push touches', cmd), 5, `    strategy:\n      fail-fast: false\n      matrix:\n        part: [${parts}]\n`).replace('m job', 'm part \${{ matrix.part }} of 9'));
+    rec = recorder(td);
+    r = await ciRun(mkRoot(MX('1, 2, 3, 4, 5, 6, 7, 8, 9', 'node t.mjs --part \${{ matrix.part }}/9'), { 't.mjs': 'process.exit(0)\n' }), ['--json'], { dir: td, deps: { spawn: rec } });
+    const mxJobs = r.json?.data?.jobs ?? [];
+    const mxNode = rec.log.filter(c => String(c.args[0]) === 't.mjs').map(c => c.args.join(' '));
+    check('ci: a matrix job becomes one job per part, named "m part K of 9", with ${{ matrix.part }} filled in the run line', r.exit === 0 && JSON.stringify(mxJobs.map(j => j.name)) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `m part ${k} of 9`)) && JSON.stringify(mxNode) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `t.mjs --part ${k}/9`)), `${mxJobs.length} jobs, exit ${r.exit}, ${mxNode.length} runs; not PASS: ${JSON.stringify(mxJobs.filter(j => j.status !== 'PASS').map(j => [j.id, j.last]))}`);
+    rec = recorder(td);
+    r = await ciRun(mkRoot(MX('1, 2, 3, 4, 5, 6, 7, 8, 9', 'node t.mjs \${{ secrets.X }}')), [], { dir: td, deps: { spawn: rec } });
+    check('ci: another ${{ }} in a matrix job run line is refused with exit 2 and is never run as text', r.exit === 2 && /\$\{\{ secrets\.X \}\}/.test(r.all) && rec.log.length === 0, `exit ${r.exit}: ${r.all.slice(0, 200)}`);
+    r = await ciRun(mkRoot(MX('1, 2, 3', 'node t.mjs --part \${{ matrix.part }}/9')), [], { dir: td, deps: { spawn: recorder(td) } });
+    check('ci: a matrix part list other than 1..CHANGED_PARTS is a FAIL naming the count (3 parts, 9 expected)', r.exit === 1 && /3 parts/.test(r.all) && /9/.test(r.all), r.all.slice(0, 200));
+    }
     // the npm ci steps moved to full.yml (CI-DIET): ci.yml may hold none, and then `ci` must run none; full.yml's download pins are one extra job of the run
     const npmIn = /^\s+run: npm (ci .+)$/m.exec(ciReal), wantNpm = npmIn ? npmIn[1].split(' ') : null;
     const gotNpm = calls.find(c => String(c.args[0]).endsWith('npm-cli.js'));
     check('ci on the real ci.yml: npm ci runs as written with --install (or ci.yml holds none and none runs)', wantNpm ? gotNpm && JSON.stringify(gotNpm.args.slice(1)) === JSON.stringify(wantNpm) : !gotNpm, gotNpm && JSON.stringify(gotNpm.args));
-    const fp = r.json.data.jobs.find(j => j.id === 'full-yml-pins');
+    const fp = (r.json?.data?.jobs ?? []).find(j => j.id === 'full-yml-pins');
     check('ci on the real ci.yml: the download pins of full.yml (osv-scanner) are checked against tools.json', fp && fp.status === 'PASS' && /osv-scanner/.test(fp.steps[0].lines.join(' ')), fp && fp.steps[0].lines.join(' '));
     // the files actionlint must get: the folders named by the globs on the lint line of ci.yml (read here by a regular expression), every .yml in them, sorted per glob
     const lintLine = ciReal.split('\n').find(l => l.includes('actionlint/actionlint"')) || '';

@@ -9,6 +9,7 @@ import { readFileSync, existsSync, readdirSync, statfsSync } from 'node:fs';
 import { tmpdir, freemem, totalmem } from 'node:os';
 import { join, resolve, dirname, delimiter, basename } from 'node:path';
 import { Usage } from '../lib/errors.mjs';
+import { CHANGED_PARTS } from '../lib/select.mjs';
 import { repoPath } from '../lib/repo.mjs';
 import { redact } from '../lib/redact.mjs';
 import { result } from '../lib/ctx.mjs';
@@ -104,13 +105,35 @@ export function parseWorkflow(text) {
         i++;
         continue;
       }
-      if (key === 'strategy') { job.matrix = true; i = block(lines, i + 1, 4).next; continue; }   // the parts matrix: its part list is read by lib/ghrun.mjs matrixNames
+      if (key === 'strategy') {   // the parts matrix: same `part: [..]` list that lib/ghrun.mjs matrixNames reads; the job runs once per part (expandMatrix)
+        const b = block(lines, i + 1, 4);
+        job.matrix = true;
+        job.parts = (((/^\s*part:\s*\[([^\]]*)\]/m.exec(b.out.join('\n')) || [])[1] || '')).split(',').map(x => x.trim()).filter(Boolean);
+        i = b.next;
+        continue;
+      }
       job.extra.push(key);
       i = block(lines, i + 1, 4).next;
     }
     jobs.push(job);
   }
   return { topKeys, jobs };
+}
+
+// a matrix job is one job per part, named as GitHub names it (the name: with the part filled in); ${{ matrix.part }} is filled in its steps; any other ${{ }} in a run line is refused (never run as text)
+const MATRIX_PART = '${{ matrix.part }}';
+export function expandMatrix(job) {
+  const want = Array.from({ length: CHANGED_PARTS }, (_, k) => String(k + 1));
+  if (job.parts.join(',') !== want.join(',')) throw new Error(`ci.yml job ${job.id}: the matrix has ${job.parts.length} parts (${job.parts.join(', ')}), ${CHANGED_PARTS} expected (1..${CHANGED_PARTS}, lib/select.mjs CHANGED_PARTS)`);
+  const fill = (s, p) => String(s).split(MATRIX_PART).join(p);
+  return job.parts.map(p => {
+    const steps = job.steps.map(s => ({ ...s, name: fill(s.name, p), run: fill(s.run, p) }));
+    for (const s of steps) {
+      const left = /\$\{\{[^}]*\}\}/.exec(s.run);
+      if (left) throw new Usage(`ci.yml job ${job.id}: step '${s.name}' holds ${left[0]}, which is not modelled (only ${MATRIX_PART} is filled in); it is not run as text`);
+    }
+    return { ...job, id: `${job.id}-part-${p}`, name: fill(job.name, p), steps, matrix: false };
+  });
 }
 
 function parseSteps(lines, i, job, fail) {
@@ -426,7 +449,9 @@ async function ciRun(ctx, checkout) {
   if (!existsSync(wf)) throw new Usage(`no .github/workflows/ci.yml under ${root}`);
   const fail1 = error => result(false, 'CI-UNREADABLE', { root, error, jobs: [], total: 0, pass: 0, fail: 1 });
   let parsed;
-  try { parsed = parseWorkflow(readFileSync(wf, 'utf8')); } catch (e) { return fail1(String(e.message).slice(0, 300)); }
+  try { parsed = parseWorkflow(readFileSync(wf, 'utf8')); } catch (e) { if (e instanceof Usage) throw e; return fail1(String(e.message).slice(0, 300)); }
+  try { parsed.jobs = parsed.jobs.flatMap(j => (j.matrix ? expandMatrix(j) : [j])); } catch (e) { if (e instanceof Usage) throw e; return fail1(String(e.message).slice(0, 300)); }
+  //   // after the topKeys read: a matrix job is one job per part (a refused run line throws Usage: exit 2)
   const known = ['name', 'on', 'permissions', 'concurrency', 'jobs'];
   const odd = parsed.topKeys.filter(k => !known.includes(k));
   if (odd.length) return fail1(`ci.yml top-level keys not modelled: ${odd.join(', ')}`);
