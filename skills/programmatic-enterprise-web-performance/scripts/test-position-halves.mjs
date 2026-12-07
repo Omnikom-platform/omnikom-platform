@@ -74,6 +74,8 @@ async function scenarios(dir) {
   check("record: a half that runs now clears its old statement", !(R(path.join(ok2, "captures", "local", "halves.json")).halves.maps), "stale line kept");
 
   // --- the two scripts, on the real tree only (a mutant copy of scripts/ has no collector/ beside it)
+  // a mutant copy of scripts/ has no collector/ beside it: copy the skill's own (no node_modules) so the block runs there too
+  if (dir !== here && !fs.existsSync(path.join(dir, "..", "collector"))) fs.cpSync(path.join(SKILL, "collector"), path.join(dir, "..", "collector"), { recursive: true, filter: (s) => !s.split(path.sep).includes("node_modules") });
   if (fs.existsSync(path.join(dir, "..", "collector"))) {
     const home = path.join(root, "collector-stub");
     W(path.join(home, "src", "collect-maps.mjs"), 'import fs from "node:fs"; import path from "node:path"; fs.writeFileSync(path.join(process.argv[2], "ran-maps.txt"), "ran");');
@@ -108,6 +110,23 @@ async function scenarios(dir) {
     check("capture-collect: full run, a full position skips no lane and writes no statement", g4.status === 0 && fr(f4)?.skip === null && !/not applicable/.test(g4.stdout) && J(hi(f4)) === J({}), g4.status + " " + g4.stdout + g4.stderr + J(fr(f4)));
     const f5 = pewp(null), g5 = cf(f5);
     check("capture-collect: full run, no position.json skips no lane", g5.status === 0 && fr(f5)?.skip === null && !/not applicable/.test(g5.stdout), g5.status + " " + g5.stdout + g5.stderr + J(fr(f5)));
+
+    // --- REVIEWS-DIRECTORIES-HALF: --only reviews reads the directories half
+    W(path.join(home, "src", "collect-amrit.mjs"), 'import fs from "node:fs"; import path from "node:path"; fs.writeFileSync(path.join(process.argv[2], "ran-amrit.txt"), "ran"); fs.mkdirSync(path.join(process.argv[2], "captures", "reputation"), { recursive: true }); fs.writeFileSync(path.join(process.argv[2], "captures", "reputation", "stub.json"), JSON.stringify({ rating: 4.5 })); fs.mkdirSync(path.join(process.argv[2], "captures", "autocomplete"), { recursive: true }); fs.writeFileSync(path.join(process.argv[2], "captures", "autocomplete", "stub.json"), JSON.stringify({ suggestions: ["a test"] }));');
+    W(path.join(home, "src", "collect-directories.mjs"), 'import fs from "node:fs"; import path from "node:path"; fs.writeFileSync(path.join(process.argv[2], "ran-directories.txt"), "ran");');
+    const biz = (p) => { W(path.join(p, "business.json"), { name: "Invented Cafe", industry: "cafe", locations: [{ name: "Fakeville, CA", address: "1 Test Way, Fakeville, CA 90000" }] }); W(path.join(p, "research", "capture-requests.json"), {}); return p; };
+    const cr = (p, only = "reviews", env = {}) => spawnSync(process.execPath, [path.join(dir, "capture-collect.mjs"), p, "--only", only], { encoding: "utf8", timeout: 60000, env: { ...process.env, OMNIFRAME_COLLECTOR_HOME: home, OMNIFRAME_COLLECT_TIMEOUT_MS: "20000", ...env } });
+    const ran = (p, f) => fs.existsSync(path.join(p, f)), hv = (p) => R(path.join(p, "captures", "local", "halves.json")).halves;
+    const q1 = biz(pewp(POS.notLocal)), s1 = cr(q1);
+    check("reviews-half: not local runs the reputation entry and no city directory read, exit 0, says not applicable: not-local and records it", s1.status === 0 && ran(q1, "ran-amrit.txt") && !ran(q1, "ran-directories.txt") && /NOTE reviews: city directories: not applicable: not-local/.test(s1.stdout) && !/national business/.test(s1.stdout) && J(hv(q1)) === J({ directories: "not applicable: not-local" }), s1.status + " " + s1.stdout + s1.stderr + J(hv(q1)));
+    const q2 = biz(pewp(POS.full)), s2 = cr(q2);
+    check("reviews-half: local runs both entries and says nothing", s2.status === 0 && ran(q2, "ran-amrit.txt") && ran(q2, "ran-directories.txt") && !/not applicable/.test(s2.stdout) && J(hv(q2)) === J({}), s2.status + " " + s2.stdout + s2.stderr + J(hv(q2)));
+    const q3 = biz(pewp(POS.notLocal, [sw("directories", "on", "owner will send it")])), s3 = cr(q3);
+    check("reviews-half: directories ON BY MANAGER over not-local runs both entries, exit 0", s3.status === 0 && ran(q3, "ran-amrit.txt") && ran(q3, "ran-directories.txt") && !/not applicable/.test(s3.stdout) && J(hv(q3)) === J({}), s3.status + " " + s3.stdout + s3.stderr + J(hv(q3)));
+    const q4 = biz(pewp(null)), s4 = cr(q4);
+    check("reviews-half: no position.json runs both entries as before", s4.status === 0 && ran(q4, "ran-amrit.txt") && ran(q4, "ran-directories.txt") && !/not applicable/.test(s4.stdout), s4.status + " " + s4.stdout + s4.stderr);
+    const q5 = biz(pewp(POS.notLocal)), s5 = cr(q5, "demand");
+    check("reviews-half: another family on a not-local business reads no directories half", s5.status === 0 && ran(q5, "ran-amrit.txt") && !/city directories/.test(s5.stdout) && !("directories" in hv(q5)), s5.status + " " + s5.stdout + s5.stderr + J(hv(q5)));
 
     const LR = await import(pathToFileURL(path.join(dir, "local-run.mjs")).href + "?t=" + Math.random());
     const runL = (position, switches, withSite = false, citations = null) => {
@@ -159,6 +178,10 @@ async function scenarios(dir) {
 // Each mutant breaks one line; the named assertions must turn red.
 const MUTANTS = [
   { name: "cross: profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^halves: no profile writes not applicable: profile-none/, /^halves: the finding has no Google business profile is written/] },
+  { name: "[rdh] :152 ignores the collector home env again", patches: [{ file: "capture-collect.mjs", from: "process.env.OMNIFRAME_COLLECTOR_HOME || path.join(skill, 'collector'), root = path.resolve(pewp), again", to: "path.join(skill, 'collector'), root = path.resolve(pewp), again" }], expect: [/^reviews-half: not local/, /^reviews-half: local runs both/, /^reviews-half: directories ON/, /^reviews-half: no position/, /^reviews-half: another family/] },
+  { name: "[rdh] reviews drop of collect-directories removed", patches: [{ file: "capture-collect.mjs", from: "dirOff = !d.on;", to: "dirOff = false;" }], expect: [/^reviews-half: not local/] },
+  { name: "[rdh] reviews halves are not recorded", patches: [{ file: "capture-collect.mjs", from: "recordHalves(root, h);\n    const d = h.halves.directories;", to: "const d = h.halves.directories;" }], expect: [/^reviews-half: not local/] },
+  { name: "[rdh] halves are read for every family", patches: [{ file: "capture-collect.mjs", from: "if (fam.row === 'reviews') {   // the directories half", to: "if (true) {   // the directories half" }], expect: [/^reviews-half: another family/] },
 ];
 
 if (isMain(import.meta.url) && A.includes("--help")) { console.log("usage: node test-position-halves.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]"); process.exit(0); }
