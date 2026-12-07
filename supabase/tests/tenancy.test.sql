@@ -5697,6 +5697,36 @@ begin
   end loop;
   assert ok = cardinality(pairs) and ok > 0 and no > 0, 'T61m accepted ' || ok || ' pairs of ' || cardinality(pairs) || ', refused ' || no;
 end $$;
+-- (n) the import maker (hand-over S): service.import_entry is for service_role alone; it writes one row with no staff id, by_step 'import:<key>', and one audit row; it has the checks of add_entry
+create function test.t61n() returns void language plpgsql as $$
+declare w text := '61616161-0000-0000-0000-0000000000a1'; f regprocedure; r text; got jsonb; m text; a0 int; n0 int; q text; j1 jsonb; j2 jsonb; j3 jsonb;
+begin
+  f := 'service.import_entry(uuid, text, jsonb, text)'::regprocedure;
+  foreach r in array array['omnikom_fn', 'authenticated', 'anon'] loop
+    assert not has_function_privilege(r, f::oid, 'execute'), 'T61n ' || r || ' runs import_entry';
+  end loop;
+  assert has_function_privilege('service_role', f::oid, 'execute'), 'T61n service_role does not run import_entry';
+  select count(*) into a0 from public.audit_log where action = 'entry-import';
+  select count(*) into n0 from public.client_entries where workspace_id = w::uuid;
+  j1 := test.t61_req('{"ask":"TEST T61 n imported"}'); j2 := test.t61_req('{"ask":"TEST T61 n kind"}'); j3 := test.t61_req('{"ask":"TEST T61 n date"}') - 'on_date';
+  insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000061f1', 't61n-staff@test') on conflict do nothing;
+  insert into public.staff values ('00000000-0000-0000-0000-0000000061f1') on conflict do nothing;
+  assert exists (select 1 from public.staff where user_id is not null), 'T61n a staff row exists, so a staff id written by mistake shows';
+  set local role service_role;
+  got := service.import_entry(w::uuid, 'request', j1, 'test-t61n');
+  foreach q in array array[
+    format('select service.import_entry(%L::uuid, %L, %L::jsonb, %L)', w, 'draft', j2, 'test-t61n'),
+    format('select service.import_entry(%L::uuid, %L, %L::jsonb, %L)', w, 'request', j3, 'test-t61n')] loop
+    begin execute q; m := 'T61NOERR'; exception when others then m := sqlerrm; end;
+    assert m like 'I-ANSWER entries: %', 'T61n a bad import is refused by the same checks, got: ' || m;
+  end loop;
+  reset role;
+  assert (got ->> 'new')::boolean, 'T61n the import writes a new row';
+  assert (select count(*) from public.client_entries where workspace_id = w::uuid) = n0 + 1, 'T61n the import writes exactly one row';
+  assert (select e.by_staff is null and e.by_step = 'import:test-t61n' and e.kind = 'request' and e.ask = 'TEST T61 n imported' from public.client_entries e where e.id = (got ->> 'id')::uuid), 'T61n the row has no staff id and by_step is import:<key>';
+  assert (select count(*) from public.audit_log where action = 'entry-import') = a0 + 1, 'T61n exactly one audit row entry-import';
+  assert (select l.actor is null and l.target = (got ->> 'id') and l.workspace_id = w::uuid from public.audit_log l where l.action = 'entry-import' order by l.at desc limit 1), 'T61n the audit row has no actor and names the entry';
+end $$;
 create function test.t61_run(x text) returns boolean language plpgsql as $$
 begin
   execute format('select test.t61%s()', x);
@@ -5714,7 +5744,11 @@ begin
   raise warning 'ERROR: T61 rows: % entries, % of 13 lines red', coalesce((select count(*)::text from public.client_entries where to_regclass('public.client_entries') is not null), 'no table'), red;
   if red > 0 then raise exception 'T61: % of 13 lines are red', red; end if;
 end $$;
+do $$ begin
+  if not test.t61_run('n') then raise exception 'T61n is red'; end if;
+end $$;
 drop function test.t61_run(text);
+drop function test.t61n();
 drop function test.t61a(); drop function test.t61b(); drop function test.t61c(); drop function test.t61d(); drop function test.t61e(); drop function test.t61f(); drop function test.t61g(); drop function test.t61h(); drop function test.t61i(); drop function test.t61j(); drop function test.t61k(); drop function test.t61l(); drop function test.t61m();
 drop function test.t61_ref(text, jsonb, text, text); drop function test.t61_err(text, text); drop function test.t61_ar(jsonb, text, text, text, text); drop function test.t61_ae(jsonb, text, text, jsonb);
 drop function test.t61_mea(jsonb); drop function test.t61_req(jsonb); drop function test.t61_dep(jsonb); drop function test.t61_s();

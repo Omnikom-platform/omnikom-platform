@@ -1253,6 +1253,8 @@ const MUTANTS = [
   ["entries: a caller family that differs is taken", "if p_row ? 'family' and (p_row ->> 'family') is distinct from fam then", "if false then"],   // T61d
   ["entries: a non-text value is taken as text", "if jsonb_typeof(v) is distinct from 'string' then raise exception 'I-ANSWER entries: % is not text.', k; end if;", "null;"],   // T61d
   ["entries: answer or answered_on on a request is taken", "allowed := array['on_date', 'ask', 'why', 'asked_again', 'state', 'evidence', 'by_step'];", "allowed := array['on_date', 'ask', 'why', 'asked_again', 'state', 'evidence', 'by_step', 'answer', 'answered_on'];"],   // T61d
+  ["entries: import_entry is granted to omnikom_fn", "grant execute on function service.import_entry(uuid, text, jsonb, text) to service_role;", "grant execute on function service.import_entry(uuid, text, jsonb, text) to service_role, omnikom_fn;"],   // T61n
+  ["entries: import_entry writes as staff, not as the step", "r := private.entry_write(p_workspace, p_kind, p_row, null, 'import:' || p_key);", "r := private.entry_write(p_workspace, p_kind, p_row, (select s.user_id from public.staff s limit 1), null);"],   // T61n
 ];
 
 // 5-PORT mutants: [name, 'lib' = lib/cluster-port.mjs | 'harness' = this file, text to find, text to put instead]
