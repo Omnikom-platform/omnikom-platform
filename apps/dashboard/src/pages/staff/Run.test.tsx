@@ -172,6 +172,14 @@ describe('Approve on an approve-<kind> wait', () => {
     expect(text(walk(tree).find(e => e.props['data-approve'] === 'business')!)).toContain('"ok"');
     for (const [s, k] of [['approve-seeds', 'seeds'], ['approve-competitors', 'competitors'], ['approve-cost', 'research-cost'], ['approve-targets', 'targets']]) expect(approvalFor(run('waiting_person'), [step(s!, 'waiting_person')], [])!.kind).toBe(k);
   });
+  it('a waiting approve-plan step shows the plan file and Approve, no Resume (PLAN-APPROVAL-FILE)', () => {
+    const tree = waitApprove('approve-plan', [bodyRow('plan', SHA_A)]);
+    expect(approvalFor(run('waiting_person'), [step('approve-plan', 'waiting_person')], [])!.kind).toBe('plan');
+    expect(labelled(tree, 'Approve')).toBeTruthy(); expect(labelled(tree, 'Resume')).toBeUndefined();
+    const block = walk(tree).find(e => e.props['data-approve'] === 'plan');
+    expect(block).toBeTruthy(); expect(text(block!)).toContain('"ok"');
+    expect(text(tree)).toContain('Page plan file');
+  });
   it('a body row is enabled at once (its body is shown); an upload row waits for its Get the file, and a changed sha needs it again', () => {
     const b = bodyRow('business', SHA_A), f = fileRow('business', SHA_A);
     expect(approveGate({ kind: 'business', doc: b }, new Set()).enabled).toBe(true);

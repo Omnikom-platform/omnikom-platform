@@ -151,6 +151,15 @@ export async function takeTests({ check, cli }) {
     said('APPROVAL-NOT-SENT (1): an upload that throws ends the run blocked with the error, no run_wait', notSent(r, w, 'network is down'), sqlAll(w).slice(0, 300) + r.all.slice(0, 300)); }
   { const pewp = folder(); rmSync(join(pewp, 'research', 'seeds.json')); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), r = await go(ARGS, w, rn);
     said('APPROVAL-NOT-SENT (2): a file that is not in the run folder ends the run blocked, no run_wait', notSent(r, w, 'the file is not in the run folder'), sqlAll(w).slice(0, 300) + r.all.slice(0, 300)); }
+  // PLAN-APPROVAL-FILE: approve-plan is signed only when plan/sitemap.json is the file the person read (its sha256)
+  const SITEMAP = JSON.stringify({ pages: ['home', 'menu'] }), PLAN_STEPS = [{ step: 'plan', state: 'done', detail: null }, { step: 'approve-plan', state: 'pending', detail: 'a person signs the page plan' }];
+  const planAns = (text) => [ans({ question: 'approval.plan', value: { sha256: sha(text), approved: true } })];
+  { const pewp = folder(); mkdirSync(join(pewp, 'plan'), { recursive: true }); writeFileSync(join(pewp, 'plan', 'sitemap.json'), SITEMAP.replace('menu', 'about'));
+    const w = rworld({ steps: PLAN_STEPS, answers: planAns(SITEMAP) }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('plan: an approval of a plan/sitemap.json that changed since it was read is NOT SIGNED (the file changed since it was read), no approve.mjs call, no child', w.approves.length === 0 && rn.calls.length === 0 && /NOT SIGNED: plan: the file changed since it was read/.test(r.json.data.text), r.all.slice(0, 300)); }
+  { const pewp = folder(); mkdirSync(join(pewp, 'plan'), { recursive: true }); writeFileSync(join(pewp, 'plan', 'sitemap.json'), SITEMAP);
+    const w = rworld({ steps: PLAN_STEPS, answers: planAns(SITEMAP) }), rn = runner(0), r = await go(ARGS, w, rn), a = w.approves[0];
+    said('plan: an approval with the sha256 of plan/sitemap.json is signed by approve.mjs plan', w.approves.length === 1 && a && a.args[2] === 'plan' && /signed: plan by /.test(r.json.data.text), JSON.stringify(a && a.args) + r.all.slice(0, 300)); }
   { folder({ seeds: SEEDS.replace('plumber', 'roofer') }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()], refuseDoc: 'S-NOT-FOUND: no such run' }), rn = runner(0), r = await go(ARGS, w, rn);
     said('APPROVAL-NOT-SENT (3): a refused run_document ends the run blocked with the database message, no run_wait', notSent(r, w, 'S-NOT-FOUND: no such run'), sqlAll(w).slice(0, 300) + r.all.slice(0, 300)); }
   { const BIG = JSON.stringify({ queries: [{ query: 'test plumber near me', from: 'owner' }], pad: 'x'.repeat(210000) });
