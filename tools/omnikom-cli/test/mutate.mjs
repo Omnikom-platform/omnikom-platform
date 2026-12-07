@@ -731,6 +731,7 @@ const MUTANTS = [
   ['probe: probe.yml-in-tree check accepts the file [linux-probe]', 'lib/probe.mjs', '.some(l => l.trim() === PROBE_YML)', '.some(l => true)', 'unit'],
   ['probe: arguments are joined into a run line [linux-probe]', 'lib/probe.mjs', '\'        run: \' + runLine, \'\'', '\'        run: \' + runLine + \' \' + command.slice(1).join(\' \'), \'\'', 'unit'],
   ['probe: an older ci.yml job that runs the file is not used [linux-probe]', 'lib/probe.mjs', '  if (direct) return direct.steps.filter(s => !/run:\\s*node /.test(s.join(\'\\n\')));', '  if (false) return [];', 'unit'],
+  ['probe: --setup node-pg drops the PostgreSQL step [linux-probe]', 'lib/probe.mjs', 'return [...pick, pg];', 'return pick;', 'unit'],
   ['functions shard: a functions job that still runs the mutants (or a bare mutate.mjs line) is accepted [functions-shards]', 'test/mutate-run.mjs', R`if (/functions\/test\/mutate\.mjs/.test(l) && !/mutate\.mjs --shard \d+\/\d+\s*$/.test(l)) problems.push(`, 'if (false) problems.push(', 'unit'],
   ['functions shard: a functions job without the Deno tests is accepted [functions-shards]', 'test/mutate-run.mjs', R`if (!fn || !fn.lines.some(l => /functions\/test\/run\.mjs\s*$/.test(l))) problems.push(`, 'if (false) problems.push(', 'unit'],
   ['functions shard: N need not be the job count in a run line [functions-shards]', 'test/mutate-run.mjs', '|| Number(r[0][2]) !== k) problems.push(`${b.id} must run tools/omnikom-cli/test/ci-functions', ') problems.push(`${b.id} must run tools/omnikom-cli/test/ci-functions', 'unit'],

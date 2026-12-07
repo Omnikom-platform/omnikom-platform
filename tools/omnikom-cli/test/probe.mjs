@@ -16,19 +16,20 @@ const ENV = (() => {
 const git = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8', timeout: 60000, env: ENV }); if (r.status !== 0) throw new Error('git ' + a.join(' ') + ': ' + r.stderr); return r.stdout.trim(); };
 const SCRIPT = STEPS.find(s => s.group === 'cli').script;
 const PINS = ['uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1', 'uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0'];
-const ciText = ignore => [
+const PGNAME = 'PostgreSQL 16 binaries on PATH';
+const ciText = (ignore, noPg) => [
   'name: ci', '', 'on:', '  push:', '    branches-ignore: [' + ignore + ']', '  pull_request:', '', 'jobs:',
   '  cli:', '    name: cli', '    runs-on: ubuntu-latest', '    steps:',
   '      - name: Check out', '        ' + PINS[0], '        with:', '          fetch-depth: 0',
   '      - name: Set up Node', '        ' + PINS[1], '        with:', '          node-version: 24.22.1',
-  '      - name: PostgreSQL 16 binaries on PATH', '        run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"',
+  ...(noPg ? [] : ['      - name: ' + PGNAME, '        run: echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"']),
   '      - name: Test what this push touches', '        run: node tools/omnikom-cli/omnikom.mjs test --changed --group cli', ''].join('\n');
 
-function rig(ignore = 'land-lock, master') {
+function rig(ignore = 'land-lock, master', noPg = false) {
   const dir = mkdtempSync(join(tmpdir(), 'omnikom-probe-test-')), bare = join(dir, 'remote.git'), work = join(dir, 'work');
   mkdirSync(bare); mkdirSync(work);
   git(bare, 'init', '--bare', '-b', 'master'); git(work, 'init', '-b', 'master');
-  for (const [p, c] of [['.github/workflows/ci.yml', ciText(ignore)], [SCRIPT, '// t\n'], ['tools/x/t.mjs', '// t\n'], ['README.md', 'hi\n']]) { mkdirSync(dirname(join(work, p)), { recursive: true }); writeFileSync(join(work, p), c); }
+  for (const [p, c] of [['.github/workflows/ci.yml', ciText(ignore, noPg)], [SCRIPT, '// t\n'], ['tools/x/t.mjs', '// t\n'], ['README.md', 'hi\n']]) { mkdirSync(dirname(join(work, p)), { recursive: true }); writeFileSync(join(work, p), c); }
   git(work, 'add', '-A'); git(work, 'commit', '-m', 'base'); git(work, 'remote', 'add', 'backup-gh', bare); git(work, 'push', '-q', 'backup-gh', 'master');
   const base = git(work, 'rev-parse', 'HEAD');
   writeFileSync(join(work, 'tools/x/t.mjs'), '// t2\n'); git(work, 'commit', '-qam', 'given, not pushed');
@@ -87,6 +88,17 @@ export async function probeTests({ check, cli }) {
       check('probe: a red gitleaks exit means exit 3 and no push', o.exit === 3 && r.heads() === '' && f.calls.length === 0 && /gitleaks exit 1/.test(o.all), o.exit + ' ' + o.all.slice(0, 200)); }
     { const r = mk(), f = fakes(r), o = await go(cli, r, f, ['node', 'tools/x/t.mjs'], ['--setup', 'node-only']);
       check('probe: --setup node-only lets a file no step runs through', o.exit === 0, o.exit + ' ' + o.all.slice(0, 200)); }
+
+    // --setup node-pg: checkout, setup-node, then GIVEN's PostgreSQL step; node-only has none
+    for (const [setup, want] of [['node-pg', true], ['node-only', false]]) {
+      const q = mk(), g = fakes(q), s = await go(cli, q, g, ['node', 'tools/x/t.mjs'], ['--setup', setup]);
+      const pr = (/probe: commit ([0-9a-f]{40})/.exec(s.all) || [])[1] || 'none';
+      const y = pr === 'none' ? '' : git(q.work, 'show', pr + ':.github/workflows/probe.yml'), at = k => y.indexOf(k);
+      const ordered = at(PINS[0]) >= 0 && at(PINS[0]) < at(PINS[1]) && at(PINS[1]) < at(PGNAME) && y.split(PGNAME).length === 2;
+      check('probe: --setup ' + setup + (want ? ' gives checkout, setup-node, the PostgreSQL step, in that order' : ' has no PostgreSQL step'), s.exit === 0 && (want ? ordered : !y.includes('PostgreSQL') && at(PINS[0]) >= 0 && at(PINS[1]) >= 0), s.exit + ' ' + s.all.slice(0, 200) + y.slice(-300));
+    }
+    { const q = mk('land-lock, master', true), g = fakes(q), s = await go(cli, q, g, ['node', 'tools/x/t.mjs'], ['--setup', 'node-pg']);
+      check('probe: --setup node-pg on a ci.yml without the PostgreSQL step is refused (exit 3), nothing pushed', s.exit === 3 && /PostgreSQL/.test(s.all) && q.heads() === '' && g.calls.length === 0 && g.gl.length === 0, s.exit + ' ' + s.all.slice(0, 200)); }
 
     // the whole run, green
     const r = mk(), f = fakes(r), args = ['node', SCRIPT, '--only', "forums: keeps going after a 429", "it's"];

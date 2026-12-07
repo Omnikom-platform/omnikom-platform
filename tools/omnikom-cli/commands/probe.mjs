@@ -1,4 +1,4 @@
-// probe --from SHA --label LABEL [--setup node-only] [--remote backup-gh] -- node PATH ARGS...   (LINUX-PROBE)
+// probe --from SHA --label LABEL [--setup node-only|node-pg] [--remote backup-gh] -- node PATH ARGS...   (LINUX-PROBE)
 // Runs ONE named node test on GitHub's ubuntu runner from a throwaway probe/LABEL branch; all the work is in lib/probe.mjs.
 import { spawnSync } from 'node:child_process';
 import { Usage } from '../lib/errors.mjs';
@@ -19,7 +19,7 @@ export async function probe(ctx) {
   if (!repo) { const u = git(['remote', 'get-url', remote]); repo = u.ok ? repoFromUrl(u.out) : null; }
   const io = { git, gh: ctx.gh, gitleaks: ctx.gitleaks || gitleaks, sleep: ctx.sleep, now: ctx.now, remote, repo };
   const state = {};
-  const r = await runProbe(io, { from: f.from, label: f.label, command: ctx.probeCommand || [], nodeOnly: f.setup === 'node-only' }, state);
+  const r = await runProbe(io, { from: f.from, label: f.label, command: ctx.probeCommand || [], nodeOnly: f.setup === 'node-only' ? true : f.setup === 'node-pg' ? 'node-pg' : false }, state);
   return { ok: r.exit === 0, code: 'probe', exit: r.exit, data: { lines: r.lines } };
 }
 export const probeText = (obj, env) => {
