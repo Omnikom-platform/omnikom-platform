@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = ['validate.mjs', 'store.mjs', 'place.mjs', 'from-plan.mjs', 'core.json', 'types.json', 'richtext.mjs', 'seo-limits.json'];
+const FILES = ['validate.mjs', 'store.mjs', 'place.mjs', 'from-plan.mjs', 'core.json', 'types.json', 'richtext.mjs', 'seo-limits.json', 'entities-from-plan.mjs', 'industries.mjs'];
 const TEST = join(ROOT, 'test', 'run.mjs');
 // the example contracts test/run.mjs reads from CONTRACTS_DIR, one per ex('<folder>') call in it
 const READS = [...new Set([...readFileSync(TEST, 'utf8').matchAll(/\bex\('([a-z0-9-]+)'\)/g)].map(m => join('examples', m[1], 'contract.json')))];
@@ -86,6 +86,24 @@ swap('seo-limits.json', '"min": 20,', '"min": 19,', 'seo-limits.json: the title 
 swap('seo-limits.json', '"min": 50,', '"min": 49,', 'seo-limits.json: the description minimum is 49');
 swap('seo-limits.json', '"minCjk": 10,', '"minCjk": 9,', 'seo-limits.json: the title minimum for zh, ja, ko is 9');
 swap('seo-limits.json', '"minCjk": 25,', '"minCjk": 24,', 'seo-limits.json: the description minimum for zh, ja, ko is 24');
+
+// entities-from-plan (PLAN-TO-SITE L5): each row breaks one line of the writer, validateEntities or the CLI call
+swap('entities-from-plan.mjs', 'for (const p of sitemap.pages) pageTypeOf[p.path] = typeOfPage(p);', 'for (const p of sitemap.pages) void p.kind;', 'entities: a location page is left to the cluster strip');
+swap('entities-from-plan.mjs', 'const ind = IND[id];', "const ind = IND['default'];", 'entities: the industry table is ignored');
+swap('entities-from-plan.mjs', "legal: 'legal',", "legal: 'default',", 'entities: the pack map sends legal to default');
+swap('validate.mjs', 'if (!TYPES_JSON.types[d && d.type])', 'if (false)', 'validateEntities accepts an unknown collection type');
+swap('validate.mjs', 'if (!paths.has(path))', 'if (false)', 'validateEntities accepts a pageTypeOf path not in the sitemap');
+swap('validate.mjs', "else if (lc.type !== 'Place')", 'else if (false)', 'entities: locations name no Place collection');
+swap('entities-from-plan.mjs', '? bare(f) : f;', "? { ...bare(f), default: 'x' } : f;", 'entities: the writer fills a locked field');
+swap('from-plan.mjs', 'if (eerr.length) {', 'if (false) {', 'from-plan skips validateEntities');
+swap('entities-from-plan.mjs', 'const pageTypes = { home: { sections: homeSections } };', "const pageTypes = { home: { sections: homeSections }, money: { sections: [{ id: 'intro', kind: 'fields', fields: { heading: req(T('text', 90)) } }, { id: 'near-services', kind: 'feed', accepts: 'faqs' }] } };", 'entities: a family page type gets the near feeds back');
+swap('entities-from-plan.mjs', 'if (!PACK_TABLE[pack]) {', 'if (false) {', 'entities: an ambiguous industry is not listed open');
+swap('entities-from-plan.mjs', 'image: { type: \'image\',', 'image: { required: true, type: \'image\',', 'entities: the hero image is required again');
+swap('entities-from-plan.mjs', "(p.location ? p.kind + '-in-area' : p.kind)", 'p.kind', 'entities: a page with a location keeps the bare kind');
+swap('entities-from-plan.mjs', "(p.location ? p.kind + '-in-area' : p.kind)", "(p.kind + '-in-area')", 'entities: a page with no location gets -in-area');
+swap('entities-from-plan.mjs', "const pageTypes = { home: { sections: homeSections } };", "const pageTypes = { home: { sections: homeSections } }; for (const t of new Set(Object.values(pageTypeOf))) if (t.endsWith('-in-area')) pageTypes[t] = { sections: homeSections };", 'entities: an -in-area type gets the home sections, not its kind\'s');
+swap('entities-from-plan.mjs', "writeFileSync(join(dir, 'entities-open.json')", "if (r.open.length) writeFileSync(join(dir, 'entities-open.json')", 'entities: entities-open.json is not written when empty');
+swap('entities-from-plan.mjs', "JSON.stringify(sortKeys(r.entities), null, 2)", 'JSON.stringify(r.entities, null, 2)', 'entities: the keys are not deep-sorted');
 
 // 3. coverage: every code raised in the source is named in the tests
 const tests = readFileSync(TEST, 'utf8');

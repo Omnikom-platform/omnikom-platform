@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { validateContract, routeRegex, isMain, CORE } from './validate.mjs';
+import { validateContract, validateEntities, routeRegex, isMain, CORE } from './validate.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TYPES = JSON.parse(readFileSync(join(HERE, 'types.json'), 'utf8')).types;
@@ -187,9 +187,12 @@ if (isMain(import.meta.url)) {
   const sitemap = read(join(planDir, 'sitemap.json'));
   const bizPath = [join(o.plan, 'business.json'), join(o.plan, '..', 'business.json')].find(existsSync);
   const exPath = join(planDir, 'existing-pages.json');
+  const entities = withCrm(read(o.entities), o.entities);
+  const eerr = validateEntities(entities, sitemap);
+  if (eerr.length) { for (const p of eerr) console.error(`${p.code}  ${p.path}  ${p.msg}`); console.error(`INVALID ENTITIES: ${eerr.length} problem(s)`); process.exit(1); }
   const contract = generate({
     sitemap, business: bizPath && read(bizPath), existing: existsSync(exPath) ? read(exPath) : null,
-    entities: withCrm(read(o.entities), o.entities), planDir: o.plan.replace(/\\/g, '/'),
+    entities, planDir: o.plan.replace(/\\/g, '/'),
   });
   writeFileSync(o.out, JSON.stringify(contract, null, 1) + '\n');
   const problems = validateContract(contract);

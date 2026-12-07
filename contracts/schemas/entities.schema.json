@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnikom.ai/schemas/entities.schema.json",
+  "title": "Entity declaration (plan/entities.json)",
+  "description": "Written by contracts/entities-from-plan.mjs from plan/sitemap.json and an industry table; read by contracts/from-plan.mjs after validateEntities. Locked and sourced fields carry no value.",
+  "type": "object",
+  "required": [
+    "workspace",
+    "source",
+    "collections",
+    "forms",
+    "defaultForm",
+    "pageTypeOf",
+    "pageTypes",
+    "placements"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "workspace": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "entities-from-plan; table <id> from pack <slug> | named by a manager; sitemap <generatedAt>"
+    },
+    "locations": {
+      "type": "object",
+      "required": [
+        "collection"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "collection": {
+          "type": "string",
+          "description": "a collection of type Place"
+        }
+      }
+    },
+    "families": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "hand-written files only; the writer emits none"
+    },
+    "pageTypeOf": {
+      "type": "object",
+      "description": "sitemap path -> page type (a lower-case slug, never a cluster id)",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "not": {
+          "pattern": "^c-"
+        }
+      }
+    },
+    "collections": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "a type of contracts/types.json"
+          },
+          "label": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string",
+            "pattern": "^/.*\\{slug\\}"
+          },
+          "access": {
+            "type": "object"
+          },
+          "ownerField": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "extend": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object"
+      }
+    },
+    "forms": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "fields"
+        ]
+      }
+    },
+    "defaultForm": {
+      "type": "string"
+    },
+    "pageTypes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "sections"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "kind"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "enum": [
+                    "fields",
+                    "feed",
+                    "form",
+                    "notice"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "collection",
+          "to"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "to": {
+            "type": "object"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "bindPages": {
+      "type": "object"
+    },
+    "extraPages": {
+      "type": "array"
+    },
+    "search": {
+      "type": "object"
+    },
+    "gateWaivers": {
+      "type": [
+        "array",
+        "object"
+      ]
+    },
+    "pageSeo": {
+      "type": "object"
+    },
+    "clientWording": {
+      "type": "object"
+    },
+    "crmFrom": {
+      "type": "string"
+    },
+    "crm": {
+      "type": "object"
+    }
+  }
+}

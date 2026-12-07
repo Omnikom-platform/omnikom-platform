@@ -21,7 +21,7 @@ Step 1 of DECISIONS 13. Detail, file list and pasted run outputs: `contracts/REA
   OmniSuite field is fed by its lead form.
 
 ## Open
-1. The SEO plan stage (skill `plan-site`) should write the entity declaration (`entities.json`); today it is written per site.
+1. The entity declaration (`entities.json`) is written by `contracts/entities-from-plan.mjs` from the plan's sitemap and an industry table; a person adds bindPages, the CRM map, client wording and waivers.
 2. Step 3 (database): Supabase tables + RLS reproducing `contracts/store.mjs`, and the four TENANCY 4 tests against the real DB.
    NOT DONE.
 3. Upload pipeline (image width, EXIF strip, rights tick): required at publish, not built.

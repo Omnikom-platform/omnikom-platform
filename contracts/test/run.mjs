@@ -473,7 +473,8 @@ check('public data: internal fields never reach the site', !('order' in publicDa
     for (const p of SM.pages) {
       const x = c.pages.find(q => q.path === p.path);
       if (!x) return 'no page ' + p.path;
-      if (x.type !== p.kind) return p.path + ' type ' + x.type + ' != ' + p.kind;
+      const wantType = p.location ? p.kind + '-in-area' : p.kind;
+      if (x.type !== wantType) return p.path + ' type ' + x.type + ' != ' + wantType;
       if (x.type.startsWith('c-')) return p.path + ' type starts with c-';
       if (p.location) { const want = slugify(p.location.split(',')[0]); if (x.bind !== want) return p.path + ' bind ' + x.bind + ' != ' + want; }
     }
@@ -486,6 +487,17 @@ check('public data: internal fields never reach the site', !('order' in publicDa
       const want = ['hero', ...FEEDS[tb].map(x => 'feed-' + x), 'reviews', 'contact'].join(',');
       if (home !== want) return tb + ' home ' + home + ' != ' + want;
       for (const [ty, d] of Object.entries(c.pageTypes)) if (ty !== 'home' && ids(d.sections).join(',') !== 'intro,body,questions,contact') return tb + ' ' + ty + ' ' + ids(d.sections).join(',');
+    }
+    return true;
+  });
+  t('entities-from-plan A3b: an -in-area type has its kind sections; no -in-area type on a page without a location', () => {
+    for (const tb of TABLES) {
+      const c = gen(tb);
+      for (const [ty, d] of Object.entries(c.pageTypes)) if (ty.endsWith('-in-area') && ids(d.sections).join(',') !== 'intro,body,questions,contact') return tb + ' ' + ty + ' ' + ids(d.sections).join(',');
+      for (const x of c.pages) {
+        const p = SM.pages.find(q => q.path === x.path);
+        if (p && !p.location && x.type.endsWith('-in-area')) return tb + ' ' + x.path + ' has no location but type ' + x.type;
+      }
     }
     return true;
   });

@@ -6,6 +6,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import CORE_JSON from './core.json' with { type: 'json' };
 import SEO_LIMITS from './seo-limits.json' with { type: 'json' };
+import TYPES_JSON from './types.json' with { type: 'json' };
 import { richProblems } from './richtext.mjs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -489,6 +490,43 @@ function checkConsentWording(out, contract, data) {
 
 // For the factory's gate runner: widen a rule's required-path groups with the contract's approved waivers.
 // groups: [[path, path], ...] as in the skill's rules (e.g. RE-DISC-001 anyOf). A waiver whose expects overlap a group adds its path.
+// The entity declaration (plan/entities.json, written by entities-from-plan.mjs or by hand): is it well formed before
+// from-plan.mjs makes a contract of it? Same shape as validateContract: [] = ok, else { code: 'E-...', path, msg }.
+const ENTITY_KEYS = ['workspace', 'source', 'locations', 'families', 'pageTypeOf', 'bindPages', 'extraPages', 'collections', 'extend', 'forms',
+  'defaultForm', 'pageTypes', 'placements', 'search', 'gateWaivers', 'pageSeo', 'clientWording', 'crmFrom', 'crm'];
+const PAGE_TYPE_ID = /^[a-z][a-z0-9-]*$/;
+export function validateEntities(entities, sitemap) {
+  const out = [];
+  if (!entities || typeof entities !== 'object' || Array.isArray(entities)) { err(out, 'E-SHAPE', '', 'entities must be an object'); return out; }
+  const E = entities, cols = E.collections || {};
+  for (const k of Object.keys(E)) if (!ENTITY_KEYS.includes(k)) err(out, 'E-KEY', k, `unknown top-level key "${k}"`);
+  if (typeof E.workspace !== 'string' || !E.workspace.trim()) err(out, 'E-WORKSPACE', 'workspace', 'workspace is missing');
+  if (typeof E.source !== 'string' || !E.source.trim()) err(out, 'E-SOURCE', 'source', 'source is missing');
+  for (const [id, d] of Object.entries(cols)) {
+    if (!TYPES_JSON.types[d && d.type]) err(out, 'E-COLL-TYPE', `collections.${id}.type`, `collection type "${d && d.type}" is not in types.json`);
+    if (d && d.route !== undefined && (typeof d.route !== 'string' || !d.route.startsWith('/') || !d.route.includes('{slug}'))) err(out, 'E-ROUTE', `collections.${id}.route`, 'a route starts with "/" and holds {slug}');
+  }
+  if (E.locations) {
+    const lc = cols[E.locations.collection];
+    if (!lc) err(out, 'E-LOC-NONE', 'locations.collection', `locations name "${E.locations.collection}", which is no collection`);
+    else if (lc.type !== 'Place') err(out, 'E-LOC-PLACE', 'locations.collection', `locations name "${E.locations.collection}", which is not a Place collection`);
+  }
+  const paths = new Set([...((sitemap && sitemap.pages) || []).map(p => p.path), ...(E.extraPages || []).map(p => p.path)]);
+  for (const [path, type] of Object.entries(E.pageTypeOf || {})) {
+    if (!paths.has(path)) err(out, 'E-PAGE-PATH', `pageTypeOf.${path}`, `"${path}" is not a page of the plan`);
+    if (typeof type !== 'string' || !PAGE_TYPE_ID.test(type)) err(out, 'E-PAGE-TYPE', `pageTypeOf.${path}`, `page type "${type}" is not a lower-case slug`);
+    else if (type.startsWith('c-')) err(out, 'E-PAGE-CLUSTER', `pageTypeOf.${path}`, `page type "${type}" is a cluster id, not a page type`);
+  }
+  if (E.defaultForm && E.defaultForm !== 'contact' && !(E.forms || {})[E.defaultForm]) err(out, 'E-FORM', 'defaultForm', `defaultForm "${E.defaultForm}" is not in forms`);
+  const known = new Set([...Object.keys(cols), ...Object.keys(E.extend || {}), ...Object.keys(CORE.collections)]);
+  for (const [i, pl] of (E.placements || []).entries()) {
+    if (!known.has(pl.collection)) { err(out, 'E-PLACE-COLL', `placements.${i}.collection`, `placement "${pl.id}" names collection "${pl.collection}", which does not exist`); continue; }
+    const type = pl.to && (pl.to.pageType || (E.pageTypeOf || {})[pl.to.page]), t = type && (E.pageTypes || {})[type];
+    if (t && Array.isArray(t.sections) && pl.to.section && !t.sections.some(s => s.id === pl.to.section)) err(out, 'E-PLACE-SECTION', `placements.${i}.to.section`, `placement "${pl.id}" names section "${pl.to.section}", which page type "${type}" does not have`);
+  }
+  return out;
+}
+
 export function applyWaivers(contract, ruleId, groups) {
   const ws = (contract.gateWaivers || []).filter(w => w.rule === ruleId);
   return groups.map(g => [...new Set([...g, ...ws.filter(w => w.expects.some(x => g.includes(x))).map(w => w.path)])]);

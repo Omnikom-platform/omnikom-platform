@@ -127,8 +127,9 @@ node contracts/examples/harbor-pine/adapter.mjs
   fields are fed by that industry's lead form. Watched failing: photos without alt text -> red; a CRM field the niche lacks -> red.
 
 ## Open (not proven, not built)
-1. **The SEO plan does not yet declare entities.** The plan gives pages, places, schema types; the collections, design sections and
-   business placement rules come from `entities.json` written per site. Next: the skill's `plan-site` stage writes `entities.json`.
+1. **Entities from the plan: built, not yet run on a real client.** `contracts/entities-from-plan.mjs` writes `plan/entities.json` and
+   `plan/entities-open.json` from the sitemap and an industry table; `from-plan.mjs` checks the file with `validateEntities`. Still
+   a person's step: bindPages, the CRM map, client wording, waivers.
 2. **Database (step 3):** `store.mjs` is an in-memory model. RLS, the tables above, storage-prefix rules and the four tests of
    TENANCY-AND-PUBLISHING 4 run against real Supabase are NOT DONE.
 3. **Upload pipeline:** width, EXIF stripping and the rights tick are required at publish but nothing sets them yet.
