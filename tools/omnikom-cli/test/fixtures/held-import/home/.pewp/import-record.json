@@ -1,0 +1,76 @@
+{
+ "key": "TEST-HOME",
+ "live": "https://test-home.example",
+ "from": "2026-11-01",
+ "to": "2026-11-30",
+ "counts": {
+  "copy": 8,
+  "absent": 0
+ },
+ "files": [
+  {
+   "path": "ledgers/REQUESTS.md",
+   "action": "copy",
+   "bytes": 535,
+   "sha256": "241712e952e0520bcf7aee56e359f2527155f5567e238291f58bafca5104f9c5",
+   "unit": "ledgers",
+   "prev": null
+  },
+  {
+   "path": "ledgers/register.tsv",
+   "action": "copy",
+   "bytes": 578,
+   "sha256": "5e99d3dbf3effa3c474fa123d9d76e58c82be6bba8482710d8e6285cfb7d61cb",
+   "unit": "ledgers",
+   "prev": null
+  },
+  {
+   "path": "measure/2026-11-20/ai.json",
+   "action": "copy",
+   "bytes": 19,
+   "sha256": "ca4d54970e4cccb5e6303cf827e542f42fdd2338842459e7a31d132af9a33b98",
+   "unit": "measure",
+   "prev": null
+  },
+  {
+   "path": "measure/2026-11-20/crux.json",
+   "action": "copy",
+   "bytes": 21,
+   "sha256": "c64afb04ed470714a7c670236cf122ed850dc914c87730c54de76611dff82d2e",
+   "unit": "measure",
+   "prev": null
+  },
+  {
+   "path": "measure/2026-11-20/gsc.json",
+   "action": "copy",
+   "bytes": 39,
+   "sha256": "98aaf024a38d3dd3a8f121b718eeea347b19bffc60b8402ce556db1a37f34bae",
+   "unit": "measure",
+   "prev": null
+  },
+  {
+   "path": "measure/2026-11-20/summary.json",
+   "action": "copy",
+   "bytes": 37,
+   "sha256": "092ba027414990e11fd1e0efa10ad644c117e078b96c6e659adaed6923fd6f6d",
+   "unit": "measure",
+   "prev": null
+  },
+  {
+   "path": "measure/2026-11-27/crux.json",
+   "action": "copy",
+   "bytes": 21,
+   "sha256": "ff79c47762b216659df46234f87f4f5cd8378c3da2f4b3211cd5ece1ed772521",
+   "unit": "measure",
+   "prev": null
+  },
+  {
+   "path": "measure/2026-11-27/method.json",
+   "action": "copy",
+   "bytes": 26,
+   "sha256": "15d9cfe29e0b27135e5f85b031d44504c11aa5f641624e0025d3ba5a798dc940",
+   "unit": "measure",
+   "prev": null
+  }
+ ]
+}
