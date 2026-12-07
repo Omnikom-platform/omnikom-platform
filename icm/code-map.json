@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1360,
+    "sources": 1361,
     "unowned": 0
   },
   "files": [
@@ -576,6 +576,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-capture-list.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-capture.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-checker-rules.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ci-tests-list.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ci-tests.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-city-centres.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-client-board-acceptance.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
