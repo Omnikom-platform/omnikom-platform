@@ -114,7 +114,7 @@ export async function runGate({ client, family, step, skillDir = path.resolve(he
   const shape = checkShape({ client, family, step }, { skillDir });
   if (shape.error) return refuse(shape.error);
   const { row, pipeline, contract } = shape;
-  const hosts = clientHostsOf(skillDir, clientsDir);
+  const hosts = clientHostsOf(skillDir, clientsDir).filter((h) => fs.existsSync(readClient({ skillDir, clientsDir, host: h, contract }).pewp));
   const host = hosts.find((h) => readClient({ skillDir, clientsDir, host: h, contract }).folder === client);
   if (!host) return refuse("no audited site for this client");
   const pewp = readClient({ skillDir, clientsDir, host, contract }).pewp, files = gatherFiles(skillDir, client);
