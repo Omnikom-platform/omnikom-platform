@@ -10,6 +10,7 @@ import { resolveTarget } from '../omnikom-cli/lib/target.mjs';
 import { parseIdentity } from '../omnikom-cli/lib/identity.mjs';
 import { staffClaims, psqlError } from './staff-claims.mjs';
 import { liveDeps } from './live.mjs';
+import { pgEnv } from '../omnikom-cli/lib/sql.mjs';
 
 const BY = 'tools/client-infra/offboard.mjs';
 const NAME_RE = /^[a-z_][a-z0-9_]*$/;
@@ -36,8 +37,8 @@ export function offboardDeps({ log }) {
   const quote = (v) => `'${String(v).replace(/\\/g, '\\\\').replace(/'/g, "''").replace(/\r?\n/g, '\\n')}'`;
   const psql = (sql, vars = {}) => {
     const head = Object.entries(vars).map(([k, v]) => `\\set ${k} ${quote(v)}\n`).join('');
-    const r = spawnSync('psql', [dbUrl, '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-f', '-'],
-      { encoding: 'utf8', input: head + sql, timeout: 300000, maxBuffer: 1024 * 1024 * 1024, windowsHide: true });
+    const r = spawnSync('psql', ['-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-f', '-'],
+      { encoding: 'utf8', input: head + sql, timeout: 300000, maxBuffer: 1024 * 1024 * 1024, windowsHide: true, env: { ...process.env, ...pgEnv(dbUrl) } });
     if (r.status !== 0) throw psqlError(r.status, r.stderr || r.error?.message, scrub);
     return (r.stdout || '').trim();
   };
