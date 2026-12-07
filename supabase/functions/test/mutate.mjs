@@ -497,6 +497,8 @@ mkdirSync(join(work, 'tools'));
 symlinkSync(join(REPO, 'tools', 'crm-map'), join(work, 'tools', 'crm-map'), 'junction');   // work order 02: _shared/crm-map.ts imports tools/crm-map
 mkdirSync(join(work, 'tools', 'audit'));
 symlinkSync(join(REPO, 'tools', 'audit', 'metrics'), join(work, 'tools', 'audit', 'metrics'), 'junction');   // work order 44: _shared/metrics.ts imports tools/audit/metrics
+symlinkSync(join(REPO, 'tools', 'part-plan'), join(work, 'tools', 'part-plan'), 'junction');   // staff-beta/plan.ts imports tools/part-plan (plan.mjs)
+symlinkSync(join(REPO, 'skills'), join(work, 'skills'), 'junction');   // tools/part-plan/plan.mjs reads skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs
 symlinkSync(join(REPO, 'supabase', 'migrations'), join(work, 'supabase', 'migrations'), 'junction');   // SEC-REPLAY: replay.test.ts reads the claim's life from migration 53
 cpSync(join(REPO, 'deno.json'), join(work, 'deno.json'));
 const testDir = join(work, 'supabase', 'functions', 'test');
