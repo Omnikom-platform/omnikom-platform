@@ -718,6 +718,7 @@ const MUTANTS = [
   ['shard time: a mutant not in the times table costs nothing [ci-shards]', 'test/mutate-run.mjs', '(seconds.get(name) ?? fill)', '(seconds.get(name) ?? 0)', 'unit'],
   ['shard time: the share of shard k is priced from the shard after it [ci-shards]', 'test/mutate-run.mjs', 'shardMutants(names, { i: k + 1, n }).reduce', 'shardMutants(names, { i: (k + 1) % n + 1, n }).reduce', 'unit'],
   ['ci-heavy: a bad --shard value exits 0 [ci-shards]', 'test/ci-heavy.mjs', 'log(`ci-heavy: ${e.message}`); return 2; }', 'log(`ci-heavy: ${e.message}`); return 0; }', 'unit'],
+  ['relpath: the check accepts every path [relpath]', 'test/impact-stamp-hooks.mjs', 'const exempt = l => /', 'const exempt = l => true || /', 'unit'],
   // ---- the function mutants' shards (functions/test/mutate.mjs --shard i/N, the jobs functions-mutants-1..N of ci.yml) [functions-shards]
   ['functions shard: share i takes the rank mod N = i, not i - 1 (the last share is empty, rank 0 is nobody\'s) [functions-shards]', 'test/mutate-run.mjs', '(heavy(m) ? h++ : l++) % shard.n === shard.i - 1', '(heavy(m) ? h++ : l++) % shard.n === shard.i', 'unit'],
   ['functions shard: the last mutant of the list is in no share [functions-shards]', 'test/mutate-run.mjs', 'return list.filter(m => (heavy(m)', 'return list.slice(0, -1).filter(m => (heavy(m)', 'unit'],
