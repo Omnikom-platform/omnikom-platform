@@ -61,7 +61,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T1 select: a lib file the walls do not own never starts Postgres', !lib.postgres && names(lib) === 'CLI unit tests,ICM index is fresh', names(lib));
     check('T1 select: ci.yml, full.yml, select.mjs, graph.mjs or no-test.tsv -> every FAST step, no wall', allOf.every(r => names(r) === fastHere && !r.postgres && r.all), JSON.stringify(allOf.map(names)));
     // CI-DIET-3: a rule for each file a runner finds by name or by list, or reaches only inside database()
-    const dashR = pick(['apps/dashboard/src/pages/staff/run-view.ts']), skillR = pick(['skills/programmatic-enterprise-web-performance/scripts/test-run-writer.mjs']), dbR = pick(['tools/omnikom-cli/test/take-db.mjs']);
+    const dashR = pick(['apps/dashboard/src/pages/staff/run-view.ts']), skillR = pick(['skills/programmatic-enterprise-web-performance/scripts/test-run-writer.mjs']), dbR = pick(['tools/omnikom-cli/test/take-db.mjs', 'tools/omnikom-cli/test/writer-db.mjs']);
     const dbStep = dbR.steps.find(s => s.name === 'CLI database tests'), dbDef = sel.STEPS.find(s => s.name === 'CLI database tests');
     check('T1 select: a dashboard source file -> Dashboard tests (vitest finds its files by name, not by import)', dashR.steps.some(s => s.name === 'Dashboard tests') && dashR.unmapped.length === 0, names(dashR));
     check('T1 select: a test file ci-tests.json lists -> Search skill tests (the graph does not follow the JSON list)', skillR.steps.some(s => s.name === 'Search skill tests') && skillR.unmapped.length === 0, names(skillR));
