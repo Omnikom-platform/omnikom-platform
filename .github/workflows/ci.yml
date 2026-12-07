@@ -356,16 +356,16 @@ jobs:
       - name: Migration applier proof
         run: node tools/migration-lint/test/apply-proof.mjs
       # the full suite (with the database part) runs only when the change can reach it (test/ci-heavy.mjs decides); the mutants run in the
-      # cli-mutants-1..14 jobs below, in parallel (one job took 53 to 78 minutes, runs 42680701873, 42688877100, 42693457902)
+      # cli-mutants-1..15 jobs below, in parallel (one job took 53 to 78 minutes, runs 42680701873, 42688877100, 42693457902)
       - name: CLI full suite (when the change reaches it)
         run: node tools/omnikom-cli/test/ci-heavy.mjs --suite
 
-  # The CLI mutants, 14 shards in parallel (test/mutate.mjs --shard i/14: the mutant at index x of the list goes to shard (x mod 14) + 1; 6 shards ran 48 to 60+ minutes each,
-  # 2 cancelled at the 60 minute limit in run 46875354569; test/mutant-seconds.tsv prices 14 at about 29 minutes for the slowest). Written out, not a
+  # The CLI mutants, 15 shards in parallel (test/mutate.mjs --shard i/15: the mutant at index x of the list goes to shard (x mod 15) + 1; 6 shards ran 48 to 60+ minutes each,
+  # 2 cancelled at the 60 minute limit in run 46875354569; test/mutant-seconds.tsv prices 15 at about 29 minutes for the slowest). Written out, not a
   # matrix: omnikom ci models no strategy, and land (lib/ghrun.mjs) reads each job by its own name, so every shard is a job that must be green.
-  # A change that does not reach the CLI makes each shard skip and succeed. test/mutate-run.mjs shardJobsProblems keeps the fourteen copies identical.
+  # A change that does not reach the CLI makes each shard skip and succeed. test/mutate-run.mjs shardJobsProblems keeps the fifteen copies identical.
   cli-mutants-1:
-    name: platform CLI mutants, shard 1 of 14
+    name: platform CLI mutants, shard 1 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -388,10 +388,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 1/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 1/15
 
   cli-mutants-2:
-    name: platform CLI mutants, shard 2 of 14
+    name: platform CLI mutants, shard 2 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -414,10 +414,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 2/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 2/15
 
   cli-mutants-3:
-    name: platform CLI mutants, shard 3 of 14
+    name: platform CLI mutants, shard 3 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -440,10 +440,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 3/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 3/15
 
   cli-mutants-4:
-    name: platform CLI mutants, shard 4 of 14
+    name: platform CLI mutants, shard 4 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -466,10 +466,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 4/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 4/15
 
   cli-mutants-5:
-    name: platform CLI mutants, shard 5 of 14
+    name: platform CLI mutants, shard 5 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -492,10 +492,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 5/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 5/15
 
   cli-mutants-6:
-    name: platform CLI mutants, shard 6 of 14
+    name: platform CLI mutants, shard 6 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -518,10 +518,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 6/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 6/15
 
   cli-mutants-7:
-    name: platform CLI mutants, shard 7 of 14
+    name: platform CLI mutants, shard 7 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -544,10 +544,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 7/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 7/15
 
   cli-mutants-8:
-    name: platform CLI mutants, shard 8 of 14
+    name: platform CLI mutants, shard 8 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -570,10 +570,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 8/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 8/15
 
   cli-mutants-9:
-    name: platform CLI mutants, shard 9 of 14
+    name: platform CLI mutants, shard 9 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -596,10 +596,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 9/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 9/15
 
   cli-mutants-10:
-    name: platform CLI mutants, shard 10 of 14
+    name: platform CLI mutants, shard 10 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -622,10 +622,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 10/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 10/15
 
   cli-mutants-11:
-    name: platform CLI mutants, shard 11 of 14
+    name: platform CLI mutants, shard 11 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -648,10 +648,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 11/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 11/15
 
   cli-mutants-12:
-    name: platform CLI mutants, shard 12 of 14
+    name: platform CLI mutants, shard 12 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -674,10 +674,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 12/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 12/15
 
   cli-mutants-13:
-    name: platform CLI mutants, shard 13 of 14
+    name: platform CLI mutants, shard 13 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -700,10 +700,10 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 13/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 13/15
 
   cli-mutants-14:
-    name: platform CLI mutants, shard 14 of 14
+    name: platform CLI mutants, shard 14 of 15
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -726,7 +726,33 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: CLI mutants, one shard (when the change reaches them)
-        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 14/14
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 14/15
+
+  cli-mutants-15:
+    name: platform CLI mutants, shard 15 of 15
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out the repository with its whole history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
+        run: |
+          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
+            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          else
+            sudo apt-get update
+            sudo apt-get install -y postgresql
+            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+          fi
+      - name: CLI mutants, one shard (when the change reaches them)
+        run: node tools/omnikom-cli/test/ci-heavy.mjs --shard 15/15
 
   # The team kit's hook test (51 checks, 10 mutants, about 8 minutes), its own job so it does not add to the land wait of the rest. `omnikom ci` models no
   # `paths:` or `if:`, so the job always starts and test/ci-team-kit.mjs decides from the change's files (history needed): a change that does not touch

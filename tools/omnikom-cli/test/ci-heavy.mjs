@@ -1,4 +1,4 @@
-// ci-heavy.mjs: the cli job's step "CLI full suite (when the change reaches it)" and the steps of the fourteen jobs cli-mutants-1..14.
+// ci-heavy.mjs: the cli job's step "CLI full suite (when the change reaches it)" and the steps of the fifteen jobs cli-mutants-1..15.
 //   node tools/omnikom-cli/test/ci-heavy.mjs               run.mjs, then mutate.mjs (all mutants): what a person runs, and what omnikom ci runs for a job with neither flag
 //   node tools/omnikom-cli/test/ci-heavy.mjs --suite       run.mjs only: the cli job (the mutants run in the shard jobs, in parallel)
 //   node tools/omnikom-cli/test/ci-heavy.mjs --shard i/N   mutate.mjs --shard i/N only: the job cli-mutants-i of N (53 to 78 minutes in one job, runs 42680701873, 42688877100, 42693457902)

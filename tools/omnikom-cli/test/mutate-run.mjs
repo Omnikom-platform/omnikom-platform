@@ -188,7 +188,7 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   const whole = listOf([]), total = whole.rows.length;
   const realBad = [];
   let cliOne = -1;   // rows of --shard 1/1
-  for (const n of [1, 2, 3, 6, 8, 14]) {
+  for (const n of [1, 2, 3, 6, 8, 14, 15]) {
     const seen = new Map();
     for (let i = 1; i <= n; i++) {
       const s = listOf(['--shard', `${i}/${n}`]);
@@ -199,7 +199,7 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
     if (seen.size !== total || [...seen.values()].some(c => c !== 1)) realBad.push(`N=${n}: ${seen.size} different mutants of ${total}, ${[...seen.values()].filter(c => c !== 1).length} run more than once`);
   }
   check(`mutate shard: the whole --list arrives complete (${total} rows = ${cliOne} rows in --shard 1/1; cut short it read 308 of 611 in CI 42935935825)`, total > 0 && total === cliOne, JSON.stringify({ total, cliOne }));
-  check('mutate shard: the real mutant list (mutate.mjs --list) split by --shard i/N for N = 1, 2, 3, 6, 8, 14: every shard has mutants, no mutant is in two shards, the shards add up to the whole list',
+  check('mutate shard: the real mutant list (mutate.mjs --list) split by --shard i/N for N = 1, 2, 3, 6, 8, 14, 15: every shard has mutants, no mutant is in two shards, the shards add up to the whole list',
     whole.status === 0 && total > 500 && whole.rows.every((x, k) => x === k) && realBad.length === 0, JSON.stringify({ total, status: whole.status, realBad }));
   const empty = listOf(['--shard', `${total + 1}/${total + 1}`]), badShards = [['--shard', '0/3'], ['--shard', '4/3'], ['--shard']].map(a => ({ a: a.join(' '), s: listOf(a) }));
   check('mutate shard: a shard that is assigned no mutant (shard 550/550 of 549) is exit 1 with a FAIL line, never a pass; a bad --shard value is exit 2',
