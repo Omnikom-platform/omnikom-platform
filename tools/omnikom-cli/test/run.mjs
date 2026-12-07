@@ -1101,10 +1101,10 @@ async function toolsAndCi() {
     // a matrix job (strategy.matrix.part) is one job per part: named as GitHub names it, ${{ matrix.part }} filled in; another ${{ }} in a run line is refused; a part list other than 1..CHANGED_PARTS is a FAIL naming the count
     const MX = (parts, cmd) => YML(JOB('m', CHECKOUT + RUN('Test this part of what this push touches', cmd), 5, `    strategy:\n      fail-fast: false\n      matrix:\n        part: [${parts}]\n`).replace('m job', 'm part \${{ matrix.part }} of 9'));
     rec = recorder(td);
-    r = await ciRun(mkRoot(MX('1, 2, 3, 4, 5, 6, 7, 8, 9', 'node t.mjs --part \${{ matrix.part }}/9')), ['--json'], { dir: td, deps: { spawn: rec } });
+    r = await ciRun(mkRoot(MX('1, 2, 3, 4, 5, 6, 7, 8, 9', 'node t.mjs --part \${{ matrix.part }}/9'), { 't.mjs': 'process.exit(0)\n' }), ['--json'], { dir: td, deps: { spawn: rec } });
     const mxJobs = r.json ? r.json.data.jobs : [];
     const mxNode = rec.log.filter(c => String(c.args[0]) === 't.mjs').map(c => c.args.join(' '));
-    check('ci: a matrix job becomes one job per part, named "m part K of 9", with ${{ matrix.part }} filled in the run line', r.exit === 0 && JSON.stringify(mxJobs.map(j => j.name)) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `m part ${k} of 9`)) && JSON.stringify(mxNode) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `t.mjs --part ${k}/9`)), `${mxJobs.length} jobs, exit ${r.exit}, ${mxNode.join(' | ')}`);
+    check('ci: a matrix job becomes one job per part, named "m part K of 9", with ${{ matrix.part }} filled in the run line', r.exit === 0 && JSON.stringify(mxJobs.map(j => j.name)) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `m part ${k} of 9`)) && JSON.stringify(mxNode) === JSON.stringify([1, 2, 3, 4, 5, 6, 7, 8, 9].map(k => `t.mjs --part ${k}/9`)), `${mxJobs.length} jobs, exit ${r.exit}, ${mxNode.length} runs; not PASS: ${JSON.stringify(mxJobs.filter(j => j.status !== 'PASS').map(j => [j.id, j.last]))}`);
     rec = recorder(td);
     r = await ciRun(mkRoot(MX('1, 2, 3, 4, 5, 6, 7, 8, 9', 'node t.mjs \${{ secrets.X }}')), [], { dir: td, deps: { spawn: rec } });
     check('ci: another ${{ }} in a matrix job run line is refused with exit 2 and is never run as text', r.exit === 2 && /\$\{\{ secrets\.X \}\}/.test(r.all) && rec.log.length === 0, `exit ${r.exit}: ${r.all.slice(0, 200)}`);

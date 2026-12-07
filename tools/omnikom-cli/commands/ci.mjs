@@ -115,14 +115,14 @@ export function parseWorkflow(text) {
       job.extra.push(key);
       i = block(lines, i + 1, 4).next;
     }
-    if (job.matrix) jobs.push(...expandMatrix(job)); else jobs.push(job);
+    jobs.push(job);
   }
   return { topKeys, jobs };
 }
 
 // a matrix job is one job per part, named as GitHub names it (the name: with the part filled in); ${{ matrix.part }} is filled in its steps; any other ${{ }} in a run line is refused (never run as text)
 const MATRIX_PART = '${{ matrix.part }}';
-function expandMatrix(job) {
+export function expandMatrix(job) {
   const want = Array.from({ length: CHANGED_PARTS }, (_, k) => String(k + 1));
   if (job.parts.join(',') !== want.join(',')) throw new Error(`ci.yml job ${job.id}: the matrix has ${job.parts.length} parts (${job.parts.join(', ')}), ${CHANGED_PARTS} expected (1..${CHANGED_PARTS}, lib/select.mjs CHANGED_PARTS)`);
   const fill = (s, p) => String(s).split(MATRIX_PART).join(p);
@@ -450,6 +450,8 @@ async function ciRun(ctx, checkout) {
   const fail1 = error => result(false, 'CI-UNREADABLE', { root, error, jobs: [], total: 0, pass: 0, fail: 1 });
   let parsed;
   try { parsed = parseWorkflow(readFileSync(wf, 'utf8')); } catch (e) { if (e instanceof Usage) throw e; return fail1(String(e.message).slice(0, 300)); }
+  try { parsed.jobs = parsed.jobs.flatMap(j => (j.matrix ? expandMatrix(j) : [j])); } catch (e) { if (e instanceof Usage) throw e; return fail1(String(e.message).slice(0, 300)); }
+  //   // after the topKeys read: a matrix job is one job per part (a refused run line throws Usage: exit 2)
   const known = ['name', 'on', 'permissions', 'concurrency', 'jobs'];
   const odd = parsed.topKeys.filter(k => !known.includes(k));
   if (odd.length) return fail1(`ci.yml top-level keys not modelled: ${odd.join(', ')}`);
