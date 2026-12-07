@@ -1643,10 +1643,12 @@ commit;`;
 
     // ---- verify --only lead, against the model and against a broken model
     const sigs = [];   // the signature of every capture-lead post of this run, in order
-    const spied = (u, i) => { if (/capture-lead/.test(String(u))) sigs.push(i.headers['x-site-signature']); return model(u, i); };
-    spied.keyCacheMs = model.keyCacheMs;   // a wrapper hides the model's own short cache time, and verify would then wait the staging 10.5 s
+    const clock = { t: Date.now() }, tick = () => clock.t;   // the key cache of the verify models runs on this clock; it moves only when a wait moves it below
+    const vmodel = await makeFunctionModel({ makeSql, dbUrl: db.url, now: tick });
+    const spied = (u, i) => { if (/capture-lead/.test(String(u))) sigs.push(i.headers['x-site-signature']); return vmodel(u, i); };
+    spied.keyCacheMs = vmodel.keyCacheMs;   // a wrapper hides the model's own short cache time, and verify would then wait the staging 10.5 s
     const delays = [], realSetTimeout = globalThis.setTimeout;   // the longest wait verify asks for: the model's own 900 ms, never the staging 10.5 s (R4: no wasted CI minutes)
-    globalThis.setTimeout = (fn, ms, ...a) => { delays.push(ms); return realSetTimeout(fn, ms, ...a); };
+    globalThis.setTimeout = (fn, ms, ...a) => { delays.push(ms); clock.t += ms; return realSetTimeout(fn, ms, ...a); };
     try { r = await run(['verify', ...T, '--only', 'lead'], sendEnv, { fetch: spied }); } finally { globalThis.setTimeout = realSetTimeout; }
     check('verify: against a wrapped function model the key wait is the model\'s 900 ms, not the staging 10.5 s', delays.includes(900) && Math.max(...delays) < 10_000, `delays ${[...new Set(delays)].sort((a, b) => a - b).join(',')}`);
     check('verify: the retry of the same key is signed at another second than the first post (a true replay would prove the claim, not the key)', sigs.length >= 2 && Boolean(sigs[0]) && sigs[0] !== sigs[1], `first ${String(sigs[0]).slice(0, 24)} retry ${String(sigs[1]).slice(0, 24)}`);
@@ -1665,7 +1667,7 @@ commit;`;
     const chatty = await makeFunctionModel({ makeSql, dbUrl: db.url, doubleAlert: true });
     r = await run(['verify', ...T, '--only', 'lead'], sendEnv, { fetch: chatty });
     check('verify: a function that alerts again on a retry FAILs only the alert check', r.exit === 1 && r.json.data.checks.filter(c => !c.pass).map(c => c.name).join('|') === 'a retry sends no second alert', r.stderr.slice(0, 600));
-    const failedBy = flag => makeFunctionModel({ makeSql, dbUrl: db.url, [flag]: true }).then(async m => { const x = await run(['verify', ...T, '--only', 'lead'], sendEnv, { fetch: m }); return { x, names: x.json.data.checks.filter(c => !c.pass).map(c => c.name).join('|') }; });
+    const failedBy = flag => makeFunctionModel({ makeSql, dbUrl: db.url, [flag]: true, now: tick }).then(async m => { globalThis.setTimeout = (fn, ms, ...a) => { clock.t += ms; return realSetTimeout(fn, ms, ...a); }; let x; try { x = await run(['verify', ...T, '--only', 'lead'], sendEnv, { fetch: m }); } finally { globalThis.setTimeout = realSetTimeout; } return { x, names: x.json.data.checks.filter(c => !c.pass).map(c => c.name).join('|') }; });
     const why = b => `names=${b.names} deltas=${(/deltas=([0-9,]*)/.exec(b.x.stderr) || [])[1] ?? 'none'}`;   // the failed names and the deltas, never the first 900 characters of stderr
     let broken = await failedBy('noSecurityLog');
     check('verify: a function that does not record its refusals FAILs the refused-signature and the suspended checks (exit 1)', broken.x.exit === 1 && broken.names === 'a refused signature that needs the key is recorded once, one that cannot verify costs no database work|the paused refusal is recorded once in security_events as suspended' && /deltas=0,0,0,0/.test(broken.x.stderr), why(broken));
