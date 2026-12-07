@@ -370,6 +370,24 @@ async function scenarios(sdir, pipeFile = PIPE) {
       check("D3: notCurrent: a pattern with one BLOCKED record and one real file is a result (null); records only is rule blocked-record", n1 === null && n2?.rule === "blocked-record", JSON.stringify([n1, n2]));
     }
 
+    // ---------------- D4: an evidence file dated by its own field (datedBy): the older of its mtime and the field counts [adopt-dated] ----------------
+    {
+      const NOW = Date.parse("2026-12-07T12:00:00.000Z"), NS = "2026-12-07T12:00:00.000Z", OLD = "2026-10-28T12:00:00.000Z", D11 = "2026-11-25T12:00:00.000Z";
+      const world4 = (mt, body) => ({ existsSync: (p) => p === "/r/ask.json", statSync: () => ({ size: body.length, mtimeMs: Date.parse(mt), isDirectory: () => false }), readdirSync: () => [], readFileSync: () => Buffer.from(body) });
+      const st4 = (over) => ({ id: "ai", module: "m", what: "w", script: "scripts/x.mjs", args: [], inputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 1, kind: "time-sensitive", maxAgeDays: 30, evidence: ["/r/ask.json"], outputs: ["/r/ask.json"], datedBy: "askedAt", ...over });
+      const r4 = (mt, asked, over = {}) => { const body = asked === undefined ? '{"x":1}' : JSON.stringify({ askedAt: asked }); try { return lib.adoptStep(st4(over), { vars: {}, now: NOW, io: world4(mt, body) }); } catch (e) { return { ok: null, threw: e.message }; } };
+      const a = r4(NS, OLD), b = r4(OLD, NS), c1 = r4(NS, undefined), c2 = r4(NS, "2026-11-25T12:00:00"), d1 = r4(NS, "2026-12-07T12:00:02.001Z"), d2 = r4(NS, "2026-12-07T12:00:02.000Z"), e = r4(NS, D11), f = r4(NS, D11, { datedBy: undefined });
+      check("D4a: a file written now that says it was asked 40 days ago is over age on the older date: rule over-age, 'over age: 40.0 days, limit 30'", a.ok === false && a.rule === "over-age" && a.reason === "over age: 40.0 days, limit 30", JSON.stringify(a));
+      check("D4b: a date in the file later than the file's own mtime is refused: rule dated-after-file", b.ok === false && b.rule === "dated-after-file", JSON.stringify(b));
+      check("D4c: a datedBy field that is missing, or has no zone, is refused: rule undated", c1.ok === false && c1.rule === "undated" && c2.ok === false && c2.rule === "undated", JSON.stringify([c1, c2]));
+      check("D4d: a date more than 2 s after now is refused (dated-future); exactly 2 s is not", d1.ok === false && d1.rule === "dated-future" && d2.ok === true, JSON.stringify([d1, d2]));
+      check("D4e: an adopted step's date is the older date: at = 2026-11-25T12:00:00.000Z, not the mtime", e.ok === true && e.at === D11, JSON.stringify(e));
+      check("D4f: a step with no datedBy is dated by the mtime, unchanged", f.ok === true && f.at === NS, JSON.stringify(f));
+      const m = clone(), g1 = JSON.stringify(lib.validateManifest(m, { skillDir }).problems), m2 = clone(); step(m2, "ai-ask").datedBy = 5;
+      const g2 = lib.validateManifest(m2, { skillDir }).problems;
+      check("D4g: datedBy 'askedAt' is a known key on ai-ask, datedBy 5 is refused with rule type", step(m, "ai-ask").datedBy === "askedAt" && !/datedBy/.test(g1) && g2.some((p) => p.rule === "type" && /datedBy/.test(lib.describe(p))), g1 + " | " + JSON.stringify(g2));
+    }
+
     // ---------------- AP: an approval step watches the file its approval covers (SKILL-APPROVE-1 A1): the real manifest's approve-competitors ----------------
     {
       const H = 3_600_000, T = Date.now(), s = { ...step(manifest, "approve-competitors"), script: null, args: [], needsPerson: true }, sOld = { ...s, inputs: ["{pewp}/research/competitors.json"] };
@@ -756,6 +774,11 @@ const MUTANTS = [
   { name: "[index-half] the index folder is no output of capture-collect nor input of index-import", via: "g3", manifest: (m) => { const rm = (a) => { const i = a.indexOf("{pewp}/captures/index/"); if (i >= 0) a.splice(i, 1); }; rm(m.steps.find((x) => x.id === "capture-collect").outputs); rm(m.steps.find((x) => x.id === "index-import").inputs); }, patches: [], expect: [/^D2: an index-off capture-collect/, /^M: the collector's one capture step is as built/] },
   { name: "[rdh] collect-reviews evidence names citations.json again", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "collect-reviews").evidence = ["{pewp}/captures/reputation/", "{pewp}/captures/local/citations.json"]; }, patches: [], expect: [/^reviews: a not-local run/] },
   { name: "[rdh] collect-reviews outputs name citations.json again", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "collect-reviews").outputs = ["{pewp}/captures/reputation/", "{pewp}/captures/local/citations.json"]; }, patches: [], expect: [/^reviews: a not-local collect-reviews with reputation/] },
+  { name: "datedAt takes the file's date, not the older of the two [adopt-dated]", patches: [{ file: LP, from: "for (const { t } of dates) if (t < ms) ms = t;", to: "for (const { t } of dates) if (false) ms = t;" }], expect: [/^D4a:/, /^D4e:/] },
+  { name: "a file with no dated field is not refused [adopt-dated]", patches: [{ file: LP, from: "if (Number.isNaN(t)) return { rule: \"undated\"", to: "if (false) return { rule: \"undated\"" }], expect: [/^D4c:/] },
+  { name: "a date in the future is not refused [adopt-dated]", patches: [{ file: LP, from: "if (t - now > SLACK_MS) return { rule: \"dated-future\"", to: "if (false) return { rule: \"dated-future\"" }], expect: [/^D4d:/] },
+  { name: "a date after its file is not refused [adopt-dated]", patches: [{ file: LP, from: "if (t - f.mtimeMs > SLACK_MS) return { rule: \"dated-after-file\"", to: "if (false) return { rule: \"dated-after-file\"" }], expect: [/^D4b:/] },
+  { name: "an adopted step is dated by the mtime again [adopt-dated]", patches: [{ file: LP, from: "at: iso(datedAt(step, state.files, { now, fs }).ms)", to: "at: iso(Math.max(...state.files.map((f) => f.mtimeMs)))" }], expect: [/^D4e:/] },
 ];
 
 if (isMain(import.meta.url)) {

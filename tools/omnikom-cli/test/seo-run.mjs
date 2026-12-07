@@ -875,6 +875,13 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       check('seo adopt: C3 maxAgeDays 0 adopts nothing from before the run: the step runs [adopt]', starts(sg, 'v0') === 1, JSON.stringify(row(r, 'v0')));
       touch(join(sg.pewp, 'young.json'), -2 * D - H); r = await run(sg);
       check('seo adopt: C4 a step the log holds as adopted runs again once its evidence is over age [adopt]', starts(sg, 'young') === 1 && how(r, 'young') === 'over age: 2.0 days, limit 1', JSON.stringify(row(r, 'young')));
+      // an evidence file that carries its own date (datedBy): the age and the refusal read it [adopt-dated]
+      const ASK = (ms, body = {}) => JSON.stringify({ askedAt: new Date(Date.now() + ms).toISOString(), ...body });
+      const sd = site(M(S('dated', { kind: 'time-sensitive', maxAgeDays: 30, datedBy: 'askedAt' }), S('after', { kind: 'time-sensitive', maxAgeDays: 30, datedBy: 'askedAt' }), S('nodate', { kind: 'time-sensitive', maxAgeDays: 30 })));
+      put(sd, 'dated.json', ASK(-12 * D), -0); put(sd, 'after.json', ASK(0), -2 * D); put(sd, 'nodate.json', '{"x":1}', -2 * D);
+      r = await run(sd);
+      check('seo adopt: D1 a step whose file says it was asked 12 days ago (written now) is adopted and says "adopted, 12.0 days old (limit 30)" [adopt-dated]', starts(sd, 'dated') === 0 && /adopted, 12\.0 days old \(limit 30\)/.test(row(r, 'dated').detail), JSON.stringify(row(r, 'dated')));
+      check('seo adopt: D2 a step whose date is later than its file is refused ("is later than the file") and runs again; a step with no datedBy says what it said before [adopt-dated]', starts(sd, 'after') === 1 && how(r, 'after').includes('is later than the file') && starts(sd, 'nodate') === 0 && /adopted, 2\.0 days old \(limit 30\)/.test(row(r, 'nodate').detail), how(r, 'after') + ' | ' + JSON.stringify(row(r, 'nodate')));
       const AP = (id, over = {}) => W(id, { needsBrowser: 'none', needsPerson: true, inputs: [`{pewp}/${id}-src.json`], outputs: [`{pewp}/approved/${id}.json`], evidence: [`{pewp}/approved/${id}.json`], ...over });
       const sp = site(M(AP('same'), AP('diff'), AP('cap', { needsPerson: false, needsBrowser: 'owner' })));
       for (const id of ['same', 'diff', 'cap']) { put(sp, `approved/${id}.json`, '{"q":1}', -2 * H); put(sp, `${id}-src.json`, id === 'diff' ? '{"q":2}' : '{"q":1}', -H); }
