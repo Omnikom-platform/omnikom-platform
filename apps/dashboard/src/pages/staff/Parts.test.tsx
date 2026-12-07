@@ -4,6 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import fixture from './__fixtures__/client-board.staging.json';
 import { partsCalls } from './parts-calls';
 import { client } from './parts.test.kit';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { WORDS as EW } from './entries-view';
+
+/** what the mocked useClientData answers (the page reads the client record through it) */
+const entriesNow = vi.hoisted(() => ({ v: { data: undefined, isLoading: true, isError: false } as { data: undefined; isLoading: boolean; isError: boolean } }));
 
 const DATA_TS = readFileSync(resolve(import.meta.dirname, '..', '..', 'data.ts'), 'utf8');
 /** The keys of a type literal in data.ts: the top level of the braces, nested literals read by their own name. */
@@ -67,9 +73,17 @@ import { Parts } from './Parts';
 import { titleOf } from './effects.test.kit';
 vi.mock('react', async orig => ({ ...(await orig<object>()), useEffect: (f: () => void) => { ((globalThis as unknown as { __effects?: Array<() => void> }).__effects ??= []).push(f); } }));
 vi.mock('../../supabase', () => ({ supabase: {} }));
-vi.mock('../../data', async orig => ({ ...(await orig<object>()), useClientBoard: () => ({ data: [{ ...client, name: 'TEST title client' }], isLoading: false, error: null }) }));
+vi.mock('../../data', async orig => ({ ...(await orig<object>()), useClientBoard: () => ({ data: [{ ...client, name: 'TEST title client' }], isLoading: false, error: null }), useClientData: () => entriesNow.v }));
 vi.mock('@tanstack/react-router', () => ({ Link: () => null, useParams: () => ({ ws: 'ws-1' }) }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries() {} }) }));
+describe('the client record on the parts page (ONE-HOME-SCREENS)', () => {
+  it('the page passes the client record read to the board: a failed read shows the unreadable line, a loading read shows nothing', () => {
+    entriesNow.v = { data: undefined, isLoading: false, isError: true };
+    expect(renderToStaticMarkup(createElement(Parts, {}))).toContain(EW.unreadable);
+    entriesNow.v = { data: undefined, isLoading: true, isError: false };
+    expect(renderToStaticMarkup(createElement(Parts, {}))).not.toContain(EW.heading);
+  });
+});
 describe('the tab title (STAFF-WORDS)', () => {
   it('the parts screen is titled with the client name from the board, then parts', () => { expect(titleOf(Parts, {})).toBe('TEST title client: parts'); });
 });
