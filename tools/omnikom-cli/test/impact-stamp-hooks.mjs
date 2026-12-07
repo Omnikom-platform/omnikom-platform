@@ -56,6 +56,46 @@ const PLANT = {
   ]),
 };
 
+// ---- a relative path that leaves tools/omnikom-cli [relpath]
+// The mutant copy runs the CLI from /tmp/omnikom-cli-mut-*/ (the folder alone), so a path that climbs out of the folder points at nothing there
+// (train 2's take-db.mjs:105 broke every mutant shard). The one way out is harness.mjs REPO_ROOT (OMNIKOM_REPO_ROOT) or mutate.mjs importRepo.
+// files: { 'test/x.mjs': source }, keys relative to the CLI folder. Returns ['file:line  path', ...] for each path that climbs out.
+export function relpathEscapes(files, scanJs) {
+  const out = [];
+  const climbs = (depth, rel) => {
+    let d = depth;
+    for (const s of String(rel).split('/')) { if (s === '..') { d--; if (d < 0) return true; } else if (s && s !== '.') d++; }
+    return false;
+  };
+  // the resolver itself (REPO_ROOT line), and a standalone entry point (isMain: the mutant copy never runs a file as main) are no edge
+  const exempt = l => /\bREPO_ROOT\b|\bOMNIKOM_REPO_ROOT\b|\bisMain\b/.test(l);
+  for (const [name, text] of Object.entries(files)) {
+    const depth = name.split('/').length - 1;
+    const whole = new Set(scanJs(text).imports);
+    text.split('\n').forEach((line, i) => {
+      if (!line.includes('..') || /^\s*(\/\/|\*|\/\*)/.test(line) || exempt(line)) return;
+      const sc = scanJs(line);
+      const specs = sc.imports.filter(s => /^\.\.?\//.test(s) && whole.has(s) && climbs(depth, s));
+      const paths = sc.paths.map(p => String(p.rel).split('/').filter(Boolean).join('/')).filter(r => /^\.\.(\/|$)/.test(r) && climbs(depth, r));
+      for (const s of [...specs, ...paths]) out.push(name + ':' + (i + 1) + '  ' + s);
+    });
+  }
+  return out;
+}
+export function relpathCases(fn, scanJs) {
+  const f = (name, text) => fn({ [name]: text }, scanJs);
+  const URLF = "const u = new URL('../../../skills/x.mjs', import.meta.url);\n";
+  return [
+    ['relpath: new URL(\'../../../skills/x.mjs\', import.meta.url) from test/ is named with its line', f('test/a.mjs', 'x;\n' + URLF).join('|').startsWith('test/a.mjs:2')],
+    ['relpath: import \'../../../shared/a.mjs\' from commands/ is refused', f('commands/b.mjs', "import '../../../shared/a.mjs';\n").length === 1],
+    ['relpath: a path through REPO_ROOT passes', f('test/c.mjs', "import { REPO_ROOT } from './harness.mjs';\nconst p = join(REPO_ROOT, 'skills', 'x.mjs');\n").length === 0],
+    ['relpath: resolve(HERE, \'..\', \'..\', \'..\') on a line that names REPO_ROOT passes (the resolver itself)', f('test/harness.mjs', "export const REPO_ROOT = process.env.OMNIKOM_REPO_ROOT ? resolve(process.env.OMNIKOM_REPO_ROOT) : resolve(HERE, '..', '..', '..');\n").length === 0],
+    ['relpath: join(HERE, \'..\', \'..\', \'..\', \'x\') without REPO_ROOT is refused', f('test/d.mjs', "const p = join(HERE, '..', '..', '..', 'x.json');\n").length === 1],
+    ['relpath: ../lib/x.mjs from test/ stays inside and passes', f('test/e.mjs', "import { x } from '../lib/x.mjs';\nconst u = new URL('../lib/y.json', import.meta.url);\n").length === 0],
+    ['relpath: the same text in a string fixture or a comment gives no edge', f('test/g.mjs', "// import '../../../a.mjs'\nconst s = \"import '../../../shared/a.mjs'; new URL('../../../s/x.mjs', import.meta.url)\";\n").length === 0],
+  ];
+}
+
 export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const work = mkdtempSync(join(tmpdir(), 'omnikom-ish-'));
   try { await body(); } finally { rmSync(work, { recursive: true, force: true }); }
@@ -1680,6 +1720,17 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
         check('workflows check (the rule itself): full.yml with no branches filter, a third workflow on push, a third branch pattern in full.yml and a missing pattern are each red',
           !noFilter && !thirdFlow && !thirdBranch && !oneMissing, JSON.stringify({ noFilter, thirdFlow, thirdBranch, oneMissing }));
       }
+    }
+
+    // ---- a relative path that leaves tools/omnikom-cli [relpath]
+    {
+      const { scanJs: scanRel } = await lib('graph.mjs');
+      for (const [n, ok] of relpathCases(relpathEscapes, scanRel)) check(n, ok, '');
+      const tree = {};
+      const walk = (dir, rel) => { for (const e of readdirSync(dir, { withFileTypes: true })) { if (e.name === 'node_modules' || e.name.startsWith('.')) continue; if (e.isDirectory()) walk(join(dir, e.name), rel + e.name + '/'); else if (/\.(mjs|js|cjs)$/.test(e.name)) tree[rel + e.name] = readFileSync(join(dir, e.name), 'utf8'); } };
+      walk(CLI_ROOT, '');
+      const esc = relpathEscapes(tree, scanRel);
+      check('relpath: no file under tools/omnikom-cli reaches outside it by a relative path (' + Object.keys(tree).length + ' files)', esc.length === 0, esc.join(' ; '));
     }
   }
 }
