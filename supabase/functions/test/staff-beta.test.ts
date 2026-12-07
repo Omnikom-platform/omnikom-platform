@@ -4,14 +4,14 @@
 import { handle } from '../staff-beta/index.ts';
 import { call, eq, mint, SUB, sessionOf, t, withSql } from './util.ts';
 
-const ACTIONS = ['add_client', 'client_board', 'remove_test_client', 'staff_open', 'staff_close', 'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'replan', 'queue_run', 'run_resume', 'doc_link'];
+const ACTIONS = ['add_client', 'client_board', 'client_data', 'remove_test_client', 'staff_open', 'staff_close', 'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'replan', 'queue_run', 'run_resume', 'doc_link'];
 const NOBODY_ROW = '99999999-9999-4999-8999-999999999999';
 const door = (who: Parameters<typeof call>[3], body: Record<string, unknown>) => call(handle, 'staff-beta', body, who);
 const aal1 = async () => ({ token: await mint('staff', { aal: 'aal1' }) });
 /** valid arguments for each action, so a refusal is the wall's and never a bad body */
 const ARGS: Record<string, Record<string, unknown>> = {
   add_client: { name: 'TEST door refused', industry: 'plumbing', slug: 'te' + 'st-door-refused' },
-  client_board: {}, remove_test_client: { workspace: NOBODY_ROW }, staff_open: { reason: 'TEST door: a window that must not open', minutes: 5 }, staff_close: {},
+  client_board: {}, client_data: { workspace: NOBODY_ROW }, remove_test_client: { workspace: NOBODY_ROW }, staff_open: { reason: 'TEST door: a window that must not open', minutes: 5 }, staff_close: {},
   set_answer: { workspace: NOBODY_ROW, question: 'position.site', value: 'none', source: 'told' }, confirm_answer: { answer: NOBODY_ROW },
   set_part: { workspace: NOBODY_ROW, part: 'speed', mode: 'off', reason: 'TEST door' }, apply_plan: { workspace: NOBODY_ROW, parts: [] }, replan: { workspace: NOBODY_ROW }, queue_run: { workspace: NOBODY_ROW },
   run_resume: { run: NOBODY_ROW }, doc_link: { document: NOBODY_ROW },
@@ -34,6 +34,9 @@ t('staff-beta: staff at aal2 with an open window: client_board lists the TEST cl
     eq(rows.length, 1, 'the board lists the new client'); eq(rows[0].slug, slug, 'its slug'); eq(rows[0].name, 'TEST door one', 'its name');
     const one = await door('staff', { action: 'client_board', workspace: id });
     eq((one.json?.clients as unknown[]).length, 1, 'one client when one is asked for');
+    const data = await door('staff', { action: 'client_data', workspace: id });
+    eq(data.status, 200, 'client_data: ' + data.text); eq(data.json?.deploys_total, 0, 'a new client has no deploys'); eq(data.json?.requests_total, 0, 'no requests'); eq(Array.isArray(data.json?.measures), true, 'measures is a list');
+    eq((await door('staff', { action: 'client_data' })).status, 400, 'client_data without a workspace is 400, not a database error');
     const audits = await withSql(async sql => (await sql`select count(*)::int as n from public.audit_log where action = 'client-add' and target = ${id}`)[0].n as number);
     eq(audits, 1, 'one client-add audit row');
     const gone = await door('staff', { action: 'remove_test_client', workspace: id });
