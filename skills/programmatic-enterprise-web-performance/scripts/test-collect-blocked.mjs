@@ -41,8 +41,29 @@ async function scenarios(dir) {
     r = await run(CC, [pewp("c3", INVENTED("United States")), "--maps-only"], { env: { OMNIFRAME_COLLECTOR_HOME: depHome } });
     check("3 --maps-only for a national business (no city in business.json): exit 3, last stdout line 'BLOCKED: national business ... | unblocks: ...'", r.code === 3 && LINE.test(lastOut(r)) && /national business/.test(lastOut(r)) && !/npm install/.test(lastOut(r)), `exit ${r.code} stdout ${r.so.slice(-300)} stderr ${r.se.slice(-200)}`);
 
-    r = await run(CC, [pewp("c4", INVENTED("Springfield, IL")), "--only", "maps"]);
+    const p4 = pewp("c4", INVENTED("Springfield, IL"));
+    r = await run(CC, [p4, "--only", "maps"]);
     check("4 --only maps with a home that has the entry and no node_modules: exit 3, last stdout line BLOCKED ... npm ci ..., and no 'npm install'", r.code === 3 && LINE.test(lastOut(r)) && /unblocks: npm ci/.test(lastOut(r)) && !/npm install/.test(r.out), `exit ${r.code} stdout ${r.so.slice(-300)} stderr ${r.se.slice(-200)}`);
+
+    // 5 the family run prints its seconds and leaves them in seo-run/collect-times.json; a second family's run keeps the first entry
+    const timesFile = path.join(p4, "seo-run", "collect-times.json"), times = () => { try { return JSON.parse(fs.readFileSync(timesFile, "utf8")); } catch { return null; } };
+    const whole = (e, code) => !!e && Number.isInteger(e.seconds) && e.seconds >= 0 && e.exit === code && typeof e.endedAt === "string" && new Date(e.endedAt).toISOString() === e.endedAt;
+    const t1 = times();
+    check("5a a --only maps run (blocked) prints 'collect maps: <n> s' on its own line and writes its entry {seconds, endedAt, exit} to seo-run/collect-times.json", /^collect maps: \d+ s$/m.test(r.so) && whole(t1?.maps, 3), `stdout ${r.so.slice(-200)} file ${JSON.stringify(t1)}`);
+    const r2 = await run(CC, [p4, "--only", "trends"]);
+    const t2 = times();
+    check("5b a second family's run (trends) prints its line and adds its entry; the maps entry is kept unchanged", /^collect trends: \d+ s$/m.test(r2.so) && whole(t2?.trends, 3) && JSON.stringify(t2?.maps) === JSON.stringify(t1?.maps), `stdout ${r2.so.slice(-200)} file ${JSON.stringify(t2)}`);
+    // 6 the two flag forms of the pipeline leave an entry too, and say nothing extra (BLOCKED stays the last line)
+    const p6 = pewp("c6", INVENTED("Springfield, IL")), file6 = path.join(p6, "seo-run", "collect-times.json"), t6 = () => { try { return JSON.parse(fs.readFileSync(file6, "utf8")); } catch { return null; } };
+    const r6 = await run(CC, [p6, "--directories-only"], { env: { OMNIFRAME_COLLECTOR_HOME: emptyHome } });
+    check("6a --directories-only (collector entry missing, stub): exit 3, last line still BLOCKED, entry 'directories-only' {seconds, endedAt, exit 3} written", r6.code === 3 && LINE.test(lastOut(r6)) && whole(t6()?.["directories-only"], 3), `exit ${r6.code} stdout ${r6.so.slice(-200)} file ${JSON.stringify(t6())}`);
+    const r7 = await run(CC, [pewp("c7", INVENTED("United States")), "--maps-only"], { env: { OMNIFRAME_COLLECTOR_HOME: depHome } });
+    const t7 = (() => { try { return JSON.parse(fs.readFileSync(path.join(tmp, "c7", ".pewp", "seo-run", "collect-times.json"), "utf8")); } catch { return null; } })();
+    check("6b --maps-only (national, blocked): exit 3, last line BLOCKED, entry 'maps-only' written", r7.code === 3 && LINE.test(lastOut(r7)) && whole(t7?.["maps-only"], 3), `exit ${r7.code} stdout ${r7.so.slice(-200)} file ${JSON.stringify(t7)}`);
+    fs.mkdirSync(path.dirname(timesFile), { recursive: true }); fs.writeFileSync(timesFile, "{ not json");
+    const r3 = await run(CC, [p4, "--only", "maps"]);
+    const t3 = times();
+    check("5c a broken collect-times.json is replaced, never a crash: the run keeps its exit 3 and the file holds the maps entry", r3.code === 3 && whole(t3?.maps, 3), `exit ${r3.code} file ${JSON.stringify(t3)}`);
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -54,6 +75,7 @@ const MUTANTS = [
   { name: "the dependencies exit prints the old stderr line", patches: [{ file: CC, from: "process.exit(blockedLine('collector dependencies not installed at '", to: "process.exit(" + OLD + "'collector dependencies not installed at '" }], expect: [/^2 /] },
   { name: "the national --maps-only exit prints to stderr", patches: [{ file: CC, from: "process.exit(blockedLine('national business or whole states only (no city in business.json): ' +", to: "process.exit(" + OLD + "'national business or whole states only (no city in business.json): ' +" }], expect: [/^3 /] },
   { name: "the --only dependency line says npm install", patches: [{ file: CC, from: "'npm ci in that folder (it installs what package-lock.json pins) through the heavy lock, then ' + again", to: "'npm install there through the heavy lock, then ' + again" }], expect: [/^4 /] },
+  { name: "the family time is not written", patches: [{ file: CC, from: "fs.writeFileSync(file, JSON.stringify(all, null, 2) + '\\n');", to: "void all;" }], expect: [/^5/] },
 ];
 
 if (isMain(import.meta.url)) {
