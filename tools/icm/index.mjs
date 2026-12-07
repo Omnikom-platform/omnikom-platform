@@ -175,6 +175,14 @@ function describeDoc(text, path) {
   };
 }
 
+// ---- allowed client dirs: one list for the rule, the dir lines of the client-names allow file (read, never changed) ----
+const ALLOW_FILE = 'skills/programmatic-enterprise-web-performance/scripts/client-names-allow.txt';
+function allowedDirs(root) {
+  const p = join(root, ALLOW_FILE);
+  if (!existsSync(p)) return [];
+  return readFileSync(p, 'utf8').split(/\r?\n/).map(l => /^dir\s+(\S+\/)\s/.exec(l)).filter(Boolean).map(m => m[1]);
+}
+
 // ---- source files ----
 const EXPORT_DECL = /^[ \t]*export\s+(?:declare\s+)?(?:async\s+)?(?:abstract\s+)?(?:function\*?|const|let|var|class|type|interface|enum)\s+([A-Za-z_$][\w$]*)/gm;
 const EXPORT_DEFAULT = /^[ \t]*export\s+default\b/m;
@@ -205,12 +213,21 @@ export function build(root) {
   root = resolve(root);
   const { docs: docPaths, srcs: srcPaths } = walk(root);
   const owners = loadOwners(root);
+  const allowed = allowedDirs(root);
+  const inAllowed = p => allowed.some(a => p.startsWith(a));
   const norm = t => t.replace(/\r\n/g, '\n');
 
-  const docs = docPaths.map(p => {
+  // a file under an allowed dir gets no row (its path can hold a name); the dir gets one row with its file count
+  const docs = docPaths.filter(p => !inAllowed(p)).map(p => {
     const d = describeDoc(norm(readFileSync(join(root, p), 'utf8')), p);
     return { path: d.path, title: d.title, summary: d.summary, owner: ownerOf(p, owners), layer: d.layer, lines: d.lines, loadFor: d.loadFor };
-  }).sort((a, b) => (a.path < b.path ? -1 : 1));
+  });
+  const nFiles = n => n + (n === 1 ? ' file' : ' files');
+  for (const a of allowed) {
+    const n = docPaths.filter(p => p.startsWith(a)).length;
+    if (n) docs.push({ path: a, title: nFiles(n) + ', not listed', summary: '', owner: ownerOf(a, owners), layer: layerOf(a), lines: 0, loadFor: [], group: true });
+  }
+  docs.sort((a, b) => (a.path < b.path ? -1 : 1));
 
   // test files: which source-looking tokens they name (basename, and parent/basename for generic names)
   const texts = new Map();
@@ -219,14 +236,14 @@ export function build(root) {
   for (const p of srcPaths) {
     const text = norm(readFileSync(join(root, p), 'utf8'));
     texts.set(p, text);
-    if (!isTestPath(p)) continue;
+    if (!isTestPath(p) || inAllowed(p)) continue; // a test file under an allowed dir is named in no row (its path can hold a name)
     for (const tok of new Set(text.match(TOKEN) || [])) {
       const parts = tok.split('/');
       add(byBase, parts[parts.length - 1], p);
       if (parts.length > 1) add(byPair, parts.slice(-2).join('/'), p);
     }
   }
-  const files = srcPaths.map(p => {
+  const files = srcPaths.filter(p => !inAllowed(p)).map(p => {
     const text = texts.get(p);
     const base = basename(p);
     const dir = dirname(p);
@@ -243,21 +260,27 @@ export function build(root) {
     hits.delete(p);
     const feat = firstLines(text.split('\n'), FEATURE);
     return { path: p, owner: ownerOf(p, owners), exports: exportsOf(text, p), tests: [...hits].sort(), feature: feat || '' };
-  }).sort((a, b) => (a.path < b.path ? -1 : 1));
+  });
+  for (const a of allowed) {
+    const n = srcPaths.filter(p => p.startsWith(a)).length;
+    if (n) files.push({ path: a, owner: ownerOf(a, owners), exports: [], tests: [], feature: nFiles(n) + ', not listed', group: true });
+  }
+  files.sort((a, b) => (a.path < b.path ? -1 : 1));
 
-  const over300 = docs.filter(d => d.lines > PRODUCT_DOC_MAX);
+  const realDocs = docs.filter(d => !d.group), realFiles = files.filter(f => !f.group);
+  const over300 = realDocs.filter(d => d.lines > PRODUCT_DOC_MAX);
   const counts = {
-    docs: docs.length,
-    unownedDocs: docs.filter(d => !d.owner).length,
-    unplaced: docs.filter(d => d.layer === 'unplaced').length,
+    docs: realDocs.length,
+    unownedDocs: realDocs.filter(d => !d.owner).length,
+    unplaced: realDocs.filter(d => d.layer === 'unplaced').length,
     over300All: over300.length,
     over300Product: over300.filter(d => d.path.startsWith('docs/product/')).length,
-    sources: files.length,
-    unownedSources: files.filter(f => !f.owner).length,
+    sources: realFiles.length,
+    unownedSources: realFiles.filter(f => !f.owner).length,
   };
   const problems = [];
   for (const d of over300) if (d.path.startsWith('docs/product/')) problems.push(`OVER ${PRODUCT_DOC_MAX} LINES: ${d.path} has ${d.lines} lines`);
-  for (const f of files) if (!f.owner) problems.push(`UNOWNED: source file ${f.path} is in no charter's Owns list`);
+  for (const f of realFiles) if (!f.owner) problems.push(`UNOWNED: source file ${f.path} is in no charter's Owns list`);
 
   const outputs = {
     'icm/index.json': jsonFile({ version: 1, counts: { docs: counts.docs, unownedDocs: counts.unownedDocs, unplaced: counts.unplaced, over300: counts.over300All } }, 'docs', docs),

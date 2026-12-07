@@ -35,6 +35,14 @@ try {
   put(d, 'docs/product/exact160.md', `# Exact\n\n${para(160)}\n`);
   put(d, 'docs/product/over160.md', `# Over\n\n${para(161)}\n`);
   put(d, 'docs/product/late.md', `# Late\n\n${'filler\n'.repeat(10)}load-for: late\n`);
+  put(d, 'skills/programmatic-enterprise-web-performance/scripts/client-names-allow.txt', '# fixture\ndir fixdir/ fixture records | ends: never\n');
+  put(d, 'fixdir/rec.md', '# Quuxville Dental\n\nQuuxville Dental owner Zed Quuxman.\n');
+  put(d, 'fixdir/rec2.md', '# Quuxman Two\n\nsecond record\n');
+  put(d, 'fixdir/quuxcode.mjs', '// feature: quuxfeature\nexport const quuxExport = 1;\n');
+  put(d, 'src/zeta.mjs', 'export const ZETA = 1;\n');
+  put(d, 'src/test/zeta.test.mjs', "import '../zeta.mjs';\n");
+  put(d, 'fixdir/quuxzeta.test.mjs', "import '../src/zeta.mjs';\n");
+  put(d, 'docs/plain.md', '# Plain Quuxville\n\nnot under an allowed dir\n');
   let r = index(d);
   check('write: prints one counts line', r.status === 0 && /^icm: \d+ docs, \d+ source files, \d+ unowned source, \d+ unplaced docs, \d+ docs over 300 lines; wrote 4 file\(s\)/.test(r.out), r.out);
   check('write: the four files exist', ['icm/index.json', 'icm/INDEX.md', 'icm/code-map.json', 'icm/CODE-MAP.md'].every(f => existsSync(join(d, f))));
@@ -53,6 +61,15 @@ try {
   // layers
   const layers = { 'CLAUDE.md': 0, 'icm/README.md': 1, 'work/plan.md': 2, 'docs/product/small.md': 3, 'skills/helper/SKILL.md': 3, 'work/STATE.md': 4, 'docs/blueprint/PROGRESS.md': 4, 'docs/loose.md': 'unplaced' };
   for (const [p, l] of Object.entries(layers)) check(`layer: ${p} is ${l}`, doc(p)?.layer === l, String(doc(p)?.layer));
+
+  // an allowed dir of client-names-allow.txt: no row for a file under it, one row for the dir with its file count (CLIENT-WORD-ICM)
+  { const md = read(d, 'icm/INDEX.md'), js = read(d, 'icm/index.json'), cm = read(d, 'icm/CODE-MAP.md'), cj = read(d, 'icm/code-map.json');
+    const keep = t => t.split('\n').filter(l => !l.includes('docs/plain.md') && !l.includes('Plain')).join('\n');
+    check('allowed dir: no file path, title, summary or export of a file under it in the four files', ![md, js, cm, cj].some(t => /fixdir\/(rec|quuxcode)|quuxville|quuxman|quuxfeature|quuxexport/i.test(keep(t))), 'a file under the allowed dir has a row');
+    check('allowed dir: INDEX.md and index.json have one row for the dir with its doc count', !!doc('fixdir/') && /2 files/.test(doc('fixdir/').title) && idx.docs.filter(x => x.path.startsWith('fixdir')).length === 1 && /\| fixdir\/ \|[^\n]*2 files/.test(md), JSON.stringify(doc('fixdir/')));
+    check('allowed dir: code-map has one row for the dir with its source count', map.files.filter(x => x.path.startsWith('fixdir')).length === 1 && /2 files/.test(src('fixdir/')?.feature || ''), JSON.stringify(src('fixdir/')));
+    check('allowed dir: the tests column of a source names no test file under the allowed dir; a test outside it stays', JSON.stringify(src('src/zeta.mjs')?.tests) === '["src/test/zeta.test.mjs"]' && ![md, js, cm, cj].some(t => /quuxzeta/i.test(t)), JSON.stringify(src('src/zeta.mjs')?.tests));
+    check('allowed dir: a doc outside it keeps its title', doc('docs/plain.md')?.title === 'Plain Quuxville', String(doc('docs/plain.md')?.title)); }
 
   // titles, summaries, load-for
   check('title: first heading; basename without heading; frontmatter name for a skill', doc('docs/product/small.md')?.title === 'Small product doc' && doc('docs/loose.md')?.title === 'loose' && doc('skills/helper/SKILL.md')?.title === 'helper-skill', JSON.stringify([doc('docs/product/small.md')?.title, doc('docs/loose.md')?.title, doc('skills/helper/SKILL.md')?.title]));

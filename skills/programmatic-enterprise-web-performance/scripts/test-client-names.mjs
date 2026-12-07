@@ -1,6 +1,6 @@
 // Usage: node test-client-names.mjs [--scripts <dir>] [--quiet] [--fixture-only] [--mutants] [--only <id>]
 // Guard: no client name in the public repository. Every tracked text file of the whole repository
-// (any path with an icm folder, and binary files, are left out) is split on every non-letter, each word lower-cased, HMAC-SHA256 with the key
+// (binary files are left out; the icm index files are read, their client records carry a path and a size only) is split on every non-letter, each word lower-cased, HMAC-SHA256 with the key
 // in CLIENT_NAMES_GUARD_KEY, and looked up in client-names-guard.json ({"check": HMAC of a fixed public check word, "names": sorted hex HMACs}; the word list itself is not in the repository).
 // Key self-check: before any scan the HMAC of the check word must equal "check", else FAIL "CLIENT-NAMES: the key does not match the list", exit 1 (a wrong key finds nothing).
 // Key missing: in CI (env CI set) FAIL; elsewhere "SKIP: no CLIENT_NAMES_GUARD_KEY", exit 0. A hit prints file:line and group, never a word or a hash; a word in a file path (also of a binary file) is a hit at line 0 (allow line "<file>:0 <hmac> <reason>").
@@ -32,6 +32,7 @@ if (args.includes("--mutants")) {
     { id: "dir-count-check-off", file: "test-client-names.mjs", from: "n !== DIR_LINES" + "_RULED ?", to: "false ?", red: "case 10:" },
     { id: "count-lower-passes", file: "test-client-names.mjs", from: "if (got " + "< fc.n)", to: "if (false)", red: "case 13:" },
     { id: "count-higher-passes", file: "test-client-names.mjs", from: "if (got " + "> fc.n)", to: "if (false)", red: "case 12:" },
+    { id: "icm-skip-back", file: "test-client-names.mjs", from: "const scanPath = (p, own) => !!p " + "&& !own.includes(p);", to: "const scanPath = (p, own) => !!p && !p.split(\"/\").includes(\"icm\") && !own.includes(p);", red: "case 16:" },
     { id: "key-self-check-skipped", file: "test-client-names.mjs", from: "=> hmacOf(key, CHECK_WORD) " + "=== check;", to: "=> true;", red: "case 5:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "cnames-mut-"));
@@ -90,6 +91,8 @@ function parseAllow(text) {
   }
   return { hits, dirs, files, bad };
 }
+// Which tracked paths the scan reads: every one but the guard's own two files.
+const scanPath = (p, own) => !!p && !own.includes(p);
 const DIR_LINES_RULED = 3;
 const dirCountLine = (n) => (n !== DIR_LINES_RULED ? "CLIENT-NAMES: " + n + " dir lines, the head ruled " + DIR_LINES_RULED : null);
 const fileDriftLine = (d) => "CLIENT-NAMES: file " + d.file + " holds " + d.got + " hits, the head ruled " + d.want;
@@ -211,6 +214,13 @@ CASE("case 7: the real run with a wrong key stops at the self-check, before any 
   const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--scripts", dir, "--real-only", "--quiet"], { encoding: "utf8", timeout: 120000, env });
   return [r.status !== 1 && "exit " + r.status, !String(r.stdout).includes("CLIENT-NAMES: the key does not match the list") && "no mismatch line"];
 });
+CASE("case 16: a fixture word in a row of an icm index file is a hit; the guard's own two files are not read", () => {
+  const own = ["skills/programmatic-enterprise-web-performance/scripts/client-names-guard.json"];
+  const all = [{ path: "icm/INDEX.md", text: "| a.md | 1 |\n| fixdir/r.md | 3 | Zorblax Dental |" }, { path: own[0], text: "zorblax" }, { path: "tools/x/ok.mjs", text: "fine" }];
+  const files = all.filter((f) => scanPath(f.path, own));
+  const r = guard({ key: FK, list: FL, files, allow: [] });
+  return [files.length !== 2 && "read " + files.length, r.hits.length !== 1 && "hits " + r.hits.length, r.hits[0] && (r.hits[0].file !== "icm/INDEX.md" || r.hits[0].line !== 2) && "hit place"];
+});
 
 // ---------------------------------------------------------------- the real tree
 const failed = () => results.filter((r) => !r.ok);
@@ -226,7 +236,7 @@ if (!args.includes("--fixture-only")) {
   const top = spawnSync("git", ["-C", here, "rev-parse", "--show-toplevel"], { encoding: "utf8", timeout: 30000 }).stdout.trim();
   const ls = spawnSync("git", ["-C", top, "ls-files", "-z"], { encoding: "buffer", timeout: 60000, maxBuffer: 256 * 1024 * 1024 });
   const own = ["client-names-guard.json", "client-names-allow.txt"].map((n) => "skills/programmatic-enterprise-web-performance/scripts/" + n);
-  const names = ls.stdout.toString("utf8").split("\0").filter((p) => p && !p.split("/").includes("icm") && !own.includes(p));
+  const names = ls.stdout.toString("utf8").split("\0").filter((p) => scanPath(p, own));
   const files = [];
   for (const p of names) {
     let buf; try { buf = fs.readFileSync(path.join(top, p)); } catch { continue; }
