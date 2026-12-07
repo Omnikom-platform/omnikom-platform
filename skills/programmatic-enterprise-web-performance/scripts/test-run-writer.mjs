@@ -545,6 +545,35 @@ async function scenarios(dir) {
     const fd = await d.w.finish(), box9 = boxOf(d.p), waitCall = box9.find((x) => x.fn === "run_wait");
     ck("writer s9: the refused step's run_wait is recorded refused once, and its approval document is stored", waitCall && box9.filter((x) => x.refused === waitCall.seq).length === 1 && !d.sink.ok.some((x) => x.fn === "run_wait") && d.sink.ok.some((x) => x.fn === "run_document" && x.args.p_kind === "approval-business") && fd.exit === 1, JSON.stringify([box9.map((x) => Object.keys(x)[0] + ":" + (x.fn || x.step || "")), d.sink.ok.map((x) => x.fn), fd]));
   });
+  await safe("writer pd: crash", async () => {   // PLAN-DOCS: every file a person signs from goes out as a signed-input run document with its sha256, before the one run_wait
+    const waitEntry = (inputs, brief = "Read the files and sign") => E("WAITING", { waiting: { who: ["a person"], brief, inputs, outputs: [], evidence: [] } });
+    const docsOf = (sink, kind) => sink.ok.filter((c) => c.fn === "run_document" && c.args.p_kind === kind);
+    const a = mk("pd1");
+    const sm = put(a.p, "plan/sitemap.json", '{"pages":["home","menu"]}'), tg = put(a.p, "approved/targets.json", '{"targets":["bakery"]}');
+    await a.w.settle(step("approve-business"), waitEntry([sm, tg])); await a.w.finish();
+    const si = docsOf(a.sink, "signed-input"), seq = a.sink.ok.map((c) => c.fn), lastDoc = seq.lastIndexOf("run_document"), wait = seq.indexOf("run_wait");
+    ck("writer pd (1): approve-business sends both inputs as signed-input, named by their path in the run folder, each with its raw-bytes sha256, before run_wait",
+      si.length === 2 && si[0].args.p_name === "plan/sitemap.json" && si[1].args.p_name === "approved/targets.json" && si[0].args.p_sha256 === sha(fs.readFileSync(sm)) && si[1].args.p_sha256 === sha(fs.readFileSync(tg)) && wait > lastDoc && lastDoc >= 0, JSON.stringify([si.map((c) => [c.args.p_name, c.args.p_sha256]), seq]));
+    const b = mk("pd2");
+    put(b.p, APPROVAL_FILE.seeds, '{"seeds":["fresh bread"]}');
+    await b.w.settle(step("approve-seeds"), waitEntry(["research/seeds.json"])); await b.w.finish();
+    const bi = docsOf(b.sink, "signed-input"), ba = docsOf(b.sink, "approval-seeds");
+    ck("writer pd (2): approve-seeds sends research/seeds.json as signed-input (a name relative to the run folder) beside its approval file", bi.length === 1 && bi[0].args.p_name === "research/seeds.json" && ba.length === 1 && bi[0].args.p_sha256 === ba[0].args.p_sha256, JSON.stringify([bi, ba]));
+    const c = mk("pd3");
+    const only = put(c.p, "plan/sitemap.json", '{"pages":[]}');
+    await c.w.settle(step("approve-business"), waitEntry([only, "approved/targets.json"])); await c.w.finish();
+    const cs = c.sink.ok.find((x) => x.fn === "run_step" && x.step === "approve-business");
+    ck("writer pd (3): a missing input is named in the step detail, the others still go", cs && /signed input missing: approved\/targets\.json/.test(cs.args.p_detail) && docsOf(c.sink, "signed-input").length === 1, JSON.stringify([cs && cs.args.p_detail, c.sink.ok.map((x) => x.fn)]));
+    const d = mk("pd4"), many = [];
+    for (let i = 0; i < W.LIMITS.docs + 5; i++) many.push(put(d.p, "plan/p" + i + ".json", '{"i":' + i + "}"));
+    await d.w.settle(step("approve-business"), waitEntry(many)); await d.w.finish();
+    ck("writer pd (4): no cap applies to signed inputs", docsOf(d.sink, "signed-input").length === W.LIMITS.docs + 5, String(docsOf(d.sink, "signed-input").length));
+    const f = mk("pd5");
+    const sheet = put(f.p, "plan/sitemap.json", '{"pages":[]}');
+    await f.w.settle(step("p1"), waitEntry([sheet, "approved/targets.json"], "Check the menu page")); await f.w.finish();
+    const fs5 = f.sink.ok.find((x) => x.fn === "run_step" && x.step === "p1");
+    ck("writer pd (5): a person-wait that is not an approval stage sends no signed-input, and no missing-input note", docsOf(f.sink, "signed-input").length === 0 && f.sink.ok.some((x) => x.fn === "run_wait") && !!fs5 && !/signed input missing/.test(fs5.args.p_detail || ""), JSON.stringify([f.sink.ok.map((x) => x.fn), fs5 && fs5.args.p_detail]));
+  });
   await safe("writer s10: crash", async () => {
     const sink = fakeSink(), down = mk("s10", { sink }); sink.down = true;
     await down.w.settle(step("p1"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the menu page", inputs: [], outputs: [], evidence: [] } }));
@@ -615,6 +644,8 @@ const MUTANTS = [
   { name: "writer: {refused} read as unsent", patches: [{ file: "lib-run-writer.mjs", from: "{ gone.add(x.refused); refused.push(x); }", to: "{ refused.push(x); }" }], expect: [/^writer s7/] },
   { name: "writer: an old take run_wait resent", patches: [{ file: "lib-run-writer.mjs", from: "if (e.fn === \"run_wait\" && e.take !== take) {", to: "if (false) {" }], expect: [/^writer s10/] },
   { name: "writer: this take run_wait closed", patches: [{ file: "lib-run-writer.mjs", from: "if (e.fn === \"run_wait\" && e.take !== take) {", to: "if (e.fn === \"run_wait\") {" }], expect: [/^writer s10/] },
+  { name: "writer: the signed inputs not sent", patches: [{ file: "lib-run-writer.mjs", from: "for (const f of ins.found) {", to: "for (const f of []) {" }], expect: [/^writer pd \(1\)/] },
+  { name: "writer: signed inputs sent for every person-wait", patches: [{ file: "lib-run-writer.mjs", from: "const ins = row.need && APPROVAL_STEP[step.id] ? signedInputs(pewp, entry)", to: "const ins = row.need ? signedInputs(pewp, entry)" }], expect: [/^writer pd \(5\)/] },
   { name: "writer: the DETAIL line kept in the error", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(err.message) });", to: "append({ refused: e.seq, run, error: String(err.message) });" }], expect: [/^writer s6: \{refused/] },
 ];
 if (isMain(import.meta.url) && process.argv.slice(2).includes("--help")) { console.log("usage: node test-run-writer.mjs [--no-mutants] [--mutant <name part>]"); process.exit(0); }
