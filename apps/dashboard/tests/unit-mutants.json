@@ -1,12 +1,32 @@
 [
   {
-    "name": "m7 parts-view: no data word is null, not undefined",
-    "file": "apps/dashboard/src/pages/staff/parts-view.ts",
-    "from": "const data = p.data ? DATA_WORDS[p.data] : null;",
-    "to": "const data = p.data ? DATA_WORDS[p.data] : undefined;",
+    "name": "v1 version-runs: a gap of exactly 10 minutes still joins",
+    "file": "apps/dashboard/src/lib/version-runs.ts",
+    "from": "<= RUN_MS",
+    "to": "< RUN_MS",
     "expect": [
-      "null shows none"
+      "a gap of exactly 10 minutes still joins"
     ],
-    "test": "apps/dashboard/src/pages/staff/parts-view.test.ts"
+    "test": "apps/dashboard/src/lib/version-runs.test.ts"
+  },
+  {
+    "name": "l1 live: a second let-go of one reader changes nothing",
+    "file": "apps/dashboard/src/lib/live.ts",
+    "from": "if (released) return;",
+    "to": "if (false) return;",
+    "expect": [
+      "L1"
+    ],
+    "test": "apps/dashboard/src/lib/live.test.ts"
+  },
+  {
+    "name": "l4 live: the jobs channel is always wanted where publishes show",
+    "file": "apps/dashboard/src/lib/live.ts",
+    "from": "live === 'always' ||",
+    "to": "live === 'running' ||",
+    "expect": [
+      "L4"
+    ],
+    "test": "apps/dashboard/src/lib/live.test.ts"
   }
 ]

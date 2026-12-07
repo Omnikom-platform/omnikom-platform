@@ -128,6 +128,22 @@ r = run('--targets');
 ok(r.code === 1 && /AMBIGUOUS t3/.test(r.out), '--targets fails on a text found twice');
 ok(get('apps/dashboard/src/a.js') === A0 && git('status', '--porcelain', '--', 'apps/dashboard/src').trim() === '', 'the target gate leaves the tree clean');
 
+// an empty rows list is a valid state (the runner, the target gate and the full.yml entry must stay green on it)
+setRows([]);
+r = run();
+ok(r.code === 0 && /^SKIP/.test(r.out), 'no rows: a run prints SKIP, exit 0: ' + r.out.trim());
+r = run('--targets');
+ok(r.code === 0 && /^SKIP/.test(r.out), 'no rows: the target gate prints SKIP, exit 0: ' + r.out.trim());
+r = run('--list');
+ok(r.code === 0 && r.out.trim() === '', 'no rows: --list prints nothing, exit 0');
+
+// the shipped rows: AUDIT's m7 undoes the PARTS-LISTS-TRUTH fix (parts-view.ts line 66 holding WORDS.dataBoard); that fix is on no branch yet,
+// so a shipped row named m7 would carry a guessed mutation and its "from" would vanish when the fix lands
+const shipped = JSON.parse(readFileSync(join(HERE, 'unit-mutants.json'), 'utf8'));
+ok(Array.isArray(shipped), 'the shipped rows file is a list');
+ok(shipped.length >= 2, 'the shipped rows hold at least 2 real rows (' + shipped.length + ')');
+ok(!shipped.some(x => /^m7\b/.test(x.name) && !x.from.includes('WORDS.dataBoard')), 'no shipped m7 row until its text holds WORDS.dataBoard (the fix is not on the tree)');
+
 rmSync(tmp, { recursive: true, force: true });
 console.log(fails ? fails + ' checks failed' : 'all checks passed');
 process.exit(fails ? 1 : 0);
