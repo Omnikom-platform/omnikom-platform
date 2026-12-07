@@ -55,6 +55,11 @@ export function readLeft(root, { readdir = readdirSync } = {}) {
   go(root, 0);
   return out;
 }
+// the final read of the left folder: an unreadable folder is reported, never thrown
+export function leftEntries(root, { readdir = readdirSync, exists = existsSync } = {}) {
+  if (!exists(root)) return { entries: [], unreadable: null };
+  try { return { entries: readdir(root), unreadable: null }; } catch (e) { return { entries: [], unreadable: { code: (e && e.code) || 'ERR', path: root } }; }
+}
 const rmLink = (p) => {
   if (process.platform === 'win32') { try { rmdirSync(p); } catch (e) { if (e.code === 'ENOTDIR') unlinkSync(p); else throw e; } } else unlinkSync(p);
 };
@@ -120,6 +125,7 @@ const registered = existsSync(admin);
 if (registered) { const d = decideExit({ registered, text: (rm.stderr || rm.stdout || '').trim() }); console.error(d.line); process.exit(d.code); }
 const left = existsSync(root);
 let entries = [];
+let unreadable = null;
 if (left) {
   const plan = readLeft(root);
   if (plan.blockers.length || plan.unreadable) {
@@ -131,11 +137,11 @@ if (left) {
   for (const l of plan.links) { try { rmLink(l); } catch (e) { failed.push(slash(relative(root, l))); } }
   for (const d of plan.dirs.slice().reverse()) { try { rmdirSync(d); } catch { /* not empty or busy: the root retry reports it */ } }
   removeEmptyFolder(root);
-  entries = existsSync(root) ? readdirSync(root) : [];
+  ({ entries, unreadable } = leftEntries(root));
   if (existsSync(root) && !entries.length && failed.length) entries = failed;
 }
 git(resolve(common, '..'), ['--git-dir=' + common, 'worktree', 'prune']);
-const d = decideExit({ registered: false, gone: !existsSync(root), entries, path: root, branch, sha });
+const d = decideExit({ registered: false, gone: !existsSync(root), entries, path: root, branch, sha, unreadable });
 (d.code === 0 ? console.log : console.error)(d.line);
 process.exit(d.code);
 }

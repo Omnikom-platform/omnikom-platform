@@ -83,6 +83,9 @@ try {
   child('(12a) readLeft: a readdir that throws EACCES = nothing thrown, the code and the path recorded, nothing to remove',
     "const { mkdtempSync, rmdirSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path'); const root = mkdtempSync(join(tmpdir(), 'rmwt-rl-')); const readdir = () => { const e = new Error('denied'); e.code = 'EACCES'; throw e; }; const r = m.readLeft(root, { readdir }); rmdirSync(root); console.log(JSON.stringify({ r, root }));",
     (j) => j.r.unreadable && j.r.unreadable.code === 'EACCES' && j.r.unreadable.path === j.root && j.r.blockers.length === 0 && j.r.links.length === 0);
+  child('(12c) leftEntries: a readdir that throws EACCES = nothing thrown, entries empty, the code and the path recorded',
+    "const { mkdtempSync, rmdirSync } = await import('node:fs'); const { tmpdir } = await import('node:os'); const { join } = await import('node:path'); const root = mkdtempSync(join(tmpdir(), 'rmwt-le-')); const readdir = () => { const e = new Error('denied'); e.code = 'EACCES'; throw e; }; const r = m.leftEntries(root, { readdir }); rmdirSync(root); console.log(JSON.stringify({ r, root }));",
+    (j) => j.r.entries.length === 0 && j.r.unreadable && j.r.unreadable.code === 'EACCES' && j.r.unreadable.path === j.root);
   child('(12b) decideExit: an unreadable folder = 4 with the line ending (unreadable: CODE at PATH)',
     "console.log(JSON.stringify({ u: m.decideExit({ path: 'P', branch: 'b', sha: 's', registered: false, gone: false, entries: [], unreadable: { code: 'EACCES', path: 'P/sub' } }) }));",
     (j) => j.u.code === 4 && j.u.line === 'unregistered, folder left: P (0 entries); branch b kept at s (unreadable: EACCES at P/sub)');
