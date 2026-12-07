@@ -240,6 +240,24 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const range = await A.alertRange({ gh: agh, repo: 'o/r', sha: 'd'.repeat(40) });
     const none = await A.alertRange({ gh: makeFakeGh(() => ({ runs: [] })), repo: 'o/r', sha: 'd'.repeat(40) });
     const mail = A.alertMail({ runUrl: 'https://github.com/o/r/actions/runs/5', red: ['platform CLI mutants, shard 3 of 14'], range });
+    // the commit list: gh api repos/<repo>/compare/<from>...<to>, shown as plain text; a failed compare keeps the range line and says so; at most 30 lines
+    const FROM = 'c'.repeat(40), TO = 'd'.repeat(40);
+    const withCompare = (commits, fail) => { const g = makeFakeGh(() => ({ runs })); const base = g; const w = args => { if (args[0] === 'api' && /\/compare\//.test(args[1] || '')) { w.calls.push(args); return fail ? { ok: false, out: '', err: 'boom' } : { ok: true, out: JSON.stringify(commits), err: '' }; } return base(args); }; w.calls = []; return w; };
+    const two = [{ sha: 'a1'.repeat(20), subject: 'first <b>&amp;</b> change' }, { sha: 'b2'.repeat(20), subject: 'second change' }];
+    const rTwo = await A.alertRange({ gh: withCompare(two), repo: 'o/r', sha: TO });
+    const mTwo = A.alertMail({ runUrl: 'u', red: ['x'], range: rTwo });
+    const rFail = await A.alertRange({ gh: withCompare([], true), repo: 'o/r', sha: TO });
+    const mFail = A.alertMail({ runUrl: 'u', red: ['x'], range: rFail });
+    const many = Array.from({ length: 31 }, (_, i) => ({ sha: String(i).padStart(2, '0').repeat(20), subject: 'change ' + i }));
+    const mMany = A.alertMail({ runUrl: 'u', red: ['x'], range: await A.alertRange({ gh: withCompare(many), repo: 'o/r', sha: TO }) });
+    const listLines = t => t.split('\n').filter(l => /^- [0-9a-f]{12} /.test(l) && !l.includes(' (') );
+    const gc = withCompare(two); await A.alertRange({ gh: gc, repo: 'o/r', sha: TO });
+    check('T7 alert: the mail lists each commit since the last green run as "- <sha12> <subject>", plain text (markup in a subject is shown as typed), read through gh api compare <from>...<to>',
+      mTwo.text.includes('- ' + 'a1'.repeat(6) + ' first <b>&amp;</b> change') && mTwo.text.includes('- ' + 'b2'.repeat(6) + ' second change') && gc.calls.some(a => a[1] === 'repos/o/r/compare/' + FROM + '...' + TO), JSON.stringify({ text: mTwo.text, calls: gc.calls }));
+    check('T7 alert: a failed compare still gives the mail with the range line and "commit list not read"',
+      /commit list not read/.test(mFail.text) && mFail.text.includes(rFail.text) && !/commit list not read/.test(mTwo.text), mFail.text);
+    check('T7 alert: 31 commits give 30 list lines and "and 1 more"',
+      listLines(mMany.text).length === 30 && mMany.text.includes('and 1 more') && !mMany.text.includes('change 30'), mMany.text);
     const sent = [];
     const dry = await A.sendAlert(mail, { env: { ALERTS_TO: 'a@example.invalid', RESEND_API_KEY: 'k', LEAD_ALERT_FROM: 'f@example.invalid' }, dryRun: true, fetchImpl: async (...x) => { sent.push(x); return { ok: true, status: 200 }; } });
     check('T7 alert: the range starts at the last green full.yml run (gh run list --workflow full.yml --status success), none when there is none',
