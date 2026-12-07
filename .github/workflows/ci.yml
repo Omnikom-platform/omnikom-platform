@@ -12,6 +12,16 @@ on:
     # omnikom land moves it only to a commit whose check branch run was green on that exact sha (lib/ghrun.mjs); full.yml runs there instead
     branches-ignore: [land-lock, master]
   pull_request:
+  # a manual run with full = true tests everything: every group, every mutant part, every row (lib/select.mjs, OMNIKOM_CI_FULL=1)
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Test everything, not only what the branch changed
+        type: boolean
+        default: false
+
+env:
+  OMNIKOM_CI_FULL: ${{ inputs.full && '1' || '' }}
 
 permissions:
   contents: read

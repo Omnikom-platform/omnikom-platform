@@ -62,6 +62,26 @@ function blockScalar(rows, chomp) {
   return chomp === '-' ? text : text + '\n';
 }
 
+// The workflow_dispatch inputs of the on: block: { name: { type, default } } (CI-DIET-GATES: the input "full" sets OMNIKOM_CI_FULL).
+function dispatchInputs(lines) {
+  const out = {};
+  let at = lines.findIndex(l => /^on:\s*(#.*)?$/.test(l));
+  if (at < 0) return out;
+  let inInputs = false, cur = null;
+  for (at++; at < lines.length && (skip(lines[at]) || ind(lines[at]) > 0); at++) {
+    const l = lines[at];
+    if (skip(l)) continue;
+    if (ind(l) === 2) { inInputs = false; cur = null; continue; }
+    if (ind(l) === 4 && /^ {4}inputs:\s*$/.test(l)) { inInputs = true; continue; }
+    if (!inInputs) continue;
+    const m = /^ {6}([A-Za-z0-9_-]+):\s*$/.exec(l);
+    if (m) { cur = out[m[1]] = {}; continue; }
+    const kv = /^ {8}(type|default):\s*(\S+)/.exec(l);
+    if (kv && cur) cur[kv[1]] = kv[2];
+  }
+  return out;
+}
+
 export function parseWorkflow(text) {
   const lines = String(text).split(/\r?\n/);
   const fail = (i, why) => { throw new Error(`ci.yml line ${i + 1}: ${why}`); };
@@ -117,7 +137,7 @@ export function parseWorkflow(text) {
     }
     jobs.push(job);
   }
-  return { topKeys, jobs };
+  return { topKeys, jobs, dispatchInputs: dispatchInputs(lines) };
 }
 
 // a matrix job is one job per part, named as GitHub names it (the name: with the part filled in); ${{ matrix.part }} is filled in its steps; any other ${{ }} in a run line is refused (never run as text)
@@ -452,7 +472,7 @@ async function ciRun(ctx, checkout) {
   try { parsed = parseWorkflow(readFileSync(wf, 'utf8')); } catch (e) { if (e instanceof Usage) throw e; return fail1(String(e.message).slice(0, 300)); }
   try { parsed.jobs = parsed.jobs.flatMap(j => (j.matrix ? expandMatrix(j) : [j])); } catch (e) { if (e instanceof Usage) throw e; return fail1(String(e.message).slice(0, 300)); }
   //   // after the topKeys read: a matrix job is one job per part (a refused run line throws Usage: exit 2)
-  const known = ['name', 'on', 'permissions', 'concurrency', 'jobs'];
+  const known = ['name', 'on', 'env', 'permissions', 'concurrency', 'jobs'];
   const odd = parsed.topKeys.filter(k => !known.includes(k));
   if (odd.length) return fail1(`ci.yml top-level keys not modelled: ${odd.join(', ')}`);
   if (parsed.jobs.length === 0) return fail1('ci.yml has no jobs');
