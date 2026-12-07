@@ -2,7 +2,7 @@
 # (tools/omnikom-cli/required-checks.txt), so there are 9 jobs; each runs one group of the fast steps for what this push touches:
 # node tools/omnikom-cli/omnikom.mjs test --changed --group <id>   (lib/select.mjs: the changed files since the merge base, mapped through the
 # impact graph). A group no change reaches prints SKIP and passes. gitleaks and actionlint always run. Mutants, the CLI full suite, the
-# industry run and order proof run in full.yml (master after each land, nightly). omnikom land and the pre-push hook wait for these 9 jobs
+# industry run and order proof run in full.yml (nightly at 02:17 UTC, on demand, and on check/*/*-fullproof). omnikom land and the pre-push hook wait for these 9 jobs
 # (lib/ghrun.mjs jobNamesAt). Every third-party action is pinned by commit SHA (supply-chain rule 7).
 name: ci
 

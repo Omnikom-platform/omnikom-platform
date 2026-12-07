@@ -77,12 +77,12 @@ its check where one exists. How sessions and departments work (the head, helpers
 24. **Every change follows its chain.** Before a commit, `omnikom impact --staged` lists who imports, reads or copies the
     changed files. A light follow-on in another department's file (a fixture value, a test literal) is made in the same commit
     and named; anything bigger goes to that file's owner.
-25. **Checks run on GitHub.** The head pushes to `check/<department>/<slug>`. A landing runs every normal test the change reaches
-    plus the mutants of the files it changes (`ci.yml`; the changed-files mutants are built by CI-DIET B2, until then it runs the
-    tests only), target 15 minutes. The full mutant sweep runs on master once a night (`full.yml`), and on every push to master
-    until B2 is on master. Master moves
-    only by fast-forward to a commit whose exact tree passed every `ci.yml` job (`omnikom land`, with a land lock). The pre-push
-    hook refuses anything else. Builders never commit or push.
+25. **Checks run on GitHub.** The head pushes to `check/<department>/<slug>`. A landing runs every normal test the change
+    reaches plus the mutants of the files it changes (`ci.yml`), target 15 minutes. The full mutant sweep runs on master once a night
+    at 02:17 UTC, on demand, and on `check/*/*-fullproof` branches (`full.yml`); a red sweep mails the commits landed since
+    the last green sweep, and the landing department fixes it before its next land. Master moves only by fast-forward to a commit
+    whose exact tree passed every `ci.yml` job (`omnikom land`, with a land lock). The pre-push hook refuses anything else.
+    Builders never commit or push.
 26. The repository is public on GitHub until there is budget for a paid plan; no client personal data (phone, email, home
     address) is added to it. `film/`, `.secrets/` and `creds and accounts login/` are never committed.
 27. **Live things need the owner's click:** sending email, publishing a client site, DNS, payments, account settings,
