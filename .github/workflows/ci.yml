@@ -111,6 +111,8 @@ jobs:
         with:
           node-version: 24.22.1
       - name: Test what this push touches
+        env:
+          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}
         run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit
 
   cli:

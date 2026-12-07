@@ -62,6 +62,9 @@ if (args.includes("--mutants")) {
     { id: "full-yml-key-on-mutants-step",file: "full.yml",full: true,from: "      - name: The entry's commands (unchanged from the old ci.yml job)\n        run: ${{ matrix.command }}\n\n  alert:",to: "      - name: The entry's commands (unchanged from the old ci.yml job)\n        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: ${{ matrix.command }}\n\n  alert:",red: "case 13:" },
     { id: "full-yml-key-step-runs-every-entry",file: "full.yml",full: true,from: "        if: matrix.id == 'search_skill'\n",to: "",red: "case 13:" },
     { id: "full-yml-generic-step-lost-its-if",file: "full.yml",full: true,from: "        if: matrix.id != 'search_skill'\n",to: "",red: "case 13:" },
+    { id: "ci-yml-audit-step-lost-the-key",file: "ci.yml",yml: true,from: "        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit\n",to: "        run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit\n",red: "case 13:" },
+    { id: "ci-yml-key-on-the-dashboard-step",file: "ci.yml",yml: true,from: "        run: node tools/omnikom-cli/omnikom.mjs test --changed --group dashboard\n",to: "        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: node tools/omnikom-cli/omnikom.mjs test --changed --group dashboard\n",red: "case 13:" },
+    { id: "full-yml-key-lost-from-search-step",file: "full.yml",full: true,from: "        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: ${{ matrix.command }}\n\n  mutants:",to: "        run: ${{ matrix.command }}\n\n  mutants:",red: "case 13:" },
     { id: "duplicate-file-accepted", file: "ci-tests.mjs", from: 'if (seen.has(e.file)) stop(`STOP: ${e.file} is listed twice`);', to: "", red: "case 5:" },
     { id: "mutants-file-check-off", file: "test-ci-tests.mjs", from: "if (!runs) out" + ".push(mf);", to: "if (false) out" + ".push(mf);", red: "case 12:" },
     { id: "empty-list-counted-green", file: "ci-tests.mjs", from: "if (!Array.isArray(list) || list.length === 0) stop(\"STOP: the list is not a non-empty array\");", to: "", red: "case 5:" },
@@ -474,6 +477,30 @@ const mutantsMisses = (d) => {
   if (generic.length !== 1) bad.push(generic.length + " steps of the checks job run the other entries (if: matrix.id != 'search_skill'), one needed");
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 13: " + "CLIENT_NAMES_GUARD_KEY" + " sits on one step of full.yml only, the one that runs the search_skill entry alone", ok, detail); }
+
+// case 13, second half (2026-12-08, owner ruling TOOLS_hive 00:43): the key sits on exactly the steps that run test-client-names.mjs, in ci.yml and in full.yml, and on no other
+// step. A runner is: in ci.yml a step that runs the audit group (--group audit) or ci-tests.mjs without --mutants; in full.yml a step of the checks job that runs only
+// ${{ matrix.command }} and is not cut off the search_skill entry by an if (none, or == 'search_skill'). Red if a runner lacks the key, red if another step holds it.
+{ const [ok, detail] = T(() => {
+  const KEY = "CLIENT_NAMES_GUARD_KEY", bad = [];
+  const stepsOf = (file) => {
+    const text = fs.readFileSync(file, "utf8"), out = [];
+    const jobTexts = text.split(/\r?\n(?=  [A-Za-z0-9_-]+:[ \t]*(?:\r?\n|$))/).filter((t) => /^  [A-Za-z0-9_-]+:\s*\n/.test(t));
+    for (const jt of jobTexts) for (const st of jt.split(/\r?\n(?=      - )/).slice(1)) out.push({ job: jt.split("\n")[0].trim(), text: st, name: ((/^ {6}- name:\s*(.*)$/m.exec(st)) || [])[1] || "(no name)" });
+    return out;
+  };
+  const runsClient = {
+    "ci.yml": (s) => /--group audit\b/.test(s.text) || (/ci-tests\.mjs/.test(s.text) && !/--mutants/.test(s.text)),
+    "full.yml": (s) => s.job === "checks:" && /^ {8}run:\s*\$\{\{ matrix\.command \}\}\s*$/m.test(s.text) && (!/^ {8}if:/m.test(s.text) || /^ {8}if:\s*matrix\.id == 'search_skill'\s*$/m.test(s.text)),
+  };
+  for (const [label, file] of [["ci.yml", ciYml], ["full.yml", fullYml]]) {
+    const steps = stepsOf(file), want = steps.filter(runsClient[label]);
+    if (want.length === 0) bad.push(label + ": no step found that runs test-client-names.mjs (the rule cannot be read)");
+    for (const s of want) if (!s.text.includes(KEY)) bad.push(label + ": the step that runs test-client-names.mjs (" + s.job + " / " + s.name + ") lacks " + KEY);
+    for (const s of steps) if (s.text.includes(KEY) && !want.includes(s)) bad.push(label + ": " + KEY + " is on a step that does not run test-client-names.mjs (" + s.job + " / " + s.name + ")");
+  }
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 13: " + "CLIENT_NAMES_GUARD_KEY" + " sits on exactly the steps that run test-client-names.mjs, in ci.yml and in full.yml, and on no other", ok, detail); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 const passed = results.filter((r) => r.ok).length;
