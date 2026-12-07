@@ -470,6 +470,29 @@ export function useClientBoard(id?: string) {
   } });
 }
 
+export type EntryNumbers = Record<string, number | string | null>;
+export type ClientEntries = {
+  golive: { day: string; source: string; evidence: string | null; by: 'step' | 'staff'; confirmed: boolean } | null;
+  deploys: { on: string; at: string | null; stage: string | null; deploy_id: string | null; project: string | null; deployment: string | null; files: number | null; clean_sha256: string | null; signed_sha256: string | null }[];
+  deploys_total: number;
+  requests: { id: string; on: string; ask: string; why: string | null; asked_again: unknown[] | null; state: string; answer: string | null; answered_on: string | null }[];
+  requests_total: number;
+  measures: { source: string; method: string; family: string | null; start: { on: string; numbers: EntryNumbers | null } | null; newest: { on: string; numbers: EntryNumbers | null } | null }[];
+};
+/** One client's record (service.client_data through staff-beta): the go-live day, the deploy register, the requests and the measure reads, from the one home.
+ *  The same wall as the board. Its own query, so a failed read here never takes the parts board down. */
+export function useClientData(id: string) {
+  return useQuery({ queryKey: ['client-data', id], retry: false, queryFn: async (): Promise<ClientEntries> => {
+    const out = (await staffBeta('client_data', { workspace: id })) ?? {};
+    return {
+      golive: (out.golive ?? null) as ClientEntries['golive'],
+      deploys: (out.deploys ?? []) as ClientEntries['deploys'], deploys_total: Number(out.deploys_total ?? 0),
+      requests: (out.requests ?? []) as ClientEntries['requests'], requests_total: Number(out.requests_total ?? 0),
+      measures: (out.measures ?? []) as ClientEntries['measures'],
+    };
+  } });
+}
+
 /** Does this staff login have a verified authenticator factor (then it gets the code prompt, else the enrol screen)? Asked only when it is needed. */
 export function useVerifiedFactor(userId: string | undefined, enabled: boolean) {
   return useQuery({
