@@ -1008,9 +1008,9 @@ async function toolsAndCi() {
     r = await ciRun(rt);
     check('ci: a step key, an if:, a job key or a shell construct the runner does not model FAILs the job instead of being skipped',
       lines(r).slice(0, 4).every(l => l.startsWith('FAIL ')) && /uses env, which omnikom ci does not model/.test(lines(r)[0]) && /has if: success\(\)/.test(lines(r)[1]) && /job keys not modelled: needs/.test(lines(r)[2]) && /shell syntax/.test(lines(r)[3]), r.all.slice(0, 600));
-    rt = mkRoot('name: x\nenv:\n  A: b\njobs:\n  a:\n    steps:\n      - name: x\n');
+    rt = mkRoot('name: x\ndefaults:\n  run: b\njobs:\n  a:\n    steps:\n      - name: x\n');
     r = await ciRun(rt);
-    check('ci: a top-level key that is not modelled (env) is a FAIL of the whole run, not a pass', r.exit === 1 && lines(r)[0].startsWith('FAIL ci.yml  ci.yml top-level keys not modelled: env'), r.all.slice(0, 300));
+    check('ci: a top-level key that is not modelled (defaults) is a FAIL of the whole run, not a pass', r.exit === 1 && lines(r)[0].startsWith('FAIL ci.yml  ci.yml top-level keys not modelled: defaults'), r.all.slice(0, 300));
 
     // ---- the tools in a ci run (recorded, not executed)
     const files = { '.github/workflows/other.yml': 'name: other\n' };
