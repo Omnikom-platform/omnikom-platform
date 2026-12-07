@@ -33,11 +33,14 @@ import { skillCheckTests } from './skill-check.mjs';
 import { sessionTests } from './session.mjs';
 import { truthTests } from './truth.mjs';
 import { trainTests } from './train.mjs';
-import { makeCheck, mutateRunTests } from './mutate-run.mjs';
+import { makeCheck, mutateRunTests, unknownArgs } from './mutate-run.mjs';
 import { takeDbTests } from './take-db.mjs';
 import { writerDbTests } from './writer-db.mjs';
 import { selectTests } from './select.mjs';
 import { probeTests } from './probe.mjs';
+
+const unknownWords = unknownArgs(process.argv, { '--unit': 0, '--db': 0, '--bail': 0, '--time': 0, '--modules': 1 });
+if (unknownWords.length) { console.error(`run: unknown argument '${unknownWords[0]}'${unknownWords.length > 1 ? ` (and ${unknownWords.length - 1} more)` : ''} (known: --unit, --db, --bail, --time, --modules NAMES)`); process.exit(2); }
 
 const onlyUnit = process.argv.includes('--unit'), onlyDb = process.argv.includes('--db');
 // --bail stops at the first FAIL (test/mutate.mjs: a caught mutant needs one red check; a run with no FAIL still runs everything); see makeCheck

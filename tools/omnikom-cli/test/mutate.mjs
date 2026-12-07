@@ -18,9 +18,12 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startCluster, pidAlive } from './harness.mjs';
 import { importRepo } from '../lib/repo.mjs';
-import { parsePart, shardChanged, readSeconds, planPartBudget } from './mutate-run.mjs';
+import { unknownArgs, parsePart, shardChanged, readSeconds, planPartBudget } from './mutate-run.mjs';
 import { CHANGED_PARTS, PART_BUDGET_S } from '../lib/select.mjs';
 import { makeCopy, suiteArgs, baselineArgs, mutantArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, planBaselineOnly, baselineOnlyResult, planOwn, changedFiles, changedRows, rowOwn, planChanged, classifyOwn, ownBaselineOk, ownSurvivedLine, ownLastLine, runChild, childLine, ownExit } from './mutate-run.mjs';
+
+const unknownWords = unknownArgs(process.argv, { '--only': 1, '--shard': 1, '--list': 0, '--own-baseline': 0, '--changed': 1, '--baseline-only': 0, '--part': 1 });
+if (unknownWords.length) { console.error(`mutate: unknown argument '${unknownWords[0]}'${unknownWords.length > 1 ? ` (and ${unknownWords.length - 1} more)` : ''} (known: --only TEXT, --shard i/N, --list, --own-baseline, --changed PATH, --baseline-only, --part i/N)`); process.exit(2); }
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = process.env.OMNIKOM_REPO_ROOT ? resolve(process.env.OMNIKOM_REPO_ROOT) : resolve(CLI, '..', '..');
@@ -1240,6 +1243,8 @@ const MUTANTS = [
   ["own pin: the list of CI files is empty [own-baseline]", "test/mutate-run.mjs", "ciPinHits = (root, files = CI_PIN_FILES) =>", "ciPinHits = (root, files = []) =>", 'unit', ['mutateRunTests']],
   ['baseline-only: the exit ignores the child [baseline-only]', 'test/mutate-run.mjs', "const ok = r.status === 0 && !r.killed;", 'const ok = true;', 'unit', ['mutateRunTests']],
   ["killer map: a row mapped to an unknown module is accepted [killer-map]", "test/mutate-run.mjs", "const unknown = slot.filter(x => !modules.includes(x));", "const unknown = [];", 'unit', ['mutateRunTests']],
+  ['run words: an unknown word is let through (the exit 2 skipped) [run-flags]', 'test/run.mjs', 'if (unknownWords.length) { console.error(`run: unknown argument', 'if (false && unknownWords.length) { console.error(`run: unknown argument', 'unit', ['mutateRunTests']],
+  ['run words: unknownArgs names no word (every word let through) [run-flags]', 'test/mutate-run.mjs', 'else out.push(w); } return out; };', 'else { } } return out; };', 'unit', ['mutateRunTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

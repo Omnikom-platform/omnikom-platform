@@ -26,6 +26,8 @@ export const suiteArgs = (runPath, suite, { bail = true } = {}) => [runPath, sui
 // --only may be given more than once: one run (one baseline, ~20-30 min on the laptop) can pick the mutants of several tags. A mutant is run when
 // its name holds any of the texts; with none given, all of them.
 export const onlyFilters = argv => argv.flatMap((a, i) => (a === '--only' && argv[i + 1] !== undefined ? [argv[i + 1]] : []));
+// Words the runners (test/run.mjs, test/mutate.mjs) do not know: known maps each flag to the count of values it takes; a flag's values are stepped over, never named.
+export const unknownArgs = (argv, known) => { const out = []; for (let i = 2; i < argv.length; i++) { const w = argv[i]; if (Object.hasOwn(known, w)) i += known[w]; else out.push(w); } return out; };
 export const pickMutants = (list, only) => (only.length ? list.filter(m => only.some(o => m[0].includes(o))) : list);
 
 // --shard i/N (1 <= i <= N): the full.yml entries cli-mutants-1..N each run one share of the list (53 to 78 minutes in one job became N jobs).
@@ -578,6 +580,26 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
     writeFileSync(heavyCopy, readFileSync(join(REPO_ROOT, 'tools/omnikom-cli/test/ci-heavy.mjs'), 'utf8') + "\n// run.mjs --modules x\n");
     check('own pin: --modules added to a scratch copy is a hit', ciPinHits(pinRoot).length === 1);
   } finally { rmSync(pinRoot, { recursive: true, force: true }); }
+
+  // ---- unknown words: the runners end with exit 2 on a word they do not know (RUN-FLAGS)
+  const ua = (argv, known) => { try { return JSON.stringify(unknownArgs(argv, known)); } catch (e) { return 'throws: ' + e.message; } };
+  const KN = { '--unit': 0, '--modules': 1, '--only': 1, '--list': 0 };
+  const uaGot = [ua(['n', 'r', '--unit', '--modules', 'a,b', '--only', 'x', '--list'], KN), ua(['n', 'r', '--modlues', 'take'], KN), ua(['n', 'r', '--modules', 'take'], KN), ua(['n', 'r', '--only', '--list'], KN), ua(['n', 'r', '--unit', 'x', '--list'], KN), ua(['n', 'r', '--modules'], KN), ua(['--bad', '--bad'], KN), ua(['n', 'r', 'toString', 'constructor'], KN)];
+  check('run words: unknownArgs names each word it does not know and steps over a known word\'s values',
+    same(uaGot, ['[]', '["--modlues","take"]', '[]', '[]', '["x"]', '[]', '[]', '["toString","constructor"]']), uaGot.join(' '));
+  const wordsChild = (script, args, env = {}) => {
+    const r = spawnSync(process.execPath, [join(CLI_ROOT, 'test', script), ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, OMNIKOM_REPO_ROOT: REPO_ROOT, ...env } });
+    const lines = (String(r.stdout || '') + String(r.stderr || '')).split('\n').filter(Boolean);
+    return { status: r.status, gone: !r.error && r.signal === null, lines, checks: lines.filter(l => /^(ok  |FAIL) /.test(l)).length, err: String(r.stderr || '').trim() };
+  };
+  const runW = wordsChild('run.mjs', ['--modlues', 'take', '--modules', 'no-such-module']);
+  check('run words: run.mjs ends with exit 2 and names the unknown word before any check',
+    runW.gone && runW.status === 2 && runW.checks === 0 && runW.lines.length === 1 && runW.err === "run: unknown argument '--modlues' (and 1 more) (known: --unit, --db, --bail, --time, --modules NAMES)",
+    JSON.stringify({ status: runW.status, gone: runW.gone, checks: runW.checks, line: runW.lines[0] }));
+  const mutW = wordsChild('mutate.mjs', ['--shrad', '2/14', '--list']);
+  check('mutate words: mutate.mjs ends with exit 2 and names the unknown word before any list, baseline or cluster',
+    mutW.gone && mutW.status === 2 && mutW.lines.length === 1 && mutW.err === "mutate: unknown argument '--shrad' (and 1 more) (known: --only TEXT, --shard i/N, --list, --own-baseline, --changed PATH, --baseline-only, --part i/N)",
+    JSON.stringify({ status: mutW.status, gone: mutW.gone, lines: mutW.lines.length, mutantLines: mutW.lines.filter(l => /^mutant /.test(l)).length, first: mutW.lines[0] }));
   await killerMapTests({ check, CLI_ROOT });
 }
 
