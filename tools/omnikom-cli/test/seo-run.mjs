@@ -159,6 +159,14 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       r = g.run();
       check('GRID-HOME G5: index-import, built the CLI way, writes research/index.json in the client home from captures/index/google.json', existsSync(join(g.pewp, 'research', 'index.json')) && noEngineSc(g), JSON.stringify(r.args) + ' ' + r.out.slice(0, 300));
     }
+    // GRID-HOME G4b: a key held by a client folder AND an engine folder is refused (Blocked, exit 3), the line names both paths, no step starts, nothing is written
+    {
+      const x = site(M(S('a'))), ws = join(root, 'g4b-ws'), cdir = join(ws, 'clients', 'acme', 'site-checks', HOST), edir = join(x.skill, 'site-checks', HOST);
+      mkdirSync(cdir, { recursive: true }); mkdirSync(edir, { recursive: true });
+      const before = scList(), r = await run(x, [], { PEWP_WORKSPACE_DIR: ws }), txt = String(r.all).replace(/\\+/g, '/').toLowerCase();
+      const tree = d => readdirSync(d, { recursive: true }).length;
+      check('GRID-HOME G4b: omnikom seo on a key with two run homes is BLOCKED (the line names both paths), exit 3, no step started, nothing written', r.exit === 3 && txt.includes(norm(cdir).slice(-24).toLowerCase()) && txt.includes(norm(edir).slice(-24).toLowerCase()) && rec(x).length === 0 && tree(cdir) === 0 && tree(edir) === 0 && scList() === before, r.exit + ' ' + r.all.slice(0, 400));
+    }
     // ================================================================ the validator (the skill's engine: seo-manifest.mjs only re-exports it)
     const vopts = { skillDir: join(FIX, 'skill'), repoRoot: REPO_ROOT };
     const vsentences = (m, o = vopts) => { try { return validateManifest(m, o).problems.map(describe); } catch (e) { return [`threw: ${e.message}`]; } };   // a throw is a red check, not a crash

@@ -76,6 +76,12 @@ export async function runChecks(dir) {
     check("T5: two client folders of one key: HomeError names both paths", both(b.e, path.join(w2.ws, "clients", "acme", "site-checks", "example.com"), path.join(w2.ws, "clients", "beta", "site-checks", "example.com")), b.e?.message ?? JSON.stringify(b.v));
     const cli = spawnSync(node, [path.join(dir, "state.mjs"), "https://example.com/"], { cwd: SH, env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 60_000, windowsHide: true });
     check("T5: state.mjs with a double home: exit 3, one line naming both paths", cli.status === 3 && (cli.stderr || "").trim().split(/\r?\n/).length === 1 && /clients/.test(cli.stderr) && /engine/.test(cli.stderr), cli.status + " " + cli.stderr);
+    { // G4b: start.mjs itself refuses the double home before any step
+      const before = snap(w.tmp), st = spawnSync(node, [path.join(dir, "start.mjs"), "audit-live", "https://example.com/"], { cwd: SH, env: { ...process.env, ...w.env }, encoding: "utf8", timeout: 60_000, windowsHide: true });
+      const lines = (st.stderr || "").trim().split(/\r?\n/).filter(Boolean), cp = path.join(w.ws, "clients", "acme", "site-checks", "example.com"), ep = path.join(w.engine, "site-checks", "example.com");
+      const txt = (st.stderr || "").replace(/\\/g, "/").toLowerCase();
+      check("GRID-HOME G4b: start.mjs on a key with a client AND an engine run folder exits 3, one BLOCKED line naming both paths, and starts no step", st.status === 3 && lines.length === 1 && lines[0].startsWith("BLOCKED: ") && txt.includes(norm(cp).slice(-24)) && txt.includes(norm(ep).slice(-24)) && snap(w.tmp) === before, st.status + " " + (st.stderr || "") + (st.stdout || "").slice(0, 200));
+    }
   }
   { // T6
     const w = world(); run(w, "acme", "acme-co");
@@ -173,6 +179,7 @@ const MUTANTS = [
   { name: "state.mjs keeps process.cwd() as default", file: "state.mjs", from: 'locate(a[0], { cwd: opt("--cwd") || undefined })', to: 'locate(a[0], { cwd: opt("--cwd") || process.cwd() })', expect: [/^T12:/] },
   { name: "seo.mjs keeps data: skillDir", file: "../../../tools/omnikom-cli/commands/seo.mjs", from: "data: dataOf(url, ctx.env, skillDir), url, client: undefined }));\n  if (verb === 'station'", to: "data: skillDir, url, client: undefined }));\n  if (verb === 'station'", expect: [/^T12:/] },
   { name: "the workspace line is dropped", file: "doctor.mjs", from: 'console.log(workspaceRoot() ? "workspace: set" : "workspace: none, client folders not scanned"); ', to: "", expect: [/^T14:/] },
+  { name: "start.mjs picks a double home", file: "start.mjs", from: 'if (e?.name === "HomeError") die("BLOCKED: " + e.message, 3);', to: 'if (false) die("BLOCKED: " + e.message, 3);', expect: [/^GRID-HOME G4b/] },
   { name: "the trailing dot is kept", file: "lib-pipeline.mjs", from: ".replace(/^www\\./, \"\").replace(/\\.$/, \"\")", to: ".replace(/^www\\./, \"\")", expect: [/^T13:/] },
 ];
 
