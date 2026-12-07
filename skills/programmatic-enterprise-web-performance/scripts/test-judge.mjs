@@ -439,7 +439,7 @@ async function scenarios(dir) {
 
 const JM = "judge.mjs";
 const MUTANTS = [
-  { name: "judge falls back to a built-in model", patches: [{ file: JM, from: 'opt("--model", row?.model)', to: 'opt("--model", row?.model ?? "claude-sonnet-5-5")' }], expect: [/^S4: the judge's ask/] },
+  { name: "judge falls back to a built-in model", patches: [{ file: JM, from: 'opt("--model", row?.model), effort = opt("--effort", row?.effort)', to: 'opt("--model", row?.model ?? "claude-sonnet-5-5"), effort = opt("--effort", row?.effort ?? "high")' }], expect: [/^S4: the judge's ask/] },
   { name: "the second ask is removed", patches: [{ file: JM, from: "const MAX_ASKS = 2;", to: "const MAX_ASKS = 1;" }], expect: [/^3:/, /^4:/, /^5:/] },
   { name: "a third ask is allowed", patches: [{ file: JM, from: "const MAX_ASKS = 2;", to: "const MAX_ASKS = 3;" }], expect: [/^4:/] },
   { name: "the second ask does not carry the first answer", patches: [{ file: JM, from: "lastAnswer.slice(0, MAX_ANSWER_CHARS)", to: '""' }], expect: [/^3:/] },
