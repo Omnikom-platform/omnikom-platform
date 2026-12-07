@@ -40,6 +40,7 @@ import { writerDbTests } from './writer-db.mjs';
 import { selectTests } from './select.mjs';
 import { probeTests } from './probe.mjs';
 import { heldImportTests } from './held-import.test.mjs';
+import '../../part-plan/test/plan.test.mjs';
 
 const unknownWords = unknownArgs(process.argv, { '--unit': 0, '--db': 0, '--bail': 0, '--time': 0, '--modules': 1 });
 if (unknownWords.length) { console.error(`run: unknown argument '${unknownWords[0]}'${unknownWords.length > 1 ? ` (and ${unknownWords.length - 1} more)` : ''} (known: --unit, --db, --bail, --time, --modules NAMES)`); process.exit(2); }

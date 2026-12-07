@@ -5,6 +5,7 @@
 import { dashboard, badBody, type Ctx } from '../_shared/dashboard.ts';
 import { Fields, json, noContent, problem, serve } from '../_shared/http.ts';
 import { docLink, runResume } from './run-actions.ts';
+import { replan } from './plan.ts';
 
 type Act = (c: Ctx, f: Fields, d: Record<string, unknown>) => Promise<Response | null>;
 
@@ -57,7 +58,12 @@ export const ACTIONS: Record<string, Act> = {
     const source = await label(c, f, 'source', 'answer_source', true);
     if (f.problems.length || !ws) return null;
     c.workspace = ws;
-    const [{ id }] = await c.sql`select service.set_answer(${c.jwtClaims}::jsonb, ${ws}::uuid, ${question}, ${item}, ${d.value}::jsonb, ${source}::public.answer_source, ${evidence}, ${step}) as id`;
+    // a position answer changes the plan: the answer and the plan are ONE transaction, so a failing plan leaves no answer
+    const id = await c.sql.begin(async (tx: Ctx['sql']) => {
+      const [{ id }] = await tx`select service.set_answer(${c.jwtClaims}::jsonb, ${ws}::uuid, ${question}, ${item}, ${d.value}::jsonb, ${source}::public.answer_source, ${evidence}, ${step}) as id`;
+      if (question?.startsWith('position.')) await replan(tx, c.jwtClaims, ws);
+      return id;
+    });
     return json(200, { id });
   },
   async confirm_answer(c, f) {
@@ -91,8 +97,20 @@ export const ACTIONS: Record<string, Act> = {
     const type = await label(c, f, 'audit_type', 'audit_type', false);
     if (f.problems.length || !ws) return null;
     c.workspace = ws;
-    const [{ id }] = await c.sql`select service.queue_run(${c.jwtClaims}::jsonb, ${ws}::uuid, ${type ?? 'one'}::public.audit_type, ${kind}::text) as id`;
+    // plan first, then freeze: the run starts with the parts the answers give; one transaction
+    const id = await c.sql.begin(async (tx: Ctx['sql']) => {
+      await replan(tx, c.jwtClaims, ws);
+      const [{ id }] = await tx`select service.queue_run(${c.jwtClaims}::jsonb, ${ws}::uuid, ${type ?? 'one'}::public.audit_type, ${kind}::text) as id`;
+      return id;
+    });
     return json(200, { id });
+  },
+  async replan(c, f) {
+    const ws = f.uuid('workspace');
+    if (f.problems.length || !ws) return null;
+    c.workspace = ws;
+    const count = await c.sql.begin(async (tx: Ctx['sql']) => await replan(tx, c.jwtClaims, ws));
+    return json(200, { count });
   },
   run_resume: (c, f) => runResume(c, f),
   doc_link: (c, f) => docLink(c, f),
