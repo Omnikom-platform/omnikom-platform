@@ -93,6 +93,21 @@ async function scenarios(dir) {
     check("capture-collect: maps OFF BY MANAGER runs no grid and says why", r5.status === 0 && !fs.existsSync(path.join(p5, "ran-maps.txt")) && /OFF BY MANAGER: no grid this month/.test(r5.stdout), r5.status + " " + r5.stdout);
     const p6 = pewp(null), r6 = cc(p6);
     check("capture-collect: no position runs the grid as before", r6.status === 0 && fs.existsSync(path.join(p6, "ran-maps.txt")), r6.status + " " + r6.stdout + r6.stderr);
+    // --- INDEX-LANE-HALF: the full run asks the index half; off or not applicable hands the collector a skip, never starts the index lane
+    W(path.join(home, "src", "collect-amrit.mjs"), 'import fs from "node:fs"; import path from "node:path"; fs.writeFileSync(path.join(process.argv[2], "ran-full.txt"), JSON.stringify({ skip: process.env.OMNIFRAME_COLLECT_SKIP || null }));');
+    const cf = (p) => spawnSync(process.execPath, [path.join(dir, "capture-collect.mjs"), p], { encoding: "utf8", timeout: 60000, env: { ...process.env, OMNIFRAME_COLLECTOR_HOME: home, OMNIFRAME_COLLECT_TIMEOUT_MS: "20000", OMNIFRAME_COLLECT_SKIP: "" } });
+    const fr = (p) => { const f = path.join(p, "ran-full.txt"); return fs.existsSync(f) ? R(f) : null; };
+    const hi = (p) => R(path.join(p, "captures", "local", "halves.json")).halves;
+    const f1 = pewp(POS.full, [sw("index", "off", "no index read this month")]), g1 = cf(f1);
+    check("capture-collect: full run, index OFF BY MANAGER, tells the collector to skip the index lane, says not applicable and records it", g1.status === 0 && fr(f1)?.skip === "index" && /NOTE index: not applicable: OFF BY MANAGER: no index read this month/.test(g1.stdout) && J(hi(f1)) === J({ index: "not applicable: OFF BY MANAGER: no index read this month" }), g1.status + " " + g1.stdout + g1.stderr + J(fr(f1)) + J(hi(f1)));
+    const f2 = pewp({ ...POS.full, site: "none" }), g2 = cf(f2);
+    check("capture-collect: full run, site none, tells the collector to skip the index lane and says not applicable: site-none", g2.status === 0 && fr(f2)?.skip === "index" && /NOTE index: not applicable: site-none/.test(g2.stdout), g2.status + " " + g2.stdout + g2.stderr + J(fr(f2)));
+    const f3 = pewp({ ...POS.full, site: "none" }, [sw("index", "on", "owner will send it")]), g3 = cf(f3), ll3 = g3.stdout.trim().split("\n").pop();
+    check("capture-collect: full run, index ON BY MANAGER over site-none with no site fact, BLOCKED with the question last, exit 3, the collector still ran", g3.status === 3 && /^BLOCKED: needs position\.site: give the live url \| unblocks: /.test(ll3) && fr(f3) !== null && fr(f3).skip === null, g3.status + " " + g3.stdout + g3.stderr + J(fr(f3)));
+    const f4 = pewp(POS.full), g4 = cf(f4);
+    check("capture-collect: full run, a full position skips no lane and writes no statement", g4.status === 0 && fr(f4)?.skip === null && !/not applicable/.test(g4.stdout) && J(hi(f4)) === J({}), g4.status + " " + g4.stdout + g4.stderr + J(fr(f4)));
+    const f5 = pewp(null), g5 = cf(f5);
+    check("capture-collect: full run, no position.json skips no lane", g5.status === 0 && fr(f5)?.skip === null && !/not applicable/.test(g5.stdout), g5.status + " " + g5.stdout + g5.stderr + J(fr(f5)));
 
   }
   // --- local-run: needs no collector/, so a mutant copy of scripts/ runs it too (else the maps mutant never turns anything red)

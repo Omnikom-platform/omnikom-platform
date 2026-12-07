@@ -698,8 +698,7 @@
    "pace": null,
    "timeoutMinutes": 30,
    "evidence": [
-    "{pewp}/captures/serp/",
-    "{pewp}/captures/index/"
+    "{pewp}/captures/serp/"
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
