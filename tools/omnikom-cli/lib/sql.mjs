@@ -10,7 +10,8 @@ import { Usage } from './errors.mjs';
 import { isUuid } from './args.mjs';
 
 export function pgEnv(url) {
-  const u = new URL(url);
+  let u;
+  try { u = new URL(url); } catch { throw new Usage('the database URL is not a valid URL'); }   // never the URL itself: a TypeError keeps it in .input and Node prints that, password included
   const e = {};
   if (u.hostname) e.PGHOST = u.hostname.replace(/^\[|\]$/g, '');
   if (u.port) e.PGPORT = u.port;

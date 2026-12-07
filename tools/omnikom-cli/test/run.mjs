@@ -318,6 +318,9 @@ async function units() {
   const pe = pgEnv('postgres://user:p%40ss@host.example:6543/mydb?sslmode=require');
   check('sql: the connection string becomes PG* variables (nothing on the command line)', pe.PGHOST === 'host.example' && pe.PGPORT === '6543' && pe.PGUSER === 'user' && pe.PGPASSWORD === 'p@ss' && pe.PGDATABASE === 'mydb' && pe.PGSSLMODE === 'require');
 
+  const pgEnvLeak = (url, pw) => { try { pgEnv(url); return 'no throw'; } catch (e) { const all = [e.message, e.stack, ...Object.getOwnPropertyNames(e).map(k => String(e[k])), JSON.stringify(e, Object.getOwnPropertyNames(e))].join('\n'); return all.includes(pw) ? 'leak' : e instanceof Error ? 'clean' : 'not an Error'; } };
+  check('sql: a malformed database URL makes pgEnv throw an error that holds no part of the URL or its password (message, stack, every own property)', pgEnvLeak('post gres://u:TESTPW9@h:xx/d', 'TESTPW9') === 'clean' && pgEnvLeak('postgres://u:TESTPW9@h:99999999/d', 'TESTPW9') === 'clean' && pgEnvLeak('', 'TESTPW9') === 'clean');
+
   // ---- fixtures (rule 3)
   check('fixtures: the shipped fixtures look synthetic', realLooking(JSON.parse(readFileSync(join(CLI_ROOT, 'fixtures', 'lead-contact.json'), 'utf8'))).length === 0 && realLooking(JSON.parse(readFileSync(join(CLI_ROOT, 'fixtures', 'lead-manual.json'), 'utf8'))).length === 0);
   check('fixtures: a real-looking email or phone is detected', realLooking({ email: 'someone@gmail.com' }).length === 1 && realLooking({ phone: '(415) 867-5309' }).length === 1 && realLooking({ email: 'a@example.com', phone: '555-0100' }).length === 0);
