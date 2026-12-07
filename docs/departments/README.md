@@ -70,9 +70,11 @@ job runs"); departments remain as the owners of paths and the prefixes of branch
      waited out the lock ran nothing: UNPROVEN. The full gates (`run-all-gates.mjs`, every whole mutant run) run on GitHub
      on the `check/<department>/<slug>` branch, never as a full local run. A test that passes or fails by how this machine
      behaves is proven on the runner (2026-11-13: two faults caught here in 16 ms hung on GitHub's runner).
-   - **Landing.** The head stacks a slice's or a batch's committed jobs on the newest master in its landing worktree,
-     regenerates `icm/` and recounts the book's Counts, checks each job against every file that landed since it was built,
-     pushes the top branch alone and runs `omnikom land <branch>` from `code\main`. One landing per slice or batch, product
+   - **Landing.** Each department joins its ready jobs on its own train branch `check/<charter>/train-<n>` (a fresh
+     `<dept>-tester` rebases each job once onto the train's tip, checks the joined tree and regenerates `icm/`); the
+     department head pushes the train with no word when the CI slot is free; the head recounts the book's Counts and lands each
+     green train with `omnikom land <branch>` from `code\main` (BOOT step 3, THE BUILD METHOD, owner 2026-12-07 18:29). One
+     landing per train, product
      before support work and before a lane: one CI run is 25 jobs and GitHub runs about 20 of ours at a time (the measured
      week: `work/49-framework-review/CONTEXT.md`). At a landing the head runs `omnikom truth`, `omnikom map progress` and
      `omnikom map page` and publishes the page with one tool call.
