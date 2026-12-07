@@ -159,10 +159,28 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const shard1 = entries.find(e => e.label === 'job cli-mutants-1'), fn1 = entries.find(e => e.label === 'job functions-mutants-1');
   check('T3 entryPoints: full.yml matrix entries are job roots; impact of land.mjs still names the CLI mutant shards', !!shard1 && shard1.reach.has('tools/omnikom-cli/commands/land.mjs') && !!fn1 && entries.filter(e => /^job cli-mutants-\d+$/.test(e.label)).length === 15, entries.map(e => e.label).join(',').slice(0, 300));
 
+  // ---- T12 (CI-DIET-GATES): OMNIKOM_CI_FULL=1 treats every group, every mutant part and every row as changed
+  {
+    const fx = { 'a/one.mjs': 'export {};\n', 'a/two.mjs': 'export {};\n', 'a/mut.mjs': 'export {};\n' };
+    const fsrc = memSource(fx), fg = G.buildGraph(fsrc);
+    const fsteps = [{ name: 'one', script: 'a/one.mjs', args: [] }, { name: 'pg', script: 'a/two.mjs', args: [], postgres: true }, { name: 'mut', script: 'a/mut.mjs', args: [], changedOnly: true }];
+    const quiet = sel.select({ changed: [], graph: fg, source: fsrc, steps: fsteps });
+    const fullSel = sel.select({ changed: [], graph: fg, source: fsrc, steps: fsteps, full: true });
+    check('T12 select: full = true picks every step, the postgres step and the mutants (all rows, no --changed); no flag picks none',
+      quiet.steps.length === 0 && fullSel.steps.map(s => s.name).join() === 'one,pg,mut' && fullSel.steps[2].cmd.join(' ') === 'node a/mut.mjs' && fullSel.all === 'OMNIKOM_CI_FULL=1', JSON.stringify([quiet.steps.length, fullSel.steps.map(s => s.cmd.join(' ')), fullSel.all]));
+    const fenv = { ...ENV, OMNIKOM_CI_FULL: '1' };
+    const lp = await cli(['test', '--changed', '--list', '--group', 'cli', '--part', '2/9'], fenv, { repo: REPO_ROOT });
+    const lg = await cli(['test', '--changed', '--list', '--group', 'factory'], fenv, { repo: REPO_ROOT });
+    check('T12 OMNIKOM_CI_FULL=1 lists every group, every mutant part and every row',
+      /every fast step: OMNIKOM_CI_FULL=1/.test(lp.all) && /RUN  CLI changed-parts mutants  node tools\/omnikom-cli\/test\/mutate\.mjs --part 2\/9 /.test(lp.all) && !/--changed /.test(lp.all) && /RUN  Factory tests/.test(lg.all) && !/SKIP factory/.test(lg.all), (lp.all + lg.all).slice(0, 500));
+  }
+
   // ---- T4: ci.yml shape (9 jobs named as the ruleset requires); omnikom ci runs a job
   const ciText = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   const CI = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'ci.mjs')).href);
   const wfAll = CI.parseWorkflow(ciText);
+  check('T12 ci.yml: the workflow_dispatch input full (boolean, default false) is read by ci.mjs and sets OMNIKOM_CI_FULL for every job',
+    !!wfAll.dispatchInputs && JSON.stringify(wfAll.dispatchInputs.full) === '{"type":"boolean","default":"false"}' && wfAll.topKeys.includes('env') && /\nenv:\n  OMNIKOM_CI_FULL: \$\{\{ inputs\.full && '1' \|\| '' \}\}\n/.test(ciText), JSON.stringify(wfAll.dispatchInputs));
   const wf = { ...wfAll, jobs: wfAll.jobs.filter(j => !j.matrix) };   // the 9 required jobs; the parts matrix has its own checks (T9)
   const lastRun = j => String((j.steps[j.steps.length - 1] || {}).run || '').trim();
   check('T4 ci.yml: 9 jobs, every step in ci.mjs ROWS, no if:, Deno only in gates, each job ends with omnikom test --changed --group <its id>',

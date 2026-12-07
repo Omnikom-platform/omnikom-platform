@@ -136,7 +136,7 @@ const mutRows = source => String(source.read('tools/omnikom-cli/test/mutate.mjs'
   return x ? [{ file: x[3], db: /,\s*['"]db['"]\s*(,\s*\[[^\]]*\]\s*)?\]\s*,?\s*(\/\/.*)?$/.test(l) || !/\]\s*,?\s*(\/\/.*)?$/.test(l) }] : [];
 });
 const mutDb = (source, files) => mutRows(source).some(r => r.db && files.includes('tools/omnikom-cli/' + r.file));
-export function select({ changed, graph, source, noTest = new Map(), steps = STEPS, entries = null, all = null }) {
+export function select({ changed, graph, source, noTest = new Map(), steps = STEPS, entries = null, all = null, full = false }) {
   entries = entries || entryPoints(graph, source);
   const present = steps.filter(s => s.kind === 'deno' || graph.fileSet.has(s.script));
   const reach = new Map(present.filter(s => s.script).map(s => [s, reachOf(graph, [s.script])]));
@@ -145,7 +145,7 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
   const dbFiles = new Set(databaseReach(source.read('tools/omnikom-cli/test/run.mjs')));
   const ctx = { skillFiles, dbFiles };
   const trigger = changed.find(f => ALL_TRIGGERS.includes(f));
-  const allWhy = all || (trigger ? `${trigger} changed` : null);
+  const allWhy = full ? 'OMNIKOM_CI_FULL=1' : all || (trigger ? `${trigger} changed` : null);
   const picked = new Map();
   const pick = (s, f) => (picked.get(s) || picked.set(s, []).get(s)).push(f);
   const unmapped = [], fullOnly = [], listed = [];
@@ -168,19 +168,19 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
     if (noTest.has(f)) { listed.push(f); continue; }
     unmapped.push(f);
   }
-  if (allWhy) for (const s of present) if (!s.postgres && !s.changedOnly && !picked.has(s)) pick(s, allWhy);
+  if (allWhy) for (const s of present) if ((full || (!s.postgres && !s.changedOnly)) && !picked.has(s)) pick(s, allWhy);   // full: also the postgres steps and every mutant row
   const chosen = present.filter(s => picked.has(s));
   const cmdOf = s => {
-    if (s.changedOnly) return ['node', s.script, ...picked.get(s).flatMap(f => ['--changed', f])];
-    if (s.kind !== 'deno') return ['node', s.script, ...s.args, ...(s.noMutants && picked.get(s).length && picked.get(s).every(f => f.startsWith('supabase/migrations/')) ? picked.get(s).flatMap(f => ['--changed-migration', f]) : [])];
+    if (s.changedOnly) return ['node', s.script, ...(full ? [] : picked.get(s)).flatMap(f => ['--changed', f])];
+    if (s.kind !== 'deno') return ['node', s.script, ...s.args, ...(s.noMutants && !full && picked.get(s).length && picked.get(s).every(f => f.startsWith('supabase/migrations/')) ? picked.get(s).flatMap(f => ['--changed-migration', f]) : [])];
     const ts = picked.get(s).filter(f => /\.tsx?$/.test(f));
     return ts.length ? ['deno', 'check', ...ts] : ['deno', 'task', 'check'];
   };
   return {
-    steps: chosen.map(s => ({ name: s.name, cmd: cmdOf(s), files: picked.get(s), changedOnly: !!s.changedOnly, postgres: !!s.postgres || (!!s.changedOnly && mutDb(source, picked.get(s))), deno: !!s.deno, npm: s.npm || null })),
+    steps: chosen.map(s => ({ name: s.name, cmd: cmdOf(s), files: picked.get(s), changedOnly: !!s.changedOnly, postgres: !!s.postgres || (!!s.changedOnly && (full || mutDb(source, picked.get(s)))), deno: !!s.deno, npm: s.npm || null })),
     skipped: present.filter(s => !picked.has(s)).map(s => s.name),
     unmapped, fullOnly, listed,
-    postgres: chosen.some(s => s.postgres || (s.changedOnly && mutDb(source, picked.get(s)))), deno: chosen.some(s => s.deno), all: allWhy,
+    postgres: chosen.some(s => s.postgres || (s.changedOnly && (full || mutDb(source, picked.get(s))))), deno: chosen.some(s => s.deno), all: allWhy,
   };
 }
 
@@ -273,7 +273,7 @@ export async function testChanged(ctx) {
   const source = laptopSource(git, repo);
   const graph = buildGraph(source);
   const noTest = parseNoTest(source.read(NO_TEST) || '');
-  const sel = select({ changed: c.ok ? c.changed : [], graph, source, noTest, all: c.ok ? null : c.reason });
+  const sel = select({ changed: c.ok ? c.changed : [], graph, source, noTest, all: c.ok ? null : c.reason, full: ctx.env.OMNIKOM_CI_FULL === '1' });   // the ci.yml workflow_dispatch input full sets it
   if (f.group !== undefined) {   // one ci.yml job: only its group's steps; unmapped files are told by the gates job
     const mine = st => (STEPS.find(x => x.name === st.name || x.name === st) || {}).group === f.group;
     sel.steps = sel.steps.filter(mine); sel.skipped = sel.skipped.filter(mine);

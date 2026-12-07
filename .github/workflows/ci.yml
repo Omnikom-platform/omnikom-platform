@@ -13,6 +13,16 @@ on:
     # probe/** branches are run only by .github/workflows/probe.yml, made by omnikom probe
     branches-ignore: [land-lock, master, 'probe/**']
   pull_request:
+  # a manual run with full = true tests everything: every group, every mutant part, every row (lib/select.mjs, OMNIKOM_CI_FULL=1)
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Test everything, not only what the branch changed
+        type: boolean
+        default: false
+
+env:
+  OMNIKOM_CI_FULL: ${{ inputs.full && '1' || '' }}
 
 permissions:
   contents: read
