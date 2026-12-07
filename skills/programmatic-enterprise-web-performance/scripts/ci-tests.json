@@ -88,5 +88,6 @@
   { "file": "test-kind-options.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] },
   { "file": "test-run-home.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-lib-model.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] },
-  { "file": "test-client-names.mjs", "plain": [], "mutants": ["--mutants"] }
+  { "file": "test-client-names.mjs", "plain": [], "mutants": ["--mutants"] },
+  { "file": "test-business-shape.mjs", "plain": [], "mutants": ["--mutants"] }
 ]

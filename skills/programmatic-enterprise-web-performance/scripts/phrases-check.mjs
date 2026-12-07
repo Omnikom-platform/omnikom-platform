@@ -14,7 +14,7 @@ import { isMain } from "./lib-main.mjs";
 import { fileURLToPath } from "node:url";
 import { ask, argvOf, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
-import { context, runCli, normQuery, Blocked } from "./research-lib.mjs";
+import { context, runCli, normQuery, Blocked, placesOf } from "./research-lib.mjs";
 import { mergeClaudeSeeds } from "./research-seeds.mjs";
 
 export const FENCE_START = "<<<BUSINESS-DATA";
@@ -37,7 +37,7 @@ const blocked = (what, unblocks) => ({ state: "BLOCKED", line: "BLOCKED: " + wha
 // ---- the prompt: the playbook, then the business text in ONE fenced block; every fence end inside the data is escaped
 const escapeFence = (s) => String(s).split(FENCE_END).join(FENCE_ESCAPED);
 export function buildPrompt(playbook, business, seeds) {
-  const data = { name: business.name ?? null, domain: business.domain ?? null, vocabulary: business.vocabulary ?? [], offer: business.offer ?? null, description: business.description ?? null, serviceArea: business.serviceArea ?? [], locations: business.rankTracking?.locations ?? [], market: business.market ?? null, seeds: seeds.map((q) => q.query) };
+  const data = { name: business.name ?? null, domain: business.domain ?? null, vocabulary: business.vocabulary ?? [], offer: business.offer ?? null, description: business.description ?? null, serviceArea: placesOf(business), locations: business.rankTracking?.locations ?? [], market: business.market ?? null, seeds: seeds.map((q) => q.query) };
   return playbook.trimEnd() + "\n\n" + FENCE_START + "\n" + escapeFence(JSON.stringify(data, null, 1)) + "\n" + FENCE_END + "\n";
 }
 // the probe's argv: the effort is the phrases row of the real models.json unless one is given

@@ -195,6 +195,9 @@ export function brief(ctx, outFile) {
   ].join("\n");
 }
 
+// the words a person who signs reads for each state (rivals-check.mjs: seven states); the host is read from the reason, because a row that is not shown has no evidence URL
+const STATE_WORDS = { shown: () => "shown", "name-missing": () => "page does not name it", "not-found": () => "page not found", "http-error": (c, h) => "not checked: " + c + " from " + h, "rate-limited": (c, h) => "not checked: 429 from " + h, "no-answer": (c, h) => "no answer from " + h, "not-checked": () => "not checked" };
+const stateCell = (r) => { const m = /(?:^|\s)(\d{3}) from /.exec(r.stateReason || ""), h = /https?:\/\/([^/\s]+)/.exec(r.stateReason || ""); return (STATE_WORDS[r.state] || STATE_WORDS["not-checked"])(m ? m[1] : "", h ? h[1] : "the page"); };
 export function table(doc) {
   const esc = (s) => String(s ?? "").replace(/\|/g, "\\|");
   const L = [`# Competitors proposed for ${doc.business || "the business"} (${doc.generatedAt.slice(0, 10)})`, "",
@@ -202,8 +205,8 @@ export function table(doc) {
   if (doc.needsEvidence.length) L.push(`**Needs an evidence URL before it can be approved (${doc.needsEvidence.length}):** ${doc.needsEvidence.join("; ")}`, "");
   if ((doc.excluded || []).some((x) => x.relation)) L.push(`Left out (related to the business, never a competitor): ${doc.excluded.filter((x) => x.relation).map((x) => `${x.name || x.domain} (${x.relation})`).join("; ")}`, "");
   if (doc.dropped.length) L.push(`Left out (nobody to track): ${doc.dropped.map((d) => `${d.name} (${d.why})`).join("; ")}`, "");
-  L.push("| # | Name | Where | Kind | Closeness | Evidence |", "|---|---|---|---|---|---|");
-  doc.rows.forEach((r, i) => L.push(`| ${i + 1} | ${esc(r.name)} | ${esc([r.handle, r.domain].filter(Boolean).join(" · ") + ` (${r.platform})`)} | ${r.kind} | ${r.closeness} | ${r.evidenceUrl ? esc(r.evidenceUrl) : "**none**"} |`));
+  L.push("| # | Name | Where | Kind | Closeness | Evidence | State |", "|---|---|---|---|---|---|---|");
+  doc.rows.forEach((r, i) => L.push(`| ${i + 1} | ${esc(r.name)} | ${esc([r.handle, r.domain].filter(Boolean).join(" · ") + ` (${r.platform})`)} | ${r.kind} | ${r.closeness} | ${r.evidenceUrl ? esc(r.evidenceUrl) : "**none**"} | ${esc(stateCell(r))} |`));
   return L.join("\n") + "\n";
 }
 

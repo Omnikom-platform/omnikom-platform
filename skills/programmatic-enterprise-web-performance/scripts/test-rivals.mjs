@@ -61,9 +61,10 @@ async function scenarios(dir) {
   try { C = await imp(path.join(dir, "rivals-check.mjs")); } catch (e) { C = { importError: String(e.message).slice(0, 200) }; }
   const man = J(path.join(REALSKILL, "pipeline.json"));
   const ids = man.steps.map((s) => s.id);
-  const fixture = (label) => {
+  let SHAPED = null; try { const { assemble } = await imp(path.join(dir, "intake.mjs")); SHAPED = assemble({ name: "Harbor Lane Plumbing", domain: "harborlane.test", kind: "plumber", offer: "drain and boiler repair", market: { country: "US", language: "en" }, locations: [{ name: "Marlow, OR", address: "1 Dock St, Marlow, OR 97000", serviceArea: ["Marlow, OR"] }, { name: "Fennick, OR", address: "2 Mill Rd, Fennick, OR 97001", serviceArea: ["Fennick, OR", "Marlow, OR"] }] }).business; } catch { /* the check g0 reports it */ }
+  const fixture = (label, biz = BUSINESS) => {
     const pewp = path.join(tmp, label, ".pewp"), rec = path.join(tmp, label, "stub");
-    W(path.join(pewp, "business.json"), BUSINESS); W(path.join(pewp, "approved", "business.json"), BUSINESS);
+    W(path.join(pewp, "business.json"), biz); W(path.join(pewp, "approved", "business.json"), biz);
     W(path.join(pewp, "position.json"), { note: "invented position" });
     fs.mkdirSync(path.join(pewp, "research"), { recursive: true });
     return { pewp, rec };
@@ -235,6 +236,69 @@ async function scenarios(dir) {
       const co = await go("f-cut", answer(ROWS), { STUB_SUBTYPE: "error_max_turns" });
       check("f: an answer cut off (subtype error_max_turns) ends BLOCKED with 'cut off' and no candidates are written", co.r.state === "BLOCKED" && /cut off/.test(String(co.r.line)) && !fs.existsSync(candPath(co.f)), co.r.state + " " + String(co.r.line).slice(0, 100));
     }
+
+    // ---- g: RIVALS-LOCAL: the places of the business (locations[].serviceArea, as intake writes them) reach the model
+    const sentOf = (f) => { const s = fs.readFileSync(path.join(f.rec, "stdin.txt"), "utf8"), a = s.indexOf("{", s.indexOf("<<<BUSINESS-DATA")), z = s.lastIndexOf("BUSINESS-DATA" + ">>>"); return JSON.parse(s.slice(a, z)); };
+    {
+      const bad = [];
+      const one = [rowOf("Rival One Plumbing", "rival-one.test", srvs.ok.base + "/one")];
+      const f = fixture("g", SHAPED); await runR(f, "ok", answer(one));
+      const got = sentOf(f).serviceArea;
+      if (JSON.stringify(got) !== JSON.stringify(["Marlow, OR", "Fennick, OR"])) bad.push("serviceArea sent " + JSON.stringify(got) + "; want " + JSON.stringify(["Marlow, OR", "Fennick, OR"]));
+      const f2 = fixture("g-top", BUSINESS); await runR(f2, "ok", answer(one));   // the old wrong shape: a top-level serviceArea and no locations: no place
+      const got2 = sentOf(f2).serviceArea;
+      if (JSON.stringify(got2) !== "[]") bad.push("a business with only a top-level serviceArea sent " + JSON.stringify(got2) + "; want []");
+      check("g: the places in locations[].serviceArea reach the model (de-duplicated, in order); a top-level serviceArea alone sends none", !bad.length, bad.join(" | "));
+    }
+    // ---- g0: the fixture is the real writer's shape: no top-level serviceArea, every location holds its serviceArea
+    check("g0: the fixture from intake's assemble() has no top-level serviceArea and a serviceArea list on every location", SHAPED && !("serviceArea" in SHAPED) && SHAPED.locations.length === 2 && SHAPED.locations.every((l) => Array.isArray(l.serviceArea) && l.serviceArea.length), JSON.stringify(SHAPED).slice(0, 160));
+    // ---- h: the Maps pack names are spread over the places (cap ceil(20 / places) per place, a name seen in two places counts once, free slots go round-robin)
+    {
+      const bad = [];
+      const names = (p, n) => Array.from({ length: n }, (_, i) => p + "-" + String(i + 1).padStart(2, "0"));
+      const pack = async (label, places) => {
+        const f = fixture("h-" + label, SHAPED), dirG = path.join(f.pewp, "captures", "local", "grid");
+        places.forEach((list, i) => W(path.join(dirG, "pl" + String(i + 1).padStart(2, "0") + "__plumber__r1c1.json"), { pack: list.map((t, k) => ({ position: k + 1, title: t })) }));
+        await runR(f, "ok", answer([rowOf("Rival One Plumbing", "rival-one.test", srvs.ok.base + "/one")]));
+        return sentOf(f).mapsPack;
+      };
+      const per = (list) => { const c = {}; for (const n of list) { const k = n.split("-")[0]; c[k] = (c[k] || 0) + 1; } return Object.values(c); };
+      const want = (label, got, w) => { if (JSON.stringify(got) !== JSON.stringify(w)) bad.push(label + ": " + JSON.stringify(got) + "; want " + JSON.stringify(w)); };
+      want("3 places of 10 names, per-place counts", per(await pack("3x10", [names("a", 10), names("b", 10), names("c", 10)])), [7, 7, 6]);
+      want("1 place of 25 names, the first 20 in file order", await pack("1x25", [names("a", 25)]), names("a", 20));
+      want("3 names and 10 names, none lost", per(await pack("3-10", [names("a", 3), names("b", 10)])), [3, 10]);
+      want("3 names and 30 names, free slots to the longer place", per(await pack("3-30", [names("a", 3), names("b", 30)])), [3, 17]);
+      want("25 places of 1 name, the first 20 places", await pack("25x1", Array.from({ length: 25 }, (_, i) => [String.fromCharCode(97 + i) + "-01"])), Array.from({ length: 20 }, (_, i) => String.fromCharCode(97 + i) + "-01"));
+      want("a rival in two places counts once, at the first", await pack("shared", [["Shared Pipe Co", "a-01", "a-02"], ["shared pipe co.", "b-01", "b-02"]]), ["Shared Pipe Co", "a-01", "a-02", "b-01", "b-02"]);
+      want("no grid files", await pack("none", []), []);
+      check("h: the Maps pack names are spread over the places: 7,7,6; one place keeps today's first 20; 3 and 10 are 3 and 10; 3 and 30 are 3 and 17; 25 places give the first 20; a name in two places counts once; none gives []", !bad.length, bad.join(" | "));
+    }
+    // ---- i: competitors-proposed.md shows a State per row, after Evidence, in the seven words
+    {
+      const bad = [], f = fixture("i", SHAPED), D = await imp(path.join(dir, "competitors-discover.mjs"));
+      const h = (k) => srvs[k].base.replace("http://", "");
+      const rows = [
+        rowOf("Rival One Plumbing", "rival-one.test", srvs.ok.base + "/one"),
+        rowOf("Rival Three Drains", "rival-three.test", srvs.nameless.base + "/x"),
+        rowOf("Rival Four Pipes", "rival-four.test", srvs.nf.base + "/x"),
+        rowOf("Rival Five Boilers", "rival-five.test", srvs.forbidden.base + "/x"),
+        rowOf("Rival Six Heating", "rival-six.test", srvs.hang.base + "/x"),
+        rowOf("Rival Seven Rooter", "rival-seven.test", srvs.limit.base + "/a"),
+        rowOf("Rival Eight Rooter", "rival-eight.test", srvs.limit.base + "/b"),
+      ];
+      await runR(f, "ok", answer(rows));
+      await C.checkRivals({ pewp: f.pewp, rdir: path.join(f.pewp, "research"), domain: SHAPED.domain, business: SHAPED }, { timeoutMs: 1500 });
+      const md = fs.readFileSync(path.join(f.pewp, "research", "competitors-proposed.md"), "utf8");
+      const cells = (l) => l.split("|").slice(1, -1).map((x) => x.trim());
+      const trs = md.split("\n").filter((l) => /^\| (?:#|\d+) \|/.test(l)).map(cells);
+      if (!trs.length || trs[0].join(",") !== "#,Name,Where,Kind,Closeness,Evidence,State") bad.push("header " + JSON.stringify(trs[0]));
+      const wantState = { "Rival One Plumbing": "shown", "Rival Three Drains": "page does not name it", "Rival Four Pipes": "page not found", "Rival Five Boilers": "not checked: 403 from " + h("forbidden"), "Rival Six Heating": "no answer from " + h("hang"), "Rival Seven Rooter": "not checked: 429 from " + h("limit"), "Rival Eight Rooter": "not checked" };
+      for (const [n, s] of Object.entries(wantState)) { const r = trs.find((c) => c[1] === n); if (!r || r[6] !== s) bad.push(n + ": " + (r ? r[6] : "missing") + " (want " + s + ")"); }
+      const bare = D.table({ business: "x.test", generatedAt: "2026-01-01T00:00:00Z", source: [], rows: [{ name: "No State Co", platform: "web", kind: "agency", closeness: 3, evidenceUrl: null }], needsEvidence: [], dropped: [] });
+      const br = bare.split("\n").find((l) => l.includes("No State Co")) || "";
+      if (cells(br)[6] !== "not checked") bad.push("a row with no state reads " + JSON.stringify(cells(br)[6]) + "; want not checked");
+      check("i: competitors-proposed.md has a State column after Evidence; the rows read shown, page does not name it, page not found, not checked: 403 from <host>, no answer from <host>, not checked: 429 from <host>, not checked; a row with no state reads not checked", !bad.length, bad.join(" | "));
+    }
   } finally {
     for (const k of Object.keys(srvs)) { srvs[k].srv.closeAllConnections?.(); srvs[k].srv.close(); }
     rmTmp(tmp);
@@ -253,6 +317,13 @@ const MUTANTS = [
   { name: "the json schema is not passed to the rivals ask", patches: [{ file: RV, from: "jsonSchema: SCHEMA, ", to: "" }], expect: [/^f: the argv holds/] },
   { name: "the structured rivals answer is ignored", patches: [{ file: RV, from: "via ? JSON.stringify(r.structured) : r.answer", to: "r.answer" }], expect: [/^f: a structured answer/] },
   { name: "a cut-off rivals answer is accepted", patches: [{ file: RV, from: "if (r.kind === \"refusal\" || r.kind === \"cut-off\")", to: "if (r.kind === \"refusal\")" }], expect: [/^f: an answer cut off/] },
+  { name: "placesOf reads the top-level serviceArea", patches: [{ file: "research-lib.mjs", from: "(business?.locations || []).flatMap((l) => l?.serviceArea || [])", to: "(business?.serviceArea || [])" }], expect: [/^g:/] },
+  { name: "the rivals ask reads the top-level serviceArea", patches: [{ file: "rivals.mjs", from: "serviceArea: placesOf(business),", to: "serviceArea: business.serviceArea ?? []," }], expect: [/^g:/] },
+  { name: "the writer also saves a top-level serviceArea", patches: [{ file: "intake.mjs", from: "b.locations = locs.map((l) => ({ name: String(l.name)", to: "b.serviceArea = locs.flatMap((l) => clean(l.serviceArea) || []); b.locations = locs.map((l) => ({ name: String(l.name)" }], expect: [/^g0:/] },
+  { name: "the Maps pack has no cap per place", patches: [{ file: "rivals.mjs", from: "const cap = Math.ceil(MAPS_NAMES / Math.max(lists.length, 1)), take", to: "const cap = MAPS_NAMES, take" }], expect: [/^h:/] },
+  { name: "the Maps pack counts a name in two places twice", patches: [{ file: "rivals.mjs", from: "if (seen.has(k)) return false;", to: "if (false) return false;" }], expect: [/^h:/] },
+  { name: "the State cell is back to none", patches: [{ file: "competitors-discover.mjs", from: "${esc(stateCell(r))}", to: "**none**" }], expect: [/^i:/] },
+  { name: "the proposed list is not written again after the states", patches: [{ file: "rivals-check.mjs", from: "W(r.files[1], table(out));", to: "" }], expect: [/^i:/] },
 ];
 
 if (isMain(import.meta.url)) {
