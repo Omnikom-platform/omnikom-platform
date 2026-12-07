@@ -16,6 +16,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { liveDeps } from './live.mjs';
 import { loadAllowed } from './provision.mjs';
+import { pgEnv } from '../omnikom-cli/lib/sql.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SITE = 'test-site-wo35', HOST = 'wo35-test.omnikom.io', ZONE = 'omnikom.io';
@@ -29,7 +30,7 @@ if (argv.includes('--seed')) {
 insert into public.sites (workspace_id, deploy_target, preview_host)
   select id, '${SITE}', 'preview.${SITE}.pages.dev' from public.workspaces where slug = 'test-wo35' on conflict (deploy_target) do nothing;
 select s.deploy_target || ' ' || s.id || ' workspace ' || w.slug from public.sites s join public.workspaces w on w.id = s.workspace_id where s.deploy_target = '${SITE}';`;
-  const r = spawnSync('psql', [process.env.STAGING_DB_URL, '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-f', '-'], { encoding: 'utf8', input: sql, timeout: 60000, windowsHide: true });
+  const r = spawnSync('psql', ['-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-f', '-'], { encoding: 'utf8', input: sql, timeout: 60000, windowsHide: true, env: { ...process.env, ...pgEnv(process.env.STAGING_DB_URL) } });
   if (r.status !== 0) { console.error(`FAIL seed: psql exit ${r.status}: ${(r.stderr || '').split('\n')[0].split(process.env.STAGING_DB_URL || '\0').join('[db]')}`); process.exit(1); }
   say(`test client: ${r.stdout.trim()}`);
   process.exit(0);
