@@ -122,7 +122,8 @@ async function realBing(ctx, o) { const { run } = await import("./research-bing.
 
 export async function checkPhrases(ctx0, { pewp, bingRun = realBing } = {}) {
   const ctx = ctx0 || contextOf(pewp), rdir = ctx.rdir;
-  const seeds = jread(path.join(rdir, "seeds.json")) || { queries: [] };
+  const seeds = jread(path.join(rdir, "seeds.json"));
+  if (!seeds) throw new Blocked("seeds.json not found | unblocks: run the seeds step");
   const phrases = [...new Set((seeds.queries || []).filter((q) => q.source === "claude").map((q) => normQuery(q.query)))];
   const ac = jread(path.join(rdir, "autocomplete.json"));
   const suggestions = (ac?.rows || []).map((r) => plain(r.suggestion)).filter(Boolean);
