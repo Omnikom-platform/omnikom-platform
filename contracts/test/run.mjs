@@ -558,6 +558,7 @@ check('public data: internal fields never reach the site', !('order' in publicDa
     'defaultForm names no form': e => { e.defaultForm = 'no-such-form'; },
     'placement names an unknown collection': e => { e.placements = [...(e.placements || []), { id: 'bad', collection: 'no-such', to: { pageType: 'home', section: 'hero' } }]; },
   };
+  const CODE = {"unknown collection type":"E-COLL-TYPE","pageTypeOf path not in the sitemap":"E-PAGE-PATH","pageTypeOf value starts with c-":"E-PAGE-CLUSTER","pageTypeOf value not a slug":"E-PAGE-TYPE","locations name no collection":"E-LOC-NONE","locations collection is not a Place":"E-LOC-PLACE","workspace missing":"E-WORKSPACE","defaultForm names no form":"E-FORM","placement names an unknown collection":"E-PLACE-COLL"};
   const msgs = [];
   t('entities-from-plan A7 base: the generated base entities are accepted', () => { const v = needVal()(mk('default').entities, SM); return v.length === 0 ? true : JSON.stringify(v); });
   for (const [name, mut] of Object.entries(CASES)) t('entities-from-plan A7: validateEntities refuses ' + name, () => {
@@ -565,6 +566,7 @@ check('public data: internal fields never reach the site', !('order' in publicDa
     const v = needVal()(e, SM);
     if (!Array.isArray(v) || !v.length) return 'accepted';
     if (!v.every(x => /^E-/.test(x.code) && x.msg)) return 'bad shape ' + JSON.stringify(v[0]);
+    if (!v.some(x => x.code === CODE[name])) return 'expected ' + CODE[name] + ', got ' + v.map(x => x.code).join(',');
     msgs.push(v.map(x => x.code + x.path + x.msg).join('|')); return true;
   });
   t('entities-from-plan A7: the 9 refusals have distinct messages', () => { needVal(); return new Set(msgs).size === 9 ? true : 'distinct ' + new Set(msgs).size + ' of ' + msgs.length; });
@@ -592,7 +594,8 @@ check('public data: internal fields never reach the site', !('order' in publicDa
     writeFileSync(resolve(d, 'bad.json'), JSON.stringify(bad));
     const b = sp(FROM, ['--plan', resolve(d, 'plan'), '--entities', resolve(d, 'bad.json'), '--out', resolve(d, 'bad-contract.json')]);
     if (b.status === 0) return 'broken file accepted';
-    return /E-/.test((b.stderr || '') + (b.stdout || '')) ? true : 'no validateEntities reason: ' + (b.stderr || '').slice(0, 160);
+    const bo = (b.stderr || '') + (b.stdout || '');
+    return bo.includes('E-PAGE-CLUSTER') && bo.includes('INVALID ENTITIES') ? true : 'no validateEntities reason: ' + (b.stderr || '').slice(0, 160);
   });
 }
 
