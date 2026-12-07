@@ -14,14 +14,30 @@ export async function alertRange({ gh, repo, sha }) {
   let rows = [];
   try { rows = r && r.ok ? JSON.parse(r.out) : []; } catch { rows = []; }
   const last = (Array.isArray(rows) ? rows : []).find(x => x.conclusion === 'success' && x.headSha && x.headSha !== sha);
-  if (!last) return { from: null, to: sha, text: `no green full.yml run yet; up to ${short(sha)}` };
-  return { from: last.headSha, to: sha, text: `${short(last.headSha)}..${short(sha)}` };
+  if (!last) return { from: null, to: sha, commits: null, text: `no green full.yml run yet; up to ${short(sha)}` };
+  // the commits landed in the range, through gh api compare (the alert job has no full checkout); a failed or unparsable call gives null
+  let commits = null;
+  try {
+    const c = await gh(['api', `repos/${repo}/compare/${last.headSha}...${sha}`, '--jq', '[.commits[] | {sha: .sha, subject: (.commit.message | split("\n")[0])}]']);
+    const j = c && c.ok ? JSON.parse(c.out) : null;
+    if (Array.isArray(j) && j.every(x => x && typeof x.sha === 'string')) commits = j.map(x => ({ sha: x.sha, subject: String(x.subject ?? '') }));
+  } catch { commits = null; }
+  return { from: last.headSha, to: sha, commits, text: `${short(last.headSha)}..${short(sha)}` };
+}
+
+const LIST_MAX = 30;
+function commitLines(range) {
+  if (!range.from) return [];
+  if (!Array.isArray(range.commits)) return ['commit list not read'];
+  const lines = range.commits.slice(0, LIST_MAX).map(c => `- ${short(c.sha)} ${c.subject}`);
+  if (range.commits.length > LIST_MAX) lines.push(`and ${range.commits.length - LIST_MAX} more`);
+  return lines;
 }
 
 export function alertMail({ runUrl, red, range, test = false }) {
   const subject = `${test ? 'TEST Omnikom check - please ignore ' : ''}[full.yml red] ${red.length} entr${red.length === 1 ? 'y' : 'ies'} red, commits ${range.text}`;
   const text = [`The full sweep (.github/workflows/full.yml) is red: ${runUrl}`, '', 'Red entries:', ...red.map(n => `- ${n}`), '',
-    `Commits since the last green full run: ${range.text}${range.from ? ` (git log ${range.from}..${range.to})` : ''}`, '', 'The landing department fixes it before its next land.'].join('\n');
+    `Commits since the last green full run: ${range.text}${range.from ? ` (git log ${range.from}..${range.to})` : ''}`, ...commitLines(range).flatMap((l, i, a) => i === 0 ? ['', l] : [l]), '', 'The landing department fixes it before its next land.'].join('\n');
   return { subject: test ? subject : subject.replace(/^/, ''), text };
 }
 
