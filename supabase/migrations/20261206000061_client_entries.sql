@@ -96,12 +96,11 @@ grant select on public.client_entries to authenticated;   -- the isolation loop 
 create index client_entries_kind on public.client_entries (workspace_id, kind, on_date desc);
 create index client_entries_by_staff on public.client_entries (by_staff);
 
-create function service.add_entry(p_claims jsonb, p_workspace uuid, p_kind text, p_row jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+create function private.entry_write(p_workspace uuid, p_kind text, p_row jsonb, p_by_staff uuid, p_by_step text) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  me uuid; k text; v jsonb; allowed text[]; need text[]; ids text[]; lim int; d date; i jsonb; site text; src text; mth text; fam text; sha text; eid uuid; fresh boolean := false;
+  k text; v jsonb; allowed text[]; need text[]; ids text[]; lim int; d date; i jsonb; site text; src text; mth text; fam text; sha text; eid uuid; fresh boolean := false;
   hostpat constant text := '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$';
 begin
-  me := private.staff_guard(p_claims);   -- guard:add_entry
   if not exists (select 1 from public.workspaces w where w.id = p_workspace) then raise exception 'S-NOT-FOUND: not found'; end if;
   if p_kind is null or p_kind <> all (array['deploy', 'request', 'measure']) then raise exception 'I-ANSWER entries: The kind is deploy, request or measure.'; end if;
   if jsonb_typeof(p_row) is distinct from 'object' then raise exception 'I-ANSWER entries: Send the row as one object.'; end if;
@@ -185,16 +184,36 @@ begin
         p_row ->> 'clean_sha256', p_row ->> 'signed_sha256', (p_row ->> 'files')::int, p_row ->> 'ask', p_row ->> 'why',
         case when p_row ? 'asked_again' then array(select (a #>> '{}')::date from jsonb_array_elements(p_row -> 'asked_again') a) end,
         case when p_kind = 'request' then 'open' end, null, null, p_row ->> 'source', fam, p_row ->> 'method', p_row -> 'numbers', p_row ->> 'storage_path', p_row ->> 'evidence', sha,
-        case when p_row ->> 'by_step' is null then me end, p_row ->> 'by_step')
+        case when coalesce(p_by_step, p_row ->> 'by_step') is null then p_by_staff end, coalesce(p_by_step, p_row ->> 'by_step'))
     on conflict (workspace_id, fact_sha) do nothing returning id into eid;
     fresh := eid is not null;
     if eid is null then select e.id into eid from public.client_entries e where e.workspace_id = p_workspace and e.fact_sha = sha; end if;
   end if;
-  insert into public.audit_log (workspace_id, actor, action, target, detail) values (p_workspace, me, 'entry-add', eid::text, jsonb_build_object('kind', p_kind, 'id', eid, 'new', fresh));
   return jsonb_build_object('id', eid, 'new', fresh);
+end $$;
+revoke all on function private.entry_write(uuid, text, jsonb, uuid, text) from public, anon, authenticated, service_role, omnikom_fn;
+
+create function service.add_entry(p_claims jsonb, p_workspace uuid, p_kind text, p_row jsonb) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid; r jsonb;
+begin
+  me := private.staff_guard(p_claims);   -- guard:add_entry
+  r := private.entry_write(p_workspace, p_kind, p_row, me, null);
+  insert into public.audit_log (workspace_id, actor, action, target, detail) values (p_workspace, me, 'entry-add', r ->> 'id', jsonb_build_object('kind', p_kind, 'id', r -> 'id', 'new', r -> 'new'));
+  return r;
 end $$;
 revoke all on function service.add_entry(jsonb, uuid, text, jsonb) from public, anon, authenticated;
 grant execute on function service.add_entry(jsonb, uuid, text, jsonb) to service_role, omnikom_fn;
+
+-- the import step writes one entry as the step 'import:<key>' (no staff id); service_role only
+create function service.import_entry(p_workspace uuid, p_kind text, p_row jsonb, p_key text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare r jsonb;
+begin
+  r := private.entry_write(p_workspace, p_kind, p_row, null, 'import:' || p_key);
+  insert into public.audit_log (workspace_id, actor, action, target, detail) values (p_workspace, null, 'entry-import', r ->> 'id', jsonb_build_object('kind', p_kind, 'id', r -> 'id', 'new', r -> 'new', 'key', p_key));
+  return r;
+end $$;
+revoke all on function service.import_entry(uuid, text, jsonb, text) from public, anon, authenticated, omnikom_fn;
+grant execute on function service.import_entry(uuid, text, jsonb, text) to service_role;
 
 create function service.answer_request(p_claims jsonb, p_entry uuid, p_state text, p_answer text, p_on date) returns void language plpgsql security definer set search_path = '' as $$
 declare me uuid; e record;
