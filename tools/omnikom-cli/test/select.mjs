@@ -220,7 +220,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const shardsOk = (re, n) => { const got = inMatrix('mutants').map(j => (re.exec(j.run) || [])[1]).filter(Boolean); return got.length === n && new Set(got).size === n && got.every(x => x.endsWith('/' + n)); };
   const mp = id => Number((new RegExp(`^  ${id}:\\n(?:(?: {3,}.*|\\s*)\\n)*?\\s+max-parallel: (\\d+)`, 'm').exec(fullText) || [])[1]);
   check('T6 full.yml: checks (max-parallel 4) and mutants (15 CLI + 4 function + 3 search shards, max-parallel 7): 11 slots, 9 stay free for a land run; gitleaks and actionlint are ci.yml jobs only',
-    inMatrix('mutants').length === 21 && mp('checks') === 4 && mp('mutants') === 7 && !/actionlint|gitleaks detect/.test(fullText), JSON.stringify({ checks: inMatrix('checks').length, mutants: inMatrix('mutants').length, p: [mp('checks'), mp('mutants')] }));
+    inMatrix('mutants').length === 22 && mp('checks') === 4 && mp('mutants') === 7 && !/actionlint|gitleaks detect/.test(fullText), JSON.stringify({ checks: inMatrix('checks').length, mutants: inMatrix('mutants').length, p: [mp('checks'), mp('mutants')] }));
   check('T6 full.yml: every CLI shard i/15, function shard i/4 and search shard i/3 once', shardsOk(/ci-heavy\.mjs --shard (\d+\/\d+)/, 15) && shardsOk(/ci-functions\.mjs --shard (\d+\/\d+)/, 4) && shardsOk(/ci-tests\.mjs --mutants --shard (\d+\/\d+)/, 3), inMatrix('mutants').map(j => j.id).join());
   check('T6 full.yml: the CLI entry runs ci-heavy.mjs --suite (units and database()) with postgres: true',
     /^ {10}- id: cli\n(?: {12}.*\n)*? {12}postgres: true\n(?: {12}.*\n)*? {14}node tools\/omnikom-cli\/test\/ci-heavy\.mjs --suite\n/m.test(fullText), 'full.yml');
