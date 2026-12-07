@@ -1294,6 +1294,7 @@ const MUTANTS = [
   ["import sends fact_sha itself", "lib/held-import.mjs", "  return row;\n}\n\nfunction requests", "  row.fact_sha = hash;\n  return row;\n}\n\nfunction requests", 'unit', ['heldImportTests']],
   ["import prints a ledger cell", "commands/import.mjs", "' sha ' + String(c.row.evidence).split('@')[1].slice(0, 8));", "' sha ' + String(c.row.evidence).split('@')[1].slice(0, 8) + ' ' + (c.row.ask || ''));", 'unit', ['heldImportTests']],
   ["import accepts --as", "commands/import.mjs", "else if (a.startsWith('--')) bad = true;", "else if (a.startsWith('--')) i++;", 'unit', ['heldImportTests']],
+  ['the glue holds its own rule', 'tools/part-plan/plan.mjs', 'return plan(positionOf(answers), switches, undefined, parts);', 'const r = plan(positionOf(answers), switches, undefined, parts); for (const p of r.parts) if (p.id === \'listing\') { p.on = false; p.mode = \'OFF\'; p.rule = \'local\'; } return r;', 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

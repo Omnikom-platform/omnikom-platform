@@ -1132,6 +1132,8 @@ const MUTANTS = [
   ['beta57: set_answer keeps the confirmation of a changed value', "v_clear := found and cur.value is distinct from p_value;", "v_clear := false;"],   // T57a
   ["beta57: documents not tied to the run's workspace", "  constraint audit_documents_run_workspace_fk foreign key (run_id, workspace_id) references public.audit_runs (id, workspace_id) on delete cascade,\n", ""],   // T56
   ['beta57: queue_run without the staff check', "me := private.staff_guard(p_claims);   -- guard:queue_run", "me := service.use_claims(p_claims);   -- guard:queue_run"],   // T57e
+  ['plan_inputs skips the staff guard', "me := private.staff_guard(p_claims);   -- guard:plan_inputs", "me := service.use_claims(p_claims);   -- guard:plan_inputs"],   // T62
+  ['plan_inputs is granted to authenticated', "grant execute on function service.plan_inputs(jsonb, uuid) to omnikom_fn;", "grant execute on function service.plan_inputs(jsonb, uuid) to authenticated, omnikom_fn;"],   // T62
   ['beta57: one function without the staff guard', "me := private.staff_guard(p_claims);   -- guard:set_part", "me := service.use_claims(p_claims);   -- guard:set_part"],   // T57e and T57g (a non-staff caller gets through)
   // ---- RUN-TAKER (migration 58): the laptop takes a queued run; tests T58. Run only these: --only "beta58" ----
   ['beta58: take without skip locked', "order by q.created_at, q.id limit 1 for update skip locked)", "order by q.created_at, q.id limit 1 for update)"],   // T58a (the definition holds the clause)

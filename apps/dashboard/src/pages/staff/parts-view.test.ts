@@ -3,7 +3,7 @@ import { ENGINE_IDS, MODES, need, parts, partOf, withPart } from './parts.test.k
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { canGather, makeGatherer } from './parts-view';
-import { WORDS, applyAll, flipPart, missingPartIds, partView, pillReason, planList, reasonOk } from './parts-view';
+import { WORDS, applyAll, flipPart, missingPartIds, partView, pillReason, reasonOk } from './parts-view';
 
 const P0 = need(parts[0], 'board part 0');
 const FIRST = need(ENGINE_IDS[0], 'engine part 0');
@@ -126,23 +126,17 @@ describe('applyAll', () => {
     const applyPlan = vi.fn(async () => 3);
     const r = await applyAll(parts, applyPlan);
     expect(applyPlan).toHaveBeenCalledTimes(1);
-    expect(applyPlan).toHaveBeenCalledWith(planList(parts));
+    expect(applyPlan).toHaveBeenCalledWith();
     expect(r).toEqual({ ok: true, notice: WORDS.applied });
+  });
+  it('replan is called once with no arguments', async () => {
+    const replan = vi.fn(async () => 3);
+    await (applyAll as unknown as (p: typeof parts, r: () => Promise<unknown>) => Promise<unknown>)(parts, replan);
+    expect(replan).toHaveBeenCalledTimes(1);
+    expect(replan).toHaveBeenCalledWith();
   });
   it('a refused call is the failed notice, not a throw', async () => {
     expect(await applyAll(parts, async () => { throw new Error('x'); })).toEqual({ ok: false, notice: WORDS.failed });
-  });
-});
-
-describe('planList', () => {
-  it('is the whole board: one entry per part, off with its rule id for a criteria part, on for the rest', () => {
-    let list = withPart(parts, LOCAL, 'off_criteria', 'not-local', false);
-    list = withPart(list, FIRST, 'off_manager', 'held', true);
-    const plan = planList(list);
-    expect(plan.map(e => e.part)).toEqual(list.map(p => p.part));
-    expect(plan.find(e => e.part === LOCAL)).toEqual({ part: LOCAL, mode: 'off', reason: 'not-local' });
-    expect(plan.find(e => e.part === FIRST)).toEqual({ part: FIRST, mode: 'on' });
-    expect(plan.filter(e => e.mode === 'off')).toHaveLength(list.filter(p => p.mode === 'off_criteria').length);
   });
 });
 

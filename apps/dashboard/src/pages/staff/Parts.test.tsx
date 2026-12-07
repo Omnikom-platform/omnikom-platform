@@ -40,6 +40,13 @@ describe('partsCalls', () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith('apply_plan', { workspace: 'ws-1', parts: list });
   });
+  it('Apply sends replan with no list', async () => {
+    const send = vi.fn(async (_action: string, _args: Record<string, unknown>) => null);
+    await partsCalls('ws-1', send).replan();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('replan', { workspace: 'ws-1' });
+    expect(Object.keys(send.mock.calls[0]![1] as object)).not.toContain('parts');
+  });
   it('a refused call is the caller\'s error, never swallowed', async () => {
     const send = vi.fn(async () => { throw new Error('404'); });
     await expect(partsCalls('ws-1', send).setPart('speed', 'on', 'TEST reason here')).rejects.toThrow('404');

@@ -1625,7 +1625,8 @@ do $$ declare t record; n int; begin
       'offboarding_storage', 'staff_open', 'put_back', 'set_site_state',
       'add_client', 'client_board', 'remove_test_client', 'staff_close',
       'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run',
-      'run_resume', 'doc_link', 'client_data', 'add_entry', 'answer_request']),   -- CLIENT-ENTRIES (migration 61): add_entry and answer_request: non-staff and staff without MFA in T61b   -- RUN-TAKER 58b-2a: doc_link: owner A, staff without MFA and a login of nothing in T58m (m3). RUN-TAKER (migration 58): owner A, staff without MFA and staff without a window on run_resume in T58f; the machine functions of 58 take no claims (T58h)
+      'run_resume', 'doc_link', 'client_data', 'add_entry', 'answer_request',
+      'plan_inputs']),   -- CLIENT-ENTRIES (migration 61): add_entry and answer_request: non-staff and staff without MFA in T61b   -- PLAN-WRITER (migration 62): owner A, staff without MFA and staff without a window in T62. RUN-TAKER 58b-2a: doc_link: owner A, staff without MFA and a login of nothing in T58m (m3). RUN-TAKER (migration 58): owner A, staff without MFA and staff without a window on run_resume in T58f; the machine functions of 58 take no claims (T58h)
       -- BETA-TABLES (migration 57): owner A, staff without MFA and staff without a window on each in T57e; the same S-NOT-FOUND from all nine functions of 56 and 57 in T57g
       -- BETA-TABLES (migration 56): a login of nothing, a staff login without MFA and one without a window in T56   -- work order 37b (migration 26): owner B and staff without MFA in T32e; E11 staff_open (migration 43): staff without MFA, owner A and a login of nothing in T39c
       'service.' || t.proname || ' takes claims but has no outsider test listed in T14';
@@ -5228,6 +5229,28 @@ update auth.sessions set factor_id = test.fac('00000000-0000-0000-0000-000000000
 drop function test.t58_data(jsonb, text);
 drop function test.t58_active(uuid);
 drop function test.t58_audits();
+
+-- ===== T62 plan_inputs (migration 62): the two reads of replan behind the staff guard; staff with MFA and an open window only. TEST rows only. Mutants "plan_inputs ..." in run-local.mjs =====
+insert into workspaces (id, slug, name, industry) values ('62626262-0000-0000-0000-000000000000', 'te' || 'st-t62', 'TEST T62', 'test');
+insert into engine_parts (workspace_id, part) select '62626262-0000-0000-0000-000000000000', p from unnest(enum_range(null::engine_part)) p;
+do $$ begin perform service.staff_open(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), 'T62 plan inputs test', 30); end $$;
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '62626262-0000-0000-0000-000000000000'; r jsonb; begin
+  perform service.set_answer(s, w, 'test.name', '', '"T62 one"'::jsonb, 'told');
+  perform service.set_answer(s, w, 'test.found', '', '"T62 two"'::jsonb, 'found-on-them', 'T62 evidence');
+  perform service.set_part(s, w, 'ads', 'off', 'T62 manager off');
+  r := service.plan_inputs(s, w);
+  assert (select array_agg(k order by k) from jsonb_object_keys(r) k) = array['answers', 'parts'], 'T62 the result has answers and parts only';
+  assert jsonb_array_length(r -> 'answers') = 2, 'T62 the two answers of the workspace';
+  assert (select bool_and((select array_agg(k order by k) from jsonb_object_keys(a) k) = array['item', 'question', 'source', 'value']) from jsonb_array_elements(r -> 'answers') a), 'T62 an answer row has exactly question, item, value, source';
+  assert jsonb_array_length(r -> 'parts') = 20, 'T62 the 20 parts of the workspace';
+  assert (select bool_and((select array_agg(k order by k) from jsonb_object_keys(p) k) = array['by_staff', 'mode', 'part', 'reason']) from jsonb_array_elements(r -> 'parts') p), 'T62 a part row has exactly part, mode, reason, by_staff';
+  assert (select p ->> 'mode' = 'off_manager' and p ->> 'reason' = 'T62 manager off' and p ->> 'by_staff' = '00000000-0000-0000-0000-00000000005f' from jsonb_array_elements(r -> 'parts') p where p ->> 'part' = 'ads'), 'T62 the manager switch is read with its reason and its staff login';
+  assert not has_function_privilege('authenticated', 'service.plan_inputs(jsonb,uuid)', 'execute') and not has_function_privilege('anon', 'service.plan_inputs(jsonb,uuid)', 'execute') and not has_function_privilege('service_role', 'service.plan_inputs(jsonb,uuid)', 'execute') and has_function_privilege('omnikom_fn', 'service.plan_inputs(jsonb,uuid)', 'execute'), 'T62 open to the function role only';
+end $$;
+-- the walls: owner A (no staff row) and staff at aal1 are refused with the same S-NOT-FOUND
+select test.expect_error($q$select service.plan_inputs(test.cl('00000000-0000-0000-0000-00000000000a', 'aal2'), '62626262-0000-0000-0000-000000000000')$q$, 'S-NOT-FOUND');
+select test.expect_error($q$select service.plan_inputs(test.cl('00000000-0000-0000-0000-00000000005f', 'aal1'), '62626262-0000-0000-0000-000000000000')$q$, 'S-NOT-FOUND');
+select test.expect_error($q$select service.plan_inputs(test.cl('00000000-0000-0000-0000-0000000057a1', 'aal2'), '62626262-0000-0000-0000-000000000000')$q$, 'S-NOT-FOUND');
 
 -- ===== T60 CLIENT-FAMILIES (migration 60): public.client_family and public.client_score, service.run_families (the laptop writes), service.client_data (staff read) =====
 insert into workspaces (id, slug, name, industry) values ('60606060-0000-0000-0000-0000000000a1', 'te' || 'st-t60a', 'TEST T60A', 'test'), ('60606060-0000-0000-0000-0000000000a2', 'te' || 'st-t60c', 'TEST T60C', 'test');

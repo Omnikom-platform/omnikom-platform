@@ -37,7 +37,7 @@ export function Parts() {
   return (
     <section className={css.page}>
       <PartsHead ws={ws} name={row?.name ?? 'Parts'} />
-      {row ? <PartsBoard board={{ clients: [row] }} setPart={(p, m, r) => after(calls.setPart(p, m, r))} applyPlan={l => after(calls.applyPlan(l))} queueRun={k => after(calls.queueRun(k))} activeRun={row.last_run} /> : <p data-plan="DP-1.7-15">This client was not found.</p>}
+      {row ? <PartsBoard board={{ clients: [row] }} setPart={(p, m, r) => after(calls.setPart(p, m, r))} applyPlan={() => after(calls.replan())} queueRun={k => after(calls.queueRun(k))} activeRun={row.last_run} /> : <p data-plan="DP-1.7-15">This client was not found.</p>}
     </section>
   );
 }

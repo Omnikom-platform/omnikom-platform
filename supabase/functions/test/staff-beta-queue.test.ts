@@ -12,8 +12,9 @@ function fake() {
   const log: Call[] = [];
   const q = (s: TemplateStringsArray, ...values: unknown[]) => {
     const text = s.join('?').replace(/\s+/g, ' ').trim(); log.push({ text, values });
-    return Promise.resolve(/service.queue_run/.test(text) ? [{ id: RUN }] : [{ ok: true }]);
+    return Promise.resolve(/service.queue_run/.test(text) ? [{ id: RUN }] : /service.plan_inputs/.test(text) ? [{ r: { answers: [], parts: [] } }] : /service.apply_plan/.test(text) ? [{ n: 0 }] : [{ ok: true }]);
   };
+  (q as any).begin = (fn: (tx: unknown) => unknown) => fn(q);
   const c = { sql: q, jwtClaims: { sub: 'u', aal: 'aal2', role: 'authenticated', email: null }, workspace: null as string | null };
   return { log, c };
 }

@@ -4,7 +4,7 @@
 import { handle } from '../staff-beta/index.ts';
 import { call, eq, mint, SUB, sessionOf, t, withSql } from './util.ts';
 
-const ACTIONS = ['add_client', 'client_board', 'remove_test_client', 'staff_open', 'staff_close', 'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run', 'run_resume', 'doc_link'];
+const ACTIONS = ['add_client', 'client_board', 'remove_test_client', 'staff_open', 'staff_close', 'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'replan', 'queue_run', 'run_resume', 'doc_link'];
 const NOBODY_ROW = '99999999-9999-4999-8999-999999999999';
 const door = (who: Parameters<typeof call>[3], body: Record<string, unknown>) => call(handle, 'staff-beta', body, who);
 const aal1 = async () => ({ token: await mint('staff', { aal: 'aal1' }) });
@@ -13,7 +13,7 @@ const ARGS: Record<string, Record<string, unknown>> = {
   add_client: { name: 'TEST door refused', industry: 'plumbing', slug: 'te' + 'st-door-refused' },
   client_board: {}, remove_test_client: { workspace: NOBODY_ROW }, staff_open: { reason: 'TEST door: a window that must not open', minutes: 5 }, staff_close: {},
   set_answer: { workspace: NOBODY_ROW, question: 'position.site', value: 'none', source: 'told' }, confirm_answer: { answer: NOBODY_ROW },
-  set_part: { workspace: NOBODY_ROW, part: 'speed', mode: 'off', reason: 'TEST door' }, apply_plan: { workspace: NOBODY_ROW, parts: [] }, queue_run: { workspace: NOBODY_ROW },
+  set_part: { workspace: NOBODY_ROW, part: 'speed', mode: 'off', reason: 'TEST door' }, apply_plan: { workspace: NOBODY_ROW, parts: [] }, replan: { workspace: NOBODY_ROW }, queue_run: { workspace: NOBODY_ROW },
   run_resume: { run: NOBODY_ROW }, doc_link: { document: NOBODY_ROW },
 };
 const closeWindows = () => withSql(sql => sql`delete from public.staff_access where user_id = ${SUB.staff}::uuid`);

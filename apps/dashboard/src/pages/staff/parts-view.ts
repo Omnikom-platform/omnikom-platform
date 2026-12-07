@@ -78,15 +78,10 @@ export async function flipPart(p: BoardPart, reasonText: string, setPart: SetPar
   catch { return { ok: false, notice: WORDS.failed }; }
 }
 
-/** The Apply the plan button: the whole list goes to apply_plan once. */
-export async function applyAll(parts: BoardPart[], applyPlan: (list: PlanEntry[]) => Promise<unknown>): Promise<{ ok: boolean; notice: string }> {
-  try { await applyPlan(planList(parts)); return { ok: true, notice: WORDS.applied }; }
+/** The Apply the plan button: the door re-plans the client once (replan, no list). */
+export async function applyAll(parts: BoardPart[], replan: () => Promise<unknown>): Promise<{ ok: boolean; notice: string }> {
+  try { await replan(); return { ok: true, notice: WORDS.applied }; }
   catch { return { ok: false, notice: WORDS.failed }; }
-}
-
-/** The list apply_plan takes: every part, off with its rule id when the criteria switched it off, on for the rest (the function leaves a manager's hold alone). */
-export function planList(parts: BoardPart[]): PlanEntry[] {
-  return parts.map(p => (p.mode === 'off_criteria' && p.reason ? { part: p.part, mode: 'off', reason: p.reason } : { part: p.part, mode: 'on' }));
 }
 
 /** The states of audit_runs that count as active (migration 58:70, private.run_active): queue_run refuses while one holds. */
