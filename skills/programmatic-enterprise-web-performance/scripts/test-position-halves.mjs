@@ -73,7 +73,7 @@ async function scenarios(dir) {
   H.recordHalves(ok2, H.halvesOf(ok2, ["maps"]));
   check("record: a half that runs now clears its old statement", !(R(path.join(ok2, "captures", "local", "halves.json")).halves.maps), "stale line kept");
 
-  // --- the two scripts, on the real tree only (a mutant copy of scripts/ has no collector/ beside it)
+  // --- the two scripts, capture-collect only on the real tree (a mutant copy of scripts/ has no collector/ beside it)
   if (fs.existsSync(path.join(dir, "..", "collector"))) {
     const home = path.join(root, "collector-stub");
     W(path.join(home, "src", "collect-maps.mjs"), 'import fs from "node:fs"; import path from "node:path"; fs.writeFileSync(path.join(process.argv[2], "ran-maps.txt"), "ran");');
@@ -94,6 +94,9 @@ async function scenarios(dir) {
     const p6 = pewp(null), r6 = cc(p6);
     check("capture-collect: no position runs the grid as before", r6.status === 0 && fs.existsSync(path.join(p6, "ran-maps.txt")), r6.status + " " + r6.stdout + r6.stderr);
 
+  }
+  // --- local-run: needs no collector/, so a mutant copy of scripts/ runs it too (else the maps mutant never turns anything red)
+  {
     const LR = await import(pathToFileURL(path.join(dir, "local-run.mjs")).href + "?t=" + Math.random());
     const runL = (position, switches, withSite = false, citations = null) => {
       const cwd = path.join(root, "lr" + ++n); const pw = path.join(cwd, "site-checks", "invented-cafe", ".pewp");
