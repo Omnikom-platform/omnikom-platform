@@ -1668,10 +1668,10 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
         && pushIgnored('name: ci\non:\n  push:\n  pull_request:\njobs:\n') === null && pushIgnored(good.replace(LOCK_BRANCH, 'other')).join() !== LOCK_BRANCH && pushIgnored(good.replace(`[${LOCK_BRANCH}]`, `[${LOCK_BRANCH}, extra]`)).join() !== LOCK_BRANCH);
       const realCi = (() => { try { return readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'); } catch { return ''; } })();
       const got = pushIgnored(realCi);
-      const pinned = list => !!list && list.length === 2 && [...list].sort().join() === [LOCK_BRANCH, 'master'].sort().join();
-      check('ci.yml check (the pin itself): [land-lock, master] in either order passes; land-lock alone, master alone, a third branch, a doubled land-lock or no list fails [ci-runners]',
-        pinned([LOCK_BRANCH, 'master']) && pinned(['master', LOCK_BRANCH]) && !pinned([LOCK_BRANCH]) && !pinned(['master']) && !pinned([LOCK_BRANCH, 'master', 'x']) && !pinned([LOCK_BRANCH, LOCK_BRANCH]) && !pinned(null));
-      check(`ci.yml check: the repository's .github/workflows/ci.yml has push: branches-ignore: exactly [${LOCK_BRANCH}, master] (a push of the land lock must not start a ci run; nor a land to master, whose tree already ran green on its check branch)`,
+      const pinned = list => !!list && list.length === 3 && [...list].sort().join() === [LOCK_BRANCH, 'master', 'probe/**'].sort().join();
+      check('ci.yml check (the pin itself): [land-lock, master, probe/**] in any order passes; two of them, a fourth branch, a doubled entry or no list fails [ci-runners]',
+        pinned([LOCK_BRANCH, 'master', 'probe/**']) && pinned(['probe/**', 'master', LOCK_BRANCH]) && !pinned([LOCK_BRANCH, 'master']) && !pinned(['master', 'probe/**']) && !pinned([LOCK_BRANCH, 'master', 'probe/**', 'x']) && !pinned([LOCK_BRANCH, LOCK_BRANCH, 'master']) && !pinned(null));
+      check(`ci.yml check: the repository's .github/workflows/ci.yml has push: branches-ignore: exactly [${LOCK_BRANCH}, master, probe/**] (a push of the land lock must not start a ci run; nor a land to master, whose tree already ran green on its check branch, nor a probe/** branch, which only probe.yml runs)`,
         pinned(got), `branches-ignore under push: ${JSON.stringify(got)}, triggers ${JSON.stringify(triggers(realCi))}`);
       // the rule: ci.yml is the only workflow triggered on push to any branch; full.yml alone may also be triggered on push, and only for *-fullproof, exactly that list
       const FULL_PUSH = ['check/*/*-fullproof'];

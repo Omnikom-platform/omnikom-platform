@@ -10,7 +10,8 @@ on:
   push:
     # the land lock (tools/omnikom-cli/lib/landlock.mjs) is a queue marker, not code: its push starts no run. master starts none either:
     # omnikom land moves it only to a commit whose check branch run was green on that exact sha (lib/ghrun.mjs); full.yml runs there instead
-    branches-ignore: [land-lock, master]
+    # probe/** branches are run only by .github/workflows/probe.yml, made by omnikom probe
+    branches-ignore: [land-lock, master, 'probe/**']
   pull_request:
 
 permissions:
