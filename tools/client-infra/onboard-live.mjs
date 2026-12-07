@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { resolveTarget } from '../omnikom-cli/lib/target.mjs';
 import { parseIdentity, personToken } from '../omnikom-cli/lib/identity.mjs';
 import { staffClaims, psqlError } from './staff-claims.mjs';
+import { pgEnv } from '../omnikom-cli/lib/sql.mjs';
 
 export function onboardDeps({ log, repo: REPO, inboxes }) {
   if (!REPO || !Array.isArray(inboxes)) throw new Error('onboardDeps needs repo and inboxes');
@@ -16,9 +17,10 @@ export function onboardDeps({ log, repo: REPO, inboxes }) {
   const scrub = (s) => String(s).split(dbUrl).join('[db]');
   const staff = parseIdentity('staff');   // one identity: its claims (with its paired session, read when the window opens) open the window, its token makes the call
   const psql = (sql, vars = {}) => {
-    const args = [dbUrl, '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A'];
-    for (const [k, v] of Object.entries(vars)) args.push('-v', `${k}=${v}`);
-    const r = spawnSync('psql', [...args, '-f', '-'], { encoding: 'utf8', input: sql, timeout: 60000, windowsHide: true });
+    // no URL and no value in argv: the connection is PG* in the child's environment, each value PSQLVAR_<name> read by \getenv
+    const pv = Object.fromEntries(Object.entries(vars).map(([k, v]) => [`PSQLVAR_${k}`, String(v)]));
+    const head = Object.keys(vars).map((k) => `\\getenv ${k} PSQLVAR_${k}\n`).join('');
+    const r = spawnSync('psql', ['-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-f', '-'], { encoding: 'utf8', input: head + sql, timeout: 60000, windowsHide: true, env: { ...process.env, ...pgEnv(dbUrl), ...pv } });
     if (r.status !== 0) throw psqlError(r.status, r.stderr || r.error?.message, scrub);
     return (r.stdout || '').trim();
   };
