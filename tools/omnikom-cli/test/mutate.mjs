@@ -888,6 +888,8 @@ const MUTANTS = [
   ["seo position: an old run folder with run-key site none is not read [beta-position]", "lib/seo-run.mjs", "(oldNone ? 'run-key.json' : null)", "(null)", 'unit'],
   ["seo position: a new slug run does not write position.json [beta-position]", "lib/seo-run.mjs", "if (newSlug) writeFileSync(", "if (false) writeFileSync(", 'unit'],
   ["seo position: run-key.json gets the site fact again [beta-position]", "lib/seo-run.mjs", "JSON.stringify({ key: url, client }, null, 1)", "JSON.stringify({ key: url, client, site: 'none' }, null, 1)", 'unit'],
+  ["seo position: a heavy step escapes the rule [maps-not-local]", "lib/seo-run.mjs", "if (pr && pr.mode === 'OFF') return", "if (pr && pr.mode === 'OFF' && !step.heavy) return", 'unit'],
+  ["seo position: the not-local detail loses its rule's words [maps-not-local]", "lib/seo-run.mjs", "(rule === 'site-none' ? 'the client has no site' : pr.reason);", "(rule === 'site-none' ? 'the client has no site' : rule === 'not-local' ? 'the business has a place' : pr.reason);", 'unit'],
   ["seo position: the not-given line says given [beta-position]", "lib/seo-run.mjs", "const NOT_GIVEN_LINE = 'POSITION: not given (", "const NOT_GIVEN_LINE = 'POSITION: given (", 'unit'],
   ["seo position: a manager OFF is written as rule site-none [beta-position]", "lib/seo-run.mjs", "const rule = pr.rule || 'manager';", "const rule = pr.rule || 'site-none';", 'unit'],
   ["seo position: the log has no position line [beta-position]", "lib/seo-run.mjs", "updatedAt: iso(Date.now()), position: positionLine,", "updatedAt: iso(Date.now()),", 'unit'],
