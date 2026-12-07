@@ -164,12 +164,20 @@ function runFamily(fam, wanted) {
   return code;
 }
 function runFamilyRun(fam, wanted) {
-  const home = path.join(skill, 'collector'), root = path.resolve(pewp), again = 'run collect-' + fam.row + ' again';
+  const home = process.env.OMNIFRAME_COLLECTOR_HOME || path.join(skill, 'collector'), root = path.resolve(pewp), again = 'run collect-' + fam.row + ' again';
   // NATIONAL-MODE, as the flag forms: a business with no city (national, whole states only) has no maps grid and no city directory read
   const business = businessOf(root), noCity = !!business && !isLocalBusiness(business);
   if (noCity && fam.row === 'maps') return blockedLine('national business or whole states only (no city in business.json): the maps grid does not apply', 'a real city in business.json locations, if the business has one');
-  const names = fam.entries.filter((e) => !(noCity && e === 'collect-directories.mjs'));
-  if (names.length < fam.entries.length) console.log('NOTE ' + fam.row + ': national business or whole states only (no city in business.json): the city directory read does not apply');
+  let dirOff = false;
+  if (fam.row === 'reviews') {   // the directories half: a PositionError is not caught, the run stops and nothing is guessed
+    const h = halvesOf(root, ['directories']);
+    recordHalves(root, h);
+    const d = h.halves.directories;
+    if (d.line) console.log('NOTE reviews: city directories: ' + d.line);
+    dirOff = !d.on;
+  }
+  const names = fam.entries.filter((e) => !((noCity || dirOff) && e === 'collect-directories.mjs'));
+  if (noCity && fam.entries.includes('collect-directories.mjs')) console.log('NOTE ' + fam.row + ': national business or whole states only (no city in business.json): the city directory read does not apply');
   const entries = names.map((e) => path.join(home, 'src', e));
   const missing = entries.find((e) => !fs.existsSync(e));
   if (missing) return blockedLine(fam.row + ': collector entry not found: ' + missing, 'restore the in-repo collector, then ' + again);

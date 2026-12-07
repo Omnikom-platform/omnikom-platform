@@ -299,6 +299,21 @@ async function scenarios(sdir, pipeFile = PIPE) {
     const fake = { existsSync: (p) => p in files, statSync: (p) => ({ ...files[p], isDirectory: () => false }), readdirSync: () => [] };
     const fe = (p) => lib.evidenceState(st([p]), {}, { since: NOW - 1000, io: fake }).state;
     check("E: evidenceState reads the files through an injected io (done / stale / missing / empty = missing)", fe("/r/a.json") === "done" && fe("/r/old.json") === "stale" && fe("/r/none.json") === "missing" && fe("/r/zero.json") === "missing", [fe("/r/a.json"), fe("/r/old.json"), fe("/r/none.json"), fe("/r/zero.json")].join());
+    // ---------------- REVIEWS-DIRECTORIES-HALF: collect-reviews is dated and judged by reputation/ alone (a not-local run writes no citations.json) ----------------
+    {
+      const stp = step(manifest, "collect-reviews"), vv = (n) => ({ ...vars, pewp: path.join(ev, n + "-pewp") });
+      const v1 = vv("rdh1"), v2 = vv("rdh2"), v3 = vv("rdh3"), rp = (n, a) => f(n + "-pewp/captures/reputation/r.json", "{}", a);
+      rp("rdh1", 0);
+      const ev1 = lib.evidenceState(stp, v1, { since: Date.now() - 60_000 });
+      const o1 = lib.stepOutcome(stp, { code: 0, lastLine: "collect reviews: 1 read, 0 blocked", evidence: ev1 });
+      check("reviews: a not-local run with reputation/ written and no citations.json is DONE, not FAILED evidence missing", ev1.state === "done" && o1.outcome === "done", JSON.stringify([ev1, o1]));
+      const r2 = rp("rdh2", 7_200_000); f("rdh2-pewp/captures/local/citations.json", "{}", 0);
+      const a2 = lib.adoptStep(stp, { vars: v2, now: Date.now() });
+      check("reviews: a local run dates collect-reviews by reputation/ (the citations.json mtime does not date it)", a2.ok === true && a2.at === new Date(fs.statSync(r2).mtimeMs).toISOString(), JSON.stringify(a2));
+      rp("rdh3", 3_600_000);
+      const a3 = lib.adoptStep(stp, { vars: v3, now: Date.now() });
+      check("reviews: a not-local collect-reviews with reputation/ written and no citations.json is adoptable", a3.ok === true && a3.outcome === "adopted", JSON.stringify(a3));
+    }
     // ---------------- D2: adoptStep(step, { vars, now, io }) (a run takes over a step's valid existing outputs instead of running it again) ----------------
     {
       const H = 3_600_000, T = Date.now();
@@ -739,6 +754,8 @@ const MUTANTS = [
   { name: "[grid-home] local-grid-import takes --cwd {skill} again", via: "g3", manifest: (m) => { const a = m.steps.find((x) => x.id === "local-grid-import").args; a[a.indexOf("--cwd") + 1] = "{skill}"; }, patches: [], expect: [/^GRID-HOME G3:/] },
   { name: "[index-half] the index folder is evidence again", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "capture-collect").evidence.push("{pewp}/captures/index/"); }, patches: [], expect: [/^E: capture-collect with captures\/serp\/ written/, /^D2: an index-off capture-collect/, /^M: the collector's one capture step is as built/] },
   { name: "[index-half] the index folder is no output of capture-collect nor input of index-import", via: "g3", manifest: (m) => { const rm = (a) => { const i = a.indexOf("{pewp}/captures/index/"); if (i >= 0) a.splice(i, 1); }; rm(m.steps.find((x) => x.id === "capture-collect").outputs); rm(m.steps.find((x) => x.id === "index-import").inputs); }, patches: [], expect: [/^D2: an index-off capture-collect/, /^M: the collector's one capture step is as built/] },
+  { name: "[rdh] collect-reviews evidence names citations.json again", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "collect-reviews").evidence = ["{pewp}/captures/reputation/", "{pewp}/captures/local/citations.json"]; }, patches: [], expect: [/^reviews: a not-local run/] },
+  { name: "[rdh] collect-reviews outputs name citations.json again", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "collect-reviews").outputs = ["{pewp}/captures/reputation/", "{pewp}/captures/local/citations.json"]; }, patches: [], expect: [/^reviews: a not-local collect-reviews with reputation/] },
 ];
 
 if (isMain(import.meta.url)) {
