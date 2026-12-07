@@ -93,7 +93,6 @@ tools/client-infra/test/onboard-mutate.mjs	PLATFORM	a test no CI job runs yet; a
 tools/client-infra/test/onboard-run.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/client-infra/test/run.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/client-questions/questions-pdf.mjs	PLATFORM	operator script with no test yet, LATER
-tools/clipboard-from-env.ps1	PLATFORM	operator script with no test yet, LATER
 tools/compose-db-url.mjs	PLATFORM	operator script with no test yet, LATER
 tools/departments/builder-lib.mjs	PLATFORM	operator script with no test yet, LATER
 tools/departments/context-load.mjs	PLATFORM	operator script with no test yet, LATER
