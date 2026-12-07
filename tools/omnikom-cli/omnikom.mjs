@@ -38,21 +38,23 @@ import { sessionGroup } from './commands/session.mjs';
 import { helperGroup } from './commands/helper.mjs';
 import { tunnelsGroup, tunnelsText } from './commands/tunnels.mjs';
 import { truth, truthText } from './commands/truth.mjs';
+import { entities } from './commands/entities.mjs';
 import { ciWatchGroup, ciWatchText } from './commands/ci-watch.mjs';
 import { loadRegistry, findRow, runWrapped, helpText } from './lib/wrap.mjs';
 
 // both tables are looked up by a word the user typed, so they inherit nothing: constructor, toString or __proto__ is an unknown command, not a hit
-const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, staff: staffGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, helper: helperGroup, truth };
+const COMMANDS = { __proto__: null, status, apply, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, staff: staffGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, helper: helperGroup, truth, entities };
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 // the commands that print text lines by default (with --json: the result object), and the ones that talk to no target
 const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates']);   // these print their script's output
 const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText };
-const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch']);
+const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch', 'entities']);
 export const USAGE = [
   'status | apply [--dry-run] | test walls | verify --only lead|walls|people | mfa enroll-staff | staff add <email> --pair <code>   (the head writes a staff row\'s factor: the login\'s one verified totp factor, the code is the first 8 hex of sha256 of its factor id; refuses, writing nothing, on no login, no or two factors, a wrong code, or a row that already has a factor)',
   'seed test [--alert-to <email>] [--clean] | seed workspace --slug --name --industry --deploy-target --preview-host (--contract <file> | --plan <dir> --entities <file>)',
   'key mint --site <slug> | key list [--site <slug>] | key revoke --id <uuid>',
   'contract validate --file <f> | contract place --file <f> --rows <f>',
+  'entities --plan <dir> --position <file> --workspace <slug> [--industry <x>] [--table <id>]   (the plan\'s entities.json and entities-open.json from its sitemap.json; --industry wins over position.industry and the result names the one used; no target)',
   'lead send --site <slug> [--form contact] [--fixture <f>] [--retry] [--key <uuid>] | lead list|get|update|add|delete --as <person> ...',
   'privacy open --as <person> --workspace <uuid> --kind <access|delete|correct|opt-out> --subject <email or number> [--note <t>] | privacy list --as <person> [--workspace <uuid>] [--state <s>] | privacy move --as <person> --request <uuid> --to <state> [--note <t>]',
   'content save|get|history --as <person> ... | publish --as <person> --site <slug> --rows <ids> | job get|wait|set --job <id>',
@@ -163,7 +165,7 @@ function readStdin() {
 }
 
 // only commands that talk to a target show one in their result
-const ctxUsesTarget = command => !['contract', 'audit', 'gate'].includes(command);
+const ctxUsesTarget = command => !['contract', 'audit', 'gate', 'entities'].includes(command);
 
 const isMain = (() => { try { return process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
