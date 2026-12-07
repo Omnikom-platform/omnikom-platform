@@ -1184,12 +1184,21 @@ const MUTANTS = [
   ['staff add: the factor id is not written', 'commands/staff.mjs', 'on conflict (user_id) do update set factor_id = excluded.factor_id where', 'on conflict (user_id) do update set factor_id = public.staff.factor_id where', 'unit'],
   ['staff add: a set factor is overwritten', 'commands/staff.mjs', ' where public.staff.factor_id is null returning user_id;', ' returning user_id;', 'unit'],
   // ---- TAKE-JOINT: the take owns its folder and its key
-  ["[takejoint] seo take: no run-key.json is written for a profile key", "commands/take.mjs", "if (key.startsWith('profile:')) writeFileSync(", "if (false) writeFileSync(", "unit"],
-  ["[takejoint] seo take: a site url is not the run key", "commands/take.mjs", "typeof position.site === 'string' && /^https?", "false && /^https?", "unit"],
-  ["[takejoint] seo take: the last stderr line, not the ERROR line, is the reason", "commands/take.mjs", "return err.find(isErr) || out.find(isErr) || err.pop() || out.pop() || '';", "return err.pop() || '';", "unit"],
-  ["[takejoint] seo take: a profile folder of another key is taken over", "commands/take.mjs", "if (key.startsWith('profile:') && existsSync(dirname(pewp)) && !own)", "if (false && existsSync(dirname(pewp)) && !own)", "unit"],
-  ["[takejoint] seo take: a full take over a kept run is not blocked", "commands/take.mjs", "if (kind === 'full' && kept > 0)", "if (false && kept > 0)", "unit"],
-  ["[takejoint] seo take: a run log of another client is not blocked", "commands/take.mjs", "if (log && log.client !== run.slug)", "if (false && log && log.client !== run.slug)", "unit"]
+  ["[takejoint] seo take: no run-key.json is written for a profile key", "commands/take.mjs", "if (key.startsWith('profile:')) writeFileSync(", "if (false) writeFileSync(", "unit", ['takeTests']],
+  ["[takejoint] seo take: a site url is not the run key", "commands/take.mjs", "typeof position.site === 'string' && /^https?", "false && /^https?", "unit", ['takeTests']],
+  ["[takejoint] seo take: the last stderr line, not the ERROR line, is the reason", "commands/take.mjs", "return err.find(isErr) || out.find(isErr) || err.pop() || out.pop() || '';", "return err.pop() || '';", "unit", ['takeTests']],
+  ["[takejoint] seo take: a profile folder of another key is taken over", "commands/take.mjs", "if (key.startsWith('profile:') && existsSync(dirname(pewp)) && !own)", "if (false && existsSync(dirname(pewp)) && !own)", "unit", ['takeTests']],
+  ["[takejoint] seo take: a full take over a kept run is not blocked", "commands/take.mjs", "if (kind === 'full' && kept > 0)", "if (false && kept > 0)", "unit", ['takeTests']],
+  ["[takejoint] seo take: a run log of another client is not blocked", "commands/take.mjs", "if (log && log.client !== run.slug)", "if (false && log && log.client !== run.slug)", "unit", ['takeTests']],
+  ["run --modules: the flag is ignored and every module runs [own-baseline]", "test/run.mjs", "if (!wanted || wanted.includes(name)) await run();", "await run();", 'unit', ['mutateRunTests']],
+  ["own baseline: the baseline runs the full set, not the union of the modules [own-baseline]", "test/mutate-run.mjs", "(own ? [runPath, '--modules', modules.join(',')] : [runPath])", "[runPath]", 'unit', ['mutateRunTests']],
+  ["own classify: a non-zero exit with no FAIL line is read as caught [own-baseline]", "test/mutate-run.mjs", "if (r.status !== 0) return { state: 'broken'", "if (r.status !== 0) return { state: 'caught'", 'unit', ['mutateRunTests']],
+  ["own baseline: a row with no 6th slot is accepted [own-baseline]", "test/mutate-run.mjs", "const lacking = list.filter(m => !hasSlot(m));", "const lacking = list.filter(m => false);", 'unit', ['mutateRunTests']],
+  ["own classify: a run with 0 checks is not broken, and a baseline with 0 checks passes [own-baseline]", "test/mutate-run.mjs", [["if (countChecks(r.out) === 0) return { state: 'broken'","if (false) return { state: 'broken'"],["b.status === 0 && countChecks(b.out) > 0","b.status === 0"]], undefined, 'unit', ['mutateRunTests']],
+  ["run --modules: an unknown module name is accepted [own-baseline]", "test/run.mjs", "if (!wanted.length || unknown.length) {", "if (!wanted.length) {", 'unit', ['mutateRunTests']],
+  ["own pin: the list of CI files is empty [own-baseline]", "test/mutate-run.mjs", "ciPinHits = (root, files = CI_PIN_FILES) =>", "ciPinHits = (root, files = []) =>", 'unit', ['mutateRunTests']],
+  ['baseline-only: the exit ignores the child [baseline-only]', 'test/mutate-run.mjs', "const ok = r.status === 0 && !r.killed;", 'const ok = true;', 'unit', ['mutateRunTests']],
+  ["killer map: a row mapped to an unknown module is accepted [killer-map]", "test/mutate-run.mjs", "const unknown = slot.filter(x => !modules.includes(x));", "const unknown = [];", 'unit', ['mutateRunTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
