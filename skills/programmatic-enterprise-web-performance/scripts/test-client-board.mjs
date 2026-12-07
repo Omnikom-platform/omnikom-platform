@@ -366,6 +366,19 @@ async function scenarios(dir) {
     const hfApp = await import(pathToFileURL(path.join(dir, "board-app.mjs")).href + "?" + Math.random());
     const hfC = hfBoard.readClient({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "omnikom.io", contract });
     check("HF1: the host omnikom.io with no business.json reads clients/omnikom-io/board.json: maps NOT APPLICABLE, label 'of 13 that apply; 1 not applicable'", hfC.folder === "omnikom-io" && row(hfC.cov, "maps").state === "NOT APPLICABLE" && hfC.cov.score.text.endsWith("of 13 that apply; 1 not applicable"), JSON.stringify([hfC.folder, row(hfC.cov, "maps").state, hfC.cov.score.text]));
+    // BOARD-HOME seam 1: a host whose run sits ONLY under <workspace>/clients/<c>/site-checks/<host> is read from there; two homes keep the repo path
+    const bhRun = (ws) => path.join(ws, "clients", "fixture-client", "site-checks", "home-only.example", ".pewp");
+    fs.mkdirSync(bhRun(P("ws4")), { recursive: true }); fs.writeFileSync(path.join(bhRun(P("ws4")), "business.json"), JSON.stringify({ name: "Home Only Co", vocabulary: ["alpha service"] }));
+    fs.mkdirSync(P("sk4", "site-checks"), { recursive: true });
+    const bhEnv = process.env.PEWP_WORKSPACE_DIR, bhEng = process.env.PEWP_ENGINE_DIR; process.env.PEWP_WORKSPACE_DIR = P("ws4");
+    let bhC, bhErr = ""; try { bhC = hfBoard.readClient({ skillDir: P("sk4"), clientsDir: P("cl2"), host: "home-only.example", contract }); } catch (e) { bhErr = e.message; }
+    fs.mkdirSync(path.join(P("sk4", "site-checks", "home-only.example"), ".pewp"), { recursive: true });
+    process.env.PEWP_ENGINE_DIR = P("sk4");
+    let bhTwo, bhTwoErr = ""; try { bhTwo = hfBoard.readClient({ skillDir: P("sk4"), clientsDir: P("cl2"), host: "home-only.example", contract }); } catch (e) { bhTwoErr = e.message; }
+    process.env.PEWP_WORKSPACE_DIR = bhEnv; if (bhEng === undefined) delete process.env.PEWP_ENGINE_DIR; else process.env.PEWP_ENGINE_DIR = bhEng;
+    if (bhEnv === undefined) delete process.env.PEWP_WORKSPACE_DIR;
+    check("BH1: a host with a run only in the client home is read from there (pewp is that path, the business name comes from that run)", bhC?.pewp === bhRun(P("ws4")) && bhC?.business?.name === "Home Only Co", JSON.stringify([bhC?.pewp, bhC?.business?.name, bhErr]));
+    check("BH2: a host with a run in both homes does not throw and keeps the repo path", bhTwoErr === "" && bhTwo?.pewp === P("sk4", "site-checks", "home-only.example", ".pewp"), JSON.stringify([bhTwo?.pewp, bhTwoErr]));
     fs.mkdirSync(P("cl3", "valley-to-valley"), { recursive: true }); fs.mkdirSync(P("cl3", "paragon"), { recursive: true });
     fs.writeFileSync(P("cl3", "valley-to-valley", "profile.md"), "# Valley to Valley Realty: profile\n"); fs.writeFileSync(P("cl3", "paragon", "profile.md"), "# Paragon Alt Cap\n");
     check("HF2: the old rules still find a folder by the profile title and by the host's first label", hfBoard.clientFolder(P("cl3"), "valleytovalleyrealty.com", "Valley to Valley Realty") === "valley-to-valley" && hfBoard.clientFolder(P("cl3"), "paragonaltcap.com", null) === "paragon" && hfBoard.clientFolder(P("cl3"), "www.unknown.example", null) === null, JSON.stringify([hfBoard.clientFolder(P("cl3"), "paragonaltcap.com", null)]));
@@ -399,6 +412,7 @@ async function scenarios(dir) {
 
 const one = (name, file, from, to, ...expect) => ({ name, patches: [{ file, from, to }], expect });
 const MUTANTS = [
+  one("readClient ignores the client home", "board.mjs", 'if (f.home === "client") home = f.pewp;', 'if (false) home = f.pewp;', /^BH1:/),
   one("an absent family is read as 0", "lib-board.mjs", 'put(id, "NOT COLLECTED", null, noRun ?', 'put(id, "NOT COLLECTED", 0, noRun ?', /^8:/, /^12:/),
   one("the floor is taken from code, not the contract", "lib-board.mjs", "const T = (id) => contract.rows.find((r) => r.id === id).thresholds ?? {};", "const T = (id) => ({ distinct: 150, kinds: 3, perService: 10, top: 10, atLeast: 3 });", /^21:/, /^22:/),
   one("row 14 is checked while demand is below its floor", "lib-board.mjs", 'else if (demandRow.state !== "OK") put("site-phrases", "CANNOT CHECK"', 'else if (false) put("site-phrases", "CANNOT CHECK"', /^11:/),
