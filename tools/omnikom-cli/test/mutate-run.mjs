@@ -462,11 +462,14 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
       const file = join(dir, 'lib', 'redact.mjs'), src = readFileSync(file, 'utf8'), find = 'PASSWD|DB_URL|SIGNING';
       const hits = src.split(find).length - 1;   // the patch must apply, or a green run below would prove nothing
       if (hits === 1) writeFileSync(file, src.split(find).join('PASSWD|SIGNING'));
-      const r = hits === 1 ? spawnSync(process.execPath, [join(dir, 'test', 'run.mjs'), '--unit', '--bail'], { env: { ...process.env, OMNIKOM_CLI_DIR: dir, OMNIKOM_REPO_ROOT: REPO_ROOT, OMNIKOM_BAIL_TEST_CHILD: '1' }, encoding: 'utf8', timeout: 240000 }) : { status: null, stdout: '', stderr: '' };
-      const lines = String(r.stdout).split('\n'), fails = lines.filter(l => l.startsWith('FAIL ')), oks = lines.filter(l => l.startsWith('ok  ')).length;
-      const last = lines.filter(Boolean).pop() || '';
-      check('mutate run: the real run.mjs --unit --bail on a broken copy exits 1 at its first FAIL (one FAIL line, the stop line last, most of the suite not run)',
-        hits === 1 && r.status === 1 && fails.length === 1 && /--bail: stopped at the first FAIL/.test(last) && oks < 300, JSON.stringify({ hits, status: r.status, fails: fails.length, oks, last: last.slice(0, 120), err: String(r.stderr).slice(0, 120) }));
+      const r = hits === 1 ? spawnSync(process.execPath, [join(dir, 'test', 'run.mjs'), '--unit', '--bail', '--modules', 'units,browserLockMsgTests'], { env: { ...process.env, OMNIKOM_CLI_DIR: dir, OMNIKOM_REPO_ROOT: REPO_ROOT, OMNIKOM_BAIL_TEST_CHILD: '1' }, encoding: 'utf8', timeout: 240000 }) : { status: null, stdout: '', stderr: '' };
+      const lines = String(r.stdout).split('\n'), fi = lines.findIndex(l => l.startsWith('FAIL '));
+      const after = fi < 0 ? [] : lines.slice(fi + 1).filter(Boolean), before = fi < 0 ? [] : lines.slice(0, fi);
+      const err = String(r.stderr).slice(0, 120);
+      check('mutate run: the real run.mjs --unit --bail --modules units,browserLockMsgTests on a broken copy exits 1 at its first FAIL: no check line after it and the stop line last (the second module never runs)',
+        hits === 1 && r.status === 1 && fi >= 0 && after.length === 1 && /--bail: stopped at the first FAIL/.test(after[0]), JSON.stringify({ hits, status: r.status, fi, after, err }));
+      check('mutate run: the second module of that child still runs after units (no browser lock line before the first FAIL; a module name --modules does not know is exit 2)',
+        r.status === 1 && fi > 0 && !before.some(l => l.includes(' browser lock: ')), JSON.stringify({ hits, status: r.status, fi, before: before.filter(l => l.includes(' browser lock: ')), err }));
     } finally { rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); }
   }
 

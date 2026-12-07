@@ -1245,6 +1245,8 @@ const MUTANTS = [
   ["killer map: a row mapped to an unknown module is accepted [killer-map]", "test/mutate-run.mjs", "const unknown = slot.filter(x => !modules.includes(x));", "const unknown = [];", 'unit', ['mutateRunTests']],
   ['run words: an unknown word is let through (the exit 2 skipped) [run-flags]', 'test/run.mjs', 'if (unknownWords.length) { console.error(`run: unknown argument', 'if (false && unknownWords.length) { console.error(`run: unknown argument', 'unit', ['mutateRunTests']],
   ['run words: unknownArgs names no word (every word let through) [run-flags]', 'test/mutate-run.mjs', 'else out.push(w); } return out; };', 'else { } } return out; };', 'unit', ['mutateRunTests']],
+  ["run --bail: the flag never reaches makeCheck (the run does not stop) [bail-check-time]", 'test/run.mjs', "makeCheck({ bail: process.argv.includes('--bail'),", 'makeCheck({ bail: false,', 'unit', ['mutateRunTests']],
+  ["run --bail: the stop leaves only the current module and the run goes on [bail-check-time]", 'test/run.mjs', [["makeCheck({ bail: process.argv.includes('--bail'),", "makeCheck({ exit: () => { throw new Error('bail'); }, bail: process.argv.includes('--bail'),"], ['await run();', 'await run().catch(() => {});']], null, 'unit', ['mutateRunTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
