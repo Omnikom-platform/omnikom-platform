@@ -69,12 +69,17 @@ export function jobsOf(ci) {
   return jobs;
 }
 
-// the steps of probe.yml's job: GIVEN's checkout, setup-node and the setup of the ci.yml job whose group runs the file; nodeOnly: the first job's checkout and setup-node
+// the steps of probe.yml's job: GIVEN's checkout, setup-node and the setup of the ci.yml job whose group runs the file; nodeOnly: the first job's checkout and setup-node, and with 'node-pg' also GIVEN's PostgreSQL 16 step
 export function setupSteps(ci, file, nodeOnly) {
   const jobs = jobsOf(ci), isTest = s => s.join('\n').includes('omnikom.mjs test --changed');
   if (nodeOnly) {
     const j = jobs[0], pick = j && j.steps.filter(s => /uses: actions\/(checkout|setup-node)@/.test(s.join('\n')));
     if (!pick || pick.length < 2) throw refuse('ci.yml at the given commit has no checkout and setup-node step to copy');
+    if (nodeOnly === 'node-pg') {
+      const pg = jobs.flatMap(j => j.steps).find(s => /^\s*- name: PostgreSQL 16 binaries on PATH/.test(s[0]));
+      if (!pg) throw refuse('ci.yml at the given commit has no "PostgreSQL 16 binaries on PATH" step to copy', 'give --setup node-only');
+      return [...pick, pg];
+    }
     return pick;
   }
   // an older ci.yml runs the file itself ("run: node FILE ..."): that job's setup, without its node steps
@@ -147,7 +152,7 @@ export async function runProbe(io, opts, state = {}) {
   const ign = withProbeIgnore(ci);
   if (!ign) throw refuse('ci.yml at the given commit has no branches-ignore list to add probe/** to');
   const files = [
-    { path: PROBE_YML, content: probeWorkflow(ci, opts.command[1], opts.command, Boolean(opts.nodeOnly)) },
+    { path: PROBE_YML, content: probeWorkflow(ci, opts.command[1], opts.command, opts.nodeOnly || false) },
     { path: '.github/probe/run.mjs', content: LAUNCHER },
     { path: '.github/probe/args.json', content: JSON.stringify(opts.command.slice(1)) + '\n' },
   ];

@@ -753,6 +753,7 @@ const MUTANTS = [
   ['probe: probe.yml-in-tree check accepts the file [linux-probe]', 'lib/probe.mjs', '.some(l => l.trim() === PROBE_YML)', '.some(l => true)', 'unit'],
   ['probe: arguments are joined into a run line [linux-probe]', 'lib/probe.mjs', '\'        run: \' + runLine, \'\'', '\'        run: \' + runLine + \' \' + command.slice(1).join(\' \'), \'\'', 'unit'],
   ['probe: an older ci.yml job that runs the file is not used [linux-probe]', 'lib/probe.mjs', '  if (direct) return direct.steps.filter(s => !/run:\\s*node /.test(s.join(\'\\n\')));', '  if (false) return [];', 'unit'],
+  ['probe: --setup node-pg drops the PostgreSQL step [linux-probe]', 'lib/probe.mjs', 'return [...pick, pg];', 'return pick;', 'unit'],
   ['ci: the function mutants shard step is not mapped [functions-shards]', 'commands/ci.mjs', "'Function mutants, one shard',", "", 'unit'],
   ["browser: the profile is not seeded before the spawn (a failed Windows logon per start) [browser-seed]","lib/browser.mjs","  seedProfile(folder.dir);   // before the spawn","  // before the spawn",'unit'],
   ["browser: the seed says the OS password is blank [browser-seed]","lib/browser.mjs","password_manager: { os_password_blank: false,","password_manager: { os_password_blank: true,",'unit'],
