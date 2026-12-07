@@ -111,6 +111,42 @@ export async function uReadRows(sdir, manifest, real = null) {
   return rows;
 }
 
+// approval parity (case 2 of the PLAN-DOCS order): pipeline.json and start.mjs each list the approve-* stages and what each one signs (its inputs).
+// start.mjs does not export its stages (they are built inside a mode function and the file runs as a script), so they are read as text:
+// every approvalStage("<name>", "<what>", loc, "<kind>", { inputs: [...] }) call; no options = the default source of its kind (APPROVE_SOURCE).
+// KNOWN_GAP = approval stages that exist on one side only today. The list may only SHRINK: a stage on one side that is not here fails naming it,
+// and a stage here that is now on both sides fails ("remove it from KNOWN_GAP"). Job: APPROVAL-STEPS-IN-MANIFEST (AUDIT) puts them into the manifest.
+const KNOWN_GAP = ["approve-plan", "approve-targets", "approve-cost", "approve-proposals-targets", "approve-proposals-plan"];
+export function approvalParityRows(sdir, manifest, gap = KNOWN_GAP) {
+  const rows = [];
+  const add = (name, ok, detail = "", note = "") => rows.push({ name, ok: !!ok, detail: ok ? "" : String(detail).slice(0, 900), note });
+  const src = fs.readFileSync(path.join(sdir, "start.mjs"), "utf8");
+  const quoted = (s) => [...String(s).matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+  const srcMap = {};
+  const sm = src.match(/const APPROVE_SOURCE = \{([^}]*)\}/);
+  if (sm) for (const m of sm[1].matchAll(/(\w+):\s*"([^"]*)"/g)) srcMap[m[1]] = m[2];
+  const start = new Map();
+  for (const m of src.matchAll(/approvalStage\("([\w-]+)",\s*"(?:[^"\\]|\\.)*",\s*loc,\s*"(\w+)"(?:,\s*\{([^}]*)\})?\)/g)) {
+    const im = (m[3] || "").match(/inputs:\s*\[([^\]]*)\]/);
+    const inputs = im ? quoted(im[1]) : (srcMap[m[2]] ? [srcMap[m[2]]] : null);
+    if (!start.has(m[1])) start.set(m[1], []);
+    start.get(m[1]).push(inputs);
+  }
+  add("P: start.mjs approval stages read (a changed call shape must not make this check read nothing)", start.size >= 5 && [...start.values()].flat().every(Boolean), `read ${start.size} stage names from start.mjs: ${[...start.keys()].join(" ")}`, `READ ${start.size} stages: ${[...start.keys()].join(" ")}`);
+  const pipe = new Map(manifest.steps.filter((s) => /^approve-/.test(s.id)).map((s) => [s.id, (s.inputs || []).map((i) => String(i).replace(/^\{pewp\}\//, ""))]));
+  const names = [...new Set([...start.keys(), ...pipe.keys()])].sort();
+  for (const n of names) {
+    const inStart = start.has(n), inPipe = pipe.has(n), inGap = gap.includes(n);
+    if (inStart && inPipe) {
+      if (inGap) add(`P: KNOWN_GAP ${n} is still on one side only`, false, `${n} is now in pipeline.json and in start.mjs: remove it from KNOWN_GAP`);
+      const a = JSON.stringify(pipe.get(n));
+      add(`P: ${n}: pipeline.json inputs equal start.mjs stage.inputs()`, start.get(n).every((x) => JSON.stringify(x) === a), `${n}: pipeline.json inputs ${a}; start.mjs inputs ${start.get(n).map((x) => JSON.stringify(x)).join(" and ")}`);
+    } else add(`P: ${n} is on one side only (${inStart ? "start.mjs" : "pipeline.json"}) and is in KNOWN_GAP`, inGap, `${n} is in ${inStart ? "start.mjs" : "pipeline.json"} only and is not in KNOWN_GAP`);
+  }
+  for (const g of gap) if (!start.has(g) && !pipe.has(g)) add(`P: KNOWN_GAP ${g} is still on one side only`, false, `${g} is on neither side: remove it from KNOWN_GAP`);
+  return rows;
+}
+
 async function scenarios(sdir, pipeFile = PIPE) {
   const results = [];
   const check = (name, ok, detail = "", note = "") => results.push({ name, ok: !!ok, detail: ok ? "" : String(detail).slice(0, 900), note });
@@ -575,6 +611,7 @@ async function scenarios(sdir, pipeFile = PIPE) {
     // the part that only READS (flags, words, a --gap-ms under the script's own minimum) runs on every plain run, CI's included;
     // the part that RUNS the scripts stays behind --no-scripts and runs once, on the real tree
     for (const r of await uReadRows(sdir, manifest)) check(r.name, r.ok, r.detail, r.note);
+    for (const r of approvalParityRows(sdir, manifest)) check(r.name, r.ok, r.detail, r.note);
     if (sdir === scriptsDir && !A.includes("--no-scripts")) {
       const guard = path.join(sdir, "netguard-import.mjs");
       const netLog = path.join(tmp, "net.log");
@@ -723,6 +760,10 @@ const MUTANTS = [
   { name: "[gap-floor] the word check reads only the script's own file", via: "u", manifest: () => {}, patches: [{ file: "test-pipeline.mjs", from: " && !importsKnow(w2, file, sdir" + "));", to: ");" }], expect: [/^U: collect-demand: every flag and word/, /^U: collect-serp: every flag and word/, /^U: collect-trends: every flag and word/, /^U: collect-social: every flag and word/, /^U: collect-ads: every flag and word/, /^U: collect-index: every flag and word/] },
   { name: "[gap-floor] a comment of an imported module names a word", via: "u", manifest: () => {}, patches: [{ file: "test-pipeline.mjs", from: "function stripComments" + "(code) {", to: "function stripComments" + "(code) { return code;" }], expect: [/^U: a word found only in a comment of an imported module is NOT known/] },
   { name: "[grid-home] local-grid-import takes --cwd {skill} again", via: "g3", manifest: (m) => { const a = m.steps.find((x) => x.id === "local-grid-import").args; a[a.indexOf("--cwd") + 1] = "{skill}"; }, patches: [], expect: [/^GRID-HOME G3:/] },
+  // via "g3": the manifest is copied, edited and read by scenarios(); [approval-parity] rows are the P: rows of approvalParityRows
+  { name: "[approval-parity] business-definition.md dropped from approve-business again", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "approve-business").inputs = ["{pewp}/business.json"]; }, patches: [], expect: [/^P: approve-business:/] },
+  { name: "[approval-parity] a KNOWN_GAP stage joins the manifest", via: "g3", manifest: (m) => { m.steps.push({ ...structuredClone(m.steps.find((x) => x.id === "approve-seeds")), id: "approve-targets", inputs: ["{pewp}/targets.json"] }); }, patches: [], expect: [/^P: KNOWN_GAP approve-targets/] },
+  { name: "[approval-parity] a new approve step is on one side only", via: "g3", manifest: (m) => { m.steps.push({ ...structuredClone(m.steps.find((x) => x.id === "approve-seeds")), id: "approve-zzz" }); }, patches: [], expect: [/^P: approve-zzz is on one side only/] },
 ];
 
 if (isMain(import.meta.url)) {
