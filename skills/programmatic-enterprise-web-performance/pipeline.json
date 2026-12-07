@@ -336,7 +336,8 @@
     "{data}"
    ],
    "inputs": [
-    "{pewp}/business.json"
+    "{pewp}/business.json",
+    "{pewp}/business-definition.md"
    ],
    "outputs": [
     "{pewp}/approved/business.json"
