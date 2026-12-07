@@ -1666,17 +1666,18 @@ commit;`;
     r = await run(['verify', ...T, '--only', 'lead'], sendEnv, { fetch: chatty });
     check('verify: a function that alerts again on a retry FAILs only the alert check', r.exit === 1 && r.json.data.checks.filter(c => !c.pass).map(c => c.name).join('|') === 'a retry sends no second alert', r.stderr.slice(0, 600));
     const failedBy = flag => makeFunctionModel({ makeSql, dbUrl: db.url, [flag]: true }).then(async m => { const x = await run(['verify', ...T, '--only', 'lead'], sendEnv, { fetch: m }); return { x, names: x.json.data.checks.filter(c => !c.pass).map(c => c.name).join('|') }; });
+    const why = b => `names=${b.names} deltas=${(/deltas=([0-9,]*)/.exec(b.x.stderr) || [])[1] ?? 'none'}`;   // the failed names and the deltas, never the first 900 characters of stderr
     let broken = await failedBy('noSecurityLog');
-    check('verify: a function that does not record its refusals FAILs the refused-signature and the suspended checks (exit 1)', broken.x.exit === 1 && broken.names === 'a refused signature that needs the key is recorded once, one that cannot verify costs no database work|the paused refusal is recorded once in security_events as suspended' && /deltas=0,0,0,0/.test(broken.x.stderr), broken.x.stderr.slice(0, 900));
+    check('verify: a function that does not record its refusals FAILs the refused-signature and the suspended checks (exit 1)', broken.x.exit === 1 && broken.names === 'a refused signature that needs the key is recorded once, one that cannot verify costs no database work|the paused refusal is recorded once in security_events as suspended' && /deltas=0,0,0,0/.test(broken.x.stderr), why(broken));
     // E5-SIG: with the key cache in the function, a wrong key sent first would hide this one (the held keys refuse the next three from memory); verify sends it last
     broken = await failedBy('lateShape');
-    check('verify: a function that looks the keys up before it looks at the header FAILs only the refused-signature check (exit 1)', broken.x.exit === 1 && broken.names === 'a refused signature that needs the key is recorded once, one that cannot verify costs no database work' && /deltas=1,0,0,0/.test(broken.x.stderr), broken.x.stderr.slice(0, 900));
+    check('verify: a function that looks the keys up before it looks at the header FAILs only the refused-signature check (exit 1)', broken.x.exit === 1 && broken.names === 'a refused signature that needs the key is recorded once, one that cannot verify costs no database work' && /deltas=1,0,0,0/.test(broken.x.stderr), why(broken));
     broken = await failedBy('doubleConsent');
-    check('verify: a function that writes the consent row twice FAILs the consent checks (exit 1)', broken.x.exit === 1 && broken.names === 'an accepted lead has exactly one consent_ledger row|a retry adds no consent_ledger row', broken.x.stderr.slice(0, 900));
+    check('verify: a function that writes the consent row twice FAILs the consent checks (exit 1)', broken.x.exit === 1 && broken.names === 'an accepted lead has exactly one consent_ledger row|a retry adds no consent_ledger row', why(broken));
     broken = await failedBy('pausedAs500');
-    check('verify: a function that answers a paused site with 500 FAILs the tightened paused check and records no suspended event (exit 1)', broken.x.exit === 1 && broken.names === 'a lead to a paused site is not stored|the paused refusal is recorded once in security_events as suspended' && /got 500/.test(broken.x.stderr), broken.x.stderr.slice(0, 900));
+    check('verify: a function that answers a paused site with 500 FAILs the tightened paused check and records no suspended event (exit 1)', broken.x.exit === 1 && broken.names === 'a lead to a paused site is not stored|the paused refusal is recorded once in security_events as suspended' && /got 500/.test(broken.x.stderr), why(broken));
     broken = await failedBy('noClaim');
-    check('verify: a function that takes a signature twice FAILs only the same-signed-post check (exit 1)', broken.x.exit === 1 && broken.names === 'the same signed post twice stores one row', broken.x.stderr.slice(0, 900));
+    check('verify: a function that takes a signature twice FAILs only the same-signed-post check (exit 1)', broken.x.exit === 1 && broken.names === 'the same signed post twice stores one row', why(broken));
     r = await run(['verify', ...T, '--only', 'lead'], { ...sendEnv, SITE_SIGNING_KEY_TEST_DEMO_B: '' }, { fetch: model });
     check("verify: no key for site B in the environment is BLOCKED (exit 3)", r.exit === 3);
     r = await run(['verify', ...T, '--only', 'job']);
