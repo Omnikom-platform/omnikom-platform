@@ -101,7 +101,7 @@ process.exit(typeof r.status === 'number' ? r.status : 1);
 
 function directoryArgs(entry, biz) {
   // resolve the directory list from the repo ruleset + the client's industry (single source of truth)
-  if (!biz) { console.error('business.json not found under ' + pewp + ' (approved/ or root)'); process.exit(2); }
+  if (!biz) { process.exit(blockedLine('business.json not found under ' + pewp + ' (approved/ or root)', 'run approve-business')); }
   const name = biz.name;
   // the business's own first city: its first location when that names one, else any city it serves
   const cities = knownPlaces(biz).filter(isCityPlace), first = barePlace(biz.locations?.[0]?.name).split(',')[0].trim().toLowerCase();
