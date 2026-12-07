@@ -926,8 +926,8 @@ jobs:
         run: node factory/advisor/test/test-budget.mjs
       - name: Advisor pack validator tests and mutants
         run: node factory/advisor/test/test-validate.mjs
-      - name: Advisor VTV engine tests and mutants
-        run: node factory/advisor/test/test-vtv-engine.mjs
+      - name: Advisor hp engine tests and mutants
+        run: node factory/advisor/test/test-hp-engine.mjs
       - name: Advisor no-meaning tests and mutants
         run: node factory/advisor/test/test-no-meaning.mjs
       - name: Advisor intent-miss tests and mutants
@@ -946,7 +946,7 @@ jobs:
         run: node factory/advisor/test/test-provision.mjs
       - name: Advisor pack valid (omnikom-io)
         run: node factory/advisor/pack/validate.mjs factory/advisor/packs/omnikom-io/pack.json
-      - name: Advisor pack valid (vtv)
-        run: node factory/advisor/pack/validate.mjs factory/advisor/packs/vtv/pack.json
+      - name: Advisor pack valid (hp)
+        run: node factory/advisor/pack/validate.mjs factory/advisor/packs/hp/pack.json
       - name: Advisor stress set and burst
         run: node factory/advisor/test/stress/run-stress.mjs
