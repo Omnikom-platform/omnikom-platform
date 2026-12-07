@@ -653,7 +653,7 @@ const MUTANTS = [
   ['mutant runner: a suite cut off by the timeout (no exit code) is reported survived [mw]', 'test/mutate-run.mjs', 'const caught = r.status !== 0 || fails.length > 0;', 'const caught = r.status === 1 || fails.length > 0;', 'unit', ['mutateRunTests']],
   ['mutant runner: --bail does not stop the run at the first FAIL [mw]', 'test/mutate-run.mjs', "\n    exit(1);\n", "\n", 'unit', ['mutateRunTests']],
   ['mutant runner: --bail stops with exit code 0 (the mutant would look like a survivor) [mw]', 'test/mutate-run.mjs', "\n    exit(1);\n", "\n    exit(0);\n", 'unit', ['mutateRunTests']],
-  ['mutant runner: --bail stops at the first check, FAIL or not [mw]', 'test/mutate-run.mjs', 'if (ok || !bail) { out(line); return; }', 'if (!bail) { out(line); return; }', 'unit', ['mutateRunTests']],
+  ['mutant runner: --bail stops at the first check, FAIL or not [mw]', 'test/mutate-run.mjs', 'if (ok || !bail) { out(line); return; }', 'if (!bail) { out(line); return; }', 'unit'],
   ['mutant runner: a suite that printed a FAIL line but exited 0 is reported survived [mw]', 'test/mutate-run.mjs', 'const caught = r.status !== 0 || fails.length > 0;', 'const caught = r.status !== 0;', 'unit', ['mutateRunTests']],
   ['mutant runner: a second --only is ignored [mw]', 'test/mutate-run.mjs', 'argv.flatMap(', 'argv.slice(0, 2).flatMap(', 'unit', ['mutateRunTests']],
   ['mutant runner: a mutant is picked only when its name holds all of the --only texts [mw]', 'test/mutate-run.mjs', 'only.some(o => m[0].includes(o))', 'only.every(o => m[0].includes(o))', 'unit', ['mutateRunTests']],
