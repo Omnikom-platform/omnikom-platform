@@ -717,6 +717,7 @@ const MUTANTS = [
   ['parts: a cut or cancelled part reads green [ci-parts]', 'lib/ghrun.mjs', "for (const j of run.jobs) if (j.conclusion !== 'success') {", 'for (const j of run.jobs) if (false) {', 'unit', ['selectTests']],
   ['parts: a part missing from the run reads green [ci-parts]', 'lib/ghrun.mjs', 'for (const name of jobNames) if (!run.jobs.some(', 'for (const name of []) if (!run.jobs.some(', 'unit', ['selectTests']],
   ['parts: the matrix size differs from CHANGED_PARTS [ci-parts]', 'lib/select.mjs', 'export const CHANGED_PARTS = 9;', 'export const CHANGED_PARTS = 8;', 'unit', ['selectTests', 'mutateRunTests']],
+  ['row lines: the row lines are held to the end [ci-parts]', 'test/mutate.mjs', "console.log(`${caught ? 'caught  ' : " + "'SURVIVED'} ", "held.push(`${caught ? 'caught  ' : 'SURVIVED'} ", 'unit', ['mutateRunTests']],
   ['shard: the sharded run does not say which shard it is [ci-shards]', 'test/mutate.mjs', "const label = shard ? `shard ${shard.i}/${shard.n}: ` " + ": '';", "const label = '';", 'unit'],
   ['ci-heavy: --shard is not handed to mutate.mjs (every shard job runs every mutant) [ci-shards]', 'test/ci-heavy.mjs', "[['mutate.mjs', ['--shard', `${shard.i}/${shard.n}`]]]", "[['mutate.mjs', []]]", 'unit'],
   ['ci-heavy: --suite runs the mutants too (the cli job takes 50 minutes again) [ci-shards]', 'test/ci-heavy.mjs', "suite ? [['run.mjs', []]] :", "suite ? [['run.mjs', []], ['mutate.mjs', []]] :", 'unit'],
