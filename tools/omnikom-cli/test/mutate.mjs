@@ -18,7 +18,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { startCluster, pidAlive } from './harness.mjs';
 import { importRepo } from '../lib/repo.mjs';
-import { parsePart, shardChanged, readSeconds } from './mutate-run.mjs';
+import { parsePart, shardChanged, readSeconds, planPartBudget } from './mutate-run.mjs';
+import { CHANGED_PARTS, PART_BUDGET_S } from '../lib/select.mjs';
 import { makeCopy, suiteArgs, baselineArgs, mutantArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, planBaselineOnly, baselineOnlyResult, planOwn, changedFiles, changedRows, rowOwn, planChanged, classifyOwn, ownBaselineOk, ownSurvivedLine, ownLastLine, runChild, childLine, ownExit } from './mutate-run.mjs';
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -711,6 +712,8 @@ const MUTANTS = [
   ['shard: mutate.mjs ignores --shard (every shard runs every mutant) [ci-shards]', 'test/mutate.mjs', 'pickMutants(shardMutants(MUTANTS, ' + 'shard), only)', 'pickMutants(MUTANTS, only)', 'unit'],   // (a target in this very file is written in two pieces: whole, it would be found twice, once in this line)
   ['shard: a shard with no mutant is a pass [ci-shards]', 'test/mutate.mjs', 'if (shard && ' + 'list.length === 0) {', 'if (false) {', 'unit'],
   ['shard: a bad --shard value exits 0 [ci-shards]', 'test/mutate.mjs', 'console.log(`mutate: ${e.message}`); ' + 'process.exit(2); }', 'console.log(`mutate: ${e.message}`); process.exit(0); }', 'unit'],
+  ['part budget: more parts than CHANGED_PARTS are accepted [ci-parts]', 'test/mutate-run.mjs', 'if (n > max) return', 'if (false) return', 'unit', ['mutateRunTests']],
+  ['part budget: a part over the budget is accepted [ci-parts]', 'test/mutate-run.mjs', 'if (load > budget) lines', 'if (false) lines', 'unit', ['mutateRunTests']],
   ['shard: the sharded run does not say which shard it is [ci-shards]', 'test/mutate.mjs', "const label = shard ? `shard ${shard.i}/${shard.n}: ` " + ": '';", "const label = '';", 'unit'],
   ['ci-heavy: --shard is not handed to mutate.mjs (every shard job runs every mutant) [ci-shards]', 'test/ci-heavy.mjs', "[['mutate.mjs', ['--shard', `${shard.i}/${shard.n}`]]]", "[['mutate.mjs', []]]", 'unit'],
   ['ci-heavy: --suite runs the mutants too (the cli job takes 50 minutes again) [ci-shards]', 'test/ci-heavy.mjs', "suite ? [['run.mjs', []]] :", "suite ? [['run.mjs', []], ['mutate.mjs', []]] :", 'unit'],
@@ -1248,6 +1251,8 @@ try { part = parsePart(process.argv); } catch (e) { console.log('mutate: ' + e.m
 if (part && !chg) { console.log('mutate: --part needs --changed'); process.exit(2); }
 if (part) {
   const secs = readSeconds(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'mutant-seconds.tsv'), 'utf8'));
+  const bud = planPartBudget(list, secs, part.n, { max: CHANGED_PARTS, budget: PART_BUDGET_S });
+  if (!bud.ok) { console.log(bud.lines.join('\n')); process.exit(1); }
   const all = list.length;
   list = shardChanged(list, secs, part.n)[part.i - 1];
   console.log(`part ${part.i}/${part.n}: ${list.length} of ${all} changed rows`);
