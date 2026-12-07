@@ -312,7 +312,7 @@ const MUTANTS = [
   one("a done step is read as missing", "gather-gate.mjs", "done = (id) => Boolean(state?.stages?.[id]?.doneAt)", "done = (id) => false", /^3p:/),
   one("the loop starts the gate through a shell", "gather-agent.mjs", 'shell: false, windowsHide: true, stdio: ["ignore", "pipe", "ignore"]', 'shell: true, windowsHide: true, stdio: ["ignore", "pipe", "ignore"]', /^8d:/),
   one("the loop starts a model, not the gate", "gather-agent.mjs", "spawnFn(process.execPath, [gatePath,", 'spawnFn("claude", [gatePath,', /^8a:/, /^8d:/),
-  one("the loop works inside the repo", "gather-agent.mjs", "cwd: scratch,", "cwd: process.cwd(),", /^8d:/),
+  one("the loop works inside the repo", "gather-agent.mjs", "cwd: scratch,", "cwd: " + JSON.stringify(path.resolve(here, "..", "..", "..")) + ",", /^8d:/),
   one("the api key is passed on", "gather-agent.mjs", "delete env.ANTHROPIC_API_KEY; ", "", /^8d:/),
   one("raw step output goes into the state file", "gather-agent.mjs", "const line = await run({ client, family, step, gatePath });", "const line = await run({ client, family, step, gatePath }); st.raw = JSON.stringify(line);", /^8g:/),
   one("the loop runs a step after a BLOCKED line", "gather-agent.mjs", 'if (line?.state === "AT FLOOR" || line?.state === "BLOCKED") break;', "if (false) break;", /^8h:/),
