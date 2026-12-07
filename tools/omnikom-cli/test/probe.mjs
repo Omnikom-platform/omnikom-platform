@@ -71,7 +71,7 @@ export async function probeTests({ check, cli }) {
 
     // the refusals through the verb: exit 3, nothing pushed, gh never asked
     const cases = [
-      ['a command that is not node', ['bash', 'tools/x/t.mjs'], []],
+      ['a command that is not node (the path is a tracked file a step runs: only the allow-list refuses it)', ['bash', SCRIPT], []],
       ['a path not tracked at GIVEN', ['node', 'tools/x/none.mjs'], []],
       ['a path that does not end .mjs or .js', ['node', 'README.md'], []],
       ['an option in place of the path', ['node', '-e', '1'], []],
