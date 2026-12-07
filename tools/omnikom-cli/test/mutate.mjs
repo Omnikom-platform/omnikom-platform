@@ -1,6 +1,7 @@
 // Watched-fail for the CLI: make a broken COPY of the CLI with ONE rule removed, run test/run.mjs against it, and require the
 // suite to go red. A mutant that stays green means no test measures that rule.
-//   node tools/omnikom-cli/test/mutate.mjs [--only <name substring>]... [--shard i/N]     exit 0 = every mutant caught; --only may be given more than once (a mutant is run when its name holds any of the texts)
+//   node tools/omnikom-cli/test/mutate.mjs [--only <name substring>]... [--shard i/N] | --baseline-only     exit 0 = every mutant caught; --only may be given more than once (a mutant is run when its name holds any of the texts)
+// --baseline-only runs the unbroken copy's suite once (no mutant), prints 'baseline-only: PASS (...)' or 'baseline-only: BASELINE FAILS (...)' and exits 0 or 1 by it; with --changed, --shard, --only or --part it exits 2.
 // --shard i/N runs share i of N (index modulo N, round-robin: mutate-run.mjs shardMutants); the ci.yml jobs cli-mutants-1..N run one share each, in parallel. A share with
 // no mutant to run is a FAILURE, never a green; --list prints the selected mutants and stops (no run); the last line "shard i/N: k mutants, k caught, 0 survived, 0 target text missing" lets a reader add the shards up.
 // The pattern of tools/crm-map/test/mutate.mjs: a copy in a temp dir (OMNIKOM_CLI_DIR points the tests at it, OMNIKOM_REPO_ROOT
@@ -18,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 import { startCluster, pidAlive } from './harness.mjs';
 import { importRepo } from '../lib/repo.mjs';
 import { parsePart, shardChanged, readSeconds } from './mutate-run.mjs';
-import { makeCopy, suiteArgs, baselineArgs, mutantArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, planOwn, changedFiles, changedRows, rowOwn, planChanged, classifyOwn, ownBaselineOk, ownSurvivedLine, ownLastLine, runChild, childLine, ownExit } from './mutate-run.mjs';
+import { makeCopy, suiteArgs, baselineArgs, mutantArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, planBaselineOnly, baselineOnlyResult, planOwn, changedFiles, changedRows, rowOwn, planChanged, classifyOwn, ownBaselineOk, ownSurvivedLine, ownLastLine, runChild, childLine, ownExit } from './mutate-run.mjs';
 
 const CLI = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = process.env.OMNIKOM_REPO_ROOT ? resolve(process.env.OMNIKOM_REPO_ROOT) : resolve(CLI, '..', '..');
@@ -27,6 +28,8 @@ const own = process.argv.includes('--own-baseline');   // laptop proof only: a b
 const changed = changedFiles(process.argv);   // --changed PATH: only the rows of those files (mutate-run.mjs planChanged)
 let shard = null;
 try { shard = parseShard(process.argv); } catch (e) { console.log(`mutate: ${e.message}`); process.exit(2); }
+const bo = planBaselineOnly(process.argv);   // --baseline-only stands alone (mutate-run.mjs planBaselineOnly)
+if (bo?.exit === 2) { console.log(bo.line); process.exit(2); }
 const R = String.raw;
 // One run of the suite is cut off after this long (a hang counts as caught). 10 minutes was enough on a quiet laptop; the whole suite took
 // 16 minutes on 2026-10-31 under load, so the baseline failed with no FAIL line. OMNIKOM_MUTANT_TIMEOUT_MS raises it (milliseconds).
@@ -1213,6 +1216,7 @@ const MUTANTS = [
   ["own classify: a run with 0 checks is not broken, and a baseline with 0 checks passes [own-baseline]", "test/mutate-run.mjs", [["if (countChecks(r.out) === 0) return { state: 'broken'","if (false) return { state: 'broken'"],["b.status === 0 && countChecks(b.out) > 0","b.status === 0"]], undefined, 'unit', ['mutateRunTests']],
   ["run --modules: an unknown module name is accepted [own-baseline]", "test/run.mjs", "if (!wanted.length || unknown.length) {", "if (!wanted.length) {", 'unit', ['mutateRunTests']],
   ["own pin: the list of CI files is empty [own-baseline]", "test/mutate-run.mjs", "ciPinHits = (root, files = CI_PIN_FILES) =>", "ciPinHits = (root, files = []) =>", 'unit', ['mutateRunTests']],
+  ['baseline-only: the exit ignores the child [baseline-only]', 'test/mutate-run.mjs', "const ok = r.status === 0 && !r.killed;", 'const ok = true;', 'unit', ['mutateRunTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
@@ -1256,6 +1260,15 @@ const sh = (args, env) => runChild(args, env, LIMIT_MS);   // status, signal, se
 // copies a killed run (a stopped CI job, a closed terminal) left behind: 303 of them sat in %TEMP% on 2026-11-02. Only a dead owner's are removed.
 for (const s of sweepCopies({ alive: pidAlive })) if (s.removed) console.log(`swept the tree copy of a run that is gone (pid ${s.pid}): ${s.dir}`);
 const guard = await importRepo('tools/proc-guard/index.mjs');
+if (bo) {   // --baseline-only: the unbroken copy, the suite once exactly as the baseline runs it, one line, the exit by it; no mutant
+  const cluster = startCluster();
+  const g = makeCopy(guard, CLI);
+  let res;
+  try { res = baselineOnlyResult(await sh(baselineArgs(join(g.dir, 'test', 'run.mjs'), false, []), { OMNIKOM_TEST_CLUSTER_PORT: String(cluster.port), OMNIKOM_TEST_CLUSTER_DIR: cluster.dir, OMNIKOM_REPO_ROOT: REPO, OMNIKOM_CLI_DIR: g.dir }), LIMIT_MS); }
+  finally { cluster.stop(); try { g.release(); } catch { /* the guard removes it at exit */ } rmSync(g.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); }
+  console.log(res.line);
+  process.exit(res.exit);
+}
 const cluster = needCluster ? startCluster() : null;
 const env = { ...(cluster ? { OMNIKOM_TEST_CLUSTER_PORT: String(cluster.port), OMNIKOM_TEST_CLUSTER_DIR: cluster.dir } : {}), OMNIKOM_REPO_ROOT: REPO };   // the dir lets a copy name this cluster's log when it cannot reach it
 const copies = [];
