@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import fixture from './__fixtures__/client-board.staging.json';
 import { PartsBoard, PartsBoardView } from './PartsBoard';
 import { ENGINE_IDS, client, need, parts, withPart } from './parts.test.kit';
+import { entriesView, WORDS as EW } from './entries-view';
+import type { ClientEntries } from '../../data';
 import { WORDS, type BoardPart, type ClientBoard } from './parts-view';
 
 type El = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
@@ -166,5 +168,34 @@ describe('the Gather missing data button', () => {
   it('draws on the live component too, one button', () => {
     const html = renderToStaticMarkup(createElement(PartsBoard, { board: { clients: [{ ...client, parts: one }] }, setPart: async () => {}, applyPlan: async () => {}, queueRun: async () => {} }));
     expect(html.match(new RegExp(WORDS.gather, 'g'))).toHaveLength(1);
+  });
+});
+
+describe('the client record section (ONE-HOME-SCREENS)', () => {
+  const sample: ClientEntries = {
+    golive: { day: '2026-03-02', source: 'told', evidence: null, by: 'staff', confirmed: true },
+    deploys: [{ on: '2026-05-09', at: null, stage: 'live', deploy_id: null, project: 'site-a', deployment: null, files: null, clean_sha256: null, signed_sha256: null }], deploys_total: 1,
+    requests: [{ id: 'r', on: '2026-05-01', ask: 'Add a page', why: null, asked_again: null, state: 'open', answer: null, answered_on: null }], requests_total: 1,
+    measures: [{ source: 'search-console', method: 'api', family: null, start: { on: '2026-03-01', numbers: { clicks: 5 } }, newest: { on: '2026-06-01', numbers: { clicks: 9 } } }],
+  };
+  const section = (over: Parameters<typeof view>[1]) => walk(view(parts, over)).find(e => e.props['data-plan'] === 'DP-1.7-19' && e.type === 'section');
+  it('shows on the client page with the sample client_data: heading, go-live line, one row per kind', () => {
+    const s = section({ entries: { data: sample } });
+    expect(s).toBeDefined();
+    const all = text(s!.props.children);
+    expect(all).toContain(EW.heading); expect(all).toContain(entriesView(sample).golive.text);
+    expect(all).toContain('2026-05-09 live site-a'); expect(all).toContain('Open 2026-05-01 Add a page'); expect(all).toContain('clicks 9');
+  });
+  it('a client with no entries shows one sentence per kind, no list', () => {
+    const none: ClientEntries = { golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] };
+    const s = section({ entries: { data: none } });
+    const all = text(s!.props.children);
+    for (const w of [EW.noGolive, EW.noDeploys, EW.noRequests, EW.noMeasures]) expect(all).toContain(w);
+    expect(walk(s).filter(e => e.type === 'li')).toHaveLength(0);
+  });
+  it('a failed read says so and the parts board still draws', () => {
+    const tree = view(parts, { entries: { error: true } });
+    expect(text(walk(tree).find(e => e.props['data-plan'] === 'DP-1.7-19' && e.type === 'section')!.props.children)).toContain(EW.unreadable);
+    expect(lines(tree)).toHaveLength(ENGINE_IDS.length);
   });
 });
