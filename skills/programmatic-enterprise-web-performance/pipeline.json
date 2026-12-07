@@ -1488,7 +1488,8 @@
     "{pewp}/approved/profile.json"
    ],
    "dependsOn": [
-    "capture-maps"
+    "capture-maps",
+    "capture-collect"
    ],
    "needsBrowser": "none",
    "needsAi": false,
