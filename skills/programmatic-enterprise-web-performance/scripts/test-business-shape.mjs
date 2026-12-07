@@ -42,8 +42,8 @@ const ALLOW = [
   ["local-profile.mjs",43,"17a60ada"],
   ["local-profile.mjs",57,"21a521b3"],
   ["phrases-check.mjs",40,"e378928f"],
-  ["plan-site.mjs",180,"9b39f2e3"],
-  ["plan-site.mjs",355,"681c8ad1"],
+  ["plan-site.mjs",183,"9b39f2e3"],
+  ["plan-site.mjs",358,"681c8ad1"],
   ["profile-inputs.mjs",80,"baad70e6"],
   ["profile-inputs.mjs",92,"28fa0461"],
   ["research-lib.mjs",147,"73c157a5"],
@@ -132,8 +132,8 @@ const ALLOW = [
   ["test-sign-by-rule.mjs",32,"d637f0bc"],
   ["test-step-contracts.mjs",62,"6d71d49b"],
   ["test-step-contracts.mjs",66,"8bc1b80f"],
-  ["test-step-contracts.mjs",150,"4015ddf3"],
-  ["test-step-contracts.mjs",231,"c54dab9f"],
+  ["test-step-contracts.mjs",157,"4015ddf3"],
+  ["test-step-contracts.mjs",238,"c54dab9f"],
   ["test-topic-filter.mjs",17,"4d7e5549"],
 ];
 
