@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { context, J, W, UA, runCli } from "./research-lib.mjs";
-import { run as discover } from "./competitors-discover.mjs";
+import { run as discover, table } from "./competitors-discover.mjs";
 
 export const STATES = ["shown", "name-missing", "not-found", "http-error", "no-answer", "rate-limited", "not-checked"];
 const HEADERS = { "user-agent": UA, accept: "text/html,*/*;q=0.8" };
@@ -73,6 +73,7 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch } = 
   }
   out.needsEvidence = out.rows.filter((x) => x.state !== "shown").map((x) => x.name + " (" + x.state + ": " + x.stateReason + ")");
   W(outJson, out);
+  W(r.files[1], table(out));
   const counts = {}; for (const x of out.rows) counts[x.state] = (counts[x.state] || 0) + 1;
   return { counts, limitedHosts: [...limited], file: outJson };
 }

@@ -324,6 +324,21 @@ async function scenarios(dir) {
       const cl = String((co.row("phrases") || {}).line);
       check("h: an answer cut off (subtype error_max_turns) ends BLOCKED with 'cut off' and nothing is merged", co.state("phrases") === "BLOCKED" && /cut off/.test(cl) && !seedsHave(co, ROWS3[0].phrase), co.state("phrases") + " " + cl.slice(0, 100));
     }
+
+    // ---- j0, j: the places of the business reach the model (the writer saves them in locations[].serviceArea, never at the top level)
+    {
+      let SHAPED = null; try { const { assemble } = await imp(path.join(dir, "intake.mjs")); SHAPED = assemble({ name: "Harbor Lane Plumbing", domain: "harborlane.test", kind: "plumber", offer: "drain and boiler repair", market: { country: "US", language: "en" }, locations: [{ name: "Marlow, OR", address: "1 Dock St, Marlow, OR 97000", serviceArea: ["Marlow, OR"] }, { name: "Fennick, OR", address: "2 Mill Rd, Fennick, OR 97001", serviceArea: ["Fennick, OR", "Marlow, OR"] }] }).business; } catch { /* j0 reports it */ }
+      check("j0: the fixture from intake's assemble() has no top-level serviceArea and a serviceArea list on every location", !!SHAPED && !("serviceArea" in SHAPED) && SHAPED.locations.length === 2 && SHAPED.locations.every((l) => Array.isArray(l.serviceArea) && l.serviceArea.length), JSON.stringify(SHAPED).slice(0, 160));
+      const sentOf = (f) => { const s = rd(f, "stdin.txt"), a = s.indexOf("{", s.indexOf("<<<BUSINESS-DATA")), z = s.lastIndexOf(FENCE_END); return JSON.parse(s.slice(a, z)); };
+      const bad = [], want = ["Marlow, OR", "Fennick, OR"];
+      const f = fixture(tmp, "j"); businessFiles(f.pewp, SHAPED); await run(f, "ok", { STUB_RESULT: okAnswer });
+      let got = null; try { got = sentOf(f).serviceArea; } catch (e) { got = "unreadable: " + e.message; }
+      if (JSON.stringify(got) !== JSON.stringify(want)) bad.push("serviceArea sent " + JSON.stringify(got) + "; want " + JSON.stringify(want));
+      const f2 = fixture(tmp, "j-top"); await run(f2, "ok", { STUB_RESULT: okAnswer });   // the old wrong shape: only a top-level serviceArea
+      let got2 = null; try { got2 = sentOf(f2).serviceArea; } catch (e) { got2 = "unreadable: " + e.message; }
+      if (JSON.stringify(got2) !== "[]") bad.push("a business with only a top-level serviceArea sent " + JSON.stringify(got2) + "; want []");
+      check("j: the places in locations[].serviceArea reach the model (de-duplicated, in order); a top-level serviceArea alone sends none", !bad.length, bad.join(" | "));
+    }
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -348,6 +363,9 @@ const MUTANTS = [
   { name: "the json schema is not passed to the phrases ask", patches: [{ file: PC, from: "jsonSchema: SCHEMA, ", to: "" }], expect: [/^h: the argv/] },
   { name: "the structured phrases answer is ignored", patches: [{ file: PC, from: "via ? JSON.stringify(r.structured) : r.answer", to: "r.answer" }], expect: [/^h: a structured answer/] },
   { name: "a cut-off phrases answer is accepted", patches: [{ file: PC, from: "if (r.kind === \"refusal\" || r.kind === \"cut-off\")", to: "if (r.kind === \"refusal\")" }], expect: [/^h: an answer cut off/] },
+  { name: "the phrases ask reads a top-level serviceArea", patches: [{ file: PC, from: "serviceArea: placesOf(business),", to: "serviceArea: business.serviceArea ?? []," }], expect: [/^j:/] },
+  { name: "placesOf reads the top-level serviceArea", patches: [{ file: "research-lib.mjs", from: "(business?.locations || []).flatMap((l) => l?.serviceArea || [])", to: "(business?.serviceArea || [])" }], expect: [/^j:/] },
+  { name: "the writer also saves a top-level serviceArea", patches: [{ file: "intake.mjs", from: "b.locations = locs.map((l) => ({ name: String(l.name)", to: "b.serviceArea = locs.flatMap((l) => clean(l.serviceArea) || []); b.locations = locs.map((l) => ({ name: String(l.name)" }], expect: [/^j0:/] },
 ];
 
 if (isMain(import.meta.url)) {
