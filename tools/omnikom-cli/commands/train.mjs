@@ -30,6 +30,7 @@ export const trainStamp = secs => new Date(secs * 1000).toISOString().replace(/[
 export async function train(ctx) {
   const names = ctx.positionals.slice(1);
   if (!names.length) throw new Usage('train takes one or more check branches: train check/<department>/<slug>... [--remote <name>] [--stop-at-conflict]');
+  for (const b of names) if (b.startsWith('probe/')) throw new Usage(`'${b}' is a probe branch; probe branches are never landed or trained`);
   for (const b of names) if (!SLICE.test(b) || b.includes('..') || b.endsWith('.') || b.endsWith('.lock')) throw new Usage(`'${b}' is not check/<department>/<slug>`);
   if (new Set(names).size !== names.length) throw new Usage('a branch is named twice');
   const remote = ctx.flags.remote === undefined ? DEFAULT_REMOTE : String(ctx.flags.remote);

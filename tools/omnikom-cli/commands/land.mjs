@@ -176,6 +176,7 @@ export async function land(ctx) {
   if (ctx.positionals.length !== 2) throw new Usage('land takes exactly one branch: land check/<department>/<slug> [--remote <name>] [--wait-minutes <n>] [--lock-wait-minutes <n>]');
   if (f.target !== undefined || f.expect !== undefined) throw new Usage('land takes no --target and no --expect: a verdict that can be told to match a failure is not a gate');
   const branch = ctx.positionals[1];
+  if (branch.startsWith('probe/')) throw new Usage(`'${branch}' is a probe branch; probe branches are never landed`);
   const train = TRAIN.test(branch), m = BRANCH.exec(branch);
   if (!train && (!m || m[2].includes('..') || m[2].endsWith('.') || m[2].endsWith('.lock'))) throw new Usage(`'${branch}' is not check/<department>/<slug> or land/train-<stamp> (the slug is lower-case letters, digits, '.', '_' and '-', starting with a letter or digit)`);
   const departments = departmentsOf(ctx.repo);
