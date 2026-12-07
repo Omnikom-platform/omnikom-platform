@@ -1099,6 +1099,7 @@ async function toolsAndCi() {
     const gotNode = calls.filter(c => c.cmd === process.execPath && c.args[0] !== '--version' && !String(c.args[0]).endsWith('npm-cli.js')).map(c => c.args);
     check('ci on the real ci.yml: every `run: node ...` line is run exactly as written, in file order', wantNode.length >= 9 && JSON.stringify(gotNode) === JSON.stringify(wantNode), `${gotNode.length} of ${wantNode.length}`);
     // a matrix job (strategy.matrix.part) is one job per part: named as GitHub names it, ${{ matrix.part }} filled in; another ${{ }} in a run line is refused; a part list other than 1..CHANGED_PARTS is a FAIL naming the count
+    { let r, rec;   // the matrix checks keep their own result and recorder: the real-ci checks after them read the real run
     const MX = (parts, cmd) => YML(JOB('m', CHECKOUT + RUN('Test this part of what this push touches', cmd), 5, `    strategy:\n      fail-fast: false\n      matrix:\n        part: [${parts}]\n`).replace('m job', 'm part \${{ matrix.part }} of 9'));
     rec = recorder(td);
     r = await ciRun(mkRoot(MX('1, 2, 3, 4, 5, 6, 7, 8, 9', 'node t.mjs --part \${{ matrix.part }}/9'), { 't.mjs': 'process.exit(0)\n' }), ['--json'], { dir: td, deps: { spawn: rec } });
@@ -1110,6 +1111,7 @@ async function toolsAndCi() {
     check('ci: another ${{ }} in a matrix job run line is refused with exit 2 and is never run as text', r.exit === 2 && /\$\{\{ secrets\.X \}\}/.test(r.all) && rec.log.length === 0, `exit ${r.exit}: ${r.all.slice(0, 200)}`);
     r = await ciRun(mkRoot(MX('1, 2, 3', 'node t.mjs --part \${{ matrix.part }}/9')), [], { dir: td, deps: { spawn: recorder(td) } });
     check('ci: a matrix part list other than 1..CHANGED_PARTS is a FAIL naming the count (3 parts, 9 expected)', r.exit === 1 && /3 parts/.test(r.all) && /9/.test(r.all), r.all.slice(0, 200));
+    }
     // the npm ci steps moved to full.yml (CI-DIET): ci.yml may hold none, and then `ci` must run none; full.yml's download pins are one extra job of the run
     const npmIn = /^\s+run: npm (ci .+)$/m.exec(ciReal), wantNpm = npmIn ? npmIn[1].split(' ') : null;
     const gotNpm = calls.find(c => String(c.args[0]).endsWith('npm-cli.js'));
