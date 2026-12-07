@@ -383,7 +383,7 @@ await check('nap (VE-P5a): a site that is not real estate builds with no office 
   return (r.status === 0 && !/WARN/.test(r.stdout)) || `exit ${r.status} ${r.stderr.slice(0, 300)}`;
 });
 await check("nap (VE-P5a): HP's exact case (her contract's business details, live, no address, the repo's sites/hp marker, until 2026-12-28) builds with a WARN naming R4", () => {
-  const hp = JSON.parse(readFileSync(join(REPO, 'contracts', 'examples', 'hp', 'contract.json'), 'utf8'));
+  const hp = JSON.parse(readFileSync(join(REPO, 'contracts', 'examples', 'harbor-pine', 'contract.json'), 'utf8'));
   const marker = JSON.parse(readFileSync(join(REPO, 'sites', 'hp', 'open-requests.json'), 'utf8'));
   if (hp.collections.settings !== undefined || hp.site.industry !== 'real-estate-agent') return 'the HP contract no longer has the core business details or its industry changed: redo this case';
   napMarker(marker); const e = napExp({ live: true }); e.workspace.slug = hp.site.workspace; e.workspace.industry = hp.site.industry;
