@@ -54,6 +54,7 @@ if (args.includes("--mutants")) {
     { id: "full-yml-shards-differ-timeout",file: "full.yml",full: true,from: "shard 2 of 3\n            timeout: 40\n",to: "shard 2 of 3\n            timeout: 45\n",red: "case 7:" },
     { id: "full-yml-shards-differ-deno",file: "full.yml",full: true,from: "shard 3 of 3\n            timeout: 40\n            deno: false\n",to: "shard 3 of 3\n            timeout: 40\n            deno: true\n",red: "case 7:" },
     { id: "full-yml-tests-entry-runs-mutants",file: "full.yml",full: true,from: "              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs\n",to: "              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants\n",red: "case 7:" },
+    { id: "full-yml-long-mutants-entry-runs-short-list",file: "full.yml",full: true,from: "ci-tests.mjs --list long --mutants\n",to: "ci-tests.mjs --mutants\n",red: "case 7:" },
     { id: "full-yml-matrix-name-removed",file: "full.yml",full: true,from: "  mutants:\n    name: ${{ matrix.name }}\n",to: "  mutants:\n    name: mutants\n",red: "case 7:" },
     { id: "ci-yml-search-shard-back",file: "ci.yml",yml: true,from: "jobs:\n",to: "jobs:\n  search-skill-mutants:\n    name: search skill mutants, shard 1 of 3\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo shard\n",red: "case 7:" },
     { id: "full-yml-shard-duplicated",file: "full.yml",full: true,from: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n",to: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n          - id: search-skill-mutants-3b\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n",red: "case 7:" },
@@ -286,7 +287,16 @@ function parseEntries(file) {
     const cmds = s[0].runs.filter((x) => x.includes("ci-tests.mjs"));
     if (cmds.length !== 1 || cmds[0] !== CI_CMD + " --mutants --shard " + i + "/3") bad.push("job \"" + SHARD_JOB(i) + "\" runs " + JSON.stringify(cmds) + ", it must run only \"" + CI_CMD + " --mutants --shard " + i + "/3\"");
   }
-  for (const j of withCi) if (j.name !== TESTS_JOB && !shardJobs.includes(j)) bad.push("job " + j.id + " (" + j.name + ") runs ci-tests.mjs and is not the tests job or one of the three shards");
+  const LONG = [["search skill long tests", CI_CMD + " --list long"], ["search skill long mutants", CI_CMD + " --list long --mutants"]]; // WIRE-32: the slow tests, from ci-tests-long.json
+  const longJobs = [];
+  for (const [nm, cmd] of LONG) {
+    const s = jobs.filter((j) => j.name === nm);
+    if (s.length !== 1) { bad.push(s.length + " jobs are named \"" + nm + "\" (one needed)"); continue; }
+    longJobs.push(s[0]);
+    const cmds = s[0].runs.filter((x) => x.includes("ci-tests.mjs"));
+    if (cmds.length !== 1 || cmds[0] !== cmd) bad.push("job \"" + nm + "\" runs " + JSON.stringify(cmds) + ", it must run only \"" + cmd + "\"");
+  }
+  for (const j of withCi) if (j.name !== TESTS_JOB && !shardJobs.includes(j) && !longJobs.includes(j)) bad.push("job " + j.id + " (" + j.name + ") runs ci-tests.mjs and is not the tests job or one of the three shards");
   if (shardJobs.length === 3) {
     const norm = (j) => j.body.join("\n").replace(/(search-skill-mutants-)\d+/g, "$1N").replace(/shard [1-3] of 3/g, "shard N of 3").replace(/--shard [1-3]\/3/g, "--shard N/3");
     const bodies = shardJobs.map(norm);
@@ -297,7 +307,8 @@ function parseEntries(file) {
       bad.push("the shard jobs differ in more than the shard number: job " + j.id + " against job " + shardJobs[0].id + " at body line " + (at < 0 ? "after the end" : at + 1) + (at < 0 ? "" : " (\"" + (y[at] || "").trim() + "\")"));
     });
   }
-  for (const j of withCi) if (!(j.timeout >= 40)) bad.push("job " + j.id + " has timeout-minutes " + j.timeout + ", 40 or more needed");
+  for (const j of longJobs) if (!(j.timeout >= 30)) bad.push("job " + j.id + " has timeout-minutes " + j.timeout + ", 30 or more needed (long tests)");
+  for (const j of withCi.filter((x) => !longJobs.includes(x))) if (!(j.timeout >= 40)) bad.push("job " + j.id + " has timeout-minutes " + j.timeout + ", 40 or more needed");
   const jobTexts = fs.readFileSync(fullYml, "utf8").split(/\r?\n(?=  [A-Za-z0-9_-]+:[ \t]*(?:\r?\n|$))/).filter((t) => /search skill/.test(t) && /^  [A-Za-z0-9_-]+:\s*\n/.test(t));
   if (jobTexts.length !== 2) bad.push(jobTexts.length + " full.yml jobs hold search skill entries (two needed: checks and mutants)");
   for (const t of jobTexts) if (!/^    name: \$\{\{ matrix\.name \}\}\s*$/m.test(t)) bad.push("full.yml job " + t.split("\n")[0].trim() + " holds search skill entries but has no \"name: ${{ matrix.name }}\" (its checks would not carry the entry names)");
