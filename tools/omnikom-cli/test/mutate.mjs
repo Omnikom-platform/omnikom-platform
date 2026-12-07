@@ -208,7 +208,7 @@ const MUTANTS = [
   ['audit: a crash exits 0', 'omnikom.mjs', "code: 'AUDIT-CRASH', exit: 2", "code: 'AUDIT-CRASH', exit: 0", 'unit'],
   ['audit: the injected library is ignored', 'omnikom.mjs', "    if (deps.auditLib) ctx.auditLib = deps.auditLib;   // a test hands audit/gate a library that throws\n", '', 'unit'],
   ['audit and gate: text mode prints the JSON object', 'omnikom.mjs', "if ((first === 'audit' || first === 'gate') && obj.command", "if (false && obj.command", 'unit'],
-  ['audit and gate: the result shows a target', 'omnikom.mjs', "const ctxUsesTarget = command => !['contract', 'audit', 'gate'].includes(command);", "const ctxUsesTarget = command => command !== 'contract';", 'unit'],
+  ['audit and gate: the result shows a target', 'omnikom.mjs', "const ctxUsesTarget = command => !['contract', 'audit', 'gate', 'entities'].includes(command);", "const ctxUsesTarget = command => !['contract', 'entities'].includes(command);", 'unit'],
   ['audit: the summary line miscounts the FAIL lines', 'commands/audit.mjs', "${n('FAIL')} FAIL", "${n('WARN')} FAIL", 'unit'],
   ['audit and gate: a built folder with no --target is given a default target [4c-flip]', 'commands/audit.mjs', "return { dir, rules, target: f.target };", "return { dir, rules, target: f.target ?? 'production' };", 'unit'],
   // ---- tools.json, tools ensure and ci (DECISIONS 42): the checks that refuse before a byte is fetched, the hash and size after, the table that maps every ci.yml step
@@ -1004,7 +1004,7 @@ const MUTANTS = [
   ['[usage] a fit from fewer than 3 windows', 'commands/usage.mjs', 'if (windows.length < 3) throw new Blocked(', 'if (false) throw new Blocked(', 'unit', ['usageTests']],
   ['[usage] a fit that cannot tell the models apart', 'commands/usage.mjs', 'if (Math.abs(m[c][c]) <= 1e-12 * scale) throw new Blocked(', 'if (false) throw new Blocked(', 'unit', ['usageTests']],
   // ---- truth: one command that compares the books, the environment names, staging and the worktrees with the code; mutate.mjs --only "[truth]"
-  ['[truth] truth is not a registered command', 'omnikom.mjs', 'helper: helperGroup, truth };', 'helper: helperGroup };', 'unit'],
+  ['[truth] truth is not a registered command', 'omnikom.mjs', 'helper: helperGroup, truth, entities };', 'helper: helperGroup, entities };', 'unit'],
   ["[truth] an engine result's exit is ignored", 'omnikom.mjs', "exit: typeof res.exit === 'number' ? res.exit : matched ? 0 : 1", 'exit: matched ? 0 : 1', 'unit'],
   ['[truth] a DRIFT exits 0', 'commands/truth.mjs', 'const exit = blockedAny ? 3 : driftAny ? 1 : 0;', 'const exit = blockedAny ? 3 : 0;', 'unit', ['truthTests']],
   ['[truth] BLOCKED does not outrank DRIFT', 'commands/truth.mjs', 'const exit = blockedAny ? 3 : driftAny ? 1 : 0;', 'const exit = driftAny ? 1 : blockedAny ? 3 : 0;', 'unit', ['truthTests']],
