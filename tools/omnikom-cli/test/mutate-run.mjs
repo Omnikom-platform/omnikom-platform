@@ -559,6 +559,72 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
     writeFileSync(heavyCopy, readFileSync(join(REPO_ROOT, 'tools/omnikom-cli/test/ci-heavy.mjs'), 'utf8') + "\n// run.mjs --modules x\n");
     check('own pin: --modules added to a scratch copy is a hit', ciPinHits(pinRoot).length === 1);
   } finally { rmSync(pinRoot, { recursive: true, force: true }); }
+  await killerMapTests({ check, CLI_ROOT });
+}
+
+// ---- killer map: every changed-parts mutant row (test/mutate.mjs, 6th slot) names the modules of test/run.mjs that kill it, so a changed run starts only those
+// (--own-baseline --modules). KILLER_COVERS is the one table of targets that one module covers: such a row with no slot is a FAIL, a slot naming a module
+// that is not in MODULES is a FAIL. A target no single module covers is not in the table and its rows keep no slot (they run the full suite).
+export const KILLER_COVERS = {
+  'commands/take.mjs': 'takeTests',
+  'commands/tunnels.mjs': 'tunnelsTests',
+  'commands/usage.mjs': 'usageTests',
+  'commands/ci-watch.mjs': 'ciWatchTests',
+  'commands/truth.mjs': 'truthTests',
+  'lib/truth-env.mjs': 'truthTests',
+  'lib/truth-worktrees.mjs': 'truthTests',
+  'lib/with-env.mjs': 'withEnvTests',
+  'lib/run-sink.mjs': 'runSinkTests',
+  'commands/session.mjs': 'sessionTests',
+  'commands/skill.mjs': 'skillCheckTests',
+  'commands/seo.mjs': 'seoRunTests',
+  'lib/seo-run.mjs': 'seoRunTests',
+  'commands/journey.mjs': 'journeyTests',
+  'sessions/kinds.json': 'sessionCheckTests',
+  'sessions/headless-helper.settings.json': 'sessionCheckTests',
+  'registry.json': 'registryTests',
+  'lib/select.mjs': 'selectTests',
+  'lib/wrap.mjs': 'wrapTests',
+  'lib/fetch.mjs': 'toolkitTests',
+  'lib/machine.mjs': 'toolkitTests',
+  'lib/render.mjs': 'toolkitTests',
+  'lib/desktop.mjs': 'toolkitTests',
+  'test/mutate-run.mjs': 'mutateRunTests',
+};
+export function killerMapProblems(rows, modules, covers = KILLER_COVERS) {
+  const out = [];
+  for (const m of rows) {
+    const slot = Array.isArray(m[5]) ? m[5] : [];
+    const unknown = slot.filter(x => !modules.includes(x));
+    if (unknown.length) out.push(m[0] + ': unknown module ' + unknown.join(','));
+    if (!slot.length && m[4] === 'unit' && covers[m[1]]) out.push(m[0] + ': ' + m[1] + ' is covered by ' + covers[m[1]] + ', no 6th slot');
+  }
+  for (const [t, mod] of Object.entries(covers)) if (!modules.includes(mod)) out.push('covers ' + t + ': unknown module ' + mod);
+  return out;
+}
+async function loadMutantRows(text) {
+  const s = text.indexOf('const MUTANTS = [');
+  const e = text.indexOf('\n];', s);
+  if (s < 0 || e < 0) throw new Error('the MUTANTS table is not in test/mutate.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'killer-map-'));
+  try {
+    const f = join(dir, 'rows.mjs');
+    writeFileSync(f, 'const R = String.raw;\nexport const MUTANTS = ' + text.slice(s + 'const MUTANTS = '.length, e + 2) + '\n');
+    return (await import(pathToFileURL(f).href)).MUTANTS;
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+const moduleNames = text => ['database', ...[...String(text).slice(text.indexOf('const MODULES = {')).split('\n};')[0].matchAll(/^ {2}(\w+): \(\) =>/gm)].map(x => x[1])];
+export async function killerMapTests({ check, CLI_ROOT }) {
+  const modules = ['takeTests', 'mutateRunTests', 'database'];
+  const covers = { 'commands/take.mjs': 'takeTests' };
+  const row = (slot, target = 'commands/take.mjs', suite = 'unit') => ['n', target, 'a', 'b', suite, ...(slot ? [slot] : [])];
+  check('killer map: a row mapped to a module that does not exist is a problem', killerMapProblems([row(['noSuchTests'])], modules, covers).length === 1, 'unknown slot');
+  check('killer map: a row with no slot whose target one module covers is a problem', killerMapProblems([row(null)], modules, covers).length === 1, 'covered, no slot');
+  check('killer map: a mapped row, an uncovered row with no slot and a db row are clean', killerMapProblems([row(['takeTests']), row(null, 'lib/x.mjs'), row(null, 'commands/take.mjs', 'db')], modules, covers).length === 0, 'clean rows');
+  check('killer map: a covers entry naming a module that does not exist is a problem', killerMapProblems([], modules, { 'a.mjs': 'nopeTests' }).length === 1, 'covers unknown');
+  const rows = await loadMutantRows(readFileSync(join(CLI_ROOT, 'test/mutate.mjs'), 'utf8'));
+  const problems = killerMapProblems(rows, moduleNames(readFileSync(join(CLI_ROOT, 'test/run.mjs'), 'utf8')));
+  check('killer map: every row of test/mutate.mjs names real modules and none that one module covers is left without a slot', problems.length === 0, problems.length + ' problems, first: ' + problems.slice(0, 3).join(' | '));
 }
 
 // ---- the shard entries of full.yml's mutants matrix (cli-mutants-1..N), read as text. Problems found, [] when the shape is right. The jobs are written out, not a
