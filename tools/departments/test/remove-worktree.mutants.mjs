@@ -14,6 +14,15 @@ const MUTANTS = [
   ["a site-checks or .datapool below the top level is not found", A, "if (e.name === 'site-checks' || e.name === '.datapool') dataDirs.push(p); else walk(p);", "if (e.name === 'site-checks' || e.name === '.datapool') dataDirs.push(p);", "T-keep: an untracked site-checks"],
   ["a hit exits 0, so the caller goes on to delete", A, "Copy it out or into the store first.`); process.exit(3); }", "Copy it out or into the store first.`); process.exit(0); }", "T-keep: an untracked site-checks"],
   ["tracked files count as client data", A, "if (tracked.has(slash(relative(root, f)))) continue;", "", "T-tracked: tracked site-checks files only"],
+  ["one try only on the empty folder", A, "export const TRIES = 6;", "export const TRIES = 1;", "(1a)"],
+  ["decideExit gives 0 with the folder left", A, "return { code: 4,", "return { code: 0,", "(1c)"],
+  ["still registered is never true", A, "const registered = existsSync(admin);", "const registered = false;", "(2) refusal"],
+  ["the last-part link test removed", A, "lstatSync(root).isSymbolicLink()", "false", "(4) last part"],
+  ["the link test also read on the parent", A, "lstatSync(root).isSymbolicLink()", "(lstatSync(root).isSymbolicLink() || lstatSync(resolve(root, '..')).isSymbolicLink())", "(3) a link in a parent"],
+  ["the folder check after git's exit 0 removed", A, "const left = existsSync(root);", "const left = false;", "(9)"],
+  ["the read pass skipped", A, "if (plan.blockers.length || plan.unreadable) {", "if (false) {", "(10)"],
+  ["the link test in the walk removed", A, "if (st.isSymbolicLink()) { out.links.push(p); continue; }", "", "(11)"],
+  ["readLeft: the try around readdir removed", A, "let names; try { names = readdir(dir); } catch (e) { out.unreadable = out.unreadable || { code: (e && e.code) || 'ERR', path: dir }; return; }", "const names = readdir(dir);", "(12a)"],
 ];
 let survived = 0, missing = 0;
 const only = process.env.MUTANT_ONLY;
@@ -27,7 +36,7 @@ for (const [name, file, find, repl, expect] of RUN) {
     const n = t.split(find).length - 1;
     if (n !== 1) { missing++; console.log(`MISSING  ${name} (target text found ${n} times in ${file})`); continue; }
     writeFileSync(p, t.split(find).join(repl), 'utf8');
-    const r = spawnSync(process.execPath, [join(dir, 'test', 'remove-worktree.test.mjs')], { encoding: 'utf8', timeout: 120000, env: { ...process.env, OMNIKOM_DEPT_TOOLS: dir, OMNIKOM_REPO_ROOT: resolve(TOOLS, '..', '..') } });
+    const r = spawnSync(process.execPath, [join(dir, 'test', 'remove-worktree.test.mjs')], { encoding: 'utf8', timeout: 300000, env: { ...process.env, OMNIKOM_DEPT_TOOLS: dir, OMNIKOM_REPO_ROOT: resolve(TOOLS, '..', '..') } });
     const red = ((r.stdout || '').match(/^FAIL .*$/gm) || []);
     const caught = r.status !== 0 && red.some(l => l.includes(expect));
     if (!caught) survived++;
