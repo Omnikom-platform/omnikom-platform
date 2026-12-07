@@ -34,6 +34,7 @@ import { trainTests } from './train.mjs';
 import { makeCheck, mutateRunTests } from './mutate-run.mjs';
 import { takeDbTests } from './take-db.mjs';
 import { selectTests } from './select.mjs';
+import { probeTests } from './probe.mjs';
 
 const onlyUnit = process.argv.includes('--unit'), onlyDb = process.argv.includes('--db');
 // --bail stops at the first FAIL (test/mutate.mjs: a caught mutant needs one red check; a run with no FAIL still runs everything); see makeCheck
@@ -1935,6 +1936,7 @@ const MODULES = {
   runSinkTests: () => runSinkTests({ check, lib }),
   skillCheckTests: () => skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   sessionTests: () => sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  probeTests: () => probeTests({ check, cli }),
 };
 const modulesAt = process.argv.indexOf('--modules');
 const wanted = modulesAt < 0 ? null : String(process.argv[modulesAt + 1] ?? '').split(',').map(s => s.trim()).filter(Boolean);
