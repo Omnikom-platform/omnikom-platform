@@ -1,0 +1,591 @@
+[
+ {
+  "name": "full: site, two profiles, local",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "real-estate",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://two-state-realty.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "local",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [
+     "CA",
+     "NV"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [
+     "Fakeville",
+     "Mockton"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p1",
+    "value": {
+     "kind": "branch",
+     "city": "Fakeville",
+     "state": "CA",
+     "address": "1 Test Way",
+     "profile": "https://maps.test/place-1"
+    },
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p2",
+    "value": {
+     "kind": "branch",
+     "city": "Mockton",
+     "state": "NV",
+     "address": "1 Test Way",
+     "profile": "https://maps.test/place-2"
+    },
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": []
+ },
+ {
+  "name": "no site, local, one profile",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "plumbing",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "none",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "local",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [
+     "CA"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [
+     "Fakeville"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p1",
+    "value": {
+     "kind": "branch",
+     "city": "Fakeville",
+     "state": "CA",
+     "address": "1 Test Way",
+     "profile": "https://maps.test/place-1"
+    },
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": [
+   "anchors",
+   "index",
+   "search-console",
+   "site-checks",
+   "site-phrases",
+   "speed"
+  ],
+  "noRule": [
+   "profile-none",
+   "not-local"
+  ]
+ },
+ {
+  "name": "profile none (bakery)",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "bakery",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://profile-none-bakery.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "local",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [
+     "CA"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [
+     "Fakeville"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p1",
+    "value": {
+     "kind": "branch",
+     "city": "Fakeville",
+     "state": "CA",
+     "address": "1 Test Way",
+     "profile": "none"
+    },
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": [
+   "listing"
+  ],
+  "noRule": [
+   "site-none",
+   "not-local"
+  ]
+ },
+ {
+  "name": "not local, served place with profile",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "consulting",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://wide-consulting.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "several-states",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [
+     "CA",
+     "NV"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [],
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p1",
+    "value": {
+     "kind": "served",
+     "city": "Fakeville",
+     "state": "CA",
+     "address": null,
+     "profile": "https://maps.test/place-1"
+    },
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": [
+   "directories",
+   "maps"
+  ],
+  "noRule": [
+   "profile-none",
+   "site-none"
+  ]
+ },
+ {
+  "name": "not local, one branch office with profile",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "software",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://country-software.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "country",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [],
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p1",
+    "value": {
+     "kind": "branch",
+     "city": "Fakeville",
+     "state": "CA",
+     "address": "1 Test Way",
+     "profile": "https://maps.test/place-1"
+    },
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": [
+   "directories",
+   "maps"
+  ],
+  "noRule": [
+   "profile-none"
+  ]
+ },
+ {
+  "name": "profile never asked (unknown)",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "cafe",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://unknown-profile-cafe.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "local",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [
+     "CA"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [
+     "Fakeville"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p1",
+    "value": {
+     "kind": "branch",
+     "city": "Fakeville",
+     "state": "CA",
+     "address": "1 Test Way",
+     "profile": "unknown"
+    },
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": [],
+  "noRule": [
+   "profile-none"
+  ]
+ },
+ {
+  "name": "site only, nothing else",
+  "answers": [
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "none",
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": [
+   "anchors",
+   "index",
+   "search-console",
+   "site-checks",
+   "site-phrases",
+   "speed"
+  ],
+  "noRule": [
+   "profile-none",
+   "not-local"
+  ]
+ },
+ {
+  "name": "online only, no place row",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "software",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://online-only.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "online",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [],
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": [
+   "directories",
+   "maps"
+  ],
+  "noRule": [
+   "profile-none"
+  ]
+ },
+ {
+  "name": "half-filled: site and reach answered, no place row",
+  "answers": [
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://half-filled.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "local",
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": [],
+  "noRule": [
+   "profile-none"
+  ]
+ },
+ {
+  "name": "nothing answered",
+  "answers": [],
+  "switches": [],
+  "off": [],
+  "noRule": [
+   "profile-none",
+   "site-none",
+   "not-local"
+  ]
+ },
+ {
+  "name": "manager ON over not-local (maps)",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "consulting",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://wide-consulting.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "several-states",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [
+     "CA",
+     "NV"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [],
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p1",
+    "value": {
+     "kind": "served",
+     "city": "Fakeville",
+     "state": "CA",
+     "address": null,
+     "profile": "https://maps.test/place-1"
+    },
+    "source": "told"
+   }
+  ],
+  "switches": [
+   {
+    "part": "maps",
+    "mode": "on",
+    "reason": "the manager said so",
+    "by_staff": "11111111-1111-4111-8111-111111111111",
+    "at": "2026-12-04T10:00:00Z"
+   }
+  ],
+  "off": [
+   "directories"
+  ],
+  "managerOn": [
+   "maps"
+  ]
+ },
+ {
+  "name": "manager OFF serp",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "real-estate",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://two-state-realty.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "local",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [
+     "CA"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [
+     "Fakeville"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p1",
+    "value": {
+     "kind": "branch",
+     "city": "Fakeville",
+     "state": "CA",
+     "address": "1 Test Way",
+     "profile": "https://maps.test/place-1"
+    },
+    "source": "told"
+   }
+  ],
+  "switches": [
+   {
+    "part": "serp",
+    "mode": "off",
+    "reason": "the manager said so",
+    "by_staff": "11111111-1111-4111-8111-111111111111",
+    "at": "2026-12-04T10:00:00Z"
+   }
+  ],
+  "off": [],
+  "managerOff": [
+   "serp"
+  ]
+ }
+]

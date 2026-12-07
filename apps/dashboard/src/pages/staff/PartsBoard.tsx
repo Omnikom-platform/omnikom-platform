@@ -3,7 +3,7 @@
 // the page (part 2) passes the board and the two calls. DP-1.7-01 to DP-1.7-06; the rules and the words are in parts-view.ts.
 import { useRef, useState } from 'react';
 import css from './Parts.module.css';
-import { WORDS, applyAll, flipPart, partView, canGather, makeGatherer, type ActiveRun, type BoardPart, type ClientBoard, type PlanEntry, type QueueRun, type SetPart } from './parts-view';
+import { WORDS, applyAll, flipPart, partView, canGather, makeGatherer, type ActiveRun, type BoardPart, type ClientBoard, type QueueRun, type SetPart } from './parts-view';
 
 export interface PartsBoardViewProps {
   parts: BoardPart[];
@@ -79,7 +79,7 @@ export function PartsBoardView({ parts, drafts, notices, note, onDraft, onFlip, 
 export interface PartsBoardProps {
   board: ClientBoard;
   setPart: SetPart;
-  applyPlan: (list: PlanEntry[]) => Promise<unknown>;
+  applyPlan: () => Promise<unknown>;
   queueRun: QueueRun;
   activeRun?: ActiveRun | null;
 }

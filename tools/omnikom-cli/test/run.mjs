@@ -33,6 +33,7 @@ import { truthTests } from './truth.mjs';
 import { trainTests } from './train.mjs';
 import { makeCheck, mutateRunTests } from './mutate-run.mjs';
 import { takeDbTests } from './take-db.mjs';
+import '../../part-plan/test/plan.test.mjs';
 
 const onlyUnit = process.argv.includes('--unit'), onlyDb = process.argv.includes('--db');
 // --bail stops at the first FAIL (test/mutate.mjs: a caught mutant needs one red check; a run with no FAIL still runs everything); see makeCheck

@@ -20,6 +20,7 @@ proven on staging through the CLI the testing department provides.
 - `tools/check-platform-keys.mjs`
 - `tools/design-engine/`
 - `tools/site-backup/`
+- `tools/part-plan/`
 - `.github/`
 - `tools/deploy-functions.mjs`
 - `tools/github-secrets.mjs`

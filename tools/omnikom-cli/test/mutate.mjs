@@ -1172,6 +1172,7 @@ const MUTANTS = [
   ['staff add: the pair is not compared', 'commands/staff.mjs', "if (String(code).toLowerCase() !== pairCode(factors[0])) return refuse('PAIR-MISMATCH', 'the pairing code does not match the login\\'s factor');", '', 'unit'],
   ['staff add: the factor id is not written', 'commands/staff.mjs', 'on conflict (user_id) do update set factor_id = excluded.factor_id where', 'on conflict (user_id) do update set factor_id = public.staff.factor_id where', 'unit'],
   ['staff add: a set factor is overwritten', 'commands/staff.mjs', ' where public.staff.factor_id is null returning user_id;', ' returning user_id;', 'unit'],
+  ['the glue holds its own rule', 'tools/part-plan/plan.mjs', 'return plan(positionOf(answers), switches, undefined, parts);', 'const r = plan(positionOf(answers), switches, undefined, parts); for (const p of r.parts) if (p.id === \'listing\') { p.on = false; p.mode = \'OFF\'; p.rule = \'local\'; } return r;', 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the
