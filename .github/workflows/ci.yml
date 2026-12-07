@@ -1,5 +1,5 @@
 # CI, the land run (CI-DIET, owner M424 "I want a test to take a few seconds"). The master ruleset 27752725 requires these 9 job names
-# (tools/omnikom-cli/required-checks.txt), so there are 9 jobs; each runs one group of the fast steps for what this push touches:
+# (tools/omnikom-cli/required-checks.txt), so there are 9 required jobs plus the parts matrix (platform CLI mutants part k of 9, one runner each, lib/select.mjs CHANGED_PARTS); each runs one group of the fast steps for what this push touches:
 # node tools/omnikom-cli/omnikom.mjs test --changed --group <id>   (lib/select.mjs: the changed files since the merge base, mapped through the
 # impact graph). A group no change reaches prints SKIP and passes. gitleaks and actionlint always run. Mutants, the CLI full suite, the
 # industry run and order proof run in full.yml (nightly at 02:17 UTC, on demand, and on check/*/*-fullproof). omnikom land and the pre-push hook wait for these 9 jobs
@@ -125,9 +125,41 @@ jobs:
             sudo apt-get install -y postgresql
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
-      # this step also runs "CLI changed-parts mutants": the mutants of the CLI files the push changes (tools/omnikom-cli/test/mutate.mjs --changed)
+      # "CLI changed-parts mutants" (the mutants of the CLI files the push changes) run in the job cli-mutants, the parts of the matrix, not here
       - name: Test what this push touches
         run: node tools/omnikom-cli/omnikom.mjs test --changed --group cli
+
+  cli-mutants:
+    name: platform CLI mutants part ${{ matrix.part }} of 9
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - name: Check out the repository with its whole history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+      - name: PostgreSQL 16 binaries on PATH (the image's own; apt install postgresql only if the image lacks them)
+        run: |
+          if [ -x /usr/lib/postgresql/16/bin/initdb ]; then
+            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          else
+            sudo apt-get update
+            sudo apt-get install -y postgresql
+            printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
+          fi
+      # this job runs "CLI changed-parts mutants" for its part only; a part with no rows prints SKIP and passes; the rows of the part come from test/mutant-seconds.tsv (lib/select.mjs CHANGED_PARTS, PART_BUDGET_S)
+      - name: Test this part of what this push touches
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group cli --part ${{ matrix.part }}/9
 
   dashboard:
     name: dashboard (type check, unit tests, plan gate)
