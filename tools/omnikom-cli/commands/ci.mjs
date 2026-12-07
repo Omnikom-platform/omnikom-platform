@@ -20,6 +20,9 @@ import { GATES_ROOT, treeOf, withTreeCheckout } from '../lib/checkout.mjs';
 const skip = l => l.trim() === '' || /^\s*#/.test(l);
 const ind = l => l.length - l.trimStart().length;
 
+// a step env is modelled only as KEY: ${{ secrets.NAME }} (the value comes from omnikom ci's own environment)
+const SECRET_REF = /^\$\{\{ *secrets\.([A-Z0-9_]+) *\}\}$/;
+
 function scalar(raw, at) {
   const s = raw.trim();
   if (s === '') return '';
@@ -120,7 +123,7 @@ function parseSteps(lines, i, job, fail) {
     if (d <= 4) break;
     let text;
     if (d === 6 && lines[i].startsWith('- ', 6)) {
-      step = { name: '', uses: '', with: {}, run: '', if: '', extra: [], line: i + 1 };
+      step = { name: '', uses: '', with: {}, run: '', if: '', env: null, extra: [], line: i + 1 };
       job.steps.push(step);
       text = lines[i].slice(8);
     } else if (d === 8 && step) text = lines[i].slice(8);
@@ -153,6 +156,8 @@ function parseSteps(lines, i, job, fail) {
     } else if (key === 'with') {
       if (typeof value !== 'object') fail(i - 1, 'with must be a map');
       step.with = value;
+    } else if (key === 'env' && value && typeof value === 'object' && Object.keys(value).length > 0 && Object.values(value).every(v => SECRET_REF.test(v))) {
+      step.env = Object.fromEntries(Object.entries(value).map(([k, v]) => [k, SECRET_REF.exec(v)[1]]));
     } else step.extra.push(key);
   }
   return i;
@@ -259,7 +264,9 @@ const actions = {
     const toks = tokenize(oneLine(step));
     if (toks[0] !== 'node') return { ok: false, lines: [`expected a node command, found '${toks[0]}'`] };
     if (toks.some(t => /[$*?]/.test(t))) return { ok: false, lines: ['a variable or a wildcard in a node command is not modelled'] };
-    return exec(st, process.execPath, toks.slice(1));
+    const env = { ...st.childEnv };
+    for (const [k, name] of Object.entries(step.env || {})) { if (st.ctx.env[name] !== undefined) env[k] = st.ctx.env[name]; else delete env[k]; }
+    return exec({ ...st, childEnv: env }, process.execPath, toks.slice(1));
   },
   'npm-ci': async (step, st) => {
     const toks = tokenize(oneLine(step));
@@ -355,6 +362,7 @@ async function runStep(step, st) {
   const row = ROWS.find(r => { if (typeof r.name === 'string') return r.name === step.name; m = r.name.exec(step.name); return Boolean(m); });
   if (!row) return { ok: false, lines: [`step not mapped: ${step.name || step.uses || '(unnamed)'}`] };
   if (step.extra.length) return { ok: false, lines: [`step '${step.name}' uses ${step.extra.join(', ')}, which omnikom ci does not model`] };
+  if (step.env && row.run !== actions.node) return { ok: false, lines: ['env on a step omnikom ci does not run with node'] };
   if (step.if && step.if !== 'always()') return { ok: false, lines: [`step '${step.name}' has if: ${step.if}, which omnikom ci does not model`] };
   try { return await row.run(step, st, m); } catch (e) { return { ok: false, lines: [`${step.name}: ${String((e && e.message) || e).slice(0, 200)}`] }; }
 }

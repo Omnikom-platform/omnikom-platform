@@ -990,6 +990,32 @@ async function toolsAndCi() {
     r = await ciRun(rt, [], { env: { SOME_SECRET_KEY: SEC2 } });
     const rj = await ciRun(rt, ['--json'], { env: { SOME_SECRET_KEY: SEC2 } });
     check('ci hygiene: a secret that a step prints is masked in the text lines and in --json', !r.all.includes(SEC2) && r.stdout.includes('<redacted:SOME_SECRET_KEY>') && !rj.all.includes(SEC2) && rj.all.includes('<redacted:SOME_SECRET_KEY>'), r.all.slice(0, 300));
+    // a step env: only KEY: ${{ secrets.NAME }} on a node step, passed from the CLI's own environment when set
+    const J5V = 'j5-secret-value-not-printed';
+    const ENVK = (v, base = RUN('CLI unit tests', 'node jobs/ok.mjs')) => base + `        env:\n          K: ${v}\n`;
+    const j5spawn = () => recorder(fresh(), {}, false);
+    let j5s = j5spawn();
+    rt = mkRoot(YML(JOB('e', ENVK('${{ secrets.K }}'))));
+    r = await ciRun(rt, [], { env: { K: J5V }, deps: { spawn: j5s } });
+    const j5c = j5s.log.find(c => c.cmd === process.execPath && c.args[0] === 'jobs/ok.mjs');
+    check('ci env: a node step with env K: ${{ secrets.K }} gets K from the CLI environment, PASSes, and the value is not printed', Boolean(j5c) && j5c.opts.env.K === J5V && r.exit === 0 && /^PASS e /m.test(r.stdout) && !r.all.includes(J5V), r.all.slice(0, 300));
+    j5s = j5spawn();
+    r = await ciRun(rt, [], { deps: { spawn: j5s } });
+    const j5d = j5s.log.find(c => c.cmd === process.execPath && c.args[0] === 'jobs/ok.mjs');
+    check('ci env: the same step with no K in the CLI environment runs without K and PASSes', Boolean(j5d) && !('K' in j5d.opts.env) && r.exit === 0 && /^PASS e /m.test(r.stdout), r.all.slice(0, 300));
+    const j5bad = [];
+    for (const v of ['x', '${{ vars.K }}']) {
+      r = await ciRun(mkRoot(YML(JOB('e', ENVK(v)))), [], { env: { K: J5V }, deps: { spawn: j5spawn() } });
+      j5bad.push(r.exit === 1 && /FAIL e .*env, which omnikom ci does not model/.test(r.stdout));
+    }
+    check('ci env: a literal env value and a ${{ vars.K }} env value each FAIL as not modelled', j5bad.length === 2 && j5bad.every(Boolean), JSON.stringify(j5bad) + ' ' + r.all.slice(0, 200));
+    j5s = j5spawn();
+    const j5rt = mkRoot(YML(JOB('e', ENVK('${{ secrets.L }}'))));
+    r = await ciRun(j5rt, [], { env: { K: J5V }, deps: { spawn: j5s } });
+    const j5u = j5s.log.find(c => c.cmd === process.execPath && c.args[0] === 'jobs/ok.mjs');
+    check('ci env: K: ${{ secrets.L }} with K set and no L gives no K in the child', Boolean(j5u) && !('K' in j5u.opts.env) && r.exit === 0 && /^PASS e /m.test(r.stdout), r.all.slice(0, 300));
+    r = await ciRun(mkRoot(YML(JOB('e', ENVK('${{ secrets.K }}', CHECKOUT)))), [], { env: { K: J5V }, deps: { spawn: j5spawn() } });
+    check('ci env: a secrets env on a step that is not a node step FAILs', r.exit === 1 && /FAIL e .*env on a step omnikom ci does not run with node/.test(r.stdout), r.all.slice(0, 300));
 
     // usage, and shapes the table does not model
     r = await ciRun(rt, ['--target', 'staging']);
