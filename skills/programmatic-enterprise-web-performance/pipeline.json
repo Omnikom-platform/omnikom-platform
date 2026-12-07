@@ -1428,7 +1428,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
-   "brief": "The collector runs the local map grid only (--maps-only), headless from the US exit, after local-grid-plan has written the grid requests. Antidetect pacing. On a robot check it hard-reloads up to three times, then ticks the checkbox at most twice; an image grid is never solved: that page is recorded as a robot check and the run goes on.",
+   "brief": "The collector runs the local map grid only (--maps-only), headless from the US exit, after local-grid-plan has written the grid requests. Antidetect pacing. On a robot check it hard-reloads up to three times, then ticks the checkbox at most twice; an image grid is never solved: that page is recorded as a robot check and the run goes on. A capture is counted only when it carries method \"maps-viewport\" and viewport {lat, lng, zoom} (the plan's request template has both).",
    "engines": [
     "google"
    ]

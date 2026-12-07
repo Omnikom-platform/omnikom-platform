@@ -30,7 +30,7 @@ async function scenarios(dir) {
   try {
     // ---------------- A: live-target.mjs writes snapshots/latest.json on every successful run ----------------
     const mini = path.join(tmp, "mini"); fs.mkdirSync(mini);
-    for (const f of ["live-target.mjs", "lib-main.mjs", "lib-polite.mjs", "state.mjs", "netguard-import.mjs"]) fs.copyFileSync(path.join(dir, f), path.join(mini, f));
+    for (const f of ["live-target.mjs", "lib-main.mjs", "lib-polite.mjs", "state.mjs", "netguard-import.mjs", "lib-position.mjs"]) fs.copyFileSync(path.join(dir, f), path.join(mini, f));
     fs.writeFileSync(path.join(mini, "snapshot-site.mjs"), `import fs from "node:fs"; import path from "node:path";
 const dir = process.argv[3];
 if (process.env.STUB_FAIL) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, "_site.json"), JSON.stringify({ stoppedEarly: "429" })); process.exit(3); }
@@ -107,7 +107,7 @@ console.log("stand-in crawl done");
     check("C: the earlier 'BLOCKED: N answers missing' line (with the optional count) is still there for the main session", cl.some((l) => /^BLOCKED: \d+ answers missing/.test(l)) && cl.findIndex((l) => /^NEEDS-INPUT intake:/.test(l)) < cl.length - 1, c.so.slice(-400));
     // ---------------- K: every script step's BLOCKED path that is cheap to reach on a bare fixture ----------------
     const lib = await import(pathToFileURL(path.join(dir, "lib-pipeline.mjs")).href + "?" + Math.random());
-    const man = lib.loadManifest(path.join(here, "..", "pipeline.json")).manifest;
+    const man = lib.loadManifest(path.join(dir, "..", "pipeline.json")).manifest; // dir, not here: a mutant copy carries its own pipeline.json (lib-test-kit copies it), so a mutant can change the manifest
     // steps that cannot show a BLOCKED path on a bare fixture, and why (printed, not asserted: a step that is changed to conform simply moves to the checked list)
     const UNREACHED = {
       doctor: "never BLOCKED: it reports which sources and keys are missing as information and looks up the latest Common Crawl release (a network call)",
@@ -120,6 +120,8 @@ console.log("stand-in crawl done");
       "ai-ask": "it drives the work browser (our own window on a debugging port) by running ai-ask-engine.mjs: the run opens that browser, never this test; the asking and the BLOCKED paths are proven on one live ask the head runs through the machine lock, and its asked.json path and capture->count->import chain are test-ai-ask-engine.mjs's",
       "client-copy-pdf": "a missing copy is exit 1 by design (the engine blocks it before the script starts); the PDF needs a headless browser, never started here",
     };
+    const seenVars = [], testVars = (v) => (seenVars.push(v), v);
+    const subst = (args, v) => { testVars(v); try { return lib.substitute(args, v); } catch { return args; } }; // a missing value shows in G0, not as a crash that hides it
     const kEnv = { VANTAGE_HOME: path.join(tmp, "vantage-home") };
     const noPipe = [];
     const PIPE_EXEMPT = ["authority-anchors"]; // WO 42's script: it ends 'BLOCKED: ...; unblocks: ...', theirs to change
@@ -127,8 +129,8 @@ console.log("stand-in crawl done");
     let kRan = 0;
     for (const st of man.steps.filter((x) => x.script && !(x.id in UNREACHED))) {
       const cwdK = path.join(tmp, "k-" + st.id), runDir = path.join(cwdK, "site-checks", "contract-test.test"), pewp = path.join(runDir, ".pewp");
-      const vars = { url: SITE, client: "c", host: "contract-test.test", skill: path.join(here, ".."), runDir, pewp, work: path.join(runDir, "work") };
-      const args = lib.substitute(st.args, vars).map((a, i, arr) => (arr[i - 1] === "--cwd" ? cwdK : a));
+      const vars = { url: SITE, client: "c", host: "contract-test.test", skill: path.join(here, ".."), runDir, pewp, work: path.join(runDir, "work"), data: cwdK };
+      const args = subst(st.args, vars).map((a, i, arr) => (arr[i - 1] === "--cwd" ? cwdK : a));
       fs.mkdirSync(cwdK, { recursive: true });
       const r = await run(path.basename(st.script), args, { env: kEnv, timeout: 60000 });
       const ll = lastLine(r.out);
@@ -137,6 +139,11 @@ console.log("stand-in crawl done");
       if (r.code === 3 && /^BLOCKED: /.test(ll) && !full) noPipe.push(st.id);
       check(`K: ${st.id}: on a bare fixture (no pewp files, no key, no network) it is ${skip ? `SKIPPED: exit 4 and the last line is '${skip}'` : "BLOCKED: exit 3 and the last line is 'BLOCKED: <what> | unblocks: <what would>'"}${exempt ? " (only the 'BLOCKED: ' start is demanded of this one: WO 42's script)" : ""}`, skip ? r.code === 4 && ll === skip : r.code === 3 && (exempt ? /^BLOCKED: /.test(ll) : full), `exit ${r.code}; last line: ${ll.slice(0, 260)}`);
     }
+    // confirm-profile: exit 0 only when the position says there are no places (an absent position.json is BLOCKED, shown by the loop above)
+    { const cwdC = path.join(tmp, "k-confirm-noplaces"), pw = path.join(cwdC, "site-checks", "contract-test.test", ".pewp");
+      fs.mkdirSync(pw, { recursive: true }); fs.writeFileSync(path.join(pw, "position.json"), JSON.stringify({ places: [] }));
+      const r = await run("confirm-profile.mjs", [pw, "--check"], { env: kEnv, timeout: 60000 }), ll = lastLine(r.out);
+      check("K: confirm-profile: a position.json that holds no places is exit 0 and the last line is 'confirm-profile: no places in position.json, nothing to confirm'", r.code === 0 && ll === "confirm-profile: no places in position.json, nothing to confirm", `exit ${r.code}; last line: ${ll.slice(0, 260)}`); }
     check(`K: ${kRan} script steps checked; not reached on a bare fixture (${Object.keys(UNREACHED).length}): ${Object.entries(UNREACHED).map(([k, v]) => `${k} (${v})`).join("; ")}`, kRan + Object.keys(UNREACHED).length === man.steps.filter((x) => x.script).length, `checked ${kRan} + unreached ${Object.keys(UNREACHED).length} is not the ${man.steps.filter((x) => x.script).length} script steps of the manifest`);
     check("K: the assistants steps: ai-prompt, ai-lock and ai-count are run here with their manifest args (they are in the checked list), and ai-ask, the one that drives the work browser, is named as not run here, with its reason", ["ai-prompt", "ai-lock", "ai-count"].every((id) => man.steps.some((s) => s.id === id && s.script && !(id in UNREACHED))) && man.steps.some((s) => s.id === "ai-ask" && s.needsBrowser === "work") && /work browser/.test(UNREACHED["ai-ask"] || ""), "ai-prompt, ai-lock, ai-count or ai-ask is missing from the manifest, or ai-ask is not named as not run here");
     check(`K: the BLOCKED last lines without the full form ' | unblocks: ' are only the exempt ones (${noPipe.join(", ") || "none"})`, noPipe.every((x) => PIPE_EXEMPT.includes(x)), `not exempt and not in the full form: ${noPipe.filter((x) => !PIPE_EXEMPT.includes(x)).join(", ")}`);
@@ -153,10 +160,10 @@ console.log("stand-in crawl done");
         const cwd = path.join(tmp, "t-" + name), runDir = path.join(cwd, "site-checks", TH), pewp = path.join(runDir, ".pewp");
         W(path.join(pewp, "business.json"), BIZ);
         for (const [rel, body] of Object.entries(files)) W(path.join(pewp, rel), body);
-        return { cwd, runDir, pewp, vars: { url: TURL, client: "c", host: TH, skill: TSKILL, runDir, pewp, work: path.join(runDir, "work") } };
+        return { cwd, runDir, pewp, vars: testVars({ url: TURL, client: "c", host: TH, skill: TSKILL, runDir, pewp, work: path.join(runDir, "work"), data: cwd }) };
       };
       const stepRun = async (id, w) => {
-        const st = stepT(id), args = lib.substitute(st.args, w.vars).map((a, i, arr) => (arr[i - 1] === "--cwd" ? w.cwd : a));
+        const st = stepT(id), args = subst(st.args, w.vars).map((a, i, arr) => (arr[i - 1] === "--cwd" ? w.cwd : a));
         const start = Date.now(), r = await run(path.basename(st.script), args, { timeout: 120000 });
         return { r, ev: lib.evidenceState(st, w.vars, { since: start }) };
       };
@@ -247,7 +254,12 @@ console.log("stand-in crawl done");
         "analysis-judge": "a headless model call (a network host); test-judge.mjs runs it with a fake model",
         "client-copy-pdf": "a headless browser prints the copy",
         "ai-ask": "it drives the work browser by running ai-ask-engine.mjs: the run opens that browser, never this test; it is proven on one live ask the head runs through the machine lock, and test-ai-ask-engine.mjs covers its asked.json path and its capture->count->import chain",
-        "capture-bing": "it drives the work browser: the run opens that browser, never this test; test-read-bing.mjs proves it with a fake browser and test-read-bing-browser.mjs reads invented pages in a test browser (the head runs that one through the machine lock)",
+        "capture-collect": "it runs the antidetect collector (a browser and the network, capture-collect.mjs:74); the K group shows its BLOCKED path", "collect-demand": "the same collector, one family (capture-collect.mjs:43)", "collect-serp": "the same collector, one family", "collect-trends": "the same collector, one family", "collect-social": "the same collector, one family", "collect-ads": "the same collector, one family", "collect-index": "the same collector, one family", "collect-maps": "the same collector, one family", "collect-reviews": "the same collector, one family", "capture-maps": "the same collector, the maps grid only (capture-collect.mjs --maps-only)",
+        "capture-directories": "it reads city directories over the network (capture-collect.mjs --directories-only, curl-only)",
+        "phrases-check": "it reads the phrases Claude proposed and asks the Bing Webmaster API about them (a key and a network host); the K group shows it with no phrase to check",
+        "confirm-profile": "it asks staff one question per place and waits for the answers; the K group shows it with no place",
+        "rivals-check": "it makes one GET to each rival's evidence page (a network host)",
+        "page-plan": "it needs targets.json and the approved business from the analysis; test-page-plan-step.mjs builds them",
         checker: "the rule program judges a snapshot folder; test-checker-rules.mjs builds it",
         "approve-business": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders", "approve-seeds": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders",
         "approve-competitors": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders", "approve-cost": "the head's sign-off of a research plan up to 150 requests, written by rule; test-sign-by-rule.mjs runs it with these args on fixture folders",
@@ -258,15 +270,21 @@ console.log("stand-in crawl done");
     // ---------------- R: report-live run with its manifest args reads the checker step's result where that step writes it (SKILL-REPORT-1) ----------------
     {
       const st = man.steps.find((x) => x.id === "report-live"), cwdR = path.join(tmp, "r-report"), runDir = path.join(cwdR, "site-checks", "contract-test.test"), pewp = path.join(runDir, ".pewp"), sd = path.join(runDir, "snapshots", "2026-11-10");
-      const vars = { url: SITE, client: "c", host: "contract-test.test", skill: path.join(here, ".."), runDir, pewp, work: path.join(runDir, "work") }, rep = path.join(pewp, "report.json");
+      const vars = { url: SITE, client: "c", host: "contract-test.test", skill: path.join(here, ".."), runDir, pewp, work: path.join(runDir, "work"), data: cwdR }, rep = path.join(pewp, "report.json");
       W(path.join(sd, "_site.json"), { finishedAt: "2026-11-10T10:00:00Z", runs: 1, stoppedEarly: null, pages: [{ url: SITE, slug: "home", status: 200 }] });
       for (const [f, body] of [["site/robots.json", { status: 200, groups: [] }], ["site/sitemaps.json", { urlCount: 1 }], ["site/probes.json", { notFound: { finalStatus: 404 } }], ["pages/home/response.json", { headers: {} }]]) W(path.join(sd, f), body);
-      const args = lib.substitute(st.args, vars).map((a, i, arr) => (arr[i - 1] === "--cwd" ? cwdR : a));
+      const args = subst(st.args, vars).map((a, i, arr) => (arr[i - 1] === "--cwd" ? cwdR : a));
       const r1 = await run("report-live.mjs", args, { timeout: 120000 });
       check("R: report-live with its manifest args, a complete snapshot and no checker result: exit 3, the last line is the BLOCKED line for {work}/checker/.checks/causes.json naming the checker step, no report.json", r1.code === 3 && /^BLOCKED: no readable checker result at .*work[\\/]checker[\\/]\.checks[\\/]causes\.json .*\| unblocks: the checker step of pipeline\.json/.test(lastLine(r1.so)) && !fs.existsSync(rep), `exit ${r1.code}; ${r1.out.slice(-400)}`);
       W(path.join(vars.work, "checker", ".checks", "causes.json"), [{ id: "C01", severity: "high", rules: ["MET-001"], problem: "p", fix: "f", pages: 1, scripts: [] }]);
       const r2 = await run("report-live.mjs", args, { timeout: 120000 }), rcR = fs.existsSync(rep) ? J(rep)?.questions?.[0]?.facts?.rootCauses : null;
       check("R: with the checker step's causes.json at {work}/checker/.checks the same command exits 0 and report.json's rootCauses has total 1 and cacheFile work/checker/.checks/causes.json", r2.code === 0 && rcR?.value?.total === 1 && rcR.cacheFile === "work/checker/.checks/causes.json", `exit ${r2.code}; ${JSON.stringify(rcR)}; ${r2.out.slice(-300)}`);
+    }
+    // G0: every placeholder in a manifest step's args has a value in each vars object this suite substitutes with (the placeholder set comes from lib.substitute, never a copied list)
+    {
+      let bad = null;
+      for (const v of seenVars) for (const st of man.steps.filter((x) => x.script)) { try { lib.substitute(st.args, v); } catch (e) { bad ||= `step ${st.id}: ${e.message}`; } }
+      check("G0: every placeholder in pipeline.json args has a value in each test vars", seenVars.length >= 3 && !bad, bad || `only ${seenVars.length} vars objects seen`);
     }
     const net = fs.existsSync(netLog) ? fs.readFileSync(netLog, "utf8").trim() : "";
     check("contracts: nothing in this suite left the machine (network guard log empty)", !net, net);
@@ -276,6 +294,7 @@ console.log("stand-in crawl done");
 
 const LT = "live-target.mjs", LG = "local-grid.mjs";
 const MUTANTS = [
+  { name: "a manifest placeholder no test vars has a value for", patches: [{ file: "../pipeline.json", from: "\"scripts/doctor.mjs\",\n   \"args\": [\n    \"{key}\",", to: "\"scripts/doctor.mjs\",\n   \"args\": [\n    \"{key}\", \"{nowhere}\"," }], expect: [/^G0:/] },
   { name: "a reuse does not write the pointer", patches: [{ file: LT, from: "pointer(last.dir, last.finishedAt, true); ", to: "" }], expect: [/^A: a REUSE/] },
   { name: "a new snapshot does not write the pointer", patches: [{ file: LT, from: "pointer(dir, fin, false); ", to: "" }], expect: [/^A: a new snapshot writes/, /^A: --fresh takes a new snapshot/] },
   { name: "a reuse says reused false", patches: [{ file: LT, from: "pointer(last.dir, last.finishedAt, true);", to: "pointer(last.dir, last.finishedAt, false);" }], expect: [/^A: a REUSE/] },

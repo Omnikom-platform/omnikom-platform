@@ -15,6 +15,7 @@ import path from "node:path";
 import { context, J, W, UA, runCli } from "./research-lib.mjs";
 import { run as discover, table } from "./competitors-discover.mjs";
 
+import { Blocked } from "./research-lib.mjs"; // its own line: RIVALS-LOCAL edits the import lines above
 export const STATES = ["shown", "name-missing", "not-found", "http-error", "no-answer", "rate-limited", "not-checked"];
 const HEADERS = { "user-agent": UA, accept: "text/html,*/*;q=0.8" };
 const strip = (s) => String(s ?? "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
@@ -42,7 +43,7 @@ async function checkOne(row, url, timeoutMs, fetchFn) {
 export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch } = {}) {
   const candFile = path.join(ctx.rdir, "competitors-candidates.json");
   const doc = J(candFile, null), list = Array.isArray(doc) ? doc : Array.isArray(doc?.rows) ? doc.rows : null;
-  if (!list) throw new Error(candFile + " is not readable: run the rivals step first");
+  if (!list) throw new Blocked("competitors-candidates.json is not readable | unblocks: run the rivals step first");
   const limited = new Set(), seen = new Map(), checkedRows = [], states = new Map();
   for (const row of list) {
     const url = typeof row.evidenceUrl === "string" ? row.evidenceUrl : "";
