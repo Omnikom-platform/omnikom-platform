@@ -11,6 +11,7 @@
 // empty, wrongly formed, with a repeated name or naming a file that is not there is a STOP: exit 1, no test started.
 // --list long (2026-12-07, WIRE-32): the list is <dir>/ci-tests-long.json (the slow tests, run by full.yml only); the same checks run on it, and a file named in both
 // lists is a STOP.
+// A test-*.mjs in <dir> that is in neither list nor on tools/omnikom-cli/no-test.tsv is a STOP naming it (it would never run on GitHub).
 // The rule for the list: a test goes in only when it has been seen green, with its seeded faults, on GitHub's runner.
 // Exit 0 = every listed test green; 1 = a red test or a STOP; 2 = a wrong argument.
 import fs from "node:fs";
@@ -67,6 +68,15 @@ const mine = shard ? list.filter((e, x) => x % shard.n === shard.i - 1) : list;
 for (const e of list) {
   if (!fs.existsSync(path.join(dir, e.file))) stop(`STOP: ${e.file} is listed but is not in ${dir}`);
 }
+
+// a test file in this folder that no list names is a STOP: it would never run on GitHub (2026-12-07, WIRE-32)
+const longFile = path.join(dir, "ci-tests-long.json");
+const noTest = new Set();
+try { for (const l of fs.readFileSync(path.join(dir, "..", "..", "..", "tools", "omnikom-cli", "no-test.tsv"), "utf8").split(/\r?\n/)) { const p = l.split("\t")[0].trim(); if (p && !p.startsWith("#")) noTest.add(p); } } catch { /* no no-test.tsv above this folder: no row */ }
+const longNames = new Set();
+try { for (const e of JSON.parse(fs.readFileSync(longFile, "utf8"))) if (e && typeof e.file === "string") longNames.add(e.file); } catch { /* no long list, or it is checked when it is the one run */ }
+const unlisted = fs.readdirSync(dir).filter((n) => NAME.test(n) && !seen.has(n) && !other.has(n) && !longNames.has(n) && !noTest.has(path.relative(path.join(dir, "..", "..", ".."), path.join(dir, n)).split(path.sep).join("/")));
+if (unlisted.length) stop(`STOP: ${unlisted.join(", ")} ${unlisted.length === 1 ? "is a test" : "are tests"} in ${dir} that no list runs (ci-tests.json, ci-tests-long.json or no-test.tsv)`);
 
 if (shard && mine.length === 0) stop(`STOP: shard ${shard.i} of ${shard.n} has no entry (the list has ${list.length})`);
 if (shard) console.log(`ci-tests: shard ${shard.i} of ${shard.n} runs ${mine.length} of ${list.length} entries`);

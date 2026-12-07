@@ -68,6 +68,7 @@ if (args.includes("--mutants")) {
     { id: "full-yml-key-lost-from-search-step",file: "full.yml",full: true,from: "        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: ${{ matrix.command }}\n\n  mutants:",to: "        run: ${{ matrix.command }}\n\n  mutants:",red: "case 13:" },
     { id: "duplicate-file-accepted", file: "ci-tests.mjs", from: 'if (seen.has(e.file)) stop(`STOP: ${e.file} is listed twice`);', to: "", red: "case 5:" },
     { id: "mutants-file-check-off", file: "test-ci-tests.mjs", from: "if (!runs) out" + ".push(mf);", to: "if (false) out" + ".push(mf);", red: "case 12:" },
+    { id: "unlisted-test-allowed", file: "ci-tests.mjs", from: "if (unlisted.length) stop(", to: "if (false) stop(", red: "case 14:" },
     { id: "empty-list-counted-green", file: "ci-tests.mjs", from: "if (!Array.isArray(list) || list.length === 0) stop(\"STOP: the list is not a non-empty array\");", to: "", red: "case 5:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "citests-mut-"));
@@ -512,6 +513,31 @@ const mutantsMisses = (d) => {
   }
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 13: " + "CLIENT_NAMES_GUARD_KEY" + " sits on exactly the steps that run test-client-names.mjs, in ci.yml and in full.yml, and on no other", ok, detail); }
+
+{ const [ok, detail] = T(() => {
+  const bad = [];
+  // a test file in no list: STOP naming it, exit 1, nothing started
+  let d = mkdir({ "test-a.mjs": 0, "test-x.mjs": 0 }, [{ file: "test-a.mjs", plain: [], mutants: [] }]);
+  let r = go(d);
+  if (r.code !== 1 || !r.lines.some((l) => l.startsWith("STOP: ") && l.includes("test-x.mjs")) || !nothingStarted(d, ["test-a.mjs", "test-x.mjs"])) bad.push("unlisted test: exit " + r.code + ", out \"" + r.out.slice(0, 160) + "\"");
+  // a test only in ci-tests-long.json is listed
+  d = mkdir({ "test-a.mjs": 0, "test-l.mjs": 0 }, [{ file: "test-a.mjs", plain: [], mutants: [] }]);
+  fs.writeFileSync(path.join(d, "ci-tests-long.json"), JSON.stringify([{ file: "test-l.mjs", plain: [], mutants: [] }]));
+  r = go(d);
+  if (r.code !== 0 || r.last !== "ci-tests: 1 of 1 green") bad.push("test in the long list: exit " + r.code + ", last \"" + r.last + "\"");
+  // a test on tools/omnikom-cli/no-test.tsv (path from the repo root, three folders above the scripts folder) is allowed
+  const root = fs.mkdtempSync(path.join(tmp, "c14-"));
+  const sd = path.join(root, "skills", "s", "scripts");
+  fs.mkdirSync(sd, { recursive: true }); fs.mkdirSync(path.join(root, "tools", "omnikom-cli"), { recursive: true });
+  for (const n of ["test-a.mjs", "test-n.mjs"]) fs.writeFileSync(path.join(sd, n), stub(0));
+  fs.writeFileSync(path.join(sd, "ci-tests.json"), JSON.stringify([{ file: "test-a.mjs", plain: [], mutants: [] }]));
+  r = go(sd);
+  if (r.code !== 1 || !r.lines.some((l) => l.startsWith("STOP: ") && l.includes("test-n.mjs"))) bad.push("unlisted test under a root with no row: exit " + r.code + ", out \"" + r.out.slice(0, 160) + "\"");
+  fs.writeFileSync(path.join(root, "tools", "omnikom-cli", "no-test.tsv"), "path\towner\twhy\nskills/s/scripts/test-n.mjs\tAUDIT\tlocal only\n");
+  r = go(sd);
+  if (r.code !== 0 || r.last !== "ci-tests: 1 of 1 green") bad.push("test on no-test.tsv: exit " + r.code + ", last \"" + r.last + "\"");
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 14: a test-*.mjs in the scripts folder that is in no list (ci-tests.json, ci-tests-long.json, no-test.tsv) is a STOP naming it, nothing started; one in the long list or on no-test.tsv is not", ok, detail); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 const passed = results.filter((r) => r.ok).length;
