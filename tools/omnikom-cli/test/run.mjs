@@ -975,6 +975,15 @@ async function toolsAndCi() {
     rt = mkRoot(YML(JOB('dash', CHECKOUT + SETUP_NODE() + RUN('Dashboard tests', 'node jobs/ok.mjs'))));
     r = await ciRun(rt);
     check('ci: the dashboard job\'s "Dashboard tests" step is mapped and runs with node (PASS)', r.exit === 0 && lines(r).join('|') === 'PASS dash  ok line|ci: 1 jobs, 1 PASS, 0 FAIL', r.all.slice(0, 300));
+    // every node step name ROWS maps that no ci.yml step carries any more (they run in full.yml; omnikom ci still runs them): each one mapped and PASS, so a mutant that drops its name from ROWS is red
+    for (const nm of ['Dependency scan tests', 'Dependency scan mutants', 'Dependency scan', 'Migration lint (the real folder)', 'Migration lint tests', 'Migration lint mutants', 'Migration applier proof', 'Function mutants, one shard', 'Team kit hook tests (when the change touches the kit)']) {
+      rt = mkRoot(YML(JOB('fx', CHECKOUT + SETUP_NODE() + RUN(nm, 'node jobs/ok.mjs'))));
+      r = await ciRun(rt);
+      check('ci: the step "' + nm + '" is mapped and runs with node (PASS), not "step not mapped"', r.exit === 0 && !/not mapped/.test(r.all) && lines(r).join('|') === 'PASS fx  ok line|ci: 1 jobs, 1 PASS, 0 FAIL', r.all.slice(0, 300));
+    }
+    rt = mkRoot(YML(JOB('fx', CHECKOUT + RUN('Download osv-scanner 1.2.3 and check its sha256', 'echo x'))));
+    r = await ciRun(rt);
+    check('ci: the step "Download osv-scanner ..." is mapped to the download row (its own refusal, never "step not mapped")', !/not mapped/.test(r.all) && /osv-scanner/.test(r.all), r.all.slice(0, 300));
     rt = mkRoot(YML(JOB('wrongnode', CHECKOUT + SETUP_NODE('1.2.3'))));
     r = await ciRun(rt);
     check('ci: a node-version in ci.yml that is not the manifest\'s (and not the running node) is a FAIL that names all three', r.exit === 1 && lines(r)[0].startsWith(`FAIL wrongnode  node ${NODEV} is running, ci.yml wants 1.2.3, tools.json says ${NODEV}`), r.all.slice(0, 300));
