@@ -13,7 +13,7 @@ const list = part => { const e = { ...process.env, GATE_LIST: '1' }; delete e.GA
 const wholeAll = list(null), whole = { ...wholeAll, rows: wholeAll.rows.filter(r => r.name !== 'deno check') }, walls = list('walls'), guard = list('guard'), rest = list('rest');
 const TAGS = ['walls', 'guard', 'rest', 'all'];
 const DENO = 'function tests (Deno)';
-const SKIP_DENO = false;   // item 2 (the next commit) turns this on: a part never runs the Deno function tests
+const SKIP_DENO = true;   // a part never runs the Deno function tests: the functions job of ci.yml / full.yml runs them once
 check('every gate row has exactly one part tag: walls, guard, rest, or all (only the leak check)', whole.status === 0 && whole.rows.length > 30 && whole.rows.every(r => TAGS.includes(r.part)) && whole.rows.filter(r => r.part === 'all').map(r => r.name).join() === 'no leaked browser or cluster', JSON.stringify(whole.rows.map(r => r.part)));
 check('the leak check is the last row', whole.rows[whole.rows.length - 1].name === 'no leaked browser or cluster' && whole.rows[whole.rows.length - 1].part === 'all', JSON.stringify(whole.rows.slice(-2)));
 const names = p => p.rows.filter(r => r.name !== 'deno check').map(r => r.name);
@@ -33,6 +33,7 @@ console.log(bad ? bad + ' check(s) failed' : 'all run-all-gates part checks pass
 if (process.argv.includes('--mutants') && !process.env.RUN_ALL_GATES_SCRIPT) {
   const MUTANTS = [
     ['a gate row is in no part', "['database walls + mutants', 'supabase/tests/run-local.mjs', 'walls']", "['database walls + mutants', 'supabase/tests/run-local.mjs', 'nowhere']"],
+    ['the gates parts keep the Deno run', " && !(PART && name === 'function tests (Deno)')", ''],
     ['the walls part also runs rest', "(!PART || part === PART || part === 'all')", "(!PART || part === PART || part === 'all' || (PART === 'walls' && part === 'rest'))"],
   ];
   let missed = 0;
