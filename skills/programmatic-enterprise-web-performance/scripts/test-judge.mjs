@@ -410,7 +410,7 @@ async function scenarios(dir) {
       if (!ml.ok) bad.push("manifest invalid: " + ml.problems.map(L.describe).join("; "));
       if (i < 0 || s.station !== "report" || ids[i - 1] !== "client-profile" || !(ids.indexOf("client-copy") > i)) bad.push("position " + i + " station " + s.station + " before " + ids[i - 1]);
       if (s.needsAi !== false || s.hits !== "third-party:anthropic.com" || s.needsBrowser !== "none" || s.needsPerson !== false || s.heavy !== false || s.timeoutMinutes !== 35) bad.push("fields " + JSON.stringify([s.needsAi, s.hits, s.needsBrowser, s.needsPerson, s.heavy, s.timeoutMinutes]));
-      if (s.script !== "scripts/judge.mjs" || s.args?.join() !== "{key},--cwd,{skill}" || s.dependsOn?.join() !== "client-profile") bad.push("script/args/dependsOn " + JSON.stringify([s.script, s.args, s.dependsOn]));
+      if (s.script !== "scripts/judge.mjs" || s.args?.join() !== "{key},--cwd,{data}" || s.dependsOn?.join() !== "client-profile") bad.push("script/args/dependsOn " + JSON.stringify([s.script, s.args, s.dependsOn]));
       if (s.outputs?.join() !== "{pewp}/analysis.json,{pewp}/analysis.checked.json,{pewp}/analysis.sheet.json,{pewp}/judge/run.json" || s.evidence?.join() !== "{pewp}/analysis.checked.json") bad.push("outputs " + JSON.stringify(s.outputs));
       if (cc.script !== "scripts/analysis-copy.mjs" || cc.args?.join() !== "{key},--pewp,{pewp},--out,{pewp}/client-copy" || cc.dependsOn?.join() !== "analysis-judge" || !cc.inputs?.includes("{pewp}/analysis.checked.json") || cc.inputs?.includes("{pewp}/client-copy.json")) bad.push("client-copy " + JSON.stringify([cc.script, cc.args, cc.dependsOn, cc.inputs?.slice(0, 2)]));
       if (!G.STEP_IDS.includes("analysis-judge")) bad.push("STEP_IDS lacks analysis-judge");

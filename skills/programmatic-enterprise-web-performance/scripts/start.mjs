@@ -295,12 +295,12 @@ const stripSlash = (p) => String(p).replace(/[\\/]+$/, "");
 // workers cannot write: then <os temp>/pewp-work/<host>.
 const underClaude = (p) => { const c = path.resolve(os.homedir(), ".claude").toLowerCase() + path.sep; return (path.resolve(p).toLowerCase() + path.sep).startsWith(c); };
 function pipelineVars() {
-  return { url: T1, client: val("--client") || null, host: loc.host, skill, runDir: loc.root, pewp: loc.pewp, work: underClaude(loc.root) ? path.join(os.tmpdir(), "pewp-work", loc.host) : path.join(loc.root, "work") };
+  return { url: T1, client: val("--client") || null, host: loc.host, skill, data: cwd, runDir: loc.root, pewp: loc.pewp, work: underClaude(loc.root) ? path.join(os.tmpdir(), "pewp-work", loc.host) : path.join(loc.root, "work") };
 }
 // the evidence of one step; a placeholder without a value (no --client) counts as missing evidence and says why
 const evid = (m, since) => { try { const r = evidenceState(m, pipelineVars(), { since }); return { ...r, ok: r.state === "done" }; } catch (e) { return { state: "missing", ok: false, problems: [e.message], evidence: [] }; } };
-// What the runner adds to a script's command line from its own options; never part of the manifest. A manifest "--cwd {skill}" is the run
-// root: with the run in the skill folder that is the skill folder, and --cwd of this command replaces it, so the script writes where start reads.
+// What the runner adds to a script's command line from its own options; never part of the manifest. A manifest "--cwd {data}" is the client
+// home: pipelineVars fills {data} with the --cwd of this command, so the script writes where start reads.
 const EXTRA_ARGS = {
   "doctor.mjs": () => [...envArgs(), ...(flag("--offline") ? ["--offline"] : [])],
   "live-target.mjs": () => [...(flag("--fresh") ? ["--fresh"] : []), ...(val("--max-age-days") ? ["--max-age-days", val("--max-age-days")] : []), ...(snapshotArgs().length ? ["--", ...snapshotArgs()] : [])],
@@ -332,8 +332,7 @@ function manifestStage(m, planRow = null) {
     evidence: (since) => evid(m, since),
     prepare: () => { if (usesWork) fs.mkdirSync(pipelineVars().work, { recursive: true }); },
     cmd: () => {
-      const raw = m.args.map(ex);
-      const args = raw.map((a, i) => (raw[i - 1] === "--cwd" && m.args[i] === "{skill}" ? cwd : a));
+      const args = m.args.map(ex);
       const name = path.basename(m.script);
       return script(name, [...args, ...(EXTRA_ARGS[name] ? EXTRA_ARGS[name]() : [])], m.timeoutMinutes ? { timeoutMin: m.timeoutMinutes } : {});
     },
