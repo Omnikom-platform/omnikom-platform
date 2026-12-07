@@ -108,6 +108,27 @@ async function scenarios(dir) {
     check("capture-collect: full run, a full position skips no lane and writes no statement", g4.status === 0 && fr(f4)?.skip === null && !/not applicable/.test(g4.stdout) && J(hi(f4)) === J({}), g4.status + " " + g4.stdout + g4.stderr + J(fr(f4)));
     const f5 = pewp(null), g5 = cf(f5);
     check("capture-collect: full run, no position.json skips no lane", g5.status === 0 && fr(f5)?.skip === null && !/not applicable/.test(g5.stdout), g5.status + " " + g5.stdout + g5.stderr + J(fr(f5)));
+    // --- LISTING-NOT-LOCAL: a business that is not local but has a profile gets its own profile read in the full run (a second child); a local one keeps its one read in capture-maps
+    const PROF = (code) => 'import fs from "node:fs"; import path from "node:path"; fs.mkdirSync(path.join(process.argv[2], "captures", "local"), { recursive: true }); fs.writeFileSync(path.join(process.argv[2], "ran-profile.txt"), "ran"); fs.writeFileSync(path.join(process.argv[2], "captures", "local", "profile.json"), JSON.stringify({ status: "ok" })); process.exit(' + code + ');';
+    W(path.join(home, "src", "collect-profile.mjs"), PROF(0));
+    const rp = (p) => fs.existsSync(path.join(p, "ran-profile.txt"));
+    const POS_NONE_NOT_LOCAL = { ...POS.notLocal, places: [place("p1", "Mockton", "NV", "none")] };
+    const l1p = pewp(POS.notLocal), m1 = cf(l1p);
+    check("listing-half: full run, not local with a profile, runs collect-profile after the main child, exit 0", m1.status === 0 && fr(l1p) !== null && rp(l1p) && !("listing" in hi(l1p)) && R(path.join(l1p, "captures", "local", "profile.json")).status === "ok", m1.status + " " + m1.stdout + m1.stderr + J(hi(l1p)));
+    const l2p = pewp(POS.full), m2 = cf(l2p);
+    check("listing-half: full run, local, maps ON, starts no collect-profile", m2.status === 0 && fr(l2p) !== null && !rp(l2p), m2.status + " " + m2.stdout + m2.stderr);
+    const l3p = pewp(POS_NONE_NOT_LOCAL, [sw("listing", "on", "owner will send it")]), m3 = cf(l3p), ll = m3.stdout.trim().split("\n").pop();
+    check("listing-half: full run, listing ON BY MANAGER over profile-none, BLOCKED last, exit 3, the main child ran, no collect-profile", m3.status === 3 && /^BLOCKED: needs position\.place: give the Google business profile of a place \| unblocks: /.test(ll) && fr(l3p) !== null && !rp(l3p), m3.status + " " + m3.stdout + m3.stderr);
+    const l4p = pewp(POS_NONE_NOT_LOCAL), m4 = cf(l4p);
+    check("listing-half: full run, profile-none, says not applicable: profile-none and records it", m4.status === 0 && /NOTE listing: not applicable: profile-none/.test(m4.stdout) && hi(l4p).listing === "not applicable: profile-none" && !rp(l4p), m4.status + " " + m4.stdout + m4.stderr + J(hi(l4p)));
+    const l5p = pewp(null), m5 = cf(l5p);
+    check("listing-half: full run, no position.json, starts no collect-profile", m5.status === 0 && !rp(l5p), m5.status + " " + m5.stdout + m5.stderr);
+    const l7p = pewp(POS.full, [sw("maps", "off", "no grid this month")]), m7 = cf(l7p);
+    check("listing-half: full run, maps OFF BY MANAGER over a local business, reads the listing once here", m7.status === 0 && rp(l7p), m7.status + " " + m7.stdout + m7.stderr);
+    W(path.join(home, "src", "collect-profile.mjs"), PROF(1));
+    const l6p = pewp(POS.notLocal), m6 = cf(l6p);
+    check("listing-half: a profile child that exits 1 ends the run 1, never dressed as a block", m6.status === 1 && !/^BLOCKED/m.test(m6.stdout), m6.status + " " + m6.stdout + m6.stderr);
+    W(path.join(home, "src", "collect-profile.mjs"), PROF(0));
 
   }
   // --- local-run: needs no collector/, so a mutant copy of scripts/ runs it too (else the maps mutant never turns anything red)
