@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { workspaceRoot } from "./lib-home.mjs";
+import { workspaceRoot, runFolderOf } from "./lib-home.mjs";
 import { isMain } from "./lib-main.mjs";
 import { buildCoverage, hidePaths, readJson, servicesOf, demandOf, topPhrases, slug } from "./lib-board.mjs";
 
@@ -49,7 +49,9 @@ export function clientRulesOf(clientsDir, folder) {
   return { rows: bj.rows, factIds };
 }
 export function readClient({ skillDir, clientsDir, host, contract }) {
-  const pewp = path.join(skillDir, "site-checks", host, ".pewp");
+  // BOARD-HOME: a run in a client home (<workspace>/clients/*/site-checks/<host>) is read from there; two homes (HomeError) or none keep the repo path
+  let home = null; try { const f = runFolderOf("https://" + host); if (f.home === "client") home = f.pewp; } catch { /* two homes: today's path */ }
+  const pewp = home ?? path.join(skillDir, "site-checks", host, ".pewp");
   const { business, services } = servicesOf(pewp);
   const folder = clientFolder(clientsDir, host, business.name), siteRoot = builtSiteOf(clientsDir, folder);
   const cov = buildCoverage({ pewp, contract, siteRoot, client: clientRulesOf(clientsDir, folder) });
