@@ -19,8 +19,8 @@ const REPO = path.resolve(here, "..", "..", "..");
 const SELF = "test-business-shape.mjs";
 const COUNT = 116;
 const ALLOW = [
-  ["ai-oneshot.mjs",78,"a2b3bb05"],
-  ["ai-oneshot.mjs",87,"485baa1b"],
+  ["ai-oneshot.mjs",81,"a2b3bb05"],
+  ["ai-oneshot.mjs",90,"485baa1b"],
   ["authority-lib.mjs",365,"3454e8f4"],
   ["capture-collect.mjs",127,"53804576"],
   ["checker-rules.mjs",47,"5368e4cc"],
