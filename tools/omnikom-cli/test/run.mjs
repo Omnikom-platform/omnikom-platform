@@ -33,6 +33,7 @@ import { pushTests } from './push.mjs';
 import { skillCheckTests } from './skill-check.mjs';
 import { sessionTests } from './session.mjs';
 import { truthTests } from './truth.mjs';
+import { entitiesTests } from './entities.mjs';
 import { trainTests } from './train.mjs';
 import { makeCheck, mutateRunTests, unknownArgs } from './mutate-run.mjs';
 import { takeDbTests } from './take-db.mjs';
@@ -1981,6 +1982,7 @@ const PERSON = n => ({ 'member-a1': '00000000-0000-0000-0000-0000000000a1' })[n]
 // --modules <name,...> (laptop proof, test/mutate.mjs --own-baseline): runs only the named parts of the units list below (the names are the function names, in the
 // order they run) and, when named, database. No flag: every part, as before. An unknown name is a usage error (exit 2) before anything runs.
 const MODULES = {
+  entities: () => entitiesTests({ check, cli, REPO_ROOT }),
   truthTests: () => truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   trainTests: () => trainTests({ check, cli, CLI_ROOT }),
   selectTests: () => selectTests({ check, cli, CLI_ROOT, REPO_ROOT }),
