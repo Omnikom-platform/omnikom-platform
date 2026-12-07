@@ -376,6 +376,7 @@ const MUTANTS = [
   ["ci-functions: the shard is not handed on [ci-runners]","test/ci-functions.mjs",", '--shard', `${shard.i}/${shard.n}`], { cwd: repo","], { cwd: repo",'unit'],
   ["functions shard: a shard job that calls mutate.mjs itself is accepted [ci-runners]","test/mutate-run.mjs","    if (b.lines.some(l => /functions\\/test\\/mutate\\.mjs/.test(l))) problems.push(","    if (false) problems.push(",'unit', ['mutateRunTests']],
   ["ci.yml check: master missing from branches-ignore passes [ci-runners]","test/impact-stamp-hooks.mjs","const pinned = list => !!list && list.length === 2 && [...list].sort().join() === [LOCK_BRANCH, 'master'].sort().join();","const pinned = list => !!list && list.includes(LOCK_BRANCH);",'unit'],
+  ["full.yml: master back in the push list is accepted [ci-runners]","test/impact-stamp-hooks.mjs","p.branches.length === FULL_PUSH.length && [...p.branches].sort().join() === [...FULL_PUSH].sort().join();","p.branches.includes('check/*/*-fullproof');",'unit', ['impactStampHooksTests']],
   ["ci-heavy: no base is not needed", "lib/ci-base.mjs", "if (!base) return { ok: false,", "if (!base) return { ok: true, changed: [],", 'unit'],
   ["ci: the checkout is not removed after a failed job", "lib/checkout.mjs", "finally { info.removed = removeCheckout(git, dir); }", "finally { if (value && value.ok) info.removed = removeCheckout(git, dir); }", 'unit'],
   ["ci: --staged is the tree of HEAD, not the index", "lib/checkout.mjs", "const r = git.run(['write-tree']);", "const r = git.run(['rev-parse', 'HEAD^{tree}']);", 'unit'],

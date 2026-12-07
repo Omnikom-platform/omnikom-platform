@@ -1673,8 +1673,8 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
         pinned([LOCK_BRANCH, 'master']) && pinned(['master', LOCK_BRANCH]) && !pinned([LOCK_BRANCH]) && !pinned(['master']) && !pinned([LOCK_BRANCH, 'master', 'x']) && !pinned([LOCK_BRANCH, LOCK_BRANCH]) && !pinned(null));
       check(`ci.yml check: the repository's .github/workflows/ci.yml has push: branches-ignore: exactly [${LOCK_BRANCH}, master] (a push of the land lock must not start a ci run; nor a land to master, whose tree already ran green on its check branch)`,
         pinned(got), `branches-ignore under push: ${JSON.stringify(got)}, triggers ${JSON.stringify(triggers(realCi))}`);
-      // the rule: ci.yml is the only workflow triggered on push to any branch; full.yml alone may also be triggered on push, and only for master and *-fullproof, exactly that list
-      const FULL_PUSH = ['master', 'check/*/*-fullproof'];
+      // the rule: ci.yml is the only workflow triggered on push to any branch; full.yml alone may also be triggered on push, and only for *-fullproof, exactly that list
+      const FULL_PUSH = ['check/*/*-fullproof'];
       const pushBranches = text => {
         const o = onBlock(text);
         if (!o || o.first) return null;
@@ -1702,7 +1702,7 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
         return !!p && p.keys.join() === 'branches' && !!p.branches && p.branches.length === FULL_PUSH.length && [...p.branches].sort().join() === [...FULL_PUSH].sort().join();
       };
       const realWf = join(REPO_ROOT, '.github', 'workflows');
-      check('workflows: ci.yml is the only workflow triggered on push to any branch; full.yml alone may also be triggered on push, and only for master and *-fullproof, exactly that list', pushRuleOk(realWf), 'on push: ' + readdirSync(realWf).filter(x => /\.ya?ml$/.test(x) && triggers(readFileSync(join(realWf, x), 'utf8')).includes('push')).join(', '));
+      check('workflows: ci.yml is the only workflow triggered on push to any branch; full.yml alone may also be triggered on push, and only for *-fullproof, exactly that list', pushRuleOk(realWf), 'on push: ' + readdirSync(realWf).filter(x => /\.ya?ml$/.test(x) && triggers(readFileSync(join(realWf, x), 'utf8')).includes('push')).join(', '));
       {
         const wfCopy = edits => {
           const dir = mkdtempSync(join(tmpdir(), 'omnikom-wf-'));
@@ -1713,12 +1713,13 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
           return ok;
         };
         const fullTxt = readFileSync(join(realWf, 'full.yml'), 'utf8');
-        const noFilter = wfCopy(d => writeFileSync(join(d, 'full.yml'), fullTxt.replace("    branches: [master, 'check/*/*-fullproof']\n", '')));
+        const noFilter = wfCopy(d => writeFileSync(join(d, 'full.yml'), fullTxt.replace("    branches: ['check/*/*-fullproof']\n", '')));
         const thirdFlow = wfCopy(d => writeFileSync(join(d, 'alerts.yml'), 'name: alerts\non:\n  push:\n    branches: [master]\njobs:\n'));
-        const thirdBranch = wfCopy(d => writeFileSync(join(d, 'full.yml'), fullTxt.replace("[master, 'check/*/*-fullproof']", "[master, 'check/*/*-fullproof', 'dev']")));
-        const oneMissing = wfCopy(d => writeFileSync(join(d, 'full.yml'), fullTxt.replace("[master, 'check/*/*-fullproof']", '[master]')));
-        check('workflows check (the rule itself): full.yml with no branches filter, a third workflow on push, a third branch pattern in full.yml and a missing pattern are each red',
-          !noFilter && !thirdFlow && !thirdBranch && !oneMissing, JSON.stringify({ noFilter, thirdFlow, thirdBranch, oneMissing }));
+        const thirdBranch = wfCopy(d => writeFileSync(join(d, 'full.yml'), fullTxt.replace("['check/*/*-fullproof']", "['check/*/*-fullproof', 'dev']")));
+        const oneMissing = wfCopy(d => writeFileSync(join(d, 'full.yml'), fullTxt.replace("['check/*/*-fullproof']", '[]')));
+        const masterBack = wfCopy(d => writeFileSync(join(d, 'full.yml'), fullTxt.replace("['check/*/*-fullproof']", "[master, 'check/*/*-fullproof']")));
+        check('workflows check (the rule itself): full.yml with no branches filter, a third workflow on push, a third branch pattern in full.yml, an empty list and master put back are each red',
+          !noFilter && !thirdFlow && !thirdBranch && !oneMissing && !masterBack, JSON.stringify({ noFilter, thirdFlow, thirdBranch, oneMissing, masterBack }));
       }
     }
 
