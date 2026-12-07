@@ -19,7 +19,7 @@ author, the user or the agent. Row A16 in `1-product.md`.
 - SEO's researched lists (work order 29, now on master: `work/29-lead-types/`
   `real-estate.json` (15 types), `insurance-financial.json` (15 types), `statuses.json` (19 statuses, 16 shared; flags
   `needsDate`, `needsWho`, `needsText`), `draft-5-crm-section.md`, `proof.md`. Read their Findings (ELEV8's "Ask about this
-  home" form forces topic Buy; 8 real-estate types have no ELEV8 form yet; Rainmaker may never show investment-management).
+  home" form forces topic Buy; 8 real-estate types have no ELEV8 form yet; Birch Hollow may never show investment-management).
 
 ## Settled by the head (a reason to change one is a finding)
 1. **The lists live in the industry contract**, next to the lead form fields (the place industry data already lives):
@@ -115,13 +115,13 @@ date/who/text rules, lead type from the form on insert; `leads.status` text, `le
 `lead_value`, `lead_query_check`, `lead_list`, `lead_set_fields`, `leads_bulk`, `import_leads`, new `lead_update` signature;
 `sites_domain_unique`). Contract: `crm` block validated (`C-CRM-*`, `C-FORM-LEADTYPE`), `from-plan.mjs` `crmFrom`, the two industry
 fragments in `contracts/examples/crm-lists/` (built from `work/29-lead-types/` by `build.mjs`), ELEV8 (`listing-question`, per-form
-`leadTypeFrom`/`leadType`) and Rainmaker contracts. Functions: `lead-update` (`status_date`, `status_who`, `status_text`),
+`leadTypeFrom`/`leadType`) and Birch Hollow contracts. Functions: `lead-update` (`status_date`, `status_who`, `status_text`),
 `leads-bulk`, `lead-export` ('new' reads `not-contacted`), `_shared/http.ts` `Fields.day`. Book: 3-database, 4-backend, 5-crm,
 1-product (A16 cell), openapi.json; icm index regenerated.
 
 ### Files changed
 contracts: README.md, from-plan.mjs, validate.mjs, test/run.mjs, test/mutate.mjs, examples/elev8/{contract,entities}.json,
-examples/rainmaker/{contract,entities}.json, examples/crm-lists/ (new). docs: blueprint/specs/openapi.json, product/{1-product,
+examples/birch-hollow/{contract,entities}.json, examples/crm-lists/ (new). docs: blueprint/specs/openapi.json, product/{1-product,
 3-database,4-backend,5-crm}.md, work/20-crm-a16/CONTEXT.md. icm: CODE-MAP.md, INDEX.md, code-map.json, index.json. supabase:
 migrations/20261109000023_lead_type_status.sql (new); functions/_shared/http.ts, lead-export, lead-list (comment only),
 lead-update, leads-bulk; functions/test/{capture,crm3b,export,lead-read,leads}.test.ts, crm20.test.ts (new), mutate.mjs, util.ts;

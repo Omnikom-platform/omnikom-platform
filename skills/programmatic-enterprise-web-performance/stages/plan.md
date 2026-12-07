@@ -61,7 +61,7 @@ read `plan/summary.md` and the briefs, tell the owner in plain words, and fix wh
 - Industry rules come from `rules/industries/<slug>.json` (real-estate-agent, cash-home-buyer, insurance-agency); their ids are listed in each brief so the builder sees them before the gate does. A pack with `pageTypes` (insurance-agency) also names the schema of each page kind (`plannerKind`); a pack without it keeps the built-in choice.
 - A plan for a site that is not live yet says so in the briefs (noindex is expected, not a defect).
 - One prompt row, one page or one off-site item, or a written reason: nothing is dropped, and a row that names a page the plan does not have stops the plan.
-- A plan on `proposals/vtv` or any project folder is a skill test artefact (scratch or `site-checks/`), never a project blueprint (Phase 1 sign-off rule).
+- A plan on `proposals/hp` or any project folder is a skill test artefact (scratch or `site-checks/`), never a project blueprint (Phase 1 sign-off rule).
 
 ## Proof
 `node scripts/test-plan-gate.mjs` (fixtures in `fixtures/`, regenerate with `node fixtures/build-fixtures.mjs`). Prompt map: `node scripts/test-prompt-plan.mjs` (plan-site, comparison facts, approve and GT-014 on a synthetic map; its own mutants run with it, `--no-mutants` skips them; run it through `node ~/.claude/scripts/heavy.mjs --`).

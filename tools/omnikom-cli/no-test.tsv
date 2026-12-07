@@ -9,7 +9,7 @@ docs/advisor/r2/measure-pack-proxy.mjs	PLATFORM	operator script with no test yet
 docs/advisor/r2/quotes-r2.mjs	PLATFORM	operator script with no test yet, LATER
 docs/advisor/r2/snippets.mjs	PLATFORM	operator script with no test yet, LATER
 docs/advisor/r2/tally-baseline.mjs	PLATFORM	operator script with no test yet, LATER
-docs/advisor/r3/vtv/extract-site-text.mjs	PLATFORM	operator script with no test yet, LATER
+docs/advisor/r3/hp/extract-site-text.mjs	PLATFORM	operator script with no test yet, LATER
 docs/blueprint/diagrams/render.mjs	PLATFORM	operator script with no test yet, LATER
 docs/blueprint/wireframes/render.mjs	PLATFORM	operator script with no test yet, LATER
 factory/briefs/gate-lib.sh	PLATFORM	operator script with no test yet, LATER
@@ -134,6 +134,7 @@ tools/save-secret-from-clipboard.ps1	PLATFORM	operator script with no test yet, 
 tools/site-backup/audit-page.js	PLATFORM	operator script with no test yet, LATER
 tools/site-backup/backup.mjs	PLATFORM	operator script with no test yet, LATER
 tools/site-backup/compare-backups.mjs	PLATFORM	operator script with no test yet, LATER
+tools/site-backup/guard.mjs	PLATFORM	operator script with no test yet, LATER
 tools/site-backup/har-inspect.mjs	PLATFORM	operator script with no test yet, LATER
 tools/site-backup/page-facts.mjs	PLATFORM	operator script with no test yet, LATER
 tools/site-backup/summarize.mjs	PLATFORM	operator script with no test yet, LATER

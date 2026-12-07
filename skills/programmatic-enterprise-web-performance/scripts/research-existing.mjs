@@ -38,7 +38,7 @@ export function tables(text) {
 const colOf = (head, re) => head.findIndex((h) => re.test(h));
 
 // A knowledge file can cover TWO businesses (this project's keyword map and question bank do). Section headings say whose a section is:
-// "(Francine)", "(Eli; also Francine's /cash-offer)", "Eli's own area", or a legend letter "(F)" defined by "F = Francine, E = Eli, B = both".
+// "(Harbor)", "(Pine; also Harbor's /cash-offer)", "Pine's own area", or a legend letter "(F)" defined by "F = Harbor, E = Pine, B = both".
 // partyTags() reads those names; sectionVerdict() decides what to do with the rows under the heading.
 const NOT_A_PARTY = new Set("google bing zillow yelp facebook reddit chatgpt gemini openai copilot".split(" "));
 export function legendOf(text) {
@@ -49,7 +49,7 @@ export function legendOf(text) {
 export function partyTags(heading, legend = {}) {
   const tags = new Set(), add = (t) => { const n = legend[t] ?? t; if (n && !NOT_A_PARTY.has(n.toLowerCase())) tags.add(n); };
   for (const m of heading.matchAll(/\(([^)]*)\)/g)) {
-    for (const part of m[1].split(/[;,]/)) { // "(Eli; also Francine's ...)", "(E, F)": each part that is one bare name (or one legend letter) is a party
+    for (const part of m[1].split(/[;,]/)) { // "(Pine; also Harbor's ...)", "(E, F)": each part that is one bare name (or one legend letter) is a party
       const one = part.trim().match(/^([A-Z][a-z]{2,}|[A-Z])$/);
       if (one && (one[1].length > 1 || legend[one[1]])) add(one[1]);
     }

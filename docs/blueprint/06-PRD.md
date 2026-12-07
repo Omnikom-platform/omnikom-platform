@@ -7,8 +7,8 @@ NFRs classified by ISO/IEC 25010:2023 quality characteristics (section 5). Scope
 
 ## 1. Problem
 Local businesses rent websites from builders (Luxury Presence, Duda, WordPress templates) that lock them in, rank poorly in search
-and AI answers, and turn few visitors into leads. Omnikom builds search-correct sites by hand today (three clients: VTV, Eli,
-Rainmaker); each took many sessions and the content lives inside the HTML, so clients cannot edit it and Omnikom cannot run many
+and AI answers, and turn few visitors into leads. Omnikom builds search-correct sites by hand today (three clients: HP, Pine,
+Cedar Ridge); each took many sessions and the content lives inside the HTML, so clients cannot edit it and Omnikom cannot run many
 sites. The platform makes this one repeatable procedure for any industry, with a dashboard the client uses.
 
 ## 2. Users and roles
@@ -23,7 +23,7 @@ sites. The platform makes this one repeatable procedure for any industry, with a
 ## 3. Goals and non-goals
 Goals (v1): G1 one procedure from approved plan to a live preview for any industry; G2 clients edit and publish without touching
 code or breaking the site; G3 no client can see or change another's data; G4 every published page passes the launch gates; G5
-leads captured with consent and pushed onward; G6 ELEV8 is the first site built this way, VTV and Rainmaker moved onto it.
+leads captured with consent and pushed onward; G6 ELEV8 is the first site built this way, HP and Cedar Ridge moved onto it.
 Non-goals (v1): a full CRM (inbox + push only, DECISIONS 1); our own MLS/IDX feed (phase 2, ELEV8 LISTINGS-DECISION); paid ads;
 self-serve signup and payments (M9); AI operators (M8); per-industry hand-written schemas (DECISIONS 3); a page builder (clients
 edit content, never layout).
@@ -50,7 +50,7 @@ edit content, never layout).
 | FR-17 | Staff admin: create workspace from a plan, sign-off queue, audit log, all jobs | W1.1, W3.7 | seed idempotency; audit rows on save/publish |
 | FR-18 | Search and AI visibility numbers with source and date | W3.8, M6 | values carry source + date (UI test) |
 | FR-19 | Client wording to confirm collected for the review email, drafted for the owner to send | W5.1, W5.2 | list count = placeholder grep; draft exists, nothing sent without the owner's click |
-| FR-20 | Move existing sites (VTV, Rainmaker) with no visible change | W4.1-W4.3 | visual-equivalence diff |
+| FR-20 | Move existing sites (HP, Cedar Ridge) with no visible change | W4.1-W4.3 | visual-equivalence diff |
 | FR-21 | A routed item deleted or taken off the site: after the next publish its address answers the site's own 404 page, status 404 (no redirect) | W3.3 | T41 (`supabase/tests/tenancy.test.sql`); the flow "B12 take an item off the site" (the address answers 404) |
 | FR-22 | Sold price shown only when ticked; internal fields never reach the site | W2.2 | `publicData` tests |
 | FR-23 | The site renders the approved design without silent changes | W2.1 | visual-equivalence diff vs the approved design at 3 sizes |

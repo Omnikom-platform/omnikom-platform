@@ -12,7 +12,7 @@ decides, in words, after reading the summary.
 | The build command that regenerates the site (`--build "node _build/build.mjs"`) or `--no-build` for a site with no generator | the repo's README/package.json, or ask the owner once | stop and ask. Without a rebuild a check proves nothing |
 | `--setup "<cmd>"` (e.g. `npm ci`) only if a fresh checkout cannot build without it | package.json | the baseline build fails and the run reports BLOCKED with the build output |
 | Optional `.pewp/needs-people.json` `{ "C04": "why" }`, `--people C04,C07` | the main session, after reading REPORT.md | the heuristic still skips causes whose fix text asks for client content or an owner decision |
-| `--decisions <file>` (repeatable): the project's binding defaults or decisions (Francine & Eli: `icm/gate-0-1/DEFAULTS.md`); a `DECISIONS.md` at the site root or repo top is found by itself | the main session, from the project's rules | workers are not told what the client holds; a fix can land in a held area (C16 added listing JSON-LD while DEF-07 holds the client's own listings) |
+| `--decisions <file>` (repeatable): the project's binding defaults or decisions (Harbor & Pine: `icm/gate-0-1/DEFAULTS.md`); a `DECISIONS.md` at the site root or repo top is found by itself | the main session, from the project's rules | workers are not told what the client holds; a fix can land in a held area (C16 added listing JSON-LD while DEF-07 holds the client's own listings) |
 
 ## Live causes (overhaul mode) and the four project inputs
 A fix run can take the causes of the audit of the LIVE site too, so nothing from the live audit is handed to anyone as a to-do list.
@@ -37,7 +37,7 @@ libraries, a media folder) is missing and the baseline build fails (BLOCKED: "th
 runs in every worktree (cwd = the worktree's site root) before each build. Write it as a small script in the project's `tools/`:
 - **Copy** small inputs (a `.deps` folder of pinned libraries, `node_modules` via `npm ci`).
 - **Hard-link** big read-only inputs (photos, map tiles, film): no extra disk space, and removing the worktree removes only the
-  links, never the main checkout's files. Reference implementation: `E:/Francine & Eli/tools/refactor-setup-vtv.mjs`
+  links, never the main checkout's files. Reference implementation: `E:/Harbor & Pine/tools/refactor-setup-hp.mjs`
   (copies `_build/.deps`, hard-links `assets/site-media`; refuses to run on the main checkout).
 - **Do not use junctions or symlinks**: `git worktree remove` followed them and left the worktree half removed (the script now also
   says so in the report's notes if a folder survives).
@@ -161,7 +161,7 @@ it until someone commits it.
 ## Rules that do not bend
 - Never `git merge` into main, `git push`, deploy, or open a pull request from this stage. The report prints the commands; the
   owner's yes comes first.
-- Never run refactor on `E:\Francine & Eli\proposals\...` as a side effect of testing the skill unless the owner asked; the
+- Never run refactor on `E:\Harbor & Pine\proposals\...` as a side effect of testing the skill unless the owner asked; the
   tests use fixtures only (`scripts/test-refactor.mjs`).
 - Never lower a check to make a fix pass, never delete one, never mark a cause fixed on the worker's word. If a check is
   wrong, that is a finding for the audit, reported to the main session; it is not edited here.

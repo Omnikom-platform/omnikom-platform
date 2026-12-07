@@ -14,8 +14,8 @@ Step 1 of DECISIONS 13. Detail, file list and pasted run outputs: `contracts/REA
 - Dashboard screens generated from the contract for all three real sites and 15 industries.
 - Tests can fail: 138 checks; 82 broken copies of the code (every rule switched off, plus placement / build-leak / derivation
   breaks) all caught by a failing assertion.
-- Real sites (read only): ELEV8 contract from its approved plan + `/blog` (42 pages); Rainmaker 11/11 pages mapped, 3/3 product disclosures
-  located, its contact page's second form found by the check; VTV's real data fits (28/28 listings, 81/81 URLs) and the contract
+- Real sites (read only): ELEV8 contract from its approved plan + `/blog` (42 pages); Cedar Ridge 11/11 pages mapped, 3/3 product disclosures
+  located, its contact page's second form found by the check; HP's real data fits (28/28 listings, 81/81 URLs) and the contract
   flags its real gaps (unsourced census facts, long titles, reviews without date/permission, photos without alt text).
 - 15 industries (OmniSuite's 13 niches + insurance + cash home buyer): 15/15 PASS on paper plans; every niche's website-askable
   OmniSuite field is fed by its lead form.

@@ -3,6 +3,8 @@
 // "last 12 characters" folder name must both fail the same checks.
 // Usage: node test-urls.mjs [--sitemap <saved sitemap_pages.xml>]
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { decodeXmlUrl, normUrl, pageSlug, slugFor, parseArgs } from './lib.mjs';
 
 const args = parseArgs(process.argv.slice(2));
@@ -36,5 +38,17 @@ const slugRed = !checks(decodeXmlUrl, oldSlug)['every search URL has its own fol
 const wfOk = red.length === 2 && slugRed;
 console.log(`${wfOk ? 'PASS' : 'FAIL'}  watched-fail: old decoder fails ${red.length}/2 checks, old folder name ${slugRed ? 'collides' : 'DOES NOT collide'}`);
 if (!wfOk) failed++;
+// the exclude guard's own test (plain, then its mutants) runs here because this file is what CI already runs
+for (const extra of [[], ['--mutants']]) {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./test-guard.mjs', import.meta.url)), ...extra], { encoding: 'utf8', timeout: 600000 });
+  const ok = r.status === 0;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  test-guard.mjs ${extra.join(' ') || '(plain)'} exit ${r.status}`);
+  if (!ok) { failed++; console.log(String(r.stdout || '').split('\n').filter((l) => /FAIL|RESULT/.test(l)).join('\n')); }
+  // the question sheet's refusal test (plain, then its mutants) is run here too: CI already runs this file
+  const q = spawnSync(process.execPath, [fileURLToPath(new URL('../client-questions/test-questions-pdf.mjs', import.meta.url)), ...extra], { encoding: 'utf8', timeout: 600000 });
+  const qok = q.status === 0;
+  console.log(`${qok ? 'PASS' : 'FAIL'}  test-questions-pdf.mjs ${extra.join(' ') || '(plain)'} exit ${q.status}`);
+  if (!qok) { failed++; console.log(String(q.stdout || '').split('\n').filter((l) => /FAIL|RESULT/.test(l)).join('\n')); }
+}
 console.log(failed ? `RESULT: ${failed} FAILED` : `RESULT: ALL PASS (${searchLocs.length} search URLs, ${args.sitemap ? 'real sitemap' : 'sample'})`);
 process.exit(failed ? 1 : 0);

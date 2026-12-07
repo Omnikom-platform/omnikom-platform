@@ -27,10 +27,13 @@ function spreadByService(seeds) {
 }
 // `only` (GATHER-FILTER) = one family of families.mjs: only its lanes start, and seedLimit caps that family's unit (seeds,
 // services, profiles). scripts/capture-collect.mjs selects it through OMNIFRAME_COLLECT_ONLY. Unset = the full batch.
-export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null } = {}) {
+export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '' } = {}) {
   if (only && !Object.hasOwn(FAMILIES, only)) throw new Error('not a collector family: ' + only);
   const lanes = only ? new Set(FAMILIES[only].lanes) : null;
-  const on = (lane) => !lanes || lanes.has(lane);
+  // OMNIFRAME_COLLECT_SKIP (scripts/capture-collect.mjs, the index half off) = a comma list of lanes that do not start in the full batch
+  const skipped = new Set(skip.split(',').filter(Boolean)), known = new Set(Object.values(FAMILIES).flatMap((f) => f.lanes));
+  for (const k of skipped) if (!known.has(k)) throw new Error('not a collector lane: ' + k);
+  const on = (lane) => (!lanes || lanes.has(lane)) && !skipped.has(lane);
   const capped = (list) => (only && seedLimit ? list.slice(0, seedLimit) : list);
   validateProfile(profile);
   const t0 = Date.now();

@@ -154,6 +154,13 @@ const MUTANTS = [
   [20, 'an empty results page is a reading', 'collector/src/reading.mjs', "['organic', 'an empty results page'], ", ''],
   [20, 'linkedin and facebook are sized', 'scripts/capture-collect.mjs', ".filter((u) => !/linkedin|facebook/i.test(u))", ''],
   [20, 'the social lane is uncapped', 'collector/src/collect.mjs', "(on('social') ? capped(socialList) : [])", "(on('social') ? socialList : [])"],
+  [22,"the collect skip is not applied", "collector/src/collect.mjs", " && !skipped.has(lane);", ";"],
+  [22,"the skip env is not handed to the child", "scripts/capture-collect.mjs", "OMNIFRAME_COLLECT_SKIP: skipLane }", "OMNIFRAME_COLLECT_SKIP: '' }"],
+  [22,"the index half asks the maps part", "scripts/capture-collect.mjs", "halvesOf(path.resolve(pewp), ['index'])", "halvesOf(path.resolve(pewp), ['maps'])"],
+  [22,"the index statement is not recorded", "scripts/capture-collect.mjs", "  recordHalves(path.resolve(pewp), hi);\n", "\n"],
+  [22,"a blocked index half never ends the run", "scripts/capture-collect.mjs", "if (hi.halves.index.blocked) halfBlocked", "if (false) halfBlocked"],
+  [22,"the skip is handed when the index is on", "scripts/capture-collect.mjs", "else if (!hi.halves.index.on) skipLane = 'index';", "else skipLane = 'index';"],
+  [22,"an unknown lane in the skip env does not throw", "collector/src/collect.mjs", "throw new Error('not a collector lane: ' + k)", "void k"],
 ];
 function runMutants() {
   let caught = 0;
@@ -560,6 +567,48 @@ test('21 a-national-business-and-only: the national plan holds inside a family r
   const local = { ...PROFILE, directories: ['yelp'] };
   assert.deepEqual(await of('reviews', local), ['browser:directory', 'reputation']);
   assert.deepEqual(await of('serp', local), ['browser:serp']);
+});
+
+test('22 full-run-index-lane: a full run with the index part off or blocked skips the index lane and says why', async () => {
+  const place = { id: 'p1', kind: 'branch', city: 'Fakeville', state: 'CA', address: '1 Test Way', profile: 'https://maps.test/p1' };
+  const pos = (site) => ({ position: { site, reach: 'local', places: [place] }, answers: [] });
+  const sw = (mode) => [{ part: 'index', mode, reason: 'the manager said so', by_staff: '11111111-1111-4111-8111-111111111111', at: '2026-12-04T10:00:00Z' }];
+  const SEE = ENTRY.replace('only: process.env.OMNIFRAME_COLLECT_ONLY || null', 'only: process.env.OMNIFRAME_COLLECT_ONLY || null, skip: process.env.OMNIFRAME_COLLECT_SKIP || null');
+  assert.notEqual(SEE, ENTRY);
+  const go = (position, switches) => {
+    const w = tree();
+    put(path.join(w.t, 'collector', 'src', 'collect-amrit.mjs'), SEE);
+    if (position) put(path.join(w.pewp, 'position.json'), JSON.stringify(position));
+    if (switches) put(path.join(w.pewp, 'switches.json'), JSON.stringify(switches));
+    const r = spawnSync(process.execPath, [path.join(w.t, 'scripts', 'capture-collect.mjs'), w.pewp], { encoding: 'utf8', timeout: 30000, env: { ...process.env, OMNIFRAME_COLLECTOR_HOME: path.join(w.t, 'collector'), OMNIFRAME_COLLECT_SKIP: '', STUB_LOG: w.log, STUB_ROWS: '[]', STUB_EXIT: '0' } });
+    const calls = fs.existsSync(w.log) ? fs.readFileSync(w.log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+    const rec = path.join(w.pewp, 'captures', 'local', 'halves.json');
+    return { status: r.status, out: (r.stdout || '') + (r.stderr || ''), last: (r.stdout || '').trim().split('\n').pop() || '', calls, halves: fs.existsSync(rec) ? json(rec).halves : null };
+  };
+  // control: a full position and no position.json hand no skip
+  for (const c of [go(pos('https://fake-cafe.test/')), go(null)]) {
+    assert.equal(c.status, 0, c.out); assert.equal(c.calls.length, 1, c.out); assert.equal(c.calls[0].skip, null, c.out); assert.doesNotMatch(c.out, /not applicable/);
+  }
+  const off = go(pos('https://fake-cafe.test/'), sw('off'));
+  assert.equal(off.status, 0, off.out); assert.equal(off.calls[0].skip, 'index', off.out);
+  assert.match(off.out, /NOTE index: not applicable: OFF BY MANAGER: the manager said so/);
+  assert.deepEqual(off.halves, { index: 'not applicable: OFF BY MANAGER: the manager said so' });
+  const none = go(pos('none'));
+  assert.equal(none.status, 0, none.out); assert.equal(none.calls[0].skip, 'index', none.out);
+  assert.match(none.out, /NOTE index: not applicable: site-none/);
+  assert.deepEqual(none.halves, { index: 'not applicable: site-none' });
+  const on = go(pos('none'), sw('on'));
+  assert.equal(on.status, 3, on.out); assert.equal(on.calls.length, 1, 'the collector still ran: ' + on.out); assert.equal(on.calls[0].skip, null, on.out);
+  assert.match(on.last, /^BLOCKED: needs position\.site: give the live url \| unblocks: .+/);
+  // collect(): the skip env drops the index lane alone; a typo lane throws
+  const withSkip = async (v, fn) => { const was = process.env.OMNIFRAME_COLLECT_SKIP; process.env.OMNIFRAME_COLLECT_SKIP = v; try { return await fn(); } finally { if (was === undefined) delete process.env.OMNIFRAME_COLLECT_SKIP; else process.env.OMNIFRAME_COLLECT_SKIP = was; } };
+  const seedsOverride = PROFILE.services.map((s) => ({ query: s, service: s, city: '', state: '', requested: 'United States', canonical: 'United States' }));
+  const nat = { ...PROFILE, serviceAreas: [], national: true, directories: ['yelp'] };
+  const all = kinds(await collected({ seedsOverride }, null, nat));
+  const skipped = await withSkip('index', async () => kinds(await collected({ seedsOverride }, null, nat)));
+  assert.ok(all.includes('index'), 'the full batch starts the index lane: ' + all);
+  assert.deepEqual(skipped, all.filter((k) => k !== 'index'));
+  await withSkip('nope', async () => assert.rejects(collected({ seedsOverride }, null, nat), /not a collector lane: nope/));
 });
 }
 

@@ -155,7 +155,7 @@ jobs:
               node factory/advisor/test/test-flows.mjs
               node factory/advisor/test/test-budget.mjs
               node factory/advisor/test/test-validate.mjs
-              node factory/advisor/test/test-vtv-engine.mjs
+              node factory/advisor/test/test-hp-engine.mjs
               node factory/advisor/test/test-no-meaning.mjs
               node factory/advisor/test/test-intent-misses.mjs
               node factory/advisor/test/test-rewrites.mjs
@@ -165,7 +165,7 @@ jobs:
               node factory/advisor/test/test-report.mjs
               node factory/advisor/test/test-provision.mjs
               node factory/advisor/pack/validate.mjs factory/advisor/packs/omnikom-io/pack.json
-              node factory/advisor/pack/validate.mjs factory/advisor/packs/vtv/pack.json
+              node factory/advisor/pack/validate.mjs factory/advisor/packs/hp/pack.json
               node factory/advisor/test/stress/run-stress.mjs
     steps:
       - name: Check out the repository with its whole history
@@ -193,6 +193,8 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: The entry's commands (unchanged from the old ci.yml job)
+        env:
+          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}
         run: ${{ matrix.command }}
 
   mutants:
@@ -384,6 +386,8 @@ jobs:
             printf '%s\n' /usr/lib/postgresql/*/bin | sort -V | tail -1 >> "$GITHUB_PATH"
           fi
       - name: The entry's commands (unchanged from the old ci.yml job)
+        env:
+          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}
         run: ${{ matrix.command }}
 
   alert:

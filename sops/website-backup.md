@@ -2,10 +2,10 @@
 
 Why first: the backup is our copy of the site's code (every page's HTML, scripts, styles, images, sitemaps and a record of every
 request the page made). Nothing else touches the site, and no research starts, until the backup is verified (owner, 2026-10-26).
-It is also the base a draft website is built from (Francine, Eli).
+It is also the base a draft website is built from (Harbor, Pine).
 
-Tool: `site-backup` (Node + Playwright). Newest copy: `E:\Alex Sevilla\tools\site-backup` (2026-10-26, includes the ELEV8 fixes
-below); first version: `E:\Francine & Eli\tools\site-backup`. Its README lists every trap with its handling: keep it with the tool.
+Tool: `site-backup` (Node + Playwright). Newest copy: `E:\Alder Quill\tools\site-backup` (2026-10-26, includes the ELEV8 fixes
+below); first version: `E:\Harbor & Pine\tools\site-backup`. Its README lists every trap with its handling: keep it with the tool.
 
 ## Steps
 1. **Look first (browser, read only).** Open `/robots.txt` and every sitemap it names; count URLs per child sitemap; note
@@ -44,19 +44,19 @@ robots.txt obeyed, one 429 = 90 s pause, a second 429 stops the run.
 ## Traps found per site (each one is handled in the tool now)
 | Site / platform | Trap | Handling |
 |---|---|---|
-| Francine (Luxury Presence), Eli (WordPress), 2026-10-16..17 | junk pages from a scraper, shared HTTP cache (status -1 in the HAR), 429 rate limits, lazy slider images, lazy background videos, fixed waits, parallax screenshots, cookie banner, big video downloads, media library not shown on pages | see the tool README table |
+| Harbor (Luxury Presence), Pine (WordPress), 2026-10-16..17 | junk pages from a scraper, shared HTTP cache (status -1 in the HAR), 429 rate limits, lazy slider images, lazy background videos, fixed waits, parallax screenshots, cookie banner, big video downloads, media library not shown on pages | see the tool README table |
 | ELEV8 (Brivity), 2026-10-26 | the user agent carried another client's name | renamed `OmnikomSiteBackup/1.0`; never put a client's name in a tool's user agent |
 | ELEV8 | a reCAPTCHA Enterprise web worker kept the request record from closing; the run sat 11 min on page 1 | close the page before the context; context close capped at 180 s (recorded). Never block reCAPTCHA |
 | ELEV8 | one network error with no HTTP answer ended a run in its first second | one retry per URL after 20 s for a plain network error |
 | ELEV8 | the sitemap writes `&` as `&#38;`; only `&amp;` was decoded, so search URLs were cut short | all XML entities decoded (`decodeXmlUrl`), URLs compared normalised (`normUrl`); `test-urls.mjs` proves it |
 | ELEV8 | several query pages on one path got one folder name (named from the query's last 12 characters) | readable start + hash of the whole query (`pageSlug`) |
-| ELEV8 | the 4 IDX listing-search pages (`/search?multi_search=...`, Brivity IDX, MLS feed) never "settled" on the automated phone pass, though a person's phone view shows the listings and an offline phone replay settles in 2 s | owner rule (2026-10-26), step 2b: capture one search page + one listing page for the design only; exclude the rest of the feed; hand-check those two; list them in `VERIFY-EXCEPTIONS.md` if needed. Same family as Francine's `/home-search` |
+| ELEV8 | the 4 IDX listing-search pages (`/search?multi_search=...`, Brivity IDX, MLS feed) never "settled" on the automated phone pass, though a person's phone view shows the listings and an offline phone replay settles in 2 s | owner rule (2026-10-26), step 2b: capture one search page + one listing page for the design only; exclude the rest of the feed; hand-check those two; list them in `VERIFY-EXCEPTIONS.md` if needed. Same family as Harbor's `/home-search` |
 | ELEV8 | finished listing cards keep a CSS class "loading" | a loader counts only if visible and still empty (`countLoaders`, `test-loaders.mjs`) |
 | ELEV8 | the offline replay read pages without scrolling or waiting (82-88% of live text) | the replay scrolls bottom-then-top and waits for the text to settle, like the capture |
 | ELEV8 | two platform stylesheets answer 403; the record keeps them with no answer and the offline replay hung on them | replay aborts requests the record holds with no answer (`harUnanswered`); the 403 itself is an audit lead |
 
 ## Measured times
-- Francine: 94 pages in 2 h 49 min (2026-10-17). ELEV8 run 4: about 1.5 min per page (35 pages, 2026-10-26). Verify adds an
+- Harbor: 94 pages in 2 h 49 min (2026-10-17). ELEV8 run 4: about 1.5 min per page (35 pages, 2026-10-26). Verify adds an
   offline replay of every page (minutes, no site requests).
 - ELEV8 needed four runs before a clean one (hang, network error, sitemap entities). Budget for one or two restarts on any new
   website platform; each fix stays in the tool.
@@ -66,5 +66,5 @@ From the run logs, not estimates. Use them to plan; a new site can differ.
 | Step | Time | Source |
 |---|---|---|
 | Backup run 4 + resume, 35 pages (8 s between pages, HAR, phone + desktop passes) | 1 h 50 min (14:00:31 to 15:50:14 UTC) | `backups/www.elev8ca.com_2026-10-26/backup.log` |
-| Runs lost before the fixes in this SOP (hung HAR, "fetch failed", entity URLs) | 3 runs stopped; run 1 hung 11 min on page 1 | Alex Sevilla `.claude/POSITION.md` |
+| Runs lost before the fixes in this SOP (hung HAR, "fetch failed", entity URLs) | 3 runs stopped; run 1 hung 11 min on page 1 | Alder Quill `.claude/POSITION.md` |
 | Verify (G1 to G7) to backup gate signed | gate signed 16:08 UTC, 18 min after the run ended | `icm/gate/BACKUP-GATE.md` |

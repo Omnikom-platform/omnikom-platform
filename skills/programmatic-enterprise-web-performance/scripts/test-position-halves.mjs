@@ -73,7 +73,7 @@ async function scenarios(dir) {
   H.recordHalves(ok2, H.halvesOf(ok2, ["maps"]));
   check("record: a half that runs now clears its old statement", !(R(path.join(ok2, "captures", "local", "halves.json")).halves.maps), "stale line kept");
 
-  // --- the two scripts, on the real tree only (a mutant copy of scripts/ has no collector/ beside it)
+  // --- the two scripts, capture-collect only on the real tree (a mutant copy of scripts/ has no collector/ beside it)
   if (fs.existsSync(path.join(dir, "..", "collector"))) {
     const home = path.join(root, "collector-stub");
     W(path.join(home, "src", "collect-maps.mjs"), 'import fs from "node:fs"; import path from "node:path"; fs.writeFileSync(path.join(process.argv[2], "ran-maps.txt"), "ran");');
@@ -93,7 +93,25 @@ async function scenarios(dir) {
     check("capture-collect: maps OFF BY MANAGER runs no grid and says why", r5.status === 0 && !fs.existsSync(path.join(p5, "ran-maps.txt")) && /OFF BY MANAGER: no grid this month/.test(r5.stdout), r5.status + " " + r5.stdout);
     const p6 = pewp(null), r6 = cc(p6);
     check("capture-collect: no position runs the grid as before", r6.status === 0 && fs.existsSync(path.join(p6, "ran-maps.txt")), r6.status + " " + r6.stdout + r6.stderr);
+    // --- INDEX-LANE-HALF: the full run asks the index half; off or not applicable hands the collector a skip, never starts the index lane
+    W(path.join(home, "src", "collect-amrit.mjs"), 'import fs from "node:fs"; import path from "node:path"; fs.writeFileSync(path.join(process.argv[2], "ran-full.txt"), JSON.stringify({ skip: process.env.OMNIFRAME_COLLECT_SKIP || null }));');
+    const cf = (p) => spawnSync(process.execPath, [path.join(dir, "capture-collect.mjs"), p], { encoding: "utf8", timeout: 60000, env: { ...process.env, OMNIFRAME_COLLECTOR_HOME: home, OMNIFRAME_COLLECT_TIMEOUT_MS: "20000", OMNIFRAME_COLLECT_SKIP: "" } });
+    const fr = (p) => { const f = path.join(p, "ran-full.txt"); return fs.existsSync(f) ? R(f) : null; };
+    const hi = (p) => R(path.join(p, "captures", "local", "halves.json")).halves;
+    const f1 = pewp(POS.full, [sw("index", "off", "no index read this month")]), g1 = cf(f1);
+    check("capture-collect: full run, index OFF BY MANAGER, tells the collector to skip the index lane, says not applicable and records it", g1.status === 0 && fr(f1)?.skip === "index" && /NOTE index: not applicable: OFF BY MANAGER: no index read this month/.test(g1.stdout) && J(hi(f1)) === J({ index: "not applicable: OFF BY MANAGER: no index read this month" }), g1.status + " " + g1.stdout + g1.stderr + J(fr(f1)) + J(hi(f1)));
+    const f2 = pewp({ ...POS.full, site: "none" }), g2 = cf(f2);
+    check("capture-collect: full run, site none, tells the collector to skip the index lane and says not applicable: site-none", g2.status === 0 && fr(f2)?.skip === "index" && /NOTE index: not applicable: site-none/.test(g2.stdout), g2.status + " " + g2.stdout + g2.stderr + J(fr(f2)));
+    const f3 = pewp({ ...POS.full, site: "none" }, [sw("index", "on", "owner will send it")]), g3 = cf(f3), ll3 = g3.stdout.trim().split("\n").pop();
+    check("capture-collect: full run, index ON BY MANAGER over site-none with no site fact, BLOCKED with the question last, exit 3, the collector still ran", g3.status === 3 && /^BLOCKED: needs position\.site: give the live url \| unblocks: /.test(ll3) && fr(f3) !== null && fr(f3).skip === null, g3.status + " " + g3.stdout + g3.stderr + J(fr(f3)));
+    const f4 = pewp(POS.full), g4 = cf(f4);
+    check("capture-collect: full run, a full position skips no lane and writes no statement", g4.status === 0 && fr(f4)?.skip === null && !/not applicable/.test(g4.stdout) && J(hi(f4)) === J({}), g4.status + " " + g4.stdout + g4.stderr + J(fr(f4)));
+    const f5 = pewp(null), g5 = cf(f5);
+    check("capture-collect: full run, no position.json skips no lane", g5.status === 0 && fr(f5)?.skip === null && !/not applicable/.test(g5.stdout), g5.status + " " + g5.stdout + g5.stderr + J(fr(f5)));
 
+  }
+  // --- local-run: needs no collector/, so a mutant copy of scripts/ runs it too (else the maps mutant never turns anything red)
+  {
     const LR = await import(pathToFileURL(path.join(dir, "local-run.mjs")).href + "?t=" + Math.random());
     const runL = (position, switches, withSite = false, citations = null) => {
       const cwd = path.join(root, "lr" + ++n); const pw = path.join(cwd, "site-checks", "invented-cafe", ".pewp");
@@ -129,6 +147,14 @@ async function scenarios(dir) {
     const l8 = runL({ ...POS.full, site: "none" }, [], true);
     check("local-run: site none says the site check is not applicable: site-none and the directories half still runs", /site name\/address\/phone: not applicable: site-none/.test(l8.report) && !/Site \/index\.html/.test(l8.report) && !/directories: not applicable/.test(l8.report), l8.report);
     check("local-run: the report says not applicable: not-local", /not applicable: not-local/.test(l2.report), l2.report);
+    eq("local-run: not local with a profile url: pack, reviews and grid are not applicable, the profile and nap BLOCKED", l2.summary.parts, { profile: "BLOCKED", pack: "not applicable", nap: "BLOCKED", reviews: "not applicable", grid: "not applicable" });
+    check("local-run: not local: the report says pack, reviews and grid not applicable: not-local and never NOT MEASURED, grid", l2.report.includes("- pack: not applicable: not-local") && l2.report.includes("- reviews: not applicable: not-local") && l2.report.includes("- grid: not applicable: not-local") && !l2.report.includes("NOT MEASURED, grid") && !l2.report.includes("NOT MEASURED, pack") && !l2.report.includes("NOT MEASURED, reviews"), l2.report);
+    eq("local-run: not local: the first line says map pack not applicable", l2.report.split("\n").find((x) => x.startsWith("**")), "**Business Profile not measured; map pack not applicable; name/address/phone not checked.**");
+    eq("local-run: not local: partialLine names profile and nap only", LR.partialLine(l2.summary.parts, l2.res.dir), "PARTIAL: profile, nap not measured (BLOCKED); see " + path.join(l2.res.dir, "report.md"));
+    const l14 = runL({ ...POS.notLocal, places: [place("p1", "Mockton", "NV", "none")] }, null, true);
+    eq("local-run: not local with no profile and a site folder: the site half ran, nap is ok", l14.summary.parts, { profile: "not applicable", pack: "not applicable", nap: "ok", reviews: "not applicable", grid: "not applicable" });
+    check("local-run: not local with no profile: profile-none leads the profile and reviews lines, and the site half is read", l14.report.includes("- profile: not applicable: profile-none") && l14.report.includes("- reviews: not applicable: profile-none") && l14.report.includes("Site /index.html: phone is"), l14.report);
+    eq("local-run: not local with no profile and a site folder: partialLine is empty", LR.partialLine(l14.summary.parts, l14.res.dir), "");
     const l3 = runL(POS.full);
     check("local-run: a full position writes no statement", !/not applicable/.test(l3.report) && l3.summary.findings === undefined, l3.report);
     const l4 = runL(null);
@@ -143,6 +169,7 @@ async function scenarios(dir) {
 
 // Each mutant breaks one line; the named assertions must turn red.
 const MUTANTS = [
+  { name: "maps: the maps half is not acted on (pack and grid)", patches: [{ file: "local-run.mjs", from: "if (hv.halves.maps.line) out.pack = naOf(", to: "if (false) out.pack = naOf(" }, { file: "local-run.mjs", from: "if (hv.halves.maps.line) { out.grid = naOf(", to: "if (false) { out.grid = naOf(" }], expect: [/^local-run: not local with a profile url: pack, reviews and grid are not applicable/, /^local-run: not local: the report says pack, reviews and grid not applicable/, /^local-run: not local: the first line says map pack not applicable/, /^local-run: not local: partialLine names profile and nap only/, /^local-run: not local with no profile and a site folder: the site half ran, nap is ok/, /^local-run: not local with no profile and a site folder: partialLine is empty/] },
   { name: "cross: profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^halves: no profile writes not applicable: profile-none/, /^halves: the finding has no Google business profile is written/] },
 ];
 

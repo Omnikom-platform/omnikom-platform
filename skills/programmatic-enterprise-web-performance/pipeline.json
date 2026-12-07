@@ -698,8 +698,7 @@
    "pace": null,
    "timeoutMinutes": 30,
    "evidence": [
-    "{pewp}/captures/serp/",
-    "{pewp}/captures/index/"
+    "{pewp}/captures/serp/"
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
@@ -1386,6 +1385,9 @@
   {
    "id": "capture-maps",
    "station": "local",
+   "skipWhen": [
+    "not-local"
+   ],
    "unlessSkipped": {
     "{pewp}/captures/local/grid/requests.json": "local-grid-plan"
    },

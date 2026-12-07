@@ -43,7 +43,7 @@ node "<skill>/scripts/build-site.mjs" <target dir> [--brief <file>] [--go] [--bu
 2b. **Design (new or redesigned sites).** Between the plan and the builder the main session runs `stages/design.md` (visual intake, direction round, branded comp, sizing standard, live checks, section audit, `DESIGN.md`, scope check). It is an SOP with owner touchpoints, not a stage of `build-site.mjs`; the main session adds the signed `DESIGN.md` path to the builder prompt (the driver does not know it).
 3. **The builder.** Another session or agent, started by the main session with the prompt in `.pewp/builder/builder-prompt.md`.
    Its spec is `.pewp/builder/HANDOFF.md`: the business, the page table (path, primary query, planned title, H1, schema
-   types, brief file), the briefs, the rules, and the definition of done. Where a project has its own rules (Francine & Eli:
+   types, brief file), the briefs, the rules, and the definition of done. Where a project has its own rules (Harbor & Pine:
    front end only, no backend, no deploy before the owner signs the blueprints) they come first; this skill never deploys.
 4. **Gate.** When the builder reports its gate passed: `build-site.mjs <target> --go --builder-done --site <dir>`. The driver
    runs `scripts/gate.mjs <pewp> <site dir>` itself (a builder's report is a claim), saves the output to `.pewp/gate/<date>.txt`

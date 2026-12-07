@@ -3,7 +3,7 @@
 // intents, cues, slots and forms come from its own pack, the plain English from the base; nothing of another client.
 // A line that would use a MISSING fact is never said: that intent answers with the unknown refusal and its form (R2 5.2).
 // No claim may say a slot back, so a name the visitor gives only ever pre-fills a form (R2 5.1, reflect).
-// Test: factory/advisor/test/test-compile-51.mjs. Hand-over: docs/advisor/r3/HANDOVER-vtv-engine.md.
+// Test: factory/advisor/test/test-compile-51.mjs. Hand-over: docs/advisor/r3/HANDOVER-hp-engine.md.
 
 const MISSING = /\{\{\s*fact\./;
 const SLOT = /\{\{\s*slot\./;

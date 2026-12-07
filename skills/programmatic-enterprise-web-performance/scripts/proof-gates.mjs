@@ -1,5 +1,5 @@
 // Usage: node proof-gates.mjs <proof>\cycle-N [--verify] [--checklist <dir>] [--shipgate <dir>] [--gates G1,G7]
-// VTV-PROOF brief v4, T5: the proof gates, recomputed from the cycle's files only. Prints "Gn PASS|FAIL <numbers>" for G1 to G11, then
+// HP-PROOF brief v4, T5: the proof gates, recomputed from the cycle's files only. Prints "Gn PASS|FAIL <numbers>" for G1 to G11, then
 // "ALL GATES PASS" (exit 0) or exit 1; exit 2 on a bad call. Without --verify G4 is not run, so the gates cannot all pass. --gates runs a subset
 // (tests); a subset never prints ALL GATES PASS. Paths: <cycle> = the folder given, <proof> = its parent. A file named below without a folder is
 // looked for in <cycle>, <cycle>/logs, <cycle>/gates and <cycle>/work, in that order.

@@ -382,11 +382,11 @@ await check('nap (VE-P5a): a site that is not real estate builds with no office 
   napMarker(null); const e = napExp(); e.workspace.industry = 'dental'; const r = napBuild(e);
   return (r.status === 0 && !/WARN/.test(r.stdout)) || `exit ${r.status} ${r.stderr.slice(0, 300)}`;
 });
-await check("nap (VE-P5a): VTV's exact case (her contract's business details, live, no address, the repo's sites/vtv marker, until 2026-12-28) builds with a WARN naming R4", () => {
-  const vtv = JSON.parse(readFileSync(join(REPO, 'contracts', 'examples', 'vtv', 'contract.json'), 'utf8'));
-  const marker = JSON.parse(readFileSync(join(REPO, 'sites', 'vtv', 'open-requests.json'), 'utf8'));
-  if (vtv.collections.settings !== undefined || vtv.site.industry !== 'real-estate-agent') return 'the VTV contract no longer has the core business details or its industry changed: redo this case';
-  napMarker(marker); const e = napExp({ live: true }); e.workspace.slug = vtv.site.workspace; e.workspace.industry = vtv.site.industry;
+await check("nap (VE-P5a): HP's exact case (her contract's business details, live, no address, the repo's sites/hp marker, until 2026-12-28) builds with a WARN naming R4", () => {
+  const hp = JSON.parse(readFileSync(join(REPO, 'contracts', 'examples', 'harbor-pine', 'contract.json'), 'utf8'));
+  const marker = JSON.parse(readFileSync(join(REPO, 'sites', 'hp', 'open-requests.json'), 'utf8'));
+  if (hp.collections.settings !== undefined || hp.site.industry !== 'real-estate-agent') return 'the HP contract no longer has the core business details or its industry changed: redo this case';
+  napMarker(marker); const e = napExp({ live: true }); e.workspace.slug = hp.site.workspace; e.workspace.industry = hp.site.industry;
   const r = napBuild(e, '2026-11-28'); napMarker(null);
   const a = marker.open.address, p = marker.open.phone;
   return (a.row === 'R4' && a.until === '2026-12-28' && p.row === 'R3' && p.until === '2026-12-28' && r.status === 0 && WARN_R4.test(r.stdout)) || `exit ${r.status} ${r.stdout.slice(0, 300)} ${r.stderr.slice(0, 300)}`;

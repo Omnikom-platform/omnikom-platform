@@ -17,15 +17,15 @@ client, as cited). No code yet. Open decisions are marked **DECIDE**; unknowns *
   sites; no built-in auth). ANALYSIS.md 6.2 says spike first.
 - **PROVEN:** nothing for this platform. **TO BUILD:** all.
 
-### 0.2 Content contract (the biggest change from how we built Rainmaker)
+### 0.2 Content contract (the biggest change from how we built Cedar Ridge)
 - **Capabilities:** one generic schema (DECISIONS.md 3): pages = ordered sections with typed fields; collections declared by the
   client's SEO plan (blog, services, areas, team, FAQs, testimonials, anything the plan names); brand = design tokens. Generated
   from the approved plan, not hand-written. Each field carries: value, source, status (draft / client-approved / locked).
   **Regeneration never overwrites client-approved content** (ANALYSIS.md 3.3).
 - **Stores:** contract schema per site, content values + versions, media references, approval state.
 - **Integrations:** reads the skill's plan output (`targets.json`, briefs); the factory renders from it; the dashboard edits it.
-- **PROVEN:** the plan side (`plan-site` -> `approve.mjs` signed/locked -> briefs; `E:\Rainmaker\.pewp`). **TO BUILD:** the
-  contract schema, generator (plan -> contract), and the renderer change (today text lives inside HTML: `E:\Rainmaker\site-src\`).
+- **PROVEN:** the plan side (`plan-site` -> `approve.mjs` signed/locked -> briefs; `E:\Cedar Ridge\.pewp`). **TO BUILD:** the
+  contract schema, generator (plan -> contract), and the renderer change (today text lives inside HTML: `E:\Cedar Ridge\site-src\`).
 - **DECIDED (DECISIONS.md 6):** the contract values live as DB rows; versions + rollback must be built in.
 
 ### 0.3 Auth
@@ -40,8 +40,8 @@ client, as cited). No code yet. Open decisions are marked **DECIDE**; unknowns *
 - **Credentials:** an OmniSuite API key per tenant (or one platform key + tenant id). OmniSuite =
   `E:\Omnisuite final stage the CTO Packets\omnisuite-platform` (DECISIONS.md 8); its engine is **not yet an API** (owner,
   2026-10-24), so the adapter is BLOCKED on that upgrade. **UNKNOWN:** the API's shape; ask its own session.
-- **PROVEN:** generic push only: forms -> Google Apps Script -> Sheet + email alert (`E:\Rainmaker\integrations\apps-script`,
-  `E:\Rainmaker\tools\live-form-check.mjs`). **TO BUILD:** the lead API in our DB, webhook out, OmniSuite adapter.
+- **PROVEN:** generic push only: forms -> Google Apps Script -> Sheet + email alert (`E:\Cedar Ridge\integrations\apps-script`,
+  `E:\Cedar Ridge\tools\live-form-check.mjs`). **TO BUILD:** the lead API in our DB, webhook out, OmniSuite adapter.
 
 ---
 
@@ -56,11 +56,11 @@ client, as cited). No code yet. Open decisions are marked **DECIDE**; unknowns *
   PageSpeed Insights API (free key) for field data; Common Crawl link graph (free, in the skill). Registrar/WHOIS via public RDAP
   (free, no key) is **TO BUILD**.
 - **Infra:** runs locally first (laptop), later as a queued job (needs a worker host: **DECIDE** later, step E).
-- **PROVEN:** report v2 by hand: `E:\Francine & Eli\deliverables\docs\website-review-francine.md` + `tools/review-pdf.mjs`; crawl,
-  speed, research and local modules in `skills/programmatic-enterprise-web-performance/`; DNS export `E:\Rainmaker\tools\dns-export.mjs`.
-  Plan: `E:\Francine & Eli\icm\work\presence-report-plan.md`.
+- **PROVEN:** report v2 by hand: `E:\Harbor & Pine\deliverables\docs\website-review-harbor.md` + `tools/review-pdf.mjs`; crawl,
+  speed, research and local modules in `skills/programmatic-enterprise-web-performance/`; DNS export `E:\Cedar Ridge\tools\dns-export.mjs`.
+  Plan: `E:\Harbor & Pine\icm\work\presence-report-plan.md`.
 - **TO BUILD:** the runner that chains the modules; no-website path; scoring rubric as data; RDAP lookup; review step; first proof =
-  reproduce Francine's report, then calibrate on Eli and Rainmaker.
+  reproduce Harbor's report, then calibrate on Pine and Cedar Ridge.
 - **UNKNOWN:** local modules (`local-pack/grid/nap/reviews/profile`) are untested on a real client (ANALYSIS.md section 2).
 
 ## 2. Client Knowledge (ICM per client + librarian)
@@ -68,7 +68,7 @@ client, as cited). No code yet. Open decisions are marked **DECIDE**; unknowns *
   agent's "what do I load for X" with a small, ranked set; facts marked verified / needs-sign-off.
 - **Stores:** facts (text, source, date, status), documents/media the client supplies, the index.
 - **Infra:** files first (`clients/<name>/` per ANALYSIS.md 7), then the tenant DB + object storage.
-- **PROVEN:** one project, file-based: `E:\Francine & Eli\icm\`, `tools/icm-index.mjs`, `skills/icm-librarian.agent.md`.
+- **PROVEN:** one project, file-based: `E:\Harbor & Pine\icm\`, `tools/icm-index.mjs`, `skills/icm-librarian.agent.md`.
 - **TO BUILD:** per-tenant layout, intake -> facts writer, DB-backed version, librarian over the DB.
 
 ## 3. Website Factory (step B)
@@ -82,11 +82,11 @@ client, as cited). No code yet. Open decisions are marked **DECIDE**; unknowns *
     cannot add zones, read DNS or change settings; CONTEXT.md "Technical lessons").
   - Cloudflare account id; production = **Worker with static assets** (Pages no longer creates new projects on this account).
   - Client domain: registrar access stays with the client; the nameserver switch needs the account owner's login code (plan for
-    it; Rainmaker is waiting on exactly this, `POSITION.md`).
+    it; Cedar Ridge is waiting on exactly this, `POSITION.md`).
   - Google Search Console: add + verify each site (DNS TXT via the Cloudflare token); needs an Omnikom Google account as owner.
   - Lead backend per site (0.4).
-- **PROVEN:** `E:\Rainmaker\site-src\build.mjs`, `E:\Rainmaker\tests\` (ui, forms 40 checks, a11y 0, media), `tools/deploy-live.mjs`
-  (refuses noindex/placeholder/draft builds), `tools/worker-smoke.mjs`, strict SEO gate 13/13 (`E:\Rainmaker\.pewp`),
+- **PROVEN:** `E:\Cedar Ridge\site-src\build.mjs`, `E:\Cedar Ridge\tests\` (ui, forms 40 checks, a11y 0, media), `tools/deploy-live.mjs`
+  (refuses noindex/placeholder/draft builds), `tools/worker-smoke.mjs`, strict SEO gate 13/13 (`E:\Cedar Ridge\.pewp`),
   `skills/design-tournament/`.
 - **TO BUILD:** template generator rendering from the contract (no per-site bespoke code); one command plan -> preview; scripted
   zone + DNS + SSL settings (the CONTEXT.md checklist: keep Workspace MX/TXT, rewrite GoDaddy SPF, SSL Full strict, AI bots allowed);
@@ -105,7 +105,7 @@ client, as cited). No code yet. Open decisions are marked **DECIDE**; unknowns *
 - **Infra:** a web app (**DECIDE** with 0.1: e.g. a Cloudflare Worker app or a Supabase-backed app on Cloudflare), a build runner
   that can run `build.mjs` + gates off the laptop (**UNKNOWN**: Workers cannot run headless Chrome gates; needs a container or CI
   host).
-- **PROVEN:** lead capture end to end into a Sheet (`E:\Rainmaker\integrations\apps-script`). **TO BUILD:** everything else.
+- **PROVEN:** lead capture end to end into a Sheet (`E:\Cedar Ridge\integrations\apps-script`). **TO BUILD:** everything else.
 
 ## 5. AI Operations (step D: upsell tier)
 - **Capabilities:** agents propose changes with evidence (new blog post from the plan, SEO fix from the gate, AEO observation from
@@ -128,7 +128,7 @@ client, as cited). No code yet. Open decisions are marked **DECIDE**; unknowns *
 | Need | For | Status |
 |---|---|---|
 | Cloudflare API token: Workers Scripts Edit + Zone Edit + DNS Edit + Zone Settings Edit | part 3 onboarding, part 4 publish | current token deploy-only |
-| Cloudflare account id (Workers static assets) | part 3 | exists (Rainmaker deploys) |
+| Cloudflare account id (Workers static assets) | part 3 | exists (Cedar Ridge deploys) |
 | Supabase project (if chosen) | spine | **DECIDE** |
 | Google Cloud project + Search Console API OAuth, Omnikom Google account as property owner | parts 3-4 | TO CREATE |
 | Google PageSpeed Insights API key (free) | part 1 field data | optional |
@@ -144,11 +144,11 @@ hosting = one Omnikom Cloudflare account; OmniSuite = `E:\Omnisuite final stage 
 Still open, later: worker/CI host for gates, email provider, payments, dashboard app stack (follows the DB spike).
 
 ## Dependency-ordered build list
-1. **A1** Presence Report runner over the existing skill modules (no new accounts needed) -> reproduce Francine's report.
-2. **A2** No-website path + RDAP + scoring rubric as data -> calibrate on Eli, Rainmaker; measure time + usage per report.
+1. **A1** Presence Report runner over the existing skill modules (no new accounts needed) -> reproduce Harbor's report.
+2. **A2** No-website path + RDAP + scoring rubric as data -> calibrate on Pine, Cedar Ridge; measure time + usage per report.
 3. **K1** Per-client knowledge folder written by the runner (part 2, files).
 4. **B1** Generic content contract schema + generator (plan -> contract); values stored as DB rows (needs S1 spike, or a file stand-in until then).
-5. **B2** Factory template: render Rainmaker's site from a contract with no bespoke code; all existing gates pass.
+5. **B2** Factory template: render Cedar Ridge's site from a contract with no bespoke code; all existing gates pass.
 6. **B3** One command: approved plan -> gated preview on a Worker in the Omnikom account. Needs: Cloudflare token upgrade.
 7. **B4** Scripted zone/DNS/SSL onboarding + Search Console verify. Needs: token, Google Cloud project.
 8. **S1** Spike Supabase vs D1 (DECISIONS.md 5), then schema + RLS + auth.

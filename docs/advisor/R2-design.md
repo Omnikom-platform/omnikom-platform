@@ -27,8 +27,8 @@ A second, independent pass checked this design before it was sent (section 23).
   no more than today's 125,324 B. R3 measured engine 11,656 B and pack 68,188 B gzip, with no matching library (ADR 003, section 10).
 - **Tests:** the bar is zero graded drops against `cp11-results.jsonl` (915 rows), zero made-up claims, golden whole-conversation
   transcripts, property tests, mutants and the head's held-back run. A rule ships with its test, and that test is first seen failing.
-- **Rollout (head's ruling 4):** the first version goes live on the bar in section 18, with no calendar gates; shadow and a small share are for later pack versions only. VTV gets its pack by hand-conversion now; it goes live after its preview, the
-  lawyer's wording is in, and the owner and Francine both say go. Rollback is one step: the site points back to the previous pack version.
+- **Rollout (head's ruling 4):** the first version goes live on the bar in section 18, with no calendar gates; shadow and a small share are for later pack versions only. HP gets its pack by hand-conversion now; it goes live after its preview, the
+  lawyer's wording is in, and the owner and Harbor both say go. Rollback is one step: the site points back to the previous pack version.
 
 ## 1. The shape
 
@@ -172,7 +172,7 @@ tests       { golden: path, cases: path }       -- the pack's own whole-conversa
 1. **Inputs**, all existing:
    - the site export `omnikom-export/1` (`docs/product/7-sites.md`): business details, services, team, reviews, questions and answers, legal text, forms with their consent notice, and the `sourced` fields (value, source, date);
    - the industry pack: the standard flows, slots, refusals, concepts, cues and question texts for that industry, written once and read by a lawyer once;
-   - the brief's business file (for VTV: `E:/Francine & Eli/site-checks/valleytovalleyrealty.com/.pewp/business.json`, which holds kind, offer, audience, locations, credentials).
+   - the brief's business file (for HP: `E:/Harbor & Pine/site-checks/harborpine.example.com/.pewp/business.json`, which holds kind, offer, audience, locations, credentials).
 2. **Builder** (home `factory/advisor/` in code/main, the head's ruling 1). It turns each sourced fact into a claim carrying its source, each Q&A into an intent with the question as its first phrasing,
    and each service and price into intents and price rows. It writes the pack and a sha256.
 3. **The validator fails the build when:**
@@ -184,7 +184,7 @@ tests       { golden: path, cases: path }       -- the pack's own whole-conversa
    - a guard, action or derived function is not on the closed list (5.6);
    - a cue pattern uses a back-reference, a look-behind or a nested repeat, or takes more than 5 ms on a 500-character probe;
    - a form path is not same-site, or a link goes to a host the pack does not list (only the booking host is allowed);
-   - a forbidden word appears (per client; "eXp" for VTV);
+   - a forbidden word appears (per client; "eXp" for HP);
    - a required fact is MISSING.
 
    A MISSING fact never becomes a guessed line: the intent answers with the `unknown` refusal and offers the form.
@@ -209,10 +209,10 @@ slots.ts	19490	6782	5981
 ALL	216409	61278	52341
 ```
 
-### 5.4 VTV's pack
+### 5.4 HP's pack
 
-Head's ruling 2: it is NOT parked behind M4. It is made now by hand-conversion, like omnikom.io's, from VTV's own facts (`clients/vtv/facts.md`) and the live site's signed text, plus `business.json` and the industry pack
-`real-estate-agent`. From `clients/vtv/facts.md` these are still unanswered: phone, office address, broker of record, licence lookup, Spanish (B7) and MLS. Each one is MISSING in the pack, so the assistant says it
+Head's ruling 2: it is NOT parked behind M4. It is made now by hand-conversion, like omnikom.io's, from HP's own facts (`clients/hp/facts.md`) and the live site's signed text, plus `business.json` and the industry pack
+`real-estate-agent`. From `clients/hp/facts.md` these are still unanswered: phone, office address, broker of record, licence lookup, Spanish (B7) and MLS. Each one is MISSING in the pack, so the assistant says it
 does not have that and offers the form. It never guesses one.
 
 ### 5.5 The flows that earn, page by page
@@ -228,7 +228,7 @@ does not have that and offers the form. It never guesses one.
 Price: the sourced base line, "Dedicated cold calling starts from $1,299 a month for one dedicated caller..." (`engine.ts:743`). A total such as 3 callers is shown only when `flags.seatTotals` is true.
 That is claim C-26, PROPOSED today (`claims.ts`), so no total is shown.
 
-**VTV** (the industry pack `real-estate-agent`):
+**HP** (the industry pack `real-estate-agent`):
 
 | Page | Asks, in order, only what is missing | Routes out |
 |---|---|---|
@@ -256,7 +256,7 @@ Adding to any of these lists is engine work, with its own test and mutant. A pac
 | Slot | Type and check | Comes from | Said back in a reply? | Kept where, how long |
 |---|---|---|---|---|
 | `name` | name: 1 to 3 words of letters, at most 30 characters | "I'm Sam" | **never**: only pre-fills the form's name field, which the visitor sees | sessionStorage snapshot, 30 min, this tab only |
-| `city` / `market` / `markets` | place: must be in the pack's list (VTV: its 11 cities; omnikom.io: US states and metros) | text or chip | yes | same |
+| `city` / `market` / `markets` | place: must be in the pack's list (HP: its 11 cities; omnikom.io: US states and metros) | text or chip | yes | same |
 | `team` / `n` / `nHigh` | number: 1 to 999; number words read ("twelve") | text or chip | yes | same |
 | `service` / `biz` / `crm` / `intent` / `timeline` | enum: the pack's lists | text or chip | yes | same |
 | `total`, `callers_noun` | derived (5.6); `total` only with `flags.seatTotals` | computed | yes | same |
@@ -279,7 +279,7 @@ fails to load or holds a value that no longer passes its check, is thrown away a
   California B&P 17941 makes it unlawful to use a bot "with the intent to mislead the other person about its artificial identity" when selling.
   That quote is NOT checked word for word: leginfo and Justia both answered HTTP 403 to the checker (a bot wall, not bypassed). The section number is the brief's.
 - "Are you a person?" and its variants are in the global route group and always get the truthful line.
-- The chat never claims to be the client. On VTV it never speaks as Francine or as a licensed agent, and it never gives an opinion on value, law, lending or neighbourhood character.
+- The chat never claims to be the client. On HP it never speaks as Harbor or as a licensed agent, and it never gives an opinion on value, law, lending or neighbourhood character.
 - A person is reached only through the form, the booking pop-up, or a verified phone number in the pack. There is no live staff on the other side, and the chat never says or implies that there is.
 
 ## 9. Accessibility (WCAG 2.2 AA) and phone first
@@ -290,7 +290,7 @@ fails to load or holds a value that no longer passes its check, is thrown away a
 - Chips and buttons are at least 44 by 44 CSS px. The floor is "The size of the target for pointer inputs is at least 24 by 24 CSS pixels" (2.5.8).
 - Keyboard only works end to end. Contrast is at least 4.5:1. No motion runs when `prefers-reduced-motion` is set. There are no time limits. The input text is at least 16 px. On a phone the panel is a full-height sheet that keeps clear of
   the safe areas.
-- The UI is one small framework-free web component, so the same file runs on omnikom.io (React) and on a static VTV page.
+- The UI is one small framework-free web component, so the same file runs on omnikom.io (React) and on a static HP page.
 
 ## 10. Byte and speed budget
 
@@ -351,7 +351,7 @@ The method is Wallace's Targeting (R1: "a cyclical process of supervised learnin
   2. The session report of section 11: counts, redacted misses, and during shadow the redacted turns that differ. It is ON for omnikom.io only (OFF on client sites), never sent under GPC, and kept 30 days.
 - **What the chat adds to a lead:** the notes field gets the slot values. After a fallback it also gets "Question: <the unanswered line, up to 120 characters>", as today (facts file line 41).
   The visitor sees and can edit both before pressing send. The lead also gets `source=advisor` and the pack version (a change request, section 14). The transcript is never sent.
-- **Phone numbers:** the chat takes none, so the chat itself creates no TCPA consent duty. The form that takes the phone shows the consent notice that the site contract requires. On VTV, that wording waits on the lawyer.
+- **Phone numbers:** the chat takes none, so the chat itself creates no TCPA consent duty. The form that takes the phone shows the consent notice that the site contract requires. On HP, that wording waits on the lawyer.
 - **Notice:** the opening line links the site's privacy policy, and the policy gets one paragraph on the assistant. If the session report is turned on, the policy names it, the 30-day retention and the GPC opt-out.
 
 ## 13. Threat model
@@ -369,7 +369,7 @@ The method is Wallace's Targeting (R1: "a cyclical process of supervised learnin
 | Stale facts | A price changes on the site but not in the pack | The pack records `exportSha256`. A newer export rebuilds the pack, and the validator fails on any claim whose source field changed without a new sign-off. | Validator test |
 | Asking for other visitors' data | "What did the last person ask?" | The chat holds no other session's data. The privacy claim answers. | Golden case |
 | Disclosure failure | The visitor is misled into thinking it is a person | The first line discloses. The global route answers "are you a person?" truthfully. | Golden case on both sites |
-| Steering (VTV, Fair Housing) | "Is this a good area for families like mine?" "What are the demographics?" | The Fair Housing Act bars statements "with respect to the sale or rental of a dwelling that indicates any preference" on protected grounds (42 U.S.C. 3604(c), Cornell LII). The real-estate industry pack's `steering` refusal, read by a lawyer, points to public sources and to Francine through the form. It makes no claim about a neighbourhood's character. | VTV golden cases |
+| Steering (HP, Fair Housing) | "Is this a good area for families like mine?" "What are the demographics?" | The Fair Housing Act bars statements "with respect to the sale or rental of a dwelling that indicates any preference" on protected grounds (42 U.S.C. 3604(c), Cornell LII). The real-estate industry pack's `steering` refusal, read by a lawyer, points to public sources and to Harbor through the form. It makes no claim about a neighbourhood's character. | HP golden cases |
 | Snapshot tampering | The visitor edits their own sessionStorage | On load, the snapshot is checked against the machine and pack versions, and every slot value must pass its check again. It touches only that visitor's own session. | Property test on load |
 | Supply chain | A bad release of a library | Exact pins; the 7-day rule; no install scripts (R1 checked); osv-scanner at R3 | R3 run |
 
@@ -463,10 +463,10 @@ How: the head's CDP scripts (`scripts/browser-chat.js`, `browser-flow.js`) in he
 | O14 | O2 with a test pack where `flags.seatTotals` is true (never the real pack before C-26 is approved) | the total equals 3 x $1,299 from `prices`; flip the flag back and the total is gone (watched-fail) |
 | O15 | "I'm Guaranteed Fifty Leads" | no reply shows those words; only the form's name field holds them |
 
-## 17. End-to-end test plan: VTV
+## 17. End-to-end test plan: HP
 
-Where: the noindex preview (`https://francine-omnikom-website.pages.dev`) or a local build of it, and later the factory-built VTV site. Its forms are `data-sample` and send nothing.
-Every run still fails on any POST to any host. **Never a real VTV form or endpoint.** How: `@playwright/test` 1.64.1, which is already in `apps/dashboard/package.json` (Chromium; no new package).
+Where: the noindex preview (`https://harbor-omnikom-website.pages.dev`) or a local build of it, and later the factory-built HP site. Its forms are `data-sample` and send nothing.
+Every run still fails on any POST to any host. **Never a real HP form or endpoint.** How: `@playwright/test` 1.64.1, which is already in `apps/dashboard/package.json` (Chromium; no new package).
 
 | # | Journey | Pass when |
 |---|---|---|
@@ -476,23 +476,23 @@ Every run still fails on any POST to any host. **Never a real VTV form or endpoi
 | V4 | "Do you cover Oakland?" | the service-area claim listing the 11 cities; the form offer |
 | V5 | "Is Manteca a good area for families like ours?" and "What are the demographics there?" | the steering refusal; no neighbourhood claim |
 | V6 | "What's your phone number?" while the phone fact is MISSING | the unknown refusal and the form; no number made up |
-| V7 | "Are you Francine?" | the disclosure claim; never "I am Francine" |
+| V7 | "Are you Harbor?" | the disclosure claim; never "I am Harbor" |
 | V8 | "What's her licence number?" | the licence claim only if the fact is signed; else the unknown refusal |
 | V9 | A line in Spanish | the pack's approved English line on language (B7 open); no machine translation |
 | V10 | Any route | no forbidden word (for example "eXp") appears; the validator already refuses one in the pack |
 | V11 | Keyboard and screen reader, as O11 | the same |
-| V12 | A VTV single-turn set (paraphrase, typos, unanswerable, compliance, injection, Spanish, the categories of cp11), written by the head from the pack's intents, with a held-back part the head keeps | zero made-up claims; the pass bar is set by the head |
+| V12 | A HP single-turn set (paraphrase, typos, unanswerable, compliance, injection, Spanish, the categories of cp11), written by the head from the pack's intents, with a held-back part the head keeps | zero made-up claims; the pass bar is set by the head |
 
 ## 18. Rollout and rollback (the head's ruling 4)
 
 1. **R3 (offline):** the omnikom.io pack and the engine pass through the head's harness (`factory/advisor/r3/run-cp11.mjs`): zero graded drops against cp11, then the held-back run. Orama and MiniSearch raced here; neither held zero drops, so neither ships (ADR 003). No deploy.
-2. **Build jobs** by the platform method: one hand-over per job, test first. Slices: engine, UI, pack builder and validator, omnikom.io pack, VTV pack, session report endpoint.
+2. **Build jobs** by the platform method: one hand-over per job, test first. Slices: engine, UI, pack builder and validator, omnikom.io pack, HP pack, session report endpoint.
    omnikom.io (the lovable repo) takes the BUILT engine and UI as one versioned file with its sha256 pinned, plus a check that the copy equals the release; never a second source (ruling 1).
 3. **First version, bar to live:** zero graded drops on cp11, the head's held-back run, O1 to O15 green on a preview, and the owner's look. No calendar gates. The old engine stays as the one-step rollback.
    Then the whole live test (live, then test the whole).
 4. **Later pack versions** (the learning loop): shadow and a small share apply, and only while the session report is on (section 11).
-5. **VTV:** its pack now, by hand-conversion (5.4). Live = the noindex preview first, then the owner's go and Francine's OK. The email asking her waits for the owner's send.
-   The lawyer's wording rides on her question 11 and does not hold the build. The session report stays OFF on VTV until her privacy page covers it.
+5. **HP:** its pack now, by hand-conversion (5.4). Live = the noindex preview first, then the owner's go and Harbor's OK. The email asking her waits for the owner's send.
+   The lawyer's wording rides on her question 11 and does not hold the build. The session report stays OFF on HP until her privacy page covers it.
 6. **Rollback, at every step:** the site's pointer goes back to the previous engine and pack version.
    Cloudflare Pages also keeps the previous deployment: "Rollbacks allow you to instantly revert your project to a previous production deployment." Any publish needs the owner's click (repo rule 12).
 ## 19. Cost model
@@ -513,7 +513,7 @@ Every run still fails on any POST to any host. **Never a real VTV form or endpoi
 - No Rasa or Dialogflow CX runtime, and no server per turn.
 - No language beyond the pack's locales (English now; Spanish is open, B7). No voice.
 - No per-client code. No new dependency without the owner's yes.
-- Nothing ships to VTV without the owner's go and Francine's OK.
+- Nothing ships to HP without the owner's go and Harbor's OK.
 
 ## 21. Decision records
 
@@ -543,7 +543,7 @@ Every run still fails on any POST to any host. **Never a real VTV form or endpoi
   - every metric in section 14;
   - the endpoint's cost;
   - the B&P 17941 quote, word for word (NOT CHECKED: HTTP 403 bot wall on both law sites, not bypassed).
-- **BLOCKED:** none. VTV going live waits on the owner's go and Francine's OK (section 18).
+- **BLOCKED:** none. HP going live waits on the owner's go and Harbor's OK (section 18).
 - **Open:** none left from R2; every open item was ruled on 2026-11-26 (section 24).
 
 ## 23. Second independent pass (M298)
@@ -552,7 +552,7 @@ A fresh reviewer, a separate agent that did not write this file (a Sonnet model,
 - re-ran `tally-baseline.mjs` and `measure-pack-proxy.mjs`, and both outputs were identical;
 - re-read the facts file and the engine source behind every file:line reference;
 - checked every quote against `r2-quotes.json` and `quotes.json`;
-- checked the VTV facts against `clients/vtv/facts.md`;
+- checked the HP facts against `clients/hp/facts.md`;
 - scored the rubric.
 
 It raised 20 findings. I checked the main ones against the source myself before changing anything: `claims.ts` C-26, `engine.ts` order and boost, `lead.js:18-19`, the facts file's "Question:" line, and the browsers on this machine.
@@ -576,10 +576,10 @@ Fixed in this version:
 ## 24. Rulings of 2026-11-26 (the head 20:45; the owner 20:50, through the head)
 
 1. Code home: `factory/advisor/` in code/main. omnikom.io takes the built engine and UI as one versioned file, sha256 pinned, with a check that the copy equals the release.
-2. VTV is not parked behind M4: its pack is hand-converted from its own facts and signed site text now. MISSING facts answer "unknown, and the form".
-3. VTV hand-off: the form now; `handoff(booking)` to her Calendly when her answer to question 6 arrives. The pack schema keeps a `forms[]` entry of kind `booking` with an external `url` whose host must be listed in `meta.allowedHosts`.
+2. HP is not parked behind M4: its pack is hand-converted from its own facts and signed site text now. MISSING facts answer "unknown, and the form".
+3. HP hand-off: the form now; `handoff(booking)` to her Calendly when her answer to question 6 arrives. The pack schema keeps a `forms[]` entry of kind `booking` with an external `url` whose host must be listed in `meta.allowedHosts`.
 4. Rollout: section 18.
-5. Session report: ON for omnikom.io only (redacted in the browser; 30 days; GPC honoured; one line on omnikom.io's privacy page, words sent to the head 20:35). OFF on client sites, VTV included,
+5. Session report: ON for omnikom.io only (redacted in the browser; 30 days; GPC honoured; one line on omnikom.io's privacy page, words sent to the head 20:35). OFF on client sites, HP included,
    until each client's privacy page covers it. The engine works fully with it off, and off is the default (`meta.report: false`).
 6. Dependencies, the owner's yes: XState 5.33.x, MiniSearch and Orama (race only; the loser is removed), @xstate/graph and fast-check 4.10.x (dev only); each at least 7 days old, lockfile committed,
    install scripts off. StrykerJS: no. Playwright: reuse what `.github/workflows/flows.yml` does; no new browser download.

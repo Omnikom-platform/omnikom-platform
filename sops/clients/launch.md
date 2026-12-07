@@ -1,6 +1,6 @@
 # SOP: launch a V2 site, from preview to production (DECISIONS 19, 20)
 
-Status 2026-10-29. Written from the first real run: ELEV8 (`E:\Alex Sevilla\draft-site\LAUNCH-ENTERPRISE.md`, 22 items in
+Status 2026-10-29. Written from the first real run: ELEV8 (`E:\Alder Quill\draft-site\LAUNCH-ENTERPRISE.md`, 22 items in
 groups A-D). This SOP is industry neutral. It follows DECISIONS 16 (build once, launch by edits), 17 (the client gives facts and
 access), 18 (`sops/clients/site-scope.md`) and `sops/site-endpoints.md` (the lead path).
 

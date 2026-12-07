@@ -5,7 +5,7 @@
   "workspace": "elev8",
   "industry": "real-estate-agent",
   "generatedFrom": {
-   "plan": "E:/Alex Sevilla/site-checks/elev8ca.com/.pewp/approved",
+   "plan": "E:/Alder Quill/site-checks/alderhomes.example/.pewp/approved",
    "sitemapSha256": "60c8cc3afe2a2d14",
    "planGeneratedAt": "2026-10-27",
    "entities": "contracts/examples/elev8/entities.json: approved home design V4 (2026-10-28) + LISTINGS-DECISION.md (2026-10-28); structure only, no client copy"

@@ -179,21 +179,25 @@ async function scenarios(dir) {
   // --- the real pipeline.json: plan() per fixture, and the skipWhen lists agree with the parts
   const real = (pos, switches = []) => L.plan(pos, switches, PIPELINE, PARTS);
   const SITE_REAL = ["snapshot", "psi", "crux", "checker", "search-console", "collect-index", "index-import", "authority-anchors"];
-  const LOCAL_REAL = ["city-centres", "local-grid-plan", "collect-maps", "local-grid-import", "capture-directories"];
+  const LOCAL_REAL = ["city-centres", "local-grid-plan", "capture-maps", "collect-maps", "local-grid-import", "capture-directories"];
+  // its --maps-only run does only the grid; nothing gathers the listing of a not-local business: job row LISTING-NOT-LOCAL
+  const SKIP_KEEPS = { "capture-maps": { "not-local": ["listing"] } };
   const sorted = (a) => [...a].sort();
   eq("real: full turns no step off", off(real(FIX.full).steps), []);
   eq("real: noSite turns off the eight site steps", off(real(FIX.noSite).steps), sorted(SITE_REAL));
   eq("real: noProfile turns off no whole step", off(real(FIX.noProfile).steps), []);
-  eq("real: notLocal turns off the five local-area steps", off(real(FIX.notLocal).steps), sorted(LOCAL_REAL));
-  eq("real: notLocalOffice turns off the same five and keeps its own listing (capture-maps, local ON, the listing half is not stated as off)", [off(real(FIX.notLocalOffice).steps), row(real(FIX.notLocalOffice).steps, "capture-maps").halves.map((h) => h.part)], [sorted(LOCAL_REAL), ["maps"]]);
+  eq("real: notLocal turns off the six local-area steps", off(real(FIX.notLocal).steps), sorted(LOCAL_REAL));
+  eq("real: notLocalOffice turns off the same six; its own listing stays ON in local", [off(real(FIX.notLocalOffice).steps), row(real(FIX.notLocalOffice).steps, "capture-maps").halves.map((h) => h.part), row(real(FIX.notLocalOffice).steps, "local").mode], [sorted(LOCAL_REAL), [], "ON"]);
   eq("real: unknownProfile turns no step off", off(real(FIX.unknownProfile).steps), []);
-  eq("real: online turns off the five local-area steps", off(real(FIX.online).steps), sorted(LOCAL_REAL));
+  eq("real: online turns off the six local-area steps", off(real(FIX.online).steps), sorted(LOCAL_REAL));
   eq("real: siteOnly (an old run folder) turns off the eight site steps", off(real(FIX.siteOnly).steps), sorted(SITE_REAL));
   eq("real: no position turns no step off", off(real(null).steps), []);
   eq("real: no site and not local together turn off both lists", off(real({ ...FIX.noSite, reach: "country" }).steps), sorted([...SITE_REAL, ...LOCAL_REAL]));
-  check("real: capture-maps and local are ON in every fixture (never skipped whole)", Object.values(FIX).every((f) => ["capture-maps", "local", "capture-collect", "collect-reviews"].every((id) => row(real(f).steps, id).mode === "ON")), "a mixed step was turned off");
+  check("real: local, capture-collect and collect-reviews are ON in every fixture; capture-maps is OFF exactly in notLocal, notLocalOffice and online", Object.entries(FIX).every(([name, f]) => ["local", "capture-collect", "collect-reviews"].every((id) => row(real(f).steps, id).mode === "ON") && (row(real(f).steps, "capture-maps").mode === "OFF") === ["notLocal", "notLocalOffice", "online"].includes(name)), Object.entries(FIX).map(([name, f]) => name + ":" + row(real(f).steps, "capture-maps").mode).join(" "));
   eq("real: the plan has one row per step of pipeline.json, in its order", real(FIX.full).steps.map((s) => s.id), pipeIds);
-  check("real: every skipWhen rule of a step turns off EVERY part that step serves", PIPELINE.steps.every((s) => (Array.isArray(s.skipWhen) ? s.skipWhen : []).every((r) => PARTS.filter((p) => p.steps.includes(s.id)).length > 0 && PARTS.filter((p) => p.steps.includes(s.id)).every((p) => p.offWhen.includes(r)))), PIPELINE.steps.filter((s) => s.skipWhen).map((s) => s.id).join(" "));
+  // EXACT BOTH WAYS for a named exception: the parts the rule leaves ON must EQUAL the named list; every other step and rule: the rule turns off every part the step serves
+  const keptOf = (s, r) => PARTS.filter((p) => p.steps.includes(s.id) && !p.offWhen.includes(r)).map((p) => p.id).sort();
+  check("real: every skipWhen rule of a step turns off EVERY part that step serves, except the named SKIP_KEEPS, which keep exactly the parts named", PIPELINE.steps.every((s) => (Array.isArray(s.skipWhen) ? s.skipWhen : []).every((r) => PARTS.some((p) => p.steps.includes(s.id)) && J(keptOf(s, r)) === J([...(SKIP_KEEPS[s.id]?.[r] || [])].sort()))) && Object.entries(SKIP_KEEPS).every(([id, rules]) => Object.keys(rules).every((r) => { const s = PIPELINE.steps.find((x) => x.id === id); return s && Array.isArray(s.skipWhen) && s.skipWhen.includes(r); })), PIPELINE.steps.filter((s) => s.skipWhen).map((s) => s.id + ":" + (s.skipWhen || []).map((r) => r + "=>" + keptOf(s, r).join("+")).join(",")).join(" "));
   check("real: a step whose every part a rule turns off carries that rule in its skipWhen (a mixed step does not)", PIPELINE.steps.every((s) => { const mine = PARTS.filter((p) => p.steps.includes(s.id)); return !mine.length || RULES_ALL.every((r) => !mine.every((p) => p.offWhen.includes(r)) || (Array.isArray(s.skipWhen) && s.skipWhen.includes(r))); }), PIPELINE.steps.map((s) => s.id).filter((id) => { const s = PIPELINE.steps.find((x) => x.id === id), mine = PARTS.filter((p) => p.steps.includes(id)); return mine.length && RULES_ALL.some((r) => mine.every((p) => p.offWhen.includes(r)) && !(Array.isArray(s.skipWhen) && s.skipWhen.includes(r))); }).join(" "));
   eq("real: the manager's OFF on the ai part turns off the five assistant steps", off(real(FIX.full, [sw("ai", "off", "no assistants for this client")]).steps), sorted(["ai-prompt", "ai-lock", "ai-ask", "ai-count", "ai-import"]));
   eq("real: the manager's ON on site-checks for a no-site business makes snapshot and checker BLOCKED naming position.site and leaves the other site steps OFF", [row(real(FIX.noSite, [sw("site-checks", "on", "live Monday")]).steps, "snapshot").mode, row(real(FIX.noSite, [sw("site-checks", "on", "live Monday")]).steps, "checker").reason, row(real(FIX.noSite, [sw("site-checks", "on", "live Monday")]).steps, "psi").mode], ["BLOCKED", "needs position.site: give the live url", "OFF"]);

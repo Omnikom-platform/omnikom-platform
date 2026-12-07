@@ -65,7 +65,7 @@ export function labelOf(host) {
   if (p.length >= 3 && ["co", "com", "org", "net", "gov", "edu", "ac"].includes(p[i]) && p[p.length - 1].length === 2) i--;
   return p[i];
 }
-// Same name: equal labels, or the shorter (6+ letters) inside the longer (josephsabeh / josephsabehgroup).
+// Same name: equal labels, or the shorter (6+ letters) inside the longer (willowbrook / willowbrookgroup).
 export function sameBrand(a, b) {
   const x = labelOf(a), y = labelOf(b);
   if (!x || !y) return false;

@@ -1,10 +1,10 @@
 // Client question sheet -> PDF (sops/clients/client-questions.md, DECISIONS 17). The .md is the source; never edit the PDF.
-// Look: the Omnikom question-sheet renderer (toHtml from E:\Francine & Eli\tools\partner-pdf.mjs): tick boxes, "Must answer"
+// Look: the Omnikom question-sheet renderer (toHtml from the partner module: --partner-pdf <file> or env OMNIKOM_PARTNER_PDF): tick boxes, "Must answer"
 // badges, "Why we ask" lines, accounts table. The build REFUSES a sheet that breaks the SOP:
 //   more than 12 questions; a question with no "Why we ask:" line; any internal reference (Q-ids, [Q-, gold markers); a "[link]"
 //   left over when --base was given.
 // Usage: node tools/client-questions/questions-pdf.mjs --md <questions-for-x.md> --who "<Business name>" [--base https://<preview>]
-//        [--pages "Label=/path;Label2=/path2"] [--out <file.pdf>] [--html <file.html>] [--check]   (--check: run the rules only, no PDF)
+//        [--pages "Label=/path;Label2=/path2"] [--partner-pdf <file>] [--logo <file.png>] [--out <file.pdf>] [--html <file.html>] [--check]   (--check: run the rules only, no PDF)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -36,9 +36,14 @@ if (base && /\[link\]/.test(md)) problems.push('a [link] placeholder is left alt
 if (problems.length) { console.error('SHEET REFUSED:\n- ' + problems.join('\n- ')); process.exit(1); }
 if (args.includes('--check')) { console.log(`SHEET OK: ${qs.length} questions, every one with "Why we ask"`); process.exit(0); }
 
-const { toHtml } = await import(pathToFileURL('E:/Francine & Eli/tools/partner-pdf.mjs').href);
-const LOGO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'brand', 'pdf-kit', 'omnikom-logo-full.png');   // the repo's own copy, wherever the checkout lives
-const logoFile = fs.existsSync(LOGO) ? LOGO : 'E:/Francine & Eli/deliverables/brand/omnikom-logo-full.png';
+// The partner module (the sheet renderer) and the logo are not in the repo for the first: they come from a flag or a variable, or the tool refuses.
+const isFile = (p) => { try { return fs.statSync(p).isFile(); } catch { return false; } };
+const partnerPdf = opt('partner-pdf') || process.env.OMNIKOM_PARTNER_PDF || '';
+if (!isFile(partnerPdf)) { console.error('questions-pdf: the partner module is missing: pass --partner-pdf <file> or set OMNIKOM_PARTNER_PDF'); process.exit(2); }
+const REPO_LOGO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'brand', 'pdf-kit', 'omnikom-logo-full.png');   // the repo's own copy, wherever the checkout lives
+const logoFile = opt('logo') || process.env.OMNIKOM_PARTNER_LOGO || (isFile(REPO_LOGO) ? REPO_LOGO : '');
+if (!isFile(logoFile)) { console.error('questions-pdf: the logo is missing: pass --logo <file.png> or set OMNIKOM_PARTNER_LOGO'); process.exit(2); }
+const { toHtml } = await import(pathToFileURL(path.resolve(partnerPdf)).href);
 const logo = 'data:image/png;base64,' + fs.readFileSync(logoFile).toString('base64');
 const sheet = { client: true, who, band: 'Website · Questions before launch', foot: `Prepared by Omnikom for ${who}.` };
 const date = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });

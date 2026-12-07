@@ -20,7 +20,7 @@ function fullAnchor(root, cfg, key, why) {
   const answered = mine.filter(g => ['RESOLVED', 'DIRECTED', 'REJECTED'].includes(g.status)).slice(-5);
   const lead = leadSessionId(root);
   return [
-    `## ANCHOR: you are the ${r.name} (${r.model}) on the ELEV8 / Alex Sevilla audit. Re-injected at ${why}.`,
+    `## ANCHOR: you are the ${r.name} (${r.model}) on the ELEV8 / Alder Quill audit. Re-injected at ${why}.`,
     `This block outranks your memory of the conversation. If your plan disagrees with it, the block wins.`,
     ``,
     `**You may write ONLY:** ${r.writes.map(w => '`' + w + '`').join(', ')}${r.appendOnly?.length ? ` (append-only: ${r.appendOnly.map(w => '`' + w + '`').join(', ')})` : ''}.`,

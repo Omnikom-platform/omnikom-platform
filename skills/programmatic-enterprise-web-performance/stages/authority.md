@@ -216,7 +216,7 @@ A service-area business without a public address hides it and lists the areas se
 keywords: it breaks consistency and the platforms' rules.
 
 ## 6. Reviews are part of authority
-Reviews feed prominence in the map pack and are repeated by AI answers: in the captures we hold for the Francine and Eli project,
+Reviews feed prominence in the map pack and are repeated by AI answers: in the captures we hold for the Harbor and Pine project,
 answers named businesses with their rating and number of reviews. How to do it right: ask every customer, the same way, soon
 after the job, with a direct link; start with Google, then the one or two vertical platforms the pack lists; reply to every
 review politely and without private details. Never write, buy or trade reviews, never reward a review, and never ask only the
@@ -253,7 +253,7 @@ pages, pages that link out to dozens of sites, and `noindex`; those become AVOID
 
 ## 8. How AI engines pick sources, and what that changes
 AI answer products (ChatGPT search, Perplexity, Google's AI Overviews and AI Mode, Gemini, Copilot) answer from a web search
-step and show the sources. What we see in our own captures for the Francine and Eli research: the sources named were
+step and show the sources. What we see in our own captures for the Harbor and Pine research: the sources named were
 **lists, portals, directories and profile pages**, not the realtors' own sites, and **0% of 109 captured answers cited
 her site** (SOP precedent, `runs/2026-10-22-*.md`). This is an observation, not a law about every engine;
 re-capture monthly (stages/measure.md) and trust the capture over this paragraph.
@@ -281,7 +281,7 @@ suppliers, one sponsorship. Ongoing: one local fact a month to the news site, on
 the editorial lists on the opportunity list. Monthly: update the tracker, run `measure`, send the client the plain-words
 progress (what was listed, what was refused, what is waiting).
 
-Precedent (Francine and Eli, 2026-10-22, `valleytovalleyrealty.com`): her site had 1 linking domain (linktr.ee); four realtor
+Precedent (Harbor and Pine, 2026-10-22, `harborpine.example.com`): her site had 1 linking domain (linktr.ee); four realtor
 competitors had 7 to 9 from expertise.com, activerain.com, a chamber of commerce (msjchamber.org), a local news site
 (sanjoseinsider.org), a press-release site, a charity (giftofvision.org), partner businesses, ranking lists
 (top100realestateagents.com, findinmyzip.com, listingnearme.com), the brokerage's site and the agent's own other domain.

@@ -14,7 +14,7 @@ import, never an automatic push (repo CLAUDE.md, non-negotiable 1). TCPA applies
 - The chat never asks for or keeps an email or phone number. If one is typed, the privacy claim answers and it is not stored.
 - The lead carries an advisor mark and the pack version, so the CRM can count leads and wins from the assistant. **This is a change request:** today the lead source is only
   `omnikom-lovable` or `booking-wizard` (`lovable-app/deploy/lib/lead.js:18-19`). It goes to OMNIKOM-IO-SITE through the head.
-- The consent notice is the form's own (the site contract requires one). On VTV, its wording waits on the lawyer.
+- The consent notice is the form's own (the site contract requires one). On HP, its wording waits on the lawyer.
 
 ## Consequences
-No new lead path, and no TCPA surface in the chat. Tests never press send: every browser run fails on a request to `/api/lead`, or, on VTV, to any POST.
+No new lead path, and no TCPA surface in the chat. Tests never press send: every browser run fails on a request to `/api/lead`, or, on HP, to any POST.

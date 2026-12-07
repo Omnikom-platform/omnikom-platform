@@ -32,7 +32,7 @@
 //   redirects     every rule of the 301 map (Cloudflare `_redirects` lines or JSON [{from,to}]): the old URL answers 301 with a
 //                 Location equal to the target. Pattern rules (* or :name) are listed as NOT CHECKED.
 //   sitemap       the sitemap file answers 200, is a urlset or sitemapindex, has at least one <loc>, every <loc> on the site's host
-//   detailed-seo  if the CLI is present (config detailedSeo, e.g. E:\Alex Sevilla\tools\detailed-seo\run.mjs): its panel per page
+//   detailed-seo  if the CLI is present (config detailedSeo, e.g. E:\Alder Quill\tools\detailed-seo\run.mjs): its panel per page
 //                 (canonical = URL, robots not noindex, one H1, title <= 60). Absent = SKIP, said in the proof line.
 //   command       a site-specific command from config commands.<L-id>: exit 0 = PASS, its last output line is the proof line.
 // Stop condition: every L-item is PASS with its proof line, or BLOCKED with an allowed reason and what unblocks it.

@@ -13,7 +13,7 @@ Rewritten in place, under 60 lines; last 2026-12-05. Features: `docs/product/1-p
   never as missing; a manager can switch it. One button queues the run. The run ends with the audit PDF and the page plan.
 - The beta's jobs: 1 the position in the engine (landed); 2 find and confirm the profile; 3 the page plan inside the run; 4 the tables (56 landed,
   57 pushed, none applied); 5 the writer and the job taker; 6 the dashboard screens; 7 one real client; 8 search phrases and the rivals list by a Claude step; 9 a button that gathers only missing data; 10 import of held data. In work: 2, 3, 5, 6, 8.
-- After the beta: a clean port to production by the eleven clusters of 2026-11-20. The VTV order of 2026-11-30 (M352) stays with WEBSITES.
+- After the beta: a clean port to production by the eleven clusters of 2026-11-20. The Harbor Pine order of 2026-11-30 (M352) stays with WEBSITES.
 - The method stays: one hand-over per job, the test first and seen red, the least code, one builder per job; the
   team's reviewer runs the intake and pushes, its head reports DONE, one landing by `omnikom land` on a tree that passed CI. WORKS = a test or
   journey step shows it; what staging has not shown says UNPROVEN. A second lane runs the audits; product lands first.
@@ -27,7 +27,7 @@ Rewritten in place, under 60 lines; last 2026-12-05. Features: `docs/product/1-p
 - The truth keepers: CI checks the book and `work/map/` (rule 36); `omnikom truth` (drift report); `omnikom map` (the map).
 
 ## Not landed
-- `check/platform/advisor-engine` (VTV in the engine, in work). Held out of it: the engine's one-word clarify rule (original commit c3243bd1 on `advisor/engine`), because it turns 5 good answers into clarifies (run-stress 538 of 547).
+- `check/platform/advisor-engine` (Harbor Pine in the engine, in work). Held out of it: the engine's one-word clarify rule (original commit c3243bd1 on `advisor/engine`), because it turns 5 good answers into clarifies (run-stress 538 of 547).
 - `check/platform/ci-diet` (a shorter CI): carries the owner's pick of 2026-12-06 20:13 (rule 25: a landing runs the reached tests plus the changed files' mutants, target 15 minutes; the full mutant sweep runs on master once a night); waits on B2 and the rebase.
 
 ## Staging (read 2026-11-21; 54 to 57 added 2026-12-05)

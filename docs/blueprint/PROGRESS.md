@@ -443,7 +443,7 @@ escaped until the dashboard editor defines its tags (open item). (6) a page row 
 Files: `factory/README.md` (the export shape and the look-folder convention, written for slice 4.3 and the designs), `factory/build.mjs`,
 `factory/lib/{html,template,export,plan,design,launch,gates,site}.mjs`, `factory/test/{run,mutate,make-export}.mjs` +
 `fixtures/export-test-demo-a.json`, `sites/test-demo-a/` (plan, make-contract, contract, rows, media/logo.png, design). No dependency.
-Local only: nothing deployed, no network, `E:\Alex Sevilla` read only.
+Local only: nothing deployed, no network, `E:\Alder Quill` read only.
 
 **Watched red before any code existed (run.mjs written first; the one line seen).**
 ```
@@ -1132,7 +1132,7 @@ consent wording and sample items stay in JS), layer one a trigger before insert 
   `MUTANT TARGET MISSING` was my own typo in a target, fixed). The existing fixtures that published bare rows were made complete (the test contract gained
   `required` on listings street and status and team name; a `pages` collection and a `home` page type for the seo, group, list, section rules); no assertion was weakened.
 - Parity: `node supabase/tests/publish-parity.mjs` ends `OK: 14469 items, SQL and JS agree on every required path` (6 contracts: core only, an inline stress contract,
-  sites/test-demo-a, elev8, rainmaker, vtv; every collection; every node of a complete item damaged ten ways). Watched red with a deliberate in-memory break:
+  sites/test-demo-a, elev8, cedarridge, hp; every collection; every node of a complete item damaged ten ways). Watched red with a deliberate in-memory break:
   `--break seo-description` -> `FAILED: 696 of 14469 items differ between the JS validator and private.publish_problems (deliberate break: seo-description)` (`JS only: ["seo.description"]`);
   `--break group` -> `FAILED: 90 of 14469 items differ ... (deliberate break: group)` (`JS only: ["sections.cta.box.a"]`). Gate line added to `run-all-gates.mjs`.
 - Deno: `OK: 87 of 87 checks passed (the Deno tests), exit 0`; new check in db.test.ts (`I-NOT-READY` -> 422, its own code, plain words) and a mutant for it; mutants run on the
