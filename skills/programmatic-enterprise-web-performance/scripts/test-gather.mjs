@@ -243,14 +243,14 @@ async function scenarios(dir) {
     const t0 = treeHash(wsrv.root);
     const page = await req(s.port, { p: "/client/" + wsrv.host });
     const token = /data-token="([A-Za-z0-9_-]{16,})"/.exec(page.body)?.[1];
-    check("9a: the token is random, served inside the GET page and nowhere else", !!token && (await req(s.port, { p: "/gather/status?client=" + wsrv.host })).body.indexOf(token) < 0 && (await req(s.port, { p: "/client/" + wsrv.host })).body.includes(token), String(token));
+    check("9a: the token is random, served inside the GET page and nowhere else", page.status === 200 && !!token && (await req(s.port, { p: "/gather/status?client=" + wsrv.host })).body.indexOf(token) < 0 && (await req(s.port, { p: "/client/" + wsrv.host })).body.includes(token), "token " + (token ? "found" : "missing") + " | first GET status " + page.status + " error " + page.error);
     const s2 = await mod.startBoardServer({ skillDir: wsrv.root, clientsDir: wsrv.clients, port: 0, launch: () => Promise.resolve() }); closers.push(s2);
     const token2 = /data-token="([A-Za-z0-9_-]{16,})"/.exec((await req(s2.port, { p: "/client/" + wsrv.host })).body)?.[1];
     check("9a2: the token differs at every server start", !!token2 && token2 !== token, String(token2));
     const post = (o = {}) => req(s.port, { method: "POST", p: "/gather", headers: { "content-type": "application/json", origin, ...(o.headers ?? {}) }, body: JSON.stringify({ token, client: wsrv.host, family: "speed", ...(o.body ?? {}) }) });
     const beforeTree = treeHash(wsrv.root);
     const bad9 = { host: await post({ headers: { host: "evil.example:" + s.port } }), origin: await post({ headers: { origin: "http://evil.example" } }), noOrigin: await req(s.port, { method: "POST", p: "/gather", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, client: wsrv.host, family: "speed" }) }), token: await post({ body: { token: "x".repeat(24) } }), noToken: await post({ body: { token: undefined } }) };
-    check("9b: a foreign Host, a foreign or missing Origin and a wrong or missing token each get 403 and start nothing", Object.values(bad9).every((r) => r.status === 403) && launched.length === 0, JSON.stringify(Object.entries(bad9).map(([k, v]) => [k, v.status])));
+    check("9b: the first GET is 200, and a foreign Host, a foreign or missing Origin and a wrong or missing token each get 403 and start nothing", page.status === 200 && Object.values(bad9).every((r) => r.status === 403) && launched.length === 0, "first GET " + page.status + " " + JSON.stringify(Object.entries(bad9).map(([k, v]) => [k, v.status])));
     const ok9 = await post(), again = await post();
     check("9c: a good press starts one gather with the client's host, folder and family", ok9.status === 202 && launched.length === 1 && launched[0].family === "speed" && launched[0].host === wsrv.host && launched[0].client === wsrv.client, JSON.stringify([ok9.status, ok9.body, launched.length]));
     check("9d: a second press for the same client while one runs gets 409", again.status === 409 && launched.length === 1, JSON.stringify([again.status, launched.length]));
