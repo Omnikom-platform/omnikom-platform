@@ -347,7 +347,7 @@ const offsite = {
   version: 1, generatedAt: OPTS.today,
   links: authority
     ? { status: "from authority.json", source: authority.source, fetchedAt: authority.fetchedAt, note: "domain-level Common Crawl graph: compare, do not read as absolutes", gap: (authority.linkGap || []).slice(0, 25).map((g) => ({ domain: g.domain, linksToCompetitors: g.linksToCompetitors, harmonicPos: g.harmonicPos ?? null, action: "find the contact and the reason it lists competitors (directory, roundup list, press); ask to be listed or featured; no paid links" })) }
-    : { status: "BLOCKED: no authority.json", unblock: `node authority.mjs <pewp>/authority.json --target ${business.domain} ${business.competitors.map((d) => "--competitor " + d).join(" ")}`, gap: [] },
+    : { status: "BLOCKED: no authority.json", unblock: business.domain === "not decided yet" ? `the business has no site yet; compare the competitors: node authority.mjs <pewp>/authority.json ${business.competitors.map((d) => "--competitor " + d).join(" ")}` : `node authority.mjs <pewp>/authority.json --target ${business.domain} ${business.competitors.map((d) => "--competitor " + d).join(" ")}`, gap: [] },
   linkableAssets: infoPages.map((x) => ({ idea: `A citable, dated data or guide page answering "${x.cluster.primaryQuery}" with original figures`, page: x.path, cluster: x.cluster.id })),
   rules: ["No paid link schemes or link networks between the owner's own sites", "Directories, roundup lists and local press first (these are what AI engines and searchers read)", "Accounts and listings are created by the owner or client, not by the tool"],
   local: {
