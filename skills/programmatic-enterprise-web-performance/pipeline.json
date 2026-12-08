@@ -324,6 +324,40 @@
    "maxAgeDays": null
   },
   {
+   "id": "classify",
+   "station": "business",
+   "module": "setup",
+   "what": "what the business IS on one screen (business-definition.md): the kind of business, the industry pack, who pays, and who answered each field",
+   "script": "scripts/classify-business.mjs",
+   "args": [
+    "{key}",
+    "--cwd",
+    "{data}"
+   ],
+   "inputs": [
+    "{pewp}/business.json"
+   ],
+   "outputs": [
+    "{pewp}/business-definition.md"
+   ],
+   "dependsOn": [
+    "intake"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "none",
+   "pace": null,
+   "timeoutMinutes": 2,
+   "evidence": [
+    "{pewp}/business-definition.md"
+   ],
+   "kind": "stable",
+   "maxAgeDays": null
+  },
+  {
    "id": "approve-business",
    "station": "business",
    "module": "setup",
@@ -343,7 +377,7 @@
     "{pewp}/approved/business.json"
    ],
    "dependsOn": [
-    "intake"
+    "classify"
    ],
    "needsBrowser": "none",
    "needsAi": false,
