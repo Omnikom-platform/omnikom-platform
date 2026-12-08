@@ -11,6 +11,10 @@ import * as real from './client-page-view';
 //   GATHER_ALL_LABEL, GATHER_ALL_ID        the page's one button: its words and the id a short tile links to
 //   gatherAllView(parts, activeRun)        { id, label, disabled, reason } from canGather of parts-view.ts
 //   pressGatherAll(queueRun, parts, activeRun)  one press: queue_run with kind 'missing' through makeGatherer
+// GATHER-PER-FAMILY, hand-over A: a short tile carries its own Gather (hand-over B writes it):
+//   tile.gather                            null when the tile has no short; else { family, label } with label 'Gather <the family's words>' (a hyphen is a space)
+//   pressGatherTile(queueRun, family, parts, activeRun, flight?)  one press: queueRun('missing', family) once, through makeGatherer(queueRun, flight, family)
+//   the page button keeps queueRun('missing') with NO second argument
 type Fam = { family: string; n: number; state: string; have: number | null; of: number | null; fixedBy: string[] | null; short: string | null; detail: string | null };
 const fam = (n: number, family: string, state: string, have: number | null, of: number | null, fixedBy: string[] | null, short: string | null = null): Fam =>
   ({ family, n, state, have, of, fixedBy, short, detail: null });
@@ -136,13 +140,47 @@ describe('the one Gather button of the page', () => {
     expect(busy.disabled).toBe(true);
     expect(busy.reason).toBeTruthy();
   });
-  it('no tile carries a Gather of its own: no button, no handler, no word', () => {
+  it('only a short tile carries a Gather of its own: it names the family, no handler or button key', () => {
     for (const t of real.tilesView(rows)) {
-      expect(Object.keys(t)).not.toContain('gather');
       expect(Object.keys(t)).not.toContain('onGather');
       expect(Object.keys(t)).not.toContain('button');
-      expect(JSON.stringify(t)).not.toMatch(/gather/i);
+      if (t.short === null) { expect(t.gather).toBeNull(); continue; }
+      expect(t.gather).toEqual({ family: t.family, label: 'Gather ' + t.family });
     }
+  });
+  it('a tile Gather label never equals the page button words, and a hyphen in a family id is a space', () => {
+    const all = [...rows, fam(14, 'site-phrases', 'GAP', 1, 4, null, 'Short of 3 phrases'), fam(8, 'speed', 'GAP', 0, 1, null, 'Not measured')];
+    const gathers = real.tilesView(all).map(x => x.gather).filter(g => g !== null);
+    expect(gathers.length).toBeGreaterThan(1);
+    for (const g of gathers) {
+      expect(g!.label).not.toBe(real.GATHER_ALL_LABEL);
+      expect(g!.label).not.toBe('Gather all missing data');
+      expect(g!.label.startsWith('Gather ')).toBe(true);
+    }
+    expect(gathers.find(g => g!.family === 'site-phrases')!.label).toBe('Gather site phrases');
+  });
+  it('a short tile press calls queueRun(missing, its family) once, also on a double press', async () => {
+    let release = () => {};
+    const queueRun = vi.fn((_k: 'missing', _f?: string) => new Promise<void>(r => { release = r; }));
+    const flight = { current: false };
+    const a = real.pressGatherTile(queueRun, 'speed', on('missing'), null, flight);
+    const b = real.pressGatherTile(queueRun, 'speed', on('missing'), null, flight);
+    release();
+    await Promise.all([a, b]);
+    expect(queueRun).toHaveBeenCalledTimes(1);
+    expect(queueRun).toHaveBeenCalledWith('missing', 'speed');
+  });
+  it('the page button calls queueRun(missing) with no family at all', async () => {
+    const queueRun = vi.fn(async (..._a: unknown[]) => ({}));
+    await real.pressGatherAll(queueRun as never, on('missing'), null);
+    expect(queueRun.mock.calls[0]).toEqual(['missing']);
+    expect(queueRun.mock.calls[0]!.length).toBe(1);
+  });
+  it('a tile press while the page says nothing is missing or a run is active sends nothing', async () => {
+    const queueRun = vi.fn(async (..._a: unknown[]) => ({}));
+    expect((await real.pressGatherTile(queueRun as never, 'speed', on('held'), null)).ok).toBe(false);
+    expect((await real.pressGatherTile(queueRun as never, 'speed', on('missing'), { state: 'queued' })).ok).toBe(false);
+    expect(queueRun).not.toHaveBeenCalled();
   });
   it('one press asks queue_run for kind missing, once', async () => {
     const queueRun = vi.fn(async (_k: 'missing') => ({}));
