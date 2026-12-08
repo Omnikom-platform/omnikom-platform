@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1366,
+    "sources": 1367,
     "unowned": 0
   },
   "files": [
@@ -546,6 +546,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/rules-sync.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/run-all-diff.mjs","owner":"seo-and-audits","exports":["diffRunAll","snapshotRunAll","toMap"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/run-check.mjs","owner":"seo-and-audits","exports":["CLI_LIB","MAX_SHA","runCheck"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/run-group.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/run-import.mjs","owner":"seo-and-audits","exports":["REAL_SINK","runImport"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/run-lanes.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/section-shots.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
