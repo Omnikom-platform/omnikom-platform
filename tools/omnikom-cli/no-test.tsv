@@ -70,6 +70,15 @@ skills/programmatic-enterprise-web-performance/collector/test/us-browser-reader.
 skills/programmatic-enterprise-web-performance/fixtures/build-fixtures.mjs	AUDIT	no CI job runs it yet (AUDIT 19:36); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/fixtures/freshness-sites.mjs	AUDIT	no CI job runs it yet (AUDIT 19:36); a test step or dead, LATER
 skills/programmatic-enterprise-web-performance/measure/run.mjs	AUDIT	no CI job runs it yet (AUDIT 19:36); a test step or dead, LATER
+skills/programmatic-enterprise-web-performance/scripts/test-browser-leftovers.mjs	AUDIT	red on the Linux runner 2026-12-08 (CI 47998973777: cases b and c leave the profile folder); green on Windows; AUDIT finding
+skills/programmatic-enterprise-web-performance/scripts/test-client-board-acceptance.mjs	AUDIT	local only: needs client data (not in the repo); reads a client run folder
+skills/programmatic-enterprise-web-performance/scripts/test-compare.mjs	AUDIT	red on the lane 2026-12-08: COMPARE TEST FAIL 1 of 38 (report Q3); AUDIT finding
+skills/programmatic-enterprise-web-performance/scripts/test-freshness.mjs	AUDIT	red on the lane 2026-12-08: FRESHNESS TEST FAIL 2 of 41 (runShell tree stop, supervised args; needs pwsh 7); AUDIT finding
+skills/programmatic-enterprise-web-performance/scripts/test-importers.mjs	AUDIT	red on the lane 2026-12-08: IMPORTERS TEST FAIL 1 of 69 (reputation days since newest review: date-bound); AUDIT finding
+skills/programmatic-enterprise-web-performance/scripts/test-launch.mjs	AUDIT	needs the render-gate Chromium named in machine.local.json; LAUNCH TEST FAIL 8 of 56 on the lane 2026-12-08; AUDIT finding
+skills/programmatic-enterprise-web-performance/scripts/test-read-bing-browser.mjs	AUDIT	needs a real browser (cdp); READ BING BROWSER TEST FAIL 2 of 4 on the lane 2026-12-08; AUDIT finding
+skills/programmatic-enterprise-web-performance/scripts/test-step-contracts.mjs	AUDIT	crashes on the lane 2026-12-08: PlaceholderError {data} missing (test-step-contracts.mjs:318); AUDIT STEP-CONTRACTS-IN-CI wires it
+skills/programmatic-enterprise-web-performance/scripts/test-writing-gate.mjs	AUDIT	needs the render-gate browser (machine.local.json); 3 of 7 rules NOT RUN on the lane 2026-12-08; AUDIT finding
 supabase/set-data-api.mjs	PLATFORM	operator script with no test yet, LATER
 tools/bank-json-key.mjs	PLATFORM	operator script with no test yet, LATER
 tools/check-api-keys.mjs	PLATFORM	operator script with no test yet, LATER

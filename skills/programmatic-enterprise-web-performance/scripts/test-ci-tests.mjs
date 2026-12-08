@@ -54,6 +54,7 @@ if (args.includes("--mutants")) {
     { id: "full-yml-shards-differ-timeout",file: "full.yml",full: true,from: "shard 2 of 3\n            timeout: 40\n",to: "shard 2 of 3\n            timeout: 45\n",red: "case 7:" },
     { id: "full-yml-shards-differ-deno",file: "full.yml",full: true,from: "shard 3 of 3\n            timeout: 40\n            deno: false\n",to: "shard 3 of 3\n            timeout: 40\n            deno: true\n",red: "case 7:" },
     { id: "full-yml-tests-entry-runs-mutants",file: "full.yml",full: true,from: "              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs\n",to: "              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants\n",red: "case 7:" },
+    { id: "full-yml-long-mutants-entry-runs-short-list",file: "full.yml",full: true,from: "ci-tests.mjs --list long --mutants\n",to: "ci-tests.mjs --mutants\n",red: "case 7:" },
     { id: "full-yml-matrix-name-removed",file: "full.yml",full: true,from: "  mutants:\n    name: ${{ matrix.name }}\n",to: "  mutants:\n    name: mutants\n",red: "case 7:" },
     { id: "ci-yml-search-shard-back",file: "ci.yml",yml: true,from: "jobs:\n",to: "jobs:\n  search-skill-mutants:\n    name: search skill mutants, shard 1 of 3\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo shard\n",red: "case 7:" },
     { id: "full-yml-shard-duplicated",file: "full.yml",full: true,from: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n",to: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n          - id: search-skill-mutants-3b\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n",red: "case 7:" },
@@ -67,6 +68,7 @@ if (args.includes("--mutants")) {
     { id: "full-yml-key-lost-from-search-step",file: "full.yml",full: true,from: "        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: ${{ matrix.command }}\n\n  mutants:",to: "        run: ${{ matrix.command }}\n\n  mutants:",red: "case 13:" },
     { id: "duplicate-file-accepted", file: "ci-tests.mjs", from: 'if (seen.has(e.file)) stop(`STOP: ${e.file} is listed twice`);', to: "", red: "case 5:" },
     { id: "mutants-file-check-off", file: "test-ci-tests.mjs", from: "if (!runs) out" + ".push(mf);", to: "if (false) out" + ".push(mf);", red: "case 12:" },
+    { id: "unlisted-test-allowed", file: "ci-tests.mjs", from: "if (unlisted.length) stop(", to: "if (false) stop(", red: "case 14:" },
     { id: "empty-list-counted-green", file: "ci-tests.mjs", from: "if (!Array.isArray(list) || list.length === 0) stop(\"STOP: the list is not a non-empty array\");", to: "", red: "case 5:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "citests-mut-"));
@@ -286,7 +288,16 @@ function parseEntries(file) {
     const cmds = s[0].runs.filter((x) => x.includes("ci-tests.mjs"));
     if (cmds.length !== 1 || cmds[0] !== CI_CMD + " --mutants --shard " + i + "/3") bad.push("job \"" + SHARD_JOB(i) + "\" runs " + JSON.stringify(cmds) + ", it must run only \"" + CI_CMD + " --mutants --shard " + i + "/3\"");
   }
-  for (const j of withCi) if (j.name !== TESTS_JOB && !shardJobs.includes(j)) bad.push("job " + j.id + " (" + j.name + ") runs ci-tests.mjs and is not the tests job or one of the three shards");
+  const LONG = [["search skill long tests", CI_CMD + " --list long"], ["search skill long mutants", CI_CMD + " --list long --mutants"]]; // WIRE-32: the slow tests, from ci-tests-long.json
+  const longJobs = [];
+  for (const [nm, cmd] of LONG) {
+    const s = jobs.filter((j) => j.name === nm);
+    if (s.length !== 1) { bad.push(s.length + " jobs are named \"" + nm + "\" (one needed)"); continue; }
+    longJobs.push(s[0]);
+    const cmds = s[0].runs.filter((x) => x.includes("ci-tests.mjs"));
+    if (cmds.length !== 1 || cmds[0] !== cmd) bad.push("job \"" + nm + "\" runs " + JSON.stringify(cmds) + ", it must run only \"" + cmd + "\"");
+  }
+  for (const j of withCi) if (j.name !== TESTS_JOB && !shardJobs.includes(j) && !longJobs.includes(j)) bad.push("job " + j.id + " (" + j.name + ") runs ci-tests.mjs and is not the tests job or one of the three shards");
   if (shardJobs.length === 3) {
     const norm = (j) => j.body.join("\n").replace(/(search-skill-mutants-)\d+/g, "$1N").replace(/shard [1-3] of 3/g, "shard N of 3").replace(/--shard [1-3]\/3/g, "--shard N/3");
     const bodies = shardJobs.map(norm);
@@ -297,7 +308,8 @@ function parseEntries(file) {
       bad.push("the shard jobs differ in more than the shard number: job " + j.id + " against job " + shardJobs[0].id + " at body line " + (at < 0 ? "after the end" : at + 1) + (at < 0 ? "" : " (\"" + (y[at] || "").trim() + "\")"));
     });
   }
-  for (const j of withCi) if (!(j.timeout >= 40)) bad.push("job " + j.id + " has timeout-minutes " + j.timeout + ", 40 or more needed");
+  for (const j of longJobs) if (!(j.timeout >= 30)) bad.push("job " + j.id + " has timeout-minutes " + j.timeout + ", 30 or more needed (long tests)");
+  for (const j of withCi.filter((x) => !longJobs.includes(x))) if (!(j.timeout >= 40)) bad.push("job " + j.id + " has timeout-minutes " + j.timeout + ", 40 or more needed");
   const jobTexts = fs.readFileSync(fullYml, "utf8").split(/\r?\n(?=  [A-Za-z0-9_-]+:[ \t]*(?:\r?\n|$))/).filter((t) => /search skill/.test(t) && /^  [A-Za-z0-9_-]+:\s*\n/.test(t));
   if (jobTexts.length !== 2) bad.push(jobTexts.length + " full.yml jobs hold search skill entries (two needed: checks and mutants)");
   for (const t of jobTexts) if (!/^    name: \$\{\{ matrix\.name \}\}\s*$/m.test(t)) bad.push("full.yml job " + t.split("\n")[0].trim() + " holds search skill entries but has no \"name: ${{ matrix.name }}\" (its checks would not carry the entry names)");
@@ -501,6 +513,31 @@ const mutantsMisses = (d) => {
   }
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 13: " + "CLIENT_NAMES_GUARD_KEY" + " sits on exactly the steps that run test-client-names.mjs, in ci.yml and in full.yml, and on no other", ok, detail); }
+
+{ const [ok, detail] = T(() => {
+  const bad = [];
+  // a test file in no list: STOP naming it, exit 1, nothing started
+  let d = mkdir({ "test-a.mjs": 0, "test-x.mjs": 0 }, [{ file: "test-a.mjs", plain: [], mutants: [] }]);
+  let r = go(d);
+  if (r.code !== 1 || !r.lines.some((l) => l.startsWith("STOP: ") && l.includes("test-x.mjs")) || !nothingStarted(d, ["test-a.mjs", "test-x.mjs"])) bad.push("unlisted test: exit " + r.code + ", out \"" + r.out.slice(0, 160) + "\"");
+  // a test only in ci-tests-long.json is listed
+  d = mkdir({ "test-a.mjs": 0, "test-l.mjs": 0 }, [{ file: "test-a.mjs", plain: [], mutants: [] }]);
+  fs.writeFileSync(path.join(d, "ci-tests-long.json"), JSON.stringify([{ file: "test-l.mjs", plain: [], mutants: [] }]));
+  r = go(d);
+  if (r.code !== 0 || r.last !== "ci-tests: 1 of 1 green") bad.push("test in the long list: exit " + r.code + ", last \"" + r.last + "\"");
+  // a test on tools/omnikom-cli/no-test.tsv (path from the repo root, three folders above the scripts folder) is allowed
+  const root = fs.mkdtempSync(path.join(tmp, "c14-"));
+  const sd = path.join(root, "skills", "s", "scripts");
+  fs.mkdirSync(sd, { recursive: true }); fs.mkdirSync(path.join(root, "tools", "omnikom-cli"), { recursive: true });
+  for (const n of ["test-a.mjs", "test-n.mjs"]) fs.writeFileSync(path.join(sd, n), stub(0));
+  fs.writeFileSync(path.join(sd, "ci-tests.json"), JSON.stringify([{ file: "test-a.mjs", plain: [], mutants: [] }]));
+  r = go(sd);
+  if (r.code !== 1 || !r.lines.some((l) => l.startsWith("STOP: ") && l.includes("test-n.mjs"))) bad.push("unlisted test under a root with no row: exit " + r.code + ", out \"" + r.out.slice(0, 160) + "\"");
+  fs.writeFileSync(path.join(root, "tools", "omnikom-cli", "no-test.tsv"), "path\towner\twhy\nskills/s/scripts/test-n.mjs\tAUDIT\tlocal only\n");
+  r = go(sd);
+  if (r.code !== 0 || r.last !== "ci-tests: 1 of 1 green") bad.push("test on no-test.tsv: exit " + r.code + ", last \"" + r.last + "\"");
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 14: a test-*.mjs in the scripts folder that is in no list (ci-tests.json, ci-tests-long.json, no-test.tsv) is a STOP naming it, nothing started; one in the long list or on no-test.tsv is not", ok, detail); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 const passed = results.filter((r) => r.ok).length;

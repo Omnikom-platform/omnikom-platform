@@ -1,0 +1,6 @@
+[
+  { "file": "test-refactor.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-temp-leaks.mjs", "plain": [], "mutants": [] },
+  { "file": "test-ref.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-snapshot.mjs", "plain": ["--no-mutants"], "mutants": [] }
+]
