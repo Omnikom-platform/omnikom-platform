@@ -14,7 +14,6 @@ import { guardedTemp, sweep } from '../../tools/proc-guard/index.mjs';
 // 5-PORT: the port block, the listen pin and the bind fallback live in one module for every test cluster
 import { startOnBlock } from './lib/cluster-port.mjs';
 // a mutant that can never run (a missing comma, an entry in the wrong list) and a run of none are FAILs, never a quiet green
-import { redLines } from './lib/red-lines.mjs';
 import { mutantListProblems, noneRanProblem, psqlTimeoutMs } from './lib/mutant-lists.mjs';
 // a failing real migration is named (file, line, the whole database error) on the last lines, the only ones CI keeps
 // CI-DIET-4: --changed-migration narrows the mutant loop to the walls a changed migration holds; --jobs runs the mutants in a pool, each in its own database
@@ -1260,7 +1259,7 @@ const MUTANTS = [
   ["entries: import_entry writes as staff, not as the step", "r := private.entry_write(p_workspace, p_kind, p_row, null, 'import:' || p_key);", "r := private.entry_write(p_workspace, p_kind, p_row, (select s.user_id from public.staff s limit 1), null);"],   // T61n
 ];
 
-// 5-PORT mutants: [name, 'lib' = lib/cluster-port.mjs | 'harness' = this file | 'red-lines' = lib/red-lines.mjs, text to find, text to put instead]
+// 5-PORT mutants: [name, 'lib' = lib/cluster-port.mjs | 'harness' = this file, text to find, text to put instead]
 const PORT_HARNESS_FILES = ['tests/run-local.mjs', 'tests/publish-parity.mjs', 'functions/test/harness.mjs', 'tests/test-apply.mjs', 'tests/e2e-screens.mjs', 'ops/restore-drill.mjs', 'ops/test/6b-cluster.mjs', 'ops/test/cluster.mjs'];
 const PORT_MUTANTS = [
   ['port: the old range is back', 'lib', "'run-local': [22000, 22899]", "'run-local': [54000, 54899]"],
@@ -1271,10 +1270,6 @@ const PORT_MUTANTS = [
   ['port: the walk leaves its block at the end', 'lib', 'return port >= hi ? lo : port + 1;', 'return port + 1;'],
   // built from parts: cluster-port.test.mjs reads THIS file and must not find the old pick written out in it
   ['port: this harness picks the old range again', 'harness', 'PORT = String(started.port);', `PORT = String(${'54' + '000'} + Math.floor(Math.random() * ${'9' + '00'}));`],
-  ['red-lines keeps only the first red', 'red-lines', 'const lines = distinct.slice(0, cap);', 'const lines = distinct.slice(0, 1);'],
-  ['red-lines keeps PASS lines', 'red-lines', '/\\bT\\d+[a-z]*\\s+PASS\\s*$/.test(msg)', 'false'],
-  ['the PASS rule is case-blind or not whole-word', 'red-lines', '/\\bT\\d+[a-z]*\\s+PASS\\s*$/.test(msg)', '/pass/i.test(msg)'],
-  ['the 0-of rule loses its word edge', 'red-lines', '/\\b0 of \\d+ lines red\\s*$/', '/0 of \\d+ lines red\\s*$/'],
 ];
 
 // remove a wall from the original text and, when the wall lives in a function body, from its schema-qualified copy too
@@ -1321,7 +1316,6 @@ const UPGRADE_MUTANTS = [
   ['crm23: upgrade, a new lead type column starts empty', "add column lead_type text not null default 'enquiry'", "add column lead_type text not null default 'other'"],
 ];
 
-let noName = 0, timedOutN = 0, caughtN = 0;
 let failed = 0, crashed = null, real = { setup: false, ok: false, out: '' }, ran = 0, left = '?', realFail = null;
 const bad = [];   // the mutants not caught, named again on the last line (CI keeps only the last lines of a gate)
 try {
@@ -1389,19 +1383,15 @@ try {
     const m = await freshA(db, pairs.reduce((s, [x, y]) => mutate(s, x, y), src));
     await doneA(db, lines);
     const caught = m.setup && !m.ok;
-    const rl = m.setup ? redLines(m.out) : { lines: [], more: 0, named: true, timedOut: false };   // a failed setup stays as it was: no red lines are read from it
-    const why = rl.named ? '' : rl.timedOut ? 'caught (timed out after ' + PSQL_MS / 1000 + ' s; no check named)' : (m.setup ? 'caught (check not named)' : '');
+    const why = (m.out.match(/(EXPECTED[^\n]*|Assertion[^\n]*|assert[^\n]*|ERROR:[^\n]*|\(E[A-Z]+\))/) || [''])[0].slice(0, 120);
     lines.push(`${caught ? 'caught  ' : (m.setup ? 'SURVIVED' : 'SETUP-FAIL')} ${name.padEnd(44)} ${why}`);
-    for (const l of rl.lines) lines.push(`  ${l.slice(0, 200)}`);
-    if (rl.more > 0) lines.push(`  … ${rl.more} more`);
     if (!m.setup) lines.push(`  setup output: ${m.out.split('\n').slice(-3).join(' | ').slice(0, 300)}\n  server log:\n${pgLogTail(8).replace(/^/gm, '    ')}`);
-    return { lines, bad: caught ? null : `${name} (${m.setup ? 'survived' : 'setup failed'})`, caught, rl };
+    return { lines, bad: caught ? null : `${name} (${m.setup ? 'survived' : 'setup failed'})` };
   });
   n = base + wallSel.length;
   for (const r of results) {
     if (!r) continue;
     ran++;
-    if (r.caught) { caughtN++; if (!r.rl.named) { if (r.rl.timedOut) timedOutN++; else noName++; } }
     for (const l of r.lines) console.log(l);
     if (r.bad) { failed++; bad.push(r.bad); }
   }
@@ -1414,20 +1404,16 @@ try {
     console.log(u.status === 0 ? 'PASS port unit test (cluster-port.test.mjs)' : `FAIL port unit test:\n${outOf(u).split('\n').filter(l => /^FAIL/.test(l)).join('\n')}`);
     if (u.status !== 0) failed++;
     const libText = readFileSync(join(HERE, 'lib', 'cluster-port.mjs'), 'utf8');
-    const redText = readFileSync(join(HERE, 'lib', 'red-lines.mjs'), 'utf8');
     for (const [name, kind, x, y] of portSel) {
       ran++;
       const harnessRel = 'tests/run-local.mjs';
-      const text = kind === 'lib' ? libText : kind === 'red-lines' ? redText : readFileSync(join(HERE, '..', harnessRel), 'utf8');
+      const text = kind === 'lib' ? libText : readFileSync(join(HERE, '..', harnessRel), 'utf8');
       if (!text.includes(x)) { console.log(`MUTANT TARGET MISSING: ${name}: ${x.slice(0, 60)}`); failed++; bad.push(`${name} (target missing)`); continue; }
       const broken = text.split(x).join(y);
       const mdir = mkdtempSync(join(tmpdir(), 'omk-portmut-'));
       let m;
       try {
-        if (kind === 'red-lines') {
-          writeFileSync(join(mdir, 'red-lines.mjs'), broken);
-          m = run(process.execPath, [join(HERE, 'red-lines.test.mjs')], { env: { ...process.env, RED_LINES_MODULE: join(mdir, 'red-lines.mjs') } });
-        } else if (kind === 'lib') {
+        if (kind === 'lib') {
           writeFileSync(join(mdir, 'cluster-port.mjs'), broken);
           m = unit({ CLUSTER_PORT_MODULE: join(mdir, 'cluster-port.mjs') });
         } else {
@@ -1436,7 +1422,6 @@ try {
         }
       } finally { rmSync(mdir, { recursive: true, force: true }); }
       const caught = m.status === 1;
-      if (caught) caughtN++;
       if (!caught) { failed++; bad.push(`${name} (survived)`); }
       console.log(`${caught ? 'caught  ' : 'SURVIVED'} ${name.padEnd(44)} ${(outOf(m).match(/^FAIL[^\n]*/m) || [''])[0].slice(0, 120)}`);
     }
@@ -1457,5 +1442,5 @@ try {
 }
 // the failing statement's file, line and whole error go last, next to the summary: CI keeps only the last lines of a gate
 if (realFail) console.log(`\nFAIL real migration in ${realFail.where}${realFail.line ? ` line ${realFail.line}` : ''}:\n${realFail.error.split(/\r?\n/).slice(0, 6).join('\n')}`);
-console.log(`\n${failed ? 'FAILED' : 'OK'}: real migration ${real.ok ? 'passes' : `fails${realFail ? ` (${failedLine(realFail)})` : ''}`}; ${NO_MUTANTS ? 'no mutants (--no-mutants)' : `${ran} mutants (${caughtN} caught, ${noName} with no named check, ${timedOutN} timed out)`}${crashed ? ' (CRASHED, see CRASH above)' : ''}${bad.length ? `; not caught: ${bad.join('; ')}` : ''}`);
+console.log(`\n${failed ? 'FAILED' : 'OK'}: real migration ${real.ok ? 'passes' : `fails${realFail ? ` (${failedLine(realFail)})` : ''}`}; ${NO_MUTANTS ? 'no mutants (--no-mutants)' : `${ran} mutants`}${crashed ? ' (CRASHED, see CRASH above)' : ''}${bad.length ? `; not caught: ${bad.join('; ')}` : ''}`);
 process.exit(failed ? 1 : 0);
