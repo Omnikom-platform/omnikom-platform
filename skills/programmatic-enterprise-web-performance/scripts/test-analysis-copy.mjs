@@ -256,11 +256,11 @@ async function scenarios(dir) {
       const c = st.find((x) => x.id === "client-copy") || {}, p = st.find((x) => x.id === "client-copy-pdf") || {}, bad = [], J = JSON.stringify;
       if (!ml.ok) bad.push("manifest invalid: " + ml.problems.map(L.describe).join("; "));
       if (c.script !== "scripts/analysis-copy.mjs" || J(c.args) !== J(["{key}", "--pewp", "{pewp}", "--out", "{pewp}/client-copy"])) bad.push("script/args " + J([c.script, c.args]));
-      if (J(c.dependsOn) !== J(["analysis-judge"])) bad.push("dependsOn " + J(c.dependsOn));
+      if (J(c.dependsOn) !== J(["analysis-judge", "verify"])) bad.push("dependsOn " + J(c.dependsOn));
       if (J(c.inputs) !== J(["{pewp}/analysis.json", "{pewp}/analysis.checked.json", "{pewp}/analysis.sheet.json", "{pewp}/profile.json"])) bad.push("inputs " + J(c.inputs));
       if (J(c.outputs) !== J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv"]) || J(c.evidence) !== J(c.outputs) || c.needsBrowser !== "none" || c.heavy !== false || c.needsAi !== false || c.kind !== "derived") bad.push("fields");
       if (p.script !== "scripts/client-copy-pdf.mjs" || J(p.args) !== J(["{pewp}/client-copy"]) || J(p.inputs) !== J(["{pewp}/client-copy/*.html"]) || J(p.outputs) !== J(["{pewp}/client-copy/*.pdf"]) || J(p.dependsOn) !== J(["client-copy"]) || p.needsBrowser !== "headless" || p.heavy !== true || p.timeoutMinutes !== 20) bad.push("client-copy-pdf is not as it was " + J(p).slice(0, 200));
-      check("case 9: the manifest: client-copy runs analysis-copy.mjs after analysis-judge on the three analysis files and the profile, outputs unchanged; client-copy-pdf is as it was; the manifest is valid", bad.length === 0, bad.join(" | "));
+      check("case 9: the manifest: client-copy runs analysis-copy.mjs after analysis-judge and verify (dependsOn exactly [analysis-judge, verify]) on the three analysis files and the profile, outputs unchanged; client-copy-pdf is as it was; the manifest is valid", bad.length === 0, bad.join(" | "));
     }
 
     // ---- 10: the module and this test hold no dash
