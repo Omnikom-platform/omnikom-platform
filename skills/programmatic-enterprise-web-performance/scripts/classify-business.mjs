@@ -51,7 +51,7 @@ if (isMain(import.meta.url)) {
   const opt = (k) => (a.includes(k) ? a[a.indexOf(k) + 1] : null);
   if (!a[0] || a[0].startsWith("--") || a.includes("--help")) { console.log("usage: node classify-business.mjs <url|repo> [--cwd DIR] [--pewp DIR]"); process.exit(a.includes("--help") ? 0 : 2); }
   const pewp = opt("--pewp") ? path.resolve(opt("--pewp")) : locate(a[0], { cwd: opt("--cwd") || process.cwd() }).pewp;
-  let b; try { b = JSON.parse(fs.readFileSync(path.join(pewp, "business.json"), "utf8").replace(/^﻿/, "")); } catch { console.log(`BLOCKED: no business.json in ${pewp}. Unblocks: run intake.mjs first.`); process.exit(3); }
+  let b; try { b = JSON.parse(fs.readFileSync(path.join(pewp, "business.json"), "utf8").replace(/^﻿/, "")); } catch { console.log(`BLOCKED: no business.json in ${pewp} | unblocks: run intake.mjs first`); process.exit(3); }
   const r = classify(b);
   fs.writeFileSync(path.join(pewp, "business-definition.md"), r.text);
   console.log(r.text.split("\n").slice(0, 16).join("\n"));
