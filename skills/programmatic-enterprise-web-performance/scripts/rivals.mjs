@@ -8,6 +8,7 @@ import { ask, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { FENCE_START, FENCE_END, DATA_RULE } from "./phrases-check.mjs";
 import { PLATFORMS, KINDS } from "./competitors-discover.mjs";
+import { placesOf } from "./research-lib.mjs";
 
 const jread = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
 const jwrite = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 1) + "\n"); };
@@ -18,17 +19,24 @@ const host = (d) => String(d ?? "").toLowerCase().replace(/^https?:\/\//, "").re
 const nameKey = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const escapeFence = (s) => String(s).split(FENCE_END).join("BUSINESS-DATA>> >");
 
-// names found in the Maps pack results the step before wrote (title or name fields, at most 20)
+// names found in the Maps pack results the step before wrote (title or name fields), spread over the places (the part of a file name before "__"):
+// a name already taken from an earlier place is dropped; each place gives at most ceil(MAPS_NAMES / places) names, then the rest of the room is filled one name at a time
+const MAPS_NAMES = 20;
 function mapsPack(pewp) {
-  const dir = path.join(pewp, "captures", "local", "grid"), names = [];
+  const dir = path.join(pewp, "captures", "local", "grid"), byPlace = new Map();
   let files = []; try { files = fs.readdirSync(dir).filter((f) => /__.*\.json$/.test(f)).sort(); } catch { /* none */ }
-  const walk = (v, d) => { if (names.length >= 20 || d > 4 || !v || typeof v !== "object") return; for (const [k, x] of Object.entries(v)) { if ((k === "title" || k === "name") && typeof x === "string" && x.length < 80 && !names.includes(x)) names.push(x); else walk(x, d + 1); } };
-  for (const f of files) { walk(jread(path.join(dir, f)), 0); if (names.length >= 20) break; }
-  return names;
+  const walk = (v, d, out) => { if (out.length >= MAPS_NAMES || d > 4 || !v || typeof v !== "object") return; for (const [k, x] of Object.entries(v)) { if ((k === "title" || k === "name") && typeof x === "string" && x.length < 80 && !out.includes(x)) out.push(x); else walk(x, d + 1, out); } };
+  for (const f of files) { const p = f.split("__")[0], l = byPlace.get(p) || []; walk(jread(path.join(dir, f)), 0, l); byPlace.set(p, l); }
+  const seen = new Set(), lists = [...byPlace.values()].map((l) => l.filter((n) => { const k = nameKey(n); if (seen.has(k)) return false; seen.add(k); return true; }));
+  const cap = Math.ceil(MAPS_NAMES / Math.max(lists.length, 1)), take = lists.map(() => 0);
+  let total = 0;
+  lists.forEach((l, i) => { take[i] = Math.min(l.length, cap, MAPS_NAMES - total); total += take[i]; });
+  for (let more = true; more && total < MAPS_NAMES;) { more = false; lists.forEach((l, i) => { if (take[i] < l.length && total < MAPS_NAMES) { take[i]++; total++; more = true; } }); }
+  return lists.flatMap((l, i) => l.slice(0, take[i]));
 }
 
 export function buildPrompt(playbook, business, position, pack) {
-  const data = { name: business.name ?? null, domain: business.domain ?? null, offer: business.offer ?? null, description: business.description ?? null, serviceArea: business.serviceArea ?? [], locations: business.rankTracking?.locations ?? [], market: business.market ?? null, position: position ?? null, mapsPack: pack };
+  const data = { name: business.name ?? null, domain: business.domain ?? null, offer: business.offer ?? null, description: business.description ?? null, serviceArea: placesOf(business), locations: business.rankTracking?.locations ?? [], market: business.market ?? null, position: position ?? null, mapsPack: pack };
   return playbook.trimEnd() + "\n\n" + FENCE_START + "\n" + escapeFence(JSON.stringify(data, null, 1)) + "\n" + FENCE_END + "\n";
 }
 

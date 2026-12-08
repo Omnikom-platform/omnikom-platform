@@ -1184,7 +1184,8 @@
     "{pewp}/captures/ai-oneshot/asked.json"
    ],
    "kind": "time-sensitive",
-   "maxAgeDays": 30
+   "maxAgeDays": 30,
+   "datedBy": "askedAt"
   },
   {
    "id": "ai-count",
@@ -1427,7 +1428,7 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
-   "brief": "The collector runs the local map grid only (--maps-only), headless from the US exit, after local-grid-plan has written the grid requests. Antidetect pacing. On a robot check it hard-reloads up to three times, then ticks the checkbox at most twice; an image grid is never solved: that page is recorded as a robot check and the run goes on.",
+   "brief": "The collector runs the local map grid only (--maps-only), headless from the US exit, after local-grid-plan has written the grid requests. Antidetect pacing. On a robot check it hard-reloads up to three times, then ticks the checkbox at most twice; an image grid is never solved: that page is recorded as a robot check and the run goes on. A capture is counted only when it carries method \"maps-viewport\" and viewport {lat, lng, zoom} (the plan's request template has both).",
    "engines": [
     "google"
    ]
@@ -1488,7 +1489,8 @@
     "{pewp}/approved/profile.json"
    ],
    "dependsOn": [
-    "capture-maps"
+    "capture-maps",
+    "capture-collect"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -1904,8 +1906,7 @@
     "{pewp}/approved/business.json"
    ],
    "outputs": [
-    "{pewp}/captures/reputation/",
-    "{pewp}/captures/local/citations.json"
+    "{pewp}/captures/reputation/"
    ],
    "dependsOn": [
     "research-plan",
@@ -1920,8 +1921,7 @@
    "pace": null,
    "timeoutMinutes": 30,
    "evidence": [
-    "{pewp}/captures/reputation/",
-    "{pewp}/captures/local/citations.json"
+    "{pewp}/captures/reputation/"
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 90,

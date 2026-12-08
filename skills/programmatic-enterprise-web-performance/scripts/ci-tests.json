@@ -18,6 +18,7 @@
   { "file": "test-test-kit.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-client-copy.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-page-plan-step.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-step-contracts.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] },
   { "file": "test-plan-menu.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-grid-text.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-profile-notread.mjs", "plain": [], "mutants": ["--mutants"] },
@@ -119,5 +120,9 @@
   { "file": "test-psi.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-rules.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-sitemap.mjs", "plain": ["--no-mutants"], "mutants": [] },
-  { "file": "test-wall-clear.mjs", "plain": [], "mutants": [] }
+  { "file": "test-wall-clear.mjs", "plain": [], "mutants": [] },
+  { "file": "test-business-shape.mjs", "plain": [], "mutants": ["--mutants"] },
+  { "file": "test-importers.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-compare.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-freshness.mjs", "plain": ["--no-mutants"], "mutants": [] }
 ]

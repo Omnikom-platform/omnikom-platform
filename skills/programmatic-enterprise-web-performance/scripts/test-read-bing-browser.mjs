@@ -3,8 +3,8 @@
 // replaces are io.sleep (a recorder: no real wait) and the two functions that load an address: they turn https://www.bing.com/search?q=<x> into http://127.0.0.1:<port>/search?q=<x> and
 // REFUSE any other address, so that no real page is ever loaded. One headless browser on a temp profile for the whole file. No network, no real site.
 // It is a browser test: the head runs it through the machine lock (node ~/.claude/scripts/heavy.mjs -- node test-read-bing-browser.mjs); it is NOT on the GitHub list (ci-tests.json).
-// B1 three invented result pages become three captures with the right positions; B2 a page with a check title: the tab is closed, a stop, and the page recorded no input event of any kind;
-// B3 the tab count never passes 1 and the server saw exactly one request per page (no reload); B4 a page that answers 429 is a stop.
+// B1 three invented result pages become three captures with the right positions; B2 a page with a check title is recovered (refresh, tab restart), then BLOCKED for the run, no stop, and the page recorded no input event of any kind;
+// B3 the tab count never passes 1 and the server saw exactly one request per page (no reload); B4 a page that answers 429 gets the same recovery and no stop (owner 2026-12-02).
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -104,6 +104,7 @@ async function scenarios(dir) {
     const to = (u) => { if (!String(u).startsWith(BING)) throw new Error("refused: not a bing search address: " + u); return srv.base + "/search?q=" + String(u).slice(BING.length); };
     mod.drv.openPlain = (c, u) => real.openPlain(c, to(u));
     mod.drv.navigate = (c, t, u) => real.navigate(c, t, to(u));
+    mod.drv.recover = (c, t, u) => real.recover(c, t, to(u));   // the real recovery (refresh, tab restart); only the address of the restarted tab is turned to the invented server
     mod.drv.evalIn = async (c, s, x) => { const t = await pageTabs(br.port, srv.base); tabs.push(t ? t.length : -1); return real.evalIn(c, s, x); };
     ace.io.sleep = async (ms) => { waits.push(ms / 1000); };
     try {
@@ -127,18 +128,23 @@ async function scenarios(dir) {
     check("B1: three invented result pages are read through the real driver into three captures with the right positions, the footer place, the related searches and the questions, device desktop (with the asked-for sentence unless desktop was asked)", bad.length === 0, bad.join(" | "));
     const loads = srv.log.filter((e) => e.kind === "load").map((e) => e.q);
     check("B3: the tab count never passes 1 (looked at after each load), the tab is gone at the end, and the server saw exactly one request per page, in order (no reload)", x.tabs.length === 3 && x.tabs.every((t) => t === 1) && Array.isArray(x.tabsAfter) && x.tabsAfter.length === 0 && loads.join("|") === "ok one|ok two|ok three" && x.waits.join() === "3,45,3,45,3", JSON.stringify({ tabs: x.tabs, after: x.tabsAfter && x.tabsAfter.length, loads, waits: x.waits }));
-    // B2: a check page first
+    // B2: a check page first. Owner 2026-12-02: recovered (hard refresh, then tab restart), never a stop; the page stays walled, so the run is BLOCKED for this run only
     const y = await go([item("check one"), item("ok two")]);
-    const touched = srv.log.filter((e) => e.kind === "event");
-    check("B2: a page with a check title: exit 3, a stop for bing, the tab is closed, nothing was loaded after it, and the page recorded no key, input, click, mouse or scroll event", y.code === 3 && fs.existsSync(y.stopFile) && y.f.rec().stop && !y.f.has("check-one") && y.tabsAfter && y.tabsAfter.length === 0 && srv.log.filter((e) => e.kind === "load").length === 1 && touched.length === 0, JSON.stringify({ code: y.code, last: y.last, touched, loads: srv.log.length, after: y.tabsAfter && y.tabsAfter.length }));
-    // B4: a 429
+    const touched = srv.log.filter((e) => e.kind === "event"), yl = srv.log.filter((e) => e.kind === "load").map((e) => e.q), yr = fs.existsSync(path.join(y.f.serp, "bing-read.json")) ? y.f.rec() : {};
+    check("B2: a page with a check title is recovered (refreshed and the tab restarted: the same address loaded 3 times), still walled it is BLOCKED for this run only: exit 3, no stop file, no capture, the second page never loaded, the tab closed, no input event", y.code === 3 && !fs.existsSync(y.stopFile) && !yr.stop && yr.status === "blocked" && !y.f.has("check-one") && yl.length >= 3 && yl.every((q) => q === "check one") && y.tabsAfter && y.tabsAfter.length === 0 && touched.length === 0, JSON.stringify({ code: y.code, last: y.last, touched, loads: yl, rec: yr, after: y.tabsAfter && y.tabsAfter.length }));
+    // B4: a 429, same recovery
     const z = await go([item("limit one"), item("ok two")]);
-    const st = fs.existsSync(z.stopFile) ? J(z.stopFile) : null;
-    check("B4: a page that answers 429 is a stop for bing with its own reason; no capture; the second page is never loaded; the tab is closed", z.code === 3 && !!st && /429/.test(st.reason) && !z.f.has("limit-one") && srv.log.filter((e) => e.kind === "load").length === 1 && z.tabsAfter && z.tabsAfter.length === 0, JSON.stringify({ code: z.code, st, last: z.last }));
+    const zl = srv.log.filter((e) => e.kind === "load").map((e) => e.q), zr = fs.existsSync(path.join(z.f.serp, "bing-read.json")) ? z.f.rec() : {};
+    check("B4: a page that answers 429 is recovered (refreshed and the tab restarted: the same address loaded 3 times), still 429 it is BLOCKED for this run only: exit 3, no stop file, no capture, the second page never loaded, the tab closed", z.code === 3 && !fs.existsSync(z.stopFile) && !zr.stop && zr.status === "blocked" && !z.f.has("limit-one") && zl.length >= 3 && zl.every((q) => q === "limit one") && z.tabsAfter && z.tabsAfter.length === 0, JSON.stringify({ code: z.code, last: z.last, loads: zl, rec: zr }));
   } finally { srv.close(); rmTmp(tmp); }
   return results;
 }
 
-const code = await main({ label: "READ BING BROWSER", scenarios, MUTANTS: [], scriptsDir, argv: [...A, "--no-mutants"] });
+const RB = "read-bing.mjs", RC = "const rc = await drv.recover(cdp, tab, addressOf(t.query));";
+const MUTANTS = [
+  { name: "a robot check is not recovered", patches: [{ file: RB, from: RC, to: 'const rc = t.query.startsWith("check") ? { outcome: null, tab } : await drv.recover(cdp, tab, addressOf(t.query));' }], expect: [/^B2:/] },
+  { name: "a 429 is not recovered", patches: [{ file: RB, from: RC, to: 'const rc = t.query.startsWith("limit") ? { outcome: null, tab } : await drv.recover(cdp, tab, addressOf(t.query));' }], expect: [/^B4:/] },
+];
+const code = await main({ label: "READ BING BROWSER", scenarios, MUTANTS, scriptsDir, argv: A.includes("--mutant") ? A : [...A, "--no-mutants"] });
 closeBrowser();
 process.exit(code);

@@ -35,6 +35,7 @@ function questionText() {
 
 function check(pewp) {
   const pos = readJson(path.join(pewp, "position.json")), places = placesOf(pos);
+  if (!pos) { console.log("BLOCKED: position.json not found | unblocks: answer the position questions first"); return 3; }
   const done = { ...(readJson(approvedFile(pewp)) || {}), complete: true };
   done.answers = done.answers || {};
   if (!places.length) { writeJson(approvedFile(pewp), done); console.log("confirm-profile: no places in position.json, nothing to confirm"); return 0; }

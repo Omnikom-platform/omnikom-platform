@@ -28,10 +28,16 @@ describe('partView', () => {
     expect(v.label).toBe(WORDS.on);
     expect(v.data).toBe(WORDS.dataMissing);
   });
-  it('the data words follow the data key; null shows none', () => {
+  it('an on part with a null data word says it is measured by the board', () => {
+    expect(partView({ ...P0, data: null }).data).toBe(WORDS.dataBoard);
+  });
+  it('an on part held by a manager with a null data word says it is measured by the board', () => {
+    expect(partView({ ...P0, data: null, held_by_manager: true }).data).toBe(WORDS.dataBoard);
+  });
+  it('the data words follow the data key; null shows the board word', () => {
     expect(partView({ ...P0, data: 'held' }).data).toBe(WORDS.dataHeld);
     expect(partView({ ...P0, data: 'too_old' }).data).toBe(WORDS.dataTooOld);
-    expect(partView({ ...P0, data: null }).data).toBeNull();
+    expect(partView({ ...P0, data: null }).data).toBe(WORDS.dataBoard);
   });
   it('off by criteria is a pill, with the criteria word, its reason, and never "missing"', () => {
     const list = withPart(parts, LOCAL, 'off_criteria', 'not-local', false);

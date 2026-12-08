@@ -93,7 +93,10 @@ const CTA = { leads: "Get a free consultation", calls: "Call us", bookings: "Boo
 if (!pos[0]) { console.error("usage: node plan-site.mjs <pewp dir> [options]"); process.exit(2); }
 const pewp = path.resolve(pos[0]);
 let targets, business;
-try { targets = j(path.join(pewp, "targets.json")); business = j(path.join(pewp, "business.json")); } catch (e) { console.log(`ERROR plan cannot judge: ${e.code === "ENOENT" ? "targets.json or business.json not found in " + pewp : e.message}`); process.exit(2); }
+try { targets = j(path.join(pewp, "targets.json")); business = j(path.join(pewp, "business.json")); } catch (e) {
+  if (e.code === "ENOENT" && args.includes("--as-step")) { console.log("BLOCKED: targets.json or business.json not found | unblocks: run the analysis and approve-business"); process.exit(3); }
+  console.log(`ERROR plan cannot judge: ${e.code === "ENOENT" ? "targets.json or business.json not found in " + pewp : e.message}`); process.exit(2);
+}
 // G2: the owner approved the business definition (approve.mjs <target> business --by NAME). Kept behind one helper so the check is easy to switch:
 // the shared approvedMatches (C1: the lock's sha256) when approve.mjs exports it, else approved/business.json equal to business.json byte for byte.
 function businessApproved() {

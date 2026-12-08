@@ -75,13 +75,15 @@ if (!fs.existsSync(entry)) process.exit(blockedLine('collector entry not found: 
 if (!dirOnly && !fs.existsSync(path.join(HOME, 'node_modules', 'patchright'))) process.exit(blockedLine('collector dependencies not installed at ' + HOME + ' (no node_modules/patchright)', 'npm ci in that folder (it installs what package-lock.json pins) through the heavy lock'));
 
 // the full run asks the index half too: off (or not applicable) hands the collector a skip, so no index lane starts; ON over a missing fact runs it and ends BLOCKED
-let skipLane = null;
+let skipLane = null, profileHere = false;
 if (!mapsOnly && !dirOnly) {
   let hi;
-  try { hi = halvesOf(path.resolve(pewp), ['index']); } catch (e) { console.error(e.message); process.exit(2); }
+  try { hi = halvesOf(path.resolve(pewp), ['index', 'maps', 'listing']); } catch (e) { console.error(e.message); process.exit(2); }
   recordHalves(path.resolve(pewp), hi);
   if (hi.halves.index.line) console.log('NOTE index: ' + hi.halves.index.line);
-  if (hi.halves.index.blocked) halfBlocked = hi.halves.index.blocked;
+  if (hi.halves.listing.line) console.log('NOTE listing: ' + hi.halves.listing.line);
+  profileHere = hi.halves.listing.on && !hi.halves.listing.blocked && !hi.halves.maps.on;   // a business that is not local reads its own profile here; a local one keeps its read in capture-maps
+  if (hi.halves.index.blocked || hi.halves.listing.blocked) halfBlocked = hi.halves.index.blocked || hi.halves.listing.blocked;
   else if (!hi.halves.index.on) skipLane = 'index';
 }
 
@@ -92,12 +94,14 @@ if (dirOnly) {
   childArgs = mapsOnly ? [entry, path.resolve(pewp), a[2] || '200', a[3] || ALL_EXITS] : [entry, path.resolve(pewp), tiers, seedLimit, mapsMax, exits];
 }
 const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs, env: skipLane ? { ...process.env, OMNIFRAME_COLLECT_SKIP: skipLane } : process.env });
+const rp = profileHere && r.status === 0 ? spawnSync(process.execPath, [path.join(HOME, 'src', 'collect-profile.mjs'), path.resolve(pewp)], { cwd: HOME, stdio: 'inherit', timeout: timeoutMs }) : null;
+if (rp && rp.status !== 0) process.exit(typeof rp.status === 'number' ? rp.status : 1);
 if (halfBlocked && r.status === 0) { console.log('BLOCKED: ' + halfBlocked + ' | unblocks: the manager gives that fact'); process.exit(3); }
 process.exit(typeof r.status === 'number' ? r.status : 1);
 
 function directoryArgs(entry, biz) {
   // resolve the directory list from the repo ruleset + the client's industry (single source of truth)
-  if (!biz) { console.error('business.json not found under ' + pewp + ' (approved/ or root)'); process.exit(2); }
+  if (!biz) { process.exit(blockedLine('business.json not found under ' + pewp + ' (approved/ or root)', 'run approve-business')); }
   const name = biz.name;
   // the business's own first city: its first location when that names one, else any city it serves
   const cities = knownPlaces(biz).filter(isCityPlace), first = barePlace(biz.locations?.[0]?.name).split(',')[0].trim().toLowerCase();
@@ -160,12 +164,20 @@ function runFamily(fam, wanted) {
   return code;
 }
 function runFamilyRun(fam, wanted) {
-  const home = path.join(skill, 'collector'), root = path.resolve(pewp), again = 'run collect-' + fam.row + ' again';
+  const envHome = process.env.OMNIFRAME_COLLECTOR_HOME, home = envHome && fs.existsSync(path.join(envHome, 'src')) ? envHome : path.join(skill, 'collector'), root = path.resolve(pewp), again = 'run collect-' + fam.row + ' again';
   // NATIONAL-MODE, as the flag forms: a business with no city (national, whole states only) has no maps grid and no city directory read
   const business = businessOf(root), noCity = !!business && !isLocalBusiness(business);
   if (noCity && fam.row === 'maps') return blockedLine('national business or whole states only (no city in business.json): the maps grid does not apply', 'a real city in business.json locations, if the business has one');
-  const names = fam.entries.filter((e) => !(noCity && e === 'collect-directories.mjs'));
-  if (names.length < fam.entries.length) console.log('NOTE ' + fam.row + ': national business or whole states only (no city in business.json): the city directory read does not apply');
+  let dirOff = false;
+  if (fam.row === 'reviews') {   // the directories half: a PositionError is not caught, the run stops and nothing is guessed
+    const h = halvesOf(root, ['directories']);
+    recordHalves(root, h);
+    const d = h.halves.directories;
+    if (d.line) console.log('NOTE reviews: city directories: ' + d.line);
+    dirOff = !d.on;
+  }
+  const names = fam.entries.filter((e) => !((noCity || dirOff) && e === 'collect-directories.mjs'));
+  if (noCity && fam.entries.includes('collect-directories.mjs')) console.log('NOTE ' + fam.row + ': national business or whole states only (no city in business.json): the city directory read does not apply');
   const entries = names.map((e) => path.join(home, 'src', e));
   const missing = entries.find((e) => !fs.existsSync(e));
   if (missing) return blockedLine(fam.row + ': collector entry not found: ' + missing, 'restore the in-repo collector, then ' + again);

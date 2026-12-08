@@ -14,6 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 
@@ -356,6 +357,10 @@ export function runShell(cmd, cwd, ms, { maxBuffer = 64 * 1024 * 1024 } = {}) {
   if (process.platform === "win32" && pwsh()) {
     const s = supervised(process.env.ComSpec || "cmd.exe", [], { cwd, timeoutMs: ms, raw: `/d /s /c "${cmd}"` });
     r = spawnSync(s.command, s.args, { cwd, env: s.env, encoding: "utf8", timeout: ms + 60_000, maxBuffer, windowsHide: true });
+  } else if (process.platform !== "win32") {
+    // run-group.mjs starts the build in its own process group and kills the whole group at the limit (exit 124), so the
+    // build's own children stop too. It needs no coreutils timeout program (the ubuntu-26.04 one left the grandchild running).
+    r = spawnSync(process.execPath, [fileURLToPath(new URL("./run-group.mjs", import.meta.url)), String(ms), cmd], { cwd, encoding: "utf8", timeout: ms + 30_000, maxBuffer });
   } else {
     warnNoPwsh();
     r = spawnSync(cmd, { shell: true, cwd, encoding: "utf8", timeout: ms, maxBuffer, windowsHide: true });

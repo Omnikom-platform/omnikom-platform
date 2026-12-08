@@ -299,6 +299,21 @@ async function scenarios(sdir, pipeFile = PIPE) {
     const fake = { existsSync: (p) => p in files, statSync: (p) => ({ ...files[p], isDirectory: () => false }), readdirSync: () => [] };
     const fe = (p) => lib.evidenceState(st([p]), {}, { since: NOW - 1000, io: fake }).state;
     check("E: evidenceState reads the files through an injected io (done / stale / missing / empty = missing)", fe("/r/a.json") === "done" && fe("/r/old.json") === "stale" && fe("/r/none.json") === "missing" && fe("/r/zero.json") === "missing", [fe("/r/a.json"), fe("/r/old.json"), fe("/r/none.json"), fe("/r/zero.json")].join());
+    // ---------------- REVIEWS-DIRECTORIES-HALF: collect-reviews is dated and judged by reputation/ alone (a not-local run writes no citations.json) ----------------
+    {
+      const stp = step(manifest, "collect-reviews"), vv = (n) => ({ ...vars, pewp: path.join(ev, n + "-pewp") });
+      const v1 = vv("rdh1"), v2 = vv("rdh2"), v3 = vv("rdh3"), rp = (n, a) => f(n + "-pewp/captures/reputation/r.json", "{}", a);
+      rp("rdh1", 0);
+      const ev1 = lib.evidenceState(stp, v1, { since: Date.now() - 60_000 });
+      const o1 = lib.stepOutcome(stp, { code: 0, lastLine: "collect reviews: 1 read, 0 blocked", evidence: ev1 });
+      check("reviews: a not-local run with reputation/ written and no citations.json is DONE, not FAILED evidence missing", ev1.state === "done" && o1.outcome === "done", JSON.stringify([ev1, o1]));
+      const r2 = rp("rdh2", 7_200_000); f("rdh2-pewp/captures/local/citations.json", "{}", 0);
+      const a2 = lib.adoptStep(stp, { vars: v2, now: Date.now() });
+      check("reviews: a local run dates collect-reviews by reputation/ (the citations.json mtime does not date it)", a2.ok === true && a2.at === new Date(fs.statSync(r2).mtimeMs).toISOString(), JSON.stringify(a2));
+      rp("rdh3", 3_600_000);
+      const a3 = lib.adoptStep(stp, { vars: v3, now: Date.now() });
+      check("reviews: a not-local collect-reviews with reputation/ written and no citations.json is adoptable", a3.ok === true && a3.outcome === "adopted", JSON.stringify(a3));
+    }
     // ---------------- D2: adoptStep(step, { vars, now, io }) (a run takes over a step's valid existing outputs instead of running it again) ----------------
     {
       const H = 3_600_000, T = Date.now();
@@ -353,6 +368,24 @@ async function scenarios(sdir, pipeFile = PIPE) {
       const nc = typeof lib.notCurrent === "function" ? lib.notCurrent : () => "no notCurrent", f = (p) => ({ path: p, mtimeMs: C[p][0], glob: "/r/*.json", out: true });
       const n1 = nc(mk({}), [f("/r/rec.json"), f("/r/out.json")], { now: T, io: rio }), n2 = nc(mk({}), [f("/r/rec.json")], { now: T, io: rio });
       check("D3: notCurrent: a pattern with one BLOCKED record and one real file is a result (null); records only is rule blocked-record", n1 === null && n2?.rule === "blocked-record", JSON.stringify([n1, n2]));
+    }
+
+    // ---------------- D4: an evidence file dated by its own field (datedBy): the older of its mtime and the field counts [adopt-dated] ----------------
+    {
+      const NOW = Date.parse("2026-12-07T12:00:00.000Z"), NS = "2026-12-07T12:00:00.000Z", OLD = "2026-10-28T12:00:00.000Z", D11 = "2026-11-25T12:00:00.000Z";
+      const world4 = (mt, body) => ({ existsSync: (p) => p === "/r/ask.json", statSync: () => ({ size: body.length, mtimeMs: Date.parse(mt), isDirectory: () => false }), readdirSync: () => [], readFileSync: () => Buffer.from(body) });
+      const st4 = (over) => ({ id: "ai", module: "m", what: "w", script: "scripts/x.mjs", args: [], inputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 1, kind: "time-sensitive", maxAgeDays: 30, evidence: ["/r/ask.json"], outputs: ["/r/ask.json"], datedBy: "askedAt", ...over });
+      const r4 = (mt, asked, over = {}) => { const body = asked === undefined ? '{"x":1}' : JSON.stringify({ askedAt: asked }); try { return lib.adoptStep(st4(over), { vars: {}, now: NOW, io: world4(mt, body) }); } catch (e) { return { ok: null, threw: e.message }; } };
+      const a = r4(NS, OLD), b = r4(OLD, NS), c1 = r4(NS, undefined), c2 = r4(NS, "2026-11-25T12:00:00"), d1 = r4(NS, "2026-12-07T12:00:02.001Z"), d2 = r4(NS, "2026-12-07T12:00:02.000Z"), e = r4(NS, D11), f = r4(NS, D11, { datedBy: undefined });
+      check("D4a: a file written now that says it was asked 40 days ago is over age on the older date: rule over-age, 'over age: 40.0 days, limit 30'", a.ok === false && a.rule === "over-age" && a.reason === "over age: 40.0 days, limit 30", JSON.stringify(a));
+      check("D4b: a date in the file later than the file's own mtime is refused: rule dated-after-file", b.ok === false && b.rule === "dated-after-file", JSON.stringify(b));
+      check("D4c: a datedBy field that is missing, or has no zone, is refused: rule undated", c1.ok === false && c1.rule === "undated" && c2.ok === false && c2.rule === "undated", JSON.stringify([c1, c2]));
+      check("D4d: a date more than 2 s after now is refused (dated-future); exactly 2 s is not", d1.ok === false && d1.rule === "dated-future" && d2.ok === true, JSON.stringify([d1, d2]));
+      check("D4e: an adopted step's date is the older date: at = 2026-11-25T12:00:00.000Z, not the mtime", e.ok === true && e.at === D11, JSON.stringify(e));
+      check("D4f: a step with no datedBy is dated by the mtime, unchanged", f.ok === true && f.at === NS, JSON.stringify(f));
+      const m = clone(), g1 = JSON.stringify(lib.validateManifest(m, { skillDir }).problems), m2 = clone(); step(m2, "ai-ask").datedBy = 5;
+      const g2 = lib.validateManifest(m2, { skillDir }).problems;
+      check("D4g: datedBy 'askedAt' is a known key on ai-ask, datedBy 5 is refused with rule type", step(m, "ai-ask").datedBy === "askedAt" && !/datedBy/.test(g1) && g2.some((p) => p.rule === "type" && /datedBy/.test(lib.describe(p))), g1 + " | " + JSON.stringify(g2));
     }
 
     // ---------------- AP: an approval step watches the file its approval covers (SKILL-APPROVE-1 A1): the real manifest's approve-competitors ----------------
@@ -537,6 +570,7 @@ async function scenarios(sdir, pipeFile = PIPE) {
     FACTS.push(["no step is skipped whole by profile-none; capture-maps is skipped by not-local only (its --maps-only run does only the grid, capture-collect.mjs:59-61); the mixed steps local, capture-collect and collect-reviews have no skipWhen: each writes the half it cannot do as not applicable", (m) => byRule(m, "profile-none") === "" && J(step(m, "capture-maps").skipWhen) === J(["not-local"]) && ["local", "capture-collect", "collect-reviews"].every((id) => step(m, id).skipWhen === undefined), (m) => { step(m, "local").skipWhen = ["not-local"]; }]);
     FACTS.push(["capture-maps runs without the grid plan: its grid input is not required when local-grid-plan is skipped", (m) => J(step(m, "capture-maps").unlessSkipped) === J({ "{pewp}/captures/local/grid/requests.json": "local-grid-plan" }), (m) => { delete step(m, "capture-maps").unlessSkipped; }]);
     FACTS.push(["the collector's one capture step is as built (S2 B-WIRE): script capture-collect.mjs, args {pewp} A,B 0 200 us,us2,us3,us4,us5, needsBrowser headless, 30 minutes, NOT waiting, engines google and bing, after research-plan only, inputs the business file and the capture requests, outputs the seven capture folders, evidence serp", (m) => { const s = step(m, "capture-collect"); return s.script === "scripts/capture-collect.mjs" && J(s.args) === J(["{pewp}", "A,B", "0", "200", "us,us2,us3,us4,us5"]) && s.needsBrowser === "headless" && s.timeoutMinutes === 30 && !lib.isWaiting(s) && J(s.engines) === J(["google", "bing"]) && J(s.dependsOn) === J(["research-plan"]) && J(s.inputs) === J(["{pewp}/business.json", "{pewp}/research/capture-requests.json"]) && J(s.outputs) === J(["{pewp}/captures/serp/", "{pewp}/captures/index/", "{pewp}/captures/autocomplete/", "{pewp}/captures/trends/", "{pewp}/captures/social/", "{pewp}/captures/reputation/", "{pewp}/captures/ads/"]) && J(s.evidence) === J(["{pewp}/captures/serp/"]); }, (m) => { step(m, "capture-collect").needsBrowser = "work"; }]);
+    FACTS.push(["confirm-profile waits for capture-maps, which writes the profile file for a local business, and for capture-collect, which reads it for a business that is not local", (m) => J(step(m, "confirm-profile").dependsOn) === J(["capture-maps", "capture-collect"]), (m) => { step(m, "confirm-profile").dependsOn = ["capture-maps"]; }]);
     for (const [name, pred, brk] of FACTS) {
       const broken = clone(); brk(broken);
       let ok = false, red = false;
@@ -738,6 +772,13 @@ const MUTANTS = [
   { name: "[grid-home] local-grid-import takes --cwd {skill} again", via: "g3", manifest: (m) => { const a = m.steps.find((x) => x.id === "local-grid-import").args; a[a.indexOf("--cwd") + 1] = "{skill}"; }, patches: [], expect: [/^GRID-HOME G3:/] },
   { name: "[index-half] the index folder is evidence again", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "capture-collect").evidence.push("{pewp}/captures/index/"); }, patches: [], expect: [/^E: capture-collect with captures\/serp\/ written/, /^D2: an index-off capture-collect/, /^M: the collector's one capture step is as built/] },
   { name: "[index-half] the index folder is no output of capture-collect nor input of index-import", via: "g3", manifest: (m) => { const rm = (a) => { const i = a.indexOf("{pewp}/captures/index/"); if (i >= 0) a.splice(i, 1); }; rm(m.steps.find((x) => x.id === "capture-collect").outputs); rm(m.steps.find((x) => x.id === "index-import").inputs); }, patches: [], expect: [/^D2: an index-off capture-collect/, /^M: the collector's one capture step is as built/] },
+  { name: "[rdh] collect-reviews evidence names citations.json again", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "collect-reviews").evidence = ["{pewp}/captures/reputation/", "{pewp}/captures/local/citations.json"]; }, patches: [], expect: [/^reviews: a not-local run/] },
+  { name: "[rdh] collect-reviews outputs name citations.json again", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "collect-reviews").outputs = ["{pewp}/captures/reputation/", "{pewp}/captures/local/citations.json"]; }, patches: [], expect: [/^reviews: a not-local collect-reviews with reputation/] },
+  { name: "datedAt takes the file's date, not the older of the two [adopt-dated]", patches: [{ file: LP, from: "for (const { t } of dates) if (t < ms) ms = t;", to: "for (const { t } of dates) if (false) ms = t;" }], expect: [/^D4a:/, /^D4e:/] },
+  { name: "a file with no dated field is not refused [adopt-dated]", patches: [{ file: LP, from: "if (Number.isNaN(t)) return { rule: \"undated\"", to: "if (false) return { rule: \"undated\"" }], expect: [/^D4c:/] },
+  { name: "a date in the future is not refused [adopt-dated]", patches: [{ file: LP, from: "if (t - now > SLACK_MS) return { rule: \"dated-future\"", to: "if (false) return { rule: \"dated-future\"" }], expect: [/^D4d:/] },
+  { name: "a date after its file is not refused [adopt-dated]", patches: [{ file: LP, from: "if (t - f.mtimeMs > SLACK_MS) return { rule: \"dated-after-file\"", to: "if (false) return { rule: \"dated-after-file\"" }], expect: [/^D4b:/] },
+  { name: "an adopted step is dated by the mtime again [adopt-dated]", patches: [{ file: LP, from: "at: iso(datedAt(step, state.files, { now, fs }).ms)", to: "at: iso(Math.max(...state.files.map((f) => f.mtimeMs)))" }], expect: [/^D4e:/] },
 ];
 
 if (isMain(import.meta.url)) {
