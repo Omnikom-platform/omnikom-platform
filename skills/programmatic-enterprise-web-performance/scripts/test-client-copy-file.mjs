@@ -79,9 +79,12 @@ async function scenarios(dir) {
       check("case " + (i * 5 + 2) + ": --final with no staff sign stops, one line, writes nothing", f0.code === 1 && /^STOP: no staff sign/.test(f0.err) && f0.err.split("\n").length === 1 && f0.files.length === 0, "exit " + f0.code + " " + JSON.stringify(f0.err.slice(0, 200)) + " files " + f0.files.join());
       const bad = run(r, ["--sign-by", "  "]);
       check("case " + (i * 5 + 3) + ": a sign with no name is a usage fault and writes no sign file", bad.code === 2 && !fs.existsSync(signFile(r)), "exit " + bad.code + " " + bad.err.slice(0, 160));
-      const s = run(r, ["--sign-by", "Dana Reyes, staff"]);
+      const s = run(r, ["--sign-by", i === 0 ? "Abdo" : "Dave"]);
       const sign = fs.existsSync(signFile(r)) ? readJson(signFile(r)) : null;
-      check("case " + (i * 5 + 4) + ": a named staff sign writes the sign file for the draft it covers", s.code === 0 && sign && sign.by === "Dana Reyes, staff" && /^[0-9a-f]{64}$/.test(sign.draftSha256 || "") && /^\d{4}-\d{2}-\d{2}T/.test(sign.at || ""), "exit " + s.code + " " + s.err.slice(0, 160) + " sign " + JSON.stringify(sign));
+      check("case " + (i * 5 + 4) + ": a named staff sign writes the sign file for the draft it covers", s.code === 0 && sign && sign.by === (i === 0 ? "Abdo" : "Dave") && /^[0-9a-f]{64}$/.test(sign.draftSha256 || "") && /^\d{4}-\d{2}-\d{2}T/.test(sign.at || ""), "exit " + s.code + " " + s.err.slice(0, 160) + " sign " + JSON.stringify(sign));
+      // a name that is not on client-copy/signers.json is refused with a usage line naming the file; nothing is written
+      const un = run(r, ["--sign-by", "Dana Reyes"]);
+      check("case " + (i * 5 + 18) + ": a --sign-by name not on signers.json is refused (exit 2, the usage line names signers.json) and writes no sign file and no copy", un.code === 2 && /signers\.json/.test(un.err) && !un.files.length && /Abdo/.test(un.err) && (!fs.existsSync(signFile(r)) || readJson(signFile(r)).by !== "Dana Reyes"), "exit " + un.code + " " + un.err.slice(0, 200) + " files " + un.files.join());
       const f1 = run(r, ["--final"]);
       check(pre.replace(/\d+/, String(i * 5 + 5)) + ": --final after the sign writes a copy named without draft and titled without draft", f1.code === 0 && f1.files.some((f) => f === name + ".example.test-audit-2031-03-01.html") && !f1.files.some((f) => /draft/.test(f)) && !/\(draft\)/.test(f1.html) && f1.html.length > 1000, "exit " + f1.code + " " + f1.err.slice(0, 200) + " files " + f1.files.join());
       if (i === 0) {
@@ -101,12 +104,15 @@ async function scenarios(dir) {
         check("case 11: a sign whose hash is not the draft's stops and writes nothing", f2.code === 1 && /^STOP: the staff sign does not cover this draft/.test(f2.err) && f2.files.length === 0, "exit " + f2.code + " " + JSON.stringify(f2.err.slice(0, 200)) + " files " + f2.files.join());
       }
     }
+    check("case 20: client-copy/signers.json holds exactly two first names and nothing else (no address)", JSON.stringify(Object.keys(readJson(path.join(WORDS, "signers.json")))) === '["signers"]' && JSON.stringify(readJson(path.join(WORDS, "signers.json")).signers) === '["Abdo","Dave"]', JSON.stringify(readJson(path.join(WORDS, "signers.json"))));
     const step = readJson(path.join(dir, "..", "pipeline.json")).steps.find((s) => s.id === "client-copy");
     check("case 12: the pipeline step never signs or finalizes", step && step.script === "scripts/analysis-copy.mjs" && !step.args.some((a) => /^--(final|sign-by)/.test(a)), JSON.stringify(step && step.args));
   } finally { rmTmp(tmp); }
   return results;
 }
-const MUTANTS = [];
+const MUTANTS = [
+  { name: "any name signs", patches: [{ file: "client-copy-final.mjs", from: "return list.includes(String(by).trim()) ? null :", to: "return true ? null :" }], expect: [/^case 18:/, /^case 23:/] },
+];
 if (isMain(import.meta.url)) {
   if (A.includes("--help")) { console.log("usage: node test-client-copy-file.mjs [--scripts <dir>] [--no-mutants]"); process.exit(0); }
   process.exit(await main({ label: "CLIENT COPY FILE", scenarios, MUTANTS, scriptsDir, argv: A }));

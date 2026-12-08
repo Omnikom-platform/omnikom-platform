@@ -8,6 +8,13 @@ import crypto from "node:crypto";
 export const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 export const signFile = (pewp) => path.join(pewp, "approved", "report-sign.json");
 
+/** null when the name is on the fixed list <wordsDir>/signers.json (staff first names, nothing else), else the usage line that names the file. */
+export function signerProblem(by, wordsDir) {
+  let list; try { list = JSON.parse(fs.readFileSync(path.join(wordsDir, "signers.json"), "utf8").replace(/^\uFEFF/, "")).signers; } catch { return "client-copy/signers.json is missing or not JSON"; }
+  if (!Array.isArray(list) || !list.length) return "client-copy/signers.json has no signers";
+  return list.includes(String(by).trim()) ? null : "--sign-by takes a name from client-copy/signers.json (" + list.join(", ") + ")";
+}
+
 /** Writes the sign for this draft; returns the record. The name must be a text. */
 export function writeSign(pewp, { by, draftName, draftHtml }) {
   const rec = { by: String(by).trim(), at: new Date().toISOString(), draft: draftName, draftSha256: sha256(draftHtml) };
