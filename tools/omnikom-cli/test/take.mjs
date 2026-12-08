@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { collectorSpawn } from './take-collector.mjs';
 
 export async function takeTests({ check, cli }) {
   const root = mkdtempSync(join(tmpdir(), 'omnikom-take-'));
@@ -102,7 +103,7 @@ export async function takeTests({ check, cli }) {
   const intakeOf = async (answers, extra = {}, before = null) => {
     const w = world([{ ...RUN, ...extra, position: { answers, parts: [] } }]), rn = runner(0), skillDir = join(root, 'ia' + (++n)), dir = join(skillDir, 'site-checks', 'test-take', '.pewp');
     if (before) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'intake-answers.json'), JSON.stringify(before)); writeFileSync(join(dir, 'run-key.json'), JSON.stringify({ key: 'profile:test-take', client: 'test-take' })); }
-    const r = await cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], env, { spawn: w.spawn, run: rn.run, seo: { skillDir } });
+    const r = await cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], env, { spawn: collectorSpawn(w.spawn), run: rn.run, seo: { skillDir } });
     const f = join(dir, 'intake-answers.json');
     return { r, got: existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null };
   };

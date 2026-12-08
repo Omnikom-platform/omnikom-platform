@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1394,
+    "sources": 1395,
     "unowned": 0
   },
   "files": [
@@ -1323,6 +1323,7 @@
     {"path":"tools/omnikom-cli/test/session-check.mjs","owner":"cli-and-testing","exports":["sessionCheckTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/session.mjs","owner":"cli-and-testing","exports":["sessionTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/skill-check.mjs","owner":"cli-and-testing","exports":["skillCheckTests"],"tests":[],"feature":""},
+    {"path":"tools/omnikom-cli/test/take-collector.mjs","owner":"cli-and-testing","exports":["COLLECTOR_DEPS","collectorSpawn","readyCollector"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/take-db.mjs","owner":"cli-and-testing","exports":["guardLocal","takeDbTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/take-joint.test.mjs","owner":"cli-and-testing","exports":["takeJointTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/take.mjs","owner":"cli-and-testing","exports":["takeTests"],"tests":[],"feature":""},
