@@ -64,7 +64,7 @@ const ALLOW = [
   ["test-approve.mjs",638,"122eb761"],
   ["test-checker-rules.mjs",158,"ac62ca69"],
   ["test-city-centres.mjs",28,"091688c4"],
-  ["test-city-centres.mjs",90,"57abf3ea"],
+  ["test-city-centres.mjs",92,"57abf3ea"],
   ["test-client-board.mjs",276,"09c104fc"],
   ["test-client-copy.mjs",306,"0f5d5472"],
   ["test-client-copy.mjs",871,"44bd586a"],
