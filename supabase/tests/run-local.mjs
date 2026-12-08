@@ -1263,6 +1263,7 @@ const MUTANTS = [
   ["entries: answer or answered_on on a request is taken", "allowed := array['on_date', 'ask', 'why', 'asked_again', 'state', 'evidence', 'by_step'];", "allowed := array['on_date', 'ask', 'why', 'asked_again', 'state', 'evidence', 'by_step', 'answer', 'answered_on'];"],   // T61d
   ["entries: import_entry is granted to omnikom_fn", "grant execute on function service.import_entry(uuid, text, jsonb, text) to service_role;", "grant execute on function service.import_entry(uuid, text, jsonb, text) to service_role, omnikom_fn;"],   // T61n
   ["entries: import_entry writes as staff, not as the step", "r := private.entry_write(p_workspace, p_kind, p_row, null, 'import:' || p_key);", "r := private.entry_write(p_workspace, p_kind, p_row, (select s.user_id from public.staff s limit 1), null);"],   // T61n
+  ["board-score: the board without the score join", "left join public.client_score cs on cs.workspace_id = w.id", "left join public.client_score cs on false"],   // T-board-score-a (pct 37), T-board-score-d; the anchor is the join line of the client_board migration (written exactly so)
 ];
 
 // 5-PORT mutants: [name, 'lib' = lib/cluster-port.mjs | 'harness' = this file, text to find, text to put instead]
