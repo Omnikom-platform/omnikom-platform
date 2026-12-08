@@ -204,6 +204,7 @@ export function buildTargets(ctx, { clusters, captures, portals, wikiDoc, forums
 }
 
 // ---------- checks on targets.json (ours; targets-validate.mjs is also called when it exists) ----------
+export const NO_VOLUME = "no volume"; // PLAN-NO-VOLUME-FALLBACK: the reason a target carries a null volume when no search in the run has one (a seed needs none)
 export function checkTargets(t) {
   const errs = [], ids = new Set(), pq = [];
   if (!t.market?.country || !t.market?.language) errs.push("market missing");
@@ -214,7 +215,7 @@ export function checkTargets(t) {
     for (const q of pq) if (q === normQuery(c.primaryQuery)) errs.push(`two clusters share primaryQuery "${c.primaryQuery}"`);
     pq.push(normQuery(c.primaryQuery));
     for (const k of ["volume", "serpFeatures"]) if (!isFact(c[k])) errs.push(`${c.id}.${k} is not a sourced number`);
-    if (c.volume?.value == null && c.seed !== true) errs.push(`${c.id}.volume has no number (an unmeasured search stays out of targets.json)`);
+    if (c.volume?.value == null && c.seed !== true && c.volume?.reason !== NO_VOLUME) errs.push(`${c.id}.volume has no number (an unmeasured search stays out of targets.json)`);
     for (const x of c.competitorsTop3 || []) if (!/^https?:\/\//.test(x.url || "")) errs.push(`${c.id}.competitorsTop3 url "${x.url}" is not absolute`);
     for (const k of ["difficulty", "value"]) if (c[k] != null && !isFact(c[k])) errs.push(`${c.id}.${k} is not a sourced number`);
     for (const [k, v] of [["primaryQuery", c.primaryQuery], ["location", c.location], ...(c.queries || []).map((q) => ["queries", q]), ...(c.questions || []).map((q) => ["questions", q]), ...(c.requiredEntities || []).map((q) => ["requiredEntities", q])]) if (/[{}]/.test(String(v ?? ""))) errs.push(`${c.id}.${k} contains an unfilled placeholder: "${v}"`);
@@ -302,6 +303,7 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   if (nDropped) L.push(`- ${nDropped} template rows (like "home value {city} ca") had no service-area city to fill, so they were dropped, not written (research/summary.json, droppedTemplates).`);
   if (unmeasured.length) L.push(`- ${unmeasured.length} searches have no demand number from any free source, so they are NOT in targets.json (list: research/unmeasured.json): ${unmeasured.slice(0, 8).map((u) => u.primaryQuery).join("; ")}${unmeasured.length > 8 ? " ..." : ""}. A Keyword Planner export, a Bing key or Search Console would give them a number.`);
   for (const s of blocked) L.push(`- ${s.step}: ${s.unblock}`);
+  if (cl.length && cl.every((c) => c.volume?.reason === NO_VOLUME)) L.push("", "- No search has a volume (no free source gave one): all searches stay in the plan, ranked by the other signals, each marked no volume. A Keyword Planner export, a Bing key or Search Console would add the numbers.");
   L.push("", "Every number in targets.json carries its source, date and file. Numbers marked 'not measured' were not available from a free source; they are blank on purpose.");
   return L.join("\n") + "\n";
 }
@@ -377,7 +379,10 @@ export async function run(ctx, o = {}) {
   const built = buildTargets(ctx, { clusters: S.clusters.clusters, captures: S.serp?.status === "ok" ? S.serp.captures : [], portals: S.clusters.portals || [], wikiDoc: S.wiki, forumsDoc: S.forums, gscDoc: S.gsc?.status === "ok" ? S.gsc : null, pages: existingPages(ctx), winnersDoc: S.winners?.status === "ok" ? S.winners : null });
   // The contract (T-004) wants a real number in volume: a search no source has measured is listed, never given a made-up number.
   const noDemand = (c) => c.seed !== true && (c.volume.value == null || c.volume.value === 0); // a measured 0 is no demand: such a NON-SEED search is not a target either (a seed always is: D10)
-  const clusters = built.filter((c) => !noDemand(c)), unmeasured = built.filter(noDemand);
+  let clusters = built.filter((c) => !noDemand(c)), unmeasured = built.filter(noDemand);
+  // PLAN-NO-VOLUME-FALLBACK: when no search has a volume the plan is still made: every search stays, ranked by the other signals (built is sorted by priority), each volume null with the reason
+  const noVolumeFallback = !clusters.length && built.length > 0;
+  if (noVolumeFallback) { clusters = built.map((c) => (c.volume?.value == null ? { ...c, volume: { ...c.volume, reason: NO_VOLUME } } : c)); unmeasured = []; }
   W(path.join(ctx.rdir, "unmeasured.json"), { generatedAt: iso(), why: "no free source gave a volume for these searches (Keyword Planner export, Bing key or Search Console would); they are not in targets.json", searches: unmeasured.map((c) => ({ primaryQuery: c.primaryQuery, queries: c.queries, intent: c.intent, location: c.location, volume: c.volume })) });
   if (!clusters.length) { const m = `none of the ${built.length} searches has a sourced volume, so targets.json is not written (a volume is never invented): export Keyword Planner ideas as CSV (--kwp-file), set BING_WEBMASTER_KEY, or connect Search Console`; W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps }); W(path.join(ctx.rdir, "report.md"), reportMd(ctx, S, { clusters: [] }, steps, req, {}, unmeasured)); throw new Blocked(m); }
   const targets = { version: 1, business: b.domain, market: b.market, createdAt: iso(), clusters: clusters.map(({ _why, ...c }) => c) };
@@ -394,7 +399,7 @@ export async function run(ctx, o = {}) {
     if (why || v.status !== 0) errs.push(`targets-validate.mjs: ${why || `${v.stdout || ""}${v.stderr || ""}`.trim().slice(0, 400)}`);
   }
   W(path.join(ctx.rdir, "report.md"), reportMd(ctx, S, targets, steps, req, why, unmeasured));
-  W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps, clusterWhy: why, unmeasured: unmeasured.length, sharedClusters: clusters.filter((c) => c.sharedWith?.length).map((c) => ({ primaryQuery: c.primaryQuery, sharedWith: c.sharedWith })), refusedSections: (S.existing?.refused || []).filter((r) => r.section), droppedTemplates: [...(S.existing?.droppedTemplates || []), ...(S.seeds?.droppedTemplates || []), ...(S.clusters?.droppedTemplates || [])], tierEstimateClusters: clusters.filter((c) => c.volume.rank).map((c) => c.primaryQuery), checks: { own: errs, validator } });
+  W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps, clusterWhy: why, unmeasured: unmeasured.length, ...(noVolumeFallback ? { noVolumeFallback: true } : {}), sharedClusters: clusters.filter((c) => c.sharedWith?.length).map((c) => ({ primaryQuery: c.primaryQuery, sharedWith: c.sharedWith })), refusedSections: (S.existing?.refused || []).filter((r) => r.section), droppedTemplates: [...(S.existing?.droppedTemplates || []), ...(S.seeds?.droppedTemplates || []), ...(S.clusters?.droppedTemplates || [])], tierEstimateClusters: clusters.filter((c) => c.volume.rank).map((c) => c.primaryQuery), checks: { own: errs, validator } });
   if (errs.length) { console.error(`targets.json FAILED its checks:\n- ${errs.join("\n- ")}`); return { status: "invalid", errs, steps }; }
   markStage(ctx.loc, "research", { "targets.json": tfile, "report.md": path.join(ctx.rdir, "report.md") }, { partial: steps.some((s) => s.status === "blocked"), blocked: steps.filter((s) => s.status === "blocked").map((s) => s.step) });
   return { status: "ok", targets: tfile, report: path.join(ctx.rdir, "report.md"), clusters: targets.clusters.length, steps, validator, requests: req.items.length };
