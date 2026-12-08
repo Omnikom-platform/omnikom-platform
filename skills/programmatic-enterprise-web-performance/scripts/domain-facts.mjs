@@ -86,8 +86,8 @@ if (isMain(import.meta.url)) {
   const A = process.argv.slice(2), opt = (k) => (A.includes(k) ? A[A.indexOf(k) + 1] : null);
   let root = A[0]; const out = opt("--out"), now = opt("--now") || new Date().toISOString(), key = opt("--trust-key");
   if (root && root.endsWith(".json") && fs.existsSync(root)) { try { root = JSON.parse(fs.readFileSync(root, "utf8")).dir; } catch {} } // snapshots/latest.json names the snapshot this run handed on
-  if (root && !fs.existsSync(root)) { console.log("BLOCKED: no snapshot at " + root + " | unblocks: run the snapshot step"); process.exit(3); }
   if (!root || root.startsWith("--") || !out) { console.error("usage: node domain-facts.mjs <snapshot dir> --out <dir> [--trust-key <key>] [--now <iso time>]"); process.exit(2); }
+  if (root && !fs.existsSync(root)) { console.log("BLOCKED: no snapshot at " + root + " | unblocks: run the snapshot step"); process.exit(3); }
   fs.mkdirSync(out, { recursive: true });
   const lead = readLead(root, now);
   if (lead) { fs.writeFileSync(path.join(out, "lead.json"), JSON.stringify(lead, null, 1)); console.log("WROTE lead.json from " + lead.source); } else console.log("NOT FOUND lead: no form with a field in the snapshot");
