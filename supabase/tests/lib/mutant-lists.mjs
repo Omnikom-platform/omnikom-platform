@@ -6,7 +6,7 @@
 //   - an entry typed into the wrong list: an array inside PORT_HARNESS_FILES (a list of file paths) is never run as a mutant.
 // mutantListProblems returns one line per problem; [] means the lists are sound.
 //   MUTANTS:            [name, find, replace] or [name, [[find, replace], ...]]
-//   PORT_MUTANTS:       [name, 'lib' | 'harness' | 'red-lines', find, replace]
+//   PORT_MUTANTS:       [name, 'lib' | 'harness', find, replace]
 //   PORT_HARNESS_FILES: file paths relative to supabase/, each one present (exists(path) says so)
 const str = v => typeof v === 'string' && v.length > 0;
 const show = v => (v === undefined ? 'undefined' : JSON.stringify(v)?.slice(0, 80));
@@ -33,7 +33,7 @@ export function mutantListProblems({ MUTANTS, PORT_MUTANTS, PORT_HARNESS_FILES, 
   else PORT_MUTANTS.forEach((m, i) => {
     if (!Array.isArray(m)) { out.push(`PORT_MUTANTS[${i}] is ${show(m)}, not an entry (a missing comma turns two entries into an index lookup)`); return; }
     name('PORT_MUTANTS', i, m[0]);
-    if (!(m.length === 4 && (m[1] === 'lib' || m[1] === 'harness' || m[1] === 'red-lines') && str(m[2]) && typeof m[3] === 'string')) out.push(`PORT_MUTANTS[${i}] "${m[0]}" is not [name, 'lib' | 'harness' | 'red-lines', find, replace]`);
+    if (!(m.length === 4 && (m[1] === 'lib' || m[1] === 'harness') && str(m[2]) && typeof m[3] === 'string')) out.push(`PORT_MUTANTS[${i}] "${m[0]}" is not [name, 'lib' | 'harness', find, replace]`);
   });
   if (!Array.isArray(PORT_HARNESS_FILES)) out.push('PORT_HARNESS_FILES is not a list');
   else PORT_HARNESS_FILES.forEach((f, i) => {
