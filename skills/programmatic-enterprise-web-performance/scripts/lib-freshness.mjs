@@ -337,6 +337,8 @@ export function whichExe(name, exts = process.platform === "win32" ? (process.en
 }
 let pwshPath;
 const pwsh = () => (pwshPath === undefined ? (pwshPath = process.platform === "win32" ? whichExe("pwsh.exe", [""]) : null) : pwshPath);
+let gnuTimeoutPath;
+const gnuTimeout = () => (gnuTimeoutPath === undefined ? (gnuTimeoutPath = whichExe("timeout", [""])) : gnuTimeoutPath);
 let warned = false;
 const warnNoPwsh = () => { if (!warned && process.platform === "win32") { warned = true; console.error("WARNING: pwsh 7 not found: a child that times out is stopped, but its own children may keep running (install PowerShell 7)."); } };
 // -> { command, args, env } to pass to spawn/spawnSync: `exe args` (or, with raw, `exe` + a verbatim Windows argument string)
@@ -356,6 +358,11 @@ export function runShell(cmd, cwd, ms, { maxBuffer = 64 * 1024 * 1024 } = {}) {
   if (process.platform === "win32" && pwsh()) {
     const s = supervised(process.env.ComSpec || "cmd.exe", [], { cwd, timeoutMs: ms, raw: `/d /s /c "${cmd}"` });
     r = spawnSync(s.command, s.args, { cwd, env: s.env, encoding: "utf8", timeout: ms + 60_000, maxBuffer, windowsHide: true });
+  } else if (process.platform !== "win32" && gnuTimeout()) {
+    // GNU timeout starts the child in its own process group and kills the whole group at the limit (-s KILL also ends
+    // timeout itself: status 137 or signal SIGKILL), so the build's own children stop too, not only /bin/sh.
+    r = spawnSync(gnuTimeout(), ["-s", "KILL", String(Math.max(1, Math.ceil(ms / 1000))), "sh", "-c", cmd], { cwd, encoding: "utf8", timeout: ms + 30_000, maxBuffer });
+    if (r.status === 124 || r.status === 137 || r.signal === "SIGKILL") r = { ...r, error: Object.assign(new Error("timed out"), { code: "ETIMEDOUT" }) };
   } else {
     warnNoPwsh();
     r = spawnSync(cmd, { shell: true, cwd, encoding: "utf8", timeout: ms, maxBuffer, windowsHide: true });
