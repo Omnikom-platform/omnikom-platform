@@ -17,7 +17,7 @@ const PIPE = path.join(path.resolve(here, ".."), "pipeline.json");
 // the nine stations, in order, with the steps of each in file order (the brief of AB-1, spelled out)
 const MAP = [
   ["site", "the site itself: reach, snapshot, speed, the checks", "doctor vantage snapshot psi crux checker"],
-  ["business", "who the business is, what it sells, the seeds", "intake approve-business city-centres seeds phrases approve-seeds"],
+  ["business", "who the business is, what it sells, the seeds", "intake classify approve-business city-centres seeds phrases approve-seeds"],
   ["demand", "what people search for", "demand-bing search-console research-plan approve-cost capture-collect collect-demand collect-serp collect-trends collect-social collect-ads collect-index autocomplete-import phrases-check trends-import forums"],
   ["search", "where the site stands in Google and Bing", "index-import research targets-validate"],
   ["assistants", "what the AI assistants answer", "ai-prompt ai-lock ai-ask ai-count ai-import"],
@@ -125,7 +125,7 @@ async function scenarios(dir) {
     const stepsOf = (id) => (m ? m.steps.filter((s) => s.station === id).map((s) => s.id).join(" ") : "");
     const bad = MAP.filter(([id, what, steps]) => stepsOf(id) !== steps || !(m && m.stations && m.stations.some((s) => s.id === id && s.what === what)));
     check("11: the real pipeline.json declares the 9 stations in the order of the brief", got === want, got);
-    check("11: the 61 steps are mapped exactly (each station holds its steps, in file order, and every step names a station)", m && m.steps.length === 61 && bad.length === 0 && m.steps.every((s) => typeof s.station === "string") && MAP.flatMap((x) => x[2].split(" ")).length === 61, "wrong: " + bad.map((x) => x[0]).join(", ")); }
+    check("11: the 62 steps are mapped exactly (each station holds its steps, in file order, and every step names a station)", m && m.steps.length === 62 && bad.length === 0 && m.steps.every((s) => typeof s.station === "string") && MAP.flatMap((x) => x[2].split(" ")).length === 62, "wrong: " + bad.map((x) => x[0]).join(", ")); }
 
   // 12. AB-11: the one test of "this ruling counts", exported and used by the sheet and by the runner (tools/omnikom-cli/lib/seo-run.mjs)
   { const rc = (ruling, row, def) => (typeof lib.rulingCounts === "function" ? lib.rulingCounts(ruling, row, def) : "rulingCounts is not exported");
