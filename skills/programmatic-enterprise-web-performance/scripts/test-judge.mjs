@@ -179,6 +179,14 @@ async function scenarios(dir) {
       const ref = exists(m.refused) ? fs.readFileSync(m.refused, "utf8") : "";
       check("4: two refusals by the check (a bare digit twice): exit 3, the BLOCKED line holds the last ask's first refusal line, refused.txt holds both, no checked file, TWO calls", r.code === 3 && r.calls.length === 2 && r.last().startsWith("BLOCKED: the model's analysis was refused twice ($.verdict: digits 4: a number must be a slot, never typed) | unblocks: read ") && /digits 3/.test(ref) && /digits 4/.test(ref) && !exists(m.ck), r.code + " " + r.last().slice(0, 200)); }
 
+    // ---- 4b: the refusal lines of both asks are in run.json (JUDGE-FEED: the board reads run.json, not refused.txt)
+    { const m = mk(), r = await go(m, [text({ ...GOOD, verdict: "Your site sends 3 times fewer words than rivals do." }), text({ ...GOOD, verdict: "Your site sends 4 times fewer words than rivals do." }), text(GOOD)]);
+      const run = readJ(m.run), rf = run?.refusals, bad = [];
+      if (r.code !== 3) bad.push("exit " + r.code);
+      if (!Array.isArray(rf) || rf.length !== 2 || !Array.isArray(rf[0]) || !Array.isArray(rf[1])) bad.push("refusals " + JSON.stringify(rf)?.slice(0, 200));
+      else { if (!/digits 3/.test(rf[0].join("\n")) || !/digits 4/.test(rf[1].join("\n"))) bad.push("lines " + JSON.stringify(rf).slice(0, 200)); if (rf.some((l) => l.length > 40)) bad.push("more than 40 lines in one ask"); }
+      check("4b: two refusals by the check: run.json holds the refusal lines of both asks (refusals: [[ask 1 lines], [ask 2 lines]], at most 40 each)", bad.length === 0, bad.join(" | ")); }
+
     // ---- 5: the shape refusals, each through the real judge, each with the one retry
     {
       const fx = (f) => { const o = JSON.parse(JSON.stringify(GOOD)); f(o); return text(o); };
@@ -344,7 +352,8 @@ async function scenarios(dir) {
         if (r.calls.length !== 2) bad.push("(d) calls " + r.calls.length);
         if (!/ask 1:/.test(ref) || !/ask 2:/.test(ref) || !ref.includes(FLOOR_LINE(1)) || !/200/.test(ref.slice(ref.indexOf("ask 2:")))) bad.push("(d) refused.txt " + ref.slice(0, 300));
         if (exists(m.ck) || exists(path.join(m.pewp, "analysis.sheet.json"))) bad.push("(d) a checked file exists");
-        if (run?.outcome !== "skipped" || run?.attempts !== 2 || run?.asks?.length !== 2) bad.push("(d) run.json " + JSON.stringify(run)?.slice(0, 160)); }
+        if (run?.outcome !== "skipped" || run?.attempts !== 2 || run?.asks?.length !== 2) bad.push("(d) run.json " + JSON.stringify(run)?.slice(0, 160));
+        if (!Array.isArray(run?.refusals) || run.refusals.length !== 2 || !run.refusals[0].join("\n").includes(FLOOR_LINE(1))) bad.push("(d) run.json refusals " + JSON.stringify(run?.refusals)?.slice(0, 160)); }
       // (e) a first answer refused for the floor line AND another line, the second refused: BLOCKED
       { const m = mk(), r = await go(m, [text({ ...JSON.parse(giveUnder(14, 11)), extra: "x" }), text({ ...GOOD, other: "y" })]);
         if (r.code !== 3 || !r.last().startsWith("BLOCKED: ") || readJ(m.run)?.outcome !== "refused") bad.push("(e) exit " + r.code + " " + r.last()?.slice(0, 120)); }
@@ -421,6 +430,15 @@ async function scenarios(dir) {
       check("25: a fixes.json row with no evidence list, an empty one, or a topic that is not a topic: the judge ends BLOCKED naming the fix, zero asks", bad.length === 0, bad.join(" | ")); }
     function one2(r, ev) { return { ...r, evidence: ev }; }
 
+    // ---- 26: the brief's own example answer passes the number guard, and the brief does not teach a number word (review of JUDGE-FEED: the check refuses "two" and "four" typed outside a pointer)
+    { const bad = [], brief = fs.readFileSync(BRIEF, "utf8"), m26 = brief.match(/```json\n([\s\S]*?)\n```/), words = /\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million)\b/i;
+      const strings = (v) => (typeof v === "string" ? [v] : Array.isArray(v) ? v.flatMap(strings) : v && typeof v === "object" ? Object.values(v).flatMap(strings) : []);
+      let ex = null; try { ex = JSON.parse(m26[1]); } catch { bad.push("the brief's example is not one JSON block"); }
+      for (const s of ex ? strings(ex) : []) { const outside = s.replace(/\{\{[^}]*\}\}/g, ""); if (words.test(outside) || /\d/.test(outside)) bad.push("the example types a number: " + outside.slice(0, 80)); }
+      if (/Write "two"/.test(brief)) bad.push('the brief still says Write "two"');
+      if (!/no number written in words/i.test(brief)) bad.push("the brief does not say that a number in words is refused");
+      check("26: judge-brief.md: no digit and no number word outside a pointer in its example answer; the rule line forbids a number in words and no longer says to write one", bad.length === 0, bad.join(" | ")); }
+
     // ---- 9: the manifest
     { const L = await import(pathToFileURL(path.join(here, "lib-pipeline.mjs")).href), G = await import(pathToFileURL(path.join(dir, "client-copy-gates.mjs")).href);
       const ml = L.loadManifest(path.join(SKILL, "pipeline.json")), st = ml.manifest?.steps || [], ids = st.map((s) => s.id), i = ids.indexOf("analysis-judge"), s = st[i] || {}, cc = st.find((x) => x.id === "client-copy") || {}, bad = [];
@@ -439,6 +457,7 @@ async function scenarios(dir) {
 
 const JM = "judge.mjs";
 const MUTANTS = [
+  { name: "run.json drops the refusal lines", patches: [{ file: "judge.mjs", from: "refusals: refusals.map((l) => l.slice(0, MAX_REFUSAL_LINES)) }", to: "refusals: [] }" }], expect: [/^4b:/, /^19:/] },
   { name: "judge falls back to a built-in model", patches: [{ file: JM, from: 'opt("--model", row?.model), effort = opt("--effort", row?.effort)', to: 'opt("--model", row?.model ?? "claude-sonnet-5-5"), effort = opt("--effort", row?.effort ?? "high")' }], expect: [/^S4: the judge's ask/] },
   { name: "the second ask is removed", patches: [{ file: JM, from: "const MAX_ASKS = 2;", to: "const MAX_ASKS = 1;" }], expect: [/^3:/, /^4:/, /^5:/] },
   { name: "a third ask is allowed", patches: [{ file: JM, from: "const MAX_ASKS = 2;", to: "const MAX_ASKS = 3;" }], expect: [/^4:/] },

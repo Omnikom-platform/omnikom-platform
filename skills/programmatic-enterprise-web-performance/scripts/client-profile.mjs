@@ -22,6 +22,7 @@ import { runFolderOf } from "./lib-home.mjs";
 import { stationsOf, SOURCE_RULED, NOT_APPLICABLE_RULES } from "./lib-stations.mjs";
 import { readPositionFiles, rulesOf, loadParts, RULE_IDS, FINDING_TEXT, PositionError } from "./lib-position.mjs";
 
+const KNOWN_ABOVE = /^\.\.\/(snapshots\/[A-Za-z0-9_][A-Za-z0-9._-]*\/_site\.json|work\/checker\/\.checks\/causes\.json)$/, isKnownAbove = (rel) => KNOWN_ABOVE.test(String(rel));   // the only two places above .pewp a profile lists and a slot may use (the same line is in analysis-check.mjs; test-client-profile.mjs case 16 pins both)
 const OWN = "client-profile", MAX_SUMMARY = 4000, MAX_FILES = 5, MAX_JSON = 300;
 // A sheet written right after the run log can carry a file time a few ms BEFORE the log's updatedAt: Linux stamps files with a coarse clock, the log's time is Date.now() (CI run 46188534067, 1 ms).
 // The guard allows this much; the fixture tools/omnikom-cli/test/fixtures/seo/skill/scripts/sheet-fresh.mjs holds the same number (a test pins both).
@@ -93,9 +94,11 @@ function pool(argv) {
       let st; try { st = fs.statSync(abs); } catch { return; }
       if (st.isDirectory()) { for (const name of fs.readdirSync(abs)) visit(abs + "/" + name); return; }
       const rel = path.posix.relative(base, norm(abs));
-      if (/\.json$/i.test(abs) && !rel.startsWith("..")) found.add(rel);
+      if (/\.json$/i.test(abs) && (!rel.startsWith("..") || isKnownAbove(rel))) found.add(rel);   // above .pewp only the two known places (KNOWN_ABOVE)
     };
-    for (const o of def.outputs || []) visit(norm(substitute(o, vars)).replace(/\/+$/, ""));
+    // a * path part stands for each folder name there (the snapshots of the run: {runDir}/snapshots/*/_site.json)
+    const expand = (p) => { const i = p.indexOf("/*/"); if (i < 0) return [p]; let names = []; try { names = fs.readdirSync(p.slice(0, i)); } catch { /* none */ } return names.flatMap((n) => expand(p.slice(0, i) + "/" + n + p.slice(i + 2))); };
+    for (const o of def.outputs || []) for (const p of expand(norm(substitute(o, vars)).replace(/\/+$/, ""))) visit(p);
     const all = [...found].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     return all.length > MAX_JSON ? { jsonFiles: all.slice(0, MAX_JSON), jsonFilesCut: true } : { jsonFiles: all };
   };

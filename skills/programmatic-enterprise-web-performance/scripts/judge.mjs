@@ -4,7 +4,7 @@
 //   {pewp}/analysis.json            the model's answer (the shape of analysis-shape.mjs)
 //   {pewp}/analysis.checked.json    what the real analysis-check.mjs made of it (every pointer replaced by its value)
 //   {pewp}/analysis.sheet.json      where each value came from (written by the check)
-//   {pewp}/judge/run.json           model, effort, times, attempts, outcome and one row per ask (seconds, exit code, sizes, usage, cost). Never the prompt's or the answer's text.
+//   {pewp}/judge/run.json           model, effort, times, attempts, outcome, one row per ask (seconds, exit code, sizes, usage, cost) and refusals: the refusal lines of each refused ask (at most 40 each; the board reads them here). Never the prompt's or the answer's text.
 //   {pewp}/judge/refused.txt        only after two refusals: the refusal lines of both answers
 // The prompt is judge-brief.md with {{PEWP}}, {{FILES}} (the .json files of the GATHERED steps of {pewp}/profile.json, never a file of a not gathered step), {{TOPICS}} (the gathered
 // stations that are topics, with what each holds), {{FIXES}} (client-copy/fixes.json, as "id: fix") and {{MINMAX}} (the section count bounds) filled.
@@ -111,7 +111,7 @@ export async function judge(io, argv) {
   const asks = [], refusals = [];
   let outcome = "failed", values = null, lastAnswer = "", code = 3, last = null, lastObject = null, firstObject = null;
   const finish = () => {
-    const record = { model, effort, startedAt, endedAt: new Date(io.now()).toISOString(), attempts: asks.length, outcome, values, notGatheredTopics, asks };
+    const record = { model, effort, startedAt, endedAt: new Date(io.now()).toISOString(), attempts: asks.length, outcome, values, notGatheredTopics, asks, refusals: refusals.map((l) => l.slice(0, MAX_REFUSAL_LINES)) };
     fs.mkdirSync(path.join(pewp, "judge"), { recursive: true });
     fs.writeFileSync(path.join(pewp, "judge", "run.json"), JSON.stringify(record, null, 1) + "\n");
   };
