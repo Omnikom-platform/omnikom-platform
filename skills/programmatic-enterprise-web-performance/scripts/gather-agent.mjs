@@ -8,7 +8,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { readClient } from "./board.mjs";
 import { readJson } from "./lib-board.mjs";
-import { gatherFiles, readStatus, REASONS } from "./gather-gate.mjs";
+import { gatherFiles, readStatus, REASONS, familySteps } from "./gather-gate.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const STEP_TIMEOUT_MS = 300000;
@@ -42,13 +42,14 @@ export async function runGather({ host, client, family, skillDir, clientsDir, ga
   fs.mkdirSync(f.dir, { recursive: true }); fs.rmSync(f.log, { force: true });
   const st = { client, host, family, status: "running", reason: null, startedAt, endedAt: null };
   writeState(skillDir, client, st);
-  const ids = row.fixedBy ?? [];
+  let fam; try { fam = familySteps(family, { skillDir }); } catch { fam = null; }
+  const ids = fam?.own ?? [];
   for (const step of ids) {
     const line = await run({ client, family, step, gatePath });
     if (line?.state === "AT FLOOR" || line?.state === "BLOCKED") break;
   }
   const last = lastLine(skillDir, client);
-  const end = last?.state === "AT FLOOR" ? { status: "at floor", reason: null } : last?.state === "BLOCKED" ? { status: "blocked", reason: last.reason ?? null } : last ? { status: "blocked", reason: REASONS.belowFloor } : { status: "blocked", reason: REASONS.noResult };
+  const end = fam === null ? { status: "blocked", reason: REASONS.drift } : last?.state === "AT FLOOR" ? { status: "at floor", reason: null } : last?.state === "BLOCKED" ? { status: "blocked", reason: last.reason ?? null } : last ? { status: "blocked", reason: REASONS.belowFloor } : { status: "blocked", reason: REASONS.noResult };
   Object.assign(st, end, { endedAt: new Date().toISOString() }); writeState(skillDir, client, st);
   return end;
 }

@@ -238,6 +238,39 @@ async function scenarios(dir) {
     await agent.runGather(gatherArgs(wj, { runStep: async ({ step }) => { jc.push(step); return { family: "speed", step, state: "AT FLOOR" }; } }));
     check("8j: AT FLOOR stops the loop before the next step", jc.length === 1, JSON.stringify(jc));
 
+    // ---- 11 familySteps: one map of a family's steps, own steps and its blocked reason (used by checkShape and the loop)
+    const f11_fsOf = gate.familySteps;
+    const f11_tryFs = (f, o) => { try { return { v: f11_fsOf(f, o) }; } catch (e) { return { err: e.message }; } };
+    const ord11 = (ids) => pj.steps.map((s) => s.id).filter((id) => ids.has(id));
+    const speedRow11 = contract.rows.find((r) => r.id === "speed");
+    const f11_a11 = typeof f11_fsOf === "function" ? f11_tryFs("speed", { skillDir: dir, contract, pipeline: pj }) : { err: "no familySteps export" };
+    const f11_wantSteps = ord11(gate.closureOf(pj, ["psi", "crux"]));
+    check("11a: speed gives own = [psi, crux] and steps = the closure of them, in pipeline.steps order", JSON.stringify(f11_a11.v?.own) === JSON.stringify(ord11(new Set(["psi", "crux"]))) && JSON.stringify(f11_a11.v?.own) === JSON.stringify(speedRow11.fixedBy.slice().sort((x, y) => pj.steps.findIndex((s) => s.id === x) - pj.steps.findIndex((s) => s.id === y))) && JSON.stringify(f11_a11.v?.steps) === JSON.stringify(f11_wantSteps) && f11_wantSteps.length > 2, JSON.stringify(f11_a11));
+    const f11_b11 = typeof f11_fsOf === "function" ? f11_tryFs("trends", { skillDir: dir, contract, pipeline: pj }) : { err: "no familySteps export" };
+    check("11b: a not-live family (trends) gives {blocked} with the contract's own reason and no steps key", f11_b11.v?.blocked === contract.rows.find((r) => r.id === "trends").gather.reason && typeof f11_b11.v.blocked === "string" && !("steps" in f11_b11.v) && !("own" in f11_b11.v), JSON.stringify(f11_b11));
+    const f11_c1 = typeof f11_fsOf === "function" ? f11_tryFs("nonsense", { skillDir: dir, contract, pipeline: pj }) : { v: "no export" };
+    const f11_drift = JSON.parse(JSON.stringify(contract)); f11_drift.rows.find((r) => r.id === "speed").fixedBy.push("no-such-step");
+    const f11_c2 = typeof f11_fsOf === "function" ? f11_tryFs("speed", { skillDir: dir, contract: f11_drift, pipeline: pj }) : { v: "no export" };
+    check("11c: an unknown family throws; a contract row naming a step pipeline.json does not hold throws", f11_c1.err === "not a family of the contract: nonsense" && /no-such-step/.test(f11_c2.err ?? ""), JSON.stringify([f11_c1, f11_c2]));
+    const f11_fxp = { steps: [{ id: "a-doctor", script: "doctor.mjs" }, { id: "a-collect", script: "capture-collect.mjs", dependsOn: ["a-doctor"] }, { id: "a-own", script: "x.mjs", dependsOn: ["a-collect"] }] };
+    const f11_fxc = { rows: [{ id: "fam", fixedBy: ["a-own"], gather: { live: true } }] };
+    const f11_d11 = typeof f11_fsOf === "function" ? f11_tryFs("fam", { skillDir: dir, contract: f11_fxc, pipeline: f11_fxp }) : { err: "no export" };
+    check("11d: a fixedBy step that depends on capture-collect: capture-collect is in steps and its own dependencies are not", JSON.stringify(f11_d11.v?.steps) === JSON.stringify(["a-collect", "a-own"]) && JSON.stringify(f11_d11.v?.own) === JSON.stringify(["a-own"]), JSON.stringify(f11_d11));
+    const f11_w11 = world(tmp, "f11_w11"), f11_e11 = [];
+    for (const r of contract.rows.filter((x) => x.gather?.live === true)) {
+      const f11_fsr = typeof f11_fsOf === "function" ? f11_tryFs(r.id, { skillDir: dir, contract, pipeline: pj }).v : null, f11_called = [];
+      const f11_shapes = (f11_fsr?.steps ?? []).map((st) => gate.checkShape({ client: "fixture-one", family: r.id, step: st }, { skillDir: f11_w11.root }).error);
+      const f11_outside = pj.steps.map((s) => s.id).find((id) => !(f11_fsr?.steps ?? []).includes(id));
+      const f11_shapeOut = gate.checkShape({ client: "fixture-one", family: r.id, step: f11_outside }, { skillDir: f11_w11.root }).error;
+      await agent.runGather({ host: f11_w11.host, client: f11_w11.client, family: r.id, skillDir: f11_w11.root, clientsDir: f11_w11.clients, gatePath, runStep: async (a) => { f11_called.push(a.step); return { family: r.id, step: a.step, state: "GAP" }; } });
+      if (!f11_fsr || !f11_shapes.every((x) => x === undefined) || !f11_shapeOut || JSON.stringify(f11_called) !== JSON.stringify(f11_fsr.own) || !f11_fsr.own.every((x) => f11_fsr.steps.includes(x))) f11_e11.push([r.id, f11_shapes.filter(Boolean), f11_shapeOut, f11_called, f11_fsr?.own]);
+    }
+    const f11_wf = world(tmp, "f11_wf", (c) => { c.rows.find((r) => r.id === "speed").fixedBy.push("no-such-step"); }), f11_fcalls = [];
+    const f11_fend = await agent.runGather({ host: f11_wf.host, client: f11_wf.client, family: "speed", skillDir: f11_wf.root, clientsDir: f11_wf.clients, gatePath, runStep: async (a) => { f11_fcalls.push(a.step); return { family: "speed", step: a.step, state: "GAP" }; } }).catch((e) => ({ threw: e.message }));
+    const f11_fst = gate.readStatus(f11_wf.root, f11_wf.client);
+    check("11f: a contract row naming a step the pipeline lacks: the loop runs no step and the state ends blocked, never stuck on running", f11_fcalls.length === 0 && f11_fend?.status === "blocked" && f11_fend.reason === gate.REASONS.drift && f11_fst.status === "blocked" && f11_fst.endedAt !== null, JSON.stringify([f11_fcalls, f11_fend, f11_fst.status]));
+    check("11e: for every live family checkShape accepts each step of steps (and refuses one outside), the loop calls exactly own, and own is a subset of steps", f11_e11.length === 0 && typeof f11_fsOf === "function", JSON.stringify(f11_e11));
+
     // ---- 9 the server
     const wsrv = world(tmp, "wsrv", (c) => { c.rows.find((r) => r.id === "serp").gather.reason = "Google waits for S5G, test text"; });
     const launched = []; let release; const hold = new Promise((r) => (release = r));
@@ -276,10 +309,18 @@ async function scenarios(dir) {
 
 const one = (name, file, from, to, ...expect) => ({ name, patches: [{ file, from, to }], expect });
 const MUTANTS = [
+  one("the family's closure is dropped (steps = fixedBy only)", "gather-gate.mjs", "const steps = order(closureOf(pipeline, row.fixedBy));", "const steps = order(new Set(row.fixedBy));", /^11a:/),
+  one("familySteps ignores the live flag", "gather-gate.mjs", "if (row.gather?.live !== true) return { blocked:", "if (false) return { blocked:", /^11b:/),
+  one("own is the whole closure (dependencies forced to run again)", "gather-gate.mjs", "const own = order(new Set(row.fixedBy));", "const own = steps;", /^11a:/),
+  one("a fixedBy step the pipeline does not hold is not a fault", "gather-gate.mjs", "if (missing.length) throw new Error(", "if (false) throw new Error(", /^11c:/),
+  one("the closure walks past capture-collect (11d)", "gather-gate.mjs", "if (/capture-collect\\.mjs$/.test(String(s.script))) return; ", "", /^11d:/),
+  one("the loop runs the whole closure, not the family's own steps (11e)", "gather-agent.mjs", "const ids = fam?.own ?? [];", "const ids = fam?.steps ?? [];", /^11e:/, /^8c:/),
+  one("a drifted contract throws out of the loop and leaves the state on running (11f)", "gather-agent.mjs", "try { fam = familySteps(family, { skillDir }); } catch { fam = null; }", "fam = familySteps(family, { skillDir });", /^11f:/),
+  one("a drifted contract ends with the no-result reason (11f)", "gather-agent.mjs", "const end = fam === null ? { status: \"blocked\", reason: REASONS.drift } : ", "const end = ", /^11f:/),
   one("the slug pattern lets anything in", "gather-gate.mjs", "/^[a-z0-9-]+$/.test(client)", "/^.+$/.test(client)", /^3b2:/),
   one("a family outside the contract is not refused", "gather-gate.mjs", 'if (!row) return { error: "not a family of the contract" };', 'if (false) return { error: "not a family of the contract" };', /^0:/),
   one("a disabled family is run", "gather-gate.mjs", "if (row.gather?.live !== true) return { error:", "if (false) return { error:", /^3b:/, /^3c:/),
-  one("a step outside the closure is run", "gather-gate.mjs", "if (!closureOf(pipeline, row.fixedBy).has(step)) return { error:", "if (false) return { error:", /^3b:/, /^3c:/),
+  one("a step outside the closure is run", "gather-gate.mjs", "if (!fam.steps.includes(step)) return { error:", "if (false) return { error:", /^3b:/, /^3c:/),
   one("the step runs through a shell", "gather-gate.mjs", 'shell: false, stdio: ["ignore", "ignore", "ignore"]', 'shell: true, stdio: ["ignore", "ignore", "ignore"]', /^3e:/, /^4a:/),
   one("the step's output is inherited (reaches the agent)", "gather-gate.mjs", '"ignore", "ignore", "ignore"', '"ignore", "inherit", "inherit"', /^4a:/, /^7a:/),
   one("the gate reads only the repo site-checks list, not the client home", "gather-gate.mjs", "const hosts = clientHostsOf(skillDir, clientsDir).filter(", "const hosts = (fs.existsSync(path.join(skillDir, \"site-checks\", \"fixture-one.example\", \".pewp\")) ? [\"fixture-one.example\"] : []).filter(", /^3p2:/),
@@ -318,8 +359,8 @@ const MUTANTS = [
   one("the loop runs a step after a BLOCKED line", "gather-agent.mjs", 'if (line?.state === "AT FLOOR" || line?.state === "BLOCKED") break;', "if (false) break;", /^8h:/),
   one("AT FLOOR does not stop the loop", "gather-agent.mjs", 'line?.state === "AT FLOOR" || ', "", /^8j:/),
   one("a loop with no gate line ends at floor", "gather-agent.mjs", ': { status: "blocked", reason: REASONS.noResult }', ': { status: "at floor", reason: null }', /^8i:/),
-  one("the loop skips a fixedBy id", "gather-agent.mjs", "const ids = row.fixedBy ?? [];", "const ids = (row.fixedBy ?? []).slice(1);", /^8c:/),
-  one("the loop runs a step twice", "gather-agent.mjs", "const ids = row.fixedBy ?? [];", "const ids = (row.fixedBy ?? []).concat((row.fixedBy ?? []).slice(0, 1));", /^8c:/),
+  one("the loop skips a fixedBy id", "gather-agent.mjs", "const ids = fam?.own ?? [];", "const ids = (fam?.own ?? []).slice(1);", /^8c:/),
+  one("the loop runs a step twice", "gather-agent.mjs", "const ids = fam?.own ?? [];", "const ids = (fam?.own ?? []).concat((fam?.own ?? []).slice(0, 1));", /^8c:/),
   one("the Origin is not checked", "board-server.mjs", 'if (req.headers.origin !== "http://" + req.headers.host)', "if (false)", /^9b:/),
   one("the token is not checked", "board-server.mjs", "!same(b.token, token)", "false", /^9b:/),
   one("a second press is accepted", "board-server.mjs", "if (running.has(b.client)) return j(409,", "if (false) return j(409,", /^9d:/),

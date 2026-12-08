@@ -16,7 +16,7 @@ import { readJson } from "./lib-board.mjs";
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const MAX_CALLS = 30;
 // the only reasons a state or a tile may carry (a fixed list: nothing a step printed)
-export const REASONS = { exit3: "step blocked (exit 3)", blockedRows: "a source answered blocked", cap: "cap", runFirst: "run the audit first", port: "work browser not open | unblocks: node direct-browser.mjs open", belowFloor: "ended below the floor", noResult: "ended without a result", needsStep: "a step it depends on is not done", needsPerson: "needs a person: ", noReason: "runner exit 3, state.json had no reason" };
+export const REASONS = { exit3: "step blocked (exit 3)", blockedRows: "a source answered blocked", cap: "cap", runFirst: "run the audit first", port: "work browser not open | unblocks: node direct-browser.mjs open", belowFloor: "ended below the floor", noResult: "ended without a result", needsStep: "a step it depends on is not done", needsPerson: "needs a person: ", noReason: "runner exit 3, state.json had no reason", drift: "the contract names a step the pipeline does not hold" };
 const FIELDS = ["family", "step", "exit", "have", "floor", "state", "reason"];
 const pick = (o) => Object.fromEntries(FIELDS.filter((k) => o && k in o).map((k) => [k, o[k]]));
 
@@ -45,6 +45,21 @@ export function closureOf(pipeline, ids) {
   const walk = (id) => { const s = by.get(id); if (!s || out.has(id)) return; out.add(id); if (/capture-collect\.mjs$/.test(String(s.script))) return; for (const d of s.dependsOn ?? []) walk(d); };
   for (const id of ids ?? []) walk(id);
   return out;
+}
+// One map of a family: {steps, own} (steps = the closure of own, own = the contract's fixedBy, both in pipeline.steps order), {blocked: reason} for a family
+// whose gather is not live, a throw for an unknown family or for a fixedBy id the pipeline does not hold (a contract that drifted is a fault).
+export function familySteps(family, { skillDir = path.resolve(here, ".."), contract, pipeline } = {}) {
+  contract ??= readJson(path.join(skillDir, "client-board-contract.json")) ?? readJson(path.join(here, "client-board-contract.json"));
+  pipeline ??= readJson(path.join(skillDir, "pipeline.json")) ?? readJson(path.join(here, "..", "pipeline.json"));
+  const row = (contract?.rows ?? []).find((r) => r.id === family);
+  if (!row) throw new Error("not a family of the contract: " + family);
+  if (row.gather?.live !== true) return { blocked: row.gather?.reason };
+  const held = new Set((pipeline?.steps ?? []).map((s) => s.id)), missing = (row.fixedBy ?? []).filter((id) => !held.has(id));
+  if (missing.length) throw new Error("the contract row " + family + " names a step the pipeline does not hold: " + missing.join(", "));
+  const order = (ids) => (pipeline?.steps ?? []).map((s) => s.id).filter((id) => ids.has(id));
+  const steps = order(closureOf(pipeline, row.fixedBy));
+  const own = order(new Set(row.fixedBy));
+  return { steps, own };
 }
 export function gatherFiles(skillDir, client) { const dir = path.join(skillDir, "site-checks", "_gather"); return { dir, state: path.join(dir, client + ".json"), log: path.join(dir, client + ".jsonl") }; }
 const logLines = (f) => { try { return fs.readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => { try { return pick(JSON.parse(l)); } catch { return null; } }).filter(Boolean); } catch { return []; } };
@@ -81,11 +96,12 @@ export function checkShape({ client, family, step }, { skillDir = path.resolve(h
   if (!slug(client)) return { error: "the client is not a plain slug" };
   if (!slug(family) || !slug(step)) return { error: "the family or the step is not a plain slug" };
   const contract = readJson(path.join(skillDir, "client-board-contract.json")) ?? readJson(path.join(here, "client-board-contract.json"));
+  const pipeline = readJson(path.join(skillDir, "pipeline.json")) ?? readJson(path.join(here, "..", "pipeline.json"));
   const row = (contract?.rows ?? []).find((r) => r.id === family);
   if (!row) return { error: "not a family of the contract" };
-  if (row.gather?.live !== true) return { error: "gather is disabled for this family: " + String(row.gather?.reason ?? "no reason") };
-  const pipeline = readJson(path.join(skillDir, "pipeline.json")) ?? readJson(path.join(here, "..", "pipeline.json"));
-  if (!closureOf(pipeline, row.fixedBy).has(step)) return { error: "the step is not in this family's closure" };
+  let fam; try { fam = familySteps(family, { skillDir, contract, pipeline }); } catch (e) { return { error: String(e.message) }; }
+  if (fam.blocked !== undefined || !fam.steps) return { error: "gather is disabled for this family: " + String(row.gather?.reason ?? "no reason") };
+  if (!fam.steps.includes(step)) return { error: "the step is not in this family's closure" };
   return { row, pipeline, contract };
 }
 
