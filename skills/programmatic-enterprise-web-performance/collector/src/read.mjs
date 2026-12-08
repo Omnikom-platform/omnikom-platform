@@ -1,6 +1,15 @@
-import { launch } from './engine.mjs';
-import { humanScroll, humanClickXY } from './aim.mjs';
 import { classifyBlock } from './diagnose.mjs';
+
+// The browser parts load where the browser opens, not when this file loads: the curl-only reads (the directories) import this file
+// through sources-extra.mjs and must load with no patchright and no ghost-cursor installed. A read that does need the browser,
+// with no `npm ci` done, ends BLOCKED for that read alone with its unblock; every other read in the same run goes on.
+async function browserLib() {
+  try { return { ...(await import('./engine.mjs')), ...(await import('./aim.mjs')) }; }
+  catch (e) {
+    if (e?.code === 'ERR_MODULE_NOT_FOUND') throw new Error('BLOCKED: the browser library is not installed (' + String(e.message).split('\n')[0] + ') | unblocks: npm ci in the collector folder', { cause: e });
+    throw e;
+  }
+}
 
 const CHALLENGE = /just a moment|attention required|checking your browser|verifying you are human|verify you are human/i;
 const ROBOT = /unusual traffic|before you continue|i'?m not a robot|are you a robot|our systems have detected|detected unusual/i;
@@ -46,7 +55,7 @@ async function clearInterstitial(page, ms = 45000) {
     const el = await page.$(CHECKBOX).catch(() => null);
     const box = el ? await el.boundingBox().catch(() => null) : null;
     if (box && clicks < 2) {
-      await humanClickXY(page, box.x + Math.min(30, box.width * 0.12), box.y + box.height / 2).catch(() => {});
+      await (await browserLib()).humanClickXY(page, box.x + Math.min(30, box.width * 0.12), box.y + box.height / 2).catch(() => {});
       clicks++; await page.waitForTimeout(rand(4500, 6500)); continue;
     }
     await page.waitForTimeout(1500);
@@ -56,6 +65,7 @@ async function clearInterstitial(page, ms = 45000) {
 }
 
 export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null }) {
+  const { launch, humanScroll } = await browserLib();
   const { ctx } = await launch({ profileId, egress, headless, device });
   const rec = { url, profileId, egress, device };
   const t0 = Date.now();
