@@ -73,7 +73,8 @@ export function makeSql({ url, spawn = spawnSync, readOnly = false, env = proces
   // readOnly: the script runs in a read-only transaction (a startup option would be refused by a transaction pooler)
   function exec(script) {
     const text = readOnly && !/^begin/i.test(script) ? `begin transaction read only;\n${script}\ncommit;` : script;
-    const r = spawn('psql', ['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', ...(verbose ? ['-v', 'VERBOSITY=verbose'] : []), '-f', '-'], { input: text, encoding: 'utf8', env: childEnv(), timeout });
+    const head = verbose ? '\\set VERBOSITY verbose\n' : '';   // the option goes in on stdin, never as a -v value in argv
+    const r = spawn('psql', ['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-f', '-'], { input: head + text, encoding: 'utf8', env: childEnv(), timeout });
     if (r.error) return { ok: false, out: '', code: 'CONNECT', message: `could not run psql: ${r.error.code || r.error.message}` };
     if (r.status !== 0) return { ok: false, out: (r.stdout || '').trim(), ...classify(r.stderr, verbose) };
     return { ok: true, out: (r.stdout || '').trim(), code: 'ok', message: '' };

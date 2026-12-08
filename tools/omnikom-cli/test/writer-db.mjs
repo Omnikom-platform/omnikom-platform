@@ -12,7 +12,7 @@ import { startCluster, sweepClusters, freshDb, cli } from './harness.mjs';
 import { makeCheck } from './mutate-run.mjs';
 import { guardLocal } from './take-db.mjs';
 import * as RS from '../lib/run-sink.mjs';
-import { makeSql } from '../lib/sql.mjs';
+import { makeSql, pgEnv } from '../lib/sql.mjs';
 import { importRepo } from '../lib/repo.mjs';
 
 const clean = s => String(s).replace(/postgres(ql)?:\/\/\S+/g, 'local cluster').slice(0, 300);
@@ -48,7 +48,8 @@ export async function writerDbTests({ check, cli: _cli, cluster }) {
   check('writer-db: every migration applies on its own local database', ap.exit === 0, clean(ap.all));
   if (ap.exit !== 0) return;
 
-  const psql = (url, sql, extra = []) => spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', ...extra, '-t', '-A', '-c', sql], { encoding: 'utf8', timeout: 60000 });
+  // the connection goes by PG* variables, never argv; verbose puts \set VERBOSITY verbose in front of the statement on stdin
+  const psql = (url, sql, verbose = false) => spawnSync('psql', ['-X', '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-f', '-'], { input: (verbose ? '\\set VERBOSITY verbose\n' : '') + sql, encoding: 'utf8', timeout: 60000, env: { ...process.env, ...pgEnv(url) } });
   const world = url => {
     const q = sql => { const r = psql(url, sql); if (r.status !== 0) throw new Error('psql: ' + clean(r.stderr)); return String(r.stdout).trim(); };
     let n = 0;
@@ -122,7 +123,7 @@ export async function writerDbTests({ check, cli: _cli, cluster }) {
     check('writer-db 4: the log names the refusal and the count', JSON.stringify(lines) === JSON.stringify(['DB: step c-bad refused (SQL)', 'DB REFUSED: 1 calls (c-bad); the run is not complete on the board']) && f.exit === 1, JSON.stringify({ f, lines }));
     const ref = readFileSync(join(pewp, 'db-outbox.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(x => x.refused !== undefined);
     check('writer-db 4: the refused line holds the first error line and not the failing row', ref.length === 1 && ref[0].error === 'new row for relation "audit_run_steps" violates check constraint "audit_run_steps_skip"' && !JSON.stringify(ref[0]).includes('TESTMARKER'), JSON.stringify(ref));
-    const raw = psql(db.url, "select service.run_step(p_run => '" + r.run + "', p_worker => 'w1', p_step => 'raw', p_station => null, p_part => null, p_state => 'skipped', p_skip_reason => 'x', p_started => null, p_ended => now(), p_detail => 'TESTMARKER detail')", ['-v', 'VERBOSITY=verbose']);
+    const raw = psql(db.url, "select service.run_step(p_run => '" + r.run + "', p_worker => 'w1', p_step => 'raw', p_station => null, p_part => null, p_state => 'skipped', p_skip_reason => 'x', p_started => null, p_ended => now(), p_detail => 'TESTMARKER detail')", true);
     check('writer-db 4: raw psql shows the failing row in DETAIL (so the cut to the first line matters)', raw.status !== 0 && String(raw.stderr).includes('TESTMARKER'), clean(raw.stderr).slice(0, 150));
     const r2 = W.newRun('s4b'), pewp2 = W.folder(), g = W.writerFor({ run: r2.run, pewp: pewp2, worker: 'w9' });
     await g.w.settle(STEP('a-ok'), { state: 'RUN' });
