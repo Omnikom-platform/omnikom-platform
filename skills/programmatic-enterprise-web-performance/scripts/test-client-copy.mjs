@@ -24,6 +24,7 @@ if (args.includes("--mutants")) {
     { id: "none-counts-as-draft", file: "client-copy.mjs", from: "const draft = contactIn === null;", to: 'const draft = contactIn === null || contactIn === "none";', red: "case 6:" },
     { id: "home-city-typed", file: "client-copy-data.mjs", from: 'const home = String(area[0]).split(",")[0].trim();', to: 'const home = "Alder Bay";', red: "case 2:" },
     { id: "paid-row-filter-out", file: "client-copy-data.mjs", from: "if (isAd(name) || name === ourName || relName(name)) return;", to: "if (name === ourName || relName(name)) return;", red: "case 10:" },
+    { id: "lead-found-false-read-as-form", file: "client-copy-data.mjs", from: 'getMaybe("lead", "found", "boolean") === false', to: "false", red: "case 9:" },
     { id: "missing-lead-path-prints-zero", file: "client-copy-data.mjs", from: 'else put("formFields", null);', to: 'else put("formFields", 0);', red: "case 9:" },
     { id: "backing-id-needs-no-works", file: "client-copy-data.mjs", from: 'const works = states.every((s) => s.state === "WORKS");', to: "const works = true;", red: "case 11:" },
     { id: "address-cut-at-first-comma", file: "client-copy-data.mjs", from: 'const street = (a, home) => { const i = a.search(new RegExp(`,\\\\s*${escRe(home)}`, "i")); return (i > 0 ? a.slice(0, i) : a).trim(); };', to: 'const street = (a, home) => a.split(",")[0].trim();', red: "case 14:" },
@@ -476,6 +477,8 @@ try {
       const t = norm(r), ta = norm(rA);
       for (const x of ["Ask for less in the first step of the", "Prove your email is yours"]) { if (t.includes(x)) bad.push(`printed without its hand read: ${x}`); if (!ta.includes(x)) bad.push(`missing with all five: ${x}`); }
       if (/Today it asks \d+ to \d+ fields/.test(t)) bad.push("the fields sentence is printed"); if (/Not read in this review/.test(ta)) bad.push("a not-read line is printed");
+      const nf = go(makeRun(A({ patch: { "captures/reputation/lead.json": () => ({ capturedAtUtc: "2026-11-11T10:00:00Z", found: false, reason: "no form with a field", formFields: [] }) } })), { client: cA });
+      if (nf.status !== 0) bad.push(`found false: exit ${nf.status} ${nf.stderr}`); else if (/Today it asks \d+ to \d+ fields/.test(norm(nf))) bad.push("found false: the fields sentence is printed");
       return [bad.length === 0, bad.join(" | ")];
     }));
 

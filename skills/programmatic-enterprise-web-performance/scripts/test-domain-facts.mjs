@@ -61,7 +61,13 @@ async function scenarios(dir) {
     const lines = mod.writeFacts(path.join(run, ".pewp"), NOW);
     let wj = null; try { wj = J(path.join(run, ".pewp", "domain-facts", "lead.json")); } catch {}
     ok("n: writeFacts writes <pewp>/domain-facts/lead.json from snapshots/latest.json", wj && wj.capturedAtUtc === NOW && /WROTE/.test(lines[0]), JSON.stringify(lines));
-    ok("o: writeFacts with no snapshot says nothing and writes nothing", mod.writeFacts(path.join(tmp, "empty", ".pewp"), NOW).length === 0 && !fs.existsSync(path.join(tmp, "empty", ".pewp", "domain-facts")));
+    const nl = mod.writeFacts(path.join(tmp, "empty", ".pewp"), NOW); let nj = null; try { nj = J(path.join(tmp, "empty", ".pewp", "domain-facts", "lead.json")); } catch {}
+    ok("o: writeFacts with no snapshot writes lead.json with found false, reason no snapshot, no fields", nj && nj.found === false && nj.reason === "no snapshot" && nj.capturedAtUtc === NOW && Array.isArray(nj.formFields) && nj.formFields.length === 0 && nl.length === 0, JSON.stringify([nl, nj]));
+    ok("o2: a lead.json that was read says found true", wj && wj.found === true, JSON.stringify(wj));
+    const run2 = path.join(tmp, "run2"); W(path.join(run2, "snapshots", "latest.json"), { dir: s2 }); fs.mkdirSync(path.join(run2, ".pewp", "domain-facts"), { recursive: true });
+    W(path.join(run2, ".pewp", "domain-facts", "lead.json"), { capturedAtUtc: "old", found: true, source: "pages/apply/body.html", formFields: { Owner: ["x"] } });
+    const l2 = mod.writeFacts(path.join(run2, ".pewp"), NOW); let fj = null; try { fj = J(path.join(run2, ".pewp", "domain-facts", "lead.json")); } catch {}
+    ok("s: a snapshot with no form replaces an older found lead.json with found false, reason no form with a field", fj && fj.found === false && fj.reason === "no form with a field" && fj.capturedAtUtc === NOW && fj.formFields.length === 0 && !("source" in fj) && /NOT FOUND lead/.test(l2[0]), JSON.stringify([l2, fj]));
     const ac = fs.readFileSync(path.join(dir, "analysis-copy.mjs"), "utf8");
     ok("p: analysis-copy.mjs calls writeFacts before it builds", ac.indexOf("writeFacts(path.resolve") > 0 && ac.indexOf("writeFacts(path.resolve") < ac.indexOf("const r = build({"), "no call");
     // the manifest wall: a step that writes a file declares it, or the contract and freshness checks never see it (client-copy writes the lead file)
@@ -78,11 +84,13 @@ const MUTANTS = [
   { name: "an optional field joins the required group", patches: [{ file: DF, from: 'req ? g : g + "Optional"', to: "g" }], expect: [/^c:/] },
   { name: "aria-label and placeholder are not read", patches: [{ file: DF, from: "attr(a, \"aria-label\") || attr(a, \"placeholder\")", to: "null" }], expect: [/^d:/] },
   { name: "a hidden input is a field", patches: [{ file: DF, from: "hidden|submit|button|image|reset", to: "submit" }], expect: [/^c:/] },
-  { name: "the time given is ignored", patches: [{ file: DF, from: "capturedAtUtc: now", to: "capturedAtUtc: new Date().toISOString()" }], expect: [/^e:/] },
+  { name: "the time given is ignored", patches: [{ file: DF, from: "capturedAtUtc: now, found: true", to: "capturedAtUtc: new Date().toISOString(), found: true" }], expect: [/^e:/] },
   { name: "a snapshot with no form still writes a lead file", patches: [{ file: DF, from: "if (!best) return null;", to: "if (!best) best = { slug: \"home\", groups: {}, fields: [] };" }], expect: [/^f:/] },
   { name: "script text counts as trust text", patches: [{ file: DF, from: "<(script|style)\\b[\\s\\S]*?<\\/\\1>", to: "<(script|style)\\b[\\s\\S]*?<\\/\\1>x" }], expect: [/^g:|^h:/] },
   { name: "the trust file has no source", patches: [{ file: DF, from: "queriedAt: now, source: rel", to: "queriedAt: now" }], expect: [/^i:/] },
   { name: "writeFacts writes no lead file", patches: [{ file: DF, from: 'fs.writeFileSync(path.join(pewp, "domain-facts", "lead.json")', to: 'void (path.join(pewp, "domain-facts", "lead.json")' }], expect: [/^n:/] },
+  { name: "no snapshot writes no lead file", patches: [{ file: DF, from: 'if (noSnap) { wr(', to: 'if (noSnap) { void (' }], expect: [/^o:/] },
+  { name: "a form-less snapshot keeps the old lead file", patches: [{ file: DF, from: 'if (!lead) { wr(', to: 'if (!lead) { void (' }], expect: [/^s:/] },
   { name: "analysis-copy no longer calls writeFacts", patches: [{ file: "analysis-copy.mjs", from: "for (const l of writeFacts(path.resolve(opt[\"--pewp\"]))) console.log(l);", to: "" }], expect: [/^p:/] },
   { name: "a missing snapshot is not BLOCKED", patches: [{ file: DF, from: "process.exit(3);", to: "process.exit(0);" }], expect: [/^q:/] },
 ];

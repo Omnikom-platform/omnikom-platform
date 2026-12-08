@@ -55,7 +55,7 @@ export function readLead(root, now) {
   for (const [g, list] of Object.entries(best.groups)) {
     for (const { name, req } of list) { const k = req ? g : g + "Optional"; (formFields[k] ||= []).push(name); }
   }
-  return { capturedAtUtc: now, source: "pages/" + best.slug + "/body.html", formFields };
+  return { capturedAtUtc: now, found: true, source: "pages/" + best.slug + "/body.html", formFields };
 }
 
 export function readTrust(root, key, now) {
@@ -68,15 +68,17 @@ export function readTrust(root, key, now) {
 }
 
 // analysis-copy.mjs (the client-copy step) calls this before it builds: <pewp>/../snapshots/latest.json names the snapshot, the lead file goes to <pewp>/domain-facts/.
-// No snapshot, no file (the report then says it did not read the application form). Returns the lines to print.
+// The step declares the file as an output, so it is ALWAYS written: found false with a reason and no fields when nothing is read (a reader treats found false as not read).
+// Returns the lines to print.
 export function writeFacts(pewp, now = new Date().toISOString()) {
   const lp = path.join(pewp, "..", "snapshots", "latest.json");
   let dir = null; try { dir = JSON.parse(fs.readFileSync(lp, "utf8")).dir; } catch {}
-  if (!dir || !fs.existsSync(dir)) return []; // no snapshot: nothing is said, the report says it did not read the form
-  const lead = readLead(dir, now);
-  if (!lead) return ["NOT FOUND lead: no form with a field in the snapshot"];
-  fs.mkdirSync(path.join(pewp, "domain-facts"), { recursive: true });
-  fs.writeFileSync(path.join(pewp, "domain-facts", "lead.json"), JSON.stringify(lead, null, 1));
+  const noSnap = !dir || !fs.existsSync(dir);
+  const lead = noSnap ? null : readLead(dir, now);
+  const wr = (o) => { fs.mkdirSync(path.join(pewp, "domain-facts"), { recursive: true }); fs.writeFileSync(path.join(pewp, "domain-facts", "lead.json"), JSON.stringify(o, null, 1)); };
+  if (noSnap) { wr({ capturedAtUtc: now, found: false, reason: "no snapshot", formFields: [] }); return []; } // no snapshot: nothing is said, the file says why
+  if (!lead) { wr({ capturedAtUtc: now, found: false, reason: "no form with a field", formFields: [] }); return ["NOT FOUND lead: no form with a field in the snapshot"]; }
+  wr(lead);
   return ["WROTE domain-facts/lead.json from " + lead.source];
 }
 
