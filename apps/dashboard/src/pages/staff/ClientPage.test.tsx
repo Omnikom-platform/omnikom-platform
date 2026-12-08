@@ -91,3 +91,32 @@ describe('the one gather button of the client page goes through pressGatherAll',
     expect(calls).toEqual([['queue_run', { workspace: 'ws-1', kind: 'missing' }]]);
   });
 });
+
+describe('the gather button is off while the score loads or fails (SSBL gather fix)', () => {
+  const find = () => walk(ClientPage()).find(e => e.type === 'button' && text(e) === GATHER_ALL_LABEL);
+  const sent = () => (staffBeta as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(c => c[0] === 'queue_run').length;
+  const cases: [string, () => void, string][] = [
+    ['the client record is loading', () => { now.data = { data: undefined, isLoading: true, isError: false }; }, view.GATHER_WORDS.loading],
+    ['the run is loading', () => { now.run = { data: undefined, isLoading: true, isError: false }; }, view.GATHER_WORDS.loading],
+    ['the client record failed', () => { now.data = { data: undefined, isLoading: false, isError: true }; }, view.GATHER_WORDS.failed],
+    ['the run failed', () => { now.run = { data: undefined, isLoading: false, isError: true }; }, view.GATHER_WORDS.failed],
+  ];
+  for (const [name, set, reason] of cases) {
+    it('while ' + name + ': the button is disabled, a reason is beside it and a press sends nothing', async () => {
+      reset(); set(); vi.mocked(staffBeta).mockClear();
+      const btn = find();
+      expect(btn).toBeDefined();
+      expect((btn!.props as { disabled: boolean }).disabled).toBe(true);
+      expect(page()).toContain(reason);
+      (btn!.props as { onClick: () => void }).onClick();
+      await new Promise(r => setTimeout(r, 0));
+      expect(sent()).toBe(0);
+    });
+  }
+  it('once both reads answered the button is on again with no reason', () => {
+    reset();
+    expect((find()!.props as { disabled: boolean }).disabled).toBe(false);
+    expect(page()).not.toContain(view.GATHER_WORDS.loading);
+    expect(page()).not.toContain(view.GATHER_WORDS.failed);
+  });
+});
