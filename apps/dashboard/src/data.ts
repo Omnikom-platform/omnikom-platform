@@ -460,6 +460,8 @@ export type ClientBoardRow = {
   site: { domain: string | null; state: string } | null;
   parts: { part: string; mode: 'on' | 'off_criteria' | 'off_manager'; reason: string | null; held_by_manager: boolean; data: 'held' | 'missing' | 'too_old' | null }[];
   answers: { count: number; confirmed: number };
+  pct?: number | null;
+  first_break?: string | null;
   last_run: { id: string; state: string; created_at: string } | null;
 };
 /** The staff board (service.client_board through staff-beta): every client, or the one asked for. Needs staff at aal2 inside an open window, else the call fails with 404. */
@@ -477,6 +479,8 @@ export type ClientEntries = {
   deploys_total: number;
   requests: { id: string; on: string; ask: string; why: string | null; asked_again: unknown[] | null; state: string; answer: string | null; answered_on: string | null }[];
   requests_total: number;
+  rows?: import('./pages/staff/client-page-view').FamilyRow[];
+  client?: { pct: number; firstBreak: string | null } | null;
   measures: { source: string; method: string; family: string | null; start: { on: string; numbers: EntryNumbers | null } | null; newest: { on: string; numbers: EntryNumbers | null } | null }[];
 };
 /** One client's record (service.client_data through staff-beta): the go-live day, the deploy register, the requests and the measure reads, from the one home.
@@ -489,6 +493,7 @@ export function useClientData(id: string) {
       deploys: (out.deploys ?? []) as ClientEntries['deploys'], deploys_total: Number(out.deploys_total ?? 0),
       requests: (out.requests ?? []) as ClientEntries['requests'], requests_total: Number(out.requests_total ?? 0),
       measures: (out.measures ?? []) as ClientEntries['measures'],
+      rows: (out.rows ?? []) as NonNullable<ClientEntries['rows']>, client: (out.client ?? null) as ClientEntries['client'],
     };
   } });
 }

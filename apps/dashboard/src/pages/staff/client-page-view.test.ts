@@ -1,0 +1,160 @@
+import { describe, expect, it, vi } from 'vitest';
+import * as real from './client-page-view';
+
+// STAFF-SCREENS-BOARD-LAYOUT, hand-over A: the client page (hero and the 14 tiles). Invented sample, nothing is a real client.
+// The contract for the code (hand-over B): client-page-view.ts exports
+//   heroView(client | null, steps | null)  client = service.client_data 'client' ({ pct, firstBreak, ... }), steps = { run, of } | null
+//                                          -> { pct: string | null, bar: number | null, firstBreak: string | null, steps: string }
+//   tilesView(rows, open = [])             rows = service.client_data 'rows'; -> tiles in n order
+//                                          tile = { family, n, state, barLabel, bar: { have, of, pct }, fixedBy: { text, wrap: 2 }, short: null | { text, href }, open, spanRow }
+//   toggleTile(open, family)               a new array with the family added or taken out
+//   GATHER_ALL_LABEL, GATHER_ALL_ID        the page's one button: its words and the id a short tile links to
+//   gatherAllView(parts, activeRun)        { id, label, disabled, reason } from canGather of parts-view.ts
+//   pressGatherAll(queueRun, parts, activeRun)  one press: queue_run with kind 'missing' through makeGatherer
+type Fam = { family: string; n: number; state: string; have: number | null; of: number | null; fixedBy: string[] | null; short: string | null; detail: string | null };
+const fam = (n: number, family: string, state: string, have: number | null, of: number | null, fixedBy: string[] | null, short: string | null = null): Fam =>
+  ({ family, n, state, have, of, fixedBy, short, detail: null });
+
+const rows: Fam[] = [
+  fam(3, 'serp', 'GAP', 0, 15, ['capture-collect']),
+  fam(1, 'demand', 'OK', 73, 150, ['autocomplete-import', 'demand-bing', 'search-console', 'capture-collect', 'index-import', 'trends-import', 'local-grid-plan'], 'Short of 77 seeds'),
+  fam(2, 'trends', 'NOT COLLECTED', 1, 6, ['trends-import']),
+  fam(4, 'bing', 'NOT BUILT', null, null, null),
+  fam(5, 'maps', 'CANNOT CHECK', 0, 0, ['local-grid-plan', 'capture-maps']),
+  fam(6, 'competitors', 'NOT APPLICABLE', null, null, ['competitors']),
+  fam(7, 'reviews', 'UNKNOWN', 2, 5, ['capture-directories']),
+];
+
+describe('heroView', () => {
+  const client = { pct: 37, value: 0.37, atFloor: 5, of: 14, na: 1, firstBreak: 'serp' };
+  it('shows the score, the bar, the first break and the steps run', () => {
+    const h = real.heroView(client, { run: 27, of: 47 });
+    expect(h.pct).toBe('37%');
+    expect(h.bar).toBe(37);
+    expect(h.firstBreak).toBe('First break: serp');
+    expect(h.steps).toBe('Audit steps run: 27 of 47');
+  });
+  it('a client with no score has no pct, no bar and no first break, never 0%', () => {
+    const h = real.heroView(null, null);
+    expect(h.pct).toBeNull();
+    expect(h.bar).toBeNull();
+    expect(h.firstBreak).toBeNull();
+    expect(JSON.stringify(h)).not.toMatch(/0%/);
+  });
+  it('a score with no break says so, and no run says so', () => {
+    const h = real.heroView({ ...client, pct: 62, firstBreak: null }, null);
+    expect(h.firstBreak).toBe('No break');
+    expect(h.steps).toBe('No audit run yet');
+  });
+});
+
+describe('tilesView', () => {
+  it('the 14 tiles come in n order, whatever order the rows arrive in', () => {
+    expect(real.tilesView(rows).map(t => t.n)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(real.tilesView(rows).map(t => t.family)).toEqual(['demand', 'trends', 'serp', 'bing', 'maps', 'competitors', 'reviews']);
+  });
+  it('does not change the rows it is given', () => {
+    const copy = JSON.stringify(rows);
+    real.tilesView(rows);
+    expect(JSON.stringify(rows)).toBe(copy);
+  });
+  it('the state is sentence case, never capitals', () => {
+    expect(real.tilesView(rows).map(t => t.state)).toEqual(['Ok', 'Not collected', 'Gap', 'Not built', 'Cannot check', 'Not applicable', 'Unknown']);
+  });
+  it('the bar is have against "of": the label says it and the fill is the share', () => {
+    const t = real.tilesView(rows);
+    expect(t[0]!.barLabel).toBe('73 of 150');
+    expect(t[0]!.bar).toEqual({ have: 73, of: 150, pct: 49 });
+    expect(t[1]!.bar).toEqual({ have: 1, of: 6, pct: 17 });
+    expect(t[2]!.bar.pct).toBe(0);
+  });
+  it('a family with nothing to count has an empty bar and plain words, never a divide by zero', () => {
+    const t = real.tilesView(rows);
+    expect(t[3]!.bar.pct).toBe(0);
+    expect(t[3]!.barLabel).toBe('No count');
+    expect(t[4]!.bar.pct).toBe(0);
+    expect(t[4]!.barLabel).toBe('No count');
+  });
+  it('Fixed by keeps every name and wraps at 2 lines by a class, it is not cut', () => {
+    const f = real.tilesView(rows)[0]!.fixedBy;
+    expect(f.text).toBe('Fixed by: autocomplete-import, demand-bing, search-console, capture-collect, index-import, trends-import, local-grid-plan');
+    expect(f.text).not.toMatch(/[.…]{1,3}$/);
+    expect(f.wrap).toBe(2);
+  });
+  it('a family with no fixer says none', () => { expect(real.tilesView(rows)[3]!.fixedBy.text).toBe('Fixed by: none'); });
+  it('a short tile says it is short and links to the page button, a tile that is not short has no link', () => {
+    const t = real.tilesView(rows);
+    expect(t[0]!.short).toEqual({ text: 'Short of 77 seeds', href: '#' + real.GATHER_ALL_ID });
+    expect(t[1]!.short).toBeNull();
+  });
+  it('a tile opens in place: the open tile spans the row, the others do not', () => {
+    const t = real.tilesView(rows, ['trends']);
+    expect(t.map(x => x.open)).toEqual([false, true, false, false, false, false, false]);
+    expect(t.map(x => x.spanRow)).toEqual([false, true, false, false, false, false, false]);
+    expect(real.tilesView(rows).every(x => !x.open && !x.spanRow)).toBe(true);
+  });
+  it('toggleTile adds a family and takes it out again, without changing its input', () => {
+    const a: string[] = [];
+    const b = real.toggleTile(a, 'serp');
+    expect(b).toEqual(['serp']);
+    expect(a).toEqual([]);
+    expect(real.toggleTile(b, 'maps')).toEqual(['serp', 'maps']);
+    expect(real.toggleTile(['serp', 'maps'], 'serp')).toEqual(['maps']);
+  });
+});
+
+describe('review 2: the 14 tiles and the press that is already in flight', () => {
+  it('14 rows arriving in reverse order come out as n 1 to 14', () => {
+    const many = Array.from({ length: 14 }, (_, i) => fam(14 - i, 'f' + (14 - i), 'OK', 1, 2, null));
+    const out = real.tilesView(many);
+    expect(out).toHaveLength(14);
+    expect(out.map(x => x.n)).toEqual(Array.from({ length: 14 }, (_, i) => i + 1));
+  });
+  it('pressGatherAll passes the in-flight flag on: a press while one flies sends nothing', async () => {
+    const queueRun = vi.fn(async () => null);
+    const parts = [{ part: 'speed', mode: 'on' as const, reason: null, held_by_manager: false, data: 'missing' as const }];
+    const r = await real.pressGatherAll(queueRun, parts, null, { current: true });
+    expect(queueRun).not.toHaveBeenCalled();
+    expect(r.ok).toBe(false);
+  });
+});
+
+describe('the one Gather button of the page', () => {
+  const on = (data: 'held' | 'missing' | 'too_old' | null) => [{ part: 'maps', mode: 'on' as const, reason: null, held_by_manager: false, data }];
+  it('its words are "Gather all missing data" and the id is the one a short tile links to', () => {
+    expect(real.GATHER_ALL_LABEL).toBe('Gather all missing data');
+    const v = real.gatherAllView(on('missing'), null);
+    expect(v.label).toBe('Gather all missing data');
+    expect(v.id).toBe(real.GATHER_ALL_ID);
+    expect(v.disabled).toBe(false);
+  });
+  it('it is disabled, with the reason, when nothing is missing or a run is active', () => {
+    const none = real.gatherAllView(on('held'), null);
+    expect(none.disabled).toBe(true);
+    expect(none.reason).toBeTruthy();
+    const busy = real.gatherAllView(on('missing'), { state: 'running' });
+    expect(busy.disabled).toBe(true);
+    expect(busy.reason).toBeTruthy();
+  });
+  it('no tile carries a Gather of its own: no button, no handler, no word', () => {
+    for (const t of real.tilesView(rows)) {
+      expect(Object.keys(t)).not.toContain('gather');
+      expect(Object.keys(t)).not.toContain('onGather');
+      expect(Object.keys(t)).not.toContain('button');
+      expect(JSON.stringify(t)).not.toMatch(/gather/i);
+    }
+  });
+  it('one press asks queue_run for kind missing, once', async () => {
+    const queueRun = vi.fn(async (_k: 'missing') => ({}));
+    const r = await real.pressGatherAll(queueRun, on('missing'), null);
+    expect(r.ok).toBe(true);
+    expect(queueRun).toHaveBeenCalledTimes(1);
+    expect(queueRun).toHaveBeenCalledWith('missing');
+  });
+  it('a press while the button is disabled sends nothing', async () => {
+    const queueRun = vi.fn(async (_k: 'missing') => ({}));
+    const r = await real.pressGatherAll(queueRun, on('held'), null);
+    expect(r.ok).toBe(false);
+    expect(queueRun).not.toHaveBeenCalled();
+  });
+});

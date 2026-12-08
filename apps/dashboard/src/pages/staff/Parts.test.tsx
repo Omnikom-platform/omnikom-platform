@@ -76,11 +76,11 @@ vi.mock('../../supabase', () => ({ supabase: {} }));
 vi.mock('../../data', async orig => ({ ...(await orig<object>()), useClientBoard: () => ({ data: [{ ...client, name: 'TEST title client' }], isLoading: false, error: null }), useClientData: () => entriesNow.v }));
 vi.mock('@tanstack/react-router', () => ({ Link: () => null, useParams: () => ({ ws: 'ws-1' }) }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries() {} }) }));
-describe('the client record on the parts page (ONE-HOME-SCREENS)', () => {
-  it('the page passes the client record read to the board: a failed read shows the unreadable line, a loading read shows nothing', () => {
+describe('the client record lives on the client page, not on the parts page (STAFF-SCREENS-BOARD-LAYOUT)', () => {
+  it('the parts page does not read the client record: a failed read shows nothing of it', () => {
     entriesNow.v = { data: undefined, isLoading: false, isError: true };
-    expect(renderToStaticMarkup(createElement(Parts, {}))).toContain(EW.unreadable);
-    entriesNow.v = { data: undefined, isLoading: true, isError: false };
+    expect(renderToStaticMarkup(createElement(Parts, {}))).not.toContain(EW.unreadable);
+    entriesNow.v = { data: { client: null, rows: [], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] } as never, isLoading: false, isError: false };
     expect(renderToStaticMarkup(createElement(Parts, {}))).not.toContain(EW.heading);
   });
 });

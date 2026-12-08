@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { t } from '../../plan';
+import { staffBeta } from '../../api';
+import { useClientBoard, useClientData, type ClientBoardRow } from '../../data';
+import { UNREACHABLE } from '../../lib/problems';
+import { Skeleton } from '../../Skeleton';
+import { EntriesSection } from './PartsBoard';
+import { partsCalls } from './parts-calls';
+import { readRun } from './run-data';
+import { clientTabs } from './client-tabs';
+import { gatherAllView, heroView, pressGatherAll, tilesView, toggleTile, TILE_WORDS, HERO_WORDS, type Steps } from './client-page-view';
+import { RAIL_WORDS, railEntry, railOrder, type RailRow } from './rail-view';
+import css from './ClientPage.module.css';
+
+const railRows = (rows: ClientBoardRow[]): (RailRow & { id: string })[] => rows.map(r => ({ id: r.id, name: r.name, pct: r.pct ?? null, first_break: r.first_break ?? null }));
+
+/** The rail: every client, lowest score first, no score last (DP-1.7-24). At 390 it is a select. */
+export function ClientRail({ rows, current }: { rows: RailRow[]; current: string }) {
+  const navigate = useNavigate();
+  const entries = railOrder(rows).map(railEntry);
+  return (
+    <>
+      <nav className={css.rail} aria-label={RAIL_WORDS.heading}>
+        <h2 data-plan="DP-1.7-24">{RAIL_WORDS.heading}</h2>
+        <ul className={css.railList}>
+          {entries.map(e => (
+            <li key={e.id}>
+              <Link to={e.to} params={e.params} className={css.railLink} aria-current={e.id === current ? 'page' : undefined}>
+                <span className={css.railTop}><span className={css.railName}>{e.name}</span><span className={css.railScore} data-plan="DP-1.7-24">{e.score}</span></span>
+                {e.detail ? <span className={css.muted} data-plan="DP-1.7-24">{e.detail}</span> : null}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className={css.picker}>
+        <label htmlFor="client-pick" className={css.muted} data-plan="DP-1.7-24">{RAIL_WORDS.pick}</label>
+        <select id="client-pick" value={current} onChange={ev => { void navigate({ to: '/staff/client/$ws', params: { ws: ev.target.value } }); }}>
+          {entries.map(e => <option key={e.id} value={e.id}>{e.name}, {e.score}</option>)}
+        </select>
+      </div>
+    </>
+  );
+}
+
+export function ClientTabsBar({ ws, active }: { ws: string; active: string }) {
+  return (
+    <nav className={css.tabs} aria-label={t('DP-1.7-27', 'Client pages')}>
+      {clientTabs(ws).map(x => <Link key={x.id} to={x.to} params={x.params} className={css.tab} aria-current={x.id === active ? 'page' : undefined}>{x.label}</Link>)}
+    </nav>
+  );
+}
+
+/** The client page (/staff/client/$ws, DP-1.7-25 to DP-1.7-28): the rail, the hero, the one gather button and the 14 tiles; the old client record sits under the tiles. */
+export function ClientPage() {
+  const { ws } = useParams({ strict: false }) as { ws: string };
+  const qc = useQueryClient();
+  const all = useClientBoard();
+  const one = useClientBoard(ws);
+  const data = useClientData(ws);
+  // hero "steps run": the steps of the client's newest run, the same read the Run tab draws (run-data.ts readRun); the board's last_run carries no counts
+  const run = useQuery({ queryKey: ['client-run', ws], retry: false, queryFn: () => readRun(ws) });
+  const [open, setOpen] = useState<string[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  const flight = useRef(false);
+  const row = one.data?.[0];
+  useEffect(() => { document.title = row ? `${row.name}: ${t('DP-1.7-25', 'data')}` : t('DP-1.7-25', 'Data'); }, [row]);
+  if (one.error || all.error) return <p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p>;
+  if (one.isLoading || all.isLoading) return <Skeleton />;
+  if (!row) return <section className={css.layout}><p data-plan="DP-1.7-25">{t('DP-1.7-25', 'This client was not found.')}</p></section>;
+  const steps: Steps | null = run.data && run.data.run && run.data.steps.length ? { run: run.data.steps.filter(s => s.state === 'done').length, of: run.data.steps.length } : null;
+  // the hero is drawn only from a finished read: while a read loads or after one failed, "No score yet" would be untrue
+  const heroRead = data.isError || run.isError ? 'error' : data.isLoading || run.isLoading ? 'loading' : 'ok';
+  const hero = heroView(data.data?.client ?? null, steps);
+  const g = gatherAllView(row.parts, row.last_run);
+  const calls = partsCalls(ws, staffBeta);
+  const press = () => { void pressGatherAll(k => calls.queueRun(k).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), row.parts, row.last_run, flight).then(r => setNote(r.notice)); };
+  const tiles = tilesView(data.data?.rows ?? [], open);
+  return (
+    <div className={css.layout}>
+      <ClientRail rows={railRows(all.data ?? [])} current={ws} />
+      <div className={css.main}>
+        <header className={css.head}>
+          <h1 data-plan="DP-1.7-25">{row.name}</h1>
+          <ClientTabsBar ws={ws} active="data" />
+        </header>
+        {heroRead === 'error' ? <p role="alert" data-plan="DP-1.7-25">{t('DP-1.7-25', 'The score could not be read.')}</p> : heroRead === 'loading' ? <Skeleton /> : (
+        <section className={css.hero} aria-label={HERO_WORDS.score}>
+          <div className={css.score}>
+            <span className={css.muted} data-plan="DP-1.7-25">{HERO_WORDS.score}</span>
+            <span className={css.big} data-plan="DP-1.7-25">{hero.pct ?? HERO_WORDS.noScore}</span>
+            {hero.firstBreak ? <span className={css.muted} data-plan="DP-1.7-25">{hero.firstBreak}</span> : null}
+          </div>
+          <div className={css.heroBar}>
+            {hero.bar !== null ? <div className={css.bar}><span className={css.fill} style={{ width: `${hero.bar}%` }} /></div> : null}
+            <p className={css.muted} data-plan="DP-1.7-25">{hero.steps}</p>
+          </div>
+        </section>
+        )}
+        <div className={css.gatherRow}>
+          <button type="button" id={g.id} className={css.gatherButton} disabled={g.disabled} data-plan="DP-1.7-28" onClick={press}>{g.label}</button>
+          {g.disabled && g.reason ? <p className={css.muted} data-plan="DP-1.7-28">{g.reason}</p> : null}
+          {note ? <p role="status" data-plan="DP-1.7-28">{note}</p> : null}
+        </div>
+        <section>
+          <h2 data-plan="DP-1.7-26">{TILE_WORDS.heading}</h2>
+          {data.isError ? <p role="alert" data-plan="DP-1.7-26">{t('DP-1.7-26', 'The data families could not be read.')}</p> : data.isLoading ? <Skeleton /> : tiles.length === 0 ? <p data-plan="DP-1.7-26">{TILE_WORDS.empty}</p> : (
+            <ul className={css.tiles}>
+              {tiles.map(x => (
+                <li key={x.family} className={x.spanRow ? `${css.tile} ${css.span}` : css.tile} data-family={x.family}>
+                  <button type="button" className={css.tileHead} aria-expanded={x.open} onClick={() => setOpen(o => toggleTile(o, x.family))}>
+                    <span className={css.state} data-plan="DP-1.7-26">{x.state}</span>
+                    <span className={css.family}>{x.family}</span>
+                    <span className={css.muted} data-plan="DP-1.7-26">{x.barLabel}</span>
+                  </button>
+                  <div className={css.bar}><span className={css.fill} style={{ width: `${x.bar.pct}%` }} /></div>
+                  <p className={css.fixedBy} data-plan="DP-1.7-26">{x.fixedBy.text}</p>
+                  {x.short ? <a className={css.shortLink} href={x.short.href} data-plan="DP-1.7-26">{x.short.text}</a> : null}
+                  {x.open && x.lines.length ? <div className={css.detail}>{x.lines.map((l, i) => <p key={i} data-plan="DP-1.7-26">{l}</p>)}</div> : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+        {EntriesSection({ state: { data: data.data, error: data.isError, loading: data.isLoading } })}
+      </div>
+    </div>
+  );
+}
