@@ -133,7 +133,7 @@
     {"path":"apps/dashboard/src/pages/staff/StaffShell.tsx","owner":"platform-build","exports":["CodePromptView","OpenWindowView","StaffScreen","StaffShell"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-page-look.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-page-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/client-page-view.ts","owner":"platform-build","exports":["ClientScore","FamilyRow","GATHER_ALL_ID","GATHER_ALL_LABEL","GatherAllView","HERO_WORDS","Hero","Steps","TILE_WORDS","Tile","gatherAllView","heroView","pressGatherAll","tilesView","toggleTile"],"tests":["apps/dashboard/src/pages/staff/client-page-view.test.ts"],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/client-page-view.ts","owner":"platform-build","exports":["ClientScore","FamilyRow","GATHER_ALL_ID","GATHER_ALL_LABEL","GATHER_WORDS","GatherAllView","HERO_WORDS","Hero","ScoreRead","Steps","TILE_WORDS","Tile","gatherAllView","heroView","pressGatherAll","tilesView","toggleTile"],"tests":["apps/dashboard/src/pages/staff/client-page-view.test.ts"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-tabs.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-tabs.ts","owner":"platform-build","exports":["ClientTab","TabId","activeTab","clientTabs"],"tests":["apps/dashboard/src/pages/staff/client-tabs.test.ts"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/effects.test.kit.ts","owner":"platform-build","exports":["titleOf"],"tests":[],"feature":""},
