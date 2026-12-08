@@ -449,6 +449,8 @@ const ROWS = [
   { name: /^Download (actionlint|gitleaks|osv-scanner|shellcheck) (\d+\.\d+\.\d+) and check its sha256/, run: actions.download },
   // full.yml's own commands no ci.yml step ever had: the osv-scanner download of the secrets entry (its url and sha256 are checked by fullPins) and the lead form e2e
   { name: /^secrets: (mkdir -p \.tools\/bin|curl -fsSL -o \.tools\/bin\/osv-scanner https:\/\/github\.com\/google\/osv-scanner\/\S+|echo "[0-9a-f]{64}  \.tools\/bin\/osv-scanner" \| sha256sum --check -|chmod \+x \.tools\/bin\/osv-scanner)$/, run: actions['full-only'] },
+  // the dashboard-unit-mutants entry (DMD): its npm ci and three node commands, run on GitHub only
+  { name: /^dashboard-unit-mutants: (npm ci --prefix apps\/dashboard --ignore-scripts --no-audit --no-fund|node apps\/dashboard\/tests\/unit-mutants\.test\.mjs( --mutants)?|node apps\/dashboard\/tests\/unit-mutants\.mjs)$/, run: actions['full-only'] },
   { name: 'departments: node factory/worker/test/e2e-form.mjs', run: actions.node },
   { name: 'Scan the history and the tree', run: actions['tool-run'] },
   { name: 'Lint every workflow (with the pinned shellcheck)', run: actions['tool-run'] },
