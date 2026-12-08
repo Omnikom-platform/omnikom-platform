@@ -133,5 +133,48 @@ const writeRaw = (pewp, dirName, name, obj) => { const f = path.join(pewp, 'capt
   chk(res.count === 0, 'index tier: writeIndexCaptures emits no index file for a skip marker (count ' + res.count + ')');
 }
 
+// ---------- RIVAL READS (COLLECT-RIVAL-READS): reviews + ads for rivals, trends for every service, client state, .gz sitemaps, index source ----------
+{
+  const { crossCuttingPlan, clientStateOf } = await import('./rival-reads.mjs');
+  const zlib = await import('node:zlib');
+  const { sitemapIndex } = await import('./sitemap-read.mjs');
+  const services = ['bathroom remodel', 'kitchen remodel', 'deck building'];
+  const plan = crossCuttingPlan({ services, rivals: ['northbay-builders.example', 'harbor-homes.example'], name: 'Pine Street Builders', clientState: clientStateOf({ serviceAreas: [{ city: 'Vallejo', state: 'California' }] }) });
+  const rep = plan.filter(x => x.k === 'reputation'), ad = plan.filter(x => x.k === 'ads'), tr = plan.filter(x => x.k === 'trends');
+  chk(['client', 'northbay-builders.example', 'harbor-homes.example'].every(s => rep.filter(x => x.subject === s).length === 3), 'rival reads: reputation (3 sites) for the client and each of 2 rivals (rows ' + rep.length + ')');
+  chk(['client', 'northbay-builders.example', 'harbor-homes.example'].every(s => ad.filter(x => x.subject === s).length === 2), 'rival reads: ads (2 libraries) for the client and each of 2 rivals (rows ' + ad.length + ')');
+  chk(tr.length === 3, 'rival reads: trends for every one of 3 services (rows ' + tr.length + ')');
+  chk(tr.length > 0 && tr.every(x => x.clientState === 'California'), 'rival reads: every trends task carries the client state "California"');
+  const many = crossCuttingPlan({ services: [], rivals: ['a1.example', 'a2.example', 'a3.example', 'a4.example', 'a5.example', 'a6.example', 'a7.example'], name: 'Pine Street Builders' });
+  chk(new Set(many.filter(x => x.k === 'reputation').map(x => x.subject)).size === 6 && new Set(many.filter(x => x.k === 'ads').map(x => x.subject)).size === 6 && !many.some(x => /a[67]\.example/.test(x.subject)), 'rival reads: 7 rivals -> the client and the first 5 only (cap 5)');
+  const none = crossCuttingPlan({ services: [], rivals: [], name: 'Pine Street Builders' });
+  chk(none.length === 5 && none.every(x => x.subject === 'client'), 'rival reads: 0 rivals -> the client alone (5 tasks, got ' + none.length + ')');
+  chk(clientStateOf({ serviceAreas: [] }) === null && clientStateOf({}) === null, 'rival reads: no service area -> client state null, never guessed');
+  // the rival rows reach the importers with the rival as subject
+  const sn = { at: '2026-12-01T06:00:00.000Z', data: { reputation: [{ subject: 'northbay-builders.example', site: 'google', url: 'https://maps.google.com/y', listed: true, rating: 4.2, ratingScale: 5, reviewCount: 31, at: '2026-12-01T06:00:00.000Z' }], ads: [{ advertiser: 'harbor-homes.example', library: 'meta-ad-library', running: false, url: 'https://facebook.com/ads/y', at: '2026-12-01T06:00:00.000Z' }] } };
+  const pr = tmp(); writeReputationCaptures(sn, pr); writeAdsCaptures(sn, pr);
+  const rr = runImporter('import-reputation.mjs', 'reputation', pr), ra = runImporter('import-ads.mjs', 'ads', pr);
+  chk(rr.code === 0 && ra.code === 0, 'rival reads: importers accept a rival subject (rep exit ' + rr.code + ', ads exit ' + ra.code + ')');
+  // .gz sitemap: an index (gz) -> a urlset (gz) + a plain urlset; all URLs counted
+  const gz = (s) => zlib.gzipSync(Buffer.from(s));
+  const urlset = (n, p) => '<urlset>' + Array.from({ length: n }, (_, i) => '<url><loc>https://pine-street.example/' + p + i + '</loc></url>').join('') + '</urlset>';
+  const files = {
+    'https://pine-street.example/robots.txt': 'Sitemap: https://pine-street.example/sitemap_index.xml.gz\n',
+    'https://pine-street.example/sitemap_index.xml.gz': gz('<sitemapindex><sitemap><loc>https://pine-street.example/a.xml.gz</loc></sitemap><sitemap><loc>https://pine-street.example/b.xml</loc></sitemap></sitemapindex>'),
+    'https://pine-street.example/a.xml.gz': gz(urlset(3, 'a')),
+    'https://pine-street.example/b.xml': urlset(2, 'b'),
+  };
+  const sm = await sitemapIndex('pine-street.example', { get: async (u) => files[u] ?? '' });
+  chk(sm.declaredUrls === 5 && sm.sitemapsFetched === 3, 'rival reads: .gz sitemaps read: 5 URLs from 3 sitemaps (got ' + sm.declaredUrls + ' from ' + sm.sitemapsFetched + ')');
+  // index count names its source
+  const pi = tmp();
+  const ri = writeIndexCaptures({ at: '2026-12-01T06:00:00.000Z', egress: 'US', data: { browser: [{ type: 'index', engine: 'bing', domain: 'pine-street.example', serp: { resultStats: 'About 80 results', organic: [], footer: '' }, at: '2026-12-01T06:00:00.000Z' }] } }, pi);
+  const ci = JSON.parse(fs.readFileSync(ri.files[0], 'utf8'));
+  chk(/Bing only/.test(ci.countSource || ''), 'rival reads: the index capture names its source (countSource "' + ci.countSource + '")');
+  const gi = tmp();
+  const rg = writeIndexCaptures({ at: '2026-12-01T06:00:00.000Z', egress: 'US', data: { browser: [{ type: 'index', engine: 'google', domain: 'pine-street.example', serp: { resultStats: 'About 90 results', organic: [], footer: '' }, at: '2026-12-01T06:00:00.000Z' }] } }, gi);
+  chk(JSON.parse(fs.readFileSync(rg.files[0], 'utf8')).countSource === 'google', 'rival reads: a google index capture is labelled google, not Bing only');
+}
+
 console.log(pass ? 'ALL GREEN' : 'RED');
 process.exit(pass ? 0 : 1);
