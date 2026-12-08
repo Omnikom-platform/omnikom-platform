@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1400,
+    "sources": 1401,
     "unowned": 0
   },
   "files": [
@@ -131,6 +131,7 @@
     {"path":"apps/dashboard/src/pages/staff/RunLink.tsx","owner":"platform-build","exports":["RunLink"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/StaffShell.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/StaffShell.tsx","owner":"platform-build","exports":["CodePromptView","OpenWindowView","StaffScreen","StaffShell"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/client-page-look.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-page-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-page-view.ts","owner":"platform-build","exports":["ClientScore","FamilyRow","GATHER_ALL_ID","GATHER_ALL_LABEL","GATHER_WORD","GATHER_WORDS","GatherAllView","HERO_WORDS","Hero","ScoreRead","Steps","TILE_WORDS","Tile","gatherAllView","heroView","pressGatherAll","pressGatherTile","tilesView","toggleTile"],"tests":["apps/dashboard/src/pages/staff/client-page-view.test.ts"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-tabs.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
