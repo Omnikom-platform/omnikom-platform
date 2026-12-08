@@ -1,4 +1,4 @@
-# full.yml (CI-DIET, owner M424): the heavy sweep, off the land path. Today's ci.yml jobs, commands unchanged, as two matrix jobs: checks (11 entries,
+# full.yml (CI-DIET, owner M424): the heavy sweep, off the land path. Today's ci.yml jobs, commands unchanged, as two matrix jobs: checks (14 entries,
 # max-parallel 4) and mutants (CLI 15, functions 4, search skill 3 shards; max-parallel 7): 11 runners at most, so 9 of the account's 20 stay free
 # for a land run (ci.yml, 9 jobs). the secret and workflow scans run in ci.yml only. Runs nightly at 02:17 UTC on master, on demand, and on check/*/*-fullproof
 # branches (the proof of this file before a land); not on every push to master. One run at a time, one waiting (group full, never cancelled): lands coalesce. A red run mails
@@ -87,6 +87,16 @@ jobs:
             postgres: false
             command: |
               node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs
+          # the bing browser kit test (test-read-bing-browser) needs a headless Chrome: the runner's Chrome, named by CHROME_PATH (cdp-measure.mjs:14). It serves its own
+          # pages on 127.0.0.1 and refuses any other address, so no live site is reached; it reads no machine.local.json.
+          - id: search_skill_browser
+            name: search skill browser tests
+            timeout: 20
+            deno: false
+            postgres: false
+            command: |
+              export CHROME_PATH="$(command -v google-chrome)"
+              node skills/programmatic-enterprise-web-performance/scripts/test-read-bing-browser.mjs
           - id: cli
             name: platform CLI (unit tests; full suite when the change reaches it)
             timeout: 40
