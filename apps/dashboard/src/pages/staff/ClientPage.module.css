@@ -1,0 +1,128 @@
+/* The client page (STAFF-SCREENS-BOARD-LAYOUT): the rail, the hero and the family tiles, on the dashboard's tokens only. At 390 the rail is a select and the tiles are one column. */
+
+.layout {
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  gap: var(--s-5);
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: var(--s-6) var(--gutter);
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  align-self: start;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--s-4);
+}
+.rail h2 { margin: 0 0 var(--s-2); font-size: var(--text-lg); }
+.railList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.railLink {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-height: var(--control-h);
+  padding: var(--s-2);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+}
+.railLink[aria-current='page'] { background: var(--surface-quiet); }
+.railTop { display: flex; justify-content: space-between; gap: var(--s-2); font-weight: 600; }
+.railName { overflow-wrap: anywhere; }
+.railScore { font-variant-numeric: tabular-nums; }
+.muted { color: var(--ink-muted); font-size: var(--text-sm); }
+
+.picker { display: none; flex-direction: column; gap: var(--s-2); }
+.picker select { width: 100%; min-height: var(--control-h); font-size: var(--text-md); }
+
+.main { display: flex; flex-direction: column; gap: var(--s-5); min-width: 0; }
+.head { display: flex; flex-direction: column; gap: var(--s-3); }
+.head h1 { margin: 0; overflow-wrap: anywhere; }
+
+.tabs { display: flex; gap: var(--s-2); }
+.tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h);
+  padding: 0 var(--s-4);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+}
+.tab[aria-current='page'] { background: var(--surface-quiet); font-weight: 600; }
+
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--s-5);
+}
+.score { display: flex; flex-direction: column; gap: var(--s-1); }
+.big { font-family: var(--font-head); font-size: var(--text-xl); font-weight: 600; line-height: var(--leading-head); font-variant-numeric: tabular-nums; }
+.heroBar { flex: 1 1 240px; display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
+.heroBar p { margin: 0; }
+
+.bar { height: var(--s-2); background: var(--surface-quiet); border-radius: var(--s-1); overflow: hidden; }
+.fill { display: block; height: 100%; background: var(--action); }
+
+.gatherRow { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); }
+.gatherRow p { margin: 0; }
+.gatherButton { composes: primary from '../../styles/controls.module.css'; }
+.gatherButton:disabled { opacity: 0.5; }
+
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); margin: 0; padding: 0; list-style: none; }
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--s-4);
+  min-width: 0;
+}
+.tile.span { grid-column: 1 / -1; }
+.tileHead {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  min-height: var(--control-h);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.state { font-size: var(--text-sm); font-weight: 600; }
+.family { font-weight: 600; overflow-wrap: anywhere; }
+/* Fixed by wraps and keeps every name; two lines are held for it so the tiles of one row line up, and nothing is cut */
+.fixedBy { margin: 0; min-height: calc(2 * 1.5em); overflow-wrap: anywhere; color: var(--ink-muted); font-size: var(--text-sm); }
+.shortLink { display: inline-flex; align-items: center; min-height: var(--control-h); font-size: var(--text-sm); }
+.detail { display: flex; flex-direction: column; gap: var(--s-1); border-top: 1px solid var(--line); padding-top: var(--s-3); }
+.detail p { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 900px) {
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .layout { grid-template-columns: minmax(0, 1fr); padding: var(--s-4); gap: var(--s-4); }
+  .rail { display: none; }
+  .picker { display: flex; }
+  .tiles { grid-template-columns: minmax(0, 1fr); }
+  .hero { padding: var(--s-4); }
+  .tabs { width: 100%; }
+  .tab { flex: 1 1 0; justify-content: center; padding: 0 var(--s-2); }
+  .gatherButton { width: 100%; text-align: center; }
+}
