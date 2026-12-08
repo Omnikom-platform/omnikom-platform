@@ -2,13 +2,14 @@
 // Test of the page-plan step (job PAGE-PLAN): the manifest's last step runs plan-site.mjs after the analysis; plan/summary.md lists the page
 // titles under the count; a stale business.json makes the step BLOCKED (exit 3 with --as-step), while plan-site without --as-step keeps
 // exit 1 (its documented contract). Runs on the fixtures only, in a temporary folder. No network, no browser.
-// Mutants (watched-fail, run by the kit): the flag ignored, and the summary dropping its first title.
+// S7 (job RUN-ENDS-PDF-AND-PLAN): one run (runSeo on a temp copy of the skill, an invented bakery with no site) ends with BOTH client-copy-pdf and page-plan done; the print is a stub (no browser).
+// Mutants (watched-fail, run by the kit): the flag ignored, the summary dropping its first title, and page-plan skipped so the run ends without the plan.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { main, checker, J, mkTmp, rmTmp } from "./lib-test-kit.mjs";
+import { main, checker, J, W as writeJ, mkTmp, rmTmp } from "./lib-test-kit.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FIX = path.join(here, "..", "fixtures");
@@ -74,12 +75,66 @@ async function scenarios(dir, mu = null) {
   } finally {
     rmTmp(tmp);
   }
+
+  // S7: one run ends with the PDF and the page plan both done (no order promised: no edge joins the two)
+  const t7 = mkTmp("pageplan-run");
+  try {
+    const SKILL = path.resolve(here, "..");
+    const REPO = path.resolve(SKILL, "..", "..");
+    const skill = path.join(t7, "skill");
+    fs.cpSync(dir, path.join(skill, "scripts"), { recursive: true });
+    fs.cpSync(path.join(SKILL, "schemas"), path.join(skill, "schemas"), { recursive: true });
+    if (fs.existsSync(path.join(SKILL, "rules"))) fs.cpSync(path.join(SKILL, "rules"), path.join(skill, "rules"), { recursive: true });   // plan-site reads rules/industries beside scripts/
+    const STUB = "import fs from 'node:fs'; import path from 'node:path'; console.log('stub step ' + path.basename(process.argv[1]));\n";
+    const STUB_HTML = "import fs from 'node:fs'; import path from 'node:path'; const d = process.argv[2]; fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'invented-loaves.html'), '<html><body>Invented Loaves Bakery</body></html>'); console.log('stub client-copy wrote the page');\n";
+    const STUB_PDF = "import fs from 'node:fs'; import path from 'node:path'; const d = process.argv[2]; fs.writeFileSync(path.join(d, 'invented-loaves.pdf'), '%PDF-1.4 stub print, no browser\\n'); console.log('stub client-copy-pdf wrote the pdf');\n";
+    fs.writeFileSync(path.join(skill, "scripts", "fx-step.mjs"), STUB);
+    fs.writeFileSync(path.join(skill, "scripts", "fx-copy.mjs"), STUB_HTML);
+    fs.writeFileSync(path.join(skill, "scripts", "client-copy-pdf.mjs"), STUB_PDF);   // the headless print is test-client-copy-pdf.mjs's; here a stub
+    const host = "invented-loaves.test";
+    const d = path.join(skill, "site-checks", host), pewp = path.join(d, ".pewp");
+    fs.cpSync(path.join(FIX, "pewp"), pewp, { recursive: true });
+    fs.rmSync(path.join(pewp, "plan"), { recursive: true, force: true });
+    const biz = J(path.join(pewp, "business.json"));
+    biz.name = "Invented Loaves Bakery";
+    writeJ(path.join(pewp, "business.json"), biz);
+    fs.mkdirSync(path.join(pewp, "approved"), { recursive: true });
+    fs.copyFileSync(path.join(pewp, "business.json"), path.join(pewp, "approved", "business.json"));
+    const sha7 = createHash("sha256").update(fs.readFileSync(path.join(pewp, "business.json"))).digest("hex");
+    writeJ(path.join(pewp, "approved", "lock.json"), { business: { approvedBy: "Test Owner", files: { "business.json": sha7 } } });
+    writeJ(path.join(pewp, "position.json"), { position: { site: "none" }, answers: [] });   // a bakery with no site: the real page-plan has no skipWhen, so it still runs
+    fs.mkdirSync(path.join(d, "work"), { recursive: true });
+    const St = (id, over) => Object.assign({ id, module: "report", what: "step " + id, script: "scripts/fx-step.mjs", args: [], inputs: [], outputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 2, evidence: [], kind: "derived", maxAgeDays: null }, over);
+    const real = (id) => steps.find((s) => s.id === id);   // the loaded manifest (a mutant has edited it)
+    const pdfReal = real("client-copy-pdf"), planReal = real("page-plan");
+    const rows = [
+      St("targets-validate"), St("analysis-judge"),
+      St("client-copy", { script: "scripts/fx-copy.mjs", args: ["{pewp}/client-copy"], outputs: ["{pewp}/client-copy/*.html"], evidence: ["{pewp}/client-copy/*.html"], dependsOn: ["analysis-judge"] }),
+      pdfReal && Object.assign({}, pdfReal, { needsBrowser: "none", heavy: false }),   // the real step, but no browser and no heavy lane
+      planReal,
+    ].filter(Boolean);
+    const manifest = { version: 1, name: "t", what: "t", steps: rows };
+    const { runSeo } = await import(pathToFileURL(path.join(REPO, "tools", "omnikom-cli", "lib", "seo-run.mjs")).href);
+    const heavyScript = path.join(REPO, "tools", "omnikom-cli", "test", "fixtures", "seo", "fake-heavy.mjs");
+    const began = Date.now();
+    let got = null, err = "";
+    try {
+      got = await runSeo({ manifest, skillDir: skill, data: skill, repoRoot: REPO, url: "https://" + host + "/", client: "demo", env: process.env, heavyScript });
+    } catch (e) { err = String((e && e.stack) || e).slice(0, 400); }
+    const row = (id) => (got && got.steps.find((s) => s.id === id)) || {};
+    const fresh = (p) => fs.existsSync(p) && fs.statSync(p).mtimeMs >= began - 2000;
+    const pdfs = fs.existsSync(path.join(pewp, "client-copy")) ? fs.readdirSync(path.join(pewp, "client-copy")).filter((n) => n.endsWith(".pdf")) : [];
+    check("S7: one run ends with client-copy-pdf and page-plan both done (RUN), the PDF, plan/sitemap.json and plan/summary.md written after the run began", row("client-copy-pdf").state === "RUN" && row("page-plan").state === "RUN" && pdfs.length > 0 && pdfs.every((n) => fresh(path.join(pewp, "client-copy", n))) && fresh(path.join(pewp, "plan", "sitemap.json")) && fresh(path.join(pewp, "plan", "summary.md")), JSON.stringify({ err, pdf: row("client-copy-pdf").state, plan: row("page-plan").state + " " + String(row("page-plan").line || row("page-plan").reason || "").slice(0, 200), pdfs, sitemap: fs.existsSync(path.join(pewp, "plan", "sitemap.json")), summary: fs.existsSync(path.join(pewp, "plan", "summary.md")) ? "present" : "plan/summary.md missing" }));
+  } finally {
+    rmTmp(t7);
+  }
   return R;
 }
 
 const MUTANTS = [
   { name: "page-plan dependsOn without analysis-judge", patches: [], manifest: (st) => { const p = st.find((s) => s.id === "page-plan"); if (p) p.dependsOn = p.dependsOn.filter((d) => d !== "analysis-judge"); }, expect: [/^S1b:/] },
   { name: "site-none skips the step", patches: [], manifest: (st) => { const p = st.find((s) => s.id === "page-plan"); if (p) p.skipWhen = ["site-none"]; }, expect: [/^S1b:/, /^S6c:/] },
+  { name: "page-plan skipped so the run ends without the plan", patches: [], manifest: (st) => { const p = st.find((s) => s.id === "page-plan"); if (p) p.skipWhen = ["site-none"]; }, expect: [/^S7: one run ends with client-copy-pdf and page-plan both done/] },
   { name: "summary count off by one", patches: [{ file: "plan-site.mjs", from: "`${pages.length} pages (", to: "`${pages.length + 1} pages (" }], expect: [/^S2b:/, /^S6:/] },
   { name: "the --as-step flag ignored", patches: [{ file: "plan-site.mjs", from: 'if (args.includes("--as-step")) {', to: "if (false) {" }], expect: [/^S3:/, /^S5:/] },
   { name: "summary drops its first title", patches: [{ file: "plan-site.mjs", from: "pages.map((x) => \x60- \x24{x.path}", to: "pages.slice(1).map((x) => \x60- \x24{x.path}" }], expect: [/^S2b:/] },
