@@ -5,6 +5,7 @@
 // The list is mutate.mjs's own MUTANTS literal (the text from `const MUTANTS = [` to its closing `];`), read here, not copied.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { targetOf } from './mutate-run.mjs';
 
 // -> the MUTANTS array of <cliDir>/test/mutate.mjs
 export function loadMutants(cliDir) {
@@ -21,7 +22,7 @@ export function checkTargets(cliDir) {
   const missing = [];
   for (const [name, file, find, repl] of mutants) {
     let text;
-    try { text = readFileSync(join(cliDir, file), 'utf8'); } catch { missing.push(`${name} (file ${file} unreadable)`); continue; }
+    try { text = readFileSync(targetOf(cliDir, file), 'utf8'); } catch { missing.push(`${name} (file ${file} unreadable)`); continue; }
     const pairs = Array.isArray(find) ? find : [[find, repl]];
     const counts = pairs.map(([a]) => text.split(a).length - 1);
     if (counts.some(n => n !== 1)) { missing.push(`${name} (target text found ${counts.join('/')} times in ${file})`); continue; }
