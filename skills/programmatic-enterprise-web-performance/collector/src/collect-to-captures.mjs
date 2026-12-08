@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { footerOutsideUS } from '../../scripts/research-lib.mjs';
 import { writeReading as wj, unread } from './reading.mjs';
+import { indexCountSource } from './rival-reads.mjs';
 
 // NATIONAL-MODE: what every capture of a national business says of its place (the client board reads these exact values).
 // A read that the exit or the page footer shows did not come from the United States is not marked national.
@@ -90,7 +91,7 @@ export function writeIndexCaptures(snapshot, pewpDir) {
     const engine = b.engine || 'google';
     const declared = (b.serp && typeof b.serp.declaredUrls === 'number') ? b.serp.declaredUrls : (typeof b.declaredUrls === 'number' ? b.declaredUrls : null);
     const sitemapsFetched = (b.sitemap && typeof b.sitemap.sitemapsFetched === 'number') ? b.sitemap.sitemapsFetched : null;
-    const base = { engine, query: 'site:' + b.domain, capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', location: { requested: snapshot.egress || '', footer: (b.serp && b.serp.footer) || '' }, serviceChecks: [], declaredUrls: declared, sitemapsFetched };
+    const base = { engine, countSource: indexCountSource(engine), query: 'site:' + b.domain, capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', location: { requested: snapshot.egress || '', footer: (b.serp && b.serp.footer) || '' }, serviceChecks: [], declaredUrls: declared, sitemapsFetched };
     const cap = withNational(snapshot, b.blocked
       ? { ...base, resultCountText: 'BLOCKED: ' + b.blocked, countShown: false, listedUrls: [], blocked: b.blocked, unblock: b.unblock || null }
       : { ...base, resultCountText: b.serp.resultStats || 'No count shown', countShown: !!b.serp.resultStats, listedUrls: (b.serp.organic || []).map(o => o.url) }, base.location.footer);

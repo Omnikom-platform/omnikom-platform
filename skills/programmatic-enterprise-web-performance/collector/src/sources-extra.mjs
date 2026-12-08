@@ -85,7 +85,7 @@ function extractTrends() {
   const regions = rows('[aria-label*="region" i] li, .geo-widget-wrapper li, [data-id] .label-text');
   return { robot: false, regions };
 }
-export async function trends(service, geo, { egress = 'us' } = {}) {
+export async function trends(service, geo, { egress = 'us', clientState = null } = {}) {
   await pace();
   const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo || 'US') + '&q=' + encodeURIComponent(service);
   let ex = null;
@@ -93,10 +93,10 @@ export async function trends(service, geo, { egress = 'us' } = {}) {
     const r = await readPage({ url, selector: 'widget, .widget, trends-widget', egress, device: 'desktop', profileId: 'trends-' + service.replace(/\W/g, '').slice(0, 16), extract: 'basic', evaluate: extractTrends, waitMs: 5000 });
     ex = r.extracted;
   } catch { ex = null; }  // the datacenter path is IP-walled for Trends; fall through to the US real-Edge reader
-  if (ex && !ex.robot && (ex.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: ex.regions, client: { state: null }, source: 'google-trends', at: Date.now() };
+  if (ex && !ex.robot && (ex.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: ex.regions, client: { state: clientState }, source: 'google-trends', at: Date.now() };
   // Walled fallback: read the interest-by-region series through the US real, non-headless Edge (us-browser-reader).
   const fb = await usBrowserRead({ which: 'trends', query: service, geo: geo || 'US' }).catch(() => null);
-  if (fb && !fb.robot && (fb.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: fb.regions, client: { state: null }, source: 'us-browser-reader', at: Date.now() };
+  if (fb && !fb.robot && (fb.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: fb.regions, client: { state: clientState }, source: 'us-browser-reader', at: Date.now() };
   return null; // no fake number: skip -> no capture, importer sees fewer rows
 }
 
@@ -282,39 +282,8 @@ export async function directories(name, city, domains, { socksPort = 1081 } = {}
 // B-IDX2 (2026-12-01): free, LOCATION-INDEPENDENT index floor — the client's own sitemap.xml + robots.txt.
 // Rule 1: the INDEXED count (Bing site:) is datacenter-degraded, but the DECLARED-pages count needs NO residential exit —
 // the proper location for it is the client's own site. curl -L --compressed over the US tunnel (consistent with bingFetch).
-async function smGet(url, socksPort = 1081) {
-  try {
-    const { stdout } = await pexec('curl.exe', ['-sL', '--compressed', '-m', '20', '--socks5-hostname', '127.0.0.1:' + socksPort, '-A', DIR_UA, url], { maxBuffer: 32 * 1024 * 1024 });
-    return stdout || '';
-  } catch (e) { return ''; }
-}
-export async function sitemapIndex(domain, { socksPort = 1081, maxSitemaps = 30, maxUrls = 100000 } = {}) {
-  const d = String(domain || '').replace(/^www\./, '').toLowerCase().trim();
-  if (!d) return { type: 'sitemap', domain: d, at: Date.now(), error: 'no domain' };
-  const base = 'https://' + d;
-  const robotsTxt = await smGet(base + '/robots.txt', socksPort);
-  const robotsSitemaps = [...robotsTxt.matchAll(/^\s*sitemap:\s*(\S+)/gim)].map(x => x[1].trim());
-  const queue = [...new Set([...robotsSitemaps, base + '/sitemap.xml', base + '/sitemap_index.xml'])];
-  const seen = new Set(), urls = new Set(), fetched = [], gzSkipped = [];
-  while (queue.length && fetched.length < maxSitemaps && urls.size < maxUrls) {
-    const sm = queue.shift();
-    if (!sm || seen.has(sm)) continue; seen.add(sm);
-    if (/\.gz(\?|$)/i.test(sm)) { gzSkipped.push(sm); continue; }   // a .gz sitemap FILE is raw-deflated; skip + note (curl --compressed is transport only)
-    const body = await smGet(sm, socksPort);
-    if (!/<(urlset|sitemapindex)[\s>]/i.test(body)) continue;        // 404 html / not an xml sitemap
-    fetched.push(sm);
-    const isIndex = /<sitemapindex[\s>]/i.test(body);
-    for (const mm of body.matchAll(/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\s\]]+)/gi)) {
-      const u = mm[1].trim(); if (!u) continue;
-      if (isIndex) { if (!seen.has(u)) queue.push(u); } else urls.add(u);
-    }
-  }
-  return { type: 'sitemap', domain: d, at: Date.now(),
-    declaredUrls: urls.size, sitemapsFetched: fetched.length, sitemaps: fetched.slice(0, 25),
-    robotsSitemaps, gzSkipped: gzSkipped.slice(0, 10),
-    capped: urls.size >= maxUrls || fetched.length >= maxSitemaps,
-    source: 'sitemap.xml + robots.txt (client site; location-independent, no exit needed)' };
-}
+export { sitemapIndex } from './sitemap-read.mjs';
+import { sitemapIndex } from './sitemap-read.mjs';
 export async function indexCoverage(domain, { socksPort = 1081 } = {}) {
   const d = String(domain || '').replace(/^www\./, '').toLowerCase().trim();
   if (!d) return { type: 'index', engine: 'bing', domain: d, at: Date.now(), blocked: 'no domain given' };
