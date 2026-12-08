@@ -70,6 +70,7 @@
   { "file": "test-research-mut-5.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-research-mut-6.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-research-market.mjs", "plain": [], "mutants": [] },
+  { "file": "test-research-no-volume.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-lanes.mjs", "plain": [], "mutants": [] },
   { "file": "test-request-lane.mjs", "plain": [], "mutants": [] }, { "file": "test-work-lane.mjs", "plain": [], "mutants": [] }, { "file": "test-run-lanes.mjs", "plain": [], "mutants": [] }, { "file": "test-run-writer.mjs", "plain": ["--no-mutants"], "mutants": [] }, { "file": "test-run-documents.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] }, { "file": "test-approval-docs.mjs", "plain": ["--no-mutants"], "mutants": [] }, { "file": "test-run-import.mjs", "plain": ["--no-mutants"], "mutants": [] }, { "file": "test-run-check.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-collector-present.mjs", "plain": [], "mutants": [] },
