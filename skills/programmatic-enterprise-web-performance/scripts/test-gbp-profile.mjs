@@ -183,7 +183,7 @@ test('10 paced-and-stopped: a pace before every page; after a 429 wall nothing m
 
 test('11 the-maps-step-writes-the-profile, with no grid plan too', async () => {
   const t = tmp(), dir = path.join(t, 'collector', 'src');
-  for (const f of ['collect-maps.mjs', 'collect-to-captures.mjs', 'reading.mjs', 'business-profile.mjs', 'mapsList.mjs', 'profile.mjs']) put(path.join(dir, f), fs.readFileSync(path.join(ROOT, 'collector', 'src', f), 'utf8'));
+  for (const f of ['collect-maps.mjs', 'collect-to-captures.mjs', 'reading.mjs', 'business-profile.mjs', 'mapsList.mjs', 'profile.mjs', 'rival-reads.mjs']) put(path.join(dir, f), fs.readFileSync(path.join(ROOT, 'collector', 'src', f), 'utf8'));
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(t, 'scripts'), { recursive: true });
   put(path.join(dir, 'net.mjs'), "export const ensureExits = async (e) => ({ live: e, dead: [] }); export const ensureBridge = async () => {}; export const stopBridge = () => {};");
   put(path.join(dir, 'sources-extra.mjs'), "export const mapsGrid = async () => ({ maps: [], note: 'no requests.json' });");
