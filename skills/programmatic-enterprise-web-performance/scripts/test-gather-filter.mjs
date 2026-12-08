@@ -17,6 +17,11 @@ const ROOT = process.env.GATHER_FILTER_ROOT || SKILL;
 const SRC = path.join(ROOT, 'collector', 'src');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'gather-filter-'));
 process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true }); } catch {} });
+// Maps is not in the beta (its own lines are MB1-MB10 in test-position.mjs): these cases exercise the maps machinery, so they read a copy of the parts list with the beta keys of part maps taken off
+// (the same pattern as K in test-step-contracts.mjs); the adapter and start.mjs below inherit it through PEWP_ENGINE_PARTS.
+const MAPS_ON_PARTS = path.join(TMP, 'engine-parts-maps-on.json');
+fs.writeFileSync(MAPS_ON_PARTS, JSON.stringify(JSON.parse(fs.readFileSync(path.join(SKILL, 'schemas', 'engine-parts.json'), 'utf8')).map((p) => { if (p.id !== 'maps') return p; const { beta, betaWhy, ...rest } = p; return rest; })));
+process.env.PEWP_ENGINE_PARTS = MAPS_ON_PARTS;
 const put = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
 const json = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 const copyIf = (from, to, f) => { if (fs.existsSync(path.join(from, f))) put(path.join(to, f), fs.readFileSync(path.join(from, f), 'utf8')); };

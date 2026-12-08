@@ -29,6 +29,11 @@ function fixture(tmp, name, biz, items, grid = null) {
 async function scenarios(tree) {
   const results = [], check = checker(results), tmp = mkTmp("national");
   const S = path.join(tree, "scripts"), C = path.join(tree, "collector", "src");
+  // Maps is not in the beta (its own lines are MB1-MB10 in test-position.mjs): this test exercises the maps machinery, so it reads a copy of the parts list with the beta keys of part maps taken off
+  // (the same pattern as K in test-step-contracts.mjs); the scripts it spawns inherit PEWP_ENGINE_PARTS.
+  const mapsOnParts = path.join(tmp, "engine-parts-maps-on.json");
+  fs.writeFileSync(mapsOnParts, JSON.stringify(JSON.parse(fs.readFileSync(path.join(SKILL, "schemas", "engine-parts.json"), "utf8")).map((p) => { if (p.id !== "maps") return p; const { beta, betaWhy, ...rest } = p; return rest; })));
+  process.env.PEWP_ENGINE_PARTS = mapsOnParts;
   const load = async (f) => { try { return await import(pathToFileURL(f).href); } catch (e) { return { missing: e.message.split("\n")[0] }; } };
   const run = (script, args) => { const r = spawnSync(process.execPath, [script, ...args], { encoding: "utf8", timeout: 60000, env: { ...process.env, DATA_POOL: path.join(tmp, "pool") } }); return { code: r.status, out: (r.stdout || "") + (r.stderr || "") }; };
   const step = async (name, fn) => { try { await fn(); } catch (e) { check(name, false, e.stack || e.message); } };

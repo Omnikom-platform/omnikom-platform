@@ -22,6 +22,11 @@ async function scenarios(dir) {
   const tmp = mkTmp("collect-blocked"), home = path.join(tmp, "home"), netLog = path.join(tmp, "net.log");
   try {
     fs.mkdirSync(home);
+    // Maps is not in the beta (its own lines are MB1-MB10 in test-position.mjs): this test exercises the maps machinery, so it reads a copy of the parts list with the beta keys of part maps taken off
+    // (the same pattern as K in test-step-contracts.mjs); the scripts it spawns inherit PEWP_ENGINE_PARTS.
+    const mapsOnParts = path.join(tmp, "engine-parts-maps-on.json");
+    fs.writeFileSync(mapsOnParts, JSON.stringify(JSON.parse(fs.readFileSync(path.join(SKILL, "schemas", "engine-parts.json"), "utf8")).map((p) => { if (p.id !== "maps") return p; const { beta, betaWhy, ...rest } = p; return rest; })));
+    process.env.PEWP_ENGINE_PARTS = mapsOnParts;
     // the script runs from a temp skill tree: scripts/ (the copy under test, or a mutant copy), collector/src (no node_modules), rules/ and schemas/
     const tree = path.join(tmp, "skill"), sc = path.join(tree, "scripts");
     fs.cpSync(dir, sc, { recursive: true });
