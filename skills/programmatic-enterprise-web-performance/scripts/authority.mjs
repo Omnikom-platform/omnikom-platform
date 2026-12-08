@@ -12,7 +12,7 @@
 // reads from disk and downloads nothing. Read-only; writes only <out.json> and its .md.
 // What a run found is kept per release in <cache>/<release>-asked.json (see "The 8 GB edges file" below): a later run for domains already in it reads none of the big files; --rescan ignores it.
 // Honest scope: Common Crawl sees fewer links than paid indexes; use the numbers to compare sites, not as absolutes.
-// Exit 0 written, 1 failed (the message names the file and the step), 2 usage, 3 BLOCKED (no complete release in the cache).
+// Exit 0 written, 1 failed (the message names the file and the step), 2 usage, 3 BLOCKED (a refused or empty competitor list), or NEEDS-INPUT (no complete release in the cache: the step WAITS, the need is named).
 import fs from "node:fs";
 import { isMain } from "./lib-main.mjs";
 import os from "node:os";
@@ -287,7 +287,7 @@ if (isMain(import.meta.url)) {
   }
   const cacheDir = opt("--cache") || defaultCache();
   const release = opt("--release") || cachedRelease(cacheDir);
-  if (!release) { console.error(`BLOCKED: no complete Common Crawl release in the cache (${cacheDir || "no cache set"}); pass --release <id> to download one (about 11 GB).`); process.exit(3); }
+  if (!release) { console.error(`NEEDS-INPUT authority: no complete Common Crawl release in the cache (${cacheDir || "no cache set"}) | what: the Common Crawl web graph release, about 11 GB, downloaded once | where: ${cacheDir || "the folder seoKitCache in machine.local.json"} | who: the operator runs node scripts/authority.mjs --download-only --release <id> on the work laptop; the run goes on with the other steps`); process.exit(3); }
   if (downloadOnly) {
     if (!cacheDir) { console.error("BLOCKED: --download-only needs a cache folder to put the release in (--cache DIR, or seoKitCache in machine.local.json)"); process.exit(3); }
     try { const r = await prepareRelease({ release, cacheDir }); console.log(`release ${release} ready; nothing computed (${r.join("; ")}; cache ${cacheDir})`); }
