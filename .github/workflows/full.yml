@@ -97,6 +97,13 @@ jobs:
             command: |
               export CHROME_PATH="$(command -v google-chrome)"
               node skills/programmatic-enterprise-web-performance/scripts/test-read-bing-browser.mjs
+          - id: search_skill_long
+            name: search skill long tests
+            timeout: 30
+            deno: false
+            postgres: false
+            command: |
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --list long
           - id: cli
             name: platform CLI (unit tests; full suite when the change reaches it)
             timeout: 40
@@ -279,6 +286,13 @@ jobs:
             postgres: false
             command: |
               node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3
+          - id: search-skill-long-mutants
+            name: search skill long mutants
+            timeout: 60
+            deno: false
+            postgres: false
+            command: |
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --list long --mutants
           - id: cli-mutants-1
             name: platform CLI mutants, shard 1 of 15
             timeout: 60
