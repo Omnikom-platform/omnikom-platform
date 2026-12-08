@@ -303,4 +303,35 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const stale = [...noTest.keys()].filter(p => !realGraph.fileSet.has(p));
     check(`T8 the real tree: 0 of ${code.length} code files unmapped outside no-test.tsv (${noTest.size} rows), no row names a missing file`, r.unmapped.length === 0 && stale.length === 0, `${r.unmapped.length} unmapped: ${r.unmapped.slice(0, 15).join(' ')}; stale rows: ${stale.slice(0, 5).join(' ')}`);
   } else check('T8 the real tree: lib/select.mjs loads', false, sel.__error);
+
+  // ---- T9 (OMNIKOM-CI-READS-FULL cut A): omnikom ci's reader also reads full.yml's shape; the guard names ROWS keys that match no ci.yml step and no full.yml command
+  {
+    const CIM = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'ci.mjs')).href);
+    const fx = ['name: full', 'jobs:', '  checks:', '    name: x', '    strategy:', '      matrix:', '        include:',
+      '          - id: alpha', '            name: Alpha tests', '            timeout: 20', '            deno: false', '            postgres: true', '            command: |',
+      '              node a/one.mjs', '              GATE_PART=x node a/two.mjs --flag', '          - id: beta', '            name: Beta', '            timeout: 5', '            deno: true', '            postgres: false', '            command: |', '              node b/run.mjs',
+      '    steps:', '      - name: Set up Node', '        uses: a/b@1', '  mutants:', '    strategy:', '      matrix:', '        include:',
+      '          - id: mut-1', '            name: m', '            timeout: 9', '            deno: false', '            postgres: false', '            command: |', '              node m/mutate.mjs --part 1/2',
+      '  alert:', '    runs-on: x', '    steps:', '      - run: echo hi', ''].join('\n');
+    let pf = null, pfErr = '';
+    try { pf = CIM.parseFullWorkflow(fx); } catch (e) { pfErr = String(e.message).slice(0, 200); }
+    check('T9 full.yml reader: each command line of a checks or mutants entry is one step "ENTRY_ID: COMMAND", in order; the job and the entry fields are read',
+      !!pf && JSON.stringify(pf.steps.map(s => s.name)) === JSON.stringify(['alpha: node a/one.mjs', 'alpha: GATE_PART=x node a/two.mjs --flag', 'beta: node b/run.mjs', 'mut-1: node m/mutate.mjs --part 1/2'])
+        && pf.steps[3].job === 'mutants' && pf.entries.length === 3 && pf.entries[0].timeout === 20 && pf.entries[0].postgres === true && pf.entries[1].deno === true && pf.entries[0].name === 'Alpha tests', pfErr || JSON.stringify(pf && pf.steps));
+    let bad = '';
+    try { CIM.parseFullWorkflow(fx.replace('            postgres: true\n', '            postgres: true\n            retries: 2\n')); } catch (e) { bad = String(e.message); }
+    check('T9 full.yml reader: an entry key it does not model fails loudly, naming the key and the line', /retries/.test(bad) && /line 13\b/.test(bad), bad);
+    let bad2 = '';
+    try { CIM.parseFullWorkflow(fx.replace('            command: |\n              node b/run.mjs', '            command: node b/run.mjs')); } catch (e) { bad2 = String(e.message); }
+    check('T9 full.yml reader: a command that is not a block scalar fails loudly', /command/.test(bad2) && /line 2\d\b/.test(bad2), bad2);
+    const ciFx = ['name: ci', 'jobs:', '  one:', '    runs-on: x', '    steps:', '      - name: Set up Node', '        uses: a/b@1', ''].join('\n');
+    const rows = [{ name: 'Set up Node' }, { name: /^Factory/ }, { name: 'alpha: node a/one.mjs' }, { name: 'Never run step' }, { name: 'mut-1: node m/mutate.mjs --part 1/2' }];
+    let gd = null, gdErr = '';
+    try { gd = CIM.unmappedRowKeys(ciFx, fx, rows); } catch (e) { gdErr = String(e.message).slice(0, 200); }
+    check('T9 guard: a ROWS key that matches no ci.yml step and no full.yml command is named; a key that matches a full.yml command or a ci.yml step is not',
+      !!gd && JSON.stringify(gd) === JSON.stringify(['/^Factory/', 'Never run step']), gdErr || JSON.stringify(gd));
+    const real = CIM.unmappedRowKeys && CIM.unmappedRowKeys(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'), readFileSync(join(REPO_ROOT, '.github', 'workflows', FULL.replace('.github/workflows/', '')), 'utf8'));
+    console.log('T9 real tree (cut B red, not asserted): ' + (real ? real.length + ' ROWS keys match no step: ' + real.join(' | ') : 'guard missing'));
+    check('T9 guard on the real tree runs and gives a list (cut B makes it empty)', Array.isArray(real), String(real));
+  }
 }

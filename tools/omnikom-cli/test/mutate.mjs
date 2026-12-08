@@ -273,6 +273,8 @@ const MUTANTS = [
   ["ci: text mode prints the JSON object", "omnikom.mjs", "if (first === 'ci' && obj.command !== 'help' && !parsed.flags.json", "if (false && first === 'ci' && obj.command !== 'help' && !parsed.flags.json", 'unit'],
   ["tools and ci: the result shows a target", "omnikom.mjs", "&& command !== 'tools' && command !== 'ci' ? ctx.targetName", "? ctx.targetName", 'unit'],
   ["ci: a PostgreSQL major that differs from the step name is not said", "commands/ci.mjs", "wantMajor && haveMajor && wantMajor !== haveMajor ?", "false ?", 'unit'],
+  ["ci: the unmapped-row-key guard names no key (returns an empty list) [ci-reads-full]", "commands/ci.mjs", "return rows.filter(r => !names.some(", "return []; rows.filter(r => !names.some(", 'unit', ['selectTests']],
+  ["ci: the full.yml reader models an entry key it should refuse (retries) [ci-reads-full]", "commands/ci.mjs", "const FULL_ENTRY_KEYS = ['id', 'name', 'timeout', 'deno', 'postgres', 'command'];", "const FULL_ENTRY_KEYS = ['id', 'name', 'timeout', 'deno', 'postgres', 'command', 'retries'];", 'unit', ['selectTests']],
   ["ci: --install is not a switch", "lib/args.mjs", "'help', 'install']);", "'help']);", 'unit'],
   // ---- impact, the stamp and the pre-push hook (DECISIONS 43): each is a rule whose removal the planted-repository tests must see
   ["impact: the import scan is off", "lib/graph.mjs", "for (const spec of s.imports) { const to = resolveImport(f, spec); if (to) add(imports, f, to); }", "", 'unit'],

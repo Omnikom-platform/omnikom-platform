@@ -1,7 +1,7 @@
 // ci [--job <id>] [--root <dir>] [--install] [--json]
 // Runs every job of .github/workflows/ci.yml locally, in file order, each step in order, with the binaries of tools.json
 // (<repo>/.tools/bin first on the CHILD's PATH only). Heads verify with this, never with a tool from a scratch folder (DECISIONS 42).
-// ci.yml is read by a small reader for this file's shape (no YAML dependency). Every step is mapped by NAME in ROWS below to the local
+// ci.yml is read by a small reader for this file's shape (no YAML dependency); parseFullWorkflow reads full.yml's shape the same way (modelled, never run here; unmappedRowKeys is the guard over both). Every step is mapped by NAME in ROWS below to the local
 // action that stands for it; a step that is not in the table FAILS its job ("step not mapped: <name>"), and so does a step that uses a
 // key the reader does not model, so ci.yml cannot grow a check that this command skips.
 // Text output: one line per job `PASS|FAIL <id>  <last line>`, then `ci: <n> jobs, <p> PASS, <f> FAIL`. Exit 0 all PASS, 1 any FAIL, 2 usage.
@@ -157,6 +157,64 @@ export function expandMatrix(job) {
     }
     return { ...job, id: `${job.id}-part-${p}`, name: fill(job.name, p), steps, matrix: false };
   });
+}
+
+// ------------------------------------------------------------------------------------------------ the reader for full.yml's shape
+// jobs checks and mutants: strategy.matrix.include entries with id, name, timeout, deno, postgres, command (a block scalar). Each command line of an entry is one
+// modelled step "<entry id>: <command>" (rows of ROWS map them; omnikom ci runs ci.yml only). A key it does not model fails loudly with its line, as for ci.yml.
+const FULL_JOBS = ['checks', 'mutants'];
+const FULL_ENTRY_KEYS = ['id', 'name', 'timeout', 'deno', 'postgres', 'command'];
+export function parseFullWorkflow(text) {
+  const lines = String(text).split(/\r?\n/);
+  const fail = (i, why) => { throw new Error(`full.yml line ${i + 1}: ${why}`); };
+  const jobsAt = lines.findIndex(l => /^jobs:\s*(#.*)?$/.test(l));
+  if (jobsAt < 0) throw new Error('full.yml has no jobs: key');
+  const entries = [], steps = [];
+  let i = jobsAt + 1;
+  while (i < lines.length) {
+    if (skip(lines[i])) { i++; continue; }
+    if (ind(lines[i]) === 0) break;
+    const jm = /^ {2}([A-Za-z0-9_-]+):\s*(?:#.*)?$/.exec(lines[i]);
+    if (!jm) fail(i, 'expected a job id at indent 2');
+    const jb = block(lines, i + 1, 2), jobId = jm[1], base = i + 1;
+    i = jb.next;
+    if (!FULL_JOBS.includes(jobId)) continue;
+    let k = 0, inMatrix = false, cur = null;
+    const done = () => { if (cur) { if (!cur.id) fail(cur.line - 1, 'an entry has no id'); if (cur.command === null) fail(cur.line - 1, `entry ${cur.id} has no command`); entries.push(cur); cur.commands.forEach(c => steps.push({ job: jobId, entry: cur.id, command: c, name: `${cur.id}: ${c}`, line: cur.line })); cur = null; } };
+    while (k < jb.out.length) {
+      const l = jb.out[k], at = base + k;
+      if (skip(l)) { k++; continue; }
+      const d = ind(l);
+      if (d === 6 && /^ {6}matrix:\s*(?:#.*)?$/.test(l)) { inMatrix = true; k++; continue; }
+      if (d <= 6) { done(); inMatrix = false; k++; continue; }
+      if (!inMatrix) { k++; continue; }
+      if (d === 8) { if (!/^ {8}include:\s*(?:#.*)?$/.test(l)) fail(at, 'a matrix key other than include is not modelled'); k++; continue; }
+      let text;
+      if (d === 10 && l.startsWith('- ', 10)) { done(); cur = { job: jobId, id: '', name: '', timeout: null, deno: false, postgres: false, command: null, commands: [], line: at + 1 }; text = l.slice(12); }
+      else if (d === 12 && cur) text = l.slice(12);
+      else fail(at, 'an entry key must sit at indent 12 under a "- " at indent 10');
+      const km = /^([A-Za-z0-9_-]+):(?:[ \t]+(.*))?$/.exec(text);
+      if (!km) fail(at, 'expected key: value in an entry');
+      const key = km[1], val = km[2] === undefined ? '' : km[2];
+      if (!FULL_ENTRY_KEYS.includes(key)) fail(at, `the entry key '${key}' is not modelled`);
+      if (key === 'command') {
+        const bs = /^\|([+-]?)\s*(?:#.*)?$/.exec(val.trim());
+        if (!bs) fail(at, 'command must be a block scalar (|)');
+        const b = block(jb.out, k + 1, 12);
+        cur.command = blockScalar(b.out, bs[1]);
+        cur.commands = cur.command.split('\n').map(x => x.trim()).filter(x => x !== '' && !x.startsWith('#'));
+        k = b.next;
+        continue;
+      }
+      const v = scalar(val, `full.yml line ${at + 1}`);
+      if (key === 'timeout') { if (!/^\d+$/.test(v)) fail(at, 'timeout must be a number'); cur.timeout = Number(v); }
+      else if (key === 'deno' || key === 'postgres') { if (v !== 'true' && v !== 'false') fail(at, `${key} must be true or false`); cur[key] = v === 'true'; }
+      else cur[key] = v;
+      k++;
+    }
+    done();
+  }
+  return { entries, steps };
 }
 
 function parseSteps(lines, i, job, fail) {
@@ -403,6 +461,15 @@ const ROWS = [
 
 // the ROWS row a step name maps to (null: not modelled); test/select.mjs checks ci.yml with it
 export const rowOf = name => ROWS.find(r => (typeof r.name === 'string' ? r.name === name : r.name.test(name))) || null;
+
+// The guard (OMNIKOM-CI-READS-FULL): the ROWS keys that match no step name of ci.yml and no "ENTRY_ID: COMMAND" step of full.yml, read from the two texts (no list here).
+// A key is a string or a regex; the result is each such key as text ("/re/" for a regex).
+export function unmappedRowKeys(ciText, fullText, rows = ROWS) {
+  const names = [];
+  for (const j of parseWorkflow(ciText).jobs) for (const s of j.steps) names.push(s.name || s.uses || '');
+  for (const s of parseFullWorkflow(fullText).steps) names.push(s.name);
+  return rows.filter(r => !names.some(n => (typeof r.name === 'string' ? r.name === n : r.name.test(n)))).map(r => String(r.name));
+}
 
 async function runStep(step, st) {
   let m = null;
