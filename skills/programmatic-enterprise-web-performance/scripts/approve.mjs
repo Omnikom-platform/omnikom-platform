@@ -37,11 +37,11 @@ import { validate, validateBusiness } from "./targets-validate.mjs";
 import { validateMap } from "./lib-prompt-map.mjs";
 import { RELATIONS, hostOf, nameKey, declaredOf, relatedOf, leftOutLine } from "./lib-related.mjs";
 import { table as competitorsTable } from "./competitors-discover.mjs";
+import { planFiles, digestProblems } from "./lib-plan-digest.mjs";
 
 export const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 const J = (p) => JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "")); // a BOM from a Windows editor is not "not JSON"
 const jr = (p, d = null) => { try { return J(p); } catch { return d; } };
-const EXCLUDE_PLAN = new Set(["programmatic-data.json"]);
 export const approvedDir = (pewp) => path.join(pewp, "approved");
 // The single-file kinds (contract C1): the working file the owner reads, and its approved copy under approved/.
 export const FILE_KINDS = {
@@ -53,15 +53,6 @@ export const FILE_KINDS = {
 };
 export const OWNER_ONLY = ["kind", "offer", "audience", "goals", "competitors", "brand.constraints", "vocabulary"];
 
-function walk(dir, base = dir, out = []) {
-  if (!fs.existsSync(dir)) return out;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) walk(p, base, out); else out.push(path.relative(base, p).split(path.sep).join("/"));
-  }
-  return out.sort();
-}
-const planFiles = (dir) => walk(dir).filter((f) => !EXCLUDE_PLAN.has(f));
 const hashMap = (dir, files) => Object.fromEntries(files.map((f) => [f, sha256(fs.readFileSync(path.join(dir, f)))]));
 
 export function readLock(pewp) { return jr(path.join(approvedDir(pewp), "lock.json")); }
@@ -359,6 +350,7 @@ export function approve(pewp, kind, { by = null, from = null, run = null, log = 
   for (const c of at.clusters) if (sm.pages.filter((p) => p.cluster === c.id).length !== 1) bad.push(`cluster ${c.id} must have exactly one page in the plan`);
   for (const p of sm.pages) { if (p.cluster && !ids.has(p.cluster)) bad.push(`page ${p.path} names cluster ${p.cluster}, which is not in the approved targets`); if (!fs.existsSync(path.join(srcDir, p.brief.replace(/^plan\//, "")))) bad.push(`page ${p.path}: brief ${p.brief} is missing`); }
   if (bad.length) { log(`FAIL approve: the plan does not match the approved targets, nothing approved (${bad.length} problem(s))`); for (const b of bad.slice(0, 10)) log(`  ${b}`); return 1; }
+  if (from !== "proposals") { const stale = digestProblems(srcDir); if (stale.length) { log(`FAIL approve: the plan changed after its digest was written, nothing approved (${stale.length} problem(s); run plan-site.mjs again)`); for (const s of stale.slice(0, 10)) log("  " + s); return 1; } }
   const files = planFiles(srcDir), nh = hashMap(srcDir, files);
   const oldDir = path.join(dir, "plan");
   log(fs.existsSync(oldDir) ? `Diff of ${path.relative(pewp, srcDir)} against the approved plan:` : `First approval of the plan (${sm.pages.length} pages, ${files.length} files).`);

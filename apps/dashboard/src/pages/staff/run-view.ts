@@ -17,7 +17,7 @@ export const isActive = (s: RunState | null | undefined): boolean => s != null &
 export const DOC_KINDS = { pdf: 'client-copy-pdf', plan: 'page-plan', approvalPrefix: 'approval-' } as const;
 /** the pipeline step that waits for each approval (take.mjs APPROVAL_STEP) -> the approval kind, and the file each signs (take.mjs APPROVAL_FILE) */
 export const APPROVAL_STEP: Record<string, string> = { 'approve-business': 'business', 'approve-seeds': 'seeds', 'approve-competitors': 'competitors', 'approve-cost': 'research-cost', 'approve-targets': 'targets', 'approve-plan': 'plan' };
-export const APPROVAL_FILE: Record<string, string> = { business: 'business.json', seeds: 'research/seeds.json', competitors: 'research/competitors-proposed.json', 'research-cost': 'research/research-cost.json', targets: 'targets.json', plan: 'plan/sitemap.json' };
+export const APPROVAL_FILE: Record<string, string> = { business: 'business.json', seeds: 'research/seeds.json', competitors: 'research/competitors-proposed.json', 'research-cost': 'research/research-cost.json', targets: 'targets.json', plan: 'plan/digest.json' };
 
 export const WORDS = {
   approve: t('DP-1.7-14', 'Approve'),
@@ -189,6 +189,17 @@ export function approvalFor(run: RunRow | null, steps: StepRow[], docs: DocRow[]
   const kind = APPROVAL_STEP[w.step]!;
   const rows = docs.filter(d => d.kind === DOC_KINDS.approvalPrefix + kind);
   return { kind, doc: rows.find(d => d.name === APPROVAL_FILE[kind]) ?? rows[0] ?? null };
+}
+/** the plan approval's files: the page-plan documents named by digest.json's file list, in the digest's order (PLAN-FOLDER-DIGEST) */
+export function planLinks(a: Approval, docs: DocRow[]): DocRow[] {
+  const files = a.kind === 'plan' ? (a.doc?.body as { files?: { path?: unknown }[] } | null | undefined)?.files : undefined;
+  if (!Array.isArray(files)) return [];
+  const out: DocRow[] = [];
+  for (const f of files) {
+    const d = typeof f?.path === 'string' ? docs.find(x => x.kind === DOC_KINDS.plan && x.name === 'plan/' + f.path) : undefined;
+    if (d && !out.includes(d)) out.push(d);
+  }
+  return out;
 }
 /** a body row is read on screen as it is shown; an upload row is read when its link was made. The key holds the sha, so a changed file must be opened again. */
 export const openKey = (d: DocRow): string => d.id + ':' + (d.sha256 ?? '');

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1348,
+    "sources": 1349,
     "unowned": 0
   },
   "files": [
@@ -144,7 +144,7 @@
     {"path":"apps/dashboard/src/pages/staff/run-look3.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-look4.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-reason.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/run-view.ts","owner":"platform-build","exports":["ACTIVE","APPROVAL_FILE","APPROVAL_STEP","Approval","ApproveGate","Counts","DOC_KINDS","DocGroup","DocRow","RunControls","RunRow","RunState","StepRow","StepState","StepView","WORDS","approvalFor","approveGate","bodyLines","bodyText","controls","countSteps","countsLine","docName","failedLine","fileWords","groupDocs","isActive","needOf","nothingLine","nothingToRun","openKey","plainFiles","reasonText","runReason","runWord","stepLabel","stepView"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/run-view.ts","owner":"platform-build","exports":["ACTIVE","APPROVAL_FILE","APPROVAL_STEP","Approval","ApproveGate","Counts","DOC_KINDS","DocGroup","DocRow","RunControls","RunRow","RunState","StepRow","StepState","StepView","WORDS","approvalFor","approveGate","bodyLines","bodyText","controls","countSteps","countsLine","docName","failedLine","fileWords","groupDocs","isActive","needOf","nothingLine","nothingToRun","openKey","plainFiles","planLinks","reasonText","runReason","runWord","stepLabel","stepView"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/staff-gate.ts","owner":"platform-build","exports":["Stage","stage"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/staff-mfa.ts","owner":"platform-build","exports":["AlreadyEnrolled","EnrolState","Enrolled","Mfa","enrolAfter","pairCode","pairingAfter","startEnrol","submitCode","verifiedFactorId"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/AnswerList.tsx","owner":"platform-build","exports":["AnswerList"],"tests":[],"feature":""},
@@ -465,6 +465,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-pace.mjs","owner":"seo-and-audits","exports":["onClean","onWall","paceDir","readPace"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-phrase-map.mjs","owner":"seo-and-audits","exports":["DEPTS","STATUSES","buildPhraseMap","isNationalClient","readContract","readPhraseFiles","readPhraseMap"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-pipeline.mjs","owner":"seo-and-audits","exports":["BROWSER","KINDS","OPTIONAL","PLACEHOLDERS","PipelineError","PlaceholderError","REQUIRED","RUN_OPTIONS","SLACK_MS","STATE_KEYS","STEP_KEYS","TOP_KEYS","adoptDefault","adoptStep","covers","describe","evidenceState","filesUnder","globPaths","hasGlob","hostOf","inputNewer","isWaiting","loadManifest","makeVars","needsMet","norm","notCurrent","outcomeState","placeholdersIn","profileSlug","readModels","resolveScript","runOrder","skipRules","stepKind","stepOutcome","substitute","validateManifest"],"tests":["tools/golive/search-gate.test.mjs","tools/omnikom-cli/test/seo-run.mjs","tools/omnikom-cli/test/skill-check.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-plan-digest.mjs","owner":"seo-and-audits","exports":["DIGEST","digestProblems","planDigest","planFiles","writePlanDigest"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-plan.mjs","owner":"seo-and-audits","exports":["CannotJudge","HERE","RULES_DIR","cannot","error","execute","exitCode","fail","formatResult","isIndexable","loadCtx","loadIndustry","moduleUrl","parseBrief","pass","readJson","runCli"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-polite.mjs","owner":"seo-and-audits","exports":["MIN_GAP_MS","MIN_RETRY_WAIT_MS","POLITE_GAP_MS","RETRY_WAIT_MS","UsageError","isLocalUrl","numArg","politeMs"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs","owner":"seo-and-audits","exports":["FINDING_TEXT","MISSING_FACT","PositionError","RULE_IDS","RULE_TEXT","applies","loadParts","migrationParts","placeFaults","plan","positionOf","readPositionFiles","rulesOf","validateParts","validateSwitches"],"tests":["tools/golive/search-gate.test.mjs","tools/omnikom-cli/test/seo-run.mjs","tools/omnikom-cli/test/take-db.mjs"],"feature":""},

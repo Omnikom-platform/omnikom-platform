@@ -9,7 +9,7 @@ import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import { useRun, type RunData } from './run-data';
 import { makeApprover, runCalls } from './run-calls';
-import { WORDS, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, runReason, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
+import { WORDS, planLinks, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, runReason, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
 import css from './Run.module.css';
 import staff from './Staff.module.css';
 
@@ -50,7 +50,8 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
   const need = needOf(run, steps), approval = approvalFor(run, steps, docs), gate = approval ? approveGate(approval, opened) : null;
   const c = controls(run);
   const counts = countSteps(steps);
-  const shown = docs.filter(d => d.id !== approval?.doc?.id);
+  const planned = approval ? planLinks(approval, docs) : [];
+  const shown = docs.filter(d => d.id !== approval?.doc?.id && !planned.includes(d));
   return (
     <section className={css.run}>
       <div className={css.bar}>
@@ -71,6 +72,7 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
               {approval ? (
                 <div className={css.approve} data-approve={approval.kind}>
                   {approval.doc ? <ul className={css.list}>{doc(approval.doc, onFile)}</ul> : null}
+                  {planned.length > 0 ? <ul className={css.list} data-plan-files="">{planned.map(d => doc(d, onFile))}</ul> : null}
                   {gate?.reason ? <p className={css.muted} data-plan="DP-1.7-14">{gate.reason}</p> : null}
                   <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy || !gate?.enabled}
                     onClick={() => { if (approval.doc?.sha256) onApprove(approval.kind, approval.doc.sha256); }}>{WORDS.approve}</button>
