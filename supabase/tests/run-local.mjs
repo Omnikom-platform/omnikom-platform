@@ -1268,6 +1268,27 @@ const MUTANTS = [
   ["entries: import_entry is granted to omnikom_fn", "grant execute on function service.import_entry(uuid, text, jsonb, text) to service_role;", "grant execute on function service.import_entry(uuid, text, jsonb, text) to service_role, omnikom_fn;"],   // T61n
   ["entries: import_entry writes as staff, not as the step", "r := private.entry_write(p_workspace, p_kind, p_row, null, 'import:' || p_key);", "r := private.entry_write(p_workspace, p_kind, p_row, (select s.user_id from public.staff s limit 1), null);"],   // T61n
   ["board-score: the board without the score join", "left join public.client_score cs on cs.workspace_id = w.id", "left join public.client_score cs on false"],   // T-board-score-a (pct 37), T-board-score-d; the anchor is the join line of the client_board migration (written exactly so)
+  ["intake68: the snapshot has no confirmed_at", "'confirmed_at', to_char(a.confirmed_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')) order by a.question, a.item)", "'confirmed_at', null::text) order by a.question, a.item)"],   // T68a
+  ["intake68: a delegation stamp written with no confirmed_at (the name rides, the time is gone)", "'confirmed_at', to_char(a.confirmed_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')", "'confirmed_at', to_char(a.at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"],   // T68a the time is the answer's, not the confirmation's
+  ["intake68: an unconfirmed answer gets a confirmed_at", "'confirmed_at', to_char(a.confirmed_at at time zone 'UTC',", "'confirmed_at', to_char(coalesce(a.confirmed_at, a.at) at time zone 'UTC',"],   // T68a
+  ["intake68: the snapshot has no confirmed_by_name", "'confirmed_by_name', (select to_jsonb(s) ->> 'name' from public.staff s where s.user_id = a.confirmed_by),", "'confirmed_by_name', null::text,"],   // T68a
+  ["intake68: the snapshot has no confirmed_by", "        'confirmed_by', a.confirmed_by,\n", "        'confirmed_by', null::uuid,\n"],   // T68a
+  ["intake68: run_take drops the name", "'name', (select w.name from public.workspaces w where w.id = r.workspace_id), 'position'", "'position'"],   // T68b
+  ["intake68: kind takes a pack that does not exist", "(p_value #>> '{}') = any (private.intake_packs())", "(p_value #>> '{}') is not null"],   // T68d
+  ["intake68: the pack list loses a pack", "'insurance-agency', 'real-estate-agent', 'local-service']", "'insurance-agency', 'local-service']"],   // T68c
+  ["intake68: goals takes an empty array", "jsonb_array_length(p_value) between 1 and 4", "jsonb_array_length(p_value) between 0 and 4"],   // T68d
+  ["intake68: goals takes a goal that is not one of four", "(g #>> '{}') <> all (array['leads', 'calls', 'bookings', 'sales'])", "false"],   // T68d
+  ["intake68: goals takes a goal twice", "      and jsonb_array_length(p_value) = (select count(distinct g #>> '{}') from jsonb_array_elements(p_value) g)\n", "\n"],   // T68d
+  ["intake68: competitors refuses []", "when 'competitors' then jsonb_typeof(p_value) = 'array' and jsonb_array_length(p_value) <= 20", "when 'competitors' then jsonb_typeof(p_value) = 'array' and jsonb_array_length(p_value) between 1 and 20"],   // T68c
+  ["intake68: competitors takes a non-text entry", "jsonb_typeof(c) <> 'string' or length(btrim(c #>> '{}')) not between 1 and 253", "false"],   // T68d
+  ["intake68: brand.constraints refuses []", "when 'brand.constraints' then jsonb_typeof(p_value) = 'array' and jsonb_array_length(p_value) <= 20", "when 'brand.constraints' then jsonb_typeof(p_value) = 'array' and jsonb_array_length(p_value) between 1 and 20"],   // T68c
+  ["intake68: brand.constraints takes a bare text", "when 'brand.constraints' then jsonb_typeof(p_value) = 'array' and", "when 'brand.constraints' then true or"],   // T68d
+  ["intake68: searchConsole takes any value", "when 'existing.searchConsole' then jsonb_typeof(p_value) = 'boolean'", "when 'existing.searchConsole' then true"],   // T68d
+  ["intake68: launchState takes any text", "(p_value #>> '{}') in ('live', 'preview', 'planned')", "true"],   // T68d
+  ["intake68: offer takes an empty text", "when 'offer' then jsonb_typeof(p_value) = 'string' and length(btrim(p_value #>> '{}')) between 1 and 300", "when 'offer' then jsonb_typeof(p_value) = 'string'"],   // T68d
+  ["intake68: audience takes a non-text", "when 'audience' then jsonb_typeof(p_value) = 'string' and", "when 'audience' then true or"],   // T68d
+  ["intake68: set_answer skips the shape check", "and not private.intake_ok(p_question, p_value) then raise exception 'I-ANSWER intake: % is not in the shape asked for.', p_question; end if;   -- intake shape rule", "and false then null; end if;   -- intake shape rule"],   // T68d
+  ["intake68: an intake key takes an item", "and coalesce(p_item, '') <> '' then raise exception 'I-ANSWER intake: % takes no item.', p_question; end if;   -- intake item rule", "and false then null; end if;   -- intake item rule"],   // T68d
 ];
 
 // 5-PORT mutants: [name, 'lib' = lib/cluster-port.mjs | 'harness' = this file, text to find, text to put instead]
