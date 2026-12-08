@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1393,
+    "sources": 1394,
     "unowned": 0
   },
   "files": [
@@ -1228,6 +1228,7 @@
     {"path":"tools/omnikom-cli/lib/browser.mjs","owner":"cli-and-testing","exports":["BROWSER_LOCK_WAIT_MS","DEVTOOLS_WAIT_MS","LOCK_NOTICE_MS","browserLockPath","findBrowser","launchBrowser","seedProfile"],"tests":["factory/advisor/test/stress/drive-site.mjs","tools/design-engine/tests/test-design-engine.mjs","tools/omnikom-cli/test/browser-lock-msg.mjs","tools/omnikom-cli/test/harness.mjs","tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/journey.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/toolkit.mjs","tools/proc-guard/test/run.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/checkout.mjs","owner":"cli-and-testing","exports":["GATES_ROOT","checkRoot","commonDirOf","removeCheckout","treeOf","withTreeCheckout"],"tests":["tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/mutate.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/ci-base.mjs","owner":"cli-and-testing","exports":["changedSinceBase"],"tests":["tools/omnikom-cli/test/ci-functions.mjs","tools/omnikom-cli/test/ci-heavy.mjs","tools/omnikom-cli/test/ci-team-kit.mjs","tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/mutate-run.mjs","tools/omnikom-cli/test/mutate.mjs"],"feature":""},
+    {"path":"tools/omnikom-cli/lib/collector-deps.mjs","owner":"cli-and-testing","exports":["NPM_CI","NPM_TIMEOUT_MS","collectorHome","ensureCollector","setupGroup"],"tests":["tools/omnikom-cli/test/mutate.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/ctx.mjs","owner":"cli-and-testing","exports":["fromSql","makeCtx","result"],"tests":["tools/omnikom-cli/test/journey.mjs","tools/omnikom-cli/test/run.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/desktop.mjs","owner":"cli-and-testing","exports":["DESKTOP_SCRIPTS","runDesktop"],"tests":["tools/omnikom-cli/test/mutate-run.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/toolkit.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/errors.mjs","owner":"cli-and-testing","exports":["Blocked","Usage"],"tests":["tools/omnikom-cli/test/browser-lock-msg.mjs","tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/journey.mjs","tools/omnikom-cli/test/run-sink.mjs","tools/omnikom-cli/test/run.mjs","tools/omnikom-cli/test/truth.mjs","tools/omnikom-cli/test/wrap.mjs"],"feature":""},
