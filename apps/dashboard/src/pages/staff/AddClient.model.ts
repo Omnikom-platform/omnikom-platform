@@ -128,6 +128,8 @@ export function confirmAnswer(api: Api, ws: string, a: Answer): Promise<Answer> 
 
 const LABELS: Record<string, string> = {
   'position.type': t('DP-1.7-13', 'Type of business'), 'position.site': t('DP-1.7-13', 'Website'), 'position.profile': t('DP-1.7-13', 'Google business profile'), 'position.reach': t('DP-1.7-13', 'Where it sells'), 'position.place': t('DP-1.7-13', 'Place'),
+  kind: t('DP-1.7-13', 'Kind of business'), offer: t('DP-1.7-13', 'Offer'), audience: t('DP-1.7-13', 'Audience'), goals: t('DP-1.7-13', 'Goals'), competitors: t('DP-1.7-13', 'Competitors'),
+  'brand.constraints': t('DP-1.7-13', 'Brand limits'), 'existing.searchConsole': t('DP-1.7-13', 'Search Console access'), launchState: t('DP-1.7-13', 'Site state'),
 };
 const REACH_LABEL = Object.fromEntries(REACH.map(r => [r.value, r.label]));
 
@@ -141,10 +143,12 @@ export function describe(a: Answer): { label: string; text: string } {
   }
   if (v === 'none') return { label, text: a.question === 'position.site' ? t('DP-1.7-13', 'Has no site') : t('DP-1.7-13', 'Has none') };
   if (a.question === 'position.reach' && typeof v === 'string') return { label, text: REACH_LABEL[v] ?? v };
+  if (Array.isArray(v)) return { label, text: v.length ? v.join(', ') : t('DP-1.7-13', 'None') };
+  if (typeof v === 'boolean') return { label, text: v ? t('DP-1.7-13', 'Yes') : t('DP-1.7-13', 'No') };
   return { label, text: String(v) };
 }
 
-/** Step 6: every answer, in the order given, with the business first. */
+/** Step 7: every answer, in the order given, with the business first. */
 export function reviewRows(name: string, industry: string, answers: Answer[]): { label: string; text: string; answer?: Answer }[] {
   return [{ label: 'Name', text: name }, { label: 'Industry', text: INDUSTRIES.find(o => o.value === industry)?.label ?? industry }, ...answers.map(a => ({ ...describe(a), answer: a }))];
 }

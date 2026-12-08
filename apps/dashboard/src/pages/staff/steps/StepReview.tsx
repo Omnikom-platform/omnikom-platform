@@ -7,7 +7,7 @@ import { RunLink } from '../RunLink';
 import { AnswerList } from './AnswerList';
 import { useStep } from './useStep';
 
-/** Step 6: every answer given, and the way to the parts and to the run of this client. */
+/** Step 7: every answer given, and the way to the parts and to the run of this client. */
 export function StepReview({ api, ws, name, industry, answers, onAnswer }: { api: Api; ws: string; name: string; industry: string; answers: Answer[]; onAnswer: (a: Answer) => void }) {
   const { busy, error, run } = useStep();
   const confirm = (a: Answer) => void run(async () => {
