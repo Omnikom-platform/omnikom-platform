@@ -25,6 +25,7 @@ import { loadIndustry, RULES_DIR, readFindings } from "./lib-plan.mjs";
 import { compatibleTypes } from "./lib-growth.mjs";
 import * as state from "./state.mjs";
 import * as approveLib from "./approve.mjs";
+import { writePlanDigest } from "./lib-plan-digest.mjs";
 import { PromptMapError, loadPromptMap, routeRows, loadFacts, factLine, coverageDoc, mentionId, NO_FACTS, FACTS_FILE } from "./lib-prompt-plan.mjs";
 
 const args = process.argv.slice(2);
@@ -429,6 +430,7 @@ fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.
   ...gapLines, "",
   `Programmatic data source: ${OPTS.dataSource || "TO DECIDE (plan/programmatic.json)"}.`, `Off-site link gap: ${offsite.links.status}.`,
   ...(pm ? [`Prompt map (${pm.rel}): ${promptLine}; the file plan/prompt-coverage.json says which page answers which prompt.`] : []), ""].join("\n"));
+writePlanDigest(planDir); // last write into plan/: the one file the person signs (plan/digest.json)
 
 // self-check: the plan itself must satisfy the rules the gate applies to pages
 const warn = [];

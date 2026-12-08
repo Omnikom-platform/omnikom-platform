@@ -29,7 +29,7 @@ const rj = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 const sha = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 const CLOSED = "http://127.0.0.1:1/graph"; // nothing listens: any attempt to download fails fast and is never the real internet
 
-async function runScenarios(sdir, groups = ["a", "b", "c", "d", "e"]) {
+async function runScenarios(sdir, groups = ["a", "b", "c", "d", "e", "f"]) {
   const R = [];
   const check = (name, ok, detail = "") => R.push({ name, ok: !!ok, detail: ok ? "" : String(detail).slice(0, 900) });
   const skill = path.dirname(sdir);
@@ -587,6 +587,28 @@ async function runScenarios(sdir, groups = ["a", "b", "c", "d", "e"]) {
       r = run("authority.mjs", ["--help"]);
       check("D7: --help still prints the usage with the new flags", r.code === 2 && /usage: node authority\.mjs/.test(r.out) && /--approved-competitors/.test(r.out) && /--download-only/.test(r.out), r.out);
     }
+    if (groups.includes("f")) {
+      // PLAN-FOLDER-DIGEST: plan/digest.json lists every plan file; approve plan refuses a plan that changed after the digest was written
+      const FIXD = path.resolve(here, "..", "fixtures"), { PLAN_FLAGS } = await import(pathToFileURL(path.join(FIXD, "build-fixtures.mjs")).href);
+      let lib = null; try { lib = await imp("lib-plan-digest.mjs"); } catch (e) { check("F0: lib-plan-digest.mjs loads", false, String(e)); }
+      const fbase = path.join(tmp, "f", "base"); fs.cpSync(path.join(FIXD, "pewp"), fbase, { recursive: true });
+      let r = run("plan-site.mjs", [fbase, ...PLAN_FLAGS]);
+      const dj = path.join(fbase, "plan", "digest.json"), dig = fs.existsSync(dj) ? rj(dj) : { files: [] }, paths = dig.files.map((x) => x.path);
+      const onDisk = (d) => { const out = []; const go = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) e.isDirectory() ? go(path.join(p, e.name)) : out.push(path.relative(d, path.join(p, e.name)).split(path.sep).join("/")); }; go(d); return out.sort(); };
+      const want = onDisk(path.join(fbase, "plan")).filter((f) => f !== "digest.json" && f !== "programmatic-data.json");
+      check("F1: the digest lists every plan file sorted by path, with its sha256, and does not list itself", r.code === 0 && paths.length > 3 && JSON.stringify(paths) === JSON.stringify(want) && !paths.includes("digest.json") && !!lib && !lib.planDigest(path.join(fbase, "plan")).files.some((x) => x.path === "digest.json") && dig.files.every((x) => x.sha256 === sha(path.join(fbase, "plan", x.path))), JSON.stringify(paths) + r.out.slice(0, 200));
+      check("F2: plan-site.mjs leaves plan/digest.json equal to planDigest(plan/)", lib && fs.existsSync(dj) && JSON.stringify(lib.planDigest(path.join(fbase, "plan"))) === JSON.stringify(dig), "no digest or differs");
+      const signed = (mut) => { const pw = path.join(tmp, "f", "p" + Math.random().toString(36).slice(2)); fs.cpSync(fbase, pw, { recursive: true }); mut(pw); run("approve.mjs", ["--pewp", pw, "targets", "--by", "Test Owner"]); return { pw, r: run("approve.mjs", ["--pewp", pw, "plan", "--by", "Test Owner"]) }; };
+      let s = signed(() => {});
+      check("F3: approve plan signs when nothing changed after the digest", s.r.code === 0 && fs.existsSync(path.join(s.pw, "approved", "plan", "digest.json")), s.r.out);
+      const brief = paths.find((x) => x.startsWith("briefs/")) || "briefs/none.md";
+      s = signed((pw) => fs.appendFileSync(path.join(pw, "plan", brief), "\nChanged after the digest.\n"));
+      check("F4: approve plan refuses a brief that changed after the digest was written, and names the brief", s.r.code === 1 && s.r.out.includes(brief) && !fs.existsSync(path.join(s.pw, "approved", "plan")), s.r.out);
+      s = signed((pw) => w(path.join(pw, "plan", "extra-note.md"), "added after the digest\n"));
+      check("F5: approve plan refuses a file added after the digest was written, and names it", s.r.code === 1 && s.r.out.includes("extra-note.md") && !fs.existsSync(path.join(s.pw, "approved", "plan")), s.r.out);
+      s = signed((pw) => fs.rmSync(path.join(pw, "plan", "digest.json"), { force: true }));
+      check("F6: approve plan refuses a plan with no digest.json", s.r.code === 1 && /digest\.json/.test(s.r.out) && !fs.existsSync(path.join(s.pw, "approved", "plan")), s.r.out);
+    }
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
   }
@@ -693,11 +715,14 @@ const MUTANTS = [
   { name: "teammate: names are compared as typed", file: "lib-related.mjs", from: "export const nameKey = (s) => String(s || \"\").toLowerCase().replace(/[^a-z0-9]+/g, \" \").trim();", to: "export const nameKey = (s) => String(s || \"\");", g: "e", expect: [/^E3: the proposal never lists/, /^E4: the brokerage is refused by its NAME/] },
   { name: "teammate: the switch by name moves no row", file: "approve.mjs", from: "(nk && nameKey(r.name) === nk)", to: "false", g: "e", expect: [/^E5: --as brokerage --name <name> with no domain/] },
   { name: "teammate: the switch needs a domain", file: "approve.mjs", from: "if (!h && !nk) {", to: "if (!h) {", g: "e", expect: [/^E5: --as brokerage --name <name> with no domain/, /^E5: the same name again/] },
+  { name: "digest: approve plan does not recompute the digest", file: "approve.mjs", from: "if (from !== \"proposals\") { const stale = digestProblems(srcDir);", to: "if (false) { const stale = digestProblems(srcDir);", g: "f", expect: [/^F4:/, /^F5:/, /^F6:/] },
+  { name: "digest: digest.json is left in its own list", file: "lib-plan-digest.mjs", from: "filter((f) => f !== DIGEST)", to: "filter((f) => true)", g: "f", expect: [/^F1:/] },
+  { name: "digest: digest.json is left in its own list (plan-site output differs from planDigest)", file: "lib-plan-digest.mjs", from: "filter((f) => f !== DIGEST)", to: "filter((f) => true)", g: "f", expect: [/^F2:/] },
 ];
 
 if (isMain(import.meta.url)) {
   if (A.includes("--help")) { console.log("usage: node test-approve.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>] [--group a|b|c|d]"); process.exit(0); }
-  const groups = opt("--group") ? [opt("--group")] : ["a", "b", "c", "d", "e"];
+  const groups = opt("--group") ? [opt("--group")] : ["a", "b", "c", "d", "e", "f"];
   const main = await runScenarios(scriptsDir, groups);
   for (const r of main) console.log(`${r.ok ? "PASS" : "FAIL"} ${r.name}${r.ok ? "" : `\n     ${r.detail}`}`);
   let failed = main.filter((r) => !r.ok).length;

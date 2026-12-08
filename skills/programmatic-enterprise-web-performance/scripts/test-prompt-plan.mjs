@@ -315,7 +315,7 @@ if (!args.includes("--no-mutants") && !opt("--scripts")) {
     ["gate-prompt-coverage.mjs", "if (!src && !hasCov) return pass(", "if (false) return pass(", /G: GT-014 PASS and says so when the project has no prompt map/, "a project with no prompt map is judged"],
     ["gate.mjs", "freshness, promptCoverage];", "freshness];", /G: GT-014 is wired into gate.mjs/, "GT-014 is not wired into the gate"],
     ["approve.mjs", "if (!v.ok) return [`prompt-map.json is not a valid prompt map", "if (false) return [`prompt-map.json is not a valid prompt map", /A: approve prompt-map refuses a map the validator refuses/, "approve signs a prompt map the validator refuses"],
-    ["approve.mjs", 'const EXCLUDE_PLAN = new Set(["programmatic-data.json"]);', 'const EXCLUDE_PLAN = new Set(["programmatic-data.json", "prompt-coverage.json"]);', /A: approve plan copies plan\/prompt-coverage.json/, "approve plan does not copy the coverage file"],
+    ["lib-plan-digest.mjs", 'const EXCLUDE_PLAN = new Set(["programmatic-data.json"]);', 'const EXCLUDE_PLAN = new Set(["programmatic-data.json", "prompt-coverage.json"]);', /A: approve plan copies plan\/prompt-coverage.json/, "approve plan does not copy the coverage file"],
   ];
   const results = new Array(MUTANTS.length), jobs = [];
   for (const [i, [file, from, to, expectRe, why]] of MUTANTS.entries()) {

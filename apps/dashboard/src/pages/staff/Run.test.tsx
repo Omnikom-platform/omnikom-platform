@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../supabase', () => ({ supabase: {} }));
 import { RunView, type RunViewProps } from './Run';
-import { APPROVAL_FILE, APPROVAL_STEP, DOC_KINDS, approveGate, approvalFor, openKey, bodyText, controls, nothingToRun, countSteps, countsLine, groupDocs, stepView, stepLabel, reasonText, type DocRow, type RunRow, type RunState, type StepRow, type StepState } from './run-view';
+import { planLinks, APPROVAL_FILE, APPROVAL_STEP, DOC_KINDS, approveGate, approvalFor, openKey, bodyText, controls, nothingToRun, countSteps, countsLine, groupDocs, stepView, stepLabel, reasonText, type DocRow, type RunRow, type RunState, type StepRow, type StepState } from './run-view';
 import { text, walk } from './tree.test.kit';
 
 const run = (state: RunState, o: Partial<RunRow> = {}): RunRow => ({ id: 'r1', state, waiting_for: null, error: null, created_at: '2026-12-05T10:00:00Z', started_at: null, finished_at: null, ...o });
@@ -171,6 +171,16 @@ describe('Approve on an approve-<kind> wait', () => {
     expect(labelled(tree, 'Approve')).toBeTruthy(); expect(labelled(tree, 'Resume')).toBeUndefined();
     expect(text(walk(tree).find(e => e.props['data-approve'] === 'business')!)).toContain('"ok"');
     for (const [s, k] of [['approve-seeds', 'seeds'], ['approve-competitors', 'competitors'], ['approve-cost', 'research-cost'], ['approve-targets', 'targets']]) expect(approvalFor(run('waiting_person'), [step(s!, 'waiting_person')], [])!.kind).toBe(k);
+  });
+  it('the plan approval lists the files of digest.json, one link each, in its order (PLAN-FOLDER-DIGEST)', () => {
+    const digest = adoc('ab-plan', DOC_KINDS.approvalPrefix + 'plan', { name: 'plan/digest.json', body: { files: [{ path: 'sitemap.json', sha256: 'a' }, { path: 'briefs/home.md', sha256: 'b' }] }, sha256: SHA_A });
+    const pf = (id: string, name: string) => adoc(id, DOC_KINDS.plan, { name, storage_path: 'w/r1/' + id });
+    const docs = [digest, pf('p-home', 'plan/briefs/home.md'), pf('p-sum', 'plan/summary.md'), pf('p-map', 'plan/sitemap.json')];
+    const ap = approvalFor(run('waiting_person'), [step('approve-plan', 'waiting_person')], docs)!;
+    expect(planLinks(ap, docs).map(d => d.id)).toEqual(['p-map', 'p-home']);
+    const block = walk(waitApprove('approve-plan', docs)).find(e => e.props['data-approve'] === 'plan')!;
+    const links = walk(block).filter(e => e.props['data-doc'] !== undefined && e.props['data-form'] === 'file');
+    expect(links.map(e => e.props['data-doc'])).toEqual(['p-map', 'p-home']);
   });
   it('a waiting approve-plan step shows the plan file and Approve, no Resume (PLAN-APPROVAL-FILE)', () => {
     const tree = waitApprove('approve-plan', [bodyRow('plan', SHA_A)]);
