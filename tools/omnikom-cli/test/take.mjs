@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { collectorSpawn } from './take-collector.mjs';
+import { importRepo } from '../lib/repo.mjs';
 
 export async function takeTests({ check, cli }) {
   const root = mkdtempSync(join(tmpdir(), 'omnikom-take-'));
@@ -110,7 +111,7 @@ export async function takeTests({ check, cli }) {
   const J = JSON.stringify;
   const BR = { kind: 'branch', city: 'TESTville', state: 'CA', address: '1 TEST Street', profile: 'unknown' }, SV = (city, state = 'CA') => ({ kind: 'served', city, state, profile: 'unknown' });
   // what intake itself makes of the written file: its own reader (unwrapAnswers, normaliseAnswers) and its own assemble, then its own missing list
-  const intakeMod = await import(pathToFileURL(resolve(fileURLToPath(import.meta.url), '../../../../skills/programmatic-enterprise-web-performance/scripts/intake.mjs')).href);
+  const intakeMod = await importRepo('skills/programmatic-enterprise-web-performance/scripts/intake.mjs');
   const readBy = got => { const u = intakeMod.unwrapAnswers(got), ans = intakeMod.normaliseAnswers(u.answers); return { u, ...intakeMod.assemble({ ...ans, market: { ...ans.market } }) }; };
   { const { r, got } = await intakeOf([conf('position.site', 'none'), conf('position.type', 'plumber'), conf('position.place', BR, AT2, 'p1'),
       { question: 'offer', item: '', value: 'TEST unconfirmed offer', source: 'told', confirmed_by_name: null, confirmed_at: null }]);
