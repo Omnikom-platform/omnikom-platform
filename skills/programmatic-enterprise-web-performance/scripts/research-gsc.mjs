@@ -12,6 +12,7 @@ import { getGscToken, GoogleAuthBlocked, UNBLOCK as GOOGLE_UNBLOCK } from "./lib
 import { Blocked, iso, context, needBusiness, runCli, writeStep, writeBlocked, cachedFetch, factor, pace } from "./research-lib.mjs";
 
 const API = () => (process.env.GSC_API_BASE || "https://searchconsole.googleapis.com").replace(/\/$/, "");
+class NeedsInput extends Blocked {}
 export const tokenFile = () => process.env.GSC_TOKEN_FILE || path.join(os.homedir(), ".config", "pewp", "gsc-token.json");
 const UNBLOCK = GOOGLE_UNBLOCK;
 
@@ -40,7 +41,7 @@ export async function run(ctx, { property = null, days = 90, country = null, max
       const list = await gsc(ctx, token, `${API()}/webmasters/v3/sites`, null);
       const sites = (list.json().siteEntry || []).map((s) => s.siteUrl);
       property = sites.find((s) => s === `sc-domain:${b.domain}`) || sites.find((s) => s.includes(b.domain)) || null;
-      if (!property) throw new Blocked(`the token's account has no Search Console property for ${b.domain} (it sees: ${sites.join(", ") || "none"}); verify the Domain property in the Omnikom Search Console account (DNS TXT record), or pass --property`);
+      if (!property) throw new NeedsInput(`the token's account has no Search Console property for ${b.domain} (it sees: ${sites.join(", ") || "none"}); verify the Domain property in the Omnikom Search Console account (DNS TXT record), or pass --property`);
     }
     const end = endDate || new Date(Date.now() - 3 * 86400000).toISOString().slice(0, 10); // GSC data lags about 2 days
     const start = new Date(Date.parse(end) - days * 86400000).toISOString().slice(0, 10);
@@ -68,6 +69,12 @@ export async function run(ctx, { property = null, days = 90, country = null, max
 
 await runCli(import.meta.url, "node research-gsc.mjs <target> [--property P] [--days 90] [--country usa] [--max-rows 5000] [--cwd DIR]", [], async (a) => {
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
-  const r = await run(ctx, { property: a.get("property"), days: a.num("days", 90), country: a.get("country"), maxRows: a.num("max-rows", 5000) });
+  let r;
+  try { r = await run(ctx, { property: a.get("property"), days: a.num("days", 90), country: a.get("country"), maxRows: a.num("max-rows", 5000) }); }
+  catch (e) {
+    // the domain is not verified in our Search Console account yet: one person's click, so the step WAITS with the need named and the run goes on
+    if (e instanceof NeedsInput) { console.log(`NEEDS-INPUT search-console: ${ctx.domain} is not verified in our own Search Console account | what: add the Domain property ${ctx.domain} and verify it (DNS TXT record) | where: the Omnikom Search Console account | who: one person with access to the domain's DNS and that account; the run goes on with the other steps`); process.exitCode = 3; return; }
+    throw e;
+  }
   return `OK gsc: ${r.rowCount} rows for ${r.property} ${r.range.start}..${r.range.end} -> ${path.join(ctx.rdir, "gsc.json")}`;
 });
