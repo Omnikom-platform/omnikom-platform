@@ -2298,7 +2298,8 @@
    ],
    "outputs": [
     "{pewp}/client-copy/*.html",
-    "{pewp}/client-copy/numbers-*.tsv"
+    "{pewp}/client-copy/numbers-*.tsv",
+    "{pewp}/domain-facts/lead.json"
    ],
    "dependsOn": [
     "analysis-judge",

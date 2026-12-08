@@ -16,6 +16,7 @@ import { stop, fmt } from "./client-copy-data.mjs";
 import { CSS } from "./client-copy-design.mjs";
 import { gates, visible } from "./client-copy-gates.mjs";
 import { writeSign, signProblem, signerProblem } from "./client-copy-final.mjs";
+import { writeFacts } from "./domain-facts.mjs";
 import { checkShape, pagesOf, fullPages, HALF_LINES, MIN_PAGES, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -238,6 +239,7 @@ function cli() {
   let loc; try { loc = locate(pos[0], { cwd: process.cwd() }); } catch (e) { usage(e.message); }
   const outDir = path.resolve(opt["--out"]);
   try {
+    for (const l of writeFacts(path.resolve(opt["--pewp"]))) console.log(l); // the application form's fields, read from the snapshot the run holds
     const r = build({
       pewp: path.resolve(opt["--pewp"]), name: loc.host || loc.slug || path.basename(loc.root),
       wordsDir: path.resolve(opt["--words"] || path.join(skillDir, "client-copy")), assetsDir: path.resolve(opt["--assets"] || path.join(skillDir, "assets", "client-copy")),
