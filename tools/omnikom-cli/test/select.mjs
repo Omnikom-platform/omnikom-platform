@@ -27,6 +27,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     'tools/omnikom-cli/test/take-db.mjs': 'export const takeDbTests = async () => {};\n',
     'apps/dashboard/scripts/ci.mjs': 'export {};\n',
     'apps/dashboard/src/pages/staff/run-view.ts': 'export const v = 1;\n',
+    'apps/dashboard/tests/unit-mutants.mjs': 'export {};\n',
+    'apps/dashboard/tests/unit-mutants.test.mjs': 'export {};\n',
     'skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs': 'export {};\n',
     'skills/programmatic-enterprise-web-performance/scripts/ci-tests.json': '[{"file":"test-run-writer.mjs","plain":[],"mutants":[]}]',
     'skills/programmatic-enterprise-web-performance/scripts/test-run-writer.mjs': 'export {};\n',
@@ -52,7 +54,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const land = pick(['tools/omnikom-cli/commands/land.mjs']), md = pick(['docs/a.md']), fx = pick(['tools/migration-lint/test/fixtures/bad.sql']);
     const mig = pick(['supabase/migrations/0001_a.sql']), lib = pick(['tools/omnikom-cli/lib/x.mjs']);
     const fresh = pick(['tools/new-thing.mjs']), listed = pick(['tools/listed.mjs']), full = pick(['tools/crm-map/lib.mjs']);
-    const fastHere = sel.STEPS.filter(s => !s.postgres && !s.changedOnly && (s.kind === 'deno' || tree[s.script] !== undefined)).map(s => s.name).sort().join(',');
+    const fastHere = sel.STEPS.filter(s => !s.postgres && !s.changedOnly && (s.kind === 'deno' || tree[s.script] !== undefined) && !s.rows).map(s => s.name).sort().join(',');
     const allOf = ['.github/workflows/ci.yml', FULL, 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'].map(f => sel.select({ changed: [f], graph: G.buildGraph(memSource({ ...tree, [f]: tree[f] || 'x\n' })), source: memSource({ ...tree, [f]: tree[f] || 'x\n' }), noTest }));
     check('T1 select: land.mjs -> the CLI unit step (+ the ICM check), no mutant, no wall', names(land) === 'CLI unit tests,ICM index is fresh' && !land.postgres && land.unmapped.length === 0, JSON.stringify(land.steps.map(s => s.cmd)));
     check('T1 select: a *.md -> only the always-on ICM check, nothing unmapped', names(md) === 'ICM index is fresh' && md.unmapped.length === 0, names(md));
@@ -64,6 +66,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const dashR = pick(['apps/dashboard/src/pages/staff/run-view.ts']), skillR = pick(['skills/programmatic-enterprise-web-performance/scripts/test-run-writer.mjs']), dbR = pick(['tools/omnikom-cli/test/take-db.mjs', 'tools/omnikom-cli/test/writer-db.mjs']);
     const dbStep = dbR.steps.find(s => s.name === 'CLI database tests'), dbDef = sel.STEPS.find(s => s.name === 'CLI database tests');
     check('T1 select: a dashboard source file -> Dashboard tests (vitest finds its files by name, not by import)', dashR.steps.some(s => s.name === 'Dashboard tests') && dashR.unmapped.length === 0, names(dashR));
+    const umR = pick(['apps/dashboard/src/pages/staff/run-view.ts']), umStep = r => r.steps.find(s => s.name === 'Dashboard unit mutants'), umRun = pick(['apps/dashboard/tests/unit-mutants.mjs']), umFull = sel.select({ changed: ['apps/dashboard/src/pages/staff/run-view.ts'], graph, source: src, noTest, full: true });
+    check('T1 select: a dashboard source file -> Dashboard unit mutants with --files for that file; a change to the runner or a full run -> every row (no --files); ci.yml alone never runs them', !!umStep(umR) && umStep(umR).cmd.join(' ') === 'node apps/dashboard/tests/unit-mutants.mjs --files apps/dashboard/src/pages/staff/run-view.ts' && !!umStep(umRun) && umStep(umRun).cmd.join(' ') === 'node apps/dashboard/tests/unit-mutants.mjs' && umStep(umFull).cmd.join(' ') === 'node apps/dashboard/tests/unit-mutants.mjs' && allOf.every(r => !umStep(r)) && (sel.STEPS.find(s => s.name === 'Dashboard unit mutants') || {}).group === 'dashboard', JSON.stringify([umStep(umR), umStep(umRun)]));
     check('T1 select: a test file ci-tests.json lists -> Search skill tests (the graph does not follow the JSON list)', skillR.steps.some(s => s.name === 'Search skill tests') && skillR.unmapped.length === 0, names(skillR));
     check('T1 select: a file only database() reaches -> CLI database tests (run.mjs --db, postgres, group gates); a change to run.mjs alone does not start Postgres', !!dbStep && dbStep.postgres === true && dbStep.cmd.join(' ') === 'node tools/omnikom-cli/test/run.mjs --db' && !!dbDef && dbDef.group === 'gates' && !land.steps.some(s => s.name === 'CLI database tests') && !pick(['tools/omnikom-cli/test/run.mjs']).postgres, JSON.stringify(dbStep || names(dbR)));
     // CI-DIET-4 B2a-2: the land run runs the CLI mutants of the files a change touches
@@ -237,8 +241,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const inMatrix = m => fj.filter(j => j.matrix === m);
   const shardsOk = (re, n) => { const got = inMatrix('mutants').map(j => (re.exec(j.run) || [])[1]).filter(Boolean); return got.length === n && new Set(got).size === n && got.every(x => x.endsWith('/' + n)); };
   const mp = id => Number((new RegExp(`^  ${id}:\\n(?:(?: {3,}.*|\\s*)\\n)*?\\s+max-parallel: (\\d+)`, 'm').exec(fullText) || [])[1]);
-  check('T6 full.yml: checks (max-parallel 4) and mutants (15 CLI + 4 function + 3 search shards, max-parallel 7): 11 slots, 9 stay free for a land run; gitleaks and actionlint are ci.yml jobs only',
-    inMatrix('mutants').length === 22 && mp('checks') === 4 && mp('mutants') === 7 && !/actionlint|gitleaks detect/.test(fullText), JSON.stringify({ checks: inMatrix('checks').length, mutants: inMatrix('mutants').length, p: [mp('checks'), mp('mutants')] }));
+  check('T6 full.yml: checks (max-parallel 4) and mutants (15 CLI + 4 function + 3 search shards + 1 dashboard unit mutants, max-parallel 7): 11 slots, 9 stay free for a land run; gitleaks and actionlint are ci.yml jobs only',
+    inMatrix('mutants').length === 23 && inMatrix('mutants').some(j => j.id === 'dashboard-unit-mutants' && /apps\/dashboard\/tests\/unit-mutants\.mjs/.test(j.run)) && mp('checks') === 4 && mp('mutants') === 7 && !/actionlint|gitleaks detect/.test(fullText), JSON.stringify({ checks: inMatrix('checks').length, mutants: inMatrix('mutants').length, p: [mp('checks'), mp('mutants')] }));
   check('T6 full.yml: every CLI shard i/15, function shard i/4 and search shard i/3 once', shardsOk(/ci-heavy\.mjs --shard (\d+\/\d+)/, 15) && shardsOk(/ci-functions\.mjs --shard (\d+\/\d+)/, 4) && shardsOk(/ci-tests\.mjs --mutants --shard (\d+\/\d+)/, 3), inMatrix('mutants').map(j => j.id).join());
   check('T6 full.yml: the CLI entry runs ci-heavy.mjs --suite (units and database()) with postgres: true',
     /^ {10}- id: cli\n(?: {12}.*\n)*? {12}postgres: true\n(?: {12}.*\n)*? {14}node tools\/omnikom-cli\/test\/ci-heavy\.mjs --suite\n/m.test(fullText), 'full.yml');

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1360,
+    "sources": 1362,
     "unowned": 0
   },
   "files": [
@@ -133,7 +133,7 @@
     {"path":"apps/dashboard/src/pages/staff/industries.ts","owner":"platform-build","exports":["INDUSTRIES","industryOptions"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-calls.ts","owner":"platform-build","exports":["Send","partsCalls"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/parts-view.ts","owner":"platform-build","exports":["ACTIVE_RUN_STATES","ActiveRun","BoardClient","BoardPart","ClientBoard","FlipResult","GatherCheck","PartData","PartLine","PartMode","PlanEntry","QueueRun","SetPart","SetPartMode","WORDS","applyAll","canGather","flipPart","makeGatherer","missingPartIds","partView","pillReason","planList","reasonOk"],"tests":["apps/dashboard/src/pages/staff/parts-view.test.ts"],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/parts-view.ts","owner":"platform-build","exports":["ACTIVE_RUN_STATES","ActiveRun","BoardClient","BoardPart","ClientBoard","FlipResult","GatherCheck","PartData","PartLine","PartMode","PlanEntry","QueueRun","SetPart","SetPartMode","WORDS","applyAll","canGather","flipPart","makeGatherer","missingPartIds","partView","pillReason","planList","reasonOk"],"tests":["apps/dashboard/src/pages/staff/parts-view.test.ts","apps/dashboard/tests/unit-mutants.test.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts.test.kit.ts","owner":"platform-build","exports":["ENGINE_IDS","MODES","client","need","partOf","parts","withPart"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/phone-look.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-calls.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -193,6 +193,8 @@
     {"path":"apps/dashboard/tests/support/own-lead.ts","owner":"platform-build","exports":["OwnLead","makeOwnLead","removeOwnLeads"],"tests":[],"feature":""},
     {"path":"apps/dashboard/tests/support/reset-staging-drafts.mjs","owner":"platform-build","exports":["WORKSPACE_A","plan","removeRows","stagingOnly"],"tests":[],"feature":""},
     {"path":"apps/dashboard/tests/support/staging.ts","owner":"platform-build","exports":["BASE_URL","PEOPLE","Person","RUN","TEST_MARK","WS","callAs","leadLabel","mintTokenHash","need","personAccessToken","serviceDelete","serviceGet","serviceRepeat","supabaseHost","supabaseUrl"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/tests/unit-mutants.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/tests/unit-mutants.test.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/vite.config.ts","owner":"platform-build","exports":["default"],"tests":["apps/dashboard/scripts/industry-slugs.test.mjs","apps/dashboard/src/pages/staff/run-fixture-absent.test.ts","apps/dashboard/tests/preview-port.mutants.mjs","apps/dashboard/tests/preview-port.test.mjs"],"feature":""},
     {"path":"clients/","owner":"clients","exports":[],"tests":[],"feature":"2 files, not listed","group":true},
     {"path":"contracts/examples/birch-hollow/check.mjs","owner":"platform-build","exports":[],"tests":["supabase/auth-emails/sender.test.mjs","supabase/ops/test/bring-up.test.mjs","tools/departments/test/mutate.mjs","tools/departments/test/run.mjs","tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/train.mjs","tools/test/test-alert-sender.mjs"],"feature":""},

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "v1 version-runs: a gap of exactly 10 minutes still joins",
+    "file": "apps/dashboard/src/lib/version-runs.ts",
+    "from": "<= RUN_MS",
+    "to": "< RUN_MS",
+    "expect": [
+      "a gap of exactly 10 minutes still joins"
+    ],
+    "test": "apps/dashboard/src/lib/version-runs.test.ts"
+  },
+  {
+    "name": "l1 live: a second let-go of one reader changes nothing",
+    "file": "apps/dashboard/src/lib/live.ts",
+    "from": "if (released) return;",
+    "to": "if (false) return;",
+    "expect": [
+      "L1"
+    ],
+    "test": "apps/dashboard/src/lib/live.test.ts"
+  },
+  {
+    "name": "l4 live: the jobs channel is always wanted where publishes show",
+    "file": "apps/dashboard/src/lib/live.ts",
+    "from": "live === 'always' ||",
+    "to": "live === 'running' ||",
+    "expect": [
+      "L4"
+    ],
+    "test": "apps/dashboard/src/lib/live.test.ts"
+  }
+]

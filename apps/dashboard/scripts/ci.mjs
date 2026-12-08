@@ -1,6 +1,6 @@
 // The dashboard's CI step (ci.yml job `dashboard`): a locked install with install scripts off, the type check, and the unit tests,
 // which include the DECISIONS 44 plan gate (tests/plan-gate.test.mjs: every element carries its plan id, no invented copy, no dead
-// controls, no placeholder data), then the Auth email templates against their plan rows (supabase/auth-emails/check.mjs and its
+// controls, no placeholder data), the dashboard unit mutants' target gate (tests/unit-mutants.mjs --targets: each row's text found once, no vitest), then the Auth email templates against their plan rows (supabase/auth-emails/check.mjs and its
 // mutants), and the Auth settings body the set script sends (body.test.mjs and its mutants). No network to staging and no secret: the Playwright flows run by hand against staging.
 //   node apps/dashboard/scripts/ci.mjs        exit 0 = every step passed
 import { spawnSync } from 'node:child_process';
@@ -16,6 +16,7 @@ const quote = (p) => (win && /\s/.test(p) ? `"${p}"` : p);
 const steps = [
   ['install', win ? 'npm.cmd' : 'npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund']],
   ['type check', bin('tsc'), ['--noEmit']],
+  ['dashboard mutant targets', process.execPath, [join(APP, 'tests', 'unit-mutants.mjs'), '--targets']],
   ['unit tests and the plan gate', bin('vitest'), ['run']],
   ['Auth email plan check', process.execPath, [join(ROOT, 'supabase', 'auth-emails', 'check.mjs')]],
   ['Auth email mutants', process.execPath, [join(ROOT, 'supabase', 'auth-emails', 'mutate.mjs')]],
