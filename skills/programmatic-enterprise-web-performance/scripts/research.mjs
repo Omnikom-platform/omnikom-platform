@@ -13,7 +13,7 @@
 //                 --max-competitors 12  --authority [--authority-cache DIR --authority-release ID]  [--approved-competitors FILE]
 //                 When <pewp>/approved/competitors.json exists (the owner-approved list) the audit reads exactly its rows with a domain (plus --competitor);
 //                 --from-serp picks are then only SUGGESTED in the report, never audited.
-//   AI answers:   --ai-questions 8  --question Q  (the owner's captures in <pewp>/captures/ai/ by the five commands ai-prompt, ai-lock, ai-ask, ai-count, ai-import; --gemini is refused)
+//   AI answers:   --question Q  (the owner's captures in <pewp>/captures/ai/ by the five commands ai-prompt, ai-lock, ai-ask, ai-count, ai-import; --gemini and --ai-questions are refused)
 //   reuse:        --existing-dir DIR (repeat)  --max-age-days 30
 //   cost:         --dry prints the plan and the line "capture list from: ..." (which searches the capture list asks for, and why) and fetches nothing; a plan above --confirm-above (default 150) external calls runs only when the owner approved its cost (node approve.mjs <target> research-cost --by NAME, which signs research/research-cost.json) or --yes is given.
 // Exit codes: 0 targets.json written (blocked steps are listed in report.md and state), 1 a step crashed or the output failed its checks,
@@ -494,6 +494,7 @@ export function planText(ctx, o) {
 
 await runCli(import.meta.url, "node research.mjs <url | repo path> [--dry] [--yes] [options: see the top of the file]", ["dry", "yes", "forums", "authority", "gemini", "use-existing-captures", "from-serp", "no-related", "keep-brands", "lanes"], async (a) => {
   if (a.has("gemini")) throw new Usage(ai.GEMINI_REFUSED);
+  if (a.has("ai-questions")) throw new Usage("--ai-questions is refused: the AI questions are the two locked prompts (message 1 and the follow-up) built and locked by node ai-oneshot.mjs build and lock; research.mjs builds none of its own");
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
   needBusiness(ctx);
   const o = {

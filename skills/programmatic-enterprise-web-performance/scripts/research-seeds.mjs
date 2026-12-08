@@ -46,6 +46,7 @@ export async function run(ctx, { services = [], patterns = [], raw = [], file = 
     add(s, `template: bare service (${listNote})`, null, serviceListFrom, s);
     if (!noPlaces) for (const p of places) for (const pat of pats) add(pat.replaceAll("{service}", s).replaceAll("{city}", p.city).replaceAll("{st}", p.state || "").replace(/\s+/g, " "), `template: service x place x pattern "${pat}" (${listNote})`, p.label, serviceListFrom, s);
   }
+  if (svc.length && b.name) add(b.name, "brand: the business name (what people type to find this business itself)", null, "business name");   // PHRASES-KINDS-BRAND
   for (const q of raw) add(q, "given by the main session", null, "--query (given by the main session)");
   if (industry) for (const x of packSeeds(industry)) add(x.query, x.source, null, `industry pack ${industry}`);
   if (file) {

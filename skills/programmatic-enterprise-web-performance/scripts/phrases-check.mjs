@@ -27,6 +27,9 @@ const SYSTEM = "You propose search phrases for one local business. The data bloc
 const FORMS = ["service", "problem", "question", "place"];
 const SCHEMA = { type: "object", properties: { phrases: { type: "array", minItems: 1, maxItems: 40, items: { type: "object", properties: { phrase: { type: "string" }, form: { type: "string", enum: FORMS }, place: { type: ["string", "null"] }, why: { type: "string" } }, required: ["phrase", "form", "place", "why"] } } }, required: ["phrases"] };
 const USAGE = "node phrases-check.mjs <target> [--cwd DIR]";
+// PHRASES-KINDS-BRAND: the five kinds of search a business is found by. A kept phrase (or, for brand, a brand seed) covers a kind; seeds.json "kindGaps": { kind: why } states a gap on purpose.
+export const SEARCH_KINDS = ["buy", "sell", "need", "compare", "brand"];
+const KIND_WORDS = { buy: /\b(buy|buying|purchase|order|price|prices|pricing|cost|cheap|cheapest|for sale|shop)\b/, sell: /\b(sell|selling|wholesale|consign|trade in)\b/, need: /\b(need|needs|fix|repair|emergency|help|how to|how do i|problem|where can i)\b/, compare: /\b(best|top|vs|versus|compare|comparison|review|reviews|alternative|alternatives)\b/ };
 
 const jread = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")); } catch { return null; } };
 const jwrite = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 1) + "\n"); };
@@ -151,10 +154,21 @@ export async function checkPhrases(ctx0, { pewp, bingRun = realBing } = {}) {
       else notMeasured.push({ phrase, why: i >= MAX_BING ? "over the cap of " + MAX_BING + " Bing phrases" : bingFailed || "Bing did not measure it" });
     } else kept.push({ phrase, source: bing ? "bing" : "autocomplete" });
   });
+  const missingKinds = missingSearchKinds(kept.map((k) => k.phrase), seeds, ctx.business);
   const generatedAt = new Date().toISOString();
   jwrite(path.join(rdir, "phrases-dropped.json"), { step: "phrases-dropped", generatedAt, dropped });
-  jwrite(path.join(rdir, "phrases-checked.json"), { step: "phrases-checked", status: "ok", generatedAt, caps: { bing: MAX_BING, autocomplete: MAX_AUTOCOMPLETE }, bingFailed, kept, notMeasured });
-  return { kept, dropped, notMeasured, bingFailed };
+  jwrite(path.join(rdir, "phrases-checked.json"), { step: "phrases-checked", status: "ok", generatedAt, caps: { bing: MAX_BING, autocomplete: MAX_AUTOCOMPLETE }, bingFailed, kept, notMeasured, missingKinds });
+  return { kept, dropped, notMeasured, bingFailed, missingKinds };
+}
+// the kinds with no kept phrase and no stated gap; brand is also covered by a seed whose source starts "brand" (research-seeds.mjs)
+export function missingSearchKinds(keptPhrases, seeds, business) {
+  const name = plain(business?.name), gaps = seeds?.kindGaps && typeof seeds.kindGaps === "object" ? seeds.kindGaps : {};
+  const has = (kind) => keptPhrases.some((p) => { const t = plain(p); return kind === "brand" ? !!name && t.includes(name) : KIND_WORDS[kind].test(t); }) || (kind === "brand" && (seeds?.queries || []).some((q) => /^brand/.test(String(q.source))));
+  return SEARCH_KINDS.filter((k) => !has(k) && !(typeof gaps[k] === "string" && gaps[k].trim()));
+}
+export function assertKinds(res) {
+  const m = res?.missingKinds || [];
+  if (m.length) throw new Blocked("the kept phrases cover no " + m.join(", ") + " search and no gap is stated | unblocks: run the phrases step again, or state the gap in research/seeds.json kindGaps (kind: why)");
 }
 
 if (isMain(import.meta.url)) {
@@ -162,6 +176,7 @@ if (isMain(import.meta.url)) {
   await runCli(import.meta.url, USAGE, [], async (a) => {
     const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
     const r = await checkPhrases(ctx, {});
+    assertKinds(r);
     return "PHRASES-CHECK OK: " + r.kept.length + " kept, " + r.dropped.length + " dropped (no source), " + r.notMeasured.length + " not measured" + (r.bingFailed ? " (" + r.bingFailed + ")" : "");
   });
 }

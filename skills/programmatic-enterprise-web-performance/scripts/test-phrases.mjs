@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { J, W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
@@ -339,6 +339,54 @@ async function scenarios(dir) {
       if (JSON.stringify(got2) !== "[]") bad.push("a business with only a top-level serviceArea sent " + JSON.stringify(got2) + "; want []");
       check("j: the places in locations[].serviceArea reach the model (de-duplicated, in order); a top-level serviceArea alone sends none", !bad.length, bad.join(" | "));
     }
+
+    // ---- k: PHRASES-KINDS-BRAND: every search kind has a kept phrase or a stated gap; the name is a brand seed; research.mjs refuses --ai-questions
+    {
+      const KINDS = ["buy", "sell", "need", "compare", "brand"];
+      const ALL = { buy: "buy soy candles online", sell: "sell handmade candles wholesale", need: "need a candle for a power cut", compare: "best soy candle brands", brand: "lantern row candle studio reviews" };
+      const kindRun = async (label, kinds, extraSeeds = {}) => {
+        const f = fixture(tmp, "k-" + label), rows = kinds.map((k) => ({ query: ALL[k], source: "claude", from: "c", location: null }));
+        W(path.join(f.pewp, "research", "seeds.json"), { ...SEEDS, ...extraSeeds, queries: [...SEEDS.queries, ...(extraSeeds.queries || []), ...rows] });
+        W(path.join(f.pewp, "research", "autocomplete.json"), { rows: [] });
+        const bingRun = async () => ({ keywords: rows.map((r) => ({ query: r.query, volume: { value: 10 } })), skippedSeeds: [] });
+        let res = null, err = null, gate = null;
+        try { res = await P.checkPhrases(P.contextOf(f.pewp), { pewp: f.pewp, bingRun }); } catch (e) { err = "threw " + e.message; }
+        try { P.assertKinds(res); } catch (e) { gate = String(e.message); }
+        return { res, err, gate };
+      };
+      const bad = [];
+      const all = await kindRun("all", KINDS), noSell = await kindRun("nosell", KINDS.filter((k) => k !== "sell")), gap = await kindRun("gap", KINDS.filter((k) => k !== "sell"), { kindGaps: { sell: "the studio does not buy candles back" } });
+      if (all.err || all.gate || (all.res?.missingKinds || []).length) bad.push("all five kinds: " + JSON.stringify({ e: all.err, g: all.gate, m: all.res?.missingKinds }));
+      if (noSell.err || JSON.stringify(noSell.res?.missingKinds) !== '["sell"]' || !/sell/.test(noSell.gate || "") || /buy|need|compare|brand/.test(noSell.gate || "")) bad.push("no sell phrase and no gap: " + JSON.stringify({ e: noSell.err, g: noSell.gate, m: noSell.res?.missingKinds }));
+      if (gap.err || gap.gate || (gap.res?.missingKinds || []).length) bad.push("a stated gap for sell: " + JSON.stringify({ e: gap.err, g: gap.gate, m: gap.res?.missingKinds }));
+      const noBrand = await kindRun("nobrand", KINDS.filter((k) => k !== "brand")), seedBrand = await kindRun("seedbrand", KINDS.filter((k) => k !== "brand"), { queries: [...SEEDS.queries, { query: "lantern row candle studio", source: "brand: the business name", from: "business name", location: null }] });
+      if (noBrand.err || JSON.stringify(noBrand.res?.missingKinds) !== '["brand"]' || !/brand/.test(noBrand.gate || "")) bad.push("no phrase with the business name, no brand seed and no gap: " + JSON.stringify({ e: noBrand.err, g: noBrand.gate, m: noBrand.res?.missingKinds }));
+      if (seedBrand.err || seedBrand.gate || (seedBrand.res?.missingKinds || []).length) bad.push("a brand seed covers brand: " + JSON.stringify({ e: seedBrand.err, g: seedBrand.gate, m: seedBrand.res?.missingKinds }));
+      check("k: phrases-check refuses a phrase set with a search kind (buy, sell, need, compare, brand) that has neither a kept phrase nor a stated gap, and names the kind; a stated gap passes", !bad.length, bad.join(" | "));
+    }
+    {
+      const bad = [], f = fixture(tmp, "k-brand");
+      let S2 = null; try { S2 = await imp(path.join(dir, "research-seeds.mjs")); } catch (e) { bad.push("import " + e.message); }
+      if (S2) {
+        try {
+          const r = await S2.run({ pewp: f.pewp, rdir: path.join(f.pewp, "research"), business: BUSINESS, market: BUSINESS.market, domain: BUSINESS.domain }, { services: ["soy candles"] });
+          const b = r.queries.filter((q) => q.query === "lantern row candle studio");
+          if (b.length !== 1 || !/^brand/.test(b[0].source || "")) bad.push("no brand seed with the business name: " + JSON.stringify(r.queries.slice(0, 3)));
+          if (!r.queries.some((q) => q.query === "soy candles")) bad.push("the service seed is gone");
+        } catch (e) { bad.push("threw " + e.message); }
+      }
+      check("k: the seeds of an invented business hold its name as a brand seed", !bad.length, bad.join(" | "));
+    }
+    {
+      const bad = [], f = fixture(tmp, "k-ai");
+      const r = spawnSync(process.execPath, [path.join(dir, "research.mjs"), "https://lanternrow.test/", "--cwd", f.root, "--ai-questions", "8"], { encoding: "utf8", timeout: 60000, env: { ...process.env, PEWP_MODELS_FILE: path.join(REALSKILL, "schemas", "models.json") } });
+      const said = String(r.stderr || "") + String(r.stdout || "");
+      if (r.status !== 2) bad.push("exit " + r.status);
+      if (!/--ai-questions is refused/.test(said) || !/two locked prompts/.test(said) || !/ai-oneshot\.mjs/.test(said)) bad.push("usage line: " + said.slice(0, 200));
+      const headDoc = fs.readFileSync(path.join(dir, "research.mjs"), "utf8").split("\n").slice(0, 40).filter((l) => /--ai-questions\s+\d/.test(l));
+      if (headDoc.length) bad.push("the file header still documents --ai-questions: " + headDoc[0].slice(0, 80));
+      check("k: research.mjs --ai-questions exits 2 with a usage line naming the two locked prompts", !bad.length, bad.join(" | "));
+    }
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -365,6 +413,10 @@ const MUTANTS = [
   { name: "a cut-off phrases answer is accepted", patches: [{ file: PC, from: "if (r.kind === \"refusal\" || r.kind === \"cut-off\")", to: "if (r.kind === \"refusal\")" }], expect: [/^h: an answer cut off/] },
   { name: "the phrases ask reads a top-level serviceArea", patches: [{ file: PC, from: "serviceArea: placesOf(business),", to: "serviceArea: business.serviceArea ?? []," }], expect: [/^j:/] },
   { name: "placesOf reads the top-level serviceArea", patches: [{ file: "research-lib.mjs", from: "(business?.locations || []).flatMap((l) => l?.serviceArea || [])", to: "(business?.serviceArea || [])" }], expect: [/^j:/] },
+  { name: "a missing search kind is accepted", patches: [{ file: "phrases-check.mjs", from: "if (m.length) throw new Blocked(", to: "if (false) throw new Blocked(" }], expect: [/^k: phrases-check refuses/] },
+  { name: "brand is always covered", patches: [{ file: "phrases-check.mjs", from: "kind === \"brand\" ? !!name && t.includes(name)", to: "kind === \"brand\" ? true" }], expect: [/^k: phrases-check refuses/] },
+  { name: "the business name is not a brand seed", patches: [{ file: "research-seeds.mjs", from: "if (svc.length && b.name) add(b.name,", to: "if (false) add(b.name," }], expect: [/^k: the seeds/] },
+  { name: "research.mjs takes --ai-questions", patches: [{ file: "research.mjs", from: "if (a.has(\"ai-questions\")) throw new Usage(", to: "if (false) throw new Usage(" }], expect: [/^k: research\.mjs --ai-questions/] },
   { name: "the writer also saves a top-level serviceArea", patches: [{ file: "intake.mjs", from: "b.locations = locs.map((l) => ({ name: String(l.name)", to: "b.serviceArea = locs.flatMap((l) => clean(l.serviceArea) || []); b.locations = locs.map((l) => ({ name: String(l.name)" }], expect: [/^j0:/] },
 ];
 
