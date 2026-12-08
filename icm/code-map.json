@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1367,
+    "sources": 1368,
     "unowned": 0
   },
   "files": [
@@ -579,6 +579,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-capture-list.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-capture.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-checker-rules.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ci-tests-list.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ci-tests.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-city-centres.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-client-board-acceptance.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -652,7 +653,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-prompt-plan.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-proof-gates.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-psi.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-read-bing-browser.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-read-bing-browser.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-read-bing.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ref.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-refactor.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
