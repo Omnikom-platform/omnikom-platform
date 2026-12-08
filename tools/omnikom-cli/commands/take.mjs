@@ -151,6 +151,14 @@ async function work(ctx, sql, worker, run, pewpOf) {
   if (resumed) { const held = await resumeGate(ctx, sql, worker, run, pewp, st.rows, key); if (held) return held; }
   const kind = run.kind === undefined || run.kind === null ? 'full' : String(run.kind);   // job 7g: no kind key = full (an old run_take)
   if (!resumed && kind !== 'full' && kind !== 'missing') return endBlocked(ctx, sql, worker, run, kind, `UNKNOWN-KIND: run ${run.id} has kind '${kind.slice(0, 40)}': take starts only full or missing runs`);
+  // GATHER-AGAIN part 2: run.family = one family of the board; the step map is gather-gate's familySteps (a test hands a fake in ctx.seo.familySteps); a family is a kind missing run
+  let fam = null;
+  if (run.family !== undefined && run.family !== null) {
+    const fname = String(run.family);
+    if (!resumed && kind !== 'missing') return endBlocked(ctx, sql, worker, run, kind, `UNKNOWN-KIND: run ${run.id} has family '${fname.slice(0, 40)}' on kind '${kind.slice(0, 40)}': a family runs only as kind missing`);
+    try { fam = await ((ctx.seo && ctx.seo.familySteps) || (await importRepo('skills/programmatic-enterprise-web-performance/scripts/gather-gate.mjs')).familySteps)(fname); } catch (e) { return endBlocked(ctx, sql, worker, run, kind, `UNKNOWN-FAMILY: ${String((e && e.message) || e).slice(0, 200)}`); }
+    if (fam.blocked !== undefined) return endBlocked(ctx, sql, worker, run, kind, String(fam.blocked || `family ${fname.slice(0, 40)} is not gathered yet`));
+  }
   let fresh = false;
   if (!resumed) {
     // the walls: each ends the run blocked and writes nothing
@@ -174,7 +182,7 @@ async function work(ctx, sql, worker, run, pewpOf) {
   let code = null, said = '';
   try {
     const runner = ctx.run || (await importRepo('tools/proc-guard/index.mjs')).runLimited;
-    const r = await runner(process.execPath, [OMNIKOM, 'seo', resumed ? 'resume' : 'run', key, '--client', run.slug, ...(fresh ? ['--fresh'] : [])], { cwd: ctx.repo, env: { ...ctx.env, OMNIKOM_RUN_ID: run.id, OMNIKOM_RUN_WORKER: worker }, timeout: SEO_MINUTES * 60000 });
+    const r = await runner(process.execPath, [OMNIKOM, 'seo', resumed ? 'resume' : 'run', key, '--client', run.slug, ...(fam ? ['--only', fam.steps.join(','), ...(!resumed && fam.own.length ? ['--again', fam.own.join(',')] : [])] : []), ...(fresh ? ['--fresh'] : [])], { cwd: ctx.repo, env: { ...ctx.env, OMNIKOM_RUN_ID: run.id, OMNIKOM_RUN_WORKER: worker }, timeout: SEO_MINUTES * 60000 });
     code = typeof r.status === 'number' ? r.status : null;
     said = sayOf(r);
   } catch (e) {

@@ -29,7 +29,7 @@ export async function takeTests({ check, cli }) {
   };
   const runner = (code, err = '', ms = 0) => { const calls = []; const run = async (cmd, args, o) => { calls.push({ cmd, args, o }); if (ms) await new Promise(r => setTimeout(r, ms)); return { status: code, stdout: '', stderr: err }; }; return { calls, run }; };
   let n = 0;
-  const go = (argv, w, rn, extra = {}) => { const skillDir = join(root, 's' + (++n)); return cli(['seo', 'take', '--json', ...argv], env, { spawn: w.spawn, run: rn.run, seo: { skillDir }, ...extra }).then(r => ({ ...r, skillDir })); };
+  const go = (argv, w, rn, extra = {}) => { const skillDir = join(root, 's' + (++n)); return cli(['seo', 'take', '--json', ...argv], env, { spawn: w.spawn, run: rn.run, seo: { skillDir, familySteps: extra.fam }, ...extra }).then(r => ({ ...r, skillDir })); };
   const said = (name, ok, d = '') => check('seo take: ' + name, ok === true, d);
 
   // the wall: staging only (the beta uses the staging owner URL); any other target, or none, is refused before a database is asked
@@ -206,5 +206,21 @@ export async function takeTests({ check, cli }) {
     const got = {};
     for (const k of ['missing', 'full']) { const rn = runner(0); await go(ARGS, world([{ ...RUN, kind: k }]), rn); const argv = rn.calls.length === 1 ? rn.calls[0].args.slice(1) : ['--none']; const p = parseArgs(argv); got[k] = { fresh: Boolean(p.flags.fresh), client: p.flags.client, pos: p.positionals.join(' ') }; }
     said('the real flag parser reads fresh false for missing and true for full from the argv take builds', got.missing && got.missing.fresh === false && got.full && got.full.fresh === true && got.full.client === 'test-take' && got.full.pos === 'seo run profile:test-take', JSON.stringify(got)); }
+  // ---- GATHER-AGAIN part 2: one family = one run of kind missing with run.family; the map comes from familySteps (a fake here: no contract is read)
+  const FAKE = { speed: { steps: ['psi', 'crux', 'capture'], own: ['psi', 'crux'] }, trends: { blocked: 'trends has no collector yet' } };
+  const famOf = f => async name => { if (!FAKE[name]) throw new Error('not a family of the contract: ' + name); return FAKE[name]; };
+  const FRUN = { ...RUN, kind: 'missing', family: 'speed' };
+  { const w = world([FRUN]), rn = runner(0); await go(ARGS, w, rn, { fam: famOf() });
+    const args = rn.calls.length === 1 ? rn.calls[0].args.slice(1) : [];
+    said('T1 a family run spawns seo run with --only STEPS --again OWN and no --fresh', args.join(' ') === 'seo run profile:test-take --client test-take --only psi,crux,capture --again psi,crux', JSON.stringify(args)); }
+  { const w = world([{ ...FRUN, family: 'trends' }]), rn = runner(0), r = await go(ARGS, w, rn, { fam: famOf() });
+    said('T2 a not-live family ends blocked with the contract reason and no child', rn.calls.length === 0 && /service\.run_end\('11111111[^']*'::uuid, 'w1', 'blocked', 'trends has no collector yet'/.test(sqlAll(w)) && r.json.data.took[0].state === 'blocked', r.all.slice(0, 300) + sqlAll(w).slice(-200)); }
+  { const w = world([{ ...FRUN, kind: 'full' }]), rn = runner(0), r = await go(ARGS, w, rn, { fam: famOf() });
+    said('T3 a family on kind full ends blocked UNKNOWN-KIND and no child', rn.calls.length === 0 && /'blocked', 'UNKNOWN-KIND/.test(sqlAll(w)), r.all.slice(0, 300) + sqlAll(w).slice(-200)); }
+  { const w = world([{ ...FRUN, family: 'nowhere' }]), rn = runner(0);  await go(ARGS, w, rn, { fam: famOf() });
+    said('an unknown family ends blocked with the error text and no child', rn.calls.length === 0 && /'blocked', '[^']*not a family of the contract: nowhere/.test(sqlAll(w)), sqlAll(w).slice(-200)); }
+  { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()], run: FRUN }), rn = runner(0); await go(ARGS, w, rn, { fam: famOf() });
+    const args = rn.calls.length === 1 ? rn.calls[0].args.slice(1) : [];
+    said('T4 a resumed family run spawns seo resume with --only STEPS and no --again', args.join(' ') === 'seo resume profile:test-take --client test-take --only psi,crux,capture', JSON.stringify(args)); }
   rmSync(root, { recursive: true, force: true });
 }
