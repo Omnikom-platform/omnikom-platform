@@ -4,7 +4,7 @@
 Rewritten in place, under 60 lines; last 2026-12-05. Features: `docs/product/1-product.md`. Method: `docs/departments/README.md`. Back in: `resume\RESUME.md`.
 
 ## Now
-- Product: 84 of 102 rows WORK, 18 PARTLY, 0 MISSING (checked by CI). CRM 26, 0, 0 of 26; dashboard 22, 5, 0 of 27;
+- Product: 84 of 103 rows WORK, 19 PARTLY, 0 MISSING (checked by CI). CRM 26, 0, 0 of 26; dashboard 22, 6, 0 of 28;
   backend 15, 3, 0 of 18; factory 10, 0, 0 of 10; hardening 11, 10, 0 of 21.
 - The states were read from the code on 2026-11-20; the readers ran no test, so a staging proof is the book's record.
   Production: `bring-up` ran 2026-11-21 (`BRING-UP OK: 37 changed`); no tables, data or functions yet, the first promote waits on him.
