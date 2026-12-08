@@ -42,6 +42,7 @@
   { "file": "test-social-words.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-client-copy-pdf.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-copy-steps.mjs", "plain": [], "mutants": ["--mutants"] },
+  { "file": "test-next-step.mjs", "plain": [], "mutants": [] },
   { "file": "test-copy-rules.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-copy-design.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-copy-gates.mjs", "plain": [], "mutants": ["--mutants"] },
