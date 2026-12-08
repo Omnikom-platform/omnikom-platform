@@ -88,7 +88,7 @@ EXP const indexCoverage = async () => { c('index'); return { type: 'index' }; };
 const PROFILE = { id: 'f', name: 'Fixture Co', domain: 'fixture.test', business: { name: 'Fixture Co' }, services: ['alpha', 'beta', 'gamma'], serviceAreas: [{ city: 'A', state: 'CA', lat: 1, lng: 2 }, { city: 'B', state: 'CA', lat: 1, lng: 3 }], competitors: ['rival.test'], social: [{ platform: 'instagram' }, { platform: 'youtube' }], directories: [{ name: 'dir', url: 'https://dir.test/{city}' }] };
 async function collected(opts, env = null, profile = PROFILE) {
   const top = path.join(TMP, 'c' + (seq++)), t = path.join(top, 'collector', 'src');
-  for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'discover.mjs', 'index-tier.mjs']) put(path.join(t, f), fs.readFileSync(path.join(SRC, f), 'utf8'));
+  for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'discover.mjs', 'index-tier.mjs', 'rival-reads.mjs']) put(path.join(t, f), fs.readFileSync(path.join(SRC, f), 'utf8'));
   copyIf(SRC, t, 'client-plan.mjs');
   placeRules(path.join(top, 'scripts'));
   copyIf(SRC, t, 'reading.mjs');
@@ -113,7 +113,7 @@ const MUTANTS = [
   [4, 'demand runs trends', 'collector/src/families.mjs', "lanes: ['autocomplete', 'serp']", "lanes: ['autocomplete', 'serp', 'trends']"],
   [5, 'the maps floor drops the grid', 'collector/src/families.mjs', 'count(p.cities) + 3 * 3', 'count(p.cities)'],
   [6, 'a cap takes the first seeds only', 'collector/src/collect.mjs', 'if (only) seeds = spreadByService(seeds);', ''],
-  [7, 'the reputation lane leaks into every family', 'collector/src/collect.mjs', "(on('reputation') ?", '(true ?'],
+  [7, 'the reputation lane leaks into every family', 'collector/src/rival-reads.mjs', "if (on('reputation'))", 'if (true)'],
   [7, 'the index lane leaks into every family', 'collector/src/collect.mjs', "const idx = on('index') ?", 'const idx = true ?'],
   [8, 'a family drifts from its contract row', 'collector/src/families.mjs', "  trends: { row: 'trends',", "  trend: { row: 'trends',"],
   [8, 'a floor drifts from the contract threshold', 'collector/src/families.mjs', 'floor: () => 6, target: seedCap, gap: \'the floor is 6 subjects', 'floor: () => 5, target: seedCap, gap: \'the floor is 6 subjects'],
@@ -135,7 +135,7 @@ const MUTANTS = [
   [14, 'a blocked try replaces a good reading', 'collector/src/reading.mjs', 'if (!old || unread(old) || !un(row))', 'if (true)'],
   [14, 'the kept reading counts as read now', 'scripts/capture-collect.mjs', 'tried?.triedAt >= started ?', 'false ?'],
   [14, 'a hand-read directory row is dropped', 'collector/src/reading.mjs', ', ...old.filter((o) => !rows.some((r) => r.directory === o.directory))', ''],
-  [15, 'a walled trends read leaves no row', 'collector/src/collect.mjs', " ?? { service: svc, blocked: 'no region rows read (walled)' }", ''],
+  [15, 'a walled trends read leaves no row', 'collector/src/collect.mjs', " ?? { service: t.service, blocked: 'no region rows read (walled)' }", ''],
   [15, 'a walled search leaves no row', 'collector/src/collect-to-captures.mjs', "filter(b => b.type === 'serp').forEach", "filter(b => b.type === 'serp' && b.serp).forEach"],
   [15, 'the gate cannot see a not-read row', 'collector/src/reading.mjs', '? { ...row, blocked: why } : row', '? row : row'],
   [15, 'the importer reads a blocked search as a result', 'scripts/research-serp-import.mjs', 'if (cap.robotCheck || cap.blocked)', 'if (cap.robotCheck)'],
@@ -388,7 +388,7 @@ test('13 on-demand-is-never-owed: the manifest rules, the stations and the board
 function writers(stubs = {}) {
   const t = path.join(TMP, 'w' + (seq++)), src = path.join(t, 'collector', 'src');
   placeRules(path.join(t, 'scripts'));
-  for (const f of ['reading.mjs', 'collect-to-captures.mjs', 'collect-directories.mjs', 'sources-extra.mjs', 'mapsList.mjs']) copyIf(SRC, src, f);
+  for (const f of ['reading.mjs', 'collect-to-captures.mjs', 'collect-directories.mjs', 'sources-extra.mjs', 'mapsList.mjs', 'rival-reads.mjs', 'sitemap-read.mjs']) copyIf(SRC, src, f);
   for (const [f, text] of Object.entries(stubs)) put(path.join(src, f), text.replace(/\bEXP /g, 'export '));
   return { t, src, load: (f) => import(pathToFileURL(path.join(src, f)).href) };
 }
@@ -421,7 +421,7 @@ test('14 a-blocked-try-never-replaces-a-reading: the earlier reading stays, date
   assert.equal(rows['hand.test']?.name, 'Fixture Co');
   // ... and the adapter calls such a run blocked or partial, never read
   const kids = (...maps) => (w) => {
-    for (const e of ['collect-maps.mjs', 'collect-to-captures.mjs']) copyIf(SRC, path.join(w.t, 'collector', 'src'), e);
+    for (const e of ['collect-maps.mjs', 'collect-to-captures.mjs', 'rival-reads.mjs']) copyIf(SRC, path.join(w.t, 'collector', 'src'), e);
     put(path.join(w.t, 'collector', 'src', 'sources-extra.mjs'), 'export const mapsGrid = async () => (' + JSON.stringify({ maps }) + ');');
     put(path.join(w.t, 'collector', 'src', 'business-profile.mjs'), 'export const captureOwnProfile = async () => null;');   // the own-profile read is test-gbp-profile.mjs
     put(path.join(w.t, 'collector', 'src', 'net.mjs'), 'export const ensureExits = async (e) => ({ live: e, dead: [] }); export const ensureBridge = async () => {}; export const stopBridge = () => {};');
