@@ -19,7 +19,7 @@ const sumRead = (rows, k) => { const v = rows.map((r) => r[k]).filter((x) => x !
 export const def = {
   module: "reputation", dir: "reputation", out: "reputation", script: "import-reputation.mjs",
   how: "the main session reads each review site in the owner's browser (no login, 45 s apart, never a reviewer's name) and saves one file per subject and site as <pewp>/captures/reputation/<subject>-<site>.json in the format at the top of scripts/import-reputation.mjs",
-  check(j) {
+  check(j, ctx = {}) {
     const e = [];
     const leaked = PRIVATE.filter((k) => k in j);
     if (leaked.length) e.push(`holds reviewer names or review text (${leaked.join(", ")}): never copied, remove the field and capture again`);
@@ -40,7 +40,7 @@ export const def = {
     }
     if (j.url != null && !isHttp(j.url)) e.push("url is not an http(s) address");
     if (e.length) return { errors: e };
-    return { errors: [], row: { subject: j.subject.trim().toLowerCase(), site: j.site.trim().toLowerCase(), listed: j.listed, rating, ratingScale: scale, reviewCount: reviews, newestReviewDate: newest, daysSinceNewest: daysSince(newest), complaintCount: complaints, accredited: j.listed ? (j.accredited ?? null) : null, url: j.url || null } };
+    return { errors: [], row: { subject: j.subject.trim().toLowerCase(), site: j.site.trim().toLowerCase(), listed: j.listed, rating, ratingScale: scale, reviewCount: reviews, newestReviewDate: newest, daysSinceNewest: daysSince(newest, ctx.now), complaintCount: complaints, accredited: j.listed ? (j.accredited ?? null) : null, url: j.url || null } };
   },
   summarize(rows) {
     const subjects = [...new Set(rows.map((r) => r.subject))].sort((a, b) => (a === "client" ? -1 : b === "client" ? 1 : a.localeCompare(b)));
