@@ -93,7 +93,7 @@ const liveFiles = pattern => globPaths(pattern).flatMap(p => filesUnder(p));
 function prepare(manifest, vars, named = []) {
   return runOrder(manifest).steps.filter(s => !s.onDemand || named.includes(s.id)).map(s => ({   // an onDemand step is part of a run only when --only or --from names it
     id: s.id, module: s.module, what: s.what, script: s.script, waiting: isWaiting(s), heavy: s.heavy, hits: s.hits,
-    needsKeys: s.needsKeys, optionalKeys: s.optionalKeys ?? [], dependsOn: s.dependsOn, timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true,
+    needsKeys: s.needsKeys, optionalKeys: s.optionalKeys ?? [], dependsOn: s.dependsOn, timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true, skipWithoutKey: typeof s.skipWithoutKey === 'string' ? s.skipWithoutKey : null,
     work: s.needsBrowser === 'work', needsBrowser: s.needsBrowser, needsAi: s.needsAi, needsPerson: s.needsPerson, engines: Array.isArray(s.engines) ? s.engines : [], skipWhen: s.skipWhen ?? null, unlessSkipped: s.unlessSkipped ?? {},
     args: substitute(s.args, vars),
     inputs: substitute(s.inputs, vars), outputs: substitute(s.outputs, vars),
@@ -324,7 +324,7 @@ export async function runSeo(o) {
   const isRuled = id => rowFor(id).ruling === 'not gathered';   // a settled dependency whose ruling counts (the same test as the sheet's)
   // an input that only a ruled source could have written does not hold a step back: the path is an output (the same path, or one inside an output folder) of a step that in THIS run is ruled not gathered
   // or skipped because its sources were, and of no step that RAN (that step should have written it)
-  const owedByRuling = id => settled.has(id) && (isRuled(id) || (stateOf(id) === 'SKIPPED' && settled.get(id).entry.rule === SOURCE_RULED));
+  const owedByRuling = id => settled.has(id) && (isRuled(id) || (stateOf(id) === 'SKIPPED' && (settled.get(id).entry.rule === SOURCE_RULED || settled.get(id).entry.rule === 'no-key')));
   const ranOwed = id => settled.has(id) && stateOf(id) === 'RUN';
   // "nothing but ruled sources could have put anything there": every output that is the path, lies under it or lies INSIDE it (the input is a parent folder of the output) belongs to a ruled or skipped-by-D step, there is at least one,
   // and no step that RAN has such an output (the two ran-guards say it twice on purpose: a step that ran should have made the file)
@@ -408,6 +408,7 @@ export async function runSeo(o) {
     }
     if (!step.waiting) {
       const lacking = step.needsKeys.filter(k => !keyPresent(k));
+      if (lacking.length && step.skipWithoutKey) return { final: { entry: { id: step.id, module: step.module, state: 'SKIPPED', rule: 'no-key', line: `SKIPPED: ${lacking.length === 1 ? 'key' : 'keys'} ${lacking.join(', ')} not set; ${step.skipWithoutKey}`, endedAt: iso(Date.now()) }, how: null, store: true } };
       if (lacking.length) return { final: { entry: blocked(step, `BLOCKED: ${lacking.length === 1 ? 'key' : 'keys'} ${lacking.join(', ')} not set | unblocks: set ${lacking.length === 1 ? 'it' : 'them'} in the environment or pass --env-file with ${lacking.length === 1 ? 'it' : 'them'}`, true), store: true } };
     }
     let without = null;   // the inputs of a ruled source this step starts without (listed on its row)

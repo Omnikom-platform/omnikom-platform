@@ -568,6 +568,7 @@
    "needsKeys": [
     "BING_WEBMASTER_KEY"
    ],
+   "skipWithoutKey": "research runs without Bing demand",
    "heavy": false,
    "hits": "third-party:ssl.bing.com",
    "pace": "the script's own call cap (60)",
@@ -1323,7 +1324,8 @@
    "needsBrowser": "none",
    "needsAi": false,
    "needsPerson": false,
-   "needsKeys": [
+   "needsKeys": [],
+   "optionalKeys": [
     "BING_WEBMASTER_KEY"
    ],
    "heavy": true,
