@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1393,
+    "sources": 1397,
     "unowned": 0
   },
   "files": [
@@ -326,6 +326,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/aim.mjs","owner":"seo-and-audits","exports":["humanClick","humanClickXY","humanScroll"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs","owner":"seo-and-audits","exports":["bboxFromPoint","bingLocal","parseBingLocal"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/bing-local.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/bing-local.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/src/browser-channel.mjs","owner":"seo-and-audits","exports":["CHROME_PATHS","EDGE_PATHS","NO_BROWSER_LINE","pickChannel"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/stage-guard.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/business-profile.mjs","owner":"seo-and-audits","exports":["captureOwnProfile","corroboration","parseHtml","parsePlace","parseSearch","placesOf","profileLink"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/client-plan.mjs","owner":"seo-and-audits","exports":["ProfileBlocked","buildProfile","planJobs"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect-amrit.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -359,12 +360,14 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs","owner":"seo-and-audits","exports":["ads","bingDebug","directories","extractGoogleAds","indexCoverage","mapsGrid","reputation","sitemapIndex","social","trends"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/sources.mjs","owner":"seo-and-audits","exports":["autocomplete","bingAutocomplete","browserJob","competitorHtml","wikiEntity"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/us-browser-reader.test.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/src/stage-guard.mjs","owner":"seo-and-audits","exports":["BROWSER_JOB_MS","STAGE2_MS","UNBLOCKS_WALL","attemptLine","boundedJob","runStage2","stage2Stopped","swapAttempts"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/stage-guard.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/stream-collect.mjs","owner":"seo-and-audits","exports":["autocomplete","collectLocal","collectLocalBing","fetchSite","geoFor","matchBusiness"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/transport.mjs","owner":"seo-and-audits","exports":["httpSend","isBotCatch","liveExits","request","setLiveExits","swapOnCatch"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/transport.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/us-browser-fallback.mjs","owner":"seo-and-audits","exports":["usReaderToFb","usSerpFallback"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/us-browser-reader.mjs","owner":"seo-and-audits","exports":["dry","exitIsUS","parseSerpHtml","parseTrends","parseTrendsResult","read","readWithRecovery","spike","wallIoFor"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/us-browser-reader.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/uule.mjs","owner":"seo-and-audits","exports":["uuleFor"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/test/collect-import-closure.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/test/stage-guard.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/test/transport.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/test/us-browser-reader.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/fixtures/build-fixtures.mjs","owner":"seo-and-audits","exports":["PLAN_FLAGS"],"tests":["tools/audit/test/run.mjs","tools/audit/test/sec.mjs","tools/golive/search-gate.test.mjs"],"feature":""},
@@ -695,6 +698,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-social-words.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-source-tables.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-speed-words.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-stage-guard-mutants.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-start.mjs","owner":"seo-and-audits","exports":["runScenarios"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-stations.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-step-contracts.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

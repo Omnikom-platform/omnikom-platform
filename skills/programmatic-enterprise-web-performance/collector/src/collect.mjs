@@ -3,6 +3,7 @@ import { planJobs } from './client-plan.mjs';
 import { ensureExits, ensureBridge, stopBridge } from './net.mjs';
 import { setLiveExits, swapOnCatch } from './transport.mjs';
 import { pool } from './pool.mjs';
+import { runStage2, boundedJob, BROWSER_JOB_MS } from './stage-guard.mjs';
 import * as src from './sources.mjs';
 import { writeSnapshot } from './snapshot.mjs';
 import { mapsGrid, trends, social, reputation, ads, indexCoverage } from './sources-extra.mjs';
@@ -77,9 +78,14 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
     const s2 = Date.now();
     const jobs = plan.search.filter(j => on(j.type));   // no localpack job: mapsGrid is the canonical local-grid signal; localpack duplicated it and produced 0
     jobs.forEach((j, i) => { j.egress = exits[i % exits.length]; });   // one IP per lane, round-robin
-    const gpool = await pool(jobs, (j) => swap((e) => src.browserJob({ ...j, egress: e }), j.egress, j.type), concurrency);
     const dirJobs = (on('directories') ? plan.directory : []).map(j => ({ ...j, egress: exits[0] }));
-    const dpool = await pool(dirJobs, (j) => src.browserJob(j), 1);     // directories serial — DataDome/Cloudflare are heat-sensitive
+    // runStage2 (stage-guard.mjs): one deadline per job and one for the stage, a log line per attempt, no browser = BLOCKED line
+    const s2r = await runStage2({ groups: [
+      { items: jobs, worker: (j) => swap((e) => src.browserJob({ ...j, egress: e }), j.egress, j.type), concurrency },
+      { items: dirJobs, worker: (j) => src.browserJob(j), concurrency: 1 },     // directories serial — DataDome/Cloudflare are heat-sensitive
+    ] });
+    const [gpool, dpool] = s2r.results;
+    if (s2r.blocked) snap.timing.stage2_blocked = s2r.blocked.line + (s2r.blocked.unblocks ? ' | unblocks: ' + s2r.blocked.unblocks : '');
     snap.data.browser = [...gpool, ...dpool];
     snap.timing.stage2_discover_s = +((Date.now() - s2) / 1000).toFixed(1);
     clog('stage2 discover done');
@@ -106,7 +112,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
     plan3.filter(t => t.k === 'ads').forEach(t => cc.push({ k: 'ads', run: (e) => ads(t.subject, t.library, t.query, { egress: e }), ctx: t.ctx }));
     cc.forEach((t, i) => { t.egress = exits[i % exits.length]; });
     clog('cross-cutting start (' + cc.length + ' tasks)');
-    const ccOut = await pool(cc, (t) => swap(t.run, t.egress, t.ctx), exits.length);
+    const ccOut = await pool(cc, (t) => boundedJob(() => swap(t.run, t.egress, t.ctx), BROWSER_JOB_MS, t.k), exits.length);
     clog('cross-cutting done');
     const bucket = { trends: [], social: [], reputation: [], ads: [] };
     ccOut.forEach((v, i) => { if (v != null) bucket[cc[i].k].push(v); });
