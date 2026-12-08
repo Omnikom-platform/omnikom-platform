@@ -1,6 +1,6 @@
 // The client page of the staff tool (STAFF-SCREENS-BOARD-LAYOUT): the hero and the 14 family tiles as plain functions of what service.client_data answers.
-// Pure: no React, no router. The page has ONE gather button (job 9's makeGatherer, queue_run kind 'missing'); a tile never carries one: a short tile says so and links to it.
-// DP-1.7-25 (hero), DP-1.7-26 (tiles), DP-1.7-28 (the button) in docs/blueprint/16-DESIGN-PARTS.md carry every word below.
+// Pure: no React, no router. The page has ONE gather button (job 9's makeGatherer, queue_run kind 'missing'); a short tile also carries its own Gather of one family (GATHER-PER-FAMILY), through the same makeGatherer.
+// DP-1.7-25 (hero), DP-1.7-26 (tiles), DP-1.7-28 (the button), DP-1.7-29 (a tile's Gather) in docs/blueprint/16-DESIGN-PARTS.md carry every word below.
 import { t } from '../../plan';
 import { canGather, makeGatherer, type ActiveRun, type BoardPart, type QueueRun } from './parts-view';
 
@@ -27,7 +27,9 @@ export const TILE_WORDS = {
 };
 export const GATHER_ALL_LABEL = t('DP-1.7-28', 'Gather all missing data');
 export const GATHER_WORDS = { loading: t('DP-1.7-28', 'The score is still loading.'), failed: t('DP-1.7-28', 'The score could not be read, so gathering is off.') };
-/** the id of the page button; a short tile links to it. It never says the verb, so a tile has no word of its own for it. */
+/** the word a short tile's Gather button starts with (DP-1.7-29); the family's words follow */
+export const GATHER_WORD = t('DP-1.7-29', 'Gather');
+/** the id of the page button; a short tile's line links to it */
 export const GATHER_ALL_ID = 'run-missing';
 
 export interface Hero { pct: string | null; bar: number | null; firstBreak: string | null; steps: string }
@@ -43,6 +45,7 @@ export interface Tile {
   bar: { have: number; of: number; pct: number };
   fixedBy: { text: string; wrap: 2 };
   short: null | { text: string; href: string };
+  gather: null | { family: string; label: string };
   lines: string[]; open: boolean; spanRow: boolean;
 }
 const sentence = (s: string): string => { const l = s.toLowerCase(); return l.charAt(0).toUpperCase() + l.slice(1); };
@@ -59,6 +62,7 @@ export function tilesView(rows: FamilyRow[], open: string[] = []): Tile[] {
       bar: { have: counted ? (r.have as number) : 0, of: counted ? (r.of as number) : 0, pct },
       fixedBy: { text: `${TILE_WORDS.fixedBy}: ${r.fixedBy && r.fixedBy.length ? r.fixedBy.join(', ') : TILE_WORDS.none}`, wrap: 2 as const },
       short: r.short ? { text: r.short, href: '#' + GATHER_ALL_ID } : null,
+      gather: r.short ? { family: r.family, label: GATHER_WORD + ' ' + r.family.replace(/-/g, ' ') } : null,
       lines: [r.detail, r.note, r.source ? `${TILE_WORDS.source}: ${r.source}` : null].filter((x): x is string => Boolean(x)),
       open: isOpen, spanRow: isOpen,
     };
@@ -74,6 +78,11 @@ export function gatherAllView(parts: BoardPart[], activeRun: ActiveRun | null, r
   if (read !== 'ok') return { id: GATHER_ALL_ID, label: GATHER_ALL_LABEL, disabled: true, reason: read === 'loading' ? GATHER_WORDS.loading : GATHER_WORDS.failed };
   const c = canGather(parts, activeRun);
   return { id: GATHER_ALL_ID, label: GATHER_ALL_LABEL, disabled: !c.ok, reason: c.reason };
+}
+
+/** one press of a short tile's Gather: queue_run with kind 'missing' and that tile's family, once, through makeGatherer (which checks canGather first) */
+export function pressGatherTile(queueRun: QueueRun, family: string, parts: BoardPart[], activeRun: ActiveRun | null, flight?: { current: boolean }): Promise<{ ok: boolean; notice: string }> {
+  return makeGatherer(queueRun, flight, family)(parts, activeRun);
 }
 
 /** one press: queue_run with kind 'missing' once, through job 9's makeGatherer (which checks canGather first) */

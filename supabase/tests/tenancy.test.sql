@@ -4738,7 +4738,7 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   n := test.t57_audits(); perform service.set_part(s, w, 'index', 'auto'); assert test.t57_audits() = n + 1, 'T57f set_part one row';
   n := test.t57_audits(); perform service.apply_plan(s, w, '[]'::jsonb); assert test.t57_audits() = n + 1, 'T57f apply_plan one row';
   assert (select count(*) from audit_log where workspace_id = w and actor <> '00000000-0000-0000-0000-00000000005f') = 0, 'T57f every row names the staff login';
-  assert not has_function_privilege('authenticated', 'service.queue_run(jsonb,uuid,audit_type,text)', 'execute') and has_function_privilege('omnikom_fn', 'service.queue_run(jsonb,uuid,audit_type,text)', 'execute'), 'T57f closed to authenticated, open to the function role';
+  assert not has_function_privilege('authenticated', 'service.queue_run(jsonb,uuid,audit_type,text,text)', 'execute') and has_function_privilege('omnikom_fn', 'service.queue_run(jsonb,uuid,audit_type,text,text)', 'execute'), 'T57f closed to authenticated, open to the function role';
 end $$;
 -- (g) the same refusal from all nine functions of migrations 56 and 57 (two copies of one staff check, tied by one test): the same error code and text
 --     for owner A (no staff row) and for staff without an open window; staff_close needs only staff with MFA, so staff without a window may close (nothing to close)
@@ -4812,6 +4812,33 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   t := service.run_take('t58-k');
   assert t ->> 'id' = r2::text and t ->> 'kind' = 'full', 'T58k a full run is taken with kind full';
   perform service.run_end(r2, 't58-k', 'done', null);
+end $$;
+-- (a3) T-gather-family (GATHER-PER-FAMILY, migration 67): queue_run takes a family (the 5th argument) on a missing run only; run_take returns it; one queued run per client stays one.
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w2 uuid := '58585858-0000-0000-0000-000000000001'; r2 uuid; t jsonb; n bigint; begin
+  n := (select count(*) from audit_runs a where a.workspace_id = w2);
+  perform test.expect_error(format($q$select service.queue_run(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), %L, 'one', 'full', 'speed')$q$, w2), 'I-ANSWER family');
+  perform test.expect_error(format($q$select service.queue_run(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), %L, 'one', 'missing', 'nope')$q$, w2), 'I-ANSWER family');
+  perform test.expect_error(format($q$select service.queue_run(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), %L, 'one', 'missing', '')$q$, w2), 'I-ANSWER family');
+  assert (select count(*) from audit_runs a where a.workspace_id = w2) = n, 'Tgf a refused family made no run';
+  perform test.expect_error(format($q$insert into public.audit_runs (workspace_id, audit_type, kind, family, position, requested_by) values (%L, 'one', 'full', 'speed', private.run_position(%L), '00000000-0000-0000-0000-00000000005f')$q$, w2, w2), 'audit_runs_family');
+  perform test.expect_error(format($q$insert into public.audit_runs (workspace_id, audit_type, kind, family, position, requested_by) values (%L, 'one', 'missing', 'nope', private.run_position(%L), '00000000-0000-0000-0000-00000000005f')$q$, w2, w2), 'audit_runs_family');
+  r2 := service.queue_run(s, w2, 'one', 'missing', 'speed');
+  assert (select a.family = 'speed' and a.kind = 'missing' and a.state::text = 'queued' from audit_runs a where a.id = r2), 'Tgf a missing run is stored with family speed';
+  assert (select l.detail ->> 'family' = 'speed' from audit_log l where l.target = r2::text and l.action = 'run-queue'), 'Tgf the audit row names the family';
+  perform test.expect_error(format($q$select service.queue_run(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), %L, 'one', 'missing', 'speed')$q$, w2), 'I-ANSWER run: a run is already active');
+  assert (select count(*) from audit_runs a where a.workspace_id = w2 and a.state::text = 'queued') = 1, 'Tgf a second press while the first is queued leaves one queued run';
+  t := service.run_take('t58-f');
+  assert t ->> 'id' = r2::text and t ->> 'family' = 'speed' and t ->> 'kind' = 'missing', 'Tgf run_take returns the family beside the kind';
+  perform service.run_end(r2, 't58-f', 'done', null);
+  r2 := service.queue_run(s, w2, 'one', 'missing');
+  assert (select a.family is null from audit_runs a where a.id = r2), 'Tgf no family is stored as null';
+  t := service.run_take('t58-f');
+  assert t ->> 'id' = r2::text and t -> 'family' = 'null'::jsonb and t ? 'family', 'Tgf run_take returns a family key that is null for a whole-client run';
+  perform service.run_end(r2, 't58-f', 'done', null);
+  r2 := service.queue_run(s, w2);
+  assert (select a.family is null from audit_runs a where a.id = r2), 'Tgf a full run has no family';
+  perform service.run_take('t58-f');
+  perform service.run_end(r2, 't58-f', 'done', null);
 end $$;
 -- (b) the heartbeat: the worker only; (c) the stale rule: a RUNNING run with a heartbeat older than 15 minutes is failed by the next take
 do $$ declare w uuid := '58585858-0000-0000-0000-000000000000'; r uuid := test.t58_active('58585858-0000-0000-0000-000000000000'); t jsonb; begin
@@ -4927,7 +4954,7 @@ do $$ declare f text; begin
   end loop;
   assert not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname in ('run_take', 'run_beat', 'run_end', 'run_step', 'run_document', 'run_wait', 'run_import') and p.proargnames[1] = 'p_claims'), 'T58h no machine function takes claims';
   assert (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname = 'queue_run') = 1, 'T58h one queue_run only (the old signature was dropped)';
-  assert has_function_privilege('service_role', 'service.queue_run(jsonb,uuid,audit_type,text)', 'execute') and has_function_privilege('omnikom_fn', 'service.queue_run(jsonb,uuid,audit_type,text)', 'execute') and not has_function_privilege('authenticated', 'service.queue_run(jsonb,uuid,audit_type,text)', 'execute'), 'T58h queue_run keeps its grants';
+  assert has_function_privilege('service_role', 'service.queue_run(jsonb,uuid,audit_type,text,text)', 'execute') and has_function_privilege('omnikom_fn', 'service.queue_run(jsonb,uuid,audit_type,text,text)', 'execute') and not has_function_privilege('authenticated', 'service.queue_run(jsonb,uuid,audit_type,text,text)', 'execute'), 'T58h queue_run keeps its grants';
   assert not has_function_privilege('authenticated', 'private.run_position(uuid)', 'execute') and not has_function_privilege('service_role', 'private.run_mine(uuid,text)', 'execute'), 'T58h the private helpers are closed';
 end $$;
 -- (i) 58b: queue_run takes a kind (full or missing); waiting_claude keeps the worker and counts as active; the board says what each part holds
