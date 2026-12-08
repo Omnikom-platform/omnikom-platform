@@ -204,7 +204,7 @@ export function makeCheck({ bail = false, timed = false, now = Date.now, out = l
     s.total++; if (!ok) s.failed++;
     const line = `${ok ? 'ok  ' : 'FAIL'}${timed ? ` [${((now() - t0) / 1000).toFixed(0)}s]` : ''} ${name}${ok || !detail ? '' : ': ' + String(detail).slice(0, 300)}`;
     if (ok || !bail) { out(line); return; }
-    stopOut(`${line}\n\nFAILED: ${s.total - s.failed} of ${s.total} checks passed, ${s.failed} FAILED (--bail: stopped at the first FAIL)\n`);
+    stopOut(`${s.failed === 0 ? `FAIL --bail stopped on a check that passed: ${line}` : line}\n\nFAILED: ${s.total - s.failed} of ${s.total} checks passed, ${s.failed} FAILED (--bail: stopped at the first FAIL)\n`);
     exit(1);
   };
   return { check, counts: () => ({ ...s }) };
@@ -452,6 +452,20 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   const b3 = run(false, [true, false, true, false]);
   check('mutate run: without --bail every FAIL is printed and the run goes on to the end (the full run and the baseline are unchanged)',
     b3.exits.length === 0 && b3.ran === 4 && b3.said.filter(l => l.startsWith('FAIL')).length === 2 && b3.counts.failed === 2, JSON.stringify(b3));
+
+  // the stop path reached with 0 FAILED counted (the row-656 mutant sends an ok check there): it must write a FAIL line naming the check, or a suite stopped by a runner fault shows no FAIL line at all
+  const stopDir = mkdtempSync(join(tmpdir(), 'omnikom-cli-stopfx-'));
+  try {
+    const srcText = readFileSync(join(CLI_ROOT, 'test', 'mutate-run.mjs'), 'utf8'), okPath = 'if (ok || !bail) ' + '{ out(line); return; }';
+    const okHits = srcText.split(okPath).length - 1;   // the patch must apply, or a green run proves nothing
+    const mutFile = join(stopDir, 'mutated.mjs');
+    writeFileSync(mutFile, srcText.split(okPath).join('if (!bail) ' + '{ out(line); return; }'));
+    const mm = okHits === 1 ? await import(pathToFileURL(mutFile).href) : null;
+    const said0 = [], stopped0 = [];
+    if (mm) { const m0 = mm.makeCheck({ bail: true, out: l => said0.push(l), stopOut: t => stopped0.push(t), exit: () => {} }); m0.check('c1 passes', true); }
+    check('mutate run: a --bail stop reached with 0 FAILED counted writes a line that starts "FAIL " and names the passed check, before the counts line',
+      okHits === 1 && stopped0.length === 1 && /^FAIL --bail stopped on a check that passed: ok   c1 passes\n/.test(stopped0[0]) && stopped0[0].includes('FAILED: 1 of 1 checks passed, 0 FAILED'), JSON.stringify({ okHits, stopped0 }));
+  } finally { rmSync(stopDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); }
 
   // a child process of this runner file with --bail on a small fixture: an ok check does not stop it, the first FAIL does (the marker lines show where it went)
   const fxDir = mkdtempSync(join(tmpdir(), 'omnikom-cli-bailfx-'));
