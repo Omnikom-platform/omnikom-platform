@@ -381,7 +381,7 @@ export async function run(ctx, o = {}) {
   const noDemand = (c) => c.seed !== true && (c.volume.value == null || c.volume.value === 0); // a measured 0 is no demand: such a NON-SEED search is not a target either (a seed always is: D10)
   let clusters = built.filter((c) => !noDemand(c)), unmeasured = built.filter(noDemand);
   // PLAN-NO-VOLUME-FALLBACK: when no search has a volume the plan is still made: every search stays, ranked by the other signals (built is sorted by priority), each volume null with the reason
-  const noVolumeFallback = !clusters.length && built.length > 0;
+  const noVolumeFallback = !clusters.length && built.length > 0 && built.every((c) => c.volume?.value == null); // a measured 0 is a volume (no demand), not a gap: it never rides the fallback
   if (noVolumeFallback) { clusters = built.map((c) => (c.volume?.value == null ? { ...c, volume: { ...c.volume, reason: NO_VOLUME } } : c)); unmeasured = []; }
   W(path.join(ctx.rdir, "unmeasured.json"), { generatedAt: iso(), why: "no free source gave a volume for these searches (Keyword Planner export, Bing key or Search Console would); they are not in targets.json", searches: unmeasured.map((c) => ({ primaryQuery: c.primaryQuery, queries: c.queries, intent: c.intent, location: c.location, volume: c.volume })) });
   if (!clusters.length) { const m = `none of the ${built.length} searches has a sourced volume, so targets.json is not written (a volume is never invented): export Keyword Planner ideas as CSV (--kwp-file), set BING_WEBMASTER_KEY, or connect Search Console`; W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps }); W(path.join(ctx.rdir, "report.md"), reportMd(ctx, S, { clusters: [] }, steps, req, {}, unmeasured)); throw new Blocked(m); }
