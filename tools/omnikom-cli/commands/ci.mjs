@@ -5,8 +5,7 @@
 // action that stands for it; a step that is not in the table FAILS its job ("step not mapped: <name>"), and so does a step that uses a
 // key the reader does not model, so ci.yml cannot grow a check that this command skips.
 // Text output: one line per job `PASS|FAIL <id>  <last line>`, then `ci: <n> jobs, <p> PASS, <f> FAIL`. Exit 0 all PASS, 1 any FAIL, 2 usage.
-import { readFileSync, existsSync, readdirSync, statfsSync } from 'node:fs';
-import { tmpdir, freemem, totalmem } from 'node:os';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname, delimiter, basename } from 'node:path';
 import { Usage } from '../lib/errors.mjs';
 import { CHANGED_PARTS } from '../lib/select.mjs';
@@ -355,13 +354,8 @@ const actions = {
     const wantMajor = (/PostgreSQL (\d+)/.exec(step.name) || [])[1], haveMajor = (/\)\s*(\d+)/.exec(line) || [])[1];
     return { ok: true, lines: [`${line} (initdb found${wantMajor && haveMajor && wantMajor !== haveMajor ? `; CI runs PostgreSQL ${wantMajor}, this machine ${haveMajor}` : ''})`] };
   },
-  disk: async (step, st) => {
-    if (!/^df\b/.test(step.run.trim())) return { ok: false, lines: ['expected a df command'] };
-    const where = [tmpdir(), st.root];
-    const lines = where.map(w => { try { const s = statfsSync(w); return `disk free ${(s.bavail * s.bsize / 2 ** 30).toFixed(1)} GiB of ${(s.blocks * s.bsize / 2 ** 30).toFixed(1)} GiB at ${w}`; } catch (e) { return `disk free at ${w}: not readable`; } });
-    if (/\bfree -m\b/.test(step.run)) lines.push(`memory free ${(freemem() / 2 ** 20).toFixed(0)} MiB of ${(totalmem() / 2 ** 20).toFixed(0)} MiB`);
-    return { ok: true, lines };
-  },
+  // a full.yml command that is not a node test: mapped so the mapping check knows it, never run by omnikom ci (full.yml runs on GitHub); the pins are checked by fullPins
+  'full-only': async (step) => ({ ok: false, lines: [`${step.name}: a full.yml command; omnikom ci runs ci.yml steps only`] }),
   node: async (step, st) => {
     const toks = tokenize(oneLine(step));
     if (toks[0] !== 'node') return { ok: false, lines: [`expected a node command, found '${toks[0]}'`] };
@@ -440,20 +434,22 @@ const actions = {
   },
 };
 
-const NODE_STEPS = ['ICM index is fresh', 'All blueprint gates', 'Factory tests', 'Factory mutants', 'Runner tests', 'Runner mutants', 'Function tests', 'Function mutants, one shard',
-  'Audit tests', 'Audit mutants', 'Search skill tests', 'Search skill mutants', 'CLI unit tests', 'Test this part of what this push touches', 'CLI full suite (when the change reaches it)', 'CLI mutants, one shard (when the change reaches them)', 'Team kit hook tests (when the change touches the kit)', 'One owner per path', 'Department tool tests', 'crm-map tests and mutants', 'Client record tests', 'ICM tests', 'ICM mutants', 'Lead endpoint tests', 'Lead endpoint mutants', 'Secret receiver tests', 'Secret receiver mutants', 'Site backup URL tests', 'Client files', 'Migration lint (the real folder)', 'Migration lint tests', 'Migration lint mutants', 'Migration applier proof', 'Dashboard tests', 'Test what this push touches'];
-const DEP_SCAN_STEPS = ['Dependency scan tests', 'Dependency scan mutants', 'Dependency scan'];   // H2-10: tools/test/dep-scan.mjs finds .tools/bin/osv-scanner itself
+// each key is the full.yml step "ENTRY_ID: COMMAND" the old step name stood for (a regex where one old step is several entries); the two "Test ..." names are ci.yml's own
+const NODE_STEPS = ['gates: node tools/icm/index.mjs --check', /^gates(-walls|-guard)?: GATE_PART=(rest|walls|guard) node docs\/blueprint\/specs\/run-all-gates\.mjs$/, 'factory: node factory/test/run.mjs', 'factory: node factory/test/mutate.mjs', 'factory: node factory/runner/test/run.mjs', 'factory: node factory/runner/test/mutate.mjs', 'functions: node supabase/functions/test/run.mjs', /^functions-mutants-[1-4]: node tools\/omnikom-cli\/test\/ci-functions\.mjs --shard [1-4]\/4$/, 'audit: node tools/audit/test/run.mjs', 'audit: node tools/audit/test/mutate.mjs', 'search_skill: node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs', /^search-skill-mutants-[1-3]: node skills\/programmatic-enterprise-web-performance\/scripts\/ci-tests\.mjs --mutants --shard [1-3]\/3$/, 'cli: node tools/omnikom-cli/test/run.mjs --unit', 'Test this part of what this push touches', 'cli: node tools/omnikom-cli/test/ci-heavy.mjs --suite', /^cli-mutants-\d+: node tools\/omnikom-cli\/test\/ci-heavy\.mjs --shard \d+\/15$/, 'team-kit-hooks: node tools/omnikom-cli/test/ci-team-kit.mjs', 'departments: node tools/departments/check.mjs', 'departments: node tools/departments/test/run.mjs', 'departments: node tools/crm-map/test/mutate.mjs', 'departments: node clients/test/run.mjs', 'departments: node tools/icm/test/run.mjs', 'departments: node tools/icm/test/mutate.mjs', 'departments: node factory/worker/test/run.mjs', 'departments: node factory/worker/test/mutate.mjs', 'departments: node tools/test/test-secret-receiver.mjs', 'departments: node tools/test/mutate-secret-receiver.mjs', 'departments: node tools/site-backup/test-urls.mjs', 'departments: node clients/check.mjs', 'departments: node tools/migration-lint/lint.mjs', 'departments: node tools/migration-lint/test/run.mjs', 'departments: node tools/migration-lint/test/mutate.mjs', 'cli: node tools/migration-lint/test/apply-proof.mjs', 'dashboard: node apps/dashboard/scripts/ci.mjs', 'Test what this push touches'];
+const DEP_SCAN_STEPS = ['secrets: node tools/test/test-dep-scan.mjs', 'secrets: node tools/test/mutate-dep-scan.mjs', 'secrets: node tools/test/dep-scan.mjs'];   // H2-10: tools/test/dep-scan.mjs finds .tools/bin/osv-scanner itself
 // the ci.yml job advisor (factory/advisor, docs/advisor/R3-report.md)
-const ADVISOR_STEPS = ['Advisor flow tests and mutants', 'Advisor budget test and mutant', 'Advisor pack validator tests and mutants', 'Advisor hp engine tests and mutants', 'Advisor no-meaning tests and mutants', 'Advisor intent-miss tests and mutants', 'Advisor pattern rewrite tests and mutants', 'Advisor 5.1 compiler tests and mutants', 'Advisor engine names no client text', 'Advisor golden turns', 'Advisor session report tests and mutants', 'Advisor provision script tests and mutants', 'Advisor pack valid (omnikom-io)', 'Advisor pack valid (hp)', 'Advisor stress set and burst'];
+const ADVISOR_STEPS = ['advisor: node factory/advisor/test/test-flows.mjs', 'advisor: node factory/advisor/test/test-budget.mjs', 'advisor: node factory/advisor/test/test-validate.mjs', 'advisor: node factory/advisor/test/test-hp-engine.mjs', 'advisor: node factory/advisor/test/test-no-meaning.mjs', 'advisor: node factory/advisor/test/test-intent-misses.mjs', 'advisor: node factory/advisor/test/test-rewrites.mjs', 'advisor: node factory/advisor/test/test-compile-51.mjs', 'advisor: node factory/advisor/test/no-client-text.mjs', 'advisor: node factory/advisor/test/golden-turns.mjs', 'advisor: node factory/advisor/test/test-report.mjs', 'advisor: node factory/advisor/test/test-provision.mjs', 'advisor: node factory/advisor/pack/validate.mjs factory/advisor/packs/omnikom-io/pack.json', 'advisor: node factory/advisor/pack/validate.mjs factory/advisor/packs/hp/pack.json', 'advisor: node factory/advisor/test/stress/run-stress.mjs'];
 const ROWS = [
   { name: /^Check out the repository( with its whole history)?$/, run: actions.checkout },
   { name: 'Set up Node', run: actions['setup-node'] },
   { name: 'Set up Deno', run: actions['setup-deno'] },
   { name: /^PostgreSQL 16 binaries on PATH/, run: actions['pg-path'] },
-  { name: /^Free disk (before|after) the gates$/, run: actions.disk },
-  { name: /^Install the runner's pinned dependency/, run: actions['npm-ci'] },
-  { name: /^Install the advisor's pinned dependencies/, run: actions['npm-ci'] },
+  { name: 'factory: npm ci --prefix factory/runner --ignore-scripts --no-fund', run: actions['npm-ci'] },
+  { name: 'advisor: npm ci --prefix factory/advisor --ignore-scripts --no-fund', run: actions['npm-ci'] },
   { name: /^Download (actionlint|gitleaks|osv-scanner|shellcheck) (\d+\.\d+\.\d+) and check its sha256/, run: actions.download },
+  // full.yml's own commands no ci.yml step ever had: the osv-scanner download of the secrets entry (its url and sha256 are checked by fullPins) and the lead form e2e
+  { name: /^secrets: (mkdir -p \.tools\/bin|curl -fsSL -o \.tools\/bin\/osv-scanner https:\/\/github\.com\/google\/osv-scanner\/\S+|echo "[0-9a-f]{64}  \.tools\/bin\/osv-scanner" \| sha256sum --check -|chmod \+x \.tools\/bin\/osv-scanner)$/, run: actions['full-only'] },
+  { name: 'departments: node factory/worker/test/e2e-form.mjs', run: actions.node },
   { name: 'Scan the history and the tree', run: actions['tool-run'] },
   { name: 'Lint every workflow (with the pinned shellcheck)', run: actions['tool-run'] },
   ...[...NODE_STEPS, ...DEP_SCAN_STEPS, ...ADVISOR_STEPS].map(name => ({ name, run: actions.node })),
@@ -534,6 +530,17 @@ function fullPins(root, manifest) {
   return { id: 'full-yml-pins', name: 'full.yml download pins', status, last: lines[lines.length - 1], steps: [{ name: 'full.yml pins', status, lines }] };
 }
 
+// OMNIKOM-CI-READS-FULL: every command of full.yml's checks and mutants entries has a ROWS row; one no row maps is a FAIL line "step not mapped: ENTRY_ID: COMMAND" (null: no full.yml here)
+function fullMap(root) {
+  const p = join(root, '.github', 'workflows', 'full.yml');
+  if (!existsSync(p)) return null;
+  const mk = (status, lines) => ({ id: 'full-yml-map', name: 'full.yml steps are mapped', status, last: lines[status === 'FAIL' ? 0 : lines.length - 1], steps: [{ name: 'full.yml steps', status, lines }] });
+  let steps;
+  try { steps = parseFullWorkflow(readFileSync(p, 'utf8')).steps; } catch (e) { return mk('FAIL', [String(e.message).slice(0, 300)]); }
+  const bad = steps.filter(s => !rowOf(s.name));
+  return bad.length ? mk('FAIL', bad.map(s => `step not mapped: ${s.name}`)) : mk('PASS', [`full.yml: ${steps.length} steps, each mapped to a ROWS row`]);
+}
+
 async function ciRun(ctx, checkout) {
   const f = ctx.flags;
   if (ctx.positionals.length > 1) throw new Usage(`ci: unexpected argument '${ctx.positionals[1]}'`);
@@ -561,7 +568,7 @@ async function ciRun(ctx, checkout) {
   const st = { ctx, root, manifest, platKey: ctx.platform || platformKey(), binDir, childEnv: childEnvOf(ctx.env, binDir), flags: f };
   const out = [];
   for (const job of jobs) out.push(await runJob(job, st));
-  if (f.job === undefined) { const fp = fullPins(root, manifest); if (fp) out.push(fp); }   // full.yml holds the osv-scanner download: its pin is checked here too
+  if (f.job === undefined) { const fp = fullPins(root, manifest); if (fp) out.push(fp); const fm = fullMap(root); if (fm) out.push(fm); }   // full.yml holds the osv-scanner download: its pin is checked here too
   const failed = out.filter(j => j.status === 'FAIL').length;
   return result(failed === 0, failed === 0 ? 'ok' : 'CI-FAILED', { root, jobs: out, total: out.length, pass: out.length - failed, fail: failed });
 }

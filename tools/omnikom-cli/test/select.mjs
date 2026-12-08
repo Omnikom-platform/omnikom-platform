@@ -331,7 +331,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T9 guard: a ROWS key that matches no ci.yml step and no full.yml command is named; a key that matches a full.yml command or a ci.yml step is not',
       !!gd && JSON.stringify(gd) === JSON.stringify(['/^Factory/', 'Never run step']), gdErr || JSON.stringify(gd));
     const real = CIM.unmappedRowKeys && CIM.unmappedRowKeys(readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'), readFileSync(join(REPO_ROOT, '.github', 'workflows', FULL.replace('.github/workflows/', '')), 'utf8'));
-    console.log('T9 real tree (cut B red, not asserted): ' + (real ? real.length + ' ROWS keys match no step: ' + real.join(' | ') : 'guard missing'));
-    check('T9 guard on the real tree runs and gives a list (cut B makes it empty)', Array.isArray(real), String(real));
+    // cut B: every ROWS key is mapped to a ci.yml step or a full.yml command (the dead disk row was removed: CI-DIET d07716f8 took the df step out of ci.yml)
+    check('T9 guard on the real tree: every ROWS key matches a ci.yml step or a full.yml command (none left over)',
+      Array.isArray(real) && real.length === 0, real ? real.length + ' keys: ' + real.join(' | ') : 'guard missing');
   }
 }

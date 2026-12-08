@@ -951,8 +951,8 @@ async function toolsAndCi() {
     const ciRun = (rt, extra = [], o = {}) => cli(['ci', '--root', rt, ...extra], { OMNIKOM_TOOLS_DIR: o.dir || fresh(), ...(o.env || {}) }, { manifest: o.manifest || ciMan, platform: 'linux-amd64', ...(o.deps || {}) });
     const lines = x => x.stdout.split('\n').filter(Boolean);
 
-    let rt = mkRoot(YML(JOB('good', CHECKOUT + SETUP_NODE() + RUN('CLI unit tests', 'node jobs/ok.mjs'))
-      + JOB('bad', CHECKOUT + RUN('Factory tests', 'node jobs/bad.mjs') + RUN('Factory mutants', 'node jobs/ok.mjs') + RUN('Free disk after the gates', 'df -h /tmp', '        if: always()\n'))
+    let rt = mkRoot(YML(JOB('good', CHECKOUT + SETUP_NODE() + RUN('cli: node tools/omnikom-cli/test/run.mjs --unit', 'node jobs/ok.mjs'))
+      + JOB('bad', CHECKOUT + RUN('factory: node factory/test/run.mjs', 'node jobs/bad.mjs') + RUN('factory: node factory/test/mutate.mjs', 'node jobs/ok.mjs') + RUN('cli: node tools/omnikom-cli/test/run.mjs --unit', 'node jobs/ok.mjs', '        if: always()\n'))
       + JOB('unmapped', CHECKOUT + RUN('Brand new check', 'node jobs/ok.mjs'))));
     r = await ciRun(rt);
     check('ci: one line per job (PASS with the last line of its output; FAIL with the failing command\'s last line), then the count; exit 1',
@@ -960,23 +960,23 @@ async function toolsAndCi() {
     r = await ciRun(rt, ['--json']);
     const badJob = r.json && r.json.data.jobs.find(j => j.id === 'bad');
     check('ci --json: a step after the failing one is SKIP, a step with if: always() still runs, the mapped checkout says "working tree"',
-      badJob && badJob.steps.map(s => s.status).join() === 'PASS,FAIL,SKIP,PASS' && /disk free/.test(badJob.steps[3].lines[0]) && /working tree/.test(badJob.steps[0].lines[0]) && r.json.code === 'CI-FAILED' && r.json.target === undefined, r.all.slice(0, 400));
+      badJob && badJob.steps.map(s => s.status).join() === 'PASS,FAIL,SKIP,PASS' && /^first line$/.test(badJob.steps[3].lines[0]) && /working tree/.test(badJob.steps[0].lines[0]) && r.json.code === 'CI-FAILED' && r.json.target === undefined, r.all.slice(0, 400));
     r = await ciRun(rt, ['--job', 'good']);
     check('ci --job: runs the one job only', r.exit === 0 && lines(r).join('|') === 'PASS good  ok line|ci: 1 jobs, 1 PASS, 0 FAIL', r.all.slice(0, 300));
     r = await ciRun(rt, ['--job', 'nope']);
     check('ci --job <unknown>: exit 2, naming the jobs there are', r.exit === 2 && r.stdout.startsWith('ERROR ') && r.stdout.includes('good, bad, unmapped'), r.all.slice(0, 300));
     r = await ciRun(rt, ['--job', 'unmapped']);
     check('ci: a ci.yml step the table does not map makes its job FAIL with "step not mapped: <name>" (exit 1)', r.exit === 1 && lines(r)[0] === 'FAIL unmapped  step not mapped: Brand new check', r.all.slice(0, 300));
-    rt = mkRoot(YML(JOB('only', CHECKOUT + SETUP_NODE() + RUN('CLI unit tests', 'node jobs/ok.mjs'))));
+    rt = mkRoot(YML(JOB('only', CHECKOUT + SETUP_NODE() + RUN('cli: node tools/omnikom-cli/test/run.mjs --unit', 'node jobs/ok.mjs'))));
     r = await ciRun(rt);
     check('ci: every job PASS is exit 0', r.exit === 0 && lines(r).at(-1) === 'ci: 1 jobs, 1 PASS, 0 FAIL', r.all.slice(0, 300));
     r = await ciRun(rt, ['--json']);
     check('ci --json: the node version step reports ci.yml\'s, the manifest\'s and the running node', r.json.data.jobs[0].steps[1].lines[0] === `node ${NODEV} (ci.yml ${NODEV}, tools.json ${NODEV})`, r.all.slice(0, 300));
-    rt = mkRoot(YML(JOB('dash', CHECKOUT + SETUP_NODE() + RUN('Dashboard tests', 'node jobs/ok.mjs'))));
+    rt = mkRoot(YML(JOB('dash', CHECKOUT + SETUP_NODE() + RUN('dashboard: node apps/dashboard/scripts/ci.mjs', 'node jobs/ok.mjs'))));
     r = await ciRun(rt);
     check('ci: the dashboard job\'s "Dashboard tests" step is mapped and runs with node (PASS)', r.exit === 0 && lines(r).join('|') === 'PASS dash  ok line|ci: 1 jobs, 1 PASS, 0 FAIL', r.all.slice(0, 300));
     // every node step name ROWS maps that no ci.yml step carries any more (they run in full.yml; omnikom ci still runs them): each one mapped and PASS, so a mutant that drops its name from ROWS is red
-    for (const nm of ['Dependency scan tests', 'Dependency scan mutants', 'Dependency scan', 'Migration lint (the real folder)', 'Migration lint tests', 'Migration lint mutants', 'Migration applier proof', 'Function mutants, one shard', 'Team kit hook tests (when the change touches the kit)']) {
+    for (const nm of ['secrets: node tools/test/test-dep-scan.mjs', 'secrets: node tools/test/mutate-dep-scan.mjs', 'secrets: node tools/test/dep-scan.mjs', 'departments: node tools/migration-lint/lint.mjs', 'departments: node tools/migration-lint/test/run.mjs', 'departments: node tools/migration-lint/test/mutate.mjs', 'cli: node tools/migration-lint/test/apply-proof.mjs', 'functions-mutants-1: node tools/omnikom-cli/test/ci-functions.mjs --shard 1/4', 'team-kit-hooks: node tools/omnikom-cli/test/ci-team-kit.mjs']) {
       rt = mkRoot(YML(JOB('fx', CHECKOUT + SETUP_NODE() + RUN(nm, 'node jobs/ok.mjs'))));
       r = await ciRun(rt);
       check('ci: the step "' + nm + '" is mapped and runs with node (PASS), not "step not mapped"', r.exit === 0 && !/not mapped/.test(r.all) && lines(r).join('|') === 'PASS fx  ok line|ci: 1 jobs, 1 PASS, 0 FAIL', r.all.slice(0, 300));
@@ -989,7 +989,7 @@ async function toolsAndCi() {
     check('ci: a node-version in ci.yml that is not the manifest\'s (and not the running node) is a FAIL that names all three', r.exit === 1 && lines(r)[0].startsWith(`FAIL wrongnode  node ${NODEV} is running, ci.yml wants 1.2.3, tools.json says ${NODEV}`), r.all.slice(0, 300));
 
     // the child's PATH carries .tools/bin first; the parent's PATH and the caller's environment do not change
-    rt = mkRoot(YML(JOB('p', RUN('CLI unit tests', 'node jobs/path.mjs'))));
+    rt = mkRoot(YML(JOB('p', RUN('cli: node tools/omnikom-cli/test/run.mjs --unit', 'node jobs/path.mjs'))));
     const toolsHere = fresh();
     const parentPath = process.env.PATH;
     r = await ciRun(rt, [], { dir: toolsHere });
@@ -1003,13 +1003,13 @@ async function toolsAndCi() {
 
     // redaction: a secret in the environment that a step prints
     const SEC2 = rand();
-    rt = mkRoot(YML(JOB('s', RUN('CLI unit tests', 'node jobs/secret.mjs'))));
+    rt = mkRoot(YML(JOB('s', RUN('cli: node tools/omnikom-cli/test/run.mjs --unit', 'node jobs/secret.mjs'))));
     r = await ciRun(rt, [], { env: { SOME_SECRET_KEY: SEC2 } });
     const rj = await ciRun(rt, ['--json'], { env: { SOME_SECRET_KEY: SEC2 } });
     check('ci hygiene: a secret that a step prints is masked in the text lines and in --json', !r.all.includes(SEC2) && r.stdout.includes('<redacted:SOME_SECRET_KEY>') && !rj.all.includes(SEC2) && rj.all.includes('<redacted:SOME_SECRET_KEY>'), r.all.slice(0, 300));
     // a step env: only KEY: ${{ secrets.NAME }} on a node step, passed from the CLI's own environment when set
     const J5V = 'j5-secret-value-not-printed';
-    const ENVK = (v, base = RUN('CLI unit tests', 'node jobs/ok.mjs')) => base + `        env:\n          K: ${v}\n`;
+    const ENVK = (v, base = RUN('cli: node tools/omnikom-cli/test/run.mjs --unit', 'node jobs/ok.mjs')) => base + `        env:\n          K: ${v}\n`;
     const j5spawn = () => recorder(fresh(), {}, false);
     let j5s = j5spawn();
     rt = mkRoot(YML(JOB('e', ENVK('${{ secrets.K }}'))));
@@ -1038,8 +1038,8 @@ async function toolsAndCi() {
     r = await ciRun(rt, ['--target', 'staging']);
     check('ci: --target, --expect, a stray argument and a root without ci.yml are usage errors (exit 2); production is refused (exit 3)',
       r.exit === 2 && (await ciRun(rt, ['--expect', '202'])).exit === 2 && (await cli(['ci', 'extra', '--root', rt], {}, { manifest: ciMan })).exit === 2 && (await ciRun(join(work, 'no-such-root'))).exit === 2 && (await ciRun(rt, ['--target', 'production'])).exit === 3, r.all.slice(0, 200));
-    rt = mkRoot(YML(JOB('e', CHECKOUT + RUN('CLI unit tests', 'node jobs/ok.mjs', '        env:\n          X: y\n')) + JOB('i', CHECKOUT + RUN('CLI unit tests', 'node jobs/ok.mjs', '        if: success()\n')) + JOB('n', CHECKOUT + RUN('CLI unit tests', 'node jobs/ok.mjs'), 5, '    needs: e\n')
-      + JOB('x', CHECKOUT + RUN('CLI unit tests', 'node jobs/ok.mjs && node jobs/ok.mjs'))));
+    rt = mkRoot(YML(JOB('e', CHECKOUT + RUN('cli: node tools/omnikom-cli/test/run.mjs --unit', 'node jobs/ok.mjs', '        env:\n          X: y\n')) + JOB('i', CHECKOUT + RUN('cli: node tools/omnikom-cli/test/run.mjs --unit', 'node jobs/ok.mjs', '        if: success()\n')) + JOB('n', CHECKOUT + RUN('cli: node tools/omnikom-cli/test/run.mjs --unit', 'node jobs/ok.mjs'), 5, '    needs: e\n')
+      + JOB('x', CHECKOUT + RUN('cli: node tools/omnikom-cli/test/run.mjs --unit', 'node jobs/ok.mjs && node jobs/ok.mjs'))));
     r = await ciRun(rt);
     check('ci: a step key, an if:, a job key or a shell construct the runner does not model FAILs the job instead of being skipped',
       lines(r).slice(0, 4).every(l => l.startsWith('FAIL ')) && /uses env, which omnikom ci does not model/.test(lines(r)[0]) && /has if: success\(\)/.test(lines(r)[1]) && /job keys not modelled: needs/.test(lines(r)[2]) && /shell syntax/.test(lines(r)[3]), r.all.slice(0, 600));
@@ -1099,9 +1099,7 @@ async function toolsAndCi() {
     check('ci: no initdb on PATH is a FAIL', r.exit === 1 && /^FAIL c  .*initdb/.test(lines(r)[0]), r.all.slice(0, 300));
     r = await ciRun(mkRoot(YML(JOB('c', CHECKOUT + PG))), [], { dir: td, deps: { spawn: recorder(td, { initdb: () => ({ status: 0, stdout: 'initdb (PostgreSQL) 18.4\n', stderr: '' }) }) } });
     check('ci: an initdb of another major than the step\'s name is a PASS that says so (CI runs 16, this machine 18)', r.exit === 0 && /^PASS c  initdb \(PostgreSQL\) 18\.4 \(initdb found; CI runs PostgreSQL 16, this machine 18\)$/.test(lines(r)[0]), r.all.slice(0, 300));
-    r = await ciRun(mkRoot(YML(JOB('n', CHECKOUT + SETUP_NODE() + RUN('Free disk before the gates', 'df -h /tmp "$RUNNER_TEMP" && free -m')))), [], { dir: td, deps: { spawn: recorder(td) } });
-    check('ci: the df step is a disk and memory report (PASS), mapped explicitly', r.exit === 0 && /memory free \d+ MiB/.test(lines(r)[0]), r.all.slice(0, 300));
-    const NPM = RUN('Install the runner\'s pinned dependency (sharp), install scripts off', 'npm ci --prefix factory/runner --ignore-scripts --no-audit --no-fund');
+    const NPM = RUN('factory: npm ci --prefix factory/runner --ignore-scripts --no-fund', 'npm ci --prefix factory/runner --ignore-scripts --no-audit --no-fund');
     rt = mkRoot(YML(JOB('n', CHECKOUT + NPM)));
     rec = recorder(td);
     r = await ciRun(rt, [], { dir: td, deps: { spawn: rec } });
@@ -1137,7 +1135,7 @@ async function toolsAndCi() {
     const partsOf = c => ((/^ {8}part:\s*\[([^\]]*)\]/m.exec(c) || [])[1] || '').split(',').map(x => x.trim()).filter(Boolean);
     const jobCount = jobChunks.reduce((n, c) => n + (/^ {4}strategy:/m.test(c) ? partsOf(c).length : 1), 0);
     const unmapped = (r.json?.data?.jobs ?? []).flatMap(j => j.steps).filter(s => /step not mapped|does not model/.test(s.lines.join(' ')));
-    check('ci on the real ci.yml: every job and step is mapped (none "not mapped"), every job PASSes with the commands faked', r.exit === 0 && r.json?.data?.total === jobCount + 1 && jobCount >= 8 && unmapped.length === 0, `${unmapped.map(s => s.name).join('; ')} ${r.all.slice(0, 300)}`);
+    check('ci on the real ci.yml: every job and step is mapped (none "not mapped"), every job PASSes with the commands faked (+2: the full.yml pins and the full.yml mapping)', r.exit === 0 && r.json?.data?.total === jobCount + 2 && jobCount >= 8 && unmapped.length === 0, `${unmapped.map(s => s.name).join('; ')} ${r.all.slice(0, 300)}`);
     const wantNode = jobChunks.flatMap(c => (/^ {4}strategy:/m.test(c) ? partsOf(c) : [null]).flatMap(p => [...c.matchAll(/^\s+run: node (.+)$/gm)].map(m => m[1].trim().split('${{ matrix.part }}').join(p).split(' '))));
     const gotNode = calls.filter(c => c.cmd === process.execPath && c.args[0] !== '--version' && !String(c.args[0]).endsWith('npm-cli.js')).map(c => c.args);
     check('ci on the real ci.yml: every `run: node ...` line is run exactly as written, in file order', wantNode.length >= 9 && JSON.stringify(gotNode) === JSON.stringify(wantNode), `${gotNode.length} of ${wantNode.length}`);
@@ -1161,6 +1159,13 @@ async function toolsAndCi() {
     check('ci on the real ci.yml: npm ci runs as written with --install (or ci.yml holds none and none runs)', wantNpm ? gotNpm && JSON.stringify(gotNpm.args.slice(1)) === JSON.stringify(wantNpm) : !gotNpm, gotNpm && JSON.stringify(gotNpm.args));
     const fp = (r.json?.data?.jobs ?? []).find(j => j.id === 'full-yml-pins');
     check('ci on the real ci.yml: the download pins of full.yml (osv-scanner) are checked against tools.json', fp && fp.status === 'PASS' && /osv-scanner/.test(fp.steps[0].lines.join(' ')), fp && fp.steps[0].lines.join(' '));
+    // OMNIKOM-CI-READS-FULL cut B: every command of full.yml must have a ROWS row; one no row maps makes the run FAIL "step not mapped" (a fixture full.yml)
+    const FXFULL = n => 'name: full\non: [push]\njobs:\n  checks:\n    name: x\n    runs-on: ubuntu-latest\n    strategy:\n      matrix:\n        include:\n          - id: gates\n            name: g\n            timeout: 5\n            command: |\n              ' + n + '\n';
+    const fxRun = async (cmd) => { const j = (await ciRun(mkRoot(YML(JOB('only', CHECKOUT)), { '.github/workflows/full.yml': FXFULL(cmd) }), ['--json'])).json; return (j?.data?.jobs ?? []).find(x => x.id === 'full-yml-map'); };
+    const fmBad = await fxRun('node tools/nobody/maps-this.mjs');
+    check('ci: a full.yml command no ROWS row maps makes the job full-yml-map FAIL with "step not mapped: ENTRY_ID: COMMAND"', fmBad && fmBad.status === 'FAIL' && fmBad.steps[0].lines.join('|') === 'step not mapped: gates: node tools/nobody/maps-this.mjs', fmBad && JSON.stringify(fmBad.steps));
+    const fmOk2 = await fxRun('node tools/icm/index.mjs --check');
+    check('ci: a full.yml command a ROWS row maps makes the job full-yml-map PASS', fmOk2 && fmOk2.status === 'PASS', fmOk2 && JSON.stringify(fmOk2.steps));
     // the files actionlint must get: the folders named by the globs on the lint line of ci.yml (read here by a regular expression), every .yml in them, sorted per glob
     const lintLine = ciReal.split('\n').find(l => l.includes('actionlint/actionlint"')) || '';
     const wfFiles = [...lintLine.matchAll(/(\.github\/[A-Za-z0-9_-]+)\/\*\.yml/g)].flatMap(m => readdirSync(join(REPO_ROOT, m[1])).filter(n => n.endsWith('.yml')).sort().map(n => `${m[1]}/${n}`));

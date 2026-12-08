@@ -29,7 +29,7 @@ const GEN = [
   "mkdirSync('icm', { recursive: true }); writeFileSync('icm/INDEX.md', body);",
   "",
 ].join('\n');
-const WF = j => '  ' + j + ':\n    name: job ' + j + '\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Check out the repository\n        uses: actions/checkout@abc\n      - name: Client files\n        run: node ok.mjs\n';
+const WF = j => '  ' + j + ':\n    name: job ' + j + '\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Check out the repository\n        uses: actions/checkout@abc\n      - name: departments: node clients/check.mjs\n        run: node ok.mjs\n';
 const NAMES = ['job one', 'job two'];
 const fText = (n, text) => Array.from({ length: 10 }, (_, i) => (i + 1 === n && text ? text : 'line' + (i + 1))).join('\n') + '\n';
 const FILES = {

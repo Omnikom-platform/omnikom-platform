@@ -345,7 +345,7 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
 
     // ============================================================================ ci --staged / --commit [--job]: reproduce a red GitHub job (no stamp)
     const gRoot = join(work, 'gates-root');
-    const CIWF = job => `  ${job[0]}:\n    name: ${job[0]}\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Check out the repository\n        uses: actions/checkout@abc\n      - name: Client files\n        run: node ${job[1]}\n`;
+    const CIWF = job => `  ${job[0]}:\n    name: ${job[0]}\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Check out the repository\n        uses: actions/checkout@abc\n      - name: departments: node clients/check.mjs\n        run: node ${job[1]}\n`;
     const CIR = mkRepo({
       'ok.mjs': "console.log('fine');\n",
       'bad.mjs': "console.log('this job is red'); process.exit(1);\n",
@@ -374,7 +374,7 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
     c = await cli(['ci', '--commit', 'deadbeefdeadbeef'], cenv, cdeps);
     check('ci: --commit with an unknown sha is a usage error (exit 2) and runs nothing', c.exit === 2, c.all);
     {
-      const heavyJob = "  cli:\n    name: cli\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Check out the repository with its whole history\n        uses: actions/checkout@abc\n        with:\n          persist-credentials: false\n          fetch-depth: 0\n      - name: CLI full suite (when the change reaches it)\n        run: node ok.mjs\n      - name: CLI mutants, one shard (when the change reaches them)\n        run: node ok.mjs\n";
+      const heavyJob = "  cli:\n    name: cli\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Check out the repository with its whole history\n        uses: actions/checkout@abc\n        with:\n          persist-credentials: false\n          fetch-depth: 0\n      - name: cli: node tools/omnikom-cli/test/ci-heavy.mjs --suite\n        run: node ok.mjs\n      - name: cli-mutants-1: node tools/omnikom-cli/test/ci-heavy.mjs --shard 1/15\n        run: node ok.mjs\n";
       const HV = mkRepo({ 'ok.mjs': "console.log('heavy step ran');\n", '.github/workflows/ci.yml': `name: ci\non: [push]\njobs:\n${heavyJob}` });
       const hv = await cli(['ci', '--commit', 'HEAD', '--job', 'cli'], cenv, { ...cdeps, repo: HV });
       check('ci: the steps "CLI full suite (when the change reaches it)" and "CLI mutants, one shard (when the change reaches them)" are mapped, and a checkout step with fetch-depth: 0 under with: is accepted', hv.exit === 0 && /^PASS cli {2}heavy step ran$/m.test(hv.stdout) && !/not mapped/.test(hv.all), hv.all);
@@ -551,7 +551,7 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
     check('pre-push: a real forced push of a commit that does not fast-forward master is REFUSED even with a green run (the hook, not git, says no)', pr1.status !== 0 && /not a fast-forward/.test(said(pr1)) && remoteMaster() === stip, `${pr1.status} ${said(pr1)}`.slice(0, 600));
 
     // ============================================================================ land (DECISIONS 45)
-    const LWF = job => `  ${job}:\n    name: job ${job}\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Check out the repository\n        uses: actions/checkout@abc\n      - name: Client files\n        run: node ok.mjs\n`;
+    const LWF = job => `  ${job}:\n    name: job ${job}\n    runs-on: ubuntu-latest\n    timeout-minutes: 5\n    steps:\n      - name: Check out the repository\n        uses: actions/checkout@abc\n      - name: departments: node clients/check.mjs\n        run: node ok.mjs\n`;
     const LFILES = {
       'docs/departments/README.md': '# departments\n', 'docs/departments/TEMPLATE.md': '# template\n', 'docs/departments/cli-and-testing.md': '# CLI\n\n## Owns\n- `tools/`\n',
       'docs/departments/platform-build.md': '# Platform build\n', 'docs/departments/platform-web.md': '# Platform web\n', 'docs/departments/clients.md': '# Clients\n',
