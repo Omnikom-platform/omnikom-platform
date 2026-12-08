@@ -11,6 +11,7 @@
 //   positionOf(answers)                             -> the position object from a list of answer rows { question, item, value } (position.mjs, take.mjs, staff-beta build it here; no node: API, never throws); no place row = no places key
 // switches = the manager's rows only: [{ part, mode: "on"|"off", reason (3-200 characters), by_staff, at }]. A part with no row is auto: the rule decides.
 // position (position.json): { site: "<url>"|"none", reach: "local"|"one-state"|"several-states"|"country"|"online"|"<custom text>", places: [{ id, kind, city, state, address, profile: "<url or place id>"|"none"|"unknown" }], ... }
+// A part may also carry betaSteps { "<step>": "<line>" }: only those steps are OFF by beta (SKIPPED with the line); the part stays ON, its other steps run, and a manager's word over the part wins.
 // The file engine-parts.json is read only when a caller passes no parts (env PEWP_ENGINE_PARTS names another file: a mutant copy of scripts/ has no schemas/ beside it).
 import fs from "node:fs";
 import path from "node:path";
@@ -70,6 +71,13 @@ export function validateParts(parts) {
     if (!Array.isArray(p.steps) || !Array.isArray(p.offWhen)) throw new PositionError("engine part " + p.id + " needs steps and offWhen lists");
     if (p.beta !== undefined && p.beta !== "off") throw new PositionError("engine part " + p.id + " has the beta value " + JSON.stringify(p.beta) + ": it is absent or \"off\"");
     if (p.beta === "off" && (typeof p.betaWhy !== "string" || p.betaWhy.trim() === "")) throw new PositionError("engine part " + p.id + " is beta-off and needs a betaWhy: the line that says why it is not in the beta");
+    if (p.betaSteps !== undefined) {   // a step-level beta mark: { "<step of this part>": "<the line that says why it is not in the beta>" }; the part itself stays as it is
+      if (!isObj(p.betaSteps)) throw new PositionError("engine part " + p.id + " has a betaSteps that is not a map of step to line");
+      for (const [id, line] of Object.entries(p.betaSteps)) {
+        if (!p.steps.includes(id)) throw new PositionError("engine part " + p.id + " has a betaSteps entry for " + id + ", a step it does not hold");
+        if (typeof line !== "string" || line.trim() === "") throw new PositionError("engine part " + p.id + " has a betaSteps entry for " + id + " with no line: say why it is not in the beta");
+      }
+    }
     for (const r of p.offWhen) if (!RULE_IDS.includes(r)) throw new PositionError("engine part " + p.id + " names the unknown rule " + r);
   }
   return parts;
@@ -173,15 +181,17 @@ export function plan(position, switches, manifest, parts) {
   const list = validateParts(parts || loadParts()), rows = validateSwitches(switches, list);
   const { fired, notes } = rulesOf(position);
   const partRows = list.map((p) => applies(p, position, rows, list));
+  // the line that turns ONE step off by beta for one part: the whole part is beta-off, or the part is ON on its own (never over a manager's word) and names the step in betaSteps
+  const betaLine = (p, a, id) => (a.rule === "beta" ? a.reason : a.on && a.by !== "manager" && isObj(p.betaSteps) && typeof p.betaSteps[id] === "string" ? p.betaSteps[id] : null);
   const steps = [];
   for (const s of (isObj(manifest) && Array.isArray(manifest.steps)) ? manifest.steps : []) {
-    const mine = partRows.filter((_, i) => list[i].steps.includes(s.id)), halves = mine.filter((a) => !a.on).map((a) => ({ part: a.id, rule: a.rule, reason: a.reason }));
+    const mine = partRows.filter((_, i) => list[i].steps.includes(s.id)), mineParts = list.filter((p) => p.steps.includes(s.id)), betaLines = mine.map((a, i) => betaLine(mineParts[i], a, s.id)), halves = mine.filter((a) => !a.on).map((a) => ({ part: a.id, rule: a.rule, reason: a.reason }));
     const row = (mode, rule, reason, by, h = []) => ({ id: s.id, mode, rule, reason, by, halves: h });
     const rule = skipList(s).find((r) => fired.includes(r));
     const forced = mine.filter((a) => a.by === "manager" && a.on);
     if (rule && !forced.length) steps.push(row("OFF", rule, RULE_TEXT[rule], "rule"));
     else if (rule && forced.every((a) => a.blocked)) steps.push(row("BLOCKED", rule, forced[0].blocked, "manager"));
-    else if (mine.length && mine.every((a) => !a.on && a.rule === "beta")) steps.push(row("OFF", "beta", mine[0].reason, "rule"));
+    else if (mine.length && betaLines.every(Boolean)) steps.push(row("OFF", "beta", betaLines[0], "rule"));
     else if (mine.length && mine.every((a) => !a.on && a.by === "manager")) steps.push(row("OFF", null, mine[0].reason, "manager"));
     else steps.push(row("ON", forced.length ? forced[0].rule : null, forced.length ? forced[0].reason : null, forced.length ? "manager" : null, halves));
   }

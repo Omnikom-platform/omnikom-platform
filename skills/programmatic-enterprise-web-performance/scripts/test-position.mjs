@@ -29,6 +29,7 @@ const ENGINE_STEPS = ["doctor", "vantage", "intake", "classify", "approve-busine
 const BETA_WHY = {
   forums: "Reddit is not in the beta (owner 2026-12-06); it comes back when the beta key is removed from engine-parts.json and REDDIT_TOKEN is set",
   maps: "Maps is not in the beta (owner: it opens later, by a measurement); it comes back when the beta key is removed from engine-parts.json",
+  sitting: "The hand sitting for AI answers is not in the beta; the AI answers come from the two engineered prompts (owner 2026-12-06 12:09).",   // the hand sitting for AI answers (owner 2026-12-06 12:09; HEAD 2026-12-08 11:38): betaSteps on part ai, for ai-count and ai-import only
 };
 const place = (id, city, state, profile, kind = "branch") => ({ id, kind, city, state, address: kind === "branch" ? "1 Test Way" : null, profile });
 const URL1 = "https://maps.test/place-1", URL2 = "https://maps.test/place-2";
@@ -241,7 +242,7 @@ async function scenarios(dir, fault) {
       check("MB4: " + name + ": the grid steps are OFF by beta with the maps line, never BLOCKED", GRID_ONLY.every((id) => row(rs, id).mode === "OFF" && row(rs, id).rule === "beta" && row(rs, id).reason === BETA_WHY.maps && row(rs, id).by === "rule"), J(GRID_ONLY.map((id) => row(rs, id))));
       const cm = row(rs, "capture-maps"), lc = row(rs, "local");
       check("MB5: " + name + ": capture-maps and local stay ON (not BLOCKED by local-grid-plan); capture-maps lists its maps half as beta", cm.mode === "ON" && lc.mode === "ON" && cm.halves.some((h) => h.part === "maps" && h.rule === "beta" && h.reason === BETA_WHY.maps), J([cm, lc.mode]));
-      eq("MB6: " + name + ": the steps OFF by beta are exactly the four grid steps and forums", rs.filter((s) => s.mode === "OFF" && s.rule === "beta").map((s) => s.id).sort(), [...GRID_ONLY, "forums"].sort());
+      eq("MB6: " + name + ": the steps OFF by beta are exactly the four grid steps, forums and the two hand-sitting steps (HC)", rs.filter((s) => s.mode === "OFF" && s.rule === "beta").map((s) => s.id).sort(), [...GRID_ONLY, "forums", "ai-count", "ai-import"].sort());
     }
     const rl = real(FIX.noSite, [sw("maps", "on", "serves three towns")]).steps;
     check("MB7: a manager ON over the beta key runs the grid steps again", GRID_ONLY.every((id) => row(rl, id).mode === "ON"), J(GRID_ONLY.map((id) => row(rl, id).mode)));
@@ -250,6 +251,28 @@ async function scenarios(dir, fault) {
     const readers = PIPELINE.steps.filter((s) => JSON.stringify([s.inputs, s.dependsOn]).includes("cities.json") || (s.dependsOn || []).includes("city-centres")).map((s) => s.id).sort();
     eq("MB9: city-centres is in the part maps alone", PARTS.filter((p) => p.steps.includes("city-centres")).map((p) => p.id), ["maps"]);
     eq("MB10: the only steps that read cities.json or wait for city-centres are the grid's own, which part maps turns off with it", readers, ["local-grid-plan"]);
+  }
+  // --- HC: the hand sitting for AI answers is not in the beta (owner 2026-12-06 12:09; HEAD 2026-12-08 11:38): part ai keeps its pill ON and its three engine steps, and names ai-count and ai-import in betaSteps with one line; plan() turns just those two steps OFF by beta, so they are SKIPPED with the line, never BLOCKED for the sitting, and the steps after them are not chained to it
+  {
+    const ap = () => PARTS.find((p) => p.id === "ai"), HOLD = ["ai-count", "ai-import"], KEEP = ["ai-prompt", "ai-lock", "ai-ask"];
+    check("HC1: part ai names exactly ai-count and ai-import in betaSteps, each with the hand-sitting line word for word, and has no whole-part beta key", J(Object.keys(ap().betaSteps || {}).sort()) === J(HOLD) && HOLD.every((id) => ap().betaSteps[id] === BETA_WHY.sitting) && ap().beta === undefined, J(ap()));
+    const pill = L.applies("ai", FIX.full, [], PARTS);
+    check("HC2: part ai stays ON as a pill (no rule, no reason, not blocked)", pill.on === true && pill.mode === "ON" && pill.rule === null && pill.reason === null && pill.by === null && pill.blocked === null, J(pill));
+    for (const [name, pos] of [["a local business with a site", FIX.full], ["a business with no site", FIX.noSite]]) {
+      const rs = real(pos).steps;
+      check("HC3: " + name + ": ai-count and ai-import are OFF by beta with the hand-sitting line, never BLOCKED", HOLD.every((id) => row(rs, id).mode === "OFF" && row(rs, id).rule === "beta" && row(rs, id).reason === BETA_WHY.sitting && row(rs, id).by === "rule"), J(HOLD.map((id) => row(rs, id))));
+      check("HC4: " + name + ": ai-prompt, ai-lock and ai-ask stay ON; report-live and verify are ON, not chained to the sitting", [...KEEP, "report-live", "verify"].every((id) => row(rs, id).mode === "ON"), J([...KEEP, "report-live", "verify"].map((id) => [id, row(rs, id).mode])));
+    }
+    check("HC5: the manifest still chains ai-import to ai-count and report-live and verify to them (the plan skips the sitting, the chain is not cut)", PIPELINE.steps.find((s) => s.id === "ai-import").dependsOn.includes("ai-count") && PIPELINE.steps.find((s) => s.id === "report-live").dependsOn.includes("ai-import") && PIPELINE.steps.find((s) => s.id === "verify").dependsOn.includes("ai-count"), "a dependsOn changed");
+    const mon = real(FIX.full, [sw("ai", "on", "a hand sitting is booked")]).steps, moff = real(FIX.full, [sw("ai", "off", "no assistants for this client")]).steps;
+    check("HC6: a manager ON over the hand-sitting key runs ai-count and ai-import again; a manager OFF keeps the manager's reason", HOLD.every((id) => row(mon, id).mode === "ON" && row(moff, id).mode === "OFF" && row(moff, id).rule === null && row(moff, id).by === "manager" && row(moff, id).reason === "OFF BY MANAGER: no assistants for this client"), J(HOLD.map((id) => [row(mon, id).mode, row(moff, id)])));
+    const bad = (betaSteps) => throws(() => L.validateParts(PARTS.map((p) => (p.id === "ai" ? { ...p, betaSteps } : p))));
+    const eStep = bad({ "ai-count": BETA_WHY.sitting, "psi": BETA_WHY.sitting });
+    check("HC7: a betaSteps entry naming a step the part does not hold is refused, naming the part and the step", eStep instanceof L.PositionError && /ai/.test(eStep.message) && /psi/.test(eStep.message) && /betaSteps/.test(eStep.message), eStep && eStep.message);
+    const eLine = [bad({ "ai-count": "" }), bad({ "ai-count": "   " }), bad({ "ai-count": 7 })];
+    check("HC8: a betaSteps entry with an empty, blank or non-text line is refused, naming the part and the step", eLine.every((e) => e instanceof L.PositionError && /ai/.test(e.message) && /ai-count/.test(e.message) && /betaSteps/.test(e.message)), J(eLine.map((e) => e && e.message)));
+    const eShape = [bad(["ai-count"]), bad("ai-count")];
+    check("HC9: betaSteps that is not a map of step to line is refused", eShape.every((e) => e instanceof L.PositionError && /betaSteps/.test(e.message) && /not a map/.test(e.message)), J(eShape.map((e) => e && e.message)));
   }
   // --- readPositionFiles(pewp): the one reader of position.json and switches.json (start.mjs, live-target.mjs and the profile read through it)
   {
@@ -404,6 +427,12 @@ const MUTANTS = [
   { name: "MB: every beta-off part gets one line (the Reddit line)", patches: [{ file: "lib-position.mjs", from: "return out(false, \"beta\", p.betaWhy, \"rule\");", to: "return out(false, \"beta\", \"Reddit is not in the beta\", \"rule\");" }], expect: [/^MB1:/, /^MB4: a local business/] },
   { name: "MB: the beta key is read before the position rule", patches: [{ file: "lib-position.mjs", from: "  if (hit) return out(false, hit, RULE_TEXT[hit], \"rule\");\n", to: "" }, { file: "lib-position.mjs", from: "  if (p.beta === \"off\") return out(false, \"beta\", p.betaWhy, \"rule\");\n", to: "  if (p.beta === \"off\") return out(false, \"beta\", p.betaWhy, \"rule\");\n  if (hit) return out(false, hit, RULE_TEXT[hit], \"rule\");\n" }], expect: [/^MB8:/] },
   { name: "MB: city-centres moves to a part that stays ON", patches: [], parts: (parts) => parts.map((p) => (p.id === "maps" ? { ...p, steps: p.steps.filter((s) => s !== "city-centres") } : p.id === "demand" ? { ...p, steps: [...p.steps, "city-centres"] } : p)), expect: [/^MB9:/, /^MB4: a local business/, /^MB6:/] },
+  { name: "HC: betaSteps is ignored", patches: [{ file: "lib-position.mjs", from: "a.on && a.by !== \"manager\" && isObj(p.betaSteps)", to: "false && isObj(p.betaSteps)" }], expect: [/^HC3:/, /^MB6:/] },
+  { name: "HC: a manager ON loses to betaSteps", patches: [{ file: "lib-position.mjs", from: "a.on && a.by !== \"manager\" && isObj(p.betaSteps)", to: "a.on && isObj(p.betaSteps)" }], expect: [/^HC6:/] },
+  { name: "HC: a betaSteps entry for a step the part does not hold is accepted", patches: [{ file: "lib-position.mjs", from: "if (!p.steps.includes(id)) throw", to: "if (false) throw" }], expect: [/^HC7:/] },
+  { name: "HC: a betaSteps entry with no line is accepted", patches: [{ file: "lib-position.mjs", from: "if (typeof line !== \"string\" || line.trim() === \"\") throw", to: "if (false) throw" }], expect: [/^HC8:/] },
+  { name: "HC: a betaSteps that is not a map is accepted", patches: [{ file: "lib-position.mjs", from: "if (!isObj(p.betaSteps)) throw", to: "if (false) throw" }], expect: [/^HC9:/] },
+  { name: "HC: part ai loses its betaSteps", patches: [], parts: (parts) => parts.map((p) => { if (p.id !== "ai") return p; const { betaSteps, ...rest } = p; return rest; }), expect: [/^HC1:/, /^HC3:/, /^MB6:/] },
 ];
 
 if (isMain(import.meta.url) && A.includes("--help")) { console.log("usage: node test-position.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]"); process.exit(0); }
