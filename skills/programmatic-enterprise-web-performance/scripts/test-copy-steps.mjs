@@ -103,7 +103,7 @@ try {
     const noClient = ok && !J(C).includes("{client}") && !J(P).includes("{client}");
     check("case 1: the real manifest holds client-copy and client-copy-pdf as designed: script, args, inputs, outputs, evidence, dependsOn, needsBrowser, heavy, hits, kind, no {client}, and it is valid",
       ok && C.script === "scripts/analysis-copy.mjs" && J(C.args) === J(["{key}", "--pewp", "{pewp}", "--out", "{pewp}/client-copy"])
-      && J(C.outputs) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv"]) && J(C.evidence) === J(C.outputs) && C.needsBrowser === "none" && C.heavy === false && C.hits === "none" && C.kind === "derived" && J(C.dependsOn) === J(["analysis-judge"])
+      && J(C.outputs) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv"]) && J(C.evidence) === J(C.outputs) && C.needsBrowser === "none" && C.heavy === false && C.hits === "none" && C.kind === "derived" && J(C.dependsOn) === J(["analysis-judge", "verify"])
       && P.script === "scripts/client-copy-pdf.mjs" && J(P.args) === J(["{pewp}/client-copy"]) && J(P.outputs) === J(["{pewp}/client-copy/*.pdf"]) && J(P.evidence) === J(P.outputs)
       && P.needsBrowser === "headless" && P.heavy === true && P.hits === "none" && P.kind === "derived" && P.timeoutMinutes === 20 && noClient && valid.ok === true,
       J({ C: C && { args: C.args, outputs: C.outputs, evidence: C.evidence, heavy: C.heavy }, P: P && { args: P.args, outputs: P.outputs, heavy: P.heavy, needsBrowser: P.needsBrowser }, noClient, valid: valid.ok ? true : (valid.problems || []).slice(0, 2) || valid.err }));

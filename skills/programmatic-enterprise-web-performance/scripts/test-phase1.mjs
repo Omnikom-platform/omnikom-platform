@@ -150,7 +150,7 @@ try {
   check("authority: referring domains counted from the graph", tg?.linkingDomains === 1 && tg.strongestLinkingDomains[0].domain === "b.com" && tg.harmonicPos === 3, ra.stdout + ra.stderr);
   check("authority: link gap = links to 2+ competitors, not to us", au?.linkGap.length === 1 && au.linkGap[0].domain === "a.com", JSON.stringify(au?.linkGap));
   const rb = node("authority.mjs", [path.join(tmp, "x.json"), "--target", "t.com", "--cache", path.join(tmp, "empty-cache")]);
-  check("authority: no cached release = BLOCKED (exit 3), nothing downloaded", rb.status === 3 && /BLOCKED/.test(rb.stderr), rb.stderr);
+  check("authority: no cached release = NEEDS-INPUT (exit 3), nothing downloaded", rb.status === 3 && /NEEDS-INPUT authority: no complete Common Crawl release in the cache/.test(rb.stderr) && !/BLOCKED/.test(rb.stderr), rb.stderr);
 
   // ---- report-live on a fixture snapshot ----
   const sd = path.join(snaps, "2026-03-01");
