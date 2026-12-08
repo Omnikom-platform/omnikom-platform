@@ -74,9 +74,9 @@ export function ClientPage() {
   // the hero is drawn only from a finished read: while a read loads or after one failed, "No score yet" would be untrue
   const heroRead = data.isError || run.isError ? 'error' : data.isLoading || run.isLoading ? 'loading' : 'ok';
   const hero = heroView(data.data?.client ?? null, steps);
-  const g = gatherAllView(row.parts, row.last_run);
+  const g = gatherAllView(row.parts, row.last_run, heroRead);
   const calls = partsCalls(ws, staffBeta);
-  const press = () => { void pressGatherAll(k => calls.queueRun(k).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), row.parts, row.last_run, flight).then(r => setNote(r.notice)); };
+  const press = () => { if (g.disabled) return; void pressGatherAll(k => calls.queueRun(k).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), row.parts, row.last_run, flight).then(r => setNote(r.notice)); };
   const tiles = tilesView(data.data?.rows ?? [], open);
   return (
     <div className={css.layout}>
