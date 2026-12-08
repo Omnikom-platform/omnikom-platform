@@ -39,7 +39,10 @@ async function scenarios(dir) {
     const generic = tf.topicFilter([kw("best near me")], LENDER);
     check("topic: a keyword with no meaningful term (only generic words) is dropped with that reason", generic.dropped.length === 1 && /no meaningful term/.test(generic.dropped[0].reason), JSON.stringify(generic.dropped));
     const place = tf.topicFilter([kw("sacramento hard money")], LENDER, { placeTerms: new Set(["sacramento"]) });
-    check("topic: place names do not count as service terms (but 'sacramento hard money' stays: hard and money do)", place.kept.length === 1, JSON.stringify(place));
+    const placeVocab = tf.topicFilter([kw("sacramento hard rock")], { ...LENDER, vocabulary: ["sacramento hard money loans"] }, { placeTerms: new Set(["sacramento"]) });
+    check("topic: place names do not count as service terms (but 'sacramento hard money' stays: hard and money do; 'sacramento hard rock' is dropped though the vocabulary names the place)", place.kept.length === 1 && placeVocab.dropped.length === 1 && placeVocab.kept.length === 0, JSON.stringify([place, placeVocab]));
+    const one = tf.topicFilter([kw("hard rock cafe")], LENDER);
+    check("topic: a related keyword that shares only ONE of its terms with the services is dropped (hard rock cafe: 1 of 3, no head word)", one.dropped.length === 1 && one.kept.length === 0, JSON.stringify(one));
 
     // ---- through research-bing.mjs: what research.mjs clusters ----
     const mode = {};
@@ -80,7 +83,7 @@ async function scenarios(dir) {
 const RT = "research-topic.mjs", RB = "research-bing.mjs";
 const MUTANTS = [
   { name: "no topic filtering at all", patches: [{ file: RT, from: "if (head.length || (t.length && hit.length / t.length > 0.5)) { kept.push(k); continue; }", to: "{ kept.push(k); continue; }" }], expect: [/^topic: the three keywords WO 40 B saw/, /^topic: research-bing.mjs \(what research.mjs clusters\) keeps no off-topic/] },
-  { name: "a related keyword is kept when it shares ONE term (the old behaviour)", patches: [{ file: RT, from: "(t.length && hit.length / t.length > 0.5)", to: "(hit.length >= 1)" }], expect: [/^topic: the three keywords WO 40 B saw/] },
+  { name: "a related keyword is kept when it shares ONE term (the old behaviour)", patches: [{ file: RT, from: "(t.length && hit.length / t.length > 0.5)", to: "(hit.length >= 1)" }], expect: [/^topic: a related keyword that shares only ONE of its terms/] },
   { name: "the head word does not rescue a keyword", patches: [{ file: RT, from: "if (head.length || (t.length", to: "if ((t.length" }], expect: [/^topic: the on-topic related keywords stay/] },
   { name: "a seed can be dropped", patches: [{ file: RT, from: "if (!k.related) { kept.push(k); continue; } // a seed: the owner approved it", to: "" }], expect: [/^topic: a seed \(related false\) is kept/] },
   { name: "a dropped keyword has no reason", patches: [{ file: RT, from: "reason: `topic: ${t.length ?", to: "reason: `${t.length ?" }], expect: [/^topic: every dropped keyword carries its reason/, /^topic: the dropped ones are LISTED/] },

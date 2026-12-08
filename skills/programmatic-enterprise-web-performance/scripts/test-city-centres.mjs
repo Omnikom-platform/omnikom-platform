@@ -75,11 +75,13 @@ async function scenarios(dir) {
     h = srv.reqs.length; const m0 = fs.statSync(w.file).mtimeMs; await new Promise((x) => setTimeout(x, 40));
     r = await go(w);
     check("centres: a second run keeps the found cities as they are (no request for them), reads the missing one again from the 30-day cache (0 requests), and rewrites cities.json (newer file: the step evidence is written by this run)", srv.reqs.length - h === 0 && /^centre Sacramento, CA: already in cities.json/m.test(r.so) && fs.statSync(w.file).mtimeMs > m0 && J(w.file).length === 4, `${srv.reqs.length - h} requests ${r.out}`);
-    const hand = J(w.file); hand.find((x) => x.city === "Sacramento, CA").lat = 38.5; hand.find((x) => x.city === "Sacramento, CA").source = "typed by hand"; W(w.file, hand);
-    h = srv.reqs.length; r = await go(w, ["--cities", "Sacramento, CA"]);
-    check("centres: an entry typed by hand is kept and not asked again (0 requests), but the file is still rewritten", srv.reqs.length === h && J(w.file).find((x) => x.city === "Sacramento, CA").source === "typed by hand", `${srv.reqs.length - h} requests ${JSON.stringify(J(w.file))}`);
-    h = srv.reqs.length; r = await go(w, ["--cities", "Sacramento, CA", "--refresh"]);
-    check("centres: --refresh asks again (1 real request, the 30-day cache is bypassed) and replaces the hand-typed entry", srv.reqs.length - h === 1 && J(w.file).find((x) => x.city === "Sacramento, CA").lat === 38.58111 && J(w.file).find((x) => x.city === "Sacramento, CA").source.startsWith("https://en.wikipedia.org/"), JSON.stringify(J(w.file)));
+    const hand = J(w.file), sac = hand.find((x) => x.city === "Sacramento, CA"), sacOf = () => J(w.file).find((x) => x.city === "Sacramento, CA");
+    check("centres: the second-run fixture holds Sacramento, CA", !!sac, JSON.stringify(hand.map((x) => x.city)));
+    if (sac) { sac.lat = 38.5; sac.source = "typed by hand"; W(w.file, hand); }
+    h = srv.reqs.length; if (sac) r = await go(w, ["--cities", "Sacramento, CA"]);
+    check("centres: an entry typed by hand is kept and not asked again (0 requests), but the file is still rewritten", !!sac && srv.reqs.length === h && sacOf()?.source === "typed by hand", `${srv.reqs.length - h} requests ${JSON.stringify(J(w.file))}`);
+    h = srv.reqs.length; if (sac) r = await go(w, ["--cities", "Sacramento, CA", "--refresh"]);
+    check("centres: --refresh asks again (1 real request, the 30-day cache is bypassed) and replaces the hand-typed entry", !!sac && srv.reqs.length - h === 1 && sacOf()?.lat === 38.58111 && !!sacOf()?.source?.startsWith("https://en.wikipedia.org/"), JSON.stringify(J(w.file)));
     check("centres: other cities already in cities.json are kept when --cities names one city (nothing lost)", J(w.file).length === 4, JSON.stringify(J(w.file).map((x) => x.city)));
     // 4. nothing found, no cities, invalid coordinates
     w = fresh("none", ["Elk Grove, CA"]);
@@ -119,9 +121,9 @@ const MUTANTS = [
   { name: "a page with no coordinates is not noticed (a zero is written)", patches: [{ file: LC, from: "if (!co) continue;", to: "if (!co) return { title: p.title, lat: 0, lng: 0 };" }], expect: [/^centres: a city whose page has no coordinates/] },
   { name: "invalid coordinates are written", patches: [{ file: LC, from: "if (!valid(co)) { sawBad = true; continue; }", to: "" }], expect: [/^centres: coordinates that are not valid numbers/] },
   { name: "the globe is not checked (the moon)", patches: [{ file: LC, from: " && (!c.globe || c.globe === \"earth\")", to: "" }], expect: [/^centres: coordinates that are not valid numbers/] },
-  { name: "an entry already in cities.json is asked again", patches: [{ file: LC, from: "if (!refresh && keep.has(nfkc(city)) && Number.isFinite(keep.get(nfkc(city)).lat)) {", to: "if (false) {" }], expect: [/^centres: a second run asks only/, /^centres: an entry typed by hand is kept/] },
-  { name: "--refresh does nothing", patches: [{ file: LC, from: "if (!refresh && keep.has(", to: "if (keep.has(" }], expect: [/^centres: --refresh reads the city again/] },
-  { name: "cities.json is not rewritten when nothing was asked", patches: [{ file: LC, from: "  W(file, [...out.values()]);\n  return { file,", to: "  if (lines.some((l) => /^centre .*: [-\\d]/.test(l))) W(file, [...out.values()]);\n  return { file," }], expect: [/^centres: a second run asks only/] },
+  { name: "an entry already in cities.json is asked again", patches: [{ file: LC, from: "if (!refresh && keep.has(nfkc(city)) && Number.isFinite(keep.get(nfkc(city)).lat)) {", to: "if (false) {" }], expect: [/^centres: a second run keeps the found cities as they are \(no request for them\)/, /^centres: an entry typed by hand is kept and not asked again \(0 requests\)/] },
+  { name: "--refresh does nothing", patches: [{ file: LC, from: "if (!refresh && keep.has(", to: "if (keep.has(" }], expect: [/^centres: --refresh asks again \(1 real request, the 30-day cache is bypassed\)/] },
+  { name: "cities.json is not rewritten when nothing was asked", patches: [{ file: LC, from: "  W(file, [...out.values()]);\n  return { file,", to: "  if (lines.some((l) => /^centre .*: [-\\d]/.test(l))) W(file, [...out.values()]);\n  return { file," }], expect: [/^centres: a second run keeps the found cities as they are \(no request for them\)/] },
   { name: "other cities already in the file are dropped", patches: [{ file: LC, from: "const out = new Map(keep), lines = [], blocked = [];", to: "const out = new Map(), lines = [], blocked = [];" }], expect: [/^centres: other cities already in cities.json are kept/] },
   { name: "no city found does not block", patches: [{ file: LC, from: "if (!wanted.length) throw", to: "if (false) throw" }], expect: [/^centres: no city has a centre: BLOCKED/] },
   { name: "a 429 is not BLOCKED", patches: [{ file: LC, from: "if (r.status === 429) throw new Blocked(", to: "if (false) throw new Blocked(" }], expect: [/^centres: HTTP 429 stops at once/] },
