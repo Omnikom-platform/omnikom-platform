@@ -18,12 +18,16 @@ import { parsePath, walk } from "./client-copy-data.mjs";
 
 const SAFE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 const MAX_TEXT = 200;
+const KNOWN_ABOVE = /^\.\.\/(snapshots\/[A-Za-z0-9_][A-Za-z0-9._-]*\/_site\.json|work\/checker\/\.checks\/causes\.json)$/, isKnownAbove = (rel) => KNOWN_ABOVE.test(String(rel));   // the only two places above .pewp a profile lists and a slot may use (the same line is in client-profile.mjs; test-client-profile.mjs case 16 pins both)
+// a number written in words: refused unless a slot in the same text holds that number ("one" is left out: it is not used as a count)
+const NUMBER_WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000, million: 1000000 };
 const covers = (out, file) => (out.endsWith("/") ? file.startsWith(out) : file === out);
 
 /** Every output a step of the profile names, with whether its step is gathered. */
 export function outputsOf(profile) {
   const outs = [];
   for (const st of Array.isArray(profile?.stations) ? profile.stations : []) for (const sp of Array.isArray(st?.steps) ? st.steps : []) for (const out of Array.isArray(sp?.outputs) ? sp.outputs : []) if (typeof out === "string") outs.push({ step: sp.id, out, gathered: sp.bucket === "gathered", state: sp.state });
+  for (const st of Array.isArray(profile?.stations) ? profile.stations : []) for (const sp of Array.isArray(st?.steps) ? st.steps : []) for (const f of Array.isArray(sp?.jsonFiles) ? sp.jsonFiles : []) if (typeof f === "string" && isKnownAbove(f)) outs.push({ step: sp.id, out: f, gathered: sp.bucket === "gathered", state: sp.state });
   return outs;
 }
 
@@ -32,8 +36,8 @@ function fileCheck(file, outs) {
   if (file.includes("\\")) return { error: "a backslash is not allowed in the file name" };
   if (/^[A-Za-z]:/.test(file)) return { error: "a drive letter is not allowed in the file name" };
   if (file.startsWith("/")) return { error: "a leading slash is not allowed in the file name" };
-  if (file.split("/").some((p) => p === "." || p === "..")) return { error: "a . or .. part is not allowed in the file name" };
-  if (!SAFE.test(file)) return { error: "the file name has characters outside A-Z a-z 0-9 . _ - and /" };
+  if (isKnownAbove(file) ? false : file.split("/").some((p) => p === "." || p === "..")) return { error: "a . or .. part is not allowed in the file name" };
+  if (!isKnownAbove(file) && !SAFE.test(file)) return { error: "the file name has characters outside A-Z a-z 0-9 . _ - and /" };
   if (!file.endsWith(".json")) return { error: "the file is not a .json file" };
   const hit = outs.find((o) => o.gathered && covers(o.out, file));
   if (!hit) {
@@ -93,6 +97,8 @@ export function checkAnalysis({ pewp, profile, analysis }) {
       built += v.value;
       rows.push({ at, pointer: file + "#" + p, file, where: p, value: v.value, measured: v.measured, step: fc.step });
     }
+    const slotNums = rows.filter((r) => r.at === at).map((r) => Number(r.value)), words = (outside.toLowerCase().match(/[a-z]+/g) || []).filter((w) => NUMBER_WORDS[w] !== undefined && !slotNums.includes(NUMBER_WORDS[w]));
+    if (words.length) bad(at, 'number word "' + words[0] + '"', "a number in words must match a number of a slot in the same text, never typed");
     const digits = outside.match(/\d+/g);
     if (/\d/.test(outside)) bad(at, "digits " + digits.join(", "), "a number must be a slot, never typed");
     return ok ? built : null;
