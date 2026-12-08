@@ -95,6 +95,53 @@ export async function takeTests({ check, cli }) {
     said('a take that fails is BLOCKED (exit 3) and prints no password', r.exit === 3 && !/secret/.test(r.all), r.all.slice(0, 200)); }
   { const r1 = await go(['--once', '--target', 'staging', '--worker', 'bad worker'], world([]), runner(0)), r2 = await go(['--once', '--target', 'staging', '--nope', 'x'], world([]), runner(0));
     said('a bad --worker or an unknown flag is usage (exit 2)', r1.exit === 2 && r2.exit === 2, r1.all.slice(0, 100) + r2.all.slice(0, 100)); }
+  // ---- TAKE-WRITES-INTAKE: take writes <pewp>/intake-answers.json from the frozen snapshot (fakes only; made-up TEST words)
+  const AT1 = '2026-12-08T09:00:00.000Z', AT2 = '2026-12-08T09:30:00.000Z';
+  const conf = (question, value, at = AT1, item = '') => ({ question, item, value, source: 'told', confirmed_by_name: 'TEST Sam', confirmed_at: at });
+  const stampOf = at => ({ by: 'staff:TEST Sam', delegatedBy: 'owner', at });
+  const intakeOf = async (answers, extra = {}, before = null) => {
+    const w = world([{ ...RUN, ...extra, position: { answers, parts: [] } }]), rn = runner(0), skillDir = join(root, 'ia' + (++n)), dir = join(skillDir, 'site-checks', 'test-take', '.pewp');
+    if (before) { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'intake-answers.json'), JSON.stringify(before)); writeFileSync(join(dir, 'run-key.json'), JSON.stringify({ key: 'profile:test-take', client: 'test-take' })); }
+    const r = await cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], env, { spawn: w.spawn, run: rn.run, seo: { skillDir } });
+    const f = join(dir, 'intake-answers.json');
+    return { r, got: existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null };
+  };
+  const J = JSON.stringify;
+  const BR = { kind: 'branch', city: 'TESTville', state: 'CA', address: '1 TEST Street', profile: 'unknown' }, SV = (city, state = 'CA') => ({ kind: 'served', city, state, profile: 'unknown' });
+  // what intake itself makes of the written file: its own reader (unwrapAnswers, normaliseAnswers) and its own assemble, then its own missing list
+  const intakeMod = await import(pathToFileURL(resolve(fileURLToPath(import.meta.url), '../../../../skills/programmatic-enterprise-web-performance/scripts/intake.mjs')).href);
+  const readBy = got => { const u = intakeMod.unwrapAnswers(got), ans = intakeMod.normaliseAnswers(u.answers); return { u, ...intakeMod.assemble({ ...ans, market: { ...ans.market } }) }; };
+  { const { r, got } = await intakeOf([conf('position.site', 'none'), conf('position.type', 'plumber'), conf('position.place', BR, AT2, 'p1'),
+      { question: 'offer', item: '', value: 'TEST unconfirmed offer', source: 'told', confirmed_by_name: null, confirmed_at: null }]);
+    said('intake-answers.json: site none, one place, each stamped with the delegation; an unconfirmed answer is absent', r.exit === 0 && got !== null
+      && J(got.domain) === J({ value: 'not decided yet', answeredBy: stampOf(AT1) }) && J(got['existing.site']) === J({ value: null, answeredBy: stampOf(AT1) })
+      && J(got.locations) === J({ value: [{ name: 'TESTville, CA', address: '1 TEST Street', serviceArea: [] }], answeredBy: stampOf(AT2) }) && !('offer' in got) && !J(got).includes('"owner"}'), got ? J(got).slice(0, 300) : 'file absent'); }
+  { const { got } = await intakeOf([conf('position.site', 'none'), conf('position.place', BR, AT1, 'p1'), conf('position.place', SV('Servedburg'), AT1, 'p2'), conf('position.place', SV('Otherton'), AT2, 'p3'), conf('position.profile', 'none')]);
+    const b = got ? readBy(got) : null;
+    said('intake-answers.json: branch and served places pass intake own locations check; served places ride on the first location', b !== null && !b.missing.includes('locations') && b.business.locations.length === 1
+      && J(b.business.locations[0]) === J({ name: 'TESTville, CA', address: '1 TEST Street', serviceArea: ['Servedburg, CA', 'Otherton, CA'] }), b ? J(b.business.locations) + J(b.missing) : 'file absent'); }
+  { const { got } = await intakeOf([conf('position.place', SV('Servedburg'), AT1, 'p1'), conf('position.place', SV('Otherton'), AT1, 'p2')]);
+    const b = got ? readBy(got) : null;
+    said('intake-answers.json: served places only, the first is the location and serviceArea lists every served place', b !== null && !b.missing.includes('locations')
+      && J(b.business.locations) === J([{ name: 'Servedburg, CA', address: null, serviceArea: ['Servedburg, CA', 'Otherton, CA'] }]), b ? J(b.business.locations) + J(b.missing) : 'file absent'); }
+  { const { got } = await intakeOf([conf('position.site', 'none'), conf('position.profile', 'none')]), { got: g2 } = await intakeOf([conf('position.profile', 'https://maps.example.test/p/TEST')]);
+    said('intake-answers.json: position.profile none is written as null, a link is kept', got !== null && g2 !== null && J(got['existing.businessProfile']) === J({ value: null, answeredBy: stampOf(AT1) }) && g2['existing.businessProfile'].value === 'https://maps.example.test/p/TEST', got ? J(got['existing.businessProfile']) : 'file absent'); }
+  { const { got } = await intakeOf([conf('position.site', 'none'), conf('position.place', BR, AT1, 'p1')]);
+    const b = got ? readBy(got) : null;
+    said('intake-answers.json: intake own reader reads the delegation stamp as delegated, by the staff name, on domain and locations', b !== null && b.u.prov.domain === 'delegated' && b.u.prov.locations === 'delegated' && b.u.deleg.domain.by === 'staff:TEST Sam' && b.u.deleg.domain.delegatedBy === 'owner', b ? J(b.u.prov) + J(b.u.deleg.domain) : 'file absent'); }
+  { const { got } = await intakeOf([conf('position.site', 'none')]);
+    said('intake-answers.json: no position.country or language = US and en stamped default', got !== null && J(got['market.country']) === J({ value: 'US', answeredBy: 'default' }) && J(got['market.language']) === J({ value: 'en', answeredBy: 'default' })
+      && got.domain.value === 'not decided yet' && got['existing.site'].value === null, got ? J(got).slice(0, 300) : 'file absent'); }
+  { const keys = { kind: 'local-service', offer: 'TEST drain repair', audience: 'TEST homeowners', goals: ['leads', 'calls'], competitors: [], 'brand.constraints': ['TEST no emoji'], 'existing.searchConsole': false, launchState: 'planned' };
+    const { got } = await intakeOf([...Object.entries(keys).map(([k, v]) => conf(k, v)), conf('position.country', 'CA'), conf('position.language', 'fr')], { name: 'TEST Plumbing Co' });
+    said('intake-answers.json: the new keys, name from run.name, country and language are each written under their own name with the delegation', got !== null && Object.entries(keys).every(([k, v]) => J(got[k]) === J({ value: v, answeredBy: stampOf(AT1) }))
+      && J(got.name) === J({ value: 'TEST Plumbing Co', answeredBy: stampOf(AT1) }) && J(got['market.country']) === J({ value: 'CA', answeredBy: stampOf(AT1) }) && J(got['market.language']) === J({ value: 'fr', answeredBy: stampOf(AT1) }), got ? J(got).slice(0, 400) : 'file absent'); }
+  { const { got } = await intakeOf([conf('position.site', 'none')], {}, { vocabulary: ['TEST word'], domain: 'old.example' });
+    said('intake-answers.json: a key the snapshot does not hold is kept, a key it holds is replaced', got !== null && J(got.vocabulary) === J(['TEST word']) && got.domain.value === 'not decided yet', got ? J(got).slice(0, 300) : 'file absent'); }
+  { const { got } = await intakeOf([{ question: 'position.site', item: '', value: 'none', source: 'told', confirmed_by: '55555555-5555-4555-8555-555555555555', confirmed_by_name: null, confirmed_at: AT1 }, { question: 'position.profile', item: '', value: 'none', source: 'told', confirmed_by: null, confirmed_by_name: null, confirmed_at: AT1 }]);
+    said('intake-answers.json: no staff name, a confirmed_by uuid = by "staff:<uuid>"; neither name nor uuid = not written (never "staff:null")', got !== null && J(got.domain) === J({ value: 'not decided yet', answeredBy: { by: 'staff:55555555-5555-4555-8555-555555555555', delegatedBy: 'owner', at: AT1 } }) && !('existing.businessProfile' in got) && !J(got).includes('staff:null') && !J(got).includes('"staff:"'), got ? J(got).slice(0, 300) : 'file absent'); }
+  { const { got } = await intakeOf([{ question: 'position.site', item: '', value: 'none', source: 'told', confirmed_by_name: 'TEST Sam', confirmed_at: null }]);
+    said('intake-answers.json: a confirmation with no confirmed_at is not written', got !== null && !('domain' in got) && !('existing.site' in got), got ? J(got).slice(0, 300) : 'file absent'); }
   // ---- job 7c: a resumed run starts seo resume, and a confirmed approval is signed into the run folder before it (invented fixture business; no database, no network)
   const WS = RUN.workspace_id, OTHER_WS = '33333333-3333-4333-8333-333333333333', PERSON = '44444444-4444-4444-8444-444444444444';
   const sha = s => createHash('sha256').update(s).digest('hex');

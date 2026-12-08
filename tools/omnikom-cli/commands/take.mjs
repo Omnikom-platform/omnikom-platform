@@ -141,6 +141,48 @@ const sayOf = r => {
   return err.find(isErr) || out.find(isErr) || err.pop() || out.pop() || '';
 };
 
+// TAKE-WRITES-INTAKE: the intake answers of a run, from its frozen snapshot only. A confirmed answer (confirmed_at text, and confirmed_by_name or, when the name is null, confirmed_by text) is written as
+// { value, answeredBy: { by: "staff:NAME" (or "staff:UUID" with no name), delegatedBy: "owner", at: CONFIRMED_AT } }; an unconfirmed one is not written; market.country and market.language fall back to US and en stamped "default".
+// Keys are the profile-inputs.json names (the same as the question names); name comes from run.name and carries the stamp of the latest confirmation (none confirmed = no name).
+const INTAKE_KEYS = ['kind', 'offer', 'audience', 'goals', 'competitors', 'brand.constraints', 'existing.searchConsole', 'launchState', 'existing.businessProfile'];
+// A place answer is { kind: branch|served, city, state, address? }; intake wants [{ name, address, serviceArea }]. A branch is a location "CITY, ST"; the served places go on the first location (no branch: the first served place is the location).
+export function locationsOf(values) {
+  const ok = (Array.isArray(values) ? values : []).filter(v => v && typeof v === 'object' && typeof v.city === 'string' && v.city.trim() && typeof v.state === 'string' && v.state.trim());
+  const name = v => v.city.trim() + ', ' + v.state.trim(), served = ok.filter(v => v.kind === 'served').map(name);
+  const locs = ok.filter(v => v.kind === 'branch').map(v => ({ name: name(v), address: v.address ?? null, serviceArea: [] }));
+  if (!locs.length && served.length) locs.push({ name: served[0], address: null, serviceArea: [] });
+  if (locs.length) locs[0].serviceArea = served;
+  return locs;
+}
+export function intakeAnswersOf(answers, name) {
+  const txt = v => typeof v === 'string' && v.trim() !== '';
+  const stamp = a => ({ by: 'staff:' + (txt(a.confirmed_by_name) ? a.confirmed_by_name : a.confirmed_by), delegatedBy: 'owner', at: a.confirmed_at });
+  const list = (Array.isArray(answers) ? answers : []).filter(a => a && typeof a === 'object' && txt(a.question) && txt(a.confirmed_at) && (txt(a.confirmed_by_name) || txt(a.confirmed_by)));
+  const one = q => list.filter(a => a.question === q).pop();
+  const out = {}, put = (key, a, value) => { out[key] = { value, answeredBy: stamp(a) }; };
+  const site = one('position.site');
+  if (site) { put('domain', site, site.value === 'none' ? 'not decided yet' : site.value); put('existing.site', site, site.value === 'none' ? null : site.value); }
+  const places = list.filter(a => a.question === 'position.place');
+  const locs = locationsOf(places.map(a => a.value));
+  if (locs.length) put('locations', places[places.length - 1], locs);
+  const profile = one('position.profile');
+  if (profile) put('existing.businessProfile', profile, profile.value === 'none' ? null : profile.value);
+  for (const [q, key] of [['position.country', 'market.country'], ['position.language', 'market.language']]) {
+    const a = one(q);
+    if (a) put(key, a, a.value); else out[key] = { value: key === 'market.country' ? 'US' : 'en', answeredBy: 'default' };
+  }
+  for (const key of INTAKE_KEYS) { const a = one(key); if (a && !out[key]) put(key, a, a.value); }
+  const last = list.reduce((m, a) => (!m || a.confirmed_at > m.confirmed_at ? a : m), null);
+  if (txt(name) && last) put('name', last, name);
+  return out;
+}
+const writeIntake = (pewp, answers, name) => {
+  const file = join(pewp, 'intake-answers.json');
+  let kept = {};
+  try { const old = JSON.parse(readFileSync(file, 'utf8')); if (old && typeof old === 'object' && !Array.isArray(old)) kept = old; } catch { /* absent or unreadable: start fresh */ }
+  writeFileSync(file, JSON.stringify({ ...kept, ...intakeAnswersOf(answers, name) }, null, 1) + '\n');
+};
+
 async function work(ctx, sql, worker, run, pewpOf) {
   const snap = run.position || {}, answers = Array.isArray(snap.answers) ? snap.answers : [];
   const position = answers.some(a => a && typeof a.question === 'string' && a.question.startsWith('position.')) ? (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs')).positionOf(answers) : null;
@@ -177,6 +219,7 @@ async function work(ctx, sql, worker, run, pewpOf) {
   if (key.startsWith('profile:')) writeFileSync(join(pewp, 'run-key.json'), JSON.stringify({ key, client: run.slug }, null, 1) + '\n');   // same bytes as seo-run.mjs; a site key has none
   const switches = (Array.isArray(snap.parts) ? snap.parts : []).filter(p => p && typeof p.part === 'string' && (p.mode === 'off_manager' || (p.mode === 'on' && p.reason))).map(p => ({ part: p.part, mode: p.mode === 'off_manager' ? 'off' : 'on', reason: p.reason })).sort((a, b) => (a.part < b.part ? -1 : 1));
   writeFileSync(join(pewp, 'position.json'), JSON.stringify({ position, answers }, null, 1) + '\n');
+  writeIntake(pewp, answers, run.name);
   writeFileSync(join(pewp, 'switches.json'), JSON.stringify(switches, null, 1) + '\n');
   const beat = () => sql.exec(`select service.run_beat(${uuidLit(run.id)}, ${lit(worker)});`);
   const timer = setInterval(beat, Number(ctx.env.OMNIKOM_TAKE_BEAT_MS) || BEAT_MS);
