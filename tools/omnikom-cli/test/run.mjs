@@ -41,7 +41,7 @@ import { writerDbTests } from './writer-db.mjs';
 import { selectTests } from './select.mjs';
 import { probeTests } from './probe.mjs';
 import { heldImportTests } from './held-import.test.mjs';
-import '../../part-plan/test/plan.test.mjs';
+import { partPlanTests } from './part-plan.mjs';
 
 const unknownWords = unknownArgs(process.argv, { '--unit': 0, '--db': 0, '--bail': 0, '--time': 0, '--modules': 1 });
 if (unknownWords.length) { console.error(`run: unknown argument '${unknownWords[0]}'${unknownWords.length > 1 ? ` (and ${unknownWords.length - 1} more)` : ''} (known: --unit, --db, --bail, --time, --modules NAMES)`); process.exit(2); }
@@ -1991,6 +1991,7 @@ const PERSON = n => ({ 'member-a1': '00000000-0000-0000-0000-0000000000a1' })[n]
 // --modules <name,...> (laptop proof, test/mutate.mjs --own-baseline): runs only the named parts of the units list below (the names are the function names, in the
 // order they run) and, when named, database. No flag: every part, as before. An unknown name is a usage error (exit 2) before anything runs.
 const MODULES = {
+  partPlanTests: () => partPlanTests({ check, CLI_ROOT }),
   entities: () => entitiesTests({ check, cli, REPO_ROOT }),
   truthTests: () => truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   trainTests: () => trainTests({ check, cli, CLI_ROOT }),

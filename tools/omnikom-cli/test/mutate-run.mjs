@@ -2,7 +2,7 @@
 // sweep of the tree copies a killed run left behind (briefs/mutate-parallel.md); and the check function of test/run.mjs with its --bail.
 import { readdirSync, readFileSync, writeFileSync, writeSync, rmSync, existsSync, mkdtempSync, mkdirSync, cpSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
-import { join, basename } from 'node:path';
+import { join, basename, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 
@@ -12,11 +12,22 @@ import { tmpdir } from 'node:os';
 export const COPY_PREFIX = 'omnikom-cli-mut-';
 
 // One copy of the CLI tree for one mutant (or the baseline): the guarded folder, filled. -> { dir, release }
-export function makeCopy(guard, from, opts = {}) {
+// With { repo } (the repository root) the copy also carries what the part-plan test reads: tools/part-plan and the two rule-engine files its
+// glue imports (skills/<pewp>/scripts/lib-position.mjs, schemas/engine-parts.json). The copy is then its own "repository" for repoOf below.
+export const PEWP = join('skills', 'programmatic-enterprise-web-performance');
+export function makeCopy(guard, from, { repo, ...opts } = {}) {
   const g = guard.guardedTemp(COPY_PREFIX, 'cli-mutant', opts);
   cpSync(from, g.dir, { recursive: true });
+  if (repo) {
+    cpSync(join(repo, 'tools', 'part-plan'), join(g.dir, 'tools', 'part-plan'), { recursive: true });
+    for (const f of [join('scripts', 'lib-position.mjs'), join('schemas', 'engine-parts.json')]) cpSync(join(repo, PEWP, f), join(g.dir, PEWP, f));
+  }
   return g;
 }
+// The root that holds tools/part-plan: a copy made with { repo } is its own; the real CLI folder is tools/omnikom-cli, two folders below the repository.
+export const repoOf = cliDir => existsSync(join(cliDir, 'tools', 'part-plan')) ? cliDir : resolve(cliDir, '..', '..');
+// The file a mutant row names: a row file starting tools/ is under repoOf (tools/part-plan/plan.mjs), any other is under the CLI folder.
+export const targetOf = (cliDir, file) => join(file.startsWith('tools/') ? repoOf(cliDir) : cliDir, file);
 
 // A mutant's suite stops at its first FAIL (--bail): a caught mutant needs one red check, and 259 of the 261 caught unit mutants in run
 // 41453440713 failed before the first real-browser check. A suite with no FAIL (a survivor) is not affected by --bail: it runs everything.
@@ -526,6 +537,40 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
     rmSync(tmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
     rmSync(src, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
   }
+  // the copy carries what test/part-plan.mjs reads (tools/part-plan and the two rule-engine files under skills/), so the part-plan test runs in a copy and a mutant of plan.mjs is caught by its own FAIL line
+  const ppFrom = mkdtempSync(join(tmpdir(), 'omnikom-cli-ppsrc-')), ppTmp = mkdtempSync(join(tmpdir(), 'omnikom-cli-pptmp-')), ppMade = [];
+  try {
+    writeFileSync(join(ppFrom, 'tree.txt'), 'x');
+    const carried = ['tools/part-plan/plan.mjs', 'tools/part-plan/test/plan.test.mjs', 'tools/part-plan/test/cases.json', 'skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs', 'skills/programmatic-enterprise-web-performance/schemas/engine-parts.json'];
+    const withRepo = makeCopy(guard, ppFrom, { tmp: ppTmp, repo: REPO_ROOT }), without = makeCopy(guard, ppFrom, { tmp: ppTmp });
+    ppMade.push(withRepo, without);
+    check('mutate run: a copy made with the repository carries tools/part-plan and the two rule-engine files its test reads; one made without carries none of them',
+      carried.every(p => existsSync(join(withRepo.dir, p))) && existsSync(join(withRepo.dir, 'tree.txt')) && carried.every(p => !existsSync(join(without.dir, p))), JSON.stringify(carried.map(p => [p, existsSync(join(withRepo.dir, p)), existsSync(join(without.dir, p))])));
+    const fakeRepo = join(ppTmp, 'repo'), fakeCli = join(fakeRepo, 'tools', 'omnikom-cli');
+    mkdirSync(fakeCli, { recursive: true });
+    check('mutate run: repoOf is the copy itself when it holds tools/part-plan, else two folders above the CLI; targetOf reads a tools/ file there and any other file under the CLI',
+      repoOf(withRepo.dir) === withRepo.dir && repoOf(fakeCli) === fakeRepo && targetOf(withRepo.dir, 'tools/part-plan/plan.mjs') === join(withRepo.dir, 'tools', 'part-plan', 'plan.mjs') && targetOf(fakeCli, 'tools/part-plan/plan.mjs') === join(fakeRepo, 'tools', 'part-plan', 'plan.mjs') && targetOf(fakeCli, 'omnikom.mjs') === join(fakeCli, 'omnikom.mjs'),
+      JSON.stringify({ a: repoOf(withRepo.dir), b: repoOf(fakeCli), c: targetOf(fakeCli, 'tools/part-plan/plan.mjs'), d: targetOf(fakeCli, 'omnikom.mjs') }));
+    const runSrc = readFileSync(join(CLI_ROOT, 'test', 'run.mjs'), 'utf8');
+    check('mutate run: run.mjs reaches the part-plan test through test/part-plan.mjs and has no static import of ../../part-plan (a copy has no sibling folder to import from)',
+      /from '\.\/part-plan\.mjs'/.test(runSrc) && !/^import .*part-plan\/test/m.test(runSrc), 'static import or module missing');
+    if (!process.env.OMNIKOM_BAIL_TEST_CHILD) {
+      const child = dir => spawnSync(process.execPath, [join(dir, 'test', 'run.mjs'), '--unit', '--bail', '--modules', 'partPlanTests'], { env: { ...process.env, OMNIKOM_CLI_DIR: dir, OMNIKOM_REPO_ROOT: REPO_ROOT, OMNIKOM_BAIL_TEST_CHILD: '1' }, encoding: 'utf8', timeout: 120000 });
+      const good = makeCopy(guard, CLI_ROOT, { tmp: ppTmp, repo: REPO_ROOT }), bad = makeCopy(guard, CLI_ROOT, { tmp: ppTmp, repo: REPO_ROOT });
+      ppMade.push(good, bad);
+      const pf = join(bad.dir, 'tools', 'part-plan', 'plan.mjs'), ptxt = readFileSync(pf, 'utf8'), pfind = 'return plan(positionOf(answers), switches, undefined, parts);', phits = ptxt.split(pfind).length - 1;   // the patch must apply
+      if (phits === 1) writeFileSync(pf, ptxt.split(pfind).join('const r = plan(positionOf(answers), switches, undefined, parts); r.parts.pop(); return r;'));
+      const g1 = child(good.dir), b1 = phits === 1 ? child(bad.dir) : { status: null, stdout: '', stderr: '' };
+      const gl = String(g1.stdout).split('\n'), bl = String(b1.stdout).split('\n');
+      check('mutate run: the unbroken copy passes the part-plan module (exit 0, its ok line); the same copy with plan.mjs broken exits 1 on a FAIL line of its own, never a missing-module throw',
+        g1.status === 0 && gl.some(l => /^ok   part-plan: /.test(l)) && b1.status === 1 && bl.some(l => /^FAIL part-plan: /.test(l)) && !/ERR_MODULE_NOT_FOUND/.test(String(b1.stderr)),
+        JSON.stringify({ phits, good: [g1.status, gl.slice(-3), String(g1.stderr).slice(0, 150)], bad: [b1.status, bl.slice(-3), String(b1.stderr).slice(0, 150)] }));
+    }
+  } finally {
+    for (const g of ppMade) { try { g.release(); } catch { /* removed below */ } }
+    rmSync(ppFrom, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+    rmSync(ppTmp, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
+  }
   // ---- --own-baseline (talk MUTATE-OWN-BASELINE): a laptop-only narrow run; a row names its killer modules in a 6th slot
   const rowA = ['a', 'f', 'x', 'y', 'unit', ['takeTests']], rowB = ['b', 'f', 'x', 'y', 'unit', ['runSinkTests', 'takeTests']], rowC = ['c', 'f', 'x', 'y', 'unit'];
   check('own baseline: the modules of the selected rows are joined without a repeat, in first-seen order', same(ownModules([rowA, rowB]), ['takeTests', 'runSinkTests']), JSON.stringify(ownModules([rowA, rowB])));
@@ -589,7 +634,8 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   check('run --modules: an unknown module name is a usage error (exit 2) that lists the known names', badMod.status === 2 && (badMod.stdout + badMod.stderr).includes('known:') && !/^ok /m.test(badMod.stdout), 'status ' + badMod.status + ' ' + (badMod.stdout + badMod.stderr).slice(0, 200));
   const known = ((badMod.stdout + badMod.stderr).match(/known: (.*)/) || [, ''])[1].trim().split(/,\s*/);
   const srcRun = readFileSync(runJs, 'utf8');
-  const called = [...srcRun.matchAll(/^\s*(\w+): \(\) => \1\(/gm)].map(m => m[1]);
+  const modBlock = srcRun.slice(srcRun.indexOf('const MODULES = {'), srcRun.indexOf('\n};', srcRun.indexOf('const MODULES = {')));
+  const called = [...modBlock.matchAll(/^  (\w+): \(\) => \w+\(/gm)].map(m => m[1]);
   check('run --modules: the known names are the module calls of the units part, in order, plus database', same(known, [...called, 'database']) && called.length >= 23, JSON.stringify({ known, called }));
   const one = spawnRun(['--modules', 'takeTests', '--unit']);
   const oneLines = one.stdout.split('\n').filter(l => /^(ok  |FAIL) /.test(l));

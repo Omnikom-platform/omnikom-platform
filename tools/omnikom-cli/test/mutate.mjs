@@ -20,7 +20,7 @@ import { startCluster, pidAlive } from './harness.mjs';
 import { importRepo } from '../lib/repo.mjs';
 import { unknownArgs, parsePart, shardChanged, readSeconds, planPartBudget } from './mutate-run.mjs';
 import { CHANGED_PARTS, PART_BUDGET_S } from '../lib/select.mjs';
-import { makeCopy, suiteArgs, baselineArgs, mutantArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, planBaselineOnly, baselineOnlyResult, planOwn, changedFiles, changedRows, rowOwn, planChanged, classifyOwn, ownBaselineOk, ownSurvivedLine, ownLastLine, runChild, childLine, ownExit } from './mutate-run.mjs';
+import { makeCopy, targetOf, suiteArgs, baselineArgs, mutantArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, planBaselineOnly, baselineOnlyResult, planOwn, changedFiles, changedRows, rowOwn, planChanged, classifyOwn, ownBaselineOk, ownSurvivedLine, ownLastLine, runChild, childLine, ownExit } from './mutate-run.mjs';
 
 const unknownWords = unknownArgs(process.argv, { '--only': 1, '--shard': 1, '--list': 0, '--own-baseline': 0, '--changed': 1, '--baseline-only': 0, '--part': 1 });
 if (unknownWords.length) { console.error(`mutate: unknown argument '${unknownWords[0]}'${unknownWords.length > 1 ? ` (and ${unknownWords.length - 1} more)` : ''} (known: --only TEXT, --shard i/N, --list, --own-baseline, --changed PATH, --baseline-only, --part i/N)`); process.exit(2); }
@@ -1346,7 +1346,7 @@ for (const s of sweepCopies({ alive: pidAlive })) if (s.removed) console.log(`sw
 const guard = await importRepo('tools/proc-guard/index.mjs');
 if (bo) {   // --baseline-only: the unbroken copy, the suite once exactly as the baseline runs it, one line, the exit by it; no mutant
   const cluster = startCluster();
-  const g = makeCopy(guard, CLI);
+  const g = makeCopy(guard, CLI, { repo: REPO });
   let res;
   try { res = baselineOnlyResult(await sh(baselineArgs(join(g.dir, 'test', 'run.mjs'), false, []), { OMNIKOM_TEST_CLUSTER_PORT: String(cluster.port), OMNIKOM_TEST_CLUSTER_DIR: cluster.dir, OMNIKOM_REPO_ROOT: REPO, OMNIKOM_CLI_DIR: g.dir }), LIMIT_MS); }
   finally { cluster.stop(); try { g.release(); } catch { /* the guard removes it at exit */ } rmSync(g.dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }); }
@@ -1357,12 +1357,12 @@ const cluster = needCluster ? startCluster() : null;
 const env = { ...(cluster ? { OMNIKOM_TEST_CLUSTER_PORT: String(cluster.port), OMNIKOM_TEST_CLUSTER_DIR: cluster.dir } : {}), OMNIKOM_REPO_ROOT: REPO };   // the dir lets a copy name this cluster's log when it cannot reach it
 const copies = [];
 // guardedTemp removes the folder on every exit path of this process and writes the owner.json (the pid) the sweep above reads
-const copyCli = () => { const g = makeCopy(guard, CLI); copies.push(g); return g.dir; };
+const copyCli = () => { const g = makeCopy(guard, CLI, { repo: REPO }); copies.push(g); return g.dir; };
 let missing = 0, survived = 0, broken = 0, caughtOwn = 0, done = 0;
 
 async function runMutant([name, file, find, repl, suite, mods]) {
   const dir = copyCli();
-  const target = join(dir, file);
+  const target = targetOf(dir, file);
   const src = readFileSync(target, 'utf8');
   const pairs = Array.isArray(find) ? find : [[find, repl]];   // a layered rule has several lines; the mutant removes them all
   const counts = pairs.map(([a]) => src.split(a).length - 1);
