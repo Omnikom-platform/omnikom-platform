@@ -1004,7 +1004,7 @@ const MUTANTS = [
   ['[usage] a fit from fewer than 3 windows', 'commands/usage.mjs', 'if (windows.length < 3) throw new Blocked(', 'if (false) throw new Blocked(', 'unit', ['usageTests']],
   ['[usage] a fit that cannot tell the models apart', 'commands/usage.mjs', 'if (Math.abs(m[c][c]) <= 1e-12 * scale) throw new Blocked(', 'if (false) throw new Blocked(', 'unit', ['usageTests']],
   // ---- truth: one command that compares the books, the environment names, staging and the worktrees with the code; mutate.mjs --only "[truth]"
-  ['[truth] truth is not a registered command', 'omnikom.mjs', 'helper: helperGroup, truth, entities };', 'helper: helperGroup, entities };', 'unit'],
+  ['[truth] truth is not a registered command', 'omnikom.mjs', 'helper: helperGroup, truth, import: importGroup, entities };', 'helper: helperGroup, import: importGroup, entities };', 'unit'],
   ["[truth] an engine result's exit is ignored", 'omnikom.mjs', "exit: typeof res.exit === 'number' ? res.exit : matched ? 0 : 1", 'exit: matched ? 0 : 1', 'unit'],
   ['[truth] a DRIFT exits 0', 'commands/truth.mjs', 'const exit = blockedAny ? 3 : driftAny ? 1 : 0;', 'const exit = blockedAny ? 3 : 0;', 'unit', ['truthTests']],
   ['[truth] BLOCKED does not outrank DRIFT', 'commands/truth.mjs', 'const exit = blockedAny ? 3 : driftAny ? 1 : 0;', 'const exit = driftAny ? 1 : blockedAny ? 3 : 0;', 'unit', ['truthTests']],
