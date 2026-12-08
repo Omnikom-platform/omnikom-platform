@@ -1,0 +1,27 @@
+// The draft-to-final rule of the client's report: a final copy is made only when a named member of staff has signed the draft it covers.
+// The sign is the file <pewp>/approved/report-sign.json { by, at, draft, draftSha256 }. It is written only by a person who runs
+// analysis-copy.mjs with --sign-by "<name>" after reading the draft; no pipeline step passes that flag, and nothing here signs for anyone.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+
+export const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
+export const signFile = (pewp) => path.join(pewp, "approved", "report-sign.json");
+
+/** Writes the sign for this draft; returns the record. The name must be a text. */
+export function writeSign(pewp, { by, draftName, draftHtml }) {
+  const rec = { by: String(by).trim(), at: new Date().toISOString(), draft: draftName, draftSha256: sha256(draftHtml) };
+  fs.mkdirSync(path.dirname(signFile(pewp)), { recursive: true });
+  fs.writeFileSync(signFile(pewp), JSON.stringify(rec, null, 1) + "\n");
+  return rec;
+}
+
+/** null when a staff sign covers exactly this draft, else the one STOP line. */
+export function signProblem(pewp, draftHtml) {
+  const f = signFile(pewp);
+  if (!fs.existsSync(f)) return "STOP: no staff sign: a person reads the draft and runs analysis-copy.mjs with --sign-by \"<name>\" first";
+  let s; try { s = JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return "STOP: the staff sign is not JSON"; }
+  if (!s || typeof s.by !== "string" || !s.by.trim() || typeof s.draftSha256 !== "string") return "STOP: the staff sign has no name or no draft hash";
+  if (s.draftSha256 !== sha256(draftHtml)) return "STOP: the staff sign does not cover this draft: the draft changed after it was signed";
+  return null;
+}
