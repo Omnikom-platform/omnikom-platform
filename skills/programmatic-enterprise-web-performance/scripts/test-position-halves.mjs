@@ -13,7 +13,12 @@ const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const SKILL = path.resolve(here, "..");
-process.env.PEWP_ENGINE_PARTS = path.join(SKILL, "schemas", "engine-parts.json");   // a mutant copy of scripts/ has no schemas/ beside it
+// a mutant copy of scripts/ has no schemas/ beside it. This test is about the position rules and the halves' words, so it reads a copy of the parts list with the
+// beta keys of part maps taken off (Maps is not in the beta: its own lines are MB in test-position.mjs; with the key on, the grid half is never ON and these cases would not reach the rules).
+const PARTS_NO_MAPS_BETA = path.join(testTmp("pewp-halves-parts-"), "engine-parts.json");
+fs.mkdirSync(path.dirname(PARTS_NO_MAPS_BETA), { recursive: true });
+fs.writeFileSync(PARTS_NO_MAPS_BETA, JSON.stringify(JSON.parse(fs.readFileSync(path.join(SKILL, "schemas", "engine-parts.json"), "utf8")).map((p) => { if (p.id !== "maps") return p; const { beta, betaWhy, ...rest } = p; return rest; })));
+process.env.PEWP_ENGINE_PARTS = PARTS_NO_MAPS_BETA;
 
 const place = (id, city, state, profile) => ({ id, kind: "branch", city, state, address: "1 Test Way", profile });
 const POS = {
@@ -43,6 +48,12 @@ async function scenarios(dir) {
   eq("halves: no profile writes not applicable: profile-none for the listing only", lines(pewp(POS.noProfile)), { maps: null, listing: "not applicable: profile-none", directories: null });
   eq("halves: not local writes not applicable: not-local for maps and directories, the office listing still runs", lines(pewp(POS.notLocal)), { maps: "not applicable: not-local", listing: null, directories: "not applicable: not-local" });
   eq("halves: not local with no profile writes two statements", lines(pewp(POS.neither)), { maps: "not applicable: not-local", listing: "not applicable: profile-none", directories: "not applicable: not-local" });
+  { // a part that is off by beta says its own betaWhy, not the rule id "beta" (the real parts list, with the maps beta key on)
+    const real = path.join(SKILL, "schemas", "engine-parts.json"), why = JSON.parse(fs.readFileSync(real, "utf8")).find((p) => p.id === "maps").betaWhy, was = process.env.PEWP_ENGINE_PARTS;
+    process.env.PEWP_ENGINE_PARTS = real;
+    try { eq("halves: a part off by beta says not applicable: and its betaWhy, never the rule id beta", [typeof why === "string" && why.length > 20, lines(pewp(POS.full), ["maps"]).maps], [true, "not applicable: " + why]); }
+    finally { process.env.PEWP_ENGINE_PARTS = was; }
+  }
   const unk = H.halvesOf(pewp(POS.unknown), ["maps", "listing"]);
   eq("halves: an unknown profile runs the listing and says profile unknown", [unk.halves.listing.line, unk.notes.includes("profile unknown")], [null, true]);
   eq("halves: the finding has no Google business profile is written for profile-none", H.halvesOf(pewp(POS.noProfile), ["listing"]).findings, ["has no Google business profile"]);

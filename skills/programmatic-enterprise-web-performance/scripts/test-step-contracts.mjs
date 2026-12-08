@@ -122,7 +122,11 @@ console.log("stand-in crawl done");
     };
     const seenVars = [], testVars = (v) => (seenVars.push(v), v);
     const subst = (args, v) => { testVars(v); try { return lib.substitute(args, v); } catch { return args; } }; // a missing value shows in G0, not as a crash that hides it
-    const kEnv = { VANTAGE_HOME: path.join(tmp, "vantage-home") };
+    // K reads a copy of the parts list with the beta keys of part maps taken off: Maps is not in the beta (its own lines are MB1-MB10 in test-position.mjs), and with the key on
+    // capture-maps would stop on its beta line and never reach the BLOCKED path this group checks (the same pattern as test-position-halves.mjs).
+    const kParts = path.join(tmp, "engine-parts-maps-on.json");
+    fs.writeFileSync(kParts, JSON.stringify(JSON.parse(fs.readFileSync(path.join(here, "..", "schemas", "engine-parts.json"), "utf8")).map((p) => { if (p.id !== "maps") return p; const { beta, betaWhy, ...rest } = p; return rest; })));
+    const kEnv = { VANTAGE_HOME: path.join(tmp, "vantage-home"), PEWP_ENGINE_PARTS: kParts };
     const noPipe = [];
     const PIPE_EXEMPT = ["authority-anchors"]; // WO 42's script: it ends 'BLOCKED: ...; unblocks: ...', theirs to change
     const SKIPPED = { vantage: "SKIPPED: no allowed US egress" }; // a step that cannot verify what it checks does not BLOCK the run: exit 4 and this last line (P3.4 R1)
@@ -329,6 +333,7 @@ const MUTANTS = [
   { name: "local-grid: a --cities name outside the service area is taken", patches: [{ file: LG, from: "const unknown = (only || []).filter(", to: "const unknown = (cities ? [] : only || []).filter(" }], expect: [/^T: a --cities name that is not a service-area city/] },
   { name: "local-grid: config.json cities that is not a list goes on", patches: [{ file: LG, from: "if (!cities && Object.hasOwn(cfg, \"cities\")", to: "if (false && Object.hasOwn(cfg, \"cities\")" }], expect: [/^T: config\.json cities that is not a list/] },
   { name: "local-grid: the capture template has no method", patches: [{ file: LG, from: "method: \"maps-viewport\", viewport: { lat:", to: "viewport: { lat:" }], expect: [/^T: local-grid-import counts the capture made from its request's template/] },
+  { name: "capture-maps: the maps half is beta-off always, so a bare fixture with maps ON no longer blocks", patches: [{ file: "capture-collect.mjs", from: "if (!h.halves.maps.on || h.halves.maps.blocked) {", to: "if (true) {" }], expect: [/^K: capture-maps: on a bare fixture/] },
   { name: "report-live: the manifest's --checks folder is not read", patches: [{ file: "report-live.mjs", from: 'path.join(checksDir || path.join(snapDir, ".checks"), "causes.json")', to: 'path.join(snapDir, ".checks", "causes.json")' }], expect: [/^R: report-live with its manifest args/, /^R: with the checker step's causes\.json/] },
 ];
 

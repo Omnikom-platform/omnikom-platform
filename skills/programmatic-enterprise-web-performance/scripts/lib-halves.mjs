@@ -25,7 +25,7 @@ export function halvesOf(pewp, partIds) {
   const halves = {}, findings = [];
   for (const id of partIds) {
     const r = applies(id, position, switches);
-    const line = r.blocked ? "BLOCKED: " + r.blocked : r.on ? null : "not applicable: " + (r.rule ?? r.reason);
+    const line = r.blocked ? "BLOCKED: " + r.blocked : r.on ? null : "not applicable: " + (r.rule === "beta" ? r.reason : r.rule ?? r.reason);   // a part off by beta says its own betaWhy, not the rule id
     halves[id] = { on: r.on, rule: r.rule, blocked: r.blocked, line };
     if (!r.on && r.rule === "profile-none" && r.by === "rule") findings.push(FINDING_TEXT["profile-none"]);
   }
