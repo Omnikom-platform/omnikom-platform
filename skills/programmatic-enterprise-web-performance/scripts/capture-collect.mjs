@@ -164,7 +164,7 @@ function runFamily(fam, wanted) {
   return code;
 }
 function runFamilyRun(fam, wanted) {
-  const home = process.env.OMNIFRAME_COLLECTOR_HOME || path.join(skill, 'collector'), root = path.resolve(pewp), again = 'run collect-' + fam.row + ' again';
+  const envHome = process.env.OMNIFRAME_COLLECTOR_HOME, home = envHome && fs.existsSync(path.join(envHome, 'src')) ? envHome : path.join(skill, 'collector'), root = path.resolve(pewp), again = 'run collect-' + fam.row + ' again';
   // NATIONAL-MODE, as the flag forms: a business with no city (national, whole states only) has no maps grid and no city directory read
   const business = businessOf(root), noCity = !!business && !isLocalBusiness(business);
   if (noCity && fam.row === 'maps') return blockedLine('national business or whole states only (no city in business.json): the maps grid does not apply', 'a real city in business.json locations, if the business has one');
