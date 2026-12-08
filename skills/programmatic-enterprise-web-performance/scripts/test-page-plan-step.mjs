@@ -114,6 +114,31 @@ async function scenarios(dir, mu = null) {
     rmTmp(t8);
   }
 
+  // S9 (job PAGE-PLAN-NO-SITE): a business with NO domain (no site): the plan still passes, writes plan/sitemap.json and plan/summary.md, and no plan file holds "undefined"
+  const t9 = mkTmp("pageplan-nosite");
+  try {
+    const pewp = path.join(t9, "pewp");
+    fs.cpSync(path.join(FIX, "pewp"), pewp, { recursive: true });
+    fs.rmSync(path.join(pewp, "plan"), { recursive: true, force: true });
+    const bizPath = path.join(pewp, "business.json");
+    const biz9 = J(bizPath);
+    biz9.domain = "not decided yet";
+    writeJ(bizPath, biz9);
+    fs.mkdirSync(path.join(pewp, "approved"), { recursive: true });
+    fs.copyFileSync(bizPath, path.join(pewp, "approved", "business.json"));
+    const sha9 = createHash("sha256").update(fs.readFileSync(bizPath)).digest("hex");
+    fs.writeFileSync(path.join(pewp, "approved", "lock.json"), JSON.stringify({ business: { approvedBy: "Test Owner", files: { "business.json": sha9 } } }));
+    const ns = spawnSync(process.execPath, [path.join(dir, "plan-site.mjs"), pewp, ...PLAN_FLAGS, "--require-approved-business"], { encoding: "utf8", timeout: 120000 });
+    const planDir = path.join(pewp, "plan");
+    const planFiles = fs.existsSync(planDir) ? fs.readdirSync(planDir, { recursive: true }).map(String).filter((n) => fs.statSync(path.join(planDir, n)).isFile()) : [];
+    const withTarget = planFiles.filter((n) => /--target not decided yet/.test(fs.readFileSync(path.join(planDir, n), "utf8")));
+    const offLine = (planFiles.includes("offsite.json") ? fs.readFileSync(path.join(planDir, "offsite.json"), "utf8") : "").match(/"unblock": ?"([^"]*)"/);
+    check("S9: a business with no site (domain not decided yet): exit 0, plan/sitemap.json and plan/summary.md written, no plan file holds \"--target not decided yet\"", ns.status === 0 && planFiles.includes("sitemap.json") && planFiles.includes("summary.md") && withTarget.length === 0, ns.status + " | --target text in: " + withTarget.join(",") + " | files: " + planFiles.join(",") + " | " + (ns.stderr || ns.stdout).slice(0, 200));
+    check("S9b: the off-site unblock line says the business has no site and names the competitors", offLine === null || (/no site/.test(offLine[1]) && /--competitor /.test(offLine[1])), offLine ? offLine[1] : "no unblock line");
+  } finally {
+    rmTmp(t9);
+  }
+
   // S7: one run ends with the PDF and the page plan both done (no order promised: no edge joins the two)
   const t7 = mkTmp("pageplan-run");
   try {
@@ -176,6 +201,7 @@ const MUTANTS = [
   { name: "summary count off by one", patches: [{ file: "plan-site.mjs", from: "`${pages.length} pages (", to: "`${pages.length + 1} pages (" }], expect: [/^S2b:/, /^S6:/] },
   { name: "the --as-step flag ignored", patches: [{ file: "plan-site.mjs", from: 'if (args.includes("--as-step")) {', to: "if (false) {" }], expect: [/^S3:/, /^S5:/] },
   { name: "summary drops its first title", patches: [{ file: "plan-site.mjs", from: "pages.map((x) => \x60- \x24{x.path}", to: "pages.slice(1).map((x) => \x60- \x24{x.path}" }], expect: [/^S2b:/] },
+  { name: "the no-site unblock line prints --target not decided yet", patches: [{ file: "plan-site.mjs", from: 'business.domain === "not decided yet" ? \x60the business', to: 'false ? \x60the business' }], expect: [/^S9/] },
   { name: "plan-site stops reading analysis.json", patches: [{ file: "lib-plan.mjs", from: "const an = rd(\"analysis.json\");", to: "const an = null;" }], expect: [/^S8:/] },
   { name: "plan-site stops reading the places of position.json", patches: [{ file: "lib-plan.mjs", from: "if (pos && Array.isArray(pos.places))", to: "if (false && pos && Array.isArray(pos.places))" }], expect: [/^S8b:/] },
   { name: "plan-site stops reading profile.json's position line", patches: [{ file: "lib-plan.mjs", from: "if (isObj(pr) && isObj(pr.position) &&", to: "if (false && isObj(pr) && isObj(pr.position) &&" }], expect: [/^S8b:/] },
