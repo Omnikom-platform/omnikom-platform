@@ -399,6 +399,7 @@ const branches = Object.fromEntries(((readW("other-branches.json") || {}).senten
 const ctxOf = (col, client) => ({ D: col.D, S: col.S, fmt: col.fmt, w: { ...W0, ...(client.words || {}) }, std, client, draft: true, contact: null, notRead: [], fixes: plan, branches, logoUrl: "file:///logo.png", fontsUrl: "file:///fonts.css" });
 const { collect } = await import(pathToFileURL(path.join(dir, "client-copy-data.mjs")).href + "?" + Math.random());
 let DM = null;
+let LN = {}; try { LN = await import(pathToFileURL(path.join(dir, "lib-next-step.mjs")).href); } catch {}
 try { DM = await import(pathToFileURL(path.join(dir, "client-copy-design.mjs")).href + "?" + Math.random()); } catch {}
 const bp = (col, client, over = {}) => DM.buildPages({ ...ctxOf(col, client), ...over });
 const stopOf = (fn) => { try { fn(); return ""; } catch (e) { return e.isStop ? e.message : "NOT A STOP: " + e.message; } };
@@ -1169,6 +1170,13 @@ const cells7 = (s, client) => {
   if (!q[3].endsWith("ai-answers.json") || q[5] !== "buyer one") bad.push(`the source of a question: ${q.slice(3, 6)}`);
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 31: TEXT ROWS: every text a page prints from a file (the business name, a city, a product the client file does not word, a result title and domain, a rival's name or domain, a question, a business named, a directory, a profile) has a row of kind text on the page that prints it, with the file, place and value of its source; no row for a word of the client file", ok, detail); }
+
+{ const [ok, detail] = T(() => {
+  if (bA.err) return [false, bA.err];
+  const bad = [], { LATER_LABEL } = LN, html = bA.r.html;
+  for (const n of [2, 5]) { const t = cleanText(pg(html, n)).replace(/\s+/g, " "); if (!t.includes(LATER_LABEL)) bad.push(`page ${n} shows its Maps numbers without the label`); }
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 32: NEXT-STEP-MEASURED: the pages that show Maps spots (2 and 5) carry the later label from lib-next-step.mjs", ok, detail); }
 
 const failed = results.filter((r) => !r.ok);
 console.log(`${results.length - failed.length}/${results.length} passed${failed.length ? "; FAILED: " + failed.map((r) => r.name.split(":")[0] + ": " + r.name.slice(r.name.indexOf(":") + 2, 60)).join(" | ") : ""}`);

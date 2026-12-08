@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { workspaceRoot, runFolderOf } from "./lib-home.mjs";
 import { isMain } from "./lib-main.mjs";
+import { LATER_LABEL } from "./lib-next-step.mjs";
 import { buildCoverage, hidePaths, readJson, servicesOf, demandOf, topPhrases, slug } from "./lib-board.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -65,13 +66,14 @@ export function readClient({ skillDir, clientsDir, host, contract }) {
 // ---- sections: real titles and names from the files
 const table = (head, rows, cls = "") => rows.length ? "<table" + (cls ? ' class="' + cls + '"' : "") + "><thead><tr>" + head.map((h) => "<th>" + esc(h) + "</th>").join("") + "</tr></thead><tbody>" +
   rows.map((r) => "<tr>" + r.map((c, i) => '<td data-label="' + esc(head[i]) + '">' + (c && c.html ? c.html : esc(c)) + "</td>").join("") + "</tr>").join("") + "</tbody></table>" : "";
-const SECTION = {
+export const SECTION = {
   demand: (c) => { const d = demandOf(c.pewp, c.services); return table(["Service", "Phrases", "Needed", "Top searcher phrases"], c.services.map((s) => [s, num(d.per[s].length), "10", topPhrases(d.per[s], 5).join("; ") || "none"])); },
   trends: (c) => table(["Service", "State rank", "Metro rank", "Period"], (c.J("research/trends.json")?.rows ?? []).map((r) => [r.service, r.stateRank + " of " + r.statesCount, r.metroRank + " of " + r.metrosCount, r.period])),
   serp: (c) => table(["Search", "Location read", "Top results"], (c.J("research/serp.json")?.captures ?? []).slice(0, 8).map((x) => [x.query, x.location?.localized ? "localized" : "not localized (" + (x.location?.footer ?? "?") + ")", (x.organic ?? []).slice(0, 3).map((o) => o.title).join(" | ")])),
   bing: (c) => table(["Keyword", "Bing volume"], (c.J("research/bing.json")?.keywords ?? []).filter((k) => k.volume?.value != null).sort((a, b) => b.volume.value - a.volume.value).slice(0, 10).map((k) => [k.query, num(k.volume.value)])),
   maps: (c) => { const base = path.join(c.pewp, "local"), dir = fs.existsSync(base) ? fs.readdirSync(base).filter((f) => /^\d{4}-/.test(f)).sort().pop() : null; const g = dir ? readJson(path.join(base, dir, "grid.json")) : null;
-    return table(["Search", "City", "Points read", "Points in the top 3"], (g?.solv ?? []).map((s) => [s.query, s.city, s.localizedPoints + " of " + s.plannedPoints, s.pointsIn3Pack])); },
+    const rows = (g?.solv ?? []).map((s) => [s.query, s.city, s.localizedPoints + " of " + s.plannedPoints, s.pointsIn3Pack]);
+    return rows.length ? "<p class=\"note\">" + esc(LATER_LABEL) + "</p>" + table(["Search", "City", "Points read", "Points in the top 3"], rows) : ""; },
   competitors: (c) => table(["Competitor", "Site", "Closeness"], (c.J("approved/competitors.json")?.rows ?? []).slice(0, 15).map((r) => [r.name, r.domain ?? "none", r.closeness ?? ""])),
   reviews: (c) => table(["Subject", "Sites listed", "Reviews", "Rating"], (c.J("research/reputation.json")?.summary?.subjects ?? []).map((s) => [s.subject, s.sitesListed + " of " + s.sitesChecked, s.totalReviews ?? "", s.weightedRating ?? "none"])),
   ai: (c) => { const o = c.J("research/ai-oneshot.json"); return table(["Assistant", "Status", "Answers counted", "Business listed"], (o?.engines ?? []).map((e) => [e.engine, e.status, e.counted ?? "", e.listed ?? ""])) + (o?.instead?.length ? "<p class=\"note\">Named instead: " + esc(o.instead.slice(0, 5).map((x) => x.name + " (" + x.count + ")").join(", ")) + "</p>" : ""); },
