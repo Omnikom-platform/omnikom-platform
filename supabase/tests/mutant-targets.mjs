@@ -17,6 +17,40 @@ const literal = (text, name) => {
 };
 const scalar = (text, name) => { const m = new RegExp("^const " + name + " = '([^']*)';", 'm').exec(text); if (!m) throw new Error('no constant ' + name); return m[1]; };
 
+// Live-definition rule: text that sits only in a function body which a later migration replaces ("create or replace") changes
+// a dead definition; the real run then keeps the live checks and the mutant survives. A MUTANTS row needs one from text that is
+// outside the functions, or in the last definition of its function.
+const FN = /create\s+(?:or\s+replace\s+)?function\s+([\w."]+)\s*\(([^)]*)\)/gi;
+const key = (name, args) => name.replace(/"/g, '').toLowerCase() + '/' + (args.trim() ? args.split(',').length : 0);
+export const definitions = parts => {
+  const defs = [];
+  parts.forEach(([f, t], i) => {
+    FN.lastIndex = 0;
+    for (let m; (m = FN.exec(t));) {
+      const open = /\$[A-Za-z_]*\$/.exec(t.slice(m.index + m[0].length));
+      if (!open) continue;
+      const tag = open[0], from = m.index + m[0].length + open.index + tag.length;
+      const close = t.indexOf(tag, from);
+      if (close < 0) continue;
+      defs.push({ key: key(m[1], m[2]), file: i, from: m.index, to: close + tag.length });
+    }
+  });
+  return defs;
+};
+// a from text is dead when every place it sits in is a function definition that a later migration replaces
+export const deadOnly = (xs, parts, defs) => {
+  let found = 0;
+  for (const x of xs) for (let i = 0; i < parts.length; i++) {
+    const t = parts[i][1];
+    for (let at = t.indexOf(x); at >= 0; at = t.indexOf(x, at + 1)) {
+      found++;
+      const d = defs.find(e => e.file === i && at >= e.from && at < e.to);
+      if (!d || !defs.some(e => e.key === d.key && e.file > d.file)) return false;
+    }
+  }
+  return found > 0;
+};
+
 export async function checkTargets(root) {
   const tests = join(root, 'supabase', 'tests');
   const text = readFileSync(join(tests, 'run-local.mjs'), 'utf8');
@@ -27,12 +61,14 @@ export async function checkTargets(root) {
   const lib = readFileSync(join(tests, 'lib', 'cluster-port.mjs'), 'utf8');
   const upFile = scalar(text, 'UP_FILE');
   const up = (parts.find(([f]) => f === upFile) || [])[1];
+  const defs = definitions(parts);
   const misses = []; let total = 0;
   for (const [name, a] of literal(text, 'MUTANTS')) {
     total++;
     const pairs = Array.isArray(a) ? a : [[a]];
     const miss = pairs.find(([x]) => !src.includes(x) && !src.includes(qualify(x)));
-    if (miss) misses.push(['MUTANTS', name, miss[0]]);
+    if (miss) { misses.push(['MUTANTS', name, miss[0]]); continue; }
+    if (pairs.every(([x]) => deadOnly([x, qualify(x)], parts, defs))) misses.push(['MUTANTS (dead definition: a later migration replaces the function)', name, pairs[0][0]]);
   }
   for (const [name, a] of literal(text, 'UPGRADE_MUTANTS')) {
     total++;

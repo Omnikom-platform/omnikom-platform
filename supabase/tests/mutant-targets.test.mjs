@@ -31,4 +31,14 @@ r = await run("['two', [['wall one', 'a'], ['wall two', 'b']], null],", '', '', 
 ok(r.misses.length === 0, 'a row with two from texts passes when both are present');
 r = await run('', "['u', 'upone', 'y'],", "['p', 'lib', 'libword', 'z'],\n['h', 'harness', 'NOPE', 'z'],", 'upone', 'x', '');
 ok(r.misses.map(m => m[0]).join() === 'UPGRADE_MUTANTS,PORT_MUTANTS', 'the upgrade list reads only its own migration; a lib row reads the lib (a harness row always finds itself, as in the real run)');
+// a mutant whose text sits in a function that a later migration replaces must reach the live definition (j2fam client_data, CI 47996021618)
+const OLD = 'create function s.f(a int) returns int as $$\nbegin\n  check_one;\n  return 1;\nend $$;', NEW = 'create or replace function s.f(a int) returns int as $$\nbegin\n  check_one;\n  site := 1;\n  return 1;\nend $$;';
+r = await run("['dead only', 'check_one;\\n  return 1;', 'x'],", '', '', OLD, NEW, '');
+ok(r.misses.length === 1 && r.misses[0][1] === 'dead only' && /dead definition/.test(r.misses[0][0]), 'a text only in the replaced definition is a miss, named dead definition');
+r = await run("['both', [['check_one;\\n  return 1;', 'x'], ['check_one;\\n  site := 1;', 'y']], null],", '', '', OLD, NEW, '');
+ok(r.misses.length === 0, 'a row with one text in the dead and one in the live definition passes');
+r = await run("['same text', 'check_one;', 'x'],", '', '', OLD, NEW, '');
+ok(r.misses.length === 0, 'a text that sits in the old and the live definition passes');
+r = await run("['no replace', 'check_one;\\n  return 1;', 'x'],", '', '', OLD, 'create function s.g(a int) returns int as $$ begin return 2; end $$;', '');
+ok(r.misses.length === 0, 'a function no later migration replaces is live');
 process.exit(failed ? 1 : 0);
