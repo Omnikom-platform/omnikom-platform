@@ -2,7 +2,7 @@
 // sweep of the tree copies a killed run left behind (briefs/mutate-parallel.md); and the check function of test/run.mjs with its --bail.
 import { readdirSync, readFileSync, writeFileSync, writeSync, rmSync, existsSync, mkdtempSync, mkdirSync, cpSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
-import { join, basename, resolve } from 'node:path';
+import { join, basename, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 
@@ -25,7 +25,7 @@ export function makeCopy(guard, from, { repo, ...opts } = {}) {
   return g;
 }
 // The root that holds tools/part-plan: a copy made with { repo } is its own; the real CLI folder is tools/omnikom-cli, two folders below the repository.
-export const repoOf = cliDir => existsSync(join(cliDir, 'tools', 'part-plan')) ? cliDir : resolve(cliDir, '..', '..');
+export const repoOf = cliDir => existsSync(join(cliDir, 'tools', 'part-plan')) ? cliDir : dirname(dirname(cliDir));
 // The file a mutant row names: a row file starting tools/ is under repoOf (tools/part-plan/plan.mjs), any other is under the CLI folder.
 export const targetOf = (cliDir, file) => join(file.startsWith('tools/') ? repoOf(cliDir) : cliDir, file);
 
