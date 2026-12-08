@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1375,
+    "sources": 1377,
     "unowned": 0
   },
   "files": [
@@ -399,7 +399,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/clean-browser.mjs","owner":"seo-and-audits","exports":["cleanDir","cleanPort","closeBrowser","openBrowser","realIo","run","statusBrowser"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-data.mjs","owner":"seo-and-audits","exports":["collect","fmt","parsePath","stop","walk"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-design.mjs","owner":"seo-and-audits","exports":["CSS","buildPages"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-final.mjs","owner":"seo-and-audits","exports":["sha256","signFile","signProblem","writeSign"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-final.mjs","owner":"seo-and-audits","exports":["sha256","signFile","signProblem","signerProblem","writeSign"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-gates.mjs","owner":"seo-and-audits","exports":["STEP_IDS","gates","visible"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-pdf.mjs","owner":"seo-and-audits","exports":["PROFILE_DIR","checkPdf","countSections","newestHtml","printCopy"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-rules.mjs","owner":"seo-and-audits","exports":["DIRECT_KIND","OTHER_WORD","PLAIN_KIND","STARS_MIN","excludedRivals","hostOf","isAdName","isGovernment","mapsFirstThree","mapsTile","nameToPrint","namesByFirstMention","starsHold","tagOf"],"tests":[],"feature":""},
@@ -411,6 +411,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/crux.mjs","owner":"seo-and-audits","exports":["readRecord","run"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/direct-browser.mjs","owner":"seo-and-audits","exports":["closeBrowser","directPort","openBrowser","realIo","run","statusBrowser"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/doctor.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/domain-facts.mjs","owner":"seo-and-audits","exports":["readLead","readTrust","writeFacts"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/extract-content.mjs","owner":"seo-and-audits","exports":["SOURCE_KINDS","extract","isListingAddress","isReviewAddress","source"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/families.mjs","owner":"seo-and-audits","exports":["THRESHOLD","countPages","groupFamilies","jaccard","pageOf","pathShape","skeleton","unitsFor"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/gate-brief.mjs","owner":"seo-and-audits","exports":["id","plain","run","title"],"tests":[],"feature":""},
@@ -469,7 +470,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-pace.mjs","owner":"seo-and-audits","exports":["onClean","onWall","paceDir","readPace"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-phrase-map.mjs","owner":"seo-and-audits","exports":["DEPTS","STATUSES","buildPhraseMap","isNationalClient","readContract","readPhraseFiles","readPhraseMap"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-pipeline.mjs","owner":"seo-and-audits","exports":["BROWSER","KINDS","OPTIONAL","PLACEHOLDERS","PipelineError","PlaceholderError","REQUIRED","RUN_OPTIONS","SLACK_MS","STATE_KEYS","STEP_KEYS","TOP_KEYS","adoptDefault","adoptStep","covers","datedAt","describe","evidenceState","filesUnder","globPaths","hasGlob","hostOf","inputNewer","isWaiting","loadManifest","makeVars","needsMet","norm","notCurrent","outcomeState","placeholdersIn","profileSlug","readModels","resolveScript","runOrder","skipRules","stepKind","stepOutcome","substitute","validateManifest","zonedMs"],"tests":["tools/golive/search-gate.test.mjs","tools/omnikom-cli/test/seo-run.mjs","tools/omnikom-cli/test/skill-check.mjs"],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-plan.mjs","owner":"seo-and-audits","exports":["CannotJudge","HERE","RULES_DIR","cannot","error","execute","exitCode","fail","formatResult","isIndexable","loadCtx","loadIndustry","moduleUrl","parseBrief","pass","readJson","runCli"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-plan.mjs","owner":"seo-and-audits","exports":["CannotJudge","HERE","RULES_DIR","cannot","error","execute","exitCode","fail","formatResult","isIndexable","loadCtx","loadIndustry","moduleUrl","parseBrief","pass","readFindings","readJson","runCli"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-polite.mjs","owner":"seo-and-audits","exports":["MIN_GAP_MS","MIN_RETRY_WAIT_MS","POLITE_GAP_MS","RETRY_WAIT_MS","UsageError","isLocalUrl","numArg","politeMs"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs","owner":"seo-and-audits","exports":["FINDING_TEXT","MISSING_FACT","PositionError","RULE_IDS","RULE_TEXT","applies","loadParts","migrationParts","placeFaults","plan","positionOf","readPositionFiles","rulesOf","validateParts","validateSwitches"],"tests":["tools/golive/search-gate.test.mjs","tools/omnikom-cli/test/seo-run.mjs","tools/omnikom-cli/test/take-db.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-prompt-map.mjs","owner":"seo-and-audits","exports":["EMAIL_RE","ENGINES","FIX_KINDS","LEAD_FIELDS","LEAD_RUN","MIN_WORDS","NEW_PAGE_TYPES","PHONE_RE","QUOTE_MAX","SOURCE_KINDS","checkLeadWording","cutQuote","fillEngines","freeTexts","hasPersonalData","hitsDomain","isIsoDate","leadQuotesOf","namesPerson","normEngine","observationsFrom","parseCsv","personOf","promptId","rowsOf","squash","validateEngines","validateFix","validateMap","validateRow","validateUnsourced","wordsOf"],"tests":[],"feature":""},
@@ -509,7 +510,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/mutants-vantage.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/netguard-import.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/phrase-map.mjs","owner":"seo-and-audits","exports":["phraseMapOf","summaryOf"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/phrases-check.mjs","owner":"seo-and-audits","exports":["DATA_RULE","FENCE_END","FENCE_START","buildPrompt","checkPhrases","claudeArgs","contextOf","parseAnswer","runClaudeStep"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/phrases-check.mjs","owner":"seo-and-audits","exports":["DATA_RULE","FENCE_END","FENCE_START","SEARCH_KINDS","assertKinds","buildPrompt","checkPhrases","claudeArgs","contextOf","missingSearchKinds","parseAnswer","runClaudeStep"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan-picture.mjs","owner":"seo-and-audits","exports":["WIDTH","buildPicture","renderPng","volumeText","wrap"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan-site.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/golive/search-gate.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan.mjs","owner":"seo-and-audits","exports":[],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
@@ -606,6 +607,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-copy-steps.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-crux.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-demand-label.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-domain-facts.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-driver-ledger.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-first-page-map.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-freshness.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
