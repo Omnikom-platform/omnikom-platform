@@ -120,7 +120,7 @@ function envFileVars(file) {
 }
 
 // the state of the steps a filter keeps: --only (ids), --from (the step and everything that depends on it), --module; all of them must hold
-export function selectSteps(steps, { only, from, module, again }) {
+export function selectSteps(steps, { only, from, module }) {
   const ids = steps.map(s => s.id);
   for (const id of only || []) if (!ids.includes(id)) throw new Usage(`--only: there is no step '${id}' (the steps: ${ids.join(', ')})`);
   if (from !== undefined && !ids.includes(from)) throw new Usage(`--from: there is no step '${from}' (the steps: ${ids.join(', ')})`);
@@ -133,9 +133,7 @@ export function selectSteps(steps, { only, from, module, again }) {
   }
   const picked = steps.filter(s => (!only || only.includes(s.id)) && (from === undefined || down.has(s.id)) && (module === undefined || s.module === module));
   if (picked.length === 0) throw new Usage('--only, --from and --module together select no step');
-  const kept = new Set(picked.map(s => s.id));
-  for (const id of again || []) if (!kept.has(id)) throw new Usage(`--again: '${id}' is not one of the selected steps (the selection: ${[...kept].join(', ')})`);
-  return kept;
+  return new Set(picked.map(s => s.id));
 }
 
 // ---- the sheet of the stations (VE-3a A1): ONE function writes {pewp}/stations/sheet.json and sheet.md, for `omnikom seo station` (commands/seo.mjs) and for this runner (execute, before a step that reads the sheet starts).
@@ -278,7 +276,7 @@ export async function runSeo(o) {
   const mode = wholeFresh ? 'FRESH' : 'RESUME';
   const discarded = wholeFresh ? steps.filter(s => (prior && prior.steps.some(e => e.id === s.id && e.state === 'RUN')) || evidenceState(s, vars, { since: 0 }).state === 'done').map(s => s.id) : [];
   if (wholeFresh) prior = null;
-  const forcedFor = id => Boolean(o.fresh || o.from !== undefined || (o.again || []).includes(id));   // --again: only the named steps are redone
+  const forced = o.fresh || o.from !== undefined;
   const fileVars = o.envFile ? envFileVars(o.envFile) : {};
   const secrets = { ...env, ...fileVars };   // for redaction only: a value of the env file is masked like one of the environment
   const keyPresent = n => { const v = Object.hasOwn(fileVars, n) ? fileVars[n] : env[n]; return typeof v === 'string' && v !== ''; };
@@ -388,13 +386,13 @@ export async function runSeo(o) {
     if (step.waiting) {
       const ev = waitingDone(step);
       if (ev) return { final: { entry: runEntry(step, ev, { startedAt: iso(runStartMs), endedAt: iso(Date.now()) }), how: 'outputs written', store: true } };
-      const kept = forcedFor(step.id) ? null : doneBefore(step);   // a waiting step a run adopted stays done while it is current (SKILL-ADOPT-1 R5)
+      const kept = forced ? null : doneBefore(step);   // a waiting step a run adopted stays done while it is current (SKILL-ADOPT-1 R5)
       if (kept) return { final: { entry: runEntry(step, kept, entries.get(step.id)), how: 'already done', store: false } };
-    } else if (!forcedFor(step.id)) {
+    } else if (!forced) {
       const ev = doneBefore(step);
       if (ev) return { final: { entry: runEntry(step, ev, entries.get(step.id)), how: 'already done', store: false } };
     }
-    if (!forcedFor(step.id)) {
+    if (!forced) {
       const ev = adoptable(step);
       if (ev) return { final: { entry: runEntry(step, ev, { adopted: true, adoptedAt: iso(Date.now()), evidenceAt: iso(Math.max(...ev.files.map(f => f.mtimeMs))) }), how: 'adopted', store: true } };
     }
@@ -528,7 +526,7 @@ export async function runSeo(o) {
   }
 
   // ---- the scheduler: topological, independent steps in parallel, one step per host, one heavy step at a time, one work-browser step at a time
-  process.stderr.write(wouldRunLine({ steps: steps.filter(s => selected.has(s.id)), planRows, isHeld: s => !forcedFor(s.id) && !!(s.waiting ? doneBefore(s) : (doneBefore(s) || adoptable(s))), fresh: Boolean(o.fresh || o.from !== undefined) }).line + '\n');   // job 9: what a run without --fresh would run; parts off by position or manager are in neither count
+  process.stderr.write(wouldRunLine({ steps: steps.filter(s => selected.has(s.id)), planRows, isHeld: s => !!(s.waiting ? doneBefore(s) : (doneBefore(s) || adoptable(s))), fresh: forced }).line + '\n');   // job 9: what a run without --fresh would run; parts off by position or manager are in neither count
   const pending = new Set(steps.map(s => s.id));
   const flying = new Map();   // id -> promise
   const hostsBusy = new Set();

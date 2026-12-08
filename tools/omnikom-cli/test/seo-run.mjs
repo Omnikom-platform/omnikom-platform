@@ -496,15 +496,6 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     check('seo run --module with an unknown module exits 2 and lists the modules', r.exit === 2 && r.json.error.includes("no module 'zz'") && r.json.error.includes('m, other'), r.all.slice(0, 300));
     r = await run(s, ['--only', 'a', '--module', 'other']);
     check('seo run: filters that select no step exit 2', r.exit === 2 && r.json.error.includes('select no step'), r.all.slice(0, 300));
-    // ---- --again <ids>: the named steps are redone, the rest of the selection keeps what is done [again]
-    s = chain();
-    r = await run(s);
-    r = await run(s, ['--only', 'a,b', '--again', 'b']);
-    check('seo run --only a,b --again b: b runs again, a stays already done [again]', r.exit === 0 && starts(s, 'a') === 1 && starts(s, 'b') === 2 && starts(s, 'c') === 1, JSON.stringify([r.exit, starts(s, 'a'), starts(s, 'b'), starts(s, 'c')]));
-    r = await run(s, ['--only', 'a', '--again', 'b']);
-    check('seo run --again with an id outside --only exits 2 and names the id [again]', r.exit === 2 && r.json.error.includes("--again") && r.json.error.includes("'b'") && starts(s, 'a') === 1 && starts(s, 'b') === 2, r.all.slice(0, 300));
-    r = await resume(s, ['--again', 'b']);
-    check('seo resume takes no --again [again]', r.exit === 2 && r.json.error.includes('takes no --again') && starts(s, 'b') === 2, r.all.slice(0, 300));
 
     // ================================================================ --only: a step it did not select is neither run nor printed as done; the table says what the run log says [notsel]
     {

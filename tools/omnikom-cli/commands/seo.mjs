@@ -1,4 +1,4 @@
-// seo run <url or profile:<slug>> --client <slug> [--only id,id] [--from id] [--again id,id] [--module name] [--fresh] [--env-file <f>] [--json]   every mechanical step of a client SEO audit
+// seo run <url or profile:<slug>> --client <slug> [--only id,id] [--from id] [--module name] [--fresh] [--env-file <f>] [--json]   every mechanical step of a client SEO audit
 // seo resume <url or profile:<slug>> [--only ..] [--from ..] [--module ..] [--env-file <f>] [--json]                                the same run, from its log (the client is read from it, nothing is redone)
 // seo status <url or profile:<slug>> [--json]                                                                                       the coverage table from the run log; runs nothing
 // seo station <url or profile:<slug>> [--station <id>] [--json]                                                              the sheet of the stations (only the steps an agent must judge): exit 0 every station CLOSED, 1 one is OPEN, 2 usage; writes {pewp}/stations/sheet.json and sheet.md
@@ -129,8 +129,7 @@ const seoVerb = async ctx => {
   if (profileSlug(url) === null) hostOf(url);   // the third word is a run key: a url, or profile:<slug> (a malformed one is the engine's PipelineError, exit 2)
   if (f.expect !== undefined) throw new Usage('seo takes no --expect: a run that can be told to match a failure is not a coverage table');
   const allowed = { run: RUN_OPTIONS, resume: ['only', 'from', 'module', 'env-file', 'json', 'client'], status: ['json'], station: ['json', 'station'], rule: ['json', 'why', 'by'] }[verb];
-  // --again is this CLI's own option of seo run; the engine's RUN_OPTIONS (skill) is not changed here
-  for (const k of Object.keys(f)) if (!allowed.concat(verb === 'run' ? ['again'] : []).includes(k)) throw new Usage(`seo ${verb} takes no --${k}${k === 'fresh' ? ' (a resume redoes nothing; use seo run --fresh)' : ''}`);
+  for (const k of Object.keys(f)) if (!allowed.includes(k)) throw new Usage(`seo ${verb} takes no --${k}${k === 'fresh' ? ' (a resume redoes nothing; use seo run --fresh)' : ''}`);
   if (verb === 'run' && (f.client === undefined || f.client === true || f.client === '')) throw new Usage('--client <slug> is required');
   if (f.client !== undefined && !SLUG.test(String(f.client))) throw new Usage('--client must be a slug (lowercase words joined by hyphens)');
   for (const k of ['from', 'module', 'env-file']) if (f[k] !== undefined && (f[k] === true || f[k] === '')) throw new Usage(`--${k} needs a value`);
@@ -143,7 +142,7 @@ const seoVerb = async ctx => {
   if (verb === 'station' || verb === 'rule') return stations(ctx, verb, manifest, skillDir, url);
   const writer = await runWriter(ctx, manifest, skillDir, url);
   const data = await runSeo({
-    writer, manifest, skillDir, data: dataOf(url, ctx.env, skillDir), repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), again: list('again', f.again), from: f.from, module: f.module,
+    writer, manifest, skillDir, data: dataOf(url, ctx.env, skillDir), repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), from: f.from, module: f.module,
     fresh: Boolean(f.fresh), envFile: f['env-file'] === undefined ? undefined : resolve(f['env-file']), env: ctx.env,
     heavyScript: (ctx.seo && ctx.seo.heavyScript) || join(homedir(), '.claude', 'scripts', 'heavy.mjs'),
     kill: ctx.seo && ctx.seo.killTree, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
