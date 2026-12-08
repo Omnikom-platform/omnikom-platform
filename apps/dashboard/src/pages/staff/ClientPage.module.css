@@ -107,8 +107,12 @@
 }
 .state { font-size: var(--text-sm); font-weight: 600; }
 .family { font-weight: 600; overflow-wrap: anywhere; }
-/* Fixed by wraps and keeps every name; two lines are held for it so the tiles of one row line up, and nothing is cut */
-.fixedBy { margin: 0; min-height: calc(2 * 1.5em); overflow-wrap: anywhere; color: var(--ink-muted); font-size: var(--text-sm); }
+/* Fixed by wraps at two lines at most (the full list is the title of the line); the two-line height that lines the tiles of a row up is set only above the one-column width */
+.fixedBy { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--ink-muted); font-size: var(--text-sm); }
+/* A section with a heading: space under the heading is smaller than space between sections */
+.group { display: flex; flex-direction: column; gap: var(--s-3); }
+.tileGather { align-self: flex-start; min-height: var(--control-h); padding: 0 var(--s-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.tileGather:disabled { opacity: 0.5; cursor: default; }
 .shortLink { display: inline-flex; align-items: center; min-height: var(--control-h); font-size: var(--text-sm); }
 .detail { display: flex; flex-direction: column; gap: var(--s-1); border-top: 1px solid var(--line); padding-top: var(--s-3); }
 .detail p { margin: 0; overflow-wrap: anywhere; }
@@ -125,4 +129,5 @@
   .tabs { width: 100%; }
   .tab { flex: 1 1 0; justify-content: center; padding: 0 var(--s-2); }
   .gatherButton { width: 100%; text-align: center; }
+  .tileGather { align-self: stretch; text-align: center; }
 }

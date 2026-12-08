@@ -120,3 +120,20 @@ describe('the gather button is off while the score loads or fails (SSBL gather f
     expect(page()).not.toContain(view.GATHER_WORDS.failed);
   });
 });
+
+describe('the Gather button of a short tile goes through pressGatherTile (GATHER-PER-FAMILY)', () => {
+  it('a press sends queue_run with kind missing and the family of that tile once, a second press while it flies sends nothing', async () => {
+    reset();
+    const short = { ...fam(3), state: 'GAP', short: 'Short of 7 seeds' };
+    now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: [fam(1), fam(2), short], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
+    (staffBeta as unknown as { mockClear: () => void }).mockClear();
+    const tree = ClientPage();
+    const btns = walk(tree).filter(e => e.type === 'button' && /^Gather /.test(text(e)) && text(e) !== GATHER_ALL_LABEL);
+    expect(btns.map(b => text(b))).toEqual(['Gather fam3']);
+    const onClick = (btns[0]!.props as { onClick: () => void }).onClick;
+    onClick(); onClick();
+    await new Promise(r => setTimeout(r, 0));
+    const calls = (staffBeta as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(c => c[0] === 'queue_run');
+    expect(calls).toEqual([['queue_run', { workspace: 'ws-1', kind: 'missing', family: 'fam3' }]]);
+  });
+});

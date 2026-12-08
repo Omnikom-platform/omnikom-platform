@@ -95,15 +95,15 @@ export function canGather(parts: BoardPart[], activeRun: ActiveRun | null): Gath
   if (!parts.some(p => p.mode === 'on' && (p.data === 'missing' || p.data === 'too_old'))) return { ok: false, reason: WORDS.gatherNothing };
   return { ok: true, reason: null };
 }
-export type QueueRun = (kind: 'missing') => Promise<unknown>;
-/** One press: queue_run with kind missing, once (a press while the first is in flight sends nothing). */
-export function makeGatherer(queueRun: QueueRun, flight: { current: boolean } = { current: false }): (parts: BoardPart[], activeRun: ActiveRun | null) => Promise<{ ok: boolean; notice: string }> {
+export type QueueRun = (kind: 'missing', family?: string) => Promise<unknown>;
+/** One press: queue_run with kind missing, once (a press while the first is in flight sends nothing). With a family (a short tile's own Gather) the family goes with it; the page button sends none. */
+export function makeGatherer(queueRun: QueueRun, flight: { current: boolean } = { current: false }, family?: string): (parts: BoardPart[], activeRun: ActiveRun | null) => Promise<{ ok: boolean; notice: string }> {
   return async (parts, activeRun) => {
     const c = canGather(parts, activeRun);
     if (!c.ok) return { ok: false, notice: c.reason ?? WORDS.failed };
     if (flight.current) return { ok: false, notice: WORDS.gatherActive };
     flight.current = true;
-    try { await queueRun('missing'); return { ok: true, notice: WORDS.gathered }; }
+    try { await (family === undefined ? queueRun('missing') : queueRun('missing', family)); return { ok: true, notice: WORDS.gathered }; }
     catch { return { ok: false, notice: WORDS.failed }; }
     finally { flight.current = false; }
   };
