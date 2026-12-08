@@ -2408,7 +2408,8 @@
     "{pewp}/plan/sitemap.json",
     "{pewp}/plan/summary.md",
     "{pewp}/plan/menu.json",
-    "{pewp}/plan/gaps.json"
+    "{pewp}/plan/gaps.json",
+    "{pewp}/plan/digest.json"
    ],
    "dependsOn": [
     "targets-validate",

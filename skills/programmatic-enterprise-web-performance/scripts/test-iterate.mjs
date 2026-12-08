@@ -14,6 +14,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIX = process.env.PEWP_FIX ? path.resolve(process.env.PEWP_FIX) : path.resolve(HERE, "..", "fixtures");
 const VERBOSE = process.argv.includes("--verbose");
 const { PLAN_FLAGS } = await import(pathToFileURL(path.join(FIX, "build-fixtures.mjs")).href);
+const { writePlanDigest } = await import(pathToFileURL(path.join(HERE, "lib-plan-digest.mjs")).href); // a test that edits the plan by hand signs the new digest, as plan-site.mjs would (PLAN-FOLDER-DIGEST)
 const J = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 const sha = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
 const tree = (d, base = d, out = []) => { if (!fs.existsSync(d)) return out; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) tree(p, base, out); else out.push(path.relative(base, p).split(path.sep).join("/") + ":" + sha(p)); } return out.sort(); };
@@ -61,7 +62,7 @@ async function suite(scriptsDir) {
       check("A: approve plan --by copies the plan, lists every file with its sha256 and the targets sha it was approved against", r.status === 0 && l2.plan.targetsSha256 === l2.targets.files["targets.json"] && l2.plan.files["plan/sitemap.json"] === sha(path.join(pw2, "approved/plan/sitemap.json")) && Object.keys(l2.plan.files).some((f) => f.startsWith("plan/briefs/")) && l2.plan.approvedBy === "Test Owner", r.stdout);
       { // plan/existing-pages.json (pages already on the site that may sit in the sitemap file) is signed with the plan, so sitemap-check may read the approved copy
         const pw3 = newPewp(); approveT(pw3);
-        W(path.join(pw3, "plan", "existing-pages.json"), { note: "existing pages", pages: [{ path: "/about", why: "the about page exists and is fine to offer" }] });
+        W(path.join(pw3, "plan", "existing-pages.json"), { note: "existing pages", pages: [{ path: "/about", why: "the about page exists and is fine to offer" }] }); writePlanDigest(path.join(pw3, "plan"));
         const r3 = approveP(pw3), l3 = lockOf(pw3);
         check("A: plan/existing-pages.json is signed with the plan: approved/plan/existing-pages.json appears and is in the lock", r3.status === 0 && fs.existsSync(path.join(pw3, "approved/plan/existing-pages.json")) && l3.plan.files["plan/existing-pages.json"] === sha(path.join(pw3, "approved/plan/existing-pages.json")), r3.stdout);
         W(path.join(pw3, "approved/plan/existing-pages.json"), { pages: [{ path: "/admin", why: "tampered" }] });
@@ -92,7 +93,7 @@ async function suite(scriptsDir) {
       check("A: after re-approving the targets the old plan is reported STALE and the lock check fails (exit 1)", r.status === 1 && /STALE plan was approved for targets/.test(r.stdout), r.stdout);
       // plan diff
       const d2 = copyApproved();
-      const sm = J(path.join(d2, "plan/sitemap.json")); const gone = sm.links.shift(); W(path.join(d2, "plan/sitemap.json"), sm);
+      const sm = J(path.join(d2, "plan/sitemap.json")); const gone = sm.links.shift(); W(path.join(d2, "plan/sitemap.json"), sm); writePlanDigest(path.join(d2, "plan"));
       r = run("approve.mjs", ["--pewp", d2, "plan"]);
       check("A: the plan diff names changed files and removed links", r.status === 3 && /~ plan\/sitemap\.json changed/.test(r.stdout) && new RegExp(`link removed: ${gone.from.replace(/\//g, "\\/")} > ${gone.to.replace(/\//g, "\\/")}`).test(r.stdout), r.stdout);
       // refusals
@@ -323,7 +324,7 @@ console.log(`${failed ? "FAIL" : "PASS"} test-iterate ${main.filter((r) => r.ok)
 // ---------- M: watched-fail mutants ----------
 if (!process.argv.includes("--no-mutants")) {
   const MUTANTS = [
-    ["approve.mjs", 'const EXCLUDE_PLAN = new Set(["programmatic-data.json"]);', 'const EXCLUDE_PLAN = new Set(["programmatic-data.json", "existing-pages.json"]);', /A: plan\/existing-pages\.json is signed with the plan/, "existing-pages.json is left out of the approved plan"],
+    ["lib-plan-digest.mjs", 'const EXCLUDE_PLAN = new Set(["programmatic-data.json"]);', 'const EXCLUDE_PLAN = new Set(["programmatic-data.json", "existing-pages.json"]);', /A: plan\/existing-pages\.json is signed with the plan/, "existing-pages.json is left out of the approved plan"],
     ["approve.mjs", "else if (sha256(fs.readFileSync(f)) !== want) problems.push", "else if (false) problems.push", /A: lock check FAILS when approved targets\.json is edited/, "the lock no longer compares sha256"],
     ["approve.mjs", "if (!(rel in entry.files)) problems.push(", "if (false) problems.push(", /A: lock check FAILS when a file is added/, "files added after approval are not detected"],
     ["approve.mjs", "if (!by) { log(`NOT SIGNED: approving is the owner's act. Re-run with --by \"<owner name>\" after the owner has read the diff.`); return 3; }\n    if (old)", "if (old)", /A: approve targets without --by/, "targets can be approved without --by"],

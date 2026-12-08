@@ -535,10 +535,10 @@ async function scenarios(dir) {
     const c2 = mk("s8", { sink: c.sink }); await c2.w.finish();
     ck("writer s8: a resume sends the stopped calls again", JSON.stringify(stateOf(c.sink)) === JSON.stringify(["t1:done", "t2:done"]), JSON.stringify(stateOf(c.sink)));
     const pl = mkr("s9p", {});
-    const planBytes = '{"pages":["home","menu"]}', planFile = put(pl.p, "plan/sitemap.json", planBytes);
+    const planBytes = '{"pages":["home","menu"]}', planFile = put(pl.p, "plan/digest.json", planBytes);
     await pl.w.settle(step("approve-plan"), E("WAITING", { waiting: { who: ["a person"], brief: "Read the page plan", inputs: [], outputs: [], evidence: [] } })); await pl.w.finish();
     const seqP = pl.sink.ok.map((x) => x.fn), planDoc = pl.sink.ok.find((x) => x.fn === "run_document" && x.args.p_kind === "approval-plan");
-    ck("writer s9p: approve-plan sends plan/sitemap.json as approval-plan with its sha256, before run_wait", !!planDoc && planDoc.args.p_name === "plan/sitemap.json" && planDoc.args.p_sha256 === sha(fs.readFileSync(planFile)) && seqP.lastIndexOf("run_document") < seqP.indexOf("run_wait"), JSON.stringify([seqP, planDoc && [planDoc.args.p_kind, planDoc.args.p_name]]));
+    ck("writer s9p: approve-plan sends plan/digest.json as approval-plan with its sha256, before run_wait", !!planDoc && planDoc.args.p_name === "plan/digest.json" && planDoc.args.p_sha256 === sha(fs.readFileSync(planFile)) && seqP.lastIndexOf("run_document") < seqP.indexOf("run_wait"), JSON.stringify([seqP, planDoc && [planDoc.args.p_kind, planDoc.args.p_name]]));
     const d = mkr("s9", { refuseStep: "approve-business" });
     put(d.p, APPROVAL_FILE.business, '{"approved":false}');
     await d.w.settle(step("approve-business"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the business facts", inputs: [], outputs: [], evidence: [] } }));
