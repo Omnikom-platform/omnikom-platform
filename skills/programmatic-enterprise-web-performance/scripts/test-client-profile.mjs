@@ -22,7 +22,7 @@ const STATIONS = [["alpha", "the first block"], ["beta", "the second block"], ["
 const STEPS = [["alpha", "s-a1"], ["alpha", "s-a2"], ["beta", "s-b1"], ["gamma", "s-g1"], ["report", "client-profile"], ["report", "rep-one"]];
 const MANIFEST = { stations: STATIONS.map(([id, what]) => ({ id, what })), steps: STEPS.map(([station, id]) => ({
   id, station, what: "what " + id + " does", needsPerson: false,
-  outputs: id === "s-g1" ? ["{pewp}/research/", "{runDir}/snapshots/*/_site.json"] : id === "client-profile" ? ["{pewp}/profile.json", "{pewp}/internal/not-gathered.md"] : ["{pewp}/out/" + id + ".json"],
+  outputs: id === "s-g1" ? ["{pewp}/research/", "{runDir}/snapshots/*/_site.json"] : id === "client-profile" ? ["{pewp}/profile.json", "{pewp}/internal/not-gathered.md"] : id === "s-b1" ? ["{pewp}/out/s-b1.json", "{work}/checker/.checks/causes.json", "{work}/checker/.checks/other.json", "{runDir}/leak.json"] : ["{pewp}/out/" + id + ".json"],
 })) };
 
 async function scenarios(dir) {
@@ -248,7 +248,18 @@ async function scenarios(dir) {
       const many = Array.from({ length: 301 }, (_, i) => "research/g" + String(i).padStart(3, "0") + ".json");
       const m3 = mk2(many.map((n) => [n, "{}"])), x3 = await run2(m3), g3 = x3.step("s-g1");
       check("12: 301 .json files: the first 300 in order and jsonFilesCut true", x3.r.code === 0 && Array.isArray(g3.jsonFiles) && g3.jsonFiles.length === 300 && g3.jsonFiles[0] === many[0] && g3.jsonFiles[299] === many[299] && g3.jsonFilesCut === true, x3.r.out + String(g3.jsonFiles && g3.jsonFiles.length));
+      // (e) JUDGE-FEED: the causes file and the snapshot facts at their known place one level above .pewp are listed; any other file above it is still left out
+      const m4 = mk2([["research/a.json", "{}"]]), above = path.join(m4.pewp, ".."), put4 = (rel, body) => { fs.mkdirSync(path.dirname(path.join(above, rel)), { recursive: true }); fs.writeFileSync(path.join(above, rel), body); };
+      put4("work/checker/.checks/causes.json", "{}"); put4("work/checker/.checks/other.json", "{}"); put4("leak.json", "{}"); put4("snapshots/home/_site.json", "{}");
+      fs.writeFileSync(path.join(m4.pewp, "out", "s-b1.json"), "{}");
+      const x4 = await run2(m4), b4 = x4.step("s-b1").jsonFiles || [], g4 = x4.step("s-g1").jsonFiles || [];
+      check("15: the causes file and the snapshot facts one level above .pewp are listed as json files of their steps; another file above .pewp (leak.json, checker/.checks/other.json) is still left out", x4.r.code === 0 && JSON.stringify(b4) === '["../work/checker/.checks/causes.json","out/s-b1.json"]' && g4.includes("../snapshots/home/_site.json") && !g4.some((f) => f.startsWith("../") && f !== "../snapshots/home/_site.json"), x4.r.out + JSON.stringify([b4, g4]));
     } finally { rmTmp(root2); } }
+
+  // 16. JUDGE-FEED: the allow-list of the two places above .pewp is one text in client-profile.mjs and in analysis-check.mjs (kept twice on purpose: icm); the two must not drift
+  { const lineOf = (f) => { try { return (fs.readFileSync(path.join(dir, f), "utf8").split("\n").find((l) => l.startsWith("const KNOWN_ABOVE = ")) || "").replace(/\/\/.*$/, "").trim(); } catch { return ""; } };
+    const a16 = lineOf("client-profile.mjs"), b16 = lineOf("analysis-check.mjs");
+    check("16: the KNOWN_ABOVE allow-list is the same text in client-profile.mjs and analysis-check.mjs", a16.startsWith("const KNOWN_ABOVE = /^") && a16 === b16, JSON.stringify([a16.slice(0, 80), b16.slice(0, 80)])); }
 
   // 11. the real pipeline.json
   { let m = null; try { m = JSON.parse(fs.readFileSync(PIPE, "utf8")); } catch (e) { /* red below */ }
@@ -283,6 +294,9 @@ const MUTANTS = [
   { name: "why is taken from the run log, not the sheet's detail", patches: [{ file: CP, from: ": row ? row.detail : null)", to: ": entry ? entry.line : null)" }], expect: [/^2: the step is not gathered/] },
   { name: "the file limit is removed", patches: [{ file: CP, from: ".slice(0, MAX_FILES)", to: ".slice(0, 99)" }], expect: [/^8: 7 evidence files/] },
   { name: "the report station is listed again", patches: [{ file: CP, from: "all.filter((s) => s.id !== ownStation)", to: "all" }], expect: [/^4: the report station/] },
+  { name: "any file above .pewp is listed", patches: [{ file: CP, from: "(!rel.startsWith(\"..\") || isKnownAbove(rel))", to: "true" }], expect: [/^15:/] },
+  { name: "the two allow-lists above .pewp differ", patches: [{ file: "analysis-check.mjs", from: "work\\/checker\\/\\.checks\\/causes", to: "work\\/checker\\/\\.checks\\/cause" }], expect: [/^16:/] },
+  { name: "the known places above .pewp are not listed", patches: [{ file: CP, from: "|| isKnownAbove(rel))", to: ")" }], expect: [/^15:/] },
   { name: "jsonFiles is cut to 5", patches: [{ file: CP, from: "MAX_JSON = 300", to: "MAX_JSON = 5" }], expect: [/^12: a gathered step with 8/, /^12: 301/] },
   { name: "a folder output is not walked", patches: [{ file: CP, from: "st.isDirectory()", to: "false" }], expect: [/^12: a gathered step with 8/] },
   { name: "a not gathered step gets jsonFiles", patches: [{ file: CP, from: "...(gathered ? jsonOf(def) : {})", to: "...jsonOf(def)" }], expect: [/^12: a step that is not gathered/] },

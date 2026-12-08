@@ -18,7 +18,7 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 const URL_KEY = "https://example.test/";
 const PROFILE = { step: "client-profile", generatedAt: "2031-03-01T00:00:00.000Z", key: URL_KEY, host: "example.test", stations: [{ id: "s1", what: "one", verdict: "OPEN", steps: [
   { id: "step-a", what: "a", state: "RUN", bucket: "gathered", partial: false, why: null, ruling: null, outputs: ["research/a.json", "facts/"], files: [], fileCount: 0 },
-  { id: "step-b", what: "b", state: "RUN", bucket: "gathered", partial: false, why: null, ruling: null, outputs: ["b.json"], files: [], fileCount: 0 },
+  { id: "step-b", what: "b", state: "RUN", bucket: "gathered", partial: false, why: null, ruling: null, outputs: ["b.json"], files: [], fileCount: 0, jsonFiles: ["b.json", "../work/checker/.checks/causes.json", "../x.json"] },
   { id: "step-c", what: "c", state: "SKIPPED", bucket: "not gathered", partial: false, why: "skipped", ruling: null, outputs: ["c/"], files: [], fileCount: 0 }] }], notGathered: [], counts: {} };
 const FILES = {
   "research/a.json": { rows: [{ count: 12, name: "Hilltop" }], title: "Birchwood Plumbing", nul: null, list: [1, 2], obj: { x: 1 } },
@@ -37,6 +37,7 @@ async function scenarios(dir) {
     for (const [f, o] of Object.entries(FILES)) writeFile(path.join(pewp, f), o);
     writeFile(path.join(pewp, "facts", "bad.json"), "{nope");
     writeFile(path.join(root, "x.json"), { a: 1 });
+    writeFile(path.join(root, "work", "checker", ".checks", "causes.json"), { top: { cause: "thin pages" }, n: 9 });
     writeFile(path.join(pewp, "profile.json"), PROFILE);
     return pewp;
   };
@@ -133,6 +134,27 @@ async function scenarios(dir) {
     if (r10.code !== 0 || !fs.existsSync(path.join(pp, "analysis.checked.json")) || !fs.existsSync(path.join(pp, "analysis.sheet.json"))) bad10.push("profile key with --analysis: exit " + r10.code + " " + r10.out.slice(0, 200));
     check("case 10: no key and a bad profile key exit 2; profile:<slug> with --analysis FILE passes and writes both outputs into that run's folder", bad10.length === 0, bad10.join(" | "));
 
+    // ---- 12: a number written in words must match a number of the evidence (JUDGE-FEED)
+    const bad12 = [];
+    bad12.push(...refused({ a: "Rivals send three times more words" }, /number word "three"/, "12a three"));
+    bad12.push(...refused({ a: "About a dozen pages are thin" }, /number word "dozen"/, "12b dozen"));
+    bad12.push(...refused({ a: "Your score is " + S("b.json", "n") + ", up from twelve" }, /number word "twelve"/, "12c twelve is not 7"));
+    const g12 = go({ a: "Your score is " + S("b.json", "n") + ", that is seven pages", b: "No one waits, and a thousand words is not here" });
+    if (g12.code !== 1 || !/number word "thousand"/.test(g12.out) || /number word "seven"/.test(g12.out)) bad12.push("12d: seven beside a slot of 7 must pass and thousand must not: " + g12.out.slice(0, 300));
+    const g12b = go({ a: "Your score is " + S("b.json", "n") + ", that is seven pages" });
+    if (g12b.code !== 0) bad12.push("12e: seven beside a slot of 7 refused: " + g12b.out.slice(0, 200));
+    check("case 12: a number written in words (three, a dozen) matches no number of the evidence and is refused; the same word beside a slot of that value passes", bad12.length === 0, bad12.join(" | "));
+
+    // ---- 13: a file one level above .pewp at its known place (causes.json) may be pointed to; any other file above it is still refused
+    const bad13 = [];
+    const g13 = go({ a: "The cause is " + S("../work/checker/.checks/causes.json", "top.cause") });
+    if (g13.code !== 0) bad13.push("13a known place refused: exit " + g13.code + " " + g13.out.slice(0, 200));
+    else { const s13 = JSON.parse(fs.readFileSync(SH, "utf8")); if (s13.rows?.[0]?.value !== "thin pages") bad13.push("13a value " + JSON.stringify(s13.rows)); }
+    bad13.push(...refused({ a: "Value " + S("../x.json", "a") }, /\.\. part is not allowed/, "13b ../x.json"));
+    bad13.push(...refused({ a: "Value " + S("../work/checker/.checks/causes.json", "n").replace("causes", "other") }, /\.\. part is not allowed/, "13c other file in the known folder"));
+    bad13.push(...refused({ a: "Value " + S("../snapshots/../x.json", "a") }, /\.\. part is not allowed/, "13d dots inside a snapshot path"));
+    check("case 13: a slot may point to ../work/checker/.checks/causes.json when a gathered step lists it; ../x.json, another file there and a .. inside the snapshot place are refused", bad13.length === 0, bad13.join(" | "));
+
     // ---- 11: the module and this test
     const dashes = [String.fromCharCode(8212), String.fromCharCode(8211)];
     const bad11 = ["analysis-check.mjs", "test-analysis-check.mjs"].filter((f) => { let s = ""; try { s = fs.readFileSync(path.join(dir, f), "utf8"); } catch { return true; } return dashes.some((d) => s.includes(d)); });
@@ -143,6 +165,8 @@ async function scenarios(dir) {
 
 const AC = "analysis-check.mjs";
 const MUTANTS = [
+  { name: "number words are not checked", patches: [{ file: AC, from: "if (words.length)", to: "if (false)" }], expect: [/^case 12:/] },
+  { name: "any .. place above pewp is allowed", patches: [{ file: AC, from: "isKnownAbove(file) ? false : file.split", to: "true ? false : file.split" }], expect: [/^case 13:/] },
   { name: "the digit rule is off", patches: [{ file: AC, from: "if (/\\d/.test(outside))", to: "if (false)" }], expect: [/^case 2:/, /^case 7:/] },
   { name: "the gathered rule is off (any existing file passes)", patches: [{ file: AC, from: "if (!hit) {", to: "if (false) {" }], expect: [/^case 3:/] },
   { name: ".. is allowed in a file name", patches: [{ file: AC, from: 'p === "." || p === ".."', to: 'p === "."' }], expect: [/^case 4:/] },
