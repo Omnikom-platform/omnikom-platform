@@ -7,6 +7,9 @@
   max-width: 960px;
 }
 
+/* the record section: a heading sits close to its own rows and apart from the block above */
+.board h3 { margin: var(--s-4) 0 var(--s-2); }
+
 .list {
   display: flex;
   flex-direction: column;
