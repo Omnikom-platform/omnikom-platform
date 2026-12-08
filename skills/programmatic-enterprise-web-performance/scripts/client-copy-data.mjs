@@ -230,7 +230,8 @@ export function collect(cfg) {
   } else put("takes", null);
 
   // ---- the application (a hand read: no step of the run walks the lead path)
-  if (hand.leadPath) {
+  if (hand.leadPath && getMaybe("lead", "found", "boolean") === false) put("formFields", null); // domain-facts/lead.json with found false: the form was not read, never a form with no fields
+  else if (hand.leadPath) {
     const key = getMaybe("lead", "jotformFields", "object") ? "jotformFields" : "formFields";
     const obj = get("lead", key, "object");
     const groups = Object.keys(obj).filter((k) => Array.isArray(obj[k]));

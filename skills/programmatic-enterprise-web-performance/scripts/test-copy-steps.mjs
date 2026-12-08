@@ -26,7 +26,8 @@ if (args.includes("--mutants")) {
     { id: "checked-file-not-an-input", file: "../pipeline.json", from: '"{pewp}/analysis.checked.json",\n    "{pewp}/analysis.sheet.json",\n    "{pewp}/profile.json"', to: '"{pewp}/analysis.sheet.json",\n    "{pewp}/profile.json"', red: "case 3:" },
     { id: "judge-not-a-dependency", file: "../pipeline.json", from: '"dependsOn": [\n    "analysis-judge"\n   ],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', to: '"dependsOn": [],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', red: "case 2:" },
     { id: "engine-log-an-input", file: "../pipeline.json", from: '"inputs": [\n    "{pewp}/analysis.json",', to: '"inputs": [\n    "{pewp}/seo-run.json",\n    "{pewp}/analysis.json",', red: "case 4:" },
-    { id: "copy-outputs-empty", file: "../pipeline.json", from: '"outputs": [\n    "{pewp}/client-copy/*.html",\n    "{pewp}/client-copy/numbers-*.tsv"\n   ],', to: '"outputs": [],', red: "case 1:" },
+    { id: "copy-outputs-empty", file: "../pipeline.json", from: '"outputs": [\n    "{pewp}/client-copy/*.html",\n    "{pewp}/client-copy/numbers-*.tsv",\n    "{pewp}/domain-facts/lead.json"\n   ],', to: '"outputs": [],', red: "case 1:" },
+    { id: "lead-not-an-output", file: "../pipeline.json", from: '"{pewp}/client-copy/numbers-*.tsv",\n    "{pewp}/domain-facts/lead.json"\n   ],\n   "dependsOn"', to: '"{pewp}/client-copy/numbers-*.tsv"\n   ],\n   "dependsOn"', red: "case 1:" },
     { id: "pdf-not-heavy", file: "../pipeline.json", from: '"heavy": true,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 20,', to: '"heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 20,', red: "case 1:" },
     { id: "pdf-no-dependency", file: "../pipeline.json", from: '"dependsOn": [\n    "client-copy"\n   ],', to: '"dependsOn": [],', red: "case 7:" },
     { id: "pdf-no-input", file: "../pipeline.json", from: '"inputs": [\n    "{pewp}/client-copy/*.html"\n   ],', to: '"inputs": [],', red: "case 7:" },
@@ -87,7 +88,7 @@ try {
   const world = (over = {}) => {
     const F = {};
     for (const raw of C?.inputs || []) { let p = lib.substitute(raw, vars); if (p.endsWith("/")) p += `${DAY}.json`; F[p.replace(/\*/g, DAY)] = { mtimeMs: T - 3 * H }; }
-    Object.assign(F, { "/r/p/client-copy.json": { mtimeMs: T - 3 * H }, "/r/p/seo-run.json": { mtimeMs: T - 30_000 }, [HTML]: { mtimeMs: T - H }, [TSV]: { mtimeMs: T - H } }, over);
+    Object.assign(F, { "/r/p/client-copy.json": { mtimeMs: T - 3 * H }, "/r/p/seo-run.json": { mtimeMs: T - 30_000 }, [HTML]: { mtimeMs: T - H }, [TSV]: { mtimeMs: T - H }, "/r/p/domain-facts/lead.json": { mtimeMs: T - H } }, over);
     for (const k of Object.keys(F)) if (F[k] === null) delete F[k];
     return F;
   };
@@ -103,7 +104,7 @@ try {
     const noClient = ok && !J(C).includes("{client}") && !J(P).includes("{client}");
     check("case 1: the real manifest holds client-copy and client-copy-pdf as designed: script, args, inputs, outputs, evidence, dependsOn, needsBrowser, heavy, hits, kind, no {client}, and it is valid",
       ok && C.script === "scripts/analysis-copy.mjs" && J(C.args) === J(["{key}", "--pewp", "{pewp}", "--out", "{pewp}/client-copy"])
-      && J(C.outputs) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv"]) && J(C.evidence) === J(C.outputs) && C.needsBrowser === "none" && C.heavy === false && C.hits === "none" && C.kind === "derived" && J(C.dependsOn) === J(["analysis-judge", "verify"])
+      && J(C.outputs) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv", "{pewp}/domain-facts/lead.json"]) && J(C.evidence) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv"]) && C.needsBrowser === "none" && C.heavy === false && C.hits === "none" && C.kind === "derived" && J(C.dependsOn) === J(["analysis-judge", "verify"])
       && P.script === "scripts/client-copy-pdf.mjs" && J(P.args) === J(["{pewp}/client-copy"]) && J(P.outputs) === J(["{pewp}/client-copy/*.pdf"]) && J(P.evidence) === J(P.outputs)
       && P.needsBrowser === "headless" && P.heavy === true && P.hits === "none" && P.kind === "derived" && P.timeoutMinutes === 20 && noClient && valid.ok === true,
       J({ C: C && { args: C.args, outputs: C.outputs, evidence: C.evidence, heavy: C.heavy }, P: P && { args: P.args, outputs: P.outputs, heavy: P.heavy, needsBrowser: P.needsBrowser }, noClient, valid: valid.ok ? true : (valid.problems || []).slice(0, 2) || valid.err }));
