@@ -5,6 +5,7 @@
 // and condition. No client word is typed here: names, products and cities come from the data and the client file.
 // Nothing is written here: the caller writes the html and the sheet. client-copy.mjs calls it and writes the files.
 import { stop } from "./client-copy-data.mjs";
+import { LATER_LABEL } from "./lib-next-step.mjs";
 import { tagOf as ruleTag, starsHold } from "./client-copy-rules.mjs";
 
 const steps = [];
@@ -272,6 +273,7 @@ export function buildPages(ctx) {
     <div><h3>What you already have going for you</h3><ul class="have">${lines.map(([b, s]) => `<li><b>${b}</b><span>${s}</span></li>`).join("")}</ul></div>
     <div><h3>What holds you back</h3><ol class="back">${bad.map((t) => `<li>${t}</li>`).join("")}</ol></div>
   </div>
+  <p class="note">${esc(LATER_LABEL)}</p>
   <h3 class="mt">What buyers search for, and the page you have for it</h3>
   <table class="dem"><tr><th>${esc(upperFirst(w.product))}</th><th></th><th class="r">Bing, ${P("demandDays", D.demandDays, "days")} days</th><th class="r">Page of its own</th></tr>${dem}</table>
   <p class="note">${P("topDemand", `${topP.share}%`, `share of demand, ${topP.product}`)} of the demand for your ${pp.of} ${w.products} is for ${prod(topP.key, topP.product, "most searched product, summary note")}. Bing's own figure for ${TX("demandWhere", D.demandWhere, "where Bing's figure is for")}: how often it showed results for each search.</p>`);
@@ -423,6 +425,7 @@ export function buildPages(ctx) {
       <p class="note">${youLine}</p>
     </div>
   </div>
+  <p class="note">${esc(LATER_LABEL)}</p>
   <h3 class="mt">${P("addresses", D.addresses.length, "addresses for one business")} addresses for one business</h3>
   <div class="addr3">${addrHtml}</div>
   <p class="note">Check it: compare the address on your site with the one on Google Maps.</p>

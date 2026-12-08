@@ -97,6 +97,7 @@ Short forms: `D:` = `apps/dashboard/src/`, `F:x` = `supabase/functions/x/`, `M1`
 | B27 Staff: add a client | PARTLY | `apps/dashboard/src/pages/staff/AddClient.tsx` with `apps/dashboard/src/pages/staff/AddClient.model.ts` (vitest `AddClient.test.tsx`): step 1 name and industry make one add_client call and an add with no industry sends nothing; steps 2 to 5 write the position answers (no site, a site link, places with city, branch address and two-capital state) and refuse a bad pick on the screen before any call; a retry of step 1 makes no second client; the calls hold the argument names of migrations 56 and 57. Step 6 is built and its test is not in this row's proof. Staging UNPROVEN: vitest only |
 | B28 Staff: the parts board | WORKS | `apps/dashboard/src/pages/staff/PartsBoard.tsx` with `apps/dashboard/src/pages/staff/parts-view.ts` and `apps/dashboard/src/pages/staff/parts-calls.ts` (vitest `apps/dashboard/src/pages/staff/PartsBoard.test.tsx`, `apps/dashboard/src/pages/staff/parts-view.test.ts`, `apps/dashboard/src/pages/staff/Parts.test.tsx`): one line per engine part in engine order; a part off by criteria shows a pill with its rule and no switch; a part held by a manager shows its switch with its word and reason; an on part with no data word (no gathering step serves it) shows "Measured by the board"; every Reason field is labelled; one Apply the plan button calls once per click; set_part and apply_plan go to staff-beta with the workspace, part, mode and reason and a refused call is the caller's error; the board's types match the staging answer (`apps/dashboard/src/pages/staff/__fixtures__/client-board.staging.json`). Staging UNPROVEN for the screen: vitest only |
 | B29 Staff: the run screen | PARTLY | `apps/dashboard/src/pages/staff/Run.tsx` is the route's page and says "This screen is not built yet" with a link back to the clients (DP-1.7-14). Not built: the run itself |
+| B30 Next step is a measurement (NEXT-STEP-MEASURED): in the beta the core work is the website; no screen, board or report names Maps or another channel as the next step | PARTLY | each month the loop reads the numbers again, improves the pages and measures what changed (`client-copy/how-we-work.json` step 4, `scripts/lib-next-step.mjs`); Maps rows stay as a measurement with the label "Later; opens by the rule" (the board's Maps section `scripts/board.mjs`, report page 5); test `scripts/test-next-step.mjs`. A next channel opens only when ALL hold: (a) 3 monthly reads in a row in which the pages fixed that month moved no tracked phrase; (b) the loop's list of open website fixes is empty (every planned page live, no page failing the gate, phone speed at or over its line). UNPROVEN: no client has 3 monthly reads yet, so the numbers 3 and "no tracked phrase moved" are a first proposal the owner can tune; review when the first client has 3 reads, or by 2027-03-08 |
 
 ### C. Backend and database
 | Feature | State | Missing half, or where it lives |
@@ -163,11 +164,11 @@ Short forms: `D:` = `apps/dashboard/src/`, `F:x` = `supabase/functions/x/`, `M1`
 | Part | WORKS | PARTLY | MISSING | Rows |
 |---|---|---|---|---|
 | A CRM | 26 | 0 | 0 | 26 |
-| B Dashboard | 22 | 5 | 0 | 27 |
+| B Dashboard | 22 | 6 | 0 | 28 |
 | C Backend and database | 15 | 3 | 0 | 18 |
 | D Factory and forms | 10 | 0 | 0 | 10 |
 | E Hardening | 11 | 10 | 0 | 21 |
-| Total | 84 | 18 | 0 | 102 |
+| Total | 84 | 19 | 0 | 103 |
 
 Completion is reported from these counts only.
 
