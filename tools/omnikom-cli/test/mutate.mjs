@@ -1294,7 +1294,7 @@ const MUTANTS = [
   ["import sends fact_sha itself", "lib/held-import.mjs", "  return row;\n}\n\nfunction requests", "  row.fact_sha = hash;\n  return row;\n}\n\nfunction requests", 'unit', ['heldImportTests']],
   ["import prints a ledger cell", "commands/import.mjs", "' sha ' + String(c.row.evidence).split('@')[1].slice(0, 8));", "' sha ' + String(c.row.evidence).split('@')[1].slice(0, 8) + ' ' + (c.row.ask || ''));", 'unit', ['heldImportTests']],
   ["import accepts --as", "commands/import.mjs", "else if (a.startsWith('--')) bad = true;", "else if (a.startsWith('--')) i++;", 'unit', ['heldImportTests']],
-  ['the glue holds its own rule', 'tools/part-plan/plan.mjs', 'return plan(positionOf(answers), switches, undefined, parts);', 'const r = plan(positionOf(answers), switches, undefined, parts); for (const p of r.parts) if (p.id === \'listing\') { p.on = false; p.mode = \'OFF\'; p.rule = \'local\'; } return r;', 'unit'],
+  ['the glue holds its own rule', 'tools/part-plan/plan.mjs', 'return plan(positionOf(answers), switches, undefined, parts);', 'const r = plan(positionOf(answers), switches, undefined, parts); for (const p of r.parts) if (p.id === \'listing\') { p.on = false; p.mode = \'OFF\'; p.rule = \'local\'; } return r;', 'unit', ['partPlanTests']],
   // ---- entities: omnikom entities (free-text industry -> pack -> the entities writer); mutate.mjs --only "[entities]"
   ['[entities] C1 the verb passes no industry override', 'commands/entities.mjs', 'pickPack(loadRules(), {}, industry)', 'pickPack(loadRules(), {})', 'unit'],
   ['[entities] C2 a pickPack fallback is not listed open', 'commands/entities.mjs', "if (picked.via === 'fallback') open.push", "if (false) open.push", 'unit'],
