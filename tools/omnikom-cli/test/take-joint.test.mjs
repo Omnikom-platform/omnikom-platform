@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readyCollector, collectorSpawn } from './take-collector.mjs';
 
 const PEWP = 'programmatic-enterprise-web-performance';
 const SITE = 'https://two-state-realty.test/', HOST = 'two-state-realty.test';
@@ -38,7 +39,7 @@ export async function takeJointTests({ check, cli, CLI_ROOT, REPO_ROOT, RULE_ENG
     mkdirSync(skillsDir, { recursive: true });
     symlinkSync(skill, link, 'junction');
 
-    const ENV = { STAGING_DB_URL: 'postgres://u@127.0.0.1:1/postgres', OMNIKOM_TAKE_BEAT_MS: '5000', OMNIKOM_REPO_ROOT: repo, OMNIKOM_SKILLS_DIR: skillsDir, OMNIKOM_MACHINE_FILE: join(root, 'no-machine.json') };
+    const ENV = { STAGING_DB_URL: 'postgres://u@127.0.0.1:1/postgres', OMNIKOM_TAKE_BEAT_MS: '5000', OMNIKOM_REPO_ROOT: repo, OMNIKOM_SKILLS_DIR: skillsDir, OMNIKOM_MACHINE_FILE: join(root, 'no-machine.json'), OMNIFRAME_COLLECTOR_HOME: readyCollector(root) };
     let n = 0;
     const answers = site => [{ question: 'position.site', item: '', value: site, source: 'told' }];
     const mkRun = (slug, { site = 'none', kind = 'full', parts = [] } = {}) => ({ id: '00000000-0000-4000-8000-' + String(++n).padStart(12, '0'), workspace_id: '22222222-2222-4222-8222-222222222222', slug, kind, position: { answers: answers(site), parts } });
@@ -52,7 +53,7 @@ export async function takeJointTests({ check, cli, CLI_ROOT, REPO_ROOT, RULE_ENG
         if (/business_answers/.test(input)) return { status: 0, stdout: '[]\n', stderr: '' };
         return { status: 0, stdout: '', stderr: '' };
       };
-      const r = await cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], ENV, { spawn, seo: { skillDir: skill } });
+      const r = await cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], ENV, { spawn: collectorSpawn(spawn), seo: { skillDir: skill } });
       const end = /service\.run_end\([^,]*, 'w1', '(\w+)', (null|'((?:[^']|'')*)')\)/.exec(sql.join('\n'));
       const t = r.json && r.json.data && r.json.data.took && r.json.data.took[0];
       return { r, sql, state: t ? t.state : null, reason: t ? t.error : null, ended: end ? end[1] : null, stored: end ? (end[3] === undefined ? null : end[3].replace(/''/g, "'")) : null };
