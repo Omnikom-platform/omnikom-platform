@@ -37,13 +37,13 @@ async function scenarios(dir) {
     const d = differences(name, lib[name], literalPairs(view, name));
     ck("parity " + name + ": run-view.ts holds the same keys and values as lib-approval-files.mjs", d.length === 0 && Object.keys(lib[name]).length >= 5, d.join(" | ") || "fewer than 5 keys");
   }
-  ck("parity plan: approve-plan is signed from plan/sitemap.json in both copies", lib.APPROVAL_STEP["approve-plan"] === "plan" && lib.APPROVAL_FILE.plan === "plan/sitemap.json" && literalPairs(view, "APPROVAL_STEP")?.["approve-plan"] === "plan" && literalPairs(view, "APPROVAL_FILE")?.plan === "plan/sitemap.json", JSON.stringify([lib.APPROVAL_STEP["approve-plan"], lib.APPROVAL_FILE.plan]));
+  ck("parity plan: approve-plan is signed from plan/digest.json in both copies", lib.APPROVAL_STEP["approve-plan"] === "plan" && lib.APPROVAL_FILE.plan === "plan/digest.json" && literalPairs(view, "APPROVAL_STEP")?.["approve-plan"] === "plan" && literalPairs(view, "APPROVAL_FILE")?.plan === "plan/digest.json", JSON.stringify([lib.APPROVAL_STEP["approve-plan"], lib.APPROVAL_FILE.plan]));
   return results;
 }
 
 const MUTANTS = [
   { name: "parity: plan dropped from the step list of lib-approval-files.mjs", patches: [{ file: "lib-approval-files.mjs", from: ', "approve-plan": "plan"', to: "" }], expect: [/^parity APPROVAL_STEP/] },
-  { name: "parity: plan dropped from the file list of lib-approval-files.mjs", patches: [{ file: "lib-approval-files.mjs", from: ', plan: "plan/sitemap.json"', to: "" }], expect: [/^parity APPROVAL_FILE/] },
+  { name: "parity: plan dropped from the file list of lib-approval-files.mjs", patches: [{ file: "lib-approval-files.mjs", from: ', plan: "plan/digest.json"', to: "" }], expect: [/^parity APPROVAL_FILE/] },
 ];
 if (isMain(import.meta.url)) {
   if (process.argv.slice(2).includes("--help")) { console.log("usage: node test-approval-parity.mjs [--no-mutants] [--mutant <name part>]"); process.exit(0); }
