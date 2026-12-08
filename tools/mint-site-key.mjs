@@ -10,11 +10,17 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { pgEnv } from './omnikom-cli/lib/sql.mjs';
 
 const argv = process.argv.slice(2);
 const after = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : null; };
 const site = after('--site'), slug = after('--slug'), n = after('--n') || '1', dry = argv.includes('--dry-run');
 const url = process.env.STAGING_DB_URL, envFile = process.env.OMNIKOM_ENV_FILE;
+// psql gets no URL and no value in argv (a process list shows argv): the connection is PG* in the child's environment, each value is
+// PSQLVAR_<name> read by \getenv at the top of the stdin text (so the key and its hash are never on a command line).
+const psql = (sql, vars) => spawnSync('psql', ['-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-f', '-'], { encoding: 'utf8',
+  input: Object.keys(vars).map(k => `\\getenv ${k} PSQLVAR_${k}\n`).join('') + sql, timeout: 60000, windowsHide: true,
+  env: { ...process.env, ...pgEnv(url), ...Object.fromEntries(Object.entries(vars).map(([k, v]) => ['PSQLVAR_' + k, String(v)])) } });
 
 // --runner (slice 4.3): the build runner's key, 32 random bytes as hex.   node tools/mint-site-key.mjs --runner [--dry-run]
 // The VALUE goes to the .env as RUNNER_KEY (and from there to the function secrets and the GitHub secret, by name), NOT to Vault: the
@@ -30,7 +36,7 @@ if (argv.includes('--runner')) {
   if (dry) { console.log(`DRY RUN: would write an api_keys row (runner, hash ${rhash.slice(0, 12)}...) and append RUNNER_KEY to the .env`); process.exit(0); }
   const rsql = `insert into public.api_keys (kind, label, key_hash, scope) values ('runner', :'label', :'hash', '{}'::jsonb);
 select count(*) from public.api_keys where key_hash = :'hash';`;
-  const rr = spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-v', `hash=${rhash}`, '-v', 'label=build runner (staging)', '-f', '-'], { encoding: 'utf8', input: rsql, timeout: 60000 });
+  const rr = psql(rsql, { hash: rhash, label: 'build runner (staging)' });
   if (rr.status !== 0 || rr.stdout.trim() !== '1') { console.error('FAILED: nothing was stored (the api_keys row could not be written)'); console.error((rr.stderr || '').replace(url, '<db url>').slice(0, 400)); process.exit(1); }
   appendFileSync(envFile, `\n# RUNNER_KEY: the build runner's signing key (minted ${new Date().toISOString().slice(0, 10)}; set as the function secret RUNNER_KEY and the GitHub secret RUNNER_KEY)\nRUNNER_KEY=${rkey}\n`);
   console.log('OK: api_keys row written (kind runner, label build runner (staging)); RUNNER_KEY appended to the .env (value not shown)');
@@ -54,7 +60,7 @@ insert into public.api_keys (site_id, workspace_id, kind, label, key_hash, vault
 update public.sites set signing_key_ref = :'name' where id = :'site'::uuid;
 commit;
 select count(*) from public.api_keys where vault_ref = :'name';`;
-const r = spawnSync('psql', [url, '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-t', '-A', '-v', `k=${key}`, '-v', `name=${name}`, '-v', `site=${site}`, '-v', `hash=${hash}`, '-v', `label=${slug} lead key ${n}`, '-f', '-'], { encoding: 'utf8', input: sqlText, timeout: 60000 });
+const r = psql(sqlText, { k: key, name, site, hash, label: `${slug} lead key ${n}` });
 if (r.status !== 0 || r.stdout.trim() !== '1') { console.error('FAILED: nothing was stored (check the site id exists and vault.create_secret is available)'); console.error((r.stderr || '').replace(key, '<key>').replace(url, '<db url>').slice(0, 400)); process.exit(1); }
 appendFileSync(envFile, `\n# ${name}: lead signing key for site ${site} (minted ${new Date().toISOString().slice(0, 10)}; set it on the Pages project as SITE_SIGNING_KEY)\n${varName}=${key}\n`);
 console.log(`OK: Vault secret ${name} created, api_keys row written, sites.signing_key_ref set; ${varName} appended to the .env (value not shown)`);
