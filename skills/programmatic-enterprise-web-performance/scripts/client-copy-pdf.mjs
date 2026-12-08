@@ -70,7 +70,7 @@ export async function printCopy({ htmlPath, outPath, exe, profileDir, waitMs = 9
   const want = countSections(html);
   if (want === 0) return done("failed", "STOP: not a copy client-copy.mjs wrote (no section of the copy in it)");
   if (!exe) return done("blocked", "BLOCKED: no Chrome or Edge found | unblocks: install Chrome or Edge, or set CHROME_PATH to chrome.exe / msedge.exe");
-  if (!fs.existsSync(path.join(profileDir, "Local State"))) return done("blocked", "BLOCKED: the shared print profile has no Local State | unblocks: run node scripts/client-copy-pdf.mjs --seed-profile");
+  // no profile guard: spawnBrowser (lib-browser-profile.mjs) seeds "Local State" before every browser start, so the run needs no hand seed per machine
   fs.mkdirSync(path.dirname(outPath), { recursive: true }); // Chrome does not make the folder
   drop(); // stale part file
   const args = ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--no-pdf-header-footer", "--print-to-pdf-no-header", "--virtual-time-budget=25000", `--print-to-pdf=${part}`, pathToFileURL(htmlPath).href];

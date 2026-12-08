@@ -27,7 +27,7 @@ if (args.includes("--mutants")) {
     { id: "blank-unchecked", file: "client-copy-pdf.mjs", from: "if (c.blank.length) return", to: "if (false) return", red: "case 10:" },
     { id: "image-only-page-reads-blank", file: "client-copy-pdf.mjs", from: "(?:Tj|TJ|Do)", to: "(?:Tj|TJ)", red: "case 4:" },
     { id: "count-crosscheck-dropped", file: "client-copy-pdf.mjs", from: "if (count !== pageObjs.length) return", to: "if (false) return", red: "case 5:" },
-    { id: "profile-check-dropped", file: "client-copy-pdf.mjs", from: "if (!fs.existsSync(path.join(profileDir, \"Local State\"))) return", to: "if (false) return", red: "case 8:" },
+    { id: "old-profile-guard-back", file: "client-copy-pdf.mjs", from: "// no profile guard: spawnBrowser (lib-browser-profile.mjs) seeds \"Local State\" before every browser start, so the run needs no hand seed per machine\n", to: "  if (!fs.existsSync(path.join(profileDir, \"Local State\"))) return done(\"blocked\", \"BLOCKED: the shared print profile has no Local State | unblocks: run node scripts/client-copy-pdf.mjs --seed-profile\");\n", red: "case 8:" },
     { id: "rename-before-check", file: "client-copy-pdf.mjs", from: "const c = checkPdf(buf);", to: "try { fs.renameSync(part, outPath); } catch {}\n  const c = checkPdf(buf);", red: "case 9:" },
     { id: "old-pdf-removed-first", file: "client-copy-pdf.mjs", from: "drop(); // stale part file", to: "drop(); fs.rmSync(outPath, { force: true });", red: "case 9:" },
     { id: "wait-ends-at-first-size", file: "client-copy-pdf.mjs", from: "if (size > 0 && size === last)", to: "if (size > 0)", red: "case 12:" },
@@ -35,9 +35,9 @@ if (args.includes("--mutants")) {
     { id: "spawn-error-ignored", file: "client-copy-pdf.mjs", from: "child.on(\"error\", (e) => { spawnErr = e; });", to: "child.on(\"error\", () => {});", red: "case 11:" },
     { id: "zero-sections-not-refused", file: "client-copy-pdf.mjs", from: "if (want === 0) return", to: "if (false) return", red: "case 14:" },
     { id: "unsound-print-not-refused", file: "client-copy-pdf.mjs", from: "if (!c.ok) return fail(", to: "if (false) return fail(", red: "case 10:" },
-    { id: "blocked-profile-line-no-unblocks", file: "client-copy-pdf.mjs", from: " | unblocks: run node scripts/client-copy-pdf.mjs --seed-profile\"", to: "\"", red: "case 8:" },
     { id: "blocked-exe-line-no-unblocks", file: "client-copy-pdf.mjs", from: " | unblocks: install Chrome or Edge, or set CHROME_PATH to chrome.exe / msedge.exe\"", to: "\"", red: "case 8:" },
-    { id: "line-printed-after-blocked", file: "client-copy-pdf.mjs", from: "(r.state === \"written\" ? console.log : console.error)(r.line);", to: "(r.state === \"written\" ? console.log : console.error)(r.line); if (r.state === \"blocked\") console.error(\"try again later\");", red: "case 17:" },
+    { id: "line-printed-after-blocked", file: "client-copy-pdf.mjs", from: "(r.state === \"written\" ? console.log : console.error)(r.line);", to: "(r.state === \"written\" ? console.log : console.error)(r.line); if (r.state === \"blocked\") console.error(\"try again later\");", red: "case 20:" },
+    { id: "blocked-exit-code-lost", file: "client-copy-pdf.mjs", from: "r.state === \"blocked\" ? 3 : 1", to: "1", red: "case 20:" },
     { id: "oldest-html-picked", file: "client-copy-pdf.mjs", from: "b.t - a.t ||", to: "a.t - b.t ||", red: "case 16:" },
     { id: "folder-read-as-file", file: "client-copy-pdf.mjs", from: "fs.statSync(htmlPath).isDirectory()", to: "false", red: "case 17:" },
     { id: "seed-profile-writes-nothing", file: "client-copy-pdf.mjs", from: "seedProfile(PROFILE_DIR);", to: "", red: "case 18:" },
@@ -151,8 +151,8 @@ try {
     JSON.stringify({ r: g7.r, calls: g7.calls }));
 
   const x8 = world(mkHtml(3), { noProfile: true }), g8 = await go(x8, p7), x8b = world(mkHtml(3)), g8b = await go(x8b, p7, { exe: null });
-  check("case 8: no profile or no browser is BLOCKED in the one-line shape naming what unblocks it, with no browser start, no PDF, no part file and no Local State made",
-    g8.r.state === "blocked" && SHAPE.test(g8.r.line) && g8.r.line.includes("--seed-profile") && g8.calls.length === 0 && !fs.existsSync(x8.outPath) && !fs.existsSync(x8.part) && !fs.existsSync(path.join(x8.prof, "Local State"))
+  check("case 8: no profile is seeded by the step itself (Local State made, then ONE browser start, the PDF written); no browser is BLOCKED in the one-line shape naming what unblocks it, with no browser start and no PDF",
+    g8.r.state === "written" && g8.calls.length === 1 && fs.existsSync(x8.outPath) && !fs.existsSync(x8.part) && JSON.parse(fs.readFileSync(path.join(x8.prof, "Local State"), "utf8")).password_manager.os_password_blank === false
     && g8b.r.state === "blocked" && SHAPE.test(g8b.r.line) && g8b.r.line.includes("CHROME_PATH") && g8b.calls.length === 0, JSON.stringify([g8.r, g8b.r]));
 
   const x9 = world(mkHtml(8), { old: true }), g9 = await go(x9, mkPdf(Array.from({ length: 9 }, (_, i) => TXT(i + 1))));
@@ -192,9 +192,19 @@ try {
   const sb17 = sandbox("sb-blocked"), in17 = path.join(sb17.sd, "in");
   fs.mkdirSync(in17); fs.writeFileSync(path.join(in17, "copy.html"), mkHtml(3));
   const r17 = sb17.safe ? [run([in17], sb17.env), run([path.join(in17, "copy.html")], sb17.env)] : [];
-  check("case 17: with no seeded profile the command, given a folder or the html, exits 3 with nothing on stdout and ONE BLOCKED line on stderr naming --seed-profile; no profile and no PDF is made",
-    sb17.safe && r17.every((r) => r.status === 3 && r.stdout === "" && oneLine(r.stderr) && SHAPE.test(r.stderr.trim()) && r.stderr.includes("--seed-profile")) && !fs.existsSync(sb17.profile) && fs.readdirSync(in17).join() === "copy.html",
+  check("case 17: with no seeded profile the command, given a folder or the html, seeds the profile itself and never ends with the BLOCKED shared-profile line (here the browser is a text file, so it ends FAILED: the browser did not start, with no PDF; the folder and the html give the same line, the folder having been read as its newest html)",
+    sb17.safe && r17.every((r) => r.status === 1 && r.stdout === "" && !/shared print profile/.test(r.stderr) && /^FAILED: the browser did not start/.test(r.stderr)) && r17[0].stderr === r17[1].stderr && fs.existsSync(path.join(sb17.profile, "Local State")) && !fs.readdirSync(in17).some((n) => /\.pdf$/i.test(n)),
     sb17.safe ? JSON.stringify(r17.map((r) => [r.status, r.stdout, r.stderr])) : "skipped: os.tmpdir() does not follow TEMP here");
+
+  // case 20: the command with no browser at all. A copy of the command with a cdp-measure stub that finds none (the real one falls back to the machine's own Chrome), on a sandboxed profile folder
+  const sb20 = sandbox("sb-nobrowser"), cp20 = path.join(sb20.sd, "cmd"), in20 = path.join(sb20.sd, "in");
+  fs.mkdirSync(cp20); fs.mkdirSync(in20); fs.writeFileSync(path.join(in20, "copy.html"), mkHtml(3));
+  for (const n of ["client-copy-pdf.mjs", "lib-main.mjs", "lib-browser-profile.mjs", "lib-keep.mjs"]) fs.copyFileSync(path.join(dir, n), path.join(cp20, n));
+  fs.writeFileSync(path.join(cp20, "cdp-measure.mjs"), "export const CHROME_PATH = undefined;\n");
+  const r20 = sb20.safe ? spawnSync(process.execPath, [path.join(cp20, "client-copy-pdf.mjs"), path.join(in20, "copy.html")], { encoding: "utf8", timeout: 60000, env: { ...process.env, NODE_OPTIONS: "", ...sb20.env } }) : null;
+  check("case 20: with no browser found the command exits 3 with nothing on stdout and ONE BLOCKED line on stderr naming CHROME_PATH; no PDF and no profile is made",
+    sb20.safe && r20.status === 3 && r20.stdout === "" && oneLine(r20.stderr) && SHAPE.test(r20.stderr.trim()) && r20.stderr.includes("CHROME_PATH") && !fs.existsSync(sb20.profile) && fs.readdirSync(in20).join() === "copy.html",
+    sb20.safe ? JSON.stringify(r20 && [r20.status, r20.stdout, r20.stderr]) : "skipped: os.tmpdir() does not follow TEMP here");
 
   const sb18 = sandbox("sb-seed");
   const a18 = sb18.safe ? run(["--seed-profile", "x.html"], sb18.env) : null, made18 = fs.existsSync(sb18.profile);

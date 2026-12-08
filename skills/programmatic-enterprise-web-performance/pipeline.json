@@ -2301,7 +2301,8 @@
     "{pewp}/client-copy/numbers-*.tsv"
    ],
    "dependsOn": [
-    "analysis-judge"
+    "analysis-judge",
+    "verify"
    ],
    "needsBrowser": "none",
    "needsAi": false,
