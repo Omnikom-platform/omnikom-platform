@@ -10,8 +10,8 @@
 // No model, no network. It writes nothing outside {pewp}/profile.json and {pewp}/internal/.
 // A step's bucket, from its run log entry: RUN and PARTIAL are gathered (PARTIAL says so: partial true); SKIPPED by a position rule (site-none, profile-none, not-local) or by the manager's switch is not applicable (SKIPPED because every source was ruled not gathered, rule "source-ruled", is not gathered and counts as ruled); everything else,
 // and a step with no entry (NOT RUN), is not gathered, and its why is the detail of its row in the sheet, never reworded. The station that holds this step (it is the one running) is left out whole: it makes the report, it gathers nothing, so it is not in the stations, the counts or the internal sheet.
-// Refuses (BLOCKED, exit 3, nothing written) when: there is no run log; there is no sheet; the sheet is older than the run log; the sheet lacks a station (it was written
-// with --station); or a station other than the one that holds this step is OPEN. Exit 0: last line PROFILE: <g> gathered, <n> not gathered (<r> ruled), <a> not applicable. Exit 2: usage.
+// Refuses (BLOCKED, exit 3, nothing written) when: there is no run log; there is no sheet (or it is no sheet); the sheet is older than the run log; the sheet lacks a station (it was written
+// with --station); or the rulings file is no object. A station other than the one that holds this step is OPEN: that is a need for a person's judgement, so exit 3 with a last line NEEDS-INPUT station <id>: <n> to judge, <m> not run | answer: <command> (the runner shows WAITING, nothing written). Exit 0: last line PROFILE: <g> gathered, <n> not gathered (<r> ruled), <a> not applicable. Exit 2: usage.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,6 +32,8 @@ const skillDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."
 
 class Stop extends Error { constructor(message, exit) { super(message); this.exit = exit; } }
 const blocked = (what, unblocks) => new Stop("BLOCKED: " + what + " | unblocks: " + unblocks, 3);
+// a person's judgement, not a fault: exit 3 with a NEEDS-INPUT line, which the runner reads as WAITING (lib-pipeline.mjs stepOutcome) and the run screen shows as a named need
+const needs = (what, answer) => new Stop("NEEDS-INPUT " + what + " | answer: " + answer, 3);
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -70,7 +72,7 @@ function pool(argv) {
   const all = stationsOf(manifest), lacking = all.filter((s) => !sheet.stations.some((x) => x.id === s.id));
   if (lacking.length) throw blocked("the sheet lacks the station" + (lacking.length === 1 ? " " : "s ") + lacking.map((s) => s.id).join(", ") + " (it was written with --station)", "omnikom seo station " + key + " without --station");
   const open = sheet.stations.find((s) => s.id !== ownStation && s.verdict === "OPEN");
-  if (open) throw blocked("station " + open.id + " is OPEN (" + open.toJudge + " to judge, " + open.notRun + " not run)", "omnikom seo station " + key + ", then judge what it lists");
+  if (open) throw needs("station " + open.id + ": " + open.toJudge + " to judge, " + open.notRun + " not run", "omnikom seo station " + key + ", then judge what it lists");   // the only need here: every other stop above and below is a fault, so it stays BLOCKED
   const rulings = fs.existsSync(rulingsFile) ? readJson(rulingsFile) : {};
   if (!isObj(rulings)) throw blocked(rulingsFile + " is not an object of step id to ruling", "omnikom seo rule " + key + " (or repair that file)");
 

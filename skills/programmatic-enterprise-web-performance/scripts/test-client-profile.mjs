@@ -92,10 +92,26 @@ async function scenarios(dir) {
       check("2: one internal row and one .md line with 'ruled by'", i && i.rows.length === 1 && JSON.stringify(i.rows[0]) === JSON.stringify({ station: "alpha", step: "s-a1", what: "what s-a1 does", state: "BLOCKED", why: "exit 3: " + BL, ruled: true, ruledBy: "agent", ruledAt: NOW })
         && md && md.trim().split(/\r?\n/).length === 2 && md.trim().split(/\r?\n/)[1] === "alpha | s-a1 | BLOCKED | exit 3: " + BL + " | ruled by agent on 2026-11-22", md); }
 
-    // 3. a station other than the profile's own is OPEN
+    // 3. a station other than the profile's own is OPEN: a need (exit 3, NEEDS-INPUT, the runner shows WAITING), never BLOCKED (PROFILE-STATION-NEED, owner words via HEAD 2026-12-08)
     { const m = mk(RUNS({ "s-a1": { state: "BLOCKED", exit: 3, line: BL }, "s-b1": { state: "FAILED", exit: 1, line: "boom" } })), r = await go(m);
-      check("3: a station before the profile's own is OPEN: exit 3, the last line names the first open station with its counts and what unblocks", r.code === 3 && r.last === "BLOCKED: station alpha is OPEN (1 to judge, 0 not run) | unblocks: omnikom seo station https://client.test/, then judge what it lists", r.out);
-      check("3: neither profile.json nor the internal files exist", nothing(m), "something was written"); }
+      const WANT = "NEEDS-INPUT station alpha: 1 to judge, 0 not run | answer: omnikom seo station https://client.test/, then judge what it lists";
+      check("3: a station before the profile's own is OPEN: exit 3, the last line is a NEEDS-INPUT line naming the first open station with its counts and the command to answer", r.code === 3 && r.last === WANT, r.out);
+      check("3: an OPEN station prints no BLOCKED line at all", !/BLOCKED/.test(r.out), r.out);
+      check("3: neither profile.json nor the internal files exist", nothing(m), "something was written");
+      let pl = null, rw = null;
+      try { pl = await import(pathToFileURL(path.join(dir, "lib-pipeline.mjs")).href + "?" + Math.random()); rw = await import(pathToFileURL(path.join(dir, "lib-run-writer.mjs")).href + "?" + Math.random()); } catch (e) { check("3: lib-pipeline.mjs and lib-run-writer.mjs load", false, e.message); }
+      if (pl && rw) {
+        const oc = pl.stepOutcome({}, { code: r.code, lastLine: [r.last], output: r.out }), state = pl.outcomeState(oc);
+        check("3: the runner (lib-pipeline.mjs stepOutcome) reads the OPEN-station stop as needs-input, state WAITING, its message names the station", oc && oc.outcome === "needs-input" && state === "WAITING" && /station alpha/.test(String(oc.message)), JSON.stringify(oc));
+        let row = null;
+        try { row = rw.toRows({ id: "client-profile" }, { state, exit: r.code, line: oc.line, waiting: { who: ["the owner's answers"], brief: oc.message } }); } catch (e) { row = { error: e.message }; }
+        check("3: the run screen's row (lib-run-writer.mjs toRows) is pending with the need naming the station and the count to judge", row && row.state === "pending" && /station alpha: 1 to judge/.test(String(row.need)), JSON.stringify(row));
+        const ob = pl.stepOutcome({}, { code: 3, lastLine: ["BLOCKED: x | unblocks: y"], output: "BLOCKED: x | unblocks: y" });
+        check("3: a BLOCKED line still reads as blocked (the control for the case above)", ob.outcome === "blocked" && pl.outcomeState(ob) === "BLOCKED", JSON.stringify(ob));
+      } }
+    // 3b. only an OPEN station is a need: an OPEN station behind an old sheet is still BLOCKED by the old sheet (a command fixes it, no judgement)
+    { const m = mk(RUNS({ "s-a1": { state: "BLOCKED", exit: 3, line: BL } }), { sheetOffsetMs: -60000 }), r = await go(m);
+      check("3b: an old sheet with an OPEN station: exit 3, BLOCKED (not a need), nothing written", r.code === 3 && /^BLOCKED: the sheet is older than the run log .* \| unblocks: omnikom seo station /.test(r.last) && !/NEEDS-INPUT/.test(r.out) && nothing(m), r.code + " " + r.out); }
 
     // 4. the report station (the profile's own) is left out whole, run or not
     { const spec = RUNS(); delete spec["rep-one"]; const m = mk(spec), r = await go(m), p = prof(m), i = intJ(m), md = intMd(m) || "", all = JSON.stringify(p) + JSON.stringify(i) + md;
@@ -116,7 +132,12 @@ async function scenarios(dir) {
         ["no sheet", mk(RUNS(), { noSheet: true }), /^BLOCKED: no sheet of the stations at .*sheet\.json \| unblocks: omnikom seo station /],
         ["a sheet older than the run log", mk(RUNS(), { sheetOffsetMs: -60000 }), /^BLOCKED: the sheet is older than the run log .* \| unblocks: omnikom seo station /],
         ["a sheet that lacks stations", mk(RUNS(), { sheetStation: "alpha" }), /^BLOCKED: the sheet lacks the stations beta, gamma, report \(it was written with --station\) \| unblocks: omnikom seo station /]];
-      for (const [name, m, re] of bad) { const r = await go(m); check("7: " + name + ": exit 3, its own BLOCKED line, nothing written", r.code === 3 && re.test(r.last) && nothing(m), r.code + " " + r.last); }
+      for (const [name, m, re] of bad) { const r = await go(m); check("7: " + name + ": exit 3, its own BLOCKED line, nothing written", r.code === 3 && re.test(r.last) && nothing(m), r.code + " " + r.last); check("7: " + name + ": no NEEDS-INPUT line (a fault, not a person's judgement)", !/NEEDS-INPUT/.test(r.out), r.out); }
+      { const mBad = mk(RUNS()), mRul = mk(RUNS());
+        const sf = path.join(mBad.pewp, "stations", "sheet.json"); fs.writeFileSync(sf, "{}"); const tt = new Date(T0 + 60000); fs.utimesSync(sf, tt, tt);
+        fs.writeFileSync(path.join(mRul.pewp, "stations", "rulings.json"), "[]");
+        for (const [name, m, re] of [["a sheet that is not a sheet", mBad, /^BLOCKED: .*sheet\.json is not a sheet of the stations \| unblocks: omnikom seo station /], ["a rulings file that is not an object", mRul, /^BLOCKED: .*rulings\.json is not an object of step id to ruling \| unblocks: omnikom seo rule /]]) {
+          const r = await go(m); check("7: " + name + ": exit 3, its own BLOCKED line, no NEEDS-INPUT line, nothing written", r.code === 3 && re.test(r.last) && !/NEEDS-INPUT/.test(r.out) && nothing(m), r.code + " " + r.out); } }
       // the guard allows a small skew (SHEET_SKEW_MS = 50): Linux stamps a file with a coarse clock, so a sheet written AFTER the log's updatedAt can carry a time 1 ms before it (CI run 46188534067)
       { const near = await go(mk(RUNS(), { sheetOffsetMs: -1 })), edge = await go(mk(RUNS(), { sheetOffsetMs: -50 })), past = mk(RUNS(), { sheetOffsetMs: -51 }), pr = await go(past);
         check("7: a sheet 1 ms older than the run log is accepted (coarse file clock): exit 0", near.code === 0, near.code + " " + near.last);
@@ -274,6 +295,13 @@ async function scenarios(dir) {
 const CP = "client-profile.mjs";
 const MUTANTS = [
   { name: "an OPEN station does not block", patches: [{ file: CP, from: 's.id !== ownStation && s.verdict === "OPEN"', to: 's.id !== ownStation && s.verdict === "NEVER"' }], expect: [/^3: a station before the profile's own is OPEN/] },
+  { name: "an OPEN station ends BLOCKED, not as a need", patches: [{ file: CP, from: "if (open) throw needs(", to: "if (open) throw blocked(" }], expect: [/^3: a station before the profile's own is OPEN/, /^3: an OPEN station prints no BLOCKED line/, /^3: the runner/] },
+  { name: "an old sheet is a need", patches: [{ file: CP, from: 'throw blocked("the sheet is older than the run log', to: 'throw needs("the sheet is older than the run log' }], expect: [/^7: a sheet older than the run log: no NEEDS-INPUT/, /^3b:/] },
+  { name: "no run log is a need", patches: [{ file: CP, from: 'throw blocked(error || "no run log', to: 'throw needs(error || "no run log' }], expect: [/^7: no run log: no NEEDS-INPUT/] },
+  { name: "no sheet is a need", patches: [{ file: CP, from: 'throw blocked("no sheet of the stations', to: 'throw needs("no sheet of the stations' }], expect: [/^7: no sheet: no NEEDS-INPUT/] },
+  { name: "a sheet that is not a sheet is a need", patches: [{ file: CP, from: 'throw blocked(sheetFile + " is not a sheet', to: 'throw needs(sheetFile + " is not a sheet' }], expect: [/^7: a sheet that is not a sheet:/] },
+  { name: "a sheet that lacks stations is a need", patches: [{ file: CP, from: 'throw blocked("the sheet lacks the station"', to: 'throw needs("the sheet lacks the station"' }], expect: [/^7: a sheet that lacks stations: no NEEDS-INPUT/] },
+  { name: "bad rulings are a need", patches: [{ file: CP, from: 'throw blocked(rulingsFile + " is not an object', to: 'throw needs(rulingsFile + " is not an object' }], expect: [/^7: a rulings file that is not an object:/] },
   { name: "a rule skip is counted as not gathered", patches: [{ file: CP, from: 'NOT_APPLICABLE_RULES.includes(entry.rule)', to: "false" }], expect: [/^5: SKIPPED by the manifest's rule/, /^14: a step skipped by not-local/] },
   { name: "a step skipped because its source was ruled reads as not applicable", patches: [{ file: CP, from: 'NOT_APPLICABLE_RULES.includes(entry.rule)', to: 'Boolean(entry.rule)' }], expect: [/^13: a ruled capture, its importer skipped/, /^13: the step skipped because its source was ruled/] },
   { name: "the manager's switch is not applicable", patches: [{ file: "lib-stations.mjs", from: '[...RULE_IDS, "manager"]', to: "[...RULE_IDS]" }], expect: [/^14: a step skipped by not-local/] },
