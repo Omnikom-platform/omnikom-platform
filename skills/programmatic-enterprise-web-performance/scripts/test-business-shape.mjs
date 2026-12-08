@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const REPO = path.resolve(here, "..", "..", "..");
 const SELF = "test-business-shape.mjs";
-const COUNT = 117;
+const COUNT = 126;
 const ALLOW = [
   ["ai-oneshot.mjs",81,"a2b3bb05"],
   ["ai-oneshot.mjs",90,"485baa1b"],
@@ -136,6 +136,15 @@ const ALLOW = [
   ["test-step-contracts.mjs",157,"4015ddf3"],
   ["test-step-contracts.mjs",238,"c54dab9f"],
   ["test-topic-filter.mjs",17,"4d7e5549"],
+  ["tools/omnikom-cli/commands/take.mjs",148,"1a504d91"],
+  ["tools/omnikom-cli/commands/take.mjs",152,"5e102360"],
+  ["tools/omnikom-cli/commands/take.mjs",153,"dfa26c71"],
+  ["tools/omnikom-cli/commands/take.mjs",154,"4b67465e"],
+  ["tools/omnikom-cli/test/mutate.mjs",1270,"886d00d9"],
+  ["tools/omnikom-cli/test/take.mjs",120,"19cca13d"],
+  ["tools/omnikom-cli/test/take.mjs",124,"a2ea04b7"],
+  ["tools/omnikom-cli/test/take.mjs",127,"b5ad3a3a"],
+  ["tools/omnikom-cli/test/take.mjs",128,"b9ef33f7"],
 ];
 
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.name === "node_modules" ? [] : x.isDirectory() ? walk(path.join(d, x.name)) : x.name.endsWith(".mjs") ? [path.join(d, x.name)] : [])) : []);
