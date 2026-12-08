@@ -1,4 +1,5 @@
 [
+  { "file": "test-domain-facts.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-ci-tests.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-import-captures-accept.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-local-pack.mjs", "plain": ["--no-mutants"], "mutants": [] },
