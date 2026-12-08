@@ -3,18 +3,17 @@
 // service.import_entry per planned row over ctx.sql(); the row names the import as its maker (key = the record key). No --as: a
 // person's name is never written for the import. Never set_answer, never add_entry, never the go-live day.
 import { readFileSync } from 'node:fs';
-import { join, resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
 import { Usage } from '../lib/errors.mjs';
 import { isUuid } from '../lib/args.mjs';
 import { uuidLit, lit, jsonLit } from '../lib/sql.mjs';
 import { result } from '../lib/ctx.mjs';
 import { planImport, RECORD } from '../lib/held-import.mjs';
+import { REPO } from '../lib/repo.mjs';
 
 const USAGE = 'usage: omnikom import <home> --workspace <uuid> [--write]';
 const KINDS = { request: 'requests', deploy: 'deploys', measure: 'measures' };
 const WHY = { request: 'no ledgers/REQUESTS.md listed', deploy: 'no ledgers/register.tsv listed', measure: 'no dated measure folder listed' };
-const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
 export async function importMain(argv, { read, schemaText, send, out, err }) {
   let home = null, workspace = null, write = false, bad = false;
