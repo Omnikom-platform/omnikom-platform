@@ -106,7 +106,7 @@ async function scenarios(dir) {
       if (c1.files.join() !== "c1.example.test-audit-2031-03-01-draft.html,numbers-2031-03-01.tsv") bad.push("files " + c1.files.join());
       if (c1.lines.length !== 3 || !/^wrote .*-draft\.html$/.test(c1.lines[0]) || !/^wrote .*numbers-2031-03-01\.tsv$/.test(c1.lines[1]) || c1.lines[2] !== "sections: 7") bad.push("console " + JSON.stringify(c1.lines));
       if (s.length !== 7 || !s[0].startsWith('<section class="cover" id="p1">') || s.some((x, i) => i > 0 && !(x.startsWith('<section class="pg') && x.includes('id="p' + (i + 1) + '">') && /^<section class="pg( roomy)?" id=/.test(x)))) bad.push("sections " + s.length);
-      try { G.gates({ html: c1.html, tsv: c1.tsv, pages: 7, logoUrl: LOGO, internal: [], title: "SEO and local audit", topics: ["site", "local", "rivals"], contact: HW.contact }); } catch (e) { bad.push("gates again: " + e.message); }
+      try { G.gates({ html: c1.html, tsv: c1.tsv, pages: 7, logoUrl: LOGO, internal: [], title: "SEO and local audit", topics: ["site", "local", "rivals"] }); } catch (e) { bad.push("gates again: " + e.message); }
       const rows = rowsOf(c1.tsv);
       if (c1.tsv.split("\n")[0] !== ["page", "the text it stands in", "printed", "file", "where in the file", "value there", "measured", "kind"].join("\t")) bad.push("sheet header");
       const month = rows.find((r) => r[1] === "month of the audit");
@@ -302,7 +302,7 @@ async function scenarios(dir) {
       const heads = c.html.match(/<div class="rh">[\s\S]*?<\/div>/g) || [];
       if (heads.length !== 6 || heads.some((h) => !h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().endsWith("SEO and local audit, March 2031"))) bad.push("running heads: " + heads.length);
       if (/AI search/i.test(c.html)) bad.push("AI search is in the html");
-      if (c.code === 0) { try { G.gates({ html: c.html, tsv: c.tsv, pages: 7, logoUrl: LOGO, internal: [], title: "SEO and local audit", topics: ["site", "search", "local"], contact: HW.contact }); } catch (e) { bad.push("gates again: " + e.message); } }
+      if (c.code === 0) { try { G.gates({ html: c.html, tsv: c.tsv, pages: 7, logoUrl: LOGO, internal: [], title: "SEO and local audit", topics: ["site", "search", "local"] }); } catch (e) { bad.push("gates again: " + e.message); } }
       if (s.length !== 7 || labelOf(s[3]) !== "Found in search") bad.push("the search section has no page of its own: " + s.length + " " + labelOf(s[3] || ""));
       check("case 11: the bakery case (site with a table of 3 rows, search with 3 pointers in all and no table, local with a table of 3 rows, no assistants): the title is SEO and local audit on the cover, in the html title and in every running head, AI search is nowhere in the html, the gates pass", bad.length === 0, bad.join(" | "));
     }
@@ -358,29 +358,25 @@ async function scenarios(dir) {
       check("case 14: the pack rule: (a) sizes 22, 8, 22: the small section shares the first page, the labels are joined (the second in lower case), both titles are headings (h2) in order, the sheet rows follow the pages; (b) 10, 10, 10, 22: the label of three; (c) four sections of 22: 8 pages; (d) 22, 12, 8: balanced once into two pages of 22", bad.length === 0, bad.join(" | "));
     }
 
-    // ---- 15: the last page and its address
+    // ---- 15: the last page holds no address
     {
       const bad = [], s = secs(c1.html), last = s[6] || "", count = (t, x) => t.split(x).length - 1;
-      const link = '<a href="mailto:' + MAIL + '">' + MAIL + "</a>";
-      if (HW.contact !== MAIL) bad.push("how-we-work.json contact is " + JSON.stringify(HW.contact));
-      if (!last.includes('<div class="goahead">') || !last.includes(HW.goAhead) || count(last, link) !== 1) bad.push("the box, goAhead and the mail link on the last page");
-      if (count(c1.html, MAIL) !== 2 || count(c1.html, "mailto:") !== 1 || s.slice(0, 6).some((x) => x.includes(MAIL))) bad.push("the address is not once as text and once as the link, on the last page only: " + count(c1.html, MAIL));
+      const noStyle = c1.html.replace(/<style>[\s\S]*?<\/style>/g, ""), pr = HW.promise.replace("{outcome}", "customers");
+      if ("contact" in HW) bad.push("how-we-work.json still has a contact key: " + JSON.stringify(HW.contact));
+      if (c1.html.includes("mailto:") || noStyle.includes("@")) bad.push("the html holds mailto: or an @");
+      if (/contact address/.test(c1.tsv)) bad.push("the sheet still has a contact address row");
+      if (!last.includes('<div class="goahead">') || !last.includes(HW.goAhead) || count(c1.html, pr) !== 1 || !last.includes(pr)) bad.push("the last page lacks the go-ahead box or the promise once");
       if (c1.code !== 0) bad.push("exit " + c1.code);
-      // no contact: the key left out, or empty
-      const noBox = (tag, hw) => {
-        const wd = path.join(tmp, "words-" + tag); fs.mkdirSync(wd, { recursive: true });
-        for (const f of ["fixes.json", "backing.json"]) fs.copyFileSync(path.join(WORDS, f), path.join(wd, f));
-        writeFile(path.join(wd, "how-we-work.json"), hw);
-        const c = copy(mk("nb" + tag, ["site", "local", "rivals"], A1()), { words: wd }), lp = secs(c.html).pop() || "", pr = HW.promise.replace("{outcome}", "customers");
-        if (c.code !== 0) bad.push(tag + ": exit " + c.code + " " + c.err.slice(0, 200));
-        else if (c.html.includes('class="goahead"') || lp.includes(HW.goAhead) || count(c.html, pr) !== 1 || !lp.includes("<p>" + pr + "</p>") || /mailto:|[\w.]+@[\w.]+/.test(c.html)) bad.push(tag + ": the box, goAhead or an address is there, or the promise is not once as a paragraph");
-      };
-      const { contact: _c, ...rest } = HW;
-      noBox("none", rest); noBox("empty", { ...rest, contact: "" });
-      // the address in the analysis is on the cover: another page than the last, refused
+      // an address in the words file is not read: put one back and the page still has none
+      const wd = path.join(tmp, "words-addr"); fs.mkdirSync(wd, { recursive: true });
+      for (const f of ["fixes.json", "backing.json"]) fs.copyFileSync(path.join(WORDS, f), path.join(wd, f));
+      writeFile(path.join(wd, "how-we-work.json"), { ...HW, contact: "owner@example.test" });
+      const ca = copy(mk("nb1", ["site", "local", "rivals"], A1()), { words: wd });
+      if (ca.code !== 0 || ca.html.includes("mailto:") || ca.html.includes("example.test")) bad.push("an address in the words file reaches the page, exit " + ca.code);
+      // the address in the analysis is on the cover: refused
       const a = A1(); a.numbers[0].label = "Write to " + MAIL;
       bad.push(...stopped(copy(mk("ct1", ["site", "local", "rivals"], a)), /^STOP: gate contact line: page 1 prints "hello@omnikom\.ai"$/, "the address on the cover"));
-      check("case 15: the last page with the real how-we-work.json: the box with goAhead and hello@omnikom.ai once as text and once as the mail link, on the last page only, the gates pass; with no contact key or an empty one: no box, no goAhead, no address, the promise once as a paragraph; the address typed into the analysis (the cover) is refused", bad.length === 0, bad.join(" | "));
+      check("case 15: the last page has the go-ahead box and the promise and no address: no mailto:, no @, no contact row on the sheet, no contact key in how-we-work.json, an address put in the words file is not read; an address typed into the analysis is refused", bad.length === 0, bad.join(" | "));
     }
 
     // ---- 16: the second analysis page holds two sections
@@ -400,7 +396,7 @@ async function scenarios(dir) {
         if (!c.html.includes(SPACE_RULE)) bad.push("the style has no space before the next section's title: " + SPACE_RULE);
         if (!/<table class="plan">/.test(s[4]) || !/<ol class="steps"/.test(s[5])) bad.push("the plan and the last page are not the pages after");
       }
-      try { G.gates({ html: c.html, tsv: c.tsv, pages: 6, logoUrl: LOGO, internal: [], title: "SEO and local audit", topics: ["site", "search", "local"], contact: HW.contact }); } catch (e) { bad.push("gates again: " + e.message); }
+      try { G.gates({ html: c.html, tsv: c.tsv, pages: 6, logoUrl: LOGO, internal: [], title: "SEO and local audit", topics: ["site", "search", "local"] }); } catch (e) { bad.push("gates again: " + e.message); }
       check("case 16: sections of 20, 23 and 15 lines: 6 pages (cover, summary, two analysis pages, plan, last page); the second analysis page is labelled with the two labels joined, the second in lower case, both titles are bare h2 headings in order (the element and class of a single page's heading), the first right under the label, with space before the next, the gates pass", bad.length === 0, bad.join(" | "));
     }
 
@@ -473,7 +469,7 @@ async function scenarios(dir) {
 }
 
 const AC = "analysis-copy.mjs";
-const GATE_CALL = "gates({ html, tsv, pages, logoUrl, internal, title, topics: sections.map((s) => s.topic), contact: contact || undefined });";
+const GATE_CALL = "gates({ html, tsv, pages, logoUrl, internal, title, topics: sections.map((s) => s.topic) });";
 const MUTANTS = [
   { name: "the title is fixed again", patches: [{ file: AC, from: "const title = titleOf(sections.map((s) => s.topic));", to: 'const title = "SEO, AI search and local audit";' }], expect: [/^case 11:/] },
   { name: "the our words gate is not called", patches: [{ file: AC, from: "ourWords(html);", to: "" }], expect: [/^case 13:/] },
@@ -484,7 +480,7 @@ const MUTANTS = [
   { name: "roomy scales the heading too", patches: [{ file: AC, from: ".pg .in.roomy>*:not(.shead):not(h2){zoom:1.3}", to: ".pg .in.roomy{zoom:1.3}" }], expect: [/^case 18:/] },
   { name: "a shared page's titles are smaller headings", patches: [{ file: AC, from: 'return "<h2>" + F(s.title, at + ".title") + "</h2>"', to: 'return "<h3" + (k ? "" : \' class="m0"\') + ">" + F(s.title, at + ".title") + "</h3>"' }], expect: [/^case 14:/, /^case 16:/] },
   { name: "roomy is never set", patches: [{ file: AC, from: "(lines !== undefined && lines < HALF_LINES ? \" roomy\" : \"\")", to: '""' }], expect: [/^case 18:/] },
-  { name: "the box is printed with no contact", patches: [{ file: AC, from: "const box = contact\n", to: "const box = true\n" }], expect: [/^case 15:/] },
+  { name: "the contact box is back", patches: [{ file: AC, from: 'const box = \'<div class="goahead">', to: 'const box = \'<p class="note2"><a href="mailto:a@b.test">a@b.test</a></p><div class="goahead">' }], expect: [/^case 15:/] },
   { name: "a value is printed without escaping", patches: [{ file: AC, from: "return esc(printed); // @value", to: "return printed;" }], expect: [/^case 5:/] },
   { name: "the freshness of the checked file is not asked", patches: [{ file: AC, from: "if (stale) stop(", to: "if (false) stop(" }], expect: [/^case 3:/] },
   { name: "the gates are not called", patches: [{ file: AC, from: GATE_CALL, to: "" }], expect: [/^case 4:/] },

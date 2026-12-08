@@ -15,7 +15,7 @@ import { locate } from "./state.mjs";
 import { stop, fmt } from "./client-copy-data.mjs";
 import { CSS } from "./client-copy-design.mjs";
 import { gates, visible } from "./client-copy-gates.mjs";
-import { writeSign, signProblem } from "./client-copy-final.mjs";
+import { writeSign, signProblem, signerProblem } from "./client-copy-final.mjs";
 import { checkShape, pagesOf, fullPages, HALF_LINES, MIN_PAGES, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -81,7 +81,6 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   // ---- the words that are data, the assets
   const std = readJson(wordsDir, "how-we-work.json");
   for (const k of ["goAhead", "promise"]) if (!isText(std[k])) stop("STOP: how-we-work.json has no " + k);
-  const contact = isText(std.contact) ? std.contact.trim() : ""; // the one address of the last page; with none, the last page has no box
   if (!Array.isArray(std.draftContainsPlain) || std.draftContainsPlain.length !== 3 || !std.draftContainsPlain.every(isText)) stop("STOP: how-we-work.json has no draftContainsPlain as a list of 3 texts");
   if (!Array.isArray(std.nextSteps) || std.nextSteps.length !== 4 || !std.nextSteps.every((s) => Array.isArray(s) && s.length === 3 && s.every(isText))) stop("STOP: how-we-work.json has no nextSteps as 4 of [label, title, text]");
   const fixes = readJson(wordsDir, "fixes.json");
@@ -194,12 +193,9 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   std.nextSteps.forEach((s, i) => add([page, "step " + (i + 1) + " title", s[1], "client-copy/how-we-work.json", "nextSteps[" + i + "]", s[1], "(not dated)", "STANDARD COPY"]));
   const steps = std.nextSteps.map((s, i) => '<li><span class="sn">' + (i + 1) + "</span><div><b>" + esc(s[1]) + "</b><p>" + esc(s[2]) + "</p>" + (i === 0 && stands.some(Boolean) ? '<ul class="draft">' + std.draftContainsPlain.filter((_, j) => stands[j]).map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : "") + "</div></li>").join("");
   const rep = '<div class="rep">' + numbers.map((x, i) => "<div><b>" + F(x.value, "$.numbers[" + i + "].value") + "</b><span>" + F(x.label, "$.numbers[" + i + "].label") + "</span></div>").join("") + "</div>";
-  // the box "To go ahead" holds the one address of the call (as text and as a mail link); with no address there is no box and the promise is a plain paragraph
+  // the box "To go ahead" holds the go-ahead line and the promise; the report prints no address and no mail link (owner rule: no contact line)
   const promise = esc(std.promise.replace("{outcome}", "customers"));
-  if (contact) add([page, "contact address", contact, "client-copy/how-we-work.json", "contact", contact, "(not dated)", "STANDARD COPY"]);
-  const box = contact
-    ? '<div class="goahead"><div><p class="label">To go ahead</p><p class="big">' + esc(std.goAhead) + '</p><p class="note2"><a href="mailto:' + esc(contact) + '">' + esc(contact) + '</a></p></div><div><p class="note2">' + promise + "</p></div></div>"
-    : "<p>" + promise + "</p>";
+  const box = '<div class="goahead"><div><p class="label">To go ahead</p><p class="big">' + esc(std.goAhead) + '</p></div><div><p class="note2">' + promise + "</p></div></div>";
   all.push(sheetPage(page, head("How Omnikom works", "We draft your whole website, you look at it, it goes live, and for " + esc(std.nextSteps[3][1]) + " we keep it in place and report the numbers.", "") +
     '<ol class="steps">' + steps + '</ol><p class="own"><b>Your leads are yours.</b></p><h3>The numbers we report against, as they are today</h3>' + rep +
     box));
@@ -217,7 +213,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
     internal = (Array.isArray(ints?.rows) ? ints.rows : []).map((r) => r?.why).filter((w) => typeof w === "string");
   }
   ourWords(html);
-  gates({ html, tsv, pages, logoUrl, internal, title, topics: sections.map((s) => s.topic), contact: contact || undefined });
+  gates({ html, tsv, pages, logoUrl, internal, title, topics: sections.map((s) => s.topic) });
   const stem = String(name).replace(/[^A-Za-z0-9.-]/g, "-") + "-audit-" + date + "-draft";
   return { html, tsv, pages, date, stem, leftOut, notes };
 }
@@ -237,6 +233,7 @@ function cli() {
   if (pos.length !== 1) usage("one <url or profile:slug> is needed");
   if (opt.final && "--sign-by" in opt) usage("--final and --sign-by are two steps: sign first, then make the final");
   if ("--sign-by" in opt && !opt["--sign-by"].trim()) usage("--sign-by needs the name of the member of staff who read the draft");
+  if ("--sign-by" in opt) { const sp = signerProblem(opt["--sign-by"], path.resolve(opt["--words"] || path.join(skillDir, "client-copy"))); if (sp) usage(sp); }
   for (const k of ["--pewp", "--out"]) if (!opt[k]) usage(k + " is missing");
   let loc; try { loc = locate(pos[0], { cwd: process.cwd() }); } catch (e) { usage(e.message); }
   const outDir = path.resolve(opt["--out"]);
