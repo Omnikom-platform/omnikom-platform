@@ -112,6 +112,7 @@
   { "file": "test-plan-gate.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-authority-anchors.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-bing-refusal.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-browser-leftovers.mjs", "plain": [], "mutants": [] },
   { "file": "test-browser-keeps.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-browser-profile.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-city-centres.mjs", "plain": ["--no-mutants"], "mutants": [] },

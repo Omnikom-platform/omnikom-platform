@@ -33,7 +33,7 @@ export async function launchBrowser() {
   // spawnBrowser seeds the new profile's Local State first: a fresh profile otherwise makes the browser try the Windows account with an empty password (lib-browser-profile.mjs)
   const proc = spawnBrowser({ exe: CHROME, dir, args: ["--headless=new", "--remote-debugging-port=0", "--no-first-run",
     "--no-default-browser-check", "--disable-extensions", "--disable-background-networking", "--mute-audio", "about:blank"],
-    options: { stdio: "ignore", windowsHide: true } });
+    options: { stdio: "ignore", windowsHide: true, detached: process.platform !== "win32" } }); // POSIX: its own process group, as run-group.mjs does, so killTree can stop every helper
   // Chrome may hold its profile files for a moment after it exits: retry the removal (EBUSY/EPERM) instead of leaving temp folders.
   const removeDir = () => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {} };
   proc.on("error", () => {}); // a start failure shows as "no DevTools port" below, never as an unhandled error event
@@ -43,9 +43,12 @@ export async function launchBrowser() {
   // process.exit, Ctrl-C); a hard kill runs no handler, and the machine reaper (~/.claude/hooks/reap-orphans.mjs)
   // stops an orphaned pewp-chrome-* browser on its next pass.
   const killTree = () => {
-    if (proc.exitCode !== null || proc.signalCode !== null) return;
-    if (process.platform === "win32") spawnSync("taskkill", ["/T", "/F", "/PID", String(proc.pid)], { stdio: "ignore", timeout: 10000, windowsHide: true });
-    else { try { proc.kill("SIGKILL"); } catch {} }
+    if (process.platform === "win32") {
+      if (proc.exitCode !== null || proc.signalCode !== null) return;
+      spawnSync("taskkill", ["/T", "/F", "/PID", String(proc.pid)], { stdio: "ignore", timeout: 10000, windowsHide: true });
+    } else { // POSIX: the whole group (helpers outlive the main pid and keep writing into the profile); run-group.mjs does the same
+      try { process.kill(-proc.pid, "SIGKILL"); } catch { try { proc.kill("SIGKILL"); } catch {} }
+    }
   };
   const onExit = () => { killTree(); removeDir(); };
   const onSignal = (sig) => { onExit(); if (process.listenerCount(sig) === 0) process.exit(sig === "SIGTERM" ? 143 : 130); };
