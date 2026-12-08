@@ -60,6 +60,18 @@ if (tg) {
   check("checks: a measured number still passes", V.validate(real).ok && rsm.checkTargets(real).length === 0, JSON.stringify(V.validate(real).errors?.slice(0, 2)));
 } else check("checks: null needs the reason", false, "no targets.json");
 
+// ---- a measured 0 is a volume, not a gap: when some searches are 0 and the rest null, the fallback does not fire and no measured-0 row enters targets.json (research.mjs:381, D10) ----
+const HOST0 = "zerovol.test", pewp0 = path.join(tmp, "site-checks", HOST0, ".pewp");
+w(path.join(pewp0, "business.json"), { ...J(path.join(pewp, "business.json")), domain: HOST0 });
+QUERIES.forEach(([q, host, features], i) => w(path.join(pewp0, "captures", "serp", "c" + i + ".google.json"), { engine: "google", capturedAt: new Date().toISOString(), browser: "fixture", device: "mobile", language: "en", query: q, location: { requested: "Tahoe City, CA", footer: "Tahoe City, California" }, features, organic: org(host) }));
+const csv0 = path.join(tmp, "zero.tsv");
+w(csv0, ["Keyword\tAvg. monthly searches", "kayak rental tahoe city ca\t0", "paddleboard rental tahoe city ca\t0"].join("\n"));
+const r0 = await node("research.mjs", ["https://" + HOST0 + "/", "--cwd", tmp, "--kwp-file", csv0, "--yes"]);
+const tg0 = J(path.join(pewp0, "targets.json")), um0 = J(path.join(pewp0, "research", "unmeasured.json"))?.searches || [];
+check("zero: the fixture reaches the measured-0 path (some searches measured 0, the others null, none above 0)", um0.some((c) => c.volume?.value === 0) && um0.every((c) => !(c.volume?.value > 0)), JSON.stringify(um0.map((c) => [c.primaryQuery, c.volume?.value])).slice(0, 400));
+check("zero: a measured 0 never enters targets.json (no file, or no row with volume 0)", !(tg0?.clusters || []).some((c) => c.volume?.value === 0), "exit " + r0.status + " " + JSON.stringify((tg0?.clusters || []).map((c) => [c.primaryQuery, c.volume?.value])).slice(0, 400));
+check("zero: with a measured 0 among them the run is not the no-volume fallback (summary has no noVolumeFallback)", J(path.join(pewp0, "research", "summary.json"))?.noVolumeFallback !== true, "exit " + r0.status);
+
 // ---- the plan: runs on it, and needs no prompt map ----
 const pj = J(path.join(dir, "..", "pipeline.json")), pp = (pj?.steps || pj?.stations || []).find?.((s) => s.id === "page-plan") || JSON.stringify(pj).match(/"id":\s*"page-plan"[\s\S]*?"kind"/)?.[0];
 check("plan: the page-plan step lists no prompt map among its inputs or dependencies", !!pp && !/prompt-map|research-prompts/.test(typeof pp === "string" ? pp : JSON.stringify(pp)) && !fs.existsSync(path.join(pewp, "research", "prompt-map.json")), String(pp).slice(0, 200));
@@ -74,12 +86,13 @@ return results;
 
 const R = "research.mjs", TV = "targets-validate.mjs";
 const MUTANTS = [
-  { name: "the early return is back: no search has a volume, no targets.json", patches: [{ file: R, from: "const noVolumeFallback = !clusters.length && built.length > 0;", to: "const noVolumeFallback = false;" }], expect: [/^run: no search has a volume/, /^targets: every search is in the plan/, /^plan: plan-site\.mjs writes a plan/] },
+  { name: "the early return is back: no search has a volume, no targets.json", patches: [{ file: R, from: "const noVolumeFallback = !clusters.length && built.length > 0 && built.every((c) => c.volume?.value == null);", to: "const noVolumeFallback = false;" }], expect: [/^run: no search has a volume/, /^targets: every search is in the plan/, /^plan: plan-site\.mjs writes a plan/] },
   { name: "our check accepts any null volume (reason not checked)", patches: [{ file: R, from: "c.seed !== true && c.volume?.reason !== NO_VOLUME)", to: "c.seed !== true && false)" }], expect: [/^checks: null with no reason/, /^checks: null with any other reason/] },
   { name: "our check accepts null with any reason text", patches: [{ file: R, from: "c.seed !== true && c.volume?.reason !== NO_VOLUME)", to: "c.seed !== true && !c.volume?.reason)" }], expect: [/^checks: null with any other reason/] },
   { name: "the validator refuses null even with the reason no volume", patches: [{ file: TV, from: 'k.seed === true || (k.volume?.reason === "no volume" && k.volume?.value === null)', to: "k.seed === true" }], expect: [/^run: no search has a volume/, /^targets: it passes targets-validate/] },
   { name: "the validator accepts any null volume", patches: [{ file: TV, from: 'k.seed === true || (k.volume?.reason === "no volume" && k.volume?.value === null)', to: "k.seed === true || k.volume?.value === null" }], expect: [/^checks: null with no reason/, /^checks: null with any other reason/] },
   { name: "the fallback leaves the volume without the reason", patches: [{ file: R, from: "{ ...c, volume: { ...c.volume, reason: NO_VOLUME } }", to: "{ ...c, volume: { ...c.volume } }" }], expect: [/^run: no search has a volume/, /^targets: each volume is null with the reason/] },
+  { name: "the fallback also fires for a measured 0 (loose condition)", patches: [{ file: R, from: "built.length > 0 && built.every((c) => c.volume?.value == null);", to: "built.length > 0;" }], expect: [/^zero: a measured 0 never enters targets\.json/, /^zero: with a measured 0 among them/] },
   { name: "the summary does not say the fallback was used", patches: [{ file: R, from: "...(noVolumeFallback ? { noVolumeFallback: true } : {}),", to: "" }], expect: [/^targets: the report and the summary/] },
 ];
 
