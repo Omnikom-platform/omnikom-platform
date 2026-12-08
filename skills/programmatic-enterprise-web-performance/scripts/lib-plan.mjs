@@ -125,4 +125,21 @@ export function runCli(metaUrl, check) {
   console.log(formatResult(check.id, r));
   process.exit(exitCode(r.status));
 }
+// PLAN-READS-FINDINGS: what the plan reads of the run folder beside targets.json. Causes: the plan rows of analysis.json ({ fix: <id>, why }), the id
+// resolved to its words in client-copy/fixes.json when that file is there. Places: position.places of position.json. Line: position.line of profile.json.
+// A file that is not there reads as nothing; one that cannot be read is named in unread, never guessed.
+export function readFindings(pewp, fixesFile) {
+  const out = { causes: [], places: [], line: null, unread: [] };
+  const rd = (name) => { const f = path.join(pewp, name); if (!fs.existsSync(f)) return null; try { return JSON.parse(noBom(fs.readFileSync(f, "utf8"))); } catch { out.unread.push(name); return null; } };
+  const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const words = new Map();
+  try { for (const x of JSON.parse(noBom(fs.readFileSync(fixesFile, "utf8")))) words.set(x.id, x.fix); } catch { /* no fixes.json beside this copy: the id stands alone */ }
+  const an = rd("analysis.json");
+  if (isObj(an) && Array.isArray(an.plan)) for (const r of an.plan) if (isObj(r) && typeof r.fix === "string" && r.fix.trim()) out.causes.push({ id: r.fix.trim(), text: words.get(r.fix.trim()) || null });
+  const po = rd("position.json"), pos = isObj(po) ? (isObj(po.position) ? po.position : po) : null;
+  if (pos && Array.isArray(pos.places)) for (const p of pos.places) if (isObj(p) && String(p.city || "").trim()) out.places.push([String(p.city).trim(), String(p.state || "").trim()].filter(Boolean).join(", ") + (p.kind ? " (" + p.kind + ")" : ""));
+  const pr = rd("profile.json");
+  if (isObj(pr) && isObj(pr.position) && typeof pr.position.line === "string" && pr.position.line.trim()) out.line = pr.position.line.trim();
+  return out;
+}
 export const moduleUrl = (f) => pathToFileURL(f).href;
