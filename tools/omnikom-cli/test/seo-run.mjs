@@ -73,6 +73,9 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     {
       const NOLINE = 'POSITION: not given (site from the url; profile and reach unknown; every part ON; write it with position.mjs)';
       const EP = JSON.parse(readFileSync(join(REPO_ROOT, ...SKILL, 'schemas', 'engine-parts.json'), 'utf8'));
+      // these cases are about the position rules: they run on a copy of the parts list with the beta keys of part maps taken off (Maps is not in the beta: its lines are MB in test-position.mjs, and with the key on the grid steps are never ON)
+      const EPF = join(tmpdir(), 'pewp-seo-run-parts-' + randomBytes(4).toString('hex') + '.json'), EPF_BEFORE = process.env.PEWP_ENGINE_PARTS;
+      writeFileSync(EPF, JSON.stringify(EP.map(p => { if (p.id !== 'maps') return p; const { beta, betaWhy, ...rest } = p; return rest; }))); process.env.PEWP_ENGINE_PARTS = EPF;
       const jf = f => { try { return JSON.parse(readFileSync(f, 'utf8')); } catch { return null; } };
       const dat = r => (r.json && r.json.data) || {}, err = r => (r.json && r.json.error) || '';
       const st = r => (dat(r).steps ? states(r) : {});
@@ -127,6 +130,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const SLUGY = site(MA()), pdirY = join(SLUGY.skill, 'site-checks', 'demo', '.pewp'); mkdirSync(pdirY, { recursive: true }); writeFileSync(join(pdirY, 'position.json'), JSON.stringify(wrap(FULL))); writeFileSync(join(pdirY, 'run-key.json'), JSON.stringify({ key: 'profile:demo', client: 'demo' }));
       const ky = await go(SLUGY, ['run', 'profile:demo', '--client', 'demo', '--json']);
       check('seo position: a slug run (the key says no site) over a position.json that names a url is exit 2 naming both, nothing started [beta-position-last]', ky.exit === 2 && (ky.json && ky.json.error || '').includes('profile:demo') && (ky.json && ky.json.error || '').includes(URL_) && (ky.json && ky.json.error || '').includes('position.json') && rec(SLUGY).length === 0, ky.all.slice(0, 300));
+      if (EPF_BEFORE === undefined) delete process.env.PEWP_ENGINE_PARTS; else process.env.PEWP_ENGINE_PARTS = EPF_BEFORE; rmSync(EPF, { force: true });
     }
     // JOB-13 A12b2d: with no workspace the data falls back to the engine folder; a test hands its own skill folder, so the run lands there and never in the repository's skill
     {

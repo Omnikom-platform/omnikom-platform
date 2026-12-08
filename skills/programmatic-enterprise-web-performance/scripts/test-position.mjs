@@ -25,6 +25,11 @@ const OFF_WHEN = {
 // the steps that serve no part: they always run
 const ENGINE_STEPS = ["doctor", "vantage", "intake", "classify", "approve-business", "seeds", "approve-seeds", "research-plan", "approve-cost", "targets-validate", "client-profile", "analysis-judge", "report-live", "verify", "client-copy", "client-copy-pdf", "page-plan", "confirm-profile"];
 
+// the words of the beta key per part (owner 2026-12-06 for forums; 2026-12-08 for maps): betaWhy on the part row of engine-parts.json, word for word
+const BETA_WHY = {
+  forums: "Reddit is not in the beta (owner 2026-12-06); it comes back when the beta key is removed from engine-parts.json and REDDIT_TOKEN is set",
+  maps: "Maps is not in the beta (owner: it opens later, by a measurement); it comes back when the beta key is removed from engine-parts.json",
+};
 const place = (id, city, state, profile, kind = "branch") => ({ id, kind, city, state, address: kind === "branch" ? "1 Test Way" : null, profile });
 const URL1 = "https://maps.test/place-1", URL2 = "https://maps.test/place-2";
 const FIX = {
@@ -132,11 +137,11 @@ async function scenarios(dir, fault) {
   eq("plan: full lists 20 parts", p.full.parts.length, 20);
   eq("plan: noSite turns off exactly the six site parts", off(p.noSite.parts), [...OFF_WHEN["site-none"]].sort());
   eq("plan: noSite turns off exactly the site steps", off(p.noSite.steps), [...SITE_STEPS].sort());
-  check("plan: every OFF noSite step carries the rule site-none and a reason", p.noSite.steps.filter((s) => s.mode === "OFF").every((s) => s.rule === "site-none" && s.reason.length > 5 && s.by === "rule"), J(p.noSite.steps.filter((s) => s.mode === "OFF")));
+  check("plan: every OFF noSite step carries the rule site-none and a reason (the beta-off steps are MB's)", p.noSite.steps.filter((s) => s.mode === "OFF" && s.rule !== "beta").every((s) => s.rule === "site-none" && s.reason.length > 5 && s.by === "rule"), J(p.noSite.steps.filter((s) => s.mode === "OFF")));
   eq("plan: noProfile turns off the listing part only", off(p.noProfile.parts), ["listing"]);
   eq("plan: noProfile turns off no whole step (the own-listing half is stated by the step)", off(p.noProfile.steps), []);
   eq("plan: noProfile writes the finding has no Google business profile", p.noProfile.findings.map((f) => f.text), ["has no Google business profile"]);
-  check("plan: capture-maps stays ON for noProfile and lists its listing half as not applicable", row(p.noProfile.steps, "capture-maps").mode === "ON" && J(row(p.noProfile.steps, "capture-maps").halves.map((h) => [h.part, h.rule])) === J([["listing", "profile-none"]]), J(row(p.noProfile.steps, "capture-maps")));
+  check("plan: capture-maps stays ON for noProfile and lists its listing half as not applicable (and its maps half as beta)", row(p.noProfile.steps, "capture-maps").mode === "ON" && J(row(p.noProfile.steps, "capture-maps").halves.map((h) => [h.part, h.rule])) === J([["maps", "beta"], ["listing", "profile-none"]]), J(row(p.noProfile.steps, "capture-maps")));
   eq("plan: notLocal turns off maps and directories", off(p.notLocal.parts), ["directories", "maps"]);
   eq("plan: notLocal turns off the four local steps whole", off(p.notLocal.steps), [...LOCAL_STEPS].sort());
   check("plan: capture-maps and local stay ON for notLocal and list the maps half as not applicable: not-local", ["capture-maps", "local"].every((id) => row(p.notLocal.steps, id).mode === "ON" && row(p.notLocal.steps, id).halves.some((h) => h.part === "maps" && h.rule === "not-local")), J(["capture-maps", "local"].map((id) => row(p.notLocal.steps, id))));
@@ -221,6 +226,30 @@ async function scenarios(dir, fault) {
     check("C1: a beta value other than off is refused", badBeta instanceof L.PositionError && /forums/.test(badBeta.message), badBeta && badBeta.message);
     const badRule = throws(() => L.validateParts(PARTS.map((p) => (p.id === "forums" ? { ...p, offWhen: ["beta"] } : p))));
     check("C1: beta is refused as an offWhen rule", badRule instanceof L.PositionError && /beta/.test(badRule.message), badRule && badRule.message);
+  }
+  // --- MB: Maps is not in the beta (owner 2026-12-08: it opens later, by a measurement): part maps is OFF by the beta key with its own betaWhy; the grid steps are SKIPPED with that line, never BLOCKED for query templates; capture-maps and local (mixed steps) stay ON
+  {
+    const mp = () => PARTS.find((p) => p.id === "maps"), fp = () => PARTS.find((p) => p.id === "forums");
+    const GRID_ONLY = ["city-centres", "local-grid-plan", "collect-maps", "local-grid-import"];
+    check("MB1: part maps has the beta key and the maps line word for word as its betaWhy", mp().beta === "off" && mp().betaWhy === BETA_WHY.maps, J([mp().beta, mp().betaWhy]));
+    check("MB2: part forums keeps its Reddit line word for word as its betaWhy", fp().beta === "off" && fp().betaWhy === BETA_WHY.forums && L.applies("forums", FIX.full, [], PARTS).reason === BETA_WHY.forums, J([fp().betaWhy, L.applies("forums", FIX.full, [], PARTS).reason]));
+    const noWhy = (v) => throws(() => L.validateParts(PARTS.map((p) => { if (p.id !== "maps") return p; const { betaWhy, ...rest } = p; return v === undefined ? rest : { ...rest, betaWhy: v }; })));
+    const e0 = noWhy(undefined), e1 = noWhy("   "), e2 = noWhy(7);
+    check("MB3: a beta-off part with no betaWhy, a blank one or a non-text one is refused, naming the part", [e0, e1, e2].every((e) => e instanceof L.PositionError && /maps/.test(e.message) && /betaWhy/.test(e.message)), J([e0 && e0.message, e1 && e1.message, e2 && e2.message]));
+    for (const [name, pos] of [["a local business with a site", FIX.full], ["a business with no site", FIX.noSite]]) {
+      const rs = real(pos).steps;
+      check("MB4: " + name + ": the grid steps are OFF by beta with the maps line, never BLOCKED", GRID_ONLY.every((id) => row(rs, id).mode === "OFF" && row(rs, id).rule === "beta" && row(rs, id).reason === BETA_WHY.maps && row(rs, id).by === "rule"), J(GRID_ONLY.map((id) => row(rs, id))));
+      const cm = row(rs, "capture-maps"), lc = row(rs, "local");
+      check("MB5: " + name + ": capture-maps and local stay ON (not BLOCKED by local-grid-plan); capture-maps lists its maps half as beta", cm.mode === "ON" && lc.mode === "ON" && cm.halves.some((h) => h.part === "maps" && h.rule === "beta" && h.reason === BETA_WHY.maps), J([cm, lc.mode]));
+      eq("MB6: " + name + ": the steps OFF by beta are exactly the four grid steps and forums", rs.filter((s) => s.mode === "OFF" && s.rule === "beta").map((s) => s.id).sort(), [...GRID_ONLY, "forums"].sort());
+    }
+    const rl = real(FIX.noSite, [sw("maps", "on", "serves three towns")]).steps;
+    check("MB7: a manager ON over the beta key runs the grid steps again", GRID_ONLY.every((id) => row(rl, id).mode === "ON"), J(GRID_ONLY.map((id) => row(rl, id).mode)));
+    check("MB8: a business that is not local keeps the rule not-local for the maps part (the position rule is read before the beta key)", L.applies("maps", FIX.notLocal, [], PARTS).rule === "not-local" && L.applies("maps", FIX.full, [], PARTS).rule === "beta", J([L.applies("maps", FIX.notLocal, [], PARTS).rule, L.applies("maps", FIX.full, [], PARTS).rule]));
+    // city-centres feeds only the grid: it is in part maps alone, and no other step reads cities.json or waits for it, so seeds and every other step run without it
+    const readers = PIPELINE.steps.filter((s) => JSON.stringify([s.inputs, s.dependsOn]).includes("cities.json") || (s.dependsOn || []).includes("city-centres")).map((s) => s.id).sort();
+    eq("MB9: city-centres is in the part maps alone", PARTS.filter((p) => p.steps.includes("city-centres")).map((p) => p.id), ["maps"]);
+    eq("MB10: the only steps that read cities.json or wait for city-centres are the grid's own, which part maps turns off with it", readers, ["local-grid-plan"]);
   }
   // --- readPositionFiles(pewp): the one reader of position.json and switches.json (start.mjs, live-target.mjs and the profile read through it)
   {
@@ -370,6 +399,11 @@ const MUTANTS = [
   { name: "positionOf throws on a row with no at", patches: [{ file: "lib-position.mjs", from: 'if (!isObj(a) || typeof a.question !== "string"', to: 'if (a?.at.length < 0 || !isObj(a) || typeof a.question !== "string"' }], expect: [/^POSITION-OF P2: a null row/, /^POSITION-OF P1: positionOf on the frozen shape/] },
   { name: "positionOf's country default changes", patches: [{ file: "lib-position.mjs", from: 'v("position.country", "US")', to: 'v("position.country", "UK")' }], expect: [/^POSITION-OF P1: the position is the object spelled out/] },
   { name: "positionOf gives an empty places list for no place row", patches: [{ file: "lib-position.mjs", from: "if (places.length) position.places = places;", to: "position.places = places;" }], expect: [/^POSITION-OF P5: .*A:/, /^POSITION-OF P1: with no place row/] },
+  { name: "MB: maps loses its beta key", patches: [], parts: (parts) => parts.map((p) => { if (p.id !== "maps") return p; const { beta, ...rest } = p; return rest; }), expect: [/^MB1:/, /^MB4: a local business/, /^MB5: a local business/, /^MB7:/] },
+  { name: "MB: a beta-off part without betaWhy is accepted", patches: [{ file: "lib-position.mjs", from: "if (p.beta === \"off\" && (typeof p.betaWhy", to: "if (false && (typeof p.betaWhy" }], expect: [/^MB3:/] },
+  { name: "MB: every beta-off part gets one line (the Reddit line)", patches: [{ file: "lib-position.mjs", from: "return out(false, \"beta\", p.betaWhy, \"rule\");", to: "return out(false, \"beta\", \"Reddit is not in the beta\", \"rule\");" }], expect: [/^MB1:/, /^MB4: a local business/] },
+  { name: "MB: the beta key is read before the position rule", patches: [{ file: "lib-position.mjs", from: "  if (hit) return out(false, hit, RULE_TEXT[hit], \"rule\");\n", to: "" }, { file: "lib-position.mjs", from: "  if (p.beta === \"off\") return out(false, \"beta\", p.betaWhy, \"rule\");\n", to: "  if (p.beta === \"off\") return out(false, \"beta\", p.betaWhy, \"rule\");\n  if (hit) return out(false, hit, RULE_TEXT[hit], \"rule\");\n" }], expect: [/^MB8:/] },
+  { name: "MB: city-centres moves to a part that stays ON", patches: [], parts: (parts) => parts.map((p) => (p.id === "maps" ? { ...p, steps: p.steps.filter((s) => s !== "city-centres") } : p.id === "demand" ? { ...p, steps: [...p.steps, "city-centres"] } : p)), expect: [/^MB9:/, /^MB4: a local business/, /^MB6:/] },
 ];
 
 if (isMain(import.meta.url) && A.includes("--help")) { console.log("usage: node test-position.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]"); process.exit(0); }

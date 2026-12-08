@@ -21,8 +21,6 @@ export const RULE_TEXT = {
   "site-none": "the business has no site (position.site is none)",
   "profile-none": "the business has no Google business profile (no place has one)",
   "not-local": "the business is not local (position.reach is not local)",
-  // not a position rule and never an offWhen value: the "beta": "off" key on a part row of engine-parts.json
-  "beta": "Reddit is not in the beta (owner 2026-12-06); it comes back when the beta key is removed from engine-parts.json and REDDIT_TOKEN is set",
 };
 export const FINDING_TEXT = {
   "site-none": "has no site",
@@ -71,6 +69,7 @@ export function validateParts(parts) {
     seen.add(p.id);
     if (!Array.isArray(p.steps) || !Array.isArray(p.offWhen)) throw new PositionError("engine part " + p.id + " needs steps and offWhen lists");
     if (p.beta !== undefined && p.beta !== "off") throw new PositionError("engine part " + p.id + " has the beta value " + JSON.stringify(p.beta) + ": it is absent or \"off\"");
+    if (p.beta === "off" && (typeof p.betaWhy !== "string" || p.betaWhy.trim() === "")) throw new PositionError("engine part " + p.id + " is beta-off and needs a betaWhy: the line that says why it is not in the beta");
     for (const r of p.offWhen) if (!RULE_IDS.includes(r)) throw new PositionError("engine part " + p.id + " names the unknown rule " + r);
   }
   return parts;
@@ -149,8 +148,8 @@ export function applies(part, position, switches, parts) {
   const out = (on, rule, reason, by, blocked = null) => ({ id: p.id, on, mode: on ? "ON" : "OFF", rule, reason, by, blocked });
   if (row && row.mode === "off") return out(false, null, "OFF BY MANAGER: " + row.reason, "manager");
   if (row && row.mode === "on") return hit ? out(true, hit, "ON BY MANAGER over " + hit + ": " + row.reason, "manager", MISSING_FACT[hit] ?? null) : out(true, null, "ON BY MANAGER: " + row.reason, "manager");
-  if (p.beta === "off") return out(false, "beta", RULE_TEXT.beta, "rule");
   if (hit) return out(false, hit, RULE_TEXT[hit], "rule");
+  if (p.beta === "off") return out(false, "beta", p.betaWhy, "rule");
   return out(true, null, null, null);
 }
 
