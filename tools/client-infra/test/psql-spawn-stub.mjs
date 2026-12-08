@@ -8,5 +8,5 @@ export function spawnSync(cmd, args, opts = {}) {
   if (cmd !== 'psql') return cp.spawnSync(cmd, args, opts);
   const env = Object.fromEntries(Object.entries(opts.env || {}).filter(([k]) => /^(PG|PSQLVAR_)/.test(k)));
   appendFileSync(process.env.PSQL_REC, JSON.stringify({ argv: args, env, input: String(opts.input || '') }) + '\n');
-  return { status: 0, signal: null, stdout: '', stderr: '', pid: 0, output: [null, '', ''] };
+  return { status: 0, signal: null, stdout: process.env.PSQL_OUT || '', stderr: '', pid: 0, output: [null, process.env.PSQL_OUT || '', ''] };
 }

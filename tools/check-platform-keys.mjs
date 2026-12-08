@@ -2,6 +2,7 @@
 //   node tools/check-platform-keys.mjs "<env file>"
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { pgEnv } from './omnikom-cli/lib/sql.mjs';
 
 const file = process.argv[2] || process.env.OMNIKOM_ENV_FILE;
 if (!file) { console.error('usage: node tools/check-platform-keys.mjs <env file>'); process.exit(2); }
@@ -17,7 +18,9 @@ const ref = env.STAGING_SUPABASE_REF;
 console.log(`STAGING_SUPABASE_REF: ${ref ? 'present' : 'MISSING'}`);
 for (const k of ['STAGING_DB_PASSWORD', 'STAGING_DB_URL', 'STAGING_DB_URL_DIRECT']) console.log(`${k}: ${env[k] ? 'present' : 'MISSING'}`);
 if (env.STAGING_DB_URL) {
-  const r = spawnSync('psql', [env.STAGING_DB_URL, '-X', '-q', '-t', '-A', '-c', 'select 1'], { encoding: 'utf8', timeout: 30000 });
+  let r;
+  try { r = spawnSync('psql', ['-X', '-q', '-t', '-A', '-c', 'select 1'], { encoding: 'utf8', timeout: 30000, env: { ...process.env, ...pgEnv(env.STAGING_DB_URL) } }); }   // the URL goes by PG* variables, never argv
+  catch (e) { r = { status: 1, stdout: '', stderr: e.message }; }   // a malformed URL: pgEnv throws a plain error; print the FAILED line
   console.log(`STAGING_DB_URL connect: ${r.status === 0 && r.stdout.trim() === '1' ? 'OK' : 'FAILED ' + scrub(r.stderr, env.STAGING_DB_URL)}`);
 }
 if (ref) {
