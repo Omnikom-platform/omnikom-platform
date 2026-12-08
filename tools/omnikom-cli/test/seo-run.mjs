@@ -251,7 +251,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       setTimeout(() => c.kill(), 30000);
     });
     let subJson = null; try { subJson = JSON.parse(sub.out); } catch { /* reported below */ }
-    check('seo status: with OMNIKOM_REPO_ROOT the manifest is that repository\'s copy (its only step, none of the ~/.claude draft)', subJson && subJson.data.steps.map(x => x.id).join() === 'only-in-repo-copy' && !subJson.data.steps.some(x => x.id === 'doctor'), sub.out.slice(0, 300));
+    check('seo status: with OMNIKOM_REPO_ROOT the manifest is that repository\'s copy (its only step, none of the ~/.claude draft)', subJson && subJson.data && subJson.data.steps.map(x => x.id).join() === 'only-in-repo-copy' && !subJson.data.steps.some(x => x.id === 'doctor'), sub.out.slice(0, 300));
 
     // ================================================================ the six states, quoting and the log
     s = site();
