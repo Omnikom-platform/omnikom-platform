@@ -106,6 +106,11 @@ wc("b.json", { name: "Cedar Credit", primaryCategory: "Loan agency", secondaryCa
 wc("c.json", { name: "Birch Finance", primaryCategory: "Loan agency" });
 wc("d.json", { name: "Elm Lending", primaryCategory: "Loan agency", secondaryCategories: [] });
 wc("e.json", { name: "Willow Credit", primaryCategory: "Credit union", secondaryCategories: null });
+// Maps is not in the beta (its own lines are MB1-MB10 in test-position.mjs). Cases 11 to 21 exercise the maps machinery, so they read a copy of the parts list with the beta keys of part maps taken off
+// (the same pattern as K in test-step-contracts.mjs); with the key on, the pack would print its beta line and these cases would never reach what they check. Case 22 reads the real file.
+const REAL_PARTS = path.join(here, "..", "schemas", "engine-parts.json"), MAPS_ON_PARTS = path.join(tmp, "engine-parts-maps-on.json");
+fs.writeFileSync(MAPS_ON_PARTS, JSON.stringify(JSON.parse(fs.readFileSync(REAL_PARTS, "utf8")).map((p) => { if (p.id !== "maps") return p; const { beta, betaWhy, ...rest } = p; return rest; })));
+process.env.PEWP_ENGINE_PARTS = MAPS_ON_PARTS;   // the local-run.mjs processes of cases 18 to 21 inherit it
 const lc = LP.loadCompetitors(cdir), by = (n) => lc.find((c) => c.name === n);
 const four = ["Maple Loans", "Cedar Credit", "Birch Finance", "Elm Lending"].map(by);
 const mine = man({ secondaryCategories: [] });
@@ -267,6 +272,16 @@ const OUT = "local 2026-10-22: ";
   check("case 21: the local report says who was left out (a declared business with a name), and a run with none declared says nothing new",
     rel.md.includes("- Left out of the review comparison: casey teammate loans. is a teammate of the business: left out of every competitor table, list and count") && !/Left out of the review comparison/.test(free.md) && !rel.md.includes("x.example"),
     rel.md.split("\n").filter((l) => /Left out/.test(l)).join(" / "));
+}
+{
+  // the real parts file (Maps in the beta): the report path prints the part's own betaWhy after "not applicable: " (lib-halves.mjs), never "not measured" and never a NOT MEASURED line for the pack
+  const BETA = "Maps is not in the beta (owner: it opens later, by a measurement); it comes back when the beta key is removed from engine-parts.json";
+  const was = process.env.PEWP_ENGINE_PARTS; process.env.PEWP_ENGINE_PARTS = REAL_PARTS;
+  let B = { text: "", lines: [], r: { parts: {} } }, err = "";
+  try { B = go(world(7, BASE)); } catch (e) { err = String(e); } finally { process.env.PEWP_ENGINE_PARTS = was; }
+  check("case 22: on the real parts file (Maps in the beta) the report says the map pack is not applicable with the part's own beta line, and does not call the pack not measured",
+    !err && B.r.parts.pack === "not applicable" && B.lines.includes("- pack: not applicable: " + BETA) && B.lines.includes("- grid: not applicable: " + BETA) && B.lines[2].includes("map pack not applicable;") && !/NOT MEASURED, pack/.test(B.text),
+    err || B.lines.filter((l) => /pack/.test(l)).join(" | "));
 }
 fs.rmSync(tmp, { recursive: true, force: true });
 

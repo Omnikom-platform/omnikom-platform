@@ -21,7 +21,12 @@ const node = process.execPath;
 const w = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, s); };
 const rj = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 const TODAY = "2026-10-23";
-process.env.PEWP_ENGINE_PARTS = process.env.PEWP_ENGINE_PARTS || path.resolve(here, "..", "schemas", "engine-parts.json");   // a mutant copy of scripts/ has no schemas/ beside it (lib-position.mjs loadParts)
+// Maps is not in the beta (its own lines are MB1-MB10 in test-position.mjs): the cases below exercise the maps machinery (the city-centres step and the snapshot gates), so they read a copy of the parts list with
+// the beta keys of part maps taken off (the same pattern as K in test-step-contracts.mjs). The real file is the one the environment names, or the skill's own (a mutant copy of scripts/ has no schemas/ beside it).
+const realParts = process.env.PEWP_ENGINE_PARTS || path.resolve(here, "..", "schemas", "engine-parts.json");
+const mapsOnParts = path.join(testTmp("pewp-start-parts-"), "engine-parts-maps-on.json");
+fs.writeFileSync(mapsOnParts, JSON.stringify(JSON.parse(fs.readFileSync(realParts, "utf8")).map((p) => { if (p.id !== "maps") return p; const { beta, betaWhy, ...rest } = p; return rest; })));
+process.env.PEWP_ENGINE_PARTS = mapsOnParts;
 
 // ---------------- the stand-in stage scripts (one body, copied under every script name) ----------------
 const STUB = `

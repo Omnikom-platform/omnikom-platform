@@ -137,6 +137,11 @@ if (args.includes("--mutants")) {
 
 // ---------------------------------------------------------------- harness
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-measure-"));
+// Maps is not in the beta (its own lines are MB1-MB10 in test-position.mjs): the local run below exercises the maps machinery, so it reads a copy of the parts list with the beta keys of part maps taken off
+// (the same pattern as K in test-step-contracts.mjs); the scripts it spawns inherit PEWP_ENGINE_PARTS, and a mutant copy of scripts/ finds the real file beside the real skill.
+const mapsOnParts = path.join(tmp, "engine-parts-maps-on.json");
+fs.writeFileSync(mapsOnParts, JSON.stringify(JSON.parse(fs.readFileSync(path.join(here, "..", "schemas", "engine-parts.json"), "utf8")).map((p) => { if (p.id !== "maps") return p; const { beta, betaWhy, ...rest } = p; return rest; })));
+process.env.PEWP_ENGINE_PARTS = mapsOnParts;
 const results = [];
 const check = (name, ok, detail = "") => { results.push({ name, ok: !!ok, detail }); if (!quiet) console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok ? "" : " :: " + String(detail).slice(0, 400)}`); else if (!ok) console.log(`FAIL ${name} :: ${String(detail).slice(0, 200)}`); };
 const w = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, typeof s === "string" || Buffer.isBuffer(s) ? s : JSON.stringify(s, null, 1)); return p; };
