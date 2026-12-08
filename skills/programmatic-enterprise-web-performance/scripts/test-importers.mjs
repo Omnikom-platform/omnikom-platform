@@ -18,6 +18,9 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 const SITE = "https://sample-valley-realty.test/";
 const ago = (days) => new Date(Date.now() - days * 86400000).toISOString();
 const day = (days) => ago(days).slice(0, 10);
+// the importers' fixed "now" for day counts: midnight UTC 10 days AFTER today, so a review dated day(20) is exactly 30 days old at any hour,
+// and the real clock (20 days, plus the hour of the day) can never give the same number: the mutant that ignores NOW is red at every hour
+const NOW = day(-10) + "T00:00:00.000Z";
 const base = { capturedAt: ago(1), browser: "owner's Edge" };
 
 // module -> { script, out, files: valid fixture files }
@@ -122,11 +125,11 @@ async function scenarios(dir) {
     check("ai: without business.json the text check is skipped (namedByText null, agrees null) and the capture's own 'named' counts, said plainly", r.code === 0 && w.doc().rows[0].namedByText === null && w.doc().rows[0].agrees === null && w.doc().rows[0].named === true, `exit ${r.code} ${r.out}`);
 
     // ---- reputation ----
-    w = world("reputation", MODULES.reputation.files); await w.go(); s = w.doc().summary; rows = w.doc().rows;
+    w = world("reputation", MODULES.reputation.files); await w.go(["--now", NOW]); s = w.doc().summary; rows = w.doc().rows;
     const cl = s.subjects.find((x) => x.subject === "client"), ki = s.subjects.find((x) => x.subject === "kiavi.com");
     check("reputation: the client is first; 3 sites checked, 2 listed (Yelp: not listed), 120 reviews, the rating weighted by review count ((4.8*100 + 4*20)/120 = 4.67), 3 complaints, newest review date the latest", s.subjects[0].subject === "client" && cl.sitesChecked === 3 && cl.sitesListed === 2 && cl.totalReviews === 120 && cl.weightedRating === 4.67 && cl.complaints === 3 && cl.newestReviewDate === day(20), JSON.stringify(cl));
     check("reputation: a rating on another scale is converted to 5 (8.4 of 10 -> 4.2); the subject is lower-cased (Kiavi.com -> kiavi.com); a site where the business is not listed has no numbers and accredited null", ki.weightedRating === 4.2 && rows.find((x) => x.file === "client-yelp.json").rating === null && rows.find((x) => x.file === "client-yelp.json").accredited === null && rows.find((x) => x.file === "client-bbb.json").accredited === true, JSON.stringify([ki, rows.find((x) => x.file === "client-yelp.json")]));
-    check("reputation: days since the newest review are computed (20 for the Google review)", Math.round(rows.find((x) => x.file === "client-google.json").daysSinceNewest) === 20, JSON.stringify(rows.find((x) => x.file === "client-google.json")));
+    check("reputation: days since the newest review are computed from the injected date (30 for the Google review, 20 days before the real today)", rows.find((x) => x.file === "client-google.json").daysSinceNewest === 30, JSON.stringify(rows.find((x) => x.file === "client-google.json")));
     w = world("reputation", { ...MODULES.reputation.files, "r1.json": bad("reputation", { reviews: [{ author: "Jane Doe", text: "great" }] }), "r2.json": bad("reputation", { rating: 6 }), "r3.json": bad("reputation", { reviewCount: 1.5 }), "r4.json": bad("reputation", { listed: undefined }), "r5.json": bad("reputation", { reviewer: "John Roe" }) }); await w.go(); rj = w.doc().rejected;
     const raw = fs.readFileSync(w.out, "utf8");
     check("reputation: a file that holds reviewer names or review text is REJECTED and none of it is stored (the output has no 'Jane Doe' or 'John Roe'); a rating above the scale, a fractional count and a missing listed are rejected too", rj.length === 5 && /reviewer names or review text \(reviews\)/.test(rj.find((x) => x.file === "r1.json").reason) && /reviewer names or review text \(reviewer\)/.test(rj.find((x) => x.file === "r5.json").reason) && !/Jane Doe|John Roe/.test(raw) && /outside 0 to 5/.test(rj.find((x) => x.file === "r2.json").reason) && /whole number/.test(rj.find((x) => x.file === "r3.json").reason) && /listed must be true or false/.test(rj.find((x) => x.file === "r4.json").reason), JSON.stringify(rj));
@@ -175,6 +178,7 @@ const MUTANTS = [
   { name: "ai: an unsigned gemini answer is accepted", patches: [{ file: "import-ai.mjs", from: "if (engine === \"gemini\" && j.signedIn !== true) e.push(", to: "if (false) e.push(" }], expect: [/^ai: a bad type, no answer text/] },
   { name: "reputation: reviewer names are accepted", patches: [{ file: "import-reputation.mjs", from: "if (leaked.length) e.push(", to: "if (false) e.push(" }], expect: [/^reputation: a file that holds reviewer names/] },
   { name: "reputation: the rating is not weighted by review count", patches: [{ file: "import-reputation.mjs", from: "rated.reduce((a, r) => a + (r.rating / r.ratingScale) * 5 * r.reviewCount, 0) / w", to: "rated.reduce((a, r) => a + (r.rating / r.ratingScale) * 5, 0) / rated.length" }], expect: [/^reputation: the client is first/] },
+  { name: "reputation: the injected date is ignored (the real clock is used)", patches: [{ file: "import-reputation.mjs", from: "daysSinceNewest: daysSince(newest, ctx.now),", to: "daysSinceNewest: daysSince(newest)," }], expect: [/^reputation: days since the newest review are computed/] },
   { name: "reputation: another scale is not converted", patches: [{ file: "import-reputation.mjs", from: "(r.rating / r.ratingScale) * 5 * r.reviewCount", to: "r.rating * r.reviewCount" }], expect: [/^reputation: a rating on another scale is converted/] },
   { name: "social: a post of any age is active", patches: [{ file: "import-social.mjs", from: "active: d != null && d <= 90", to: "active: d != null" }], expect: [/^social: '1\.2K' followers is 1200/] },
   { name: "social: a 404 link counts as working", patches: [{ file: "import-social.mjs", from: "linkWorks: j.linkStatus == null ? null : j.linkStatus >= 200 && j.linkStatus < 300", to: "linkWorks: j.linkStatus == null ? null : true" }], expect: [/^social: '1\.2K' followers is 1200/, /^social: a login wall/] },

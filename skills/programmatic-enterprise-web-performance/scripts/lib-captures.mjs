@@ -22,7 +22,8 @@ export function toNum(v) {
   return Math.round(Number(m[1]) * (m[2] ? (/[Kk]/.test(m[2]) ? 1e3 : 1e6) : 1) * 1e6) / 1e6;
 }
 export const toDate = (v) => { if (typeof v !== "string" || !v.trim()) return null; const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null; };
-export const daysSince = (d) => (d ? Math.round(((Date.now() - Date.parse(d)) / 86400000) * 10) / 10 : null);
+// now: a date the caller fixes (tests); the default is the real clock
+export const daysSince = (d, now = Date.now()) => (d ? Math.round(((now - Date.parse(d)) / 86400000) * 10) / 10 : null);
 export const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return null; } };
 export const isHttp = (u) => /^https?:\/\/\S+$/i.test(String(u || ""));
 export const nonEmpty = (v) => typeof v === "string" && v.trim().length > 0;
@@ -30,7 +31,8 @@ export const count = (arr) => { const m = new Map(); for (const x of arr) m.set(
 export const round = (v, n = 2) => (v == null || !Number.isFinite(v) ? null : Number(v.toFixed(n)));
 
 // def: { module, dir, out, usageName, how (what the owner/main session does to capture), check(json, ctx) -> { errors: [], row }, summarize(rows, ctx) -> object }
-export async function runImporter(ctx, def, { dir = null, maxAgeDays = 30 } = {}) {
+export async function runImporter(ctx, def, { dir = null, maxAgeDays = 30, now = null } = {}) {
+  if (now != null) ctx = { ...ctx, now };
   const d = dir || path.join(ctx.pewp, "captures", def.dir);
   const files = fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /\.json$/i.test(f)).sort() : [];
   if (!files.length) { const m = `no capture files in ${d} | unblocks: ${def.how}`; writeBlocked(ctx, def.out, m); throw new Blocked(m); }
@@ -58,10 +60,10 @@ export async function runImporter(ctx, def, { dir = null, maxAgeDays = 30 } = {}
 }
 
 export function cli(metaUrl, def) {
-  const usage = `node ${def.script} <url> [--dir DIR (default <pewp>/captures/${def.dir})] [--max-age-days 30] [--cwd DIR]`;
+  const usage = `node ${def.script} <url> [--dir DIR (default <pewp>/captures/${def.dir})] [--max-age-days 30] [--cwd DIR] [--now ISO-date: days since are counted from it, default the real clock]`;
   return runCli(metaUrl, usage, [], async (a) => {
     const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
-    const r = await runImporter(ctx, def, { dir: a.get("dir"), maxAgeDays: a.num("max-age-days", 30, { min: 0 }) });
+    const r = await runImporter(ctx, def, { dir: a.get("dir"), maxAgeDays: a.num("max-age-days", 30, { min: 0 }), now: a.get("now") ? Date.parse(a.get("now")) : null });
     return `OK ${def.module}: ${r.rows.length} rows from ${r.files} files, ${r.rejected.length} rejected, ${r.staleCount} stale${r.rejected.map((x) => `\n  rejected ${x.file}: ${x.reason}`).join("")}\n  -> ${path.join(ctx.rdir, `${def.out}.json`)}`;
   });
 }
