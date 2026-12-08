@@ -30,6 +30,9 @@ const GATES = [
   ['bring-up tests + mutants', 'supabase/ops/test/bring-up.test.mjs', 'rest', '--mutants'],   // slice S5 (E2): the production bring-up against local fakes; a second run changes nothing; no network
   ['test alert tests + mutants', 'supabase/ops/test/alerts-test-alert.test.mjs', 'rest', '--mutants'],   // P-MAIL: the one marked test mail of the alerts run against a fake Resend on 127.0.0.1, and the test step of the workflow file; no database, no network
   ['alert sender tools', 'tools/test/test-alert-sender.mjs', 'rest'],   // P-MAIL: the deploy tools and the secrets tool take the alert sender from supabase/auth-emails/emails.json, never from the environment; fakes only
+  ['pgEnv clean on a malformed URL', 'tools/test/test-pgenv-clean.mjs', 'rest'],   // CLI-HARDEN H3: no password on screen from a bad URL; no database
+  ['psql argv gate + mutants', 'tools/test/test-psql-argv.mjs', 'rest'],   // CLI-HARDEN H3: no psql spawn in tools/ passes a URL, password or -v value in argv; its mutants run inside the file; no database
+  ['mint-site-key argv', 'tools/test/test-mint-site-key.mjs', 'rest'],   // CLI-HARDEN H3: the site and runner key and their hash reach psql by environment only, never argv or output; a stand-in child_process, no database
   ['function deploy tool', 'tools/test/test-deploy-functions.mjs', 'rest'],   // C15: tools/deploy-functions.mjs against a fake Supabase CLI: order, exit codes, names, scrub, temp env file; no network, about 1 minute (its mutants: --mutants, by hand)
   ['backup tests', 'supabase/ops/test/backup.test.mjs', 'rest'],   // slice S5 (E1): database, Vault and media copies, encrypted, to fake buckets on 127.0.0.1; a local cluster, no network
   ['restore drill tests', 'supabase/ops/test/6b-drill.test.mjs', 'rest'],   // slice S5 (E1): the drill's rules and two red drills of a tiny local database

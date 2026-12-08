@@ -3,11 +3,12 @@
 // pg_cron and pgmq are installed in their own schemas by Supabase; pg_net in extensions. One that is missing from the
 // Free plan is reported, not worked around (a design change, per the sequence file).
 import { spawnSync } from 'node:child_process';
+import { pgEnv } from './omnikom-cli/lib/sql.mjs';
 const url = process.env.STAGING_DB_URL_DIRECT || process.env.STAGING_DB_URL;
 if (!url) { console.error('set STAGING_DB_URL_DIRECT (read by name, never printed)'); process.exit(2); }
 const want = ['pg_cron', 'pg_net', 'pgmq', 'pg_stat_statements'];
 const checkOnly = process.argv.includes('--check-only');
-const psql = sql => spawnSync('psql', [url, '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8', timeout: 120000 });
+const psql = sql => spawnSync('psql', ['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8', timeout: 120000, env: { ...process.env, ...pgEnv(url) } });   // the URL goes by PG* variables, never argv
 const scrub = s => (s || '').split(url).join('<db url>').trim();
 let failed = 0;
 if (!checkOnly) for (const e of want) {
