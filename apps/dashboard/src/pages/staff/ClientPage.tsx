@@ -105,7 +105,7 @@ export function ClientPage() {
           {g.disabled && g.reason ? <p className={css.muted} data-plan="DP-1.7-28">{g.reason}</p> : null}
           {note ? <p role="status" data-plan="DP-1.7-28">{note}</p> : null}
         </div>
-        <section>
+        <section className={css.group}>
           <h2 data-plan="DP-1.7-26">{TILE_WORDS.heading}</h2>
           {data.isError ? <p role="alert" data-plan="DP-1.7-26">{t('DP-1.7-26', 'The data families could not be read.')}</p> : data.isLoading ? <Skeleton /> : tiles.length === 0 ? <p data-plan="DP-1.7-26">{TILE_WORDS.empty}</p> : (
             <ul className={css.tiles}>
@@ -117,7 +117,7 @@ export function ClientPage() {
                     <span className={css.muted} data-plan="DP-1.7-26">{x.barLabel}</span>
                   </button>
                   <div className={css.bar}><span className={css.fill} style={{ width: `${x.bar.pct}%` }} /></div>
-                  <p className={css.fixedBy} data-plan="DP-1.7-26">{x.fixedBy.text}</p>
+                  <p className={css.fixedBy} title={x.fixedBy.text} data-plan="DP-1.7-26">{x.fixedBy.text}</p>
                   {x.short ? <a className={css.shortLink} href={x.short.href} data-plan="DP-1.7-26">{x.short.text}</a> : null}
                   {x.gather ? <button type="button" className={css.tileGather} disabled={g.disabled} data-plan="DP-1.7-29" onClick={() => pressTile(x.gather!.family)}>{x.gather.label}</button> : null}
                   {x.open && x.lines.length ? <div className={css.detail}>{x.lines.map((l, i) => <p key={i} data-plan="DP-1.7-26">{l}</p>)}</div> : null}
