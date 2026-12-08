@@ -10,7 +10,7 @@ import { EntriesSection } from './PartsBoard';
 import { partsCalls } from './parts-calls';
 import { readRun } from './run-data';
 import { clientTabs } from './client-tabs';
-import { gatherAllView, heroView, pressGatherAll, tilesView, toggleTile, TILE_WORDS, HERO_WORDS, type Steps } from './client-page-view';
+import { gatherAllView, heroView, pressGatherAll, pressGatherTile, tilesView, toggleTile, TILE_WORDS, HERO_WORDS, type Steps } from './client-page-view';
 import { RAIL_WORDS, railEntry, railOrder, type RailRow } from './rail-view';
 import css from './ClientPage.module.css';
 
@@ -77,6 +77,7 @@ export function ClientPage() {
   const g = gatherAllView(row.parts, row.last_run, heroRead);
   const calls = partsCalls(ws, staffBeta);
   const press = () => { if (g.disabled) return; void pressGatherAll(k => calls.queueRun(k).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), row.parts, row.last_run, flight).then(r => setNote(r.notice)); };
+  const pressTile = (family: string) => { void pressGatherTile(k => calls.queueRun(k, family).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), family, row.parts, row.last_run, flight).then(r => setNote(r.notice)); };
   const tiles = tilesView(data.data?.rows ?? [], open);
   return (
     <div className={css.layout}>
@@ -118,6 +119,7 @@ export function ClientPage() {
                   <div className={css.bar}><span className={css.fill} style={{ width: `${x.bar.pct}%` }} /></div>
                   <p className={css.fixedBy} data-plan="DP-1.7-26">{x.fixedBy.text}</p>
                   {x.short ? <a className={css.shortLink} href={x.short.href} data-plan="DP-1.7-26">{x.short.text}</a> : null}
+                  {x.gather ? <button type="button" className={css.tileGather} disabled={g.disabled} data-plan="DP-1.7-29" onClick={() => pressTile(x.gather!.family)}>{x.gather.label}</button> : null}
                   {x.open && x.lines.length ? <div className={css.detail}>{x.lines.map((l, i) => <p key={i} data-plan="DP-1.7-26">{l}</p>)}</div> : null}
                 </li>
               ))}

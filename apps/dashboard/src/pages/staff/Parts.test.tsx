@@ -66,6 +66,13 @@ describe('partsCalls queueRun', () => {
     await partsCalls('ws-1', send).queueRun('missing');
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith('queue_run', { workspace: 'ws-1', kind: 'missing' });
+    expect(Object.keys((send.mock.calls[0] as unknown[])[1] as object)).not.toContain('family');
+  });
+  it('queue_run with a family sends the family beside the kind (GATHER-PER-FAMILY)', async () => {
+    const send = vi.fn(async () => null);
+    await (partsCalls('ws-1', send).queueRun as (k: 'missing', f?: string) => Promise<unknown>)('missing', 'speed');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('queue_run', { workspace: 'ws-1', kind: 'missing', family: 'speed' });
   });
 });
 

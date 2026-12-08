@@ -30,8 +30,9 @@ t('queue_run: no kind in the body sends full as the 4th argument', async () => {
   eq(r.status, 200, 'status'); eq((await r.json()).id, RUN, 'the run id');
   const calls = queueRuns(log);
   eq(calls.length, 1, 'one queue_run call');
-  assert(/::text\) as id/.test(calls[0]!.text), 'the kind is the 4th argument, as text: ' + calls[0]!.text);
-  eq(calls[0]!.values[calls[0]!.values.length - 1], 'full', 'kind full');
+  assert(/::text, \?::text\) as id/.test(calls[0]!.text), 'the kind is the 4th argument and the family the 5th, both text: ' + calls[0]!.text);
+  eq(calls[0]!.values.at(-2), 'full', 'kind full');
+  eq(calls[0]!.values.at(-1), null, 'no family is null');
 });
 
 t('queue_run: kind missing is sent as missing', async () => {
@@ -39,12 +40,13 @@ t('queue_run: kind missing is sent as missing', async () => {
   eq(r.status, 200, 'status');
   const calls = queueRuns(log);
   eq(calls.length, 1, 'one queue_run call');
-  eq(calls[0]!.values[calls[0]!.values.length - 1], 'missing', 'kind missing');
+  eq(calls[0]!.values.at(-2), 'missing', 'kind missing');
+  eq(calls[0]!.values.at(-1), null, 'no family is null');
 });
 
 t('queue_run: kind full is sent as full', async () => {
   const { log } = await door({ workspace: WS, kind: 'full' });
-  eq(queueRuns(log)[0]!.values.at(-1), 'full', 'kind full');
+  eq(queueRuns(log)[0]!.values.at(-2), 'full', 'kind full');
 });
 
 t('queue_run: a kind that is not full or missing is 400 and no SQL runs', async () => {
@@ -53,5 +55,39 @@ t('queue_run: a kind that is not full or missing is 400 and no SQL runs', async 
     eq(r.status, 400, 'status for ' + JSON.stringify(kind));
     eq(queueRuns(log).length, 0, 'no queue_run for ' + JSON.stringify(kind));
     eq(log.length, 0, 'no statement at all for ' + JSON.stringify(kind));
+  }
+});
+
+// GATHER-PER-FAMILY, hand-over A: the 5th argument of service.queue_run is the family (migration 67, hand-over B). The door checks it again, the database is the wall.
+t('queue_run: kind missing with a family sends both, family last', async () => {
+  const { r, log } = await door({ workspace: WS, kind: 'missing', family: 'speed' });
+  eq(r.status, 200, 'status');
+  const calls = queueRuns(log);
+  eq(calls.length, 1, 'one queue_run call');
+  eq(calls[0]!.values.at(-2), 'missing', 'kind missing');
+  eq(calls[0]!.values.at(-1), 'speed', 'family speed');
+});
+
+t('queue_run: every one of the 14 family ids is sent as it is', async () => {
+  for (const f of ['demand', 'trends', 'serp', 'bing', 'maps', 'competitors', 'reviews', 'ai', 'ads', 'index', 'social', 'speed', 'authority', 'site-phrases']) {
+    const { r, log } = await door({ workspace: WS, kind: 'missing', family: f });
+    eq(r.status, 200, 'status for ' + f);
+    eq(queueRuns(log)[0]!.values.at(-1), f, 'family ' + f);
+  }
+});
+
+t('queue_run: a family that is not one of the 14 is 400 and no SQL runs', async () => {
+  for (const family of ['nope', 'SPEED', 'speed; drop table x', '', 7, true, ['speed']]) {
+    const { r, log } = await door({ workspace: WS, kind: 'missing', family });
+    eq(r.status, 400, 'status for ' + JSON.stringify(family));
+    eq(log.length, 0, 'no statement at all for ' + JSON.stringify(family));
+  }
+});
+
+t('queue_run: a family with kind full, or with no kind, is 400 and no SQL runs', async () => {
+  for (const d of [{ kind: 'full', family: 'speed' }, { family: 'speed' }]) {
+    const { r, log } = await door({ workspace: WS, ...d });
+    eq(r.status, 400, 'status for ' + JSON.stringify(d));
+    eq(log.length, 0, 'no statement at all for ' + JSON.stringify(d));
   }
 });

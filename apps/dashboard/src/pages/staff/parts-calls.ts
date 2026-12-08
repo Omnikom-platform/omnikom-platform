@@ -6,7 +6,7 @@ export type Send = (action: string, args: Record<string, unknown>) => Promise<un
 export function partsCalls(workspace: string, send: Send) {
   return {
     setPart: (part: string, mode: SetPartMode, reason?: string) => send('set_part', { workspace, part, mode, reason }),
-    queueRun: (kind: 'missing') => send('queue_run', { workspace, kind }),
+    queueRun: (kind: 'missing', family?: string) => send('queue_run', family === undefined ? { workspace, kind } : { workspace, kind, family }),
     replan: () => send('replan', { workspace }),
     applyPlan: (parts: PlanEntry[]) => send('apply_plan', { workspace, parts }),
   };

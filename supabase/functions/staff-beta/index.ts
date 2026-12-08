@@ -7,6 +7,9 @@ import { Fields, json, noContent, problem, serve } from '../_shared/http.ts';
 import { docLink, runResume } from './run-actions.ts';
 import { replan } from './plan.ts';
 
+/** the 14 family ids (migration 60:13, migration 67): the door checks them before the database does */
+const FAMILIES = ['demand', 'trends', 'serp', 'bing', 'maps', 'competitors', 'reviews', 'ai', 'ads', 'index', 'social', 'speed', 'authority', 'site-phrases'];
+
 type Act = (c: Ctx, f: Fields, d: Record<string, unknown>) => Promise<Response | null>;
 
 /** the value is one of the labels of an enum type of the database (the database stays the one list) */
@@ -100,6 +103,9 @@ export const ACTIONS: Record<string, Act> = {
     const ws = f.uuid('workspace');
     const kind = f.str('kind', { max: 20 }) ?? 'full';   // a missing kind stays full; the database's two words (migration 58:80), the door does not trust the screen
     if (kind !== 'full' && kind !== 'missing') f.problems.push({ code: 'ENUM', path: 'kind', msg: 'Use full or missing.' });
+    const family = f.str('family', { max: 20 });   // one of the 14 ids of client_family (migration 60:13), on a missing run only; the database checks it again (migration 67)
+    if (f.d.family === '' || (family !== null && !FAMILIES.includes(family))) f.problems.push({ code: 'ENUM', path: 'family', msg: 'Use one of the 14 families.' });
+    if ((family !== null || f.d.family === '') && kind !== 'missing') f.problems.push({ code: 'ENUM', path: 'family', msg: 'A family needs kind missing.' });
     if (f.problems.length) return null;
     const type = await label(c, f, 'audit_type', 'audit_type', false);
     if (f.problems.length || !ws) return null;
@@ -107,7 +113,7 @@ export const ACTIONS: Record<string, Act> = {
     // plan first, then freeze: the run starts with the parts the answers give; one transaction
     const id = await c.sql.begin(async (tx: Ctx['sql']) => {
       await replan(tx, c.jwtClaims, ws);
-      const [{ id }] = await tx`select service.queue_run(${c.jwtClaims}::jsonb, ${ws}::uuid, ${type ?? 'one'}::public.audit_type, ${kind}::text) as id`;
+      const [{ id }] = await tx`select service.queue_run(${c.jwtClaims}::jsonb, ${ws}::uuid, ${type ?? 'one'}::public.audit_type, ${kind}::text, ${family}::text) as id`;
       return id;
     });
     return json(200, { id });
