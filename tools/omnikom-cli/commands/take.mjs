@@ -22,6 +22,7 @@ import { importRepo } from '../lib/repo.mjs';
 import { makeRunSink } from '../lib/run-sink.mjs';
 import { redact } from '../lib/redact.mjs';
 import { result } from '../lib/ctx.mjs';
+import { ensureCollector } from '../lib/collector-deps.mjs';
 
 const OMNIKOM = fileURLToPath(new URL('../omnikom.mjs', import.meta.url));
 export const BEAT_MS = 60000, IDLE_MS = 30000, SEO_MINUTES = 360;
@@ -36,6 +37,7 @@ export async function takeVerb(ctx, pewpOf) {
   const worker = f.worker === undefined ? `take-${hostname()}`.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80) : f.worker;
   if (typeof worker !== 'string' || !WORKER.test(worker)) throw new Usage('--worker is 1 to 80 letters, digits and . _ : @ -');
   const sql = makeSql({ url: resolveTarget('staging', ctx.env).dbUrl, spawn: ctx.spawn, env: ctx.env });
+  ensureCollector(ctx);   // COLLECTOR-DEPS: the locked packages are installed before any run is claimed
   const rounds = f.once ? 1 : Infinity;
   const took = [];
   for (let i = 0; i < rounds; i++) {

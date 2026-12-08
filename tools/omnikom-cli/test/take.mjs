@@ -11,7 +11,7 @@ export async function takeTests({ check, cli }) {
   const ID = '11111111-1111-4111-8111-111111111111';
   const POS = { answers: [{ question: 'test.name', item: '', value: 'TEST take', source: 'told' }], parts: [{ part: 'serp', mode: 'on', reason: null }] };
   const RUN = { id: ID, workspace_id: '22222222-2222-4222-8222-222222222222', slug: 'test-take', position: POS };
-  const env = { STAGING_DB_URL: 'postgres://u:secret@db.staging.test:5432/postgres', OMNIKOM_TAKE_BEAT_MS: '30' };
+  const env = { STAGING_DB_URL: 'postgres://u:secret@db.staging.test:5432/postgres', OMNIKOM_TAKE_BEAT_MS: '30', OMNIFRAME_COLLECTOR_HOME: join(root, 'collector-good') };
   const world = (queue, { failTake = false, failEnd = false, endAnswer = null } = {}) => {
     const sql = [];
     const spawn = (cmd, args, o) => {
@@ -28,8 +28,32 @@ export async function takeTests({ check, cli }) {
     return { sql, spawn };
   };
   const runner = (code, err = '', ms = 0) => { const calls = []; const run = async (cmd, args, o) => { calls.push({ cmd, args, o }); if (ms) await new Promise(r => setTimeout(r, ms)); return { status: code, stdout: '', stderr: err }; }; return { calls, run }; };
+  // COLLECTOR-DEPS: a made-up collector folder (TEST versions), a fake git (hash-object against ls-files -s) and a fake npm; every take below runs behind this
+  const DEPS = { patchright: '9.1.0', 'got-scraping': '9.2.0', 'ghost-cursor': '9.3.0', 'header-generator': '9.4.0' };
+  const BLOB = 'a'.repeat(40);
+  const fx = { npm: [], order: [], indexBlob: BLOB, hashBlob: BLOB, headBlob: BLOB, onNpm: null, reset(o = {}) { Object.assign(fx, { npm: [], order: [], indexBlob: BLOB, hashBlob: BLOB, headBlob: BLOB, onNpm: null }, o); } };
+  const mk = (name, versions) => {
+    const dir = join(root, name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'test-collector', dependencies: DEPS }));
+    writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries(Object.entries(DEPS).map(([k, v]) => ['node_modules/' + k, { version: v }])) }));
+    for (const [k, v] of Object.entries(versions || {})) { mkdirSync(join(dir, 'node_modules', k), { recursive: true }); writeFileSync(join(dir, 'node_modules', k, 'package.json'), JSON.stringify({ name: k, version: v })); }
+    return dir;
+  };
+  const fakeSpawn = inner => (cmd, args, o) => {
+    if (cmd === 'git') {
+      if (args[0] === 'hash-object') return { status: 0, stdout: fx.hashBlob + '\n', stderr: '' };
+      if (args[0] === 'rev-parse' && args[1] === 'HEAD:./package-lock.json') return { status: 0, stdout: fx.headBlob + '\n', stderr: '' };
+      if (args[0] === 'rev-parse' && args[1] === ':./package-lock.json') return { status: 0, stdout: fx.indexBlob + '\n', stderr: '' };
+    }
+    if (cmd === 'npm') { fx.order.push('npm'); fx.npm.push({ args, cwd: o && o.cwd, timeout: o && o.timeout }); if (fx.onNpm) fx.onNpm(o.cwd); return { status: fx.onNpm ? 0 : 1, stdout: '', stderr: '' }; }
+    if (/service\.run_take\(/.test(String((o && o.input) || ''))) fx.order.push('run_take');
+    return inner(cmd, args, o);
+  };
+  mk('collector-good', DEPS);
+  const installAll = cwd => { for (const [k, v] of Object.entries(DEPS)) { mkdirSync(join(cwd, 'node_modules', k), { recursive: true }); writeFileSync(join(cwd, 'node_modules', k, 'package.json'), JSON.stringify({ name: k, version: v })); } };
   let n = 0;
-  const go = (argv, w, rn, extra = {}) => { const skillDir = join(root, 's' + (++n)); return cli(['seo', 'take', '--json', ...argv], env, { spawn: w.spawn, run: rn.run, seo: { skillDir, familySteps: extra.fam }, ...extra }).then(r => ({ ...r, skillDir })); };
+  const go = (argv, w, rn, extra = {}) => { const skillDir = join(root, 's' + (++n)); return cli(['seo', 'take', '--json', ...argv], env, { spawn: fakeSpawn(w.spawn), run: rn.run, seo: { skillDir, familySteps: extra.fam }, ...extra }).then(r => ({ ...r, skillDir })); };
   const said = (name, ok, d = '') => check('seo take: ' + name, ok === true, d);
 
   // the wall: staging only (the beta uses the staging owner URL); any other target, or none, is refused before a database is asked
@@ -137,7 +161,7 @@ export async function takeTests({ check, cli }) {
     const pewp = folder({ seeds: BIG }), w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), fetches = [];
     const fetch = async (url, init) => { fetches.push({ url, at: sqlAll(w) }); return { ok: true, status: 200, text: async () => '{}' }; };
     const skillDir = join(root, 's' + (++n)), env2 = { ...env, STAGING_SUPABASE_REF: 'testref', STAGING_SUPABASE_SECRET_KEY: 'test-secret-key-value' };
-    const r = await cli(['seo', 'take', '--json', ...ARGS], env2, { spawn: w.spawn, run: rn.run, fetch, seo: { skillDir } });
+    const r = await cli(['seo', 'take', '--json', ...ARGS], env2, { spawn: fakeSpawn(w.spawn), run: rn.run, fetch, seo: { skillDir } });
     const all = sqlAll(w), di = all.indexOf('service.run_document('), wi = all.indexOf('service.run_wait(');
     const path = RUN.workspace_id + '/' + ID + '/research/seeds.json';
     said('a re-wait of an approval file over the body limit uploads it and sends storage_path + the NEW sha256 (no body), the upload and the document before the wait', fetches.length === 1 && fetches[0].url.endsWith('/audit/' + path) && !/service\.run_wait\(/.test(fetches[0].at) && di >= 0 && wi > di && all.includes("'approval-seeds', 'research/seeds.json', null, '" + path + "', '" + sha(BIG) + "'") && !all.includes('xxxxxxxx') && !r.all.includes('xxxxxxxx'), JSON.stringify({ f: fetches.length, di, wi, e: r.all.slice(0, 300) }) + all.slice(0, 500)); }
@@ -147,7 +171,7 @@ export async function takeTests({ check, cli }) {
   { const BIG = JSON.stringify({ queries: [{ query: 'test plumber near me', from: 'owner' }], pad: 'x'.repeat(210000) });
     folder({ seeds: BIG }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), fetch = async () => { throw new Error('network is down'); };
     const skillDir = join(root, 's' + (++n)), env2 = { ...env, STAGING_SUPABASE_REF: 'testref', STAGING_SUPABASE_SECRET_KEY: 'test-secret-key-value' };
-    const r = await cli(['seo', 'take', '--json', ...ARGS], env2, { spawn: w.spawn, run: rn.run, fetch, seo: { skillDir } });
+    const r = await cli(['seo', 'take', '--json', ...ARGS], env2, { spawn: fakeSpawn(w.spawn), run: rn.run, fetch, seo: { skillDir } });
     said('APPROVAL-NOT-SENT (1): an upload that throws ends the run blocked with the error, no run_wait', notSent(r, w, 'network is down'), sqlAll(w).slice(0, 300) + r.all.slice(0, 300)); }
   { const pewp = folder(); rmSync(join(pewp, 'research', 'seeds.json')); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0), r = await go(ARGS, w, rn);
     said('APPROVAL-NOT-SENT (2): a file that is not in the run folder ends the run blocked, no run_wait', notSent(r, w, 'the file is not in the run folder'), sqlAll(w).slice(0, 300) + r.all.slice(0, 300)); }
@@ -166,7 +190,7 @@ export async function takeTests({ check, cli }) {
     const pewp = folder({ seeds: BIG }); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()] }), rn = runner(0);
     const msg = "ENOENT: no such file or directory, open '" + pewp + "/research/seeds.json' (also C:\\other\\x.json) and '" + "D:\\Invented Zorbel Folder\\deep dir\\y.json" + "'", fetch = async () => { throw new Error(msg); };
     const skillDir = join(root, 's' + (++n)), env2 = { ...env, STAGING_SUPABASE_REF: 'testref', STAGING_SUPABASE_SECRET_KEY: 'test-secret-key-value' };
-    const r = await cli(['seo', 'take', '--json', ...ARGS], env2, { spawn: w.spawn, run: rn.run, fetch, seo: { skillDir } });
+    const r = await cli(['seo', 'take', '--json', ...ARGS], env2, { spawn: fakeSpawn(w.spawn), run: rn.run, fetch, seo: { skillDir } });
     const all = sqlAll(w), ends = all.split('\n').filter(l => /service\.run_end\(/.test(l)).join('\n'), shown = ends + r.json.data.text + String(r.json.data.took[0].error);
     said('APPROVAL-NOT-SENT (4): a thrown message with laptop paths stores no absolute path', !ends.includes(pewp) && !ends.includes(pewp.replace(/\\/g, '/')) && !shown.includes('other') && !shown.includes('Zorbel') && !shown.includes('deep dir') && ends.includes('research/seeds.json') && ends.includes('<path>') && /'blocked'/.test(ends) && !/service\.run_wait\(/.test(all) && r.json.data.took[0].state === 'blocked', ends.slice(0, 400)); }
   { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ confirmed: false, confirmed_by: null })] }), rn = runner(0);
@@ -231,5 +255,30 @@ export async function takeTests({ check, cli }) {
   { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()], run: FRUN }), rn = runner(0); await go(ARGS, w, rn, { fam: famOf() });
     const args = rn.calls.length === 1 ? rn.calls[0].args.slice(1) : [];
     said('T4 a resumed family run spawns seo resume with --only STEPS and no --again', args.join(' ') === 'seo resume profile:test-take --client test-take --only psi,crux,capture', JSON.stringify(args)); }
+  // ---- COLLECTOR-DEPS: the locked collector packages are checked before the first run_take
+  const NPM_ARGS = JSON.stringify(['ci', '--ignore-scripts', '--no-audit', '--no-fund']);
+  const takeIn = async (home, over = {}) => { fx.reset(over); const w = world([RUN]), rn = runner(0); const r = await go(ARGS, w, rn).catch(e => ({ exit: -1, all: String(e) })); return { r, w, rn }; };
+  const withHome = async (home, over, fn) => { const keep = env.OMNIFRAME_COLLECTOR_HOME; env.OMNIFRAME_COLLECTOR_HOME = home; try { return await fn(await takeIn(home, over)); } finally { env.OMNIFRAME_COLLECTOR_HOME = keep; } };
+  { const home = mk('c-r1');
+    await withHome(home, { onNpm: installAll }, ({ r, w, rn }) => said('R1 no node_modules: npm ci runs once with the four flags in the collector folder, then run_take, then the child', fx.npm.length === 1 && JSON.stringify(fx.npm[0].args) === NPM_ARGS && resolve(fx.npm[0].cwd) === resolve(home) && fx.order[0] === 'npm' && fx.order[1] === 'run_take' && r.exit === 0 && rn.calls.length === 1, JSON.stringify([fx.npm, fx.order, r.exit]))); }
+  { const home = mk('c-r2a');
+    await withHome(home, {}, ({ r, rn }) => said('R2 a failed npm ci ends BLOCKED with the one line, no run_take, no child', r.exit === 3 && r.json.code === 'BLOCKED' && r.json.error === 'collector dependencies not installed at ' + resolve(home) + ' (patchright missing or not 9.1.0): run npm ci in ' + resolve(home) && !fx.order.includes('run_take') && rn.calls.length === 0, r.all.slice(0, 300))); }
+  { const home = mk('c-r2b');
+    await withHome(home, { onNpm: cwd => { installAll(cwd); writeFileSync(join(cwd, 'node_modules', 'ghost-cursor', 'package.json'), JSON.stringify({ version: '0.0.1' })); } }, ({ r, rn }) => said('R2 an install that leaves a version off the lock ends BLOCKED naming that package, no run_take', r.exit === 3 && /\(ghost-cursor missing or not 9\.3\.0\)/.test(r.json.error || '') && !fx.order.includes('run_take') && rn.calls.length === 0, r.all.slice(0, 300))); }
+  { const home = mk('c-r3', DEPS);
+    await withHome(home, {}, ({ r, rn }) => said('R3 all four at the locked versions: no npm, run_take as before', fx.npm.length === 0 && fx.order[0] === 'run_take' && r.exit === 0 && r.json.data.took[0].state === 'done' && rn.calls.length === 1, JSON.stringify([fx.npm, fx.order, r.exit]))); }
+  { const home = mk('c-r5');
+    await withHome(home, { hashBlob: 'b'.repeat(40) }, ({ r, rn }) => said('R5 an edited lock is refused: no npm, no run_take, no child', r.exit === 3 && r.json.error === 'collector lock at ' + resolve(home) + ' differs from the committed lock: no install from an edited lock' && fx.npm.length === 0 && !fx.order.includes('run_take') && rn.calls.length === 0, r.all.slice(0, 300))); }
+  { const home = mk('c-f1');   // F1: a lock edit that is staged but not committed has its blob in the index, so only the blob at HEAD tells
+    await withHome(home, { hashBlob: 'd'.repeat(40), indexBlob: 'd'.repeat(40) }, ({ r, rn }) => said('F1 a staged but uncommitted lock edit is refused: no npm, no run_take, no child', r.exit === 3 && r.json.error === 'collector lock at ' + resolve(home) + ' differs from the committed lock: no install from an edited lock' && fx.npm.length === 0 && !fx.order.includes('run_take') && rn.calls.length === 0, r.all.slice(0, 300))); }
+  { const home = mk('c-f2');   // F2: npm ci is given 600000 ms; a stop at the limit leaves a package missing and the second check blocks
+    await withHome(home, { onNpm: installAll }, () => said('F2 npm ci is spawned with a 600000 ms timeout', fx.npm.length === 1 && fx.npm[0].timeout === 600000, JSON.stringify(fx.npm))); }
+  { const home = mk('c-r4a', DEPS), home2 = mk('c-r4b');
+    for (const [h, over, label] of [[home, {}, 'a good folder spawns nothing and says OK'], [home2, { onNpm: installAll }, 'a missing install runs the same npm ci once']]) {
+      fx.reset(over); const r = await cli(['setup', 'collector', '--json'], { OMNIFRAME_COLLECTOR_HOME: h }, { spawn: fakeSpawn(() => ({ status: 0, stdout: '', stderr: '' })) });
+      const j = JSON.parse(r.stdout);
+      said('R4 setup collector: ' + label, r.exit === 0 && j.ok === true && /^OK: /.test(j.data.text) && (h === home ? fx.npm.length === 0 : fx.npm.length === 1 && JSON.stringify(fx.npm[0].args) === NPM_ARGS), r.stdout.slice(0, 300)); }
+    fx.reset({ hashBlob: 'c'.repeat(40) }); const r5 = await cli(['setup', 'collector', '--json'], { OMNIFRAME_COLLECTOR_HOME: home2 }, { spawn: fakeSpawn(() => ({ status: 0, stdout: '', stderr: '' })) });
+    said('R5 setup collector refuses an edited lock too', r5.exit === 3 && fx.npm.length === 0, r5.stdout.slice(0, 300)); }
   rmSync(root, { recursive: true, force: true });
 }
