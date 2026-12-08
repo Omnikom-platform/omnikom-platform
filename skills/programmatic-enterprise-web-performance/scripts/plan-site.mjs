@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { validate, validateBusiness } from "./targets-validate.mjs";
 import { tokens, overlap, slugify, titleCase, STOP, THRESHOLD } from "./lib-text.mjs";
 import { normPath } from "./lib-site.mjs";
-import { loadIndustry, RULES_DIR } from "./lib-plan.mjs";
+import { loadIndustry, RULES_DIR, readFindings } from "./lib-plan.mjs";
 import { compatibleTypes } from "./lib-growth.mjs";
 import * as state from "./state.mjs";
 import * as approveLib from "./approve.mjs";
@@ -411,6 +411,10 @@ const phraseMissing = (kept || []).filter((p) => !clusterPages.some((x) => heldB
 writeJson("gaps.json", { version: 1, generatedAt: OPTS.today,
   services: { state: svcList ? "from-services-list" : "from-clusters-only", missing: svcMissing },
   phrases: { state: kept ? "checked" : "not-checked", kept: kept ? kept.length : 0, missing: phraseMissing } });
+const found = readFindings(pewp, path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "client-copy", "fixes.json"));   // line G6b83ee1 / G51e5e9e: the plan reads the judge's analysis and the run's places
+const findLines = found.causes.length || found.places.length || found.line
+  ? [...found.causes.map((c) => `- fix ${c.id}: ${c.text || "(no words for this fix in client-copy/fixes.json)"}`), ...(found.places.length ? [`Places: ${found.places.join("; ")}`] : []), ...(found.line ? [`Position: ${found.line}`] : [])]
+  : ["Findings: none read (no analysis.json plan rows, no places in position.json)"];
 const gapLines = [
   ...(svcList ? svcMissing.map((s) => `service with no page: ${s}`) : ["services: checked against the page queries only (business.json has no services list)"]),
   ...(kept ? [`${pages.length} pages for ${kept.length} kept phrases`, ...phraseMissing.map((p) => `kept phrase with no page: ${p}`)] : ["phrases: not checked (no phrases-check output)"]),
@@ -421,6 +425,7 @@ fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.
   "Page titles:", ...pages.map((x) => `- ${x.path}: ${x.title}`), "",
   "This is the page plan (the file plan/sitemap.json): which pages the site should have and which search each one targets. It is not the sitemap file search engines read (sitemap.xml); that file is made later from the pages that are built.", "",
   "| Rank | Item | Impact | Effort | Quick win |", "|---|---|---|---|---|", ...order.map((x) => `| ${x.rank} | ${x.what} | ${x.impact} | ${x.effort} | ${x.quickWin ? "yes" : ""} |`), "",
+  ...(found.causes.length ? ["Fixes from the analysis (task rows):"] : []), ...findLines, ...(found.unread.length ? [`Not read (cannot be parsed): ${found.unread.join(", ")}`] : []), "",
   ...gapLines, "",
   `Programmatic data source: ${OPTS.dataSource || "TO DECIDE (plan/programmatic.json)"}.`, `Off-site link gap: ${offsite.links.status}.`,
   ...(pm ? [`Prompt map (${pm.rel}): ${promptLine}; the file plan/prompt-coverage.json says which page answers which prompt.`] : []), ""].join("\n"));

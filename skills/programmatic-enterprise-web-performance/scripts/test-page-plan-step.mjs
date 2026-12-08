@@ -76,6 +76,44 @@ async function scenarios(dir, mu = null) {
     rmTmp(tmp);
   }
 
+  // S8 (job PLAN-READS-FINDINGS): plan-site reads analysis.json (the plan rows, each a fix) and position.json (the places, with profile.json's position line);
+  // summary.md names each fix and each place, and plan/sitemap.json keeps its keys. An invented bakery, two fixes, two places; no network.
+  const t8 = mkTmp("pageplan-find");
+  try {
+    const pewp = path.join(t8, "pewp");
+    fs.cpSync(path.join(FIX, "pewp"), pewp, { recursive: true });
+    const bizPath = path.join(pewp, "business.json");
+    fs.mkdirSync(path.join(pewp, "approved"), { recursive: true });
+    fs.copyFileSync(bizPath, path.join(pewp, "approved", "business.json"));
+    const sha = createHash("sha256").update(fs.readFileSync(bizPath)).digest("hex");
+    fs.writeFileSync(path.join(pewp, "approved", "lock.json"), JSON.stringify({ business: { approvedBy: "Test Owner", files: { "business.json": sha } } }));
+    const run8 = () => spawnSync(process.execPath, [path.join(dir, "plan-site.mjs"), pewp, ...PLAN_FLAGS, "--require-approved-business"], { encoding: "utf8", timeout: 120000 });
+    const bare = run8();
+    const keysBare = bare.status === 0 ? Object.keys(J(path.join(pewp, "plan", "sitemap.json"))).join(",") : "";
+    const sumBare = fs.existsSync(path.join(pewp, "plan", "summary.md")) ? fs.readFileSync(path.join(pewp, "plan", "summary.md"), "utf8") : "";
+    check("S8a: with no analysis.json and no position.json the plan still passes and summary.md says no findings were read", bare.status === 0 && /Findings: none read/.test(sumBare), bare.status + " " + sumBare.slice(0, 200));
+    writeJ(path.join(pewp, "analysis.json"), { business: "Invented Loaves Bakery", plan: [{ fix: "speed", why: "The phone page is slow." }, { fix: "card", why: "Profiles are not named." }] });
+    writeJ(path.join(pewp, "position.json"), { position: { site: "none", reach: "local", places: [{ id: "p1", kind: "branch", city: "Ashford Vale", state: "OR", address: "1 Mill Lane", profile: "none" }, { id: "p2", kind: "served", city: "Brook End", state: "OR", address: "", profile: "none" }] }, answers: [] });
+    writeJ(path.join(pewp, "profile.json"), { step: "client-profile", position: { line: "local bakery with no site", state: "given", fired: ["site-none"], notes: [] }, stations: [] });
+    const withF = run8();
+    const sumF = fs.existsSync(path.join(pewp, "plan", "summary.md")) ? fs.readFileSync(path.join(pewp, "plan", "summary.md"), "utf8") : "";
+    const keysF = withF.status === 0 ? Object.keys(J(path.join(pewp, "plan", "sitemap.json"))).join(",") : "";
+    check("S8: summary.md names each fix of analysis.json (speed, card) as a task row", withF.status === 0 && /^- fix speed: /m.test(sumF) && /^- fix card: /m.test(sumF), withF.status + " " + withF.stdout.slice(0, 200) + " | " + sumF.slice(0, 400));
+    check("S8b: summary.md names each place of position.json (Ashford Vale, Brook End) and the position line of profile.json", /Ashford Vale/.test(sumF) && /Brook End/.test(sumF) && /local bakery with no site/.test(sumF), sumF.slice(0, 400));
+    check("S8c: plan/sitemap.json keeps the same keys with and without the findings", keysBare !== "" && keysBare === keysF, keysBare + " vs " + keysF);
+    // S8d: the id is shown with its words from client-copy/fixes.json (a mutant copy of scripts/ has no client-copy beside it: the check then stands down)
+    const fixesFile = path.join(dir, "..", "client-copy", "fixes.json");
+    const speedWords = fs.existsSync(fixesFile) ? ((J(fixesFile).find((x) => x.id === "speed") || {}).fix || "NO-SPEED-ROW") : null;
+    check("S8d: the fix row carries the words of that fix from client-copy/fixes.json", speedWords === null || sumF.includes("- fix speed: " + speedWords), String(speedWords) + " | " + sumF.slice(0, 400));
+    // S8e: an analysis.json that cannot be parsed is named in summary.md, never guessed; the plan still passes
+    fs.writeFileSync(path.join(pewp, "analysis.json"), "{ not json");
+    const badA = run8();
+    const sumBad = fs.existsSync(path.join(pewp, "plan", "summary.md")) ? fs.readFileSync(path.join(pewp, "plan", "summary.md"), "utf8") : "";
+    check("S8e: an unparseable analysis.json is named as not read and no fix row is made from it", badA.status === 0 && /^Not read \(cannot be parsed\): analysis\.json/m.test(sumBad) && !/^- fix /m.test(sumBad), badA.status + " | " + sumBad.slice(0, 400));
+  } finally {
+    rmTmp(t8);
+  }
+
   // S7: one run ends with the PDF and the page plan both done (no order promised: no edge joins the two)
   const t7 = mkTmp("pageplan-run");
   try {
@@ -138,6 +176,9 @@ const MUTANTS = [
   { name: "summary count off by one", patches: [{ file: "plan-site.mjs", from: "`${pages.length} pages (", to: "`${pages.length + 1} pages (" }], expect: [/^S2b:/, /^S6:/] },
   { name: "the --as-step flag ignored", patches: [{ file: "plan-site.mjs", from: 'if (args.includes("--as-step")) {', to: "if (false) {" }], expect: [/^S3:/, /^S5:/] },
   { name: "summary drops its first title", patches: [{ file: "plan-site.mjs", from: "pages.map((x) => \x60- \x24{x.path}", to: "pages.slice(1).map((x) => \x60- \x24{x.path}" }], expect: [/^S2b:/] },
+  { name: "plan-site stops reading analysis.json", patches: [{ file: "lib-plan.mjs", from: "const an = rd(\"analysis.json\");", to: "const an = null;" }], expect: [/^S8:/] },
+  { name: "plan-site stops reading the places of position.json", patches: [{ file: "lib-plan.mjs", from: "if (pos && Array.isArray(pos.places))", to: "if (false && pos && Array.isArray(pos.places))" }], expect: [/^S8b:/] },
+  { name: "plan-site stops reading profile.json's position line", patches: [{ file: "lib-plan.mjs", from: "if (isObj(pr) && isObj(pr.position) &&", to: "if (false && isObj(pr) && isObj(pr.position) &&" }], expect: [/^S8b:/] },
 ];
 
 process.exitCode = await main({ label: "PAGE PLAN STEP", scenarios, MUTANTS, scriptsDir, argv });
