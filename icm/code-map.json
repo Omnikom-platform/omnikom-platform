@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1401,
+    "sources": 1406,
     "unowned": 0
   },
   "files": [
@@ -140,6 +140,8 @@
     {"path":"apps/dashboard/src/pages/staff/entries-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/entries-view.ts","owner":"platform-build","exports":["EntriesModel","WORDS","entriesView"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/industries.ts","owner":"platform-build","exports":["INDUSTRIES","industryOptions"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/intake.model.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/intake.model.ts","owner":"platform-build","exports":["EMPTY_INTAKE","GOALS","IntakeForm","KIND_OPTIONS","LAUNCH","intakeAnswers","saveIntake"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-calls.ts","owner":"platform-build","exports":["Send","partsCalls"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-view.ts","owner":"platform-build","exports":["ACTIVE_RUN_STATES","ActiveRun","BoardClient","BoardPart","ClientBoard","FlipResult","GatherCheck","PartData","PartLine","PartMode","PlanEntry","QueueRun","SetPart","SetPartMode","WORDS","applyAll","canGather","flipPart","makeGatherer","missingPartIds","partView","pillReason","reasonOk"],"tests":["apps/dashboard/src/pages/staff/client-page-view.test.ts","apps/dashboard/src/pages/staff/parts-view.test.ts","apps/dashboard/tests/unit-mutants.test.mjs"],"feature":""},
@@ -160,6 +162,8 @@
     {"path":"apps/dashboard/src/pages/staff/staff-mfa.ts","owner":"platform-build","exports":["AlreadyEnrolled","EnrolState","Enrolled","Mfa","enrolAfter","pairCode","pairingAfter","startEnrol","submitCode","verifiedFactorId"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/AnswerList.tsx","owner":"platform-build","exports":["AnswerList"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepBusiness.tsx","owner":"platform-build","exports":["StepBusiness"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/steps/StepIntake.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/steps/StepIntake.tsx","owner":"platform-build","exports":["StepIntake"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepLink.tsx","owner":"platform-build","exports":["StepLink"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepPlaces.tsx","owner":"platform-build","exports":["StepPlaces"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepReach.tsx","owner":"platform-build","exports":["StepReach"],"tests":[],"feature":""},
@@ -879,6 +883,7 @@
     {"path":"supabase/migrations/20261206000062_plan_inputs.sql","owner":"platform-build","exports":["fn:service.plan_inputs"],"tests":[],"feature":""},
     {"path":"supabase/migrations/20261208000066_client_board_score.sql","owner":"platform-build","exports":["fn:service.client_board"],"tests":[],"feature":""},
     {"path":"supabase/migrations/20261208000067_gather_per_family.sql","owner":"platform-build","exports":["fn:service.queue_run","fn:service.run_take"],"tests":[],"feature":""},
+    {"path":"supabase/migrations/20261208000068_intake_questions.sql","owner":"platform-build","exports":["fn:private.intake_ok","fn:private.intake_packs","fn:private.run_position","fn:service.run_take","fn:service.set_answer"],"tests":["apps/dashboard/src/pages/staff/intake.model.test.ts"],"feature":""},
     {"path":"supabase/ops/alerts.mjs","owner":"platform-build","exports":["ALERTS","RULES","Stop","deliver","environmentOf","main","parseArgs","pgEnv","render","runQueries","statusData"],"tests":["supabase/ops/test/6b-alerts-fixture.mjs","supabase/ops/test/6b-mutate.mjs","supabase/ops/test/alerts-test-alert.test.mjs","supabase/ops/test/alerts.test.mjs"],"feature":""},
     {"path":"supabase/ops/backup.mjs","owner":"platform-build","exports":["DEFAULT_RECIPIENT","MAX_BYTES","Stop","labelOf","main","parseArgs","pgEnv","readRecipient","regionOf","scrubber","signV4","sizeS3","stampOf","uploadS3"],"tests":["supabase/ops/test/6b-fake-s3.mjs","supabase/ops/test/6b-mutate.mjs","supabase/ops/test/backup.test.mjs","supabase/ops/test/bring-up.test.mjs","tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"supabase/ops/bring-up.mjs","owner":"platform-build","exports":["bringUp","secretNames"],"tests":["supabase/ops/test/bring-up.test.mjs"],"feature":""},

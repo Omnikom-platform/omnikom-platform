@@ -5827,5 +5827,81 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   assert (select count(*) = 1 from jsonb_array_elements(b -> 'clients') c where c ->> 'id' = 'b0a2d000-0000-0000-0000-0000000000a1' and (c -> 'pct') = '37'::jsonb), 'T-board-score-d the whole board lists the scored client once with its pct';
 end $$;
 
+-- ===== T68 INTAKE-QUESTIONS (migration 68): the snapshot carries who confirmed each answer and when; run_take carries the name; the 8 intake keys take their shape. TEST rows only. Mutants "intake68: ..." in run-local.mjs =====
+insert into workspaces (id, slug, name, industry) values ('68686868-0000-0000-0000-000000000000', 'te' || 'st-t68', 'TEST T68', 'test');
+insert into engine_parts (workspace_id, part) select '68686868-0000-0000-0000-000000000000', p from unnest(enum_range(null::engine_part)) p;
+-- the earlier blocks left queued runs: only this client may hold one, so the run taken is ours
+delete from audit_runs where workspace_id <> '68686868-0000-0000-0000-000000000000';
+-- (a) the snapshot: a confirmed answer carries who and when, an unconfirmed one carries the three keys as null
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '68686868-0000-0000-0000-000000000000'; a1 uuid; r uuid; x jsonb; y jsonb; at_ text; begin
+  a1 := service.set_answer(s, w, 'offer', '', '"T68 sells doors"'::jsonb, 'told');
+  perform service.set_answer(s, w, 'audience', '', '"T68 households"'::jsonb, 'told');
+  update business_answers set at = now() - interval '2 hours' where id = a1;   -- one transaction has one now(): without this the answer's time and the confirmation's time are the same text
+  perform service.confirm_answer(s, a1);
+  r := service.queue_run(s, w);
+  select a.position -> 'answers' into x from audit_runs a where a.id = r;
+  y := (select e from jsonb_array_elements(x) e where e ->> 'question' = 'offer');
+  at_ := (select to_char(b.confirmed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') from business_answers b where b.id = a1);
+  assert y ->> 'confirmed_by' = '00000000-0000-0000-0000-00000000005f', 'T68a the confirmed answer carries confirmed_by';
+  assert y ->> 'confirmed_by_name' is not distinct from (select to_jsonb(t) ->> 'name' from staff t where t.user_id = '00000000-0000-0000-0000-00000000005f'), 'T68a the confirmed answer carries the staff name';
+  assert (select p.prosrc from pg_proc p where p.oid = 'private.run_position(uuid)'::regprocedure) like '%''confirmed_by_name'', (select to_jsonb(s) ->> ''name'' from public.staff s where s.user_id = a.confirmed_by)%', 'T68a the name is read from the staff row of confirmed_by (public.staff has no name column today, so the value above is null until one exists)';
+  assert (select b.at < b.confirmed_at from business_answers b where b.id = a1), 'T68a the answer was written before it was confirmed';
+  assert y ->> 'confirmed_at' = at_ and at_ is not null and y ->> 'confirmed_at' ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$', 'T68a the confirmed answer carries confirmed_at as ISO text: ' || coalesce(y ->> 'confirmed_at', 'null');
+  assert y ->> 'question' = 'offer' and y ->> 'item' = '' and y -> 'value' = '"T68 sells doors"'::jsonb and y ->> 'source' = 'told', 'T68a question, item, value and source stay';
+  y := (select e from jsonb_array_elements(x) e where e ->> 'question' = 'audience');
+  assert y ? 'confirmed_by' and y ? 'confirmed_by_name' and y ? 'confirmed_at', 'T68a an unconfirmed answer still has the three keys';
+  assert jsonb_typeof(y -> 'confirmed_by') = 'null' and jsonb_typeof(y -> 'confirmed_by_name') = 'null' and jsonb_typeof(y -> 'confirmed_at') = 'null', 'T68a an unconfirmed answer has all three null';
+  -- (b) run_take carries the workspace name beside the slug
+  assert service.run_take('t68-a') ->> 'name' = 'TEST T68', 'T68b run_take carries the workspace name';
+end $$;
+-- (c) each new key takes a good value (item '')
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '68686868-0000-0000-0000-000000000000'; p text; begin
+  foreach p in array array['b2b-staffing-service', 'cash-home-buyer', 'editorial-media', 'insurance-agency', 'real-estate-agent', 'local-service'] loop
+    perform service.set_answer(s, w, 'kind', '', to_jsonb(p), 'told');
+  end loop;
+  perform service.set_answer(s, w, 'offer', '', '"Doors"'::jsonb, 'told');
+  perform service.set_answer(s, w, 'audience', '', '"Households"'::jsonb, 'told');
+  perform service.set_answer(s, w, 'goals', '', '["leads", "calls", "bookings", "sales"]'::jsonb, 'told');
+  perform service.set_answer(s, w, 'goals', '', '["sales"]'::jsonb, 'told');
+  perform service.set_answer(s, w, 'competitors', '', '[]'::jsonb, 'told');
+  perform service.set_answer(s, w, 'competitors', '', '["rival.example"]'::jsonb, 'told');
+  perform service.set_answer(s, w, 'brand.constraints', '', '[]'::jsonb, 'told');
+  perform service.set_answer(s, w, 'brand.constraints', '', '["no price claims"]'::jsonb, 'told');
+  perform service.set_answer(s, w, 'existing.searchConsole', '', 'true'::jsonb, 'told');
+  perform service.set_answer(s, w, 'existing.searchConsole', '', 'false'::jsonb, 'told');
+  foreach p in array array['live', 'preview', 'planned'] loop
+    perform service.set_answer(s, w, 'launchState', '', to_jsonb(p), 'told');
+  end loop;
+  assert (select count(*) from business_answers where workspace_id = w and question in ('kind', 'offer', 'audience', 'goals', 'competitors', 'brand.constraints', 'existing.searchConsole', 'launchState')) = 8, 'T68c the 8 keys are one row each';
+  assert (select value from business_answers where workspace_id = w and question = 'brand.constraints') = '["no price claims"]'::jsonb, 'T68c the last good value is kept';
+end $$;
+-- (d) a wrong shape is refused, and nothing is written; a key that is not one of the 8 is not touched by the check
+do $$ declare w text := '68686868-0000-0000-0000-000000000000'; n bigint; c text[]; q text; begin
+  n := (select count(*) from business_answers where workspace_id = w::uuid);
+  foreach c slice 1 in array array[
+    array['kind', '"plumber"'], array['kind', '7'], array['kind', '["local-service"]'], array['offer', '""'], array['offer', '"   "'], array['offer', '5'], array['audience', 'null'], array['audience', '["x"]'],
+    array['goals', '[]'], array['goals', '"leads"'], array['goals', '["leads", "fame"]'], array['goals', '["leads", "leads"]'], array['goals', '[1]'],
+    array['competitors', '"rival.example"'], array['competitors', '[1]'], array['competitors', '[""]'],
+    array['brand.constraints', '"none"'], array['brand.constraints', '[null]'],
+    array['existing.searchConsole', '"yes"'], array['existing.searchConsole', '1'], array['existing.searchConsole', 'null'],
+    array['launchState', '"soon"'], array['launchState', 'true'], array['launchState', '"LIVE"']] loop
+    q := format('select service.set_answer(test.cl(%L, %L), %L, %L, %L, %L::jsonb, %L)', '00000000-0000-0000-0000-00000000005f', 'aal2', w, c[1], '', c[2], 'told');
+    perform test.expect_error(q, 'I-ANSWER intake');
+  end loop;
+  perform test.expect_error(format('select service.set_answer(test.cl(%L, %L), %L, %L, %L, %L::jsonb, %L)', '00000000-0000-0000-0000-00000000005f', 'aal2', w, 'goals', 'x', '["leads"]', 'told'), 'I-ANSWER intake');
+  assert (select count(*) from business_answers where workspace_id = w::uuid) = n, 'T68d a refused value wrote no row';
+  assert (select value from business_answers where workspace_id = w::uuid and question = 'launchState') = '"planned"'::jsonb, 'T68d a refused value left the old one';
+  perform service.set_answer(test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'), w::uuid, 'test.free', '', '[]'::jsonb, 'told');
+  assert private.intake_ok('test.free', '[]'::jsonb) is null, 'T68d a key outside the 8 has no intake shape';
+end $$;
+-- (e) a changed intake value clears its confirmation, so a stamp never rides on a value nobody confirmed
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '68686868-0000-0000-0000-000000000000'; a1 uuid; begin
+  a1 := service.set_answer(s, w, 'launchState', '', '"live"'::jsonb, 'told');
+  perform service.confirm_answer(s, a1);
+  assert (select confirmed_at is not null from business_answers where id = a1), 'T68e confirmed';
+  perform service.set_answer(s, w, 'launchState', '', '"preview"'::jsonb, 'told');
+  assert (select confirmed_at is null and confirmed_by is null from business_answers where id = a1), 'T68e a changed value is unconfirmed again';
+end $$;
+
 select 'ALL TENANCY TESTS PASSED' as result;
 rollback;
