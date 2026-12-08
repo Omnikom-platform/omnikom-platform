@@ -1,0 +1,93 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { client } from './parts.test.kit';
+import { text, walk } from './tree.test.kit';
+import { HERO_WORDS, TILE_WORDS, GATHER_ALL_LABEL } from './client-page-view';
+
+// STAFF-SCREENS-BOARD-LAYOUT review 2: the client page as a screen. A loading or a failed read never shows the hero's "No score yet" or "No audit run yet" (they would be untrue);
+// the one Gather button goes through pressGatherAll and sends queue_run kind 'missing' once. Invented sample, nothing is a real client.
+const now = vi.hoisted(() => ({
+  data: { data: undefined, isLoading: false, isError: false } as { data: unknown; isLoading: boolean; isError: boolean },
+  run: { data: undefined, isLoading: false, isError: false } as { data: unknown; isLoading: boolean; isError: boolean },
+  send: undefined as unknown,
+}));
+vi.mock('react', async orig => ({ ...(await orig<object>()), useEffect: () => {}, useState: (i: unknown) => [i, () => {}], useRef: (i: unknown) => ({ current: i }) }));
+vi.mock('../../supabase', () => ({ supabase: {} }));
+vi.mock('../../api', () => ({ staffBeta: vi.fn(async () => null) }));
+vi.mock('./client-page-view', async orig => { const real = await orig<typeof import('./client-page-view')>(); return { ...real, pressGatherAll: vi.fn(real.pressGatherAll) }; });
+vi.mock('../../data', async orig => ({ ...(await orig<object>()), useClientBoard: () => ({ data: [board], isLoading: false, error: null }), useClientData: () => now.data }));
+vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children?: unknown }) => createElement('a', {}, children as never), useParams: () => ({ ws: 'ws-1' }), useNavigate: () => () => {} }));
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries() {} }), useQuery: () => now.run }));
+import { ClientPage } from './ClientPage';
+import { staffBeta } from '../../api';
+import * as view from './client-page-view';
+
+const board = { ...client, name: 'TEST sample client', pct: 37, first_break: 'serp', last_run: null, parts: [{ part: 'speed', mode: 'on' as const, reason: null, held_by_manager: false, data: 'missing' as const }] };
+const fam = (n: number) => ({ family: 'fam' + n, n, state: 'OK', have: n, of: 20, fixedBy: null, short: null, detail: null });
+const rows14 = Array.from({ length: 14 }, (_, i) => fam(14 - i));
+const HERO = 'aria-label="' + HERO_WORDS.score + '"';
+const page = () => renderToStaticMarkup(createElement(ClientPage, {}));
+const reset = () => { now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: rows14, golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false }; now.run = { data: { run: { id: 'r1' }, steps: [{ state: 'done' }, { state: 'done' }, { state: 'pending' }] }, isLoading: false, isError: false }; };
+
+describe('the hero of the client page tells the truth (DP-1.7-25)', () => {
+  it('full: the score, the first break, the steps run, one gather button and the 14 tiles in n order', () => {
+    reset();
+    const html = page();
+    expect(html).toContain(HERO);
+    expect(html).toContain('37%');
+    expect(html).toContain(HERO_WORDS.firstBreak + ': serp');
+    expect(html).toContain(HERO_WORDS.steps + ': 2 ' + TILE_WORDS.of + ' 3');
+    expect(html.split(GATHER_ALL_LABEL).length - 1).toBe(1);
+    expect([...html.matchAll(/data-family="([^"]+)"/g)].map(m => m[1])).toEqual(Array.from({ length: 14 }, (_, i) => 'fam' + (i + 1)));
+  });
+  it('while the client record is loading: no hero, so no "No score yet" and no "No audit run yet"', () => {
+    reset(); now.data = { data: undefined, isLoading: true, isError: false };
+    const html = page();
+    expect(html).not.toContain(HERO);
+    expect(html).not.toContain(HERO_WORDS.noRun);
+    expect(html).toContain('Loading');
+  });
+  it('while the run is loading: no hero', () => {
+    reset(); now.run = { data: undefined, isLoading: true, isError: false };
+    const html = page();
+    expect(html).not.toContain(HERO);
+    expect(html).not.toContain(HERO_WORDS.noRun);
+  });
+  it('a failed client record read says the score could not be read, never "No score yet"', () => {
+    reset(); now.data = { data: undefined, isLoading: false, isError: true };
+    const html = page();
+    expect(html).not.toContain(HERO);
+    expect(html).not.toContain(HERO_WORDS.noRun);
+    expect(html).toContain('The score could not be read.');
+  });
+  it('a failed run read says the score could not be read, never "No audit run yet"', () => {
+    reset(); now.run = { data: undefined, isLoading: false, isError: true };
+    const html = page();
+    expect(html).not.toContain(HERO);
+    expect(html).not.toContain(HERO_WORDS.noRun);
+    expect(html).toContain('The score could not be read.');
+  });
+  it('a read that answered with no score shows "No score yet" in the hero', () => {
+    reset(); now.data = { data: { client: null, rows: [], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false }; now.run = { data: { run: null, steps: [] }, isLoading: false, isError: false };
+    const html = page();
+    expect(html).toContain(HERO);
+    expect(html.slice(html.indexOf(HERO))).toContain(HERO_WORDS.noScore);
+    expect(html).toContain(HERO_WORDS.noRun);
+  });
+});
+
+describe('the one gather button of the client page goes through pressGatherAll', () => {
+  it('a press calls pressGatherAll once and sends queue_run with kind missing once, a second press while it flies sends nothing', async () => {
+    reset();
+    const tree = ClientPage();
+    const btn = walk(tree).find(e => e.type === 'button' && text(e) === GATHER_ALL_LABEL);
+    expect(btn).toBeDefined();
+    const onClick = (btn!.props as { onClick: () => void }).onClick;
+    onClick(); onClick();
+    await new Promise(r => setTimeout(r, 0));
+    expect(view.pressGatherAll).toHaveBeenCalled();
+    const calls = (staffBeta as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(c => c[0] === 'queue_run');
+    expect(calls).toEqual([['queue_run', { workspace: 'ws-1', kind: 'missing' }]]);
+  });
+});

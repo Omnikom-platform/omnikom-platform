@@ -5776,5 +5776,29 @@ drop function test.t61a(); drop function test.t61b(); drop function test.t61c();
 drop function test.t61_ref(text, jsonb, text, text); drop function test.t61_err(text, text); drop function test.t61_ar(jsonb, text, text, text, text); drop function test.t61_ae(jsonb, text, text, jsonb);
 drop function test.t61_mea(jsonb); drop function test.t61_req(jsonb); drop function test.t61_dep(jsonb); drop function test.t61_s();
 
+-- ===== T-board-score STAFF-SCREENS-BOARD-LAYOUT: service.client_board carries pct and first_break from public.client_score, null with no score =====
+reset role;
+insert into workspaces (id, slug, name, industry) values
+  ('b0a2d000-0000-0000-0000-0000000000a1', 'te' || 'st-t-board-score-a', 'TEST BOARD SCORE A', 'test'), ('b0a2d000-0000-0000-0000-0000000000a2', 'te' || 'st-t-board-score-b', 'TEST BOARD SCORE B', 'test');
+insert into public.client_score (workspace_id, pct, value, at_floor, "of", na, first_break) values ('b0a2d000-0000-0000-0000-0000000000a1', 37, 0.37, 5, 14, 1, 'serp');
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); b jsonb; x jsonb; begin
+  -- (a) a client with a score: pct and first_break come from client_score
+  b := service.client_board(s, 'b0a2d000-0000-0000-0000-0000000000a1');
+  x := b -> 'clients' -> 0;
+  assert jsonb_array_length(b -> 'clients') = 1, 'T-board-score-a one client asked, one client back';
+  assert x -> 'pct' = '37'::jsonb, 'T-board-score-a the client carries pct 37 from client_score';
+  assert x -> 'first_break' = '"serp"'::jsonb, 'T-board-score-a the client carries first_break serp from client_score';
+  -- (b) a client with no score: both keys are there and both are null (never 0, never missing)
+  b := service.client_board(s, 'b0a2d000-0000-0000-0000-0000000000a2');
+  x := b -> 'clients' -> 0;
+  assert x ? 'pct' and jsonb_typeof(x -> 'pct') = 'null', 'T-board-score-b a client with no score has pct null, never 0 and never left out';
+  assert x ? 'first_break' and jsonb_typeof(x -> 'first_break') = 'null', 'T-board-score-b a client with no score has first_break null';
+  -- (c) the other keys are as before
+  assert x ?& array['id', 'slug', 'name', 'industry', 'created_at', 'site', 'parts', 'answers', 'last_run'], 'T-board-score-c the board keeps its other keys';
+  -- (d) the whole board: one row per client, no row doubled by the join
+  b := service.client_board(s);
+  assert (select count(*) = 1 from jsonb_array_elements(b -> 'clients') c where c ->> 'id' = 'b0a2d000-0000-0000-0000-0000000000a1' and (c -> 'pct') = '37'::jsonb), 'T-board-score-d the whole board lists the scored client once with its pct';
+end $$;
+
 select 'ALL TENANCY TESTS PASSED' as result;
 rollback;
