@@ -26,6 +26,7 @@ export const TILE_WORDS = {
   empty: t('DP-1.7-26', 'No data families are recorded for this client yet.'),
 };
 export const GATHER_ALL_LABEL = t('DP-1.7-28', 'Gather all missing data');
+export const GATHER_WORDS = { loading: t('DP-1.7-28', 'The score is still loading.'), failed: t('DP-1.7-28', 'The score could not be read, so gathering is off.') };
 /** the id of the page button; a short tile links to it. It never says the verb, so a tile has no word of its own for it. */
 export const GATHER_ALL_ID = 'run-missing';
 
@@ -67,7 +68,10 @@ export function tilesView(rows: FamilyRow[], open: string[] = []): Tile[] {
 export const toggleTile = (open: string[], family: string): string[] => open.includes(family) ? open.filter(f => f !== family) : [...open, family];
 
 export interface GatherAllView { id: string; label: string; disabled: boolean; reason: string | null }
-export function gatherAllView(parts: BoardPart[], activeRun: ActiveRun | null): GatherAllView {
+/** the score's read state: while it loads or after it failed, the one gather button is off (SSBL gather fix) */
+export type ScoreRead = 'ok' | 'loading' | 'error';
+export function gatherAllView(parts: BoardPart[], activeRun: ActiveRun | null, read: ScoreRead = 'ok'): GatherAllView {
+  if (read !== 'ok') return { id: GATHER_ALL_ID, label: GATHER_ALL_LABEL, disabled: true, reason: read === 'loading' ? GATHER_WORDS.loading : GATHER_WORDS.failed };
   const c = canGather(parts, activeRun);
   return { id: GATHER_ALL_ID, label: GATHER_ALL_LABEL, disabled: !c.ok, reason: c.reason };
 }
