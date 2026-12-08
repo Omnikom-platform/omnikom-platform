@@ -238,7 +238,8 @@ function runChild(spawn, exe, args, opts, onData) {
     const take = ch => { const t = String(ch); text += t; onData(t); };
     c.stdout?.on('data', take); c.stderr?.on('data', take);
     c.on('error', e => end(false, '\n' + e.message));
-    c.on('close', code => end(code === 0));
+    // a child that ends by a signal (the runner's kill) or a non-zero code leaves no summary of its own: say how it ended, in the log and in the tail
+    c.on('close', (code, sig) => { const how = code === 0 ? '' : `child ended: ${sig ? 'signal ' + sig : 'exit ' + code}\n`; if (how) onData(how); end(code === 0, how); });
   });
 }
 

@@ -37,4 +37,33 @@ check('the none-ran check is skipped only under the quiet pass and --no-mutants'
 check('the port mutants do not run under --changed-migration', /const portSel = \(NO_MUTANTS \|\| CHANGED\.length\) \? \[\]/.test(rl));
 const tn = readFileSync(join(HERE, 'tenancy.test.sql'), 'utf8'), sh = readFileSync(join(HERE, 'local-shim.sql'), 'utf8');
 check('tenancy.test.sql still creates t32_writer and t33_purger itself (it also runs with no shim: staging, restore drill, omnikom apply)', ['t32_writer', 't33_purger'].every(r => new RegExp("execute 'create role " + r + "'").test(tn)));
-process.exit(failed ? 1 : 0);
+// TRAIN-1 fix 8: run-local never ends with a bare process.exit (Node drops output still queued on a pipe, and CI lost the summary of the database walls twice)
+check('run-local.mjs has no bare process.exit (it ends through exitAfterFlush, which lets stdout and stderr drain first)', !/process\.exit\(/.test(rl) && /import \{ exitAfterFlush \} from '\.\/lib\/flush-exit\.mjs'/.test(rl) && /exitAfterFlush\(failed \? 1 : 0\)/.test(rl), (rl.match(/process\.exit\([^)]*\)/g) || []).join(' '));
+check('run-local.mjs counts a failure in ONE place (fail), which prints a RED line on stderr at once', (rl.match(/failed\+\+/g) || []).length === 1 && /console\.error\(`RED \$\{msg\}`\)/.test(rl), String((rl.match(/failed\+\+/g) || []).length));
+check('run-local.mjs prints a RED line when a pool worker dies, then lets the crash through', /pool worker died/.test(rl) && /catch \(e\) \{ red\(/.test(rl));
+{
+  const { spawn } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { pathToFileURL } = await import('node:url');
+  const d = mkdtempSync(join(tmpdir(), 'omk-flush-'));
+  const script = join(d, 'child.mjs');
+  writeFileSync(script, `import { exitAfterFlush } from ${JSON.stringify(pathToFileURL(join(HERE, 'lib', 'flush-exit.mjs')).href)};
+process.stdout.write('o'.repeat(4000000) + '\\nEND-OUT\\n');
+process.stderr.write('e'.repeat(1000000) + '\\nEND-ERR\\n');
+await exitAfterFlush(3);
+`);
+  const got = await new Promise(res => {
+    const c = spawn(process.execPath, [script], { stdio: ['ignore', 'pipe', 'pipe'] });
+    let o = 0, e = 0, ot = '', et = '';
+    c.stdout.pause(); c.stderr.pause();   // a slow reader: the child's writes queue, as on a CI runner
+    c.stdout.on('data', b => { o += b.length; ot = (ot + b.toString('latin1')).slice(-12); });
+    c.stderr.on('data', b => { e += b.length; et = (et + b.toString('latin1')).slice(-12); });
+    c.on('close', code => res({ code, o, e, ot, et }));
+    setTimeout(() => { c.stdout.resume(); c.stderr.resume(); }, 500);
+  });
+  rmSync(d, { recursive: true, force: true });
+  check('exitAfterFlush: 4 MB on stdout and 1 MB on stderr, then exit 3: every byte arrives and the code is kept', got.code === 3 && got.o === 4000009 && got.e === 1000009 && got.ot.endsWith('END-OUT\n') && got.et.endsWith('END-ERR\n'), JSON.stringify(got));
+}
+
+process.exitCode = failed ? 1 : 0;

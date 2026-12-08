@@ -19,8 +19,13 @@ import { mutantListProblems, noneRanProblem, psqlTimeoutMs } from './lib/mutant-
 // CI-DIET-4: --changed-migration narrows the mutant loop to the walls a changed migration holds; --jobs runs the mutants in a pool, each in its own database
 import { wallsForChanged, pool } from './lib/wall-select.mjs';
 import { whereFailed, failedLine } from './lib/real-failure.mjs';
+import { exitAfterFlush } from './lib/flush-exit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+// TRAIN-1 fix 8: a red line goes to stderr the moment it happens (CI lost the summary of the walls twice), and is named again in the summary
+let failed = 0;
+const red = msg => console.error(`RED ${msg}`);
+const fail = (msg, say = true) => { failed++; if (say) red(msg); };
 const arg = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
 const MIGRATIONS_DIR = resolve(HERE, '..', 'migrations');   // every migration, in file-name order, as Supabase applies them
 const SHIM = arg('--shim') ? resolve(arg('--shim')) : join(HERE, 'local-shim.sql');
@@ -28,10 +33,10 @@ const ONLY = arg('--only');
 const NO_MUTANTS = process.argv.includes('--no-mutants');   // CI-DIET-2: stop after the real migration, its checks and the upgrade case; no mutant loop (a migration-only change)
 const CHANGED = process.argv.flatMap((a, i) => (a === '--changed-migration' && process.argv[i + 1] ? [process.argv[i + 1]] : []));   // repeatable: only the mutants whose wall text is in these files
 const JOBS = Number(arg('--jobs') || 1);   // mutants at once (each in its own database); default 1
-if (!Number.isInteger(JOBS) || JOBS < 1 || JOBS > 16) { console.error('usage: --jobs takes 1 to 16; nothing was run'); process.exit(2); }
+if (!Number.isInteger(JOBS) || JOBS < 1 || JOBS > 16) { console.error('usage: --jobs takes 1 to 16; nothing was run'); await exitAfterFlush(2); }
 const TESTS = arg('--tests') ? resolve(arg('--tests')) : join(HERE, 'tenancy.test.sql');   // --tests: another SQL file (crm-scale.sql, work order 01)
 const PSQL_MS = psqlTimeoutMs(process.argv);   // --psql-timeout-s <n>: each psql call's limit (E13-a's scale run passes 600); without it 120 s
-if (PSQL_MS === null) { console.error('usage: --psql-timeout-s takes 1 to 3600 seconds in digits; nothing was run'); process.exit(2); }
+if (PSQL_MS === null) { console.error('usage: --psql-timeout-s takes 1 to 3600 seconds in digits; nothing was run'); await exitAfterFlush(2); }
 let PORT;   // set once the cluster is up: a port of this harness's block (lib/cluster-port.mjs)
 const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 120000, ...opts });
 
@@ -50,9 +55,9 @@ const data = join(dir, 'data');
 // whole wall gate before a single test ran (combined 5.1/6A/6B tree). The psql limit below stays 120 s unless --psql-timeout-s sets it.
 const START_MS = 600000;
 let r = run('initdb', ['-D', data, '-U', 'postgres', '-A', 'trust', '--no-locale', '-E', 'UTF8'], { timeout: START_MS });
-if (r.status !== 0) { console.error('initdb failed:', r.stderr || r.error); process.exit(2); }
+if (r.status !== 0) { console.error('initdb failed:', r.stderr || r.error); await exitAfterFlush(2); }
 const started = startOnBlock('run-local', { data, log: join(dir, 'pg.log'), run, opts: { timeout: START_MS } });
-if (!started.ok) { console.error('pg_ctl start failed:', started.stderr, started.log); process.exit(2); }
+if (!started.ok) { console.error('pg_ctl start failed:', started.stderr, started.log); await exitAfterFlush(2); }
 PORT = String(started.port);
 for (const [n, t] of [['shim.sql', shimText], ['tests.sql', testText]]) writeFileSync(join(dir, n), t);
 
@@ -1316,15 +1321,15 @@ const UPGRADE_MUTANTS = [
   ['crm23: upgrade, a new lead type column starts empty', "add column lead_type text not null default 'enquiry'", "add column lead_type text not null default 'other'"],
 ];
 
-let failed = 0, crashed = null, real = { setup: false, ok: false, out: '' }, ran = 0, left = '?', realFail = null;
+let crashed = null, real = { setup: false, ok: false, out: '' }, ran = 0, left = '?', realFail = null;
 const bad = [];   // the mutants not caught, named again on the last line (CI keeps only the last lines of a gate)
 try {
   const listProblems = mutantListProblems({ MUTANTS, PORT_MUTANTS, PORT_HARNESS_FILES, exists: f => existsSync(join(HERE, '..', f)) });
-  for (const p of listProblems) { console.log(`FAIL mutant lists: ${p}`); failed++; bad.push(`mutant lists: ${p}`); }
+  for (const p of listProblems) { console.log(`FAIL mutant lists: ${p}`); fail(`mutant lists: ${p}`); bad.push(`mutant lists: ${p}`); }
   if (listProblems.length) throw new Error(`the mutant lists are broken (${listProblems.length} FAIL line(s) above); nothing was run`);
   real = fresh('real', src);
   console.log(real.setup && real.ok ? `PASS real migration: ${real.out.split('\n').filter(l => /PASSED/.test(l)).join(' ').trim()}` : `FAIL real migration:\n${real.out.split('\n').filter(l => /ERROR|EXPECTED|assert|\(E[A-Z]+\)/i.test(l)).join('\n')}`);
-  if (!(real.setup && real.ok)) { failed++; realFail = whereFailed(real.out, { 'real.sql': { label: 'the migrations', src }, 'tests.sql': { label: 'the tenancy tests', src: null }, 'shim.sql': { label: 'the local shim', src: null }, 'cron-stub.sql': { label: 'the cron stub', src: null } }); }
+  if (!(real.setup && real.ok)) { fail('real migration does not pass (detail in the FAIL lines above and at the end)'); realFail = whereFailed(real.out, { 'real.sql': { label: 'the migrations', src }, 'tests.sql': { label: 'the tenancy tests', src: null }, 'shim.sql': { label: 'the local shim', src: null }, 'cron-stub.sql': { label: 'the cron stub', src: null } }); }
   // Work order 16 (T30c): the media bucket's two limits must equal upload-start's MAX_BYTES and MIMES, so the two cannot drift apart.
   if (real.setup) {
     const us = readFileSync(join(HERE, '..', 'functions', 'upload-start', 'index.ts'), 'utf8');
@@ -1334,7 +1339,7 @@ try {
     const want = `${maxBytes}|${mimes.join(',')}`, got = (b.stdout ?? '').trim();
     const same = !!maxBytes && mimes.length > 0 && got === want;
     console.log(same ? `PASS T30c media bucket limits equal upload-start (${maxBytes} bytes, ${mimes.length} types)` : `FAIL T30c media bucket limits differ from upload-start: bucket '${got || outOf(b)}' vs upload-start '${want}'`);
-    if (!same) failed++;
+    if (!same) fail('T30c media bucket limits differ from upload-start');
   }
   // RUN-TAKER 58b (T58k): engine_part_steps equals engine-parts.json (the file the skill reads), step for step: the table is the real database's, the list is the file's
   if (real.setup) {
@@ -1344,7 +1349,7 @@ try {
     const got = (q.stdout ?? '').trim();
     const same = want.length > 0 && got === want;
     console.log(same ? `PASS T58k engine_part_steps equal engine-parts.json (${want.split(',').length} steps)` : `FAIL T58k engine_part_steps differ from engine-parts.json: table '${got || outOf(q)}' vs file '${want}'`);
-    if (!same) failed++;
+    if (!same) fail('T58k engine_part_steps differ from engine-parts.json');
   }
   // Work order 20: the upgrade check, real and then each of its mutants (caught = the check reads something else)
   let n = 0;
@@ -1353,7 +1358,7 @@ try {
     const u = upgradeRun('upreal', t => t);
     upgradeDone('upreal');
     console.log(u.setup && u.ok ? `PASS upgrade: migrations 1 to 22 with one lead of each old status and a note, then 23: ${u.got}` : `FAIL upgrade: ${u.setup ? `read '${u.got}', wanted '${UP_WANT}'` : u.out.split('\n').slice(-4).join(' | ')}`);
-    if (!(u.setup && u.ok)) { failed++; bad.push('upgrade (the real migration)'); }
+    if (!(u.setup && u.ok)) { fail('upgrade (the real migration) is red'); bad.push('upgrade (the real migration)'); }
   }
   const wallSel = NO_MUTANTS ? [] : pickWalls(MUTANTS), upSel = NO_MUTANTS ? [] : pickWalls(UPGRADE_MUTANTS);
   const QUIET_PASS = CHANGED.length && !NO_MUTANTS && !wallSel.length && !upSel.length;   // the one quiet pass: nothing to run is not a failure
@@ -1363,11 +1368,11 @@ try {
     if (ONLY && !name.includes(ONLY)) continue;
     ran++;
     const t = migrationParts.find(([f]) => f === UP_FILE);
-    if (!t || !t[1].includes(a)) { console.log(`MUTANT TARGET MISSING: ${name}: ${a.slice(0, 60)}`); failed++; bad.push(`${name} (target missing)`); continue; }
+    if (!t || !t[1].includes(a)) { console.log(`MUTANT TARGET MISSING: ${name}: ${a.slice(0, 60)}`); fail(`${name} (target missing)`); bad.push(`${name} (target missing)`); continue; }
     const m = upgradeRun(`up${++n}`, x => x.split(a).join(b));
     upgradeDone(`up${n}`);
     const caught = !m.setup || !m.ok;
-    if (!caught) { failed++; bad.push(`${name} (survived)`); }
+    if (!caught) { fail(`${name} (survived)`); bad.push(`${name} (survived)`); }
     console.log(`${caught ? 'caught  ' : 'SURVIVED'} ${name.padEnd(44)} ${m.setup ? `read '${m.got}'` : 'setup failed: ' + m.out.split('\n').slice(-2).join(' | ').slice(0, 160)}`);
   }
   const base = n;
@@ -1378,14 +1383,15 @@ try {
     const lines = [];
     const pairs = Array.isArray(a) ? a : [[a, b]];
     const missing = pairs.find(([x]) => !src.includes(x) && !src.includes(qualify(x)));
-    if (missing) return { lines: [`MUTANT TARGET MISSING: ${name}: ${missing[0].slice(0, 60)}`], bad: `${name} (target missing)` };
+    if (missing) { red(`${name} (target missing)`); return { lines: [`MUTANT TARGET MISSING: ${name}: ${missing[0].slice(0, 60)}`], bad: `${name} (target missing)` }; }
     const db = `m${base + i + 1}`;
-    const m = await freshA(db, pairs.reduce((s, [x, y]) => mutate(s, x, y), src));
-    await doneA(db, lines);
+    let m;
+    try { m = await freshA(db, pairs.reduce((s, [x, y]) => mutate(s, x, y), src)); await doneA(db, lines); } catch (e) { red(`${name}: pool worker died: ${String(e && e.stack || e).split('\n').slice(0, 2).join(' | ')}`); throw e; }
     const caught = m.setup && !m.ok;
     const why = (m.out.match(/(EXPECTED[^\n]*|Assertion[^\n]*|assert[^\n]*|ERROR:[^\n]*|\(E[A-Z]+\))/) || [''])[0].slice(0, 120);
     lines.push(`${caught ? 'caught  ' : (m.setup ? 'SURVIVED' : 'SETUP-FAIL')} ${name.padEnd(44)} ${why}`);
     if (!m.setup) lines.push(`  setup output: ${m.out.split('\n').slice(-3).join(' | ').slice(0, 300)}\n  server log:\n${pgLogTail(8).replace(/^/gm, '    ')}`);
+    if (!caught) red(`${name} (${m.setup ? 'survived' : 'setup failed'})`);
     return { lines, bad: caught ? null : `${name} (${m.setup ? 'survived' : 'setup failed'})` };
   });
   n = base + wallSel.length;
@@ -1393,7 +1399,7 @@ try {
     if (!r) continue;
     ran++;
     for (const l of r.lines) console.log(l);
-    if (r.bad) { failed++; bad.push(r.bad); }
+    if (r.bad) { fail(r.bad, false); bad.push(r.bad); }   // already said on stderr by its worker
   }
   // 5-PORT: the port rules are code, not SQL. Each mutant breaks a copy of lib/cluster-port.mjs (or of this file) and the unit test
   // (cluster-port.test.mjs) must go red. The unit test runs unbroken first and must pass.
@@ -1402,13 +1408,13 @@ try {
     const unit = (env) => run(process.execPath, [join(HERE, 'cluster-port.test.mjs')], { env: { ...process.env, ...env } });
     const u = unit({});
     console.log(u.status === 0 ? 'PASS port unit test (cluster-port.test.mjs)' : `FAIL port unit test:\n${outOf(u).split('\n').filter(l => /^FAIL/.test(l)).join('\n')}`);
-    if (u.status !== 0) failed++;
+    if (u.status !== 0) fail('port unit test (cluster-port.test.mjs) is red');
     const libText = readFileSync(join(HERE, 'lib', 'cluster-port.mjs'), 'utf8');
     for (const [name, kind, x, y] of portSel) {
       ran++;
       const harnessRel = 'tests/run-local.mjs';
       const text = kind === 'lib' ? libText : readFileSync(join(HERE, '..', harnessRel), 'utf8');
-      if (!text.includes(x)) { console.log(`MUTANT TARGET MISSING: ${name}: ${x.slice(0, 60)}`); failed++; bad.push(`${name} (target missing)`); continue; }
+      if (!text.includes(x)) { console.log(`MUTANT TARGET MISSING: ${name}: ${x.slice(0, 60)}`); fail(`${name} (target missing)`); bad.push(`${name} (target missing)`); continue; }
       const broken = text.split(x).join(y);
       const mdir = mkdtempSync(join(tmpdir(), 'omk-portmut-'));
       let m;
@@ -1422,19 +1428,19 @@ try {
         }
       } finally { rmSync(mdir, { recursive: true, force: true }); }
       const caught = m.status === 1;
-      if (!caught) { failed++; bad.push(`${name} (survived)`); }
+      if (!caught) { fail(`${name} (survived)`); bad.push(`${name} (survived)`); }
       console.log(`${caught ? 'caught  ' : 'SURVIVED'} ${name.padEnd(44)} ${(outOf(m).match(/^FAIL[^\n]*/m) || [''])[0].slice(0, 120)}`);
     }
   }
   const none = (QUIET_PASS || NO_MUTANTS) ? null : noneRanProblem(ran, ONLY);
-  if (none) { console.log(`FAIL ${none}`); failed++; bad.push(none); }
+  if (none) { console.log(`FAIL ${none}`); fail(none); bad.push(none); }
   // no mutant database may be left behind (the disk wall above); `real` is the only database of ours
   const q = sqlOn('postgres', "select count(*) from pg_database where datname ~ '^m[0-9]+$'");
   left = (q.stdout ?? '').trim();
-  if (left !== '0') { console.log(`FAIL mutant databases left behind: ${left || outOf(q)}`); failed++; }
+  if (left !== '0') { console.log(`FAIL mutant databases left behind: ${left || outOf(q)}`); fail(`mutant databases left behind: ${left || outOf(q)}`); }
 } catch (e) {
   crashed = e;
-  failed++;
+  fail(`CRASH ${String(e && e.stack || e).split('\n').slice(0, 2).join(' | ')}`);
   console.log(`CRASH ${e && e.code ? e.code + ' ' : ''}${String(e && e.stack || e).split('\n').slice(0, 4).join(' | ')}`);
   console.log(`server log:\n${pgLogTail()}`);
 } finally {
@@ -1443,4 +1449,4 @@ try {
 // the failing statement's file, line and whole error go last, next to the summary: CI keeps only the last lines of a gate
 if (realFail) console.log(`\nFAIL real migration in ${realFail.where}${realFail.line ? ` line ${realFail.line}` : ''}:\n${realFail.error.split(/\r?\n/).slice(0, 6).join('\n')}`);
 console.log(`\n${failed ? 'FAILED' : 'OK'}: real migration ${real.ok ? 'passes' : `fails${realFail ? ` (${failedLine(realFail)})` : ''}`}; ${NO_MUTANTS ? 'no mutants (--no-mutants)' : `${ran} mutants`}${crashed ? ' (CRASHED, see CRASH above)' : ''}${bad.length ? `; not caught: ${bad.join('; ')}` : ''}`);
-process.exit(failed ? 1 : 0);
+await exitAfterFlush(failed ? 1 : 0);
