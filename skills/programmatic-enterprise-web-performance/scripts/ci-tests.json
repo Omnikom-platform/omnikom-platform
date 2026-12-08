@@ -5,7 +5,7 @@
   { "file": "test-local-pack.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-research-autocomplete.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-research-serp-import.mjs", "plain": ["--no-mutants"], "mutants": [] },
-  { "file": "test-capture-collector-contract.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-capture-collector-contract.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"] },
   { "file": "test-local-nap.mjs", "plain": [], "mutants": ["--mutants"] },
   { "file": "test-plan-prev.mjs", "plain": [], "mutants": [] },
   { "file": "test-authority-cache.mjs", "plain": ["--no-mutants"], "mutants": [] },
