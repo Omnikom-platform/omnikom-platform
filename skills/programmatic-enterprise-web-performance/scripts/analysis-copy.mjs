@@ -1,6 +1,6 @@
 // Usage: node scripts/analysis-copy.mjs <url or profile:slug> --pewp <the run's .pewp folder> --out <folder> [--words <folder>] [--assets <folder>] [--book <file>]
 // The client's report of 6 to 8 pages, printed from the judge's analysis (AB-8, parts AU.S-4 and AU.D-47): <stem>.html and numbers-<date>.tsv, the stem always ending
-// -draft (a final copy needs a sign-off, which is another job). Reads only: <pewp>/analysis.json, analysis.checked.json, analysis.sheet.json and profile.json (and
+// -draft (a final copy needs a staff sign: --sign-by "<name>" writes it for the draft read, then --final makes the copy without -draft; client-copy-final.mjs). Reads only: <pewp>/analysis.json, analysis.checked.json, analysis.sheet.json and profile.json (and
 // internal/not-gathered.json when there is one), --words (default client-copy/ of the skill: fixes.json, how-we-work.json, backing.json), --assets (default
 // assets/client-copy/) and --book (default docs/product/1-product.md of the repository). Pages: the cover, the summary, one page for each section of the analysis
 // packed onto pages by their size in lines (analysis-shape.mjs: a page is about 40 lines; sections that fit share a page; at least 2 analysis pages at least half
@@ -15,6 +15,7 @@ import { locate } from "./state.mjs";
 import { stop, fmt } from "./client-copy-data.mjs";
 import { CSS } from "./client-copy-design.mjs";
 import { gates, visible } from "./client-copy-gates.mjs";
+import { writeSign, signProblem } from "./client-copy-final.mjs";
 import { checkShape, pagesOf, fullPages, HALF_LINES, MIN_PAGES, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -223,16 +224,19 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
 
 function cli() {
   const usage = (what) => { console.error("analysis-copy: " + what); process.exit(2); };
-  const VALUE = ["--pewp", "--out", "--words", "--book", "--assets"];
+  const VALUE = ["--pewp", "--out", "--words", "--book", "--assets", "--sign-by"];
   const argv = process.argv.slice(2), opt = {}, pos = [];
   if (argv.includes("--help")) { console.log("Usage: node scripts/analysis-copy.mjs <url or profile:slug> --pewp <the run's .pewp folder> --out <folder> [--words <folder>] [--assets <folder>] [--book <file>]"); process.exit(0); }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (VALUE.includes(a)) { if (i + 1 >= argv.length || argv[i + 1].startsWith("--")) usage(a + " needs a value"); opt[a] = argv[++i]; }
+    else if (a === "--final") opt.final = true;
     else if (a.startsWith("--")) usage("unknown argument " + a);
     else pos.push(a);
   }
   if (pos.length !== 1) usage("one <url or profile:slug> is needed");
+  if (opt.final && "--sign-by" in opt) usage("--final and --sign-by are two steps: sign first, then make the final");
+  if ("--sign-by" in opt && !opt["--sign-by"].trim()) usage("--sign-by needs the name of the member of staff who read the draft");
   for (const k of ["--pewp", "--out"]) if (!opt[k]) usage(k + " is missing");
   let loc; try { loc = locate(pos[0], { cwd: process.cwd() }); } catch (e) { usage(e.message); }
   const outDir = path.resolve(opt["--out"]);
@@ -242,6 +246,15 @@ function cli() {
       wordsDir: path.resolve(opt["--words"] || path.join(skillDir, "client-copy")), assetsDir: path.resolve(opt["--assets"] || path.join(skillDir, "assets", "client-copy")),
       bookAbs: path.resolve(opt["--book"] || path.join(skillDir, "..", "..", "docs", "product", "1-product.md")),
     });
+    const pewpAbs = path.resolve(opt["--pewp"]);
+    if ("--sign-by" in opt) { const s = writeSign(pewpAbs, { by: opt["--sign-by"], draftName: r.stem + ".html", draftHtml: r.html }); console.log("signed " + s.draft + " by " + s.by); return; }
+    if (opt.final) {
+      const bad = signProblem(pewpAbs, r.html);
+      if (bad) stop(bad);
+      if (!r.html.includes(" (draft)</title>")) stop("STOP: the draft title is not in the form the final rewrites");
+      r.html = r.html.replace(" (draft)</title>", "</title>");
+      r.stem = r.stem.replace(/-draft$/, "");
+    }
     fs.mkdirSync(outDir, { recursive: true });
     const htmlName = r.stem + ".html", tsvName = "numbers-" + r.date + ".tsv";
     fs.writeFileSync(path.join(outDir, htmlName), r.html);
