@@ -3,7 +3,7 @@
   {"id":"trends","label":"Search trends over time","steps":["capture-collect","collect-trends","trends-import"],"offWhen":[]},
   {"id":"serp","label":"Google search results for the market's phrases","steps":["capture-collect","collect-serp","research"],"offWhen":[]},
   {"id":"bing","label":"Bing search results and demand","steps":["demand-bing"],"offWhen":[]},
-  {"id":"maps","label":"Google Maps: city centres, the grid, the local pack","steps":["city-centres","local-grid-plan","collect-maps","local-grid-import","capture-maps","local"],"offWhen":["not-local"]},
+  {"id":"maps","label":"Google Maps: city centres, the grid, the local pack","steps":["city-centres","local-grid-plan","collect-maps","local-grid-import","capture-maps","local"],"offWhen":["not-local"],"beta":"off","betaWhy":"Maps is not in the beta (owner: it opens later, by a measurement); it comes back when the beta key is removed from engine-parts.json"},
   {"id":"competitors","label":"Local and online competitors","steps":["competitors","rivals","rivals-check","approve-competitors"],"offWhen":[]},
   {"id":"reviews","label":"Ratings and reviews on Google and review sites","steps":["collect-reviews","reputation-import"],"offWhen":[]},
   {"id":"ai","label":"AI assistants: what they say about the business","steps":["ai-prompt","ai-lock","ai-ask","ai-count","ai-import"],"offWhen":[]},
@@ -18,5 +18,5 @@
   {"id":"listing","label":"The business's own Google listing: name, address, phone, own reviews","steps":["capture-maps","capture-collect","local"],"offWhen":["profile-none"]},
   {"id":"anchors","label":"Link anchors that point at the site","steps":["authority-anchors"],"offWhen":["site-none"]},
   {"id":"directories","label":"The business's listings on directories","steps":["capture-directories","collect-reviews","local"],"offWhen":["not-local"]},
-  {"id":"forums","label":"Forum mentions of the business and its services","steps":["forums"],"offWhen":[],"beta":"off"}
+  {"id":"forums","label":"Forum mentions of the business and its services","steps":["forums"],"offWhen":[],"beta":"off","betaWhy":"Reddit is not in the beta (owner 2026-12-06); it comes back when the beta key is removed from engine-parts.json and REDDIT_TOKEN is set"}
 ]
