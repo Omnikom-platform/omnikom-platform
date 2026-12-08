@@ -1,11 +1,13 @@
 {
-  "source": "staging, TEST client, 2026-12-05",
+  "source": "staging, TEST client, 2026-12-05; pct and first_break added by hand for the client_board score migration (a client with no score has both null), re-record after it is on staging",
   "clients": [
     {
       "id": "fdf4de54-974a-46a4-8ab6-f0bedf20c3b5",
       "name": "TEST BETA-TABLES proof (remove)",
       "site": null,
       "slug": "test-beta-tables-proof",
+      "pct": null,
+      "first_break": null,
       "parts": [
         {
           "mode": "on",

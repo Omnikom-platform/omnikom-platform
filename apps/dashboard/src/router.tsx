@@ -20,6 +20,7 @@ import { ClientList } from './pages/staff/ClientList';
 import { AddClient } from './pages/staff/AddClient';
 import { Run } from './pages/staff/Run';
 import { Parts } from './pages/staff/Parts';
+import { ClientPage } from './pages/staff/ClientPage';
 import { Legal } from './pages/Legal';
 import { parseAddress } from './lib/views';
 import { ErrorScreen } from './ErrorScreen';
@@ -84,6 +85,7 @@ const staffRoute = createRoute({ getParentRoute: () => authedRoute, path: 'staff
 const staffIndexRoute = createRoute({ getParentRoute: () => staffRoute, path: '/', component: ClientList });
 const staffAddRoute = createRoute({ getParentRoute: () => staffRoute, path: 'add', component: AddClient });
 const staffRunRoute = createRoute({ getParentRoute: () => staffRoute, path: 'run/$ws', component: Run });
+const staffClientRoute = createRoute({ getParentRoute: () => staffRoute, path: 'client/$ws', component: ClientPage });
 const staffPartsRoute = createRoute({ getParentRoute: () => staffRoute, path: 'parts/$ws', component: Parts });
 
 const wsRoute = createRoute({ getParentRoute: () => authedRoute, path: 'w/$ws', component: Shell });
@@ -123,7 +125,7 @@ const routeTree = rootRoute.addChildren([
   confirmRoute,
   authedRoute.addChildren([
     workspacesRoute,
-    staffRoute.addChildren([staffIndexRoute, staffAddRoute, staffRunRoute, staffPartsRoute]),
+    staffRoute.addChildren([staffIndexRoute, staffAddRoute, staffRunRoute, staffPartsRoute, staffClientRoute]),
     wsRoute.addChildren([wsIndexRoute, leadsRoute.addChildren([leadsIndexRoute, addLeadRoute, importRoute, leadRoute]), siteRoute.addChildren([siteIndexRoute, mediaRoute, itemRoute]), settingsRoute, searchRoute]),
   ]),
 ]);
