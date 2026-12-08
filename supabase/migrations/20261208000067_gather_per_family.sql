@@ -2,6 +2,7 @@
 --  public.audit_runs.family  null, or the one family a missing run is for (one of the 14 ids of public.client_family); only a run of kind missing carries one
 --  service.queue_run         dropped and made again with p_family (default null): a family on a full run or an unknown family is refused; the audit row names the family
 --  service.run_take          the same body as migration 58, with 'family' beside 'kind' in what the laptop is handed (null for a whole-client run)
+set lock_timeout = '5s';
 alter table public.audit_runs add column family text;
 alter table public.audit_runs add constraint audit_runs_family check (family is null or (kind = 'missing' and family in ('demand', 'trends', 'serp', 'bing', 'maps', 'competitors', 'reviews', 'ai', 'ads', 'index', 'social', 'speed', 'authority', 'site-phrases'))) not valid;
 alter table public.audit_runs validate constraint audit_runs_family;
