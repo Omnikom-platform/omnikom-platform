@@ -147,6 +147,28 @@ export async function seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib })
     // ---- B2: no maxAgeDays value of the real manifest changed
     const age = id => { const x = real.manifest.steps.find(t => t.id === id); return x ? x.maxAgeDays : 'no such step'; };
     check('seo manifest ages: doctor 1, vantage 1, snapshot 7, psi 7, crux 28 (no limit was changed) [seo-sheet-age]', [age('doctor'), age('vantage'), age('snapshot'), age('psi'), age('crux')].join() === '1,1,7,7,28', [age('doctor'), age('vantage'), age('snapshot'), age('psi'), age('crux')].join());
+
+    // ---- C1: a newer analysis, position or profile makes page-plan run again (the manifest key staleOn: read by the stale check only, never by the missing-input check)
+    const pp = real.manifest.steps.find(t => t.id === 'page-plan') || {};
+    const writers = (pp.inputs || []).map((i, k) => S('pp-w' + k, { station: 'one', outputs: [i], evidence: [i], args: ['--id', 'pp-w' + k, '--out', i] }));   // the manifest check wants a writer for every input
+    s = site(M(['one'], ...writers, S('page-plan', { station: 'one', inputs: pp.inputs || [], staleOn: pp.staleOn, dependsOn: writers.map(x => x.id) })));
+    r = await run(s);
+    const ranOnce = starts(s, 'page-plan') === 1 && row(r, 'page-plan').state === 'RUN';
+    r = await run(s);
+    const quiet = starts(s, 'page-plan') === 1;
+    put(s, 'analysis.json', '{"x":2}', 60000);
+    r = await run(s);
+    check('seo run stale: page-plan is run again when analysis.json is newer than its evidence, and not run again when nothing changed [seo-sheet-age]', ranOnce && quiet && starts(s, 'page-plan') === 2, JSON.stringify({ ranOnce, quiet, starts: starts(s, 'page-plan'), row: row(r, 'page-plan') }));
+
+    // ---- C2: staleOn is read by the stale check only: a missing input still BLOCKS, a missing staleOn file is no error, and no staleOn path needs a writer
+    const staleKeys = (pp.staleOn || []).map(x => x.replace('{pewp}/', '')).join();
+    check('seo manifest staleOn: page-plan lists analysis.json, position.json and profile.json in staleOn, none of them in its inputs, and A3 (every input has a writer) still holds [seo-sheet-age]', staleKeys === 'analysis.json,position.json,profile.json' && (pp.inputs || []).every(i => !pp.staleOn.includes(i)) && Array.isArray(lone) && lone.length === 0, staleKeys + ' ' + JSON.stringify(lone));
+    s = site(M(['one'], S('so-miss', { station: 'one', inputs: ['{pewp}/not-there.json'], staleOn: ['{pewp}/also-not-there.json'] })));
+    r = await run(s);
+    check('seo run staleOn: a step whose "inputs" file is missing is still BLOCKED "missing input" and is not started [seo-sheet-age]', row(r, 'so-miss').state === 'BLOCKED' && /missing input/.test(row(r, 'so-miss').detail) && starts(s, 'so-miss') === 0, JSON.stringify(row(r, 'so-miss')));
+    s = site(M(['one'], S('so-ok', { station: 'one', staleOn: ['{pewp}/not-there.json'] })));
+    r = await run(s);
+    check('seo run staleOn: a staleOn file that is missing is no error: the step runs and is RUN [seo-sheet-age]', row(r, 'so-ok').state === 'RUN' && starts(s, 'so-ok') === 1 && r.exit === 0, JSON.stringify(row(r, 'so-ok')));
   } finally {
     try { rmSync(root, { recursive: true, force: true }); } catch { /* a process of a failed test may still hold a file; the OS temp cleanup takes it */ }
   }

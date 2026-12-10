@@ -2404,6 +2404,11 @@
     "{pewp}/targets.json",
     "{pewp}/approved/business.json"
    ],
+   "staleOn": [
+    "{pewp}/analysis.json",
+    "{pewp}/position.json",
+    "{pewp}/profile.json"
+   ],
    "outputs": [
     "{pewp}/plan/sitemap.json",
     "{pewp}/plan/summary.md",

@@ -24,7 +24,7 @@
 //
 // Validity rules (rule ids in brackets; a manifest that breaks one is invalid and neither runner runs it):
 //   [top-level] only version (1), name, what, conventions, vars, stations, steps, coverage; a name [vars] vars keys are placeholders [steps] a non-empty list
-//   [step-key] a step has exactly the keys in REQUIRED, plus optionally brief, exit, engines, needs, partialSettles, skipWhen, unlessSkipped, station, lane, skipWithoutKey and onDemand [required-key] [type] every value the right type (kind and maxAgeDays are required on every step)
+//   [step-key] a step has exactly the keys in REQUIRED, plus optionally brief, exit, engines, needs, partialSettles, skipWhen, unlessSkipped, station, lane, skipWithoutKey, staleOn (a list of paths: only inputNewer reads it) and onDemand [required-key] [type] every value the right type (kind and maxAgeDays are required on every step)
 //   [id] [duplicate-id] ids unique, lower-case words joined by single hyphens [module] the same pattern [kind] stable | time-sensitive | derived [pace] text or null
 //   [placeholder] only {url} {client} {host} {skill} {data} {runDir} {pewp} {work} {key}, in args, inputs, outputs, evidence and brief; none in the script path
 //   [stations] when present, stations is a non-empty list of objects with exactly id (lower-case letters and hyphens, unique) and what (non-empty text)
@@ -64,7 +64,7 @@ import { RULE_IDS, RULE_TEXT, rulesOf } from "./lib-position.mjs";
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
 export const REQUIRED = ["id", "module", "what", "script", "args", "inputs", "outputs", "dependsOn", "needsBrowser", "needsAi", "needsPerson", "needsKeys", "heavy", "hits", "pace", "timeoutMinutes", "evidence", "kind", "maxAgeDays"];
-export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys", "skipWithoutKey", "datedBy"];
+export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys", "skipWithoutKey", "datedBy", "staleOn"];
 export const STEP_KEYS = [...REQUIRED, ...OPTIONAL];
 export const BROWSER = ["none", "headless", "owner", "work"];
 export const KINDS = ["stable", "time-sensitive", "derived"];
@@ -270,7 +270,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
     if ("id" in s && !(typeof s.id === "string" && ID.test(s.id))) bad("id", at, "id must be lowercase words joined by hyphens");
     if ("module" in s && !(typeof s.module === "string" && ID.test(s.module))) bad("module", at, "module must be lowercase words joined by hyphens");
     if ("what" in s && !(typeof s.what === "string" && s.what.trim())) bad("type", at, "what must say, in words, what the step does");
-    for (const k of ["args", "inputs", "outputs", "dependsOn", "needsKeys", "optionalKeys", "evidence"]) if (k in s && !isStrings(s[k])) bad("type", at, `${k} must be a list of strings`);
+    for (const k of ["args", "inputs", "outputs", "dependsOn", "needsKeys", "optionalKeys", "evidence", "staleOn"]) if (k in s && !isStrings(s[k])) bad("type", at, `${k} must be a list of strings`);
     for (const k of ["needsAi", "needsPerson", "onDemand", "heavy", "partialSettles"]) if (k in s && typeof s[k] !== "boolean") bad("type", at, `${k} must be true or false`);
     if ("runsClaude" in s) {   // the runner starts Claude itself for this step: { playbook (a file of the skill), modelKey (a key of schemas/models.json) }; needsAi stays "an agent outside the runner"
       const rc = s.runsClaude;
@@ -325,7 +325,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
       else if (Array.isArray(s.needsKeys) && s.needsKeys.includes(k)) bad("type", at, `optionalKeys holds '${k}', which needsKeys already names`);
     }
     if ("skipWithoutKey" in s && (!isStr(s.skipWithoutKey) || !s.skipWithoutKey.trim() || !Array.isArray(s.needsKeys) || !s.needsKeys.length)) bad("type", at, "skipWithoutKey must be a non-empty text, on a step whose needsKeys is not empty");
-    for (const k of ["args", "inputs", "outputs", "evidence"]) for (const text of Array.isArray(s[k]) ? s[k] : []) for (const name of placeholdersIn(text)) if (!PLACEHOLDERS.includes(name)) bad("placeholder", at, `${k} uses the placeholder {${name}}, which is not one of ${PLACEHOLDERS.map((v) => `{${v}}`).join(" ")}`);
+    for (const k of ["args", "inputs", "outputs", "evidence", "staleOn"]) for (const text of Array.isArray(s[k]) ? s[k] : []) for (const name of placeholdersIn(text)) if (!PLACEHOLDERS.includes(name)) bad("placeholder", at, `${k} uses the placeholder {${name}}, which is not one of ${PLACEHOLDERS.map((v) => `{${v}}`).join(" ")}`);
     if (typeof s.brief === "string") for (const name of placeholdersIn(s.brief)) if (!PLACEHOLDERS.includes(name)) bad("placeholder", at, `brief uses the placeholder {${name}}, which is not one of ${PLACEHOLDERS.map((v) => `{${v}}`).join(" ")}`);
     if (typeof s.script === "string" && placeholdersIn(s.script).length) bad("placeholder", at, "the script path takes no placeholder");
     if ("exit" in s) {
@@ -432,7 +432,7 @@ export function evidenceState(step, vars, { since = 0, allFresh = false, io } = 
   return { state: missing ? "missing" : stale ? "stale" : "done", problems, files };
 }
 
-// An input newer than the evidence: the newest input file against the oldest of the patterns' newest files (only the evidence the step writes counts), by more than the slack. For a person approval an input with the bytes of one of the step's evidence files is not newer (SKILL-ADOPT-1).
+// An input (or a staleOn file: optional key, read ONLY here, so a missing one is no error and no preflight reads it) newer than the evidence: the newest input file against the oldest of the patterns' newest files (only the evidence the step writes counts), by more than the slack. For a person approval an input with the bytes of one of the step's evidence files is not newer (SKILL-ADOPT-1).
 // `files` is evidenceState's. -> null | { input, inputMtime, evidenceMtime } (ISO times)
 export function inputNewer(step, vars, files, { io } = {}) {
   const fs = ioOf(io), newestOf = new Map();
@@ -441,7 +441,7 @@ export function inputNewer(step, vars, files, { io } = {}) {
   const evidenceAt = Math.min(...newestOf.values());
   const approved = step.needsPerson === true ? files.filter((f) => f.out) : [];   // a person approval: an input with the approved copy's own bytes is not newer
   let newest = null;
-  for (const i of step.inputs || []) for (const f of liveFiles(substitute(i, vars), fs)) if ((!newest || f.mtimeMs > newest.mtimeMs) && !approved.some((e) => sameBytes(e.path, f.path, fs))) newest = f;
+  for (const i of [...(step.inputs || []), ...(step.staleOn || [])]) for (const f of liveFiles(substitute(i, vars), fs)) if ((!newest || f.mtimeMs > newest.mtimeMs) && !approved.some((e) => sameBytes(e.path, f.path, fs))) newest = f;
   if (!newest || newest.mtimeMs - evidenceAt <= SLACK_MS) return null;
   return { input: newest.path, inputMtime: new Date(newest.mtimeMs).toISOString(), evidenceMtime: new Date(evidenceAt).toISOString() };
 }
