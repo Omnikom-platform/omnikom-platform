@@ -1315,10 +1315,13 @@ let list = pickMutants(shardMutants(MUTANTS, shard), only);   // sharded by the 
 const label = shard ? `shard ${shard.i}/${shard.n}: ` : '';
 if (shard) console.log(`${label}${list.length} of ${MUTANTS.length} mutants${only.length ? ' (after --only)' : ''}`);
 if (shard && list.length === 0) { console.log(`${label}FAIL: no mutant is assigned to this shard (${MUTANTS.length} mutants, ${shard.n} shards): a job that ran nothing is not a pass`); process.exit(1); }
+// --part i/N (read here so --list can cut by it): with --changed, this process runs only its share of the changed rows; alone (the nightly full sweep, OMNIKOM_CI_FULL=1), its share of EVERY mutant
+let part = null;
+try { part = parsePart(process.argv); } catch (e) { console.log('mutate: ' + e.message); process.exit(2); }
 // --list: print the selected mutants (their index in the whole list, then the name) and stop, with no cluster and no run: how the tests check the real list's shards.
 // One write, awaited until it is flushed, then exit: process.exit right after ~600 console.log calls dropped the unflushed tail into a pipe
 // (CI runs 42914537051, 42935935825, 42935417453 read 453, 308 and 318 rows of ~611 for the whole list, and every row for --shard 1/1).
-if (process.argv.includes('--list')) {
+if (process.argv.includes('--list') && !part) {
   const text = list.map(m => `mutant ${MUTANTS.indexOf(m)}\t${m[0]}\n`).join('');
   await new Promise(done => process.stdout.write(text, done));
   process.exit(0);
@@ -1326,17 +1329,19 @@ if (process.argv.includes('--list')) {
 
 const chg = changed ? planChanged(changedRows(list, changed)) : null;
 if (chg) { console.log(chg.lines.join('\n')); if (chg.exit === 0) process.exit(0); list = chg.rows; }
-// --part i/N (with --changed): this process runs only its share of the changed rows; the cli job starts N of them at once (lib/select.mjs)
-let part = null;
-try { part = parsePart(process.argv); } catch (e) { console.log('mutate: ' + e.message); process.exit(2); }
-if (part && !chg) { console.log('mutate: --part needs --changed'); process.exit(2); }
+// the cli job starts N parts at once (lib/select.mjs); with --changed the part budget applies, alone (every mutant) only the part count: a full sweep is not cut to the changed-parts budget
 if (part) {
   const secs = readSeconds(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'mutant-seconds.tsv'), 'utf8'));
-  const bud = planPartBudget(list, secs, part.n, { max: CHANGED_PARTS, budget: PART_BUDGET_S });
+  const bud = chg ? planPartBudget(list, secs, part.n, { max: CHANGED_PARTS, budget: PART_BUDGET_S }) : planPartBudget(list, secs, part.n, { max: CHANGED_PARTS, budget: Infinity });
   if (!bud.ok) { console.log(bud.lines.join('\n')); process.exit(1); }
   const all = list.length;
   list = shardChanged(list, secs, part.n)[part.i - 1];
-  console.log(`part ${part.i}/${part.n}: ${list.length} of ${all} changed rows`);
+  console.log(`part ${part.i}/${part.n}: ${list.length} of ${all} ${chg ? 'changed rows' : 'mutants'}`);
+  if (process.argv.includes('--list')) {
+    const text = list.map(m => `mutant ${MUTANTS.indexOf(m)}\t${m[0]}\n`).join('');
+    await new Promise(done => process.stdout.write(text, done));
+    process.exit(0);
+  }
   if (list.length === 0) process.exit(0);
 }
 const ownRow = m => own || (!!chg && rowOwn(m));   // under --changed a row with a 6th slot runs its own modules
