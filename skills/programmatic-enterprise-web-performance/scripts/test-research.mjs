@@ -670,6 +670,13 @@ try {
   check("targets.json: priority orders the list, highest first", tg.clusters.every((c, i) => i === 0 || tg.clusters[i - 1].priority >= c.priority), JSON.stringify(tg.clusters.map((c) => c.priority)));
   const rep = fs.readFileSync(path.join(loc.pewp, "research", "report.md"), "utf8"), sm = J(path.join(loc.pewp, "research", "summary.json"));
   check("research: BLOCKED steps are listed with what unblocks them (Bing key, ...), never silently dropped", rep.split("\n").some((l) => /^\| Bing Webmaster \| BLOCKED/.test(l) && /BING_WEBMASTER_KEY/.test(l)) && sm.steps.find((s) => s.step === "Bing Webmaster").status === "blocked" && sm.steps.find((s) => s.step === "Search Console").status === "ok", rep.slice(0, 900));
+  // NOSITE-BING: research.mjs asks the ONE guard (noSite) before its Search Console step: a position with site "none" skips it, with the reason, and the run goes on
+  const posNs = path.join(loc.pewp, "position.json"); w(posNs, { position: { site: "none" }, answers: [] });
+  const rsNs = await T("research.mjs", common, { ...e2eEnv, GSC_API_BASE: gs2.url });
+  const scNs = (J(path.join(loc.pewp, "research", "summary.json"))?.steps || []).find((s) => s.step === "Search Console");
+  fs.rmSync(posNs);
+  const rsBack = await T("research.mjs", common, { ...e2eEnv, GSC_API_BASE: gs2.url });   // the folder goes back to a business with a site for the checks after this one
+  check("research: a business with no site skips the Search Console step with the reason 'no site' and the run goes on (exit 0)", rsNs.status === 0 && scNs?.status === "skipped" && /no site/.test(scNs?.note || "") && rsBack.status === 0, JSON.stringify(scNs) + rsNs.stdout.slice(-300) + rsBack.stdout.slice(-200));
   check("research: report.md is plain words: short answer first, the numbered sections, terms explained once", /^# Research: .*\n\n\*\*Short answer:\*\*/.test(rep) && ["## 1. Demand", "## 2. What the results pages", "## 3. Competitors", "## 4. Adjacent", "## 5. AI answers", "## 6. Linkable asset ideas", "## 7. Local citation sources", "## 8. Still to do"].every((h) => rep.includes(h)) && rep.split("**cluster**").length === 2 && rep.split("**SERP**").length === 2);
   const cr = J(path.join(loc.pewp, "research", "capture-requests.json"));
   check("research: lists the results pages still to capture (human pace 45 s), and no AI question (owner M380)", cr.paceSeconds === 45 && /stop at the first robot check/.test(cr.rules) && cr.items.some((i) => i.engine === "bing") && !cr.items.some((i) => i.engine === "google" && i.query === "realtor in tracy ca" && i.device === "mobile") && !("aiRequests" in cr), JSON.stringify(cr).slice(0, 500));

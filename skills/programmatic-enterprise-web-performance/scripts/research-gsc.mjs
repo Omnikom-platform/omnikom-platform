@@ -9,7 +9,7 @@
 import os from "node:os";
 import path from "node:path";
 import { getGscToken, GoogleAuthBlocked, UNBLOCK as GOOGLE_UNBLOCK } from "./lib-google-auth.mjs";
-import { Blocked, iso, context, needBusiness, runCli, writeStep, writeBlocked, cachedFetch, factor, pace } from "./research-lib.mjs";
+import { Blocked, iso, context, needBusiness, runCli, writeStep, writeBlocked, cachedFetch, factor, pace, noSite, NO_SITE } from "./research-lib.mjs";
 
 const API = () => (process.env.GSC_API_BASE || "https://searchconsole.googleapis.com").replace(/\/$/, "");
 class NeedsInput extends Blocked {}
@@ -34,6 +34,7 @@ async function gsc(ctx, token, url, body) {
 
 export async function run(ctx, { property = null, days = 90, country = null, maxRows = 5000, endDate = null } = {}) {
   const b = needBusiness(ctx);
+  if (noSite(ctx)) return { skipped: true, reason: NO_SITE };   // NOSITE-BING: our Search Console holds only a client's own domain; no site, no property to ask for
   let token;
   try { token = await accessToken(); } catch (e) { if (e instanceof Blocked) { writeBlocked(ctx, "gsc", e.unblock); throw e; } throw e; }
   try {
@@ -76,5 +77,6 @@ await runCli(import.meta.url, "node research-gsc.mjs <target> [--property P] [--
     if (e instanceof NeedsInput) { console.log(`NEEDS-INPUT search-console: ${ctx.domain} is not verified in our own Search Console account | what: add the Domain property ${ctx.domain} and verify it (DNS TXT record) | where: the Omnikom Search Console account | who: one person with access to the domain's DNS and that account; the run goes on with the other steps`); process.exitCode = 3; return; }
     throw e;
   }
+  if (r.skipped) return `SKIPPED gsc: ${r.reason}`;
   return `OK gsc: ${r.rowCount} rows for ${r.property} ${r.range.start}..${r.range.end} -> ${path.join(ctx.rdir, "gsc.json")}`;
 });

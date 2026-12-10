@@ -22,7 +22,7 @@
 // Output: research/bing.json { keywords:[{query, volume, broad, related}], droppedOffTopic:[{query, relatedTo, reason}], topicFilter, siteQueries:[...], siteStats:{status:"ok"|"blocked"|"not asked", blocked}, calls }. No key => BLOCKED (exit 3).
 import fs from "node:fs";
 import path from "node:path";
-import { Blocked, listFile, context, needBusiness, runCli, writeStep, writeBlocked, readStep, cachedFetch, factor, pace, normQuery, tokens, stem, knownPlaces } from "./research-lib.mjs";
+import { Blocked, listFile, context, needBusiness, runCli, writeStep, writeBlocked, readStep, cachedFetch, factor, pace, normQuery, tokens, stem, knownPlaces, noSite, NO_SITE } from "./research-lib.mjs";
 import { loadRule } from "./lib-rules.mjs";
 import { topicFilter, topicOff } from "./research-topic.mjs";
 import { topicSetting, sellsToSetting } from "./lib-industry.mjs";
@@ -106,6 +106,7 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
   };
   const keywords = [], siteQueries = [], skipped = [];
   let siteStatsBlocked = null, siteStatsAsked = false;
+  const siteStatsNoSite = !!siteStats && noSite(ctx);   // NOSITE-BING: no site, no own statistics to ask for (the domain is not there: Bing answers InvalidUrl)
   try {
     const dRows = (r) => { const d = r.json().d; return Array.isArray(d) ? d : d ? [d] : []; };
     const volume = (rows, f) => { // sum the dated rows of one query; Bing reports impressions per date
@@ -134,7 +135,7 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
         }
       }
     }
-    if (siteStats) {
+    if (siteStats && !siteStatsNoSite) {
       const r = await call("GetQueryStats", { siteUrl: `https://${b.domain}/` }, { tolerateRefusal: true });
       siteStatsAsked = !!r;
       if (r?.refused) siteStatsBlocked = SITE_STATS_UNBLOCK;
@@ -153,7 +154,7 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
   const droppedCounts = {}; // never silent: one count per reason kind (the text before the first ":"); they add up to droppedOffTopic.length
   for (const d of droppedOffTopic) { const kind = String(d.reason).split(":")[0]; droppedCounts[kind] = (droppedCounts[kind] || 0) + 1; }
   return writeStep(ctx, "bing", { callBudget: maxCalls, calls, budgetStopped: skipped.length > 0, skippedSeeds: skipped, relatedAsked: !!related, keepBrands: !!keepBrands, relevanceRule, droppedCounts, droppedOffTopic, keywords: tf.kept, topicFilter: { applied: tf.applied, setting: tf.setting, settingFrom: tf.settingFrom, reason: tf.reason, topicTerms: tf.topicTerms, headTerms: tf.headTerms, dropped: tf.dropped.length }, siteQueries,
-    siteStats: { status: !siteStats || !siteStatsAsked ? "not asked" : siteStatsBlocked ? "blocked" : "ok", blocked: siteStatsBlocked } });
+    siteStats: { status: !siteStats || !siteStatsAsked ? "not asked" : siteStatsBlocked ? "blocked" : "ok", blocked: siteStatsBlocked, ...(siteStatsNoSite ? { reason: NO_SITE } : {}) } });
 }
 
 await runCli(import.meta.url, "node research-bing.mjs <target> [--seeds-file FILE] [--seed q]... [--no-related] [--keep-brands] [--site-stats] [--max-calls 60] [--days 90] [--cwd DIR]", ["no-related", "keep-brands", "site-stats"], async (a) => {
@@ -161,5 +162,5 @@ await runCli(import.meta.url, "node research-bing.mjs <target> [--seeds-file FIL
   const sf = a.get("seeds-file");
   const fileSeeds = sf ? listFile(sf, "queries").map((x) => (typeof x === "string" ? x : x?.query)) : []; // a named file that is missing is a usage error, not "no seeds"
   const r = await run(ctx, { seeds: [...fileSeeds, ...a.all("seed")], related: !a.has("no-related"), keepBrands: a.has("keep-brands"), siteStats: a.has("site-stats"), maxCalls: a.num("max-calls", 60), days: a.num("days", 90) });
-  return `OK bing: ${r.keywords.length} keywords (${r.droppedOffTopic.length} related dropped as off topic), ${r.siteQueries.length} own queries${r.siteStats.blocked ? ` (site stats BLOCKED: ${r.siteStats.blocked})` : ""}, ${r.calls}/${r.callBudget} calls${r.budgetStopped ? ` (budget stop: ${r.skippedSeeds.length} seeds not asked)` : ""} -> ${path.join(ctx.rdir, "bing.json")}`;
+  return `OK bing: ${r.keywords.length} keywords (${r.droppedOffTopic.length} related dropped as off topic), ${r.siteQueries.length} own queries${r.siteStats.blocked ? ` (site stats BLOCKED: ${r.siteStats.blocked})` : r.siteStats.reason ? ` (site stats not asked: ${r.siteStats.reason})` : ""}, ${r.calls}/${r.callBudget} calls${r.budgetStopped ? ` (budget stop: ${r.skippedSeeds.length} seeds not asked)` : ""} -> ${path.join(ctx.rdir, "bing.json")}`;
 });

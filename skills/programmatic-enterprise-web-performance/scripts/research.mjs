@@ -26,7 +26,7 @@ import { markStage } from "./state.mjs";
 import { sha256, signedCopy } from "./approve.mjs";
 import { RuleMissing } from "./lib-rules.mjs";
 import { matchPages, pageTypeOf, pageTypeOfPage, schemaInfoOf } from "./lib-growth.mjs";
-import { Blocked, Usage, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness } from "./research-lib.mjs";
+import { Blocked, Usage, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness, noSite, NO_SITE } from "./research-lib.mjs";
 import * as existing from "./research-existing.mjs";
 import * as seeds from "./research-seeds.mjs";
 import * as gsc from "./research-gsc.mjs";
@@ -339,7 +339,8 @@ export async function run(ctx, o = {}) {
   // D3/D7: a local business never asks Bing for related keywords, and asks a volume for the bare services only (a city seed has no number there; the related list is US-wide)
   const bingSeeds = isLocalBusiness(b) ? (readStep(ctx, "seeds")?.queries || []).filter((s) => s.service && !s.location).map((s) => s.query) : seedList;
   // 3 demand sources
-  S.gsc = await step("Search Console", () => gsc.run(ctx, { property: o.gscProperty }), (r) => `${r.rowCount} rows`);
+  if (noSite(ctx)) skip("Search Console", NO_SITE); // NOSITE-BING: the same guard the Bing own-site call reads
+  else S.gsc = await step("Search Console", () => gsc.run(ctx, { property: o.gscProperty }), (r) => `${r.rowCount} rows`);
   S.bing = await step("Bing Webmaster", () => bing.run(ctx, { seeds: bingSeeds.slice(0, 40), related: !isLocalBusiness(b) && o.related !== false, keepBrands: !!o.keepBrands, siteStats: true, maxCalls: o.bingMaxCalls ?? 60 }), (r) => `${r.keywords.length} keywords, ${r.calls} calls`);
   S.kwp = await step("Keyword Planner CSV", () => kwp.run(ctx, { files: o.kwpFiles || [] }), (r) => `${r.keywords.length} keywords`);
   if (o.wikiTitles?.length) S.wiki = await step("Wikipedia pageviews", () => wiki.run(ctx, { titles: o.wikiTitles }), (r) => `${r.entities.length} titles`); else skip("Wikipedia pageviews", "no --wiki-title given");

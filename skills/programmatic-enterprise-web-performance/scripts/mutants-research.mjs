@@ -62,6 +62,7 @@ const M = [
   ["kwp: no-volume row filled with 0", "research-kwp.mjs", "{ ...notMeasured(`Keyword Planner gave no volume for this row (\"${r.rawVolume}\")`), cacheFile: copy }", "f(0)", "kwp: a row without a volume stays null"],
   ["bing: call budget not enforced", "research-bing.mjs", "if (calls >= maxCalls) return null;", "if (false) return null;", "bing: the call budget is a hard stop"],
   ["gsc: a missing token no longer blocks", "lib-google-auth.mjs", "if (!t) throw new GoogleAuthBlocked(\"no-token\", `no token file at ${file} and no service account set`);", "if (!t) return { token: \"x\", source: \"token-file\", expiresAt: null };", "gsc: no token file => BLOCKED"], // the token code lives in lib-google-auth.mjs since G12
+  ["research: a no-site business is asked Search Console", "research.mjs", 'if (noSite(ctx)) skip("Search Console", NO_SITE);', 'if (false) skip("Search Console", NO_SITE);', "research: a business with no site skips the Search Console step"],
   ["gsc: positions not rounded to whole places", "research-gsc.mjs", "position: f(Math.max(1, Math.round(x.position))", "position: f(Math.round(x.position * 10) / 10", "contract: every Search Console row is a valid ranking row"],
   ["wiki: a 404 is treated as a failure", "research-wiki.mjs", "if (r.status === 404) {", "if (false) {", "wiki: average monthly views"],
   ["forums: keeps going after a 429", "research-forums.mjs", "stoppedBy = `HTTP ${r.status} on \"${q}\"`; break; }", "stoppedBy = `HTTP ${r.status} on \"${q}\"`; continue; }", "forums: the FIRST 429 stops the run"],

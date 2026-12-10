@@ -9,6 +9,7 @@ import { locate } from "./state.mjs";
 import { fact, cachedFetch } from "./cache.mjs";
 import { intentDetail } from "./lib-growth.mjs";
 import { RuleMissing } from "./lib-rules.mjs";
+import { readPositionFiles, rulesOf } from "./lib-position.mjs";
 export { localeOf } from "./lib-rules.mjs";
 export { fact, cachedFetch };
 
@@ -82,6 +83,15 @@ export function context(target, { cwd = process.cwd() } = {}) {
   const loc = locate(target, { cwd });
   const business = J(path.join(loc.pewp, "business.json"));
   return { loc, pewp: loc.pewp, rdir: path.join(loc.pewp, "research"), business, market: business?.market || null, domain: business?.domain || loc.host || null };
+}
+// NOSITE-BING: ONE answer to "has this business no site?" for every call inside a step that must still run (Bing, Search Console): the position's
+// rule site-none (lib-position.mjs rulesOf, the same one plan() uses to skip the site-only steps), or the intake answer "not decided yet" when no position was made.
+// A call that reads the business's own site (its Bing statistics, its Search Console property) asks this first and is skipped with the reason "no site".
+export const NO_SITE = "no site";
+export function noSite(ctx) {
+  const { position } = readPositionFiles(ctx.pewp);
+  if (position && rulesOf(position).fired.includes("site-none")) return true;
+  return String(ctx.business?.domain || "").trim().toLowerCase() === "not decided yet";
 }
 export function needBusiness(ctx) {
   if (!ctx.business) throw new Blocked(`no ${path.join(ctx.pewp, "business.json")} | unblocks: run S1 intake first (node scripts/intake.mjs <target>) and answer its questions`);
