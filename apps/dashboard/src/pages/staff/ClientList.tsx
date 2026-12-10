@@ -21,7 +21,7 @@ export function ClientListView({ rows }: { rows: ClientRow[] }) {
         <ul className={css.list}>
           {rows.map(c => (
             <li key={c.id} className={css.row} data-client={c.id}>
-              <Link to="/staff/client/$ws" params={{ ws: c.id }} className={css.name}>{c.name}</Link>
+              <Link to="/staff/client/$ws" params={{ ws: c.id }} className={css.name} data-plan="DP-1.7-12">{c.name}</Link>
               <span className={css.muted}>{c.industry}</span>
               <span className={css.muted} data-plan="DP-1.7-12">{c.site ? c.site.state : 'No site yet'}</span>
               <Link to="/staff/parts/$ws" params={{ ws: c.id }} className={css.link} data-plan="DP-1.7-12" aria-label={`Parts of ${c.name}`}>Parts</Link>
