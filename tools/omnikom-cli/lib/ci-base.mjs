@@ -6,6 +6,11 @@
 // -> { ok: true, changed } | { ok: false, reason }   (never throws)
 import { makeGit } from './git.mjs';
 
+// the full sweep (full.yml sets OMNIKOM_CI_FULL: '1' for the whole workflow): the deciders run their whole share whatever the diff says.
+// Only the exact string '1' counts; unset, 'true' or anything else keeps the change rule.
+export const fullSweep = (env = process.env) => !!env && env.OMNIKOM_CI_FULL === '1';
+export const FULL_REASON = 'OMNIKOM_CI_FULL=1, the full sweep';
+
 const splitZ = s => String(s || '').split('\0').filter(Boolean);
 
 // worktree: diff the base against the working tree (staged and unstaged) plus untracked files: what the laptop's `omnikom test --changed` sees

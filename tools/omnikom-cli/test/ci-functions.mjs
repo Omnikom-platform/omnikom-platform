@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
-import { changedSinceBase } from '../lib/ci-base.mjs';
+import { changedSinceBase, fullSweep, FULL_REASON } from '../lib/ci-base.mjs';
 import { parseShard } from './mutate-run.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -28,6 +28,7 @@ export const isFunctionInput = f => FUNCTION_INPUTS.some(p => (p.endsWith('/') ?
 
 // -> { needed, reason }   (never throws: anything unreadable means needed)
 export function decideFunctions({ repo, env = process.env }) {
+  if (fullSweep(env)) return { needed: true, reason: FULL_REASON };
   const c = changedSinceBase({ repo, env });
   if (!c.ok) return { needed: true, reason: c.reason };
   const hit = c.changed.filter(isFunctionInput);
