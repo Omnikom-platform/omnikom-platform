@@ -121,7 +121,7 @@ const MUTANTS = [
   ['the connection password goes nowhere', 'lib/sql.mjs', 'if (u.password) e.PGPASSWORD = decodeURIComponent(u.password);', '', 'unit'],
   ['platform error codes are not extracted', 'lib/sql.mjs', 'const m = /^([A-Z]{1,2}-[A-Z0-9-]+)/.exec(message);', 'const m = null;', 'unit'],
   ["sql: classify keeps the state in the message", "lib/sql.mjs", "state = s[1]; message = message.slice(s[0].length);", "state = s[1];", 'unit'],
-  ["sql: the verbose option is on for every caller", "lib/sql.mjs", "...(verbose ? ['-v'", "...(true ? ['-v'", 'unit'],
+  ["sql: the verbose option is on for every caller", "lib/sql.mjs", "const head = verbose ? ", "const head = true ? ", 'unit'],
   ['a runner can send a website lead', 'commands/lead.mjs', "if (identity.kind !== 'site') throw new Usage(", 'if (false) throw new Usage(', 'unit'],
   ['staffSession: the factor filter dropped', 'lib/identity.mjs', ' and s.factor_id = x.factor_id where', ' where', 'db'],
   ['sqlClaims: the session id is dropped', 'lib/identity.mjs', 'session_id: staffSession(sql, identity) }', '}', 'db'],
