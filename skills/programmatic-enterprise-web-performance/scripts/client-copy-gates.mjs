@@ -18,8 +18,8 @@ const NUM = /\d+(?:[.,]\d+)*/g;
 export const visible = (h) => String(h).replace(/<(style|script|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&middot;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 // title: the title of the report as the running heads print it (default the fixed text of the first clients' copy); topics: the topics of the sections printed, when
-// the title is built from them; contact: the one address the last page may print (once as text, once as a mail link).
-export function gates({ html, tsv, pages, logoUrl, branches, approvedWords, internal, title = "SEO, AI search and local audit", topics, contact }) {
+// the title is built from them.
+export function gates({ html, tsv, pages, logoUrl, branches, approvedWords, internal, title = "SEO, AI search and local audit", topics }) {
   const fail = (gate, found) => stop(`STOP: gate ${gate}: ${found}`);
   const secs = html.match(/<section\b[\s\S]*?<\/section>/g) || [];
   const opens = (html.match(/<section\b/g) || []).length, marked = (html.match(/<section class="(?:cover|pg)" id="p\d+">/g) || []).length;
@@ -41,11 +41,9 @@ export function gates({ html, tsv, pages, logoUrl, branches, approvedWords, inte
   const dm = DASH.exec(html) || DASH.exec(tsv);
   if (dm) fail("dashes", `the ${DASH.exec(html) ? "html" : "sheet"} holds a dash (${dm[0]})`);
   const text = secs.map(visible);
-  // g: no contact line: an e-mail address, a phone number, mailto:, tel:, an element of class contact; with a contact handed in, the LAST page alone may hold that exact address once as text and once as its mailto link
-  const last = secs.length - 1;
-  text.forEach((t, i) => { const rest = contact && i === last ? t.replace(contact, " ") : t; const m = EMAIL.exec(rest) || PHONE.exec(rest); if (m) fail("contact line", `page ${i + 1} prints "${m[0]}"`); });
-  const keep = contact ? secs[last].replace("mailto:" + contact, "") : "";
-  const ct = /mailto:|tel:|class="contact"/i.exec(contact ? html.replace(secs[last], () => keep) : html);
+  // g: no contact line: an e-mail address, a phone number, mailto:, tel:, an element of class contact; on every page, the last included
+  text.forEach((t, i) => { const m = EMAIL.exec(t) || PHONE.exec(t); if (m) fail("contact line", `page ${i + 1} prints "${m[0]}"`); });
+  const ct = /mailto:|tel:|class="contact"/i.exec(html);
   if (ct) fail("contact line", `the html holds ${ct[0]}`);
   // d: no word of the report rule and no internal name in the visible text
   text.forEach((t, i) => { for (const re of [WORD, UPPER, BROKEN, FILE, CODE, STEP]) { const m = re.exec(t); if (m) fail("internal words", `page ${i + 1} prints "${m[0]}"`); } });
