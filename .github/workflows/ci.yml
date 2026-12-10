@@ -145,7 +145,7 @@ jobs:
   cli-mutants:
     name: platform CLI mutants part ${{ matrix.part }} of 9
     runs-on: ubuntu-24.04
-    timeout-minutes: 24
+    timeout-minutes: ${{ inputs.full && 60 || 24 }}
     strategy:
       fail-fast: false
       max-parallel: 9

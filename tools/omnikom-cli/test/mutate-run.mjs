@@ -358,6 +358,10 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   check('mutate child env: childEnv() drops OMNIKOM_CI_FULL from the child (else T2 fails the baseline), keeps the rest and the given vars, and leaves the parent env as it was', !('OMNIKOM_CI_FULL' in kid) && kid.PATH === 'p' && kid.KEEP === 'k' && kid.OMNIKOM_CLI_DIR === 'd' && parentEnv.OMNIKOM_CI_FULL === '1', JSON.stringify(kid));
   // cli-mutants installs deno at the same pin as gates (the full sweep selects "deno check (changed functions)")
   const ciYml = (() => { try { return readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'); } catch { return ''; } })();
+  // the nightly full sweep (full=true) needs a whole mutant part (about 45 to 50 min) in one cli-mutants job: 60 min under inputs.full, 24 for a landing run (full=true run 48574996390 cancelled all 9 parts at 24)
+  const cliMutantsBlock = ciYml.split(/^  (?=[a-z][a-z-]*:\s*$)/m).find(x => x.startsWith('cli-mutants:')) || '';
+  const cliTimeout = (/^\s{4}timeout-minutes:\s*(.+?)\s*$/m.exec(cliMutantsBlock) || [])[1] || '';
+  check('mutate shard: ci.yml cli-mutants has timeout-minutes ${{ inputs.full && 60 || 24 }} (60 minutes under the full sweep, 24 for a landing run)', cliTimeout === '${{ inputs.full && 60 || 24 }}', cliTimeout || 'no cli-mutants timeout-minutes');
   const denoOf = id => { const b = ciYml.split(/^  (?=[a-z][a-z-]*:\s*$)/m).find(x => x.startsWith(id + ':')) || ''; const m = /name: Set up Deno\s*\n\s*uses: (\S+)[^\n]*\n\s*with:\s*\n\s*deno-version: (\S+)/.exec(b); return m ? m[1] + ' ' + m[2] : ''; };
   check('mutate deno: ci.yml cli-mutants has the Set up Deno step with the same setup-deno sha and deno-version as gates', denoOf('gates') !== '' && denoOf('cli-mutants') === denoOf('gates'), JSON.stringify({ gates: denoOf('gates'), mutants: denoOf('cli-mutants') }));
   const { ciVerdict } = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'ghrun.mjs')).href);
