@@ -162,8 +162,14 @@ for(const e of engList){ try{ await run(e);}catch(err){ say(e+' ERROR '+err.mess
 try{ const ctxOut=aoo(['count',URL,'--cwd',cwd]); say('--- COUNT ---'); say(ctxOut.out); }catch(e){}
 // write asked.json into the captures dir ({pewp}/captures/ai-oneshot/, the ai-ask step's evidence path), resolved the same way ai-oneshot does from the URL and --cwd
 const ctx=context(URL,{cwd});
-const askedPath=(opt.get('asked-out'))||path.join(ctx.pewp,'captures','ai-oneshot','asked.json');
+// the sitting (VTV-AI-CITATIONS A2): the newest dated folder holds the current sitting, else the flat folder (the first sitting, read as the date of its own prompt-lock.json); same rule as ai-oneshot.mjs sittingDir
+const aiBase=path.join(ctx.pewp,'captures','ai-oneshot');
+const days=fs.existsSync(aiBase)?fs.readdirSync(aiBase,{withFileTypes:true}).filter(e=>e.isDirectory()&&/^\d{4}-\d{2}-\d{2}$/.test(e.name)).map(e=>e.name).sort():[];
+const sittingDir=days.length?path.join(aiBase,days[days.length-1]):aiBase;
+let lockedAt=null; try{ lockedAt=JSON.parse(fs.readFileSync(path.join(sittingDir,'prompt-lock.json'),'utf8')).lockedAt||null; }catch{}
+const sitting=days.length?days[days.length-1]:(lockedAt?String(lockedAt).slice(0,10):null);
+const askedPath=(opt.get('asked-out'))||path.join(sittingDir,'asked.json');
 fs.mkdirSync(path.dirname(askedPath),{recursive:true});
-fs.writeFileSync(askedPath, JSON.stringify({askedAt:new Date().toISOString(),url:URL,port:forcedPort,engines:asked,log},null,1));
+fs.writeFileSync(askedPath, JSON.stringify({askedAt:new Date().toISOString(),sitting,url:URL,port:forcedPort,engines:asked,log},null,1));
 console.log('ASKED_JSON '+askedPath);
 process.exit(0);

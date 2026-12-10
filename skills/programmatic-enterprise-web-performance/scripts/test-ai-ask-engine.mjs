@@ -83,6 +83,28 @@ async function scenarios(dir) {
     } finally { srv.close(); }
     check("E6: with no --port the engine resolves the open direct browser's port from directPort() (awaited) and passes the browser-open gate, not a false BLOCKED",
       status6 === 0 && !/BLOCKED the (audit|direct) browser is not open/.test(out6) && !/gemini: no config/.test(out6), `exit ${status6} | ${out6.slice(0, 400)}`);
+
+    // E7 + E8 (VTV-AI-CITATIONS A2): a second sitting never overwrites the first; the flat first sitting reads as the date of its own lock
+    const runAsk = (c) => spawnSync(process.execPath, [path.join(dir, "ai-ask-engine.mjs"), SITE, "--cwd", c, "--port", "59999", "--engines", "chatgpt"], { encoding: "utf8", windowsHide: true, timeout: 60000 });
+    const aiDir = (c) => path.join(c, "site-checks", HOST, ".pewp", "captures", "ai-oneshot");
+    const jr = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+    const cwd7 = path.join(tmp, "run7"), flat = aiDir(cwd7), day = path.join(flat, "2026-12-10");
+    fs.mkdirSync(day, { recursive: true });
+    fs.writeFileSync(path.join(flat, "asked.json"), '{"sitting":"first","engines":{"chatgpt":{"asked":true}}}');
+    fs.writeFileSync(path.join(flat, "prompt-lock.json"), '{"promptHash":"aaaa","lockedAt":"2026-11-25T10:00:00.000Z"}');
+    fs.writeFileSync(path.join(day, "prompt-lock.json"), '{"promptHash":"bbbb","lockedAt":"2026-12-10T09:00:00.000Z"}');
+    const before = [fs.readFileSync(path.join(flat, "asked.json"), "utf8"), fs.readFileSync(path.join(flat, "prompt-lock.json"), "utf8")];
+    const r7 = runAsk(cwd7), mid7 = jr(path.join(day, "asked.json"));
+    check("E7: with a dated second sitting on file, asked.json lands in captures/ai-oneshot/<date>/ and the first sitting's asked.json and lock stay byte-identical",
+      r7.status === 0 && mid7?.sitting === "2026-12-10" && fs.readFileSync(path.join(flat, "asked.json"), "utf8") === before[0] && fs.readFileSync(path.join(flat, "prompt-lock.json"), "utf8") === before[1],
+      `exit ${r7.status} | day sitting=${mid7?.sitting} | flat asked unchanged=${fs.readFileSync(path.join(flat, "asked.json"), "utf8") === before[0]} | ${((r7.stdout || "") + (r7.stderr || "")).slice(0, 200)}`);
+    const cwd8 = path.join(tmp, "run8"), flat8 = aiDir(cwd8);
+    fs.mkdirSync(flat8, { recursive: true });
+    fs.writeFileSync(path.join(flat8, "prompt-lock.json"), '{"promptHash":"aaaa","lockedAt":"2026-11-25T10:00:00.000Z"}');
+    const r8 = runAsk(cwd8), a8 = jr(path.join(flat8, "asked.json"));
+    check("E8: with only the flat files the sitting is read as the date of the lock's own lockedAt (2026-11-25), asked.json stays flat and no dated folder is made",
+      r8.status === 0 && a8?.sitting === "2026-11-25" && fs.readdirSync(flat8).every((n) => !fs.statSync(path.join(flat8, n)).isDirectory()),
+      `exit ${r8.status} | sitting=${a8?.sitting} | ${fs.readdirSync(flat8).join(",")}`);
   } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); }
   return results;
 }
@@ -90,7 +112,8 @@ function require_os() { return process.env.TEMP || process.env.TMP || process.en
 
 const ENG = "ai-ask-engine.mjs";
 const MUTANTS = [
-  { name: "asked.json goes back to the cwd", patches: [{ file: ENG, from: "path.join(ctx.pewp,'captures','ai-oneshot','asked.json')", to: "path.join(cwd,'asked.json')" }], expect: [/^E2:/] },
+  { name: "asked.json goes back to the cwd", patches: [{ file: ENG, from: "path.join(sittingDir,'asked.json')", to: "path.join(cwd,'asked.json')" }], expect: [/^E2:/] },
+  { name: "asked.json flat (the sitting path removed)", patches: [{ file: ENG, from: "const sittingDir=days.length?path.join(aiBase,days[days.length-1]):aiBase;", to: "const sittingDir=aiBase;" }], expect: [/^E7:/] },
   { name: "a wall is no longer recorded with ai-oneshot blocked", patches: [{ file: ENG, from: "aoo(['blocked',URL,engine,'--reason',blocked,'--cwd',cwd]);", to: ";" }], expect: [/^E5:/] },
   { name: "the open direct browser's port is not awaited (Number(Promise)=NaN -> false BLOCKED)", patches: [{ file: ENG, from: "Number(await (await import('./direct-browser.mjs')).directPort())", to: "Number((await import('./direct-browser.mjs')).directPort())" }], expect: [/^E6:/] },
 ];

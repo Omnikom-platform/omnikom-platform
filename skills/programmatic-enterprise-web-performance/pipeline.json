@@ -1166,7 +1166,7 @@
     "{pewp}/research/ai-oneshot-prompt.json"
    ],
    "outputs": [
-    "{pewp}/captures/ai-oneshot/prompt-lock.json"
+    "{pewp}/captures/ai-oneshot/"
    ],
    "dependsOn": [
     "ai-prompt"
@@ -1180,7 +1180,7 @@
    "pace": null,
    "timeoutMinutes": 5,
    "evidence": [
-    "{pewp}/captures/ai-oneshot/prompt-lock.json"
+    "{pewp}/captures/ai-oneshot/"
    ],
    "kind": "derived",
    "maxAgeDays": null
@@ -1217,7 +1217,7 @@
    "pace": "one tab and one assistant at a time, typing and reading at the rates and the wait between assistants of the pace block of work-browser-engines.json, each assistant asked once, no retry",
    "timeoutMinutes": 120,
    "evidence": [
-    "{pewp}/captures/ai-oneshot/asked.json"
+    "{pewp}/captures/ai-oneshot/"
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,
