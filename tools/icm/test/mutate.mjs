@@ -2,7 +2,7 @@
 // suite must go red on a named check. Pattern of tools/departments/test/mutate.mjs: [name, file, exactText, replacement], applied
 // with split/join, the target text must occur exactly once, one child process per mutant with a timeout. A mutant
 // of book-check.mjs (or of the call to it) runs test/book.mjs; every other mutant runs test/run.mjs (optional fifth field).
-//   node tools/icm/test/mutate.mjs      exit 0 = every mutant caught (--book: only the book-check mutants; --map: only the map mutants; --match <text>: only mutants whose name has it)
+//   node tools/icm/test/mutate.mjs      exit 0 = every mutant caught (--book: only the book-check mutants; --map: only the map mutants; --match <text>: only mutants whose name has it; --targets: only count that every target text is found once, no mutation)
 import { readFileSync, writeFileSync, mkdtempSync, cpSync, rmSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -32,7 +32,7 @@ const MUTANTS = [
   ['a random mark in INDEX.md', 'index.mjs', "const L = ['# ICM index', '',", "const L = ['# ICM index ' + Math.random(), '',"],
   ['unchanged files are rewritten', 'index.mjs', "if (existsSync(abs) && readFileSync(abs, 'utf8') === text) continue;", ''],
   ['--quiet still prints', 'index.mjs', "if (!flag('--quiet')) {\n", 'if (true) {\n'],
-  ['an unowned source file passes the check', 'index.mjs', 'for (const f of files) if (!f.owner) problems.push(', 'for (const f of []) if (!f.owner) problems.push('],
+  ['an unowned source file passes the check', 'index.mjs', 'for (const f of realFiles) if (!f.owner) problems.push(', 'for (const f of []) if (!f.owner) problems.push('],
   ['a doc gone from the tree is not stale', 'index.mjs', 'for (const p of was.keys()) if (!now.has(p)) out.push(', 'for (const p of []) if (!now.has(p)) out.push('],
   ['a hand edit of the markdown is not stale', 'index.mjs', "else lines.push(`STALE ${rel}: differs from what the tree generates`);", ''],
   ['a missing icm/ file passes', 'index.mjs', 'if (!existsSync(abs)) { lines.push(`MISSING ${rel}: run node tools/icm/index.mjs`); continue; }', 'if (!existsSync(abs)) continue;'],
@@ -150,11 +150,27 @@ const MUTANTS = [
   ['a row that does not exist in closes passes', 'map-check.mjs', 'bookRefs(closes, bookRows, out.CLUSTERS, at);', 'void 0;', MAP],
   ['an owner item named twice passes', 'map-check.mjs', 'if (named.has(o)) out.push(', 'if (false) out.push(', MAP],
 ];
+// an allow-list of flags: anything else is exit 2 before any work (a mistyped flag must never start the whole run)
+const FLAGS = ['--book', '--map', '--match', '--targets'];
+for (let i = 2; i < process.argv.length; i++) {
+  const a = process.argv[i];
+  if (a === '--match') { i++; continue; }
+  if (!FLAGS.includes(a)) { console.log('unknown flag ' + a + ' (flags: ' + FLAGS.join(', ') + ')'); process.exit(2); }
+}
 let survived = 0, missing = 0;
 const onlyBook = process.argv.includes('--book'); // only the mutants that run test/book.mjs
 const onlyMap = process.argv.includes('--map'); // only the mutants that run test/map.mjs
 const mi = process.argv.indexOf('--match'); // only the mutants whose name contains this text
 const RUN = MUTANTS.filter(m => (!onlyBook || m[4] === BOOK) && (!onlyMap || m[4] === MAP) && (mi < 0 || m[0].includes(process.argv[mi + 1])));
+if (process.argv.includes('--targets')) { // count every target text once (same rule as below), mutate nothing, spawn nothing
+  let bad = 0;
+  for (const [name, file, find] of RUN) {
+    const n = readFileSync(join(TOOLS, file), 'utf8').split(find).length - 1;
+    if (n !== 1) { bad++; console.log(`MISSING  ${name} (target text found ${n} times in ${file})`); }
+  }
+  console.log(`\nicm mutant targets: ${RUN.length - bad} found once, ${bad} target text missing (of ${RUN.length})`);
+  process.exit(bad ? 1 : 0);
+}
 for (const [name, file, find, repl, testFile = 'run.mjs'] of RUN) {
   const dir = mkdtempSync(join(tmpdir(), 'omnikom-icm-mut-'));
   try {
