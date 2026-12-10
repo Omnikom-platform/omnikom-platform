@@ -1426,6 +1426,7 @@
    "skipWhen": [
     "not-local"
    ],
+   "skipWhenPartOff": "maps",
    "unlessSkipped": {
     "{pewp}/captures/local/grid/requests.json": "local-grid-plan"
    },

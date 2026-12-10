@@ -94,7 +94,7 @@ function prepare(manifest, vars, named = []) {
   return runOrder(manifest).steps.filter(s => !s.onDemand || named.includes(s.id)).map(s => ({   // an onDemand step is part of a run only when --only or --from names it
     id: s.id, module: s.module, what: s.what, script: s.script, waiting: isWaiting(s), heavy: s.heavy, hits: s.hits,
     needsKeys: s.needsKeys, optionalKeys: s.optionalKeys ?? [], dependsOn: s.dependsOn, timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true, skipWithoutKey: typeof s.skipWithoutKey === 'string' ? s.skipWithoutKey : null,
-    work: s.needsBrowser === 'work', needsBrowser: s.needsBrowser, needsAi: s.needsAi, needsPerson: s.needsPerson, engines: Array.isArray(s.engines) ? s.engines : [], skipWhen: s.skipWhen ?? null, unlessSkipped: s.unlessSkipped ?? {},
+    work: s.needsBrowser === 'work', needsBrowser: s.needsBrowser, needsAi: s.needsAi, needsPerson: s.needsPerson, engines: Array.isArray(s.engines) ? s.engines : [], skipWhen: s.skipWhen ?? null, skipWhenPartOff: s.skipWhenPartOff ?? null, unlessSkipped: s.unlessSkipped ?? {},
     args: substitute(s.args, vars),
     inputs: substitute(s.inputs, vars), outputs: substitute(s.outputs, vars), staleOn: substitute(s.staleOn ?? [], vars),
     brief: s.brief ? substitute(s.brief, vars) : null,
@@ -384,6 +384,8 @@ export async function runSeo(o) {
   function decide(step) {
     const pr = planRows.get(step.id);   // lib-position.mjs plan(): ON, OFF (a rule or the manager) or BLOCKED (the manager turned a part ON and its fact is missing)
     if (pr && pr.mode === 'OFF') return { final: { entry: skipped(step, pr), how: null, store: true } };   // before the selection, adoption and --fresh: nothing beats the rule
+    const halfOff = pr && pr.mode === 'ON' && step.skipWhenPartOff ? (pr.halves || []).find(h => h.part === step.skipWhenPartOff) : null;   // a step that is only the work of one part (capture-maps: the grid): that part off = nothing to do, SKIPPED with the part's reason, never started
+    if (halfOff) return { final: { entry: skipped(step, { rule: halfOff.rule, reason: halfOff.reason }), how: null, store: true } };
     if (pr && pr.mode === 'BLOCKED') return { final: { entry: blocked(step, pr.reason), how: null, store: true } };   // nothing runs on a guessed fact; the row names the question
     if (!selected.has(step.id)) return { final: { entry: entries.get(step.id) || null, how: null, store: false } };   // not selected: neither run nor judged; the table says what the run log says, and the log is not touched
     if (step.waiting) {
