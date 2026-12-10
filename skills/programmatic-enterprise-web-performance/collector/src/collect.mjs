@@ -3,6 +3,7 @@ import { planJobs } from './client-plan.mjs';
 import { ensureExits, ensureBridge, stopBridge } from './net.mjs';
 import { setLiveExits, swapOnCatch } from './transport.mjs';
 import { pool } from './pool.mjs';
+import { runStage2, boundFromEnv } from './stage2.mjs';
 import * as src from './sources.mjs';
 import { writeSnapshot } from './snapshot.mjs';
 import { mapsGrid, trends, social, reputation, ads, indexCoverage } from './sources-extra.mjs';
@@ -28,7 +29,7 @@ function spreadByService(seeds) {
 }
 // `only` (GATHER-FILTER) = one family of families.mjs: only its lanes start, and seedLimit caps that family's unit (seeds,
 // services, profiles). scripts/capture-collect.mjs selects it through OMNIFRAME_COLLECT_ONLY. Unset = the full batch.
-export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '' } = {}) {
+export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '' } = {}) {
   if (only && !Object.hasOwn(FAMILIES, only)) throw new Error('not a collector family: ' + only);
   const lanes = only ? new Set(FAMILIES[only].lanes) : null;
   // OMNIFRAME_COLLECT_SKIP (scripts/capture-collect.mjs, the index half off) = a comma list of lanes that do not start in the full batch
@@ -77,9 +78,9 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, pe
     const s2 = Date.now();
     const jobs = plan.search.filter(j => on(j.type));   // no localpack job: mapsGrid is the canonical local-grid signal; localpack duplicated it and produced 0
     jobs.forEach((j, i) => { j.egress = exits[i % exits.length]; });   // one IP per lane, round-robin
-    const gpool = await pool(jobs, (j) => swap((e) => src.browserJob({ ...j, egress: e }), j.egress, j.type), concurrency);
     const dirJobs = (on('directories') ? plan.directory : []).map(j => ({ ...j, egress: exits[0] }));
-    const dpool = await pool(dirJobs, (j) => src.browserJob(j), 1);     // directories serial — DataDome/Cloudflare are heat-sensitive
+    // the plan line, the stop at 0 s when it cannot fit the bound, one outcome line per job (stage2.mjs); directories run serial inside it
+    const { gpool, dpool } = await runStage2({ jobs, dirJobs, concurrency, boundS: boundS == null ? null : boundS - (Date.now() - t0) / 1000, browserJob: src.browserJob, swap, log: clog });
     snap.data.browser = [...gpool, ...dpool];
     snap.timing.stage2_discover_s = +((Date.now() - s2) / 1000).toFixed(1);
     clog('stage2 discover done');

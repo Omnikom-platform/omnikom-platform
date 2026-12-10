@@ -13,6 +13,7 @@ for (const f of [
   join(HERE, "transport.test.mjs"),
   join(HERE, "us-browser-reader.test.mjs"),
   join(HERE, "us-browser-reader-lanes.test.mjs"),
+  join(HERE, "..", "src", "stage2.test.mjs"),
 ]) {
   const r = spawnSync(process.execPath, [f], { cwd: join(HERE, ".."), stdio: "inherit", timeout: 120000 });
   console.log(`${r.status === 0 ? "ok  " : "FAIL"} ${f}`);

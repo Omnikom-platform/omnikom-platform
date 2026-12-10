@@ -27,6 +27,7 @@ const OFFLINE = [
   'test/transport.test.mjs',
   'test/us-browser-reader.test.mjs',   // parsers on saved fixtures; imports node builtins and repo files only
   'test/us-browser-reader-lanes.test.mjs',   // two parallel lanes, stub launcher: each connects to its own DevTools port
+  'src/stage2.test.mjs',              // stage 2: plan line, stop at 0 s, one outcome line per browser job (stub browserJob)
 ];
 const SKIP_BROWSER = [
   'src/bing-local.test.mjs',          // -> bing-local.mjs -> engine.mjs (patchright)
@@ -65,6 +66,11 @@ const MUTANTS = [
     { file: UBR, from: "'--remote-debugging-port=0',", to: "'--remote-debugging-port=39335'," },
     { file: UBR, from: 'port = await waitFor(async () => { try { const m', to: 'port = 39335; await waitFor(async () => { try { const m' },
   ], expect: /use different ports/ },
+  // stage 2 (src/stage2.mjs): each row runs src/stage2.test.mjs on the patched copy
+  { name: 'stage2 never stops on the bound', src: 'src/stage2.mjs', test: 'src/stage2.test.mjs', patches: [{ file: 'src/stage2.mjs', from: 'if (boundS != null && T > boundS) {', to: 'if (false && boundS != null && T > boundS) {' }], expect: /cannot fit|not equal|0 !==|expected/i },
+  { name: 'stage2 prints no outcome line', src: 'src/stage2.mjs', test: 'src/stage2.test.mjs', patches: [{ file: 'src/stage2.mjs', from: "    log('job ' + j.type", to: "    String('job ' + j.type" }], expect: /3 !== 0|0 !== 3|expected|Expected/i },
+  { name: 'stage2 reads a robot wall with HTTP 200 as an error', src: 'src/stage2.mjs', test: 'src/stage2.test.mjs', patches: [{ file: 'src/stage2.mjs', from: "if (rec.result === 'BLOCK' ||", to: "if (false && rec.result === 'BLOCK' ||" }], expect: /'error' !== 'wall'/ },
+  { name: 'stage2 expected time ignores the constant', src: 'src/stage2.mjs', test: 'src/stage2.test.mjs', patches: [{ file: 'src/stage2.mjs', from: 'Math.ceil(jobs * perRead / Math.max(1, concurrency))', to: 'Math.ceil(jobs * 70 / Math.max(1, concurrency))' }], expect: /expected about|expected|Expected/i },
 ];
 function copyWithImports(rootFrom, rootTo, rel, seen = new Set()) {
   const abs = path.join(rootFrom, rel); if (seen.has(abs)) return; seen.add(abs);
@@ -81,14 +87,15 @@ if (!ARGV.includes('--no-mutants')) {
       const skill = path.join(here, '..');
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-mutant-'));
       try {
-        copyWithImports(skill, tmp, 'collector/src/us-browser-reader.mjs');
-        copyWithImports(skill, tmp, 'collector/test/us-browser-reader-lanes.test.mjs');
+        const TEST = mu.test || 'test/us-browser-reader-lanes.test.mjs';
+        copyWithImports(skill, tmp, 'collector/' + (mu.src || UBR));
+        copyWithImports(skill, tmp, 'collector/' + TEST);
         for (const p of mu.patches) {
           const target = path.join(tmp, 'collector', p.file), s = fs.readFileSync(target, 'utf8'), n = s.split(p.from).length - 1;
           assert.equal(n, 1, 'patch target found ' + n + ' times in ' + p.file + ' (the patch did not apply)');
           fs.writeFileSync(target, s.replace(p.from, () => p.to));
         }
-        const r = spawnSync(process.execPath, ['--test', 'test/us-browser-reader-lanes.test.mjs'], { cwd: path.join(tmp, 'collector'), encoding: 'utf8', timeout: 90000 });
+        const r = spawnSync(process.execPath, ['--test', TEST], { cwd: path.join(tmp, 'collector'), encoding: 'utf8', timeout: 90000 });
         const out = (r.stdout || '') + (r.stderr || '');
         assert.notEqual(r.status, 0, 'SURVIVED: the lanes test stayed green on mutant ' + mu.name);
         assert.match(out, mu.expect, 'red, but not for the expected reason');

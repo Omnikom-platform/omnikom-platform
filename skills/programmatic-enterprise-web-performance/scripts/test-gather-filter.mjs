@@ -93,7 +93,7 @@ EXP const indexCoverage = async () => { c('index'); return { type: 'index' }; };
 const PROFILE = { id: 'f', name: 'Fixture Co', domain: 'fixture.test', business: { name: 'Fixture Co' }, services: ['alpha', 'beta', 'gamma'], serviceAreas: [{ city: 'A', state: 'CA', lat: 1, lng: 2 }, { city: 'B', state: 'CA', lat: 1, lng: 3 }], competitors: ['rival.test'], social: [{ platform: 'instagram' }, { platform: 'youtube' }], directories: [{ name: 'dir', url: 'https://dir.test/{city}' }] };
 async function collected(opts, env = null, profile = PROFILE) {
   const top = path.join(TMP, 'c' + (seq++)), t = path.join(top, 'collector', 'src');
-  for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'discover.mjs', 'index-tier.mjs', 'rival-reads.mjs']) put(path.join(t, f), fs.readFileSync(path.join(SRC, f), 'utf8'));
+  for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'stage2.mjs', 'discover.mjs', 'index-tier.mjs', 'rival-reads.mjs']) put(path.join(t, f), fs.readFileSync(path.join(SRC, f), 'utf8'));
   copyIf(SRC, t, 'client-plan.mjs');
   placeRules(path.join(top, 'scripts'));
   copyIf(SRC, t, 'reading.mjs');
