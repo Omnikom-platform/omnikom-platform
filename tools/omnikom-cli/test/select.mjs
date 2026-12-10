@@ -366,4 +366,32 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T9 guard on the real tree: every ROWS key matches a ci.yml step or a full.yml command (none left over)',
       Array.isArray(real) && real.length === 0, real ? real.length + ' keys: ' + real.join(' | ') : 'guard missing');
   }
+
+  // ---- T10: a step whose fixture copies files by a path built at run time (SELECT-NEW-FILE; the hole of 84eee7ff: "SKIP search gate tests")
+  if (sel.select) {
+    const COPY = "import fs from 'node:fs';\nimport path from 'node:path';\nconst SK = process.env.SK;\nfor (const f of ['a.mjs']) fs.copyFileSync(path.join(SK, 'scripts', f), 'x');\n";
+    const fxFiles = { 'tools/x/step.test.mjs': COPY, 'skills/s/scripts/a.mjs': "import './b.mjs';\n", 'skills/s/scripts/b.mjs': 'export const b = 1;\n', 'skills/s/other/c.mjs': 'export {};\n' };
+    check('T10 fixture shape: the step copies join(SK, scripts, f) and a.mjs imports b.mjs', /copyFileSync\(path\.join\(SK, 'scripts', f\)/.test(fxFiles['tools/x/step.test.mjs']) && /import '\.\/b\.mjs'/.test(fxFiles['skills/s/scripts/a.mjs']));
+    const fxSrc = memSource(fxFiles), fxGraph = G.buildGraph(fxSrc);
+    const stepOf = reads => [{ name: 'fx step', script: 'tools/x/step.test.mjs', args: [], ...(reads ? { reads } : {}) }];
+    const picks = (reads, changed) => sel.select({ changed, graph: fxGraph, source: fxSrc, steps: stepOf(reads), entries: [] }).steps.map(s => s.name);
+    check('T10 a new file that a copied file imports selects the step that declares reads on the folder', picks(['skills/s/scripts/'], ['skills/s/scripts/b.mjs']).includes('fx step'), JSON.stringify(picks(['skills/s/scripts/'], ['skills/s/scripts/b.mjs'])));
+    check('T10 a declared read of ONE file brings its imports: b.mjs, imported by the declared a.mjs, selects the step', picks(['skills/s/scripts/a.mjs'], ['skills/s/scripts/b.mjs']).includes('fx step'), JSON.stringify(picks(['skills/s/scripts/a.mjs'], ['skills/s/scripts/b.mjs'])));
+    check('T10 without declared reads the step is not selected (the hole, kept as the baseline)', !picks(undefined, ['skills/s/scripts/b.mjs']).includes('fx step'));
+    check('T10 a file outside the declared folder does not select the step', !picks(['skills/s/scripts/'], ['skills/s/other/c.mjs']).includes('fx step'));
+    const gapOf = (reads, noTest = new Map()) => (sel.copyGaps ? sel.copyGaps({ graph: fxGraph, source: fxSrc, steps: stepOf(reads), noTest }) : null);
+    const g0 = gapOf(undefined), g1 = gapOf(['skills/s/scripts/']), g2 = gapOf(['skills/s/other/']), g3 = gapOf(undefined, new Map([['tools/x/step.test.mjs', { owner: 'P', why: 'x' }]]));
+    check('T10 guard: a copy by a path the graph cannot resolve, with no declared reads, is named with its step and file', !!g0 && g0.length === 1 && /fx step/.test(g0[0]) && /tools\/x\/step\.test\.mjs/.test(g0[0]), JSON.stringify(g0));
+    check('T10 guard: declared reads that hold the copied folder, or a no-test.tsv row, satisfy it; reads on another folder do not', !!g1 && g1.length === 0 && !!g3 && g3.length === 0 && !!g2 && g2.length === 1, JSON.stringify([g1, g2, g3]));
+    // the real tree: 84eee7ff (lib-pipeline.mjs changed, lib-sitting.mjs new) must select "search gate tests"; the list is the commit's file list (git show --name-status 84eee7ff)
+    const C84 = ['skills/programmatic-enterprise-web-performance/pipeline.json', 'skills/programmatic-enterprise-web-performance/scripts/ai-ask-engine.mjs', 'skills/programmatic-enterprise-web-performance/scripts/ai-oneshot.mjs', 'skills/programmatic-enterprise-web-performance/scripts/import-ai.mjs', 'skills/programmatic-enterprise-web-performance/scripts/lib-pipeline.mjs', 'skills/programmatic-enterprise-web-performance/scripts/lib-sitting.mjs', 'skills/programmatic-enterprise-web-performance/scripts/test-ai-ask-engine.mjs', 'skills/programmatic-enterprise-web-performance/scripts/test-ai-oneshot.mjs', 'skills/programmatic-enterprise-web-performance/scripts/test-pipeline.mjs', 'tools/omnikom-cli/test/seo-run.mjs'];
+    const missing = C84.filter(f => !realSrc.files.includes(f));
+    check('T10 the real tree holds every file of 84eee7ff (a missing file stops the check by name)', missing.length === 0, 'missing: ' + missing.join(' '));
+    const rNoTest = sel.parseNoTest(realSrc.read(sel.NO_TEST) || '');
+    const r84 = missing.length ? null : sel.select({ changed: C84, graph: realGraph, source: realSrc, noTest: rNoTest, steps: sel.STEPS });
+    check('T10 the real tree: 84eee7ff selects "search gate tests"', !!r84 && r84.steps.some(s => s.name === 'search gate tests'), r84 ? 'SKIP search gate tests' : 'not run');
+    const gReal = sel.copyGaps ? sel.copyGaps({ graph: realGraph, source: realSrc, steps: sel.STEPS, noTest: rNoTest }) : null;
+    const gStrip = sel.copyGaps ? sel.copyGaps({ graph: realGraph, source: realSrc, steps: sel.STEPS.map(s => ({ ...s, reads: undefined })), noTest: rNoTest }) : null;
+    check('T10 guard on the real tree: no step copies by a path the graph cannot resolve without a declaration; with the declarations removed it names search gate tests', !!gReal && gReal.length === 0 && !!gStrip && gStrip.some(x => /search gate tests/.test(x) && /search-gate\.test\.mjs/.test(x)), JSON.stringify([gReal, gStrip && gStrip.slice(0, 4)]));
+  }
 }

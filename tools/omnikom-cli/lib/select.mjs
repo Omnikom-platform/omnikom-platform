@@ -9,7 +9,7 @@
 import { spawn as nodeSpawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, extname, delimiter } from 'node:path';
-import { buildGraph, entryPoints, closureOf, workingTreeSource } from './graph.mjs';
+import { buildGraph, entryPoints, closureOf, workingTreeSource, tokenize } from './graph.mjs';
 import { changedSinceBase } from './ci-base.mjs';
 import { makeGit } from './git.mjs';
 import { result } from './ctx.mjs';
@@ -17,6 +17,7 @@ import { Usage } from './errors.mjs';
 
 const S = (name, script, o = {}) => ({ name, script, args: [], ...o });
 const SKILL = 'skills/programmatic-enterprise-web-performance/scripts/';
+const SKILL_COPIED = [SKILL, 'skills/programmatic-enterprise-web-performance/schemas/'];   // the seo-run tests copy these into a fake skill by a listing
 const ADV = (name, f) => S(name, 'factory/advisor/' + f, { npm: 'factory/advisor' });
 export const STEPS = [
   S('ICM index is fresh', 'tools/icm/index.mjs', { args: ['--check'], always: true }),
@@ -40,7 +41,8 @@ export const STEPS = [
   S('machine-call signature', 'supabase/functions/_shared/signature.test.mjs'),
   S('no model in runtime (D38)', 'docs/blueprint/specs/check-no-model.test.mjs'),
   S('site manifest tests', 'tools/golive/site-manifest.test.mjs'),
-  S('search gate tests', 'tools/golive/search-gate.test.mjs'),
+  // reads: the fake repo it builds copies lib-*.mjs and fixtures by a path made at run time, which the graph cannot see (84eee7ff: lib-sitting.mjs was new and the step was skipped)
+  S('search gate tests', 'tools/golive/search-gate.test.mjs', { reads: [SKILL, 'skills/programmatic-enterprise-web-performance/fixtures/'] }),
   S('site sign tests', 'tools/site-sign/sign-site.test.mjs'),
   S('site seal tests', 'tools/site-sign/seal-site.test.mjs'),
   S('site deploy tests', 'tools/site-sign/deploy-signed.test.mjs'),
@@ -53,7 +55,7 @@ export const STEPS = [
   S('Search skill tests', SKILL + 'ci-tests.mjs', { owns: 'skill' }),
   S('Collector tests', 'skills/programmatic-enterprise-web-performance/collector/test/run-offline.mjs'),
   S('Collector tests (installed packages)', 'skills/programmatic-enterprise-web-performance/collector/test/run-with-deps.mjs', { npm: 'skills/programmatic-enterprise-web-performance/collector' }),
-  S('CLI unit tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--unit'] }),
+  S('CLI unit tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--unit'], reads: SKILL_COPIED }),
   S('CLI changed-parts mutants', 'tools/omnikom-cli/test/mutate.mjs', { changedOnly: true }),
   S('Team kit hook tests', 'tools/omnikom-cli/test/ci-team-kit.mjs'),
   S('Dashboard tests', 'apps/dashboard/scripts/ci.mjs', { owns: 'dashboard' }),
@@ -85,7 +87,7 @@ export const STEPS = [
   S('backup tests', 'supabase/ops/test/backup.test.mjs', { postgres: true }),
   S('restore drill tests', 'supabase/ops/test/6b-drill.test.mjs', { postgres: true }),
   // run.mjs --db: only the database() part of the CLI suite; picked for a file database() reaches (databaseReach), never for a change to run.mjs or lib alone
-  S('CLI database tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--db'], postgres: true, owns: 'db' }),
+  S('CLI database tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--db'], postgres: true, owns: 'db', reads: SKILL_COPIED }),
 ];
 // CI-DIET turn 6: the ruleset 27752725 requires 9 check names, so ci.yml has 9 jobs and each runs one group (`test --changed --group <id>`).
 // Every FAST step is in exactly one group; a group no change reaches prints SKIP and passes. secrets and workflows hold no step: their jobs scan with gitleaks / actionlint.
@@ -126,12 +128,46 @@ const OWNS = {
   db: (f, c) => c.dbFiles.has(f),
 };
 
-const reachOf = (graph, roots) => {
+// the import closure of the roots; plus every file they read or declare (a folder = every file under it); plus the import closure of those (a copied module brings its imports)
+const reachOf = (graph, roots, declared = []) => {
   const closure = closureOf(graph.imports, roots);
   const out = new Set(closure);
-  for (const f of closure) for (const to of graph.reads.get(f) || []) out.add(to);
+  const via = new Set();
+  for (const f of closure) for (const to of graph.reads.get(f) || []) via.add(to);
+  for (const d of declared) for (const to of graph.resolvePath(d)) via.add(to);
+  for (const f of closureOf(graph.imports, [...via])) out.add(f);
   return out;
 };
+
+// the guard for the class: a step script (or a file it imports) that copies with join(<base>, 'lit', <variable>) (a listing or a glob) gives the graph no read edge; a fixed-name copy is out of this guard; the step must declare reads
+// that hold that folder, or its script must have a no-test.tsv row. -> ['<step>: <file> copies "<lit/path>" ...']
+export function copyGaps({ graph, source, steps = STEPS, noTest = new Map() }) {
+  const out = [];
+  for (const s of steps) {
+    if (!s.script || !graph.fileSet.has(s.script) || noTest.has(s.script)) continue;
+    const declared = [...new Set((s.reads || []).flatMap(d => graph.resolvePath(d)))];
+    for (const f of closureOf(graph.imports, [s.script])) {
+      if (!/\.(mjs|js|cjs|ts)$/.test(f)) continue;
+      const toks = tokenize(source.read(f) || '');
+      for (let k = 0; k + 1 < toks.length; k++) {
+        if (!(toks[k].t === 'id' && /^(copyFileSync|cpSync)$/.test(toks[k].v) && toks[k + 1].t === 'p' && toks[k + 1].v === '(')) continue;
+        const arg = []; let depth = 0;
+        for (let j = k + 2; j < toks.length; j++) { const t = toks[j]; if (t.t === 'p' && '([{'.includes(t.v)) depth++; if (t.t === 'p' && ')]}'.includes(t.v)) { if (depth === 0) break; depth--; } if (depth === 0 && t.t === 'p' && t.v === ',') break; arg.push(t); }
+        if (!arg.some(t => t.t === 'id' && /^(join|resolve)$/.test(t.v))) continue;
+        const jAt = arg.findIndex(t => t.t === 'id' && /^(join|resolve)$/.test(t.v));
+        const parts = [[]]; { let d = 0; for (const t of arg.slice(jAt + 2)) { if (t.t === 'p' && '([{'.includes(t.v)) d++; if (t.t === 'p' && ')]}'.includes(t.v)) { if (d === 0) break; d--; } if (d === 0 && t.t === 'p' && t.v === ',') { parts.push([]); continue; } parts[parts.length - 1].push(t); } }
+        if (!parts.slice(1).some(a => !(a.length === 1 && (a[0].t === 'str' || (a[0].t === 'tpl' && !a[0].interp))))) continue;   // every piece after the base is a literal: a fixed name, not a listing or a glob
+        const rel = arg.filter(t => t.t === 'str' || (t.t === 'tpl' && !t.interp)).map(t => t.v).join('/');
+        if (!rel) continue;
+        const named = p => p === rel || p.startsWith(rel + '/') || p.endsWith('/' + rel) || p.includes('/' + rel + '/');
+        if ((graph.reads.get(f) || new Set()).size && [...graph.reads.get(f)].some(named)) continue;   // the graph resolved it
+        if (declared.some(named)) continue;
+        out.push(`${s.name}: ${f} copies '${rel}' by a path the graph cannot resolve; declare reads: [...] on the step, or list the script in no-test.tsv`);
+      }
+    }
+  }
+  return out;
+}
 const fixtureTestDir = f => { const m = /^(.*\/test)\/fixtures?\//.exec(f) || /^(test)\/fixtures?\//.exec(f); return m ? m[1] + '/' : null; };
 
 // changed: repo paths; graph: buildGraph(source); source: { read }; noTest: parseNoTest(...); all: a reason to run every FAST step (fail safe)
@@ -145,7 +181,7 @@ const mutDb = (source, files) => mutRows(source).some(r => r.db && files.include
 export function select({ changed, graph, source, noTest = new Map(), steps = STEPS, entries = null, all = null, full = false }) {
   entries = entries || entryPoints(graph, source);
   const present = steps.filter(s => s.kind === 'deno' || graph.fileSet.has(s.script));
-  const reach = new Map(present.filter(s => s.script).map(s => [s, reachOf(graph, [s.script])]));
+  const reach = new Map(present.filter(s => s.script).map(s => [s, reachOf(graph, [s.script], s.reads || [])]));
   const skillList = (() => { try { return JSON.parse(source.read(SKILL + 'ci-tests.json') || '[]'); } catch { return []; } })();
   const skillFiles = new Set(skillList.length ? [SKILL + 'ci-tests.json', ...skillList.flatMap(e => [...reachOf(graph, [SKILL + e.file])].concat(SKILL + e.file))] : []);
   const dbFiles = new Set(databaseReach(source.read('tools/omnikom-cli/test/run.mjs')));
