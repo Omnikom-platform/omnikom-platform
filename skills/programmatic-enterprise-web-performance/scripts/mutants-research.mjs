@@ -89,10 +89,10 @@ const M = [
   ["ai: an owner capture without a date is accepted", "research-ai.mjs", "if (!c.capturedAt || Number.isNaN(Date.parse(c.capturedAt))) why.push(\"no capture date\");", "", "ai: a capture without a date is rejected"],
   ["existing: nothing is ever stale", "research-existing.mjs", "stale: ageDays(updated) > maxAgeDays", "stale: false", "existing: keyword map imported with its date; stale flagged"],
   ["existing: a keyword with no tier becomes volume 0","research-existing.mjs","{ ...notMeasured(ntext || \"the imported keyword map carries no search volume\"), cacheFile: file }","{ value: 0, source: \"imported\", fetchedAt: new Date().toISOString(), cacheFile: file }","existing: a keyword with no tier stays null"],
-  ["research: volumes invented for unmeasured searches", "research.mjs", "const clusters = built.filter((c) => !noDemand(c)), unmeasured", "const clusters = built.map((c) => (noDemand(c) ? { ...c, volume: { ...c.volume, value: 100, source: \"guess\" } } : c)), unmeasured0 = [], unmeasured", "targets.json: a NON-SEED search no source has a number for is LISTED"],
+  ["research: volumes invented for unmeasured searches", "research.mjs", "let clusters = built.filter((c) => !noDemand(c)), unmeasured = built.filter(noDemand);", "let clusters = built.map((c) => (noDemand(c) ? { ...c, volume: { ...c.volume, value: 100, source: \"guess\" } } : c)), unmeasured = [];", "targets.json: a NON-SEED search no source has a number for is LISTED"],
   ["research: two clusters may share one page", "research.mjs", "if (taken.has(key)) {", "if (false) {", "targets.json: one cluster = one page"],
   ["research: BLOCKED steps hide what unblocks them", "research.mjs", "| ${s.unblock || s.error || \"\"} |`);", "| |`);", "research: BLOCKED steps are listed with what unblocks them"],
-  ["research: near-duplicate primary queries pass the gate", "research.mjs", "&& (cls[i].location ? sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j])))", "&& false)", "gate: near-identical primary queries"],
+  ["research: near-duplicate primary queries pass the gate", "research.mjs", "&& sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j])))", "&& false : false))", "gate: near-identical primary queries"],
   ["research: a bare number passes the gate", "research.mjs", "const isFact = (f) => f && typeof f === \"object\" && \"value\" in f && f.source && f.fetchedAt && \"cacheFile\" in f;", "const isFact = (f) => true;", "gate: a bare number (no source) is an error"],
   ["intake: goals no longer required", "intake.mjs", "for (const r of rows) if (!CHECKS[r.check](view(r.id), r)) missing.push(r.id);", "for (const r of rows) if (r.id !== \"goals\" && !CHECKS[r.check](view(r.id), r)) missing.push(r.id);", "intake: what only the owner knows is asked"],
   ["intake: invalid answers accepted", "intake.mjs", "if (badGoals.length) invalid.push(", "if (false) invalid.push(", "intake: an answer outside the allowed set is rejected"],
@@ -109,7 +109,7 @@ const M = [
   ["serp: legacy captures need --device","research-serp-import.mjs","defaultDevice: defaultDevice || (legacy ? \"desktop\" : null)","defaultDevice: defaultDevice","serp: legacy text captures need no --device"],
   ["cluster: domain-only captures treat every domain as a portal","research-cluster.mjs","portals.includes(o.domain) ? `${o.domain}|","true ? `${o.domain}|","cluster: legacy captures that hold only domains still cluster"],
   ["gate: no-site city not classed (a bare service and its city twin flagged)","research.mjs","namesCity(prim[i], cls[i].location) === namesCity(prim[j], cls[i].location) && ","","gate: a bare service and its 'in <city> <st>' twin"],
-  ["gate: two cities with the same words flagged as cannibalisation","research.mjs","(cls[i].location ?? null) === (cls[j].location ?? null) &&","true &&","gate: the same words for two different cities"],
+  ["gate: two cities with the same words flagged as cannibalisation","research.mjs","(cls[i].location ?? null) === (cls[j].location ?? null) &&","true &&","gate: two cities with different locations are never compared"],
   ["lib: unknown cities not inferred","research-lib.mjs","  if (!names.length) return null;","  return null;","lib: a city the lists do not know is inferred"],
   ["research: a page about another city is the target page","research.mjs","(placeInQuery(q, places)?.label || null) === (placeInQuery(text, places)?.label || null)","true","research: a page about another city is not the target page"],
   ["lib: slug may end on a hyphen","research-lib.mjs",".slice(0, 60).replace(/-+$/g, \"\")",".slice(0, 60)","lib: a slug cut at 60 characters"],
@@ -193,10 +193,10 @@ const M = [
   ["market D6: research goes on when an owner-input file is newer than business.json", "research.mjs", "if (stale) throw new Blocked(stale);", "if (false) throw new Blocked(stale);", "stale: an owner-input file newer", "test-research-market.mjs"],
   ["market D7: Bing is asked a volume for the city seeds", "research.mjs", ".filter((s) => s.service && !s.location)", ".filter((s) => s.service)", "bing: no GetRelatedKeywords call and no Bing call for a city seed", "test-research-market.mjs"],
   ["market D8: seeds of different services and cities are one cluster", "research-cluster.mjs", "seedKey = (r) => `${r.service}|${r.location || \"\"}`,", "seedKey = (r) => \"one\",", "clusters: no cluster holds two services", "test-research-market.mjs"],
-  ["market D10: a seed with no number fails the validator", "targets-validate.mjs", "...(k.seed === true ? { allowNull: true } : {})", "...({})", "targets: that targets.json passes targets-validate", "test-research-market.mjs"],
+  ["market D10: a seed with no number fails the validator", "targets-validate.mjs", "...(k.seed === true || (k.volume?.reason === \"no volume\" && k.volume?.value === null) ? { allowNull: true } : {})", "...(k.volume?.reason === \"no volume\" && k.volume?.value === null ? { allowNull: true } : {})", "targets: that targets.json passes targets-validate", "test-research-market.mjs"],
   ["market D10: a seed with no number is left out of targets.json", "research.mjs", "const noDemand = (c) => c.seed !== true && (", "const noDemand = (c) => true && (", "targets: with no Bing answer and no capture", "test-research-market.mjs"],
-  ["market D10: checkTargets rejects a seed with no number", "research.mjs", "c.volume?.value == null && c.seed !== true) errs.push(", "c.volume?.value == null) errs.push(", "targets: that targets.json passes targets-validate and the cannibalisation check", "test-research-market.mjs"],
-  ["market D11: the cannibalisation check compares the whole search", "research.mjs", "(cls[i].location ? sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j]))", "sameQuery(prim[i], prim[j])", "targets: the bare services carry the Bing number", "test-research-market.mjs"],
+  ["market D10: checkTargets rejects a seed with no number", "research.mjs", "c.volume?.value == null && c.seed !== true && c.volume?.reason !== NO_VOLUME) errs.push(", "c.volume?.value == null && c.volume?.reason !== NO_VOLUME) errs.push(", "targets: that targets.json passes targets-validate and the cannibalisation check", "test-research-market.mjs"],
+  ["market D11: the cannibalisation check compares the whole search", "research.mjs", "(cls[i].location ? namesCity(prim[i], cls[i].location) === namesCity(prim[j], cls[i].location) && sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j]))", "sameQuery(prim[i], prim[j])", "targets: the bare services carry the Bing number", "test-research-market.mjs"],
   ["market D11: collides compares the whole search", "research-cluster.mjs", "(label ? sameService(a, b, label) : sameQuery(a, b))", "sameQuery(a, b)", "clusters: a service x city and the same words", "test-research-market.mjs"],
 ];
 
@@ -204,6 +204,17 @@ const picked = M.filter((m) => !only || only.split("|").some((o) => m[0].include
 const sel = part ? picked.filter((m, x) => x % part.n === part.i - 1) : picked;
 if (part && sel.length === 0) { console.log(`STOP: part ${part.i} of ${part.n} has no row (the selection has ${picked.length})`); process.exit(1); }
 if (part) console.log(`mutants-research: part ${part.i} of ${part.n} runs ${sel.length} of ${picked.length} rows`);
+// --targets-only (mutant-targets.mjs, the landing-time check, 2026-12-10): count each row's "from" in its file, as worker() does; starts no test
+if (args.includes("--targets-only")) {
+  let missing = 0;
+  for (const [name, file, from] of M) {
+    let src = ""; try { src = fs.readFileSync(path.join(here, file), "utf8"); } catch { /* counted as 0 times */ }
+    const n = src.split(from).length - 1;
+    if (n !== 1) { missing++; console.log(`MUTANT TARGET MISSING: ${name} (test-research-mut-N.mjs): ${file} found ${n} times`); }
+  }
+  console.log(`TARGETS-ONLY mutants-research.mjs: ${M.length} mutants, ${missing} missing`);
+  process.exit(missing ? 1 : 0);
+}
 const mk = () => testTmp("pewp-mut-");
 function copyScripts(to) { for (const f of NEEDED) fs.copyFileSync(path.join(here, f), path.join(to, f)); }
 function runTest(scriptsDir, test = "test-research.mjs") {

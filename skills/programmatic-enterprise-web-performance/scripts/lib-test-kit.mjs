@@ -77,6 +77,20 @@ function runMutant(index, sdir) {
 export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
   process.env.PEWP_PROFILE_INPUTS ??= path.join(scriptsDir, "..", "schemas", "profile-inputs.json"); // intake.mjs reads the profile input list; mutant copies of the scripts folder have no schemas folder beside them
   const opt = (k, d = null) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
+  // --targets-only (mutant-targets.mjs, the landing-time check, 2026-12-10): count each patch's "from" in its file, exactly the loop below, and start no scenario and no mutant
+  if (argv.includes("--targets-only")) {
+    let missing = 0, n = 0;
+    for (const mu of MUTANTS.filter(() => true)) { // filter skips an empty slot, as the real loop below does
+      n++;
+      for (const p of mu.patches) {
+        let src = ""; try { src = fs.readFileSync(path.join(scriptsDir, p.file), "utf8"); } catch { /* counted as 0 times */ }
+        const count = p.from instanceof RegExp ? (src.match(new RegExp(p.from.source, p.from.flags.replace("g", "") + "g")) || []).length : src.split(p.from).length - 1;
+        if (count !== 1) { missing++; console.log(`MUTANT TARGET MISSING: ${mu.name} (${path.basename(process.argv[1])}): ${p.file} found ${count} times`); break; }
+      }
+    }
+    console.log(`TARGETS-ONLY ${path.basename(process.argv[1])}: ${n} mutants, ${missing} missing`);
+    return missing ? 1 : 0;
+  }
   const mc = argv.indexOf("--mutant-child");
   if (mc >= 0) {
     let res;

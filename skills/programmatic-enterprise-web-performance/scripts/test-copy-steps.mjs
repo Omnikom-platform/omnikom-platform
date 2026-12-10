@@ -21,10 +21,10 @@ const quiet = args.includes("--quiet");
 const skill = path.dirname(dir);
 
 // ---------------------------------------------------------------- mutants
-if (args.includes("--mutants")) {
+if (args.includes("--mutants") || args.includes("--targets-only")) {
   const MUT = [
     { id: "checked-file-not-an-input", file: "../pipeline.json", from: '"{pewp}/analysis.checked.json",\n    "{pewp}/analysis.sheet.json",\n    "{pewp}/profile.json"', to: '"{pewp}/analysis.sheet.json",\n    "{pewp}/profile.json"', red: "case 3:" },
-    { id: "judge-not-a-dependency", file: "../pipeline.json", from: '"dependsOn": [\n    "analysis-judge"\n   ],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', to: '"dependsOn": [],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', red: "case 2:" },
+    { id: "judge-not-a-dependency", file: "../pipeline.json", from: '"dependsOn": [\n    "analysis-judge",\n    "verify"\n   ],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', to: '"dependsOn": [\n    "verify"\n   ],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', red: "case 2:" },
     { id: "engine-log-an-input", file: "../pipeline.json", from: '"inputs": [\n    "{pewp}/analysis.json",', to: '"inputs": [\n    "{pewp}/seo-run.json",\n    "{pewp}/analysis.json",', red: "case 4:" },
     { id: "copy-outputs-empty", file: "../pipeline.json", from: '"outputs": [\n    "{pewp}/client-copy/*.html",\n    "{pewp}/client-copy/numbers-*.tsv",\n    "{pewp}/domain-facts/lead.json"\n   ],', to: '"outputs": [],', red: "case 1:" },
     { id: "lead-not-an-output", file: "../pipeline.json", from: '"{pewp}/client-copy/numbers-*.tsv",\n    "{pewp}/domain-facts/lead.json"\n   ],\n   "dependsOn"', to: '"{pewp}/client-copy/numbers-*.tsv"\n   ],\n   "dependsOn"', red: "case 1:" },
@@ -36,6 +36,17 @@ if (args.includes("--mutants")) {
     { id: "profile-not-an-input", file: "../pipeline.json", from: '"{pewp}/analysis.sheet.json",\n    "{pewp}/profile.json"\n   ],\n   "outputs": [\n    "{pewp}/client-copy/*.html"', to: '"{pewp}/analysis.sheet.json"\n   ],\n   "outputs": [\n    "{pewp}/client-copy/*.html"', red: "case 4:" },
     { id: "numbers-sheet-not-evidence", file: "../pipeline.json", from: '"evidence": [\n    "{pewp}/client-copy/*.html",\n    "{pewp}/client-copy/numbers-*.tsv"\n   ],', to: '"evidence": [\n    "{pewp}/client-copy/*.html"\n   ],', red: "case 5:" },
   ];
+  // --targets-only (mutant-targets.mjs, the landing-time check, 2026-12-10): count each "from" in its file, as runOne does; starts nothing
+  if (args.includes("--targets-only")) {
+    let missing = 0;
+    for (const m of MUT) {
+      let src = ""; try { src = fs.readFileSync(path.join(dir, m.file), "utf8"); } catch { /* counted as 0 times */ }
+      const hits = src.split(m.from).length - 1;
+      if (hits !== 1) { missing++; console.log(`MUTANT TARGET MISSING: ${m.id} (test-copy-steps.mjs): ${m.file} found ${hits} times`); }
+    }
+    console.log(`TARGETS-ONLY test-copy-steps.mjs: ${MUT.length} mutants, ${missing} missing`);
+    process.exit(missing ? 1 : 0);
+  }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "copysteps-mut-"));
   let ok = 0;
   const runOne = (m) => new Promise((resolve) => {

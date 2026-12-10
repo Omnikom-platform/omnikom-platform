@@ -135,7 +135,7 @@ const MUTANTS = [
   [21, 'the collector gives a business with no city a maps grid', 'collector/src/collect.mjs', 'pewpDir && plan.maps && on', 'pewpDir && on'],
   [21, 'the family filter is lost on the national search plan', 'collector/src/collect.mjs', 'plan.search.filter(j => on(j.type))', 'plan.search'],
   [21, 'the adapter runs the maps grid for a national business', 'scripts/capture-collect.mjs', "if (noCity && fam.row === 'maps')", 'if (false)'],
-  [21, 'the city directory read runs for a national business', 'scripts/capture-collect.mjs', "!(noCity && e === 'collect-directories.mjs')", 'true'],
+  [21, 'the city directory read runs for a national business', 'scripts/capture-collect.mjs', "fam.entries.filter((e) => !((noCity || dirOff) && e === 'collect-directories.mjs'))", 'fam.entries.filter((e) => true)'],
   [9, 'a part read is a plain success', 'scripts/capture-collect.mjs', "if (why.length) console.log('PARTIAL: ", "if (false) console.log('PARTIAL: "],
   [14, 'a blocked try replaces a good reading', 'collector/src/reading.mjs', 'if (!old || unread(old) || !un(row))', 'if (true)'],
   [14, 'the kept reading counts as read now', 'scripts/capture-collect.mjs', 'tried?.triedAt >= started ?', 'false ?'],
@@ -161,9 +161,9 @@ const MUTANTS = [
   [20, 'the social lane is uncapped', 'collector/src/collect.mjs', "(on('social') ? capped(socialList) : [])", "(on('social') ? socialList : [])"],
   [22,"the collect skip is not applied", "collector/src/collect.mjs", " && !skipped.has(lane);", ";"],
   [22,"the skip env is not handed to the child", "scripts/capture-collect.mjs", "OMNIFRAME_COLLECT_SKIP: skipLane }", "OMNIFRAME_COLLECT_SKIP: '' }"],
-  [22,"the index half asks the maps part", "scripts/capture-collect.mjs", "halvesOf(path.resolve(pewp), ['index'])", "halvesOf(path.resolve(pewp), ['maps'])"],
+  [22,"the index half asks the maps part", "scripts/capture-collect.mjs", "halvesOf(path.resolve(pewp), ['index', 'maps', 'listing'])", "halvesOf(path.resolve(pewp), ['maps', 'maps', 'listing'])"],
   [22,"the index statement is not recorded", "scripts/capture-collect.mjs", "  recordHalves(path.resolve(pewp), hi);\n", "\n"],
-  [22,"a blocked index half never ends the run", "scripts/capture-collect.mjs", "if (hi.halves.index.blocked) halfBlocked", "if (false) halfBlocked"],
+  [22,"a blocked index half never ends the run", "scripts/capture-collect.mjs", "if (hi.halves.index.blocked || hi.halves.listing.blocked) halfBlocked", "if (hi.halves.listing.blocked) halfBlocked"],
   [22,"the skip is handed when the index is on", "scripts/capture-collect.mjs", "else if (!hi.halves.index.on) skipLane = 'index';", "else skipLane = 'index';"],
   [22,"an unknown lane in the skip env does not throw", "collector/src/collect.mjs", "throw new Error('not a collector lane: ' + k)", "void k"],
 ];
@@ -186,6 +186,18 @@ function runMutants() {
   }
   console.log('mutants: ' + caught + '/' + list.length + ' red for the named case');
   process.exitCode = list.length && caught === list.length ? 0 : 1;
+}
+
+// --targets-only (mutant-targets.mjs, the landing-time check, 2026-12-10): count each row's "from" in its file, as runMutants does; starts no case and no mutant
+function targetsOnly() {
+  let missing = 0;
+  for (const [, name, file, from] of MUTANTS) {
+    let src = ''; try { src = fs.readFileSync(path.join(SKILL, file), 'utf8'); } catch { /* counted as 0 times */ }
+    const n = from instanceof RegExp ? (src.match(new RegExp(from.source, from.flags.replace('g', '') + 'g')) || []).length : src.split(from).length - 1;
+    if (n !== 1) { missing++; console.log('MUTANT TARGET MISSING: ' + name + ' (' + path.basename(process.argv[1]) + '): ' + file + ' found ' + n + ' times'); }
+  }
+  console.log('TARGETS-ONLY ' + path.basename(process.argv[1]) + ': ' + MUTANTS.length + ' mutants, ' + missing + ' missing');
+  process.exitCode = missing ? 1 : 0;
 }
 
 function cases() {
@@ -617,4 +629,4 @@ test('22 full-run-index-lane: a full run with the index part off or blocked skip
 });
 }
 
-if (process.argv.includes('--mutants')) runMutants(); else cases();
+if (process.argv.includes('--targets-only')) targetsOnly(); else if (process.argv.includes('--mutants')) runMutants(); else cases();

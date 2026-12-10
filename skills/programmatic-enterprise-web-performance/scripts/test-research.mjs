@@ -741,6 +741,8 @@ try {
   const twoCities = { ...tg, clusters: [mkCl("c-a", "we buy houses fast cash tracy ca", "Tracy, CA"), mkCl("c-b", "we buy houses fast cash oakland ca", "Oakland, CA")] };
   const oneCity = { ...tg, clusters: [mkCl("c-a", "we buy houses tracy ca", "Tracy, CA"), mkCl("c-b", "we buy houses tracy california", "Tracy, CA")] };
   check("gate: the same words for two different cities are two searches, not cannibalisation (a page per city)", rsm.checkTargets(twoCities).length === 0 && rsm.checkTargets(oneCity).some((e) => /cannibalisation/.test(e)), JSON.stringify(rsm.checkTargets(twoCities)));
+  const nullLocTwin = { ...tg, clusters: [mkCl("c-a", "we buy houses fast cash", null), mkCl("c-b", "we buy houses fast cash tracy", "Tracy, CA")] };
+  check("gate: two cities with different locations are never compared: a search with no location and its twin with a city are not cannibalisation", !rsm.checkTargets(nullLocTwin).some((e) => /cannibalisation/.test(e)), JSON.stringify(rsm.checkTargets(nullLocTwin)));
   // NOSITE-CANNIBAL: a business with no site gives the bare head and its "in <city> <st>" twin the same location (the business's own city), and sameService then strips the place words from both
   const bareTwin = { ...tg, clusters: [mkCl("c-a", "drain cleaning", "Tracy, CA"), mkCl("c-b", "drain cleaning in tracy ca", "Tracy, CA")] };
   const sameInCity = { ...tg, clusters: [mkCl("c-a", "drain cleaning in tracy ca", "Tracy, CA"), mkCl("c-b", "drain cleaning tracy california", "Tracy, CA")] };

@@ -44,10 +44,10 @@ if (args.includes("--mutants")) {
     { id: "last-line-names-no-shard",file: "ci-tests.mjs",from: "${shard ? ` [shard ${shard.i} of ${shard.n}]` : \"\"}",to: "",red: "case 8:" },
     { id: "no-shard-runs-first-only",file: "ci-tests.mjs",from: "shard.i - 1) : list;",to: "shard.i - 1) : list.slice(0, 1);",red: "case 8:" },
     { id: "stop-only-for-own-entries",file: "ci-tests.mjs",from: "for (const e of list) {\n  if (!fs.existsSync(",to: "for (const e of mine) {\n  if (!fs.existsSync(",red: "case 8:" },
-    { id: "shard-entry-in-two",file: "ci-tests.mjs",from: "x % shard.n === shard.i - 1)",to: "x % shard.n === shard.i - 1 || x === 0)",red: "case 10:" },
-    { id: "shard-entry-in-none",file: "ci-tests.mjs",from: "x % shard.n === shard.i - 1)",to: "x % shard.n === shard.i - 1 && x !== 0)",red: "case 10:" },
-    { id: "shard-runs-whole-list",file: "ci-tests.mjs",from: "x % shard.n === shard.i - 1)",to: "(shard.i === 1 || x % shard.n === shard.i - 1))",red: "case 10:" },
-    { id: "shard-off-by-one",file: "ci-tests.mjs",from: "x % shard.n === shard.i - 1)",to: "x % shard.n === shard.i)",red: "case 10:" },
+    { id: "shard-entry-in-two",file: "ci-tests.mjs",from: "owners[x] === shard.i - 1)",to: "x % shard.n === shard.i - 1 || x === 0)",red: "case 10:" },
+    { id: "shard-entry-in-none",file: "ci-tests.mjs",from: "owners[x] === shard.i - 1)",to: "x % shard.n === shard.i - 1 && x !== 0)",red: "case 10:" },
+    { id: "shard-runs-whole-list",file: "ci-tests.mjs",from: "owners[x] === shard.i - 1)",to: "(shard.i === 1 || owners[x] === shard.i - 1))",red: "case 10:" },
+    { id: "shard-off-by-one",file: "ci-tests.mjs",from: "owners[x] === shard.i - 1)",to: "owners[x] === shard.i)",red: "case 10:" },
     { id: "full-yml-shard-job-missing",file: "full.yml",full: true,from: "name: search skill mutants, shard 3 of 3\n",to: "name: search skill mutants, shard 3 of 4\n",red: "case 7:" },
     { id: "full-yml-shard-names-other-shard",file: "full.yml",full: true,from: "ci-tests.mjs --mutants --shard 3/3\n",to: "ci-tests.mjs --mutants --shard 2/3\n",red: "case 7:" },
     { id: "full-yml-shard-names-other-n",file: "full.yml",full: true,from: "ci-tests.mjs --mutants --shard 1/3\n",to: "ci-tests.mjs --mutants --shard 1/4\n",red: "case 7:" },
@@ -392,7 +392,7 @@ function partition(list, n) {
     if (r.code !== 0) bad.push("shard " + i + "/" + n + ": exit " + r.code + " \"" + r.last + "\"");
     for (const x of names) { const c = started(d, x).length; for (let k = prev[x]; k < c; k++) seenBy[x].push(i); prev[x] = c; }
   }
-  names.forEach((x, idx) => { const s = seenBy[x]; const want = [(idx % n) + 1]; if (JSON.stringify(s) !== JSON.stringify(want)) bad.push(x + " (index " + idx + ") was started by shards [" + s + "], wanted [" + want + "]"); });
+  names.forEach((x, idx) => { const s = seenBy[x]; const want = [(idx % n) + 1]; if (list.some((e) => "weight" in e) ? s.length !== 1 : JSON.stringify(s) !== JSON.stringify(want)) bad.push(x + " (index " + idx + ") was started by shards [" + s + "], wanted [" + want + "]"); });
   return bad;
 }
 { const [ok, detail] = T(() => {
@@ -404,6 +404,10 @@ function partition(list, n) {
   const real = JSON.parse(fs.readFileSync(f, "utf8"));
   if (!Array.isArray(real) || real.length < 3) return [false, "the real list is not an array of 3 or more entries"];
   for (const m of partition(real, 3)) bad.push("real list: " + m);
+  for (const m of partition(real, 4)) bad.push("real list n=4: " + m);
+  // n = 4: every shard's weight is under 40 minutes (the shard time limit), read from the runner's own weight line
+  const dw = mkdir(Object.fromEntries(real.map((e) => [e.file, 0])), real);
+  for (let i = 1; i <= 4; i++) { const m = /weight (\d+) s/.exec(go(dw, ["--mutants", "--shard", i + "/4"]).out); if (!m || Number(m[1]) > 2400) bad.push("shard " + i + "/4 weight " + (m ? m[1] : "missing") + " s, over 2400"); }
   return [bad.length === 0, bad.slice(0, 6).join(" | ")];
 }); check("case 10: for n = 3 every entry of a made-up list and of the REAL ci-tests.json is started by exactly one of the shards 1/3, 2/3, 3/3 (the union is the whole list, none twice, none missing), the shard (index mod 3) + 1", ok, detail); }
 
@@ -538,6 +542,26 @@ const mutantsMisses = (d) => {
   if (r.code !== 0 || r.last !== "ci-tests: 1 of 1 green") bad.push("test on no-test.tsv: exit " + r.code + ", last \"" + r.last + "\"");
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 14: a test-*.mjs in the scripts folder that is in no list (ci-tests.json, ci-tests-long.json, no-test.tsv) is a STOP naming it, nothing started; one in the long list or on no-test.tsv is not", ok, detail); }
+
+{ const [ok, detail] = T(() => {
+  const bad = [];
+  // weights in seconds (WEIGHT-SPLIT, 2026-12-10): one heavy entry (a, 300) is alone in shard 1 of 2; the light ones (100 each) go to shard 2; the plain round robin would give a, c to shard 1
+  const four = [["a", 300], ["b", 100], ["c", 100], ["d", 100]].map(([x, wt]) => ({ file: "test-" + x + ".mjs", plain: [], mutants: ["--mutants"], weight: wt }));
+  const stubs4 = Object.fromEntries(four.map((e) => [e.file, 0]));
+  const d = mkdir(stubs4, four);
+  const want = { 1: ["test-a.mjs"], 2: ["test-b.mjs", "test-c.mjs", "test-d.mjs"] };
+  for (const i of [1, 2]) {
+    const r = go(d, ["--mutants", "--shard", i + "/2"]);
+    if (r.code !== 0 || r.lines[0] !== "ci-tests: shard " + i + " of 2 runs " + want[i].length + " of 4 entries") bad.push("shard " + i + ": exit " + r.code + ", first \"" + r.lines[0] + "\"");
+  }
+  for (const [n, shardsOf] of [["test-a.mjs", [1]], ["test-b.mjs", [2]], ["test-c.mjs", [2]], ["test-d.mjs", [2]]]) { const c = started(d, n).length; if (c !== shardsOf.length) bad.push(n + " was started " + c + " times, wanted " + shardsOf.length); }
+  // a weight that is not a positive whole number is a STOP, nothing started
+  for (const wt of [0, -5, 1.5, "300", null]) {
+    const e2 = four.map((e, k) => (k === 0 ? { ...e, weight: wt } : e)); const d2 = mkdir(stubs4, e2); const r2 = go(d2, ["--mutants", "--shard", "1/2"]);
+    if (r2.code !== 1 || !r2.lines.some((l) => l.startsWith("STOP: ") && l.includes("weight")) || !nothingStarted(d2, four.map((e) => e.file))) bad.push("weight " + JSON.stringify(wt) + ": exit " + r2.code + ", out \"" + r2.out.slice(0, 100) + "\"");
+  }
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 15: an entry may carry weight (seconds, a positive whole number; default 20): the shards take the entries heaviest first, each to the shard with the least load so far (ties: the lower shard, then the lower list index), and run them in list order; a bad weight is a STOP", ok, detail); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 const passed = results.filter((r) => r.ok).length;

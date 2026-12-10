@@ -77,6 +77,8 @@ async function scenarios(dir) {
     check("3c: nothing was spawned for any of them", w.calls().length === 0, JSON.stringify(w.calls()));
     const cli = (args) => spawnSync(process.execPath, [path.join(dir, "gather-gate.mjs"), ...args], { encoding: "utf8", timeout: 30000 });
     const c1 = cli(["Bad_Slug", "speed", "psi"]), c2 = cli(["sparse", "speed"]), c3 = cli(["sparse", "nonsense", "psi"]);
+    const unkRun = await run({ client: "fixture-one", family: "nonsense", step: "psi" });
+    check("3e: a family outside the contract is refused by the shape check in its own words (not by the later map lookup, which names the family too)", unkRun.code === 2 && unkRun.error === "not a family of the contract", JSON.stringify([unkRun.code, unkRun.error]));
     check("3d: the command line itself: a bad slug, a missing argument and a bad family exit 2", c1.status === 2 && c2.status === 2 && c3.status === 2, JSON.stringify([c1.status, c2.status, c3.status, c1.stderr.slice(0, 200)]));
     const srcGate = fs.readFileSync(path.join(dir, "gather-gate.mjs"), "utf8");
     check("3e: the gate spawns by an argv array and never through a shell", /shell:\s*false/.test(srcGate) && !/shell:\s*true/.test(srcGate) && !/\bexec(Sync)?\(/.test(srcGate), "");
@@ -322,8 +324,8 @@ const MUTANTS = [
   one("a drifted contract throws out of the loop and leaves the state on running (11f)", "gather-agent.mjs", "try { fam = familySteps(family, { skillDir }); } catch { fam = null; }", "fam = familySteps(family, { skillDir });", /^11f:/),
   one("a drifted contract ends with the no-result reason (11f)", "gather-agent.mjs", "const end = fam === null ? { status: \"blocked\", reason: REASONS.drift } : ", "const end = ", /^11f:/),
   one("the slug pattern lets anything in", "gather-gate.mjs", "/^[a-z0-9-]+$/.test(client)", "/^.+$/.test(client)", /^3b2:/),
-  one("a family outside the contract is not refused", "gather-gate.mjs", 'if (!row) return { error: "not a family of the contract" };', 'if (false) return { error: "not a family of the contract" };', /^0:/),
-  one("a disabled family is run", "gather-gate.mjs", "if (row.gather?.live !== true) return { error:", "if (false) return { error:", /^3b:/, /^3c:/),
+  one("a family outside the contract is not refused", "gather-gate.mjs", 'if (!row) return { error: "not a family of the contract" };', 'if (false) return { error: "not a family of the contract" };', /^3e:/),
+  one("a disabled family is run", "gather-gate.mjs", "if (fam.blocked !== undefined || !fam.steps) return { error:", "fam.steps ??= []; if (false) return { error:", /^3b:/, /^3c:/),
   one("a step outside the closure is run", "gather-gate.mjs", "if (!fam.steps.includes(step)) return { error:", "if (false) return { error:", /^3b:/, /^3c:/),
   one("the step runs through a shell", "gather-gate.mjs", 'shell: false, stdio: ["ignore", "ignore", "ignore"]', 'shell: true, stdio: ["ignore", "ignore", "ignore"]', /^3e:/, /^4a:/),
   one("the step's output is inherited (reaches the agent)", "gather-gate.mjs", '"ignore", "ignore", "ignore"', '"ignore", "inherit", "inherit"', /^4a:/, /^7a:/),

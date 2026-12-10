@@ -7,7 +7,7 @@
 // and a shard starts only its own entries, in list order; GitHub runs the three jobs "search skill mutants, shard i of 3" so that the longest
 // job is a third of the list (CI-SHARD, 2026-11-28). The first line names the shard and its entry count, the last line counts the shard's own
 // entries and names it ("ci-tests: 14 of 15 green [shard 2 of 3]"); a shard with no entry (n larger than the list) is a STOP. Without --shard
-// every entry is started. The checks of the list below run for every shard. A list that is missing, not JSON,
+// every entry is started. An entry may carry weight (seconds, a positive whole number, default 20): see WEIGHT-SPLIT below. The checks of the list below run for every shard. A list that is missing, not JSON,
 // empty, wrongly formed, with a repeated name or naming a file that is not there is a STOP: exit 1, no test started.
 // --list long (2026-12-07, WIRE-32): the list is <dir>/ci-tests-long.json (the slow tests, run by full.yml only); the same checks run on it, and a file named in both
 // lists is a STOP.
@@ -54,6 +54,7 @@ list.forEach((e, i) => {
   if (!strings(e.plain) || !strings(e.mutants)) stop(`STOP: ${e.file} needs plain and mutants as arrays of strings`);
   if (seen.has(e.file)) stop(`STOP: ${e.file} is listed twice`);
   seen.add(e.file);
+  if ("weight" in e && !(Number.isInteger(e.weight) && e.weight > 0)) stop(`STOP: ${e.file} has a weight that is not a positive whole number of seconds`);
 });
 // a file in both lists would run twice: STOP
 const otherFile = path.join(dir, listName === "ci-tests.json" ? "ci-tests-long.json" : "ci-tests.json");
@@ -64,7 +65,22 @@ if (fs.existsSync(otherFile)) {
 for (const e of list) {
   if (other.has(e.file)) stop(`STOP: ${e.file} is in both ci-tests.json and ci-tests-long.json`);
 }
-const mine = shard ? list.filter((e, x) => x % shard.n === shard.i - 1) : list;
+// WEIGHT-SPLIT (2026-12-10): an entry may carry weight (seconds, default 20). With any weight in the list the entries go heaviest first,
+// each to the shard with the least load so far (ties: the lower shard, then the lower list index); with none, entry x goes to shard (x mod n) + 1.
+// Each shard runs its own entries in list order.
+const WEIGHTED = list.some((e) => "weight" in e);
+const owners = [];
+if (shard) {
+  const load = Array(shard.n).fill(0);
+  const order = list.map((e, x) => x);
+  if (WEIGHTED) order.sort((p, q) => (list[q].weight ?? 20) - (list[p].weight ?? 20) || p - q);
+  order.forEach((x, k) => {
+    const s = WEIGHTED ? load.indexOf(Math.min(...load)) : x % shard.n;
+    owners[x] = s; load[s] += list[x].weight ?? 20;
+  });
+  shard.load = load[shard.i - 1];
+}
+const mine = shard ? list.filter((e, x) => owners[x] === shard.i - 1) : list;
 for (const e of list) {
   if (!fs.existsSync(path.join(dir, e.file))) stop(`STOP: ${e.file} is listed but is not in ${dir}`);
 }
@@ -80,6 +96,7 @@ if (unlisted.length) stop(`STOP: ${unlisted.join(", ")} ${unlisted.length === 1 
 
 if (shard && mine.length === 0) stop(`STOP: shard ${shard.i} of ${shard.n} has no entry (the list has ${list.length})`);
 if (shard) console.log(`ci-tests: shard ${shard.i} of ${shard.n} runs ${mine.length} of ${list.length} entries`);
+if (shard && WEIGHTED) console.log(`ci-tests: shard ${shard.i} of ${shard.n} weight ${shard.load} s (about ${Math.round(shard.load / 60)} min)`);
 
 const red = [];
 for (const e of mine) {

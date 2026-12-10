@@ -733,7 +733,7 @@ const MUTANTS = [
   { name: "unknown placeholder in a brief allowed", patches: [{ file: LP, from: "if (typeof s.brief === \"string\") for (const name of placeholdersIn(s.brief)) if (!PLACEHOLDERS.includes(name)) bad(", to: "if (typeof s.brief === \"string\") for (const name of placeholdersIn(s.brief)) if (false) bad(" }], expect: [/^V: an unknown placeholder in a brief/] },
   { name: "a missing script is not noticed", patches: [{ file: LP, from: "const gone = scriptExists ? !scriptExists(s.script) : file !== null && !ex(file);", to: "const gone = false;" }], expect: [/^V: a script that does not exist is refused/] },
   { name: "an unknown step key is allowed", patches: [{ file: LP, from: "if (!STEP_KEYS.includes(k)) bad(\"step-key\"", to: "if (false) bad(\"step-key\"" }], expect: [/^V: an unknown step key is refused/] },
-  { name: 'partialSettles is not a known step key', patches: [{ file: LP, from: 'export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys"];', to: 'export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys"];' }], expect: [/^V: partialSettles true is accepted/] },
+  { name: 'partialSettles is not a known step key', patches: [{ file: LP, from: '"onDemand", "partialSettles", "skipWhen", "unlessSkipped"', to: '"onDemand", "skipWhen", "unlessSkipped"' }], expect: [/^V: partialSettles true is accepted/] },
   { name: 'partialSettles is not checked as true or false', patches: [{ file: LP, from: '"heavy", "partialSettles"]) if (k in s && typeof s[k] !== "boolean")', to: '"heavy"]) if (k in s && typeof s[k] !== "boolean")' }], expect: [/^V: a partialSettles that is not true or false is refused/] },
   { name: "an unknown top-level key is allowed", patches: [{ file: LP, from: "if (!TOP_KEYS.includes(k)) bad(\"top-level\"", to: "if (false) bad(\"top-level\"" }], expect: [/^V: an unknown top-level key is refused/] },
   { name: "a WAITING step needs no brief", patches: [{ file: LP, from: "if (typeof s.brief !== \"string\" || !s.brief.trim()) bad(\"waiting\"", to: "if (false) bad(\"waiting\"" }], expect: [/^V: a WAITING step without a brief/] },
@@ -792,7 +792,7 @@ const MUTANTS = [
   { name: "[nosite-key] a profile key is committed like a repo", patches: [{ file: "state.mjs", from: "loc.kind !== \"repo\" ? \"*\\n\"", to: "loc.kind === \"url\" ? \"*\\n\"" }], expect: [/^K: state\.mjs profile:demo/] },
   { name: "[nosite-key] a malformed profile word falls into the repo kind", patches: [{ file: "state.mjs", from: "if (!slug && /^profile:/i.test(String(target))) throw new Error(", to: "if (false) throw new Error(" }], expect: [/^K: state\.mjs refuses a word that starts profile:/] },
   { name: "[nosite-key] locate takes profile:localhost", patches: [{ file: "state.mjs", from: "if (slug === \"localhost\") throw new Error(", to: "if (false) throw new Error(" }], expect: [/^K: state\.mjs refuses profile:localhost/] },
-  { name: "[nosite-key] {key} has no fallback to {url}", patches: [{ file: LP, from: "const v = k === \"key\" ? (vars?.key ?? vars?.url) : vars?.[k];", to: "const v = vars?.[k];" }], expect: [/^E: \{key\} is \{url\}/] },
+  { name: "[nosite-key] {key} has no fallback to {url}", patches: [{ file: LP, from: "const v = k === \"key\" ? (vars?.key ?? vars?.url) : k === \"sitting\"", to: "const v = k === \"key\" ? vars?.key : k === \"sitting\"" }], expect: [/^E: \{key\} is \{url\}/] },
   { name: "[nosite-skip] skipWhen accepts any word", patches: [{ file: LP, from: "\"skipWhen\" in s && !(Array.isArray(s.skipWhen)", to: "\"skipWhen\" in s && false && !(Array.isArray(s.skipWhen)" }], expect: [/^V: a skipWhen that is a rule the engine does not know/, /^V: a skipWhen that is a bare string/, /^V: a skipWhen that is an empty list/] },
   { name: "[position] skipWhen may name a rule twice", patches: [{ file: LP, from: "new Set(s.skipWhen).size === s.skipWhen.length", to: "true" }], expect: [/^V: a skipWhen that names a rule twice/] },
   { name: "[nosite-skip] unlessSkipped may name an input the step lacks", patches: [{ file: LP, from: "Array.isArray(s.inputs) && s.inputs.includes(inp)", to: "true" }], expect: [/^V: an unlessSkipped that names an input/] },
@@ -804,7 +804,7 @@ const MUTANTS = [
   { name: "[work-browser] a work step is a waiting step", patches: [{ file: LP, from: 'export const isWaiting = (s) => s.needsBrowser === "owner" ||', to: 'export const isWaiting = (s) => s.needsBrowser === "owner" || s.needsBrowser === "work" ||' }], expect: [/^V: needsBrowser work is accepted/, /^M: ai-ask runs scripts\/ai-ask-engine\.mjs/] },
   { name: "[station] a step may name no station", patches: [{ file: LP, from: 'if (!("station" in s)) bad("station", at,', to: 'if (false) bad("station", at,' }], expect: [/^V: a step with no station is refused/] },
   { name: "[station-order] a step may depend on a later station", patches: [{ file: LP, from: "if (rank.get(dep.station) > rank.get(s.station)) bad(", to: "if (false) bad(" }], expect: [/^V: a step that depends on a step of a later station is refused/] },
-  { name: "[nosite-skip] the two keys are unknown to the validator", patches: [{ file: LP, from: "\"partialSettles\", \"skipWhen\", \"unlessSkipped\", \"station\", \"lane\", \"runsClaude\", \"optionalKeys\"];", to: "\"partialSettles\", \"station\", \"lane\", \"runsClaude\", \"optionalKeys\"];" }], expect: [/^V: the real pipeline\.json is valid/, /^S: start\.mjs audit-live in plan mode exits 0/] },
+  { name: "[nosite-skip] the two keys are unknown to the validator", patches: [{ file: LP, from: "\"partialSettles\", \"skipWhen\", \"unlessSkipped\", \"station\", \"lane\", \"runsClaude\", \"optionalKeys\", \"skipWithoutKey\"", to: "\"partialSettles\", \"station\", \"lane\", \"runsClaude\", \"optionalKeys\", \"skipWithoutKey\"" }], expect: [/^V: the real pipeline\.json is valid/, /^S: start\.mjs audit-live in plan mode exits 0/] },
   { name: "[needs] the key is unknown to the validator", patches: [{ file: LP, from: "\"engines\", \"needs\", \"onDemand\", \"partialSettles\", \"skipWhen\"", to: "\"engines\", \"onDemand\", \"partialSettles\", \"skipWhen\"" }], expect: [/^V: needs is accepted/] },
   { name: "[needs] a needs of any shape is read", patches: [{ file: LP, from: "if (!isObj(s.needs) || Object.keys(s.needs).length === 0)", to: "if (Object.keys(s.needs).length === 0)" }], expect: [/^V: a needs that is not an object is refused/, /^V: a needs that is a list is refused/] },
   { name: "[needs] an empty needs is accepted", patches: [{ file: LP, from: "if (!isObj(s.needs) || Object.keys(s.needs).length === 0)", to: "if (!isObj(s.needs))" }], expect: [/^V: a needs with no key is refused/] },
@@ -844,6 +844,17 @@ const MUTANTS = [
 
 if (isMain(import.meta.url)) {
   if (A.includes("--help")) { console.log("usage: node test-pipeline.mjs [--scripts <dir>] [--no-mutants] [--no-scripts] [--mutant <name part>]"); process.exit(0); }
+  // --targets-only (mutant-targets.mjs, the landing-time check, 2026-12-10): count each patch's "from" in its file, as the loop below does; starts nothing
+  if (A.includes("--targets-only")) {
+    let missing = 0;
+    for (const mu of MUTANTS) for (const p of mu.patches || []) {
+      let src = ""; try { src = fs.readFileSync(path.join(scriptsDir, p.file), "utf8"); } catch { /* counted as 0 times */ }
+      const count = src.split(p.from).length - 1;
+      if (count !== 1) { missing++; console.log(`MUTANT TARGET MISSING: ${mu.name} (test-pipeline.mjs): ${p.file} found ${count} times`); break; }
+    }
+    console.log(`TARGETS-ONLY test-pipeline.mjs: ${MUTANTS.length} mutants, ${missing} missing`);
+    process.exit(missing ? 1 : 0);
+  }
   const t0 = Date.now();
   const main = await scenarios(scriptsDir);
   for (const r of main) console.log(`${r.ok ? "PASS" : "FAIL"} ${r.name}${r.note ? `\n     [${r.note}]` : ""}${r.ok ? "" : `\n     ${r.detail}`}`);

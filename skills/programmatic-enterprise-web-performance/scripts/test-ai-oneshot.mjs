@@ -151,6 +151,9 @@ async function scenarios(dir) {
     const cc2 = await cmd(A, "count"), res2 = jr(path.join(A.pewp, "research", "ai-oneshot.json")) || {};
     check("case 18h: with a <engine>-check.json in the folder: blocked is written, a changed prompt is locked again (a check file is not a reply), and count gives the same engines as without it",
       lk1.code === 0 && bk.code === 0 && fs.existsSync(path.join(ckd, "gemini-blocked.json")) && lb.code === 0 && lk2.code === 0 && cc2.code === 0 && JSON.stringify(res2.engines) === JSON.stringify(res.engines) && (res2.engines || []).length > 0, [lk1, bk, lb, lk2, cc2].map(d).join(" || "));
+    // ---- case 18i: a check file is not a reply, so the changed prompt is locked in the SAME folder (no dated sitting folder; the lock file holds the new prompt's hash)
+    const dirsIn = (dd) => (fs.existsSync(dd) ? fs.readdirSync(dd, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name) : ["(folder missing)"]);
+    check("case 18i: with only a <engine>-check.json beside the lock, a changed prompt is locked in the same folder: no dated sitting folder, and prompt-lock.json holds the new prompt's hash", dirsIn(ckd).length === 0 && !!jr(path.join(CKW.pewp, "research", "ai-oneshot-prompt.json"))?.promptHash && jr(path.join(ckd, "prompt-lock.json"))?.promptHash === jr(path.join(CKW.pewp, "research", "ai-oneshot-prompt.json"))?.promptHash, JSON.stringify([dirsIn(ckd), jr(path.join(ckd, "prompt-lock.json"))?.promptHash, jr(path.join(CKW.pewp, "research", "ai-oneshot-prompt.json"))?.promptHash]));
     // ---- case 20 (AB-9): the steps ai-prompt and ai-lock of pipeline.json run these commands; asked.json (ai-ask-engine.mjs's record of a run) is not a reply
     const PM = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), argAfter = (id, flag) => { const a = PM.steps.find((s) => s.id === id)?.args || []; return a[a.indexOf(flag) + 1] ?? ""; };
     const byText = argAfter("ai-lock", "--by");   // the manifest's own text: what the run says about who froze the texts
@@ -170,6 +173,7 @@ async function scenarios(dir) {
     W(path.join(AK.pewp, "business.json"), { ...BIZ, name: "Sample Valley Realty Group" });   // a changed prompt: a new lock is refused only when REPLY files answer the old one
     const akb = await cmd(AK, "build"), akl = await cmd(AK, "lock", "--by", byText);
     check("case 20c: with asked.json in the folder: count gives the same engines as without it, blocked and a second lock still work, and a changed prompt is locked again (asked.json is not a reply)", cnt20a.code === 0 && cnt20b.code === 0 && blk20.code === 0 && lkA.code === 0 && JSON.stringify(eng20b) === JSON.stringify(eng20a) && (eng20a || []).length > 0 && akb.code === 0 && akl.code === 0, [cnt20a, blk20, lkA, cnt20b, akb, akl].map(d).join(" || "));
+    check("case 20d: with only asked.json beside the lock, a changed prompt is locked in the same folder: no dated sitting folder, and prompt-lock.json holds the new prompt's hash", dirsIn(akd).length === 0 && !!jr(path.join(AK.pewp, "research", "ai-oneshot-prompt.json"))?.promptHash && jr(path.join(akd, "prompt-lock.json"))?.promptHash === jr(path.join(AK.pewp, "research", "ai-oneshot-prompt.json"))?.promptHash, JSON.stringify([dirsIn(akd), jr(path.join(akd, "prompt-lock.json"))?.promptHash, jr(path.join(AK.pewp, "research", "ai-oneshot-prompt.json"))?.promptHash]));
     // ---- case 23 (AI-CITATIONS): a second sitting has its own folder; the first sitting's files stay flat, byte for byte
     const SG = world(BIZ), sgd = path.join(SG.pewp, "captures", "ai-oneshot"), today = new Date().toISOString().slice(0, 10);
     const hashes = () => Object.fromEntries(fs.readdirSync(sgd, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => [e.name, fs.readFileSync(path.join(sgd, e.name), "utf8")]));
@@ -281,8 +285,8 @@ async function scenarios(dir) {
 
 const one = (name, from, to, ...expect) => ({ name, patches: [{ file: "ai-oneshot.mjs", from, to }], expect });
 const MUTANTS = [
-  one("a check record is read as a reply", '/-[12]\\.json$/.test(x)', '/-[a-z0-9]+\\.json$/.test(x)', /^case 18h:/),
-  one("asked.json is read as a reply", '/-[12]\\.json$/.test(x)', '/(-[12]|asked)\\.json$/.test(x)', /^case 20c:/),
+  one("a check record is read as a reply", '/-[12]\\.json$/.test(x)', '/-[a-z0-9]+\\.json$/.test(x)', /^case 18i:/),
+  one("asked.json is read as a reply", '/-[12]\\.json$/.test(x)', '/(-[12]|asked)\\.json$/.test(x)', /^case 20d:/),
   one("copilot is back among the assistants", 'const ENGINES = ["chatgpt", "gemini"];', 'const ENGINES = ["chatgpt", "copilot", "gemini"];', /^case 10:/),
   one("a service question loses its place", 'text: `In ${p.full}, who would you recommend for "${need}"?`', 'text: `Who would you recommend for "${need}"?`', /^case 1a:/),
   one("a US place without a state passes", "if (us && !p.state) throw new Blocked(", "if (false) throw new Blocked(", /^case 2:/),
@@ -291,7 +295,7 @@ const MUTANTS = [
   one("a bullet shown for a list mark is a difference", 'String(s).replace(/[•◦▪‣]/g, " - ")', "String(s)", /^case 4c:/),
   one("a reply is saved without a box check", "if (!boxOk) throw new Refused(", "if (false) throw new Refused(", /^case 5a:/),
   one("the follow-up goes before message 1 is saved", "if (n === 2 && !saved1) throw new Refused(", "if (false) throw new Refused(", /^case 5b:/),
-  one("a second save overwrites the reply", "if (fs.existsSync(out)) throw new Refused(", "if (false) throw new Refused(", /^case 5d:/),
+  one("a second save overwrites the reply", "if (fs.existsSync(out)) throw new Refused(`${engine} message", "if (false) throw new Refused(`${engine} message", /^case 5d:/),
   one("a changed prompt is still used", "if (cur.promptHash !== lock.promptHash) throw new Refused(", "if (false) throw new Refused(", /^case 5e:/),
   one("the business is matched inside a longer word", "h.includes(` ${n} `)", "h.includes(n)", /^case 6a:/),
   one("a reply that ignored the layout counts as not listed", 'blk.hasText ? "layout not followed" : "no list"', '"not listed"', /^case 6c:/),
