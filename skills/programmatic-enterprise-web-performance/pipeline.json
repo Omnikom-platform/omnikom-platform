@@ -23,7 +23,8 @@
   "data": "the run's data folder; until row R3 the skill folder",
   "runDir": "{data}/site-checks/{host}",
   "pewp": "{runDir}/.pewp",
-  "work": "{runDir}/work"
+  "work": "{runDir}/work",
+  "sitting": "the folder of the current AI sitting under {pewp}/captures/ai-oneshot/: the newest dated folder, or . for the flat first sitting"
  },
  "stations": [
   {
@@ -1166,7 +1167,7 @@
     "{pewp}/research/ai-oneshot-prompt.json"
    ],
    "outputs": [
-    "{pewp}/captures/ai-oneshot/"
+    "{pewp}/captures/ai-oneshot/{sitting}/prompt-lock.json"
    ],
    "dependsOn": [
     "ai-prompt"
@@ -1180,7 +1181,7 @@
    "pace": null,
    "timeoutMinutes": 5,
    "evidence": [
-    "{pewp}/captures/ai-oneshot/"
+    "{pewp}/captures/ai-oneshot/{sitting}/prompt-lock.json"
    ],
    "kind": "derived",
    "maxAgeDays": null
@@ -1200,7 +1201,7 @@
     "{data}"
    ],
    "inputs": [
-    "{pewp}/captures/ai-oneshot/prompt-lock.json"
+    "{pewp}/captures/ai-oneshot/{sitting}/prompt-lock.json"
    ],
    "outputs": [
     "{pewp}/captures/ai-oneshot/"
@@ -1217,7 +1218,7 @@
    "pace": "one tab and one assistant at a time, typing and reading at the rates and the wait between assistants of the pace block of work-browser-engines.json, each assistant asked once, no retry",
    "timeoutMinutes": 120,
    "evidence": [
-    "{pewp}/captures/ai-oneshot/"
+    "{pewp}/captures/ai-oneshot/{sitting}/asked.json"
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 30,

@@ -33,6 +33,8 @@ import { fileURLToPath } from "node:url";
 import { Blocked, Usage, J, context, iso, knownPlaces } from "./research-lib.mjs";
 import { relatedOf } from "./lib-related.mjs";
 import { readPositionFiles, PositionError } from "./lib-position.mjs";
+import { sittingDir as sittingDirOf } from "./lib-sitting.mjs";
+import { isMain } from "./lib-main.mjs";
 
 class Refused extends Error {}
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -122,11 +124,10 @@ function build(ctx, a) {
     + (d.needs.length || d.places.length ? `\n  NOT ASKED in this run (over --max-questions ${max}): ${[...d.needs.map((x) => `"${x}"`), ...d.places].join(", ")}` : "") + `\n  -> ${f.prompt}`;
 }
 
-// THE SITTING (owner 2026-12-10, VTV-AI-CITATIONS): a second AI sitting never overwrites the first. captures/ai-oneshot/ holds the FIRST sitting's files flat (it reads as the sitting
+// THE SITTING (owner 2026-12-10, AI-CITATIONS): a second AI sitting never overwrites the first. captures/ai-oneshot/ holds the FIRST sitting's files flat (it reads as the sitting
 // of its own prompt-lock.json's lockedAt date) and every later sitting in captures/ai-oneshot/<YYYY-MM-DD>/ (the day its lock was written). The CURRENT sitting is the newest
 // dated folder, else the flat folder. lock makes a new dated folder only when the current sitting holds replies to another prompt; nothing is ever moved or deleted.
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const sittingDir = (ctx) => { const base = path.join(ctx.pewp, "captures", "ai-oneshot"); const days = fs.existsSync(base) ? fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory() && DAY.test(e.name)).map((e) => e.name).sort() : []; return days.length ? path.join(base, days[days.length - 1]) : base; };
+const sittingDir = (ctx) => sittingDirOf(ctx.pewp);
 function lock(ctx, a) {
   let f = F(ctx);
   const built = J(f.prompt), by = a.get("by");
@@ -427,6 +428,7 @@ function adopt(ctx, a) {
 // ---------------------------------------------------------------- command line
 const USAGE = "usage: node ai-oneshot.mjs build|lock|clip|box|save|blocked|count|adopt <url> [engine] [1|2] [--file F | --from-clipboard] [--by WHO] [--reason WHY] [--retire-old] [--now ISO] [--signed-in] [--browser B] [--mode M] [--max-questions N] [--cwd DIR]";
 const FLAGS = new Set(["retire-old", "signed-in", "from-clipboard", "owner-pasted"]), CMDS = { build, lock, clip, box, save, blocked, count, adopt };
+if (isMain(import.meta.url)) {
 try {
   const argv = process.argv.slice(2), pos = [], opt = new Map();
   for (let i = 0; i < argv.length; i++) {
@@ -443,4 +445,5 @@ try {
   if (e instanceof Blocked) { console.log(`BLOCKED: ${e.message}`); process.exit(3); }
   if (e instanceof Refused) { console.log(`REFUSED: ${e.message}`); process.exit(1); }
   throw e;
+}
 }

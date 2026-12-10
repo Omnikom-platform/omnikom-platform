@@ -84,7 +84,7 @@ async function scenarios(dir) {
     check("E6: with no --port the engine resolves the open direct browser's port from directPort() (awaited) and passes the browser-open gate, not a false BLOCKED",
       status6 === 0 && !/BLOCKED the (audit|direct) browser is not open/.test(out6) && !/gemini: no config/.test(out6), `exit ${status6} | ${out6.slice(0, 400)}`);
 
-    // E7 + E8 (VTV-AI-CITATIONS A2): a second sitting never overwrites the first; the flat first sitting reads as the date of its own lock
+    // E7 + E8 (AI-CITATIONS A2): a second sitting never overwrites the first; the flat first sitting reads as the date of its own lock
     const runAsk = (c) => spawnSync(process.execPath, [path.join(dir, "ai-ask-engine.mjs"), SITE, "--cwd", c, "--port", "59999", "--engines", "chatgpt"], { encoding: "utf8", windowsHide: true, timeout: 60000 });
     const aiDir = (c) => path.join(c, "site-checks", HOST, ".pewp", "captures", "ai-oneshot");
     const jr = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
@@ -113,7 +113,7 @@ function require_os() { return process.env.TEMP || process.env.TMP || process.en
 const ENG = "ai-ask-engine.mjs";
 const MUTANTS = [
   { name: "asked.json goes back to the cwd", patches: [{ file: ENG, from: "path.join(sittingDir,'asked.json')", to: "path.join(cwd,'asked.json')" }], expect: [/^E2:/] },
-  { name: "asked.json flat (the sitting path removed)", patches: [{ file: ENG, from: "const sittingDir=days.length?path.join(aiBase,days[days.length-1]):aiBase;", to: "const sittingDir=aiBase;" }], expect: [/^E7:/] },
+  { name: "asked.json flat (the sitting path removed)", patches: [{ file: ENG, from: "sittingDir=sittingDirOf(ctx.pewp);", to: "sittingDir=aiBase;" }], expect: [/^E7:/] },
   { name: "a wall is no longer recorded with ai-oneshot blocked", patches: [{ file: ENG, from: "aoo(['blocked',URL,engine,'--reason',blocked,'--cwd',cwd]);", to: ";" }], expect: [/^E5:/] },
   { name: "the open direct browser's port is not awaited (Number(Promise)=NaN -> false BLOCKED)", patches: [{ file: ENG, from: "Number(await (await import('./direct-browser.mjs')).directPort())", to: "Number((await import('./direct-browser.mjs')).directPort())" }], expect: [/^E6:/] },
 ];
