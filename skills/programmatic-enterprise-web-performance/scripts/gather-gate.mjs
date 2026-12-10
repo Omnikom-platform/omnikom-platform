@@ -24,7 +24,7 @@ const pick = (o) => Object.fromEntries(FIELDS.filter((k) => o && k in o).map((k)
 // The message is start.mjs's own text: a URL's query and any key=value are hidden, then it is cut at 400 characters. Only these statuses are a stop.
 const CAP_MSG = 400;
 export const hide = (s) => String(s ?? "").replace(/(https?:\/\/[^\s?#]*)\?\S*/gi, "$1").replace(/\b(?:bearer|basic)\s+\S+/gi, "[hidden]").replace(/\b([\w-]*(?:key|token|secret|password|auth)[\w-]*)["']?\s*[=:]\s*["']?[^\s"',;}]+["']?/gi, "$1=[hidden]").replace(/\b(?:sk|pk|ghp|gho|xox[a-z])[-_][A-Za-z0-9_-]{8,}/g, "[hidden]").replace(/\b[A-Za-z0-9+/_-]{32,}\b/g, "[hidden]").slice(0, CAP_MSG);
-export function exit3Reason(start, step, pipeline, row) {
+export function exit3Reason(start, step, pipeline, inside) {
   const stage = String(start?.stage || step), msg = hide(start?.message), status = start?.status;
   const none = { state: "BLOCKED", reason: REASONS.noReason + ": " + stage };
   if (status === "adopt-refused") return { state: "BLOCKED", reason: "runner refused to adopt: " + stage + ": " + msg };
@@ -34,7 +34,7 @@ export function exit3Reason(start, step, pipeline, row) {
   if (status === "waiting-for-agent") return { state: "BLOCKED", reason: "waiting for an agent step: " + stage };
   if (status === "waiting-for-dependency") {
     const dep = msg.split(",")[0].trim(), s = (pipeline?.steps ?? []).find((x) => x.id === dep);
-    if (!s || !closureOf(pipeline, row.fixedBy).has(dep)) return { state: "BLOCKED", reason: REASONS.runFirst };
+    if (!s || !inside.has(dep)) return { state: "BLOCKED", reason: REASONS.runFirst };
     return s.needsPerson === true ? { state: "BLOCKED", reason: REASONS.needsPerson + dep } : { state: "NEEDS", reason: REASONS.needsStep, next: dep };
   }
   return none;
@@ -159,7 +159,7 @@ export async function runGate({ client, family, step, skillDir = path.resolve(he
     c.on("error", () => res(1)); c.on("close", (code) => res(code ?? 1));
   });
   const now = count();
-  if (exit === 3) { const st = readJson(path.join(pewp, "state.json"))?.start, x = exit3Reason(Date.parse(st?.updatedAt) >= spawnedAt ? st : null, step, pipeline, row); return emit(now, exit, x.state, x.reason, x.next); }
+  if (exit === 3) { const st = readJson(path.join(pewp, "state.json"))?.start, x = exit3Reason(Date.parse(st?.updatedAt) >= spawnedAt ? st : null, step, pipeline, closureOf(pipeline, row.fixedBy)); return emit(now, exit, x.state, x.reason, x.next); }
   if (blockedCount(pewp, specs) > blockedBefore) return emit(now, exit, "BLOCKED", REASONS.blockedRows);
   return emit(now, exit, now?.state === "OK" ? "AT FLOOR" : "GAP");
 }
