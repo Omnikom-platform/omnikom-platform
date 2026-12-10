@@ -6,7 +6,7 @@
 //   requires the named case to go red (green = the case measures nothing, or the patch never applied; a `from` that occurs
 //   anywhere but once is refused).
 // Case 7 reads .github/workflows/full.yml (default: the one two folders above the skill; --full-yml names another) as text: one matrix entry runs the plain
-// ci-tests.mjs ("search skill (tests)", no mutants), three entries written out run ci-tests.mjs --mutants --shard i/3 (i = 1, 2, 3), equal but for
+// ci-tests.mjs ("search skill (tests)", no mutants), four entries written out run ci-tests.mjs --mutants --shard i/4 (i = 1 to 4; 3 to 4 on 2026-12-10, NIGHTLY-MUTANTS), equal but for
 // the shard number, each with timeout-minutes 40 or more (2026-11-28, CI-SHARD). Case 11 reads .github/master-ruleset.json (--ruleset names another) and ci.yml (--ci-yml):
 // the four job names are required checks and the old name "search skill (tests and mutants)" is gone. Cases 8 to 10 run the runner's --shard on
 // stub tests (case 10: the real ci-tests.json too): every entry is started by exactly one of the shards 1/3, 2/3, 3/3.
@@ -48,18 +48,18 @@ if (args.includes("--mutants")) {
     { id: "shard-entry-in-none",file: "ci-tests.mjs",from: "owners[x] === shard.i - 1)",to: "x % shard.n === shard.i - 1 && x !== 0)",red: "case 10:" },
     { id: "shard-runs-whole-list",file: "ci-tests.mjs",from: "owners[x] === shard.i - 1)",to: "(shard.i === 1 || owners[x] === shard.i - 1))",red: "case 10:" },
     { id: "shard-off-by-one",file: "ci-tests.mjs",from: "owners[x] === shard.i - 1)",to: "owners[x] === shard.i)",red: "case 10:" },
-    { id: "full-yml-shard-job-missing",file: "full.yml",full: true,from: "name: search skill mutants, shard 3 of 3\n",to: "name: search skill mutants, shard 3 of 4\n",red: "case 7:" },
-    { id: "full-yml-shard-names-other-shard",file: "full.yml",full: true,from: "ci-tests.mjs --mutants --shard 3/3\n",to: "ci-tests.mjs --mutants --shard 2/3\n",red: "case 7:" },
-    { id: "full-yml-shard-names-other-n",file: "full.yml",full: true,from: "ci-tests.mjs --mutants --shard 1/3\n",to: "ci-tests.mjs --mutants --shard 1/4\n",red: "case 7:" },
-    { id: "full-yml-shards-differ-timeout",file: "full.yml",full: true,from: "shard 2 of 3\n            timeout: 40\n",to: "shard 2 of 3\n            timeout: 45\n",red: "case 7:" },
-    { id: "full-yml-shards-differ-deno",file: "full.yml",full: true,from: "shard 3 of 3\n            timeout: 40\n            deno: false\n",to: "shard 3 of 3\n            timeout: 40\n            deno: true\n",red: "case 7:" },
+    { id: "full-yml-shard-job-missing",file: "full.yml",full: true,from: "name: search skill mutants, shard 4 of 4\n",to: "name: search skill mutants, shard 4 of 5\n",red: "case 7:" },
+    { id: "full-yml-shard-names-other-shard",file: "full.yml",full: true,from: "ci-tests.mjs --mutants --shard 3/4\n",to: "ci-tests.mjs --mutants --shard 2/4\n",red: "case 7:" },
+    { id: "full-yml-shard-names-other-n",file: "full.yml",full: true,from: "ci-tests.mjs --mutants --shard 1/4\n",to: "ci-tests.mjs --mutants --shard 1/5\n",red: "case 7:" },
+    { id: "full-yml-shards-differ-timeout",file: "full.yml",full: true,from: "search skill mutants, shard 2 of 4\n            timeout: 40\n",to: "search skill mutants, shard 2 of 4\n            timeout: 45\n",red: "case 7:" },
+    { id: "full-yml-shards-differ-deno",file: "full.yml",full: true,from: "search skill mutants, shard 3 of 4\n            timeout: 40\n            deno: false\n",to: "search skill mutants, shard 3 of 4\n            timeout: 40\n            deno: true\n",red: "case 7:" },
     { id: "full-yml-tests-entry-runs-mutants",file: "full.yml",full: true,from: "              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs\n",to: "              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants\n",red: "case 7:" },
     { id: "full-yml-long-mutants-entry-runs-short-list",file: "full.yml",full: true,from: "ci-tests.mjs --list long --mutants\n",to: "ci-tests.mjs --mutants\n",red: "case 7:" },
     { id: "full-yml-matrix-name-removed",file: "full.yml",full: true,from: "  mutants:\n    name: ${{ matrix.name }}\n",to: "  mutants:\n    name: mutants\n",red: "case 7:" },
-    { id: "ci-yml-search-shard-back",file: "ci.yml",yml: true,from: "jobs:\n",to: "jobs:\n  search-skill-mutants:\n    name: search skill mutants, shard 1 of 3\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo shard\n",red: "case 7:" },
-    { id: "full-yml-shard-duplicated",file: "full.yml",full: true,from: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n",to: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n          - id: search-skill-mutants-3b\n            name: search skill mutants, shard 3 of 3\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3\n",red: "case 7:" },
+    { id: "ci-yml-search-shard-back",file: "ci.yml",yml: true,from: "jobs:\n",to: "jobs:\n  search-skill-mutants:\n    name: search skill mutants, shard 1 of 4\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo shard\n",red: "case 7:" },
+    { id: "full-yml-shard-duplicated",file: "full.yml",full: true,from: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 4\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/4\n",to: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 4\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/4\n          - id: search-skill-mutants-3b\n            name: search skill mutants, shard 3 of 4\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/4\n",red: "case 7:" },
     { id: "ruleset-gets-search-tests-name",file: "master-ruleset.json",rs: true,from: "          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",to: "          { \"context\": \"search skill (tests)\", \"integration_id\": 15368 },\n          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",red: "case 11:" },
-    { id: "ruleset-gets-a-shard-name",file: "master-ruleset.json",rs: true,from: "          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",to: "          { \"context\": \"search skill mutants, shard 1 of 3\", \"integration_id\": 15368 },\n          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",red: "case 11:" },
+    { id: "ruleset-gets-a-shard-name",file: "master-ruleset.json",rs: true,from: "          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",to: "          { \"context\": \"search skill mutants, shard 1 of 4\", \"integration_id\": 15368 },\n          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",red: "case 11:" },
     { id: "full-yml-key-on-mutants-step",file: "full.yml",full: true,from: "      - name: The entry's commands (unchanged from the old ci.yml job)\n        run: ${{ matrix.command }}\n\n  alert:",to: "      - name: The entry's commands (unchanged from the old ci.yml job)\n        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: ${{ matrix.command }}\n\n  alert:",red: "case 13:" },
     { id: "full-yml-key-step-runs-every-entry",file: "full.yml",full: true,from: "        if: matrix.id == 'search_skill'\n",to: "",red: "case 13:" },
     { id: "full-yml-generic-step-lost-its-if",file: "full.yml",full: true,from: "        if: matrix.id != 'search_skill'\n",to: "",red: "case 13:" },
@@ -242,7 +242,7 @@ function parseJobs(file) {
 }
 const CI_CMD = "node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs";
 const TESTS_JOB = "search skill (tests)";
-const SHARD_JOB = (i) => "search skill mutants, shard " + i + " of 3";
+const SHARD_JOB = (i) => "search skill mutants, shard " + i + " of 4";
 const OLD_JOB = "search skill (tests and mutants)";
 const runsCiTests = (j) => j.runs.some((x) => x.includes("ci-tests.mjs"));
 
@@ -281,12 +281,12 @@ function parseEntries(file) {
     if (t.runs.some((x) => x.includes("tools/audit/test/mutate.mjs"))) bad.push("job " + t.id + " also runs tools/audit/test/mutate.mjs");
   }
   const shardJobs = [];
-  for (let i = 1; i <= 3; i++) {
+  for (let i = 1; i <= 4; i++) {
     const s = jobs.filter((j) => j.name === SHARD_JOB(i));
     if (s.length !== 1) { bad.push(s.length + " jobs are named \"" + SHARD_JOB(i) + "\" (one needed)"); continue; }
     shardJobs.push(s[0]);
     const cmds = s[0].runs.filter((x) => x.includes("ci-tests.mjs"));
-    if (cmds.length !== 1 || cmds[0] !== CI_CMD + " --mutants --shard " + i + "/3") bad.push("job \"" + SHARD_JOB(i) + "\" runs " + JSON.stringify(cmds) + ", it must run only \"" + CI_CMD + " --mutants --shard " + i + "/3\"");
+    if (cmds.length !== 1 || cmds[0] !== CI_CMD + " --mutants --shard " + i + "/4") bad.push("job \"" + SHARD_JOB(i) + "\" runs " + JSON.stringify(cmds) + ", it must run only \"" + CI_CMD + " --mutants --shard " + i + "/4\"");
   }
   const LONG = [["search skill long tests", CI_CMD + " --list long"], ["search skill long mutants", CI_CMD + " --list long --mutants"]]; // WIRE-32: the slow tests, from ci-tests-long.json
   const longJobs = [];
@@ -297,9 +297,9 @@ function parseEntries(file) {
     const cmds = s[0].runs.filter((x) => x.includes("ci-tests.mjs"));
     if (cmds.length !== 1 || cmds[0] !== cmd) bad.push("job \"" + nm + "\" runs " + JSON.stringify(cmds) + ", it must run only \"" + cmd + "\"");
   }
-  for (const j of withCi) if (j.name !== TESTS_JOB && !shardJobs.includes(j) && !longJobs.includes(j)) bad.push("job " + j.id + " (" + j.name + ") runs ci-tests.mjs and is not the tests job or one of the three shards");
-  if (shardJobs.length === 3) {
-    const norm = (j) => j.body.join("\n").replace(/(search-skill-mutants-)\d+/g, "$1N").replace(/shard [1-3] of 3/g, "shard N of 3").replace(/--shard [1-3]\/3/g, "--shard N/3");
+  for (const j of withCi) if (j.name !== TESTS_JOB && !shardJobs.includes(j) && !longJobs.includes(j)) bad.push("job " + j.id + " (" + j.name + ") runs ci-tests.mjs and is not the tests job or one of the four shards");
+  if (shardJobs.length === 4) {
+    const norm = (j) => j.body.join("\n").replace(/(search-skill-mutants-)\d+/g, "$1N").replace(/shard [1-4] of 4/g, "shard N of 4").replace(/--shard [1-4]\/4/g, "--shard N/4");
     const bodies = shardJobs.map(norm);
     shardJobs.forEach((j, k) => {
       if (k === 0 || bodies[k] === bodies[0]) return;
@@ -315,7 +315,7 @@ function parseEntries(file) {
   for (const t of jobTexts) if (!/^    name: \$\{\{ matrix\.name \}\}\s*$/m.test(t)) bad.push("full.yml job " + t.split("\n")[0].trim() + " holds search skill entries but has no \"name: ${{ matrix.name }}\" (its checks would not carry the entry names)");
   if (/^\s*name:.*search skill/im.test(fs.readFileSync(ciYml, "utf8"))) bad.push("ci.yml holds a search skill job (the search skill checks run in full.yml only)");
   return [bad.length === 0, bad.join(" | ")];
-}); check("case 7: full.yml has the search skill tests entry (plain, no mutants) and three written-out shard entries ci-tests.mjs --mutants --shard i/3, equal but for the shard number, each with timeout 40 or more", ok, detail); }
+}); check("case 7: full.yml has the search skill tests entry (plain, no mutants) and four written-out shard entries ci-tests.mjs --mutants --shard i/4, equal but for the shard number, each with timeout 40 or more", ok, detail); }
 
 // ---------------------------------------------------------------- --shard (CI-SHARD)
 // seven stub tests a..g: the entry at index x belongs to shard (x mod 3) + 1: shard 1 = a, d, g; shard 2 = b, e; shard 3 = c, f

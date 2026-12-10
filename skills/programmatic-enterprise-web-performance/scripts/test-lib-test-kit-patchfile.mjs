@@ -12,6 +12,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const kitUrl = pathToFileURL(path.join(here, "lib-test-kit.mjs")).href;
 const results = [], check = checker(results);
 
+// --targets-only (mutant-targets.mjs, the landing-time check, 2026-12-10): this test holds no fault of its own (the MUTANTS in its driver are built per case), so it answers 0 mutants and starts nothing
+if (process.argv.includes("--targets-only")) {
+  console.log("TARGETS-ONLY " + path.basename(process.argv[1]) + ": 0 mutants, 0 missing");
+  process.exit(0);
+}
+
 // one fake skill folder: scripts/probe.mjs, pipeline.json beside it, and OUTSIDE.txt in the folder that holds the mutant copies
 const root = testTmp("pewp-kitpatch-");
 const skill = path.join(root, "skill"), tmpRoot = path.join(root, "tmp");
