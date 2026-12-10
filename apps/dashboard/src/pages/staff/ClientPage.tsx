@@ -27,7 +27,7 @@ export function ClientRail({ rows, current }: { rows: RailRow[]; current: string
         <ul className={css.railList}>
           {entries.map(e => (
             <li key={e.id}>
-              <Link to={e.to} params={e.params} className={css.railLink} aria-current={e.id === current ? 'page' : undefined}>
+              <Link to={e.to} params={e.params} className={css.railLink} data-plan="DP-1.7-24" aria-current={e.id === current ? 'page' : undefined}>
                 <span className={css.railTop}><span className={css.railName}>{e.name}</span><span className={css.railScore} data-plan="DP-1.7-24">{e.score}</span></span>
                 {e.detail ? <span className={css.muted} data-plan="DP-1.7-24">{e.detail}</span> : null}
               </Link>
@@ -37,7 +37,7 @@ export function ClientRail({ rows, current }: { rows: RailRow[]; current: string
       </nav>
       <div className={css.picker}>
         <label htmlFor="client-pick" className={css.muted} data-plan="DP-1.7-24">{RAIL_WORDS.pick}</label>
-        <select id="client-pick" value={current} onChange={ev => { void navigate({ to: '/staff/client/$ws', params: { ws: ev.target.value } }); }}>
+        <select id="client-pick" data-plan="DP-1.7-24" value={current} onChange={ev => { void navigate({ to: '/staff/client/$ws', params: { ws: ev.target.value } }); }}>
           {entries.map(e => <option key={e.id} value={e.id}>{e.name}, {e.score}</option>)}
         </select>
       </div>
@@ -48,7 +48,7 @@ export function ClientRail({ rows, current }: { rows: RailRow[]; current: string
 export function ClientTabsBar({ ws, active }: { ws: string; active: string }) {
   return (
     <nav className={css.tabs} aria-label={t('DP-1.7-27', 'Client pages')}>
-      {clientTabs(ws).map(x => <Link key={x.id} to={x.to} params={x.params} className={css.tab} aria-current={x.id === active ? 'page' : undefined}>{x.label}</Link>)}
+      {clientTabs(ws).map(x => <Link key={x.id} to={x.to} params={x.params} className={css.tab} data-plan="DP-1.7-27" aria-current={x.id === active ? 'page' : undefined}>{x.label}</Link>)}
     </nav>
   );
 }
@@ -111,7 +111,7 @@ export function ClientPage() {
             <ul className={css.tiles}>
               {tiles.map(x => (
                 <li key={x.family} className={x.spanRow ? `${css.tile} ${css.span}` : css.tile} data-family={x.family}>
-                  <button type="button" className={css.tileHead} aria-expanded={x.open} onClick={() => setOpen(o => toggleTile(o, x.family))}>
+                  <button type="button" className={css.tileHead} data-plan="DP-1.7-26" aria-expanded={x.open} onClick={() => setOpen(o => toggleTile(o, x.family))}>
                     <span className={css.state} data-plan="DP-1.7-26">{x.state}</span>
                     <span className={css.family}>{x.family}</span>
                     <span className={css.muted} data-plan="DP-1.7-26">{x.barLabel}</span>
