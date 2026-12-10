@@ -41,4 +41,12 @@ r = await run("['same text', 'check_one;', 'x'],", '', '', OLD, NEW, '');
 ok(r.misses.length === 0, 'a text that sits in the old and the live definition passes');
 r = await run("['no replace', 'check_one;\\n  return 1;', 'x'],", '', '', OLD, 'create function s.g(a int) returns int as $$ begin return 2; end $$;', '');
 ok(r.misses.length === 0, 'a function no later migration replaces is live');
+// a target that starts at a comment above a replaced definition and runs into its body is dead too (beta58 board, CI 48552860520)
+const CMT = '-- two comment lines\n-- above the create line\n';
+r = await run("['comment start', '-- above the create line\\ncreate function s.f(a int) returns int as $$\\nbegin\\n  check_one;', 'x'],", '', '', CMT + OLD, NEW, '');
+ok(r.misses.length === 1 && r.misses[0][1] === 'comment start' && /dead definition/.test(r.misses[0][0]), 'A: a target from a comment into a replaced definition is named dead definition');
+r = await run("['only comment', '-- above the create line', 'x'],", '', '', CMT + OLD, NEW, '');
+ok(r.misses.length === 0, 'B1: a target wholly in comments stays live');
+r = await run("['live def', '-- above the create line\\ncreate or replace function s.f(a int) returns int as $$\\nbegin\\n  check_one;', 'x'],", '', '', OLD, '-- above the create line\n' + NEW, '');
+ok(r.misses.length === 0, 'B2: a target reaching into the live (last) definition stays live');
 process.exit(failed ? 1 : 0);
