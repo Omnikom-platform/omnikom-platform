@@ -6,8 +6,6 @@ import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { readClient } from "./board.mjs";
-import { readJson } from "./lib-board.mjs";
 import { gatherFiles, readStatus, REASONS, familySteps } from "./gather-gate.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -36,8 +34,6 @@ export async function defaultRunStep({ client, family, step, gatePath, spawnFn =
 
 export async function runGather({ host, client, family, skillDir, clientsDir, gatePath = path.join(here, "gather-gate.mjs").replace(/\\/g, "/"), runStep, spawnFn = spawn }) {
   const run = runStep ?? ((a) => defaultRunStep({ ...a, spawnFn }));
-  const contract = readJson(path.join(skillDir, "client-board-contract.json")) ?? readJson(path.join(here, "client-board-contract.json"));
-  const row = readClient({ skillDir, clientsDir, host, contract }).cov.rows.find((r) => r.id === family);
   const f = gatherFiles(skillDir, client), startedAt = new Date().toISOString();
   fs.mkdirSync(f.dir, { recursive: true }); fs.rmSync(f.log, { force: true });
   const st = { client, host, family, status: "running", reason: null, startedAt, endedAt: null };
