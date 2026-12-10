@@ -6,13 +6,13 @@
 //   node tools/omnikom-cli/lib/full-alert.mjs --repo <owner/name> --run <id> --sha <sha> [--ref <branch>] [--dry-run]
 import { createHmac } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defaultGh } from './ghrun.mjs';
+import { REPO } from './repo.mjs';   // the repository root; OMNIKOM_REPO_ROOT in a mutant copy (a relative path out of the CLI folder points at nothing there)
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const FULL_YML = join(HERE, '..', '..', '..', '.github', 'workflows', 'full.yml');
-const GUARD_JSON = join(HERE, '..', '..', '..', 'skills', 'programmatic-enterprise-web-performance', 'scripts', 'client-names-guard.json');
+const FULL_YML = join(REPO, '.github', 'workflows', 'full.yml');
+const GUARD_JSON = join(REPO, 'skills', 'programmatic-enterprise-web-performance', 'scripts', 'client-names-guard.json');
 const FALLBACK_OWNER = 'head-of-operations';   // a red job with no owner line goes to the head of operations
 const short = s => String(s).slice(0, 12);
 
