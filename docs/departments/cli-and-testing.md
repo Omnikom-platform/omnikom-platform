@@ -75,6 +75,7 @@ this department then proves it over HTTP.
 - Product lands go first. Before starting `omnikom land` for this department's branch, check that no product branch has CI running
   on current master, and hold if one does; never leave a `land --wait-minutes` waiting unattended. On 2026-11-10 21:23 team-kit-ci
   landed while platform 19's CI ran on 788f1a4 and forced 19 to rebase and re-run (head of operations, 21:51).
+- An image move is a planned job with its own probe, never a silent latest.
 
 ## Proof
 - `node tools/omnikom-cli/test/run.mjs`: "OK: N of N checks passed"; `node tools/omnikom-cli/test/mutate.mjs`: "N mutants, N caught,

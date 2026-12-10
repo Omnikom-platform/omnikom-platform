@@ -34,7 +34,7 @@ concurrency:
 jobs:
   gates:
     name: gates (contracts, database walls, specs, signature, deno check)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history
@@ -64,7 +64,7 @@ jobs:
 
   factory:
     name: factory and runner (tests and mutants)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history
@@ -81,7 +81,7 @@ jobs:
 
   functions:
     name: functions (Deno tests)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history
@@ -98,7 +98,7 @@ jobs:
 
   audit:
     name: audit engine (tests and mutants)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history
@@ -117,7 +117,7 @@ jobs:
 
   cli:
     name: platform CLI (unit tests; full suite when the change reaches it)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history
@@ -144,7 +144,7 @@ jobs:
 
   cli-mutants:
     name: platform CLI mutants part ${{ matrix.part }} of 9
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 24
     strategy:
       fail-fast: false
@@ -176,7 +176,7 @@ jobs:
 
   dashboard:
     name: dashboard (type check, unit tests, plan gate)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history
@@ -193,7 +193,7 @@ jobs:
 
   departments:
     name: departments and client files
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history
@@ -210,7 +210,7 @@ jobs:
 
   secrets:
     name: secret scan (gitleaks)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history
@@ -235,7 +235,7 @@ jobs:
 
   workflows:
     name: workflow files (actionlint, shellcheck)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Check out the repository with its whole history

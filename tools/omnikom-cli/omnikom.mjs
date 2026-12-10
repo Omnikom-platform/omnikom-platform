@@ -55,7 +55,7 @@ const TEXT = { __proto__: null, impact: impactText, land: landText, train: train
 const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch', 'probe', 'push', 'entities']);
 export const USAGE = [
   'heavy-remote <words>   (department heads only: runs the machine\'s heavyRemoteScript with the words unchanged and ends with its own exit code; BLOCKED when the machine file has no "heavyRemoteScript")',
-  'probe --from SHA --label LABEL [--setup node-only|node-pg] -- node PATH ARGS...   (run one node test on the GitHub ubuntu runner from a throwaway probe/LABEL branch)',
+  'probe --from SHA --label LABEL [--setup node-only|node-pg] [--runs-on ubuntu-NN.NN] -- node PATH ARGS...   (run one node test on the GitHub ubuntu runner from a throwaway probe/LABEL branch)',
   'test --changed [--base <ref>] [--list] [--json]   (what this change reaches: the fast steps of lib/select.mjs, one line per step PASS | FAIL | SKIP <step> <seconds>, then a total; exit 0 all pass, 1 a step failed or a code file is UNMAPPED, 2 usage; --list runs nothing; the land run on CI is this one command)',
   'status | apply [--dry-run] | test walls | verify --only lead|walls|people | mfa enroll-staff | staff add <email> --pair <code>   (the head writes a staff row\'s factor: the login\'s one verified totp factor, the code is the first 8 hex of sha256 of its factor id; refuses, writing nothing, on no login, no or two factors, a wrong code, or a row that already has a factor)',
   'seed test [--alert-to <email>] [--clean] | seed workspace --slug --name --industry --deploy-target --preview-host (--contract <file> | --plan <dir> --entities <file>)',

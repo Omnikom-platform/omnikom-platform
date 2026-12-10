@@ -124,6 +124,13 @@ export async function probeTests({ check, cli }) {
       const l = spawnSync(process.execPath, [join(d, 'run.mjs')], { encoding: 'utf8', timeout: 30000 });
       check('probe: the launcher hands each argument to node as one argument and reports PROBE-EXIT', l.status === 0 && l.stdout.startsWith("forums: keeps going|it's") && /PROBE-EXIT=0/.test(l.stdout), l.stdout + l.stderr); }
 
+    check('probe: probe.yml runs on ubuntu-latest by default', /\n    runs-on: ubuntu-latest\n/.test(yml), yml);
+    { const q = mk(), g = fakes(q), s = await go(cli, q, g, ['node', SCRIPT], ['--runs-on', 'ubuntu-24.04']);
+      const pr = (/probe: commit ([0-9a-f]{40})/.exec(s.all) || [])[1] || 'none', y = pr === 'none' ? '' : git(q.work, 'show', pr + ':.github/workflows/probe.yml');
+      check('probe: --runs-on ubuntu-24.04 puts that label in probe.yml and nowhere ubuntu-latest', s.exit === 0 && /\n    runs-on: ubuntu-24.04\n/.test(y) && !y.includes('ubuntu-latest'), s.exit + ' ' + s.all.slice(0, 200) + y.slice(0, 300));
+      const q2 = mk(), g2 = fakes(q2), s2 = await go(cli, q2, g2, ['node', SCRIPT], ['--runs-on', 'ubuntu-24.04\n  x: 1']);
+      check('probe: a --runs-on that is not a plain runner label is refused (exit 3), nothing pushed', s2.exit === 3 && q2.heads() === '' && g2.calls.length === 0, s2.exit + ' ' + s2.all.slice(0, 200)); }
+
     // GIVEN already carries the ignore line: ci.yml is left as it is, no NOTE
     { const q = mk('land-lock, master, ' + "'probe/**'"), g = fakes(q), s = await go(cli, q, g, ['node', SCRIPT]);
       const pr = (/probe: commit ([0-9a-f]{40})/.exec(s.all) || [])[1] || 'none';
