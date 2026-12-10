@@ -22,7 +22,8 @@
 // every named audit's score (audits: { id: score }), so the Lighthouse accessibility audits (axe-core) back the A11 rules (HP-PROOF).
 // Writes <pewp>/psi/<date>.json = { generatedAt, pages: [{ url, strategy, performance, lcpMs, cls, tbtMs, fcpMs, speedIndexMs, fetchedAt, cacheFile, medianOf, runsAsked, runs: [{ run, performance, ..., fetchedAt, cacheFile }] }], failures: [{ url, strategy, run, error }] }
 // and prints one line per page: "psi <strategy> <url>: performance N, LCP N ms" (with --runs: one line per run, then "psi <strategy> <url>: median of N: performance N, LCP N ms").
-// Exit: 0 written (a page that failed is listed under `failures`), 1 every page failed, 2 usage, 3 no key or Google answered 429 (BLOCKED, like crux.mjs; the run stops at the first 429;
+// A 429 is waited out (Retry-After in seconds or as a date; none = 60 s; at most 120 s) and the same page is asked again, twice; so one page costs at most 3 requests and 2 x 120 s of waiting.
+// Exit: 0 written (a page that failed is listed under `failures`), 1 every page failed, 2 usage, 3 no key or Google answered 429 three times in a row for one page (BLOCKED, like crux.mjs; the run stops there;
 // what was measured before it is still written).
 // The live Google endpoint is UNPROVEN here: the answer's shape is the documented v5 shape and is tested against a local fake server only.
 import fs from "node:fs";
@@ -45,6 +46,17 @@ const scrubber = (key) => (s) => {
   return t;
 };
 class Stop429 extends Error {}
+// A 429 is waited out and the same page asked again, twice; the third 429 stops the run (Stop429).
+const RETRIES = 2;
+const RETRY_CAP_MS = 120000;
+// Retry-After as seconds or an HTTP date; none, unreadable or already past = the default (60 s; $PSI_RETRY_WAIT_MS shortens that, tests only); never over 120 s
+const retryWaitMs = (h) => {
+  const env = process.env.PSI_RETRY_WAIT_MS, def = env && Number(env) >= 0 ? Number(env) : 60000;
+  const v = String(h?.["retry-after"] ?? "").trim();
+  let ms = /^\d+$/.test(v) ? Number(v) * 1000 : Date.parse(v) - Date.now();
+  if (!(ms > 0)) ms = def;
+  return Math.min(ms, RETRY_CAP_MS);
+};
 class KeyLeak extends Error {}
 
 const num = (a, id) => { const v = a?.[id]?.numericValue; return typeof v === "number" && Number.isFinite(v) ? v : null; };
@@ -131,8 +143,13 @@ export async function run(a) {
         const sameWait = (lastAt.get(pk) || 0) + runGapMs - Date.now();
         const wait = Math.max(nextAt - Date.now(), lastAt.has(pk) ? sameWait : 0);
         if (wait > 0 && !(await isCached(loc.pewp, reqUrl, run))) await sleep(wait);
-        const res = await cachedFetch(loc.pewp, "psi", reqUrl, { maxAgeDays: 1, timeoutMs, variant: run > 1 ? `run${run}` : undefined });
-        if (!res.fromCache) { nextAt = Date.now() + gapMs; lastAt.set(pk, Date.now()); } // the next request waits a full gap after this one ended; a cached answer made no request
+        let res;
+        for (let tries = 0; ; tries++) {
+          res = await cachedFetch(loc.pewp, "psi", reqUrl, { maxAgeDays: 1, timeoutMs, variant: run > 1 ? `run${run}` : undefined });
+          if (!res.fromCache) { nextAt = Date.now() + gapMs; lastAt.set(pk, Date.now()); } // the next request waits a full gap after this one ended; a cached answer made no request
+          if (res.status !== 429 || tries >= RETRIES) break;
+          await sleep(retryWaitMs(res.headers));
+        }
         if (res.status === 429) throw new Stop429("Google answered 429 (the free quota is used up for now)");
         let body = null; try { body = res.json(); } catch {}
         if (res.status < 200 || res.status >= 300) throw new Error(`Google answered ${res.status}${body?.error?.message ? `: ${body.error.message}` : ""}`);

@@ -4,7 +4,7 @@
 // endpoint is UNPROVEN: nothing here talks to it. Every child runs with an empty home folder and no PSI_API_KEY unless the scenario gives one.
 // Covers: no key = BLOCKED exit 3 with the way in (Google Cloud, PageSpeed Insights API) and no request; the key from --dotenv; the request
 // shape (path, url, strategy, category=performance, key); the file shape and x100 score; the key absent from stdout, stderr, the result file and
-// every cache file; pacing measured on the SERVER's clock; the cache (second run = no request); 429 = stop with exit 1 and the message, the
+// every cache file; pacing measured on the SERVER's clock; the cache (second run = no request); 429 = waited out and retried twice (Retry-After, else a default; PSI_RETRY_WAIT_MS shortens that default, tests only), a third 429 stops with exit 3 and the message, the
 // pages after it not asked, the ones before it kept; a page that fails does not stop the others; every page failed = exit 1; a hanging server
 // is cut off; usage errors (exit 2) before any request, including a gap below the polite minimum to the real Google address.
 // Mutants (watched-fail, same pattern as test-google-auth.mjs): break the code each assertion guards in a copy of the scripts folder, expect the
@@ -65,6 +65,11 @@ async function scenarios(dir) {
     res.setHeader("content-type", "application/json");
     if (/\/hang/.test(target)) return; // never answers
     if (/\/429/.test(target)) { res.statusCode = 429; return res.end(JSON.stringify({ error: { code: 429, message: "Quota exceeded", status: "RESOURCE_EXHAUSTED" } })); }
+    if (/\/retry-ok|\/retry-after/.test(target)) { // the first request of a page is answered 429 (with Retry-After: 2 for /retry-after), the next one 200
+      const k = `${target}|${q.strategy}`; const n = (varyCalls.get(k) || 0) + 1; varyCalls.set(k, n);
+      if (n === 1) { res.statusCode = 429; if (/\/retry-after/.test(target)) res.setHeader("retry-after", "2"); return res.end(JSON.stringify({ error: { code: 429, message: "Quota exceeded", status: "RESOURCE_EXHAUSTED" } })); }
+      return res.end(JSON.stringify(answer(target, q.strategy)));
+    }
     if (/\/bad/.test(target)) { res.statusCode = 400; return res.end(JSON.stringify({ error: { code: 400, message: `Invalid request ${req.url}`, status: "INVALID_ARGUMENT" } })); }
     if (/\/vary|\/flaky/.test(target)) {
       const k = `${target}|${q.strategy}`; const n = (varyCalls.get(k) || 0) + 1; varyCalls.set(k, n);
@@ -135,12 +140,25 @@ async function scenarios(dir) {
 
     // ---- 4. a 429 stops the run ----
     const c4 = fresh("quota"), h4 = hits.length;
-    const r4 = await runPsi([site("/ok"), site("/429"), site("/after"), "--cwd", c4, "--strategy", "mobile", "--gap-ms", "50", "--dotenv", envFile]);
+    const r4 = await runPsi([site("/ok"), site("/429"), site("/after"), "--cwd", c4, "--strategy", "mobile", "--gap-ms", "50", "--dotenv", envFile], { env: { PSI_RETRY_WAIT_MS: "50" } });
     const mine4 = hits.slice(h4);
     const f4 = walk(path.join(pewpOf(c4), "psi"));
     check("429: exit 3 (BLOCKED, like crux) with the message (Google answered 429, stopped, which page)", r4.code === 3 && /429/.test(r4.se) && /stopped/i.test(r4.se) && /\/429/.test(r4.se), `exit ${r4.code} ${r4.so}${r4.se}`);
-    check("429: the page after it is never asked (2 requests, not 3)", mine4.length === 2 && !mine4.some((h) => /\/after/.test(h.q.url)), mine4.map((h) => h.q.url).join(" "));
+    check("429: the page after it is never asked (4 requests: /ok, then /429 and its two retries; none for /after)", mine4.length === 4 && !mine4.some((h) => /\/after/.test(h.q.url)), mine4.map((h) => h.q.url).join(" "));
     check("429: what was measured before it is kept in the result file", f4.length === 1 && J(f4[0]).pages.length === 1 && J(f4[0]).pages[0].performance === 94, f4.join(", "));
+
+    // ---- 4b. a 429 is waited out and the same page asked again (twice at most) ----
+    const c4a = fresh("retry"), h4a = hits.length;
+    const r4a = await runPsi([site("/retry-ok"), "--cwd", c4a, "--strategy", "mobile", "--gap-ms", "50", "--dotenv", envFile], { env: { PSI_RETRY_WAIT_MS: "50" } });
+    const mine4a = hits.slice(h4a), f4a = walk(path.join(pewpOf(c4a), "psi"));
+    check("429 retry (a): a 429 then a 200 is exit 0, the page has its score, two requests", r4a.code === 0 && mine4a.length === 2 && f4a.length === 1 && J(f4a[0]).pages[0]?.performance === 94, `exit ${r4a.code}; ${mine4a.length} requests; ${r4a.so}${r4a.se}`);
+    const c4b = fresh("retry3"), h4b = hits.length;
+    const r4b = await runPsi([site("/429"), "--cwd", c4b, "--strategy", "mobile", "--gap-ms", "50", "--dotenv", envFile], { env: { PSI_RETRY_WAIT_MS: "50" } });
+    check("429 retry (b): three 429s in a row are BLOCKED (exit 3), the STOPPED message, three requests", r4b.code === 3 && /STOPPED/.test(r4b.se) && /429/.test(r4b.se) && hits.length - h4b === 3, `exit ${r4b.code}; ${hits.length - h4b} requests; ${r4b.so}${r4b.se}`);
+    const c4c = fresh("retryafter"), h4c = hits.length;
+    const r4c = await runPsi([site("/retry-after"), "--cwd", c4c, "--strategy", "mobile", "--gap-ms", "50", "--dotenv", envFile], { env: { PSI_RETRY_WAIT_MS: "50" } });
+    const mine4c = hits.slice(h4c);
+    check("429 retry (c): Retry-After: 2 is waited at least 2 s (on the server's clock), then the page is asked again", r4c.code === 0 && mine4c.length === 2 && mine4c[1].t - mine4c[0].t >= 1900, `exit ${r4c.code}; ${mine4c.length} requests; gap ${mine4c.length === 2 ? mine4c[1].t - mine4c[0].t : "?"} ms; ${r4c.so}${r4c.se}`);
 
     // ---- 5. one page fails, the others go on ----
     const c5 = fresh("partial"), h5 = hits.length;
@@ -228,6 +246,8 @@ const MUTANTS = [
     { file: "cache.mjs", from: "const shownUrl = url.replace(/([?&](key|api_key|apikey|token|access_token)=)[^&]+/gi, \"$1REDACTED\");", to: "const shownUrl = url;" }], expect: [/^main run: exit 0/] },
   { name: "Google's error message is printed unscrubbed", patches: [{ file: "psi.mjs", from: SCRUB_FROM, to: "" }], expect: [/^a failure message from Google/, /^every page failed/] },
   { name: "429 exits 1, not 3", patches: [{ file: "psi.mjs", from: "process.exitCode = stop429 ? 3 : 1", to: "process.exitCode = 1" }], expect: [/^429: exit 3/] },
+  { name: "no retry on 429", patches: [{ file: "psi.mjs", from: "const RETRIES = 2;", to: "const RETRIES = 0;" }], expect: [/^429 retry \(a\)/] },
+  { name: "no wait on 429", patches: [{ file: "psi.mjs", from: "await sleep(retryWaitMs(res.headers));", to: "await sleep(0);" }], expect: [/^429 retry \(c\)/] },
   { name: "429 does not stop the run", patches: [{ file: "psi.mjs", from: "if (res.status === 429) throw new Stop429(", to: "if (false) throw new Stop429(" }], expect: [/^429: the page after it is never asked/] },
   { name: "the request is not bounded", patches: [{ file: "psi.mjs", from: "{ maxAgeDays: 1, timeoutMs, variant:", to: "{ maxAgeDays: 1, timeoutMs: 1e9, variant:" }], expect: [/^a request that never gets an answer/] },
   { name: "--runs asks once whatever it is given", patches: [{ file: "psi.mjs", from: "for (let run = 1; run <= runs; run++) {", to: "for (let run = 1; run <= 1; run++) {" }], expect: [/^runs: --runs 3 asks Google three times/, /^runs: the row holds the MEDIAN/] },
