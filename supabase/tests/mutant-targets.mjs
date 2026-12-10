@@ -44,8 +44,9 @@ export const deadOnly = (xs, parts, defs) => {
     const t = parts[i][1];
     for (let at = t.indexOf(x); at >= 0; at = t.indexOf(x, at + 1)) {
       found++;
-      const d = defs.find(e => e.file === i && at >= e.from && at < e.to);
-      if (!d || !defs.some(e => e.key === d.key && e.file > d.file)) return false;
+      // a place that overlaps a definition's span counts as inside it (a target may start at a comment above the create line)
+      const hit = defs.filter(e => e.file === i && at < e.to && at + x.length > e.from);
+      if (!hit.length || !hit.every(d => defs.some(e => e.key === d.key && e.file > d.file))) return false;
     }
   }
   return found > 0;
