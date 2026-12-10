@@ -2402,10 +2402,7 @@
    ],
    "inputs": [
     "{pewp}/targets.json",
-    "{pewp}/approved/business.json",
-    "{pewp}/analysis.json",
-    "{pewp}/position.json",
-    "{pewp}/profile.json"
+    "{pewp}/approved/business.json"
    ],
    "outputs": [
     "{pewp}/plan/sitemap.json",
