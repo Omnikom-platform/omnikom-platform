@@ -794,6 +794,24 @@ if (on('workflows')) {
     return (r.code === 1 && same(r.lines, ['BLOCKED: no readable list of the chosen flows'])) || JSON.stringify(r);
   });
 }
+// ================= 11b. the mutant targets are counted without a mutation run (--targets) =================
+if (on('targets')) {
+  const TG = await load(join(REPO, 'factory', 'runner', 'test', 'lib', 'targets.mjs')).catch((e) => ({ error: 'import: ' + e.message }));
+  const fx = tmp('targets');
+  writeFileSync(join(fx, 'a.txt'), 'one two one three\n');
+  const tab = (rows) => rows.map(([n, t]) => [n, 'a.txt', t, 'x', 'workflows']);
+  const judge = (rows, want) => { if (TG.error) return TG.error; const got = TG.targetProblems(fx, rows); return same(got, want) || JSON.stringify(got); };
+  await check('targets: a table whose every target is found once has no problem line', () => judge(tab([['p', 'two'], ['q', 'three']]), []));
+  await check('targets: a target found 0 times and one found 2 times are named with their counts, a target found once is not', () => judge(tab([['gone', 'four'], ['twice', 'one'], ['ok', 'two']]), ['gone: target found 0 times in a.txt', 'twice: target found 2 times in a.txt']));
+  await check('targets: a file that is not there counts as 0 times', () => judge([['nofile', 'b.txt', 'x', 'y', 'w']], ['nofile: target found 0 times in b.txt']));
+  const MUT = join(REPO, 'factory', 'runner', 'test', 'mutate.mjs');
+  const mutText = readFileSync(MUT, 'utf8');
+  const run = (args) => new Promise((done) => { const p = spawn(process.execPath, [MUT, ...args], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true }); let o = ''; const t = setTimeout(() => p.kill('SIGKILL'), 30000); p.stdout.on('data', (d) => { o += d; }); p.stderr.on('data', (d) => { o += d; }); p.on('close', (code) => { clearTimeout(t); done({ code, out: o }); }); });
+  // a spawn of mutate.mjs is allowed only once the file reads its flags before any run: today's file would start the whole mutation run
+  const flagsRead = /unknown flag/.test(mutText) && /--targets/.test(mutText);
+  await check('targets: mutate.mjs exits 2 on an unknown flag, naming it, and runs no mutant', async () => { if (!/unknown flag/.test(mutText)) return 'mutate.mjs checks no flags before the run (no "unknown flag")'; const r = await run(['--no-such-flag']); return (r.code === 2 && /mutate\.mjs: unknown flag --no-such-flag/.test(r.out) && !/caught|survived/.test(r.out)) || JSON.stringify(r).slice(0, 300); });
+  await check('targets: node mutate.mjs --targets on the real table exits 0, every target found once, no mutation run', async () => { if (!flagsRead) return 'mutate.mjs has no --targets mode'; const r = await run(['--targets']); return (r.code === 0 && /every target found once/.test(r.out) && !/caught|survived/.test(r.out)) || JSON.stringify(r).slice(0, 300); });
+}
 // ================= 12. media (needs sharp) =================
 if (on('media')) {
 if (!HAS_SHARP) {

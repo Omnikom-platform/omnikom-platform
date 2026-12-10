@@ -5,11 +5,18 @@
 // test itself, "FAIL import", is not a catch); target text not found exactly once = "target text missing".
 // Pattern: factory/test/mutate.mjs. The media mutants need sharp (npm ci --prefix factory/runner) and are reported as skipped without it.
 //   node factory/runner/test/mutate.mjs      exit 0 = every mutant caught, none missing
+//   node factory/runner/test/mutate.mjs --targets   counts every target text (no mutation, no test run): exit 1 if one is not found exactly once
+//   any other flag: exit 2 "mutate.mjs: unknown flag <flag>" (read before anything runs)
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { targetProblems } from './lib/targets.mjs';
+
+const KNOWN_FLAGS = ['--targets'];
+const badFlag = process.argv.slice(2).find((a) => !KNOWN_FLAGS.includes(a));
+if (badFlag) { console.error(`mutate.mjs: unknown flag ${badFlag}`); process.exit(2); }
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const R = 'factory/runner/';
@@ -97,7 +104,7 @@ const ALL_MUTANTS = [
   ['media: a failed upload is ignored', `${R}media.mjs`, 'if (put.status < 200 || put.status >= 300) die(', 'if (false) die(', 'media', 'sharp'],
   ['media: an upload url on another host is accepted', `${R}media.mjs`, ' || !sameHost(m.uploads[w]))', ')', 'media', 'sharp'],
   // the workflow files
-  ['workflows: an action is pinned by a tag, not a SHA', '.github/workflows/ci.yml', 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n        with:\n          fetch-depth: 0', 'actions/checkout@v7\n        with:\n          fetch-depth: 0', 'workflows'],
+  ['workflows: an action is pinned by a tag, not a SHA', '.github/workflows/keepalive.yml', 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1', 'actions/checkout@v7', 'workflows'],
   ['workflows: ci.yml has no permissions block', '.github/workflows/ci.yml', 'permissions:\n  contents: read\n\nconcurrency:\n  group: ci-', 'concurrency:\n  group: ci-', 'workflows'],
   ['workflows: a job has no timeout', '.github/workflows/keepalive.yml', '    timeout-minutes: 10\n', '', 'workflows'],
   ['workflows: a secret is put on a command line', '.github/workflows/publish.yml', 'node factory/runner/publish.mjs "${args[@]}"', 'node factory/runner/publish.mjs "${args[@]}" ${{ secrets.RUNNER_KEY }}', 'workflows'],
@@ -219,6 +226,12 @@ const ALL_MUTANTS = [
 const ONLY = process.env.MUTANT_ONLY;   // a substring of the mutant names: only those run (a scoped run; the whole list is the CI run)
 const MUTANTS = ONLY ? ALL_MUTANTS.filter((m) => m[0].includes(ONLY)) : ALL_MUTANTS;
 const JOBS = Number(process.env.MUTANT_JOBS) || 3;
+if (process.argv.includes('--targets')) {
+  const bad = targetProblems(REPO, MUTANTS);
+  for (const l of bad) console.log(l);
+  console.log(bad.length ? `${bad.length} of ${MUTANTS.length} targets not found exactly once` : `${MUTANTS.length} targets, every target found once`);
+  process.exit(bad.length ? 1 : 0);
+}
 const made = [];
 function makeCopy(i) {
   const root = mkdtempSync(join(tmpdir(), `omnikom-runner-mut-${i}-`));
