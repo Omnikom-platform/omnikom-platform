@@ -53,7 +53,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   // seo run and seo resume run the skill check first (P3.4 R1): a test never reads the real skills folder, it hands a check that passes (a case may hand its own in `seo`)
   const PASS = () => ({ ok: true, problems: [] });
   const NO_MACHINE = join(root, 'no-machine.json');   // A12b2d: a run with no workspace of its own reads a machine file that is not there, never the laptop's
-  const go = (s, argv, env = {}, seo = {}) => bounded(`omnikom seo ${argv.join(' ')}`, cli(['seo', ...argv], { OMNIKOM_MACHINE_FILE: NO_MACHINE, SEO_FIXTURE_RECORD: s.record, ...env }, { seo: { skillDir: s.skill, heavyScript, skillCheck: PASS, ...seo } }));
+  const go = (s, argv, env = {}, seo = {}) => bounded(`omnikom seo ${argv.join(' ')}`, cli(['seo', ...argv], { OMNIKOM_MACHINE_FILE: NO_MACHINE, SEO_FIXTURE_RECORD: s.record, ...env }, { seo: { skillDir: s.skill, heavyScript, skillCheck: PASS, defaultEnvFile: join(root, 'no-secrets', 'api-keys.env'), ...seo } }));
   const run = (s, extra = [], env, seo) => go(s, ['run', URL_, '--client', 'demo', '--json', ...extra], env, seo);
   const resume = (s, extra = [], env, seo) => go(s, ['resume', URL_, '--json', ...extra], env, seo);
   const status = (s, extra = []) => go(s, ['status', URL_, '--json', ...extra]);
@@ -603,6 +603,40 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     check('seo run: a key a script prints is masked in the quoted line, the log and the step log', row(r, 'leaky').state === 'BLOCKED' && row(r, 'leaky').line.includes('<redacted:FIXTURE_KEY>') && !everything.includes(KEY), row(r, 'leaky').line);
     r = await go(s, ['status', URL_]);
     check('seo status text never shows a key either', !r.all.includes(KEY), r.all.slice(0, 200));
+
+
+    // ================================================================ research on what it has [research-on-what-it-has]: the repo's .secrets/api-keys.env is the default env file; a missing optional-source key SKIPS the step
+    {
+      const INV = 'inv-' + randomBytes(6).toString('hex'), INV2 = 'inv2-' + randomBytes(6).toString('hex');
+      const fakeRepo = name => { const d = join(root, name); mkdirSync(join(d, '.secrets'), { recursive: true }); return d; };   // an invented repo folder: the test never reads the real .secrets
+      const kdir = fakeRepo('repo-with-keys'), kfile = join(kdir, '.secrets', 'api-keys.env');
+      writeFileSync(kfile, `FIXTURE_KEY=${INV}\n`);
+      const emptyDir = fakeRepo('repo-without-keys');
+      const mk = () => site(M(S('with-key', { script: 'scripts/keys.mjs', needsKeys: ['FIXTURE_KEY'] })));
+      const dflt = dir => ({ defaultEnvFile: join(dir, '.secrets', 'api-keys.env') });
+      let x = mk(), r = await run(x, [], {}, dflt(kdir));
+      const all1 = r.all + readFileSync(join(x.pewp, 'seo-run.json'), 'utf8');
+      check('seo run: with no --env-file and a .secrets/api-keys.env in the repo, a step that names its key is not BLOCKED on it and gets it [research-on-what-it-has]', row(r, 'with-key').state === 'RUN' && JSON.parse(readFileSync(join(x.pewp, 'with-key.json'), 'utf8')).FIXTURE_KEY === true, JSON.stringify(row(r, 'with-key')));
+      check('seo run: the invented key value is in no output and not in seo-run.json [research-on-what-it-has]', !all1.includes(INV), all1.slice(0, 200));
+      x = mk(); r = await run(x, [], {}, dflt(emptyDir));
+      check('seo run: with no --env-file and no such file, the step is BLOCKED on its key as before [research-on-what-it-has]', row(r, 'with-key').state === 'BLOCKED' && row(r, 'with-key').reason.includes('key FIXTURE_KEY not set'), JSON.stringify(row(r, 'with-key')));
+      const given = join(root, 'given.env'); writeFileSync(given, `FIXTURE_OTHER=${INV2}\n`);
+      x = mk(); r = await run(x, ['--env-file', given], {}, dflt(kdir));
+      check('seo run: --env-file given wins over the default file (the default file is not read) [research-on-what-it-has]', row(r, 'with-key').state === 'BLOCKED', JSON.stringify(row(r, 'with-key')));
+      // the flag: a missing key SKIPS the step with the line, and the step that reads its output runs
+      const BM = () => M(S('demand-bing', { script: 'scripts/keys.mjs', needsKeys: ['BING_WEBMASTER_KEY'], skipWithoutKey: 'research runs without Bing demand', outputs: ['{pewp}/research/bing.json'], evidence: ['{pewp}/research/bing.json'] }),
+        S('research', { dependsOn: ['demand-bing'], inputs: ['{pewp}/research/bing.json'], optionalKeys: ['BING_WEBMASTER_KEY'] }));
+      x = site(BM()); r = await run(x, [], {}, dflt(emptyDir));
+      const LINE = 'SKIPPED: key BING_WEBMASTER_KEY not set; research runs without Bing demand';
+      check('seo run: a step with skipWithoutKey and no key is SKIPPED with the exact line, never started [research-on-what-it-has]', r.exit === 0 && row(r, 'demand-bing').state === 'SKIPPED' && row(r, 'demand-bing').line === LINE && starts(x, 'demand-bing') === 0, JSON.stringify(row(r, 'demand-bing')));
+      check('seo run: research launches after the skipped demand-bing (not BLOCKED, runs) [research-on-what-it-has]', row(r, 'research').state === 'RUN' && starts(x, 'research') === 1, JSON.stringify(row(r, 'research')));
+      x = site(M(S('demand-bing', { script: 'scripts/keys.mjs', needsKeys: ['BING_WEBMASTER_KEY'], outputs: ['{pewp}/research/bing.json'], evidence: ['{pewp}/research/bing.json'] }))); r = await run(x, [], {}, dflt(emptyDir));
+      check('seo run: the same step without the flag is BLOCKED on the key as today [research-on-what-it-has]', row(r, 'demand-bing').state === 'BLOCKED', JSON.stringify(row(r, 'demand-bing')));
+      const vm = m => { try { return validateManifest(m).problems.map(describe); } catch (e) { return [`threw: ${e.message}`]; } };
+      const bad = BM(); bad.steps[0].skipWithoutKey = 3; const bad2 = M(S('a', { skipWithoutKey: 'x' }));
+      check('seo validator: skipWithoutKey as a string on a step that names a key raises no skipWithoutKey problem [research-on-what-it-has]', !vm(BM()).some(p => p.includes('skipWithoutKey')), vm(BM()).join(' | '));
+      check('seo validator: skipWithoutKey 3 (not a string) and skipWithoutKey on a step with no needsKeys are refused [research-on-what-it-has]', has(vm(bad), 'skipWithoutKey') && has(vm(bad2), 'skipWithoutKey'), vm(bad).concat(vm(bad2)).join(' | '));
+    }
 
     // ================================================================ vantage: a pass-through
     s = site();

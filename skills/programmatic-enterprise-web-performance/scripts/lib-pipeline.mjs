@@ -24,7 +24,7 @@
 //
 // Validity rules (rule ids in brackets; a manifest that breaks one is invalid and neither runner runs it):
 //   [top-level] only version (1), name, what, conventions, vars, stations, steps, coverage; a name [vars] vars keys are placeholders [steps] a non-empty list
-//   [step-key] a step has exactly the keys in REQUIRED, plus optionally brief, exit, engines, needs, partialSettles, skipWhen, unlessSkipped, station, lane and onDemand [required-key] [type] every value the right type (kind and maxAgeDays are required on every step)
+//   [step-key] a step has exactly the keys in REQUIRED, plus optionally brief, exit, engines, needs, partialSettles, skipWhen, unlessSkipped, station, lane, skipWithoutKey and onDemand [required-key] [type] every value the right type (kind and maxAgeDays are required on every step)
 //   [id] [duplicate-id] ids unique, lower-case words joined by single hyphens [module] the same pattern [kind] stable | time-sensitive | derived [pace] text or null
 //   [placeholder] only {url} {client} {host} {skill} {data} {runDir} {pewp} {work} {key}, in args, inputs, outputs, evidence and brief; none in the script path
 //   [stations] when present, stations is a non-empty list of objects with exactly id (lower-case letters and hyphens, unique) and what (non-empty text)
@@ -64,7 +64,7 @@ import { RULE_IDS, RULE_TEXT, rulesOf } from "./lib-position.mjs";
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
 export const REQUIRED = ["id", "module", "what", "script", "args", "inputs", "outputs", "dependsOn", "needsBrowser", "needsAi", "needsPerson", "needsKeys", "heavy", "hits", "pace", "timeoutMinutes", "evidence", "kind", "maxAgeDays"];
-export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys", "datedBy"];
+export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys", "skipWithoutKey", "datedBy"];
 export const STEP_KEYS = [...REQUIRED, ...OPTIONAL];
 export const BROWSER = ["none", "headless", "owner", "work"];
 export const KINDS = ["stable", "time-sensitive", "derived"];
@@ -324,6 +324,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
       if (!KEY_NAME.test(k)) bad("type", at, `optionalKeys holds '${k}', which is not a variable name`);
       else if (Array.isArray(s.needsKeys) && s.needsKeys.includes(k)) bad("type", at, `optionalKeys holds '${k}', which needsKeys already names`);
     }
+    if ("skipWithoutKey" in s && (!isStr(s.skipWithoutKey) || !s.skipWithoutKey.trim() || !Array.isArray(s.needsKeys) || !s.needsKeys.length)) bad("type", at, "skipWithoutKey must be a non-empty text, on a step whose needsKeys is not empty");
     for (const k of ["args", "inputs", "outputs", "evidence"]) for (const text of Array.isArray(s[k]) ? s[k] : []) for (const name of placeholdersIn(text)) if (!PLACEHOLDERS.includes(name)) bad("placeholder", at, `${k} uses the placeholder {${name}}, which is not one of ${PLACEHOLDERS.map((v) => `{${v}}`).join(" ")}`);
     if (typeof s.brief === "string") for (const name of placeholdersIn(s.brief)) if (!PLACEHOLDERS.includes(name)) bad("placeholder", at, `brief uses the placeholder {${name}}, which is not one of ${PLACEHOLDERS.map((v) => `{${v}}`).join(" ")}`);
     if (typeof s.script === "string" && placeholdersIn(s.script).length) bad("placeholder", at, "the script path takes no placeholder");
