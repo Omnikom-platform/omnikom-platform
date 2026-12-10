@@ -184,6 +184,23 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
       /every fast step: OMNIKOM_CI_FULL=1/.test(lp.all) && /RUN  CLI changed-parts mutants  node tools\/omnikom-cli\/test\/mutate\.mjs --part 2\/9 /.test(lp.all) && !/--changed /.test(lp.all) && /RUN  Factory tests/.test(lg.all) && !/SKIP factory/.test(lg.all), (lp.all + lg.all).slice(0, 500));
   }
 
+  // ---- FULL-SWEEP-PART: every mutate.mjs command select emits under OMNIKOM_CI_FULL=1 is one mutate.mjs's own argument check accepts (run 48540434225: 'mutate: --part needs --changed')
+  {
+    const fe = { ...ENV, OMNIKOM_CI_FULL: '1' };
+    const bad = [];
+    let n = 0;
+    for (let i = 1; i <= 9; i++) {
+      const lp = await cli(['test', '--changed', '--list', '--group', 'cli', '--part', i + '/9'], fe, { repo: REPO_ROOT });
+      const m = /node tools\/omnikom-cli\/test\/mutate\.mjs( [^\r\n]*?)?(?:\s+\[postgres\])?\s*$/m.exec(lp.all.split('\n').find(l => /RUN  CLI changed-parts mutants/.test(l)) || '');
+      if (!m) { bad.push(i + ': no mutate command in ' + lp.all.slice(0, 120)); continue; }
+      n++;
+      const args = (m[1] || '').trim().split(/\s+/).filter(Boolean);
+      const r = spawnSync(process.execPath, [join(CLI_ROOT, 'test', 'mutate.mjs'), '--list', ...args], { encoding: 'utf8', timeout: 90000, env: { ...process.env, OMNIKOM_REPO_ROOT: REPO_ROOT } });
+      if (r.status !== 0 || /needs --changed/.test(String(r.stdout) + String(r.stderr))) bad.push(i + ': exit ' + r.status + ' ' + String(r.stdout).slice(0, 80));
+    }
+    check('full sweep contract: each mutate.mjs command select emits under OMNIKOM_CI_FULL=1 (parts 1 to 9) is accepted by mutate.mjs', n === 9 && bad.length === 0, bad.join(' | '));
+  }
+
   // ---- T4: ci.yml shape (9 jobs named as the ruleset requires); omnikom ci runs a job
   const ciText = readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8');
   const CI = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'ci.mjs')).href);
