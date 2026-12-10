@@ -125,9 +125,12 @@ export function classify(r) {
 
 // One child run with a time limit -> { status, signal, seconds, killed, out, err }. killed = the limit stopped it (status is then null): a
 // "BASELINE FAILS" with no FAIL line then says "KILLED at the limit of N s" and is never an unproven cause again (laptop, 2026-12-05).
+// The env of a child (the baseline and every mutant run the whole suite): the parent's env plus the given one, without OMNIKOM_CI_FULL. ci.yml sets it for the nightly full sweep, and in the child select.mjs
+// would take every step as changed, so T2 fails the unbroken copy (full=true dispatch 48563173589). Only the child loses it; the parent keeps it.
+export const childEnv = (parent, env) => { const e = { ...parent, ...env }; delete e.OMNIKOM_CI_FULL; return e; };
 export const runChild = (args, env, limitMs, start = spawn) => new Promise(res => {
   const t0 = Date.now(); let killed = false, out = '', err = '';
-  const c = start(process.execPath, args, { env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const c = start(process.execPath, args, { env: childEnv(process.env, env), stdio: ['ignore', 'pipe', 'pipe'] });
   c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { err += d; });
   const timer = setTimeout(() => { killed = true; c.kill(); }, limitMs);
   c.on('close', (code, signal) => { clearTimeout(timer); res({ status: code, signal, seconds: Math.round((Date.now() - t0) / 1000), killed, out, err }); });
@@ -350,6 +353,13 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   };
   const missed = Object.entries(wrong).filter(([k, t]) => t === ciReal || shardJobsProblems(t).length === 0).map(([k]) => k);
   check('mutate shard: the full.yml check goes red on each broken copy (a missing shard, a duplicated shard number, N that differs from the job count, an extra step, another timeout, a bare ci-heavy line in the cli job or a shard, no shard job)', missed.length === 0, `not caught: ${missed.join('; ')}`);
+  // the nightly full sweep (OMNIKOM_CI_FULL=1 in the job env): the baseline and mutant children must not inherit it, the parent keeps it
+  const parentEnv = { OMNIKOM_CI_FULL: '1', PATH: 'p', KEEP: 'k' }, kid = childEnv(parentEnv, { OMNIKOM_CLI_DIR: 'd' });
+  check('mutate child env: childEnv() drops OMNIKOM_CI_FULL from the child (else T2 fails the baseline), keeps the rest and the given vars, and leaves the parent env as it was', !('OMNIKOM_CI_FULL' in kid) && kid.PATH === 'p' && kid.KEEP === 'k' && kid.OMNIKOM_CLI_DIR === 'd' && parentEnv.OMNIKOM_CI_FULL === '1', JSON.stringify(kid));
+  // cli-mutants installs deno at the same pin as gates (the full sweep selects "deno check (changed functions)")
+  const ciYml = (() => { try { return readFileSync(join(REPO_ROOT, '.github', 'workflows', 'ci.yml'), 'utf8'); } catch { return ''; } })();
+  const denoOf = id => { const b = ciYml.split(/^  (?=[a-z][a-z-]*:\s*$)/m).find(x => x.startsWith(id + ':')) || ''; const m = /name: Set up Deno\s*\n\s*uses: (\S+)[^\n]*\n\s*with:\s*\n\s*deno-version: (\S+)/.exec(b); return m ? m[1] + ' ' + m[2] : ''; };
+  check('mutate deno: ci.yml cli-mutants has the Set up Deno step with the same setup-deno sha and deno-version as gates', denoOf('gates') !== '' && denoOf('cli-mutants') === denoOf('gates'), JSON.stringify({ gates: denoOf('gates'), mutants: denoOf('cli-mutants') }));
   const { ciVerdict } = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'ghrun.mjs')).href);
   const { parseJobs } = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'graph.mjs')).href);
   const { makeFakeGh, runRow, jobRows } = await import(pathToFileURL(join(CLI_ROOT, 'test', 'fake-gh.mjs')).href);
