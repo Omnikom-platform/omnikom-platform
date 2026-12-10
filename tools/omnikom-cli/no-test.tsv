@@ -92,6 +92,10 @@ tools/client-infra/test/offboard-run.mjs	PLATFORM	a test no CI job runs yet; a l
 tools/client-infra/test/onboard-fakes.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/client-infra/test/onboard-mutate.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/client-infra/test/onboard-run.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
+tools/client-infra/test/psql-drive.mjs	PLATFORM	test helper reached only through a read of a read (graph reads do not chain); its test runs from tools/test/test-mint-site-key.mjs or clients/test/run.mjs, LATER
+tools/client-infra/test/psql-env.mjs	PLATFORM	test helper reached only through a read of a read (graph reads do not chain); its test runs from tools/test/test-mint-site-key.mjs or clients/test/run.mjs, LATER
+tools/client-infra/test/psql-loader.mjs	PLATFORM	test helper reached only through a read of a read (graph reads do not chain); its test runs from tools/test/test-mint-site-key.mjs or clients/test/run.mjs, LATER
+tools/client-infra/test/psql-spawn-stub.mjs	PLATFORM	test helper reached only through a read of a read (graph reads do not chain); its test runs from tools/test/test-mint-site-key.mjs or clients/test/run.mjs, LATER
 tools/client-infra/test/run.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/client-questions/questions-pdf.mjs	PLATFORM	operator script with no test yet, LATER
 tools/compose-db-url.mjs	PLATFORM	operator script with no test yet, LATER
