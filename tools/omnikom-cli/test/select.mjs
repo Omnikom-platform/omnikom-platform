@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { makeFakeGh, runRow, jobRows } from './fake-gh.mjs';
 
-const ENV = (() => { const e = { ...process.env, GIT_AUTHOR_NAME: 'zed', GIT_AUTHOR_EMAIL: 'z@example.invalid', GIT_COMMITTER_NAME: 'zed', GIT_COMMITTER_EMAIL: 'z@example.invalid' }; for (const k of Object.keys(e)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE)$/.test(k)) delete e[k]; delete e.OMNIKOM_CI_BASE; return e; })();
+const ENV = (() => { const e = { ...process.env, GIT_AUTHOR_NAME: 'zed', GIT_AUTHOR_EMAIL: 'z@example.invalid', GIT_COMMITTER_NAME: 'zed', GIT_COMMITTER_EMAIL: 'z@example.invalid' }; for (const k of Object.keys(e)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE)$/.test(k)) delete e[k]; delete e.OMNIKOM_CI_BASE; delete e.OMNIKOM_CI_FULL; return e; })();
 const git = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8', timeout: 60000, env: ENV }); if (r.status !== 0) throw new Error('git ' + a.join(' ') + ': ' + r.stderr); return r.stdout.trim(); };
 const put = (root, files) => { for (const [p, t] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), t); } };
 const memSource = files => ({ files: Object.keys(files), read: p => (p in files ? files[p] : null), readMany: ps => new Map(ps.map(p => [p, p in files ? files[p] : null])) });
