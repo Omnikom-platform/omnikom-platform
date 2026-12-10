@@ -520,6 +520,10 @@ async function scenarios(sdir, pipeFile = PIPE) {
     const newer = (ms) => { const io = fio({ "/r/out.json": SN, "/r/in.json": SN + ms }); return lib.inputNewer(stepIn, {}, lib.evidenceState(stepIn, {}, { since: 0, io }).files, { io }); };
     const n1 = newer(1000), n3 = newer(3000);
     check("L: inputNewer: an input 1 s newer than the evidence is null (the slack), one 3 s newer names the input and both times", n1 === null && n3 && n3.input === "/r/in.json" && n3.inputMtime === new Date(SN + 3000).toISOString() && n3.evidenceMtime === new Date(SN).toISOString(), JSON.stringify([n1, n3]));
+    const stepSo = { evidence: ["/r/out.json"], inputs: ["/r/in.json"], staleOn: ["/r/an.json", "/r/gone.json"], outputs: ["/r/out.json"] };
+    const soNewer = (ms) => { const io = fio({ "/r/out.json": SN, "/r/in.json": SN - 5000, "/r/an.json": SN + ms }); return lib.inputNewer(stepSo, {}, lib.evidenceState(stepSo, {}, { since: 0, io }).files, { io }); };
+    const so3 = soNewer(3000), so1 = soNewer(1000), soNone = (() => { const io = fio({ "/r/out.json": SN, "/r/in.json": SN - 5000 }); return lib.inputNewer(stepSo, {}, lib.evidenceState(stepSo, {}, { since: 0, io }).files, { io }); })();
+    check("L: inputNewer reads staleOn: a staleOn file 3 s newer than the evidence is named, 1 s newer is null, and staleOn files that are missing give null with no error", so3 && so3.input === "/r/an.json" && so1 === null && soNone === null, JSON.stringify([so3, so1, soNone]));
     const ao = lib.adoptStep({ id: "x", evidence: ["/r/out.json"], inputs: [], outputs: ["/r/made.json"] }, { vars: {}, now: SN, io: fio({ "/r/out.json": SN }) });
     check("L: a step whose output has no non-empty file is not adopted although its evidence is there: rule output-missing, naming the output", ao.ok === false && ao.rule === "output-missing" && /\/r\/made\.json/.test(ao.reason), JSON.stringify(ao));
     const data10 = "/m/clients/demo/private/pewp/example.com/2026-01-01-1";
@@ -728,6 +732,7 @@ const MUTANTS = [
   { name: "kind and maxAgeDays are not required on a step", patches: [{ file: LP, from: "\"evidence\", \"kind\", \"maxAgeDays\"]", to: "\"evidence\"]" }], expect: [/^V: the real pipeline\.json is valid/, /^L: the validator table/] },
   { name: "{work} is under {data}, shared by every site", patches: [{ file: LP, from: "work: `${runDir}/work`", to: "work: `${data}/work`" }], expect: [/^V: two sites under one data folder get two different \{work\}/, /^L: makeVars/] },
   { name: "a step whose output holds no file is adopted", patches: [{ file: LP, from: "if (outputsEmpty.length) return refuse(\"output-missing\",", to: "if (false) return refuse(\"output-missing\"," }], expect: [/^L: a step whose output has no non-empty file is not adopted/] },
+  { name: "staleOn not read: inputNewer looks at inputs only", patches: [{ file: LP, from: "for (const i of [...(step.inputs || []), ...(step.staleOn || [])])", to: "for (const i of [...(step.inputs || [])])" }], expect: [/^L: inputNewer reads staleOn/] },
   { name: "the file-time slack is 0", patches: [{ file: LP, from: "export const SLACK_MS = 2000;", to: "export const SLACK_MS = 0;" }], expect: [/^L: the file-time slack is 2 s/] },
   { name: "[seo-run moved] seo modes: an unknown kind is accepted", patches: [{ file: LP, from: "if (\"kind\" in s && !KINDS.includes(s.kind)) bad(", to: "if (false) bad(" }], expect: [/^V: an unknown kind is refused/] },
   { name: "[seo-run moved] seo validator: an unknown key at the top is accepted", patches: [{ file: LP, from: "for (const k of Object.keys(m)) if (!TOP_KEYS.includes(k)) bad(", to: "for (const k of Object.keys(m)) if (false) bad(" }], expect: [/^V: an unknown top-level key is refused/] },
