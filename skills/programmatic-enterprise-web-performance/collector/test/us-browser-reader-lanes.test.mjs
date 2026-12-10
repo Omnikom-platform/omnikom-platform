@@ -1,0 +1,46 @@
+// us-browser-reader-lanes.test.mjs -- no browser, no network. Two parallel lanes (withEdge) must each connect to their OWN Edge:
+// the stub launcher gives every profile its own DevToolsActivePort port; a fixed shared port sends lane 2 to lane 1's browser.
+// Run: node --test --test-timeout=60000 test/us-browser-reader-lanes.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import http from 'node:http';
+import { withEdge } from '../src/us-browser-reader.mjs';
+
+function stubs() {
+  const servers = [], own = new Map();           // profile dir name -> its own port
+  const spawn = (_exe, args) => {
+    const arg = (k) => (args.find((a) => a.startsWith(k + '=')) || '').slice(k.length + 1);
+    const dir = arg('--user-data-dir'), name = path.basename(dir), want = +arg('--remote-debugging-port');
+    const srv = http.createServer((req, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ webSocketDebuggerUrl: 'ws://127.0.0.1:' + srv.address().port + '/devtools/browser/' + name }));
+    });
+    servers.push(srv);
+    const up = () => { own.set(name, srv.address().port); fs.writeFileSync(path.join(dir, 'DevToolsActivePort'), srv.address().port + '\n/devtools/browser/' + name); };
+    srv.once('error', () => srv.listen(0, '127.0.0.1', up));   // a taken fixed port: Edge falls back to a random one, as the real one does
+    srv.listen(want > 0 ? want : 0, '127.0.0.1', up);
+    return { pid: undefined, kill() {} };
+  };
+  const cdpConn = (url) => ({
+    url, ready: Promise.resolve(),
+    send: async (m) => (m === 'Target.createTarget' ? { targetId: 'T-' + url.split('/').pop() } : {}),
+    on() { return () => {}; }, close() {},
+  });
+  return { servers, own, deps: { spawn, cdpConn, exitIsUS: async () => ({ ok: true }), killByProfile() {} } };
+}
+
+test('L1 two parallel lanes each connect to their own Edge port', async () => {
+  const s = stubs();
+  const lane = () => withEdge({ profileName: 'omnikom-audit-browser-lanetest', debugPort: 39335, deps: s.deps }, async (conn) => conn.url);
+  let urls;
+  try { urls = await Promise.all([lane(), lane()]); } finally { for (const x of s.servers) x.close(); }
+  assert.equal(urls.length, 2);
+  for (const u of urls) {
+    const m = u.match(/:(\d+)\/devtools\/page\/T-(.+)$/);
+    assert.ok(m, 'page url shape: ' + u);
+    assert.equal(+m[1], s.own.get(m[2]), 'lane ' + m[2] + ' connected to port ' + m[1] + ', its own is ' + s.own.get(m[2]));
+  }
+  assert.notEqual(urls[0].match(/:(\d+)\//)[1], urls[1].match(/:(\d+)\//)[1], 'the two lanes use different ports');
+});

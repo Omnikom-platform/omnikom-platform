@@ -25,6 +25,7 @@ const OFFLINE = [
   'src/collect-to-captures.test.mjs',
   'test/transport.test.mjs',
   'test/us-browser-reader.test.mjs',   // parsers on saved fixtures; imports node builtins and repo files only
+  'test/us-browser-reader-lanes.test.mjs',   // two parallel lanes, stub launcher: each connects to its own DevTools port
 ];
 const SKIP_BROWSER = [
   'src/bing-local.test.mjs',          // -> bing-local.mjs -> engine.mjs (patchright)
