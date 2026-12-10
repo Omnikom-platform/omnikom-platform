@@ -93,6 +93,7 @@ const MUTANTS = [
   { name: "the validator accepts any null volume", patches: [{ file: TV, from: 'k.seed === true || (k.volume?.reason === "no volume" && k.volume?.value === null)', to: "k.seed === true || k.volume?.value === null" }], expect: [/^checks: null with no reason/, /^checks: null with any other reason/] },
   { name: "the fallback leaves the volume without the reason", patches: [{ file: R, from: "{ ...c, volume: { ...c.volume, reason: NO_VOLUME } }", to: "{ ...c, volume: { ...c.volume } }" }], expect: [/^run: no search has a volume/, /^targets: each volume is null with the reason/] },
   { name: "the fallback also fires for a measured 0 (loose condition)", patches: [{ file: R, from: "built.length > 0 && built.every((c) => c.volume?.value == null);", to: "built.length > 0;" }], expect: [/^zero: a measured 0 never enters targets\.json/, /^zero: with a measured 0 among them/] },
+  { name: "a measured 0 rides the fallback (every value == null becomes every !value)", patches: [{ file: R, from: "built.every((c) => c.volume?.value == null);", to: "built.every((c) => !c.volume?.value);" }], expect: [/^zero: a measured 0 never enters targets\.json/, /^zero: with a measured 0 among them/] },
   { name: "the summary does not say the fallback was used", patches: [{ file: R, from: "...(noVolumeFallback ? { noVolumeFallback: true } : {}),", to: "" }], expect: [/^targets: the report and the summary/] },
 ];
 
