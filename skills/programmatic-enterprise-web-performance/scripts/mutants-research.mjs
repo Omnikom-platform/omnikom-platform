@@ -107,6 +107,7 @@ const M = [
   ["serp: duplicate captures counted twice","research-serp-import.mjs","if (seen.has(k)) continue; seen.add(k); unique.push(c);","unique.push(c);","serp: the same capture saved in two folders counts once"],
   ["serp: legacy captures need --device","research-serp-import.mjs","defaultDevice: defaultDevice || (legacy ? \"desktop\" : null)","defaultDevice: defaultDevice","serp: legacy text captures need no --device"],
   ["cluster: domain-only captures treat every domain as a portal","research-cluster.mjs","portals.includes(o.domain) ? `${o.domain}|","true ? `${o.domain}|","cluster: legacy captures that hold only domains still cluster"],
+  ["gate: no-site city not classed (a bare service and its city twin flagged)","research.mjs","namesCity(prim[i], cls[i].location) === namesCity(prim[j], cls[i].location) && ","","gate: a bare service and its 'in <city> <st>' twin"],
   ["gate: two cities with the same words flagged as cannibalisation","research.mjs","(cls[i].location ?? null) === (cls[j].location ?? null) &&","true &&","gate: the same words for two different cities"],
   ["lib: unknown cities not inferred","research-lib.mjs","  if (!names.length) return null;","  return null;","lib: a city the lists do not know is inferred"],
   ["research: a page about another city is the target page","research.mjs","(placeInQuery(q, places)?.label || null) === (placeInQuery(text, places)?.label || null)","true","research: a page about another city is not the target page"],
