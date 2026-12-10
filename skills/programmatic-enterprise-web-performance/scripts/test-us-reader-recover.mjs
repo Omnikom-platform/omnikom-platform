@@ -84,3 +84,18 @@ test('wallIoFor wires the CDP primitives (reload=ignoreCache, status from naviga
   await io.clickXY(5, 5); assert.equal(conn.calls.click, 1);
   await io.restart(); assert.equal(conn.calls.navigate, 1);
 });
+test('a wall that held carries its kind and the first 160 characters of its page text; a cleared read carries neither', async () => {
+  const sorry = fakeConn({ status: 200, text: 'Our systems have detected unusual traffic from your computer network.\n' + 'y'.repeat(300), image: false, box: null });
+  const res = await readWithRecovery(sorry, 'https://www.google.com/search?q=x', driver(sorry));
+  assert.equal(res.blocked, true);
+  assert.equal(res.wallKind, 'sorry');
+  assert.equal(res.wallText, ('Our systems have detected unusual traffic from your computer network. ' + 'y'.repeat(300)).slice(0, 160));
+  const grid = fakeConn({ status: 200, text: 'Verify you are human', image: true, box: null });
+  assert.equal((await readWithRecovery(grid, 'https://www.google.com/search?q=x', driver(grid))).wallKind, 'image-grid');
+  const throttled = fakeConn({ status: 429, text: 'Error 429', image: false, box: null });
+  assert.equal((await readWithRecovery(throttled, 'https://www.google.com/search?q=x', driver(throttled))).wallKind, 'status');
+  const state = { status: 200, text: 'Verify you are human', image: false, box: { x: 1, y: 1, w: 50, h: 50 } };
+  state.onClick = () => { state.text = 'results'; state.box = null; };
+  const ok = await readWithRecovery(fakeConn(state), 'https://www.google.com/search?q=x', driver(fakeConn(state)));
+  assert.equal(ok.wallKind, undefined);
+});

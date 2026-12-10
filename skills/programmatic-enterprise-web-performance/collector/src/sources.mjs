@@ -3,13 +3,14 @@ import { readPage } from './read.mjs';
 import { uuleFor } from './uule.mjs';
 import { retire } from './profiles.mjs';
 import { read as usBrowserRead } from './us-browser-reader.mjs';
-import { usReaderToFb, usSerpFallback } from './us-browser-fallback.mjs';
+import { usReaderToFb, readSerp } from './us-browser-fallback.mjs';
+import { wallKindOf } from './stage2.mjs';
 
-// Walled-fallback helpers (US real, non-headless Edge). serpWalled: the datacenter readPage came back unusable.
-function serpWalled(r) { return !r || r.result === 'BLOCK' || r.result === 'ERROR' || r.status === 429; }
+// Google organic reads go through the US real, non-headless Edge FIRST (owner proof 2026-11-21); the headless datacenter read is only the fallback when the reader could not run (readSerp, us-browser-fallback.mjs).
 async function serpViaUsBrowser(job) {
   const r = await usBrowserRead({ which: 'serp', query: job.s.query, city: job.s.city, geo: job.egress || 'US' });
-  return usReaderToFb(r);   // {robot:true} | {blocked:true,wall} | {serp,footerCity} -- us-browser-fallback.mjs (pure, unit-tested)
+  // {robot:true} | {blocked:true,wall} | {serp,footerCity} -- us-browser-fallback.mjs (pure, unit-tested); wallKind + wallText say why a wall held (stage2 outcome line)
+  return { ...usReaderToFb(r), wallKind: r && r.wallKind, wallText: r && r.wallText };
 }
 
 const jitter = () => new Promise(r => setTimeout(r, 6000 + Math.random() * 8000));
@@ -57,18 +58,13 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0') {
     const u = uuleFor(job.s.canonical);
     const url = 'https://www.google.com/search?q=' + encodeURIComponent(job.s.query) + '&num=20&pws=0&gl=us&hl=en&uule=' + encodeURIComponent(u);
     const serpDevice = job.s.device || 'desktop';
-    let r, swaps = 0;
-    try { ({ r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, selector: 'a h3', egress: job.egress || 'us', profileId: p, headless: h, extract: 'serp', device: serpDevice }))); }
-    catch (e) { r = { result: 'ERROR', error: String(e.message).slice(0, 120) }; }
-    // Walled fallback: when the datacenter path is robot/sorry/429/unusable, read the SERP through the US real, non-headless
-    // Edge. The datacenter path stays the first try; the capture shape (serp.organic/footer/...) is unchanged.
-    let via = 'google-serp';
-    if (serpWalled(r)) {
-      const fb = await serpViaUsBrowser(job).catch((e) => ({ error: String(e.message).slice(0, 120) }));
-      const dec = usSerpFallback(fb, r);                      // PASS on rows, else BLOCK naming the US reader's own wall (robot / throttled); a surviving 503 no longer shows a datacenter-only reason
-      if (dec) { r = dec.r; via = dec.via; }
-    }
-    return { type: 'serp', query: job.s.query, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, swaps, source: via, at: Date.now() };
+    const headlessRead = async () => {
+      try { return await withSwap(pid, headless, (p, h) => readPage({ url, selector: 'a h3', egress: job.egress || 'us', profileId: p, headless: h, extract: 'serp', device: serpDevice })); }
+      catch (e) { return { r: { result: 'ERROR', error: String(e.message).slice(0, 120) }, swaps: 0 }; }
+    };
+    const { r, via, swaps } = await readSerp({ reader: () => serpViaUsBrowser(job), headless: headlessRead });
+    if (r.result === 'BLOCK' && !r.wall) r.wall = wallKindOf({ text: r.wallText, status: r.status });   // a headless wall: kind from its page text
+    return { type: 'serp', query: job.s.query, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, wall: r.wall, wallText: r.wallText, swaps, source: via, at: Date.now() };
   }
   if (job.type === 'index') {
     const url = 'https://www.google.com/search?q=' + encodeURIComponent('site:' + job.domain) + '&num=20&pws=0&gl=us&hl=en';

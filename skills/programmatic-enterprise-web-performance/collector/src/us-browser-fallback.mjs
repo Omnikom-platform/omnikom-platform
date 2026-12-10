@@ -24,8 +24,18 @@ export function usSerpFallback(fb, r) {
   if (fb && fb.serp && (fb.serp.organic || []).length)
     return { r: { status: 200, result: 'PASS', serp: fb.serp, names: fb.serp.organic.map(o => o.title), diag: r && r.diag }, via: 'us-browser-reader' };
   if (fb && fb.robot)
-    return { r: { ...(r || {}), result: 'BLOCK', diag: { reason: 'robot wall on both the datacenter path and the US real-Edge reader' } }, via: 'us-browser-reader' };
+    return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, diag: { reason: 'robot wall on both the datacenter path and the US real-Edge reader' } }, via: 'us-browser-reader' };
   if (fb && fb.blocked)
-    return { r: { ...(r || {}), result: 'BLOCK', diag: { reason: 'the US real-Edge reader was walled too (' + (fb.wall || 'status') + '): the recovery ladder ran and the wall held -- BLOCKED for this run only, no cooldown (CLAUDE.md rule 4)' } }, via: 'us-browser-reader' };
+    return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, diag: { reason: 'the US real-Edge reader was walled too (' + (fb.wall || 'status') + '): the recovery ladder ran and the wall held -- BLOCKED for this run only, no cooldown (CLAUDE.md rule 4)' } }, via: 'us-browser-reader' };
   return null;
+}
+// readSerp: the order of one Google serp read. The US real, non-headless Edge reader goes FIRST (the path the owner proved 2026-11-21, us-browser-reader.mjs:4-5);
+// a wall on it ends the job as BLOCK with its kind and page text (no headless read after it: one query, one wall hit); only a reader that could not run (threw,
+// or cleared the wall and found no rows) falls to the headless datacenter read. reader() -> usReaderToFb shape; headless() -> { r, swaps }.
+export async function readSerp({ reader, headless }) {
+  const fb = await Promise.resolve().then(reader).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
+  const dec = usSerpFallback(fb, null);
+  if (dec) return { r: dec.r, via: dec.via, swaps: 0 };
+  const h = await headless();
+  return { r: h.r, via: 'google-serp', swaps: h.swaps };
 }

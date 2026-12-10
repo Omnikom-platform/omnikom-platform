@@ -62,10 +62,12 @@ export async function request({ url, exits, timeout = 25000, headers = {}, send 
 // swapOnCatch — the SAME contract for a job that returns a {status, result} record (read.mjs / patchright)
 // or throws. job(egress) => record. A catch is: the job throws, isBotCatch(record) hits, or result==='BLOCK'.
 // On a clean pass the record is returned untouched; on a swap the alt record carries { swapped, swapExit, swapCaught }.
-export async function swapOnCatch(job, egress, exits = liveExits(), ctx = null) {
+// opts.swapOnWall = false (stage 2 browser reads): a wall (result BLOCK, 429/403, a challenge page) is NOT moved to another exit; the job ends as a wall after
+// the reader's own one recovery. Only a throw or a result of ERROR (ECONNRESET, socks failure, timeout) swaps.
+export async function swapOnCatch(job, egress, exits = liveExits(), ctx = null, { swapOnWall = true } = {}) {
   const order = [...new Set((Array.isArray(exits) && exits.length) ? exits : [egress])];
   const alt = order.find((e) => e !== egress) || null;
-  const caughtOf = (rec) => (rec && (rec.result === 'BLOCK' ? 'block' : isBotCatch({ status: rec.status, body: rec.head || '' })));
+  const caughtOf = (rec) => (!swapOnWall ? (rec && rec.result === 'ERROR' ? 'error' : null) : rec && (rec.result === 'BLOCK' ? 'block' : isBotCatch({ status: rec.status, body: rec.head || '' })));
 
   let rec, threw = null;
   try { rec = await job(egress); } catch (e) { threw = e; }

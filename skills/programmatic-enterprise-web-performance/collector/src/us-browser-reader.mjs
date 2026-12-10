@@ -30,6 +30,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { recoverWall } from '../../scripts/lib-wall-io.mjs';
+import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mjs imports only pool.mjs
 
 const US_IP = '34.42.198.254';
 const EDGE_PATHS = [
@@ -176,7 +177,10 @@ export async function readWithRecovery(conn, url, { load, parse }) {
   const recovered = await recoverWall(io).catch(() => ({ cleared: false }));
   parsed = parse(await load());                       // re-read once after the ladder cleared (or did not clear) the wall
   const stillWalled = !!parsed.robot || (await statusWall());   // still robot, or still 429/403/503 = BLOCKED for this run (never a stop or a cooldown)
-  return { ...parsed, blocked: stillWalled, recovered };
+  if (!stillWalled) return { ...parsed, blocked: false, recovered };
+  // the wall held: its kind and the first 160 characters of its page text go to the stage-2 outcome line (why the wall held)
+  const wallText = oneLine(await io.readText().catch(() => ''));
+  return { ...parsed, blocked: true, recovered, wallText, wallKind: wallKindOf({ wall: recovered && recovered.wall, text: wallText, status: await io.status().catch(() => null) }) };
 }
 
 // read the fully rendered HTML of the current page

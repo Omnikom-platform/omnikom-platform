@@ -132,6 +132,7 @@ export async function readPage({ url, selector, egress = 'us', profileId = 'read
     }
     rec.blocked = CHALLENGE.test(data.title) || BLOCK.test(data.title) || BLOCK.test(data.head) || ROBOT.test(data.head);
     rec.result = (!rec.blocked && data.matches > 0) ? 'PASS' : 'BLOCK';
+    if (rec.result === 'BLOCK') rec.wallText = String(data.head || '').replace(/\s+/g, ' ').trim().slice(0, 160);
     if (rec.result === 'BLOCK') rec.diag = classifyBlock({ status: rec.status, headers, title: data.title, head: data.head });
   } catch (e) {
     rec.error = String(e.message).slice(0, 140); rec.result = 'ERROR';

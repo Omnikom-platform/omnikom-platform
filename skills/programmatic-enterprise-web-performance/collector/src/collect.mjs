@@ -48,7 +48,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, bo
   clog('bridge up; exits=' + exits.join(','));
   // B-GOV: every browser lane rides the SAME swap-on-catch contract as the HTTP transport — a throw OR
   // an exit-level bot-catch (BLOCK / 429 / 403) retries ONCE on another live exit and surfaces the swap; it never sinks the run.
-  const swap = (fn, egress, ctx) => swapOnCatch(fn, egress, exits, ctx);
+  const swap = (fn, egress, ctx, opts) => swapOnCatch(fn, egress, exits, ctx, opts);
   try {
   let seeds = seedsOverride || deriveSeeds(profile);
   if (only) seeds = spreadByService(seeds);
