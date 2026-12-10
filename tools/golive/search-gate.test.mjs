@@ -56,7 +56,7 @@ const repo = (fakeGate) => {
   fs.copyFileSync(path.join(HERE, 'site-manifest.mjs'), path.join(d, 'tools', 'golive', 'site-manifest.mjs'));
   const sk = path.join(d, 'skills', 'programmatic-enterprise-web-performance');
   if (fakeGate === undefined) { fs.mkdirSync(path.dirname(sk), { recursive: true }); fs.symlinkSync(SKILL_REAL, sk, 'junction'); }
-  else { fs.mkdirSync(path.join(sk, 'scripts'), { recursive: true }); fs.writeFileSync(path.join(sk, 'scripts', 'gate.mjs'), FAKE_HEAD + fakeGate); for (const f of ['lib-home.mjs', 'lib-pipeline.mjs', 'lib-engines.mjs', 'lib-lanes.mjs', 'lib-position.mjs']) fs.copyFileSync(path.join(SKILL_REAL, 'scripts', f), path.join(sk, 'scripts', f)); }   // the default data folder is lib-home's run home
+  else { fs.mkdirSync(path.join(sk, 'scripts'), { recursive: true }); fs.writeFileSync(path.join(sk, 'scripts', 'gate.mjs'), FAKE_HEAD + fakeGate); for (const f of fs.readdirSync(path.join(SKILL_REAL, 'scripts')).filter((n) => /^lib-.*\.mjs$/.test(n))) fs.copyFileSync(path.join(SKILL_REAL, 'scripts', f), path.join(sk, 'scripts', f)); }   // the default data folder is lib-home's run home
   return d;
 };
 const run = (d, ...args) => node(path.join(d, 'tools', 'golive', 'search-gate.mjs'), args);
