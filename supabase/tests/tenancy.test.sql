@@ -4538,9 +4538,10 @@ do $$ declare v_id uuid; b jsonb; c jsonb; begin
   b := service.client_board(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), v_id);
   assert jsonb_array_length(b -> 'clients') = 1, 'T56c one client';
   c := b -> 'clients' -> 0;
-  assert (select array_agg(k order by k) from jsonb_object_keys(c) k) = array['answers', 'created_at', 'id', 'industry', 'last_run', 'name', 'parts', 'site', 'slug'], 'T56c the client keys';
+  assert (select array_agg(k order by k) from jsonb_object_keys(c) k) = array['answers', 'created_at', 'first_break', 'id', 'industry', 'last_run', 'name', 'parts', 'pct', 'site', 'slug'], 'T56c the client keys';
   assert c ->> 'name' = 'TEST T56 One' and c ->> 'industry' = 'plumbing' and c ->> 'slug' = 'te' || 'st-t56-one', 'T56c name, industry, slug';
   assert jsonb_typeof(c -> 'site') = 'null' and jsonb_typeof(c -> 'last_run') = 'null', 'T56c no site and no run are null';
+  assert jsonb_typeof(c -> 'pct') = 'null' and jsonb_typeof(c -> 'first_break') = 'null', 'T56c no score: pct and first_break are null, never 0 (migration 66)';
   assert c -> 'answers' = '{"count": 0, "confirmed": 0}'::jsonb, 'T56c no answers: ' || (c -> 'answers')::text;
   assert jsonb_array_length(c -> 'parts') = 20 and c -> 'parts' -> 0 = '{"part": "demand", "mode": "on", "reason": null, "held_by_manager": false, "data": "missing"}'::jsonb and c -> 'parts' -> 19 ->> 'part' = 'forums', 'T56c 20 parts in enum order: ' || (c -> 'parts' -> 0)::text;
   assert jsonb_array_length(service.client_board(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2')) -> 'clients') >= 2, 'T56c no workspace returns every client (A, B and the new one)';
