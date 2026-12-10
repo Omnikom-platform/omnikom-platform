@@ -96,7 +96,7 @@ function prepare(manifest, vars, named = []) {
     needsKeys: s.needsKeys, optionalKeys: s.optionalKeys ?? [], dependsOn: s.dependsOn, timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true, skipWithoutKey: typeof s.skipWithoutKey === 'string' ? s.skipWithoutKey : null,
     work: s.needsBrowser === 'work', needsBrowser: s.needsBrowser, needsAi: s.needsAi, needsPerson: s.needsPerson, engines: Array.isArray(s.engines) ? s.engines : [], skipWhen: s.skipWhen ?? null, unlessSkipped: s.unlessSkipped ?? {},
     args: substitute(s.args, vars),
-    inputs: substitute(s.inputs, vars), outputs: substitute(s.outputs, vars),
+    inputs: substitute(s.inputs, vars), outputs: substitute(s.outputs, vars), staleOn: substitute(s.staleOn ?? [], vars),
     brief: s.brief ? substitute(s.brief, vars) : null,
     evidence: substitute(s.evidence, vars),
     rawInputs: s.inputs, rawOutputs: s.outputs,
