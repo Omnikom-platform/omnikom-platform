@@ -55,7 +55,7 @@ const def = {
   },
 };
 
-// THE POINT (owner 2026-12-10, VTV-AI-CITATIONS): research/ai-answers.json is rewritten by every import, so each import also keeps a dated point,
+// THE POINT (owner 2026-12-10, AI-CITATIONS): research/ai-answers.json is rewritten by every import, so each import also keeps a dated point,
 // research/ai-points/<day of the newest answer's capturedAt>.json: per engine the questions, the answers naming the business, the share and the cited domains, the blocked
 // engines with their reason, and the prompt hash. A point is never replaced with different content (REFUSED, exit 1); the same content again is no write.
 class Refused extends Error {}

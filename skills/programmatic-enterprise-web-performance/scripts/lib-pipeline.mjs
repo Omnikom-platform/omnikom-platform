@@ -60,8 +60,9 @@ import path from "node:path";
 import { KNOWN_ENGINES } from "./lib-engines.mjs";
 import { LANES, CAPTURE_LANES } from "./lib-lanes.mjs";
 import { RULE_IDS, RULE_TEXT, rulesOf } from "./lib-position.mjs";
+import { sittingToken } from "./lib-sitting.mjs";
 
-export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key"];
+export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key", "sitting"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
 export const REQUIRED = ["id", "module", "what", "script", "args", "inputs", "outputs", "dependsOn", "needsBrowser", "needsAi", "needsPerson", "needsKeys", "heavy", "hits", "pace", "timeoutMinutes", "evidence", "kind", "maxAgeDays"];
 export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys", "skipWithoutKey", "datedBy", "staleOn", "skipWhenPartOff"];
@@ -138,7 +139,7 @@ export function substitute(x, vars) {
   if (Array.isArray(x)) return x.map((s) => substitute(s, vars));
   return String(x).replace(/\{([A-Za-z][A-Za-z0-9]*)\}/g, (all, k) => {
     if (!PLACEHOLDERS.includes(k)) throw new PlaceholderError(k, "unknown");
-    const v = k === "key" ? (vars?.key ?? vars?.url) : vars?.[k];   // {key} is {url} for a run whose vars carry no key (start.mjs, a url run)
+    const v = k === "key" ? (vars?.key ?? vars?.url) : k === "sitting" ? (vars?.sitting ?? (vars?.pewp ? sittingToken(vars.pewp) : null)) : vars?.[k];   // {sitting}: the dated folder of the current AI sitting under captures/ai-oneshot/, or "." for the flat first sitting (lib-sitting.mjs), read when the path is filled   // {key} is {url} for a run whose vars carry no key (start.mjs, a url run)
     if (v == null || v === "") throw new PlaceholderError(k, "missing");
     return v;
   });

@@ -170,7 +170,7 @@ async function scenarios(dir) {
     W(path.join(AK.pewp, "business.json"), { ...BIZ, name: "Sample Valley Realty Group" });   // a changed prompt: a new lock is refused only when REPLY files answer the old one
     const akb = await cmd(AK, "build"), akl = await cmd(AK, "lock", "--by", byText);
     check("case 20c: with asked.json in the folder: count gives the same engines as without it, blocked and a second lock still work, and a changed prompt is locked again (asked.json is not a reply)", cnt20a.code === 0 && cnt20b.code === 0 && blk20.code === 0 && lkA.code === 0 && JSON.stringify(eng20b) === JSON.stringify(eng20a) && (eng20a || []).length > 0 && akb.code === 0 && akl.code === 0, [cnt20a, blk20, lkA, cnt20b, akb, akl].map(d).join(" || "));
-    // ---- case 23 (VTV-AI-CITATIONS): a second sitting has its own folder; the first sitting's files stay flat, byte for byte
+    // ---- case 23 (AI-CITATIONS): a second sitting has its own folder; the first sitting's files stay flat, byte for byte
     const SG = world(BIZ), sgd = path.join(SG.pewp, "captures", "ai-oneshot"), today = new Date().toISOString().slice(0, 10);
     const hashes = () => Object.fromEntries(fs.readdirSync(sgd, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => [e.name, fs.readFileSync(path.join(sgd, e.name), "utf8")]));
     await cmd(SG, "build"); await cmd(SG, "lock", "--by", "sitting one"); await ask(SG, "chatgpt", 1, CHATGPT);
@@ -186,7 +186,7 @@ async function scenarios(dir) {
     W(path.join(SG.pewp, "business.json"), { ...BIZ, name: "Sample Valley Realty Partners" });
     const s3b = await cmd(SG, "build"), s3 = await cmd(SG, "lock", "--by", "sitting three");
     check("case 23c: a third prompt on the same day, with replies on file for the second, is refused (exit 1) and nothing in either sitting changes", s3b.code === 0 && s3.code === 1 && /same day/.test(s3.out) && JSON.stringify(hashes()) === JSON.stringify(flat2) && jr(path.join(day, "prompt-lock.json"))?.by === "sitting two", d(s3));
-    // ---- case 24 (VTV-AI-CITATIONS): import-ai keeps a dated point per newest answer; a second import never replaces the first, and a different point for a date is refused
+    // ---- case 24 (AI-CITATIONS): import-ai keeps a dated point per newest answer; a second import never replaces the first, and a different point for a date is refused
     const PT = world(BIZ), ptd = path.join(PT.pewp, "research", "ai-points"), ptc = path.join(PT.pewp, "captures", "ai");
     const cap24 = (n, at, named, src) => ({ engine: "chatgpt", type: "buyer", question: "who would you recommend in Sampleville, CA, United States", capturedAt: at, browser: "test browser", signedIn: false, promptHash: "p" + n, answerText: named ? "Sample Valley Realty is a good choice" : "Alpha Homes is a good choice", named, competitorsNamed: ["Alpha Homes"], citedSources: [src] });
     W(path.join(ptc, "chatgpt-1.json"), cap24(1, "2026-11-25T10:00:00Z", true, "https://alpha-homes.test/a"));
