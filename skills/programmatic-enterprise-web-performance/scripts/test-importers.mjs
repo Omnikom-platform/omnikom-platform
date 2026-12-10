@@ -93,10 +93,10 @@ async function scenarios(dir) {
     }
 
     // ---- index ----
-    let r, w = world("index", MODULES.index.files); await w.go(); let s = w.doc().summary;
+    let r, w = world("index", MODULES.index.files); await w.go(); let s = w.doc().summary ?? {};
     check("index: counts are read from the text ('About 1,230 results' -> 1230) or the number (12); listed addresses are counted", s.google?.indexedCount === 1230 && s.google?.listedUrls === 3 && s.bing?.indexedCount === 12 && s.bing?.listedUrls === 1, JSON.stringify(s));
     check("index: a service counts as listed when ANY engine lists it (hard money loans on Google, bridge loans on Bing only): 2 checked, 2 listed, none missing; names are lower-cased", s.servicesChecked === 2 && s.servicesListed === 2 && s.servicesMissing?.length === 0, JSON.stringify(s));
-    w = world("index", { "google.json": MODULES.index.files["google.json"] }); await w.go(); s = w.doc().summary;
+    w = world("index", { "google.json": MODULES.index.files["google.json"] }); await w.go(); s = w.doc().summary ?? {};
     check("index: with only Google, 'bridge loans' is listed nowhere: named under servicesMissing; the missing Bing engine is null, not a zero", s.servicesMissing?.join() === "bridge loans" && s.servicesListed === 1 && s.bing === null, JSON.stringify(s));
     w = world("index", { "g1.json": bad("index", { resultCountText: "No results found for site:x", resultCount: undefined }), "g2.json": { ...MODULES.index.files["bing.json"], resultCount: undefined, resultCountText: undefined, countShown: false }, "g3.json": bad("index", { resultCountText: "0 results", resultCount: undefined }) }); await w.go(); let rows = w.doc().rows;
     check("index: 'No results' and '0 results' are 0 (and '1,230 results' is not); an engine that shows no count (countShown false) is null ('not shown'), never guessed", rows.find((x) => x.file === "g1.json")?.resultCount === 0 && rows.find((x) => x.file === "g3.json")?.resultCount === 0 && rows.find((x) => x.file === "g2.json")?.resultCount === null && rows.find((x) => x.file === "g2.json")?.countShown === false, JSON.stringify(rows));
