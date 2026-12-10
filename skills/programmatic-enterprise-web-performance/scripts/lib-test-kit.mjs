@@ -69,6 +69,8 @@ function runMutant(index, sdir) {
   try { return J(sdir + ".result.json"); } catch { return [{ name: `crashed: the fault's process ended with exit ${c.status}${c.signal ? ", " + c.signal : ""}${c.error ? ", " + c.error.message : ""} and no result`, ok: false }]; }
 }
 
+// A patch's file is relative to the mutant copy's scripts/ folder and may be "../pipeline.json", "../rules/<file>" or "../schemas/<file>" (the copies beside scripts/);
+// a file that leaves the copy, or an absolute path, is refused with "patch file <file> leaves the mutant copy" and counted FAIL.
 // The test's main: runs `scenarios(dir)` on the real tree, prints PASS/FAIL, then every mutant (a patch applied to a copy of the scripts folder
 // that must turn the named assertions red). Returns the exit code. label: "BING REFUSAL" etc. With --json the LAST line is one JSON object:
 // { suite, ok, assertions: { total, failed }, mutants: { ran, caught, failed } | null, wallMs }.
@@ -98,7 +100,10 @@ export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
       { const psrc = path.join(scriptsDir, "..", "pipeline.json"); if (fs.existsSync(psrc)) fs.copyFileSync(psrc, path.join(mdir, "pipeline.json")); } // the manifest sits beside scripts/: a test that reads it needs it in the copy
       let applied = true;
       for (const p of mu.patches) {
-        const target = path.join(sdir, p.file), src = fs.readFileSync(target, "utf8"), count = src.split(p.from).length - 1;
+        // a patch file is a path inside the mutant copy: scripts/ files, or ../pipeline.json, ../rules/..., ../schemas/... beside it; one that leaves the copy is refused
+        const target = path.resolve(sdir, p.file), rel = path.relative(mdir, target);
+        if (path.isAbsolute(p.file) || rel.startsWith("..") || path.isAbsolute(rel)) { console.log(`FAIL mutant "${mu.name}": patch file ${p.file} leaves the mutant copy`); failed++; applied = false; break; }
+        const src = fs.readFileSync(target, "utf8"), count = src.split(p.from).length - 1;
         if (count !== 1) { console.log(`FAIL mutant "${mu.name}": patch target found ${count} times in ${p.file} (the patch did not apply)`); failed++; applied = false; break; }
         fs.writeFileSync(target, src.replace(p.from, () => p.to));
       }

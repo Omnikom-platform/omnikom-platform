@@ -120,6 +120,7 @@ const MUTANTS = [
   { name: "nameless sign passes", patches: [{ file: "client-copy-final.mjs", from: "if (!s || typeof s.by !== \"string\" || !s.by.trim() || typeof s.draftSha256 !== \"string\") return", to: "if (false) return" }], expect: [/^case 14:/, /^case 15:/, /^case 16:/] },
   { name: "not-JSON sign passes", patches: [{ file: "client-copy-final.mjs", from: "catch { return \"STOP: the staff sign is not JSON\"; }", to: "catch { s = { by: \"x\", draftSha256: sha256(draftHtml) }; }" }], expect: [/^case 17:/] },
   { name: "final and sign in one go", patches: [{ file: "analysis-copy.mjs", from: "if (opt.final && \"--sign-by\" in opt) usage(", to: "if (false) usage(" }], expect: [/^case 19:/, /^case 24:/] },
+  { name: "pipeline step signs", patches: [{ file: "../pipeline.json", from: "   \"script\": \"scripts/analysis-copy.mjs\",\n   \"args\": [\n    \"{key}\",\n", to: "   \"script\": \"scripts/analysis-copy.mjs\",\n   \"args\": [\n    \"{key}\",\n    \"--final\",\n" }], expect: [/^case 12:/] },
   { name: "empty sign-by signs", patches: [{ file: "analysis-copy.mjs", from: "if (\"--sign-by\" in opt && !opt[\"--sign-by\"].trim()) usage(", to: "if (false) usage(" }], expect: [/^case 3:/, /^case 8:/] },
 ];
 if (isMain(import.meta.url)) {
