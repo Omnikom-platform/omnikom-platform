@@ -1274,7 +1274,8 @@
     "{pewp}/captures/ai/"
    ],
    "outputs": [
-    "{pewp}/research/ai-answers.json"
+    "{pewp}/research/ai-answers.json",
+    "{pewp}/research/ai-points/"
    ],
    "dependsOn": [
     "ai-count"

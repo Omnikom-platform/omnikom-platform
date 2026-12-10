@@ -170,6 +170,36 @@ async function scenarios(dir) {
     W(path.join(AK.pewp, "business.json"), { ...BIZ, name: "Sample Valley Realty Group" });   // a changed prompt: a new lock is refused only when REPLY files answer the old one
     const akb = await cmd(AK, "build"), akl = await cmd(AK, "lock", "--by", byText);
     check("case 20c: with asked.json in the folder: count gives the same engines as without it, blocked and a second lock still work, and a changed prompt is locked again (asked.json is not a reply)", cnt20a.code === 0 && cnt20b.code === 0 && blk20.code === 0 && lkA.code === 0 && JSON.stringify(eng20b) === JSON.stringify(eng20a) && (eng20a || []).length > 0 && akb.code === 0 && akl.code === 0, [cnt20a, blk20, lkA, cnt20b, akb, akl].map(d).join(" || "));
+    // ---- case 23 (VTV-AI-CITATIONS): a second sitting has its own folder; the first sitting's files stay flat, byte for byte
+    const SG = world(BIZ), sgd = path.join(SG.pewp, "captures", "ai-oneshot"), today = new Date().toISOString().slice(0, 10);
+    const hashes = () => Object.fromEntries(fs.readdirSync(sgd, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => [e.name, fs.readFileSync(path.join(sgd, e.name), "utf8")]));
+    await cmd(SG, "build"); await cmd(SG, "lock", "--by", "sitting one"); await ask(SG, "chatgpt", 1, CHATGPT);
+    const flat1 = hashes();
+    W(path.join(SG.pewp, "business.json"), { ...BIZ, name: "Sample Valley Realty Group" });   // a changed prompt: the second sitting
+    const sb = await cmd(SG, "build"), sl2 = await cmd(SG, "lock", "--by", "sitting two"), t1b = (jr(path.join(SG.pewp, "research", "ai-oneshot-prompt.json")) || {}).text1 || "";
+    W(boxF, t1b); const sx = await cmd(SG, "box", "chatgpt", "1", "--file", boxF), ss = await save(SG, "chatgpt", 1, GEMINI);
+    const day = path.join(sgd, today), flat2 = hashes();
+    check("case 23a: a new prompt after replies on file is a new sitting (exit 0, not refused): its lock and its reply are in captures/ai-oneshot/<today>/ and every first-sitting file is byte-identical",
+      sb.code === 0 && sl2.code === 0 && sx.code === 0 && ss.code === 0 && fs.existsSync(path.join(day, "prompt-lock.json")) && fs.existsSync(path.join(day, "chatgpt-1.json")) && JSON.stringify(flat1) === JSON.stringify(flat2) && !!flat1["chatgpt-1.json"] && !!flat1["prompt-lock.json"] && jr(path.join(day, "prompt-lock.json"))?.by === "sitting two" && jr(path.join(sgd, "prompt-lock.json"))?.by === "sitting one", [sb, sl2, sx, ss].map(d).join(" || "));
+    const sc = await cmd(SG, "count", "--retire-old"), sres = jr(path.join(SG.pewp, "research", "ai-oneshot.json")) || {};
+    check("case 23b: count reads the current sitting: research/ai-oneshot.json holds the second prompt's hash and the first sitting's reply is still there", sc.code === 0 && sres.promptHash === jr(path.join(day, "prompt-lock.json"))?.promptHash && sres.promptHash !== jr(path.join(sgd, "prompt-lock.json"))?.promptHash && fs.existsSync(path.join(sgd, "chatgpt-1.json")), d(sc));
+    W(path.join(SG.pewp, "business.json"), { ...BIZ, name: "Sample Valley Realty Partners" });
+    const s3b = await cmd(SG, "build"), s3 = await cmd(SG, "lock", "--by", "sitting three");
+    check("case 23c: a third prompt on the same day, with replies on file for the second, is refused (exit 1) and nothing in either sitting changes", s3b.code === 0 && s3.code === 1 && /same day/.test(s3.out) && JSON.stringify(hashes()) === JSON.stringify(flat2) && jr(path.join(day, "prompt-lock.json"))?.by === "sitting two", d(s3));
+    // ---- case 24 (VTV-AI-CITATIONS): import-ai keeps a dated point per newest answer; a second import never replaces the first, and a different point for a date is refused
+    const PT = world(BIZ), ptd = path.join(PT.pewp, "research", "ai-points"), ptc = path.join(PT.pewp, "captures", "ai");
+    const cap24 = (n, at, named, src) => ({ engine: "chatgpt", type: "buyer", question: "who would you recommend in Sampleville, CA, United States", capturedAt: at, browser: "test browser", signedIn: false, promptHash: "p" + n, answerText: named ? "Sample Valley Realty is a good choice" : "Alpha Homes is a good choice", named, competitorsNamed: ["Alpha Homes"], citedSources: [src] });
+    W(path.join(ptc, "chatgpt-1.json"), cap24(1, "2026-11-25T10:00:00Z", true, "https://alpha-homes.test/a"));
+    const p1 = await run("import-ai.mjs", [SITE, "--cwd", PT.cwd]), f1 = path.join(ptd, "2026-11-25.json"), b1p = fs.existsSync(f1) ? fs.readFileSync(f1, "utf8") : "";
+    W(path.join(ptc, "chatgpt-2.json"), cap24(2, "2026-12-05T10:00:00Z", false, "https://zeta-listings.test/z"));
+    const p2 = await run("import-ai.mjs", [SITE, "--cwd", PT.cwd]), f2 = path.join(ptd, "2026-12-05.json"), b2p = fs.existsSync(f2) ? fs.readFileSync(f2, "utf8") : "", pj2 = b2p ? JSON.parse(b2p) : {};
+    check("case 24a: the first import writes research/ai-points/<day of the newest answer>.json; a second import with a newer answer writes a second point and the first stays byte-identical", p1.code === 0 && !!b1p && p2.code === 0 && !!b2p && fs.existsSync(f1) && fs.readFileSync(f1, "utf8") === b1p && fs.readdirSync(ptd).length === 2 && JSON.parse(b1p).promptHash === "p1" && pj2.promptHash === "p2" && JSON.parse(b1p).engines?.[0]?.named === 1 && pj2.engines?.[0]?.questions === 2 && pj2.engines?.[0]?.citedDomains?.length === 2, [p1, p2].map(d).join(" || "));
+    const m2 = fs.existsSync(f2) ? fs.statSync(f2).mtimeMs : -1;
+    const p3 = await run("import-ai.mjs", [SITE, "--cwd", PT.cwd]);
+    check("case 24b: the same content again is no write: exit 0, the point's bytes and its time are as they were", p3.code === 0 && /unchanged/.test(p3.out) && !!b2p && fs.existsSync(f2) && fs.readFileSync(f2, "utf8") === b2p && fs.statSync(f2).mtimeMs === m2, d(p3));
+    W(path.join(ptc, "chatgpt-2.json"), cap24(2, "2026-12-05T10:00:00Z", true, "https://zeta-listings.test/z"));   // another answer for the same day
+    const p4 = await run("import-ai.mjs", [SITE, "--cwd", PT.cwd]);
+    check("case 24c: a different point for a date that has one is REFUSED (exit 1, 'point-differs') and the point on file is byte-identical", p4.code === 1 && /REFUSED: point-differs/.test(p4.out) && !!b2p && fs.existsSync(f2) && fs.readFileSync(f2, "utf8") === b2p && fs.existsSync(f1) && fs.readFileSync(f1, "utf8") === b1p, d(p4));
     // ---- case 10: two assistants (copilot left on 2026-11-22; Perplexity leaves the paste form, owner's pick M332)
     const three = await Promise.all([cmd(A, "box", "copilot", "1", "--file", boxF), cmd(A, "blocked", "copilot", "--reason", "sign-in wall"), cmd(A, "save", "nobody", "1", "--file", boxF)]);
     const listed = three.map((r) => (/the assistant is one of ([a-z, ]+)/.exec(r.out) || [])[1]);
@@ -285,6 +315,8 @@ const MUTANTS = [
   one("a date after its file is taken", "if (ts[i] - r.mtimeMs > SLACK) throw new Refused(", "if (false) throw new Refused(", /^case 22g:/),
   one("a spread over a day is taken", "if (last - first > 86400000) throw new Refused(", "if (false) throw new Refused(", /^case 22h:/),
   one("asked at is the last reply", "askedAt: isoOf(first)", "askedAt: isoOf(last)", /^case 22a:/),
+  one("sitting ignored", "f = F(ctx, next);", "void next;", /^case 23a:/),
+  { name: "point overwritten", patches: [{ file: "import-ai.mjs", from: 'if (!isDeepStrictEqual(was, point)) throw new Refused(`point-differs: ${file} already holds a different point for ${point.date}: a point is never replaced`);\n    return { file, state: "unchanged" };', to: 'fs.writeFileSync(file, JSON.stringify(point, null, 1) + "\\n");\n    return { file, state: "written" };' }], expect: [/^case 24c:/] },
 ];
 
 process.exit(await main({ label: "AI ONESHOT", scenarios, MUTANTS, scriptsDir: here, argv: process.argv.slice(2) }));

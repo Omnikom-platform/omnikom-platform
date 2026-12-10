@@ -63,7 +63,7 @@ const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, "").t
 const dom = (d) => String(d || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
 const urlsOf = (line) => (String(line).match(/https?:\/\/[^\s)|\]>"]+/g) || []).map((u) => u.replace(/[.,;]+$/, ""));
 const digits = (s) => String(s || "").replace(/\D/g, "").slice(-10);
-const F = (ctx) => { const dir = path.join(ctx.pewp, "captures", "ai-oneshot"); return { dir, prompt: path.join(ctx.rdir, "ai-oneshot-prompt.json"), t1: path.join(ctx.rdir, "ai-oneshot-1.txt"), t2: path.join(ctx.rdir, "ai-oneshot-2.txt"), lock: path.join(dir, "prompt-lock.json"), cap: path.join(ctx.pewp, "captures", "ai"), retired: path.join(ctx.pewp, "captures", "ai-retired"), out: path.join(ctx.rdir, "ai-oneshot.json") }; };
+const F = (ctx, dirIn) => { const dir = dirIn || sittingDir(ctx); return { dir, prompt: path.join(ctx.rdir, "ai-oneshot-prompt.json"), t1: path.join(ctx.rdir, "ai-oneshot-1.txt"), t2: path.join(ctx.rdir, "ai-oneshot-2.txt"), lock: path.join(dir, "prompt-lock.json"), cap: path.join(ctx.pewp, "captures", "ai"), retired: path.join(ctx.pewp, "captures", "ai-retired"), out: path.join(ctx.rdir, "ai-oneshot.json") }; };
 
 // ---------------------------------------------------------------- the two texts
 const template = (name) => { const t = lf(fs.readFileSync(path.join(here, name), "utf8")), i = t.indexOf(MARK); if (i < 0) throw new Refused(`${name} has no ${MARK} line`); return t.slice(i + MARK.length).trim(); };
@@ -122,14 +122,25 @@ function build(ctx, a) {
     + (d.needs.length || d.places.length ? `\n  NOT ASKED in this run (over --max-questions ${max}): ${[...d.needs.map((x) => `"${x}"`), ...d.places].join(", ")}` : "") + `\n  -> ${f.prompt}`;
 }
 
+// THE SITTING (owner 2026-12-10, VTV-AI-CITATIONS): a second AI sitting never overwrites the first. captures/ai-oneshot/ holds the FIRST sitting's files flat (it reads as the sitting
+// of its own prompt-lock.json's lockedAt date) and every later sitting in captures/ai-oneshot/<YYYY-MM-DD>/ (the day its lock was written). The CURRENT sitting is the newest
+// dated folder, else the flat folder. lock makes a new dated folder only when the current sitting holds replies to another prompt; nothing is ever moved or deleted.
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const sittingDir = (ctx) => { const base = path.join(ctx.pewp, "captures", "ai-oneshot"); const days = fs.existsSync(base) ? fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory() && DAY.test(e.name)).map((e) => e.name).sort() : []; return days.length ? path.join(base, days[days.length - 1]) : base; };
 function lock(ctx, a) {
-  const f = F(ctx), built = J(f.prompt), by = a.get("by");
+  let f = F(ctx);
+  const built = J(f.prompt), by = a.get("by");
   if (!built) throw new Blocked("no built prompt | unblocks: node ai-oneshot.mjs build <url>");
   if (!by) throw new Usage("lock needs --by \"<who read both texts>\"");
   const doc = compose(ctx, built.max);
   if (built.promptHash !== doc.promptHash) throw new Refused("the built prompt is older than the business file or the templates: run build again and read the new texts");
   const was = J(f.lock), replies = fs.existsSync(f.dir) ? fs.readdirSync(f.dir).filter((x) => /-[12]\.json$/.test(x)) : [];
-  if (was && was.promptHash !== doc.promptHash && replies.length) throw new Refused(`${replies.length} reply file(s) answer the earlier locked prompt (${was.promptHash.slice(0, 8)}): a new prompt is a new sitting; move captures/ai-oneshot aside first`);
+  if (was && was.promptHash !== doc.promptHash && replies.length) {
+    // a new prompt with replies on file is a new sitting: its own folder named by today's date (the lock's date); the old sitting's files stay where they are
+    const next = path.join(path.join(ctx.pewp, "captures", "ai-oneshot"), iso().slice(0, 10));
+    if (next === f.dir) throw new Refused(`${replies.length} reply file(s) of today's sitting answer the earlier locked prompt (${was.promptHash.slice(0, 8)}): a third prompt on the same day has no folder of its own; lock it tomorrow`);
+    f = F(ctx, next);
+  }
   W(f.lock, { ...doc, lockedAt: iso(), by });
   return `OK ai-oneshot lock: prompt ${doc.promptHash.slice(0, 8)} locked by ${by}\n  -> ${f.lock}`;
 }
