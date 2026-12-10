@@ -2,7 +2,7 @@
 // The class rule behind RIVALS-LOCAL: the business record keeps its places in locations[].serviceArea, never at the top. Two steps once read a top-level
 // serviceArea (always empty) and sent no place to the model. A third wrong reader must not come back, whatever the variable is called.
 // Every line with the token serviceArea in a .mjs under the scripts folder it is given and under tools/ is a fault unless the list below holds its file, its line and
-// the hash (first 8 hex of sha1) of the trimmed line text. A changed text is a fault even at a listed line. The only reader is placesOf (research-lib.mjs);
+// the hash (first 8 hex of sha1) of the trimmed line text; the line number is kept for messages only, so a line that moves is still allowed. A changed text is a fault. The only reader is placesOf (research-lib.mjs);
 // the two prompt lines (rivals.mjs, phrases-check.mjs) call it. The rest are the writer (intake.mjs), other readers of locations[].serviceArea, comments, fixtures.
 // client-copy-data.mjs and plan-site.mjs read locations[0] only: a job of their own, listed here as they stand.
 import fs from "node:fs";
@@ -150,14 +150,27 @@ function hits(dir) {
   return out;
 }
 
+// key: file and text hash, counted (a text twice in one file needs two entries); the line number is for the message only
+const compare = (found, allow) => {
+  const key = (r, h) => r + ":" + h;
+  const left = new Map();
+  for (const e of allow) left.set(key(e[0], e[2]), (left.get(key(e[0], e[2])) || 0) + 1);
+  const bad = [];
+  for (const x of found) { const k = key(x.rel, x.h), n = left.get(k) || 0; if (n > 0) left.set(k, n - 1); else bad.push(x.rel + ":" + x.line); }
+  const seen = new Map();
+  for (const x of found) seen.set(key(x.rel, x.h), (seen.get(key(x.rel, x.h)) || 0) + 1);
+  const stale = [];
+  for (const e of allow) { const k = key(e[0], e[2]), n = seen.get(k) || 0; if (n > 0) seen.set(k, n - 1); else stale.push(e[0] + ":" + e[1]); }
+  return { bad, stale };
+};
+
 async function scenarios(dir) {
   const results = [], check = checker(results);
-  const found = hits(dir), key = (r, n, h) => r + ":" + n + ":" + h;
-  const allowed = new Set(ALLOW.map((e) => key(...e)));
-  const bad = found.filter((x) => !allowed.has(key(x.rel, x.line, x.h))).map((x) => x.rel + ":" + x.line);
+  const found = hits(dir);
+  const { bad, stale } = compare(found, ALLOW);
   check("a: every serviceArea line is on the allow list (file, line, text)", !bad.length, bad.slice(0, 10).join(" | "));
-  const have = new Set(found.map((x) => key(x.rel, x.line, x.h)));
-  const stale = ALLOW.filter((e) => !have.has(key(...e))).map((e) => e[0] + ":" + e[1]);
+  const moved = compare(found.map((x) => ({ ...x, line: x.line + 1 })), ALLOW);
+  check("c: the allow list matches a line by its text, so a line that moves down one place is still allowed", !moved.bad.length && !moved.stale.length, moved.bad.concat(moved.stale).slice(0, 10).join(" | "));
   check("b: the allow list holds " + COUNT + " entries, each one a line that is still there", ALLOW.length === COUNT && !stale.length, "entries " + ALLOW.length + " (want " + COUNT + "); found " + found.length + "; not there: " + stale.slice(0, 10).join(" | "));
   return results;
 }
