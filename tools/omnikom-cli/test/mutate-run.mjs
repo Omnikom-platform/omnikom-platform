@@ -293,6 +293,18 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
     return { status: r.status, out: out + String(r.stderr || ''), rows: out.split('\n').filter(l => /^mutant \d+\t/.test(l)).map(l => Number(/^mutant (\d+)\t/.exec(l)[1])), names: out.split('\n').filter(l => /^mutant \d+\t/.test(l)).map(l => l.slice(l.indexOf('\t') + 1)) };
   };
   const whole = listOf([]), total = whole.rows.length;
+  // FULL-SWEEP-PART: --part i/N alone (the nightly full sweep, OMNIKOM_CI_FULL=1) is part i of EVERY mutant, cut by shardChanged exactly as the parts under --changed; N parts = every mutant once
+  {
+    const nm = out => out.split('\n').filter(l => /^mutant \d+\t/.test(l)).map(l => Number(/^mutant (\d+)/.exec(l)[1]));   // by index: two rows may share a name
+    const secsAll = readSeconds(readFileSync(join(CLI_ROOT, 'test', 'mutant-seconds.tsv'), 'utf8'));
+    const allNames = whole.out.split('\n').filter(l => /^mutant \d+\t/.test(l)).map(l => [l.split('\t')[1], Number(/^mutant (\d+)/.exec(l)[1])]);
+    const want = shardChanged(allNames, secsAll, 9).map(p => p.map(r => r[1]));
+    const got = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => listOf(['--part', i + '/9']));
+    check('full sweep: mutate.mjs --part i/9 with no --changed lists part i of every mutant, cut as shardChanged cuts it, exit 0',
+      got.every((g, k) => g.status === 0 && JSON.stringify(nm(g.out)) === JSON.stringify(want[k])) && allNames.length > 150, JSON.stringify(got.map(g => [g.status, nm(g.out).length, g.out.slice(0, 80)])));
+    const seenAll = got.flatMap(g => nm(g.out));
+    check('full sweep: the 9 parts together are every mutant exactly once', seenAll.length === allNames.length && new Set(seenAll).size === allNames.length && allNames.every(n => seenAll.includes(n[1])), seenAll.length + ' of ' + allNames.length);
+  }
   const realBad = [];
   let cliOne = -1;   // rows of --shard 1/1
   for (const n of [1, 2, 3, 6, 8, 14, 15]) {
