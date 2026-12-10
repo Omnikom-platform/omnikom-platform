@@ -324,6 +324,72 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
       agh.calls.some(a => a.join(' ').includes('--workflow full.yml') && a.join(' ').includes('--status success')), JSON.stringify({ range, none, calls: agh.calls }));
     check('T7 alert: the mail names the run link, the red entries and the range, its subject is marked; a dry run sends nothing',
       /^\[full\.yml red\]/.test(mail.subject) && mail.text.includes('https://github.com/o/r/actions/runs/5') && mail.text.includes('platform CLI mutants, shard 3 of 14') && mail.text.includes(range.text) && sent.length === 0 && dry.sent === false, JSON.stringify({ mail, dry }));
+    // ---- T7b (FULL-YML-SWEEP): a red full run reaches the owning department as one issue each (label nightly-red + dept:<slug>), a second red comments, the repo is public
+    {
+      const YML = ['jobs:', '  checks:', '    runs-on: ubuntu-24.04', '    strategy:', '      matrix:', '        include:',
+        '          - id: audit', '            # owner: seo-and-audits', '            name: audit engine (tests and mutants)', '            timeout: 60',
+        '          - id: cli-mutants-1', '            # owner: cli-and-testing', '            name: platform CLI mutants, shard 1 of 15',
+        '          - id: cli-mutants-2', '            # owner: cli-and-testing', '            name: platform CLI mutants, shard 2 of 15',
+        '          - id: functions-mutants-2', '            # owner: platform-build', '            name: functions mutants, shard 2 of 4',
+        '  alert:', '    # owner: head-of-operations', '    name: alert (mail ALERTS_TO when the full run is red)', ''].join('\n');
+      const own = A.ownersByName ? A.ownersByName(YML) : null;
+      check('T7b alert: ownersByName reads the owner comment of each entry and of the alert job, by the job name GitHub shows',
+        own && own.get('platform CLI mutants, shard 2 of 15') === 'cli-and-testing' && own.get('audit engine (tests and mutants)') === 'seo-and-audits' && own.get('functions mutants, shard 2 of 4') === 'platform-build' && own.get('alert (mail ALERTS_TO when the full run is red)') === 'head-of-operations' && own.size === 5, own && JSON.stringify([...own]));
+      const ts = n => '2026-12-10T02:3' + n + ':00.0000000Z ';
+      const LOGS = { 11: [ts(0) + 'start', ts(1) + 'the failing check text', ts(2) + '##[error]Process completed with exit code 1.'].join('\n'),
+        12: [ts(0) + 'start', ts(1) + 'secretco failed here', ts(2) + '##[error]Process completed with exit code 1.'].join('\n'),
+        13: [ts(1) + 'audit step broke', ts(2) + '##[error]exit 2'].join('\n') };
+      const JOBS = [{ name: 'platform CLI mutants, shard 1 of 15', conclusion: 'failure', databaseId: 11, url: 'https://github.com/o/r/actions/runs/5/job/11' },
+        { name: 'functions mutants, shard 2 of 4', conclusion: 'failure', databaseId: 12, url: 'https://github.com/o/r/actions/runs/5/job/12' },
+        { name: 'platform CLI mutants, shard 2 of 15', conclusion: 'failure', databaseId: 14, url: 'https://github.com/o/r/actions/runs/5/job/14' },
+        { name: 'audit engine (tests and mutants)', conclusion: 'failure', databaseId: 13, url: 'https://github.com/o/r/actions/runs/5/job/13' },
+        { name: 'gates part walls (database walls and mutants)', conclusion: 'success', databaseId: 15, url: 'u' }];
+      const SECRETS = { RESEND_API_KEY: 'k', LEAD_ALERT_FROM: 'f@example.invalid', ALERTS_TO: 'a@example.invalid' };
+      const NOKEY = n => async line => ({ ok: !/secretco/.test(line) });
+      const runAlert = async ({ open = {}, failCreate = false, env = SECRETS, ref = 'master', extra = [], namesCheck = NOKEY(), logs = LOGS } = {}) => {
+        const ev = [], logsOut = [];
+        const gh = async a => { const s = a.join(' '); ev.push(s);
+          if (a[0] === 'run' && a[1] === 'view') return { ok: true, out: JSON.stringify({ jobs: JOBS }) };
+          if (a[0] === 'run' && a[1] === 'list') return { ok: true, out: '[]' };
+          if (a[0] === 'api') { const id = (/jobs\/(\d+)\/logs/.exec(s) || [])[1]; return id in logs ? { ok: true, out: logs[id] } : { ok: false, out: '', err: 'HTTP 404' }; }
+          if (a[0] === 'label') return { ok: true, out: '' };
+          if (a[0] === 'issue' && a[1] === 'list') { const slug = a.find(x => /^dept:/.test(x)).slice(5); return { ok: true, out: JSON.stringify(open[slug] ? [{ number: open[slug] }] : []) }; }
+          if (a[0] === 'issue' && a[1] === 'create') return failCreate ? { ok: false, out: '', err: 'boom' } : { ok: true, out: 'https://github.com/o/r/issues/99' };
+          if (a[0] === 'issue' && a[1] === 'comment') return { ok: true, out: '' };
+          return { ok: false, out: '', err: 'unexpected ' + s }; };
+        const fetchImpl = async () => { ev.push('MAIL'); return { ok: true, status: 200 }; };
+        const code = await A.main(['--repo', 'o/r', '--run', '5', '--sha', 'd'.repeat(40), '--ref', ref, ...extra], { gh, env, log: l => logsOut.push(l), ymlText: YML, namesCheck, fetchImpl });
+        return { code, ev, logs: logsOut, creates: ev.filter(s => /^issue create/.test(s)), comments: ev.filter(s => /^issue comment/.test(s)) };
+      };
+      let r1 = null, r2 = null, r3 = null, r4 = null, r5 = null, r6 = null, r7 = null;
+      try {
+        r1 = await runAlert(); r2 = await runAlert({ open: { 'cli-and-testing': 7 } }); r3 = await runAlert({ namesCheck: null, env: SECRETS });
+        r4 = await runAlert({ logs: {} }); r5 = await runAlert({ failCreate: true }); r6 = await runAlert({ ref: 'check/platform/t1-fullproof' }); r7 = await runAlert({ extra: ['--dry-run'], open: { 'cli-and-testing': 7 } });
+      } catch (e) { check('T7b alert: the issue run does not throw', false, String(e && e.stack || e).slice(0, 400)); }
+      if (r1) {
+        const dept = s => (/--label dept:([a-z-]+)/.exec(s) || [])[1];
+        check('T7b alert: a red run opens one issue per owning department (3 for 4 red jobs), each with the labels nightly-red and dept:<slug>',
+          r1.creates.length === 3 && [...r1.creates.map(dept)].sort().join() === 'cli-and-testing,platform-build,seo-and-audits' && r1.creates.every(s => /--label nightly-red/.test(s)), JSON.stringify(r1.creates));
+        const cli = r1.creates.find(s => dept(s) === 'cli-and-testing') || '';
+        check('T7b alert: the issue of a department names each of its red jobs with the run link, and the clean failing line (the last ##[error] line and the line before it)',
+          cli.includes('platform CLI mutants, shard 1 of 15') && cli.includes('platform CLI mutants, shard 2 of 15') && cli.includes('https://github.com/o/r/actions/runs/5') && cli.includes('the failing check text') && cli.includes('##[error]Process completed with exit code 1.') && !cli.includes('audit engine') && !/02:3\d:00/.test(cli), cli);
+        check('T7b alert: a failing line the client-names check refuses is never written: the issue holds the job name and the link only (the repo is public)',
+          r1.creates.every(s => !s.includes('secretco')) && (r1.creates.find(s => dept(s) === 'platform-build') || '').includes('functions mutants, shard 2 of 4'), JSON.stringify(r1.creates));
+        const iMail = r1.ev.indexOf('MAIL'), iLast = r1.ev.map(s => /^issue (create|comment)/.test(s)).lastIndexOf(true);
+        check('T7b alert: the mail is sent once, after the issue writes', r1.ev.filter(s => s === 'MAIL').length === 1 && iMail > iLast && iLast > 0, JSON.stringify(r1.ev));
+      }
+      if (r2) check('T7b alert: a second red with an open issue of that department comments on it (issue comment 7), and opens issues only for the other two departments',
+        r2.comments.length === 1 && /issue comment 7 /.test(r2.comments[0]) && r2.creates.length === 2 && r2.creates.every(s => !/dept:cli-and-testing/.test(s)), JSON.stringify([r2.comments, r2.creates]));
+      if (r3) check('T7b alert: with no names key (the alert job has none) the body is job name and link only, no failing line (fail closed)',
+        r3.creates.length === 3 && r3.creates.every(s => !s.includes('the failing check text') && !s.includes('audit step broke')) && r3.creates.some(s => s.includes('platform CLI mutants, shard 1 of 15') && s.includes('actions/runs/5/job/11')), JSON.stringify(r3.creates));
+      if (r4) check('T7b alert: a log that cannot be read is written "log not read", the job is not dropped', r4.creates.length === 3 && r4.creates.every(s => s.includes('log not read')), JSON.stringify(r4.creates));
+      if (r5) check('T7b alert: a failed issue write prints one line and the mail still goes',
+        r5.logs.filter(l => /issue write FAILED/.test(l)).length >= 1 && r5.ev.filter(s => s === 'MAIL').length === 1 && r5.logs.some(l => /alert sent/.test(l)), JSON.stringify([r5.logs.slice(-6), r5.ev.filter(s => s === 'MAIL')]));
+      if (r6) check('T7b alert: on a check/*/*-fullproof ref no issue is written ("test run, no issue") and the test mail still goes',
+        r6.creates.length === 0 && r6.comments.length === 0 && r6.logs.some(l => l === 'test run, no issue') && r6.ev.filter(s => s === 'MAIL').length === 1, JSON.stringify(r6.logs.slice(-5)));
+      if (r7) check('T7b alert: --dry-run prints one issue per department with its label, and a comment for a department with an open issue; it writes nothing',
+        r7.creates.length === 0 && r7.comments.length === 0 && !r7.ev.includes('MAIL') && r7.logs.filter(l => /^issue \(dry run\): /.test(l)).length === 2 && r7.logs.filter(l => /^comment \(dry run\) on #7: /.test(l)).length === 1 && r7.logs.some(l => /dept:platform-build/.test(l) && /nightly-red/.test(l)), JSON.stringify(r7.logs));
+    }
   }
 
   // ---- T8: the real tree: 0 unmapped code files outside no-test.tsv

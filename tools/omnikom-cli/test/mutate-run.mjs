@@ -353,6 +353,22 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   };
   const missed = Object.entries(wrong).filter(([k, t]) => t === ciReal || shardJobsProblems(t).length === 0).map(([k]) => k);
   check('mutate shard: the full.yml check goes red on each broken copy (a missing shard, a duplicated shard number, N that differs from the job count, an extra step, another timeout, a bare ci-heavy line in the cli job or a shard, no shard job)', missed.length === 0, `not caught: ${missed.join('; ')}`);
+  // full.yml: pinned runner, sweep flag, an owner per job (FULL-YML-SWEEP)
+  const slugs = departmentSlugs(readFileSync(join(REPO_ROOT, 'docs', 'departments', 'README.md'), 'utf8'));
+  const fyReal = fullYmlProblems(ciReal, slugs);
+  check('full.yml: the department slugs read from docs/departments/README.md include platform-build, cli-and-testing and seo-and-audits', ['platform-build', 'cli-and-testing', 'seo-and-audits', 'clients', 'head-of-operations'].every(s => slugs.includes(s)), slugs.join());
+  check('full.yml: every job runs on ubuntu-24.04, the workflow sets OMNIKOM_CI_FULL \'1\', and every entry and the alert job names an owner that is a department slug', fyReal.length === 0, fyReal.slice(0, 3).join(' | '));
+  const fyWrong = {
+    'a job back on ubuntu-latest': ciReal.replace('runs-on: ubuntu-24.04', 'runs-on: ubuntu-latest'),
+    'the sweep flag removed': ciReal.replace(/^env:\n {2}OMNIKOM_CI_FULL: '1'\n/m, ''),
+    'the sweep flag set to true': ciReal.replace("OMNIKOM_CI_FULL: '1'", "OMNIKOM_CI_FULL: 'true'"),
+    'an owner removed from an entry': ciReal.replace('- id: cli-mutants-1\n            # owner: cli-and-testing\n', '- id: cli-mutants-1\n'),
+    'an owner that is no department': ciReal.replace(/^( {12}# owner: )\S+/m, '$1nobody'),
+    'the alert job without an owner': ciReal.replace(/^ {4}# owner: \S+\n(?=(?:.*\n){0,6} {4}needs)/m, ''),
+  };
+  const fyMissed = Object.entries(fyWrong).filter(([k, t]) => t === ciReal || fullYmlProblems(t, slugs).length === 0).map(([k]) => k);
+  check('full.yml check goes red on each broken copy (ubuntu-latest, no sweep flag, the flag not 1, an entry or the alert job without an owner, an owner that is no slug)', fyMissed.length === 0, fyMissed.join(' | '));
+  check('full.yml check names the job: an entry without an owner is named by its id, an unknown owner by id and owner', /cli-mutants-1\b/.test(fullYmlProblems(fyWrong['an owner removed from an entry'], slugs).join()) && /nobody/.test(fullYmlProblems(fyWrong['an owner that is no department'], slugs).join()));
   // the nightly full sweep (OMNIKOM_CI_FULL=1 in the job env): the baseline and mutant children must not inherit it, the parent keeps it
   const parentEnv = { OMNIKOM_CI_FULL: '1', PATH: 'p', KEEP: 'k' }, kid = childEnv(parentEnv, { OMNIKOM_CLI_DIR: 'd' });
   check('mutate child env: childEnv() drops OMNIKOM_CI_FULL from the child (else T2 fails the baseline), keeps the rest and the given vars, and leaves the parent env as it was', !('OMNIKOM_CI_FULL' in kid) && kid.PATH === 'p' && kid.KEEP === 'k' && kid.OMNIKOM_CLI_DIR === 'd' && parentEnv.OMNIKOM_CI_FULL === '1', JSON.stringify(kid));
@@ -798,6 +814,44 @@ export function shardJobsProblems(ciText) {
   for (const b of blocks) for (const l of b.lines) if (/ci-heavy\.mjs/.test(l) && !/ci-heavy\.mjs --(suite|shard \d+\/\d+)\s*$/.test(l)) problems.push(`${b.id}: ci-heavy.mjs without --suite or --shard (it would run every mutant in this job)`);
   const cli = blocks.find(b => b.id === 'cli');
   if (!cli || !cli.lines.some(l => /ci-heavy\.mjs --suite\s*$/.test(l))) problems.push('the cli entry must run ci-heavy.mjs --suite (the mutants belong to the shard entries)');
+  return problems;
+}
+
+// ---- full.yml, the nightly sweep: the pin, the sweep flag and the owner of every job (FULL-YML-SWEEP)
+// the slugs of the table "| Slug | Department |" in docs/departments/README.md (first column)
+export function departmentSlugs(readme) {
+  const lines = String(readme).split(/\r?\n/);
+  const at = lines.findIndex(l => /^\| Slug \| Department \|/.test(l));
+  if (at < 0) return [];
+  const out = [];
+  for (let k = at + 2; k < lines.length && /^\|/.test(lines[k]); k++) { const s = (lines[k].split('|')[1] || '').trim(); if (s) out.push(s); }
+  return out;
+}
+// -> problems named by job (the matrix entry id, or the job key): every job on ubuntu-24.04 (ubuntu-latest moved under the nightly: run 48596654659 had no postgresql
+// package), the workflow-level env OMNIKOM_CI_FULL '1' (the deciders then run their whole share), an owner comment "# owner: <slug>" on every matrix entry and on every
+// job without a matrix (full-alert.mjs opens one issue per owning department)
+export function fullYmlProblems(text, slugs) {
+  const t = String(text), problems = [];
+  if (!/^env:\n(?: {2}\S.*\n)*? {2}OMNIKOM_CI_FULL: '1'\s*$/m.test(t)) problems.push("the workflow sets no env OMNIKOM_CI_FULL: '1' at its top level");
+  const jobsAt = t.search(/^jobs:\s*$/m);
+  const keys = [...t.slice(jobsAt < 0 ? 0 : jobsAt).matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)];
+  const body = t.slice(jobsAt < 0 ? 0 : jobsAt);
+  if (!keys.length) problems.push('full.yml has no jobs');
+  keys.forEach((m, k) => {
+    const text = body.slice(m.index, k + 1 < keys.length ? keys[k + 1].index : body.length);
+    const ro = /^ {4}runs-on:\s*(\S+)\s*$/m.exec(text);
+    if (!ro || ro[1] !== 'ubuntu-24.04') problems.push(m[1] + ': runs-on is ' + (ro ? ro[1] : 'missing') + ', not ubuntu-24.04');
+    if (!/^ {6}matrix:/m.test(text)) {
+      const o = /^ {4}# owner: (\S+)\s*$/m.exec(text);
+      if (!o) problems.push(m[1] + ': no owner (a "# owner: <slug>" line)');
+      else if (!slugs.includes(o[1])) problems.push(m[1] + ': owner ' + o[1] + ' is not a department slug');
+    }
+  });
+  for (const b of ciJobBlocks(t)) {
+    const o = /^\s*# owner: (\S+)\s*$/m.exec(b.lines.join('\n'));
+    if (!o) problems.push(b.id + ': no owner (a "# owner: <slug>" line)');
+    else if (!slugs.includes(o[1])) problems.push(b.id + ': owner ' + o[1] + ' is not a department slug');
+  }
   return problems;
 }
 

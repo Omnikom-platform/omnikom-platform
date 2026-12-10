@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { changedSinceBase } from '../lib/ci-base.mjs';
+import { changedSinceBase, fullSweep, FULL_REASON } from '../lib/ci-base.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const KIT_DIR = 'tools/team-kit/';
@@ -21,6 +21,7 @@ const HOOK_TEST = ['tools', 'team-kit', 'test-agent-hooks.mjs'];
 
 // -> { needed, reason, changed }   (never throws: anything unreadable means needed)
 export function decide({ repo, env = process.env }) {
+  if (fullSweep(env)) return { needed: true, reason: FULL_REASON, changed: [] };
   const c = changedSinceBase({ repo, env });
   if (!c.ok) return { needed: true, reason: c.reason, changed: [] };
   const hit = c.changed.filter(f => f.startsWith(KIT_DIR) || f === CI_YML || OWN.includes(f));
