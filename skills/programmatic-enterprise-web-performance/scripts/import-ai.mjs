@@ -12,7 +12,11 @@
 // Output: research/ai-answers.json { rows:[{engine, status:"ok"|"blocked", type, question, named, namedByCapture, namedByText, agrees, competitorsNamed, citedDomains, file,
 //   capturedAt, ageDays, stale}], summary:{ engines:[{engine, status, questions, named, shareNamed}], blockedEngines:[{engine, reason}], questions, namedAnswers,
 //   shareNamed, competitors:[{name, count}], citedDomains:[{name, count}], ownDomainCited, disagreements:[file] } }.
-import { cli, nonEmpty, host, count, round } from "./lib-captures.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { runImporter, nonEmpty, host, count, round, toDate } from "./lib-captures.mjs";
+import { context, runCli } from "./research-lib.mjs";
 
 const ENGINES = ["chatgpt", "perplexity", "copilot", "gemini"];
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -51,4 +55,32 @@ const def = {
   },
 };
 
-await cli(import.meta.url, def);
+// THE POINT (owner 2026-12-10, VTV-AI-CITATIONS): research/ai-answers.json is rewritten by every import, so each import also keeps a dated point,
+// research/ai-points/<day of the newest answer's capturedAt>.json: per engine the questions, the answers naming the business, the share and the cited domains, the blocked
+// engines with their reason, and the prompt hash. A point is never replaced with different content (REFUSED, exit 1); the same content again is no write.
+class Refused extends Error {}
+export function pointOf(r, d) {
+  const rows = r.rows, newest = rows.reduce((a, b) => (Date.parse(b.capturedAt) > Date.parse(a.capturedAt) ? b : a)), s = r.summary, ok = rows.filter((x) => x.status === "ok");
+  let promptHash = null; try { promptHash = JSON.parse(fs.readFileSync(path.join(d, newest.file), "utf8")).promptHash ?? null; } catch { promptHash = null; }
+  return { date: toDate(newest.capturedAt), newestCapturedAt: newest.capturedAt, promptHash, questions: s.questions, namedAnswers: s.namedAnswers, shareNamed: s.shareNamed,
+    engines: s.engines.map((e) => ({ ...e, citedDomains: count(ok.filter((x) => x.engine === e.engine).flatMap((x) => x.citedDomains)) })), blockedEngines: s.blockedEngines };
+}
+export function keepPoint(ctx, r, d) {
+  const point = pointOf(r, d), file = path.join(ctx.rdir, "ai-points", `${point.date}.json`);
+  if (fs.existsSync(file)) {
+    const was = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!isDeepStrictEqual(was, point)) throw new Refused(`point-differs: ${file} already holds a different point for ${point.date}: a point is never replaced`);
+    return { file, state: "unchanged" };
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(point, null, 1) + "\n");
+  return { file, state: "written" };
+}
+const usage = `node import-ai.mjs <url> [--dir DIR (default <pewp>/captures/ai)] [--max-age-days 30] [--cwd DIR] [--now ISO-date: days since are counted from it, default the real clock]`;
+await runCli(import.meta.url, usage, [], async (a) => {
+  const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() }), d = a.get("dir") || path.join(ctx.pewp, "captures", def.dir);
+  const r = await runImporter(ctx, def, { dir: a.get("dir"), maxAgeDays: a.num("max-age-days", 30, { min: 0 }), now: a.get("now") ? Date.parse(a.get("now")) : null });
+  let p;
+  try { p = keepPoint(ctx, r, d); } catch (e) { if (e instanceof Refused) { console.log(`REFUSED: ${e.message}`); process.exitCode = 1; return; } throw e; }
+  return `OK ${def.module}: ${r.rows.length} rows from ${r.files} files, ${r.rejected.length} rejected, ${r.staleCount} stale${r.rejected.map((x) => `\n  rejected ${x.file}: ${x.reason}`).join("")}\n  -> ${path.join(ctx.rdir, `${def.out}.json`)}\n  point ${p.state}: ${p.file}`;
+});
