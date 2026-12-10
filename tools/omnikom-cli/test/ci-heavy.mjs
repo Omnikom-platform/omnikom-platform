@@ -22,7 +22,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeGit } from '../lib/git.mjs';
-import { changedSinceBase } from '../lib/ci-base.mjs';
+import { changedSinceBase, fullSweep, FULL_REASON } from '../lib/ci-base.mjs';
 import { treeSource } from '../lib/graph.mjs';
 import { analyse } from '../commands/impact.mjs';
 import { parseShard } from './mutate-run.mjs';
@@ -38,6 +38,7 @@ export const suiteOnly = f => /\.md$/i.test(f) || (f.startsWith('apps/dashboard/
 // -> { needed, reason, changed }   (never throws: anything unreadable means needed). mutants: the shard gate (suiteOnly files do not count)
 export function decide({ repo, env = process.env, mutants = false }) {
   const git = makeGit(repo);
+  if (fullSweep(env)) return { needed: true, reason: FULL_REASON, changed: [] };
   const c = changedSinceBase({ repo, env });
   if (!c.ok) return { needed: true, reason: c.reason, changed: [] };
   const changed = c.changed;

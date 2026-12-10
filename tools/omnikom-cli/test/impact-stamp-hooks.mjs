@@ -1546,6 +1546,21 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
       hCommit({ 'tools/omnikom-cli/lib/x.mjs': 'export const x = 9;\n' }, 'cli change again');
       const bads = [['--shard', '7/6'], ['--shard', '0/6'], ['--shard', 'two'], ['--shard'], ['--suite', '--shard', '1/2'], ['--suit'], ['--shard', '1/2', 'x']].map(a => ({ a: a.join(' '), r: runHeavy(E, {}, a) }));
       check('ci-heavy: a bad flag (shard out of range, not i/N, missing, --suite with --shard, an unknown flag, a stray word) is exit 2 and nothing is spawned', bads.every(b => b.r.code === 2 && b.r.spawned.length === 0), JSON.stringify(bads));
+      // the full sweep (OMNIKOM_CI_FULL=1, set by full.yml): 0 changed files still runs the whole share, and no line says skipped (full.yml run 48596654659 skipped all 45 shards)
+      git(HR, 'checkout', '-q', '-B', 'fullsweep', hBase);
+      const FE = { OMNIKOM_CI_BASE: hBase, OMNIKOM_CI_FULL: '1' };
+      const fsw = runHeavy(FE, {}, ['--shard', '3/15']);
+      check('ci-heavy --shard with OMNIKOM_CI_FULL=1 and 0 changed files runs mutate.mjs --shard 3/15 and no line says skipped', fsw.code === 0 && fsw.spawned.join() === 'mutate.mjs' && fsw.argsOf[0] === '--shard 3/15' && fsw.lines[0] === 'ci-heavy: needed (OMNIKOM_CI_FULL=1, the full sweep)' && !fsw.lines.some(l => /skipped|not needed/.test(l)), JSON.stringify(fsw));
+      const fsu = runHeavy(FE, {}, ['--suite']);
+      check('ci-heavy --suite with OMNIKOM_CI_FULL=1 and 0 changed files runs run.mjs and no line says skipped', fsu.code === 0 && fsu.spawned.join() === 'run.mjs' && !fsu.lines.some(l => /skipped|not needed/.test(l)), JSON.stringify(fsu));
+      const fso = ['true', '0', '', ' 1', 'yes'].map(v => ({ v, r: runHeavy({ ...FE, OMNIKOM_CI_FULL: v }, {}, ['--shard', '3/15']) }));
+      check('ci-heavy: OMNIKOM_CI_FULL set to anything but the exact string 1 keeps the change rule (0 changed files: skipped, nothing spawned)', fso.every(x => x.r.spawned.length === 0 && x.r.lines.some(l => /shard 3\/15 skipped/.test(l))), JSON.stringify(fso));
+      const fsn = runHeavy({ OMNIKOM_CI_BASE: hBase }, {}, ['--shard', '3/15']);
+      check('ci-heavy: OMNIKOM_CI_FULL unset keeps the change rule', fsn.spawned.length === 0 && fsn.lines.some(l => /skipped/.test(l)), JSON.stringify(fsn));
+      const ffn = runFn(FE, ['--shard', '2/4']);
+      check('ci-functions --shard with OMNIKOM_CI_FULL=1 and 0 changed files runs mutate.mjs --shard 2/4 and no line says skipped', ffn.code === 0 && ffn.calls.length === 1 && ffn.calls[0].slice(1).join(' ') === '--shard 2/4' && ffn.lines[0] === 'ci-functions: needed (OMNIKOM_CI_FULL=1, the full sweep)' && !ffn.lines.some(l => /skipped|not needed/.test(l)), JSON.stringify(ffn));
+      const ffo = ['true', '0', ''].map(v => runFn({ ...FE, OMNIKOM_CI_FULL: v }, ['--shard', '2/4']));
+      check('ci-functions: OMNIKOM_CI_FULL set to anything but the exact string 1 keeps the change rule', ffo.every(x => x.calls.length === 0 && x.lines.some(l => /skipped/.test(l))), JSON.stringify(ffo));
     }
 
     // ============================================================================ ci-team-kit: the team kit's hook test runs only when the change touches the kit [team-kit-ci]
@@ -1612,6 +1627,11 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
       check('ci-team-kit: a passing hook test says so and exits 0', k.code === 0 && k.lines[k.lines.length - 1] === 'ci-team-kit: test-agent-hooks.mjs passed', JSON.stringify(k));
       const kCrash = tk.ciTeamKit({ repo: KR, env: KE, spawn: () => ({ error: new Error('spawn failed'), status: null }), log: () => {} });
       check('ci-team-kit: a child that cannot start is a failure (exit 1), not a pass', kCrash === 1, String(kCrash));
+      git(KR, 'checkout', '-q', '-B', 'kfull', kBase);
+      k = runKit({ OMNIKOM_CI_BASE: kBase, OMNIKOM_CI_FULL: '1' }, 0);
+      check('ci-team-kit with OMNIKOM_CI_FULL=1 and 0 changed files runs the hook test and says why', k.code === 0 && k.spawned.length === 1 && k.lines[0] === 'ci-team-kit: needed (OMNIKOM_CI_FULL=1, the full sweep)', JSON.stringify(k));
+      k = runKit({ OMNIKOM_CI_BASE: kBase, OMNIKOM_CI_FULL: 'true' }, 0);
+      check('ci-team-kit: OMNIKOM_CI_FULL set to anything but the exact string 1 keeps the change rule (0 changed files: not needed)', k.spawned.length === 0 && /^ci-team-kit: not needed/.test(k.lines[0]), JSON.stringify(k));
       k = runKit(KE, 0, ['--all']);
       check('ci-team-kit: an argument is a usage error (exit 2) and nothing is spawned', k.code === 2 && k.spawned.length === 0, JSON.stringify(k));
       // the real full.yml: the entry team-kit-hooks of the job checks runs this script; the job reads the history (an if: or a missing history would skip or blind it)

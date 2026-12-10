@@ -17,6 +17,9 @@ permissions:
   contents: read
   actions: read
 
+env:
+  OMNIKOM_CI_FULL: '1'
+
 concurrency:
   group: full
   cancel-in-progress: false
@@ -24,7 +27,7 @@ concurrency:
 jobs:
   checks:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
@@ -33,6 +36,7 @@ jobs:
         include:
           # the gates run in 3 parts (run-all-gates.mjs GATE_PART): the longest is about 21 minutes, not 41; the part "rest" keeps this job name
           - id: gates
+            # owner: cli-and-testing
             name: gates (contracts, database walls, specs, signature, deno check)
             timeout: 75
             deno: true
@@ -41,6 +45,7 @@ jobs:
               node tools/icm/index.mjs --check
               GATE_PART=rest node docs/blueprint/specs/run-all-gates.mjs
           - id: gates-walls
+            # owner: platform-build
             name: gates part walls (database walls and mutants)
             timeout: 75
             deno: false
@@ -48,6 +53,7 @@ jobs:
             command: |
               GATE_PART=walls node docs/blueprint/specs/run-all-gates.mjs
           - id: gates-guard
+            # owner: platform-build
             name: gates part guard (process guard tests and mutants)
             timeout: 75
             deno: false
@@ -55,6 +61,7 @@ jobs:
             command: |
               GATE_PART=guard node docs/blueprint/specs/run-all-gates.mjs
           - id: factory
+            # owner: platform-build
             name: factory and runner (tests and mutants)
             timeout: 60
             deno: false
@@ -66,6 +73,7 @@ jobs:
               node factory/runner/test/run.mjs
               node factory/runner/test/mutate.mjs
           - id: functions
+            # owner: platform-build
             name: functions (Deno tests)
             timeout: 40
             deno: true
@@ -73,6 +81,7 @@ jobs:
             command: |
               node supabase/functions/test/run.mjs
           - id: audit
+            # owner: seo-and-audits
             name: audit engine (tests and mutants)
             timeout: 60
             deno: false
@@ -81,6 +90,7 @@ jobs:
               node tools/audit/test/run.mjs
               node tools/audit/test/mutate.mjs
           - id: search_skill
+            # owner: seo-and-audits
             name: search skill (tests)
             timeout: 60
             deno: false
@@ -90,6 +100,7 @@ jobs:
           # the bing browser kit test (test-read-bing-browser) needs a headless Chrome: the runner's Chrome, named by CHROME_PATH (cdp-measure.mjs:14). It serves its own
           # pages on 127.0.0.1 and refuses any other address, so no live site is reached; it reads no machine.local.json.
           - id: search_skill_browser
+            # owner: seo-and-audits
             name: search skill browser tests
             timeout: 20
             deno: false
@@ -98,6 +109,7 @@ jobs:
               export CHROME_PATH="$(command -v google-chrome)"
               node skills/programmatic-enterprise-web-performance/scripts/test-read-bing-browser.mjs
           - id: search_skill_long
+            # owner: seo-and-audits
             name: search skill long tests
             timeout: 30
             deno: false
@@ -105,6 +117,7 @@ jobs:
             command: |
               node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --list long
           - id: cli
+            # owner: cli-and-testing
             name: platform CLI (unit tests; full suite when the change reaches it)
             timeout: 40
             deno: false
@@ -114,6 +127,7 @@ jobs:
               node tools/migration-lint/test/apply-proof.mjs
               node tools/omnikom-cli/test/ci-heavy.mjs --suite
           - id: team-kit-hooks
+            # owner: clients
             name: team kit hook tests (when the change touches the kit)
             timeout: 25
             deno: false
@@ -121,6 +135,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-team-kit.mjs
           - id: dashboard
+            # owner: platform-build
             name: dashboard (type check, unit tests, plan gate)
             timeout: 20
             deno: false
@@ -128,6 +143,7 @@ jobs:
             command: |
               node apps/dashboard/scripts/ci.mjs
           - id: departments
+            # owner: head-of-operations
             name: departments and client files
             timeout: 40
             deno: false
@@ -150,6 +166,7 @@ jobs:
               node tools/migration-lint/test/run.mjs
               node tools/migration-lint/test/mutate.mjs
           - id: secrets
+            # owner: cli-and-testing
             name: dependency scan (osv-scanner)
             timeout: 40
             deno: false
@@ -163,6 +180,7 @@ jobs:
               node tools/test/mutate-dep-scan.mjs
               node tools/test/dep-scan.mjs
           - id: advisor
+            # owner: platform-build
             name: advisor engine (tests, mutants, both packs)
             timeout: 30
             deno: false
@@ -220,7 +238,7 @@ jobs:
 
   mutants:
     name: ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
@@ -228,6 +246,7 @@ jobs:
       matrix:
         include:
           - id: functions-mutants-1
+            # owner: platform-build
             name: functions mutants, shard 1 of 4
             timeout: 45
             deno: true
@@ -235,6 +254,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-functions.mjs --shard 1/4
           - id: functions-mutants-2
+            # owner: platform-build
             name: functions mutants, shard 2 of 4
             timeout: 45
             deno: true
@@ -242,6 +262,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-functions.mjs --shard 2/4
           - id: functions-mutants-3
+            # owner: platform-build
             name: functions mutants, shard 3 of 4
             timeout: 45
             deno: true
@@ -249,6 +270,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-functions.mjs --shard 3/4
           - id: functions-mutants-4
+            # owner: platform-build
             name: functions mutants, shard 4 of 4
             timeout: 45
             deno: true
@@ -256,6 +278,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-functions.mjs --shard 4/4
           - id: dashboard-unit-mutants
+            # owner: platform-build
             name: dashboard unit mutants
             timeout: 40
             deno: false
@@ -266,6 +289,7 @@ jobs:
               node apps/dashboard/tests/unit-mutants.test.mjs --mutants
               node apps/dashboard/tests/unit-mutants.mjs
           - id: search-skill-mutants-1
+            # owner: seo-and-audits
             name: search skill mutants, shard 1 of 3
             timeout: 40
             deno: false
@@ -273,6 +297,7 @@ jobs:
             command: |
               node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 1/3
           - id: search-skill-mutants-2
+            # owner: seo-and-audits
             name: search skill mutants, shard 2 of 3
             timeout: 40
             deno: false
@@ -280,6 +305,7 @@ jobs:
             command: |
               node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 2/3
           - id: search-skill-mutants-3
+            # owner: seo-and-audits
             name: search skill mutants, shard 3 of 3
             timeout: 40
             deno: false
@@ -287,6 +313,7 @@ jobs:
             command: |
               node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/3
           - id: search-skill-long-mutants
+            # owner: seo-and-audits
             name: search skill long mutants
             timeout: 60
             deno: false
@@ -294,6 +321,7 @@ jobs:
             command: |
               node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --list long --mutants
           - id: cli-mutants-1
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 1 of 15
             timeout: 60
             deno: false
@@ -301,6 +329,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 1/15
           - id: cli-mutants-2
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 2 of 15
             timeout: 60
             deno: false
@@ -308,6 +337,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 2/15
           - id: cli-mutants-3
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 3 of 15
             timeout: 60
             deno: false
@@ -315,6 +345,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 3/15
           - id: cli-mutants-4
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 4 of 15
             timeout: 60
             deno: false
@@ -322,6 +353,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 4/15
           - id: cli-mutants-5
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 5 of 15
             timeout: 60
             deno: false
@@ -329,6 +361,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 5/15
           - id: cli-mutants-6
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 6 of 15
             timeout: 60
             deno: false
@@ -336,6 +369,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 6/15
           - id: cli-mutants-7
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 7 of 15
             timeout: 60
             deno: false
@@ -343,6 +377,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 7/15
           - id: cli-mutants-8
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 8 of 15
             timeout: 60
             deno: false
@@ -350,6 +385,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 8/15
           - id: cli-mutants-9
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 9 of 15
             timeout: 60
             deno: false
@@ -357,6 +393,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 9/15
           - id: cli-mutants-10
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 10 of 15
             timeout: 60
             deno: false
@@ -364,6 +401,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 10/15
           - id: cli-mutants-11
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 11 of 15
             timeout: 60
             deno: false
@@ -371,6 +409,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 11/15
           - id: cli-mutants-12
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 12 of 15
             timeout: 60
             deno: false
@@ -378,6 +417,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 12/15
           - id: cli-mutants-13
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 13 of 15
             timeout: 60
             deno: false
@@ -385,6 +425,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 13/15
           - id: cli-mutants-14
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 14 of 15
             timeout: 60
             deno: false
@@ -392,6 +433,7 @@ jobs:
             command: |
               node tools/omnikom-cli/test/ci-heavy.mjs --shard 14/15
           - id: cli-mutants-15
+            # owner: cli-and-testing
             name: platform CLI mutants, shard 15 of 15
             timeout: 60
             deno: false
@@ -427,11 +469,16 @@ jobs:
         run: ${{ matrix.command }}
 
   alert:
+    # owner: head-of-operations
     name: alert (mail ALERTS_TO when the full run is red)
     needs: [checks, mutants]
     if: failure()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
     env:
       GH_TOKEN: ${{ github.token }}
       RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
