@@ -205,6 +205,8 @@ export function buildTargets(ctx, { clusters, captures, portals, wikiDoc, forums
 
 // ---------- checks on targets.json (ours; targets-validate.mjs is also called when it exists) ----------
 export const NO_VOLUME = "no volume"; // PLAN-NO-VOLUME-FALLBACK: the reason a target carries a null volume when no search in the run has one (a seed needs none)
+// a no-site business gives a bare service ("drain cleaning") the business's own city as location, the same as its city twin ("drain cleaning in tracy ca"); they are two searches: a general one and a city one
+const namesCity = (q, label) => tokens(String(label).split(",")[0]).every((w) => tokens(q).includes(w));
 export function checkTargets(t) {
   const errs = [], ids = new Set(), pq = [];
   if (!t.market?.country || !t.market?.language) errs.push("market missing");
@@ -225,7 +227,7 @@ export function checkTargets(t) {
   }
   const prim = (t.clusters || []).map((c) => c.primaryQuery);
   const cls = t.clusters || [];
-  for (let i = 0; i < prim.length; i++) for (let j = i + 1; j < prim.length; j++) if ((cls[i].location ?? null) === (cls[j].location ?? null) && (cls[i].location ? sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j]))) errs.push(`cannibalisation: "${prim[i]}" and "${prim[j]}" are the same query (>= 80% token overlap)`);
+  for (let i = 0; i < prim.length; i++) for (let j = i + 1; j < prim.length; j++) if ((cls[i].location ?? null) === (cls[j].location ?? null) && (cls[i].location ? namesCity(prim[i], cls[i].location) === namesCity(prim[j], cls[i].location) && sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j]))) errs.push(`cannibalisation: "${prim[i]}" and "${prim[j]}" are the same query (>= 80% token overlap)`);
   return errs;
 }
 

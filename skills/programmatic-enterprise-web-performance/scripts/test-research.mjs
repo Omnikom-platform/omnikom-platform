@@ -734,6 +734,12 @@ try {
   const twoCities = { ...tg, clusters: [mkCl("c-a", "we buy houses fast cash tracy ca", "Tracy, CA"), mkCl("c-b", "we buy houses fast cash oakland ca", "Oakland, CA")] };
   const oneCity = { ...tg, clusters: [mkCl("c-a", "we buy houses tracy ca", "Tracy, CA"), mkCl("c-b", "we buy houses tracy california", "Tracy, CA")] };
   check("gate: the same words for two different cities are two searches, not cannibalisation (a page per city)", rsm.checkTargets(twoCities).length === 0 && rsm.checkTargets(oneCity).some((e) => /cannibalisation/.test(e)), JSON.stringify(rsm.checkTargets(twoCities)));
+  // NOSITE-CANNIBAL: a business with no site gives the bare head and its "in <city> <st>" twin the same location (the business's own city), and sameService then strips the place words from both
+  const bareTwin = { ...tg, clusters: [mkCl("c-a", "drain cleaning", "Tracy, CA"), mkCl("c-b", "drain cleaning in tracy ca", "Tracy, CA")] };
+  const sameInCity = { ...tg, clusters: [mkCl("c-a", "drain cleaning in tracy ca", "Tracy, CA"), mkCl("c-b", "drain cleaning tracy california", "Tracy, CA")] };
+  const sameBare = { ...tg, clusters: [mkCl("c-a", "drain cleaning", "Tracy, CA"), mkCl("c-b", "drain cleaning the", "Tracy, CA")] };
+  check("gate: a bare service and its 'in <city> <st>' twin of a no-site business are two searches, not cannibalisation", rsm.checkTargets(bareTwin).length === 0, JSON.stringify(rsm.checkTargets(bareTwin)));
+  check("gate: two real duplicates in the same place still fail (both name the city, or neither does)", rsm.checkTargets(sameInCity).some((e) => /cannibalisation/.test(e)) && rsm.checkTargets(sameBare).some((e) => /cannibalisation/.test(e)), JSON.stringify([rsm.checkTargets(sameInCity), rsm.checkTargets(sameBare)]));
   const plc = [{ city: "Tracy", state: "CA", label: "Tracy, CA" }, { city: "Livermore", state: "CA", label: "Livermore, CA" }];
   check("research: a page about another city is not the target page (We buy houses Livermore CA is not 'we buy houses tracy ca')", rsm.queryMatchesPage("we buy houses tracy ca", "We buy houses Tracy CA", plc) === true && rsm.queryMatchesPage("we buy houses tracy ca", "We buy houses Livermore CA", plc) === false);
   const noNum = JSON.parse(JSON.stringify(tg)); const nsI = noNum.clusters.findIndex((c) => c.seed !== true); noNum.clusters[nsI].volume.value = null;
