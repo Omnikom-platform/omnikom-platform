@@ -87,9 +87,11 @@ function cdpConn(wsUrl) {
 async function waitFor(fn, ms, step = 400) { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, step)); } return null; }
 
 // ---- launch the real Edge, drive it by CDP, hand the page session to work(), always clean up ----
-async function withEdge(opts, work) {
-  const { socksPort = 1081, debugPort = 9335, profileName = 'omnikom-audit-browser' } = opts;
-  const gate = await exitIsUS(socksPort);
+// deps = the test seam (a stub launcher, gate, CDP client); production passes none.
+export async function withEdge(opts, work) {
+  const { socksPort = 1081, profileName = 'omnikom-audit-browser', deps = {} } = opts;
+  const spawnEdge = deps.spawn || spawn, openCdp = deps.cdpConn || cdpConn, kill = deps.killByProfile || killByProfile;
+  const gate = await (deps.exitIsUS || exitIsUS)(socksPort);
   if (!gate.ok) throw new Error('US exit gate failed (loc=' + gate.loc + ' ip=' + gate.ip + '): no browser opened');
   const base = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), profileName);
   let lastErr;
@@ -102,45 +104,44 @@ async function withEdge(opts, work) {
     const args = [
       '--user-data-dir=' + profileDir,
       '--proxy-server=socks5://127.0.0.1:' + socksPort,
-      '--remote-debugging-port=' + debugPort,
+      '--remote-debugging-port=0',              // Edge picks a free port: parallel lanes never share one (a fixed 9335 sent every lane to lane 1's Edge)
       '--remote-allow-origins=*',               // newer Edge rejects a CDP ws upgrade whose Origin is not allow-listed
       '--disable-features=msImplicitSignin',
       '--disable-sync', '--no-first-run', '--no-default-browser-check',
       '--new-window', '--window-size=1300,900', 'about:blank',
     ];
-    const proc = spawn(edgeExe(), args, { detached: false, stdio: 'ignore' });
-    let bconn, conn, targetId;
+    const proc = spawnEdge(deps.spawn ? 'msedge' : edgeExe(), args, { detached: false, stdio: 'ignore' });
+    let bconn, conn, targetId, port;
     const cleanup = async () => {
       if (conn) conn.close();
       if (bconn) { try { await bconn.send('Target.closeTarget', { targetId }); } catch {} bconn.close(); }
       try { proc.kill(); } catch {}
       try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 10000 }); } catch {}
-      killByProfile(runId);                 // unique dir -> kills only THIS run's Edge, never a sibling reader's
+      kill(runId);                          // unique dir -> kills only THIS run's Edge, never a sibling reader's
       await new Promise((r) => setTimeout(r, 1200));
       try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {}
     };
     try {
-      // Edge may honor the requested port or downgrade it to 0 (random) and write the real one to DevToolsActivePort.
-      let port = debugPort;
-      let ver = await waitFor(async () => { try { return await httpJson('http://127.0.0.1:' + debugPort + '/json/version'); } catch { return null; } }, 15000);
-      if (!ver) {
-        const rp = await waitFor(async () => { try { const m = fs.readFileSync(dtapFile, 'utf8').match(/^(\d+)/); return (m && +m[1] > 0) ? m[1] : null; } catch { return null; } }, 10000);
-        if (rp) { port = rp; ver = await waitFor(async () => { try { return await httpJson('http://127.0.0.1:' + port + '/json/version'); } catch { return null; } }, 8000); }
-      }
-      if (!ver || !ver.webSocketDebuggerUrl) throw new Error('DevTools endpoint never came up (requested port ' + debugPort + ', attempt ' + attempt + ')');
-      bconn = cdpConn(ver.webSocketDebuggerUrl); await bconn.ready;
+      // The port is read ONLY from this launch's own profile dir (DevToolsActivePort), never from a shared fixed port.
+      port = await waitFor(async () => { try { const m = fs.readFileSync(dtapFile, 'utf8').match(/^(\d+)/); return (m && +m[1] > 0) ? m[1] : null; } catch { return null; } }, 15000);
+      const ver = port && await waitFor(async () => { try { return await httpJson('http://127.0.0.1:' + port + '/json/version'); } catch { return null; } }, 8000);
+      if (!ver || !ver.webSocketDebuggerUrl) throw new Error('DevTools endpoint never came up (own DevToolsActivePort, attempt ' + attempt + ')');
+      bconn = openCdp(ver.webSocketDebuggerUrl); await bconn.ready;
       const created = await bconn.send('Target.createTarget', { url: 'about:blank' }); targetId = created.targetId;
-      conn = cdpConn('ws://127.0.0.1:' + port + '/devtools/page/' + targetId); await conn.ready;
+      conn = openCdp('ws://127.0.0.1:' + port + '/devtools/page/' + targetId); await conn.ready;
     } catch (e) {
       lastErr = e; await cleanup();
       if (attempt < 2) { await new Promise((r) => setTimeout(r, 2000)); continue; }   // retry the LAUNCH only
       throw lastErr;
     }
     // Connected. Run the caller's work exactly once -- a live Google load is never retried (M373 pacing).
-    try { return await work(conn); } finally { await cleanup(); }
+    try { return await work(conn, { runId, port }); } finally { await cleanup(); }
   }
   throw lastErr || new Error('withEdge: all launch attempts failed');
 }
+
+// one line per lane launch: which lane, the URL it loads, its own DevTools port
+function laneLog(lane, url, port) { console.error('[us-browser-reader] lane=' + lane + ' url=' + url + ' port=' + port); }
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -219,22 +220,25 @@ async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, wait
 }
 
 // ---- dry smoke test (non-Google): launch + CDP + navigate + read outerHTML, to validate the mechanism ----
-export async function dry({ url = 'https://example.com/', socksPort = 1081, debugPort = 9335 } = {}) {
-  return withEdge({ socksPort, debugPort }, async (conn) => {
+export async function dry({ url = 'https://example.com/', socksPort = 1081, lane = null } = {}) {
+  return withEdge({ socksPort }, async (conn, { runId, port }) => {
+    laneLog(lane || runId, url, port);
     const { html } = await loadAndRead(conn, url, { settleMs: 4000 });
+    const loaded = await conn.send('Runtime.evaluate', { expression: 'location.href', returnByValue: true }).then((r) => r.result.value).catch(() => null);
     const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
-    return { url, bytes: html.length, title: title.trim().slice(0, 80), sample: html.slice(0, 200) };
+    return { url, loaded, bytes: html.length, title: title.trim().slice(0, 80), sample: html.slice(0, 200) };
   });
 }
 
 // ---- public reader ----
-// opts: { query, city, geo, which:'serp'|'trends', socksPort, debugPort, dumpDir }
+// opts: { query, city, geo, which:'serp'|'trends', socksPort, dumpDir, lane }
 // returns {rows, footer, footerCity, robot} for serp, or {series, regions, robot} for trends.
 export async function read(opts) {
-  const { which = 'serp', query = '', geo = 'US', socksPort = 1081, debugPort = 9335, dumpDir = null } = opts;
-  return withEdge({ socksPort, debugPort }, async (conn) => {
+  const { which = 'serp', query = '', geo = 'US', socksPort = 1081, dumpDir = null, lane = null } = opts;
+  return withEdge({ socksPort }, async (conn, { runId, port }) => {
     if (which === 'serp') {
       const url = 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&num=20&pws=0&gl=us&hl=en';
+      laneLog(lane || runId, url, port);
       const loadOpts = { settleMs: 8000, waitForSel: 'a h3', scroll: true };
       const result = await readWithRecovery(conn, url, {
         load: () => loadAndRead(conn, url, loadOpts),
@@ -243,6 +247,7 @@ export async function read(opts) {
       return { which, query, url, ...result };
     } else {
       const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(query);
+      laneLog(lane || runId, url, port);
       const loadOpts = { settleMs: 10000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, waitNet: true, waitNetMs: 18000, scroll: true };
       const result = await readWithRecovery(conn, url, {
         load: () => loadAndRead(conn, url, loadOpts),
@@ -260,9 +265,9 @@ export async function read(opts) {
 }
 
 // ---- WALK spike: dump raw rendered HTML + trends payloads, NO parsing (used to capture the test fixtures) ----
-export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = 1081, debugPort = 9335, dumpDir }) {
+export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = 1081, dumpDir }) {
   fs.mkdirSync(dumpDir, { recursive: true });
-  return withEdge({ socksPort, debugPort }, async (conn) => {
+  return withEdge({ socksPort }, async (conn) => {
     const out = {};
     if (serpQuery) {
       const url = 'https://www.google.com/search?q=' + encodeURIComponent(serpQuery) + '&num=20&pws=0&gl=us&hl=en';
@@ -378,7 +383,7 @@ const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.rea
 if (isMain) {
   const mode = argOf('--mode', 'read');
   if (mode === 'dry') {
-    dry({ url: argOf('--url', 'https://example.com/'), socksPort: +argOf('--socks', '1081'), debugPort: +argOf('--port', '9335') })
+    dry({ url: argOf('--url', 'https://example.com/'), socksPort: +argOf('--socks', '1081'), lane: argOf('--lane', null) })
       .then((r) => { console.log(JSON.stringify(r)); process.exit(0); })
       .catch((e) => { console.error('DRY ERROR:', e.message); process.exit(1); });
   } else if (mode === 'spike') {
@@ -386,7 +391,7 @@ if (isMain) {
     const trendsQuery = argOf('--trends', '');
     const geo = argOf('--geo', 'US');
     const dumpDir = argOf('--dump', '.');
-    spike({ serpQuery, trendsQuery, geo, dumpDir, socksPort: +argOf('--socks', '1081'), debugPort: +argOf('--port', '9335') })
+    spike({ serpQuery, trendsQuery, geo, dumpDir, socksPort: +argOf('--socks', '1081') })
       .then((r) => { console.log(JSON.stringify(r, null, 1)); process.exit(0); })
       .catch((e) => { console.error('SPIKE ERROR:', e.message); process.exit(1); });
   } else {
@@ -395,8 +400,7 @@ if (isMain) {
   const geo = argOf('--geo', 'US');
   const dumpDir = argOf('--dump', null);
   const socksPort = +argOf('--socks', '1081');
-  const debugPort = +argOf('--port', '9335');
-  read({ which, query, geo, dumpDir, socksPort, debugPort })
+  read({ which, query, geo, dumpDir, socksPort, lane: argOf('--lane', null) })
     .then((r) => { console.log(JSON.stringify(r)); process.exit(0); })
     .catch((e) => { console.error('READER ERROR:', e.message); process.exit(1); });
   }
