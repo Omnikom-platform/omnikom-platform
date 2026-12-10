@@ -79,6 +79,9 @@ async function scenarios(dir) {
       check("case " + (i * 5 + 2) + ": --final with no staff sign stops, one line, writes nothing", f0.code === 1 && /^STOP: no staff sign/.test(f0.err) && f0.err.split("\n").length === 1 && f0.files.length === 0, "exit " + f0.code + " " + JSON.stringify(f0.err.slice(0, 200)) + " files " + f0.files.join());
       const bad = run(r, ["--sign-by", "  "]);
       check("case " + (i * 5 + 3) + ": a sign with no name is a usage fault and writes no sign file", bad.code === 2 && /--sign-by needs the name of the member of staff/.test(bad.err) && !fs.existsSync(signFile(r)), "exit " + bad.code + " " + bad.err.slice(0, 160));
+      // --final and --sign-by in one go is refused before anything is built: two steps, nothing written
+      const both = run(r, ["--final", "--sign-by", "Abdo"]);
+      check("case " + (i * 5 + 19) + ": --final with --sign-by together is a usage fault (exit 2, the two-steps line) and writes no sign file and no final file", both.code === 2 && /--final and --sign-by are two steps/.test(both.err) && both.files.length === 0 && !fs.existsSync(signFile(r)), "exit " + both.code + " " + both.err.slice(0, 200) + " files " + both.files.join());
       const s = run(r, ["--sign-by", i === 0 ? "Abdo" : "Dave"]);
       const sign = fs.existsSync(signFile(r)) ? readJson(signFile(r)) : null;
       check("case " + (i * 5 + 4) + ": a named staff sign writes the sign file for the draft it covers", s.code === 0 && sign && sign.by === (i === 0 ? "Abdo" : "Dave") && /^[0-9a-f]{64}$/.test(sign.draftSha256 || "") && /^\d{4}-\d{2}-\d{2}T/.test(sign.at || ""), "exit " + s.code + " " + s.err.slice(0, 160) + " sign " + JSON.stringify(sign));
@@ -116,6 +119,7 @@ const MUTANTS = [
   { name: "any hash passes", patches: [{ file: "client-copy-final.mjs", from: "if (s.draftSha256 !== sha256(draftHtml)) return", to: "if (false) return" }], expect: [/^case 11:/] },
   { name: "nameless sign passes", patches: [{ file: "client-copy-final.mjs", from: "if (!s || typeof s.by !== \"string\" || !s.by.trim() || typeof s.draftSha256 !== \"string\") return", to: "if (false) return" }], expect: [/^case 14:/, /^case 15:/, /^case 16:/] },
   { name: "not-JSON sign passes", patches: [{ file: "client-copy-final.mjs", from: "catch { return \"STOP: the staff sign is not JSON\"; }", to: "catch { s = { by: \"x\", draftSha256: sha256(draftHtml) }; }" }], expect: [/^case 17:/] },
+  { name: "final and sign in one go", patches: [{ file: "analysis-copy.mjs", from: "if (opt.final && \"--sign-by\" in opt) usage(", to: "if (false) usage(" }], expect: [/^case 19:/, /^case 24:/] },
   { name: "empty sign-by signs", patches: [{ file: "analysis-copy.mjs", from: "if (\"--sign-by\" in opt && !opt[\"--sign-by\"].trim()) usage(", to: "if (false) usage(" }], expect: [/^case 3:/, /^case 8:/] },
 ];
 if (isMain(import.meta.url)) {
