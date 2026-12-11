@@ -31,6 +31,8 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   ];
   const calls = [];
   let loc = 'US', regFail = false, keepFail = false, stopFail = false;
+  const exits = [];   // one promise per keeper the fake proc keep started, settled by its 'exit': an ended child stays a zombie of this process until the event loop sees it, and a sweep that never yields would count it
+  const reap = async (ms = 10000) => { let t; await Promise.race([Promise.all(exits), new Promise(r => { t = setTimeout(r, ms); })]); clearTimeout(t); };   // bounded: a keeper that never exits is still there for the sweep to count
   const keeps = {};   // what the fake proc.exe holds: name -> pid of a real keeper process
   const treeKill = pid => { if (isWin) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 }); else try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
   const fake = (cmd, args, opts) => {
@@ -39,7 +41,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     if (cmd === fakeProc && args[0] === 'keep') {   // proc keep <name> [--why <text>] -- <cmd...>: start the command for real, outside this process, with the caller's env and cwd
       if (keepFail) return { status: 2, stdout: '', stderr: 'refused: ' + args[1] + ' is already kept' };
       const at = args.indexOf('--'), c = spawn(args[at + 1], args.slice(at + 2), { detached: true, stdio: 'ignore', windowsHide: true, env: opts.env, cwd: opts.cwd });
-      c.unref(); keeps[args[1]] = c.pid; started.push({ pid: c.pid, at: Date.now() });
+      c.unref(); exits.push(new Promise(res => c.once('exit', res))); keeps[args[1]] = c.pid; started.push({ pid: c.pid, at: Date.now() });
       return { status: 0, stdout: 'kept ' + args[1] + ' pid ' + c.pid + '\n' };
     }
     if (cmd === fakeProc && args[0] === 'stop' && stopFail) return { status: 5, stdout: '', stderr: 'boom: access denied' };
@@ -299,6 +301,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     });
     await t('q after off, no keeper and no fake ssh of this test is left running (a seeded fault must not leave a keeper that loops on ssh forever)', async () => {
       await run(['tunnels', 'off']);
+      await reap();
       const pids = ownTree(started, readTable(undefined, started.map(s => s.pid)), { deadOk: true });
       const kid = new Set(started.map(s => s.pid));
       // measurement for CI (Linux): per swept pid its /proc state letter, ppid, who that parent is, whether the parent lives, and its command line; read before the kill
@@ -315,6 +318,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     });
   } finally {
     await run(['tunnels', 'off']).catch(() => {});
+    await reap();
     sweep();   // a mutant that breaks off, or a failing check, must not leave a keeper behind: kill every keeper and fake ssh that this test's CLI copy started
     rmSync(root, { recursive: true, force: true });
   }
