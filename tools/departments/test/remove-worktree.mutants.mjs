@@ -22,6 +22,9 @@ const MUTANTS = [
   ["the folder check after git's exit 0 removed", A, "const left = existsSync(root);", "const left = false;", "(9)"],
   ["the read pass skipped", A, "if (plan.blockers.length || plan.unreadable) {", "if (false) {", "(10)"],
   ["the link test in the walk removed", A, "if (st.isSymbolicLink()) { out.links.push(p); continue; }", "", "(11)"],
+  ["(m1) leftover: the worktree-list check removed", A, "if (heldByGit(repo, root)) refuse(", "if (false) refuse(", "(r1)"],
+  ["(m2) leftover: the ancestor check removed", A, "if (!merged(repo, branch)) refuse(", "if (false) refuse(", "(r2)"],
+  ["(m3) leftover: the builders/ check removed", A, "if (!BUILDERS.test(slash(root))) refuse(", "if (false) refuse(", "(r3)"],
   ["readLeft: the try around readdir removed", A, "let names; try { names = readdir(dir); } catch (e) { out.unreadable = out.unreadable || { code: (e && e.code) || 'ERR', path: dir }; return; }", "const names = readdir(dir);", "(12a)"],
   ["leftEntries: the try around readdir removed", A, "try { return { entries: readdir(root), unreadable: null }; } catch (e) { return { entries: [], unreadable: { code: (e && e.code) || 'ERR', path: root } }; }", "return { entries: readdir(root), unreadable: null };", "(12c)"],
 ];
