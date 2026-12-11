@@ -34,6 +34,7 @@
   { "file": "test-ai-oneshot.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 367 },
   { "file": "test-ai-ask-engine.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 6 },
   { "file": "test-analysis-check.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 13 },
+  { "file": "test-model-eval.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 20 },
   { "file": "test-work-browser.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
   { "file": "test-pidtree.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-demand-label.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
