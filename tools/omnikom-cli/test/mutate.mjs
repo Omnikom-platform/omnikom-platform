@@ -1225,7 +1225,7 @@ const MUTANTS = [
   ["[take7c] seo take: a resumed run starts seo run", "commands/take.mjs", "resumed ? 'resume' : 'run'", "'run'", 'unit', ['takeTests']],
   ["[take7c] seo take: a resume without its folder starts a child", "commands/take.mjs", "if (!ownsFolder(pewp, run.id)) {", "if (false) {", 'unit', ['takeTests']],
   ["[take7c] seo take: an outbox of another run counts as the folder", "commands/take.mjs", "JSON.parse(l).run === id", "JSON.parse(l).run !== undefined", 'unit', ['takeTests']],
-  ["[take7c] seo take: approve.mjs's refusal is not the reason", "commands/take.mjs", "lastLine(r.stdout) || ", "", 'unit', ['takeTests']],
+  ["[take7c] seo take: approve.mjs's refusal is not the reason", "commands/take.mjs", "lastLine(r.stdout) || lastLine(r.stderr) || 'approve.mjs did not finish'", "lastLine(r.stderr) || 'approve.mjs did not finish'", 'unit', ['takeTests']],
   ["[take7c] seo take: a pending approval with no need waits", "commands/take.mjs", "&& String(x.detail || '').trim()", "", 'unit', ['takeTests']],
   ["[take7c] seo take: an unsigned approval does not wait", "commands/take.mjs", "if (open.length) {", "if (false) {", 'unit', ['takeTests']],
   ["sink: a call's value dropped", "lib/run-sink.mjs", "return r.value === undefined || r.value === '' ? null : r.value;", "return null;", 'unit', ['runSinkTests']],
