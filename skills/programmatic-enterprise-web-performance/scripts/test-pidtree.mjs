@@ -118,6 +118,14 @@ async function scenarios(dir) {
     ({ w, io } = mk());
     code = await mod.run(["open"], io);
     check(name + " decoy: a recorded pid that now belongs to a process with another start time (reused) is not killed", alive(other) && w.kills.length === 0 && code === 0, JSON.stringify({ code, otherAlive: alive(other), kills: w.kills }));
+    // 3d. the JOIN: a browser with no record holds the profile (its DevToolsActivePort is older than the spawn and its port answers); the new spawn hands over to it and ends.
+    // open must not believe that port: it ends with one BLOCKED line (exit 3), kills nothing, keeps the decoy, and records no port.
+    fs.rmSync(path.join(home, "state.json"), { force: true });
+    ({ w, io } = mk({ activePort: async () => ({ port: 9222, mtimeMs: 1_000_000 - 99_999 }) }));
+    code = await mod.run(["open"], io);
+    const st3d = (() => { try { return JSON.parse(fs.readFileSync(path.join(home, "state.json"), "utf8")); } catch { return null; } })();
+    check(name + " join: a browser with no record holds the profile: open does not join it (exit 3, one BLOCKED line, nothing killed, no port recorded)",
+      code === 3 && w.lines.filter((l) => /^BLOCKED: /.test(l)).length === 1 && w.kills.length === 0 && alive(profileHolder) && (!st3d || st3d.port === null), JSON.stringify({ code, kills: w.kills, lines: w.lines, st3d }));
     killNow(other); killNow(profileHolder);
   }
   for (const pid of started) killNow(pid);

@@ -1,7 +1,7 @@
 // The pid-tree reader of the three browser scripts (clean-browser.mjs, direct-browser.mjs, work-browser.mjs; KILL-NARROW, owner 2026-12-11).
 // A script ends only processes in the tree of a pid IT started: a record { pid, created } written at its own spawn, then every descendant by the ParentProcessId chain.
-// The process table holds ProcessId, ParentProcessId and the start time (CreationDate) and nothing else: no process name and no command line is read here, so a process that
-// merely looks like ours (same name, same --user-data-dir) is never picked. Windows: Get-CimInstance Win32_Process. Elsewhere (CI): ps -o pid=,ppid=,lstart=.
+// The process table holds ProcessId, ParentProcessId and the start time (CreationDate) and nothing else: a process that merely looks like ours
+// (the same program file, the same profile folder in its arguments) is never picked. Windows: Get-CimInstance Win32_Process. Elsewhere (CI): ps -o pid=,ppid=,lstart=.
 import { spawnSync } from "node:child_process";
 
 export const TOLERANCE_MS = 3000; // ps counts whole seconds and its start time can move by one between two reads
