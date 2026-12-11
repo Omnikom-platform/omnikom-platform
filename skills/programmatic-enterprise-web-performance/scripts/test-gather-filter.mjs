@@ -95,6 +95,8 @@ async function collected(opts, env = null, profile = PROFILE) {
   const top = path.join(TMP, 'c' + (seq++)), t = path.join(top, 'collector', 'src');
   for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'stage2.mjs', 'discover.mjs', 'index-tier.mjs', 'rival-reads.mjs']) put(path.join(t, f), fs.readFileSync(path.join(SRC, f), 'utf8'));
   copyIf(SRC, t, 'client-plan.mjs');
+  for (const f of ['exits.mjs', 'errors.mjs', 'keep-pages.mjs']) copyIf(SRC, t, f);   // collect.mjs imports laneCap (ENGINE-F21) and the page keeper (PAGE-KEEP)
+  put(path.join(top, 'scripts', 'lib-pace.mjs'), fs.readFileSync(path.join(SRC, '..', '..', 'scripts', 'lib-pace.mjs'), 'utf8'));   // stage 2's exit rest (ENGINE-F4-REST), imported by collect.mjs
   placeRules(path.join(top, 'scripts'));
   copyIf(SRC, t, 'reading.mjs');
   for (const [f, text] of Object.entries(STUBS)) put(path.join(t, f), text.replace(/\bEXP /g, 'export '));
