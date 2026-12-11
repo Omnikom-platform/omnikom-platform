@@ -63,7 +63,9 @@ async function scenarios(dir, mu) {
     check("A5: portForExit and the engine's egress give the same port for every name", same && X.portForExit?.("us1", D) === 1081 && X.portForExit?.("geo", D) === null, String(same));
     // one source: the other files keep no port math or IP of their own
     const rd = (f) => fs.readFileSync(path.join(SRC, f), "utf8");
-    const own = [["net.mjs", /1080\s*\+/], ["engine.mjs", /1080\s*\+/], ["us-browser-reader.mjs", NOIP]].filter(([f, re]) => re.test(rd(f))).map(([f]) => f);
+    const code = (f) => rd(f).replace(/(^|\s)\/\/.*$/gm, "$1");   // comments may name a port; code may not
+    const PORTMATH = /1080\s*[+-]|[+-]\s*1080\b|['"]?\b108[1-5]\b/;   // exit port arithmetic or an exit port literal
+    const own = [["net.mjs", PORTMATH], ["engine.mjs", PORTMATH], ["us-browser-reader.mjs", PORTMATH], ["us-browser-reader.mjs", NOIP]].filter(([f, re]) => re.test(code(f))).map(([f]) => f);
     const wb = fs.readFileSync(path.join(here, "work-browser.mjs"), "utf8");
     check("one source: net.mjs, engine.mjs, the reader and work-browser.mjs hold no port math or IP", !own.length && !NOIP.test(wb), JSON.stringify(own));
   } finally { rmTmp(tmp); }
