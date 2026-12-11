@@ -12,7 +12,7 @@ import { portForExit } from './exits.mjs';
 export async function serpViaUsBrowser(job, read = usBrowserRead) {
   const r = await read({ which: 'serp', query: job.s.query, city: job.s.city, socksPort: portForExit(job.egress) ?? undefined, dumpDir: job.keepDir });
   // {robot:true} | {blocked:true,wall} | {serp,footerCity} -- us-browser-fallback.mjs (pure, unit-tested); wallKind + wallText say why a wall held (stage2 outcome line)
-  return { ...usReaderToFb(r), wallKind: r && r.wallKind, wallText: r && r.wallText };
+  return { ...usReaderToFb(r), wallKind: r && r.wallKind, wallText: r && r.wallText, recovered: r && r.recovered, edgePid: r && r.edgePid };
 }
 
 const jitter = () => new Promise(r => setTimeout(r, 6000 + Math.random() * 8000));
@@ -51,7 +51,7 @@ export async function wikiEntity(city) {
   let extract = '', coords = null; try { const j = JSON.parse(r.body); extract = (j.extract || '').slice(0, 160); coords = j.coordinates || null; } catch {}
   return { city: city.city, status: r.status, extract, coords, source: 'wikimedia', at: Date.now() };
 }
-export async function browserJob(job, headless = process.env.HEADLESS !== '0') {
+export async function browserJob(job, headless = process.env.HEADLESS !== '0', seams = {}) {   // seams.read = the test seam of the US reader
   await jitter();                                            // desync simultaneous hits from one IP
   const cityStr = typeof job.city === 'string' ? job.city : (job.city && job.city.city) || '';
   const dirStr = (job.dir && job.dir.name) || '';
@@ -64,9 +64,9 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0') {
       try { return await withSwap(pid, headless, (p, h) => readPage({ url, selector: 'a h3', egress: job.egress || 'us', profileId: p, headless: h, extract: 'serp', device: serpDevice })); }
       catch (e) { return { r: { result: 'ERROR', error: String(e.message).slice(0, 120) }, swaps: 0 }; }
     };
-    const { r, via, swaps } = await readSerp({ reader: () => serpViaUsBrowser(job), headless: headlessRead });
+    const { r, via, swaps } = await readSerp({ reader: () => serpViaUsBrowser(job, seams.read), headless: headlessRead });
     if (r.result === 'BLOCK' && !r.wall) r.wall = wallKindOf({ text: r.wallText, status: r.status });   // a headless wall: kind from its page text
-    return { type: 'serp', query: job.s.query, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, wall: r.wall, wallText: r.wallText, swaps, source: via, at: Date.now() };
+    return { type: 'serp', query: job.s.query, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, wall: r.wall, wallText: r.wallText, recovered: r.recovered, edgePid: r.edgePid, swaps, source: via, at: Date.now() };
   }
   if (job.type === 'index') {
     const url = 'https://www.google.com/search?q=' + encodeURIComponent('site:' + job.domain) + '&num=20&pws=0&gl=us&hl=en';

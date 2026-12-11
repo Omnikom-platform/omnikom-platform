@@ -21,12 +21,13 @@ export function usReaderToFb(r) {
 // fb = usReaderToFb(...) result; r = the datacenter result, kept as the base when both paths are walled.
 // Returns { r, via } to apply, or null to keep the datacenter result unchanged (the reader cleared but found no organic).
 export function usSerpFallback(fb, r) {
+  const ran = fb && fb.edgePid != null ? { recovered: fb.recovered, edgePid: fb.edgePid } : {};   // what the wall ladder did and which Edge ran it: kept for the stage-2 outcome line
   if (fb && fb.serp && (fb.serp.organic || []).length)
-    return { r: { status: 200, result: 'PASS', serp: fb.serp, names: fb.serp.organic.map(o => o.title), diag: r && r.diag }, via: 'us-browser-reader' };
+    return { r: { status: 200, result: 'PASS', serp: fb.serp, names: fb.serp.organic.map(o => o.title), diag: r && r.diag, ...ran }, via: 'us-browser-reader' };
   if (fb && fb.robot)
-    return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, diag: { reason: 'robot wall on both the datacenter path and the US real-Edge reader' } }, via: 'us-browser-reader' };
+    return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, ...ran, diag: { reason: 'robot wall on both the datacenter path and the US real-Edge reader' } }, via: 'us-browser-reader' };
   if (fb && fb.blocked)
-    return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, diag: { reason: 'the US real-Edge reader was walled too (' + (fb.wall || 'status') + '): the recovery ladder ran and the wall held -- BLOCKED for this run only, no cooldown (CLAUDE.md rule 4)' } }, via: 'us-browser-reader' };
+    return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, ...ran, diag: { reason: 'the US real-Edge reader was walled too (' + (fb.wall || 'status') + '): the recovery ladder ran and the wall held -- BLOCKED for this run only, no cooldown (CLAUDE.md rule 4)' } }, via: 'us-browser-reader' };
   return null;
 }
 // readSerp: the order of one Google serp read. The US real, non-headless Edge reader goes FIRST (the path the owner proved 2026-11-21, us-browser-reader.mjs:4-5);

@@ -136,7 +136,7 @@ export async function withEdge(opts, work) {
       throw lastErr;
     }
     // Connected. Run the caller's work exactly once -- a live Google load is never retried (M373 pacing).
-    try { return await work(conn, { runId, port }); } finally { await cleanup(); }
+    try { return await work(conn, { runId, port, pid: proc.pid }); } finally { await cleanup(); }
   }
   throw lastErr || new Error('withEdge: all launch attempts failed');
 }
@@ -239,7 +239,7 @@ export async function dry({ url = 'https://example.com/', socksPort = portForExi
 // returns {rows, footer, footerCity, robot} for serp, or {series, regions, robot} for trends.
 export async function read(opts) {
   const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null } = opts;
-  return withEdge({ socksPort }, async (conn, { runId, port }) => {
+  return withEdge({ socksPort }, async (conn, { runId, port, pid }) => {
     if (which === 'serp') {
       const url = 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&num=20&pws=0&gl=us&hl=en';
       laneLog(lane || runId, url, port);
@@ -248,7 +248,7 @@ export async function read(opts) {
         load: () => loadAndRead(conn, url, loadOpts),
         parse: (r) => { if (dumpDir) writeKept(dumpDir, 'google-serp-us.html', r.html); return { ...parseSerpHtml(r.html), htmlBytes: r.html.length }; },
       });
-      return { which, query, url, ...result };
+      return { which, query, url, ...result, edgePid: pid };
     } else {
       const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(query);
       laneLog(lane || runId, url, port);
