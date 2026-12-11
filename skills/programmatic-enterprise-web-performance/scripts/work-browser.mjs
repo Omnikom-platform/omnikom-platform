@@ -18,14 +18,16 @@ import os from "node:os";
 import net from "node:net";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { listProcs, killPid, rootOf, closeRecorded, treeGone } from "./lib-pidtree.mjs";
 import { spawnBrowser as libSpawnBrowser } from "./lib-browser-profile.mjs";
 import { keepProcess } from "./lib-keep.mjs";
 
-const TUNNEL_PORT = 1081;
-const DEFAULT_IP = "34.42.198.254";
+// the port and the IP come from the one exit registry; a scripts copy with no collector/ beside it names the file in PEWP_EXITS
+const { EXITS } = await import(process.env.PEWP_EXITS ? pathToFileURL(process.env.PEWP_EXITS).href : new URL("../collector/src/exits.mjs", import.meta.url).href);
+const TUNNEL_PORT = EXITS.us.socksPort;
+const DEFAULT_IP = EXITS.us.expectIp;
 const POLITE_WAIT_MS = 20_000, TUNNEL_WAIT_MS = 10_000, PORT_WAIT_MS = 180_000; // the measured bound of this laptop under load: tools/omnikom-cli/lib/browser.mjs DEVTOOLS_WAIT_MS
 // The flag is built from parts: this script only READS a command line for it and never launches with it (spawnBrowser does), and test-browser-profile.mjs
 // fails any script that names the flag in code.

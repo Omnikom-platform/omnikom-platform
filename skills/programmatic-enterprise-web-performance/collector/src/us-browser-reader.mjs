@@ -32,7 +32,8 @@ import { fileURLToPath } from 'node:url';
 import { recoverWall } from '../../scripts/lib-wall-io.mjs';
 import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mjs imports only pool.mjs
 
-const US_IP = '34.42.198.254';
+import { EngineError } from './errors.mjs';
+import { checkExit, exitForPort, portForExit } from './exits.mjs';   // the registry holds the ports and IPs; the gate is cached per exit
 const EDGE_PATHS = [
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
@@ -57,13 +58,11 @@ function seedProfile(dir) {
 }
 
 // ---- the loc=US gate (never open a browser unless the tunnel really exits at our US machine) ----
-export async function exitIsUS(socksPort = 1081) {
-  try {
-    const out = execFileSync('curl.exe', ['-s', '-m', '20', '--socks5-hostname', '127.0.0.1:' + socksPort, 'https://www.cloudflare.com/cdn-cgi/trace'], { encoding: 'utf8', timeout: 25000 });
-    const loc = (out.match(/^loc=(\S+)/m) || [])[1];
-    const ip = (out.match(/^ip=(\S+)/m) || [])[1];
-    return { ok: loc === 'US' && ip === US_IP, loc, ip };
-  } catch (e) { return { ok: false, error: String(e.message).slice(0, 120) }; }
+export async function exitIsUS(socksPort = portForExit('us')) {
+  const ex = exitForPort(socksPort);
+  if (!ex) return { ok: false, error: 'port ' + socksPort + ' is not an exit of the registry' };
+  try { const r = await checkExit(ex.name); return { ok: true, loc: r.loc, ip: r.ip, exit: ex.name }; }
+  catch (e) { return { ok: false, exit: ex.name, code: e.code, error: String(e.message).slice(0, 120) }; }
 }
 
 // ---- a tiny raw-CDP client over one page target's WebSocket ----
@@ -90,10 +89,10 @@ async function waitFor(fn, ms, step = 400) { const t0 = Date.now(); while (Date.
 // ---- launch the real Edge, drive it by CDP, hand the page session to work(), always clean up ----
 // deps = the test seam (a stub launcher, gate, CDP client); production passes none.
 export async function withEdge(opts, work) {
-  const { socksPort = 1081, profileName = 'omnikom-audit-browser', deps = {} } = opts;
+  const { socksPort = portForExit('us'), profileName = 'omnikom-audit-browser', deps = {} } = opts;
   const spawnEdge = deps.spawn || spawn, openCdp = deps.cdpConn || cdpConn, kill = deps.killByProfile || killByProfile;
   const gate = await (deps.exitIsUS || exitIsUS)(socksPort);
-  if (!gate.ok) throw new Error('US exit gate failed (loc=' + gate.loc + ' ip=' + gate.ip + '): no browser opened');
+  if (!gate.ok) { const why = 'US exit gate failed (' + (gate.error || 'loc=' + gate.loc + ' ip=' + gate.ip) + '): no browser opened'; throw gate.code ? new EngineError(gate.code, why, { exit: gate.exit }) : new Error(why); }
   const base = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), profileName);
   let lastErr;
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -224,7 +223,7 @@ async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, wait
 }
 
 // ---- dry smoke test (non-Google): launch + CDP + navigate + read outerHTML, to validate the mechanism ----
-export async function dry({ url = 'https://example.com/', socksPort = 1081, lane = null } = {}) {
+export async function dry({ url = 'https://example.com/', socksPort = portForExit('us'), lane = null } = {}) {
   return withEdge({ socksPort }, async (conn, { runId, port }) => {
     laneLog(lane || runId, url, port);
     const { html } = await loadAndRead(conn, url, { settleMs: 4000 });
@@ -238,7 +237,7 @@ export async function dry({ url = 'https://example.com/', socksPort = 1081, lane
 // opts: { query, city, geo, which:'serp'|'trends', socksPort, dumpDir, lane }
 // returns {rows, footer, footerCity, robot} for serp, or {series, regions, robot} for trends.
 export async function read(opts) {
-  const { which = 'serp', query = '', geo = 'US', socksPort = 1081, dumpDir = null, lane = null } = opts;
+  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null } = opts;
   return withEdge({ socksPort }, async (conn, { runId, port }) => {
     if (which === 'serp') {
       const url = 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&num=20&pws=0&gl=us&hl=en';
@@ -269,7 +268,7 @@ export async function read(opts) {
 }
 
 // ---- WALK spike: dump raw rendered HTML + trends payloads, NO parsing (used to capture the test fixtures) ----
-export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = 1081, dumpDir }) {
+export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = portForExit('us'), dumpDir }) {
   fs.mkdirSync(dumpDir, { recursive: true });
   return withEdge({ socksPort }, async (conn) => {
     const out = {};
