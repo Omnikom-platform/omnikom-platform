@@ -23,6 +23,8 @@ const root = testTmp("pewp-kitpatch-");
 const skill = path.join(root, "skill"), tmpRoot = path.join(root, "tmp");
 W(path.join(skill, "pipeline.json"), '{"steps": ["alpha"]}\n');
 W(path.join(skill, "scripts", "probe.mjs"), "export const x = 1;\n");
+W(path.join(skill, "playbooks", "phrases.md"), "PLAYBOOK TEXT\n");
+W(path.join(skill, "schemas", "models.json"), "MODELS TEXT\n");
 const outside = path.join(tmpRoot, "outside.txt");
 W(outside, "KEEP alpha\n");
 const driver = path.join(root, "driver.mjs");
@@ -31,12 +33,12 @@ W(driver, [
   'import { main } from ' + JSON.stringify(kitUrl) + ';',
   'const spec = JSON.parse(process.env.KITPATCH_SPEC);',
   'const MUTANTS = [{ name: "probe", patches: [spec], expect: [/^case 1:/] }];',
-  'const scenarios = async (dir) => [{ name: "case 1: the manifest still lists alpha", ok: fs.readFileSync(path.join(dir, "..", "pipeline.json"), "utf8").includes("alpha") }];',
-  'process.exit(await main({ label: "KIT PATCH", scenarios, MUTANTS, scriptsDir: ' + JSON.stringify(path.join(skill, "scripts")) + ', argv: process.argv.slice(2) }));',
+  'const scenarios = async (dir) => { if (process.env.KITPATCH_OUT && dir.includes("mutant")) fs.writeFileSync(process.env.KITPATCH_OUT, fs.existsSync(path.join(dir, "..", "playbooks", "phrases.md")) ? fs.readFileSync(path.join(dir, "..", "playbooks", "phrases.md"), "utf8") : "ABSENT"); if (process.env.KITPATCH_OUT2 && dir.includes("mutant")) fs.writeFileSync(process.env.KITPATCH_OUT2, fs.existsSync(path.join(dir, "..", "schemas", "models.json")) ? fs.readFileSync(path.join(dir, "..", "schemas", "models.json"), "utf8") : "ABSENT"); return [{ name: "case 1: the manifest still lists alpha", ok: fs.readFileSync(path.join(dir, "..", "pipeline.json"), "utf8").includes("alpha") }]; };',
+  'process.exit(await main({ label: "KIT PATCH", scenarios, MUTANTS, scriptsDir: process.env.KITPATCH_SCRIPTS, argv: process.argv.slice(2) }));',
 ].join("\n") + "\n");
 
-const run = (spec) => {
-  const c = spawnSync(process.execPath, [driver], { encoding: "utf8", timeout: 120000, windowsHide: true, env: { ...process.env, TEMP: tmpRoot, TMP: tmpRoot, TMPDIR: tmpRoot, KITPATCH_SPEC: JSON.stringify(spec) } });
+const run = (spec, extra = {}, scripts = path.join(skill, "scripts")) => {
+  const c = spawnSync(process.execPath, [driver], { encoding: "utf8", timeout: 120000, windowsHide: true, env: { ...process.env, TEMP: tmpRoot, TMP: tmpRoot, TMPDIR: tmpRoot, KITPATCH_SPEC: JSON.stringify(spec), KITPATCH_SCRIPTS: scripts, ...extra } });
   return { code: c.status, out: (c.stdout || "") + (c.stderr || "") };
 };
 const kept = () => fs.readFileSync(outside, "utf8") === "KEEP alpha\n";
@@ -49,6 +51,50 @@ r = run({ file: "../../outside.txt", from: "alpha", to: "beta" });
 check("c: a patch file that leaves the copy is refused, counted FAIL, never written", r.code === 1 && /FAIL mutant "probe": patch file \.\.\/\.\.\/outside\.txt leaves the mutant copy/.test(r.out) && kept(), r.out + " kept=" + kept());
 r = run({ file: outside, from: "alpha", to: "beta" });
 check("d: an absolute patch file is refused the same way and never written", r.code === 1 && /leaves the mutant copy/.test(r.out) && kept(), r.out + " kept=" + kept());
+
+// k1 (2026-12-11): the mutant copy holds ../playbooks beside rules/ and pipeline.json, so a test that reads a playbook runs in the copy as on the real tree
+const out = path.join(root, "k1-out.txt");
+r = run({ file: "../pipeline.json", from: "alpha", to: "beta" }, { KITPATCH_OUT: out });
+check("k1: the mutant copy holds playbooks/phrases.md with the real text", r.code === 0 && fs.existsSync(out) && fs.readFileSync(out, "utf8") === "PLAYBOOK TEXT\n", r.out + " copy saw: " + (fs.existsSync(out) ? JSON.stringify(fs.readFileSync(out, "utf8")) : "no file"));
+// k1c (2026-12-11): the copy holds ../schemas too (verify-ai reads schemas/models.json; without it :73 and :75 of test-verify.mjs are red in every copy)
+const out2 = path.join(root, "k1c-out.txt");
+r = run({ file: "../pipeline.json", from: "alpha", to: "beta" }, { KITPATCH_OUT2: out2 });
+check("k1c: the mutant copy holds schemas/models.json with the real text", r.code === 0 && fs.existsSync(out2) && fs.readFileSync(out2, "utf8") === "MODELS TEXT\n", r.out + " copy saw: " + (fs.existsSync(out2) ? JSON.stringify(fs.readFileSync(out2, "utf8")) : "no file"));
+// k1b: a skill folder with no playbooks/ fails loudly with the source path named, never copies nothing
+const bare = path.join(root, "bare");
+W(path.join(bare, "schemas", "models.json"), "{}\n"); // schemas present: only playbooks is missing
+W(path.join(bare, "pipeline.json"), '{"steps": ["alpha"]}\n');
+W(path.join(bare, "scripts", "probe.mjs"), "export const x = 1;\n");
+r = run({ file: "../pipeline.json", from: "alpha", to: "beta" }, {}, path.join(bare, "scripts"));
+check("k1b: no playbooks folder beside scripts/ fails with its path named, not a silent empty copy", r.code !== 0 && r.out.replace(/\\/g, "/").includes(path.join(bare, "playbooks").replace(/\\/g, "/")), r.out);
+
+// k1d: a skill folder with playbooks/ but no schemas/ fails with the schemas path named
+const bare2 = path.join(root, "bare2");
+W(path.join(bare2, "playbooks", "p.md"), "x\n");
+W(path.join(bare2, "pipeline.json"), '{"steps": ["alpha"]}\n');
+W(path.join(bare2, "scripts", "probe.mjs"), "export const x = 1;\n");
+r = run({ file: "../pipeline.json", from: "alpha", to: "beta" }, {}, path.join(bare2, "scripts"));
+check("k1d: no schemas folder beside scripts/ fails with its path named", r.code !== 0 && r.out.replace(/\\/g, "/").includes(path.join(bare2, "schemas").replace(/\\/g, "/")), r.out);
+
+// k1e (review 2026-12-11): a scripts folder that is not a skill (no pipeline.json beside it, as factory/advisor/engine) needs no playbooks/ or schemas/: its mutants run as before
+const plainDriver = path.join(root, "driver-plain.mjs");
+W(plainDriver, [
+  'import fs from "node:fs"; import path from "node:path";',
+  'import { main } from ' + JSON.stringify(kitUrl) + ';',
+  'const MUTANTS = [{ name: "probe", patches: [{ file: "probe.mjs", from: "x = 1", to: "x = 2" }], expect: [/^case 1:/] }];',
+  'const scenarios = async (dir) => [{ name: "case 1: probe still holds x = 1", ok: fs.readFileSync(path.join(dir, "probe.mjs"), "utf8").includes("x = 1") }];',
+  'process.exit(await main({ label: "KIT PLAIN", scenarios, MUTANTS, scriptsDir: process.env.KITPATCH_SCRIPTS, argv: process.argv.slice(2) }));',
+].join("\n") + "\n");
+const plain = path.join(root, "plain");
+W(path.join(plain, "engine", "probe.mjs"), "export const x = 1;\n");
+{
+  const c = spawnSync(process.execPath, [plainDriver], { encoding: "utf8", timeout: 120000, windowsHide: true, env: { ...process.env, TEMP: tmpRoot, TMP: tmpRoot, TMPDIR: tmpRoot, KITPATCH_SCRIPTS: path.join(plain, "engine") } });
+  const o = (c.stdout || "") + (c.stderr || "");
+  check("k1e: a scripts folder with no pipeline.json beside it (factory/advisor/engine) runs its mutants without playbooks/ or schemas/", c.status === 0 && /MUTANTS PASS: 1 of 1/.test(o), "exit " + c.status + " " + o);
+}
+// k1f (review 2026-12-11): a missing playbooks/ or schemas/ leaves no mutant copy behind in the temp folder
+const left = fs.readdirSync(tmpRoot).filter((n) => n.startsWith("pewp-mutant-"));
+check("k1f: the k1b and k1d failures leave no pewp-mutant-* folder in the temp folder", left.length === 0, JSON.stringify(left));
 
 for (const x of results) console.log((x.ok ? "PASS " : "FAIL ") + x.name + (x.ok ? "" : "\n     " + x.detail));
 const bad = results.filter((x) => !x.ok).length;
