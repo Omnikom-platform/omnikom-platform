@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // measure-google-reads: measures today's Google SERP reads of the collector on a frozen 8-job fixture, so every fix is measured before and after.
 // Prints, with its source line count: seconds per read (min, p50, max, never a mean), the lane each read really left by (the port of the
-// "[us-browser-reader] lane=... port=..." line, never the exit= of the job line), launches, duplicate reads, wall rate per port, bytes per read.
+// "[us-browser-reader] lane=... port=..." line), launches, duplicate reads, wall rate per exit (the exit= of the job line, never a launch's port), bytes per read.
+// A stage that never settles is cut after 25 min: each job without an outcome line gets one outcome=timeout row, and measure.md is still written.
 //
 //   node measure-google-reads.mjs <folder>     live run (heavy: goes through heavy.mjs; the tester runs it); writes <folder>/measure.json and measure.md
 //
@@ -58,9 +59,9 @@ export function parseLog(text) {
     return { query: j.query, city: j.city, exit: j.exit, port, shared: jobsOf.get(j.query) > 1 || (lanesOf.get(j.query) || 0) > 1, outcome: j.outcome, seconds: j.seconds, url: lane ? lane.url : null };
   });
   const urls = lanes.map((l) => l.url);
-  const wallByPort = {};
+  const wallByExit = {};   // grouped by the exit of the job line (exit=us..us5), never by the Edge DevTools port of a launch
   for (const r of table) {
-    const w = (wallByPort[r.port] ||= { reads: 0, walls: 0, rate: 0 });
+    const w = (wallByExit[r.exit] ||= { reads: 0, walls: 0, rate: 0 });
     w.reads++; if (r.outcome === "wall") w.walls++;
     w.rate = w.walls / w.reads;
   }
@@ -71,7 +72,7 @@ export function parseLog(text) {
     launches: lanes.length,
     readsPerLaunch: lanes.length ? jobs.length / lanes.length : null,
     duplicates: urls.length - new Set(urls).size,
-    wallByPort,
+    wallByExit,
     unparsed: { count: bad.length, lines: bad },
   };
 }
@@ -99,8 +100,8 @@ export function render({ parsed, bytes, exits, wallClockS, calibration }) {
   L.push("Seconds per read (" + parsed.sources.jobLines + " job lines): min " + sp.min + ", p50 " + sp.p50 + ", max " + sp.max + "; stage wall-clock " + wallClockS + " s");
   L.push("Launches (" + parsed.sources.laneLines + " lane lines): " + parsed.launches + "; reads per launch " + parsed.readsPerLaunch);
   L.push("Duplicate reads (" + parsed.sources.laneLines + " lane lines): " + parsed.duplicates, "");
-  L.push("Wall rate per port actually used (" + parsed.sources.jobLines + " job lines):");
-  for (const [p, w] of Object.entries(parsed.wallByPort)) L.push("- port " + p + ": " + w.walls + " of " + w.reads + " reads, rate " + w.rate);
+  L.push("Wall rate per exit named on the job line (" + parsed.sources.jobLines + " job lines):");
+  for (const [e, w] of Object.entries(parsed.wallByExit)) L.push("- exit " + e + ": " + w.walls + " of " + w.reads + " reads, rate " + w.rate);
   L.push("", "Read, exit named, port used", "");
   L.push("| query | city | exit named | port used | outcome | seconds |", "| --- | --- | --- | --- | --- | --- |");
   for (const r of parsed.table) L.push("| " + [r.query, r.city, r.exit, r.port + (r.shared ? " (shared query, order not proven)" : ""), r.outcome, r.seconds].join(" | ") + " |");
@@ -113,7 +114,17 @@ export function render({ parsed, bytes, exits, wallClockS, calibration }) {
 }
 
 // IO read+write transfer counts of the process that owns each listening tunnel port (Windows)
-function counters(dir) {
+// a fixture job with no job line when the stage was cut: one outcome=timeout line, on the exit of its "read" line (none when it never started)
+export function timeoutLines(lines, seconds) {
+  const text = lines.join("\n"), out = [];
+  for (const f of FIXTURE) {
+    if (new RegExp("job \\S+ \"" + f.query + "\" city=" + f.city + " ").test(text)) continue;
+    const m = new RegExp("read \\S+ \"" + f.query + "\" city=" + f.city + " egress=(\\S+)").exec(text);
+    out.push("[collect] job serp \"" + f.query + "\" city=" + f.city + " exit=" + (m ? m[1] : "none") + " outcome=timeout seconds=" + seconds + " result=TIMEOUT swapped=false");
+  }
+  return out;
+}
+function countersLive(dir) {
   const ps = path.join(dir, "io-counters.ps1");
   fs.writeFileSync(ps, [
     "$o = @{}",
@@ -127,27 +138,36 @@ function counters(dir) {
   try { return JSON.parse(r.stdout); } catch { return {}; }
 }
 
-export async function run(folder) {
+// opts are test seams: collectFn, exitStatusFn, countersFn, calibrate:false (no curl), deadlineMs (the whole stage is cut after it, default 25 min: heavy.mjs holds 30)
+export async function run(folder, opts = {}) {
   fs.mkdirSync(folder, { recursive: true });
   // resolved against this file's URL, as the other CLIs' imports of ../collector/src are (a hand-built file:// path broke through a junction)
-  const { exitStatus } = await import("../collector/src/net.mjs");
-  const { collect } = await import("../collector/src/collect.mjs");
+  const exitStatus = opts.exitStatusFn || (await import("../collector/src/net.mjs")).exitStatus;
+  const collect = opts.collectFn || (await import("../collector/src/collect.mjs")).collect;
+  const counters = opts.countersFn || countersLive;
+  const deadlineMs = opts.deadlineMs || 1500000;
   const names = ["us", "us2", "us3", "us4", "us5"];
   const exits = [];
   for (const n of names) exits.push(await exitStatus(n));
   const tmp = folder;   // the counter script goes in the folder given: no write elsewhere
   // calibration: a fixed-size public file through the first tunnel
   const c0 = counters(tmp);
-  spawnSync("curl.exe", ["-s", "-m", "60", "-o", process.platform === "win32" ? "NUL" : "/dev/null", "--socks5-hostname", "127.0.0.1:1081", CALIBRATION.url], { timeout: 70000 });
+  if (opts.calibrate !== false) spawnSync("curl.exe", ["-s", "-m", "60", "-o", process.platform === "win32" ? "NUL" : "/dev/null", "--socks5-hostname", "127.0.0.1:1081", CALIBRATION.url], { timeout: 70000 });
   const c1 = counters(tmp);
   const calibration = c0[1081] != null && c1[1081] != null ? judgeCalibration(c1[1081] - c0[1081], CALIBRATION.bytes) : { ok: false, gap: NaN, delta: null, size: CALIBRATION.bytes };
   const before = counters(tmp);
   const buf = [], orig = console.error;
   console.error = (...a) => { const s = a.join(" "); buf.push(s); orig.apply(console, a); };
   const t0 = Date.now();
+  let timer, timedOut = false;
   try {
-    await collect({ ...PROFILE }, { seedsOverride: [...FIXTURE], only: "serp", exits: names, pewpDir: path.join(folder, "pewp") });
-  } finally { console.error = orig; }
+    // a collect that never settles (the BEFORE run died on "unsettled top-level await", node exit 13) is cut here and the tool still writes measure.md
+    await Promise.race([
+      Promise.resolve(collect({ ...PROFILE }, { seedsOverride: [...FIXTURE], only: "serp", exits: names, pewpDir: path.join(folder, "pewp") })),
+      new Promise((res) => { timer = setTimeout(() => { timedOut = true; res(); }, deadlineMs); }),
+    ]);
+  } finally { clearTimeout(timer); console.error = orig; }
+  if (timedOut) buf.push(...timeoutLines(buf, ((Date.now() - t0) / 1000).toFixed(1)));
   const wallClockS = +((Date.now() - t0) / 1000).toFixed(1);
   const after = counters(tmp);
   const parsed = parseLog(buf.join("\n"));

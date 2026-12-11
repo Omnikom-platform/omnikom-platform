@@ -7,6 +7,8 @@ import { pool } from './pool.mjs';
 //   bing: COLLECTOR-STAGE2-C run.log, 8 of 8 ok, 23-42 s each, midpoint 33 s.
 //   directory: COLLECTOR-STAGE2-B run.log, 21 lane lines in about 25 min (lane timestamps 60 to 180 s apart), about 70 s.
 export const SECONDS_PER_READ = { google: 180, bing: 33, directory: 70 };
+// A read that never settles ends as a timeout record after this long (the BEFORE run of ENGINE-STEP0 hung forever on one). 900 s = twice the longest measured read (484 s).
+export const JOB_TIMEOUT_MS = 900000;
 export const secondsFor = (job, per = SECONDS_PER_READ) => (job.type === 'bing-serp' ? per.bing : job.type === 'directory' ? per.directory : per.google);
 
 // wallKindOf: which wall held after the recovery ladder. wall = clearWall's word (image-challenge | robot-check | no-checkbox | throttled);
@@ -34,6 +36,7 @@ export function duplicateCounts(search) {
 }
 
 export function outcomeOf(rec) {
+  if (rec && rec.timeout) return 'timeout';
   if (!rec || rec.error || rec.status === 'ERROR') return 'error';
   if (rec.result === 'PASS') return 'ok';
   if (rec.result === 'BLOCK' || rec.status === 429 || rec.status === 403) return 'wall';
@@ -47,7 +50,7 @@ const wallPart = (r) => (outcomeOf(r) !== 'wall' ? '' : ' wall=' + (r.wall || wa
 
 // jobs = Google/Bing jobs (pool, concurrency); dirJobs = directories (serial). swap(fn, egress, ctx) is collect.mjs's swap-on-catch.
 // log(line) gets lines without the "[collect] " prefix. boundS = seconds left, null = no bound.
-export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, swap, log, boundS = null, secondsPerRead = SECONDS_PER_READ, now = Date.now }) {
+export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, swap, log, boundS = null, secondsPerRead = SECONDS_PER_READ, now = Date.now, jobTimeoutMs = JOB_TIMEOUT_MS }) {
   const dup = duplicateCounts(jobs);
   const total = jobs.length + dirJobs.length;
   const T = expectedSeconds(jobs, concurrency, secondsPerRead) + dirJobs.reduce((n, j) => n + secondsFor(j, secondsPerRead), 0);
@@ -70,7 +73,13 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
   const tails = new Map();
   const onExit = (e, fn) => { const next = (tails.get(e) || Promise.resolve()).then(() => fn()); tails.set(e, next.catch(() => {})); return next; };
   const read = (j, e) => {
-    const go = () => { log('read ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' egress=' + e); return browserJob({ ...j, egress: e }); };
+    const go = () => {
+      log('read ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' egress=' + e);
+      // the timeout sits here, inside the exit's queue, so a hung read frees its exit for the next job; result TIMEOUT is not ERROR, so the swap does not read it again on another exit
+      let timer;
+      const cut = new Promise((res) => { timer = setTimeout(() => res({ result: 'TIMEOUT', timeout: true, error: 'timed out after ' + Math.round(jobTimeoutMs / 1000) + ' s' }), jobTimeoutMs); });
+      return Promise.race([Promise.resolve(browserJob({ ...j, egress: e })), cut]).finally(() => clearTimeout(timer));
+    };
     return secondsFor(j) === SECONDS_PER_READ.google ? onExit(e, go) : go();
   };
   const gpool = await pool(jobs, (j) => run(j, () => swap((e) => read(j, e), j.egress, j.type, { swapOnWall: false })), concurrency);
