@@ -9,13 +9,16 @@ export const NAMES = Object.freeze(['us', 'us2', 'us3', 'us4', 'us5']);
 const DEFAULT_US_IP = '34.42.198.254';
 
 export function loadExits(env = process.env) {
-  let ips = {};
+  let ips = {}, listed = false;
   const raw = (env.OMNIKOM_EXIT_IPS || '').trim();
   if (raw) {
     const text = raw.startsWith('{') ? raw : fs.readFileSync(raw, 'utf8');
     ips = JSON.parse(text);
+    // every exit the run uses needs an entry: an IP, or an explicit null (not measured). The base exit us is read at load; the others are refused by name in checkExit.
+    if (!Object.hasOwn(ips, 'us')) throw new EngineError('EXIT_NOT_US', 'OMNIKOM_EXIT_IPS has no entry for the exit us (an IP, or null for not measured)', { exit: 'us' });
+    listed = true;
   } else ips = { us: DEFAULT_US_IP };
-  return Object.freeze(Object.fromEntries(NAMES.map((name, i) => [name, Object.freeze({ name, socksPort: 1081 + i, expectIp: ips[name] || null })])));
+  return Object.freeze(Object.fromEntries(NAMES.map((name, i) => [name, Object.freeze({ name, socksPort: 1081 + i, expectIp: ips[name] || null, notListed: listed && !Object.hasOwn(ips, name) })])));
 }
 export const EXITS = loadExits();
 
@@ -23,6 +26,8 @@ export function exitFor(name = 'us', exits = EXITS) {
   const key = name === 'us1' ? 'us' : name;
   return Object.hasOwn(exits, key) ? exits[key] : null;
 }
+// collect's own concurrency option is a cap on the lanes: min(option, live exits); no option, or a bad one, uses every live exit
+export function laneCap(option, live) { const n = Number(option); return Number.isFinite(n) && n >= 1 ? Math.min(Math.floor(n), live) : live; }
 export function portForExit(name, exits = EXITS) { const e = exitFor(name || 'us', exits); return e ? e.socksPort : null; }
 export function exitForPort(port, exits = EXITS) { return Object.values(exits).find((e) => e.socksPort === port) || null; }
 // what engine.mjs launches a browser with for an exit name; null for a name that is not an exit
@@ -39,6 +44,7 @@ const CACHE = new Map();
 export async function checkExit(name, { exits = EXITS, trace = curlTrace, cache = CACHE } = {}) {
   const ex = exitFor(name, exits);
   if (!ex) throw new EngineError('EXIT_NOT_US', 'unknown exit ' + name, { exit: name });
+  if (ex.notListed) throw new EngineError('EXIT_NOT_US', ex.name + ' has no entry in OMNIKOM_EXIT_IPS (an IP, or null for not measured)', { exit: ex.name });
   const key = ex.name;
   if (cache.has(key)) return cache.get(key);
   let out;
