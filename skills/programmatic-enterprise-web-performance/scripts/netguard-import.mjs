@@ -8,6 +8,8 @@
 //     The refusal throws "TEST GUARD: refused child <program>".
 //  3. sockets (net.Socket.prototype.connect, so net.connect, net.createConnection, tls.connect and undici): a non-local host, and on a local
 //     host the US exits 1081-1085 and the owner's debug Edge 9333. Throws "TEST GUARD: refused socket <host>:<port>".
+//  4. the other routes out (review 2026-12-12): fork's execPath option, process.binding of spawn/socket bindings, a worker thread (it has no
+//     preload of its own; PEWP_GUARD_ALLOW "worker" names one), UDP (dgram connect/send, same rule as sockets), DNS of a non-local name.
 // A node child gets this file in its NODE_OPTIONS, so the guard follows every node a test starts.
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +18,9 @@ import http from "node:http";
 import https from "node:https";
 import util from "node:util";
 import cp from "node:child_process";
+import dgram from "node:dgram";
+import dns from "node:dns";
+import wt from "node:worker_threads";
 import { syncBuiltinESMExports } from "node:module";
 
 const SELF = import.meta.url;
@@ -68,7 +73,7 @@ function check(file, args, opts) {
   const shown = path.basename(String(file).replace(/\\/g, "/"));
   const n = nameOf(file), allow = allowed();
   if (opts && opts.shell) { if (!allow.has("shell")) refuse("shell " + shown); return true; }   // a named shell line: the programs it starts are guarded through NODE_OPTIONS
-  if (norm(file) === norm(process.execPath) || (n === "node" && !path.isAbsolute(String(file)))) return true;   // node itself
+  if (norm(file) === norm(process.execPath) || /^node(\.exe)?$/i.test(String(file))) return true;   // node itself (a bare "node"; a path such as ./node.exe is another program)
   if (n === "cmd" && !allow.has("cmd")) refuse(shown);
   if (n === "git" || allow.has(n)) return false;
   if (n === "taskkill" || n === "kill") {
@@ -115,10 +120,28 @@ cp.spawn = wrapSpawn("spawn"); cp.spawnSync = wrapSpawn("spawnSync", true);
 cp.execFile = wrapFile("execFile"); cp.execFileSync = function (...a) { const args = Array.isArray(a[1]) ? a[1] : [], i = optIndex(a), node = check(a[0], args, objAt(a, i)); return real.execFileSync.apply(this, node ? withGuardEnv(a, i) : a); };
 cp.exec = wrapShell("exec"); cp.execSync = wrapShell("execSync");
 cp.fork = function (mod, ...rest) {
-  const a = [mod, ...rest], args = Array.isArray(a[1]) ? a[1] : [], i = optIndex(a);
+  const a = [mod, ...rest], args = Array.isArray(a[1]) ? a[1] : [], i = optIndex(a), fo = objAt(a, i);
+  if (fo && fo.execPath) check(fo.execPath, [], fo);   // fork starts its execPath option, not always node
   const r = real.fork.apply(this, withGuardEnv(a, i));
   if (r && r.pid) ownPids.add(r.pid);
   return r;
 };
 for (const k of ["exec", "execFile"]) cp[k][util.promisify.custom] = (...a) => new Promise((res, rej) => { cp[k](...a, (err, stdout, stderr) => (err ? rej(Object.assign(err, { stdout, stderr })) : res({ stdout, stderr }))); });
+// ---- the other routes out (review 2026-12-12): raw bindings, worker threads (no preload of their own), UDP, DNS ----
+const realBinding = process.binding;
+process.binding = function (name) { if (["spawn_sync", "process_wrap", "tcp_wrap", "udp_wrap", "cares_wrap"].includes(String(name))) refuse("binding " + name); return realBinding.apply(this, arguments); };
+const RealWorker = wt.Worker;
+wt.Worker = class extends RealWorker { constructor(...a) { if (!allowed().has("worker")) refuse("worker"); super(...a); } };   // a worker thread does not carry this guard; PEWP_GUARD_ALLOW "worker" names one
+const udpCheck = (host, port) => { host = String(host || "localhost"); if ((!local(host) && !allowedRaw().has("socket:" + host.toLowerCase())) || BLOCKED_PORTS.has(Number(port))) { const m = "TEST GUARD: refused socket " + host + ":" + port; log(m); throw new Error(m); } };
+const realUdpConnect = dgram.Socket.prototype.connect, realUdpSend = dgram.Socket.prototype.send;
+dgram.Socket.prototype.connect = function (port, host, ...r) { udpCheck(typeof host === "string" ? host : "", port); return realUdpConnect.call(this, port, host, ...r); };
+dgram.Socket.prototype.send = function (msg, ...r) {
+  const v = r.filter((x) => typeof x !== "function"), long = typeof v[0] === "number" && typeof v[1] === "number" && v.length >= 3;
+  const port = long ? v[2] : v[0], host = long ? v[3] : v[1];
+  if (port !== undefined && port !== null) udpCheck(host, port);
+  return realUdpSend.call(this, msg, ...r);
+};
+const dnsCheck = (h) => { const s = String(h || ""); if (!local(s) && !allowedRaw().has("socket:" + s.toLowerCase())) { const m = "TEST GUARD: refused dns " + s; log(m); throw new Error(m); } };
+const DNS_FNS = ["lookup", "lookupService", "resolve", "resolve4", "resolve6", "resolveAny", "resolveCaa", "resolveCname", "resolveMx", "resolveNaptr", "resolveNs", "resolvePtr", "resolveSoa", "resolveSrv", "resolveTxt", "reverse"];
+for (const o of [dns, dns.promises, dns.Resolver.prototype, dns.promises.Resolver.prototype]) for (const k of DNS_FNS) if (typeof o[k] === "function") { const rf = o[k]; o[k] = function (h, ...r) { dnsCheck(h); return rf.call(this, h, ...r); }; }
 syncBuiltinESMExports();

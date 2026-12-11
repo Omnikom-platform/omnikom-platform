@@ -10,6 +10,8 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { spawnSync } from "node:child_process";
+// PEWP_GUARD_ALLOW (review of TEST-PRELOAD): the one headless Chrome on a temp profile that this browser test drives (its own CI step, full.yml search_skill_browser); chrome.exe here, google-chrome on the GitHub runner; never Edge
+process.env.PEWP_GUARD_ALLOW = "chrome,google-chrome";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { J, W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
 import { spawnBrowser } from "./lib-browser-profile.mjs";
