@@ -3,9 +3,9 @@
 //   1. the branch is check/<department>/<slug> and its department is one that land accepts (charterOf); nothing is staged (staged changes are refused,
 //      unstaged tracked changes are one count line);
 //   2. OMNIKOM_TOOLS_DIR set is BLOCKED (exit 3); gitleaks comes only from <repo>/.tools/bin (or the main checkout's, for a worktree) through the .ok check of
-//      lib/tools.mjs installState (version, archive sha256, binary sha256); its path and version line are printed, and the version line must be the pinned one;
+//      lib/gitleaks.mjs pinnedGitleaks (version, archive sha256, binary sha256 by lib/tools.mjs); its path and version line are printed, and the version line must be the pinned one;
 //      a missing or unusable gitleaks is BLOCKED, never a skip;
-//   3. gitleaks protect --staged and 4. gitleaks detect over merge-base(backup-gh/master)..HEAD: each judged by its exit code only;
+//   3. gitleaks protect --staged and 4. gitleaks detect over merge-base(backup-gh/master)..the sha of HEAD, read once (the sha scanned is the sha pushed): each judged by its exit code only;
 //   5. the two seeded-fault target checkers (the CLI's checkTargets in process, tools/audit/test/check-mutant-targets.mjs as a child): zero missing, else stop naming
 //      them; the lists no checker reads are named on the "target check" line;
 //   6. HEAD must contain backup-gh/master (else "rebase first");
@@ -17,7 +17,7 @@ import { join, dirname, relative } from 'node:path';
 import { Usage, Blocked } from '../lib/errors.mjs';
 import { result } from '../lib/ctx.mjs';
 import { redact } from '../lib/redact.mjs';
-import { loadManifest, toolsDir, platformKey, installState } from '../lib/tools.mjs';
+import { pinnedGitleaks } from '../lib/gitleaks.mjs';
 import { charterOf, departmentsOf, DEFAULT_REMOTE } from './land.mjs';
 import { checkTargets } from '../test/mutant-targets.mjs';
 
@@ -77,22 +77,14 @@ export async function push(ctx) {
   if (nUn) lines.push('unstaged: ' + nUn + ' tracked file(s) changed (not pushed)');
 
   // 2
-  const manifest = loadManifest(ctx), entry = manifest.tools && manifest.tools.gitleaks, platKey = ctx.platform || platformKey();
-  if (!entry || !entry.bin || !entry.bin[platKey] || !entry.platforms || !entry.platforms[platKey]) throw new Blocked('tools.json has no gitleaks for this platform', 'omnikom tools ensure --only gitleaks');
-  const dirs = [toolsDir(ctx)];
   const common = git(['rev-parse', '--path-format=absolute', '--git-common-dir']);
-  if (common.ok && common.out) dirs.push(join(dirname(common.out), '.tools'));
-  let bin = null, why = '';
-  for (const d of dirs) {
-    const st = installState(d, 'gitleaks', entry, platKey);
-    if (st.state === 'present') { bin = st.binPath; break; }
-    if (!why || st.state === 'stale') why = st.state === 'stale' ? st.why : 'not installed';
+  const pin = pinnedGitleaks(Object.assign(Object.create(ctx), { commonDir: () => common.ok ? common.out : '' }), repo);
+  if (!pin.ok) {
+    if (pin.reason.startsWith('gitleaks says')) return refuse('PUSH-REFUSED', 'REFUSED: ' + pin.reason);
+    throw new Blocked(pin.reason.replace(/; run omnikom tools ensure --only gitleaks$/, ''), 'omnikom tools ensure --only gitleaks');
   }
-  if (!bin) throw new Blocked('gitleaks from .tools/bin is not usable: ' + why, 'omnikom tools ensure --only gitleaks');
-  const ver = child(bin, ['version'], 30000);
-  if (!ver.ok) throw new Blocked('gitleaks does not run: ' + (first(ver.err) || 'exit ' + ver.status), 'omnikom tools ensure --only gitleaks');
-  if (first(ver.out).replace(/^v/, '') !== entry.version) return refuse('PUSH-REFUSED', 'REFUSED: gitleaks says ' + first(ver.out) + ', tools.json pins ' + entry.version);
-  lines.push('gitleaks: ' + bin + ' ' + entry.version);
+  const bin = pin.bin;
+  lines.push('gitleaks: ' + bin + ' ' + pin.version);
 
   const headRead = git(['rev-parse', 'HEAD']);
   if (!headRead.ok || !/^[0-9a-f]{40}$/.test(headRead.out)) return refuse('PUSH-REFUSED', 'REFUSED: HEAD is not readable');

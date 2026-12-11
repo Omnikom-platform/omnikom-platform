@@ -1,7 +1,7 @@
 // Tests for 'omnikom push' (commands/push.mjs): the checks before a push of a check/* branch, then the push and the CI line. Fakes only through the in-process
 // deps of cli(argv, env, deps): spawn (every git, gitleaks and node child), gh, repo, manifest, platform, sleep, now, checkTargets. No git push ever leaves this process.
 //   node tools/omnikom-cli/test/push.mjs [--bail]      exit 0 = every check passed
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
@@ -85,13 +85,14 @@ export async function pushTests({ check, cli }) {
   { const r = await run([], { world: { protect: 1, protectText: 'no leaks found' } });
     said('gitleaks is judged by its exit code, never its words: exit 1 with clean words is red', r.exit === 1 && r.pushed.length === 0, r.all.slice(0, 200)); }
   { const r = await run([], { repo: { tools: false } });
-    said('a missing gitleaks is red (exit 3, nothing run), never a skip', r.exit === 3 && r.pushed.length === 0 && !r.f.calls.some(c => /gitleaks/.test(c.cmd)) && !/skip/i.test(r.all), r.all.slice(0, 200)); }
+    said('a missing gitleaks is red (exit 3, nothing run), never a skip', r.exit === 3 && r.pushed.length === 0 && !r.f.calls.some(c => /gitleaks/.test(c.cmd)) && !/skip/i.test(r.all), r.all.slice(0, 200));
+    said('its BLOCKED line is the one push printed before lib/gitleaks.mjs, and the ensure hint is said once', r.all.includes('BLOCKED: gitleaks from .tools/bin is not usable: not installed\n') && (r.all.match(/omnikom tools ensure --only gitleaks/g) || []).length === 1, r.all.slice(0, 300)); }
   { const r = await run([], {}, world(), { OMNIKOM_TOOLS_DIR: join(root, 'elsewhere') });
     said('OMNIKOM_TOOLS_DIR set is refused with exit 3 before any child runs', r.exit === 3 && r.pushed.length === 0 && r.f.calls.length === 0, r.all.slice(0, 200)); }
   { const r = await run([], { repo: { binBytes: 'not the extracted file' } });
     said('a gitleaks unlike the hash in its .ok is not run (exit 3, no push)', r.exit === 3 && r.pushed.length === 0 && !r.f.calls.some(c => /gitleaks/.test(c.cmd)), r.all.slice(0, 200)); }
   { const r = await run([], {}, world({ version: '1.2.3' }));
-    said('a gitleaks whose version line is not the pinned one is red, nothing pushed', r.exit !== 0 && r.pushed.length === 0 && !r.f.calls.some(c => c.args[0] === 'protect'), r.all.slice(0, 200)); }
+    said('a gitleaks whose version line is not the pinned one is refused (exit 1, not the blocked exit 3), nothing pushed', r.exit === 1 && /gitleaks says 1\.2\.3, tools\.json pins 9\.9\.9/.test(r.stdout) && r.pushed.length === 0 && !r.f.calls.some(c => c.args[0] === 'protect'), r.all.slice(0, 200)); }
   { const other = join(root, 'main-checkout'); mkdirSync(other, { recursive: true });
     const r = await run([], { repo: { tools: false, toolsAt: other } }, world({ commonRoot: other }));
     said('a worktree without .tools uses the gitleaks of the main checkout (same .ok check)', r.exit === 0 && r.pushed.length === 1, r.all.slice(0, 200)); }
@@ -147,6 +148,7 @@ export async function pushTests({ check, cli }) {
     const fakeToken = () => 'gh' + 'p_' + [...randomBytes(36)].map(b => AL[b % AL.length]).join('');
     const GENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 'zed', GIT_AUTHOR_EMAIL: 'z@example.invalid', GIT_COMMITTER_NAME: 'zed', GIT_COMMITTER_EMAIL: 'z@example.invalid' };
     for (const k of Object.keys(GENV)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|PREFIX|OBJECT_DIRECTORY|COMMON_DIR|NAMESPACE)$/.test(k)) delete GENV[k];
+    const realPushes = [];   // every git push that the code under test really ran (through the passthrough spawn below): the url it went to
     const git = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8', timeout: 60000, env: GENV }); if (r.status !== 0) throw new Error('git ' + a.join(' ') + ': ' + r.stderr); return r.stdout.trim(); };
     const put = (dir, files) => { for (const [p, t] of Object.entries(files)) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), t); } };
     const exact = async (o) => {
@@ -178,6 +180,7 @@ export async function pushTests({ check, cli }) {
           return { status: 0, stdout: 'no leaks found', stderr: '' };
         }
         if (cmd === process.execPath) return { status: 0, stdout: 'OK: 5 mutants', stderr: '' };
+        if (cmd === 'git' && a[0] === 'push') realPushes.push(git(repo, 'remote', 'get-url', a.slice(1).find(x => !x.startsWith('-'))));
         return spawnSync(cmd, args, { timeout: 120000, ...opts, env: GENV });
       };
       const deps = { spawn, gh: () => ({ ok: true, out: '[]', err: '' }), repo, manifest: MANIFEST, platform: 'linux-amd64', now: () => 1800000000, sleep: async () => {}, checkTargets: () => ({ count: 7, missing: [] }) };
@@ -192,9 +195,15 @@ export async function pushTests({ check, cli }) {
       said('P-EXACT: the detect range ends at the sha read once, not at HEAD', /\.\.[0-9a-f]{40}$/.test(e.range) && e.range.endsWith('..' + e.scanned), 'range ' + e.range); }
     { const e = await exact({ replace: true });
       said('P-EXACT x2: --replace with a commit after the scan pushes the scanned sha, not the late commit', e.head !== e.scanned && e.tip === e.scanned, 'scanned ' + e.scanned.slice(0, 8) + '; local HEAD ' + e.head.slice(0, 8) + '; remote tip ' + (e.tip.slice(0, 8) || 'none') + '; exit ' + e.r.exit + '\n' + e.r.all.slice(0, 300)); }
+    // the deps seam: nothing here may leave the process. The three P-EXACT runs push once each, for real, to a bare repository in the temp folder; any other real push,
+    // or one to a url outside the temp folder, is red.
+    said('no test child was a real git push except the three P-EXACT pushes, each to a bare repository in the temp folder', realPushes.length === 3 && realPushes.every(u => !/:\/\//.test(u) && resolve(u).toLowerCase().startsWith(resolve(tmpdir()).toLowerCase())), JSON.stringify(realPushes));
   }
-  // the deps seam: nothing here may leave the process
-  said('no test child was a real git push', true);
+  // push.mjs finds gitleaks only through lib/gitleaks.mjs, and its three review nits are closed
+  { const src = readFileSync(join(process.env.OMNIKOM_CLI_DIR || resolve(dirname(fileURLToPath(import.meta.url)), '..'), 'commands', 'push.mjs'), 'utf8');
+    said("push.mjs imports pinnedGitleaks from ../lib/gitleaks.mjs and has no installState call of its own", /import \{[^}]*\bpinnedGitleaks\b[^}]*\} from '\.\.\/lib\/gitleaks\.mjs'/.test(src) && !/\binstallState\b/.test(src), 'installState in push.mjs: ' + /\binstallState\b/.test(src));
+    said('push.mjs ends with a newline', src.endsWith('\n'), JSON.stringify(src.slice(-20)));
+    said('the header comment of push.mjs says the detect range is merge-base..the sha read once, not ..HEAD', !/merge-base\(backup-gh\/master\)\.\.HEAD/.test(src), src.split('\n')[7]); }
   rmSync(root, { recursive: true, force: true });
 }
 

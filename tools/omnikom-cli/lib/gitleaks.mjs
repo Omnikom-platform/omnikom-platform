@@ -17,8 +17,14 @@ export function pinnedGitleaks(ctx, from) {
   const entry = manifest.tools && manifest.tools.gitleaks, plat = ctx.platform || platformKey();
   if (!entry || !entry.bin || !entry.bin[plat] || !entry.platforms || !entry.platforms[plat]) return { ok: false, reason: 'tools.json has no gitleaks for this platform; run ' + FIX };
   const dirs = [toolsDir(ctx)];
-  const c = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: from, encoding: 'utf8', timeout: 30000, windowsHide: true });
-  if (c.status === 0 && String(c.stdout).trim()) dirs.push(join(dirname(String(c.stdout).trim()), '.tools'));
+  // ctx.commonDir(from) is the seam for the git common dir (push reads it through its own ctx.spawn); without it the real git is asked
+  let common = '';
+  if (typeof ctx.commonDir === 'function') common = String(ctx.commonDir(from) || '').trim();
+  else {
+    const c = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: from, encoding: 'utf8', timeout: 30000, windowsHide: true });
+    if (c.status === 0) common = String(c.stdout).trim();
+  }
+  if (common) dirs.push(join(dirname(common), '.tools'));
   let bin = null, why = '';
   for (const d of dirs) {
     const st = installState(d, 'gitleaks', entry, plat);
