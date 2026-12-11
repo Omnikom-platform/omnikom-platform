@@ -108,8 +108,8 @@ async function scenarios(dir) {
     // C2: an exit list that holds no IP for us leaves no ssh target: BLOCKED before any tunnel, never vantage@null
     {
       const cx = path.join(tmp, "cx"); fs.mkdirSync(cx, { recursive: true });
-      const realEx = process.env.PEWP_EXITS;
-      fs.copyFileSync(realEx, path.join(cx, "exits.mjs")); fs.copyFileSync(path.join(path.dirname(realEx), "errors.mjs"), path.join(cx, "errors.mjs"));
+      const exitsSrc = process.env.PEWP_EXITS;
+      fs.copyFileSync(exitsSrc, path.join(cx, "exits.mjs")); fs.copyFileSync(path.join(path.dirname(exitsSrc), "errors.mjs"), path.join(cx, "errors.mjs"));
       const saved = { ex: process.env.PEWP_EXITS, ips: process.env.OMNIKOM_EXIT_IPS };
       process.env.PEWP_EXITS = path.join(cx, "exits.mjs"); process.env.OMNIKOM_EXIT_IPS = '{"us":null}';
       const wb2 = await import(pathToFileURL(path.join(dir, "work-browser.mjs")).href + "?c2" + Math.random());
