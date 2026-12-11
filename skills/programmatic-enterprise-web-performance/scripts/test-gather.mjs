@@ -10,6 +10,8 @@ import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { spawn, spawnSync } from "node:child_process";
+// PEWP_GUARD_ALLOW (TEST-PRELOAD): runHook starts the hook line from the settings file ('node "<gate>" --pretool || exit 2') through a shell, as Claude Code does; the node it starts is guarded through NODE_OPTIONS
+process.env.PEWP_GUARD_ALLOW = "shell";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { checker, main, mkTmp, rmTmp, W } from "./lib-test-kit.mjs";

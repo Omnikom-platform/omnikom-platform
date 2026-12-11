@@ -1,6 +1,7 @@
 // Shared parts of the small per-script tests (test-bing-refusal, test-crux, test-importers, test-city-centres): a local fake server, a script
 // runner with an empty home folder and the network guard, and the watched-fail mutant loop in the pattern of test-psi.mjs.
 // Nothing here talks to a network: the fake servers listen on 127.0.0.1 and netguard-import.mjs refuses every non-local request.
+import "./netguard-import.mjs";   // TEST-PRELOAD: a kit test run by hand is guarded too (no outside program, no US-exit or debug-Edge socket, no internet)
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

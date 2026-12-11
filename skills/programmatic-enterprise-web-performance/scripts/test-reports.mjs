@@ -24,6 +24,8 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
+// PEWP_GUARD_ALLOW (TEST-PRELOAD): the report cases render page-plan.png with a real headless Chrome on a temp profile (never Edge, no network)
+process.env.PEWP_GUARD_ALLOW = "chrome";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { testTmp } from "./lib-test-kit.mjs";
