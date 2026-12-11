@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1440,
+    "sources": 1444,
     "unowned": 0
   },
   "files": [
@@ -125,6 +125,7 @@
     {"path":"apps/dashboard/src/pages/staff/PartsBoard.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/PartsBoard.tsx","owner":"platform-build","exports":["EntriesSection","EntriesState","PartsBoard","PartsBoardProps","PartsBoardView","PartsBoardViewProps"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/PartsGuard.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/ProfileConfirm.tsx","owner":"platform-build","exports":["PanelProps","ProfileConfirm","profilePanel"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/Run.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/Run.tsx","owner":"platform-build","exports":["Run","RunView","RunViewProps"],"tests":["apps/dashboard/src/pages/staff/run-look4.test.ts"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/RunLink.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -147,6 +148,8 @@
     {"path":"apps/dashboard/src/pages/staff/parts-view.ts","owner":"platform-build","exports":["ACTIVE_RUN_STATES","ActiveRun","BoardClient","BoardPart","ClientBoard","FlipResult","GatherCheck","PartData","PartLine","PartMode","PlanEntry","QueueRun","SetPart","SetPartMode","WORDS","applyAll","canGather","flipPart","makeGatherer","missingPartIds","partView","pillReason","reasonOk"],"tests":["apps/dashboard/src/pages/staff/client-page-view.test.ts","apps/dashboard/src/pages/staff/parts-view.test.ts","apps/dashboard/tests/unit-mutants.test.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts.test.kit.ts","owner":"platform-build","exports":["ENGINE_IDS","MODES","client","need","partOf","parts","withPart"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/phone-look.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/profile-confirm.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/profile-confirm.ts","owner":"platform-build","exports":["ANSWERS","AnswerRow","Found","LINK","PROFILE_QUESTION","PROFILE_STEP","PROFILE_TEXT","PlaceRow","ProfileAnswer","ProfileProblem","WORDS","foundProfile","linkFor","profilePlaces","profileReady","saveProfileAnswer"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/rail-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/rail-view.ts","owner":"platform-build","exports":["RAIL_WORDS","RailEntry","RailRow","railEntry","railOrder"],"tests":["apps/dashboard/src/pages/staff/rail-view.test.ts"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-calls.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -430,7 +433,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-profile.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/omnikom-cli/test/fixtures/seo/skill/scripts/sheet-fresh.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/seo-sheet-age.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/compare.mjs","owner":"seo-and-audits","exports":["allowedRoot","compare","parseRobotsTxt"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/competitors-discover.mjs","owner":"seo-and-audits","exports":["KINDS","PLATFORMS","brief","firstUrl","kindOf","mergeRows","normaliseCandidate","parseCompetitorsMd","platformOf","rowFromTable","run","table","tablesOf"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/confirm-profile.mjs","owner":"seo-and-audits","exports":["LINK","foundProfile"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/confirm-profile.mjs","owner":"seo-and-audits","exports":["LINK","foundProfile"],"tests":["apps/dashboard/src/pages/staff/profile-confirm.test.tsx","tools/omnikom-cli/test/take.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/crux.mjs","owner":"seo-and-audits","exports":["readRecord","run"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/direct-browser.mjs","owner":"seo-and-audits","exports":["closeBrowser","directPort","openBrowser","realIo","run","statusBrowser"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/doctor.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -1381,7 +1384,7 @@
     {"path":"tools/omnikom-cli/test/wrap-alone.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/wrap.mjs","owner":"cli-and-testing","exports":["wrapTests"],"tests":[],"feature":""},
     {"path":"tools/omnikom-cli/test/writer-db.mjs","owner":"cli-and-testing","exports":["makeLocalSink","writerDbTests"],"tests":[],"feature":""},
-    {"path":"tools/pages-project.mjs","owner":"clients","exports":[],"tests":[],"feature":""},
+    {"path":"tools/pages-project.mjs","owner":"clients","exports":[],"tests":["tools/test/test-pages-project.mjs"],"feature":""},
     {"path":"tools/panel-mods/elev8-tracker/hooks/register.tsx","owner":"clients","exports":["register"],"tests":[],"feature":""},
     {"path":"tools/panel-mods/elev8-tracker/tests/tracker.test.tsx","owner":"clients","exports":[],"tests":[],"feature":""},
     {"path":"tools/panel-mods/elev8-tracker/types/index.d.ts","owner":"clients","exports":["ItemView","PhaseView","TrackerView"],"tests":[],"feature":""},
@@ -1435,6 +1438,7 @@
     {"path":"tools/test/test-dep-scan.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/test/test-deploy-functions.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/test/test-mint-site-key.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
+    {"path":"tools/test/test-pages-project.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/test/test-pgenv-clean.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/test/test-psql-argv.mjs","owner":"cli-and-testing","exports":["ALLOW","checkAllow","scan"],"tests":[],"feature":""},
     {"path":"tools/test/test-secret-receiver.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
