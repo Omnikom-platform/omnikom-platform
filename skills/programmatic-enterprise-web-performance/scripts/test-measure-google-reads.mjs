@@ -51,6 +51,12 @@ async function scenarios(dir) {
   check("parse: the two jobs of one query are marked shared (port order between them not proven); a query read once is not", sh("emergency plumber", "Austin") === true && sh("emergency plumber", "Denver") === true && sh("drain cleaning", "Columbus") === false, JSON.stringify(t.slice(0, 4).map((x) => [x.query, x.city, x.shared])));
   const md = m.render && p ? m.render({ parsed: p, bytes: { status: "UNPROVEN", text: "x" }, exits: [], wallClockS: 1, calibration: null }) : "";
   check("render: a shared row's port says shared, order not proven; a single row's does not", /\| emergency plumber \| Denver \| us2 \| 1081 \(shared query, order not proven\) \|/.test(md) && /\| drain cleaning \| Columbus \| us3 \| 1083 \| ok \|/.test(md), md.split("\n").filter((l) => /plumber|drain/.test(l)).join(" / "));
+  // commit 0 (ENGINE-F21): an unreadable counter prints unknown, never NaN; a retried read reports the retry lane's own port
+  const unread = m.bytesReport ? m.bytesReport({ before: {}, after: {}, readsByPort: {}, calibration: { ok: false, gap: NaN, delta: null, size: 1048576 } }) : null;
+  check("bytes: an unreadable counter prints unknown, never NaN", unread?.status === "UNPROVEN" && /unknown/.test(unread.text || "") && !/NaN/.test(unread.text || ""), unread?.text);
+  const RETRY = ["[us-browser-reader] lane=A url=" + url("retry q") + " port=1081", "[us-browser-reader] lane=A url=" + url("retry q") + " port=1083", "[collect] job serp \"retry q\" city=Austin exit=us3 outcome=ok seconds=9.0 result=x swapped=true +1.0s"].join("\n");
+  const rp = m.parseLog ? m.parseLog(RETRY) : null;
+  check("parse: a read retried on another exit reports the retry lane's own port (1083, not 1081)", rp?.table?.[0]?.port === 1083, JSON.stringify(rp?.table?.[0]));
   // run() writes only under the folder it is given
   const src = fs.existsSync(path.join(dir, "measure-google-reads.mjs")) ? fs.readFileSync(path.join(dir, "measure-google-reads.mjs"), "utf8") : "";
   check("run() writes only under the folder it is given (no temp folder elsewhere)", src.length > 0 && !/os\.tmpdir|mkdtemp/.test(src), (src.match(/.*(?:os\.tmpdir|mkdtemp).*/) || [""])[0].trim().slice(0, 160));
