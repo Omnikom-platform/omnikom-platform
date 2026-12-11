@@ -7,6 +7,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+// PEWP_GUARD_ALLOW (TEST-PRELOAD): the supervisor (lib-freshness supervised()) and its argument-decode check run under PowerShell; no network, invented data
+process.env.PEWP_GUARD_ALLOW = "powershell,pwsh";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeVerdicts } from "./lib-test-kit.mjs";
 

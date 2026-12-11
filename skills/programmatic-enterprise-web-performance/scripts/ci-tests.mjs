@@ -12,11 +12,12 @@
 // lists is a STOP.
 // A test-*.mjs in <dir> that is in neither list nor on tools/omnikom-cli/no-test.tsv is a STOP naming it (it would never run on GitHub).
 // The rule for the list: a test goes in only when it has been seen green, with its seeded faults, on GitHub's runner.
+// Every test is started with --import netguard-import.mjs (TEST-PRELOAD, 2026-12-11): no outside program, no US-exit or debug-Edge socket, no internet.
 // Exit 0 = every listed test green; 1 = a red test or a STOP; 2 = a wrong argument.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -101,7 +102,7 @@ const red = [];
 for (const e of mine) {
   const words = mutantsMode ? e.mutants : e.plain;
   console.log(["ci-tests:", e.file, ...words].join(" "));
-  const r = spawnSync(process.execPath, ["--max-old-space-size=256", path.join(dir, e.file), ...words], { stdio: "inherit" }); // no-timeout: the seeded faults take minutes; the job's own timeout-minutes ends a hang
+  const r = spawnSync(process.execPath, ["--import", pathToFileURL(path.join(here, "netguard-import.mjs")).href, "--max-old-space-size=256", path.join(dir, e.file), ...words], { stdio: "inherit" }); // no-timeout: the seeded faults take minutes; the job's own timeout-minutes ends a hang
   const green = r.status === 0;
   if (!green) red.push(e.file);
 }

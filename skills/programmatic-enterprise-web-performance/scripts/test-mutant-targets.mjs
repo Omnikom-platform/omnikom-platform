@@ -25,6 +25,7 @@ if (args.includes("--real")) {
 const fake = (target) => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "mutant-targets-"));
   fs.copyFileSync(path.join(sdir, "lib-test-kit.mjs"), path.join(d, "lib-test-kit.mjs"));
+  fs.copyFileSync(path.join(sdir, "netguard-import.mjs"), path.join(d, "netguard-import.mjs"));   // TEST-PRELOAD: lib-test-kit imports the guard
   fs.writeFileSync(path.join(d, "thing.mjs"), "export const answer = () => 41 + 1;\n");
   fs.writeFileSync(path.join(d, "test-fake.mjs"), [
     'import path from "node:path"; import { fileURLToPath } from "node:url"; import { main } from "./lib-test-kit.mjs";',

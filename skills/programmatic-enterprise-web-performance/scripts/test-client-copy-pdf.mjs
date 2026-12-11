@@ -11,6 +11,8 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { EventEmitter } from "node:events";
 import { spawn, spawnSync } from "node:child_process";
+// PEWP_GUARD_ALLOW (TEST-PRELOAD): CHROME_PATH is set to a text file named not-a-browser.txt on purpose: the real spawn of it must fail, and the guard must not stand in for that failure
+process.env.PEWP_GUARD_ALLOW = "not-a-browser.txt";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { mkTmp, rmTmp } from "./lib-test-kit.mjs";
 
