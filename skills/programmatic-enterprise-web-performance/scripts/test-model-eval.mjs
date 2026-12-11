@@ -217,6 +217,22 @@ async function scenarios(dir) {
     if (s16.code === 0 || fs.existsSync(path.join(out8, "eval.json"))) bad16.push("score ran on a folder with a bad field: exit " + s16.code);
     check("case 16: check and score refuse an answer file with an unknown or missing field, naming file and field", bad16.length === 0, bad16.join(" | "));
 
+    // ---- 17: with every realGap false the report says plainly that it scored controls only and gives no pick until real gaps exist
+    const bad17 = [];
+    const cases9 = path.join(tmp, "cases9"), out9 = path.join(tmp, "out9");
+    fs.cpSync(cases, cases9, { recursive: true }); fs.cpSync(out, out9, { recursive: true });
+    for (const n of fs.readdirSync(cases9)) { const f = path.join(cases9, n, "answer.json"); const a = jread(f); if (a) { a.realGap = false; put(f, a); } }
+    const s17 = run(["score", cases9, out9]);
+    const v17 = jread(path.join(out9, "eval.json"))?.verdicts ?? [];
+    const line17 = (v) => v.some((l) => /scored controls only/.test(l) && /no pick until the AFTER run's walls give real gaps/.test(l));
+    if (!line17(v17)) bad17.push("controls-only line missing: " + JSON.stringify(v17));
+    if (!/scored controls only/.test(s17.out) || !/scored controls only/.test(fs.readFileSync(path.join(out9, "eval.md"), "utf8"))) bad17.push("controls-only line not in the stdout and eval.md");
+    const a17 = jread(path.join(cases9, "A1", "answer.json")); a17.realGap = true; put(path.join(cases9, "A1", "answer.json"), a17);
+    run(["score", cases9, out9]);
+    const w17 = jread(path.join(out9, "eval.json"))?.verdicts ?? [];
+    if (line17(w17)) bad17.push("controls-only line printed while one case is a real gap: " + JSON.stringify(w17));
+    check("case 17: with every realGap false the report says it scored controls only and gives no pick until the AFTER run's walls give real gaps", bad17.length === 0, bad17.join(" | "));
+
     // ---- 9: no em dash, no en dash
     const dashes = [String.fromCharCode(8212), String.fromCharCode(8211)];
     const bad9 = ["model-eval.mjs", "test-model-eval.mjs"].filter((f) => { let x = ""; try { x = fs.readFileSync(path.join(dir, f), "utf8"); } catch { return true; } return dashes.some((d) => x.includes(d)); });
@@ -237,6 +253,7 @@ const MUTANTS = [
   { name: "a url-less row matches on position alone", patches: [{ file: ME, from: "!!want.domain && sameSite(got.url || got.domain, want.domain);", to: "!!want.domain;" }], expect: [/^case 13:/] },
   { name: "an empty answer is always wrong", patches: [{ file: ME, from: "if (!want.length) { const ok = rows.length === 0;", to: "if (!want.length) { const ok = false;" }], expect: [/^case 13:/] },
   { name: "a kind with no case still gives a pick", patches: [{ file: ME, from: "  if (missing.length) verdicts.push(", to: "  if (false) verdicts.push(" }, { file: ME, from: "if (!missing.length && !noGap.length && H && N) {", to: "if (!noGap.length && H && N) {" }], expect: [/^case 10:/] },
+  { name: "the controls-only line is never printed", patches: [{ file: ME, from: "  if (!anyGap) verdicts.push(", to: "  if (false) verdicts.push(" }], expect: [/^case 17:/] },
   { name: "no real-gap gate on the pick", patches: [{ file: ME, from: 'const noGap = ["A", "B"].filter((k) => kindStatus[k] === "scored" && !realGap[k]);', to: "const noGap = [];" }], expect: [/^case 14:/] },
 ];
 

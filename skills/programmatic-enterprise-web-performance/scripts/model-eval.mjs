@@ -119,11 +119,13 @@ function scoreAll(casesDir, outDir) {
   if (bad.length) { console.log(bad.join("\n") + "\nMODEL-EVAL SCORE REFUSED: the answer key names what its case.txt does not hold; fix it and run check"); return 1; }
   const meta = jread(path.join(outDir, "run.json")) ?? { models: MODELS.split(","), runs: 3 };
   const cases = {}, kinds = {}, unscored = [], per = {}, realGap = { A: false, B: false };
+  let anyGap = false;   // true once any answer file carries realGap true
   for (const name of caseNames(casesDir)) {
     const ans = jread(path.join(casesDir, name, "answer.json"));
     if (!ans || !["A", "B", "C"].includes(ans.kind)) { unscored.push(name); continue; }
     cases[name] = { kind: ans.kind, models: {} };
     if (ans.realGap === true && ans.kind in realGap) realGap[ans.kind] = true;
+    if (ans.realGap === true) anyGap = true;
     for (const model of meta.models) {
       const list = [];
       for (let i = 1; i <= meta.runs; i++) {
@@ -145,6 +147,7 @@ function scoreAll(casesDir, outDir) {
   const H = meta.models.find((m) => /haiku/.test(m)), N = meta.models.find((m) => /sonnet/.test(m));
   if (missing.length) verdicts.push("no pick: kind " + missing.join(", ") + " not scored");   // no model pick until all three kinds are scored
   if (noGap.length) verdicts.push("no pick: kind " + noGap.join(", ") + " not a real gap from the BEFORE run");   // and A and B are real gaps
+  if (!anyGap) verdicts.push("no pick: every answer file has realGap false, so this eval scored controls only; no pick until the AFTER run's walls give real gaps");
   if (!missing.length && !noGap.length && H && N) {
     const d = pct(overall[N].right, overall[N].runs) - pct(overall[H].right, overall[H].runs);
     verdicts.push(d > 0 ? "haiku trails sonnet by " + d + " points on right answers" : d < 0 ? "haiku leads sonnet by " + -d + " points on right answers" : "haiku and sonnet are level on right answers");
