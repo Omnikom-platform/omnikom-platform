@@ -33,13 +33,13 @@ function world(home, o = {}) {
     edgeExe: () => EDGE,
     keyPath: () => "C:\\Users\\x\\.ssh\\omnikom-us-vantage",
     keyExists: () => true,
-    listEdge: async () => w.procs.filter((p) => w.alive.has(p.pid)),
+    listProcs: async () => w.procs.filter((p) => w.alive.has(p.pid)).map((p) => ({ pid: p.pid, ppid: p.ppid ?? 1, created: p.created ?? 1000 })),
     kill: async (pid, force) => { w.kills.push({ pid, force, at: w.T }); if (force || (o.politeWorks ?? true)) w.alive.delete(pid); },
     portOpen: async (p) => (p === 1081 ? w.tunnel : w.answering.has(p)),
     startSsh: async (args) => { w.ssh.push(args); w.tunnel = true; },
     exitTrace: async () => o.trace ?? TRACE_US,
     fetchJson: async (url) => { const m = /127\.0\.0\.1:(\d+)\/json\/version/.exec(url); if (m && w.answering.has(Number(m[1]))) return { Browser: "Edg/1" }; throw new Error("no answer"); },
-    spawnBrowser: (opts, flags) => { w.spawned.push({ opts, flags, at: w.T }); w.spawnAt = w.T; if (o.startedAlive) { w.procs.push({ pid: 4242, commandLine: "x" }); w.alive.add(4242); } w.ev.push("spawn"); w.answering.add(9222); return { pid: 4242, on() {}, unref() {} }; },
+    spawnBrowser: (opts, flags) => { w.spawned.push({ opts, flags, at: w.T }); w.spawnAt = w.T; if (o.startedAlive) { w.procs.push({ pid: 4242, ppid: 1, created: w.T }); w.alive.add(4242); } w.ev.push("spawn"); w.answering.add(9222); return { pid: 4242, on() {}, unref() {} }; },
     activePort: async () => (w.spawnAt === undefined ? { port: 1111, mtimeMs: w.T - 99999 } : { port: 9222, mtimeMs: o.activeAge === undefined ? w.spawnAt + 500 : w.spawnAt - o.activeAge }),
     failedLogons: async () => 0,
     listenerAddresses: async () => o.bound || ["127.0.0.1"],
@@ -77,19 +77,21 @@ async function scenarios(dir) {
       code === 0 && w.lines.join("|") === "work browser: already open on port 9333" && w.kills.length === 0 && w.spawned.length === 0 && w.ssh.length === 0, JSON.stringify({ code, lines: w.lines, kills: w.kills, spawned: w.spawned.length }));
 
     // 3. open with one audit main, one renderer of it and the owner's Edge
-    const procs3 = [{ pid: 100, commandLine: AUDIT_LINE }, { pid: 101, commandLine: RENDERER_LINE }, { pid: 200, commandLine: OWNER_LINE }];
+    const procs3 = [{ pid: 100, ppid: 1, created: 5000, commandLine: AUDIT_LINE }, { pid: 101, ppid: 100, created: 5100, commandLine: RENDERER_LINE }, { pid: 200, ppid: 1, created: 6000, commandLine: OWNER_LINE }];
+    const seedState = (n) => { fs.mkdirSync(home(n), { recursive: true }); fs.writeFileSync(path.join(home(n), "state.json"), JSON.stringify({ pid: 100, created: 5000, port: null, startedAt: "x", dir: DIR })); };
+    seedState("b"); seedState("c");
     w = world(home("b"), { procs: procs3 });
     code = await wb.run(["open"], w.io);
-    check("open: only the audit main is closed, politely, and force is not used when the polite close worked",
+    check("open: only the recorded audit main is closed, politely, and force is not used when the polite close worked",
       code === 0 && w.kills.length === 1 && w.kills[0].pid === 100 && w.kills[0].force === false && !w.lines.some((l) => /closed by force/.test(l)), JSON.stringify({ code, kills: w.kills, lines: w.lines }));
     check("open: the owner's Edge and the renderer are never handed to any kill", !w.kills.some((k) => k.pid === 200 || k.pid === 101), JSON.stringify(w.kills));
     check("open: the browser is spawned only after the close", w.spawned.length === 1 && w.spawned[0].at >= w.kills[0].at, JSON.stringify({ k: w.kills, s: w.spawned.map((s) => s.at) }));
     w = world(home("c"), { procs: procs3, politeWorks: false });
     code = await wb.run(["open"], w.io);
     const pol = w.kills.find((k) => k.pid === 100 && !k.force), frc = w.kills.find((k) => k.pid === 100 && k.force);
-    check("open: when the polite close does not end the process, force comes only after a wait of at least 20 s, once, and is reported",
-      pol && frc && w.kills.indexOf(pol) < w.kills.indexOf(frc) && frc.at - pol.at >= 20_000 && w.kills.filter((k) => k.force).length === 1 && w.lines.includes("closed by force: pid 100"), JSON.stringify({ kills: w.kills, lines: w.lines }));
-    check("open: even when force is needed the owner's Edge and the renderer are never killed", w.kills.every((k) => k.pid === 100), JSON.stringify(w.kills));
+    check("open: when the polite close does not end the process, force comes only after a wait of at least 20 s, once for each process of the tree (the child first), and is reported",
+      pol && frc && w.kills.indexOf(pol) < w.kills.indexOf(frc) && frc.at - pol.at >= 20_000 && w.kills.filter((k) => k.force).map((k) => k.pid).join() === "101,100" && w.lines.includes("closed by force: pid 100"), JSON.stringify({ kills: w.kills, lines: w.lines }));
+    check("open: even when force is needed the owner's Edge is never killed (only the recorded main and its own child)", w.kills.every((k) => k.pid === 100 || k.pid === 101), JSON.stringify(w.kills));
 
     // 4. the exit check
     for (const [label, trace] of [["another country", "ip=34.42.198.254\nloc=EG\n"], ["another address", "ip=1.2.3.4\nloc=US\n"], ["no answer", ""]]) {
@@ -99,6 +101,7 @@ async function scenarios(dir) {
       check("open: an exit in " + label + " is BLOCKED, exit 3, the last line is the BLOCKED line, and nothing is spawned or closed",
         code === 3 && /^BLOCKED: .+ \| unblocks: .+/.test(last) && w.spawned.length === 0 && w.kills.length === 0, JSON.stringify({ code, last, spawned: w.spawned.length }));
     }
+    seedState("d2");
     w = world(home("d2"), { procs: procs3, trace: "ip=34.42.198.254\nloc=EG\n" });
     code = await wb.run(["open"], w.io);
     check("open: a BLOCKED exit check with an audit main running closes nothing (the open window is kept)", code === 3 && w.kills.length === 0 && w.spawned.length === 0 && w.alive.has(100), JSON.stringify({ code, kills: w.kills }));
@@ -115,16 +118,19 @@ async function scenarios(dir) {
     check("open: the state file holds pid, port read back, startedAt and dir; the lines say port and exit, and the failed logon count",
       st && st.port === 9222 && st.pid === 4242 && st.dir === DIR && !!st.startedAt && w.lines.includes("work browser: open on port 9222 (US exit 34.42.198.254)") && w.lines.some((l) => /^failed logons: before 0, after 0$/.test(l)), JSON.stringify({ st, lines: w.lines }));
     check("open: the spawn never holds --remote-debugging-address, and the listener's address is printed (bound to 127.0.0.1)", !sp.opts.args.some((a) => /remote-debugging-address/.test(a)) && w.lines.includes("bound to 127.0.0.1"), JSON.stringify({ args: sp.opts.args, lines: w.lines }));
+    w = world(home("f3"), { procs: [], startedAlive: true });
+    code = await wb.run(["open"], w.io);
+    check("open: the state file holds the start time of the browser it spawned (created), the record the next run closes it by", code === 0 && stateOf("f3")?.pid === 4242 && stateOf("f3")?.created === w.spawnAt, JSON.stringify({ code, st: stateOf("f3"), spawnAt: w.spawnAt }));
     w = world(home("f2"), { procs: [], bound: ["0.0.0.0"] });
     code = await wb.run(["open"], w.io);
-    check("open: a listener on 0.0.0.0 closes the browser at once (Browser.close), exits 3 with the BLOCKED line, and writes no state file",
-      code === 3 && w.closes.join() === "9222" && w.lines[w.lines.length - 1] === "BLOCKED: the debugging port is bound to 0.0.0.0, not to this machine only | unblocks: remove whatever sets a debugging address" && w.lines.includes("bound to 0.0.0.0") && stateOf("f2") === null, JSON.stringify({ code, closes: w.closes, lines: w.lines }));
+    check("open: a listener on 0.0.0.0 closes the browser at once (Browser.close), exits 3 with the BLOCKED line, and leaves no port in the state file",
+      code === 3 && w.closes.join() === "9222" && w.lines[w.lines.length - 1] === "BLOCKED: the debugging port is bound to 0.0.0.0, not to this machine only | unblocks: remove whatever sets a debugging address" && w.lines.includes("bound to 0.0.0.0") && stateOf("f2")?.port === null, JSON.stringify({ code, closes: w.closes, lines: w.lines }));
     check("open: OMNIKOM_AUDIT_BROWSER_DIR names the profile folder when set", await (async () => { const x = world(home("g"), { procs: [], env: { OMNIKOM_AUDIT_BROWSER_DIR: "D:\\other\\audit" } }); await wb.run(["open"], x.io); return x.spawned[0]?.opts.dir === "D:\\other\\audit"; })(), "");
 
     // 6. a DevToolsActivePort older than the spawn
     w = world(home("h"), { procs: [], activeAge: 5000 });
     code = await wb.run(["open"], w.io);
-    check("open: a DevToolsActivePort older than the spawn is not believed (BLOCKED after the wait, no state file)", code === 3 && /^BLOCKED: /.test(w.lines[w.lines.length - 1]) && stateOf("h") === null && w.T - w.spawnAt >= 179_000 && /has exited: pid 4242$/.test(w.lines[w.lines.length - 1].split(" | ")[0]), JSON.stringify({ code, lines: w.lines, st: stateOf("h") }));
+    check("open: a DevToolsActivePort older than the spawn is not believed (BLOCKED after the wait, no port in the state file)", code === 3 && /^BLOCKED: /.test(w.lines[w.lines.length - 1]) && stateOf("h")?.port === null && w.T - w.spawnAt >= 179_000 && /has exited: pid 4242$/.test(w.lines[w.lines.length - 1].split(" | ")[0]), JSON.stringify({ code, lines: w.lines, st: stateOf("h") }));
 
     w = world(home("h2"), { procs: [], activeAge: 5000, startedAlive: true });
     code = await wb.run(["open"], w.io);
@@ -136,9 +142,9 @@ async function scenarios(dir) {
     check("status: nothing open is exit 3 with the BLOCKED line", code === 3 && w.lines[w.lines.length - 1] === "BLOCKED: the work browser is not open | unblocks: node work-browser.mjs open", JSON.stringify({ code, lines: w.lines }));
     code = await wb.run(["close"], w.io);
     check("close: nothing open says so and exits 0, closing nothing", code === 0 && w.closes.length === 0 && w.kills.length === 0 && w.lines.some((l) => /not open/.test(l)), JSON.stringify({ code, lines: w.lines }));
-    w = world(home("j"), { procs: [{ pid: 4242, commandLine: AUDIT_LINE }], answering: [9222] });
+    w = world(home("j"), { procs: [{ pid: 4242, ppid: 1, created: 7000, commandLine: AUDIT_LINE }], answering: [9222] });
     fs.mkdirSync(home("j"), { recursive: true });
-    fs.writeFileSync(path.join(home("j"), "state.json"), JSON.stringify({ pid: 4242, port: 9222, startedAt: "x", dir: DIR }));
+    fs.writeFileSync(path.join(home("j"), "state.json"), JSON.stringify({ pid: 4242, created: 7000, port: 9222, startedAt: "x", dir: DIR }));
     code = await wb.run(["status"], w.io);
     check("status: open says port and exit", code === 0 && w.lines[0] === "work browser: open on port 9222, exit US 34.42.198.254", JSON.stringify({ code, lines: w.lines }));
     check("workPort: the port when it answers, null when it does not", (await wb.workPort(w.io)) === 9222 && (await wb.workPort(world(home("k"), {}).io)) === null, "");
@@ -152,14 +158,14 @@ async function scenarios(dir) {
 
 const WB = "work-browser.mjs";
 const MUTANTS = [
-  { name: "the --type= test is removed", patches: [{ file: WB, from: 'if (/(^|\\s)--type=/.test(line)) return false;', to: "" }], expect: [/^isAuditMain: a line with --type=renderer is false/, /^open: only the audit main is closed/] },
+  { name: "the --type= test is removed", patches: [{ file: WB, from: 'if (/(^|\\s)--type=/.test(line)) return false;', to: "" }], expect: [/^isAuditMain: a line with --type=renderer is false/] },
   { name: "the folder compare is a prefix (startsWith)", patches: [{ file: WB, from: "return got === want;", to: "return got.startsWith(want);" }], expect: [/^isAuditMain: a folder that only starts the same/, /^isAuditMain: a folder inside it/] },
-  { name: "force comes before the wait", patches: [{ file: WB, from: "await io.kill(pid, false);\n    const gone", to: "await io.kill(pid, false);\n    await io.kill(pid, true);\n    const gone" }], expect: [/^open: only the audit main is closed, politely/] },
-  { name: "every Edge is killed, not only the audit mains", patches: [{ file: WB, from: "const mains = procs.filter((p) => isAuditMain(p.commandLine, dir));", to: "const mains = procs;" }], expect: [/^open: only the audit main is closed/, /^open: the owner's Edge and the renderer/] },
+  { name: "force comes before the wait", patches: [{ file: "lib-pidtree.mjs", from: "await io.kill(root.pid, false);", to: "await io.kill(root.pid, false); await io.kill(root.pid, true);" }], expect: [/^open: only the recorded audit main is closed, politely/] },
+  { name: "the owner's Edge is closed in place of the record", patches: [{ file: WB, from: 'await closeRecorded(io, readState(io), { waitMs: POLITE_WAIT_MS, what: "work browser" });', to: 'await closeRecorded(io, { pid: 200, created: 6000 }, { waitMs: POLITE_WAIT_MS, what: "work browser" });' }], expect: [/^open: only the recorded audit main is closed/, /^open: the owner's Edge and the renderer/] },
   { name: "the country check is removed", patches: [{ file: WB, from: "const usOk = trace.loc === \"US\" && trace.ip === ip;", to: "const usOk = trace.ip === ip;" }], expect: [/^open: an exit in another country/] },
   { name: "the address check is removed", patches: [{ file: WB, from: "const usOk = trace.loc === \"US\" && trace.ip === ip;", to: "const usOk = trace.loc === \"US\";" }], expect: [/^open: an exit in another address/] },
   { name: "the bound address test is removed", patches: [{ file: WB, from: "if (addrs.length && addrs.every((a) => LOCAL.has(a))) return 0;", to: "return 0;" }], expect: [/^open: a listener on 0.0.0.0/] },
-  { name: "the close comes before the exit check", patches: [{ file: WB, from: "const ip = io.env.OMNIKOM_US_VANTAGE_IP || DEFAULT_IP;", to: "for (const p of await io.listEdge()) if (isAuditMain(p.commandLine, dir)) await io.kill(p.pid, false);\n  const ip = io.env.OMNIKOM_US_VANTAGE_IP || DEFAULT_IP;" }], expect: [/^open: a BLOCKED exit check with an audit main running closes nothing/] },
+  { name: "the close comes before the exit check", patches: [{ file: WB, from: "const ip = io.env.OMNIKOM_US_VANTAGE_IP || DEFAULT_IP;", to: 'await closeRecorded(io, readState(io), { waitMs: POLITE_WAIT_MS, what: "x" });\n  const ip = io.env.OMNIKOM_US_VANTAGE_IP || DEFAULT_IP;' }], expect: [/^open: a BLOCKED exit check with an audit main running closes nothing/] },
   { name: "keepState is dropped from the spawn", patches: [{ file: WB, from: "{ keepState: true }", to: "{}" }], expect: [/^open: the spawn gets the nine args/] },
   { name: "--headless is added", patches: [{ file: WB, from: '"--new-window",', to: '"--new-window", "--headless=new",' }], expect: [/^open: the spawn gets the nine args/] },
   { name: "an old DevToolsActivePort is believed", patches: [{ file: WB, from: "ap.mtimeMs >= startedMs", to: "true" }], expect: [/^open: a DevToolsActivePort older than the spawn/] },

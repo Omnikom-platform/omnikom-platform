@@ -10,7 +10,7 @@
 // Never change the exit, the profile, the user agent, the timing or the way a tab is opened in order to get past a check: that is evasion and is not ours to do. A check is recorded and its source is not gathered.
 // Never start this through heavy.mjs: that tool's kill-on-close job ends the browser when the command ends (seen 2026-11-22: no port in 60 s, the window gone).
 // Exit codes: 0 ok, 2 usage, 3 BLOCKED (the last line is "BLOCKED: <what> | unblocks: <what would>").
-// Hard limits: only a pid whose command line passes isAuditMain() is ever closed (the owner's own Edge has no profile flag there and is never touched); the profile is read only
+// Hard limits: only the pid tree of the browser this script recorded at its own spawn (state file: pid and start time; lib-pidtree.mjs) is ever closed: never a process picked by its name or command line (the owner's own Edge is in no such tree and is never touched); the profile is read only
 // for "Local State" (a parse check, in lib-browser-profile.mjs) and "DevToolsActivePort"; no sign-in or cookie handling; no location override and no permission grant, ever; no headless; no retry around a failed exit check.
 // Every outside thing (process list, taskkill, ssh, curl, spawn, fetch, clock, files) comes in through one io object, so test-work-browser.mjs starts nothing.
 import nodeFs from "node:fs";
@@ -20,6 +20,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
+import { listProcs, killPid, rootOf, closeRecorded, treeGone } from "./lib-pidtree.mjs";
 import { spawnBrowser as libSpawnBrowser } from "./lib-browser-profile.mjs";
 import { keepProcess } from "./lib-keep.mjs";
 
@@ -95,14 +96,8 @@ export async function openBrowser(io) {
   const usOk = trace.loc === "US" && trace.ip === ip;
   if (!usOk) return blocked(io, "the tunnel does not exit at our US machine; no browser opened", `the tunnel exiting at ${ip} (loc=US)`);
 
-  // the audit profile's own Edge windows, closed the polite way first, only after the exit check passed (a BLOCKED exit check must never cost the open window)
-  const procs = await io.listEdge();
-  const mains = procs.filter((p) => isAuditMain(p.commandLine, dir));
-  for (const { pid } of mains) {
-    await io.kill(pid, false);
-    const gone = await waitFor(io, POLITE_WAIT_MS, async () => !(await io.listEdge()).some((p) => p.pid === pid));
-    if (!gone) { await io.kill(pid, true); io.log(`closed by force: pid ${pid}`); }
-  }
+  // the browser this script recorded at its OWN earlier spawn (pid and start time in the state file), with the processes under it: nothing else is ever closed, whatever its name or command line
+  await closeRecorded(io, readState(io), { waitMs: POLITE_WAIT_MS, what: "work browser" });
 
   // the browser: Local State is kept as it is (keepState)
   const exe = io.edgeExe();
@@ -115,6 +110,8 @@ export async function openBrowser(io) {
   if (child?.already) { const p = await workPort(io); if (p) { io.log(`work browser: already open on port ${p}`); return 0; } return blocked(io, "proc keep pewp-work-edge is live but its DevTools port does not answer", "proc stop pewp-work-edge, then run open again"); }
 
   // the port Edge wrote AFTER the spawn
+  let created = rootOf(await io.listProcs(), child?.pid)?.created ?? null; // the record the next run closes this browser by (pid + start time)
+  writeState(io, { pid: child?.pid ?? null, created, port: null, startedAt: new Date(startedMs).toISOString(), dir });
   let port = null;
   while (!port && io.now() - startedMs < PORT_WAIT_MS) {
     const ap = await io.activePort(dir);
@@ -122,12 +119,13 @@ export async function openBrowser(io) {
     if (!port) await io.sleep(250);
   }
   if (!port) {
-    const alive = child?.pid != null && (await io.listEdge()).some((p) => p.pid === child.pid);
+    const alive = child?.pid != null && (await io.listProcs()).some((p) => p.pid === child.pid);
     return blocked(io, `Edge did not open its DevTools port in 180 s; the Edge it started ${alive ? "is still running" : "has exited"}: pid ${child?.pid ?? "unknown"}`, "no other Edge window holding the audit profile; run open again");
   }
   const bound = await checkBound(io, port);
   if (bound !== 0) { await io.browserClose(port).catch(() => {}); return 3; }
-  writeState(io, { pid: child?.pid ?? null, port, startedAt: new Date(startedMs).toISOString(), dir });
+  created = created ?? rootOf(await io.listProcs(), child?.pid)?.created ?? null;
+  writeState(io, { pid: child?.pid ?? null, created, port, startedAt: new Date(startedMs).toISOString(), dir });
   io.log(`work browser: open on port ${port} (US exit ${ip})`);
   io.log(`failed logons: before ${before}, after ${await io.failedLogons()}`);
   return 0;
@@ -156,8 +154,7 @@ export async function closeBrowser(io) {
   const port = await workPort(io);
   if (!port) { io.log("work browser: not open"); return 0; }
   try { await io.browserClose(port); } catch { /* it may already be closing */ }
-  const dir = state?.dir || auditDir(io.env);
-  const gone = await waitFor(io, POLITE_WAIT_MS, async () => !(await io.listEdge()).some((p) => isAuditMain(p.commandLine, dir)));
+  const gone = await waitFor(io, POLITE_WAIT_MS, () => treeGone(io, state));
   if (!gone) return blocked(io, "the work browser did not close in 20 s", "close its window by hand");
   io.log("work browser: closed");
   return 0;
@@ -186,12 +183,8 @@ export function realIo(env = process.env, seam = {}) { // seam: { run, exists } 
     edgeExe: () => [env.EDGE_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].find((p) => p && nodeFs.existsSync(p)) || null,
     keyPath: () => path.join(os.homedir(), ".ssh", "omnikom-us-vantage"), // named by path only: never read here
     keyExists: () => nodeFs.existsSync(path.join(os.homedir(), ".ssh", "omnikom-us-vantage")),
-    listEdge: async () => {
-      const r = ps("Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Select-Object ProcessId,CommandLine | ConvertTo-Json -Compress");
-      let j = null; try { j = JSON.parse(r.stdout || "null"); } catch { /* none */ }
-      return (Array.isArray(j) ? j : j ? [j] : []).map((x) => ({ pid: x.ProcessId, commandLine: x.CommandLine || "" }));
-    },
-    kill: async (pid, force) => { spawnSync("taskkill", force ? ["/PID", String(pid), "/T", "/F"] : ["/PID", String(pid)], { stdio: "ignore", timeout: 15_000, windowsHide: true }); },
+    listProcs: async () => listProcs(),   // pid, ppid, start time only (lib-pidtree.mjs)
+    kill: async (pid, force) => killPid(pid, force),
     portOpen: (port) => new Promise((res) => { const s = net.connect({ host: "127.0.0.1", port }); const done = (v) => { s.destroy(); res(v); }; s.setTimeout(1500, () => done(false)); s.on("connect", () => done(true)); s.on("error", () => done(false)); }),
     startSsh: async (args) => { const ssh = path.win32.join(env.SystemRoot || "C:\\Windows", "System32", "OpenSSH", "ssh.exe"); keepProcess({ ...KEEP_SSH, exe: keepSeam.exists(ssh) ? ssh : "ssh.exe", args }, keepSeam); },
     exitTrace: async () => { const r = spawnSync("curl.exe", ["-s", "-m", "20", "--socks5-hostname", `127.0.0.1:${TUNNEL_PORT}`, "https://www.cloudflare.com/cdn-cgi/trace"], { encoding: "utf8", timeout: 25_000, windowsHide: true }); return r.stdout || ""; },

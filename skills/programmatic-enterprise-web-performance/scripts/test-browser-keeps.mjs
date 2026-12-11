@@ -64,7 +64,7 @@ function world(mod, tmp, label, o = {}) {
     ...real, env, fs,
     now: () => w.T, sleep: async (ms) => { w.T += ms; }, log: (l) => w.lines.push(l),
     edgeExe: () => EDGE, keyPath: () => KEY, keyExists: () => true, seed: (d) => fs.mkdirSync(d, { recursive: true }),
-    listEdge: async () => [], kill: async () => {},
+    listProcs: async () => [], kill: async () => {},
     portOpen: async (p) => (p === 1081 ? w.tunnel : w.answering.has(p)),
     exitTrace: async () => TRACE_US,
     fetchJson: async (url) => { const m = /127\.0\.0\.1:(\d+)\/json\/version/.exec(url); if (m && w.answering.has(Number(m[1]))) return { Browser: "Edg/1" }; throw new Error("no answer"); },
