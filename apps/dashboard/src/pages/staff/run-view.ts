@@ -1,6 +1,7 @@
 // The run screen's words and rules (BETA 6c, DP-1.7-14 to DP-1.7-17), as plain functions of the rows the database answers. Eight step states, eight run states
 // (migrations 56 and 58). Skipped and blocked are pills with their own line: a skipped step is not missing, a blocked one is not failed.
 import { t } from '../../plan';
+import { STAFF } from './staff-words';
 
 export type RunState = 'queued' | 'running' | 'waiting_person' | 'waiting_claude' | 'done' | 'failed' | 'blocked' | 'cancelled';
 export type StepState = 'pending' | 'running' | 'done' | 'skipped' | 'waiting_person' | 'waiting_claude' | 'failed' | 'blocked';
@@ -174,10 +175,24 @@ export function docName(d: DocRow): string {
 }
 
 /** what a waiting run needs: the waiting step's own detail as written, else the run's waiting_for */
-export function needOf(run: RunRow | null, steps: StepRow[]): string | null {
+export function needOf(run: RunRow | null, steps: StepRow[], open?: number): string | null {
   if (run?.state !== 'waiting_person') return null;
   const n = steps.find(s => s.state === 'waiting_person' && s.detail)?.detail ?? run.waiting_for ?? null;
-  return n == null ? null : plainFiles(n);
+  if (n == null) return null;
+  const need = parseNeed(n);
+  if (!need) return plainFiles(n);
+  // a NEEDS-INPUT line is never shown as written: the staff words say it, with the count of places still open (else the places the line names)
+  if (need.tool !== 'confirm-profile') return STAFF.waitingGeneral;
+  const count = open ?? need.places.length;
+  return count === 1 ? STAFF.waitingOne : count > 1 ? STAFF.waitingMany.replace('{count}', String(count)) : STAFF.waitingGeneral;
+}
+export interface Need { tool: string | null; places: string[] }
+/** the fields of a "NEEDS-INPUT <tool>: place <id> (...)" line (lib-run-writer.mjs, confirm-profile.mjs); null when the text is not a NEEDS-INPUT line */
+export function parseNeed(line: string): Need | null {
+  if (!/^NEEDS-INPUT\b/.test(line)) return null;
+  const tool = /^NEEDS-INPUT\s+([a-z][a-z0-9-]*):/.exec(line)?.[1] ?? null;
+  const places = [...line.matchAll(/\bplace\s+([a-z0-9][a-z0-9-]*)/g)].map(m => m[1]!);
+  return { tool, places: [...new Set(places)] };
 }
 
 export interface Approval { kind: string; doc: DocRow | null }

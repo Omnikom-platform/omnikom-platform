@@ -22,7 +22,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), legalPages(), industrySlugsPlugin()],
     // vite dev serves files outside the app only from this list (the frame's renderer, contracts and site designs, and names.json); never the repository root, which holds git-ignored key folders.
-    server: { port: 5173, strictPort: true, proxy: forward, fs: { allow: ['.', '../../factory/lib', '../../contracts', '../../sites', '../../tools/audit/names.json'] } },
+    server: { port: 5173, strictPort: true, proxy: forward, fs: { allow: ['.', '../../factory/lib', '../../contracts', '../../sites', '../../tools/audit/names.json', '../../skills/programmatic-enterprise-web-performance/schemas/profile-inputs.json'] } },
     preview: { host: LISTEN, port: BLOCK[0], strictPort: true, proxy: forward },   // plain `vite preview`; the Playwright server is chosen by scripts/preview-port.mjs
     build: { sourcemap: false },
     worker: { format: 'es', plugins: () => [nodeStub] },

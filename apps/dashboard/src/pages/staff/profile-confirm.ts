@@ -5,8 +5,6 @@ import type { DocRow } from './run-view';
 
 export const PROFILE_STEP = 'confirm-profile';
 export const PROFILE_QUESTION = 'confirm.profile';
-/** the question text of schemas/profile-inputs.json (position.place, profileText); intake test parity keeps it equal */
-export const PROFILE_TEXT = t('DP-1.7-14', 'Answer "is this the right one?" with yes, no, or "has none". With no site, or none found: paste a link or pick "has none"');
 /** the link rule of scripts/confirm-profile.mjs (a test keeps them equal) */
 export const LINK = /^https:\/\/(www\.google\.com\/maps|maps\.google\.com|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page|business\.google\.com)([/?#]|$)/;
 /** where capture-maps' profile lands as a document (lib-run-writer.mjs documents(): <step>/<path in the run folder>) */

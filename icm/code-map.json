@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1444,
+    "sources": 1445,
     "unowned": 0
   },
   "files": [
@@ -149,7 +149,7 @@
     {"path":"apps/dashboard/src/pages/staff/parts.test.kit.ts","owner":"platform-build","exports":["ENGINE_IDS","MODES","client","need","partOf","parts","withPart"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/phone-look.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/profile-confirm.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/profile-confirm.ts","owner":"platform-build","exports":["ANSWERS","AnswerRow","Found","LINK","PROFILE_QUESTION","PROFILE_STEP","PROFILE_TEXT","PlaceRow","ProfileAnswer","ProfileProblem","WORDS","foundProfile","linkFor","profilePlaces","profileReady","saveProfileAnswer"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/profile-confirm.ts","owner":"platform-build","exports":["ANSWERS","AnswerRow","Found","LINK","PROFILE_QUESTION","PROFILE_STEP","PlaceRow","ProfileAnswer","ProfileProblem","WORDS","foundProfile","linkFor","profilePlaces","profileReady","saveProfileAnswer"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/rail-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/rail-view.ts","owner":"platform-build","exports":["RAIL_WORDS","RailEntry","RailRow","railEntry","railOrder"],"tests":["apps/dashboard/src/pages/staff/rail-view.test.ts"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-calls.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -160,9 +160,10 @@
     {"path":"apps/dashboard/src/pages/staff/run-look3.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-look4.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-reason.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/run-view.ts","owner":"platform-build","exports":["ACTIVE","APPROVAL_FILE","APPROVAL_STEP","Approval","ApproveGate","Counts","DOC_KINDS","DocGroup","DocRow","RunControls","RunRow","RunState","StepRow","StepState","StepView","WORDS","approvalFor","approveGate","bodyLines","bodyText","controls","countSteps","countsLine","docName","failedLine","fileWords","groupDocs","isActive","needOf","nothingLine","nothingToRun","openKey","plainFiles","planLinks","reasonText","runReason","runWord","stepLabel","stepView"],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/run-view.ts","owner":"platform-build","exports":["ACTIVE","APPROVAL_FILE","APPROVAL_STEP","Approval","ApproveGate","Counts","DOC_KINDS","DocGroup","DocRow","Need","RunControls","RunRow","RunState","StepRow","StepState","StepView","WORDS","approvalFor","approveGate","bodyLines","bodyText","controls","countSteps","countsLine","docName","failedLine","fileWords","groupDocs","isActive","needOf","nothingLine","nothingToRun","openKey","parseNeed","plainFiles","planLinks","reasonText","runReason","runWord","stepLabel","stepView"],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/staff-gate.ts","owner":"platform-build","exports":["Stage","stage"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/staff-mfa.ts","owner":"platform-build","exports":["AlreadyEnrolled","EnrolState","Enrolled","Mfa","enrolAfter","pairCode","pairingAfter","startEnrol","submitCode","verifiedFactorId"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/staff-words.ts","owner":"platform-build","exports":["Contract","STAFF","STAFF_KEYS","StaffWords","staffWords"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/AnswerList.tsx","owner":"platform-build","exports":["AnswerList"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepBusiness.tsx","owner":"platform-build","exports":["StepBusiness"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepIntake.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},

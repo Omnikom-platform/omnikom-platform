@@ -51,10 +51,11 @@ function doc(d: DocRow, onFile: (id: string) => void) {
 /** The drawing: the newest run of the client, its steps and its documents. */
 export function RunView({ data, note, busy, onRun, onResume, onFile, opened = new Set(), onApprove = () => {}, onProfile = () => {} }: RunViewProps) {
   const { run, steps, docs } = data;
-  const need = needOf(run, steps), approval = approvalFor(run, steps, docs), gate = approval ? approveGate(approval, opened) : null;
+  const approval = approvalFor(run, steps, docs), gate = approval ? approveGate(approval, opened) : null;
   const c = controls(run);
   const counts = countSteps(steps);
   const places = !approval && run?.state === 'waiting_person' && steps.some(s => s.step === PROFILE_STEP && s.state === 'waiting_person') ? profilePlaces(data.answers ?? [], docs) : [];
+  const need = needOf(run, steps, places.length > 0 ? places.filter(p => !p.confirmed).length : undefined);
   const planned = approval ? planLinks(approval, docs) : [];
   const shown = docs.filter(d => d.id !== approval?.doc?.id && !planned.includes(d));
   return (
