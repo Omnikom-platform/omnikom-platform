@@ -4,6 +4,7 @@
 import { writeFileSync, rmSync, realpathSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
+import { EventEmitter } from 'node:events';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 
 export async function browserLockMsgTests({ check, CLI_ROOT }) {
@@ -30,6 +31,14 @@ export async function browserLockMsgTests({ check, CLI_ROOT }) {
   const rows = readFileSync(join(CLI_ROOT, 'test', 'mutate.mjs'), 'utf8').split('\n').filter(l => /^\s*\[.*["']lib\/browser\.mjs["']/.test(l));
   const bad = rows.map(l => { try { const m = new Function('return ' + l.trim().replace(/,$/, ''))(); return (Array.isArray(m[2]) ? m[2] : [[m[2]]]).every(([a]) => src.split(a).length - 1 === 1) ? null : m[0]; } catch (e) { return 'unreadable row: ' + l.slice(0, 60); } }).filter(Boolean);
   check('browser lock: every mutant of lib/browser.mjs in test/mutate.mjs finds its target text exactly once (' + rows.length + ' rows)', rows.length >= 6 && bad.length === 0, JSON.stringify(bad));
+  // LG-TAB-STALL (2026-12-11): a tab behind the others had its timers and frames stopped, so a CDP call waited 30 s; the launch holds the three Chrome switches that stop it
+  const seen = []; let spawned = null;
+  const fakeSpawn = (exe, args) => { spawned = args; const c = new EventEmitter(); c.pid = 0; setImmediate(() => c.emit('error', new Error('stand-in'))); return c; };
+  const lockFile = join(tmpdir(), `omnikom-lockargs-${tag}.lock`);
+  try { await launchBrowser({ env: { OMNIKOM_BROWSER: process.execPath, OMNIKOM_BROWSER_LOCK: lockFile }, spawnImpl: fakeSpawn, notify: l => seen.push(l) }); } catch { /* the stand-in fails to start: only the arguments matter */ }
+  rmSync(lockFile, { force: true });
+  const NEED = ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
+  check('browser launch: the arguments hold the three switches that stop background-tab throttling (' + NEED.join(' ') + ')', Boolean(spawned) && NEED.every(f => spawned.includes(f)), JSON.stringify(spawned));
   check('browser lock: a lock file written before label and time existed is named with its pid and says label and time are unknown',
     b.notes.length === 1 && b.notes[0] === `waiting on browser.lock held by ${process.pid} (label unknown) since (time unknown)`, JSON.stringify(b.notes));
 }

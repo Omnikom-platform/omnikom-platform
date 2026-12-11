@@ -233,7 +233,7 @@ async function startBrowser({ lock, env = process.env, spawnImpl = spawn, import
   const guard = await importer('tools/proc-guard/index.mjs');
   const folder = guard.guardedTemp('omnikom-jb-', 'journey-browser');   // cleaned on every exit path of this process
   seedProfile(folder.dir);   // before the spawn: an unseeded profile makes the browser test the Windows account's password (a failed logon each start)
-  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${folder.dir}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--disable-sync', '--mute-audio', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'];
+  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${folder.dir}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-background-networking', '--disable-sync', '--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.platform === 'linux' ? ['--no-sandbox'] : []), 'about:blank'];
   const child = spawnImpl(exe, args, { stdio: 'ignore', windowsHide: true, detached: process.platform !== 'win32' });
   let closed = false;
   // a browser that cannot start, or has exited with a code other than 0 or by a signal, is not waited for: both are said at once, with the reason
