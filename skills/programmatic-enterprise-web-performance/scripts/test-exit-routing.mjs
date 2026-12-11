@@ -85,7 +85,7 @@ const MUTANTS = [
   { name: "one lock for every exit", patches: [], srcPatch: { file: "stage2.mjs", from: "tails.get(e) || Promise.resolve()", to: "tails.get('all') || Promise.resolve()" }, expect: [/^B2: never/] },
   { name: "stage 2 keeps its fixed concurrency", patches: [], srcPatch: { file: "collect.mjs", from: "concurrency: laneCap(concurrency, exits.length),", to: "concurrency,", }, expect: [/^B2: collect/] },
   { name: "the concurrency cap is ignored", patches: [], srcPatch: { file: "exits.mjs", from: "Math.min(Math.floor(n), live)", to: "live" }, expect: [/^C3: option 2/] },
-  { name: "a swapped read is held on the exit it left", patches: [], srcPatch: { file: "stage2.mjs", from: "? onExit(e, go)", to: "? onExit(j.egress, go)" }, expect: [/^B4:/] },
+  { name: "a swapped read is held on the exit it left", patches: [], srcPatch: { file: "stage2.mjs", from: "return onExit(e, async", to: "return onExit(j.egress, async" }, expect: [/^B4:/] },
 ];
 
 if (isMain(import.meta.url)) {
