@@ -9,6 +9,7 @@ import { pool } from './pool.mjs';
 export const SECONDS_PER_READ = { google: 180, bing: 33, directory: 70 };
 // A read that never settles ends as a timeout record after this long (the BEFORE run of ENGINE-STEP0 hung forever on one). 900 s = twice the longest measured read (484 s).
 export const JOB_TIMEOUT_MS = 900000;
+export const ABORT_GRACE_MS = 15000;   // after the cut: how long the aborted read has to close its Edge and profile before the job line prints
 export const secondsFor = (job, per = SECONDS_PER_READ) => (job.type === 'bing-serp' ? per.bing : job.type === 'directory' ? per.directory : per.google);
 
 // wallKindOf: which wall held after the recovery ladder. wall = clearWall's word (image-challenge | robot-check | no-checkbox | throttled);
@@ -48,11 +49,13 @@ const cityOf = (j) => (typeof j.city === 'string' ? j.city : (j.city && j.city.c
 // a wall line names its kind and the first 160 characters of the page text (one line): why the wall held
 const wallPart = (r) => (outcomeOf(r) !== 'wall' ? '' : ' wall=' + (r.wall || wallKindOf({ text: r.wallText, status: r.status })) + ' text="' + oneLine(r.wallText) + '"');
 // the wall ladder's work on a Google read and the Edge that ran it: cleared=yes|no|- (- = no wall met), clicks, reloads, restarts, edgePid; no part when the read had no Edge
-const ladderPart = (r) => { if (!r || r.edgePid == null) return ''; const rc = r.recovered; return ' cleared=' + (rc ? (rc.cleared ? 'yes' : 'no') : '-') + ' clicks=' + (rc ? rc.clicks : '-') + ' reloads=' + (rc ? rc.reloads : '-') + ' restarts=' + (rc ? rc.restarts : '-') + ' edgePid=' + r.edgePid; };
+// a wall ladder that threw left no counts: they print as err, never as undefined (- stays "no wall met")
+const seen = (v) => (v === undefined || v === null ? 'err' : v);
+const ladderPart = (r) => { if (!r || r.edgePid == null) return ''; const rc = r.recovered; return ' cleared=' + (rc ? (rc.cleared ? 'yes' : 'no') : '-') + ' clicks=' + (rc ? seen(rc.clicks) : '-') + ' reloads=' + (rc ? seen(rc.reloads) : '-') + ' restarts=' + (rc ? seen(rc.restarts) : '-') + ' edgePid=' + r.edgePid; };
 
 // jobs = Google/Bing jobs (pool, concurrency); dirJobs = directories (serial). swap(fn, egress, ctx) is collect.mjs's swap-on-catch.
 // log(line) gets lines without the "[collect] " prefix. boundS = seconds left, null = no bound.
-export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, swap, log, boundS = null, secondsPerRead = SECONDS_PER_READ, now = Date.now, jobTimeoutMs = JOB_TIMEOUT_MS, rest = null, exits = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, swap, log, boundS = null, secondsPerRead = SECONDS_PER_READ, now = Date.now, jobTimeoutMs = JOB_TIMEOUT_MS, abortGraceMs = ABORT_GRACE_MS, rest = null, exits = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const dup = duplicateCounts(jobs);
   const total = jobs.length + dirJobs.length;
   const T = expectedSeconds(jobs, concurrency, secondsPerRead) + dirJobs.reduce((n, j) => n + secondsFor(j, secondsPerRead), 0);
@@ -98,11 +101,21 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
       busy.set(e, (busy.get(e) || 0) + 1);
       log('read ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' egress=' + e);
       // the timeout sits here, inside the exit's queue, so a hung read frees its exit for the next job; result TIMEOUT is not ERROR, so the swap does not read it again on another exit
-      let timer;
-      const cut = new Promise((res) => { timer = setTimeout(() => res({ result: 'TIMEOUT', timeout: true, error: 'timed out after ' + Math.round(jobTimeoutMs / 1000) + ' s' }), jobTimeoutMs); });
-      return Promise.race([Promise.resolve(browserJob({ ...j, egress: e })), cut])
+      // the timer also tells the read to stop (an abort signal down to withEdge): its Edge and profile are closed before the job line prints, within abortGraceMs
+      let timer, graceTimer, cutting = false;
+      const ac = new AbortController();
+      const jobP = Promise.resolve().then(() => browserJob({ ...j, egress: e, signal: ac.signal })).then((rec) => ({ rec }), (err) => ({ err }));
+      const cut = new Promise((res) => {
+        timer = setTimeout(async () => {
+          cutting = true; ac.abort();
+          await Promise.race([jobP, new Promise((g) => { graceTimer = setTimeout(g, abortGraceMs); })]);
+          res({ result: 'TIMEOUT', timeout: true, error: 'timed out after ' + Math.round(jobTimeoutMs / 1000) + ' s' });
+        }, jobTimeoutMs);
+      });
+      const job = jobP.then((o) => (cutting ? new Promise(() => {}) : o.err ? Promise.reject(o.err) : o.rec));   // after the cut the read's own end (the abort) is not its result
+      return Promise.race([job, cut])
         .then((rec) => (rec && typeof rec === 'object' ? { ...rec, usedExit: e } : rec))
-        .finally(() => { clearTimeout(timer); busy.set(e, busy.get(e) - 1); });
+        .finally(() => { clearTimeout(timer); clearTimeout(graceTimer); busy.set(e, busy.get(e) - 1); });
     };
     if (secondsFor(j) !== SECONDS_PER_READ.google) return go(e);
     // the exit may have started to rest while this read waited its turn in the queue: ask again at the turn; a re-handed read runs on its new exit at once
