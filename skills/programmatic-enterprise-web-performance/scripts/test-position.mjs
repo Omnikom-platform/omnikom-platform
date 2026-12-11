@@ -23,7 +23,7 @@ const OFF_WHEN = {
   "not-local": ["maps", "directories"],
 };
 // the steps that serve no part: they always run
-const ENGINE_STEPS = ["doctor", "vantage", "intake", "classify", "approve-business", "seeds", "approve-seeds", "research-plan", "approve-cost", "targets-validate", "client-profile", "analysis-judge", "report-live", "verify", "client-copy", "client-copy-pdf", "page-plan", "confirm-profile"];
+const ENGINE_STEPS = ["doctor", "vantage", "intake", "classify", "approve-business", "seeds", "approve-seeds", "research-plan", "approve-cost", "targets-validate", "client-profile", "analysis-judge", "report-live", "verify", "verify-ai", "client-copy", "client-copy-pdf", "page-plan", "confirm-profile"];
 
 // the words of the beta key per part (owner 2026-12-06 for forums; 2026-12-08 for maps): betaWhy on the part row of engine-parts.json, word for word
 const BETA_WHY = {
