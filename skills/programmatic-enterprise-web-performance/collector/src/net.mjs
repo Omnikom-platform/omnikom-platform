@@ -6,7 +6,7 @@ import path from 'node:path';
 const run = promisify(execFile);
 
 // one registry of the five exits (exits.mjs): the port, the IP and the gate live there
-import { portForExit, NAMES as EXIT_NAMES } from './exits.mjs';
+import { portForExit, exitForPort, NAMES as EXIT_NAMES } from './exits.mjs';
 export { portForExit };
 export async function exitStatus(name = 'us') {
   const port = portForExit(name);
@@ -52,7 +52,7 @@ export async function ensureBridgeFor(egress = 'us') {
   const socksPort = portForExit(egress);
   if (!socksPort) throw new Error('ensureBridgeFor: unknown exit ' + egress);
   if (socksPort === portForExit('us')) return ensureBridge();
-  const key = 'us' + (socksPort - 1080);
+  const key = exitForPort(socksPort).name;     // the registry names the exit of this port
   const have = _bridges.get(key);
   if (have) return have.proxyUrl;
   await ensureUsExit(egress);                 // fail-closed: the swap target must itself be a live US lane
