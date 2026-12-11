@@ -31,6 +31,8 @@ const STUB = [
   '  if (m === "C1") rep = { rows: [{ url: "https://c.test/", position: 3, holder: h && n === 1 ? "div" : "h1" }] };',
   '  if (m === "C2") rep = { rows: [{ url: h ? "https://www.d.test/page" : "https://e.test/", position: 1, holder: "ol" }] };',
   '  if (m === "B2") rep = { rows: h ? [] : [{ url: "https://z.test/", position: 1 }] };',
+  '  const NM = { NA: "reddit.com", NB: "www.reddit.com", NC: "notreddit.com", ND: "reddit.example.com", NE: "reddit.com" };',
+  '  if (NM[m]) rep = { rows: [{ domain: NM[m], position: 1, holder: "ol" }] };',
   '  console.log(JSON.stringify({ type: "result", is_error: false, result: JSON.stringify(rep), duration_ms: n === 3 ? 4000 : 1000, usage: { input_tokens: n === 3 ? 350 : 50, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }, total_cost_usd: 0.01, modelUsage: { [used]: { inputTokens: 50, outputTokens: 50 } } }));',
   '});',
 ].join("\n");
@@ -41,7 +43,7 @@ async function scenarios(dir) {
   const script = path.join(dir, "model-eval.mjs");
   const put = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof s === "string" ? s : JSON.stringify(s)); };
   const cases = path.join(tmp, "cases"), out = path.join(tmp, "out"), stubDir = path.join(tmp, "stub"), empty = path.join(tmp, "empty");
-  const mkCase = (name, answer, dir = cases) => { put(path.join(dir, name, "case.txt"), "CASE-" + name + " the captured page text " + (answer?.rows ?? []).map((w) => w.url || w.domain).join(" ")); put(path.join(dir, name, "question.txt"), "What is on this page?"); if (answer) put(path.join(dir, name, "answer.json"), answer); };
+  const mkCase = (name, answer, dir = cases) => { put(path.join(dir, name, "case.txt"), "CASE-" + name + " the captured page text " + (answer?.rows ?? []).map((w) => w.url || w.domain).join(" ")); put(path.join(dir, name, "question.txt"), "What is on this page?"); if (answer) put(path.join(dir, name, "answer.json"), "realGap" in answer || answer.__raw ? answer : { realGap: false, ...answer }); };
   const HK = "claude-haiku-5-5", SN = "claude-sonnet-5-5";
   mkCase("A1", { kind: "A", wallKind: "captcha", nextStep: "restart tab", realGap: true });
   mkCase("B1", { kind: "B", realGap: true, rows: [{ title: "Alpha", url: "https://a.test/", position: 1 }, { title: "Beta", url: "https://b.test/", position: 2 }] });
@@ -178,12 +180,42 @@ async function scenarios(dir) {
     const bad14 = [];
     const cases6 = path.join(tmp, "cases6"), out6 = path.join(tmp, "out6");
     fs.cpSync(cases, cases6, { recursive: true }); fs.cpSync(out, out6, { recursive: true });
-    const a14 = jread(path.join(cases6, "B1", "answer.json")) ?? {}; delete a14.realGap; put(path.join(cases6, "B1", "answer.json"), a14);
+    const a14 = jread(path.join(cases6, "B1", "answer.json")) ?? {}; a14.realGap = false; put(path.join(cases6, "B1", "answer.json"), a14);
     run(["score", cases6, out6]);
     const v14 = jread(path.join(out6, "eval.json"))?.verdicts ?? [];
     if (!v14.some((l) => /^no pick: kind B not a real gap from the BEFORE run/.test(l))) bad14.push("no-pick line " + JSON.stringify(v14));
     if (/trails|leads|level/.test(JSON.stringify(v14))) bad14.push("a model pick was given: " + JSON.stringify(v14));
     check("case 14: the report gives no pick until an A case and a B case are real gaps from the BEFORE run", bad14.length === 0, bad14.join(" | "));
+
+    // ---- 15: a site-name row matches the domain's name part only, never a substring
+    const bad15 = [];
+    const cases7 = path.join(tmp, "cases7"), out7 = path.join(tmp, "out7");
+    for (const n of ["NA", "NB", "NC", "ND"]) mkCase(n, { kind: "C", rows: [{ domain: "reddit", url: null, position: 1, holder: "ol" }] }, cases7);
+    mkCase("NE", { kind: "C", rows: [{ domain: "reddit.com", url: null, position: 1, holder: "ol" }] }, cases7);
+    run(["run", cases7, out7, "--runs", "1"]); run(["score", cases7, out7]);
+    const ev15 = jread(path.join(out7, "eval.json"));
+    const want15 = { NA: 1, NB: 1, NC: 0, ND: 0, NE: 1 };
+    for (const n of Object.keys(want15)) if (ev15?.cases?.[n]?.models?.[HK]?.right !== want15[n]) bad15.push(n + " right " + JSON.stringify(ev15?.cases?.[n]?.models?.[HK]?.right) + " want " + want15[n]);
+    check("case 15: a site-name row matches reddit.com and www.reddit.com, not notreddit.com or reddit.example.com; a full-domain row still matches", bad15.length === 0, bad15.join(" | "));
+
+    // ---- 16: the tool refuses an answer file with an unknown or a missing field, naming the file and the field
+    const bad16 = [];
+    const cases8 = path.join(tmp, "cases8"), out8 = path.join(tmp, "out8");
+    mkCase("G1", { kind: "B", realGap: false, gap: true, rows: [] }, cases8);
+    mkCase("G2", { realGap: false, rows: [] }, cases8);
+    mkCase("G3", { kind: "A", realGap: false, wallKind: "captcha" }, cases8);
+    mkCase("G4", { kind: "B", realGap: "yes", rows: [] }, cases8);
+    mkCase("G5", null, cases8); put(path.join(cases8, "G5", "case.txt"), "x"); put(path.join(cases8, "G5", "answer.json"), { kind: "B", rows: [] });
+    mkCase("G6", { kind: "B", realGap: false, gapNote: "a note", rows: [] }, cases8);
+    const c16 = run(["check", cases8]), s16 = run(["score", cases8, out8]);
+    if (c16.code !== 1 || !/G1[\\/]answer\.json.*field gap/.test(c16.out)) bad16.push("unknown field gap: exit " + c16.code + " " + c16.out.slice(0, 200));
+    if (!/G2[\\/]answer\.json.*field kind/.test(c16.out)) bad16.push("missing kind not named: " + c16.out.slice(0, 200));
+    if (!/G3[\\/]answer\.json.*field nextStep/.test(c16.out)) bad16.push("missing nextStep not named: " + c16.out.slice(0, 200));
+    if (!/G4[\\/]answer\.json.*field realGap/.test(c16.out)) bad16.push("non-boolean realGap not named: " + c16.out.slice(0, 300));
+    if (!/G5[\\/]answer\.json.*field realGap/.test(c16.out)) bad16.push("missing realGap not named: " + c16.out.slice(0, 300));
+    if (/G6/.test(c16.out)) bad16.push("gapNote refused: " + c16.out.slice(0, 300));
+    if (s16.code === 0 || fs.existsSync(path.join(out8, "eval.json"))) bad16.push("score ran on a folder with a bad field: exit " + s16.code);
+    check("case 16: check and score refuse an answer file with an unknown or missing field, naming file and field", bad16.length === 0, bad16.join(" | "));
 
     // ---- 9: no em dash, no en dash
     const dashes = [String.fromCharCode(8212), String.fromCharCode(8211)];
@@ -195,12 +227,14 @@ async function scenarios(dir) {
 
 const ME = "model-eval.mjs";
 const MUTANTS = [
-  { name: "a row with the right title but a wrong url counts right", patches: [{ file: ME, from: "const urlOk = want.url ? String(got.url) === String(want.url) : !!want.domain && domainOf(got.url || got.domain) === domainOf(want.domain);", to: "const urlOk = true;" }], expect: [/^case 4:/] },
+  { name: "a row with the right title but a wrong url counts right", patches: [{ file: ME, from: "const urlOk = want.url ? String(got.url) === String(want.url) : !!want.domain && sameSite(got.url || got.domain, want.domain);", to: "const urlOk = true;" }], expect: [/^case 4:/] },
   { name: "the mean is printed as the p50", patches: [{ file: ME, from: "const mid = (s) => s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;", to: "const mid = (s) => s.reduce((x, y) => x + y, 0) / s.length;" }], expect: [/^case 6:/] },
+  { name: "a site name matches by substring", patches: [{ file: ME, from: ": nameOf(gotDomain) === domainOf(wantDomain));", to: ": domainOf(gotDomain).includes(domainOf(wantDomain)));" }], expect: [/^case 15:/] },
+  { name: "a missing or non-boolean realGap is accepted", patches: [{ file: ME, from: "if (typeof ans.realGap !== \"boolean\") bad.push(", to: "if (false) bad.push(" }], expect: [/^case 16:/] },
   { name: "a missing reply counts right", patches: [{ file: ME, from: "if (!raw) return { right: false, share: 0 };", to: "if (!raw) return { right: true, share: 100 };" }], expect: [/^case 3:/] },
   { name: "a reply from another model counts", patches: [{ file: ME, from: "  if (!used.length || used.some((m) => !m.startsWith(String(raw.model)))) return { right: false, share: 0 };", to: "  if (false) return { right: false, share: 0 };" }], expect: [/^case 11:/] },
   { name: "check passes a row its case.txt does not hold", patches: [{ file: ME, from: "      else if (!text.includes(needle)) bad.push(", to: "      else if (false) bad.push(" }], expect: [/^case 12:/] },
-  { name: "a url-less row matches on position alone", patches: [{ file: ME, from: "!!want.domain && domainOf(got.url || got.domain) === domainOf(want.domain);", to: "!!want.domain;" }], expect: [/^case 13:/] },
+  { name: "a url-less row matches on position alone", patches: [{ file: ME, from: "!!want.domain && sameSite(got.url || got.domain, want.domain);", to: "!!want.domain;" }], expect: [/^case 13:/] },
   { name: "an empty answer is always wrong", patches: [{ file: ME, from: "if (!want.length) { const ok = rows.length === 0;", to: "if (!want.length) { const ok = false;" }], expect: [/^case 13:/] },
   { name: "a kind with no case still gives a pick", patches: [{ file: ME, from: "  if (missing.length) verdicts.push(", to: "  if (false) verdicts.push(" }, { file: ME, from: "if (!missing.length && !noGap.length && H && N) {", to: "if (!noGap.length && H && N) {" }], expect: [/^case 10:/] },
   { name: "no real-gap gate on the pick", patches: [{ file: ME, from: 'const noGap = ["A", "B"].filter((k) => kindStatus[k] === "scored" && !realGap[k]);', to: "const noGap = [];" }], expect: [/^case 14:/] },

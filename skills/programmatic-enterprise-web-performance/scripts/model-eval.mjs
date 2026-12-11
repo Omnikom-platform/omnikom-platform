@@ -72,8 +72,16 @@ const replyOf = (text) => {
   return null;
 };
 const domainOf = (s) => String(s ?? "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
+const nameOf = (d) => {   // the domain's name part: the label before the public suffix (www dropped); a dotless text is its own name
+  const p = domainOf(d).split(".");
+  if (p.length < 2) return p[0];
+  p.pop();
+  if (p.length > 1 && ["co", "com", "org", "net", "gov", "edu", "ac"].includes(p[p.length - 1])) p.pop();
+  return p[p.length - 1];
+};
+const sameSite = (gotDomain, wantDomain) => (domainOf(wantDomain).includes(".") ? domainOf(gotDomain) === domainOf(wantDomain) : nameOf(gotDomain) === domainOf(wantDomain));   // a site name matches the name part only, never a substring
 function rowMatch(got, want, kind) {
-  const urlOk = want.url ? String(got.url) === String(want.url) : !!want.domain && domainOf(got.url || got.domain) === domainOf(want.domain);   // a url-less answer row scores on domain + position
+  const urlOk = want.url ? String(got.url) === String(want.url) : !!want.domain && sameSite(got.url || got.domain, want.domain);   // a url-less answer row scores on domain + position
   const posOk = String(got.position) === String(want.position);
   const holderOk = kind !== "C" || String(got.holder) === String(want.holder);
   return urlOk && posOk && holderOk;
@@ -154,10 +162,21 @@ function scoreAll(casesDir, outDir) {
 }
 
 // ---- check: every answer row names a domain (or url) its case.txt holds; a row it does not hold is invented
+const ANSWER_FIELDS = ["kind", "rows", "wallKind", "nextStep", "realGap", "query", "note", "element", "urlNote", "gapNote", "saved_parse_rows", "domainsNotFoundInRawText"];   // the one field set of an answer file
+function fieldErrors(name, ans) {
+  const f = "case " + name + "/answer.json";
+  const bad = Object.keys(ans).filter((k) => !ANSWER_FIELDS.includes(k)).map((k) => "CHECK FAIL: " + f + ": unknown field " + k);
+  if (typeof ans.realGap !== "boolean") bad.push("CHECK FAIL: " + f + ": " + ("realGap" in ans ? "field realGap must be true or false" : "missing field realGap"));
+  if (!["A", "B", "C"].includes(ans.kind)) bad.push("CHECK FAIL: " + f + ": missing or unknown field kind");
+  else if (ans.kind === "A") for (const k of ["wallKind", "nextStep"]) { if (typeof ans[k] !== "string") bad.push("CHECK FAIL: " + f + ": missing field " + k); }
+  else if (!Array.isArray(ans.rows)) bad.push("CHECK FAIL: " + f + ": missing field rows");
+  return bad;
+}
 function checkCases(casesDir) {
   const bad = [];
   for (const name of caseNames(casesDir)) {
     const ans = jread(path.join(casesDir, name, "answer.json"));
+    if (ans && typeof ans === "object") bad.push(...fieldErrors(name, ans));
     if (!ans || !Array.isArray(ans.rows)) continue;
     let text = ""; try { text = fs.readFileSync(path.join(casesDir, name, "case.txt"), "utf8").toLowerCase(); } catch { /* no case.txt: every row fails */ }
     ans.rows.forEach((row, i) => {
