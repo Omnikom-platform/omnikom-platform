@@ -1,12 +1,11 @@
 // Usage: node ci-tests.mjs [--list long] [--mutants [--shard i/n]] [--scripts <dir>]
 // Runs the tests of this skill that GitHub runs: the list is <dir>/ci-tests.json, every test is <dir>/<file>. <dir> defaults to
-// this file's own folder. GitHub starts it in four jobs: `search_skill` (no argument: the tests) and the three jobs "search skill mutants,
-// shard i of 3" (--mutants --shard i/3: each test's seeded faults). Every listed test is started, one after another, each as a
+// this file's own folder. GitHub (full.yml) starts it in the jobs "search skill (tests)" (no argument: the tests), "search skill long tests" (--list long) and the four jobs "search skill mutants,
+// shard i of 4" (--mutants --shard i/4: each test's seeded faults) and "search skill long mutants". Every listed test is started, one after another, each as a
 // child (the same node, 256 MB), even when an earlier one was red; only exit code 0 is green.
-// --shard i/n (whole numbers, 1 <= i <= n; only with --mutants, once): the entry at index x of the list (0-based) belongs to shard (x mod n) + 1
-// and a shard starts only its own entries, in list order; GitHub runs the three jobs "search skill mutants, shard i of 3" so that the longest
-// job is a third of the list (CI-SHARD, 2026-11-28). The first line names the shard and its entry count, the last line counts the shard's own
-// entries and names it ("ci-tests: 14 of 15 green [shard 2 of 3]"); a shard with no entry (n larger than the list) is a STOP. Without --shard
+// --shard i/n (whole numbers, 1 <= i <= n; only with --mutants, once): the entry at index x of the list (0-based) belongs to shard (x mod n) + 1 when no entry has a weight (see WEIGHT-SPLIT below for the rule with weights)
+// and a shard starts only its own entries, in list order; GitHub runs the four jobs "search skill mutants, shard i of 4" (CI-SHARD, 2026-11-28). The first line names the shard and its entry count, the last line counts the shard's own
+// entries and names it ("ci-tests: 14 of 15 green [shard 2 of 4]"); a shard with no entry (n larger than the list) is a STOP. Without --shard
 // every entry is started. An entry may carry weight (seconds, a positive whole number, default 20): see WEIGHT-SPLIT below. The checks of the list below run for every shard. A list that is missing, not JSON,
 // empty, wrongly formed, with a repeated name or naming a file that is not there is a STOP: exit 1, no test started.
 // --list long (2026-12-07, WIRE-32): the list is <dir>/ci-tests-long.json (the slow tests, run by full.yml only); the same checks run on it, and a file named in both

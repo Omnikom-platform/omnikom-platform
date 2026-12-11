@@ -1,5 +1,5 @@
 # full.yml (CI-DIET, owner M424): the heavy sweep, off the land path. Today's ci.yml jobs, commands unchanged, as two matrix jobs: checks (11 entries,
-# max-parallel 4) and mutants (CLI 15, functions 4, search skill 3 shards, dashboard unit mutants 1; max-parallel 7): 11 runners at most, so 9 of the account's 20 stay free
+# max-parallel 4) and mutants (CLI 15, functions 4, search skill 4 shards, dashboard unit mutants 1; max-parallel 7): 11 runners at most, so 9 of the account's 20 stay free
 # for a land run (ci.yml, 9 jobs). the secret and workflow scans run in ci.yml only. Runs nightly at 02:17 UTC on master, on demand, and on check/*/*-fullproof
 # branches (the proof of this file before a land); not on every push to master. One run at a time, one waiting (group full, never cancelled): lands coalesce. A red run mails
 # ALERTS_TO (job alert, tools/omnikom-cli/lib/full-alert.mjs) with the run link, the red entries and the commits since the last green run;
