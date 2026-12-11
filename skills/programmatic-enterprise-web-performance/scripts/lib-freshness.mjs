@@ -337,14 +337,16 @@ export function whichExe(name, exts = process.platform === "win32" ? (process.en
   return null;
 }
 let pwshPath;
-const pwsh = () => (pwshPath === undefined ? (pwshPath = process.platform === "win32" ? whichExe("pwsh.exe", [""]) : null) : pwshPath);
+// platform: the OS the caller wants the answer for (default: this one). Only "win32" has a supervisor; asking for it on another OS
+// looks for a pwsh there, so the win32 branch can be run (and tested) anywhere.
+const pwsh = (platform = process.platform) => (platform !== "win32" ? null : pwshPath === undefined ? (pwshPath = whichExe(process.platform === "win32" ? "pwsh.exe" : "pwsh", [""])) : pwshPath);
 let warned = false;
 const warnNoPwsh = () => { if (!warned && process.platform === "win32") { warned = true; console.error("WARNING: pwsh 7 not found: a child that times out is stopped, but its own children may keep running (install PowerShell 7)."); } };
 // -> { command, args, env } to pass to spawn/spawnSync: `exe args` (or, with raw, `exe` + a verbatim Windows argument string)
 // started inside a kill-on-close job that ends after timeoutMs. Callers keep their own timer as a backstop: killing the
 // returned process (child.kill()) also ends the whole tree.
-export function supervised(exe, args = [], { cwd = null, timeoutMs, raw = null, env = process.env } = {}) {
-  const ps = pwsh();
+export function supervised(exe, args = [], { cwd = null, timeoutMs, raw = null, env = process.env, platform = process.platform } = {}) {
+  const ps = pwsh(platform);
   if (!ps) { warnNoPwsh(); return { command: exe, args, env, supervised: false, raw }; }
   return { command: ps, args: ["-NoProfile", "-NonInteractive", "-Command", SUPERVISOR], supervised: true,
     // args travel as base64 UTF-8, one per argument, plus a count: ConvertFrom-Json turned ISO date strings into PowerShell dates
@@ -352,19 +354,27 @@ export function supervised(exe, args = [], { cwd = null, timeoutMs, raw = null, 
     env: { ...env, PEWP_SUP_EXE: exe, PEWP_SUP_ARGC: String(args.length), PEWP_SUP_ARGS64: args.map((a) => Buffer.from(String(a), "utf8").toString("base64")).join(","), PEWP_SUP_RAW: raw || "", PEWP_SUP_CWD: cwd ? path.resolve(cwd) : "", PEWP_SUP_MS: String(Math.max(1, Math.round(timeoutMs))), PEWP_SUP_DLL: JOB_DLL, PEWP_SUP_CS: JOB_CS } };
 }
 // A shell command line (a build), bounded: the whole tree ends at the time limit. -> { code (124 = timed out), tail, timedOut }
-export function runShell(cmd, cwd, ms, { maxBuffer = 64 * 1024 * 1024 } = {}) {
-  let r;
-  if (process.platform === "win32" && pwsh()) {
-    const s = supervised(process.env.ComSpec || "cmd.exe", [], { cwd, timeoutMs: ms, raw: `/d /s /c "${cmd}"` });
-    r = spawnSync(s.command, s.args, { cwd, env: s.env, encoding: "utf8", timeout: ms + 60_000, maxBuffer, windowsHide: true });
-  } else if (process.platform !== "win32") {
+// How a build is run on an OS (default: this one): kind "supervisor" (win32 with pwsh: pwsh + the SUPERVISOR job), "group" (POSIX:
+// run-group.mjs, its own process group) or "shell" (win32 without pwsh). The platform option lets a test reach the win32 plan anywhere.
+export function shellPlan(cmd, cwd, ms, { platform = process.platform } = {}) {
+  if (platform === "win32" && pwsh(platform)) {
+    const s = supervised(process.env.ComSpec || "cmd.exe", [], { cwd, timeoutMs: ms, raw: `/d /s /c "${cmd}"`, platform });
+    return { kind: "supervisor", command: s.command, args: s.args, env: s.env };
+  }
+  if (platform !== "win32") {
     // run-group.mjs starts the build in its own process group and kills the whole group at the limit (exit 124), so the
     // build's own children stop too. It needs no coreutils timeout program (the ubuntu-26.04 one left the grandchild running).
-    r = spawnSync(process.execPath, [fileURLToPath(new URL("./run-group.mjs", import.meta.url)), String(ms), cmd], { cwd, encoding: "utf8", timeout: ms + 30_000, maxBuffer });
-  } else {
-    warnNoPwsh();
-    r = spawnSync(cmd, { shell: true, cwd, encoding: "utf8", timeout: ms, maxBuffer, windowsHide: true });
+    return { kind: "group", command: process.execPath, args: [fileURLToPath(new URL("./run-group.mjs", import.meta.url)), String(ms), cmd], env: process.env };
   }
+  warnNoPwsh();
+  return { kind: "shell" };
+}
+export function runShell(cmd, cwd, ms, { maxBuffer = 64 * 1024 * 1024 } = {}) {
+  let r;
+  const p = shellPlan(cmd, cwd, ms);
+  if (p.kind === "supervisor") r = spawnSync(p.command, p.args, { cwd, env: p.env, encoding: "utf8", timeout: ms + 60_000, maxBuffer, windowsHide: true });
+  else if (p.kind === "group") r = spawnSync(p.command, p.args, { cwd, encoding: "utf8", timeout: ms + 30_000, maxBuffer });
+  else r = spawnSync(cmd, { shell: true, cwd, encoding: "utf8", timeout: ms, maxBuffer, windowsHide: true });
   const timedOut = r.error?.code === "ETIMEDOUT" || r.status === 124 && /PEWP-SUPERVISOR: timed out/.test(r.stderr || "");
   const code = timedOut ? 124 : r.error ? 1 : r.status ?? 1;
   const why = r.error && !timedOut ? `${r.error.code || r.error.message}${r.error.code === "ENOBUFS" ? " (output over the buffer limit)" : ""}\n` : "";

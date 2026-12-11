@@ -98,6 +98,34 @@ async function suite(skill) {
     const svr = spawnSync(sv.command, sv.args, { env: sv.env, encoding: "utf8", timeout: 120_000, windowsHide: true });
     let svGot = null; try { svGot = JSON.parse(svr.stdout); } catch {}
     check("lib: supervised passes every argument byte-identical (ISO dates, true, 12, null, spaces, &, quotes, empty, Unicode, trailing \\)", (sv.supervised || process.platform !== "win32") && JSON.stringify(svGot) === JSON.stringify(argvIn), `supervised=${sv.supervised} status ${svr.status} got ${svr.stdout} ${String(svr.stderr).slice(0, 300)}`);
+    // The same decode the real supervisor runs, taken from lib-freshness.mjs (never copied) and run under pwsh on every OS: on Linux the
+    // supervisor itself is never reached, so this is what reaches its base64 decode there. No pwsh = FAIL with the reason, never a pass.
+    {
+      const libSrc = fs.readFileSync(S("lib-freshness.mjs"), "utf8");
+      const blk = libSrc.match(/\$n = \[int\]\$env:PEWP_SUP_ARGC[\s\S]*?\n {4}\}\n/)?.[0];
+      const pw = L.whichExe(process.platform === "win32" ? "pwsh.exe" : "pwsh", [""]);
+      let det = "";
+      let ok = false;
+      if (!blk) det = "the argument decode block was not found in lib-freshness.mjs";
+      else if (!pw) det = "pwsh is not installed here: the supervisor's decode cannot be run (install PowerShell 7)";
+      else {
+        const ps1 = path.join(tmp, "decode.ps1");
+        w(ps1, "$ErrorActionPreference = 'Stop'\n$psi = [System.Diagnostics.ProcessStartInfo]::new('x')\n" + blk + "($psi.ArgumentList | ForEach-Object { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string]$_)) }) -join ','\n");
+        const b64 = argvIn.map((a) => Buffer.from(a, "utf8").toString("base64"));
+        const pr = spawnSync(pw, ["-NoProfile", "-NonInteractive", "-File", ps1], { env: { ...process.env, PEWP_SUP_ARGC: String(argvIn.length), PEWP_SUP_ARGS64: b64.join(",") }, encoding: "utf8", timeout: 120_000, windowsHide: true });
+        ok = pr.status === 0 && String(pr.stdout).trim() === b64.join(",");
+        det = `status ${pr.status} got ${String(pr.stdout).slice(0, 300)} ${String(pr.stderr).slice(0, 300)}`;
+      }
+      check("lib: the supervisor's argument decode, run under pwsh, returns every argument byte-identical (ISO dates, Unicode, empty, quotes)", ok, det);
+    }
+    // The win32 branch of runShell, reached on any OS through the platform seam (a row that patches it must die on ubuntu too).
+    // No pwsh = FAIL with the reason, never a pass.
+    {
+      const sp = typeof L.shellPlan === "function" ? L.shellPlan("node build.mjs", tmp, 5000, { platform: "win32" }) : null;
+      const pwOk = !!L.whichExe(process.platform === "win32" ? "pwsh.exe" : "pwsh", [""]);
+      const okPlan = !!sp && sp.kind === "supervisor" && /pwsh/i.test(path.basename(String(sp.command))) && sp.args.some((a) => /PewpJob/.test(String(a))) && !!sp.env && sp.env.PEWP_SUP_RAW === '/d /s /c "node build.mjs"' && sp.env.PEWP_SUP_MS === "5000";
+      check("lib: the win32 build wrapper (platform seam, any OS) runs the build under pwsh in the supervisor with PEWP_SUP_* set", pwOk && okPlan, pwOk ? JSON.stringify({ kind: sp?.kind, command: sp?.command, raw: sp?.env?.PEWP_SUP_RAW, ms: sp?.env?.PEWP_SUP_MS }) : "pwsh is not installed here: the win32 supervisor plan cannot be built (install PowerShell 7)");
+    }
     check("lib: the plain reason names the field, the page count and the rules", L.plainReason(nf) === "it stamps the build time into JSON-LD dateModified on 1 page (IDX-003/AEO-012); its sitemap lastmod is date-only (no time and timezone) on 1 URL (SE-004)", L.plainReason(nf));
 
     // ---- built-in check (one build read) ----
@@ -195,6 +223,9 @@ async function suite(skill) {
   return results;
 }
 
+// The real supervisor (PewpJob) runs only on Windows: elsewhere "supervised passes every argument" spawns the child directly and
+// cannot see a decode fault, so there only the pwsh decode check is expected red (it runs on every OS).
+const SUPERVISOR_HERE = process.platform === "win32";
 const MUTANTS = [
   { name: "two builds never compared", file: "scripts/lib-freshness.mjs", from: "    if (x?.value === y?.value) continue;", to: "    continue;", expect: [/^stability: a sitemap whose lastmod is the build clock FAILS/, /^stability: JSON-LD dateModified/] },
   { name: "JSON-LD not walked into @graph", file: "scripts/lib-freshness.mjs", from: "      else visit(v, `${at}.${k}`);", to: "      else {}", expect: [/^stability: JSON-LD dateModified inside @graph/] },
@@ -208,9 +239,9 @@ const MUTANTS = [
   { name: "new untracked files not removed", file: "scripts/lib-freshness.mjs", from: "      if (now) for (const f of now) if (!untrackedBefore.has(f)) fs.rmSync(path.join(top, f), { force: true });", to: "", expect: [/^stability: new untracked files a build leaves are removed/] },
   { name: "a dirty folder is restored (destroys the uncommitted edit)", file: "scripts/lib-freshness.mjs", from: "  const clean = !!top && !!st0 && st0.length === 0 && !!head && !!untrackedBefore;", to: "  const clean = !!top && !!head;", expect: [/^stability: a folder with uncommitted changes/] },
   { name: "a failed git status read as clean", file: "scripts/lib-freshness.mjs", from: 'return r.code === 0 ? r.out.split("\\n").filter((l) => l && !OURS.test(l.slice(3))) : null; };', to: 'return r.out.split("\\n").filter((l) => l && !OURS.test(l.slice(3))); };', expect: [/^stability: when git status fails/] },
-  { name: "a timed-out build's children keep running (no job supervisor)", file: "scripts/lib-freshness.mjs", from: 'if (process.platform === "win32" && pwsh()) {', to: "if (false) {", expect: [/^lib: runShell stops a timed-out build's whole process tree/] },
-  { name: "supervised arguments typed by ConvertFrom-Json (the old bug: ISO dates become PowerShell dates)", file: "scripts/lib-freshness.mjs", from: "$psi.ArgumentList.Add([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)))", to: "$psi.ArgumentList.Add([string](ConvertFrom-Json (ConvertTo-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b))))))", expect: [/^lib: supervised passes every argument byte-identical/] },
-  { name: "supervised arguments decoded as ASCII (Unicode damaged)", file: "scripts/lib-freshness.mjs", from: "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b))", to: "[Text.Encoding]::ASCII.GetString([Convert]::FromBase64String($b))", expect: [/^lib: supervised passes every argument byte-identical/] },
+  { name: "a timed-out build's children keep running (no job supervisor)", file: "scripts/lib-freshness.mjs", from: 'if (platform === "win32" && pwsh(platform)) {', to: "if (false) {", expect: [/^lib: the win32 build wrapper \(platform seam/] },
+  { name: "supervised arguments typed by ConvertFrom-Json (the old bug: ISO dates become PowerShell dates)", file: "scripts/lib-freshness.mjs", from: "$psi.ArgumentList.Add([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b)))", to: "$psi.ArgumentList.Add([string](ConvertFrom-Json (ConvertTo-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b))))))", expect: [...(SUPERVISOR_HERE ? [/^lib: supervised passes every argument byte-identical/] : []), /^lib: the supervisor's argument decode, run under pwsh/] },
+  { name: "supervised arguments decoded as ASCII (Unicode damaged)", file: "scripts/lib-freshness.mjs", from: "[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b))", to: "[Text.Encoding]::ASCII.GetString([Convert]::FromBase64String($b))", expect: [...(SUPERVISOR_HERE ? [/^lib: supervised passes every argument byte-identical/] : []), /^lib: the supervisor's argument decode, run under pwsh/] },
   { name: "builtin: malformed %-escape crashes", file: "checks-builtin/check-builtin-se004-idx003-sitemap-lastmod.mjs", from: "    try { pn = decodeURIComponent(pn); } catch {} // a malformed %-escape stays as written", to: "    pn = decodeURIComponent(pn);", expect: [/^builtin: a malformed %-escape/] },
   { name: "baseline failures counted as new", file: "scripts/lib-freshness.mjs", from: "  const had = new Set([...(base?.failures || []), ...(base?.se004 || [])].map(keyOf));", to: "  const had = new Set();", expect: [/^lib: newFailures leaves out/] },
   { name: "check-stability exits 0 on FAIL", file: "scripts/check-stability.mjs", from: 'process.exit(res.status === "PASS" ? 0 : res.status === "FAIL" ? 1 : 2);', to: 'process.exit(res.status === "ERROR" ? 2 : 0);', expect: [/^stability: a sitemap whose lastmod is the build clock FAILS/] },
