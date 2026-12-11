@@ -129,7 +129,7 @@
   { "file": "test-psi.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 201 },
   { "file": "test-rules.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 27 },
   { "file": "test-sitemap.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 45 },
-  { "file": "test-wall-clear.mjs", "plain": [], "mutants": [], "weight": 1 },
+  { "file": "test-wall-clear.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-business-shape.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-importers.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 104 },
   { "file": "test-compare.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
