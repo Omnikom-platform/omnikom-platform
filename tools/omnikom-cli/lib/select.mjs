@@ -34,6 +34,7 @@ export const STEPS = [
   S('bring-up tests', 'supabase/ops/test/bring-up.test.mjs'),
   S('alert sender tools', 'tools/test/test-alert-sender.mjs'),
   S('function deploy tool', 'tools/test/test-deploy-functions.mjs'),
+  S('pages deploy argv', 'tools/test/test-pages-project.mjs'),
   S('e2e cleanup', 'supabase/tests/e2e-cleanup.test.mjs'),
   S('dashboard preview port', 'apps/dashboard/tests/preview-port.test.mjs'),
   S('gate parts', 'docs/blueprint/specs/run-all-gates.test.mjs'),
