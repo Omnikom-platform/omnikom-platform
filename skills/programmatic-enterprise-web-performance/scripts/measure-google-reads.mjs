@@ -126,9 +126,9 @@ function counters(dir) {
 
 export async function run(folder) {
   fs.mkdirSync(folder, { recursive: true });
-  const collectorDir = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, "$1")), "..", "collector", "src");
-  const { exitStatus } = await import("file://" + path.join(collectorDir, "net.mjs").replace(/\\/g, "/"));
-  const { collect } = await import("file://" + path.join(collectorDir, "collect.mjs").replace(/\\/g, "/"));
+  // resolved against this file's URL, as the other CLIs' imports of ../collector/src are (a hand-built file:// path broke through a junction)
+  const { exitStatus } = await import("../collector/src/net.mjs");
+  const { collect } = await import("../collector/src/collect.mjs");
   const names = ["us", "us2", "us3", "us4", "us5"];
   const exits = [];
   for (const n of names) exits.push(await exitStatus(n));
@@ -158,7 +158,8 @@ export async function run(folder) {
 
 if (isMain(import.meta.url)) {
   const folder = process.argv[2];
-  if (!folder) { console.error("usage: node measure-google-reads.mjs <folder>   (live run through heavy.mjs; writes measure.json and measure.md there)"); process.exit(2); }
+  // --help (or any flag) prints the usage before any import or write: never a folder named "--help"
+  if (!folder || folder.startsWith("-")) { console.error("usage: node measure-google-reads.mjs <folder>   (live run through heavy.mjs; writes measure.json and measure.md there)"); process.exit(folder === "--help" || folder === "-h" ? 0 : 2); }
   const r = await run(path.resolve(folder));
   console.log("wrote " + path.join(r.folder, "measure.md"));
 }
