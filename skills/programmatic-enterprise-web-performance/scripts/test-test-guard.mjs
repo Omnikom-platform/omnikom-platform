@@ -25,6 +25,11 @@ const TRIPWIRE = [
   'for (const k of ["spawn", "spawnSync", "execFile", "execFileSync", "exec", "execSync", "fork"]) cp[k] = function (f, ...r) { if (k !== "exec" && k !== "execSync" && k !== "fork" && okFile(f)) return real[k].call(this, f, ...r); throw new Error("TRIPWIRE: real " + k + " reached " + f); };',
   'const rc = net.Socket.prototype.connect;',
   'net.Socket.prototype.connect = function (...a) { let o = a[0]; if (Array.isArray(o)) o = o[0]; if (o && typeof o === "object" && String(o.port) === process.env.OWN_PORT) return rc.apply(this, a); throw new Error("TRIPWIRE: real connect " + (o && o.host) + ":" + (o && o.port)); };',
+  'import dns from "node:dns"; import dgram from "node:dgram";',
+  'const twLocal = (h) => /^(localhost|127\\.0\\.0\\.1)$/.test(String(h));',
+  'for (const k of ["lookup", "resolve", "resolve4"]) { const rd = dns[k]; dns[k] = function (h, ...r) { if (twLocal(h)) return rd.call(this, h, ...r); throw new Error("TRIPWIRE: real dns " + h); }; }',
+  'dns.promises.lookup = (h) => { throw new Error("TRIPWIRE: real dns " + h); };',
+  'dgram.Socket.prototype.send = function () { throw new Error("TRIPWIRE: real udp send"); };',
   'syncBuiltinESMExports();',
 ].join("\n");
 
@@ -79,12 +84,33 @@ const G7 = [
   'c.kill();',
 ].join("\n");
 
+// G8 (review, 2026-12-12): the other routes out: fork's execPath, a relative ./node.exe, process.binding, a worker thread (no preload of its own), UDP, DNS
+const G8 = [
+  'import cp from "node:child_process"; import dgram from "node:dgram"; import dns from "node:dns"; import { Worker } from "node:worker_threads";',
+  'const t = (l, f) => { try { f(); console.log(l + " no throw"); } catch (e) { console.log(l + " threw: " + e.message); } };',
+  't("fork", () => cp.fork(process.argv[2], [], { execPath: "C:/nope/msedge.exe", timeout: 5000 }).on("error", () => {}));',
+  't("relnode", () => cp.spawnSync("./node.exe", [], { timeout: 5000 }));',
+  't("binding", () => process.binding("spawn_sync"));',
+  't("worker", () => { const w = new Worker("1", { eval: true }); w.on("error", () => {}); w.unref(); });',
+  't("udp-connect", () => { const s = dgram.createSocket("udp4"); s.on("error", () => {}); s.unref(); s.connect(9, "192.0.2.1"); });',
+  't("udp-send", () => { const s = dgram.createSocket("udp4"); s.on("error", () => {}); s.unref(); s.send("x", 9333, "127.0.0.1"); });',
+  't("dns-lookup", () => dns.lookup("example.com", () => {}));',
+  't("dns-resolve", () => dns.resolve4("example.com", () => {}));',
+  't("dns-promises", () => { dns.promises.lookup("example.com").catch(() => {}); });',
+  't("dns-local", () => dns.lookup("localhost", () => {}));',
+].join("\n");
+// G9 (review, 2026-12-12): a test that names Chrome must name the binary of BOTH machines: chrome.exe here, /usr/bin/google-chrome on the GitHub runner
+const G9 = [
+  'import { spawnSync } from "node:child_process";',
+  'for (const f of ["C:/x/chrome.exe", "/usr/bin/google-chrome"]) { try { spawnSync(f, ["--version"], { timeout: 5000 }); console.log("G9 no throw " + f); } catch (e) { console.log("G9 threw: " + e.message); } }',
+].join("\n");
+
 async function scenarios(dir) {
   const results = [], check = checker(results);
   const tmp = mkTmp("test-guard"), empty = path.join(tmp, "empty"), tw = path.join(tmp, "tripwire.mjs");
   fs.mkdirSync(empty); W(tw, TRIPWIRE);
   const files = {};
-  for (const [k, v] of Object.entries({ G1, G2, G3A, G3B, G4, G6, G7 })) { files[k] = path.join(tmp, k.toLowerCase() + ".mjs"); W(files[k], v); }
+  for (const [k, v] of Object.entries({ G1, G2, G3A, G3B, G4, G6, G7, G8, G9 })) { files[k] = path.join(tmp, k.toLowerCase() + ".mjs"); W(files[k], v); }
   W(path.join(tmp, "idle.mjs"), "setTimeout(() => {}, 20000);");
   let n = 0;
   // one probe child: tripwire first, then the guard of the folder under test; own PATH, own log; raw spawn (the guard of THIS process is not in the way)
@@ -141,6 +167,21 @@ async function scenarios(dir) {
     check("G7: cmd.exe, shell: true and exec pass the guard when PEWP_GUARD_ALLOW names them", /cmd threw: TRIPWIRE: real spawnSync reached cmd\.exe/.test(g7b.out) && /shell ok/.test(g7b.out) && /exec threw: TRIPWIRE: real exec/.test(g7b.out), g7b.out);
     const g7c = run(files.G1, { env: { PEWP_GUARD_ALLOW: "cmd,shell" } });
     check("G7: naming cmd and shell allows nothing else (msedge.exe still refused)", /TEST GUARD: refused child msedge\.exe/.test(g7c.out), g7c.out);
+
+    // G8: the other routes out are refused by name too
+    const g8 = run(files.G8, { args: [idle] });
+    check("G8: fork with an execPath that is not node is refused by name", /fork threw: TEST GUARD: refused child msedge\.exe/.test(g8.out), g8.out);
+    check("G8: a relative ./node.exe is not node itself and is refused", /relnode threw: TEST GUARD: refused child node\.exe/.test(g8.out), g8.out);
+    check("G8: process.binding('spawn_sync') and a worker thread are refused", /binding threw: TEST GUARD: refused/.test(g8.out) && /worker threw: TEST GUARD: refused child worker/.test(g8.out), g8.out);
+    check("G8: UDP to a non-local host or to port 9333 is refused", /udp-connect threw: TEST GUARD: refused socket 192\.0\.2\.1:9/.test(g8.out) && /udp-send threw: TEST GUARD: refused socket 127\.0\.0\.1:9333/.test(g8.out), g8.out);
+    check("G8: DNS of a non-local name is refused (lookup, resolve4, promises); localhost passes", /dns-lookup threw: TEST GUARD: refused dns example\.com/.test(g8.out) && /dns-resolve threw: TEST GUARD: refused dns example\.com/.test(g8.out) && /dns-promises threw: TEST GUARD: refused dns example\.com/.test(g8.out) && /dns-local no throw/.test(g8.out) && !/TRIPWIRE/.test(g8.out), g8.out);
+
+    // G9: each Chrome test's own PEWP_GUARD_ALLOW lets the runner's Chrome through on Windows and on Linux (the guard passes it on to the tripwire)
+    for (const f of ["test-reports.mjs", "test-browser-leftovers.mjs", "test-read-bing-browser.mjs"]) {
+      const allow = /process\.env\.PEWP_GUARD_ALLOW = "([^"]*)"/.exec(fs.readFileSync(path.join(dir, f), "utf8"))?.[1] ?? "";
+      const g9 = run(files.G9, { env: { PEWP_GUARD_ALLOW: allow } });
+      check("G9: " + f + " names the runner's Chrome on Windows (chrome.exe) and on Linux (google-chrome)", /TRIPWIRE: real spawnSync reached C:\/x\/chrome\.exe/.test(g9.out) && /TRIPWIRE: real spawnSync reached \/usr\/bin\/google-chrome/.test(g9.out) && !/TEST GUARD/.test(g9.out), allow + " | " + g9.out);
+    }
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -150,6 +191,7 @@ const MUTANTS = [
   { name: "the child guard is removed", patches: [{ file: NG, from: 'cp.spawn = wrapSpawn("spawn"); cp.spawnSync = wrapSpawn("spawnSync", true);', to: "" }], expect: [/^G1: spawn of msedge/] },
   { name: "port 1081 is allowed", patches: [{ file: NG, from: "new Set([1081, 1082, 1083, 1084, 1085, 9333])", to: "new Set([1082, 1083, 1084, 1085, 9333])" }], expect: [/^G2: net\.connect to 127\.0\.0\.1:1081/] },
   { name: "ci-tests.mjs does not pass the --import", patches: [{ file: "ci-tests.mjs", from: '["--import", pathToFileURL(path.join(here, "netguard-import.mjs")).href, "--max-old-space-size=256"', to: '["--max-old-space-size=256"' }], expect: [/^G4: ci-tests\.mjs starts each test under the guard/] },
+  { name: "the DNS guard is removed", patches: [{ file: NG, from: "for (const o of [dns, dns.promises, dns.Resolver.prototype, dns.promises.Resolver.prototype]) for", to: "for (const o of []) for" }], expect: [/^G8: DNS of a non-local name/] },
   { name: "NODE_OPTIONS is not passed to node children", patches: [{ file: NG, from: "if (cur.includes(SELF)) return a;", to: "if (cur.includes(SELF) || true) return a;" }], expect: [/^G3: that node child is guarded too/] },
 ];
 
