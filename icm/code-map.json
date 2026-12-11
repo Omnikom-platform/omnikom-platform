@@ -428,7 +428,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/capture-content.mjs","owner":"seo-and-audits","exports":["absolute","baseOf","charsetText","imageOf","metaOf","pageImages","trackedPart"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/capture-server.mjs","owner":"seo-and-audits","exports":["MAX_BODY","PACE_MS","PACE_TEXT","startServer","validateAiCapture"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/causes-map.mjs","owner":"seo-and-audits","exports":["mapCauses","stripMarks"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/cdp-measure.mjs","owner":"seo-and-audits","exports":["CHROME_PATH","PROFILES","launchBrowser","measurePage"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/cdp-measure.mjs","owner":"seo-and-audits","exports":["CHROME_PATH","PROFILES","PROFILE_EXIT_REMOVE_LIMIT_MS","PROFILE_EXIT_WAIT_LIMIT_MS","PROFILE_REMOVE_LIMIT_MS","exitWaitPids","imageOf","launchBrowser","measurePage","removeProfileDir","waitTreeDead","waitTreeDeadDetail"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/check-stability.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/checker-rules.mjs","owner":"seo-and-audits","exports":["LOCAL_RULES","checkerRules","localFacts","localFindings"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/omnikom-cli/test/run.mjs","tools/omnikom-cli/test/select.mjs"],"feature":""},
