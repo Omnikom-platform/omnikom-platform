@@ -1,10 +1,11 @@
 import { chromium } from 'patchright';
 import { openProfile } from './profiles.mjs';
+import { usEgress } from './exits.mjs';
 
 // Egress profiles. 'us' routes through the us-vantage SSH SOCKS tunnel and flips locale/timezone to match the IP.
 export const EGRESS = {
   direct: { proxy: undefined, locale: 'en-US', timezoneId: undefined },
-  us: { proxy: { server: 'socks5://127.0.0.1:1081' }, locale: 'en-US', timezoneId: 'America/Chicago' },
+  us: usEgress('us'),
 };
 
 // WebRTC must not leak the true IP past the proxy — this is GoLogin's "WebRTC: based on IP".
@@ -15,12 +16,7 @@ const WEBRTC_FLAGS = [
 
 const MOBILE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
-function resolveUs(name) {
-  const m = /^us(\d+)?$/.exec(name);
-  if (!m) return null;
-  const n = m[1] ? +m[1] : 1;                    // us=us1=1081, us2=1082 ...
-  return { proxy: { server: 'socks5://127.0.0.1:' + (1080 + n) }, locale: 'en-US', timezoneId: 'America/Chicago' };
-}
+const resolveUs = usEgress;                      // the registry (exits.mjs) holds the ports: us=us1=1081 ... us5=1085
 
 export async function launch({ profileId = 'default', egress = 'direct', headless = process.env.HEADLESS !== '0' ? true : false, webrtcLeak = false, device = 'desktop' } = {}) {
   const eg = EGRESS[egress] || resolveUs(egress) || EGRESS.direct;

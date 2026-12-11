@@ -5,13 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 const run = promisify(execFile);
 
-// us=us1=1081, us2=1082 ... us5=1085 — same mapping as engine.resolveUs (keep in sync)
-export function portForExit(name) {
-  const m = /^us(\d*)$/.exec(name || 'us');
-  if (!m) return null;
-  const n = m[1] ? +m[1] : 1;
-  return 1080 + n;
-}
+// one registry of the five exits (exits.mjs): the port, the IP and the gate live there
+import { portForExit, NAMES as EXIT_NAMES } from './exits.mjs';
+export { portForExit };
 export async function exitStatus(name = 'us') {
   const port = portForExit(name);
   if (!port) return { name, port: null, loc: null, ip: null, us: false, error: 'unknown exit ' + name };
@@ -44,7 +40,7 @@ let _bridge = null;
 export async function ensureBridge() {
   if (_bridge) return 'http://127.0.0.1:1080';
   await ensureUsExit();                 // fail-closed: tunnel must be US first
-  _bridge = await startBridge({ listen: 1080, socksPort: 1081 });
+  _bridge = await startBridge({ listen: 1080, socksPort: portForExit('us') });
   return 'http://127.0.0.1:1080';
 }
 
@@ -55,7 +51,7 @@ const _bridges = new Map();   // key 'usN' -> { server, proxyUrl }
 export async function ensureBridgeFor(egress = 'us') {
   const socksPort = portForExit(egress);
   if (!socksPort) throw new Error('ensureBridgeFor: unknown exit ' + egress);
-  if (egress === 'us' || egress === 'us1' || socksPort === 1081) return ensureBridge();
+  if (socksPort === portForExit('us')) return ensureBridge();
   const key = 'us' + (socksPort - 1080);
   const have = _bridges.get(key);
   if (have) return have.proxyUrl;
@@ -77,7 +73,7 @@ export function stopBridge() {
 const __isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch { return path.resolve(process.argv[1] || '').toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(); } })();
 if (__isMain) {
   const names = process.argv.slice(2).filter((a) => /^us\d*$/.test(a));
-  const checks = await Promise.all((names.length ? names : ['us']).map(exitStatus));
+  const checks = await Promise.all((names.length ? names : EXIT_NAMES).map(exitStatus));   // no name given: all five exits
   for (const c of checks) console.log(`${c.name}: port=${c.port} loc=${c.loc || '(none)'} ip=${c.ip || '(none)'} us=${c.us}${c.error ? ' error=' + c.error : ''}`);
   const base = checks.find((c) => c.name === 'us') || checks[0];
   if (!base || !base.us) { console.log('DOWN: base US tunnel is not up — fail-closed; no capture may run'); process.exit(1); }

@@ -175,5 +175,6 @@ const MUTANTS = [
 
 if (isMain(import.meta.url)) {
   if (A.includes("--help")) { console.log("usage: node test-work-browser.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>] [--json]"); process.exit(0); }
+  process.env.PEWP_EXITS ??= path.resolve(here, "..", "collector", "src", "exits.mjs");   // a mutant copy of scripts/ has no collector/ beside it
   process.exit(await main({ label: "WORK BROWSER", scenarios, MUTANTS, scriptsDir, argv: A.filter((a) => a !== "--mutants") }));
 }
