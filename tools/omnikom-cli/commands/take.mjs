@@ -7,6 +7,7 @@
 // UNPROVEN until AUDIT's writer lands: the shape of position.json that the engine reads.
 // A resumed run (job 7c): a taken run that already has step rows runs `seo resume`, not `seo run`, and only when its run folder is on this laptop (that folder holds db-outbox.jsonl with a call of this run);
 // otherwise take starts no child and ends the run blocked with RESUME-NO-FOLDER. Beta limit: a resume runs only on the laptop that took the run.
+// Before the child of a resume, each confirmed 'confirm.profile' answer of the run's position is signed by confirm-profile.mjs (signProfiles); a refusal ends the run blocked with its line.
 // Before the child, each CONFIRMED approval answer (business_answers 'approval.<kind>' of this run's workspace) is signed into the run folder by the skill's approve.mjs with --by <the confirming staff member>,
 // only when the file's sha256 is the one the person read; an approval step that waits for a person and is not signed makes the run wait again (service.run_wait), with the reason, and no child starts.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -93,6 +94,24 @@ function signApprovals(ctx, sql, run, pewp, key) {
   return out;
 }
 
+// PROFILE-CONFIRM-SCREEN slice B: each CONFIRMED 'confirm.profile' answer of the run's frozen position (item = place id, value { answer, link? }, confirmed_by_name) is signed into the run folder by
+// the skill's confirm-profile.mjs before the child starts. Answers the line that ends the run blocked (a refusal, or no confirming name: never "--by unknown"), or null.
+function signProfiles(ctx, answers, pewp) {
+  const skill = ctx.seo && ctx.seo.skillDir ? resolve(ctx.seo.skillDir) : join(ctx.repo, 'skills', 'programmatic-enterprise-web-performance');
+  for (const a of answers) {
+    if (!a || a.question !== 'confirm.profile' || !a.confirmed_at) continue;
+    const v = a.value && typeof a.value === 'object' ? a.value : {}, place = String(a.item || '');
+    const by = typeof a.confirmed_by_name === 'string' ? a.confirmed_by_name.trim() : '';
+    if (!by || by.includes('@')) return `PROFILE-NOT-SIGNED: place ${place.slice(0, 40)} has a confirmed answer but no staff name to sign it with; confirm it again from the board`;
+    const args = [join(skill, 'scripts', 'confirm-profile.mjs'), pewp, '--place', place, '--answer', String(v.answer)];
+    if (typeof v.link === 'string' && v.link.trim()) args.push('--link', v.link.trim());
+    args.push('--by', by);
+    const r = ctx.spawn(process.execPath, args, { encoding: 'utf8', cwd: skill, env: ctx.env, timeout: 120000 });
+    if (r.status !== 0) return `PROFILE-NOT-SIGNED: place ${place.slice(0, 40)}: ${lastLine(r.stdout) || lastLine(r.stderr) || 'confirm-profile.mjs did not finish'}`;
+  }
+  return null;
+}
+
 // a taken run that already has step rows is a resume: the folder gate, the signatures, the wait. Answers null (go on and resume) or the result of the run.
 async function resumeGate(ctx, sql, worker, run, pewp, steps, key) {
   if (!ownsFolder(pewp, run.id)) {
@@ -176,6 +195,7 @@ async function work(ctx, sql, worker, run, pewpOf) {
   const switches = (Array.isArray(snap.parts) ? snap.parts : []).filter(p => p && typeof p.part === 'string' && (p.mode === 'off_manager' || (p.mode === 'on' && p.reason))).map(p => ({ part: p.part, mode: p.mode === 'off_manager' ? 'off' : 'on', reason: p.reason })).sort((a, b) => (a.part < b.part ? -1 : 1));
   writeFileSync(join(pewp, 'position.json'), JSON.stringify({ position, answers }, null, 1) + '\n');
   writeFileSync(join(pewp, 'switches.json'), JSON.stringify(switches, null, 1) + '\n');
+  if (resumed) { const bad = signProfiles(ctx, answers, pewp); if (bad) return endBlocked(ctx, sql, worker, run, undefined, noPaths(bad, pewp)); }   // after position.json: confirm-profile writes the place's profile into it
   const beat = () => sql.exec(`select service.run_beat(${uuidLit(run.id)}, ${lit(worker)});`);
   const timer = setInterval(beat, Number(ctx.env.OMNIKOM_TAKE_BEAT_MS) || BEAT_MS);
   timer.unref();
