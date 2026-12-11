@@ -49,6 +49,18 @@ async function scenarios(dir, mu) {
     check("B2: different exits still read side by side", maxAll === 2, "max at once " + maxAll);
     const cs = fs.readFileSync(path.join(src, "collect.mjs"), "utf8");
     check("B2: collect gives stage 2 one lane per live exit", /runStage2\(\{[^)]*concurrency: exits\.length/.test(cs), "collect.mjs runStage2 call");
+    // B4: a read that transport.swapOnCatch moves to another exit holds the exit it now uses: it waits for that exit's read in flight
+    const T = await import(pathToFileURL(path.join(src, "transport.mjs")).href + stamp);
+    const live4 = new Map(); let max4 = 0; const swapped4 = [];
+    const bj4 = async (j) => {
+      if (j.s.query === "fail" && j.egress === "us") { await sleep(5); throw new Error("socks reset"); }
+      const n = (live4.get(j.egress) || 0) + 1; live4.set(j.egress, n); max4 = Math.max(max4, n);
+      if (j.s.query === "fail") swapped4.push(j.egress);
+      await sleep(60); live4.set(j.egress, n - 1); return { result: "OK" };
+    };
+    const jobs4 = [{ type: "serp", egress: "us", s: { query: "fail", city: "c" } }, { type: "serp", egress: "us2", s: { query: "long", city: "c" } }];
+    await S2.runStage2({ jobs: jobs4, concurrency: 2, browserJob: bj4, swap: (fn, e, ctx, opts) => T.swapOnCatch(fn, e, ["us", "us2"], ctx, opts), log: () => {} }).catch(() => {});
+    check("B4: a read swapped to another exit waits for that exit's read in flight", swapped4[0] === "us2" && max4 === 1, "swapped to " + swapped4[0] + ", max on one exit " + max4);
   } finally {
     const link = path.join(tmp, "scripts");
     try { if (fs.lstatSync(link).isSymbolicLink()) { try { fs.unlinkSync(link); } catch { fs.rmdirSync(link); } } } catch {}   // drop the junction first: never recurse into the real scripts/
@@ -63,6 +75,7 @@ const MUTANTS = [
   { name: "concurrency not bound per exit", patches: [], srcPatch: { file: "stage2.mjs", from: "const next = (tails.get(e) || Promise.resolve()).then(() => fn());", to: "const next = Promise.resolve().then(() => fn());" }, expect: [/^B2: never/] },
   { name: "one lock for every exit", patches: [], srcPatch: { file: "stage2.mjs", from: "tails.get(e) || Promise.resolve()", to: "tails.get('all') || Promise.resolve()" }, expect: [/^B2: never/] },
   { name: "stage 2 keeps its fixed concurrency", patches: [], srcPatch: { file: "collect.mjs", from: "concurrency: exits.length,", to: "concurrency,", }, expect: [/^B2: collect/] },
+  { name: "a swapped read is held on the exit it left", patches: [], srcPatch: { file: "stage2.mjs", from: "? onExit(e, go)", to: "? onExit(j.egress, go)" }, expect: [/^B4:/] },
 ];
 
 if (isMain(import.meta.url)) {
