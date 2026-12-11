@@ -34,11 +34,29 @@ export function ownTree(roots, table, { deadOk = false } = {}) {
   return [...out.keys()];
 }
 
-export function readTable(spawn = REAL_SPAWN_SYNC) {
+const psRun = (spawn, ps) => String(spawn('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', windowsHide: true, timeout: 60000 }).stdout || '');
+const FILETIME_EPOCH_MS = 11644473600000;
+// Windows: ProcessId, ParentProcessId and CreationDate of the given pids only (a filtered query: converting the CreationDate of every process on the machine takes seconds)
+export function readRows(pids, spawn = REAL_SPAWN_SYNC) {
+  const rows = [], list = [...new Set(pids)].filter(Number.isInteger);
+  for (let i = 0; i < list.length; i += 40) {
+    const flt = list.slice(i, i + 40).map(p => 'ProcessId=' + p).join(' OR ');
+    const out = psRun(spawn, 'Get-CimInstance Win32_Process -Filter "' + flt + '" -Property ProcessId,ParentProcessId,CreationDate|ForEach-Object{if($_.CreationDate){[string]$_.ProcessId+"|"+$_.ParentProcessId+"|"+$_.CreationDate.ToFileTimeUtc()}}');
+    for (const l of out.split(/\r?\n/)) { const m = /^(\d+)\|(\d+)\|(\d+)$/.exec(l.trim()); if (m) rows.push({ pid: +m[1], ppid: +m[2], created: Math.round(+m[3] / 10000 - FILETIME_EPOCH_MS) }); }
+  }
+  return rows;
+}
+
+// -> [{ pid, ppid, created }]. With rootPids on Windows only the roots and their descendants are returned (two cheap queries: every pid with its parent, then the CreationDate of those pids);
+// without rootPids, or off Windows, every process.
+export function readTable(spawn = REAL_SPAWN_SYNC, rootPids) {
   if (process.platform === 'win32') {
-    const ps = 'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,CreationDate|ForEach-Object{if($_.CreationDate){[string]$_.ProcessId+"|"+$_.ParentProcessId+"|"+([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()}}';
-    const r = spawn('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
-    return String(r.stdout || '').split(/\r?\n/).map(l => /^(\d+)\|(\d+)\|(\d+)$/.exec(l.trim())).filter(Boolean).map(m => ({ pid: +m[1], ppid: +m[2], created: +m[3] }));
+    if (!rootPids) { const all = psRun(spawn, 'Get-CimInstance Win32_Process -Property ProcessId|ForEach-Object{[string]$_.ProcessId}'); return readRows([...all.matchAll(/^(\d+)/gm)].map(m => +m[1]), spawn); }
+    // one PowerShell: every pid with its parent (no dates), the roots and their descendants picked out, then the CreationDate of those pids only
+    const ps = '$all=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId);$w=New-Object System.Collections.Generic.HashSet[int];foreach($r in @(' + rootPids.filter(Number.isInteger).join(',') + ')){[void]$w.Add($r)};do{$n=0;foreach($p in $all){if($w.Contains([int]$p.ParentProcessId) -and $w.Add([int]$p.ProcessId)){$n++}}}while($n);$f=(@($all|Where-Object{$w.Contains([int]$_.ProcessId)}|ForEach-Object{"ProcessId="+$_.ProcessId}) -join " OR ");if($f){Get-CimInstance Win32_Process -Filter $f -Property ProcessId,ParentProcessId,CreationDate|ForEach-Object{if($_.CreationDate){[string]$_.ProcessId+"|"+$_.ParentProcessId+"|"+$_.CreationDate.ToFileTimeUtc()}}}';
+    const out = psRun(spawn, ps), rows = [];
+    for (const l of out.split(/\r?\n/)) { const m = /^(\d+)\|(\d+)\|(\d+)$/.exec(l.trim()); if (m) rows.push({ pid: +m[1], ppid: +m[2], created: Math.round(+m[3] / 10000 - FILETIME_EPOCH_MS) }); }
+    return rows;
   }
   const r = spawn('ps', ['-A', '-o', 'pid=,ppid=,lstart='], { encoding: 'utf8', timeout: 60000, env: { ...process.env, LC_ALL: 'C' } });
   return String(r.stdout || '').split('\n').map(l => /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(l)).filter(Boolean).map(m => ({ pid: +m[1], ppid: +m[2], created: Date.parse(m[3]) })).filter(r => Number.isFinite(r.created));
@@ -69,7 +87,7 @@ export function recordSpawns() {
 }
 
 export function sweepOwn(rec) {
-  const pids = ownTree(rec.recs, readTable(), { deadOk: true });
+  const pids = ownTree(rec.recs, readTable(undefined, rec.recs.map(r => r.pid)), { deadOk: true });
   killPids(pids);
   return pids.length;
 }

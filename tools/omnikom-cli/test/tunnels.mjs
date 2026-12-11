@@ -14,7 +14,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const root = mkdtempSync(join(tmpdir(), 'omnikom-tunnels-'));
   const tag = root.split(/[\\/]/).pop();
   const fakeSsh = join(root, 'fake-ssh.mjs');
-  writeFileSync(fakeSsh, 'setInterval(() => {}, 1000);\n');
+  writeFileSync(fakeSsh, "import { appendFileSync } from 'node:fs'; appendFileSync(process.argv[1] + '.pids', process.pid + '\\n'); setInterval(() => {}, 1000);\n");   // the fake ssh records its own pid: the tests find it without reading the process table
   const machine = join(root, 'machine.json'), bare = join(root, 'bare.json'), noProc = join(root, 'noproc.json');
   const fakeProc = join(root, 'proc.exe');   // a file only: the fake spawn answers for it (the real proc.exe is laptop-only and is never run here)
   writeFileSync(fakeProc, '');
@@ -58,9 +58,9 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   // ends the process trees of the pids this test recorded (every keeper its fake proc keep started; the fake ssh processes are their children): by the pid chain, never by name or command line.
   // Returns how many it ended. The keepers are first in the list, so none restarts its ssh.
   // the fake ssh processes of this test: the descendants of the recorded keepers (the pid chain, no command line)
-  // counted by the name of the fake ssh script (read only) and kept only when it is in the recorded tree, so a test never ends one that is not ours
-  const sshPids = () => { const mine = new Set(ownTree(started, readTable(), { deadOk: true })); return seenLines(/fake-ssh\.mjs/).filter(p => p.cmd.includes(tag) && mine.has(p.pid)).map(p => p.pid); };
-  const sweep = () => { const pids = ownTree(started, readTable(), { deadOk: true }); killPids(pids); return pids.length; };
+  // the live fake ssh processes of this test: the pids each one wrote when it started (a process the test's own keepers started), no process table read
+  const sshPids = () => { let l = []; try { l = readFileSync(fakeSsh + '.pids', 'utf8').split('\n').filter(Boolean).map(Number); } catch { /* none yet */ } return l.filter(p => { try { process.kill(p, 0); return true; } catch { return false; } }); };
+  const sweep = () => { const pids = ownTree(started, readTable(undefined, started.map(s => s.pid)), { deadOk: true }); killPids(pids); return pids.length; };
   const killPid = pid => { if (isWin) spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 30000 }); else try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
   const t = async (name, fn) => { let ok = false, d = ''; try { const [g, i] = await fn(); ok = g === true; d = ok ? '' : JSON.stringify(i); } catch (e) { d = 'threw ' + (e && e.message); } check('tunnels: ' + name, ok, d); };
   const fromTag = (ssh) => ssh;
@@ -83,7 +83,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     });
     await t('c a killed ssh is started again by its keeper within 10 s', async () => {
       killPid(p1[0]);
-      const back = await wait(() => { const p = sshPids(); return p.length === 2 && !p.includes(p1[0]) && p; }, 40000);   // each sshPids() reads the process table twice: a few seconds on Windows
+      const back = await wait(() => { const p = sshPids(); return p.length === 2 && !p.includes(p1[0]) && p; }, 10000);
       return [Boolean(back), { back, p1, now: sshPids(), killed: p1[0], keepers: Object.values(state()).map(k => [k.pid, (() => { try { process.kill(k.pid, 0); return 'up'; } catch { return 'down'; } })()]) }];
     });
     await t('status prints one line per port', async () => {
@@ -252,7 +252,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const own = stranger();
       const decoy = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', '--', '-D', '127.0.0.1:1181'], { detached: true, stdio: 'ignore', windowsHide: true }); decoy.unref();   // the same command line as an ssh of port 1181, outside every recorded tree
       try {
-        const row = await wait(() => readTable().find(r => r.pid === own));
+        const row = await wait(() => readTable(undefined, [own]).find(r => r.pid === own));
         putState({ 1181: { name: 'us-vantage-101', pid: own, created: row.created, addr: '10.0.0.1' } });
         const r = await run(['tunnels', 'off']);
         const L = (r.json && r.json.data && r.json.data.lines) || [];
@@ -263,7 +263,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     await t('w off never ends a stored pid whose CreationDate differs from the record (a reused pid): it lives and is named left running', async () => {
       const own = stranger();
       try {
-        const row = await wait(() => readTable().find(r => r.pid === own));
+        const row = await wait(() => readTable(undefined, [own]).find(r => r.pid === own));
         putState({ 1181: { name: 'us-vantage-101', pid: own, created: row.created + 3600000, addr: '10.0.0.1' } });
         const r = await run(['tunnels', 'off']);
         const L = (r.json && r.json.data && r.json.data.lines) || [];
