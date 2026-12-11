@@ -10,6 +10,8 @@ import { Skeleton } from '../../Skeleton';
 import { useRun, type RunData } from './run-data';
 import { makeApprover, runCalls } from './run-calls';
 import { WORDS, planLinks, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, runReason, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
+import { ProfileConfirm } from './ProfileConfirm';
+import { PROFILE_STEP, WORDS as PROFILE_WORDS, profilePlaces, profileReady, saveProfileAnswer, type ProfileAnswer } from './profile-confirm';
 import css from './Run.module.css';
 import staff from './Staff.module.css';
 
@@ -23,6 +25,8 @@ export interface RunViewProps {
   /** the kinds-and-files this screen has opened (openKey); an upload row counts when its link was made */
   opened?: ReadonlySet<string>;
   onApprove?: (kind: string, sha256: string) => void;
+  /** the answer to the profile question of one place (confirm-profile wait) */
+  onProfile?: (place: string, answer: ProfileAnswer, link: string) => void;
 }
 
 /** one document (a function, not a component, so a test reads its tree): a body is text, a path is the press that asks for a link */
@@ -45,11 +49,12 @@ function doc(d: DocRow, onFile: (id: string) => void) {
 }
 
 /** The drawing: the newest run of the client, its steps and its documents. */
-export function RunView({ data, note, busy, onRun, onResume, onFile, opened = new Set(), onApprove = () => {} }: RunViewProps) {
+export function RunView({ data, note, busy, onRun, onResume, onFile, opened = new Set(), onApprove = () => {}, onProfile = () => {} }: RunViewProps) {
   const { run, steps, docs } = data;
   const need = needOf(run, steps), approval = approvalFor(run, steps, docs), gate = approval ? approveGate(approval, opened) : null;
   const c = controls(run);
   const counts = countSteps(steps);
+  const places = !approval && run?.state === 'waiting_person' && steps.some(s => s.step === PROFILE_STEP && s.state === 'waiting_person') ? profilePlaces(data.answers ?? [], docs) : [];
   const planned = approval ? planLinks(approval, docs) : [];
   const shown = docs.filter(d => d.id !== approval?.doc?.id && !planned.includes(d));
   return (
@@ -78,6 +83,12 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
                     onClick={() => { if (approval.doc?.sha256) onApprove(approval.kind, approval.doc.sha256); }}>{WORDS.approve}</button>
                   {approval.doc && !approval.doc.sha256 ? <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={onResume}>{WORDS.resume}</button> : null}
                 </div>
+              ) : places.length > 0 ? (
+                <>
+                  <ProfileConfirm rows={places} busy={busy} onSave={onProfile} />
+                  {profileReady(places) ? <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={onResume}>{WORDS.resume}</button>
+                    : <p className={css.muted} data-plan="DP-1.7-14">{PROFILE_WORDS.waitAll}</p>}
+                </>
               ) : (
                 <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={onResume}>{WORDS.resume}</button>
               )}
@@ -148,6 +159,7 @@ export function Run() {
         onRun={() => void press(() => calls.queue(), WORDS.notQueued)}
         onResume={() => void press(() => calls.resume(data.run?.id ?? ''), WORDS.notResumed)}
         opened={opened}
+        onProfile={(place, answer, link) => void press(() => saveProfileAnswer(staffBeta, ws, place, answer, link), PROFILE_WORDS.notSaved)}
         onApprove={(kind, sha) => void press(() => approver.current!.fn(kind, sha, data.run?.id ?? ''), WORDS.notApproved)}
         onFile={id => void press(async () => {
           window.open(await calls.fileLink(id), '_blank', 'noopener');

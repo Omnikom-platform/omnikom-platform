@@ -3,14 +3,16 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../supabase';
 import { isActive, type DocRow, type RunRow, type StepRow } from './run-view';
+import type { AnswerRow } from './profile-confirm';
 
 export const POLL_MS = 5000;
-export interface RunData { run: RunRow | null; steps: StepRow[]; docs: DocRow[] }
+export interface RunData { run: RunRow | null; steps: StepRow[]; docs: DocRow[]; /** the places and the profile answers (business_answers); absent = none */ answers?: AnswerRow[] }
 type Reader = { from: (t: string) => any };   // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const RUN_COLS = 'id,state,waiting_for,error,created_at,started_at,finished_at';
 const STEP_COLS = 'step,station,part,state,skip_reason,detail';
 const DOC_COLS = 'id,kind,name,step,body,storage_path,sha256';
+const ANSWER_COLS = 'id,question,item,value,confirmed_at';
 
 /** the newest run of a client with its steps and documents; the reads are the caller's own, so RLS decides what comes back */
 export async function readRun(ws: string, db: Reader = supabase): Promise<RunData> {
@@ -18,13 +20,15 @@ export async function readRun(ws: string, db: Reader = supabase): Promise<RunDat
   if (runs.error) throw runs.error;
   const run = (runs.data?.[0] ?? null) as RunRow | null;
   if (!run) return { run: null, steps: [], docs: [] };
-  const [steps, docs] = await Promise.all([
+  const [steps, docs, answers] = await Promise.all([
     db.from('audit_run_steps').select(STEP_COLS).eq('run_id', run.id).order('started_at', { ascending: true, nullsFirst: false }).order('step'),
     db.from('audit_documents').select(DOC_COLS).eq('run_id', run.id).order('created_at', { ascending: true }),
+    db.from('business_answers').select(ANSWER_COLS).eq('workspace_id', ws).in('question', ['position.place', 'confirm.profile']),
   ]);
   if (steps.error) throw steps.error;
   if (docs.error) throw docs.error;
-  return { run, steps: (steps.data ?? []) as StepRow[], docs: (docs.data ?? []) as DocRow[] };
+  if (answers.error) throw answers.error;
+  return { run, steps: (steps.data ?? []) as StepRow[], docs: (docs.data ?? []) as DocRow[], answers: (answers.data ?? []) as AnswerRow[] };
 }
 
 export interface Watch { hidden?: () => boolean; ms?: number }

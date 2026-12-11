@@ -87,7 +87,7 @@ function fakeDb(tables: Record<string, unknown[]>, fail?: string) {
     db: { from(table: string) {
       const c = { table, cols: '', eq: [] as [string, unknown][] }; calls.push(c);
       const q: Record<string, unknown> = {
-        select(cols: string) { c.cols = cols; return q; }, eq(k: string, v: unknown) { c.eq.push([k, v]); return q; }, order() { return q; }, limit() { return q; },
+        select(cols: string) { c.cols = cols; return q; }, eq(k: string, v: unknown) { c.eq.push([k, v]); return q; }, order() { return q; }, limit() { return q; }, in() { return q; },
         then(res: (v: unknown) => void) { res(fail === table ? { data: null, error: { message: 'x' } } : { data: tables[table] ?? [], error: null }); },
       };
       return q;
@@ -102,14 +102,15 @@ describe('readRun', () => {
     const { db, calls } = fakeDb({ audit_runs: [run('done')], audit_run_steps: [STEP], audit_documents: [DOC] });
     const d = await readRun('ws1', db);
     expect(d.run?.id).toBe('r1'); expect(d.steps).toEqual([STEP]); expect(d.docs).toEqual([DOC]);
-    expect(calls.map(c => c.table)).toEqual(['audit_runs', 'audit_run_steps', 'audit_documents']);
+    expect(calls.map(c => c.table)).toEqual(['audit_runs', 'audit_run_steps', 'audit_documents', 'business_answers']);
+    expect(calls[3]!.eq).toEqual([['workspace_id', 'ws1']]);
     expect(calls[0]!.eq).toEqual([['workspace_id', 'ws1']]); expect(calls[1]!.eq).toEqual([['run_id', 'r1']]); expect(calls[2]!.eq).toEqual([['run_id', 'r1']]);
     expect(calls[2]!.cols).toContain('step'); expect(calls[2]!.cols).toContain('storage_path'); expect(calls[2]!.cols).toContain('sha256');
   });
-  it('the re-read never asks for a link: only the three tables are touched (a link is signed on the press, by the function)', async () => {
+  it('the re-read never asks for a link: only the four tables are touched (a link is signed on the press, by the function)', async () => {
     const { db, calls } = fakeDb({ audit_runs: [run('running')] });
     await readRun('ws1', db);
-    expect(calls.every(c => ['audit_runs', 'audit_run_steps', 'audit_documents'].includes(c.table))).toBe(true);
+    expect(calls.every(c => ['audit_runs', 'audit_run_steps', 'audit_documents', 'business_answers'].includes(c.table))).toBe(true);
   });
   it('a client with no run: no run and nothing else is read', async () => {
     const { db, calls } = fakeDb({});
