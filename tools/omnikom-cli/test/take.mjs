@@ -231,5 +231,32 @@ export async function takeTests({ check, cli }) {
   { folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans()], run: FRUN }), rn = runner(0); await go(ARGS, w, rn, { fam: famOf() });
     const args = rn.calls.length === 1 ? rn.calls[0].args.slice(1) : [];
     said('T4 a resumed family run spawns seo resume with --only STEPS and no --again', args.join(' ') === 'seo resume profile:test-take --client test-take --only psi,crux,capture', JSON.stringify(args)); }
+  // ---- PROFILE-CONFIRM-SCREEN slice B: confirmed 'confirm.profile' answers of the run position are signed by confirm-profile.mjs before a resume
+  const pa = (item, answer, o = {}) => ({ question: 'confirm.profile', item, value: { answer, ...(o.link ? { link: o.link } : {}) }, confirmed_at: '2026-12-11T10:00:00Z', confirmed_by_name: 'Test Staff Person', ...o.row });
+  const prun = as => ({ ...RUN, position: { ...POS, answers: [...POS.answers, ...as] } });
+  const PSTEPS = [{ step: 'seeds', state: 'done', detail: null }];
+  const pcalls = w => w.approves.filter(a => /confirm-profile\.mjs$/.test(a.args[0]));
+  { folder(); const w = rworld({ steps: PSTEPS, run: prun([pa('p1', 'yes'), pa('p2', 'no', { link: 'https://maps.app.goo.gl/test' })]) }), rn = runner(0); await go(ARGS, w, rn);
+    const c = pcalls(w).map(a => a.args.slice(2).join(' '));
+    said('confirmed profile answers run confirm-profile.mjs per place with --answer, --link only when given, --by the staff name', c.length === 2 && c[0] === '--place p1 --answer yes --by Test Staff Person' && c[1] === '--place p2 --answer no --link https://maps.app.goo.gl/test --by Test Staff Person' && rn.calls.length === 1, JSON.stringify(c)); }
+  { folder(); const w = rworld({ steps: PSTEPS, run: prun([pa('p1', 'yes'), pa('p2', 'yes', { row: { confirmed_at: null } })]) }), rn = runner(0); await go(ARGS, w, rn);
+    said('an unconfirmed profile answer is never signed (only p1 is)', pcalls(w).length === 1 && pcalls(w)[0].args[3] === 'p1', JSON.stringify(pcalls(w).map(a => a.args))); }
+  { folder(); const w = rworld({ steps: PSTEPS, run: prun([pa('p1', 'yes', { row: { confirmed_by_name: null } })]) }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('a confirmed profile answer with no staff name ends the run blocked with a named reason, no confirm-profile call, no child', pcalls(w).length === 0 && rn.calls.length === 0 && /service\.run_end\('11111111[^']*'::uuid, 'w1', 'blocked', 'PROFILE-NOT-SIGNED: place p1 has a confirmed answer but no staff name/.test(sqlAll(w)) && r.json.data.took[0].state === 'blocked', r.all.slice(0, 300)); }
+  { folder(); const w = rworld({ steps: PSTEPS, run: prun([pa('p1', 'yes', { row: { confirmed_by_name: 'test.staff@example.test' } })]) }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('a confirmed profile answer whose staff name is an email ends the run blocked, no confirm-profile call, no child', pcalls(w).length === 0 && rn.calls.length === 0 && /'blocked', 'PROFILE-NOT-SIGNED: place p1 has a confirmed answer but no staff name/.test(sqlAll(w)) && r.json.data.took[0].state === 'blocked', r.all.slice(0, 300)); }
+  { folder(); const w = rworld({ steps: PSTEPS, run: prun([pa('p1', 'yes')]), approve: { status: 2, stdout: 'REFUSED: no profile with a link was found for place p1' } }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('a REFUSED (exit 2) of confirm-profile ends the run blocked with the REFUSED line, no child', rn.calls.length === 0 && /'blocked', 'PROFILE-NOT-SIGNED: place p1: REFUSED: no profile with a link was found for place p1'/.test(sqlAll(w)) && r.json.data.took[0].state === 'blocked', r.all.slice(0, 300)); }
+  { const w = world([prun([pa('p1', 'yes')])]), rn = runner(0), calls = []; const sp = w.spawn; w.spawn = (c, a, o) => { if (c !== 'psql') calls.push(a); return sp(c, a, o); };
+    await go(ARGS, w, rn); said('a new run (no step rows) signs no profile answer', calls.length === 0 && rn.calls.length === 1, JSON.stringify(calls)); }
+  // THE SEAM: the real confirm-profile.mjs writes approved/profile.json from a confirmed yes
+  { const skill = join(root, 's' + (n + 1)), here = join(process.env.OMNIKOM_REPO_ROOT || fileURLToPath(new URL('../../..', import.meta.url)), 'skills', 'programmatic-enterprise-web-performance', 'scripts');
+    mkdirSync(skill, { recursive: true }); cpSync(here, join(skill, 'scripts'), { recursive: true });
+    const pewp = folder(); mkdirSync(join(pewp, 'captures', 'local'), { recursive: true });
+    writeFileSync(join(pewp, 'captures', 'local', 'profile.json'), JSON.stringify({ state: 'read', name: 'TEST Plumbing', address: '1 Test St', profileUrl: 'https://www.google.com/maps/place/test' }));
+    const place = { question: 'position.place', item: 'p1', value: { kind: 'branch', city: 'Testville', state: 'TS', address: '1 Test St' }, source: 'told' };
+    const w = rworld({ steps: PSTEPS, run: prun([place, pa('p1', 'yes')]), real: true }), rn = runner(0), r = await go(ARGS, w, rn);
+    const ap = (() => { try { return JSON.parse(readFileSync(join(pewp, 'approved', 'profile.json'), 'utf8')); } catch { return {}; } })();
+    said('the real confirm-profile.mjs records the confirmed yes (approved/profile.json: answer yes, by the staff name) and the child starts', rn.calls.length === 1 && ap.answers && ap.answers.p1 && ap.answers.p1.answer === 'yes' && ap.answers.p1.by === 'Test Staff Person', JSON.stringify(ap).slice(0, 200) + r.all.slice(0, 300)); }
   rmSync(root, { recursive: true, force: true });
 }
