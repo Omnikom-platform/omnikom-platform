@@ -36,9 +36,16 @@ async function scenarios(dir, mu) {
     const D = X.loadExits ? X.loadExits({}) : {};
     check("registry: five exits us..us5 on ports 1081..1085, frozen", NAMES.every((n, i) => D[n]?.socksPort === 1081 + i) && Object.isFrozen(D) && Object.isFrozen(D.us), JSON.stringify(D));
     check("registry: default holds one IP, for us; the other four are null", !!D.us?.expectIp && NAMES.slice(1).every((n) => D[n]?.expectIp === null), JSON.stringify(Object.values(D).map((e) => e.expectIp)));
-    const fp = path.join(tmp, "ips.json"); fs.writeFileSync(fp, '{"us3":"8.8.4.4"}');
+    const fp = path.join(tmp, "ips.json"); fs.writeFileSync(fp, '{"us":null,"us3":"8.8.4.4"}');
     const F = X.loadExits({ OMNIKOM_EXIT_IPS: fp });
     check("registry: OMNIKOM_EXIT_IPS may name a JSON file", F.us3?.expectIp === "8.8.4.4" && F.us?.expectIp === null, JSON.stringify(F.us3));
+    // C1: a list without us is refused by name; an exit left out of a given list is refused before any connection
+    const c1 = (() => { try { X.loadExits({ OMNIKOM_EXIT_IPS: '{"us2":"8.8.8.8"}' }); return null; } catch (e) { return e; } })();
+    check("C1: OMNIKOM_EXIT_IPS without us throws EXIT_NOT_US naming us", c1?.code === "EXIT_NOT_US" && c1.exit === "us" && /OMNIKOM_EXIT_IPS/.test(c1.message), String(c1));
+    const clog = [];
+    const c1b = await codeOf(X.checkExit("us2", { exits: E, trace: trace("US", "7.7.7.7", clog), cache: new Map() }));
+    check("C1: an exit left out of a given list is refused by name before any connection", c1b?.code === "EXIT_NOT_US" && c1b.exit === "us2" && clog.length === 0, String(c1b) + " calls " + clog.length);
+    check("C1: a null entry is allowed (not measured) and its gate passes on loc=US", F.us?.expectIp === null && !F.us?.notListed, JSON.stringify(F.us));
     // A1
     const a1 = await X.checkExit?.("us", { exits: E, trace: trace("US", "9.9.9.9"), cache: new Map() }).catch((e) => e);
     check("A1: a changed IP for us passes the gate by config", a1?.ok === true, String(a1));
@@ -75,6 +82,7 @@ async function scenarios(dir, mu) {
 const MUTANTS = [
   { name: "the gate ignores loc", patches: [], exitsPatch: { from: "if (loc !== 'US') throw", to: "if (false) throw" }, expect: [/^A2:/] },
   { name: "the gate checks an IP when none is set", patches: [], exitsPatch: { from: "if (ex.expectIp && ip !== ex.expectIp)", to: "if (ip !== ex.expectIp)" }, expect: [/^A3:/] },
+  { name: "a missing exit is defaulted, not refused", patches: [], exitsPatch: { from: "if (!Object.hasOwn(ips, 'us')) throw", to: "if (false) throw" }, expect: [/^C1: OMNIKOM_EXIT_IPS without us/] },
   { name: "the cache is keyed by run, not by exit", patches: [], exitsPatch: { from: "const key = ex.name;", to: "const key = 'run';" }, expect: [/^A4: another exit/] },
 ];
 

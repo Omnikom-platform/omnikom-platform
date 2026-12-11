@@ -86,6 +86,7 @@ export async function openBrowser(io) {
 
   // the tunnel, and where it exits
   const ip = io.env.OMNIKOM_US_VANTAGE_IP || DEFAULT_IP;
+  if (!ip) return blocked(io, "the exit list holds no IP for the exit us, so there is no ssh target", "an IP for us in OMNIKOM_EXIT_IPS, or OMNIKOM_US_VANTAGE_IP");
   if (!io.keyExists()) return blocked(io, `the key ${io.keyPath()} is missing`, "put the US machine key at that path");
   if (!(await io.portOpen(TUNNEL_PORT))) {
     try { await io.startSsh(["-i", io.keyPath(), "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-D", `127.0.0.1:${TUNNEL_PORT}`, "-N", `vantage@${ip}`]); }

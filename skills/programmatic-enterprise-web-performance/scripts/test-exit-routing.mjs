@@ -48,7 +48,16 @@ async function scenarios(dir, mu) {
     check("B2: never two Google reads on one exit at once under concurrency 5", maxOne === 1, "max on one exit " + maxOne);
     check("B2: different exits still read side by side", maxAll === 2, "max at once " + maxAll);
     const cs = fs.readFileSync(path.join(src, "collect.mjs"), "utf8");
-    check("B2: collect gives stage 2 one lane per live exit", /runStage2\(\{[^)]*concurrency: exits\.length/.test(cs), "collect.mjs runStage2 call");
+    check("B2: collect gives stage 2 its option as a cap on the live exits", /runStage2\(\{[^)]*concurrency: laneCap\(concurrency, exits\.length\)/.test(cs) && /concurrency = null/.test(cs), "collect.mjs runStage2 call");
+    // C3 + C4: the option is a cap of min(option, live exits); no option = one lane per live exit
+    const XM = await import(pathToFileURL(path.join(src, "exits.mjs")).href + stamp);
+    const live5 = ["us", "us2", "us3", "us4", "us5"]; let one = 0, many = 0;
+    const bj5 = async () => { one++; many = Math.max(many, one); await sleep(30); one--; return { result: "OK" }; };
+    const jobs5 = Array.from({ length: 10 }, (_, i) => ({ type: "serp", egress: live5[i % 5], s: { query: "q" + i, city: "c" } }));
+    await S2.runStage2({ jobs: jobs5, concurrency: XM.laneCap?.(2, 5), browserJob: bj5, swap: (fn, e) => fn(e), log: () => {} }).catch(() => {});
+    check("C3: option 2 over five live exits runs at most 2 Google reads at once", XM.laneCap?.(2, 5) === 2 && many === 2, "cap " + XM.laneCap?.(2, 5) + ", max at once " + many);
+    check("C3: an option above the live exits is held to the live exits", XM.laneCap?.(9, 3) === 3, String(XM.laneCap?.(9, 3)));
+    check("C4: no option uses the live-exit count", XM.laneCap?.(null, 5) === 5 && XM.laneCap?.(undefined, 4) === 4 && XM.laneCap?.(0, 2) === 2, JSON.stringify([XM.laneCap?.(null, 5), XM.laneCap?.(undefined, 4), XM.laneCap?.(0, 2)]));
     // B4: a read that transport.swapOnCatch moves to another exit holds the exit it now uses: it waits for that exit's read in flight
     const T = await import(pathToFileURL(path.join(src, "transport.mjs")).href + stamp);
     const live4 = new Map(); let max4 = 0; const swapped4 = [];
@@ -74,7 +83,8 @@ const MUTANTS = [
   { name: "the exit name is passed as geo again", patches: [], srcPatch: { file: "sources.mjs", from: "socksPort: portForExit(job.egress) ?? undefined", to: "socksPort: portForExit(job.egress) ?? undefined, geo: job.egress" }, expect: [/^B3:/] },
   { name: "concurrency not bound per exit", patches: [], srcPatch: { file: "stage2.mjs", from: "const next = (tails.get(e) || Promise.resolve()).then(() => fn());", to: "const next = Promise.resolve().then(() => fn());" }, expect: [/^B2: never/] },
   { name: "one lock for every exit", patches: [], srcPatch: { file: "stage2.mjs", from: "tails.get(e) || Promise.resolve()", to: "tails.get('all') || Promise.resolve()" }, expect: [/^B2: never/] },
-  { name: "stage 2 keeps its fixed concurrency", patches: [], srcPatch: { file: "collect.mjs", from: "concurrency: exits.length,", to: "concurrency,", }, expect: [/^B2: collect/] },
+  { name: "stage 2 keeps its fixed concurrency", patches: [], srcPatch: { file: "collect.mjs", from: "concurrency: laneCap(concurrency, exits.length),", to: "concurrency,", }, expect: [/^B2: collect/] },
+  { name: "the concurrency cap is ignored", patches: [], srcPatch: { file: "exits.mjs", from: "Math.min(Math.floor(n), live)", to: "live" }, expect: [/^C3: option 2/] },
   { name: "a swapped read is held on the exit it left", patches: [], srcPatch: { file: "stage2.mjs", from: "? onExit(e, go)", to: "? onExit(j.egress, go)" }, expect: [/^B4:/] },
 ];
 

@@ -105,6 +105,20 @@ async function scenarios(dir) {
     w = world(home("d2"), { procs: procs3, trace: "ip=34.42.198.254\nloc=EG\n" });
     code = await wb.run(["open"], w.io);
     check("open: a BLOCKED exit check with an audit main running closes nothing (the open window is kept)", code === 3 && w.kills.length === 0 && w.spawned.length === 0 && w.alive.has(100), JSON.stringify({ code, kills: w.kills }));
+    // C2: an exit list that holds no IP for us leaves no ssh target: BLOCKED before any tunnel, never vantage@null
+    {
+      const cx = path.join(tmp, "cx"); fs.mkdirSync(cx, { recursive: true });
+      const realEx = process.env.PEWP_EXITS;
+      fs.copyFileSync(realEx, path.join(cx, "exits.mjs")); fs.copyFileSync(path.join(path.dirname(realEx), "errors.mjs"), path.join(cx, "errors.mjs"));
+      const saved = { ex: process.env.PEWP_EXITS, ips: process.env.OMNIKOM_EXIT_IPS };
+      process.env.PEWP_EXITS = path.join(cx, "exits.mjs"); process.env.OMNIKOM_EXIT_IPS = '{"us":null}';
+      const wb2 = await import(pathToFileURL(path.join(dir, "work-browser.mjs")).href + "?c2" + Math.random());
+      process.env.PEWP_EXITS = saved.ex; if (saved.ips === undefined) delete process.env.OMNIKOM_EXIT_IPS; else process.env.OMNIKOM_EXIT_IPS = saved.ips;
+      w = world(home("c2"), { procs: [], tunnel: false });
+      code = await wb2.run(["open"], w.io);
+      const last2 = w.lines[w.lines.length - 1] || "";
+      check("C2: an exit list with no IP for us is BLOCKED, exit 3, and no ssh target is built", code === 3 && /^BLOCKED: .+ \| unblocks: .+/.test(last2) && w.ssh.length === 0 && !JSON.stringify(w.lines).includes("null"), JSON.stringify({ code, last2, ssh: w.ssh }));
+    }
     w = world(home("e"), { procs: [], tunnel: false });
     code = await wb.run(["open"], w.io);
     check("open: with port 1081 closed the tunnel is started with the key named by path, then the exit is checked", w.ssh.length === 1 && w.ssh[0].includes("-D") && w.ssh[0].includes("127.0.0.1:1081") && w.ssh[0].some((a) => /omnikom-us-vantage/.test(a)) && w.ssh[0].includes("vantage@34.42.198.254") && code === 0, JSON.stringify({ code, ssh: w.ssh }));
