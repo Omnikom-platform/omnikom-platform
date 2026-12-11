@@ -14,18 +14,12 @@ import { spawnSync } from 'node:child_process';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export async function sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
-  void REPO_ROOT; void lib;
+  void REPO_ROOT;
+  const { recordSpawns, sweepOwn } = await lib('owntree.mjs'), rec = recordSpawns();   // every process this test starts (also a seeded fault that ignores the fake spawn) is recorded: the sweep ends only those trees
   const root = mkdtempSync(join(tmpdir(), 'omnikom-session-'));
   // a seeded fault (the old `cmd /c start`) ignores the fake spawn and really opens a window: cmd.exe /K "<this test's folder>\launch...\<name>.cmd".
-  // sweep() ends every such window (and what it started) and returns how many it found: the finally ends them, S17 says there were none
-  const sweep = () => {
-    if (process.platform !== 'win32') return 0;
-    const ps = `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*${root.replace(/'/g, "''")}*' } | ForEach-Object { $_.ProcessId }`;
-    const r = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 });
-    const pids = String(r.stdout).split(/\r?\n/).map(x => Number(x.trim())).filter(Boolean);
-    for (const pid of pids) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 });
-    return pids.length;
-  };
+  // sweep() ends every such window (the tree of every recorded pid) and returns how many it found: the finally ends them, S17 says there were none
+  const sweep = () => process.platform === 'win32' ? sweepOwn(rec) : 0;   // ends the process trees of the pids recorded above (a window's dead parent pid is one of them); never selects by Name or CommandLine
   try {
     // local 09:05 on 2026-11-12, in seconds (the CLI's clock is deps.now)
     const NOW = Math.floor(new Date(2026, 10, 12, 9, 5).getTime() / 1000);
@@ -289,8 +283,15 @@ export async function sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const left = sweep();
       return [left === 0, { windowsFound: left }];
     });
+    await sc('S18 a decoy cmd.exe with this test\'s folder in its command line, started outside the code under test, is left alive by the sweep (SKIP off Windows)', async () => {
+      if (process.platform !== 'win32') { console.log('SKIP S18 decoy survives the sweep: needs Windows'); return [true, 'skipped']; }
+      const { startDecoy, isUp } = await lib('owntree.mjs');
+      const pid = startDecoy(root, rec);
+      try { sweep(); const alive = isUp(pid); return [alive, { decoy: pid, alive }]; } finally { spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 30000 }); }   // the decoy is ended by its own pid
+    });
   } finally {
     sweep();
+    rec.stop();
     rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
   }
 }
