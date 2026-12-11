@@ -133,5 +133,6 @@
   { "file": "test-importers.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 104 },
   { "file": "test-compare.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
   { "file": "test-freshness.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1042 },
+  { "file": "test-measure-google-reads.mjs", "plain": [], "mutants": ["--mutants"], "weight": 2 },
   { "file": "test-mutant-targets.mjs", "plain": ["--real"], "mutants": [], "weight": 1 }
 ]
