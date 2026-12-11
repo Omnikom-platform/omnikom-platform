@@ -33,14 +33,14 @@ export function spread(values) {
   };
 }
 
-const JOB = /^(?:\[collect\] )?job (\S+) "(.*)" city=(.*?) exit=(\S+) outcome=(\S+) seconds=([\d.]+)/;
+const JOB = /^(?:\[collect\] )?job (\S+) "(.*)" city=(.*?) exit=(\S+) outcome=(\S+) seconds=([\d.]+)(?:.*? swapped=(true|false))?/;
 const LANE = /\[us-browser-reader\] lane=(\S+) url=(\S+) port=(\d+)/;
 const queryOf = (u) => { try { return new URL(u).searchParams.get("q") || u; } catch { return u; } };
 
 export function parseLog(text) {
   const jobs = [], lanes = [], bad = [];
   for (const line of String(text).split(/\r?\n/)) {
-    if (/^(?:\[collect\] )?job /.test(line)) { const m = JOB.exec(line); if (m) jobs.push({ type: m[1], query: m[2], city: m[3], exit: m[4], outcome: m[5], seconds: +m[6] }); else bad.push(line); }
+    if (/^(?:\[collect\] )?job /.test(line)) { const m = JOB.exec(line); if (m) jobs.push({ type: m[1], query: m[2], city: m[3], exit: m[4], outcome: m[5], seconds: +m[6], swapped: m[7] === "true" }); else bad.push(line); }
     else if (/\[us-browser-reader\] lane=/.test(line)) { const m = LANE.exec(line); if (m) lanes.push({ lane: m[1], url: m[2], port: +m[3], query: queryOf(m[2]) }); else bad.push(line); }
   }
   // a job takes the next unused lane line of its own query (lanes of one query read the same URL, so their order is the job order)
@@ -50,7 +50,10 @@ export function parseLog(text) {
   const count = (list) => list.reduce((n, x) => n.set(x.query, (n.get(x.query) || 0) + 1), new Map());
   const jobsOf = count(jobs), lanesOf = count(lanes);
   const table = jobs.map((j) => {
-    const lane = (queue.get(j.query) || []).shift();
+    // a read retried on another exit (swapped=true) has two lane lines of one query: the first is the lane it left, the second is the retry lane, the one its exit= names
+    const q = queue.get(j.query) || [];
+    let lane = q.shift();
+    if (j.swapped && q.length) lane = q.shift();
     const port = lane ? lane.port : null;
     return { query: j.query, city: j.city, exit: j.exit, port, shared: jobsOf.get(j.query) > 1 || (lanesOf.get(j.query) || 0) > 1, outcome: j.outcome, seconds: j.seconds, url: lane ? lane.url : null };
   });
@@ -80,7 +83,7 @@ export function judgeCalibration(delta, size, tolerance = CALIBRATION.tolerance)
 }
 
 export function bytesReport({ before, after, readsByPort, calibration }) {
-  if (!calibration || !calibration.ok) return { status: "UNPROVEN", text: "UNPROVEN: the calibration download moved " + (calibration ? calibration.delta + " bytes for a " + calibration.size + " byte file, gap " + (calibration.gap * 100).toFixed(1) + "%" : "no calibration ran, gap unknown") + "; bytes per read are not printed" };
+  if (!calibration || !calibration.ok) return { status: "UNPROVEN", text: "UNPROVEN: the calibration download moved " + (calibration && Number.isFinite(calibration.gap) ? calibration.delta + " bytes for a " + calibration.size + " byte file, gap " + (calibration.gap * 100).toFixed(1) + "%" : "no calibration ran or its counter was unreadable, gap unknown") + "; bytes per read are not printed" };
   const deltaByPort = {}, per = [];
   for (const p of Object.keys(readsByPort)) {
     if (before[p] == null || after[p] == null) continue;
