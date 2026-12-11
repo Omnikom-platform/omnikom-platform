@@ -30,6 +30,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { recoverWall } from '../../scripts/lib-wall-io.mjs';
+import { writeKept } from './keep-pages.mjs';
 import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mjs imports only pool.mjs
 
 import { EngineError } from './errors.mjs';
@@ -245,7 +246,7 @@ export async function read(opts) {
       const loadOpts = { settleMs: 8000, waitForSel: 'a h3', scroll: true };
       const result = await readWithRecovery(conn, url, {
         load: () => loadAndRead(conn, url, loadOpts),
-        parse: (r) => { if (dumpDir) fs.writeFileSync(path.join(dumpDir, 'google-serp-us.html'), r.html, 'utf8'); return { ...parseSerpHtml(r.html), htmlBytes: r.html.length }; },
+        parse: (r) => { if (dumpDir) writeKept(dumpDir, 'google-serp-us.html', r.html); return { ...parseSerpHtml(r.html), htmlBytes: r.html.length }; },
       });
       return { which, query, url, ...result };
     } else {

@@ -93,6 +93,7 @@
   { "file": "test-national-mode.mjs", "plain": [], "mutants": [], "weight": 18 },
   { "file": "test-first-page-map.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 26 },
   { "file": "test-gather-filter.mjs", "plain": [], "mutants": ["--mutants"], "weight": 14 },
+  { "file": "test-keep-pages.mjs", "plain": [], "mutants": ["--mutants"], "weight": 5 },
   { "file": "test-content-import.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 49 },
   { "file": "test-google-auth.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 317 },
   { "file": "test-phase1.mjs", "plain": [], "mutants": ["--mutants"], "weight": 26 },
