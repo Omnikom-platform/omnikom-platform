@@ -183,7 +183,7 @@ export function baselineOnlyResult(r, limitMs) {
 }
 export const baselineArgs = (runPath, own, modules) => (own ? [runPath, '--modules', modules.join(',')] : [runPath]);
 export const mutantArgs = (runPath, suite, own, mods) => (own ? [...suiteArgs(runPath, suite), '--modules', mods.join(',')] : suiteArgs(runPath, suite));
-export const ownBaselineOk = b => b.status === 0 && countChecks(b.out) > 0;
+export const ownBaselineOk = b => b.status === 0 && (b.skipped === true || countChecks(b.out) > 0);
 export const ownSurvivedLine = (name, modules) => 'SURVIVED (own: ' + modules.join(',') + ') ' + name + ': may be caught only outside them; run without --own-baseline';
 export const ownLastLine = ({ total, caught, survived, broken, missing, modules }) => 'own baseline: ' + total + ' mutants, ' + caught + ' caught, ' + survived + ' survived, ' + broken + ' broken, ' + missing + ' target text missing (UNPROVEN outside ' + modules.join(',') + '; CI runs the full baseline)';
 export const ownExit = ({ survived, broken, missing }) => (survived || broken || missing ? 1 : 0);
@@ -658,6 +658,7 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   check('own classify: exit 0 with 0 checks is BROKEN (0 checks ran), never a survivor or a pass', classifyOwn({ status: 0, out: '\nOK: 0 of 0 checks passed\n', err: '' }).state === 'broken');
   check('own classify: the full-run classify() is unchanged (a crash is still a catch there)', classify({ status: 1, out: okOut, err: '' }).caught === true);
   check('own baseline: the baseline runs only the union of the modules, a mutant only its own (with its suite flag and --bail); without --own-baseline neither has --modules', same(baselineArgs('r.mjs', true, ['a', 'b']), ['r.mjs', '--modules', 'a,b']) && same(baselineArgs('r.mjs', false, ['a']), ['r.mjs']) && same(mutantArgs('r.mjs', 'unit', true, ['a']), ['r.mjs', '--unit', '--bail', '--modules', 'a']) && same(mutantArgs('r.mjs', 'db', false, ['a']), ['r.mjs', '--db', '--bail']), JSON.stringify([baselineArgs('r.mjs', true, ['a', 'b']), mutantArgs('r.mjs', 'unit', true, ['a'])]));
+  check('own baseline: a baseline skipped in shards 2 and up is not a failure (it has no checks by design)', ownBaselineOk({ status: 0, out: 'skipped in this shard', skipped: true }) === true);
   check('own baseline: a baseline with 0 checks is a failure', ownBaselineOk({ status: 0, out: '\nOK: 0 of 0 checks passed\n' }) === false && ownBaselineOk({ status: 0, out: okOut + '\nOK: 2 of 2 checks passed\n' }) === true && ownBaselineOk({ status: 1, out: okOut }) === false);
   check('own baseline: the last line says UNPROVEN outside the modules and what CI runs', ownLastLine({ total: 3, caught: 2, survived: 1, broken: 0, missing: 0, modules: ['takeTests'] }) === 'own baseline: 3 mutants, 2 caught, 1 survived, 0 broken, 0 target text missing (UNPROVEN outside takeTests; CI runs the full baseline)', ownLastLine({ total: 3, caught: 2, survived: 1, broken: 0, missing: 0, modules: ['takeTests'] }));
   check('own baseline: a survivor, a broken run or a missing target gives exit 1', ownExit({ survived: 1, broken: 0, missing: 0 }) === 1 && ownExit({ survived: 0, broken: 1, missing: 0 }) === 1 && ownExit({ survived: 0, broken: 0, missing: 1 }) === 1 && ownExit({ survived: 0, broken: 0, missing: 0 }) === 0);

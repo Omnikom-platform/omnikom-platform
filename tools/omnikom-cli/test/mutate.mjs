@@ -1404,7 +1404,7 @@ try {
   // and a broken tree copy is red in shard 1. OMNIKOM_MUTANT_BASELINE=each brings the old behaviour back.
   const skipBaseline = shard && shard.i > 1 && process.env.OMNIKOM_MUTANT_BASELINE !== 'each';
   const base = skipBaseline ? null : copyCli();
-  const b = skipBaseline ? { status: 0, out: 'skipped in this shard (run in shard 1 and by the cli job)' } : await sh(chg && !ownBase && !needCluster ? suiteArgs(join(base, 'test', 'run.mjs'), 'unit', { bail: false }) : baselineArgs(join(base, 'test', 'run.mjs'), ownBase, ownBase ? plan.modules : []), { ...env, OMNIKOM_CLI_DIR: base });
+  const b = skipBaseline ? { status: 0, skipped: true, out: 'skipped in this shard (run in shard 1 and by the cli job)' } : await sh(chg && !ownBase && !needCluster ? suiteArgs(join(base, 'test', 'run.mjs'), 'unit', { bail: false }) : baselineArgs(join(base, 'test', 'run.mjs'), ownBase, ownBase ? plan.modules : []), { ...env, OMNIKOM_CLI_DIR: base });
   if (b.status !== 0 || (ownBase && !ownBaselineOk(b))) { console.log(`BASELINE FAILS: the unbroken copy does not pass (${childLine(b, LIMIT_MS)})\n${b.out.split('\n').filter(l => l.startsWith('FAIL')).join('\n')}${b.err}`); process.exitCode = 1; }
   else {
     console.log(`baseline${ownBase ? ` (own: ${plan.modules.join(',')})` : ''}: ${b.out.trim().split('\n').pop()}`);
