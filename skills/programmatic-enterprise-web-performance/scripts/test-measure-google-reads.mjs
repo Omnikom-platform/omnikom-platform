@@ -71,11 +71,11 @@ async function scenarios(dir) {
   const lines = [];
   const wallRec = { result: "BLOCK", status: 429, wall: "throttled", wallText: "x" };
   let nRead = 0;
-  const o1 = await lim(sm.runStage2({ jobs: [J2("held q", "Austin", "us"), J2("held q", "Denver", "us3")], concurrency: 2, jobTimeoutMs: 80, browserJob: async () => (++nRead === 1 ? wallRec : never), swap: (fn, e) => fn(e), log: (l) => lines.push(l) }).catch((e) => "ERR " + e.message));
+  const o1 = await lim(sm.runStage2({ jobs: [J2("held q", "Austin", "us"), J2("held q", "Denver", "us3")], concurrency: 2, jobTimeoutMs: 80, abortGraceMs: 0, browserJob: async () => (++nRead === 1 ? wallRec : never), swap: (fn, e) => fn(e), log: (l) => lines.push(l) }).catch((e) => "ERR " + e.message));
   const jl = lines.filter((l) => /^job /.test(l));
   check("stage2: a repeated query whose first read is held still ends with an outcome line for BOTH jobs (the second as timeout)", o1 !== "HUNG" && jl.length === 2 && jl.some((l) => /outcome=wall/.test(l)) && jl.some((l) => /outcome=timeout/.test(l)), o1 === "HUNG" ? "HUNG: no outcome line for the second job" : jl.join(" / "));
   const lines2 = [];
-  const o2 = await lim(sm.runStage2({ jobs: [J2("lone q", "Austin", "us")], concurrency: 1, jobTimeoutMs: 80, browserJob: () => never, swap: (fn, e) => fn(e), log: (l) => lines2.push(l) }).catch((e) => "ERR " + e.message));
+  const o2 = await lim(sm.runStage2({ jobs: [J2("lone q", "Austin", "us")], concurrency: 1, jobTimeoutMs: 80, abortGraceMs: 0, browserJob: () => never, swap: (fn, e) => fn(e), log: (l) => lines2.push(l) }).catch((e) => "ERR " + e.message));
   check("stage2: a read that never settles ends with outcome=timeout on its exit", o2 !== "HUNG" && lines2.some((l) => /^job serp "lone q" city=Austin exit=us outcome=timeout /.test(l)), o2 === "HUNG" ? "HUNG" : lines2.join(" / "));
   const seamOk = /collectFn/.test(fs.existsSync(path.join(dir, "measure-google-reads.mjs")) ? fs.readFileSync(path.join(dir, "measure-google-reads.mjs"), "utf8") : "");
   let ro = "no collectFn seam in run(): not called (a red run must not start a real collect)";

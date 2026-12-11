@@ -38,5 +38,7 @@ export async function readSerp({ reader, headless }) {
   const dec = usSerpFallback(fb, null);
   if (dec) return { r: dec.r, via: dec.via, swaps: 0 };
   const h = await headless();
-  return { r: h.r, via: 'google-serp', swaps: h.swaps };
+  // the Edge read cleared its wall but found no rows: the headless result keeps what the ladder did and which Edge ran it (the stage-2 outcome line)
+  const ran = fb && fb.edgePid !== undefined && fb.edgePid !== null ? { recovered: fb.recovered, edgePid: fb.edgePid } : {};
+  return { r: { ...h.r, ...ran }, via: 'google-serp', swaps: h.swaps };
 }
