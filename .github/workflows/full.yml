@@ -291,7 +291,7 @@ jobs:
           - id: search-skill-mutants-1
             # owner: seo-and-audits
             name: search skill mutants, shard 1 of 4
-            timeout: 40
+            timeout: 50
             deno: false
             postgres: false
             command: |
@@ -299,7 +299,7 @@ jobs:
           - id: search-skill-mutants-2
             # owner: seo-and-audits
             name: search skill mutants, shard 2 of 4
-            timeout: 40
+            timeout: 50
             deno: false
             postgres: false
             command: |
@@ -307,7 +307,7 @@ jobs:
           - id: search-skill-mutants-3
             # owner: seo-and-audits
             name: search skill mutants, shard 3 of 4
-            timeout: 40
+            timeout: 50
             deno: false
             postgres: false
             command: |
@@ -315,7 +315,7 @@ jobs:
           - id: search-skill-mutants-4
             # owner: seo-and-audits
             name: search skill mutants, shard 4 of 4
-            timeout: 40
+            timeout: 50
             deno: false
             postgres: false
             command: |

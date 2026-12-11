@@ -51,13 +51,14 @@ if (args.includes("--mutants")) {
     { id: "full-yml-shard-job-missing",file: "full.yml",full: true,from: "name: search skill mutants, shard 4 of 4\n",to: "name: search skill mutants, shard 4 of 5\n",red: "case 7:" },
     { id: "full-yml-shard-names-other-shard",file: "full.yml",full: true,from: "ci-tests.mjs --mutants --shard 3/4\n",to: "ci-tests.mjs --mutants --shard 2/4\n",red: "case 7:" },
     { id: "full-yml-shard-names-other-n",file: "full.yml",full: true,from: "ci-tests.mjs --mutants --shard 1/4\n",to: "ci-tests.mjs --mutants --shard 1/5\n",red: "case 7:" },
-    { id: "full-yml-shards-differ-timeout",file: "full.yml",full: true,from: "search skill mutants, shard 2 of 4\n            timeout: 40\n",to: "search skill mutants, shard 2 of 4\n            timeout: 45\n",red: "case 7:" },
-    { id: "full-yml-shards-differ-deno",file: "full.yml",full: true,from: "search skill mutants, shard 3 of 4\n            timeout: 40\n            deno: false\n",to: "search skill mutants, shard 3 of 4\n            timeout: 40\n            deno: true\n",red: "case 7:" },
+    { id: "full-yml-shards-differ-timeout",file: "full.yml",full: true,from: "search skill mutants, shard 2 of 4\n            timeout: 50\n",to: "search skill mutants, shard 2 of 4\n            timeout: 45\n",red: "case 7:" },
+    { id: "full-yml-shard-timeout-under-margin",file: "full.yml",full: true,from: "search skill mutants, shard 1 of 4\n            timeout: 50\n",to: "search skill mutants, shard 1 of 4\n            timeout: 46\n",red: "case 16:" },
+    { id: "full-yml-shards-differ-deno",file: "full.yml",full: true,from: "search skill mutants, shard 3 of 4\n            timeout: 50\n            deno: false\n",to: "search skill mutants, shard 3 of 4\n            timeout: 50\n            deno: true\n",red: "case 7:" },
     { id: "full-yml-tests-entry-runs-mutants",file: "full.yml",full: true,from: "              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs\n",to: "              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants\n",red: "case 7:" },
     { id: "full-yml-long-mutants-entry-runs-short-list",file: "full.yml",full: true,from: "ci-tests.mjs --list long --mutants\n",to: "ci-tests.mjs --mutants\n",red: "case 7:" },
     { id: "full-yml-matrix-name-removed",file: "full.yml",full: true,from: "  mutants:\n    name: ${{ matrix.name }}\n",to: "  mutants:\n    name: mutants\n",red: "case 7:" },
     { id: "ci-yml-search-shard-back",file: "ci.yml",yml: true,from: "jobs:\n",to: "jobs:\n  search-skill-mutants:\n    name: search skill mutants, shard 1 of 4\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo shard\n",red: "case 7:" },
-    { id: "full-yml-shard-duplicated",file: "full.yml",full: true,from: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 4\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/4\n",to: "          - id: search-skill-mutants-3\n            name: search skill mutants, shard 3 of 4\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/4\n          - id: search-skill-mutants-3b\n            name: search skill mutants, shard 3 of 4\n            timeout: 40\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/4\n",red: "case 7:" },
+    { id: "full-yml-shard-duplicated",file: "full.yml",full: true,from: "          - id: search-skill-mutants-3\n            # owner: seo-and-audits\n            name: search skill mutants, shard 3 of 4\n            timeout: 50\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/4\n",to: "          - id: search-skill-mutants-3\n            # owner: seo-and-audits\n            name: search skill mutants, shard 3 of 4\n            timeout: 50\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/4\n          - id: search-skill-mutants-3b\n            # owner: seo-and-audits\n            name: search skill mutants, shard 3 of 4\n            timeout: 50\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/4\n",red: "case 7:" },
     { id: "ruleset-gets-search-tests-name",file: "master-ruleset.json",rs: true,from: "          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",to: "          { \"context\": \"search skill (tests)\", \"integration_id\": 15368 },\n          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",red: "case 11:" },
     { id: "ruleset-gets-a-shard-name",file: "master-ruleset.json",rs: true,from: "          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",to: "          { \"context\": \"search skill mutants, shard 1 of 4\", \"integration_id\": 15368 },\n          { \"context\": \"platform CLI (unit tests; full suite when the change reaches it)\", \"integration_id\": 15368 },\n",red: "case 11:" },
     { id: "full-yml-key-on-mutants-step",file: "full.yml",full: true,from: "      - name: The entry's commands (unchanged from the old ci.yml job)\n        run: ${{ matrix.command }}\n\n  alert:",to: "      - name: The entry's commands (unchanged from the old ci.yml job)\n        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: ${{ matrix.command }}\n\n  alert:",red: "case 13:" },
@@ -562,6 +563,23 @@ const mutantsMisses = (d) => {
   }
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 15: an entry may carry weight (seconds, a positive whole number; default 20): the shards take the entries heaviest first, each to the shard with the least load so far (ties: the lower shard, then the lower list index), and run them in list order; a bad weight is a STOP", ok, detail); }
+
+{ const [ok, detail] = T(() => {
+  // WEIGHT-MARGIN (2026-12-11, run 48702490281: shard 2 hit its 40 minute limit while the plan said 1850 s): the heaviest planned shard, times 1.5, must fit under the timeout of its own job in full.yml
+  const bad = [];
+  const f = path.join(dir, "ci-tests.json");
+  if (!fs.existsSync(f)) return [false, "ci-tests.json is not in " + dir];
+  const real = JSON.parse(fs.readFileSync(f, "utf8"));
+  const dw = mkdir(Object.fromEntries(real.map((e) => [e.file, 0])), real);
+  const jobs = parseEntries(fullYml);
+  for (let i = 1; i <= 4; i++) {
+    const m = /weight (\d+) s/.exec(go(dw, ["--mutants", "--shard", i + "/4"]).out);
+    const j = jobs.find((x) => x.name === SHARD_JOB(i));
+    if (!m || !j) { bad.push("shard " + i + "/4: " + (m ? "" : "no weight line ") + (j ? "" : "no job in full.yml")); continue; }
+    if (Number(m[1]) * 1.5 > j.timeout * 60) bad.push("shard " + i + "/4 plans " + m[1] + " s, times 1.5 = " + Math.round(Number(m[1]) * 1.5) + " s, over its timeout of " + j.timeout + " min (" + j.timeout * 60 + " s)");
+  }
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 16: every search skill shard's planned weight (from ci-tests.json) times 1.5 is at or under the timeout-minutes of its job in full.yml", ok, detail); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 const passed = results.filter((r) => r.ok).length;
