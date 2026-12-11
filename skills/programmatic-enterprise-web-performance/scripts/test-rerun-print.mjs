@@ -99,6 +99,7 @@ async function scenarios(dir, mu) {
     // C2: the per-read timeout aborts the read; withEdge's finally closes its Edge and profile before the job line prints
     async function cutRun({ jobTimeoutMs, work }) {
       const events = [], ls = [], servers = [], signals = [];
+      const base = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), profileName);   // withEdge's run-* profile folders: none may be left when the line prints
       const spawnE = (_exe, args) => {
         const dirArg = args.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);
         const srv = http.createServer((req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:" + srv.address().port + "/devtools/browser/x" })); });
@@ -116,19 +117,23 @@ async function scenarios(dir, mu) {
       try {
         const lim = (p) => Promise.race([p, new Promise((res) => savedTimeout(() => res("HUNG"), 20000))]);
         const o = await lim(S2.runStage2({ jobs: [{ type: "serp", s: { query: "invented query", canonical: "Austin,Texas,United States" }, city: "Austin", egress: "us" }], concurrency: 1, jobTimeoutMs, abortGraceMs: 5000, exits: ["us"], sleep: async () => {}, swap: (fn, e) => fn(e),
-          log: (l) => { if (l.startsWith("job serp")) events.push("LINE"); ls.push(l); }, browserJob: (j) => S.browserJob(j, true, { read }) }).catch((e) => "ERR " + e.message));
+          log: (l) => { if (l.startsWith("job serp")) { let left = []; try { left = fs.readdirSync(base).filter((n) => n.startsWith("run-")); } catch {} events.push(left.length ? "LINE-PROFILE-LEFT" : "LINE"); } ls.push(l); }, browserJob: (j) => S.browserJob(j, true, { read }) }).catch((e) => "ERR " + e.message));
         events.push(o === "HUNG" ? "HUNG" : "END");
       } finally { globalThis.setTimeout = savedTimeout; for (const s of servers) s.close(); }
       return { events, line: ls.find((l) => l.startsWith("job serp")) || "NO LINE", signals };
     }
     const c1 = await cutRun({ jobTimeoutMs: 1500, work: () => new Promise(() => {}) });
     const at = (n) => c1.events.indexOf(n);
-    check("T1: a read cut at the timeout gets the abort signal, and its Edge cleanup ran before the job line printed", at("abort") >= 0 && at("cleanup") > at("abort") && at("LINE") > at("cleanup"), c1.events.join(","));
+    check("T1: a read cut at the timeout gets the abort signal, and its Edge cleanup ran and its profile folder was gone before the job line printed", at("abort") >= 0 && at("cleanup") > at("abort") && at("LINE") > at("cleanup"), c1.events.join(","));
     check("T3: the cut line is unchanged: outcome=timeout result=TIMEOUT", /outcome=timeout /.test(c1.line) && /result=TIMEOUT/.test(c1.line), c1.line);
     const c2 = await cutRun({ jobTimeoutMs: 30000, work: async () => "done" });
     check("T2: a read that ends before the timeout gets no abort, and its Edge is still closed once", !c2.events.includes("abort") && c2.events.filter((e) => e === "cleanup").length === 1 && c2.signals[0] && c2.signals[0].aborted === false && !/outcome=timeout/.test(c2.line), c2.events.join(",") + " | " + c2.line);
-    const all = { lA, lBraw, lNone, l1, l2, l3, cut: c1.line };
-    check("N: no outcome line holds the word undefined (cleared, no wall, held, ladder threw, cleared-no-rows, no Edge, cut)", Object.entries(all).every(([, v]) => !/undefined/.test(v)), JSON.stringify(Object.entries(all).filter(([, v]) => /undefined/.test(v))));
+    // a read that threw: stage 2's own catch, and the swap's error record (transport.mjs swapOnCatch: error + status ERROR, no result)
+    const viaFn = async (browserJob, swap) => { const ls = []; await S2.runStage2({ jobs: [{ type: "serp", s: { query: "invented query" }, city: "Austin", egress: "us" }], concurrency: 1, exits: ["us"], sleep: async () => {}, swap, log: (l) => ls.push(l), browserJob }).catch(() => {}); return ls.find((l) => l.startsWith("job serp")) || "NO LINE"; };
+    const lThrow = await viaFn(async () => { throw new Error("no Edge"); }, (fn, e) => fn(e));
+    const lSwapErr = await viaFn(async () => { throw new Error("no Edge"); }, async (fn, e) => { try { return await fn(e); } catch (x) { return { error: x.message, status: "ERROR", swapped: false }; } });
+    const all = { lA, lBraw, lNone, l1, l2, l3, cut: c1.line, lThrow, lSwapErr };
+    check("N: no outcome line holds the word undefined (cleared, no wall, held, ladder threw, cleared-no-rows, no Edge, cut, read threw)", Object.entries(all).every(([, v]) => !/undefined/.test(v)), JSON.stringify(Object.entries(all).filter(([, v]) => /undefined/.test(v))));
   } finally {
     globalThis.setTimeout = savedTimeout;
     try { fs.rmSync(path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), profileName), { recursive: true, force: true, maxRetries: 0 }); } catch {}
@@ -148,6 +153,9 @@ const MUTANTS = [
   { name: "stage 2 never aborts the cut read", patches: [], srcPatch: { file: "stage2.mjs", from: "cutting = true; ac.abort();", to: "cutting = true;" }, expect: [/^T1:/] },
   { name: "the headless result drops the Edge fields", patches: [], srcPatch: { file: "us-browser-fallback.mjs", from: "{ r: { ...h.r, ...ran }, via", to: "{ r: h.r, via" }, expect: [/^B:/] },
   { name: "a ladder that threw prints undefined", patches: [], srcPatch: { file: "stage2.mjs", from: "const seen = (v) => (v === undefined || v === null ? 'err' : v);", to: "const seen = (v) => v;" }, expect: [/^A:/, /^N:/] },
+  { name: "withEdge does not wait for its cleanup", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "sig.removeEventListener('abort', onAbort); await cleanup(); }", to: "sig.removeEventListener('abort', onAbort); cleanup(); }" }, expect: [/^T1:/] },
+  { name: "stage 2 prints the cut line without waiting for the read", patches: [], srcPatch: { file: "stage2.mjs", from: "await Promise.race([jobP, new Promise((g) => { graceTimer = setTimeout(g, abortGraceMs); })]);", to: "graceTimer = 0;" }, expect: [/^T1:/] },
+  { name: "a read that threw prints result=undefined", patches: [], srcPatch: { file: "stage2.mjs", from: "' result=' + seen(r && r.result)", to: "' result=' + (r && r.result)" }, expect: [/^N:/] },
   { name: "cleared is printed from reloads", patches: [], srcPatch: { file: "stage2.mjs", from: "(rc.cleared ? 'yes' : 'no')", to: "(rc.reloads ? 'yes' : 'no')" }, expect: [/^P1:/, /^P3:/] },
 ];
 

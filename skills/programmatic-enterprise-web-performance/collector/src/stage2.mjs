@@ -49,7 +49,7 @@ const cityOf = (j) => (typeof j.city === 'string' ? j.city : (j.city && j.city.c
 // a wall line names its kind and the first 160 characters of the page text (one line): why the wall held
 const wallPart = (r) => (outcomeOf(r) !== 'wall' ? '' : ' wall=' + (r.wall || wallKindOf({ text: r.wallText, status: r.status })) + ' text="' + oneLine(r.wallText) + '"');
 // the wall ladder's work on a Google read and the Edge that ran it: cleared=yes|no|- (- = no wall met), clicks, reloads, restarts, edgePid; no part when the read had no Edge
-// a wall ladder that threw left no counts: they print as err, never as undefined (- stays "no wall met")
+// a wall ladder that threw left no counts, and a read that threw left no result: they print as err, never as undefined (- stays "no wall met")
 const seen = (v) => (v === undefined || v === null ? 'err' : v);
 const ladderPart = (r) => { if (!r || r.edgePid == null) return ''; const rc = r.recovered; return ' cleared=' + (rc ? (rc.cleared ? 'yes' : 'no') : '-') + ' clicks=' + (rc ? seen(rc.clicks) : '-') + ' reloads=' + (rc ? seen(rc.reloads) : '-') + ' restarts=' + (rc ? seen(rc.restarts) : '-') + ' edgePid=' + r.edgePid; };
 
@@ -89,7 +89,7 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
       if (outcomeOf(r) === 'wall') held = ' BLOCKED: WALL_HELD ' + used + ' rest=' + rest.hold(used) + 'm';
       else if (outcomeOf(r) === 'ok') rest.clean(used);
     }
-    log('job ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' exit=' + used + ' outcome=' + outcomeOf(r) + ' seconds=' + ((now() - t) / 1000).toFixed(1) + ' result=' + (r && r.result) + ' swapped=' + Boolean(r && r.swapped) + wallPart(r) + ladderPart(r) + held);
+    log('job ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' exit=' + used + ' outcome=' + outcomeOf(r) + ' seconds=' + ((now() - t) / 1000).toFixed(1) + ' result=' + seen(r && r.result) + ' swapped=' + Boolean(r && r.swapped) + wallPart(r) + ladderPart(r) + held);
     if (thrown) throw thrown;
     return rec;
   };
