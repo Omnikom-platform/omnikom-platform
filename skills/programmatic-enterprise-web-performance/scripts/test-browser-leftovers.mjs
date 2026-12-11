@@ -24,7 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 // PEWP_GUARD_ALLOW (TEST-PRELOAD): the test must really start a headless Chrome on a temp profile (cdp-measure launchBrowser) to prove nothing is left behind; powershell and ps list processes (read-only); taskkill stops the browser pids the child recorded
-process.env.PEWP_GUARD_ALLOW = "chrome,powershell,ps,taskkill";
+process.env.PEWP_GUARD_ALLOW = "chrome,google-chrome,powershell,ps,taskkill";   // chrome.exe here, google-chrome on the GitHub runner
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 
