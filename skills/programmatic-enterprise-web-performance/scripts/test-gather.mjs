@@ -72,11 +72,11 @@ async function scenarios(dir) {
     const closure = [...gate.closureOf(pj, ["psi", "crux"])].sort().join(",");
     check("3a: the closure of speed is psi, crux and the doctor they depend on, nothing more", closure === "crux,doctor,psi", closure);
     const bad = [["Bad_Slug", "speed", "psi"], ["../x", "speed", "psi"], ["fixture-one ", "speed", "psi"], ["nofolder", "speed", "psi"], ["fixture-one", "nonsense", "psi"], ["fixture-one", "speed", "ai-ask"], ["fixture-one", "speed", "nope"], ["fixture-one", "speed", "psi;calc"], ["fixture-one", "serp", "capture-collect"]];
-    const refusals = []; const slugMsgs = [];
-    for (const [client, family, step] of bad) { const r = await run({ client, family, step }); refusals.push([client, family, step, r.code]); if (/^(Bad_Slug|\.\.\/x|fixture-one )$/.test(client)) slugMsgs.push(r.error); }
-    check("3b: a bad slug, an unknown folder, family or step, a step outside the closure and a disabled family all give exit 2", refusals.every((r) => r[3] === 2), JSON.stringify(refusals));
+    const refusals = []; const slugMsgs = []; let disabledMsg = "";
+    for (const [client, family, step] of bad) { const r = await run({ client, family, step }); refusals.push([client, family, step, r.code]); if (family === "serp") disabledMsg = String(r.error); if (/^(Bad_Slug|\.\.\/x|fixture-one )$/.test(client)) slugMsgs.push(r.error); }
+    check("3b: a bad slug, an unknown folder, family or step, a step outside the closure and a disabled family all give exit 2", refusals.every((r) => r[3] === 2) && /^gather is disabled for this family/.test(disabledMsg), JSON.stringify([refusals, disabledMsg]));
     check("3b2: a name that is not a plain slug is refused as such, before any folder is looked at", slugMsgs.length === 3 && slugMsgs.every((m) => /slug/.test(m)), JSON.stringify(slugMsgs));
-    check("3c: nothing was spawned for any of them", w.calls().length === 0, JSON.stringify(w.calls()));
+    check("3c: nothing was spawned for any of them, and a disabled family is refused as disabled (not for its step list)", w.calls().length === 0 && /^gather is disabled for this family/.test(disabledMsg), JSON.stringify([w.calls(), disabledMsg]));
     const cli = (args) => spawnSync(process.execPath, [path.join(dir, "gather-gate.mjs"), ...args], { encoding: "utf8", timeout: 30000 });
     const c1 = cli(["Bad_Slug", "speed", "psi"]), c2 = cli(["sparse", "speed"]), c3 = cli(["sparse", "nonsense", "psi"]);
     const unkRun = await run({ client: "fixture-one", family: "nonsense", step: "psi" });
