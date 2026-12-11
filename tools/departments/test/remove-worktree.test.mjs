@@ -161,6 +161,51 @@ try {
   r = run([j10.wt]);
   let linkThere = false; try { linkThere = lstatSync(join(j10.wt, 'apps', 'dashboard', 'node_modules')).isSymbolicLink(); } catch {}
   check('(10) a link and one real file left: exit 4 naming the file, the file and the outside folder stay (on Windows the link stays too: on Linux git itself removes an ignored link before it meets the file)', r.status === 4 && r.out.includes('real.txt') && (linkThere || !win) && existsSync(realF) && existsSync(join(j10.outside, 'pkg', 'index.js')), r.out);
+
+  // ---- --leftover (WORKTREE-LEFTOVER): a folder a failed removal left behind; acts only under departments/NAME/builders/
+  const bare = join(tmp, 'remote.git'); git(tmp, 'init', '-q', '--bare', bare);
+  git(main, 'remote', 'add', 'backup-gh', bare); git(main, 'push', '-q', 'backup-gh', 'master'); git(main, 'fetch', '-q', 'backup-gh');
+  git(main, 'branch', 'lm');
+  const ahead = git(main, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'unmerged').stdout.trim(); git(main, 'branch', 'lu', ahead);
+  const leftDir = (slug) => { const p = join(tmp, 'departments', 'dx', 'builders', slug); mkdirSync(p, { recursive: true }); return p; };
+  const lf = (p, branch, ...more) => run(['--leftover', p, '--branch', branch, '--repo', main, ...more]);
+  const wReg = treeAt(join(tmp, 'departments', 'dx', 'builders', 'reg'), 'b-reg');
+  r = lf(wReg, 'b-reg');
+  check('(r1) --leftover on a path git worktree list holds is refused, exit 2, nothing removed', r.status === 2 && /REFUSED: .* is a registered worktree/.test(r.out) && existsSync(wReg) && existsSync(join(main, '.git', 'worktrees', 'reg')), r.out);
+  let p = leftDir('unmerged');
+  r = lf(p, 'lu');
+  check('(r2) --leftover with a branch whose tip is not an ancestor of backup-gh/master is refused, exit 2, nothing removed', r.status === 2 && /REFUSED: branch lu is not merged into backup-gh\/master/.test(r.out) && existsSync(p), r.out);
+  p = join(tmp, 'elsewhere', 'x'); mkdirSync(p, { recursive: true });
+  r = lf(p, 'lm');
+  check('(r3) --leftover on a path not under departments/NAME/builders/ is refused, exit 2, nothing removed', r.status === 2 && /REFUSED: .* is not under departments\/NAME\/builders\//.test(r.out) && existsSync(p), r.out);
+  p = leftDir('data'); put(p, 'skills/pewp/site-checks/x.com/run1.json', 'data');
+  r = lf(p, 'lm');
+  check('(r4) a leftover holding untracked client run data is refused, exit 3, KEEP line, file stays', r.status === 3 && /KEEP .*site-checks[\\/]x\.com .*MB/.test(r.out) && existsSync(join(p, 'skills/pewp/site-checks/x.com/run1.json')), r.out);
+  p = leftDir('dry');
+  r = lf(p, 'lm', '--dry-run');
+  check('(r6a) --leftover --dry-run on a merged, unheld folder: exit 0 "DRY RUN", folder stays', r.status === 0 && /DRY RUN/.test(r.out) && existsSync(p), r.out);
+  p = leftDir('ok'); const outsideL = join(tmp, 'outside-leftover'); put(outsideL, 'keep.txt'); mklink(outsideL, join(p, 'node_modules')); mkdirSync(join(p, 'empty', 'deeper'), { recursive: true });
+  r = lf(p, 'lm');
+  check('(r6) a merged, unheld leftover with a link and empty folders is removed, exit 0; the link target stays', r.status === 0 && /removed /.test(r.out) && !existsSync(p) && existsSync(join(outsideL, 'keep.txt')), r.out);
+  p = leftDir('gone'); rmdirSync(p);
+  r = lf(p, 'lm');
+  check('(r6b) a folder that is already gone: exit 0 "already gone"', r.status === 0 && /already gone/.test(r.out), r.out);
+  child('(r5a) default retry limit is 120000 ms', "console.log(JSON.stringify({ l: m.LEFTOVER_LIMIT_MS }));", (j) => j.l === 120000);
+  const retryBody = 'let n = 0, t = 0; const rmdir = () => { if (n++ < LIMIT) { const e = new Error("x"); e.code = CODE; throw e; } };\n' +
+    "console.log(JSON.stringify({ r: m.removeWithRetry('X', { rmdir, sleep: (ms) => { t += ms; }, now: () => t, limitMs: 10000, waitMs: 2000, log: () => {} }), t }));";
+  child('(r5b) removeWithRetry: EBUSY always = not gone, stops at the 10 s limit with the code', retryBody.replace('LIMIT', '1000').replace('CODE', '"EBUSY"'), (j) => j.r.gone === false && j.r.code === 'EBUSY' && j.r.tries >= 5 && j.t <= 10000);
+  child('(r5c) removeWithRetry: EPERM twice, then ok = gone', retryBody.replace('LIMIT', '2').replace('CODE', '"EPERM"'), (j) => j.r.gone === true && j.r.tries === 3);
+  child('(r5d) removeWithRetry: EACCES is not retried', retryBody.replace('LIMIT', '1000').replace('CODE', '"EACCES"'), (j) => j.r.gone === false && j.r.tries === 1 && j.r.code === 'EACCES');
+  if (win) {
+    p = leftDir('held'); const hc = await spawnReady(process.execPath, ['-e', 'process.stdout.write("ready");setTimeout(function(){process.exit(0)},60000)', p], p);
+    r = lf(p, 'lm', '--limit-ms', '4000', '--wait-ms', '500');
+    check('(r5) a folder held open: retried, then exit 4 with a line naming the folder, the holder pid and image, "matched by command line"', r.status === 4 && r.out.includes('left: ' + p) && r.out.includes('holder pid ' + hc.pid + ' node.exe (matched by command line)') && (r.out.match(/^busy: /gm) || []).length >= 2 && existsSync(p), (busyN(r.out) === 0 ? 'the hold did not hold: ' : '') + r.out);
+    hc.kill(); await hc.exited; try { rmdirSync(p); } catch {}
+    p = leftDir('held2'); const hc2 = await spawnReady(process.execPath, holder(60000), p);
+    r = lf(p, 'lm', '--limit-ms', '3000', '--wait-ms', '500');
+    check('(r5e) a folder held by a process that cannot be found: exit 4, "holder unknown"', r.status === 4 && r.out.includes('left: ' + p) && r.out.includes('holder unknown'), r.out);
+    hc2.kill(); await hc2.exited; try { rmdirSync(p); } catch {}
+  } else skipped('(r5) (r5e)', 'Windows only');
 } finally {
   for (const c of children) { try { if (c.exitCode === null) c.kill(); await c.exited; } catch {} }
   for (const p of restore) { try { chmodSync(p, 0o755); } catch {} }

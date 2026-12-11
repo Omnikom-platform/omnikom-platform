@@ -7,6 +7,10 @@
 //   1  git refused and the tree is still registered (its text is printed); nothing was changed.
 //   2  usage, or the path is not a linked worktree: a .git folder, a .git file with no gitdir line, or the last part is a link.
 //   3  REFUSED: untracked client run data found (KEEP lines); nothing removed.
+//   --leftover PATH --branch NAME [--dry-run] [--repo DIR] [--limit-ms N] [--wait-ms N]: clears ONE folder a failed removal left behind (exit 4 above).
+//     PATH must be departments/NAME/builders/SLUG, not held by git worktree list, and NAME's tip must be an ancestor of backup-gh/master; else REFUSED, exit 2,
+//     nothing removed. Client run data: exit 3 as in the normal mode. Removal is retried on EBUSY/EPERM/ENOTEMPTY up to 120 s; never a kill, never a force.
+//     Still held: exit 4, "left: PATH ...; holder pid N image (matched by command line)" (a process whose command line names the folder) or "holder unknown".
 //   4  git unregistered the tree but the folder is left (a real file, a part we cannot read, or Windows holds it): branch and sha named, nothing deleted by us
 //      but links and empty folders. Nothing is deleted in bulk; a link is removed by itself, never its target.
 import { readdirSync, statSync, existsSync, lstatSync, readFileSync, rmdirSync, unlinkSync, realpathSync } from 'node:fs';
@@ -64,24 +68,8 @@ const rmLink = (p) => {
   if (process.platform === 'win32') { try { rmdirSync(p); } catch (e) { if (e.code === 'ENOTDIR') unlinkSync(p); else throw e; } } else unlinkSync(p);
 };
 
-function main() {
-const args = process.argv.slice(2);
-const dry = args.includes('--dry-run');
-const target = args.find((a) => !a.startsWith('--'));
-const usage = () => { console.error('usage: remove-worktree.mjs <worktree path> [--dry-run]  (the path must be a git worktree)'); process.exit(2); };
-if (!target) usage();
-const root = resolve(target);
-let gitEntry = null;
-try { gitEntry = lstatSync(join(root, '.git')); } catch { usage(); }
-const notLinked = (why) => { console.error('not a linked worktree: ' + root + ' (' + why + ')'); process.exit(2); };
-if (lstatSync(root).isSymbolicLink()) notLinked('the last part is a link');
-if (gitEntry.isDirectory()) notLinked('.git is a folder');
-const gd = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(join(root, '.git'), 'utf8'));
-if (!gd) notLinked('no gitdir line');
-const admin = isAbsolute(gd[1]) ? gd[1] : resolve(root, gd[1]);
-const slash = (p) => p.split(sep).join('/');
-
-const tracked = new Set(git(root, ['ls-files', '-z']).stdout.split('\0').filter(Boolean));
+// untracked files under a site-checks or .datapool folder at any depth: prints one KEEP line per group, returns the groups
+function scanKeep(root, tracked) {
 const dataDirs = [];
 const walk = (dir) => {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -115,6 +103,101 @@ for (const [key, fs] of groups) {
   for (const f of fs) { const s = statSync(f); bytes += s.size; newest = Math.max(newest, s.mtimeMs); }
   console.log(`KEEP ${key} ${(bytes / 1048576).toFixed(2)} MB ${new Date(newest).toISOString().slice(0, 10)}`);
 }
+return groups;
+}
+
+export const LEFTOVER_LIMIT_MS = 120000;
+export const LEFTOVER_WAIT_MS = 2000;
+const BUSY = new Set(['EBUSY', 'EPERM', 'ENOTEMPTY']);
+// rmdir the (empty) folder, retried on EBUSY/EPERM/ENOTEMPTY until limitMs of waiting is used up; any other error stops at once
+export function removeWithRetry(path, { rmdir = rmdirSync, sleep = sleepMs, now = Date.now, limitMs = LEFTOVER_LIMIT_MS, waitMs = LEFTOVER_WAIT_MS, log = (l) => console.error(l) } = {}) {
+  const t0 = now();
+  for (let tries = 1; ; tries++) {
+    try { rmdir(path); return { gone: true, tries }; } catch (e) {
+      const code = (e && e.code) || 'ERR';
+      if (code === 'ENOENT') return { gone: true, tries };
+      if (!BUSY.has(code)) return { gone: false, tries, code };
+      log('busy: ' + path + ' (try ' + tries + ': ' + code + ')');
+      if (now() - t0 + waitMs > limitMs) return { gone: false, tries, code };
+      sleep(waitMs);
+    }
+  }
+}
+// read-only: processes whose command line names the folder (Windows, no admin); ourselves and our parents are left out
+export function findHolders(root, { platform = process.platform, spawn = spawnSync } = {}) {
+  if (platform !== 'win32') return [];
+  const ps = "$p=$env:OMNI_FIND.Replace('/','\\'); @(Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ P=[int]$_.ProcessId; Q=[int]$_.ParentProcessId; N=$_.Name; M=[bool]($_.CommandLine -and $_.CommandLine.Replace('/','\\').IndexOf($p,[StringComparison]::OrdinalIgnoreCase) -ge 0) } }) | ConvertTo-Json -Compress";
+  const r = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { encoding: 'utf8', timeout: 30000, env: { ...process.env, OMNI_FIND: root } });
+  let all; try { all = JSON.parse(r.stdout || '[]'); } catch { return []; }
+  if (!Array.isArray(all)) all = [all];
+  const parent = new Map(all.map((x) => [x.P, x.Q]));
+  const mine = new Set(); for (let p = process.pid; p && !mine.has(p); p = parent.get(p)) mine.add(p);
+  return all.filter((x) => x.M && !mine.has(x.P)).map((x) => ({ pid: x.P, image: x.N }));
+}
+const heldByGit = (repo, root) => {
+  const r = git(repo, ['worktree', 'list', '--porcelain']);
+  if (r.status !== 0) return true; // cannot read the list: refuse
+  const norm = (p) => resolve(p).split(sep).join('/').toLowerCase();
+  return r.stdout.split(/\r?\n/).some((l) => l.startsWith('worktree ') && norm(l.slice(9)) === norm(root));
+};
+const merged = (repo, branch) => git(repo, ['rev-parse', '--verify', '--quiet', 'refs/heads/' + branch]).status === 0 &&
+  git(repo, ['merge-base', '--is-ancestor', 'refs/heads/' + branch, 'refs/remotes/backup-gh/master']).status === 0;
+const BUILDERS = /\/departments\/[^/]+\/builders\/[^/]+$/;
+
+function leftoverMain(args) {
+  const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
+  const num = (n, d) => { const v = opt(n); return v === undefined ? d : Number(v); };
+  const path = opt('--leftover'), branch = opt('--branch');
+  if (!path || !branch || path.startsWith('--') || branch.startsWith('--')) { console.error('usage: remove-worktree.mjs --leftover <folder> --branch <name> [--dry-run]'); process.exit(2); }
+  const repo = resolve(opt('--repo') || process.cwd());
+  const root = resolve(path);
+  const refuse = (why) => { console.error('REFUSED: ' + why + '; nothing removed.'); process.exit(2); };
+  if (!BUILDERS.test(slash(root))) refuse(root + ' is not under departments/NAME/builders/');
+  let st = null; try { st = lstatSync(root); } catch { /* gone */ }
+  if (!st) { console.log('already gone: ' + root); process.exit(0); }
+  if (st.isSymbolicLink() || !st.isDirectory()) refuse(root + ' is a link or not a folder');
+  if (heldByGit(repo, root)) refuse(root + ' is a registered worktree (git worktree list holds it), or the list cannot be read');
+  if (!merged(repo, branch)) refuse('branch ' + branch + ' is not merged into backup-gh/master (or does not exist)');
+  const groups = scanKeep(root, new Set());
+  if (groups.size) { console.log('REFUSED: ' + groups.size + ' place(s) hold untracked client run data; nothing removed. Copy it out or into the store first.'); process.exit(3); }
+  if (args.includes('--dry-run')) { console.log('DRY RUN: no client data found; would remove ' + root); process.exit(0); }
+  const plan = readLeft(root);
+  const left = (what) => {
+    const h = findHolders(root);
+    const who = h.length ? h.map((x) => 'holder pid ' + x.pid + ' ' + x.image + ' (matched by command line)').join(', ') : 'holder unknown';
+    console.error('left: ' + root + (what ? ' (' + what + ')' : '') + '; ' + who + '; branch ' + branch + ' is merged, nothing forced, nothing killed');
+    process.exit(4);
+  };
+  if (plan.blockers.length || plan.unreadable) left(plan.unreadable ? 'unreadable: ' + plan.unreadable.code + ' at ' + plan.unreadable.path : plan.blockers.length + ' entries: ' + plan.blockers.slice(0, 3).join(', '));
+  const opts = { limitMs: num('--limit-ms', LEFTOVER_LIMIT_MS), waitMs: num('--wait-ms', LEFTOVER_WAIT_MS) };
+  for (const l of plan.links) { try { rmLink(l); } catch { /* the folder retry reports it */ } }
+  for (const d of plan.dirs.slice().reverse()) { const x = removeWithRetry(d, opts); if (!x.gone) left('a sub-folder is held: ' + slash(relative(root, d))); }
+  const x = removeWithRetry(root, opts);
+  if (!x.gone) left('still held after ' + x.tries + ' tries: ' + x.code);
+  console.log('removed ' + root);
+  process.exit(0);
+}
+
+function main() {
+const args = process.argv.slice(2);
+if (args.includes('--leftover')) leftoverMain(args);
+const dry = args.includes('--dry-run');
+const target = args.find((a) => !a.startsWith('--'));
+const usage = () => { console.error('usage: remove-worktree.mjs <worktree path> [--dry-run]  (the path must be a git worktree)'); process.exit(2); };
+if (!target) usage();
+const root = resolve(target);
+let gitEntry = null;
+try { gitEntry = lstatSync(join(root, '.git')); } catch { usage(); }
+const notLinked = (why) => { console.error('not a linked worktree: ' + root + ' (' + why + ')'); process.exit(2); };
+if (lstatSync(root).isSymbolicLink()) notLinked('the last part is a link');
+if (gitEntry.isDirectory()) notLinked('.git is a folder');
+const gd = /^gitdir:\s*(.+?)\s*$/m.exec(readFileSync(join(root, '.git'), 'utf8'));
+if (!gd) notLinked('no gitdir line');
+const admin = isAbsolute(gd[1]) ? gd[1] : resolve(root, gd[1]);
+const slash = (p) => p.split(sep).join('/');
+
+const tracked = new Set(git(root, ['ls-files', '-z']).stdout.split('\0').filter(Boolean));
+const groups = scanKeep(root, tracked);
 if (groups.size) { console.log(`REFUSED: ${groups.size} place(s) hold untracked client run data; nothing removed. Copy it out or into the store first.`); process.exit(3); }
 if (dry) { console.log('DRY RUN: no client data found; would remove ' + root); process.exit(0); }
 const common = git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']).stdout.trim();
