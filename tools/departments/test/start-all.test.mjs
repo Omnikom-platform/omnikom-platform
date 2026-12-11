@@ -13,6 +13,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOOLS = process.env.OMNIKOM_DEPT_TOOLS ? resolve(process.env.OMNIKOM_DEPT_TOOLS) : resolve(HERE, '..');
 const REPO = process.env.OMNIKOM_REPO_ROOT ? resolve(process.env.OMNIKOM_REPO_ROOT) : resolve(HERE, '..', '..', '..');
+const { recordSpawns, sweepOwn, startDecoy, isUp } = await import(pathToFileURL(resolve(HERE, '..', '..', 'omnikom-cli', 'lib', 'owntree.mjs')).href);
+const rec = recordSpawns();   // every process this test starts (also a seeded fault that ignores the fake spawn) is recorded: the sweep ends only those trees
 let failed = 0, total = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || !detail ? '' : ': ' + String(detail).slice(-700)}`); };
 // Without the clean-launch guard (~/.claude/hooks, not in the repo: CI) builder-lib refuses every launcher, so the checks that
@@ -23,14 +25,7 @@ const gated = (name, fn) => { if (GUARD) return fn(); console.log(`SKIP ${name}:
 const tmp = mkdtempSync(join(tmpdir(), 'omnikom-sa-'));
 // A seeded fault (the old `cmd /c start`) ignores the fake spawn and really opens a window: cmd.exe /K "<this test's folder>\launch\<name>.cmd".
 // sweepWindows() ends every window of this test's folder and returns how many it found: the finally ends them, one check says there were none.
-const sweepWindows = () => {
-  if (process.platform !== 'win32') return 0;
-  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*${tmp.replace(/'/g, "''")}*' } | ForEach-Object { $_.ProcessId }`;
-  const r = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 });
-  const pids = String(r.stdout).split(/\r?\n/).map(x => Number(x.trim())).filter(Boolean);
-  for (const pid of pids) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 });
-  return pids.length;
-};
+const sweepWindows = () => process.platform === 'win32' ? sweepOwn(rec) : 0;   // ends the process trees of the pids recorded above, never a Name or CommandLine select
 const ROOT = join(tmp, 'repo'), DEPTS = join(ROOT, 'docs', 'departments'), SESSIONS = join(tmp, 'sessions'), LAUNCH = join(tmp, 'launch');
 cpSync(join(REPO, 'docs', 'departments'), DEPTS, { recursive: true });
 mkdirSync(join(ROOT, '.claude'), { recursive: true });
@@ -185,8 +180,16 @@ try {
       check('run: after the head start no window of this test is open (it went through the fake spawn, never cmd.exe)', sweepWindows() === 0);
     } finally { if (prev === undefined) delete process.env.OMNIKOM_MACHINE_FILE; else process.env.OMNIKOM_MACHINE_FILE = prev; }
   });
+  {   // a decoy: cmd.exe with this test's folder in its command line, started outside the code under test; the sweep must leave it alive (SKIP off Windows)
+    const name = 'run: a decoy cmd.exe with this test\'s folder in its command line survives the sweep';
+    if (process.platform === 'win32' || (console.log('SKIP run: a decoy cmd.exe survives the sweep: needs Windows'), false)) {
+      const pid = startDecoy(tmp, rec);
+      try { sweepWindows(); check(name, isUp(pid)); } finally { spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 30000 }); }   // ended by its own pid
+    }
+  }
 } finally {
   sweepWindows();
+  rec.stop();
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(failed ? `FAILED: ${failed} of ${total}` : `OK: ${total} of ${total} checks passed`);

@@ -12,6 +12,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOOLS = process.env.OMNIKOM_DEPT_TOOLS ? resolve(process.env.OMNIKOM_DEPT_TOOLS) : resolve(HERE, '..');
 const REPO = process.env.OMNIKOM_REPO_ROOT ? resolve(process.env.OMNIKOM_REPO_ROOT) : resolve(HERE, '..', '..', '..');
+const { recordSpawns, sweepOwn, startDecoy, isUp } = await import(pathToFileURL(resolve(HERE, '..', '..', 'omnikom-cli', 'lib', 'owntree.mjs')).href);
+const rec = recordSpawns();   // every process this test starts (also a seeded fault that ignores the fake spawn) is recorded: the sweep ends only those trees
 let failed = 0, total = 0, skipped = 0;
 const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || !detail ? '' : ': ' + String(detail).slice(0, 300)}`); };
 // Off the owner's machine (CI on ubuntu-latest) two things are missing: Windows (processes.ps1, cmd launch) and the clean-launch guard
@@ -34,14 +36,7 @@ const NOPROC = join(root, 'machine-noproc.json');
 writeFileSync(NOPROC, '{}', 'utf8');
 // A seeded fault (the old `cmd /c start`) ignores the fake spawn and really opens a window: cmd.exe /K "<this test's folder>\launch\<name>.cmd".
 // sweepWindows() ends every window of this test's folder and returns how many it found: the finally ends them, one check says there were none.
-const sweepWindows = () => {
-  if (process.platform !== 'win32') return 0;
-  const ps = `Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'cmd.exe' -and $_.CommandLine -like '*${root.replace(/'/g, "''")}*' } | ForEach-Object { $_.ProcessId }`;
-  const r = spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 });
-  const pids = String(r.stdout).split(/\r?\n/).map(x => Number(x.trim())).filter(Boolean);
-  for (const pid of pids) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 });
-  return pids.length;
-};
+const sweepWindows = () => process.platform === 'win32' ? sweepOwn(rec) : 0;   // ends the process trees of the pids recorded above, never a Name or CommandLine select
 const WS = join(root, 'ws');   // the workspace whose departments\<dept>\builders\<slice> folders the builders' worktrees go to (work order 04)
 const wtOf = (dept, slice) => join(WS, 'departments', dept, 'builders', slice);
 Object.assign(process.env, { OMNIKOM_REPO_ROOT: REPO, OMNIKOM_DEPT_DIR: DEPTS, OMNIKOM_LAUNCH_DIR: LAUNCH, OMNIKOM_SESSIONS_DIR: SESSIONS, OMNIKOM_CLAUDE_EXE: EXE, OMNIKOM_WORKSPACE: WS });
@@ -251,8 +246,16 @@ try {
   err = null;
   try { await stop.stopBuilder({ pid: -3 }, f.deps); } catch (e) { err = e; }
   check('stop: a non-positive pid is refused', err && /positive whole number/.test(err.message), err && err.message);
+  {   // a decoy: cmd.exe with this test's folder in its command line, started outside the code under test; the sweep must leave it alive (SKIP off Windows)
+    const name = 'start: a decoy cmd.exe with this test\'s folder in its command line survives the sweep';
+    if (gate(WIN, NEED_WIN, 'start: a decoy cmd.exe with this test\'s folder in its command line survives the sweep')) {
+      const pid = startDecoy(root, rec);
+      try { sweepWindows(); check(name, isUp(pid)); } finally { spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 30000 }); }   // ended by its own pid
+    }
+  }
 } finally {
   sweepWindows();
+  rec.stop();
   rmSync(root, { recursive: true, force: true });
 }
 if (skipped) console.log(`SKIPPED: ${skipped} (not counted below; need Windows or the clean-launch guard)`);

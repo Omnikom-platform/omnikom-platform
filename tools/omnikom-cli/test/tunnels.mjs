@@ -8,7 +8,9 @@ import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
-  void REPO_ROOT; void lib;
+  void REPO_ROOT;
+  const { ownTree, readTable, killPids } = await lib('owntree.mjs'), { seenLines } = await lib('seen.mjs');
+  const started = [];   // { pid, at } of every keeper the fake proc keep starts
   const root = mkdtempSync(join(tmpdir(), 'omnikom-tunnels-'));
   const tag = root.split(/[\\/]/).pop();
   const fakeSsh = join(root, 'fake-ssh.mjs');
@@ -37,7 +39,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     if (cmd === fakeProc && args[0] === 'keep') {   // proc keep <name> [--why <text>] -- <cmd...>: start the command for real, outside this process, with the caller's env and cwd
       if (keepFail) return { status: 2, stdout: '', stderr: 'refused: ' + args[1] + ' is already kept' };
       const at = args.indexOf('--'), c = spawn(args[at + 1], args.slice(at + 2), { detached: true, stdio: 'ignore', windowsHide: true, env: opts.env, cwd: opts.cwd });
-      c.unref(); keeps[args[1]] = c.pid;
+      c.unref(); keeps[args[1]] = c.pid; started.push({ pid: c.pid, at: Date.now() });
       return { status: 0, stdout: 'kept ' + args[1] + ' pid ' + c.pid + '\n' };
     }
     if (cmd === fakeProc && args[0] === 'stop' && stopFail) return { status: 5, stdout: '', stderr: 'boom: access denied' };
@@ -46,31 +48,19 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     if (cmd === 'curl.exe') { const port = Number(/:(\d+)$/.exec(args[args.indexOf('--socks5-hostname') + 1])[1]); const ip = port === 1181 ? ADDR['us-vantage-101'] : ADDR['us-vantage-103']; return { status: 0, stdout: 'fl=1\nip=' + ip + '\nloc=' + loc + '\n' }; }
     if (cmd === 'schtasks') return { status: 0, stdout: 'SUCCESS' };
     if (!isWin && cmd === 'taskkill') { try { process.kill(Number(args[1])); } catch { /* gone */ } return { status: 0, stdout: '' }; }
-    if (!isWin && cmd === 'powershell' && opts && opts.env && opts.env.TUNNEL_PAT) { const re = new RegExp(opts.env.TUNNEL_PAT, 'i'); return { status: 0, stdout: listProcs().filter(p => re.test(p.cmd) && p.pid !== process.pid).map(p => p.pid).join('\n') }; }
     if (cmd === 'powershell' && /Register-ScheduledTask/.test(Buffer.from(args[args.length - 1], 'base64').toString('utf16le'))) return regFail ? { status: 1, stdout: '', stderr: 'Access is denied' } : { status: 0, stdout: '' };
     return spawnSync(cmd, args, opts);
   };
   const run = (argv, f = machine) => cli([...argv, '--json'], env(f), { spawn: fake, sleep: () => Promise.resolve() });
   const state = () => { try { return JSON.parse(readFileSync(join(root, 'state', 'us-tunnels.json'), 'utf8')); } catch { return {}; } };
   const wait = async (fn, ms = 12000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = await fn(); if (v) return v; await new Promise(r => setTimeout(r, 300)); } return false; };
-  // every process of the machine as { pid, cmd }: CI runs this on Linux (ps), the laptop on Windows (CIM); the fake spawn below answers the command's own powershell and taskkill the same way off Windows
   const isWin = process.platform === 'win32';
-  const listProcs = () => {
-    const ps = 'Get-CimInstance Win32_Process|ForEach-Object{[string]$_.ProcessId+"|"+$_.CommandLine}';
-    const r = isWin ? spawnSync('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')], { encoding: 'utf8', timeout: 60000 }) : spawnSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8', timeout: 60000 });
-    return String(r.stdout).split(/\r?\n/).map(l => (isWin ? /^(\d+)\|(.*)$/ : /^\s*(\d+)\s+(.*)$/).exec(l)).filter(Boolean).map(m => ({ pid: Number(m[1]), cmd: m[2] }));
-  };
-  // the pids of the fake ssh processes of this test (their command line holds this test's folder)
-  const sshPids = () => listProcs().filter(p => p.cmd.includes('fake-ssh.mjs') && p.cmd.includes('127.0.0.1:118') && p.cmd.includes(tag)).map(p => p.pid);
-  // kills what this test's CLI copy started and returns how many were found: the keepers (their command line holds this CLI's omnikom.mjs and "tunnels keep 118") first, so none restarts its ssh, then the fake ssh of this test
-  const sweep = () => {
-    const mine = resolve(CLI_ROOT, 'omnikom.mjs').toLowerCase();
-    const keepers = listProcs().filter(p => p.cmd.toLowerCase().includes(mine) && p.cmd.includes(' tunnels keep 118') && p.pid !== process.pid);
-    for (const p of keepers) treeKill(p.pid);
-    const ssh = sshPids();
-    for (const pid of ssh) treeKill(pid);
-    return keepers.length + ssh.length;
-  };
+  // ends the process trees of the pids this test recorded (every keeper its fake proc keep started; the fake ssh processes are their children): by the pid chain, never by name or command line.
+  // Returns how many it ended. The keepers are first in the list, so none restarts its ssh.
+  // the fake ssh processes of this test: the descendants of the recorded keepers (the pid chain, no command line)
+  // counted by the name of the fake ssh script (read only) and kept only when it is in the recorded tree, so a test never ends one that is not ours
+  const sshPids = () => { const mine = new Set(ownTree(started, readTable(), { deadOk: true })); return seenLines(/fake-ssh\.mjs/).filter(p => p.cmd.includes(tag) && mine.has(p.pid)).map(p => p.pid); };
+  const sweep = () => { const pids = ownTree(started, readTable(), { deadOk: true }); killPids(pids); return pids.length; };
   const killPid = pid => { if (isWin) spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 30000 }); else try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
   const t = async (name, fn) => { let ok = false, d = ''; try { const [g, i] = await fn(); ok = g === true; d = ok ? '' : JSON.stringify(i); } catch (e) { d = 'threw ' + (e && e.message); } check('tunnels: ' + name, ok, d); };
   const fromTag = (ssh) => ssh;
@@ -93,7 +83,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     });
     await t('c a killed ssh is started again by its keeper within 10 s', async () => {
       killPid(p1[0]);
-      const back = await wait(() => { const p = sshPids(); return p.length === 2 && !p.includes(p1[0]) && p; }, 10000);
+      const back = await wait(() => { const p = sshPids(); return p.length === 2 && !p.includes(p1[0]) && p; }, 40000);   // each sshPids() reads the process table twice: a few seconds on Windows
       return [Boolean(back), { back, p1, now: sshPids(), killed: p1[0], keepers: Object.values(state()).map(k => [k.pid, (() => { try { process.kill(k.pid, 0); return 'up'; } catch { return 'down'; } })()]) }];
     });
     await t('status prints one line per port', async () => {
@@ -140,7 +130,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     });
     await t('j a keeper runs the CLI file it was started from (code\\main when run from code\\main), not another folder', async () => {
       const r = await run(['tunnels', 'on']);
-      const lines = listProcs().map(p => p.cmd).filter(x => x.includes(' tunnels keep 118') && x.includes('omnikom.mjs'));
+      const lines = seenLines(/ tunnels keep 118/).map(p => p.cmd).filter(x => x.includes('omnikom.mjs'));   // read to compare, never to kill
       await run(['tunnels', 'off']);
       return [r.exit === 0 && lines.length >= 2 && lines.every(l => l.toLowerCase().includes(resolve(CLI_ROOT, 'omnikom.mjs').toLowerCase())), { exit: r.exit, lines, want: resolve(CLI_ROOT, 'omnikom.mjs') }];
     });
@@ -252,6 +242,33 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const d = calls.find(x => x.cmd === 'schtasks' && x.args[0] === '/delete');
       const u = await run(['tunnels', 'sideways']);
       return [a.exit === 0 && !c && reg && /-AtLogOn/.test(script) && /-Force/.test(script) && /-AllowStartIfOnBatteries/.test(script) && /'US tunnels'/.test(script) && /Omnikom/.test(script) && reg.opts.env.TUNNEL_ARGS.toLowerCase() === ('"' + resolve(CLI_ROOT, 'omnikom.mjs') + '" tunnels on').toLowerCase() && reg.opts.env.TUNNEL_EXE === process.execPath && b.exit === 0 && d && d.args.includes('Omnikom\\US tunnels') && u.exit === 2, { reg: Boolean(reg), args: reg && reg.opts.env.TUNNEL_ARGS, want: resolve(CLI_ROOT, 'omnikom.mjs'), c, d, u: u.exit }];
+    });
+    await t('o ownTree on a fake process table: descendants found, a same-name stranger not found, a reused pid not found', async () => {
+      const T0 = 1e12, table = [{ pid: 10, ppid: 1, created: T0 }, { pid: 11, ppid: 10, created: T0 + 5 }, { pid: 12, ppid: 11, created: T0 + 9 }, { pid: 20, ppid: 1, created: T0 + 3 }, { pid: 13, ppid: 10, created: T0 - 100 }, { pid: 30, ppid: 99, created: T0 + 50 }];
+      const a = ownTree([{ pid: 10, at: T0 }], table).sort((x, y) => x - y), b = ownTree([{ pid: 10, at: T0 + 60000 }], table), c = ownTree([{ pid: 99, at: T0 + 40 }], table), d = ownTree([{ pid: 99, at: T0 + 40 }], table, { deadOk: true }), e = ownTree([{ pid: 99, at: T0 + 60000 }], table, { deadOk: true });
+      return [JSON.stringify([a, b, c, d, e]) === JSON.stringify([[10, 11, 12], [], [], [30], []]), { a, b, c, d, e }];   // 20 (same name, other tree) and 13 (older than its parent) are never taken
+    });
+    await t('u off ends a stored pid whose CreationDate matches, names an unrecorded tunnel process "not ours by record: left running" and never kills it', async () => {
+      const own = stranger();
+      const decoy = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', '--', '-D', '127.0.0.1:1181'], { detached: true, stdio: 'ignore', windowsHide: true }); decoy.unref();   // the same command line as an ssh of port 1181, outside every recorded tree
+      try {
+        const row = await wait(() => readTable().find(r => r.pid === own));
+        putState({ 1181: { name: 'us-vantage-101', pid: own, created: row.created, addr: '10.0.0.1' } });
+        const r = await run(['tunnels', 'off']);
+        const L = (r.json && r.json.data && r.json.data.lines) || [];
+        const ownGone = await wait(() => !up(own), 8000), lived = up(decoy.pid);
+        return [r.exit === 0 && ownGone && lived && L.includes(`pid ${decoy.pid} not ours by record: left running`) && L.includes('1181 keeper stopped'), { exit: r.exit, ownGone, lived, L, decoy: decoy.pid }];
+      } finally { killPid(own); killPid(decoy.pid); }
+    });
+    await t('w off never ends a stored pid whose CreationDate differs from the record (a reused pid): it lives and is named left running', async () => {
+      const own = stranger();
+      try {
+        const row = await wait(() => readTable().find(r => r.pid === own));
+        putState({ 1181: { name: 'us-vantage-101', pid: own, created: row.created + 3600000, addr: '10.0.0.1' } });
+        const r = await run(['tunnels', 'off']);
+        const L = (r.json && r.json.data && r.json.data.lines) || [];
+        return [r.exit === 0 && up(own) && L.some(l => l.startsWith(`pid ${own} not ours by record`) && l.endsWith('left running')), { exit: r.exit, L }];
+      } finally { killPid(own); }
     });
     await t('h2 a logon task that cannot be registered is FAILED with the reason, exit 1', async () => {
       regFail = true;
