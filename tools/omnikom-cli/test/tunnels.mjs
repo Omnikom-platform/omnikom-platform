@@ -299,8 +299,19 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     });
     await t('q after off, no keeper and no fake ssh of this test is left running (a seeded fault must not leave a keeper that loops on ssh forever)', async () => {
       await run(['tunnels', 'off']);
-      const left = sweep();
-      return [left === 0, { swept: left }];
+      const pids = ownTree(started, readTable(undefined, started.map(s => s.pid)), { deadOk: true });
+      const kid = new Set(started.map(s => s.pid));
+      // measurement for CI (Linux): per swept pid its /proc state letter, ppid, who that parent is, whether the parent lives, and its command line; read before the kill
+      const what = pids.map(p => {
+        if (isWin) return String(p);
+        let st = '?', pp = -1, cmd = '';
+        try { const s = readFileSync('/proc/' + p + '/stat', 'latin1'), f = s.slice(s.lastIndexOf(')') + 2).split(' '); st = f[0]; pp = +f[1]; } catch { /* gone */ }
+        try { cmd = readFileSync('/proc/' + p + '/cmdline', 'latin1').split('\0').join(' ').trim(); } catch { /* gone */ }
+        let alive = false; try { process.kill(pp, 0); alive = true; } catch (e) { alive = e.code === 'EPERM'; }
+        return { pid: p, state: st, ppid: pp, parent: pp === process.pid ? 'this test process' : kid.has(pp) ? 'a keeper the test started' : pp === 1 ? 'pid 1' : 'other', parentAlive: alive, cmd };
+      });
+      killPids(pids);
+      return [pids.length === 0, { swept: pids.length, what }];
     });
   } finally {
     await run(['tunnels', 'off']).catch(() => {});
