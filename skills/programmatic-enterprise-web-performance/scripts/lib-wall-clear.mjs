@@ -13,12 +13,13 @@ export async function clearWall(io, { maxReloads = 3, maxClicks = 2, maxRestarts
   const throttled = async () => (status ? THROTTLE.has(Number(await status())) : false);
   let totalReloads = 0, totalClicks = 0, restarts = 0;
   for (;;) {                                                                       // one pass per tab; a restart opens a fresh tab and resets the per-tab budget
-    let reloads = 0, clicks = 0, sawBox = false, outcome = null;
+    let reloads = 0, clicks = 0, sawBox = false, sawCheck = false, outcome = null;
     for (;;) {
       const thr = await throttled();
-      if (!(await look()) && !thr) { outcome = { cleared: true }; break; }                               // clean: neither the challenge text nor a throttle status
+      const lk = await look(); if (lk) sawCheck = true;                                                  // the page is classed by what it shows: the check text, not the status alone
+      if (!lk && !thr) { outcome = { cleared: true }; break; }                               // clean: neither the challenge text nor a throttle status
       if (!thr && await imagePresent()) { outcome = { cleared: false, wall: 'image-challenge' }; break; } // never solve a grid
-      const b = thr ? null : await boxOf();                                                              // a 429/403/503 has no checkbox to tick: go straight to the refresh
+      const b = (thr && !lk) ? null : await boxOf();                                                     // a bare 429/403/503 has no checkbox: refresh; a 429 that shows the check gets the click first
       if (b) sawBox = true;
       if (b && clicks < maxClicks) { await clickXY(b.x + Math.min(30, b.w * 0.12), b.y + b.h / 2); clicks++; totalClicks++; await sleep(); continue; } // click a present checkbox first
       if (reloads < maxReloads) { await reload(); reloads++; totalReloads++; await sleep(); continue; }   // else hard-refresh ("429 gets the hard refresh")
@@ -26,7 +27,7 @@ export async function clearWall(io, { maxReloads = 3, maxClicks = 2, maxRestarts
       break;
     }
     if (outcome.cleared) return { cleared: true, reloads: totalReloads, clicks: totalClicks, restarts };
-    if (restart && restarts < maxRestarts) { await restart(); restarts++; await sleep(); continue; }     // "and if that doesn't work the tab restarts"
+    if (restart && !sawCheck && restarts < maxRestarts) { await restart(); restarts++; await sleep(); continue; }     // "and if that doesn't work the tab restarts"
     return { cleared: false, reloads: totalReloads, clicks: totalClicks, restarts, wall: outcome.wall };
   }
 }
