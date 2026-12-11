@@ -386,7 +386,7 @@ const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.rea
 if (isMain) {
   const mode = argOf('--mode', 'read');
   if (mode === 'dry') {
-    dry({ url: argOf('--url', 'https://example.com/'), socksPort: +argOf('--socks', '1081'), lane: argOf('--lane', null) })
+    dry({ url: argOf('--url', 'https://example.com/'), socksPort: +argOf('--socks', String(portForExit('us'))), lane: argOf('--lane', null) })
       .then((r) => { console.log(JSON.stringify(r)); process.exit(0); })
       .catch((e) => { console.error('DRY ERROR:', e.message); process.exit(1); });
   } else if (mode === 'spike') {
@@ -394,7 +394,7 @@ if (isMain) {
     const trendsQuery = argOf('--trends', '');
     const geo = argOf('--geo', 'US');
     const dumpDir = argOf('--dump', '.');
-    spike({ serpQuery, trendsQuery, geo, dumpDir, socksPort: +argOf('--socks', '1081') })
+    spike({ serpQuery, trendsQuery, geo, dumpDir, socksPort: +argOf('--socks', String(portForExit('us'))) })
       .then((r) => { console.log(JSON.stringify(r, null, 1)); process.exit(0); })
       .catch((e) => { console.error('SPIKE ERROR:', e.message); process.exit(1); });
   } else {
@@ -402,7 +402,7 @@ if (isMain) {
   const query = argOf('--query', '');
   const geo = argOf('--geo', 'US');
   const dumpDir = argOf('--dump', null);
-  const socksPort = +argOf('--socks', '1081');
+  const socksPort = +argOf('--socks', String(portForExit('us')));
   read({ which, query, geo, dumpDir, socksPort, lane: argOf('--lane', null) })
     .then((r) => { console.log(JSON.stringify(r)); process.exit(0); })
     .catch((e) => { console.error('READER ERROR:', e.message); process.exit(1); });
