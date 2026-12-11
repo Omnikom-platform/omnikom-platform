@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1440,
+    "sources": 1443,
     "unowned": 0
   },
   "files": [
@@ -354,6 +354,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/diagnose.mjs","owner":"seo-and-audits","exports":["classifyBlock"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/discover.mjs","owner":"seo-and-audits","exports":["discoverCompetitors"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/engine.mjs","owner":"seo-and-audits","exports":["EGRESS","launch"],"tests":["factory/advisor/test/test-hp-engine.mjs","factory/advisor/test/test-intent-misses.mjs","factory/advisor/test/test-no-meaning.mjs","skills/programmatic-enterprise-web-performance/collector/test/run-with-deps.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/src/errors.mjs","owner":"seo-and-audits","exports":["CODES","EngineError","blockedLine"],"tests":["tools/omnikom-cli/test/browser-lock-msg.mjs","tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/journey.mjs","tools/omnikom-cli/test/run-sink.mjs","tools/omnikom-cli/test/run.mjs","tools/omnikom-cli/test/truth.mjs","tools/omnikom-cli/test/wrap.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/families.mjs","owner":"seo-and-audits","exports":["FAMILIES"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/fetchDirect.mjs","owner":"seo-and-audits","exports":["fetchDirect"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/google-local.mjs","owner":"seo-and-audits","exports":["buildPb","findBusinessArrays","googleLocal","googleLocalUrl","normalizeBusiness","normalizeLocal","placeReviews"],"tests":[],"feature":""},
@@ -581,6 +582,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/run-group.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/run-import.mjs","owner":"seo-and-audits","exports":["REAL_SINK","runImport"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/run-lanes.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/runbook-audit.mjs","owner":"seo-and-audits","exports":["problems","render"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/section-shots.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/serp-capture.js","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/sign-by-rule.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/omnikom-cli/test/take.mjs"],"feature":""},
@@ -638,6 +640,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-demand-label.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-domain-facts.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-driver-ledger.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-engine-errors.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-first-page-map.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-freshness.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-gate.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
