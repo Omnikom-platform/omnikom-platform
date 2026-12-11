@@ -22,7 +22,7 @@ export async function ciGuardTests({ check, CLI_ROOT }) {
     };
     const RUNNERS = [['ci-heavy.mjs', ['--suite']], ['ci-team-kit.mjs', []], ['ci-functions.mjs', ['--shard', '1/4']]];
     const lock = join(tmp, 'heavy.lock');
-    const cases = { 'no lock': { why: /cannot be read/ }, 'a bad JSON lock': { text: '{nope', why: /cannot be read/ }, 'a lock that is a folder': { dir: true, why: /cannot be read/ }, 'a dead pid': { text: JSON.stringify({ pid: 2147483000 }), why: /holder is gone/ }, 'a live stranger pid (pid 1)': { text: JSON.stringify({ pid: 1 }), why: /holder is gone|held by another process/ } };
+    const cases = { 'no lock': { why: /cannot be read/ }, 'a bad JSON lock': { text: '{nope', why: /cannot be read/ }, 'a lock that is a folder': { dir: true, why: /cannot be read/ }, 'a dead pid': { text: JSON.stringify({ pid: 2147483000 }), why: /holder is gone/ }, 'a live stranger pid (pid 1)': { text: JSON.stringify({ pid: 1 }), why: /holder is gone|held by another process|root of the process tree/ } };
     for (const [script, args] of RUNNERS) {
       for (const [name, c] of Object.entries(cases)) {
         rmSync(lock, { recursive: true, force: true });
@@ -44,6 +44,11 @@ export async function ciGuardTests({ check, CLI_ROOT }) {
     // the real shape (heavy.mjs:476 spawns the gate as its child, :605 the gate spawns the command; the lock pid is heavy's own pid): heavy 100 -> gate 110 -> runner 120
     const chain = new Map([[1, 0], [100, 1], [110, 100], [120, 110], [130, 120]]);
     check('ci guard: heavy -> gate -> runner chain: a lock holding heavy\'s pid allows a runner two levels down', runnerAllowed({}, { readFile: () => JSON.stringify({ pid: 100 }), procTable: () => chain, pid: 130 }).ok === true);
+    // Linux: pid 1 (init) is an ancestor of every process; a lock naming the root of the tree must never count as "held by an ancestor"
+    const rootTable = new Map([[1, 0], [50, 1], [60, 50], [70, 60]]);
+    check('ci guard: a lock naming the root of the process tree (pid 1, init) refuses although it is an ancestor', runnerAllowed({}, { readFile: () => JSON.stringify({ pid: 1 }), procTable: () => rootTable, pid: 70 }).ok === false);
+    check('ci guard: a lock naming a root with no parent row (a tree top) refuses', runnerAllowed({}, { readFile: () => JSON.stringify({ pid: 50 }), procTable: () => new Map([[50, 0], [60, 50], [70, 60]]), pid: 70 }).ok === false);
+    check('ci guard: a lock naming a mid-tree ancestor still allows', runnerAllowed({}, { readFile: () => JSON.stringify({ pid: 60 }), procTable: () => rootTable, pid: 70 }).ok === true);
     check('ci guard: the same chain with a gate whose parent is gone (re-parented) refuses', runnerAllowed({}, { readFile: () => JSON.stringify({ pid: 100 }), procTable: () => new Map([[100, 1], [110, 0], [120, 110], [130, 120]]), pid: 130 }).ok === false);
     check('ci guard: a lock whose pid is a live ancestor allows', runnerAllowed({}, fake()).ok === true);
     check('ci guard: a live pid that is not an ancestor refuses', runnerAllowed({}, fake({ readFile: () => JSON.stringify({ pid: 99 }) })).ok === false);

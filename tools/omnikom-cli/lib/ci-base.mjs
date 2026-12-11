@@ -70,6 +70,8 @@ export function runnerAllowed(env = process.env, deps = {}) {
     if (!Number.isInteger(pid) || pid <= 0) return { ok: false, why: 'the heavy lock has no pid' };
     const table = (deps.procTable || readProcTable)();
     if (!table.has(pid)) return { ok: false, why: 'the heavy lock holder is gone' };
+    // the root of the tree (init, pid 1, parent 0; System on Windows) is an ancestor of every process: it holds no lock, so it never counts
+    if (pid <= 4 || table.get(pid) === 0) return { ok: false, why: 'the heavy lock names the root of the process tree' };
     if (!ancestorsOf(deps.pid ?? process.pid, table).has(pid)) return { ok: false, why: 'the heavy lock is held by another process' };
     return { ok: true, why: 'heavy.mjs' };
   } catch (e) { return { ok: false, why: `the heavy lock cannot be read (${String(e && e.message).slice(0, 80)})` }; }
