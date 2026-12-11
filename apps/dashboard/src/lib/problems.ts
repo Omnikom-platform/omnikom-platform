@@ -17,7 +17,7 @@ export function problemFrom(status: number, body: unknown): Problem {
         return typeof o.msg === 'string' ? [{ path: typeof o.path === 'string' ? o.path : '', msg: o.msg, ...(typeof o.code === 'string' ? { code: o.code } : {}), ...(typeof o.row === 'string' ? { row: o.row } : {}) }] : [];
       })
     : [];
-  const message = fields.length && status === 400 ? [given, ...fields.map(f => f.msg)].filter(Boolean).join(' ') : given || UNREACHABLE;
+  const message = fields.length && status === 400 ? [...new Set([given, ...fields.map(f => f.msg)].filter(Boolean))].join(' ') : given || UNREACHABLE;
   return { status, code, message, plain: Boolean(given) || fields.length > 0, fields };
 }
 

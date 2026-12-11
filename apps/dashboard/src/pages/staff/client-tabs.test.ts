@@ -36,7 +36,7 @@ describe('the staff routes', () => {
     for (const p of ["path: 'add'", "path: 'run/$ws'", "path: 'parts/$ws'"]) expect(router).toContain(p);
     expect(router).toMatch(/staffIndexRoute = createRoute\(\{ getParentRoute: \(\) => staffRoute, path: '\/'/);
   });
-  it('the client page is the only new route: five children of the staff tool', () => {
-    expect((router.match(/getParentRoute: \(\) => staffRoute\b/g) ?? []).length).toBe(5);
+  it('the staff tool has six children: the list, add, add for a client that exists, the run, the client page and the parts', () => {
+    expect((router.match(/getParentRoute: \(\) => staffRoute\b/g) ?? []).length).toBe(6);
   });
 });

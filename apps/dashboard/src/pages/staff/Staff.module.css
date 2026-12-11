@@ -46,11 +46,13 @@
 .name { overflow-wrap: anywhere; font-weight: 600; }
 .muted { color: var(--ink-muted); }
 .link { min-height: 44px; display: inline-flex; align-items: center; }
+/* the row's links: one cell of the grid, side by side on a wide screen, one under the other on a phone */
+.links { display: flex; flex-wrap: wrap; justify-content: flex-end; column-gap: var(--s-4); }
 
 @media (max-width: 600px) {
   .row { grid-template-columns: 1fr auto; row-gap: var(--s-1); padding: var(--s-3) 0; }
   .row .muted { grid-column: 1; }
-  .row .link { grid-column: 2; grid-row: 1 / span 3; }
+  .row .links { grid-column: 2; grid-row: 1 / span 3; flex-direction: column; align-items: flex-end; }
   .head h1 { flex: 1 1 100%; }
   .action { width: 100%; text-align: center; }
 }

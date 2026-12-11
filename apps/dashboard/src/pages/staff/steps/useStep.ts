@@ -1,14 +1,21 @@
 import { useState } from 'react';
-import { UNREACHABLE } from '../../../lib/problems';
+import { CallFailed, UNREACHABLE } from '../../../lib/problems';
 import { FormProblem } from '../AddClient.model';
 
-/** The one wrapper of every step's save: busy while it runs, the refusal's own words when the form refused, the unreachable line for anything else. */
+/** The words under a failed step: the form's own refusal, or the function's own sentence when its reply carries one (a 400 "That slug is taken.", a 500 "Something went wrong on our side."); the unreachable line for no answer or any other failure. */
+export function stepError(e: unknown): string {
+  if (e instanceof FormProblem) return e.message;
+  if (e instanceof CallFailed && e.problem.plain) return e.problem.message;
+  return UNREACHABLE;
+}
+
+/** The one wrapper of every step's save: busy while it runs, the words of stepError when it fails. */
 export function useStep() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function run(fn: () => Promise<void>) {
     setBusy(true); setError(null);
-    try { await fn(); } catch (e) { setError(e instanceof FormProblem ? e.message : UNREACHABLE); } finally { setBusy(false); }
+    try { await fn(); } catch (e) { setError(stepError(e)); } finally { setBusy(false); }
   }
   return { busy, error, run };
 }
