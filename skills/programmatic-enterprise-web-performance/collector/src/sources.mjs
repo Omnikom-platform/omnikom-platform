@@ -10,7 +10,7 @@ import { portForExit } from './exits.mjs';
 // Google organic reads go through the US real, non-headless Edge FIRST (owner proof 2026-11-21); the headless datacenter read is only the fallback when the reader could not run (readSerp, us-browser-fallback.mjs).
 // The read leaves by the socks port of the exit collect gave this job (exits.mjs); geo is the Trends/Google region, never an exit name. `read` is the test seam.
 export async function serpViaUsBrowser(job, read = usBrowserRead) {
-  const r = await read({ which: 'serp', query: job.s.query, city: job.s.city, socksPort: portForExit(job.egress) ?? undefined });
+  const r = await read({ which: 'serp', query: job.s.query, city: job.s.city, socksPort: portForExit(job.egress) ?? undefined, dumpDir: job.keepDir });
   // {robot:true} | {blocked:true,wall} | {serp,footerCity} -- us-browser-fallback.mjs (pure, unit-tested); wallKind + wallText say why a wall held (stage2 outcome line)
   return { ...usReaderToFb(r), wallKind: r && r.wallKind, wallText: r && r.wallText };
 }
