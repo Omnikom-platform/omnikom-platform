@@ -32,9 +32,9 @@ export function profilePanel({ rows, links, problems, busy, onLink, onProblem, o
             </label>
             {problems[r.id] ? <p role="alert" data-plan="DP-1.7-14">{problems[r.id]}</p> : null}
             <div className={css.placeButtons}>
-              {r.found?.link ? <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={press(r.id, 'yes')}>{SAID.yes}</button> : null}
-              <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={press(r.id, 'no')}>{SAID.no}</button>
-              <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={press(r.id, 'none')}>{SAID.none}</button>
+              {r.found?.link ? <button type="button" className={css.answer} aria-pressed={r.answer === 'yes'} data-plan="DP-1.7-14" disabled={busy} onClick={press(r.id, 'yes')}>{SAID.yes}</button> : null}
+              <button type="button" className={css.answer} aria-pressed={r.answer === 'no'} data-plan="DP-1.7-14" disabled={busy} onClick={press(r.id, 'no')}>{SAID.no}</button>
+              <button type="button" className={css.answer} aria-pressed={r.answer === 'none'} data-plan="DP-1.7-14" disabled={busy} onClick={press(r.id, 'none')}>{SAID.none}</button>
             </div>
           </li>
         ))}

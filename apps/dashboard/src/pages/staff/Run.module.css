@@ -70,8 +70,10 @@
 .linkField { display: flex; flex-direction: column; gap: var(--s-1); }
 .linkField input { min-height: 44px; padding: 0 var(--s-3); font: inherit; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 8px; }
 .placeButtons { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+/* the answers are the plain button (base.css); the chosen one steps to the quiet surface, a field-line edge and weight 600, never the accent */
+.answer[aria-pressed='true'] { background: var(--surface-quiet); border-color: var(--field-line); font-weight: 600; }
 
 @media (max-width: 600px) {
-  .primary, .file { width: 100%; }
+  .primary, .file, .answer { width: 100%; }
   .wait, .approve { align-items: stretch; }
 }

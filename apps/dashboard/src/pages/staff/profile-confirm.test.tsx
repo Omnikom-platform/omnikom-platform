@@ -141,6 +141,25 @@ describe('the panel presses', () => {
     const shown = panel({ problems: { 'tx-dallas': 'Paste a Google Maps link' } });
     expect(text(walk(shown).find(e => e.props['data-place'] === 'tx-dallas'))).toContain('Paste a Google Maps link');
   });
+  it('the answers are plain buttons with the chosen one pressed; Resume is the one accent on the screen', () => {
+    const accent = (b: { props: Record<string, unknown> }) => /primary/.test(String(b.props.className ?? ''));
+    const tree = panel({ rows: profilePlaces([...PLACES, said('tx-austin', 'yes', true)], [FOUND]) });
+    const answers = walk(tree).filter(e => e.type === 'button');
+    expect(answers).toHaveLength(5);
+    expect(answers.filter(accent)).toEqual([]);
+    const pressed = (id: string) => walk(walk(tree).find(e => e.props['data-place'] === id)!).filter(e => e.type === 'button' && e.props['aria-pressed'] === true).map(b => text(b));
+    expect(pressed('tx-austin')).toEqual(['Yes']);
+    expect(pressed('tx-dallas')).toEqual([]);
+    const all = RunView({ data: { run, steps: [wait], docs: [FOUND], answers: [...PLACES, said('tx-austin', 'yes', true), said('tx-dallas', 'none', true)] }, note: null, busy: false, onRun: noop, onResume: noop, onFile: noop });
+    const everyButton = walk(all).filter(e => e.type === 'button' || e.type === 'button');
+    const profile = walk(all).find(e => e.type === ProfileConfirm)!;
+    const rows = (profile.props as { rows: Parameters<typeof profilePanel>[0]['rows'] }).rows;
+    const inner = walk(profilePanel({ rows, links: {}, problems: {}, busy: false, onLink: noop, onProblem: noop, onSave: noop })).filter(e => e.type === 'button');
+    expect(inner.filter(accent)).toEqual([]);
+    const outside = everyButton.filter(accent).map(b => text(b));
+    expect(outside).toContain('Resume');
+    expect(outside.filter(x => x !== 'Resume' && x !== 'Run')).toEqual([]);
+  });
   it('a busy panel disables every button', () => {
     expect(walk(panel({ busy: true })).filter(e => e.type === 'button').every(b => b.props.disabled === true)).toBe(true);
   });
