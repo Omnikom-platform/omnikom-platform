@@ -12,7 +12,7 @@ import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Usage, Blocked } from '../lib/errors.mjs';
 import { result } from '../lib/ctx.mjs';
-import { ownTree, readTable, killPids } from '../lib/owntree.mjs';
+import { ownTree, readTable, readRows, killPids } from '../lib/owntree.mjs';
 import { seenPids } from '../lib/seen.mjs';
 import { machinePath, machineFilePath, procExe, BUILD_PROC } from '../lib/machine.mjs';
 
@@ -48,7 +48,7 @@ export async function tunnelsGroup(ctx) {
   const state = readState(env), lines = [];
   if (verb === 'off') {
     const proc = Object.values(state).some(k => k.keep) ? procExe(env) : null;
-    const table = Object.values(state).some(k => Number.isFinite(k.created)) ? readTable((cmd, args, o) => sp(ctx, cmd, args, o)) : [], killed = new Set();
+    const table = Object.values(state).some(k => Number.isFinite(k.created)) ? readTable((cmd, args, o) => sp(ctx, cmd, args, o), Object.values(state).map(k => k.pid)) : [], killed = new Set();
     for (const [port, k] of Object.entries(state)) {
       if (k.keep) stop(ctx, proc, k.keep);
       // the keeper's tree by the pid chain, from the stored pid and its stored CreationDate (a reused pid has another creation time and is not taken)
@@ -90,7 +90,7 @@ export async function tunnelsGroup(ctx) {
       const kr = sp(ctx, proc, ['keep', keepName(port), '--why', why, '--', process.execPath, fileURLToPath(new URL('../omnikom.mjs', import.meta.url)), 'tunnels', 'keep', String(port), addr], { env, cwd: homedir() });
       const kept = /^kept \S+ pid (\d+)/m.exec(String(kr.stdout || ''));
       if (kr.status !== 0 || !kept) throw new Blocked(`proc keep did not start the keeper for port ${port}: ${String(kr.stderr || kr.stdout || kr.error || '').trim().split('\n')[0] || 'no answer'}`, `${BUILD_PROC}; if the name is already kept, run: proc stop ${keepName(port)}`);
-      const row = readTable((cmd, args, o) => sp(ctx, cmd, args, o)).find(r => r.pid === Number(kept[1]));
+      const row = process.platform === 'win32' ? readRows([Number(kept[1])], (cmd, args, o) => sp(ctx, cmd, args, o))[0] : readTable((cmd, args, o) => sp(ctx, cmd, args, o)).find(r => r.pid === Number(kept[1]));
       state[port] = { name: m.name, pid: Number(kept[1]), keep: keepName(port), addr, ...(row ? { created: row.created } : {}) };
       saveState(env, state);
     }
