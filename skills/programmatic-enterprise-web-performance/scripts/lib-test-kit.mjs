@@ -106,12 +106,18 @@ export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
   console.log(failed ? `${label} TEST FAIL: ${failed} of ${out.length}` : `${label} TEST PASS: ${out.length} of ${out.length}`);
   if (!failed && !argv.includes("--no-mutants")) {
     console.log("\nWatched-fail mutants (each must turn the named assertions red; the unmutated tree is green above):");
+    // a skill folder (pipeline.json beside scripts/) must hold playbooks/ and schemas/ for its mutant copies: checked before any copy is made, so a missing one leaves no copy behind; factory/advisor's folders hold neither and copy neither
+    if (fs.existsSync(path.join(scriptsDir, "..", "pipeline.json"))) for (const n of ["playbooks", "schemas"]) { const src = path.join(scriptsDir, "..", n); if (!fs.existsSync(src)) throw new Error(`the mutant copy needs the ${n} folder, not found: ${src}`); }
     for (const mu of MUTANTS.filter((m) => !opt("--mutant") || m.name.includes(opt("--mutant")))) {
       ran++;
       const mdir = mkTmp("mutant"), sdir = path.join(mdir, "scripts");
       for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
       // research-lib reads ../rules (the intent ruleset): a copy of scripts/ alone cannot run the board, so the sibling rules/ comes with it
       { const rsrc = path.join(scriptsDir, "..", "rules"); if (fs.existsSync(rsrc)) fs.cpSync(rsrc, path.join(mdir, "rules"), { recursive: true }); }
+      // playbooks/ comes with it too (2026-12-11): a test that reads a playbook (verify-ai's row filter) fails in every copy otherwise, so its mutants prove nothing; read-only source (a skill without it fails above, with its path)
+      { const bsrc = path.join(scriptsDir, "..", "playbooks"); if (fs.existsSync(bsrc)) fs.cpSync(bsrc, path.join(mdir, "playbooks"), { recursive: true }); }
+      // schemas/ too (HEAD 2026-12-11 23:21): verify-ai reads schemas/models.json from the copy's skill folder; same rule
+      { const ssrc = path.join(scriptsDir, "..", "schemas"); if (fs.existsSync(ssrc)) fs.cpSync(ssrc, path.join(mdir, "schemas"), { recursive: true }); }
       { const psrc = path.join(scriptsDir, "..", "pipeline.json"); if (fs.existsSync(psrc)) fs.copyFileSync(psrc, path.join(mdir, "pipeline.json")); } // the manifest sits beside scripts/: a test that reads it needs it in the copy
       let applied = true;
       for (const p of mu.patches) {
