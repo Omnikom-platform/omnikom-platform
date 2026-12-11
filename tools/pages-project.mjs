@@ -7,6 +7,7 @@
 // Sources: https://developers.cloudflare.com/api/resources/pages/subresources/projects/ (GET/POST projects, POST .../domains).
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 const WRANGLER_VERSION = '4.152.0';   // the same pin as factory/runner/publish.mjs (supply-chain rule 1: at least 7 days old)
 const argv = process.argv.slice(2);
@@ -18,7 +19,7 @@ if (DEPLOY && !existsSync(DEPLOY)) { console.error(`no folder ${DEPLOY}`); proce
 const TOKEN = process.env.CLOUDFLARE_PAGES_TOKEN, ACCOUNT = process.env.CLOUDFLARE_ACCOUNT_ID;
 if (!TOKEN || !ACCOUNT) { console.error('set CLOUDFLARE_PAGES_TOKEN and CLOUDFLARE_ACCOUNT_ID (by name)'); process.exit(2); }
 const scrub = s => String(s).split(TOKEN).join('[token]').split(ACCOUNT).join('[account]');
-const API = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/pages/projects`;
+const API = `${process.env.PAGES_API_BASE || 'https://api.cloudflare.com/client/v4'}/accounts/${ACCOUNT}/pages/projects`;   // PAGES_API_BASE: for the test only
 const cf = async (method, path, body) => {
   const r = await fetch(`${API}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(30000) });
   const j = await r.json().catch(() => null);
@@ -51,9 +52,13 @@ if (DOMAIN) {
 if (DEPLOY) {
   const env = { ...process.env, CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: ACCOUNT, WRANGLER_SEND_METRICS: 'false', CI: 'true', npm_config_ignore_scripts: 'true' };
   delete env.CLOUDFLARE_PAGES_TOKEN;
-  const win = process.platform === 'win32';
-  const w = spawnSync(win ? 'npx.cmd' : 'npx', ['--yes', `wrangler@${WRANGLER_VERSION}`, 'pages', 'deploy', DEPLOY, '--project-name', NAME, '--branch', BRANCH, '--commit-dirty=true'],
-    { encoding: 'utf8', env, timeout: 420000, shell: win, windowsHide: true });
+  // No shell (a folder name with a space stays ONE argument): node runs a JS entry with an argument array, the way factory/runner/publish.mjs does.
+  // The entry is the test stub (PAGES_WRANGLER_SCRIPT) or npm's npx-cli.js beside node (Windows: node_modules/npm; Linux: ../lib/node_modules/npm).
+  const npx = [join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js'), join(dirname(process.execPath), '..', 'lib', 'node_modules', 'npm', 'bin', 'npx-cli.js')].find(existsSync);
+  if (!process.env.PAGES_WRANGLER_SCRIPT && !npx) { console.error('FAIL deploy: npm\'s npx-cli.js is not beside node; no shell fallback (set PAGES_WRANGLER_SCRIPT or install npm with node)'); process.exit(2); }
+  const wargs = ['pages', 'deploy', DEPLOY, '--project-name', NAME, '--branch', BRANCH, '--commit-dirty=true'];
+  const entry = process.env.PAGES_WRANGLER_SCRIPT ? [process.env.PAGES_WRANGLER_SCRIPT, ...wargs] : [npx, '--yes', `wrangler@${WRANGLER_VERSION}`, ...wargs];
+  const w = spawnSync(process.execPath, entry, { encoding: 'utf8', env, timeout: 420000, shell: false, windowsHide: true });
   const text = scrub(`${w.stdout || ''}${w.stderr || ''}`);
   for (const l of text.trim().split(/\r?\n/).slice(-6)) console.log(`  wrangler: ${l}`);
   const m = new RegExp(`https://[a-z0-9]+\\.${NAME}\\.pages\\.dev`).exec(text);

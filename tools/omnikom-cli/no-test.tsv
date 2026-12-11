@@ -130,7 +130,6 @@ tools/design-engine/tests/test-design-engine.mjs	PLATFORM	a test no CI job runs 
 tools/dns-upsert.mjs	PLATFORM	operator script with no test yet, LATER
 tools/migration-lint/test/pg-facts.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/mint-site-key.mjs	PLATFORM	operator script with no test yet, LATER
-tools/pages-project.mjs	PLATFORM	operator script with no test yet, LATER
 tools/panel-mods/elev8-tracker/hooks/register.tsx	PLATFORM	operator script with no test yet, LATER
 tools/panel-mods/elev8-tracker/tests/tracker.test.tsx	PLATFORM	operator script with no test yet, LATER
 tools/panel-mods/elev8-tracker/types/index.d.ts	PLATFORM	operator script with no test yet, LATER

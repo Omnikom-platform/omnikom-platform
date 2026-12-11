@@ -34,6 +34,7 @@ const GATES = [
   ['psql argv gate + mutants', 'tools/test/test-psql-argv.mjs', 'rest'],   // CLI-HARDEN H3: no psql spawn in tools/ passes a URL, password or -v value in argv; its mutants run inside the file; no database
   ['mint-site-key argv', 'tools/test/test-mint-site-key.mjs', 'rest'],   // CLI-HARDEN H3: the site and runner key and their hash reach psql by environment only, never argv or output; a stand-in child_process, no database
   ['function deploy tool', 'tools/test/test-deploy-functions.mjs', 'rest'],   // C15: tools/deploy-functions.mjs against a fake Supabase CLI: order, exit codes, names, scrub, temp env file; no network, about 1 minute (its mutants: --mutants, by hand)
+  ['pages deploy argv', 'tools/test/test-pages-project.mjs', 'rest'],   // PAGES-PATH-SPACE: tools/pages-project.mjs starts wrangler with no shell, a folder with a space stays one argument; stub wrangler + local API stub, no network
   ['backup tests', 'supabase/ops/test/backup.test.mjs', 'rest'],   // slice S5 (E1): database, Vault and media copies, encrypted, to fake buckets on 127.0.0.1; a local cluster, no network
   ['restore drill tests', 'supabase/ops/test/6b-drill.test.mjs', 'rest'],   // slice S5 (E1): the drill's rules and two red drills of a tiny local database
   ['e2e cleanup + mutants', 'supabase/tests/e2e-cleanup.test.mjs', 'rest'],   // slice 5.2b: the staging e2e scripts remove the content rows they create (a thrown assertion included); no staging, about 2 s
