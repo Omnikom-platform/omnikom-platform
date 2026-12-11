@@ -1,6 +1,7 @@
 // probe --from SHA --label LABEL [--setup node-only|node-pg] [--runs-on ubuntu-NN.NN] [--remote backup-gh] -- node PATH ARGS...   (LINUX-PROBE)
 // Runs ONE named node test on GitHub's ubuntu runner from a throwaway probe/LABEL branch; all the work is in lib/probe.mjs.
 import { spawnSync } from 'node:child_process';
+import { gitleaksRunner } from '../lib/gitleaks.mjs';
 import { Usage } from '../lib/errors.mjs';
 import { repoFromUrl } from '../lib/ghrun.mjs';
 import { runProbe } from '../lib/probe.mjs';
@@ -14,7 +15,7 @@ export async function probe(ctx) {
     const r = spawnSync('git', args, { cwd: ctx.repo, encoding: 'utf8', input: o.input, timeout: o.timeout || 300000, env: { ...env, ...(o.extraEnv || {}) }, windowsHide: true });
     return { ok: r.status === 0, out: String(r.stdout || '').replace(/\r?\n$/, ''), err: String(r.stderr || ''), status: r.status };
   };
-  const gitleaks = args => { const r = spawnSync('gitleaks', args, { cwd: ctx.repo, encoding: 'utf8', timeout: 900000, windowsHide: true }); return { ok: r.status === 0, status: r.status === null ? 1 : r.status, out: String(r.stdout || '') + String(r.stderr || '') }; };
+  const gitleaks = args => gitleaksRunner(ctx, ctx.repo)(args);   // the pinned binary of .tools/bin, never PATH (lib/gitleaks.mjs)
   let repo = ctx.ghRepo;
   if (!repo) { const u = git(['remote', 'get-url', remote]); repo = u.ok ? repoFromUrl(u.out) : null; }
   const io = { git, gh: ctx.gh, gitleaks: ctx.gitleaks || gitleaks, sleep: ctx.sleep, now: ctx.now, remote, repo };

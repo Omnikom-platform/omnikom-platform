@@ -8,7 +8,8 @@
 //   3. the -U0 patch-ids outside icm/ of the train commits must equal those of the reviewed commits, else REFUSED and nothing is pushed;
 //   4. icm is regenerated once by the generator of the train tip (tools/icm/index.mjs, then --check) as one commit; a failure is REFUSED
 //      with the last 40 lines, nothing pushed, the local train branch kept;
-//   5. land/train-<stamp> is pushed. Land then needs ITS OWN green ci run (omnikom land land/train-<stamp>); nothing is landed or deleted here.
+//   5. gitleaks (the pinned .tools/bin binary, lib/gitleaks.mjs) scans master..train tip: a secret, an error or a missing or wrong binary is REFUSED, nothing pushed;
+//   6. land/train-<stamp> is pushed. Land then needs ITS OWN green ci run (omnikom land land/train-<stamp>); nothing is landed or deleted here.
 import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +19,7 @@ import { result } from '../lib/ctx.mjs';
 import { makeGit } from '../lib/git.mjs';
 import { ciVerdict, jobNamesAt } from '../lib/ghrun.mjs';
 import { pidsOf } from '../lib/trainpid.mjs';
+import { detectRange } from '../lib/gitleaks.mjs';
 import { repoOfRemote } from './hooks.mjs';
 import { withNetworkRetry, DEFAULT_REMOTE } from './land.mjs';
 export { landText as trainText } from './land.mjs';
@@ -115,6 +117,10 @@ export async function train(ctx) {
       }
     }
     const sha = wt.out(['rev-parse', 'HEAD']);
+    // gitleaks over everything the train adds to master (the pinned binary; a secret, an error or no usable binary refuses and nothing is pushed)
+    const scan = detectRange(ctx, ctx.repo, tree, `${master}..${sha}`);
+    lines.push(scan.line);
+    if (!scan.ok) return refuse('TRAIN-REFUSED');
     const push = git.run(['push', remote, `${sha}:refs/heads/${name}`], { timeout: 600000 });
     if (!push.ok) { lines.push(`the push of ${name} to ${remote} failed (exit ${push.status}): ${firstLine(push.err)}`); return refuse('TRAIN-PUSH-FAILED'); }
     data.sha = sha;

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1439,
+    "sources": 1440,
     "unowned": 0
   },
   "files": [
@@ -1276,6 +1276,7 @@
     {"path":"tools/omnikom-cli/lib/full-alert.mjs","owner":"cli-and-testing","exports":["alertIssues","alertMail","alertRange","defaultNamesCheck","failingLine","main","ownersByName","sendAlert"],"tests":["factory/runner/test/run.mjs","tools/omnikom-cli/test/mutate-run.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/ghrun.mjs","owner":"cli-and-testing","exports":["ciVerdict","defaultGh","jobNamesAt","matrixNames","repoFromUrl"],"tests":["tools/omnikom-cli/test/ci-functions.mjs","tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/mutate-run.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/git.mjs","owner":"cli-and-testing","exports":["ZERO_SHA","makeGit"],"tests":["tools/omnikom-cli/test/ci-heavy.mjs","tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/select.mjs"],"feature":""},
+    {"path":"tools/omnikom-cli/lib/gitleaks.mjs","owner":"cli-and-testing","exports":["detectRange","gitleaksRunner","pinnedGitleaks"],"tests":["tools/omnikom-cli/test/train.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/graph.mjs","owner":"cli-and-testing","exports":["SCAN_EXT","buildGraph","closureOf","entryPoints","normalizeRel","parseGates","parseJobs","scanFile","scanJs","scanSql","scanTokens","tokenize","treeSource","workingTreeSource"],"tests":["tools/omnikom-cli/test/ci-heavy.mjs","tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/mutate-run.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/heavy-remote.mjs","owner":"cli-and-testing","exports":["HEAVY_REMOTE_CEILING_MS","heavyRemote"],"tests":["tools/omnikom-cli/test/heavy-remote.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/run.mjs"],"feature":""},
     {"path":"tools/omnikom-cli/lib/heavy.mjs","owner":"cli-and-testing","exports":["runHeavy"],"tests":["tools/departments/test/start-builder.mutants.mjs","tools/migration-lint/test/apply-proof.mjs","tools/migration-lint/test/pg-facts.mjs","tools/omnikom-cli/test/ci-guard.mjs","tools/omnikom-cli/test/fixtures/seo/fake-heavy.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/seo-lock-wait.mjs","tools/omnikom-cli/test/seo-run.mjs","tools/omnikom-cli/test/take-db.mjs","tools/omnikom-cli/test/toolkit.mjs","tools/omnikom-cli/test/writer-db.mjs"],"feature":""},

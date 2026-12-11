@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync } from 'nod
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
+import { createHash } from 'node:crypto';
 import { STEPS } from '../lib/select.mjs';
 import { probeBranch, checkLabel, checkCommand, probeYmlInTree, LAUNCHER, setupSteps } from '../lib/probe.mjs';
 import { REPO_ROOT } from './harness.mjs';
@@ -141,6 +142,18 @@ export async function probeTests({ check, cli }) {
       const q = mk(), g = fakes(q, mode), s = await go(cli, q, g, ['node', SCRIPT]);
       check('probe: after ' + name + ' the exit is ' + exit + ', the reason is printed and the remote branch is deleted', s.exit === exit && s.all.includes(word) && /deleted probe\/lbl on backup-gh, exit 0/.test(s.all) && q.heads() === '', s.exit + ' ' + s.all.slice(-300));
     }
+
+    // gitleaks: the default is the pinned .tools/bin binary, never the one PATH finds (a decoy that says "clean" is what PATH would give)
+    { const q = mk(), g = fakes(q), VER = '9.9.9', ASHA = 'c'.repeat(64), bytes = 'fake gitleaks probe';
+      mkdirSync(join(q.work, '.tools', 'bin'), { recursive: true }); mkdirSync(join(q.work, '.tools', 'gitleaks-' + VER), { recursive: true });
+      writeFileSync(join(q.work, '.tools', 'bin', 'gitleaks'), bytes);
+      writeFileSync(join(q.work, '.tools', 'gitleaks-' + VER, '.ok'), JSON.stringify({ version: VER, sha256: ASHA, binSha256: createHash('sha256').update(bytes).digest('hex') }));
+      const seen = [];
+      const spawn = (cmd, a, o) => { seen.push({ cmd: String(cmd), args: a.map(String) }); if (!/[\\/]gitleaks$/.test(String(cmd))) return { status: 0, stdout: 'decoy: no leaks found', stderr: '' }; return a[0] === 'version' ? { status: 0, stdout: VER + '\n', stderr: '' } : { status: 1, stdout: '', stderr: 'leaks found: 1' }; };
+      const deps = { ...g.deps, gitleaks: undefined, spawn, manifest: { tools: { gitleaks: { version: VER, bin: { 'linux-amd64': 'gitleaks' }, platforms: { 'linux-amd64': { sha256: ASHA } } } } }, platform: 'linux-amd64' };
+      const s = await cli(['probe', '--from', q.given, '--label', 'lbl', '--', 'node', SCRIPT], {}, deps);
+      check('probe: gitleaks is the pinned .tools/bin binary, not PATH: a decoy that says clean is never asked, the pinned one finds the secret (exit 3, nothing pushed)',
+        s.exit === 3 && /gitleaks exit 1/.test(s.all) && q.heads() === '' && seen.some(c => /[\\/]\.tools[\\/]bin[\\/]gitleaks$/.test(c.cmd) && c.args[0] === 'detect') && !seen.some(c => c.cmd === 'gitleaks'), s.exit + ' ' + JSON.stringify(seen).slice(0, 300) + ' ' + s.all.slice(0, 300)); }
 
     // land and train never take a probe ref
     for (const c of ['land', 'train']) { const o2 = await cli([c, 'probe/x'], {}, {}); check('probe: omnikom ' + c + ' refuses a ref under probe/', o2.exit === 2 && /probe\//.test(o2.all) && /never land/.test(o2.all), o2.exit + ' ' + o2.all.slice(0, 200)); }

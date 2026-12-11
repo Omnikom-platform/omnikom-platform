@@ -5,6 +5,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
+import { createHash, randomBytes } from 'node:crypto';
 import { makeFakeGh, runRow, jobRows } from './fake-gh.mjs';
 
 const ENV = (() => {
@@ -80,19 +81,73 @@ export async function trainTests({ check, cli, CLI_ROOT }) {
     const shas = Object.keys(states);
     return { runs: shas.map((s, i) => runRow(s, { id: i + 1, ...(states[s] === 'pending' ? { status: 'in_progress', conclusion: null } : states[s] === 'red' ? { conclusion: 'failure' } : {}) })), jobs: Object.fromEntries(shas.map((s, i) => [i + 1, jobRows(NAMES, states[s] === 'red' ? { 'job two': 'failure' } : {})])) };
   });
-  const run = async (sc, argv, states) => {
+  // every train scans with gitleaks: the older checks hand the whole-scan seam (ok); the gitleaks checks below hand spawn+manifest instead and so reach the pinned helper
+  const GL_OK = () => ({ ok: true, status: 0, out: '' });
+  const run = async (sc, argv, states, deps = { gitleaks: GL_OK }) => {
     const sleeps = [];
     const gh = ghFor(states);
-    const r = await cli([...argv, '--json'], {}, { repo: sc.L, ghRepo: 'o/r', gh, now: () => T0, sleep: async ms => { sleeps.push(ms); } });
+    const r = await cli([...argv, '--json'], {}, { repo: sc.L, ghRepo: 'o/r', gh, now: () => T0, sleep: async ms => { sleeps.push(ms); }, ...deps });
     const d = r.json && r.json.data;
     return { ...r, d, gh, sleeps, text: d && d.lines ? d.lines.join('\n') : r.all };
   };
-  const trun = (sc, names, states, extra = []) => run(sc, ['train', ...names.map(B), ...extra], states);
+  const trun = (sc, names, states, extra = [], deps) => run(sc, ['train', ...names.map(B), ...extra], states, deps);
   const refs = sc => git(sc.bare, 'for-each-ref', '--format=%(refname) %(objectname)');
   const subjects = sc => gitTry(sc.bare, 'log', '--reverse', '--format=%s', 'master..' + TB).split('\n').filter(Boolean);
   const slices = sc => subjects(sc).filter(s => s.startsWith('slice '));
   const allGreen = (...tips) => Object.fromEntries(tips.map(t => [t, 'green']));
+  // gitleaks: the pinned binary of .tools/bin of the repository, found and run by lib/gitleaks.mjs; a fake binary file and a fake spawn stand in for it
+  const VER = '9.9.9', ASHA = 'c'.repeat(64), MANIFEST = { tools: { gitleaks: { version: VER, bin: { 'linux-amd64': 'gitleaks' }, platforms: { 'linux-amd64': { sha256: ASHA } } } } };
+  const fakeToken = () => 'gh' + 'p_' + [...randomBytes(36)].map(b => 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'[b % 62]).join('');
+  const installGl = (sc, o = {}) => {
+    const bytes = 'fake gitleaks ' + sc.L, d = join(sc.L, '.tools');
+    mkdirSync(join(d, 'bin'), { recursive: true }); mkdirSync(join(d, 'gitleaks-' + VER), { recursive: true });
+    writeFileSync(join(d, 'bin', 'gitleaks'), bytes);
+    writeFileSync(join(d, 'gitleaks-' + VER, '.ok'), JSON.stringify({ version: VER, sha256: ASHA, binSha256: createHash('sha256').update(bytes).digest('hex') }));
+  };
+  const glDeps = (o = {}) => {
+    const calls = [];
+    const spawn = (cmd, args, opts) => {
+      calls.push({ cmd: String(cmd), args: args.map(String) });
+      if (!/gitleaks$/.test(String(cmd))) return { status: 127, stdout: '', stderr: 'unexpected ' + cmd };
+      if (args[0] === 'version') return { status: 0, stdout: (o.version || VER) + '\n', stderr: '' };
+      return { status: o.detect === undefined ? 0 : o.detect, stdout: '', stderr: o.detect ? 'leaks found: 1' : '' };
+    };
+    return { calls, deps: { spawn, manifest: MANIFEST, platform: 'linux-amd64' } };
+  };
+  const trainRefs = sc => gitTry(sc.bare, 'for-each-ref', '--format=%(refname)', 'refs/heads/land/');
   try {
+    // T-gl: no train leaves without gitleaks over master..the sha it sends
+    {
+      const sc = scenario(), tip = one(sc, 'leak', 'token = "' + fakeToken() + '"');
+      const gl = []; const gitleaks = a => { gl.push(a); return { ok: false, status: 1, out: 'leaks found: 1' }; };
+      const r = await trun(sc, ['leak'], allGreen(tip), [], { gitleaks });
+      check('train T-gl1: a train whose range holds a secret is refused (exit 1) and nothing is pushed; gitleaks was asked', r.exit !== 0 && trainRefs(sc) === '' && gl.length === 1 && /gitleaks detect exit 1/.test(r.text), 'exit ' + r.exit + '; train refs: ' + (trainRefs(sc) || 'none') + '; gitleaks calls: ' + gl.length + '\n' + r.text.split('\n').filter(l => !/gh.p_/.test(l)).slice(0, 6).join('\n'));
+    }
+    for (const [name, setup, o, word] of [
+      ['gitleaks missing from .tools/bin', false, {}, /not installed/],
+      ['a wrong version', true, { version: '1.2.3' }, /says 1\.2\.3, tools\.json pins 9\.9\.9/],
+      ['a gitleaks error exit', true, { detect: 2 }, /gitleaks detect exit 2/],
+    ]) {
+      const sc = scenario(), tip = one(sc, 'x'), g = glDeps(o);
+      if (setup) installGl(sc);
+      const r = await trun(sc, ['x'], allGreen(tip), [], g.deps);
+      check('train T-gl2: ' + name + ' refuses the train, nothing reaches the remote', r.exit !== 0 && trainRefs(sc) === '' && word.test(r.text), 'exit ' + r.exit + '; train refs: ' + (trainRefs(sc) || 'none') + '\n' + r.text);
+    }
+    {
+      const sc = scenario(), tip = one(sc, 'x'), g = glDeps();
+      installGl(sc);
+      const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, OMNIKOM_TOOLS_DIR: join(sc.L, '.tools') };
+      const r = await trun(sc, ['x'], allGreen(tip), [], { ...g.deps, env });
+      check('train T-gl2: OMNIKOM_TOOLS_DIR set (even to a good install) refuses the train, nothing reaches the remote', r.exit !== 0 && trainRefs(sc) === '' && /OMNIKOM_TOOLS_DIR is set/.test(r.text) && !g.calls.some(c => c.args[0] === 'detect'), 'exit ' + r.exit + '; train refs: ' + (trainRefs(sc) || 'none') + '\n' + r.text);
+    }
+    {
+      const sc = scenario(), tip = one(sc, 'x'), g = glDeps();
+      installGl(sc);
+      const r = await trun(sc, ['x'], allGreen(tip), [], g.deps), det = g.calls.find(c => c.args[0] === 'detect');
+      const mine = git(sc.bare, 'rev-parse', 'refs/heads/' + TB);
+      check('train T-gl3: with the pinned binary found and clean, the train is pushed; detect ran once over master..the pushed sha', r.exit === 0 && g.calls.filter(c => c.args[0] === 'detect').length === 1 && det && det.args.includes('--log-opts=' + sc.base + '..' + mine), 'exit ' + r.exit + ' ' + JSON.stringify(g.calls).slice(0, 400) + '\n' + r.text);
+    }
+
     // T-order: the boarding order is the command-line order
     {
       const sc = scenario();
