@@ -1,4 +1,4 @@
-// Usage: node test-ci-tests.mjs [--scripts <dir>] [--ci-yml <file>] [--full-yml <file>] [--ruleset <file>] [--quiet] [--mutants] [--only <id>]
+// Usage: node test-ci-tests.mjs [--scripts <dir>] [--ci-yml <file>] [--full-yml <file>] [--ruleset <file>] [--seo-doc <file>] [--quiet] [--mutants] [--only <id>]
 // Test of ci-tests.mjs (the runner of the skill's tests that GitHub runs, list: ci-tests.json).
 // Every case makes a temporary folder with STUB tests it writes itself and a list, and starts the runner on that folder with
 // --scripts. The real list is only READ (case 6), never run: running it would start this test again, without end.
@@ -24,6 +24,7 @@ const quiet = args.includes("--quiet");
 const skill = path.dirname(dir);
 const ciYml = path.resolve(args.includes("--ci-yml") ? args[args.indexOf("--ci-yml") + 1] : path.join(skill, "..", "..", ".github", "workflows", "ci.yml"));
 const fullYml = path.resolve(args.includes("--full-yml") ? args[args.indexOf("--full-yml") + 1] : path.join(skill, "..", "..", ".github", "workflows", "full.yml"));
+const seoDoc = path.resolve(args.includes("--seo-doc") ? args[args.indexOf("--seo-doc") + 1] : path.join(skill, "..", "..", "docs", "departments", "seo-and-audits.md"));
 const rulesetFile = path.resolve(args.includes("--ruleset") ? args[args.indexOf("--ruleset") + 1] : path.join(skill, "..", "..", ".github", "master-ruleset.json"));
 
 // ---------------------------------------------------------------- mutants
@@ -67,6 +68,8 @@ if (args.includes("--mutants")) {
     { id: "ci-yml-audit-step-lost-the-key",file: "ci.yml",yml: true,from: "        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit\n",to: "        run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit\n",red: "case 13:" },
     { id: "ci-yml-key-on-the-dashboard-step",file: "ci.yml",yml: true,from: "        run: node tools/omnikom-cli/omnikom.mjs test --changed --group dashboard\n",to: "        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: node tools/omnikom-cli/omnikom.mjs test --changed --group dashboard\n",red: "case 13:" },
     { id: "full-yml-key-lost-from-search-step",file: "full.yml",full: true,from: "        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: ${{ matrix.command }}\n\n  mutants:",to: "        run: ${{ matrix.command }}\n\n  mutants:",red: "case 13:" },
+    { id: "full-yml-fifth-shard-docs-unchanged",file: "full.yml",full: true,from: "ci-tests.mjs --mutants --shard 4/4\n",to: "ci-tests.mjs --mutants --shard 4/4\n          - id: search-skill-mutants-5\n            # owner: seo-and-audits\n            name: search skill mutants, shard 5 of 5\n            timeout: 50\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 5/5\n",red: "case 17:" },
+    { id: "seo-doc-names-ci-yml-again",file: "seo-and-audits.md",doc: true,from: "the four jobs of full.yml \"search skill mutants",to: "the four jobs of ci.yml \"search skill mutants",red: "case 17:" },
     { id: "duplicate-file-accepted", file: "ci-tests.mjs", from: 'if (seen.has(e.file)) stop(`STOP: ${e.file} is listed twice`);', to: "", red: "case 5:" },
     { id: "mutants-file-check-off", file: "test-ci-tests.mjs", from: "if (!runs) out" + ".push(mf);", to: "if (false) out" + ".push(mf);", red: "case 12:" },
     { id: "unlisted-test-allowed", file: "ci-tests.mjs", from: "if (unlisted.length) stop(", to: "if (false) stop(", red: "case 14:" },
@@ -77,22 +80,23 @@ if (args.includes("--mutants")) {
   const runOne = (m) => new Promise((resolve) => {
     const copy = path.join(root, m.id);
     fs.cpSync(skill, copy, { recursive: true, filter: (s) => !/[\\/](runs|site-checks|\.git)([\\/]|$)/.test(s) });
-    const f = m.full ? path.join(copy, "full.yml") : m.yml ? path.join(copy, "ci.yml") : m.rs ? path.join(copy, "master-ruleset.json") : path.join(copy, "scripts", m.file);
+    const f = m.full ? path.join(copy, "full.yml") : m.yml ? path.join(copy, "ci.yml") : m.rs ? path.join(copy, "master-ruleset.json") : m.doc ? path.join(copy, "seo-and-audits.md") : path.join(copy, "scripts", m.file);
     if (m.full) fs.copyFileSync(fullYml, f);
     if (m.yml) fs.copyFileSync(ciYml, f);
     if (m.rs) fs.copyFileSync(rulesetFile, f);
+    if (m.doc) fs.copyFileSync(seoDoc, f);
     const src = fs.readFileSync(f, "utf8");
     const hits = src.split(m.from).length - 1;
     if (hits !== 1) return resolve({ good: false, line: `MUTANT ${m.id}: PATCH DID NOT APPLY (target text found ${hits} times in ${m.file})` });
     fs.writeFileSync(f, src.replace(m.from, () => m.to));
-    const c = spawn(process.execPath, ["--max-old-space-size=256", path.join(copy, "scripts", "test-ci-tests.mjs"), "--scripts", path.join(copy, "scripts"), "--ci-yml", m.yml ? f : ciYml, "--full-yml", m.full ? f : fullYml, "--ruleset", m.rs ? f : rulesetFile, "--quiet"], { stdio: ["ignore", "pipe", "pipe"] });
+    const c = spawn(process.execPath, ["--max-old-space-size=256", path.join(copy, "scripts", "test-ci-tests.mjs"), "--scripts", path.join(copy, "scripts"), "--ci-yml", m.yml ? f : ciYml, "--full-yml", m.full ? f : fullYml, "--ruleset", m.rs ? f : rulesetFile, "--seo-doc", m.doc ? f : seoDoc, "--quiet"], { stdio: ["ignore", "pipe", "pipe"] });
     let out = ""; c.stdout.on("data", (d) => (out += d)); c.stderr.on("data", (d) => (out += d));
-    const t = setTimeout(() => c.kill(), 300000);
+    let killed = false; const t = setTimeout(() => { killed = true; c.kill(); }, 600000); // 600 s: one plain run took 176 s idle and over 300 s beside other heavy jobs (NIGHTLY-DOCS review 2)
     c.on("close", (code) => {
       clearTimeout(t);
       const failed = (out.match(/^FAIL .*$/gm) || []).map((l) => l.slice(5).split(" :: ")[0]);
       const hit = failed.some((n) => n.startsWith(m.red));
-      resolve({ good: code !== 0 && hit, line: `MUTANT ${m.id}: ${code === 0 ? "STAYED GREEN (case measures nothing)" : hit ? "red for the right reason" : "red, but NOT the expected case"} | expected "${m.red}" | failed: ${failed.join(" ; ").slice(0, 160) || "(none)"}` });
+      resolve({ good: code !== 0 && hit, line: `MUTANT ${m.id}: ${code === 0 ? "STAYED GREEN (case measures nothing)" : hit ? "red for the right reason" : killed ? "KILLED at the 600 s limit before the expected case" : "red, but NOT the expected case"} | expected "${m.red}" | failed: ${failed.join(" ; ").slice(0, 160) || "(none)"}` });
     });
   });
   const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
@@ -580,6 +584,45 @@ const mutantsMisses = (d) => {
   }
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 16: every search skill shard's planned weight (from ci-tests.json) times 1.5 is at or under the timeout-minutes of its job in full.yml", ok, detail); }
+
+// case 17 (2026-12-11, NIGHTLY-DOCS): the texts that say in how many shards the skill's mutants run, and in which workflow, match full.yml. N = the entries of full.yml whose
+// command is ci-tests.mjs --mutants --shard i/n (parsed, counted); the doc (--seo-doc, default docs/departments/seo-and-audits.md), the header comment of ci-tests.mjs and
+// the header comment of full.yml must each say K = N in every "search skill mutants, shard i of K", "--shard i/K", "search skill K shards" and the example "[shard i of K]", at least once, and a line
+// that holds such a count must name no workflow file but full.yml (the doc's line must name full.yml).
+{ const [ok, detail] = T(() => {
+  const bad = [];
+  const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8 };
+  const shardRuns = parseEntries(fullYml).flatMap((j) => j.runs.map((x) => /ci-tests\.mjs --mutants --shard \d+\/(\d+)$/.exec(x))).filter(Boolean);
+  const N = shardRuns.length;
+  if (N === 0) return [false, "full.yml holds no entry that runs ci-tests.mjs --mutants --shard i/n"];
+  const bn = (f) => path.basename(f);
+  const texts = [
+    { label: "seo-and-audits.md", file: seoDoc, pick: () => true, needFull: true },
+    { label: "ci-tests.mjs header", file: path.join(dir, "ci-tests.mjs"), pick: (l, k, all) => all.slice(0, k + 1).every((x) => x.startsWith("//")) },
+    { label: "full.yml header", file: fullYml, pick: (l, k, all) => all.slice(0, k + 1).every((x) => x.startsWith("#")) },
+  ];
+  for (const t of texts) {
+    if (!fs.existsSync(t.file)) { bad.push(t.label + ": " + t.file + " is not there"); continue; }
+    const lines = fs.readFileSync(t.file, "utf8").split(/\r?\n/);
+    let found = 0, namesFull = false;
+    lines.forEach((l, k) => {
+      if (!t.pick(l, k, lines)) return;
+      const ks = [];
+      for (const m of l.matchAll(/search skill mutants, shard (?:\d+|i) of (\d+)/g)) ks.push(Number(m[1]));
+      for (const m of l.matchAll(/--shard (?:\d+|i)\/(\d+)/g)) ks.push(Number(m[1]));
+      for (const m of l.matchAll(/search skill (\d+) shards/g)) ks.push(Number(m[1]));
+      for (const m of l.matchAll(/\[shard (?:\d+|i) of (\d+)\]/g)) ks.push(Number(m[1]));
+      for (const m of l.matchAll(/search skill (one|two|three|four|five|six|seven|eight) shards/g)) ks.push(NUM[m[1]]);
+      if (ks.length === 0) return;
+      found++;
+      for (const x of ks) if (x !== N) bad.push(t.label + " line " + (k + 1) + ": says " + x + " shards, full.yml holds " + N);
+      for (const w of l.match(/[A-Za-z0-9_.-]+\.yml\b/g) || []) { if (w === "full.yml") namesFull = true; else bad.push(t.label + " line " + (k + 1) + ": names the workflow " + w + " next to the shard count, the mutants run in full.yml"); }
+    });
+    if (found === 0) bad.push(t.label + ": names no shard count of the search skill mutants (the text cannot be compared with full.yml)");
+    else if (t.needFull && !namesFull) bad.push(t.label + ": the line with the shard count does not name full.yml");
+  }
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 17: the doc, the ci-tests.mjs header and the full.yml header say the same number of search skill mutant shards as full.yml holds, and name full.yml as the workflow", ok, detail); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 const passed = results.filter((r) => r.ok).length;
