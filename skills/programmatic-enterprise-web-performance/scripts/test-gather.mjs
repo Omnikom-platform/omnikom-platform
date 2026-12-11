@@ -21,11 +21,13 @@ const FX = path.join(here, "board-fixtures");
 const SECRET = "SECRET123";
 const imp = (dir, f) => import(pathToFileURL(path.join(dir, f)).href + "?" + Math.random());
 
-const req = (port, { method = "GET", p = "/", headers = {}, body } = {}) => new Promise((res) => {
-  const q = http.request({ host: "127.0.0.1", port, method, path: p, headers, timeout: 5000 }, (r) => { let b = ""; r.on("data", (c) => (b += c)); r.on("end", () => res({ status: r.statusCode, body: b })); });
+const req1 = (port, { method = "GET", p = "/", headers = {}, body } = {}) => new Promise((res) => {
+  const q = http.request({ host: "127.0.0.1", port, method, path: p, headers, timeout: 15000 }, (r) => { let b = ""; r.on("data", (c) => (b += c)); r.on("end", () => res({ status: r.statusCode, body: b })); });
   q.on("error", (e) => res({ status: 0, body: "", error: e.code })); q.on("timeout", () => { q.destroy(); res({ status: 0, body: "", error: "timeout" }); });
   if (body !== undefined) q.write(body); q.end();
 });
+// a GET that fails on the wire (reset, or no answer in time on a loaded runner) is asked once more; a POST never is (it could start a gather twice)
+const req = async (port, o = {}) => { const r = await req1(port, o); return r.status === 0 && (o.method ?? "GET") === "GET" ? req1(port, o) : r; };
 const treeHash = (d) => { const h = crypto.createHash("sha1"); const w = (x) => { for (const e of fs.readdirSync(x, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) { const p = path.join(x, e.name); if (e.isDirectory()) w(p); else h.update(p + fs.statSync(p).size); } }; w(d); return h.digest("hex"); };
 
 // a world: a skill folder with one client (fixture-one.example, clients/fixture-one) and a fake start script that obeys fake.json
@@ -278,6 +280,11 @@ async function scenarios(dir) {
     check("11e: for every live family checkShape accepts each step of steps (and refuses one outside), the loop calls exactly own, and own is a subset of steps", f11_e11.length === 0 && typeof f11_fsOf === "function", JSON.stringify(f11_e11));
 
     // ---- 9 the server
+    // 9k: the first GET of a server can fail on the wire (the first 9a red of 2026-12-11: token "undefined", the later GETs fine); req asks a failed GET once more and never a POST
+    const seenK = { GET: 0, POST: 0 };
+    const flaky = await new Promise((res) => { const sv = http.createServer((rq, rs) => { seenK[rq.method]++; if (seenK[rq.method] === 1) return rq.socket.destroy(); rs.end("data-token=\"ok\""); }); sv.listen(0, "127.0.0.1", () => res(sv)); }); closers.push({ server: flaky });
+    const k1 = await req(flaky.address().port, { p: "/x" }), k2 = await req(flaky.address().port, { method: "POST", p: "/x", body: "{}" });
+    check("9k: a GET whose first try is reset is asked once more and answers 200; a POST whose first try is reset is not asked again (status 0, one POST seen)", k1.status === 200 && k1.body.includes("ok") && seenK.GET === 2 && k2.status === 0 && seenK.POST === 1, JSON.stringify([k1.status, k2.status, seenK]));
     const wsrv = world(tmp, "wsrv", (c) => { c.rows.find((r) => r.id === "serp").gather.reason = "Google waits for S5G, test text"; });
     const launched = []; let release; const hold = new Promise((r) => (release = r));
     const mod = await imp(dir, "board-server.mjs");
