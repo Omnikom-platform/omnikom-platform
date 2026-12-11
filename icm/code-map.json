@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1444,
+    "sources": 1446,
     "unowned": 0
   },
   "files": [
@@ -535,6 +535,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/merge-home.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/merge.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/omnikom-cli/test/fixtures/seo/skill/scripts/merge.mjs","tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/migrate.mjs","owner":"seo-and-audits","exports":["CSV_COLS","STAGES","Stop429","buildBaseline","buildInventory","buildRedirectMap","carryOver","csvLine","emitRedirects","excludedBy","goneReason","judge","latestMeasureDir","mapToCsv","parseCli","parseCsv","parseRedirectsFile","parseSitemapXml","readNewSite","runGate","runMigrate","runMonitor","trace"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/model-eval.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/model-probe.mjs","owner":"seo-and-audits","exports":["PROMPT","SETS","formatTable","runProbe","setArgs"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/mutant-targets.mjs","owner":"seo-and-audits","exports":[],"tests":["supabase/tests/mutant-targets.mjs","supabase/tests/mutant-targets.test.mjs","supabase/tests/run-local.mjs","tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/mutant-targets.mjs","tools/omnikom-cli/test/mutate.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/mutants-research.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -669,6 +670,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-measure-prompts.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-measure.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-merge-home.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-model-eval.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-model-probe.mjs","owner":"seo-and-audits","exports":["MUTANTS"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-mutant-targets.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-national-mode.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
