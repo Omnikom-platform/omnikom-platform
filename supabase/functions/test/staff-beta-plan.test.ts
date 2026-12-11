@@ -125,3 +125,14 @@ t('lib-position.mjs and plan.mjs load in Deno with process.argv emptied', async 
     eq(pl.planOfAnswers([], []).parts.length, 20, 'planOfAnswers([], []) returns 20 parts');
   } finally { g.process = had; }
 });
+
+t('a position set_answer plans with no engine-parts.json on disk (the deployed bundle holds the imported modules only)', async () => {
+  const had = Deno.env.get('PEWP_ENGINE_PARTS');
+  Deno.env.set('PEWP_ENGINE_PARTS', 'C:/no-such-folder/engine-parts.json');
+  try {
+    const { store, c } = fake({ answers: [SITE] });
+    const r = await door(c, 'set_answer', { workspace: WS, question: 'position.reach', value: 'online', source: 'told' });
+    eq(r.status, 200, 'status');
+    eq(modeOf(store.parts, 'maps').mode, 'off_criteria', 'planned with the parts the door carries');
+  } finally { if (had === undefined) Deno.env.delete('PEWP_ENGINE_PARTS'); else Deno.env.set('PEWP_ENGINE_PARTS', had); }
+});
