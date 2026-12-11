@@ -2286,16 +2286,24 @@
    "id": "verify",
    "station": "report",
    "module": "report",
-   "what": "a fresh agent that did not write the report re-checks every number against its source",
-   "script": null,
-   "args": [],
+   "what": "a program that did not write the report re-reads every capture it cites and compares each value (no AI)",
+   "script": "scripts/verify.mjs",
+   "args": [
+    "{key}",
+    "--pewp",
+    "{pewp}",
+    "--work",
+    "{work}"
+   ],
    "inputs": [
     "{pewp}/report.json"
    ],
    "outputs": [
-    "{work}/verifier-table.md"
+    "{work}/verifier-table.md",
+    "{work}/verifier-table.json"
    ],
    "dependsOn": [
+    "analysis-judge",
     "report-live",
     "local",
     "authority-vet",
@@ -2303,19 +2311,55 @@
     "ai-count"
    ],
    "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "none",
+   "pace": "a re-measure, when named, runs 1 request per 4 s",
+   "timeoutMinutes": 20,
+   "evidence": [
+    "{work}/verifier-table.md",
+    "{work}/verifier-table.json"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 0
+  },
+  {
+   "id": "verify-ai",
+   "station": "report",
+   "module": "report",
+   "what": "an AI session reviews only the claims the verify program left UNPROVEN; with ai: off it records AI_OFF and the run goes on",
+   "script": null,
+   "args": [],
+   "inputs": [
+    "{work}/verifier-table.json"
+   ],
+   "outputs": [
+    "{work}/verifier-ai.json"
+   ],
+   "dependsOn": [
+    "verify"
+   ],
+   "needsBrowser": "none",
    "needsAi": true,
    "needsPerson": false,
    "needsKeys": [],
    "heavy": false,
-   "hits": "client",
-   "pace": "re-measures politely: 1 request per 4 s",
-   "timeoutMinutes": 120,
+   "hits": "none",
+   "pace": null,
+   "timeoutMinutes": 20,
    "evidence": [
-    "{work}/verifier-table.md"
+    "{work}/verifier-ai.json"
    ],
-   "kind": "time-sensitive",
-   "maxAgeDays": 0,
-   "brief": "A fresh agent with no part in the report: re-measure what can be re-measured (PageSpeed median of 3, served and rendered counts two ways, page statuses), re-read every capture cited, and write one row per claim with the verdict MATCH, MISMATCH, OVERSTATED, NO SOURCE or UNPROVEN."
+   "kind": "derived",
+   "maxAgeDays": null,
+   "runsClaude": {
+    "playbook": "playbooks/verify-ai.md",
+    "modelKey": "analysis-judge",
+    "runner": "verify"
+   },
+   "brief": "The runner starts the Claude session itself with playbooks/verify-ai.md on the UNPROVEN rows only; nothing for a person to do. With ai: off in position.json the step records AI_OFF and is done. If the session fails the step is BLOCKED and client-copy still runs."
   },
   {
    "id": "client-copy",

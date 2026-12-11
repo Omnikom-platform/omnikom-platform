@@ -247,6 +247,7 @@ console.log("stand-in crawl done");
       tcheck("ai-count", await stepRun("ai-count", aw), " (one saved reply on file)");
       // the other script steps are NOT run here, one reason each; the K group above shows their BLOCKED path where one is cheap to reach
       const NOT_RUN_HERE = {
+        verify: "it re-reads the captures of a whole run (report.json and analysis.sheet.json); its K group row shows the BLOCKED path, and test-verify.mjs builds the fixture run and proves every verdict",
         classify: "it reads business.json from intake and writes business-definition.md for the owner to approve; the K group shows its BLOCKED path with no business.json",
         doctor: "a network call (the latest Common Crawl release)", vantage: "a browser and the machine's egress (exit 4 when it cannot verify)", snapshot: "a crawl of the live site",
         psi: "a key (PSI_API_KEY) and the PageSpeed API", crux: "a key (CRUX_API_KEY) and the CrUX API", intake: "the owner's answers (NEEDS-INPUT)", "city-centres": "a read of a public map (a network host)",

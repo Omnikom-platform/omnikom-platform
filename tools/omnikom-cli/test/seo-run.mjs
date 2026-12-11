@@ -137,6 +137,14 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const x = site(M(S('a'))), r = await run(x), lf = String((r.json && r.json.data && r.json.data.logFile) || '');
       check('A12b2d: a seo run with a test skillDir and no workspace writes under that skillDir and nothing under the worktree skill', r.exit === 0 && norm(lf).startsWith(norm(x.skill) + '/') && existsSync(join(x.skill, 'site-checks', HOST, '.pewp', 'seo-run.json')) && scList() === scBefore, `exit ${r.exit} log ${lf} before [${scBefore}] after [${scList()}]`);
     }
+    // ENGINE-F9: the REAL manifest's verify, verify-ai and client-copy (the kind of each step and the links among them) on a fixture skill: verify is a program step the
+    // runner runs (never WAITING for AI), and client-copy runs after verify while verify-ai waits for AI (no session here: the hardest case of ai off)
+    {
+      const RM = JSON.parse(readFileSync(join(REPO_ROOT, ...SKILL, 'pipeline.json'), 'utf8')), ids = ['verify', 'verify-ai', 'client-copy'];
+      const like = id => { const r = RM.steps.find(s => s.id === id) || {}, dependsOn = (r.dependsOn || []).filter(d => ids.includes(d)); return r.script ? S(id, { dependsOn, needsAi: r.needsAi }) : W(id, { dependsOn, needsBrowser: 'none', needsAi: r.needsAi ?? true }); };
+      const vx = site(M(...ids.map(like))), r = await run(vx), st = r.json && r.json.data ? states(r) : {};
+      check('ENGINE-F9: with the real manifest links, verify is RUN (a program step, not WAITING for AI) and client-copy is RUN after it while verify-ai is WAITING', st.verify === 'RUN' && st['client-copy'] === 'RUN' && st['verify-ai'] === 'WAITING', JSON.stringify(st) + ' exit ' + r.exit);
+    }
     // GRID-HOME: the CLI runner builds a step's command from the REAL pipeline.json with {data} = the client's run home; the real script, run with that command, must read and write that home and never the engine folder
     {
       const { makeVars, substitute } = await lib('seo-manifest.mjs'), { dataOf } = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'seo.mjs')).href);
