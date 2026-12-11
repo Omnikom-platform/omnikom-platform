@@ -20,7 +20,7 @@ import { startCluster, pidAlive } from './harness.mjs';
 import { importRepo } from '../lib/repo.mjs';
 import { unknownArgs, parsePart, shardChanged, readSeconds, planPartBudget } from './mutate-run.mjs';
 import { CHANGED_PARTS, PART_BUDGET_S } from '../lib/select.mjs';
-import { makeCopy, targetOf, suiteArgs, baselineArgs, mutantArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, planBaselineOnly, baselineOnlyResult, planOwn, changedFiles, changedRows, rowOwn, planChanged, classifyOwn, ownBaselineOk, ownSurvivedLine, ownLastLine, runChild, childLine, ownExit } from './mutate-run.mjs';
+import { makeCopy, targetOf, suiteArgs, baselineArgs, mutantArgs, classify, sweepCopies, onlyFilters, pickMutants, parseShard, shardMutants, planBaselineOnly, baselineOnlyResult, planOwn, skipsBaseline, changedFiles, changedRows, rowOwn, planChanged, classifyOwn, ownBaselineOk, ownSurvivedLine, ownLastLine, runChild, childLine, ownExit } from './mutate-run.mjs';
 
 const unknownWords = unknownArgs(process.argv, { '--only': 1, '--shard': 1, '--list': 0, '--own-baseline': 0, '--changed': 1, '--baseline-only': 0, '--part': 1 });
 if (unknownWords.length) { console.error(`mutate: unknown argument '${unknownWords[0]}'${unknownWords.length > 1 ? ` (and ${unknownWords.length - 1} more)` : ''} (known: --only TEXT, --shard i/N, --list, --own-baseline, --changed PATH, --baseline-only, --part i/N)`); process.exit(2); }
@@ -1268,6 +1268,7 @@ const MUTANTS = [
   ["own baseline: a row with no 6th slot is accepted [own-baseline]", "test/mutate-run.mjs", "const lacking = list.filter(m => !hasSlot(m));", "const lacking = list.filter(m => false);", 'unit', ['mutateRunTests']],
   ["own classify: a run with 0 checks is not broken, and a baseline with 0 checks passes [own-baseline]", "test/mutate-run.mjs", [["if (countChecks(r.out) === 0) return { state: 'broken'","if (false) return { state: 'broken'"],["b.status === 0 && countChecks(b.out) > 0","b.status === 0"]], undefined, 'unit', ['mutateRunTests']],
   ["run --modules: an unknown module name is accepted [own-baseline]", "test/run.mjs", "if (!wanted.length || unknown.length) {", "if (!wanted.length) {", 'unit', ['mutateRunTests']],
+  ["own baseline: shards 2 and up skip the baseline in own mode too [own-baseline]", "test/mutate-run.mjs", "shard.i > 1 && !ownBase &&", "shard.i > 1 &&", 'unit', ['mutateRunTests']],
   ["own pin: the list of CI files is empty [own-baseline]", "test/mutate-run.mjs", "ciPinHits = (root, files = CI_PIN_FILES) =>", "ciPinHits = (root, files = []) =>", 'unit', ['mutateRunTests']],
   ['baseline-only: the exit ignores the child [baseline-only]', 'test/mutate-run.mjs', "const ok = r.status === 0 && !r.killed;", 'const ok = true;', 'unit', ['mutateRunTests']],
   ["killer map: a row mapped to an unknown module is accepted [killer-map]", "test/mutate-run.mjs", "const unknown = slot.filter(x => !modules.includes(x));", "const unknown = [];", 'unit', ['mutateRunTests']],
@@ -1402,9 +1403,9 @@ try {
   // the baseline (the whole CLI suite, 2 to 3 minutes) runs once per CI run, in shard 1 and in a run without --shard; shards 2..N skip it: the `cli` job runs the same
   // suite on the same tree in the same runs (test/ci-heavy.mjs: a shard needs the mutants only when the suite is needed too), so a broken suite is red there
   // and a broken tree copy is red in shard 1. OMNIKOM_MUTANT_BASELINE=each brings the old behaviour back.
-  const skipBaseline = shard && shard.i > 1 && process.env.OMNIKOM_MUTANT_BASELINE !== 'each';
+  const skipBaseline = skipsBaseline(shard, ownBase, process.env);
   const base = skipBaseline ? null : copyCli();
-  const b = skipBaseline ? { status: 0, skipped: true, out: 'skipped in this shard (run in shard 1 and by the cli job)' } : await sh(chg && !ownBase && !needCluster ? suiteArgs(join(base, 'test', 'run.mjs'), 'unit', { bail: false }) : baselineArgs(join(base, 'test', 'run.mjs'), ownBase, ownBase ? plan.modules : []), { ...env, OMNIKOM_CLI_DIR: base });
+  const b = skipBaseline ? { status: 0, out: 'skipped in this shard (run in shard 1 and by the cli job)' } : await sh(chg && !ownBase && !needCluster ? suiteArgs(join(base, 'test', 'run.mjs'), 'unit', { bail: false }) : baselineArgs(join(base, 'test', 'run.mjs'), ownBase, ownBase ? plan.modules : []), { ...env, OMNIKOM_CLI_DIR: base });
   if (b.status !== 0 || (ownBase && !ownBaselineOk(b))) { console.log(`BASELINE FAILS: the unbroken copy does not pass (${childLine(b, LIMIT_MS)})\n${b.out.split('\n').filter(l => l.startsWith('FAIL')).join('\n')}${b.err}`); process.exitCode = 1; }
   else {
     console.log(`baseline${ownBase ? ` (own: ${plan.modules.join(',')})` : ''}: ${b.out.trim().split('\n').pop()}`);
