@@ -90,7 +90,7 @@ async function waitFor(fn, ms, step = 400) { const t0 = Date.now(); while (Date.
 // ---- launch the real Edge, drive it by CDP, hand the page session to work(), always clean up ----
 // deps = the test seam (a stub launcher, gate, CDP client); production passes none.
 export async function withEdge(opts, work) {
-  const { socksPort = portForExit('us'), profileName = 'omnikom-audit-browser', deps = {} } = opts;
+  const { socksPort = portForExit('us'), profileName = 'omnikom-audit-browser', deps = {}, signal: sig = null } = opts;   // sig = the stage-2 per-read timeout: it ends work() so the finally closes this Edge and its profile
   const spawnEdge = deps.spawn || spawn, openCdp = deps.cdpConn || cdpConn, kill = deps.killByProfile || killByProfile;
   const gate = await (deps.exitIsUS || exitIsUS)(socksPort);
   if (!gate.ok) { const why = 'US exit gate failed (' + (gate.error || 'loc=' + gate.loc + ' ip=' + gate.ip) + '): no browser opened'; throw gate.code ? new EngineError(gate.code, why, { exit: gate.exit }) : new Error(why); }
@@ -136,7 +136,10 @@ export async function withEdge(opts, work) {
       throw lastErr;
     }
     // Connected. Run the caller's work exactly once -- a live Google load is never retried (M373 pacing).
-    try { return await work(conn, { runId, port, pid: proc.pid }); } finally { await cleanup(); }
+    let onAbort;
+    const aborted = new Promise((_, rej) => { if (!sig) return; onAbort = () => rej(new Error('read aborted')); if (sig.aborted) onAbort(); else sig.addEventListener('abort', onAbort, { once: true }); });
+    aborted.catch(() => {});
+    try { const w = Promise.resolve().then(() => work(conn, { runId, port, pid: proc.pid })); w.catch(() => {}); return await Promise.race([w, aborted]); } finally { if (sig && onAbort) sig.removeEventListener('abort', onAbort); await cleanup(); }
   }
   throw lastErr || new Error('withEdge: all launch attempts failed');
 }
@@ -238,8 +241,8 @@ export async function dry({ url = 'https://example.com/', socksPort = portForExi
 // opts: { query, city, geo, which:'serp'|'trends', socksPort, dumpDir, lane }
 // returns {rows, footer, footerCity, robot} for serp, or {series, regions, robot} for trends.
 export async function read(opts) {
-  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null } = opts;
-  return withEdge({ socksPort }, async (conn, { runId, port, pid }) => {
+  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null } = opts;
+  return withEdge({ socksPort, signal }, async (conn, { runId, port, pid }) => {
     if (which === 'serp') {
       const url = 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&num=20&pws=0&gl=us&hl=en';
       laneLog(lane || runId, url, port);

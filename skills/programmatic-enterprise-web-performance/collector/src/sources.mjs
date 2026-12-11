@@ -10,7 +10,7 @@ import { portForExit } from './exits.mjs';
 // Google organic reads go through the US real, non-headless Edge FIRST (owner proof 2026-11-21); the headless datacenter read is only the fallback when the reader could not run (readSerp, us-browser-fallback.mjs).
 // The read leaves by the socks port of the exit collect gave this job (exits.mjs); geo is the Trends/Google region, never an exit name. `read` is the test seam.
 export async function serpViaUsBrowser(job, read = usBrowserRead) {
-  const r = await read({ which: 'serp', query: job.s.query, city: job.s.city, socksPort: portForExit(job.egress) ?? undefined, dumpDir: job.keepDir });
+  const r = await read({ which: 'serp', query: job.s.query, city: job.s.city, signal: job.signal, socksPort: portForExit(job.egress) ?? undefined, dumpDir: job.keepDir });
   // {robot:true} | {blocked:true,wall} | {serp,footerCity} -- us-browser-fallback.mjs (pure, unit-tested); wallKind + wallText say why a wall held (stage2 outcome line)
   return { ...usReaderToFb(r), wallKind: r && r.wallKind, wallText: r && r.wallText, recovered: r && r.recovered, edgePid: r && r.edgePid };
 }
@@ -61,6 +61,7 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0', s
     const url = 'https://www.google.com/search?q=' + encodeURIComponent(job.s.query) + '&num=20&pws=0&gl=us&hl=en&uule=' + encodeURIComponent(u);
     const serpDevice = job.s.device || 'desktop';
     const headlessRead = async () => {
+      if (job.signal && job.signal.aborted) return { r: { result: 'ERROR', error: 'read aborted at the timeout' }, swaps: 0 };   // a cut read never starts the headless path
       try { return await withSwap(pid, headless, (p, h) => readPage({ url, selector: 'a h3', egress: job.egress || 'us', profileId: p, headless: h, extract: 'serp', device: serpDevice })); }
       catch (e) { return { r: { result: 'ERROR', error: String(e.message).slice(0, 120) }, swaps: 0 }; }
     };
