@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { Children, isValidElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../supabase', () => ({ supabase: {} }));
@@ -9,6 +12,7 @@ import { text, walk } from './tree.test.kit';
 const fromFixture = fixture.clients as unknown as ClientRow[];
 const many = (n: number): ClientRow[] => Array.from({ length: n }, (_, i) => ({ ...fromFixture[0]!, id: `id-${i}`, slug: `test-client-${i}`, name: `TEST client ${i}` }));
 const rowsOf = (tree: ReturnType<typeof ClientListView>) => walk(tree).filter(e => e.props['data-client'] !== undefined);
+const ROW_CSS = readFileSync(resolve(import.meta.dirname, 'Staff.module.css'), 'utf8');
 
 describe('ClientListView', () => {
   it('draws one row per client of the board answer, and the count is the answer\'s own', () => {
@@ -59,6 +63,14 @@ describe('ClientListView', () => {
     for (const c of list) expect(c.slug).not.toBe(c.id);
     for (const r of rows) expect(wsOf(r)[0]).not.toMatch(/^id-/);
   });
+  it('a row holds one box per column of its grid, so no link shares a cell with another at 390 or wraps under the name at 1440 (measured: Finish adding, Parts and Dashboard drawn on one spot at 390)', () => {
+    const cols = (/\.row \{[^}]*grid-template-columns: ([^;]+);/.exec(ROW_CSS)?.[1] ?? '').split(/\s+(?![^(]*\))/).length;
+    expect(cols).toBe(4);
+    const [a] = many(1);
+    for (const r of rowsOf(ClientListView({ rows: [{ ...need(a, 'a'), answers: { count: 1 } }] }))) {
+      expect(Children.toArray(r.props.children as never).filter(isValidElement)).toHaveLength(cols);
+    }
+  });
   it('with no client: the empty words, and still the way to add one', () => {
     const tree = ClientListView({ rows: [] });
     expect(rowsOf(tree)).toHaveLength(0);
@@ -74,4 +86,11 @@ vi.mock('../../data', () => ({ useClientBoard: () => ({ data: [], isLoading: fal
 vi.mock('@tanstack/react-router', () => ({ Link: () => null }));
 describe('the tab title (STAFF-WORDS)', () => {
   it('the clients screen is titled Clients', () => { expect(titleOf(ClientList, {})).toBe('Clients'); });
+  it('a client with fewer answers than the add form asks for has a Finish adding link to its own wizard; one with enough has none', () => {
+    const [a, b] = many(2);
+    const tree = ClientListView({ rows: [{ ...need(a, 'a'), answers: { count: 1 } }, { ...need(b, 'b'), answers: { count: 12 } }] });
+    const links = walk(tree).filter(e => e.props.to === '/staff/add/$ws');
+    expect(links.map(l => (l.props.params as { ws: string }).ws)).toEqual(['id-0']);
+    expect(text(need(links[0], 'link'))).toBe('Finish adding');
+  });
 });

@@ -18,6 +18,7 @@ import { NotFound } from './pages/NotFound';
 import { StaffShell } from './pages/staff/StaffShell';
 import { ClientList } from './pages/staff/ClientList';
 import { AddClient } from './pages/staff/AddClient';
+import { AddClientResume } from './pages/staff/AddClientResume';
 import { Run } from './pages/staff/Run';
 import { Parts } from './pages/staff/Parts';
 import { ClientPage } from './pages/staff/ClientPage';
@@ -84,6 +85,7 @@ const workspacesRoute = createRoute({ getParentRoute: () => authedRoute, path: '
 const staffRoute = createRoute({ getParentRoute: () => authedRoute, path: 'staff', component: StaffShell });
 const staffIndexRoute = createRoute({ getParentRoute: () => staffRoute, path: '/', component: ClientList });
 const staffAddRoute = createRoute({ getParentRoute: () => staffRoute, path: 'add', component: AddClient });
+const staffAddResumeRoute = createRoute({ getParentRoute: () => staffRoute, path: 'add/$ws', component: AddClientResume });
 const staffRunRoute = createRoute({ getParentRoute: () => staffRoute, path: 'run/$ws', component: Run });
 const staffClientRoute = createRoute({ getParentRoute: () => staffRoute, path: 'client/$ws', component: ClientPage });
 const staffPartsRoute = createRoute({ getParentRoute: () => staffRoute, path: 'parts/$ws', component: Parts });
@@ -125,7 +127,7 @@ const routeTree = rootRoute.addChildren([
   confirmRoute,
   authedRoute.addChildren([
     workspacesRoute,
-    staffRoute.addChildren([staffIndexRoute, staffAddRoute, staffRunRoute, staffPartsRoute, staffClientRoute]),
+    staffRoute.addChildren([staffIndexRoute, staffAddRoute, staffAddResumeRoute, staffRunRoute, staffPartsRoute, staffClientRoute]),
     wsRoute.addChildren([wsIndexRoute, leadsRoute.addChildren([leadsIndexRoute, addLeadRoute, importRoute, leadRoute]), siteRoute.addChildren([siteIndexRoute, mediaRoute, itemRoute]), settingsRoute, searchRoute]),
   ]),
 ]);

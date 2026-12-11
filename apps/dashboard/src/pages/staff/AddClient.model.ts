@@ -61,9 +61,10 @@ export async function saveType(api: Api, ws: string, type: string): Promise<Answ
   return text(type) ? setAnswer(api, ws, 'position.type', text(type), 'business') : null;
 }
 
-/** Steps 2 and 3: "has none" writes the value none; "has one" needs the link. */
+/** Steps 2 and 3: "has none" writes the value none; "has one" needs the link, except for the Google business profile: with no link it writes unknown and the run finds the profile (it is confirmed at confirm-profile). */
 export async function saveLink(api: Api, ws: string, question: 'position.site' | 'position.profile', step: string, pick: 'has' | 'none', url: string): Promise<Answer> {
   if (pick === 'none') return setAnswer(api, ws, question, 'none', step);
+  if (question === 'position.profile' && !text(url)) return setAnswer(api, ws, question, 'unknown', step);
   if (!/^https?:\/\/\S+$/i.test(text(url))) throw new FormProblem(t('DP-1.7-13', 'Paste the link, starting with https://'));
   return setAnswer(api, ws, question, text(url), step);
 }
@@ -141,6 +142,7 @@ export function describe(a: Answer): { label: string; text: string } {
     const p = v as Record<string, string>;
     return { label, text: [p.kind === 'branch' ? t('DP-1.7-13', 'Branch') : t('DP-1.7-13', 'City served'), p.city + ', ' + p.state, p.address].filter(Boolean).join(', ') };
   }
+  if (v === 'unknown' && a.question === 'position.profile') return { label, text: t('DP-1.7-13', 'Not known yet') };
   if (v === 'none') return { label, text: a.question === 'position.site' ? t('DP-1.7-13', 'Has no site') : t('DP-1.7-13', 'Has none') };
   if (a.question === 'position.reach' && typeof v === 'string') return { label, text: REACH_LABEL[v] ?? v };
   if (Array.isArray(v)) return { label, text: v.length ? v.join(', ') : t('DP-1.7-13', 'None') };
@@ -151,4 +153,42 @@ export function describe(a: Answer): { label: string; text: string } {
 /** Step 7: every answer, in the order given, with the business first. */
 export function reviewRows(name: string, industry: string, answers: Answer[]): { label: string; text: string; answer?: Answer }[] {
   return [{ label: 'Name', text: name }, { label: 'Industry', text: INDUSTRIES.find(o => o.value === industry)?.label ?? industry }, ...answers.map(a => ({ ...describe(a), answer: a }))];
+}
+
+/** A row of business_answers as the staff read returns it. */
+export type AnswerRow = { id: string; question: string; item: string; value: unknown; source: string; by_step: string | null; confirmed_at: string | null };
+
+/** A stored row as the wizard's answer: what was given, by which step, confirmed or not. */
+export function answerFromRow(r: AnswerRow): Answer {
+  return { id: r.id, question: r.question, item: r.item, value: r.value, source: r.source, step: r.by_step ?? '', confirmed: r.confirmed_at !== null };
+}
+
+/** The eight questions of step 6 (the questions its set_answer calls write). */
+export const INTAKE_QUESTIONS = ['kind', 'offer', 'audience', 'goals', 'competitors', 'brand.constraints', 'existing.searchConsole', 'launchState'];
+/** What a finished add holds: the site, the profile, the reach, at least one place and the eight questions (the type is optional). */
+export const ANSWERS_NEEDED = 4 + INTAKE_QUESTIONS.length;
+
+/** The first step (index into the seven) with nothing answered, for a client that exists: the business step is done. 6 = every step answered, the review. */
+export function firstOpenStep(answers: { question: string }[]): number {
+  const has = (q: string) => answers.some(a => a.question === q);
+  if (!has('position.site')) return 1;
+  if (!has('position.profile')) return 2;
+  if (!has('position.reach')) return 3;
+  if (!has('position.place')) return 4;
+  if (!INTAKE_QUESTIONS.every(has)) return 5;
+  return 6;
+}
+
+/** What an existing client gives the wizard: its id, name and industry, the answers it holds and the step to open at. */
+export function resumeFrom(client: { id: string; name: string; industry: string }, rows: AnswerRow[]): { ws: string; biz: { name: string; industry: string }; answers: Answer[]; step: number } {
+  const answers = rows.map(answerFromRow);
+  return { ws: client.id, biz: { name: client.name, industry: client.industry }, answers, step: firstOpenStep(answers) };
+}
+
+/** Answers saved again replace the ones given (same question and item), in place; new ones go last. */
+export function mergeAnswers(old: Answer[], more: Answer[]): Answer[] {
+  const key = (a: Answer) => a.question + '\u0000' + a.item;
+  const out = [...old];
+  for (const a of more) { const i = out.findIndex(x => key(x) === key(a)); if (i >= 0) out[i] = a; else out.push(a); }
+  return out;
 }

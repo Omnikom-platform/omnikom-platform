@@ -6,7 +6,9 @@ import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import css from './Staff.module.css';
 
-export type ClientRow = { id: string; name: string; slug: string; industry: string; site: { domain: string | null; state: string } | null };
+import { ANSWERS_NEEDED } from './AddClient.model';
+
+export type ClientRow = { id: string; name: string; slug: string; industry: string; site: { domain: string | null; state: string } | null; answers?: { count: number } };
 
 /** The staff's first screen (DP-1.7-12): every client of the board, one row each, with the way to its parts and the way to add one. A plain function of its rows. */
 export function ClientListView({ rows }: { rows: ClientRow[] }) {
@@ -24,8 +26,11 @@ export function ClientListView({ rows }: { rows: ClientRow[] }) {
               <Link to="/staff/client/$ws" params={{ ws: c.id }} className={css.name} data-plan="DP-1.7-12">{c.name}</Link>
               <span className={css.muted}>{c.industry}</span>
               <span className={css.muted} data-plan="DP-1.7-12">{c.site ? c.site.state : 'No site yet'}</span>
-              <Link to="/staff/parts/$ws" params={{ ws: c.id }} className={css.link} data-plan="DP-1.7-12" aria-label={`Parts of ${c.name}`}>Parts</Link>
-              <Link to="/w/$ws/leads" params={{ ws: c.slug }} className={css.link} data-plan="DP-1.7-12" aria-label={`Open ${c.name}'s dashboard`}>Dashboard</Link>
+              <span className={css.links}>
+                {c.answers && c.answers.count < ANSWERS_NEEDED && <Link to="/staff/add/$ws" params={{ ws: c.id }} className={css.link} data-plan="DP-1.7-12" aria-label={`Finish adding ${c.name}`}>Finish adding</Link>}
+                <Link to="/staff/parts/$ws" params={{ ws: c.id }} className={css.link} data-plan="DP-1.7-12" aria-label={`Parts of ${c.name}`}>Parts</Link>
+                <Link to="/w/$ws/leads" params={{ ws: c.slug }} className={css.link} data-plan="DP-1.7-12" aria-label={`Open ${c.name}'s dashboard`}>Dashboard</Link>
+              </span>
             </li>
           ))}
         </ul>
