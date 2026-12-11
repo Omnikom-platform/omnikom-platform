@@ -1,9 +1,24 @@
-// Loaded with `node --import scripts/netguard-import.mjs <script>` by the tests that run a real script: every non-local request (fetch, http,
-// https) is refused and, when PEWP_NETGUARD_LOG is set, logged there. Nothing here talks to a network.
+// Loaded with `node --import scripts/netguard-import.mjs <script>` for EVERY test (ci-tests.mjs, lib-test-kit.mjs at its top, NODE_OPTIONS in node children).
+// Three refusals, all logged to PEWP_NETGUARD_LOG when it is set; nothing here talks to a network:
+//  1. fetch, http and https: every non-local request (local = 127.0.0.1, localhost, ::1).
+//  2. child processes (TEST-PRELOAD, 2026-12-11: a test with a missing stub opened six real Edges): spawn, spawnSync, exec, execSync, execFile,
+//     execFileSync and fork refuse every program but node itself (process.execPath), git, and taskkill/kill on a pid this process spawned.
+//     cmd.exe and any shell option (shell: true; exec and execSync always use a shell) are refused. A test that truly needs one names it in
+//     process.env.PEWP_GUARD_ALLOW (comma list: a program name without .exe, "cmd", or "shell"), with the reason in a comment beside it.
+//     The refusal throws "TEST GUARD: refused child <program>".
+//  3. sockets (net.Socket.prototype.connect, so net.connect, net.createConnection, tls.connect and undici): a non-local host, and on a local
+//     host the US exits 1081-1085 and the owner's debug Edge 9333. Throws "TEST GUARD: refused socket <host>:<port>".
+// A node child gets this file in its NODE_OPTIONS, so the guard follows every node a test starts.
 import fs from "node:fs";
+import path from "node:path";
+import net from "node:net";
 import http from "node:http";
 import https from "node:https";
+import util from "node:util";
+import cp from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
 
+const SELF = import.meta.url;
 const log = (s) => { if (process.env.PEWP_NETGUARD_LOG) { try { fs.appendFileSync(process.env.PEWP_NETGUARD_LOG, s + "\n"); } catch {} } };
 const local = (h) => /^(127\.0\.0\.1|localhost|\[::1\]|::1)$/.test(String(h || ""));
 const realFetch = globalThis.fetch;
@@ -18,7 +33,92 @@ for (const mod of [http, https]) for (const fn of ["request", "get"]) {
   mod[fn] = function (...a) {
     const o = a[0];
     const h = typeof o === "string" ? (() => { try { return new URL(o).hostname; } catch { return ""; } })() : o instanceof URL ? o.hostname : (o?.hostname || o?.host || "");
-    if (!local(String(h).replace(/:\d+$/, ""))) { log(fn + " " + h); throw new Error("NETWORK GUARD: refused non-local request " + h); }
+    if (!local(String(h).replace(/:\d+$/, "")) && !allowedRaw().has("socket:" + String(h).replace(/:\d+$/, "").toLowerCase())) { log(fn + " " + h); throw new Error("NETWORK GUARD: refused non-local request " + h); }
     return real.apply(this, a);
   };
 }
+
+// ---- sockets ----
+const BLOCKED_PORTS = new Set([1081, 1082, 1083, 1084, 1085, 9333]);
+const realConnect = net.Socket.prototype.connect;
+net.Socket.prototype.connect = function (...a) {
+  let o = a[0];
+  if (Array.isArray(o)) o = o[0];
+  else if (typeof o === "number" || (typeof o === "string" && /^\d+$/.test(o))) o = { port: Number(o), host: typeof a[1] === "string" ? a[1] : undefined };
+  if (o && typeof o === "object" && !o.path) {
+    const host = String(o.host || o.hostname || "localhost"), port = Number(o.port);
+    if ((!local(host) && !allowedRaw().has("socket:" + host.toLowerCase())) || BLOCKED_PORTS.has(port)) { const m = "TEST GUARD: refused socket " + host + ":" + port; log(m); throw new Error(m); }
+  }
+  return realConnect.apply(this, a);
+};
+
+// ---- child processes ----
+const real = { spawn: cp.spawn, spawnSync: cp.spawnSync, exec: cp.exec, execSync: cp.execSync, execFile: cp.execFile, execFileSync: cp.execFileSync, fork: cp.fork };
+export const rawChild = real;   // for test-test-guard.mjs only: it starts children with their own guard and their own NODE_OPTIONS
+const norm = (p) => path.resolve(String(p)).toLowerCase();
+const nameOf = (f) => path.basename(String(f).replace(/\\/g, "/")).toLowerCase().replace(/\.(exe|cmd|bat|com)$/, "");
+const allowedRaw = () => new Set(String(process.env.PEWP_GUARD_ALLOW || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
+const allowed = () => new Set([...allowedRaw()].filter((x) => !x.startsWith("socket:")).map(nameOf));
+const ownPids = new Set();
+const refuse = (what) => { const m = "TEST GUARD: refused child " + what; log(m); throw new Error(m); };
+const isNode = (f) => nameOf(f) === "node" && (path.isAbsolute(String(f)) ? norm(f) === norm(process.execPath) : true);
+const objAt = (a, i) => (a[i] && typeof a[i] === "object" && !Array.isArray(a[i]) ? a[i] : null);
+
+function check(file, args, opts) {
+  const shown = path.basename(String(file).replace(/\\/g, "/"));
+  const n = nameOf(file), allow = allowed();
+  if (opts && opts.shell) { if (!allow.has("shell")) refuse("shell " + shown); return true; }   // a named shell line: the programs it starts are guarded through NODE_OPTIONS
+  if (norm(file) === norm(process.execPath) || (n === "node" && !path.isAbsolute(String(file)))) return true;   // node itself
+  if (n === "cmd" && !allow.has("cmd")) refuse(shown);
+  if (n === "git" || allow.has(n)) return false;
+  if (n === "taskkill" || n === "kill") {
+    const list = (args || []).map(String);
+    const pids = n === "taskkill" ? list.filter((x, i) => /^\/pid$/i.test(list[i - 1] || "")) : list.filter((x) => /^\d+$/.test(x));
+    if (pids.length && pids.every((p) => ownPids.has(Number(p)))) return false;
+    refuse(shown + " on a pid this process did not spawn");
+  }
+  refuse(shown);
+}
+// the env of a node child carries this guard: appended to NODE_OPTIONS, whatever the caller put there (also an empty string)
+function withGuardEnv(a, optIdx) {
+  const o = objAt(a, optIdx), base = (o && o.env) || process.env, cur = String(base.NODE_OPTIONS || "");
+  if (cur.includes(SELF)) return a;
+  const env = { ...base, NODE_OPTIONS: (cur + " --import " + SELF).trim() };
+  const b = a.slice();
+  if (o) b[optIdx] = { ...o, env }; else b.splice(optIdx, 0, { env });
+  return b;
+}
+const optIndex = (a) => (Array.isArray(a[1]) ? 2 : 1);
+const wrapSpawn = (name, isSync) => function (...a) {
+  const args = Array.isArray(a[1]) ? a[1] : [], i = optIndex(a), opts = objAt(a, i);
+  const node = check(a[0], args, opts);
+  const r = real[name].apply(this, node ? withGuardEnv(a, i) : a);
+  const pid = isSync ? r && r.pid : r && r.pid;
+  if (pid) ownPids.add(pid);
+  return r;
+};
+const wrapFile = (name) => function (...a) {
+  const args = Array.isArray(a[1]) ? a[1] : [], i = optIndex(a), opts = objAt(a, i);
+  const node = check(a[0], args, opts);
+  const r = real[name].apply(this, node ? withGuardEnv(a, i) : a);
+  if (r && r.pid) ownPids.add(r.pid);
+  return r;
+};
+const wrapShell = (name) => function (...a) {
+  const first = String(a[0] || "").trim().split(/\s+/)[0];
+  if (!allowed().has("shell")) refuse("shell " + (first ? path.basename(first.replace(/\\/g, "/")) : "(empty)"));
+  const r = real[name].apply(this, withGuardEnv(a, 1));
+  if (r && r.pid) ownPids.add(r.pid);
+  return r;
+};
+cp.spawn = wrapSpawn("spawn"); cp.spawnSync = wrapSpawn("spawnSync", true);
+cp.execFile = wrapFile("execFile"); cp.execFileSync = function (...a) { const args = Array.isArray(a[1]) ? a[1] : [], i = optIndex(a), node = check(a[0], args, objAt(a, i)); return real.execFileSync.apply(this, node ? withGuardEnv(a, i) : a); };
+cp.exec = wrapShell("exec"); cp.execSync = wrapShell("execSync");
+cp.fork = function (mod, ...rest) {
+  const a = [mod, ...rest], args = Array.isArray(a[1]) ? a[1] : [], i = optIndex(a);
+  const r = real.fork.apply(this, withGuardEnv(a, i));
+  if (r && r.pid) ownPids.add(r.pid);
+  return r;
+};
+for (const k of ["exec", "execFile"]) cp[k][util.promisify.custom] = (...a) => new Promise((res, rej) => { cp[k](...a, (err, stdout, stderr) => (err ? rej(Object.assign(err, { stdout, stderr })) : res({ stdout, stderr }))); });
+syncBuiltinESMExports();

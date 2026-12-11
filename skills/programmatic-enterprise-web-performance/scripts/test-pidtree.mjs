@@ -6,6 +6,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+// PEWP_GUARD_ALLOW (TEST-PRELOAD): powershell and ps read the process list (read-only); msedge is the DECOY, a copy of node renamed msedge.exe that only idles (never the real Edge); taskkill stops the decoy pids the test started
+process.env.PEWP_GUARD_ALLOW = "powershell,ps,msedge,taskkill";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";

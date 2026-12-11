@@ -9,6 +9,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checker, main, mkTmp, rmTmp } from "./lib-test-kit.mjs";
 
+// PEWP_GUARD_ALLOW=taskkill: the cleanup below stops the grandchild and child pids a fixture wrote to a file (stopPid), pids this process did not spawn itself
+process.env.PEWP_GUARD_ALLOW = "taskkill";
 const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = A.includes("--scripts") ? path.resolve(A[A.indexOf("--scripts") + 1]) : here;

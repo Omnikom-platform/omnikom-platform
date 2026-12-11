@@ -155,7 +155,7 @@ async function runScenarios(sdir, only = null) {
       const { port } = srv;
       const ext = Object.values(os.networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal);
       let probe = "no external interface to probe";
-      if (ext) { const r = await new Promise((resolve) => { const q = http.get({ host: ext.address, port, timeout: 2500 }, (x) => { x.resume(); resolve(`answered ${x.statusCode}`); }); q.on("error", (e) => resolve(`refused: ${e.code}`)); q.on("timeout", () => { q.destroy(); resolve("refused: timeout"); }); }); probe = r; }
+      if (ext) { process.env.PEWP_GUARD_ALLOW = "socket:" + ext.address; /* TEST-PRELOAD: this probe asks the machine's own network address and must see it refuse; only that address is named */ const r = await new Promise((resolve) => { const q = http.get({ host: ext.address, port, timeout: 2500 }, (x) => { x.resume(); resolve(`answered ${x.statusCode}`); }); q.on("error", (e) => resolve(`refused: ${e.code}`)); q.on("timeout", () => { q.destroy(); resolve("refused: timeout"); }); }); probe = r; }
       check("S1: the receiver listens on 127.0.0.1 only (startup line says so, and the machine's own network address is refused)", srv.addr === "127.0.0.1" && !/answered/.test(probe), `${srv.addr} | ${probe}`);
 
       const good = cap();

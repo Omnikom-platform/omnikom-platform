@@ -10,6 +10,8 @@ import http from "node:http";
 import zlib from "node:zlib";
 import crypto from "node:crypto";
 import { spawnSync, spawn } from "node:child_process";
+// TEST-PRELOAD seam: doctor.mjs runs `claude --version` when a claude is on PATH; the test never starts a real claude, so PATH loses every folder that holds one (doctor then reports "not found on PATH")
+process.env.PATH = String(process.env.PATH || process.env.Path || "").split(path.delimiter).filter((d) => d && !["claude.exe", "claude.cmd", "claude.bat", "claude"].some((n) => fs.existsSync(path.join(d, n)))).join(path.delimiter);
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);

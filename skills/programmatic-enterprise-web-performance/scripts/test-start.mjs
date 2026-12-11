@@ -9,6 +9,8 @@ import { isMain } from "./lib-main.mjs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
+// PEWP_GUARD_ALLOW (TEST-PRELOAD): case F runs the real doctor.mjs, whose only outside call is 'claude --version' (the version probe: no model call, no network)
+process.env.PEWP_GUARD_ALLOW = "claude";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { testTmp } from "./lib-test-kit.mjs";
 
