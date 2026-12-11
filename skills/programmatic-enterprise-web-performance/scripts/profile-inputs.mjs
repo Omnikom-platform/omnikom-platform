@@ -37,6 +37,7 @@ export const CHECKS = {
   placeList: (v) => Array.isArray(v),
 };
 
+const STAFF_KEYS = ["question", "noLinkReason", "noneFoundAnswer", "notConfirmed", "waitingOne", "waitingMany", "waitingGeneral"]; // the staff dashboard's words for the profile question
 export function validateContract(c) {
   const errors = [], ids = new Set();
   for (const r of rowsOf(c)) {
@@ -47,6 +48,7 @@ export function validateContract(c) {
     if (!Array.isArray(r.requiredAt) || r.requiredAt.some((s) => !STEPS.includes(s))) errors.push("requiredAt is not a list of steps: " + r.id);
     const asked = r.who !== "default";
     if (asked && !String(r.question?.question || "").trim()) errors.push("row has no question text (question.question): " + r.id);
+    if (r.id === "position.place") for (const k of STAFF_KEYS) if (!String(r.question?.staff?.[k] || "").trim()) errors.push("staff word missing (question.staff." + k + "): " + r.id);
     if (r.check === "enum" && !(r.values || []).length) errors.push("enum row has no values: " + r.id);
   }
   for (const id of REQUIRED_IDS) if (!ids.has(id)) errors.push("required row missing from the list: " + id);
