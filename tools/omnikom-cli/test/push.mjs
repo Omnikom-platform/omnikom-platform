@@ -4,7 +4,8 @@
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SHA = 'a'.repeat(40), BASE = 'b'.repeat(40), VER = '9.9.9', ARCH_SHA = 'c'.repeat(64);
@@ -69,12 +70,12 @@ export async function pushTests({ check, cli }) {
 
   // happy path
   { const r = await run();
-    said('a clean check branch is pushed once: exit 0, the plain git push of the branch to backup-gh', r.exit === 0 && r.pushed.length === 1 && JSON.stringify(r.pushed[0].args) === JSON.stringify(['push', 'backup-gh', 'check/cli/push-tool']), r.all.slice(0, 300) + ' ' + JSON.stringify(r.pushed));
+    said('a clean check branch is pushed once: exit 0, git push of the scanned sha as SHA:refs/heads/branch to backup-gh', r.exit === 0 && r.pushed.length === 1 && JSON.stringify(r.pushed[0].args) === JSON.stringify(['push', 'backup-gh', SHA + ':refs/heads/check/cli/push-tool']), r.all.slice(0, 300) + ' ' + JSON.stringify(r.pushed));
     said('the output is at most 8 lines and names the gitleaks path, its version, the merge base and the run', r.lines.length <= 8 && r.stdout.includes(join('.tools', 'bin', 'gitleaks')) && r.stdout.includes(VER) && r.stdout.includes(BASE.slice(0, 8)) && /CI: run 55/.test(r.stdout), r.stdout);
     said('every child is started by an args array with a timeout and no shell', r.f.calls.filter(c => c.cmd !== 'gh').every(c => Array.isArray(c.args) && Number(c.opts.timeout) > 0 && !c.opts.shell), JSON.stringify(r.f.calls.filter(c => c.cmd !== 'gh' && !(Number(c.opts.timeout) > 0)).map(c => c.args.slice(0, 2))));
     const gh = r.f.calls.find(c => c.cmd === 'gh');
     said('the run is asked by commit sha', Boolean(gh) && gh.args.includes('--commit') && gh.args[gh.args.indexOf('--commit') + 1] === SHA, JSON.stringify(gh));
-    said('step order: protect, then detect over base..HEAD, then the target checks, then the push', (() => { const i = k => r.f.calls.findIndex(k); const p = i(c => c.args[0] === 'protect'), d = i(c => c.args[0] === 'detect'), t = i(c => c.cmd === process.execPath), u = i(c => c.args[0] === 'push'); return p >= 0 && p < d && d < t && t < u && r.f.calls[d].args.join(' ').includes(BASE + '..HEAD'); })(), r.f.calls.map(c => c.args[0]).join(','));
+    said('step order: protect, then detect over base..HEAD, then the target checks, then the push', (() => { const i = k => r.f.calls.findIndex(k); const p = i(c => c.args[0] === 'protect'), d = i(c => c.args[0] === 'detect'), t = i(c => c.cmd === process.execPath), u = i(c => c.args[0] === 'push'); return p >= 0 && p < d && d < t && t < u && r.f.calls[d].args.join(' ').includes(BASE + '..' + SHA) && !r.f.calls[d].args.join(' ').includes('..HEAD'); })(), r.f.calls.map(c => c.args[0]).join(','));
   }
   // gitleaks
   { const r = await run([], { world: { protect: 1 } });
@@ -130,7 +131,7 @@ export async function pushTests({ check, cli }) {
   // push
   { const r = await run(['--replace', 'd'.repeat(40)]);
     const a = r.pushed[0] && r.pushed[0].args;
-    said('--replace <sha> pushes with --force-with-lease=<branch>:<sha>, never a bare force', r.exit === 0 && Boolean(a) && a.includes('--force-with-lease=check/cli/push-tool:' + 'd'.repeat(40)) && !a.includes('--force') && !a.includes('-f'), JSON.stringify(a)); }
+    said('--replace <sha> pushes with --force-with-lease=<branch>:<sha>, never a bare force', r.exit === 0 && Boolean(a) && a.includes('--force-with-lease=check/cli/push-tool:' + 'd'.repeat(40)) && a.includes(SHA + ':refs/heads/check/cli/push-tool') && !a.includes('check/cli/push-tool') && !a.includes('--force') && !a.includes('-f'), JSON.stringify(a)); }
   { const r = await run(['--replace', 'not-a-sha']);
     said('--replace needs a sha: exit 2, nothing pushed', r.exit === 2 && r.pushed.length === 0, r.all.slice(0, 200)); }
   { const r = await run([], {}, world({ pushExit: 1, pushErr: 'rejected: stale info\nhint' }));
@@ -141,6 +142,57 @@ export async function pushTests({ check, cli }) {
   { const r = await run([], { runs: [{ databaseId: 9, headSha: 'f'.repeat(40), headBranch: 'check/cli/push-tool', status: 'completed', conclusion: 'success', url: 'u9' }] });
     said('no run of that sha: exit 0, "CI: no run yet" with the exact gh command', r.exit === 0 && /CI: no run yet/.test(r.stdout) && r.stdout.includes('gh run list --commit ' + SHA), r.stdout);
     said('the wait for a run is bounded, with an interval of 10 s or more', r.f.sleeps.length > 0 && r.f.sleeps.length <= 20 && r.f.sleeps.every(ms => ms >= 10000), JSON.stringify(r.f.sleeps)); }
+  // P-EXACT: real git, a local bare remote; the fake gitleaks makes a late commit (with a random fake token) at detect, as another session would
+  { const AL = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    const fakeToken = () => 'gh' + 'p_' + [...randomBytes(36)].map(b => AL[b % AL.length]).join('');
+    const GENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_AUTHOR_NAME: 'zed', GIT_AUTHOR_EMAIL: 'z@example.invalid', GIT_COMMITTER_NAME: 'zed', GIT_COMMITTER_EMAIL: 'z@example.invalid' };
+    for (const k of Object.keys(GENV)) if (/^GIT_(DIR|WORK_TREE|INDEX_FILE|PREFIX|OBJECT_DIRECTORY|COMMON_DIR|NAMESPACE)$/.test(k)) delete GENV[k];
+    const git = (cwd, ...a) => { const r = spawnSync('git', a, { cwd, encoding: 'utf8', timeout: 60000, env: GENV }); if (r.status !== 0) throw new Error('git ' + a.join(' ') + ': ' + r.stderr); return r.stdout.trim(); };
+    const put = (dir, files) => { for (const [p, t] of Object.entries(files)) { mkdirSync(dirname(join(dir, p)), { recursive: true }); writeFileSync(join(dir, p), t); } };
+    const exact = async (o) => {
+      const repo = join(root, 'x' + (++n)), bare = join(root, 'x' + n + '.git');
+      git(root, 'init', '-q', '--bare', '-b', 'master', bare);
+      mkdirSync(repo); git(repo, 'init', '-q', '-b', 'master'); git(repo, 'config', 'core.autocrlf', 'false');
+      put(repo, { 'docs/departments/cli-and-testing.md': '# charter\n', 'a.txt': 'a\n' });
+      git(repo, 'add', '-A'); git(repo, 'commit', '-q', '-m', 'base');
+      git(repo, 'remote', 'add', 'backup-gh', bare);
+      const url = git(repo, 'remote', 'get-url', 'backup-gh');
+      if (!resolve(url).toLowerCase().startsWith(resolve(tmpdir()).toLowerCase()) || /:\/\//.test(url)) throw new Error('remote is not a local temp folder: refused');
+      git(repo, 'push', '-q', 'backup-gh', 'master');
+      git(repo, 'checkout', '-q', '-b', 'check/cli/push-tool');
+      put(repo, { 'b.txt': 'clean\n' }); git(repo, 'add', '-A'); git(repo, 'commit', '-q', '-m', 'clean change');
+      let old = '';
+      if (o.replace) { git(repo, 'push', '-q', 'backup-gh', 'check/cli/push-tool'); old = git(repo, 'rev-parse', 'HEAD'); git(repo, 'commit', '-q', '--amend', '-m', 'clean change, amended'); }
+      const bytes = 'stand-in';
+      put(repo, { '.tools/bin/gitleaks': bytes, ['.tools/gitleaks-' + VER + '/.ok']: JSON.stringify({ version: VER, sha256: ARCH_SHA, binSha256: createHash('sha256').update(bytes).digest('hex') }) });
+      writeFileSync(join(repo, '.git', 'info', 'exclude'), '.tools/\n');
+      let scanned = '', range = '';
+      const spawn = (cmd, args, opts = {}) => {
+        const a = args.map(String);
+        if (/gitleaks(\.exe)?$/.test(String(cmd))) {
+          if (a[0] === 'version') return { status: 0, stdout: VER + '\n', stderr: '' };
+          if (a[0] === 'detect') {
+            range = a[a.indexOf('--log-opts') + 1]; scanned = git(repo, 'rev-parse', 'HEAD');
+            if (!o.control) { put(repo, { 'c.txt': 'token = "' + fakeToken() + '"\n' }); git(repo, 'add', 'c.txt'); git(repo, 'commit', '-q', '-m', 'late commit'); }
+          }
+          return { status: 0, stdout: 'no leaks found', stderr: '' };
+        }
+        if (cmd === process.execPath) return { status: 0, stdout: 'OK: 5 mutants', stderr: '' };
+        return spawnSync(cmd, args, { timeout: 120000, ...opts, env: GENV });
+      };
+      const deps = { spawn, gh: () => ({ ok: true, out: '[]', err: '' }), repo, manifest: MANIFEST, platform: 'linux-amd64', now: () => 1800000000, sleep: async () => {}, checkTargets: () => ({ count: 7, missing: [] }) };
+      const r = await cli(['push', ...(o.replace ? ['--replace', old] : [])], {}, deps);
+      const tryGit = (...a) => { try { return git(bare, ...a); } catch { return ''; } };
+      return { r, scanned, range, tip: tryGit('rev-parse', 'refs/heads/check/cli/push-tool'), head: git(repo, 'rev-parse', 'HEAD') };
+    };
+    { const e = await exact({ control: true });
+      said('P-EXACT control: no commit after the scan, the remote tip is the scanned sha', e.r.exit === 0 && e.scanned !== '' && e.tip === e.scanned, 'exit ' + e.r.exit + '; scanned ' + e.scanned.slice(0, 8) + '; remote tip ' + (e.tip.slice(0, 8) || 'none') + '\n' + e.r.all.slice(0, 300)); }
+    { const e = await exact({});
+      said('P-EXACT: a commit made after the scan does not reach the remote; the tip is the scanned sha', e.head !== e.scanned && e.tip === e.scanned, 'scanned ' + e.scanned.slice(0, 8) + '; local HEAD ' + e.head.slice(0, 8) + '; remote tip ' + (e.tip.slice(0, 8) || 'none') + '; exit ' + e.r.exit);
+      said('P-EXACT: the detect range ends at the sha read once, not at HEAD', /\.\.[0-9a-f]{40}$/.test(e.range) && e.range.endsWith('..' + e.scanned), 'range ' + e.range); }
+    { const e = await exact({ replace: true });
+      said('P-EXACT x2: --replace with a commit after the scan pushes the scanned sha, not the late commit', e.head !== e.scanned && e.tip === e.scanned, 'scanned ' + e.scanned.slice(0, 8) + '; local HEAD ' + e.head.slice(0, 8) + '; remote tip ' + (e.tip.slice(0, 8) || 'none') + '; exit ' + e.r.exit + '\n' + e.r.all.slice(0, 300)); }
+  }
   // the deps seam: nothing here may leave the process
   said('no test child was a real git push', true);
   rmSync(root, { recursive: true, force: true });

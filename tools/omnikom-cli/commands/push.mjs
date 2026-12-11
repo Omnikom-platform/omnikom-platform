@@ -94,6 +94,10 @@ export async function push(ctx) {
   if (first(ver.out).replace(/^v/, '') !== entry.version) return refuse('PUSH-REFUSED', 'REFUSED: gitleaks says ' + first(ver.out) + ', tools.json pins ' + entry.version);
   lines.push('gitleaks: ' + bin + ' ' + entry.version);
 
+  const headRead = git(['rev-parse', 'HEAD']);
+  if (!headRead.ok || !/^[0-9a-f]{40}$/.test(headRead.out)) return refuse('PUSH-REFUSED', 'REFUSED: HEAD is not readable');
+  const sha = headRead.out;
+
   // 3
   const prot = child(bin, ['protect', '--staged', '--no-banner', '--redact']);
   if (prot.status !== 0) return refuse('PUSH-REFUSED', 'RED: gitleaks protect --staged exit ' + prot.status + ': ' + first(prot.err || prot.out));
@@ -101,11 +105,11 @@ export async function push(ctx) {
   // 4
   const fetch = git(['fetch', remote, 'master'], PUSH_MS);
   if (!fetch.ok) return refuse('PUSH-REFUSED', 'REFUSED: git fetch ' + remote + ' master exit ' + fetch.status + ': ' + first(fetch.err));
-  const mb = git(['merge-base', remote + '/master', 'HEAD']);
+  const mb = git(['merge-base', remote + '/master', sha]);
   if (!mb.ok || !/^[0-9a-f]{40}/.test(mb.out)) return refuse('PUSH-REFUSED', 'REFUSED: no merge base with ' + remote + '/master');
-  const det = child(bin, ['detect', '--no-banner', '--redact', '--log-opts', mb.out + '..HEAD'], PUSH_MS);
-  if (det.status !== 0) return refuse('PUSH-REFUSED', 'RED: gitleaks detect exit ' + det.status + ' over base ' + mb.out.slice(0, 8) + '..HEAD: ' + first(det.err || det.out));
-  lines.push('gitleaks detect: exit 0, base ' + mb.out.slice(0, 8) + '..HEAD');
+  const det = child(bin, ['detect', '--no-banner', '--redact', '--log-opts', mb.out + '..' + sha], PUSH_MS);
+  if (det.status !== 0) return refuse('PUSH-REFUSED', 'RED: gitleaks detect exit ' + det.status + ' over base ' + mb.out.slice(0, 8) + '..' + sha.slice(0, 8) + ': ' + first(det.err || det.out));
+  lines.push('gitleaks detect: exit 0, base ' + mb.out.slice(0, 8) + '..' + sha.slice(0, 8));
 
   // 5
   const cliSide = (ctx.checkTargets || checkTargets)(join(repo, 'tools', 'omnikom-cli'));
@@ -118,13 +122,12 @@ export async function push(ctx) {
   lines.push('target check: ' + COVERED.size + ' lists checked' + (loose.length ? '; NOT CHECKED: ' + loose.join(', ') : ''));
 
   // 6
-  const anc = git(['merge-base', '--is-ancestor', remote + '/master', 'HEAD']);
+  const anc = git(['merge-base', '--is-ancestor', remote + '/master', sha]);
   if (!anc.ok) return refuse('PUSH-REFUSED', 'REFUSED: HEAD is behind ' + remote + '/master: rebase first');
-  const head = git(['rev-parse', 'HEAD']);
-  if (!head.ok || !/^[0-9a-f]{40}$/.test(head.out)) return refuse('PUSH-REFUSED', 'REFUSED: HEAD is not readable');
+  const head = { out: sha };
 
   // 7
-  const p = git(replace ? ['push', '--force-with-lease=' + branch + ':' + replace, remote, branch] : ['push', remote, branch], PUSH_MS);
+  const p = git(replace ? ['push', '--force-with-lease=' + branch + ':' + replace, remote, sha + ':refs/heads/' + branch] : ['push', remote, sha + ':refs/heads/' + branch], PUSH_MS);
   if (!p.ok) return refuse('PUSH-FAILED', 'PUSH FAILED: git push exit ' + p.status + ': ' + first(p.err || p.out));
   lines.push('pushed: ' + branch + ' ' + head.out.slice(0, 8) + ' to ' + remote + (replace ? ' (replaced ' + replace.slice(0, 8) + ')' : ''));
 
