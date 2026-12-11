@@ -432,7 +432,7 @@ export async function runSeo(o) {
   }
 
   // run the script; -> the entry
-  const CLAUDE_RUNNERS = { phrases: 'phrases-check.mjs', rivals: 'rivals.mjs' };   // mark.runner (a name) -> the script in scripts/ that exports runClaudeStep; no runner = phrases
+  const CLAUDE_RUNNERS = { phrases: 'phrases-check.mjs', rivals: 'rivals.mjs', verify: 'verify-ai.mjs' };   // mark.runner (a name) -> the script in scripts/ that exports runClaudeStep; no runner = phrases
   // the Claude session of a runsClaude step (phrases-check.mjs or rivals.mjs runClaudeStep): while it runs the row says waiting for Claude; every failure is BLOCKED with the line the session gave
   async function runClaude(step, mark) {
     const startMs = Date.now(), base = { id: step.id, module: step.module, startedAt: iso(startMs), timeoutMinutes: step.timeoutMinutes };

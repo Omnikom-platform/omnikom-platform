@@ -405,7 +405,7 @@ const MUTANTS = [
   { name: "the Bing cap is gone", patches: [{ file: PC, from: "const MAX_BING = 25;", to: "const MAX_BING = 99;" }], expect: [/^g: phrases-check/] },
   { name: "research.mjs takes every claude phrase into autocompleteRequests", patches: [{ file: "research.mjs", from: "++claudeTaken <= 10", to: "++claudeTaken <= 999" }], expect: [/^g: research\.mjs takes at most 10/] },
   { name: "the city form is not asked", patches: [{ file: PC, from: "const askList = [...toAsk, ...withCity];", to: "const askList = [...toAsk];" }], expect: [/^g: phrases-check asks Bing/] },
-  { name: "an unknown runner name is accepted", patches: [{ file: "lib-pipeline.mjs", from: 'else if ("runner" in rc && !["phrases", "rivals"].includes(rc.runner))', to: 'else if (false)' }], expect: [/^a: the validator/] },
+  { name: "an unknown runner name is accepted", patches: [{ file: "lib-pipeline.mjs", from: 'else if ("runner" in rc && !["phrases", "rivals", "verify"].includes(rc.runner))', to: 'else if (false)' }], expect: [/^a: the validator/] },
   { name: "judge's model key is changed", patches: [{ file: "judge.mjs", from: 'modelRow(readModels(skillDir), "analysis-judge")', to: 'modelRow(readModels(skillDir), "phrases")' }], expect: [/^a: judge/] },
   { name: "the isolated settings are dropped from the phrases ask", patches: [{ file: PC, from: "settingSources: \"\", ", to: "" }], expect: [/^h: the argv/] },
   { name: "the json schema is not passed to the phrases ask", patches: [{ file: PC, from: "jsonSchema: SCHEMA, ", to: "" }], expect: [/^h: the argv/] },

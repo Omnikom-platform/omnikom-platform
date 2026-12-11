@@ -276,7 +276,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
     if ("runsClaude" in s) {   // the runner starts Claude itself for this step: { playbook (a file of the skill), modelKey (a key of schemas/models.json) }; needsAi stays "an agent outside the runner"
       const rc = s.runsClaude;
       if (!isObj(rc) || !["modelKey,playbook", "modelKey,playbook,runner"].includes(Object.keys(rc).sort().join()) || !isStr(rc.playbook) || !isStr(rc.modelKey) || ("runner" in rc && !isStr(rc.runner))) bad("runs-claude", at, "runsClaude must be { playbook, modelKey } with an optional runner name, all non-empty text");
-      else if ("runner" in rc && !["phrases", "rivals"].includes(rc.runner)) bad("runs-claude", at, `runsClaude runner '${rc.runner}' is not a known runner (phrases, rivals)`);
+      else if ("runner" in rc && !["phrases", "rivals", "verify"].includes(rc.runner)) bad("runs-claude", at, `runsClaude runner '${rc.runner}' is not a known runner (phrases, rivals, verify)`);
       else {
         const r = scriptRel(rc.playbook);
         if (!r || r.repo) bad("runs-claude", at, `playbook '${rc.playbook}' must be a file inside the skill folder`);
