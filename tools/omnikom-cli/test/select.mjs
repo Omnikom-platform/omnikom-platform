@@ -42,6 +42,13 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     'tools/new-thing.mjs': 'export {};\n',
     'tools/listed.mjs': 'export {};\n',
     'docs/a.md': '# a\n',
+    'supabase/functions/staff-beta/plan.ts': 'export const p = 1;\n',
+    'supabase/functions/staff-beta/index.ts': "import { p } from './plan.ts';\nexport const i = p;\n",
+    'supabase/functions/lonely/index.ts': 'export const l = 1;\n',
+    'supabase/functions/_shared/http.ts': 'export const h = 1;\n',
+    'supabase/functions/test/staff-beta-plan.test.ts': "import { i } from '../staff-beta/index.ts';\nexport const t = i;\n",
+    'supabase/functions/test/other.test.ts': 'export const o = 1;\n',
+    'supabase/functions/test/run.mjs': 'export {};\n',
     '.github/workflows/ci.yml': 'name: ci\n',
     [FULL]: 'name: full\njobs:\n  mutants:\n    name: ${{ matrix.name }}\n    strategy:\n      max-parallel: 10\n      matrix:\n        include:\n          - id: crm\n            name: crm-map tests and mutants\n            command: node tools/crm-map/lib.mjs\n    steps:\n      - run: ${{ matrix.command }}\n',
   };
@@ -70,6 +77,14 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T1 select: a dashboard source file -> Dashboard unit mutants with --files for that file; a change to the runner or a full run -> every row (no --files); ci.yml alone never runs them', !!umStep(umR) && umStep(umR).cmd.join(' ') === 'node apps/dashboard/tests/unit-mutants.mjs --files apps/dashboard/src/pages/staff/run-view.ts' && !!umStep(umRun) && umStep(umRun).cmd.join(' ') === 'node apps/dashboard/tests/unit-mutants.mjs' && umStep(umFull).cmd.join(' ') === 'node apps/dashboard/tests/unit-mutants.mjs' && allOf.every(r => !umStep(r)) && (sel.STEPS.find(s => s.name === 'Dashboard unit mutants') || {}).group === 'dashboard', JSON.stringify([umStep(umR), umStep(umRun)]));
     check('T1 select: a test file ci-tests.json lists -> Search skill tests (the graph does not follow the JSON list)', skillR.steps.some(s => s.name === 'Search skill tests') && skillR.unmapped.length === 0, names(skillR));
     check('T1 select: a file only database() reaches -> CLI database tests (run.mjs --db, postgres, group gates); a change to run.mjs alone does not start Postgres', !!dbStep && dbStep.postgres === true && dbStep.cmd.join(' ') === 'node tools/omnikom-cli/test/run.mjs --db' && !!dbDef && dbDef.group === 'gates' && !land.steps.some(s => s.name === 'CLI database tests') && !pick(['tools/omnikom-cli/test/run.mjs']).postgres, JSON.stringify(dbStep || names(dbR)));
+    // LAND-RUNS-DENO: a changed function file runs the Deno tests it reaches (narrowed to the tests whose imports reach it; the whole folder when none does, never nothing)
+    const dtStep = r => r.steps.find(s => s.name === 'Deno tests (changed functions)'), dtDef = sel.STEPS.find(s => s.name === 'Deno tests (changed functions)');
+    const dtPlan = pick(['supabase/functions/staff-beta/plan.ts']), dtLone = pick(['supabase/functions/lonely/index.ts']), dtTest = pick(['supabase/functions/test/other.test.ts']), dtShared = pick(['supabase/functions/_shared/http.ts']);
+    check('T1 select: a change to supabase/functions/staff-beta/plan.ts -> the Deno tests step (postgres, group gates) with the one test that imports it, no unmapped', !!dtStep(dtPlan) && dtStep(dtPlan).cmd.join(' ') === 'node supabase/functions/test/run.mjs supabase/functions/test/staff-beta-plan.test.ts' && dtStep(dtPlan).postgres === true && !!dtDef && dtDef.group === 'gates' && dtPlan.unmapped.length === 0, JSON.stringify(dtStep(dtPlan)));
+    check('T1 select: a function file no test reaches -> the whole test folder (no file named), never nothing', !!dtStep(dtLone) && dtStep(dtLone).cmd.join(' ') === 'node supabase/functions/test/run.mjs' && !!dtStep(dtShared) && dtStep(dtShared).cmd.join(' ') === 'node supabase/functions/test/run.mjs', JSON.stringify([dtStep(dtLone), dtStep(dtShared)]));
+    const dtMixed = pick(['supabase/functions/staff-beta/plan.ts', 'supabase/functions/lonely/index.ts']);
+    check('T1 select: a change with one function file a test reaches and one no test reaches -> the whole test folder (a narrowed list would leave the second untested)', !!dtStep(dtMixed) && dtStep(dtMixed).cmd.join(' ') === 'node supabase/functions/test/run.mjs', JSON.stringify(dtStep(dtMixed)));
+    check('T1 select: a changed Deno test file runs itself; a change outside supabase/functions/ never picks the step', !!dtStep(dtTest) && dtStep(dtTest).cmd.join(' ') === 'node supabase/functions/test/run.mjs supabase/functions/test/other.test.ts' && !dtStep(land) && !dtStep(md), JSON.stringify(dtStep(dtTest)));
     // CI-DIET-4 B2a-2: the land run runs the CLI mutants of the files a change touches
     const mTree = { ...tree, 'tools/omnikom-cli/commands/audit.mjs': 'export const a = 1;\n', 'tools/omnikom-cli/commands/dbthing.mjs': 'export const d = 1;\n', 'tools/omnikom-cli/test/mutate.mjs': "const MUTANTS = [\n  ['audit: x', 'commands/audit.mjs', 'a', 'b', 'unit'],\n  ['it\\'s a db row', 'commands/dbthing.mjs', [['a', 'b']], null, 'db'],\n];\n" };
     const mSrc = memSource(mTree), mGraph = G.buildGraph(mSrc);
