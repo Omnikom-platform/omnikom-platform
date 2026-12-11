@@ -17,7 +17,7 @@ const LIBRARIES = ["google-transparency", "meta-ad-library"];
 export const def = {
   module: "ads", dir: "ads", out: "ads", script: "import-ads.mjs",
   how: "the main session reads the Google Ads Transparency Center and the Meta Ad Library in the owner's browser (US, read only, 45 s apart) and saves one file per advertiser and library as <pewp>/captures/ads/<advertiser>-<library>.json in the format at the top of scripts/import-ads.mjs",
-  check(j) {
+  check(j, ctx = {}) {
     const e = [];
     if (!nonEmpty(j.advertiser)) e.push("no advertiser (\"client\" or the competitor's domain)");
     if (!LIBRARIES.includes(j.library)) e.push(`library is not ${LIBRARIES.join("|")}`);
@@ -37,7 +37,7 @@ export const def = {
     }
     if (j.url != null && !isHttp(j.url)) e.push("url is not an http(s) address");
     if (e.length) return { errors: e };
-    return { errors: [], row: { advertiser: j.advertiser.trim().toLowerCase(), library: j.library, region: j.region || null, running: j.running, adCount: j.running ? n : 0, since, runningDays: since ? Math.floor(daysSince(since)) : null, formats: j.running ? (j.formats || []).map((x) => x.trim().toLowerCase()) : [], url: j.url || null } };
+    return { errors: [], row: { advertiser: j.advertiser.trim().toLowerCase(), library: j.library, region: j.region || null, running: j.running, adCount: j.running ? n : 0, since, runningDays: since ? Math.floor(daysSince(since, ctx.now)) : null, formats: j.running ? (j.formats || []).map((x) => x.trim().toLowerCase()) : [], url: j.url || null } };
   },
   summarize(rows) {
     const names = [...new Set(rows.map((r) => r.advertiser))].sort((a, b) => (a === "client" ? -1 : b === "client" ? 1 : a.localeCompare(b)));

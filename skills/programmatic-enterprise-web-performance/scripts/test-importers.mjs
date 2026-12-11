@@ -2,7 +2,7 @@
 // Proof of the six capture importers (import-index, import-trends, import-ai, import-reputation, import-social, import-ads) and their shared engine
 // (lib-captures.mjs): the owner-browser captures become ONE normalized JSON of numbers per module, so the report reads numbers and never raw captures.
 // Fixtures only (captures written by this test in each module's documented format; dates are relative to now), no network (netguard-import.mjs refuses any
-// non-local request), no browser. For every module: no capture = BLOCKED exit 3 with the 'BLOCKED: <what> | unblocks: <what would>' last line, every file
+// non-local request), no browser. Day counts (reputation, ads) run on the injected --now, so the result is the same at every hour of the day. For every module: no capture = BLOCKED exit 3 with the 'BLOCKED: <what> | unblocks: <what would>' last line, every file
 // rejected = BLOCKED naming the first reason, a file without date / browser / with a future date / not JSON is rejected, a stale file is kept and marked,
 // the output has the documented shape; then the module's own numbers and rejections. Mutants: break the code each assertion guards in a copy of the scripts
 // folder, expect the named assertions red. Exit 0 = every assertion passed and every mutant was caught.
@@ -21,6 +21,8 @@ const day = (days) => ago(days).slice(0, 10);
 // the importers' fixed "now" for day counts: midnight UTC 10 days AFTER today, so a review dated day(20) is exactly 30 days old at any hour,
 // and the real clock (20 days, plus the hour of the day) can never give the same number: the mutant that ignores NOW is red at every hour
 const NOW = day(-10) + "T00:00:00.000Z";
+// a date-only fixture date n days before NOW: its day count from NOW is n at any hour (day(n) is counted from the real clock and is not)
+const dayFromNow = (days) => new Date(Date.parse(NOW) - days * 86400000).toISOString().slice(0, 10);
 const base = { capturedAt: ago(1), browser: "owner's Edge" };
 
 // module -> { script, out, files: valid fixture files }
@@ -47,7 +49,7 @@ const MODULES = {
     "facebook.json": { ...base, platform: "facebook", profileUrl: "https://www.facebook.com/svr", followers: 50, posts: null, newestPostDate: null, linkTarget: null, linkStatus: null } } },
   ads: { script: "import-ads.mjs", out: "ads", dir: "ads", files: {
     "client-google.json": { ...base, advertiser: "client", library: "google-transparency", region: "US", running: false },
-    "client-meta.json": { ...base, advertiser: "client", library: "meta-ad-library", region: "US", running: true, adCount: 3, since: day(40), formats: ["Image", "video"] },
+    "client-meta.json": { ...base, advertiser: "client", library: "meta-ad-library", region: "US", running: true, adCount: 3, since: dayFromNow(40), formats: ["Image", "video"] },
     "kiavi-google.json": { ...base, advertiser: "Kiavi.com", library: "google-transparency", region: "US", running: true, adCount: 25 },
     "lima-meta.json": { ...base, advertiser: "limaone.com", library: "meta-ad-library", region: "US", running: false } } },
 };
@@ -127,7 +129,7 @@ async function scenarios(dir) {
     // ---- reputation ----
     w = world("reputation", MODULES.reputation.files); await w.go(["--now", NOW]); s = w.doc().summary; rows = w.doc().rows;
     const cl = s.subjects.find((x) => x.subject === "client"), ki = s.subjects.find((x) => x.subject === "kiavi.com");
-    check("reputation: the client is first; 3 sites checked, 2 listed (Yelp: not listed), 120 reviews, the rating weighted by review count ((4.8*100 + 4*20)/120 = 4.67), 3 complaints, newest review date the latest", s.subjects[0].subject === "client" && cl.sitesChecked === 3 && cl.sitesListed === 2 && cl.totalReviews === 120 && cl.weightedRating === 4.67 && cl.complaints === 3 && cl.newestReviewDate === day(20), JSON.stringify(cl));
+    check("reputation: the client is first; 3 sites checked, 2 listed (Yelp: not listed), 120 reviews, the rating weighted by review count ((4.8*100 + 4*20)/120 = 4.67), 3 complaints, newest review date the latest", s.subjects[0].subject === "client" && cl.sitesChecked === 3 && cl.sitesListed === 2 && cl.totalReviews === 120 && cl.weightedRating === 4.67 && cl.complaints === 3 && cl.newestReviewDate === MODULES.reputation.files["client-google.json"].newestReviewDate, JSON.stringify(cl));
     check("reputation: a rating on another scale is converted to 5 (8.4 of 10 -> 4.2); the subject is lower-cased (Kiavi.com -> kiavi.com); a site where the business is not listed has no numbers and accredited null", ki.weightedRating === 4.2 && rows.find((x) => x.file === "client-yelp.json").rating === null && rows.find((x) => x.file === "client-yelp.json").accredited === null && rows.find((x) => x.file === "client-bbb.json").accredited === true, JSON.stringify([ki, rows.find((x) => x.file === "client-yelp.json")]));
     check("reputation: days since the newest review are computed from the injected date (30 for the Google review, 20 days before the real today)", rows.find((x) => x.file === "client-google.json").daysSinceNewest === 30, JSON.stringify(rows.find((x) => x.file === "client-google.json")));
     w = world("reputation", { ...MODULES.reputation.files, "r1.json": bad("reputation", { reviews: [{ author: "Jane Doe", text: "great" }] }), "r2.json": bad("reputation", { rating: 6 }), "r3.json": bad("reputation", { reviewCount: 1.5 }), "r4.json": bad("reputation", { listed: undefined }), "r5.json": bad("reputation", { reviewer: "John Roe" }) }); await w.go(); rj = w.doc().rejected;
@@ -144,12 +146,17 @@ async function scenarios(dir) {
     check("social: an unknown platform, followers that are not a number, a link status that is not an HTTP status, no profile address and a bad post date are each rejected for their own reason", rj.length === 5 && /platform is not youtube/.test(rj.find((x) => x.file === "r1.json").reason) && /followers must be a number/.test(rj.find((x) => x.file === "r2.json").reason) && /linkStatus must be an HTTP status/.test(rj.find((x) => x.file === "r3.json").reason) && /no profileUrl/.test(rj.find((x) => x.file === "r4.json").reason) && /newestPostDate is not a date/.test(rj.find((x) => x.file === "r5.json").reason), JSON.stringify(rj));
 
     // ---- ads ----
-    w = world("ads", MODULES.ads.files); await w.go(); s = w.doc().summary; rows = w.doc().rows;
+    w = world("ads", MODULES.ads.files); await w.go(["--now", NOW]); s = w.doc().summary; rows = w.doc().rows;
     const cm = rows.find((x) => x.file === "client-meta.json");
     check("ads: the client runs ads on Meta only (3 ads since 40 days ago, formats lower-cased), Google shows none: clientRunning true, 2 advertisers checked, 1 not known (limaone.com: only Meta was read, no ads), 2 running, 1 competitor running", cm.running === true && cm.adCount === 3 && cm.runningDays === 40 && cm.formats.join() === "image,video" && s.clientRunning === true && s.advertisersChecked === 2 && s.advertisersNotKnown === 1 && s.advertisers.find((x) => x.advertiser === "limaone.com").running === null && s.advertisersRunning === 2 && s.competitorsRunning === 1, JSON.stringify([cm, s]));
     check("ads: an advertiser that is not running has adCount 0 and no formats, never null; the client comes first in the summary", rows.find((x) => x.file === "client-google.json").adCount === 0 && rows.find((x) => x.file === "client-google.json").formats.length === 0 && s.advertisers[0].advertiser === "client" && s.advertisers[0].adCount === 3 && s.advertisers[0].librariesChecked === 2, JSON.stringify(s.advertisers));
     w = world("ads", { ...MODULES.ads.files, "r1.json": bad("ads", { running: true, adCount: undefined }), "r2.json": bad("ads", { library: "bing-ads" }), "r3.json": bad("ads", { running: true, adCount: 2, since: "x" }), "r4.json": bad("ads", { running: undefined }), "r5.json": bad("ads", { running: true, adCount: 2, formats: "image" }) }); await w.go(); rj = w.doc().rejected;
     check("ads: a running advertiser with no ad count, an unknown library, a bad since date, no running flag and formats that are not a list are each rejected for their own reason", rj.length === 5 && /needs adCount/.test(rj.find((x) => x.file === "r1.json").reason) && /library is not google-transparency/.test(rj.find((x) => x.file === "r2.json").reason) && /since is not a date/.test(rj.find((x) => x.file === "r3.json").reason) && /running must be true or false/.test(rj.find((x) => x.file === "r4.json").reason) && /formats must be a list/.test(rj.find((x) => x.file === "r5.json").reason), JSON.stringify(rj));
+
+    // the clock seam: the ads fixtures and import-ads.mjs read no real clock (the one seam is ago() above, for capturedAt)
+    const mine = fs.readFileSync(fileURLToPath(import.meta.url), "utf8"), adsFix = mine.slice(mine.indexOf("  ads: { script"), mine.indexOf("\n};", mine.indexOf("  ads: { script")));
+    const adsSrc = fs.readFileSync(path.join(scriptsDir, "import-ads.mjs"), "utf8").split("\n").filter((x) => !x.trim().startsWith("//")).join("\n");
+    check("ads: no fixture date comes from the real clock (no day( or ago( or Date.now or bare new Date() in the ads fixtures, the ads run takes --now) and import-ads.mjs reads no Date.now or bare new Date()", adsFix.length > 100 && !/\b(day|ago)\(|Date\.now\(|new Date\(\s*\)/.test(adsFix.replace("...base", "")) && /world\("ads", MODULES\.ads\.files\); await w\.go\(\["--now", NOW\]\)/.test(mine) && !/Date\.now\(|new Date\(\)/.test(adsSrc) && /daysSince\(since, ctx\.now\)/.test(adsSrc), `fixtures ${adsFix.length} chars`);
 
     const net = fs.existsSync(netLog) ? fs.readFileSync(netLog, "utf8").trim() : "";
     check("importers: nothing in this suite left the machine (network guard log empty)", !net, net);
@@ -183,6 +190,7 @@ const MUTANTS = [
   { name: "social: a post of any age is active", patches: [{ file: "import-social.mjs", from: "active: d != null && d <= 90", to: "active: d != null" }], expect: [/^social: '1\.2K' followers is 1200/] },
   { name: "social: a 404 link counts as working", patches: [{ file: "import-social.mjs", from: "linkWorks: j.linkStatus == null ? null : j.linkStatus >= 200 && j.linkStatus < 300", to: "linkWorks: j.linkStatus == null ? null : true" }], expect: [/^social: '1\.2K' followers is 1200/, /^social: a login wall/] },
   { name: "social: a login wall is not recorded as blocked", patches: [{ file: "import-social.mjs", from: "if (nonEmpty(j.blocked)) return {", to: "if (false) return {" }], expect: [/^social: a login wall is a BLOCKED row/] },
+  { name: "ads: the injected date is ignored (the real clock is used)", patches: [{ file: "import-ads.mjs", from: "Math.floor(daysSince(since, ctx.now))", to: "Math.floor(daysSince(since))" }], expect: [/^ads: the client runs ads on Meta only/] },
   { name: "ads: competitors running counts the client too", patches: [{ file: "import-ads.mjs", from: "competitorsRunning: advertisers.filter((x) => x.advertiser !== \"client\" && x.running).length", to: "competitorsRunning: advertisers.filter((x) => x.running).length" }], expect: [/^ads: the client runs ads on Meta only/] },
   { name: "ads: a running advertiser needs no ad count", patches: [{ file: "import-ads.mjs", from: "if (n == null || n < 1 || !Number.isInteger(n)) e.push(", to: "if (false) e.push(" }], expect: [/^ads: a running advertiser with no ad count/] },
 ];
