@@ -3,7 +3,7 @@
 // OMNIKOM_DEPT_TOOLS points at a copy of the tools (test/remove-worktree.mutants.mjs runs one broken copy at a time).
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync, symlinkSync, rmdirSync, unlinkSync, lstatSync, chmodSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, basename } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -168,13 +168,13 @@ try {
   git(main, 'branch', 'lm');
   const ahead = git(main, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'unmerged').stdout.trim(); git(main, 'branch', 'lu', ahead);
   const leftDir = (slug) => { const p = join(tmp, 'departments', 'dx', 'builders', slug); mkdirSync(p, { recursive: true }); return p; };
-  const lf = (p, branch, ...more) => run(['--leftover', p, '--branch', branch, '--repo', main, ...more]);
-  const wReg = treeAt(join(tmp, 'departments', 'dx', 'builders', 'reg'), 'b-reg');
-  r = lf(wReg, 'b-reg');
+  const lf = (p, branch, ...more) => { if (branch === 'lm') { branch = 'check/dx/' + basename(p); git(main, 'branch', branch, 'lm'); } return run(['--leftover', p, '--branch', branch, '--repo', main, ...more]); }; // 'lm' = the merged branch under this folder's own name
+  const wReg = treeAt(join(tmp, 'departments', 'dx', 'builders', 'reg'), 'check/dx/reg');
+  r = lf(wReg, 'check/dx/reg');
   check('(r1) --leftover on a path git worktree list holds is refused, exit 2, nothing removed', r.status === 2 && /REFUSED: .* is a registered worktree/.test(r.out) && existsSync(wReg) && existsSync(join(main, '.git', 'worktrees', 'reg')), r.out);
-  let p = leftDir('unmerged');
-  r = lf(p, 'lu');
-  check('(r2) --leftover with a branch whose tip is not an ancestor of backup-gh/master is refused, exit 2, nothing removed', r.status === 2 && /REFUSED: branch lu is not merged into backup-gh\/master/.test(r.out) && existsSync(p), r.out);
+  let p = leftDir('unmerged'); git(main, 'branch', 'check/dx/unmerged', ahead);
+  r = lf(p, 'check/dx/unmerged');
+  check('(r2) --leftover with a branch whose tip is not an ancestor of backup-gh/master is refused, exit 2, nothing removed', r.status === 2 && /REFUSED: branch check\/dx\/unmerged is not merged into backup-gh\/master/.test(r.out) && existsSync(p), r.out);
   p = join(tmp, 'elsewhere', 'x'); mkdirSync(p, { recursive: true });
   r = lf(p, 'lm');
   check('(r3) --leftover on a path not under departments/NAME/builders/ is refused, exit 2, nothing removed', r.status === 2 && /REFUSED: .* is not under departments\/NAME\/builders\//.test(r.out) && existsSync(p), r.out);
@@ -190,6 +190,19 @@ try {
   p = leftDir('gone'); rmdirSync(p);
   r = lf(p, 'lm');
   check('(r6b) a folder that is already gone: exit 0 "already gone"', r.status === 0 && /already gone/.test(r.out), r.out);
+  // ---- WORKTREE-BRANCH-GUARD: --branch must be check/<dept>/<folder name>, compared as text (split on "/"), never as a pattern
+  const guard = (id, slug, branch, wantRefused) => {
+    git(main, 'branch', branch, 'lm');
+    const q = leftDir(slug); const x = lf(q, branch);
+    const refused = x.status === 2 && /REFUSED: branch .* is not this folder's branch; expected check\/<dept>\/.*nothing removed/.test(x.out) && x.out.includes('check/<dept>/' + slug) && existsSync(q);
+    if (wantRefused) check(id, refused, x.out);
+    else check(id, x.status === 0 && /removed /.test(x.out) && !existsSync(q), x.out);
+  };
+  guard('(g1) --branch master (merged) on a leftover is refused, exit 2, the line names check/<dept>/<folder>, folder stays', 'g1', 'master', true);
+  guard('(g2) check/platform/OTHER for folder g2 is refused', 'g2', 'check/platform/other', true);
+  guard('(g3) feature/g3 for folder g3 is refused', 'g3', 'feature/g3', true);
+  guard('(g4) check/platform/g4 for folder g4 on a merged branch still removes the empty folder', 'g4', 'check/platform/g4', false);
+  guard('(g5) folder a.b with branch check/x/aXb is refused: the compare is literal, not a pattern', 'a.b', 'check/x/aXb', true);
   child('(r5a) default retry limit is 120000 ms', "console.log(JSON.stringify({ l: m.LEFTOVER_LIMIT_MS }));", (j) => j.l === 120000);
   const retryBody = 'let n = 0, t = 0; const rmdir = () => { if (n++ < LIMIT) { const e = new Error("x"); e.code = CODE; throw e; } };\n' +
     "console.log(JSON.stringify({ r: m.removeWithRetry('X', { rmdir, sleep: (ms) => { t += ms; }, now: () => t, limitMs: 10000, waitMs: 2000, log: () => {} }), t }));";

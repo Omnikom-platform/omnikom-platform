@@ -14,7 +14,7 @@
 //   4  git unregistered the tree but the folder is left (a real file, a part we cannot read, or Windows holds it): branch and sha named, nothing deleted by us
 //      but links and empty folders. Nothing is deleted in bulk; a link is removed by itself, never its target.
 import { readdirSync, statSync, existsSync, lstatSync, readFileSync, rmdirSync, unlinkSync, realpathSync } from 'node:fs';
-import { join, resolve, relative, sep, dirname, isAbsolute } from 'node:path';
+import { join, resolve, relative, sep, dirname, isAbsolute, basename } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -157,6 +157,8 @@ function leftoverMain(args) {
   if (!st) { console.log('already gone: ' + root); process.exit(0); }
   if (st.isSymbolicLink() || !st.isDirectory()) refuse(root + ' is a link or not a folder');
   if (heldByGit(repo, root)) refuse(root + ' is a registered worktree (git worktree list holds it), or the list cannot be read');
+  const bp = branch.split('/'); // text compare, never a pattern built from the folder name
+  if (bp.length !== 3 || bp[0] !== 'check' || !/^[a-z0-9-]+$/.test(bp[1]) || bp[2] !== basename(root)) refuse("branch " + branch + " is not this folder's branch; expected check/<dept>/" + basename(root));
   if (!merged(repo, branch)) refuse('branch ' + branch + ' is not merged into backup-gh/master (or does not exist)');
   const groups = scanKeep(root, new Set());
   if (groups.size) { console.log('REFUSED: ' + groups.size + ' place(s) hold untracked client run data; nothing removed. Copy it out or into the store first.'); process.exit(3); }

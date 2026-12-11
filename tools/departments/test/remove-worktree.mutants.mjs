@@ -25,6 +25,7 @@ const MUTANTS = [
   ["(m1) leftover: the worktree-list check removed", A, "if (heldByGit(repo, root)) refuse(", "if (false) refuse(", "(r1)"],
   ["(m2) leftover: the ancestor check removed", A, "if (!merged(repo, branch)) refuse(", "if (false) refuse(", "(r2)"],
   ["(m3) leftover: the builders/ check removed", A, "if (!BUILDERS.test(slash(root))) refuse(", "if (false) refuse(", "(r3)"],
+  ["(m4) leftover: the own-branch check removed", A, "if (bp.length !== 3 || bp[0] !== 'check' || !/^[a-z0-9-]+$/.test(bp[1]) || bp[2] !== basename(root)) refuse(", "if (false) refuse(", "(g1)"],
   ["readLeft: the try around readdir removed", A, "let names; try { names = readdir(dir); } catch (e) { out.unreadable = out.unreadable || { code: (e && e.code) || 'ERR', path: dir }; return; }", "const names = readdir(dir);", "(12a)"],
   ["leftEntries: the try around readdir removed", A, "try { return { entries: readdir(root), unreadable: null }; } catch (e) { return { entries: [], unreadable: { code: (e && e.code) || 'ERR', path: root } }; }", "return { entries: readdir(root), unreadable: null };", "(12c)"],
 ];
