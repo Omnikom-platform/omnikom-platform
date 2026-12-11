@@ -38,7 +38,10 @@ export function rootOf(table, pid) {
 
 /** The pids of the trees of the recorded roots, root first, then children and grandchildren. A root counts only when a process with its pid started when the record says (a reused pid does not);
  *  a child counts only when it did not start before its parent. A record with no start time, or no roots, picks nothing. */
-export function pidTree(table, roots) {
+export function pidTree(table, roots) { return treeProcs(table, roots).map((p) => p.pid); }
+
+/** The same walk as pidTree, as table rows ({ pid, ppid, created }): what closeRecorded keeps from BEFORE the first kill. */
+export function treeProcs(table, roots) {
   const procs = table || [], picked = [];
   for (const root of roots || []) {
     if (!root || !Number.isInteger(root.pid) || !Number.isFinite(root.created)) continue;
@@ -49,7 +52,7 @@ export function pidTree(table, roots) {
       const cur = queue[i];
       for (const p of procs) if (p.ppid === cur && !seen.has(p.pid) && p.created >= seen.get(cur).created - TOLERANCE_MS) { seen.set(p.pid, p); queue.push(p.pid); }
     }
-    for (const pid of queue) if (!picked.includes(pid)) picked.push(pid);
+    for (const pid of queue) if (!picked.some((p) => p.pid === pid)) picked.push(seen.get(pid));
   }
   return picked;
 }
@@ -67,10 +70,14 @@ const waitFor = async (io, ms, test) => { const end = io.now() + ms; for (;;) { 
 export async function closeRecorded(io, rec, { waitMs, what }) {
   const root = rec && Number.isInteger(rec.pid) && Number.isFinite(rec.created) ? { pid: rec.pid, created: rec.created } : null;
   if (!root) { io.log(what + ": no record of an earlier browser of this script (pid and start time), nothing closed"); return "none"; }
-  if (pidTree(await io.listProcs(), [root]).length === 0) return "none"; // the recorded browser is gone, or its pid belongs to something else now
+  // The tree is read ONCE, before the first kill: when the root ends, its children move to init (pid 1 on Linux) and no walk from the root finds them any more.
+  const tree = treeProcs(await io.listProcs(), [root]);
+  if (tree.length === 0) return "none"; // the recorded browser is gone, or its pid belongs to something else now
+  // a member still counts only with the start time it had when read (a pid taken by a later process is not ours)
+  const left = async () => { const now = await io.listProcs(); return tree.filter((m) => now.some((p) => p.pid === m.pid && Math.abs(p.created - m.created) <= TOLERANCE_MS)); };
   await io.kill(root.pid, false);
-  const gone = await waitFor(io, waitMs, async () => pidTree(await io.listProcs(), [root]).length === 0);
-  if (!gone) { for (const pid of pidTree(await io.listProcs(), [root]).reverse()) await io.kill(pid, true); io.log("closed by force: pid " + root.pid); }
+  const gone = await waitFor(io, waitMs, async () => (await left()).length === 0);
+  if (!gone) { for (const m of (await left()).reverse()) await io.kill(m.pid, true); io.log("closed by force: pid " + root.pid); }
   return "closed";
 }
 

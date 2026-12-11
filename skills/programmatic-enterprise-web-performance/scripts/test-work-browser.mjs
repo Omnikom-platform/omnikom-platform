@@ -34,7 +34,7 @@ function world(home, o = {}) {
     keyPath: () => "C:\\Users\\x\\.ssh\\omnikom-us-vantage",
     keyExists: () => true,
     listProcs: async () => w.procs.filter((p) => w.alive.has(p.pid)).map((p) => ({ pid: p.pid, ppid: p.ppid ?? 1, created: p.created ?? 1000 })),
-    kill: async (pid, force) => { w.kills.push({ pid, force, at: w.T }); if (force || (o.politeWorks ?? true)) w.alive.delete(pid); },
+    kill: async (pid, force) => { w.kills.push({ pid, force, at: w.T }); if (force) w.alive.delete(pid); else if (o.politeWorks ?? true) { const gone = [pid]; for (let i = 0; i < gone.length; i++) for (const p of w.procs) if (p.ppid === gone[i] && !gone.includes(p.pid)) gone.push(p.pid); for (const g of gone) w.alive.delete(g); } }, // a polite close ends the browser with its own children
     portOpen: async (p) => (p === 1081 ? w.tunnel : w.answering.has(p)),
     startSsh: async (args) => { w.ssh.push(args); w.tunnel = true; },
     exitTrace: async () => o.trace ?? TRACE_US,

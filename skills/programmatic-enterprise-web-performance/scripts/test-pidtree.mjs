@@ -52,6 +52,21 @@ async function scenarios(dir) {
     check("rootOf: the record of a pid is { pid, created } from the table, null when it is not there", JSON.stringify(pt.rootOf(table, 11)) === JSON.stringify({ pid: 11, created: 20_000 }) && pt.rootOf(table, 77) === null, JSON.stringify(pt.rootOf(table, 11)));
     const lines = pt.parsePs("  123     1 Fri Dec 11 00:27:47 2026\n    7     0 Mon Jan  5 03:02:01 2026\nnot a line\n");
     check("parsePs: reads pid, ppid and the start time of ps -o pid=,ppid=,lstart= lines and skips others", lines.length === 2 && lines[0].pid === 123 && lines[0].ppid === 1 && lines[0].created === new Date("Dec 11 00:27:47 2026").getTime() && lines[1].created === new Date("Jan 5 03:02:01 2026").getTime(), JSON.stringify(lines));
+    // closeRecorded on a table where the polite end of the root takes the root at once (SIGTERM on Linux) and re-parents its child to pid 1: the child is still ended (CI 48702455375)
+    const orphanRun = async (reuse) => {
+      let procs = [{ pid: 1, ppid: 0, created: 1_000 }, { pid: 10, ppid: 1, created: 10_000 }, { pid: 11, ppid: 10, created: 20_000 }, { pid: 12, ppid: 11, created: 30_000 }, { pid: 20, ppid: 1, created: 15_000 }];
+      const kills = []; let T = 0;
+      const io = { listProcs: async () => procs.map((p) => ({ ...p })), now: () => T, sleep: async (ms) => { T += ms; }, log: () => {},
+        kill: async (pid, force) => { kills.push({ pid, force });
+          if (pid === 10 && !force) procs = procs.filter((p) => p.pid !== 10).map((p) => p.ppid === 10 ? { ...p, ppid: 1 } : p); // the root dies, its child goes to init
+          if (force) procs = procs.filter((p) => p.pid !== pid);
+          if (reuse && pid === 10 && !force) procs = procs.map((p) => p.pid === 12 ? { ...p, pid: 12, created: 99_000 } : p); } }; // the grandchild's pid now belongs to a process that started later
+      const res = await pt.closeRecorded(io, { pid: 10, created: 10_000 }, { waitMs: 2000, what: "t" });
+      return { res, kills, left: procs.map((p) => p.pid).sort((a, b) => a - b).join() };
+    };
+    const orph = await orphanRun(false), reused = await orphanRun(true);
+    check("closeRecorded: a child whose parent was ended by the polite close (it moved to init) is still ended by force, and a process outside the tree is not", orph.res === "closed" && orph.left === "1,20" && orph.kills.some((k) => k.pid === 11 && k.force) && orph.kills.some((k) => k.pid === 12 && k.force) && !orph.kills.some((k) => k.pid === 20), JSON.stringify(orph));
+    check("closeRecorded: a tree pid reused by a process that started later after the polite close is not ended", reused.left === "1,12,20" && reused.kills.some((k) => k.pid === 11 && k.force) && !reused.kills.some((k) => k.pid === 12), JSON.stringify(reused));
     const real = await pt.listProcs();
     const me = real.find((p) => p.pid === process.pid);
     check("listProcs: the real list holds this process with its parent id and its start time, and only pid, ppid and created", !!me && me.ppid === process.ppid && Math.abs(me.created - (Date.now() - process.uptime() * 1000)) < 8000 && Object.keys(me).sort().join() === "created,pid,ppid", JSON.stringify(me));
@@ -136,6 +151,7 @@ async function scenarios(dir) {
 const MUTANTS = [
   { name: "a root with another start time is still picked", patches: [{ file: "lib-pidtree.mjs", from: "Math.abs(me.created - root.created) <= TOLERANCE_MS", to: "true" }], expect: [/^pidTree: a reused root pid/] },
   { name: "descendants are not walked", patches: [{ file: "lib-pidtree.mjs", from: "p.ppid === cur", to: "false" }], expect: [/^pidTree: the root, its child and its grandchild/] },
+  { name: "a tree pid taken by a later process is still ended", patches: [{ file: "lib-pidtree.mjs", from: " && Math.abs(p.created - m.created) <= TOLERANCE_MS)); };", to: ")); };" }], expect: [/^closeRecorded: a tree pid reused/] },
 ];
 
 if (isMain(import.meta.url)) {
