@@ -224,7 +224,7 @@ export async function startHarness() {
  *  (a synchronous spawn froze it: every JWKS fetch timed out, found on the first run). */
 export function denoTest(api, testDir, { noCheck = false, cwd = REPO } = {}) {
   const db = api.newDb();
-  const args = ['test', '-A', ...(noCheck ? ['--no-check'] : []), ...(process.env.FN_TEST_FILTER ? ['--filter', process.env.FN_TEST_FILTER] : []), testDir];
+  const args = ['test', '-A', ...(noCheck ? ['--no-check'] : []), ...(process.env.FN_TEST_FILTER ? ['--filter', process.env.FN_TEST_FILTER] : []), ...[testDir].flat()];
   return new Promise(ok => {
     const child = spawn('deno', args, { cwd, env: { ...process.env, ...api.env(db) }, windowsHide: true });
     let out = '';
