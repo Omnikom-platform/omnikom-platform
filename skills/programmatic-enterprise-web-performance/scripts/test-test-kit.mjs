@@ -83,6 +83,7 @@ async function scenarios(dir) {
     // loaded a fresh copy of the scripts into the one test process, and a loaded module is never unloaded.
     const fx = path.join(tmp, "fx"), pidLog = path.join(tmp, "pids.log");
     fs.mkdirSync(path.join(fx, "scripts"), { recursive: true });
+    fs.mkdirSync(path.join(fx, "playbooks")); fs.writeFileSync(path.join(fx, "playbooks", "p.md"), "x\n"); fs.mkdirSync(path.join(fx, "schemas")); fs.writeFileSync(path.join(fx, "schemas", "s.json"), "{}\n"); // the kit copies ../playbooks into every mutant copy
     fs.writeFileSync(path.join(fx, "scripts", "thing.mjs"), "export const v = 1; // note\n");
     fs.writeFileSync(path.join(fx, "t.mjs"), FAULTS_FIXTURE(pathToFileURL(path.join(dir, "lib-test-kit.mjs")).href));
     const runF = (...a) => spawnSync(process.execPath, [path.join(fx, "t.mjs"), path.join(fx, "scripts"), pidLog, ...a], { encoding: "utf8", timeout: 120000, windowsHide: true });
