@@ -36,6 +36,22 @@ const TEXT = {
   "position.place": ["For \"local\": add each place the business has or serves. A place is a city and a state, marked as a branch with an address or as a city served. Add as many as the business has, in one state or more", "Answer \"is this the right one?\" with yes, no, or \"has none\". With no site, or none found: paste a link or pick \"has none\""],
 };
 
+const STAFF_KEYS = ["question", "noLinkReason", "noneFoundAnswer", "notConfirmed", "waitingOne", "waitingMany", "waitingGeneral"];
+// the staff words must be plain: no tool id, no NEEDS-INPUT, no code name with a dot or underscore, no "type"/"paste" instruction
+const staffProblems = (s) => {
+  if (!s || typeof s !== "object" || Array.isArray(s)) return ["no staff object"];
+  const p = [];
+  for (const k of Object.keys(s)) if (!STAFF_KEYS.includes(k)) p.push("unknown key " + k);
+  for (const k of STAFF_KEYS) {
+    const v = s[k];
+    if (typeof v !== "string" || !v.trim()) { p.push("missing or empty " + k); continue; }
+    if (/confirm-profile|NEEDS-INPUT|\w[._]\w|\b(type|paste)\b/i.test(v)) p.push("not plain: " + k);
+    const n = v.split("{count}").length - 1;
+    if (n !== (k === "waitingMany" ? 1 : 0)) p.push("{count} used " + n + " times in " + k);
+  }
+  return p;
+};
+
 async function scenarios(dir) {
   const results = [], check = checker(results);
   const pi = await import(pathToFileURL(path.join(dir, "profile-inputs.mjs")).href + "?" + Math.random());
@@ -51,6 +67,12 @@ async function scenarios(dir) {
     const bad = POSITION.filter((id) => { const q = row(id)?.question; return !q || !TEXT[id].every((t) => JSON.stringify(q).includes(JSON.stringify(t).slice(1, -1))); });
     check("texts: each position row holds the question text of SHAPE.md word for word (steps 1 to 5, 4a to 4g)", bad.length === 0, "wrong or missing: " + bad.join());
     check("texts: every row that is asked (need, optional, position) has a question text", [...NEED, ...OPTIONAL, ...POSITION].every((id) => String(row(id)?.question?.question || "").trim()), "");
+
+    const sp = staffProblems(row("position.place")?.question?.staff);
+    check("staff: position.place question.staff holds the seven words, each a plain sentence, {count} only in waitingMany", sp.length === 0, sp.join("; "));
+    const nostaff = clone(); rowsOf(nostaff).find((r) => r.id === "position.place").question.staff = Object.fromEntries(STAFF_KEYS.filter((k) => k !== "waitingOne").map((k) => [k, "A plain sentence."]));
+    const e4 = pi.validateContract(nostaff);
+    check("staff: a list whose staff object lacks a key (waitingOne) is red, naming it", e4.ok === false && e4.errors.some((e) => /waitingOne/.test(e)), JSON.stringify(e4.errors));
 
     const rw = (x, id) => x.rows.find((r) => r.id === id) || (x.rows.push({ id }), x.rows.at(-1));
     const nocheck = clone(); rw(nocheck, "audience").check = "banana";
@@ -97,6 +119,7 @@ async function scenarios(dir) {
 }
 
 const MUTANTS = [
+  { name: "a missing staff word is not noticed", patches: [{ file: "profile-inputs.mjs", from: "if (!String(r.question?.staff?.[k] || \"\").trim()) errors.push(", to: "if (false) errors.push(" }], expect: [/^staff: a list whose staff object lacks a key/] },
   { name: "a dropped required row is not noticed", patches: [{ file: "profile-inputs.mjs", from: "for (const id of REQUIRED_IDS) if (!ids.has(id))", to: "for (const id of []) if (!ids.has(id))" }], expect: [/^floor: a list with a required row dropped/] },
   { name: "a bad check name is not named", patches: [{ file: "profile-inputs.mjs", from: "if (!(r.check in CHECKS)) errors.push(", to: "if (false) errors.push(" }], expect: [/^load:/] },
   { name: "a required row with no question text is accepted", patches: [{ file: "profile-inputs.mjs", from: "if (asked && !String(r.question?.question || \"\").trim()) errors.push(", to: "if (false) errors.push(" }], expect: [/^text: a required row with no question text/] },
