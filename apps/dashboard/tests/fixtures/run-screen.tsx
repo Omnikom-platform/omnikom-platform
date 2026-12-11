@@ -25,9 +25,10 @@ const businessFile = (sha: string | null) => doc('af1', 'approval-business', { s
 const PLACE = (id: string, kind: string, city: string, address?: string): AnswerRow => ({ id: 'a-' + id, question: 'position.place', item: id, value: { kind, city, state: 'TX', profile: 'unknown', ...(address ? { address } : {}) }, confirmed_at: null });
 const SAID = (id: string, answer: string, confirmed: boolean, link?: string): AnswerRow => ({ id: 'c-' + id, question: 'confirm.profile', item: id, value: { answer, ...(link ? { link } : {}) }, confirmed_at: confirmed ? '2026-12-11T10:00:00Z' : null });
 const PROFILE_DOC = doc('p1', 'evidence', { name: 'capture-maps/captures/local/profile.json', step: 'capture-maps', body: { state: 'read', name: 'Acme Doors and Windows of North Austin', address: '1200 Congress Avenue, Suite 400, Austin, TX 78701', profileUrl: 'https://www.google.com/maps/place/Acme+Doors+and+Windows/@30.2747,-97.7404,17z' } });
-const profileRun = (answers: AnswerRow[]): RunData => ({
+const NO_LINK_DOC = doc('p1', 'evidence', { name: 'capture-maps/captures/local/profile.json', step: 'capture-maps', body: { state: 'read', name: 'Acme Doors and Windows of North Austin', address: '1200 Congress Avenue, Suite 400, Austin, TX 78701' } });
+const profileRun = (answers: AnswerRow[], found = PROFILE_DOC): RunData => ({
   run: run('waiting_person'), steps: [step('capture-maps', 'done'), step('confirm-profile', 'waiting_person', { detail: 'NEEDS-INPUT confirm-profile: place tx-austin (branch, Austin, TX, 1200 Congress Avenue, Suite 400)' })],
-  docs: [PROFILE_DOC], answers,
+  docs: [found], answers,
 });
 const TWO = [PLACE('tx-austin', 'branch', 'Austin', '1200 Congress Avenue, Suite 400'), PLACE('tx-dallas', 'served', 'Dallas')];
 
@@ -48,6 +49,7 @@ export const STATES: Record<string, { data: RunData; opened?: boolean; note?: st
   'approve-open': { data: waiting([businessFile(SHA)]), opened: true },
   'profile-two': { data: profileRun([...TWO, SAID('tx-austin', 'yes', true)]) },
   'profile-ready': { data: profileRun([...TWO, SAID('tx-austin', 'yes', true), SAID('tx-dallas', 'none', true)]) },
+  'profile-nolink': { data: profileRun([...TWO, SAID('tx-dallas', 'none', false)], NO_LINK_DOC) },
   'profile-none': { data: profileRun(TWO), note: 'The answer was not saved. Try again.' },
   'no-fingerprint': { data: waiting([businessFile(null)]), opened: true },
 };
