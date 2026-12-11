@@ -22,7 +22,7 @@ export async function ciGuardTests({ check, CLI_ROOT }) {
     };
     const RUNNERS = [['ci-heavy.mjs', ['--suite']], ['ci-team-kit.mjs', []], ['ci-functions.mjs', ['--shard', '1/4']]];
     const lock = join(tmp, 'heavy.lock');
-    const cases = { 'no lock': {}, 'a bad JSON lock': { text: '{nope' }, 'a lock that is a folder': { dir: true }, 'a dead pid': { text: JSON.stringify({ pid: 2147483000 }) }, 'a live stranger pid (pid 1)': { text: JSON.stringify({ pid: 1 }) } };
+    const cases = { 'no lock': { why: /cannot be read/ }, 'a bad JSON lock': { text: '{nope', why: /cannot be read/ }, 'a lock that is a folder': { dir: true, why: /cannot be read/ }, 'a dead pid': { text: JSON.stringify({ pid: 2147483000 }), why: /holder is gone/ }, 'a live stranger pid (pid 1)': { text: JSON.stringify({ pid: 1 }), why: /holder is gone|held by another process/ } };
     for (const [script, args] of RUNNERS) {
       for (const [name, c] of Object.entries(cases)) {
         rmSync(lock, { recursive: true, force: true });
@@ -30,7 +30,7 @@ export async function ciGuardTests({ check, CLI_ROOT }) {
         const r = run(script, args, { HEAVY_LOCK: lock });
         const err = String(r.stderr || '').split(/\r?\n/).filter(Boolean);
         check(`ci guard: ${script} with ${name} and GITHUB_ACTIONS unset: exit 2, one stderr line, nothing started`,
-          r.status === 2 && err.length === 1 && err[0].startsWith(`${script}: refused: a CI runner runs only on GitHub Actions or under heavy.mjs (node ~/.claude/scripts/heavy.mjs -- node tools/omnikom-cli/test/${script}`) && !/ci-(heavy|team-kit|functions):/.test(String(r.stdout)),
+          r.status === 2 && err.length === 1 && err[0].startsWith(`${script}: refused: a CI runner runs only on GitHub Actions or under heavy.mjs (node ~/.claude/scripts/heavy.mjs -- node tools/omnikom-cli/test/${script}`) && /\) \(.+\)$/.test(err[0]) && c.why.test(err[0]) && !/ci-(heavy|team-kit|functions):/.test(String(r.stdout)),
           JSON.stringify({ status: r.status, err, out: String(r.stdout).slice(0, 120) }));
       }
       const ok = run(script, args, { GITHUB_ACTIONS: 'true' });
@@ -41,6 +41,10 @@ export async function ciGuardTests({ check, CLI_ROOT }) {
     const fake = (extra = {}) => ({ readFile: () => JSON.stringify({ pid: 10 }), procTable: () => table, pid: 30, ...extra });
     check('ci guard: GITHUB_ACTIONS === "true" allows with no lock read at all', runnerAllowed({ GITHUB_ACTIONS: 'true' }, { readFile: () => { throw new Error('no'); } }).ok === true);
     check('ci guard: GITHUB_ACTIONS "1" or "false" does not allow', !runnerAllowed({ GITHUB_ACTIONS: '1' }, { readFile: () => { throw new Error('no'); } }).ok && !runnerAllowed({ GITHUB_ACTIONS: 'false' }, { readFile: () => { throw new Error('no'); } }).ok);
+    // the real shape (heavy.mjs:476 spawns the gate as its child, :605 the gate spawns the command; the lock pid is heavy's own pid): heavy 100 -> gate 110 -> runner 120
+    const chain = new Map([[1, 0], [100, 1], [110, 100], [120, 110], [130, 120]]);
+    check('ci guard: heavy -> gate -> runner chain: a lock holding heavy\'s pid allows a runner two levels down', runnerAllowed({}, { readFile: () => JSON.stringify({ pid: 100 }), procTable: () => chain, pid: 130 }).ok === true);
+    check('ci guard: the same chain with a gate whose parent is gone (re-parented) refuses', runnerAllowed({}, { readFile: () => JSON.stringify({ pid: 100 }), procTable: () => new Map([[100, 1], [110, 0], [120, 110], [130, 120]]), pid: 130 }).ok === false);
     check('ci guard: a lock whose pid is a live ancestor allows', runnerAllowed({}, fake()).ok === true);
     check('ci guard: a live pid that is not an ancestor refuses', runnerAllowed({}, fake({ readFile: () => JSON.stringify({ pid: 99 }) })).ok === false);
     check('ci guard: a pid that is gone refuses', runnerAllowed({}, fake({ readFile: () => JSON.stringify({ pid: 11 }) })).ok === false);

@@ -46,9 +46,9 @@ export function changedSinceBase({ repo, env = process.env, worktree = false }) 
 export function readProcTable() {
   const m = new Map();
   const r = process.platform === 'win32'
-    ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'], { encoding: 'utf8', windowsHide: true, timeout: 30000 })
-    : spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout: 30000 });
-  if (r.error || r.status !== 0) throw new Error('process table unreadable');
+    ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'], { encoding: 'utf8', windowsHide: true, timeout: 120000 })
+    : spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout: 120000 });
+  if (r.error || r.status !== 0) throw new Error(`process table unreadable: ${r.error ? r.error.code || r.error.message : `exit ${r.status}${r.signal ? ' ' + r.signal : ''}`}`);
   for (const l of String(r.stdout).split(/\r?\n/)) { const p = /^\s*(\d+)\s+(\d+)\s*$/.exec(l); if (p) m.set(Number(p[1]), Number(p[2])); }
   if (!m.size) throw new Error('process table empty');
   return m;
@@ -76,7 +76,8 @@ export function runnerAllowed(env = process.env, deps = {}) {
 }
 // the entry check of a runner script: null when it may run, else 2 after one line on stderr
 export function refuseUnlessAllowed(script, { env = process.env, deps = {}, err = l => console.error(l) } = {}) {
-  if (runnerAllowed(env, deps).ok) return null;
-  err(`${script}: refused: a CI runner runs only on GitHub Actions or under heavy.mjs (node ~/.claude/scripts/heavy.mjs -- node tools/omnikom-cli/test/${script} ...)`);
+  const v = runnerAllowed(env, deps);
+  if (v.ok) return null;
+  err(`${script}: refused: a CI runner runs only on GitHub Actions or under heavy.mjs (node ~/.claude/scripts/heavy.mjs -- node tools/omnikom-cli/test/${script} ...) (${String(v.why).replace(/\s+/g, ' ')})`);
   return 2;
 }
