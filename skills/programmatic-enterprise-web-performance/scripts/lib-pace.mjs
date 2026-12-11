@@ -45,3 +45,18 @@ export function onClean(engine, { clearRuns = 3, floorMs = 0, dir } = {}) {
   const cleanRuns = cur.cleanRuns + 1, locked = cleanRuns > clearRuns;
   return write(engine, { gapMs: Math.max(floorMs, cur.gapMs), cleanRuns, locked, stepMs: cur.stepMs, floorMs, lastEvent: locked ? "clean (sweet spot locked)" : "clean" }, dir);
 }
+// The exit rest (owner 2026-12-11, fix 4): an exit whose wall held (a 429/403/503 or a wall the refresh and restart did not clear) rests for a growing time,
+// 2, then 4, then 8 minutes, at most 15, while the other exits carry its jobs. A clean read on that exit resets it. IN MEMORY ONLY: it lives inside one run,
+// ends with the run and never refuses a later run; nothing in it touches the disk (test-exit-rest.mjs R3 and its written-to-disk mutant).
+export const REST_CAP_MIN = 15;
+export function makeExitRest({ now = Date.now } = {}) {
+  const state = new Map();
+  const get = (e) => state.get(e) || state.set(e, { holds: 0, until: 0 }).get(e);
+  return {
+    hold(e) { const s = get(e); s.holds++; const m = Math.min(REST_CAP_MIN, 2 * 2 ** (s.holds - 1)); s.until = now() + m * 60000; return m; },
+    clean(e) { const s = get(e); s.holds = 0; s.until = 0; },
+    resting(e) { return now() < get(e).until; },
+    // the earliest time any of these exits wakes, or null when none rests
+    nextWake(list) { const u = list.map((e) => get(e).until).filter((t) => t > now()); return u.length ? Math.min(...u) : null; },
+  };
+}

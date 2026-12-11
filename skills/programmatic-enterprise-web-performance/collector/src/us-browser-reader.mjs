@@ -21,7 +21,7 @@
 // Rules that bind every use (CLAUDE.md rule 4, owner 2026-12-02): public data only, politely; a 45s gap between the SERP and Trends reads of one job (below, M373) -- the recovery ladder's own hard-refresh/restart pace is faster, bounded by its per-tab caps. A robot
 // checkbox is ticked and bypassed; a 429/403/503 or a lingering wall gets the hard refresh and, if that fails, the tab restarts.
 // Only a true image-grid / no-checkbox IP-reputation wall is reported robot:true -- BLOCKED for this run only, never solved.
-// Nothing writes a 24 h stop and there is no per-address cooldown. The recovery is the ONE shared home: recoverWall() in
+// Nothing writes a 24 h stop. A wall that stays rests its exit inside the run only (stage2.mjs, lib-pace.mjs makeExitRest; owner 2026-12-11). The recovery is the ONE shared home: recoverWall() in
 // ../../scripts/lib-wall-io.mjs (read-bing.mjs's drv.recover is the sibling wiring); never a second ladder here.
 
 import { spawn, execFileSync } from 'node:child_process';

@@ -92,8 +92,7 @@ its check where one exists. How sessions and departments work (the head, helpers
 
 28. Public data only, politely: no logins, no paid data APIs (we build our own). A robot checkbox is ticked and bypassed; a
     429/403/503 or a lingering wall gets the hard refresh and, if that fails, the tab restarts (owner 2026-12-02); only a true
-    image-grid / no-checkbox IP-reputation wall is recorded BLOCKED (never solved). Nothing writes a 24 h stop and there is no
-    per-address cooldown.
+    image-grid / no-checkbox IP-reputation wall is recorded BLOCKED (never solved). Nothing writes a 24 h stop. A 429/403/503 that the refresh and restart did not clear rests that one exit for a growing time (2, then 4, then 8 minutes, at most 15) while the other exits carry its queue; the rest lives only inside the run, ends with the run and never refuses a later run (owner 2026-12-11).
 
 ## Skills
 
