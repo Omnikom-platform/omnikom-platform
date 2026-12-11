@@ -16,7 +16,7 @@ export async function serpViaUsBrowser(job, read = usBrowserRead) {
 }
 
 const jitter = () => new Promise(r => setTimeout(r, 6000 + Math.random() * 8000));
-// retire a burned profile and retry once with a fresh fingerprint (google-robot = fingerprint/behaviour wall). A 429/403/503 swaps the profile and continues to the next host; the US-Edge reader recovers the wall the sanctioned way (tick, hard-refresh, restart) -- never a per-address cooldown or a whole-run hard stop (CLAUDE.md rule 4).
+// retire a burned profile and retry once with a fresh fingerprint (google-robot = fingerprint/behaviour wall). A 429/403/503 swaps the profile and continues to the next host; the US-Edge reader recovers the wall the sanctioned way (tick, hard-refresh, restart) -- never a 24 h stop or a whole-run hard stop; an exit rests only inside the run after a wall it could not clear (CLAUDE.md rule 4).
 async function withSwap(pidBase, headless, fn) {
   let pid = pidBase, attempt = 0, r, swaps = 0;
   while (attempt < 2) {

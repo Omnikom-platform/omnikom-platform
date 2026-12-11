@@ -29,7 +29,7 @@ async function scenarios(dir) {
     const { c, now, sleep } = make(), reads = [], lines = [], seen = {};
     const rest = have ? pace.makeExitRest({ now }) : undefined;
     const out = await lim(sm.runStage2({ jobs, concurrency: jobs.length, rest, now, sleep, exits, jobTimeoutMs: 5000, swap: (fn, e) => fn(e), log: (l) => lines.push(l),
-      browserJob: async (j) => { seen[j.egress] = (seen[j.egress] || 0) + 1; reads.push({ e: j.egress, at: c.t, q: j.s.query }); return wallsOn(j, seen[j.egress]) ? WALL : { result: "PASS", status: 200 }; } }).catch((e) => "ERR " + e.message));
+      browserJob: async (j) => { seen[j.egress] = (seen[j.egress] || 0) + 1; reads.push({ e: j.egress, at: c.t, q: j.s.query }); const w = wallsOn(j, seen[j.egress]); return w ? (w === true ? WALL : w) : { result: "PASS", status: 200 }; } }).catch((e) => "ERR " + e.message));
     return { out, reads, lines, c, rest };
   }
   // R1
@@ -55,6 +55,18 @@ async function scenarios(dir) {
   // R5
   const held = r1.lines.find((l) => /^job serp "c" /.test(l)) || "";
   check("R5: the held job's outcome line says BLOCKED: WALL_HELD us3 rest=2m", /outcome=wall .*BLOCKED: WALL_HELD us3 rest=2m$/.test(held), held);
+  // R6 (HEAD 23:11): an exit rests after ANY wall it could not clear, an image grid included (a grid is the strongest sign an exit is watched)
+  const GRID = { result: "BLOCK", status: 200, wall: "image-challenge", wallText: "x" };
+  const r6 = await stage([job("a", "us"), job("b", "us3"), job("c", "us"), job("d", "us3")], (j, n) => (j.egress === "us3" && n === 1 ? GRID : false));
+  const r6us3 = r6.reads.filter((r) => r.e === "us3");
+  const r6line = r6.lines.find((l) => /^job serp "b" /.test(l)) || "";
+  check("R6: an image-grid wall (status 200, BLOCK) rests its exit too: us3 gets no second read and the line says WALL_HELD us3 rest=2m", r6.out !== "HUNG" && r6us3.length === 1 && / wall=image-challenge .*BLOCKED: WALL_HELD us3 rest=2m$/.test(r6line), JSON.stringify({ reads: r6.reads.map((r) => r.e + ":" + r.q).join(","), r6line }));
+  // R7: the rule text says what the code does (CLAUDE.md rule 4 and its copy in docs/product/11-rules.md rule 28): any wall, never only a 429/403/503
+  const repo = path.resolve(here, "..", "..", "..");
+  const flat = (f) => fs.readFileSync(path.join(repo, f), "utf8").replace(/\s+/g, " ");
+  const texts = ["CLAUDE.md", "docs/product/11-rules.md"].map((f) => [f, flat(f)]);
+  const bad = texts.filter(([, t]) => !t.includes("An exit rests after any wall it could not clear") || t.includes("A 429/403/503 that the refresh and restart did not clear rests")).map(([f]) => f);
+  check("R7: CLAUDE.md rule 4 and 11-rules.md rule 28 say an exit rests after any wall it could not clear", bad.length === 0, "text differs from code in: " + bad.join(", "));
   return results;
 }
 
