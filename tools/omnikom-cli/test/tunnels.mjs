@@ -129,8 +129,14 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       return [r.exit === 0 && rm === '' && cwds.every(c => c !== '?' && c !== real) && (isWin || cwds.length === 2), { exit: r.exit, rm, cwds, dir }];
     });
     await t('j a keeper runs the CLI file it was started from (code\\main when run from code\\main), not another folder', async () => {
-      const r = await run(['tunnels', 'on']);
-      const lines = seenLines(/ tunnels keep 118/).map(p => p.cmd).filter(x => x.includes('omnikom.mjs'));   // read to compare, never to kill
+      // a decoy: a process of another folder whose command line looks like a keeper (what a second tunnels suite beside this one leaves). It is started and ended here, and must not be counted.
+      const decoy = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', '--', join(root, 'elsewhere', 'omnikom.mjs'), 'tunnels', 'keep', '1189', '10.9.9.9'], { stdio: 'ignore', windowsHide: true });
+      let r, lines = [];
+      try {
+        r = await run(['tunnels', 'on']);
+        const mine = Object.values(keeps);   // the pids of the keepers this run started
+        lines = seenLines(/ tunnels keep 118/).filter(p => mine.includes(p.pid)).map(p => p.cmd).filter(x => x.includes('omnikom.mjs'));   // read to compare, never to kill
+      } finally { killPid(decoy.pid); }
       await run(['tunnels', 'off']);
       return [r.exit === 0 && lines.length >= 2 && lines.every(l => l.toLowerCase().includes(resolve(CLI_ROOT, 'omnikom.mjs').toLowerCase())), { exit: r.exit, lines, want: resolve(CLI_ROOT, 'omnikom.mjs') }];
     });
