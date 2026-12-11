@@ -248,6 +248,19 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const a = ownTree([{ pid: 10, at: T0 }], table).sort((x, y) => x - y), b = ownTree([{ pid: 10, at: T0 + 60000 }], table), c = ownTree([{ pid: 99, at: T0 + 40 }], table), d = ownTree([{ pid: 99, at: T0 + 40 }], table, { deadOk: true }), e = ownTree([{ pid: 99, at: T0 + 60000 }], table, { deadOk: true });
       return [JSON.stringify([a, b, c, d, e]) === JSON.stringify([[10, 11, 12], [], [], [30], []]), { a, b, c, d, e }];   // 20 (same name, other tree) and 13 (older than its parent) are never taken
     });
+    await t('o2 a fake Linux table where pid 1 is the root of everything: pid 1 is never taken, nor this process or an ancestor of it; a recorded child with its own child is', async () => {
+      const T0 = 1e12, me = process.pid, table = [{ pid: 1, ppid: 0, created: T0 - 9e6 }, { pid: 500, ppid: 1, created: T0 }, { pid: 501, ppid: 500, created: T0 + 5 }, { pid: 502, ppid: 501, created: T0 + 9 }, { pid: 700, ppid: 1, created: T0 }, { pid: me, ppid: 700, created: T0 + 20 }, { pid: 701, ppid: me, created: T0 + 30 }];
+      const a = ownTree([{ pid: 1, at: T0 - 9e6 }], table), b = ownTree([{ pid: 500, at: T0 }], table).sort((x, y) => x - y), c = ownTree([{ pid: 700, at: T0 }], table), d = ownTree([{ pid: me, at: T0 + 20 }], table), e = ownTree([{ pid: 1, at: T0 - 9e6 }], table, { deadOk: true });
+      return [JSON.stringify([a, b, c, d, e]) === JSON.stringify([[], [500, 501, 502], [], [], []]), { a, b, c, d, e }];   // 700 is an ancestor of this process, me is this process: never ours
+    });
+    await t('o3 a real child and its real child are found by the pid chain of the machine (Windows CIM, Linux /proc), pid 1 and this process are not', async () => {
+      const kid = spawn(process.execPath, ['-e', "const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); console.log(c.pid); setInterval(() => {}, 1000)"], { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+      try {
+        const grand = Number(await new Promise(ok => { let s = ''; kid.stdout.on('data', d => { s += d; if (s.includes('\n')) ok(s.trim()); }); setTimeout(() => ok(''), 15000); }));
+        const found = ownTree([{ pid: kid.pid, at: Date.now() }], readTable(undefined, [kid.pid]));
+        return [Number.isInteger(grand) && grand > 1 && found.includes(kid.pid) && found.includes(grand) && !found.includes(1) && !found.includes(process.pid), { kid: kid.pid, grand, found }];
+      } finally { killPids([kid.pid]); }
+    });
     await t('u off ends a stored pid whose CreationDate matches, names an unrecorded tunnel process "not ours by record: left running" and never kills it', async () => {
       const own = stranger();
       const decoy = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', '--', '-D', '127.0.0.1:1181'], { detached: true, stdio: 'ignore', windowsHide: true }); decoy.unref();   // the same command line as an ssh of port 1181, outside every recorded tree
