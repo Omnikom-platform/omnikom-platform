@@ -47,6 +47,8 @@ const cityOf = (j) => (typeof j.city === 'string' ? j.city : (j.city && j.city.c
 
 // a wall line names its kind and the first 160 characters of the page text (one line): why the wall held
 const wallPart = (r) => (outcomeOf(r) !== 'wall' ? '' : ' wall=' + (r.wall || wallKindOf({ text: r.wallText, status: r.status })) + ' text="' + oneLine(r.wallText) + '"');
+// the wall ladder's work on a Google read and the Edge that ran it: cleared=yes|no|- (- = no wall met), clicks, reloads, restarts, edgePid; no part when the read had no Edge
+const ladderPart = (r) => { if (!r || r.edgePid == null) return ''; const rc = r.recovered; return ' cleared=' + (rc ? (rc.cleared ? 'yes' : 'no') : '-') + ' clicks=' + (rc ? rc.clicks : '-') + ' reloads=' + (rc ? rc.reloads : '-') + ' restarts=' + (rc ? rc.restarts : '-') + ' edgePid=' + r.edgePid; };
 
 // jobs = Google/Bing jobs (pool, concurrency); dirJobs = directories (serial). swap(fn, egress, ctx) is collect.mjs's swap-on-catch.
 // log(line) gets lines without the "[collect] " prefix. boundS = seconds left, null = no bound.
@@ -84,7 +86,7 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
       if (outcomeOf(r) === 'wall') held = ' BLOCKED: WALL_HELD ' + used + ' rest=' + rest.hold(used) + 'm';
       else if (outcomeOf(r) === 'ok') rest.clean(used);
     }
-    log('job ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' exit=' + used + ' outcome=' + outcomeOf(r) + ' seconds=' + ((now() - t) / 1000).toFixed(1) + ' result=' + (r && r.result) + ' swapped=' + Boolean(r && r.swapped) + wallPart(r) + held);
+    log('job ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' exit=' + used + ' outcome=' + outcomeOf(r) + ' seconds=' + ((now() - t) / 1000).toFixed(1) + ' result=' + (r && r.result) + ' swapped=' + Boolean(r && r.swapped) + wallPart(r) + ladderPart(r) + held);
     if (thrown) throw thrown;
     return rec;
   };
