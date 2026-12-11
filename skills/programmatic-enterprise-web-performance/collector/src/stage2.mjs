@@ -66,7 +66,13 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
     if (thrown) throw thrown;
     return rec;
   };
-  const read = (j, e) => { log('read ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' egress=' + e); return browserJob({ ...j, egress: e }); };
+  // one Google read per exit at a time: a second read on the same exit waits for the first to end (different exits run side by side)
+  const tails = new Map();
+  const onExit = (e, fn) => { const next = (tails.get(e) || Promise.resolve()).then(() => fn()); tails.set(e, next.catch(() => {})); return next; };
+  const read = (j, e) => {
+    const go = () => { log('read ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' egress=' + e); return browserJob({ ...j, egress: e }); };
+    return secondsFor(j) === SECONDS_PER_READ.google ? onExit(e, go) : go();
+  };
   const gpool = await pool(jobs, (j) => run(j, () => swap((e) => read(j, e), j.egress, j.type, { swapOnWall: false })), concurrency);
   const dpool = await pool(dirJobs, (j) => run(j, () => read(j, j.egress)), 1);   // directories serial: DataDome/Cloudflare are heat-sensitive
   return { gpool, dpool };
