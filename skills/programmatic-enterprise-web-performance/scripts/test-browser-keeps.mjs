@@ -187,7 +187,7 @@ async function scenarios(dir) {
 }
 
 const LK = "lib-keep.mjs", LB = "lib-browser-profile.mjs", WB = "work-browser.mjs", DB = "direct-browser.mjs", CB = "clean-browser.mjs", VA = "vantage.mjs";
-const PIDW = "writeState(io, { pid: child?.pid ?? null, port,", PIDN = "writeState(io, { pid: null, port,";
+const PIDW = "writeState(io, { pid: child?.pid ?? null, created, port,", PIDN = "writeState(io, { pid: null, created, port,"; // the second write of each script (the one that holds the port); the first has port: null
 const MUTANTS = [
   { name: "keep without --why", patches: [{ file: LK, from: '["keep", name, "--why", why, "--", exe, ...args]', to: '["keep", name, "--", exe, ...args]' }], expect: [/^keepProcess: runs proc.exe/, /^work: the Edge keep args/, /^vantage: launchBrowser runs exactly one keep/] },
   { name: "keep without the -- before the command", patches: [{ file: LK, from: '["keep", name, "--why", why, "--", exe, ...args]', to: '["keep", name, "--why", why, exe, ...args]' }], expect: [/^keepProcess: runs proc.exe/, /^direct: open exits 0 and runs exactly one keep/] },
