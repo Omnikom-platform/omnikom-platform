@@ -50,7 +50,7 @@ const wallPart = (r) => (outcomeOf(r) !== 'wall' ? '' : ' wall=' + (r.wall || wa
 
 // jobs = Google/Bing jobs (pool, concurrency); dirJobs = directories (serial). swap(fn, egress, ctx) is collect.mjs's swap-on-catch.
 // log(line) gets lines without the "[collect] " prefix. boundS = seconds left, null = no bound.
-export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, swap, log, boundS = null, secondsPerRead = SECONDS_PER_READ, now = Date.now, jobTimeoutMs = JOB_TIMEOUT_MS }) {
+export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, swap, log, boundS = null, secondsPerRead = SECONDS_PER_READ, now = Date.now, jobTimeoutMs = JOB_TIMEOUT_MS, rest = null, exits = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const dup = duplicateCounts(jobs);
   const total = jobs.length + dirJobs.length;
   const T = expectedSeconds(jobs, concurrency, secondsPerRead) + dirJobs.reduce((n, j) => n + secondsFor(j, secondsPerRead), 0);
@@ -60,12 +60,31 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
     log(m);
     throw new Error(m);
   }
+  // the exit rest (lib-pace.mjs makeExitRest, in memory): a resting exit gets no read; its job goes to the resting-free exit with the fewest reads, or waits for the first wake
+  const lane = [...new Set([...exits, ...jobs.map((j) => j.egress), ...dirJobs.map((j) => j.egress)])];
+  const busy = new Map();
+  const pick = async (pref) => {
+    if (!rest) return pref;
+    for (;;) {
+      if (!rest.resting(pref)) return pref;
+      const free = lane.filter((x) => !rest.resting(x)).sort((a, b) => (busy.get(a) || 0) - (busy.get(b) || 0));
+      if (free.length) return free[0];
+      const wake = rest.nextWake(lane);
+      await sleep(Math.max(0, (wake == null ? 0 : wake - now())));
+    }
+  };
   const run = async (j, call) => {
     const t = now();
     let rec, thrown = null;
     try { rec = await call(); } catch (e) { thrown = e; }
     const r = thrown ? { error: String(thrown.message || thrown).slice(0, 120), status: 'ERROR' } : rec;
-    log('job ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' exit=' + ((r && r.swapExit) || j.egress) + ' outcome=' + outcomeOf(r) + ' seconds=' + ((now() - t) / 1000).toFixed(1) + ' result=' + (r && r.result) + ' swapped=' + Boolean(r && r.swapped) + wallPart(r));
+    const used = (r && (r.swapExit || r.usedExit)) || j.egress;
+    let held = '';
+    if (rest) {
+      if (outcomeOf(r) === 'wall') held = ' BLOCKED: WALL_HELD ' + used + ' rest=' + rest.hold(used) + 'm';
+      else if (outcomeOf(r) === 'ok') rest.clean(used);
+    }
+    log('job ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' exit=' + used + ' outcome=' + outcomeOf(r) + ' seconds=' + ((now() - t) / 1000).toFixed(1) + ' result=' + (r && r.result) + ' swapped=' + Boolean(r && r.swapped) + wallPart(r) + held);
     if (thrown) throw thrown;
     return rec;
   };
@@ -73,14 +92,19 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
   const tails = new Map();
   const onExit = (e, fn) => { const next = (tails.get(e) || Promise.resolve()).then(() => fn()); tails.set(e, next.catch(() => {})); return next; };
   const read = (j, e) => {
-    const go = () => {
+    const go = (e) => {
+      busy.set(e, (busy.get(e) || 0) + 1);
       log('read ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' egress=' + e);
       // the timeout sits here, inside the exit's queue, so a hung read frees its exit for the next job; result TIMEOUT is not ERROR, so the swap does not read it again on another exit
       let timer;
       const cut = new Promise((res) => { timer = setTimeout(() => res({ result: 'TIMEOUT', timeout: true, error: 'timed out after ' + Math.round(jobTimeoutMs / 1000) + ' s' }), jobTimeoutMs); });
-      return Promise.race([Promise.resolve(browserJob({ ...j, egress: e })), cut]).finally(() => clearTimeout(timer));
+      return Promise.race([Promise.resolve(browserJob({ ...j, egress: e })), cut])
+        .then((rec) => (rec && typeof rec === 'object' ? { ...rec, usedExit: e } : rec))
+        .finally(() => { clearTimeout(timer); busy.set(e, busy.get(e) - 1); });
     };
-    return secondsFor(j) === SECONDS_PER_READ.google ? onExit(e, go) : go();
+    if (secondsFor(j) !== SECONDS_PER_READ.google) return go(e);
+    // the exit may have started to rest while this read waited its turn in the queue: ask again at the turn; a re-handed read runs on its new exit at once
+    return onExit(e, async () => { const e2 = await pick(e); return go(e2); });
   };
   const gpool = await pool(jobs, (j) => run(j, () => swap((e) => read(j, e), j.egress, j.type, { swapOnWall: false })), concurrency);
   const dpool = await pool(dirJobs, (j) => run(j, () => read(j, j.egress)), 1);   // directories serial: DataDome/Cloudflare are heat-sensitive

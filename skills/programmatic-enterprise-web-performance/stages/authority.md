@@ -65,7 +65,7 @@ for each graph competitor, over the domains `authority.json` lists. **No referri
 - **Fact, 2026-11-11 (UTC+2): `index.commoncrawl.org` dropped every request 03:59 to 04:12 and all 3 probes at 05:00** (cause unknown, maybe
   our 1 s pace; the data host answered). Slow down; do not route around.
 - Limits: hard cap **600** requests a run (cache hits are free), gap **3 s or more**, 3 index blocks and 20
-  pages per referring domain. **One 403, 429 or 503, or one dropped connection, ends the run PARTIAL** (exit 0, what was read is kept, run again to continue); the self-tuning pace (`lib-pace.mjs`) widens the gap for the next run. No 24 h stop file is written and there is no per-address cooldown. Five index-block reads failing in a
+  pages per referring domain. **One 403, 429 or 503, or one dropped connection, ends the run PARTIAL** (exit 0, what was read is kept, run again to continue); the self-tuning pace (`lib-pace.mjs`) widens the gap for the next run. No 24 h stop file is written; a wall that stays rests that exit inside the run only (2, 4, 8 minutes, at most 15), never across runs (owner 2026-12-11). Five index-block reads failing in a
   row end it too: an unreachable index is never "no pages". Free disk under 15 GB is BLOCKED before the cluster.idx download. The owner's
   do-not-request hosts are never read.
 - Each link: anchor text (alt text for an image), type (follow, nofollow, ugc, sponsored; a page-level `meta robots nofollow` counts), place

@@ -12,7 +12,7 @@
 //   (its io.sleep is the one thing a test replaces). Nothing is random, and no flag and no setting outside that file changes a wait.
 // A ROBOT CHECK, A 429/403 OR A WALL IS RECOVERED, NEVER STOPPED (owner 2026-12-02): a robot or human check, an HTTP 429 or 403, or a sign-in or consent wall that hides the results is recovered the
 //   sanctioned way through drv.recover (lib-wall-io.mjs): the checkbox is ticked, else the page is hard-refreshed, and if that does not clear it the tab is restarted, then the page is re-read once. If the
-//   wall still stands it is a true IP-reputation wall: that query is BLOCKED for this run (no capture) and the run ends, but NOTHING writes a 24 h stop and there is no per-address cooldown; the next run
+//   wall still stands it is a true IP-reputation wall: that query is BLOCKED for this run (no capture) and the run ends, but NOTHING writes a 24 h stop (an exit rests only inside a run: 2, 4, 8 minutes, at most 15, owner 2026-12-11); the next run
 //   starts fresh. A page whose description matches no result block is not written as an empty capture ("not read"); two of those in a row end the run (the description is stale; no block).
 // The tab is opened plainly (openPlain of vantage.mjs): no permission is granted and no location is set. Bing is read from wherever the work browser's exit is, so a reading is a national baseline
 // unless the page itself names the place (the capture's location.footer says what the page said).
