@@ -98,6 +98,7 @@
   { "file": "test-phase1.mjs", "plain": [], "mutants": ["--mutants"], "weight": 26 },
   { "file": "test-intake-contact.mjs", "plain": [], "mutants": ["--mutants"], "weight": 17 },
   { "file": "test-profile-inputs.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
+  { "file": "test-engine-errors.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-position-write.mjs", "plain": [], "mutants": ["--mutants"], "weight": 31 },
   { "file": "test-industry-b2b.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 15 },
   { "file": "test-collect-blocked.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 3 },

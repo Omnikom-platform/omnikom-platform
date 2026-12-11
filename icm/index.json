@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "docs": 376,
+    "docs": 377,
     "unownedDocs": 29,
     "unplaced": 217,
     "over300": 11
@@ -114,6 +114,7 @@
     {"path":"docs/product/8-routing.md","title":"Routing","summary":"Every route in the product, in one place. \"Now\" means the route is in the code on master; \"MISSING\" means a feature in `1-product.md` needs it and no code se...","owner":"head-of-operations","layer":3,"lines":74,"loadFor":[]},
     {"path":"docs/product/9-blocks.md","title":"Building blocks","summary":"Each block: its job, what goes in, what comes out, and the department that owns its files (charters in `docs/departments/`; `node tools/departments/check.mjs...","owner":"head-of-operations","layer":3,"lines":150,"loadFor":[]},
     {"path":"docs/product/README.md","title":"The Omnikom product book","summary":"This folder describes the whole product: what it is, how it is engineered and how it grows. Every fact lives in exactly one file and is edited there, in plac...","owner":"head-of-operations","layer":3,"lines":51,"loadFor":[]},
+    {"path":"docs/product/runbook-audit.md","title":"Audit engine runbook","summary":"This file is generated from CODES in skills/programmatic-enterprise-web-performance/collector/src/errors.mjs by scripts/runbook-audit.mjs --write. Do not edi...","owner":"head-of-operations","layer":3,"lines":202,"loadFor":[]},
     {"path":"docs/research/design-addons-2026-10-28.md","title":"Five Claude design add-ons: evaluation (2026-10-28)","summary":"Source: Instagram reel by duncanrogoff (transcript `C:\\Users\\DELL\\Videos\\watch\\Instagram-DfAtBw1iQj9\\transcript.md`). It names five \"free plugins\": Awesome D...","owner":null,"layer":"unplaced","lines":154,"loadFor":[]},
     {"path":"factory/README.md","title":"factory: the website build, one export in, one folder of static files out","summary":"Slice 4.1 (the factory core). Owner: the platform build department (`docs/departments/platform-build.md`). The shape follows `docs/blueprint/03-FRONTEND.md` ...","owner":"platform-build","layer":"unplaced","lines":196,"loadFor":[]},
     {"path":"factory/advisor/packs/","title":"1 file, not listed","summary":"","owner":"platform-build","layer":"unplaced","lines":0,"loadFor":[],"group":true},
