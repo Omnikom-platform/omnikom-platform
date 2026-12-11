@@ -80,7 +80,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = 3, bo
     jobs.forEach((j, i) => { j.egress = exits[i % exits.length]; });   // one IP per lane, round-robin
     const dirJobs = (on('directories') ? plan.directory : []).map(j => ({ ...j, egress: exits[0] }));
     // the plan line, the stop at 0 s when it cannot fit the bound, one outcome line per job (stage2.mjs); directories run serial inside it
-    const { gpool, dpool } = await runStage2({ jobs, dirJobs, concurrency, boundS: boundS == null ? null : boundS - (Date.now() - t0) / 1000, browserJob: src.browserJob, swap, log: clog });
+    const { gpool, dpool } = await runStage2({ jobs, dirJobs, concurrency: exits.length, boundS: boundS == null ? null : boundS - (Date.now() - t0) / 1000, browserJob: src.browserJob, swap, log: clog });
     snap.data.browser = [...gpool, ...dpool];
     snap.timing.stage2_discover_s = +((Date.now() - s2) / 1000).toFixed(1);
     clog('stage2 discover done');
