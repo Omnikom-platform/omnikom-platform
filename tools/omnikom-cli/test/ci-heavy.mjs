@@ -22,7 +22,7 @@ import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { makeGit } from '../lib/git.mjs';
-import { changedSinceBase, fullSweep, FULL_REASON } from '../lib/ci-base.mjs';
+import { changedSinceBase, fullSweep, FULL_REASON, refuseUnlessAllowed } from '../lib/ci-base.mjs';
 import { treeSource } from '../lib/graph.mjs';
 import { analyse } from '../commands/impact.mjs';
 import { parseShard } from './mutate-run.mjs';
@@ -78,4 +78,4 @@ export function ciHeavy({ repo, env = process.env, spawn = spawnSync, log = cons
 }
 
 const isMain = (() => { try { return process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
-if (isMain) process.exitCode = ciHeavy({ repo: resolve(HERE, '..', '..', '..'), argv: process.argv.slice(2) });
+if (isMain) process.exitCode = refuseUnlessAllowed('ci-heavy.mjs') ?? ciHeavy({ repo: resolve(HERE, '..', '..', '..'), argv: process.argv.slice(2) });

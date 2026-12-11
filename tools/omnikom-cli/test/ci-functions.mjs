@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
-import { changedSinceBase, fullSweep, FULL_REASON } from '../lib/ci-base.mjs';
+import { changedSinceBase, fullSweep, FULL_REASON, refuseUnlessAllowed } from '../lib/ci-base.mjs';
 import { parseShard } from './mutate-run.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -52,4 +52,4 @@ export function ciFunctions({ repo, env = process.env, spawn = spawnSync, log = 
 }
 
 const isMain = (() => { try { return process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
-if (isMain) process.exitCode = ciFunctions({ repo: resolve(HERE, '..', '..', '..'), argv: process.argv.slice(2) });
+if (isMain) process.exitCode = refuseUnlessAllowed('ci-functions.mjs') ?? ciFunctions({ repo: resolve(HERE, '..', '..', '..'), argv: process.argv.slice(2) });

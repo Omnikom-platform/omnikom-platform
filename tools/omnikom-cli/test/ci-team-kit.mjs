@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { changedSinceBase, fullSweep, FULL_REASON } from '../lib/ci-base.mjs';
+import { changedSinceBase, fullSweep, FULL_REASON, refuseUnlessAllowed } from '../lib/ci-base.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const KIT_DIR = 'tools/team-kit/';
@@ -43,4 +43,4 @@ export function ciTeamKit({ repo, env = process.env, spawn = spawnSync, log = co
 }
 
 const isMain = (() => { try { return process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
-if (isMain) process.exitCode = ciTeamKit({ repo: resolve(HERE, '..', '..', '..'), argv: process.argv.slice(2) });
+if (isMain) process.exitCode = refuseUnlessAllowed('ci-team-kit.mjs') ?? ciTeamKit({ repo: resolve(HERE, '..', '..', '..'), argv: process.argv.slice(2) });

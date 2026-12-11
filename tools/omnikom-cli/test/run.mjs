@@ -40,6 +40,7 @@ import { makeCheck, mutateRunTests, unknownArgs } from './mutate-run.mjs';
 import { takeDbTests } from './take-db.mjs';
 import { writerDbTests } from './writer-db.mjs';
 import { selectTests } from './select.mjs';
+import { ciGuardTests } from './ci-guard.mjs';
 import { probeTests } from './probe.mjs';
 import { heldImportTests } from './held-import.test.mjs';
 import { partPlanTests } from './part-plan.mjs';
@@ -1997,6 +1998,7 @@ const MODULES = {
   truthTests: () => truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   trainTests: () => trainTests({ check, cli, CLI_ROOT }),
   selectTests: () => selectTests({ check, cli, CLI_ROOT, REPO_ROOT }),
+  ciGuardTests: () => ciGuardTests({ check, CLI_ROOT }),
   units: () => units(),
   toolsAndCi: () => toolsAndCi(),
   impactStampHooksTests: () => impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),

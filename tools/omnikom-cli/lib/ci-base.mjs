@@ -4,6 +4,10 @@
 //             No base found (or an unusable one) is { ok: false }: the caller runs its work (fail safe).
 //   changed   git diff --name-only base..HEAD, NUL-separated, no rename detection.
 // -> { ok: true, changed } | { ok: false, reason }   (never throws)
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { makeGit } from './git.mjs';
 
 // the full sweep (full.yml sets OMNIKOM_CI_FULL: '1' for the whole workflow): the deciders run their whole share whatever the diff says.
@@ -33,4 +37,46 @@ export function changedSinceBase({ repo, env = process.env, worktree = false }) 
   if (!d.ok) return { ok: false, reason: `git diff ${base} HEAD failed (${(d.err || '').split('\n')[0].slice(0, 100)}), fail safe` };
   const extra = worktree ? splitZ(git.run(['ls-files', '--others', '--exclude-standard', '-z']).out) : [];
   return { ok: true, changed: [...new Set([...splitZ(d.out), ...extra])] };
+}
+
+// ---- the runner guard: ci-heavy, ci-team-kit and ci-functions start the whole suite, so they run only on GitHub Actions or under heavy.mjs.
+//   allowed   env.GITHUB_ACTIONS === 'true'; else the heavy lock (env.HEAVY_LOCK, else ~/.claude/state/heavy.lock) holds a live pid that is an ancestor of this process.
+//   refused   no lock, bad JSON, an unreadable lock, a dead pid, a live stranger pid, a process read that fails: every throw is a refusal (fails closed).
+// the parent table: Map pid -> ppid, read from the OS (powershell on win32, ps elsewhere)
+export function readProcTable() {
+  const m = new Map();
+  const r = process.platform === 'win32'
+    ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId)" }'], { encoding: 'utf8', windowsHide: true, timeout: 30000 })
+    : spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8', timeout: 30000 });
+  if (r.error || r.status !== 0) throw new Error('process table unreadable');
+  for (const l of String(r.stdout).split(/\r?\n/)) { const p = /^\s*(\d+)\s+(\d+)\s*$/.exec(l); if (p) m.set(Number(p[1]), Number(p[2])); }
+  if (!m.size) throw new Error('process table empty');
+  return m;
+}
+// the pids above `pid` (its parent, grandparent, ...) in a table; stops at a loop or a missing parent
+export function ancestorsOf(pid, table) {
+  const out = new Set(); let cur = table.get(pid);
+  while (cur && !out.has(cur)) { out.add(cur); cur = table.get(cur); }
+  return out;
+}
+// -> { ok, why }   deps: { readFile(path) -> text, procTable() -> Map, pid, home }  (a test hands fakes)
+export function runnerAllowed(env = process.env, deps = {}) {
+  if (env && env.GITHUB_ACTIONS === 'true') return { ok: true, why: 'GitHub Actions' };
+  try {
+    const readFile = deps.readFile || (p => readFileSync(p, 'utf8'));
+    const lockPath = (env && env.HEAVY_LOCK) || join(deps.home || homedir(), '.claude', 'state', 'heavy.lock');
+    const lock = JSON.parse(readFile(lockPath));
+    const pid = Number(lock && lock.pid);
+    if (!Number.isInteger(pid) || pid <= 0) return { ok: false, why: 'the heavy lock has no pid' };
+    const table = (deps.procTable || readProcTable)();
+    if (!table.has(pid)) return { ok: false, why: 'the heavy lock holder is gone' };
+    if (!ancestorsOf(deps.pid ?? process.pid, table).has(pid)) return { ok: false, why: 'the heavy lock is held by another process' };
+    return { ok: true, why: 'heavy.mjs' };
+  } catch (e) { return { ok: false, why: `the heavy lock cannot be read (${String(e && e.message).slice(0, 80)})` }; }
+}
+// the entry check of a runner script: null when it may run, else 2 after one line on stderr
+export function refuseUnlessAllowed(script, { env = process.env, deps = {}, err = l => console.error(l) } = {}) {
+  if (runnerAllowed(env, deps).ok) return null;
+  err(`${script}: refused: a CI runner runs only on GitHub Actions or under heavy.mjs (node ~/.claude/scripts/heavy.mjs -- node tools/omnikom-cli/test/${script} ...)`);
+  return 2;
 }
