@@ -145,6 +145,20 @@ export async function maybeClickResult(conn, opts = {}) {
 
 const bare = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
 export const hostMatches = (host, path, spec) => [spec.host, ...(spec.alt || [])].some((h) => bare(host) === bare(h)) && (!spec.path || String(path || '').startsWith(spec.path));
+// isEngineHost(url): true when the URL (or a wrapper such as view-source:) is on a search or AI engine: any ENGINES host or alt (and any subdomain of it),
+// any google with a country ending (google.com, google.co.uk, google.com.eg) and its subdomains; a trailing dot, case and a missing scheme do not matter.
+const ENGINE_HOSTS = [...new Set(Object.values(ENGINES).flatMap((e) => [e.host, ...(e.alt || [])]).map((h) => h.replace(/^www\./, '')))];
+const GOOGLE_FAMILY = /(^|\.)google\.(com?\.)?[a-z]{2,3}$/;
+export function isEngineHost(url) {
+  let s = String(url == null ? '' : url).trim();
+  while (/^[a-z][a-z0-9+.-]*:(?=[a-z][a-z0-9+.-]*:\/\/)/i.test(s)) s = s.replace(/^[a-z][a-z0-9+.-]*:/i, '');
+  if (!s) return false;
+  let host;
+  try { host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : 'https://' + s).hostname; } catch { return false; }
+  host = host.toLowerCase().replace(/\.+$/, '');
+  return GOOGLE_FAMILY.test(host) || ENGINE_HOSTS.some((e) => host === e || host.endsWith('.' + e));
+}
+
 // the first result whose visible host is the engine's, never an ad, never a look-alike host
 export function pickResult(items, spec) {
   return (items || []).find((x) => x && !x.ad && hostMatches(x.host, x.path, spec)) || null;

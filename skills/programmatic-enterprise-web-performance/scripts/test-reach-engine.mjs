@@ -247,6 +247,18 @@ async function scenarios(dir) {
   const rv = mk({ startMode: "results", spec: { host: "www.example.org" } });
   const rvAt = await rv.f.send("Runtime.evaluate", { expression: m.exprReveal(3), returnByValue: true });
   check("case11 (h) the fake page evaluates the reveal expression by its body and returns the point of link 3", rvAt.result.value && rvAt.result.value.x === 100 && rvAt.result.value.y === 350, JSON.stringify(rvAt));
+  // isEngineHost: one host check for every script (TOOLS 15:09), so cdp.mjs holds no list
+  const ieh = typeof m.isEngineHost === "function" ? m.isEngineHost : () => "missing";
+  const hostsAll = [...new Set(Object.values(m.ENGINES).flatMap((e) => [e.host, ...(e.alt || [])]))];
+  const missT = hostsAll.filter((h) => ieh("https://" + h + "/") !== true);
+  check("case12 isEngineHost: every ENGINES host and alt is an engine (" + hostsAll.length + " checked)", hostsAll.length >= 15 && missT.length === 0, JSON.stringify(missT));
+  const yes = ["https://images.google.com/", "https://news.google.com/x?y=1", "https://www.google.co.uk/", "https://google.de/", "https://www.google.com.eg/search", "https://www.google.com./", "https://WWW.Google.COM/", "view-source:https://www.bing.com/", "https://chat.openai.com/", "https://us.chatgpt.com/c/1", "https://sub.duckduckgo.com/", "https://www.bing.com./"];
+  const yesBad = yes.filter((u) => ieh(u) !== true);
+  check("case12 isEngineHost: every country ending, subdomain, trailing dot, case and wrapped URL is an engine", yesBad.length === 0, JSON.stringify(yesBad));
+  const no = ["https://google.com.evil.example/", "https://notgoogle.com/", "https://example.com/", "not a url", "", "https://bing.com.evil.example/", "https://evilbing.com/", "https://google.evil/", "https://example.com/?u=https://www.google.com/"];
+  const noBad = no.filter((u) => ieh(u) !== false);
+  check("case12 isEngineHost: look-alikes, other hosts and a bad URL are not engines", noBad.length === 0, JSON.stringify(noBad));
+  check("case12 isEngineHost: no URL at all (undefined, null) is false, never a throw", (() => { try { return ieh(undefined) === false && ieh(null) === false; } catch { return false; } })());
   return results;
 }
 
@@ -257,6 +269,9 @@ const MUTANTS = [
   { name: "f1 the shadow walk is removed", patches: [{ file: LR, from: 'if(x.shadowRoot&&c[1]<8)q.push([x.shadowRoot,c[1]+1])', to: '' }], expect: [/^case8 shadow: the box 4 shadow roots deep/, /^case8 shadow: the box value/] },
   { name: "f3 the results wait takes the first non-empty list", patches: [{ file: LR, from: "(v) => Array.isArray(v) && pickResult(v, spec)", to: "(v) => Array.isArray(v) && v.length > 0" }], expect: [/^case10 late results/] },
   { name: "f4 the REVEAL marker is put back in front of the expression", patches: [{ file: LR, from: "export const exprReveal = (i) => '(function(){var a=", to: "export const exprReveal = (i) => 'REVEAL ' + Number(i) + ' ' + '(function(){var a=" }], expect: [/^case11 \(g\)/] },
+  { name: "h1 isEngineHost keeps the trailing dot", patches: [{ file: LR, from: "host = host.toLowerCase().replace(/\\.+$/, '');", to: "host = host.toLowerCase();" }], expect: [/^case12 isEngineHost: every country ending/] },
+  { name: "h2 isEngineHost matches the exact host only", patches: [{ file: LR, from: " || host.endsWith('.' + e))", to: ")" }], expect: [/^case12 isEngineHost: every country ending/] },
+  { name: "h3 isEngineHost matches a look-alike suffix", patches: [{ file: LR, from: "host === e || host.endsWith('.' + e)", to: "host === e || host.endsWith(e)" }], expect: [/^case12 isEngineHost: look-alikes/] },
   { name: "r3 typeQuery accepts site:", patches: [{ file: LR, from: "checkQuery(query);", to: "if (false) checkQuery(query);" }], expect: [/^case4 refused/] },
 ];
 
