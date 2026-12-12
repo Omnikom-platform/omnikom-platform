@@ -15,9 +15,9 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 
 // a fake browser: the start page (a search box that answers on defaultHost), a results page with an ad, look-alike hosts and the real result,
 // and an engine page. startMode "results" begins on a results page for direct tests of the click signals.
-function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, navPolls = 0, enterIgnore = 0, needScroll = false, onlyPhrase = null, boxExtra = "", newTab = null } = {}) {
+function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, navPolls = 0, enterIgnore = 0, needScroll = false, onlyPhrase = null, boxExtra = "", newTab = null, deadClicks = 0 } = {}) {
   const log = [];
-  const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [], polls: 0, ignored: 0, wheeled: false, enters: 0, opened: (newTab && newTab.pre) ? [...newTab.pre] : [], closed: [] };
+  const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [], polls: 0, ignored: 0, wheeled: false, enters: 0, opened: (newTab && newTab.pre) ? [...newTab.pre] : [], closed: [], dead: 0 };
   const realOk = () => (!onlyPhrase || st.phrase === onlyPhrase) && (!needScroll || st.wheeled);
   const itemsFor = () => {
     const h = spec ? spec.host : "www.example.org", p = spec && spec.path ? spec.path : "/";
@@ -61,7 +61,8 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
           if (p.y === 80) { log.push({ click: "box" }); st.focus = true; }
           else if (st.mode === "results") {
             const it = itemsFor().find((x) => x.y === p.y);
-            if (it && newTab) { log.push({ click: it.i }); st.clicked.push(it.i); if (newTab.open !== false) st.opened.push({ targetId: "T2", type: "page", url: newTab.url || ("https://" + it.host + (it.path || "/")), ...(newTab.opener === false ? {} : { openerId: "T1" }) }); }
+            if (it && st.dead < deadClicks) { log.push({ click: it.i, dead: true }); st.dead++; }   // a click the page ignores (REACHFIX)
+            else if (it && newTab) { log.push({ click: it.i }); st.clicked.push(it.i); if (newTab.open !== false) st.opened.push({ targetId: "T2", type: "page", url: newTab.url || ("https://" + it.host + (it.path || "/")), ...(newTab.opener === false ? {} : { openerId: "T1" }) }); }
             else if (it) { log.push({ click: it.i }); st.clicked.push(it.i); st.mode = "engine"; st.host = it.host; st.href = "https://" + it.host + (it.path || "/"); st.typed = ""; st.focus = false; }
           }
         }
@@ -352,6 +353,30 @@ async function scenarios(dir) {
     }
     check("A6 repo guard: every caller of reachEngine uses its returned handle (reachedConn), none keeps the pre-click conn", seen >= 3 && bad.length === 0, JSON.stringify({ seen, bad }));
   }
+  // REACHFIX (HEAD 21:10): the three live faults on the warm profile
+  const mkEl = (tag, attrs, rect, extra = {}) => { const e = { tag, tagName: tag.toUpperCase(), attrs, rect, ...extra }; e.matches = (s) => s.split(",").some((part) => { const mm = /^([a-z]*)((?:\[[^\]]+\])*)$/.exec(part.trim()); if (!mm) return false; if (mm[1] && mm[1] !== e.tag) return false; return [...mm[2].matchAll(/\[([a-z-]+)(?:=([^\]]+))?\]/g)].every((a) => a[2] === undefined ? e.attrs[a[1]] !== undefined : e.attrs[a[1]] === a[2]); }); e.getBoundingClientRect = () => ({ x: rect[0], y: rect[1], width: rect[2], height: rect[3] }); e.shadowRoot = null; return e; };
+  // a page of flat elements; a click focuses the sized element under the point; a key appends to the focused one (value for INPUT, text for a contenteditable)
+  const flatPage = (els) => { const st = { focus: null }; const doc = { querySelectorAll: () => els, get activeElement() { return st.focus; } };
+    return { st, async send(method, p = {}) {
+      if (method === "Input.dispatchMouseEvent") { if (p.type === "mousePressed") st.focus = els.find((e) => e.rect[2] && p.x >= e.rect[0] && p.x <= e.rect[0] + e.rect[2] && p.y >= e.rect[1] && p.y <= e.rect[1] + e.rect[3]) || null; return {}; }
+      if (method === "Input.dispatchKeyEvent") { const f = st.focus; if (f && p.type === "keyDown" && p.key !== "Enter" && p.text && p.key !== "Backspace") { if (f.tag === "input" || f.tag === "textarea") f.value = (f.value || "") + p.text; else if (f.attrs.role === "textbox") f.textContent = (f.textContent || "") + p.text; } return {}; }
+      if (method === "Runtime.evaluate") { const e = String(p.expression || ""); if (e === m.EXPR_BOX || e === m.EXPR_BOXVALUE) return { result: { value: new Function("document", "return " + e)(doc) } }; }
+      return { result: { value: null } };
+    } }; };
+  const trendsEls = [mkEl("input", { type: "text" }, [0, 0, 0, 0], { value: "" }), mkEl("div", { role: "combobox", "aria-label": "Select country" }, [899, 4, 200, 56]), mkEl("input", { type: "text", "aria-label": "Search" }, [555, 248, 345, 30], { value: "" })];
+  const trp = flatPage(trendsEls);
+  const trq = await m.typeQuery(trp, "website design company", { rand: () => 0.5, sleep: async () => {}, submit: false }).catch((e) => ({ crash: e.message }));
+  check("RF1 trends: a sized combobox DIV (Select country) comes before the real Search input in the page: the query goes into the input, the box check matches", trq.ok === true && trq.matched === true && trendsEls[2].value === "website design company" && !trendsEls[1].textContent, JSON.stringify({ trq, v: trendsEls[2].value }));
+  const gemEls = [mkEl("input", { type: "file" }, [0, 0, 0, 0], { value: "" }), mkEl("div", { role: "textbox", contenteditable: "true", "aria-label": "Enter a prompt for Gemini" }, [508, 336, 438, 24], { textContent: "" }), mkEl("div", { contenteditable: "true" }, [-99492, 348, 0, 1], { textContent: "" })];
+  const gmp = flatPage(gemEls);
+  const gmq = await m.typeQuery(gmp, "website design company", { rand: () => 0.5, sleep: async () => {}, submit: false }).catch((e) => ({ crash: e.message }));
+  check("RF2 gemini: the prompt box is a contenteditable DIV role=textbox: it is found, the whole query is typed in it and the box check reads its text back equal", gmq.ok === true && gmq.matched === true && gemEls[1].textContent === "website design company", JSON.stringify({ gmq, t: gemEls[1].textContent }));
+  const rg = mk({ spec: m.ENGINES.google, deadClicks: 1 });
+  const rr1 = await m.reachEngine(rg.f, "google", { rand: () => 0.5, sleep: rg.sleep, signals: {} }).catch((e) => ({ crash: e.message }));
+  check("RF3 google: the first click on the picked result did nothing: one more click on the same result after a pause, then the tab is on the engine host", rr1.ok === true && rg.f.log.filter((x) => x.click === 3).length === 2, JSON.stringify({ rr1, clicks: rg.f.log.filter((x) => x.click !== undefined) }));
+  const rg2 = mk({ spec: m.ENGINES.google, deadClicks: 99 });
+  const rr2 = await m.reachEngine(rg2.f, "google", { rand: () => 0.5, sleep: rg2.sleep, signals: {} }).catch((e) => ({ crash: e.message }));
+  check("RF3 google: a page that ignores every click gets exactly one more click, never more: NOT REACHED", rr2.ok === false && rg2.f.log.filter((x) => x.click === 3).length === 2, JSON.stringify({ rr2, n: rg2.f.log.filter((x) => x.click === 3).length }));
   return results;
 }
 
@@ -380,6 +405,11 @@ const MUTANTS = [
   { name: "ra4 any new tab is taken, whatever its host", patches: [{ file: LR, from: "const onHost = fresh.filter((x) => urlOnSpec(x.url, spec));", to: "const onHost = fresh;" }], expect: [/^A3 a new tab with no opener/] },
   { name: "ra5 the opener tab is adopted before its host is checked", patches: [{ file: LR, from: "const opn = mine.filter((x) => urlOnSpec(x.url, spec));", to: "const opn = mine;" }], expect: [/^A4/] },
   { name: "ra6 station-check types in the pre-click conn", patches: [{ file: "station-check.mjs", from: "typeQuery(reachedConn(reach, conn), phrase, o)", to: "typeQuery(conn, phrase, o)" }], expect: [/^A6 repo guard/] },
+  { name: "rf1 an input no longer wins over a role element", patches: [{ file: LR, from: "if(/^(INPUT|TEXTAREA)$/.test(x.tagName))return x;if(!alt)alt=x", to: "return x" }], expect: [/^RF1/] },
+  { name: "rf2 role=textbox is not a box", patches: [{ file: LR, from: ", [role=combobox], [role=textbox]'", to: ", [role=combobox]'" }], expect: [/^RF2/] },
+  { name: "rf2b the box value reads .value only", patches: [{ file: LR, from: "e?(e.value!==undefined?e.value:(e.innerText||e.textContent||\"\")):null", to: "e?e.value:null" }], expect: [/^RF2/] },
+  { name: "rf3 no second click", patches: [{ file: LR, from: "if (t >= reclickMs && !reclicked", to: "if (false && !reclicked" }], expect: [/^RF3 google: the first click/] },
+  { name: "rf3b the second click repeats without bound", patches: [{ file: LR, from: "reclicked = true; const at2", to: "const at2" }], expect: [/^RF3 google: a page that ignores/] },
   { name: "y2 the click may open an engine host", patches: [{ file: LR, from: "x && !x.ad && !x.form && !isEngineHost(x.host) &&", to: "x && !x.ad && !x.form &&" }], expect: [/^case14b/] },
 ];
 if (isMain(import.meta.url)) {
