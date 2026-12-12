@@ -24,6 +24,7 @@ import { readJson, writeJson, loadCaptures, normName, nfkc, words, ymd } from ".
 import { fact, isDay } from "./measure-sources.mjs";
 import { findOurs } from "./local-pack.mjs";
 import { sheetPhrases } from "./lib-phrase-sheet.mjs";
+import { searchUrl } from "../collector/src/mapsList.mjs";
 
 const PACE_S = 45;
 export const KM_PER_DEG = 111.32;
@@ -72,7 +73,7 @@ export function planGrid({ cities, centers = [], n = 3, spacingKm = 3, queryTemp
   const tplsOf = (pc) => (phrases ? [...new Set(phrases.filter((l) => !l.place || nfkc(l.place) === nfkc(pc.city.split(",")[0])).map((l) => l.phrase))] : queryTemplates);
   for (const pc of planned) for (const tpl of tplsOf(pc)) {
     const query = phrases ? tpl : tpl.replace(/\{cityName\}/g, pc.city.split(",")[0].trim()).replace(/\{city\}/g, pc.city);
-    for (const p of pc.points) requests.push({ id: `${slug(pc.city)}__${slug(query)}__${p.id}`, query, queryTemplate: tpl, city: pc.city, point: { id: p.id, row: p.row, col: p.col, lat: p.lat, lng: p.lng, isCenter: p.isCenter }, device: "mobile or desktop, as captured", language, location: fmtLoc(p.lat, p.lng, pc.city) });
+    for (const p of pc.points) requests.push({ id: `${slug(pc.city)}__${slug(query)}__${p.id}`, query, queryTemplate: tpl, city: pc.city, point: { id: p.id, row: p.row, col: p.col, lat: p.lat, lng: p.lng, isCenter: p.isCenter }, device: "mobile or desktop, as captured", language, location: fmtLoc(p.lat, p.lng, pc.city), mapsUrl: searchUrl(query, p.lat, p.lng, 14) });
   }
   const over = requests.length > maxCaptures;
   return { n, spacingKm, language, queryTemplates, createdAt: now.toISOString(), planned, blocked, requests: over ? [] : requests, captureCount: requests.length, maxCaptures, over,
