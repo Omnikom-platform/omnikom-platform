@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { collect, stop } from "./client-copy-data.mjs";
 import { buildPages } from "./client-copy-design.mjs";
 import { gates } from "./client-copy-gates.mjs";
+import { evidenceVerdict } from "./client-copy-core.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillDir = path.resolve(here, "..");
@@ -125,11 +126,16 @@ try {
   const snapRel = report.snapshot.replace(/\\/g, "/").replace(/\/+$/, "");
   const snapAbs = path.resolve(path.dirname(pewp), snapRel);
 
-  const { D, S, fmt, gaps } = collect({ pewp, snapAbs, snapRel, client, hand, bookAbs, backingAbs: path.join(wordsDir, "backing.json"), dirNames });
+  const { D, S, fmt, gaps, dropped } = collect({ pewp, snapAbs, snapRel, client, hand, bookAbs, backingAbs: path.join(wordsDir, "backing.json"), dirNames });
+  // a section with no data is left out and its reason goes to copy-internal.json beside the run log (never read by the copy); the copy is made when the core holds and one evidence section is left
+  const internalFile = path.join(pewp, "copy-internal.json");
+  const verdict = evidenceVerdict(dropped);
+  const writeInternal = (more) => fs.writeFileSync(internalFile, JSON.stringify({ pdf: verdict.make ? "made" : "not made", dropped: [...dropped, ...more], ...(verdict.make ? {} : { reason: verdict.reason }) }, null, 1) + "\n");
+  if (!verdict.make) { writeInternal([]); stop(`STOP: no copy: ${verdict.reason}`); }
   const date = client.date || D.fileDate;
   const stem = `${D.biz.shortName}-website-review-${date}${draft ? "-draft" : ""}`;
   const logoUrl = pathToFileURL(path.join(assetsDir, "omnikom-logo-full.png")).href;
-  const { html, tsv, pages } = buildPages({ D, S, fmt, w: words, std, fixes, branches, draft, notRead, client, logoUrl, fontsUrl: pathToFileURL(cssFile).href });
+  const { html, tsv, pages, omitted } = buildPages({ D, S, fmt, w: words, std, fixes, branches, draft, notRead, client, logoUrl, fontsUrl: pathToFileURL(cssFile).href });
   // the internal sheet of the run (what was not gathered): a page that holds one of its lines is refused; no file, no list
   let internal = [];
   const intFile = path.join(pewp, "internal", "not-gathered.json");
@@ -137,7 +143,8 @@ try {
     let sheet; try { sheet = JSON.parse(fs.readFileSync(intFile, "utf8").replace(/^\uFEFF/, "")); } catch { stop("STOP: .pewp/internal/not-gathered.json is not JSON"); }
     internal = (Array.isArray(sheet?.rows) ? sheet.rows : []).map((r) => r?.why).filter((w) => typeof w === "string");
   }
-  gates({ html, tsv, pages, logoUrl, branches, approvedWords: approvedWords.words, internal }); // the report rules: one STOP line, nothing written
+  writeInternal(omitted);
+  gates({ html, tsv, pages, logoUrl, branches, approvedWords: approvedWords.words, internal: [...internal, ...dropped.map((d) => d.reason)] }); // the report rules: one STOP line, nothing written
 
   // ---- nothing is written before every number has been read and every page built
   fs.mkdirSync(outDir, { recursive: true });
