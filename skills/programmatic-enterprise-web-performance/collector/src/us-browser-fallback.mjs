@@ -25,9 +25,9 @@ export function usSerpFallback(fb, r) {
   if (fb && fb.serp && (fb.serp.organic || []).length)
     return { r: { status: 200, result: 'PASS', serp: fb.serp, names: fb.serp.organic.map(o => o.title), diag: r && r.diag, ...ran }, via: 'us-browser-reader' };
   if (fb && fb.robot)
-    return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, ...ran, diag: { reason: 'robot wall on both the datacenter path and the US real-Edge reader' } }, via: 'us-browser-reader' };
+    return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, wallCapture: fb.wallCapture, ...ran, diag: { reason: 'robot wall on both the datacenter path and the US real-Edge reader' } }, via: 'us-browser-reader' };
   if (fb && fb.blocked)
-    return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, ...ran, diag: { reason: 'the US real-Edge reader was walled too (' + (fb.wall || 'status') + '): the recovery ladder ran and the wall held -- BLOCKED for this run only, no cooldown (CLAUDE.md rule 4)' } }, via: 'us-browser-reader' };
+    return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, wallCapture: fb.wallCapture, ...ran, diag: { reason: 'the US real-Edge reader was walled too (' + (fb.wall || 'status') + '): the recovery ladder ran and the wall held -- BLOCKED for this run only, no cooldown (CLAUDE.md rule 4)' } }, via: 'us-browser-reader' };
   return null;
 }
 // readSerp: the order of one Google serp read. The US real, non-headless Edge reader goes FIRST (the path the owner proved 2026-11-21, us-browser-reader.mjs:4-5);
