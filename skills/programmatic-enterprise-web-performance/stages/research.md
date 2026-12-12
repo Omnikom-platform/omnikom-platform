@@ -80,8 +80,7 @@ This is the project's 2026-10-17 precedent, kept as is. Use the claude-in-chrome
    retry or work around it. Read only, one attempt per query, no clicks on ads, never sign in or accept terms. The only clicks allowed are "Show more" / "Show all" inside the AI Overview
    (the extractor does them). The receiver also refuses the same file name twice inside 45 s (429, "pace: at least 45 s between captures"); that is a backstop,
    the pace is yours. When the answer says ROBOT CHECK, the capture is saved with `"robotCheck": true`; stop there.
-2. **Google**: `https://www.google.com/search?q=<query>&hl=<language>&gl=<country>` (add the city with Google's location parameter if the owner
-   wants it). Navigate, wait until the page has loaded, then call `__pewpCapture`: it clicks "Show more" / "Show all" in the AI Overview (waits 800 ms, reads again),
+2. **Google**: open `https://www.google.com/`, type the query into the search box one key at a time, press Enter (never load a built `/search?q=` URL; CLAUDE.md rule 4, owner 2026-12-12; the place comes from the exit). Known limit (HEAD 2026-12-12 02:58): a typed search carries no uule, so local rank precision is the exit's place, not the client's city; the typed words keep the city name. Wait until the results page has loaded, then call `__pewpCapture`: it clicks "Show more" / "Show all" in the AI Overview (waits 800 ms, reads again),
    so `aiOverview.sources` holds the domains cited; it records the result addresses (what clustering needs), the local pack, People-also-ask and the footer. The page-text
    tool omits the AI Overview, which is why the extractor reads the page itself. A capture whose AI Overview is present but lists no sources is flagged
    `aiSourcesMissing` by the importer: capture it again. The map pack, if the owner wants it: `https://www.google.com/maps/search/<query>?hl=en`, wait about 4 seconds.

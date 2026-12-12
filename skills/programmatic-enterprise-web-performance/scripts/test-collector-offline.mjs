@@ -27,6 +27,8 @@ const OFFLINE = [
   'test/transport.test.mjs',
   'test/us-browser-reader.test.mjs',   // parsers on saved fixtures; imports node builtins and repo files only
   'test/us-browser-reader-lanes.test.mjs',   // two parallel lanes, stub launcher: each connects to its own DevTools port
+  'test/us-browser-reader-typed.test.mjs',   // read()/spike() type the query; fake CDP behind the withEdge seam, default launcher throws
+  'test/google-typed-callers.test.mjs',   // the Google callers hand the reader the home page and the typed query (seams, no browser)
   'src/stage2.test.mjs',              // stage 2: plan line, stop at 0 s, one outcome line per browser job (stub browserJob)
 ];
 const SKIP_BROWSER = [

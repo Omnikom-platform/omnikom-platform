@@ -1,6 +1,5 @@
 import { fetchDirect } from './fetchDirect.mjs';
-import { readPage } from './read.mjs';
-import { uuleFor } from './uule.mjs';
+import { readPage as realReadPage, GOOGLE_HOME } from './read.mjs';
 import { retire } from './profiles.mjs';
 import { read as usBrowserRead } from './us-browser-reader.mjs';
 import { usReaderToFb, readSerp } from './us-browser-fallback.mjs';
@@ -10,7 +9,7 @@ import { portForExit } from './exits.mjs';
 // Google organic reads go through the US real, non-headless Edge FIRST (owner proof 2026-11-21); the headless datacenter read is only the fallback when the reader could not run (readSerp, us-browser-fallback.mjs).
 // The read leaves by the socks port of the exit collect gave this job (exits.mjs); geo is the Trends/Google region, never an exit name. `read` is the test seam.
 export async function serpViaUsBrowser(job, read = usBrowserRead) {
-  const r = await read({ which: 'serp', query: job.s.query, city: job.s.city, signal: job.signal, socksPort: portForExit(job.egress) ?? undefined, dumpDir: job.keepDir });
+  const r = await read({ which: 'serp', query: job.s.query, city: job.s.city, pages: 2, signal: job.signal, socksPort: portForExit(job.egress) ?? undefined, dumpDir: job.keepDir });
   // {robot:true} | {blocked:true,wall} | {serp,footerCity} -- us-browser-fallback.mjs (pure, unit-tested); wallKind + wallText say why a wall held (stage2 outcome line)
   return { ...usReaderToFb(r), wallKind: r && r.wallKind, wallText: r && r.wallText, wallCapture: r && r.wallCapture, recovered: r && r.recovered, edgePid: r && r.edgePid };
 }
@@ -51,18 +50,18 @@ export async function wikiEntity(city) {
   let extract = '', coords = null; try { const j = JSON.parse(r.body); extract = (j.extract || '').slice(0, 160); coords = j.coordinates || null; } catch {}
   return { city: city.city, status: r.status, extract, coords, source: 'wikimedia', at: Date.now() };
 }
-export async function browserJob(job, headless = process.env.HEADLESS !== '0', seams = {}) {   // seams.read = the test seam of the US reader
+export async function browserJob(job, headless = process.env.HEADLESS !== '0', seams = {}) {   // seams.read = the test seam of the US reader; seams.readPage = the headless reader's
+  const readPage = seams.readPage || realReadPage;
   await jitter();                                            // desync simultaneous hits from one IP
   const cityStr = typeof job.city === 'string' ? job.city : (job.city && job.city.city) || '';
   const dirStr = (job.dir && job.dir.name) || '';
   const pid = (job.type + '-' + cityStr + '-' + dirStr).replace(/\W/g, '').slice(0, 28);  // unique per type+city+dir (no collisions)
   if (job.type === 'serp') {
-    const u = uuleFor(job.s.canonical);
-    const url = 'https://www.google.com/search?q=' + encodeURIComponent(job.s.query) + '&num=20&pws=0&gl=us&hl=en&uule=' + encodeURIComponent(u);
+    const url = GOOGLE_HOME;   // the query is typed into the box (read.mjs typed:), never built into a URL (CLAUDE.md rule 4, owner 2026-12-12); the place comes from the exit
     const serpDevice = job.s.device || 'desktop';
     const headlessRead = async () => {
       if (job.signal && job.signal.aborted) return { r: { result: 'ERROR', error: 'read aborted at the timeout' }, swaps: 0 };   // a cut read never starts the headless path
-      try { return await withSwap(pid, headless, (p, h) => readPage({ url, selector: 'a h3', egress: job.egress || 'us', profileId: p, headless: h, extract: 'serp', device: serpDevice })); }
+      try { return await withSwap(pid, headless, (p, h) => readPage({ url, typed: { query: job.s.query }, selector: 'a h3', egress: job.egress || 'us', profileId: p, headless: h, extract: 'serp', device: serpDevice })); }
       catch (e) { return { r: { result: 'ERROR', error: String(e.message).slice(0, 120) }, swaps: 0 }; }
     };
     const { r, via, swaps } = await readSerp({ reader: () => serpViaUsBrowser(job, seams.read), headless: headlessRead });
@@ -70,8 +69,8 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0', s
     return { type: 'serp', query: job.s.query, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, wall: r.wall, wallText: r.wallText, wallCapture: r.wallCapture, recovered: r.recovered, edgePid: r.edgePid, swaps, source: via, at: Date.now() };
   }
   if (job.type === 'index') {
-    const url = 'https://www.google.com/search?q=' + encodeURIComponent('site:' + job.domain) + '&num=20&pws=0&gl=us&hl=en';
-    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, selector: 'a h3', egress: job.egress || 'us', profileId: p, headless: h, extract: 'serp', device: 'desktop' }));
+    const url = GOOGLE_HOME;   // 'site:<domain>' is typed into the box
+    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, typed: { query: 'site:' + job.domain }, selector: 'a h3', egress: job.egress || 'us', profileId: p, headless: h, extract: 'serp', device: 'desktop' }));
     const indexed = r.serp && (r.serp.resultStats || (r.serp.organic || []).length);
     return { type: 'index', domain: job.domain, status: r.status, result: indexed ? 'PASS' : r.result, serp: r.serp, diag: r.diag, swaps, source: 'google-index', at: Date.now() };
   }

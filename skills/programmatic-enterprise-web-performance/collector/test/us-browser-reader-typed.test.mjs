@@ -1,0 +1,95 @@
+// us-browser-reader-typed.test.mjs -- GOOGLE-TYPED-SEARCH: read() and spike() of the US reader type the query into google.com; no navigate to a built /search URL.
+// No browser, no network: a fake raw-CDP page behind the reader's withEdge seam. Run: node --test --test-timeout=60000 test/us-browser-reader-typed.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { read, spike } from '../src/us-browser-reader.mjs';
+import { EXPR_BOX, EXPR_RESULTS, EXPR_NEXT, EXPR_HTML } from '../../scripts/lib-google-typed.mjs';
+
+process.env.PEWP_NO_REAL_EDGE = '1';   // the default Edge launcher throws in this file: a call that misses the seam fails its case, never opens Edge (HEAD 2026-12-12 02:58)
+const fx = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
+const SERP = fs.readFileSync(path.join(fx, 'google-serp-us.html'), 'utf8');
+
+function fakeConn({ boxOverride = null } = {}) {
+  const calls = { navigate: [], insert: 0, chars: '', clicks: 0, enterLast: false, last: null };
+  let atPath = '/';
+  return {
+    calls,
+    async send(method, p = {}) {
+      if (method === 'Page.navigate') { calls.navigate.push(p.url); atPath = /\/search/.test(p.url) ? '/search' : '/'; return {}; }
+      if (method === 'Input.insertText') { calls.insert++; return {}; }
+      if (method === 'Input.dispatchMouseEvent') { if (p.type === 'mousePressed') calls.clicks++; return {}; }
+      if (method === 'Input.dispatchKeyEvent') { if (p.type === 'char') calls.chars += p.text; if (p.type === 'keyDown' && p.key === 'Enter') atPath = '/search'; calls.last = p.key; return {}; }
+      if (method === 'Runtime.evaluate') {
+        const e = String(p.expression || '');
+        if (e === EXPR_BOX) return { result: { value: { x: 10, y: 10 } } };
+        if (e === EXPR_RESULTS) return { result: { value: { path: atPath, value: atPath === '/search' ? (boxOverride ?? calls.chars) : '' } } };
+        if (e === EXPR_NEXT) return { result: { value: null } };
+        if (e === EXPR_HTML) return { result: { value: atPath === '/search' ? SERP : '<html>home</html>' } };
+        return { result: { value: null } };
+      }
+      return {};
+    },
+  };
+}
+const seam = (conn) => async (_o, work) => work(conn, { runId: 'r1', port: 1, pid: 7 });
+const fast = { sleep: async () => {}, rand: () => 0.5, settleMs: 0 };
+
+test('T1 read() serp types the query: only the google.com home page is navigated, rows come back', async () => {
+  const conn = fakeConn();
+  const r = await read({ which: 'serp', query: '"emergency plumber" Denver CO', withEdge: seam(conn), typed: fast });
+  assert.deepEqual(conn.calls.navigate.map((u) => new URL(u).pathname), ['/']);
+  assert.ok(!conn.calls.navigate.some((u) => /\/search/.test(u)), 'no /search URL is navigated');
+  assert.equal(conn.calls.chars, '"emergency plumber" Denver CO');
+  assert.equal(conn.calls.insert, 0);
+  assert.equal(conn.calls.last, 'Enter');
+  assert.ok(r.rows.length >= 5, 'rows: ' + r.rows.length);
+  assert.ok(!r.error);
+});
+
+test('T2 read() serp: a results box holding another query fails the read, error=query-mismatch, no rows', async () => {
+  const conn = fakeConn({ boxOverride: 'something else' });
+  const r = await read({ which: 'serp', query: 'roof repair "near me"', withEdge: seam(conn), typed: fast });
+  assert.equal(r.error, 'query-mismatch');
+  assert.deepEqual(r.rows, []);
+});
+
+test('T3 spike() serp types the query too: the only navigate is the home page', async () => {
+  const conn = fakeConn();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'spike-typed-'));
+  const out = await spike({ serpQuery: "Joe's Pizza Austin", dumpDir: dir, withEdge: seam(conn), typed: fast });
+  assert.deepEqual(conn.calls.navigate.map((u) => new URL(u).pathname), ['/']);
+  assert.equal(conn.calls.chars, "Joe's Pizza Austin");
+  assert.ok(out.serp && out.serp.bytes > 0 && !/\/search/.test(out.serp.url));
+});
+
+test('T4 a read or spike with no seam reaches the default Edge launcher, which throws in tests: no Edge opens', async () => {
+  // socksPort 1 is no exit of the registry: even with the guard broken this case stops at the exit gate, before any network or Edge
+  await assert.rejects(read({ which: 'serp', query: 'x', socksPort: 1, typed: fast }), /no seam/);
+  await assert.rejects(spike({ serpQuery: 'x', socksPort: 1, dumpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'spike-noseam-')), typed: fast }), /no seam/);
+});
+
+const serpPage = (k) => '<html><body>' + Array.from({ length: 10 }, (_, i) => '<div class="g"><a href="https://p' + k + '-' + i + '.example/"><h3>Result ' + k + '-' + i + '</h3></a><cite>https://p' + k + '-' + i + '.example</cite></div>').join('') + '</body></html>';
+test('T5 read() pages 2: a two-page results set gives 20 rows with one #pnnext click and no navigate after the home page', async () => {
+  const calls = { navigate: [], next: 0 }; let atPath = '/', page = 0, chars = '';
+  const conn = { async send(m, p = {}) {
+    if (m === 'Page.navigate') { calls.navigate.push(p.url); return {}; }
+    if (m === 'Input.dispatchKeyEvent') { if (p.type === 'char') chars += p.text; if (p.type === 'keyDown' && p.key === 'Enter') { atPath = '/search'; page = 1; } return {}; }
+    if (m === 'Input.dispatchMouseEvent') { if (p.type === 'mousePressed' && page === 1 && p.x === 50) { page = 2; calls.next++; } return {}; }
+    if (m === 'Runtime.evaluate') {
+      const e = String(p.expression || '');
+      if (e === EXPR_BOX) return { result: { value: { x: 10, y: 10 } } };
+      if (e === EXPR_RESULTS) return { result: { value: { path: atPath, value: page ? chars : '' } } };
+      if (e === EXPR_NEXT) return { result: { value: page === 1 ? { x: 50, y: 50 } : null } };
+      if (e === EXPR_HTML) return { result: { value: page ? serpPage(page) : '<html>home</html>' } };
+    }
+    return {};
+  } };
+  const r = await read({ which: 'serp', query: 'water heater repair', pages: 2, withEdge: seam(conn), typed: fast });
+  assert.equal(calls.next, 1, 'one #pnnext click');
+  assert.deepEqual(calls.navigate.map((u) => new URL(u).pathname), ['/']);
+  assert.equal(r.rows.length, 20, 'rows: ' + r.rows.length);
+});

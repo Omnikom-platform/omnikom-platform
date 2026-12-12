@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { readPage } from './read.mjs';
+import { readPage, GOOGLE_HOME } from './read.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const pexec = promisify(execFile);
@@ -144,11 +144,12 @@ function extractReputation() {
   }
   return { rating, reviewCount };
 }
-const REP_URL = { google: (q) => 'https://www.google.com/search?q=' + encodeURIComponent(q + ' reviews') + '&hl=en', bbb: (q) => 'https://www.bbb.org/search?find_text=' + encodeURIComponent(q), trustpilot: (q) => 'https://www.trustpilot.com/search?query=' + encodeURIComponent(q), yelp: (q) => 'https://www.yelp.com/search?find_desc=' + encodeURIComponent(q) };
-export async function reputation(subject, site, query, { egress = 'us' } = {}) {
+const REP_URL = { google: () => GOOGLE_HOME, bbb: (q) => 'https://www.bbb.org/search?find_text=' + encodeURIComponent(q), trustpilot: (q) => 'https://www.trustpilot.com/search?query=' + encodeURIComponent(q), yelp: (q) => 'https://www.yelp.com/search?find_desc=' + encodeURIComponent(q) };
+export async function reputation(subject, site, query, { egress = 'us', read = readPage } = {}) {   // read = test seam
   const mk = REP_URL[site]; if (!mk) return null;
   await pace();
-  const r = await readPage({ url: mk(query), selector: 'body', egress, device: 'desktop', profileId: 'rep-' + site, extract: 'basic', evaluate: extractReputation, waitMs: 3000 });
+  const typed = site === 'google' ? { query: query + ' reviews' } : null;   // Google: typed into the box, never a built URL
+  const r = await read({ url: mk(query), typed, selector: 'body', egress, device: 'desktop', profileId: 'rep-' + site, extract: 'basic', evaluate: extractReputation, waitMs: 3000 });
   const ex = r.extracted;
   if (!ex || ex.blocked) return { subject, site, listed: false, url: mk(query), at: Date.now() };
   if (ex.rating == null || ex.reviewCount == null) return { subject, site, listed: false, url: mk(query), at: Date.now() };

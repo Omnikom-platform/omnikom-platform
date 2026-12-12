@@ -36,7 +36,7 @@ export function spread(values) {
 
 const JOB = /^(?:\[collect\] )?job (\S+) "(.*)" city=(.*?) exit=(\S+) outcome=(\S+) seconds=([\d.]+)(?:.*? swapped=(true|false))?/;
 const LANE = /\[us-browser-reader\] lane=(\S+) url=(\S+) port=(\d+)/;
-const queryOf = (u) => { try { return new URL(u).searchParams.get("q") || u; } catch { return u; } };
+const queryOf = (u) => { try { const p = new URL(u).searchParams; return p.get("typed") || p.get("q") || u; } catch { return u; } };   // the typed lane line (us-browser-reader.mjs typedLaneUrl) names the query as typed=
 
 export function parseLog(text) {
   const jobs = [], lanes = [], bad = [];

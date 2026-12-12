@@ -25,7 +25,7 @@ const ROWS = [
   ["electrician panel upgrade", "Austin", "us", "ok", 40, 1081],
   ["garage door repair", "Denver", "us3", "ok", 60, 1081],
 ];
-const url = (q) => "https://www.google.com/search?q=" + encodeURIComponent(q) + "&num=20&pws=0&gl=us&hl=en";
+const url = (q) => "https://www.google.com/?hl=en&gl=us&typed=" + encodeURIComponent(q);   // the typed lane line (GOOGLE-TYPED-SEARCH): the query is typed, never built into a /search URL
 const lanes = [...ROWS].reverse().map((r, i) => "[us-browser-reader] lane=L" + i + " url=" + url(r[0]) + " port=" + r[5]);
 const jobs = ROWS.map((r, i) => "[collect] job serp \"" + r[0] + "\" city=" + r[1] + " exit=" + r[2] + " outcome=" + r[3] + " seconds=" + r[4].toFixed(1) + " result=x swapped=false" + (r[3] === "wall" ? " wall=captcha text=\"x\"" : "") + " +" + (i + 5) + ".0s");
 const LOG = ["[collect] stage2 plan: jobs 8, duplicates: 1", ...lanes, "[collect] read serp \"x\" city=y egress=us", ...jobs, "[collect] job serp \"broken line", ""].join("\n");

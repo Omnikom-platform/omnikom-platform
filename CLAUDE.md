@@ -29,7 +29,7 @@ the old text (never a growing decision log). One builder per set of files.
 4. **Public data only, politely.** No logins, no paid data APIs (build our own). A robot checkbox is ticked and bypassed; a 429/403/503
    or a lingering wall gets the hard refresh and, if that fails, the tab restarts (owner 2026-12-02); only a true image-grid / no-checkbox
    IP-reputation wall is recorded BLOCKED (never solved). Nothing writes a 24 h stop. An exit rests after any wall it could not clear (a 429/403/503 the refresh and restart did not clear, or an image-grid / no-checkbox wall; HEAD 2026-12-11 23:11) for a growing time (2, then 4, then 8 minutes, at most 15) while the other exits carry its queue; the rest lives only inside the run, ends with the run and never refuses a later run (owner 2026-12-11). A live form
-   submit only when the order says so, marked 'TEST Omnikom check - please ignore' (M344).
+   submit only when the order says so, marked 'TEST Omnikom check - please ignore' (M344). Google is read like a person: open google.com, type the query one key event per character, press Enter, check the results box holds the query; never load a built /search URL (owner 2026-12-12 02:23); test: test-google-typed-guard.mjs.
 5. **Questions to the owner go as pickable options** (AskUserQuestion, recommended first), never a prose list.
 6. **Outward actions need his click:** sending email, publishing, DNS changes, payments, account settings. Drafts are fine.
    In Gmail: fill fields with form_input/JS, never the `type` action; never navigate a tab with an open compose.

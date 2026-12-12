@@ -30,6 +30,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { recoverWall } from '../../scripts/lib-wall-io.mjs';
+import { googleTyped, HOME as GOOGLE_HOME } from '../../scripts/lib-google-typed.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
 import { writeKept } from './keep-pages.mjs';
 import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mjs imports only pool.mjs
 
@@ -90,6 +91,7 @@ async function waitFor(fn, ms, step = 400) { const t0 = Date.now(); while (Date.
 // ---- launch the real Edge, drive it by CDP, hand the page session to work(), always clean up ----
 // deps = the test seam (a stub launcher, gate, CDP client); production passes none.
 export async function withEdge(opts, work) {
+  if (process.env.PEWP_NO_REAL_EDGE === '1' && !opts.deps) throw new Error('withEdge: a test reached the real Edge launcher with no seam (PEWP_NO_REAL_EDGE=1): no Edge opened');   // tests set it (HEAD 2026-12-12 02:58)
   const { socksPort = portForExit('us'), profileName = 'omnikom-audit-browser', deps = {}, signal: sig = null } = opts;   // sig = the stage-2 per-read timeout: it ends work() so the finally closes this Edge and its profile
   const spawnEdge = deps.spawn || spawn, openCdp = deps.cdpConn || cdpConn, kill = deps.killByProfile || killByProfile;
   const gate = await (deps.exitIsUS || exitIsUS)(socksPort);
@@ -145,6 +147,8 @@ export async function withEdge(opts, work) {
 }
 
 // one line per lane launch: which lane, the URL it loads, its own DevTools port
+// the lane line names the typed query as typed=<encoded query> on the home page (measure-google-reads.mjs reads it); it is a log label, never navigated
+const typedLaneUrl = (query) => GOOGLE_HOME + '&typed=' + encodeURIComponent(query);
 function laneLog(lane, url, port) { console.error('[us-browser-reader] lane=' + lane + ' url=' + url + ' port=' + port); }
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -271,19 +275,24 @@ export async function dry({ url = 'https://example.com/', socksPort = portForExi
 // opts: { query, city, geo, which:'serp'|'trends', socksPort, dumpDir, lane }
 // returns {rows, footer, footerCity, robot} for serp, or {series, regions, robot} for trends.
 export async function read(opts) {
-  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null } = opts;
+  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null, withEdge: edge = withEdge, typed = {}, pages = 1 } = opts;   // withEdge, typed = test seams
   const exitName = (exitForPort(socksPort) || {}).name || String(socksPort);
-  return withEdge({ socksPort, signal }, async (conn, { runId, port, pid }) => {
+  return edge({ socksPort, signal }, async (conn, { runId, port, pid }) => {
     if (which === 'serp') {
-      const url = 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&num=20&pws=0&gl=us&hl=en';
-      laneLog(lane || runId, url, port);
-      const loadOpts = { settleMs: 8000, waitForSel: 'a h3', scroll: true };
+      const url = GOOGLE_HOME;   // the page that is opened; the query is typed into its box, never built into a URL
+      laneLog(lane || runId, typedLaneUrl(query), port);
       const result = await readWithRecovery(conn, url, {
         dumpDir, exit: exitName,
-        load: () => loadAndRead(conn, url, loadOpts),
-        parse: (r) => { if (dumpDir) writeKept(dumpDir, 'google-serp-us.html', r.html); return { ...parseSerpHtml(r.html), htmlBytes: r.html.length }; },
+        load: () => googleTyped(conn, query, { pages, ...typed }),
+        parse: (r) => {
+          if (dumpDir) writeKept(dumpDir, 'google-serp-us.html', r.html);
+          const p = parseSerpHtml(r.html);
+          // the results box must hold the typed query, or the read fails and no row is kept (a robot page has no box: the wall ladder judges it)
+          if (!r.matched && !p.robot) return { robot: false, rows: [], footer: '', footerCity: '', error: r.noBox ? 'no-search-box' : 'query-mismatch', boxValue: r.boxValue, htmlBytes: r.html.length };
+          return { ...p, htmlBytes: r.html.length };
+        },
       });
-      return { which, query, url, ...result, edgePid: pid };
+      return { which, query, url, typed: true, ...result, edgePid: pid };
     } else {
       const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(query);
       laneLog(lane || runId, url, port);
@@ -305,16 +314,16 @@ export async function read(opts) {
 }
 
 // ---- WALK spike: dump raw rendered HTML + trends payloads, NO parsing (used to capture the test fixtures) ----
-export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = portForExit('us'), dumpDir }) {
+export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = portForExit('us'), dumpDir, withEdge: edge = withEdge, typed = {} }) {   // withEdge, typed = test seams
   fs.mkdirSync(dumpDir, { recursive: true });
-  return withEdge({ socksPort }, async (conn) => {
+  return edge({ socksPort }, async (conn) => {
     const out = {};
     if (serpQuery) {
-      const url = 'https://www.google.com/search?q=' + encodeURIComponent(serpQuery) + '&num=20&pws=0&gl=us&hl=en';
-      const { html } = await loadAndRead(conn, url, { settleMs: 8000 });
+      const url = GOOGLE_HOME;
+      const { html, matched, boxValue } = await googleTyped(conn, serpQuery, { pages: 2, ...typed });   // 2 pages by #pnnext: the num=20 it replaced
       const f = path.join(dumpDir, 'google-serp-us.html');
       fs.writeFileSync(f, html, 'utf8');
-      out.serp = { url, file: f, bytes: html.length, robotSniff: /unusual traffic|our systems have detected|not a robot|\/sorry\/|recaptcha/i.test(html) };
+      out.serp = { url, typed: serpQuery, matched, boxValue, file: f, bytes: html.length, robotSniff: /unusual traffic|our systems have detected|not a robot|\/sorry\/|recaptcha/i.test(html) };
     }
     if (serpQuery && trendsQuery) await new Promise(r => setTimeout(r, 45000)); // M373: 45s gap between loads
     if (trendsQuery) {
