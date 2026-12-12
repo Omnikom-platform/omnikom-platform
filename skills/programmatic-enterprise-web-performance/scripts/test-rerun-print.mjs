@@ -24,8 +24,8 @@ async function scenarios(dir, mu) {
   const results = [], check = checker(results);
   const tmp = mkTmp("rerunprint");
   const profileName = "omnikom-audit-browser-rerunprint";
-  const seasoned = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), profileName, "omnikom-google-us", "Default");   // invented stand-in of the seasoned profile: withEdge refuses a read without it (PROFILE)
-  fs.mkdirSync(seasoned, { recursive: true }); fs.writeFileSync(path.join(seasoned, "Preferences"), "{\"invented\":1}");
+  const warmDir = path.join(tmp, "omnikom-google-us-a");   // PROFILE-WARM: an invented warm profile in this test's own temp folder; withEdge refuses a profile not marked warm
+  fs.mkdirSync(warmDir, { recursive: true }); fs.writeFileSync(path.join(warmDir, "profile.json"), JSON.stringify({ state: "warm", exit: "us" }));
   const savedTimeout = globalThis.setTimeout;
   try {
     let src = SRC;
@@ -74,7 +74,7 @@ async function scenarios(dir, mu) {
     };
     const cdpConn = (url) => ({ url, ready: Promise.resolve(), send: async (m) => (m === "Target.createTarget" ? { targetId: "T1" } : {}), on() { return () => {}; }, close() {} });
     let got = "NOT CALLED"; const killed = [];
-    try { await R.withEdge({ profileName, deps: { spawn, cdpConn, exitIsUS: async () => ({ ok: true }), taskkill(pid) { killed.push(pid); } } }, async (_c, info) => { got = info; }); }
+    try { await R.withEdge({ profileDir: warmDir, deps: { spawn, cdpConn, exitIsUS: async () => ({ ok: true }), taskkill(pid) { killed.push(pid); } } }, async (_c, info) => { got = info; }); }
     catch (e) { got = "ERR " + e.message; } finally { for (const s of servers) s.close(); }
     check("P4: withEdge hands work() the pid of the Edge it spawned", got && got.pid === 777 && killed.length === 1 && killed[0] === 777, JSON.stringify({ got, killed }));   // the cleanup ends that pid through the recorded seam, no real taskkill
     // P5: the robot branch of usSerpFallback (P1 covers PASS, P3 blocked) carries the ladder keys, and no branch adds them when the read had no Edge
@@ -101,8 +101,9 @@ async function scenarios(dir, mu) {
     // C2: the per-read timeout aborts the read; withEdge's finally closes its Edge and profile before the job line prints
     async function cutRun({ jobTimeoutMs, work }) {
       const events = [], ls = [], servers = [], signals = [];
-      const base = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), profileName);   // withEdge's run-* profile folders: none may be left when the line prints
-      const lockF = path.join(base, "omnikom-google-us.lock");   // PROFILE: the kept profile is never removed; its lock is held through the Edge cleanup and freed before the line prints
+      const base = tmp;   // run-* profile folders: none may be left when the line prints
+      const lockF = path.join(base, "omnikom-google-us-a.lock");   // PROFILE-WARM: the pool's lock of the warm profile is held through the Edge cleanup and freed before the line prints
+      const pool = { pick: async () => { fs.writeFileSync(lockF, "{}"); return { name: "omnikom-google-us-a", dir: warmDir, release: async () => { fs.rmSync(lockF, { force: true }); } }; }, onClean() {}, onHeldWall: async () => {} };
       const spawnE = (_exe, args) => {
         const dirArg = args.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);
         const srv = http.createServer((req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:" + srv.address().port + "/devtools/browser/x" })); });
@@ -114,7 +115,7 @@ async function scenarios(dir, mu) {
       const read = (o) => {
         signals.push(o.signal);
         if (o.signal) o.signal.addEventListener("abort", () => events.push("abort"));
-        return R.withEdge({ profileName, signal: o.signal, deps: { spawn: spawnE, cdpConn: cdp, exitIsUS: async () => ({ ok: true }), taskkill() { events.push(fs.existsSync(lockF) ? "cleanup" : "cleanup-after-unlock"); } } }, work);
+        return R.withWarmEdge({ signal: o.signal, deps: { spawn: spawnE, cdpConn: cdp, exitIsUS: async () => ({ ok: true }), taskkill() { events.push(fs.existsSync(lockF) ? "cleanup" : "cleanup-after-unlock"); } } }, work, { pool });
       };
       globalThis.setTimeout = (fn, ms, ...a) => savedTimeout(fn, ms >= 6000 && ms <= 14000 ? 0 : ms, ...a);
       try {
@@ -139,7 +140,7 @@ async function scenarios(dir, mu) {
     check("N: no outcome line holds the word undefined (cleared, no wall, held, ladder threw, cleared-no-rows, no Edge, cut, read threw)", Object.entries(all).every(([, v]) => !/undefined/.test(v)), JSON.stringify(Object.entries(all).filter(([, v]) => /undefined/.test(v))));
   } finally {
     globalThis.setTimeout = savedTimeout;
-    try { fs.rmSync(path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), profileName), { recursive: true, force: true, maxRetries: 0 }); } catch {}
+    // the warm profile and the run folders live in this test's temp folder, removed with it
     const link = path.join(tmp, "scripts");
     try { if (fs.lstatSync(link).isSymbolicLink()) { try { fs.unlinkSync(link); } catch { fs.rmdirSync(link); } } } catch {}   // drop the junction first: never recurse into the real scripts/
     rmTmp(tmp);

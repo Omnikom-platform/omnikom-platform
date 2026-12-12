@@ -22,7 +22,8 @@ export function seedLocalState(dir) {
 // Make or reuse the kept profile of one exit. Returns { dir, profile: 'kept' }. Throws, before any launch, when the folder belongs to another exit,
 // or when the seasoned omnikom-google-us is missing: no Google read ever runs on a fresh profile (OWNER 03:21 via HEAD 03:27; PROFILE-WARM makes and re-warms it).
 // A stale DevToolsActivePort of an earlier launch is removed: only a port file written by the coming launch counts.
-export function prepareProfile({ root, exit, copy = (from, to) => fs.cpSync(from, to, { recursive: true, filter: (p) => !(SKIP.has(path.basename(p).toLowerCase()) || path.basename(p).toLowerCase().startsWith('singleton')) }) }) {
+export const copyKept = (from, to) => fs.cpSync(from, to, { recursive: true, filter: (p) => !(SKIP.has(path.basename(p).toLowerCase()) || path.basename(p).toLowerCase().startsWith('singleton')) });   // PROFILE-WARM copies the seasoned folder twice per exit
+export function prepareProfile({ root, exit, copy = copyKept }) {
   const dir = keptDir(root, exit), meta = path.join(dir, 'profile.json');
   const profile = 'kept';
   if (fs.existsSync(meta)) {
