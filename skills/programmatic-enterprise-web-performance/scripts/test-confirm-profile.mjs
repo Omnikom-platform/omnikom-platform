@@ -44,6 +44,7 @@ async function scenarios(dir) {
     const skill = path.join(tmp, "skill");
     fs.cpSync(dir, path.join(skill, "scripts"), { recursive: true });
     fs.cpSync(path.join(SKILL, "schemas"), path.join(skill, "schemas"), { recursive: true });
+    fs.cpSync(path.join(SKILL, "collector", "src"), path.join(skill, "collector", "src"), { recursive: true });   // local-grid imports ../collector/src/mapsList.mjs
     fs.writeFileSync(path.join(skill, "scripts", "fx-collect.mjs"), STUB);
     const S = (id, over) => Object.assign({ id, module: "local", what: "step " + id, script: "scripts/fx-collect.mjs", args: [], inputs: [], outputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 2, evidence: [], kind: "derived", maxAgeDays: null }, over);
     const collect = S("capture-maps", { args: ["{pewp}", "{work}/found.json"], outputs: ["{pewp}/captures/local/profile.json"], evidence: ["{pewp}/captures/local/profile.json"] });
