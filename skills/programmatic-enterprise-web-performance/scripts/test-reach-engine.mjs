@@ -13,9 +13,9 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 
 // a fake browser: the start page (a search box that answers on defaultHost), a results page with an ad, look-alike hosts and the real result,
 // and an engine page. startMode "results" begins on a results page for direct tests of the click signals.
-function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null } = {}) {
+function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, navPolls = 0 } = {}) {
   const log = [];
-  const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [] };
+  const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [], polls: 0 };
   const itemsFor = () => {
     const h = spec ? spec.host : "www.example.org", p = spec && spec.path ? spec.path : "/";
     return [
@@ -68,6 +68,7 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
         }
         if (e === m.EXPR_BOX) return { result: { value: st.mode === "start" && noBox ? null : st.mode === "blank" ? null : { x: 400, y: 80 } } };
         if (e === m.EXPR_BOXVALUE) return { result: { value: st.typed } };
+        if (e === m.EXPR_RESULTS && st.mode === "results" && ++st.polls <= navPolls) return { result: { value: [{ i: 0, host: defaultHost, path: "/", ad: false, form: false }, { i: 1, host: defaultHost, path: "/images", ad: false, form: false }] } };
         if (e === m.EXPR_RESULTS) return { result: { value: st.mode === "results" ? itemsFor().map(({ x, y, ...r }) => r) : [] } };
         const mm = /^REVEAL (\d+)/.exec(e);
         if (mm) { const it = itemsFor()[Number(mm[1])]; return { result: { value: it ? { x: it.x, y: it.y } : null } }; }
@@ -231,6 +232,11 @@ async function scenarios(dir) {
   const cp = await reach("copilot"), dd = await reach("duckduckgo");
   check("case9 copilot: types 'copilot' and picks copilot.microsoft.com", cp.r.ok === true && typedKeys(cp.f) === "copilot" && cp.r.host === "copilot.microsoft.com", JSON.stringify(cp.r));
   check("case9 duckduckgo: types 'duckduckgo' and picks duckduckgo.com", dd.r.ok === true && typedKeys(dd.f) === "duckduckgo" && dd.r.host === "duckduckgo.com", JSON.stringify(dd.r));
+  // 10: the results list first holds only the start engine's own links; the wait is for the engine's host, not for any list
+  const late = await reach("google", { navPolls: 3 });
+  check("case10 late results: the first lists hold only the start engine's nav links, the engine's host appears on a later poll and is picked", late.r.ok === true && JSON.stringify(late.f.st.clicked) === "[3]" && late.r.host === "www.google.com", JSON.stringify({ r: late.r, clicked: late.f.st.clicked }));
+  const never = await reach("google", { navPolls: 1e9 });
+  check("case10 never: a list that never holds the host fails after resultsMs with 'no result with the host'", never.r.ok === false && /no result with the host www\.google\.com/.test(never.r.blocked || "") && never.f.st.clicked.length === 0, JSON.stringify(never.r));
   return results;
 }
 
@@ -239,6 +245,7 @@ const MUTANTS = [
   { name: "r1 reachEngine navigates to the engine URL", patches: [{ file: LR, from: "await conn.send('Page.navigate', { url: START_PAGE });", to: "await conn.send('Page.navigate', { url: 'https://' + spec.host + '/' });" }], expect: [/^case1 google: the only Page\.navigate/] },
   { name: "r2 typePhrase sends a char event", patches: [{ file: LR, from: "await typeKey(conn, ch);", to: "await typeKey(conn, ch); await conn.send('Input.dispatchKeyEvent', { type: 'char', key: ch, text: ch });" }], expect: [/^case1 google: the word/, /^case5/] },
   { name: "f1 the shadow walk is removed", patches: [{ file: LR, from: 'if(x.shadowRoot&&c[1]<8)q.push([x.shadowRoot,c[1]+1])', to: '' }], expect: [/^case8 shadow: the box 4 shadow roots deep/, /^case8 shadow: the box value/] },
+  { name: "f3 the results wait takes the first non-empty list", patches: [{ file: LR, from: "(v) => Array.isArray(v) && pickResult(v, spec)", to: "(v) => Array.isArray(v) && v.length > 0" }], expect: [/^case10 late results/] },
   { name: "r3 typeQuery accepts site:", patches: [{ file: LR, from: "checkQuery(query);", to: "if (false) checkQuery(query);" }], expect: [/^case4 refused/] },
 ];
 
