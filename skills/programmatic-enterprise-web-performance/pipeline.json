@@ -1890,6 +1890,43 @@
    "maxAgeDays": null
   },
   {
+   "id": "local-rank-import",
+   "station": "local",
+   "skipWhen": [
+    "not-local"
+   ],
+   "module": "local",
+   "what": "The collector's local lists become the client's own ranking per search: its Google and Bing position, or not found",
+   "script": "scripts/import-local-rank.mjs",
+   "args": [
+    "{key}",
+    "--cwd",
+    "{data}"
+   ],
+   "inputs": [
+    "{pewp}/captures/local/rank/"
+   ],
+   "outputs": [
+    "{pewp}/research/local-rank.json"
+   ],
+   "dependsOn": [
+    "capture-collect"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "none",
+   "pace": null,
+   "timeoutMinutes": 5,
+   "evidence": [
+    "{pewp}/research/local-rank.json"
+   ],
+   "kind": "derived",
+   "maxAgeDays": null
+  },
+  {
    "id": "capture-directories",
    "station": "local",
    "skipWhen": [

@@ -12,6 +12,22 @@ import { isAdName, mapsTile, mapsFirstThree, excludedRivals, nameToPrint, namesB
 import { hostOf, nameKey } from "./lib-related.mjs";
 
 export const stop = (line) => { const e = new Error(line); e.isStop = true; throw e; };
+// The local-ranking section of the copy's data: the result of the step import-local-rank (research/local-rank.json) first, the grid second, and with neither NO section:
+// the copy shows no gap line for it (owner's rule HEAD 18:14); the reason goes back to the caller for the internal run log only. Never a STOP.
+export function chooseLocalRank(pewp, hasGrid) {
+  const file = path.join(pewp, "research", "local-rank.json");
+  let why = "no research/local-rank.json (the step import-local-rank has not run)";
+  if (fs.existsSync(file)) {
+    try {
+      const j = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+      const seeds = j && j.status === "ok" && Array.isArray(j.summary?.seeds) ? j.summary.seeds : [];
+      if (seeds.length) return { source: "import-local-rank", seeds };
+      why = j && j.status === "blocked" ? `research/local-rank.json is blocked: ${j.blocked}` : "research/local-rank.json holds no seed";
+    } catch { why = "research/local-rank.json is not JSON"; }
+  }
+  if (hasGrid) return { source: "grid" };
+  return { source: null, reason: `local ranking not in the copy: ${why}, and no grid evidence (steps[id=local-grid-import].evidence) in seo-run.json` };
+}
 export const fmt = (n) => (typeof n === "number" ? n.toLocaleString("en-US") : n);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -156,14 +172,19 @@ export function collect(cfg) {
   const psiName = newest("psi");
   P("psi", `psi/${psiName}`, "RUN", "generatedAt");
   // the grid: the LAST evidence path of the step local-grid-import in seo-run.json (the list is oldest date first)
-  const evidence = get("seorun", "steps[id=local-grid-import].evidence", "array");
-  if (!evidence.length) stop(`STOP: ${label(defs.seorun)} has no steps[id=local-grid-import].evidence`);
+  // no grid evidence is no STOP: the local ranking comes from import-local-rank, and a copy with neither has no such section (chooseLocalRank)
+  const evidence = getMaybe("seorun", "steps[id=local-grid-import].evidence", "array") || [];
+  const hasGrid = evidence.length > 0;
+  const gaps = []; // what the copy does not show, for the internal run log only
+  let n = 0, solv = [], pts = [], cities = [];
+  if (hasGrid) {
   const rawEv = String(evidence[evidence.length - 1]).replace(/\\/g, "/");
   const evCands = [rawEv, path.join(path.dirname(pewp), rawEv), path.join(pewp, rawEv)];
   const evAbs = evCands.find((p) => fs.existsSync(p) && fs.statSync(p).isFile()) || evCands[0];
   const evRel = path.relative(pewp, evAbs).replace(/\\/g, "/");
   const evLabel = !evRel.startsWith("..") && !path.isAbsolute(evRel) ? `.pewp/${evRel}` : path.basename(rawEv);
   X("grid", evAbs, evLabel, "CAPTURE", "date");
+  }
 
   // ---- the business (approved file): name, domain, vocabulary, service area
   const name = get("business", "name", "text");
@@ -352,19 +373,20 @@ export function collect(cfg) {
     src("aicit", "rows[engine=google-ai-overview].ourNameMentionedShare.value > 0", `${gNamed.length} of ${gRows.length}: ${gNamed.map((r) => r.q).join("; ")}`));
 
   // ---- Google Maps grid (each point is what Maps lists centred there)
-  const n = get("grid", "plan.n", "count");
+  if (hasGrid) {
+  n = get("grid", "plan.n", "count");
   const spacing = get("grid", "plan.spacingKm", "number");
   const planned = get("grid", "plan.captures", "count");
   const localized = get("grid", "summary.localized", "count");
-  const solv = get("grid", "solv", "array").map((_, i) => {
+  solv = get("grid", "solv", "array").map((_, i) => {
     const query = get("grid", `solv[${i}].query`, "text"), city = get("grid", `solv[${i}].city`, "text");
     const cityName = city.split(",")[0].trim();
     const key = query.replace(new RegExp(`\\s+${escRe(cityName)}(?:,\\s*[A-Za-z]{2})?$`, "i"), "").toLowerCase();   // "homes for sale Union City" and "homes for sale Union City, CA" are the same product
     if (!products.includes(key)) stop(`STOP: ${label(defs.grid)} has no solv[${i}].query for one of the ${products.length} products (${query})`);
     return { key, city, cityName, points: get("grid", `solv[${i}].points`, "count"), inPack: get("grid", `solv[${i}].pointsInPack`, "count"), in3: get("grid", `solv[${i}].pointsIn3Pack`, "count") };
   });
-  const pts = get("grid", "points", "array").map((_, i) => ({ city: get("grid", `points[${i}].city`, "text"), i }));
-  const cities = [...new Set(solv.map((s) => s.cityName))].sort((a, b) => (a === home ? -1 : b === home ? 1 : 0));
+  pts = get("grid", "points", "array").map((_, i) => ({ city: get("grid", `points[${i}].city`, "text"), i }));
+  cities = [...new Set(solv.map((s) => s.cityName))].sort((a, b) => (a === home ? -1 : b === home ? 1 : 0));
   if (!cities.includes(home)) stop(`STOP: ${label(defs.grid)} has no solv[city=${home}]`);
   const per = n * n;
   if (solv.some((s) => s.points !== per)) stop(`STOP: ${label(defs.grid)} has no solv[*].points equal to plan.n x plan.n for every search`);
@@ -374,6 +396,15 @@ export function collect(cfg) {
   put("grid", { per, spacing, cities, captures: planned, localizedAll: localized === planned, products: products.length, rows: gridRows, awayBest: away.length ? Math.max(...away.map((s) => s.in3)) : null, awayCities: [...new Set(away.map((s) => s.cityName))] },
     src("grid", "plan.n, plan.spacingKm, plan.captures, summary.localized", `${n}, ${spacing}, ${planned}, ${localized}`),
     ...solv.map((s) => src("grid", `solv[query=${s.key} ${s.cityName}].pointsInPack / pointsIn3Pack`, `${s.inPack} / ${s.in3}`)));
+  }
+  // the local ranking: import-local-rank first, the grid second, neither = no section and no gap line in the copy (the reason goes to the run log)
+  const lr = chooseLocalRank(pewp, hasGrid);
+  if (lr.source === "import-local-rank") {
+    P("localrank", "research/local-rank.json", "CAPTURE", "generatedAt");
+    put("localRank", { source: lr.source, seeds: lr.seeds }, src("localrank", "summary.seeds (query, google, bing)", lr.seeds));
+  } else if (lr.source === "grid") {
+    put("localRank", { source: lr.source, rows: solv.map((x) => ({ query: x.key, city: x.cityName, inPack: x.inPack, in3: x.in3, points: x.points })) }, src("grid", "solv[*].pointsInPack / pointsIn3Pack", solv.map((x) => `${x.key} ${x.cityName} ${x.inPack}/${x.in3}`)));
+  } else gaps.push({ section: "local-ranking", reason: lr.reason });
 
   // ---- the Google listing, other directories, addresses
   const rating = get("profile", "reviews.rating", "number"), reviews = get("profile", "reviews.count", "count");
@@ -396,7 +427,7 @@ export function collect(cfg) {
   const leftOutNote = related.length ? ", related businesses left out" : "";
   // businesses Maps put in the first three around the home city: how many show more reviews than this listing
   const seen = new Map();
-  for (const p of pts.filter((x) => x.city.split(",")[0].trim() === home)) {
+  if (hasGrid) for (const p of pts.filter((x) => x.city.split(",")[0].trim() === home)) {
     const t3 = get("grid", `points[${p.i}].top3`, "array");
     t3.forEach((_, j) => {
       const name = get("grid", `points[${p.i}].top3[${j}].name`, "text");
@@ -406,7 +437,7 @@ export function collect(cfg) {
     });
   }
   const withCount = [...seen.values()].filter((v) => v !== null);
-  put("rivalReviews", { more: withCount.filter((v) => v > reviews).length, of: withCount.length, ours: reviews },
+  if (hasGrid) put("rivalReviews", { more: withCount.filter((v) => v > reviews).length, of: withCount.length, ours: reviews },
     src("grid", `points[city=${home}].top3[*].name/reviews (distinct names, ads left out, our listing left out${leftOutNote})`, `${withCount.filter((v) => v > reviews).length} of ${withCount.length} above ${reviews}`));
   const dirNames = cfg.dirNames || {};
   const citeRows = get("cites", "$", "array").map((_, i) => ({ i, directory: get("cites", `[${i}].directory`, "text"), status: get("cites", `[${i}].status`, "text"), at: get("cites", `[${i}].capturedAt`, "date") }));
@@ -507,15 +538,17 @@ export function collect(cfg) {
   {
     const gLen = (id, field) => get(id, field, "array").length;
     put("nPages", gLen("serp", "captures"), src("serp", "captures (length)", gLen("serp", "captures")));
-    put("nPoints", gLen("grid", "points"), src("grid", "points (length)", gLen("grid", "points")));
+    if (hasGrid) put("nPoints", gLen("grid", "points"), src("grid", "points (length)", gLen("grid", "points")));
     put("aiAsked", ASK.length, src("ai", "summary.engines[engine=chatgpt|gemini].status = ok (checked above)", ASK.length));
     // the tiles: every grid point's own state, by product and city (client-copy-rules.mjs mapsTile), checked against solv
+    let gp = [], qOf = [];
+    if (hasGrid) {
     if (n !== 3) stop(`STOP: ${label(defs.grid)} has plan.n ${n}, the tile of the copy is 3 by 3`);
-    const gp = get("grid", "points", "array").map((_, i) => {
+    gp = get("grid", "points", "array").map((_, i) => {
       get("grid", `points[${i}].position`, "object");
       return { query: get("grid", `points[${i}].query`, "text"), city: get("grid", `points[${i}].city`, "text"), row: get("grid", `points[${i}].row`, "count"), col: get("grid", `points[${i}].col`, "count"), position: { value: getMaybe("grid", `points[${i}].position.value`, "number") } };
     });
-    const qOf = solv.map((_, i) => get("grid", `solv[${i}].query`, "text"));
+    qOf = solv.map((_, i) => get("grid", `solv[${i}].query`, "text"));
     const tileRows = demand.map((r) => ({ key: r.key, product: r.product, lower: r.lower, cells: cities.map((c) => {
       const i = solv.findIndex((s) => s.key === r.key && s.cityName === c), s = solv[i];
       let t; try { t = mapsTile(gp, qOf[i]); } catch (e) { stop(`STOP: ${label(defs.grid)}: ${e.message}`); }
@@ -524,6 +557,7 @@ export function collect(cfg) {
       return { city: c, query: qOf[i], points: t.points, tile: t.tile, counts: t.counts, inPack: s.inPack };
     }) }));
     put("mapTiles", { per: 9, cities, rows: tileRows }, ...tileRows.flatMap((r) => r.cells.map((c) => src("grid", `points[query=${c.query}].position.value (the tile); solv[query=${c.query}].pointsIn3Pack, .pointsInPack`, `${c.counts["top three"]} of ${c.points} in the top three, ${c.inPack} in the list`))));
+    }
     // ---- page 3: the results lists of the top demand product in the home city (desktop; read from outside the area)
     const wantQ = `${demand[0].key} ${home}`.toLowerCase(), wants = [wantQ, `${demand[0].key} in ${home}`.toLowerCase()];   // a run asks "<product> <city>" or "<product> in <city>"
     const sc = get("serp", "captures", "array").map((_, i) => ({ i, q: get("serp", `captures[${i}].query`, "text"), e: get("serp", `captures[${i}].engine`, "text"), d: get("serp", `captures[${i}].device`, "text") }));
@@ -569,12 +603,15 @@ export function collect(cfg) {
     for (const x of qs) for (const e of ASK) if (!x[e]) stop(`STOP: ${label(defs.ai)} has no ok row for the question "${x.question}" on ${e}`);
     put("aiGrid", { rows: qs }, src("ai", "rows[status=ok, engine=chatgpt|gemini].question, .type, .named, .competitorsNamed (ordered by the first mention in captures/ai/<file>.answerText)", `${qs.length} questions`));
     // ---- page 5: who Maps shows in its first three (top demand product, home city): the pack rows at position 1 to 3, never top3
-    const msAt = solv.findIndex((s) => s.key === demand[0].key && s.cityName === home), msQ = qOf[msAt];
+    let ms = null, msQ = null;
+    if (hasGrid) {
+    const msAt = solv.findIndex((s) => s.key === demand[0].key && s.cityName === home); msQ = qOf[msAt];
     const msIdx = gp.map((p, i) => (p.query === msQ && p.city === solv[msAt].city ? i : -1)).filter((i) => i >= 0);
     const msPts = msIdx.map((i) => ({ query: msQ, city: gp[i].city, pack: get("grid", `points[${i}].pack`, "array").map((_, k) => ({ position: get("grid", `points[${i}].pack[${k}].position`, "count"), name: get("grid", `points[${i}].pack[${k}].name`, "text"), reviews: getMaybe("grid", `points[${i}].pack[${k}].reviews`, "count") })) }));
     // the client's name is the data layer's own `ourName` (profile name, read above): 127 of 162 real points have `ours` null, so a point's `ours.name` is never read
-    let ms; try { ms = mapsFirstThree(related.length ? msPts.map((p) => ({ ...p, pack: p.pack.filter((r) => !relName(r.name)) })) : msPts, msQ, ourName); } catch (e) { stop(`STOP: ${label(defs.grid)}: ${e.message}`); } // a related business is no one Maps shows
+    try { ms = mapsFirstThree(related.length ? msPts.map((p) => ({ ...p, pack: p.pack.filter((r) => !relName(r.name)) })) : msPts, msQ, ourName); } catch (e) { stop(`STOP: ${label(defs.grid)}: ${e.message}`); } // a related business is no one Maps shows
     put("mapShown", { query: msQ, points: ms.points, rows: ms.rows, clientAt: ms.rows.findIndex((r) => r.isTheClient) }, src("grid", `points[query=${msQ}].pack[position<=3] (name, reviews); the client is profile name${leftOutNote}`,`${ms.rows.length} businesses over ${ms.points} points`));
+    }
     const usN = ourGraph ? get("auth", `results[domain=${domain}].linkingDomains`, "count") : null;
     put("usLinks", usN, src("auth", `results[domain=${domain}].linkingDomains`, usN === null ? "not in graph" : usN));
     // ---- the texts the pages print that come from a file: one source for each, read by the pages' TX() into a sheet row of kind text
@@ -582,11 +619,11 @@ export function collect(cfg) {
       ...l.first5.flatMap((o) => [src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].organic[position=${o.position}].title`, o.title), src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].organic[position=${o.position}].domain`, o.domain)])]));
     put("textRival", null, ...rivals.filter((r) => r.printFrom !== "client").map((r) => (r.printFrom === "domain" ? src("comp", `sites[domain=${r.domain}].domain`, r.domain) : src("approved", `rows[domain=${r.domain}].name`, r.name))));
     put("textAi", null, ...qs.flatMap((x) => [src("ai", `rows[question=${x.question}].question`, x.question), ...ASK.flatMap((e) => x[e].instead.map((nm) => src("ai", `rows[question=${x.question}&engine=${e}].competitorsNamed[name=${nm}]`, nm)))]));
-    put("textMaps", null, ...ms.rows.map((r) => src("grid", `points[query=${msQ}].pack[position<=3&name=${r.name}].name`, r.name)));
-    put("textPlaces", null, ...cities.map((c) => src("grid", `solv[cityName=${c}].city (the part before the comma)`, solv.find((s) => s.cityName === c).city)));
+    if (hasGrid) put("textMaps", null, ...ms.rows.map((r) => src("grid", `points[query=${msQ}].pack[position<=3&name=${r.name}].name`, r.name)));
+    if (hasGrid) put("textPlaces", null, ...cities.map((c) => src("grid", `solv[cityName=${c}].city (the part before the comma)`, solv.find((s) => s.cityName === c).city)));
     put("textDirs", null, ...dirRows.map((r) => src("cites", `[directory=${r.directory}].directory (printed as ${r.name})`, r.directory, r.at)));
     put("textProducts", null, ...products.map((p) => src("index", `rows[engine=google].serviceChecks[service=${p}].service`, p)));
     // @@KEYS (job R2b adds its keys above this line; keep it verbatim)
   }
-  return { D, S, fmt, labelOf };
+  return { D, S, fmt, labelOf, gaps };
 }

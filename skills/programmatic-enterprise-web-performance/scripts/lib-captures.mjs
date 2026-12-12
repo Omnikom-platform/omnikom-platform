@@ -45,12 +45,13 @@ export async function runImporter(ctx, def, { dir = null, maxAgeDays = 30, now =
       const at = Date.parse(j.capturedAt);
       if (!j.capturedAt || Number.isNaN(at)) why.push("no capture date (capturedAt)");
       else if (at > Date.now() + 86400000) why.push("capturedAt is in the future");
-      if (!nonEmpty(j.browser)) why.push("no browser (who looked: \"owner's Edge\")");
+      const who = def.who ? def.who(j) : j.browser; // def.who: a module whose captures name the reader in another key (the collector writes capturedIn)
+      if (!nonEmpty(who)) why.push("no browser (who looked: \"owner's Edge\")");
       const r = def.check(j, ctx);
       why.push(...r.errors);
       if (!why.length) {
         const age = ageDays(j.capturedAt);
-        rows.push({ ...r.row, file: f, capturedAt: j.capturedAt, browser: j.browser, ageDays: Math.round(age * 10) / 10, stale: age > maxAgeDays });
+        rows.push({ ...r.row, file: f, capturedAt: j.capturedAt, browser: who, ageDays: Math.round(age * 10) / 10, stale: age > maxAgeDays });
       }
     }
     if (why.length) rejected.push({ file: f, reason: why.join("; ") });
