@@ -278,8 +278,8 @@ export function failTail(text, last = 40) {
   return [...keep].sort((a, b) => a - b).map(i => lines[i]);
 }
 
-// the changed-parts mutants step runs as this many parts, one per runner: the matrix job 'platform CLI mutants part k of 9' of ci.yml (its part list must equal 1..CHANGED_PARTS, test T9)
-export const CHANGED_PARTS = 9;
+// the changed-parts mutants step runs as this many parts, one per runner: the matrix job 'platform CLI mutants part k of 12' of ci.yml (its part list must equal 1..CHANGED_PARTS, test T9)
+export const CHANGED_PARTS = 12;
 // the seconds one part may be planned at: the job limit of 1200 s less 90 s of setup (the setup is UNPROVEN until the proof push); test/mutate.mjs prints a red line and exits 1 over it
 export const PART_BUDGET_S = 1110;
 

@@ -248,11 +248,11 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const vRed = await ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names, { [names[0]]: 'failure' }) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
   check('T5 verdict: a commit whose ci.yml has 9 jobs and the parts matrix is green on all of them, red when one fails; gh is asked for ci.yml only, never full.yml',
     names.length === 9 + sel0.CHANGED_PARTS && v.state === 'green' && new RegExp(names.length + ' of ' + names.length + ' jobs success').test(v.lines[0]) && vRed.state === 'red' && gh.calls.every(a => !a.includes('full.yml')) && gh.calls.some(a => a.includes('ci.yml')), JSON.stringify({ names: names.length, v: v.lines }));
-  const part3 = names.find(n => / part 3 of 9$/.test(n));
+  const NP = sel0.CHANGED_PARTS, part3 = names.find(n => n.endsWith(' part 3 of ' + NP));
   const vCut = await ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names, { [part3]: 'cancelled' }) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
   check('T5 verdict: a cut or cancelled part of the matrix is red and the line names the part', vCut.state === 'red' && vCut.lines.some(l => l.includes(part3 + '  cancelled')), JSON.stringify(vCut.lines));
-  const vMiss = await ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names.filter(n => !/ part [89] of 9$/.test(n))) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
-  check('T5 verdict: a part missing from the run (7 of 9 parts present) is red, each missing part named', vMiss.state === 'red' && vMiss.lines.filter(l => l.endsWith('  missing')).length === 2, JSON.stringify(vMiss.lines));
+  const vMiss = await ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names.filter(n => !n.endsWith(' part ' + (NP - 1) + ' of ' + NP) && !n.endsWith(' part ' + NP + ' of ' + NP))) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
+  check('T5 verdict: a part missing from the run (the last two parts absent) is red, each missing part named', vMiss.state === 'red' && vMiss.lines.filter(l => l.endsWith('  missing')).length === 2, JSON.stringify(vMiss.lines));
 
   // ---- T9: the ruleset's 9 required names (required-checks.txt) are exactly the jobs of ci.yml
   const reqText = (() => { try { return readFileSync(join(CLI_ROOT, 'required-checks.txt'), 'utf8'); } catch { return ''; } })();
@@ -263,7 +263,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const matrixJobs = G.parseJobs(ciText).filter(j => j.name.includes('${{ matrix.part }}'));
   const partList = ((/^ {8}part:\s*\[([^\]]*)\]/m.exec(ciText) || [])[1] || '').split(',').map(x => Number(x.trim()));
   check('T9 required-checks.txt: header names ruleset 27752725; the 9 required names are ci.yml jobs; the only other job is the parts matrix, whose part list equals CHANGED_PARTS; each required name is in master-ruleset.json',
-    /^# .*27752725/.test(reqLines[0] || '') && req.length === 9 && new Set(req).size === 9 && req.every(n => names.includes(n)) && matrixJobs.length === 1 && G.parseJobs(ciText).length === req.length + 1 && partNames.length === sel0.CHANGED_PARTS && JSON.stringify(partList) === JSON.stringify(Array.from({ length: sel0.CHANGED_PARTS }, (_, k) => k + 1)) && /max-parallel: 9\b/.test(ciText) && /fail-fast: false/.test(ciText) && req.every(n => ruleset.includes(JSON.stringify(n))), JSON.stringify({ req: req.length, parts: partNames.length, partList }).slice(0, 400));
+    /^# .*27752725/.test(reqLines[0] || '') && req.length === 9 && new Set(req).size === 9 && req.every(n => names.includes(n)) && matrixJobs.length === 1 && G.parseJobs(ciText).length === req.length + 1 && partNames.length === sel0.CHANGED_PARTS && JSON.stringify(partList) === JSON.stringify(Array.from({ length: sel0.CHANGED_PARTS }, (_, k) => k + 1)) && new RegExp('max-parallel: ' + sel0.CHANGED_PARTS + '\\b').test(ciText) && /fail-fast: false/.test(ciText) && req.every(n => ruleset.includes(JSON.stringify(n))), JSON.stringify({ req: req.length, parts: partNames.length, partList }).slice(0, 400));
 
   // ---- T10: every FAST step is in exactly one group; the groups are the ci.yml job ids
   if (!sel.__error) {
