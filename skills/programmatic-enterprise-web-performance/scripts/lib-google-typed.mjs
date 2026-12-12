@@ -4,7 +4,6 @@
 // Pure of any browser library: conn is a raw-CDP shaped { send(method, params) }; rand and sleep are injected so the tests are exact.
 import { reachEngine } from './lib-reach-engine.mjs';
 
-export const HOME = 'https://www.google.com/?hl=en&gl=us';   // kept only for vantage.mjs and read.mjs (their own rows); googleTyped never navigates to it
 export const BOX_SEL = 'textarea[name=q], input[name=q]';
 export const KEY_MIN_MS = 90, KEY_MAX_MS = 220, PAUSE_MIN_MS = 400, PAUSE_MAX_MS = 1200;
 

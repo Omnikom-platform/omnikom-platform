@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { slug } from '../../scripts/research-lib.mjs';
 import { fetchDirect } from './fetchDirect.mjs';
 import { readPage as realReadPage } from './read.mjs';
 import { retire } from './profiles.mjs';
@@ -28,16 +31,16 @@ async function withSwap(pidBase, headless, fn) {
   return { r, swaps };
 }
 
-export async function autocomplete(seed) {
-  const r = await fetchDirect({ url: 'https://www.google.com/complete/search?client=chrome&hl=en&gl=us&q=' + encodeURIComponent(seed.query), egress: 'us' });
-  let s = []; try { s = JSON.parse(r.body)[1].slice(0, 10); } catch {}
-  return { seed: seed.query, status: r.status, suggestions: s, source: 'google-autocomplete', at: Date.now() };
+// Suggestions are never fetched from an engine address: the lanes type each seed into the engine's own box (work-lane.mjs) and write captures/autocomplete/<seed>.google.json and .bing.json; these two read that file (HEAD 13:48 R1).
+function typedSuggest(seed, engine, source, pewpDir) {
+  let s = [], note;
+  const file = pewpDir ? path.join(pewpDir, 'captures', 'autocomplete', slug(seed.query) + '.' + engine + '.json') : null;
+  try { s = (JSON.parse(fs.readFileSync(file, 'utf8')).suggestions || []).slice(0, 10); } catch {}
+  if (!s.length) note = 'no typed capture for this seed';
+  return { seed: seed.query, status: s.length ? 200 : null, suggestions: s, ...(note ? { note } : {}), source, at: Date.now() };
 }
-export async function bingAutocomplete(seed) {
-  const r = await fetchDirect({ url: 'https://www.bing.com/osjson.aspx?query=' + encodeURIComponent(seed.query) + '&market=en-US', egress: 'us' });
-  let s = []; try { s = JSON.parse(r.body)[1].slice(0, 10); } catch {}
-  return { seed: seed.query, status: r.status, suggestions: s, source: 'bing-autocomplete', at: Date.now() };
-}
+export async function autocomplete(seed, { pewpDir = null } = {}) { return typedSuggest(seed, 'google', 'google-autocomplete', pewpDir); }
+export async function bingAutocomplete(seed, { pewpDir = null } = {}) { return typedSuggest(seed, 'bing', 'bing-autocomplete', pewpDir); }
 export async function competitorHtml(domain) {
   const r = await fetchDirect({ url: 'https://' + domain + '/', egress: 'us' });
   const title = (r.body.match(/<title[^>]*>([^<]*)</i) || [])[1] || '';
