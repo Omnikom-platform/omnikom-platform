@@ -2399,6 +2399,49 @@
    "brief": "The runner starts the Claude session itself with playbooks/verify-ai.md on the UNPROVEN rows only; nothing for a person to do. With ai: off in position.json the step records AI_OFF and is done. If the session fails the step is BLOCKED and client-copy still runs."
   },
   {
+   "id": "audit-writer",
+   "station": "report",
+   "module": "report",
+   "what": "the audit writer: one headless model reads what the run gathered and writes the client copy's words and its charts as JSON, every claim and every chart value a pointer to a gathered file; the program checks each pointer, the page count and the words (the model is asked once, and a second time only after a refusal)",
+   "script": "scripts/audit-writer.mjs",
+   "args": [
+    "{key}",
+    "--cwd",
+    "{data}"
+   ],
+   "inputs": [
+    "{pewp}/profile.json"
+   ],
+   "outputs": [
+    "{pewp}/writer.json",
+    "{pewp}/writer.sheet.json",
+    "{pewp}/writer.answer.json",
+    "{pewp}/writer/run.json"
+   ],
+   "dependsOn": [
+    "client-profile",
+    "report-live"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "third-party:anthropic.com",
+   "pace": null,
+   "timeoutMinutes": 35,
+   "evidence": [
+    "{pewp}/writer.json",
+    "{pewp}/writer.sheet.json"
+   ],
+   "kind": "derived",
+   "maxAgeDays": null,
+   "runsClaude": {
+    "playbook": "audit-writer-brief.md",
+    "modelKey": "analysis-judge"
+   }
+  },
+  {
    "id": "client-copy",
    "hold": "held: the client copy is written by the AUDIT-WRITER step; owner 19:19",
    "station": "report",
@@ -2416,6 +2459,9 @@
     "{pewp}/analysis.json",
     "{pewp}/analysis.checked.json",
     "{pewp}/analysis.sheet.json",
+    "{pewp}/writer.json",
+    "{pewp}/writer.sheet.json",
+    "{pewp}/writer.answer.json",
     "{pewp}/profile.json"
    ],
    "outputs": [
@@ -2425,6 +2471,7 @@
    ],
    "dependsOn": [
     "analysis-judge",
+    "audit-writer",
     "verify"
    ],
    "needsBrowser": "none",

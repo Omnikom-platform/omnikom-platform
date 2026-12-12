@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "docs": 378,
+    "docs": 380,
     "unownedDocs": 29,
     "unplaced": 217,
     "over300": 11
@@ -138,6 +138,8 @@
     {"path":"skills/programmatic-enterprise-web-performance/SKILL.md","title":"Programmatic Enterprise Web Performance","summary":"Answers two questions: **is the site built right** (the shipgate checklist, `checklist/`, rule ids like `SE-004`) and **will it get found, rank and be cited,...","owner":"seo-and-audits","layer":3,"lines":139,"loadFor":[]},
     {"path":"skills/programmatic-enterprise-web-performance/SOP.md","title":"SOP: getting a client found, ranked and cited (search agency workflow)","summary":"Plain-words standard operating procedure for Omnikom's in-house search work, from the first look at a client's site to monthly reporting. It is what the Harb...","owner":"seo-and-audits","layer":3,"lines":48,"loadFor":[]},
     {"path":"skills/programmatic-enterprise-web-performance/UPGRADE-PROMPT.md","title":"UPGRADE-PROMPT","summary":"Upgrade the skill `<skill>` (skills/programmatic-enterprise-web-performance in the Omnikom repository) end to end. First read every file in it (SKILL.md, coo...","owner":"seo-and-audits","layer":3,"lines":245,"loadFor":[]},
+    {"path":"skills/programmatic-enterprise-web-performance/audit-writer-brief.md","title":"The audit writer: the client copy of one audit, written from the run data","summary":"You write the words of one client's audit report. You follow the playbook below, rule by rule. You read the files the audit gathered about this client, and y...","owner":"seo-and-audits","layer":3,"lines":97,"loadFor":[]},
+    {"path":"skills/programmatic-enterprise-web-performance/audit-writer-playbook.md","title":"The audit writer: the playbook of the Claude writing step of the client report","summary":"Status: APPROVED (owner 2026-12-12 19:02, HEAD 19:09). The step audit-writer.mjs puts this text into its prompt. Spine: the owner's rules on client reports (...","owner":"seo-and-audits","layer":3,"lines":124,"loadFor":[]},
     {"path":"skills/programmatic-enterprise-web-performance/checklist/INDEX.md","title":"Checklist index (shipgate spec 8.0.0, 554 rules)","summary":"LOC-005, LOC-006 and LOC-007 (search-engines) are this skill's own rules, added 2026-11-28 (VE-4); the shipgate spec 8.0.0 holds the other 547. PRV-043 to PR...","owner":"seo-and-audits","layer":3,"lines":21,"loadFor":[]},
     {"path":"skills/programmatic-enterprise-web-performance/checklist/accessibility.md","title":"accessibility (shipgate spec 8.0.0)","summary":"P0 = blocks release, P1 = must fix, P2 = should fix, W = warning. [kinds]: static = read from code/config; http, browser = needs the running site.","owner":"seo-and-audits","layer":3,"lines":36,"loadFor":[]},
     {"path":"skills/programmatic-enterprise-web-performance/checklist/answer-engines.md","title":"answer-engines (shipgate spec 8.0.0)","summary":"P0 = blocks release, P1 = must fix, P2 = should fix, W = warning. [kinds]: static = read from code/config; http, browser = needs the running site.","owner":"seo-and-audits","layer":3,"lines":18,"loadFor":[]},
