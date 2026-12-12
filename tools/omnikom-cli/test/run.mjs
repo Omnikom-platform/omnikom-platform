@@ -29,6 +29,7 @@ import { tunnelsTests } from './tunnels.mjs';
 import { ciWatchTests } from './ci-watch.mjs';
 import { takeTests } from './take.mjs';
 import { takeJointTests } from './take-joint.test.mjs';
+import { takeKeysTests } from './take-keys.mjs';
 import { runSinkTests } from './run-sink.mjs';
 import { pushTests } from './push.mjs';
 import { skillCheckTests } from './skill-check.mjs';
@@ -2020,6 +2021,7 @@ const MODULES = {
   ciWatchTests: () => ciWatchTests({ check, cli }),
   takeTests: () => takeTests({ check, cli }),
   pushTests: () => pushTests({ check, cli }),
+  takeKeysTests: () => takeKeysTests({ check }),
   takeJointTests: () => takeJointTests({ check, cli, CLI_ROOT, REPO_ROOT, RULE_ENGINE_FILES }),
   runSinkTests: () => runSinkTests({ check, lib }),
   skillCheckTests: () => skillCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
