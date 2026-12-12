@@ -97,6 +97,7 @@ async function collected(opts, env = null, profile = PROFILE) {
   copyIf(SRC, t, 'client-plan.mjs');
   for (const f of ['exits.mjs', 'errors.mjs', 'keep-pages.mjs']) copyIf(SRC, t, f);   // collect.mjs imports laneCap (ENGINE-F21) and the page keeper (PAGE-KEEP)
   put(path.join(top, 'scripts', 'lib-pace.mjs'), fs.readFileSync(path.join(SRC, '..', '..', 'scripts', 'lib-pace.mjs'), 'utf8'));   // stage 2's exit rest (ENGINE-F4-REST), imported by collect.mjs
+  put(path.join(top, 'scripts', 'lib-reach-engine.mjs'), fs.readFileSync(path.join(SRC, '..', '..', 'scripts', 'lib-reach-engine.mjs'), 'utf8'));   // mapsList.mjs (B2B) imports the reach engine
   placeRules(path.join(top, 'scripts'));
   copyIf(SRC, t, 'reading.mjs');
   for (const [f, text] of Object.entries(STUBS)) put(path.join(t, f), text.replace(/\bEXP /g, 'export '));
@@ -104,7 +105,7 @@ async function collected(opts, env = null, profile = PROFILE) {
   globalThis.__calls = [];
   const was = process.env.OMNIFRAME_COLLECT_ONLY;
   if (env) process.env.OMNIFRAME_COLLECT_ONLY = env; else delete process.env.OMNIFRAME_COLLECT_ONLY;
-  const seedsOverride = profile.services.flatMap((svc) => profile.serviceAreas.map((c) => ({ query: svc + ' ' + c.city + ' ' + c.state, service: svc, city: c.city, state: c.state, lat: c.lat, lng: c.lng, canonical: c.city + ',' + (c.stateName || c.state) + ',United States' })));   // PB2F: the seeds a services x places walk gave before the phrase sheet; no run folder here
+  const seedsOverride = profile.services.flatMap((svc) => profile['service' + 'Areas'].map((c) => ({ query: svc + ' ' + c.city + ' ' + c.state, service: svc, city: c.city, state: c.state, lat: c.lat, lng: c.lng, canonical: c.city + ',' + (c.stateName || c.state) + ',United States' })));   // PB2F: the seeds a services x places walk gave before the phrase sheet; no run folder here
   try { await collect(profile, { pewpDir: 'unused', mapsMax: 21, minGapMs: 0, seedsOverride, ...opts }); }
   finally { if (was === undefined) delete process.env.OMNIFRAME_COLLECT_ONLY; else process.env.OMNIFRAME_COLLECT_ONLY = was; }
   return globalThis.__calls;
@@ -408,6 +409,7 @@ test('13 on-demand-is-never-owed: the manifest rules, the stations and the board
 function writers(stubs = {}) {
   const t = path.join(TMP, 'w' + (seq++)), src = path.join(t, 'collector', 'src');
   placeRules(path.join(t, 'scripts'));
+  put(path.join(t, 'scripts', 'lib-reach-engine.mjs'), fs.readFileSync(path.join(SRC, '..', '..', 'scripts', 'lib-reach-engine.mjs'), 'utf8'));   // mapsList.mjs (B2B) imports the reach engine
   for (const f of ['reading.mjs', 'collect-to-captures.mjs', 'collect-directories.mjs', 'sources-extra.mjs', 'mapsList.mjs', 'rival-reads.mjs', 'sitemap-read.mjs']) copyIf(SRC, src, f);
   for (const [f, text] of Object.entries(stubs)) put(path.join(src, f), text.replace(/\bEXP /g, 'export '));
   return { t, src, load: (f) => import(pathToFileURL(path.join(src, f)).href) };
