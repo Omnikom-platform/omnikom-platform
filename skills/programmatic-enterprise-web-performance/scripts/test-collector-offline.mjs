@@ -31,6 +31,11 @@ const OFFLINE = [
   'test/google-typed-callers.test.mjs',   // the Google callers hand the reader the home page and the typed query (seams, no browser)
   'test/browse-collector.test.mjs',   // B2: typed reads reach the engine through the start page (fake CDP, seams)
   'test/browse-collector-2.test.mjs',   // B2B: Bing Maps, Maps, own-profile search, review sites, kept wall, index label (fake CDP)
+  'test/browse-collector-4.test.mjs',   // B3: Trends, reputation, ads, directories, index, maps grid reach engines like a person (fake CDP, seams)
+  'test/browse-collector-5.test.mjs',   // J4B: suggest sources read the typed captures; collect passes the business name to indexCoverage
+  'test/phrases-collect.test.mjs',   // phrases reach the collector rows (fixture files)
+  'test/phrases-readers-d.test.mjs',   // phrase readers on fixture sheets
+  'test/rv-col-f3-trends-geo.test.mjs',   // Trends geo follows the region of the run (fake page)
   'src/stage2.test.mjs',              // stage 2: plan line, stop at 0 s, one outcome line per browser job (stub browserJob)
 ];
 const SKIP_BROWSER = [
