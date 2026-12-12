@@ -76,23 +76,10 @@ export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200
 }
 
 // ---------- TRENDS (google — high wall risk from datacenter IP) ----------
-function extractTrends() {
-  const bt = document.body ? document.body.innerText : '';
-  if (/unusual traffic|not a robot|recaptcha/i.test(bt)) return { robot: true };
-  const rows = (sel) => Array.from(document.querySelectorAll(sel)).map(el => { const t = (el.innerText || '').replace(/\s+/g, ' ').trim(); const m = t.match(/^(.*?)(\d{1,3})$/); return m ? { name: m[1].trim(), value: +m[2] } : null; }).filter(Boolean);
-  const regions = rows('[aria-label*="region" i] li, .geo-widget-wrapper li, [data-id] .label-text');
-  return { robot: false, regions };
-}
-export async function trends(service, geo, { egress = 'us', clientState = null, read = readPage, usRead = usBrowserRead, pace: paceFn = pace } = {}) {   // read, usRead, pace = test seams
+export async function trends(service, geo, { clientState = null, usRead = usBrowserRead, pace: paceFn = pace } = {}) {   // usRead, pace = test seams
   await paceFn();
   const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo || 'US') + '&q=' + encodeURIComponent(service);   // master's request (NETR1): the geo is a parameter again
-  let ex = null;
-  try {
-    const r = await read({ url, strict: false, selector: 'widget, .widget, trends-widget', egress, device: 'desktop', profileId: 'trends-' + service.replace(/\W/g, '').slice(0, 16), extract: 'basic', evaluate: extractTrends, waitMs: 5000 });
-    ex = r.extracted;
-  } catch { ex = null; }  // the datacenter path is IP-walled for Trends; fall through to the US real-Edge reader
-  if (ex && !ex.robot && (ex.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: ex.regions, client: { state: clientState }, source: 'google-trends', at: Date.now() };
-  // Walled fallback: read the interest-by-region series through the US real, non-headless Edge (us-browser-reader).
+  // owner 2026-12-12 restore: Trends is read only by the US real Edge (us-browser-reader) at the explore address with geo= and q=; the datacenter path is no longer used.
   const fb = await usRead({ which: 'trends', query: service, geo: geo || 'US' }).catch(() => null);
   if (fb && !fb.robot && (fb.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: fb.regions, client: { state: clientState }, source: 'us-browser-reader', at: Date.now() };
   return null; // no fake number: skip -> no capture, importer sees fewer rows
