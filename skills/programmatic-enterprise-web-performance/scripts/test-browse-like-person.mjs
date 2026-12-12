@@ -18,21 +18,8 @@ const P = "skills/programmatic-enterprise-web-performance/";
 // every site that still builds an engine link or an operator (file relative to the skill folder; match = the start of its line; row = the sweep row)
 const PENDING = [
   {"file":"scripts/lib-google-typed.mjs","match":"export const HOME = 'https://www.google.com/?hl=en&gl=us';","row":"A lib-google-typed.mjs:6, :50 (NAVIGATE)","wave":"wave 2"},
-  {"file":"scripts/lib-google-typed.mjs","match":"if (!atHome) { await conn.send('Page.enable', {}); await conn.send('Page.navigate', { url:","row":"A lib-google-typed.mjs:6, :50 (NAVIGATE)","wave":"wave 2"},
-  {"file":"collector/src/sources-extra.mjs","match":"const abs = (el) => { const raw = el ? el.getAttribute('href') : null; if (!raw) return nu","row":"A sources-extra.mjs:90,147,196-200,221-222,294","wave":"wave 2"},
-  {"file":"collector/src/sources-extra.mjs","match":"const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo || 'U","row":"A sources-extra.mjs:90,147,196-200,221-222,294","wave":"wave 2"},
-  {"file":"collector/src/sources-extra.mjs","match":"const REP_URL = { google: () => GOOGLE_HOME, bbb: (q) => 'https://www.bbb.org/search?find_","row":"A sources-extra.mjs:90,147,196-200,221-222,294","wave":"wave 2"},
-  {"file":"collector/src/sources-extra.mjs","match":"? 'https://adstransparency.google.com/?region=US'","row":"A sources-extra.mjs:90,147,196-200,221-222,294","wave":"wave 2"},
-  {"file":"collector/src/sources-extra.mjs","match":": 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=US&q=' +","row":"A sources-extra.mjs:90,147,196-200,221-222,294","wave":"wave 2"},
-  {"file":"collector/src/sources-extra.mjs","match":"const url = 'https://www.bing.com/search?q=' + encodeURIComponent(query) + '&cc=us&setlang","row":"A sources-extra.mjs:90,147,196-200,221-222,294","wave":"wave 2"},
-  {"file":"collector/src/sources-extra.mjs","match":"try { html = await bingFetch('site:' + d, socksPort); } catch (e) { html = ''; }","row":"A sources-extra.mjs:90,147,196-200,221-222,294","wave":"wave 2"},
-  {"file":"collector/src/sources.mjs","match":"const fb = await serpViaUsBrowser({ s: { query: 'site:' + job.domain }, egress: job.egress, sig","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
   {"file":"collector/src/sources.mjs","match":"const r = await fetchDirect({ url: 'https://www.google.com/complete/search?client=chrome&h","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
   {"file":"collector/src/sources.mjs","match":"const r = await fetchDirect({ url: 'https://www.bing.com/osjson.aspx?query=' + encodeURICo","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
-  {"file":"collector/src/sources-extra.mjs","match":"const r = await readPage({ url, selector: 'widget, .widget, trends-widget'","row":"A sources-extra.mjs:90,147,196-200,221-222,294 (indirect, GUARD2; owner B2)","wave":"wave 2"},
-  {"file":"collector/src/sources-extra.mjs","match":"const { stdout } = await pexec('curl.exe', ['-s', '-m', '25', '--socks5-hostname', '127.0.0.1:' + socksPort, '-A', DIR_UA, url]","row":"A sources-extra.mjs:90,147,196-200,221-222,294 (indirect, GUARD2; owner B2)","wave":"wave 2"},
-  {"file":"collector/src/us-browser-reader.mjs","match":"const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&","row":"A us-browser-reader.mjs:248, :298, :331","wave":"wave 2"},
-  {"file":"collector/src/us-browser-reader.mjs","match":"const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&","row":"A us-browser-reader.mjs:248, :298, :331","wave":"wave 2"}
 ];
 
 async function scenarios(dir) {
@@ -92,7 +79,7 @@ async function scenarios(dir) {
 
 const GB = "lib-browse-guard.mjs";
 const MUTANTS = [
-  { name: "g1 the scan finds no engine URL", patches: [{ file: GB, from: "if (URL_LITERAL.test(text)) at(NAV_VERB.test(text) ? 'R1' : 'R2');", to: "if (false) at(NAV_VERB.test(text) ? 'R1' : 'R2');" }], expect: [/^R1: a Page\.navigate/, /^R2:/] },
+  { name: "g1 the scan finds no engine URL", patches: [{ file: GB, from: "if (URL_LITERAL.test(text)) at(NAV_VERB.test(text) || viaHelper ? 'R1' : 'R2');", to: "if (false) at(NAV_VERB.test(text) || viaHelper ? 'R1' : 'R2');" }], expect: [/^R1: a Page\.navigate/, /^R2:/] },
   { name: "g2 the scan finds no operator", patches: [{ file: GB, from: "if (OPERATOR_IN_STRING.test(text) || URL_AS_QUERY.test(text)) at('R3');", to: "if (false) at('R3');" }], expect: [/^R3: an operator/, /^R3: a URL passed/] },
   { name: "f2 duckduckgo dropped from the guard hosts", patches: [{ file: GB, from: "|duckduckgo\\\\.com", to: "" }], expect: [/^R1: a navigate to chat\.openai\.com/] },
   { name: "g4 the variable data-flow step removed", patches: [{ file: GB, from: "else if ((INDIRECT_VERB.test(text) && [...tainted[i]].some((n) => word(n, text))) || (viaHelper && [...tainted[i]].some((n) => word(n, text)))) at('R1');", to: "" }], expect: [/^indirect \(i\)/] },

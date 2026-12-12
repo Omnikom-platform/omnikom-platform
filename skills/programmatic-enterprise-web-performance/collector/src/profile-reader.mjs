@@ -25,8 +25,10 @@ async function pageSnapshot() {
   return out;
 }
 
-export async function readMaps(url, { egress = 'us', reach = null } = {}) {
-  const r = await readPage({ url, reach, selector: 'h1, a.hfpxzc', egress, device: 'desktop', profileId: 'gbp-profile', scroll: false, evaluate: pageSnapshot, waitSelector: 'h1', waitMs: 3000 });
+// a Maps read is reached by typing (reach = { engine, query }); a google.com or bing.com address is never loaded (read.mjs strict mode)
+export async function readMaps(url, { egress = 'us', reach = null, read = readPage } = {}) {
+  if (!reach && /^https?:\/\/([a-z0-9-]+\.)*(google|bing)\.com\b/i.test(String(url || ''))) throw new Error('readMaps: an engine address is not loaded; pass reach { engine, query }');
+  const r = await read({ url: reach ? null : url, reach, selector: 'h1, a.hfpxzc', egress, device: 'desktop', profileId: 'gbp-profile', scroll: false, evaluate: pageSnapshot, waitSelector: 'h1', waitMs: 3000 });
   const x = r.extracted || {};
   return { status: r.status, url: x.url || url, html: x.html || '', tabs: x.tabs || {}, error: r.extractError || r.error || null };
 }
