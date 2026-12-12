@@ -42,12 +42,15 @@ const fx = (f) => fs.readFileSync(path.join(FX, f), 'utf8');
 const BIZ = { name: 'Fixture Plumbing', domain: 'fixtureplumbing.test', locations: [{ name: 'Alder Bay, WA', address: null, serviceArea: ['Alder Bay'] }], existing: {} };
 const A = '1001', B = '2002';
 const hrefOf = (cid) => '1s0x54900000000000' + (cid === A ? 'a1:0x00000000000003e9' : 'b2:0x00000000000007d2');
+// the results list a search of Maps gives when the run holds a given profile id: the one card, by the page's own link
+const SYN = '<div role="feed"><a class="hfpxzc" aria-label="Fixture Plumbing" href="https://listing.test/maps/place/x/data=!' + hrefOf(A) + '"></a><span>You\'ve reached the end of the list.</span></div>';
 // the injected reader: answers by address from the saved pages and records every ask; nothing reaches a network
 function world(biz, pages, over = {}) {
   const pewp = tmp(), asked = [], saved = [];
   put(path.join(pewp, 'business.json'), JSON.stringify({ ...BIZ, ...biz }));
   const read = async (url, o) => {
-    asked.push({ url, kind: o.kind });
+    asked.push({ url, kind: o.kind, reach: o.reach });
+    if (o.kind === 'search' && !pages.search && biz.existing && biz.existing.businessProfile) return { status: 200, url: 'https://listing.test/maps/search/x', html: SYN, tabs: {} };
     const key = o.kind === 'search' ? 'search' : url.includes(hrefOf(B)) ? 'b' : 'a';
     const page = pages[key] ?? pages.any;
     if (!page) throw new Error('no page for ' + key);
@@ -91,12 +94,13 @@ test('3 limited-view: what is not shown is null and written NOT READ with the pr
   }
 });
 
-test('4 a-given-link-or-id-is-read-with-no-search; anything else is never fetched', async () => {
+test('4 a-given-link-or-id-is-found-in-a-typed-Maps-search-never-loaded-as-a-link; anything else is never fetched', async () => {
   for (const ref of [LINK.existing.businessProfile, '12345678901234', 'ChIJfixtureFixture']) {
     const w = world({ existing: { businessProfile: ref } }, { any: A_PAGE }), r = await w.go();
     assert.equal(r.state, 'read', ref);
-    assert.deepEqual(w.asked.map((x) => x.kind), ['place'], ref);
-    assert.match(w.asked[0].url, /^https:\/\/www\.google\.com\/maps/);
+    assert.deepEqual(w.asked.map((x) => x.kind), ['search', 'place'], ref);
+    assert.deepEqual(w.asked[0].reach, { engine: 'maps', query: 'Fixture Plumbing Alder Bay, WA' }, ref);
+    assert.ok(w.asked.every((x) => !x.url || !/google\.com\/maps/.test(x.url)), 'no built maps link: ' + ref);
   }
   const bad = world({ existing: { businessProfile: 'https://evil.test/maps/place/x' } }, { any: A_PAGE }), r = await bad.go();
   assert.deepEqual([r.state, bad.asked.length], ['blocked', 0]);
@@ -109,7 +113,7 @@ test('5 one-candidate-is-read, a name alone is none, and none is said only after
   const r = await one.go();
   assert.deepEqual([r.state, r.id, r.matchedBy.join()], ['read', A, 'phone,website']);
   assert.equal(one.asked[0].kind, 'search');
-  assert.match(decodeURIComponent(one.asked[0].url), /Fixture\+Plumbing\+Port\+Nowhere,\+OR/);
+  assert.equal(one.asked[0].reach.query, 'Fixture Plumbing Port Nowhere, OR');
   const nameOnly = world({ domain: 'other.test', locations: [{ name: 'Port Nowhere, OR' }] }, { search: 'gbp-search-two.html', a: A_PAGE, b: 'gbp-place-b.html' });
   const n = await nameOnly.go();
   assert.deepEqual([n.state, n.value, n.candidates.length, n.nameOnly.length], ['none', undefined, 0, 2]);
@@ -187,12 +191,12 @@ test('11 the-maps-step-writes-the-profile, with no grid plan too', async () => {
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(t, 'scripts'), { recursive: true });
   put(path.join(dir, 'net.mjs'), "export const ensureExits = async (e) => ({ live: e, dead: [] }); export const ensureBridge = async () => {}; export const stopBridge = () => {};");
   put(path.join(dir, 'sources-extra.mjs'), "export const mapsGrid = async () => ({ maps: [], note: 'no requests.json' });");
-  put(path.join(dir, 'profile-reader.mjs'), "import fs from 'node:fs'; export const readMaps = async (url) => ({ status: 200, url, html: fs.readFileSync(process.env.GBP_PAGE, 'utf8') }); export const saveImage = async () => false;");
+  put(path.join(dir, 'profile-reader.mjs'), "import fs from 'node:fs'; export const readMaps = async (url, o = {}) => ({ status: 200, url: url || 'https://listing.test/maps/search/x', html: o.kind === 'search' ? process.env.GBP_FEED : fs.readFileSync(process.env.GBP_PAGE, 'utf8') }); export const saveImage = async () => false;");
   const pewp = path.join(t, 'pewp');
   put(path.join(pewp, 'business.json'), JSON.stringify({ ...BIZ, ...LINK }));
   const real = path.join(t, 'fast.mjs');
   put(real, "const s = globalThis.setTimeout; globalThis.setTimeout = (fn) => s(fn, 0);");
-  const r = spawnSync(process.execPath, ['--import', pathToFileURL(real).href, path.join(dir, 'collect-maps.mjs'), pewp], { encoding: 'utf8', timeout: 30000, env: { ...process.env, GBP_PAGE: path.join(FX, 'gbp-place-a.html') } });
+  const r = spawnSync(process.execPath, ['--import', pathToFileURL(real).href, path.join(dir, 'collect-maps.mjs'), pewp], { encoding: 'utf8', timeout: 30000, env: { ...process.env, GBP_PAGE: path.join(FX, 'gbp-place-a.html'), GBP_FEED: SYN } });
   assert.equal(r.status, 3, r.stdout + r.stderr);
   assert.equal(json(path.join(pewp, PROFILE)).phone, '(206) 555-0142');
 });

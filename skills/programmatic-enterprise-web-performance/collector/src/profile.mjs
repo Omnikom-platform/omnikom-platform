@@ -25,6 +25,8 @@ export function deriveSeeds(p) {
   }
   return seeds;
 }
+// a review site is a name to reach (start-page box), then a plain phrase typed in the site's own box: no directory url is built
+export const directoryReach = (dir, city) => ({ engine: dir.engine, query: String(dir.search || '').replace('{city}', city) });
 export const SAMPLE = {
   id: 'sample-re-fremont',
   business: { name: 'Acme Realty', domain: 'example.com', phone: '', categories: ['Real estate agency'] },
@@ -34,5 +36,5 @@ export const SAMPLE = {
     { city: 'San Jose', state: 'CA', stateName: 'California', lat: 37.3382, lng: -121.8863 },
   ],
   competitors: ['example.com'],
-  directories: [{ name: 'yelp', url: 'https://www.yelp.com/search?find_desc=real+estate+agents&find_loc={city}', selector: 'h3 a' }],
+  directories: [{ name: 'yelp', engine: 'yelp', search: 'real estate agents {city}', selector: 'h3 a' }],
 };

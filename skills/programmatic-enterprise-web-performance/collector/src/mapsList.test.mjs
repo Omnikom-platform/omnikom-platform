@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCard, cardToData, cidFromHref, unwrapWebsite, parseRating, parseCategoryStreet, parseOpenAndPhone, searchUrl } from './mapsList.mjs';
+import { parseCard, cardToData, cidFromHref, unwrapWebsite, parseRating, parseCategoryStreet, parseOpenAndPhone } from './mapsList.mjs';
 
 // a card shaped exactly like EXTRACT_JS output; cid value is LeadForge's own live-verified example.
 const rawCard = {
@@ -37,7 +37,4 @@ test('cardToData builds address + city/country', () => {
   const d = cardToData(parseCard(rawCard), 'Fremont, CA', 'United States');
   assert.equal(d.address, '123 Main St, Fremont, CA');
   assert.equal(d.city, 'Fremont, CA'); assert.equal(d.cid, '15877276656365263945'); assert.equal(d.listOnly, true);
-});
-test('searchUrl shapes the maps/search viewport url', () => {
-  assert.equal(searchUrl('real estate agent', 37.5485, -121.9886, 14), 'https://www.google.com/maps/search/real+estate+agent/@37.5485,-121.9886,14z?hl=en&gl=us');
 });
