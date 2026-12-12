@@ -33,7 +33,9 @@ async function scenarios(dir) {
   check("EXEMPT: every entry carries the owner's reason (g3)", g.EXEMPT.length > 0 && noReason.length === 0, JSON.stringify(noReason));
   const gone = g.EXEMPT.filter((e) => { try { return !fs.readFileSync(path.join(repoRoot, e.file), "utf8").includes(e.match); } catch { return true; } });
   check("EXEMPT: every entry still matches a line of its file", gone.length === 0, JSON.stringify(gone.map((e) => e.file)));
-  check("EXEMPT: the Maps tbm=map&pb= request and the keyed Bing Webmaster API are the only exceptions", g.EXEMPT.every((e) => /tbm=map|ssl\.bing\.com\/webmaster\/api\.svc/.test(e.match)), JSON.stringify(g.EXEMPT.map((e) => e.match)));
+  check("EXEMPT: the Maps tbm=map&pb= request, the keyed Bing Webmaster API and OmniFrame's own network requests (reason 'owner 2026-12-12 16:52: OmniFrame network request') are the only exceptions", g.EXEMPT.every((e) => /tbm=map|ssl\.bing\.com\/webmaster\/api\.svc/.test(e.match) || e.reason.startsWith("owner 2026-12-12 16:52: OmniFrame network request")), JSON.stringify(g.EXEMPT.map((e) => e.match)));
+  const sug = g.EXEMPT.filter((e) => /complete\/search|osjson/.test(e.match)), SUGWHY = "owner 2026-12-12 16:52: OmniFrame network request - no browser, no results page, proven IP-independent 2026-12-02";
+  check("EXEMPT: the Google and Bing suggest requests sit in sources.mjs and request-lane.mjs, each with the owner's reason", ["collector/src/sources.mjs", "scripts/request-lane.mjs"].every((f) => ["google.com/complete/search", "osjson.aspx"].every((m) => sug.some((e) => e.file === P + f && e.match === m && e.reason === SUGWHY))), JSON.stringify(sug));
   // a scratch tree
   const t = mkTmp("browseguard");
   const S1 = "skills/programmatic-enterprise-web-performance/scripts/", C1 = "skills/programmatic-enterprise-web-performance/collector/src/";
@@ -68,6 +70,15 @@ async function scenarios(dir) {
     writeFile(path.join(t, S1, "bad-nav3.mjs"), ["https://www.google.co.uk/search?q=", "https://www.google.de/search?q=", "https://www.google.com.eg/search?q=", "https://images.google.com/search?q=", "https://www.bing.com/search?q=", "https://gemini.google.com/app?q="].map((u) => "await conn.send('Page.navigate', { url: '" + u + "' + q });").join("\n") + "\nconst ok = 'https://www.googleapis.com/x'; await conn.send('Page.navigate', { url: 'https://www.example.de/' });\n");
     const v3 = g.scan(t, { exempt: [] }).filter((x) => x.file.endsWith("bad-nav3.mjs"));
     check("R1: a navigate to google.co.uk, google.de, google.com.eg, images.google.com, bing and gemini is flagged (6 lines, R1); googleapis and example.de are not", v3.length === 6 && v3.every((x) => x.kind === "R1" && x.line <= 6), JSON.stringify(v3));
+    // suggest-like addresses (HEAD 2026-12-12 16:41): only the two owner lines are allowed; any other suggest host or path is R4
+    writeFile(path.join(t, S1, "bad-sug.mjs"), ["const a = 'https://suggestqueries.example-search.net/x?q=' + q;", "const b = 'https://www.example-search.net/AS/Suggestions?q=' + q;", "const c = 'https://api.example-search.net/ac/?q=' + q;", "const d = 'https://www.example-search.net/complete/search?q=' + q;"].join("\n") + "\n");
+    writeFile(path.join(t, S1, "ok-sug.mjs"), "// the old way: https://suggestqueries.example-search.net/x?q=\nconst docs = 'https://example.org/autocomplete-docs';\n");
+    const vs = g.scan(t, { exempt: [] });
+    check("R4: a suggest-like host or path outside EXEMPT is flagged (suggestqueries on a new host, /AS/Suggestions, an ac/ path, /complete/search)", vs.filter((x) => x.file.endsWith("bad-sug.mjs") && x.kind === "R4").map((x) => x.line).join() === "1,2,3,4" && vs.filter((x) => x.file.endsWith("ok-sug.mjs")).length === 0, JSON.stringify(vs.filter((x) => /sug/.test(x.file))));
+    writeFile(path.join(t, C1, "sources.mjs"), "const r = await fetchDirect({ url: 'https://www.google.com/complete/search?client=chrome&hl=en&gl=us&q=' + encodeURIComponent(q) });\nconst b = await fetchDirect({ url: 'https://www.bing.com/osjson.aspx?query=' + encodeURIComponent(q) });\n");
+    writeFile(path.join(t, S1, "request-lane.mjs"), "export const BING = (q) => 'https://www.bing.com/osjson.aspx?query=' + encodeURIComponent(q);\nexport const GSQ = (q) => 'https://suggestqueries.google.com/complete/search?client=firefox&q=' + encodeURIComponent(q);\n");
+    const own = g.scan(t, { exempt: g.EXEMPT }).filter((x) => /(sources|request-lane)\.mjs$/.test(x.file));
+    check("EXEMPT: the two suggest requests in sources.mjs and request-lane.mjs are not flagged", own.length === 0, JSON.stringify(own));
     const ex = g.scan(t, { exempt: [{ file: S1 + "bad-nav.mjs", match: "Page.navigate", reason: "a reason of the owner" }] });
     check("an EXEMPT line is not flagged", ex.every((x) => !x.file.endsWith("bad-nav.mjs")), JSON.stringify(ex));
   } finally { rmTmp(t); }
@@ -85,6 +96,8 @@ const MUTANTS = [
   { name: "g4 the variable data-flow step removed", patches: [{ file: GB, from: "else if ((INDIRECT_VERB.test(text) && [...tainted[i]].some((n) => word(n, text))) || (viaHelper && [...tainted[i]].some((n) => word(n, text)))) at('R1');", to: "" }], expect: [/^indirect \(i\)/] },
   { name: "g5 the helper step removed", patches: [{ file: GB, from: "at(NAV_VERB.test(text) || viaHelper ? 'R1' : 'R2')", to: "at(NAV_VERB.test(text) ? 'R1' : 'R2')" }], expect: [/^indirect \(ii\)/] },
   { name: "z1 the guard host list knows only google.com", patches: [{ file: GB, from: "google\\\\.(?:com?\\\\.)?[a-z]{2,3}", to: "google\\\\.com" }], expect: [/^R1: a navigate to google\.co\.uk/] },
+  { name: "m1 the sources.mjs suggest EXEMPT row deleted", patches: [{ file: GB, from: "  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources.mjs', match: 'google.com/complete/search',", to: "  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources.mjs', match: 'never-matches-this',"}], expect: [/^the repo: every R1-R3 site/, /^EXEMPT: the two suggest requests/, /^EXEMPT: every entry still matches/] },
+  { name: "m2 the scan finds no suggest-like address", patches: [{ file: GB, from: "if (SUGGEST_LIKE.test(text)) at('R4');", to: "if (false) at('R4');" }], expect: [/^R4: a suggest-like/] },
   { name: "g3 an EXEMPT entry with no reason", patches: [{ file: GB, from: "reason: 'owner: the Google Maps tbm=map&pb= plain HTTP request is exempt (a plain request, no page, has not walled)'", to: "reason: ''" }], expect: [/^EXEMPT: every entry carries/] },
 ];
 

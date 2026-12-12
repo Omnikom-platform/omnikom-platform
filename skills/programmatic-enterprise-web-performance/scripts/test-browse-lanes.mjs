@@ -26,29 +26,29 @@ function run({ sheet = true, ok = true } = {}) {
 }
 const phrases = (d, e) => S.sheetPhrases(d, e).map((l) => l.phrase);
 
-await t("L1 request lane: no built engine link or engine constant is left in the file", () => {
-  for (const k of ["BING", "GSQ", "GWS", "BINGMAPS", "ADS"]) eq(typeof R[k], "undefined", k);
-  const hits = code("request-lane.mjs").match(/https?:\/\/[^"'\s]*(bing|google)\.|osjson|seeds\.json/g) || [];
-  eq(hits, []);
+await t("L1 request lane: the Google and Bing suggest requests are back; no Maps or ads link, no seeds file", () => {
+  for (const k of ["BING", "GSQ", "GWS"]) eq(typeof R[k], "function", k);
+  for (const k of ["BINGMAPS", "ADS"]) eq(typeof R[k], "undefined", k);
+  eq(R.BING("a b"), "https://www.bing.com/osjson.aspx?query=a%20b");
+  eq(/suggestqueries\.google\.com\/complete\/search/.test(R.GSQ("a")) && /www\.google\.com\/complete\/search/.test(R.GWS("a")), true);
+  eq(code("request-lane.mjs").match(/seeds\.json|bing\.com\/maps|adstransparency\.google/g) || [], []);
 });
 await t("L2 request lane: with no phrase sheet, or no 'sheet ok', the engine parts BLOCK", () => {
   let m1 = "", m2 = "";
-  try { R.engineParts({ pewp: run({ sheet: false }), only: ["suggest", "ads", "maps"] }); } catch (e) { m1 = e.message; }
-  try { R.engineParts({ pewp: run({ ok: false }), only: ["suggest", "ads", "maps"] }); } catch (e) { m2 = e.message; }
+  try { R.engineParts({ pewp: run({ sheet: false }), only: ["ads", "maps"] }); } catch (e) { m1 = e.message; }
+  try { R.engineParts({ pewp: run({ ok: false }), only: ["ads", "maps"] }); } catch (e) { m2 = e.message; }
   eq(/^BLOCKED: no phrase sheet/.test(m1), true, m1); eq(/^WAIT: sheet not ok/.test(m2), true, m2);
 });
-await t("L3 request lane: with 'sheet ok' the engine parts leave exactly the sheet's phrases to the browser lanes, none from approved/seeds.json, none asked by request", () => {
+await t("L3 request lane: with 'sheet ok' the ads and maps parts leave exactly the sheet's phrases to the browser lanes, none from approved/seeds.json, none asked by request; suggestions are not a browser part", () => {
   const d = run(), p = R.engineParts({ pewp: d, only: ["suggest", "ads", "maps"] });
-  eq(p.suggest.left.filter((x) => x.engine === "bing").map((x) => x.phrase), phrases(d, "bing"));
-  eq(p.suggest.left.filter((x) => x.engine === "google").map((x) => x.phrase), phrases(d, "google"));
+  eq(p.suggest, undefined);
   eq(p.ads.left.map((x) => x.phrase), phrases(d, "adstransparency"));
   eq(p.maps.left.map((x) => x.phrase), phrases(d, "bingmaps"));
   eq(phrases(d, "bing").length > 0 && phrases(d, "google").length > 0, true);
-  eq([p.suggest.asked, p.suggest.wrote, p.ads.asked, p.maps.wrote], [0, 0, 0, 0]);
+  eq([p.ads.asked, p.maps.wrote], [0, 0]);
   eq(JSON.stringify(p).includes("decoy seed"), false);
-  eq(p.suggest.left.every((x) => x.lane === "work" || x.lane === "desktop"), true);
 });
-await t("L4 work lane: no built engine link, no osjson, no seeds file; it takes reachEngine and typeQuery from the shared module", () => {
+await t("L4 work lane: no built engine link, no osjson, no suggest request, no seeds file; it takes reachEngine and typeQuery from the shared module", () => {
   const s = code("work-lane.mjs");
   eq(s.match(/https?:\/\/[^"'\s]*(bing|google)\.|osjson|seeds\.json/g) || [], []);
   eq(/reachEngine/.test(s) && /typeQuery/.test(s) && /lib-reach-engine\.mjs/.test(s) && /sheetPhrases/.test(s), true);
@@ -67,25 +67,44 @@ const stubs = (extra = {}) => {
 };
 await t("L6 work lane: every phrase is reached by name 'bing' then typed as given; a result list for the phrase is kept, never a navigate", async () => {
   const f = fake(), s = stubs({ read: async () => ({ text: "ok", list: ["homes in sampleton ca", "homes in sampleton price"] }) });
-  const r = await W.suggestByTyping({ conn: f.conn, engine: "bing", phrases: ["homes in sampleton"], ...s });
+  const r = await W.relatedByTyping({ conn: f.conn, engine: "bing", phrases: ["homes in sampleton"], ...s });
   eq(s.calls, [["reach", "bing"], ["type", "homes in sampleton"]]);
   eq(r.rows.length, 1); eq(r.rows[0].seed, "homes in sampleton");
   eq(f.log.filter((x) => x.method === "Page.navigate").length, 0);
 });
 await t("L7 work lane: a box that did not hold the phrase, or a list for another query, is set aside with its reason", async () => {
   const s = stubs({ type: async (c, q) => ({ ok: true, matched: !/second/.test(q), boxValue: q }), read: async () => ({ text: "x", list: ["cheap flights"] }) });
-  const r = await W.suggestByTyping({ conn: fake().conn, engine: "bing", phrases: ["first homes", "second homes"], ...s });
+  const r = await W.relatedByTyping({ conn: fake().conn, engine: "bing", phrases: ["first homes", "second homes"], ...s });
   eq(r.rows.length, 0); eq(r.set.length, 2); eq(/box/.test(r.set[1].why), true, r.set[1].why); eq(/blocked/.test(r.set[0].why), true, r.set[0].why);
 });
 await t("L8 work lane: a robot page stops the host, no later phrase is typed", async () => {
   const s = stubs({ read: async () => ({ text: "unusual traffic from your network", list: [] }) });
-  const r = await W.suggestByTyping({ conn: fake().conn, engine: "bing", phrases: ["a homes", "b homes", "c homes"], ...s });
+  const r = await W.relatedByTyping({ conn: fake().conn, engine: "bing", phrases: ["a homes", "b homes", "c homes"], ...s });
   eq(s.calls.filter((c) => c[0] === "type").length, 1); eq(r.stops.length, 1); eq(r.set.length, 3);
 });
 await t("L9 work lane: a phrase after the lane's deadline is not typed", async () => {
   const s = stubs();
-  const r = await W.suggestByTyping({ conn: fake().conn, engine: "bing", phrases: ["a homes"], deadline: 5, now: () => 10, ...s });
+  const r = await W.relatedByTyping({ conn: fake().conn, engine: "bing", phrases: ["a homes"], deadline: 5, now: () => 10, ...s });
   eq(s.calls, []); eq(r.set[0].why, "the lane's time ended");
+});
+await t("L11 request lane: suggestPart asks osjson for Bing and the suggestqueries request for Google, once per sheet phrase; the gws call takes the Google phrases suggestqueries could not answer", async () => {
+  const d = run(), seeds = phrases(d, "bing"), asked = [];
+  const q = (u) => decodeURIComponent(/[?&](?:q|query)=([^&]*)/.exec(u)[1]);
+  const host = (name, bad = () => false) => ({ get: async (u) => { asked.push([name, u]); const s = q(u); if (bad(s)) return { ok: false, status: 503, text: "" }; return { ok: true, text: name === "gws" ? ")]}'\n" + JSON.stringify([[[s + " a", 0], [s + " b", 0]], {}]) : JSON.stringify([s, [s + " a", s + " b"]]) }; } });
+  const first = seeds[0];
+  const r = await R.suggestPart({ pewp: d, seeds, business: BIZ, places: [], hosts: { bing: host("bing"), gsq: host("gsq", (s) => s === first), gws: host("gws") }, gws: true });
+  eq(asked.filter((x) => x[0] === "bing").length, seeds.length); eq(asked.filter((x) => x[0] === "bing").every((x) => /^https:\/\/www\.bing\.com\/osjson\.aspx\?query=/.test(x[1])), true);
+  eq(asked.filter((x) => x[0] === "gsq").length, seeds.length); eq(asked.filter((x) => x[0] === "gws").map((x) => q(x[1])), [first]);
+  eq([r.wroteBing, r.wroteGoogle], [seeds.length, seeds.length]);
+  const f = fs.readdirSync(path.join(d, "captures", "autocomplete")); eq(f.filter((x) => /\.bing\.json$/.test(x)).length, seeds.length);
+  const one = JSON.parse(fs.readFileSync(path.join(d, "captures", "autocomplete", f.find((x) => /\.bing\.json$/.test(x))), "utf8")); eq([one.method, one.engine], ["request", "bing"]);
+  eq(r.left, []);
+  eq(JSON.stringify(asked).includes("decoy seed"), false);
+});
+await t("L12 no typing reader for suggestions is left in the work lane (Bing related searches stay: research.mjs readRelated reads captures/related)", () => {
+  for (const k of ["suggestByTyping", "suggestGoogleByTyping", "typeForSuggest", "EXPR_SUGGEST", "putSuggest", "putSuggestRows", "googleSheetPhrases"]) eq(typeof W[k], "undefined", k);
+  eq(typeof W.relatedByTyping, "function"); eq(typeof W.putRelatedRows, "function");
+  eq(/suggestByTyping|suggestGoogleByTyping|EXPR_SUGGEST/.test(code("work-lane.mjs")), false);
 });
 await t("L10 the repo guard: no row of request-lane.mjs or work-lane.mjs is left in PENDING", () => {
   const src = fs.readFileSync(path.join(dir, "test-browse-like-person.mjs"), "utf8");

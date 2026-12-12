@@ -4,7 +4,7 @@
 // Bing suggestions: the related searches the results page shows after the phrase is typed, content-checked (suggestVerdict), paced, the first robot page stops the host.
 // Bing results: the existing read-bing.mjs (its own pace, stop and content check). Assistants run on the pipeline's ai-ask step (ai-ask-engine.mjs), not from this lane.
 // A source with no reader yet gets a recorded line: BLOCKED: <what> | unblocks: <what>. Never silence.
-// Usage: node work-lane.mjs <url> [--cwd DIR] [--max-seeds N] [--suggest]. Writes <pewp>/lanes/work.json. Last line: WORK LANE: ... Exit 0 (a stop is recorded, not a failure), 2 usage.
+// Usage: node work-lane.mjs <url> [--cwd DIR] [--max-seeds N] [--related]. Writes <pewp>/lanes/work.json. Last line: WORK LANE: ... Exit 0 (a stop is recorded, not a failure), 2 usage.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -34,8 +34,8 @@ export const sheetBingPhrases = (pewp, sheet = sheetPhrases) => sheet(pewp, "bin
 // the related searches a Bing results page shows, and the page's own text (for the robot check)
 export const EXPR_RELATED = '({text:(document.body?document.body.innerText:"").slice(0,5000),list:Array.prototype.map.call(document.querySelectorAll(".b_rs li a"),function(a){return a.innerText.trim()}).filter(Boolean)})';
 const readRelated = async (conn) => { const r = await conn.send("Runtime.evaluate", { expression: EXPR_RELATED, returnByValue: true }); return r?.result?.value || { text: "", list: [] }; };
-// reaches the engine by NAME for every phrase (a person's way: start page, the name, the engine's box), types the phrase, reads the results page. The first robot page stops the host.
-export async function suggestByTyping({ conn, engine = "bing", phrases, reach = reachEngine, type = typeQuery, read = readRelated, sleep = (n) => new Promise((r) => setTimeout(r, n)), pauseMs = 1500, deadline = Infinity, now = Date.now, opts = {} }) {
+// Bing related searches (research.mjs readRelated reads captures/related): reaches the engine by NAME for every phrase (a person's way: start page, the name, the engine's box), types the phrase, reads the results page. The first robot page stops the host.
+export async function relatedByTyping({ conn, engine = "bing", phrases, reach = reachEngine, type = typeQuery, read = readRelated, sleep = (n) => new Promise((r) => setTimeout(r, n)), pauseMs = 1500, deadline = Infinity, now = Date.now, opts = {} }) {
   const rows = [], stops = [], set = [];
   let last = 0;
   for (const seed of phrases) {
@@ -57,8 +57,6 @@ export async function suggestByTyping({ conn, engine = "bing", phrases, reach = 
   }
   return { rows, set, stops };
 }
-// Google suggestions (BROWSE-LIKE-A-PERSON B3D): Google is reached by NAME once, each sheet phrase is typed in Google's own box WITHOUT Enter, and the autocomplete list the box shows is read.
-export const googleSheetPhrases = (pewp, sheet = sheetPhrases) => sheet(pewp, "google").map((l) => l.phrase);
 export const adsSheetPhrases = (pewp, sheet = sheetPhrases) => sheet(pewp, "adstransparency");   // lines: the ads library's advertiser names (the brand lines)
 // the advertisers: the business name and each competitor's name, from the prep the sheet was built from (business.json through intakeFromBusiness); the sheet's "sheet ok" is required first
 export function adsAdvertisers(pewp, sheet = sheetPhrases) {
@@ -77,47 +75,7 @@ export function adsAdvertisers(pewp, sheet = sheetPhrases) {
   for (const x of [{ value: i.name?.value, role: "client", nameFrom: "business" }, ...comps.map((c) => ({ ...c, role: "competitor" }))]) { const v = x.value; if (!v || seen.has(v.toLowerCase())) continue; seen.add(v.toLowerCase()); out.push({ phrase: v, advertiser: slug(v), role: x.role, nameFrom: x.nameFrom }); }
   return out.slice(0, cap);
 }
-export const EXPR_SUGGEST = '({text:(document.body?document.body.innerText:"").slice(0,5000),list:Array.prototype.map.call(document.querySelectorAll("[role=listbox] [role=option]"),function(e){return (e.innerText||"").split("\\n")[0].trim()}).filter(function(x,i,a){return x&&a.indexOf(x)===i})})';
-const readSuggestBox = async (conn) => { const r = await conn.send("Runtime.evaluate", { expression: EXPR_SUGGEST, returnByValue: true }); return r?.result?.value || { text: "", list: [] }; };
 const evalV = async (conn, expression) => { try { const r = await conn.send("Runtime.evaluate", { expression, returnByValue: true }); return r?.result?.value ?? null; } catch { return null; } };
-// clicks the engine's own box, clears it with key events, types the phrase one key event per character; never presses Enter, so the box keeps its list
-export async function typeForSuggest(conn, query, opts = {}) {
-  const { rand = Math.random, sleep = (n) => new Promise((r) => setTimeout(r, n)) } = opts;
-  checkQuery(query);
-  let box = null; for (let t = 0; t <= 10000 && !(box && typeof box.x === "number"); t += 400) { box = await evalV(conn, EXPR_BOX); if (!(box && typeof box.x === "number")) await sleep(400); }
-  if (!(box && typeof box.x === "number")) return { ok: false, matched: false, blocked: "no search box" };
-  for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await conn.send("Input.dispatchMouseEvent", { type, x: box.x, y: box.y, button: "left", clickCount: 1 });
-  await sleep(300 + rand() * 400);
-  const ctrlA = { key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2, commands: ["selectAll"] }, bs = { key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 };
-  for (const k of [ctrlA, bs]) { await conn.send("Input.dispatchKeyEvent", { ...k, type: "keyDown" }); await conn.send("Input.dispatchKeyEvent", { ...k, type: "keyUp" }); }
-  await typePhrase(conn, query, opts);
-  const boxValue = await evalV(conn, EXPR_BOXVALUE);
-  return { ok: true, matched: boxValue != null && String(boxValue).trim() === String(query).trim(), boxValue };
-}
-const holdsPhrase = (list, seed) => (list || []).some((x) => String(x).toLowerCase().includes(String(seed).trim().toLowerCase()));
-export async function suggestGoogleByTyping({ conn, phrases, reach = reachEngine, type = typeForSuggest, read = readSuggestBox, sleep = (n) => new Promise((r) => setTimeout(r, n)), pauseMs = 1500, listMs = 1200, pollMs = 400, maxPolls = 12, deadline = Infinity, now = Date.now, opts = {} }) {
-  const rows = [], stops = [], set = []; let last = 0, reached = null;
-  for (const seed of phrases) {
-    if (now() > deadline) { set.push({ seed, why: "the lane's time ended" }); continue; }
-    if (stops.length) { set.push({ seed, why: "stopped: " + stops[0].reason }); continue; }
-    const wait = last + pauseMs - now(); if (wait > 0) await sleep(wait);
-    last = now();
-    let page;
-    try {
-      if (!reached) reached = await reach(conn, "google", { sleep, ...opts });
-      if (!reached.ok) { set.push({ seed, why: "blocked: " + (reached.blocked || "the engine was not reached") }); continue; }
-      const typed = await type(conn, seed, { sleep, ...opts });
-      if (!typed.ok || !typed.matched) { set.push({ seed, why: "the engine's box did not hold the phrase" + (typed.blocked ? " (" + typed.blocked + ")" : "") }); continue; }
-      await sleep(listMs);
-      page = await read(conn);   // Google may still show its trending list: wait (bounded) until the items hold the typed phrase
-      for (let k = 0; k < maxPolls && !holdsPhrase(page.list, seed) && !ROBOT_PAGE.test(String(page.text).slice(0, 5000)); k++) { await sleep(pollMs); page = await read(conn); }
-    } catch (e) { set.push({ seed, why: "the page could not be used: " + String(e.message || e).slice(0, 80) }); continue; }
-    if (ROBOT_PAGE.test(String(page.text).slice(0, 5000))) { stops.push({ host: "google", seed, reason: "a robot page" }); set.push({ seed, why: "stopped: a robot page" }); continue; }
-    const v = suggestVerdict(seed, seed, page.list);
-    if (v.verdict === "ok") rows.push({ seed, list: page.list }); else set.push({ seed, why: v.verdict + ": " + v.reason });
-  }
-  return { rows, set, stops };
-}
 // one row per station for run-timing.json (BROWSE-TIMING2; the shape lib-run-timing reads): runs one station, times it with the lane's clock, counts the walls (stops) it added; a throw is a row with exit 1, never a lost lane
 export async function runStation(station, fn, { now = Date.now, stops = [] } = {}) {
   const t0 = now(), s0 = stops.length; let result = null, error = null;
@@ -126,16 +84,6 @@ export async function runStation(station, fn, { now = Date.now, stops = [] } = {
   return { result, error, row: { station, phrases: Number(result?.phrases ?? result?.asked ?? result?.seeds ?? 0) || 0, started: new Date(t0).toISOString(), ended: new Date(t1).toISOString(), ms: Math.max(0, t1 - t0), walls, exit: error ? 1 : 0, blocked: !!error || walls > 0 || result?.state === "NOT MEASURED" } };
 }
 const wr = (file, obj) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(obj, null, 1) + "\n"); };
-// the file the importers read (the old request reader's shape): captures/autocomplete/<seed>.<engine>.json
-export function putSuggest({ pewp, seed, engine, list, language = "en", city = null }) {
-  const file = path.join(pewp, "captures", "autocomplete", slug(seed) + "." + engine + ".json");
-  wr(file, { seed, engine, capturedAt: new Date().toISOString(), browser: "typed in the engine's own box (reached by name)", language, location: { requested: city, footer: city ? "the seed names the place: " + city : "no place in the seed" }, method: "typed", suggestions: list });
-  return file;
-}
-// writes the typed suggestions of one engine to the importers' files
-export function putSuggestRows({ pewp, engine, rows, language = "en", places = [] }) {
-  return rows.map((r) => putSuggest({ pewp, seed: r.seed, engine, list: r.list, language, city: placeInQuery(r.seed, places || [])?.label || null }));
-}
 // Bing's related searches (read from the results page after the phrase was typed) are NOT autocomplete: their own kind, captures/related/<seed>.bing.json
 export function putRelated({ pewp, seed, list, language = "en", city = null }) {
   const file = path.join(pewp, "captures", "related", slug(seed) + ".bing.json");
@@ -184,7 +132,7 @@ export async function adsByTyping({ conn, pewp, lines, reach = reachEngine, type
   return { asked: lines.length, wrote, left, stops };
 }
 async function main() {
-  const argv = process.argv.slice(2), usage = "usage: node work-lane.mjs <url> [--cwd DIR] [--max-seeds N] [--suggest]";
+  const argv = process.argv.slice(2), usage = "usage: node work-lane.mjs <url> [--cwd DIR] [--max-seeds N] [--related]";
   const val = (n) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : null; };
   if (!argv[0] || argv[0].startsWith("--")) { console.error(usage); process.exit(2); }
   const t0 = Date.now(), deadline = t0 + 28 * 60000, ctx = context(argv[0], { cwd: val("cwd") || process.cwd() });
@@ -197,24 +145,20 @@ async function main() {
   else {
     const V = await import("./vantage.mjs");
     let cdp = null, tab = null;
-    if (argv.includes("--suggest")) try {   // the related searches of the sheet's Bing phrases: the fallback for what the request lane left, opt-in
+    if (argv.includes("--related")) try {   // the related searches of the sheet's Bing phrases: the fallback for what the request lane left, opt-in
       const seeds = sheetBingPhrases(ctx.pewp).slice(0, Number(val("max-seeds")) || 80);
       cdp = await V.connect(port);
       tab = await V.openPlain(cdp, START_PAGE);
       const conn = { send: (m, p) => cdp.send(m, p, tab.sessionId) };
-      const s = await station("bing suggestions", async () => ({ ...(await suggestByTyping({ conn, engine: "bing", phrases: seeds, deadline })), asked: seeds.length }));
-      out.parts.bingSuggest = { seeds: seeds.length, kept: s.rows.length, setAside: s.set.length, rows: s.rows, set: s.set };
+      const s = await station("bing related searches", async () => ({ ...(await relatedByTyping({ conn, engine: "bing", phrases: seeds, deadline })), asked: seeds.length }));
+      out.parts.bingRelated = { seeds: seeds.length, kept: s.rows.length, setAside: s.set.length, rows: s.rows, set: s.set };
       out.stops.push(...s.stops);
       const b = ctx.business || J(path.join(ctx.pewp, "business.json")) || {}, places = allPlaces(ctx, (n) => readStep(ctx, n));
-      const gSeeds = googleSheetPhrases(ctx.pewp).slice(0, Number(val("max-seeds")) || 80);
-      const g = await station("google suggestions", async () => ({ ...(await suggestGoogleByTyping({ conn, phrases: gSeeds, deadline })), asked: gSeeds.length }));
-      putSuggestRows({ pewp: ctx.pewp, engine: "google", rows: g.rows, language: b?.market?.language || "en", places });
       putRelatedRows({ pewp: ctx.pewp, rows: s.rows, language: b?.market?.language || "en", places });
-      out.parts.googleSuggest = { kept: g.rows.length, setAside: g.set.length, set: g.set }; out.stops.push(...g.stops);
-      fs.writeFileSync(path.join(lanes, "work-bing-suggest.json"), JSON.stringify(out.parts.bingSuggest, null, 1) + "\n");
-    } catch (e) { out.blocked.push(blockedLine("Bing suggestions", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
+      fs.writeFileSync(path.join(lanes, "work-bing-related.json"), JSON.stringify(out.parts.bingRelated, null, 1) + "\n");
+    } catch (e) { out.blocked.push(blockedLine("Bing related searches", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
     finally { if (tab) await V.closePage(cdp, tab.targetId); cdp?.close(); }
-    else out.parts.bingSuggest = { note: "asked only with --suggest (Bing, then Google, both typed)" };
+    else out.parts.bingRelated = { note: "asked only with --related (Bing related searches, typed)" };
     if (argv.includes("--ads")) { let c2 = null, t2 = null; try {   // the ads library, reached by name, one advertiser typed per sheet line
       c2 = await V.connect(port); t2 = await V.openPlain(c2, START_PAGE);
       const a = await station("ads library", () => adsByTyping({ conn: { send: (m, p) => c2.send(m, p, t2.sessionId) }, pewp: ctx.pewp, lines: adsAdvertisers(ctx.pewp), deadline }));
@@ -231,6 +175,6 @@ async function main() {
   out.readElsewhere = READ_ELSEWHERE.map(([what, why]) => what + " - " + why);
   out.endedAt = new Date().toISOString();
   fs.writeFileSync(path.join(lanes, "work.json"), JSON.stringify(out, null, 1) + "\n");
-  console.log("WORK LANE: " + (out.parts.bingSuggest?.kept ?? 0) + " seeds with suggestions, bing results: " + (out.parts.bingResults?.last || "not run") + ", " + out.blocked.length + " BLOCKED lines, " + out.stops.length + " stops, " + Math.round((Date.now() - t0) / 1000) + " s");
+  console.log("WORK LANE: " + (out.parts.bingRelated?.kept ?? 0) + " seeds with suggestions, bing results: " + (out.parts.bingResults?.last || "not run") + ", " + out.blocked.length + " BLOCKED lines, " + out.stops.length + " stops, " + Math.round((Date.now() - t0) / 1000) + " s");
 }
 if (isMain(import.meta.url)) main().catch((e) => { console.error("FAILED: " + e.message); process.exit(1); });
