@@ -273,6 +273,10 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   const refSec = (S.existing?.refused || []).filter((r) => r.section);
   if (refSec.length) L.push("", `Not imported (a section that names only another business): ${refSec.map((r) => `"${r.section}" in ${path.basename(r.file)}`).join("; ")}.`);
   if (S.bing?.status === "ok" && Array.isArray(S.bing.droppedOffTopic)) L.push("", `Bing related keywords dropped as off-topic: ${S.bing.droppedOffTopic.length} (see research/bing.json droppedOffTopic)`);
+  if (S.related?.rows?.length) {
+    const bySeed = new Map(); for (const r of S.related.rows) bySeed.set(r.seed, [...(bySeed.get(r.seed) || []), r.related]);
+    L.push("", `**Related searches (${S.related.rows.length} from ${S.related.files} capture files, ${(S.related.rejected || []).length} rejected):** read from the results page after the phrase was typed; a separate list from autocomplete.`, ...[...bySeed].slice(0, 15).map(([seed, rel]) => `- ${seed}: ${rel.slice(0, 8).join("; ")}`));
+  }
   L.push("", "Priority is computed (demand x intent weight x ease), not measured: transactional and local searches weigh 3, commercial 2, informational 1; ease is 3 when we already rank in the top 20, 2 when a page exists, 1 when it must be built. Use it to order work, not to forecast traffic.", "");
   L.push("## 2. What the results pages look like", "");
   if (!caps.length) L.push("BLOCKED: no captured results pages yet. The main session captures them in the owner's browser (list: research/capture-requests.json).", "");
