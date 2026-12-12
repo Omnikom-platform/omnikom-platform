@@ -13,7 +13,7 @@ export const ENGINES = {
   google: { type: 'google', host: 'www.google.com' },
   maps: { type: 'google maps', host: 'google.com', path: '/maps' },
   trends: { type: 'google trends', host: 'trends.google.com' },
-  adstransparency: { type: 'google ads transparency center', host: 'adstransparency.google.com' },
+  adstransparency: { type: 'google ads transparency center', type2: 'ads transparency center', host: 'adstransparency.google.com' },
   bing: { type: 'bing', host: 'www.bing.com', stay: true },
   bingmaps: { type: 'bing maps', host: 'bing.com', path: '/maps' },
   chatgpt: { type: 'chatgpt', host: 'chatgpt.com', alt: ['chat.openai.com'] },
@@ -165,11 +165,11 @@ export function pickResult(items, spec) {
 }
 
 // reachEngine(conn, name, opts) -> { ok, host, defaultSearchHost, blocked? }. The one navigate allowed is to START_PAGE.
-// opts: { rand, sleep, signals: {rhythm, dwell, click, idle}, settleMs, resultsMs }
+// opts: { rand, sleep, signals: {rhythm, dwell, click, idle}, settleMs, resultsMs, leaveMs, scrollMs }; an engine may hold type2, a second name to try
 export async function reachEngine(conn, name, opts = {}) {
   const spec = ENGINES[name];
   if (!spec) throw new Error('unknown engine ' + name);
-  const { rand = Math.random, sleep = realSleep, settleMs = 1500, resultsMs = 15000 } = opts;
+  const { rand = Math.random, sleep = realSleep, settleMs = 1500, resultsMs = 15000, leaveMs = 4000, scrollMs = 4000 } = opts;
   const o = { ...opts, rand, sleep };
   await conn.send('Page.enable', {});
   const loc0 = await evalValue(conn, EXPR_LOC);
@@ -182,16 +182,40 @@ export async function reachEngine(conn, name, opts = {}) {
   await typePhrase(conn, spec.type, o);
   await sleep(enterPause(rand));
   await pressEnter(conn);
-  const res = await waitValue(conn, EXPR_LOC, (v) => v && /^https?:/.test(String(v.href)), resultsMs, sleep);
-  if (!res) return { ok: false, blocked: 'start-page search gave no results page', host: null, defaultSearchHost: null };
+  const onResults = (v) => v && /^https?:/.test(String(v.href));
+  let res = await waitValue(conn, EXPR_LOC, onResults, leaveMs, sleep);
+  if (!res) {
+    // Enter left the start page where it was: the box must still hold the name; then Enter once more, never a third time
+    const held = await evalValue(conn, EXPR_BOXVALUE);
+    if (held == null || String(held).trim() !== spec.type) return { ok: false, blocked: 'start page did not search (the box does not hold ' + JSON.stringify(spec.type) + ')', host: null, defaultSearchHost: null };
+    await sleep(enterPause(rand));
+    await pressEnter(conn);
+    res = await waitValue(conn, EXPR_LOC, onResults, leaveMs, sleep);
+    if (!res) return { ok: false, blocked: 'start page did not search', host: null, defaultSearchHost: null };
+  }
   const defaultSearchHost = res.host;
   if (spec.stay) {
     const ok = /(^|\.)bing\.com$/.test(String(res.host));
     return ok ? { ok: true, host: res.host, defaultSearchHost } : { ok: false, blocked: 'start-page search is not bing', host: res.host, defaultSearchHost };
   }
-  const items = await waitValue(conn, EXPR_RESULTS, (v) => Array.isArray(v) && pickResult(v, spec), resultsMs, sleep);
+  // the engine's host among the results: poll (bounded), scroll the results once, then try the engine's second name once
+  const hasHost = (v) => Array.isArray(v) && pickResult(v, spec);
+  const findHost = async () => {
+    let v = await waitValue(conn, EXPR_RESULTS, hasHost, resultsMs, sleep);
+    if (v) return v;
+    await conn.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 400, deltaX: 0, deltaY: 400 });
+    await sleep(800);
+    return waitValue(conn, EXPR_RESULTS, hasHost, scrollMs, sleep);
+  };
+  const tried = [spec.type];
+  let items = await findHost();
+  if (!items && spec.type2) {
+    tried.push(spec.type2);
+    const again = await typeQuery(conn, spec.type2, o);
+    if (again.ok) items = await findHost();
+  }
   const pick = pickResult(items, spec);
-  if (!pick) return { ok: false, blocked: 'no result with the host ' + spec.host, host: res.host, defaultSearchHost };
+  if (!pick) return { ok: false, blocked: 'no result with the host ' + spec.host + ' (names tried: ' + tried.map((n) => JSON.stringify(n)).join(', ') + ')', host: res.host, defaultSearchHost };
   const at = await evalValue(conn, exprReveal(pick.i));
   if (!at) return { ok: false, blocked: 'result not on the page', host: res.host, defaultSearchHost };
   await clickAt(conn, at);
