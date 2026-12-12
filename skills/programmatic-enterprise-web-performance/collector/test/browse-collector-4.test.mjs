@@ -86,14 +86,6 @@ test('C4 the index job types the business name, never site:, and reports that th
 
 const readSeam = (calls, extracted = null) => async (a) => { calls.push(a); return { status: 200, extracted, result: 'PASS', names: [] }; };
 
-test('C5 trends hands the reader the Trends engine and the term, no explore link', async () => {
-  const calls = [];
-  await trends('water heater repair', 'US', { read: readSeam(calls, { robot: false, regions: [{ name: 'Texas', value: 90 }] }), usRead: async () => null, pace: noPace });
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, null);
-  assert.deepEqual(calls[0].reach, { engine: 'trends', query: 'water heater repair' });
-});
-
 test('C6 reputation reaches each review site by its name (bbb, trustpilot, yelp), no search link', async () => {
   for (const site of ['bbb', 'trustpilot', 'yelp']) {
     const calls = [];
@@ -134,18 +126,6 @@ test('C9 indexCoverage types the business name into Bing, never site:, and repor
   assert.equal(r.indexedCount, null);
   assert.equal(r.note, 'indexed count not measured');
   assert.ok(!r.serp || !r.serp.resultStats || !/results/.test(r.serp.resultStats));
-});
-
-test('C10 mapsGrid hands the reader Maps and the typed phrase, not the request\'s maps link', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mg4-'));
-  fs.mkdirSync(path.join(dir, 'captures', 'local', 'grid'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'captures', 'local', 'grid', 'requests.json'), JSON.stringify({ requests: [{ id: 'r1', query: 'plumber Austin', city: 'Austin', point: { id: 'p1' }, mapsUrl: 'LINK-NOT-USED' }] }));
-  const calls = [];
-  try { await mapsGrid(dir, { egress: 'us', read: readSeam(calls, { robot: true }), pace: noPace }); }
-  finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 0 }); }
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, null);
-  assert.deepEqual(calls[0].reach, { engine: 'maps', query: 'plumber Austin' });
 });
 
 test('C11 the directory job reaches the directory by its engine and types the phrase, not its url (AUDIT 15:00)', async () => {

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readPage } from './read.mjs';
-import { parseCard, cardToData } from './mapsList.mjs';
+import { parseCard, cardToData, searchUrl } from './mapsList.mjs';
 import { read as usBrowserRead, phraseOfDomain } from './us-browser-reader.mjs';
 
 const pace = () => new Promise(r => setTimeout(r, 9000 + Math.random() * 6000)); // >=4s human pace per request
@@ -54,7 +54,8 @@ export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200
    const eg = lanes[li];
    for (const q of group) {
     await paceFn();
-    const r = await read({ url: null, reach: { engine: 'maps', query: q.query }, selector: 'div[role="feed"] a.hfpxzc, a[href*="/maps/place"]', egress: eg, device: 'desktop', profileId: 'maps-' + q.point.id, extract: 'basic', evaluate: mapsFeedExtract, evaluateArg: { max: perSearch }, waitSelector: 'div[role="feed"]', waitMs: 2500 });
+    const url = q.mapsUrl || searchUrl(q.query, Number(q.point.lat).toFixed(5), Number(q.point.lng).toFixed(5), 14);   // master's located read (NETR1): each point at its own @lat,lng
+    const r = await read({ url, strict: false, selector: 'div[role="feed"] a.hfpxzc, a[href*="/maps/place"]', egress: eg, device: 'desktop', profileId: 'maps-' + q.point.id, extract: 'basic', evaluate: mapsFeedExtract, evaluateArg: { max: perSearch }, waitSelector: 'div[role="feed"]', waitMs: 2500 });
     const ex = r.extracted, page = { title: r.title || null, extractError: r.extractError || r.error || null };
     if (!ex || ex.robot) { maps.push({ id: q.id, query: q.query, city: q.city, egress: eg, ...(ex ? { robotCheck: true, blocked: 'robot check' } : { blocked: 'page not read' }), ...page, at: Date.now() }); continue; }  // image-grid = recorded BLOCKED, never solved; next point continues (owner: no 24h stop)
     const seen = new Set();
@@ -82,20 +83,18 @@ function extractTrends() {
   const regions = rows('[aria-label*="region" i] li, .geo-widget-wrapper li, [data-id] .label-text');
   return { robot: false, regions };
 }
-// the typed Trends read cannot set a region: the exit decides it. Record the exit's region when known, else null and a note.
-const regionOf = (exitRegion) => exitRegion ? { geo: exitRegion } : { geo: null, note: 'region follows the exit' };
-export async function trends(service, geo, { egress = 'us', clientState = null, read = readPage, usRead = usBrowserRead, pace: paceFn = pace, exitRegion = null } = {}) {   // read, usRead, pace = test seams; exitRegion = the region of the exit when the run knows it
+export async function trends(service, geo, { egress = 'us', clientState = null, read = readPage, usRead = usBrowserRead, pace: paceFn = pace } = {}) {   // read, usRead, pace = test seams
   await paceFn();
-  const url = null;   // Trends is reached by its name and the term typed in its box (the region is the exit's own)
+  const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo || 'US') + '&q=' + encodeURIComponent(service);   // master's request (NETR1): the geo is a parameter again
   let ex = null;
   try {
-    const r = await read({ url, reach: { engine: 'trends', query: service }, selector: 'widget, .widget, trends-widget', egress, device: 'desktop', profileId: 'trends-' + service.replace(/\W/g, '').slice(0, 16), extract: 'basic', evaluate: extractTrends, waitMs: 5000 });
+    const r = await read({ url, strict: false, selector: 'widget, .widget, trends-widget', egress, device: 'desktop', profileId: 'trends-' + service.replace(/\W/g, '').slice(0, 16), extract: 'basic', evaluate: extractTrends, waitMs: 5000 });
     ex = r.extracted;
   } catch { ex = null; }  // the datacenter path is IP-walled for Trends; fall through to the US real-Edge reader
-  if (ex && !ex.robot && (ex.regions || []).length) return { service, period: 'past 12 months', ...regionOf(exitRegion), address: url, regions: ex.regions, client: { state: clientState }, source: 'google-trends', at: Date.now() };
+  if (ex && !ex.robot && (ex.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: ex.regions, client: { state: clientState }, source: 'google-trends', at: Date.now() };
   // Walled fallback: read the interest-by-region series through the US real, non-headless Edge (us-browser-reader).
   const fb = await usRead({ which: 'trends', query: service, geo: geo || 'US' }).catch(() => null);
-  if (fb && !fb.robot && (fb.regions || []).length) return { service, period: 'past 12 months', ...regionOf(exitRegion), address: url, regions: fb.regions, client: { state: clientState }, source: 'us-browser-reader', at: Date.now() };
+  if (fb && !fb.robot && (fb.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: fb.regions, client: { state: clientState }, source: 'us-browser-reader', at: Date.now() };
   return null; // no fake number: skip -> no capture, importer sees fewer rows
 }
 
