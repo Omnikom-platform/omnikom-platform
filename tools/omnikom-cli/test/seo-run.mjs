@@ -1249,6 +1249,40 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       x = site(M(S('a'))); f = fake(true); r = await run(x, [], { OMNIKOM_RUN_ID: RID, OMNIKOM_RUN_WORKER: 'w1' }, { makeSink: f.make });
       check('seo run: a sink that throws leaves calls in the outbox: exit 1 and the DB OUTBOX line in the data [run-writer]', r.exit === 1 && /^DB OUTBOX: \d+ calls not sent/.test(String(r.json && r.json.data && r.json.data.dbOutbox)) && existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, r.json && r.json.data && r.json.data.dbOutbox]));
     }
+    // ================================================================ HOLDCOPY: a step with a "hold" is never started: it ends HELD with the reason, a run ends finished, and once the hold is taken off only the held steps run on the gathered data [holdcopy]
+    {
+      const HOLD = 'held: the client copy is written by the AUDIT-WRITER step; owner 19:19';
+      const hm = hold => M(S('gather'), S('gather2', { dependsOn: ['gather'] }), S('client-copy', { dependsOn: ['gather2'], ...(hold ? { hold: HOLD } : {}), args: ['--id', 'client-copy', '--out', '{pewp}/client-copy/copy.html'], outputs: ['{pewp}/client-copy/copy.html'], evidence: ['{pewp}/client-copy/copy.html'] }),
+        S('client-copy-pdf', { dependsOn: ['client-copy'], ...(hold ? { hold: HOLD } : {}), args: ['--id', 'client-copy-pdf', '--out', '{pewp}/client-copy/copy.pdf'], outputs: ['{pewp}/client-copy/copy.pdf'], evidence: ['{pewp}/client-copy/copy.pdf'] }));
+      let p = validateManifest(hm(true), {}), pf = (p && p.problems) || p || [];
+      check('seo validator: a step may carry "hold" (a sentence) [holdcopy]', Array.isArray(pf) ? pf.length === 0 : false, JSON.stringify(pf).slice(0, 300));
+      let bad = hm(true); bad.steps[2].hold = 5; pf = validateManifest(bad, {}); pf = (pf && pf.problems) || pf;
+      check('seo validator: a "hold" that is not text is refused [holdcopy]', Array.isArray(pf) && pf.some(x => JSON.stringify(x).includes('hold')), JSON.stringify(pf).slice(0, 300));
+      // H1: a full run: the gather steps run, the two copy steps are HELD with the reason, nothing of them started, no PDF, the run is finished and exits 0
+      const hs = site(hm(true));
+      let r = await run(hs);
+      const pdfs = () => existsSync(join(hs.pewp, 'client-copy')) ? readdirSync(join(hs.pewp, 'client-copy')) : [];
+      check('seo run H1: the gather steps RUN, client-copy and client-copy-pdf are HELD (not FAILED, not RUN), neither started, no file written, exit 0 [holdcopy]', r.exit === 0 && states(r).gather === 'RUN' && states(r).gather2 === 'RUN' && states(r)['client-copy'] === 'HELD' && states(r)['client-copy-pdf'] === 'HELD' && starts(hs, 'client-copy') === 0 && starts(hs, 'client-copy-pdf') === 0 && pdfs().length === 0, JSON.stringify(states(r)) + ' ' + r.all.slice(0, 200));
+      check('seo run H1: the HELD row carries the reason [holdcopy]', row(r, 'client-copy').detail === HOLD && row(r, 'client-copy-pdf').detail === HOLD, JSON.stringify(row(r, 'client-copy')));
+      check('seo run H1: the counts line names HELD 2 and the run is finished [holdcopy]', r.json.data.counts.HELD === 2 && r.json.data.finished.done === true && r.json.data.failed === 0, JSON.stringify(r.json.data.counts) + JSON.stringify(r.json.data.finished));
+      let st = await go(hs, ['status', URL_]);
+      check('seo status: shows HELD with the reason and ends "finished: yes" [holdcopy]', /^HELD +client-copy /m.test(st.stdout) && st.stdout.includes(HOLD) && st.stdout.includes('HELD 2') && st.stdout.trimEnd().split('\n').at(-1) === 'finished: yes', st.stdout.slice(-600));
+      // --only does not lift it
+      r = await run(hs, ['--only', 'client-copy,client-copy-pdf']);
+      check('seo run --only on held steps: still HELD, still not started [holdcopy]', states(r)['client-copy'] === 'HELD' && starts(hs, 'client-copy') === 0 && starts(hs, 'client-copy-pdf') === 0, JSON.stringify(states(r)));
+      // the sink (the beta take path: OMNIKOM_RUN_ID): a held step is one run_step "skipped" with reason held, and the end documents are not "not made"
+      const sf = (() => { const f = { calls: [] }; f.make = () => ({ call: async (fn, args) => { f.calls.push({ fn, args }); return null; }, upload: async () => { throw new Error('no upload here'); } }); return f; })();
+      const ss = site(hm(true));
+      r = await run(ss, [], { OMNIKOM_RUN_ID: '66666666-6666-4666-8666-666666666666', OMNIKOM_RUN_WORKER: 'w1' }, { makeSink: sf.make });
+      const held = sf.calls.filter(c => c.fn === 'run_step' && c.args.p_step.startsWith('client-copy'));
+      check('seo run H2: through the run writer a HELD step is one run_step skipped with reason held, the run exits 0 and says no END DOCUMENTS [holdcopy]', r.exit === 0 && held.length === 2 && held.every(c => c.args.p_state === 'skipped' && c.args.p_skip_reason === 'held') && !String(r.json.data.dbOutbox || '').includes('END DOCUMENTS') && !r.all.includes('END DOCUMENTS'), JSON.stringify(held.map(c => [c.args.p_step, c.args.p_state, c.args.p_skip_reason])) + ' ' + r.all.slice(-300));
+      const takeSrc = readFileSync(join(CLI_ROOT, 'commands', 'take.mjs'), 'utf8');
+      check('seo take H2: the child of seo take is the same runner: ' + "'seo', resumed ? 'resume' : 'run'" + ' [holdcopy]', takeSrc.includes("'seo', resumed ? 'resume' : 'run'"), 'take.mjs child call changed');
+      // H3: the hold removed in a copy of the pipeline: resume --only the two steps runs exactly those, no gather step again
+      writeFileSync(join(hs.skill, 'pipeline.json'), JSON.stringify(hm(false), null, 1));
+      r = await resume(hs, ['--only', 'client-copy,client-copy-pdf']);
+      check('seo resume H3: with the hold off, only client-copy and client-copy-pdf start (once each), gather and gather2 stay at one start, all RUN [holdcopy]', r.exit === 0 && starts(hs, 'client-copy') === 1 && starts(hs, 'client-copy-pdf') === 1 && starts(hs, 'gather') === 1 && starts(hs, 'gather2') === 1 && states(r)['client-copy'] === 'RUN' && states(r)['client-copy-pdf'] === 'RUN', JSON.stringify(states(r)) + JSON.stringify([starts(hs, 'gather'), starts(hs, 'gather2')]));
+    }
   } catch (e) {
     if (!(e && e.seoDeadline)) throw e;
     try { guard.killFolderProcs(root); } catch { /* the list of processes failed; the folder removal below may then fail too */ }   // whatever the command left running under the test folder

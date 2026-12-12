@@ -25,6 +25,7 @@ const { rulingCounts, SOURCE_RULED, buildSheet, sheetText } = await importRepo('
 
 export const STATES = ['RUN', 'SKIPPED', 'BLOCKED', 'WAITING', 'PARTIAL', 'FAILED'];
 export const NOT_RUN = 'NOT RUN';
+export const HELD = 'HELD';   // HOLDCOPY: a step whose manifest entry carries `hold`: never started, never a failure, finished; the row shows the hold's reason. Not in STATES (the counts line names it only when a step is held).
 export const MAX_PARALLEL = 4;     // independent steps in flight at once
 export const LOCK_WAIT_MIN = 30;     // heavy.mjs's own default --wait-min; written here so the runner and heavy.mjs agree on it
 export const LOCK_SLACK_MS = 60000;  // heavy.mjs ends itself at the wait bound (exit 75); the runner stops it only this long after, if it is stuck
@@ -94,7 +95,7 @@ function prepare(manifest, vars, named = []) {
   return runOrder(manifest).steps.filter(s => !s.onDemand || named.includes(s.id)).map(s => ({   // an onDemand step is part of a run only when --only or --from names it
     id: s.id, module: s.module, what: s.what, script: s.script, waiting: isWaiting(s), heavy: s.heavy, hits: s.hits,
     needsKeys: s.needsKeys, optionalKeys: s.optionalKeys ?? [], dependsOn: s.dependsOn, timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true, skipWithoutKey: typeof s.skipWithoutKey === 'string' ? s.skipWithoutKey : null,
-    work: s.needsBrowser === 'work', needsBrowser: s.needsBrowser, needsAi: s.needsAi, needsPerson: s.needsPerson, engines: Array.isArray(s.engines) ? s.engines : [], skipWhen: s.skipWhen ?? null, skipWhenPartOff: s.skipWhenPartOff ?? null, unlessSkipped: s.unlessSkipped ?? {},
+    work: s.needsBrowser === 'work', needsBrowser: s.needsBrowser, needsAi: s.needsAi, needsPerson: s.needsPerson, engines: Array.isArray(s.engines) ? s.engines : [], hold: typeof s.hold === 'string' && s.hold.trim() ? s.hold : null, skipWhen: s.skipWhen ?? null, skipWhenPartOff: s.skipWhenPartOff ?? null, unlessSkipped: s.unlessSkipped ?? {},
     args: substitute(s.args, vars),
     inputs: substitute(s.inputs, vars), outputs: substitute(s.outputs, vars), staleOn: substitute(s.staleOn ?? [], vars),
     brief: s.brief ? substitute(s.brief, vars) : null,
@@ -224,9 +225,9 @@ export function summarize(steps, rows) {
   const counts = Object.fromEntries([...STATES, NOT_RUN].map(s => [s, 0]));
   const modules = {};
   for (const r of rows) {
-    counts[r.state]++;
+    counts[r.state] = (counts[r.state] || 0) + 1;
     const m = (modules[r.module] ||= { total: 0, ...Object.fromEntries([...STATES, NOT_RUN].map(s => [s, 0])) });
-    m.total++; m[r.state]++;
+    m.total++; m[r.state] = (m[r.state] || 0) + 1;
   }
   const ruledOf = state => rows.filter(r => r.state === state && r.ruling).length;
   const notGathered = rows.filter(r => r.ruling).length + rows.filter(r => r.state === 'SKIPPED' && r.rule === SOURCE_RULED).length;   // ruled not gathered, or skipped because every source was
@@ -389,6 +390,7 @@ export async function runSeo(o) {
     if (halfOff) return { final: { entry: skipped(step, { rule: halfOff.rule, reason: halfOff.reason }), how: null, store: true } };
     if (pr && pr.mode === 'BLOCKED') return { final: { entry: blocked(step, pr.reason), how: null, store: true } };   // nothing runs on a guessed fact; the row names the question
     if (!selected.has(step.id)) return { final: { entry: entries.get(step.id) || null, how: null, store: false } };   // not selected: neither run nor judged; the table says what the run log says, and the log is not touched
+    if (step.hold) return { final: { entry: { id: step.id, module: step.module, state: HELD, line: step.hold, endedAt: iso(Date.now()) }, how: null, store: true } };   // HOLDCOPY: before any evidence, adoption or run: a held step is never started, --only and --fresh do not lift it; taking `hold` off the manifest step does
     if (step.waiting) {
       const ev = waitingDone(step);
       if (ev) return { final: { entry: runEntry(step, ev, { startedAt: iso(runStartMs), endedAt: iso(Date.now()) }), how: 'outputs written', store: true } };

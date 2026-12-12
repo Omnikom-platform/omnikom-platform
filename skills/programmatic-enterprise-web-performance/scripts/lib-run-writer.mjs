@@ -64,6 +64,7 @@ export function toRows(step, entry) {
     case "RUN": row.state = "done"; row.docs = true; if (entry.adopted) row.detail = "adopted"; break;
     case "PARTIAL": row.state = "done"; row.docs = true; row.detail = "PARTIAL: " + (entry.line || "(no output)"); break;
     case "SKIPPED": row.state = "skipped"; row.skipReason = RULE_ID[entry.rule] || entry.rule || (entry.skippedBy === "script" ? "script" : null) || (!entry.rule && !entry.skippedBy && entry.exit === 4 ? "script" : null); if (!row.skipReason) throw new Error("SKIPPED with no reason (no rule, no skippedBy, exit " + entry.exit + ")"); row.detail = entry.line || entry.reason || null; break;
+    case "HELD": row.state = "skipped"; row.skipReason = "held"; row.detail = entry.line || entry.reason || null; break;   // HOLDCOPY: a manifest hold; the same row the writer already sends for current evidence kept
     case "BLOCKED": row.state = "blocked"; row.docs = true; row.detail = entry.reason || entry.line || "BLOCKED: no reason was recorded"; break;
     case "FAILED": row.state = "failed"; row.detail = entry.reason || entry.line || "failed"; break;
     case "WAITING": {
@@ -192,7 +193,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       if (held) { row.state = "skipped"; row.skipReason = "held"; row.docs = false; }
       const base = Date.parse(entry.evidenceAt ?? entry.endedAt ?? now());
       const freshUntil = (row.state === "done" || held) && typeof step.maxAgeDays === "number" && Number.isFinite(base) ? new Date(base + step.maxAgeDays * 86400000).toISOString() : null;
-      if (END_STEPS.includes(step.id)) { endPlanned.add(step.id); if (row.state === "done" || held || (row.state === "skipped" && MADE_SKIPS.includes(entry.rule))) endMade.add(step.id); }   // held (job 9) or skipped by a listed rule: made
+      if (END_STEPS.includes(step.id)) { endPlanned.add(step.id); if (row.state === "done" || held || (row.state === "skipped" && MADE_SKIPS.includes(entry.rule)) || entry.state === "HELD") endMade.add(step.id); }   // held (job 9) or skipped by a listed rule: made
       let docs = [], notes = [];
       if (row.docs) ({ docs, notes } = await documents(step.id, entry));
       const ins = row.need && APPROVAL_STEP[step.id] ? signedInputs(pewp, entry) : { found: [], missing: [] };   // approval stages only: a file signed from is not an input of any other wait
