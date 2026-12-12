@@ -15,6 +15,7 @@ has to relearn it (README rule 5). Spec: `docs/blueprint/26-PLATFORM-CLI.md`.
 - `tools/crm-map/`
 - `tools/migration-lint/` (the migration lock lint, book row E19: it READS `supabase/migrations/` and never edits it)
 - `tools/test/`
+- `tools/standing-orders/` (the standing-order checks: CLI-REACH and the jobs after it)
 - `tools/with-env.mjs` (a wrapper; its body is `tools/omnikom-cli/lib/with-env.mjs`)
 - `tools/bank-json-key.mjs`
 - `tools/check-api-keys.mjs`
