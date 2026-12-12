@@ -27,7 +27,9 @@ import { fileURLToPath } from "node:url";
 import { knownPlaces } from "./research-lib.mjs";
 
 export const GEO = { lat: 38.5816, lon: -121.4944, accuracy: 100, label: "Sacramento, California" };
-export const ORIGINS = ["https://www.google.com", "https://www.bing.com"];
+// the two hosts whose geolocation permission is granted (a permission target, never a page that is loaded)
+const PERMISSION_HOSTS = ["google.com", "bing.com"];
+export const ORIGINS = PERMISSION_HOSTS.map((h) => `https://www.${h}`);
 export const PROFILE_NAME = "omnikom-us-vantage";
 export const GAP_MS = 45_000; // Google, Bing
 export const AI_GAP_MS = 60_000; // every other host: per host
@@ -35,7 +37,6 @@ export const SETTLE_QUIET_MS = 5000, SETTLE_CAP_MS = 90_000;
 export const isAi = (engine) => ["chatgpt", "copilot"].includes(engine);
 export const isSearch = (engine) => engine === "google" || engine === "bing";
 export const gapFor = (engine) => (isSearch(engine) ? GAP_MS : AI_GAP_MS);
-export const GOOGLE_HOME = "https://www.google.com/?gl=us&hl=en";
 export const IP_LOOKUP = "https://ipinfo.io/json";
 const EDGE = [process.env.EDGE_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"]
   .filter(Boolean).find((p) => fs.existsSync(p));
@@ -289,7 +290,7 @@ export function footerVerdict(location) {
 export async function footerProof(cdp, home, shotDir) {
   const wait = gapRemaining(readState(home), "google"); if (wait) await sleep(wait);
   const st = readState(home); st.last = { ...(st.last || {}), google: Date.now() }; writeState(st, home);
-  const g = await openPage(cdp, FOOTER_URL);
+  const g = await openPage(cdp, START_PAGE);
   await tickBoxBypass(cdp, g.sessionId).catch(() => {}); // tick a robot checkbox up front and bypass
   const typed = await typeFooterQuery(cdp, g.sessionId).catch(() => ({ matched: false }));
   const f = await evalIn(cdp, g.sessionId, READ_FOOTER);
