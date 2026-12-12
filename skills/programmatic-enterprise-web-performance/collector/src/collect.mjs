@@ -34,7 +34,7 @@ function spreadByService(seeds) {
 export const seedsFor = (profile, { seedsOverride = null, pewpDir = null, derive = deriveSeeds } = {}) => seedsOverride || derive(profile, pewpDir);   // PHRASES-FROM-PREP PB2E: the fallback reads the run folder's sheet
 // the business name is typed into Bing by indexCoverage (else the domain read as words)
 export function indexArgs(profile, socksPort) { return { socksPort, name: profile.name || (profile.business && profile.business.name) || null }; }
-export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null, minGapMs = MIN_GAP_MS } = {}) {
+export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null, minGapMs = MIN_GAP_MS, localRequests = true, localReaders = null } = {}) {   // localReaders = test seam { googleLocal, collectLocal, collectLocalBing }; null = the real ones, loaded when the step runs
   const keepRoot = keepRootFrom({ keepPagesDir });   // PAGE-KEEP: null = off (default); each Google read keeps its page in its own folder under it
   if (only && !Object.hasOwn(FAMILIES, only)) throw new Error('not a collector family: ' + only);
   const lanes = only ? new Set(FAMILIES[only].lanes) : null;
@@ -118,7 +118,27 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     clog('cross-cutting done');
     const bucket = { trends: [], social: [], reputation: [], ads: [] };
     ccOut.forEach((v, i) => { if (v != null) bucket[cc[i].k].push(v); });
-    let mp = { maps: [], note: plan.maps ? undefined : 'no city (national or whole-state business): no maps grid' }; if (pewpDir && plan.maps && on('maps')) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits, localRequests: true }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
+    // WIRE-0825: the PRIMARY local signal = plain requests, no browser: the client's own profile (googleLocal), then the local pack per seed on Google and Bing (stream-collect).
+    // A failed read is recorded on its row (err) and never stops the run.
+    if (on('maps')) {
+      clog('local start');
+      const rd = localReaders || { ...(await safe(import('./google-local.mjs'), 'local-import-google')), ...(await safe(import('./stream-collect.mjs'), 'local-import-stream')) };
+      const socksPort = Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081;
+      const nameKey = (name || '').split(/\s+/)[0], pt = seeds.find(s => typeof s.lat === 'number' && typeof s.lng === 'number') || {};
+      const business = { domain: clientDomain, nameKey, phone: String((profile.business && profile.business.phone) || profile.phone || '').replace(/\D/g, '') };
+      const lookups = capped(seeds).map(s => ({ query: s.query, location: [s.city, s.state].filter(Boolean).join(', ') || undefined, lat: s.lat, lng: s.lng }));
+      if (typeof rd.googleLocal === 'function' && pt.lat != null) {
+        const rows = await safe(rd.googleLocal(name, pt.lat, pt.lng, { socksPort }), 'gbp-local');
+        const own = Array.isArray(rows) ? rows.find(r => (clientDomain && (r.website || '').toLowerCase().includes(clientDomain)) || (nameKey && (r.name || '').toLowerCase().includes(nameKey.toLowerCase())) || (business.phone && (r.phone || '').replace(/\D/g, '').endsWith(business.phone.slice(-7)))) : null;
+        snap.data.gbp = own ? { found: true, name: own.name, rating: own.rating, reviews: own.reviews, placeId: own.placeId, categories: own.categories, phone: own.phone, website: own.website, lat: own.lat, lon: own.lon }
+          : { found: false, note: Array.isArray(rows) ? 'no profile matched this name and place' : (rows && rows.error) || 'not read' };
+      }
+      const [lo, bi] = typeof rd.collectLocal === 'function' ? [await safe(rd.collectLocal(lookups, business, { socksPort, gapMs: minGapMs, log: clog }), 'local-pack'), await safe(rd.collectLocalBing(lookups, business, { socksPort, gapMs: minGapMs, log: clog }), 'local-bing')] : [null, null];
+      snap.data.local = Array.isArray(lo) ? lo : []; snap.data.bingLocal = Array.isArray(bi) ? bi : [];
+      if (lo && lo.error) snap.timing.localNote = 'google local pack: ' + lo.error; if (bi && bi.error) snap.timing.bingLocalNote = 'bing local: ' + bi.error;
+      clog('local done (' + snap.data.local.length + ' google, ' + snap.data.bingLocal.length + ' bing)');
+    }
+    let mp = { maps: [], note: plan.maps ? undefined : 'no city (national or whole-state business): no maps grid' }; if (pewpDir && plan.maps && on('maps')) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits, localRequests }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
     snap.data.trends = bucket.trends; snap.data.social = bucket.social; snap.data.reputation = bucket.reputation; snap.data.ads = bucket.ads; snap.data.maps = mp.maps;
     // index coverage (curl-Bing site:<domain>, the engine's primary proxy when Google is walled) -> appended to browser[] for writeIndexCaptures
     // site-none: no client site -> indexCoverage is NOT called (|| short-circuits past it); the tier is
@@ -126,7 +146,8 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     const idx = on('index') ? indexSkipMarker(clientDomain) || await safe(indexCoverage(clientDomain, indexArgs(profile, Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081)), 'index') : null;
     if (idx) (snap.data.browser = snap.data.browser || []).push(idx);
     clog('index done');
-    if (mp.note) snap.timing.mapsNote = mp.note;
+    // the grid is a secondary extra: UNPROVEN, it never stops or fails the run (safe() above); the local step is the primary signal
+    snap.timing.mapsNote = 'UNPROVEN: the maps grid by plain requests (secondary extra)' + (mp.note ? ': ' + mp.note : '');
   } else {
     // A-only: no browser, so no live discovery — profile the pre-seeded competitors
     snap.data.competitors = await Promise.all((on('competitors') && profile.competitors || []).map(dom => safe(src.competitorHtml(dom), 'competitor:' + dom)));
