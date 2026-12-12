@@ -20,13 +20,15 @@ import { spawnBrowser } from "./lib-browser-profile.mjs";
 import { KeepError } from "./lib-keep.mjs";
 import { randomUUID } from "node:crypto";
 import { recoverWall } from "./lib-wall-io.mjs";
-import { googleTyped, HOME as TYPED_HOME } from "./lib-google-typed.mjs";   // Google is read like a person: the query is typed (CLAUDE.md rule 4, owner 2026-12-12)
+import { googleTyped } from "./lib-google-typed.mjs";
+import { reachEngine, typeQuery, START_PAGE, ENGINES } from "./lib-reach-engine.mjs";   // every engine is reached by its name from the start page (CLAUDE.md rule 4)
+import { signalsFromEnv } from "./lib-signals.mjs";   // Google is read like a person: the query is typed (CLAUDE.md rule 4, owner 2026-12-12)
 import { isMain } from "./lib-main.mjs";
 import { fileURLToPath } from "node:url";
 import { knownPlaces } from "./research-lib.mjs";
 
 export const GEO = { lat: 38.5816, lon: -121.4944, accuracy: 100, label: "Sacramento, California" };
-export const ORIGINS = ["https://www.google.com", "https://www.bing.com"];
+export const ORIGINS = ["www.google.com", "www.bing.com"].map((h) => "https://" + h);   // geolocation permission origins, never loaded
 export const PROFILE_NAME = "omnikom-us-vantage";
 export const GAP_MS = 45_000; // Google, Bing
 export const AI_GAP_MS = 60_000; // every other host: per host
@@ -34,7 +36,9 @@ export const SETTLE_QUIET_MS = 5000, SETTLE_CAP_MS = 90_000;
 export const isAi = (engine) => ["chatgpt", "copilot"].includes(engine);
 export const isSearch = (engine) => engine === "google" || engine === "bing";
 export const gapFor = (engine) => (isSearch(engine) ? GAP_MS : AI_GAP_MS);
-export const GOOGLE_HOME = "https://www.google.com/?gl=us&hl=en";
+// an address on a search or AI engine is never loaded (CLAUDE.md rule 4): openTab refuses it, the tab is opened on START_PAGE and the engine is reached by name
+const ENGINE_HOST = /(^|\.)(google\.[a-z.]+|bing\.com|chatgpt\.com|openai\.com|gemini\.google\.com|perplexity\.ai|copilot\.microsoft\.com|yelp\.com|bbb\.org|trustpilot\.com)$/i;
+export const isEngineAddress = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) && (ENGINE_HOST.test(u.hostname) || (/(^|\.)facebook\.com$/i.test(u.hostname) && /^\/ads\/library/.test(u.pathname))); } catch { return false; } };
 export const IP_LOOKUP = "https://ipinfo.io/json";
 const EDGE = [process.env.EDGE_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"]
   .filter(Boolean).find((p) => fs.existsSync(p));
@@ -168,6 +172,7 @@ export function docStatusTracker() {
 }
 // The one body of both openers, so that they cannot drift. plain: no permission is granted and no location is set (the work browser's own rule: no geolocation override).
 async function openTab(cdp, url, { plain, extraOrigins = [], nap = sleep }) {
+  if (isEngineAddress(url)) throw new Error("refused: an engine address is never loaded; open START_PAGE and reach the engine by its name (reachInTab)");
   if (!plain) await cdp.send("Browser.grantPermissions", { origins: [...ORIGINS, ...extraOrigins], permissions: ["geolocation"] });
   const { targetId } = await cdp.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await cdp.send("Target.attachToTarget", { targetId, flatten: true });
@@ -197,6 +202,11 @@ export const evalIn = async (cdp, sessionId, expression) => {
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
   return r.result.value;
 };
+/** Reach an engine by NAME from the start page of the open tab (lib-reach-engine.mjs), the tab session's own commands; signals ON by default (PEWP_SIGNALS). opts.reach, opts.env: test seams. -> reachEngine's result with defaultSearchHost. */
+export async function reachInTab(cdp, sessionId, engine, opts = {}) {
+  const { reach = reachEngine, env = process.env, ...rest } = opts;
+  return reach({ send: (m, p) => cdp.send(m, p, sessionId) }, engine, { signals: signalsFromEnv(env), ...rest });
+}
 export const closePage = async (cdp, targetId) => { try { await cdp.send("Target.closeTarget", { targetId }); } catch { /* already gone */ } };
 // owner 2026-12-01/02: tick a robot checkbox and bypass; a lingering wall is hard-refreshed (clearWall). Best-effort, never stops the run.
 export const tickBoxBypass = (cdp, sessionId) => recoverWall({
@@ -252,7 +262,7 @@ export async function killBrowser(home) {
 const check = (name, ok, detail) => ({ name, ok: !!ok, detail });
 export const PROOF_MAX_MS = 12 * 3600 * 1000;
 export const FOOTER_QUERY = "coffee";
-export const FOOTER_URL = TYPED_HOME;   // the page opened; FOOTER_QUERY is typed into its box, never built into a URL
+export const FOOTER_URL = START_PAGE;   // the page opened; Google is reached by its name from it and FOOTER_QUERY is typed into its box
 /** Type FOOTER_QUERY into the google.com page of session sessionId (one key event per character, Enter, results box checked). opts: googleTyped's (rand, sleep: test seams). */
 export const typeFooterQuery = (cdp, sessionId, opts = {}) => googleTyped({ send: (m, p) => cdp.send(m, p, sessionId) }, FOOTER_QUERY, { atHome: true, ...opts });
 
@@ -288,11 +298,12 @@ export function footerVerdict(location) {
 export async function footerProof(cdp, home, shotDir) {
   const wait = gapRemaining(readState(home), "google"); if (wait) await sleep(wait);
   const st = readState(home); st.last = { ...(st.last || {}), google: Date.now() }; writeState(st, home);
-  const g = await openPage(cdp, FOOTER_URL);
+  const g = await openPage(cdp, START_PAGE);   // the tab opens on the start page; Google is reached by its name below
+  const reached = await reachInTab(cdp, g.sessionId, "google").catch((e) => ({ ok: false, blocked: String(e.message || e).slice(0, 120), defaultSearchHost: null }));   // never changes a setting; the default search host is recorded
   await tickBoxBypass(cdp, g.sessionId).catch(() => {}); // tick a robot checkbox up front and bypass
   const typed = await typeFooterQuery(cdp, g.sessionId).catch(() => ({ matched: false }));
   const f = await evalIn(cdp, g.sessionId, READ_FOOTER);
-  const proof = { ok: false, at: new Date().toISOString(), session: readState(home).session, query: FOOTER_QUERY, url: f.url, footer: f.footer, footerLocation: null, why: "" };
+  const proof = { ok: false, at: new Date().toISOString(), session: readState(home).session, query: FOOTER_QUERY, url: f.url, footer: f.footer, footerLocation: null, why: "", defaultSearchHost: reached.defaultSearchHost ?? null, reached: reached.ok === true };
   if (!typed.matched && !looksLikeRobotCheck(f.url, f.body)) { proof.why = `the Google results box did not hold the typed query "${FOOTER_QUERY}" (query-mismatch)`; }
   else if (looksLikeRobotCheck(f.url, f.body)) { proof.why = "Google showed a robot check that did not clear after tick, refresh and tab restart; no stop, the browser stays up for other hosts"; }
   else { proof.footerLocation = footerLocationOf(f.footer, f.body); const v = footerVerdict(proof.footerLocation); proof.ok = v.ok; proof.why = v.why; }
@@ -367,6 +378,7 @@ export function parseArgs(argv) {
     else if (x === "--egress") a.egress = rest[++i];
     else if (x === "--out") a.out = rest[++i];
     else if (x === "--city") a.city = rest[++i];
+    else if (x === "--query") a.query = rest[++i];
     else if (x === "--settle") a.settle = true;
     else if (x === "--jobs") i++; // accepted and ignored: this script never runs jobs in parallel
     else if (x.startsWith("--")) a.bad = x;
@@ -507,8 +519,10 @@ const slugOf = (s) => String(s).toLowerCase().replace(/&/g, " and ").replace(/[^
 
 async function cmdCapture(a) {
   const home = homeDir();
-  if (!a.url || !a.out) return usage("capture needs <url> and --out FILE.json");
-  const engine = engineOf(a.url);
+  if (!a.url || !a.out) return usage("capture needs <engine> (or the address of a non-engine page) and --out FILE.json; a search or AI engine takes --query \"<a plain phrase>\"");
+  const byName = Object.prototype.hasOwnProperty.call(ENGINES, String(a.url).toLowerCase()) || a.url === "copilot";   // an engine is named, never addressed
+  const engine = byName ? String(a.url).toLowerCase() : engineOf(a.url);
+  if (engine === "copilot") { console.log("REFUSED: copilot has no start-page route yet (BLOCKED: no entry in lib-reach-engine.mjs ENGINES | unblocks: add copilot there)"); return 1; }
   if (engine === "perplexity") { console.log("REFUSED: Perplexity is not read by capture: its terms bar any manual or scripted process (owner ruling M332)"); return 1; }
   if (!engine) return usage("capture takes a google, bing, chatgpt.com, copilot.microsoft.com, linkedin.com, facebook.com, reddit.com, bbb.org or trustpilot.com address");
   if (!/\.json$/i.test(a.out)) return usage("--out must end in .json (the html and png go beside it)");
@@ -516,14 +530,21 @@ async function cmdCapture(a) {
   if (refusal) { console.log(`BLOCKED: ${refusal.what} | unblocks: ${refusal.unblocks}`); return 3; }
   const port = await runningPort(home);
   if (!port) { console.log("BLOCKED: no vantage browser running | unblocks: node vantage.mjs start"); return 3; }
-  const url = withLocale(a.url);
-  const query = new URL(url).searchParams.get("q");
-  if ((isSearch(engine) || isAi(engine)) && !query) return usage("the address has no q= search");
+  const url = byName ? START_PAGE : withLocale(a.url);
+  const query = byName ? (a.query || null) : new URL(url).searchParams.get("q");
+  if (!byName && isEngineAddress(a.url)) return usage("capture takes an engine NAME and --query, never an engine address");
+  if (byName && !query) return usage("a search or AI engine needs --query \"<a plain phrase>\"");
   const st = readState(home); st.last = { ...(st.last || {}), [engine]: Date.now() }; writeState(st, home); // the attempt counts, loaded or not
   const cdp = await connect(port);
   let code = 0;
   try {
     let p = await openPage(cdp, url);
+    if (byName) {   // the engine is reached by its name from the start page, then the query is typed in its own box (CLAUDE.md rule 4)
+      const reach = await reachInTab(cdp, p.sessionId, engine);
+      if (!reach.ok) { console.log(`BLOCKED: ${engine} not reached: ${reach.blocked} | unblocks: the start-page search shows the ${engine} result; default search host ${reach.defaultSearchHost || "unknown"}`); return 3; }
+      const typed = await typeQuery({ send: (m, pp) => cdp.send(m, pp, p.sessionId) }, query);
+      if (!typed.ok || !typed.matched) { console.log(`BLOCKED: the ${engine} box did not hold the typed phrase | unblocks: read ${a.out} and retry`); return 3; }
+    }
     // owner 2026-12-02: recover the sanctioned way — tick the checkbox, else hard-refresh, else restart the tab, keyed on the real HTTP status from the CDP Network domain. Never a stop.
     const recover = () => recoverWall({
       readText: async () => { try { return await evalIn(cdp, p.sessionId, "document.body ? document.body.innerText.slice(0,2000) : document.title"); } catch { return ""; } },
@@ -531,7 +552,7 @@ async function cmdCapture(a) {
       reload: async () => { await cdp.send("Page.reload", { ignoreCache: true }, p.sessionId, 20000); await sleep(2500); },
       clickXY: async (x, y) => { await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); },
       status: () => p.status(),
-      restart: async () => { p.detach(); await closePage(cdp, p.targetId); p = await openPage(cdp, url); },
+      restart: async () => { p.detach(); await closePage(cdp, p.targetId); p = await openPage(cdp, url); if (byName) { await reachInTab(cdp, p.sessionId, engine); await typeQuery({ send: (m, pp) => cdp.send(m, pp, p.sessionId) }, query); } },
       sleep: () => sleep(1500),
     });
     const recovered = await recover().catch(() => ({ cleared: false }));

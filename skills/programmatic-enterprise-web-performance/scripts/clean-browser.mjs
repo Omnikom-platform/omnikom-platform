@@ -9,6 +9,7 @@
 // Never start this through heavy.mjs. Exit codes: 0 ok, 2 usage, 3 BLOCKED. Only the pid tree of the browser this script recorded at its own spawn (state file: pid and start time; lib-pidtree.mjs) is ever closed, never a process picked by its name or command line.
 // The profile is SEEDED (Local State) before the first spawn so Edge does not probe the OS account (one failed logon per fresh profile; ten lock the account — lib-browser-profile.mjs).
 import nodeFs from "node:fs";
+import { START_PAGE } from "./lib-reach-engine.mjs";   // the browser opens on its own start page, never on a built link (CLAUDE.md rule 4)
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";
@@ -22,7 +23,7 @@ import { spawnBrowser as libSpawnBrowser, seedProfile } from "./lib-browser-prof
 const KEEP_EDGE = { name: "pewp-clean-edge", why: "PEWP clean browser: logged-out ai-clean profile Edge, no proxy, debugging port on 127.0.0.1" };
 const POLITE_WAIT_MS = 20_000, PORT_WAIT_MS = 180_000;
 const BROWSER_ARGS = ["--remote-debugging-port=0", "--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run",
-  "--no-default-browser-check", "--new-window", "--window-size=1300,900", "about:blank"];
+  "--no-default-browser-check", "--new-window", "--window-size=1300,900", START_PAGE];
 
 export const cleanDir = (env = process.env) => env.OMNIKOM_AI_CLEAN_DIR || path.win32.join(env.LOCALAPPDATA || path.win32.join(os.homedir(), "AppData", "Local"), "omnikom-ai-clean");
 const stateFile = (env = process.env) => path.join(env.CLEAN_BROWSER_HOME || path.join(os.homedir(), ".claude", "state", "omnikom-clean-browser"), "state.json");

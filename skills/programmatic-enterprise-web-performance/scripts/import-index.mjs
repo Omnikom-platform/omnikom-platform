@@ -11,6 +11,9 @@
 // Output: research/index.json { rows:[{engine, query, resultCount, countText, listedUrls, serviceChecks, file, capturedAt, ageDays, stale}],
 //   summary:{ google:{indexedCount, listedUrls}, bing:{...}, servicesChecked, servicesListed, servicesMissing:[...] } }.
 import { cli, toNum, isHttp, nonEmpty } from "./lib-captures.mjs";
+import { checkQuery } from "./lib-reach-engine.mjs";
+
+export const NOT_MEASURED = "indexed count not measured";
 
 // "About 1,230 results" -> 1230; "No results found" / "did not match any documents" -> 0; anything else -> null
 export function countFromText(t) {
@@ -22,16 +25,16 @@ export function countFromText(t) {
 
 export const def = {
   module: "index", dir: "index", out: "index", script: "import-index.mjs",
-  how: "the main session captures index coverage in the owner's browser: site:<host> on Google and on Bing, one page at a time at least 45 s apart, and saves each as <pewp>/captures/index/<engine>.json in the format at the top of scripts/import-index.mjs",
+  how: "the main session captures index coverage in the owner's browser: the business name typed as a plain phrase on Google and on Bing, the result matched by its host, one page at a time at least 45 s apart, and saves each as <pewp>/captures/index/<engine>.json in the format at the top of scripts/import-index.mjs; no indexed count is read",
   check(j) {
     const e = [];
     const engine = String(j.engine || "").toLowerCase();
     if (!["google", "bing"].includes(engine)) e.push("engine is not google|bing");
-    if (!/^site:\S+/i.test(String(j.query || ""))) e.push('query is not a "site:<host>" search');
-    let n = toNum(j.resultCount);
-    if (n == null && j.resultCountText != null) n = countFromText(j.resultCountText);
-    if (n == null && j.countShown !== false) e.push('no resultCount and no resultCountText that says a count ("About 1,230 results", "No results"); if the engine showed none, write "countShown": false');
-    if (n != null && n < 0) e.push("resultCount is negative");
+    // BROWSE-LIKE-A-PERSON (HEAD 2026-12-12 pick 4): the query is the business name as a plain phrase (no site: operator, no URL); the site is found by the host of a result. No count is invented.
+    if (!nonEmpty(j.query)) e.push("no query: the business name typed as a plain phrase");
+    else { try { checkQuery(j.query); } catch (err) { e.push(String(err.message)); } }
+    if (!nonEmpty(j.matchedHost) || /[\/:\s]/.test(String(j.matchedHost))) e.push("no matchedHost: the host (no address) of the result that matched the business");
+    const n = null;   // an indexed count is never read from a results page: the report says "indexed count not measured"
     const listed = Array.isArray(j.listedUrls) ? j.listedUrls : null;
     if (!listed) e.push("no listedUrls list (the addresses the page showed; it may be empty)");
     else if (listed.some((u) => !isHttp(u))) e.push("listedUrls holds something that is not an http(s) address");
@@ -42,7 +45,7 @@ export const def = {
     }
     const declared = toNum(j.declaredUrls);
     if (e.length) return { errors: e };
-    return { errors: [], row: { engine, query: j.query, resultCount: n, countText: j.resultCountText ?? null, countShown: n != null, declaredUrls: declared != null && declared >= 0 ? declared : null, listedUrls: listed.length, serviceChecks: checks } };
+    return { errors: [], row: { engine, query: j.query, resultCount: n, countText: NOT_MEASURED, matchedHost: String(j.matchedHost).toLowerCase(), countShown: false, declaredUrls: declared != null && declared >= 0 ? declared : null, listedUrls: listed.length, serviceChecks: checks } };
   },
   summarize(rows) {
     const eng = (name) => { const r = rows.filter((x) => x.engine === name).sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))[0]; return r ? { indexedCount: r.resultCount, declaredUrls: r.declaredUrls ?? null, listedUrls: r.listedUrls, file: r.file } : null; };

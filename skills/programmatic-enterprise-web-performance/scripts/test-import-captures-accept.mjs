@@ -13,8 +13,8 @@ const ok = (r) => { assert.deepEqual(r.errors, [], 'expected accept but got: ' +
 const bad = (r) => { assert.ok(r.errors.length > 0, 'expected reject but check accepted it'); };
 
 test('B-INDEX accepts valid, rejects no-count', () => {
-  ok(indexDef.check({ ...C, engine: 'google', query: 'site:amritre.com', location: { requested: 'Tracy, CA' }, resultCountText: 'About 1,230 results', listedUrls: ['https://amritre.com/'] }));
-  bad(indexDef.check({ ...C, engine: 'google', query: 'site:amritre.com', listedUrls: ['https://amritre.com/'] })); // no count, no countShown:false
+  ok(indexDef.check({ ...C, engine: 'google', query: 'Amrit Realty Tracy', matchedHost: 'amritre.com', location: { requested: 'Tracy, CA' }, listedUrls: ['https://amritre.com/'] }));
+  bad(indexDef.check({ ...C, engine: 'google', query: 'Amrit Realty Tracy', listedUrls: ['https://amritre.com/'] })); // no matchedHost
 });
 test('B-TRENDS accepts valid, rejects missing client.state', () => {
   const base = { ...C, service: 'real estate agent', period: 'past 12 months', geo: 'US', address: 'https://trends.google.com/trends/explore?q=x', regions: [{ name: 'California', value: 87 }, { name: 'Texas', value: 60 }], metros: [{ name: 'Sacramento CA', value: 100 }] };

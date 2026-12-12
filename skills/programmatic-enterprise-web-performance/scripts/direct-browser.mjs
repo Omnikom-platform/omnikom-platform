@@ -14,6 +14,7 @@
 // Hard limits: only the pid tree of the browser this script recorded at its own spawn (state file: pid and start time; lib-pidtree.mjs) is ever closed: never a process picked by its name or command line (the owner's own Edge is never touched); the profile is read only for "Local State" and "DevToolsActivePort";
 // no sign-in or cookie handling; no location override and no permission grant, ever; no headless. Every outside thing comes in through one io object, so test-direct-browser.mjs starts nothing.
 import nodeFs from "node:fs";
+import { START_PAGE } from "./lib-reach-engine.mjs";   // the browser opens on its own start page, never on a built link (CLAUDE.md rule 4)
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";
@@ -29,7 +30,7 @@ const KEEP_EDGE = { name: "pewp-direct-edge", why: "PEWP direct browser: audit p
 const POLITE_WAIT_MS = 20_000, PORT_WAIT_MS = 180_000;
 // NO proxy arg: traffic leaves by the laptop's own connection. (work-browser adds --proxy-server here; this one must not.)
 const BROWSER_ARGS = ["--remote-debugging-port=0", "--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run",
-  "--no-default-browser-check", "--new-window", "--window-size=1300,900", "about:blank"];
+  "--no-default-browser-check", "--new-window", "--window-size=1300,900", START_PAGE];
 
 const stateFile = (env = process.env) => path.join(env.DIRECT_BROWSER_HOME || path.join(os.homedir(), ".claude", "state", "omnikom-direct-browser"), "state.json");
 const readState = (io) => { try { return JSON.parse(io.fs.readFileSync(stateFile(io.env), "utf8")); } catch { return null; } };
