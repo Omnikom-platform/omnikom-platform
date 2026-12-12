@@ -28,6 +28,7 @@ import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, no
 import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
 import { takeVerb } from './take.mjs';
+import { defaultEnvIfThere } from '../lib/default-env.mjs';
 // JOB-13 A12b2: the staff tool reads and writes the ONE run home lib-home.mjs names (the client's folder when one holds the site, else the engine's); two homes of one key = BLOCKED (3), never picked
 const HOME = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-home.mjs');
 // JOB-13 A12b2d: a test hands its own skill folder (deps.seo.skillDir); with no workspace the data falls back to the engine folder, so it is told that folder. In the product skillDirOf(ctx) = <repo>/skills/<SKILL> = engineRoot of lib-home.mjs (path.resolve(<skill>/scripts, '..')): the same folder, no product path changes
@@ -52,7 +53,6 @@ export const SKILL = ['skills', 'programmatic-enterprise-web-performance'];
 export const skillDirOf = ctx => (ctx.seo && ctx.seo.skillDir ? resolve(ctx.seo.skillDir) : repoPath(...SKILL));
 
 // the repo's own key file is the env file when --env-file is not given and the file exists (the test injects ctx.seo.defaultEnvFile)
-function defaultEnv(ctx) { return (ctx.seo && ctx.seo.defaultEnvFile) || join(ctx.repo, '.secrets', 'api-keys.env'); }
 
 function loadManifest(ctx, skillDir) {
   const file = join(skillDir, 'pipeline.json');
@@ -147,7 +147,7 @@ const seoVerb = async ctx => {
   const writer = await runWriter(ctx, manifest, skillDir, url);
   const data = await runSeo({
     writer, manifest, skillDir, data: dataOf(url, ctx.env, skillDir), repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), again: list('again', f.again), from: f.from, module: f.module,
-    fresh: Boolean(f.fresh), envFile: f['env-file'] !== undefined ? resolve(f['env-file']) : (existsSync(defaultEnv(ctx)) ? defaultEnv(ctx) : undefined), env: ctx.env,
+    fresh: Boolean(f.fresh), envFile: f['env-file'] !== undefined ? resolve(f['env-file']) : defaultEnvIfThere(ctx), env: ctx.env,
     heavyScript: (ctx.seo && ctx.seo.heavyScript) || join(homedir(), '.claude', 'scripts', 'heavy.mjs'),
     kill: ctx.seo && ctx.seo.killTree, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
     lockWaitMin: ctx.seo && ctx.seo.lockWaitMin, lockSlackMs: ctx.seo && ctx.seo.lockSlackMs,   // tests only: a short wait for the machine lock

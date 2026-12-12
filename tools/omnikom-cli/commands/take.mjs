@@ -22,6 +22,7 @@ import { makeSql, lit, uuidLit } from '../lib/sql.mjs';
 import { importRepo } from '../lib/repo.mjs';
 import { makeRunSink } from '../lib/run-sink.mjs';
 import { redact } from '../lib/redact.mjs';
+import { defaultEnvIfThere } from '../lib/default-env.mjs';
 import { result } from '../lib/ctx.mjs';
 
 const OMNIKOM = fileURLToPath(new URL('../omnikom.mjs', import.meta.url));
@@ -200,9 +201,10 @@ async function work(ctx, sql, worker, run, pewpOf) {
   const timer = setInterval(beat, Number(ctx.env.OMNIKOM_TAKE_BEAT_MS) || BEAT_MS);
   timer.unref();
   let code = null, said = '';
+  const envFile = defaultEnvIfThere(ctx);   // KEYS-A: the child gets the same key file as seo run (the file name only)
   try {
     const runner = ctx.run || (await importRepo('tools/proc-guard/index.mjs')).runLimited;
-    const r = await runner(process.execPath, [OMNIKOM, 'seo', resumed ? 'resume' : 'run', key, '--client', run.slug, ...(fam ? ['--only', fam.steps.join(','), ...(!resumed && fam.own.length ? ['--again', fam.own.join(',')] : [])] : []), ...(fresh ? ['--fresh'] : [])], { cwd: ctx.repo, env: { ...ctx.env, OMNIKOM_RUN_ID: run.id, OMNIKOM_RUN_WORKER: worker }, timeout: SEO_MINUTES * 60000 });
+    const r = await runner(process.execPath, [OMNIKOM, 'seo', resumed ? 'resume' : 'run', key, '--client', run.slug, ...(fam ? ['--only', fam.steps.join(','), ...(!resumed && fam.own.length ? ['--again', fam.own.join(',')] : [])] : []), ...(fresh ? ['--fresh'] : []), ...(envFile ? ['--env-file', envFile] : [])], { cwd: ctx.repo, env: { ...ctx.env, OMNIKOM_RUN_ID: run.id, OMNIKOM_RUN_WORKER: worker }, timeout: SEO_MINUTES * 60000 });
     code = typeof r.status === 'number' ? r.status : null;
     said = sayOf(r);
   } catch (e) {

@@ -1245,7 +1245,8 @@ const MUTANTS = [
   ["sink: the ref mask removed", "lib/run-sink.mjs", "tgt.ref, '[ref]')", "'', '[ref]')", 'unit', ['runSinkTests']],
   ["sink: the staging wall removed", "lib/run-sink.mjs", "if (target !== 'staging') throw new Blocked(", "if (false) throw new Blocked(", 'unit', ['runSinkTests']],
   ["writer-db: the local guard removed", "test/writer-db.mjs", "if (!guardLocal(url, port)) {", "if (false) {", 'db'],
-  ["seo run: the repo key file is not the default env file", "commands/seo.mjs", "(existsSync(defaultEnv(ctx)) ? defaultEnv(ctx) : undefined)", "undefined", 'unit', ['seoRunTests']],
+  ["seo run: the repo key file is not the default env file", "commands/seo.mjs", "envFile: f['env-file'] !== undefined ? resolve(f['env-file']) : defaultEnvIfThere(ctx)", "envFile: f['env-file'] !== undefined ? resolve(f['env-file']) : undefined", 'unit', ['seoRunTests']],
+  ["seo take: the child gets no key file", "commands/take.mjs", "...(envFile ? ['--env-file', envFile] : [])", "", 'unit', ['takeKeysTests']],
   ["seo run: a step flagged skipWithoutKey is BLOCKED again", "lib/seo-run.mjs", "if (lacking.length && step.skipWithoutKey) return", "if (false) return", 'unit', ['seoRunTests']],
   ["seo run: the writer built without OMNIKOM_RUN_ID", "commands/seo.mjs", "if (!id) return undefined;", "if (false) return undefined;", 'unit', ['seoRunTests']],
   // ---- staff add --pair (STAFF-PAIR)
