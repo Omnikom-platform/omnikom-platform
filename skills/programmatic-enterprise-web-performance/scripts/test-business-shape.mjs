@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const REPO = path.resolve(here, "..", "..", "..");
 const SELF = "test-business-shape.mjs";
-const COUNT = 121;
+const COUNT = 125;
 const ALLOW = [
   ["ai-oneshot.mjs",83,"a2b3bb05"],
   ["ai-oneshot.mjs",92,"485baa1b"],
@@ -29,6 +29,7 @@ const ALLOW = [
   ["client-copy-data.mjs",173,"520a9960"],
   ["client-copy-data.mjs",178,"ad964e9d"],
   ["client-copy-data.mjs",179,"8eaf8869"],
+  ["client-copy-data.mjs",689,"a5e0978c"],
   ["intake.mjs",126,"c7a26f4e"],
   ["intake.mjs",208,"9e2b1170"],
   ["intake.mjs",295,"77dc2a98"],
@@ -69,6 +70,9 @@ const ALLOW = [
   ["test-city-centres.mjs",92,"57abf3ea"],
   ["test-client-board.mjs",276,"09c104fc"],
   ["test-client-copy.mjs",307,"0f5d5472"],
+  ["test-client-copy.mjs",544,"4c18d468"],
+  ["test-client-copy.mjs",546,"220dbe6a"],
+  ["test-client-copy.mjs",547,"b3590e7e"],
   ["test-client-copy.mjs",874,"44bd586a"],
   ["test-copy-design.mjs",326,"0f5d5472"],
   ["test-first-page-map.mjs",19,"9fd9a286"],
@@ -138,7 +142,7 @@ const ALLOW = [
   ["test-browse-readers.mjs",30,"a3f690e3"],
   ["test-step-contracts.mjs",66,"8bc1b80f"],
   ["test-step-contracts.mjs",161,"4015ddf3"],
-  ["test-step-contracts.mjs",242,"c54dab9f"],
+  ["test-step-contracts.mjs",245,"007f7245"],
   ["test-topic-filter.mjs",17,"4d7e5549"],
 ];
 
@@ -183,6 +187,7 @@ const MUTANTS = [
   { name: "rivals.mjs reads the top-level serviceArea again", patches: [{ file: "rivals.mjs", from: "serviceArea: placesOf(business),", to: "serviceArea: business.serviceArea ?? []," }], expect: [/^a:/] },
   { name: "phrases-check.mjs reads the top-level serviceArea again", patches: [{ file: "phrases-check.mjs", from: "serviceArea: placesOf(business),", to: "serviceArea: business.serviceArea ?? []," }], expect: [/^a:/] },
   { name: "a destructuring read of serviceArea is added to rivals.mjs", patches: [{ file: "rivals.mjs", from: "const MAPS_NAMES = 20;", to: "const MAPS_NAMES = 20;\nconst { serviceArea } = {};" }], expect: [/^a:/] },
+  { name: "client-copy-data.mjs reads the top-level serviceArea for the no-grid city (line 689)", patches: [{ file: "client-copy-data.mjs", from: "`locations[0].serviceArea[cityName=${home}].city", to: "`serviceArea[cityName=${home}].city" }], expect: [/^a:/] },
   { name: "one allow entry is gone from the code", patches: [{ file: "research-lib.mjs", from: "// the places the writer saves: every business.locations[].serviceArea string", to: "// the places the writer saves: every business.locations[] area string" }], expect: [/^b:/] },
 ];
 
