@@ -14,7 +14,7 @@ const SITE = "https://sample-valley-realty.test/", HOST = "sample-valley-realty.
 const P1 = "Sampleville, CA, United States", P2 = "Testburg, CA, United States";
 const BIZ = { name: "Sample Valley Realty", domain: HOST, phone: "(555) 010-2000", kind: "real estate agent", market: { country: "US", language: "en" },
   locations: [{ name: "Sampleville, CA", address: "1 Main St, Sampleville, CA 90000", serviceArea: ["Sampleville, CA", "Testburg, CA"] }],
-  vocabulary: ["homes for sale", "real estate agent", "sell my house", "home valuation"], related: [{ relation: "brokerage", name: "Beta Realty", domain: "beta-realty.test" }] };
+  vocabulary: ["homes for sale", "real estate agent", "sell my house", "home valuation"], prep: { company: "Beta Realty", audiences: [{ label: "buyers", buy: "buy a home", sell: "sell a home" }], services: ["homes for sale", "sell my house"] }, related: [{ relation: "brokerage", name: "Beta Realty", domain: "beta-realty.test" }] };
 
 // ---------------------------------------------------------------- invented replies
 const row = (r, name, co, why, url) => `| ${r} | ${name} | ${co} | ${why} | ${url} |`;
@@ -64,7 +64,7 @@ async function scenarios(dir) {
 
     const B = world({ ...BIZ, locations: [{ name: "Sampleville", address: "1 Main St", serviceArea: ["Sampleville"] }] }), bb = await cmd(B, "build");
     check("case 2: a place in the United States without its state stops the build (exit 3) and no prompt is written", bb.code === 3 && /state/.test(bb.out) && !fs.existsSync(path.join(B.pewp, "research", "ai-oneshot-prompt.json")), d(bb));
-    const C = world({ ...BIZ, vocabulary: ["homes for sale", "sample valley realty homes"] }), bc = await cmd(C, "build");
+    const C = world({ ...BIZ, prep: { ...BIZ.prep, services: ["homes for sale", "sample valley realty homes"] } }), bc = await cmd(C, "build");
     check("case 3: the business's own name inside message 1 is refused (exit 1) and no prompt is written", bc.code === 1 && /own name/.test(bc.out) && !fs.existsSync(path.join(C.pewp, "research", "ai-oneshot-prompt.json")), d(bc));
 
     const save = async (w, engine, m, text, ...flags) => { W(ansF, text); return cmd(w, "save", engine, String(m), "--file", ansF, ...flags); };
@@ -90,7 +90,7 @@ async function scenarios(dir) {
     check("case 5d: a saved reply is never overwritten (never a re-ask)", s2.code === 1 && /already saved/.test(s2.out) && jr(saved("chatgpt-1.json"))?.answerText === CHATGPT, d(s2));
     const D = world(BIZ);
     await cmd(D, "build"); await cmd(D, "lock", "--by", "test");
-    W(path.join(D.pewp, "business.json"), { ...BIZ, vocabulary: ["homes for sale", "condos for sale"] }); W(boxF, text1);
+    W(path.join(D.pewp, "business.json"), { ...BIZ, prep: { ...BIZ.prep, services: ["homes for sale", "condos for sale"] } }); W(boxF, text1);
     const d1 = await cmd(D, "box", "chatgpt", "1", "--file", boxF);
     check("case 5e: a prompt that would now be built differently from the locked one stops the sitting", d1.code === 1 && /differs from the locked one/.test(d1.out), d(d1));
 
@@ -133,7 +133,7 @@ async function scenarios(dir) {
     W(path.join(sd, "pages", "home", "browser-mobile.json"), { url: SITE, ...pg }); W(path.join(sd, "pages", "home", "response.json"), { headers: {} });
     const rr = await run("report-live.mjs", [SITE, "--cwd", R.cwd, "--snapshot", sd], { env: { GSC_TOKEN_FILE: "", GSC_SERVICE_ACCOUNT_FILE: "", GSC_SERVICE_ACCOUNT_JSON_B64: "", GOOGLE_SERVICE_ACCOUNT_JSON: "" } });
     const rf = path.join(rpewp, "report.md"), sec = ((fs.existsSync(rf) ? fs.readFileSync(rf, "utf8") : "").split("### AI answers")[1] || "").split("\n### ")[0], rl = sec.split("\n").filter((l) => l.startsWith("- "));
-    const want = ['- chatgpt: the business is in 1 of 8 lists of recommendations (place 2 for "In Sampleville, CA, United States, which real estate agent would you recommend?")', "- gemini: the business is in 0 of 4 lists of recommendations; not counted: 4 not reached", 
+    const want = ['- chatgpt: the business is in 1 of 8 lists of recommendations (place 2 for "In Sampleville, CA, United States, which real estate agent would you recommend to buy a home?")', "- gemini: the business is in 0 of 4 lists of recommendations; not counted: 4 not reached", 
       "- Asked about the business by name: chatgpt knows it (phone right, website wrong, would recommend it: YES)", "- The business's own site is among the sources the assistants name"];
     const R2 = { cwd: path.join(tmp, "wr2") };   // the same report on the run whose one reply ignored the layout
     fs.cpSync(R.cwd, R2.cwd, { recursive: true });
