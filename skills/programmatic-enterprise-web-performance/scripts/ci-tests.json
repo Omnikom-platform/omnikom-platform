@@ -14,6 +14,7 @@
   { "file": "test-judge.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 11 },
   { "file": "test-analysis-copy.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 69 },
   { "file": "test-client-copy-file.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 13 },
+  { "file": "test-grid-url.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 2 },
   { "file": "test-lib-test-kit-patchfile.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-checker-rules.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 24 },
   { "file": "test-ledger.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 204 },

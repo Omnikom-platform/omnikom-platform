@@ -35,6 +35,10 @@ const OFFLINE = [
   'test/browse-collector-5.test.mjs',   // J4B: suggest sources read the typed captures; collect passes the business name to indexCoverage
   'test/phrases-collect.test.mjs',   // phrases reach the collector rows (fixture files)
   'test/phrases-readers-d.test.mjs',   // phrase readers on fixture sheets
+  'test/browse-collector-6.test.mjs',   // SUGREQ: suggestions from the plain requests, Bing related searches typed (fake CDP, seams)
+  'test/grid-url.test.mjs',   // GRIDURL: every grid point's address carries its own @lat,lng
+  'test/netr1-grid-trends.test.mjs',   // NETR1: map grid at each point's own @lat,lng, Trends with geo
+  'test/trends-geo-edge.test.mjs',   // TRENDSGEO: Trends read by the US Edge reader at explore?geo=&q=
   'test/rv-col-f3-trends-geo.test.mjs',   // Trends geo follows the region of the run (fake page)
   'src/stage2.test.mjs',              // stage 2: plan line, stop at 0 s, one outcome line per browser job (stub browserJob)
 ];
