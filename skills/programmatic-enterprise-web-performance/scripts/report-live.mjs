@@ -31,6 +31,7 @@ import { relatedOf, leftOutLine } from "./lib-related.mjs";
 import { loadSite, normPath } from "./lib-site.mjs";
 import { overlap, tokens, tokenSet, seqContains, showsQuestion, THRESHOLD, words as wordsOf } from "./lib-text.mjs";
 import { reasonLines } from "./lib-ai-intents.mjs";
+import { indexLines } from "./lib-index-lines.mjs";
 
 const a = process.argv.slice(2);
 const opt = (k, d = null) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
@@ -576,9 +577,7 @@ const cruxLine = (r) => {
 };
 const EXTRA_IMPORTERS = [
   { id: "index", title: "Pages in the search index", file: "index.json", script: "import-index.mjs", dir: "index", what: "how many pages each engine lists for the site", lines: (d) => {
-    const y = d.summary || {}, g = y.google || {}, b = y.bing || {};
-    return [`- Google lists ${nTxt(g.indexedCount)} pages for the site (the engine's own count); Bing lists ${nTxt(b.indexedCount)}`,
-      `- ${y.servicesListed ?? 0} of ${y.servicesChecked ?? 0} services have a listed page${(y.servicesMissing || []).length ? ` (none for: ${y.servicesMissing.join(", ")})` : ""}`];
+    return indexLines(d, nTxt);
   } },
   { id: "trends", title: "Search interest", file: "trends.json", script: "import-trends.mjs", dir: "trends", what: "how much interest there is in each service (Google Trends)", lines: (d) => {
     const y = d.summary || {};
