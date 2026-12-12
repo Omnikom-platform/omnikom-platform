@@ -660,7 +660,8 @@ export function collect(cfg) {
     put("textRival", null, ...rivals.filter((r) => r.printFrom !== "client").map((r) => (r.printFrom === "domain" ? src("comp", `sites[domain=${r.domain}].domain`, r.domain) : src("approved", `rows[domain=${r.domain}].name`, r.name))));
 
     if (hasGrid) put("textMaps", null, ...ms.rows.map((r) => src("grid", `points[query=${msQ}].pack[position<=3&name=${r.name}].name`, r.name)));
-    if (hasGrid) put("textPlaces", null, ...cities.map((c) => src("grid", `solv[cityName=${c}].city (the part before the comma)`, solv.find((s) => s.cityName === c).city)));
+    // the city names the pages print: from the grid when there is one, else the home city of the business file (pages 6 and 7 name it; a run with no grid still holds)
+    put("textPlaces", null, ...(hasGrid ? cities.map((c) => src("grid", `solv[cityName=${c}].city (the part before the comma)`, solv.find((s) => s.cityName === c).city)) : [src("business", `locations[0].serviceArea[cityName=${home}].city (the part before the comma)`, home)]));
     put("textDirs", null, ...dirRows.map((r) => src("cites", `[directory=${r.directory}].directory (printed as ${r.name})`, r.directory, r.at)));
     put("textProducts", null, ...products.map((p) => (D.productPages !== null ? src("index", `rows[engine=google].serviceChecks[service=${p}].service`, p) : src("bing", `keywords[related=false&service=${p}].query`, p))));
     // @@KEYS (job R2b adds its keys above this line; keep it verbatim)
