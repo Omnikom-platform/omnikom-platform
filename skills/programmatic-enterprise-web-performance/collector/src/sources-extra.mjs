@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 const pexec = promisify(execFile);
 import { parseCard, cardToData } from './mapsList.mjs';
 import { read as usBrowserRead } from './us-browser-reader.mjs';
+import { portForExit } from './exits.mjs';
 
 const pace = () => new Promise(r => setTimeout(r, 9000 + Math.random() * 6000)); // >=4s human pace per request
 
@@ -145,10 +146,21 @@ function extractReputation() {
   return { rating, reviewCount };
 }
 const REP_URL = { google: () => GOOGLE_HOME, bbb: (q) => 'https://www.bbb.org/search?find_text=' + encodeURIComponent(q), trustpilot: (q) => 'https://www.trustpilot.com/search?query=' + encodeURIComponent(q), yelp: (q) => 'https://www.yelp.com/search?find_desc=' + encodeURIComponent(q) };
-export async function reputation(subject, site, query, { egress = 'us', read = readPage } = {}) {   // read = test seam
+// the aggregate rating and count from the text of a results page: a DECIMAL rating next to a review count (a bare integer is a histogram label)
+export function reputationFromText(text) {
+  const m = String(text || '').match(/\b([0-5]\.\d)\s*(?:out of 5|stars?|\u2605)?\s*(?:\u00b7|\|)?\s*\(?([\d,]+)\)?\s*(reviews|ratings)/i);
+  return m ? { rating: +m[1], reviewCount: +m[2].replace(/,/g, '') } : { rating: null, reviewCount: null };
+}
+export async function reputation(subject, site, query, { egress = 'us', read = readPage, warmRead = usBrowserRead } = {}) {   // read = test seam of the headless reader (not Google); warmRead = the warm US Edge reader
   const mk = REP_URL[site]; if (!mk) return null;
   await pace();
-  const typed = site === 'google' ? { query: query + ' reviews' } : null;   // Google: typed into the box, never a built URL
+  if (site === 'google') {   // PROFILE-WARM: Google is read by typing the query in the warm US Edge, never by the headless reader
+    const r = await warmRead({ which: 'serp', query: query + ' reviews', pages: 1, withText: true, socksPort: portForExit(egress) ?? undefined }).catch(() => null);
+    const ex = r && r.text ? reputationFromText(r.text) : null;
+    if (!ex || ex.rating == null || ex.reviewCount == null) return { subject, site, listed: false, url: mk(query), at: Date.now() };
+    return { subject, site, listed: true, rating: ex.rating, reviewCount: ex.reviewCount, ratingScale: 5, url: mk(query), at: Date.now() };
+  }
+  const typed = null;
   const r = await read({ url: mk(query), typed, selector: 'body', egress, device: 'desktop', profileId: 'rep-' + site, extract: 'basic', evaluate: extractReputation, waitMs: 3000 });
   const ex = r.extracted;
   if (!ex || ex.blocked) return { subject, site, listed: false, url: mk(query), at: Date.now() };

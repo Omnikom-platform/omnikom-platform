@@ -1,0 +1,102 @@
+// PROFILE-WARM phase A test (written red first). Usage: node --import <netguard-import.mjs url> test-warm-profile.mjs [--scripts <dir>] [--no-mutants]
+// Stub launchers throw; nothing here reaches Edge or the internet.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { isMain } from "./lib-main.mjs";
+import { checker, main, mkTmp, rmTmp, W as writeFile } from "./lib-test-kit.mjs";
+const A = process.argv.slice(2);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
+const imp = (dir, f) => import(pathToFileURL(path.join(dir, f)).href + "?" + Math.random());
+const fail = async (p) => { try { await p; return null; } catch (e) { return e; } };
+const readJ = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+
+import { spawnSync } from "node:child_process";
+import * as typed from "./lib-google-typed.mjs";
+import { makeExitRest } from "./lib-pace.mjs";
+const SERP = (n) => "<html><body>" + Array.from({ length: n }, (_, i) => "<div class=g><a href='https://r" + i + ".example/'><h3>Result " + i + "</h3></a></div>").join("") + "</body></html>";
+const WALL = "<html><title>Sorry</title><body>Our systems have detected unusual traffic from your computer network</body></html>";
+const CONSENT = "<html><body><button>Reject all</button><button>Accept all</button></body></html>";
+// a fake google.com page over raw CDP: consent first when asked, then one HTML per search
+function fakePage(m, { consent = false, serps }) {
+  const ev = [], nav = [], clicks = [];
+  let search = -1, typedText = "", lastTyped = "", onConsent = consent, onResults = false, reaches = 0;
+  const conn = { async send(method, p = {}) {
+    ev.push(method);
+    if (method === "Page.navigate") { nav.push(p.url); onResults = false; return {}; }
+    if (method === "Input.dispatchMouseEvent" && p.type === "mousePressed") clicks.push({ x: p.x, y: p.y, onConsent });
+    if (method === "Input.dispatchMouseEvent" && onConsent && p.type === "mouseReleased") onConsent = false;
+    if (method === "Input.dispatchKeyEvent" && p.type === "keyDown" && p.key !== "Enter") typedText += p.text;   // one keyDown with text per character, no char event (GOOGLE-KEYS-ONCE)
+    if (method === "Input.dispatchKeyEvent" && p.key === "Enter" && p.type === "keyDown") { search++; onResults = true; lastTyped = typedText; typedText = ""; }
+    if (method === "Runtime.evaluate") {
+      const e = p.expression, cur = serps[Math.min(Math.max(search, 0), serps.length - 1)];
+      const val = (v) => ({ result: { value: v } });
+      if (m.EXPR_CONSENT && e === m.EXPR_CONSENT) return val(onConsent ? { x: 50, y: 60 } : null);
+      if (e === typed.EXPR_BOX) return val(onConsent ? null : { x: 10, y: 10 });
+      if (e === typed.EXPR_RESULTS) return val(onResults ? { path: cur.wall ? "/sorry/index" : "/search", value: cur.wall ? null : lastTyped } : { path: "/", value: "" });
+      if (e === typed.EXPR_HTML) return val(onConsent ? CONSENT : onResults ? cur.html : "<html>home</html>");
+      if (e === typed.EXPR_NEXT) return val(null);
+      return val(null);
+    }
+    return {};
+  } };
+  // BROWSE seams: reachEngine opens google.com like a person (no Page.navigate), typeQuery types the query one key per character
+  const reach = async () => { reaches++; onResults = false; return { ok: true, host: "www.google.com" }; };
+  const typeQuery = async (c, q) => { for (const ch of q) await typed.typeKey(c, ch); await typed.pressEnter(c); };
+  return { conn, ev, nav, clicks, reach, typeQuery, reaches: () => reaches, typedLog: () => typedText };
+}
+function clock() { let t = 1_000_000; const sleeps = []; return { now: () => t, sleep: async (ms) => { sleeps.push(ms); t += ms; }, sleeps }; }
+const lowRand = () => 0.5;
+async function scenarios(dir) {
+  const results = [], check = checker(results);
+  const m = await imp(dir, "warm-profile.mjs");
+  const tmp = mkTmp("warmprof");
+  try {
+    const run = async (name, opts) => {
+      const d = path.join(tmp, name); writeFile(path.join(d, "profile.json"), { state: "cold", exit: "us" });
+      const pg = fakePage(m, opts), ck = clock(), rest = makeExitRest({ now: ck.now }), writes = [], order = [];
+      const origSend = pg.conn.send; pg.conn.send = async (a, b) => { order.push("cdp"); return origSend(a, b); };
+      const out = await m.warmProfile(d, "us", { conn: pg.conn, reach: pg.reach, typeQuery: pg.typeQuery, now: ck.now, sleep: ck.sleep, rand: lowRand, rest, writeState: (dd, s) => { writes.push(s); order.push("write"); writeFile(path.join(dd, "profile.json"), s); } });
+      return { out, pg, ck, rest, writes, order, d };
+    };
+    // (a) consent
+    const a = await run("a", { consent: true, serps: [{ html: SERP(5) }, { html: SERP(5) }, { html: SERP(5) }] });
+    const rejectPresses = a.pg.clicks.filter((c) => c.onConsent).length;
+    check("(a) a consent page gets exactly one press on its own 'Reject all', then the typed searches", rejectPresses === 1 && a.out && a.out.reads === 3, "consent presses " + rejectPresses + "; out " + JSON.stringify(a.out));
+    // (b) three clean searches
+    const b = await run("b", { serps: [{ html: SERP(6) }, { html: SERP(7) }, { html: SERP(4) }] });
+    const pj = readJ(path.join(b.d, "profile.json"));
+    check("(b) 3 typed searches with results: state warm, warmedAt set, profile.json written last", b.out && b.out.state === "warm" && b.out.reads === 3 && pj && pj.state === "warm" && typeof pj.warmedAt === "number" && b.order[b.order.length - 1] === "write" && b.order.filter((x) => x === "write").length === 1, "out " + JSON.stringify(b.out) + "; json " + JSON.stringify(pj) + "; writes " + b.order.filter((x) => x === "write").length);
+    // (c) wall on the 2nd
+    const c = await run("c", { serps: [{ html: SERP(5) }, { wall: true, html: WALL }, { html: SERP(5) }] });
+    const pc = readJ(path.join(c.d, "profile.json"));
+    check("(c) the 2nd search hits a wall: stays cold, profile.json not warm, the exit rests 2 min, no grid clicked", c.out && c.out.state === "cold" && c.out.wall && pc && pc.state !== "warm" && c.rest.resting("us") && c.rest.nextWake(["us"]) - c.ck.now() <= 120000 && c.rest.nextWake(["us"]) - c.ck.now() > 100000 && c.pg.clicks.length <= 2, "out " + JSON.stringify(c.out) + "; json " + JSON.stringify(pc) + "; resting " + c.rest.resting("us") + "; clicks " + c.pg.clicks.length);
+    // (d) 0 rows, no wall
+    const d = await run("d", { serps: [{ html: SERP(0) }, { html: SERP(0) }, { html: SERP(0) }] });
+    check("(d) a results page with 0 rows and no wall is not a clean read: stays cold", d.out && d.out.state === "cold" && !d.out.wall && readJ(path.join(d.d, "profile.json")).state !== "warm", "out " + JSON.stringify(d.out));
+    // (e) delays and navigation
+    const gaps = b.ck.sleeps.filter((ms) => ms >= 30000);
+    check("(e) the delays between searches are 60-180 s by the fake clock (2 gaps for 3 searches)", gaps.length === 2 && gaps.every((ms) => ms >= 60000 && ms <= 180000), JSON.stringify(gaps));
+    check("(e) no Page.navigate to any google host: google.com is reached like a person (reachEngine), 3 times for 3 searches (m6)", b.pg.nav.filter((u) => /google\./i.test(u)).length === 0 && b.pg.reaches() === 3, "navigates " + JSON.stringify(b.pg.nav) + "; reaches " + b.pg.reaches());
+    const q = m.WARM_QUERIES;
+    check("the warm queries are a fixed list of >=3 plain everyday searches with no client word", Array.isArray(q) && q.length >= 3 && q.every((s) => typeof s === "string" && s.length > 3 && !/https?:|\.com/.test(s)), JSON.stringify(q));
+    // CLI: a dry run prints each profile's state from a temp folder, spawns nothing
+    const root = path.join(tmp, "profiles");
+    writeFile(path.join(root, "omnikom-google-us-a", "profile.json"), { state: "warm", exit: "us", warmedAt: 5 });
+    writeFile(path.join(root, "omnikom-google-us-b", "profile.json"), { state: "worn", exit: "us" });
+    const cli = spawnSync(process.execPath, [path.join(dir, "warm-profile.mjs"), "us", "--dry-run", "--root", root], { encoding: "utf8", timeout: 20000, env: { ...process.env, PEWP_NO_REAL_EDGE: "1" } });
+    const out = String(cli.stdout || "");
+    check("the warm command with --dry-run prints each profile's state and exits 0", cli.status === 0 && /omnikom-google-us-a[^\n]*warm/.test(out) && /omnikom-google-us-b[^\n]*worn/.test(out), "exit " + cli.status + "; out " + out.slice(0, 200) + "; err " + String(cli.stderr || "").slice(0, 200));
+    const reg = readJ(path.resolve(dir, "../../../tools/omnikom-cli/registry.json"));
+    const row = reg && reg.commands && reg.commands.warm;
+    check("registry.json has a thin 'warm' row for scripts/warm-profile.mjs and this test", row && /scripts\/warm-profile\.mjs$/.test(row.script) && /test-warm-profile\.mjs$/.test(row.test) && row.summary.length <= 100, JSON.stringify(row));
+  } finally { rmTmp(tmp); }
+  return results;
+}
+
+const MUTANTS = [
+  { name: "m1: a profile is warm after 1 clean read, not 3", patches: [{ file: "warm-profile.mjs", from: "export const SEARCHES = 3;", to: "export const SEARCHES = 1;" }], expect: [/^\(e\) the delays/] },
+  { name: "m6: warmProfile loads google by a Page.navigate", patches: [{ file: "warm-profile.mjs", from: "    const at = await reach(conn, \"google\");", to: "    await conn.send(\"Page.navigate\", { url: \"https://www.google.com/\" });\n    const at = await reach(conn, \"google\");" }], expect: [/^\(e\) no Page\.navigate/] },
+];
+if (isMain(import.meta.url)) process.exit(await main({ label: "WARM PROFILE", scenarios, MUTANTS, scriptsDir, argv: A }));

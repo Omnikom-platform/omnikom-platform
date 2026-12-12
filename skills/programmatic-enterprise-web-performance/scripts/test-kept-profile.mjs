@@ -48,7 +48,9 @@ async function scenarios(dir, mu) {
     function rig({ season = true } = {}) {
       const local = fs.mkdtempSync(path.join(tmp, "local-"));
       process.env.LOCALAPPDATA = local;
-      if (season) { fs.mkdirSync(path.join(local, "omnikom-google-us", "Default"), { recursive: true }); fs.writeFileSync(path.join(local, "omnikom-google-us", "Default", "Preferences"), "{\"invented\":1}"); }
+      // PROFILE-WARM: a warm profile per exit (omnikom-google-<exit>-a with profile.json state warm); season:false makes none, so a read is refused
+      const warmDir = (e) => path.join(local, "omnikom-google-" + e + "-a");
+      if (season) for (const e of ["us", "us2", "us3"]) { fs.mkdirSync(warmDir(e), { recursive: true }); fs.writeFileSync(path.join(warmDir(e), "profile.json"), JSON.stringify({ state: "warm", exit: e })); }
       const launches = [], events = [], kills = [];
       const spawn = (_exe, args) => {
         const dirArg = args.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);
@@ -61,56 +63,57 @@ async function scenarios(dir, mu) {
       };
       const cdpConn = (url) => ({ url, ready: Promise.resolve(), send: async (m) => (m === "Target.createTarget" ? { targetId: "T1" } : {}), on() { return () => {}; }, close() {} });
       const deps = { spawn, cdpConn, exitIsUS: async () => ({ ok: true }), killByProfile() { events.push("namekill"); }, taskkill(pid) { events.push("kill"); kills.push(pid); }, sleep: async () => { await new Promise((r) => setImmediate(r)); }, alive: () => true };
-      const read = (exit, work, extra = {}) => R.withEdge({ socksPort: PORT[exit], deps: { ...deps, ...extra.deps }, ...extra.opts }, work || (async (_c, info) => info));
-      return { local, launches, events, kills, deps, read, kept: (e) => path.join(local, "omnikom-google-" + e) };
+      const read = (exit, work, extra = {}) => R.withEdge({ socksPort: PORT[exit], profileDir: warmDir(exit), deps: { ...deps, ...extra.deps }, ...extra.opts }, work || (async (_c, info) => info));
+      return { launches, events, kills, deps, read, kept: warmDir, local };
     }
 
-    // K0 (OWNER 03:21 via HEAD 03:27): no Google read ever runs on a fresh profile: with no seasoned omnikom-google-us, a read throws before any spawn and makes no folder
+    // K0 (OWNER 03:21 via HEAD 03:27): no Google read ever runs on a fresh profile: with no warm profile, a read throws before any spawn and makes no folder
     {
       const r = rig({ season: false });
       const o1 = await lim(r.read("us").then(() => "READ", (e) => String(e.message)));
       const o2 = await lim(r.read("us2").then(() => "READ", (e) => String(e.message)));
-      check("K0: with no seasoned omnikom-google-us, a read on us or us2 throws before any spawn, makes no profile folder and frees the lock", /no seasoned profile omnikom-google-us/.test(o1) && /no seasoned profile omnikom-google-us/.test(o2) && r.launches.length === 0 && !fs.existsSync(r.kept("us")) && !fs.existsSync(r.kept("us2")) && !fs.existsSync(r.kept("us") + ".lock") && !fs.existsSync(r.kept("us2") + ".lock"), JSON.stringify({ o1, o2, spawns: r.launches.length, us: fs.existsSync(r.kept("us")), us2: fs.existsSync(r.kept("us2")) }));
+      check("K0: with no warm profile, a read on us or us2 throws before any spawn, makes no profile folder and frees the lock", /not marked warm/.test(o1) && /not marked warm/.test(o2) && r.launches.length === 0 && !fs.existsSync(r.kept("us")) && !fs.existsSync(r.kept("us2")) && !fs.existsSync(r.kept("us") + ".lock") && !fs.existsSync(r.kept("us2") + ".lock"), JSON.stringify({ o1, o2, spawns: r.launches.length, us: fs.existsSync(r.kept("us")), us2: fs.existsSync(r.kept("us2")) }));
     }
     // K1 / K2: the same dir for two reads on one exit, a different dir per exit, and nothing removes it
     {
       const r = rig();
       const i1 = await safe(r.read("us")); const i2 = await safe(r.read("us")); const i3 = await safe(r.read("us2"));
       const [d1, d2, d3] = r.launches.map((l) => l.dir);
-      check("K1: two reads on one exit get the same --user-data-dir (omnikom-google-us); two exits get different dirs", r.launches.length === 3 && d1 === d2 && path.basename(d1) === "omnikom-google-us" && d3 !== d1 && path.basename(d3) === "omnikom-google-us2", JSON.stringify({ n: r.launches.length, dirs: r.launches.map((l) => l.dir) }));
+      check("K1: two reads on one exit get the same --user-data-dir (omnikom-google-us-a); two exits get different dirs", r.launches.length === 3 && d1 === d2 && path.basename(d1) === "omnikom-google-us-a" && d3 !== d1 && path.basename(d3) === "omnikom-google-us2-a", JSON.stringify({ n: r.launches.length, dirs: r.launches.map((l) => l.dir) }));
       check("K2: nothing removes a kept dir after a read (the dir and its profile.json are still there)", fs.existsSync(r.kept("us")) && fs.existsSync(path.join(r.kept("us"), "profile.json")) && fs.existsSync(r.kept("us2")), JSON.stringify({ us: fs.existsSync(r.kept("us")), us2: fs.existsSync(r.kept("us2")) }));
       check("K2b: every read runs on a kept profile (the seasoned us folder or its copy): profile=kept, never new", [i1, i2, i3].every((i) => i && i.profile === "kept"), JSON.stringify({ i1: i1 && i1.profile, i2: i2 && i2.profile, i3: i3 && i3.profile }));
     }
     // K3: never shared: a dir that names another exit is refused before any spawn
     {
       const r = rig();
-      fs.mkdirSync(r.kept("us2"), { recursive: true });
-      fs.writeFileSync(path.join(r.kept("us2"), "profile.json"), JSON.stringify({ exit: "us" }));
+      fs.writeFileSync(path.join(r.kept("us2"), "profile.json"), JSON.stringify({ state: "warm", exit: "us" }));
       const out = await lim(r.read("us2").then(() => "READ", (e) => String(e.message)));
       check("K3: a launch whose exit differs from the profile's recorded exit fails before spawn", /belongs to exit us/.test(String(out)) && r.launches.length === 0, JSON.stringify({ out, spawns: r.launches.length }));
     }
-    // K4 / K5: Local State is seeded before the first launch (seasoned us folder and copy path); the first use copies the source without caches and lock files
+    // K4: Local State is seeded before the launch on a warm profile that has none
     {
       const r = rig();
       await safe(r.read("us"));
-      const srcDir = r.kept("us");
+      fs.rmSync(path.join(r.kept("us"), "Local State"), { force: true });
+      await safe(r.read("us"));
+      check("K4: Local State exists before the fake spawn is called, on the first launch and on a launch whose profile lost it", r.launches[0]?.localState === true && r.launches[1]?.localState === true, JSON.stringify(r.launches.map((x) => x.localState)));
+    }
+    // K5: the copies for the other exits (prepareExitProfile, taken at the start of a run) copy the seasoned folder without its caches and lock files
+    {
+      const local = fs.mkdtempSync(path.join(tmp, "copy-")), srcDir = path.join(local, "omnikom-google-us");
       fs.mkdirSync(path.join(srcDir, "Default", "Cache"), { recursive: true });
       fs.writeFileSync(path.join(srcDir, "Default", "Cache", "big.bin"), "x");
       fs.writeFileSync(path.join(srcDir, "Default", "Preferences"), "{\"seasoned\":1}");
       fs.writeFileSync(path.join(srcDir, "lockfile"), "x");
-      fs.rmSync(path.join(srcDir, "Local State"), { force: true });   // the copy path must seed it too
-      const info = await safe(r.read("us2"));
-      const l = r.launches[r.launches.length - 1], d = r.kept("us2");
-      check("K4: Local State exists before the fake spawn is called, on the seasoned us folder and on the copy path", r.launches[0]?.localState === true && l?.localState === true, JSON.stringify(r.launches.map((x) => x.localState)));
-      check("K5: the first use copies the seasoned folder (Preferences) without its caches and lock files, and says profile=kept", info && info.profile === "kept" && fs.existsSync(path.join(d, "Default", "Preferences")) && !fs.existsSync(path.join(d, "Default", "Cache")) && !fs.existsSync(path.join(d, "lockfile")), JSON.stringify({ profile: info && info.profile, pref: fs.existsSync(path.join(d, "Default", "Preferences")), cache: fs.existsSync(path.join(d, "Default", "Cache")), lock: fs.existsSync(path.join(d, "lockfile")) }));
+      const info = await safe(Promise.resolve().then(() => R.prepareExitProfile("us2", local)));
+      const d = path.join(local, "omnikom-google-us2");
+      check("K5: the first use copies the seasoned folder (Preferences) without its caches and lock files, and says profile=kept", info && info.profile === "kept" && fs.existsSync(path.join(d, "Default", "Preferences")) && fs.existsSync(path.join(d, "Local State")) && !fs.existsSync(path.join(d, "Default", "Cache")) && !fs.existsSync(path.join(d, "lockfile")), JSON.stringify({ info, pref: fs.existsSync(path.join(d, "Default", "Preferences")), cache: fs.existsSync(path.join(d, "Default", "Cache")), lock: fs.existsSync(path.join(d, "lockfile")) }));
       let j = {}; try { j = JSON.parse(fs.readFileSync(path.join(d, "profile.json"), "utf8")); } catch {}
       check("K5b: profile.json names its exit at first use", j.exit === "us2", JSON.stringify(j));
     }
     // K6: a stale DevToolsActivePort from an earlier launch is not used
     {
       const r = rig();
-      fs.mkdirSync(r.kept("us"), { recursive: true });
-      fs.writeFileSync(path.join(r.kept("us"), "profile.json"), JSON.stringify({ exit: "us" }));
       fs.writeFileSync(path.join(r.kept("us"), "DevToolsActivePort"), "9\n/devtools/browser/stale");
       const out = await safe(r.read("us", async (c) => c.url));
       check("K6: a stale DevToolsActivePort is gone at the launch, and the read uses the port the new launch wrote", r.launches.length === 1 && r.launches[0].stalePort === false && typeof out === "string" && !/:9\//.test(out), JSON.stringify({ stale: r.launches[0] && r.launches[0].stalePort, out }));
@@ -121,18 +124,6 @@ async function scenarios(dir, mu) {
       const hits = files.filter((f) => /cookie/i.test(fs.readFileSync(path.join(src, f), "utf8")));
       check("K7: the reader and the kept-profile module never name a cookie file", files.length === 2 && hits.length === 0, JSON.stringify({ files, hits }));
     }
-    // K8: the lock: two parallel reads on one exit run one after the other; the lock holds pid and time; the second spawn starts after the first lock is freed
-    {
-      const r = rig();
-      let held = null;
-      const w = (tag) => async () => { if (!held) { try { held = JSON.parse(fs.readFileSync(r.kept("us") + ".lock", "utf8")); } catch { held = {}; } } r.events.push("work:" + tag); await new Promise((x) => setTimeout(x, 30)); r.events.push("done:" + tag); };
-      await safe(Promise.all([r.read("us", w("a")), r.read("us", w("b"))]));
-      const ev = r.events.filter((e) => /^(spawn|work|done|kill)/.test(e)).join(",");
-      check("K8: two parallel reads on one exit run one after the other (the second spawns after the first's cleanup), the lock file holds pid and time", /^spawn:omnikom-google-us,work:a,done:a,kill,spawn:omnikom-google-us,work:b,done:b,kill$/.test(ev) && held && Number.isFinite(held.pid) && Number.isFinite(held.time), JSON.stringify({ ev, held }));
-      check("K8b: the lock is freed after the reads", !fs.existsSync(r.kept("us") + ".lock"), String(fs.existsSync(r.kept("us") + ".lock")));
-      const bad = await lim(r.read("us", async () => { throw new Error("boom"); }).then(() => "READ", (e) => e.message));
-      check("K8c: the lock is freed when the work throws", bad === "boom" && !fs.existsSync(r.kept("us") + ".lock"), JSON.stringify({ bad }));
-    }
     // K10 (KILL RULE): cleanup ends only the pid its own spawn returned, through the taskkill seam; never a name-match kill, never a real taskkill
     {
       const r = rig();
@@ -140,24 +131,13 @@ async function scenarios(dir, mu) {
       check("K10: cleanup never calls a name-match kill", !r.events.includes("namekill"), JSON.stringify(r.events));
       check("K10b: cleanup's taskkill goes to the recorded seam once per read with the pid of the fake spawn (777), so no real taskkill runs", r.kills.length === 2 && r.kills.every((p) => p === 777), JSON.stringify(r.kills));
     }
-    // K9: a stale lock (its pid is not alive) is taken; a live one is waited for
-    {
-      const r = rig();
-      fs.mkdirSync(path.dirname(r.kept("us")), { recursive: true });
-      fs.writeFileSync(r.kept("us") + ".lock", JSON.stringify({ pid: 99999999, time: 1 }));
-      const out = await lim(r.read("us", null, { deps: { alive: () => false } }).then(() => "READ", (e) => e.message));
-      check("K9: a stale lock whose pid is not alive is taken", out === "READ" && r.launches.length === 1, String(out));
-      const r2 = rig(); let sleeps = 0;
-      fs.mkdirSync(path.dirname(r2.kept("us")), { recursive: true });
-      fs.writeFileSync(r2.kept("us") + ".lock", JSON.stringify({ pid: 4242, time: Date.now() }));
-      const out2 = await lim(r2.read("us", null, { deps: { alive: () => true, sleep: async () => { if (++sleeps === 3) fs.rmSync(r2.kept("us") + ".lock", { force: true }); await new Promise((x) => setImmediate(x)); } } }).then(() => "READ", (e) => e.message));
-      check("K9b: a lock held by a live pid is waited for: no spawn until it is freed", out2 === "READ" && sleeps >= 3 && r2.launches.length === 1, JSON.stringify({ out2, sleeps }));
-    }
+    // K8, K8b, K8c, K9, K9b (the lock file, stale and live locks) moved to the warm pool: test-warm-pool.mjs holds them (PROFILE-WARM)
 
     // S7 (HEAD 04:23): the copies for the other exits are taken at the start of the run, before the first browser job: a wall on us never passes into a copy
     {
       const r = rig(); const order = [];
-      const dirsAt = () => ["us2", "us3"].map((e) => fs.existsSync(path.join(r.kept(e), "profile.json")));
+      fs.mkdirSync(path.join(r.local, "omnikom-google-us", "Default"), { recursive: true }); fs.writeFileSync(path.join(r.local, "omnikom-google-us", "Default", "Preferences"), "{\"invented\":1}");   // the invented seasoned folder the copies are taken from
+      const dirsAt = () => ["us2", "us3"].map((e) => fs.existsSync(path.join(process.env.LOCALAPPDATA, "omnikom-google-" + e, "profile.json")));
       const out = await lim(S2.runStage2({ jobs: [job("a", "us"), job("b", "us2"), job("c", "us3")], concurrency: 1, exits: ["us", "us2", "us3"], minGapMs: 0, jobTimeoutMs: 600000, swap: (fn, e) => fn(e), log: (l) => { if (/^profile prepare/.test(l)) order.push(l); },
         prepareExit: (e) => { order.push("prepare:" + e); return R.prepareExitProfile(e); },
         browserJob: async (j) => { order.push("job:" + j.s.query + ":" + dirsAt().join("/")); return { result: "PASS", status: 200, edgePid: 1, profile: "kept" }; } }).catch((x) => "ERR " + x.message));
@@ -213,12 +193,11 @@ async function scenarios(dir, mu) {
 }
 
 const MUTANTS = [
-  { name: "m1: a fresh dir per launch", patches: [], srcPatch: { file: "kept-profile.mjs", from: "path.join(root, KEPT_PREFIX + exit)", to: "path.join(root, KEPT_PREFIX + exit + '-' + Math.random().toString(36).slice(2))" }, expect: [/^K1:/, /^K2:/] },
+  { name: "m1: a fresh dir per launch", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "const profileDir = given, profile = 'kept';", to: "const profileDir = (fs.mkdirSync(given + '-' + Math.random().toString(36).slice(2), { recursive: true }), given + '-' + Math.random().toString(36).slice(2)), profile = 'kept';" }, expect: [/^K1:/] },
   { name: "m2: the kept dir is removed after a read", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "if (proc.pid) { try { killTree(proc.pid); } catch {} }", to: "if (proc.pid) { try { killTree(proc.pid); } catch {} } try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {}" }, expect: [/^K2:/] },
   { name: "m3: a read is handed to a busy exit", patches: [], srcPatch: { file: "stage2.mjs", from: "if (!held.has(e)) {", to: "if (true) {" }, expect: [/^G2:/] },
   { name: "m4: no gap between reads on one exit", patches: [], srcPatch: { file: "stage2.mjs", from: "const need = lastEnd.get(e2) + (minGapMs > 0 ? minGapMs + jitterMs() : 0);", to: "const need = 0;" }, expect: [/^G1:/, /^G1b:/] },
-  { name: "m5: no lock (a held lock is taken at once)", patches: [], srcPatch: { file: "kept-profile.mjs", from: "if (!held || !held.pid || !alive(held.pid)) {", to: "if (true) {" }, expect: [/^K8:/, /^K9b:/] },
-  { name: "m7: the fresh path is back (no seasoned source still launches)", patches: [], srcPatch: { file: "kept-profile.mjs", from: "if (!fs.existsSync(source)) throw", to: "if (false) throw" }, expect: [/^K0:/] },
+  { name: "m7: a profile not marked warm still launches", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "if (!opts.allowCold && !isWarmProfile(given)) throw new ProfileNotWarm(", to: "if (false) throw new ProfileNotWarm(" }, expect: [/^K0:/] },
   { name: "m8: cleanup calls a name-match kill again", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "if (proc.pid) { try { killTree(proc.pid); } catch {} }", to: "if (proc.pid) { try { killTree(proc.pid); } catch {} } (deps.killByProfile || (() => {}))(runId + ' --proxy-server');" }, expect: [/^K10:/] },
   { name: "m9: the copies are taken on first use again (no prepare at the start of the run)", patches: [], srcPatch: { file: "stage2.mjs", from: "if (prepareExit) {", to: "if (false) {" }, expect: [/^S7:/] },
   { name: "m10: collect's default gap becomes 0", patches: [], srcPatch: { file: "collect.mjs", from: "minGapMs = MIN_GAP_MS }", to: "minGapMs = 0 }" }, expect: [/^S7c:/] },

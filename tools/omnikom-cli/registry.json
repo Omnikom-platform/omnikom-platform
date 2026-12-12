@@ -176,5 +176,18 @@
       "exits": { "0": "the board is written (or --help)", "1": "a file could not be read or written, or the asked port is taken", "2": "wrong command line" },
       "output": "the path of the HTML file; with --serve the line 'client board (read only, this laptop only): http://127.0.0.1:<port>/'",
       "example": "omnikom client board --serve"
+    },
+    "warm": {
+      "script": "skills/programmatic-enterprise-web-performance/scripts/warm-profile.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-warm-profile.mjs",
+      "summary": "Warm the Google browser profiles of one US exit: three typed searches, then mark the profile warm",
+      "usage": "omnikom warm <exit> [--dry-run] [--root <skill folder>]",
+      "args": "the exit name (for example us); each profile of that exit is warmed in turn",
+      "flags": {
+        "dry-run": { "value": false, "help": "print each profile's state and stop; nothing is launched" },
+        "root": { "value": true, "help": "the folder that holds the profiles (default: this laptop's kept-profile folder)" }
+      },
+      "exits": { "0": "done (or --dry-run)", "1": "a profile could not be warmed", "2": "wrong command line" },
+      "output": "one line per profile: its name and state (warm or worn)",
+      "example": "omnikom warm us --dry-run"
     }
   } }
