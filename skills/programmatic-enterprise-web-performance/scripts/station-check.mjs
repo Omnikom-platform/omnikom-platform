@@ -43,12 +43,23 @@ export function classifyIp(info) {
 }
 
 // wraps a CDP-shaped conn; notes what the station did
-export function record(conn) {
-  const rec = { navs: [], targets: [], keys: 0, enters: 0 };
+export function record(conn, trace = null) {
+  const rec = { navs: [], targets: [], keys: 0, enters: 0, last: '', dead: false };
   return {
     rec,
     conn: {
       async send(method, params = {}, ...rest) {
+        if (rec.dead) throw new Error('station closed after its time cap');      // a station cut by the cap sends nothing more
+        rec.last = method;
+        if (trace) trace('> ' + method);
+        const t0 = Date.now();
+        try { return await go(method, params, rest); } finally { if (trace) trace('< ' + method + ' ' + (Date.now() - t0) + ' ms'); }
+      },
+    },
+  };
+  async function go(method, params, rest) {
+    {
+      {
         if (method === 'Page.navigate') rec.navs.push(String(params.url));
         else if (method === 'Target.createTarget') rec.targets.push(String(params.url));
         else if (method === 'Input.dispatchKeyEvent' && params.type === 'keyDown') {
@@ -56,17 +67,19 @@ export function record(conn) {
           else if (params.text) rec.keys++;
         }
         return conn.send(method, params, ...rest);
-      },
-    },
-  };
+      }
+    }
+  }
 }
 
 const builtLinks = (rec) => [...rec.navs, ...rec.targets].filter((u) => !OWN_PAGES.test(u) && u !== START_PAGE);
 
 // the default station read: reach the engine like a person, then type the phrase in the engine's own box
 export async function readStation(conn, st, o) {
+  if (o.phase) o.phase('reach');
   const reach = await reachEngine(conn, st.engine, o);
   if (!reach.ok) return { reach, tq: null };
+  if (o.phase) o.phase('type');
   const phrase = st.typed === 'name' ? o.name : o.query;
   const tq = await typeQuery(conn, phrase, o);
   return { reach, tq, phrase };
@@ -74,11 +87,30 @@ export async function readStation(conn, st, o) {
 
 // one row: { station, reached, typed, built[], wall, exit, ipClass, flags[] }
 export async function checkStation(st, o) {
+  const note = { phase: 'open', wrapped: null };
+  const cap = o.capMs === 0 ? 0 : (o.capMs || 120000);
+  const work = checkStationBody(st, { ...o, phase: (p) => { note.phase = p; if (o.trace) o.trace(st.id + ' phase ' + p); } }, note);
+  if (!cap) return work;
+  let timer;
+  const timeout = (o.capTimer || ((ms) => new Promise((r) => { timer = setTimeout(r, ms); })))(cap, st).then(() => 'TIMEOUT');
+  const won = await Promise.race([work.then((row) => ({ row })), timeout]);
+  if (timer) clearTimeout(timer);
+  if (won.row) return won.row;
+  // the cap fired: the station sends nothing more, its tab is closed, and its row names the step it was in
+  if (note.wrapped) note.wrapped.rec.dead = true;
+  const step = note.phase + (note.wrapped && note.wrapped.rec.last ? ' (' + note.wrapped.rec.last + ')' : '');
+  if (o.closeConn && note.raw) await Promise.race([Promise.resolve(o.closeConn(note.raw)).catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
+  work.catch(() => {});
+  return { id: st.id, station: st.label, reached: 'TIMEOUT after ' + Math.round(cap / 1000) + ' s at ' + step, typed: 'none', built: note.wrapped ? builtLinks(note.wrapped.rec) : [], wall: null, exit: o.exit, ipClass: o.ipClassValue || 'unknown', flags: ['timeout'] };
+}
+async function checkStationBody(st, o, note) {
   const row = { id: st.id, station: st.label, reached: '', typed: '', built: [], wall: null, exit: o.exit, ipClass: o.ipClassValue || 'unknown', flags: [] };
   let wrapped, raw;
   try {
     raw = await o.openConn(st);
-    wrapped = record(raw);
+    note.raw = raw;
+    wrapped = record(raw, o.trace ? (l) => o.trace(st.id + ' ' + l) : null);
+    note.wrapped = wrapped;
     const run = await (o.readStation || readStation)(wrapped.conn, st, o);
     const { rec } = wrapped;
     const spec = ENGINES[st.engine];
@@ -163,14 +195,18 @@ export async function checkStations(o) {
   const ipClassValue = (await o.ipClass(o.exit).catch(() => null)) || 'unknown';
   const list = STATIONS.filter((s) => !o.only || o.only.includes(s.id));
   const rows = [];
-  for (const st of list) rows.push(await checkStation(st, { ...o, ipClassValue }));
+  for (const st of list) {
+    const row = await checkStation(st, { ...o, ipClassValue });
+    rows.push(row);
+    if (o.onRow) o.onRow(row);                          // a row is out when its station ends, so a later hang loses nothing
+  }
   return { rows, table: renderTable(rows), flags: rows.filter((r) => r.flags.length).length };
 }
 
 // ---- live seams (used only by the CLI) ----
 export async function main(argv = process.argv.slice(2), seams = {}) {
   const arg = (k) => (argv.includes('--' + k) ? argv[argv.indexOf('--' + k) + 1] : null);
-  if (argv.includes('--help')) { console.log('usage: omnikom stations check --port <cdp port> --exit <name> --query "<phrase>" --name "<business name>" [--only a,b] [--out <file>]'); return 0; }
+  if (argv.includes('--help')) { console.log('usage: omnikom stations check --port <cdp port> --exit <name> --query "<phrase>" --name "<business name>" [--only a,b] [--out <file>] [--cap <seconds per station, default 120>] [--trace]'); return 0; }
   const port = arg('port'), exit = arg('exit'), query = arg('query'), name = arg('name');
   if (!port || !exit || !query || !name) { console.error('station-check: --port, --exit, --query and --name are needed'); return 2; }
   const vantage = seams.vantage || (await import('./vantage.mjs'));
@@ -181,13 +217,17 @@ export async function main(argv = process.argv.slice(2), seams = {}) {
       const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
       const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
       sessions.push(targetId);
-      return { send: (m, p) => cdp.send(m, p, sessionId) };
+      return { targetId, send: (m, p) => cdp.send(m, p, sessionId) };
     };
     const ipClass = async () => {
       const ip = await vantage.openPage(cdp, vantage.IP_LOOKUP, [new URL(vantage.IP_LOOKUP).origin]);
       try { return classifyIp(JSON.parse(await vantage.evalIn(cdp, ip.sessionId, 'document.body.innerText'))); } catch { return null; } finally { await vantage.closePage(cdp, ip.targetId); }
     };
-    const res = await checkStations({ exit, query, name, openConn, ipClass, only: arg('only') ? arg('only').split(',') : null });
+    const closeConn = async (c) => { if (c && c.targetId) await cdp.send('Target.closeTarget', { targetId: c.targetId }, undefined, 5000).catch(() => {}); };
+    const trace = argv.includes('--trace') ? (l) => process.stderr.write(new Date().toISOString().slice(11, 23) + ' ' + l + '\n') : null;
+    const onRow = (r) => process.stdout.write('row: ' + [r.station, r.reached, r.typed, r.wall ? r.wall.kind + (r.wall.cleared ? ' cleared' : ' held') : 'wall none', r.flags.join(',') || 'no flag'].join(' | ') + '\n');
+    const capMs = arg('cap') ? Number(arg('cap')) * 1000 : undefined;
+    const res = await checkStations({ exit, query, name, openConn, closeConn, trace, onRow, capMs, ipClass, only: arg('only') ? arg('only').split(',') : null });
     const out = arg('out');
     if (out) fs.writeFileSync(out, res.table); else process.stdout.write(res.table);
     return res.flags ? 1 : 0;
