@@ -35,7 +35,7 @@
 // time spent unknown counts toward --wait-minutes, and unknown is never green. A lock held for this same branch AND this same commit is ours
 // from an earlier run of this land: it is taken over (and released with the lease on its sha); the same branch at another commit is waited for.
 // All dates come from ctx.now.
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { Usage, Blocked } from '../lib/errors.mjs';
@@ -46,6 +46,7 @@ import { ciVerdict, jobNamesAt } from '../lib/ghrun.mjs';
 import { trainTail, TRAIN_BRANCH } from '../lib/trainpid.mjs';
 import { repoOfRemote } from './hooks.mjs';
 import { LOCK_BRANCH, LOCK_REF, STALE_LOCK_MINUTES } from '../lib/landlock.mjs';
+import { provenChanges, landPending } from '../lib/proven.mjs';
 
 export const DEFAULT_REMOTE = 'backup-gh';               // DECISIONS 24
 export const POLL_MS = 30000;
@@ -390,6 +391,40 @@ async function waitForCi(ctx, git, { branch, department, charter, sha, remote, u
   return { data };
 }
 
+// ------------------------------------------------------------------------------------------------ the proven lock (PROVEN-LOCK, owner 2026-12-12 17:08)
+// Any agent can write a commit message, so a "PROVEN-CHANGE: <id> <owner> <date>" line in the commits this land brings counts only when
+// head-of-operations/proven-changes.tsv (only HEAD writes it, from the owner's word; read here, never written) has a row with that id and date.
+// The columns are read from the header line of the file. No PROVEN-CHANGE line: the file is not read. A file that is missing or has no id/date
+// column refuses the land (fail closed). -> { ok, lines }
+export const PROVEN_CHANGES_FILE = 'E:/Omnikom Platform/head-of-operations/proven-changes.tsv';
+export function provenGate(git, { sha, master, tsv, readText }) {
+  const lg = git.run(['log', '--format=%B%x00', master ? `${master}..${sha}` : sha], { timeout: 180000 });
+  if (!lg.ok) return { ok: false, lines: [`land: REFUSED: the commit messages could not be read for PROVEN-CHANGE lines (${firstLine(lg.err)})`] };
+  const changes = provenChanges(lg.out.split('\0'));
+  if (!changes.length) return { ok: true, lines: [] };
+  let text;
+  try { text = (readText || (p => readFileSync(p, 'utf8')))(tsv); } catch (e) { return { ok: false, lines: [`land: REFUSED: the commits carry PROVEN-CHANGE for ${changes.map(c => c.id).join(', ')} and ${tsv} could not be read (${firstLine(e && e.message)})`] }; }
+  const rows = String(text).split(/\r?\n/).filter(l => l.trim()).map(l => l.split('\t'));
+  const head = rows.shift() || [];
+  const ci = head.indexOf('id'), cd = head.indexOf('date');
+  if (ci < 0 || cd < 0) return { ok: false, lines: [`land: REFUSED: ${tsv} has no id and date columns in its header line`] };
+  const lines = [];
+  for (const c of changes) {
+    if (!rows.some(r => r[ci] === c.id && r[cd] === c.date)) lines.push(`land: REFUSED: PROVEN-CHANGE ${c.id} ${c.date} has no row in ${tsv}; only HEAD writes that file, from the owner's word`);
+  }
+  return { ok: lines.length === 0, lines };
+}
+
+// the rows of proven/pending/ become rows of PROVEN.json when the commit is the one HEAD of this checkout holds; written, staged, never committed
+function provenAfterLand(ctx, git, sha, lines) {
+  try {
+    const head = git.run(['rev-parse', 'HEAD']);
+    if (!head.ok || head.out !== sha) { lines.push('land: proven rows (if any) not written here: this checkout is not at the landed commit; run: node tools/proven-guard.mjs --land ' + sha); return; }
+    const r = landPending(ctx.repo, sha, new Date(ctx.now() * 1000).toISOString().slice(0, 10));
+    if (r.added.length || r.ticked.length) lines.push(`land: proven rows added ${r.added.join(', ') || 'none'}, ticked ${r.ticked.join(', ') || 'none'}; proven/PROVEN.json and PROVEN.md are staged here: commit them`);
+  } catch (e) { lines.push(`land: proven rows NOT written: ${firstLine(e && e.message)}; fix the pending file and run: node tools/proven-guard.mjs --land ${sha}`); }
+}
+
 // ------------------------------------------------------------------------------------------------ everything under the lock
 // green is known and the lock is ours: master is read again, and it either fast-forwards to the commit or the land is refused, at once.
 // The lock is held for these few git calls, never for a ci run.
@@ -405,6 +440,8 @@ async function landLocked(ctx, git, { branch, sha, remote, data, lines }) {
     lines.push(`land: REFUSED ${branch}: master moved to ${master}: rebase onto it and push again`);
     return result(false, 'LAND-REFUSED', data);
   }
+  const pg = provenGate(git, { sha, master, tsv: ctx.env?.OMNIKOM_PROVEN_CHANGES || process.env.OMNIKOM_PROVEN_CHANGES || PROVEN_CHANGES_FILE });
+  if (!pg.ok) { lines.push(...pg.lines); return result(false, 'LAND-REFUSED', data); }
   const push = git.run(['push', remote, `${sha}:refs/heads/master`], { timeout: 600000 });
   const said = `${push.err}\n${push.out}`.split('\n').map(l => l.trim()).filter(Boolean).slice(-40);
   lines.push(...said.map(l => `git: ${l}`));
@@ -414,7 +451,9 @@ async function landLocked(ctx, git, { branch, sha, remote, data, lines }) {
   }
   data.pushed = true;
   lines.push(`land: master is ${sha}`);
-  return settleLocal(git, sha, data, lines);
+  const out = settleLocal(git, sha, data, lines);
+  provenAfterLand(ctx, git, sha, lines);
+  return out;
 }
 
 export function landText(obj, env) {

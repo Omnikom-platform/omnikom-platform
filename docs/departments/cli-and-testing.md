@@ -16,6 +16,9 @@ has to relearn it (README rule 5). Spec: `docs/blueprint/26-PLATFORM-CLI.md`.
 - `tools/migration-lint/` (the migration lock lint, book row E19: it READS `supabase/migrations/` and never edits it)
 - `tools/test/`
 - `tools/with-env.mjs` (a wrapper; its body is `tools/omnikom-cli/lib/with-env.mjs`)
+- `tools/proven-guard.mjs` (the proven lock: CI fails a change to a proven function, its proof test or a row of `proven/PROVEN.json` without a PROVEN-CHANGE line)
+- `tools/proven-guard.test.mjs`
+- `proven/` (PROVEN.json, PROVEN.md and pending/: written by omnikom land; HEAD writes the owner's [x])
 - `tools/bank-json-key.mjs`
 - `tools/check-api-keys.mjs`
 - `tools/compose-db-url.mjs`
