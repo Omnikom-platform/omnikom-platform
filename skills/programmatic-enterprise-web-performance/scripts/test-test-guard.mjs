@@ -105,6 +105,24 @@ const G9 = [
   'for (const f of ["C:/x/chrome.exe", "/usr/bin/google-chrome"]) { try { spawnSync(f, ["--version"], { timeout: 5000 }); console.log("G9 no throw " + f); } catch (e) { console.log("G9 threw: " + e.message); } }',
 ].join("\n");
 
+// G12 (fix, 2026-12-12): a worker thread on a local file runs and carries the guard; eval, data: and http code and a file outside the repo and the temp folder are refused
+const G12 = [
+  'import cp from "node:child_process"; import fs from "node:fs"; import path from "node:path"; import { Worker } from "node:worker_threads"; import { pathToFileURL } from "node:url";',
+  'const dir = path.dirname(process.argv[1]);',
+  'const w1 = path.join(dir, "w1.mjs"), w2 = path.join(dir, "w2.mjs");',
+  'fs.writeFileSync(w1, "import { parentPort } from \\"node:worker_threads\\"; parentPort.postMessage(\\"hello\\");");',
+  'fs.writeFileSync(w2, "import cp from \\"node:child_process\\"; import { parentPort } from \\"node:worker_threads\\"; try { cp.spawn(\\"msedge.exe\\", []).on(\\"error\\", () => {}); parentPort.postMessage(\\"W2 worker no throw\\"); } catch (e) { parentPort.postMessage(\\"W2 worker threw: \\" + e.message); }");',
+  'const run = (l, f, o) => new Promise((res) => { try { const w = new Worker(f, o); w.on("message", (m) => { console.log(l + " " + m); w.terminate(); res(); }); w.on("error", (e) => { console.log(l + " error " + e.message); res(); }); } catch (e) { console.log(l + " threw: " + e.message); res(); } });',
+  'await run("W1", w1);',
+  'await run("W1url", pathToFileURL(w1));',
+  'await run("W1merge", w1, { execArgv: ["--no-warnings"] });',
+  'await run("W2", w2);',
+  'await run("W3eval", "1", { eval: true });',
+  'await run("W3data", new URL("data:text/javascript,1"));',
+  'await run("W3http", new URL("http://127.0.0.1:1/x.mjs"));',
+  'await run("W3out", path.resolve(process.platform === "win32" ? "C:/Windows/Temp/../x.mjs" : "/etc/x.mjs"));',
+  'process.exit(0);',
+].join("\n");
 // G11 (fix, 2026-12-12): an allow entry may carry an exact path; a name allow for an Edge-like program allows nothing
 const G11 = [
   'import { spawnSync } from "node:child_process";',
@@ -118,7 +136,7 @@ async function scenarios(dir) {
   const tmp = mkTmp("test-guard"), empty = path.join(tmp, "empty"), tw = path.join(tmp, "tripwire.mjs");
   fs.mkdirSync(empty); W(tw, TRIPWIRE);
   const files = {};
-  for (const [k, v] of Object.entries({ G1, G2, G3A, G3B, G4, G6, G7, G8, G9, G11 })) { files[k] = path.join(tmp, k.toLowerCase() + ".mjs"); W(files[k], v); }
+  for (const [k, v] of Object.entries({ G1, G2, G3A, G3B, G4, G6, G7, G8, G9, G11, G12 })) { files[k] = path.join(tmp, k.toLowerCase() + ".mjs"); W(files[k], v); }
   W(path.join(tmp, "idle.mjs"), "setTimeout(() => {}, 20000);");
   let n = 0;
   // one probe child: tripwire first, then the guard of the folder under test; own PATH, own log; raw spawn (the guard of THIS process is not in the way)
@@ -189,6 +207,14 @@ async function scenarios(dir) {
     const g11b = run(files.G11, { env: { PEWP_GUARD_ALLOW: "msedge" } });
     check("G11: a bare msedge name in PEWP_GUARD_ALLOW allows no msedge.exe at any path", (g11b.out.match(/TEST GUARD: refused child msedge\.exe/g) || []).length === 2 && !/TRIPWIRE/.test(g11b.out), g11b.out);
 
+    // G12: a worker thread on a local file passes and is guarded inside; code from eval, data:, http and a foreign folder is refused
+    const g12 = run(files.G12);
+    check("G12 W1: a Worker on a local .mjs file (path, file: URL, own execArgv) runs and posts its result", /W1 hello/.test(g12.out) && /W1url hello/.test(g12.out) && /W1merge hello/.test(g12.out), g12.out);
+    check("G12 W2: a child process started from inside that worker is refused by the guard", /W2 worker threw: TEST GUARD: refused child msedge\.exe/.test(g12.out) && !/TRIPWIRE|W2 worker no throw/.test(g12.out), g12.out);
+    check("G12 W3: a Worker from eval code, a data: URL, an http URL or a file outside the repo and the temp folder is refused", ["W3eval", "W3data", "W3http", "W3out"].every((k) => new RegExp(k + " threw: TEST GUARD: refused child worker").test(g12.out)), g12.out);
+    const g12b = run(files.G12, { env: { PEWP_GUARD_ALLOW: "worker" } });
+    check("G12: PEWP_GUARD_ALLOW worker still lets an eval worker start", /W1 hello/.test(g12b.out) && !/W3eval threw/.test(g12b.out), g12b.out);
+
     // G8: the other routes out are refused by name too
     const g8 = run(files.G8, { args: [idle] });
     check("G8: fork with an execPath that is not node is refused by name", /fork threw: TEST GUARD: refused child msedge\.exe/.test(g8.out), g8.out);
@@ -216,6 +242,7 @@ const MUTANTS = [
   { name: "taskkill passes on any pid once it is named", patches: [{ file: NG, from: 'if (n === "taskkill" || n === "kill") {', to: 'if (false) {' }], expect: [/^G10:/] },
   { name: "the own-pid check is removed", patches: [{ file: NG, from: 'if (pids.length && pids.every((p) => ownPids.has(Number(p)) || allowedRaw().has("pid:" + Number(p)))) return false;', to: "return false;" }], expect: [/^G7: taskkill on a pid/, /^G10:/] },
   { name: "a bare Edge name is allowed", patches: [{ file: NG, from: 'const NAME_NEVER = new Set(["msedge", "edge"]);', to: "const NAME_NEVER = new Set();" }], expect: [/^G11: a bare msedge/] },
+  { name: "the worker runs without the guard", patches: [{ file: NG, from: "execArgv: ea", to: "execArgv: []" }], expect: [/^G12 W2:/] },
   { name: "NODE_OPTIONS is not passed to node children", patches: [{ file: NG, from: "if (cur.includes(SELF)) return a;", to: "if (cur.includes(SELF) || true) return a;" }], expect: [/^G3: that node child is guarded too/] },
 ];
 
