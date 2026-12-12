@@ -9,7 +9,8 @@ import path from 'node:path';
 export const SCAN_DIRS = ['skills/programmatic-enterprise-web-performance/scripts', 'skills/programmatic-enterprise-web-performance/collector/src'];
 const HOSTS = '(?:google\\.com|bing\\.com|chatgpt\\.com|chat\\.openai\\.com|duckduckgo\\.com|perplexity\\.ai|yelp\\.com|bbb\\.org|trustpilot\\.com|copilot\\.microsoft\\.com|facebook\\.com/ads)';
 export const URL_LITERAL = new RegExp('(?:https?:)?//(?:[\\w-]+\\.)*' + HOSTS, 'i');
-export const NAV_VERB = /(Page\.navigate|\.goto\(|openTab\(|openPage\(|openPlain\(|\/json\/new|Target\.createTarget|\bfetch\(|\bcurl\b|https?\.(?:get|request)\(|httpJson\()/;
+// the page opener of the work browser is held to vantage.mjs by test-open-plain O5, and vantage's openTab refuses an engine address (B3)
+export const NAV_VERB = /(Page\.navigate|\.goto\(|openTab\(|openPlain\(|\/json\/new|Target\.createTarget|\bfetch\(|\bcurl\b|https?\.(?:get|request)\(|httpJson\()/;
 // a navigation whose URL is a named engine address (GOOGLE_HOME, HOME, homeUrl, FOOTER_URL, a config base)
 export const NAV_NAMED = /\b(GOOGLE_HOME|homeUrl|FOOTER_URL|C\.base|\.base)\b/;
 export const OPERATOR_IN_STRING = /(?:['"\x60]|\^)(site|inurl|intitle|intext|allinurl|allintitle|filetype|related|cache):(?:\$\{|['"\x60]\s*\+|\\S)/i;
