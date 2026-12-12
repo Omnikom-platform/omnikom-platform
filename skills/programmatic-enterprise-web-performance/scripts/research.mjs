@@ -40,11 +40,30 @@ import * as competitors from "./research-competitors.mjs";
 import { approvedCompetitorRows } from "./research-competitors.mjs";
 import * as ai from "./research-ai.mjs";
 import * as autocomplete from "./research-autocomplete.mjs";
+import { writeStep } from "./research-lib.mjs";
 import * as winners from "./research-winners.mjs";
 import * as assets from "./research-assets.mjs";
 import * as citations from "./research-citations.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
+
+// Bing's related searches (captures/related/<seed>.bing.json, read from the results page after the phrase was typed): their own step, never mixed into autocomplete
+export async function readRelated(ctx) {
+  const d = path.join(ctx.pewp, "captures", "related"), files = fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /\.json$/i.test(f)).sort() : [], rows = [], rejected = [];
+  for (const f of files) {
+    const file = path.join(d, f), j = J(file), why = [];
+    if (!j) why.push("not valid JSON");
+    else {
+      if (!j.seed) why.push("no seed");
+      if (!j.capturedAt || Number.isNaN(Date.parse(j.capturedAt))) why.push("no capture date");
+      if (!Array.isArray(j.related) || !j.related.length) why.push("no related list");
+    }
+    if (why.length) { rejected.push({ file, reason: why.join("; ") }); continue; }
+    const seen = new Set();
+    for (const s of j.related) { const q = normQuery(s); if (!q || seen.has(q)) continue; seen.add(q); rows.push({ seed: normQuery(j.seed), related: q, position: seen.size, engine: String(j.engine || "bing").toLowerCase(), capturedAt: j.capturedAt, file }); }
+  }
+  return writeStep(ctx, "related", { dir: d, files: files.length, rejected, rows });
+}
 
 // ---------- G3: the demand steps run only on seeds the owner approved ----------
 // D6: an owner-input file newer than business.json means the owner gave something after the intake (nine cities after two): the research was made from the old one. Same door as the seeds approval: nothing is fetched.
@@ -351,6 +370,7 @@ export async function run(ctx, o = {}) {
   // 4b autocomplete suggestions captured by the main session (never fetched by a script)
   if (fs.existsSync(path.join(ctx.pewp, "captures", "autocomplete"))) S.autocomplete = await step("autocomplete suggestions", () => autocomplete.run(ctx, { maxAgeDays: age }), (r) => autocomplete.runLine(r));
   else skip("autocomplete suggestions", "no captures yet; the seeds to type are in research/capture-requests.json (autocompleteRequests)");
+  if (fs.existsSync(path.join(ctx.pewp, "captures", "related"))) S.related = await step("related searches", () => readRelated(ctx), (r) => `${r.rows.length} related searches from ${r.files} capture files, ${r.rejected.length} rejected`);
   // 5 clusters
   S.clusters = await step("clusters", () => cluster.run(ctx, { engine: "google", shared: o.shared ?? 4, maxClusters: o.maxClusters ?? 80 }), (r) => `${r.clusters.length} clusters from ${r.universe} queries`);
   // 6 competitors
