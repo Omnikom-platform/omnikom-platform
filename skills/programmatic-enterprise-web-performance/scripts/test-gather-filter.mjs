@@ -104,7 +104,7 @@ async function collected(opts, env = null, profile = PROFILE) {
   globalThis.__calls = [];
   const was = process.env.OMNIFRAME_COLLECT_ONLY;
   if (env) process.env.OMNIFRAME_COLLECT_ONLY = env; else delete process.env.OMNIFRAME_COLLECT_ONLY;
-  try { await collect(profile, { pewpDir: 'unused', mapsMax: 21, ...opts }); }
+  try { await collect(profile, { pewpDir: 'unused', mapsMax: 21, minGapMs: 0, ...opts }); }
   finally { if (was === undefined) delete process.env.OMNIFRAME_COLLECT_ONLY; else process.env.OMNIFRAME_COLLECT_ONLY = was; }
   return globalThis.__calls;
 }

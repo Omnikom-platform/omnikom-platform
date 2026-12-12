@@ -4,7 +4,7 @@ import { ensureExits, ensureBridge, stopBridge } from './net.mjs';
 import { setLiveExits, swapOnCatch } from './transport.mjs';
 import { pool } from './pool.mjs';
 import { laneCap } from './exits.mjs';
-import { runStage2, boundFromEnv } from './stage2.mjs';
+import { runStage2, boundFromEnv, MIN_GAP_MS } from './stage2.mjs';
 import * as src from './sources.mjs';
 import { writeSnapshot } from './snapshot.mjs';
 import { mapsGrid, trends, social, reputation, ads, indexCoverage } from './sources-extra.mjs';
@@ -31,7 +31,7 @@ function spreadByService(seeds) {
 }
 // `only` (GATHER-FILTER) = one family of families.mjs: only its lanes start, and seedLimit caps that family's unit (seeds,
 // services, profiles). scripts/capture-collect.mjs selects it through OMNIFRAME_COLLECT_ONLY. Unset = the full batch.
-export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null } = {}) {
+export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null, minGapMs = MIN_GAP_MS } = {}) {
   const keepRoot = keepRootFrom({ keepPagesDir });   // PAGE-KEEP: null = off (default); each Google read keeps its page in its own folder under it
   if (only && !Object.hasOwn(FAMILIES, only)) throw new Error('not a collector family: ' + only);
   const lanes = only ? new Set(FAMILIES[only].lanes) : null;
@@ -84,7 +84,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     const dirJobs = (on('directories') ? plan.directory : []).map(j => ({ ...j, egress: exits[0] }));
     // the plan line, the stop at 0 s when it cannot fit the bound, one outcome line per job (stage2.mjs); directories run serial inside it
     const { makeExitRest } = await import('../../scripts/lib-pace.mjs');   // the exit rest, in memory for this run (owner 2026-12-11 fix 4)
-    const { gpool, dpool } = await runStage2({ jobs, dirJobs, concurrency: laneCap(concurrency, exits.length), rest: makeExitRest(), exits, prepareExit: src.prepareExit, boundS: boundS == null ? null : boundS - (Date.now() - t0) / 1000, browserJob: keepingJob(src.browserJob, keepRoot), swap, log: clog });
+    const { gpool, dpool } = await runStage2({ jobs, dirJobs, concurrency: laneCap(concurrency, exits.length), rest: makeExitRest(), minGapMs, exits, prepareExit: src.prepareExit, boundS: boundS == null ? null : boundS - (Date.now() - t0) / 1000, browserJob: keepingJob(src.browserJob, keepRoot), swap, log: clog });
     snap.data.browser = [...gpool, ...dpool];
     snap.timing.stage2_discover_s = +((Date.now() - s2) / 1000).toFixed(1);
     clog('stage2 discover done');
