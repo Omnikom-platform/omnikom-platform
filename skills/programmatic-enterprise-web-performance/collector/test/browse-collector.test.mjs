@@ -72,3 +72,12 @@ test('B4 browserJob localpack: the reader gets Maps to reach and the phrase type
   assert.doesNotMatch(String(calls[0].url), /google\.com/);
   assert.deepEqual(calls[0].reach, { engine: 'maps', query: 'plumber Austin' });
 });
+test('S1 entryUrl refuses an engine address by default; S2 the allow passes only an EXEMPT request', () => {
+  assert.throws(() => entryUrl({ url: 'https://www.bing.com/search?q=x' }), /engine host refused/);
+  assert.throws(() => entryUrl({ url: 'https://www.google.com/search?q=x', allow: true }), /engine host refused/);   // allow is not a free pass
+  const ex = 'https://www.google.com/search?tbm=map&authuser=0&hl=en&gl=us&q=x&pb=y';
+  assert.throws(() => entryUrl({ url: ex }), /engine host refused/);
+  assert.equal(entryUrl({ url: ex, allow: true }), ex);
+  assert.equal(entryUrl({ url: 'https://example.org/' }), 'https://example.org/');
+  assert.equal(entryUrl({ url: null, reach: { engine: 'bing', query: 'x' } }), START_PAGE);
+});

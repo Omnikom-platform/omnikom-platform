@@ -1,13 +1,14 @@
 import { classifyBlock } from './diagnose.mjs';
 import { googleTyped, HOME as GOOGLE_HOME } from '../../scripts/lib-google-typed.mjs';
+import { EXEMPT } from '../../scripts/lib-browse-guard.mjs';
 import { START_PAGE, reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
 export { GOOGLE_HOME };
 // The entry url of a read (CLAUDE.md rule 4, BROWSE-LIKE-A-PERSON): a typed or reached read opens the browser's own start page, never an engine link.
-// strict: an engine host as the url is refused (throw). Off until every caller reaches its engine (the sweep rows still PENDING in test-browse-like-person.mjs).
+// strict (default ON): an engine host as the url is refused (throw). allow: true passes only a request an EXEMPT entry of lib-browse-guard.mjs names (the tbm=map plain request).
 export const ENGINE_HOST = /(^|\.)(google\.com|bing\.com)$/i;
-export function entryUrl({ url, typed = null, reach = null, strict = false }) {
+export function entryUrl({ url, typed = null, reach = null, strict = true, allow = false }) {
   if (typed || reach) return START_PAGE;
-  if (strict) { let h = ''; try { h = new URL(url).hostname; } catch {} if (ENGINE_HOST.test(h)) throw new Error('engine host refused as an entry url (reach it with reachEngine): ' + h); }
+  if (strict && !(allow && EXEMPT.some((e) => String(url).includes(e.match)))) { let h = ''; try { h = new URL(url).hostname; } catch {} if (ENGINE_HOST.test(h)) throw new Error('engine host refused as an entry url (reach it with reachEngine): ' + h); }
   return url;
 }
 
@@ -87,7 +88,7 @@ async function clearInterstitial(page, ms = 45000) {
   return { cleared: !walled, reloads, clicks };
 }
 
-export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null, typed = null, reach = null, strict = false }) {   // typed = { query, pages? }: Google is reached from the start page and the query typed into its box; reach = { engine, query }: the same for Bing or Maps; url is then not loaded
+export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null, typed = null, reach = null, strict = true, allow = false }) {   // typed = { query, pages? }: Google is reached from the start page and the query typed into its box; reach = { engine, query }: the same for Bing or Maps; url is then not loaded
   const { launch, humanScroll } = await browserLib();
   const { ctx } = await launch({ profileId, egress, headless, device });
   const rec = { url, profileId, egress, device };
@@ -95,7 +96,7 @@ export async function readPage({ url, selector, egress = 'us', profileId = 'read
   let page;
   try {
     page = await ctx.newPage();
-    const resp = await page.goto(entryUrl({ url, typed, reach, strict }), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    const resp = await page.goto(entryUrl({ url, typed, reach, strict, allow }), { waitUntil: 'domcontentloaded', timeout: 30000 });
     rec.status = resp ? resp.status() : null;
     const headers = resp ? await resp.allHeaders() : {};
     await page.waitForTimeout(rand(4500, 7000));                     // slower settle (owner: browser pace was too fast)
