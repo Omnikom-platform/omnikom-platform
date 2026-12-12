@@ -5,7 +5,7 @@
 // usage: node station-check.mjs --port <cdp port of the exit's browser> --exit <name> --query "<phrase>" --name "<business name phrase>" [--only a,b] [--out <file>]
 import fs from 'node:fs';
 import { START_PAGE, ENGINES, reachEngine, reachedConn, typeQuery, EXPR_LOC } from './lib-reach-engine.mjs';
-import { isMain } from './lib-main.mjs';
+import { isMain } from "./lib-main.mjs";
 import { recoverWall } from './lib-wall-io.mjs';              // the ONE wall ladder the readers use (us-browser-reader.mjs:213, read-bing.mjs drv.recover)
 
 const OWN_PAGES = /^(about:blank|edge:\/\/newtab\/?)$/;
