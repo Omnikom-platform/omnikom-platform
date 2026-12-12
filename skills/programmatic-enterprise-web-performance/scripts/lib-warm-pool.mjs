@@ -78,11 +78,26 @@ export function makeWarmPool({ root, now = Date.now, rand = Math.random, rest = 
   return { pick, pickAny, readyAt, onHeldWall, onClean, tick, ensure };
 }
 
+// a copy starts clean (BROWSE-WARMCOPYCLEAN): exit_type Normal, no restored tabs; the COPY only, never the seasoned original.
+// A Preferences file that does not parse is left as it is.
+export function cleanCopy(dir) {
+  const def = path.join(dir, "Default");
+  try { fs.rmSync(path.join(def, "Sessions"), { recursive: true, force: true }); } catch {}
+  let names = []; try { names = fs.readdirSync(def); } catch {}
+  for (const n of names) if (/^(Tabs_|Session_)/i.test(n)) { try { fs.rmSync(path.join(def, n), { force: true }); } catch {} }
+  const pf = path.join(def, "Preferences");
+  try {
+    const j = JSON.parse(fs.readFileSync(pf, "utf8"));
+    if (j && j.profile && typeof j.profile === "object") { j.profile.exit_type = "Normal"; if ("exited_cleanly" in j.profile) j.profile.exited_cleanly = true; fs.writeFileSync(pf, JSON.stringify(j), "utf8"); }
+  } catch {}
+}
+
 // the copy of the seasoned omnikom-google-us folder (caches and lock files skipped, signed into nothing); profile.json starts cold
 function defaultCopy(root) {
   return async (dir, exit) => {
     const k = await import("../collector/src/kept-profile.mjs");
     k.copyKept(k.keptDir(root, "us"), dir);
+    cleanCopy(dir);
     k.seedLocalState(dir);
     fs.writeFileSync(path.join(dir, "profile.json"), JSON.stringify({ state: "cold", exit }), "utf8");
   };
