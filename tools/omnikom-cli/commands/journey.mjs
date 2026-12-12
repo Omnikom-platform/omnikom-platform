@@ -263,7 +263,7 @@ export const STEPS = [
       const page = await b.newPage(VIEWPORTS[1]);
       const open = await page.open(c.previewBase.replace(/\/$/, '') + '/contact/');
       if (open.status !== 200) return { status: 'FAIL', evidence: `/contact/ answered HTTP ${open.status}` };
-      const values = { name: c.state.marker, email: `journey.${c.runId}@example.com`, phone: '(555) 010-0153', message: `Sent by omnikom test journey ${c.runId}. Synthetic. Safe to ignore.` };
+      const values = { name: c.state.marker, email: `journey.${c.runId}@example.com`, phone: '(555) 010-0153', message: `TEST Omnikom check - please ignore. Sent by omnikom test journey ${c.runId}. Synthetic.` };
       for (const [k, v] of Object.entries(values)) { const sel = k === 'message' ? 'form textarea[name=message], form input[name=message]' : `form input[name=${k}]`; if (await page.has(sel)) await page.fill(sel, v); }
       c.state.answers = await fillAnswers(page, fields, journeyAnswers(fields));
       await page.check('form input[name=consent]');
