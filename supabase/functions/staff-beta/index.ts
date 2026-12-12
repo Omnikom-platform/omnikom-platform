@@ -70,7 +70,7 @@ export const ACTIONS: Record<string, Act> = {
     c.workspace = ws;
     // a position answer changes the plan: the answer and the plan are ONE transaction, so a failing plan leaves no answer
     const id = await c.sql.begin(async (tx: Ctx['sql']) => {
-      const [{ id }] = await tx`select service.set_answer(${c.jwtClaims}::jsonb, ${ws}::uuid, ${question}, ${item}, ${d.value}::jsonb, ${source}::public.answer_source, ${evidence}, ${step}) as id`;
+      const [{ id }] = await tx`select service.set_answer(${c.jwtClaims}::jsonb, ${ws}::uuid, ${question}, ${item}, nullif(${{ v: d.value }}::jsonb -> 'v', 'null'::jsonb), ${source}::public.answer_source, ${evidence}, ${step}) as id`;
       if (question?.startsWith('position.')) await replan(tx, c.jwtClaims, ws);
       return id;
     });
