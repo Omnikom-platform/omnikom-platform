@@ -11,6 +11,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const SITE = "https://invented-staffing.test/", HOST = "invented-staffing.test", NAME = "Invented Staffing Co";
 const BIZ = { name: NAME, domain: HOST, phone: "(555) 010-3000", kind: "staffing agency", market: { country: "US", language: "en" },
   locations: [{ name: "United States", serviceArea: ["United States"] }], vocabulary: ["temp staffing", "staffing agency", "hire warehouse workers"] };
+BIZ.prep = { company: "Invented Group", audiences: [{ label: "employers", buy: "hire staff", sell: "find temp work" }], services: ["temp staffing"] };
 const THE = [["US", "the United States"], ["GB", "the United Kingdom"], ["NL", "the Netherlands"], ["PH", "the Philippines"], ["AE", "the United Arab Emirates"], ["DO", "the Dominican Republic"],
   ["CA", "Canada"], ["AU", "Australia"], ["EG", "Egypt"], ["CZ", "Czechia"]];
 

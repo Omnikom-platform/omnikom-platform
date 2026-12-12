@@ -100,22 +100,13 @@ function compose(ctx, max) {
   }
   const places = all.slice(0, max), per = Math.max(1, Math.floor(max / places.length));
   let questions, needs = [], sheet = { missing: [], dropped: [] }, company = "";
-  if (b.prep && typeof b.prep === "object") {
-    // the questions are buyer and seller intents of the prep (lib-ai-intents.mjs aiLines); business.vocabulary never chooses one. The cut lines and the missing answers go to the sheet footer.
-    const r = aiLines(intakeOf(b, places), { chatgpt: Math.min(max, CAPS.chatgpt) });
-    questions = r.lines.filter((l) => l.kind === "ai-question").map((l) => ({ place: l.place, need: l.cls === "service" || l.cls === "audience" ? l.vars.intent.value : null, intent: l.cls, text: l.phrase }));
-    sheet = { missing: r.missing, dropped: r.dropped }; company = String(b.prep.company || b.company || "").trim();
-    if (!questions.length) throw new Blocked("the prep gives no question (" + r.missing.join("; ") + ") | unblocks: the intake sets the offer, the audience and the places");
-  } else {
-    // a run with no prep in business.json: the older questions (the kind, then one per vocabulary word); the sheet wiring of P-B retires this path
-    needs = [...new Set((b.vocabulary || []).map((v) => String(v || "").trim()).filter(Boolean))].filter((v) => norm(v) !== norm(kind) && norm(v) !== `${norm(kind)}s`);
-    questions = [];
-    for (const p of places) {
-      questions.push({ place: p.full, need: null, text: `In ${p.full}, which ${kind} would you recommend?` });
-      for (const need of needs.slice(0, per - 1)) questions.push({ place: p.full, need, text: `In ${p.full}, who would you recommend for "${need}"?` });
-    }
-    needs = needs.slice(per - 1);
-  }
+  // a run with no prep BLOCKS: the questions come from the intake's prep, never from business.vocabulary and never from a fallback
+  if (!b.prep || typeof b.prep !== "object") throw new Blocked("business.json has no prep: the intake sets the offer, the audience and the places | unblocks: run the intake and fill the prep");
+  // the questions are buyer and seller intents of the prep (lib-ai-intents.mjs aiLines); business.vocabulary never chooses one. The cut lines and the missing answers go to the sheet footer.
+  const r = aiLines(intakeOf(b, places), { chatgpt: Math.min(max, CAPS.chatgpt) });
+  questions = r.lines.filter((l) => l.kind === "ai-question").map((l) => ({ place: l.place, need: l.cls === "service" || l.cls === "audience" ? l.vars.intent.value : null, intent: l.cls, text: l.phrase }));
+  sheet = { missing: r.missing, dropped: r.dropped }; company = String(b.prep.company || b.company || "").trim();
+  if (!questions.length) throw new Blocked("the prep gives no question (" + r.missing.join("; ") + ") | unblocks: the intake sets the offer, the audience and the places");
   questions.forEach((q, i) => { q.id = `Q${i + 1}`; });
   const fulls = places.map((p) => p.full), listed = fulls.length > 1 ? `${fulls.slice(0, -1).join("; ")} and ${fulls[fulls.length - 1]}` : fulls[0];
   const text1 = fill(template("ai-oneshot-ask.md"), { KIND: kind, PLACES: listed, QUESTIONS: questions.map((q) => `${q.id}. ${q.text}`).join("\n"), PLACE_HEADINGS: fulls.map((x) => `### ${x}`).join(", ") });

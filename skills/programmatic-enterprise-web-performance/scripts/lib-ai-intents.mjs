@@ -2,9 +2,13 @@
 // (the shared line contract of P-A and P-C: {engine, kind, template, phrase, audience, place, vars: {var: {value, source}}}); the follow-up that names
 // the company; the clean facts of Part 3 and the follow-up; the mark of each name an assistant lists instead; the plain-word reasons for the report and
 // the page plan. Pure code: no file, no network. The vocabulary of business.json may name the business; it never chooses an intent.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 export const ENGINES = ["chatgpt", "gemini", "perplexity"];
-// the caps per engine: phrase-templates.json "caps" will own these numbers (P-A builds that file in another worktree); the same numbers until it exists
-export const CAPS = { chatgpt: 10, gemini: 10, perplexity: 10 };
+// the caps per engine: phrase-templates.json "caps" owns these numbers
+function capsFromTemplates() { const c = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "phrase-templates.json"), "utf8")).caps || {}; return Object.fromEntries(ENGINES.map((e) => [e, c[e]])); }
+export const CAPS = capsFromTemplates(); // phrase-templates.json caps
 export const NOT_KNOWN = "not known";
 
 const txt = (x) => (typeof x === "string" ? x.trim() : "");
@@ -25,6 +29,8 @@ export function aiLines(intake, caps = CAPS) {
   else missing.push("MISSING buy (" + Q + ")");
   if (txt(first.sell)) classes.push({ cls: "sell", tpl: Q, audience: first.label || null, intent: first.sell, src: "answers.audiences[0].sell" });
   else missing.push("MISSING sell (" + Q + ")");
+  if (txt(intake.offer)) classes.push({ cls: "offer", tpl: S, audience: first.label || null, intent: intake.offer, src: "answers.offer" });
+  else missing.push("MISSING offer (" + S + ")");
   (intake.services || []).forEach((s, i) => { if (txt(s)) classes.push({ cls: "service", tpl: S, audience: first.label || null, intent: s, src: "answers.services[" + i + "]" }); });
   auds.slice(1).forEach((a, i) => { if (txt(a.ask)) classes.push({ cls: "audience", tpl: Q, audience: a.label || null, intent: a.ask, src: "answers.audiences[" + (i + 1) + "].ask" }); else missing.push("MISSING ask (" + Q + ")"); });
   if (!kind) missing.push("MISSING kind (" + Q + ")");
@@ -62,7 +68,7 @@ export function intakeOf(b, places) {
   const kind = String(b.kind || "").replace(/[-_]+/g, " ").trim();
   const general = { label: null, buy: "help me choose one", sell: null };
   const auds = Array.isArray(p.audiences) && p.audiences.length ? p.audiences : [general];
-  return { name: String(b.name || "").trim(), kind, company: txt(p.company) || txt(b.company), places: places.map((x, i) => ({ full: x.full, source: "answers.places[" + i + "]" })), audiences: auds, services: Array.isArray(p.services) ? p.services : (Array.isArray(b.services) ? b.services.map((s) => (typeof s === "string" ? s : s?.name)) : []) };
+  return { name: String(b.name || "").trim(), kind, offer: txt(b.offer), company: txt(p.company) || txt(b.company), places: places.map((x, i) => ({ full: x.full, source: "answers.places[" + i + "]" })), audiences: auds, services: Array.isArray(p.services) ? p.services : (Array.isArray(b.services) ? b.services.map((s) => (typeof s === "string" ? s : s?.name)) : []) };
 }
 
 // one clean fact: no markup, no web address, no raw text; an UNKNOWN or an empty cell is "not known"

@@ -34,6 +34,12 @@
     "text": "{service} near {place}"
    },
    {
+    "id": "g-offer-1",
+    "kind": "query",
+    "audience": "buy",
+    "text": "{offer} {place}"
+   },
+   {
     "id": "g-sell-1",
     "kind": "query",
     "audience": "sell",
@@ -62,6 +68,13 @@
     "kind": "query",
     "audience": "brand",
     "text": "{name} reviews"
+   },
+   {
+    "id": "g-comp-1",
+    "kind": "query",
+    "audience": "brand",
+    "group": "competitor",
+    "text": "{competitor} {home}"
    },
    {
     "id": "g-rec-1",
@@ -100,6 +113,13 @@
     "kind": "query",
     "audience": "brand",
     "text": "{brokerage}"
+   },
+   {
+    "id": "m-comp-1",
+    "kind": "query",
+    "audience": "brand",
+    "group": "competitor",
+    "text": "{competitor} {home}"
    }
   ],
   "bing": [
@@ -114,6 +134,12 @@
     "kind": "query",
     "audience": "buy",
     "text": "{service} near {place}"
+   },
+   {
+    "id": "b-offer-1",
+    "kind": "query",
+    "audience": "buy",
+    "text": "{offer} {place}"
    },
    {
     "id": "b-sell-1",
@@ -132,6 +158,13 @@
     "kind": "query",
     "audience": "brand",
     "text": "{name} reviews"
+   },
+   {
+    "id": "b-comp-1",
+    "kind": "query",
+    "audience": "brand",
+    "group": "competitor",
+    "text": "{competitor} {home}"
    },
    {
     "id": "b-rec-1",
@@ -196,5 +229,18 @@
     "text": "{brokerage} reviews"
    }
   ]
+ },
+ "competitorCaps": {
+  "google": 2,
+  "maps": 2,
+  "bing": 2
+ },
+ "intents": {
+  "buy": "buy a home",
+  "sell": "sell a home",
+  "recruit": "join a real estate brokerage"
+ },
+ "probe": {
+  "vantage": "coffee"
  }
 }

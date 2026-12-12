@@ -12,6 +12,7 @@
 //   capture <url> --out FILE     ONE page: refuses only inside the 45 s pace gap (no stop files; a wall or 429 is recovered, never stopped)
 // Exit codes: 0 ok, 2 usage, 3 BLOCKED (start --egress codespace, capture), 4 SKIPPED (status and start not verified: no allowed US egress).
 // State lives in ~/.claude/state/omnikom-us-vantage (VANTAGE_HOME overrides, tests do): state.json, blocked-until.json, the profile.
+import { loadTemplates } from "./lib-phrase-sheet.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -251,7 +252,7 @@ export async function killBrowser(home) {
 // ---------- status ----------
 const check = (name, ok, detail) => ({ name, ok: !!ok, detail });
 export const PROOF_MAX_MS = 12 * 3600 * 1000;
-export const FOOTER_QUERY = "coffee";
+export const FOOTER_QUERY = loadTemplates().probe.vantage; // the fixed proof phrase lives in phrase-templates.json and is named in the sheet footer (PROBE)
 export const FOOTER_URL = TYPED_HOME;   // the page opened; FOOTER_QUERY is typed into its box, never built into a URL
 /** Type FOOTER_QUERY into the google.com page of session sessionId (one key event per character, Enter, results box checked). opts: googleTyped's (rand, sleep: test seams). */
 export const typeFooterQuery = (cdp, sessionId, opts = {}) => googleTyped({ send: (m, p) => cdp.send(m, p, sessionId) }, FOOTER_QUERY, { atHome: true, ...opts });
