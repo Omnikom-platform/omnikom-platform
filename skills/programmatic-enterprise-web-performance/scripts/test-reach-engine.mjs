@@ -3,6 +3,7 @@
 // start page's search box, the engine's own result picked by its visible host, the query typed in the engine's own box one key event per
 // character. A fake CDP page records every navigate, key, mouse event and sleep; random and sleep are injected. No network, no browser.
 import path from "node:path";
+import vm from "node:vm";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { checker, main } from "./lib-test-kit.mjs";
@@ -60,6 +61,7 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
       }
       if (method === "Runtime.evaluate") {
         const e = String(p.expression || "");
+        try { new vm.Script(e); } catch { return { result: { value: null } }; } // a real page runs only valid JavaScript
         if (e === m.EXPR_LOC) return { result: { value: { href: st.href, host: st.host } } };
         if (dom && (e === m.EXPR_BOX || e === m.EXPR_BOXVALUE)) {
           if (st.mode === "blank") return { result: { value: null } };
@@ -70,7 +72,7 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
         if (e === m.EXPR_BOXVALUE) return { result: { value: st.typed } };
         if (e === m.EXPR_RESULTS && st.mode === "results" && ++st.polls <= navPolls) return { result: { value: [{ i: 0, host: defaultHost, path: "/", ad: false, form: false }, { i: 1, host: defaultHost, path: "/images", ad: false, form: false }] } };
         if (e === m.EXPR_RESULTS) return { result: { value: st.mode === "results" ? itemsFor().map(({ x, y, ...r }) => r) : [] } };
-        const mm = /^REVEAL (\d+)/.exec(e);
+        const mm = /document\.querySelectorAll\("a\[href\]"\)\[(\d+)\]/.exec(e);
         if (mm) { const it = itemsFor()[Number(mm[1])]; return { result: { value: it ? { x: it.x, y: it.y } : null } }; }
         return { result: { value: null } };
       }
@@ -237,6 +239,14 @@ async function scenarios(dir) {
   check("case10 late results: the first lists hold only the start engine's nav links, the engine's host appears on a later poll and is picked", late.r.ok === true && JSON.stringify(late.f.st.clicked) === "[3]" && late.r.host === "www.google.com", JSON.stringify({ r: late.r, clicked: late.f.st.clicked }));
   const never = await reach("google", { navPolls: 1e9 });
   check("case10 never: a list that never holds the host fails after resultsMs with 'no result with the host'", never.r.ok === false && /no result with the host www\.google\.com/.test(never.r.blocked || "") && never.f.st.clicked.length === 0, JSON.stringify(never.r));
+  // 11: every expression sent to the page is valid JavaScript as sent; the reveal is recognised by its body
+  const exprs = Object.entries(m).filter(([k, v]) => /^EXPR_/.test(k) && typeof v === "string").map(([k, v]) => [k, v]);
+  for (const [k, v] of Object.entries(m)) if (/^expr[A-Z]/.test(k) && typeof v === "function") exprs.push([k + "(27)", v(27)]);
+  const synt = exprs.map(([k, v]) => { try { new vm.Script(v); return null; } catch (e) { return k + ": " + e.message; } }).filter(Boolean);
+  check("case11 (g) every exported EXPR_* string and every expr*(i) output compiles as JavaScript (" + exprs.length + " checked)", exprs.length >= 5 && synt.length === 0, JSON.stringify(synt));
+  const rv = mk({ startMode: "results", spec: { host: "www.example.org" } });
+  const rvAt = await rv.f.send("Runtime.evaluate", { expression: m.exprReveal(3), returnByValue: true });
+  check("case11 (h) the fake page evaluates the reveal expression by its body and returns the point of link 3", rvAt.result.value && rvAt.result.value.x === 100 && rvAt.result.value.y === 350, JSON.stringify(rvAt));
   return results;
 }
 
@@ -246,6 +256,7 @@ const MUTANTS = [
   { name: "r2 typePhrase sends a char event", patches: [{ file: LR, from: "await typeKey(conn, ch);", to: "await typeKey(conn, ch); await conn.send('Input.dispatchKeyEvent', { type: 'char', key: ch, text: ch });" }], expect: [/^case1 google: the word/, /^case5/] },
   { name: "f1 the shadow walk is removed", patches: [{ file: LR, from: 'if(x.shadowRoot&&c[1]<8)q.push([x.shadowRoot,c[1]+1])', to: '' }], expect: [/^case8 shadow: the box 4 shadow roots deep/, /^case8 shadow: the box value/] },
   { name: "f3 the results wait takes the first non-empty list", patches: [{ file: LR, from: "(v) => Array.isArray(v) && pickResult(v, spec)", to: "(v) => Array.isArray(v) && v.length > 0" }], expect: [/^case10 late results/] },
+  { name: "f4 the REVEAL marker is put back in front of the expression", patches: [{ file: LR, from: "export const exprReveal = (i) => '(function(){var a=", to: "export const exprReveal = (i) => 'REVEAL ' + Number(i) + ' ' + '(function(){var a=" }], expect: [/^case11 \(g\)/] },
   { name: "r3 typeQuery accepts site:", patches: [{ file: LR, from: "checkQuery(query);", to: "if (false) checkQuery(query);" }], expect: [/^case4 refused/] },
 ];
 
