@@ -1,5 +1,5 @@
 # full.yml (CI-DIET, owner M424): the heavy sweep, off the land path. Today's ci.yml jobs, commands unchanged, as two matrix jobs: checks (11 entries,
-# max-parallel 4) and mutants (CLI 15, functions 4, search skill 4 shards, dashboard unit mutants 1; max-parallel 7): 11 runners at most, so 9 of the account's 20 stay free
+# max-parallel 4) and mutants (CLI 15, functions 4, search skill 5 shards, dashboard unit mutants 1; max-parallel 7): 11 runners at most, so 9 of the account's 20 stay free
 # for a land run (ci.yml, 9 jobs). the secret and workflow scans run in ci.yml only. Runs nightly at 02:17 UTC on master, on demand, and on check/*/*-fullproof
 # branches (the proof of this file before a land); not on every push to master. One run at a time, one waiting (group full, never cancelled): lands coalesce. A red run mails
 # ALERTS_TO (job alert, tools/omnikom-cli/lib/full-alert.mjs) with the run link, the red entries and the commits since the last green run;
@@ -290,36 +290,44 @@ jobs:
               node apps/dashboard/tests/unit-mutants.mjs
           - id: search-skill-mutants-1
             # owner: seo-and-audits
-            name: search skill mutants, shard 1 of 4
+            name: search skill mutants, shard 1 of 5
             timeout: 50
             deno: false
             postgres: false
             command: |
-              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 1/4
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 1/5
           - id: search-skill-mutants-2
             # owner: seo-and-audits
-            name: search skill mutants, shard 2 of 4
+            name: search skill mutants, shard 2 of 5
             timeout: 50
             deno: false
             postgres: false
             command: |
-              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 2/4
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 2/5
           - id: search-skill-mutants-3
             # owner: seo-and-audits
-            name: search skill mutants, shard 3 of 4
+            name: search skill mutants, shard 3 of 5
             timeout: 50
             deno: false
             postgres: false
             command: |
-              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/4
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/5
           - id: search-skill-mutants-4
             # owner: seo-and-audits
-            name: search skill mutants, shard 4 of 4
+            name: search skill mutants, shard 4 of 5
             timeout: 50
             deno: false
             postgres: false
             command: |
-              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 4/4
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 4/5
+          - id: search-skill-mutants-5
+            # owner: seo-and-audits
+            name: search skill mutants, shard 5 of 5
+            timeout: 50
+            deno: false
+            postgres: false
+            command: |
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 5/5
           - id: search-skill-long-mutants
             # owner: seo-and-audits
             name: search skill long mutants
