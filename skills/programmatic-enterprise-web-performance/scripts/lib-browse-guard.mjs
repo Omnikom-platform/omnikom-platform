@@ -100,6 +100,9 @@ export const EXEMPT = [
   { file: 'skills/programmatic-enterprise-web-performance/collector/src/stream-collect.mjs', match: 'google.com/complete/search', reason: 'owner 2026-12-12 16:52: OmniFrame network request - no browser, no results page, proven IP-independent 2026-12-02' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/request-lane.mjs', match: 'google.com/complete/search', reason: 'owner 2026-12-12 16:52: OmniFrame network request - no browser, no results page, proven IP-independent 2026-12-02' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/request-lane.mjs', match: 'osjson.aspx', reason: 'owner 2026-12-12 16:52: OmniFrame network request - no browser, no results page, proven IP-independent 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs', match: "'https://www.google.com/maps/search/'", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs', match: "'?hl=en&gl=us'", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: "trends.google.com/trends/explore", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
 ];
 
 // a violation is pending when an entry names its file and a substring of its line
