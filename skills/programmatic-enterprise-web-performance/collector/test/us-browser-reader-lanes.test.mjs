@@ -36,7 +36,7 @@ test('L1 two parallel lanes each connect to their own Edge port', async () => {
   const s = stubs();
   const prevLocal = process.env.LOCALAPPDATA, base = fs.mkdtempSync(path.join(os.tmpdir(), 'lanes-')); process.env.LOCALAPPDATA = base;   // the reader's profile root: this test's own temp folder, never the machine's
   // PROFILE-WARM: withEdge takes only a profile folder marked warm; each lane gets its own invented warm profile (profile.json state warm)
-  const dirs = ['omnikom-google-us-a', 'omnikom-google-us-b'].map((n) => { const d = path.join(base, n); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'profile.json'), JSON.stringify({ state: 'warm', exit: 'us' })); return d; });
+  const dirs = [['omnikom-google-us-a', 'us'], ['omnikom-google-us2-a', 'us2']].map(([n, e]) => { const d = path.join(base, n); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'profile.json'), JSON.stringify({ state: 'warm', exit: e })); return d; });   // lane 2 runs on socksPort 1082 = exit us2: its profile is marked us2 (a profile is never shared between exits)
   const lane = (socksPort, profileDir) => withEdge({ profileDir, socksPort, deps: s.deps }, async (conn) => conn.url);   // one Edge per warm profile: parallel lanes are two profiles
   let urls;
   try { urls = await Promise.all([lane(1081, dirs[0]), lane(1082, dirs[1])]); } finally { for (const x of s.servers) x.close(); if (prevLocal === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = prevLocal; fs.rmSync(base, { recursive: true, force: true, maxRetries: 0 }); }
