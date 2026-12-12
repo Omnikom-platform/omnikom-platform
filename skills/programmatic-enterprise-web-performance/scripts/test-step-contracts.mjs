@@ -15,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { runner, J, W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
+import { writeSheet, buildSheet, intakeFromBusiness, loadTemplates, markOk } from "./lib-phrase-sheet.mjs";   // fixture only: the grid world's phrase sheet (BROWSE-JOIN4)
 
 const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -174,7 +175,7 @@ console.log("stand-in crawl done");
       const importFiles = (dirName, files) => Object.fromEntries(Object.entries(files).map(([f, body]) => [`captures/${dirName}/${f}`, body]));
       const IMPORTERS = [
         ["local-rank-import", "local/rank", { "google-roof-repair-tracy.json": { engine: "google", query: "roof repair Tracy", city: "Tracy, CA", count: 12, err: null, myRank: 2, top5: [{ rank: 1, name: "Ridge Roofs" }], capturedAt: "2026-10-21T10:00:00Z", capturedIn: "omnikom collector (plain request, US exit)" } }],
-        ["index-import", "index", { "google.json": { ...cap, engine: "google", query: `site:${TH}`, resultCountText: "About 1,230 results", listedUrls: [TURL, `${TURL}a`, `${TURL}b`], serviceChecks: [{ service: "Hard Money Loans", listed: true, url: `${TURL}a` }, { service: "bridge loans", listed: false }] }, "bing.json": { ...cap, engine: "bing", query: `site:${TH}`, resultCount: 12, listedUrls: [TURL], serviceChecks: [{ service: "bridge loans", listed: true }] } }],
+        ["index-import", "index", { "google.json": { ...cap, engine: "google", query: "Sample Valley Realty", matchedHost: TH, resultCountText: "About 1,230 results", listedUrls: [TURL, `${TURL}a`, `${TURL}b`], serviceChecks: [{ service: "Hard Money Loans", listed: true, url: `${TURL}a` }, { service: "bridge loans", listed: false }] }, "bing.json": { ...cap, engine: "bing", query: "Sample Valley Realty", matchedHost: TH, resultCount: 12, listedUrls: [TURL], serviceChecks: [{ service: "bridge loans", listed: true }] } }],
         ["trends-import", "trends", { "hard-money.json": { ...cap, service: "Hard money loans", period: "past 12 months", geo: "US", address: "https://trends.google.com/trends/explore?q=hard%20money", regions: [{ name: "California", value: 87 }, { name: "Texas", value: 100 }, { name: "Florida", value: 61 }], metros: [{ name: "Sacramento CA", value: 100 }, { name: "Fresno CA", value: 55 }], client: { state: "California", metro: "Sacramento CA" } } }],
         ["ai-import", "ai", { "chatgpt-1.json": { ...cap, engine: "chatgpt", type: "buyer", question: "who lends on rentals in Sacramento", answerText: "Sample Valley Realty and Kiavi both lend on rentals.", named: true, competitorsNamed: ["Kiavi"], citedSources: ["https://www.kiavi.com/a"] }, "perplexity-1.json": { ...cap, engine: "perplexity", type: "buyer", question: "best hard money lender Sacramento", answerText: "Lima One and Kiavi lead the list.", named: false, competitorsNamed: ["Kiavi", "Lima One"], citedSources: ["https://www.kiavi.com/b"] } }],
         ["reputation-import", "reputation", { "client-google.json": { ...cap, subject: "client", site: "google", listed: true, rating: 4.8, reviewCount: 100, newestReviewDate: day(20), complaintCount: null }, "client-yelp.json": { ...cap, subject: "client", site: "yelp", listed: false } }],
@@ -188,6 +189,7 @@ console.log("stand-in crawl done");
       // the local grid (the B group above): the plan writes requests.json from the cities, their sourced centres and the query templates of config.json; the import reads a capture made for a point
       const gridFiles = { "captures/local/grid/cities.json": [{ city: "Tracy, CA", lat: 37.7397, lng: -121.4252, source: "https://en.wikipedia.org/wiki/Tracy,_California", readAt: "2026-11-10" }, { city: "Elk Grove, CA", lat: 38.4088, lng: -121.3716, source: "https://en.wikipedia.org/wiki/Elk_Grove,_California", readAt: "2026-11-10" }], "captures/local/grid/config.json": { n: 3, spacingKm: 3, queryTemplates: ["realtor in {city}"], maxCaptures: 200 }, "approved/business.json": BIZ };
       const gw = worldT("grid", gridFiles);
+      writeSheet(gw.pewp, buildSheet(intakeFromBusiness(BIZ), loadTemplates(), [])); markOk(gw.pewp);   // fixture only (BROWSE-JOIN4): local-grid plan takes its maps phrases from the sheet after "sheet ok" (local-grid.mjs runGridPlan)
       tcheck("local-grid-plan", await stepRun("local-grid-plan", gw));
       const requested = J(path.join(gw.pewp, "captures", "local", "grid", "requests.json")).requests[0];
       W(path.join(gw.pewp, "captures", "local", "grid", `${requested.id}.json`), { ...requested.template, viewport: { lat: requested.point.lat, lng: requested.point.lng, zoom: 14 }, device: "desktop", capturedAt: ago(1), capturedIn: "owner's Edge", pack: [{ position: 1, name: "Sample Valley Realty", rating: 4.9, reviews: 20, sponsored: false }, { position: 2, name: "Rival Realty", rating: 4.5, reviews: 10, sponsored: false }] });
