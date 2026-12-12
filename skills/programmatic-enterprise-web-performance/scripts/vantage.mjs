@@ -22,7 +22,7 @@ import { KeepError } from "./lib-keep.mjs";
 import { randomUUID } from "node:crypto";
 import { recoverWall } from "./lib-wall-io.mjs";
 import { googleTyped } from "./lib-google-typed.mjs";
-import { reachEngine, typeQuery, START_PAGE, ENGINES } from "./lib-reach-engine.mjs";   // every engine is reached by its name from the start page (CLAUDE.md rule 4)
+import { reachEngine, reachedConn, typeQuery, START_PAGE, ENGINES } from "./lib-reach-engine.mjs";   // every engine is reached by its name from the start page (CLAUDE.md rule 4)
 import { signalsFromEnv } from "./lib-signals.mjs";   // Google is read like a person: the query is typed (CLAUDE.md rule 4, owner 2026-12-12)
 import { isMain } from "./lib-main.mjs";
 import { fileURLToPath } from "node:url";
@@ -207,9 +207,17 @@ export const evalIn = async (cdp, sessionId, expression) => {
 };
 /** Reach an engine by NAME from the start page of the open tab (lib-reach-engine.mjs), the tab session's own commands; signals ON by default (PEWP_SIGNALS). opts.reach, opts.env: test seams. -> reachEngine's result with defaultSearchHost. */
 export async function reachInTab(cdp, sessionId, engine, opts = {}) {
-  const { reach = reachEngine, env = process.env, ...rest } = opts;
-  return reach({ send: (m, p) => cdp.send(m, p, sessionId) }, engine, { signals: signalsFromEnv(env), ...rest });
+  const { reach = reachEngine, env = process.env, targetId = null, ...rest } = opts;
+  return reach(tabConn(cdp, sessionId, targetId), engine, { signals: signalsFromEnv(env), ...rest });
 }
+/** The conn of one tab of the browser. A result that opens in a NEW tab is attached by adopt; the tab list and the close go through the browser connection. -> reachEngine's result carries the adopted tab's targetId and sessionId. */
+export const tabConn = (cdp, sessionId, targetId = null, opened = []) => ({
+  targetId, sessionId,
+  send: (m, p) => cdp.send(m, p, sessionId),
+  listTargets: () => cdp.send("Target.getTargets", {}),
+  closeTab: (id) => cdp.send("Target.closeTarget", { targetId: id }),
+  adopt: async ({ targetId: tid }) => { const at = await cdp.send("Target.attachToTarget", { targetId: tid, flatten: true }); opened.push(tid); return tabConn(cdp, at.sessionId, tid, opened); },
+});
 export const closePage = async (cdp, targetId) => { try { await cdp.send("Target.closeTarget", { targetId }); } catch { /* already gone */ } };
 // owner 2026-12-01/02: tick a robot checkbox and bypass; a lingering wall is hard-refreshed (clearWall). Best-effort, never stops the run.
 export const tickBoxBypass = (cdp, sessionId) => recoverWall({
@@ -302,21 +310,23 @@ export async function footerProof(cdp, home, shotDir) {
   const wait = gapRemaining(readState(home), "google"); if (wait) await sleep(wait);
   const st = readState(home); st.last = { ...(st.last || {}), google: Date.now() }; writeState(st, home);
   const g = await openPage(cdp, START_PAGE);   // the tab opens on the start page; Google is reached by its name below
-  const reached = await reachInTab(cdp, g.sessionId, "google").catch((e) => ({ ok: false, blocked: String(e.message || e).slice(0, 120), defaultSearchHost: null }));   // never changes a setting; the default search host is recorded
-  await tickBoxBypass(cdp, g.sessionId).catch(() => {}); // tick a robot checkbox up front and bypass
-  const typed = await typeFooterQuery(cdp, g.sessionId).catch(() => ({ matched: false }));
-  const f = await evalIn(cdp, g.sessionId, READ_FOOTER);
+  const reached = await reachInTab(cdp, g.sessionId, "google", { targetId: g.targetId }).catch((e) => ({ ok: false, blocked: String(e.message || e).slice(0, 120), defaultSearchHost: null }));   // never changes a setting; the default search host is recorded
+  const tab = reached.sessionId ? { sessionId: reached.sessionId, targetId: reached.targetId } : g;   // the tab the click opened, when it opened one
+  await tickBoxBypass(cdp, tab.sessionId).catch(() => {}); // tick a robot checkbox up front and bypass
+  const typed = await typeFooterQuery(cdp, tab.sessionId).catch(() => ({ matched: false }));
+  const f = await evalIn(cdp, tab.sessionId, READ_FOOTER);
   const proof = { ok: false, at: new Date().toISOString(), session: readState(home).session, query: FOOTER_QUERY, url: f.url, footer: f.footer, footerLocation: null, why: "", defaultSearchHost: reached.defaultSearchHost ?? null, reached: reached.ok === true };
   if (!typed.matched && !looksLikeRobotCheck(f.url, f.body)) { proof.why = `the Google results box did not hold the typed query "${FOOTER_QUERY}" (query-mismatch)`; }
   else if (looksLikeRobotCheck(f.url, f.body)) { proof.why = "Google showed a robot check that did not clear after tick, refresh and tab restart; no stop, the browser stays up for other hosts"; }
   else { proof.footerLocation = footerLocationOf(f.footer, f.body); const v = footerVerdict(proof.footerLocation); proof.ok = v.ok; proof.why = v.why; }
   try {
-    const shot = await cdp.send("Page.captureScreenshot", { format: "png" }, g.sessionId, 20_000);
+    const shot = await cdp.send("Page.captureScreenshot", { format: "png" }, tab.sessionId, 20_000);
     const dir = shotDir || home; fs.mkdirSync(dir, { recursive: true });
     proof.screenshot = path.join(dir, `footer-proof-${proof.at.replace(/[:.]/g, "-")}.png`);
     fs.writeFileSync(proof.screenshot, Buffer.from(shot.data, "base64"));
   } catch { /* the proof stands without it */ }
-  await closePage(cdp, g.targetId);
+  await closePage(cdp, tab.targetId);
+  if (tab.targetId !== g.targetId) await closePage(cdp, g.targetId);
   const s2 = readState(home); s2.footerProof = proof; writeState(s2, home);
   return proof;
 }
@@ -543,9 +553,10 @@ async function cmdCapture(a) {
   try {
     let p = await openPage(cdp, url);
     if (byName) {   // the engine is reached by its name from the start page, then the query is typed in its own box (CLAUDE.md rule 4)
-      const reach = await reachInTab(cdp, p.sessionId, engine);
+      const reach = await reachInTab(cdp, p.sessionId, engine, { targetId: p.targetId });
       if (!reach.ok) { console.log(`BLOCKED: ${engine} not reached: ${reach.blocked} | unblocks: the start-page search shows the ${engine} result; default search host ${reach.defaultSearchHost || "unknown"}`); return 3; }
-      const typed = await typeQuery({ send: (m, pp) => cdp.send(m, pp, p.sessionId) }, query);
+      if (reach.sessionId) p = { ...p, sessionId: reach.sessionId, targetId: reach.targetId };   // the click opened the result in a new tab: it is the tab from here on
+      const typed = await typeQuery(reachedConn(reach, { send: (m, pp) => cdp.send(m, pp, p.sessionId) }), query);
       if (!typed.ok || !typed.matched) { console.log(`BLOCKED: the ${engine} box did not hold the typed phrase | unblocks: read ${a.out} and retry`); return 3; }
     }
     // owner 2026-12-02: recover the sanctioned way — tick the checkbox, else hard-refresh, else restart the tab, keyed on the real HTTP status from the CDP Network domain. Never a stop.
@@ -555,7 +566,7 @@ async function cmdCapture(a) {
       reload: async () => { await cdp.send("Page.reload", { ignoreCache: true }, p.sessionId, 20000); await sleep(2500); },
       clickXY: async (x, y) => { await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); },
       status: () => p.status(),
-      restart: async () => { p.detach(); await closePage(cdp, p.targetId); p = await openPage(cdp, url); if (byName) { await reachInTab(cdp, p.sessionId, engine); await typeQuery({ send: (m, pp) => cdp.send(m, pp, p.sessionId) }, query); } },
+      restart: async () => { p.detach(); await closePage(cdp, p.targetId); p = await openPage(cdp, url); if (byName) { const rr = await reachInTab(cdp, p.sessionId, engine, { targetId: p.targetId }); if (rr.sessionId) p = { ...p, sessionId: rr.sessionId, targetId: rr.targetId }; await typeQuery(reachedConn(rr, { send: (m, pp) => cdp.send(m, pp, p.sessionId) }), query); } },
       sleep: () => sleep(1500),
     });
     const recovered = await recover().catch(() => ({ cleared: false }));

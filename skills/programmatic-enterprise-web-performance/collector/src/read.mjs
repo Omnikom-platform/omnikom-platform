@@ -1,6 +1,6 @@
 import { classifyBlock } from './diagnose.mjs';
 import { googleTyped } from '../../scripts/lib-google-typed.mjs';
-import { START_PAGE, reachEngine, typeQuery, isEngineHost } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
+import { START_PAGE, reachEngine, reachedConn, typeQuery, isEngineHost } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
 // The entry url of a read (CLAUDE.md rule 4, BROWSE-LIKE-A-PERSON): a typed or reached read opens the browser's own start page, never an engine link.
 // strict (default ON): any search or AI engine host as the url is refused (throw): every ENGINES host and alt with its subdomains, Google with any country ending.
 // There is no allow option: the plain tbm=map request is not loaded by readPage (google-local.mjs makes it as a plain request, no page).
@@ -12,14 +12,37 @@ export function entryUrl({ url, typed = null, reach = null, strict = true }) {
 
 // Type the query into the google.com page the tab shows: one key event per character, a pause, Enter, the results box checked (lib-google-typed.mjs).
 // The patchright page is driven through its own CDP session; nothing is navigated here.
+// The seams that let the reach step adopt a result that opens in a NEW tab: the tab list and the close go through the browser's own CDP session, and adopt
+// attaches a session to the page whose target id was named; the page itself comes back in out.adopted (the caller works on it from then on).
+async function adoptSeams(page) {
+  const ctx = page.context(), out = { adopted: null }, opened = [];
+  let bs = null;
+  try { const br = ctx.browser(); if (br && br.newBrowserCDPSession) bs = await br.newBrowserCDPSession(); } catch { /* no browser-level session: no adopt, the reach step says so */ }
+  if (!bs) return { seams: {}, out, done: async () => {} };
+  const seams = {
+    listTargets: () => bs.send('Target.getTargets', {}),
+    closeTab: (id) => bs.send('Target.closeTarget', { targetId: id }),
+    adopt: async ({ targetId }) => {
+      for (const pg of ctx.pages()) {
+        const s = await ctx.newCDPSession(pg); opened.push(s);
+        const info = await s.send('Target.getTargetInfo', {}).catch(() => null);
+        if (info && info.targetInfo && info.targetInfo.targetId === targetId) { out.adopted = pg; return { sessionId: null, conn: { send: (m, p) => s.send(m, p) } }; }
+      }
+      return null;
+    },
+  };
+  return { seams, out, done: async () => { for (const s of [...opened, bs]) await s.detach().catch(() => {}); } };
+}
+
 export async function typeIntoPage(page, typed, opts = {}) {
   const { reach = true, ...rest } = opts;
   const cdp = await page.context().newCDPSession(page);
+  const ad = await adoptSeams(page);
   try {
-    const conn = { send: (m, p) => cdp.send(m, p) };
-    if (reach) { const rr = await reachEngine(conn, 'google', {}); if (!rr.ok) return { html: '', boxValue: null, matched: false, pages: 0, noBox: true, blocked: rr.blocked }; }   // the start page, the word typed, the result picked by its host (lib-reach-engine.mjs)
-    return await googleTyped(conn, typed.query, { atHome: true, pages: typed.pages || 1, settleMs: 0, ...rest }); }
-  finally { await cdp.detach().catch(() => {}); }
+    let conn = { send: (m, p) => cdp.send(m, p), ...ad.seams };
+    if (reach) { const rr = await reachEngine(conn, 'google', {}); if (!rr.ok) return { html: '', boxValue: null, matched: false, pages: 0, noBox: true, blocked: rr.blocked }; conn = reachedConn(rr, conn); }   // the start page, the word typed, the result picked by its host (lib-reach-engine.mjs); a result opened in a new tab is the tab from here on
+    return { ...(await googleTyped(conn, typed.query, { atHome: true, pages: typed.pages || 1, settleMs: 0, ...rest })), adoptedPage: ad.out.adopted }; }
+  finally { await ad.done(); await cdp.detach().catch(() => {}); }
 }
 
 // The browser parts load where the browser opens, not when this file loads: the curl-only reads (the directories) import this file
@@ -103,23 +126,26 @@ export async function readPage({ url, selector, egress = 'us', profileId = 'read
     let typedErr = null;
     if (typed) {
       const t = await typeIntoPage(page, typed);
+      if (t.adoptedPage) page = t.adoptedPage;   // the result opened in a new tab: the read goes on there
       rec.typed = { query: typed.query, matched: t.matched, boxValue: t.boxValue };
       if (!t.matched) typedErr = t.noBox ? 'no-search-box' : 'query-mismatch';
     }
     if (reach) {
       const cdp = await page.context().newCDPSession(page);
+      const ad = await adoptSeams(page);
       try {
-        const conn = { send: (m, p) => cdp.send(m, p) };
+        const conn = { send: (m, p) => cdp.send(m, p), ...ad.seams };
         const rr = await reachEngine(conn, reach.engine, {});
         if (!rr.ok) typedErr = 'engine-not-reached: ' + rr.blocked;
         else {
-          const t = await typeQuery(conn, reach.query, {});
+          const t = await typeQuery(reachedConn(rr, conn), reach.query, {});
+          if (ad.out.adopted) page = ad.out.adopted;   // the result opened in a new tab: the read goes on there
           rec.typed = { query: reach.query, matched: t.matched, boxValue: t.boxValue, defaultSearchHost: rr.defaultSearchHost };
           if (!t.matched) typedErr = t.blocked || 'query-mismatch';
           await page.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
           await page.waitForTimeout(rand(2500, 4000));
         }
-      } finally { await cdp.detach().catch(() => {}); }
+      } finally { await ad.done(); await cdp.detach().catch(() => {}); }
     }
     if (Array.isArray(actions)) { for (const a of actions) {
       try {
