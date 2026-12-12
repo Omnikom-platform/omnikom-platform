@@ -23,8 +23,8 @@ const skill = path.dirname(dir);
 // ---------------------------------------------------------------- mutants
 if (args.includes("--mutants") || args.includes("--targets-only")) {
   const MUT = [
-    { id: "checked-file-not-an-input", file: "../pipeline.json", from: '"{pewp}/analysis.checked.json",\n    "{pewp}/analysis.sheet.json",\n    "{pewp}/profile.json"', to: '"{pewp}/analysis.sheet.json",\n    "{pewp}/profile.json"', red: "case 3:" },
-    { id: "judge-not-a-dependency", file: "../pipeline.json", from: '"dependsOn": [\n    "analysis-judge",\n    "verify"\n   ],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', to: '"dependsOn": [\n    "verify"\n   ],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', red: "case 1:" },
+    { id: "checked-file-not-an-input", file: "../pipeline.json", from: '"{pewp}/analysis.checked.json",\n    "{pewp}/analysis.sheet.json",\n    "{pewp}/writer.json"', to: '"{pewp}/analysis.sheet.json",\n    "{pewp}/writer.json"', red: "case 3:" },
+    { id: "judge-not-a-dependency", file: "../pipeline.json", from: '"dependsOn": [\n    "analysis-judge",\n    "audit-writer",\n    "verify"\n   ],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', to: '"dependsOn": [\n    "audit-writer",\n    "verify"\n   ],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', red: "case 1:" },
     { id: "engine-log-an-input", file: "../pipeline.json", from: '"inputs": [\n    "{pewp}/analysis.json",', to: '"inputs": [\n    "{pewp}/seo-run.json",\n    "{pewp}/analysis.json",', red: "case 4:" },
     { id: "copy-outputs-empty", file: "../pipeline.json", from: '"outputs": [\n    "{pewp}/client-copy/*.html",\n    "{pewp}/client-copy/numbers-*.tsv",\n    "{pewp}/domain-facts/lead.json"\n   ],', to: '"outputs": [],', red: "case 1:" },
     { id: "lead-not-an-output", file: "../pipeline.json", from: '"{pewp}/client-copy/numbers-*.tsv",\n    "{pewp}/domain-facts/lead.json"\n   ],\n   "dependsOn"', to: '"{pewp}/client-copy/numbers-*.tsv"\n   ],\n   "dependsOn"', red: "case 1:" },
@@ -33,7 +33,7 @@ if (args.includes("--mutants") || args.includes("--targets-only")) {
     { id: "pdf-no-input", file: "../pipeline.json", from: '"inputs": [\n    "{pewp}/client-copy/*.html"\n   ],', to: '"inputs": [],', red: "case 7:" },
     { id: "the-old-script", file: "../pipeline.json", from: '"script": "scripts/analysis-copy.mjs"', to: '"script": "scripts/client-copy.mjs"', red: "case 1:" },
     { id: "out-folder-moved", file: "../pipeline.json", from: '"--out",\n    "{pewp}/client-copy"', to: '"--out",\n    "{pewp}/copy"', red: "case 1:" },
-    { id: "profile-not-an-input", file: "../pipeline.json", from: '"{pewp}/analysis.sheet.json",\n    "{pewp}/profile.json"\n   ],\n   "outputs": [\n    "{pewp}/client-copy/*.html"', to: '"{pewp}/analysis.sheet.json"\n   ],\n   "outputs": [\n    "{pewp}/client-copy/*.html"', red: "case 4:" },
+    { id: "profile-not-an-input", file: "../pipeline.json", from: '"{pewp}/writer.answer.json",\n    "{pewp}/profile.json"\n   ],\n   "outputs": [\n    "{pewp}/client-copy/*.html"', to: '"{pewp}/writer.answer.json"\n   ],\n   "outputs": [\n    "{pewp}/client-copy/*.html"', red: "case 4:" },
     { id: "numbers-sheet-not-evidence", file: "../pipeline.json", from: '"evidence": [\n    "{pewp}/client-copy/*.html",\n    "{pewp}/client-copy/numbers-*.tsv"\n   ],', to: '"evidence": [\n    "{pewp}/client-copy/*.html"\n   ],', red: "case 5:" },
   ];
   // --targets-only (mutant-targets.mjs, the landing-time check, 2026-12-10): count each "from" in its file, as runOne does; starts nothing
@@ -115,19 +115,19 @@ try {
     const noClient = ok && !J(C).includes("{client}") && !J(P).includes("{client}");
     check("case 1: the real manifest holds client-copy and client-copy-pdf as designed: script, args, inputs, outputs, evidence, dependsOn, needsBrowser, heavy, hits, kind, no {client}, and it is valid",
       ok && C.script === "scripts/analysis-copy.mjs" && J(C.args) === J(["{key}", "--pewp", "{pewp}", "--out", "{pewp}/client-copy"])
-      && J(C.outputs) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv", "{pewp}/domain-facts/lead.json"]) && J(C.evidence) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv"]) && C.needsBrowser === "none" && C.heavy === false && C.hits === "none" && C.kind === "derived" && J(C.dependsOn) === J(["analysis-judge", "verify"])
+      && J(C.outputs) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv", "{pewp}/domain-facts/lead.json"]) && J(C.evidence) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv"]) && C.needsBrowser === "none" && C.heavy === false && C.hits === "none" && C.kind === "derived" && J(C.dependsOn) === J(["analysis-judge", "audit-writer", "verify"])
       && P.script === "scripts/client-copy-pdf.mjs" && J(P.args) === J(["{pewp}/client-copy"]) && J(P.outputs) === J(["{pewp}/client-copy/*.pdf"]) && J(P.evidence) === J(P.outputs)
       && P.needsBrowser === "headless" && P.heavy === true && P.hits === "none" && P.kind === "derived" && P.timeoutMinutes === 20 && noClient && valid.ok === true,
       J({ C: C && { args: C.args, outputs: C.outputs, evidence: C.evidence, heavy: C.heavy }, P: P && { args: P.args, outputs: P.outputs, heavy: P.heavy, needsBrowser: P.needsBrowser }, noClient, valid: valid.ok ? true : (valid.problems || []).slice(0, 2) || valid.err }));
   }
   // case 2: what the copy reads, and the writer of it
   {
-    const want = ["{pewp}/analysis.json", "{pewp}/analysis.checked.json", "{pewp}/analysis.sheet.json", "{pewp}/profile.json"];
-    const drop = (id) => { const m = structuredClone(man); for (const s of m.steps.filter((x) => x.id === "client-copy" || x.id === "verify")) s.dependsOn = s.dependsOn.filter((d) => d !== id); /* verify waits for the judge too (ENGINE-F9), so the judge is cut from both paths */ const v = lib.validateManifest(m, { skillDir: skill }); return v.problems.some((p) => p.rule === "input-order" && p.step === "client-copy"); };
-    const dropped = C ? ["analysis-judge"].map((id) => [id, drop(id)]) : [];
+    const want = ["{pewp}/analysis.json", "{pewp}/analysis.checked.json", "{pewp}/analysis.sheet.json", "{pewp}/writer.json", "{pewp}/writer.sheet.json", "{pewp}/writer.answer.json", "{pewp}/profile.json"];
+    const drop = (id) => { const m = structuredClone(man); for (const s of m.steps.filter((x) => x.id === "client-copy" || (x.id === "verify" && id === "analysis-judge"))) s.dependsOn = s.dependsOn.filter((d) => d !== id); /* verify waits for the judge too (ENGINE-F9), so the judge is cut from both paths */ const v = lib.validateManifest(m, { skillDir: skill }); return v.problems.some((p) => p.rule === "input-order" && p.step === "client-copy"); };
+    const dropped = C ? ["analysis-judge", "audit-writer"].map((id) => [id, drop(id)]) : [];
     const own = lib.validateManifest(man, { skillDir: skill }).problems.filter((p) => p.rule === "input-order").map((p) => p.step);
-    check("case 2: client-copy lists the four files analysis-copy.mjs reads (the three analysis files and the profile) and depends on the writer of them, the judge",
-      !!C && J(C.inputs) === J(want) && !C.inputs.includes("{pewp}/seo-run.json") && dropped.length === 1 && dropped.every(([, bad]) => bad) && own.length === 0,
+    check("case 2: client-copy lists the files analysis-copy.mjs reads (the three analysis files, the three files of the audit writer and the profile) and depends on the writers of them, the judge and the audit writer",
+      !!C && J(C.inputs) === J(want) && !C.inputs.includes("{pewp}/seo-run.json") && dropped.length === 2 && dropped.every(([, bad]) => bad) && own.length === 0,
       J({ steps: !!C, inputs: C && C.inputs, dropGivesInputOrder: dropped, inputOrderProblemsOfTheRealManifest: own }));
   }
   // case 3: THE FAULT
@@ -139,10 +139,10 @@ try {
   // case 4: any source file, not the engine's log
   {
     const one = (p) => { const r = adopt(C, world({ [p]: { mtimeMs: T - 10 * MIN } })); return [p.split("/").slice(-2).join("/"), r.ok, r.rule]; };
-    const got = C ? [inputOf("analysis.json"), inputOf("analysis.checked.json"), inputOf("analysis.sheet.json"), inputOf("profile.json")].map(one) : [];
+    const got = C ? [inputOf("analysis.json"), inputOf("analysis.checked.json"), inputOf("analysis.sheet.json"), inputOf("writer.json"), inputOf("writer.sheet.json"), inputOf("writer.answer.json"), inputOf("profile.json")].map(one) : [];
     const log = C ? adopt(C, world({ "/r/p/seo-run.json": { mtimeMs: T - 5 * MIN } })) : null;
     check("case 4: any analysis file or the profile written after the copy makes the step not done, the engine's log does not",
-      got.length === 4 && got.every(([, ok, rule]) => ok === false && rule === "input-newer") && !!log && log.ok === true && !C.inputs.some((x) => /seo-run\.json$/.test(x)), J({ got, log: log && [log.ok, log.rule] }));
+      got.length === 7 && got.every(([, ok, rule]) => ok === false && rule === "input-newer") && !!log && log.ok === true && !C.inputs.some((x) => /seo-run\.json$/.test(x)), J({ got, log: log && [log.ok, log.rule] }));
   }
   // case 5: the copy's evidence is its own html and numbers sheet, whatever the client file names them
   {
