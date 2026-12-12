@@ -75,6 +75,13 @@ export function makeAddressGuard({ ip, dir = guardDir(), ...rest } = {}) {
 }
 
 export const usProofOf = (port, usOk, needed) => (needed ? { port, loc: usOk ? "US" : "NOT PROVEN", provedBefore: "the first Google request", at: new Date().toISOString() } : null);
+// one row per station for run-timing.json (BROWSE-TIMING2; the shape lib-run-timing reads): runs one station, times it with the lane's clock, counts the walls (stops) it added; a throw is a row with exit 1, never a lost lane
+export async function runStation(station, fn, { now = Date.now, stops = [] } = {}) {
+  const t0 = now(), s0 = stops.length; let result = null, error = null;
+  try { result = await fn(); } catch (e) { error = String(e?.message || e); }
+  const t1 = now(), walls = stops.length - s0;
+  return { result, error, row: { station, phrases: Number(result?.phrases ?? result?.asked ?? result?.seeds ?? 0) || 0, started: new Date(t0).toISOString(), ended: new Date(t1).toISOString(), ms: Math.max(0, t1 - t0), walls, exit: error ? 1 : 0, blocked: !!error || walls > 0 || result?.state === "NOT MEASURED" } };
+}
 const wr = (file, obj) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(obj, null, 1) + "\n"); };
 
 // the engine parts: Google and Bing suggestions, the Google ads library and Bing Maps are reached by NAME in a browser (work-lane.mjs); here only the sheet's phrases are listed for them.
@@ -133,14 +140,14 @@ if (isMain(import.meta.url)) {
   const startedAt = new Date().toISOString(), t0 = Date.now(), parts = {};
   try { Object.assign(parts, engineParts({ pewp: ctx.pewp, only })); }   // the engine phrases come from the sheet after "sheet ok": no sheet = BLOCKED, no ok = WAIT
   catch (e) { console.log(e.message); process.exit(/^WAIT/.test(e.message) ? 3 : 1); }
-  const tasks = [];
+  const tasks = [], stations = [];
   const own = J(path.join(ctx.pewp, "intake-facts.json")) || {}, links = JSON.stringify(own);
-  if (only.includes("social")) tasks.push((async () => { if (!usOk) { parts.social = { asked: 0, wrote: 0, left: [], seconds: 0, state: "NOT MEASURED", note: "no proven US exit: no Google request was made" }; return; }
-    const m = /youtube\.com\/(user\/|c\/|channel\/|@)([A-Za-z0-9_.-]+)/.exec(links); parts.social = m ? await pageReadPart({ pewp: ctx.pewp, host: gmk("www.youtube.com"), url: "https://www.youtube.com/" + m[1] + m[2], needle: m[2], kind: "youtube" }) : { asked: 0, wrote: 0, left: [], seconds: 0, note: "no YouTube channel on the site" }; })());
+  if (only.includes("social")) tasks.push(runStation("youtube channel", async () => { if (!usOk) { parts.social = { asked: 0, wrote: 0, left: [], seconds: 0, state: "NOT MEASURED", note: "no proven US exit: no Google request was made" }; return parts.social; }
+    const m = /youtube\.com\/(user\/|c\/|channel\/|@)([A-Za-z0-9_.-]+)/.exec(links); parts.social = m ? await pageReadPart({ pewp: ctx.pewp, host: gmk("www.youtube.com"), url: "https://www.youtube.com/" + m[1] + m[2], needle: m[2], kind: "youtube" }) : { asked: 0, wrote: 0, left: [], seconds: 0, note: "no YouTube channel on the site" }; return parts.social; }, { stops }).then((x) => { stations.push(x.row); if (x.error) parts.social = { asked: 0, wrote: 0, left: [], seconds: 0, state: "FAILED", note: x.error }; }));
   if (only.includes("directories")) parts.directories = { asked: 0, wrote: 0, left: [{ kind: "zillow", lane: "work", why: "Zillow answers a true client name with 403 and a robot page: work-browser lane" }], seconds: 0, note: "no directory is read by request" };
   parts.googleMaps = { state: "NOT MEASURED", note: "waits AUDIT-MAPS (owner M370)" };
   await Promise.all(tasks);
   const endedAt = new Date().toISOString(), wrote = Object.values(parts).reduce((n, p) => n + (p.wrote || 0), 0), left = Object.values(parts).reduce((n, p) => n + (p.left?.length || 0), 0);
-  wr(path.join(ctx.pewp, "lanes", "request.json"), { lane: "request", startedAt, endedAt, wallSec: Math.round((Date.now() - t0) / 1000), usExit: usProof, googleCounter: guard.counter(), parts, stops });
+  wr(path.join(ctx.pewp, "lanes", "request.json"), { lane: "request", startedAt, endedAt, stations, wallSec: Math.round((Date.now() - t0) / 1000), usExit: usProof, googleCounter: guard.counter(), parts, stops });
   console.log("REQUEST LANE: " + wrote + " written, " + left + " left for the browser lanes, " + stops.length + " stops, " + Math.round((Date.now() - t0) / 1000) + " s" + stops.map((s) => "\n  STOP " + s.host + ": " + s.reason).join(""));
 }
