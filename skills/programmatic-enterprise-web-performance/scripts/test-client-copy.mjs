@@ -20,6 +20,17 @@ const skill = path.dirname(dir);
 // ---------------------------------------------------------------- mutants
 if (args.includes("--mutants")) {
   const MUT = [
+    { id: "section-profile", file: "client-copy-data.mjs", from: 'section("profile", ["rating", "profileEmpty"], () => {', to: '((n, k, fn) => fn())("profile", ["rating", "profileEmpty"], () => {', red: "case 51:" },
+    { id: "section-directories", file: "client-copy-data.mjs", from: 'section("directories", ["directories"], () => {', to: '((n, k, fn) => fn())("directories", ["directories"], () => {', red: "case 51:" },
+    { id: "section-addresses", file: "client-copy-data.mjs", from: 'section("addresses", ["addresses"], () => {', to: '((n, k, fn) => fn())("addresses", ["addresses"], () => {', red: "case 51:" },
+    { id: "section-profiles", file: "client-copy-data.mjs", from: 'section("profiles", ["profiles"], () => {', to: '((n, k, fn) => fn())("profiles", ["profiles"], () => {', red: "case 52:" },
+    { id: "section-rival-sites", file: "client-copy-data.mjs", from: 'section("rival-sites", ["sitesRead", "rivals", "ourLinks", "usLinks"], () => {', to: '((n, k, fn) => fn())("rival-sites", ["sitesRead", "rivals", "ourLinks", "usLinks"], () => {', red: "case 53:" },
+    { id: "section-ads", file: "client-copy-data.mjs", from: 'section("ads", ["ads"], () => {', to: '((n, k, fn) => fn())("ads", ["ads"], () => {', red: "case 54:" },
+    { id: "section-link-places", file: "client-copy-data.mjs", from: 'section("link-places", ["linkPlaces"], () => {', to: '((n, k, fn) => fn())("link-places", ["linkPlaces"], () => {', red: "case 54:" },
+    { id: "section-mail", file: "client-copy-data.mjs", from: 'section("mail", ["mail"], () => {', to: '((n, k, fn) => fn())("mail", ["mail"], () => {', red: "case 55:" },
+    { id: "section-domain-renewal", file: "client-copy-data.mjs", from: 'section("domain-renewal", ["renewBy"], () => {', to: '((n, k, fn) => fn())("domain-renewal", ["renewBy"], () => {', red: "case 55:" },
+    { id: "section-licence", file: "client-copy-data.mjs", from: 'section("licence", ["licenceWords"], () => {', to: '((n, k, fn) => fn())("licence", ["licenceWords"], () => {', red: "case 55:" },
+    { id: "section-google-ai", file: "client-copy-data.mjs", from: 'section("google-ai", ["googleAi"], () => {', to: '((n, k, fn) => fn())("google-ai", ["googleAi"], () => {', red: "case 56:" },
     { id: "section-rethrows-every-stop", file: "client-copy-data.mjs", from: "if (!e || !e.isStop) throw e;", to: "throw e;", red: "case 46:" },
     { id: "get-returns-zero-for-missing", file: "client-copy-data.mjs", from: 'if (v === undefined || v === null) stop(`STOP: ${label(def)} has no ${field}`);', to: "if (v === undefined || v === null) return 0;", red: "case 5:" },
     { id: "none-counts-as-draft", file: "client-copy.mjs", from: "const draft = contactIn === null;", to: 'const draft = contactIn === null || contactIn === "none";', red: "case 6:" },
@@ -490,8 +501,10 @@ try {
     }));
 
   // ---- SHAPEDROP: a file that is THERE with the wrong shape drops only its section (cases 46-50); the core still STOPs
-  const shapeOf = (spec, section, reasonRe, id) => {
-    const bad = [], run = makeRun({ ...A(), ...spec }), r = go(run, { client: cA });
+  const shapeOf = (spec, section, reasonRe, id, must, after) => {
+    const bad = [], run = makeRun({ ...A(), ...spec });
+    if (after) after(run);
+    const r = go(run, { client: cA });
     if (r.status !== 0) return [id + ": exit " + r.status + " " + r.stderr.split("\n").filter((l) => /Error|STOP/.test(l)).join(" ")];
     const n = sectionsOf(r.html); if (n < 5 || n > 8) bad.push(id + ": sections " + n);
     const d = droppedOf(run).find((x) => x.section === section);
@@ -500,7 +513,7 @@ try {
     else if ((r.html + r.tsv).includes(d.reason) || /copy-internal/.test(r.html + r.tsv)) bad.push(id + ": the reason reached the client files");
     if (droppedOf(run).some((x) => x.section === "speed")) bad.push(id + ": the speed section went too");
     const t = norm(r); if (GAP.test(t)) bad.push(id + ": gap word " + GAP.exec(t)[0]);
-    for (const m of ["Words in the first response", "Seconds until your main picture shows"]) if (!t.includes(m)) bad.push(id + ": lost " + m);
+    for (const m of (must || ["Words in the first response", "Seconds until your main picture shows"])) if (!t.includes(m)) bad.push(id + ": lost " + m);
     return bad;
   };
   check("case 46: W1 an AI answers file with an assistant whose status is not ok drops only the ai section (exit 0, reason in the internal file, no gap word)",
@@ -533,6 +546,57 @@ try {
       const r = go(makeRun({ ...A(), patch: { "approved/business.json": (j) => { j.locations[0].serviceArea = []; } } }), { client: cA });
       const ok = r.status === 1 && /serviceArea/.test(r.stderr) && emptyOut(r);
       return [ok, "exit " + r.status + " " + r.stderr + " " + r.files];
+    }));
+
+  // ---- SHAPEDROP2 (cases 51-57): every other non-core file of the wrong shape drops its section; the page that needs it is left out, nothing prints for it
+  const W = (spec, section, re, id, must, after) => shapeOf(spec, section, re, id, must || ["Seconds until your main picture shows"], after);
+  check("case 51: W6 the Google profile with a rating that is no number drops the profile section; W7 the citations file that is no list drops directories (and the address list, which reads them); W8 a profile with no address and no note drops addresses alone",
+    ...T(() => {
+      const bad = [];
+      bad.push(...W({ patch: { "captures/local/profile.json": (j) => { j.reviews.rating = "n/a"; } } }, "profile", /rating/, "W6"));
+      bad.push(...W({ patch: { "captures/local/citations.json": () => ({ not: "a list" }) } }, "directories", /array/, "W7"));
+      bad.push(...W({ patch: { "captures/local/profile.json": (j) => { j.address = ""; } } }, "addresses", /no address/, "W8"));
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  check("case 52: W9 a social file with no rows list drops the profiles section",
+    ...T(() => {
+      const bad = W({ patch: { "research/social.json": (j) => { j.rows = "none"; } } }, "profiles", /rows/, "W9");
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  check("case 53: W10 a competitors file with no sites list, W11 an authority file with no results list, each drops the rival-sites section",
+    ...T(() => {
+      const bad = [];
+      bad.push(...W({ patch: { "research/competitors.json": (j) => { j.sites = "none"; } } }, "rival-sites", /sites/, "W10", ["Local and reputation"]));
+      bad.push(...W({ patch: { "authority.json": (j) => { j.results = "none"; } } }, "rival-sites", /results/, "W11", ["Local and reputation"]));
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  check("case 54: W12 an ads file with no rows list drops the ads section; W13 a vetting file with no results list drops link-places",
+    ...T(() => {
+      const bad = [];
+      bad.push(...W({ patch: { "research/ads.json": (j) => { j.rows = "none"; } } }, "ads", /rows/, "W12"));
+      bad.push(...W({ patch: { "authority/vetting.json": (j) => { j.results = "none"; } } }, "link-places", /results/, "W13"));
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  check("case 55: W14 a mail file with no spf count drops mail; W15 a trust file with no licence list drops licence; W16 a domain file with no expiry drops domain-renewal",
+    ...T(() => {
+      const bad = [];
+      bad.push(...W({ patch: { "b/mail.json": (j) => { delete j.spfRecordCount; } } }, "mail", /spfRecordCount/, "W14"));
+      bad.push(...W({ patch: { "b/trust.json": (j) => { j.alderbay = {}; } } }, "licence", /licenceTermsInRenderedText/, "W15"));
+      bad.push(...W({}, "domain-renewal", /expiration/, "W16", null, (run) => { fs.writeFileSync(path.join(run.client, "domain.json"), JSON.stringify({ queriedAt: "2026-11-11T12:00:00Z", events: {} })); }));
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  check("case 56: W17 the AI citations file with no rows list drops google-ai",
+    ...T(() => {
+      const bad = W({ patch: { "research/ai-citations.json": (j) => { j.rows = "none"; } } }, "google-ai", /rows/, "W17", ["Seconds until your main picture shows"]);
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  check("case 57: the client file naming a rival of the excluded list still STOPs (it guards a client fact, not a shape), and the approved competitors file with no rows list still STOPs (it holds the excluded list)",
+    ...T(() => {
+      const bad = [], r1 = go(makeRun({ ...A(), patch: { "approved/competitors.json": (j) => { j.excluded = [{ domain: "ridgeline-roofs.test", relation: "teammate" }]; } } }), { client: cA });
+      if (!(r1.status === 1 && /excluded list/.test(r1.stderr))) bad.push("excluded rival: exit " + r1.status + " " + r1.stderr.slice(0, 160));
+      const r2 = go(makeRun({ ...A(), patch: { "approved/competitors.json": (j) => { j.rows = "none"; } } }), { client: cA });
+      if (!(r2.status === 1 && /^STOP/m.test(r2.stderr))) bad.push("approved rows: exit " + r2.status + " " + r2.stderr.slice(0, 160));
+      return [bad.length === 0, bad.join(" | ")];
     }));
   if (args.includes("--drop-only")) { const f0 = results.filter((x) => !x.ok); console.log(`${results.length - f0.length}/${results.length} passed`); process.exit(f0.length ? 1 : 0); }
 
@@ -953,17 +1017,17 @@ try {
       return [norm(r) === norm(rA), "the page with \", ST\" queries differs from the page without"];
     }));
 
-  check("case 34: a listing with services null and shown.services starting NOT SHOWN lists no services (same page as []); null without those words STOPs",
+  check("case 34: a listing with services null and shown.services starting NOT SHOWN lists no services (same page as []); null without those words leaves the profile section out",
     ...T(() => {
       const bad = [];
       const ok = one(null, { patch: { "captures/local/profile.json": (j) => { j.services = null; j.shown = { services: "NOT SHOWN on this listing" }; } } });
       if (ok.status !== 0) bad.push("NOT SHOWN: exit " + ok.status + " " + ok.stderr); else if (norm(ok) !== norm(rA)) bad.push("the page differs from the page of services []");
-      const no = one(null, { patch: { "captures/local/profile.json": (j) => { j.services = null; } } });
-      if (!stopLine(no, "has no services, and its shown.services does not say the listing shows none")) bad.push("null alone: " + no.status + " " + JSON.stringify(no.stderr));
+      const runN = makeRun(A({ patch: { "captures/local/profile.json": (j) => { j.services = null; } } })), no = go(runN, { client: cA });
+      if (no.status !== 0 || !droppedOf(runN).some((d) => d.section === "profile" && /has no services, and its shown\.services does not say the listing shows none/.test(d.reason))) bad.push("null alone: " + no.status + " " + no.stderr + " " + JSON.stringify(droppedOf(runN)));
       return [bad.length === 0, bad.join(" | ")];
     }));
 
-  check("case 35: a listing with address \"\" and shown.address starting READ AND EMPTY is no row of the address list; \"\" without those words STOPs",
+  check("case 35: a listing with address \"\" and shown.address starting READ AND EMPTY is no row of the address list; \"\" without those words leaves the address list out",
     ...T(() => {
       const bad = [];
       const ok = one(null, { patch: { "captures/local/profile.json": (j) => { j.address = ""; j.shown = { address: "READ AND EMPTY: a service-area listing" }; } } });
@@ -973,8 +1037,8 @@ try {
         if (allRows(ok.tsv).some((x) => x[2] === "Google Maps")) bad.push("Google Maps is a row of the address list");
       }
       if (!hasRow(rA.tsv, "14 Cedar Row", "captures/local/profile.json", "address")) bad.push("control: the listing's address is no row");
-      const no = one(null, { patch: { "captures/local/profile.json": (j) => { j.address = ""; } } });
-      if (!stopLine(no, "has no address, and its shown.address does not say the listing shows none")) bad.push("empty alone: " + no.status + " " + JSON.stringify(no.stderr));
+      const runE = makeRun(A({ patch: { "captures/local/profile.json": (j) => { j.address = ""; } } })), no = go(runE, { client: cA });
+      if (no.status !== 0 || !droppedOf(runE).some((d) => d.section === "addresses" && /has no address, and its shown\.address does not say the listing shows none/.test(d.reason))) bad.push("empty alone: " + no.status + " " + no.stderr + " " + JSON.stringify(droppedOf(runE)));
       return [bad.length === 0, bad.join(" | ")];
     }));
 
