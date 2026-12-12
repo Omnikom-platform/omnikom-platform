@@ -6,8 +6,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-// PEWP_GUARD_ALLOW (TEST-PRELOAD): powershell and ps read the process list (read-only); msedge is the DECOY, a copy of node renamed msedge.exe that only idles (never the real Edge); taskkill stops the decoy pids the test started
-process.env.PEWP_GUARD_ALLOW = "powershell,ps,msedge,taskkill";
+// PEWP_GUARD_ALLOW (TEST-PRELOAD): powershell and ps read the process list (read-only); the DECOY (a copy of node renamed msedge.exe in the test's temp folder, it only idles; never the real Edge) is named by its EXACT path when it is made; taskkill stops only pids the test started or read from its own tree ("pid:<n>")
+process.env.PEWP_GUARD_ALLOW = "powershell,ps,taskkill";
+const guardPid = (pid) => { process.env.PEWP_GUARD_ALLOW += ",pid:" + pid; };
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
@@ -19,7 +20,7 @@ const WIN = process.platform === "win32";
 const imp = (dir, f) => import(pathToFileURL(path.join(dir, f)).href + "?" + Math.random());
 const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
-const killNow = (pid) => { if (WIN) spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], { stdio: "ignore", timeout: 20000, windowsHide: true }); else try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } };
+const killNow = (pid) => { guardPid(pid); if (WIN) spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], { stdio: "ignore", timeout: 20000, windowsHide: true }); else try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } };
 const waitDead = async (pid, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (!alive(pid)) return true; await sleepReal(100); } return !alive(pid); };
 const waitAlive = async (pid, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (alive(pid)) return true; await sleepReal(100); } return alive(pid); };
 
@@ -85,11 +86,16 @@ async function scenarios(dir) {
   // 3. the decoy: the same name and command line, outside the tree, stays alive; the recorded tree is closed
   const decoyDir = path.join(tmp, "decoy"); fs.mkdirSync(decoyDir, { recursive: true });
   const exe = path.join(decoyDir, WIN ? "msedge.exe" : "msedge");
-  fs.copyFileSync(process.execPath, exe); if (!WIN) fs.chmodSync(exe, 0o755);
+  fs.copyFileSync(process.execPath, exe); process.env.PEWP_GUARD_ALLOW += "," + exe; if (!WIN) fs.chmodSync(exe, 0o755);
   const IDLE = "setInterval(()=>{},1000)";
   const MAIN_JS = "require('child_process').spawn(process.execPath,['-e'," + JSON.stringify(IDLE) + "],{stdio:'ignore'});" + IDLE;
   const launch = (js, profile) => { const c = spawn(exe, ["-e", js, "--", "--user-data-dir=" + profile], { stdio: "ignore", windowsHide: true, detached: !WIN }); c.unref(); started.push(c.pid); return c.pid; };
   const childOf = async (pid) => { for (let i = 0; i < 60; i++) { const k = (await (pt ? pt.listProcs() : [])).find((p) => p.ppid === pid); if (k) return k.pid; await sleepReal(250); } return null; };
+
+  // the kill seam hands the code under test a taskkill that the guard opens only to pids this test spawned or recorded (review 2026-12-12: a pid the code picked, such as a real Edge, is refused)
+  if (WIN) { let why = "no throw";
+    try { await oldKill(999999, true); } catch (e) { why = e.message; }   // 999999 is never a Windows pid (not a multiple of 4): harmless if the guard lets it through
+    check("guard: the kill seam of the decoy runs refuses a pid this test did not spawn or record", /TEST GUARD: refused child taskkill on a pid this process did not spawn/.test(why), why); }
 
   for (const name of ["clean", "direct", "work"]) {
     const profile = path.join(tmp, name + "-profile"), home = path.join(tmp, name + "-home");
@@ -122,7 +128,7 @@ async function scenarios(dir) {
       alive(profileHolder) && w.kills.length === 0 && w.lines.filter((l) => /no record/i.test(l)).length === 1 && code === 0, JSON.stringify({ code, decoyAlive: alive(profileHolder), kills: w.kills, lines: w.lines }));
     // 3b. a recorded tree (main + child) is closed, the decoy still stays
     const main1 = launch(MAIN_JS, profile);
-    const kid = await childOf(main1);
+    const kid = await childOf(main1); if (kid) guardPid(kid);   // the child of our own decoy main, recorded here: the guard lets the code under test end it
     const rec = pt ? pt.rootOf(await pt.listProcs(), main1) : null;
     fs.writeFileSync(path.join(home, "state.json"), JSON.stringify({ pid: main1, created: rec?.created, port: null, startedAt: "x", dir: profile }));
     ({ w, io } = mk());

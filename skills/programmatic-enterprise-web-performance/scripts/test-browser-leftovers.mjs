@@ -62,6 +62,7 @@ function listByDir(dir) {
 }
 function killPids(pids) {
   if (!pids.length) return;
+  for (const p of pids) process.env.PEWP_GUARD_ALLOW += ",pid:" + p;   // the pids of this test's own Chrome tree (found by its temp folder), named one by one
   if (WIN) spawnSync("taskkill", ["/T", "/F", ...pids.flatMap((p) => ["/PID", String(p)])], { stdio: "ignore", timeout: 30000, windowsHide: true });
   else for (const p of pids) { try { process.kill(p, "SIGKILL"); } catch {} }
 }

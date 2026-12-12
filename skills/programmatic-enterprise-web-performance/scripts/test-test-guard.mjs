@@ -105,12 +105,20 @@ const G9 = [
   'for (const f of ["C:/x/chrome.exe", "/usr/bin/google-chrome"]) { try { spawnSync(f, ["--version"], { timeout: 5000 }); console.log("G9 no throw " + f); } catch (e) { console.log("G9 threw: " + e.message); } }',
 ].join("\n");
 
+// G11 (fix, 2026-12-12): an allow entry may carry an exact path; a name allow for an Edge-like program allows nothing
+const G11 = [
+  'import { spawnSync } from "node:child_process";',
+  'const t = (l, f) => { try { spawnSync(f, ["--x"], { timeout: 5000 }); console.log(l + " no throw"); } catch (e) { console.log(l + " threw: " + e.message); } };',
+  't("exact", "C:/a/msedge.exe");',
+  't("other", "C:/b/msedge.exe");',
+].join("\n");
+
 async function scenarios(dir) {
   const results = [], check = checker(results);
   const tmp = mkTmp("test-guard"), empty = path.join(tmp, "empty"), tw = path.join(tmp, "tripwire.mjs");
   fs.mkdirSync(empty); W(tw, TRIPWIRE);
   const files = {};
-  for (const [k, v] of Object.entries({ G1, G2, G3A, G3B, G4, G6, G7, G8, G9 })) { files[k] = path.join(tmp, k.toLowerCase() + ".mjs"); W(files[k], v); }
+  for (const [k, v] of Object.entries({ G1, G2, G3A, G3B, G4, G6, G7, G8, G9, G11 })) { files[k] = path.join(tmp, k.toLowerCase() + ".mjs"); W(files[k], v); }
   W(path.join(tmp, "idle.mjs"), "setTimeout(() => {}, 20000);");
   let n = 0;
   // one probe child: tripwire first, then the guard of the folder under test; own PATH, own log; raw spawn (the guard of THIS process is not in the way)
@@ -168,6 +176,19 @@ async function scenarios(dir) {
     const g7c = run(files.G1, { env: { PEWP_GUARD_ALLOW: "cmd,shell" } });
     check("G7: naming cmd and shell allows nothing else (msedge.exe still refused)", /TEST GUARD: refused child msedge\.exe/.test(g7c.out), g7c.out);
 
+    // G10: naming taskkill in PEWP_GUARD_ALLOW does not open it to a pid this process did not spawn
+    const g10 = run(files.G7, { args: [idle], env: { PEWP_GUARD_ALLOW: "taskkill" } });
+    check("G10: with taskkill named in PEWP_GUARD_ALLOW a taskkill of a pid this process did not spawn is still refused; of its own child it passes", /taskkill-foreign threw: TEST GUARD: refused child taskkill on a pid this process did not spawn/.test(g10.out) && /taskkill-own ok/.test(g10.out), g10.out);
+
+    const g10b = run(files.G7, { args: [idle], env: { PEWP_GUARD_ALLOW: "taskkill,pid:999999" } });
+    check("G10: an exact pid:<n> entry lets taskkill of that pid through", /taskkill-foreign ok/.test(g10b.out), g10b.out);
+
+    // G11: an exact path allows that binary only; a bare Edge name allows none
+    const g11a = run(files.G11, { env: { PEWP_GUARD_ALLOW: "C:/a/msedge.exe" } });
+    check("G11: an allow entry with an exact path lets that binary through and refuses msedge.exe at another path", /exact threw: TRIPWIRE: real spawnSync reached C:\/a\/msedge\.exe/.test(g11a.out) && /other threw: TEST GUARD: refused child msedge\.exe/.test(g11a.out), g11a.out);
+    const g11b = run(files.G11, { env: { PEWP_GUARD_ALLOW: "msedge" } });
+    check("G11: a bare msedge name in PEWP_GUARD_ALLOW allows no msedge.exe at any path", (g11b.out.match(/TEST GUARD: refused child msedge\.exe/g) || []).length === 2 && !/TRIPWIRE/.test(g11b.out), g11b.out);
+
     // G8: the other routes out are refused by name too
     const g8 = run(files.G8, { args: [idle] });
     check("G8: fork with an execPath that is not node is refused by name", /fork threw: TEST GUARD: refused child msedge\.exe/.test(g8.out), g8.out);
@@ -192,6 +213,9 @@ const MUTANTS = [
   { name: "port 1081 is allowed", patches: [{ file: NG, from: "new Set([1081, 1082, 1083, 1084, 1085, 9333])", to: "new Set([1082, 1083, 1084, 1085, 9333])" }], expect: [/^G2: net\.connect to 127\.0\.0\.1:1081/] },
   { name: "ci-tests.mjs does not pass the --import", patches: [{ file: "ci-tests.mjs", from: '["--import", pathToFileURL(path.join(here, "netguard-import.mjs")).href, "--max-old-space-size=256"', to: '["--max-old-space-size=256"' }], expect: [/^G4: ci-tests\.mjs starts each test under the guard/] },
   { name: "the DNS guard is removed", patches: [{ file: NG, from: "for (const o of [dns, dns.promises, dns.Resolver.prototype, dns.promises.Resolver.prototype]) for", to: "for (const o of []) for" }], expect: [/^G8: DNS of a non-local name/] },
+  { name: "taskkill passes on any pid once it is named", patches: [{ file: NG, from: 'if (n === "taskkill" || n === "kill") {', to: 'if (false) {' }], expect: [/^G10:/] },
+  { name: "the own-pid check is removed", patches: [{ file: NG, from: 'if (pids.length && pids.every((p) => ownPids.has(Number(p)) || allowedRaw().has("pid:" + Number(p)))) return false;', to: "return false;" }], expect: [/^G7: taskkill on a pid/, /^G10:/] },
+  { name: "a bare Edge name is allowed", patches: [{ file: NG, from: 'const NAME_NEVER = new Set(["msedge", "edge"]);', to: "const NAME_NEVER = new Set();" }], expect: [/^G11: a bare msedge/] },
   { name: "NODE_OPTIONS is not passed to node children", patches: [{ file: NG, from: "if (cur.includes(SELF)) return a;", to: "if (cur.includes(SELF) || true) return a;" }], expect: [/^G3: that node child is guarded too/] },
 ];
 
