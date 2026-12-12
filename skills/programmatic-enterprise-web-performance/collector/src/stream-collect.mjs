@@ -24,11 +24,6 @@ export function matchBusiness(row, b) {
       || (b.nameKey && name.includes(b.nameKey.toLowerCase()))
       || (b.phone && phone && phone.endsWith(b.phone.replace(/\D/g,'').slice(-7)));
 }
-export async function autocomplete(query, socksPort=1081) {
-  const url = 'https://www.google.com/complete/search?client=firefox&hl=en&q=' + encodeURIComponent(query);
-  try { const { stdout } = await pexec('curl.exe', ['-s','-m','20','--socks5-hostname','127.0.0.1:'+socksPort,'--compressed','-A',UA, url]);
-    return JSON.parse(stdout)[1] || []; } catch { return []; }
-}
 export async function fetchSite(url, socksPort=1081) {
   try { const { stdout } = await pexec('curl.exe', ['-s','-m','25','-L','--socks5-hostname','127.0.0.1:'+socksPort,'--compressed','-A',UA, url], {maxBuffer:32*1024*1024});
     const pick = (re) => (stdout.match(re)||[])[1]?.replace(/\s+/g,' ').trim() || null;
