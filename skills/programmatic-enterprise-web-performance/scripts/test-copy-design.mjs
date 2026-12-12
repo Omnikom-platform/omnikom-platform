@@ -22,6 +22,8 @@ if (args.includes("--mutants")) {
   const MUT = [
     { id: "lp1-print-nothing-from-localrank", file: "client-copy-design.mjs", from: "const LRHAS = LRROWS.length > 0,", to: "const LRHAS = false,", red: "case 33:" },
     { id: "lp2-gap-line-when-no-local", file: "client-copy-design.mjs", from: '${GRID ? `<p class="note">${esc(LATER_LABEL)}</p>` : ""}${LRHAS', to: '${GRID ? `<p class="note">${esc(LATER_LABEL)}</p>` : `<p class="note">Local ranking not read</p>`}${LRHAS', red: "case 34:" },
+    { id: "lp3-places-grid-only", file: "client-copy-data.mjs", from: 'put("textPlaces", null, ...(hasGrid ? cities.map(', to: 'if (hasGrid) put("textPlaces", null, ...(hasGrid ? cities.map(', red: "case 35:" },
+    { id: "lp4-page1-always-maps", file: "client-copy-design.mjs", from: 'const nMaps = D.nPoints === undefined || D.nPoints === null ? null : P(', to: 'const nMaps = false ? null : P(', red: "case 36:" },
     { id: "f01-outside-guard-off", file: "client-copy-design.mjs", from: 'if (!sv.outside || ', to: "if (false || ", red: "case 9:" },
     { id: "f02-engines-guard-off", file: "client-copy-design.mjs", from: ' || [...sv.engines].sort().join() !== "bing,google")', to: ")", red: "case 9:" },
     { id: "f03-verdict-guard-off", file: "client-copy-design.mjs", from: "if (!(sv.productWithUs < sv.product))", to: "if (false)", red: "case 9:" },
@@ -1186,7 +1188,6 @@ const LRSEEDS = [{ query: "zz roof repair", city: null, google: { position: 3, s
 const noGridRun = (seeds) => { const r = makeRun(A()); w(path.join(r.pewp, "seo-run.json"), { steps: [] }); if (seeds) w(path.join(r.pewp, "research", "local-rank.json"), { status: "ok", step: "local-rank", generatedAt: "2026-11-13", summary: { seeds, googleRanked: 1, bingRanked: 1 } }); return r; };
 { const [ok, detail] = T(() => {
   const r = noGridRun(LRSEEDS), cl = clientFor(r.spec), col = collect(cfgOf(r, cl));
-  for (const k of ["nPoints", "textPlaces"]) { col.D[k] = colA.D[k]; col.S[k] = colA.S[k]; } // the data layer makes these two only from the grid (page 1 Maps count, the city names of pages 6 and 7): their own job (SECTIONDROP2 / the data layer); this case is about pages 2 and 5
   if (col.D.localRank?.source !== "import-local-rank") return [false, "setup: source " + col.D.localRank?.source];
   const b = built(col, cl); if (b.err) return [false, b.err];
   const bad = [], rows = sheetRows(b.r.tsv);
@@ -1202,7 +1203,6 @@ const noGridRun = (seeds) => { const r = makeRun(A()); w(path.join(r.pewp, "seo-
 
 { const [ok, detail] = T(() => {
   const r = noGridRun(null), cl = clientFor(r.spec), col = collect(cfgOf(r, cl));
-  for (const k of ["nPoints", "textPlaces"]) { col.D[k] = colA.D[k]; col.S[k] = colA.S[k]; } // the data layer makes these two only from the grid (page 1 Maps count, the city names of pages 6 and 7): their own job (SECTIONDROP2 / the data layer); this case is about pages 2 and 5
   if (col.D.localRank !== undefined || col.D.mapTiles !== undefined) return [false, "setup: the data still holds a local ranking"];
   const b = built(col, cl); if (b.err) return [false, b.err];
   const bad = [];
@@ -1214,6 +1214,26 @@ const noGridRun = (seeds) => { const r = makeRun(A()); w(path.join(r.pewp, "seo-
   if (b.r.omitted && b.r.omitted.some((x) => /local/i.test(x.section + x.reason))) bad.push("an internal gap line names the local part (it goes to the run log, never into the copy)");
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 34: LOCAL-PAGES P2: no grid and no local-rank.json: pages 2 and 5 build with no local part and no word about its absence", ok, detail); }
+
+// ---------------------------------------------------------------- LOCALPAGES2: a whole run with no grid goes through the command AND the gates
+{ const [ok, detail] = T(() => {
+  const r = noGridRun(LRSEEDS), g = go(r, { client: clientFor(r.spec) });
+  if (g.status !== 0) return [false, `status ${g.status}: ${g.stderr.slice(0, 300)}`];
+  const bad = [], tx = (n) => textOf(pg(g.html, n)).replace(/\s+/g, " ");
+  if (/Maps spots/i.test(tx(1))) bad.push("page 1 speaks of Maps spots");
+  for (const n of [2, 5]) { if (!/zz roof repair Position 3 Not in the list/.test(tx(n))) bad.push(`page ${n}: no seed line`); }
+  for (const n of [6, 7]) if (!tx(n).length) bad.push(`page ${n} missing`);
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 35: LOCAL-PAGES2: a whole run with no grid and with import-local-rank goes through the command and every gate; page 1 says nothing of map points, pages 2 and 5 print the searches, pages 6 and 7 are there", ok, detail); }
+{ const [ok, detail] = T(() => {
+  const r = noGridRun(null), g = go(r, { client: clientFor(r.spec) });
+  if (g.status !== 0) return [false, `status ${g.status}: ${g.stderr.slice(0, 300)}`];
+  const bad = [], tx = (n) => textOf(pg(g.html, n)).replace(/\s+/g, " ");
+  if (/Maps spots/i.test(tx(1))) bad.push("page 1 speaks of Maps spots");
+  for (const n of [2, 5]) if (/Google Maps was read|spots|Position|Not in the list|not read|no data|missing|pending|unavailable|\bgap\b/i.test(tx(n))) bad.push(`page ${n} has a local word`);
+  for (const n of [6, 7]) if (!tx(n).length) bad.push(`page ${n} missing`);
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 36: LOCAL-PAGES2: a whole run with neither grid nor import-local-rank goes through the command and every gate, with no local part and no gap word", ok, detail); }
 
 const failed = results.filter((r) => !r.ok);
 console.log(`${results.length - failed.length}/${results.length} passed${failed.length ? "; FAILED: " + failed.map((r) => r.name.split(":")[0] + ": " + r.name.slice(r.name.indexOf(":") + 2, 60)).join(" | ") : ""}`);
