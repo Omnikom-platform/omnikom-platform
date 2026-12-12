@@ -28,15 +28,27 @@ export function resolveBase(cwd, env = process.env) {
   return null;
 }
 
-// Returns { touched, marked, ok, message }.
+// Returns { touched, unsigned, ok, message }. OMNIFRAME (b), 19:17: each commit that touches a protected file
+// (renames and deletes included; a merge counts for what it changes itself, --cc) must carry the marker in its
+// own message. A marker in another commit of the range does not sign it.
 export function checkRange(cwd, base) {
-  const files = git(cwd, ["diff", "--name-only", "--no-renames", base + "...HEAD"]).split(/\r?\n/).filter(Boolean);
-  const touched = files.filter((f) => PROTECTED.includes(f));
-  const msgs = git(cwd, ["log", "--format=%B%x00", base + "..HEAD"]);
-  const marked = MARKER.test(msgs);
-  const ok = touched.length === 0 || marked;
+  const shas = git(cwd, ["rev-list", base + "..HEAD"]).split(/\r?\n/).filter(Boolean);
+  const touched = new Set();
+  const unsigned = [];
+  for (const sha of shas) {
+    const files = git(cwd, ["diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--no-renames", "--cc", sha])
+      .split(/\r?\n/).filter(Boolean);
+    const hit = files.filter((f) => PROTECTED.includes(f));
+    if (hit.length === 0) continue;
+    hit.forEach((f) => touched.add(f));
+    const msg = git(cwd, ["log", "-1", "--format=%B", sha]);
+    if (!MARKER.test(msg)) unsigned.push({ sha, subject: msg.split(/\r?\n/)[0], files: hit });
+  }
+  const ok = unsigned.length === 0;
   const message = ok ? "" :
-    "standing order D4: this range changes " + touched.join(", ") +
-    " but no commit message carries \"OMNIFRAME: yes <time>\" (for example \"OMNIFRAME: yes 18:29\"). Add that line to any commit of the range.";
-  return { touched, marked, ok, message };
+    "standing order D4: these commits change a protected request file without \"OMNIFRAME: yes <time>\" in their own message " +
+    "(for example \"OMNIFRAME: yes 18:29\"; a marker in another commit does not count): " +
+    unsigned.map((u) => u.sha.slice(0, 8) + " \"" + u.subject + "\" (" + u.files.join(", ") + ")").join("; ") +
+    ". Reword each of those commits.";
+  return { touched: [...touched].sort(), unsigned, ok, message };
 }

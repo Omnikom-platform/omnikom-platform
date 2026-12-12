@@ -55,13 +55,42 @@ test("f1b the list holds exactly the seven files of the order", () => {
   assert.deepEqual([...PROTECTED].sort(), EXPECTED);
 });
 
-test("f2 the line with a time in any commit of the range passes, any case", () => {
+test("f2 the line with a time in the commit's own message passes, any case, any line", () => {
   const d = repo();
-  commit(d, SRC + "google-local.mjs", "change google");
-  commit(d, "b.txt", "later reword\n\nomniframe: YES 18:29 ok");
+  commit(d, SRC + "google-local.mjs", "change google\n\nreworded\nomniframe: YES 18:29 ok");
+  commit(d, "b.txt", "later, no marker");
   const r = checkRange(d, "master");
-  assert.equal(r.ok, true);
+  assert.equal(r.ok, true, r.message);
   assert.deepEqual(r.touched, [SRC + "google-local.mjs"]);
+});
+
+test("f7 a marker in another commit of the range does not sign the protected commit", () => {
+  const d = repo();
+  commit(d, SRC + "mapsList.mjs", "commit A: grid point change");
+  commit(d, "b.txt", "commit B\n\nOMNIFRAME: yes 18:29");
+  const r = checkRange(d, "master");
+  assert.equal(r.ok, false);
+  assert.match(r.message, /mapsList\.mjs/);
+  assert.match(r.message, /commit A/);
+});
+
+test("f8 a merge that itself changes a protected file needs the marker; a clean merge does not", () => {
+  const d = repo([SRC + "sources.mjs"]);
+  sh(d, "checkout", "-q", "-b", "side");
+  commit(d, "s.txt", "side work");
+  sh(d, "checkout", "-q", "work");
+  commit(d, "w.txt", "work");
+  sh(d, "merge", "-q", "--no-ff", "-m", "clean merge", "side");
+  assert.equal(checkRange(d, "master").ok, true);
+  sh(d, "checkout", "-q", "-b", "side2", "master");
+  commit(d, "s2.txt", "side2 work");
+  sh(d, "checkout", "-q", "work");
+  sh(d, "merge", "-q", "--no-ff", "--no-commit", "side2");
+  writeFileSync(join(d, SRC + "sources.mjs"), "changed inside the merge");
+  sh(d, "add", "-A"); sh(d, "commit", "-q", "-m", "merge with an edit");
+  const r = checkRange(d, "master");
+  assert.equal(r.ok, false);
+  assert.match(r.message, /sources\.mjs/);
 });
 
 test("f2b the line with a date before the time passes", () => {
