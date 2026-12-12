@@ -325,6 +325,22 @@ t("the wall through run(): a capture whose footer names the requested city is no
   eq(await one(), false, "vantage.json national: run() takes the city claim away");
 });
 
+// PD3 (BROWSE-LIKE-A-PERSON): the footer proof is reached like a person; no engine address is kept as a named home link.
+t("footerProof opens the browser's own start page, never an engine link; GOOGLE_HOME is gone", async () => {
+  eq(V.GOOGLE_HOME, undefined, "GOOGLE_HOME must not exist");
+  const nav = [];
+  const cdp = { listeners: new Set(), send: async (m, p) => { if (m === "Page.navigate") { nav.push({ m, url: p?.url }); throw new Error("stop at the first navigation"); } return m === "Target.createTarget" ? { targetId: "T1" } : m === "Target.attachToTarget" ? { sessionId: "S1" } : {}; } };
+  await V.footerProof(cdp, home, home).catch(() => {});
+  const first = nav.find((x) => x.url);
+  eq(first?.url, "edge://newtab/", "first page opened");
+  eq(nav.some((x) => /^https?:\/\/[^/]*(google|bing)\.com/.test(x.url || "")), false, "no engine link navigated");
+});
+t("ORIGINS (permission grant) holds the same two engine origins and no engine link is written in the source", () => {
+  eq(V.ORIGINS, ["https://www.google.com", "https://www.bing.com"]);
+  const src = fs.readFileSync(target, "utf8").split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l));
+  eq(src.filter((l) => /https?:\/\/(?:[\w-]+\.)*(?:google|bing)\.com/.test(l)).length, 0, "engine URL literal in vantage.mjs");
+});
+
 await Promise.all(pending);
 fs.rmSync(home, { recursive: true, force: true });
 console.log(`\n${n - fails}/${n} passed`);
