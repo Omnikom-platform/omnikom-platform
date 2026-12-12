@@ -113,11 +113,6 @@ test('C6 index capture: the label holds no operator', async () => {
   assert.match(cap.query, /kestrel\.example/);
 });
 
-test('C7 stream-collect: the Google suggest fetch is removed', async () => {
-  const src = fs.readFileSync(path.join(SRC, 'stream-collect.mjs'), 'utf8');
-  assert.doesNotMatch(src, /autocomplete|complete\/search/);
-});
-
 test('F4 bingLocal stops (NOT_REACHED) when the Bing Maps box does not hold the typed query', async () => {
   const { bingLocal } = await import('../src/bing-local.mjs');
   const f = fakeBrowser('www.bing.com', '/maps'); let waits = 0;

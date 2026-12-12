@@ -25,18 +25,24 @@ export function writeAutocompleteCaptures(snapshot, pewpDir) {
   const dir = path.join(pewpDir, 'captures', 'autocomplete');
   const seeds = snapshot.seeds || [];
   const written = [];
-  (snapshot.data.autocomplete || []).forEach((a, i) => {
+  (snapshot.data.autocomplete || []).forEach((a) => {
     const id = a.seed.replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 48);
-    const cap = {
-      seed: a.seed, engine: 'google',
-      capturedAt: new Date(a.at || Date.parse(snapshot.at)).toISOString(),
-      browser: 'omnikom antidetect collector (US exit)',
-      language: (snapshot.profile.locale || 'en-US').slice(0, 2),
-      location: { ...(isNational(snapshot) ? nationalLocation(snapshot, '') : { requested: requestedFor(snapshot, a.seed) }), footer: '', method: 'google suggest endpoint via US exit (gl=us, country-level only; the suggest endpoint returns no location footer, so these are baseline/national suggestions, not city-localized)' },
-      suggestions: a.suggestions || [],
-    };
-    const f = path.join(dir, id + '.google.json');
-    wj(f, cap); written.push(f);
+    for (const engine of ['google', 'bing']) {
+      const list = (a[engine] || (engine === 'google' && !a.bing ? a.suggestions : null)) || [];
+      const f = path.join(dir, id + '.' + engine + '.json');
+      if (engine === 'bing' && !list.length) continue;   // Bing not read: no file
+      if (list.length && fs.existsSync(f)) continue;     // a lane file that exists is never overwritten (an empty try never replaces a reading: reading.mjs keep)
+      const cap = {
+        seed: a.seed, engine,
+        capturedAt: new Date(a.at || Date.parse(snapshot.at)).toISOString(),
+        browser: 'omnikom antidetect collector (US exit)',
+        language: (snapshot.profile.locale || 'en-US').slice(0, 2),
+        location: { ...(isNational(snapshot) ? nationalLocation(snapshot, '') : { requested: requestedFor(snapshot, a.seed) }), footer: '', method: list.length ? 'plain suggest request to ' + engine + ' (no browser, no results page; no location footer, so these are not city-localized)' : 'nothing read: the suggest request gave no suggestions' },
+        suggestions: list,
+        ...(list.length ? {} : { blocked: a.note || 'no suggestions read for this seed' }),
+      };
+      wj(f, cap); written.push(f);
+    }
   });
   return { dir, count: written.length, files: written };
 }
