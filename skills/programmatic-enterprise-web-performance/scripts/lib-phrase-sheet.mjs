@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const COLUMNS = ["engine", "kind", "template", "audience", "place", "phrase", "vars"];
 const KINDS = new Set(["query", "ai-question", "ai-follow-up"]);
-const SRC = /^answers\.[A-Za-z]+(\[\d+\])?$/; // where a value came from: answers.name, answers.brokerage, answers.places[0] ...
+const SRC = /^(answers\.[A-Za-z]+(\[\d+\])?|claude phrases\.md)$/; // where a value came from: answers.name, answers.brokerage, answers.places[0] ...; or the Claude PHRASES step (engine claude, template claude)
 const OPERATOR = /["“”]|\b(site|inurl|intitle|intext|filetype|cache|related):|https?:|www\.|\.(com|net|org|io|ai|test)\b|[()*]|(^|\s)-\S/i;
 export const SOURCE_MAP = { name: "business.json name", brokerage: "business.json credentials.brokerage", kind: "business.json kind", offer: "business.json offer",
   places: "business.json locations[] service-area list, then rankTracking.locations[] (city part)", vocabulary: "business.json vocabulary[]", competitors: "business.json competitors[]", audiences: "business.json audiences[] (optional; a second audience such as recruit; no home in intake.mjs yet)" };
@@ -100,11 +100,12 @@ export function sheetHash(runDir) {
   return crypto.createHash("sha256").update(dataLines(text).join("\n")).digest("hex");
 }
 const cell = (s) => String(s ?? "").replace(/[\t\r\n]+/g, " ");
+const rowOf = (l) => [l.engine, l.kind, l.template, l.audience, l.place, l.phrase, Object.entries(l.vars).map(([k, v]) => k + "=" + v.source).join(";")].map(cell).join("\t");
 
 export function writeSheet(runDir, sheet) {
   fs.mkdirSync(runDir, { recursive: true });
   const out = [COLUMNS.join("\t")];
-  for (const l of sheet.lines) out.push([l.engine, l.kind, l.template, l.audience, l.place, l.phrase, Object.entries(l.vars).map(([k, v]) => k + "=" + v.source).join(";")].map(cell).join("\t"));
+  for (const l of sheet.lines) out.push(rowOf(l));
   out.push("");
   for (const m of sheet.missing) out.push("# MISSING " + m.var + " (" + cell(m.template) + ")");
   for (const d of sheet.dropped) out.push("# DROPPED " + cell(d.phrase) + " (" + cell(d.reason) + ")");
@@ -115,6 +116,32 @@ export function writeSheet(runDir, sheet) {
   const hash = sheetHash(runDir);
   fs.writeFileSync(path.join(runDir, "phrases.json"), JSON.stringify({ hash, lines: sheet.lines, missing: sheet.missing, dropped: sheet.dropped, counts: sheet.counts, caps: sheet.caps }, null, 1) + "\n");
   return hash;
+}
+
+// PHRASES-FROM-PREP PB2C: the Claude PHRASES step adds its phrases to the sheet (engine "claude", template "claude", source "claude phrases.md"). A line that fails the sheet's own checks, repeats a phrase
+// or passes the engine's cap is listed as DROPPED; the old "sheet ok" is void (a changed sheet needs a new ok). -> { added, dropped }
+export function addLines(runDir, lines, templates = loadTemplates()) {
+  const caps = templates.caps || {}, have = readSheet(runDir, templates), per = {}, seen = new Set(have.map((l) => l.engine + "|" + l.phrase.toLowerCase()));
+  for (const l of have) per[l.engine] = (per[l.engine] || 0) + 1;
+  const added = [], dropped = [];
+  for (const l of lines) {
+    const why = lineProblem(l, caps) || (seen.has(l.engine + "|" + l.phrase.toLowerCase()) ? "same phrase twice in " + l.engine : null) || ((per[l.engine] || 0) >= caps[l.engine] ? "over the " + l.engine + " cap of " + caps[l.engine] : null);
+    if (why) { dropped.push({ phrase: l.phrase, reason: why }); continue; }
+    seen.add(l.engine + "|" + l.phrase.toLowerCase()); per[l.engine] = (per[l.engine] || 0) + 1; added.push(l);
+  }
+  const file = path.join(runDir, "phrases.tsv"), text = fs.readFileSync(file, "utf8").split("\n");
+  if (text[text.length - 1] === "") text.pop();
+  let at = text.findIndex((x, i) => i > 0 && (x.trim() === "" || x.startsWith("#")));
+  if (at < 0) at = text.length;
+  text.splice(at, 0, ...added.map(rowOf));
+  const out = text.map((x) => { const m = /^# COUNT (\S+) \d+ of (\d+)$/.exec(x); return m && m[1] in per ? "# COUNT " + m[1] + " " + per[m[1]] + " of " + m[2] : x; });
+  for (const d of dropped) out.push("# DROPPED " + cell(d.phrase) + " (" + cell(d.reason) + ")");
+  fs.writeFileSync(file, out.join("\n") + "\n");
+  fs.rmSync(path.join(runDir, "sheet-ok.json"), { force: true });
+  let twin = {}; try { twin = JSON.parse(fs.readFileSync(path.join(runDir, "phrases.json"), "utf8")); } catch { /* no twin yet */ }
+  const counts = { ...(twin.counts || {}) }; for (const e of Object.keys(caps)) if (e in per) counts[e] = per[e];
+  fs.writeFileSync(path.join(runDir, "phrases.json"), JSON.stringify({ ...twin, hash: sheetHash(runDir), lines: [...(twin.lines || []), ...added], dropped: [...(twin.dropped || []), ...dropped], counts, caps: twin.caps || caps }, null, 1) + "\n");
+  return { added, dropped };
 }
 
 // the edited TSV is the sheet; every line is checked again here

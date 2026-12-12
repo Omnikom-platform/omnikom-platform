@@ -21,6 +21,10 @@ const results = [];
 const check = checker(results);
 const w = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, typeof s === "string" ? s : JSON.stringify(s, null, 1)); };
 const J = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+// PHRASES-FROM-PREP PB2C: a run with no service named takes its seeds from the phrase sheet and stops without "sheet ok": a fixture that wants such a run builds and oks its sheet here
+const LS = await import(pathToFileURL(path.join(dir, "lib-phrase-sheet.mjs")).href);
+// this fixture is a run whose sheet a person cut down to no google line: no seeds, the captures alone feed the plan (the premise of this test)
+const okSheet = (pewp) => { const b = J(path.join(pewp, "business.json")), s = LS.buildSheet(LS.intakeFromBusiness(b), LS.loadTemplates(), []); s.lines = s.lines.filter((l) => l.engine !== "google"); LS.writeSheet(pewp, s); LS.markOk(pewp); };
 const imp = (f) => import(pathToFileURL(path.join(dir, f)).href);
 const guardFile = path.join(tmp, "netguard.mjs");
 w(guardFile, 'const real = globalThis.fetch;\nglobalThis.fetch = (input, init) => {\n  const url = typeof input === "string" ? input : input?.url ?? String(input);\n  let host = ""; try { host = new URL(url).hostname; } catch {}\n  if (!/^(127\\.0\\.0\\.1|localhost|\\[::1\\])$/.test(host)) return Promise.reject(new Error("NETWORK GUARD: refused non-local request " + url));\n  return real(input, init);\n};\n');
@@ -41,6 +45,7 @@ const QUERIES = [["kayak rental tahoe city ca", "a.test", ["local_pack"]], ["pad
 QUERIES.forEach(([q, host, features], i) => w(path.join(pewp, "captures", "serp", "c" + i + ".google.json"), { engine: "google", capturedAt: new Date().toISOString(), browser: "fixture", device: "mobile", language: "en", query: q, location: { requested: "Tahoe City, CA", footer: "Tahoe City, California" }, features, organic: org(host) }));
 
 // ---- the run: no seeds, no Bing, no Keyword Planner file, no Search Console: nothing has a volume ----
+okSheet(pewp);
 const r = await node("research.mjs", ["https://" + HOST + "/", "--cwd", tmp, "--yes"]);
 const tg = J(path.join(pewp, "targets.json")), cl = tg?.clusters || [];
 const V = await imp("targets-validate.mjs"), rsm = await imp("research.mjs");
@@ -66,6 +71,7 @@ w(path.join(pewp0, "business.json"), { ...J(path.join(pewp, "business.json")), d
 QUERIES.forEach(([q, host, features], i) => w(path.join(pewp0, "captures", "serp", "c" + i + ".google.json"), { engine: "google", capturedAt: new Date().toISOString(), browser: "fixture", device: "mobile", language: "en", query: q, location: { requested: "Tahoe City, CA", footer: "Tahoe City, California" }, features, organic: org(host) }));
 const csv0 = path.join(tmp, "zero.tsv");
 w(csv0, ["Keyword\tAvg. monthly searches", "kayak rental tahoe city ca\t0", "paddleboard rental tahoe city ca\t0"].join("\n"));
+okSheet(pewp0);
 const r0 = await node("research.mjs", ["https://" + HOST0 + "/", "--cwd", tmp, "--kwp-file", csv0, "--yes"]);
 const tg0 = J(path.join(pewp0, "targets.json")), um0 = J(path.join(pewp0, "research", "unmeasured.json"))?.searches || [];
 check("zero: the fixture reaches the measured-0 path (some searches measured 0, the others null, none above 0)", um0.some((c) => c.volume?.value === 0) && um0.every((c) => !(c.volume?.value > 0)), JSON.stringify(um0.map((c) => [c.primaryQuery, c.volume?.value])).slice(0, 400));

@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Blocked, Usage, stripBom, context, needBusiness, runCli, writeStep, writeBlocked, knownPlaces, normQuery, expandTemplate } from "./research-lib.mjs";
 import { rulesDir } from "./lib-rules.mjs";
+import { sheetPhrases } from "./lib-phrase-sheet.mjs";
 
 // The seed queries an industry pack ships (rules/industries/<slug>.json seeds.queries): recalled demand, no volume. A {city} template expands per service-area city.
 // The folder follows PEWP_RULES_DIR like every other ruleset (the mutants runner copies the scripts elsewhere and points it at the real rules).
@@ -26,8 +27,30 @@ export function packSeeds(slug, dir = path.join(rulesDir(), "industries")) {
   return qs.map((x) => ({ query: x.query, source: `industry pack ${slug}: ${x.productLine || "general"} / ${x.intent || "?"} / ${x.scope || "?"} (recalled demand, no volume)` }));
 }
 
+// PHRASES-FROM-PREP PB2C: with no service, query, file or industry named by the caller, the seeds ARE the lines of the phrase sheet (engines google and claude), read only after "sheet ok".
+// No sheet or no ok = BLOCKED, nothing is written. The generator below (services x places x patterns) stays only for a caller that names its own services, queries, file or pack.
+const FROM_SHEET = true;
+export const SHEET_LIST = "phrases.tsv (sheet ok)";
+const fromSheet = (ctx, engines) => {
+  try { return engines.flatMap((e) => sheetPhrases(ctx.pewp, e)); }
+  catch (e) { const m = String(e.message || e); throw new Blocked(m + (/^BLOCKED/.test(m) ? " | unblocks: node phrase-sheet.mjs build <run folder>, read phrases.tsv, then: sheet ok" : "")); }
+};
+// what the Bing step asks: the bing lines of the sheet, 40 at most
+export const sheetBingSeeds = (ctx) => [...new Set(fromSheet(ctx, ["bing"]).map((l) => normQuery(l.phrase)).filter(Boolean))].slice(0, 40);
+function sheetSeeds(ctx) {
+  const out = new Map(), places = [];
+  for (const l of fromSheet(ctx, ["google", "claude"])) {
+    const q = normQuery(l.phrase); if (!q || out.has(q)) continue;
+    if (l.place && !places.includes(l.place)) places.push(l.place);
+    const svc = l.vars?.service?.value;
+    out.set(q, l.engine === "claude" ? { query: q, source: "claude", from: "phrases.tsv (claude phrases.md)", location: l.place || null } : { query: q, source: (l.audience === "brand" ? "brand: sheet " : "sheet: ") + l.template, from: SHEET_LIST, ...(svc ? { service: svc } : {}), location: l.place || null });
+  }
+  return writeStep(ctx, "seeds", { serviceListFrom: SHEET_LIST, placesUsed: places, patterns: [], droppedTemplates: [], queries: [...out.values()] });
+}
+
 export async function run(ctx, { services = [], patterns = [], raw = [], file = null, noPlaces = false, industry = null } = {}) {
   const b = needBusiness(ctx);
+  if (FROM_SHEET && !services.some((x) => String(x).trim()) && !raw.length && !file && !industry) return sheetSeeds(ctx);
   const pats = patterns.length ? patterns : ["{service} in {city} {st}", "best {service} in {city} {st}"]; // with the state: "fremont" alone is also a town in Ohio, Nebraska ... (AMRIT-LIST)
   const out = new Map();
   const places = knownPlaces(b), dropped = [];
@@ -56,22 +79,6 @@ export async function run(ctx, { services = [], patterns = [], raw = [], file = 
   }
   if (!out.size) { const m = "no seeds: pass --service \"<what customers search for>\" (with the places from business.json), --query, or --file, or have the owner state the business vocabulary at intake; the owner approves the list (approve.mjs <target> seeds)"; writeBlocked(ctx, "seeds", m); throw new Blocked(m); }
   return writeStep(ctx, "seeds", { serviceListFrom, placesUsed: noPlaces ? [] : places.map((p) => p.label), patterns: pats, droppedTemplates: dropped, queries: [...out.values()] });
-}
-
-// PHRASES: the phrases a Claude session proposed (phrases-proposed.json, already checked by phrases-check.mjs's answer rules) join seeds.json marked source "claude"; this is the only writer that accepts such rows.
-// A phrase that is already a query is not added twice. -> the number added
-export function mergeClaudeSeeds(ctx, phrases) {
-  const file = path.join(ctx.rdir, "seeds.json"), doc = JSON.parse(stripBom(fs.readFileSync(file, "utf8")));
-  const have = new Set((doc.queries || []).map((q) => normQuery(q.query)));
-  let added = 0;
-  for (const p of phrases) {
-    const q = normQuery(p.phrase);
-    if (!q || have.has(q)) continue;
-    have.add(q); added++;
-    doc.queries.push({ query: q, source: "claude", from: `claude phrases.md (${p.form})`, location: p.place ?? null, why: p.why });
-  }
-  fs.writeFileSync(file, JSON.stringify(doc, null, 1));
-  return added;
 }
 
 await runCli(import.meta.url, "node research-seeds.mjs <target> --service S [--pattern P]... [--query Q]... [--file F] [--industry SLUG] [--no-places] [--cwd DIR]", ["no-places"], async (a) => {

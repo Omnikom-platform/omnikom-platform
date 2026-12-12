@@ -332,16 +332,16 @@ export async function run(ctx, o = {}) {
   // 2 seeds
   if (o.services?.length || o.patterns?.length || o.queries?.length) S.seeds = await step("seeds", () => seeds.run(ctx, { services: o.services, patterns: o.patterns, raw: o.queries }), (r) => `${r.queries.length} seed queries`);
   else if (readStep(ctx, "seeds")?.status === "ok") { S.seeds = readStep(ctx, "seeds"); skip("seeds", `${S.seeds.queries.length} seed queries from research/seeds.json`); }
-  else if (Array.isArray(b.vocabulary) && b.vocabulary.some(Boolean)) S.seeds = await step("seeds", () => seeds.run(ctx, {}), (r) => `${r.queries.length} seed queries proposed from the definition vocabulary (the owner approves them)`);
-  else skip("seeds", "none given (--service/--query); other sources may still supply queries");
+  else { S.seeds = await seeds.run(ctx, {}); steps.push({ step: "seeds", status: "ok", note: `${S.seeds.queries.length} seed queries from the phrase sheet (phrases.tsv, sheet ok; the owner approves them)` }); } // PHRASES-FROM-PREP PB2C: no sheet or no "sheet ok" = BLOCKED (exit 3), nothing below runs
   if (!o.yes) { const g = seedsApproval(ctx); if (g.needed && !g.ok) throw new NeedsApproval(needsApprovalText(ctx, g)); } // G3: nothing below spends a call on unapproved seeds
   const seedList = (readStep(ctx, "seeds")?.queries || []).map((s) => s.query);
   // D3/D7: a local business never asks Bing for related keywords, and asks a volume for the bare services only (a city seed has no number there; the related list is US-wide)
-  const bingSeeds = isLocalBusiness(b) ? (readStep(ctx, "seeds")?.queries || []).filter((s) => s.service && !s.location).map((s) => s.query) : seedList;
+  const fromSheet = readStep(ctx, "seeds")?.serviceListFrom === seeds.SHEET_LIST; // seeds made from the phrase sheet: Bing is asked the sheet's bing lines
+  const bingSeeds = fromSheet ? seeds.sheetBingSeeds(ctx) : isLocalBusiness(b) ? (readStep(ctx, "seeds")?.queries || []).filter((s) => s.service && !s.location).map((s) => s.query) : seedList;
   // 3 demand sources
   if (noSite(ctx)) skip("Search Console", NO_SITE); // NOSITE-BING: the same guard the Bing own-site call reads
   else S.gsc = await step("Search Console", () => gsc.run(ctx, { property: o.gscProperty }), (r) => `${r.rowCount} rows`);
-  S.bing = await step("Bing Webmaster", () => bing.run(ctx, { seeds: bingSeeds.slice(0, 40), related: !isLocalBusiness(b) && o.related !== false, keepBrands: !!o.keepBrands, siteStats: true, maxCalls: o.bingMaxCalls ?? 60 }), (r) => `${r.keywords.length} keywords, ${r.calls} calls`);
+  S.bing = await step("Bing Webmaster", () => (o.bingRun || bing.run)(ctx, { seeds: bingSeeds.slice(0, 40), related: !isLocalBusiness(b) && o.related !== false, keepBrands: !!o.keepBrands, siteStats: true, maxCalls: o.bingMaxCalls ?? 60 }), (r) => `${r.keywords.length} keywords, ${r.calls} calls`);
   S.kwp = await step("Keyword Planner CSV", () => kwp.run(ctx, { files: o.kwpFiles || [] }), (r) => `${r.keywords.length} keywords`);
   if (o.wikiTitles?.length) S.wiki = await step("Wikipedia pageviews", () => wiki.run(ctx, { titles: o.wikiTitles }), (r) => `${r.entities.length} titles`); else skip("Wikipedia pageviews", "no --wiki-title given");
   if (o.forums || o.forumQueries?.length) S.forums = await step("forum questions", () => forums.run(ctx, { queries: o.forumQueries?.length ? o.forumQueries : seedList.slice(0, 6), subreddits: o.subreddits || [] }), (r) => `${r.questions.length} questions${r.stoppedBy ? ", stopped by " + r.stoppedBy : ""}`); else skip("forum questions", "not requested (--forums)");
