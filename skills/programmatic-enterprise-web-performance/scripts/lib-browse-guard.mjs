@@ -95,6 +95,7 @@ export const EXEMPT = [
   { file: 'skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs', match: "'https://www.google.com/maps/search/'", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
   { file: 'skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs', match: "'?hl=en&gl=us'", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
   { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: "trends.google.com/trends/explore", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/us-browser-reader.mjs', match: "trends.google.com/trends/explore", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: the US Edge reads Trends at its explore address with the geo code and the term in it (068e4843), not a typed search' },
 ];
 
 // a violation is pending when an entry names its file and a substring of its line

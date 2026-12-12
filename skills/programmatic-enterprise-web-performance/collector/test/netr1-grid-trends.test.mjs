@@ -33,13 +33,12 @@ test('N2 mapsList.searchUrl is master\'s: the place in the address, the typed se
   assert.equal(typeof ml.searchMaps, 'function');
 });
 
-test('N3 trends: the explore request carries the geo and the term, no typed reach', async () => {
+test('N3 trends: the US Edge reader is asked with the geo and the term; the row address carries both', async () => {
   const calls = [];
-  const read = async (a) => { calls.push(a); return { extracted: { robot: false, regions: [{ name: 'A', value: 9 }] } }; };
-  const r = await trends('water heater repair', 'US-OR', { read, usRead: async () => null, pace: noPace });
+  const usRead = async (a) => { calls.push(a); return { robot: false, regions: [{ name: 'A', value: 9 }] }; };
+  const r = await trends('water heater repair', 'US-OR', { usRead, pace: noPace });
   assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /trends\.google\.com\/trends\/explore\?geo=US-OR&q=water%20heater%20repair/);
-  assert.ok(!calls[0].reach);
+  assert.deepEqual(calls[0], { which: 'trends', query: 'water heater repair', geo: 'US-OR' });
+  assert.match(r.address, /trends\.google\.com\/trends\/explore\?geo=US-OR&q=water%20heater%20repair/);
   assert.equal(r.geo, 'US-OR');
-  assert.equal(r.address, calls[0].url);
 });

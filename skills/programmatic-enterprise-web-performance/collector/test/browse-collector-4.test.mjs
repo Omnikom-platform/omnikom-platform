@@ -64,12 +64,12 @@ test('C2 googleTyped: a start page with no search box ends the read with noBox a
   assert.ok(!navsOf(f).some((u) => /google\.com/.test(u)));
 });
 
-test('C3 read() trends reaches Google Trends by its name and types the term: only the start page is navigated', async () => {
+test('C3 read() trends loads the explore address with the geo and the term: one navigation, nothing typed', async () => {
   const f = fakeBrowser('trends.google.com');
-  await usRead({ which: 'trends', query: 'water heater repair', withEdge: seam(f), typed: fast, trendsLoad: { settleMs: 0, waitNetMs: 0 } });
-  assert.deepEqual(navsOf(f), [START_PAGE]);
-  assert.equal(f.st.startPhrase, 'google trends');
-  assert.equal(f.st.query, 'water heater repair');
+  await usRead({ which: 'trends', query: 'water heater repair', geo: 'US-OR', withEdge: seam(f), typed: fast, trendsLoad: { settleMs: 0, waitNetMs: 0 } });
+  assert.deepEqual(navsOf(f), ['https://trends.google.com/trends/explore?geo=US-OR&q=water%20heater%20repair']);
+  assert.equal(f.st.startPhrase, null);
+  assert.equal(f.st.query, null);
 });
 
 test('C4 the index job types the business name, never site:, and reports that the indexed count is not measured', async () => {
