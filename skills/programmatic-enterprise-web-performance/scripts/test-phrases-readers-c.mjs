@@ -95,15 +95,35 @@ async function scenarios(dir) {
     const r = await tryRun(() => PC.checkPhrases(PC.contextOf(c1.pewp), { pewp: c1.pewp, bingRun }));
     check("f2: phrases-check measures the claude lines of the sheet (no seeds.json needed): the phrase with a Bing estimate is kept as bing, the other is dropped 'no source'",
       !r.err && r.v.kept.some((k) => k.phrase === keep && k.source === "bing") && r.v.dropped.some((d) => d.phrase === ROWS[1].phrase) && asked.includes(keep), JSON.stringify(r.err || { kept: r.v.kept, dropped: r.v.dropped, asked })); }
+  // PB2G: the explicit path (--service, --query, --file, --industry) builds from phrase-templates.json too, and refuses an operator or a URL
+  const seedQ = (c) => (fs.existsSync(seedsFile(c)) ? JSON.parse(fs.readFileSync(seedsFile(c), "utf8")).queries || [] : []);
+  { const c = mk("x1"); const r = await tryRun(() => S1.run(c, { services: ["soy candles"] }));
+    const want = new Set(lib.buildSheet({ ...lib.intakeFromBusiness(BIZ), services: [{ value: "soy candles", source: "answers.vocabulary[0]" }] }, tpl, []).lines.filter((l) => l.engine === "google" && (l.vars.service || l.audience === "brand")).map((l) => l.phrase.toLowerCase()));
+    const q = seedQ(c);
+    check("x1: --service fills the google templates of phrase-templates.json (every query is a template line of the service)", !r.err && q.length > 0 && want.size > 0 && q.every((x) => want.has(x.query) && /^(template: |brand: template )g-/.test(x.source)), JSON.stringify(r.err || q.slice(0, 3))); }
+  { const c = mk("x2"); const r = await tryRun(() => S1.run(c, { raw: ["site:example.test candles"] }));
+    check("x2: --query with an operator is refused and writes nothing", /operator or URL/.test(r.err || "") && !seedQ(c).length, JSON.stringify(r).slice(0, 200)); }
+  { const c = mk("x3"); const r = await tryRun(() => S1.run(c, { raw: ["https://example.test/candles"] }));
+    check("x3: --query with a URL is refused", /operator or URL/.test(r.err || "") && !seedQ(c).length, JSON.stringify(r).slice(0, 200)); }
+  { const c = mk("x4"); const f = path.join(tmp, "x4.txt"); fs.writeFileSync(f, "candle gift\nbuy \"soy candle\" -wax\n");
+    const r = await tryRun(() => S1.run(c, { file: f }));
+    check("x4: --file with an operator line is refused", /operator or URL/.test(r.err || "") && !seedQ(c).length, JSON.stringify(r).slice(0, 200)); }
+  { const c = mk("x5"); const r = await tryRun(() => S1.run(c, { raw: ["candle gift for a new neighbour"] }));
+    check("x5: a plain --query still passes", !r.err && seedQ(c).some((x) => x.query === "candle gift for a new neighbour"), JSON.stringify(r).slice(0, 200)); }
+  { const pl = JSON.parse(fs.readFileSync(path.join(REALSKILL, "pipeline.json"), "utf8")); const st = pl.steps.find((s) => s.id === "phrases");
+    check("x6: pipeline.json phrases step lists the sheet, not research/seeds.json", !!st && st.inputs.includes("{pewp}/phrases.tsv") && !st.inputs.some((i) => /research\/seeds\.json/.test(i)), JSON.stringify(st?.inputs)); }
   rmTmp(tmp); return results;
 }
 
 const MUTANTS = [
   { name: "e1 seeds fall back to the vocabulary without a sheet", patches: [{ file: "research-seeds.mjs", from: "const FROM_SHEET = true;", to: "const FROM_SHEET = false;" }], expect: [/^e1:/, /^e2:/, /^e3:/] },
-  { name: "e2 seeds read the sheet without the ok", patches: [{ file: "research-seeds.mjs", from: "import { sheetPhrases } from", to: "import { readSheet, sheetPhrases } from" }, { file: "research-seeds.mjs", from: "engines.flatMap((e) => sheetPhrases(ctx.pewp, e))", to: "engines.flatMap((e) => readSheet(ctx.pewp).filter((l) => l.engine === e))" }], expect: [/^e2:/] },
+  { name: "e2 seeds read the sheet without the ok", patches: [{ file: "research-seeds.mjs", from: "import { sheetPhrases, buildSheet", to: "import { readSheet, sheetPhrases, buildSheet" }, { file: "research-seeds.mjs", from: "engines.flatMap((e) => sheetPhrases(ctx.pewp, e))", to: "engines.flatMap((e) => readSheet(ctx.pewp).filter((l) => l.engine === e))" }], expect: [/^e2:/] },
   { name: "e4 research.mjs asks Bing the seeds of the old list", patches: [{ file: "research.mjs", from: "fromSheet ? seeds.sheetBingSeeds(ctx) : isLocalBusiness(b)", to: "isLocalBusiness(b)" }], expect: [/^e4:/] },
   { name: "f1 the claude lines are not written to the sheet", patches: [{ file: "phrases-check.mjs", from: "addLines(pewp, ", to: "void (pewp, " }], expect: [/^f1:/, /^f2:/] },
   { name: "f2 phrases-check reads claude phrases from seeds.json", patches: [{ file: "phrases-check.mjs", from: "const phrases = claudePhrases();", to: "const phrases = [...new Set((seeds.queries || []).filter((q) => q.source === \"claude\").map((q) => normQuery(q.query)))];" }], expect: [/^f2:/] },
+  { name: "g1 --service goes back to the old generator", patches: [{ file: "research-seeds.mjs", from: "if (svc.length) {\n    const tpl = loadTemplates()", to: "if (false) {\n    const tpl = loadTemplates()" }], expect: [/^x1:/] },
+  { name: "g2 --query operators are not refused", patches: [{ file: "research-seeds.mjs", from: "for (const q of raw) { plain(\"--query\", q);", to: "for (const q of raw) {" }], expect: [/^x2:/, /^x3:/] },
+  { name: "g3 --file operators are not refused", patches: [{ file: "research-seeds.mjs", from: "{ plain(\"--file \" + path.basename(file), typeof x === \"string\" ? x : x?.query); add(", to: "{ add(" }], expect: [/^x4:/] },
 ];
 
 if (isMain(import.meta.url)) {

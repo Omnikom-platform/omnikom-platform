@@ -375,7 +375,7 @@ async function scenarios(dir) {
           const r = await S2.run({ pewp: f.pewp, rdir: path.join(f.pewp, "research"), business: BUSINESS, market: BUSINESS.market, domain: BUSINESS.domain }, { services: ["soy candles"] });
           const b = r.queries.filter((q) => q.query === "lantern row candle studio");
           if (b.length !== 1 || !/^brand/.test(b[0].source || "")) bad.push("no brand seed with the business name: " + JSON.stringify(r.queries.slice(0, 3)));
-          if (!r.queries.some((q) => q.query === "soy candles")) bad.push("the service seed is gone");
+          if (!r.queries.some((q) => /^soy candles /.test(q.query) && /^template: g-/.test(q.source))) bad.push("the service seed is gone");
         } catch (e) { bad.push("threw " + e.message); }
       }
       check("k: the seeds of an invented business hold its name as a brand seed", !bad.length, bad.join(" | "));
@@ -418,7 +418,7 @@ const MUTANTS = [
   { name: "placesOf reads the top-level serviceArea", patches: [{ file: "research-lib.mjs", from: "(business?.locations || []).flatMap((l) => l?.serviceArea || [])", to: "(business?.serviceArea || [])" }], expect: [/^j:/] },
   { name: "a missing search kind is accepted", patches: [{ file: "phrases-check.mjs", from: "if (m.length) throw new Blocked(", to: "if (false) throw new Blocked(" }], expect: [/^k: phrases-check refuses/] },
   { name: "brand is always covered", patches: [{ file: "phrases-check.mjs", from: "kind === \"brand\" ? !!name && t.includes(name)", to: "kind === \"brand\" ? true" }], expect: [/^k: phrases-check refuses/] },
-  { name: "the business name is not a brand seed", patches: [{ file: "research-seeds.mjs", from: "if (svc.length && b.name) add(b.name,", to: "if (false) add(b.name," }], expect: [/^k: the seeds/] },
+  { name: "the business name is not a brand seed", patches: [{ file: "research-seeds.mjs", from: "(l.vars?.service || l.audience === \"brand\")", to: "l.vars?.service" }], expect: [/^k: the seeds/] },
   { name: "research.mjs takes --ai-questions", patches: [{ file: "research.mjs", from: "if (a.has(\"ai-questions\")) throw new Usage(", to: "if (false) throw new Usage(" }], expect: [/^k: research\.mjs --ai-questions/] },
   { name: "the writer also saves a top-level serviceArea", patches: [{ file: "intake.mjs", from: "b.locations = locs.map((l) => ({ name: String(l.name)", to: "b.serviceArea = locs.flatMap((l) => clean(l.serviceArea) || []); b.locations = locs.map((l) => ({ name: String(l.name)" }], expect: [/^j0:/] },
 ];
