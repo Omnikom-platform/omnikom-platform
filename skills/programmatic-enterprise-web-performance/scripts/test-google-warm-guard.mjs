@@ -36,12 +36,14 @@ async function scenarios(dir) {
     const v2 = g.findViolations(t, [{ file: "skills/x/scripts/vantage.mjs", reason: "r long enough to count" }], { launcher });
     check("an allow-listed file is not flagged", !v2.map((x) => x.file).includes("skills/x/scripts/vantage.mjs"), JSON.stringify(v2));
     const bad = g.checkAllow([{ file: "skills/x/scripts/vantage.mjs", reason: "" }, { file: "skills/x/scripts/plain.mjs" }]);
-    check("(g2) an allow entry with no reason is a problem", Array.isArray(bad) && bad.length === 2, JSON.stringify(bad));
+    const short = g.checkAllow([{ file: "a.mjs", reason: "short" }, { file: "b.mjs", reason: "a reason that is long enough" }]);
+    check("(g2) an allow entry with no reason is a problem; one with a short reason too; a good one is not", Array.isArray(bad) && bad.length === 2 && short.length === 1 && short[0].file === "a.mjs" && g.checkAllow([]).length === 0, JSON.stringify({ bad, short }));
   } finally { rmTmp(t); }
   return results;
 }
 
 const MUTANTS = [
   { name: "g1: the guard no longer sees a browser start", patches: [{ file: "lib-google-warm-guard.mjs", from: "const BROWSER_START = (c) => /child_process/.test(c) && ", to: "const BROWSER_START = (c) => false && " }], expect: [/^\(g1\) a scratch vantage/] },
+  { name: "g2: the guard no longer checks that an allow entry has a reason", patches: [{ file: "lib-google-warm-guard.mjs", from: "if (!a || !a.file || !a.reason || String(a.reason).length <= 10) bad.push", to: "if (false) bad.push" }], expect: [/^\(g2\)/] },
 ];
 if (isMain(import.meta.url)) process.exit(await main({ label: "GOOGLE WARM GUARD", scenarios, MUTANTS, scriptsDir, argv: A }));
