@@ -60,6 +60,8 @@ async function scenarios(dir) {
     writeFile(path.join(pewp, "analysis.json"), A1());
     const c = node(checkScript, [key, "--cwd", tmp]);
     if (c.code !== 0) throw new Error("fixture refused by the real check: " + c.out.slice(0, 300) + c.err.slice(0, 200));
+    // the copy prints only the audit writer's answer (owner via HEAD 19:19): the checked analysis stands in as the writer's three files (the same shape, no charts)
+    for (const [from, to] of [["analysis.json", "writer.answer.json"], ["analysis.checked.json", "writer.json"], ["analysis.sheet.json", "writer.sheet.json"]]) fs.copyFileSync(path.join(pewp, from), path.join(pewp, to));
     return { key, pewp };
   };
   const run = (r, extra = []) => {
