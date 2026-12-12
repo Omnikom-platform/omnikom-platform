@@ -232,7 +232,7 @@ export function runGridPlan(target, { cwd = process.cwd(), n, spacingKm, queries
   if (!all.length) return { status: "blocked", blocked: { source: "business.json", reason: "business.json has no locations[].serviceArea cities", unblock: "Add the service-area cities to business.json (intake), e.g. serviceArea: [\"Tracy, CA\", ...]." } };
   let templates = queries, phrases = null;
   if (!queries.length) {   // the phrases come from the sheet, only after "sheet ok"
-    try { phrases = sheetPhrases(loc.pewp, "maps").filter((l) => l.kind === "query"); } catch (e) { return { status: "blocked", blocked: { source: "phrase sheet", reason: String(e.message), unblock: "Build the sheet, read it, then say \"sheet ok\": omnikom phrases ok <run folder>." } }; }
+    try { phrases = sheetPhrases(loc.pewp, "maps").filter((l) => l.kind === "query"); } catch (e) { return { status: "blocked", blocked: { source: "phrase sheet", reason: String(e.message).replace(/^BLOCKED: /, ""), unblock: "Build the sheet, read it, then say \"sheet ok\": omnikom phrases ok <run folder>." } }; }
     if (!phrases.length) return { status: "blocked", blocked: { source: "phrase sheet", reason: "the phrase sheet has no maps line", unblock: "Add maps lines to phrases.tsv, then say \"sheet ok\"." } };
     templates = [...new Set(phrases.map((l) => l.phrase))];
   }
