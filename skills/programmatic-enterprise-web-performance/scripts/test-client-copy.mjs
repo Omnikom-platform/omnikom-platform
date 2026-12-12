@@ -20,6 +20,7 @@ const skill = path.dirname(dir);
 // ---------------------------------------------------------------- mutants
 if (args.includes("--mutants")) {
   const MUT = [
+    { id: "section-rethrows-every-stop", file: "client-copy-data.mjs", from: "if (!e || !e.isStop) throw e;", to: "throw e;", red: "case 46:" },
     { id: "get-returns-zero-for-missing", file: "client-copy-data.mjs", from: 'if (v === undefined || v === null) stop(`STOP: ${label(def)} has no ${field}`);', to: "if (v === undefined || v === null) return 0;", red: "case 5:" },
     { id: "none-counts-as-draft", file: "client-copy.mjs", from: "const draft = contactIn === null;", to: 'const draft = contactIn === null || contactIn === "none";', red: "case 6:" },
     { id: "home-city-typed", file: "client-copy-data.mjs", from: 'const home = String(area[0]).split(",")[0].trim();', to: 'const home = "Alder Bay";', red: "case 2:" },
@@ -486,6 +487,52 @@ try {
       for (const n of [5, 6, 8]) { const m = gateOn(n); if (m !== null) bad.push(n + " refused: " + m); }
       for (const n of [4, 9]) { const m = gateOn(n); if (!m || !/^STOP: gate sections: the copy has ${n} sections/.test(m) && !m.startsWith("STOP: gate sections")) bad.push(n + " not refused as sections: " + m); }
       return [bad.length === 0, bad.join(" | ")];
+    }));
+
+  // ---- SHAPEDROP: a file that is THERE with the wrong shape drops only its section (cases 46-50); the core still STOPs
+  const shapeOf = (spec, section, reasonRe, id) => {
+    const bad = [], run = makeRun({ ...A(), ...spec }), r = go(run, { client: cA });
+    if (r.status !== 0) return [id + ": exit " + r.status + " " + r.stderr.split("\n").filter((l) => /Error|STOP/.test(l)).join(" ")];
+    const n = sectionsOf(r.html); if (n < 5 || n > 8) bad.push(id + ": sections " + n);
+    const d = droppedOf(run).find((x) => x.section === section);
+    if (!d) bad.push(id + ": no row " + section + " in " + JSON.stringify(droppedOf(run).map((x) => x.section)));
+    else if (!reasonRe.test(d.reason)) bad.push(id + ": reason " + d.reason);
+    else if ((r.html + r.tsv).includes(d.reason) || /copy-internal/.test(r.html + r.tsv)) bad.push(id + ": the reason reached the client files");
+    if (droppedOf(run).some((x) => x.section === "speed")) bad.push(id + ": the speed section went too");
+    const t = norm(r); if (GAP.test(t)) bad.push(id + ": gap word " + GAP.exec(t)[0]);
+    for (const m of ["Words in the first response", "Seconds until your main picture shows"]) if (!t.includes(m)) bad.push(id + ": lost " + m);
+    return bad;
+  };
+  check("case 46: W1 an AI answers file with an assistant whose status is not ok drops only the ai section (exit 0, reason in the internal file, no gap word)",
+    ...T(() => {
+      const bad = shapeOf({ patch: { "research/ai-answers.json": (j) => { j.summary.engines[1].status = "failed"; } } }, "ai", /gemini/, "W1");
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  check("case 47: W2 a grid plan with n not 3, a grid whose points are not n x n, and a grid query of no product each drop only the Maps part, never the copy",
+    ...T(() => {
+      const bad = [];
+      bad.push(...shapeOf({ patch: { "local/2026-11-13/grid.json": (j) => { j.plan.n = 2; for (const s of j.solv) s.points = 4; } } }, "maps-tiles", /plan\.n 2/, "W2 n=2"));
+      bad.push(...shapeOf({ patch: { "local/2026-11-13/grid.json": (j) => { j.solv[0].points = 8; } } }, "grid", /plan\.n x plan\.n/, "W2 points"));
+      bad.push(...shapeOf({ patch: { "local/2026-11-13/grid.json": (j) => { j.solv[0].query = "chimney sweeping Alder Bay"; } } }, "grid", /products/, "W2 query"));
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  check("case 48: W3 desktop captures that hold no row for the product and city drop only the desktop results section",
+    ...T(() => {
+      const bad = shapeOf({ patch: { "research/serp.json": (j) => { for (const c of j.captures) if (c.device === "desktop" && !/^site:/.test(c.query)) c.query = "unrelated words"; } } }, "desktop-results", /desktop capture/, "W3");
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  check("case 49: W4 a lead file whose form fields hold no list drops the application block; a grid tile that disagrees with its solv row drops the tiles; each leaves the copy",
+    ...T(() => {
+      const bad = [];
+      bad.push(...shapeOf({ patch: { "captures/reputation/lead.json": (j) => { j.jotformFields = { business: "not a list" }; } } }, "application", /group that is a list/, "W4 lead"));
+      bad.push(...shapeOf({ patch: { "local/2026-11-13/grid.json": (j) => { j.solv[0].pointsIn3Pack += 1; } } }, "maps-tiles", /top three/, "W4 tile"));
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  check("case 50: W5 the business file with no serviceArea entry still STOPs (core): exit 1, the line names serviceArea, nothing is written",
+    ...T(() => {
+      const r = go(makeRun({ ...A(), patch: { "approved/business.json": (j) => { j.locations[0].serviceArea = []; } } }), { client: cA });
+      const ok = r.status === 1 && /serviceArea/.test(r.stderr) && emptyOut(r);
+      return [ok, "exit " + r.status + " " + r.stderr + " " + r.files];
     }));
   if (args.includes("--drop-only")) { const f0 = results.filter((x) => !x.ok); console.log(`${results.length - f0.length}/${results.length} passed`); process.exit(f0.length ? 1 : 0); }
 
