@@ -72,12 +72,20 @@ test('B4 browserJob localpack: the reader gets Maps to reach and the phrase type
   assert.doesNotMatch(String(calls[0].url), /google\.com/);
   assert.deepEqual(calls[0].reach, { engine: 'maps', query: 'plumber Austin' });
 });
-test('S1 entryUrl refuses an engine address by default; S2 the allow passes only an EXEMPT request', () => {
+test('S1 entryUrl refuses an engine address by default; S2 no allow option passes any engine link', () => {
   assert.throws(() => entryUrl({ url: 'https://www.bing.com/search?q=x' }), /engine host refused/);
-  assert.throws(() => entryUrl({ url: 'https://www.google.com/search?q=x', allow: true }), /engine host refused/);   // allow is not a free pass
+  assert.throws(() => entryUrl({ url: 'https://www.google.com/search?q=x', allow: true }), /engine host refused/);   // allow is gone: no pass
   const ex = 'https://www.google.com/search?tbm=map&authuser=0&hl=en&gl=us&q=x&pb=y';
   assert.throws(() => entryUrl({ url: ex }), /engine host refused/);
-  assert.equal(entryUrl({ url: ex, allow: true }), ex);
+  assert.throws(() => entryUrl({ url: ex, allow: true }), /engine host refused/);
   assert.equal(entryUrl({ url: 'https://example.org/' }), 'https://example.org/');
   assert.equal(entryUrl({ url: null, reach: { engine: 'bing', query: 'x' } }), START_PAGE);
+});
+test('F1 strict refuses a built link on every search and AI engine, Google with any ending included', () => {
+  for (const u of ['https://duckduckgo.com/?q=plumber+austin', 'https://www.perplexity.ai/search?q=plumber+austin', 'https://chatgpt.com/?q=plumber+austin', 'https://copilot.microsoft.com/?q=plumber+austin', 'https://www.google.co.uk/search?q=plumber+austin', 'https://www.google.com.eg/maps', 'https://gemini.google.com/app', 'HTTPS://WWW.BING.COM./search'])
+    assert.throws(() => entryUrl({ url: u }), /engine host refused/, 'loaded as an entry url: ' + u);
+  assert.equal(entryUrl({ url: 'https://googleplex.example/' }), 'https://googleplex.example/');
+});
+test('F2 allow passes no Google web search link that only holds the text tbm=map', () => {
+  assert.throws(() => entryUrl({ url: 'https://www.google.com/search?q=plumber+austin&src=tbm=map', allow: true }), /engine host refused/);
 });
