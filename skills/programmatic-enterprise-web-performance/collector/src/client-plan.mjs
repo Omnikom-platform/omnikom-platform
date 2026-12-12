@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { barePlace, isCityPlace, isLocalBusiness, isNationalPlace, knownPlaces } from '../../scripts/research-lib.mjs';
 import { stateFull } from './profile.mjs';
+import { sheetPhrases } from '../../scripts/lib-phrase-sheet.mjs';
 
 export class ProfileBlocked extends Error {
   constructor(field, unblock) { super('BLOCKED: ' + field + ' is missing or unusable | unblocks: ' + unblock); }
@@ -18,8 +19,12 @@ const NATIONAL = { city: '', state: '', requested: 'United States', canonical: '
 const platform = (u) => /instagram/.test(u) ? 'instagram' : /linkedin/.test(u) ? 'linkedin' : /youtube/.test(u) ? 'youtube' : /facebook/.test(u) ? 'facebook' : /tiktok/.test(u) ? 'tiktok' : /(^|\.)x\.com|twitter/.test(u) ? 'x' : 'other';
 
 export function buildProfile(pewpDir) {
+  // the phrase sheet first: nothing else is read until the word "sheet ok" (PHRASES-FROM-PREP PB2D)
+  let sheetGoogle, sheetMaps;
+  try { sheetGoogle = sheetPhrases(pewpDir, 'google'); sheetMaps = sheetPhrases(pewpDir, 'maps'); }
+  catch (e) { throw new ProfileBlocked('the phrase sheet (' + e.message + ')', 'read phrases.tsv in the run folder, then: omnikom phrases ok <run folder>'); }
+  need(sheetGoogle.length, 'the phrase sheet has no google line', 'add a google phrase to phrases.tsv, then: omnikom phrases ok <run folder>');
   const biz = readJson(path.join(pewpDir, 'business.json'), 'business.json', 'run intake for this client');
-  const cr = readJson(path.join(pewpDir, 'research', 'capture-requests.json'), 'research/capture-requests.json', 'run the research plan (scripts/research.mjs) first');
   need(biz.name, 'business.json name', 'answer "name" at intake');
   const services = (Array.isArray(biz.vocabulary) ? biz.vocabulary : []).map((s) => String(s || '').trim()).filter(Boolean);
   if (!services.length) throw new ProfileBlocked('business.json vocabulary', 'answer "vocabulary" at intake: the words the business and its readers use');
@@ -44,12 +49,11 @@ export function buildProfile(pewpDir) {
   const own = [...((biz.rankTracking && biz.rankTracking.locations) || []), ...(biz.locations || []).flatMap((l) => [l.name, ...(l.serviceArea || [])])]
     .map((x) => known(split(x)[0])).filter((p) => p && (!local || isCityPlace(p)));
 
-  // search sentences = the engine's exact google plan, deduped by query+location; a search with no location takes the business's own first place
+  // search sentences = the google lines of the phrase sheet, deduped by query+location; a line with no place takes the business's own first place
   const seeds = new Map();
-  for (const it of cr.items || []) {
-    if ((it.engine || 'google') !== 'google') continue;
-    const loc = national ? NATIONAL : placeOf(it.location || own[0].label);
-    seeds.set(it.query + '|' + loc.canonical, { query: it.query, service: it.query, ...loc, device: it.device || device, language: it.language || language });
+  for (const l of sheetGoogle) {
+    const loc = national ? NATIONAL : placeOf(l.place || own[0].label);
+    seeds.set(l.phrase + '|' + loc.canonical, { query: l.phrase, service: l.phrase, ...loc, device, language });
   }
   const seedsOverride = [...seeds.values()];
 
@@ -78,7 +82,7 @@ export function buildProfile(pewpDir) {
     name: biz.name, domain, national, statewide: !national && !local,
     gbp: (biz.existing && biz.existing.businessProfile) || null,
     services, serviceAreas, competitors, directories: [], social,
-    seeds: seedsOverride.map((s) => s.query), _seedsOverride: seedsOverride,
+    seeds: seedsOverride.map((s) => s.query), _seedsOverride: seedsOverride, mapsPhrases: sheetMaps.map((l) => l.phrase),
   };
 }
 
