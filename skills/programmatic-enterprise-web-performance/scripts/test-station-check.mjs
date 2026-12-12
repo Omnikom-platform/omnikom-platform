@@ -80,6 +80,7 @@ async function scenarios(dir) {
   const bad = await sc.checkStations({ ...base, only: ["trends"], openConn: async (st) => realRead(st), readStation: thenSend("Page.navigate", { url: "https://www.example.org/search?q=built" }), detectWall: async () => null, ipClass: async () => "residential" }).catch((e) => ({ crash: String(e.message), rows: [], flags: -1 }));
   const bb = (bad.rows || [])[0] || { built: [], flags: [] };
   check("case2 a Page.navigate to a built link is listed and flagged", bb.built.some((u) => /search\?q=built/.test(u)) && bb.flags.includes("built link") && bad.flags === 1, JSON.stringify([bb.built, bb.flags, bad.crash]));
+  check("case2 the table cell of a built link names it after BUILT LINK", /^BUILT LINK: .*search\?q=built/.test(cells(bad.table || "")[2]?.[3] || ""), JSON.stringify(cells(bad.table || "")[2]));
   const tg = await sc.checkStations({ ...base, only: ["yelp"], openConn: async (st) => realRead(st), readStation: thenSend("Target.createTarget", { url: "https://www.example.org/find?x=1" }), detectWall: async () => null, ipClass: async () => "residential" }).catch((e) => ({ rows: [], crash: String(e.message) }));
   check("case2 a Target.createTarget on a built link is listed and flagged", ((tg.rows || [])[0] || { built: [] }).built.some((u) => /example\.org\/find/.test(u)), JSON.stringify(tg.rows));
   const blank = await sc.checkStations({ ...base, only: ["bbb"], openConn: async (st) => realRead(st), readStation: thenSend("Target.createTarget", { url: "about:blank" }), detectWall: async () => null, ipClass: async () => "residential" }).catch((e) => ({ rows: [], crash: String(e.message) }));
@@ -104,6 +105,18 @@ async function scenarios(dir) {
   check("case5 classifyIp: no answer is unknown", sc.classifyIp(null) === "unknown" && sc.classifyIp({}) === "unknown", "");
   const unk = await sc.checkStations({ ...base, only: ["trends"], openConn: async (st) => realRead(st), detectWall: async () => null, ipClass: async () => null }).catch((e) => ({ rows: [], crash: String(e.message) }));
   check("case5 an exit with no IP class shows unknown and is flagged", (unk.rows[0] || {}).ipClass === "unknown" && (unk.rows[0] || { flags: [] }).flags.includes("IP class"), JSON.stringify(unk.rows));
+
+
+  // 5b the lookup's own flags are named as the source, and a carrier / hosting org name wins over a flag-less lookup
+  const fl = [sc.classifyIp({ mobile: true, org: "Example" }), sc.classifyIp({ hosting: true, org: "AS7922 Comcast Cable" }), sc.classifyIp({ org: "AS64501 Example Wireless Services" }), sc.classifyIp({ org: "AS64502 Example Hosting Inc" })];
+  check("case5 classifyIp: the lookup's own flags are named as the source", /^mobile \(lookup mobile flag\)$/.test(fl[0]) && /^data-centre \(lookup hosting flag\)$/.test(fl[1]), JSON.stringify(fl));
+  check("case5 classifyIp: an org name with a carrier word is mobile, with a hosting word a data-centre", /^mobile \(.*Wireless/.test(fl[2]) && /^data-centre \(.*Hosting/.test(fl[3]), JSON.stringify(fl));
+  const ipc2 = [sc.classifyIp({ org: "AS20115 Charter Communications" }), sc.classifyIp({ org: "AS701 Verizon Business" })];
+  check("case5 classifyIp: other known ISPs are residential", ipc2.every((x) => /^residential \(/.test(x)), JSON.stringify(ipc2));
+
+  // 3b a box that does not hold the query is shown and flagged
+  const mm3 = await sc.checkStations({ ...base, only: ["google"], openConn: async (st) => realRead(st), readStation: async (conn, st, o) => { const r = await sc.readStation(conn, st, o); return { ...r, tq: { ok: true, matched: false } }; }, detectWall: async () => null, ipClass: async () => "residential" }).catch((e) => ({ rows: [], crash: String(e.message) }));
+  check("case3 a box that does not hold the query shows BOX MISMATCH and is flagged", /BOX MISMATCH/.test((mm3.rows[0] || {}).typed || "") && (mm3.rows[0] || { flags: [] }).flags.includes("box mismatch"), JSON.stringify([mm3.rows, mm3.crash]));
 
   // 6 a station that cannot be reached is shown with the reason, and a reader that throws does not stop the sweep
   const boom = await sc.checkStations({ ...base, only: ["bing", "yelp"], openConn: async (st) => { if (st.id === "bing") throw new Error("no tab"); return realRead(st); }, detectWall: async () => null, ipClass: async () => "residential" }).catch((e) => ({ rows: [], crash: String(e.message) }));
@@ -149,11 +162,23 @@ async function scenarios(dir) {
 
 const SC = "station-check.mjs";
 const MUTANTS = [
-  { name: "s1 built-link detection off", patches: [{ file: SC, from: "const BUILT_ON = true;", to: "const BUILT_ON = false;" }], expect: [/^case2 a Page\.navigate/, /^case2 a Target\.createTarget/] },
-  { name: "s2 IP class column missing", patches: [{ file: SC, from: "const IP_ON = true;", to: "const IP_ON = false;" }], expect: [/^case1 every row names the exit/, /^case1 header has the 7 columns/] },
-  { name: "s3 wall detector back to the stub (any wall held)", patches: [{ file: SC, from: "const WALL_REAL = true;", to: "const WALL_REAL = false;" }], expect: [/^case8 a clean page/, /^case8 a checkbox wall the click clears/, /^case8 a 429/] },
-  { name: "s4 image grid probe off (the ladder would click a grid)", patches: [{ file: SC, from: "const IMG_ON = true;", to: "const IMG_ON = false;" }], expect: [/^case8 an image grid/] },
-  { name: "s5 guess marker off", patches: [{ file: SC, from: "const GUESS_ON = true;", to: "const GUESS_ON = false;" }], expect: [/^case5 classifyIp: an org that matches no known class/] },
+  { name: "s1 built-link filter drops nothing", patches: [{ file: SC, from: "[...rec.navs, ...rec.targets].filter((u) => !OWN_PAGES.test(u) && u !== START_PAGE)", to: "[...rec.navs, ...rec.targets].filter(() => false)" }], expect: [/^case2 a Page\.navigate/, /^case2 a Target\.createTarget/] },
+  { name: "s1b own pages counted as built links", patches: [{ file: SC, from: "filter((u) => !OWN_PAGES.test(u) && u !== START_PAGE)", to: "filter((u) => u !== START_PAGE)" }], expect: [/^case2 the browser's own start page/] },
+  { name: "s2 IP class column missing from rows", patches: [{ file: SC, from: "r.exit, r.ipClass];", to: "r.exit];" }], expect: [/^case1 every row names the exit/] },
+  { name: "s2b IP class column missing from header", patches: [{ file: SC, from: "'Exit', 'IP class'];", to: "'Exit'];" }], expect: [/^case1 header has the 7 columns/] },
+  { name: "s3 wall detector back to the stub (any wall held)", patches: [{ file: SC, from: "(o.detectWall || defaultWall)", to: "(o.detectWall || (async () => ({ kind: 'robot-check', cleared: false })))" }], expect: [/^case8 a clean page/, /^case8 a checkbox wall the click clears/, /^case8 a 429/] },
+  { name: "s4 image grid probe off (the ladder would click a grid)", patches: [{ file: SC, from: "const evalJS = async (expr) => {\n", to: "const evalJS = async (expr) => {\n    if (/bframe|hcaptcha/.test(String(expr))) return null;\n" }], expect: [/^case8 an image grid/] },
+  { name: "s5 ISP list never matches (a known ISP is a guess)", patches: [{ file: SC, from: "const ISP = /comcast|", to: "const ISP = /nomatchisp|" }], expect: [/^case5 classifyIp: a hosting org/] },
+  { name: "s5b guess marker off", patches: [{ file: SC, from: "if (ISP.test(org)) return", to: "if (true) return" }], expect: [/^case5 classifyIp: an org that matches no known class/] },
+  { name: "s6 lookup mobile flag ignored", patches: [{ file: SC, from: "info.mobile === true", to: "false" }], expect: [/^case5 classifyIp: the lookup's own flags/] },
+  { name: "s6b lookup hosting flag ignored", patches: [{ file: SC, from: "info.hosting === true", to: "false" }], expect: [/^case5 classifyIp: the lookup's own flags/] },
+  { name: "s7 carrier name not read as mobile", patches: [{ file: SC, from: "/mobile|wireless|cellular|lte|verizon wireless|at&t mobility/i.test(org)", to: "false" }], expect: [/^case5 classifyIp: a hosting org/] },
+  { name: "s7b hosting org not read as data-centre", patches: [{ file: SC, from: "/amazon|aws|", to: "/nomatchhost|" }], expect: [/^case5 classifyIp: a hosting org/] },
+  { name: "s8 missing key events not checked", patches: [{ file: SC, from: "rec.keys < expected", to: "rec.keys < 0" }], expect: [/^case3 fewer key events/] },
+  { name: "s9 box mismatch not shown", patches: [{ file: SC, from: "run.tq && run.tq.ok && !run.tq.matched", to: "false" }], expect: [/^case3 a box that does not hold the query/] },
+  { name: "s10 built-link cell always none", patches: [{ file: SC, from: "r.built.length ? 'BUILT LINK: '", to: "false ? 'BUILT LINK: '" }], expect: [/^case2 the table cell of a built link/] },
+  { name: "s11 wall cell always held", patches: [{ file: SC, from: "(r.wall.cleared ? ' cleared' : ' held')", to: "' held'" }], expect: [/^case4 a cleared wall/] },
+  { name: "s12 held wall not flagged", patches: [{ file: SC, from: "row.wall && !row.wall.cleared", to: "false" }], expect: [/^case4 a held wall/] },
 ];
 
 if (isMain(import.meta.url)) {

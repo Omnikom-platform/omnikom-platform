@@ -8,11 +8,6 @@ import { START_PAGE, ENGINES, reachEngine, typeQuery, EXPR_LOC } from './lib-rea
 import { isMain } from './lib-main.mjs';
 import { recoverWall } from './lib-wall-io.mjs';              // the ONE wall ladder the readers use (us-browser-reader.mjs:213, read-bing.mjs drv.recover)
 
-const BUILT_ON = true;
-const IP_ON = true;
-const WALL_REAL = true;   // the default detector is the collector's recovery; off = the old stub that marks any wall held
-const IMG_ON = true;      // the image-grid probe reaches the ladder; off = a grid is not seen and the ladder would click it
-const GUESS_ON = true;    // an org name outside the known class lists is marked a guess
 const OWN_PAGES = /^(about:blank|edge:\/\/newtab\/?)$/;
 
 // id, the table name, the engine reached, and what is typed in the engine's own box: the query phrase or the business name phrase
@@ -43,7 +38,7 @@ export function classifyIp(info) {
   if (!org) return 'unknown';
   if (/mobile|wireless|cellular|lte|verizon wireless|at&t mobility/i.test(org)) return 'mobile (' + org + ')';
   if (/amazon|aws|google (cloud|llc)|microsoft|azure|digitalocean|ovh|hetzner|linode|akamai|oracle|vultr|choopa|cloudflare|hosting|datacenter|data center|server|cloud/i.test(org)) return 'data-centre (' + org + ')';
-  if (ISP.test(org) || !GUESS_ON) return 'residential (' + org + ')';
+  if (ISP.test(org)) return 'residential (' + org + ')';
   return 'guess: residential (' + org + ')';
 }
 
@@ -66,7 +61,7 @@ export function record(conn) {
   };
 }
 
-const builtLinks = (rec) => (BUILT_ON ? [...rec.navs, ...rec.targets].filter((u) => !OWN_PAGES.test(u) && u !== START_PAGE) : []);
+const builtLinks = (rec) => [...rec.navs, ...rec.targets].filter((u) => !OWN_PAGES.test(u) && u !== START_PAGE);
 
 // the default station read: reach the engine like a person, then type the phrase in the engine's own box
 export async function readStation(conn, st, o) {
@@ -104,7 +99,7 @@ export async function checkStation(st, o) {
     row.built = builtLinks(rec);
     if (row.built.length) row.flags.push('built link');
     // the wall is read on the raw conn: a tab restart re-opens the engine page itself and is not a built link
-    row.wall = (await (o.detectWall || (WALL_REAL ? defaultWall : stubWall))(raw, st, o)) || null;
+    row.wall = (await (o.detectWall || defaultWall)(raw, st, o)) || null;
     if (row.wall && !row.wall.cleared) row.flags.push('wall');
   } catch (e) {
     row.reached = 'NOT REACHED: ' + String(e && e.message || e);
@@ -118,28 +113,24 @@ export async function checkStation(st, o) {
 
 const cell = (s) => String(s).replace(/\|/g, '/').replace(/\n/g, ' ');
 export function renderTable(rows) {
-  const head = IP_ON ? ['Station', 'Reached how', 'Typed', 'Built link seen', 'Wall', 'Exit', 'IP class'] : ['Station', 'Reached how', 'Typed', 'Built link seen', 'Wall', 'Exit'];
+  const head = ['Station', 'Reached how', 'Typed', 'Built link seen', 'Wall', 'Exit', 'IP class'];
   const lines = ['| ' + head.join(' | ') + ' |', '| ' + head.map(() => '---').join(' | ') + ' |'];
   for (const r of rows) {
     const built = r.built.length ? 'BUILT LINK: ' + r.built.join(' ; ') : 'none';
     const wall = r.wall ? r.wall.kind + (r.wall.cleared ? ' cleared' : ' held') : 'none';
-    const c = [r.station, r.reached, r.typed, built, wall, r.exit];
-    if (IP_ON) c.push(r.ipClass);
+    const c = [r.station, r.reached, r.typed, built, wall, r.exit, r.ipClass];
     lines.push('| ' + c.map(cell).join(' | ') + ' |');
   }
   return lines.join('\n') + '\n';
 }
 
 // ---- the default wall detector: the collector's recovery ladder on this tab ----
-const STUB_WALL = { kind: 'robot-check', cleared: false };
-async function stubWall() { return STUB_WALL; }
 const WALL_TEXT_JS = 'document.body ? document.body.innerText.slice(0,2000) : document.title';
 const THROTTLE = new Set([429, 403, 503]);
 // clearWall's io from a CDP conn (same shape as us-browser-reader.mjs wallIoFor; the sleep is injected so a test never waits)
 export function wallIoOf(conn, o = {}) {
   const nap = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const evalJS = async (expr) => {
-    if (!IMG_ON && /bframe|hcaptcha/.test(String(expr))) return null;
     try { const r = await conn.send('Runtime.evaluate', { expression: expr, returnByValue: true }); return r && r.result ? r.result.value : null; } catch { return null; }
   };
   return {
