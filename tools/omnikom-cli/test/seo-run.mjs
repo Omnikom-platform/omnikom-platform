@@ -166,7 +166,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       let r = g.run();
       check('GRID-HOME G1: local-grid-import, built the CLI way from the real manifest, finds the grid capture in the client home (no "no grid captures" line)', !/no grid captures/.test(r.out) && noEngineSc(g), JSON.stringify(r.args) + ' ' + r.out.slice(0, 300));
       g = gridStep('ai-prompt');
-      put2(join(g.pewp, 'business.json'), { kind: 'plumber', name: 'Acme Plumbing', domain: 'acme.example', market: { country: 'US', language: 'en' }, locations: [{ name: 'Austin, TX' }], services: ['drain cleaning'] });
+      put2(join(g.pewp, 'business.json'), { kind: 'plumber', name: 'Acme Plumbing', domain: 'acme.example', market: { country: 'US', language: 'en' }, locations: [{ name: 'Austin, TX' }], services: ['drain cleaning'], prep: { company: 'Acme Plumbing', audiences: [{ label: 'homeowners', buy: 'hire a plumber', sell: 'sell a house' }], services: ['drain cleaning'] } });
       r = g.run();
       check('GRID-HOME G2: ai-prompt, built the CLI way, writes research/ai-oneshot-prompt.json in the client home and creates no site-checks folder under the engine', existsSync(join(g.pewp, 'research', 'ai-oneshot-prompt.json')) && noEngineSc(g), JSON.stringify(r.args) + ' ' + r.out.slice(0, 300));
       g = gridStep('index-import');
@@ -415,7 +415,9 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     // as FAILED naming the pids that did not exit, the log records them, and the independent step goes on
     s = site(M(S('stuck', { script: 'scripts/hang.mjs', args: ['--id', 'stuck', '--pidfile', '{work}/pid'], timeoutMinutes: 0.05 }), S('goes-on')));
     const tStuck = Date.now();
-    r = await run(s, [], {}, { killTree: () => false, graceMs: 3000 });
+    // the process list is a fake that names the grandchild (the pidfile) under the step's own pid: the real list is a PowerShell call that the netguard preload refuses
+    const grandOf = root => [{ pid: Number(existsSync(join(s.work, 'pid')) ? readFileSync(join(s.work, 'pid'), 'utf8') : 0), ppid: root, name: 'node', cmd: '' }];
+    r = await run(s, [], {}, { killTree: () => false, graceMs: 3000, listProcs: grandOf });
     const stuckMs = Date.now() - tStuck;
     const stuckPid = Number(existsSync(join(s.work, 'pid')) ? readFileSync(join(s.work, 'pid'), 'utf8') : 0);
     const stuckLog = JSON.parse(readFileSync(join(s.pewp, 'seo-run.json'), 'utf8')).steps.find(x => x.id === 'stuck');
