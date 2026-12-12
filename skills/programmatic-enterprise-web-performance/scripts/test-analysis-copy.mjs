@@ -72,6 +72,8 @@ async function scenarios(dir) {
     if (internal) writeFile(path.join(pewp, "internal", "not-gathered.json"), { rows: internal.map((why) => ({ why })) });
     const c = node(checkScript, [key, "--cwd", tmp]);
     if (c.code !== 0) throw new Error("fixture refused by the real check: " + c.stdout.slice(0, 300) + c.stderr.slice(0, 200));
+    // the copy prints only the audit writer's answer (owner via HEAD 19:19): the checked analysis stands in as the writer's three files (the same shape, no charts)
+    for (const [from, to] of [["analysis.json", "writer.answer.json"], ["analysis.checked.json", "writer.json"], ["analysis.sheet.json", "writer.sheet.json"]]) fs.copyFileSync(path.join(pewp, from), path.join(pewp, to));
     return { key, pewp };
   };
   const copy = (r, over = {}) => {
@@ -99,7 +101,7 @@ async function scenarios(dir) {
   try {
     // ---- 1: three sections, two have, two back, three numbers, three plan rows
     const r1 = mk("c1", ["site", "local", "rivals"], A1());
-    const c1 = copy(r1), sheet1 = readJson(path.join(r1.pewp, "analysis.sheet.json")).rows;
+    const c1 = copy(r1), sheet1 = readJson(path.join(r1.pewp, "writer.sheet.json")).rows;
     {
       const bad = [], s = secs(c1.html);
       if (c1.code !== 0) bad.push("exit " + c1.code + " " + c1.err.slice(0, 300));
@@ -145,12 +147,12 @@ async function scenarios(dir) {
     {
       const bad = [];
       let r = mk("s1", ["site", "local", "rivals"], A1());
-      const later = new Date(Date.now() + 120000); fs.utimesSync(path.join(r.pewp, "analysis.json"), later, later);
-      bad.push(...stopped(copy(r), /^STOP: the analysis was not checked after it was written$/, "checked older"));
-      r = mk("s2", ["site", "local", "rivals"], A1()); fs.rmSync(path.join(r.pewp, "analysis.sheet.json"));
-      bad.push(...stopped(copy(r), /^STOP: analysis\.sheet\.json is missing$/, "sheet missing"));
+      fs.rmSync(path.join(r.pewp, "writer.json"));
+      { const h = copy(r); if (h.code !== 3 || !/^BLOCKED: held: .*no writer\.json/.test(h.lines[h.lines.length - 1]) || h.files.length) bad.push("no writer.json: exit " + h.code + " " + JSON.stringify(h.lines[h.lines.length - 1]) + " wrote " + h.files.join()); }
+      r = mk("s2", ["site", "local", "rivals"], A1()); fs.rmSync(path.join(r.pewp, "writer.sheet.json"));
+      bad.push(...stopped(copy(r), /^STOP: writer\.sheet\.json is missing$/, "sheet missing"));
       r = mk("s3", ["site", "local", "rivals"], A1());
-      const sp = path.join(r.pewp, "analysis.sheet.json"), sh = readJson(sp); sh.rows = sh.rows.filter((x) => x.at !== "$.numbers[0].value"); writeFile(sp, sh);
+      const sp = path.join(r.pewp, "writer.sheet.json"), sh = readJson(sp); sh.rows = sh.rows.filter((x) => x.at !== "$.numbers[0].value"); writeFile(sp, sh);
       bad.push(...stopped(copy(r), /^STOP: the sheet has no row for .*site\.json#pages.* at \$\.numbers\[0\]\.value$/, "pointer without row"));
       r = mk("s4", ["site", "local", "rivals"], { ...A1(), sections: [A1().sections[0]] });
       bad.push(...stopped(copy(r), /^STOP: the analysis has the wrong shape \(\$\.sections: .*2 to 4 items/, "shape"));
@@ -158,7 +160,7 @@ async function scenarios(dir) {
       bad.push(...stopped(copy(r), /^STOP: profile\.json is missing$/, "profile missing"));
       const u = node(copyScript, ["https://x.example.test/", "--pewp", tmp]);
       if (u.code !== 2) bad.push("no --out is exit " + u.code);
-      check("case 3: the checked file older than analysis.json, the sheet missing, a pointer with no sheet row, a shape refusal (one section), no profile: each one STOP line, exit 1, nothing written; a missing --out is exit 2", bad.length === 0, bad.join(" | "));
+      check("case 3: no writer.json is held (exit 3, the BLOCKED held line, nothing written, though the judge's files are there); the sheet missing, a pointer with no sheet row, a shape refusal (one section), no profile: each one STOP line, exit 1, nothing written; a missing --out is exit 2", bad.length === 0, bad.join(" | "));
     }
 
     // ---- 4: the analysis's words trip a gate
@@ -482,7 +484,7 @@ const MUTANTS = [
   { name: "roomy is never set", patches: [{ file: AC, from: "(lines !== undefined && lines < HALF_LINES ? \" roomy\" : \"\")", to: '""' }], expect: [/^case 18:/] },
   { name: "the contact box is back", patches: [{ file: AC, from: 'const box = \'<div class="goahead">', to: 'const box = \'<p class="note2"><a href="mailto:a@b.test">a@b.test</a></p><div class="goahead">' }], expect: [/^case 15:/] },
   { name: "a value is printed without escaping", patches: [{ file: AC, from: "return esc(printed); // @value", to: "return printed;" }], expect: [/^case 5:/] },
-  { name: "the freshness of the checked file is not asked", patches: [{ file: AC, from: "if (stale) stop(", to: "if (false) stop(" }], expect: [/^case 3:/] },
+  { name: "the copy is not held without a writer answer", patches: [{ file: AC, from: "if (!fromWriter) held(heldWhy(pewp));", to: "" }], expect: [/^case 3:/] },
   { name: "the gates are not called", patches: [{ file: AC, from: GATE_CALL, to: "" }], expect: [/^case 4:/] },
   { name: "a file is written before the gates", patches: [{ file: AC, from: GATE_CALL, to: 'fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, "early.html"), html);\n  ' + GATE_CALL }], expect: [/^case 4:/] },
   { name: "the plan's fix is taken from the analysis", patches: [{ file: AC, from: "const fixText = fx.fix;", to: "const fixText = p.fix;" }], expect: [/^case 7:/] },
