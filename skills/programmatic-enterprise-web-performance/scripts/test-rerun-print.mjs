@@ -111,7 +111,7 @@ async function scenarios(dir, mu) {
         srv.listen(0, "127.0.0.1", () => fs.writeFileSync(path.join(dirArg, "DevToolsActivePort"), srv.address().port + "\n/devtools/browser/x"));
         return { pid: 777, kill() {} };
       };
-      const cdp = (url) => ({ url, ready: Promise.resolve(), send: async (m) => (m === "Target.createTarget" ? { targetId: "T1" } : {}), on() { return () => {}; }, close() {} });
+      const cdp = (url) => ({ url, ready: Promise.resolve(), send: async (m) => { if (m === "Target.closeTarget") await new Promise((r) => savedTimeout(r, 40)); return m === "Target.createTarget" ? { targetId: "T1" } : {}; }, on() { return () => {}; }, close() {} });
       const read = (o) => {
         signals.push(o.signal);
         if (o.signal) o.signal.addEventListener("abort", () => events.push("abort"));
