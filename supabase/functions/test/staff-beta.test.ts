@@ -144,6 +144,30 @@ t('staff-beta: a bad value answers 400 with the reason, never 500: a question th
   } finally { await withSql(sql => sql`delete from public.workspaces where slug = ${slug}`); await closeWindows(); }
 });
 
+t('staff-beta: INTAKE-SAVE: one value of every answer type the 8 intake answers use (text, enum, list, boolean, enum) saves through set_answer = 200 and reads back unchanged', async () => {
+  await closeWindows(); await openWindow();
+  const slug = 'te' + 'st-door-intake';
+  try {
+    const made = await door('staff', { action: 'add_client', name: 'TEST door intake', industry: 'plumbing', slug });
+    const ws = String(made.json?.id);
+    // the 8 questions of migration 68 with one value each: enum (kind, launchState), text (offer, audience), list (goals, competitors, brand.constraints), boolean (existing.searchConsole)
+    const want: [string, unknown][] = [['kind', 'local-service'], ['offer', 'Door repair'], ['audience', 'Households'], ['goals', ['leads', 'calls']], ['competitors', ['a.example', 'b.example']],
+      ['brand.constraints', []], ['existing.searchConsole', true], ['launchState', 'live']];
+    for (const [question, value] of want) {
+      const r = await door('staff', { action: 'set_answer', workspace: ws, question, value, source: 'told', by_step: 'intake' });
+      eq(r.status, 200, question + ': ' + r.text);
+    }
+    const got = await withSql(async sql => await sql`select question, value from public.business_answers where workspace_id = ${ws}::uuid`);
+    eq(got.length, 8, 'all 8 answers are saved');
+    for (const [question, value] of want) eq(JSON.stringify(got.find((g: { question: string }) => g.question === question)?.value), JSON.stringify(value), question + ' reads back as sent');
+    // false is a boolean too (a no)
+    const no = await door('staff', { action: 'set_answer', workspace: ws, question: 'existing.searchConsole', value: false, source: 'told', by_step: 'intake' });
+    eq(no.status, 200, 'existing.searchConsole false: ' + no.text);
+    const back = await withSql(async sql => await sql`select value from public.business_answers where workspace_id = ${ws}::uuid and question = 'existing.searchConsole'`);
+    eq(JSON.stringify(back.map((b: { value: unknown }) => b.value)), '[false]', 'existing.searchConsole false reads back as false, not null');
+  } finally { await withSql(sql => sql`delete from public.workspaces where slug = ${slug}`); await closeWindows(); }
+});
+
 t('staff-beta: a missing value the function does not check first answers 400 "This is needed: <column>", never 500 (NOT NULL, 23502)', async () => {
   await closeWindows(); await openWindow();
   const slug = 'te' + 'st-door-four';

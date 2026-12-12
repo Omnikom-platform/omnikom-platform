@@ -32,7 +32,7 @@ export function AddClient({ api = staffBeta as Api, resume }: { api?: Api; resum
   return (
     <section className={staff.page}>
       <header className={staff.head}>
-        <h1 data-plan="DP-1.7-13">Add a client</h1>
+        <h1 data-plan="DP-1.7-13">{resume ? `${t('DP-1.7-13', 'Add a client')}: ${resume.biz.name}` : 'Add a client'}</h1>
         <Link to="/staff" className={staff.link} data-plan="DP-1.7-13">Back to the clients</Link>
       </header>
       <p className={css.steps} data-plan="DP-1.7-13">{`Step ${step + 1} of ${TITLES.length}: ${TITLES[step]}`}</p>

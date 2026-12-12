@@ -52,6 +52,10 @@ describe('AddClientResume (/staff/add/$ws)', () => {
   it('a client with no answer opens at the website step, never at the business step that made it', () => {
     expect(html({ data: [CLIENT], isSuccess: true }, { data: [] })).toContain('Step 2 of 7: Website');
   });
+  it('the heading shows the name of the client being resumed', () => {
+    const out = html({ data: [CLIENT], isSuccess: true }, { data: [] });
+    expect(out).toContain('<h1 data-plan="DP-1.7-13">Add a client: TEST resume client</h1>');
+  });
   it('the tab title is Add a client', () => {
     now.board = { data: [CLIENT], isSuccess: true }; now.answers = { data: [] };
     expect(titleOf(AddClientResume, {})).toBe('Add a client');
