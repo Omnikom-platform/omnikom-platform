@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1466,
+    "sources": 1467,
     "unowned": 0
   },
   "files": [
@@ -549,7 +549,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/mutant-targets.mjs","owner":"seo-and-audits","exports":[],"tests":["supabase/tests/mutant-targets.mjs","supabase/tests/mutant-targets.test.mjs","supabase/tests/run-local.mjs","tools/omnikom-cli/test/impact-stamp-hooks.mjs","tools/omnikom-cli/test/mutant-targets.mjs","tools/omnikom-cli/test/mutate.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/mutants-research.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/mutants-vantage.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/netguard-import.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/netguard-import.mjs","owner":"seo-and-audits","exports":["rawChild"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/phrase-map.mjs","owner":"seo-and-audits","exports":["phraseMapOf","summaryOf"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/phrases-check.mjs","owner":"seo-and-audits","exports":["DATA_RULE","FENCE_END","FENCE_START","SEARCH_KINDS","assertKinds","buildPrompt","checkPhrases","claudeArgs","contextOf","missingSearchKinds","parseAnswer","runClaudeStep"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan-picture.mjs","owner":"seo-and-audits","exports":["WIDTH","buildPicture","renderPng","volumeText","wrap"],"tests":[],"feature":""},
@@ -753,6 +753,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-step-gate.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-targets-record.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-temp-leaks.mjs","owner":"seo-and-audits","exports":["CASES"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-test-guard.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-test-kit.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-topic-filter.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-us-fallback.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

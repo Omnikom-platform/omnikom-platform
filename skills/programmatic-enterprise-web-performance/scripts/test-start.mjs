@@ -9,8 +9,8 @@ import { isMain } from "./lib-main.mjs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
-// PEWP_GUARD_ALLOW (TEST-PRELOAD): case F runs the real doctor.mjs, whose only outside call is 'claude --version' (the version probe: no model call, no network)
-process.env.PEWP_GUARD_ALLOW = "claude";
+// TEST-PRELOAD seam (the pattern of test-phase1): doctor.mjs runs `claude --version` when a claude is on PATH; the test never starts a real claude, so PATH loses every folder that holds one (doctor then reports "not found on PATH")
+process.env.PATH = String(process.env.PATH || process.env.Path || "").split(path.delimiter).filter((d) => d && !["claude.exe", "claude.cmd", "claude.bat", "claude"].some((n) => fs.existsSync(path.join(d, n)))).join(path.delimiter);
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { testTmp } from "./lib-test-kit.mjs";
 

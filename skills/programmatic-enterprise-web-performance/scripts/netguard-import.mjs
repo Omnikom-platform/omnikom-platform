@@ -4,7 +4,8 @@
 //  2. child processes (TEST-PRELOAD, 2026-12-11: a test with a missing stub opened six real Edges): spawn, spawnSync, exec, execSync, execFile,
 //     execFileSync and fork refuse every program but node itself (process.execPath), git, and taskkill/kill on a pid this process spawned.
 //     cmd.exe and any shell option (shell: true; exec and execSync always use a shell) are refused. A test that truly needs one names it in
-//     process.env.PEWP_GUARD_ALLOW (comma list: a program name without .exe, "cmd", or "shell"), with the reason in a comment beside it.
+//     process.env.PEWP_GUARD_ALLOW (comma list: a program name without .exe, "cmd", "shell", or an exact path; a bare msedge name allows nothing), with the reason in a comment beside it.
+//     taskkill and kill pass only on a pid this process spawned (or an exact "pid:<n>" entry for a descendant the test recorded), also when "taskkill" is named.
 //     The refusal throws "TEST GUARD: refused child <program>".
 //  3. sockets (net.Socket.prototype.connect, so net.connect, net.createConnection, tls.connect and undici): a non-local host, and on a local
 //     host the US exits 1081-1085 and the owner's debug Edge 9333. Throws "TEST GUARD: refused socket <host>:<port>".
@@ -63,7 +64,10 @@ export const rawChild = real;   // for test-test-guard.mjs only: it starts child
 const norm = (p) => path.resolve(String(p)).toLowerCase();
 const nameOf = (f) => path.basename(String(f).replace(/\\/g, "/")).toLowerCase().replace(/\.(exe|cmd|bat|com)$/, "");
 const allowedRaw = () => new Set(String(process.env.PEWP_GUARD_ALLOW || "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean));
-const allowed = () => new Set([...allowedRaw()].filter((x) => !x.startsWith("socket:")).map(nameOf));
+const NAME_NEVER = new Set(["msedge", "edge"]);   // a browser of the owner is never allowed by its bare name: only by an exact path
+const isPathEntry = (x) => /[\\/]/.test(x);
+const allowed = () => new Set([...allowedRaw()].filter((x) => !x.startsWith("socket:") && !isPathEntry(x)).map(nameOf).filter((x) => !NAME_NEVER.has(x)));
+const allowedPaths = () => new Set([...allowedRaw()].filter((x) => isPathEntry(x)).map(norm));   // an exact path: that binary only
 const ownPids = new Set();
 const refuse = (what) => { const m = "TEST GUARD: refused child " + what; log(m); throw new Error(m); };
 const isNode = (f) => nameOf(f) === "node" && (path.isAbsolute(String(f)) ? norm(f) === norm(process.execPath) : true);
@@ -75,13 +79,13 @@ function check(file, args, opts) {
   if (opts && opts.shell) { if (!allow.has("shell")) refuse("shell " + shown); return true; }   // a named shell line: the programs it starts are guarded through NODE_OPTIONS
   if (norm(file) === norm(process.execPath) || /^node(\.exe)?$/i.test(String(file))) return true;   // node itself (a bare "node"; a path such as ./node.exe is another program)
   if (n === "cmd" && !allow.has("cmd")) refuse(shown);
-  if (n === "git" || allow.has(n)) return false;
-  if (n === "taskkill" || n === "kill") {
+  if (n === "taskkill" || n === "kill") {   // before the allow list: naming taskkill never opens it to a pid this process did not spawn
     const list = (args || []).map(String);
     const pids = n === "taskkill" ? list.filter((x, i) => /^\/pid$/i.test(list[i - 1] || "")) : list.filter((x) => /^\d+$/.test(x));
-    if (pids.length && pids.every((p) => ownPids.has(Number(p)))) return false;
+    if (pids.length && pids.every((p) => ownPids.has(Number(p)) || allowedRaw().has("pid:" + Number(p)))) return false;   // "pid:<n>" in the allow list: a descendant pid the test itself recorded
     refuse(shown + " on a pid this process did not spawn");
   }
+  if (n === "git" || allow.has(n) || allowedPaths().has(norm(file))) return false;
   refuse(shown);
 }
 // the env of a node child carries this guard: appended to NODE_OPTIONS, whatever the caller put there (also an empty string)
