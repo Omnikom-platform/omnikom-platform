@@ -120,7 +120,7 @@ test('a wall outcome line carries wall=<kind> and the first 160 characters of th
   await runStage2({ jobs: [job('sorry'), job('fine')], concurrency: 1, browserJob, swap: (fn, e) => fn(e), log: (m) => lines.push(m) });
   const [wall, ok] = lines.filter((l) => l.startsWith('job '));
   const want = 'Our systems have detected unusual traffic from your computer network. ' + 'x'.repeat(300);
-  assert.ok(wall.endsWith(' wall=sorry text="' + want.slice(0, 160) + '"'), wall);
+  assert.ok(wall.endsWith(' wall=sorry text="' + want.slice(0, 160) + '" capture=none'), wall);   // WALL-CAPTURE: no dumpDir = capture=none
   assert.ok(!/\n/.test(wall));
   assert.ok(!/ wall=| text=/.test(ok), ok);
 });

@@ -47,7 +47,7 @@ const label = (j) => (j.s && j.s.query) || (j.dir && j.dir.name) || j.domain || 
 const cityOf = (j) => (typeof j.city === 'string' ? j.city : (j.city && j.city.city) || '');
 
 // a wall line names its kind and the first 160 characters of the page text (one line): why the wall held
-const wallPart = (r) => (outcomeOf(r) !== 'wall' ? '' : ' wall=' + (r.wall || wallKindOf({ text: r.wallText, status: r.status })) + ' text="' + oneLine(r.wallText) + '"');
+const wallPart = (r) => (outcomeOf(r) !== 'wall' ? '' : ' wall=' + (r.wall || wallKindOf({ text: r.wallText, status: r.status })) + ' text="' + oneLine(r.wallText) + '"' + ' capture=' + (r.wallCapture || 'none'));
 // the wall ladder's work on a Google read and the Edge that ran it: cleared=yes|no|- (- = no wall met), clicks, reloads, restarts, edgePid; no part when the read had no Edge
 // a wall ladder that threw left no counts, and a read that threw left no result: they print as err, never as undefined (- stays "no wall met")
 const seen = (v) => (v === undefined || v === null ? 'err' : v);

@@ -169,9 +169,37 @@ export function wallIoFor(conn, url) {
   };
 }
 
+// WALL-CAPTURE (owner 2026-12-12): a wall that held saves the page already open (png + html) once per exit and wall kind per run, only into the run's
+// own dumpDir and never inside the repo (a sorry page prints the exit's IP). Reads only: Page.captureScreenshot + Runtime.evaluate, never a navigate or reload.
+// Returns the png path, or none | failed | skipped-cap | refused-in-repo; it never throws, so a failed capture never fails the read.
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+const realOf = (p) => { let cur = path.resolve(p); const rest = []; while (!fs.existsSync(cur)) { const up = path.dirname(cur); if (up === cur) return path.resolve(p); rest.unshift(path.basename(cur)); cur = up; } try { return path.join(fs.realpathSync.native(cur), ...rest); } catch { return path.resolve(p); } };
+const underRoot = (root, p) => { const rel = path.relative(root, p); return !rel.startsWith('..') && !path.isAbsolute(rel); };
+const inRepo = (dir) => underRoot(path.resolve(REPO_ROOT), path.resolve(dir)) || underRoot(realOf(REPO_ROOT), realOf(dir));
+const CAPTURED = new Set();   // exit + kind, in this process only: it ends with the run
+export function resetWallCaptures() { CAPTURED.clear(); }
+export async function captureWall(conn, { dumpDir = null, exit = 'x', kind = 'wall' } = {}) {
+  if (!dumpDir) return 'none';
+  if (inRepo(dumpDir)) return 'refused-in-repo';
+  const key = exit + '|' + kind;
+  if (CAPTURED.has(key)) return 'skipped-cap';
+  try {
+    const shot = await conn.send('Page.captureScreenshot', { format: 'png' });
+    const doc = await conn.send('Runtime.evaluate', { expression: 'document.documentElement.outerHTML', returnByValue: true });
+    const html = doc && doc.result && typeof doc.result.value === 'string' ? doc.result.value : null;
+    if (!shot || typeof shot.data !== 'string' || !shot.data || html === null) return 'failed';
+    const base = path.join(dumpDir, 'wall-' + kind + '-' + String(exit).replace(/[^a-z0-9_-]/gi, '') + '-' + Date.now());
+    fs.mkdirSync(dumpDir, { recursive: true });
+    fs.writeFileSync(base + '.html', html, 'utf8');
+    fs.writeFileSync(base + '.png', Buffer.from(shot.data, 'base64'));
+    CAPTURED.add(key);
+    return base + '.png';
+  } catch { return 'failed'; }
+}
+
 // One wall-aware read: load+parse once; on a wall run the ONE sanctioned ladder (recoverWall), then re-read ONCE. robot stays
 // true only if the ladder could not clear it = BLOCKED for this run (never a stop or a cooldown). Browser-pure: load/parse/conn injected.
-export async function readWithRecovery(conn, url, { load, parse }) {
+export async function readWithRecovery(conn, url, { load, parse, dumpDir = null, exit = 'x' }) {
   const io = wallIoFor(conn, url);
   const statusWall = async () => [429, 403, 503].includes(Number(await io.status().catch(() => null)));
   let parsed = parse(await load());
@@ -183,7 +211,9 @@ export async function readWithRecovery(conn, url, { load, parse }) {
   if (!stillWalled) return { ...parsed, blocked: false, recovered };
   // the wall held: its kind and the first 160 characters of its page text go to the stage-2 outcome line (why the wall held)
   const wallText = oneLine(await io.readText().catch(() => ''));
-  return { ...parsed, blocked: true, recovered, wallText, wallKind: wallKindOf({ wall: recovered && recovered.wall, text: wallText, status: await io.status().catch(() => null) }) };
+  const wallKind = wallKindOf({ wall: recovered && recovered.wall, text: wallText, status: await io.status().catch(() => null) });
+  const wallCapture = await captureWall(conn, { dumpDir, exit, kind: wallKind });
+  return { ...parsed, blocked: true, recovered, wallText, wallKind, wallCapture };
 }
 
 // read the fully rendered HTML of the current page
@@ -242,12 +272,14 @@ export async function dry({ url = 'https://example.com/', socksPort = portForExi
 // returns {rows, footer, footerCity, robot} for serp, or {series, regions, robot} for trends.
 export async function read(opts) {
   const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null } = opts;
+  const exitName = (exitForPort(socksPort) || {}).name || String(socksPort);
   return withEdge({ socksPort, signal }, async (conn, { runId, port, pid }) => {
     if (which === 'serp') {
       const url = 'https://www.google.com/search?q=' + encodeURIComponent(query) + '&num=20&pws=0&gl=us&hl=en';
       laneLog(lane || runId, url, port);
       const loadOpts = { settleMs: 8000, waitForSel: 'a h3', scroll: true };
       const result = await readWithRecovery(conn, url, {
+        dumpDir, exit: exitName,
         load: () => loadAndRead(conn, url, loadOpts),
         parse: (r) => { if (dumpDir) writeKept(dumpDir, 'google-serp-us.html', r.html); return { ...parseSerpHtml(r.html), htmlBytes: r.html.length }; },
       });
@@ -257,6 +289,7 @@ export async function read(opts) {
       laneLog(lane || runId, url, port);
       const loadOpts = { settleMs: 10000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, waitNet: true, waitNetMs: 18000, scroll: true };
       const result = await readWithRecovery(conn, url, {
+        dumpDir, exit: exitName,
         load: () => loadAndRead(conn, url, loadOpts),
         parse: (r) => {
           if (dumpDir) {
