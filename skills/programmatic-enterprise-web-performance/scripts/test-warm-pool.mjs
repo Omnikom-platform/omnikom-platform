@@ -90,6 +90,22 @@ async function scenarios(dir) {
       check("(e) a new exit with no profiles gets no Google read until one is warm (m5)", !before || !before.name, JSON.stringify(before));
       release(); await ens; const after = await p.pick("us9");
       check("(e) -a and -b are copied once from the seasoned source, then one is warm and is handed out", copies.length === 2 && copies.includes(NAME("us9", "a")) && copies.includes(NAME("us9", "b")) && after && after.name, JSON.stringify({ copies, after })); }
+    // (f) the real copy step starts clean: Preferences exit_type Normal, no Sessions, no Tabs_/Session_ files; the seasoned original is unchanged
+    { const root = mkRoot(), ck = clock(), us = path.join(root, "omnikom-google-us"), def = path.join(us, "Default");
+      writeFile(path.join(def, "Preferences"), { profile: { exit_type: "Crashed", exited_cleanly: false, name: "p" } });
+      writeFile(path.join(def, "Sessions", "Session_1"), { x: 1 }); writeFile(path.join(def, "Tabs_1"), { x: 2 }); writeFile(path.join(def, "Session_2"), { x: 3 }); writeFile(path.join(def, "Cookies"), { keep: 1 });
+      const hashAll = (d) => { const o = {}; const walk = (p) => { for (const e of fs.readdirSync(p, { withFileTypes: true })) { const f = path.join(p, e.name); if (e.isDirectory()) walk(f); else o[path.relative(d, f)] = fs.readFileSync(f).toString("base64"); } }; walk(d); return JSON.stringify(o); };
+      const before = hashAll(us);
+      const p = m.makeWarmPool({ root, now: ck.now, rand: () => 0.5, rest: makeExitRest({ now: ck.now }), pidAlive: () => true, warm: async () => ({ state: "cold" }) });
+      await p.ensure("us9");
+      const cd = path.join(root, NAME("us9", "a"), "Default"), pr = readJ(path.join(cd, "Preferences")) || {};
+      check("(f) the copy's Preferences read exit_type Normal and exited_cleanly true, other keys kept", pr.profile && pr.profile.exit_type === "Normal" && pr.profile.exited_cleanly === true && pr.profile.name === "p", JSON.stringify(pr));
+      check("(f) the copy has no Sessions folder and no Tabs_ or Session_ files", !fs.existsSync(path.join(cd, "Sessions")) && !fs.existsSync(path.join(cd, "Tabs_1")) && !fs.existsSync(path.join(cd, "Session_2")), fs.readdirSync(cd).join(","));
+      check("(f) the rest of the copy is kept (Cookies)", fs.existsSync(path.join(cd, "Cookies")), "Cookies gone");
+      check("(f) the seasoned original is byte for byte unchanged", hashAll(us) === before, "original changed");
+      const root2 = mkRoot(), us2 = path.join(root2, "omnikom-google-us"); fs.mkdirSync(path.join(us2, "Default"), { recursive: true }); fs.writeFileSync(path.join(us2, "Default", "Preferences"), "{not json");
+      await m.makeWarmPool({ root: root2, now: ck.now, rand: () => 0.5, rest: makeExitRest({ now: ck.now }), pidAlive: () => true, warm: async () => ({ state: "cold" }) }).ensure("us9");
+      check("(f) a Preferences that does not parse is left as it is", fs.readFileSync(path.join(root2, NAME("us9", "a"), "Default", "Preferences"), "utf8") === "{not json", "changed"); }
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -100,5 +116,6 @@ const MUTANTS = [
   { name: "m5: a held lock is taken at once (no lock)", patches: [{ file: "lib-warm-pool.mjs", from: "if (held && held.pid && pidAlive(held.pid)) return null;", to: "if (false) return null;" }], expect: [/^\(a\)|^a lock is a wx|^a stale lock/] },
   { name: "m6: a third read while both are in use is refused (null), not waited", patches: [{ file: "lib-warm-pool.mjs", from: "if (!warmOnes.length) return { waitMs: LOCK_WAIT_MS, exit };", to: "if (!warmOnes.length) return null;" }], expect: [/^\(K8\)/] },
   { name: "m7: the lock file is written without pid and time", patches: [{ file: "lib-warm-pool.mjs", from: "JSON.stringify({ pid: process.pid, time: now() })", to: "JSON.stringify({})" }], expect: [/^\(F2\)/] },
+  { name: "m8: the copy keeps the crash state (clean step skipped)", patches: [{ file: "lib-warm-pool.mjs", from: "cleanCopy(dir);", to: "" }], expect: [/^\(f\)/] },
 ];
 if (isMain(import.meta.url)) process.exit(await main({ label: "WARM POOL", scenarios, MUTANTS, scriptsDir, argv: A }));
