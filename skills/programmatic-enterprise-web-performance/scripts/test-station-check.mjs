@@ -193,7 +193,7 @@ const MUTANTS = [
   { name: "s8 missing key events not checked", patches: [{ file: SC, from: "rec.keys < expected", to: "rec.keys < 0" }], expect: [/^case3 fewer key events/] },
   { name: "s9 box mismatch not shown", patches: [{ file: SC, from: "run.tq && run.tq.ok && !run.tq.matched", to: "false" }], expect: [/^case3 a box that does not hold the query/] },
   { name: "s10 built-link cell always none", patches: [{ file: SC, from: "r.built.length ? 'BUILT LINK: '", to: "false ? 'BUILT LINK: '" }], expect: [/^case2 the table cell of a built link/] },
-  { name: "s11 wall cell always held", patches: [{ file: SC, from: "(r.wall.cleared ? ' cleared' : ' held')", to: "' held'" }], expect: [/^case4 a cleared wall/] },
+  { name: "s11 wall cell always held", patches: [{ file: SC, from: "const wall = r.wall ? r.wall.kind + (r.wall.cleared ? ' cleared' : ' held')", to: "const wall = r.wall ? r.wall.kind + ' held'" }], expect: [/^case4 a cleared wall/] },
   { name: "s12 held wall not flagged", patches: [{ file: SC, from: "row.wall && !row.wall.cleared", to: "false" }], expect: [/^case4 a held wall/] },
   { name: "s13 no per-station cap (the hang is not cut)", patches: [{ file: SC, from: "const cap = o.capMs === 0 ? 0 : (o.capMs || 120000);", to: "const cap = 0;" }], expect: [/^case9 a station that never ends/] },
   { name: "s14 rows only handed out at the end", patches: [{ file: SC, from: "if (o.onRow) o.onRow(row);", to: "" }], expect: [/^case9 each row is handed out/] },
