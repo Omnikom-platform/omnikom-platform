@@ -162,10 +162,11 @@ function putFile(file, body) {
 }
 
 // ---- VE-3a (A3): an input of a step is written by a step's output, or it is in this short table of what is written OUTSIDE the manifest (writer file, the text that file must hold, and why).
-// The test (test/seo-sheet-age.mjs) proves every input of the real manifest has a writer, and that each file named here holds `names`. Exactly these two; a third needs a reason a person signed.
+// The test (test/seo-sheet-age.mjs) proves every input of the real manifest has a writer, and that each file named here holds `names`. Exactly these three; a fourth needs a reason a person signed.
 export const WRITTEN_OUTSIDE = [
   { input: SHEET_INPUT, writer: 'tools/omnikom-cli/lib/seo-run.mjs', names: 'stations/sheet.json', why: 'the runner writes it (writeSheet, the function seo station uses) after a step that reads it is saved as RUNNING and before it starts: the sheet is made from the run log, so no script of the manifest can' },
   { input: '{pewp}/research/competitors-proposed.json', writer: 'skills/programmatic-enterprise-web-performance/scripts/competitors-discover.mjs', names: 'competitors-proposed.json', why: 'deliberate: the discovery agents find the competitors and competitors-discover.mjs writes the proposal from what they found; approve-competitors is BLOCKED until it is there and its brief says so (test-pipeline.mjs pins that wording)' },
+  { input: '{pewp}/phrases.tsv', writer: 'skills/programmatic-enterprise-web-performance/scripts/phrase-sheet.mjs', names: 'phrases.tsv', why: 'deliberate: a person reads and may edit the phrase sheet, so no step makes it on its own: node phrase-sheet.mjs build writes it, then the person reads it and says "sheet ok" (the prep step before phrases)' },
 ];
 // -> [{ step, input }]: every input (as the manifest writes it) that no OTHER step's output covers (either way: the input is a file under an output folder or the other way round) and the table does not list
 export function inputsWithoutWriter(manifest, table = WRITTEN_OUTSIDE) {
