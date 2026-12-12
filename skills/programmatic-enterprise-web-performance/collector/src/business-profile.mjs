@@ -7,7 +7,7 @@
 // Parsers and rule only: the browser is profile-reader.mjs, loaded when no reader is injected, so this runs offline.
 import fs from 'node:fs';
 import path from 'node:path';
-import { cidFromHref, searchUrl, unwrapWebsite } from './mapsList.mjs';
+import { cidFromHref, unwrapWebsite } from './mapsList.mjs';
 import { STATE_FULL } from './profile.mjs';
 import { normName, normPhone } from '../../scripts/local-lib.mjs';
 
@@ -45,11 +45,11 @@ const unprefix = (n) => (n ? label(n).replace(/^[A-Za-z ]+:\s*/, '').trim() || t
 const count = (s) => { const m = /^\(?([\d,]+)\)?(?:\s+(?:reviews?|photos?))?$/i.exec(String(s || '').trim()); return m ? +m[1].replace(/,/g, '') : null; };
 
 // ---------- the results list ----------
-export function parseSearch(html) {
+export function parseSearch(html, base = null) {
   const root = parseHtml(html), feed = first(root, (n) => n.attrs.role === 'feed');
   if (!feed) return /google maps can.?t find|no results found/i.test(text(root) || '') ? { cards: [], complete: true } : null;
   const cards = all(feed, (n) => n.tag === 'a' && label(n) && (cls('hfpxzc')(n) || /\/maps\/place\//.test(n.attrs.href || ''))).map((a) => {
-    const href = new URL(a.attrs.href || '', 'https://www.google.com/').href;
+    const href = base ? new URL(a.attrs.href || '', base).href : (a.attrs.href || '');
     return { id: cidFromHref(href) || href, name: label(a).replace(/\s*·\s*Visited link$/i, '').trim(), href };
   });
   // a list with no row this parser knows is unread (Maps shows "can't find" for an empty one): never "none" from changed markup
@@ -136,19 +136,20 @@ export function corroboration(place, biz) {
   return why;
 }
 
-// existing.businessProfile -> the one address to read; null = not a Google profile link or id (nothing else is ever fetched)
-export function profileLink(ref) {
+// existing.businessProfile -> what names it; null = not a Google profile link or id (nothing else is ever fetched). No address is built from it:
+// the profile is found in the results of a search typed in Maps' own box, and the card with this cid is the one (cid null = found like any listing).
+export function profileRef(ref) {
   const s = String(ref || '').trim();
   const feature = /^0x[0-9a-f]+:(0x[0-9a-f]+)$/i.exec(s);
-  if (/^\d{8,}$/.test(s) || feature) return 'https://www.google.com/maps?cid=' + (feature ? BigInt(feature[1]).toString() : s) + '&hl=en&gl=us';
-  if (/^ChIJ[\w-]+$/.test(s)) return 'https://www.google.com/maps/place/?q=place_id:' + s + '&hl=en&gl=us';
+  if (feature) return { cid: BigInt(feature[1]).toString() };
+  if (/^\d{8,}$/.test(s)) return { cid: s };
+  if (/^ChIJ[\w-]+$/.test(s)) return { cid: null };
   let u; try { u = new URL(s); } catch { return null; }
   const google = /^((www|maps)\.)?google\.(com|[a-z]{2}|co\.[a-z]{2})$/.test(u.hostname) && (u.hostname.startsWith('maps.') || u.pathname.startsWith('/maps'));
   const short = ['maps.app.goo.gl', 'g.page', 'share.google'].includes(u.hostname) || (u.hostname === 'goo.gl' && u.pathname.startsWith('/maps'));
   if (!google && !short) return null;
-  u.protocol = 'https:';
-  if (google) { u.searchParams.set('hl', 'en'); u.searchParams.set('gl', 'us'); }
-  return u.href;
+  const cid = u.searchParams.get('cid') || cidFromHref(u.href);
+  return { cid: /^\d{8,}$/.test(cid || '') ? cid : null };
 }
 
 // ---------- what was not read, and what the next route costs ----------
@@ -174,13 +175,13 @@ export async function captureOwnProfile(pewpDir, { read = null, saveImage = null
     if (!read) { const r = await import('./profile-reader.mjs'); read = r.readMaps; saveImage = saveImage || r.saveImage; }
     let wall = null, pages = 0;
     // one paced page; after the first wall (429 / 403 / 503 / robot check that stood) nothing more is asked in this run
-    const load = async (url, kind) => {
+    const load = async (url, kind, reach = null) => {
       if (wall) return { why: 'not asked: ' + wall };
       await pace();
-      let r; try { r = await read(url, { kind, egress }); } catch (e) { return { why: 'page not read: ' + String(e.message).slice(0, 120) }; }
+      let r; try { r = await read(url, { kind, egress, ...(reach ? { reach } : {}) }); } catch (e) { return { why: 'page not read: ' + String(e.message).slice(0, 120) }; }
       pages++;
       for (const [name, html] of [[kind, r.html], ...Object.entries(r.tabs || {})]) if (html) { fs.mkdirSync(path.join(local, 'profile-pages'), { recursive: true }); fs.writeFileSync(path.join(local, 'profile-pages', pages + '-' + name + '.html'), html); }
-      const list = kind === 'search' ? parseSearch(r.html) : null;
+      const list = kind === 'search' ? parseSearch(r.html, r.url) : null;
       const place = list ? null : parsePlace(r.html, r.tabs);
       if (list || place) return { list, place, url: r.url || url };
       if ([429, 403, 503].includes(r.status) || /\/sorry\//.test(r.url || '') || ROBOT.test(text(parseHtml(r.html)) || '')) { wall = 'the page was walled (status ' + (r.status ?? 'unknown') + ')'; return { why: wall }; }
@@ -199,29 +200,27 @@ export async function captureOwnProfile(pewpDir, { read = null, saveImage = null
     };
 
     const ref = biz.existing?.businessProfile;
-    if (ref) {
-      const url = profileLink(ref);
-      if (!url) return blocked('existing.businessProfile is not a Google profile link or id: ' + String(ref).slice(0, 120));
-      const r = await load(url, 'place');
-      return r.place ? await profileOf({ place: r.place, url: r.url, id: cidFromHref(r.url) || String(ref) }, { matchedBy: ['the given link or id'] }) : blocked(r.why);
-    }
+    const given = ref ? profileRef(ref) : null;
+    if (ref && !given) return blocked('existing.businessProfile is not a Google profile link or id: ' + String(ref).slice(0, 120));
+    const givenCid = given && given.cid;
     const where = placesOf(biz);
-    if (!biz.name || !where.length) return blocked('business.json gives no ' + (biz.name ? 'city and state' : 'name') + ' to search');
+    if (!biz.name || (!where.length && !ref)) return blocked('business.json gives no ' + (biz.name ? 'city and state' : 'name') + ' to search');
     const named = new Map(), unread = [];
-    for (const p of where) {
-      const query = biz.name + ' ' + p.city + ', ' + p.state, url = searchUrl(query);
-      const r = await load(url, 'search');
+    for (const p of where.length ? where : [null]) {
+      const query = p ? biz.name + ' ' + p.city + ', ' + p.state : biz.name;
+      const url = 'Maps search, typed: ' + query;   // the record names the phrase typed; no address was loaded
+      const r = await load(null, 'search', { engine: 'maps', query });
       const cards = r.list ? r.list.cards : r.place ? [{ id: cidFromHref(r.url) || r.url, name: r.place.name, href: r.url, page: r }] : null;
       const why = !cards ? r.why : r.list && !r.list.complete ? 'the results list was not read to its end' : null;
       searches.push({ query, url, state: why ? 'blocked' : 'read', ...(why ? { why } : {}), results: cards ? cards.length : null });
       if (why) unread.push(query + ': ' + why);
-      for (const c of cards || []) if (normName(c.name) === normName(biz.name) && !named.has(c.id)) named.set(c.id, c);
+      for (const c of cards || []) if ((normName(c.name) === normName(biz.name) || (givenCid && c.id === givenCid)) && !named.has(c.id)) named.set(c.id, c);
     }
     const found = [], nameOnly = [];
     for (const [i, c] of [...named.values()].entries()) {
       const r = c.page || (i < MAX_PAGES ? await load(c.href, 'place') : { why: 'over the cap of ' + MAX_PAGES + ' listing pages' });
       if (!r.place) { unread.push('listing ' + c.id + ': ' + r.why); continue; }
-      const why = corroboration(r.place, biz);
+      const why = givenCid && c.id === givenCid ? ['the given link or id'] : corroboration(r.place, biz);
       if (!why.length && !r.place.address && !r.place.phone && !r.place.website) { unread.push('listing ' + c.id + ': it showed no address, phone or website to check'); continue; }
       const row = { id: c.id, name: r.place.name, address: r.place.address, phone: r.place.phone };
       if (!why.length) { nameOnly.push(row); continue; }
