@@ -17,6 +17,6 @@
   {"id":"search-console","label":"Google Search Console data for the site","steps":["search-console"],"offWhen":["site-none"]},
   {"id":"listing","label":"The business's own Google listing: name, address, phone, own reviews","steps":["capture-maps","capture-collect","local"],"offWhen":["profile-none"]},
   {"id":"anchors","label":"Link anchors that point at the site","steps":["authority-anchors"],"offWhen":["site-none"]},
-  {"id":"directories","label":"The business's listings on directories","steps":["capture-directories","collect-reviews","local"],"offWhen":["not-local"]},
+  {"id":"directories","label":"The business's listings on directories and where it ranks in the local pack","steps":["capture-directories","collect-reviews","local-rank-import","local"],"offWhen":["not-local"]},
   {"id":"forums","label":"Forum mentions of the business and its services","steps":["forums"],"offWhen":[],"beta":"off","betaWhy":"Reddit is not in the beta (owner 2026-12-06); it comes back when the beta key is removed from engine-parts.json and REDDIT_TOKEN is set"}
 ]
