@@ -14,7 +14,7 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 
 // a fake browser: the start page (a search box that answers on defaultHost), a results page with an ad, look-alike hosts and the real result,
 // and an engine page. startMode "results" begins on a results page for direct tests of the click signals.
-function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, navPolls = 0, enterIgnore = 0, needScroll = false, onlyPhrase = null } = {}) {
+function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, navPolls = 0, enterIgnore = 0, needScroll = false, onlyPhrase = null, boxExtra = "" } = {}) {
   const log = [];
   const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [], polls: 0, ignored: 0, wheeled: false, enters: 0 };
   const realOk = () => (!onlyPhrase || st.phrase === onlyPhrase) && (!needScroll || st.wheeled);
@@ -72,7 +72,7 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
           return { result: { value: new Function("document", "return " + e)(dom.document) } };
         }
         if (e === m.EXPR_BOX) return { result: { value: st.mode === "start" && noBox ? null : st.mode === "blank" ? null : { x: 400, y: 80 } } };
-        if (e === m.EXPR_BOXVALUE) return { result: { value: st.typed } };
+        if (e === m.EXPR_BOXVALUE) return { result: { value: st.typed + boxExtra } };
         if (e === m.EXPR_RESULTS && st.mode === "results" && ++st.polls <= navPolls) return { result: { value: [{ i: 0, host: defaultHost, path: "/", ad: false, form: false }, { i: 1, host: defaultHost, path: "/images", ad: false, form: false }] } };
         if (e === m.EXPR_RESULTS && st.mode === "results" && !realOk()) return { result: { value: [{ i: 0, host: defaultHost, path: "/", ad: false, form: false }] } };
         if (e === m.EXPR_RESULTS) return { result: { value: st.mode === "results" ? itemsFor().map(({ x, y, ...r }) => r) : [] } };
@@ -277,6 +277,20 @@ async function scenarios(dir) {
   const n0 = await reach("adstransparency", { onlyPhrase: "no such phrase" });
   check("case13e no name gives a result: fails naming both names tried", n0.r.ok === false && /no result with the host adstransparency\.google\.com/.test(n0.r.blocked || "") && /google ads transparency center/.test(n0.r.blocked || "") && /ads transparency center/.test(String(n0.r.blocked).replace("google ads transparency center", "")), JSON.stringify(n0.r));
   check("case13 no engine host is navigated to by the retries", [e1, e2, p3, sc, n2, n0].every((x) => navs(x.f).every((u) => u === m.START_PAGE)), JSON.stringify([e1, n2, n0].map((x) => navs(x.f))));
+  // 14: FX7 (review REV-REACH) the box holds something else than the engine name: one Enter only; the click never opens an engine link or an ad
+  const bx = await reach("google", { enterIgnore: 9, boxExtra: " maps" });
+  check("case14a the box holds a suggestion, not the name: exactly 1 Enter, fails 'start page did not search', nothing clicked", bx.r.ok === false && /start page did not search/.test(bx.r.blocked || "") && bx.f.st.enters === 1 && bx.f.st.clicked.length === 0, JSON.stringify({ r: bx.r, enters: bx.f.st.enters }));
+  const clickItems = [{ i: 0, host: "www.bing.com", path: "/", ad: false, form: false }, { i: 1, host: "www.google.de", path: "/imghp", ad: false, form: false }, { i: 2, host: "www.example.org", path: "/aclk", ad: true, form: false }, { i: 3, host: "www.example.org", path: "/plumber", ad: false, form: false }];
+  let revealed = null;
+  const cc = { async send(method, p = {}) {
+    if (method === "Runtime.evaluate") {
+      if (p.expression === m.EXPR_RESULTS) return { result: { value: clickItems } };
+      const rm = /querySelectorAll\("a\[href\]"\)\[(\d+)\]/.exec(p.expression); if (rm) { revealed = Number(rm[1]); return { result: { value: { x: 100, y: 100 + 50 * revealed } } }; }
+    }
+    return { result: { value: null } };
+  } };
+  const ck = await m.maybeClickResult(cc, { rand: () => 0, sleep: async () => {}, signals: { click: true }, allowHost: "www.bing.com" }).catch((e) => ({ crash: e.message }));
+  check("case14b the click skips the engine's own links (bing.com, a google country host, even when allowHost names it) and the ad: opens the organic result", ck.clicked === true && ck.host === "www.example.org" && revealed === 3, JSON.stringify({ ck, revealed }));
   return results;
 }
 
@@ -297,6 +311,8 @@ const MUTANTS = [
   { name: "x3 no scroll", patches: [{ file: LR, from: "await conn.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 400, deltaX: 0, deltaY: 400 });", to: "" }], expect: [/^case13c/] },
   { name: "x4 no second name", patches: [{ file: LR, from: "if (!items && spec.type2) {", to: "if (false) {" }], expect: [/^case13d/] },
   { name: "x5 names tried not told", patches: [{ file: LR, from: " + ' (names tried: ' + tried.map((n) => JSON.stringify(n)).join(', ') + ')'", to: "" }], expect: [/^case13e/] },
+  { name: "y1 the box check after the first Enter is removed", patches: [{ file: LR, from: "if (held == null || String(held).trim() !== spec.type) return {", to: "if (false) return {" }], expect: [/^case14a/] },
+  { name: "y2 the click may open an engine host", patches: [{ file: LR, from: "x && !x.ad && !x.form && !isEngineHost(x.host) &&", to: "x && !x.ad && !x.form &&" }], expect: [/^case14b/] },
 ];
 if (isMain(import.meta.url)) {
   if (A.includes("--help")) { console.log("usage: node test-reach-engine.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]"); process.exit(0); }

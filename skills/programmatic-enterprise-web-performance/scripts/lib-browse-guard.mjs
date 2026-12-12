@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const SCAN_DIRS = ['skills/programmatic-enterprise-web-performance/scripts', 'skills/programmatic-enterprise-web-performance/collector/src'];
-const HOSTS = '(?:google\\.com|bing\\.com|chatgpt\\.com|chat\\.openai\\.com|duckduckgo\\.com|perplexity\\.ai|yelp\\.com|bbb\\.org|trustpilot\\.com|copilot\\.microsoft\\.com|facebook\\.com/ads)';
+const HOSTS = '(?:google\\.(?:com?\\.)?[a-z]{2,3}|bing\\.com|chatgpt\\.com|chat\\.openai\\.com|duckduckgo\\.com|perplexity\\.ai|yelp\\.com|bbb\\.org|trustpilot\\.com|copilot\\.microsoft\\.com|facebook\\.com/ads)';
 export const URL_LITERAL = new RegExp('(?:https?:)?//(?:[\\w-]+\\.)*' + HOSTS, 'i');
 export const NAV_VERB = /(Page\.navigate|\.goto\(|openTab\(|openPage\(|openPlain\(|\/json\/new|Target\.createTarget|\bfetch\(|\bcurl\b|https?\.(?:get|request)\(|httpJson\()/;
 // a navigation whose URL is a named engine address (GOOGLE_HOME, HOME, homeUrl, FOOTER_URL, a config base)

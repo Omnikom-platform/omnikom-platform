@@ -131,7 +131,7 @@ export async function maybeClickResult(conn, opts = {}) {
   const { rand = Math.random, sleep = realSleep, signals = {}, allowHost = null, avoidHosts = [] } = opts;
   if (!signals.click || !(rand() < 0.2)) return { clicked: false };
   const items = (await evalValue(conn, EXPR_RESULTS)) || [];
-  const pick = items.find((x) => x && !x.ad && !x.form && (!avoidHosts.includes(x.host) || x.host === allowHost));
+  const pick = items.find((x) => x && !x.ad && !x.form && !isEngineHost(x.host) && (!avoidHosts.includes(x.host) || x.host === allowHost));
   if (!pick) return { clicked: false };
   const at = await evalValue(conn, exprReveal(pick.i));
   if (!at) return { clicked: false };

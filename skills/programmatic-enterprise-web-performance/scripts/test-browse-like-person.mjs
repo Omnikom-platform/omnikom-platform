@@ -107,6 +107,9 @@ async function scenarios(dir) {
     writeFile(path.join(t, S1, "bad-nav2.mjs"), "await conn.send('Page.navigate', { url: 'https://chat.openai.com/?q=' + q });\nawait conn.send('Page.navigate', { url: 'https://copilot.microsoft.com/?q=' + q });\nawait conn.send('Page.navigate', { url: 'https://duckduckgo.com/?q=' + q });\n");
     const v2 = g.scan(t, { exempt: [] }).filter((x) => x.file.endsWith("bad-nav2.mjs"));
     check("R1: a navigate to chat.openai.com, copilot.microsoft.com and duckduckgo.com is flagged (3 lines, R1)", v2.length === 3 && v2.every((x) => x.kind === "R1"), JSON.stringify(v2));
+    writeFile(path.join(t, S1, "bad-nav3.mjs"), ["https://www.google.co.uk/search?q=", "https://www.google.de/search?q=", "https://www.google.com.eg/search?q=", "https://images.google.com/search?q=", "https://www.bing.com/search?q=", "https://gemini.google.com/app?q="].map((u) => "await conn.send('Page.navigate', { url: '" + u + "' + q });").join("\n") + "\nconst ok = 'https://www.googleapis.com/x'; await conn.send('Page.navigate', { url: 'https://www.example.de/' });\n");
+    const v3 = g.scan(t, { exempt: [] }).filter((x) => x.file.endsWith("bad-nav3.mjs"));
+    check("R1: a navigate to google.co.uk, google.de, google.com.eg, images.google.com, bing and gemini is flagged (6 lines, R1); googleapis and example.de are not", v3.length === 6 && v3.every((x) => x.kind === "R1" && x.line <= 6), JSON.stringify(v3));
     const ex = g.scan(t, { exempt: [{ file: S1 + "bad-nav.mjs", match: "Page.navigate", reason: "a reason of the owner" }] });
     check("an EXEMPT line is not flagged", ex.every((x) => !x.file.endsWith("bad-nav.mjs")), JSON.stringify(ex));
   } finally { rmTmp(t); }
@@ -121,6 +124,7 @@ const MUTANTS = [
   { name: "g1 the scan finds no engine URL", patches: [{ file: GB, from: "if (URL_LITERAL.test(text)) at(NAV_VERB.test(text) ? 'R1' : 'R2');", to: "if (false) at(NAV_VERB.test(text) ? 'R1' : 'R2');" }], expect: [/^R1: a Page\.navigate/, /^R2:/] },
   { name: "g2 the scan finds no operator", patches: [{ file: GB, from: "if (OPERATOR_IN_STRING.test(text) || URL_AS_QUERY.test(text)) at('R3');", to: "if (false) at('R3');" }], expect: [/^R3: an operator/, /^R3: a URL passed/] },
   { name: "f2 duckduckgo dropped from the guard hosts", patches: [{ file: GB, from: "|duckduckgo\\\\.com", to: "" }], expect: [/^R1: a navigate to chat\.openai\.com/] },
+  { name: "z1 the guard host list knows only google.com", patches: [{ file: GB, from: "google\\\\.(?:com?\\\\.)?[a-z]{2,3}", to: "google\\\\.com" }], expect: [/^R1: a navigate to google\.co\.uk/] },
   { name: "g3 an EXEMPT entry with no reason", patches: [{ file: GB, from: "reason: 'owner: the Google Maps tbm=map&pb= plain HTTP request is exempt (a plain request, no page, has not walled)'", to: "reason: ''" }], expect: [/^EXEMPT: every entry carries/] },
 ];
 
