@@ -14,6 +14,7 @@ import { hostOf, nameKey } from "./lib-related.mjs";
 export const stop = (line) => { const e = new Error(line); e.isStop = true; throw e; };
 // The local-ranking section of the copy's data: the result of the step import-local-rank (research/local-rank.json) first, the grid second, and with neither NO section:
 // the copy shows no gap line for it (owner's rule HEAD 18:14); the reason goes back to the caller for the internal run log only. Never a STOP.
+const withoutReason = ({ reason, ...rest }) => rest;
 export function chooseLocalRank(pewp, hasGrid) {
   const file = path.join(pewp, "research", "local-rank.json");
   let why = "no research/local-rank.json (the step import-local-rank has not run)";
@@ -21,7 +22,7 @@ export function chooseLocalRank(pewp, hasGrid) {
     try {
       const j = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
       const seeds = j && j.status === "ok" && Array.isArray(j.summary?.seeds) ? j.summary.seeds : [];
-      if (seeds.length) return { source: "import-local-rank", seeds };
+      if (seeds.length) return { source: "import-local-rank", seeds: seeds.map((s) => ({ ...s, google: s.google && withoutReason(s.google), bing: s.bing && withoutReason(s.bing) })) };   // a read's reason (BINGNODEP: no patchright) is internal only
       why = j && j.status === "blocked" ? `research/local-rank.json is blocked: ${j.blocked}` : "research/local-rank.json holds no seed";
     } catch { why = "research/local-rank.json is not JSON"; }
   }
