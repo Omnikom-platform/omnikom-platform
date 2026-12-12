@@ -54,7 +54,7 @@ export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200
    const eg = lanes[li];
    for (const q of group) {
     await paceFn();
-    const url = q.mapsUrl || searchUrl(q.query, Number(q.point.lat).toFixed(5), Number(q.point.lng).toFixed(5), 14);   // master's located read (NETR1): each point at its own @lat,lng
+    const url = (q.mapsUrl && /\/@-?\d+(\.\d+)?,-?\d+(\.\d+)?,\d+z/.test(q.mapsUrl)) ? q.mapsUrl : searchUrl(q.query, Number(q.point.lat).toFixed(5), Number(q.point.lng).toFixed(5), 14);   // master's located read (NETR1): each point at its own @lat,lng
     const r = await read({ url, strict: false, selector: 'div[role="feed"] a.hfpxzc, a[href*="/maps/place"]', egress: eg, device: 'desktop', profileId: 'maps-' + q.point.id, extract: 'basic', evaluate: mapsFeedExtract, evaluateArg: { max: perSearch }, waitSelector: 'div[role="feed"]', waitMs: 2500 });
     const ex = r.extracted, page = { title: r.title || null, extractError: r.extractError || r.error || null };
     if (!ex || ex.robot) { maps.push({ id: q.id, query: q.query, city: q.city, egress: eg, ...(ex ? { robotCheck: true, blocked: 'robot check' } : { blocked: 'page not read' }), ...page, at: Date.now() }); continue; }  // image-grid = recorded BLOCKED, never solved; next point continues (owner: no 24h stop)
