@@ -88,6 +88,16 @@ async function scenarios(dir) {
     const cli = spawnSync(process.execPath, [path.join(dir, "warm-profile.mjs"), "us", "--dry-run", "--root", root], { encoding: "utf8", timeout: 20000, env: { ...process.env, PEWP_NO_REAL_EDGE: "1" } });
     const out = String(cli.stdout || "");
     check("the warm command with --dry-run prints each profile's state and exits 0", cli.status === 0 && /omnikom-google-us-a[^\n]*warm/.test(out) && /omnikom-google-us-b[^\n]*worn/.test(out), "exit " + cli.status + "; out " + out.slice(0, 200) + "; err " + String(cli.stderr || "").slice(0, 200));
+    // F4: the warm CLI rests the exit after a wall: the other side of the same exit is not warmed in this run
+    const root2 = path.join(tmp, "profiles2");
+    writeFile(path.join(root2, "omnikom-google-us-a", "profile.json"), { state: "cold", exit: "us" });
+    writeFile(path.join(root2, "omnikom-google-us-b", "profile.json"), { state: "cold", exit: "us" });
+    const pg2 = fakePage(m, { serps: [{ wall: true, html: WALL }, { html: SERP(5) }, { html: SERP(5) }] }), ck2 = clock(), rest2 = makeExitRest({ now: ck2.now }), edgeDirs = [];
+    const withEdge = async (o, fn) => { edgeDirs.push(path.basename(o.profileDir)); return fn(pg2.conn); };
+    const logs = []; const origLog = console.log; console.log = (...x) => logs.push(x.join(" "));
+    const mainErr = await fail(typeof m.main === "function" ? m.main(["us", "--root", root2], { withEdge, portForExit: () => 1, rest: rest2, reach: pg2.reach, typeQuery: pg2.typeQuery, now: ck2.now, sleep: ck2.sleep, rand: lowRand }) : Promise.reject(new Error("main is not exported")));
+    console.log = origLog;
+    check("(f4) the warm CLI: after a wall on profile -a the exit rests and profile -b is never warmed in this run", !mainErr && edgeDirs.length === 1 && edgeDirs[0] === "omnikom-google-us-a" && rest2.resting("us"), "err " + (mainErr && mainErr.message) + "; warmed " + JSON.stringify(edgeDirs) + "; resting " + rest2.resting("us"));
     const reg = readJ(path.resolve(dir, "../../../tools/omnikom-cli/registry.json"));
     const row = reg && reg.commands && reg.commands.warm;
     check("registry.json has a thin 'warm' row for scripts/warm-profile.mjs and this test", row && /scripts\/warm-profile\.mjs$/.test(row.script) && /test-warm-profile\.mjs$/.test(row.test) && row.summary.length <= 100, JSON.stringify(row));
@@ -98,5 +108,6 @@ async function scenarios(dir) {
 const MUTANTS = [
   { name: "m1: a profile is warm after 1 clean read, not 3", patches: [{ file: "warm-profile.mjs", from: "export const SEARCHES = 3;", to: "export const SEARCHES = 1;" }], expect: [/^\(e\) the delays/] },
   { name: "m6: warmProfile loads google by a Page.navigate", patches: [{ file: "warm-profile.mjs", from: "    const at = await reach(conn, \"google\");", to: "    await conn.send(\"Page.navigate\", { url: \"https://www.google.com/\" });\n    const at = await reach(conn, \"google\");" }], expect: [/^\(e\) no Page\.navigate/] },
+  { name: "m7: the warm CLI passes no rest", patches: [{ file: "warm-profile.mjs", from: "warmProfile(dir, e, { conn, rest, ...seam })", to: "warmProfile(dir, e, { conn, ...seam })" }], expect: [/^\(f4\)/] },
 ];
 if (isMain(import.meta.url)) process.exit(await main({ label: "WARM PROFILE", scenarios, MUTANTS, scriptsDir, argv: A }));
