@@ -6,9 +6,13 @@
 import fs from 'node:fs';
 import { START_PAGE, ENGINES, reachEngine, typeQuery, EXPR_LOC } from './lib-reach-engine.mjs';
 import { isMain } from './lib-main.mjs';
+import { recoverWall } from './lib-wall-io.mjs';              // the ONE wall ladder the readers use (us-browser-reader.mjs:213, read-bing.mjs drv.recover)
 
 const BUILT_ON = true;
 const IP_ON = true;
+const WALL_REAL = true;   // the default detector is the collector's recovery; off = the old stub that marks any wall held
+const IMG_ON = true;      // the image-grid probe reaches the ladder; off = a grid is not seen and the ladder would click it
+const GUESS_ON = true;    // an org name outside the known class lists is marked a guess
 const OWN_PAGES = /^(about:blank|edge:\/\/newtab\/?)$/;
 
 // id, the table name, the engine reached, and what is typed in the engine's own box: the query phrase or the business name phrase
@@ -28,16 +32,19 @@ export const STATIONS = [
   { id: 'gemini', label: 'Gemini', engine: 'gemini', typed: 'query' },
 ];
 
-// from an IP lookup answer { org } (or { hosting, mobile }): residential, data-centre, mobile; unknown when there is no answer
+// from an IP lookup answer { org } (or { hosting, mobile }): "<class> (<org name>)"; "guess: residential (<org>)" when the org matches no known list;
+// the lookup's own hosting/mobile flags are named as the source; unknown when there is no answer
+const ISP = /comcast|xfinity|charter|spectrum|cox |verizon|at&t|att |centurylink|lumen|frontier|optimum|altice|windstream|mediacom|sparklight|google fiber|suddenlink|rcn/i;
 export function classifyIp(info) {
   if (!info || typeof info !== 'object') return 'unknown';
-  if (info.mobile === true) return 'mobile';
-  if (info.hosting === true) return 'data-centre';
+  if (info.mobile === true) return 'mobile (lookup mobile flag)';
+  if (info.hosting === true) return 'data-centre (lookup hosting flag)';
   const org = String(info.org || '');
   if (!org) return 'unknown';
-  if (/mobile|wireless|cellular|lte|verizon wireless|at&t mobility/i.test(org)) return 'mobile';
-  if (/amazon|aws|google (cloud|llc)|microsoft|azure|digitalocean|ovh|hetzner|linode|akamai|oracle|vultr|choopa|cloudflare|hosting|datacenter|data center|server|cloud/i.test(org)) return 'data-centre';
-  return 'residential';
+  if (/mobile|wireless|cellular|lte|verizon wireless|at&t mobility/i.test(org)) return 'mobile (' + org + ')';
+  if (/amazon|aws|google (cloud|llc)|microsoft|azure|digitalocean|ovh|hetzner|linode|akamai|oracle|vultr|choopa|cloudflare|hosting|datacenter|data center|server|cloud/i.test(org)) return 'data-centre (' + org + ')';
+  if (ISP.test(org) || !GUESS_ON) return 'residential (' + org + ')';
+  return 'guess: residential (' + org + ')';
 }
 
 // wraps a CDP-shaped conn; notes what the station did
@@ -73,9 +80,9 @@ export async function readStation(conn, st, o) {
 // one row: { station, reached, typed, built[], wall, exit, ipClass, flags[] }
 export async function checkStation(st, o) {
   const row = { id: st.id, station: st.label, reached: '', typed: '', built: [], wall: null, exit: o.exit, ipClass: o.ipClassValue || 'unknown', flags: [] };
-  let wrapped;
+  let wrapped, raw;
   try {
-    const raw = await o.openConn(st);
+    raw = await o.openConn(st);
     wrapped = record(raw);
     const run = await (o.readStation || readStation)(wrapped.conn, st, o);
     const { rec } = wrapped;
@@ -96,7 +103,8 @@ export async function checkStation(st, o) {
     }
     row.built = builtLinks(rec);
     if (row.built.length) row.flags.push('built link');
-    row.wall = (await o.detectWall(wrapped.conn, st)) || null;
+    // the wall is read on the raw conn: a tab restart re-opens the engine page itself and is not a built link
+    row.wall = (await (o.detectWall || (WALL_REAL ? defaultWall : stubWall))(raw, st, o)) || null;
     if (row.wall && !row.wall.cleared) row.flags.push('wall');
   } catch (e) {
     row.reached = 'NOT REACHED: ' + String(e && e.message || e);
@@ -122,7 +130,44 @@ export function renderTable(rows) {
   return lines.join('\n') + '\n';
 }
 
-// o: { exit, query, name, openConn(st) -> conn, detectWall(conn, st), ipClass(exit) -> class|null, only?, rand, sleep, signals }
+// ---- the default wall detector: the collector's recovery ladder on this tab ----
+const STUB_WALL = { kind: 'robot-check', cleared: false };
+async function stubWall() { return STUB_WALL; }
+const WALL_TEXT_JS = 'document.body ? document.body.innerText.slice(0,2000) : document.title';
+const THROTTLE = new Set([429, 403, 503]);
+// clearWall's io from a CDP conn (same shape as us-browser-reader.mjs wallIoFor; the sleep is injected so a test never waits)
+export function wallIoOf(conn, o = {}) {
+  const nap = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const evalJS = async (expr) => {
+    if (!IMG_ON && /bframe|hcaptcha/.test(String(expr))) return null;
+    try { const r = await conn.send('Runtime.evaluate', { expression: expr, returnByValue: true }); return r && r.result ? r.result.value : null; } catch { return null; }
+  };
+  return {
+    readText: async () => (await evalJS(WALL_TEXT_JS)) || '',
+    evalJS,
+    reload: async () => { try { await conn.send('Page.reload', { ignoreCache: true }); } catch {} await nap(2500); },
+    clickXY: async (x, y) => { try { await conn.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); await conn.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); } catch {} },
+    status: async () => Number(await evalJS("(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0")) || null,
+    restart: async () => { const loc = await evalJS(EXPR_LOC); try { if (loc && loc.href) await conn.send('Page.navigate', { url: loc.href }); } catch {} await nap(4000); },
+    sleep: () => nap(1500),
+  };
+}
+// clearWall's word for the wall that held -> the table's word (the same kinds wallKindOf in collector/src/stage2.mjs:19 names)
+const WALL_WORD = { 'image-challenge': 'image grid', 'robot-check': 'checkbox', 'no-checkbox': 'no-checkbox' };
+// null = no wall; else { kind: checkbox | 429 | 403 | 503 | image grid | no-checkbox, cleared }
+export async function defaultWall(conn, st, o = {}) {
+  const io = wallIoOf(conn, o);
+  const status0 = await io.status();
+  const text0 = await io.readText();
+  const pre = await recoverWall({ ...io, reload: async () => {}, clickXY: async () => {}, restart: undefined, sleep: async () => {} }, { maxReloads: 0, maxClicks: 0, maxRestarts: 0 }).catch(() => ({ cleared: true }));
+  if (pre.cleared) return null;                       // no challenge text and no throttle status: no wall (nothing was touched above)
+  const rec = await recoverWall(io).catch(() => ({ cleared: false }));
+  const status = THROTTLE.has(status0) ? status0 : await io.status();
+  if (rec.cleared) return { kind: rec.clicks > 0 ? 'checkbox' : THROTTLE.has(status0) ? String(status0) : /human|robot|moment|traffic|checking/i.test(text0) ? 'checkbox' : 'wall', cleared: true };
+  return { kind: rec.wall === 'throttled' ? String(status0 || status) : WALL_WORD[rec.wall] || 'wall', cleared: false };
+}
+
+// o: { exit, query, name, openConn(st) -> conn, detectWall(conn, st) (optional: the default is defaultWall), ipClass(exit) -> class|null, only?, rand, sleep, signals }
 export async function checkStations(o) {
   const ipClassValue = (await o.ipClass(o.exit).catch(() => null)) || 'unknown';
   const list = STATIONS.filter((s) => !o.only || o.only.includes(s.id));
@@ -132,13 +177,6 @@ export async function checkStations(o) {
 }
 
 // ---- live seams (used only by the CLI) ----
-const WALL_EXPR = '(function(){var t=(document.body&&document.body.innerText||"").slice(0,4000);var u=location.href;if(/\\/sorry\\/|captcha|unusual traffic|verify (that )?you are (a )?human|are you a robot|press (&|and) hold/i.test(u+" "+t))return {kind:"robot-check"};if(/\\b(429|403|503)\\b.*(too many|forbidden|unavailable)/i.test(t))return {kind:"http-block"};return null})()';
-async function liveWall(conn) {
-  const r = await conn.send('Runtime.evaluate', { expression: WALL_EXPR, returnByValue: true }).catch(() => null);
-  const v = r && r.result && r.result.value;
-  return v ? { kind: v.kind, cleared: false } : null;
-}
-
 export async function main(argv = process.argv.slice(2), seams = {}) {
   const arg = (k) => (argv.includes('--' + k) ? argv[argv.indexOf('--' + k) + 1] : null);
   if (argv.includes('--help')) { console.log('usage: omnikom stations check --port <cdp port> --exit <name> --query "<phrase>" --name "<business name>" [--only a,b] [--out <file>]'); return 0; }
@@ -158,7 +196,7 @@ export async function main(argv = process.argv.slice(2), seams = {}) {
       const ip = await vantage.openPage(cdp, vantage.IP_LOOKUP, [new URL(vantage.IP_LOOKUP).origin]);
       try { return classifyIp(JSON.parse(await vantage.evalIn(cdp, ip.sessionId, 'document.body.innerText'))); } catch { return null; } finally { await vantage.closePage(cdp, ip.targetId); }
     };
-    const res = await checkStations({ exit, query, name, openConn, detectWall: liveWall, ipClass, only: arg('only') ? arg('only').split(',') : null });
+    const res = await checkStations({ exit, query, name, openConn, ipClass, only: arg('only') ? arg('only').split(',') : null });
     const out = arg('out');
     if (out) fs.writeFileSync(out, res.table); else process.stdout.write(res.table);
     return res.flags ? 1 : 0;
