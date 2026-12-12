@@ -125,16 +125,55 @@ await t("H2 ads: three advertisers typed by name write three files named by the 
   eq(r.wrote, 3); eq(fs.readdirSync(path.join(d, "captures", "ads")).sort(), ["rival-one-google-transparency.json", "rival-two-google-transparency.json", "tern-test-realty-google-transparency.json"]);
   eq(JSON.parse(fs.readFileSync(path.join(d, "captures", "ads", "rival-one-google-transparency.json"), "utf8")).advertiser, "rival one");
 });
-await t("H3 bing suggestions are written to captures/autocomplete/<seed>.bing.json in the old shape", () => {
-  const d = run(); W.putSuggestRows({ pewp: d, engine: "bing", rows: [{ seed: "homes in sampleton", list: ["a", "b"] }], language: "en", places: [] });
-  const f = fs.readdirSync(path.join(d, "captures", "autocomplete")); eq(f.length, 1); eq(/\.bing\.json$/.test(f[0]), true, f[0]);
-  const j = JSON.parse(fs.readFileSync(path.join(d, "captures", "autocomplete", f[0]), "utf8"));
-  eq([j.seed, j.engine, j.method, j.suggestions], ["homes in sampleton", "bing", "typed", ["a", "b"]]);
-  eq(/putSuggestRows\(\{[^}]*engine: "bing"/.test(code("work-lane.mjs")), true);
+await t("H3 Bing related searches are their own kind: captures/related/<seed>.bing.json from the results page; autocomplete holds only the list under the box", () => {
+  const d = run(); W.putRelatedRows({ pewp: d, rows: [{ seed: "homes in sampleton", list: ["a", "b"] }], language: "en", places: [] });
+  eq(fs.existsSync(path.join(d, "captures", "autocomplete")), false);
+  const f = fs.readdirSync(path.join(d, "captures", "related")); eq(f.length, 1); eq(/\.bing\.json$/.test(f[0]), true, f[0]);
+  const j = JSON.parse(fs.readFileSync(path.join(d, "captures", "related", f[0]), "utf8"));
+  eq([j.seed, j.engine, j.kind, j.method, j.related], ["homes in sampleton", "bing", "related-searches", "typed-then-results", ["a", "b"]]);
+  eq("suggestions" in j, false); eq(/results page/.test(j.browser) && !/own box/.test(j.browser), true, j.browser);
+  const main = code("work-lane.mjs").split("async function main")[1];
+  eq(/putRelatedRows\(/.test(main) && !/putSuggestRows\(\{[^}]*engine: "bing"/.test(main), true);
 });
-await t("H4 Bing Maps has no typed reader in the lanes: the work lane records exactly what wiring is missing", () => {
-  const r = W.NO_READER.find((x) => /Bing Maps/.test(x[0]));
-  eq(!!r, true); eq(/bing-local\.mjs/.test(r[1]) && /latitude and longitude/.test(r[2]), true, JSON.stringify(r));
+await t("H4 Bing Maps local rank is read by the collector (bing-local.mjs, mapsGrid; client-plan.mjs:91): the lane names it and does not call it BLOCKED", () => {
+  eq(W.NO_READER.some((x) => /Bing Maps/.test(x[0])), false);
+  const r = (W.READ_ELSEWHERE || []).find((x) => /Bing Maps/.test(x[0]));
+  eq(!!r, true); eq(/bing-local\.mjs/.test(r[1]) && /mapsGrid/.test(r[1]) && /client-plan\.mjs:91/.test(r[1]), true, JSON.stringify(r));
+  eq(/^BLOCKED/.test(r[0] + r[1]), false);
+  eq(/READ_ELSEWHERE/.test(code("work-lane.mjs").split("async function main")[1]), true);
+});
+await t("H5 ads: each capture carries its role; a competitor named in the prep is typed by that name, the host label is the fallback, and the capture says which", async () => {
+  const d = run(); fs.writeFileSync(path.join(d, "business.json"), JSON.stringify({ ...BIZ, competitors: [{ name: "Rival One Realty", domain: "rival-one.example" }, "https://www.rival-two.example/"] }));
+  const a = W.adsAdvertisers(d);
+  eq(a.map((x) => x.phrase), ["Tern Test Realty", "Rival One Realty", "rival two"]);
+  eq(a.map((x) => x.role), ["client", "competitor", "competitor"]);
+  eq(a.map((x) => x.nameFrom), ["business", "prep", "host"]);
+  let cur = "";
+  const s = stubs({ type: async (c, q) => { cur = q; return { ok: true, matched: true, boxValue: q }; }, read: async () => ({ text: cur + "\nAbout 3 ads" }) });
+  await W.adsByTyping({ conn: fake().conn, pewp: d, lines: a, ...s });
+  const rd = (f) => JSON.parse(fs.readFileSync(path.join(d, "captures", "ads", f), "utf8"));
+  const c1 = rd("tern-test-realty-google-transparency.json"), c2 = rd("rival-one-realty-google-transparency.json"), c3 = rd("rival-two-google-transparency.json");
+  eq([c1.advertiser, c1.role, c1.nameFrom], ["Tern Test Realty", "client", "business"]);
+  eq([c2.advertiser, c2.role, c2.nameFrom], ["Rival One Realty", "competitor", "prep"]);
+  eq([c3.advertiser, c3.role, c3.nameFrom], ["rival two", "competitor", "host"]);
+});
+const dom = (parts) => ({ querySelectorAll: (sel) => sel.split(",").flatMap((p) => parts[p.trim()] || []).map((tx) => ({ innerText: tx })), body: { innerText: "page" } });
+const evalSuggest = (document) => new Function("document", "return " + W.EXPR_SUGGEST)(document);
+await t("H6 google suggest: the expression reads the options once; a box that holds each item in two matching elements gives each item once", () => {
+  eq(/ul\[role=listbox\] li/.test(W.EXPR_SUGGEST), false);
+  const both = dom({ "[role=listbox] [role=option]": ["homes in sampleton", "homes in sampleton price"], "ul[role=listbox] li": ["homes in sampleton", "homes in sampleton price"] });
+  eq(evalSuggest(both).list, ["homes in sampleton", "homes in sampleton price"]);
+  const twice = dom({ "[role=listbox] [role=option]": ["a homes", "a homes", "a homes cheap"] });
+  eq(evalSuggest(twice).list, ["a homes", "a homes cheap"]);
+});
+await t("H7 google suggest: waits (bounded) until the items hold the typed phrase; a trending list first is not kept", async () => {
+  let reads = 0;
+  const s = stubs({ read: async () => { reads++; return { text: "ok", list: reads < 3 ? ["trending now", "weather today"] : ["homes in sampleton", "homes in sampleton price"] }; } });
+  const r = await W.suggestGoogleByTyping({ conn: fake().conn, phrases: ["homes in sampleton"], ...s });
+  eq(reads, 3); eq(r.rows.map((x) => x.list), [["homes in sampleton", "homes in sampleton price"]]);
+  let n2 = 0; const s2 = stubs({ read: async () => { n2++; return { text: "ok", list: ["trending now"] }; } });
+  const r2 = await W.suggestGoogleByTyping({ conn: fake().conn, phrases: ["homes in sampleton"], ...s2 });
+  eq(n2 > 1 && n2 <= 20, true, String(n2)); eq(r2.rows.length, 0); eq(r2.set.length, 1);
 });
 console.log("\n" + (n - fails) + "/" + n + " passed");
 process.exit(fails ? 1 : 0);

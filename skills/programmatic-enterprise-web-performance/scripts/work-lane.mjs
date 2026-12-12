@@ -17,13 +17,16 @@ import { isMain } from "./lib-main.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const NO_READER = [
   ["Bing site: check", "no reader: read-bing.mjs reads results pages, the site: check needs its own run", "a reader pinned to site:<domain> that passes on siteResultsVerdict"],
-  ["Bing Maps local results", "no typed reader in the lanes: collector/src/bing-local.mjs (bingLocal, reached by name, BROWSE-LIKE-A-PERSON B2B, check/seo/browse-collector-2) is not on this base and needs a patchright launch and the US exit", "that branch landed, plus a latitude and longitude for every sheet bingmaps line (stream-collect geoFor), then one call of bingLocal per line from the lane"],
   ["Meta ad library", "no reader for the Meta ad library page", "a reader in the work browser that passes on the advertiser name"],
   ["Copilot", "no engine selectors in work-browser-engines.json (NOT SET)", "the selectors, measured on the signed-in page"],
   ["ChatGPT", "chatgpt selectors are NOT SET in work-browser-engines.json", "the selectors, measured on the signed-in page"],
   ["directories and Zillow", "Zillow refuses a plain request and no work-browser reader exists", "a directory reader that passes on the business name on the page"],
   ["reviews", "no reader for the review sites", "a reader per review site that passes on the business name"],
   ["social", "no work-browser reader (the YouTube channel is in the request lane)", "a reader per profile that passes on the profile name"],
+];
+// read by another part of the audit, not by this lane: recorded as a note, not as BLOCKED
+export const READ_ELSEWHERE = [
+  ["Bing Maps local results", "the collector reads Bing local rank: collector/src/bing-local.mjs with mapsGrid (client-plan.mjs:91), not this lane"],
 ];
 export const blockedLine = (what, why, unblocks) => "BLOCKED: " + what + " - " + why + " | unblocks: " + unblocks;
 // the phrases of the Bing readers: the sheet's, after "sheet ok" (BLOCKED or WAIT otherwise: nothing is typed before)
@@ -60,11 +63,18 @@ export const adsSheetPhrases = (pewp, sheet = sheetPhrases) => sheet(pewp, "adst
 // the advertisers: the business name and each competitor's name, from the prep the sheet was built from (business.json through intakeFromBusiness); the sheet's "sheet ok" is required first
 export function adsAdvertisers(pewp, sheet = sheetPhrases) {
   sheet(pewp, "adstransparency");   // WAIT or BLOCKED before any name is read
-  const i = intakeFromBusiness(J(path.join(pewp, "business.json")) || {}), cap = loadTemplates().caps?.adstransparency ?? 5, seen = new Set(), out = [];
-  for (const v of [i.name?.value, ...i.competitors.map((c) => c.value)]) { if (!v || seen.has(v.toLowerCase())) continue; seen.add(v.toLowerCase()); out.push({ phrase: v, advertiser: slug(v) }); }
+  const biz = J(path.join(pewp, "business.json")) || {}, i = intakeFromBusiness({ name: biz.name }), cap = loadTemplates().caps?.adstransparency ?? 5, seen = new Set(), out = [];
+  // a competitor with a business name in the prep is typed by that name; one with only a host gets the host's first label (nameFrom says which)
+  const comps = (Array.isArray(biz.competitors) ? biz.competitors : []).map((c) => {
+    const nm = c && typeof c === "object" ? String(c.name || "").trim() : "";
+    if (nm) return { value: nm, nameFrom: "prep" };
+    const v = intakeFromBusiness({ competitors: [c && typeof c === "object" ? c.domain || c.url : c] }).competitors[0]?.value;
+    return { value: v, nameFrom: "host" };
+  });
+  for (const x of [{ value: i.name?.value, role: "client", nameFrom: "business" }, ...comps.map((c) => ({ ...c, role: "competitor" }))]) { const v = x.value; if (!v || seen.has(v.toLowerCase())) continue; seen.add(v.toLowerCase()); out.push({ phrase: v, advertiser: slug(v), role: x.role, nameFrom: x.nameFrom }); }
   return out.slice(0, cap);
 }
-export const EXPR_SUGGEST = '({text:(document.body?document.body.innerText:"").slice(0,5000),list:Array.prototype.map.call(document.querySelectorAll("[role=listbox] [role=option], ul[role=listbox] li"),function(e){return (e.innerText||"").split("\\n")[0].trim()}).filter(Boolean)})';
+export const EXPR_SUGGEST = '({text:(document.body?document.body.innerText:"").slice(0,5000),list:Array.prototype.map.call(document.querySelectorAll("[role=listbox] [role=option]"),function(e){return (e.innerText||"").split("\\n")[0].trim()}).filter(function(x,i,a){return x&&a.indexOf(x)===i})})';
 const readSuggestBox = async (conn) => { const r = await conn.send("Runtime.evaluate", { expression: EXPR_SUGGEST, returnByValue: true }); return r?.result?.value || { text: "", list: [] }; };
 const evalV = async (conn, expression) => { try { const r = await conn.send("Runtime.evaluate", { expression, returnByValue: true }); return r?.result?.value ?? null; } catch { return null; } };
 // clicks the engine's own box, clears it with key events, types the phrase one key event per character; never presses Enter, so the box keeps its list
@@ -81,7 +91,8 @@ export async function typeForSuggest(conn, query, opts = {}) {
   const boxValue = await evalV(conn, EXPR_BOXVALUE);
   return { ok: true, matched: boxValue != null && String(boxValue).trim() === String(query).trim(), boxValue };
 }
-export async function suggestGoogleByTyping({ conn, phrases, reach = reachEngine, type = typeForSuggest, read = readSuggestBox, sleep = (n) => new Promise((r) => setTimeout(r, n)), pauseMs = 1500, listMs = 1200, deadline = Infinity, now = Date.now, opts = {} }) {
+const holdsPhrase = (list, seed) => (list || []).some((x) => String(x).toLowerCase().includes(String(seed).trim().toLowerCase()));
+export async function suggestGoogleByTyping({ conn, phrases, reach = reachEngine, type = typeForSuggest, read = readSuggestBox, sleep = (n) => new Promise((r) => setTimeout(r, n)), pauseMs = 1500, listMs = 1200, pollMs = 400, maxPolls = 12, deadline = Infinity, now = Date.now, opts = {} }) {
   const rows = [], stops = [], set = []; let last = 0, reached = null;
   for (const seed of phrases) {
     if (now() > deadline) { set.push({ seed, why: "the lane's time ended" }); continue; }
@@ -95,7 +106,8 @@ export async function suggestGoogleByTyping({ conn, phrases, reach = reachEngine
       const typed = await type(conn, seed, { sleep, ...opts });
       if (!typed.ok || !typed.matched) { set.push({ seed, why: "the engine's box did not hold the phrase" + (typed.blocked ? " (" + typed.blocked + ")" : "") }); continue; }
       await sleep(listMs);
-      page = await read(conn);
+      page = await read(conn);   // Google may still show its trending list: wait (bounded) until the items hold the typed phrase
+      for (let k = 0; k < maxPolls && !holdsPhrase(page.list, seed) && !ROBOT_PAGE.test(String(page.text).slice(0, 5000)); k++) { await sleep(pollMs); page = await read(conn); }
     } catch (e) { set.push({ seed, why: "the page could not be used: " + String(e.message || e).slice(0, 80) }); continue; }
     if (ROBOT_PAGE.test(String(page.text).slice(0, 5000))) { stops.push({ host: "google", seed, reason: "a robot page" }); set.push({ seed, why: "stopped: a robot page" }); continue; }
     const v = suggestVerdict(seed, seed, page.list);
@@ -121,6 +133,15 @@ export function putSuggest({ pewp, seed, engine, list, language = "en", city = n
 export function putSuggestRows({ pewp, engine, rows, language = "en", places = [] }) {
   return rows.map((r) => putSuggest({ pewp, seed: r.seed, engine, list: r.list, language, city: placeInQuery(r.seed, places || [])?.label || null }));
 }
+// Bing's related searches (read from the results page after the phrase was typed) are NOT autocomplete: their own kind, captures/related/<seed>.bing.json
+export function putRelated({ pewp, seed, list, language = "en", city = null }) {
+  const file = path.join(pewp, "captures", "related", slug(seed) + ".bing.json");
+  wr(file, { seed, engine: "bing", kind: "related-searches", capturedAt: new Date().toISOString(), browser: "read from the results page after the phrase was typed (engine reached by name)", language, location: { requested: city, footer: city ? "the seed names the place: " + city : "no place in the seed" }, method: "typed-then-results", related: list });
+  return file;
+}
+export function putRelatedRows({ pewp, rows, language = "en", places = [] }) {
+  return rows.map((r) => putRelated({ pewp, seed: r.seed, list: r.list, language, city: placeInQuery(r.seed, places || [])?.label || null }));
+}
 // the ads library page after the advertiser is typed: it must name the advertiser; "no ads" is a result; a count is a result; anything else is blocked
 export function adsVerdict(name, text) {
   const t = String(text || "");
@@ -131,8 +152,8 @@ export function adsVerdict(name, text) {
   return { verdict: "ok", reason: n + " ads", running: true, adCount: n, since: null, formats: [...new Set((t.match(/\b(text|image|video)\b/gi) || []).map((x) => x.toLowerCase()))] };
 }
 // the file import-ads.mjs reads (the old request reader's shape): captures/ads/<advertiser>-google-transparency.json
-export function putAds({ pewp, advertiser, verdict }) {
-  wr(path.join(pewp, "captures", "ads", slug(advertiser) + "-google-transparency.json"), { advertiser, library: "google-transparency", region: null, capturedAt: new Date().toISOString(), browser: "typed in the library's own box (reached by name)", url: null, running: verdict.running, ...(verdict.running ? { adCount: verdict.adCount, since: verdict.since, formats: verdict.formats } : {}) });
+export function putAds({ pewp, advertiser, verdict, role, nameFrom }) {
+  wr(path.join(pewp, "captures", "ads", slug(advertiser) + "-google-transparency.json"), { advertiser, ...(role ? { role } : {}), ...(nameFrom ? { nameFrom } : {}), library: "google-transparency", region: null, capturedAt: new Date().toISOString(), browser: "typed in the library's own box (reached by name)", url: null, running: verdict.running, ...(verdict.running ? { adCount: verdict.adCount, since: verdict.since, formats: verdict.formats } : {}) });
 }
 const readPageText = async (conn) => ({ text: String(await evalV(conn, '(document.body?document.body.innerText:"").slice(0,5000)') || "") });
 // the ads library is reached by NAME; each advertiser (adsAdvertisers: the business and its competitors, by their real names) is typed in its own box; the file is named by a slug of the name
@@ -155,7 +176,7 @@ export async function adsByTyping({ conn, pewp, lines, reach = reachEngine, type
     } catch (e) { miss("the page could not be used: " + String(e.message || e).slice(0, 80)); continue; }
     if (ROBOT_PAGE.test(String(page.text).slice(0, 5000))) { stops.push({ host: "adstransparency", reason: "a robot page" }); miss("stopped: a robot page"); continue; }
     const v = adsVerdict(l.phrase, page.text);
-    if (v.verdict === "ok" || v.verdict === "none") { putAds({ pewp, advertiser, verdict: v }); wrote++; } else miss(v.reason);
+    if (v.verdict === "ok" || v.verdict === "none") { putAds({ pewp, advertiser, verdict: v, role: l.role, nameFrom: l.nameFrom }); wrote++; } else miss(v.reason);
   }
   return { asked: lines.length, wrote, left, stops };
 }
@@ -185,7 +206,7 @@ async function main() {
       const gSeeds = googleSheetPhrases(ctx.pewp).slice(0, Number(val("max-seeds")) || 80);
       const g = await station("google suggestions", async () => ({ ...(await suggestGoogleByTyping({ conn, phrases: gSeeds, deadline })), asked: gSeeds.length }));
       putSuggestRows({ pewp: ctx.pewp, engine: "google", rows: g.rows, language: b?.market?.language || "en", places });
-      putSuggestRows({ pewp: ctx.pewp, engine: "bing", rows: s.rows, language: b?.market?.language || "en", places });
+      putRelatedRows({ pewp: ctx.pewp, rows: s.rows, language: b?.market?.language || "en", places });
       out.parts.googleSuggest = { kept: g.rows.length, setAside: g.set.length, set: g.set }; out.stops.push(...g.stops);
       fs.writeFileSync(path.join(lanes, "work-bing-suggest.json"), JSON.stringify(out.parts.bingSuggest, null, 1) + "\n");
     } catch (e) { out.blocked.push(blockedLine("Bing suggestions", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
@@ -204,6 +225,7 @@ async function main() {
     }
   }
   for (const [what, why, unb] of NO_READER) out.blocked.push(blockedLine(what, why, unb));
+  out.readElsewhere = READ_ELSEWHERE.map(([what, why]) => what + " - " + why);
   out.endedAt = new Date().toISOString();
   fs.writeFileSync(path.join(lanes, "work.json"), JSON.stringify(out, null, 1) + "\n");
   console.log("WORK LANE: " + (out.parts.bingSuggest?.kept ?? 0) + " seeds with suggestions, bing results: " + (out.parts.bingResults?.last || "not run") + ", " + out.blocked.length + " BLOCKED lines, " + out.stops.length + " stops, " + Math.round((Date.now() - t0) / 1000) + " s");
