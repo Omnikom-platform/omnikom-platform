@@ -1,7 +1,6 @@
 import { classifyBlock } from './diagnose.mjs';
-import { googleTyped, HOME as GOOGLE_HOME } from '../../scripts/lib-google-typed.mjs';
+import { googleTyped } from '../../scripts/lib-google-typed.mjs';
 import { START_PAGE, reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
-export { GOOGLE_HOME };
 // The entry url of a read (CLAUDE.md rule 4, BROWSE-LIKE-A-PERSON): a typed or reached read opens the browser's own start page, never an engine link.
 // strict: an engine host as the url is refused (throw). Off until every caller reaches its engine (the sweep rows still PENDING in test-browse-like-person.mjs).
 export const ENGINE_HOST = /(^|\.)(google\.com|bing\.com)$/i;

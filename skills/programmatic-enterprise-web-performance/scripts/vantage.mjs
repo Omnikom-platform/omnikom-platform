@@ -20,7 +20,8 @@ import { spawnBrowser } from "./lib-browser-profile.mjs";
 import { KeepError } from "./lib-keep.mjs";
 import { randomUUID } from "node:crypto";
 import { recoverWall } from "./lib-wall-io.mjs";
-import { googleTyped, HOME as TYPED_HOME } from "./lib-google-typed.mjs";   // Google is read like a person: the query is typed (CLAUDE.md rule 4, owner 2026-12-12)
+import { googleTyped } from "./lib-google-typed.mjs";
+import { START_PAGE } from "./lib-reach-engine.mjs";   // Google is read like a person: the query is typed (CLAUDE.md rule 4, owner 2026-12-12)
 import { isMain } from "./lib-main.mjs";
 import { fileURLToPath } from "node:url";
 import { knownPlaces } from "./research-lib.mjs";
@@ -252,9 +253,9 @@ export async function killBrowser(home) {
 const check = (name, ok, detail) => ({ name, ok: !!ok, detail });
 export const PROOF_MAX_MS = 12 * 3600 * 1000;
 export const FOOTER_QUERY = "coffee";
-export const FOOTER_URL = TYPED_HOME;   // the page opened; FOOTER_QUERY is typed into its box, never built into a URL
+export const FOOTER_URL = START_PAGE;   // the page opened; Google is reached from it by name and FOOTER_QUERY is typed into its box, never built into a URL
 /** Type FOOTER_QUERY into the google.com page of session sessionId (one key event per character, Enter, results box checked). opts: googleTyped's (rand, sleep: test seams). */
-export const typeFooterQuery = (cdp, sessionId, opts = {}) => googleTyped({ send: (m, p) => cdp.send(m, p, sessionId) }, FOOTER_QUERY, { atHome: true, ...opts });
+export const typeFooterQuery = (cdp, sessionId, opts = {}) => googleTyped({ send: (m, p) => cdp.send(m, p, sessionId) }, FOOTER_QUERY, { ...opts });
 
 /** Why start's footer proof cannot be relied on now, or null when it can: it exists, passed, is from this browser session, is under 12 h old. */
 export function footerProofReason(state, now = Date.now()) {
