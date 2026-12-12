@@ -67,6 +67,8 @@ const G4 = [
 ].join("\n");
 const G6 = [
   'const m = (e) => String((e && e.message) || e).slice(0, 160);',
+  'import fs from "node:fs"; import path from "node:path";',
+  'const seasoned = path.join(process.env.LOCALAPPDATA, "omnikom-google-us"); fs.mkdirSync(seasoned, { recursive: true }); fs.writeFileSync(path.join(seasoned, "profile.json"), JSON.stringify({ exit: "us" }));   // a temp seasoned folder, so withEdge passes its seasoned-profile check and reaches the launch',
   'const { read, withEdge } = await import(process.argv[2]);',
   'try { await read({ query: "invented query" }); console.log("G6a resolved"); } catch (e) { console.log("G6a threw: " + m(e)); }',
   'try { await withEdge({ socksPort: 1081, deps: { exitIsUS: async () => ({ ok: true }) } }, async () => 1); console.log("G6b resolved"); } catch (e) { console.log("G6b threw: " + m(e)); }',
