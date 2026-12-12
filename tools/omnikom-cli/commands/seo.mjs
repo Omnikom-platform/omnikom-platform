@@ -25,7 +25,7 @@ import { importRepo, repoPath } from '../lib/repo.mjs';
 import { redact } from '../lib/redact.mjs';
 import { result } from '../lib/ctx.mjs';
 import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, norm, describe, PipelineError, RUN_OPTIONS, makeVars } from '../lib/seo-manifest.mjs';
-import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN } from '../lib/seo-run.mjs';
+import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN, HELD } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
 import { takeVerb } from './take.mjs';
 import { defaultEnvIfThere } from '../lib/default-env.mjs';
@@ -226,10 +226,10 @@ export function seoText(obj, env) {
       out.push(`${r.state.padEnd(8)} ${r.id.padEnd(idw)} ${r.module.padEnd(mw)} ${r.detail}${r.ruling ? ' (ruled not gathered)' : ''}${r.withoutInputs ? ` (without ${r.withoutInputs.length} input(s) of a ruled source)` : ''}`);
       for (const m of r.more) out.push(`${' '.repeat(8 + 1 + idw + 1 + mw + 1)}${m}`);
     }
-    out.push(`counts: ${[...STATES, NOT_RUN].map(s => `${s} ${d.counts[s]}`).join(', ')} (of ${d.total} steps)`);
+    out.push(`counts: ${[...STATES, NOT_RUN, ...(d.counts[HELD] ? [HELD] : [])].map(s => `${s} ${d.counts[s]}`).join(', ')} (of ${d.total} steps)`);
     if (obj.command !== 'seo status' && d.notGathered > 0) out.push(`not gathered by ruling ${d.notGathered}`);   // AB-11: ruled not gathered, or skipped because every source was
     if (d.skippedBy && d.skippedBy.rule > 0) out.push(`SKIPPED by rule ${d.skippedBy.rule}, SKIPPED by script ${d.skippedBy.script}`);
-    for (const [name, m] of Object.entries(d.modules)) out.push(`module ${name}: ${[...STATES, NOT_RUN].filter(s => m[s]).map(s => `${m[s]} ${s}`).join(', ')} (of ${m.total})`);
+    for (const [name, m] of Object.entries(d.modules)) out.push(`module ${name}: ${[...STATES, NOT_RUN, HELD].filter(s => m[s]).map(s => `${m[s]} ${s}`).join(', ')} (of ${m.total})`);
     if (obj.command === 'seo status') out.push(d.finished.done ? `finished: yes${d.finished.blockedOutside ? `, ${d.finished.blockedOutside} blocked from outside` : ''}${d.notGathered ? `, ${d.notGathered} not gathered by ruling` : ''}` : `finished: no (${d.finished.open.join(', ')})`);   // ruling 5: the last line of seo status, for every key; seo run prints none
   }
   return redact(out.join('\n'), env) + '\n';
