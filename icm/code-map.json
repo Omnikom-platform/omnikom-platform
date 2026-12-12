@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1481,
+    "sources": 1483,
     "unowned": 0
   },
   "files": [
@@ -522,6 +522,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-reach-engine.mjs","owner":"seo-and-audits","exports":["BOX_SELECTOR","ENGINES","EXPR_BOX","EXPR_BOXVALUE","EXPR_LOC","EXPR_RESULTS","START_PAGE","checkQuery","dwell","exprReveal","hostMatches","maybeClickResult","pickResult","reachEngine","settleAfterLaunch","typePhrase","typeQuery"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-related.mjs","owner":"seo-and-audits","exports":["RELATIONS","declaredOf","hostOf","leftOutLine","nameKey","normalRelated","relatedErrors","relatedOf"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-rules.mjs","owner":"seo-and-audits","exports":["RuleMissing","SKILL_RULES","clearRuleCache","loadRule","localeEntry","localeOf","rulesDir"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-run-timing.mjs","owner":"seo-and-audits","exports":["TIMING_FILE","buildTiming","formatTable","readTiming","writeTiming"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs","owner":"seo-and-audits","exports":["KIND_STEPS","LIMITS","SIGNED_INPUT","approvalDocOf","createWriter","cutDetail","fileDoc","signedInputs","toRows","unsentSteps","wouldRunLine"],"tests":["tools/omnikom-cli/test/seo-run.mjs","tools/omnikom-cli/test/take-joint.test.mjs","tools/omnikom-cli/test/writer-db.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-run.mjs","owner":"seo-and-audits","exports":["readRun","writeRun"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-shots.mjs","owner":"seo-and-audits","exports":["Blocked","UsageError","launch","opt","positionals","report","resolvePage","serve","urlFor"],"tests":[],"feature":""},
@@ -752,6 +753,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-home.mjs","owner":"seo-and-audits","exports":["runChecks"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-import.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-lanes.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-timing.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-writer.mjs","owner":"seo-and-audits","exports":["MIGRATIONS","SEAM_FNS","WS_KNOWN","fakeSink","nameProblems","paramsOf"],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-sign-by-rule.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-sitemap.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
