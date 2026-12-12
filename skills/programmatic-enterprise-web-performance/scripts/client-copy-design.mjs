@@ -200,7 +200,14 @@ export function buildPages(ctx) {
   const sum = (label, parts) => { let t = 0; for (const [pl, v, key, pick] of parts) { if (miss(v)) stop(`STOP: page ${page}, ${label}: the addend ${pl} is missing`); cite(key, fmt(v), `${label} (addend: ${pl})`, pick); t += v; } calc(fmt(t), label, `sum of the ${parts.length} addends above`); return t; };
   const rh = () => `<div class="rh"><span class="nm">${TX("biz", NAME, "business name, running head", NAME)}</span><span>SEO, AI search and local audit, ${esc(MONTH)}</span></div>`;
   const rf = (n) => `<div class="rf"><span>Prepared by Omnikom</span><b>${n} / @@TOTAL@@</b></div>`;
-  const sheetPage = (n, inner) => `<section class="pg" id="p${n}">${rh()}<div class="in">${inner}</div>${rf(n)}</section>`;
+  // a section with no data is left out, and a page that needs it is left out with it (never an empty page): the pages that stay are numbered 1, 2, 3 ... and every "page N" in a text follows
+  const omitted = [];
+  const has = (k) => D[k] !== null && D[k] !== undefined;
+  const NEEDS = { 2: ["serp", "ai", "demand", "topDemand", "productPages", "googleAi"], 5: ["topDemand"], 4: ["ai", "aiGrid", "aiInstead", "googleAi", "productPages"] };
+  const inc = {};
+  for (const n of [2, 3, 4, 5, 6, 7, 8]) { const lack = (NEEDS[n] || []).filter((k) => !has(k)); inc[n] = lack.length === 0; if (!inc[n]) omitted.push({ section: `page ${n} of the full copy`, reason: `left out: no data for ${lack.join(", ")}` }); }
+  const numOf = (l) => 1 + [2, 3, 4, 5, 6, 7, 8].filter((k) => k <= l && inc[k]).length;
+  const sheetPage = (n, inner) => { const m = numOf(n); return `<section class="pg" id="p${m}">${rh()}<div class="in">${inner}</div>${rf(m)}</section>`; };
   const head = (label, h, lede) => `<div class="shead"><div class="label">${label}</div></div><h2>${h}</h2>${lede ? `<p class="lede">${lede}</p>` : ""}`;
   const bar = (v, max, cls = "") => `<span class="bar ${cls}"><i style="width:${v <= 0 ? 0 : Math.max(0.8, (v / max) * 100).toFixed(2)}%"></i></span>`;
   // ---- the pages (R2a: 1 and 2). Each: page = n; const pN = (() => { ... })();
@@ -208,33 +215,34 @@ export function buildPages(ctx) {
   page = 1;
   const p1 = (() => {
     const sv = D.serp, pp = D.productPages;
-    if (!sv.outside || [...sv.engines].sort().join() !== "bing,google") stop("STOP: page 1, product searches read from outside your area on Google and Bing: serp.json has a localized capture or an engine other than google and bing");
-    if (!(sv.productWithUs < sv.product)) stop("STOP: page 1, the verdict says buyers are shown other companies: every product search already shows your site");
+    if (sv && (!sv.outside || [...sv.engines].sort().join() !== "bing,google")) stop("STOP: page 1, product searches read from outside your area on Google and Bing: serp.json has a localized capture or an engine other than google and bing");
+    if (sv && !(sv.productWithUs < sv.product)) stop("STOP: page 1, the verdict says buyers are shown other companies: every product search already shows your site");
     if (D.sitesRead.read === 0) stop("STOP: page 1, rival sites read: no rival site was read");
-    const t1 = P("serp", `${sv.productWithUs} of ${sv.product}`, `${w.product} searches that show your site (of the results pages read)`, "where the query is a product search");
-    const t2 = P("productPages", `${pp.listed} of ${pp.of}`, `${w.products} with a page of their own`);
+    const t1 = sv ? P("serp", `${sv.productWithUs} of ${sv.product}`, `${w.product} searches that show your site (of the results pages read)`, "where the query is a product search") : null;
+    const t2 = pp ? P("productPages", `${pp.listed} of ${pp.of}`, `${w.products} with a page of their own`) : null;
     const t3 = P("wordsSent", `${D.wordsSent} words`, "words in the first response");
-    const nRes = P("nPages", D.nPages, "results pages read");
-    const nMaps = P("nPoints", D.nPoints, "Maps spots read");
+    const nRes = has("nPages") ? P("nPages", D.nPages, "results pages read") : null;
+    const nMaps = has("nPoints") ? P("nPoints", D.nPoints, "Maps spots read") : null;
     const nRiv = P("sitesRead", D.sitesRead.read, "rival sites read");
-    const nAi = P("aiAsked", D.aiAsked, "AI assistants asked");
+    const nAi = has("aiAsked") ? P("aiAsked", D.aiAsked, "AI assistants asked") : null;
+    const scope = andList([nRes && `${nRes} results pages`, nMaps && `${nMaps} Google Maps spots`, `${nRiv} rival sites`, nAi && `${nAi} AI assistants`].filter(Boolean));
     return `<section class="cover" id="p1">
   <img class="logo" src="${logoUrl}" alt="Omnikom">
   <div class="title"><p class="caps">Audit</p><h1>SEO, AI search and local audit</h1><p>${TX("biz", NAME, "business name, cover", NAME)}<br>${P("month", MONTH, "month of the audit")}</p></div>
-  <div class="panel"><p class="caps">What we found</p><p class="lead">Buyers who search for what you sell are shown other companies.</p></div>
+  ${sv ? '<div class="panel"><p class="caps">What we found</p><p class="lead">Buyers who search for what you sell are shown other companies.</p></div>' : ""}
   <div class="nums">
-    <div class="num"><b>${t1}</b><span>${w.product} searches on Google and Bing that show your site, read from outside your area</span></div>
-    <div class="num"><b>${t2}</b><span>${w.products} with a page of their own that Google or Bing list</span></div>
-    <div class="num"><b>${t3}</b><span>in the first response your site sends to Google, Bing and ChatGPT (page 3)</span></div>
+    ${t1 ? `<div class="num"><b>${t1}</b><span>${w.product} searches on Google and Bing that show your site, read from outside your area</span></div>` : ""}
+    ${t2 ? `<div class="num"><b>${t2}</b><span>${w.products} with a page of their own that Google or Bing list</span></div>` : ""}
+    <div class="num"><b>${t3}</b><span>in the first response your site sends to Google, Bing and ChatGPT (page ${numOf(3)})</span></div>
   </div>
-  <p class="scopeline">${nRes} results pages, ${nMaps} Google Maps spots, ${nRiv} rival sites and ${nAi} AI assistants read.</p>
+  <p class="scopeline">${scope} read.</p>
   <div class="meta"><span>Omnikom</span><span>${esc(MONTH)}</span></div>
 </section>`;
   })();
 
   // =============================================================== page 2: the summary
-  page = 2;
-  const p2 = (() => {
+  page = numOf(2);
+  const p2 = !inc[2] ? "" : (() => {
     const sv = D.serp, pp = D.productPages, T = D.mapTiles, chat = D.ai.chat, gem = D.ai.gem, topP = D.topDemand;
     const F = T.rows.filter((r) => r.cells[0].counts["top three"] === r.cells[0].points); // products with every home spot in the top three, demand order
     const away = T.cities.slice(1), bing = D.directories.find((r) => /bing/i.test(r.directory));
@@ -259,9 +267,9 @@ export function buildPages(ctx) {
     if (pp.listed >= pp.of) stop(`STOP: page 2, what holds you back: every ${w.product} has a page`);
     if (gem.named >= gem.questions || D.googleAi.named >= D.googleAi.total) stop("STOP: page 2, Gemini and Google's AI answers: one of them already names the business on every question");
     const bad = [
-      `Google and Bing list ${pp.listed === 0 ? "none" : "only " + P("productPages", pp.listed, `${w.products} listed`)} of your ${P("productPages", pp.of, w.products)} ${w.products}. <em>Page 3</em>`,
-      `Gemini names you on ${P("ai", `${gem.named} of ${gem.questions}`, "Gemini questions that name you", "summary.engines[engine=gemini]")} questions, and Google's AI answers on ${P("googleAi", `${D.googleAi.named} of ${D.googleAi.total}`, "Google AI answers that name you")} pages. <em>Page 4</em>`,
-      `In ${andList(away.map((c) => city(c, "city, away spots in the top three")))}, Google Maps puts you in its top three at ${PC(`${awayTop} of ${fmt(awayOf)}`, "away spots in the top three", "sum, see the rows of this page")} spots. <em>Page 5</em>`,
+      `Google and Bing list ${pp.listed === 0 ? "none" : "only " + P("productPages", pp.listed, `${w.products} listed`)} of your ${P("productPages", pp.of, w.products)} ${w.products}. <em>Page ${numOf(3)}</em>`,
+      `Gemini names you on ${P("ai", `${gem.named} of ${gem.questions}`, "Gemini questions that name you", "summary.engines[engine=gemini]")} questions, and Google's AI answers on ${P("googleAi", `${D.googleAi.named} of ${D.googleAi.total}`, "Google AI answers that name you")} pages. <em>Page ${numOf(4)}</em>`,
+      `In ${andList(away.map((c) => city(c, "city, away spots in the top three")))}, Google Maps puts you in its top three at ${PC(`${awayTop} of ${fmt(awayOf)}`, "away spots in the top three", "sum, see the rows of this page")} spots. <em>Page ${numOf(5)}</em>`,
     ];
     if (D.demand.length < 2) stop("STOP: page 2, what buyers search for: fewer than two products");
     const maxD = Math.max(...D.demand.map((r) => r.value));
@@ -283,8 +291,8 @@ export function buildPages(ctx) {
   const fixesOl = (items) => `<h3>What to do</h3><ol class="fixes">${items.map(([b, s]) => `<li><div><b>${b}</b><span>${s}</span></div></li>`).join("")}</ol>`;
 
   // =============================================================== page 3: SEO
-  page = 3;
-  const p3 = (() => {
+  page = numOf(3);
+  const p3 = !inc[3] ? "" : (() => {
     const SL = D.serpLists, topP = D.topDemand;
     if (D.wordsSent !== 0) stop("STOP: page 3, the first thing your site sends is a blank page: the home page's first response holds words");
     if (!D.sitesRead.allSend) stop("STOP: page 3, every rival site we read sends its words at once: one of them sends none");
@@ -307,15 +315,17 @@ export function buildPages(ctx) {
       }).join("");
       return `<div class="serp"><div class="serp-h">${upperFirst(eng)}, read from outside your area</div><ol>${rows}<li class="me"><span class="pos"></span><div class="rt"><b>${TX("biz", NAME, `business name, your row in the ${eng} list`, NAME)}</b><small>not among the ${P("serpLists", L.read, `results read on ${eng}`, `engine=${eng}&`)} results read</small></div></li></ol></div>`;
     };
-    const gHtml = listHtml("google"), bHtml = listHtml("bing");
-    const h = `For "${TX("textSerp", SL.query, "search phrase of the two lists", "engine=google&device=desktop].query")}", ${PC(tagged, `results that are the government or ${w.otherKind}`, "count of the results above that carry a tag")} of the ${PC(total, "results shown", "count of the results above")} results below are the government or ${esc(w.otherKind)}. None is you.`;
-    const lede = `${P("topDemand", `${topP.share}%`, `share of demand, ${topP.product}`)} of the demand for your ${w.products} is for ${prod(topP.key, topP.product, "most searched product, results lede")} (page 2). First five results, read on a computer.`;
+    const gHtml = SL ? listHtml("google") : "", bHtml = SL ? listHtml("bing") : "";
+    const bigLine = "The first thing your site sends Google, Bing and ChatGPT is a blank page.";
+    const h = !SL ? bigLine : `For "${TX("textSerp", SL.query, "search phrase of the two lists", "engine=google&device=desktop].query")}", ${PC(tagged, `results that are the government or ${w.otherKind}`, "count of the results above that carry a tag")} of the ${PC(total, "results shown", "count of the results above")} results below are the government or ${esc(w.otherKind)}. None is you.`;
+    const lede = !SL ? "" : !topP || !inc[2] ? "First five results, read on a computer." : `${P("topDemand", `${topP.share}%`, `share of demand, ${topP.product}`)} of the demand for your ${w.products} is for ${prod(topP.key, topP.product, "most searched product, results lede")} (page ${numOf(2)}). First five results, read on a computer.`;
     const you = D.wordsSent, riv3 = D.rivals.slice(0, 3);
     const maxW = Math.max(...riv3.map((r) => r.words), you);
     const wbars = [`<tr class="you"><td>Your site</td><td class="bc">${bar(you, maxW, "me")}</td><td class="r">${P("wordsSent", you, "words, your site")}</td></tr>`]
       .concat(riv3.map((r) => `<tr><td>${rname(r, "rival named, words in the first response")}</td><td class="bc">${bar(r.words, maxW)}</td><td class="r">${P("rivals", r.words, `words, ${r.printName}`, `sites[domain=${r.domain}]`)}</td></tr>`)).join("");
+    const speed = has("lcpS") && has("goodLcpS") && has("lcpStrategy");
     const lcp = Number(D.lcpS), good = Number(D.goodLcpS);
-    const sbars = [`<tr class="you"><td>Your site on a phone</td><td class="bc">${bar(lcp, Math.max(lcp, good), "me")}</td><td class="r">${P("lcpS", D.lcpS, "seconds, main picture on a phone")} s</td></tr>`, `<tr><td>Google's good mark</td><td class="bc">${bar(good, Math.max(lcp, good))}</td><td class="r">${P("goodLcpS", D.goodLcpS, "seconds, Google's good mark")} s</td></tr>`].join("");
+    const sbars = !speed ? "" : [`<tr class="you"><td>Your site on a phone</td><td class="bc">${bar(lcp, Math.max(lcp, good), "me")}</td><td class="r">${P("lcpS", D.lcpS, "seconds, main picture on a phone")} s</td></tr>`, `<tr><td>Google's good mark</td><td class="bc">${bar(good, Math.max(lcp, good))}</td><td class="r">${P("goodLcpS", D.goodLcpS, "seconds, Google's good mark")} s</td></tr>`].join("");
     cite(["sitemapType", "sitemapPages"], `${D.sitemapType}, ${D.sitemapPages} urls`, "your list of pages is a copy of the home page");
     cite("notFoundStatus", `status ${D.notFoundStatus}`, "a wrong address on your site does not say 'page not found'");
     const fixes = [
@@ -323,21 +333,21 @@ export function buildPages(ctx) {
       ["Give Google a list of your pages, and a real \"page not found\".", "Today the list is a copy of your home page, and a wrong address does not say \"page not found\". The site we draft has both."],
     ];
     return sheetPage(3, `${head("SEO \u00b7 Found on Google and Bing", h, lede)}
-  <div class="serps">${gHtml}${bHtml}</div>
+  ${SL ? `<div class="serps">${gHtml}${bHtml}</div>` : ""}
   <div class="first">
-    <p class="big1">The first thing your site sends Google, Bing and ChatGPT is a blank page.</p>
+    ${SL ? `<p class="big1">${bigLine}</p>` : ""}
     <p class="sm1">Its words only appear after a program runs in a browser. Every one of the ${P("sitesRead", D.sitesRead.read, "rival sites that send words")} rival sites we read sends its words at once.</p>
   </div>
-  <div class="two cols2">
+  <div${speed ? ' class="two cols2"' : ""}>
     <div><h3>Words in the first response</h3><table class="bars">${wbars}</table></div>
-    <div><h3>Seconds until your main picture shows</h3><table class="bars">${sbars}</table><p class="note">Measured with ${P("lcpStrategy", "PageSpeed Insights, on a phone", "source of the seconds until the main picture shows")}.</p></div>
+    ${speed ? `<div><h3>Seconds until your main picture shows</h3><table class="bars">${sbars}</table><p class="note">Measured with ${P("lcpStrategy", "PageSpeed Insights, on a phone", "source of the seconds until the main picture shows")}.</p></div>` : ""}
   </div>
   ${fixesOl(fixes)}`);
   })();
 
   // =============================================================== page 4: AI search
-  page = 4;
-  const p4 = (() => {
+  page = numOf(4);
+  const p4 = !inc[4] ? "" : (() => {
     const G = D.aiGrid, pr = D.profiles, pp = D.productPages;
     for (const [e, k, E] of [["chatgpt", "chat", "ChatGPT"], ["gemini", "gem", "Gemini"]]) { const nm = G.rows.filter((x) => x[e].named).length; if (nm !== D.ai[k].named || G.rows.length !== D.ai[k].questions) stop(`STOP: page 4, ${E}: the answers read (${nm} of ${G.rows.length}) differ from the summary of ai-answers.json (${D.ai[k].named} of ${D.ai[k].questions})`); }
     if (D.faq === null) stop("STOP: page 4, FAQ answers marked: the home page has no FAQ heading");
@@ -363,7 +373,7 @@ export function buildPages(ctx) {
   <table class="grid"><tr><th>The question</th><th>ChatGPT</th><th>Gemini</th></tr>${rows}</table>
   <div class="two cols2 mt">
     <div><h3>Named instead, across ${P("ai", D.ai.answers, "answers from both assistants", "engine=chatgpt|gemini")} answers</h3><table class="bars">${insHtml}</table></div>
-    <div><h3>Is a page built to be the answer?</h3><table class="bars"><tr><td>A page for each ${w.product}</td><td class="r state">${prodStat}</td></tr><tr><td>FAQ answers marked so Google can quote them</td><td class="r state">${faqStat}</td></tr><tr><td>Profiles linked in the company details Google reads</td><td class="r state">${profStat}</td></tr></table><p class="note">Today the first response holds no words for an AI answer to use (page 3).</p></div>
+    <div><h3>Is a page built to be the answer?</h3><table class="bars"><tr><td>A page for each ${w.product}</td><td class="r state">${prodStat}</td></tr><tr><td>FAQ answers marked so Google can quote them</td><td class="r state">${faqStat}</td></tr><tr><td>Profiles linked in the company details Google reads</td><td class="r state">${profStat}</td></tr></table><p class="note">Today the first response holds no words for an AI answer to use (page ${numOf(3)}).</p></div>
   </div>
   ${fixesOl(fixes)}`);
   })();
@@ -382,8 +392,8 @@ export function buildPages(ctx) {
   const keyHtml = `<div class="key"><svg viewBox="0 0 10 10" width="9" height="9"><rect class="t3" x=".6" y=".6" width="8.8" height="8.8"/></svg> Top three <svg viewBox="0 0 10 10" width="9" height="9"><rect class="tl" x=".6" y=".6" width="8.8" height="8.8"/></svg> Listed <svg viewBox="0 0 10 10" width="9" height="9"><rect class="ta" x=".6" y=".6" width="8.8" height="8.8"/></svg> Absent</div>`;
 
   // =============================================================== page 5: Maps and reputation
-  page = 5;
-  const p5 = (() => {
+  page = numOf(5);
+  const p5 = !inc[5] ? "" : (() => {
     const T = D.mapTiles, MS = D.mapShown, rr = D.rivalReviews, per = T.per, topP = D.topDemand;
     const away = T.cities.slice(1), bing = D.directories.find((r) => /bing/i.test(r.directory)), notListed = D.directories.filter((r) => r.status === "not listed");
     // page 2 has stopped the build already when there is no away city, the business is in the top three at every away spot, or the Bing directory is not listed
@@ -433,8 +443,8 @@ export function buildPages(ctx) {
   })();
 
   // =============================================================== page 6: competitors
-  page = 6;
-  const p6 = (() => {
+  page = numOf(6);
+  const p6 = !inc[6] ? "" : (() => {
     const RV = D.rivals, local = RV.filter((r) => r.group === "local"), lnk = (r) => (r.links === null ? "none found" : r.links), LP = D.linkPlaces;
     // page 3 has stopped the build already when the home page sends words
     if (!client.rivalsLede) stop("STOP: page 6, the lede: the client file has no rivalsLede");
@@ -459,17 +469,17 @@ export function buildPages(ctx) {
   })();
 
   // =============================================================== page 7: the action plan
-  page = 7;
-  const p7 = (() => {
-    const pr = D.profiles, T7 = D.topDemand, leadRead = D.formFields !== null, lcpSlow = Number(D.lcpS) > Number(D.goodLcpS);
+  page = numOf(7);
+  const p7 = !inc[7] ? "" : (() => {
+    const pr = D.profiles, T7 = D.topDemand, leadRead = D.formFields !== null, lcpSlow = has("lcpS") && has("goodLcpS") && Number(D.lcpS) > Number(D.goodLcpS);
     // the rows are data (plan.json); a rule decides whether a row is printed; a placeholder is filled from the data and drawn as a sheet row
     const RULES = {
       wordsSentIsZero: () => D.wordsSent === 0,
       profileLinkBroken: () => pr.broken.length > 0,
       noAnalyticsTag: () => D.outsideOnlyFonts,
       leadPathRead: () => leadRead,
-      topProductHasNoPage: () => !T7.page,
-      otherProductsHaveNoPage: () => D.demand.slice(2).some((r) => !r.page),
+      topProductHasNoPage: () => has("topDemand") && has("productPages") && !T7.page,
+      otherProductsHaveNoPage: () => has("demand") && has("productPages") && D.demand.slice(2).some((r) => !r.page),
       addressesDiffer: () => D.addresses.length > 1,
       mailProblem: () => D.mail !== null && (D.mail.spf !== 1 || D.mail.dmarcMissing || !D.mail.dkimFound),
       trustRead: () => D.licenceWords !== null,
@@ -512,12 +522,15 @@ export function buildPages(ctx) {
       if (!RULES[f.when]) stop(`STOP: plan.json row ${f.id} names the rule ${f.when}`);
       for (const t of [f.fix, f.gets]) for (const m of String(t).matchAll(/\{(\w+)\}/g)) if (!PH[m[1]]) stop(`STOP: plan.json row ${f.id} names {${m[1]}}`);
     }
-    const live = fixes.filter((f) => RULES[f.when]()), memo = {};
+    // a row whose words draw a value of a section left out is left out too (never a row with a hole)
+    const PHNEED = { topProduct: ["topDemand"], topShare: ["topDemand"], secondLower: ["demand"], otherCount: ["demand", "productPages"], listedOrNone: ["demand", "productPages"], lcpS: ["lcpS"], goodLcpS: ["goodLcpS"] };
+    const lacks = (f) => [...new Set([...`${f.fix} ${f.gets}`.matchAll(/\{(\w+)\}/g)].flatMap((m) => (PHNEED[m[1]] || []).filter((k) => !has(k))))];
+    const live = fixes.filter((f) => { if (!RULES[f.when]()) return false; const l = lacks(f); if (l.length) { omitted.push({ section: `plan row ${f.id}`, reason: `left out: no data for ${l.join(", ")}` }); return false; } return true; }), memo = {};
     const ph = (k) => (k in memo ? memo[k] : (memo[k] = PH[k]()));
     const TEXTPH = new Set(["brokenApply", "home", "topProduct", "secondLower", "claimList"]); // a text drawn from a file: one sheet row for each place the plan prints it
     const fill = (t, at) => String(t).split(/(\{\w+\})/).map((s) => (/^\{\w+\}$/.test(s) ? (TEXTPH.has(s.slice(1, -1)) ? PH[s.slice(1, -1)](at) : ph(s.slice(1, -1))) : esc(s))).join("");
     for (const k of ["takes", "brokenApply", "spfClause"]) if (live.some((f) => `${f.fix} ${f.gets}`.includes(`{${k}}`))) { if (k === "brokenApply") cite("profiles", pr.broken.length, `profile links that open an error page (${pr.broken.join(", ")})`, "linksBroken"); else ph(k); } // drawn before the rows, in this order
-    const topOnly = Boolean(D.demand[1] && D.demand[1].page); // the second product already has a page: the row says only "Build the {top} page."
+    const topOnly = Boolean(has("demand") && D.demand[1] && D.demand[1].page); // the second product already has a page: the row says only "Build the {top} page."
     const R = live.map((f) => [f.id === "top-page" && topOnly ? BR("p7-build-top-only", { top: PH.topProduct(`row ${f.id} fix`) }) : fill(f.fix, `row ${f.id} fix`), fill(f.gets, `row ${f.id} gets`), f.who, f.see]);
     if (!R.length) stop("STOP: page 7, the plan: no fix holds for this run");
     PC(String(R.length), "number of fixes", "count of the plan rows printed");
@@ -534,16 +547,16 @@ export function buildPages(ctx) {
   })();
 
   // =============================================================== page 8: how Omnikom works
-  page = 8;
-  const p8 = (() => {
-    const v2 = Object.keys(D).filter((k) => k.startsWith("v2_")), steps = std.nextSteps, pp = D.productPages;
+  page = numOf(8);
+  const p8 = !inc[8] ? "" : (() => {
+    const v2 = Object.keys(D).filter((k) => k.startsWith("v2_")), steps = std.nextSteps, pp = D.productPages, sv8 = D.serp;
     for (const k of v2) if (!D[k]) stop(`STOP: page 8, what is in the draft: the product book rows of ${k.slice(3)} do not all read WORKS`);
     if (!Array.isArray(steps) || steps.length !== 4) stop("STOP: page 8, the four steps: how-we-work.json does not hold 4 steps");
     cite(v2, v2.flatMap((k) => JSON.parse(S[k][0].value)).join(" "), "product rows that read WORKS");
     steps.forEach((s, i) => add([page, `step ${i + 1} title`, s[1], "client-copy/how-we-work.json", `nextSteps[${i}]`, s[1], "(not dated)", "STANDARD COPY"]));
     const bullet = (t) => String(t).split(/(\{\w+\})/).map((s) => (s === "{n}" ? P("productPages", pp.of, `${w.products}`) : s === "{products}" ? esc(w.products) : esc(s))).join("");
-    const stepHtml = steps.map((s, i) => `<li><span class="sn">${i + 1}</span><div><b>${esc(s[1])}</b><p>${esc(s[2])}</p>${i === 0 ? `<ul class="draft">${std.draftContains.map((t) => `<li>${bullet(t)}</li>`).join("")}</ul>` : ""}</div></li>`).join("");
-    const nums = `<div class="rep"><div><b>${P("serp", `${D.serp.productWithUs} of ${D.serp.product}`, `${w.product} searches that show you`, "where the query is a product search")}</b><span>${esc(w.product)} searches that show your site</span></div><div><b>${P("productPages", `${pp.listed} of ${pp.of}`, `${w.products} with a page`)}</b><span>${esc(w.products)} with a page of their own</span></div><div><b>${P("wordsSent", `${D.wordsSent} words`, "words in the first response")}</b><span>in the first response your site sends</span></div></div>`;
+    const stepHtml = steps.map((s, i) => `<li><span class="sn">${i + 1}</span><div><b>${esc(s[1])}</b><p>${esc(s[2])}</p>${i === 0 ? `<ul class="draft">${std.draftContains.filter((t) => pp || !t.includes("{n}")).map((t) => `<li>${bullet(t)}</li>`).join("")}</ul>` : ""}</div></li>`).join("");
+    const nums = `<div class="rep">${sv8 ? `<div><b>${P("serp", `${D.serp.productWithUs} of ${D.serp.product}`, `${w.product} searches that show you`, "where the query is a product search")}</b><span>${esc(w.product)} searches that show your site</span></div>` : ""}${pp ? `<div><b>${P("productPages", `${pp.listed} of ${pp.of}`, `${w.products} with a page`)}</b><span>${esc(w.products)} with a page of their own</span></div>` : ""}<div><b>${P("wordsSent", `${D.wordsSent} words`, "words in the first response")}</b><span>in the first response your site sends</span></div></div>`;
     return sheetPage(8, `${head("How Omnikom works", `We draft your whole website, you look at it, it goes live, and for ${esc(steps[3][1])} we keep it in place and report the numbers.`, "")}
   <ol class="steps">${stepHtml}</ol>
   <p class="own"><b>Your leads are yours.</b> Export them to a spreadsheet at any time, and take a full copy of your data if you leave.</p>
@@ -551,7 +564,7 @@ export function buildPages(ctx) {
   <div class="goahead"><div><p class="label">To go ahead</p><p class="big">${esc(std.goAhead)}</p></div><div><p class="note2">${esc(std.promise.replace("{outcome}", w.outcome))}</p></div></div>`);
   })();
   // @@PAGES
-  const all = [p1, p2, p3, p4, p5, p6, p7, p8]; // @@ALL
+  const all = [p1, p2, p3, p4, p5, p6, p7, p8].filter(Boolean); // @@ALL
   page = all.length; PC(String(all.length), "page count in the footers", "number of sections built");
   const spaced = all.join("\n").replace(/>(?=<(?!\/?(?:i|svg|rect|br)\b))/g, ">\n"); // a space between neighbours, so no label runs into its number when read as text
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(NAME)}: SEO, AI search and local audit, ${esc(MONTH)}${draft ? " (draft)" : ""}</title>
@@ -560,5 +573,5 @@ ${spaced.replace(/@@TOTAL@@/g, String(all.length))}
 </body></html>
 `;
   const tsv = [["page", "the text it stands in", "printed", "file", "where in the file", "value there", "measured", "kind"], ...sheet].map((r) => r.map((x) => String(x).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n") + "\n";
-  return { html, tsv, pages: all.length };
+  return { html, tsv, pages: all.length, omitted };
 }

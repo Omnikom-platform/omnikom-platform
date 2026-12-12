@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1514,
+    "sources": 1515,
     "unowned": 0
   },
   "files": [
@@ -443,6 +443,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/omnikom-cli/test/run.mjs","tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/classify-business.mjs","owner":"seo-and-audits","exports":["OWNER_FIELDS","classify","industryPack"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/clean-browser.mjs","owner":"seo-and-audits","exports":["cleanDir","cleanPort","closeBrowser","openBrowser","realIo","run","statusBrowser"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-core.mjs","owner":"seo-and-audits","exports":["EVIDENCE","evidenceVerdict"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-data.mjs","owner":"seo-and-audits","exports":["collect","fmt","parsePath","stop","walk"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-design.mjs","owner":"seo-and-audits","exports":["CSS","buildPages"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/client-copy-final.mjs","owner":"seo-and-audits","exports":["sha256","signFile","signProblem","signerProblem","writeSign"],"tests":[],"feature":""},
