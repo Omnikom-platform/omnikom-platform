@@ -3,7 +3,6 @@ import path from 'node:path';
 import { readPage } from './read.mjs';
 import { parseCard, cardToData } from './mapsList.mjs';
 import { read as usBrowserRead, phraseOfDomain } from './us-browser-reader.mjs';
-
 const pace = () => new Promise(r => setTimeout(r, 9000 + Math.random() * 6000)); // >=4s human pace per request
 
 // ---------- MAPS GRID (viewport-localized: works from any IP) ----------
@@ -42,7 +41,22 @@ async function mapsFeedExtract(arg) {
   }
   return { robot: false, viewport, cards: out };
 }
-export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200, perSearch = 120, read = readPage, pace: paceFn = pace } = {}) {   // read, pace = test seams
+// NETR3: one grid point by network request. Same capture shape as the browser read (method maps-viewport, viewport = the point at the plan's zoom 14).
+async function localPoint(q, eg, { google, bing }) {
+  const { portForExit } = await import('./exits.mjs');
+  const { lat, lng } = q.point, base = { id: q.id, query: q.query, city: q.city, egress: eg, at: Date.now() };
+  let rows;
+  try { rows = await google(q.query, lat, lng, { socksPort: portForExit(eg) }); }
+  catch (e) { return { ...base, blocked: 'google local request: ' + String((e && e.message) || e).slice(0, 120) }; }
+  const pack = rows.slice(0, 20).map((r, i) => ({ position: i + 1, name: r.name || '', rating: r.rating ?? null, reviews: r.reviews ?? null, category: (r.categories && r.categories[0]) || '', address: r.address || '', phone: r.phone || '', website: r.website || '', sponsored: false }));
+  const out = { ...base, location: q.location, viewport: { lat, lng, zoom: 14 }, device: 'desktop', language: q.language || 'en', point: q.point, count: pack.length, places: pack.map((p) => ({ ...p, pos: p.position })), pack, note: 'google local request', title: null, extractError: null };
+  if (bing) {
+    try { const b = await bing(q.query, lat, lng, { egress: eg, socksPort: portForExit(eg) }); out.bingPack = (b.businesses || []).slice(0, 20).map((x, i) => ({ position: i + 1, name: x.name || '', address: x.address || '' })); }
+    catch (e) { out.bingBlocked = 'bing local request: ' + String((e && e.message) || e).slice(0, 120); }
+  }
+  return out;
+}
+export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200, perSearch = 120, read = readPage, pace: paceFn = pace, localRequests = null } = {}) {   // read, pace = test seams; localRequests = true or { google, bing } (local-requests.mjs): the point is read by network request
   const reqFile = path.join(pewpDir, 'captures', 'local', 'grid', 'requests.json');
   let reqs = [];
   try { reqs = (JSON.parse(fs.readFileSync(reqFile, 'utf8')).requests || []).slice(0, max); } catch { return { maps: [], note: 'no requests.json (run local-grid plan first)' }; }
@@ -54,6 +68,8 @@ export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200
    const eg = lanes[li];
    for (const q of group) {
     await paceFn();
+    if (localRequests && !localRequests.google) localRequests = (await import('./local-requests.mjs')).localRequests;   // true = the two network requests
+    if (localRequests && localRequests.google && Number.isFinite(q.point?.lat) && Number.isFinite(q.point?.lng)) { maps.push(await localPoint(q, eg, localRequests)); continue; }   // NETR3: googleLocal / bingLocal at the point; a failure is recorded BLOCKED, never read again in the browser
     const r = await read({ url: null, reach: { engine: 'maps', query: q.query }, selector: 'div[role="feed"] a.hfpxzc, a[href*="/maps/place"]', egress: eg, device: 'desktop', profileId: 'maps-' + q.point.id, extract: 'basic', evaluate: mapsFeedExtract, evaluateArg: { max: perSearch }, waitSelector: 'div[role="feed"]', waitMs: 2500 });
     const ex = r.extracted, page = { title: r.title || null, extractError: r.extractError || r.error || null };
     if (!ex || ex.robot) { maps.push({ id: q.id, query: q.query, city: q.city, egress: eg, ...(ex ? { robotCheck: true, blocked: 'robot check' } : { blocked: 'page not read' }), ...page, at: Date.now() }); continue; }  // image-grid = recorded BLOCKED, never solved; next point continues (owner: no 24h stop)
