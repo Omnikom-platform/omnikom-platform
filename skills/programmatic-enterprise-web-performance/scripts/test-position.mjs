@@ -23,7 +23,7 @@ const OFF_WHEN = {
   "not-local": ["maps", "directories"],
 };
 // the steps that serve no part: they always run
-const ENGINE_STEPS = ["doctor", "vantage", "intake", "classify", "approve-business", "seeds", "approve-seeds", "research-plan", "approve-cost", "targets-validate", "client-profile", "analysis-judge", "report-live", "verify", "verify-ai", "client-copy", "client-copy-pdf", "page-plan", "confirm-profile"];
+const ENGINE_STEPS = ["doctor", "vantage", "intake", "classify", "approve-business", "seeds", "approve-seeds", "research-plan", "approve-cost", "targets-validate", "client-profile", "analysis-judge", "report-live", "verify", "verify-ai", "client-copy", "client-copy-pdf", "page-plan", "confirm-profile", "audit-writer"];
 
 // the words of the beta key per part (owner 2026-12-06 for forums; 2026-12-08 for maps): betaWhy on the part row of engine-parts.json, word for word
 const BETA_WHY = {
@@ -85,7 +85,15 @@ async function scenarios(dir, fault) {
   eq("parts: exactly the 20 ids, in order", PARTS.map((p) => p.id), IDS);
   check("parts: each has a label, a steps list and an offWhen list; the steps list is empty only for site-phrases", PARTS.every((p) => typeof p.label === "string" && p.label.length > 2 && Array.isArray(p.steps) && (p.steps.length > 0) !== (p.id === "site-phrases") && Array.isArray(p.offWhen)), "a part lacks label, steps or offWhen, or its steps list is empty (or full) wrongly");
   const stepsOf = (id) => PARTS.find((p) => p.id === id)?.steps;
-  eq("parts: directories serves capture-directories, collect-reviews and local", stepsOf("directories"), ["capture-directories", "collect-reviews", "local"]);
+  const DIR_LABEL = "The business's listings on directories and where it ranks in the local pack";
+  eq("parts: the directories label says both things it serves, word for word", PARTS.find((p) => p.id === "directories")?.label, DIR_LABEL);
+  {   // every other copy of the part labels (the dashboard pill, fixtures, migration seeds) reads the same: no file of apps/ or supabase/ holds the old, shorter label
+    const root = path.resolve(SKILL, "..", ".."), hits = [];
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === "node_modules" || e.name === ".git" || e.name === "dist") continue; const f = path.join(d, e.name); if (e.isDirectory()) walk(f); else if (/\.(tsx?|jsx?|mjs|json|sql|md)$/.test(e.name) && /The business's listings on directories(?! and where it ranks in the local pack)/.test(fs.readFileSync(f, "utf8"))) hits.push(path.relative(root, f)); } };
+    for (const d of ["apps", "supabase"]) if (fs.existsSync(path.join(root, d))) walk(path.join(root, d));
+    check("parts: no file of apps/ or supabase/ holds the old shorter directories label (one text everywhere)", hits.length === 0, hits.join(", "));
+  }
+  eq("parts: directories serves capture-directories, collect-reviews, local-rank-import and local", stepsOf("directories"), ["capture-directories", "collect-reviews", "local-rank-import", "local"]);
   eq("parts: site-checks serves snapshot, checker and local", stepsOf("site-checks"), ["snapshot", "checker", "local"]);
   eq("parts: site-phrases serves no step", stepsOf("site-phrases"), []);
   for (const [rule, ids] of Object.entries(OFF_WHEN)) eq("parts: rule " + rule + " turns off exactly " + ids.join(","), PARTS.filter((p) => p.offWhen.includes(rule)).map((p) => p.id).sort(), [...ids].sort());
@@ -204,17 +212,17 @@ async function scenarios(dir, fault) {
   // --- the real pipeline.json: plan() per fixture, and the skipWhen lists agree with the parts
   const real = (pos, switches = []) => L.plan(pos, switches, PIPELINE, PARTS);
   const SITE_REAL = ["snapshot", "psi", "crux", "checker", "search-console", "collect-index", "index-import", "authority-anchors"];
-  const LOCAL_REAL = ["city-centres", "local-grid-plan", "capture-maps", "collect-maps", "local-grid-import", "capture-directories"];
+  const LOCAL_REAL = ["city-centres", "local-grid-plan", "capture-maps", "collect-maps", "local-grid-import", "capture-directories", "local-rank-import"];
   // its --maps-only run does only the grid; nothing gathers the listing of a not-local business: job row LISTING-NOT-LOCAL
   const SKIP_KEEPS = { "capture-maps": { "not-local": ["listing"] } };
   const sorted = (a) => [...a].sort();
   eq("real: full turns no step off", off(real(FIX.full).steps), []);
   eq("real: noSite turns off the eight site steps", off(real(FIX.noSite).steps), sorted(SITE_REAL));
   eq("real: noProfile turns off no whole step", off(real(FIX.noProfile).steps), []);
-  eq("real: notLocal turns off the six local-area steps", off(real(FIX.notLocal).steps), sorted(LOCAL_REAL));
+  eq("real: notLocal turns off the seven local-area steps", off(real(FIX.notLocal).steps), sorted(LOCAL_REAL));
   eq("real: notLocalOffice (a branch) turns off none of the six by rule; only the maps half is off (beta); its own listing stays ON in local", [off(real(FIX.notLocalOffice).steps), row(real(FIX.notLocalOffice).steps, "capture-maps").halves.map((h) => h.part), row(real(FIX.notLocalOffice).steps, "local").mode], [[], ["maps"], "ON"]);
   eq("real: unknownProfile turns no step off", off(real(FIX.unknownProfile).steps), []);
-  eq("real: online turns off the six local-area steps", off(real(FIX.online).steps), sorted(LOCAL_REAL));
+  eq("real: online turns off the seven local-area steps", off(real(FIX.online).steps), sorted(LOCAL_REAL));
   eq("real: siteOnly (an old run folder) turns off the eight site steps", off(real(FIX.siteOnly).steps), sorted(SITE_REAL));
   eq("real: no position turns no step off", off(real(null).steps), []);
   eq("real: no site and not local together turn off both lists", off(real({ ...FIX.noSite, reach: "country", places: [place("p1", "Fakeville", "CA", URL1, "served")] }).steps), sorted([...SITE_REAL, ...LOCAL_REAL]));
@@ -393,6 +401,9 @@ async function scenarios(dir, fault) {
 const dropLocal = (id) => (parts) => parts.map((p) => (p.id === id ? { ...p, steps: p.steps.filter((s) => s !== "local") } : p));
 const MUTANTS = [
   { name: "parts: directories drops local", patches: [], parts: dropLocal("directories"), expect: [/^parts: directories serves/, /^plan: online, no profile, site: local halves/] },
+  { name: "parts: directories drops local-rank-import", patches: [], parts: (parts) => parts.map((p) => (p.id === "directories" ? { ...p, steps: p.steps.filter((s) => s !== "local-rank-import") } : p)), expect: [/^parts: directories serves/, /^parts: the steps that serve no part/, /^real: every skipWhen rule/] },
+  { name: "parts: the directories label goes back to the old text", patches: [], parts: (parts) => parts.map((p) => (p.id === "directories" ? { ...p, label: "The business's listings on directories" } : p)), expect: [/^parts: the directories label says both/] },
+  { name: "parts: local-rank-import moves off directories to listing", patches: [], parts: (parts) => parts.map((p) => (p.id === "directories" ? { ...p, steps: p.steps.filter((s) => s !== "local-rank-import") } : p.id === "listing" ? { ...p, steps: [...p.steps, "local-rank-import"] } : p)), expect: [/^parts: directories serves/, /^real: every skipWhen rule/] },
   { name: "parts: site-checks drops local", patches: [], parts: dropLocal("site-checks"), expect: [/^parts: site-checks serves/, /^plan: online, no profile, no site: local halves/] },
   { name: "parts: site-phrases takes autocomplete-import back", patches: [], parts: (parts) => parts.map((p) => (p.id === "site-phrases" ? { ...p, steps: ["autocomplete-import"] } : p)), expect: [/^parts: site-phrases serves no step/, /^parts: each has a label/] },
   { name: "parts: forums has an empty steps list", patches: [], parts: (parts) => parts.map((p) => (p.id === "forums" ? { ...p, steps: [] } : p)), expect: [/^parts: each has a label/, /^parts: the steps that serve no part/] },
