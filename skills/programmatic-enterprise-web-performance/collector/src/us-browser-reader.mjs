@@ -35,7 +35,7 @@ import { writeKept } from './keep-pages.mjs';
 import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mjs imports only pool.mjs
 
 import { EngineError } from './errors.mjs';
-import { prepareProfile, seedLocalState } from './kept-profile.mjs';   // prepareExitProfile: the other exits' copies at the start of the run
+import { seedLocalState } from './kept-profile.mjs';
 import { makeWarmPool } from '../../scripts/lib-warm-pool.mjs';   // PROFILE-WARM: two warm profiles per exit
 import { checkExit, exitForPort, portForExit } from './exits.mjs';   // the registry holds the ports and IPs; the gate is cached per exit
 const EDGE_PATHS = [
@@ -84,11 +84,10 @@ async function waitFor(fn, ms, step = 400) { const t0 = Date.now(); while (Date.
 // deps = the test seam (a stub launcher, gate, CDP client); production passes none.
 // the folder that holds the kept profiles (one place for the reader and the run's early copies)
 const localRoot = (profileName = null) => (profileName ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), profileName) : (process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')));
-// HEAD 04:23: stage 2 calls this for every exit at the start of the run, before its first read: the copy of the seasoned folder is taken then, never after a read.
-// The seasoned omnikom-google-us itself is never touched here. Throws (before any read) when it is missing or the folder belongs to another exit.
+// PROFILE-WARM J3: stage 2 still calls this at the start of the run, but it copies nothing now: the old omnikom-google-<exit> folders are gone,
+// every read takes a warm profile (omnikom-google-<exit>-a or -b) from the warm pool, made by the warm step.
 export function prepareExitProfile(exit, root = localRoot()) {
-  if (exit === 'us') return null;
-  return prepareProfile({ root, exit });
+  return null;
 }
 // PROFILE-WARM (OWNER 03:21 via HEAD 03:27): no Google browser read ever runs on a fresh profile. A profile is warm only when its profile.json says so.
 export class ProfileNotWarm extends Error { constructor(msg) { super(msg); this.name = 'ProfileNotWarm'; } }
@@ -162,12 +161,12 @@ let POOL = null;
 const realPool = () => (POOL ||= makeWarmPool({ root: localRoot() }));
 export async function withWarmEdge(opts, work, deps = {}) {
   const pool = deps.pool || realPool(), sleep = deps.sleep || nap, exit = (exitForPort(opts.socksPort ?? portForExit('us')) || {}).name || 'us';
-  const t0 = Date.now(), maxWait = deps.waitMaxMs ?? 1200000;
+  const maxWait = deps.waitMaxMs ?? 1200000; let waited = 0;   // total time slept: the loop ends even when a fake sleep moves no clock
   let lease = await pool.pick(exit);
   while (!(lease && lease.name)) {
     if (!lease) throw new ProfileNotWarm('exit ' + exit + ' has no warm profile: run the warm step first (omnikom warm ' + exit + ')');
-    if ((opts.signal && opts.signal.aborted) || Date.now() - t0 > maxWait) throw new Error('read aborted while waiting for a warm profile of ' + exit);
-    await sleep(Math.min(lease.waitMs || 1000, 30000)); lease = await pool.pick(exit);
+    if ((opts.signal && opts.signal.aborted) || waited > maxWait) throw new Error('read aborted while waiting for a warm profile of ' + exit);
+    const w = Math.min(lease.waitMs || 1000, 30000); waited += w; await sleep(w); lease = await pool.pick(exit);
   }
   try {
     const r = await withEdge({ ...opts, profileDir: lease.dir }, work);
