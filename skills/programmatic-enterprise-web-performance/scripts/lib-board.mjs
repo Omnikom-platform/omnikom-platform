@@ -7,6 +7,12 @@ import path from "node:path";
 const cutText = (s) => { s = String(s); return s.length > 90 ? s.slice(0, 90).replace(/\s\S*$/, "") + "..." : s; };
 // the ads row of the client: by role (the advertiser carries its real name); the old advertiser named "client" is still read
 export const clientAdvertiser = (list) => (list ?? []).find((x) => x?.role === "client") ?? (list ?? []).find((x) => x?.advertiser === "client");
+// the ads lines of the report (report-live.mjs lists them under Ads); exported so a test renders them from a fake ads.json summary
+export function adsLines(d) {
+  const s = (n) => (n === 1 ? "" : "s");
+  const y = d.summary || {}, nk = y.advertisersNotKnown ?? 0, cl = clientAdvertiser(y.advertisers || []), libName = (l) => ({ "google-transparency": "Google's ad library", "meta-ad-library": "Meta's ad library" })[l] || l, half = y.clientRunning == null && !!cl && (cl.librariesRead || []).length > 0 && !cl.librariesNotKnown && (cl.librariesNotRead || []).length > 0;
+  return [half ? `- ${y.advertisersRunning ?? 0} of ${y.advertisersChecked ?? 0} advertisers are running ads; the business itself: no ads found in ${cl.librariesRead.map(libName).join(" and ")}; ${cl.librariesNotRead.map(libName).join(" and ")}: not read; competitors running: ${y.competitorsRunning ?? 0}` : `- ${y.advertisersRunning ?? 0} of ${y.advertisersChecked ?? 0} advertisers are running ads; ${y.clientRunning == null ? "whether the business itself is running ads is not known" : `the business itself is ${y.clientRunning ? "" : "not "}running ads`}; competitors running: ${y.competitorsRunning ?? 0}`, ...(nk ? [`- Not known: ${nk} advertiser${s(nk)} whose ad library page could not be read or tied to the business (not counted above, and not "no ads")`] : [])];
+}
 export const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const lc = (s) => String(s ?? "").toLowerCase().trim();
