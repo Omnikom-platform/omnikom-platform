@@ -149,5 +149,6 @@
   { "file": "test-kept-profile.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-rerun-print.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-mutant-targets.mjs", "plain": ["--real"], "mutants": [], "weight": 1 },
-  { "file": "test-test-guard.mjs", "plain": ["--no-mutants"], "mutants": [] }
+  { "file": "test-test-guard.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-phrases-from-prep.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 20 }
 ]

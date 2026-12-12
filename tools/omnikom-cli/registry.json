@@ -148,6 +148,18 @@
       "output": "the gate's lines, NOTHING TO CHECK lines for checks that had no input, then PASS|FAIL|ERROR search-gate <site>: <counts>, or one BLOCKED: <what> | unblocks: <what> line",
       "example": "omnikom site search-gate --manifest /work/demo-site/golive.site.json --built /work/demo-site/live --out /work/demo-site/evidence/search-gate"
     },
+    "phrases": {
+      "script": "skills/programmatic-enterprise-web-performance/scripts/phrase-sheet.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-phrases-from-prep.mjs",
+      "summary": "Write the phrase sheet from the intake (build), check it is read (check), or say sheet ok (ok)",
+      "usage": "omnikom phrases <build|check|ok> <run folder> [--force]",
+      "args": "<build|check|ok>: what to do; <run folder>: the client's run folder, which holds business.json (the sheet is written beside it)",
+      "flags": {
+        "force": { "value": false, "help": "build only: write a new sheet over an existing one (a person may have edited it)" }
+      },
+      "exits": { "0": "done (the sheet is written, or it is ok and unchanged since the ok)", "2": "wrong command line, no business.json, or a refused sheet", "3": "BLOCKED: no phrase sheet, or WAIT: sheet not ok (no ok mark, or the sheet changed after it)" },
+      "output": "build: the line counts and the sheet hash; check and ok: 'sheet ok' with the line count or hash; BLOCKED and WAIT lines as the last line",
+      "example": "omnikom phrases build /clients/demo/run"
+    },
     "client board": {
       "script": "skills/programmatic-enterprise-web-performance/scripts/board.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-client-board.mjs",
       "summary": "Show the staff board of every client's data coverage: one HTML page, or --serve for the local app",
