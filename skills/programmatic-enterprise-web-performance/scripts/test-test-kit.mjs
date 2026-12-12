@@ -9,14 +9,14 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { checker, main, mkTmp, rmTmp } from "./lib-test-kit.mjs";
 
-// PEWP_GUARD_ALLOW=taskkill: the cleanup below stops the grandchild and child pids a fixture wrote to a file (stopPid), pids this process did not spawn itself
+// PEWP_GUARD_ALLOW=taskkill plus "pid:<n>": the cleanup below stops the grandchild and child pids a fixture wrote to a file (stopPid), each named by its exact pid
 process.env.PEWP_GUARD_ALLOW = "taskkill";
 const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = A.includes("--scripts") ? path.resolve(A[A.indexOf("--scripts") + 1]) : here;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
-const stopPid = (pid) => { if (!pid || !alive(pid)) return; if (process.platform === "win32") spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], { stdio: "ignore", windowsHide: true, timeout: 15000 }); else try { process.kill(pid, "SIGKILL"); } catch {} };
+const stopPid = (pid) => { if (!pid || !alive(pid)) return; process.env.PEWP_GUARD_ALLOW += ",pid:" + pid; if (process.platform === "win32") spawnSync("taskkill", ["/T", "/F", "/PID", String(pid)], { stdio: "ignore", windowsHide: true, timeout: 15000 }); else try { process.kill(pid, "SIGKILL"); } catch {} };
 const within = (p, ms) => Promise.race([p.then((r) => ({ r })), sleep(ms).then(() => null)]);
 const goneWithin = async (pids, ms) => { for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(200)) if (!pids.some(alive)) return true; return !pids.some(alive); };
 
