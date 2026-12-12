@@ -100,11 +100,12 @@ async function scenarios(dir) {
       const got = [...new Set((r.plan?.requests || []).map((q) => q.query))];
       const bad = [];
       if (r.status !== "ok" || JSON.stringify(got) !== JSON.stringify(want) || want.length !== 2) bad.push("queries " + JSON.stringify(got) + " vs sheet " + JSON.stringify(want) + " status " + r.status);
-      if ((r.plan?.requests || []).some((q) => q.mapsUrl || /https?:/.test(JSON.stringify(q)))) bad.push("a request carries a link");
+      // owner 2026-12-12 16:52 restored the map grid at each point's own location (local-grid.mjs:76 mapsUrl = searchUrl(query, p.lat, p.lng, 14), exempt in lib-browse-guard): the one link a request may carry is that mapsUrl, with the point's @lat,lng,14z; no other field holds a link
+      if ((r.plan?.requests || []).some((q) => { const { mapsUrl, ...rest } = q; return /https?:/.test(JSON.stringify(rest)) || typeof mapsUrl !== "string" || !mapsUrl.includes("@" + q.point.lat + "," + q.point.lng + ",14z"); })) bad.push("a request carries a link other than its own point's mapsUrl, or its mapsUrl lacks @lat,lng,14z");
       const s = fs.readFileSync(path.join(dir, "local-grid.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
       if (/google\.com\/maps/.test(s)) bad.push("local-grid.mjs still builds a Maps address");
       return [bad.length === 0, bad.join(" | ")];
-    }); check("L2: with 'sheet ok' the grid plan asks exactly the maps phrases of the sheet for the city, and no request carries a link", ok, detail); }
+    }); check("L2: with 'sheet ok' the grid plan asks exactly the maps phrases of the sheet for the city, and the only link a request carries is its own point's map address", ok, detail); }
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -113,6 +114,8 @@ const MUTANTS = [
   { name: "m1 read-bing takes its queries from nowhere but the request file again", patches: [{ file: "read-bing.mjs", from: "lines = sheetPhrases(ctx.pewp, \"bing\");", to: "lines = [];" }], expect: [/^R2:/] },
   { name: "m2 read-bing opens a Bing link again", patches: [{ file: "read-bing.mjs", from: "tab = await drv.openPlain(cdp, START_PAGE);", to: "tab = await drv.openPlain(cdp, \"https://www.bing.com/\");" }], expect: [/^R2:/] },
   { name: "m3 the grid plan does not wait for sheet ok", patches: [{ file: "local-grid.mjs", from: "try { phrases = sheetPhrases(loc.pewp, \"maps\")", to: "try { phrases = [].concat([])" }], expect: [/^L1:|^L2:/] },
+  { name: "m4 the grid request's map address loses its point (lat,lng dropped)", patches: [{ file: "local-grid.mjs", from: "mapsUrl: searchUrl(query, p.lat, p.lng, 14)", to: "mapsUrl: searchUrl(query)" }], expect: [/^L2:/] },
+  { name: "m5 a second link rides on a grid request (the query field)", patches: [{ file: "local-grid.mjs", from: "language, location: fmtLoc(p.lat, p.lng, pc.city), mapsUrl:", to: "language, searchLink: \"https://www.google.com/search?q=x\", location: fmtLoc(p.lat, p.lng, pc.city), mapsUrl:" }], expect: [/^L2:/] },
 ];
 
 if (isMain(import.meta.url)) {
