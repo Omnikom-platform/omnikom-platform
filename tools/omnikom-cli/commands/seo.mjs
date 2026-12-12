@@ -149,7 +149,7 @@ const seoVerb = async ctx => {
     writer, manifest, skillDir, data: dataOf(url, ctx.env, skillDir), repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), again: list('again', f.again), from: f.from, module: f.module,
     fresh: Boolean(f.fresh), envFile: f['env-file'] !== undefined ? resolve(f['env-file']) : defaultEnvIfThere(ctx), env: ctx.env,
     heavyScript: (ctx.seo && ctx.seo.heavyScript) || join(homedir(), '.claude', 'scripts', 'heavy.mjs'),
-    kill: ctx.seo && ctx.seo.killTree, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
+    kill: ctx.seo && ctx.seo.killTree, listProcs: ctx.seo && ctx.seo.listProcs, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
     lockWaitMin: ctx.seo && ctx.seo.lockWaitMin, lockSlackMs: ctx.seo && ctx.seo.lockSlackMs,   // tests only: a short wait for the machine lock
   });
   return fromData(data);
