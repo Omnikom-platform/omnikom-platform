@@ -29,6 +29,41 @@ function walk(dir, out) {
   return out;
 }
 
+// BROWSE-GUARD2: an engine URL that reaches a navigate through a variable or a helper of the same file.
+// INDIRECT_VERB adds the readers a variable is passed to; it never changes NAV_VERB. The work browser's page opener is left out on purpose:
+// test-open-plain O5 holds it to vantage.mjs, and vantage's openTab refuses an engine address (same as NAV_VERB).
+export const INDIRECT_VERB = new RegExp(NAV_VERB.source.slice(0, -1) + '|readPage\\(|newTab\\()');
+const ASSIGN = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/;
+const FUNC = /(?:\bfunction\s+([A-Za-z_$][\w$]*)\s*\(([^)]*)\)|\b(?:const|let)\s+([A-Za-z_$][\w$]*)\s*=\s*(?:async\s*)?\(([^)]*)\)\s*=>)/;
+const word = (n, text) => new RegExp('(?<![\\w$.])' + n.replace(/\$/g, '\\$') + '(?![\\w$])').test(text);
+const indent = (s) => s.match(/^\s*/)[0].length;
+const isEngineLine = (s) => URL_LITERAL.test(s) || NAV_NAMED.test(s);
+
+// pass 1 over one file's lines: tainted[i] = names holding an engine address at line i (the block of the assignment, at most 40 lines);
+// helpers = names of functions whose body (next 12 lines) navigates one of their own parameters
+function flow(lines) {
+  const tainted = lines.map(() => new Set());
+  const helpers = new Set();
+  lines.forEach((text, i) => {
+    if (isComment(text)) return;
+    const a = text.match(ASSIGN);
+    if (a && isEngineLine(text)) {
+      const ind = indent(text);
+      for (let j = i + 1; j < lines.length && j <= i + 40; j++) {
+        if (lines[j].trim() && indent(lines[j]) < ind) break;
+        tainted[j].add(a[1]);
+      }
+    }
+    const f = text.match(FUNC);
+    if (f) {
+      const params = (f[2] ?? f[4] ?? '').split(',').map((p) => p.trim().replace(/^\.\.\./, '').split('=')[0].trim()).filter((p) => /^[A-Za-z_$][\w$]*$/.test(p));
+      const body = lines.slice(i, i + 12);
+      if (params.some((p) => body.some((b) => !isComment(b) && NAV_VERB.test(b) && word(p, b)))) helpers.add(f[1] ?? f[3]);
+    }
+  });
+  return { tainted, helpers };
+}
+
 // -> [{ file, line, kind: 'R1'|'R2'|'R3', text }] (relative path with /). exempt: [{ file, match, reason }] skips a line of that file holding match
 export function scan(root, { exempt = EXEMPT, dirs = SCAN_DIRS } = {}) {
   const found = [];
@@ -36,11 +71,15 @@ export function scan(root, { exempt = EXEMPT, dirs = SCAN_DIRS } = {}) {
     const rel = path.relative(root, abs).split(path.sep).join('/');
     if (isTestFile(rel) || /(^|\/)lib-reach-engine\.mjs$|(^|\/)lib-browse-guard\.mjs$/.test(rel)) continue;
     const ex = exempt.filter((e) => e.file === rel);
-    fs.readFileSync(abs, 'utf8').split(/\r?\n/).forEach((text, i) => {
+    const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/);
+    const { tainted, helpers } = flow(lines);
+    lines.forEach((text, i) => {
       if (isComment(text) || ex.some((e) => text.includes(e.match))) return;
       const at = (kind) => found.push({ file: rel, line: i + 1, kind, text: text.trim().slice(0, 160) });
-      if (URL_LITERAL.test(text)) at(NAV_VERB.test(text) ? 'R1' : 'R2');
+      const viaHelper = [...helpers].some((h) => new RegExp('(?<![\\w$.])' + h.replace(/\$/g, '\\$') + '\\(').test(text) && !FUNC.test(text));
+      if (URL_LITERAL.test(text)) at(NAV_VERB.test(text) || viaHelper ? 'R1' : 'R2');
       else if (NAV_VERB.test(text) && NAV_NAMED.test(text)) at('R1');
+      else if ((INDIRECT_VERB.test(text) && [...tainted[i]].some((n) => word(n, text))) || (viaHelper && [...tainted[i]].some((n) => word(n, text)))) at('R1');
       if (OPERATOR_IN_STRING.test(text) || URL_AS_QUERY.test(text)) at('R3');
     });
   }
