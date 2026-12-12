@@ -30,7 +30,7 @@ await t("a station that throws still leaves a row: exit 1, blocked, and the erro
 await t("the lane file written by main is the object that holds the stations list, and every typed station goes through the timer", () => {
   const src = fs.readFileSync(path.join(HERE, "work-lane.mjs"), "utf8");
   eq(/const out = \{[^\n]*stations: \[\]/.test(src) && /writeFileSync\(path\.join\(lanes, "work\.json"\), JSON\.stringify\(out/.test(src), true);
-  for (const s of ["bing suggestions", "google suggestions", "ads library", "bing results"]) eq(src.includes('station("' + s + '"'), true, s);
+  for (const s of ["bing related searches", "ads library", "bing results"]) eq(src.includes('station("' + s + '"'), true, s);
 });
 for (const [station, host] of [["bing suggestions", "www.bing.com"], ["google suggestions", "www.google.com"], ["ads library", "adstransparency"]]) {
   await t("BROWSE-TMF2: " + station + " after a robot page: the row shows walls 1 and blocked, the wall is in the lane's stops once", async () => {

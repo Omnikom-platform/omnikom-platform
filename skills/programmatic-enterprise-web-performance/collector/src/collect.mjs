@@ -33,6 +33,13 @@ function spreadByService(seeds) {
 // services, profiles). scripts/capture-collect.mjs selects it through OMNIFRAME_COLLECT_ONLY. Unset = the full batch.
 export const seedsFor = (profile, { seedsOverride = null, pewpDir = null, derive = deriveSeeds } = {}) => seedsOverride || derive(profile, pewpDir);   // PHRASES-FROM-PREP PB2E: the fallback reads the run folder's sheet
 // the business name is typed into Bing by indexCoverage (else the domain read as words)
+// one autocomplete entry: both lists, the note when nothing was read, and the source named by what was really read
+export function mergeAutocomplete(s, g, b) {
+  const gl = (g && g.suggestions) || [], bl = (b && b.suggestions) || [];
+  const read = [gl.length ? 'google-autocomplete' : null, bl.length ? 'bing-autocomplete' : null].filter(Boolean);
+  const note = read.length ? undefined : ((g && g.note) || (b && b.note) || 'no suggestions read for this seed');
+  return { seed: s.query, status: g && g.status, suggestions: [...new Set([...gl, ...bl])], google: gl, bing: bl, source: read.join('+') || 'none', ...(note ? { note } : {}), at: Date.now() };
+}
 export function indexArgs(profile, socksPort) { return { socksPort, name: profile.name || (profile.business && profile.business.name) || null }; }
 export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null, minGapMs = MIN_GAP_MS } = {}) {
   const keepRoot = keepRootFrom({ keepPagesDir });   // PAGE-KEEP: null = off (default); each Google read keeps its page in its own folder under it
@@ -70,8 +77,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
   const [autocomplete, entities] = await Promise.all([
     Promise.all((on('autocomplete') ? seeds : []).map(async s => {
       const [g, b] = await Promise.all([safe(src.autocomplete(s, { pewpDir }), 'autocomplete:' + s.query), safe(src.bingAutocomplete(s, { pewpDir }), 'bing-ac:' + s.query)]);
-      const suggestions = [...new Set([...(g.suggestions || []), ...(b.suggestions || [])])];
-      return { seed: s.query, status: g.status, suggestions, google: g.suggestions || [], bing: b.suggestions || [], source: 'autocomplete-google+bing', at: Date.now() };
+      return mergeAutocomplete(s, g, b);
     })),
     Promise.all((on('entities') ? plan.entities : []).map(c => safe(src.wikiEntity(c), 'entity:' + c.city))),
   ]);

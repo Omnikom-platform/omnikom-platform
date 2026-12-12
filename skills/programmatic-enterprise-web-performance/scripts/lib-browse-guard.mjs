@@ -14,6 +14,8 @@ export const NAV_VERB = /(Page\.navigate|\.goto\(|openTab\(|openPlain\(|\/json\/
 // a navigation whose URL is a named engine address (GOOGLE_HOME, HOME, homeUrl, FOOTER_URL, a config base)
 export const NAV_NAMED = /\b(GOOGLE_HOME|homeUrl|FOOTER_URL|C\.base|\.base)\b/;
 export const OPERATOR_IN_STRING = /(?:['"\x60]|\^)(site|inurl|intitle|intext|allinurl|allintitle|filetype|related|cache):(?:\$\{|['"\x60]\s*\+|\\S)/i;
+// R4 (HEAD 2026-12-12 16:41): a suggest-like address (suggestqueries, osjson, /complete/search, /AS/Suggestions, an /ac/? path) is allowed only on the EXEMPT lines
+export const SUGGEST_LIKE = /(?:https?:)?\/\/[^\s'"`]*(?:suggestqueries|osjson\.aspx|\/complete\/search|\/AS\/Suggestions|\/ac\/\?)/i;
 export const URL_AS_QUERY = /\b(?:typeQuery|googleTyped)\(\s*[\w.]+\s*,\s*[\w.]*(?:url|href|link|origin)[\w.]*\s*[,)]/i;
 
 export const isTestFile = (rel) => /(^|\/)(test-[^/]*|[^/]*\.test)\.(mjs|js|cjs)$/.test(rel) || /(^|\/)(test|tests|__fixtures__|fixtures|node_modules)\//.test(rel);
@@ -41,11 +43,11 @@ const isEngineLine = (s) => URL_LITERAL.test(s) || NAV_NAMED.test(s);
 
 // pass 1 over one file's lines: tainted[i] = names holding an engine address at line i (the block of the assignment, at most 40 lines);
 // helpers = names of functions whose body (next 12 lines) navigates one of their own parameters
-function flow(lines) {
+function flow(lines, ex = []) {
   const tainted = lines.map(() => new Set());
   const helpers = new Set();
   lines.forEach((text, i) => {
-    if (isComment(text)) return;
+    if (isComment(text) || ex.some((e) => text.includes(e.match))) return;   // an EXEMPT line holds no tainted address
     const a = text.match(ASSIGN);
     if (a && isEngineLine(text)) {
       const ind = indent(text);
@@ -72,7 +74,7 @@ export function scan(root, { exempt = EXEMPT, dirs = SCAN_DIRS } = {}) {
     if (isTestFile(rel) || /(^|\/)lib-reach-engine\.mjs$|(^|\/)lib-browse-guard\.mjs$/.test(rel)) continue;
     const ex = exempt.filter((e) => e.file === rel);
     const lines = fs.readFileSync(abs, 'utf8').split(/\r?\n/);
-    const { tainted, helpers } = flow(lines);
+    const { tainted, helpers } = flow(lines, ex);
     lines.forEach((text, i) => {
       if (isComment(text) || ex.some((e) => text.includes(e.match))) return;
       const at = (kind) => found.push({ file: rel, line: i + 1, kind, text: text.trim().slice(0, 160) });
@@ -80,18 +82,24 @@ export function scan(root, { exempt = EXEMPT, dirs = SCAN_DIRS } = {}) {
       if (URL_LITERAL.test(text)) at(NAV_VERB.test(text) || viaHelper ? 'R1' : 'R2');
       else if (NAV_VERB.test(text) && NAV_NAMED.test(text)) at('R1');
       else if ((INDIRECT_VERB.test(text) && [...tainted[i]].some((n) => word(n, text))) || (viaHelper && [...tainted[i]].some((n) => word(n, text)))) at('R1');
+      if (SUGGEST_LIKE.test(text)) at('R4');
       if (OPERATOR_IN_STRING.test(text) || URL_AS_QUERY.test(text)) at('R3');
     });
   }
   return found;
 }
 
-// the owner's two exceptions: a line of file holding match is not a violation (reason = his words)
+// the owner's exceptions: a line of file holding match is not a violation (reason = his words)
 export const EXEMPT = [
   { file: 'skills/programmatic-enterprise-web-performance/collector/src/google-local.mjs', match: 'tbm=map', reason: 'owner: the Google Maps tbm=map&pb= plain HTTP request is exempt (a plain request, no page, has not walled)' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/research-bing.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/sitemap-submit.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/measure-sources.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources.mjs', match: 'google.com/complete/search', reason: 'owner 2026-12-12 16:52: OmniFrame network request - no browser, no results page, proven IP-independent 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources.mjs', match: 'osjson.aspx', reason: 'owner 2026-12-12 16:52: OmniFrame network request - no browser, no results page, proven IP-independent 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/stream-collect.mjs', match: 'google.com/complete/search', reason: 'owner 2026-12-12 16:52: OmniFrame network request - no browser, no results page, proven IP-independent 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/scripts/request-lane.mjs', match: 'google.com/complete/search', reason: 'owner 2026-12-12 16:52: OmniFrame network request - no browser, no results page, proven IP-independent 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/scripts/request-lane.mjs', match: 'osjson.aspx', reason: 'owner 2026-12-12 16:52: OmniFrame network request - no browser, no results page, proven IP-independent 2026-12-02' },
 ];
 
 // a violation is pending when an entry names its file and a substring of its line
