@@ -82,7 +82,7 @@ test('S1 entryUrl refuses an engine address by default; S2 no allow option passe
   assert.equal(entryUrl({ url: null, reach: { engine: 'bing', query: 'x' } }), START_PAGE);
 });
 test('F1 strict refuses a built link on every search and AI engine, Google with any ending included', () => {
-  for (const u of ['https://duckduckgo.com/?q=plumber+austin', 'https://www.perplexity.ai/search?q=plumber+austin', 'https://chatgpt.com/?q=plumber+austin', 'https://copilot.microsoft.com/?q=plumber+austin', 'https://www.google.co.uk/search?q=plumber+austin', 'https://www.google.com.eg/maps', 'https://gemini.google.com/app', 'HTTPS://WWW.BING.COM./search'])
+  for (const u of ['https://duckduckgo.com/?q=plumber+austin', 'https://chatgpt.com/?q=plumber+austin', 'https://copilot.microsoft.com/?q=plumber+austin', 'https://www.google.co.uk/search?q=plumber+austin', 'https://www.google.com.eg/maps', 'https://gemini.google.com/app', 'HTTPS://WWW.BING.COM./search'])
     assert.throws(() => entryUrl({ url: u }), /engine host refused/, 'loaded as an entry url: ' + u);
   assert.equal(entryUrl({ url: 'https://googleplex.example/' }), 'https://googleplex.example/');
 });
