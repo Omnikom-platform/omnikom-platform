@@ -273,6 +273,23 @@ async function scenarios(dir) {
       check("P9r: a check the ladder clears: the page is re-read, both captures written, no block, NO stop file, the ladder ran once, exit 0", x.code === 0 && f.has("q-one") && f.has("q-two") && x.log.recovers === 1 && !!f.rec() && f.rec().blocked === null && !fs.existsSync(path.join(process.env.OMNIKOM_STOPS_DIR, "bing.json")), JSON.stringify({ code: x.code, recovers: x.log.recovers, last: x.last, has: [f.has("q-one"), f.has("q-two")] }));
     }
 
+    // ------------------------------------------------------------ P9s drv.recover goes through the injected driver (RBB finding: it called openPlain/reachBing/typeIn directly, so no test could reach it)
+    {
+      const saved = { ...mod.drv }, savedSleep = ace.io.sleep, calls = [], sent = [];
+      const cdp = { close() {}, listeners: new Set(), send: async (m, p, sid) => { sent.push(m); return {}; } };
+      mod.drv.evalIn = async (c, sid, expr) => { calls.push("eval"); return /responseStatus/.test(String(expr)) ? 429 : (/innerText/.test(String(expr)) ? "a plain page" : false); };
+      mod.drv.closePage = async (c, id) => { calls.push("close:" + id); };
+      mod.drv.openPlain = async (c, url) => { calls.push("open:" + url); return { sessionId: "s2", targetId: "t-new" }; };
+      mod.drv.reach = async (c, tab, name) => { calls.push("reach:" + tab.targetId + ":" + (name || "bing")); return { ok: true }; };
+      mod.drv.type = async (c, tab, q) => { calls.push("type:" + tab.targetId + ":" + q); return { ok: true }; };
+      ace.io.sleep = async () => {};
+      let out = null, err = null;
+      try { out = await mod.drv.recover(cdp, { sessionId: "s1", targetId: "t-old" }, "q recover"); } catch (e) { err = e; } finally { Object.assign(mod.drv, saved); ace.io.sleep = savedSleep; }
+      const want = ["close:t-old", "open:" + "edge://newtab/", "reach:t-new:bing", "type:t-new:q recover"];
+      const got = calls.filter((c) => !c.startsWith("eval"));
+      check("P9s: drv.recover restarts the tab through the injected driver: the old tab is closed, the start page opened, Bing reached by its name, the phrase typed, the fresh tab returned, a reload sent", !err && JSON.stringify(got) === JSON.stringify(want) && !!out && out.tab && out.tab.targetId === "t-new" && sent.includes("Page.reload") && !!out.outcome && out.outcome.cleared === false && out.outcome.wall === "throttled", JSON.stringify({ err: err && err.message, got, tab: out && out.tab, outcome: out && out.outcome, sent: [...new Set(sent)] }));
+    }
+
     // ------------------------------------------------------------ P11 the command line and the files
     {
       newStops();
@@ -323,6 +340,7 @@ const MUTANTS = [
   { name: "a wall that does not clear is not recorded blocked", patches: [{ file: RB, from: "blocked = { reason };", to: "blocked = null;" }], expect: [/^P8:/, /^P9:/] },
   { name: "a cleared wall is not re-read", patches: [{ file: RB, from: "if (rc.outcome && rc.outcome.cleared && tab) {", to: "if (false) {" }], expect: [/^P9r:/] },
   { name: "two pages that match nothing do not end the run", patches: [{ file: RB, from: "if (notRead >= 2) {", to: "if (notRead >= 99) {" }], expect: [/^P5: two pages/] },
+  { name: "recover restarts the tab with the direct openPlain, not the driver's", patches: [{ file: RB, from: "p = await drv.openPlain(cdp, START_PAGE); await drv.reach(cdp, p, \"bing\");", to: "p = await openPlain(cdp, START_PAGE); await drv.reach(cdp, p, \"bing\");" }], expect: [/^P9s:/] },
   { name: "the wait after a load has a jitter", patches: [{ file: RB, from: 'await pause(pace.afterLoadSeconds, "after load");', to: 'await pause(pace.afterLoadSeconds + Math.random(), "after load");' }], expect: [/^P8:/, /^P12:/] },
 ];
 

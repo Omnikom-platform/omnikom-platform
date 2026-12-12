@@ -167,13 +167,13 @@ export const drv = {
   recover: async (cdp, tab, query) => {
     let p = tab;
     const outcome = await recoverWall({
-      readText: async () => { try { return await evalIn(cdp, p.sessionId, "document.body ? document.body.innerText.slice(0,2000) : document.title"); } catch { return ""; } },
-      evalJS: (expr) => evalIn(cdp, p.sessionId, expr),
-      reload: async () => { await cdp.send("Page.reload", { ignoreCache: true }, p.sessionId, 20000); await new Promise((r) => setTimeout(r, 2500)); },
+      readText: async () => { try { return await drv.evalIn(cdp, p.sessionId, "document.body ? document.body.innerText.slice(0,2000) : document.title"); } catch { return ""; } },
+      evalJS: (expr) => drv.evalIn(cdp, p.sessionId, expr),
+      reload: async () => { await cdp.send("Page.reload", { ignoreCache: true }, p.sessionId, 20000); await io.sleep(2500); },
       clickXY: async (x, y) => { await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); },
-      status: async () => { try { const r = await evalIn(cdp, p.sessionId, "(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0"); return Number(r) || null; } catch { return null; } },
-      restart: async () => { await closePage(cdp, p.targetId); p = await openPlain(cdp, START_PAGE); await reachBing(cdp, p); await typeIn(cdp, p, query); },
-      sleep: () => new Promise((r) => setTimeout(r, 1500)),
+      status: async () => { try { const r = await drv.evalIn(cdp, p.sessionId, "(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0"); return Number(r) || null; } catch { return null; } },
+      restart: async () => { await drv.closePage(cdp, p.targetId); p = await drv.openPlain(cdp, START_PAGE); await drv.reach(cdp, p, "bing"); await drv.type(cdp, p, query); },
+      sleep: () => io.sleep(1500),
     }).catch(() => ({ cleared: false }));
     return { outcome, tab: p };
   },
