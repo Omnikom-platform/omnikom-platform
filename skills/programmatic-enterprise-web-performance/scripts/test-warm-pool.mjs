@@ -32,6 +32,20 @@ async function scenarios(dir) {
       check("(a) -a is locked by a running read: the next read takes -b and does not wait (m3)", got && got.name === NAME("us", "b"), JSON.stringify(got));
       if (got && got.release) await got.release();
       check("a lock is a wx-flag file with pid and time, removed on release", !fs.existsSync(lockOf(root, "us", "b")), "lock still there"); }
+    // (F2) the lock file holds this process's pid and the clock time while held
+    { const root = mkRoot(), ck = clock(); seed(root, "us", "a", "warm");
+      const p = mk(root, ck); const got = await p.pick("us"); const held = got && got.name ? readJ(lockOf(root, "us", "a")) : null;
+      check("(F2) while held, the lock file holds pid and time of the clock", held && held.pid === process.pid && held.time === ck.now(), JSON.stringify(held));
+      if (got && got.release) await got.release(); }
+    // (K8) a third read while both profiles are leased waits (a wait in ms), it is not refused; after a release it gets that profile
+    { const root = mkRoot(), ck = clock(); seed(root, "us", "a", "warm"); seed(root, "us", "b", "warm");
+      const p = mk(root, ck); const g1 = await p.pick("us"), g2 = await p.pick("us"), g3 = await p.pick("us");
+      check("(K8) a third read while both are in use gets a wait in ms, not null (F1)", g1 && g1.name && g2 && g2.name && g3 && !g3.name && typeof g3.waitMs === "number" && g3.waitMs > 0, JSON.stringify([g1 && g1.name, g2 && g2.name, g3]));
+      if (g1 && g1.release) await g1.release(); ck.adv(200000);
+      const g4 = await p.pick("us");
+      check("(K8) after one is given back the next read gets that profile", g4 && g4.name === (g1 && g1.name), JSON.stringify(g4));
+      const rootC = mkRoot(); seed(rootC, "us", "a", "worn"); seed(rootC, "us", "b", "cold"); const pc = mk(rootC, ck);
+      check("(K8) no profile in state warm at all still returns null", (await pc.pick("us")) === null, "not null"); }
     // stale lock with a dead pid is taken
     { const root = mkRoot(), ck = clock(); seed(root, "us", "a", "warm"); seed(root, "us", "b", "warm");
       writeFile(lockOf(root, "us", "a"), { pid: 4242, time: ck.now() - 9e6 }); writeFile(lockOf(root, "us", "b"), { pid: 4243, time: ck.now() });
@@ -83,6 +97,8 @@ async function scenarios(dir) {
 const MUTANTS = [
   { name: "m3: no gap between two reads of one profile", patches: [{ file: "lib-warm-pool.mjs", from: "ready.set(name, now() + GAP_MS + rand() * JITTER_MS);", to: "ready.set(name, 0);" }], expect: [/^\(b\)/] },
   { name: "m4: two held walls never mark a profile worn", patches: [{ file: "lib-warm-pool.mjs", from: "if (n >= WORN_AFTER_WALLS) {", to: "if (false) {" }], expect: [/^\(d\) two held walls/] },
-  { name: "m5: a held lock is taken at once (no lock)", patches: [{ file: "lib-warm-pool.mjs", from: "if (held && held.pid && pidAlive(held.pid)) return null;", to: "if (false) return null;" }], expect: [/./] },
+  { name: "m5: a held lock is taken at once (no lock)", patches: [{ file: "lib-warm-pool.mjs", from: "if (held && held.pid && pidAlive(held.pid)) return null;", to: "if (false) return null;" }], expect: [/^\(a\)|^a lock is a wx|^a stale lock/] },
+  { name: "m6: a third read while both are in use is refused (null), not waited", patches: [{ file: "lib-warm-pool.mjs", from: "if (!warmOnes.length) return { waitMs: LOCK_WAIT_MS, exit };", to: "if (!warmOnes.length) return null;" }], expect: [/^\(K8\)/] },
+  { name: "m7: the lock file is written without pid and time", patches: [{ file: "lib-warm-pool.mjs", from: "JSON.stringify({ pid: process.pid, time: now() })", to: "JSON.stringify({})" }], expect: [/^\(F2\)/] },
 ];
 if (isMain(import.meta.url)) process.exit(await main({ label: "WARM POOL", scenarios, MUTANTS, scriptsDir, argv: A }));
