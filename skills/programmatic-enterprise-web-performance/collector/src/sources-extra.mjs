@@ -276,10 +276,12 @@ export async function bingDebug(query, { read = readPage } = {}) { return bingRe
 export async function directories(name, city, domains, { socksPort = 1081, read = readPage } = {}) {
   const queries = [name + ' ' + city, name + ' ' + city.split(',')[0]];
   const results = [];
-  let fetched = false;
+  let fetched = false, noBrowser = null;
   for (const q of queries) {
-    try { const r = bingResults(await bingFetch(q, read)); if (r.length) { fetched = true; results.push(...r); } } catch (e) { /* try next query */ }
+    try { const r = bingResults(await bingFetch(q, read)); if (r.length) { fetched = true; results.push(...r); } } catch (e) { if (/^BLOCKED: .*unblocks: npm ci/.test(String(e?.message))) noBrowser = String(e.message); /* try next query */ }
   }
+  // The typed read needs the browser library: with no `npm ci` done the truth is BLOCKED naming it, never a curl read or a fake one (owner typed-search rule).
+  if (!fetched && noBrowser) return domains.map(d => ({ directory: d, status: 'BLOCKED', url: null, reason: noBrowser.replace(/^BLOCKED: /, '').split(' | unblocks:')[0], unblock: 'npm ci in the collector folder', via: 'bing-web-fetch', at: Date.now() }));
   if (!fetched) return domains.map(d => ({ directory: d, status: 'BLOCKED', url: null, reason: 'Bing returned no organic results through the US exit (fetch failed or walled)', unblock: 'check the SOCKS tunnel on port ' + socksPort + ' then retry', via: 'bing-web-fetch', at: Date.now() }));
   // Relevance guard (never emit a false 'not listed'): a flagged datacenter exit gets a degraded SERP that collapses the
   // query to the dominant first-token entity and never references THIS business. If no distinctive token (surname / city /
