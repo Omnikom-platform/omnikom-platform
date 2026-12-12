@@ -31,6 +31,7 @@ const OFFLINE = [
   'test/google-typed-callers.test.mjs',   // the Google callers hand the reader the home page and the typed query (seams, no browser)
   'test/browse-collector.test.mjs',   // B2: typed reads reach the engine through the start page (fake CDP, seams)
   'test/net-restore-r2.test.mjs',   // NETR2: Bing Maps cp=lat~lon, overlaybfpr request, site: index request (fakes)
+  'test/geofor-seed.test.mjs',   // D2/D3: local requests use the seed's own lat/lon; no coordinates = BLOCKED
   'test/wire-local-requests.test.mjs',   // NETR3: the grid by googleLocal/bingLocal (fakes), importer accepts the capture
   'test/browse-collector-2.test.mjs',   // B2B: Bing Maps, Maps, own-profile search, review sites, kept wall, index label (fake CDP)
   'test/browse-collector-4.test.mjs',   // B3: Trends, reputation, ads, directories, index, maps grid reach engines like a person (fake CDP, seams)
