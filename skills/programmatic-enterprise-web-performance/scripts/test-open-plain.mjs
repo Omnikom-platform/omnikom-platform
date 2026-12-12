@@ -31,6 +31,21 @@ function fakeCdp() {
 const names = (c) => c.calls.map((x) => x.method);
 const T = async (fn) => { try { return await fn(); } catch (e) { return [false, "threw: " + (e && e.message)]; } };
 
+// O5's allowances (HEAD 18:34), each one line: lib-browse-guard.mjs's NAV_VERB pattern (it names openPage, never imports or calls it), and one openPage of vantage.IP_LOOKUP,
+// the address read from vantage.mjs's own export (station-check.mjs reads the exit's IP class there), through a name bound to './vantage.mjs' in the same file. Every other openPage line is returned as file:line.
+const OPEN_IP = /^\s*const \w+ = await (\w+)\.openPage\(\w+, \1\.IP_LOOKUP, \[new URL\(\1\.IP_LOOKUP\)\.origin\]\);\s*$/;
+function openPageLeft(f, t, ipLookup) {
+  const left = [];
+  t.split("\n").forEach((l, i) => {
+    if (!/\bopenPage\b/.test(l)) return;
+    if (f === "lib-browse-guard.mjs" && /^export const NAV_VERB = /.test(l)) return;
+    const m = OPEN_IP.exec(l);
+    if (m && typeof ipLookup === "string" && ipLookup && new RegExp("\\b" + m[1] + " = [^\\n]*\\bimport\\('\\./vantage\\.mjs'\\)").test(t)) return;
+    left.push(f + ":" + (i + 1));
+  });
+  return left;
+}
+
 async function scenarios(dir) {
   const results = [], check = checker(results);
   const v = await T(() => imp(dir, "vantage.mjs")).then((x) => (Array.isArray(x) ? {} : x));
@@ -82,14 +97,20 @@ async function scenarios(dir) {
     const bad = [], files = fs.readdirSync(dir).filter((f) => /\.mjs$/.test(f) && !/^(test-|mutants-)/.test(f)), text = (f) => fs.readFileSync(path.join(dir, f), "utf8");
     if (!files.includes("vantage.mjs") || !/Emulation\.setGeolocationOverride/.test(text("vantage.mjs")) || !/Browser\.grantPermissions/.test(text("vantage.mjs"))) bad.push("vantage.mjs lost its own override or grant");
     for (const f of files.filter((x) => x !== "vantage.mjs")) {
-      // exemption (one row): lib-browse-guard.mjs names openPage only inside the NAV_VERB search pattern, lib-browse-guard.mjs:12; never imports or calls it. Only that pattern line is left out of the scan.
-      const t = f === "lib-browse-guard.mjs" ? text(f).split("\n").filter((l) => !/^export const NAV_VERB = /.test(l)).join("\n") : text(f);
+      const t = text(f);
       if (/Emulation\.setGeolocationOverride/.test(t)) bad.push(f + " sets a location override");
       if (/Browser\.grantPermissions/.test(t)) bad.push(f + " grants a permission");
-      if (/\bopenPage\b/.test(t)) bad.push(f + " imports or calls openPage");
+      for (const at of openPageLeft(f, t, v.IP_LOOKUP)) bad.push(at + " imports or calls openPage");
     }
+    // HEAD 18:34: a second host is refused. Fakes: openPage of another host, of the lookup address copied as a string, or through a module that is not vantage.mjs, each stays flagged
+    const IPL = String(v.IP_LOOKUP || ""), V = "const vantage = await import('./vantage.mjs');\n";
+    if (!/^https:\/\/[^/]+\//.test(IPL)) bad.push("vantage.mjs exports no IP_LOOKUP address");
+    for (const [label, src] of [["another host", V + "      const ip = await vantage.openPage(cdp, 'https://other-host.test/json', [new URL('https://other-host.test/json').origin]);"],
+      ["the lookup address copied as a string", V + "      const ip = await vantage.openPage(cdp, '" + IPL + "', [new URL('" + IPL + "').origin]);"],
+      ["IP_LOOKUP of a module that is not vantage.mjs", "const vantage = await import('./other.mjs');\n      const ip = await vantage.openPage(cdp, vantage.IP_LOOKUP, [new URL(vantage.IP_LOOKUP).origin]);"]])
+      if (openPageLeft("fake.mjs", src, IPL).length !== 1) bad.push("a fake source that opens " + label + " is not refused");
     return [bad.length === 0, bad.join(" | ") + " (" + files.length + " scripts looked at)"];
-  }); check("O5: over every script of scripts/ that is not a test: Emulation.setGeolocationOverride and Browser.grantPermissions stand in vantage.mjs only, and no other file imports or calls openPage", ok, detail); }
+  }); check("O5: over every script of scripts/ that is not a test: Emulation.setGeolocationOverride and Browser.grantPermissions stand in vantage.mjs only, and no other file imports or calls openPage except the guard's NAV_VERB line and one openPage of vantage.IP_LOOKUP (imported from vantage.mjs); a fake opening any other host is refused", ok, detail); }
 
   // O6: the engine key "focus": "emulated" (default) | "front"; any other value is exit 2 before any page is loaded, the key named
   { const [ok, detail] = await T(async () => {
