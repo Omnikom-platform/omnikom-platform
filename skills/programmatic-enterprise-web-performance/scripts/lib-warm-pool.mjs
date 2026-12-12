@@ -28,8 +28,10 @@ export function makeWarmPool({ root, now = Date.now, rand = Math.random, rest = 
   }
   const readyAt = (exit, side) => ready.get(profileName(exit, side)) || 0;
   async function pickOne(exit) {
-    const warmOnes = SIDES.map((s) => profileName(exit, s)).filter((n) => stateOf(n) === "warm" && !busy.has(n));
-    if (!warmOnes.length) return null;
+    const warmAll = SIDES.map((s) => profileName(exit, s)).filter((n) => stateOf(n) === "warm");
+    if (!warmAll.length) return null;   // no warm profile at all: the caller runs the warm step
+    const warmOnes = warmAll.filter((n) => !busy.has(n));
+    if (!warmOnes.length) return { waitMs: LOCK_WAIT_MS, exit };   // all warm ones are in use: wait, never refuse
     const t = now(), byReady = warmOnes.slice().sort((x, y) => (ready.get(x) || 0) - (ready.get(y) || 0));
     for (const name of byReady) {
       if ((ready.get(name) || 0) > t) continue;
