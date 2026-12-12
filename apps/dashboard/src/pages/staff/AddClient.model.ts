@@ -165,8 +165,8 @@ export function answerFromRow(r: AnswerRow): Answer {
 
 /** The eight questions of step 6 (the questions its set_answer calls write). */
 export const INTAKE_QUESTIONS = ['kind', 'offer', 'audience', 'goals', 'competitors', 'brand.constraints', 'existing.searchConsole', 'launchState'];
-/** What a finished add holds: the site, the profile, the reach, at least one place and the eight questions (the type is optional). */
-export const ANSWERS_NEEDED = 4 + INTAKE_QUESTIONS.length;
+/** The one list of the add, in the wizard's order: the site, the profile, the reach, a place, then the eight questions (the type is optional). Migration 69 holds the same list (private.add_questions); a test keeps them equal. The server decides what is unanswered from it. */
+export const ADD_QUESTIONS = ['position.site', 'position.profile', 'position.reach', 'position.place', ...INTAKE_QUESTIONS];
 
 /** The first step (index into the seven) with nothing answered, for a client that exists: the business step is done. 6 = every step answered, the review. */
 export function firstOpenStep(answers: { question: string }[]): number {
