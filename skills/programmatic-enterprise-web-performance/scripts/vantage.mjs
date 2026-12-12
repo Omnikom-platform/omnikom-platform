@@ -29,7 +29,9 @@ import { fileURLToPath } from "node:url";
 import { knownPlaces } from "./research-lib.mjs";
 
 export const GEO = { lat: 38.5816, lon: -121.4944, accuracy: 100, label: "Sacramento, California" };
-export const ORIGINS = ["www.google.com", "www.bing.com"].map((h) => "https://" + h);   // geolocation permission origins, never loaded
+// the two hosts whose geolocation permission is granted (a permission target, never a page that is loaded)
+const PERMISSION_HOSTS = ["google.com", "bing.com"];
+export const ORIGINS = PERMISSION_HOSTS.map((h) => `https://www.${h}`);
 export const PROFILE_NAME = "omnikom-us-vantage";
 export const GAP_MS = 45_000; // Google, Bing
 export const AI_GAP_MS = 60_000; // every other host: per host
