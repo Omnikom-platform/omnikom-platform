@@ -520,7 +520,7 @@ test('18 adopt-and-fresh-need-stage: an on-demand step named without --stage is 
 });
 
 test('19 a-blocked-maps-row-says-what-was-on-the-page: title and extractError; a failed evaluate is no robot check', async () => {
-  const w = writers({ 'read.mjs': 'EXP const readPage = async () => globalThis.__page;', 'us-browser-reader.mjs': 'EXP const read = async () => null;' });
+  const w = writers({ 'read.mjs': 'EXP const readPage = async () => globalThis.__page;\nEXP const GOOGLE_HOME = \'https://www.google.com/\';', 'us-browser-reader.mjs': 'EXP const read = async () => null;' });
   const { mapsGrid } = await w.load('sources-extra.mjs');
   const { writeMapsCaptures } = await w.load('collect-to-captures.mjs');
   const pewp = path.join(w.t, 'pewp');
