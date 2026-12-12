@@ -14,9 +14,10 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 
 // a fake browser: the start page (a search box that answers on defaultHost), a results page with an ad, look-alike hosts and the real result,
 // and an engine page. startMode "results" begins on a results page for direct tests of the click signals.
-function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, navPolls = 0 } = {}) {
+function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, navPolls = 0, enterIgnore = 0, needScroll = false, onlyPhrase = null } = {}) {
   const log = [];
-  const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [], polls: 0 };
+  const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [], polls: 0, ignored: 0, wheeled: false, enters: 0 };
+  const realOk = () => (!onlyPhrase || st.phrase === onlyPhrase) && (!needScroll || st.wheeled);
   const itemsFor = () => {
     const h = spec ? spec.host : "www.example.org", p = spec && spec.path ? spec.path : "/";
     return [
@@ -42,14 +43,16 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
         if (p.type === "keyDown" && p.key === "Backspace") { if (st.sel) { st.typed = ""; st.sel = false; } else st.typed = st.typed.slice(0, -1); return {}; }
         if ((p.type === "char" || p.type === "keyDown") && p.key !== "Enter" && p.text && st.focus) { if (st.sel) { st.typed = ""; st.sel = false; } st.typed += p.text; }
         if (p.type === "keyDown" && p.key === "Enter" && st.focus) {
-          if (st.mode === "start") { st.phrase = st.typed; st.mode = "results"; st.host = defaultHost; st.href = "https://" + defaultHost + "/search?q=" + encodeURIComponent(st.typed); }
-          else { st.query = st.typed; }
+          st.enters++;
+          if (st.mode === "start" && st.ignored < enterIgnore) { st.ignored++; }
+          else if (st.mode === "start") { st.phrase = st.typed; st.mode = "results"; st.host = defaultHost; st.href = "https://" + defaultHost + "/search?q=" + encodeURIComponent(st.typed); }
+          else { st.query = st.typed; if (st.mode === "results") st.phrase = st.typed; }
         }
         return {};
       }
       if (method === "Input.dispatchMouseEvent") {
         if (p.type === "mouseMoved") log.push({ move: [p.x, p.y] });
-        if (p.type === "mouseWheel") log.push({ wheel: p.deltaY });
+        if (p.type === "mouseWheel") { log.push({ wheel: p.deltaY }); st.wheeled = true; }
         if (p.type === "mousePressed") {
           if (p.y === 80) { log.push({ click: "box" }); st.focus = true; }
           else if (st.mode === "results") {
@@ -71,6 +74,7 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
         if (e === m.EXPR_BOX) return { result: { value: st.mode === "start" && noBox ? null : st.mode === "blank" ? null : { x: 400, y: 80 } } };
         if (e === m.EXPR_BOXVALUE) return { result: { value: st.typed } };
         if (e === m.EXPR_RESULTS && st.mode === "results" && ++st.polls <= navPolls) return { result: { value: [{ i: 0, host: defaultHost, path: "/", ad: false, form: false }, { i: 1, host: defaultHost, path: "/images", ad: false, form: false }] } };
+        if (e === m.EXPR_RESULTS && st.mode === "results" && !realOk()) return { result: { value: [{ i: 0, host: defaultHost, path: "/", ad: false, form: false }] } };
         if (e === m.EXPR_RESULTS) return { result: { value: st.mode === "results" ? itemsFor().map(({ x, y, ...r }) => r) : [] } };
         const mm = /document\.querySelectorAll\("a\[href\]"\)\[(\d+)\]/.exec(e);
         if (mm) { const it = itemsFor()[Number(mm[1])]; return { result: { value: it ? { x: it.x, y: it.y } : null } }; }
@@ -259,6 +263,20 @@ async function scenarios(dir) {
   const noBad = no.filter((u) => ieh(u) !== false);
   check("case12 isEngineHost: look-alikes, other hosts and a bad URL are not engines", noBad.length === 0, JSON.stringify(noBad));
   check("case12 isEngineHost: no URL at all (undefined, null) is false, never a throw", (() => { try { return ieh(undefined) === false && ieh(null) === false; } catch { return false; } })());
+  // 13: FX5 the start page and the results are given time and a second try (TOOLS 15:18: Enter that never left, a results page without the host)
+  const e1 = await reach("google", { enterIgnore: 1 });
+  check("case13a the first Enter does nothing, the box holds the name, Enter once more searches: reach succeeds with 2 Enters", e1.r.ok === true && e1.f.st.enters === 2 && JSON.stringify(e1.f.st.clicked) === "[3]", JSON.stringify({ r: e1.r, enters: e1.f.st.enters }));
+  const e2 = await reach("google", { enterIgnore: 9 });
+  check("case13a Enter never searches: fails plainly 'start page did not search' after exactly 2 Enters, nothing clicked", e2.r.ok === false && /start page did not search/.test(e2.r.blocked || "") && e2.f.st.enters === 2 && e2.f.st.clicked.length === 0, JSON.stringify({ r: e2.r, enters: e2.f.st.enters }));
+  const p3 = await reach("google", { navPolls: 2 });
+  check("case13b the host appears only on the third poll: reach succeeds", p3.r.ok === true && JSON.stringify(p3.f.st.clicked) === "[3]", JSON.stringify(p3.r));
+  const sc = await reach("google", { needScroll: true });
+  check("case13c the host appears only after one scroll: reach succeeds, exactly one wheel event", sc.r.ok === true && JSON.stringify(sc.f.st.clicked) === "[3]" && sc.f.log.filter((x) => x.wheel !== undefined).length === 1, JSON.stringify({ r: sc.r, wheels: sc.f.log.filter((x) => x.wheel !== undefined).length }));
+  const n2 = await reach("adstransparency", { onlyPhrase: "ads transparency center" });
+  check("case13d the first name has no result, the second name does: reach succeeds, the second name typed on the results page box", n2.r.ok === true && JSON.stringify(n2.f.st.clicked) === "[3]" && n2.f.st.query === "ads transparency center" && n2.r.host === "adstransparency.google.com", JSON.stringify({ r: n2.r, q: n2.f.st.query }));
+  const n0 = await reach("adstransparency", { onlyPhrase: "no such phrase" });
+  check("case13e no name gives a result: fails naming both names tried", n0.r.ok === false && /no result with the host adstransparency\.google\.com/.test(n0.r.blocked || "") && /google ads transparency center/.test(n0.r.blocked || "") && /ads transparency center/.test(String(n0.r.blocked).replace("google ads transparency center", "")), JSON.stringify(n0.r));
+  check("case13 no engine host is navigated to by the retries", [e1, e2, p3, sc, n2, n0].every((x) => navs(x.f).every((u) => u === m.START_PAGE)), JSON.stringify([e1, n2, n0].map((x) => navs(x.f))));
   return results;
 }
 
@@ -273,8 +291,13 @@ const MUTANTS = [
   { name: "h2 isEngineHost matches the exact host only", patches: [{ file: LR, from: " || host.endsWith('.' + e))", to: ")" }], expect: [/^case12 isEngineHost: every country ending/] },
   { name: "h3 isEngineHost matches a look-alike suffix", patches: [{ file: LR, from: "host === e || host.endsWith('.' + e)", to: "host === e || host.endsWith(e)" }], expect: [/^case12 isEngineHost: look-alikes/] },
   { name: "r3 typeQuery accepts site:", patches: [{ file: LR, from: "checkQuery(query);", to: "if (false) checkQuery(query);" }], expect: [/^case4 refused/] },
-];
 
+  { name: "x1 no second Enter on the start page", patches: [{ file: LR, from: "    await sleep(enterPause(rand));\n    await pressEnter(conn);\n    res = await", to: "    res = await" }], expect: [/^case13a the first Enter/] },
+  { name: "x2 one read of the results, no polling", patches: [{ file: LR, from: "let v = await waitValue(conn, EXPR_RESULTS, hasHost, resultsMs, sleep);", to: "let v = await evalValue(conn, EXPR_RESULTS); if (!hasHost(v)) v = null;" }, { file: LR, from: "return waitValue(conn, EXPR_RESULTS, hasHost, scrollMs, sleep);", to: "const w = await evalValue(conn, EXPR_RESULTS); return hasHost(w) ? w : null;" }], expect: [/^case13b/] },
+  { name: "x3 no scroll", patches: [{ file: LR, from: "await conn.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 400, deltaX: 0, deltaY: 400 });", to: "" }], expect: [/^case13c/] },
+  { name: "x4 no second name", patches: [{ file: LR, from: "if (!items && spec.type2) {", to: "if (false) {" }], expect: [/^case13d/] },
+  { name: "x5 names tried not told", patches: [{ file: LR, from: " + ' (names tried: ' + tried.map((n) => JSON.stringify(n)).join(', ') + ')'", to: "" }], expect: [/^case13e/] },
+];
 if (isMain(import.meta.url)) {
   if (A.includes("--help")) { console.log("usage: node test-reach-engine.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]"); process.exit(0); }
   process.exit(await main({ label: "REACH ENGINE", scenarios, MUTANTS, scriptsDir, argv: A }));
