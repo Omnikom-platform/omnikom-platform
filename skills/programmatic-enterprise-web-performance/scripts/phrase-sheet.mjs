@@ -14,7 +14,7 @@ const USAGE = "node phrase-sheet.mjs <build|check|ok> <run folder> [--force]";
 
 export async function main(argv) {
   const a = argv.filter((x) => !x.startsWith("--")), force = argv.includes("--force");
-  if (argv.includes("--help")) { console.log(USAGE); return 0; }
+  if (argv.includes("--help")) { console.log("usage: " + USAGE); return 0; }
   const [verb, dir] = a;
   if (!["build", "check", "ok"].includes(verb) || !dir) { console.error("usage: " + USAGE); return 2; }
   const runDir = path.resolve(dir);

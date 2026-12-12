@@ -6,6 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { checker, main, mkTmp, rmTmp, W as writeFile } from "./lib-test-kit.mjs";
 const A = process.argv.slice(2);
+if (A.includes("--help")) { console.log("usage: node test-google-warm-guard.mjs [--scripts <dir>] [--no-mutants]"); process.exit(0); }
 const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const imp = (dir, f) => import(pathToFileURL(path.join(dir, f)).href + "?" + Math.random());
