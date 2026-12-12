@@ -84,6 +84,9 @@ async function scenarios(dir) {
   const savedPath = process.env.PATH, savedEdge = process.env.EDGE_PATH;
   const emptyBin = path.join(tmp, "emptybin"); fs.mkdirSync(emptyBin);
   process.env.PATH = emptyBin; // nothing can be found by name: a script that ignored the seam and spawned ssh.exe or a browser would only get ENOENT
+  // work-browser reads the exit registry from ../collector/src/exits.mjs; a mutant copy of scripts/ has no collector/ beside it (lib-test-kit copies rules, playbooks, schemas only), so its import crashed all 29 mutants with "Cannot find module": the seam PEWP_EXITS names the real file
+  const savedExits = process.env.PEWP_EXITS;
+  if (!savedExits && !fs.existsSync(path.join(dir, "..", "collector", "src", "exits.mjs"))) process.env.PEWP_EXITS = path.join(scriptsDir, "..", "collector", "src", "exits.mjs");
   const dummyEdge = path.join(tmp, "msedge.exe"); fs.writeFileSync(dummyEdge, ""); process.env.EDGE_PATH = dummyEdge; // vantage.mjs reads EDGE_PATH once, at import
   const imp = (f) => import(pathToFileURL(path.join(dir, f)).href + "?" + Math.random());
   try {
@@ -182,7 +185,7 @@ async function scenarios(dir) {
     const left = ["work-browser.mjs", "direct-browser.mjs", "clean-browser.mjs", "vantage.mjs"].filter((f) => /detached\s*:\s*true/.test(code2(f)) || /\.unref\(\)/.test(code2(f)));
     check("guard: work-browser, direct-browser, clean-browser and vantage have no `detached: true` spawn and no .unref() in code (a detached child stays in the session's job)", left.length === 0, left.join(", "));
     check("guard: work-browser has no spawn of ssh.exe of its own (the tunnel goes through keepProcess)", !/\bspawn\(\s*"ssh\.exe"/.test(code2("work-browser.mjs")), "");
-  } finally { process.env.PATH = savedPath; if (savedEdge === undefined) delete process.env.EDGE_PATH; else process.env.EDGE_PATH = savedEdge; rmTmp(tmp); }
+  } finally { if (savedExits === undefined) delete process.env.PEWP_EXITS; else process.env.PEWP_EXITS = savedExits; process.env.PATH = savedPath; if (savedEdge === undefined) delete process.env.EDGE_PATH; else process.env.EDGE_PATH = savedEdge; rmTmp(tmp); }
   return results;
 }
 
