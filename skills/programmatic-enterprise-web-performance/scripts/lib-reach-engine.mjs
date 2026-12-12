@@ -98,8 +98,7 @@ export async function typeQuery(conn, query, opts = {}) {
   await conn.send('Input.dispatchKeyEvent', { ...bs, type: 'keyUp' });
   await typePhrase(conn, query, opts);
   const boxValue = await evalValue(conn, EXPR_BOXVALUE);
-  await sleep(enterPause(rand));
-  await pressEnter(conn);
+  if (opts.submit !== false) { await sleep(enterPause(rand)); await pressEnter(conn); }   // submit:false leaves the engine's suggestion dropdown open to be read
   return { ok: true, matched: boxValue != null && String(boxValue).trim() === String(query).trim(), boxValue };
 }
 

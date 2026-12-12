@@ -4,7 +4,8 @@ import { slug } from '../../scripts/research-lib.mjs';
 import { fetchDirect } from './fetchDirect.mjs';
 import { readPage as realReadPage } from './read.mjs';
 import { retire } from './profiles.mjs';
-import { read as usBrowserRead, phraseOfDomain } from './us-browser-reader.mjs';
+import { read as usBrowserRead, phraseOfDomain, withWarmEdge } from './us-browser-reader.mjs';
+import { reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';
 export { prepareExitProfile as prepareExit } from './us-browser-reader.mjs';   // stage 2 copies the other exits' profiles at the start of the run (HEAD 04:23)
 import { usReaderToFb, readSerp } from './us-browser-fallback.mjs';
 import { wallKindOf } from './stage2.mjs';
@@ -31,16 +32,35 @@ async function withSwap(pidBase, headless, fn) {
   return { r, swaps };
 }
 
-// Suggestions are never fetched from an engine address: the lanes type each seed into the engine's own box (work-lane.mjs) and write captures/autocomplete/<seed>.google.json and .bing.json; these two read that file (HEAD 13:48 R1).
-function typedSuggest(seed, engine, source, pewpDir) {
+// Suggestions are never fetched from an engine address. A lane file (captures/autocomplete/<seed>.google.json, .bing.json) that exists is read as it is.
+// With no lane file the seed is typed in the engine's own box (reachEngine, then typeQuery without Enter) and the dropdown the engine shows is read (J4C, HEAD 2026-12-12).
+export const EXPR_SUGGEST = '(function(){var out=[];Array.prototype.forEach.call(document.querySelectorAll("[role=listbox] [role=option], ul.sa_drw li, #sa_ul li, li.sbct, ul[role=listbox] li"),function(e){var t=(e.innerText||e.textContent||"").replace(/\\s+/g," ").trim();if(t)out.push(t)});return out;})()';
+export async function readSuggestions(conn, engine, query, { reach = reachEngine, type = typeQuery, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), waitMs = 4000, ...rest } = {}) {
+  const o = { ...rest, sleep };
+  const rr = await reach(conn, engine, o);
+  if (!rr || !rr.ok) return [];
+  const t = await type(conn, query, { ...o, submit: false });
+  if (!t || !t.ok) return [];
+  for (let w = 0; w <= waitMs; w += 400) {
+    let v = null; try { const r = await conn.send('Runtime.evaluate', { expression: EXPR_SUGGEST, returnByValue: true }); v = r && r.result ? r.result.value : null; } catch {}
+    if (Array.isArray(v) && v.length) return [...new Set(v.map((x) => String(x).trim()).filter(Boolean))].slice(0, 10);
+    await sleep(400);
+  }
+  return [];
+}
+// the real reader: one warm US Edge tab per read (the pool of the US reader); a test passes its own reader
+const realSuggestReader = ({ engine, query }) => withWarmEdge({ socksPort: portForExit('us') ?? undefined }, (conn) => readSuggestions(conn, engine, query));
+async function typedSuggest(seed, engine, source, pewpDir, reader) {
   let s = [], note;
   const file = pewpDir ? path.join(pewpDir, 'captures', 'autocomplete', slug(seed.query) + '.' + engine + '.json') : null;
-  try { s = (JSON.parse(fs.readFileSync(file, 'utf8')).suggestions || []).slice(0, 10); } catch {}
+  let lane = false;
+  try { s = (JSON.parse(fs.readFileSync(file, 'utf8')).suggestions || []).slice(0, 10); lane = true; } catch {}
+  if (!lane && reader) { try { s = ((await reader({ engine, query: seed.query })) || []).slice(0, 10); } catch { s = []; } }
   if (!s.length) note = 'no typed capture for this seed';
   return { seed: seed.query, status: s.length ? 200 : null, suggestions: s, ...(note ? { note } : {}), source, at: Date.now() };
 }
-export async function autocomplete(seed, { pewpDir = null } = {}) { return typedSuggest(seed, 'google', 'google-autocomplete', pewpDir); }
-export async function bingAutocomplete(seed, { pewpDir = null } = {}) { return typedSuggest(seed, 'bing', 'bing-autocomplete', pewpDir); }
+export async function autocomplete(seed, { pewpDir = null, reader = realSuggestReader } = {}) { return typedSuggest(seed, 'google', 'google-autocomplete', pewpDir, reader); }
+export async function bingAutocomplete(seed, { pewpDir = null, reader = realSuggestReader } = {}) { return typedSuggest(seed, 'bing', 'bing-autocomplete', pewpDir, reader); }
 export async function competitorHtml(domain) {
   const r = await fetchDirect({ url: 'https://' + domain + '/', egress: 'us' });
   const title = (r.body.match(/<title[^>]*>([^<]*)</i) || [])[1] || '';

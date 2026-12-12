@@ -35,7 +35,7 @@ test('E2 the Bing suggest source reads the typed capture of the seed and fetches
 
 test('E3 no typed capture: an empty list with a note, never a fetch', async () => {
   const pewp = mk();
-  const g = await autocomplete(seed, { pewpDir: pewp }); const b = await bingAutocomplete(seed, { pewpDir: null });
+  const g = await autocomplete(seed, { pewpDir: pewp, reader: null }); const b = await bingAutocomplete(seed, { pewpDir: null, reader: null });
   assert.deepEqual(g.suggestions, []); assert.deepEqual(b.suggestions, []);
   assert.match(g.note, /no typed capture/); assert.match(b.note, /no typed capture/);
 });
