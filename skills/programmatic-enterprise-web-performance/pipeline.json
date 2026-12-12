@@ -475,7 +475,7 @@
    "args": [],
    "inputs": [
     "{pewp}/approved/business.json",
-    "{pewp}/research/seeds.json"
+    "{pewp}/phrases.tsv"
    ],
    "outputs": [
     "{pewp}/research/phrases-proposed.json",
