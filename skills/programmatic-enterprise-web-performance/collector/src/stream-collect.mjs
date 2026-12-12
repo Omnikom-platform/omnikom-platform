@@ -55,11 +55,16 @@ export async function collectLocalBing(lookups, business, { egress='us', socksPo
   for (const lk of lookups) {
     const { lat, lon } = seedPoint(lk);
     if (lat == null) { out.push(blockedRow(lk)); log('bing: '+lk.query+' -> BLOCKED seed has no coordinates'); continue; }
-    let biz=[], err=null;
-    try { const r = await bingFn(lk.query, lat, lon, { egress, socksPort }); biz = r.businesses||[]; } catch(e){ err=String(e.message||e).slice(0,80); }
+    let biz=[], err=null, blocked=false;
+    try { const r = await bingFn(lk.query, lat, lon, { egress, socksPort }); biz = r.businesses||[]; }
+    catch(e){
+      // BINGNODEP: a machine with no patchright blocks every Bing local row with a plain reason (internal side only); the run goes on
+      if (e && (e.code === 'ERR_MODULE_NOT_FOUND' || /Cannot find (package|module)/.test(String(e.message||''))) && /patchright/.test(String(e.message||''))) { blocked = true; err = 'patchright is not installed on this machine'; }
+      else err=String(e.message||e).slice(0,80);
+    }
     const mineIdx = biz.findIndex(r => (r.name||'').toLowerCase().includes((business.nameKey||'###').toLowerCase()));
     out.push({ query: lk.query, city: lk.location || (lk.query.match(/union city|fremont/i)?.[0]||'(primary)'),
-      count: biz.length, err, myRank: mineIdx>=0 ? mineIdx+1 : null,
+      count: biz.length, err, ...(blocked ? { blocked: true } : {}), myRank: mineIdx>=0 ? mineIdx+1 : null,
       top5: biz.slice(0,5).map((r,i)=>({rank:i+1,name:r.name})) });
     log('bing: '+lk.query+' -> '+(mineIdx>=0?('#'+(mineIdx+1)):'not in '+biz.length));
     await new Promise(r=>setTimeout(r, gapMs));
