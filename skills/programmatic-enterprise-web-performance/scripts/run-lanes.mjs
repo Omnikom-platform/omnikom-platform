@@ -3,7 +3,7 @@
 // 2 the request lane (request-lane.mjs) and the work-browser lane (work-lane.mjs) start together, each bounded to 30 min.
 // 3 the desktop queue (Google results, Google site: check, Trends; no assistant, owner M380) is ONE queue run by desktop control through the US exit; its file
 //   <pewp>/lanes/desktop.json is read here, or the entry says NOT RUN with what it waits for. This script never opens a Google page.
-// Writes <pewp>/lanes.json (record judged by lib-lanes judgeRecord). Usage: node run-lanes.mjs <url> [--cwd DIR] [--us-exit-port 1081] [--seeds-file F]
+// Writes <pewp>/lanes.json (record judged by lib-lanes judgeRecord). Usage: node run-lanes.mjs <url> [--cwd DIR] [--us-exit-port 1081]
 // Last line: LANES: first answer <m> min, request <m> min, work <m> min, desktop <state>, <n> stops | JUDGE ok|<problems>. Exit 0 when the record judges ok, 1 otherwise, 2 usage.
 import fs from "node:fs";
 import path from "node:path";
@@ -23,7 +23,7 @@ const run = (script, args, limitMs) => new Promise((res) => {
 const rjAt = (dir, f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")); } catch { return null; } };
 async function main() {
   const argv = process.argv.slice(2), val = (n) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : null; };
-  if (!argv[0] || argv[0].startsWith("--")) { console.error("usage: node run-lanes.mjs <url> [--cwd DIR] [--us-exit-port 1081] [--seeds-file F]"); process.exit(2); }
+  if (!argv[0] || argv[0].startsWith("--")) { console.error("usage: node run-lanes.mjs <url> [--cwd DIR] [--us-exit-port 1081]"); process.exit(2); }
   const cwd = val("cwd") || process.cwd(), ctx = context(argv[0], { cwd }), base = [argv[0], "--cwd", cwd];
   const rec = { runStartedAt: new Date().toISOString(), lanes: {}, stops: [], steps: [] };
   fs.mkdirSync(path.join(ctx.pewp, "lanes"), { recursive: true });
@@ -35,8 +35,8 @@ async function main() {
   rec.firstAnswer = faFail.length ? "NOT MET: " + faFail.join(", ") : "met";
   const cityFile = rjAt(ctx.pewp, "captures/local/grid/cities.json");
   if (Array.isArray(cityFile)) rec.cities = { count: cityFile.length, by: [...new Set(cityFile.map((c) => c.by).filter(Boolean))], readAt: [...new Set(cityFile.map((c) => c.readAt).filter(Boolean))], file: "captures/local/grid/cities.json" };
-  const sf = val("seeds-file") ? ["--seeds-file", val("seeds-file")] : [], us = val("us-exit-port") ? ["--us-exit-port", val("us-exit-port")] : [];
-  const [rq, wk] = await Promise.all([run("request-lane.mjs", [...base, ...us, ...sf], LANE_MIN * 60000), run("work-lane.mjs", [...base, ...sf], LANE_MIN * 60000)]);
+  const us = val("us-exit-port") ? ["--us-exit-port", val("us-exit-port")] : [];
+  const [rq, wk] = await Promise.all([run("request-lane.mjs", [...base, ...us], LANE_MIN * 60000), run("work-lane.mjs", base, LANE_MIN * 60000)]);
   rec.lanes.request = rq; rec.lanes.work = wk;   // a lane's own endedOnBound is kept: judgeRecord does not count it as done
   const rj = (f) => { try { return JSON.parse(fs.readFileSync(path.join(ctx.pewp, "lanes", f), "utf8")); } catch { return null; } };
   const dk = rj("desktop.json"), now = new Date().toISOString();
