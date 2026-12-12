@@ -208,7 +208,7 @@ export function buildPages(ctx) {
   // a section with no data is left out, and a page that needs it is left out with it (never an empty page): the pages that stay are numbered 1, 2, 3 ... and every "page N" in a text follows
   const omitted = [];
   const has = (k) => D[k] !== null && D[k] !== undefined;
-  const NEEDS = { 2: ["serp", "ai", "demand", "topDemand", "productPages", "googleAi"], 5: ["topDemand"], 4: ["ai", "aiGrid", "aiInstead", "googleAi", "productPages"] };
+  const NEEDS = { 2: ["serp", "ai", "demand", "topDemand", "productPages", "googleAi"], 3: ["sitesRead", "rivals"], 5: ["topDemand", "rating", "directories", "addresses"], 6: ["rivals", "linkPlaces", "ourLinks"], 4: ["ai", "aiGrid", "aiInstead", "googleAi", "productPages"] };   // a page whose source section was left out is left out with it
   const inc = {};
   for (const n of [2, 3, 4, 5, 6, 7, 8]) { const lack = (NEEDS[n] || []).filter((k) => !has(k)); inc[n] = lack.length === 0; if (!inc[n]) omitted.push({ section: `page ${n} of the full copy`, reason: `left out: no data for ${lack.join(", ")}` }); }
   const numOf = (l) => 1 + [2, 3, 4, 5, 6, 7, 8].filter((k) => k <= l && inc[k]).length;
@@ -222,15 +222,15 @@ export function buildPages(ctx) {
     const sv = D.serp, pp = D.productPages;
     if (sv && (!sv.outside || [...sv.engines].sort().join() !== "bing,google")) stop("STOP: page 1, product searches read from outside your area on Google and Bing: serp.json has a localized capture or an engine other than google and bing");
     if (sv && !(sv.productWithUs < sv.product)) stop("STOP: page 1, the verdict says buyers are shown other companies: every product search already shows your site");
-    if (D.sitesRead.read === 0) stop("STOP: page 1, rival sites read: no rival site was read");
+    if (D.sitesRead && D.sitesRead.read === 0) stop("STOP: page 1, rival sites read: no rival site was read");
     const t1 = sv ? P("serp", `${sv.productWithUs} of ${sv.product}`, `${w.product} searches that show your site (of the results pages read)`, "where the query is a product search") : null;
     const t2 = pp ? P("productPages", `${pp.listed} of ${pp.of}`, `${w.products} with a page of their own`) : null;
     const t3 = P("wordsSent", `${D.wordsSent} words`, "words in the first response");
     const nRes = has("nPages") ? P("nPages", D.nPages, "results pages read") : null;
     const nMaps = has("nPoints") ? P("nPoints", D.nPoints, "Maps spots read") : null;
-    const nRiv = P("sitesRead", D.sitesRead.read, "rival sites read");
+    const nRiv = has("sitesRead") ? P("sitesRead", D.sitesRead.read, "rival sites read") : null;
     const nAi = has("aiAsked") ? P("aiAsked", D.aiAsked, "AI assistants asked") : null;
-    const scope = andList([nRes && `${nRes} results pages`, nMaps && `${nMaps} Google Maps spots`, `${nRiv} rival sites`, nAi && `${nAi} AI assistants`].filter(Boolean));
+    const scope = andList([nRes && `${nRes} results pages`, nMaps && `${nMaps} Google Maps spots`, nRiv && `${nRiv} rival sites`, nAi && `${nAi} AI assistants`].filter(Boolean));
     return `<section class="cover" id="p1">
   <img class="logo" src="${logoUrl}" alt="Omnikom">
   <div class="title"><p class="caps">Audit</p><h1>SEO, AI search and local audit</h1><p>${TX("biz", NAME, "business name, cover", NAME)}<br>${P("month", MONTH, "month of the audit")}</p></div>
@@ -250,21 +250,21 @@ export function buildPages(ctx) {
   const p2 = !inc[2] ? "" : (() => {
     const sv = D.serp, pp = D.productPages, T = D.mapTiles, chat = D.ai.chat, gem = D.ai.gem, topP = D.topDemand;
     const F = GRID ? T.rows.filter((r) => r.cells[0].counts["top three"] === r.cells[0].points) : []; // products with every home spot in the top three, demand order
-    const away = GRID ? T.cities.slice(1) : [], bing = D.directories.find((r) => /bing/i.test(r.directory));
+    const away = GRID ? T.cities.slice(1) : [], bing = (D.directories || []).find((r) => /bing/i.test(r.directory));
     if (!(chat.named > 0)) stop("STOP: page 2, the headline says answers in ChatGPT: ChatGPT names the business on no question");
-    const stars = starsHold(D.rating.rating); // STARS: the rating is a number of STARS_MIN (rules module) or more; otherwise the copy says nothing about stars
+    const stars = D.rating ? starsHold(D.rating.rating) : false; // STARS: the rating is a number of STARS_MIN (rules module) or more; otherwise the copy says nothing about stars
     if (sv.nameFirst === 0) stop(`STOP: page 2, the name searches under what you already have going for you: your site comes first on none of the ${sv.name} results pages for your name`);
     if (GRID && !F.length) stop(`STOP: page 2, what already works: no ${w.product} has every ${home} spot in the top three`);
     const fList = andList(F.map((f) => f.lower));
     const homeTop = GRID ? sum(`${home} spots in the top three, ${fList}`, F.map((f) => [f.lower, f.cells[0].counts["top three"], "mapTiles", "query=" + f.cells[0].query])) : 0;
     const homeOf = GRID ? sum(`${home} spots read, ${fList}`, F.map((f) => [f.lower, f.cells[0].points, "mapTiles", "query=" + f.cells[0].query])) : 0;
-    if (!bing || bing.status !== "listed") stop("STOP: page 2, your business on Bing Places: the Bing directory is not listed");
+    if (D.directories && (!bing || bing.status !== "listed")) stop("STOP: page 2, your business on Bing Places: the Bing directory is not listed");
     const lines = [
       ...(stars ? [[P("rating", D.rating.rating, "Google rating", "reviews.rating"), `Google rating, from ${P("rating", D.rating.reviews, "Google reviews")} reviews`]] : []),
       ...(GRID ? [[PC(`${homeTop} of ${homeOf}`, `${home} spots in the top three (sum)`, "sum, see the rows of this page"), `${city(home, "city, spots in the top three")} spots where Google Maps puts you in its top three, ${andList(F.map((f) => `for ${prod(f.key, f.lower, "product, spots in the top three")}`))}`]] : []),
       [P("ai", `${chat.named} of ${chat.questions}`, "ChatGPT questions that name you", "summary.engines[engine=chatgpt]"), "questions to ChatGPT answered with your name"],
       [P("serp", `${sv.nameFirst} of ${sv.name}`, "searches for your name where your site is first", "holds the business's name"), "results pages for your name where your site comes first"],
-      [P("directories", upperFirst(bing.status), "Bing Places", `directory=${bing.directory}`), "your business on Bing Places"],
+      ...(bing ? [[P("directories", upperFirst(bing.status), "Bing Places", `directory=${bing.directory}`), "your business on Bing Places"]] : []),
     ];
     const awayTop = GRID ? sum(`${andList(away)} spots in the top three`, T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.counts["top three"], "mapTiles", "query=" + c.query]))) : 0;
     const awayOf = GRID ? sum(`${andList(away)} spots read`, T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.points, "mapTiles", "query=" + c.query]))) : 0;
@@ -356,7 +356,7 @@ export function buildPages(ctx) {
     const G = D.aiGrid, pr = D.profiles, pp = D.productPages;
     for (const [e, k, E] of [["chatgpt", "chat", "ChatGPT"], ["gemini", "gem", "Gemini"]]) { const nm = G.rows.filter((x) => x[e].named).length; if (nm !== D.ai[k].named || G.rows.length !== D.ai[k].questions) stop(`STOP: page 4, ${E}: the answers read (${nm} of ${G.rows.length}) differ from the summary of ai-answers.json (${D.ai[k].named} of ${D.ai[k].questions})`); }
     if (D.faq === null) stop("STOP: page 4, FAQ answers marked: the home page has no FAQ heading");
-    if (!(pr.inCard < pr.total)) stop("STOP: page 4, the fix Link your profiles: every profile is already linked");
+    if (pr && !(pr.inCard < pr.total)) stop("STOP: page 4, the fix Link your profiles: every profile is already linked");
     if (!D.aiInstead.length) stop("STOP: page 4, named instead: the run lists no business the assistants name instead");
     const chN = G.rows.filter((x) => x.chatgpt.named).length, geN = G.rows.filter((x) => x.gemini.named).length;
     const cell = (x, qi, e, E) => {
@@ -371,16 +371,16 @@ export function buildPages(ctx) {
     const insHtml = D.aiInstead.map((a) => `<tr><td>${TX("aiInstead", a.name, "business the assistants name instead most often", a.name)}</td><td class="r">${P("aiInstead", a.count, `answers naming ${a.name}`, `${a.name} ${a.count}`)}</td></tr>`).join("");
     const prodStat = `${P("productPages", pp.listed, `${w.products} with a page`)} of ${P("productPages", pp.of, w.products)}`;
     const faqStat = `${P("faq", D.faq.marked, "FAQ answers marked", "FAQPage")} of ${P("faq", D.faq.of, "FAQ answers", "headings")}`;
-    const profStat = `${P("profiles", pr.inCard, "profiles linked", "sameAs")} of ${P("profiles", pr.total, "profiles", "rows (length)")}`;
+    const profStat = !pr ? "" : `${P("profiles", pr.inCard, "profiles linked", "sameAs")} of ${P("profiles", pr.total, "profiles", "rows (length)")}`;
     const h = `ChatGPT names you on ${P("ai", `${chN} of ${G.rows.length}`, "ChatGPT", "summary.engines[engine=chatgpt]")} questions. Gemini names you on ${P("ai", `${geN} of ${G.rows.length}`, "Gemini", "summary.engines[engine=gemini]")}, and Google's AI answers on ${P("googleAi", `${D.googleAi.named} of ${D.googleAi.total}`, "Google AI answers that name you")} pages.`;
-    const fixes = [[`Link your ${P("profiles", pr.total, "profiles to link", "rows (length)")} ${noun(pr.total, "profile", "profiles")} in the company details your site gives Google.`, `Included in the site we draft. Today ${profStat} are linked.`]];
+    const fixes = !pr ? [] : [[`Link your ${P("profiles", pr.total, "profiles to link", "rows (length)")} ${noun(pr.total, "profile", "profiles")} in the company details your site gives Google.`, `Included in the site we draft. Today ${profStat} are linked.`]];
     return sheetPage(4, `${head("AI search \u00b7 GEO and AEO", h, `${P("aiGrid", G.rows.length, "questions asked")} questions a buyer would ask, put to ChatGPT and to Gemini. A filled dot means the answer names you; a ring means it names other businesses.`)}<p class="sm1" style="margin-bottom:13px">GEO: being named by AI assistants. AEO: a page built to be the answer.</p>
   <table class="grid"><tr><th>The question</th><th>ChatGPT</th><th>Gemini</th></tr>${rows}</table>
   <div class="two cols2 mt">
     <div><h3>Named instead, across ${P("ai", D.ai.answers, "answers from both assistants", "engine=chatgpt|gemini")} answers</h3><table class="bars">${insHtml}</table></div>
-    <div><h3>Is a page built to be the answer?</h3><table class="bars"><tr><td>A page for each ${w.product}</td><td class="r state">${prodStat}</td></tr><tr><td>FAQ answers marked so Google can quote them</td><td class="r state">${faqStat}</td></tr><tr><td>Profiles linked in the company details Google reads</td><td class="r state">${profStat}</td></tr></table><p class="note">Today the first response holds no words for an AI answer to use (page ${numOf(3)}).</p></div>
+    <div><h3>Is a page built to be the answer?</h3><table class="bars"><tr><td>A page for each ${w.product}</td><td class="r state">${prodStat}</td></tr><tr><td>FAQ answers marked so Google can quote them</td><td class="r state">${faqStat}</td></tr>${pr ? `<tr><td>Profiles linked in the company details Google reads</td><td class="r state">${profStat}</td></tr>` : ""}</table><p class="note">Today the first response holds no words for an AI answer to use (page ${numOf(3)}).</p></div>
   </div>
-  ${fixesOl(fixes)}`);
+  ${fixes.length ? fixesOl(fixes) : ""}`);
   })();
 
   // ---- helpers of pages 5 and 6
@@ -457,7 +457,7 @@ export function buildPages(ctx) {
     if (!client.rivalsLede) stop("STOP: page 6, the lede: the client file has no rivalsLede");
     if (local.length !== 2) stop(`STOP: page 6, the headline names two ${home} rivals: the client file marks ${local.length} rivals as group local`);
     if (local.some((r) => r.words === 0)) stop("STOP: page 6, the headline says your rivals send words and you send none: a local rival sends none");
-    if (!D.ads.length || new Set(D.ads.map((a) => a.days)).size !== 1) stop("STOP: page 6, Google's ad library line: no rival has an ad count with its window, or the windows differ");
+    if (D.ads && (!D.ads.length || new Set(D.ads.map((a) => a.days)).size !== 1)) stop("STOP: page 6, Google's ad library line: no rival has an ad count with its window, or the windows differ");
     if (!(client.linkPlace && LP.metro > 0 && !D.ourLinks && LP.pursue > 0)) stop("STOP: page 6, the chambers fix: the client file names no linkPlace, it links to no rival, it links to you, or no place is worth asking");
     const pk = (r, kind) => (kind === "sites" ? `sites[domain=${r.domain}]` : `results[domain=${r.domain}]`);
     const h = `Your ${PC(numberWord(local.length), `${home} rivals`, "count of the rivals of group local")} ${city(home, "city, rivals headline")} rivals send ${P("rivals", local[0].words, "words, first local rival", pk(local[0], "sites"))} and ${P("rivals", local[1].words, "words, second local rival", pk(local[1], "sites"))} words and have ${P("rivals", local[0].links, "sites linking, first local rival", pk(local[0], "links"))} and ${P("rivals", local[1].links, "sites linking, second local rival", pk(local[1], "links"))} sites linking to them. You send ${P("wordsSent", D.wordsSent, "your words")}.`;
@@ -467,11 +467,11 @@ export function buildPages(ctx) {
     const nameOf = (a) => { const r = RV.find((x) => x.domain === a.domain); return r ? r.printName : a.domain; };
     const nameHtml = (a) => { const r = RV.find((x) => x.domain === a.domain); return r ? rname(r, "rival named, ads line") : TX("ads", a.domain, "advertiser domain, ads line", `advertiser=${a.domain}&`); };
     const adPart = (a) => { const n = P("ads", a.count, `ads, ${nameOf(a)}`, `advertiser=${a.domain}`); return a.count === 0 ? `none for ${nameHtml(a)}` : `${n} ${a.count === 1 ? "ad" : "ads"} for ${nameHtml(a)}`; };
-    const adLine = `Google's ad library shows ${andList(D.ads.map(adPart))} in the last ${P("ads", D.ads[0].days, "days of the ad library window", `advertiser=${D.ads[0].domain}`)} days.`;
+    const adLine = !D.ads ? "" : `Google's ad library shows ${andList(D.ads.map(adPart))} in the last ${P("ads", D.ads[0].days, "days of the ad library window", `advertiser=${D.ads[0].domain}`)} days.`;
     const fixes = [[`Join the ${city(home, "city, chambers fix")} chambers and ask for listings.`, `We found ${P("linkPlaces", LP.pursue, "places worth asking for a listing", "summary.PURSUE")} ${noun(LP.pursue, "place", "places")} worth asking, ${P("linkPlaces", LP.chambers, "of them chambers of commerce", "chamber-local")} of them chambers of commerce. ${rt(client.linkPlace)} links to ${P("linkPlaces", LP.metro, `rivals linked from ${client.linkPlace}`, "opportunities[")} of the businesses you compete with, and not to you. You and Omnikom ask together.`]];
     return sheetPage(6, `${head("Competitors", h, rt(client.rivalsLede))}
   <table class="comp"><tr><th>Business</th><th colspan="2">Words in the first response</th><th class="r">Pages in the list it gives Google</th><th class="r">Other sites pointing to it</th></tr>${youRow}${rows}</table>
-  <p class="note">${adLine}</p>
+  ${adLine ? `<p class="note">${adLine}</p>` : ""}
   ${fixesOl(fixes)}`);
   })();
 
@@ -482,17 +482,17 @@ export function buildPages(ctx) {
     // the rows are data (plan.json); a rule decides whether a row is printed; a placeholder is filled from the data and drawn as a sheet row
     const RULES = {
       wordsSentIsZero: () => D.wordsSent === 0,
-      profileLinkBroken: () => pr.broken.length > 0,
+      profileLinkBroken: () => Boolean(pr) && pr.broken.length > 0,
       noAnalyticsTag: () => D.outsideOnlyFonts,
       leadPathRead: () => leadRead,
       topProductHasNoPage: () => has("topDemand") && has("productPages") && !T7.page,
       otherProductsHaveNoPage: () => has("demand") && has("productPages") && D.demand.slice(2).some((r) => !r.page),
-      addressesDiffer: () => D.addresses.length > 1,
+      addressesDiffer: () => Boolean(D.addresses) && D.addresses.length > 1,
       mailProblem: () => D.mail !== null && (D.mail.spf !== 1 || D.mail.dmarcMissing || !D.mail.dkimFound),
       trustRead: () => D.licenceWords !== null,
-      linkPlacesFound: () => Boolean(client.linkPlace) && D.linkPlaces.metro > 0 && !D.ourLinks,
+      linkPlacesFound: () => Boolean(client.linkPlace) && Boolean(D.linkPlaces) && D.linkPlaces.metro > 0 && !D.ourLinks,
       phoneIsSlow: () => lcpSlow,
-      profilesNotInCard: () => pr.inCard < pr.total,
+      profilesNotInCard: () => Boolean(pr) && pr.inCard < pr.total,
     };
     const PH = {
       wordsSent: () => P("wordsSent", D.wordsSent, "words from the home page"),
