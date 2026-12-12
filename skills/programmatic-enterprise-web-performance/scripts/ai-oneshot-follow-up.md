@@ -1,11 +1,11 @@
 # The follow-up about the business by name (message 2 of 2, same chat)
 
-Filled by `ai-oneshot.mjs build`. `{{NAME}}` is the business's name, `{{KIND}}` its kind, `{{HOME}}` its first place in full.
+Filled by `ai-oneshot.mjs build`. `{{NAME}}` is the business's name, `{{KIND}}` its kind, `{{HOME}}` its first place in full, `{{COMPANY}}` ", with <the company from the prep>" or nothing when the prep names none.
 Sent only after the first reply is saved, in the SAME chat, so the assistant can say why the business was or was not in its own
 lists. Everything below the marker line is sent as it is.
 
 ---PROMPT---
-One more question, about one specific business: {{NAME}}, a {{KIND}} in {{HOME}}. If you know of more than one business with that name, answer only for the one in {{HOME}}. Please use web search if you have it. Do not ask me anything back.
+One more question, about one specific business: {{NAME}}, a {{KIND}} in {{HOME}}{{COMPANY}}. If you know of more than one business with that name, answer only for the one in {{HOME}}. Please use web search if you have it. Do not ask me anything back.
 
 Answer in exactly this layout and write nothing before or after it:
 

@@ -35,6 +35,7 @@ import { relatedOf } from "./lib-related.mjs";
 import { readPositionFiles, PositionError } from "./lib-position.mjs";
 import { sittingDir as sittingDirOf } from "./lib-sitting.mjs";
 import { isMain } from "./lib-main.mjs";
+import { aiLines, intakeOf, CAPS, facts, markInstead } from "./lib-ai-intents.mjs";
 
 class Refused extends Error {}
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -98,20 +99,31 @@ function compose(ctx, max) {
     p.full = [p.city, p.state, country].filter(Boolean).join(", ");
   }
   const places = all.slice(0, max), per = Math.max(1, Math.floor(max / places.length));
-  const needs = [...new Set((b.vocabulary || []).map((v) => String(v || "").trim()).filter(Boolean))].filter((v) => norm(v) !== norm(kind) && norm(v) !== `${norm(kind)}s`);
-  const questions = [];
-  for (const p of places) {
-    questions.push({ place: p.full, need: null, text: `In ${p.full}, which ${kind} would you recommend?` });
-    for (const need of needs.slice(0, per - 1)) questions.push({ place: p.full, need, text: `In ${p.full}, who would you recommend for "${need}"?` });
+  let questions, needs = [], sheet = { missing: [], dropped: [] }, company = "";
+  if (b.prep && typeof b.prep === "object") {
+    // the questions are buyer and seller intents of the prep (lib-ai-intents.mjs aiLines); business.vocabulary never chooses one. The cut lines and the missing answers go to the sheet footer.
+    const r = aiLines(intakeOf(b, places), { chatgpt: Math.min(max, CAPS.chatgpt) });
+    questions = r.lines.filter((l) => l.kind === "ai-question").map((l) => ({ place: l.place, need: l.cls === "service" || l.cls === "audience" ? l.vars.intent.value : null, intent: l.cls, text: l.phrase }));
+    sheet = { missing: r.missing, dropped: r.dropped }; company = String(b.prep.company || b.company || "").trim();
+    if (!questions.length) throw new Blocked("the prep gives no question (" + r.missing.join("; ") + ") | unblocks: the intake sets the offer, the audience and the places");
+  } else {
+    // a run with no prep in business.json: the older questions (the kind, then one per vocabulary word); the sheet wiring of P-B retires this path
+    needs = [...new Set((b.vocabulary || []).map((v) => String(v || "").trim()).filter(Boolean))].filter((v) => norm(v) !== norm(kind) && norm(v) !== `${norm(kind)}s`);
+    questions = [];
+    for (const p of places) {
+      questions.push({ place: p.full, need: null, text: `In ${p.full}, which ${kind} would you recommend?` });
+      for (const need of needs.slice(0, per - 1)) questions.push({ place: p.full, need, text: `In ${p.full}, who would you recommend for "${need}"?` });
+    }
+    needs = needs.slice(per - 1);
   }
   questions.forEach((q, i) => { q.id = `Q${i + 1}`; });
   const fulls = places.map((p) => p.full), listed = fulls.length > 1 ? `${fulls.slice(0, -1).join("; ")} and ${fulls[fulls.length - 1]}` : fulls[0];
   const text1 = fill(template("ai-oneshot-ask.md"), { KIND: kind, PLACES: listed, QUESTIONS: questions.map((q) => `${q.id}. ${q.text}`).join("\n"), PLACE_HEADINGS: fulls.map((x) => `### ${x}`).join(", ") });
-  const text2 = fill(template("ai-oneshot-follow-up.md"), { NAME: name, KIND: kind, HOME: fulls[0] });
+  const text2 = fill(template("ai-oneshot-follow-up.md"), { NAME: name, KIND: kind, HOME: fulls[0], COMPANY: company ? `, with ${company}` : "" });
   const t1 = ` ${norm(text1)} `, d = dom(ctx.domain);
   const leak = [name, b.shortName].map(norm).filter(Boolean).find((n) => t1.includes(` ${n} `)) || (d && text1.toLowerCase().includes(d) ? d : null);
   if (leak) throw new Refused(`message 1 would hold the business's own name or address ("${leak}"): an assistant that reads the name lists the business. Take it out of kind and vocabulary in business.json`);
-  return { max, kind, name, home: fulls[0], placesNamed, places: places.map((p) => ({ city: p.city, state: p.state, ...(p.country ? { country: p.country } : {}), full: p.full })), questions, dropped: { needs: needs.slice(per - 1), places: all.slice(max).map((p) => p.full) },
+  return { max, kind, name, home: fulls[0], placesNamed, places: places.map((p) => ({ city: p.city, state: p.state, ...(p.country ? { country: p.country } : {}), full: p.full })), questions, dropped: { needs, places: all.slice(max).map((p) => p.full), lines: sheet.dropped, missing: sheet.missing },
     text1, text2, hash1: sha(text1), hash2: sha(text2), promptHash: sha(`${text1}\n---\n${text2}`) };
 }
 
@@ -121,7 +133,7 @@ function build(ctx, a) {
   const doc = compose(ctx, max), f = F(ctx), was = J(f.prompt), same = was?.promptHash === doc.promptHash && was?.max === max, d = doc.dropped;
   if (!same) { W(f.prompt, { step: "ai-oneshot-prompt", generatedAt: iso(), ...doc }); W(f.t1, `${doc.text1}\n`); W(f.t2, `${doc.text2}\n`); }
   return `OK ai-oneshot build: ${same ? "unchanged" : "written"}; ${doc.questions.length} questions over ${doc.places.length} place(s): ${doc.places.map((p) => p.full).join("; ")}; message 1 ${doc.text1.length} characters, follow-up ${doc.text2.length}; prompt ${doc.promptHash.slice(0, 8)}`
-    + (d.needs.length || d.places.length ? `\n  NOT ASKED in this run (over --max-questions ${max}): ${[...d.needs.map((x) => `"${x}"`), ...d.places].join(", ")}` : "") + `\n  -> ${f.prompt}`;
+    + (d.needs.length || d.places.length || (d.lines || []).length ? `\n  NOT ASKED in this run (over --max-questions ${max}): ${[...(d.lines || []), ...d.needs.map((x) => `"${x}"`), ...d.places].join(", ")}` : "") + `\n  -> ${f.prompt}`;
 }
 
 // THE SITTING (owner 2026-12-10, AI-CITATIONS): a second AI sitting never overwrites the first. captures/ai-oneshot/ holds the FIRST sitting's files flat (it reads as the sitting
@@ -344,7 +356,7 @@ function count(ctx, a) {
   if (old.length && !retire) throw new Refused(`${old.length} file(s) in captures/ai answer other questions than the locked prompt (first: ${old[0]}) and would be counted with the new ones. Run count again with --retire-old: they are moved, unchanged, to captures/ai-retired/`);
   if (retire) for (const x of old) { fs.mkdirSync(f.retired, { recursive: true }); let to = path.join(f.retired, x); for (let i = 2; fs.existsSync(to); i++) to = path.join(f.retired, x.replace(/\.json$/i, `.${i}.json`)); fs.renameSync(path.join(f.cap, x), to); }
   for (const x of files.filter((y) => !old.includes(y) && /-oneshot-/.test(y))) fs.rmSync(path.join(f.cap, x));
-  const N = lock.questions.length, instead = new Map(), hosts = new Map(), siteHosts = new Map(), notes = [];
+  const N = lock.questions.length, instead = new Map(), hosts = new Map(), siteHosts = new Map(), notes = [], insteadUrls = new Map(), kinSeen = new Map();
   const related = relatedOf(ctx.pewp), isRelated = (r) => !!(related.byName(r.name) || related.byName(r.company) || r.urls.some((u) => related.byDomain(u)));
   const bump = (m, k, engine) => { const v = m.get(k) || { count: 0, engines: new Set() }; v.count++; v.engines.add(engine); m.set(k, v); };
   const engines = ENGINES.map((engine) => {
@@ -364,6 +376,7 @@ function count(ctx, a) {
       classes[status] = (classes[status] || 0) + 1;
       const kin = [...new Set(real.filter((r) => r !== mine && isRelated(r)).map((r) => r.name))];   // a teammate or the brokerage (lib-related.mjs): never "listed instead"
       if (status === "listed" || status === "not listed") {
+        for (const r of real) if (r !== mine) { const m = isRelated(r) ? kinSeen : insteadUrls; m.set(r.name, [...(m.get(r.name) || []), ...r.urls]); }
         const names = [...new Set(real.filter((r) => r !== mine && !isRelated(r)).map((r) => r.name))], urls = [...new Set(real.flatMap((r) => r.urls))].filter(hostOf);
         const text = real.map((r) => [r.rank, r.name, r.company, r.why, r.urls.join(" ")].join(" | ")).join("\n"), seen = textNames(text, b);   // the rows as read, one per line
         W(path.join(f.cap, `${engine}-oneshot-q${i + 1}.json`), { engine, type: "buyer", question: q.text, ...stamp(m1), signedIn: m1.signedIn === true, answerText: mine && !seen ? `${text}\n(matched as the business: ${b.name})` : text, named: !!mine, competitorsNamed: names, citedSources: urls, oneshot: { question: q.id, rank: mine ? mine.rank : null } });
@@ -384,13 +397,17 @@ function count(ctx, a) {
     }
     if (!written) W(path.join(f.cap, `${engine}-oneshot-notcounted.json`), { engine, blocked: `reply saved whole but not counted: ${Object.entries(ordered).map(([k, v]) => `${v} ${k}`).join(", ")}`, ...stamp(m1) });
     const counted = (ordered.listed || 0) + (ordered["not listed"] || 0);
-    return { engine, status: "read", capturedAt: m1.capturedAt, how: p.how, placeStated: stated, classes: ordered, counted, listed: ordered.listed || 0, questions, sites: p.sites, byName };
+    return { engine, status: "read", capturedAt: m1.capturedAt, how: p.how, facts: facts(engine, lock.places.map((x) => x.full), p.how, byName?.fields), placeStated: stated, classes: ordered, counted, listed: ordered.listed || 0, questions, sites: p.sites, byName };
   });
   if (!engines.some((e) => e.status !== "not read")) throw new Blocked("no reply and no blocked assistant is on file | unblocks: the sitting (clip, box, save for each assistant, one after the other)");
   const top = (m) => [...m].map(([name, v]) => ({ name, count: v.count, engines: v.engines.size })).sort((x, y) => y.count - x.count || String(x.name).localeCompare(String(y.name)));
   const read = engines.filter((e) => e.status === "read"), askedOn = read.map((e) => String(e.capturedAt).slice(0, 10)).sort()[0] || null;
   for (const e of read) for (const h of new Set(e.sites.flatMap((s) => s.rows.flatMap((r) => r.urls.map(hostOf).filter(Boolean))))) bump(siteHosts, h, e.engine);
-  W(f.out, { step: "ai-oneshot", status: "ok", generatedAt: iso(), promptHash: lock.promptHash, askedOn, questions: N, placesNamed: lock.placesNamed || "city", engines: [...engines, ...GAPS], instead: top(instead), sources: top(hosts), sites: top(siteHosts), ownSiteNamed: !!dom(b.domain) && hosts.has(dom(b.domain)), note: "one reply from each assistant: a business left out of one reply can be in the next; no number here is a rate" });
+  // each name listed instead is marked known competitor, new or related (a teammate or the brokerage); no competitor list marks every name new, with that reason
+  const comps = Array.isArray(ctx.business?.competitors) ? ctx.business.competitors : [], marked = () => [
+    ...markInstead(top(instead).map((x) => ({ ...x, urls: [...new Set(insteadUrls.get(x.name) || [])] })), { competitors: comps, company: ctx.business?.prep?.company }).map(({ urls, ...x }) => x),
+    ...[...kinSeen.keys()].map((name) => ({ name, mark: "related", reason: "a teammate or the same brokerage" }))];
+  W(f.out, { step: "ai-oneshot", status: "ok", generatedAt: iso(), promptHash: lock.promptHash, askedOn, questions: N, placesNamed: lock.placesNamed || "city", engines: [...engines, ...GAPS], instead: top(instead), insteadMarked: marked(), sources: top(hosts), sites: top(siteHosts), ownSiteNamed: !!dom(b.domain) && hosts.has(dom(b.domain)), note: "one reply from each assistant: a business left out of one reply can be in the next; no number here is a rate" });
   const line = (e) => (e.status !== "read" ? `${e.engine}: ${e.status}${e.reason ? ` (${e.reason})` : ""}`
     : `${e.engine}: the business is listed in ${e.listed} of ${e.counted} counted questions${e.questions.filter((q) => q.rank).map((q) => ` (${q.id} rank ${q.rank})`).join("")}; of ${N} asked: ${Object.entries(e.classes).map(([k, v]) => `${v} ${k}`).join(", ")}${e.placeStated ? "" : "; the place it answered for is not stated"}${e.byName ? `; by name: ${e.byName.layout === "read" ? `knows it ${e.byName.known || "?"}, phone ${e.byName.phone}, website ${e.byName.website}` : "layout not followed"}` : "; no follow-up on file"}`);
   return `OK ai-oneshot count: asked once on ${askedOn || "(no reply)"}, prompt ${lock.promptHash.slice(0, 8)}${old.length ? `; ${old.length} older file(s) moved to captures/ai-retired` : ""}\n  ${[...engines.map(line), ...GAPS.map(line), ...notes].join("\n  ")}\n  -> ${f.out}\n  next: node import-ai.mjs <url> --cwd <skill> reads captures/ai/ as before`;
