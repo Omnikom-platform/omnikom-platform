@@ -265,7 +265,7 @@ export const PROOF_MAX_MS = 12 * 3600 * 1000;
 export const FOOTER_QUERY = loadTemplates().probe.vantage; // the fixed proof phrase lives in phrase-templates.json and is named in the sheet footer (PROBE)
 export const FOOTER_URL = START_PAGE;   // the page opened; Google is reached by its name from it and FOOTER_QUERY is typed into its box
 /** Type FOOTER_QUERY into the google.com page of session sessionId (one key event per character, Enter, results box checked). opts: googleTyped's (rand, sleep: test seams). */
-export const typeFooterQuery = (cdp, sessionId, opts = {}) => googleTyped({ send: (m, p) => cdp.send(m, p, sessionId) }, FOOTER_QUERY, { atHome: true, ...opts });
+export const typeFooterQuery = (cdp, sessionId, opts = {}) => googleTyped({ send: (m, p) => cdp.send(m, p, sessionId) }, FOOTER_QUERY, { ...opts });
 
 /** Why start's footer proof cannot be relied on now, or null when it can: it exists, passed, is from this browser session, is under 12 h old. */
 export function footerProofReason(state, now = Date.now()) {
