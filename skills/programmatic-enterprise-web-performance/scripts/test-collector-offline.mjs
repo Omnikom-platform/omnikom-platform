@@ -30,6 +30,7 @@ const OFFLINE = [
   'test/us-browser-reader-typed.test.mjs',   // read()/spike() type the query; fake CDP behind the withEdge seam, default launcher throws
   'test/google-typed-callers.test.mjs',   // the Google callers hand the reader the home page and the typed query (seams, no browser)
   'test/browse-collector.test.mjs',   // B2: typed reads reach the engine through the start page (fake CDP, seams)
+  'test/geofor-seed.test.mjs',   // D2/D3: local requests use the seed's own lat/lon; no coordinates = BLOCKED
   'test/wire-local-requests.test.mjs',   // NETR3: the grid by googleLocal/bingLocal (fakes), importer accepts the capture
   'test/browse-collector-2.test.mjs',   // B2B: Bing Maps, Maps, own-profile search, review sites, kept wall, index label (fake CDP)
   'src/stage2.test.mjs',              // stage 2: plan line, stop at 0 s, one outcome line per browser job (stub browserJob)
