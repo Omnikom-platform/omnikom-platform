@@ -100,7 +100,7 @@ export function writeIndexCaptures(snapshot, pewpDir) {
     const base = { engine, countSource: indexCountSource(engine), query: b.domain + ' indexed pages', capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', location: { requested: snapshot.egress || '', footer: (b.serp && b.serp.footer) || '' }, serviceChecks: [], declaredUrls: declared, sitemapsFetched };
     const cap = withNational(snapshot, b.blocked
       ? { ...base, resultCountText: 'BLOCKED: ' + b.blocked, countShown: false, listedUrls: [], blocked: b.blocked, unblock: b.unblock || null }
-      : { ...base, resultCountText: b.serp.resultStats || 'No count shown', countShown: !!b.serp.resultStats, listedUrls: (b.serp.organic || []).map(o => o.url) }, base.location.footer);
+      : { ...base, ...(b.degraded ? { degraded: true, degradedReason: b.degradedReason || null } : {}), resultCountText: b.serp.resultStats || 'No count shown', countShown: !!b.serp.resultStats, listedUrls: (b.serp.organic || []).map(o => o.url) }, base.location.footer);
     const f = path.join(dir, engine + '.json'); wj(f, cap); written.push(f);
   });
   return { dir, count: written.length, files: written };

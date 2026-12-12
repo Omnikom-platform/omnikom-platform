@@ -305,6 +305,8 @@ export async function indexCoverage(domain, { socksPort = 1081, name = null, ind
   }
   const cm = html.match(/<span class="sb_count"[^>]*>([^<]+)<\/span>/i);
   const resultStats = cm ? cm[1].replace(/<[^>]+>/g, '').trim() : (onDomain.length + '+ results');
+  // NETR2B: the Bing site: count comes from a datacenter exit: kept, but marked degraded; declaredUrls (sitemap) is the trustworthy figure
   return { type: 'index', engine: 'bing', domain: d, at: Date.now(), declaredUrls: declared, sitemap: sm,
+    degraded: true, degradedReason: 'datacenter exit, Bing site: count is degraded',
     serp: { resultStats, footer: '', organic: onDomain.map(r => ({ url: r.url })), declaredUrls: declared } };
 }

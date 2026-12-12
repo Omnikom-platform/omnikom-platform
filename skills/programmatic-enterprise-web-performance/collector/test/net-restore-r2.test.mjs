@@ -46,3 +46,53 @@ test('R3 indexCoverage asks Bing for site:<domain> by request and reads the inde
   assert.equal(r.serp.resultStats, '1,230 results');
   assert.equal(r.indexedCount, undefined);
 });
+
+
+const REASON = 'datacenter exit, Bing site: count is degraded';
+
+test('R4 the Bing site: row from a fake sb_count carries degraded true with the reason', async () => {
+  const { indexCoverage } = await import('../src/sources-extra.mjs');
+  const html = '<span class="sb_count">1,230 results</span><ol><li class="b_algo"><h2><a href="https://pine-street.example/a">Pine Street Plumbing</a></h2><p>x</p></li></ol>';
+  const r = await indexCoverage('pine-street.example', { indexFetch: async () => html, sitemap: async () => ({ declaredUrls: 48, sitemapsFetched: 1 }) });
+  assert.equal(r.degraded, true);
+  assert.equal(r.degradedReason, REASON);
+  assert.equal(r.declaredUrls, 48);
+});
+
+test('R5 the report prints the sitemap figure as the number and the Bing figure only with the word degraded', async () => {
+  const { indexLines } = await import('../../scripts/lib-index-lines.mjs');
+  const nTxt = (v) => (v == null ? 'not shown' : typeof v === 'number' ? v.toLocaleString('en-US') : String(v));
+  const L = indexLines({ summary: { google: { indexedCount: null, declaredUrls: null }, bing: { indexedCount: 1230, declaredUrls: 48, degraded: true }, servicesChecked: 2, servicesListed: 1, servicesMissing: ['drain repair'] } }, nTxt);
+  const text = L.join('\n');
+  assert.match(L[0], /sitemap declares 48 pages/);
+  const bing = L.filter((l) => /Bing/.test(l));
+  assert.equal(bing.length, 1);
+  assert.match(bing[0], /degraded/);
+  assert.match(text, /1 of 2 services/);
+  const none = indexLines({ summary: { google: null, bing: { indexedCount: null, declaredUrls: null }, servicesChecked: 0, servicesListed: 0, servicesMissing: [] } }, nTxt).join('\n');
+  assert.match(none, /sitemap was not read/);
+  assert.doesNotMatch(none, /\b0 pages/);
+  const clean = indexLines({ summary: { bing: { indexedCount: 99, declaredUrls: 5 } } }, nTxt).filter((l) => /Bing/.test(l)).join('');
+  assert.match(clean, /degraded/);
+});
+
+test('R6 the index importer keeps the degraded flag and the declared figure for Bing', async () => {
+  const { def } = await import('../../scripts/import-index.mjs');
+  const j = { engine: 'bing', query: 'pine street plumbing', matchedHost: 'pine-street.example', listedUrls: [], declaredUrls: 48, degraded: true, degradedReason: REASON };
+  const c = def.check(j);
+  assert.deepEqual(c.errors, []);
+  assert.equal(c.row.degraded, true);
+  const s = def.summarize([{ ...c.row, capturedAt: '2026-12-01T00:00:00Z', serviceChecks: [] }]);
+  assert.equal(s.bing.degraded, true);
+  assert.equal(s.bing.declaredUrls, 48);
+});
+
+test('R7 writeIndexCaptures copies degraded onto the Bing capture that has a count', async () => {
+  const { writeIndexCaptures } = await import('../src/collect-to-captures.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'netr2b-'));
+  const snap = { at: '2026-12-01T00:00:00Z', egress: '', data: { browser: [{ type: 'index', engine: 'bing', domain: 'pine-street.example', at: Date.parse('2026-12-01T00:00:00Z'), degraded: true, degradedReason: REASON, declaredUrls: 48, serp: { resultStats: '1,230 results', footer: '', organic: [], declaredUrls: 48 } }] } };
+  const w = writeIndexCaptures(snap, dir);
+  const cap = JSON.parse(fs.readFileSync(w.files[0], 'utf8'));
+  assert.equal(cap.degraded, true);
+  assert.equal(cap.degradedReason, REASON);
+});
