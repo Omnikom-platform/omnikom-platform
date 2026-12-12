@@ -17,9 +17,6 @@ const P = "skills/programmatic-enterprise-web-performance/";
 
 // every site that still builds an engine link or an operator (file relative to the skill folder; match = the start of its line; row = the sweep row)
 const PENDING = [
-  {"file":"scripts/lib-google-typed.mjs","match":"export const HOME = 'https://www.google.com/?hl=en&gl=us';","row":"A lib-google-typed.mjs:6, :50 (NAVIGATE)","wave":"wave 2"},
-  {"file":"collector/src/sources.mjs","match":"const r = await fetchDirect({ url: 'https://www.google.com/complete/search?client=chrome&h","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
-  {"file":"collector/src/sources.mjs","match":"const r = await fetchDirect({ url: 'https://www.bing.com/osjson.aspx?query=' + encodeURICo","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
 ];
 
 async function scenarios(dir) {
@@ -31,7 +28,7 @@ async function scenarios(dir) {
   const stale = PENDING.filter((p) => !real.some((v) => v.file === P + p.file && v.text.includes(p.match)));
   check("PENDING: every entry still matches a line of its file (a fixed site must leave PENDING)", stale.length === 0, JSON.stringify(stale.slice(0, 3)));
   const bad = PENDING.filter((p) => !p.row || p.wave !== "wave 2" || !p.file || !p.match);
-  check("PENDING: every entry names its file, its sweep row and 'wave 2'", bad.length === 0 && PENDING.length > 0, JSON.stringify(bad.slice(0, 3)));
+  check("PENDING: every entry names its file, its sweep row and 'wave 2'", bad.length === 0, JSON.stringify(bad.slice(0, 3)));
   const noReason = g.EXEMPT.filter((e) => !e.reason || String(e.reason).trim().length < 20);
   check("EXEMPT: every entry carries the owner's reason (g3)", g.EXEMPT.length > 0 && noReason.length === 0, JSON.stringify(noReason));
   const gone = g.EXEMPT.filter((e) => { try { return !fs.readFileSync(path.join(repoRoot, e.file), "utf8").includes(e.match); } catch { return true; } });

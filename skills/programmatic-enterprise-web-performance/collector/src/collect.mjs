@@ -32,6 +32,8 @@ function spreadByService(seeds) {
 // `only` (GATHER-FILTER) = one family of families.mjs: only its lanes start, and seedLimit caps that family's unit (seeds,
 // services, profiles). scripts/capture-collect.mjs selects it through OMNIFRAME_COLLECT_ONLY. Unset = the full batch.
 export const seedsFor = (profile, { seedsOverride = null, pewpDir = null, derive = deriveSeeds } = {}) => seedsOverride || derive(profile, pewpDir);   // PHRASES-FROM-PREP PB2E: the fallback reads the run folder's sheet
+// the business name is typed into Bing by indexCoverage (else the domain read as words)
+export function indexArgs(profile, socksPort) { return { socksPort, name: profile.name || (profile.business && profile.business.name) || null }; }
 export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null, minGapMs = MIN_GAP_MS } = {}) {
   const keepRoot = keepRootFrom({ keepPagesDir });   // PAGE-KEEP: null = off (default); each Google read keeps its page in its own folder under it
   if (only && !Object.hasOwn(FAMILIES, only)) throw new Error('not a collector family: ' + only);
@@ -67,7 +69,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
   const s1 = Date.now();
   const [autocomplete, entities] = await Promise.all([
     Promise.all((on('autocomplete') ? seeds : []).map(async s => {
-      const [g, b] = await Promise.all([safe(src.autocomplete(s), 'autocomplete:' + s.query), safe(src.bingAutocomplete(s), 'bing-ac:' + s.query)]);
+      const [g, b] = await Promise.all([safe(src.autocomplete(s, { pewpDir }), 'autocomplete:' + s.query), safe(src.bingAutocomplete(s, { pewpDir }), 'bing-ac:' + s.query)]);
       const suggestions = [...new Set([...(g.suggestions || []), ...(b.suggestions || [])])];
       return { seed: s.query, status: g.status, suggestions, google: g.suggestions || [], bing: b.suggestions || [], source: 'autocomplete-google+bing', at: Date.now() };
     })),
@@ -121,7 +123,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     // index coverage (curl-Bing site:<domain>, the engine's primary proxy when Google is walled) -> appended to browser[] for writeIndexCaptures
     // site-none: no client site -> indexCoverage is NOT called (|| short-circuits past it); the tier is
     // marked skipped (no site) in the snapshot output, never read as 0 indexed. A real site returns null here.
-    const idx = on('index') ? indexSkipMarker(clientDomain) || await safe(indexCoverage(clientDomain, { socksPort: Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081 }), 'index') : null;
+    const idx = on('index') ? indexSkipMarker(clientDomain) || await safe(indexCoverage(clientDomain, indexArgs(profile, Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081)), 'index') : null;
     if (idx) (snap.data.browser = snap.data.browser || []).push(idx);
     clog('index done');
     if (mp.note) snap.timing.mapsNote = mp.note;
