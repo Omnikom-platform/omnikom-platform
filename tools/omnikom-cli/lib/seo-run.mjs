@@ -45,7 +45,7 @@ const clip = s => (s !== null && s.length > MAX_LINE ? s.slice(0, MAX_LINE) + ' 
 // holds the machine lock (a line matching heldPattern): the wait for another job's lock is never on the step's clock. The wait has its own bound: heavy.mjs ends 75 by itself,
 // and if no such line has come by maxWaitMs the tree is killed and the result says waitedOut (the step never ran).
 // -> { status, signal, stdout, stderr, timedOut, waitedOut, error, leftover: [pid] } (leftover is empty unless the tree did not exit after the kill)
-export function runStep(guard, argv, { cwd, env, timeout, graceMs, kill, maxBuffer = 64 * 1024 * 1024, lock }) {
+export function runStep(guard, argv, { cwd, env, timeout, graceMs, kill, listProcs, maxBuffer = 64 * 1024 * 1024, lock }) {
   return new Promise(resolve => {
     const out = [], err = [], timers = [];
     let child, size = 0, timedOut = false, waitedOut = false, settled = false, error = null, seen = '', gate = null;
@@ -64,7 +64,7 @@ export function runStep(guard, argv, { cwd, env, timeout, graceMs, kill, maxBuff
         let left = [];
         try {
           if (guard.isAlive(child.pid)) {
-            const procs = guard.listProcs();
+            const procs = (listProcs || guard.listProcs)(child.pid);   // a test hands a fake list: the real one is a PowerShell call (netguard refuses it)
             left = [child.pid];
             for (let grew = true; grew;) { grew = false; for (const p of procs) if (!left.includes(p.pid) && left.includes(p.ppid)) { left.push(p.pid); grew = true; } }
           }
@@ -313,6 +313,7 @@ export async function runSeo(o) {
   const save = () => { log.updatedAt = iso(Date.now()); log.steps = [...steps.map(s => s.id), ...asleep].filter(id => entries.has(id)).map(id => entries.get(id)); writeRun(logFile, log); if (readers.size) remakeSheet(); };
   const guard = await importRepo('tools/proc-guard/index.mjs');
   const withEnv = repoPath('tools', 'with-env.mjs');
+  const listProcs = o.listProcs;                              // tests only: a fake process list (it gets the step's pid); the real one is proc-guard's
   const kill = o.kill || guard.killTree;                      // a test hands one that does nothing, to stand for a process that survives the kill
   const graceMs = o.graceMs === undefined ? GRACE_MS : o.graceMs;
   const lockWaitMin = o.lockWaitMin === undefined ? LOCK_WAIT_MIN : o.lockWaitMin;   // how long a heavy step waits for the machine lock (heavy.mjs --wait-min); the step's own limit starts after it
@@ -464,7 +465,7 @@ export async function runSeo(o) {
     save();
     const readsSheet = step.inputs.some(p => runnerWrites(step, p));
     if (readsSheet) { readers.add(step.id); remakeSheet(); }   // VE-3a (A1): after the RUNNING save, so the sheet is never older than the run log (client-profile.mjs blocks on that); an OPEN station is the step's own matter (A2)
-    const r = await runStep(guard, argv, { cwd: skillDir, env: childEnv, timeout: Math.round(step.timeoutMinutes * 60000), graceMs, kill, lock });
+    const r = await runStep(guard, argv, { cwd: skillDir, env: childEnv, timeout: Math.round(step.timeoutMinutes * 60000), graceMs, kill, listProcs, lock });
     readers.delete(step.id);   // the reader has ended: later saves leave the sheet as it is
     const out = redact(r.stdout || '', secrets), err = redact(r.stderr || '', secrets);
     const logPath = `${pewp}/seo-run/${step.id}.log`;
