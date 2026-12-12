@@ -10,7 +10,8 @@
   "reviews": 5,
   "chatgpt": 10,
   "gemini": 10,
-  "perplexity": 10
+  "perplexity": 10,
+  "claude": 40
  },
  "producers": [],
  "templates": {
