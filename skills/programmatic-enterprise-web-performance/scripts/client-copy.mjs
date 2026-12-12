@@ -125,7 +125,7 @@ try {
   const snapRel = report.snapshot.replace(/\\/g, "/").replace(/\/+$/, "");
   const snapAbs = path.resolve(path.dirname(pewp), snapRel);
 
-  const { D, S, fmt } = collect({ pewp, snapAbs, snapRel, client, hand, bookAbs, backingAbs: path.join(wordsDir, "backing.json"), dirNames });
+  const { D, S, fmt, gaps } = collect({ pewp, snapAbs, snapRel, client, hand, bookAbs, backingAbs: path.join(wordsDir, "backing.json"), dirNames });
   const date = client.date || D.fileDate;
   const stem = `${D.biz.shortName}-website-review-${date}${draft ? "-draft" : ""}`;
   const logoUrl = pathToFileURL(path.join(assetsDir, "omnikom-logo-full.png")).href;
@@ -147,6 +147,7 @@ try {
   console.log(`wrote ${path.join(opt["--out"], htmlName)}`);
   console.log(`wrote ${path.join(opt["--out"], tsvName)}`);
   console.log(`sections: ${pages}`);
+  for (const g of gaps) console.log(`internal gap, not in the copy: ${g.section}: ${g.reason}`); // the run log only: the client's pages show no gap line
 } catch (e) {
   if (e && e.isStop) { console.error(e.message); process.exit(1); }
   throw e;
