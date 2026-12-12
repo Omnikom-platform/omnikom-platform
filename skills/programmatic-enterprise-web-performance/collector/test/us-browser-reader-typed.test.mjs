@@ -68,8 +68,14 @@ test('T3 spike() serp types the query too: the only navigate is the home page', 
 
 test('T4 a read or spike with no seam reaches the default Edge launcher, which throws in tests: no Edge opens', async () => {
   // socksPort 1 is no exit of the registry: even with the guard broken this case stops at the exit gate, before any network or Edge
-  await assert.rejects(read({ which: 'serp', query: 'x', socksPort: 1, typed: fast }), /no seam/);
-  await assert.rejects(spike({ serpQuery: 'x', socksPort: 1, dumpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'spike-noseam-')), typed: fast }), /no seam/);
+  // PROFILE-WARM: the default launcher takes a warm profile first, so this test gives it one (an invented profile.json state warm in a temp root); no warm profile at all is ProfileNotWarm
+  const prevLocal = process.env.LOCALAPPDATA, prevNo = process.env.PEWP_NO_REAL_EDGE, base = fs.mkdtempSync(path.join(os.tmpdir(), 'noseam-'));
+  process.env.LOCALAPPDATA = base; process.env.PEWP_NO_REAL_EDGE = '1';
+  fs.mkdirSync(path.join(base, 'omnikom-google-us-a'), { recursive: true }); fs.writeFileSync(path.join(base, 'omnikom-google-us-a', 'profile.json'), JSON.stringify({ state: 'warm', exit: 'us' }));
+  try {
+    await assert.rejects(read({ which: 'serp', query: 'x', socksPort: 1, typed: fast }), /no seam/);
+    await assert.rejects(spike({ serpQuery: 'x', socksPort: 1, dumpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'spike-noseam-')), typed: fast }), /no seam/);
+  } finally { if (prevLocal === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = prevLocal; if (prevNo === undefined) delete process.env.PEWP_NO_REAL_EDGE; else process.env.PEWP_NO_REAL_EDGE = prevNo; fs.rmSync(base, { recursive: true, force: true, maxRetries: 0 }); }
 });
 
 const serpPage = (k) => '<html><body>' + Array.from({ length: 10 }, (_, i) => '<div class="g"><a href="https://p' + k + '-' + i + '.example/"><h3>Result ' + k + '-' + i + '</h3></a><cite>https://p' + k + '-' + i + '.example</cite></div>').join('') + '</body></html>';

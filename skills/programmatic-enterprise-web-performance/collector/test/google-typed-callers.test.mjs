@@ -11,31 +11,36 @@ import { EXPR_BOX, EXPR_RESULTS, EXPR_NEXT, EXPR_HTML } from '../../scripts/lib-
 const noSearch = (url) => assert.ok(!/\/search/.test(url), 'a /search URL was handed to the reader: ' + url);
 const seamFor = (calls) => async (args) => { calls.push(args); return { result: 'PASS', status: 200, serp: { organic: [{ url: 'https://a.com', title: 'A' }], resultStats: 'About 1 result' }, names: ['A'], extracted: { rating: 4.5, reviewCount: 10 } }; };
 
-test('C1 browserJob index: site:<domain> is typed on the home page, no /search URL', async () => {
-  const calls = [];
-  await browserJob({ type: 'index', domain: 'example.com', egress: 'us' }, true, { readPage: seamFor(calls) }).catch(() => {});
-  assert.equal(calls.length, 1);
-  noSearch(calls[0].url);
-  assert.equal(new URL(calls[0].url).pathname, '/');
-  assert.equal(calls[0].typed.query, 'site:example.com');
+test('C1 browserJob index: site:<domain> is typed through the warm US reader, no /search URL, no headless read', async () => {
+  const seen = [], calls = [];
+  const read = async (o) => { seen.push(o); return { robot: false, rows: [{ url: 'https://a.com', title: 'A' }], footer: 'About 1 result' }; };
+  const out = await browserJob({ type: 'index', domain: 'example.com', egress: 'us' }, true, { read, readPage: seamFor(calls) }).catch(() => null);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].query, 'site:example.com');
+  assert.ok(!('url' in seen[0]) || !/\/search/.test(seen[0].url));
+  assert.equal(calls.length, 0, 'the headless reader was reached for a Google read');
+  assert.ok(out && out.type === 'index');
 });
 
-test('C2 browserJob serp (headless fallback): the query is typed, no /search URL', async () => {
+test('C2 browserJob serp: the headless fallback is gone; a read the US reader could not make is an ERROR row and the headless reader is never reached', async () => {
   const calls = [];
-  const read = async () => ({ error: 'no reader result' });   // the US reader gave nothing: the headless path runs
-  await browserJob({ type: 'serp', s: { query: 'emergency plumber', canonical: 'Austin,Texas,United States', city: 'Austin' }, city: 'Austin', egress: 'us' }, true, { read, readPage: seamFor(calls) }).catch(() => {});
-  assert.ok(calls.length >= 1);
-  for (const c of calls) { noSearch(c.url); assert.equal(c.typed.query, 'emergency plumber'); }
+  const read = async () => ({ error: 'no reader result' });
+  const out = await browserJob({ type: 'serp', s: { query: 'emergency plumber', canonical: 'Austin,Texas,United States', city: 'Austin' }, city: 'Austin', egress: 'us' }, true, { read, readPage: seamFor(calls) }).catch(() => null);
+  assert.equal(calls.length, 0, 'the headless reader was reached for a Google read');
+  assert.ok(out && out.result !== 'PASS', 'result: ' + JSON.stringify(out && out.result));
 });
 
-test('C3 reputation google: the query plus " reviews" is typed; other sites are not typed', async () => {
-  const calls = [];
+test('C3 reputation google: the query plus " reviews" is typed through the warm US reader; other sites are not typed and not sent there', async () => {
+  const calls = [], warmCalls = [];
   const read = async (a) => { calls.push(a); return { extracted: { rating: 4.5, reviewCount: 10 } }; };
-  await reputation('Acme', 'google', 'Acme Plumbing Denver', { read });
-  noSearch(calls[0].url);
-  assert.equal(calls[0].typed.query, 'Acme Plumbing Denver reviews');
-  await reputation('Acme', 'yelp', 'Acme Plumbing Denver', { read });
-  assert.equal(calls[1].typed, null);
+  const warmRead = async (a) => { warmCalls.push(a); return { text: 'Acme Plumbing 4.5 (10) reviews' }; };
+  const g = await reputation('Acme', 'google', 'Acme Plumbing Denver', { read, warmRead });
+  assert.equal(warmCalls[0].query, 'Acme Plumbing Denver reviews');
+  assert.equal(calls.length, 0, 'the headless reader was reached for Google');
+  assert.ok(g && g.listed === true && g.rating === 4.5 && g.reviewCount === 10, JSON.stringify(g));
+  await reputation('Acme', 'yelp', 'Acme Plumbing Denver', { read, warmRead });
+  assert.equal(calls[0].typed, null);
+  assert.equal(warmCalls.length, 1);
 });
 
 test('C4 typeIntoPage types through the page\'s own CDP session and never navigates', async () => {

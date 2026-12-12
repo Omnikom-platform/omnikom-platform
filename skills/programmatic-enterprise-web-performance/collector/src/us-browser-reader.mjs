@@ -35,7 +35,8 @@ import { writeKept } from './keep-pages.mjs';
 import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mjs imports only pool.mjs
 
 import { EngineError } from './errors.mjs';
-import { prepareProfile, lockProfile, KEPT_PREFIX } from './kept-profile.mjs';   // the kept profile per exit and its lock file
+import { prepareProfile, seedLocalState } from './kept-profile.mjs';   // prepareExitProfile: the other exits' copies at the start of the run
+import { makeWarmPool } from '../../scripts/lib-warm-pool.mjs';   // PROFILE-WARM: two warm profiles per exit
 import { checkExit, exitForPort, portForExit } from './exits.mjs';   // the registry holds the ports and IPs; the gate is cached per exit
 const EDGE_PATHS = [
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
@@ -89,7 +90,13 @@ export function prepareExitProfile(exit, root = localRoot()) {
   if (exit === 'us') return null;
   return prepareProfile({ root, exit });
 }
+// PROFILE-WARM (OWNER 03:21 via HEAD 03:27): no Google browser read ever runs on a fresh profile. A profile is warm only when its profile.json says so.
+export class ProfileNotWarm extends Error { constructor(msg) { super(msg); this.name = 'ProfileNotWarm'; } }
+export const isWarmProfile = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'profile.json'), 'utf8')).state === 'warm'; } catch { return false; } };
 export async function withEdge(opts, work) {
+  const given = opts.profileDir || null;
+  if (!given) throw new ProfileNotWarm('withEdge: no warm profile was given (profileDir): no browser opened');
+  if (!opts.allowCold && !isWarmProfile(given)) throw new ProfileNotWarm('withEdge: profile ' + path.basename(given) + ' is not marked warm: no browser opened');   // only the WARM step passes allowCold
   if (process.env.PEWP_NO_REAL_EDGE === '1' && !opts.deps) throw new Error('withEdge: a test reached the real Edge launcher with no seam (PEWP_NO_REAL_EDGE=1): no Edge opened');   // tests set it (HEAD 2026-12-12 02:58)
   const { socksPort = portForExit('us'), profileName = null, deps = {}, signal: sig = null } = opts;   // sig = the stage-2 per-read timeout: it ends work() so the finally closes this Edge and its profile
   const spawnEdge = deps.spawn || spawn, openCdp = deps.cdpConn || cdpConn, killTree = deps.taskkill || killTreeOf;
@@ -97,11 +104,12 @@ export async function withEdge(opts, work) {
   if (!gate.ok) { const why = 'US exit gate failed (' + (gate.error || 'loc=' + gate.loc + ' ip=' + gate.ip) + '): no browser opened'; throw gate.code ? new EngineError(gate.code, why, { exit: gate.exit }) : new Error(why); }
   // the kept profile of this exit (PROFILE): %LOCALAPPDATA%/omnikom-google-<exit>, never deleted, one Edge at a time under a lock file
   const exitName = gate.exit || (exitForPort(socksPort) || {}).name || 'us';
-  const root = localRoot(profileName);
-  const release = await lockProfile({ root, exit: exitName, sleep: deps.sleep, alive: deps.alive, now: deps.now, signal: sig });
+  const profileDir = given, profile = 'kept';   // the pool holds the lock file of this profile for the whole read
+  let meta = {}; try { meta = JSON.parse(fs.readFileSync(path.join(profileDir, 'profile.json'), 'utf8')); } catch {}
+  if (meta.exit && meta.exit !== exitName) throw new Error('withEdge: profile ' + path.basename(profileDir) + ' belongs to exit ' + meta.exit + ', not ' + exitName + ': no browser opened');   // never shared between exits
+  seedLocalState(profileDir);   // a profile must not test the account password (fresh-profile lockouts)
   try {
-  const { dir: profileDir, profile } = prepareProfile({ root, exit: exitName, copy: deps.copyProfile });
-  const runId = KEPT_PREFIX + exitName;
+  const runId = path.basename(profileDir);
   const dtapFile = path.join(profileDir, 'DevToolsActivePort');
   let lastErr;
   for (let attempt = 1; attempt <= 2; attempt++) {
@@ -144,7 +152,28 @@ export async function withEdge(opts, work) {
     try { const w = Promise.resolve().then(() => work(conn, { runId, port, pid: proc.pid, profile, exit: exitName })); w.catch(() => {}); return await Promise.race([w, aborted]); } finally { if (sig && onAbort) sig.removeEventListener('abort', onAbort); await cleanup(); }
   }
   throw lastErr || new Error('withEdge: all launch attempts failed');
-  } finally { release(); }
+  } finally { /* the pool releases the profile */ }
+}
+
+// The production launcher of every Google read: take a warm profile of this exit from the pool (two per exit take turns, 120 s plus jitter apart),
+// run withEdge on it, hand it back, and tell the pool whether the read held a wall (two in a row make a profile worn: the WARM step re-warms it).
+// No warm profile at all is ProfileNotWarm (run: omnikom warm <exit>). deps.pool, deps.sleep, deps.waitMaxMs = test seams.
+let POOL = null;
+const realPool = () => (POOL ||= makeWarmPool({ root: localRoot() }));
+export async function withWarmEdge(opts, work, deps = {}) {
+  const pool = deps.pool || realPool(), sleep = deps.sleep || nap, exit = (exitForPort(opts.socksPort ?? portForExit('us')) || {}).name || 'us';
+  const t0 = Date.now(), maxWait = deps.waitMaxMs ?? 1200000;
+  let lease = await pool.pick(exit);
+  while (!(lease && lease.name)) {
+    if (!lease) throw new ProfileNotWarm('exit ' + exit + ' has no warm profile: run the warm step first (omnikom warm ' + exit + ')');
+    if ((opts.signal && opts.signal.aborted) || Date.now() - t0 > maxWait) throw new Error('read aborted while waiting for a warm profile of ' + exit);
+    await sleep(Math.min(lease.waitMs || 1000, 30000)); lease = await pool.pick(exit);
+  }
+  try {
+    const r = await withEdge({ ...opts, profileDir: lease.dir }, work);
+    if (r && (r.blocked || r.robot)) await pool.onHeldWall(exit, lease.name); else if (pool.onClean) pool.onClean(lease.name);
+    return r;
+  } finally { await lease.release(); }
 }
 
 // one line per lane launch: which lane, the URL it loads, its own DevTools port
@@ -263,7 +292,7 @@ async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, wait
 
 // ---- dry smoke test (non-Google): launch + CDP + navigate + read outerHTML, to validate the mechanism ----
 export async function dry({ url = 'https://example.com/', socksPort = portForExit('us'), lane = null } = {}) {
-  return withEdge({ socksPort }, async (conn, { runId, port }) => {
+  return withWarmEdge({ socksPort }, async (conn, { runId, port }) => {
     laneLog(lane || runId, url, port);
     const { html } = await loadAndRead(conn, url, { settleMs: 4000 });
     const loaded = await conn.send('Runtime.evaluate', { expression: 'location.href', returnByValue: true }).then((r) => r.result.value).catch(() => null);
@@ -276,7 +305,7 @@ export async function dry({ url = 'https://example.com/', socksPort = portForExi
 // opts: { query, city, geo, which:'serp'|'trends', socksPort, dumpDir, lane }
 // returns {rows, footer, footerCity, robot} for serp, or {series, regions, robot} for trends.
 export async function read(opts) {
-  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null, withEdge: edge = withEdge, typed = {}, pages = 1 } = opts;   // withEdge, typed = test seams
+  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null, withEdge: edge = withWarmEdge, typed = {}, pages = 1, withText = false } = opts;   // withEdge, typed = test seams
   const exitName = (exitForPort(socksPort) || {}).name || String(socksPort);
   return edge({ socksPort, signal }, async (conn, { runId, port, pid, profile }) => {
     if (which === 'serp') {
@@ -290,7 +319,7 @@ export async function read(opts) {
           const p = parseSerpHtml(r.html);
           // the results box must hold the typed query, or the read fails and no row is kept (a robot page has no box: the wall ladder judges it)
           if (!r.matched && !p.robot) return { robot: false, rows: [], footer: '', footerCity: '', error: r.noBox ? 'no-search-box' : 'query-mismatch', boxValue: r.boxValue, htmlBytes: r.html.length };
-          return { ...p, htmlBytes: r.html.length };
+          return { ...p, htmlBytes: r.html.length, ...(withText ? { text: r.html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 8000) } : {}) };   // withText: the reputation read parses the page text
         },
       });
       return { which, query, url, typed: true, ...result, edgePid: pid, profile };
@@ -315,7 +344,7 @@ export async function read(opts) {
 }
 
 // ---- WALK spike: dump raw rendered HTML + trends payloads, NO parsing (used to capture the test fixtures) ----
-export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = portForExit('us'), dumpDir, withEdge: edge = withEdge, typed = {} }) {   // withEdge, typed = test seams
+export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = portForExit('us'), dumpDir, withEdge: edge = withWarmEdge, typed = {} }) {   // withEdge, typed = test seams
   fs.mkdirSync(dumpDir, { recursive: true });
   return edge({ socksPort }, async (conn) => {
     const out = {};
