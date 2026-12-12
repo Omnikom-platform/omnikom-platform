@@ -23,8 +23,8 @@ const w = (p, s) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.wri
 const J = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
 // PHRASES-FROM-PREP PB2C: a run with no service named takes its seeds from the phrase sheet and stops without "sheet ok": a fixture that wants such a run builds and oks its sheet here
 const LS = await import(pathToFileURL(path.join(dir, "lib-phrase-sheet.mjs")).href);
-// this fixture is a run whose sheet a person cut down to no google line: no seeds, the captures alone feed the plan (the premise of this test)
-const okSheet = (pewp) => { const b = J(path.join(pewp, "business.json")), s = LS.buildSheet(LS.intakeFromBusiness(b), LS.loadTemplates(), []); s.lines = s.lines.filter((l) => l.engine !== "google"); LS.writeSheet(pewp, s); LS.markOk(pewp); };
+// the sheet keeps its google lines: they become seeds with no volume, and the no-volume fallback must still hold (review REV-PHRASES: the lines were once cut to hide a break)
+const okSheet = (pewp) => { const b = J(path.join(pewp, "business.json")), s = LS.buildSheet(LS.intakeFromBusiness(b), LS.loadTemplates(), []); LS.writeSheet(pewp, s); LS.markOk(pewp); };
 const imp = (f) => import(pathToFileURL(path.join(dir, f)).href);
 const guardFile = path.join(tmp, "netguard.mjs");
 w(guardFile, 'const real = globalThis.fetch;\nglobalThis.fetch = (input, init) => {\n  const url = typeof input === "string" ? input : input?.url ?? String(input);\n  let host = ""; try { host = new URL(url).hostname; } catch {}\n  if (!/^(127\\.0\\.0\\.1|localhost|\\[::1\\])$/.test(host)) return Promise.reject(new Error("NETWORK GUARD: refused non-local request " + url));\n  return real(input, init);\n};\n');
@@ -57,7 +57,7 @@ check("targets: it passes targets-validate and our own checks", !!tg && V.valida
 check("targets: the report and the summary say the plan is ranked with no volume", /no volume/i.test(fs.existsSync(path.join(pewp, "research", "report.md")) ? fs.readFileSync(path.join(pewp, "research", "report.md"), "utf8") : "") && J(path.join(pewp, "research", "summary.json"))?.noVolumeFallback === true, "");
 
 // ---- the checks: null is accepted only with the reason (or the seed mark) ----
-const mk = (patch) => { const c = JSON.parse(JSON.stringify(tg)); Object.assign(c.clusters[0], patch(c.clusters[0])); return c; };
+const mk = (patch) => { const c = JSON.parse(JSON.stringify(tg)); Object.assign(c.clusters[0], patch(c.clusters[0]), { seed: undefined }); return c; }; // the checks under test are the ones for a search that is no seed (a seed may be null: D10); the sheet's google lines make seeds, so the mark is cleared
 if (tg) {
   const bare = mk((c) => ({ volume: { ...c.volume, reason: undefined } })), other = mk((c) => ({ volume: { ...c.volume, reason: "unknown" } })), real = mk((c) => ({ volume: { ...c.volume, value: 90, source: "Bing", reason: undefined } }));
   check("checks: null with no reason is refused by our checks and by targets-validate", !V.validate(bare).ok && rsm.checkTargets(bare).some((e) => /no number/.test(e)), JSON.stringify([V.validate(bare).errors?.slice(0, 2), rsm.checkTargets(bare)]));
@@ -92,7 +92,7 @@ return results;
 
 const R = "research.mjs", TV = "targets-validate.mjs";
 const MUTANTS = [
-  { name: "the early return is back: no search has a volume, no targets.json", patches: [{ file: R, from: "const noVolumeFallback = !clusters.length && built.length > 0 && built.every((c) => c.volume?.value == null);", to: "const noVolumeFallback = false;" }], expect: [/^run: no search has a volume/, /^targets: every search is in the plan/, /^plan: plan-site\.mjs writes a plan/] },
+  { name: "the fallback is off: no search has a volume, the seeds keep a null with no reason", patches: [{ file: R, from: "const noVolumeFallback = built.length > 0 && built.every((c) => c.volume?.value == null);", to: "const noVolumeFallback = false;" }], expect: [/^targets: each volume is null with the reason/, /^targets: the report and the summary/] },
   { name: "our check accepts any null volume (reason not checked)", patches: [{ file: R, from: "c.seed !== true && c.volume?.reason !== NO_VOLUME)", to: "c.seed !== true && false)" }], expect: [/^checks: null with no reason/, /^checks: null with any other reason/] },
   { name: "our check accepts null with any reason text", patches: [{ file: R, from: "c.seed !== true && c.volume?.reason !== NO_VOLUME)", to: "c.seed !== true && !c.volume?.reason)" }], expect: [/^checks: null with any other reason/] },
   { name: "the validator refuses null even with the reason no volume", patches: [{ file: TV, from: 'k.seed === true || (k.volume?.reason === "no volume" && k.volume?.value === null)', to: "k.seed === true" }], expect: [/^run: no search has a volume/, /^targets: it passes targets-validate/] },

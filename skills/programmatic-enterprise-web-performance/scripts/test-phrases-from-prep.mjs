@@ -17,7 +17,7 @@ const imp = (dir, f) => import(pathToFileURL(path.join(dir, f)).href + "?" + Mat
 
 // invented: one agent with 2 places, a brokerage and a second audience; one with no brokerage and no place
 const AGENT = { name: "Marlowe Quill", kind: "real-estate-agent", offer: "home sales", audience: "home sellers and buyers", vocabulary: ["realtor", "home buyer agent"], competitors: ["rival-one.test"],
-  locations: [{ name: "Main office", ["service" + "Area"]: ["Pinecrest", "Elmvale"] }], credentials: { brokerage: "Tern Hollow Brokerage" }, audiences: ["recruit"] };
+  locations: [{ name: "Main office", serviceArea: ["Pinecrest", "Elmvale"] }], credentials: { brokerage: "Tern Hollow Brokerage" }, audiences: ["recruit"] };
 const BARE = { name: "Orla Venn", kind: "real-estate-agent", offer: "home sales", vocabulary: ["realtor"], locations: [], credentials: {} };
 const FIXTURE_WORDS = ["Marlowe", "Quill", "Tern Hollow", "Pinecrest", "Elmvale", "Orla", "Venn", "rival-one"];
 const OP = /["“”]|\b(site|inurl|intitle|intext|filetype|cache|related):|https?:|www\.|\.(com|net|org|io|ai|test)\b|[()*]|(^|\s)-\S/i;
@@ -127,6 +127,14 @@ async function scenarios(dir) {
   check("9: CLI check before ok exits 3 WAIT; ok then check exits 0", c3.status === 3 && /WAIT: sheet not ok/.test(c3.stdout + c3.stderr) && c4.status === 0 && c5.status === 0, [c3.status, c4.status, c5.status].join());
   const c6 = cli("build", path.join(tmp, "nothing-here"));
   check("9: CLI build with no business.json exits 2 and writes nothing", c6.status === 2 && !fs.existsSync(path.join(tmp, "nothing-here", "phrases.tsv")), c6.status + " " + c6.stderr);
+  // 10: REV-PHRASES: a line read back from the edited sheet keeps the value of each var (the service of a {service} line), so a seed made from it carries its service
+  const dS = path.join(tmp, "svc"); fs.mkdirSync(dS);
+  const sv = run("service sheet", () => { lib.writeSheet(dS, a); lib.markOk(dS, tpl); return lib.sheetPhrases(dS, "google", tpl); });
+  const svcLines = a.lines.filter((l) => l.engine === "google" && l.vars && l.vars.service), back = new Map((sv || []).map((l) => [l.phrase, l]));
+  const lostSvc = svcLines.filter((l) => back.get(l.phrase)?.vars?.service?.value !== l.vars.service.value);
+  check("10: a google line made from a {service} template keeps its service when read from the sheet", svcLines.length > 0 && lostSvc.length === 0, svcLines.length + " lines, lost: " + lostSvc.slice(0, 2).map((l) => l.phrase + " -> " + JSON.stringify(back.get(l.phrase)?.vars?.service)).join(" | "));
+  const place0 = (sv || []).find((l) => l.vars?.place);
+  check("10: a place var keeps its value too, and a line of a claude template (no placeholder) stays with none", !!place0 && !!place0.vars.place.value, JSON.stringify(place0?.vars));
   rmTmp(tmp);
   return results;
 }
@@ -135,6 +143,7 @@ const MUTANTS = [
   { name: "p1 readSheet keeps a line with no source", patches: [{ file: "lib-phrase-sheet.mjs", from: "if (!pairs.length) problems.push(\"no source\");", to: "" }], expect: [/^5: a line added with no source is refused/] },
   { name: "p2 the cap check is removed from buildSheet", patches: [{ file: "lib-phrase-sheet.mjs", from: "if (got[l.engine] >= cap) {", to: "if (false) {" }], expect: [/^3: a cap holds/] },
   { name: "p3 an operator is allowed", patches: [{ file: "lib-phrase-sheet.mjs", from: "OPERATOR.test(l.phrase)", to: "false" }], expect: [/^2: a template with an operator/] },
+  { name: "p5 readSheet drops the value of each var", patches: [{ file: "lib-phrase-sheet.mjs", from: "[k, { value: varValues(tplText.get(clean(c[2])), clean(c[5]))[k] ?? null, source: s }]", to: "[k, { value: null, source: s }]" }], expect: [/^10: a google line made from a/] },
   { name: "p4 requireSheetOk ignores the hash", patches: [{ file: "lib-phrase-sheet.mjs", from: "mark.hash !== sheetHash(runDir)", to: "false" }], expect: [/^6: ok then an edit/] },
 ];
 

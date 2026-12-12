@@ -72,7 +72,7 @@ async function scenarios(dir) {
 }
 
 const MUTANTS = [
-  { name: "c1 the vocabulary source put back", patches: [{ file: "ai-oneshot.mjs", from: 'if (b.prep && typeof b.prep === "object") {', to: "if (false) {" }], expect: [/^case 2:/, /^case 1:/] },
+  { name: "c1 the prep's sell questions left out", patches: [{ file: "ai-oneshot.mjs", from: 'filter((l) => l.kind === "ai-question")', to: 'filter((l) => l.kind === "ai-question" && l.cls !== "sell")' }], expect: [/^case 1:/] },
   { name: "c2 the company dropped from the follow-up", patches: [{ file: "ai-oneshot.mjs", from: 'COMPANY: company ? ', to: 'COMPANY: false ? ' }], expect: [/^case 4:/] },
   { name: "c3 a dropped line left unlisted", patches: [{ file: "lib-ai-intents.mjs", from: 'dropped.push("DROPPED " + phrase', to: 'void ("DROPPED " + phrase' }], expect: [/^case 3:/] },
   { name: "c4 the competitor mark removed", patches: [{ file: "lib-ai-intents.mjs", from: 'return { ...x, mark: "known competitor"', to: 'return { ...x, mark: "new"' }], expect: [/^case 7:/] },
