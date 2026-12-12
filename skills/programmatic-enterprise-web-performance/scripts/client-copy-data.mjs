@@ -114,6 +114,16 @@ export function collect(cfg) {
   const src = (id, where, value, measured) => ({ file: label(defs[id]), where, value: typeof value === "string" ? value : JSON.stringify(value), measured: measured || measuredOf(id), kind: kindOf(id) });
   const D = {}, S = {};
   const put = (key, value, ...sources) => { D[key] = value; S[key] = sources; };
+  // a section with no data (a source missing or short) is left out of the client data: its keys are null and {section, reason} goes to the internal list, never to the copy
+  const dropped = [];
+  const section = (name, keys, fn) => {
+    try { fn(); return true; } catch (e) {
+      if (!e || !e.isStop) throw e;
+      for (const k of keys) { D[k] = null; S[k] = []; }
+      if (!dropped.some((x) => x.section === name)) dropped.push({ section: name, reason: String(e.message).replace(/^STOP: /, "") });
+      return false;
+    }
+  };
 
   // ---- the run: report.json names the snapshot (the caller read it); the files of the run
   Sn("site", "_site.json", "RUN", "finishedAt");
@@ -150,11 +160,10 @@ export function collect(cfg) {
   const newest = (sub) => {
     const d = path.join(pewp, sub);
     const names = fs.existsSync(d) ? fs.readdirSync(d).filter((n) => /^\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort() : [];
-    if (!names.length) stop(`STOP: .pewp/${sub}/<yyyy-mm-dd>.json is missing`);
-    return names[names.length - 1];
+    return names.length ? names[names.length - 1] : null;
   };
   const psiName = newest("psi");
-  P("psi", `psi/${psiName}`, "RUN", "generatedAt");
+  P("psi", `psi/${psiName || "<yyyy-mm-dd>.json"}`, "RUN", "generatedAt");
   // the grid: the LAST evidence path of the step local-grid-import in seo-run.json (the list is oldest date first)
   const evidence = get("seorun", "steps[id=local-grid-import].evidence", "array");
   if (!evidence.length) stop(`STOP: ${label(defs.seorun)} has no steps[id=local-grid-import].evidence`);
@@ -178,17 +187,22 @@ export function collect(cfg) {
   put("biz", { name, domain, home, shortName }, src("business", "name, domain, locations[0].serviceArea[0]", `${name}, ${domain}, ${area[0]}`));
   put("serviceCities", area.length, src("business", "locations[0].serviceArea (length)", area.length));
 
-  // ---- date of the audit (the newest speed read) and speed
-  const psiAt = get("psi", "generatedAt", "date");
-  const d0 = new Date(psiAt);
-  D.fileDate = psiName.slice(0, 10);
-  put("month", `${MONTHS[d0.getUTCMonth()]} ${d0.getUTCFullYear()}`, src("psi", "generatedAt", psiAt));
-  const lcpPhone = get("psi", "pages[strategy=mobile].lcpMs", "number");
-  const lcpDesk = get("psi", "pages[strategy=desktop].lcpMs", "number");
-  const runs = get("psi", "pages[strategy=mobile].medianOf", "count");
-  put("lcpS", (lcpPhone / 1000).toFixed(1), src("psi", "pages[strategy=mobile].lcpMs (median of medianOf runs)", `${lcpPhone} ms, medianOf ${runs}`));
-  put("lcpDeskS", (lcpDesk / 1000).toFixed(1), src("psi", "pages[strategy=desktop].lcpMs", lcpDesk));
-  put("goodLcpS", "2.5", { file: "web.dev/articles/lcp (Google's own guidance)", where: "a reference, not data", value: "2.5 s", measured: "2026-11-10", kind: "PINNED reference" });
+  // ---- date of the audit (the newest speed read, else the run's own date) and speed
+  const runAtRaw = getMaybe("seorun", "startedAt", "date"), runAt = runAtRaw || get("site", "finishedAt", "date");
+  let dateAt = runAt, dateSrc = runAtRaw ? src("seorun", "startedAt", runAt) : src("site", "finishedAt", runAt), dateFile = new Date(runAt).toISOString().slice(0, 10);
+  section("speed", ["lcpS", "lcpDeskS", "goodLcpS", "lcpStrategy"], () => {
+    const psiAt = get("psi", "generatedAt", "date");
+    const lcpPhone = get("psi", "pages[strategy=mobile].lcpMs", "number");
+    const lcpDesk = get("psi", "pages[strategy=desktop].lcpMs", "number");
+    const runs = get("psi", "pages[strategy=mobile].medianOf", "count");
+    put("lcpS", (lcpPhone / 1000).toFixed(1), src("psi", "pages[strategy=mobile].lcpMs (median of medianOf runs)", `${lcpPhone} ms, medianOf ${runs}`));
+    put("lcpDeskS", (lcpDesk / 1000).toFixed(1), src("psi", "pages[strategy=desktop].lcpMs", lcpDesk));
+    put("goodLcpS", "2.5", { file: "web.dev/articles/lcp (Google's own guidance)", where: "a reference, not data", value: "2.5 s", measured: "2026-11-10", kind: "PINNED reference" });
+    dateAt = psiAt; dateSrc = src("psi", "generatedAt", psiAt); dateFile = psiName.slice(0, 10);
+  });
+  D.fileDate = dateFile;
+  const d0 = new Date(dateAt);
+  put("month", `${MONTHS[d0.getUTCMonth()]} ${d0.getUTCFullYear()}`, dateSrc);
 
   // ---- what the server sends (the snapshot)
   const bodyText = get("body", "text", "string");
@@ -247,37 +261,50 @@ export function collect(cfg) {
   } else put("formFields", null);
 
   // ---- products, demand (Bing) and whether a page is listed for each (index)
-  const checks = get("index", "rows[engine=google].serviceChecks", "array");
-  const products = checks.map((_, i) => get("index", `rows[engine=google].serviceChecks[${i}].service`, "text"));
-  if (!products.length) stop(`STOP: ${label(defs.index)} has no rows[engine=google].serviceChecks entry`);
-  for (const p of products) if (!vocab.includes(p.toLowerCase())) stop(`STOP: ${label(defs.business)} has no vocabulary entry ${p}`);
+  // each source below is a section: with no data (a file missing, a field short) it is left out of the client data, never a STOP of the copy; products come from the index, else from Bing's own non-related keywords
   const labelOf = (p) => (client.labels && client.labels[p]) || upperFirst(p);
-  const missing = get("index", "summary.servicesMissing", "array");
-  const checked = get("index", "summary.servicesChecked", "count");
-  const listed = get("index", "summary.servicesListed", "count");
-  put("productPages", { listed, of: checked }, src("index", "summary.servicesListed / servicesChecked", `${listed} / ${checked}`));
-  const first = products[0];
-  const unit = get("bing", `keywords[query=${first}&related=false].volume.unit`, "text");
-  const span = unit.match(/(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})/);
-  if (!span) stop(`STOP: ${label(defs.bing)} has no keywords[query=${first}&related=false].volume.unit date range`);
-  const days = Math.round((Date.parse(span[2]) - Date.parse(span[1])) / 86400000);
-  const where = get("bing", `keywords[query=${first}&related=false].volume.location`, "text");
-  put("demandDays", days, src("bing", `keywords[query=${first}&related=false].volume.unit`, unit));
-  put("demandWhere", where === "US" ? "the US" : where, src("bing", `keywords[query=${first}&related=false].volume.location`, where));
-  const demand = products.map((p) => {
-    const v = get("bing", `keywords[query=${p}&related=false].volume.value`, "number");
-    const lab = labelOf(p);
-    return { key: p, product: lab, lower: lowerFirst(lab), value: v, page: !missing.includes(p) };
-  }).sort((a, b) => b.value - a.value);
-  const total = demand.reduce((t, r) => t + r.value, 0);
-  put("demand", demand, ...demand.map((r) => src("bing", `keywords[query=${r.key}&related=false].volume.value`, r.value)), src("index", "summary.servicesMissing", missing));
-  const top = demand[0];
-  put("topDemand", { key: top.key, product: top.product, lower: top.lower, value: top.value, share: Math.round((100 * top.value) / total), second: demand[1] ? demand[1].lower : null, products: demand.length, page: top.page },
-    src("bing", `keywords[query=${top.key}&related=false].volume.value / sum of the ${demand.length} products`, `${top.value} / ${total}`));
-  const kwLen = get("bing", "keywords", "array").length;
-  put("keywordsRead", kwLen, src("bing", "keywords (length)", kwLen));
+  let products = [], missing = null;
+  section("pages-listed", ["productPages"], () => {
+    const checks = get("index", "rows[engine=google].serviceChecks", "array");
+    const found = checks.map((_, i) => get("index", `rows[engine=google].serviceChecks[${i}].service`, "text"));
+    if (!found.length) stop(`STOP: ${label(defs.index)} has no rows[engine=google].serviceChecks entry`);
+    const miss = get("index", "summary.servicesMissing", "array");
+    const checked = get("index", "summary.servicesChecked", "count");
+    const listed = get("index", "summary.servicesListed", "count");
+    put("productPages", { listed, of: checked }, src("index", "summary.servicesListed / servicesChecked", `${listed} / ${checked}`));
+    products = found; missing = miss;
+  });
+  if (!products.length) section("demand", [], () => { products = get("bing", "keywords", "array").map((_, i) => ({ q: get("bing", `keywords[${i}].query`, "text"), rel: getMaybe("bing", `keywords[${i}].related`, "boolean") })).filter((k) => k.rel === false && vocab.includes(k.q.toLowerCase())).map((k) => k.q); });
+  for (const p of products) if (!vocab.includes(p.toLowerCase())) stop(`STOP: ${label(defs.business)} has no vocabulary entry ${p}`);
+  let demand = []; // the rows the grid code reads; D.demand is null when Bing's volume is not there (the rows then keep the products' order, with no value)
+  section("demand", ["demand", "topDemand", "demandDays", "demandWhere", "keywordsRead"], () => {
+    if (!products.length) stop(`STOP: ${label(defs.bing)} has no keywords[related=false] entry for a product of the business`);
+    const first = products[0];
+    const unit = get("bing", `keywords[query=${first}&related=false].volume.unit`, "text");
+    const span = unit.match(/(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})/);
+    if (!span) stop(`STOP: ${label(defs.bing)} has no keywords[query=${first}&related=false].volume.unit date range`);
+    const days = Math.round((Date.parse(span[2]) - Date.parse(span[1])) / 86400000);
+    const where = get("bing", `keywords[query=${first}&related=false].volume.location`, "text");
+    const rows = products.map((p) => {
+      const v = get("bing", `keywords[query=${p}&related=false].volume.value`, "number");
+      const lab = labelOf(p);
+      return { key: p, product: lab, lower: lowerFirst(lab), value: v, page: missing === null ? null : !missing.includes(p) };
+    }).sort((a, b) => b.value - a.value);
+    const total = rows.reduce((t, r) => t + r.value, 0);
+    const top = rows[0];
+    const kwLen = get("bing", "keywords", "array").length;
+    put("demandDays", days, src("bing", `keywords[query=${first}&related=false].volume.unit`, unit));
+    put("demandWhere", where === "US" ? "the US" : where, src("bing", `keywords[query=${first}&related=false].volume.location`, where));
+    put("demand", rows, ...rows.map((r) => src("bing", `keywords[query=${r.key}&related=false].volume.value`, r.value)), ...(missing === null ? [] : [src("index", "summary.servicesMissing", missing)]));
+    put("topDemand", { key: top.key, product: top.product, lower: top.lower, value: top.value, share: Math.round((100 * top.value) / total), second: rows[1] ? rows[1].lower : null, products: rows.length, page: top.page },
+      src("bing", `keywords[query=${top.key}&related=false].volume.value / sum of the ${rows.length} products`, `${top.value} / ${total}`));
+    put("keywordsRead", kwLen, src("bing", "keywords (length)", kwLen));
+    demand = rows;
+  });
+  if (D.demand === null) demand = products.map((p) => { const lab = labelOf(p); return { key: p, product: lab, lower: lowerFirst(lab), value: null, page: missing === null ? null : !missing.includes(p) }; });
 
   // ---- results pages (read from outside the area)
+  section("search-results", ["serp"], () => {
   const captures = get("serp", "captures", "array");
   const total2 = get("serp", "counts.captures", "count");
   const notLoc = get("serp", "counts.notLocalized", "count");
@@ -301,11 +328,13 @@ export function collect(cfg) {
   src("serp", "captures[*].ourPosition.value where the query is a product search", `${prod.filter((c) => c.pos !== null).length} of ${prod.length} not null`),
   src("serp", "captures[*].ourPosition.value where the query holds the business's name", named.map((c) => c.pos)),
   src("serp", "captures[*].ourPosition.value where the query is a nickname", short.map((c) => c.pos)));
+  });
   const seeds = get("auto", "seeds", "array").length, arows = get("auto", "rows", "array").length;
   put("suggest", { seeds, rows: arows }, src("auto", "seeds (length), rows (length)", `${seeds}, ${arows}`));
 
   // ---- AI assistants
   // The copy's two assistants are the two the paste step asks (ai-oneshot.mjs ENGINES). Nothing else on file (an answer of another assistant, on file from an older run) is read, counted or printed.
+  section("ai", ["ai", "aiInstead"], () => {
   const eng = {};
   const engAll = get("ai", "summary.engines", "array").map((_, i) => ({ e: get("ai", `summary.engines[${i}].engine`, "text"), i }));
   for (const e of ASK) {
@@ -345,6 +374,7 @@ export function collect(cfg) {
   for (const r of okRows) for (let k = 0; k < get("ai", `rows[${r.i}].competitorsNamed`, "array").length; k++) { const nm = get("ai", `rows[${r.i}].competitorsNamed[${k}]`, "text"); tally.set(nm, (tally.get(nm) || 0) + 1); }
   const instead = [...tally].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 5);   // the order of import-ai.mjs count()
   put("aiInstead", instead, src("ai", "rows[status=ok, engine=chatgpt|gemini].competitorsNamed, counted (top 5)", instead.map((x) => `${x.name} ${x.count}`)));
+  });
   const citRows = get("aicit", "rows", "array").map((_, i) => ({ engine: get("aicit", `rows[${i}].engine`, "text"), i }));
   const gRows = citRows.filter((r) => r.engine === "google-ai-overview").map((r) => ({ q: get("aicit", `rows[${r.i}].question`, "text"), share: get("aicit", `rows[${r.i}].ourNameMentionedShare.value`, "number") }));
   const gNamed = gRows.filter((r) => r.share > 0);
@@ -492,8 +522,7 @@ export function collect(cfg) {
     const lic = get("trust", `${client.handReads.trustKey}.licenceTermsInRenderedText`, "array").length;
     put("licenceWords", lic, src("trust", `${client.handReads.trustKey}.licenceTermsInRenderedText (length)`, lic));
   } else put("licenceWords", null);
-  const gscStatus = get("bing", "siteStats.status", "text");
-  put("gscBlocked", gscStatus === "blocked", src("bing", "siteStats.status, siteStats.blocked", `${gscStatus}: ${getMaybe("bing", "siteStats.blocked", "text")}`));
+
 
   // ---- page 8: a line stays only if backing.json names its rows and every one of them reads WORKS in the product book
   const backing = get("backing", "$", "object");
@@ -506,9 +535,11 @@ export function collect(cfg) {
   // ---- the approved design: keys of the new pages
   {
     const gLen = (id, field) => get(id, field, "array").length;
-    put("nPages", gLen("serp", "captures"), src("serp", "captures (length)", gLen("serp", "captures")));
+    if (D.serp) put("nPages", gLen("serp", "captures"), src("serp", "captures (length)", gLen("serp", "captures")));
+    else put("nPages", null);
     put("nPoints", gLen("grid", "points"), src("grid", "points (length)", gLen("grid", "points")));
-    put("aiAsked", ASK.length, src("ai", "summary.engines[engine=chatgpt|gemini].status = ok (checked above)", ASK.length));
+    if (D.ai) put("aiAsked", ASK.length, src("ai", "summary.engines[engine=chatgpt|gemini].status = ok (checked above)", ASK.length));
+    else put("aiAsked", null);
     // the tiles: every grid point's own state, by product and city (client-copy-rules.mjs mapsTile), checked against solv
     if (n !== 3) stop(`STOP: ${label(defs.grid)} has plan.n ${n}, the tile of the copy is 3 by 3`);
     const gp = get("grid", "points", "array").map((_, i) => {
@@ -525,6 +556,8 @@ export function collect(cfg) {
     }) }));
     put("mapTiles", { per: 9, cities, rows: tileRows }, ...tileRows.flatMap((r) => r.cells.map((c) => src("grid", `points[query=${c.query}].position.value (the tile); solv[query=${c.query}].pointsIn3Pack, .pointsInPack`, `${c.counts["top three"]} of ${c.points} in the top three, ${c.inPack} in the list`))));
     // ---- page 3: the results lists of the top demand product in the home city (desktop; read from outside the area)
+  section("desktop-results", ["serpLists", "textSerp"], () => {
+    if (!demand.length) stop(`STOP: no product of the business to ask the desktop results of`);
     const wantQ = `${demand[0].key} ${home}`.toLowerCase(), wants = [wantQ, `${demand[0].key} in ${home}`.toLowerCase()];   // a run asks "<product> <city>" or "<product> in <city>"
     const sc = get("serp", "captures", "array").map((_, i) => ({ i, q: get("serp", `captures[${i}].query`, "text"), e: get("serp", `captures[${i}].engine`, "text"), d: get("serp", `captures[${i}].device`, "text") }));
     const listOf = (eng) => {
@@ -535,6 +568,9 @@ export function collect(cfg) {
     };
     const lg = listOf("google"), lb = listOf("bing");
     put("serpLists", { query: lg.query, google: lg, bing: lb }, ...[["google", lg], ["bing", lb]].map(([e, l]) => src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].organic[position<=5] (position, domain, title), .organic (length), .location.localized, .ourPosition.value`, `${l.first5.length} shown of ${l.read} read; localized ${l.localized}; ours ${l.ours}`)));
+    put("textSerp", null, ...[["google", lg], ["bing", lb]].flatMap(([e, l]) => [src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].query`, l.query),
+      ...l.first5.flatMap((o) => [src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].organic[position=${o.position}].title`, o.title), src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].organic[position=${o.position}].domain`, o.domain)])]));
+  });
     // the approved competitors (kind, excluded list) and the names to print
     const aRows = get("approved", "rows", "array").map((_, i) => ({ name: get("approved", `rows[${i}].name`, "text"), domain: getMaybe("approved", `rows[${i}].domain`, "text"), kind: get("approved", `rows[${i}].kind`, "text") }));
     const aEx = (getMaybe("approved", "excluded", "array") || []).map((_, i) => ({ domain: getMaybe("approved", `excluded[${i}].domain`, "text") }));
@@ -546,9 +582,12 @@ export function collect(cfg) {
     for (const r of rivals) { r.printName = nameToPrint(r.domain, r.name, unconf); r.printFrom = r.printName === r.name ? (r.fromClient ? "client" : "approved") : "domain"; } // where the printed name comes from: the client file, the approved sheet, or the domain
     const smType = get("sitemaps", "fetched[0].contentType", "text");
     put("sitemapType", smType, src("sitemaps", "fetched[0].contentType", smType));
+  section("speed", ["lcpS", "lcpDeskS", "goodLcpS", "lcpStrategy"], () => {
     const strat = get("psi", "pages[strategy=mobile].strategy", "text");
     put("lcpStrategy", strat, src("psi", "pages[strategy=mobile].strategy", strat));
+  });
     // ---- page 4: one row per question, per assistant: named, or the businesses named instead in the order of their first mention in the answer
+  section("ai", ["aiGrid", "textAi"], () => {
     const aiR = get("ai", "rows", "array").map((_, i) => ({ i, engine: get("ai", `rows[${i}].engine`, "text"), status: get("ai", `rows[${i}].status`, "text") })).filter((r) => r.status === "ok" && ASK.includes(r.engine));
     const qs = [];
     for (const r of aiR) {
@@ -568,6 +607,8 @@ export function collect(cfg) {
     }
     for (const x of qs) for (const e of ASK) if (!x[e]) stop(`STOP: ${label(defs.ai)} has no ok row for the question "${x.question}" on ${e}`);
     put("aiGrid", { rows: qs }, src("ai", "rows[status=ok, engine=chatgpt|gemini].question, .type, .named, .competitorsNamed (ordered by the first mention in captures/ai/<file>.answerText)", `${qs.length} questions`));
+    put("textAi", null, ...qs.flatMap((x) => [src("ai", `rows[question=${x.question}].question`, x.question), ...ASK.flatMap((e) => x[e].instead.map((nm) => src("ai", `rows[question=${x.question}&engine=${e}].competitorsNamed[name=${nm}]`, nm)))]));
+  });
     // ---- page 5: who Maps shows in its first three (top demand product, home city): the pack rows at position 1 to 3, never top3
     const msAt = solv.findIndex((s) => s.key === demand[0].key && s.cityName === home), msQ = qOf[msAt];
     const msIdx = gp.map((p, i) => (p.query === msQ && p.city === solv[msAt].city ? i : -1)).filter((i) => i >= 0);
@@ -578,15 +619,14 @@ export function collect(cfg) {
     const usN = ourGraph ? get("auth", `results[domain=${domain}].linkingDomains`, "count") : null;
     put("usLinks", usN, src("auth", `results[domain=${domain}].linkingDomains`, usN === null ? "not in graph" : usN));
     // ---- the texts the pages print that come from a file: one source for each, read by the pages' TX() into a sheet row of kind text
-    put("textSerp", null, ...[["google", lg], ["bing", lb]].flatMap(([e, l]) => [src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].query`, l.query),
-      ...l.first5.flatMap((o) => [src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].organic[position=${o.position}].title`, o.title), src("serp", `captures[query=${l.query}&engine=${e}&device=desktop].organic[position=${o.position}].domain`, o.domain)])]));
+
     put("textRival", null, ...rivals.filter((r) => r.printFrom !== "client").map((r) => (r.printFrom === "domain" ? src("comp", `sites[domain=${r.domain}].domain`, r.domain) : src("approved", `rows[domain=${r.domain}].name`, r.name))));
-    put("textAi", null, ...qs.flatMap((x) => [src("ai", `rows[question=${x.question}].question`, x.question), ...ASK.flatMap((e) => x[e].instead.map((nm) => src("ai", `rows[question=${x.question}&engine=${e}].competitorsNamed[name=${nm}]`, nm)))]));
+
     put("textMaps", null, ...ms.rows.map((r) => src("grid", `points[query=${msQ}].pack[position<=3&name=${r.name}].name`, r.name)));
     put("textPlaces", null, ...cities.map((c) => src("grid", `solv[cityName=${c}].city (the part before the comma)`, solv.find((s) => s.cityName === c).city)));
     put("textDirs", null, ...dirRows.map((r) => src("cites", `[directory=${r.directory}].directory (printed as ${r.name})`, r.directory, r.at)));
-    put("textProducts", null, ...products.map((p) => src("index", `rows[engine=google].serviceChecks[service=${p}].service`, p)));
+    put("textProducts", null, ...products.map((p) => (D.productPages !== null ? src("index", `rows[engine=google].serviceChecks[service=${p}].service`, p) : src("bing", `keywords[related=false&service=${p}].query`, p))));
     // @@KEYS (job R2b adds its keys above this line; keep it verbatim)
   }
-  return { D, S, fmt, labelOf };
+  return { D, S, fmt, labelOf, dropped };
 }
