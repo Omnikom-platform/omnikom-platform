@@ -16,7 +16,9 @@ export const ENGINES = {
   adstransparency: { type: 'google ads transparency center', host: 'adstransparency.google.com' },
   bing: { type: 'bing', host: 'www.bing.com', stay: true },
   bingmaps: { type: 'bing maps', host: 'bing.com', path: '/maps' },
-  chatgpt: { type: 'chatgpt', host: 'chatgpt.com' },
+  chatgpt: { type: 'chatgpt', host: 'chatgpt.com', alt: ['chat.openai.com'] },
+  copilot: { type: 'copilot', host: 'copilot.microsoft.com' },
+  duckduckgo: { type: 'duckduckgo', host: 'duckduckgo.com' },
   gemini: { type: 'gemini', host: 'gemini.google.com' },
   perplexity: { type: 'perplexity', host: 'www.perplexity.ai' },
   yelp: { type: 'yelp', host: 'www.yelp.com' },
@@ -27,8 +29,11 @@ export const ENGINES = {
 
 // expressions the page evaluates (exported so a fake page can recognise them)
 export const EXPR_LOC = '({href:location.href,host:location.host})';
-export const EXPR_BOX = '(function(){var e=document.querySelector(' + JSON.stringify(BOX_SELECTOR) + ');if(!e)return null;var r=e.getBoundingClientRect();if(!r.width&&!r.height)return null;return {x:r.x+r.width/2,y:r.y+r.height/2};})()';
-export const EXPR_BOXVALUE = '(function(){var e=document.activeElement&&/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)?document.activeElement:document.querySelector(' + JSON.stringify(BOX_SELECTOR) + ');return e?e.value:null;})()';
+// the one deep find: the first element that matches the box selector (its type, name or role, never an id alone) and has a size, looking in the
+// page and in every open shadow root below it (the browser's start page keeps its box 4 roots down); breadth first, 8 roots deep, 4000 nodes at most
+const DEEP = 'function deepBox(){var s=' + JSON.stringify(BOX_SELECTOR) + ',q=[[document,0]],n=0,i,j,r,x,c,a,b;while(q.length){c=q.shift();a=c[0].querySelectorAll("*");for(i=0;i<a.length;i++){x=a[i];if(++n>4000)return null;if(x.matches(s)){b=x.getBoundingClientRect();if(b.width||b.height)return x}if(x.shadowRoot&&c[1]<8)q.push([x.shadowRoot,c[1]+1])}}return null}';
+export const EXPR_BOX = '(function(){' + DEEP + ';var e=deepBox();if(!e)return null;var r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()';
+export const EXPR_BOXVALUE = '(function(){' + DEEP + ';var e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;if(!(e&&/^(INPUT|TEXTAREA)$/.test(e.tagName)))e=deepBox();return e?e.value:null;})()';
 // every link of the page with the host the result shows (its cite line, else the link's own host) and whether it is an ad or sits in a form
 export const EXPR_RESULTS = '(function(){var out=[];Array.prototype.forEach.call(document.querySelectorAll("a[href]"),function(a,i){var u;try{u=new URL(a.href)}catch(e){return}if(!/^https?:$/.test(u.protocol))return;var box=a.closest("li,div[data-hveid],div.g,div[data-text-ad],div.sh-dgr__grid-result")||a.parentElement;var cite=box&&box.querySelector("cite");var host=u.host,path=u.pathname;if(cite){var t=(cite.textContent||"").replace(/^https?:\\/\\//,"").split(/[ \u203a>\\/]/)[0].toLowerCase();if(/^[a-z0-9.-]+\\.[a-z]{2,}$/.test(t)&&!/(^|\\.)(bing|google)\\.com$/.test(u.host+"x")){host=t}}var txt=(box?box.innerText:"").slice(0,200);var ad=!!(a.closest("[data-text-ad],[data-ad],.b_ad,.ads-ad,#tads,#tadsb,.commercial-unit-desktop-top")||/^\\s*(Ad|Sponsored|Advertisement)\\b/i.test(txt)||/(^|\\n)\\s*(Ad|Sponsored)\\s*(\\n|$)/.test(txt)||/[?&](adurl|aclk)=|\\/aclk\\?|\\/pagead\\//.test(a.href));out.push({i:i,host:host,path:path,ad:ad,form:!!a.closest("form")})});return out;})()';
 // scroll link i into view and return its centre
@@ -139,7 +144,7 @@ export async function maybeClickResult(conn, opts = {}) {
 }
 
 const bare = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
-export const hostMatches = (host, path, spec) => bare(host) === bare(spec.host) && (!spec.path || String(path || '').startsWith(spec.path));
+export const hostMatches = (host, path, spec) => [spec.host, ...(spec.alt || [])].some((h) => bare(host) === bare(h)) && (!spec.path || String(path || '').startsWith(spec.path));
 // the first result whose visible host is the engine's, never an ad, never a look-alike host
 export function pickResult(items, spec) {
   return (items || []).find((x) => x && !x.ad && hostMatches(x.host, x.path, spec)) || null;

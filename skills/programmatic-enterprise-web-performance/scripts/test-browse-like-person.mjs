@@ -104,6 +104,9 @@ async function scenarios(dir) {
     check("R3: an operator in a query string is flagged (site: and a template inurl:)", by("bad-op.mjs").length === 2 && by("bad-op.mjs").every((x) => x.kind === "R3"), JSON.stringify(by("bad-op.mjs")));
     check("R3: a URL passed as the query of typeQuery is flagged", by("bad-urlq.mjs").length === 1 && by("bad-urlq.mjs")[0].kind === "R3", JSON.stringify(by("bad-urlq.mjs")));
     check("a comment, a googleapis.com API, a typed phrase, a test file and lib-reach-engine.mjs are not flagged", by("ok.mjs").length === 0 && by("test-thing.mjs").length === 0 && by("lib-reach-engine.mjs").length === 0, JSON.stringify(v.filter((x) => /ok\.mjs|test-thing|lib-reach/.test(x.file))));
+    writeFile(path.join(t, S1, "bad-nav2.mjs"), "await conn.send('Page.navigate', { url: 'https://chat.openai.com/?q=' + q });\nawait conn.send('Page.navigate', { url: 'https://copilot.microsoft.com/?q=' + q });\nawait conn.send('Page.navigate', { url: 'https://duckduckgo.com/?q=' + q });\n");
+    const v2 = g.scan(t, { exempt: [] }).filter((x) => x.file.endsWith("bad-nav2.mjs"));
+    check("R1: a navigate to chat.openai.com, copilot.microsoft.com and duckduckgo.com is flagged (3 lines, R1)", v2.length === 3 && v2.every((x) => x.kind === "R1"), JSON.stringify(v2));
     const ex = g.scan(t, { exempt: [{ file: S1 + "bad-nav.mjs", match: "Page.navigate", reason: "a reason of the owner" }] });
     check("an EXEMPT line is not flagged", ex.every((x) => !x.file.endsWith("bad-nav.mjs")), JSON.stringify(ex));
   } finally { rmTmp(t); }
@@ -117,6 +120,7 @@ const GB = "lib-browse-guard.mjs";
 const MUTANTS = [
   { name: "g1 the scan finds no engine URL", patches: [{ file: GB, from: "if (URL_LITERAL.test(text)) at(NAV_VERB.test(text) ? 'R1' : 'R2');", to: "if (false) at(NAV_VERB.test(text) ? 'R1' : 'R2');" }], expect: [/^R1: a Page\.navigate/, /^R2:/] },
   { name: "g2 the scan finds no operator", patches: [{ file: GB, from: "if (OPERATOR_IN_STRING.test(text) || URL_AS_QUERY.test(text)) at('R3');", to: "if (false) at('R3');" }], expect: [/^R3: an operator/, /^R3: a URL passed/] },
+  { name: "f2 duckduckgo dropped from the guard hosts", patches: [{ file: GB, from: "|duckduckgo\\\\.com", to: "" }], expect: [/^R1: a navigate to chat\.openai\.com/] },
   { name: "g3 an EXEMPT entry with no reason", patches: [{ file: GB, from: "reason: 'owner: the Google Maps tbm=map&pb= plain HTTP request is exempt (a plain request, no page, has not walled)'", to: "reason: ''" }], expect: [/^EXEMPT: every entry carries/] },
 ];
 
