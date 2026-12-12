@@ -1,12 +1,12 @@
 // Usage: node scripts/analysis-copy.mjs <url or profile:slug> --pewp <the run's .pewp folder> --out <folder> [--words <folder>] [--assets <folder>] [--book <file>]
-// The client's report of 6 to 8 pages, printed from the judge's analysis (AB-8, parts AU.S-4 and AU.D-47): <stem>.html and numbers-<date>.tsv, the stem always ending
-// -draft (a final copy needs a staff sign: --sign-by "<name>" writes it for the draft read, then --final makes the copy without -draft; client-copy-final.mjs). Reads only: <pewp>/analysis.json, analysis.checked.json, analysis.sheet.json and profile.json (and
+// The client's report of 6 to 8 pages, printed from the audit writer's answer only (AB-8, parts AU.S-4 and AU.D-47; owner via HEAD 19:19: never from the judge's analysis): <stem>.html and numbers-<date>.tsv, the stem always ending
+// -draft (a final copy needs a staff sign: --sign-by "<name>" writes it for the draft read, then --final makes the copy without -draft; client-copy-final.mjs). Reads only: <pewp>/writer.answer.json, writer.json, writer.sheet.json, writer/run.json and profile.json (and
 // internal/not-gathered.json when there is one), --words (default client-copy/ of the skill: fixes.json, how-we-work.json, backing.json), --assets (default
 // assets/client-copy/) and --book (default docs/product/1-product.md of the repository). Pages: the cover, the summary, one page for each section of the analysis
 // packed onto pages by their size in lines (analysis-shape.mjs: a page is about 40 lines; sections that fit share a page; at least 2 analysis pages at least half
 // full are needed; a page with little on it is set larger, class roomy), the plan, the last page; the title says only what the sections held (SEO, AI search, local; AB-8b); a business with a site and one with none are built the same way. Every pointer is filled from its row of the sheet, every value and
 // every text is escaped for html. Starts no model, no browser, makes no network request. Nothing is written before every gate of client-copy-gates.mjs has passed.
-// Exit 0 built; 1 a STOP (one line on stderr, nothing written); 2 a usage fault (one line); 3 held: writer.json is there and holds no answer (the writer was skipped or failed), the last line is "BLOCKED: held: <why> | unblocks: <what>", nothing written.
+// Exit 0 built; 1 a STOP (one line on stderr, nothing written); 2 a usage fault (one line); 3 held: no writer.json, or one that holds no answer (the writer did not run, was skipped or failed), the last line is "BLOCKED: held: <why> | unblocks: <what>", no html and no sheet written.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -89,6 +89,12 @@ const readJson = (dir, file, what) => {
   try { return JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, "")); } catch { return stop("STOP: " + file + " is not JSON"); }
 };
 /** The copy is held (exit 3): the one BLOCKED line the runner reads. */
+/** Why the copy is held: no writer.json, or one that holds no answer (with the writer's outcome from writer/run.json). */
+const heldWhy = (pewp) => {
+  if (!fs.existsSync(path.join(pewp, "writer.json"))) return "the audit writer has not run for this run (no writer.json); the client copy is printed only from its answer, never from the judge's analysis";
+  let oc = "none"; try { oc = String(JSON.parse(fs.readFileSync(path.join(pewp, "writer", "run.json"), "utf8").replace(/^\uFEFF/, "")).outcome); } catch { /* none */ }
+  return "the audit writer wrote no client copy in this run (writer/run.json outcome: " + oc + "); the client copy is printed only from its answer, never from the judge's analysis";
+};
 const held = (why) => { const e = new Error("BLOCKED: held: " + why + " | unblocks: run audit-writer until it ends WRITER OK, then client-copy"); e.isHeld = true; throw e; };
 /** Every pointer of the analysis with the path it stands in, as analysis-check.mjs names the path. */
 const pointersOf = (v, at, out = []) => {
@@ -120,20 +126,18 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   for (const m of fs.readFileSync(cssFile, "utf8").matchAll(/url\(\s*["']?([^"')]+?)["']?\s*\)/g)) if (!/^(data:|https?:)/.test(m[1]) && !fs.existsSync(path.join(assetsDir, "fonts", m[1]))) stop("STOP: assets fonts/" + m[1] + " is missing");
   const logoUrl = pathToFileURL(logoFile).href;
 
-  // ---- the analysis: all four files there, checked after it was written, in its shape, every pointer with its row
-  // the audit writer's answer (writer.json holds a report) is what is printed; with none, the judge's analysis is (an older run, or a writer that was skipped)
+  // ---- the analysis: the audit writer's answer, in its shape, every pointer with its row
+  // the client copy is printed ONLY from the audit writer's answer (owner via HEAD 19:19: no copy from the old path ever goes to the client). No writer.json (a run from before the
+  // writer, a hand run) or one with no answer (skipped, failed, refused: the writer leaves {}) holds the copy; the judge's files are never read here. The reason is the run's own line, never the copy's.
   let writerRaw = null; try { writerRaw = JSON.parse(fs.readFileSync(path.join(pewp, "writer.json"), "utf8").replace(/^\uFEFF/, "")); } catch { /* none */ }
   const fromWriter = isObj(writerRaw) && Array.isArray(writerRaw.sections);
-  // a writer that ran and wrote no answer (skipped, failed, refused: it leaves writer.json {}) holds the copy: the judge's analysis is never printed for the client (owner via HEAD 19:19); the reason is the run's own line, never the copy's
-  if (fs.existsSync(path.join(pewp, "writer.json")) && !fromWriter) { let oc = "none"; try { oc = String(JSON.parse(fs.readFileSync(path.join(pewp, "writer", "run.json"), "utf8").replace(/^\uFEFF/, "")).outcome); } catch { /* none */ } held("the audit writer wrote no client copy in this run (writer/run.json outcome: " + oc + "); the judge's analysis is never printed for the client"); }
-  const analysis0 = readJson(pewp, fromWriter ? "writer.answer.json" : "analysis.json");
+  if (!fromWriter) held(heldWhy(pewp));
+  const files = ["writer.answer.json", "writer.json", "writer.sheet.json"];
+  const analysis0 = readJson(pewp, files[0]);
   const { charts: chartSpecs = [], ...analysis } = isObj(analysis0) ? analysis0 : {};
-  const checked = fromWriter ? writerRaw : readJson(pewp, "analysis.checked.json");
-  const sheetFile = readJson(pewp, fromWriter ? "writer.sheet.json" : "analysis.sheet.json");
+  const checked = readJson(pewp, files[1]);
+  const sheetFile = readJson(pewp, files[2]);
   const profile = readJson(pewp, "profile.json");
-  const mt = (f) => fs.statSync(path.join(pewp, f)).mtimeMs;
-  const stale = !fromWriter && (mt("analysis.checked.json") < mt("analysis.json") || mt("analysis.sheet.json") < mt("analysis.json"));
-  if (stale) stop("STOP: the analysis was not checked after it was written");
   if (!isObj(analysis) || !isObj(checked) || !isObj(sheetFile) || !Array.isArray(sheetFile.rows) || !isObj(profile)) stop("STOP: the analysis files are not of the form analysis-check.mjs writes");
   const gatheredStations = (Array.isArray(profile.stations) ? profile.stations : []).filter((st) => (Array.isArray(st?.steps) ? st.steps : []).some((sp) => sp.bucket === "gathered")).map((st) => String(st.id));
   const bad = checkShape(analysis, { gatheredStations, fixIds: fixes.map((f) => f.id), floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: fileTopicsOf(profile) }); // the floor of pages is stopped on below, in the copy's own words

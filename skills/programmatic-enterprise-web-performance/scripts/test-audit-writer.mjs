@@ -32,7 +32,8 @@ if (A.includes("--mutants")) {
     { id: "summary-page-unset", file: "analysis-copy.mjs", from: "  page = 2;   // the rows of the summary page are page 2 also when no line of \"have\" sets it\n", to: "", red: "case 12:" },
     { id: "answer-file-not-written", file: "audit-writer.mjs", from: "  fs.writeFileSync(outputs[2], JSON.stringify(answerObj, null, 1) + \"\\n\");", to: "  void 0;", red: "case 12:" },
     { id: "copy-floor-off", file: "lib-writer-check.mjs", from: "floor: true, fixEvidence", to: "floor: false, fixEvidence", red: "case 14:" },
-    { id: "held-copy-falls-back-to-judge", file: "analysis-copy.mjs", from: 'if (fs.existsSync(path.join(pewp, "writer.json")) && !fromWriter) {', to: "if (false) {", red: "case 15:" },
+    { id: "held-copy-falls-back-to-judge", file: "analysis-copy.mjs", from: "if (!fromWriter) held(heldWhy(pewp));", to: "", red: "case 15:" },
+    { id: "old-judge-path-back", file: "analysis-copy.mjs", from: 'if (!fromWriter) held(heldWhy(pewp));\n  const files = ["writer.answer.json", "writer.json", "writer.sheet.json"];', to: 'if (!fromWriter && fs.existsSync(path.join(pewp, "writer.json"))) held(heldWhy(pewp));\n  const files = fromWriter ? ["writer.answer.json", "writer.json", "writer.sheet.json"] : ["analysis.json", "analysis.checked.json", "analysis.sheet.json"];', red: "case 16:" },
     { id: "skipped-writer-leaves-no-file", file: "audit-writer.mjs", from: 'clear = () => { for (const f of outputs) fs.writeFileSync(f, "{}\\n"); };', to: 'clear = () => { for (const f of outputs) if (fs.existsSync(f)) fs.writeFileSync(f, "{}\\n"); };', red: "case 15:" },
     { id: "writer-step-not-before-copy", file: "../pipeline.json", from: "    \"analysis-judge\",\n    \"audit-writer\",\n    \"verify\"", to: "    \"analysis-judge\",\n    \"verify\"", red: "case 13:" },
   ];
@@ -343,6 +344,21 @@ await run("case 15: NO OLD COPY: a writer that fails or is skipped never lets th
   const pj = JSON.parse(fs.readFileSync(path.join(skill, "pipeline.json"), "utf8")), by = Object.fromEntries(pj.steps.map((s) => [s.id, s]));
   if (!by["client-copy-pdf"].dependsOn.includes("client-copy")) bad.push("the PDF does not follow the copy");
   for (const id of ["client-copy", "audit-writer"]) if (by[id].needsAi === true && by[id].runsClaude) bad.push(id + " carries a Claude mark: its BLOCKED state would let the next step run");
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 16: NO WRITER, NO COPY: with no writer.json at all (a run from before the writer, or the copy run by hand) the copy builder ends exit 3 with the BLOCKED held line and writes nothing, though the judge's three files are there and valid", async () => {
+  const bad = [], m = mk(DATA_A, FA), pf = path.join(m.pewp, "profile.json"); wj(pf, { ...rd(pf), generatedAt: "2026-12-01T10:00:00Z" });
+  const r1 = await go(m, [GOOD_A]);
+  if (r1.code !== 0) return [false, "the good writer run: exit " + r1.code];
+  const { charts, ...judge } = rd(path.join(m.pewp, "writer.answer.json"));
+  wj(path.join(m.pewp, "analysis.json"), judge); wj(path.join(m.pewp, "analysis.checked.json"), rd(out(m).w)); wj(path.join(m.pewp, "analysis.sheet.json"), rd(out(m).sheet));
+  for (const f of ["writer.json", "writer.sheet.json", "writer.answer.json"]) fs.rmSync(path.join(m.pewp, f));
+  fs.rmSync(path.join(m.pewp, "writer"), { recursive: true, force: true });
+  const outDir = path.join(m.pewp, "client-copy"), c = spawnSync(process.execPath, [path.join(dir, "analysis-copy.mjs"), m.key, "--pewp", m.pewp, "--out", outDir, "--book", BOOK], { encoding: "utf8", timeout: 120000, cwd: tmp });
+  const lines = String(c.stdout || "").trim().split(/\r?\n/), last = lines[lines.length - 1] || "";
+  if (c.status !== 3 || !/^BLOCKED: held: .*no writer\.json.* \| unblocks: .*audit-writer/.test(last)) bad.push("copy exit " + c.status + " last line " + JSON.stringify(last.slice(0, 160)) + " " + String(c.stderr || "").trim().slice(0, 120));
+  const html = fs.existsSync(outDir) ? fs.readdirSync(outDir).filter((f) => /\.(html|tsv)$/.test(f)) : [];
+  if (html.length) bad.push("the judge's copy was printed: " + html.join());
   return [bad.length === 0, bad.join(" | ")];
 });
 }
