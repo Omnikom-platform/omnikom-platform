@@ -12,11 +12,12 @@ import { fileURLToPath } from "node:url";
 import { context, slug, J, placeInQuery, allPlaces, readStep } from "./research-lib.mjs";
 import { ROBOT_PAGE, suggestVerdict } from "./lib-lanes.mjs";
 import { reachEngine, typeQuery, typePhrase, checkQuery, START_PAGE, EXPR_BOX, EXPR_BOXVALUE } from "./lib-reach-engine.mjs";
-import { sheetPhrases } from "./lib-phrase-sheet.mjs";
+import { sheetPhrases, intakeFromBusiness, loadTemplates } from "./lib-phrase-sheet.mjs";
 import { isMain } from "./lib-main.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const NO_READER = [
   ["Bing site: check", "no reader: read-bing.mjs reads results pages, the site: check needs its own run", "a reader pinned to site:<domain> that passes on siteResultsVerdict"],
+  ["Bing Maps local results", "no typed reader in the lanes: collector/src/bing-local.mjs (bingLocal, reached by name, BROWSE-LIKE-A-PERSON B2B, check/seo/browse-collector-2) is not on this base and needs a patchright launch and the US exit", "that branch landed, plus a latitude and longitude for every sheet bingmaps line (stream-collect geoFor), then one call of bingLocal per line from the lane"],
   ["Meta ad library", "no reader for the Meta ad library page", "a reader in the work browser that passes on the advertiser name"],
   ["Copilot", "no engine selectors in work-browser-engines.json (NOT SET)", "the selectors, measured on the signed-in page"],
   ["ChatGPT", "chatgpt selectors are NOT SET in work-browser-engines.json", "the selectors, measured on the signed-in page"],
@@ -56,6 +57,13 @@ export async function suggestByTyping({ conn, engine = "bing", phrases, reach = 
 // Google suggestions (BROWSE-LIKE-A-PERSON B3D): Google is reached by NAME once, each sheet phrase is typed in Google's own box WITHOUT Enter, and the autocomplete list the box shows is read.
 export const googleSheetPhrases = (pewp, sheet = sheetPhrases) => sheet(pewp, "google").map((l) => l.phrase);
 export const adsSheetPhrases = (pewp, sheet = sheetPhrases) => sheet(pewp, "adstransparency");   // lines: the ads library's advertiser names (the brand lines)
+// the advertisers: the business name and each competitor's name, from the prep the sheet was built from (business.json through intakeFromBusiness); the sheet's "sheet ok" is required first
+export function adsAdvertisers(pewp, sheet = sheetPhrases) {
+  sheet(pewp, "adstransparency");   // WAIT or BLOCKED before any name is read
+  const i = intakeFromBusiness(J(path.join(pewp, "business.json")) || {}), cap = loadTemplates().caps?.adstransparency ?? 5, seen = new Set(), out = [];
+  for (const v of [i.name?.value, ...i.competitors.map((c) => c.value)]) { if (!v || seen.has(v.toLowerCase())) continue; seen.add(v.toLowerCase()); out.push({ phrase: v, advertiser: slug(v) }); }
+  return out.slice(0, cap);
+}
 export const EXPR_SUGGEST = '({text:(document.body?document.body.innerText:"").slice(0,5000),list:Array.prototype.map.call(document.querySelectorAll("[role=listbox] [role=option], ul[role=listbox] li"),function(e){return (e.innerText||"").split("\\n")[0].trim()}).filter(Boolean)})';
 const readSuggestBox = async (conn) => { const r = await conn.send("Runtime.evaluate", { expression: EXPR_SUGGEST, returnByValue: true }); return r?.result?.value || { text: "", list: [] }; };
 const evalV = async (conn, expression) => { try { const r = await conn.send("Runtime.evaluate", { expression, returnByValue: true }); return r?.result?.value ?? null; } catch { return null; } };
@@ -102,6 +110,10 @@ export function putSuggest({ pewp, seed, engine, list, language = "en", city = n
   wr(file, { seed, engine, capturedAt: new Date().toISOString(), browser: "typed in the engine's own box (reached by name)", language, location: { requested: city, footer: city ? "the seed names the place: " + city : "no place in the seed" }, method: "typed", suggestions: list });
   return file;
 }
+// writes the typed suggestions of one engine to the importers' files
+export function putSuggestRows({ pewp, engine, rows, language = "en", places = [] }) {
+  return rows.map((r) => putSuggest({ pewp, seed: r.seed, engine, list: r.list, language, city: placeInQuery(r.seed, places || [])?.label || null }));
+}
 // the ads library page after the advertiser is typed: it must name the advertiser; "no ads" is a result; a count is a result; anything else is blocked
 export function adsVerdict(name, text) {
   const t = String(text || "");
@@ -113,14 +125,14 @@ export function adsVerdict(name, text) {
 }
 // the file import-ads.mjs reads (the old request reader's shape): captures/ads/<advertiser>-google-transparency.json
 export function putAds({ pewp, advertiser, verdict }) {
-  wr(path.join(pewp, "captures", "ads", advertiser + "-google-transparency.json"), { advertiser, library: "google-transparency", region: null, capturedAt: new Date().toISOString(), browser: "typed in the library's own box (reached by name)", url: null, running: verdict.running, ...(verdict.running ? { adCount: verdict.adCount, since: verdict.since, formats: verdict.formats } : {}) });
+  wr(path.join(pewp, "captures", "ads", slug(advertiser) + "-google-transparency.json"), { advertiser, library: "google-transparency", region: null, capturedAt: new Date().toISOString(), browser: "typed in the library's own box (reached by name)", url: null, running: verdict.running, ...(verdict.running ? { adCount: verdict.adCount, since: verdict.since, formats: verdict.formats } : {}) });
 }
 const readPageText = async (conn) => ({ text: String(await evalV(conn, '(document.body?document.body.innerText:"").slice(0,5000)') || "") });
-// the ads library is reached by NAME; each advertiser (a sheet line) is typed in its own box; the first line is the client, the others are named by their phrase
+// the ads library is reached by NAME; each advertiser (adsAdvertisers: the business and its competitors, by their real names) is typed in its own box; the file is named by a slug of the name
 export async function adsByTyping({ conn, pewp, lines, reach = reachEngine, type = typeQuery, read = readPageText, sleep = (n) => new Promise((r) => setTimeout(r, n)), pauseMs = 2000, deadline = Infinity, now = Date.now, opts = {} }) {
   const left = [], stops = []; let wrote = 0, last = 0, reached = null;
   for (const [i, l] of lines.entries()) {
-    const advertiser = i === 0 ? "client" : slug(l.phrase), miss = (why) => left.push({ advertiser: l.phrase, library: "google-transparency", lane: "work", why });
+    const advertiser = l.phrase, miss = (why) => left.push({ advertiser: l.phrase, library: "google-transparency", lane: "work", why });
     if (now() > deadline) { miss("the lane's time ended"); continue; }
     if (stops.length) { miss("stopped: " + stops[0].reason); continue; }
     const wait = last + pauseMs - now(); if (wait > 0) await sleep(wait);
@@ -163,7 +175,8 @@ async function main() {
       out.stops.push(...s.stops);
       const b = ctx.business || J(path.join(ctx.pewp, "business.json")) || {}, places = allPlaces(ctx, (n) => readStep(ctx, n));
       const g = await suggestGoogleByTyping({ conn, phrases: googleSheetPhrases(ctx.pewp).slice(0, Number(val("max-seeds")) || 80), deadline });
-      for (const r of g.rows) putSuggest({ pewp: ctx.pewp, seed: r.seed, engine: "google", list: r.list, language: b?.market?.language || "en", city: placeInQuery(r.seed, places || [])?.label || null });
+      putSuggestRows({ pewp: ctx.pewp, engine: "google", rows: g.rows, language: b?.market?.language || "en", places });
+      putSuggestRows({ pewp: ctx.pewp, engine: "bing", rows: s.rows, language: b?.market?.language || "en", places });
       out.parts.googleSuggest = { kept: g.rows.length, setAside: g.set.length, set: g.set }; out.stops.push(...g.stops);
       fs.writeFileSync(path.join(lanes, "work-bing-suggest.json"), JSON.stringify(out.parts.bingSuggest, null, 1) + "\n");
     } catch (e) { out.blocked.push(blockedLine("Bing suggestions", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
@@ -171,7 +184,7 @@ async function main() {
     else out.parts.bingSuggest = { note: "asked only with --suggest (Bing, then Google, both typed)" };
     if (argv.includes("--ads")) { let c2 = null, t2 = null; try {   // the ads library, reached by name, one advertiser typed per sheet line
       c2 = await V.connect(port); t2 = await V.openPlain(c2, START_PAGE);
-      const a = await adsByTyping({ conn: { send: (m, p) => c2.send(m, p, t2.sessionId) }, pewp: ctx.pewp, lines: adsSheetPhrases(ctx.pewp), deadline });
+      const a = await adsByTyping({ conn: { send: (m, p) => c2.send(m, p, t2.sessionId) }, pewp: ctx.pewp, lines: adsAdvertisers(ctx.pewp), deadline });
       out.parts.ads = { asked: a.asked, wrote: a.wrote, left: a.left }; out.stops.push(...a.stops);
     } catch (e) { out.blocked.push(blockedLine("the ads library", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
     finally { if (t2) await V.closePage(c2, t2.targetId); c2?.close(); } }
