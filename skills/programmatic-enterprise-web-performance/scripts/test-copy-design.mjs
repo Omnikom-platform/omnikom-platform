@@ -485,19 +485,18 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 { const [ok, detail] = T(() => {
   const bad = [];
-  const stopRun = (patch) => { const r = makeRun({ ...A(), patch: { "local/2026-11-13/grid.json": patch } }); return stopOf(() => collect(cfgOf(r, clientFor(r.spec)))); };
-  const want = (name, got, text) => { if (!got.startsWith("STOP: ") || !got.includes(text)) bad.push(`${name}: ${got || "(built)"}`); };
-  want("plan.n 4", stopRun((j) => { j.plan.n = 4; j.solv.forEach((x) => { x.points = 16; }); }), "has plan.n 4");
-  want("pointsIn3Pack", stopRun((j) => { j.solv[0].pointsIn3Pack += 1; }), "pointsIn3Pack is");
-  want("pointsInPack", stopRun((j) => { j.solv[0].pointsInPack += 1; }), "pointsInPack is");
-  want("no position", stopRun((j) => { delete j.points[3].position; }), "STOP: .pewp/local/2026-11-13/grid.json has no points[3].position");
-  want("row 4", stopRun((j) => { j.points[3].row = 4; }), "row and column");
+    const want = (name, patch, text) => { const r = makeRun({ ...A(), patch: { "local/2026-11-13/grid.json": patch } }); wantDrop(bad, name, () => collect(cfgOf(r, clientFor(r.spec))), "maps-tiles", text); };   // a grid file of the wrong shape leaves the Maps tiles out (SHAPEDROP), never the copy
+  want("plan.n 4", (j) => { j.plan.n = 4; j.solv.forEach((x) => { x.points = 16; }); }, "has plan.n 4");
+  want("pointsIn3Pack", (j) => { j.solv[0].pointsIn3Pack += 1; }, "pointsIn3Pack is");
+  want("pointsInPack", (j) => { j.solv[0].pointsInPack += 1; }, "pointsInPack is");
+  want("no position", (j) => { delete j.points[3].position; }, "grid.json has no points[3].position");
+  want("row 4", (j) => { j.points[3].row = 4; }, "row and column");
   const r = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.summary.engines[1].status = "blocked"; } } });
   wantDrop(bad, "gemini not ok", () => collect(cfgOf(r, clientFor(r.spec))), "ai", "has no gemini answer with status ok (blocked)");
   const r0 = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.summary.engines = j.summary.engines.filter((e) => e.engine !== "gemini"); } } });
   wantDrop(bad, "gemini not on file", () => collect(cfgOf(r0, clientFor(r0.spec))), "ai", "has no gemini answer with status ok (not on file)");
   return [bad.length === 0, bad.join(" | ")];
-}); check("case 4: THE DATA STOPS: plan.n 4, a solv count that its points do not show (top three, in the list), a point without position, a point outside the 3 by 3, an assistant not ok leaves the AI section out", ok, detail); }
+}); check("case 4: THE DATA DROPS: plan.n 4, a solv count that its points do not show (top three, in the list), a point without position, a point outside the 3 by 3, an assistant not ok leaves the AI section out", ok, detail); }
 
 { const [ok, detail] = T(() => {
   if (bA.err) return [false, bA.err];
@@ -763,10 +762,11 @@ const firstAt = (j) => j.points.findIndex((p) => p.query === queryA);
   if (colA.D.usLinks !== null || ((colA.S.usLinks || [])[0] || {}).value !== "not in graph") bad.push(`usLinks of run A: ${colA.D.usLinks} / ${JSON.stringify((colA.S.usLinks || [])[0])}`);
   const rC = makeRun({ ...A(), ourInGraph: true }), colC = withCol(rC, clientFor(rC.spec));
   if (colC.D.usLinks !== 3 || colC.S.usLinks[0].value !== "3") bad.push(`usLinks when in the graph: ${colC.D.usLinks} / ${colC.S.usLinks[0].value}`);
-  wantStop(bad, "pack row without position", gridStop((j) => { delete j.points[firstAt(j)].pack[0].position; }), "].pack[0].position");
-  wantStop(bad, "pack row position 0", gridStop((j) => { j.points[firstAt(j)].pack[1].position = 0; }), "has no position");
+  const shownDrop = (name, patch, text) => { const r = makeRun({ ...A(), patch: { "local/2026-11-13/grid.json": patch } }); wantDrop(bad, name, () => withCol(r, clientFor(r.spec)), "maps-shown", text); };
+  shownDrop("pack row without position", (j) => { delete j.points[firstAt(j)].pack[0].position; }, "].pack[0].position");
+  shownDrop("pack row position 0", (j) => { j.points[firstAt(j)].pack[1].position = 0; }, "has no position");
   return [bad.length === 0, bad.join(" | ")];
-}); check("case 18: DATA mapShown and usLinks: who Maps shows in its first three (the pack rows at position 1 to 3, the profile name as the client although two points have ours null), one source in the grid file; usLinks null when not in the graph, 3 when in it; a pack row without position or with position 0 STOPs", ok, detail); }
+}); check("case 18: DATA mapShown and usLinks: who Maps shows in its first three (the pack rows at position 1 to 3, the profile name as the client although two points have ours null), one source in the grid file; usLinks null when not in the graph, 3 when in it; a pack row without position or with position 0 leaves the Maps list out", ok, detail); }
 
 { const [ok, detail] = T(() => {
   if (bA.err) return [false, bA.err];
