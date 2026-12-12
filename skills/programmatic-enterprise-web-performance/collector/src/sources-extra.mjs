@@ -3,7 +3,6 @@ import path from 'node:path';
 import { readPage } from './read.mjs';
 import { parseCard, cardToData } from './mapsList.mjs';
 import { read as usBrowserRead, phraseOfDomain } from './us-browser-reader.mjs';
-import { portForExit } from './exits.mjs';
 
 const pace = () => new Promise(r => setTimeout(r, 9000 + Math.random() * 6000)); // >=4s human pace per request
 
@@ -152,6 +151,7 @@ export async function reputation(subject, site, query, { egress = 'us', read = r
   if (!REP_SITES.includes(site)) return null;
   await paceFn();
   if (site === 'google') {   // PROFILE-WARM: Google is read by typing the query in the warm US Edge, never by the headless reader
+    const { portForExit } = await import('./exits.mjs');   // lazy: test-gather-filter copies this file into a folder without exits.mjs
     const r = await warmRead({ which: 'serp', query: query + ' reviews', pages: 1, withText: true, socksPort: portForExit(egress) ?? undefined }).catch(() => null);
     const ex = r && r.text ? reputationFromText(r.text) : null;
     if (!ex || ex.rating == null || ex.reviewCount == null) return { subject, site, listed: false, url: null, at: Date.now() };
