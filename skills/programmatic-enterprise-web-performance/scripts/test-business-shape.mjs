@@ -134,6 +134,7 @@ const ALLOW = [
   ["test-rivals.mjs",322,"e4f2333f"],
   ["test-sign-by-rule.mjs",32,"d637f0bc"],
   ["test-step-contracts.mjs",62,"6d71d49b"],
+  ["test-browse-readers.mjs",30,"a3f690e3"],
   ["test-step-contracts.mjs",66,"8bc1b80f"],
   ["test-step-contracts.mjs",161,"4015ddf3"],
   ["test-step-contracts.mjs",242,"c54dab9f"],

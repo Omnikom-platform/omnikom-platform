@@ -20,7 +20,6 @@ export const ENGINES = {
   copilot: { type: 'copilot', host: 'copilot.microsoft.com' },
   duckduckgo: { type: 'duckduckgo', host: 'duckduckgo.com' },
   gemini: { type: 'gemini', host: 'gemini.google.com' },
-  perplexity: { type: 'perplexity', host: 'www.perplexity.ai' },
   yelp: { type: 'yelp', host: 'www.yelp.com' },
   bbb: { type: 'bbb', host: 'www.bbb.org' },
   trustpilot: { type: 'trustpilot', host: 'www.trustpilot.com' },
