@@ -92,6 +92,14 @@ export const EXEMPT = [
   { file: 'skills/programmatic-enterprise-web-performance/scripts/research-bing.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/sitemap-submit.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/measure-sources.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs', match: 'bing.com/maps?q=', reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/scripts/request-lane.mjs', match: 'bing.com/maps/overlaybfpr', reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: 'bing.com/search?q=', reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: "indexFetch('site:' + d", reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs', match: "origin: 'https://www.bing.com'", reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs', match: "ctx.cookies('https://www.bing.com')", reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs', match: "https://www.bing.com/maps')", reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: "'curl.exe', ['-s', '-m', '25'", reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
 ];
 
 // a violation is pending when an entry names its file and a substring of its line
