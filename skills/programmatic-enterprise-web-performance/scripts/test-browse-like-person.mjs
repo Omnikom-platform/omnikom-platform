@@ -65,6 +65,9 @@ async function scenarios(dir) {
     const ih = vi.filter((x) => x.file.endsWith("ind-helper.mjs"));
     check("indirect (ii): a helper that navigates its argument, called with an engine URL, is flagged R1 on the call line", ih.some((x) => x.line === 4 && x.kind === "R1"), JSON.stringify(ih));
     check("indirect (iii): a non-engine URL through a variable or a helper stays clean", vi.filter((x) => x.file.endsWith("ind-clean.mjs")).length === 0, JSON.stringify(vi.filter((x) => x.file.endsWith("ind-clean.mjs"))));
+    writeFile(path.join(t, S1, "bad-nav3.mjs"), ["https://www.google.co.uk/search?q=", "https://www.google.de/search?q=", "https://www.google.com.eg/search?q=", "https://images.google.com/search?q=", "https://www.bing.com/search?q=", "https://gemini.google.com/app?q="].map((u) => "await conn.send('Page.navigate', { url: '" + u + "' + q });").join("\n") + "\nconst ok = 'https://www.googleapis.com/x'; await conn.send('Page.navigate', { url: 'https://www.example.de/' });\n");
+    const v3 = g.scan(t, { exempt: [] }).filter((x) => x.file.endsWith("bad-nav3.mjs"));
+    check("R1: a navigate to google.co.uk, google.de, google.com.eg, images.google.com, bing and gemini is flagged (6 lines, R1); googleapis and example.de are not", v3.length === 6 && v3.every((x) => x.kind === "R1" && x.line <= 6), JSON.stringify(v3));
     const ex = g.scan(t, { exempt: [{ file: S1 + "bad-nav.mjs", match: "Page.navigate", reason: "a reason of the owner" }] });
     check("an EXEMPT line is not flagged", ex.every((x) => !x.file.endsWith("bad-nav.mjs")), JSON.stringify(ex));
   } finally { rmTmp(t); }
@@ -81,6 +84,7 @@ const MUTANTS = [
   { name: "f2 duckduckgo dropped from the guard hosts", patches: [{ file: GB, from: "|duckduckgo\\\\.com", to: "" }], expect: [/^R1: a navigate to chat\.openai\.com/] },
   { name: "g4 the variable data-flow step removed", patches: [{ file: GB, from: "else if ((INDIRECT_VERB.test(text) && [...tainted[i]].some((n) => word(n, text))) || (viaHelper && [...tainted[i]].some((n) => word(n, text)))) at('R1');", to: "" }], expect: [/^indirect \(i\)/] },
   { name: "g5 the helper step removed", patches: [{ file: GB, from: "at(NAV_VERB.test(text) || viaHelper ? 'R1' : 'R2')", to: "at(NAV_VERB.test(text) ? 'R1' : 'R2')" }], expect: [/^indirect \(ii\)/] },
+  { name: "z1 the guard host list knows only google.com", patches: [{ file: GB, from: "google\\\\.(?:com?\\\\.)?[a-z]{2,3}", to: "google\\\\.com" }], expect: [/^R1: a navigate to google\.co\.uk/] },
   { name: "g3 an EXEMPT entry with no reason", patches: [{ file: GB, from: "reason: 'owner: the Google Maps tbm=map&pb= plain HTTP request is exempt (a plain request, no page, has not walled)'", to: "reason: ''" }], expect: [/^EXEMPT: every entry carries/] },
 ];
 
