@@ -11,6 +11,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { context } from "./research-lib.mjs";
 import { judgeRecord, LANE_MIN } from "./lib-lanes.mjs";
+import { writeTiming, formatTable } from "./lib-run-timing.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SCRIPTS = process.env.RUN_LANES_SCRIPTS || HERE, BOUND_MS = Number(process.env.RUN_LANES_BOUND_MS) || 0;   // both only for the test: stub steps, a short bound
 const run = (script, args, limitMs) => new Promise((res) => {
@@ -47,6 +48,10 @@ async function main() {
   rec.googleMaps = "NOT MEASURED, waits AUDIT-MAPS"; rec.zillow = "STOPPED (robot page 00:16), NOT MEASURED: no Zillow request in any lane until 2026-12-02 00:16"; rec.googleResults = "NOT MEASURED, waits RESULTS-READER"; rec.googleSiteCheck = "NOT MEASURED, waits RESULTS-READER";
   fs.writeFileSync(path.join(ctx.pewp, "lanes.json"), JSON.stringify(rec, null, 1) + "\n");
   const j = judgeRecord(rec);
+  // run-timing.json (BROWSE-TIMING): a row per step and lane that ran; the desktop queue has none (it is run elsewhere); a lane's stations come from its own lane file
+  const row = (n, r, extra = {}) => ({ name: n, startedAt: r.startedAt, endedAt: r.endedAt, exit: r.exit, blocked: [3, 4].includes(r.exit) || r.endedOnBound === true, ...extra });
+  const timing = writeTiming(ctx.pewp, { steps: rec.steps.map((s) => row(s.id, s)), lanes: [["request", rq], ["work", wk]].map(([n, r]) => row(n, r, { stations: rj(n + ".json")?.stations || [] })) });
+  console.log(formatTable(timing));
   console.log("LANES: first answer " + (rec.firstAnswerAt ? j.firstAnswerMin + " min" : "NOT MET (" + rec.firstAnswer.replace(/^NOT MET: /, "") + ")") + ", request " + j.laneMin.request + " min, work " + j.laneMin.work + " min, desktop " + (rec.lanes.desktop.state || "run") + ", " + rec.stops.length + " stops | Google Maps: NOT MEASURED, waits AUDIT-MAPS | JUDGE " + (j.ok ? "ok" : j.problems.join("; ")));
   process.exit(j.ok ? 0 : 1);
 }

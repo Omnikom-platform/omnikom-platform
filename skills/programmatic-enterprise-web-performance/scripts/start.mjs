@@ -47,6 +47,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { locate, load, save, init, SKILL_HOME, olderRunNote } from "./state.mjs";
 import { runFolderOf } from "./lib-home.mjs";
+import { writeTiming, readTiming, formatTable } from "./lib-run-timing.mjs";
 import { latestComplete } from "./live-target.mjs";
 import os from "node:os";
 import { loadManifest, validateManifest, runOrder, substitute, evidenceState, stepOutcome, stepKind, describe, globPaths, hasGlob, adoptStep } from "./lib-pipeline.mjs";
@@ -401,6 +402,7 @@ async function runManifestLoop() {
     for (const id of idList(val("--adopt"))) if (statusOf(byName.get(id)).status !== "done") tryAdopt(byName.get(id));
   }
   const queue = forced ? [byName.get(forced)] : SEQ;
+  let timedHere = false;
   setRun("running", queue[0]?.name || null, "");
   if (forced) {
     const s = byName.get(forced);
@@ -443,6 +445,7 @@ async function runManifestLoop() {
     const out = await runScript(c, s.name);
     RAN.push({ stage: s.name, script: c.script, args: c.args, code: out.code, out: out.out });
     const v = out.notBuilt ? { outcome: "blocked", message: out.out } : out.timedOut ? { outcome: "fail", message: `timed out after ${c.timeoutMin || timeoutMs / 60_000} min` } : s.judge(out, t0);
+    try { writeTiming(runLoc.pewp, { steps: [{ name: s.name, startedAt: new Date(t0).toISOString(), endedAt: new Date().toISOString(), exit: out.code, blocked: v.outcome === "blocked" }] }); timedHere = true; } catch {}   // run-timing.json: a row only for a step that ran (BROWSE-TIMING)
     if (v.outcome === "done") { markDone(s); console.log(`${s.name}: done${v.message ? `. ${v.message}` : ""}`); res.set(s.name, "done"); continue; }
     if (v.outcome === "skipped") { markDone(s, {}, { skipped: String(v.message).slice(0, 300) }); console.log(`${s.name}: SKIPPED: ${v.message}`); res.set(s.name, "skipped"); continue; }
     if (v.outcome === "blocked") { persist((x) => { x.stages[s.name] = { blocked: String(v.message).slice(0, 300), at: new Date().toISOString() }; }); console.log(`${s.name}: BLOCKED: ${v.message}`); blockedNotes.push(`${s.name}: ${v.message}`); res.set(s.name, "blocked"); continue; }
@@ -450,6 +453,7 @@ async function runManifestLoop() {
     if (v.outcome === "needs-input") { setRun("needs-input", s.name, v.message); console.log(v.message); return 3; }
     persist((x) => { x.stages[s.name] = { failed: String(v.message).slice(0, 300), at: new Date().toISOString() }; }); setRun("failed", s.name, v.message); console.log(`FAILED stage=${s.name}: ${v.message}`); return 1;
   }
+  if (timedHere) try { console.log(formatTable(readTiming(runLoc.pewp))); } catch {}
   const after2 = SEQ.map((x) => ({ s: x, ...statusOf(x) }));
   persist((x) => { for (const r of after2) if (x.stages[r.s.name]) { if (r.status === "stale") x.stages[r.s.name].stale = { markedAt: new Date().toISOString(), changed: r.changed }; else delete x.stages[r.s.name].stale; } });
   if (forced) { const stale = after2.filter((r) => r.status === "stale").map((r) => r.s.name); if (stale.length) console.log(`marked stale in state.json (their inputs changed): ${stale.join(", ")}; the next start --go re-runs them`); }

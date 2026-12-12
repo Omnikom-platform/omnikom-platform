@@ -15,6 +15,16 @@
       "example": "omnikom gsc sitemap omnikom.io https://omnikom.io/sitemap.xml",
       "timeoutMinutes": 30
     },
+    "run timing": {
+      "script": "skills/programmatic-enterprise-web-performance/scripts/lib-run-timing.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-run-timing.mjs",
+      "summary": "Print the run-timing table of an audit run folder (run-timing.json)",
+      "usage": "omnikom run timing <run folder>",
+      "args": "<run folder>: the folder that holds run-timing.json (the run's .pewp folder)",
+      "flags": {},
+      "exits": { "0": "the table is printed", "1": "the folder has no run-timing.json" },
+      "output": "one line per step and lane that ran (time, exit, ok or BLOCKED), the stations of a browser lane, and the total",
+      "example": "omnikom run timing site-checks/example.test/.pewp"
+    },
     "map page": {
       "script": "tools/icm/map-page.mjs", "test": "tools/icm/test/map.mjs",
       "summary": "Write the progress map as one self-contained HTML page (the head publishes it)",
