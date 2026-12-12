@@ -521,6 +521,25 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     r = await resume(s, ['--again', 'b']);
     check('seo resume takes no --again [again]', r.exit === 2 && r.json.error.includes('takes no --again') && starts(s, 'b') === 2, r.all.slice(0, 300));
 
+
+    // ================================================================ resume --only after gather steps ended BLOCKED (the lanes a run left BLOCKED are redone alone, nothing already RUN is gathered again) [resumegather]
+    {
+      const gb = id => S(id, { script: 'scripts/blocked.mjs' });
+      const mf = blocked => M(blocked ? gb('g1') : S('g1'), blocked ? gb('g2') : S('g2'), S('n'), S('k'), S('x1', { dependsOn: ['g1'], inputs: ['{pewp}/g1.json'] }), S('x2', { dependsOn: ['g2'], inputs: ['{pewp}/g2.json'] }), S('c', { dependsOn: ['x1', 'x2'], inputs: ['{pewp}/x1.json', '{pewp}/x2.json'] }), S('z', { dependsOn: ['c'], inputs: ['{pewp}/c.json'] }));
+      const gs = site(mf(true));
+      let gr = await run(gs);
+      const cnt = () => ['g1', 'g2', 'n', 'k', 'x1', 'x2', 'c', 'z'].map(i => starts(gs, i)).join();
+      check('seo resume --only [resumegather]: the first run leaves the two gather steps BLOCKED, the ones after them BLOCKED by them and never started, the free ones RUN', row(gr, 'g1').state === 'BLOCKED' && row(gr, 'g2').state === 'BLOCKED' && row(gr, 'x1').state === 'BLOCKED' && row(gr, 'n').state === 'RUN' && row(gr, 'k').state === 'RUN' && cnt() === '1,1,1,1,0,0,0,0', cnt() + JSON.stringify(states(gr)));
+      writeFileSync(join(gs.skill, 'pipeline.json'), JSON.stringify(mf(false), null, 1));   // the lane is open now (the reader works)
+      gr = await run(gs, ['--only', 'g1,g2,x1,x2']);
+      check('seo run --only <blocked lanes + the steps after them> [resumegather]: those four start once, no other gather step starts, the steps after the named ones (c, z) stay unstarted', cnt() === '2,2,1,1,1,1,0,0', cnt());
+      check('seo run --only [resumegather]: the blocked steps and the ones after them are RUN now, the finished ones are still RUN (kept), c and z are not run', ['g1', 'g2', 'x1', 'x2', 'n', 'k'].every(i => row(gr, i).state === 'RUN') && row(gr, 'c').state !== 'RUN' && row(gr, 'z').state !== 'RUN', JSON.stringify(states(gr)));
+      gr = await run(gs, ['--only', 'n,k,g1,x1,c']);
+      check('seo run --only naming a step that is RUN redoes nothing without --fresh, and starts only the one step not yet run (c) [resumegather]', cnt() === '2,2,1,1,1,1,1,0' && row(gr, 'n').how === 'already done' && row(gr, 'c').state === 'RUN', cnt() + JSON.stringify(states(gr)));
+      gr = await run(gs, ['--only', 'n', '--fresh']);
+      check('seo run --only n --fresh redoes n alone (the control: the checks above can fail) [resumegather]', cnt() === '2,2,2,1,1,1,1,0', cnt());
+    }
+
     // ================================================================ --only: a step it did not select is neither run nor printed as done; the table says what the run log says [notsel]
     {
       let ns = site(M(W('wa'), S('b')));
