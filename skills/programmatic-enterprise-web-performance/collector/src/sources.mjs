@@ -1,7 +1,7 @@
 import { fetchDirect } from './fetchDirect.mjs';
 import { readPage as realReadPage } from './read.mjs';
 import { retire } from './profiles.mjs';
-import { read as usBrowserRead } from './us-browser-reader.mjs';
+import { read as usBrowserRead, phraseOfDomain } from './us-browser-reader.mjs';
 export { prepareExitProfile as prepareExit } from './us-browser-reader.mjs';   // stage 2 copies the other exits' profiles at the start of the run (HEAD 04:23)
 import { usReaderToFb, readSerp } from './us-browser-fallback.mjs';
 import { wallKindOf } from './stage2.mjs';
@@ -66,19 +66,20 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0', s
     return { type: 'serp', query: job.s.query, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, wall: r.wall, wallText: r.wallText, wallCapture: r.wallCapture, recovered: r.recovered, edgePid: r.edgePid, swaps, source: via, at: Date.now() };
   }
   if (job.type === 'index') {
-    // 'site:<domain>' is typed into the box of the warm US Edge reader (PROFILE-WARM, HEAD 03:32): no headless Google read
-    const fb = await serpViaUsBrowser({ s: { query: 'site:' + job.domain }, egress: job.egress, signal: job.signal, keepDir: job.keepDir }, seams.read).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
-    const serp = fb.serp, indexed = serp && (serp.resultStats || (serp.organic || []).length);
+    // the business name is typed into the box of the warm US Edge reader (no site: operator, HEAD 13:56): the results are matched by host, the indexed count is not measured
+    const fb = await serpViaUsBrowser({ s: { query: job.name || phraseOfDomain(job.domain) }, egress: job.egress, signal: job.signal, keepDir: job.keepDir }, seams.read).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
+    const serp = fb.serp ? { ...fb.serp, resultStats: null } : fb.serp;   // a typed name gives no site count: the stats of the page are never read as the indexed count
     const walled = fb.robot || fb.blocked;
-    return { type: 'index', domain: job.domain, status: serp ? 200 : null, result: indexed ? 'PASS' : walled ? 'BLOCK' : serp ? 'PASS' : 'ERROR', serp, wall: fb.wallKind, wallText: fb.wallText, diag: fb.error ? { reason: fb.error } : undefined, swaps: 0, source: 'google-index', at: Date.now() };
+    return { type: 'index', domain: job.domain, indexedCount: null, note: 'indexed count not measured', status: serp ? 200 : null, result: walled ? 'BLOCK' : serp ? 'PASS' : 'ERROR', serp, wall: fb.wallKind, wallText: fb.wallText, diag: fb.error ? { reason: fb.error } : undefined, swaps: 0, source: 'google-index', at: Date.now() };
   }
   if (job.type === 'localpack') {
     const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url: null, reach: { engine: 'maps', query: job.s.query }, selector: 'a[href*="/maps/place"], div[role="feed"] div[role="article"]', egress: job.egress || 'us', profileId: p, headless: h, device: 'desktop' }));
     return { type: 'localpack', query: job.s.query, city: job.s.city, status: r.status, result: r.result, places: (r.names || []).slice(0, 10), diag: r.diag, swaps, source: 'google-maps', at: Date.now() };
   }
   if (job.type === 'directory') {
-    const url = job.dir.url.replace('{city}', encodeURIComponent(job.city.city + ', ' + job.city.state));
-    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, selector: job.dir.selector, egress: job.egress || 'us', profileId: p, headless: h }));
+    // the directory is reached by its engine name (start-page box), then the phrase is typed in its own box: no directory url is built (same shape as profile.mjs directoryReach: dir.engine, dir.search)
+    const reach = { engine: job.dir.engine, query: String(job.dir.search || '').replace('{city}', job.city.city + ', ' + job.city.state) };
+    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url: null, reach, selector: job.dir.selector, egress: job.egress || 'us', profileId: p, headless: h }));
     return { type: 'directory', dir: job.dir.name, city: job.city.city, status: r.status, result: r.result, listings: (r.listings || r.names || []).slice(0, 10), diag: r.diag, swaps, source: job.dir.name, at: Date.now() };
   }
   if (job.type === 'bing-serp') {
