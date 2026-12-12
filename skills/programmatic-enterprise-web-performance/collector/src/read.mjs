@@ -1,13 +1,20 @@
 import { classifyBlock } from './diagnose.mjs';
 import { googleTyped } from '../../scripts/lib-google-typed.mjs';
-import { EXEMPT } from '../../scripts/lib-browse-guard.mjs';
-import { START_PAGE, reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
+import { START_PAGE, ENGINES, reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
 // The entry url of a read (CLAUDE.md rule 4, BROWSE-LIKE-A-PERSON): a typed or reached read opens the browser's own start page, never an engine link.
-// strict (default ON): an engine host as the url is refused (throw). allow: true passes only a request an EXEMPT entry of lib-browse-guard.mjs names (the tbm=map plain request).
-export const ENGINE_HOST = /(^|\.)(google\.com|bing\.com)$/i;
-export function entryUrl({ url, typed = null, reach = null, strict = true, allow = false }) {
+// strict (default ON): any search or AI engine host as the url is refused (throw): every ENGINES host and alt with its subdomains, Google with any country ending.
+// There is no allow option: the plain tbm=map request is not loaded by readPage (google-local.mjs makes it as a plain request, no page).
+// Same rule as isEngineHost of lib-reach-engine.mjs (ENGHOST branch); swap to that export when the trains join.
+const bareHost = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
+const ENGINE_HOSTS = [...new Set(Object.values(ENGINES).flatMap((e) => [e.host, ...(e.alt || [])]).map(bareHost))];
+const GOOGLE_FAMILY = /(^|\.)google\.(com?\.)?[a-z]{2,3}$/;
+export const isEngineUrl = (url) => {
+  let h = ''; try { h = new URL(String(url)).hostname.toLowerCase().replace(/\.+$/, ''); } catch { return false; }
+  return GOOGLE_FAMILY.test(h) || ENGINE_HOSTS.some((e) => h === e || h.endsWith('.' + e));
+};
+export function entryUrl({ url, typed = null, reach = null, strict = true }) {
   if (typed || reach) return START_PAGE;
-  if (strict && !(allow && EXEMPT.some((e) => String(url).includes(e.match)))) { let h = ''; try { h = new URL(url).hostname; } catch {} if (ENGINE_HOST.test(h)) throw new Error('engine host refused as an entry url (reach it with reachEngine): ' + h); }
+  if (strict && isEngineUrl(url)) throw new Error('engine host refused as an entry url (reach it with reachEngine): ' + new URL(String(url)).hostname);
   return url;
 }
 
@@ -87,7 +94,7 @@ async function clearInterstitial(page, ms = 45000) {
   return { cleared: !walled, reloads, clicks };
 }
 
-export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null, typed = null, reach = null, strict = true, allow = false }) {   // typed = { query, pages? }: Google is reached from the start page and the query typed into its box; reach = { engine, query }: the same for Bing or Maps; url is then not loaded
+export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null, typed = null, reach = null, strict = true }) {   // typed = { query, pages? }: Google is reached from the start page and the query typed into its box; reach = { engine, query }: the same for Bing or Maps; url is then not loaded
   const { launch, humanScroll } = await browserLib();
   const { ctx } = await launch({ profileId, egress, headless, device });
   const rec = { url, profileId, egress, device };
@@ -95,7 +102,7 @@ export async function readPage({ url, selector, egress = 'us', profileId = 'read
   let page;
   try {
     page = await ctx.newPage();
-    const resp = await page.goto(entryUrl({ url, typed, reach, strict, allow }), { waitUntil: 'domcontentloaded', timeout: 30000 });
+    const resp = await page.goto(entryUrl({ url, typed, reach, strict }), { waitUntil: 'domcontentloaded', timeout: 30000 });
     rec.status = resp ? resp.status() : null;
     const headers = resp ? await resp.allHeaders() : {};
     await page.waitForTimeout(rand(4500, 7000));                     // slower settle (owner: browser pace was too fast)

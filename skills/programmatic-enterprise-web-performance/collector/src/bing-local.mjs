@@ -57,6 +57,7 @@ export async function bingLocal(query, lat, lon, { egress = 'us', socksPort = 10
     if (!reached.ok) return { query, lat, lon, status: 'NOT_REACHED', businesses: [], note: 'Bing Maps was not reached: ' + reached.blocked, at: Date.now() };
     const typed = await typeQuery(conn, query, reachOpts);
     if (!typed.ok) return { query, lat, lon, status: 'NOT_REACHED', businesses: [], note: 'the Bing Maps box was not found', at: Date.now() };
+    if (!typed.matched) return { query, lat, lon, status: 'NOT_REACHED', businesses: [], note: 'BLOCKED: the Bing Maps box does not hold the query after typing: ' + JSON.stringify(typed.boxValue), at: Date.now() };
     await page.waitForTimeout(9000);
     await page.mouse.wheel(0, 600).catch(() => {});
     await page.waitForTimeout(5000);
