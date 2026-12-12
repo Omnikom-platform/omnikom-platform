@@ -19,8 +19,6 @@ const P = "skills/programmatic-enterprise-web-performance/";
 const PENDING = [
   {"file":"scripts/lib-google-typed.mjs","match":"export const HOME = 'https://www.google.com/?hl=en&gl=us';","row":"A lib-google-typed.mjs:6, :50 (NAVIGATE)","wave":"wave 2"},
   {"file":"scripts/lib-google-typed.mjs","match":"if (!atHome) { await conn.send('Page.enable', {}); await conn.send('Page.navigate', { url:","row":"A lib-google-typed.mjs:6, :50 (NAVIGATE)","wave":"wave 2"},
-  {"file":"scripts/local-grid.mjs","match":"for (const p of pc.points) requests.push({ id: `${slug(pc.city)}__${slug(query)}__${p.id}`","row":"A local-grid.mjs:80 (TYPED-LINK)","wave":"wave 2"},
-  {"file":"scripts/read-bing.mjs","match":"return \"https://www.bing.com/search?q=\" + encodeURIComponent(query);","row":"A read-bing.mjs:62 (NAVIGATE)","wave":"wave 2"},
   {"file":"collector/src/sources-extra.mjs","match":"const abs = (el) => { const raw = el ? el.getAttribute('href') : null; if (!raw) return nu","row":"A sources-extra.mjs:90,147,196-200,221-222,294","wave":"wave 2"},
   {"file":"collector/src/sources-extra.mjs","match":"const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo || 'U","row":"A sources-extra.mjs:90,147,196-200,221-222,294","wave":"wave 2"},
   {"file":"collector/src/sources-extra.mjs","match":"const REP_URL = { google: () => GOOGLE_HOME, bbb: (q) => 'https://www.bbb.org/search?find_","row":"A sources-extra.mjs:90,147,196-200,221-222,294","wave":"wave 2"},

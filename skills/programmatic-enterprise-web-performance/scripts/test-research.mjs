@@ -943,6 +943,8 @@ try {
     { file: /^stages\/authority\.md$/, re: /^- \*\*Never\*\* scrape Google, Bing, ChatGPT or Perplexity result pages/, why: "a ban on scraping, which names all four pages" },
     { file: /^stages\/research\.md$/, re: /Scripts never fetch Google, Bing, DuckDuckGo, ChatGPT or Perplexity pages/, why: "a ban on fetching" },
     { file: /^UPGRADE-PROMPT\.md$/, re: /Verified by the Lead: no OpenAI\/Perplexity|No paid tools or APIs \(no Ahrefs/, why: "a record that no key exists, and a ban on paid APIs" },
+    { file: /^scripts\/lib-browse-guard\.mjs$/, re: /perplexity\W+ai/, why: "the repo guard's list of engine hosts that no script may load" },
+    { file: /^scripts\/vantage\.mjs$/, re: /perplexity\W+ai/, why: "ENGINE_HOST: the hosts openTab refuses to load" },
     { file: /^scripts\/work-browser-engines\.json$/, re: /perplexity/i, why: "J28-5b (dormant page description behind LEFT_OUT)" },
     { file: /^scripts\/ask-assistants\.mjs$/, re: /a HUMAN check on ChatGPT and Perplexity|"ring" \(chatgpt, perplexity\)/, why: "J28-5b (stale comment)" },
     { file: /^scripts\/lib-ask-pace\.mjs$/, re: /on ChatGPT and Perplexity a/, why: "J28-5b (stale comment)" },

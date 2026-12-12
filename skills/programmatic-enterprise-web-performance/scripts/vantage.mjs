@@ -241,7 +241,7 @@ export async function launchBrowser({ home, proxy }, io = {}) {
   fs.mkdirSync(prof, { recursive: true });
   try { fs.rmSync(path.join(prof, "DevToolsActivePort"), { force: true }); } catch { /* none */ }
   const args = ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check",
-    "--disable-sync", "--disable-extensions", "--lang=en-US", "--window-size=1280,900", ...(proxy ? [`--proxy-server=${proxy}`] : []), "about:blank"];
+    "--disable-sync", "--disable-extensions", "--lang=en-US", "--window-size=1280,900", ...(proxy ? [`--proxy-server=${proxy}`] : []), START_PAGE];
   let child; // seeds Local State first (a first start on a new profile probes the Windows account), then proc keep
   try { child = spawnBrowser({ exe: EDGE, dir: prof, args, keep: KEEP_EDGE }, io); } catch (e) { if (e instanceof KeepError) throw new Blocked(e.what, e.unblocks); throw e; }
   if (child.already) { const p = await runningPort(home); if (p) return { pid: readState(home).pid, port: p, profile: prof }; throw new Blocked("proc keep pewp-vantage-edge is live but its DevTools port does not answer", "proc stop pewp-vantage-edge, then run start again"); }

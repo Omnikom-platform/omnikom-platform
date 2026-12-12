@@ -1,9 +1,9 @@
 // The Bing result pages, read by a script in the work browser (owner, 2026-11-22: the work browser's scripts do the clicks for the assistants, Bing, Maps and the site reads).
 // Bing is not a host of the other search company: it is the first results page we may read by script, politely, at one fixed pace, and a robot check is recovered in place, never a hard stop.
 // Usage: node read-bing.mjs <url or profile:slug> [--cwd DIR] [--port N] [--pages-file F]
-// It reads <pewp>/research/capture-requests.json, takes the items whose engine is bing in file order, leaves out each one whose capture file already exists and is not older than 30 days,
+// It reads the phrase sheet of the run (phrases.tsv, only after "sheet ok"; BLOCKED or WAIT before it), takes the bing lines in sheet order (BROWSE-LIKE-A-PERSON: normal phrases, never a built link), leaves out each one whose capture file already exists and is not older than 30 days,
 // (each DISTINCT query once, whatever device the request asks for: it is read in the work browser's own desktop window, nothing emulated, and the capture says device "desktop" and, when desktop was
-// not asked for, "asked for <devices>; read in a desktop window" in its notes; the importer flags a device other than the wanted one, it never rejects it), and for the others, ONE after another in ONE tab of the work browser: loads https://www.bing.com/search?q=<query> (nothing else in the address), waits afterLoadSeconds, makes the
+// not asked for, "asked for <devices>; read in a desktop window" in its notes; the importer flags a device other than the wanted one, it never rejects it), and for the others, ONE after another in ONE tab of the work browser: opens the start page once, reaches Bing by its name (lib-reach-engine.mjs), types the phrase in Bing's own box one key event per character, waits afterLoadSeconds, makes the
 // robot-check look, reads the page by its description, writes the capture, and waits out the gap before the next load. On a robot check, a 429/403 or a wall it runs the sanctioned recovery
 // (tick the checkbox, hard-refresh, restart the tab) and re-reads once; otherwise it opens no second tab, scrolls nothing, and never retries a clean page.
 // THE PACE AND THE PAGE DESCRIPTION are one file, read-pages.json: { "pace": { tabsAtOnce 1, afterLoadSeconds 3..60, gapSeconds 45..600 (never under the 45 s of vantage.mjs), maxPagesPerRun 1..60 },
@@ -23,7 +23,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { connect, openPlain, evalIn, closePage, looksLikeRobotCheck, aiWallReason, GAP_MS } from "./vantage.mjs";
+import { connect, openPlain, evalIn, closePage, looksLikeRobotCheck, aiWallReason, GAP_MS, reachInTab } from "./vantage.mjs";
+import { START_PAGE, typeQuery } from "./lib-reach-engine.mjs";
+import { sheetPhrases } from "./lib-phrase-sheet.mjs";
 import { recoverWall } from "./lib-wall-io.mjs";
 import { context, slug } from "./research-lib.mjs";
 import { io, pause, PaceError } from "./lib-ask-pace.mjs";
@@ -58,9 +60,6 @@ export function checkReadPace(block) {
 
 // ---------------------------------------------------------------- the pure parts
 export const idOf = (item) => slug(item.id || item.query);
-export function addressOf(query) {
-  return "https://www.bing.com/search?q=" + encodeURIComponent(query);
-}
 
 // items: the request file's items; have(id): null (no capture file) or its age in days; cap: maxPagesPerRun
 // -> { toRead: [{ id, item, query, devices }], already: [id], left: [{ id, why }] }
@@ -129,7 +128,7 @@ export const lastLine = (rec) => "READ: bing " + rec.read.length + " read, " + r
 export function endOf(rec, blockedLine = null) {
   const line = lastLine(rec);
   if (rec.read.length + rec.already.length > 0) return { code: 0, lines: [line] };
-  const why = rec.left.length ? [...new Set(rec.left.map((l) => l.why))].join("; ") : "no bing request in capture-requests.json";
+  const why = rec.left.length ? [...new Set(rec.left.map((l) => l.why))].join("; ") : "no bing phrase in the phrase sheet";
   return { code: 3, lines: [line, blockedLine || "BLOCKED: no bing page could be read (" + (rec.blocked ? rec.blocked.reason : why) + ")"] };
 }
 
@@ -157,21 +156,15 @@ function readInPage(d) {
 }
 const readerExpr = (desc) => "(" + readInPage.toString() + ")(" + JSON.stringify(desc) + ")";
 
-// the one tab goes to the next address (an address it has not shown yet) and waits for the page to load
-async function navigate(cdp, tab, url) {
-  let timer = null, listener = null;
-  const loaded = new Promise((res) => {
-    listener = (m) => { if (m.sessionId === tab.sessionId && m.method === "Page.loadEventFired") res(true); };
-    cdp.listeners.add(listener); timer = setTimeout(() => res(false), 30000);
-  });
-  try { await cdp.send("Page.navigate", { url }, tab.sessionId); return await loaded; }
-  finally { cdp.listeners.delete(listener); clearTimeout(timer); }
-}
+// the tab session's own commands: reach Bing by its name from the start page, type a phrase in Bing's own box (no address is ever loaded)
+const conn = (cdp, tab) => ({ send: (m, p) => cdp.send(m, p, tab.sessionId) });
+const reachBing = (cdp, tab, name = "bing") => reachInTab(cdp, tab.sessionId, name);
+const typeIn = (cdp, tab, query) => typeQuery(conn(cdp, tab), query);
 export const drv = {
   workPort: async () => (await import("./work-browser.mjs")).workPort(),
-  connect, openPlain, navigate, evalIn, closePage,
+  connect, openPlain, evalIn, closePage, reach: reachBing, type: typeIn,
   // owner 2026-12-02: the sanctioned recovery — tick the checkbox, else hard-refresh, else restart the tab, keyed on the page's HTTP status; never a 24 h stop. Returns { outcome, tab } (tab may be a fresh one after a restart).
-  recover: async (cdp, tab, url) => {
+  recover: async (cdp, tab, query) => {
     let p = tab;
     const outcome = await recoverWall({
       readText: async () => { try { return await evalIn(cdp, p.sessionId, "document.body ? document.body.innerText.slice(0,2000) : document.title"); } catch { return ""; } },
@@ -179,7 +172,7 @@ export const drv = {
       reload: async () => { await cdp.send("Page.reload", { ignoreCache: true }, p.sessionId, 20000); await new Promise((r) => setTimeout(r, 2500)); },
       clickXY: async (x, y) => { await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); },
       status: async () => { try { const r = await evalIn(cdp, p.sessionId, "(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0"); return Number(r) || null; } catch { return null; } },
-      restart: async () => { await closePage(cdp, p.targetId); p = await openPlain(cdp, url); },
+      restart: async () => { await closePage(cdp, p.targetId); p = await openPlain(cdp, START_PAGE); await reachBing(cdp, p); await typeIn(cdp, p, query); },
       sleep: () => new Promise((r) => setTimeout(r, 1500)),
     }).catch(() => ({ cleared: false }));
     return { outcome, tab: p };
@@ -220,11 +213,12 @@ export async function run(argv, opts = {}) {
 
   let ctx;
   try { ctx = context(url, { cwd }); } catch (e) { return bye(2, "cannot place the run for " + url + ": " + e.message + "\n" + USAGE); }
-  const reqFile = path.join(ctx.rdir, "capture-requests.json"), serp = path.join(ctx.pewp, "captures", "serp"), recFile = path.join(serp, "bing-read.json");
-  let req = null; try { req = JSON.parse(fs.readFileSync(reqFile, "utf8").replace(/^﻿/, "")); } catch { req = null; }
-  if (!req || !Array.isArray(req.items)) return bye(3, "BLOCKED: no research/capture-requests.json to read the bing items from | unblocks: the research-plan step writes it");
+  const serp = path.join(ctx.pewp, "captures", "serp"), recFile = path.join(serp, "bing-read.json");
+  let lines;
+  try { lines = sheetPhrases(ctx.pewp, "bing"); } catch (e) { return bye(3, String(e.message)); }   // BLOCKED: no phrase sheet, or WAIT: sheet not ok
+  const items = lines.filter((l) => l.kind === "query").map((l) => ({ query: l.phrase, engine: "bing", device: "desktop", location: l.place || null, language: ctx.market && ctx.market.language || null }));
 
-  const sel = selectItems(req.items, { have: haveOf(serp), cap: pace.maxPagesPerRun });
+  const sel = selectItems(items, { have: haveOf(serp), cap: pace.maxPagesPerRun });
   const read = [], left = [...sel.left];
   let blocked = null;
   // one record per run, written on every exit from here on; the last lines say what happened
@@ -251,8 +245,13 @@ export async function run(argv, opts = {}) {
       if (i > 0) await pause(pace.gapSeconds, "gap before the next load");
       let pg;
       try {
-        const address = addressOf(t.query);
-        if (!tab) tab = await drv.openPlain(cdp, address); else await drv.navigate(cdp, tab, address);
+        if (!tab) {
+          tab = await drv.openPlain(cdp, START_PAGE);
+          const rr = await drv.reach(cdp, tab, "bing");
+          if (!rr || !rr.ok) throw new Error("Bing was not reached by its name" + (rr && rr.blocked ? " (" + rr.blocked + ")" : ""));
+        }
+        const ty = await drv.type(cdp, tab, t.query);
+        if (!ty || !ty.ok) throw new Error("the phrase could not be typed" + (ty && ty.blocked ? " (" + ty.blocked + ")" : ""));
         await pause(pace.afterLoadSeconds, "after load");
         pg = await drv.evalIn(cdp, tab.sessionId, readerExpr(desc));
         if (!pg || typeof pg !== "object") throw new Error("the page gave nothing");
@@ -266,7 +265,7 @@ export async function run(argv, opts = {}) {
       let verdict = mkVerdict();
       if (verdict.act === "wall") {
         // owner 2026-12-02: a robot check, a 429/403 or a lingering wall is recovered the sanctioned way (tick the box, hard-refresh, restart the tab) and the page re-read once; never a 24 h stop.
-        const rc = await drv.recover(cdp, tab, addressOf(t.query));
+        const rc = await drv.recover(cdp, tab, t.query);
         tab = rc.tab;
         if (rc.outcome && rc.outcome.cleared && tab) {
           pg = await drv.evalIn(cdp, tab.sessionId, readerExpr(desc));
