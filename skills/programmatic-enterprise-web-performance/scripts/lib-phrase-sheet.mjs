@@ -144,15 +144,25 @@ export function addLines(runDir, lines, templates = loadTemplates()) {
   return { added, dropped };
 }
 
+// the TSV holds each var's source only; its value is what the template's slot holds in the phrase (REV-PHRASES: a seed made from a {service} line must carry its service). {} when the template is gone or the phrase was edited off it
+export function varValues(text, phrase) {
+  if (!text) return {};
+  const names = [];
+  const re = new RegExp("^" + text.split(/(\{\w+\})/).map((p) => { const m = /^\{(\w+)\}$/.exec(p); if (m) { names.push(m[1]); return "(.+?)"; } return p.replace(/[.*+?^$()|[\]\\{}]/g, "\\$&").replace(/\s+/g, "\\s+"); }).join("") + "$", "i");
+  const m = re.exec(phrase), out = {};
+  if (m) names.forEach((n, i) => { if (!(n in out)) out[n] = clean(m[i + 1]); });
+  return out;
+}
+
 // the edited TSV is the sheet; every line is checked again here
 export function readSheet(runDir, templates = loadTemplates()) {
   const file = path.join(runDir, "phrases.tsv");
   if (!fs.existsSync(file)) throw new Error("BLOCKED: no phrase sheet");
-  const caps = templates.caps || {}, lines = [], bad = [], per = {};
+  const caps = templates.caps || {}, lines = [], bad = [], per = {}, tplText = new Map(Object.values(templates.templates || {}).flat().map((t) => [t.id, t.text]));
   dataLines(fs.readFileSync(file, "utf8")).forEach((raw, i) => {
     const c = raw.split("\t");
     const pairs = clean(c[6]).split(";").map((x) => x.trim()).filter(Boolean).map((x) => { const k = x.indexOf("="); return k > 0 ? [x.slice(0, k).trim(), x.slice(k + 1).trim()] : [x, ""]; });
-    const l = { engine: clean(c[0]), kind: clean(c[1]), template: clean(c[2]), audience: clean(c[3]), place: clean(c[4]), phrase: clean(c[5]), vars: Object.fromEntries(pairs.map(([k, s]) => [k, { value: null, source: s }])) };
+    const l = { engine: clean(c[0]), kind: clean(c[1]), template: clean(c[2]), audience: clean(c[3]), place: clean(c[4]), phrase: clean(c[5]), vars: Object.fromEntries(pairs.map(([k, s]) => [k, { value: varValues(tplText.get(clean(c[2])), clean(c[5]))[k] ?? null, source: s }])) };
     const problems = [];
     if (!pairs.length) problems.push("no source");
     const why = lineProblem(l, caps); if (why) problems.push(why);
