@@ -76,8 +76,7 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0', s
     return { type: 'index', domain: job.domain, status: r.status, result: indexed ? 'PASS' : r.result, serp: r.serp, diag: r.diag, swaps, source: 'google-index', at: Date.now() };
   }
   if (job.type === 'localpack') {
-    const url = 'https://www.google.com/maps/search/' + encodeURIComponent(job.s.query) + '/@' + job.s.lat + ',' + job.s.lng + ',13z';
-    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, selector: 'a[href*="/maps/place"], div[role="feed"] div[role="article"]', egress: job.egress || 'us', profileId: p, headless: h, device: 'desktop' }));
+    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url: null, reach: { engine: 'maps', query: job.s.query }, selector: 'a[href*="/maps/place"], div[role="feed"] div[role="article"]', egress: job.egress || 'us', profileId: p, headless: h, device: 'desktop' }));
     return { type: 'localpack', query: job.s.query, city: job.s.city, status: r.status, result: r.result, places: (r.names || []).slice(0, 10), diag: r.diag, swaps, source: 'google-maps', at: Date.now() };
   }
   if (job.type === 'directory') {
@@ -86,8 +85,7 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0', s
     return { type: 'directory', dir: job.dir.name, city: job.city.city, status: r.status, result: r.result, listings: (r.listings || r.names || []).slice(0, 10), diag: r.diag, swaps, source: job.dir.name, at: Date.now() };
   }
   if (job.type === 'bing-serp') {
-    const url = 'https://www.bing.com/search?q=' + encodeURIComponent(job.s.query) + '&cc=us&setlang=en';
-    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, selector: 'li.b_algo h2 a', egress: job.egress || 'us', profileId: p, headless: h, extract: 'bing', device: 'desktop' }));
+    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url: null, reach: { engine: 'bing', query: job.s.query }, selector: 'li.b_algo h2 a', egress: job.egress || 'us', profileId: p, headless: h, extract: 'bing', device: 'desktop' }));
     return { type: 'bing-serp', engine: 'bing', query: job.s.query, city: job.s.city, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, swaps, source: 'bing-serp', at: Date.now() };
   }
   return { error: 'unknown job type ' + job.type };

@@ -64,8 +64,6 @@ const PENDING = [
   {"file":"collector/src/sources.mjs","match":"const r = await fetchDirect({ url: 'https://www.google.com/complete/search?client=chrome&h","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
   {"file":"collector/src/sources.mjs","match":"const r = await fetchDirect({ url: 'https://www.bing.com/osjson.aspx?query=' + encodeURICo","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
   {"file":"collector/src/sources.mjs","match":"const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, typed: { quer","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
-  {"file":"collector/src/sources.mjs","match":"const url = 'https://www.google.com/maps/search/' + encodeURIComponent(job.s.query) + '/@'","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
-  {"file":"collector/src/sources.mjs","match":"const url = 'https://www.bing.com/search?q=' + encodeURIComponent(job.s.query) + '&cc=us&s","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
   {"file":"collector/src/stream-collect.mjs","match":"const url = 'https://www.google.com/complete/search?client=firefox&hl=en&q=' + encodeURICo","row":"A stream-collect.mjs:28 (NOT CHECKED)","wave":"wave 2"},
   {"file":"collector/src/us-browser-reader.mjs","match":"const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&","row":"A us-browser-reader.mjs:248, :298, :331","wave":"wave 2"},
   {"file":"collector/src/us-browser-reader.mjs","match":"const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&","row":"A us-browser-reader.mjs:248, :298, :331","wave":"wave 2"}
