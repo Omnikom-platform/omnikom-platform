@@ -27,9 +27,9 @@ function run({ sheet = true, ok = true } = {}) {
 const phrases = (d, e) => S.sheetPhrases(d, e).map((l) => l.phrase);
 
 await t("L1 request lane: no built engine link or engine constant is left in the file", () => {
-  for (const k of ["BING", "GSQ", "GWS", "BINGMAPS", "ADS"]) eq(typeof R[k], "undefined", k);
+  for (const k of ["BING", "GSQ", "GWS", "ADS"]) eq(typeof R[k], "undefined", k);
   const hits = code("request-lane.mjs").match(/https?:\/\/[^"'\s]*(bing|google)\.|osjson|seeds\.json/g) || [];
-  eq(hits, []);
+  eq(hits, ["https://www.bing."]);   // NETR2: the one request master proved (EXEMPT in lib-browse-guard.mjs)
 });
 await t("L2 request lane: with no phrase sheet, or no 'sheet ok', the engine parts BLOCK", () => {
   let m1 = "", m2 = "";
@@ -42,9 +42,9 @@ await t("L3 request lane: with 'sheet ok' the engine parts leave exactly the she
   eq(p.suggest.left.filter((x) => x.engine === "bing").map((x) => x.phrase), phrases(d, "bing"));
   eq(p.suggest.left.filter((x) => x.engine === "google").map((x) => x.phrase), phrases(d, "google"));
   eq(p.ads.left.map((x) => x.phrase), phrases(d, "adstransparency"));
-  eq(p.maps.left.map((x) => x.phrase), phrases(d, "bingmaps"));
+  eq(p.maps, undefined);   // NETR2: Bing Maps is asked by request, not left to a browser lane
   eq(phrases(d, "bing").length > 0 && phrases(d, "google").length > 0, true);
-  eq([p.suggest.asked, p.suggest.wrote, p.ads.asked, p.maps.wrote], [0, 0, 0, 0]);
+  eq([p.suggest.asked, p.suggest.wrote, p.ads.asked], [0, 0, 0]);
   eq(JSON.stringify(p).includes("decoy seed"), false);
   eq(p.suggest.left.every((x) => x.lane === "work" || x.lane === "desktop"), true);
 });

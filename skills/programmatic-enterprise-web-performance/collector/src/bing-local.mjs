@@ -7,7 +7,6 @@
 // state a raw curl can't reproduce — fully-browserless prime is UNPROVEN, see POSITION 2026-12-02).
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 const pexec = promisify(execFile);
@@ -40,34 +39,28 @@ export function parseBingLocal(body) {
 // Pull local businesses for a query at a point. The /maps page JS builds the real overlaybfpr request (with params a
 // hand-built URL lacks) and loads results on scroll; we capture THAT request and replay it via curl through the US exit
 // with the session cookies as a header. Proven 2026-12-02 (matches _bing-overlay-parse.mjs: 150 KB, real Fremont agents).
-// BROWSE-LIKE-A-PERSON: Bing Maps is reached like a person (start page, 'bing maps' typed, its own result picked) and the query is typed in its own box;
-// the located view comes from the context's geolocation, set below. launchFn, ensureUsExit and reachOpts are test seams.
-export async function bingLocal(query, lat, lon, { egress = 'us', socksPort = 1081, launchFn = null, ensureUsExit = null, reachOpts = {} } = {}) {
+// NETR2 (owner 2026-12-12 16:52): master's request is back, the page carries the query and cp=lat~lon. launchFn and ensureUsExit are test seams.
+export async function bingLocal(query, lat, lon, { egress = 'us', socksPort = 1081, launchFn = null, ensureUsExit = null } = {}) {
   try { const ensure = ensureUsExit || (await import('./net.mjs')).ensureUsExit; await ensure(); } catch (e) {}
   const launch = launchFn || (await import('./engine.mjs')).launch;
   const { ctx } = await launch({ profileId: 'bing-local', egress, headless: true, device: 'desktop' });
   let overlay = null;
   try {
-    await ctx.grantPermissions(['geolocation']);
+    await ctx.grantPermissions(['geolocation'], { origin: 'https://www.bing.com' });
     await ctx.setGeolocation({ latitude: lat, longitude: lon });
     const page = await ctx.newPage();
     page.on('request', (req) => { const u = req.url(); if (/\/maps\/overlaybfpr/.test(u) && !overlay) overlay = { url: u, headers: req.headers() }; });
-    const conn = await ctx.newCDPSession(page);
-    const reached = await reachEngine(conn, 'bingmaps', reachOpts);
-    if (!reached.ok) return { query, lat, lon, status: 'NOT_REACHED', businesses: [], note: 'Bing Maps was not reached: ' + reached.blocked, at: Date.now() };
-    const typed = await typeQuery(conn, query, reachOpts);
-    if (!typed.ok) return { query, lat, lon, status: 'NOT_REACHED', businesses: [], note: 'the Bing Maps box was not found', at: Date.now() };
-    if (!typed.matched) return { query, lat, lon, status: 'NOT_REACHED', businesses: [], note: 'BLOCKED: the Bing Maps box does not hold the query after typing: ' + JSON.stringify(typed.boxValue), at: Date.now() };
+    await page.goto('https://www.bing.com/maps?q=' + encodeURIComponent(query) + '&cp=' + lat + '~' + lon + '&lvl=13', { waitUntil: 'domcontentloaded', timeout: 35000 });
     await page.waitForTimeout(9000);
     await page.mouse.wheel(0, 600).catch(() => {});
     await page.waitForTimeout(5000);
     if (!overlay) return { query, lat, lon, status: 'NO_OVERLAY', businesses: [], note: 'the maps page did not fire overlaybfpr (robot wall or slow load); retry', at: Date.now() };
-    const cookies = (await ctx.cookies()).filter((c) => /(^|\.)bing\.com$/.test(String(c.domain || '')));
+    const cookies = await ctx.cookies('https://www.bing.com');
     const ck = cookies.map((c) => c.name + '=' + c.value).join('; ');
     const h = overlay.headers;
     const args = ['-s', '-m', '30', '--socks5-hostname', '127.0.0.1:' + socksPort, '--compressed',
       '-A', h['user-agent'] || UA,
-      '-H', 'Referer: ' + (h['referer'] || 'https://' + reached.host + '/maps'),
+      '-H', 'Referer: ' + (h['referer'] || 'https://www.bing.com/maps'),
       '-H', 'Accept: ' + (h['accept'] || '*/*'),
       '-H', 'Accept-Language: en-US,en;q=0.9',
       '-H', 'X-Requested-With: XMLHttpRequest',

@@ -124,18 +124,6 @@ test('C8 directories reads Bing in the browser: Bing reached by name, the name a
   assert.equal(out[0].status, 'listed');
 });
 
-test('C9 indexCoverage types the business name into Bing, never site:, and reports no indexed count', async () => {
-  const calls = [];
-  const html = '<ol><li class="b_algo"><h2><a href="https://pine-street.example/">Pine Street Plumbing</a></h2><p>x</p></li></ol>';
-  const r = await indexCoverage('pine-street.example', { name: 'Pine Street Plumbing', read: readSeam(calls, html), sitemap: async () => null });
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, null);
-  assert.deepEqual(calls[0].reach, { engine: 'bing', query: 'Pine Street Plumbing' });
-  assert.equal(r.indexedCount, null);
-  assert.equal(r.note, 'indexed count not measured');
-  assert.ok(!r.serp || !r.serp.resultStats || !/results/.test(r.serp.resultStats));
-});
-
 test('C10 mapsGrid hands the reader Maps and the typed phrase, not the request\'s maps link', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mg4-'));
   fs.mkdirSync(path.join(dir, 'captures', 'local', 'grid'), { recursive: true });

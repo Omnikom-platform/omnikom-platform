@@ -38,20 +38,6 @@ function fakeBrowser(engineHost, enginePath = '/') {
 }
 const navs = (f) => f.log.filter((x) => x.nav !== undefined).map((x) => x.nav);
 
-test('C1 bingLocal reaches Bing Maps through the start page and types the query in its own box; no goto of a built link', async () => {
-  const { bingLocal } = await import('../src/bing-local.mjs');
-  const f = fakeBrowser('www.bing.com', '/maps'); const gotos = [];
-  const cdp = { send: (m, p) => f.send(m, p), detach: async () => {} };
-  const page = { on() {}, goto: async (u) => { gotos.push(u); }, context: () => ctx, mouse: { wheel: async () => {} }, waitForTimeout: async () => {} };
-  const ctx = { grantPermissions: async () => {}, setGeolocation: async () => {}, newPage: async () => page, newCDPSession: async () => cdp, cookies: async () => [], close: async () => {} };
-  const r = await bingLocal('emergency plumber Austin', 30.2, -97.7, { launchFn: async () => ({ ctx }), ensureUsExit: async () => {}, reachOpts: fast }).catch((e) => ({ threw: String(e.message).slice(0, 80) }));
-  assert.deepEqual(gotos, [], 'no page.goto: ' + JSON.stringify(gotos));
-  assert.deepEqual(navs(f), [START_PAGE], 'only the start page is navigated: ' + JSON.stringify(f.log.slice(0, 3)) + ' ' + JSON.stringify(r).slice(0, 100));
-  assert.equal(f.st.startPhrase, 'bing maps');
-  assert.equal(f.st.query, 'emergency plumber Austin');
-  assert.equal(f.st.engineKeys, 'emergency plumber Austin'.length, 'one key event per character in the Bing Maps box');
-});
-
 test('C2 mapsList: Google Maps is reached by name and the query is typed; no searchUrl, no built google link', async () => {
   const m = await import('../src/mapsList.mjs');
   assert.equal(m.searchUrl, undefined, 'searchUrl is gone');
@@ -118,15 +104,3 @@ test('C7 stream-collect: the Google suggest fetch is removed', async () => {
   assert.doesNotMatch(src, /autocomplete|complete\/search/);
 });
 
-test('F4 bingLocal stops (NOT_REACHED) when the Bing Maps box does not hold the typed query', async () => {
-  const { bingLocal } = await import('../src/bing-local.mjs');
-  const f = fakeBrowser('www.bing.com', '/maps'); let waits = 0;
-  const send = async (m, p = {}) => { if (m === 'Runtime.evaluate' && p.expression === EXPR_BOXVALUE && f.st.mode === 'engine') return { result: { value: f.st.typed + ' near me' } }; return f.send(m, p); };
-  const cdp = { send, detach: async () => {} };
-  const page = { on() {}, goto: async () => {}, context: () => ctx, mouse: { wheel: async () => {} }, waitForTimeout: async () => { waits++; } };
-  const ctx = { grantPermissions: async () => {}, setGeolocation: async () => {}, newPage: async () => page, newCDPSession: async () => cdp, cookies: async () => [], close: async () => {} };
-  const r = await bingLocal('emergency plumber Austin', 30.2, -97.7, { launchFn: async () => ({ ctx }), ensureUsExit: async () => {}, reachOpts: fast });
-  assert.equal(r.status, 'NOT_REACHED', 'went on after a box mismatch: ' + JSON.stringify({ status: r.status, note: r.note, waits }));
-  assert.match(r.note, /query/);
-  assert.equal(waits, 0, 'no wait or scroll after a box that does not hold the query');
-});
