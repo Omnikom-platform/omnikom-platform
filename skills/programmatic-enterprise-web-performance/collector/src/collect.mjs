@@ -31,6 +31,7 @@ function spreadByService(seeds) {
 }
 // `only` (GATHER-FILTER) = one family of families.mjs: only its lanes start, and seedLimit caps that family's unit (seeds,
 // services, profiles). scripts/capture-collect.mjs selects it through OMNIFRAME_COLLECT_ONLY. Unset = the full batch.
+export const seedsFor = (profile, { seedsOverride = null, pewpDir = null, derive = deriveSeeds } = {}) => seedsOverride || derive(profile, pewpDir);   // PHRASES-FROM-PREP PB2E: the fallback reads the run folder's sheet
 export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null, minGapMs = MIN_GAP_MS } = {}) {
   const keepRoot = keepRootFrom({ keepPagesDir });   // PAGE-KEEP: null = off (default); each Google read keeps its page in its own folder under it
   if (only && !Object.hasOwn(FAMILIES, only)) throw new Error('not a collector family: ' + only);
@@ -53,7 +54,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
   // an exit-level bot-catch (BLOCK / 429 / 403) retries ONCE on another live exit and surfaces the swap; it never sinks the run.
   const swap = (fn, egress, ctx, opts) => swapOnCatch(fn, egress, exits, ctx, opts);
   try {
-  let seeds = seedsOverride || deriveSeeds(profile);
+  let seeds = seedsFor(profile, { seedsOverride, pewpDir });
   if (only) seeds = spreadByService(seeds);
   if (seedLimit) seeds = seeds.slice(0, seedLimit);
   const snap = { client: profile.id, at: new Date().toISOString(), egress: exit.loc + ' ' + exit.ip, profile, seeds: seeds.map(s => s.query), data: {}, timing: {} };
