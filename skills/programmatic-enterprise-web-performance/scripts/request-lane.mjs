@@ -1,29 +1,24 @@
-// The request lane of a client research run (AUDIT-MINUTES, owner M366/M369): the sources whose public data address answers a plain request, read in minutes.
-//   Google suggestions (suggestqueries for all seeds, then the results page's own call www.google.com/complete/search?client=gws-wiz for the seeds left empty), the Google ads library
-//   (SearchCreatives by the client's and each competitor's domain), the YouTube channel page. ALL of them only through the US exit and only after its check says loc=US: no Google request
-//   leaves this laptop's own address (head 2026-12-01 00:20); with no proven exit those parts are NOT MEASURED. Bing suggestions and Zillow are NOT here: with a true client name Bing answers
-//   204 and Zillow 403 with a robot page, so both are work-browser lane (the seeds and the profile are listed in "left"). One Google guard per address (lib-lanes makeGoogleGuard).
+// The request lane of a client research run (AUDIT-MINUTES, owner M366/M369): what a plain request to a public address that is NOT a search or AI engine answers, read in minutes.
+//   The YouTube channel page (only through the US exit, after its check says loc=US; no Google-owned request leaves this laptop's own address, head 2026-12-01 00:20).
+//   Every search and AI engine (Google and Bing suggestions, the Google ads library, Bing Maps) is reached by NAME in a browser like a person (owner 2026-12-12, CLAUDE.md rule 4): this lane loads no built link on an engine.
+//   Its engine phrases come from the phrase sheet after "sheet ok" (lib-phrase-sheet sheetPhrases); engineParts lists them as "left" for the browser lanes (work-lane.mjs types them with reachEngine and typeQuery).
 // Rules: only the public address the page itself calls, a plain request with a true client name (lib-lanes makeHost), one request at a time and a fixed pause per host, every fetch with
 // AbortSignal.timeout, the FIRST 429, 403 or robot page stops that host (written to the lane's stops, never tried again by request), a reader passes on CONTENT never on HTTP 200 (lib-lanes
 // verdicts); no paid API; never a Google results page; nothing is written for an answer that failed its content check. What a reader cannot read is listed in "left" for the browser lanes.
-// Usage: node request-lane.mjs <url> [--cwd DIR] [--only suggest,ads,social,directories,maps] [--us-exit-port 1081] [--seeds-file F]
-// Output: captures the importers read (captures/autocomplete/<id>.<engine>.json, captures/ads/<advertiser>-google-transparency.json, captures/social/youtube-<handle>.json, a zillow row in captures/local/citations.json),
+// Usage: node request-lane.mjs <url> [--cwd DIR] [--only suggest,ads,social,directories,maps] [--us-exit-port 1081]
+// Output: captures the importers read (captures/social/youtube-<handle>.json, a zillow row in captures/local/citations.json),
 //   and <pewp>/lanes/request.json { lane, startedAt, endedAt, wallSec, parts: { <name>: { asked, wrote, left, seconds, ... } }, stops: [] }.
-// Last line: REQUEST LANE: <n> written, <m> left for the browser lanes, <s> stops, <sec> s. Exit 0 (a stop is not a failure of the lane: it is recorded), 2 usage.
+// Last line: REQUEST LANE: <n> written, <m> left for the browser lanes, <s> stops, <sec> s. Exit 0 (a stop is not a failure of the lane: it is recorded), 2 usage, 3 the phrase sheet waits for "sheet ok", 1 blocked.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { makeHost, makeGoogleGuard, suggestVerdict, CLIENT_NAME } from "./lib-lanes.mjs";
-import { context, slug, normQuery, placeInQuery, allPlaces, readStep, J } from "./research-lib.mjs";
+import { context, slug, J } from "./research-lib.mjs";
+import { sheetPhrases } from "./lib-phrase-sheet.mjs";
 import { isMain } from "./lib-main.mjs";
 import { stateDir } from "./lib-engines.mjs";
 
-export const PAUSE = { "www.bing.com": 3000, "suggestqueries.google.com": 1500, "www.google.com": 1500, "adstransparency.google.com": 2000, "www.youtube.com": 4000 };
-export const BING = (q) => "https://www.bing.com/osjson.aspx?query=" + encodeURIComponent(q);
-export const GSQ = (q) => "https://suggestqueries.google.com/complete/search?client=firefox&q=" + encodeURIComponent(q);
-export const GWS = (q) => "https://www.google.com/complete/search?client=gws-wiz&xssi=t&hl=en&gl=us&q=" + encodeURIComponent(q);
-export const BINGMAPS = (q, c, d = 0.03) => "https://www.bing.com/maps/overlaybfpr?q=" + encodeURIComponent(q) + "&localMapView=" + [c.lat + d, c.lng - d, c.lat - d, c.lng + d].map((x) => x.toFixed(5)).join("~") + "&filters=MapCardType%3A%22unknown%22%20direction_partner%3A%22maps%22&ads=1&cp=" + c.lat + "~" + c.lng + "&bmpoint=" + c.lat + "%2C" + c.lng + "&count=20&ecount=20&first=0&efirst=1&form=MPSRDF&cardType=unknown&cardWidth=424&srs=na&suppressBrandBundle=1&mapsV10=1";
-export const ADS = "https://adstransparency.google.com/anji/_/rpc/SearchService/SearchCreatives?authuser=";
+export const PAUSE = { "www.youtube.com": 4000 };
 
 const parse = (t) => { try { return JSON.parse(String(t).replace(/^\)\]\}'\s*/, "")); } catch { return null; } };
 const stripTags = (s) => String(s).replace(/<[^>]+>/g, "");
@@ -80,43 +75,20 @@ export function makeAddressGuard({ ip, dir = guardDir(), ...rest } = {}) {
 }
 
 export const usProofOf = (port, usOk, needed) => (needed ? { port, loc: usOk ? "US" : "NOT PROVEN", provedBefore: "the first Google request", at: new Date().toISOString() } : null);
-const seedList = (pewp, seedsFile) => {
-  const a = J(seedsFile || path.join(pewp, "approved", "seeds.json")) || {}; return [...new Set((Array.isArray(a) ? a : a.queries || []).map((x) => normQuery(typeof x === "string" ? x : x?.query)).filter(Boolean))];
-};
-const cityOf = (seed, places) => placeInQuery(seed, places || [])?.label || null;
 const wr = (file, obj) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(obj, null, 1) + "\n"); };
 
-// one part per call; each returns { asked, wrote, left: [...], seconds, ... }; hosts: { name -> makeHost }
-export async function suggestPart({ pewp, seeds, business, places, hosts, gws }) {
-  const t0 = Date.now(), dir = path.join(pewp, "captures", "autocomplete"), left = [], wrote = { bing: 0, google: 0 }, said = { google: new Map() };
-  const put = (seed, engine, list, how) => { const city = cityOf(seed, places); wr(path.join(dir, slug(seed) + "." + engine + ".json"), { seed, engine, capturedAt: new Date().toISOString(), browser: "plain request (" + how + ")", language: business?.market?.language || "en", location: { requested: city, footer: city ? "the seed names the place: " + city : "no place in the seed" }, method: "request", suggestions: list }); wrote[engine]++; };
-  const lane = async (name, host, reader, url, engine, how, seed) => {
-    const r = await host.get(url(seed)); if (r.stopped) return "stopped"; if (!r.ok) return "error";
-    const x = reader(seed, r.text); if (x.verdict !== "ok") return x.verdict; put(seed, engine, x.list, how); return "ok";
-  };
-  // Bing suggestions: a plain request with our own client name (head 2026-12-01 00:47: lanes.md names the address www.bing.com/osjson.aspx and the content check passed 76 of 76). Then suggestqueries, then the gws call for the empties: one request at a time, one Google guard
-  if (hosts.bing) for (const s of seeds) { const v = await lane("b", hosts.bing, readOsjson, BING, "bing", "osjson.aspx", s); if (v === "stopped") break; }
-  const goo = !hosts.gsq ? null : (async () => { for (const s of seeds) { const v = await lane("g", hosts.gsq, readOsjson, GSQ, "google", "suggestqueries", s); if (v === "stopped") break; if (v !== "ok") said.google.set(s, v); } })();
-  if (hosts.gsq) await goo;
-  const empty = seeds.filter((s) => !fs.existsSync(path.join(dir, slug(s) + ".google.json")));
-  if (gws && hosts.gws) for (const s of empty) { const v = await lane("gws", hosts.gws, readGws, GWS, "google", "gws-wiz via the US exit", s); if (v === "stopped") break; }
-  for (const s of seeds) if (!fs.existsSync(path.join(dir, slug(s) + ".google.json"))) left.push({ seed: s, engine: "google", lane: "desktop" });
-  for (const s of seeds) if (!fs.existsSync(path.join(dir, slug(s) + ".bing.json"))) left.push({ seed: s, engine: "bing", lane: "work" });
-  return { asked: (hosts.gsq ? seeds.length : 0) + (gws && hosts.gws ? empty.length : 0), wrote: wrote.bing + wrote.google, wroteBing: wrote.bing, wroteGoogle: wrote.google, emptyAfterSuggestqueries: empty.length, left, seconds: Math.round((Date.now() - t0) / 1000) };
-}
-
-export async function adsPart({ pewp, domains, client, host }) {
-  const t0 = Date.now(), dir = path.join(pewp, "captures", "ads"), left = []; let wrote = 0;
-  for (const d of domains) {
-    const advertiser = d === client ? "client" : d;
-    const r = await host.get(ADS, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "f.req=" + encodeURIComponent(JSON.stringify({ 2: 40, 3: { 12: { 1: d, 2: true } }, 7: { 1: 1 } })) });
-    if (r.stopped) { left.push({ advertiser: d, library: "google-transparency", lane: "work" }); continue; }
-    const x = r.ok ? readCreatives(d, r.text) : { verdict: "error", reason: "HTTP " + r.status };
-    if (!["ok", "none"].includes(x.verdict)) { left.push({ advertiser: d, library: "google-transparency", lane: "work", why: x.reason }); continue; }
-    wr(path.join(dir, advertiser + "-google-transparency.json"), { advertiser, library: "google-transparency", region: null, capturedAt: new Date().toISOString(), browser: "plain request (adstransparency SearchCreatives)", url: "https://adstransparency.google.com/?domain=" + d, running: x.running, ...(x.running ? { adCount: x.adCount, since: x.since, formats: x.formats } : {}) }); wrote++;
+// the engine parts: Google and Bing suggestions, the Google ads library and Bing Maps are reached by NAME in a browser (work-lane.mjs); here only the sheet's phrases are listed for them.
+// The phrases are the sheet's, after "sheet ok": with no sheet the call throws BLOCKED, with no ok mark it throws WAIT (sheetPhrases).
+const ENGINE_PARTS = { suggest: [["google", "desktop"], ["bing", "work"]], ads: [["adstransparency", "work"]], maps: [["bingmaps", "work"]] };
+export function engineParts({ pewp, only, sheet = sheetPhrases }) {
+  const parts = {};
+  for (const [name, engines] of Object.entries(ENGINE_PARTS)) if (only.includes(name)) {
+    const left = engines.flatMap(([engine, lane]) => sheet(pewp, engine).map((l) => ({ engine, phrase: l.phrase, lane })));
+    parts[name] = { asked: 0, wrote: 0, left, seconds: 0, note: "an engine is reached by its name in a browser, not by a request: the " + lanes(engines) + " lane types each phrase" };
   }
-  return { asked: domains.length, wrote, left, seconds: Math.round((Date.now() - t0) / 1000) };
+  return parts;
 }
+const lanes = (engines) => [...new Set(engines.map((e) => e[1]))].join(" and ");
 
 // Bing Maps (head 00:28): the list address of the Bing Maps page, one business per data-entity JSON. localMapView is required (without it the list is empty). The reader passes on CONTENT:
 // at least one entity whose address names the asked city; an empty list or a list of other places is "blocked", never written.
@@ -127,16 +99,6 @@ export function readBingMaps(city, html) {
   if (!rows.length) return { verdict: "blocked", reason: "no business in the list", rows: [] };
   const here = rows.filter((r) => String(r.address || "").toLowerCase().includes(String(city).toLowerCase()));
   return here.length ? { verdict: "ok", reason: here.length + " of " + rows.length + " businesses name " + city, rows: here } : { verdict: "blocked", reason: "none of " + rows.length + " businesses names " + city, rows: [] };
-}
-export async function bingMapsPart({ pewp, points, host }) {
-  const t0 = Date.now(), dir = path.join(pewp, "captures", "maps"), left = []; let wrote = 0;
-  for (const p of points) {
-    const r = await host.get(BINGMAPS(p.query, p), { headers: { "accept-language": "en-US,en;q=0.9" } });
-    if (r.stopped || !r.ok) { left.push({ ...p, why: r.stopped ? "stopped" : "HTTP " + r.status }); continue; }
-    const x = readBingMaps(p.city, r.text); if (x.verdict !== "ok") { left.push({ ...p, why: x.reason }); continue; }
-    wr(path.join(dir, slug(p.city + " " + p.query) + ".bing.json"), { engine: "bing-maps", city: p.city, query: p.query, point: { lat: p.lat, lng: p.lng }, capturedAt: new Date().toISOString(), browser: "plain request (bing maps list)", businesses: x.rows }); wrote++;
-  }
-  return { asked: points.length, wrote, left, seconds: Math.round((Date.now() - t0) / 1000) };
 }
 
 export async function pageReadPart({ pewp, host, url, needle, kind }) {
@@ -156,34 +118,26 @@ export async function pageReadPart({ pewp, host, url, needle, kind }) {
 }
 
 if (isMain(import.meta.url)) {
-  const argv = process.argv.slice(2), usage = "usage: node request-lane.mjs <url> [--cwd DIR] [--only suggest,ads,social,directories] [--us-exit-port 1081] [--seeds-file F]";
+  const argv = process.argv.slice(2), usage = "usage: node request-lane.mjs <url> [--cwd DIR] [--only suggest,ads,social,directories,maps] [--us-exit-port 1081]";
   const val = (k) => { const i = argv.indexOf("--" + k); return i >= 0 ? argv[i + 1] : null; };
   if (!argv[0] || argv.includes("--help")) { console.log(usage); process.exit(argv[0] ? 0 : 2); }
   const ctx = context(argv[0], { cwd: val("cwd") || process.cwd() }), only = (val("only") || "suggest,ads,social,directories,maps").split(",");
-  const stops = [], mk = (host, fetchFn) => makeHost({ host, pauseMs: PAUSE[host] || 2000, stops, ...(fetchFn ? { fetchFn } : {}) });
+  const stops = [];
   const port = Number(val("us-exit-port") || 1081);
-  // Google hosts exist only through the proven US exit, all on one guard (budget and wall) kept per exit address in the machine's stop folder (google-guard/<ip>-wall.json, -hour.json)
-  const needsGoogle = only.some((o) => ["suggest", "ads", "social"].includes(o)), trace = needsGoogle ? usExitTrace(port) : { loc: null, ip: null }, usOk = trace.loc === "US";
+  // Google-owned hosts exist only through the proven US exit, all on one guard (budget and wall) kept per exit address in the machine's stop folder (google-guard/<ip>-wall.json, -hour.json)
+  const needsGoogle = only.includes("social"), trace = needsGoogle ? usExitTrace(port) : { loc: null, ip: null }, usOk = trace.loc === "US";
   const guard = makeAddressGuard({ ip: trace.ip || "port-" + port });   // one budget and one wall per address, kept in the machine's stop folder (guardDir)
   const dsk = J(path.join(ctx.pewp, "lanes", "desktop.json")), dtag = ctx.pewp + "|" + dsk?.startedAt; if (Number(dsk?.googleRequests) > 0 && !guard.stamps.some((x) => x.host === "desktop" && x.tag === dtag)) guard.note(Number(dsk.googleRequests), "desktop", dtag); // the desktop queue's searches count in the same hour, once per desktop record
   const gmk = (host) => (usOk ? makeHost({ host, pauseMs: PAUSE[host] || 2000, stops, guard, fetchFn: curlFetchVia(port) }) : null);
   const usProof = usProofOf(port, usOk, needsGoogle); // written to the record: no Google host exists unless loc=US was read first
-  const hosts = { bing: mk("www.bing.com"), gsq: gmk("suggestqueries.google.com"), gws: gmk("www.google.com") };
-  const startedAt = new Date().toISOString(), t0 = Date.now(), parts = {}, b = ctx.business || J(path.join(ctx.pewp, "business.json")) || {};
+  const startedAt = new Date().toISOString(), t0 = Date.now(), parts = {};
+  try { Object.assign(parts, engineParts({ pewp: ctx.pewp, only })); }   // the engine phrases come from the sheet after "sheet ok": no sheet = BLOCKED, no ok = WAIT
+  catch (e) { console.log(e.message); process.exit(/^WAIT/.test(e.message) ? 3 : 1); }
   const tasks = [];
-  if (only.includes("suggest")) tasks.push((async () => { if (!usOk) { parts.suggest = await suggestPart({ pewp: ctx.pewp, seeds: seedList(ctx.pewp, val("seeds-file")), business: b, places: allPlaces(ctx, (n) => readStep(ctx, n)), hosts: { bing: hosts.bing }, gws: false }); parts.suggest.note = "Bing only: no proven US exit (port " + port + " did not say loc=US), so no Google request was made; the Google seeds are NOT MEASURED"; return; }
-    parts.suggest = await suggestPart({ pewp: ctx.pewp, seeds: seedList(ctx.pewp, val("seeds-file")), business: b, places: allPlaces(ctx, (n) => readStep(ctx, n)), hosts, gws: usOk }); if (guard.wall) parts.suggest.note = "Google wall: " + guard.wall.reason; })());
-  if (only.includes("ads")) tasks.push((async () => { const cs = J(path.join(ctx.pewp, "approved", "competitors.json")) || J(path.join(ctx.pewp, "research", "competitors.json")) || {}; const doms = [b.domain, ...(cs.competitors || cs.rows || (Array.isArray(cs) ? cs : [])).map((c) => c.domain).filter(Boolean)]; if (!usOk) { parts.ads = { asked: 0, wrote: 0, left: [], seconds: 0, state: "NOT MEASURED", note: "no proven US exit: no Google request was made" }; return; }
-    parts.ads = await adsPart({ pewp: ctx.pewp, domains: [...new Set(doms.map((d) => String(d).toLowerCase().replace(/^www\./, "")))], client: String(b.domain || "").toLowerCase().replace(/^www\./, ""), host: gmk("adstransparency.google.com") }); })());
   const own = J(path.join(ctx.pewp, "intake-facts.json")) || {}, links = JSON.stringify(own);
   if (only.includes("social")) tasks.push((async () => { if (!usOk) { parts.social = { asked: 0, wrote: 0, left: [], seconds: 0, state: "NOT MEASURED", note: "no proven US exit: no Google request was made" }; return; }
     const m = /youtube\.com\/(user\/|c\/|channel\/|@)([A-Za-z0-9_.-]+)/.exec(links); parts.social = m ? await pageReadPart({ pewp: ctx.pewp, host: gmk("www.youtube.com"), url: "https://www.youtube.com/" + m[1] + m[2], needle: m[2], kind: "youtube" }) : { asked: 0, wrote: 0, left: [], seconds: 0, note: "no YouTube channel on the site" }; })());
   if (only.includes("directories")) parts.directories = { asked: 0, wrote: 0, left: [{ kind: "zillow", lane: "work", why: "Zillow answers a true client name with 403 and a robot page: work-browser lane" }], seconds: 0, note: "no directory is read by request" };
-  if (only.includes("maps")) tasks.push((async () => {
-    const cities = J(path.join(ctx.pewp, "captures", "local", "grid", "cities.json")) || [], q = (b.services?.[0]?.name || b.services?.[0] || "real estate agent");
-    const points = cities.filter((c) => Number.isFinite(c.lat) && Number.isFinite(c.lng)).map((c) => ({ city: String(c.city).split(",")[0], query: String(q) + " " + c.city, lat: c.lat, lng: c.lng }));
-    parts.maps = points.length ? await bingMapsPart({ pewp: ctx.pewp, points, host: mk("www.bing.com") }) : { asked: 0, wrote: 0, left: [], seconds: 0, state: "NOT MEASURED", note: "no city centres in captures/local/grid/cities.json" };
-  })());
   parts.googleMaps = { state: "NOT MEASURED", note: "waits AUDIT-MAPS (owner M370)" };
   await Promise.all(tasks);
   const endedAt = new Date().toISOString(), wrote = Object.values(parts).reduce((n, p) => n + (p.wrote || 0), 0), left = Object.values(parts).reduce((n, p) => n + (p.left?.length || 0), 0);
