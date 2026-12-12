@@ -65,8 +65,11 @@ export function adsAdvertisers(pewp, sheet = sheetPhrases) {
   sheet(pewp, "adstransparency");   // WAIT or BLOCKED before any name is read
   const biz = J(path.join(pewp, "business.json")) || {}, i = intakeFromBusiness({ name: biz.name }), cap = loadTemplates().caps?.adstransparency ?? 5, seen = new Set(), out = [];
   // a competitor with a business name in the prep is typed by that name; one with only a host gets the host's first label (nameFrom says which)
+  // business.json keeps plain domains (intake.mjs); the names the owner approved are in approved/competitors.json (rows of { name, domain })
+  const hostKey = (d) => String(d || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/?#].*$/, "").replace(/^www\./, "");
+  const approvedName = new Map(((J(path.join(pewp, "approved", "competitors.json")) || {}).rows || []).filter((r) => r && r.domain && String(r.name || "").trim()).map((r) => [hostKey(r.domain), String(r.name).trim()]));
   const comps = (Array.isArray(biz.competitors) ? biz.competitors : []).map((c) => {
-    const nm = c && typeof c === "object" ? String(c.name || "").trim() : "";
+    const nm = (c && typeof c === "object" ? String(c.name || "").trim() : "") || approvedName.get(hostKey(c && typeof c === "object" ? c.domain || c.url : c)) || "";
     if (nm) return { value: nm, nameFrom: "prep" };
     const v = intakeFromBusiness({ competitors: [c && typeof c === "object" ? c.domain || c.url : c] }).competitors[0]?.value;
     return { value: v, nameFrom: "host" };
