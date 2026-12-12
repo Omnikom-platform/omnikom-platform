@@ -288,7 +288,8 @@ const MUTANTS = [
   one("a check record is read as a reply", '/-[12]\\.json$/.test(x)', '/-[a-z0-9]+\\.json$/.test(x)', /^case 18i:/),
   one("asked.json is read as a reply", '/-[12]\\.json$/.test(x)', '/(-[12]|asked)\\.json$/.test(x)', /^case 20d:/),
   one("copilot is back among the assistants", 'const ENGINES = ["chatgpt", "gemini"];', 'const ENGINES = ["chatgpt", "copilot", "gemini"];', /^case 10:/),
-  one("a service question loses its place", 'text: `In ${p.full}, who would you recommend for "${need}"?`', 'text: `Who would you recommend for "${need}"?`', /^case 1a:/),
+  // the questions are made by lib-ai-intents.mjs (S template, line 17), not by ai-oneshot.mjs any more
+  { name: "a service question loses its place", patches: [{ file: "lib-ai-intents.mjs", from: 'const S = "In {place}, who would you recommend for {intent}?";', to: 'const S = "Who would you recommend for {intent}?";' }], expect: [/^case 1a:/] },
   one("a US place without a state passes", "if (us && !p.state) throw new Blocked(", "if (false) throw new Blocked(", /^case 2:/),
   one("the name scan of message 1 is off", "if (leak) throw new Refused(", "if (false) throw new Refused(", /^case 3:/),
   one("the box check accepts any text", "const at = firstDiff(words(want), words(got));", "const at = -1;", /^case 4a:/),
