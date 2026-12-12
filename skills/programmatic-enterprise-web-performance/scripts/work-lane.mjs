@@ -122,6 +122,7 @@ export async function suggestGoogleByTyping({ conn, phrases, reach = reachEngine
 export async function runStation(station, fn, { now = Date.now, stops = [] } = {}) {
   const t0 = now(), s0 = stops.length; let result = null, error = null;
   try { result = await fn(); } catch (e) { error = String(e?.message || e); }
+  if (Array.isArray(result?.stops)) stops.push(...result.stops);   // the walls a typed reader met count BEFORE the timer stops (BROWSE-TMF2)
   const t1 = now(), walls = stops.length - s0;
   return { result, error, row: { station, phrases: Number(result?.phrases ?? result?.asked ?? result?.seeds ?? 0) || 0, started: new Date(t0).toISOString(), ended: new Date(t1).toISOString(), ms: Math.max(0, t1 - t0), walls, exit: error ? 1 : 0, blocked: !!error || walls > 0 || result?.state === "NOT MEASURED" } };
 }
@@ -204,22 +205,19 @@ async function main() {
       const conn = { send: (m, p) => cdp.send(m, p, tab.sessionId) };
       const s = await station("bing suggestions", async () => ({ ...(await suggestByTyping({ conn, engine: "bing", phrases: seeds, deadline })), asked: seeds.length }));
       out.parts.bingSuggest = { seeds: seeds.length, kept: s.rows.length, setAside: s.set.length, rows: s.rows, set: s.set };
-      out.stops.push(...s.stops);
       const b = ctx.business || J(path.join(ctx.pewp, "business.json")) || {}, places = allPlaces(ctx, (n) => readStep(ctx, n));
       const gSeeds = googleSheetPhrases(ctx.pewp).slice(0, Number(val("max-seeds")) || 80);
       const g = await station("google suggestions", async () => ({ ...(await suggestGoogleByTyping({ conn, phrases: gSeeds, deadline })), asked: gSeeds.length }));
       putSuggestRows({ pewp: ctx.pewp, engine: "google", rows: g.rows, language: b?.market?.language || "en", places });
       putRelatedRows({ pewp: ctx.pewp, rows: s.rows, language: b?.market?.language || "en", places });
-      out.parts.googleSuggest = { kept: g.rows.length, setAside: g.set.length, set: g.set }; out.stops.push(...g.stops);
-      fs.writeFileSync(path.join(lanes, "work-bing-suggest.json"), JSON.stringify(out.parts.bingSuggest, null, 1) + "\n");
+      out.parts.googleSuggest = { kept: g.rows.length, setAside: g.set.length, set: g.set };      fs.writeFileSync(path.join(lanes, "work-bing-suggest.json"), JSON.stringify(out.parts.bingSuggest, null, 1) + "\n");
     } catch (e) { out.blocked.push(blockedLine("Bing suggestions", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
     finally { if (tab) await V.closePage(cdp, tab.targetId); cdp?.close(); }
     else out.parts.bingSuggest = { note: "asked only with --suggest (Bing, then Google, both typed)" };
     if (argv.includes("--ads")) { let c2 = null, t2 = null; try {   // the ads library, reached by name, one advertiser typed per sheet line
       c2 = await V.connect(port); t2 = await V.openPlain(c2, START_PAGE);
       const a = await station("ads library", () => adsByTyping({ conn: { send: (m, p) => c2.send(m, p, t2.sessionId) }, pewp: ctx.pewp, lines: adsAdvertisers(ctx.pewp), deadline }));
-      out.parts.ads = { asked: a.asked, wrote: a.wrote, left: a.left }; out.stops.push(...a.stops);
-    } catch (e) { out.blocked.push(blockedLine("the ads library", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
+      out.parts.ads = { asked: a.asked, wrote: a.wrote, left: a.left };    } catch (e) { out.blocked.push(blockedLine("the ads library", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
     finally { if (t2) await V.closePage(c2, t2.targetId); c2?.close(); } }
     if (Date.now() < deadline) {
       const r = (await station("bing results", async () => { const x = spawnSync(process.execPath, [path.join(HERE, "read-bing.mjs"), argv[0], "--cwd", val("cwd") || process.cwd()], { encoding: "utf8", timeout: Math.max(60000, deadline - Date.now()) }); const ls = String(x.stdout || "").trim().split("\n"); if (/stopped|stop until|robot|429|403/i.test(ls[ls.length - 1] || "")) out.stops.push({ host: "www.bing.com", reason: ls[ls.length - 1] }); return { ...x, state: x.status ? "NOT MEASURED" : undefined }; }));
