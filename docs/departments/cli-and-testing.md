@@ -15,6 +15,7 @@ has to relearn it (README rule 5). Spec: `docs/blueprint/26-PLATFORM-CLI.md`.
 - `tools/crm-map/`
 - `tools/migration-lint/` (the migration lock lint, book row E19: it READS `supabase/migrations/` and never edits it)
 - `tools/test/`
+- `tools/standing-orders/` (the standing-order checks: CLI-REACH and the jobs after it)
 - `tools/with-env.mjs` (a wrapper; its body is `tools/omnikom-cli/lib/with-env.mjs`)
 - `tools/bank-json-key.mjs`
 - `tools/check-api-keys.mjs`
@@ -26,7 +27,6 @@ has to relearn it (README rule 5). Spec: `docs/blueprint/26-PLATFORM-CLI.md`.
 - `tools/hooks/` (Claude Code hooks this department builds; DECISIONS 41)
 - `tools/kit/` (work order 47: the one shared toolkit, browser, polite fetch, render, heavy lock, desktop capture; every department imports it)
 - `tools/site-sign/` (sign, seal and deploy a site build, make a Pages project; the `omnikom site` rows of `tools/omnikom-cli/registry.json`)
-- `tools/standing-orders/` (CI checks that enforce a standing order of head-of-operations/STANDING-ORDERS.md; D4 OMNIFRAME files)
 
 ## Does not touch
 Every path not listed above. In particular `supabase/` (migrations, functions, the SQL wall tests) and `factory/`: a bug the CLI
