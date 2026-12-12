@@ -28,7 +28,7 @@ async function scenarios(dir) {
   async function stage(jobs, wallsOn, { exits } = {}) {   // wallsOn(job, nth read of its exit) -> true: that read ends in a wall
     const { c, now, sleep } = make(), reads = [], lines = [], seen = {};
     const rest = have ? pace.makeExitRest({ now }) : undefined;
-    const out = await lim(sm.runStage2({ jobs, concurrency: jobs.length, rest, now, sleep, exits, jobTimeoutMs: 5000, swap: (fn, e) => fn(e), log: (l) => lines.push(l),
+    const out = await lim(sm.runStage2({ jobs, concurrency: jobs.length, rest, now, sleep, exits, minGapMs: 0, jobTimeoutMs: 5000, swap: (fn, e) => fn(e), log: (l) => lines.push(l),
       browserJob: async (j) => { seen[j.egress] = (seen[j.egress] || 0) + 1; reads.push({ e: j.egress, at: c.t, q: j.s.query }); const w = wallsOn(j, seen[j.egress]); return w ? (w === true ? WALL : w) : { result: "PASS", status: 200 }; } }).catch((e) => "ERR " + e.message));
     return { out, reads, lines, c, rest };
   }

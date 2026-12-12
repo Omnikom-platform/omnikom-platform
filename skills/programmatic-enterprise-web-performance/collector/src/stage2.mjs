@@ -9,6 +9,8 @@ import { pool } from './pool.mjs';
 export const SECONDS_PER_READ = { google: 180, bing: 33, directory: 70 };
 // A read that never settles ends as a timeout record after this long (the BEFORE run of ENGINE-STEP0 hung forever on one). 900 s = twice the longest measured read (484 s).
 export const JOB_TIMEOUT_MS = 900000;
+export const MIN_GAP_MS = 120000;   // PROFILE: at least this long from the end of one Google read to the start of the next on the same exit (the probe's gap), plus 0-JITTER_MS
+export const JITTER_MS = 30000;
 export const ABORT_GRACE_MS = 15000;   // after the cut: how long the aborted read has to close its Edge and profile before the job line prints
 export const secondsFor = (job, per = SECONDS_PER_READ) => (job.type === 'bing-serp' ? per.bing : job.type === 'directory' ? per.directory : per.google);
 
@@ -51,11 +53,12 @@ const wallPart = (r) => (outcomeOf(r) !== 'wall' ? '' : ' wall=' + (r.wall || wa
 // the wall ladder's work on a Google read and the Edge that ran it: cleared=yes|no|- (- = no wall met), clicks, reloads, restarts, edgePid; no part when the read had no Edge
 // a wall ladder that threw left no counts, and a read that threw left no result: they print as err, never as undefined (- stays "no wall met")
 const seen = (v) => (v === undefined || v === null ? 'err' : v);
-const ladderPart = (r) => { if (!r || r.edgePid == null) return ''; const rc = r.recovered; return ' cleared=' + (rc ? (rc.cleared ? 'yes' : 'no') : '-') + ' clicks=' + (rc ? seen(rc.clicks) : '-') + ' reloads=' + (rc ? seen(rc.reloads) : '-') + ' restarts=' + (rc ? seen(rc.restarts) : '-') + ' edgePid=' + r.edgePid; };
+const profilePart = (r) => (r && r.profile ? ' profile=' + r.profile : '') + (r && r.gapS !== undefined ? ' gap=' + r.gapS : '');
+const ladderPart = (r) => { if (!r || r.edgePid == null) return ''; const rc = r.recovered; return ' cleared=' + (rc ? (rc.cleared ? 'yes' : 'no') : '-') + ' clicks=' + (rc ? seen(rc.clicks) : '-') + ' reloads=' + (rc ? seen(rc.reloads) : '-') + ' restarts=' + (rc ? seen(rc.restarts) : '-') + ' edgePid=' + r.edgePid; };   // profile= and gap= follow it (profilePart)
 
 // jobs = Google/Bing jobs (pool, concurrency); dirJobs = directories (serial). swap(fn, egress, ctx) is collect.mjs's swap-on-catch.
 // log(line) gets lines without the "[collect] " prefix. boundS = seconds left, null = no bound.
-export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, swap, log, boundS = null, secondsPerRead = SECONDS_PER_READ, now = Date.now, jobTimeoutMs = JOB_TIMEOUT_MS, abortGraceMs = ABORT_GRACE_MS, rest = null, exits = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, swap, log, boundS = null, secondsPerRead = SECONDS_PER_READ, now = Date.now, minGapMs = MIN_GAP_MS, jitterMs = () => Math.floor(Math.random() * JITTER_MS), jobTimeoutMs = JOB_TIMEOUT_MS, abortGraceMs = ABORT_GRACE_MS, rest = null, exits = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const dup = duplicateCounts(jobs);
   const total = jobs.length + dirJobs.length;
   const T = expectedSeconds(jobs, concurrency, secondsPerRead) + dirJobs.reduce((n, j) => n + secondsFor(j, secondsPerRead), 0);
@@ -67,7 +70,7 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
   }
   // the exit rest (lib-pace.mjs makeExitRest, in memory): a resting exit gets no read; its job goes to the resting-free exit with the fewest reads, or waits for the first wake
   const lane = [...new Set([...exits, ...jobs.map((j) => j.egress), ...dirJobs.map((j) => j.egress)])];
-  const busy = new Map();
+  const busy = new Map(), walls = new Map();
   const pick = async (pref) => {
     if (!rest) return pref;
     for (;;) {
@@ -84,18 +87,25 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
     try { rec = await call(); } catch (e) { thrown = e; }
     const r = thrown ? { error: String(thrown.message || thrown).slice(0, 120), status: 'ERROR' } : rec;
     const used = (r && (r.swapExit || r.usedExit)) || j.egress;
-    let held = '';
+    let held = '', wornNote = '';
     if (rest) {
-      if (outcomeOf(r) === 'wall') held = ' BLOCKED: WALL_HELD ' + used + ' rest=' + rest.hold(used) + 'm';
+      if (outcomeOf(r) === 'wall') {
+        held = ' BLOCKED: WALL_HELD ' + used + ' rest=' + (r.restM != null ? r.restM : rest.hold(used)) + 'm';
+        walls.set(used, (walls.get(used) || 0) + 1);
+        if (walls.get(used) === 2) wornNote = 'profile=worn ' + used + ' (two held walls in this run; it rests; re-warm by PROFILE-WARM)';
+      }
       else if (outcomeOf(r) === 'ok') rest.clean(used);
     }
-    log('job ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' exit=' + used + ' outcome=' + outcomeOf(r) + ' seconds=' + ((now() - t) / 1000).toFixed(1) + ' result=' + seen(r && r.result) + ' swapped=' + Boolean(r && r.swapped) + wallPart(r) + ladderPart(r) + held);
+    log('job ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' exit=' + used + ' outcome=' + outcomeOf(r) + ' seconds=' + ((now() - t) / 1000).toFixed(1) + ' result=' + seen(r && r.result) + ' swapped=' + Boolean(r && r.swapped) + profilePart(r) + wallPart(r) + ladderPart(r) + held);
+    if (wornNote) log(wornNote);
     if (thrown) throw thrown;
     return rec;
   };
-  // one Google read per exit at a time: a second read on the same exit waits for the first to end (different exits run side by side)
-  const tails = new Map();
-  const onExit = (e, fn) => { const next = (tails.get(e) || Promise.resolve()).then(() => fn()); tails.set(e, next.catch(() => {})); return next; };
+  // one Google read per exit at a time, and never a read handed to a busy exit: a job takes its exit (or the exit the rest hands it to) when no read holds it, else it waits for the release
+  const held = new Set(); let waiters = [];
+  const takeExit = async (pref) => { for (;;) { const e = await pick(pref); if (!held.has(e)) { held.add(e); return e; } await new Promise((r) => waiters.push(r)); } };
+  const freeExit = (e) => { held.delete(e); const w = waiters; waiters = []; for (const r of w) r(); };
+  const lastEnd = new Map();   // per exit: when its last Google read ended (the gap is counted from here)
   const read = (j, e) => {
     const go = (e) => {
       busy.set(e, (busy.get(e) || 0) + 1);
@@ -119,7 +129,21 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
     };
     if (secondsFor(j) !== SECONDS_PER_READ.google) return go(e);
     // the exit may have started to rest while this read waited its turn in the queue: ask again at the turn; a re-handed read runs on its new exit at once
-    return onExit(e, async () => { const e2 = await pick(e); return go(e2); });
+    return (async () => {
+      const e2 = await takeExit(e);
+      try {
+        let gapS = '-';
+        if (lastEnd.has(e2)) {   // PROFILE pacing: at least minGapMs (+ jitter) from the end of the last read on this exit
+          const need = lastEnd.get(e2) + (minGapMs > 0 ? minGapMs + jitterMs() : 0);
+          if (now() < need) await sleep(need - now());
+          gapS = Math.round((now() - lastEnd.get(e2)) / 1000);
+        }
+        let rec = await go(e2);
+        // the rest starts here, before the exit is freed: a read that waited for this exit must see it resting
+        if (rest && rec && typeof rec === 'object') { if (outcomeOf(rec) === 'wall') rec = { ...rec, restM: rest.hold(e2) }; else if (outcomeOf(rec) === 'ok') rest.clean(e2); }
+        return rec && typeof rec === 'object' ? { ...rec, gapS } : rec;
+      } finally { lastEnd.set(e2, now()); freeExit(e2); }
+    })();
   };
   const gpool = await pool(jobs, (j) => run(j, () => swap((e) => read(j, e), j.egress, j.type, { swapOnWall: false })), concurrency);
   const dpool = await pool(dirJobs, (j) => run(j, () => read(j, j.egress)), 1);   // directories serial: DataDome/Cloudflare are heat-sensitive

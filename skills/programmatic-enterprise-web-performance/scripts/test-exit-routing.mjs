@@ -44,7 +44,7 @@ async function scenarios(dir, mu) {
       await sleep(30); live.set(j.egress, n - 1); all--; return { result: "OK" };
     };
     const jobs = Array.from({ length: 8 }, (_, i) => ({ type: "serp", egress: i % 2 ? "us2" : "us", s: { query: "q" + i, city: "c" } }));
-    await S2.runStage2({ jobs, concurrency: 5, browserJob, swap: (fn, e) => fn(e), log: () => {} }).catch(() => {});
+    await S2.runStage2({ jobs, concurrency: 5, browserJob, minGapMs: 0, swap: (fn, e) => fn(e), log: () => {} }).catch(() => {});
     check("B2: never two Google reads on one exit at once under concurrency 5", maxOne === 1, "max on one exit " + maxOne);
     check("B2: different exits still read side by side", maxAll === 2, "max at once " + maxAll);
     const cs = fs.readFileSync(path.join(src, "collect.mjs"), "utf8");
@@ -54,7 +54,7 @@ async function scenarios(dir, mu) {
     const live5 = ["us", "us2", "us3", "us4", "us5"]; let one = 0, many = 0;
     const bj5 = async () => { one++; many = Math.max(many, one); await sleep(30); one--; return { result: "OK" }; };
     const jobs5 = Array.from({ length: 10 }, (_, i) => ({ type: "serp", egress: live5[i % 5], s: { query: "q" + i, city: "c" } }));
-    await S2.runStage2({ jobs: jobs5, concurrency: XM.laneCap?.(2, 5), browserJob: bj5, swap: (fn, e) => fn(e), log: () => {} }).catch(() => {});
+    await S2.runStage2({ jobs: jobs5, concurrency: XM.laneCap?.(2, 5), browserJob: bj5, minGapMs: 0, swap: (fn, e) => fn(e), log: () => {} }).catch(() => {});
     check("C3: option 2 over five live exits runs at most 2 Google reads at once", XM.laneCap?.(2, 5) === 2 && many === 2, "cap " + XM.laneCap?.(2, 5) + ", max at once " + many);
     check("C3: an option above the live exits is held to the live exits", XM.laneCap?.(9, 3) === 3, String(XM.laneCap?.(9, 3)));
     check("C4: no option uses the live-exit count", XM.laneCap?.(null, 5) === 5 && XM.laneCap?.(undefined, 4) === 4 && XM.laneCap?.(0, 2) === 2, JSON.stringify([XM.laneCap?.(null, 5), XM.laneCap?.(undefined, 4), XM.laneCap?.(0, 2)]));
@@ -68,7 +68,7 @@ async function scenarios(dir, mu) {
       await sleep(60); live4.set(j.egress, n - 1); return { result: "OK" };
     };
     const jobs4 = [{ type: "serp", egress: "us", s: { query: "fail", city: "c" } }, { type: "serp", egress: "us2", s: { query: "long", city: "c" } }];
-    await S2.runStage2({ jobs: jobs4, concurrency: 2, browserJob: bj4, swap: (fn, e, ctx, opts) => T.swapOnCatch(fn, e, ["us", "us2"], ctx, opts), log: () => {} }).catch(() => {});
+    await S2.runStage2({ jobs: jobs4, concurrency: 2, browserJob: bj4, minGapMs: 0, swap: (fn, e, ctx, opts) => T.swapOnCatch(fn, e, ["us", "us2"], ctx, opts), log: () => {} }).catch(() => {});
     check("B4: a read swapped to another exit waits for that exit's read in flight", swapped4[0] === "us2" && max4 === 1, "swapped to " + swapped4[0] + ", max on one exit " + max4);
   } finally {
     const link = path.join(tmp, "scripts");
@@ -81,11 +81,11 @@ async function scenarios(dir, mu) {
 const MUTANTS = [
   { name: "socksPort dropped (falls back to 1081)", patches: [], srcPatch: { file: "sources.mjs", from: "socksPort: portForExit(job.egress) ?? undefined", to: "geo: 'US'" }, expect: [/^B1:/] },
   { name: "the exit name is passed as geo again", patches: [], srcPatch: { file: "sources.mjs", from: "socksPort: portForExit(job.egress) ?? undefined", to: "socksPort: portForExit(job.egress) ?? undefined, geo: job.egress" }, expect: [/^B3:/] },
-  { name: "concurrency not bound per exit", patches: [], srcPatch: { file: "stage2.mjs", from: "const next = (tails.get(e) || Promise.resolve()).then(() => fn());", to: "const next = Promise.resolve().then(() => fn());" }, expect: [/^B2: never/] },
-  { name: "one lock for every exit", patches: [], srcPatch: { file: "stage2.mjs", from: "tails.get(e) || Promise.resolve()", to: "tails.get('all') || Promise.resolve()" }, expect: [/^B2: never/] },
+    { name: "concurrency not bound per exit", patches: [], srcPatch: { file: "stage2.mjs", from: "if (!held.has(e)) {", to: "if (true) {" }, expect: [/^B2: never/] },
+    { name: "one lock for every exit", patches: [], srcPatch: { file: "stage2.mjs", from: "if (!held.has(e)) {", to: "if (!held.size) {" }, expect: [/^B2: different/] },
   { name: "stage 2 keeps its fixed concurrency", patches: [], srcPatch: { file: "collect.mjs", from: "concurrency: laneCap(concurrency, exits.length),", to: "concurrency,", }, expect: [/^B2: collect/] },
   { name: "the concurrency cap is ignored", patches: [], srcPatch: { file: "exits.mjs", from: "Math.min(Math.floor(n), live)", to: "live" }, expect: [/^C3: option 2/] },
-  { name: "a swapped read is held on the exit it left", patches: [], srcPatch: { file: "stage2.mjs", from: "return onExit(e, async", to: "return onExit(j.egress, async" }, expect: [/^B4:/] },
+  { name: "a swapped read is held on the exit it left", patches: [], srcPatch: { file: "stage2.mjs", from: "const e2 = await takeExit(e);", to: "const e2 = await takeExit(j.egress);" }, expect: [/^B4:/] },
 ];
 
 if (isMain(import.meta.url)) {

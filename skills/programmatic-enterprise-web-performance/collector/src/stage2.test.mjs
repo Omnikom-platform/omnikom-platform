@@ -27,30 +27,30 @@ test('the expected time uses one named constant per job type (google, bing, dire
   assert.equal(expectedSeconds([{ type: 'serp' }, { type: 'bing-serp' }], 1), SECONDS_PER_READ.google + SECONDS_PER_READ.bing);
   const jobs = [1, 2, 3].map((n) => ({ type: 'serp', s: seedOf('q' + n, CITIES[0]), city: 'Aville', egress: 'us' }));
   const lines = [];
-  await runStage2({ jobs, concurrency: 2, browserJob: async () => ({ result: 'PASS' }), swap: (fn, e) => fn(e), log: (m) => lines.push(m) });
+  await runStage2({ minGapMs: 0, jobs, concurrency: 2, browserJob: async () => ({ result: 'PASS' }), swap: (fn, e) => fn(e), log: (m) => lines.push(m) });
   const plan = lines.filter((l) => l.startsWith('stage2 plan:'));
   assert.equal(plan.length, 1);
   assert.ok(plan[0].includes('jobs 3, duplicates: 0, concurrency 2, expected about ' + Math.ceil(3 * SECONDS_PER_READ.google / 2) + ' s, bound none'), plan[0]);
   const lines2 = [];
-  await runStage2({ jobs, concurrency: 2, secondsPerRead: { google: 100, bing: 10, directory: 20 }, browserJob: async () => ({ result: 'PASS' }), swap: (fn, e) => fn(e), log: (m) => lines2.push(m) });
+  await runStage2({ minGapMs: 0, jobs, concurrency: 2, secondsPerRead: { google: 100, bing: 10, directory: 20 }, browserJob: async () => ({ result: 'PASS' }), swap: (fn, e) => fn(e), log: (m) => lines2.push(m) });
   assert.match(lines2.find((l) => l.startsWith('stage2 plan:')), /expected about 150 s/);
   // mixed types: Google and Bing jobs share the pool, directories run serial after it
   const mixed = [{ type: 'serp', s: seedOf('a', CITIES[0]), egress: 'us' }, { type: 'bing-serp', s: seedOf('a', CITIES[0]), egress: 'us' }];
   const dirs = [{ type: 'directory', dir: { name: 'd1' }, city: CITIES[0], egress: 'us' }, { type: 'directory', dir: { name: 'd2' }, city: CITIES[0], egress: 'us' }];
   const lines3 = [];
-  await runStage2({ jobs: mixed, dirJobs: dirs, concurrency: 2, secondsPerRead: { google: 100, bing: 10, directory: 20 }, browserJob: async () => ({ result: 'PASS' }), swap: (fn, e) => fn(e), log: (m) => lines3.push(m) });
+  await runStage2({ minGapMs: 0, jobs: mixed, dirJobs: dirs, concurrency: 2, secondsPerRead: { google: 100, bing: 10, directory: 20 }, browserJob: async () => ({ result: 'PASS' }), swap: (fn, e) => fn(e), log: (m) => lines3.push(m) });
   assert.match(lines3.find((l) => l.startsWith('stage2 plan:')), /expected about 95 s/);   // ceil((100 + 10) / 2) + 2 * 20
 });
 
 test('a plan that cannot fit the bound stops before any browser job, and says so', async () => {
   let calls = 0; const lines = [];
   const jobs = Array.from({ length: 36 }, (_, i) => ({ type: 'serp', s: seedOf('q' + i, CITIES[0]), city: 'Aville', egress: 'us' }));
-  await assert.rejects(runStage2({ jobs, concurrency: 1, boundS: 1500, browserJob: async () => { calls++; return { result: 'PASS' }; }, swap: (fn, e) => fn(e), log: (m) => lines.push(m) }), /cannot fit/);
+  await assert.rejects(runStage2({ minGapMs: 0, jobs, concurrency: 1, boundS: 1500, browserJob: async () => { calls++; return { result: 'PASS' }; }, swap: (fn, e) => fn(e), log: (m) => lines.push(m) }), /cannot fit/);
   assert.equal(calls, 0);
   assert.ok(lines.some((l) => /^stage2 plan: jobs 36, .*bound 1500 s/.test(l)), 'the plan line is printed before the stop: ' + lines.join(' | '));
   assert.ok(lines.some((l) => /cannot fit/.test(l)));
   // a plan that fits starts
-  const ok = await runStage2({ jobs: jobs.slice(0, 3), concurrency: 1, boundS: 1500, browserJob: async () => { calls++; return { result: 'PASS' }; }, swap: (fn, e) => fn(e), log: quiet });
+  const ok = await runStage2({ minGapMs: 0, jobs: jobs.slice(0, 3), concurrency: 1, boundS: 1500, browserJob: async () => { calls++; return { result: 'PASS' }; }, swap: (fn, e) => fn(e), log: quiet });
   assert.equal(calls, 3); assert.equal(ok.gpool.length, 3);
 });
 
@@ -70,7 +70,7 @@ test('one outcome line per browser job: ok, wall, error (a throw) with query, ex
     return { result: 'PASS', status: 200 };
   };
   const swap = (fn, e) => fn(e);
-  const out = await runStage2({ jobs: [job('fine'), job('wall'), job('boom')], concurrency: 1, browserJob, swap, log: (m) => lines.push(m), now: () => t * 1000 });
+  const out = await runStage2({ minGapMs: 0, jobs: [job('fine'), job('wall'), job('boom')], concurrency: 1, browserJob, swap, log: (m) => lines.push(m), now: () => t * 1000 });
   const done = lines.filter((l) => l.startsWith('job '));
   assert.equal(done.length, 3);
   assert.match(done[0], /^job serp "fine" city=Aville exit=us outcome=ok seconds=10\.0/);
@@ -88,7 +88,7 @@ test('a transport error shows as a second read line and swapped=true on the one 
   const lines = []; const seen = [];
   const browserJob = async (j) => { seen.push(j.egress); return j.egress === 'us' ? { result: 'ERROR', error: 'ECONNRESET' } : { result: 'PASS', status: 200 }; };
   const swap = (fn, e, ctx, opts) => swapOnCatch(fn, e, ['us', 'us2'], ctx, opts);
-  await runStage2({ jobs: [{ type: 'serp', s: seedOf('q', CITIES[0]), city: 'Aville', egress: 'us' }], concurrency: 1, browserJob, swap, log: (m) => lines.push(m) });
+  await runStage2({ minGapMs: 0, jobs: [{ type: 'serp', s: seedOf('q', CITIES[0]), city: 'Aville', egress: 'us' }], concurrency: 1, browserJob, swap, log: (m) => lines.push(m) });
   assert.deepEqual(seen, ['us', 'us2']);
   const reads = lines.filter((l) => l.startsWith('read '));
   assert.equal(reads.length, 2); assert.match(reads[1], /egress=us2/);
@@ -101,14 +101,14 @@ test('a wall gets no second exit: one read on the same exit, then outcome=wall; 
     const lines = []; const seen = [];
     const browserJob = async (j) => { seen.push(j.egress); return wallRec; };
     const swap = (fn, e, ctx, opts) => swapOnCatch(fn, e, ['us', 'us2', 'us3'], ctx, opts);
-    await runStage2({ jobs: [{ type: 'serp', s: seedOf('q', CITIES[0]), city: 'Aville', egress: 'us' }], concurrency: 1, browserJob, swap, log: (m) => lines.push(m) });
+    await runStage2({ minGapMs: 0, jobs: [{ type: 'serp', s: seedOf('q', CITIES[0]), city: 'Aville', egress: 'us' }], concurrency: 1, browserJob, swap, log: (m) => lines.push(m) });
     assert.deepEqual(seen, ['us'], 'a wall is read once, on its own exit: ' + JSON.stringify(wallRec));
     const done = lines.filter((l) => l.startsWith('job '));
     assert.equal(done.length, 1); assert.match(done[0], /exit=us outcome=wall .*swapped=false/);
   }
   const seen = [];
   const thrower = async (j) => { seen.push(j.egress); if (j.egress === 'us') throw new Error('socks failure'); return { result: 'PASS', status: 200 }; };
-  await runStage2({ jobs: [{ type: 'serp', s: seedOf('q', CITIES[0]), city: 'Aville', egress: 'us' }], concurrency: 1, browserJob: thrower, swap: (fn, e, ctx, opts) => swapOnCatch(fn, e, ['us', 'us2'], ctx, opts), log: quiet });
+  await runStage2({ minGapMs: 0, jobs: [{ type: 'serp', s: seedOf('q', CITIES[0]), city: 'Aville', egress: 'us' }], concurrency: 1, browserJob: thrower, swap: (fn, e, ctx, opts) => swapOnCatch(fn, e, ['us', 'us2'], ctx, opts), log: quiet });
   assert.deepEqual(seen, ['us', 'us2'], 'a thrown transport error still moves to the next exit');
 });
 
@@ -117,7 +117,7 @@ test('a wall outcome line carries wall=<kind> and the first 160 characters of th
   const text = 'Our systems have detected\nunusual   traffic from your computer network. ' + 'x'.repeat(300);
   const browserJob = async (j) => (j.s.query === 'sorry' ? { result: 'BLOCK', status: 200, wall: 'sorry', wallText: text } : { result: 'PASS', status: 200 });
   const job = (q) => ({ type: 'serp', s: seedOf(q, CITIES[0]), city: 'Aville', egress: 'us' });
-  await runStage2({ jobs: [job('sorry'), job('fine')], concurrency: 1, browserJob, swap: (fn, e) => fn(e), log: (m) => lines.push(m) });
+  await runStage2({ minGapMs: 0, jobs: [job('sorry'), job('fine')], concurrency: 1, browserJob, swap: (fn, e) => fn(e), log: (m) => lines.push(m) });
   const [wall, ok] = lines.filter((l) => l.startsWith('job '));
   const want = 'Our systems have detected unusual traffic from your computer network. ' + 'x'.repeat(300);
   assert.ok(wall.endsWith(' wall=sorry text="' + want.slice(0, 160) + '" capture=none'), wall);   // WALL-CAPTURE: no dumpDir = capture=none

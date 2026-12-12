@@ -35,6 +35,7 @@ import { writeKept } from './keep-pages.mjs';
 import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mjs imports only pool.mjs
 
 import { EngineError } from './errors.mjs';
+import { prepareProfile, lockProfile, KEPT_PREFIX } from './kept-profile.mjs';   // the kept profile per exit and its lock file
 import { checkExit, exitForPort, portForExit } from './exits.mjs';   // the registry holds the ports and IPs; the gate is cached per exit
 const EDGE_PATHS = [
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
@@ -46,17 +47,6 @@ function killByProfile(name) {
 function edgeExe() {
   for (const p of EDGE_PATHS) { try { if (fs.existsSync(p)) return p; } catch {} }
   throw new Error('msedge.exe not found in the known locations');
-}
-
-// ---- profile seed (identical to us-vantage-browser.ps1 step 3: a fresh profile must not test the account password) ----
-function seedProfile(dir) {
-  fs.mkdirSync(dir, { recursive: true });
-  const ls = path.join(dir, 'Local State');
-  if (!fs.existsSync(ls)) {
-    const micros = String(Math.round((Date.now() + 11644473600000) * 1000)); // ms since 1601-01-01 * 1000, as the ps1 does
-    fs.writeFileSync(ls, JSON.stringify({ password_manager: { os_password_blank: false, os_password_last_changed: micros } }), 'utf8');
-  }
-  return dir;
 }
 
 // ---- the loc=US gate (never open a browser unless the tunnel really exits at our US machine) ----
@@ -92,18 +82,21 @@ async function waitFor(fn, ms, step = 400) { const t0 = Date.now(); while (Date.
 // deps = the test seam (a stub launcher, gate, CDP client); production passes none.
 export async function withEdge(opts, work) {
   if (process.env.PEWP_NO_REAL_EDGE === '1' && !opts.deps) throw new Error('withEdge: a test reached the real Edge launcher with no seam (PEWP_NO_REAL_EDGE=1): no Edge opened');   // tests set it (HEAD 2026-12-12 02:58)
-  const { socksPort = portForExit('us'), profileName = 'omnikom-audit-browser', deps = {}, signal: sig = null } = opts;   // sig = the stage-2 per-read timeout: it ends work() so the finally closes this Edge and its profile
+  const { socksPort = portForExit('us'), profileName = null, deps = {}, signal: sig = null } = opts;   // sig = the stage-2 per-read timeout: it ends work() so the finally closes this Edge and its profile
   const spawnEdge = deps.spawn || spawn, openCdp = deps.cdpConn || cdpConn, kill = deps.killByProfile || killByProfile;
   const gate = await (deps.exitIsUS || exitIsUS)(socksPort);
   if (!gate.ok) { const why = 'US exit gate failed (' + (gate.error || 'loc=' + gate.loc + ' ip=' + gate.ip) + '): no browser opened'; throw gate.code ? new EngineError(gate.code, why, { exit: gate.exit }) : new Error(why); }
-  const base = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), profileName);
+  // the kept profile of this exit (PROFILE): %LOCALAPPDATA%/omnikom-google-<exit>, never deleted, one Edge at a time under a lock file
+  const exitName = gate.exit || (exitForPort(socksPort) || {}).name || 'us';
+  const root = profileName ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), profileName) : (process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'));
+  const release = await lockProfile({ root, exit: exitName, sleep: deps.sleep, alive: deps.alive, now: deps.now, signal: sig });
+  try {
+  const { dir: profileDir, profile } = prepareProfile({ root, exit: exitName, copy: deps.copyProfile });
+  const runId = KEPT_PREFIX + exitName;
+  const dtapFile = path.join(profileDir, 'DevToolsActivePort');
   let lastErr;
   for (let attempt = 1; attempt <= 2; attempt++) {
-    // A UNIQUE seeded profile per launch, under the brief's omnikom-audit-browser path, so a prior Edge still tearing
-    // down can never make this launch fold into another instance (the intermittent "DevTools endpoint never came up").
-    const runId = 'run-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-    const profileDir = seedProfile(path.join(base, runId));
-    const dtapFile = path.join(profileDir, 'DevToolsActivePort');
+    try { fs.rmSync(dtapFile, { force: true }); } catch {}   // a port file of an earlier launch never counts
     const args = [
       '--user-data-dir=' + profileDir,
       '--proxy-server=socks5://127.0.0.1:' + socksPort,
@@ -120,9 +113,8 @@ export async function withEdge(opts, work) {
       if (bconn) { try { await bconn.send('Target.closeTarget', { targetId }); } catch {} bconn.close(); }
       try { proc.kill(); } catch {}
       try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 10000 }); } catch {}
-      kill(runId);                          // unique dir -> kills only THIS run's Edge, never a sibling reader's
+      kill(runId + ' --proxy-server');      // this exit's own Edge only (the launch line puts --proxy-server right after the dir); the kept folder is never removed
       await new Promise((r) => setTimeout(r, 1200));
-      try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {}
     };
     try {
       // The port is read ONLY from this launch's own profile dir (DevToolsActivePort), never from a shared fixed port.
@@ -141,9 +133,10 @@ export async function withEdge(opts, work) {
     let onAbort;
     const aborted = new Promise((_, rej) => { if (!sig) return; onAbort = () => rej(new Error('read aborted')); if (sig.aborted) onAbort(); else sig.addEventListener('abort', onAbort, { once: true }); });
     aborted.catch(() => {});
-    try { const w = Promise.resolve().then(() => work(conn, { runId, port, pid: proc.pid })); w.catch(() => {}); return await Promise.race([w, aborted]); } finally { if (sig && onAbort) sig.removeEventListener('abort', onAbort); await cleanup(); }
+    try { const w = Promise.resolve().then(() => work(conn, { runId, port, pid: proc.pid, profile, exit: exitName })); w.catch(() => {}); return await Promise.race([w, aborted]); } finally { if (sig && onAbort) sig.removeEventListener('abort', onAbort); await cleanup(); }
   }
   throw lastErr || new Error('withEdge: all launch attempts failed');
+  } finally { release(); }
 }
 
 // one line per lane launch: which lane, the URL it loads, its own DevTools port
@@ -277,7 +270,7 @@ export async function dry({ url = 'https://example.com/', socksPort = portForExi
 export async function read(opts) {
   const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null, withEdge: edge = withEdge, typed = {}, pages = 1 } = opts;   // withEdge, typed = test seams
   const exitName = (exitForPort(socksPort) || {}).name || String(socksPort);
-  return edge({ socksPort, signal }, async (conn, { runId, port, pid }) => {
+  return edge({ socksPort, signal }, async (conn, { runId, port, pid, profile }) => {
     if (which === 'serp') {
       const url = GOOGLE_HOME;   // the page that is opened; the query is typed into its box, never built into a URL
       laneLog(lane || runId, typedLaneUrl(query), port);
@@ -292,7 +285,7 @@ export async function read(opts) {
           return { ...p, htmlBytes: r.html.length };
         },
       });
-      return { which, query, url, typed: true, ...result, edgePid: pid };
+      return { which, query, url, typed: true, ...result, edgePid: pid, profile };
     } else {
       const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(query);
       laneLog(lane || runId, url, port);

@@ -24,6 +24,8 @@ async function scenarios(dir, mu) {
   const results = [], check = checker(results);
   const tmp = mkTmp("rerunprint");
   const profileName = "omnikom-audit-browser-rerunprint";
+  const seasoned = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), profileName, "omnikom-google-us", "Default");   // invented stand-in of the seasoned profile: withEdge refuses a read without it (PROFILE)
+  fs.mkdirSync(seasoned, { recursive: true }); fs.writeFileSync(path.join(seasoned, "Preferences"), "{\"invented\":1}");
   const savedTimeout = globalThis.setTimeout;
   try {
     let src = SRC;
@@ -100,6 +102,7 @@ async function scenarios(dir, mu) {
     async function cutRun({ jobTimeoutMs, work }) {
       const events = [], ls = [], servers = [], signals = [];
       const base = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), profileName);   // withEdge's run-* profile folders: none may be left when the line prints
+      const lockF = path.join(base, "omnikom-google-us.lock");   // PROFILE: the kept profile is never removed; its lock is held through the Edge cleanup and freed before the line prints
       const spawnE = (_exe, args) => {
         const dirArg = args.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);
         const srv = http.createServer((req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:" + srv.address().port + "/devtools/browser/x" })); });
@@ -111,13 +114,13 @@ async function scenarios(dir, mu) {
       const read = (o) => {
         signals.push(o.signal);
         if (o.signal) o.signal.addEventListener("abort", () => events.push("abort"));
-        return R.withEdge({ profileName, signal: o.signal, deps: { spawn: spawnE, cdpConn: cdp, exitIsUS: async () => ({ ok: true }), killByProfile() { events.push("cleanup"); } } }, work);
+        return R.withEdge({ profileName, signal: o.signal, deps: { spawn: spawnE, cdpConn: cdp, exitIsUS: async () => ({ ok: true }), killByProfile() { events.push(fs.existsSync(lockF) ? "cleanup" : "cleanup-after-unlock"); } } }, work);
       };
       globalThis.setTimeout = (fn, ms, ...a) => savedTimeout(fn, ms >= 6000 && ms <= 14000 ? 0 : ms, ...a);
       try {
         const lim = (p) => Promise.race([p, new Promise((res) => savedTimeout(() => res("HUNG"), 20000))]);
         const o = await lim(S2.runStage2({ jobs: [{ type: "serp", s: { query: "invented query", canonical: "Austin,Texas,United States" }, city: "Austin", egress: "us" }], concurrency: 1, jobTimeoutMs, abortGraceMs: 5000, exits: ["us"], sleep: async () => {}, swap: (fn, e) => fn(e),
-          log: (l) => { if (l.startsWith("job serp")) { let left = []; try { left = fs.readdirSync(base).filter((n) => n.startsWith("run-")); } catch {} events.push(left.length ? "LINE-PROFILE-LEFT" : "LINE"); } ls.push(l); }, browserJob: (j) => S.browserJob(j, true, { read }) }).catch((e) => "ERR " + e.message));
+          log: (l) => { if (l.startsWith("job serp")) { let left = []; try { left = fs.readdirSync(base).filter((n) => n.startsWith("run-")); } catch {} events.push(left.length ? "LINE-PROFILE-LEFT" : fs.existsSync(lockF) ? "LINE-LOCK-HELD" : "LINE"); } ls.push(l); }, browserJob: (j) => S.browserJob(j, true, { read }) }).catch((e) => "ERR " + e.message));
         events.push(o === "HUNG" ? "HUNG" : "END");
       } finally { globalThis.setTimeout = savedTimeout; for (const s of servers) s.close(); }
       return { events, line: ls.find((l) => l.startsWith("job serp")) || "NO LINE", signals };
@@ -146,7 +149,7 @@ async function scenarios(dir, mu) {
 
 const MUTANTS = [
   { name: "sources drops recovered and edgePid", patches: [], srcPatch: { file: "sources.mjs", from: "recovered: r && r.recovered, edgePid: r && r.edgePid };", to: "recovered: undefined, edgePid: undefined };" }, expect: [/^P1:/, /^P2:/, /^P3:/] },
-  { name: "withEdge does not pass the pid", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "work(conn, { runId, port, pid: proc.pid })", to: "work(conn, { runId, port })" }, expect: [/^P4:/] },
+  { name: "withEdge does not pass the pid", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "work(conn, { runId, port, pid: proc.pid, profile, exit: exitName })", to: "work(conn, { runId, port, profile, exit: exitName })" }, expect: [/^P4:/] },
   { name: "usSerpFallback adds the keys without an Edge", patches: [], srcPatch: { file: "us-browser-fallback.mjs", from: "fb && fb.edgePid != null ? {", to: "fb ? {" }, expect: [/^P5:/] },
   { name: "the read is not handed the abort signal", patches: [], srcPatch: { file: "sources.mjs", from: "signal: job.signal, socksPort", to: "socksPort" }, expect: [/^T1:/] },
   { name: "withEdge ignores the abort", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "return await Promise.race([w, aborted]);", to: "return await w;" }, expect: [/^T1:/] },
