@@ -20,6 +20,7 @@ import { spawnBrowser } from "./lib-browser-profile.mjs";
 import { KeepError } from "./lib-keep.mjs";
 import { randomUUID } from "node:crypto";
 import { recoverWall } from "./lib-wall-io.mjs";
+import { googleTyped, HOME as TYPED_HOME } from "./lib-google-typed.mjs";   // Google is read like a person: the query is typed (CLAUDE.md rule 4, owner 2026-12-12)
 import { isMain } from "./lib-main.mjs";
 import { fileURLToPath } from "node:url";
 import { knownPlaces } from "./research-lib.mjs";
@@ -251,7 +252,9 @@ export async function killBrowser(home) {
 const check = (name, ok, detail) => ({ name, ok: !!ok, detail });
 export const PROOF_MAX_MS = 12 * 3600 * 1000;
 export const FOOTER_QUERY = "coffee";
-export const FOOTER_URL = `https://www.google.com/search?q=${FOOTER_QUERY}&gl=us&hl=en`;
+export const FOOTER_URL = TYPED_HOME;   // the page opened; FOOTER_QUERY is typed into its box, never built into a URL
+/** Type FOOTER_QUERY into the google.com page of session sessionId (one key event per character, Enter, results box checked). opts: googleTyped's (rand, sleep: test seams). */
+export const typeFooterQuery = (cdp, sessionId, opts = {}) => googleTyped({ send: (m, p) => cdp.send(m, p, sessionId) }, FOOTER_QUERY, { atHome: true, ...opts });
 
 /** Why start's footer proof cannot be relied on now, or null when it can: it exists, passed, is from this browser session, is under 12 h old. */
 export function footerProofReason(state, now = Date.now()) {
@@ -287,9 +290,11 @@ export async function footerProof(cdp, home, shotDir) {
   const st = readState(home); st.last = { ...(st.last || {}), google: Date.now() }; writeState(st, home);
   const g = await openPage(cdp, FOOTER_URL);
   await tickBoxBypass(cdp, g.sessionId).catch(() => {}); // tick a robot checkbox up front and bypass
+  const typed = await typeFooterQuery(cdp, g.sessionId).catch(() => ({ matched: false }));
   const f = await evalIn(cdp, g.sessionId, READ_FOOTER);
   const proof = { ok: false, at: new Date().toISOString(), session: readState(home).session, query: FOOTER_QUERY, url: f.url, footer: f.footer, footerLocation: null, why: "" };
-  if (looksLikeRobotCheck(f.url, f.body)) { proof.why = "Google showed a robot check that did not clear after tick, refresh and tab restart; no stop, the browser stays up for other hosts"; }
+  if (!typed.matched && !looksLikeRobotCheck(f.url, f.body)) { proof.why = `the Google results box did not hold the typed query "${FOOTER_QUERY}" (query-mismatch)`; }
+  else if (looksLikeRobotCheck(f.url, f.body)) { proof.why = "Google showed a robot check that did not clear after tick, refresh and tab restart; no stop, the browser stays up for other hosts"; }
   else { proof.footerLocation = footerLocationOf(f.footer, f.body); const v = footerVerdict(proof.footerLocation); proof.ok = v.ok; proof.why = v.why; }
   try {
     const shot = await cdp.send("Page.captureScreenshot", { format: "png" }, g.sessionId, 20_000);

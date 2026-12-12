@@ -12,6 +12,7 @@
 export function usReaderToFb(r) {
   if (!r) return { error: 'no reader result' };
   if (r.robot) return { robot: true };
+  if (r.error) return { error: r.error };   // a typed read that failed its own check (query-mismatch, no-search-box): no rows, the headless path decides
   if (r.blocked) return { blocked: true, wall: (r.recovered && r.recovered.wall) || 'status' };
   const organic = (r.rows || []).map((row, i) => ({ position: i + 1, url: row.url, title: row.title }));
   return { serp: { organic, footer: r.footer || '', paa: [], relatedSearches: [], resultStats: '', aiOverview: { present: false, text: '', sources: [] } }, footerCity: r.footerCity };

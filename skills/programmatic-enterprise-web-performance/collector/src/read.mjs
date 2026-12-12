@@ -1,4 +1,14 @@
 import { classifyBlock } from './diagnose.mjs';
+import { googleTyped, HOME as GOOGLE_HOME } from '../../scripts/lib-google-typed.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
+export { GOOGLE_HOME };
+
+// Type the query into the google.com page the tab shows: one key event per character, a pause, Enter, the results box checked (lib-google-typed.mjs).
+// The patchright page is driven through its own CDP session; nothing is navigated here.
+export async function typeIntoPage(page, typed, opts = {}) {
+  const cdp = await page.context().newCDPSession(page);
+  try { return await googleTyped({ send: (m, p) => cdp.send(m, p) }, typed.query, { atHome: true, pages: typed.pages || 1, settleMs: 0, ...opts }); }
+  finally { await cdp.detach().catch(() => {}); }
+}
 
 // The browser parts load where the browser opens, not when this file loads: the curl-only reads (the directories) import this file
 // through sources-extra.mjs and must load with no patchright and no ghost-cursor installed. A read that does need the browser,
@@ -64,7 +74,7 @@ async function clearInterstitial(page, ms = 45000) {
   return { cleared: !walled, reloads, clicks };
 }
 
-export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null }) {
+export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null, typed = null }) {   // typed = { query, pages? }: url is then the google.com home page and the query is typed into its box
   const { launch, humanScroll } = await browserLib();
   const { ctx } = await launch({ profileId, egress, headless, device });
   const rec = { url, profileId, egress, device };
@@ -78,6 +88,12 @@ export async function readPage({ url, selector, egress = 'us', profileId = 'read
     await page.waitForTimeout(rand(4500, 7000));                     // slower settle (owner: browser pace was too fast)
     const pre = await isWalled(page);
     if (pre.walled || rec.status === 429) rec.solve = await clearInterstitial(page);
+    let typedErr = null;
+    if (typed) {
+      const t = await typeIntoPage(page, typed);
+      rec.typed = { query: typed.query, matched: t.matched, boxValue: t.boxValue };
+      if (!t.matched) typedErr = t.noBox ? 'no-search-box' : 'query-mismatch';
+    }
     if (Array.isArray(actions)) { for (const a of actions) {
       try {
         if (a.fill) await page.fill(a.fill[0], a.fill[1], { timeout: 8000 });
@@ -132,6 +148,7 @@ export async function readPage({ url, selector, egress = 'us', profileId = 'read
     }
     rec.blocked = CHALLENGE.test(data.title) || BLOCK.test(data.title) || BLOCK.test(data.head) || ROBOT.test(data.head);
     rec.result = (!rec.blocked && data.matches > 0) ? 'PASS' : 'BLOCK';
+    if (typedErr && !rec.blocked) { rec.result = 'ERROR'; rec.error = typedErr; delete rec.serp; rec.names = []; }   // the results box did not hold the typed query: the read fails, no rows kept
     if (rec.result === 'BLOCK') rec.wallText = String(data.head || '').replace(/\s+/g, ' ').trim().slice(0, 160);
     if (rec.result === 'BLOCK') rec.diag = classifyBlock({ status: rec.status, headers, title: data.title, head: data.head });
   } catch (e) {
