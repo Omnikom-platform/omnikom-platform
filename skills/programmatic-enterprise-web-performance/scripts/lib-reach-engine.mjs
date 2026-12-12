@@ -1,0 +1,183 @@
+// lib-reach-engine.mjs -- BROWSE-LIKE-A-PERSON (owner 2026-12-12): every engine is reached the way a person reaches it. The tab opens on the
+// browser's own start page (never on an engine link), the engine's name is typed as a plain word in the start page's own search box, the
+// engine's own result is picked by its visible host and clicked, and the query is typed in the engine's own box one key event per character.
+// No script loads a built link on a search or AI engine; queries are normal phrases (no operator, no URL). Never changes a browser setting.
+// Pure of any browser library: conn is a raw-CDP shaped { send(method, params) }; rand, sleep are injected so the tests are exact.
+import { typeKey, pressEnter, keyDelay, enterPause } from './lib-google-typed.mjs';
+
+export const START_PAGE = 'edge://newtab/';
+export const BOX_SELECTOR = 'textarea[name=q], input[name=q], input[type=search], input[type=text], textarea, [role=searchbox], [role=combobox]';
+
+// engine name -> the plain words typed in the start page, and the visible host (and path) of the result to pick
+export const ENGINES = {
+  google: { type: 'google', host: 'www.google.com' },
+  maps: { type: 'google maps', host: 'google.com', path: '/maps' },
+  trends: { type: 'google trends', host: 'trends.google.com' },
+  adstransparency: { type: 'google ads transparency center', host: 'adstransparency.google.com' },
+  bing: { type: 'bing', host: 'www.bing.com', stay: true },
+  bingmaps: { type: 'bing maps', host: 'bing.com', path: '/maps' },
+  chatgpt: { type: 'chatgpt', host: 'chatgpt.com' },
+  gemini: { type: 'gemini', host: 'gemini.google.com' },
+  perplexity: { type: 'perplexity', host: 'www.perplexity.ai' },
+  yelp: { type: 'yelp', host: 'www.yelp.com' },
+  bbb: { type: 'bbb', host: 'www.bbb.org' },
+  trustpilot: { type: 'trustpilot', host: 'www.trustpilot.com' },
+  fbadslibrary: { type: 'facebook ads library', host: 'facebook.com', path: '/ads/library' },
+};
+
+// expressions the page evaluates (exported so a fake page can recognise them)
+export const EXPR_LOC = '({href:location.href,host:location.host})';
+export const EXPR_BOX = '(function(){var e=document.querySelector(' + JSON.stringify(BOX_SELECTOR) + ');if(!e)return null;var r=e.getBoundingClientRect();if(!r.width&&!r.height)return null;return {x:r.x+r.width/2,y:r.y+r.height/2};})()';
+export const EXPR_BOXVALUE = '(function(){var e=document.activeElement&&/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)?document.activeElement:document.querySelector(' + JSON.stringify(BOX_SELECTOR) + ');return e?e.value:null;})()';
+// every link of the page with the host the result shows (its cite line, else the link's own host) and whether it is an ad or sits in a form
+export const EXPR_RESULTS = '(function(){var out=[];Array.prototype.forEach.call(document.querySelectorAll("a[href]"),function(a,i){var u;try{u=new URL(a.href)}catch(e){return}if(!/^https?:$/.test(u.protocol))return;var box=a.closest("li,div[data-hveid],div.g,div[data-text-ad],div.sh-dgr__grid-result")||a.parentElement;var cite=box&&box.querySelector("cite");var host=u.host,path=u.pathname;if(cite){var t=(cite.textContent||"").replace(/^https?:\\/\\//,"").split(/[ \u203a>\\/]/)[0].toLowerCase();if(/^[a-z0-9.-]+\\.[a-z]{2,}$/.test(t)&&!/(^|\\.)(bing|google)\\.com$/.test(u.host+"x")){host=t}}var txt=(box?box.innerText:"").slice(0,200);var ad=!!(a.closest("[data-text-ad],[data-ad],.b_ad,.ads-ad,#tads,#tadsb,.commercial-unit-desktop-top")||/^\\s*(Ad|Sponsored|Advertisement)\\b/i.test(txt)||/(^|\\n)\\s*(Ad|Sponsored)\\s*(\\n|$)/.test(txt)||/[?&](adurl|aclk)=|\\/aclk\\?|\\/pagead\\//.test(a.href));out.push({i:i,host:host,path:path,ad:ad,form:!!a.closest("form")})});return out;})()';
+// scroll link i into view and return its centre
+export const exprReveal = (i) => 'REVEAL ' + Number(i) + ' ' + '(function(){var a=document.querySelectorAll("a[href]")[' + Number(i) + '];if(!a)return null;a.scrollIntoView({block:"center"});var r=a.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()';
+
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function evalValue(conn, expression) {
+  try { const r = await conn.send('Runtime.evaluate', { expression, returnByValue: true }); return r && r.result ? r.result.value : null; }
+  catch { return null; }
+}
+async function waitValue(conn, expression, ok, ms, sleep) {
+  for (let t = 0; t <= ms; t += 400) { const v = await evalValue(conn, expression); if (ok(v)) return v; await sleep(400); }
+  return null;
+}
+async function moveTo(conn, p) {
+  const x0 = p.x - 60, y0 = p.y - 30;
+  for (let k = 1; k <= 3; k++) await conn.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (p.x - x0) * k / 3, y: y0 + (p.y - y0) * k / 3 });
+}
+async function clickAt(conn, p) {
+  await moveTo(conn, p);
+  await conn.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+  await conn.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+}
+
+// typePhrase: one keyDown (with text) and one keyUp per character (typeKey). rhythm: 60-220 ms per key, 200-600 ms after a space, now and then 0.8-1.5 s.
+export async function typePhrase(conn, text, opts = {}) {
+  const { rand = Math.random, sleep = realSleep, signals = {} } = opts;
+  for (const ch of String(text)) {
+    await typeKey(conn, ch);
+    if (signals.rhythm) {
+      await sleep(60 + rand() * 160);
+      if (ch === ' ') await sleep(200 + rand() * 400);
+      if (rand() < 0.05) await sleep(800 + rand() * 700);
+    } else await sleep(keyDelay(rand));
+  }
+}
+
+const OPERATOR = /(^|\s)(site|inurl|intitle|intext|allinurl|allintitle|filetype|ext|related|cache|link|info|define):/i;
+const URLISH = /(^|\s)([a-z][a-z0-9+.-]*:\/\/|www\.|[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/\S*)?(\s|$))/i;
+// a query is a normal phrase: no operator, no quoted part, no minus word, no URL
+export function checkQuery(query) {
+  const q = String(query);
+  if (OPERATOR.test(q)) throw new Error('query refused: search operator in ' + JSON.stringify(q));
+  if (/"/.test(q)) throw new Error('query refused: quoted part in ' + JSON.stringify(q));
+  if (/(^|\s)-\S/.test(q)) throw new Error('query refused: minus word in ' + JSON.stringify(q));
+  if (URLISH.test(q)) throw new Error('query refused: a URL is not a query: ' + JSON.stringify(q));
+}
+
+// typeQuery: click the engine's own box, clear it with select-all and Backspace key events, type the phrase, Enter. -> { ok, matched, boxValue }
+export async function typeQuery(conn, query, opts = {}) {
+  const { rand = Math.random, sleep = realSleep } = opts;
+  checkQuery(query);
+  const box = await waitValue(conn, EXPR_BOX, (v) => v && typeof v.x === 'number', 10000, sleep);
+  if (!box) return { ok: false, matched: false, blocked: 'no search box' };
+  await clickAt(conn, box);
+  await sleep(300 + rand() * 400);
+  const ctrlA = { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2, commands: ['selectAll'] };
+  await conn.send('Input.dispatchKeyEvent', { ...ctrlA, type: 'keyDown' });
+  await conn.send('Input.dispatchKeyEvent', { ...ctrlA, type: 'keyUp' });
+  const bs = { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8, nativeVirtualKeyCode: 8 };
+  await conn.send('Input.dispatchKeyEvent', { ...bs, type: 'keyDown' });
+  await conn.send('Input.dispatchKeyEvent', { ...bs, type: 'keyUp' });
+  await typePhrase(conn, query, opts);
+  const boxValue = await evalValue(conn, EXPR_BOXVALUE);
+  await sleep(enterPause(rand));
+  await pressEnter(conn);
+  return { ok: true, matched: boxValue != null && String(boxValue).trim() === String(query).trim(), boxValue };
+}
+
+const idleSeen = new WeakSet();
+// no reads straight after a launch: 20-60 s idle on the first reach of a tab (signals.idle)
+export async function settleAfterLaunch(conn, opts = {}) {
+  const { rand = Math.random, sleep = realSleep, signals = {} } = opts;
+  if (!signals.idle || idleSeen.has(conn)) return 0;
+  idleSeen.add(conn);
+  const ms = 20000 + rand() * 40000;
+  await sleep(ms);
+  return ms;
+}
+
+// dwell on the results: 2-5 mouse-wheel scrolls over 5-15 s (signals.dwell)
+export async function dwell(conn, opts = {}) {
+  const { rand = Math.random, sleep = realSleep, signals = {} } = opts;
+  if (!signals.dwell) return 0;
+  const n = 2 + Math.floor(rand() * 3.999), total = 5000 + rand() * 10000;
+  for (let k = 0; k < n; k++) {
+    await conn.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 400, deltaX: 0, deltaY: 250 + Math.floor(rand() * 250) });
+    await sleep(total / n);
+  }
+  return n;
+}
+
+// now and then (1 in 5, signals.click) open one organic result, stay 8-12 s, go back by the browser history
+export async function maybeClickResult(conn, opts = {}) {
+  const { rand = Math.random, sleep = realSleep, signals = {}, allowHost = null, avoidHosts = [] } = opts;
+  if (!signals.click || !(rand() < 0.2)) return { clicked: false };
+  const items = (await evalValue(conn, EXPR_RESULTS)) || [];
+  const pick = items.find((x) => x && !x.ad && !x.form && (!avoidHosts.includes(x.host) || x.host === allowHost));
+  if (!pick) return { clicked: false };
+  const at = await evalValue(conn, exprReveal(pick.i));
+  if (!at) return { clicked: false };
+  await clickAt(conn, at);
+  await sleep(8000 + rand() * 4000);
+  const k = { key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37, nativeVirtualKeyCode: 37, modifiers: 1 };
+  await conn.send('Input.dispatchKeyEvent', { ...k, type: 'keyDown' });
+  await conn.send('Input.dispatchKeyEvent', { ...k, type: 'keyUp' });
+  return { clicked: true, host: pick.host };
+}
+
+const bare = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
+export const hostMatches = (host, path, spec) => bare(host) === bare(spec.host) && (!spec.path || String(path || '').startsWith(spec.path));
+// the first result whose visible host is the engine's, never an ad, never a look-alike host
+export function pickResult(items, spec) {
+  return (items || []).find((x) => x && !x.ad && hostMatches(x.host, x.path, spec)) || null;
+}
+
+// reachEngine(conn, name, opts) -> { ok, host, defaultSearchHost, blocked? }. The one navigate allowed is to START_PAGE.
+// opts: { rand, sleep, signals: {rhythm, dwell, click, idle}, settleMs, resultsMs }
+export async function reachEngine(conn, name, opts = {}) {
+  const spec = ENGINES[name];
+  if (!spec) throw new Error('unknown engine ' + name);
+  const { rand = Math.random, sleep = realSleep, settleMs = 1500, resultsMs = 15000 } = opts;
+  const o = { ...opts, rand, sleep };
+  await conn.send('Page.enable', {});
+  const loc0 = await evalValue(conn, EXPR_LOC);
+  if (!loc0 || !/^edge:\/\/newtab/.test(String(loc0.href))) { await conn.send('Page.navigate', { url: START_PAGE }); await sleep(settleMs); }
+  await settleAfterLaunch(conn, o);
+  const box = await waitValue(conn, EXPR_BOX, (v) => v && typeof v.x === 'number', 10000, sleep);
+  if (!box) return { ok: false, blocked: 'no start-page search box', host: null, defaultSearchHost: null };
+  await clickAt(conn, box);
+  await sleep(300 + rand() * 400);
+  await typePhrase(conn, spec.type, o);
+  await sleep(enterPause(rand));
+  await pressEnter(conn);
+  const res = await waitValue(conn, EXPR_LOC, (v) => v && /^https?:/.test(String(v.href)), resultsMs, sleep);
+  if (!res) return { ok: false, blocked: 'start-page search gave no results page', host: null, defaultSearchHost: null };
+  const defaultSearchHost = res.host;
+  if (spec.stay) {
+    const ok = /(^|\.)bing\.com$/.test(String(res.host));
+    return ok ? { ok: true, host: res.host, defaultSearchHost } : { ok: false, blocked: 'start-page search is not bing', host: res.host, defaultSearchHost };
+  }
+  const items = await waitValue(conn, EXPR_RESULTS, (v) => Array.isArray(v) && v.length > 0, resultsMs, sleep);
+  const pick = pickResult(items, spec);
+  if (!pick) return { ok: false, blocked: 'no result with the host ' + spec.host, host: res.host, defaultSearchHost };
+  const at = await evalValue(conn, exprReveal(pick.i));
+  if (!at) return { ok: false, blocked: 'result not on the page', host: res.host, defaultSearchHost };
+  await clickAt(conn, at);
+  const land = await waitValue(conn, EXPR_LOC, (v) => v && hostMatches(v.host, (/^https?:\/\/[^/]+(\/[^?#]*)?/.exec(String(v.href)) || [])[1] || '/', spec), resultsMs, sleep);
+  if (!land) return { ok: false, blocked: 'the page that loaded is not ' + spec.host, host: null, defaultSearchHost };
+  await sleep(settleMs);
+  return { ok: true, host: land.host, defaultSearchHost };
+}
