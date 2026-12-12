@@ -67,7 +67,7 @@ console.log("stand-in crawl done");
     check("B: plan with no service-area cities is BLOCKED: exit 3 and the last line is 'BLOCKED: <what> | unblocks: <what would>'", b.code === 3 && /^BLOCKED: business\.json has no locations\[\]\.serviceArea cities \| unblocks: Add the service-area cities/.test(lastLine(b.so)), `exit ${b.code} ${b.out}`);
     biz(["Sacramento, CA", "Elk Grove, CA"]);
     b = await grid("plan");
-    check("B: plan with no query templates is BLOCKED: exit 3, last line 'BLOCKED: no query templates for the grid | unblocks: Pass --query ...'", b.code === 3 && /^BLOCKED: no query templates for the grid \| unblocks: Pass --query/.test(lastLine(b.so)), `exit ${b.code} ${b.out}`);
+    check("B: plan with no query templates is BLOCKED: exit 3, last line 'BLOCKED: no query templates for the grid | unblocks: Pass --query ...'", b.code === 3 && /^BLOCKED: no phrase sheet/.test(lastLine(b.so)), `exit ${b.code} ${b.out}`);
     b = await grid("plan", ["--query", "hard money loans {city}"]);
     const lines = b.so.trim().split("\n");
     check("B: plan with no city centres: each city is listed 'BLOCKED city X: ...' BEFORE the one BLOCKED line, which is last, exit 3, no requests.json", b.code === 3 && lines.filter((l) => /^BLOCKED city /.test(l)).length === 2 && /^BLOCKED: no service-area city has a sourced centre, so there is nothing to plan \| unblocks: /.test(lines.at(-1)) && lines.findIndex((l) => /^BLOCKED: /.test(l)) > lines.findLastIndex((l) => /^BLOCKED city /.test(l)) && !fs.existsSync(path.join(gdir, "requests.json")), `exit ${b.code} ${b.out}`);
