@@ -110,7 +110,7 @@ async function scenarios(dir) {
   const raw = fs.readFileSync(path.join(dir, "phrase-templates.json"), "utf8");
   check("7: the templates file holds no fixture name, URL or email", FIXTURE_WORDS.every((w) => !raw.toLowerCase().includes(w.toLowerCase())) && !/https?:|@|www\./.test(raw), FIXTURE_WORDS.filter((w) => raw.toLowerCase().includes(w.toLowerCase())).join());
   const vars = new Set([...raw.matchAll(/\{(\w+)\}/g)].map((m) => m[1]));
-  check("7: the templates use only the intake vars (name, brokerage, kind, offer, place, service)", [...vars].every((v) => ["name", "brokerage", "kind", "offer", "place", "service"].includes(v)) && vars.size >= 4, [...vars].join());
+  check("7: the templates use only the intake vars (name, brokerage, kind, offer, place, service, competitor, home)", [...vars].every((v) => ["name", "brokerage", "kind", "offer", "place", "service", "competitor", "home"].includes(v)) && vars.size >= 4, [...vars].join());
   check("7: every template holds a var", Object.values(tpl.templates).flat().every((t) => /\{\w+\}/.test(t.text)));
 
   // 8

@@ -18,6 +18,20 @@ export const SOURCE_MAP = { name: "business.json name", brokerage: "business.jso
 
 export function loadTemplates(file = path.join(HERE, "phrase-templates.json")) { return JSON.parse(fs.readFileSync(file, "utf8")); }
 const clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+// P-B: the one audience answer of the wizard -> audiences[] in the order written ("buyers and sellers, plus agents" -> buyers, sellers, agents); the split shows in the sheet and Sam fixes it there
+const SPLIT = /\s*(?:,|;|&|\band\b|\bplus\b|\bas well as\b)\s*/i;
+export const splitAudiences = (text) => [...new Set(String(text ?? "").split(SPLIT).map(clean).filter(Boolean))];
+export const audienceKey = (w) => (/buy/i.test(w) ? "buy" : /sell/i.test(w) ? "sell" : /agent|recruit|team|join/i.test(w) ? "recruit" : clean(w).toLowerCase());
+const hostOf = (v) => clean(v).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[/?#].*$/, "");
+const nameOfHost = (v) => hostOf(v).split(".")[0].replace(/[-_]+/g, " ");
+// the prep of the intake (the key business.prep that lib-ai-intents reads): company, audiences[{label, buy, sell, ask}], services; the intent words are templates (phrase-templates.json "intents")
+export function prepOf(b, templates = loadTemplates()) {
+  const words = splitAudiences(b?.audience), intents = templates.intents || {};
+  const buyW = words.find((w) => audienceKey(w) === "buy"), sellW = words.find((w) => audienceKey(w) === "sell");
+  const first = { label: buyW || sellW || null, buy: buyW ? intents.buy : null, sell: sellW ? intents.sell : null };
+  const rest = words.filter((w) => w !== buyW && w !== sellW).map((w) => ({ label: w, ask: audienceKey(w) === "recruit" ? intents.recruit : null }));
+  return { company: clean(b?.credentials?.brokerage), audiences: [first, ...rest], services: (Array.isArray(b?.vocabulary) ? b.vocabulary : []).map(clean).filter(Boolean) };
+}
 
 // business.json -> the intake the sheet is filled from; each value carries its answers.* source
 export function intakeFromBusiness(b) {
@@ -30,10 +44,12 @@ export function intakeFromBusiness(b) {
   const seen = new Set(), places = [];
   for (const r of raw) { const v = clean(String(r).replace(/,\s*[A-Za-z]{2}$/, "")); if (v && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); places.push({ value: v, source: "answers.places[" + places.length + "]" }); } }
   return { name: one(b?.name, "answers.name"), brokerage: one(b?.credentials?.brokerage, "answers.brokerage"), kind: one(String(b?.kind || "").replace(/-/g, " "), "answers.kind"), offer: one(b?.offer, "answers.offer"),
-    places, services: many(b?.vocabulary, "vocabulary"), competitors: many(b?.competitors, "competitors"), audiences: ["buy", "sell", "brand", ...(b?.audiences || [])] };
+    places, home: places[0] ? { ...places[0] } : null, services: many(b?.vocabulary, "vocabulary"),
+    competitors: (Array.isArray(b?.competitors) ? b.competitors : []).map((v, i) => ({ value: nameOfHost(v), host: hostOf(v), source: "answers.competitors[" + i + "]" })).filter((x) => x.value),
+    audiences: [...new Set(["buy", "sell", "brand", ...(Array.isArray(b?.audiences) ? b.audiences : splitAudiences(b?.audience)).map(audienceKey)])] };
 }
 
-const SCALAR = ["name", "brokerage", "kind", "offer"], MULTI = { place: "places", service: "services", competitor: "competitors" };
+const SCALAR = ["name", "brokerage", "kind", "offer", "home"], MULTI = { place: "places", service: "services", competitor: "competitors" };
 // null when the line is fine, else the reason
 export function lineProblem(l, caps) {
   if (!l || !KINDS.has(l.kind)) return "unknown kind";
@@ -45,7 +61,7 @@ export function lineProblem(l, caps) {
 }
 
 export function buildSheet(intake, templates, producers = []) {
-  const caps = templates.caps || {}, lines = [], missing = [], dropped = [], got = {}, seenPhrase = new Set();
+  const caps = templates.caps || {}, lines = [], missing = [], dropped = [], got = {}, gotC = {}, seenPhrase = new Set();
   const addMissing = (v, text) => { if (!missing.some((m) => m.var === v && m.template === text)) missing.push({ var: v, template: text }); };
   const push = (l) => {
     const why = lineProblem(l, caps);
@@ -54,8 +70,9 @@ export function buildSheet(intake, templates, producers = []) {
     if (seenPhrase.has(key)) { dropped.push({ phrase: l.phrase, reason: "same phrase twice in " + l.engine }); return; }
     const cap = caps[l.engine];
     got[l.engine] = got[l.engine] || 0;
+    if (l.group === "competitor" && (gotC[l.engine] || 0) >= (templates.competitorCaps?.[l.engine] ?? 0)) { dropped.push({ phrase: l.phrase, reason: "over the " + l.engine + " competitor cap of " + (templates.competitorCaps?.[l.engine] ?? 0) }); return; }
     if (got[l.engine] >= cap) { dropped.push({ phrase: l.phrase, reason: "over the " + l.engine + " cap of " + cap }); return; }
-    seenPhrase.add(key); got[l.engine]++; lines.push(l);
+    seenPhrase.add(key); got[l.engine]++; if (l.group === "competitor") gotC[l.engine] = (gotC[l.engine] || 0) + 1; lines.push(l);
   };
   for (const [engine, list] of Object.entries(templates.templates || {})) for (const t of list) {
     if (t.audience !== "buy" && t.audience !== "sell" && t.audience !== "brand" && !(intake.audiences || []).includes(t.audience)) continue; // a second audience only when the intake names it
@@ -66,14 +83,15 @@ export function buildSheet(intake, templates, producers = []) {
     for (const n of [...new Set(names)]) { const opts = SCALAR.includes(n) ? [intake[n]] : intake[MULTI[n]]; combos = combos.flatMap((c) => opts.map((o) => ({ ...c, [n]: o }))); }
     for (const c of combos) {
       const phrase = clean(t.text.replace(/\{(\w+)\}/g, (_, n) => c[n].value));
-      push({ engine, kind: t.kind, template: t.id, phrase, audience: t.audience, place: c.place ? c.place.value : "", vars: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { value: v.value, source: v.source }])) });
+      push({ engine, kind: t.kind, template: t.id, phrase, audience: t.audience, place: c.place ? c.place.value : c.home ? c.home.value : "", ...(t.group ? { group: t.group } : {}),
+        vars: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { value: v.value, source: v.source, ...(v.host ? { host: v.host } : {}) }])) });
     }
   }
   for (const p of producers) for (const l of p(intake, templates) || []) {
     if (!l.vars || !Object.keys(l.vars).length) { dropped.push({ phrase: l.phrase, reason: "no source: the line names no var" }); continue; }
     push(l);
   }
-  return { lines, missing, dropped, caps, counts: Object.fromEntries(Object.keys(caps).map((e) => [e, got[e] || 0])) };
+  return { lines, missing, dropped, caps, probe: templates.probe || {}, counts: Object.fromEntries(Object.keys(caps).map((e) => [e, got[e] || 0])) };
 }
 
 const dataLines = (text) => text.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#") && !l.startsWith("engine\t"));
@@ -91,6 +109,7 @@ export function writeSheet(runDir, sheet) {
   for (const m of sheet.missing) out.push("# MISSING " + m.var + " (" + cell(m.template) + ")");
   for (const d of sheet.dropped) out.push("# DROPPED " + cell(d.phrase) + " (" + cell(d.reason) + ")");
   for (const [e, n] of Object.entries(sheet.counts)) out.push("# COUNT " + e + " " + n + " of " + sheet.caps[e]);
+  if (sheet.probe?.vantage) out.push("# PROBE vantage " + cell(sheet.probe.vantage) + " (a fixed phrase for the vantage proof only; it holds no client word)");
   fs.writeFileSync(path.join(runDir, "phrases.tsv"), out.join("\n") + "\n");
   fs.rmSync(path.join(runDir, "sheet-ok.json"), { force: true }); // a new sheet needs a new "sheet ok"
   const hash = sheetHash(runDir);
@@ -124,6 +143,12 @@ export function markOk(runDir, templates) {
   const hash = sheetHash(runDir);
   fs.writeFileSync(path.join(runDir, "sheet-ok.json"), JSON.stringify({ hash }) + "\n");
   return hash;
+}
+
+// what every reader calls: the lines of one engine, from the edited sheet, only after "sheet ok" (WAIT or BLOCKED otherwise; nothing is read before)
+export function sheetPhrases(runDir, engine, templates) {
+  const lines = requireSheetOk(runDir, templates);
+  return lines.filter((l) => l.engine === engine);
 }
 
 export function requireSheetOk(runDir, templates) {
