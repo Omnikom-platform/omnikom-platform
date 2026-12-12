@@ -16,6 +16,14 @@ export function geoFor(query, location) {
   if (q.includes('fremont')) return CITY['fremont, ca'];
   return CITY['union city, ca'];
 }
+// The request point is the SEED's own lat/lon (the seed key is lng or lon); a seed without both is BLOCKED, never given a constant.
+function seedPoint(lk) {
+  const lat = typeof lk.lat === 'number' ? lk.lat : null, lon = typeof lk.lng === 'number' ? lk.lng : (typeof lk.lon === 'number' ? lk.lon : null);
+  return lat == null || lon == null ? { lat: null, lon: null } : { lat, lon };
+}
+function blockedRow(lk) {
+  return { query: lk.query, city: lk.location || '(primary)', count: 0, blocked: true, err: 'seed has no coordinates', myRank: null, top5: [], competitorDomains: [] };
+}
 export function matchBusiness(row, b) {
   const site = (row.website||'').toLowerCase();
   const name = (row.name||'').toLowerCase();
@@ -42,12 +50,13 @@ export async function fetchSite(url, socksPort=1081) {
     };
   } catch(e){ return { error:String(e).slice(0,80) }; }
 }
-export async function collectLocalBing(lookups, business, { egress='us', socksPort=1081, gapMs=900, log=()=>{} } = {}) {
+export async function collectLocalBing(lookups, business, { egress='us', socksPort=1081, gapMs=900, log=()=>{}, bingFn=bingLocal } = {}) {
   const out = [];
   for (const lk of lookups) {
-    const [lat, lon] = geoFor(lk.query, lk.location);
+    const { lat, lon } = seedPoint(lk);
+    if (lat == null) { out.push(blockedRow(lk)); log('bing: '+lk.query+' -> BLOCKED seed has no coordinates'); continue; }
     let biz=[], err=null;
-    try { const r = await bingLocal(lk.query, lat, lon, { egress, socksPort }); biz = r.businesses||[]; } catch(e){ err=String(e.message||e).slice(0,80); }
+    try { const r = await bingFn(lk.query, lat, lon, { egress, socksPort }); biz = r.businesses||[]; } catch(e){ err=String(e.message||e).slice(0,80); }
     const mineIdx = biz.findIndex(r => (r.name||'').toLowerCase().includes((business.nameKey||'###').toLowerCase()));
     out.push({ query: lk.query, city: lk.location || (lk.query.match(/union city|fremont/i)?.[0]||'(primary)'),
       count: biz.length, err, myRank: mineIdx>=0 ? mineIdx+1 : null,
@@ -57,12 +66,13 @@ export async function collectLocalBing(lookups, business, { egress='us', socksPo
   }
   return out;
 }
-export async function collectLocal(lookups, business, { socksPort=1081, gapMs=900, log=()=>{} } = {}) {
+export async function collectLocal(lookups, business, { socksPort=1081, gapMs=900, log=()=>{}, googleFn=googleLocal } = {}) {
   const out = [];
   for (const lk of lookups) {
-    const [lat, lon] = geoFor(lk.query, lk.location);
+    const { lat, lon } = seedPoint(lk);
+    if (lat == null) { out.push(blockedRow(lk)); log(lk.query+' -> BLOCKED seed has no coordinates'); continue; }
     let rows=[], err=null;
-    try { rows = await googleLocal(lk.query, lat, lon, { socksPort }); } catch(e){ err=String(e.message||e).slice(0,80); }
+    try { rows = await googleFn(lk.query, lat, lon, { socksPort }); } catch(e){ err=String(e.message||e).slice(0,80); }
     const mineIdx = rows.findIndex(r => matchBusiness(r, business));
     out.push({ query: lk.query, city: lk.location || (lk.query.match(/union city|fremont/i)?.[0]||'(primary)'),
       count: rows.length, err, myRank: mineIdx>=0 ? mineIdx+1 : null,
