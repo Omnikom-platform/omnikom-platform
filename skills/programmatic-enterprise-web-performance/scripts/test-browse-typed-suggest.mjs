@@ -16,7 +16,7 @@ const t = async (name, fn) => { n++; try { await fn(); console.log("ok   " + nam
 const eq = (a, b, m = "") => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(m + " expected " + JSON.stringify(b) + " got " + JSON.stringify(a)); };
 const code = (f) => fs.readFileSync(path.join(dir, f), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
 const SA = "service" + "Area";
-const BIZ = { name: "Tern Test Realty", credentials: { brokerage: "Tern Test" }, kind: "real-estate-agent", vocabulary: ["homes", "condos"], audience: "buyers and sellers", locations: [{ [SA]: ["Sampleton, CA", "Exampleville, CA"] }] };
+const BIZ = { name: "Tern Test Realty", credentials: { brokerage: "Tern Test" }, kind: "real-estate-agent", vocabulary: ["homes", "condos"], competitors: ["https://www.rival-one.example/", "rival-two.example"], audience: "buyers and sellers", locations: [{ [SA]: ["Sampleton, CA", "Exampleville, CA"] }] };
 function run({ ok = true } = {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "btsug-"));
   fs.mkdirSync(path.join(d, "approved"), { recursive: true });
@@ -90,8 +90,8 @@ await t("G10 ads: reached by name, the advertiser typed, ok and none are written
   const r = await W.adsByTyping({ conn: fake().conn, pewp: d, lines, ...s });
   eq(s.calls[0], ["reach", "adstransparency"]); eq(s.calls.filter((c) => c[0] === "type").map((c) => c[1]), lines.map((l) => l.phrase));
   const files = fs.readdirSync(path.join(d, "captures", "ads")).sort(); eq(files.length, 2, files.join());
-  const c = JSON.parse(fs.readFileSync(path.join(d, "captures", "ads", "client-google-transparency.json"), "utf8"));
-  eq([c.advertiser, c.library, c.running, c.adCount], ["client", "google-transparency", true, 12]); eq("capturedAt" in c && "url" in c && "region" in c, true);
+  const c = JSON.parse(fs.readFileSync(path.join(d, "captures", "ads", "tern-test-realty-google-transparency.json"), "utf8"));
+  eq([c.advertiser, c.library, c.running, c.adCount], ["Tern Test Realty", "google-transparency", true, 12]); eq("capturedAt" in c && "url" in c && "region" in c, true);
   eq(r.wrote, 2); eq(r.left.length, 1); eq(r.left[0].advertiser, "Other Name");
 });
 await t("G11 ads: a robot page stops the library, the rest is left", async () => {
@@ -109,6 +109,32 @@ await t("G12 no built engine link in work-lane; run-lanes passes no seeds file; 
 await t("G13 the repo guard: no row of work-lane, run-lanes or ai-ask-engine is left in PENDING", () => {
   const src = fs.readFileSync(path.join(dir, "test-browse-like-person.mjs"), "utf8");
   eq(src.split("\n").filter((l) => /"file":"scripts\/(work-lane|run-lanes|ai-ask-engine)\.mjs"/.test(l)).length, 0);
+});
+await t("H1 ads: the advertisers are the business name and each competitor name from the prep, after 'sheet ok'; none is 'client'", () => {
+  const d = run(); fs.writeFileSync(path.join(d, "business.json"), JSON.stringify(BIZ));
+  const a = W.adsAdvertisers(d);
+  eq(a.map((x) => x.phrase), ["Tern Test Realty", "rival one", "rival two"]);
+  eq(a.some((x) => /^client$/i.test(x.phrase) || x.advertiser === "client"), false);
+  eq(a.map((x) => x.advertiser), ["tern-test-realty", "rival-one", "rival-two"]);
+  let m = ""; try { const e = run({ ok: false }); fs.writeFileSync(path.join(e, "business.json"), JSON.stringify(BIZ)); W.adsAdvertisers(e); } catch (e) { m = e.message; } eq(/^WAIT: sheet not ok/.test(m), true, m);
+});
+await t("H2 ads: three advertisers typed by name write three files named by the slug of the name, none client", async () => {
+  const d = run(); fs.writeFileSync(path.join(d, "business.json"), JSON.stringify(BIZ)); let cur = "";
+  const s = stubs({ type: async (c, q) => { cur = q; return { ok: true, matched: true, boxValue: q }; }, read: async () => ({ text: cur + "\nAbout 3 ads" }) });
+  const r = await W.adsByTyping({ conn: fake().conn, pewp: d, lines: W.adsAdvertisers(d), ...s });
+  eq(r.wrote, 3); eq(fs.readdirSync(path.join(d, "captures", "ads")).sort(), ["rival-one-google-transparency.json", "rival-two-google-transparency.json", "tern-test-realty-google-transparency.json"]);
+  eq(JSON.parse(fs.readFileSync(path.join(d, "captures", "ads", "rival-one-google-transparency.json"), "utf8")).advertiser, "rival one");
+});
+await t("H3 bing suggestions are written to captures/autocomplete/<seed>.bing.json in the old shape", () => {
+  const d = run(); W.putSuggestRows({ pewp: d, engine: "bing", rows: [{ seed: "homes in sampleton", list: ["a", "b"] }], language: "en", places: [] });
+  const f = fs.readdirSync(path.join(d, "captures", "autocomplete")); eq(f.length, 1); eq(/\.bing\.json$/.test(f[0]), true, f[0]);
+  const j = JSON.parse(fs.readFileSync(path.join(d, "captures", "autocomplete", f[0]), "utf8"));
+  eq([j.seed, j.engine, j.method, j.suggestions], ["homes in sampleton", "bing", "typed", ["a", "b"]]);
+  eq(/putSuggestRows\(\{[^}]*engine: "bing"/.test(code("work-lane.mjs")), true);
+});
+await t("H4 Bing Maps has no typed reader in the lanes: the work lane records exactly what wiring is missing", () => {
+  const r = W.NO_READER.find((x) => /Bing Maps/.test(x[0]));
+  eq(!!r, true); eq(/bing-local\.mjs/.test(r[1]) && /latitude and longitude/.test(r[2]), true, JSON.stringify(r));
 });
 console.log("\n" + (n - fails) + "/" + n + " passed");
 process.exit(fails ? 1 : 0);
