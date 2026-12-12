@@ -130,7 +130,7 @@ export async function maybeClickResult(conn, opts = {}) {
   const { rand = Math.random, sleep = realSleep, signals = {}, allowHost = null, avoidHosts = [] } = opts;
   if (!signals.click || !(rand() < 0.2)) return { clicked: false };
   const items = (await evalValue(conn, EXPR_RESULTS)) || [];
-  const pick = items.find((x) => x && !x.ad && !x.form && !isEngineHost(x.host) && (!avoidHosts.includes(x.host) || x.host === allowHost));
+  const pick = items.find((x) => x && !x.ad && !x.form && !isEngineHost(x.host) && !isAccountLink(x) && (!avoidHosts.includes(x.host) || x.host === allowHost));
   if (!pick) return { clicked: false };
   const at = await evalValue(conn, exprReveal(pick.i));
   if (!at) return { clicked: false };
@@ -156,6 +156,15 @@ export function isEngineHost(url) {
   try { host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : 'https://' + s).hostname; } catch { return false; }
   host = host.toLowerCase().replace(/\.+$/, '');
   return GOOGLE_FAMILY.test(host) || ENGINE_HOSTS.some((e) => host === e || host.endsWith('.' + e));
+}
+
+// isAccountLink(item): a sign-in or account link on a results page: any live.com, microsoftonline.com, microsoft.com or office.com host, any google host
+// (accounts.google.com is google), or a sign-in / account path (login, signin, sign-in, signup, account, oauth, ServiceLogin); never clicked.
+const ACCOUNT_HOSTS = /(^|\.)(live|microsoftonline|microsoft|office|msn)\.com$/;
+const ACCOUNT_PATH = /\/(log-?in|sign-?in|sign-?up|sign-in|accounts?|oauth2?|servicelogin)(\/|$|\?)/i;
+export function isAccountLink(x) {
+  const host = String(x && x.host || '').toLowerCase().replace(/\.+$/, '');
+  return ACCOUNT_HOSTS.test(host) || GOOGLE_FAMILY.test(host) || ACCOUNT_PATH.test(String(x && x.path || ''));
 }
 
 // the first result whose visible host is the engine's, never an ad, never a look-alike host

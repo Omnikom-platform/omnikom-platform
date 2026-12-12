@@ -292,6 +292,18 @@ async function scenarios(dir) {
   } };
   const ck = await m.maybeClickResult(cc, { rand: () => 0, sleep: async () => {}, signals: { click: true }, allowHost: "www.bing.com" }).catch((e) => ({ crash: e.message }));
   check("case14b the click skips the engine's own links (bing.com, a google country host, even when allowHost names it) and the ad: opens the organic result", ck.clicked === true && ck.host === "www.example.org" && revealed === 3, JSON.stringify({ ck, revealed }));
+  // 15: FX7B (review REV-FIX-A) sign-in and account links on a results page are never clicked
+  const signItems = [{ i: 0, host: "login.live.com", path: "/", ad: false, form: false }, { i: 1, host: "account.microsoft.com", path: "/", ad: false, form: false }, { i: 2, host: "login.microsoftonline.com", path: "/common", ad: false, form: false }, { i: 3, host: "accounts.google.com", path: "/ServiceLogin", ad: false, form: false }, { i: 4, host: "www.example.org", path: "/signin", ad: false, form: false }, { i: 5, host: "www.example.org", path: "/plumber", ad: false, form: false }];
+  let rev2 = null;
+  const sc2 = { async send(method, p = {}) {
+    if (method === "Runtime.evaluate") {
+      if (p.expression === m.EXPR_RESULTS) return { result: { value: signItems } };
+      const rm = /querySelectorAll\("a\[href\]"\)\[(\d+)\]/.exec(p.expression); if (rm) { rev2 = Number(rm[1]); return { result: { value: { x: 100, y: 100 + 50 * rev2 } } }; }
+    }
+    return { result: { value: null } };
+  } };
+  const sk = await m.maybeClickResult(sc2, { rand: () => 0, sleep: async () => {}, signals: { click: true } }).catch((e) => ({ crash: e.message }));
+  check("case15 the click skips sign-in and account links (live.com, a microsoft account host, accounts.google.com, a /signin path): opens the organic result", sk.clicked === true && sk.host === "www.example.org" && rev2 === 5, JSON.stringify({ sk, rev2 }));
   return results;
 }
 
@@ -313,6 +325,7 @@ const MUTANTS = [
   { name: "x4 no second name", patches: [{ file: LR, from: "if (!items && spec.type2) {", to: "if (false) {" }], expect: [/^case13d/] },
   { name: "x5 names tried not told", patches: [{ file: LR, from: " + ' (names tried: ' + tried.map((n) => JSON.stringify(n)).join(', ') + ')'", to: "" }], expect: [/^case13e/] },
   { name: "y1 the box check after the first Enter is removed", patches: [{ file: LR, from: "if (held == null || String(held).trim() !== spec.type) return {", to: "if (false) return {" }], expect: [/^case14a/] },
+  { name: "z1 the click may open a sign-in or account link", patches: [{ file: LR, from: "&& !isAccountLink(x) &&", to: "&&" }], expect: [/^case15/] },
   { name: "y2 the click may open an engine host", patches: [{ file: LR, from: "x && !x.ad && !x.form && !isEngineHost(x.host) &&", to: "x && !x.ad && !x.form &&" }], expect: [/^case14b/] },
 ];
 if (isMain(import.meta.url)) {
