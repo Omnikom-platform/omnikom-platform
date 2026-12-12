@@ -220,7 +220,7 @@ export function buildPages(ctx) {
     const t2 = P("productPages", `${pp.listed} of ${pp.of}`, `${w.products} with a page of their own`);
     const t3 = P("wordsSent", `${D.wordsSent} words`, "words in the first response");
     const nRes = P("nPages", D.nPages, "results pages read");
-    const nMaps = P("nPoints", D.nPoints, "Maps spots read");
+    const nMaps = D.nPoints === undefined || D.nPoints === null ? null : P("nPoints", D.nPoints, "Maps spots read"); // no grid: nothing about map points
     const nRiv = P("sitesRead", D.sitesRead.read, "rival sites read");
     const nAi = P("aiAsked", D.aiAsked, "AI assistants asked");
     return `<section class="cover" id="p1">
@@ -232,7 +232,7 @@ export function buildPages(ctx) {
     <div class="num"><b>${t2}</b><span>${w.products} with a page of their own that Google or Bing list</span></div>
     <div class="num"><b>${t3}</b><span>in the first response your site sends to Google, Bing and ChatGPT (page 3)</span></div>
   </div>
-  <p class="scopeline">${nRes} results pages, ${nMaps} Google Maps spots, ${nRiv} rival sites and ${nAi} AI assistants read.</p>
+  <p class="scopeline">${nRes} results pages, ${nMaps === null ? "" : `${nMaps} Google Maps spots, `}${nRiv} rival sites and ${nAi} AI assistants read.</p>
   <div class="meta"><span>Omnikom</span><span>${esc(MONTH)}</span></div>
 </section>`;
   })();
