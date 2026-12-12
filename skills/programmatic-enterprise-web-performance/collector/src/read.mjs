@@ -1,20 +1,12 @@
 import { classifyBlock } from './diagnose.mjs';
 import { googleTyped } from '../../scripts/lib-google-typed.mjs';
-import { START_PAGE, ENGINES, reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
+import { START_PAGE, reachEngine, typeQuery, isEngineHost } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
 // The entry url of a read (CLAUDE.md rule 4, BROWSE-LIKE-A-PERSON): a typed or reached read opens the browser's own start page, never an engine link.
 // strict (default ON): any search or AI engine host as the url is refused (throw): every ENGINES host and alt with its subdomains, Google with any country ending.
 // There is no allow option: the plain tbm=map request is not loaded by readPage (google-local.mjs makes it as a plain request, no page).
-// Same rule as isEngineHost of lib-reach-engine.mjs (ENGHOST branch); swap to that export when the trains join.
-const bareHost = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
-const ENGINE_HOSTS = [...new Set(Object.values(ENGINES).flatMap((e) => [e.host, ...(e.alt || [])]).map(bareHost))];
-const GOOGLE_FAMILY = /(^|\.)google\.(com?\.)?[a-z]{2,3}$/;
-export const isEngineUrl = (url) => {
-  let h = ''; try { h = new URL(String(url)).hostname.toLowerCase().replace(/\.+$/, ''); } catch { return false; }
-  return GOOGLE_FAMILY.test(h) || ENGINE_HOSTS.some((e) => h === e || h.endsWith('.' + e));
-};
 export function entryUrl({ url, typed = null, reach = null, strict = true }) {
   if (typed || reach) return START_PAGE;
-  if (strict && isEngineUrl(url)) throw new Error('engine host refused as an entry url (reach it with reachEngine): ' + new URL(String(url)).hostname);
+  if (strict && isEngineHost(url)) throw new Error('engine host refused as an entry url (reach it with reachEngine): ' + new URL(String(url)).hostname);
   return url;
 }
 
