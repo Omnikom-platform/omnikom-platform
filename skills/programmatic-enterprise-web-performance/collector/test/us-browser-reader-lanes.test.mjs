@@ -28,7 +28,7 @@ function stubs() {
     send: async (m) => (m === 'Target.createTarget' ? { targetId: 'T-' + url.split('/').pop() } : {}),
     on() { return () => {}; }, close() {},
   });
-  return { servers, own, deps: { spawn, cdpConn, exitIsUS: async () => ({ ok: true }), killByProfile() {} } };
+  return { servers, own, deps: { spawn, cdpConn, exitIsUS: async () => ({ ok: true }), taskkill() {} } };   // a recorded-nothing seam: no real taskkill, and the stub's pid is undefined
 }
 
 test('L1 two parallel lanes each connect to their own Edge port', async () => {

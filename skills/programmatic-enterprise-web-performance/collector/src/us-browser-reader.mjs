@@ -41,8 +41,9 @@ const EDGE_PATHS = [
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
 ];
-function killByProfile(name) {
-  try { execFileSync('powershell', ['-NoProfile', '-Command', "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | Where-Object { $_.CommandLine -like '*" + name + "*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"], { stdio: 'ignore', timeout: 15000 }); } catch {}
+// the tree of the one pid this module's own spawn() returned (KILL RULE: never a name, a port or a process diff)
+function killTreeOf(pid) {
+  try { execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', timeout: 10000 }); } catch {}
 }
 function edgeExe() {
   for (const p of EDGE_PATHS) { try { if (fs.existsSync(p)) return p; } catch {} }
@@ -83,7 +84,7 @@ async function waitFor(fn, ms, step = 400) { const t0 = Date.now(); while (Date.
 export async function withEdge(opts, work) {
   if (process.env.PEWP_NO_REAL_EDGE === '1' && !opts.deps) throw new Error('withEdge: a test reached the real Edge launcher with no seam (PEWP_NO_REAL_EDGE=1): no Edge opened');   // tests set it (HEAD 2026-12-12 02:58)
   const { socksPort = portForExit('us'), profileName = null, deps = {}, signal: sig = null } = opts;   // sig = the stage-2 per-read timeout: it ends work() so the finally closes this Edge and its profile
-  const spawnEdge = deps.spawn || spawn, openCdp = deps.cdpConn || cdpConn, kill = deps.killByProfile || killByProfile;
+  const spawnEdge = deps.spawn || spawn, openCdp = deps.cdpConn || cdpConn, killTree = deps.taskkill || killTreeOf;
   const gate = await (deps.exitIsUS || exitIsUS)(socksPort);
   if (!gate.ok) { const why = 'US exit gate failed (' + (gate.error || 'loc=' + gate.loc + ' ip=' + gate.ip) + '): no browser opened'; throw gate.code ? new EngineError(gate.code, why, { exit: gate.exit }) : new Error(why); }
   // the kept profile of this exit (PROFILE): %LOCALAPPDATA%/omnikom-google-<exit>, never deleted, one Edge at a time under a lock file
@@ -112,8 +113,7 @@ export async function withEdge(opts, work) {
       if (conn) conn.close();
       if (bconn) { try { await bconn.send('Target.closeTarget', { targetId }); } catch {} bconn.close(); }
       try { proc.kill(); } catch {}
-      try { execFileSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 10000 }); } catch {}
-      kill(runId + ' --proxy-server');      // this exit's own Edge only (the launch line puts --proxy-server right after the dir); the kept folder is never removed
+      if (proc.pid) { try { killTree(proc.pid); } catch {} }   // this launch's own Edge tree, by the pid its own spawn returned; the kept folder is never removed
       await new Promise((r) => setTimeout(r, 1200));
     };
     try {

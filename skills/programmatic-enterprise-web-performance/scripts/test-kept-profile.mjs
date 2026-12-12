@@ -49,7 +49,7 @@ async function scenarios(dir, mu) {
       const local = fs.mkdtempSync(path.join(tmp, "local-"));
       process.env.LOCALAPPDATA = local;
       if (season) { fs.mkdirSync(path.join(local, "omnikom-google-us", "Default"), { recursive: true }); fs.writeFileSync(path.join(local, "omnikom-google-us", "Default", "Preferences"), "{\"invented\":1}"); }
-      const launches = [], events = [];
+      const launches = [], events = [], kills = [];
       const spawn = (_exe, args) => {
         const dirArg = args.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);
         launches.push({ dir: dirArg, localState: fs.existsSync(path.join(dirArg, "Local State")), stalePort: fs.existsSync(path.join(dirArg, "DevToolsActivePort")) });
@@ -60,9 +60,9 @@ async function scenarios(dir, mu) {
         return { pid: 777, kill() {} };
       };
       const cdpConn = (url) => ({ url, ready: Promise.resolve(), send: async (m) => (m === "Target.createTarget" ? { targetId: "T1" } : {}), on() { return () => {}; }, close() {} });
-      const deps = { spawn, cdpConn, exitIsUS: async () => ({ ok: true }), killByProfile() { events.push("kill"); }, sleep: async () => { await new Promise((r) => setImmediate(r)); }, alive: () => true };
+      const deps = { spawn, cdpConn, exitIsUS: async () => ({ ok: true }), killByProfile() { events.push("namekill"); }, taskkill(pid) { events.push("kill"); kills.push(pid); }, sleep: async () => { await new Promise((r) => setImmediate(r)); }, alive: () => true };
       const read = (exit, work, extra = {}) => R.withEdge({ socksPort: PORT[exit], deps: { ...deps, ...extra.deps }, ...extra.opts }, work || (async (_c, info) => info));
-      return { local, launches, events, deps, read, kept: (e) => path.join(local, "omnikom-google-" + e) };
+      return { local, launches, events, kills, deps, read, kept: (e) => path.join(local, "omnikom-google-" + e) };
     }
 
     // K0 (OWNER 03:21 via HEAD 03:27): no Google read ever runs on a fresh profile: with no seasoned omnikom-google-us, a read throws before any spawn and makes no folder
@@ -133,6 +133,13 @@ async function scenarios(dir, mu) {
       const bad = await lim(r.read("us", async () => { throw new Error("boom"); }).then(() => "READ", (e) => e.message));
       check("K8c: the lock is freed when the work throws", bad === "boom" && !fs.existsSync(r.kept("us") + ".lock"), JSON.stringify({ bad }));
     }
+    // K10 (KILL RULE): cleanup ends only the pid its own spawn returned, through the taskkill seam; never a name-match kill, never a real taskkill
+    {
+      const r = rig();
+      await safe(r.read("us")); await safe(r.read("us2"));
+      check("K10: cleanup never calls a name-match kill", !r.events.includes("namekill"), JSON.stringify(r.events));
+      check("K10b: cleanup's taskkill goes to the recorded seam once per read with the pid of the fake spawn (777), so no real taskkill runs", r.kills.length === 2 && r.kills.every((p) => p === 777), JSON.stringify(r.kills));
+    }
     // K9: a stale lock (its pid is not alive) is taken; a live one is waited for
     {
       const r = rig();
@@ -192,11 +199,12 @@ async function scenarios(dir, mu) {
 
 const MUTANTS = [
   { name: "m1: a fresh dir per launch", patches: [], srcPatch: { file: "kept-profile.mjs", from: "path.join(root, KEPT_PREFIX + exit)", to: "path.join(root, KEPT_PREFIX + exit + '-' + Math.random().toString(36).slice(2))" }, expect: [/^K1:/, /^K2:/] },
-  { name: "m2: the kept dir is removed after a read", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "kill(runId + ' --proxy-server');", to: "kill(runId + ' --proxy-server'); try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {}" }, expect: [/^K2:/] },
+  { name: "m2: the kept dir is removed after a read", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "if (proc.pid) { try { killTree(proc.pid); } catch {} }", to: "if (proc.pid) { try { killTree(proc.pid); } catch {} } try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch {}" }, expect: [/^K2:/] },
   { name: "m3: a read is handed to a busy exit", patches: [], srcPatch: { file: "stage2.mjs", from: "if (!held.has(e)) {", to: "if (true) {" }, expect: [/^G2:/] },
   { name: "m4: no gap between reads on one exit", patches: [], srcPatch: { file: "stage2.mjs", from: "const need = lastEnd.get(e2) + (minGapMs > 0 ? minGapMs + jitterMs() : 0);", to: "const need = 0;" }, expect: [/^G1:/, /^G1b:/] },
   { name: "m5: no lock (a held lock is taken at once)", patches: [], srcPatch: { file: "kept-profile.mjs", from: "if (!held || !held.pid || !alive(held.pid)) {", to: "if (true) {" }, expect: [/^K8:/, /^K9b:/] },
   { name: "m7: the fresh path is back (no seasoned source still launches)", patches: [], srcPatch: { file: "kept-profile.mjs", from: "if (!fs.existsSync(source)) throw", to: "if (false) throw" }, expect: [/^K0:/] },
+  { name: "m8: cleanup calls a name-match kill again", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "if (proc.pid) { try { killTree(proc.pid); } catch {} }", to: "if (proc.pid) { try { killTree(proc.pid); } catch {} } (deps.killByProfile || (() => {}))(runId + ' --proxy-server');" }, expect: [/^K10:/] },
   { name: "m6: a worn exit is re-seeded (its rest is cleared)", patches: [], srcPatch: { file: "stage2.mjs", from: "if (walls.get(used) === 2) wornNote =", to: "if (walls.get(used) === 2) rest.clean(used);\n        if (walls.get(used) === 2) wornNote =" }, expect: [/^G3b:/] },
 ];
 
