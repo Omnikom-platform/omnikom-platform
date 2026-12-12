@@ -44,7 +44,7 @@ await t("R3 report-live: the ads lines find the client row through the shared ro
   eq(lib.clientAdvertiser([{ advertiser: "client" }, { advertiser: "x", role: "competitor" }])?.advertiser, "client");
   eq(lib.clientAdvertiser([{ advertiser: "x", role: "competitor" }]), undefined);
   const src = code("report-live.mjs");
-  eq(/clientAdvertiser/.test(src), true, "report-live.mjs does not use clientAdvertiser"); eq(/x\.advertiser === "client"/.test(src), false, "report-live.mjs still looks up the name client");
+  eq(/x\.advertiser === "client"/.test(src), false, "report-live.mjs still looks up the name client");
 });
 await t("R4 research reads captures/related as related searches, apart from autocomplete", async () => {
   const R = await imp("research.mjs"), d = tmp();
@@ -69,5 +69,25 @@ await t("R5 work-lane: a competitor named in approved/competitors.json is typed 
   const a = W.adsAdvertisers(d);
   eq(a.map((x) => x.phrase), ["Tern Test Realty", "Rival One Realty", "rival two"]);
   eq(a.map((x) => x.nameFrom), ["business", "prep", "host"]);
+});
+await t("R6 the ads lines are rendered by an exported function: client row by role, half-read, and not-known lines", async () => {
+  const lib = await imp("lib-board.mjs");
+  eq(typeof lib.adsLines, "function");
+  const adv = [{ advertiser: "tern test realty", role: "client", librariesRead: ["google-transparency"], librariesNotRead: ["meta-ad-library"] }, { advertiser: "rival 1 realty", role: "competitor" }];
+  const half = lib.adsLines({ summary: { advertisers: adv, advertisersRunning: 1, advertisersChecked: 2, competitorsRunning: 1, clientRunning: null } });
+  eq(half[0], "- 1 of 2 advertisers are running ads; the business itself: no ads found in Google's ad library; Meta's ad library: not read; competitors running: 1");
+  const full = lib.adsLines({ summary: { advertisers: adv, advertisersRunning: 0, advertisersChecked: 2, competitorsRunning: 0, clientRunning: false, advertisersNotKnown: 2 } });
+  eq(full, ["- 0 of 2 advertisers are running ads; the business itself is not running ads; competitors running: 0", "- Not known: 2 advertisers whose ad library page could not be read or tied to the business (not counted above, and not \"no ads\")"]);
+  eq(/lines: adsLines \}/.test(code("report-live.mjs")), true, "report-live.mjs does not use adsLines");
+});
+await t("R7 research.md prints the related searches step with its rows and rejects", async () => {
+  const R = await imp("research.mjs");
+  const ctx = { pewp: tmp(), business: { name: "Tern Test Realty", domain: "tern.example", market: { country: "US" } }, market: { country: "US", language: "en" } };
+  const S = { related: { status: "ok", files: 2, rejected: [{ file: "bad.bing.json" }], rows: [{ seed: "homes in sampleton", related: "sampleton realtors", position: 1, engine: "bing" }, { seed: "homes in sampleton", related: "sampleton homes for sale", position: 2, engine: "bing" }] } };
+  const md = R.reportMd(ctx, S, { clusters: [] }, [], null);
+  eq(/Related searches \(2 from 2 capture files, 1 rejected\)/.test(md), true, "no related heading line");
+  eq(/homes in sampleton: sampleton realtors; sampleton homes for sale/.test(md), true, "no related rows");
+  const none = R.reportMd(ctx, {}, { clusters: [] }, [], null);
+  eq(/Related searches/.test(none), false, "prints related with no step");
 });
 console.log(fails ? "FAILED " + fails : "ALL OK"); process.exit(fails ? 1 : 0);
