@@ -175,7 +175,7 @@ export async function reachEngine(conn, name, opts = {}) {
     const ok = /(^|\.)bing\.com$/.test(String(res.host));
     return ok ? { ok: true, host: res.host, defaultSearchHost } : { ok: false, blocked: 'start-page search is not bing', host: res.host, defaultSearchHost };
   }
-  const items = await waitValue(conn, EXPR_RESULTS, (v) => Array.isArray(v) && v.length > 0, resultsMs, sleep);
+  const items = await waitValue(conn, EXPR_RESULTS, (v) => Array.isArray(v) && pickResult(v, spec), resultsMs, sleep);
   const pick = pickResult(items, spec);
   if (!pick) return { ok: false, blocked: 'no result with the host ' + spec.host, host: res.host, defaultSearchHost };
   const at = await evalValue(conn, exprReveal(pick.i));
