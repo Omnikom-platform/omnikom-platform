@@ -17,13 +17,15 @@ export function validateProfile(p) {
   }
   return true;
 }
-export function deriveSeeds(p) {
-  const seeds = [];
-  for (const svc of p.services) for (const c of p.serviceAreas) {
-    seeds.push({ query: svc + ' ' + c.city + ' ' + c.state, service: svc, city: c.city, state: c.state,
-      lat: c.lat, lng: c.lng, canonical: c.city + ',' + stateFull(c.stateName || c.state) + ',United States' });
-  }
-  return seeds;
+// PHRASES-FROM-PREP PB2D: the Google queries are the lines of the phrase sheet (nothing is made from services x places); no "sheet ok" = BLOCKED or WAIT (lib-phrase-sheet.sheetPhrases)
+import { sheetPhrases } from '../../scripts/lib-phrase-sheet.mjs';
+export function deriveSeeds(p, runDir) {
+  if (!runDir) throw new Error('BLOCKED: no phrase sheet (the run folder is not named): build it with node scripts/phrase-sheet.mjs build <run folder>, read it, then: sheet ok');
+  return sheetPhrases(runDir, 'google').map((l) => {
+    const c = p.serviceAreas.find((a) => a.city.toLowerCase() === String(l.place || '').toLowerCase()) || p.serviceAreas[0];
+    return { query: l.phrase, service: l.phrase, city: c && c.city, state: c && c.state, lat: c && c.lat, lng: c && c.lng,
+      canonical: c ? c.city + ',' + stateFull(c.stateName || c.state) + ',United States' : 'United States' };
+  });
 }
 export const SAMPLE = {
   id: 'sample-re-fremont',

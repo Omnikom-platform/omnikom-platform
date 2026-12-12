@@ -18,10 +18,18 @@ const NAT_ITEMS = [{ query: "website platform", engine: "google", location: "Uni
 const LOCAL = { name: "Valley Test Homes", domain: "valley.example", industry: "home services", market: { country: "US", language: "en" }, vocabulary: ["sell my house", "cash home buyer"], locations: [{ name: "Tracy, CA", serviceArea: ["Manteca, CA", "Lathrop, CA"] }], rankTracking: { locations: ["Tracy, CA"], devices: ["mobile"] }, existing: {} };
 const LOC_ITEMS = [{ query: "sell my house tracy", engine: "google", location: "Tracy, CA" }, { query: "cash home buyer manteca", engine: "google", location: "Manteca, CA" }, { query: "sell house as is", engine: "google", location: "Lathrop, CA" }, { query: "cash offer for house", engine: "google", location: null }];
 
+// PHRASES-FROM-PREP PB2D: the collector reads its Google queries from the phrase sheet, so a fixture writes a sheet with the plan's google items as lines and says "sheet ok"
+const SHEET = await import(pathToFileURL(path.join(SKILL, "scripts", "lib-phrase-sheet.mjs")).href);
+function sheetOf(pewp, items) {
+  const lines = (items || []).filter((it) => (it.engine || "google") === "google").map((it, i) => ({ engine: "google", kind: "query", template: "t" + i, audience: "buy", place: it.location || "", phrase: it.query, vars: { name: { value: "x", source: "answers.name" } } }));
+  const tpl = SHEET.loadTemplates();
+  SHEET.writeSheet(pewp, { lines, missing: [], dropped: [], counts: { google: lines.length }, caps: tpl.caps, probe: {} });
+  SHEET.markOk(pewp, tpl);
+}
 function fixture(tmp, name, biz, items, grid = null) {
   const root = path.join(tmp, name), pewp = path.join(root, ".pewp");
   if (biz) W(path.join(pewp, "business.json"), biz);
-  if (items) W(path.join(pewp, "research", "capture-requests.json"), { items });
+  if (items) { W(path.join(pewp, "research", "capture-requests.json"), { items }); if (biz) sheetOf(pewp, items); }
   if (grid) W(path.join(pewp, "captures", "local", "grid", "requests.json"), { requests: grid });
   return { root, pewp };
 }
@@ -128,7 +136,7 @@ async function scenarios(tree) {
 
     await step("blocked: a missing fact", () => {
       const cases = [["no vocabulary", { ...NATIONAL, vocabulary: [] }, NAT_ITEMS, /business\.json vocabulary/], ["no name", { ...NATIONAL, name: "" }, NAT_ITEMS, /business\.json name/], ["no language", { ...NATIONAL, market: { country: "US" } }, NAT_ITEMS, /market\.language/],
-        ["national outside the US", { ...NATIONAL, market: { country: "CA", language: "en" } }, NAT_ITEMS, /market\.country/], ["no research plan", NATIONAL, null, /capture-requests\.json/], ["a city with no state", { ...LOCAL, locations: [{ name: "Tracy" }], rankTracking: {} }, [{ query: "x", location: "Tracy" }], /state of "Tracy"/]];
+        ["national outside the US", { ...NATIONAL, market: { country: "CA", language: "en" } }, NAT_ITEMS, /market\.country/], ["no phrase sheet (PB2D: the queries are the sheet's, not the research plan's)", NATIONAL, null, /phrase sheet/], ["a city with no state", { ...LOCAL, locations: [{ name: "Tracy" }], rankTracking: {} }, [{ query: "x", location: "Tracy" }], /state of "Tracy"/]];
       cases.forEach(([name, biz, items, re], i) => {
         const r = run(path.join(C, "collect-amrit.mjs"), [fixture(tmp, "blk" + i, biz, items).pewp]);
         check(`blocked: ${name} is exit 3 with a BLOCKED line naming the field`, r.code === 3 && /^BLOCKED: .*unblocks: /m.test(r.out) && re.test(r.out), r.code + " " + r.out.slice(-300));
