@@ -91,5 +91,23 @@ await t("the Google wall and the hourly stamps are kept per exit address: a seco
   eq(ls(dir).every((f) => f.startsWith("34.42.198.254-") || f.startsWith("203.")), true);
   eq(R.usExitTrace(1081, { spawn: () => ({ stdout: "fl=1\nip=34.42.198.254\nloc=US\n" }) }), { loc: "US", ip: "34.42.198.254" });
 });
+
+await t("station rows: two stations of a fake run give two rows with ms, phrases and walls; a walled station shows blocked (BROWSE-TIMING2)", async () => {
+  let clock = Date.parse("2026-01-01T00:00:00.000Z"); const now = () => clock, stops = [], rows = [];
+  const a = await R.runStation("bing suggestions", async () => { clock += 4000; return { asked: 3, wrote: 3 }; }, { now, stops }); rows.push(a.row);
+  const b = await R.runStation("google suggestions", async () => { clock += 2500; stops.push({ host: "google", reason: "a robot page" }); return { asked: 2, wrote: 0 }; }, { now, stops }); rows.push(b.row);
+  eq(a.result, { asked: 3, wrote: 3 });
+  eq(rows, [
+    { station: "bing suggestions", phrases: 3, started: "2026-01-01T00:00:00.000Z", ended: "2026-01-01T00:00:04.000Z", ms: 4000, walls: 0, exit: 0, blocked: false },
+    { station: "google suggestions", phrases: 2, started: "2026-01-01T00:00:04.000Z", ended: "2026-01-01T00:00:06.500Z", ms: 2500, walls: 1, exit: 0, blocked: true }]);
+});
+await t("a station that throws still leaves a row: exit 1, blocked, and the error is passed on as a result", async () => {
+  let clock = 0; const x = await R.runStation("ads", async () => { clock += 10; throw new Error("tab failed"); }, { now: () => clock, stops: [] });
+  eq([x.row.exit, x.row.blocked, x.row.ms, x.row.phrases], [1, true, 10, 0]); eq(x.error, "tab failed");
+});
+await t("the lane file written by main carries the stations list", () => {
+  const src = fs.readFileSync(path.join(HERE, "request-lane.mjs"), "utf8");
+  eq(/stations/.test(src.split("\n").filter((l) => /writeFileSync|wr\(path\.join\(ctx\.pewp, "lanes"/.test(l)).join("\n")), true);
+});
 console.log("\n" + (n - fails) + "/" + n + " passed");
 process.exit(fails ? 1 : 0);
