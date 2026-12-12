@@ -30,7 +30,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { recoverWall } from '../../scripts/lib-wall-io.mjs';
-import { googleTyped, HOME as GOOGLE_HOME } from '../../scripts/lib-google-typed.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
+import { googleTyped } from '../../scripts/lib-google-typed.mjs';
+import { START_PAGE, reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
 import { writeKept } from './keep-pages.mjs';
 import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mjs imports only pool.mjs
 
@@ -178,7 +179,7 @@ export async function withWarmEdge(opts, work, deps = {}) {
 
 // one line per lane launch: which lane, the URL it loads, its own DevTools port
 // the lane line names the typed query as typed=<encoded query> on the home page (measure-google-reads.mjs reads it); it is a log label, never navigated
-const typedLaneUrl = (query) => GOOGLE_HOME + '&typed=' + encodeURIComponent(query);
+const typedLaneUrl = (query) => START_PAGE + ' typed=' + encodeURIComponent(query);   // the lane log line: the start page, then the phrase typed
 function laneLog(lane, url, port) { console.error('[us-browser-reader] lane=' + lane + ' url=' + url + ' port=' + port); }
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -198,7 +199,7 @@ export function wallIoFor(conn, url) {
     reload: async () => { try { await conn.send('Page.reload', { ignoreCache: true }); } catch {} await nap(2500); },
     clickXY: async (x, y) => { try { await conn.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); await conn.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); } catch {} },
     status: async () => { const v = await evalJS("(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0"); return Number(v) || null; },
-    restart: async () => { try { await conn.send('Page.navigate', { url }); } catch {} await nap(4000); },
+    restart: async () => { try { if (url) await conn.send('Page.navigate', { url }); else await conn.send('Page.reload', { ignoreCache: true }); } catch {} await nap(4000); },   // a read with no link of its own (reached by typing) restarts by reloading the page the tab shows
     sleep: () => nap(1500),
   };
 }
@@ -257,7 +258,7 @@ async function renderedHtml(conn) {
 }
 
 // navigate, settle (human pace), return rendered HTML + any captured trends widget bodies
-async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, waitForSel = null, scroll = false, waitNet = false, waitNetMs = 16000 } = {}) {
+async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, waitForSel = null, scroll = false, waitNet = false, waitNetMs = 16000, drive = null } = {}) {   // drive = reach the engine by typing instead of loading url
   const bodies = [];
   let offNet = null;
   if (captureNet) {
@@ -274,7 +275,7 @@ async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, wait
     });
   }
   await conn.send('Page.enable', {});
-  await conn.send('Page.navigate', { url });
+  if (drive) await drive(); else await conn.send('Page.navigate', { url });
   await new Promise(r => setTimeout(r, settleMs));
   // wait for the first captured XHR body (the Trends explore SPA fires /api/explore then the widgetdata calls; this can
   // take well over the initial settle, especially on a cold profile) -- poll the bodies the network listener fills
@@ -288,6 +289,20 @@ async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, wait
   const html = await renderedHtml(conn);
   if (offNet) offNet();
   return { html, bodies };
+}
+
+// a domain as a plain phrase a person would type when no business name is given: the host without www and its suffix, words split at - and . ("pine-street.example" -> "pine street")
+export function phraseOfDomain(domain) {
+  const h = String(domain || '').toLowerCase().trim().replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0];
+  const parts = h.split('.'); if (parts.length > 1) parts.pop();
+  return parts.join(' ').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// reach an engine like a person (the start page, its name typed, its result picked by host) and type the query in its own box (lib-reach-engine.mjs)
+async function reachAndType(conn, engine, query, opts = {}) {
+  const rr = await reachEngine(conn, engine, opts);
+  if (!rr.ok) return { ok: false, blocked: rr.blocked };
+  return typeQuery(conn, query, opts);
 }
 
 // ---- dry smoke test (non-Google): launch + CDP + navigate + read outerHTML, to validate the mechanism ----
@@ -305,11 +320,11 @@ export async function dry({ url = 'https://example.com/', socksPort = portForExi
 // opts: { query, city, geo, which:'serp'|'trends', socksPort, dumpDir, lane }
 // returns {rows, footer, footerCity, robot} for serp, or {series, regions, robot} for trends.
 export async function read(opts) {
-  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null, withEdge: edge = withWarmEdge, typed = {}, pages = 1, withText = false } = opts;   // withEdge, typed = test seams
+  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null, withEdge: edge = withWarmEdge, typed = {}, pages = 1, withText = false, trendsLoad = {} } = opts;   // withEdge, typed, trendsLoad = test seams
   const exitName = (exitForPort(socksPort) || {}).name || String(socksPort);
   return edge({ socksPort, signal }, async (conn, { runId, port, pid, profile }) => {
     if (which === 'serp') {
-      const url = GOOGLE_HOME;   // the page that is opened; the query is typed into its box, never built into a URL
+      const url = null;   // no link: the start page is opened, Google is reached by its name, the query is typed into its box
       laneLog(lane || runId, typedLaneUrl(query), port);
       const result = await readWithRecovery(conn, url, {
         dumpDir, exit: exitName,
@@ -322,11 +337,11 @@ export async function read(opts) {
           return { ...p, htmlBytes: r.html.length, ...(withText ? { text: r.html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 8000) } : {}) };   // withText: the reputation read parses the page text
         },
       });
-      return { which, query, url, typed: true, ...result, edgePid: pid, profile };
+      return { which, query, url: START_PAGE, typed: true, ...result, edgePid: pid, profile };
     } else {
-      const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(query);
-      laneLog(lane || runId, url, port);
-      const loadOpts = { settleMs: 10000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, waitNet: true, waitNetMs: 18000, scroll: true };
+      const url = null;   // Trends is reached by its name and the term typed in its box (the region is the exit's own)
+      laneLog(lane || runId, START_PAGE + ' trends typed=' + encodeURIComponent(query), port);
+      const loadOpts = { settleMs: 10000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, waitNet: true, waitNetMs: 18000, scroll: true, drive: () => reachAndType(conn, 'trends', query, typed), ...trendsLoad };
       const result = await readWithRecovery(conn, url, {
         dumpDir, exit: exitName,
         load: () => loadAndRead(conn, url, loadOpts),
@@ -338,18 +353,18 @@ export async function read(opts) {
           return { ...parseTrendsResult(r.html, r.bodies), htmlBytes: r.html.length, payloads: r.bodies.length };
         },
       });
-      return { which, query, geo, url, ...result };
+      return { which, query, geo, url: START_PAGE, ...result };
     }
   });
 }
 
 // ---- WALK spike: dump raw rendered HTML + trends payloads, NO parsing (used to capture the test fixtures) ----
-export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = portForExit('us'), dumpDir, withEdge: edge = withWarmEdge, typed = {} }) {   // withEdge, typed = test seams
+export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = portForExit('us'), dumpDir, withEdge: edge = withWarmEdge, typed = {}, trendsLoad = {} }) {   // withEdge, typed = test seams
   fs.mkdirSync(dumpDir, { recursive: true });
   return edge({ socksPort }, async (conn) => {
     const out = {};
     if (serpQuery) {
-      const url = GOOGLE_HOME;
+      const url = START_PAGE;
       const { html, matched, boxValue } = await googleTyped(conn, serpQuery, { pages: 2, ...typed });   // 2 pages by #pnnext: the num=20 it replaced
       const f = path.join(dumpDir, 'google-serp-us.html');
       fs.writeFileSync(f, html, 'utf8');
@@ -357,8 +372,8 @@ export async function spike({ serpQuery, trendsQuery, geo = 'US', socksPort = po
     }
     if (serpQuery && trendsQuery) await new Promise(r => setTimeout(r, 45000)); // M373: 45s gap between loads
     if (trendsQuery) {
-      const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(trendsQuery);
-      const { html, bodies } = await loadAndRead(conn, url, { settleMs: 12000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i });
+      const url = START_PAGE;
+      const { html, bodies } = await loadAndRead(conn, null, { settleMs: 12000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, drive: () => reachAndType(conn, 'trends', trendsQuery, typed), ...trendsLoad });
       const hf = path.join(dumpDir, 'google-trends-us.html');
       fs.writeFileSync(hf, html, 'utf8');
       const pf = bodies.map((b, i) => { const p = path.join(dumpDir, 'google-trends-payload-' + i + '.json'); fs.writeFileSync(p, b.body, 'utf8'); return { url: b.url, file: p, bytes: b.body.length }; });

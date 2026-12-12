@@ -1,9 +1,10 @@
 // lib-google-typed.mjs -- every Google read in a browser works like a person (owner 2026-12-12 02:23): open google.com, type the query
 // one key event per character at a person's pace, pause, press Enter, check that the results box holds the typed query, and page by the
-// page's own Next link. No code navigates to a built google.com/search URL (the Maps tbm=map&pb= plain request is exempt: see test-google-typed-guard.mjs).
+// page's own Next link. Google is reached like a person (lib-reach-engine.mjs reachEngine: the start page, the word google typed, the result picked by its host); no code navigates to an engine link or a built google.com/search URL (the Maps tbm=map&pb= plain request is exempt: see test-google-typed-guard.mjs).
 // Pure of any browser library: conn is a raw-CDP shaped { send(method, params) }; rand and sleep are injected so the tests are exact.
+import { reachEngine } from './lib-reach-engine.mjs';
 
-export const HOME = 'https://www.google.com/?hl=en&gl=us';
+export const HOME = 'https://www.google.com/?hl=en&gl=us';   // kept only for vantage.mjs and read.mjs (their own rows); googleTyped never navigates to it
 export const BOX_SEL = 'textarea[name=q], input[name=q]';
 export const KEY_MIN_MS = 90, KEY_MAX_MS = 220, PAUSE_MIN_MS = 400, PAUSE_MAX_MS = 1200;
 
@@ -42,11 +43,14 @@ export async function pressEnter(conn) {
 
 // googleTyped(conn, query, opts) -> { html, boxValue, matched, pages }. matched is false when the results box does not hold the typed query
 // (trimmed): the caller then fails the read with error=query-mismatch and keeps no rows. pages > 1 clicks the page's own #pnnext.
-// opts: { rand, sleep, pages = 1, settleMs = 2500, resultsMs = 15000, afterMs = 3000 (results settle), atHome = false (the page already shows google.com), homeUrl }
+// opts: { rand, sleep, pages = 1, settleMs = 2500, resultsMs = 15000, afterMs = 3000 (results settle), atHome = false (the page already shows google.com) }
 export async function googleTyped(conn, query, opts = {}) {
-  const { rand = Math.random, sleep = realSleep, pages = 1, settleMs = 2500, resultsMs = 15000, afterMs = 3000, atHome = false, homeUrl = HOME } = opts;
+  const { rand = Math.random, sleep = realSleep, pages = 1, settleMs = 2500, resultsMs = 15000, afterMs = 3000, atHome = false } = opts;
   const want = String(query).trim();
-  if (!atHome) { await conn.send('Page.enable', {}); await conn.send('Page.navigate', { url: homeUrl }); }
+  if (!atHome) {   // the start page, the word google typed in its box, the result picked by its host
+    const rr = await reachEngine(conn, 'google', { rand, sleep, settleMs });
+    if (!rr.ok) return { html: await evalValue(conn, EXPR_HTML) || '', boxValue: null, matched: false, pages: 0, noBox: true, blocked: rr.blocked };
+  }
   await sleep(settleMs);
   const box = await waitValue(conn, EXPR_BOX, (v) => v && typeof v.x === 'number', 10000, sleep);
   if (!box) return { html: await evalValue(conn, EXPR_HTML) || '', boxValue: null, matched: false, pages: 0, noBox: true };
