@@ -95,7 +95,8 @@ test('T4 a read or spike with no seam reaches the default Edge launcher, which t
   // PROFILE-WARM: the default launcher takes a warm profile first, so this test gives it one (an invented profile.json state warm in a temp root); no warm profile at all is ProfileNotWarm
   const prevLocal = process.env.LOCALAPPDATA, prevNo = process.env.PEWP_NO_REAL_EDGE, base = fs.mkdtempSync(path.join(os.tmpdir(), 'noseam-'));
   process.env.LOCALAPPDATA = base; process.env.PEWP_NO_REAL_EDGE = '1';
-  fs.mkdirSync(path.join(base, 'omnikom-google-us-a'), { recursive: true }); fs.writeFileSync(path.join(base, 'omnikom-google-us-a', 'profile.json'), JSON.stringify({ state: 'warm', exit: 'us' }));
+  // two warm profiles (-a, -b): read() takes one, spike() the other; one profile would make spike wait out the pool's 120 s rest gap (lib-warm-pool release, b66050e4)
+  for (const side of ['a', 'b']) { fs.mkdirSync(path.join(base, 'omnikom-google-us-' + side), { recursive: true }); fs.writeFileSync(path.join(base, 'omnikom-google-us-' + side, 'profile.json'), JSON.stringify({ state: 'warm', exit: 'us' })); }
   try {
     await assert.rejects(read({ which: 'serp', query: 'x', socksPort: 1, typed: fast }), /no seam/);
     await assert.rejects(spike({ serpQuery: 'x', socksPort: 1, dumpDir: fs.mkdtempSync(path.join(os.tmpdir(), 'spike-noseam-')), typed: fast }), /no seam/);
