@@ -104,6 +104,14 @@ export const EXEMPT = [
   { file: 'skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs', match: "'?hl=en&gl=us'", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
   { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: "trends.google.com/trends/explore", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
   { file: 'skills/programmatic-enterprise-web-performance/collector/src/us-browser-reader.mjs', match: "trends.google.com/trends/explore", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: the US Edge reads Trends at its explore address with the geo code and the term in it (068e4843), not a typed search' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs', match: 'bing.com/maps?q=', reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/scripts/request-lane.mjs', match: 'bing.com/maps/overlaybfpr', reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: 'bing.com/search?q=', reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: "indexFetch('site:' + d", reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs', match: "origin: 'https://www.bing.com'", reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs', match: "ctx.cookies('https://www.bing.com')", reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs', match: "https://www.bing.com/maps')", reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: "'curl.exe', ['-s', '-m', '25'", reason: 'owner 2026-12-12 16:52: OmniFrame network request, no browser, proven 2026-12-02' },
 ];
 
 // a violation is pending when an entry names its file and a substring of its line
