@@ -194,7 +194,8 @@ export function writeMapsCaptures(snapshot, pewpDir) {
       : { id: m.id, query: m.query, city: m.city, location: m.location, method: 'maps-viewport',
           viewport: m.viewport, device: m.device, language: m.language || 'en', point: m.point,
           capturedAt: at, capturedIn: 'omnikom antidetect collector (US exit)',
-          pack: (m.pack || []).map((p, i) => ({ position: p.position ?? i + 1, name: p.name || '', rating: p.rating ?? null, reviews: p.reviews ?? null, category: p.category || '', address: p.address || '', phone: p.phone || '', website: p.website || '', sponsored: !!p.sponsored })) };
+          pack: (m.pack || []).map((p, i) => ({ position: p.position ?? i + 1, name: p.name || '', rating: p.rating ?? null, reviews: p.reviews ?? null, category: p.category || '', address: p.address || '', phone: p.phone || '', website: p.website || '', sponsored: !!p.sponsored })),
+          ...(m.bingPack ? { bingPack: m.bingPack } : {}), ...(m.bingBlocked ? { bingBlocked: m.bingBlocked } : {}) };
     const f = path.join(gridDir, m.id + '.json'); wj(f, cap); written.push(f);
   });
   let profile = null;

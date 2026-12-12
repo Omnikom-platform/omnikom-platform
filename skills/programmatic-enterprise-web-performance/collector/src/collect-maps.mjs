@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { mapsGrid } from './sources-extra.mjs';
-import { writeMapsCaptures } from './collect-to-captures.mjs';
+import { mapsGrid } from './sources-extra.mjs';import { writeMapsCaptures } from './collect-to-captures.mjs';
 import { captureOwnProfile } from './business-profile.mjs';
 import { ensureExits, ensureBridge, stopBridge } from './net.mjs';
 
@@ -21,7 +20,7 @@ let r;
 try {
   // the client's own Business Profile first, written at once: a missing grid plan or a killed grid never loses it
   writeMapsCaptures({ at: new Date().toISOString(), data: { mapsProfile: await captureOwnProfile(pewpDir) } }, pewpDir);
-  r = await mapsGrid(pewpDir, { exits: chk.live, max });
+  r = await mapsGrid(pewpDir, { exits: chk.live, max, localRequests: true });
 }
 finally { stopBridge(); }
 
