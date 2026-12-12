@@ -1,11 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { readPage, GOOGLE_HOME } from './read.mjs';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-const pexec = promisify(execFile);
+import { readPage } from './read.mjs';
 import { parseCard, cardToData } from './mapsList.mjs';
-import { read as usBrowserRead } from './us-browser-reader.mjs';
+import { read as usBrowserRead, phraseOfDomain } from './us-browser-reader.mjs';
 import { portForExit } from './exits.mjs';
 
 const pace = () => new Promise(r => setTimeout(r, 9000 + Math.random() * 6000)); // >=4s human pace per request
@@ -34,7 +31,7 @@ async function mapsFeedExtract(arg) {
     last = n;
     if (stalls >= 8) break;
   }
-  const abs = (el) => { const raw = el ? el.getAttribute('href') : null; if (!raw) return null; try { return new URL(raw, 'https://www.google.com/').href; } catch (e) { return raw; } };
+  const abs = (el) => { const raw = el ? el.getAttribute('href') : null; if (!raw) return null; try { return new URL(raw, location.href).href; } catch (e) { return raw; } };
   const out = [];
   for (const a of document.querySelectorAll('div[role="feed"] a.hfpxzc')) {
     const card = a.closest('div[jsaction]') || a.parentElement;
@@ -46,7 +43,7 @@ async function mapsFeedExtract(arg) {
   }
   return { robot: false, viewport, cards: out };
 }
-export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200, perSearch = 120 } = {}) {
+export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200, perSearch = 120, read = readPage, pace: paceFn = pace } = {}) {   // read, pace = test seams
   const reqFile = path.join(pewpDir, 'captures', 'local', 'grid', 'requests.json');
   let reqs = [];
   try { reqs = (JSON.parse(fs.readFileSync(reqFile, 'utf8')).requests || []).slice(0, max); } catch { return { maps: [], note: 'no requests.json (run local-grid plan first)' }; }
@@ -57,8 +54,8 @@ export async function mapsGrid(pewpDir, { egress = 'us', exits = null, max = 200
   await Promise.all(groups.map(async (group, li) => {                     // lanes run in parallel; within a lane points stay serial (per-IP pacing)
    const eg = lanes[li];
    for (const q of group) {
-    await pace();
-    const r = await readPage({ url: q.mapsUrl, selector: 'div[role="feed"] a.hfpxzc, a[href*="/maps/place"]', egress: eg, device: 'desktop', profileId: 'maps-' + q.point.id, extract: 'basic', evaluate: mapsFeedExtract, evaluateArg: { max: perSearch }, waitSelector: 'div[role="feed"]', waitMs: 2500 });
+    await paceFn();
+    const r = await read({ url: null, reach: { engine: 'maps', query: q.query }, selector: 'div[role="feed"] a.hfpxzc, a[href*="/maps/place"]', egress: eg, device: 'desktop', profileId: 'maps-' + q.point.id, extract: 'basic', evaluate: mapsFeedExtract, evaluateArg: { max: perSearch }, waitSelector: 'div[role="feed"]', waitMs: 2500 });
     const ex = r.extracted, page = { title: r.title || null, extractError: r.extractError || r.error || null };
     if (!ex || ex.robot) { maps.push({ id: q.id, query: q.query, city: q.city, egress: eg, ...(ex ? { robotCheck: true, blocked: 'robot check' } : { blocked: 'page not read' }), ...page, at: Date.now() }); continue; }  // image-grid = recorded BLOCKED, never solved; next point continues (owner: no 24h stop)
     const seen = new Set();
@@ -86,17 +83,17 @@ function extractTrends() {
   const regions = rows('[aria-label*="region" i] li, .geo-widget-wrapper li, [data-id] .label-text');
   return { robot: false, regions };
 }
-export async function trends(service, geo, { egress = 'us', clientState = null } = {}) {
-  await pace();
-  const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo || 'US') + '&q=' + encodeURIComponent(service);
+export async function trends(service, geo, { egress = 'us', clientState = null, read = readPage, usRead = usBrowserRead, pace: paceFn = pace } = {}) {   // read, usRead, pace = test seams
+  await paceFn();
+  const url = null;   // Trends is reached by its name and the term typed in its box (the region is the exit's own)
   let ex = null;
   try {
-    const r = await readPage({ url, selector: 'widget, .widget, trends-widget', egress, device: 'desktop', profileId: 'trends-' + service.replace(/\W/g, '').slice(0, 16), extract: 'basic', evaluate: extractTrends, waitMs: 5000 });
+    const r = await read({ url, reach: { engine: 'trends', query: service }, selector: 'widget, .widget, trends-widget', egress, device: 'desktop', profileId: 'trends-' + service.replace(/\W/g, '').slice(0, 16), extract: 'basic', evaluate: extractTrends, waitMs: 5000 });
     ex = r.extracted;
   } catch { ex = null; }  // the datacenter path is IP-walled for Trends; fall through to the US real-Edge reader
   if (ex && !ex.robot && (ex.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: ex.regions, client: { state: clientState }, source: 'google-trends', at: Date.now() };
   // Walled fallback: read the interest-by-region series through the US real, non-headless Edge (us-browser-reader).
-  const fb = await usBrowserRead({ which: 'trends', query: service, geo: geo || 'US' }).catch(() => null);
+  const fb = await usRead({ which: 'trends', query: service, geo: geo || 'US' }).catch(() => null);
   if (fb && !fb.robot && (fb.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: fb.regions, client: { state: clientState }, source: 'us-browser-reader', at: Date.now() };
   return null; // no fake number: skip -> no capture, importer sees fewer rows
 }
@@ -145,27 +142,26 @@ function extractReputation() {
   }
   return { rating, reviewCount };
 }
-const REP_URL = { google: () => GOOGLE_HOME, bbb: (q) => 'https://www.bbb.org/search?find_text=' + encodeURIComponent(q), trustpilot: (q) => 'https://www.trustpilot.com/search?query=' + encodeURIComponent(q), yelp: (q) => 'https://www.yelp.com/search?find_desc=' + encodeURIComponent(q) };
+const REP_SITES = ['google', 'bbb', 'trustpilot', 'yelp'];   // each is reached by its name and the query typed in its own box (lib-reach-engine.mjs), never by a search link
 // the aggregate rating and count from the text of a results page: a DECIMAL rating next to a review count (a bare integer is a histogram label)
 export function reputationFromText(text) {
   const m = String(text || '').match(/\b([0-5]\.\d)\s*(?:out of 5|stars?|\u2605)?\s*(?:\u00b7|\|)?\s*\(?([\d,]+)\)?\s*(reviews|ratings)/i);
   return m ? { rating: +m[1], reviewCount: +m[2].replace(/,/g, '') } : { rating: null, reviewCount: null };
 }
-export async function reputation(subject, site, query, { egress = 'us', read = readPage, warmRead = usBrowserRead } = {}) {   // read = test seam of the headless reader (not Google); warmRead = the warm US Edge reader
-  const mk = REP_URL[site]; if (!mk) return null;
-  await pace();
+export async function reputation(subject, site, query, { egress = 'us', read = readPage, warmRead = usBrowserRead, pace: paceFn = pace } = {}) {   // read = test seam of the headless reader (not Google); warmRead = the warm US Edge reader
+  if (!REP_SITES.includes(site)) return null;
+  await paceFn();
   if (site === 'google') {   // PROFILE-WARM: Google is read by typing the query in the warm US Edge, never by the headless reader
     const r = await warmRead({ which: 'serp', query: query + ' reviews', pages: 1, withText: true, socksPort: portForExit(egress) ?? undefined }).catch(() => null);
     const ex = r && r.text ? reputationFromText(r.text) : null;
-    if (!ex || ex.rating == null || ex.reviewCount == null) return { subject, site, listed: false, url: mk(query), at: Date.now() };
-    return { subject, site, listed: true, rating: ex.rating, reviewCount: ex.reviewCount, ratingScale: 5, url: mk(query), at: Date.now() };
+    if (!ex || ex.rating == null || ex.reviewCount == null) return { subject, site, listed: false, url: null, at: Date.now() };
+    return { subject, site, listed: true, rating: ex.rating, reviewCount: ex.reviewCount, ratingScale: 5, url: null, at: Date.now() };
   }
-  const typed = null;
-  const r = await read({ url: mk(query), typed, selector: 'body', egress, device: 'desktop', profileId: 'rep-' + site, extract: 'basic', evaluate: extractReputation, waitMs: 3000 });
+  const r = await read({ url: null, reach: { engine: site, query }, selector: 'body', egress, device: 'desktop', profileId: 'rep-' + site, extract: 'basic', evaluate: extractReputation, waitMs: 3000 });
   const ex = r.extracted;
-  if (!ex || ex.blocked) return { subject, site, listed: false, url: mk(query), at: Date.now() };
-  if (ex.rating == null || ex.reviewCount == null) return { subject, site, listed: false, url: mk(query), at: Date.now() };
-  return { subject, site, listed: true, rating: ex.rating, reviewCount: ex.reviewCount, ratingScale: 5, url: mk(query), at: Date.now() };
+  if (!ex || ex.blocked) return { subject, site, listed: false, url: null, at: Date.now() };
+  if (ex.rating == null || ex.reviewCount == null) return { subject, site, listed: false, url: null, at: Date.now() };
+  return { subject, site, listed: true, rating: ex.rating, reviewCount: ex.reviewCount, ratingScale: 5, url: null, at: Date.now() };
 }
 
 // ---------- ADS (transparency libraries; JS SPAs -> blocked likely) ----------
@@ -203,15 +199,13 @@ export function extractGoogleAds(q) {
   return { none, adCount, match };
 }
 
-export async function ads(advertiser, library, query, { egress = 'us' } = {}) {
-  const url = library === 'google-transparency'
-    ? 'https://adstransparency.google.com/?region=US'
-    : 'https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=US&q=' + encodeURIComponent(query) + '&media_type=all';
-  await pace();
+export async function ads(advertiser, library, query, { egress = 'us', read = readPage, pace: paceFn = pace } = {}) {
+  const url = null;   // each library is reached by its name; the advertiser is typed in its own box
+  await paceFn();
   const isG = library === 'google-transparency';
-  const r = await readPage({ url, selector: 'body', egress, device: 'desktop', profileId: 'ads-' + library, extract: 'basic',
+  const r = await read({ url, reach: { engine: isG ? 'adstransparency' : 'fbadslibrary', query }, selector: 'body', egress, device: 'desktop', profileId: 'ads-' + library, extract: 'basic',
     evaluate: isG ? extractGoogleAds : extractAds, evaluateArg: isG ? query : null,
-    actions: isG ? [{ click: 'search-input input' }, { type: ['search-input input', query] }, { press: 'Enter' }, { waitMs: 4000 }] : null,
+    actions: isG ? [{ waitMs: 4000 }] : null,
     waitMs: isG ? 3000 : 5000, waitSelector: null });
   const ex = r.extracted;
   if (!ex) return { advertiser, library, region: 'US', blocked: 'page not read', url, at: Date.now() };
@@ -228,12 +222,11 @@ export async function ads(advertiser, library, query, { egress = 'us' } = {}) {
 // IP-localized, proven 2026-12-02. Bing's
 // site: operator is soft, so we map the organic result hosts of a "name" + city search to the directory list.
 // 'listed' + url + NAP-from-snippet is the MSR-010 presence signal; honest 'not listed' / 'BLOCKED'.
-const DIR_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
-
-async function bingFetch(query, socksPort = 1081) {
-  const url = 'https://www.bing.com/search?q=' + encodeURIComponent(query) + '&cc=us&setlang=en';
-  const { stdout } = await pexec('curl.exe', ['-s', '-m', '25', '--socks5-hostname', '127.0.0.1:' + socksPort, '-A', DIR_UA, url], { maxBuffer: 16 * 1024 * 1024 });
-  return stdout || '';
+// Bing is read in the browser like a person: reached by its name, the phrase typed in its own box, the results page's HTML read back (no curl, no built link)
+const pageHtml = () => document.documentElement.outerHTML;
+async function bingFetch(query, read = readPage) {
+  const r = await read({ url: null, reach: { engine: 'bing', query }, selector: 'li.b_algo h2 a', egress: 'us', device: 'desktop', profileId: 'bing-web', extract: 'basic', evaluate: pageHtml, waitMs: 2500 });
+  return r && typeof r.extracted === 'string' ? r.extracted : '';
 }
 
 function unwrapBing(href) {
@@ -263,14 +256,14 @@ function napFromSnippet(s) {
   return { phone, address };
 }
 
-export async function bingDebug(query, socksPort = 1081) { return bingResults(await bingFetch(query, socksPort)).map(r => ({ host: r.host, url: r.url.slice(0, 80), title: r.title })); }
+export async function bingDebug(query, { read = readPage } = {}) { return bingResults(await bingFetch(query, read)).map(r => ({ host: r.host, url: r.url.slice(0, 80), title: r.title })); }
 
-export async function directories(name, city, domains, { socksPort = 1081 } = {}) {
+export async function directories(name, city, domains, { socksPort = 1081, read = readPage } = {}) {
   const queries = [name + ' ' + city, name + ' ' + city.split(',')[0]];
   const results = [];
   let fetched = false;
   for (const q of queries) {
-    try { const r = bingResults(await bingFetch(q, socksPort)); if (r.length) { fetched = true; results.push(...r); } } catch (e) { /* try next query */ }
+    try { const r = bingResults(await bingFetch(q, read)); if (r.length) { fetched = true; results.push(...r); } } catch (e) { /* try next query */ }
   }
   if (!fetched) return domains.map(d => ({ directory: d, status: 'BLOCKED', url: null, reason: 'Bing returned no organic results through the US exit (fetch failed or walled)', unblock: 'check the SOCKS tunnel on port ' + socksPort + ' then retry', via: 'bing-web-fetch', at: Date.now() }));
   // Relevance guard (never emit a false 'not listed'): a flagged datacenter exit gets a degraded SERP that collapses the
@@ -297,23 +290,23 @@ export async function directories(name, city, domains, { socksPort = 1081 } = {}
 // the proper location for it is the client's own site. curl -L --compressed over the US tunnel (consistent with bingFetch).
 export { sitemapIndex } from './sitemap-read.mjs';
 import { sitemapIndex } from './sitemap-read.mjs';
-export async function indexCoverage(domain, { socksPort = 1081 } = {}) {
+export async function indexCoverage(domain, { socksPort = 1081, name = null, read = readPage, sitemap = sitemapIndex } = {}) {   // name = the business name typed into Bing (else the domain read as words); read, sitemap = test seams
   const d = String(domain || '').replace(/^www\./, '').toLowerCase().trim();
   if (!d) return { type: 'index', engine: 'bing', domain: d, at: Date.now(), blocked: 'no domain given' };
-  const sm = await sitemapIndex(d, { socksPort }).catch(() => null);          // free floor first (Rule 1: no exit needed)
+  const sm = await sitemap(d, { socksPort }).catch(() => null);          // free floor first (Rule 1: no exit needed)
   const declared = sm && typeof sm.declaredUrls === 'number' ? sm.declaredUrls : null;
   let html = '';
-  try { html = await bingFetch('site:' + d, socksPort); } catch (e) { html = ''; }
+  try { html = await bingFetch(name || phraseOfDomain(d), read); } catch (e) { html = ''; }   // the business name as a phrase, never site:; results are matched by host
   const results = bingResults(html);
   const onDomain = results.filter(r => { try { return new URL(r.url).hostname.replace(/^www\.|^m\./, '').endsWith(d); } catch (e) { return false; } });
+  const NOTE = 'indexed count not measured';   // a typed name gives no site count (HEAD 13:56): the floor is the sitemap's declared URLs
+  const floor = declared != null ? declared + ' URLs declared in sitemap (free floor)' : null;
   if (!onDomain.length) {
-    return { type: 'index', engine: 'bing', domain: d, at: Date.now(), declaredUrls: declared, sitemap: sm,
-      serp: declared != null ? { resultStats: declared + ' URLs declared in sitemap (free floor)', footer: '', organic: [], declaredUrls: declared, sitemapOnly: true } : undefined,
-      blocked: 'the Bing site: INDEXED count is datacenter-degraded from this flagged exit' + (declared != null ? ' — declaredUrls is the free sitemap floor (location-independent)' : ' and the site has no readable sitemap'),
-      unblock: 'paid residential US exit at the client location for the true INDEXED count (shared gate with organic SERP, Trends, directories); the sitemap DECLARED count needs no exit' };
+    return { type: 'index', engine: 'bing', domain: d, at: Date.now(), declaredUrls: declared, sitemap: sm, indexedCount: null, note: NOTE,
+      serp: declared != null ? { resultStats: floor, footer: '', organic: [], declaredUrls: declared, sitemapOnly: true } : undefined,
+      blocked: 'no Bing result on the domain for the typed business name; ' + NOTE + (declared != null ? ' - declaredUrls is the free sitemap floor (location-independent)' : ' and the site has no readable sitemap'),
+      unblock: 'the sitemap DECLARED count needs no exit' };
   }
-  const cm = html.match(/<span class="sb_count"[^>]*>([^<]+)<\/span>/i);
-  const resultStats = cm ? cm[1].replace(/<[^>]+>/g, '').trim() : (onDomain.length + '+ results');
-  return { type: 'index', engine: 'bing', domain: d, at: Date.now(), declaredUrls: declared, sitemap: sm,
-    serp: { resultStats, footer: '', organic: onDomain.map(r => ({ url: r.url })), declaredUrls: declared } };
+  return { type: 'index', engine: 'bing', domain: d, at: Date.now(), declaredUrls: declared, sitemap: sm, indexedCount: null, note: NOTE,
+    serp: { resultStats: floor, footer: '', organic: onDomain.map(r => ({ url: r.url })), declaredUrls: declared } };
 }
