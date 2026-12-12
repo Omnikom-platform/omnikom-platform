@@ -4,7 +4,7 @@
 // loads a link on an engine: the stations do the reaching. Tested on fakes; the live run is the head's.
 // usage: node station-check.mjs --port <cdp port of the exit's browser> --exit <name> --query "<phrase>" --name "<business name phrase>" [--only a,b] [--out <file>]
 import fs from 'node:fs';
-import { START_PAGE, ENGINES, reachEngine, typeQuery, EXPR_LOC } from './lib-reach-engine.mjs';
+import { START_PAGE, ENGINES, reachEngine, reachedConn, typeQuery, EXPR_LOC } from './lib-reach-engine.mjs';
 import { isMain } from './lib-main.mjs';
 import { recoverWall } from './lib-wall-io.mjs';              // the ONE wall ladder the readers use (us-browser-reader.mjs:213, read-bing.mjs drv.recover)
 
@@ -42,33 +42,33 @@ export function classifyIp(info) {
   return 'guess: residential (' + org + ')';
 }
 
-// wraps a CDP-shaped conn; notes what the station did
+// wraps a CDP-shaped conn; notes what the station did. The tab the reach step adopts (a result that opens in a new tab) is wrapped the same way and
+// becomes current(): the wall is read there, and every key typed in it is counted.
 export function record(conn, trace = null) {
   const rec = { navs: [], targets: [], keys: 0, enters: 0, last: '', dead: false };
-  return {
-    rec,
-    conn: {
-      async send(method, params = {}, ...rest) {
-        if (rec.dead) throw new Error('station closed after its time cap');      // a station cut by the cap sends nothing more
-        rec.last = method;
-        if (trace) trace('> ' + method);
-        const t0 = Date.now();
-        try { return await go(method, params, rest); } finally { if (trace) trace('< ' + method + ' ' + (Date.now() - t0) + ' ms'); }
-      },
+  const state = { cur: conn };
+  const wrap = (raw) => ({
+    async send(method, params = {}, ...rest) {
+      if (rec.dead) throw new Error('station closed after its time cap');      // a station cut by the cap sends nothing more
+      rec.last = method;
+      if (trace) trace('> ' + method);
+      const t0 = Date.now();
+      try { return await go(raw, method, params, rest); } finally { if (trace) trace('< ' + method + ' ' + (Date.now() - t0) + ' ms'); }
     },
-  };
-  async function go(method, params, rest) {
-    {
-      {
-        if (method === 'Page.navigate') rec.navs.push(String(params.url));
-        else if (method === 'Target.createTarget') rec.targets.push(String(params.url));
-        else if (method === 'Input.dispatchKeyEvent' && params.type === 'keyDown') {
-          if (params.text === '\r' || params.key === 'Enter') rec.enters++;
-          else if (params.text) rec.keys++;
-        }
-        return conn.send(method, params, ...rest);
-      }
+    targetId: raw.targetId,
+    listTargets: raw.listTargets,
+    closeTab: raw.closeTab,
+    adopt: raw.adopt ? async (a) => { const nr = await raw.adopt(a); state.cur = nr; return { sessionId: nr.sessionId, conn: wrap(nr) }; } : undefined,
+  });
+  return { rec, conn: wrap(conn), current: () => state.cur };
+  async function go(raw, method, params, rest) {
+    if (method === 'Page.navigate') rec.navs.push(String(params.url));
+    else if (method === 'Target.createTarget') rec.targets.push(String(params.url));
+    else if (method === 'Input.dispatchKeyEvent' && params.type === 'keyDown') {
+      if (params.text === '\r' || params.key === 'Enter') rec.enters++;
+      else if (params.text) rec.keys++;
     }
+    return raw.send(method, params, ...rest);
   }
 }
 
@@ -81,7 +81,7 @@ export async function readStation(conn, st, o) {
   if (!reach.ok) return { reach, tq: null };
   if (o.phase) o.phase('type');
   const phrase = st.typed === 'name' ? o.name : o.query;
-  const tq = await typeQuery(conn, phrase, o);
+  const tq = await typeQuery(reachedConn(reach, conn), phrase, o);   // the tab the click opened, when it opened one
   return { reach, tq, phrase };
 }
 
@@ -131,7 +131,7 @@ async function checkStationBody(st, o, note) {
     row.built = builtLinks(rec);
     if (row.built.length) row.flags.push('built link');
     // the wall is read on the raw conn: a tab restart re-opens the engine page itself and is not a built link
-    row.wall = (await (o.detectWall || defaultWall)(raw, st, o)) || null;
+    row.wall = (await (o.detectWall || defaultWall)(wrapped.current(), st, o)) || null;
     if (row.wall && !row.wall.cleared) row.flags.push('wall');
   } catch (e) {
     row.reached = 'NOT REACHED: ' + String(e && e.message || e);
@@ -213,11 +213,24 @@ export async function main(argv = process.argv.slice(2), seams = {}) {
   const cdp = await vantage.connect(Number(port));
   const sessions = [];
   try {
+    // a tab of the exit's browser; a result that opens in a new tab is attached by adopt (its id is kept in sessions: closed at the end), and the tab list
+    // and the close go through the browser connection, not the tab's own session
+    const tabConn = (targetId, sessionId) => ({
+      targetId, sessionId,
+      send: (m, p) => cdp.send(m, p, sessionId),
+      listTargets: () => cdp.send('Target.getTargets', {}),
+      closeTab: (id) => cdp.send('Target.closeTarget', { targetId: id }, undefined, 5000),
+      adopt: async ({ targetId: tid }) => {
+        const at = await cdp.send('Target.attachToTarget', { targetId: tid, flatten: true });
+        sessions.push(tid);
+        return tabConn(tid, at.sessionId);
+      },
+    });
     const openConn = async () => {
       const { targetId } = await cdp.send('Target.createTarget', { url: 'about:blank' });
       const { sessionId } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
       sessions.push(targetId);
-      return { targetId, send: (m, p) => cdp.send(m, p, sessionId) };
+      return tabConn(targetId, sessionId);
     };
     const ipClass = async () => {
       const ip = await vantage.openPage(cdp, vantage.IP_LOOKUP, [new URL(vantage.IP_LOOKUP).origin]);

@@ -225,9 +225,71 @@ export async function reachEngine(conn, name, opts = {}) {
   if (!pick) return { ok: false, blocked: 'no result with the host ' + spec.host + ' (names tried: ' + tried.map((n) => JSON.stringify(n)).join(', ') + ')', host: res.host, defaultSearchHost };
   const at = await evalValue(conn, exprReveal(pick.i));
   if (!at) return { ok: false, blocked: 'result not on the page', host: res.host, defaultSearchHost };
-  await clickAt(conn, at);
-  const land = await waitValue(conn, EXPR_LOC, (v) => v && hostMatches(v.host, (/^https?:\/\/[^/]+(\/[^?#]*)?/.exec(String(v.href)) || [])[1] || '/', spec), resultsMs, sleep);
-  if (!land) return { ok: false, blocked: 'the page that loaded is not ' + spec.host, host: null, defaultSearchHost };
-  await sleep(settleMs);
-  return { ok: true, host: land.host, defaultSearchHost };
+  // the click may load the result in this tab or open it in a NEW tab (Edge does for most results). Before the click: this tab's id and the tabs open now.
+  const ownId = opts.selfTargetId || conn.targetId || await ownTargetId(conn);
+  const before = new Set((await pageTargets(conn)).map((x) => x.targetId));
+  const closeTab = async (id) => { if (!id) return; try { await (opts.close ? opts.close(id) : conn.closeTab ? conn.closeTab(id) : conn.send('Target.closeTarget', { targetId: id })); } catch { /* already gone */ } };
+  const adopt = opts.adopt || conn.adopt;
+  let opened = null, adoptedTab = false, success = false, clicked = false;
+  try {
+    clicked = true;
+    await clickAt(conn, at);
+    const onSpec = (v) => v && hostMatches(v.host, (/^https?:\/\/[^/]+(\/[^?#]*)?/.exec(String(v.href)) || [])[1] || '/', spec);
+    // poll: this tab lands on the engine host (the old way), or a tab the click opened shows up: the one whose openerId is this tab, else the
+    // newest new tab on the picked host; both only within adoptMs of the click; never any other tab
+    let land = null, cand = null, strayHost = null;
+    for (let t = 0; t <= resultsMs && !land && !cand; t += 400) {
+      const v = await evalValue(conn, EXPR_LOC);
+      if (onSpec(v)) { land = v; break; }
+      if (t <= adoptMs) {
+        const fresh = (await pageTargets(conn)).filter((x) => !before.has(x.targetId));
+        const mine = fresh.filter((x) => ownId && x.openerId === ownId);
+        if (mine.length && !opened) opened = mine[mine.length - 1];
+        const opn = mine.filter((x) => urlOnSpec(x.url, spec));
+        const onHost = fresh.filter((x) => urlOnSpec(x.url, spec));
+        cand = (opn.length ? opn : onHost).slice(-1)[0] || null;
+        if (cand) break;
+        if (mine.length) strayHost = mine[mine.length - 1].url;
+      } else if (opened || strayHost) break;
+      if (t + 400 <= resultsMs) await sleep(400);
+    }
+    if (!land && !cand) {
+      if (opened) return { ok: false, blocked: 'the new tab is not ' + spec.host + ' (it shows ' + hostOfUrl(strayHost || opened.url) + ')', host: null, defaultSearchHost };
+      return { ok: false, blocked: 'no new tab opened on ' + spec.host + ' and this tab did not load it (the page that loaded is not ' + spec.host + ')', host: null, defaultSearchHost };
+    }
+    if (land) { await sleep(settleMs); success = true; return { ok: true, host: land.host, defaultSearchHost, targetId: ownId, sessionId: null, conn: null }; }
+    opened = cand;
+    if (typeof adopt !== 'function') return { ok: false, blocked: 'the click opened a new tab and the caller gave no way to adopt it', host: null, defaultSearchHost };
+    const h = await adopt({ targetId: cand.targetId });
+    adoptedTab = true;
+    const nconn = h && (h.conn || (typeof h.send === 'function' ? h : null));
+    if (!nconn) return { ok: false, blocked: 'the new tab could not be adopted', host: null, defaultSearchHost };
+    const there = await waitValue(nconn, EXPR_LOC, onSpec, resultsMs, sleep);
+    if (!there) return { ok: false, blocked: 'the new tab is not ' + spec.host, host: null, defaultSearchHost };
+    await sleep(settleMs);
+    success = true;
+    return { ok: true, host: there.host, defaultSearchHost, targetId: cand.targetId, sessionId: h.sessionId ?? null, conn: nconn };
+  } catch (e) {
+    // a lane that fails after the click leaves no tab: this tab and the tab the click opened are closed
+    for (const x of (await pageTargets(conn)).filter((y) => !before.has(y.targetId) && ownId && y.openerId === ownId)) await closeTab(x.targetId);
+    if (opened) await closeTab(opened.targetId);
+    await closeTab(ownId);
+    throw e;
+  } finally {
+    if (clicked && !success && opened) await closeTab(opened.targetId);
+    if (success && adoptedTab) await closeTab(ownId);
+  }
+}
+
+// the conn a caller uses after reachEngine: the adopted tab's conn when the click opened a new tab, else the conn it had
+export const reachedConn = (rr, conn) => (rr && rr.conn) || conn;
+
+const adoptMs = 5000;
+const hostOfUrl = (u) => { try { return new URL(String(u)).host || String(u); } catch { return String(u || ''); } };
+const urlOnSpec = (u, spec) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) && hostMatches(x.host, x.pathname, spec); } catch { return false; } };
+async function pageTargets(conn) {
+  try { const r = await (typeof conn.listTargets === 'function' ? conn.listTargets() : conn.send('Target.getTargets', {})); return ((r && r.targetInfos) || []).filter((x) => x && x.type === 'page'); } catch { return []; }
+}
+async function ownTargetId(conn) {
+  try { const r = await conn.send('Target.getTargetInfo', {}); return (r && r.targetInfo && r.targetInfo.targetId) || null; } catch { return null; }
 }
