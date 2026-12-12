@@ -66,18 +66,18 @@ One JSON object with exactly these keys: business, verdict, numbers, have, back,
     { "value": "{{local/example.json#reviews}} reviews", "label": "Google reviews on your map listing" }
   ],
   "have": [{ "value": "{{local/example.json#rating}}", "text": "Your map rating is higher than the rating of both nearby rivals." }],
-  "back": ["Your home page has very few words, so search engines have little to read."],
+  "back": ["Your home page has {{research/example.json#rows[0].words}} words, so search engines have little to read."],
   "sections": [
     {
       "topic": "site",
       "title": "How you are found in search",
-      "lede": "Your home page has fewer words than the bakeries nearest to you.",
+      "lede": "Your home page has {{research/example.json#rows[0].words}} words, fewer than the bakeries nearest to you.",
       "points": [
-        "The rival bakeries describe each loaf and each service in words, and your home page names the shop and little else.",
+        "The bakery nearest to you describes its loaves in {{approved/example.json#rows[domain=rivalbakery.test].words}} words, and your home page names the shop and little else.",
         "Your home page has {{research/example.json#rows[0].words}} words, and the bakery nearest to you has {{approved/example.json#rows[domain=rivalbakery.test].words}}.",
-        "Search engines can only list what they can read, so a page with few words is shown for few searches.",
-        "Each rival gives its bread, its cakes and its catering a page of its own, and you have one page for all of them.",
-        "Bakeries that name the town and the loaf in their text are the ones shown first when a buyer searches for both."
+        "Search engines can only list what they can read, and your home page has {{research/example.json#rows[0].words}} words for them to read.",
+        "Each rival gives its bread, its cakes and its catering a page of its own, and you have {{research/example.json#rows[0].pages}} pages for all of them.",
+        "Bakeries that name the town and the loaf in their text are shown first: {{approved/example.json#rows[domain=rivalbakery.test].name}} does, and you do not."
       ],
       "table": { "columns": ["Bakery", "Text on the site, in words"], "rows": [
         ["{{research/example.json#rows[0].name}}", "{{research/example.json#rows[0].words}}"],
@@ -90,13 +90,13 @@ One JSON object with exactly these keys: business, verdict, numbers, have, back,
     {
       "topic": "local",
       "title": "How you are seen on the map",
-      "lede": "People who search for a bakery on the map see you, with fewer reviews than your rivals.",
+      "lede": "People who search for a bakery on the map see you with {{local/example.json#reviews}} reviews, and your rivals have more.",
       "points": [
-        "The bakeries nearest to you each have more reviews than you have.",
+        "{{local/example.json#rivals[0].name}} has {{local/example.json#rivals[0].reviews}} reviews, more than you have.",
         "You have {{local/example.json#reviews}} reviews on your map listing, and the bakery nearest to you has {{local/example.json#rivals[0].reviews}}.",
-        "A listing with more reviews is shown higher, so the gap in reviews is a gap in how often people see you.",
-        "Your listing shows opening hours but no photos of the bread, and each rival shows photos of the shop and of the loaves.",
-        "Bakeries that answer their reviews and keep their opening hours right are shown to more people than bakeries that leave both alone."
+        "A listing with more reviews is shown higher, and your gap to {{local/example.json#rivals[0].name}} is a gap in how often people see you.",
+        "Your listing shows {{local/example.json#photos}} photos of the bread, and each rival shows photos of the shop and of the loaves.",
+        "{{local/example.json#rivals[0].name}} answers its reviews and keeps its opening hours right, and it is shown to more people than you."
       ],
       "table": { "columns": ["Bakery", "Reviews on the map"], "rows": [
         ["{{local/example.json#name}}", "{{local/example.json#reviews}}"],
