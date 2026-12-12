@@ -120,6 +120,8 @@ export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
       { const bsrc = path.join(scriptsDir, "..", "playbooks"); if (fs.existsSync(bsrc)) fs.cpSync(bsrc, path.join(mdir, "playbooks"), { recursive: true }); }
       // schemas/ too (HEAD 2026-12-11 23:21): verify-ai reads schemas/models.json from the copy's skill folder; same rule
       { const ssrc = path.join(scriptsDir, "..", "schemas"); if (fs.existsSync(ssrc)) fs.cpSync(ssrc, path.join(mdir, "schemas"), { recursive: true }); }
+      // collector/src too (JOIN6 2026-12-12): local-grid.mjs imports ../collector/src/mapsList.mjs; without it every mutant of test-step-contracts crashed on ENOENT. Only src, never collector/node_modules
+      { const csrc = path.join(scriptsDir, "..", "collector", "src"); if (fs.existsSync(csrc)) fs.cpSync(csrc, path.join(mdir, "collector", "src"), { recursive: true }); }
       { const psrc = path.join(scriptsDir, "..", "pipeline.json"); if (fs.existsSync(psrc)) fs.copyFileSync(psrc, path.join(mdir, "pipeline.json")); } // the manifest sits beside scripts/: a test that reads it needs it in the copy
       let applied = true;
       for (const p of mu.patches) {

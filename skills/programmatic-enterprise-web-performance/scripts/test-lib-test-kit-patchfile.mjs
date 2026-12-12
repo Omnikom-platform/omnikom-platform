@@ -25,6 +25,8 @@ W(path.join(skill, "pipeline.json"), '{"steps": ["alpha"]}\n');
 W(path.join(skill, "scripts", "probe.mjs"), "export const x = 1;\n");
 W(path.join(skill, "playbooks", "phrases.md"), "PLAYBOOK TEXT\n");
 W(path.join(skill, "schemas", "models.json"), "MODELS TEXT\n");
+W(path.join(skill, "collector", "src", "mapsList.mjs"), "MAPSLIST TEXT\n"); // k3: local-grid.mjs imports ../collector/src/mapsList.mjs
+W(path.join(skill, "collector", "node_modules", "dep", "index.js"), "DEP\n"); // k3: never copied
 const outside = path.join(tmpRoot, "outside.txt");
 W(outside, "KEEP alpha\n");
 const driver = path.join(root, "driver.mjs");
@@ -33,7 +35,7 @@ W(driver, [
   'import { main } from ' + JSON.stringify(kitUrl) + ';',
   'const spec = JSON.parse(process.env.KITPATCH_SPEC);',
   'const MUTANTS = [{ name: "probe", patches: [spec], expect: [/^case 1:/] }];',
-  'const scenarios = async (dir) => { if (process.env.KITPATCH_OUT && dir.includes("mutant")) fs.writeFileSync(process.env.KITPATCH_OUT, fs.existsSync(path.join(dir, "..", "playbooks", "phrases.md")) ? fs.readFileSync(path.join(dir, "..", "playbooks", "phrases.md"), "utf8") : "ABSENT"); if (process.env.KITPATCH_OUT2 && dir.includes("mutant")) fs.writeFileSync(process.env.KITPATCH_OUT2, fs.existsSync(path.join(dir, "..", "schemas", "models.json")) ? fs.readFileSync(path.join(dir, "..", "schemas", "models.json"), "utf8") : "ABSENT"); return [{ name: "case 1: the manifest still lists alpha", ok: fs.readFileSync(path.join(dir, "..", "pipeline.json"), "utf8").includes("alpha") }]; };',
+  'const scenarios = async (dir) => { if (process.env.KITPATCH_OUT && dir.includes("mutant")) fs.writeFileSync(process.env.KITPATCH_OUT, fs.existsSync(path.join(dir, "..", "playbooks", "phrases.md")) ? fs.readFileSync(path.join(dir, "..", "playbooks", "phrases.md"), "utf8") : "ABSENT"); if (process.env.KITPATCH_OUT2 && dir.includes("mutant")) fs.writeFileSync(process.env.KITPATCH_OUT2, fs.existsSync(path.join(dir, "..", "schemas", "models.json")) ? fs.readFileSync(path.join(dir, "..", "schemas", "models.json"), "utf8") : "ABSENT"); if (process.env.KITPATCH_OUT3 && dir.includes("mutant")) { const c = path.join(dir, "..", "collector"); fs.writeFileSync(process.env.KITPATCH_OUT3, JSON.stringify({ src: fs.existsSync(path.join(c, "src", "mapsList.mjs")) ? fs.readFileSync(path.join(c, "src", "mapsList.mjs"), "utf8") : "ABSENT", nm: fs.existsSync(path.join(c, "node_modules")) })); } return [{ name: "case 1: the manifest still lists alpha", ok: fs.readFileSync(path.join(dir, "..", "pipeline.json"), "utf8").includes("alpha") }]; };',
   'process.exit(await main({ label: "KIT PATCH", scenarios, MUTANTS, scriptsDir: process.env.KITPATCH_SCRIPTS, argv: process.argv.slice(2) }));',
 ].join("\n") + "\n");
 
@@ -60,6 +62,11 @@ check("k1: the mutant copy holds playbooks/phrases.md with the real text", r.cod
 const out2 = path.join(root, "k1c-out.txt");
 r = run({ file: "../pipeline.json", from: "alpha", to: "beta" }, { KITPATCH_OUT2: out2 });
 check("k1c: the mutant copy holds schemas/models.json with the real text", r.code === 0 && fs.existsSync(out2) && fs.readFileSync(out2, "utf8") === "MODELS TEXT\n", r.out + " copy saw: " + (fs.existsSync(out2) ? JSON.stringify(fs.readFileSync(out2, "utf8")) : "no file"));
+// k3 (JOIN6 2026-12-12): the copy holds ../collector/src (local-grid.mjs imports ../collector/src/mapsList.mjs; without it every mutant of test-step-contracts crashed on ENOENT and row 311 survived), never collector/node_modules
+const out3 = path.join(root, "k3-out.txt");
+r = run({ file: "../pipeline.json", from: "alpha", to: "beta" }, { KITPATCH_OUT3: out3 });
+{ const seen = fs.existsSync(out3) ? JSON.parse(fs.readFileSync(out3, "utf8")) : null;
+  check("k3: the mutant copy holds collector/src/mapsList.mjs with the real text and no collector/node_modules", r.code === 0 && seen && seen.src === "MAPSLIST TEXT\n" && seen.nm === false, r.out + " copy saw: " + JSON.stringify(seen)); }
 // k1b: a skill folder with no playbooks/ fails loudly with the source path named, never copies nothing
 const bare = path.join(root, "bare");
 W(path.join(bare, "schemas", "models.json"), "{}\n"); // schemas present: only playbooks is missing
