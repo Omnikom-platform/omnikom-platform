@@ -27,7 +27,9 @@ function fake(opts: { failQueue?: boolean; failApply?: boolean; answers?: Answer
       const text = s.join('?').replace(/\s+/g, ' ').trim(); log.push({ text, values });
       if (/enum_range/.test(text)) return Promise.resolve([{ ok: true }]);
       if (/service\.set_answer/.test(text)) {
-        const [question, item, value] = [values[2] as string, (values[3] ?? '') as string, values[4]];
+        // the door binds the answer wrapped, { v: value }, and postgres unwraps it (nullif(<bind>::jsonb -> 'v', 'null'::jsonb)); store what postgres stores, and the raw bind if the door does not unwrap
+        const raw = values[4], unwrap = /\?::jsonb -> 'v', 'null'::jsonb\)/.test(text) && raw !== null && typeof raw === 'object';
+        const [question, item, value] = [values[2] as string, (values[3] ?? '') as string, unwrap ? ((raw as { v?: unknown }).v ?? null) : raw];
         st.answers = st.answers.filter(a => !(a.question === question && a.item === item));
         st.answers.push({ question, item, value, source: 'told' });
         return Promise.resolve([{ id: 'answer-1' }]);
