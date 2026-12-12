@@ -22,7 +22,7 @@ function fakeConn({ boxOverride = null } = {}) {
       if (method === 'Page.navigate') { calls.navigate.push(p.url); atPath = /\/search/.test(p.url) ? '/search' : '/'; return {}; }
       if (method === 'Input.insertText') { calls.insert++; return {}; }
       if (method === 'Input.dispatchMouseEvent') { if (p.type === 'mousePressed') calls.clicks++; return {}; }
-      if (method === 'Input.dispatchKeyEvent') { if (p.type === 'char') calls.chars += p.text; if (p.type === 'keyDown' && p.key === 'Enter') atPath = '/search'; calls.last = p.key; return {}; }
+      if (method === 'Input.dispatchKeyEvent') { if ((p.type === 'char' || p.type === 'keyDown') && p.key !== 'Enter' && p.text) calls.chars += p.text; if (p.type === 'keyDown' && p.key === 'Enter') atPath = '/search'; calls.last = p.key; return {}; }
       if (method === 'Runtime.evaluate') {
         const e = String(p.expression || '');
         if (e === EXPR_BOX) return { result: { value: { x: 10, y: 10 } } };
@@ -77,7 +77,7 @@ test('T5 read() pages 2: a two-page results set gives 20 rows with one #pnnext c
   const calls = { navigate: [], next: 0 }; let atPath = '/', page = 0, chars = '';
   const conn = { async send(m, p = {}) {
     if (m === 'Page.navigate') { calls.navigate.push(p.url); return {}; }
-    if (m === 'Input.dispatchKeyEvent') { if (p.type === 'char') chars += p.text; if (p.type === 'keyDown' && p.key === 'Enter') { atPath = '/search'; page = 1; } return {}; }
+    if (m === 'Input.dispatchKeyEvent') { if ((p.type === 'char' || p.type === 'keyDown') && p.key !== 'Enter' && p.text) chars += p.text; if (p.type === 'keyDown' && p.key === 'Enter') { atPath = '/search'; page = 1; } return {}; }
     if (m === 'Input.dispatchMouseEvent') { if (p.type === 'mousePressed' && page === 1 && p.x === 50) { page = 2; calls.next++; } return {}; }
     if (m === 'Runtime.evaluate') {
       const e = String(p.expression || '');

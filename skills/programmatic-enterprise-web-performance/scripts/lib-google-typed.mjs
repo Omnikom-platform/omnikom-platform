@@ -29,10 +29,9 @@ async function click(conn, p) {
   await conn.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 });
   await conn.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: 1 });
 }
-// one character = one keyDown, one char, one keyUp. Never Input.insertText, never a value set by script.
+// one character = one keyDown (with its text) and one keyUp, no char event: Chrome inserts the text on keyDown with text AND on a char event, so both doubled every character. Never Input.insertText, never a value set by script.
 export async function typeKey(conn, ch) {
   await conn.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch, unmodifiedText: ch });
-  await conn.send('Input.dispatchKeyEvent', { type: 'char', key: ch, text: ch, unmodifiedText: ch });
   await conn.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
 }
 export async function pressEnter(conn) {

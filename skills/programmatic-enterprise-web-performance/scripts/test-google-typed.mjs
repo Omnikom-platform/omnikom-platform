@@ -20,7 +20,8 @@ function fakePage(m, { boxOverride = null, noNext = false } = {}) {
       if (method === "Page.navigate") { log.push({ nav: p.url }); st.path = /\/search/.test(p.url) ? "/search" : "/"; return {}; }
       if (method === "Input.dispatchKeyEvent") {
         log.push({ key: p.type, text: p.text, k: p.key });
-        if (p.type === "char") st.typed += p.text;
+        // the browser inserts the text of a keyDown AND the text of a char event (Enter is a key, not text)
+        if ((p.type === "char" || p.type === "keyDown") && p.key !== "Enter" && p.text) st.typed += p.text;
         if (p.type === "keyDown" && p.key === "Enter") st.path = "/search";
         return {};
       }
@@ -56,12 +57,12 @@ async function scenarios(dir) {
   check("navigate: the only Page.navigate is the google.com home page, never a /search URL (m1)", navs.length === 1 && /^https:\/\/www\.google\.com\/(\?[^/]*)?$/.test(navs[0]) && !navs.some((u) => /\/search/.test(u)), JSON.stringify(navs));
   for (const q of QUERIES) {
     const { f, r } = await run(q);
-    const chars = f.log.filter((x) => x.key === "char").map((x) => x.text).join("");
-    check("typing: the char events of " + JSON.stringify(q) + " join to the query exactly, and the read matches", chars === q && r.matched === true, JSON.stringify({ chars, r: r.crash || r.matched }));
+    const chars = f.st.typed;
+    check("typing: the search box holds exactly the query (each character lands once) for " + JSON.stringify(q) + ", and the read matches", chars === q && r.matched === true, JSON.stringify({ box: chars, r: r.crash || r.matched }));
   }
   const kinds = base.f.log.filter((x) => x.key);
   const keyCount = "plain query".length;
-  check("typing: each character is a keyDown, a char and a keyUp, in that order (3 events per character)", kinds.slice(0, keyCount * 3).every((x, i) => x.key === ["keyDown", "char", "keyUp"][i % 3]), JSON.stringify(kinds.slice(0, 6)));
+  check("typing: each character is a keyDown (with its text) and a keyUp, in that order (2 events per character, no char event)", kinds.slice(0, keyCount * 2).every((x, i) => x.key === ["keyDown", "keyUp"][i % 2]) && !kinds.some((x) => x.key === "char"), JSON.stringify(kinds.slice(0, 6)));
   check("typing: no Input.insertText and no value set by script (m3)", !base.f.log.some((x) => x.insert !== undefined) && !base.f.log.some((x) => x.eval && /\.value\s*=[^=]/.test(x.eval)), JSON.stringify(base.f.log.filter((x) => x.insert !== undefined)));
   const lastKeys = kinds.slice(-2);
   check("Enter is the last key pressed (keyDown then keyUp)", lastKeys[0]?.k === "Enter" && lastKeys[0].key === "keyDown" && lastKeys[1]?.k === "Enter", JSON.stringify(lastKeys));
@@ -90,7 +91,7 @@ async function scenarios(dir) {
   const ff = fakePage(m); const seen = [];
   const cdp = { send: (meth, p, sid) => { seen.push(sid); return ff.send(meth, p); } };
   const vr = await vm.typeFooterQuery(cdp, "S1", { rand: () => 0.5, sleep: async () => {}, settleMs: 0 }).catch((e) => ({ crash: String(e.message) }));
-  const vchars = ff.log.filter((x) => x.key === "char").map((x) => x.text).join("");
+  const vchars = ff.st.typed;
   check("vantage footer proof: the fixed query is typed on its own session, not navigated to a /search URL", vchars === vm.FOOTER_QUERY && vr.matched === true && seen.every((s) => s === "S1") && !/\/search/.test(vm.FOOTER_URL) && !ff.log.some((x) => /\/search/.test(x.nav || "")), JSON.stringify({ vchars, vr: vr.crash || vr.matched, url: vm.FOOTER_URL }));
   return results;
 }
@@ -100,6 +101,7 @@ const MUTANTS = [
   { name: "m1 navigate straight to the search URL", patches: [{ file: LG, from: "await conn.send('Page.navigate', { url: homeUrl });", to: "await conn.send('Page.navigate', { url: 'https://www.google.com/' + 'search?q=' + encodeURIComponent(query) });" }], expect: [/^navigate:/] },
   { name: "m2 no pause before Enter", patches: [{ file: LG, from: "await sleep(enterPause(rand));", to: "" }], expect: [/^pace/] },
   { name: "m3 type by insertText", patches: [{ file: LG, from: "for (const ch of String(query)) { await typeKey(conn, ch); await sleep(keyDelay(rand)); }", to: "await conn.send('Input.insertText', { text: String(query) }); await sleep(keyDelay(rand));" }], expect: [/^typing: no Input\.insertText/] },
+  { name: "m5 send the char event again", patches: [{ file: LG, from: "await conn.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });", to: "await conn.send('Input.dispatchKeyEvent', { type: 'char', key: ch, text: ch, unmodifiedText: ch });\n  await conn.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });" }], expect: [/^typing: the search box holds/] },
   { name: "m4 drop the results check", patches: [{ file: LG, from: "let matched = boxValue != null && String(boxValue).trim() === want;", to: "let matched = true;" }], expect: [/^results check: a results box/] },
 ];
 

@@ -42,7 +42,7 @@ test('C4 typeIntoPage types through the page\'s own CDP session and never naviga
   const log = []; let atPath = '/'; let chars = '';
   const cdp = { async send(m, p = {}) {
     log.push(m);
-    if (m === 'Input.dispatchKeyEvent') { if (p.type === 'char') chars += p.text; if (p.key === 'Enter' && p.type === 'keyDown') atPath = '/search'; }
+    if (m === 'Input.dispatchKeyEvent') { if ((p.type === 'char' || p.type === 'keyDown') && p.key !== 'Enter' && p.text) chars += p.text; if (p.key === 'Enter' && p.type === 'keyDown') atPath = '/search'; }
     if (m === 'Runtime.evaluate') {
       const e = p.expression;
       if (e === EXPR_BOX) return { result: { value: { x: 1, y: 1 } } };
