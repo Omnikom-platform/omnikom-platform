@@ -47,7 +47,7 @@ await t("Bing Maps reader: a list passes only when a business address names the 
 await t("no script of this lane names a Google results page, a paid API or an address outside the public ones the pages call", () => {
   const src = fs.readFileSync(path.join(HERE, "request-lane.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
   const urls = [...src.matchAll(/https?:\/\/[a-z0-9.-]+/gi)].map((m) => m[0].replace(/^https?:\/\//, ""));
-  const ok = new Set(["www.youtube.com", "www.cloudflare.com", "www.bing.com", "suggestqueries.google.com", "www.google.com"]);   // the suggest requests (owner 2026-12-12 16:52; EXEMPT in lib-browse-guard.mjs)
+  const ok = new Set(["www.youtube.com", "www.cloudflare.com", "www.bing.com", "suggestqueries.google.com", "www.google.com"]);   // the suggest requests (owner 2026-12-12 16:52) and the overlaybfpr request of master (NETR2); EXEMPT in lib-browse-guard.mjs
   eq(urls.filter((u) => !ok.has(u)), []);
   eq(/google\.com\/search|bing\.com\/search|api\.openai|serpapi|dataforseo/i.test(src), false);
   eq((src.match(/AbortSignal\.timeout/g) || []).length, 0);   // the timeout lives in lib-lanes makeHost: the lane has no bare fetch

@@ -26,12 +26,15 @@ function run({ sheet = true, ok = true } = {}) {
 }
 const phrases = (d, e) => S.sheetPhrases(d, e).map((l) => l.phrase);
 
-await t("L1 request lane: the Google and Bing suggest requests are back; no Maps or ads link, no seeds file", () => {
-  for (const k of ["BING", "GSQ", "GWS"]) eq(typeof R[k], "function", k);
-  for (const k of ["BINGMAPS", "ADS"]) eq(typeof R[k], "undefined", k);
+await t("L1 request lane: master's plain requests are back (Google and Bing suggest, Bing Maps overlaybfpr); no ads link, no seeds file, no other engine link", () => {
+  for (const k of ["BING", "GSQ", "GWS", "BINGMAPS"]) eq(typeof R[k], "function", k);
+  eq(typeof R.ADS, "undefined", "ADS");
   eq(R.BING("a b"), "https://www.bing.com/osjson.aspx?query=a%20b");
   eq(/suggestqueries\.google\.com\/complete\/search/.test(R.GSQ("a")) && /www\.google\.com\/complete\/search/.test(R.GWS("a")), true);
-  eq(code("request-lane.mjs").match(/seeds\.json|bing\.com\/maps|adstransparency\.google/g) || [], []);
+  eq(R.BINGMAPS("a b", { lat: 30.2672, lng: -97.7431 }).startsWith("https://www.bing.com/maps/overlaybfpr?q=a%20b&") && R.BINGMAPS("a", { lat: 30.2672, lng: -97.7431 }).includes("&cp=30.2672~-97.7431&"), true);
+  eq(code("request-lane.mjs").match(/seeds\.json|adstransparency\.google/g) || [], []);
+  const hits = code("request-lane.mjs").match(/https?:\/\/[^"'\s]*(bing|google)\.|osjson|seeds\.json/g) || [];
+  eq(hits, ["https://www.bing.", "osjson", "https://suggestqueries.google.", "https://www.google.", "https://www.bing.", "osjson"]);   // exactly master's requests (EXEMPT in lib-browse-guard.mjs): osjson, GSQ, GWS, overlaybfpr, and the osjson.aspx label of suggestPart
 });
 await t("L2 request lane: with no phrase sheet, or no 'sheet ok', the engine parts BLOCK", () => {
   let m1 = "", m2 = "";
@@ -43,9 +46,9 @@ await t("L3 request lane: with 'sheet ok' the ads and maps parts leave exactly t
   const d = run(), p = R.engineParts({ pewp: d, only: ["suggest", "ads", "maps"] });
   eq(p.suggest, undefined);
   eq(p.ads.left.map((x) => x.phrase), phrases(d, "adstransparency"));
-  eq(p.maps.left.map((x) => x.phrase), phrases(d, "bingmaps"));
+  eq(p.maps, undefined);   // NETR2: Bing Maps is asked by request, not left to a browser lane
   eq(phrases(d, "bing").length > 0 && phrases(d, "google").length > 0, true);
-  eq([p.ads.asked, p.maps.wrote], [0, 0]);
+  eq(p.ads.asked, 0);   // p.suggest and p.maps are undefined (asserted above): neither is a browser part
   eq(JSON.stringify(p).includes("decoy seed"), false);
 });
 await t("L4 work lane: no built engine link, no osjson, no suggest request, no seeds file; it takes reachEngine and typeQuery from the shared module", () => {

@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { readPage } from './read.mjs';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+const pexec = promisify(execFile);
 import { parseCard, cardToData, searchUrl } from './mapsList.mjs';
-import { read as usBrowserRead, phraseOfDomain } from './us-browser-reader.mjs';
+import { read as usBrowserRead } from './us-browser-reader.mjs';
 
 const pace = () => new Promise(r => setTimeout(r, 9000 + Math.random() * 6000)); // >=4s human pace per request
 
@@ -212,6 +215,13 @@ export async function ads(advertiser, library, query, { egress = 'us', read = re
 // 'listed' + url + NAP-from-snippet is the MSR-010 presence signal; honest 'not listed' / 'BLOCKED'.
 // Bing is read in the browser like a person: reached by its name, the phrase typed in its own box, the results page's HTML read back (no curl, no built link)
 const pageHtml = () => document.documentElement.outerHTML;
+// NETR2 (owner 2026-12-12 16:52): master's request is back for the indexed count only: curl of the Bing results page for site:<domain> through the US exit (proven 2026-12-02)
+const DIR_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+async function bingIndexFetch(query, socksPort = 1081) {
+  const url = 'https://www.bing.com/search?q=' + encodeURIComponent(query) + '&cc=us&setlang=en';
+  const { stdout } = await pexec('curl.exe', ['-s', '-m', '25', '--socks5-hostname', '127.0.0.1:' + socksPort, '-A', DIR_UA, url], { maxBuffer: 16 * 1024 * 1024 });
+  return stdout || '';
+}
 async function bingFetch(query, read = readPage) {
   const r = await read({ url: null, reach: { engine: 'bing', query }, selector: 'li.b_algo h2 a', egress: 'us', device: 'desktop', profileId: 'bing-web', extract: 'basic', evaluate: pageHtml, waitMs: 2500 });
   return r && typeof r.extracted === 'string' ? r.extracted : '';
@@ -278,23 +288,23 @@ export async function directories(name, city, domains, { socksPort = 1081, read 
 // the proper location for it is the client's own site. curl -L --compressed over the US tunnel (consistent with bingFetch).
 export { sitemapIndex } from './sitemap-read.mjs';
 import { sitemapIndex } from './sitemap-read.mjs';
-export async function indexCoverage(domain, { socksPort = 1081, name = null, read = readPage, sitemap = sitemapIndex } = {}) {   // name = the business name typed into Bing (else the domain read as words); read, sitemap = test seams
+export async function indexCoverage(domain, { socksPort = 1081, name = null, indexFetch = bingIndexFetch, sitemap = sitemapIndex } = {}) {   // name is kept for the caller (collect.mjs); indexFetch, sitemap = test seams
   const d = String(domain || '').replace(/^www\./, '').toLowerCase().trim();
   if (!d) return { type: 'index', engine: 'bing', domain: d, at: Date.now(), blocked: 'no domain given' };
   const sm = await sitemap(d, { socksPort }).catch(() => null);          // free floor first (Rule 1: no exit needed)
   const declared = sm && typeof sm.declaredUrls === 'number' ? sm.declaredUrls : null;
   let html = '';
-  try { html = await bingFetch(name || phraseOfDomain(d), read); } catch (e) { html = ''; }   // the business name as a phrase, never site:; results are matched by host
+  try { html = await indexFetch('site:' + d, socksPort); } catch (e) { html = ''; }
   const results = bingResults(html);
   const onDomain = results.filter(r => { try { return new URL(r.url).hostname.replace(/^www\.|^m\./, '').endsWith(d); } catch (e) { return false; } });
-  const NOTE = 'indexed count not measured';   // a typed name gives no site count (HEAD 13:56): the floor is the sitemap's declared URLs
-  const floor = declared != null ? declared + ' URLs declared in sitemap (free floor)' : null;
   if (!onDomain.length) {
-    return { type: 'index', engine: 'bing', domain: d, at: Date.now(), declaredUrls: declared, sitemap: sm, indexedCount: null, note: NOTE,
-      serp: declared != null ? { resultStats: floor, footer: '', organic: [], declaredUrls: declared, sitemapOnly: true } : undefined,
-      blocked: 'no Bing result on the domain for the typed business name; ' + NOTE + (declared != null ? ' - declaredUrls is the free sitemap floor (location-independent)' : ' and the site has no readable sitemap'),
-      unblock: 'the sitemap DECLARED count needs no exit' };
+    return { type: 'index', engine: 'bing', domain: d, at: Date.now(), declaredUrls: declared, sitemap: sm,
+      serp: declared != null ? { resultStats: declared + ' URLs declared in sitemap (free floor)', footer: '', organic: [], declaredUrls: declared, sitemapOnly: true } : undefined,
+      blocked: 'the Bing site: INDEXED count is datacenter-degraded from this flagged exit' + (declared != null ? ' — declaredUrls is the free sitemap floor (location-independent)' : ' and the site has no readable sitemap'),
+      unblock: 'paid residential US exit at the client location for the true INDEXED count (shared gate with organic SERP, Trends, directories); the sitemap DECLARED count needs no exit' };
   }
-  return { type: 'index', engine: 'bing', domain: d, at: Date.now(), declaredUrls: declared, sitemap: sm, indexedCount: null, note: NOTE,
-    serp: { resultStats: floor, footer: '', organic: onDomain.map(r => ({ url: r.url })), declaredUrls: declared } };
+  const cm = html.match(/<span class="sb_count"[^>]*>([^<]+)<\/span>/i);
+  const resultStats = cm ? cm[1].replace(/<[^>]+>/g, '').trim() : (onDomain.length + '+ results');
+  return { type: 'index', engine: 'bing', domain: d, at: Date.now(), declaredUrls: declared, sitemap: sm,
+    serp: { resultStats, footer: '', organic: onDomain.map(r => ({ url: r.url })), declaredUrls: declared } };
 }
