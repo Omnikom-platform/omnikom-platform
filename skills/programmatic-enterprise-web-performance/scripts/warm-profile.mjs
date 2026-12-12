@@ -8,6 +8,7 @@ import path from "node:path";
 import os from "node:os";
 import { isMain } from "./lib-main.mjs";
 import { EXPR_RESULTS, EXPR_HTML } from "./lib-google-typed.mjs";
+import { makeExitRest } from "./lib-pace.mjs";
 
 export const SEARCHES = 3;
 export const GAP_MIN_MS = 60000, GAP_MAX_MS = 180000;   // between two warm searches
@@ -56,7 +57,8 @@ function defaultWrite(dir, s) { fs.writeFileSync(path.join(dir, "profile.json"),
 export const stateOf = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, "profile.json"), "utf8")).state || "unmarked"; } catch { return "unmarked"; } };
 const rootDefault = () => process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
 
-async function main(argv) {
+// seams (tests): withEdge, portForExit, rest, and the warmProfile seams (reach, typeQuery, now, sleep, rand); the exit rest is in memory only (CLAUDE.md rule 4)
+export async function main(argv, { withEdge = null, portForExit = null, rest = makeExitRest(), ...seam } = {}) {
   const exit = argv.find((a) => !a.startsWith("--") && argv[argv.indexOf(a) - 1] !== "--root");
   const root = argv.includes("--root") ? argv[argv.indexOf("--root") + 1] : rootDefault();
   if (!exit) { console.error("usage: warm-profile.mjs <exit> [--dry-run] [--root <dir>]"); return 2; }
@@ -65,9 +67,9 @@ async function main(argv) {
   for (const n of dirs) console.log(n + "  " + stateOf(path.join(root, n)));
   if (argv.includes("--dry-run")) { if (!dirs.length) console.log("no profiles for exit " + exit); return 0; }
   const { makeWarmPool } = await import("./lib-warm-pool.mjs");
-  const { withEdge } = await import("../collector/src/us-browser-reader.mjs");
-  const { portForExit } = await import("../collector/src/exits.mjs");
-  const pool = makeWarmPool({ root, warm: (dir, e) => withEdge({ socksPort: portForExit(e), profileDir: dir, allowCold: true }, (conn) => warmProfile(dir, e, { conn })) });
+  withEdge = withEdge || (await import("../collector/src/us-browser-reader.mjs")).withEdge;
+  portForExit = portForExit || (await import("../collector/src/exits.mjs")).portForExit;
+  const pool = makeWarmPool({ root, rest, warm: (dir, e) => withEdge({ socksPort: portForExit(e), profileDir: dir, allowCold: true }, (conn) => warmProfile(dir, e, { conn, rest, ...seam })) });
   await pool.ensure(exit); await pool.tick();
   for (const n of dirs) console.log(n + "  now " + stateOf(path.join(root, n)));
   return 0;
