@@ -364,7 +364,10 @@ export function shellPlan(cmd, cwd, ms, { platform = process.platform } = {}) {
   if (platform !== "win32") {
     // run-group.mjs starts the build in its own process group and kills the whole group at the limit (exit 124), so the
     // build's own children stop too. It needs no coreutils timeout program (the ubuntu-26.04 one left the grandchild running).
-    return { kind: "group", command: process.execPath, args: [fileURLToPath(new URL("./run-group.mjs", import.meta.url)), String(ms), cmd], env: process.env };
+    return { kind: "group", command: process.execPath, args: [fileURLToPath(new URL("./run-group.mjs", import.meta.url)), String(ms), cmd],
+      // PEWP_GUARD_ALLOW "sh" (TEST-PRELOAD): run-group.mjs runs the build line under sh; the test guard (netguard-import.mjs) refuses sh unless
+      // listed. Added to any existing list, only in this plan's env (never process.env); node children below still load the guard by NODE_OPTIONS.
+      env: { ...process.env, PEWP_GUARD_ALLOW: [process.env.PEWP_GUARD_ALLOW, "sh"].filter(Boolean).join(",") } };
   }
   warnNoPwsh();
   return { kind: "shell" };
@@ -373,7 +376,7 @@ export function runShell(cmd, cwd, ms, { maxBuffer = 64 * 1024 * 1024 } = {}) {
   let r;
   const p = shellPlan(cmd, cwd, ms);
   if (p.kind === "supervisor") r = spawnSync(p.command, p.args, { cwd, env: p.env, encoding: "utf8", timeout: ms + 60_000, maxBuffer, windowsHide: true });
-  else if (p.kind === "group") r = spawnSync(p.command, p.args, { cwd, encoding: "utf8", timeout: ms + 30_000, maxBuffer });
+  else if (p.kind === "group") r = spawnSync(p.command, p.args, { cwd, env: p.env, encoding: "utf8", timeout: ms + 30_000, maxBuffer });
   else r = spawnSync(cmd, { shell: true, cwd, encoding: "utf8", timeout: ms, maxBuffer, windowsHide: true });
   const timedOut = r.error?.code === "ETIMEDOUT" || r.status === 124 && /PEWP-SUPERVISOR: timed out/.test(r.stderr || "");
   const code = timedOut ? 124 : r.error ? 1 : r.status ?? 1;
