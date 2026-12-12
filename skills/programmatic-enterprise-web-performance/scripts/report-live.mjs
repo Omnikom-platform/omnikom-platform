@@ -29,6 +29,7 @@ import { fact } from "./cache.mjs";
 import { relatedOf, leftOutLine } from "./lib-related.mjs";
 import { loadSite, normPath } from "./lib-site.mjs";
 import { overlap, tokens, tokenSet, seqContains, showsQuestion, THRESHOLD, words as wordsOf } from "./lib-text.mjs";
+import { reasonLines } from "./lib-ai-intents.mjs";
 
 const a = process.argv.slice(2);
 const opt = (k, d = null) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
@@ -60,6 +61,7 @@ function oneshotLines(d) {
   if ((o.instead || []).length) out.push(`- Listed most often instead: ${o.instead.slice(0, 5).map((c) => `${c.name} (${c.count} lists, ${c.engines} assistant${c.engines === 1 ? "" : "s"})`).join(", ")}`);
   if ((o.sites || []).length) out.push(`- Sites the assistants say they rely on most: ${o.sites.slice(0, 5).map((c) => `${c.name} (${c.engines} of ${read.length})`).join(", ")}`);
   out.push(`- The business's own site is ${o.ownSiteNamed ? "" : "not "}among the sources the assistants name`);
+  out.push(...reasonLines(o));
   out.push("- This is one reply from each assistant: a business left out of one reply can be in the next, so no number here is a rate");
   return out;
 }
