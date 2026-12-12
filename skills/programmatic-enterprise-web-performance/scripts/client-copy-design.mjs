@@ -198,6 +198,11 @@ export function buildPages(ctx) {
   const PC = (shown, label, how) => { if (miss(shown)) stop(`STOP: page ${page}, ${label}: the value is missing`); const t = plain(shown); calc(t, label, how); return esc(t); };
   // sum: one row per addend ([part label, value, key, pick]) and one row for the total, label "<label> (addend: <part>)"
   const sum = (label, parts) => { let t = 0; for (const [pl, v, key, pick] of parts) { if (miss(v)) stop(`STOP: page ${page}, ${label}: the addend ${pl} is missing`); cite(key, fmt(v), `${label} (addend: ${pl})`, pick); t += v; } calc(fmt(t), label, `sum of the ${parts.length} addends above`); return t; };
+  // the local ranking of pages 2 and 5 (job LOCALPAGES): the step import-local-rank first (per search, the Google and Bing position), the grid second (D.mapTiles, as before); with neither, no local part and no word about it
+  const LRROWS = D.localRank && D.localRank.source === "import-local-rank" ? D.localRank.seeds.filter((s) => [s.google, s.bing].some((e) => e.status === "ranked" || e.status === "not found")).slice(0, 5) : [];
+  const LRHAS = LRROWS.length > 0, GRID = !LRHAS && Boolean(D.mapTiles);
+  const lrCell = (q, e, name) => (e.status === "ranked" ? `Position ${P("localRank", e.position, `${name} position, ${q}`)}` : e.status === "not found" ? "Not in the list" : "");
+  const lrTable = (title) => `<h3 class="mt">${title}</h3><table class="grid"><tr><th>The search</th><th>Google</th><th>Bing</th></tr>${LRROWS.map((s, i) => `<tr><td class="qq">${TX("localRank", s.query, `local search ${i + 1}`, s.query)}</td><td>${lrCell(s.query, s.google, "Google")}</td><td>${lrCell(s.query, s.bing, "Bing")}</td></tr>`).join("")}</table>`;
   const rh = () => `<div class="rh"><span class="nm">${TX("biz", NAME, "business name, running head", NAME)}</span><span>SEO, AI search and local audit, ${esc(MONTH)}</span></div>`;
   const rf = (n) => `<div class="rf"><span>Prepared by Omnikom</span><b>${n} / @@TOTAL@@</b></div>`;
   const sheetPage = (n, inner) => `<section class="pg" id="p${n}">${rh()}<div class="in">${inner}</div>${rf(n)}</section>`;
@@ -236,32 +241,32 @@ export function buildPages(ctx) {
   page = 2;
   const p2 = (() => {
     const sv = D.serp, pp = D.productPages, T = D.mapTiles, chat = D.ai.chat, gem = D.ai.gem, topP = D.topDemand;
-    const F = T.rows.filter((r) => r.cells[0].counts["top three"] === r.cells[0].points); // products with every home spot in the top three, demand order
-    const away = T.cities.slice(1), bing = D.directories.find((r) => /bing/i.test(r.directory));
+    const F = GRID ? T.rows.filter((r) => r.cells[0].counts["top three"] === r.cells[0].points) : []; // products with every home spot in the top three, demand order
+    const away = GRID ? T.cities.slice(1) : [], bing = D.directories.find((r) => /bing/i.test(r.directory));
     if (!(chat.named > 0)) stop("STOP: page 2, the headline says answers in ChatGPT: ChatGPT names the business on no question");
     const stars = starsHold(D.rating.rating); // STARS: the rating is a number of STARS_MIN (rules module) or more; otherwise the copy says nothing about stars
     if (sv.nameFirst === 0) stop(`STOP: page 2, the name searches under what you already have going for you: your site comes first on none of the ${sv.name} results pages for your name`);
-    if (!F.length) stop(`STOP: page 2, what already works: no ${w.product} has every ${home} spot in the top three`);
+    if (GRID && !F.length) stop(`STOP: page 2, what already works: no ${w.product} has every ${home} spot in the top three`);
     const fList = andList(F.map((f) => f.lower));
-    const homeTop = sum(`${home} spots in the top three, ${fList}`, F.map((f) => [f.lower, f.cells[0].counts["top three"], "mapTiles", "query=" + f.cells[0].query]));
-    const homeOf = sum(`${home} spots read, ${fList}`, F.map((f) => [f.lower, f.cells[0].points, "mapTiles", "query=" + f.cells[0].query]));
+    const homeTop = GRID ? sum(`${home} spots in the top three, ${fList}`, F.map((f) => [f.lower, f.cells[0].counts["top three"], "mapTiles", "query=" + f.cells[0].query])) : 0;
+    const homeOf = GRID ? sum(`${home} spots read, ${fList}`, F.map((f) => [f.lower, f.cells[0].points, "mapTiles", "query=" + f.cells[0].query])) : 0;
     if (!bing || bing.status !== "listed") stop("STOP: page 2, your business on Bing Places: the Bing directory is not listed");
     const lines = [
       ...(stars ? [[P("rating", D.rating.rating, "Google rating", "reviews.rating"), `Google rating, from ${P("rating", D.rating.reviews, "Google reviews")} reviews`]] : []),
-      [PC(`${homeTop} of ${homeOf}`, `${home} spots in the top three (sum)`, "sum, see the rows of this page"), `${city(home, "city, spots in the top three")} spots where Google Maps puts you in its top three, ${andList(F.map((f) => `for ${prod(f.key, f.lower, "product, spots in the top three")}`))}`],
+      ...(GRID ? [[PC(`${homeTop} of ${homeOf}`, `${home} spots in the top three (sum)`, "sum, see the rows of this page"), `${city(home, "city, spots in the top three")} spots where Google Maps puts you in its top three, ${andList(F.map((f) => `for ${prod(f.key, f.lower, "product, spots in the top three")}`))}`]] : []),
       [P("ai", `${chat.named} of ${chat.questions}`, "ChatGPT questions that name you", "summary.engines[engine=chatgpt]"), "questions to ChatGPT answered with your name"],
       [P("serp", `${sv.nameFirst} of ${sv.name}`, "searches for your name where your site is first", "holds the business's name"), "results pages for your name where your site comes first"],
       [P("directories", upperFirst(bing.status), "Bing Places", `directory=${bing.directory}`), "your business on Bing Places"],
     ];
-    const awayTop = sum(`${andList(away)} spots in the top three`, T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.counts["top three"], "mapTiles", "query=" + c.query])));
-    const awayOf = sum(`${andList(away)} spots read`, T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.points, "mapTiles", "query=" + c.query])));
-    if (!away.length || awayTop >= awayOf) stop("STOP: page 2, away cities: there is none, or the business is in the top three at every spot");
+    const awayTop = GRID ? sum(`${andList(away)} spots in the top three`, T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.counts["top three"], "mapTiles", "query=" + c.query]))) : 0;
+    const awayOf = GRID ? sum(`${andList(away)} spots read`, T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.points, "mapTiles", "query=" + c.query]))) : 0;
+    if (GRID && (!away.length || awayTop >= awayOf)) stop("STOP: page 2, away cities: there is none, or the business is in the top three at every spot");
     if (pp.listed >= pp.of) stop(`STOP: page 2, what holds you back: every ${w.product} has a page`);
     if (gem.named >= gem.questions || D.googleAi.named >= D.googleAi.total) stop("STOP: page 2, Gemini and Google's AI answers: one of them already names the business on every question");
     const bad = [
       `Google and Bing list ${pp.listed === 0 ? "none" : "only " + P("productPages", pp.listed, `${w.products} listed`)} of your ${P("productPages", pp.of, w.products)} ${w.products}. <em>Page 3</em>`,
       `Gemini names you on ${P("ai", `${gem.named} of ${gem.questions}`, "Gemini questions that name you", "summary.engines[engine=gemini]")} questions, and Google's AI answers on ${P("googleAi", `${D.googleAi.named} of ${D.googleAi.total}`, "Google AI answers that name you")} pages. <em>Page 4</em>`,
-      `In ${andList(away.map((c) => city(c, "city, away spots in the top three")))}, Google Maps puts you in its top three at ${PC(`${awayTop} of ${fmt(awayOf)}`, "away spots in the top three", "sum, see the rows of this page")} spots. <em>Page 5</em>`,
+            ...(GRID ? [`In ${andList(away.map((c) => city(c, "city, away spots in the top three")))}, Google Maps puts you in its top three at ${PC(`${awayTop} of ${fmt(awayOf)}`, "away spots in the top three", "sum, see the rows of this page")} spots. <em>Page 5</em>`] : []),
     ];
     if (D.demand.length < 2) stop("STOP: page 2, what buyers search for: fewer than two products");
     const maxD = Math.max(...D.demand.map((r) => r.value));
@@ -273,7 +278,7 @@ export function buildPages(ctx) {
     <div><h3>What you already have going for you</h3><ul class="have">${lines.map(([b, s]) => `<li><b>${b}</b><span>${s}</span></li>`).join("")}</ul></div>
     <div><h3>What holds you back</h3><ol class="back">${bad.map((t) => `<li>${t}</li>`).join("")}</ol></div>
   </div>
-  <p class="note">${esc(LATER_LABEL)}</p>
+  ${GRID ? `<p class="note">${esc(LATER_LABEL)}</p>` : ""}${LRHAS ? lrTable("Where you stand when buyers search Google and Bing near you") : ""}
   <h3 class="mt">What buyers search for, and the page you have for it</h3>
   <table class="dem"><tr><th>${esc(upperFirst(w.product))}</th><th></th><th class="r">Bing, ${P("demandDays", D.demandDays, "days")} days</th><th class="r">Page of its own</th></tr>${dem}</table>
   <p class="note">${P("topDemand", `${topP.share}%`, `share of demand, ${topP.product}`)} of the demand for your ${pp.of} ${w.products} is for ${prod(topP.key, topP.product, "most searched product, summary note")}. Bing's own figure for ${TX("demandWhere", D.demandWhere, "where Bing's figure is for")}: how often it showed results for each search.</p>`);
@@ -384,40 +389,42 @@ export function buildPages(ctx) {
   // =============================================================== page 5: Maps and reputation
   page = 5;
   const p5 = (() => {
-    const T = D.mapTiles, MS = D.mapShown, rr = D.rivalReviews, per = T.per, topP = D.topDemand;
-    const away = T.cities.slice(1), bing = D.directories.find((r) => /bing/i.test(r.directory)), notListed = D.directories.filter((r) => r.status === "not listed");
+    const T = D.mapTiles, MS = D.mapShown, rr = D.rivalReviews, per = GRID ? T.per : 0, topP = D.topDemand;
+    const away = GRID ? T.cities.slice(1) : [], bing = D.directories.find((r) => /bing/i.test(r.directory)), notListed = D.directories.filter((r) => r.status === "not listed");
     // page 2 has stopped the build already when there is no away city, the business is in the top three at every away spot, or the Bing directory is not listed
-    if (MS.clientAt < 0 || MS.clientAt > 4) stop(`STOP: page 5, you are in this list: the business is not among the first five businesses Maps shows in its top three for "${MS.query}"`);
-    const you = MS.rows[MS.clientAt];
-    if (you.reviews !== D.rating.reviews) stop(`STOP: page 5, your reviews: the pack rows show ${you.reviews}, the profile shows ${D.rating.reviews}`);
-    if (MS.points !== per) stop(`STOP: page 5, who Maps shows: ${MS.points} points for "${MS.query}", the tile has ${per}`);
+    if (GRID && (MS.clientAt < 0 || MS.clientAt > 4)) stop(`STOP: page 5, you are in this list: the business is not among the first five businesses Maps shows in its top three for "${MS.query}"`);
+    const you = GRID ? MS.rows[MS.clientAt] : null;
+    if (GRID && you.reviews !== D.rating.reviews) stop(`STOP: page 5, your reviews: the pack rows show ${you.reviews}, the profile shows ${D.rating.reviews}`);
+    if (GRID && MS.points !== per) stop(`STOP: page 5, who Maps shows: ${MS.points} points for "${MS.query}", the tile has ${per}`);
     if (D.addresses.length < 2) stop("STOP: page 5, one business with several addresses: the run holds one address");
     if (!notListed.length || notListed.length > 10) stop(`STOP: page 5, the directories to claim: ${notListed.length} are not listed (1 to 10 are written out)`);
     if (notListed.length === 1) stop(`STOP: page 5, the fix says you are listed on none of those directories: exactly one directory is not listed (${notListed[0].name})`);
-    if (!(rr.more > 0)) stop("STOP: page 5, the fix asks for reviews: no business in Maps' top three shows more reviews than yours");
-    const trs = T.rows.map((r) => `<tr><td class="pl">${prod(r.key, r.product, "product, Maps tile row")}</td>${r.cells.map((c) => `<td class="tc">${tile(c, r.product, c.city)}<span>${P("mapTiles", `${c.counts["top three"]} of ${c.points}`, `${r.product}, ${c.city}: top three`, `query=${c.query}`)}</span></td>`).join("")}</tr>`).join("");
-    const homeTop = sum(`${home} spots in the top three`, T.rows.map((r) => [r.product, r.cells[0].counts["top three"], "mapTiles", `query=${r.cells[0].query}`]));
-    const homeOf = sum(`${home} spots read`, T.rows.map((r) => [r.product, r.cells[0].points, "mapTiles", `query=${r.cells[0].query}`]));
-    const awayTop = sum("away-city spots in the top three", T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.counts["top three"], "mapTiles", `query=${c.query}`])));
-    const awayOf = sum("away-city spots read", T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.points, "mapTiles", `query=${c.query}`])));
-    const h = `On Google Maps you are in the top three at ${PC(`${homeTop} of ${homeOf}`, `${home} spots in the top three`, "sum, see the rows of this page")} ${city(home, "city, Maps headline")} spots, and at ${PC(`${awayTop} of ${fmt(awayOf)}`, "away spots in the top three", "sum, see the rows of this page")} in ${andList(away.map((c) => city(c, "city, Maps headline away")))}.`;
-    const tableRows = MS.rows.slice(0, 5).map((r, ri) => {
+    if (rr && !(rr.more > 0)) stop("STOP: page 5, the fix asks for reviews: no business in Maps' top three shows more reviews than yours");
+    const trs = !GRID ? "" : T.rows.map((r) => `<tr><td class="pl">${prod(r.key, r.product, "product, Maps tile row")}</td>${r.cells.map((c) => `<td class="tc">${tile(c, r.product, c.city)}<span>${P("mapTiles", `${c.counts["top three"]} of ${c.points}`, `${r.product}, ${c.city}: top three`, `query=${c.query}`)}</span></td>`).join("")}</tr>`).join("");
+    const homeTop = GRID ? sum(`${home} spots in the top three`, T.rows.map((r) => [r.product, r.cells[0].counts["top three"], "mapTiles", `query=${r.cells[0].query}`])) : 0;
+    const homeOf = GRID ? sum(`${home} spots read`, T.rows.map((r) => [r.product, r.cells[0].points, "mapTiles", `query=${r.cells[0].query}`])) : 0;
+    const awayTop = GRID ? sum("away-city spots in the top three", T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.counts["top three"], "mapTiles", `query=${c.query}`]))) : 0;
+    const awayOf = GRID ? sum("away-city spots read", T.rows.flatMap((r) => r.cells.slice(1).map((c) => [`${r.product}, ${c.city}`, c.points, "mapTiles", `query=${c.query}`]))) : 0;
+    const lrG = LRROWS.filter((s) => s.google.status === "ranked").length, lrB = LRROWS.filter((s) => s.bing.status === "ranked").length;
+    const h = LRHAS ? `On Google you are listed for ${PC(`${lrG} of ${LRROWS.length}`, "local searches where Google lists you", "count of the searches below")} local searches, and on Bing for ${PC(`${lrB} of ${LRROWS.length}`, "local searches where Bing lists you", "count of the searches below")}.` : !GRID ? `Your business shows ${P("addresses", D.addresses.length, "addresses for one business, headline")} addresses online.` : `On Google Maps you are in the top three at ${PC(`${homeTop} of ${homeOf}`, `${home} spots in the top three`, "sum, see the rows of this page")} ${city(home, "city, Maps headline")} spots, and at ${PC(`${awayTop} of ${fmt(awayOf)}`, "away spots in the top three", "sum, see the rows of this page")} in ${andList(away.map((c) => city(c, "city, Maps headline away")))}.`;
+    const tableRows = !GRID ? "" : MS.rows.slice(0, 5).map((r, ri) => {
       const meter = Array.from({ length: per }, (_, i) => `<i${i < r.inThree ? ' class="on"' : ""}></i>`).join("");
       const rev = r.reviews === null ? `<span class="q">no count shown</span>` : `${P("mapShown", r.reviews, `reviews, ${r.name}`)} reviews`;
       return `<tr${r.isTheClient ? ' class="you"' : ""}><td>${TX("textMaps", r.name, `business shown by Maps in its first three, ${ri + 1}`, `name=${r.name}]`)}${r.isTheClient ? " <u>you</u>" : ""}</td><td class="mt2">${meter}</td><td class="r">${P("mapShown", `${r.inThree} of ${per}`, `spots in the top three, ${r.name}`)}</td><td class="r rv">${rev}</td></tr>`;
     }).join("");
-    const youLine = `You are in this list: ${ordinal[MS.clientAt]} most often, at ${P("mapShown", `${you.inThree} of ${per}`, `your spots in the top three, ${topP.product}`)} spots, with ${P("mapShown", you.reviews, "your reviews")} reviews.`;
+    const youLine = !GRID ? "" : `You are in this list: ${ordinal[MS.clientAt]} most often, at ${P("mapShown", `${you.inThree} of ${per}`, `your spots in the top three, ${topP.product}`)} spots, with ${P("mapShown", you.reviews, "your reviews")} reviews.`;
     const addrHtml = D.addresses.map((a) => `<div><span class="al">${andList(a.where.map((w2) => (D.directories.some((dd) => dd.name === w2) ? TX("textDirs", w2, "directory named beside an address", `printed as ${w2})`) : esc(plain(w2)))))}</span> <b>${P("addresses", a.address, `address shown, ${andList(a.where)}`, a.address)}</b></div>`).join("");
     cite("directories", String(notListed.length), "directories where you are not listed", "not listed");
     cite("directories", "Listed", "Bing Places: listed or not", `directory=${bing.directory}`);
-    const rvLine = `${P("rivalReviews", rr.more, `businesses in Maps' top three around ${home} with more reviews`)} of the ${P("rivalReviews", rr.of, `businesses in Maps' top three around ${home}`)} businesses in Maps' top three around ${city(home, "city, review line")} show more reviews than your ${P("rivalReviews", rr.ours, "your reviews")}.`;
+    const rvLine = !rr ? "" : `${P("rivalReviews", rr.more, `businesses in Maps' top three around ${home} with more reviews`)} of the ${P("rivalReviews", rr.of, `businesses in Maps' top three around ${home}`)} businesses in Maps' top three around ${city(home, "city, review line")} show more reviews than your ${P("rivalReviews", rr.ours, "your reviews")}.`;
     const fixes = [
       ["Show one address everywhere.", "Tell us which one is right. The site we draft shows it."],
       [`Fill in your Google profile and claim ${andList(notListed.map((r) => TX("textDirs", r.name, "directory to claim, Maps fix", `printed as ${r.name})`)))}.`, `You are listed on Bing Places and on none of those ${numberWord(notListed.length)}.`],
       [`Ask every ${w.pastCustomer} for a review, and reply to each one.`, rvLine],
     ];
-    return sheetPage(5, `${head("Local and reputation", h, `Google Maps was read at ${P("mapTiles", per, "spots around each city", `query=${T.rows[0].cells[0].query}`)} spots around each city, for each ${w.product}. One square is one spot.`)}
-  <div class="two cols2">
+    return sheetPage(5, `${head("Local and reputation", h, GRID ? `Google Maps was read at ${P("mapTiles", per, "spots around each city", `query=${T.rows[0].cells[0].query}`)} spots around each city, for each ${w.product}. One square is one spot.` : "")}
+  ${LRHAS ? lrTable("Your place in local searches") : ""}
+  ${!GRID ? "" : `<div class="two cols2">
     <div><table class="maps"><tr><th></th>${T.cities.map((c) => `<th class="tc">${city(c, "city, Maps tile column")}</th>`).join("")}</tr>${trs}</table>${keyHtml}</div>
     <div>
       <h3 class="m0">${prod(topP.key, topP.product, "most searched product, Maps list")} in ${city(home, "city, Maps list")}: who Maps shows in its top three</h3>
@@ -425,7 +432,7 @@ export function buildPages(ctx) {
       <p class="note">${youLine}</p>
     </div>
   </div>
-  <p class="note">${esc(LATER_LABEL)}</p>
+  <p class="note">${esc(LATER_LABEL)}</p>`}
   <h3 class="mt">${P("addresses", D.addresses.length, "addresses for one business")} addresses for one business</h3>
   <div class="addr3">${addrHtml}</div>
   <p class="note">Check it: compare the address on your site with the one on Google Maps.</p>
