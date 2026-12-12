@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { context } from './research-lib.mjs';
 import { clearWall } from './lib-wall-clear.mjs';
 import { sittingName, sittingDir as sittingDirOf } from './lib-sitting.mjs';
+import { reachEngine, START_PAGE } from './lib-reach-engine.mjs';   // the engine is reached by its name from the start page, never by a built link (CLAUDE.md rule 4)
+import { signalsFromEnv } from './lib-signals.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2), pos = [], opt = new Map();
 for (let i=0;i<argv.length;i++){ if(!argv[i].startsWith('--')){pos.push(argv[i]);continue;} const k=argv[i].slice(2); opt.set(k, (i+1<argv.length && !argv[i+1].startsWith('--'))?argv[++i]:'true'); }
@@ -45,10 +47,10 @@ async function run(engine){
   const base='http://127.0.0.1:'+port;
   asked[engine]={asked:false};
   const listR=await fetch(base+'/json/list',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
-  // always start on a FRESH renderer: a wedged tab can't process Page.navigate, so close any existing tab for this engine and open a new one. The /json HTTP endpoints are renderer-independent.
+  // always start on a FRESH renderer: a wedged tab can't take commands, so close any existing tab for this engine and open a new one. The /json HTTP endpoints are renderer-independent.
   for(const t of listR.filter(t=>t.type==='page'&&(t.url||'').includes(C.match))){ try{ await fetch(base+'/json/close/'+t.id,{signal:AbortSignal.timeout(5000)}); }catch(e){} }
   await new Promise(r=>setTimeout(r,900));
-  const openUrl=base+'/json/new?'+encodeURIComponent(C.base);
+  const openUrl=base+'/json/new?'+encodeURIComponent(START_PAGE);
   let target=await fetch(openUrl,{method:'PUT',signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>null);
   if(!target||!target.webSocketDebuggerUrl){ target=await fetch(openUrl,{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>null); }
   if(!target||!target.webSocketDebuggerUrl){say(engine+': could not open a fresh tab');asked[engine]={asked:false,blocked:'no tab'};return;}
@@ -74,7 +76,9 @@ async function run(engine){
   await cmd('Runtime.enable');await cmd('Page.enable');if(C.wake==='network'){await cmd('Network.enable');if(Array.isArray(C.blockUrls)&&C.blockUrls.length){try{await cmd('Network.setBlockedURLs',{urls:C.blockUrls});}catch(e){}}}
   // force the tab to render and own the clipboard even when the window is backgrounded (owner 2026-12-02: the page needs focus to render + copy). CDP-native, steals no desktop focus.
   try{await cmd('Emulation.setFocusEmulationEnabled',{enabled:true});}catch(e){}
-  await cmd('Page.navigate',{url:C.base});
+  // reach the engine like a person: type its name in the start page's box, pick its result by host (lib-reach-engine.mjs); PEWP_SIGNALS switches the human signals
+  const reach=await reachEngine({send:async(me,pa)=>{const r=await cmd(me,pa);return (r&&r.result)||{};}},engine,{signals:signalsFromEnv()});
+  if(!reach.ok){ say(engine+': not reached: '+reach.blocked+' (default search host '+reach.defaultSearchHost+')'); asked[engine]={asked:false,blocked:'not reached'}; ws.close(); return; }
   try{await cmd('Emulation.setFocusEmulationEnabled',{enabled:true});}catch(e){}
   // owner 2026-12-02 ("check box on the gpt page not being checked"): clear a Cloudflare/robot interstitial (e.g. ChatGPT's "Just a moment...") the sanctioned way —
   // hard-reload a few times, then at most two trusted CDP checkbox clicks; an image grid is a true wall and is never solved (lib-wall-clear.mjs, owner 2026-12-01).
@@ -95,7 +99,7 @@ async function run(engine){
   }
   if(!blocked){ { let ready=false; for(let i=0;i<30;i++){ await sleep(1000); if((await evalJS(focusExpr,true))==='ok'){ready=true;break;} } say(engine+(ready?' composer ready':' composer NOT ready after 30s')); } }
   await evalJS(dismissExpr,true);
-  const fillComposer=async(txt)=>{ setClip(txt); await evalJS(focusExpr,true); await sleep(300); await key('a',65,2); await sleep(150); if(C.entry==='paste'){await key('v',86,2);}else{await cmd('Input.insertText',{text:txt});} await sleep(1000); return (await evalJS(readExpr)||''); };
+  const fillComposer=async(txt)=>{ setClip(txt); await evalJS(focusExpr,true); await sleep(300); await key('a',65,2); await sleep(150); await key('v',86,2);   /* a real Ctrl+V key event for every engine (owner design: the text is pasted, never typed, never set by script) */ await sleep(1000); return (await evalJS(readExpr)||''); };
   for(const n of [1,2]){
     if(blocked)break;
     const clip=aoo(['clip',URL,engine,String(n),'--cwd',cwd]); if(clip.code!==0){say(engine+' msg'+n+' clip: '+clip.out.split('\n')[0]);blocked='clip';break;}

@@ -1,0 +1,246 @@
+{
+ "note": "Phrase templates: no client word here. Every placeholder in braces is filled only from the intake answers (lib-phrase-sheet.mjs). Vars: name, brokerage, kind, offer, place, service. Order inside an engine is the audience order: buy, sell, brand, then a second audience (recruit) that exists only when the intake names it. caps are upper limits per engine, not targets (HEAD 2026-12-12 14:00). producers: modules in scripts/ that export produce(intake, templates) and return sheet lines (P-C adds ai-intents).",
+ "caps": {
+  "google": 40,
+  "maps": 40,
+  "bing": 40,
+  "bingmaps": 20,
+  "trends": 10,
+  "adstransparency": 5,
+  "reviews": 5,
+  "chatgpt": 10,
+  "gemini": 10,
+  "perplexity": 10
+ },
+ "producers": [],
+ "templates": {
+  "google": [
+   {
+    "id": "g-buy-1",
+    "kind": "query",
+    "audience": "buy",
+    "text": "buy a home {place}"
+   },
+   {
+    "id": "g-buy-2",
+    "kind": "query",
+    "audience": "buy",
+    "text": "homes for sale {place}"
+   },
+   {
+    "id": "g-buy-3",
+    "kind": "query",
+    "audience": "buy",
+    "text": "{service} near {place}"
+   },
+   {
+    "id": "g-offer-1",
+    "kind": "query",
+    "audience": "buy",
+    "text": "{offer} {place}"
+   },
+   {
+    "id": "g-sell-1",
+    "kind": "query",
+    "audience": "sell",
+    "text": "sell my home {place}"
+   },
+   {
+    "id": "g-sell-2",
+    "kind": "query",
+    "audience": "sell",
+    "text": "how much is my home worth {place}"
+   },
+   {
+    "id": "g-brand-1",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{name}"
+   },
+   {
+    "id": "g-brand-2",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{name} {brokerage}"
+   },
+   {
+    "id": "g-brand-3",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{name} reviews"
+   },
+   {
+    "id": "g-comp-1",
+    "kind": "query",
+    "audience": "brand",
+    "group": "competitor",
+    "text": "{competitor} {home}"
+   },
+   {
+    "id": "g-rec-1",
+    "kind": "query",
+    "audience": "recruit",
+    "text": "real estate agent jobs {place}"
+   },
+   {
+    "id": "g-rec-2",
+    "kind": "query",
+    "audience": "recruit",
+    "text": "join a real estate brokerage {place}"
+   }
+  ],
+  "maps": [
+   {
+    "id": "m-buy-1",
+    "kind": "query",
+    "audience": "buy",
+    "text": "{service} near {place}"
+   },
+   {
+    "id": "m-buy-2",
+    "kind": "query",
+    "audience": "buy",
+    "text": "{kind} near {place}"
+   },
+   {
+    "id": "m-brand-1",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{name}"
+   },
+   {
+    "id": "m-brand-2",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{brokerage}"
+   },
+   {
+    "id": "m-comp-1",
+    "kind": "query",
+    "audience": "brand",
+    "group": "competitor",
+    "text": "{competitor} {home}"
+   }
+  ],
+  "bing": [
+   {
+    "id": "b-buy-1",
+    "kind": "query",
+    "audience": "buy",
+    "text": "buy a home {place}"
+   },
+   {
+    "id": "b-buy-2",
+    "kind": "query",
+    "audience": "buy",
+    "text": "{service} near {place}"
+   },
+   {
+    "id": "b-offer-1",
+    "kind": "query",
+    "audience": "buy",
+    "text": "{offer} {place}"
+   },
+   {
+    "id": "b-sell-1",
+    "kind": "query",
+    "audience": "sell",
+    "text": "sell my home {place}"
+   },
+   {
+    "id": "b-brand-1",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{name}"
+   },
+   {
+    "id": "b-brand-2",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{name} reviews"
+   },
+   {
+    "id": "b-comp-1",
+    "kind": "query",
+    "audience": "brand",
+    "group": "competitor",
+    "text": "{competitor} {home}"
+   },
+   {
+    "id": "b-rec-1",
+    "kind": "query",
+    "audience": "recruit",
+    "text": "real estate agent jobs {place}"
+   }
+  ],
+  "bingmaps": [
+   {
+    "id": "bm-buy-1",
+    "kind": "query",
+    "audience": "buy",
+    "text": "{kind} near {place}"
+   },
+   {
+    "id": "bm-brand-1",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{name}"
+   }
+  ],
+  "trends": [
+   {
+    "id": "t-buy-1",
+    "kind": "query",
+    "audience": "buy",
+    "text": "{service} {place}"
+   },
+   {
+    "id": "t-brand-1",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{name}"
+   }
+  ],
+  "adstransparency": [
+   {
+    "id": "a-brand-1",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{name}"
+   },
+   {
+    "id": "a-brand-2",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{brokerage}"
+   }
+  ],
+  "reviews": [
+   {
+    "id": "r-brand-1",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{name} reviews"
+   },
+   {
+    "id": "r-brand-2",
+    "kind": "query",
+    "audience": "brand",
+    "text": "{brokerage} reviews"
+   }
+  ]
+ },
+ "competitorCaps": {
+  "google": 2,
+  "maps": 2,
+  "bing": 2
+ },
+ "intents": {
+  "buy": "buy a home",
+  "sell": "sell a home",
+  "recruit": "join a real estate brokerage"
+ },
+ "probe": {
+  "vantage": "coffee"
+ }
+}

@@ -18,7 +18,7 @@ const AUDIT_LINE = '"' + EDGE + '" --user-data-dir="' + DIR + '" --proxy-server=
 const OWNER_LINE = '"' + EDGE + '" --no-startup-window --win-session-start';
 const RENDERER_LINE = '"' + EDGE + '" --type=renderer --user-data-dir="' + DIR + '" --lang=en-US';
 const TRACE_US = "fl=1\nip=34.42.198.254\nloc=US\ncolo=SJC\n";
-const NINE = ["--remote-debugging-port=0", "--proxy-server=socks5://127.0.0.1:1081", "--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--new-window", "--window-size=1300,900", "about:blank"];
+const NINE = ["--remote-debugging-port=0", "--proxy-server=socks5://127.0.0.1:1081", "--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--new-window", "--window-size=1300,900", "edge://newtab/"];
 
 // A world of fakes. o: procs [{pid, commandLine}], answering [ports], tunnel (bool), trace, politeWorks, activeAge (ms before the spawn the DevToolsActivePort was written; null = fresh)
 function world(home, o = {}) {

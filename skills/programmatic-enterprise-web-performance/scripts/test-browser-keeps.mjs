@@ -34,7 +34,7 @@ const WHY = {
   "pewp-clean-edge": "PEWP clean browser: logged-out ai-clean profile Edge, no proxy, debugging port on 127.0.0.1",
   "pewp-vantage-edge": "PEWP vantage browser: US vantage Edge profile with a debugging port on 127.0.0.1",
 };
-const COMMON = ["--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--new-window", "--window-size=1300,900", "about:blank"];
+const COMMON = ["--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--new-window", "--window-size=1300,900", "edge://newtab/"];
 const WORK_ARGS = ["--remote-debugging-port=0", "--proxy-server=socks5://127.0.0.1:1081", ...COMMON];
 const DIRECT_ARGS = ["--remote-debugging-port=0", ...COMMON];
 const SSH_ARGS = ["-i", KEY, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-D", "127.0.0.1:1081", "-N", `vantage@${IP}`];

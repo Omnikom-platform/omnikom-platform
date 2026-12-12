@@ -12,10 +12,8 @@
     "checkLookSeconds": 5
   },
   "chatgpt": {
-    "base": "https://chatgpt.com/",
     "browser": "clean",
     "match": "chatgpt.com",
-    "origin": "https://chatgpt.com",
     "composer": "#prompt-textarea, div[contenteditable='true'], textarea",
     "entry": "paste",
     "send": "enter",
@@ -31,12 +29,10 @@
     ]
   },
   "gemini": {
-    "base": "https://gemini.google.com/app",
     "browser": "audit",
     "match": "gemini.google.com",
-    "origin": "https://gemini.google.com",
     "composer": "rich-textarea .ql-editor, div[contenteditable='true']",
-    "entry": "insert",
+    "entry": "paste",
     "send": "click",
     "sendSel": "button[aria-label='Send message']",
     "wake": "dom",
@@ -47,7 +43,6 @@
     "humanCheck": "stop"
   },
   "perplexity": {
-    "url": "https://www.perplexity.ai/",
     "mode": "incognito",
     "signedIn": true,
     "freshContext": false,

@@ -21,6 +21,7 @@ import { delegationOf } from "./lib-provenance.mjs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { rulesDir } from "./lib-rules.mjs";
+import { splitAudiences, prepOf } from "./lib-phrase-sheet.mjs";
 import { markStage } from "./state.mjs";
 import { latestComplete } from "./live-target.mjs";
 import { SKILL_HOME, olderRunNote } from "./state.mjs";
@@ -199,6 +200,7 @@ export function assemble(c, { industries = null, requireVocabulary = false, cont
   if (b.industry && industries && !industries.includes(b.industry)) { invalid.push({ field: "industry", why: `no rules/industries/${b.industry}.json (have: ${industries.join(", ") || "none"})` }); b.industry = null; }
   b.offer = String(c.offer || "").trim();
   b.audience = String(c.audience || "").trim();
+  b.audiences = splitAudiences(b.audience); // the wizard keeps its one audience question; the split, in the order written, shows in the phrase sheet
   const country = String(c.market?.country || "").trim().toUpperCase(), language = String(c.market?.language || "").trim().toLowerCase();
   if (country && !/^[A-Z]{2}$/.test(country)) invalid.push({ field: "market.country", why: `"${country}" is not a 2-letter country code` });
   if (language && !/^[a-z]{2}$/.test(language)) invalid.push({ field: "market.language", why: `"${language}" is not a 2-letter language code` });
@@ -233,6 +235,7 @@ export function assemble(c, { industries = null, requireVocabulary = false, cont
   const src = ["search-console", "browser-capture"].includes(rt.source) ? rt.source : b.existing.searchConsole ? "search-console" : "browser-capture";
   if (c.ownerDecision && typeof c.ownerDecision === "object" && !Array.isArray(c.ownerDecision)) b.ownerDecision = c.ownerDecision; // optional: first-page-map items the owner decides (item id -> why); lib-phrase-map.mjs reads it
   if (c.credentials && typeof c.credentials === "object") b.credentials = c.credentials; // optional: licence number, brokerage (feeds rules/industries checks)
+  if (b.audiences.length) b.prep = prepOf(b); // the prep the AI questions read (lib-ai-intents.mjs): company, audiences, services; MISSING parts show in the sheet
   b.rankTracking = { source: src, locations: clean(rt.locations) || [], devices: (clean(rt.devices) || ["mobile"]).filter((d) => ["mobile", "desktop"].includes(d)) };
   if (!b.rankTracking.devices.length) b.rankTracking.devices = ["mobile"];
   const view = (id) => getPath(["market.country", "market.language", "locations", "goals"].includes(id) ? b : c, id); // the normalised value where intake normalises

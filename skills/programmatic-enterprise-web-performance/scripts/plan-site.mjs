@@ -22,6 +22,7 @@ import { validate, validateBusiness } from "./targets-validate.mjs";
 import { tokens, overlap, slugify, titleCase, STOP, THRESHOLD } from "./lib-text.mjs";
 import { normPath } from "./lib-site.mjs";
 import { loadIndustry, RULES_DIR, readFindings } from "./lib-plan.mjs";
+import { planAdds } from "./lib-ai-intents.mjs";
 import { compatibleTypes } from "./lib-growth.mjs";
 import * as state from "./state.mjs";
 import * as approveLib from "./approve.mjs";
@@ -416,7 +417,11 @@ const found = readFindings(pewp, path.join(path.dirname(fileURLToPath(import.met
 const findLines = found.causes.length || found.places.length || found.line
   ? [...found.causes.map((c) => `- fix ${c.id}: ${c.text || "(no words for this fix in client-copy/fixes.json)"}`), ...(found.places.length ? [`Places: ${found.places.join("; ")}`] : []), ...(found.line ? [`Position: ${found.line}`] : [])]
   : ["Findings: none read (no analysis.json plan rows, no places in position.json)"];
+let aiDoc = null;
+try { aiDoc = j(path.join(pewp, "research", "ai-oneshot.json")); } catch { aiDoc = null; }
+const aiAdds = planAdds(aiDoc);   // the assistants' own "missing" lines: each one is a page or a fact to add
 const gapLines = [
+  ...aiAdds,
   ...(svcList ? svcMissing.map((s) => `service with no page: ${s}`) : ["services: checked against the page queries only (business.json has no services list)"]),
   ...(kept ? [`${pages.length} pages for ${kept.length} kept phrases`, ...phraseMissing.map((p) => `kept phrase with no page: ${p}`)] : ["phrases: not checked (no phrases-check output)"]),
 ];

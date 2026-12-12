@@ -21,6 +21,8 @@
   { "file": "test-test-kit.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 32 },
   { "file": "test-client-copy.mjs", "plain": [], "mutants": ["--mutants"], "weight": 292 },
   { "file": "test-page-plan-step.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 9 },
+  { "file": "test-ai-oneshot-intents.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 20 },
+  { "file": "test-phrases-wire.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 20 },
   { "file": "test-pdf-runs-alone.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 19 },
   { "file": "test-step-contracts.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 307 },
   { "file": "test-plan-menu.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
@@ -81,7 +83,7 @@
   { "file": "test-research-market.mjs", "plain": [], "mutants": [], "weight": 2 },
   { "file": "test-research-no-volume.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 8 },
   { "file": "test-lanes.mjs", "plain": [], "mutants": [], "weight": 1 },
-  { "file": "test-request-lane.mjs", "plain": [], "mutants": [], "weight": 1 }, { "file": "test-work-lane.mjs", "plain": [], "mutants": [], "weight": 1 }, { "file": "test-run-lanes.mjs", "plain": [], "mutants": [], "weight": 1 }, { "file": "test-run-writer.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 17 }, { "file": "test-run-documents.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 1 }, { "file": "test-approval-docs.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 }, { "file": "test-approval-parity.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 1 }, { "file": "test-run-import.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 5 }, { "file": "test-run-check.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
+  { "file": "test-request-lane.mjs", "plain": [], "mutants": [], "weight": 1 }, { "file": "test-work-lane.mjs", "plain": [], "mutants": [], "weight": 1 }, { "file": "test-browse-lanes.mjs", "plain": [], "mutants": [], "weight": 1 }, { "file": "test-run-lanes.mjs", "plain": [], "mutants": [], "weight": 1 }, { "file": "test-run-writer.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 17 }, { "file": "test-run-documents.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 1 }, { "file": "test-approval-docs.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 }, { "file": "test-approval-parity.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 1 }, { "file": "test-run-import.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 5 }, { "file": "test-run-check.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
   { "file": "test-collector-present.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-collector-offline.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 5 },
   { "file": "test-gbp-profile.mjs", "plain": [], "mutants": ["--mutants"], "weight": 2 },
@@ -149,5 +151,6 @@
   { "file": "test-kept-profile.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-rerun-print.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-mutant-targets.mjs", "plain": ["--real"], "mutants": [], "weight": 1 },
-  { "file": "test-test-guard.mjs", "plain": ["--no-mutants"], "mutants": [] }
+  { "file": "test-test-guard.mjs", "plain": ["--no-mutants"], "mutants": [] },
+  { "file": "test-phrases-from-prep.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 20 }
 ]
