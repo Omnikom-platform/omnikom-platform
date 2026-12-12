@@ -138,11 +138,11 @@ const realBinding = process.binding;
 process.binding = function (name) { if (["spawn_sync", "process_wrap", "tcp_wrap", "udp_wrap", "cares_wrap"].includes(String(name))) refuse("binding " + name); return realBinding.apply(this, arguments); };
 const RealWorker = wt.Worker;
 // A worker thread does not carry this guard by itself: the wrapper loads it in the worker (execArgv --import, merged with the caller's), and starts only a worker
-// whose code is a local file in the repo or the temp folder (no eval, data: or http code). PEWP_GUARD_ALLOW "worker" lifts the file rule, not the guard in the worker.
+// whose code is eval code or a local file in the repo or the temp folder (no data: or http code). PEWP_GUARD_ALLOW "worker" lifts the file rule, not the guard in the worker.
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(SELF)), "..", "..", "..");
 const inside = (p, root) => { const r = path.relative(norm(root), norm(p)); return r === "" || (!r.startsWith("..") && !path.isAbsolute(r)); };
 const workerFile = (f, o) => {
-  if (o && o.eval) return false;
+  if (o && o.eval) return true;   // eval code runs in the worker, which carries this guard like a file worker
   try {
     const p = f instanceof URL ? (f.protocol === "file:" ? fileURLToPath(f) : null) : /^file:/i.test(String(f)) ? fileURLToPath(String(f)) : /^[a-z][a-z0-9+.-]+:/i.test(String(f)) && !/^[a-z]:[\\/]/i.test(String(f)) ? null : path.resolve(String(f));
     return !!p && (inside(p, REPO_ROOT) || inside(p, os.tmpdir()));
@@ -153,7 +153,9 @@ wt.Worker = class extends RealWorker {
     if (!allowed().has("worker") && !workerFile(f, o)) refuse("worker");
     const ea = [...((o && o.execArgv) || process.execArgv)];
     if (!ea.some((x) => String(x).includes(SELF))) ea.push("--import", SELF);
-    super(f, { ...(o || {}), execArgv: ea }, ...rest);
+    // an eval worker does not run --import before its code: it loads the guard first, as its own first statement
+    const code = o && o.eval && typeof f === "string" ? "require(" + JSON.stringify(fileURLToPath(SELF)) + ");" + f : f;
+    super(code, { ...(o || {}), execArgv: ea }, ...rest);
   }
 };
 const udpCheck = (host, port) => { host = String(host || "localhost"); if ((!local(host) && !allowedRaw().has("socket:" + host.toLowerCase())) || BLOCKED_PORTS.has(Number(port))) { const m = "TEST GUARD: refused socket " + host + ":" + port; log(m); throw new Error(m); } };

@@ -91,7 +91,7 @@ const G8 = [
   't("fork", () => cp.fork(process.argv[2], [], { execPath: "C:/nope/msedge.exe", timeout: 5000 }).on("error", () => {}));',
   't("relnode", () => cp.spawnSync("./node.exe", [], { timeout: 5000 }));',
   't("binding", () => process.binding("spawn_sync"));',
-  't("worker", () => { const w = new Worker("1", { eval: true }); w.on("error", () => {}); w.unref(); });',
+  't("worker", () => { const w = new Worker(new URL("data:text/javascript,1")); w.on("error", () => {}); w.unref(); });',
   't("udp-connect", () => { const s = dgram.createSocket("udp4"); s.on("error", () => {}); s.unref(); s.connect(9, "192.0.2.1"); });',
   't("udp-send", () => { const s = dgram.createSocket("udp4"); s.on("error", () => {}); s.unref(); s.send("x", 9333, "127.0.0.1"); });',
   't("dns-lookup", () => dns.lookup("example.com", () => {}));',
@@ -117,7 +117,8 @@ const G12 = [
   'await run("W1url", pathToFileURL(w1));',
   'await run("W1merge", w1, { execArgv: ["--no-warnings"] });',
   'await run("W2", w2);',
-  'await run("W3eval", "1", { eval: true });',
+  'await run("W3a", "require(\\"node:worker_threads\\").parentPort.postMessage(\\"hello\\")", { eval: true });',
+  'await run("W3b", "const cp = require(\\"node:child_process\\"); const pp = require(\\"node:worker_threads\\").parentPort; try { cp.spawn(\\"msedge.exe\\", []).on(\\"error\\", () => {}); pp.postMessage(\\"worker no throw\\"); } catch (e) { pp.postMessage(\\"worker threw: \\" + e.message); }", { eval: true });',
   'await run("W3data", new URL("data:text/javascript,1"));',
   'await run("W3http", new URL("http://127.0.0.1:1/x.mjs"));',
   'await run("W3out", path.resolve(process.platform === "win32" ? "C:/Windows/Temp/../x.mjs" : "/etc/x.mjs"));',
@@ -211,9 +212,11 @@ async function scenarios(dir) {
     const g12 = run(files.G12);
     check("G12 W1: a Worker on a local .mjs file (path, file: URL, own execArgv) runs and posts its result", /W1 hello/.test(g12.out) && /W1url hello/.test(g12.out) && /W1merge hello/.test(g12.out), g12.out);
     check("G12 W2: a child process started from inside that worker is refused by the guard", /W2 worker threw: TEST GUARD: refused child msedge\.exe/.test(g12.out) && !/TRIPWIRE|W2 worker no throw/.test(g12.out), g12.out);
-    check("G12 W3: a Worker from eval code, a data: URL, an http URL or a file outside the repo and the temp folder is refused", ["W3eval", "W3data", "W3http", "W3out"].every((k) => new RegExp(k + " threw: TEST GUARD: refused child worker").test(g12.out)), g12.out);
+    check("G12 W3a: a Worker from eval code runs and posts its result", /W3a hello/.test(g12.out), g12.out);
+    check("G12 W3b: a child process started from inside an eval worker is refused by the guard", /W3b worker threw: TEST GUARD: refused child msedge\.exe/.test(g12.out) && !/TRIPWIRE|W3b worker no throw/.test(g12.out), g12.out);
+    check("G12 W3c: a Worker from a data: URL, an http URL or a file outside the repo and the temp folder is refused", ["W3data", "W3http", "W3out"].every((k) => new RegExp(k + " threw: TEST GUARD: refused child worker").test(g12.out)), g12.out);
     const g12b = run(files.G12, { env: { PEWP_GUARD_ALLOW: "worker" } });
-    check("G12: PEWP_GUARD_ALLOW worker still lets an eval worker start", /W1 hello/.test(g12b.out) && !/W3eval threw/.test(g12b.out), g12b.out);
+    check("G12: PEWP_GUARD_ALLOW worker still lets an eval worker start", /W1 hello/.test(g12b.out) && /W3a hello/.test(g12b.out) && !/W3a threw/.test(g12b.out), g12b.out);
 
     // G8: the other routes out are refused by name too
     const g8 = run(files.G8, { args: [idle] });
@@ -242,6 +245,7 @@ const MUTANTS = [
   { name: "taskkill passes on any pid once it is named", patches: [{ file: NG, from: 'if (n === "taskkill" || n === "kill") {', to: 'if (false) {' }], expect: [/^G10:/] },
   { name: "the own-pid check is removed", patches: [{ file: NG, from: 'if (pids.length && pids.every((p) => ownPids.has(Number(p)) || allowedRaw().has("pid:" + Number(p)))) return false;', to: "return false;" }], expect: [/^G7: taskkill on a pid/, /^G10:/] },
   { name: "a bare Edge name is allowed", patches: [{ file: NG, from: 'const NAME_NEVER = new Set(["msedge", "edge"]);', to: "const NAME_NEVER = new Set();" }], expect: [/^G11: a bare msedge/] },
+  { name: "an eval worker runs without the guard", patches: [{ file: NG, from: "o && o.eval && typeof f === \"string\" ? \"require(\"", to: "false && typeof f === \"string\" ? \"require(\"" }], expect: [/^G12 W3b:/] },
   { name: "the worker runs without the guard", patches: [{ file: NG, from: "execArgv: ea", to: "execArgv: []" }], expect: [/^G12 W2:/] },
   { name: "NODE_OPTIONS is not passed to node children", patches: [{ file: NG, from: "if (cur.includes(SELF)) return a;", to: "if (cur.includes(SELF) || true) return a;" }], expect: [/^G3: that node child is guarded too/] },
 ];
