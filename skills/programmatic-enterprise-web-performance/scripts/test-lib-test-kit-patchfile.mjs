@@ -96,6 +96,22 @@ W(path.join(plain, "engine", "probe.mjs"), "export const x = 1;\n");
 const left = fs.readdirSync(tmpRoot).filter((n) => n.startsWith("pewp-mutant-"));
 check("k1f: the k1b and k1d failures leave no pewp-mutant-* folder in the temp folder", left.length === 0, JSON.stringify(left));
 
+// k2 (2026-12-12): a mutant copy of scripts/ has no collector/ beside it (work-browser.mjs imports ../collector/src/exits.mjs): main() names the real exits.mjs in PEWP_EXITS once for every test, so no test needs its own line
+const envDriver = path.join(root, "driver-env.mjs"), envOut = path.join(root, "k2-out.txt");
+W(envDriver, [
+  'import fs from "node:fs";',
+  'import { main } from ' + JSON.stringify(kitUrl) + ';',
+  'const MUTANTS = [{ name: "probe", patches: [{ file: "probe.mjs", from: "x = 1", to: "x = 2" }], expect: [/^case 1:/] }];',
+  'const scenarios = async (dir) => { if (dir.includes("mutant")) fs.writeFileSync(process.env.KITENV_OUT, String(process.env.PEWP_EXITS)); return [{ name: "case 1: probe still holds x = 1", ok: fs.readFileSync(dir + "/probe.mjs", "utf8").includes("x = 1") }]; };',
+  'process.exit(await main({ label: "KIT ENV", scenarios, MUTANTS, scriptsDir: process.env.KITPATCH_SCRIPTS, argv: process.argv.slice(2) }));',
+].join("\n") + "\n");
+{
+  const env = { ...process.env, TEMP: tmpRoot, TMP: tmpRoot, TMPDIR: tmpRoot, KITPATCH_SCRIPTS: path.join(plain, "engine"), KITENV_OUT: envOut }; delete env.PEWP_EXITS;
+  const c = spawnSync(process.execPath, [envDriver], { encoding: "utf8", timeout: 120000, windowsHide: true, env });
+  const seen = fs.existsSync(envOut) ? fs.readFileSync(envOut, "utf8") : "no file";
+  check("k2: the mutant copy sees PEWP_EXITS naming the real collector/src/exits.mjs when none is set", c.status === 0 && fs.existsSync(seen) && path.basename(seen) === "exits.mjs" && seen.replace(/\\/g, "/").endsWith("collector/src/exits.mjs"), "exit " + c.status + " saw " + seen + " " + (c.stdout || "") + (c.stderr || ""));
+}
+
 for (const x of results) console.log((x.ok ? "PASS " : "FAIL ") + x.name + (x.ok ? "" : "\n     " + x.detail));
 const bad = results.filter((x) => !x.ok).length;
 console.log(bad ? "KIT PATCH FILE TEST FAIL: " + bad + " of " + results.length : "KIT PATCH FILE TEST PASS: " + results.length + " of " + results.length);

@@ -77,6 +77,8 @@ function runMutant(index, sdir) {
 // { suite, ok, assertions: { total, failed }, mutants: { ran, caught, failed } | null, wallMs }.
 export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
   process.env.PEWP_PROFILE_INPUTS ??= path.join(scriptsDir, "..", "schemas", "profile-inputs.json"); // intake.mjs reads the profile input list; mutant copies of the scripts folder have no schemas folder beside them
+  // work-browser.mjs imports ../collector/src/exits.mjs and a mutant copy of scripts/ has no collector/ beside it: PEWP_EXITS names the real file (the seam work-browser.mjs reads), for every test at once
+  { const exitsFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "collector", "src", "exits.mjs"); if (!process.env.PEWP_EXITS && fs.existsSync(exitsFile)) process.env.PEWP_EXITS = exitsFile; }
   const opt = (k, d = null) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
   // --targets-only (mutant-targets.mjs, the landing-time check, 2026-12-10): count each patch's "from" in its file, exactly the loop below, and start no scenario and no mutant
   if (argv.includes("--targets-only")) {
