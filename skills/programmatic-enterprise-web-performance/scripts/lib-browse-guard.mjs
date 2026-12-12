@@ -92,6 +92,9 @@ export const EXEMPT = [
   { file: 'skills/programmatic-enterprise-web-performance/scripts/research-bing.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/sitemap-submit.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/measure-sources.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs', match: "'https://www.google.com/maps/search/'", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs', match: "'?hl=en&gl=us'", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: "trends.google.com/trends/explore", reason: 'owner 2026-12-12 16:52: OmniFrame network request restore: master read at its own location (antidetect browser page at a built address with the point or geo in it), not a plain request' },
 ];
 
 // a violation is pending when an entry names its file and a substring of its line

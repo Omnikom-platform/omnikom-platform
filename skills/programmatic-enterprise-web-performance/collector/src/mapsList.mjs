@@ -5,6 +5,13 @@
 import { reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';
 export function zoomForCellKm(km) { if (km <= 1.5) return 16; if (km <= 3) return 15; if (km <= 6) return 14; return 13; }
 
+// NETR1 (owner 2026-12-12 16:52): master's address of a located grid read, back as it was; the grid reads each point at its own place.
+export function searchUrl(query, lat, lng, zoom) {
+  const q = (query || '').trim().replace(/ /g, '+');
+  if (lat != null && lng != null) return 'https://www.google.com/maps/search/' + q + '/@' + lat + ',' + lng + ',' + (zoom || 14) + 'z?hl=en&gl=us';
+  return 'https://www.google.com/maps/search/' + q + '?hl=en&gl=us';
+}
+
 // BROWSE-LIKE-A-PERSON: Google Maps is reached by its name through the start page and the plain phrase is typed in its own box (no search link).
 export async function searchMaps(conn, query, opts = {}) {
   const reached = await reachEngine(conn, 'maps', opts);

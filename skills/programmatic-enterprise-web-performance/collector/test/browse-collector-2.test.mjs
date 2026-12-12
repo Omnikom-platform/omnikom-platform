@@ -52,9 +52,8 @@ test('C1 bingLocal reaches Bing Maps through the start page and types the query 
   assert.equal(f.st.engineKeys, 'emergency plumber Austin'.length, 'one key event per character in the Bing Maps box');
 });
 
-test('C2 mapsList: Google Maps is reached by name and the query is typed; no searchUrl, no built google link', async () => {
+test('C2 mapsList: a plain Maps search is reached by name and the query is typed; the card extractor builds no google link', async () => {
   const m = await import('../src/mapsList.mjs');
-  assert.equal(m.searchUrl, undefined, 'searchUrl is gone');
   assert.equal(typeof m.searchMaps, 'function');
   const f = fakeBrowser('google.com', '/maps');
   await m.searchMaps({ send: (a, b) => f.send(a, b) }, 'plumber Austin', fast);
