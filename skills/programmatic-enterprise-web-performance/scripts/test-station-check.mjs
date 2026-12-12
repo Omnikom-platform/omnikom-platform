@@ -153,6 +153,22 @@ async function scenarios(dir) {
   const w6 = await wallOnly({ text: "Verify you are human", box, clearOn: "never" });
   check("case8 a checkbox wall that stays shows 'checkbox held' after at most 2 clicks", w6.cell === "checkbox held" && w6.s.clicks === 2 && w6.row.flags.includes("wall"), JSON.stringify([w6.cell, w6.s, w6.r.crash]));
 
+
+  // 9 BROWSE-STATIONHANG: a station that never ends is one TIMEOUT row naming the step; the next station still runs; each row is printed when it ends
+  const hangConn = (st, hangOn) => { const pg = realRead(st); return { async send(method, p) { if (method === hangOn) return new Promise(() => {}); return pg.send(method, p); } }; };
+  const firing = (id) => (ms, st) => (st.id === id ? new Promise((r) => setTimeout(r, 30)) : new Promise(() => {}));
+  const noEnd = new Promise((r) => setTimeout(() => r({ rows: [], table: "", crash: "the sweep never ended (3 s)" }), 3000));
+  const hung = await Promise.race([sc.checkStations({ ...base, only: ["google", "bing"], capMs: 90000, capTimer: firing("google"), openConn: async (st) => (st.id === "google" ? hangConn(st, "Input.dispatchMouseEvent") : realRead(st)), detectWall: async () => null, ipClass: async () => "residential" }).catch((e) => ({ rows: [], table: "", crash: String(e.message) })), noEnd]);
+  check("case9 a station that never ends is a TIMEOUT row naming the cap and the step", /^TIMEOUT after 90 s at .*Input\.dispatchMouseEvent/.test((hung.rows[0] || {}).reached || "") && (hung.rows[0] || { flags: [] }).flags.includes("timeout"), JSON.stringify([hung.rows[0], hung.crash]));
+  check("case9 the next station still runs after a TIMEOUT row and is clean", hung.rows.length === 2 && hung.rows[1].flags.length === 0 && /bing/i.test(hung.rows[1].station), JSON.stringify([hung.rows.map((r) => r.flags), hung.crash]));
+  check("case9 the TIMEOUT row shows in the table", /TIMEOUT after 90 s/.test(cells(hung.table || "")[2]?.[1] || ""), JSON.stringify(cells(hung.table || "")[2]));
+  const ev = [];
+  await sc.checkStations({ ...base, only: ["google", "bing"], onRow: (r) => ev.push("row:" + r.id), openConn: async (st) => { ev.push("open:" + st.id); return realRead(st); }, detectWall: async () => null, ipClass: async () => "residential" }).catch(() => {});
+  check("case9 each row is handed out when its station ends, before the next station opens", JSON.stringify(ev) === JSON.stringify(["open:google", "row:google", "open:bing", "row:bing"]), JSON.stringify(ev));
+  const tr = [];
+  await sc.checkStations({ ...base, only: ["yelp"], trace: (l) => tr.push(l), openConn: async (st) => realRead(st), detectWall: async () => null, ipClass: async () => "residential" }).catch(() => {});
+  check("case9 the trace names the station and each CDP step", tr.length > 10 && tr.every((l) => /^yelp /.test(l)) && tr.some((l) => /Input\.dispatchKeyEvent/.test(l)) && tr.some((l) => /phase reach/.test(l)), JSON.stringify(tr.slice(0, 4)));
+
   // 7 the script holds no built engine link and no browser launch
   const src = fs.readFileSync(path.join(dir, "station-check.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l));
   const bad7 = src.filter((l) => /https?:\/\/(?!127\.0\.0\.1|localhost)/.test(l) && !/ipinfo\.io/.test(l));
@@ -179,6 +195,8 @@ const MUTANTS = [
   { name: "s10 built-link cell always none", patches: [{ file: SC, from: "r.built.length ? 'BUILT LINK: '", to: "false ? 'BUILT LINK: '" }], expect: [/^case2 the table cell of a built link/] },
   { name: "s11 wall cell always held", patches: [{ file: SC, from: "(r.wall.cleared ? ' cleared' : ' held')", to: "' held'" }], expect: [/^case4 a cleared wall/] },
   { name: "s12 held wall not flagged", patches: [{ file: SC, from: "row.wall && !row.wall.cleared", to: "false" }], expect: [/^case4 a held wall/] },
+  { name: "s13 no per-station cap (the hang is not cut)", patches: [{ file: SC, from: "const cap = o.capMs === 0 ? 0 : (o.capMs || 120000);", to: "const cap = 0;" }], expect: [/^case9 a station that never ends/] },
+  { name: "s14 rows only handed out at the end", patches: [{ file: SC, from: "if (o.onRow) o.onRow(row);", to: "" }], expect: [/^case9 each row is handed out/] },
 ];
 
 if (isMain(import.meta.url)) {
