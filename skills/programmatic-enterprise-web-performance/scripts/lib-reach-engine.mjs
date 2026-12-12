@@ -6,7 +6,9 @@
 import { typeKey, pressEnter, keyDelay, enterPause } from './lib-google-typed.mjs';
 
 export const START_PAGE = 'edge://newtab/';
-export const BOX_SELECTOR = 'textarea[name=q], input[name=q], input[type=search], input[type=text], textarea, [role=searchbox], [role=combobox]';
+// an input or textarea wins over a role element wherever it sits in the page (Trends lists a Select country combobox before its Search input); the role elements
+// (searchbox, combobox, textbox: Gemini's prompt is a contenteditable DIV role=textbox) are the fallback
+export const BOX_SELECTOR = 'textarea[name=q], input[name=q], input[type=search], input[type=text], textarea, [role=searchbox], [role=combobox], [role=textbox]';
 
 // engine name -> the plain words typed in the start page, and the visible host (and path) of the result to pick
 export const ENGINES = {
@@ -30,9 +32,9 @@ export const ENGINES = {
 export const EXPR_LOC = '({href:location.href,host:location.host})';
 // the one deep find: the first element that matches the box selector (its type, name or role, never an id alone) and has a size, looking in the
 // page and in every open shadow root below it (the browser's start page keeps its box 4 roots down); breadth first, 8 roots deep, 4000 nodes at most
-const DEEP = 'function deepBox(){var s=' + JSON.stringify(BOX_SELECTOR) + ',q=[[document,0]],n=0,i,j,r,x,c,a,b;while(q.length){c=q.shift();a=c[0].querySelectorAll("*");for(i=0;i<a.length;i++){x=a[i];if(++n>4000)return null;if(x.matches(s)){b=x.getBoundingClientRect();if(b.width||b.height)return x}if(x.shadowRoot&&c[1]<8)q.push([x.shadowRoot,c[1]+1])}}return null}';
+const DEEP = 'function deepBox(){var s=' + JSON.stringify(BOX_SELECTOR) + ',q=[[document,0]],n=0,alt=null,i,j,r,x,c,a,b;while(q.length){c=q.shift();a=c[0].querySelectorAll("*");for(i=0;i<a.length;i++){x=a[i];if(++n>4000)return alt;if(x.matches(s)){b=x.getBoundingClientRect();if(b.width||b.height){if(/^(INPUT|TEXTAREA)$/.test(x.tagName))return x;if(!alt)alt=x}}if(x.shadowRoot&&c[1]<8)q.push([x.shadowRoot,c[1]+1])}}return alt}';
 export const EXPR_BOX = '(function(){' + DEEP + ';var e=deepBox();if(!e)return null;var r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()';
-export const EXPR_BOXVALUE = '(function(){' + DEEP + ';var e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;if(!(e&&/^(INPUT|TEXTAREA)$/.test(e.tagName)))e=deepBox();return e?e.value:null;})()';
+export const EXPR_BOXVALUE = '(function(){' + DEEP + ';var e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;if(!(e&&/^(INPUT|TEXTAREA)$/.test(e.tagName)))e=deepBox();return e?(e.value!==undefined?e.value:(e.innerText||e.textContent||"")):null;})()';
 // every link of the page with the host the result shows (its cite line, else the link's own host) and whether it is an ad or sits in a form
 export const EXPR_RESULTS = '(function(){var out=[];Array.prototype.forEach.call(document.querySelectorAll("a[href]"),function(a,i){var u;try{u=new URL(a.href)}catch(e){return}if(!/^https?:$/.test(u.protocol))return;var box=a.closest("li,div[data-hveid],div.g,div[data-text-ad],div.sh-dgr__grid-result")||a.parentElement;var cite=box&&box.querySelector("cite");var host=u.host,path=u.pathname;if(cite){var t=(cite.textContent||"").replace(/^https?:\\/\\//,"").split(/[ \u203a>\\/]/)[0].toLowerCase();if(/^[a-z0-9.-]+\\.[a-z]{2,}$/.test(t)&&!/(^|\\.)(bing|google)\\.com$/.test(u.host+"x")){host=t}}var txt=(box?box.innerText:"").slice(0,200);var ad=!!(a.closest("[data-text-ad],[data-ad],.b_ad,.ads-ad,#tads,#tadsb,.commercial-unit-desktop-top")||/^\\s*(Ad|Sponsored|Advertisement)\\b/i.test(txt)||/(^|\\n)\\s*(Ad|Sponsored)\\s*(\\n|$)/.test(txt)||/[?&](adurl|aclk)=|\\/aclk\\?|\\/pagead\\//.test(a.href));out.push({i:i,host:host,path:path,ad:ad,form:!!a.closest("form")})});return out;})()';
 // scroll link i into view and return its centre
@@ -238,6 +240,7 @@ export async function reachEngine(conn, name, opts = {}) {
     // poll: this tab lands on the engine host (the old way), or a tab the click opened shows up: the one whose openerId is this tab, else the
     // newest new tab on the picked host; both only within adoptMs of the click; never any other tab
     let land = null, cand = null, strayHost = null;
+    let reclicked = false;
     for (let t = 0; t <= resultsMs && !land && !cand; t += 400) {
       const v = await evalValue(conn, EXPR_LOC);
       if (onSpec(v)) { land = v; break; }
@@ -251,6 +254,8 @@ export async function reachEngine(conn, name, opts = {}) {
         if (cand) break;
         if (mine.length) strayHost = mine[mine.length - 1].url;
       } else if (opened || strayHost) break;
+      // the click changed nothing (this tab did not move and no tab opened): a person clicks the same result once more; never a third click
+      if (t >= reclickMs && !reclicked && !opened && !strayHost) { reclicked = true; const at2 = await evalValue(conn, exprReveal(pick.i)); if (at2) await clickAt(conn, at2); }
       if (t + 400 <= resultsMs) await sleep(400);
     }
     if (!land && !cand) {
@@ -284,7 +289,7 @@ export async function reachEngine(conn, name, opts = {}) {
 // the conn a caller uses after reachEngine: the adopted tab's conn when the click opened a new tab, else the conn it had
 export const reachedConn = (rr, conn) => (rr && rr.conn) || conn;
 
-const adoptMs = 5000;
+const adoptMs = 5000, reclickMs = 6000;
 const hostOfUrl = (u) => { try { return new URL(String(u)).host || String(u); } catch { return String(u || ''); } };
 const urlOnSpec = (u, spec) => { try { const x = new URL(String(u)); return /^https?:$/.test(x.protocol) && hostMatches(x.host, x.pathname, spec); } catch { return false; } };
 async function pageTargets(conn) {
