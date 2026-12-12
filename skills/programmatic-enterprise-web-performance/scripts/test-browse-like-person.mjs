@@ -20,7 +20,6 @@ const PENDING = [
   {"file":"scripts/ai-ask-engine.mjs","match":"const openUrl=base+'/json/new?'+encodeURIComponent(C.base);","row":"A ai-ask-engine.mjs:51-52, :77","wave":"wave 2"},
   {"file":"scripts/ai-ask-engine.mjs","match":"await cmd('Page.navigate',{url:C.base});","row":"A ai-ask-engine.mjs:51-52, :77","wave":"wave 2"},
   {"file":"scripts/import-index.mjs","match":"if (!/^site:\\S+/i.test(String(j.query || \"\"))) e.push('query is not a \"site:<host>\" search","row":"A import-index.mjs:30 (OPERATOR)","wave":"wave 2"},
-  {"file":"scripts/lib-google-typed.mjs","match":"export const HOME = 'https://www.google.com/?hl=en&gl=us';","row":"A lib-google-typed.mjs:6, :50 (NAVIGATE)","wave":"wave 2"},
   {"file":"scripts/local-grid.mjs","match":"for (const p of pc.points) requests.push({ id: `${slug(pc.city)}__${slug(query)}__${p.id}`","row":"A local-grid.mjs:80 (TYPED-LINK)","wave":"wave 2"},
   {"file":"scripts/local-grid.mjs","match":"const INSTRUCTIONS = \"Open the request's mapsUrl (https://www.google.com/maps/search/<quer","row":"A local-grid.mjs:80 (TYPED-LINK)","wave":"wave 2"},
   {"file":"scripts/read-bing.mjs","match":"return \"https://www.bing.com/search?q=\" + encodeURIComponent(query);","row":"A read-bing.mjs:62 (NAVIGATE)","wave":"wave 2"},
@@ -53,8 +52,6 @@ const PENDING = [
   {"file":"collector/src/mapsList.mjs","match":"return 'https://www.google.com/maps/search/' + q + '?hl=en&gl=us';","row":"A sources-extra.mjs:60 / mapsList.mjs:9-10 (NAVIGATE); :46 is a base for relative links","wave":"wave 2"},
   {"file":"collector/src/mapsList.mjs","match":"const abs = (el) => { const raw = el ? el.getAttribute('href') : null; if (!raw) return nu","row":"A sources-extra.mjs:60 / mapsList.mjs:9-10 (NAVIGATE); :46 is a base for relative links","wave":"wave 2"},
   {"file":"collector/src/profile.mjs","match":"directories: [{ name: 'yelp', url: 'https://www.yelp.com/search?find_desc=real+estate+agen","row":"C profile.mjs:37 (review-site directory URL, HEAD decides)","wave":"wave 2"},
-  {"file":"collector/src/sources.mjs","match":"const r = await fetchDirect({ url: 'https://www.google.com/complete/search?client=chrome&h","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
-  {"file":"collector/src/sources.mjs","match":"const r = await fetchDirect({ url: 'https://www.bing.com/osjson.aspx?query=' + encodeURICo","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
   {"file":"collector/src/stream-collect.mjs","match":"const url = 'https://www.google.com/complete/search?client=firefox&hl=en&q=' + encodeURICo","row":"A stream-collect.mjs:28 (NOT CHECKED)","wave":"wave 2"},
 ];
 
