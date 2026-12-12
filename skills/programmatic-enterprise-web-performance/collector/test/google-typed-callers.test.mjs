@@ -58,7 +58,7 @@ test('C4 typeIntoPage types through the page\'s own CDP session and never naviga
     return {};
   }, async detach() {} };
   const page = { context: () => ({ newCDPSession: async () => cdp }) };
-  const t = await typeIntoPage(page, { query: "Joe's \"near me\"" }, { sleep: async () => {}, rand: () => 0.5 });
+  const t = await typeIntoPage(page, { query: "Joe's \"near me\"" }, { sleep: async () => {}, rand: () => 0.5, reach: false });   // reach: false = the tab already shows Google (the reach is tested in browse-collector.test.mjs)
   assert.equal(chars, "Joe's \"near me\"");
   assert.equal(t.matched, true);
   assert.ok(!log.includes('Page.navigate') && !log.includes('Input.insertText'));
