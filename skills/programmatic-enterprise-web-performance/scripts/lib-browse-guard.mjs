@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export const SCAN_DIRS = ['skills/programmatic-enterprise-web-performance/scripts', 'skills/programmatic-enterprise-web-performance/collector/src'];
-const HOSTS = '(?:google\\.com|bing\\.com|chatgpt\\.com|chat\\.openai\\.com|duckduckgo\\.com|perplexity\\.ai|yelp\\.com|bbb\\.org|trustpilot\\.com|copilot\\.microsoft\\.com|facebook\\.com/ads)';
+const HOSTS = '(?:google\\.(?:com?\\.)?[a-z]{2,3}|bing\\.com|chatgpt\\.com|chat\\.openai\\.com|duckduckgo\\.com|perplexity\\.ai|yelp\\.com|bbb\\.org|trustpilot\\.com|copilot\\.microsoft\\.com|facebook\\.com/ads)';
 export const URL_LITERAL = new RegExp('(?:https?:)?//(?:[\\w-]+\\.)*' + HOSTS, 'i');
 // the page opener of the work browser is held to vantage.mjs by test-open-plain O5, and vantage's openTab refuses an engine address (B3)
 export const NAV_VERB = /(Page\.navigate|\.goto\(|openTab\(|openPlain\(|\/json\/new|Target\.createTarget|\bfetch\(|\bcurl\b|https?\.(?:get|request)\(|httpJson\()/;
