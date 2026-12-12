@@ -80,14 +80,17 @@ function noBrowserRun(args) {
   } finally { fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }); }
 }
 
-test('DIR-NO-BROWSER: collect-directories reads the curl directories with no patchright installed and writes citations.json', () => {
+test('DIR-NO-BROWSER: collect-directories with no patchright installed ends BLOCKED naming npm ci, makes no curl call and writes no read through the fake', () => {
   const r = noBrowserRun(({ pewp }) => [path.join(ROOT, 'collector', 'src', 'collect-directories.mjs'), pewp, 'Kestrel Hollow Plumbing', 'Fakeville, OR', JSON.stringify(['yelp.com', 'bbb.org'])]);
   assert.ok(!/ERR_MODULE_NOT_FOUND/.test(r.out), 'the entry failed on a missing collector package: ' + firstError(r.out));
   assert.equal(r.status, 0, 'collect-directories exit ' + r.status + ': ' + r.out.slice(0, 300));
-  assert.ok(r.curlCalls.length >= 1 && /curl\.exe/.test(r.curlCalls[0]), 'the read went through the curl stand-in, not a real network call: ' + JSON.stringify(r.curlCalls));
+  assert.deepEqual(r.curlCalls, [], 'no curl fallback: the typed read is the only way (owner typed-search rule): ' + JSON.stringify(r.curlCalls));
   assert.ok(Array.isArray(r.citations), 'citations.json was not written');
-  const by = Object.fromEntries(r.citations.map((x) => [x.directory, x.status]));
-  assert.deepEqual(by, { 'yelp.com': 'listed', 'bbb.org': 'not listed' }, 'rows: ' + JSON.stringify(by));
+  assert.equal(r.citations.length, 2, 'rows: ' + JSON.stringify(r.citations));
+  for (const x of r.citations) {
+    assert.equal(x.status, 'BLOCKED', x.directory + ' must be BLOCKED, not listed or not listed: ' + JSON.stringify(x));
+    assert.ok(String(x.unblock).includes('npm ci in the collector folder'), x.directory + ' must name its unblock, npm ci in the collector folder: ' + JSON.stringify(x));
+  }
 });
 
 test('DIR-NO-BROWSER: a read that needs the browser, with no browser library installed, ends BLOCKED for that read alone and names npm ci', () => {
@@ -114,6 +117,7 @@ function mutantList() {
     { name: 'the aim import (ghost-cursor) is static again', patches: [{ file: R, from: "import { classifyBlock } from './diagnose.mjs';", to: "import { classifyBlock } from './diagnose.mjs';\nimport './aim.mjs';" }], expect: [/^DIR-NO-BROWSER: collect-directories reads/, /^DIR-NO-BROWSER: a read that needs the browser/] },
     { name: 'a missing browser library is not named BLOCKED', patches: [{ file: R, from: "throw new Error('BLOCKED: ", to: "throw new Error('" }], expect: [/^DIR-NO-BROWSER: a read that needs the browser/] },
     { name: 'the missing browser library has no unblock', patches: [{ file: R, from: "npm ci in the collector folder", to: "install it" }], expect: [/^DIR-NO-BROWSER: a read that needs the browser/] },
+    { name: 'a directories read with no browser library is not named BLOCKED with npm ci', patches: [{ file: 'collector/src/sources-extra.mjs', from: 'if (!fetched && noBrowser) return', to: 'if (false && noBrowser) return' }], expect: [/^DIR-NO-BROWSER: collect-directories with no patchright/] },
     { name: 'the full run no longer checks for patchright', patches: [{ file: 'scripts/capture-collect.mjs', from: "if (!dirOnly && !fs.existsSync(path.join(HOME, 'node_modules', 'patchright')))", to: "if (false && !fs.existsSync(path.join(HOME, 'node_modules', 'patchright')))" }], expect: [/^DIR-NO-BROWSER: a full run and the maps run/] },
   ];
 }
