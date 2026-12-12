@@ -82,7 +82,8 @@ async function scenarios(dir) {
     const bad = [], files = fs.readdirSync(dir).filter((f) => /\.mjs$/.test(f) && !/^(test-|mutants-)/.test(f)), text = (f) => fs.readFileSync(path.join(dir, f), "utf8");
     if (!files.includes("vantage.mjs") || !/Emulation\.setGeolocationOverride/.test(text("vantage.mjs")) || !/Browser\.grantPermissions/.test(text("vantage.mjs"))) bad.push("vantage.mjs lost its own override or grant");
     for (const f of files.filter((x) => x !== "vantage.mjs")) {
-      const t = text(f);
+      // exemption (one row): lib-browse-guard.mjs names openPage only inside the NAV_VERB search pattern, lib-browse-guard.mjs:12; never imports or calls it. Only that pattern line is left out of the scan.
+      const t = f === "lib-browse-guard.mjs" ? text(f).split("\n").filter((l) => !/^export const NAV_VERB = /.test(l)).join("\n") : text(f);
       if (/Emulation\.setGeolocationOverride/.test(t)) bad.push(f + " sets a location override");
       if (/Browser\.grantPermissions/.test(t)) bad.push(f + " grants a permission");
       if (/\bopenPage\b/.test(t)) bad.push(f + " imports or calls openPage");
@@ -121,6 +122,7 @@ const MUTANTS = [
   { name: "openPlain grants the permission", patches: [{ file: VA, from: 'if (!plain) await cdp.send("Browser.grantPermissions"', to: 'if (true) await cdp.send("Browser.grantPermissions"' }], expect: [/^O1:/, /^O4:/] },
   { name: "read-bing opens with openPage again", patches: [{ file: RB, from: "import { connect, openPlain, evalIn,", to: "import { connect, openPage, openPlain, evalIn," }, { file: RB, from: "connect, openPlain, navigate, evalIn, closePage,", to: "connect, openPlain: openPage, navigate, evalIn, closePage," }], expect: [/^O3:/, /^O4:/] },
   { name: "a second script gains a location override", patches: [{ file: "lib-ask-pace.mjs", from: "export const pause = (seconds, why)", to: 'const LOC = "Emulation.setGeolocationOverride"; export const pause = (seconds, why)' }], expect: [/^O5:/] },
+  { name: "the guard file imports openPage", patches: [{ file: "lib-browse-guard.mjs", from: "export const SCAN_DIRS", to: "const OP = openPage; export const SCAN_DIRS" }], expect: [/^O5:/] },
   { name: "a bad focus value is accepted", patches: [{ file: "lib-ask-pace.mjs", from: "if (!FOCUS_MODES.has(v)) throw new Error(", to: "if (false) throw new Error(" }], expect: [/^O6:/] },
   { name: "openPage no longer sets the location", patches: [{ file: VA, from: 'if (!plain) await cdp.send("Emulation.setGeolocationOverride"', to: 'if (false) await cdp.send("Emulation.setGeolocationOverride"' }], expect: [/^O2:/] },
 ];
