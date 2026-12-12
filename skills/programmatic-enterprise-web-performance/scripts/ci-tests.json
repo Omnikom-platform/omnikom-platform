@@ -146,6 +146,7 @@
   { "file": "test-google-typed.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-google-typed-guard.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-reach-engine.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
+  { "file": "test-station-check.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-browse-like-person.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-exit-rest.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-kept-profile.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
