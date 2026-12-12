@@ -2,6 +2,7 @@
 // BROWSE-LIKE-A-PERSON: lib-reach-engine.mjs reaches every engine like a person: the browser's own start page, the engine's name typed in the
 // start page's search box, the engine's own result picked by its visible host, the query typed in the engine's own box one key event per
 // character. A fake CDP page records every navigate, key, mouse event and sleep; random and sleep are injected. No network, no browser.
+import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -14,9 +15,9 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 
 // a fake browser: the start page (a search box that answers on defaultHost), a results page with an ad, look-alike hosts and the real result,
 // and an engine page. startMode "results" begins on a results page for direct tests of the click signals.
-function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, navPolls = 0, enterIgnore = 0, needScroll = false, onlyPhrase = null, boxExtra = "" } = {}) {
+function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, navPolls = 0, enterIgnore = 0, needScroll = false, onlyPhrase = null, boxExtra = "", newTab = null } = {}) {
   const log = [];
-  const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [], polls: 0, ignored: 0, wheeled: false, enters: 0 };
+  const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [], polls: 0, ignored: 0, wheeled: false, enters: 0, opened: (newTab && newTab.pre) ? [...newTab.pre] : [], closed: [] };
   const realOk = () => (!onlyPhrase || st.phrase === onlyPhrase) && (!needScroll || st.wheeled);
   const itemsFor = () => {
     const h = spec ? spec.host : "www.example.org", p = spec && spec.path ? spec.path : "/";
@@ -32,6 +33,9 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
   return {
     log, st,
     async send(method, p = {}) {
+      if (method === "Target.getTargets") return { targetInfos: [{ targetId: "T1", type: "page", url: st.href }, ...st.opened] };
+      if (method === "Target.getTargetInfo") return { targetInfo: { targetId: "T1", type: "page", url: st.href } };
+      if (method === "Target.closeTarget") { st.closed.push(p.targetId); return { success: true }; }
       if (method === "Page.navigate") {
         log.push({ nav: p.url }); st.href = p.url;
         if (/^edge:\/\/newtab/.test(p.url)) { st.mode = "start"; st.host = "newtab"; } else { st.mode = "engine"; st.host = hostOf(p.url); }
@@ -57,7 +61,8 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
           if (p.y === 80) { log.push({ click: "box" }); st.focus = true; }
           else if (st.mode === "results") {
             const it = itemsFor().find((x) => x.y === p.y);
-            if (it) { log.push({ click: it.i }); st.clicked.push(it.i); st.mode = "engine"; st.host = it.host; st.href = "https://" + it.host + (it.path || "/"); st.typed = ""; st.focus = false; }
+            if (it && newTab) { log.push({ click: it.i }); st.clicked.push(it.i); if (newTab.open !== false) st.opened.push({ targetId: "T2", type: "page", url: newTab.url || ("https://" + it.host + (it.path || "/")), ...(newTab.opener === false ? {} : { openerId: "T1" }) }); }
+            else if (it) { log.push({ click: it.i }); st.clicked.push(it.i); st.mode = "engine"; st.host = it.host; st.href = "https://" + it.host + (it.path || "/"); st.typed = ""; st.focus = false; }
           }
         }
         return {};
@@ -304,6 +309,49 @@ async function scenarios(dir) {
   } };
   const sk = await m.maybeClickResult(sc2, { rand: () => 0, sleep: async () => {}, signals: { click: true } }).catch((e) => ({ crash: e.message }));
   check("case15 the click skips sign-in and account links (live.com, a microsoft account host, accounts.google.com, a /signin path): opens the organic result", sk.clicked === true && sk.host === "www.example.org" && rev2 === 5, JSON.stringify({ sk, rev2 }));
+
+  // REACH-ADOPT (HEAD 20:27, OMNIFRAME 20:28): a result click that opens a NEW tab is adopted; the old tab is closed; never a random tab
+  const tab2 = (t) => { const s = { typed: "", focus: false }; return { s, async send(method, p = {}) {
+    if (method === "Input.dispatchKeyEvent") { if (p.type === "keyDown" && p.key !== "Enter" && p.text && s.focus) s.typed += p.text; return {}; }
+    if (method === "Input.dispatchMouseEvent") { if (p.type === "mousePressed") s.focus = true; return {}; }
+    if (method === "Runtime.evaluate") { const e = String(p.expression || ""); if (e === m.EXPR_LOC) return { result: { value: { href: t.url, host: new URL(t.url).host } } }; if (e === m.EXPR_BOX) return { result: { value: { x: 400, y: 80 } } }; if (e === m.EXPR_BOXVALUE) return { result: { value: s.typed } }; }
+    return { result: { value: null } };
+  } }; };
+  const reachTab = async (name, newTab, { adoptThrows = false } = {}) => {
+    const spec = m.ENGINES[name];
+    const { f, sleep } = mk({ spec, newTab });
+    const calls = [], made = {};
+    const adopt = async ({ targetId }) => { calls.push(targetId); if (adoptThrows) throw new Error("adopt broke"); const c = tab2(f.st.opened.find((x) => x.targetId === targetId)); made[targetId] = c; return { sessionId: "S-" + targetId, conn: c }; };
+    const r = await m.reachEngine(f, name, { rand: () => 0.5, sleep, signals: {}, adopt }).catch((e) => ({ crash: String(e.message) }));
+    return { f, r, calls, made, sleep };
+  };
+  for (const [tag, nt] of [["A1 opener", {}], ["A2 no openerId, newest on the picked host", { opener: false }]]) {
+    const a = await reachTab("google", nt);
+    const before = a.f.st.typed;
+    const q = a.r.conn ? await m.typeQuery(a.r.conn, "plumber near me", { rand: () => 0.5, sleep: a.sleep }).catch((e) => ({ crash: e.message })) : null;
+    check(tag + ": the lane adopts the tab the click opened: targetId T2, sessionId S-T2, its own conn", a.r.ok === true && a.r.targetId === "T2" && a.r.sessionId === "S-T2" && a.r.conn === a.made.T2 && a.r.host === "www.google.com", JSON.stringify({ r: a.r, calls: a.calls }));
+    check(tag + ": the query is typed in the NEW tab (matched), the old tab gets no key after the click, the old tab is closed and the new one is not", !!q && q.matched === true && a.made.T2.s.typed === "plumber near me" && a.f.st.typed === before && a.f.st.closed.includes("T1") && !a.f.st.closed.includes("T2"), JSON.stringify({ q, typed2: a.made.T2 && a.made.T2.s.typed, old: a.f.st.typed, closed: a.f.st.closed }));
+  }
+  const a3a = await reachTab("google", { open: false, pre: [{ targetId: "T7", type: "page", url: "https://www.google.com/" }] });
+  check("A3 no tab opened, an older tab on the picked host exists: NOT REACHED 'no new tab', nothing adopted, nothing typed, nothing closed", a3a.r.ok === false && /no new tab/.test(a3a.r.blocked || "") && a3a.calls.length === 0 && a3a.f.st.closed.length === 0, JSON.stringify({ r: a3a.r, calls: a3a.calls, closed: a3a.f.st.closed }));
+  const a3b = await reachTab("google", { opener: false, url: "https://other.example/" });
+  check("A3 a new tab with no opener on another host is never taken: NOT REACHED, nothing adopted, nothing closed", a3b.r.ok === false && a3b.calls.length === 0 && a3b.f.st.closed.length === 0, JSON.stringify({ r: a3b.r, calls: a3b.calls, closed: a3b.f.st.closed }));
+  const a4 = await reachTab("google", { url: "https://other.example/" });
+  check("A4 the opened tab is on another host: NOT REACHED 'the new tab is not <host>', nothing adopted or typed, the stray tab closed, the old tab kept", a4.r.ok === false && /the new tab is not www\.google\.com/.test(a4.r.blocked || "") && a4.calls.length === 0 && a4.f.st.closed.includes("T2") && !a4.f.st.closed.includes("T1"), JSON.stringify({ r: a4.r, calls: a4.calls, closed: a4.f.st.closed }));
+  const a5 = await reachTab("google", {}, { adoptThrows: true });
+  check("A5 a lane that throws after the click leaves no tab open (both the old and the new tab are closed in a finally)", /adopt broke/.test(a5.r.crash || "") && a5.f.st.closed.includes("T1") && a5.f.st.closed.includes("T2"), JSON.stringify({ r: a5.r, closed: a5.f.st.closed }));
+  check("A6 reachedConn(result, conn) is the adopted conn when there is one, else the conn given", typeof m.reachedConn === "function" && m.reachedConn({ conn: "N" }, "O") === "N" && m.reachedConn({ ok: true }, "O") === "O" && m.reachedConn(null, "O") === "O", typeof m.reachedConn);
+  {
+    const bad = []; let seen = 0;
+    for (const d of [dir, path.join(dir, "..", "collector", "src")]) for (const fn of fs.existsSync(d) ? fs.readdirSync(d) : []) {
+      if (!/\.mjs$/.test(fn) || /^test-|\.test\./.test(fn) || fn === "lib-reach-engine.mjs") continue;
+      const code = fs.readFileSync(path.join(d, fn), "utf8").split("\n").map((l) => l.replace(/\/\/.*$/, "")).filter((l) => !/^\s*import\b/.test(l)).join("\n");
+      if (!/\breachEngine\b/.test(code)) continue;
+      seen++;
+      if (!/\breachedConn\(/.test(code)) bad.push(fn);
+    }
+    check("A6 repo guard: every caller of reachEngine uses its returned handle (reachedConn), none keeps the pre-click conn", seen >= 3 && bad.length === 0, JSON.stringify({ seen, bad }));
+  }
   return results;
 }
 
@@ -326,6 +374,12 @@ const MUTANTS = [
   { name: "x5 names tried not told", patches: [{ file: LR, from: " + ' (names tried: ' + tried.map((n) => JSON.stringify(n)).join(', ') + ')'", to: "" }], expect: [/^case13e/] },
   { name: "y1 the box check after the first Enter is removed", patches: [{ file: LR, from: "if (held == null || String(held).trim() !== spec.type) return {", to: "if (false) return {" }], expect: [/^case14a/] },
   { name: "z1 the click may open a sign-in or account link", patches: [{ file: LR, from: "&& !isAccountLink(x) &&", to: "&&" }], expect: [/^case15/] },
+  { name: "ra1 no adopt: the lane stays on the old tab", patches: [{ file: LR, from: "cand = (opn.length ? opn : onHost).slice(-1)[0] || null;", to: "cand = null;" }], expect: [/^A1 opener/, /^A2 no openerId/] },
+  { name: "ra2 a failed lane leaves its tabs open (no close in the catch)", patches: [{ file: LR, from: "    await closeTab(ownId);\n    throw e;", to: "    throw e;" }], expect: [/^A5/] },
+  { name: "ra3 the old tab is not closed after the adoption", patches: [{ file: LR, from: "if (success && adoptedTab) await closeTab(ownId);", to: "" }], expect: [/^A1 opener: the query is typed/] },
+  { name: "ra4 any new tab is taken, whatever its host", patches: [{ file: LR, from: "const onHost = fresh.filter((x) => urlOnSpec(x.url, spec));", to: "const onHost = fresh;" }], expect: [/^A3 a new tab with no opener/] },
+  { name: "ra5 the opener tab is adopted before its host is checked", patches: [{ file: LR, from: "const opn = mine.filter((x) => urlOnSpec(x.url, spec));", to: "const opn = mine;" }], expect: [/^A4/] },
+  { name: "ra6 station-check types in the pre-click conn", patches: [{ file: "station-check.mjs", from: "typeQuery(reachedConn(reach, conn), phrase, o)", to: "typeQuery(conn, phrase, o)" }], expect: [/^A6 repo guard/] },
   { name: "y2 the click may open an engine host", patches: [{ file: LR, from: "x && !x.ad && !x.form && !isEngineHost(x.host) &&", to: "x && !x.ad && !x.form &&" }], expect: [/^case14b/] },
 ];
 if (isMain(import.meta.url)) {

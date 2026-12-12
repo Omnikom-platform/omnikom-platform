@@ -8,6 +8,7 @@ import path from "node:path";
 import os from "node:os";
 import { isMain } from "./lib-main.mjs";
 import { EXPR_RESULTS, EXPR_HTML } from "./lib-google-typed.mjs";
+import { reachedConn } from "./lib-reach-engine.mjs";
 import { makeExitRest } from "./lib-pace.mjs";
 
 export const SEARCHES = 3;
@@ -27,22 +28,22 @@ async function pressConsent(conn) {
   return true;
 }
 // the default seams: BROWSE's lib-reach-engine.mjs, imported lazily so a test with fakes never needs it
-const defaultReach = async (conn, name, o) => (await import("./lib-reach-engine.mjs")).reachEngine(conn, name, o);
-const defaultType = async (conn, query, o) => (await import("./lib-reach-engine.mjs")).typeQuery(conn, query, o);
+const defaultReach = async (conn, name, o) => (await import("./lib-reach-engine.mjs")).reachEngine(conn, name, o);const defaultType = async (conn, query, o) => (await import("./lib-reach-engine.mjs")).typeQuery(conn, query, o);
 
 export async function warmProfile(dir, exit, { conn, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), rand = Math.random, rest = null, writeState = defaultWrite, reach = defaultReach, typeQuery = defaultType } = {}) {
   const start = Math.floor(rand() * WARM_QUERIES.length);
   const queries = Array.from({ length: SEARCHES }, (_, i) => WARM_QUERIES[(start + i) % WARM_QUERIES.length]);
-  let reads = 0;
+  let reads = 0, cur = conn;   // cur: the tab the lane works in; a result that opens in a new tab becomes it (reachedConn)
   for (let i = 0; i < queries.length; i++) {
     if (i > 0) await sleep(GAP_MIN_MS + rand() * (GAP_MAX_MS - GAP_MIN_MS));
-    const at = await reach(conn, "google");
+    const at = await reach(cur, "google");
     if (!at || !at.ok) return { state: "cold", reads, wall: false, reason: "google not reached" };
-    await pressConsent(conn);
-    await typeQuery(conn, queries[i]);
+    cur = reachedConn(at, cur);
+    await pressConsent(cur);
+    await typeQuery(cur, queries[i]);
     let res = null;
-    for (let w = 0; w < 20 && !(res && /^\/(search|sorry)/.test(String(res.path))); w++) { res = await evalValue(conn, EXPR_RESULTS); if (!(res && /^\/(search|sorry)/.test(String(res.path)))) await sleep(500); }
-    const html = String(await evalValue(conn, EXPR_HTML) || "");
+    for (let w = 0; w < 20 && !(res && /^\/(search|sorry)/.test(String(res.path))); w++) { res = await evalValue(cur, EXPR_RESULTS); if (!(res && /^\/(search|sorry)/.test(String(res.path)))) await sleep(500); }
+    const html = String(await evalValue(cur, EXPR_HTML) || "");
     if (!res || /^\/sorry/.test(String(res.path)) || WALL_RE.test(html)) { if (rest) rest.hold(exit); return { state: "cold", reads, wall: true }; }
     const rows = (html.match(/<h3[\s>]/g) || []).length;
     if (rows < 1 || res.value !== queries[i]) return { state: "cold", reads, wall: false, reason: "no clean results" };

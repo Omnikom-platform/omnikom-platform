@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { context, slug, J, placeInQuery, allPlaces, readStep } from "./research-lib.mjs";
 import { ROBOT_PAGE, suggestVerdict } from "./lib-lanes.mjs";
-import { reachEngine, typeQuery, typePhrase, checkQuery, START_PAGE, EXPR_BOX, EXPR_BOXVALUE } from "./lib-reach-engine.mjs";
+import { reachEngine, reachedConn, typeQuery, typePhrase, checkQuery, START_PAGE, EXPR_BOX, EXPR_BOXVALUE } from "./lib-reach-engine.mjs";
 import { sheetPhrases, intakeFromBusiness, loadTemplates } from "./lib-phrase-sheet.mjs";
 import { isMain } from "./lib-main.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -37,7 +37,7 @@ const readRelated = async (conn) => { const r = await conn.send("Runtime.evaluat
 // Bing related searches (research.mjs readRelated reads captures/related): reaches the engine by NAME for every phrase (a person's way: start page, the name, the engine's box), types the phrase, reads the results page. The first robot page stops the host.
 export async function relatedByTyping({ conn, engine = "bing", phrases, reach = reachEngine, type = typeQuery, read = readRelated, sleep = (n) => new Promise((r) => setTimeout(r, n)), pauseMs = 1500, deadline = Infinity, now = Date.now, opts = {} }) {
   const rows = [], stops = [], set = [];
-  let last = 0;
+  let last = 0, cur = conn;   // cur: the tab the lane works in; a result that opens in a new tab becomes it (reachedConn)
   for (const seed of phrases) {
     if (now() > deadline) { set.push({ seed, why: "the lane's time ended" }); continue; }
     if (stops.length) { set.push({ seed, why: "stopped: " + stops[0].reason }); continue; }
@@ -45,11 +45,12 @@ export async function relatedByTyping({ conn, engine = "bing", phrases, reach = 
     last = now();
     let page;
     try {
-      const reached = await reach(conn, engine, { sleep, ...opts });
+      const reached = await reach(cur, engine, { sleep, ...opts });
       if (!reached.ok) { set.push({ seed, why: "blocked: " + (reached.blocked || "the engine was not reached") }); continue; }
-      const typed = await type(conn, seed, { sleep, ...opts });
+      cur = reachedConn(reached, cur);
+      const typed = await type(cur, seed, { sleep, ...opts });
       if (!typed.ok || !typed.matched) { set.push({ seed, why: "the engine's box did not hold the phrase" + (typed.blocked ? " (" + typed.blocked + ")" : "") }); continue; }
-      page = await read(conn);
+      page = await read(cur);
     } catch (e) { set.push({ seed, why: "the page could not be used: " + String(e.message || e).slice(0, 80) }); continue; }
     if (ROBOT_PAGE.test(String(page.text).slice(0, 5000))) { stops.push({ host: engine, seed, reason: "a robot page" }); set.push({ seed, why: "stopped: a robot page" }); continue; }
     const v = suggestVerdict(seed, seed, page.list);
@@ -110,7 +111,7 @@ export function putAds({ pewp, advertiser, verdict, role, nameFrom }) {
 const readPageText = async (conn) => ({ text: String(await evalV(conn, '(document.body?document.body.innerText:"").slice(0,5000)') || "") });
 // the ads library is reached by NAME; each advertiser (adsAdvertisers: the business and its competitors, by their real names) is typed in its own box; the file is named by a slug of the name
 export async function adsByTyping({ conn, pewp, lines, reach = reachEngine, type = typeQuery, read = readPageText, sleep = (n) => new Promise((r) => setTimeout(r, n)), pauseMs = 2000, deadline = Infinity, now = Date.now, opts = {} }) {
-  const left = [], stops = []; let wrote = 0, last = 0, reached = null;
+  const left = [], stops = []; let wrote = 0, last = 0, reached = null, cur = conn;
   for (const [i, l] of lines.entries()) {
     const advertiser = l.phrase, miss = (why) => left.push({ advertiser: l.phrase, library: "google-transparency", lane: "work", why });
     if (now() > deadline) { miss("the lane's time ended"); continue; }
@@ -119,12 +120,12 @@ export async function adsByTyping({ conn, pewp, lines, reach = reachEngine, type
     last = now();
     let page;
     try {
-      if (!reached) reached = await reach(conn, "adstransparency", { sleep, ...opts });
+      if (!reached) { reached = await reach(cur, "adstransparency", { sleep, ...opts }); if (reached.ok) cur = reachedConn(reached, cur); }
       if (!reached.ok) { miss("blocked: " + (reached.blocked || "the library was not reached")); continue; }
-      const typed = await type(conn, l.phrase, { sleep, ...opts });
+      const typed = await type(cur, l.phrase, { sleep, ...opts });
       if (!typed.ok || !typed.matched) { miss("the library's box did not hold the phrase"); continue; }
       await sleep(1500);
-      page = await read(conn);
+      page = await read(cur);
     } catch (e) { miss("the page could not be used: " + String(e.message || e).slice(0, 80)); continue; }
     if (ROBOT_PAGE.test(String(page.text).slice(0, 5000))) { stops.push({ host: "adstransparency", reason: "a robot page" }); miss("stopped: a robot page"); continue; }
     const v = adsVerdict(l.phrase, page.text);
@@ -145,25 +146,25 @@ async function main() {
   if (!port) out.blocked.push(blockedLine("the work browser", "it is not open", "node work-browser.mjs open"));
   else {
     const V = await import("./vantage.mjs");
-    let cdp = null, tab = null;
+    let cdp = null, tab = null; const opened = [];
     if (argv.includes("--related")) try {   // the related searches of the sheet's Bing phrases: the fallback for what the request lane left, opt-in
       const seeds = sheetBingPhrases(ctx.pewp).slice(0, Number(val("max-seeds")) || 80);
       cdp = await V.connect(port);
       tab = await V.openPlain(cdp, START_PAGE);
-      const conn = { send: (m, p) => cdp.send(m, p, tab.sessionId) };
+      const conn = V.tabConn(cdp, tab.sessionId, tab.targetId, opened);
       const s = await station("bing related searches", async () => ({ ...(await relatedByTyping({ conn, engine: "bing", phrases: seeds, deadline })), asked: seeds.length }));
       out.parts.bingRelated = { seeds: seeds.length, kept: s.rows.length, setAside: s.set.length, rows: s.rows, set: s.set };
       const b = ctx.business || J(path.join(ctx.pewp, "business.json")) || {}, places = allPlaces(ctx, (n) => readStep(ctx, n));
       putRelatedRows({ pewp: ctx.pewp, rows: s.rows, language: b?.market?.language || "en", places });
       fs.writeFileSync(path.join(lanes, "work-bing-related.json"), JSON.stringify(out.parts.bingRelated, null, 1) + "\n");
     } catch (e) { out.blocked.push(blockedLine("Bing related searches", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
-    finally { if (tab) await V.closePage(cdp, tab.targetId); cdp?.close(); }
+    finally { if (tab) await V.closePage(cdp, tab.targetId); for (const id of opened) await V.closePage(cdp, id); cdp?.close(); }
     else out.parts.bingRelated = { note: "asked only with --related (Bing related searches, typed)" };
-    if (argv.includes("--ads")) { let c2 = null, t2 = null; try {   // the ads library, reached by name, one advertiser typed per sheet line
+    if (argv.includes("--ads")) { let c2 = null, t2 = null; const opened2 = []; try {   // the ads library, reached by name, one advertiser typed per sheet line
       c2 = await V.connect(port); t2 = await V.openPlain(c2, START_PAGE);
-      const a = await station("ads library", () => adsByTyping({ conn: { send: (m, p) => c2.send(m, p, t2.sessionId) }, pewp: ctx.pewp, lines: adsAdvertisers(ctx.pewp), deadline }));
+      const a = await station("ads library", () => adsByTyping({ conn: V.tabConn(c2, t2.sessionId, t2.targetId, opened2), pewp: ctx.pewp, lines: adsAdvertisers(ctx.pewp), deadline }));
       out.parts.ads = { asked: a.asked, wrote: a.wrote, left: a.left };    } catch (e) { out.blocked.push(blockedLine("the ads library", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
-    finally { if (t2) await V.closePage(c2, t2.targetId); c2?.close(); } }
+    finally { if (t2) await V.closePage(c2, t2.targetId); for (const id of opened2) await V.closePage(c2, id); c2?.close(); } }
     if (Date.now() < deadline) {
       const r = (await station("bing results", async () => { const x = spawnSync(process.execPath, [path.join(HERE, "read-bing.mjs"), argv[0], "--cwd", val("cwd") || process.cwd()], { encoding: "utf8", timeout: Math.max(60000, deadline - Date.now()) }); const ls = String(x.stdout || "").trim().split("\n"); if (/stopped|stop until|robot|429|403/i.test(ls[ls.length - 1] || "")) out.stops.push({ host: "www.bing.com", reason: ls[ls.length - 1] }); return { ...x, state: x.status ? "NOT MEASURED" : undefined }; }));
       const lines = String(r.stdout || "").trim().split("\n"); out.parts.bingResults = { exit: r.status, last: lines[lines.length - 1] || String(r.error || "") };
