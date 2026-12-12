@@ -5,6 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const cutText = (s) => { s = String(s); return s.length > 90 ? s.slice(0, 90).replace(/\s\S*$/, "") + "..." : s; };
+// the ads row of the client: by role (the advertiser carries its real name); the old advertiser named "client" is still read
+export const clientAdvertiser = (list) => (list ?? []).find((x) => x?.role === "client") ?? (list ?? []).find((x) => x?.advertiser === "client");
 export const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
 const isDir = (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const lc = (s) => String(s ?? "").toLowerCase().trim();
@@ -185,8 +187,8 @@ export function buildCoverage({ pewp, contract, siteRoot = null, client = null }
     if (!d || b) nc("ads", b ?? "no file");
     else { const ad = d.summary?.advertisers ?? [], libs = (x) => new Set((d.rows ?? []).filter((r) => r.advertiser === x).map((r) => lc(r.library)));
       // the floor is per library: Google Ads Transparency AND Meta Ad Library, for the client and the top competitors
-      const both = (x) => libs(x).has("google-transparency") && libs(x).has("meta-ad-library"), full = ad.filter((a) => both(a.advertiser)), clientOk = ad.some((a) => a.advertiser === "client") && both("client"), others = full.filter((a) => a.advertiser !== "client").length;
-      put("ads", clientOk && others >= T("ads").others ? "OK" : "GAP", full.length, full.length + " of " + ad.length + " advertisers read in both libraries (Google Ads Transparency and Meta Ad Library); client " + (clientOk ? "read in both" : "in " + ([...libs("client")].join(", ") || "none")), { example: full.find((a) => a.running)?.advertiser ?? null, have: { others, client: clientOk ? 1 : 0 } }); } }
+      const both = (x) => libs(x).has("google-transparency") && libs(x).has("meta-ad-library"), full = ad.filter((a) => both(a.advertiser)), cn = clientAdvertiser(ad)?.advertiser, clientOk = cn != null && both(cn), others = full.filter((a) => a.advertiser !== cn).length;
+      put("ads", clientOk && others >= T("ads").others ? "OK" : "GAP", full.length, full.length + " of " + ad.length + " advertisers read in both libraries (Google Ads Transparency and Meta Ad Library); client " + (clientOk ? "read in both" : "in " + ([...libs(cn ?? "client")].join(", ") || "none")), { example: full.find((a) => a.running)?.advertiser ?? null, have: { others, client: clientOk ? 1 : 0 } }); } }
 
   // 10 index
   { const d = J("research/index.json"), b = blockedOf(d);
