@@ -338,9 +338,9 @@ export async function read(opts) {
       });
       return { which, query, url: START_PAGE, typed: true, ...result, edgePid: pid, profile };
     } else {
-      const url = null;   // Trends is reached by its name and the term typed in its box (the region is the exit's own)
-      laneLog(lane || runId, START_PAGE + ' trends typed=' + encodeURIComponent(query), port);
-      const loadOpts = { settleMs: 10000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, waitNet: true, waitNetMs: 18000, scroll: true, drive: () => reachAndType(conn, 'trends', query, typed), ...trendsLoad };
+      const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(query);   // owner 2026-12-12 restore (068e4843): the geo code and the term are in the address
+      laneLog(lane || runId, url, port);
+      const loadOpts = { settleMs: 10000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, waitNet: true, waitNetMs: 18000, scroll: true, ...trendsLoad };
       const result = await readWithRecovery(conn, url, {
         dumpDir, exit: exitName,
         load: () => loadAndRead(conn, url, loadOpts),
@@ -352,7 +352,7 @@ export async function read(opts) {
           return { ...parseTrendsResult(r.html, r.bodies), htmlBytes: r.html.length, payloads: r.bodies.length };
         },
       });
-      return { which, query, geo, url: START_PAGE, ...result };
+      return { which, query, geo, url, ...result };
     }
   });
 }
