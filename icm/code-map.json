@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1477,
+    "sources": 1478,
     "unowned": 0
   },
   "files": [
@@ -1148,7 +1148,7 @@
     {"path":"tools/departments/test/start-builder.test.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
     {"path":"tools/deploy-capture-lead.mjs","owner":"platform-build","exports":[],"tests":["tools/test/test-alert-sender.mjs"],"feature":""},
     {"path":"tools/deploy-functions.mjs","owner":"platform-build","exports":[],"tests":["tools/test/test-alert-sender.mjs","tools/test/test-deploy-functions.mjs"],"feature":""},
-    {"path":"tools/design-engine/basemap.mjs","owner":"platform-build","exports":[],"tests":["tools/design-engine/tests/test-design-engine.mjs"],"feature":""},
+    {"path":"tools/design-engine/basemap.mjs","owner":"platform-build","exports":[],"tests":["tools/design-engine/tests/test-design-engine.mjs","tools/standing-orders/free-images.test.mjs"],"feature":""},
     {"path":"tools/design-engine/commons-find.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"tools/design-engine/craft-lint.mjs","owner":"platform-build","exports":[],"tests":["tools/design-engine/tests/test-design-engine.mjs"],"feature":""},
     {"path":"tools/design-engine/fetch-fonts.mjs","owner":"platform-build","exports":[],"tests":[],"feature":""},
@@ -1456,6 +1456,7 @@
     {"path":"tools/site-sign/sign-site.mjs","owner":"cli-and-testing","exports":["REGISTER_UNSET","check","keyFunction","lockJs","marks","onRequest","stripHeaders","treeHash"],"tests":["tools/site-sign/deploy-signed.test.mjs","tools/site-sign/seal-site.test.mjs","tools/site-sign/sign-site.test.mjs"],"feature":""},
     {"path":"tools/site-sign/sign-site.test.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/staging-extensions.mjs","owner":"platform-build","exports":[],"tests":["tools/test/test-pgenv-clean.mjs"],"feature":""},
+    {"path":"tools/standing-orders/free-images.test.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/team-kit/agent-anchor.mjs","owner":"clients","exports":[],"tests":["tools/omnikom-cli/test/impact-stamp-hooks.mjs"],"feature":""},
     {"path":"tools/team-kit/agent-role.mjs","owner":"clients","exports":["detectRole","gapRows","isTmp","leadSessionId","loadRoles","matchesAny","normPath","phaseRows","projectRoot","readStdinJson","readText","relToRoot"],"tests":[],"feature":""},
     {"path":"tools/team-kit/boot.mjs","owner":"clients","exports":["TEAM","bootPrompt"],"tests":[],"feature":""},
