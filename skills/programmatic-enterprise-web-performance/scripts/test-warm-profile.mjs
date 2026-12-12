@@ -108,7 +108,7 @@ async function scenarios(dir) {
 
 const MUTANTS = [
   { name: "m1: a profile is warm after 1 clean read, not 3", patches: [{ file: "warm-profile.mjs", from: "export const SEARCHES = 3;", to: "export const SEARCHES = 1;" }], expect: [/^\(e\) the delays/] },
-  { name: "m6: warmProfile loads google by a Page.navigate", patches: [{ file: "warm-profile.mjs", from: "    const at = await reach(conn, \"google\");", to: "    await conn.send(\"Page.navigate\", { url: \"https://www.google.com/\" });\n    const at = await reach(conn, \"google\");" }], expect: [/^\(e\) no Page\.navigate/] },
+  { name: "m6: warmProfile loads google by a Page.navigate", patches: [{ file: "warm-profile.mjs", from: "    const at = await reach(cur, \"google\");", to: "    await cur.send(\"Page.navigate\", { url: \"https://www.google.com/\" });\n    const at = await reach(cur, \"google\");" }], expect: [/^\(e\) no Page\.navigate/] },
   { name: "m7: the warm CLI passes no rest", patches: [{ file: "warm-profile.mjs", from: "warmProfile(dir, e, { conn, rest, ...seam })", to: "warmProfile(dir, e, { conn, ...seam })" }], expect: [/^\(f4\)/] },
 ];
 if (isMain(import.meta.url)) process.exit(await main({ label: "WARM PROFILE", scenarios, MUTANTS, scriptsDir, argv: A }));
