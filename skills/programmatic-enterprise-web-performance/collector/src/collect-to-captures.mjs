@@ -219,6 +219,20 @@ export function writeMapsCaptures(snapshot, pewpDir) {
   return { dir: gridDir, count: written.length, files: written, profile };
 }
 
+// WIRE-0825: the primary local signal. snapshot.data.local[] / bingLocal[] (the rows of stream-collect, the live payload's shape) -> captures/local/rank/<engine>-<query>.json,
+// snapshot.data.gbp (the client's own profile read) -> captures/local/rank/own-profile.json. Each row keeps its keys (query, city, count, err, myRank, top5, ...).
+export function writeLocalCaptures(snapshot, pewpDir) {
+  const dir = path.join(pewpDir, 'captures', 'local', 'rank'), written = [];
+  const at = new Date(Date.parse(snapshot.at) || Date.now()).toISOString();
+  const slug = (q) => String(q || 'x').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 64);
+  const put = (f, cap) => { wj(path.join(dir, f), cap); written.push(path.join(dir, f)); };
+  for (const [engine, rows] of [['google', snapshot.data.local], ['bing', snapshot.data.bingLocal]]) {
+    for (const r of rows || []) put(engine + '-' + slug(r.query) + '.json', { ...r, engine, capturedAt: at, capturedIn: 'omnikom collector (plain request, US exit)' });
+  }
+  if (snapshot.data.gbp) put('own-profile.json', { ...snapshot.data.gbp, engine: 'google', capturedAt: at, capturedIn: 'omnikom collector (plain request, US exit)' });
+  return { dir, count: written.length, files: written };
+}
+
 // ONE call: a finished snapshot -> every capture file the engine's importers read. Each writer is guarded so a missing
 // data type never breaks the others; the return says what each produced (0 = that source gathered nothing this run).
 export function snapshotToCaptures(snapshot, pewpDir) {
@@ -234,5 +248,6 @@ export function snapshotToCaptures(snapshot, pewpDir) {
   run('reputation', () => writeReputationCaptures(snap, pewpDir));
   run('ads', () => writeAdsCaptures(snap, pewpDir));
   run('maps', () => writeMapsCaptures(snap, pewpDir));
+  run('local', () => writeLocalCaptures(snap, pewpDir));
   return out;
 }
