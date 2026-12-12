@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Blocked, Usage, stripBom, context, needBusiness, runCli, writeStep, writeBlocked, knownPlaces, normQuery, expandTemplate } from "./research-lib.mjs";
 import { rulesDir } from "./lib-rules.mjs";
-import { sheetPhrases } from "./lib-phrase-sheet.mjs";
+import { sheetPhrases, buildSheet, intakeFromBusiness, loadTemplates, lineProblem } from "./lib-phrase-sheet.mjs";
 
 // The seed queries an industry pack ships (rules/industries/<slug>.json seeds.queries): recalled demand, no volume. A {city} template expands per service-area city.
 // The folder follows PEWP_RULES_DIR like every other ruleset (the mutants runner copies the scripts elsewhere and points it at the real rules).
@@ -65,17 +65,19 @@ export async function run(ctx, { services = [], patterns = [], raw = [], file = 
   const explicit = raw.length > 0 || !!file || !!industry; // seeds the caller named itself (--query, --file, --industry) are not widened with the vocabulary
   const svc = given.length ? given : explicit ? [] : vocab, serviceListFrom = given.length ? "service list (--service)" : svc.length ? "definition vocabulary" : null;
   const listNote = given.length ? "owner-approved service list" : "the definition's vocabulary, proposed for the owner to approve";
-  for (const s of svc) {
-    add(s, `template: bare service (${listNote})`, null, serviceListFrom, s);
-    if (!noPlaces) for (const p of places) for (const pat of pats) add(pat.replaceAll("{service}", s).replaceAll("{city}", p.city).replaceAll("{st}", p.state || "").replace(/\s+/g, " "), `template: service x place x pattern "${pat}" (${listNote})`, p.label, serviceListFrom, s);
+  // PB2G: --service fills the google templates of phrase-templates.json (the lines that name a service), the same templates as the sheet; --pattern is no longer used
+  if (svc.length) {
+    const tpl = loadTemplates(), intake = { ...intakeFromBusiness(b), services: svc.map((v, i) => ({ value: v, source: "answers.vocabulary[" + i + "]" })) };
+    for (const l of buildSheet(intake, tpl, []).lines) if (l.engine === "google" && (l.vars?.service || l.audience === "brand") && !(noPlaces && l.vars.place)) add(l.phrase, l.audience === "brand" ? `brand: template ${l.template} (what people type to find this business itself)` : `template: ${l.template} (${listNote})`, l.place || null, serviceListFrom, l.vars?.service?.value || null);
   }
-  if (svc.length && b.name) add(b.name, "brand: the business name (what people type to find this business itself)", null, "business name");   // PHRASES-KINDS-BRAND
-  for (const q of raw) add(q, "given by the main session", null, "--query (given by the main session)");
-  if (industry) for (const x of packSeeds(industry)) add(x.query, x.source, null, `industry pack ${industry}`);
+  // PB2G: a query the caller names itself is refused when it holds an operator or a URL (the same rule as a sheet line)
+  const plain = (flag, q) => { if (lineProblem({ engine: "google", kind: "query", phrase: String(q ?? "").replace(/\{city\}/gi, "x") || "x", vars: {} }, { google: 1 }) === "operator or URL in the phrase") throw new Usage(`${flag} "${q}": operator or URL in the query (type plain words)`); };
+  for (const q of raw) { plain("--query", q); add(q, "given by the main session", null, "--query (given by the main session)"); }
+  if (industry) for (const x of packSeeds(industry)) { plain("--industry " + industry, x.query); add(x.query, x.source, null, `industry pack ${industry}`); }
   if (file) {
     let txt; try { txt = stripBom(fs.readFileSync(file, "utf8")); } catch (e) { throw new Usage(`--file ${file}: ${e.code === "ENOENT" ? "file not found" : e.message}`); }
     let j = null; if (/\.json$/i.test(file)) { try { j = JSON.parse(txt); } catch (e) { throw new Usage(`--file ${file}: not valid JSON (${e.message})`); } }
-    for (const x of j ? (j.queries || j) : txt.split(/\r?\n/)) add(typeof x === "string" ? x : x.query, `file ${path.basename(file)}`, x?.location || null, `file ${path.basename(file)}`);
+    for (const x of j ? (j.queries || j) : txt.split(/\r?\n/)) { plain("--file " + path.basename(file), typeof x === "string" ? x : x?.query); add(typeof x === "string" ? x : x.query, `file ${path.basename(file)}`, x?.location || null, `file ${path.basename(file)}`); }
   }
   if (!out.size) { const m = "no seeds: pass --service \"<what customers search for>\" (with the places from business.json), --query, or --file, or have the owner state the business vocabulary at intake; the owner approves the list (approve.mjs <target> seeds)"; writeBlocked(ctx, "seeds", m); throw new Blocked(m); }
   return writeStep(ctx, "seeds", { serviceListFrom, placesUsed: noPlaces ? [] : places.map((p) => p.label), patterns: pats, droppedTemplates: dropped, queries: [...out.values()] });
