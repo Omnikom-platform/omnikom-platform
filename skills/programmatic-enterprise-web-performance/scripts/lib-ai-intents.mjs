@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-export const ENGINES = ["chatgpt", "gemini", "perplexity"];
+export const ENGINES = ["chatgpt", "gemini"];
 // the caps per engine: phrase-templates.json "caps" owns these numbers
 function capsFromTemplates() { const c = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "phrase-templates.json"), "utf8")).caps || {}; return Object.fromEntries(ENGINES.map((e) => [e, c[e]])); }
 export const CAPS = capsFromTemplates(); // phrase-templates.json caps
@@ -98,7 +98,7 @@ export function markInstead(list, ctx) {
   });
 }
 
-const nice = (e) => ({ chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity" }[e] || e);
+const nice = (e) => ({ chatgpt: "ChatGPT", gemini: "Gemini" }[e] || e);
 // the reasons in plain words, one sentence each, for the client report; the facts are already clean ("not known" kept)
 export function reasonLines(o) {
   const out = [];

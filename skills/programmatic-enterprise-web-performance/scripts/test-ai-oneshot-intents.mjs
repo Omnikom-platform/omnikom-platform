@@ -66,6 +66,7 @@ async function scenarios(dir) {
     check("case 6: the report text says why the client is or is not recommended in plain words (not known kept) and the page plan turns each 'missing' into a page or a fact to add; report-live and plan-site call them", /Why ChatGPT does or does not recommend the business: Listed second because of the reviews/.test(rl) && /Gemini says is missing about the business online: not known/.test(rl) && pa.length === 1 && /^page or fact to add: A page about recruiting/.test(pa[0]) && /reasonLines\(o\)/.test(repSrc) && /planAdds\(aiDoc\)/.test(planSrc), rl.slice(0, 400) + " | " + JSON.stringify(pa));
     const im = Object.fromEntries((o.insteadMarked || []).map((x) => [x.name, x.mark]));
     check("case 7: the names listed instead are marked: Ivy Finch known competitor, Tom Vale new, Lee Marsh (teammate) related; with no competitor list every name is new, with the reason", im["Ivy Finch"] === "known competitor" && im["Tom Vale"] === "new" && im["Lee Marsh"] === "related" && lib.markInstead && lib.markInstead([{ name: "Tom Vale", urls: [] }], { competitors: [] })[0].reason === "the prep has no competitor list", JSON.stringify(o.insteadMarked));
+    check("case 8: Perplexity is not an engine of the AI questions and has no label (not asked live, M332)", Array.isArray(lib.ENGINES) && !lib.ENGINES.includes("perplexity") && !/perplexity/i.test(fs.readFileSync(path.join(dir, "lib-ai-intents.mjs"), "utf8").replace(/^\s*\/\/.*$/gm, "")), JSON.stringify(lib.ENGINES));
   } finally { rmTmp(tmp); }
   return results;
 }
