@@ -23,6 +23,7 @@ import { locate, markStage } from "./state.mjs";
 import { readJson, writeJson, loadCaptures, normName, nfkc, words, ymd } from "./local-lib.mjs";
 import { fact, isDay } from "./measure-sources.mjs";
 import { findOurs } from "./local-pack.mjs";
+import { sheetPhrases } from "./lib-phrase-sheet.mjs";
 
 const PACE_S = 45;
 export const KM_PER_DEG = 111.32;
@@ -54,7 +55,7 @@ export function cityList(business) {
 }
 
 // plan: cities with sourced centres get points; the rest are BLOCKED with the step that unblocks them.
-export function planGrid({ cities, centers = [], n = 3, spacingKm = 3, queryTemplates = [], language = "en", maxCaptures = 200, only = null, now = new Date() }) {
+export function planGrid({ cities, centers = [], n = 3, spacingKm = 3, queryTemplates = [], phrases = null, language = "en", maxCaptures = 200, only = null, now = new Date() }) {
   const blocked = [], planned = [];
   if (!Number.isInteger(n) || n < 1 || n > 7) return { error: "n must be a whole number from 1 to 7", blocked, planned };
   if (!(spacingKm > 0 && spacingKm <= 25)) return { error: "spacing must be above 0 and at most 25 km", blocked, planned };
@@ -67,9 +68,11 @@ export function planGrid({ cities, centers = [], n = 3, spacingKm = 3, queryTemp
     planned.push({ city, center: { lat: c.lat, lng: c.lng, source: c.source, readAt: c.readAt }, points: gridPoints(c, n, spacingKm) });
   }
   const requests = [];
-  for (const pc of planned) for (const tpl of queryTemplates) {
-    const query = tpl.replace(/\{cityName\}/g, pc.city.split(",")[0].trim()).replace(/\{city\}/g, pc.city);
-    for (const p of pc.points) requests.push({ id: `${slug(pc.city)}__${slug(query)}__${p.id}`, query, queryTemplate: tpl, city: pc.city, point: { id: p.id, row: p.row, col: p.col, lat: p.lat, lng: p.lng, isCenter: p.isCenter }, device: "mobile or desktop, as captured", language, location: fmtLoc(p.lat, p.lng, pc.city), mapsUrl: `https://www.google.com/maps/search/${encodeURIComponent(query)}/@${p.lat.toFixed(5)},${p.lng.toFixed(5)},14z` });
+  // phrases = the lines of the phrase sheet: each is asked for its own place (the city part), a line with no place for every city
+  const tplsOf = (pc) => (phrases ? [...new Set(phrases.filter((l) => !l.place || nfkc(l.place) === nfkc(pc.city.split(",")[0])).map((l) => l.phrase))] : queryTemplates);
+  for (const pc of planned) for (const tpl of tplsOf(pc)) {
+    const query = phrases ? tpl : tpl.replace(/\{cityName\}/g, pc.city.split(",")[0].trim()).replace(/\{city\}/g, pc.city);
+    for (const p of pc.points) requests.push({ id: `${slug(pc.city)}__${slug(query)}__${p.id}`, query, queryTemplate: tpl, city: pc.city, point: { id: p.id, row: p.row, col: p.col, lat: p.lat, lng: p.lng, isCenter: p.isCenter }, device: "mobile or desktop, as captured", language, location: fmtLoc(p.lat, p.lng, pc.city) });
   }
   const over = requests.length > maxCaptures;
   return { n, spacingKm, language, queryTemplates, createdAt: now.toISOString(), planned, blocked, requests: over ? [] : requests, captureCount: requests.length, maxCaptures, over,
@@ -226,15 +229,19 @@ export function runGridPlan(target, { cwd = process.cwd(), n, spacingKm, queries
   const business = readJson(path.join(loc.pewp, "business.json")); const cfg = readJson(path.join(dir, "config.json"), {}) || {};
   const all = cityList(business);
   if (!all.length) return { status: "blocked", blocked: { source: "business.json", reason: "business.json has no locations[].serviceArea cities", unblock: "Add the service-area cities to business.json (intake), e.g. serviceArea: [\"Tracy, CA\", ...]." } };
-  const templates = queries.length ? queries : cfg.queryTemplates || [];
-  if (!templates.length) return { status: "blocked", blocked: { source: "queries", reason: "no query templates for the grid", unblock: "Pass --query \"we buy houses {city}\" (one or more), or set queryTemplates in captures/local/grid/config.json. The owner picks the 1 to 3 queries that matter most; every query multiplies the captures." } };
+  let templates = queries, phrases = null;
+  if (!queries.length) {   // the phrases come from the sheet, only after "sheet ok"
+    try { phrases = sheetPhrases(loc.pewp, "maps").filter((l) => l.kind === "query"); } catch (e) { return { status: "blocked", blocked: { source: "phrase sheet", reason: String(e.message), unblock: "Build the sheet, read it, then say \"sheet ok\": omnikom phrases ok <run folder>." } }; }
+    if (!phrases.length) return { status: "blocked", blocked: { source: "phrase sheet", reason: "the phrase sheet has no maps line", unblock: "Add maps lines to phrases.tsv, then say \"sheet ok\"." } };
+    templates = [...new Set(phrases.map((l) => l.phrase))];
+  }
   const centers = readJson(path.join(dir, "cities.json"), []) || [];
   const only = cities || cfg.cities || null;   // G3: the flag beats the file; a plan narrowed by --cities is remembered in config.json
   const from = cities ? "--cities" : "config.json cities";
   if (!cities && Object.hasOwn(cfg, "cities") && !(Array.isArray(cfg.cities) && cfg.cities.length && cfg.cities.every((c) => typeof c === "string" && c.trim()))) return { status: "blocked", blocked: { source: "config.json", reason: "config.json cities is not a list of city names: it must be a non-empty list of non-empty words, such as [\"Tracy, CA\"]", unblock: "Fix cities in captures/local/grid/config.json, delete the key to plan every city, or run plan with --cities." } };
   const unknown = (only || []).filter((c) => !all.some((a) => nfkc(a) === nfkc(c)));
   if (unknown.length) return { status: "blocked", blocked: { source: from, reason: `${from} holds ${unknown.join(", ")}, not a service-area city of business.json`, unblock: "Name only service-area cities of business.json, in --cities or in cities of captures/local/grid/config.json (delete that key to plan every city)." } };
-  const plan = planGrid({ cities: all, centers, n: n ?? cfg.n ?? 3, spacingKm: spacingKm ?? cfg.spacingKm ?? 3, queryTemplates: templates, language: business?.market?.language || "en", maxCaptures: maxCaptures ?? cfg.maxCaptures ?? 200, only, now });
+  const plan = planGrid({ cities: all, centers, n: n ?? cfg.n ?? 3, spacingKm: spacingKm ?? cfg.spacingKm ?? 3, queryTemplates: templates, phrases, language: business?.market?.language || "en", maxCaptures: maxCaptures ?? cfg.maxCaptures ?? 200, only, now });
   if (plan.error) return { status: "blocked", blocked: { source: "grid settings", reason: plan.error, unblock: "Fix --n / --spacing-km." } };
   if (!plan.planned.length) { log(`grid plan: no city has a sourced centre; BLOCKED cities: ${plan.blocked.map((b) => b.city).join(", ")}`); return { status: "blocked", plan, blocked: { source: "city centres", reason: "no service-area city has a sourced centre, so there is nothing to plan", unblock: plan.blocked[0]?.unblock || "Add the city centres to captures/local/grid/cities.json." } }; }
   fs.mkdirSync(dir, { recursive: true });

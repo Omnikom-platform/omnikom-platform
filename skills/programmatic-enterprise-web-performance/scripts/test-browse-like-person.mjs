@@ -19,8 +19,6 @@ const P = "skills/programmatic-enterprise-web-performance/";
 const PENDING = [
   {"file":"scripts/lib-google-typed.mjs","match":"export const HOME = 'https://www.google.com/?hl=en&gl=us';","row":"A lib-google-typed.mjs:6, :50 (NAVIGATE)","wave":"wave 2"},
   {"file":"scripts/lib-google-typed.mjs","match":"if (!atHome) { await conn.send('Page.enable', {}); await conn.send('Page.navigate', { url:","row":"A lib-google-typed.mjs:6, :50 (NAVIGATE)","wave":"wave 2"},
-  {"file":"scripts/local-grid.mjs","match":"for (const p of pc.points) requests.push({ id: `${slug(pc.city)}__${slug(query)}__${p.id}`","row":"A local-grid.mjs:80 (TYPED-LINK)","wave":"wave 2"},
-  {"file":"scripts/read-bing.mjs","match":"return \"https://www.bing.com/search?q=\" + encodeURIComponent(query);","row":"A read-bing.mjs:62 (NAVIGATE)","wave":"wave 2"},
   {"file":"scripts/request-lane.mjs","match":"export const BING = (q) => \"https://www.bing.com/osjson.aspx?query=\" + encodeURIComponent(","row":"A request-lane.mjs:22-26 (FETCH)","wave":"wave 2"},
   {"file":"scripts/request-lane.mjs","match":"export const GSQ = (q) => \"https://suggestqueries.google.com/complete/search?client=firefo","row":"A request-lane.mjs:22-26 (FETCH)","wave":"wave 2"},
   {"file":"scripts/request-lane.mjs","match":"export const GWS = (q) => \"https://www.google.com/complete/search?client=gws-wiz&xssi=t&hl","row":"A request-lane.mjs:22-26 (FETCH)","wave":"wave 2"},

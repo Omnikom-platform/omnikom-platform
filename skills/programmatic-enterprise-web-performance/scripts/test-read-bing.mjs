@@ -26,10 +26,16 @@ const page = (n, o = {}) => ({ href: "https://www.bing.com/search?q=x", title: "
 const checkPage = () => page(0, { title: "Verify you are human", bodyText: "Please verify you are human to continue", blocks: [] });
 const blankPage = () => page(0, { blocks: [], related: [], asks: [], footer: "" });
 
+import { loadTemplates, writeSheet, markOk } from "./lib-phrase-sheet.mjs";
+// the sheet of the run (phrases.tsv + "sheet ok"): one bing line per request item; the phrase is what the reader types
+function SHEET(pewp, items) {
+  const tpl = loadTemplates(), lines = items.filter((it) => String(it.engine).toLowerCase() === "bing").map((it, i) => ({ engine: "bing", kind: "query", template: "t" + i, phrase: it.query, audience: "buy", place: it.location || "", vars: { place: { value: it.location || "x", source: "answers.places[0]" } } }));
+  writeSheet(pewp, { lines, missing: [], dropped: [], counts: { bing: lines.length }, caps: tpl.caps, probe: {} }); markOk(pewp, tpl);
+}
 function fresh(tmp, n, items, biz = {}) {
   const cwd = path.join(tmp, n), pewp = path.join(cwd, "site-checks", HOST, ".pewp");
   W(path.join(pewp, "business.json"), { name: "Read Bing Test Realty", domain: HOST, market: { country: "US", language: "en" }, vocabulary: ["homes"], offer: "homes", ...biz });
-  if (items) W(path.join(pewp, "research", "capture-requests.json"), { items });
+  if (items) SHEET(pewp, items);
   const serp = path.join(pewp, "captures", "serp");
   return { cwd, pewp, serp, recFile: path.join(serp, "bing-read.json"), rec: () => J(path.join(serp, "bing-read.json")), has: (id) => fs.existsSync(path.join(serp, id + ".bing.json")), cap: (id) => J(path.join(serp, id + ".bing.json")) };
 }
@@ -46,12 +52,13 @@ async function scenarios(dir) {
 
   // one run of the driver with the fake browser: the log says what was asked of it
   async function drive(f, { pages = [], pf = pagesFile("p" + stopN), argv = null, recover = null } = {}) {
-    const log = { loads: [], open: 0, maxOpen: 0, connects: 0, ports: 0, evals: 0, closed: 0, waits: [], recovers: 0 };
+    const log = { loads: [], starts: [], open: 0, maxOpen: 0, connects: 0, ports: 0, evals: 0, closed: 0, waits: [], recovers: 0 };
     const savedDrv = { ...mod.drv }, savedSleep = ace.io.sleep, lines = [];
     mod.drv.workPort = async () => { log.ports++; return 9222; };
     mod.drv.connect = async () => { log.connects++; return { close() {}, send: async () => ({}), listeners: new Set() }; };
-    mod.drv.openPlain = async (c, url) => { log.loads.push(url); log.open++; log.maxOpen = Math.max(log.maxOpen, log.open); return { sessionId: "s", targetId: "t" + log.loads.length }; };
-    mod.drv.navigate = async (c, tab, url) => { log.loads.push(url); };
+    mod.drv.openPlain = async (c, url) => { log.starts.push(url); log.open++; log.maxOpen = Math.max(log.maxOpen, log.open); return { sessionId: "s", targetId: "t" + (log.starts.length) }; };
+    mod.drv.reach = async () => ({ ok: true });
+    mod.drv.type = async (c, tab, query) => { log.loads.push(query); return { ok: true }; };
     mod.drv.evalIn = async () => { log.evals++; return pages[log.loads.length - 1]; };
     mod.drv.closePage = async () => { log.open--; log.closed++; };
     mod.drv.recover = async (c, tab, url) => { log.recovers++; const out = recover ? await recover(c, tab, url) : { outcome: { cleared: false, wall: "throttled" }, tab }; if (out.tab === undefined) out.tab = tab; if (out.outcome && out.outcome.cleared) log.loads.push("recover:" + url); return out; };
@@ -123,20 +130,7 @@ async function scenarios(dir) {
       W(path.join(f.serp, "sacramento-realtor.bing.json"), { query: "sacramento realtor", engine: "bing", capturedAt: old });
       newStops();
       const x = await drive(f, { pages: [page(1)] });
-      check("P2: on disk, a capture 5 days old is not loaded again, one 31 days old is read again and replaced", x.code === 0 && x.log.loads.length === 1 && x.log.loads[0] === mod.addressOf("sacramento realtor") && f.cap("sacramento-realtor").organic.length === 2 && f.cap("tracy-realtor").capturedAt === recent && f.rec().already.join() === "tracy-realtor" && f.rec().read.join() === "sacramento-realtor", JSON.stringify({ code: x.code, loads: x.log.loads, rec: fs.existsSync(f.recFile) ? f.rec() : null }));
-    }
-
-    // ------------------------------------------------------------ P3 the address
-    {
-      const bad = [];
-      for (const q of ["tracy realtor", "a&b=c", 'say "hi"', "café déjà vu", "100% sure+x#y?z", "it's (fine)", "två ord"]) {
-        const a = mod.addressOf(q);
-        let u; try { u = new URL(a); } catch { bad.push("not an address: " + a); continue; }
-        const keys = [...u.searchParams.keys()];
-        if (u.origin !== "https://www.bing.com" || u.pathname !== "/search" || keys.join() !== "q" || u.searchParams.get("q") !== q || u.hash !== "") bad.push(JSON.stringify(q) + " -> " + a);
-        if (!a.startsWith("https://www.bing.com/search?q=") || /[ "&#]/.test(a.slice("https://www.bing.com/search?q=".length))) bad.push("raw characters in " + a);
-      }
-      check("P3: the address of a query is https://www.bing.com/search?q=<encoded> and nothing but q (spaces, an ampersand, a quote, non-ASCII words, a hash)", bad.length === 0, bad.join(" | "));
+      check("P2: on disk, a capture 5 days old is not loaded again, one 31 days old is read again and replaced", x.code === 0 && x.log.loads.length === 1 && x.log.loads[0] === "sacramento realtor" && f.cap("sacramento-realtor").organic.length === 2 && f.cap("tracy-realtor").capturedAt === recent && f.rec().already.join() === "tracy-realtor" && f.rec().read.join() === "sacramento-realtor", JSON.stringify({ code: x.code, loads: x.log.loads, rec: fs.existsSync(f.recFile) ? f.rec() : null }));
     }
 
     // ------------------------------------------------------------ P4 the capture, accepted by the real importer
@@ -236,7 +230,7 @@ async function scenarios(dir) {
       const bad = [], rec = fs.existsSync(f.recFile) ? f.rec() : null, ids = ["q-one", "q-two", "q-three"];
       if (x.code !== 0) bad.push("exit " + x.code);
       if (!ids.every((i) => f.has(i)) || f.has("q-four") || f.has("q-five") || f.has("q-google")) bad.push("captures on disk");
-      if (x.log.loads.join("|") !== ["q one", "q two", "q three", "q four"].map((q) => mod.addressOf(q)).join("|")) bad.push("loads " + JSON.stringify(x.log.loads));
+      if (x.log.loads.join("|") !== ["q one", "q two", "q three", "q four"].map((q) => q).join("|")) bad.push("loads " + JSON.stringify(x.log.loads));
       if (x.log.waits.join() !== [8, 45, 8, 45, 8, 45, 8].join()) bad.push("waits " + x.log.waits.join());
       if (x.log.maxOpen !== 1 || x.log.open !== 0 || x.log.connects !== 1) bad.push("tabs: max " + x.log.maxOpen + ", still open " + x.log.open + ", connections " + x.log.connects);
       if (x.log.recovers !== 1) bad.push("the ladder ran " + x.log.recovers + " times");
@@ -248,10 +242,10 @@ async function scenarios(dir) {
       }
       if (!/^READ: bing 3 read, 0 already there, 2 left, blocked: .+$/.test(x.last)) bad.push("last line: " + x.last);
       const c1 = f.has("q-one") ? f.cap("q-one") : null;
-      if (!c1 || c1.organic[0].url !== "https://site1-a.test/" || c1.organic[1].position !== 2 || c1.browser !== "work browser" || c1.device !== "desktop" || !/asked for mobile; read in a desktop window/.test(c1.notes)) bad.push("first capture " + JSON.stringify(c1));
+      if (!c1 || c1.organic[0].url !== "https://site1-a.test/" || c1.organic[1].position !== 2 || c1.browser !== "work browser" || c1.device !== "desktop") bad.push("first capture " + JSON.stringify(c1));
       const c2 = f.has("q-two") ? f.cap("q-two") : null;
       if (!c2 || c2.device !== "desktop" || /asked for/.test(c2.notes)) bad.push("a query asked for on both devices: " + JSON.stringify(c2 && c2.notes));
-      if (x.log.loads.filter((u) => u === mod.addressOf("q two")).length !== 1) bad.push("q two is loaded " + x.log.loads.filter((u) => u === mod.addressOf("q two")).length + " times");
+      if (x.log.loads.filter((u) => u === "q two").length !== 1) bad.push("q two is loaded " + x.log.loads.filter((u) => u === "q two").length + " times");
       check("P8: three pages then a check the ladder does not clear: three captures written, the waits are exactly the after-load and gap seconds in order, one tab, the ladder ran once, NO stop file, the record names the blocked query with no until, the last line, exit 0", bad.length === 0, bad.join(" | "));
     }
 
@@ -291,7 +285,7 @@ async function scenarios(dir) {
       if (badGap.code !== 2 || !/gapSeconds/.test(badGap.lines.join("\n")) || !nothingOpened(badGap)) bad.push("gap 44 in the file -> exit " + badGap.code + " " + badGap.lines.join(" / "));
       const noReq = fresh(tmp, "p11b", null);
       const nr = await drive(noReq, { pages: [page(1)] });
-      if (nr.code !== 3 || !/^BLOCKED: .*capture-requests\.json/.test(nr.last) || !nothingOpened(nr)) bad.push("no request file -> exit " + nr.code + " " + nr.last);
+      if (nr.code !== 3 || !/^BLOCKED: no phrase sheet/.test(nr.last) || !nothingOpened(nr)) bad.push("no request file -> exit " + nr.code + " " + nr.last);
       check("P11: the command line: no flag changes a wait (--gap and others are exit 2), a bad pace block in the file is exit 2 with its key, no request file is BLOCKED, each with nothing opened", bad.length === 0, bad.join(" | "));
     }
 
@@ -320,13 +314,12 @@ const RB = "read-bing.mjs";
 const MUTANTS = [
   { name: "the gap is not waited", patches: [{ file: RB, from: 'if (i > 0) await pause(pace.gapSeconds, "gap before the next load");', to: "" }], expect: [/^P8:/] },
   { name: "a gap of 44 is accepted", patches: [{ file: RB, from: "const MIN_GAP_SECONDS = GAP_MS / 1000;", to: "const MIN_GAP_SECONDS = GAP_MS / 1000 - 1;" }], expect: [/^P1:/] },
-  { name: "a second tab is opened", patches: [{ file: RB, from: "if (!tab) tab = await drv.openPlain(cdp, address); else await drv.navigate(cdp, tab, address);", to: "tab = await drv.openPlain(cdp, address);" }], expect: [/^P8:/] },
+  { name: "a second tab is opened", patches: [{ file: RB, from: "        if (!tab) {\n          tab = await drv.openPlain(cdp, START_PAGE);", to: "        if (true) {\n          tab = await drv.openPlain(cdp, START_PAGE);" }], expect: [/^P8:/] },
   { name: "a 429 does not stop", patches: [{ file: RB, from: "if (status === 429 || status === 403)", to: "if (status === 403)" }], expect: [/^P5:/, /^P9: a 429/] },
   { name: "an empty capture is written when nothing matched", patches: [{ file: RB, from: "if (!(matched > 0)) return { act: \"notread\", why: NOT_MATCHED };", to: "" }], expect: [/^P5:/] },
-  { name: "a query asked for on two devices is loaded twice", patches: [{ file: RB, from: "key = id;", to: 'key = id + "|" + device;' }], expect: [/^P2:/, /^P8:/] },
-  { name: "a capture read in the desktop window says mobile", patches: [{ file: RB, from: 'browser: "work browser", device: "desktop",', to: 'browser: "work browser", device: devices[0],' }], expect: [/^P4:/, /^P8:/] },
+  { name: "a query asked for on two devices is loaded twice", patches: [{ file: RB, from: "key = id;", to: 'key = id + "|" + device;' }], expect: [/^P2:/] },
+  { name: "a capture read in the desktop window says mobile", patches: [{ file: RB, from: 'browser: "work browser", device: "desktop",', to: 'browser: "work browser", device: devices[0],' }], expect: [/^P4:/] },
   { name: "a capture that exists is read again", patches: [{ file: RB, from: "if (age !== null && age <= FRESH_DAYS) {", to: "if (false) {" }], expect: [/^P2:/] },
-  { name: "the address carries more than q", patches: [{ file: RB, from: 'return "https://www.bing.com/search?q=" + encodeURIComponent(query);', to: 'return "https://www.bing.com/search?q=" + encodeURIComponent(query) + "&setlang=en";' }], expect: [/^P3:/] },
   { name: "a wall that does not clear is not recorded blocked", patches: [{ file: RB, from: "blocked = { reason };", to: "blocked = null;" }], expect: [/^P8:/, /^P9:/] },
   { name: "a cleared wall is not re-read", patches: [{ file: RB, from: "if (rc.outcome && rc.outcome.cleared && tab) {", to: "if (false) {" }], expect: [/^P9r:/] },
   { name: "two pages that match nothing do not end the run", patches: [{ file: RB, from: "if (notRead >= 2) {", to: "if (notRead >= 99) {" }], expect: [/^P5: two pages/] },
