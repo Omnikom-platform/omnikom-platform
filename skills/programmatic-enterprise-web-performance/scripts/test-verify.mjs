@@ -91,7 +91,7 @@ const MUTANTS = [
   { name: "the owner's mutant: every value compares MATCH, a changed number is not seen", patches: [{ file: "verify.mjs", from: 'if (a === b) return "MATCH";', to: 'return "MATCH";' }], expect: [/^owner:/] },
   { name: "UNPROVEN rows are dropped from the table", patches: [{ file: "verify.mjs", from: "const push = (r) => rows.push(", to: 'const push = (r) => r.verdict === "UNPROVEN" ? 0 : rows.push(' }], expect: [/^run: a number that says no place/] },
   { name: "verify-ai is given every row, not only the UNPROVEN ones", patches: [{ file: "verify-ai.mjs", from: '.filter((r) => r.verdict === "UNPROVEN"); }', to: '; }' }], expect: [/^ai off: the verify-ai input/] },
-  { name: "client-copy waits for verify-ai again", patches: [{ file: "../pipeline.json", from: '"analysis-judge",\n    "verify"\n   ]', to: '"analysis-judge",\n    "verify",\n    "verify-ai"\n   ]' }], expect: [/^manifest: client-copy/] },
+  { name: "client-copy waits for verify-ai again", patches: [{ file: "../pipeline.json", from: '"audit-writer",\n    "verify"\n   ]', to: '"audit-writer",\n    "verify",\n    "verify-ai"\n   ]' }], expect: [/^manifest: client-copy/] },
 ];
 
 if (isMain(import.meta.url)) {
