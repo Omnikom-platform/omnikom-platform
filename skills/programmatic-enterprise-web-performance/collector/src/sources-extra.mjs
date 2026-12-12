@@ -83,7 +83,9 @@ function extractTrends() {
   const regions = rows('[aria-label*="region" i] li, .geo-widget-wrapper li, [data-id] .label-text');
   return { robot: false, regions };
 }
-export async function trends(service, geo, { egress = 'us', clientState = null, read = readPage, usRead = usBrowserRead, pace: paceFn = pace } = {}) {   // read, usRead, pace = test seams
+// the typed Trends read cannot set a region: the exit decides it. Record the exit's region when known, else null and a note.
+const regionOf = (exitRegion) => exitRegion ? { geo: exitRegion } : { geo: null, note: 'region follows the exit' };
+export async function trends(service, geo, { egress = 'us', clientState = null, read = readPage, usRead = usBrowserRead, pace: paceFn = pace, exitRegion = null } = {}) {   // read, usRead, pace = test seams; exitRegion = the region of the exit when the run knows it
   await paceFn();
   const url = null;   // Trends is reached by its name and the term typed in its box (the region is the exit's own)
   let ex = null;
@@ -91,10 +93,10 @@ export async function trends(service, geo, { egress = 'us', clientState = null, 
     const r = await read({ url, reach: { engine: 'trends', query: service }, selector: 'widget, .widget, trends-widget', egress, device: 'desktop', profileId: 'trends-' + service.replace(/\W/g, '').slice(0, 16), extract: 'basic', evaluate: extractTrends, waitMs: 5000 });
     ex = r.extracted;
   } catch { ex = null; }  // the datacenter path is IP-walled for Trends; fall through to the US real-Edge reader
-  if (ex && !ex.robot && (ex.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: ex.regions, client: { state: clientState }, source: 'google-trends', at: Date.now() };
+  if (ex && !ex.robot && (ex.regions || []).length) return { service, period: 'past 12 months', ...regionOf(exitRegion), address: url, regions: ex.regions, client: { state: clientState }, source: 'google-trends', at: Date.now() };
   // Walled fallback: read the interest-by-region series through the US real, non-headless Edge (us-browser-reader).
   const fb = await usRead({ which: 'trends', query: service, geo: geo || 'US' }).catch(() => null);
-  if (fb && !fb.robot && (fb.regions || []).length) return { service, period: 'past 12 months', geo: geo || 'US', address: url, regions: fb.regions, client: { state: clientState }, source: 'us-browser-reader', at: Date.now() };
+  if (fb && !fb.robot && (fb.regions || []).length) return { service, period: 'past 12 months', ...regionOf(exitRegion), address: url, regions: fb.regions, client: { state: clientState }, source: 'us-browser-reader', at: Date.now() };
   return null; // no fake number: skip -> no capture, importer sees fewer rows
 }
 
