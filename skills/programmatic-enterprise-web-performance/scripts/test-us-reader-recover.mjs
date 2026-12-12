@@ -171,7 +171,13 @@ T('m5: a relative path or a junction into the repo is refused too, and nothing l
     if (wroteJ) fs.rmSync(target, { recursive: true, force: true, maxRetries: 3 });
     assert.equal(wroteJ, false, 'a junction into the repo wrote a capture inside the repo');
     assert.equal(b.wallCapture, 'refused-in-repo');
-  } finally { fs.rmdirSync(link); }                              // removes the link only, never the folder it points at
+  } finally {
+    // remove the link itself, never what it points at: unlink takes a Linux symlink and a Windows junction; rmdir is the fallback for an
+    // old Windows junction (rmdir on a Linux symlink is ENOTDIR, CI 48908759293); never rmSync recursive, which could walk into the repo
+    try { fs.unlinkSync(link); } catch { fs.rmdirSync(link); }
+  }
+  assert.equal(fs.existsSync(link) || (() => { try { fs.lstatSync(link); return true; } catch { return false; } })(), false, 'the link was left behind');
+  assert.ok(fs.existsSync(path.join(HERE, 'test-us-reader-recover.mjs')), 'the cleanup reached into the folder the link points at');
 });
 
 T('m3: at most one capture per exit and wall kind per run', async () => {
