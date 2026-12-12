@@ -2400,6 +2400,7 @@
   },
   {
    "id": "client-copy",
+   "hold": "held: the client copy is written by the AUDIT-WRITER step; owner 19:19",
    "station": "report",
    "module": "report",
    "what": "the client's report of 6 to 8 pages, printed from the judge's analysis: one html and one numbers sheet, every number read from a file of the run through the pointers the number guard checked (always a draft: a final copy needs a sign-off)",
@@ -2443,6 +2444,7 @@
   },
   {
    "id": "client-copy-pdf",
+   "hold": "held: the client copy is written by the AUDIT-WRITER step; owner 19:19",
    "station": "report",
    "module": "report",
    "what": "the copy printed to a PDF with headless Chrome on the shared profile, and the print checked (page count, no blank page)",

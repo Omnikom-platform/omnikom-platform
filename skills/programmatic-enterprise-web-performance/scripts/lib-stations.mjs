@@ -25,7 +25,7 @@ export const SOURCE_RULED = "source-ruled";
 // the client profile reads them as NOT APPLICABLE, never as missing.
 export const NOT_APPLICABLE_RULES = [...RULE_IDS, "manager"];
 
-export const STATES = ["RUN", "SKIPPED", "BLOCKED", "WAITING", "PARTIAL", "FAILED", "NOT RUN"];
+export const STATES = ["RUN", "SKIPPED", "BLOCKED", "WAITING", "PARTIAL", "FAILED", "NOT RUN", "HELD"];
 
 export class StationError extends Error {
   constructor(message, exit = 1) { super(message); this.name = "StationError"; this.exit = exit; }
@@ -38,7 +38,7 @@ export function stationsOf(manifest) {
 }
 
 const byRule = (row) => row.state === "SKIPPED" && Boolean(row.rule);
-export const kindOf = (row) => (row.state === "RUN" ? "done" : row.state === "NOT RUN" ? "not-run" : byRule(row) ? "by-rule" : "judge");
+export const kindOf = (row) => (row.state === "RUN" ? "done" : row.state === "NOT RUN" ? "not-run" : row.state === "HELD" || byRule(row) ? "by-rule" : "judge");
 // THE ONE TEST OF "THIS RULING COUNTS" (AB-11), used by the sheet below and by the runner (tools/omnikom-cli/lib/seo-run.mjs): the ruling says "not gathered", its state and detail
 // equal the row of THIS run, the row is one an agent judges, the step is not an approval (isApproval: an approval is signed, never ruled away) and the row does not only wait (waitsOnly: judge what it waits for).
 // def is the step of the manifest; without it the approval check is left out. stateOf(id) gives the state of a step; without it a "written by" row counts as waiting (fail closed).
