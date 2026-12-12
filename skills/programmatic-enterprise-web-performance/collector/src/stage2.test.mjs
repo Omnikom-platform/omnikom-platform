@@ -127,6 +127,7 @@ test('a wall outcome line carries wall=<kind> and the first 160 characters of th
 
 test('wallKindOf names the wall: checkbox, image-grid, sorry, status', () => {
   assert.equal(wallKindOf({ wall: 'image-challenge', text: '' }), 'image-grid');
+  assert.equal(wallKindOf({ wall: 'image-challenge', status: 429, text: '' }), 'image-grid');
   assert.equal(wallKindOf({ wall: 'robot-check', text: 'Verify you are human' }), 'checkbox');
   assert.equal(wallKindOf({ wall: 'throttled', text: '' }), 'status');
   assert.equal(wallKindOf({ status: 429, text: '' }), 'status');

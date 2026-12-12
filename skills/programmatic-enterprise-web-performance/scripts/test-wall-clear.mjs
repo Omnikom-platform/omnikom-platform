@@ -77,10 +77,40 @@ async function scenarios(dir) {
   // 13: a bot check on a 200 page (no throttle status) that never clears also never reaches the restart
   { const o = io({ wallSeq: [true], onReload: () => {}, onRestart: () => {} });
     const r = await clearWall(o); eq([r.cleared, r.wall, r.restarts, o.ev.includes('restart')], [false, 'robot-check', 0, false], '13: a 200 check page that never clears ends robot-check, restart never called'); }
+  // 14 (WALL-GRID-DETECT): a 429 sorry page, checkbox clicked once, then a challenge frame shows: the ladder ends at once as image-challenge, no 2nd click, no reload
+  { let grid = false; const o = io({ wallSeq: [true], statusSeq: [429], onClick: () => { grid = true; }, onReload: () => {}, onRestart: () => {} });
+    o.imagePresent = async () => grid;
+    const r = await clearWall(o); const clicks = o.ev.filter((e) => Array.isArray(e) && e[0] === 'click');
+    eq([r.cleared, r.wall, r.clicks, r.reloads, r.restarts], [false, 'image-challenge', 1, 0, 0], '14: a grid after the click on a 429 page ends the ladder as image-challenge');
+    eq([clicks.length, clicks[0] && clicks[0][1], clicks[0] && clicks[0][2], o.ev.length], [1, 100 + Math.min(30, 300 * 0.12), 235, 1], '14: exactly one click at the checkbox box, nothing after the grid showed'); }
+  // 15: imagePresent of lib-wall-io against a fake document: only a present AND visible challenge frame counts
+  const wio = await import(pathToFileURL(path.join(dir, 'lib-wall-io.mjs')).href + '?' + Math.random());
+  const mkEl = (kind, { w = 300, h = 400, display = 'block', visibility = 'visible', parent = null } = {}) => ({ kind, nodeType: 1, parentElement: parent, style: { display, visibility }, getBoundingClientRect: () => ({ x: 10, y: 20, width: w, height: h }) });
+  const mkIo = (els) => { const doc = { querySelectorAll: (sel) => els.filter((e) => (e.kind === 'image') === /bframe|hcaptcha/.test(sel)), querySelector(sel) { return this.querySelectorAll(sel)[0] || null; } };
+    const gcs = (e) => e.style; const clicks = [];
+    return { clicks, io: wio.wallIo({ readText: async () => 'unusual traffic', evalJS: async (x) => new Function('document', 'getComputedStyle', 'return ' + x)(doc, gcs), reload: async () => {}, clickXY: async (x, y) => { clicks.push([x, y]); }, sleep: async () => {} }) }; };
+  { const m = mkIo([]); eq(await m.io.imagePresent(), false, '15a: a results page with images and no challenge frame is no grid'); }
+  { const m = mkIo([mkEl('image', { w: 0, h: 0 })]); eq(await m.io.imagePresent(), false, '15b: a bframe with no size (hidden at load) is no grid'); }
+  { const m = mkIo([mkEl('image', { parent: mkEl('x', { visibility: 'hidden' }) })]); eq(await m.io.imagePresent(), false, '15c: a bframe in a hidden ancestor is no grid'); }
+  { const m = mkIo([mkEl('image', { display: 'none' })]); eq(await m.io.imagePresent(), false, '15d: a bframe with display none is no grid'); }
+  { const m = mkIo([mkEl('image')]); eq(await m.io.imagePresent(), true, '15e: a visible bframe is a grid'); }
+  // 16: the real wallIo on a 429 sorry page: hidden bframe + checkbox -> the checkbox is clicked once; the frame then shows -> grid, no more clicks
+  { const frame = mkEl('image', { w: 0, h: 0 }); const cb = mkEl('box', { w: 300, h: 70 }); cb.kind = 'checkbox';
+    const doc = { querySelectorAll: (sel) => (/bframe|hcaptcha/.test(sel) ? [frame] : [cb]), querySelector(sel) { return this.querySelectorAll(sel)[0] || null; } }; const clicks = []; let reloads = 0;
+    const wi = wio.wallIo({ readText: async () => 'unusual traffic', evalJS: async (x) => new Function('document', 'getComputedStyle', 'return ' + x)(doc, (e) => e.style), reload: async () => { reloads++; }, clickXY: async (x, y) => { clicks.push([x, y]); frame.getBoundingClientRect = () => ({ x: 0, y: 0, width: 400, height: 500 }); }, sleep: async () => {}, status: async () => 429 });
+    const r = await clearWall(wi); eq([r.cleared, r.wall, clicks.length, reloads], [false, 'image-challenge', 1, 0], '16: hidden bframe is not a grid, the checkbox is clicked once, the shown frame ends it with no more click or reload'); }
+  // 17 (review): a grid on a bare 429 page (no challenge text) also stops at once: no restart, no reload, no click (the tab restart is for a status wall, not a grid)
+  { const o = io({ wallSeq: [false], statusSeq: [429], image: true, onReload: () => {}, onRestart: () => {} });
+    const r = await clearWall(o); eq([r.cleared, r.wall, r.restarts, r.reloads, r.clicks, o.ev.length], [false, 'image-challenge', 0, 0, 0, 0], '17: a grid on a bare 429 page stops at once, the tab is not restarted'); }
   
   return results;
 }
 const MUTANTS = [
+  { name: 'm1 the grid check skips throttled pages again', patches: [{ file: 'lib-wall-clear.mjs', from: "if (await imagePresent()) {", to: "if (!thr && await imagePresent()) {" }], expect: [/^14:/, /^16:/] },
+  { name: 'm2 a click inside the grid frame after it shows', patches: [{ file: 'lib-wall-clear.mjs', from: "if (await imagePresent()) { outcome", to: "if (await imagePresent()) { const g = await boxOf(); if (g) await clickXY(g.x, g.y); outcome" }], expect: [/^14:/, /^16:/] },
+  { name: 'm3 the visibility test (size) dropped', patches: [{ file: 'lib-wall-io.mjs', from: "if(!(r.width>0&&r.height>0))continue;", to: "" }], expect: [/^15b:/, /^16:/] },
+  { name: 'm4 the hidden-ancestor test dropped', patches: [{ file: 'lib-wall-io.mjs', from: "s.display==='none'||s.visibility==='hidden'", to: "false" }], expect: [/^15c:/, /^15d:/] },
+  { name: 'm5 a grid on a bare status page restarts the tab', patches: [{ file: 'lib-wall-clear.mjs', from: "if (outcome.wall === 'image-challenge') return", to: "if (false) return" }], expect: [/^17:/] },
   { name: 'a 429 check page skips the box', patches: [{ file: 'lib-wall-clear.mjs', from: 'const b = (thr && !lk) ? null : await boxOf();', to: 'const b = thr ? null : await boxOf();' }], expect: [/^10:/, /^11:/] },
   { name: 'a restart is allowed on a bot check', patches: [{ file: 'lib-wall-clear.mjs', from: 'if (restart && !sawCheck && restarts < maxRestarts)', to: 'if (restart && restarts < maxRestarts)' }], expect: [/^11:/, /^12:/] },
   { name: 'a bot check on a 200 page may restart', patches: [{ file: 'lib-wall-clear.mjs', from: 'const lk = await look(); if (lk) sawCheck = true;', to: 'const lk = await look(); if (lk && thr) sawCheck = true;' }], expect: [/^13:/] },

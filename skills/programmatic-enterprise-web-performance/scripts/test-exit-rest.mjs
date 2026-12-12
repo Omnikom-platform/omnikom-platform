@@ -61,6 +61,11 @@ async function scenarios(dir) {
   const r6us3 = r6.reads.filter((r) => r.e === "us3");
   const r6line = r6.lines.find((l) => /^job serp "b" /.test(l)) || "";
   check("R6: an image-grid wall (status 200, BLOCK) rests its exit too: us3 gets no second read and the line says WALL_HELD us3 rest=2m", r6.out !== "HUNG" && r6us3.length === 1 && / wall=image-challenge .*BLOCKED: WALL_HELD us3 rest=2m$/.test(r6line), JSON.stringify({ reads: r6.reads.map((r) => r.e + ":" + r.q).join(","), r6line }));
+  // R8 (WALL-GRID-DETECT): an image grid on a 429 page (wall image-challenge) rests its exit 2 min, and 4 min on its second grid
+  const GRID429 = { result: "BLOCK", status: 429, wall: "image-challenge", wallText: "x" };
+  const r8 = await stage([job("a", "us3"), job("b", "us3"), job("c", "us3")], (j, n) => (n <= 2 ? GRID429 : false));
+  const r8l = r8.lines.filter((l) => /^job /.test(l) && /WALL_HELD/.test(l)).map((l) => (/wall=image-grid|wall=image-challenge/.test(l) ? "grid " : "x ") + (l.match(/rest=\d+m/) || [""])[0]);
+  check("R8: a grid on a 429 page rests its exit: rest=2m, then rest=4m on its second grid", r8.out !== "HUNG" && r8l.length === 2 && /rest=2m/.test(r8l[0]) && /rest=4m/.test(r8l[1]), JSON.stringify({ r8l, lines: r8.lines.filter((l) => /^job /.test(l)) }));
   // R7: the rule text says what the code does (CLAUDE.md rule 4 and its copy in docs/product/11-rules.md rule 28): any wall, never only a 429/403/503
   const repo = path.resolve(here, "..", "..", "..");
   const flat = (f) => fs.readFileSync(path.join(repo, f), "utf8").replace(/\s+/g, " ");

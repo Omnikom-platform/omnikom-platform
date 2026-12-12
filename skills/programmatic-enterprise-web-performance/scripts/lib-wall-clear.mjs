@@ -18,7 +18,7 @@ export async function clearWall(io, { maxReloads = 3, maxClicks = 2, maxRestarts
       const thr = await throttled();
       const lk = await look(); if (lk) sawCheck = true;                                                  // the page is classed by what it shows: the check text, not the status alone
       if (!lk && !thr) { outcome = { cleared: true }; break; }                               // clean: neither the challenge text nor a throttle status
-      if (!thr && await imagePresent()) { outcome = { cleared: false, wall: 'image-challenge' }; break; } // never solve a grid
+      if (await imagePresent()) { outcome = { cleared: false, wall: 'image-challenge' }; break; } // never solve a grid; checked on every pass, a 429 sorry page included (WALL-GRID-DETECT)
       const b = (thr && !lk) ? null : await boxOf();                                                     // a bare 429/403/503 has no checkbox: refresh; a 429 that shows the check gets the click first
       if (b) sawBox = true;
       if (b && clicks < maxClicks) { await clickXY(b.x + Math.min(30, b.w * 0.12), b.y + b.h / 2); clicks++; totalClicks++; await sleep(); continue; } // click a present checkbox first
@@ -27,6 +27,7 @@ export async function clearWall(io, { maxReloads = 3, maxClicks = 2, maxRestarts
       break;
     }
     if (outcome.cleared) return { cleared: true, reloads: totalReloads, clicks: totalClicks, restarts };
+    if (outcome.wall === 'image-challenge') return { cleared: false, reloads: totalReloads, clicks: totalClicks, restarts, wall: outcome.wall }; // a grid stops at once: no tab restart either
     if (restart && !sawCheck && restarts < maxRestarts) { await restart(); restarts++; await sleep(); continue; }     // "and if that doesn't work the tab restarts"
     return { cleared: false, reloads: totalReloads, clicks: totalClicks, restarts, wall: outcome.wall };
   }
