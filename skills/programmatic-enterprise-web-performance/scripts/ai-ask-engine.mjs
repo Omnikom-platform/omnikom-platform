@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { context } from './research-lib.mjs';
 import { clearWall } from './lib-wall-clear.mjs';
 import { sittingName, sittingDir as sittingDirOf } from './lib-sitting.mjs';
-import { reachEngine, START_PAGE } from './lib-reach-engine.mjs';   // the engine is reached by its name from the start page, never by a built link (CLAUDE.md rule 4)
+import { reachEngine, reachedConn, START_PAGE } from './lib-reach-engine.mjs';   // the engine is reached by its name from the start page, never by a built link (CLAUDE.md rule 4)
 import { signalsFromEnv } from './lib-signals.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2), pos = [], opt = new Map();
@@ -55,14 +55,15 @@ async function run(engine){
   if(!target||!target.webSocketDebuggerUrl){ target=await fetch(openUrl,{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>null); }
   if(!target||!target.webSocketDebuggerUrl){say(engine+': could not open a fresh tab');asked[engine]={asked:false,blocked:'no tab'};return;}
   say(engine+': fresh tab '+String(target.id).slice(0,8));
-  const ws=new WebSocket(target.webSocketDebuggerUrl);
+  let ws=new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((r,j)=>{ws.addEventListener('open',r);ws.addEventListener('error',j);});
   let id=0;const pend=new Map();let answerReqId=null;let streamBuf='';const streamChunks=[];let lastChunkAt=0;let armed=false;
-  ws.addEventListener('message',ev=>{const m=JSON.parse(ev.data);
+  const onMsg=ev=>{const m=JSON.parse(ev.data);
    if(m.id&&pend.has(m.id)){pend.get(m.id)(m);pend.delete(m.id);return;}
    if(C.wake==='network'&&m.method==='Network.responseReceived'){const mt=(m.params.response&&m.params.response.mimeType)||'';const u=m.params.response.url||'';const re=new RegExp(C.streamRe||'conversation','i');if(armed&&!answerReqId&&(re.test(mt)||re.test(u))){answerReqId=m.params.requestId;}}
    if(C.wake==='network'&&m.method==='Network.dataReceived'&&m.params.requestId===answerReqId&&m.params.data){streamChunks.push(m.params.data);lastChunkAt=Date.now();}
-  });
+  };
+  ws.addEventListener('message',onMsg);
   const cmd=(me,pa={})=>new Promise(r=>{const i=++id;pend.set(i,r);ws.send(JSON.stringify({id:i,method:me,params:pa}));});
   const evalJS=async(e,g=false,ms=20000)=>{const r=await Promise.race([cmd('Runtime.evaluate',{expression:e,returnByValue:true,awaitPromise:true,userGesture:g}),new Promise(res=>setTimeout(()=>res('__TO__'),ms))]);if(r==='__TO__')return '__EVAL_TIMEOUT__';return r&&r.result&&r.result.result?r.result.result.value:undefined;};
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -77,9 +78,23 @@ async function run(engine){
   // force the tab to render and own the clipboard even when the window is backgrounded (owner 2026-12-02: the page needs focus to render + copy). CDP-native, steals no desktop focus.
   try{await cmd('Emulation.setFocusEmulationEnabled',{enabled:true});}catch(e){}
   // reach the engine like a person: type its name in the start page's box, pick its result by host (lib-reach-engine.mjs); PEWP_SIGNALS switches the human signals
-  const reach=await reachEngine({send:async(me,pa)=>{const r=await cmd(me,pa);return (r&&r.result)||{};}},engine,{signals:signalsFromEnv()});
+  // a result that opens in a NEW tab is adopted: this one conn moves its socket to that tab (the old tab is closed by the reach step) and keeps its message handler
+  let tabId=target.id; const tabs=[];
+  const rconn={ targetId:tabId,
+    send:async(me,pa)=>{const r=await cmd(me,pa);return (r&&r.result)||{};},
+    listTargets:async()=>({targetInfos:(await fetch(base+'/json/list',{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>[])).map(t=>({targetId:t.id,type:t.type,url:t.url}))}),
+    closeTab:async(id)=>{await fetch(base+'/json/close/'+id,{signal:AbortSignal.timeout(5000)}).catch(()=>{});},
+    adopt:async({targetId})=>{
+      const list=await fetch(base+'/json/list',{signal:AbortSignal.timeout(8000)}).then(r=>r.json()).catch(()=>[]);
+      const t=list.find(x=>x.id===targetId); if(!t||!t.webSocketDebuggerUrl) return null;
+      const w2=new WebSocket(t.webSocketDebuggerUrl); await new Promise((r,j)=>{w2.addEventListener('open',r);w2.addEventListener('error',j);});
+      w2.addEventListener('message',onMsg); try{ws.close();}catch(e){} ws=w2; tabId=targetId; rconn.targetId=targetId; tabs.push(targetId);
+      await cmd('Runtime.enable');await cmd('Page.enable');if(C.wake==='network'){await cmd('Network.enable');}
+      return {sessionId:null,conn:rconn};
+    } };
+  const reach=await reachEngine(rconn,engine,{signals:signalsFromEnv()});
   if(!reach.ok){ say(engine+': not reached: '+reach.blocked+' (default search host '+reach.defaultSearchHost+')'); asked[engine]={asked:false,blocked:'not reached'}; ws.close(); return; }
-  try{await cmd('Emulation.setFocusEmulationEnabled',{enabled:true});}catch(e){}
+  try{await reachedConn(reach,rconn).send('Emulation.setFocusEmulationEnabled',{enabled:true});}catch(e){}
   // owner 2026-12-02 ("check box on the gpt page not being checked"): clear a Cloudflare/robot interstitial (e.g. ChatGPT's "Just a moment...") the sanctioned way —
   // hard-reload a few times, then at most two trusted CDP checkbox clicks; an image grid is a true wall and is never solved (lib-wall-clear.mjs, owner 2026-12-01).
   let blocked=null;

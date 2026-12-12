@@ -31,7 +31,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { recoverWall } from '../../scripts/lib-wall-io.mjs';
 import { googleTyped } from '../../scripts/lib-google-typed.mjs';
-import { START_PAGE, reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
+import { START_PAGE, reachEngine, reachedConn, typeQuery } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
 import { writeKept } from './keep-pages.mjs';
 import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mjs imports only pool.mjs
 
@@ -63,16 +63,23 @@ export async function exitIsUS(socksPort = portForExit('us')) {
 // ---- a tiny raw-CDP client over one page target's WebSocket ----
 async function httpJson(url) { const r = await fetch(url, { signal: AbortSignal.timeout(8000) }); return r.json(); }
 function cdpConn(wsUrl) {
-  const ws = new WebSocket(wsUrl);
+  let ws;
   let nextId = 1; const pending = new Map(); const listeners = new Set();
-  const ready = new Promise((res, rej) => { ws.onopen = () => res(); ws.onerror = () => rej(new Error('cdp ws error')); });
-  ws.onmessage = (ev) => {
-    let m; try { m = JSON.parse(ev.data); } catch { return; }
-    if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
-    else if (m.method) for (const fn of listeners) try { fn(m); } catch {}
+  const open = (url) => {
+    ws = new WebSocket(url);
+    const w = ws;
+    w.onmessage = (ev) => {
+      let m; try { m = JSON.parse(ev.data); } catch { return; }
+      if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
+      else if (m.method) for (const fn of listeners) try { fn(m); } catch {}
+    };
+    return new Promise((res, rej) => { w.onopen = () => res(); w.onerror = () => rej(new Error('cdp ws error')); });
   };
+  const ready = open(wsUrl);
   return {
     ready,
+    // the same conn on another tab (a result the click opened in a new tab is adopted this way): the old socket is closed, events and ids go on
+    async retarget(url) { try { ws.close(); } catch {} await open(url); await this.send('Page.enable', {}); await this.send('Network.enable', {}); },
     send(method, params = {}) { const id = nextId++; return new Promise((res, rej) => { pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); }); },
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     close() { try { ws.close(); } catch {} },
@@ -127,7 +134,7 @@ export async function withEdge(opts, work) {
     let bconn, conn, targetId, port;
     const cleanup = async () => {
       if (conn) conn.close();
-      if (bconn) { try { await bconn.send('Target.closeTarget', { targetId }); } catch {} bconn.close(); }
+      if (bconn) { try { await bconn.send('Target.closeTarget', { targetId }); } catch {} if (conn && conn.targetId && conn.targetId !== targetId) { try { await bconn.send('Target.closeTarget', { targetId: conn.targetId }); } catch {} } bconn.close(); }
       try { proc.kill(); } catch {}
       if (proc.pid) { try { killTree(proc.pid); } catch {} }   // this launch's own Edge tree, by the pid its own spawn returned; the kept folder is never removed
       await new Promise((r) => setTimeout(r, 1200));
@@ -140,6 +147,12 @@ export async function withEdge(opts, work) {
       bconn = openCdp(ver.webSocketDebuggerUrl); await bconn.ready;
       const created = await bconn.send('Target.createTarget', { url: 'about:blank' }); targetId = created.targetId;
       conn = openCdp('ws://127.0.0.1:' + port + '/devtools/page/' + targetId); await conn.ready;
+      if (typeof conn.retarget === 'function') {   // the reach step adopts the tab a result click opens: this conn moves to it, the old tab is closed
+        conn.targetId = targetId;
+        conn.listTargets = () => bconn.send('Target.getTargets', {});
+        conn.closeTab = (id) => bconn.send('Target.closeTarget', { targetId: id });
+        conn.adopt = async ({ targetId: tid }) => { await conn.retarget('ws://127.0.0.1:' + port + '/devtools/page/' + tid); conn.targetId = tid; return { sessionId: null, conn }; };
+      }
     } catch (e) {
       lastErr = e; await cleanup();
       if (attempt < 2) { await new Promise((r) => setTimeout(r, 2000)); continue; }   // retry the LAUNCH only
@@ -301,7 +314,7 @@ export function phraseOfDomain(domain) {
 async function reachAndType(conn, engine, query, opts = {}) {
   const rr = await reachEngine(conn, engine, opts);
   if (!rr.ok) return { ok: false, blocked: rr.blocked };
-  return typeQuery(conn, query, opts);
+  return typeQuery(reachedConn(rr, conn), query, opts);
 }
 
 // ---- dry smoke test (non-Google): launch + CDP + navigate + read outerHTML, to validate the mechanism ----

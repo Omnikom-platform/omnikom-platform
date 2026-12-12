@@ -2,7 +2,7 @@
 // A real browser loads /maps/search, scrolls div[role="feed"] to the end, and reads the cards from the DOM.
 // Pure parsers below are browser-free and unit-tested; EXTRACT_JS + scrollFeed run in the page (the source half).
 
-import { reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';
+import { reachEngine, reachedConn, typeQuery } from '../../scripts/lib-reach-engine.mjs';
 export function zoomForCellKm(km) { if (km <= 1.5) return 16; if (km <= 3) return 15; if (km <= 6) return 14; return 13; }
 
 // NETR1 (owner 2026-12-12 16:52): master's address of a located grid read, back as it was; the grid reads each point at its own place.
@@ -16,7 +16,8 @@ export function searchUrl(query, lat, lng, zoom) {
 export async function searchMaps(conn, query, opts = {}) {
   const reached = await reachEngine(conn, 'maps', opts);
   if (!reached.ok) return { ok: false, blocked: reached.blocked };
-  return typeQuery(conn, String(query || '').trim(), opts);
+  const c = reachedConn(reached, conn);
+  return { ...(await typeQuery(c, String(query || '').trim(), opts)), conn: c };
 }
 
 const CID_RE = /!1s0x[0-9a-f]+:(0x[0-9a-f]+)/;

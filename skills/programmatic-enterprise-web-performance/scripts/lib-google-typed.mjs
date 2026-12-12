@@ -2,7 +2,7 @@
 // one key event per character at a person's pace, pause, press Enter, check that the results box holds the typed query, and page by the
 // page's own Next link. Google is reached like a person (lib-reach-engine.mjs reachEngine: the start page, the word google typed, the result picked by its host); no code navigates to an engine link or a built google.com/search URL (the Maps tbm=map&pb= plain request is exempt: see test-google-typed-guard.mjs).
 // Pure of any browser library: conn is a raw-CDP shaped { send(method, params) }; rand and sleep are injected so the tests are exact.
-import { reachEngine } from './lib-reach-engine.mjs';
+import { reachEngine, reachedConn } from './lib-reach-engine.mjs';
 
 export const BOX_SEL = 'textarea[name=q], input[name=q]';
 export const KEY_MIN_MS = 90, KEY_MAX_MS = 220, PAUSE_MIN_MS = 400, PAUSE_MAX_MS = 1200;
@@ -49,6 +49,7 @@ export async function googleTyped(conn, query, opts = {}) {
   if (!atHome) {   // the start page, the word google typed in its box, the result picked by its host
     const rr = await reachEngine(conn, 'google', { rand, sleep, settleMs });
     if (!rr.ok) return { html: await evalValue(conn, EXPR_HTML) || '', boxValue: null, matched: false, pages: 0, noBox: true, blocked: rr.blocked };
+    conn = reachedConn(rr, conn);   // the tab the click opened, when it opened one
   }
   await sleep(settleMs);
   const box = await waitValue(conn, EXPR_BOX, (v) => v && typeof v.x === 'number', 10000, sleep);
