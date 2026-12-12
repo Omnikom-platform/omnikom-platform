@@ -8,20 +8,33 @@ import assert from 'node:assert/strict';
 // the recovery naps (page settle) are real in production; collapse the long ones here so the wiring test runs in ~1s not ~37s
 const _setTimeout = globalThis.setTimeout;
 globalThis.setTimeout = (fn, ms, ...a) => _setTimeout(fn, ms > 50 ? 0 : ms, ...a);
-import { wallIoFor, readWithRecovery } from '../collector/src/us-browser-reader.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const READER = path.join(HERE, '..', 'collector', 'src', 'us-browser-reader.mjs');
+// MUTANT=<n> runs the WALL-CAPTURE cases against a patched copy of the reader (m1..m4, see MUTANTS at the end); a mutant must turn its case red
+const MUT = process.env.MUTANT || '';
+const mod = await import(MUT ? pathToFileURL(READER.replace(/\.mjs$/, '.' + MUT + '.mjs')).href : pathToFileURL(READER).href);
+const { wallIoFor, readWithRecovery, captureWall, resetWallCaptures } = mod;
 
 // a stateful fake of cdpConn(): send(method, params) simulates one page. look/box/status/text are read; reload/click/navigate mutate state.
 function fakeConn(state) {
-  const calls = { reload: 0, reloadIgnoreCache: 0, click: 0, navigate: 0, evals: 0 };
+  const methods = [];
+  const calls = { methods, reload: 0, reloadIgnoreCache: 0, click: 0, navigate: 0, evals: 0 };
   const challenge = () => /just a moment|checking your browser|verify you are (a )?human|are you a robot|attention required|unusual traffic|not a robot|\/sorry\//i.test(state.text || '');
   return {
     calls, state,
     async send(method, params = {}) {
+      methods.push(method);
+      if (method === 'Page.captureScreenshot') { if (state.shotThrows) throw new Error('no screenshot'); return { data: Buffer.from('PNGDATA').toString('base64') }; }
       if (method === 'Runtime.evaluate') {
         calls.evals++;
         const e = String(params.expression || '');
         if (e.includes('document.body ? document.body.innerText')) return { result: { value: state.text } };
         if (e.includes('api2/bframe') || e.includes('hcaptcha')) return { result: { value: !!state.image } };
+        if (e.includes('documentElement.outerHTML')) return { result: { value: '<html><body>' + state.text + '</body></html>' } };
         if (e.includes('getBoundingClientRect')) return { result: { value: state.box || null } };
         if (e.includes('responseStatus')) return { result: { value: state.status || 0 } };
         return { result: { value: null } };
@@ -41,6 +54,8 @@ const driver = (conn) => ({
   parse: (r) => (challengeRe.test(r.text || '') ? { robot: true, rows: [] } : { robot: false, rows: [{ url: 'https://a.com', title: 'A' }] }),
 });
 
+const only = (name) => (!MUT || name.startsWith(MUT + ':')) ;
+const T = (name, fn) => { if (only(name)) test(name, fn); };
 test('429 -> hard reload -> tab restart -> BLOCKED (no stop, no cooldown)', async () => {
   const conn = fakeConn({ status: 429, text: 'Error 429 (Too Many Requests)', image: false, box: null }); // throttle never clears
   const res = await readWithRecovery(conn, 'https://www.google.com/search?q=x', driver(conn));
@@ -98,4 +113,124 @@ test('a wall that held carries its kind and the first 160 characters of its page
   state.onClick = () => { state.text = 'results'; state.box = null; };
   const ok = await readWithRecovery(fakeConn(state), 'https://www.google.com/search?q=x', driver(fakeConn(state)));
   assert.equal(ok.wallKind, undefined);
+});
+// ---- WALL-CAPTURE: a wall that held saves its page once (png + html) into the run's own folder, never inside the repo, never a new request ----
+const WALL = 'https://www.google.com/search?q=x';
+const sorryState = () => ({ status: 200, text: 'Our systems have detected unusual traffic from your computer network.', image: false, box: null });
+const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'wallcap-'));
+const files = (d, ext) => (fs.existsSync(d) ? fs.readdirSync(d).filter((x) => x.endsWith(ext)) : []);
+const read = (conn, extra) => readWithRecovery(conn, WALL, { ...driver(conn), ...extra });
+const REPO_DIR = path.join(HERE, '..', '..', '..', 'wallcap-test-' + process.pid);   // inside the repo checkout: must never be written
+
+T('m1: a wall that held writes one png and one html under the dumpDir and names the png; a cleared page writes nothing', async () => {
+  resetWallCaptures();
+  const dir = tmpDir();
+  const res = await read(fakeConn(sorryState()), { dumpDir: dir, exit: 'us1' });
+  assert.equal(res.blocked, true);
+  assert.equal(files(dir, '.png').length, 1, 'wall held and no png written');
+  assert.equal(files(dir, '.html').length, 1, 'wall held and no html written');
+  assert.equal(res.wallCapture, path.join(dir, files(dir, '.png')[0]));
+  assert.equal(fs.readFileSync(res.wallCapture, 'utf8'), 'PNGDATA');
+  const clear = tmpDir();
+  const state = { status: 200, text: 'Verify you are human', image: false, box: { x: 1, y: 1, w: 50, h: 50 } };
+  state.onClick = () => { state.text = 'results'; state.box = null; };
+  const ok = await read(fakeConn(state), { dumpDir: clear, exit: 'us1' });
+  assert.equal(ok.blocked, false);
+  assert.equal(files(clear, '.png').length + files(clear, '.html').length, 0, 'a cleared page writes nothing');
+  assert.equal(ok.wallCapture, undefined);
+  const none = await read(fakeConn(sorryState()), { exit: 'us1' });
+  assert.equal(none.wallCapture, 'none', 'no dumpDir = capture=none');
+});
+
+T('m2: a dumpDir inside the repo checkout writes nothing and says refused-in-repo', async () => {
+  resetWallCaptures();
+  const res = await read(fakeConn(sorryState()), { dumpDir: REPO_DIR, exit: 'us1' });
+  const wrote = fs.existsSync(REPO_DIR);
+  if (wrote) fs.rmSync(REPO_DIR, { recursive: true, force: true, maxRetries: 3 });
+  assert.equal(wrote, false, 'a capture was written inside the repo');
+  assert.equal(res.wallCapture, 'refused-in-repo');
+  assert.equal(res.blocked, true, 'a refused capture still returns the wall');
+});
+
+// HEAD 02:35: git check-ignore can answer only for a path inside this checkout, which the path check already refuses; the holes left are a
+// relative path and a junction that lead into the repo: both must be refused (the junction is the real-path half of inRepo)
+T('m5: a relative path or a junction into the repo is refused too, and nothing lands in the repo', async () => {
+  resetWallCaptures();
+  const rel = path.relative(process.cwd(), REPO_DIR);
+  const a = await read(fakeConn(sorryState()), { dumpDir: rel, exit: 'us1' });
+  const wroteRel = fs.existsSync(REPO_DIR);
+  if (wroteRel) fs.rmSync(REPO_DIR, { recursive: true, force: true, maxRetries: 3 });
+  assert.equal(wroteRel, false, 'a relative dumpDir wrote a capture inside the repo');
+  assert.equal(a.wallCapture, 'refused-in-repo');
+  const base = tmpDir(), link = path.join(base, 'into-repo');
+  fs.symlinkSync(HERE, link, 'junction');                       // a folder outside the repo by its name, inside it by its real path
+  const target = path.join(HERE, 'wallcap-junction-' + process.pid);
+  try {
+    const b = await read(fakeConn(sorryState()), { dumpDir: path.join(link, 'wallcap-junction-' + process.pid), exit: 'us1' });
+    const wroteJ = fs.existsSync(target);
+    if (wroteJ) fs.rmSync(target, { recursive: true, force: true, maxRetries: 3 });
+    assert.equal(wroteJ, false, 'a junction into the repo wrote a capture inside the repo');
+    assert.equal(b.wallCapture, 'refused-in-repo');
+  } finally { fs.rmdirSync(link); }                              // removes the link only, never the folder it points at
+});
+
+T('m3: at most one capture per exit and wall kind per run', async () => {
+  resetWallCaptures();
+  const dir = tmpDir();
+  const r = [];
+  for (let i = 0; i < 3; i++) r.push((await read(fakeConn(sorryState()), { dumpDir: dir, exit: 'us1' })).wallCapture);
+  assert.equal(files(dir, '.png').length, 1, 'three walls on one exit and kind must write one png');
+  assert.equal(files(dir, '.html').length, 1);
+  assert.deepEqual(r.slice(1), ['skipped-cap', 'skipped-cap']);
+  await new Promise((x) => _setTimeout(x, 5));
+  await read(fakeConn(sorryState()), { dumpDir: dir, exit: 'us2' });
+  assert.equal(files(dir, '.png').length, 2, 'a second exit gets its own capture');
+  const throttled = fakeConn({ status: 429, text: 'Error 429', image: false, box: null });
+  await new Promise((x) => _setTimeout(x, 5));
+  await read(throttled, { dumpDir: dir, exit: 'us1' });
+  assert.equal(files(dir, '.png').length, 3, 'a different kind on the same exit gets its own capture');
+});
+
+T('m4: the capture adds no request: only Page.captureScreenshot and Runtime.evaluate', async () => {
+  resetWallCaptures();
+  const conn = fakeConn(sorryState());
+  const out = await captureWall(conn, { dumpDir: tmpDir(), exit: 'us1', kind: 'sorry' });
+  assert.ok(out.endsWith('.png'), 'capture saved');
+  const extra = conn.calls.methods.filter((m) => !['Page.captureScreenshot', 'Runtime.evaluate'].includes(m));
+  assert.deepEqual(extra, [], 'the capture sent a request beyond the two reads: ' + extra.join(','));
+});
+
+T('a failed screenshot never fails the read: still blocked, line says capture=failed', async () => {
+  resetWallCaptures();
+  const dir = tmpDir();
+  const res = await read(fakeConn({ ...sorryState(), shotThrows: true }), { dumpDir: dir, exit: 'us1' });
+  assert.equal(res.blocked, true);
+  assert.equal(res.wallCapture, 'failed');
+  assert.equal(files(dir, '.html').length, 0, 'a failed capture leaves no half pair');
+});
+
+// the real chain: read() result -> serpViaUsBrowser -> readSerp -> browserJob record -> stage-2 job line (a stub record hid a dropped field)
+T('a held wall\'s capture path reaches the stage-2 job line through the real browserJob', async () => {
+  const { browserJob } = await import('../collector/src/sources.mjs');
+  const { runStage2 } = await import('../collector/src/stage2.mjs');
+  const walled = { robot: true, blocked: true, rows: [], recovered: { wall: 'no-checkbox' }, wallText: 'Our systems have detected unusual traffic', wallKind: 'sorry', wallCapture: '/p/wall-sorry-us1.png', edgePid: 7 };
+  const lines = [];
+  const job = { type: 'serp', s: { query: 'q', city: 'c', canonical: 'c' }, egress: 'us1', city: 'c' };
+  const rec = await browserJob(job, true, { read: async () => walled });   // the real record (run first: this file's 0 ms timers would cut a job inside stage 2)
+  await runStage2({ jobs: [job], concurrency: 1, browserJob: async () => rec, swap: async (fn) => fn(), log: (l) => lines.push(l) }).catch(() => {});
+  const wall = lines.find((l) => l.startsWith('job serp'));
+  assert.ok(wall && wall.includes(' capture=/p/wall-sorry-us1.png'), 'the capture path was dropped before the job line: ' + wall);
+});
+
+T('stage2 prints capture= on a wall line', async () => {
+  const { runStage2 } = await import('../collector/src/stage2.mjs');
+  const lines = [];
+  const rec = (c) => ({ result: 'BLOCK', wall: 'sorry', wallText: 'x', wallCapture: c, status: 200 });
+  const job = { type: 'serp', s: { query: 'q' }, egress: 'us1', city: 'c' };
+  for (const c of ['/p/wall.png', undefined]) {
+    await runStage2({ jobs: [job], concurrency: 1, browserJob: async () => rec(c), swap: async (fn) => fn(), log: (l) => lines.push(l) }).catch(() => {});
+  }
+  const walls = lines.filter((l) => l.startsWith('job serp'));
+  assert.ok(walls[0] && walls[0].includes(' capture=/p/wall.png'), 'wall line lacks capture=<path>: ' + walls[0]);
+  assert.ok(walls[1] && walls[1].includes(' capture=none'), 'wall line lacks capture=none: ' + walls[1]);
 });
