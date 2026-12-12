@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync, spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const args = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -393,6 +393,102 @@ try {
   const rA = go(runA, { client: cA }), rB = go(runB, { client: cB });
   const fmtL = (x) => x.toLowerCase();
 
+  // ---- SECTIONDROP: a section with no data is left out; the reason goes to copy-internal.json (never to the client copy); a missing source never stops the PDF
+  const GAP = /\b(?:pending|not run|not read in this review|could not read|not in this review)\b|\b(?:BLOCKED|UNPROVEN|PARTIAL|PARTLY|MISSING|TODO|TBD)\b/i;
+  const sectionsOf = (html) => (html.match(/<section\b/g) || []).length;
+  const internalOf = (run) => { const f = path.join(run.pewp, "copy-internal.json"); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null; };
+  const droppedOf = (run) => { const j = internalOf(run); return j && Array.isArray(j.dropped) ? j.dropped : []; };
+  const NOPSI = ["psi/2026-11-13.json", "psi/2026-11-01.json"];
+  const collectOf = async (run, over = {}) => {
+    const mod = await import(pathToFileURL(path.join(dir, "client-copy-data.mjs")).href);
+    const words = path.join(skill, "client-copy");
+    return mod.collect({ pewp: run.pewp, snapAbs: path.join(run.root, "snapshots", "2026-11-10-2"), snapRel: "snapshots/2026-11-10-2", client: clientFor(run.spec), hand: { leadPath: null, mail: null, domain: null, trust: null, filing: null }, bookAbs: run.book, backingAbs: path.join(words, "backing.json"), dirNames: JSON.parse(fs.readFileSync(path.join(words, "directories.json"), "utf8")), ...over });
+  };
+  const core = await import(pathToFileURL(path.join(dir, "client-copy-core.mjs")).href).catch((e) => ({ missing: String(e.message).slice(0, 120) }));
+
+  check("case 40: S1 with no speed file the copy is still made (exit 0, both files), 5 to 8 sections, no speed block, no gap word; the date comes from the run (2026-11-10)",
+    ...T(() => {
+      const bad = [], r = go(makeRun({ ...A(), omit: NOPSI }), { client: cA });
+      if (r.status !== 0) return [false, "exit " + r.status + " " + r.stderr];
+      const n = sectionsOf(r.html); if (n < 5 || n > 8) bad.push("sections " + n);
+      if (!r.files.includes("Alder-website-review-2026-11-10.html")) bad.push("names " + r.files);
+      const t = norm(r);
+      if (/Seconds until your main picture shows|PageSpeed/.test(t)) bad.push("the speed block is printed");
+      if (/\bphone is slow\b/i.test(t) && /seconds on a phone/i.test(t)) bad.push("a speed row in the plan");
+      if (GAP.test(t)) bad.push("gap word " + GAP.exec(t)[0]);
+      if (!t.includes("Words in the first response")) bad.push("the words block is gone");
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+
+  check("case 41: S2 the internal file holds {section: speed, reason} beside the run log; the client files never hold the reason, the file name or the word internal",
+    ...T(() => {
+      const bad = [], run = makeRun({ ...A(), omit: NOPSI }), r = go(run, { client: cA });
+      const d = droppedOf(run).find((x) => x.section === "speed");
+      if (!d || typeof d.reason !== "string" || !/psi/.test(d.reason)) bad.push("no speed row: " + JSON.stringify(droppedOf(run)));
+      else if ((r.html + r.tsv).includes(d.reason) || /copy-internal/.test(r.html + r.tsv)) bad.push("the reason reached the client copy");
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+
+  const DROPS = [
+    { id: "index", section: "pages-listed", spec: { omit: ["research/index.json"] }, must: ["Words in the first response", "Seconds until your main picture shows"] },
+    { id: "bing", section: "demand", spec: { omit: ["research/bing.json"] }, must: ["Words in the first response", "Seconds until your main picture shows"] },
+    { id: "ai", section: "ai", spec: { omit: ["research/ai-answers.json"] }, must: ["Words in the first response", "Seconds until your main picture shows"] },
+    { id: "desktop", section: "desktop-results", spec: { patch: { "research/serp.json": (j) => { j.captures = j.captures.filter((c) => c.device !== "desktop" || /^site:/.test(c.query)); } } }, must: ["Words in the first response", "Seconds until your main picture shows"] },
+  ];
+  check("case 42: S3 each other missing source (index, Bing volume, AI answers, desktop results) drops only its section: exit 0, 5 to 8 sections, its row in the internal file, the other blocks still there, no gap word",
+    ...T(() => {
+      const bad = [];
+      for (const x of DROPS) {
+        const run = makeRun({ ...A(), ...x.spec }), r = go(run, { client: cA });
+        if (r.status !== 0) { bad.push(x.id + ": exit " + r.status + " " + r.stderr); continue; }
+        const n = sectionsOf(r.html); if (n < 5 || n > 8) bad.push(x.id + ": sections " + n);
+        const rows = droppedOf(run);
+        if (!rows.some((d) => d.section === x.section)) bad.push(x.id + ": no row " + x.section + " in " + JSON.stringify(rows.map((d) => d.section)));
+        if (rows.some((d) => d.section === "speed")) bad.push(x.id + ": the speed section went too");
+        const t = norm(r); for (const m of x.must) if (!t.includes(m)) bad.push(x.id + ": lost " + m);
+        if (GAP.test(t)) bad.push(x.id + ": gap word " + GAP.exec(t)[0]);
+      }
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+
+  check("case 43: S4 the PDF needs the core and one evidence section (local ranking, search results, AI answers or speed); with none, no PDF and the reason is the internal file's",
+    ...T(() => {
+      if (core.missing) return [false, "client-copy-core.mjs: " + core.missing];
+      const bad = [], all = ["local-ranking", "search-results", "ai", "speed"];
+      for (const keep of all) { const v = core.evidenceVerdict(all.filter((x) => x !== keep).map((s) => ({ section: s, reason: "x" }))); if (!v.make) bad.push("only " + keep + ": " + JSON.stringify(v)); }
+      const none = core.evidenceVerdict(all.map((s) => ({ section: s, reason: "r " + s })));
+      if (none.make || !/evidence/.test(none.reason || "")) bad.push("none: " + JSON.stringify(none));
+      if (!core.evidenceVerdict([{ section: "demand", reason: "x" }, { section: "ai", reason: "x" }]).make) bad.push("a dropped non-evidence section stopped the PDF");
+      const r = go(makeRun({ ...A(), omit: [...NOPSI, "research/ai-answers.json"] }), { client: cA });
+      if (r.status !== 0) bad.push("speed and AI gone, results and ranking present: exit " + r.status + " " + r.stderr);
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+
+  const caseData = await collectOf(makeRun({ ...A(), omit: NOPSI })).then((c) => ({ c }), (e) => ({ e }));
+  check("case 44: S5 gscBlocked is not in the client data (collect) and a dropped speed section is null, with the date from the run",
+    ...T(() => {
+      if (caseData.e) return [false, String(caseData.e.message || caseData.e).slice(0, 300)];
+      const { D: DD, dropped } = caseData.c, bad = [];
+      if ("gscBlocked" in DD) bad.push("gscBlocked is in D");
+      if (DD.lcpS !== null || DD.goodLcpS !== null) bad.push("speed not null: " + DD.lcpS);
+      if (!Array.isArray(dropped) || !dropped.some((d) => d.section === "speed")) bad.push("dropped: " + JSON.stringify(dropped));
+      if (DD.month !== "November 2026" || DD.fileDate !== "2026-11-10") bad.push("date: " + DD.month + " " + DD.fileDate);
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+
+  const gmod = await import(pathToFileURL(path.join(dir, "client-copy-gates.mjs")).href);
+  const mkHtml = (n) => { const rh = '<div class="rh"><span>Name</span><span>SEO, AI search and local audit, November 2026</span></div>'; const rf = (i) => `<div class="rf"><span>Prepared by Omnikom</span><b>${i} / ${n}</b></div>`; return Array.from({ length: n }, (_, i) => (i === 0 ? '<section class="cover" id="p1"><p>Hello cover</p>' + rf(1) + "</section>" : `<section class="pg" id="p${i + 1}">${rh}<div class="in"><p>Words here</p>${i + 1 === n ? '<ol class="steps"><li>One</li></ol>' : ""}</div>${rf(i + 1)}</section>`)).join("\n"); };
+  const gtsv = "page\ttext\tprinted\tfile\twhere\tvalue\tmeasured\tkind\n1\tmonth of the audit\tNovember 2026\tf\tw\tv\tm\tk\n";
+  const gateOn = (n) => { try { gmod.gates({ html: mkHtml(n), tsv: gtsv, pages: n, logoUrl: "x", internal: [] }); return null; } catch (e) { return e.message; } };
+  check("case 45: the section gate allows 5 to 8 sections: 5 and 8 pass, 4 and 9 fail with the gate named sections",
+    ...T(() => {
+      const bad = [];
+      for (const n of [5, 6, 8]) { const m = gateOn(n); if (m !== null) bad.push(n + " refused: " + m); }
+      for (const n of [4, 9]) { const m = gateOn(n); if (!m || !/^STOP: gate sections: the copy has ${n} sections/.test(m) && !m.startsWith("STOP: gate sections")) bad.push(n + " not refused as sections: " + m); }
+      return [bad.length === 0, bad.join(" | ")];
+    }));
+  if (args.includes("--drop-only")) { const f0 = results.filter((x) => !x.ok); console.log(`${results.length - f0.length}/${results.length} passed`); process.exit(f0.length ? 1 : 0); }
+
   check("case 1: A builds whole (exit 0, the two files, 8 sections, no undefined / NaN / null / [object / braces in the text)",
     ...T(() => { const bad = wholeChecks(rA, "A"); if (!rA.files.includes("Alder-website-review-2026-11-13.html") || !rA.files.includes("numbers-2026-11-13.tsv")) bad.push(`names ${rA.files}`); return [bad.length === 0, bad.join(" | ")]; }));
 
@@ -413,15 +509,15 @@ try {
       return [bad.length === 0, bad.join(" | ")];
     }));
 
-  check("case 4: with research/bing.json removed: exit 1, the one STOP line, --out empty",
-    ...T(() => { const r = go(makeRun({ ...A(), omit: ["research/bing.json"] }), { client: cA }); return [r.status === 1 && r.stderr === "STOP: .pewp/research/bing.json is missing" && emptyOut(r), `${r.status} ${JSON.stringify(r.stderr)} ${r.files}`]; }));
+  check("case 4: with research/bing.json removed: exit 0, the copy is made without the demand section, its reason is in copy-internal.json only, no gap word",
+    ...T(() => { const run = makeRun({ ...A(), omit: ["research/bing.json"] }), r = go(run, { client: cA }); return [r.status === 0 && r.files.length === 2 && droppedOf(run).some((d) => d.section === "demand") && !GAP.test(norm(r)), `${r.status} ${JSON.stringify(r.stderr)} ${r.files}`]; }));
 
-  check("case 5: a missing field and a product outside vocabulary each STOP with exit 1 and one line, --out empty",
+  check("case 5: a missing speed field leaves the speed section out (exit 0, no gap word); a product outside vocabulary still STOPs with exit 1 and one line, --out empty",
     ...T(() => {
       const r1 = go(makeRun({ ...A(), patch: { "psi/2026-11-13.json": (j) => { delete j.pages[0].lcpMs; } } }), { client: cA });
       const r2 = go(makeRun({ ...A(), patch: { "approved/business.json": (j) => { j.vocabulary = ["roof repair", "roof replacement"]; } } }), { client: cA });
       const bad = [];
-      if (!(r1.status === 1 && r1.stderr === "STOP: .pewp/psi/2026-11-13.json has no pages[strategy=mobile].lcpMs" && emptyOut(r1))) bad.push(`field: ${r1.status} ${JSON.stringify(r1.stderr)} ${r1.files}`);
+      if (!(r1.status === 0 && r1.files.length === 2 && !GAP.test(norm(r1)) && !/Seconds until your main picture shows/.test(norm(r1)))) bad.push(`field: ${r1.status} ${JSON.stringify(r1.stderr)} ${r1.files}`);
       if (!(r2.status === 1 && r2.stderr === "STOP: .pewp/approved/business.json has no vocabulary entry gutter installation" && emptyOut(r2))) bad.push(`vocabulary: ${r2.status} ${JSON.stringify(r2.stderr)} ${r2.files}`);
       return [bad.length === 0, bad.join(" | ")];
     }));
@@ -788,7 +884,7 @@ try {
     ["buyer one", "buyer two", "about the business"].forEach((q, i) => j.rows.push({ engine: "perplexity", status: "ok", file: `perplexity-${i}.json`, type: i < 2 ? "buyer" : "brand", named: false, question: q, competitorsNamed: ["Stray Roofs"] }));
     j.rows.push({ engine: "copilot", status: "blocked", file: "copilot.json" });
   };
-  check("case 32: a perplexity or copilot answer on file (its rows, its summary lines, summary.questions, summary.competitors) changes no byte of the copy; a gemini that is blocked or not on file STOPs naming the assistant and the file; no perplexity and no copilot on file is no STOP",
+  check("case 32: a perplexity or copilot answer on file (its rows, its summary lines, summary.questions, summary.competitors) changes no byte of the copy; a gemini that is blocked or not on file leaves the AI section out and the internal file names the assistant; no perplexity and no copilot on file is no STOP",
     ...T(() => {
       const bad = [], samePath = (h) => h.replace(/file:\/\/\/[^"')]*?\/run-[A-Z]-\d+\//g, "RUN/");
       const r = one(null, { patch: { "research/ai-answers.json": strayAi } });
@@ -796,10 +892,10 @@ try {
       if (samePath(r.html) !== samePath(rA.html)) bad.push("the page differs with a stray perplexity and copilot on file");
       { const cols = (t) => allRows(t).map((x) => x.slice(0, 5).join("|")), a1 = cols(r.tsv), b1 = cols(rA.tsv), k = a1.findIndex((x, i) => x !== b1[i]); if (a1.length !== b1.length || k >= 0) bad.push("the sheet differs at row " + k + ": " + JSON.stringify(a1[k]) + " vs " + JSON.stringify(b1[k])); }
       if (/perplexity|copilot|stray roofs/i.test(r.html + r.tsv)) bad.push("a stray name is printed");
-      const blk = one(null, { patch: { "research/ai-answers.json": (j) => { j.summary.engines.find((e) => e.engine === "gemini").status = "blocked"; } } });
-      if (!(blk.status === 1 && /^STOP: .*ai-answers\.json has no gemini answer with status ok \(blocked\)/.test(blk.stderr) && emptyOut(blk))) bad.push("gemini blocked: " + blk.status + " " + JSON.stringify(blk.stderr));
-      const gone = one(null, { patch: { "research/ai-answers.json": (j) => { j.summary.engines = j.summary.engines.filter((e) => e.engine !== "gemini"); } } });
-      if (!(gone.status === 1 && /has no gemini answer with status ok \(not on file\)/.test(gone.stderr))) bad.push("gemini not on file: " + gone.status + " " + JSON.stringify(gone.stderr));
+      const blkRun = makeRun(A({ patch: { "research/ai-answers.json": (j) => { j.summary.engines.find((e) => e.engine === "gemini").status = "blocked"; } } })), blk = go(blkRun, { client: cA });
+      if (!(blk.status === 0 && blk.files.length === 2 && !GAP.test(norm(blk)) && droppedOf(blkRun).some((d) => d.section === "ai" && /gemini/.test(d.reason) && /blocked/.test(d.reason)))) bad.push("gemini blocked: " + blk.status + " " + JSON.stringify(blk.stderr) + " " + JSON.stringify(droppedOf(blkRun)));
+      const goneRun = makeRun(A({ patch: { "research/ai-answers.json": (j) => { j.summary.engines = j.summary.engines.filter((e) => e.engine !== "gemini"); } } })), gone = go(goneRun, { client: cA });
+      if (!(gone.status === 0 && !GAP.test(norm(gone)) && droppedOf(goneRun).some((d) => d.section === "ai" && /not on file/.test(d.reason)))) bad.push("gemini not on file: " + gone.status + " " + JSON.stringify(gone.stderr) + " " + JSON.stringify(droppedOf(goneRun)));
       return [bad.length === 0, bad.join(" | ")];
     }));
 
@@ -844,14 +940,14 @@ try {
     }));
 
   const homeLists = (j, fn) => { j.captures.forEach((c) => { if (c.device === "desktop" && c.organic) fn(c); }); };
-  check("case 37: the results list is found as \"<product> <city>\" or \"<product> in <city>\"; with only a mobile capture the copy STOPs naming the missing desktop capture (the page says the list was read on a computer)",
+  check("case 37: the results list is found as \"<product> <city>\" or \"<product> in <city>\"; with only a mobile capture the desktop-results section is left out and the internal file names the missing capture",
     ...T(() => {
       const bad = [], s = a0, top = s.products[s.products.length - 1];
       const inn = one(null, { patch: { "research/serp.json": (j) => homeLists(j, (c) => { c.query = c.query.replace(" " + s.home, " in " + s.home); }) } });
       if (inn.status !== 0) bad.push("\"in\" spelling: exit " + inn.status + " " + inn.stderr);
       else if (!norm(inn).includes("Roof help")) bad.push("\"in\" spelling: the list is not printed");
-      const mob = one(null, { patch: { "research/serp.json": (j) => homeLists(j, (c) => { c.device = "mobile"; }) } });
-      if (!stopLine(mob, "has no desktop capture of \"" + top + " " + s.home.toLowerCase() + "\" on google")) bad.push("only mobile: " + mob.status + " " + JSON.stringify(mob.stderr));
+      const mobRun = makeRun(A({ patch: { "research/serp.json": (j) => homeLists(j, (c) => { c.device = "mobile"; }) } })), mob = go(mobRun, { client: cA });
+      if (!(mob.status === 0 && !GAP.test(norm(mob)) && droppedOf(mobRun).some((d) => d.section === "desktop-results" && d.reason.includes(top)))) bad.push("only mobile: " + mob.status + " " + JSON.stringify(mob.stderr) + " " + JSON.stringify(droppedOf(mobRun)));
       return [bad.length === 0, bad.join(" | ")];
     }));
 
@@ -872,7 +968,7 @@ try {
     const SITE = "https://sample-valley-realty.test/", HOST = "sample-valley-realty.test", P1 = "Sampleville, CA, United States", P2 = "Testburg, CA, United States";
     const BIZ = { name: "Sample Valley Realty", domain: HOST, phone: "(555) 010-2000", kind: "real estate agent", market: { country: "US", language: "en" },
       locations: [{ name: "Sampleville, CA", address: "1 Main St, Sampleville, CA 90000", serviceArea: ["Sampleville, CA", "Testburg, CA"] }],
-      vocabulary: ["homes for sale", "real estate agent", "sell my house", "home valuation"], related: [{ relation: "brokerage", name: "Beta Realty", domain: "beta-realty.test" }] };
+      vocabulary: ["homes for sale", "real estate agent", "sell my house", "home valuation"], prep: { company: "Beta Realty", audiences: [{ label: "buyers", buy: "buy a home", sell: "sell a home" }], services: ["homes for sale", "sell my house"] }, related: [{ relation: "brokerage", name: "Beta Realty", domain: "beta-realty.test" }] };
     const cwd = path.join(tmp, "chain-" + (++seq)), pewp = path.join(cwd, "site-checks", HOST, ".pewp"), ans = path.join(cwd, "reply.txt");
     w(path.join(pewp, "business.json"), BIZ);
     const node = (script, ...a) => spawnSync(process.execPath, ["--max-old-space-size=256", path.join(dir, script), ...a, "--cwd", cwd], { encoding: "utf8", timeout: 120000 });
@@ -904,10 +1000,11 @@ try {
     fs.rmSync(cap, { recursive: true, force: true });
     fs.cpSync(path.join(ch.pewp, "captures", "ai"), cap, { recursive: true });
     fs.copyFileSync(path.join(ch.pewp, "research", "ai-answers.json"), path.join(run.pewp, "research", "ai-answers.json"));
+    copyOf.last = run;
     return go(run, { client: cA });
   };
   let chainOk = null;
-  check("case 39: the whole way with no hand-written ai-answers.json (replies as the paste step saves them -> ai-oneshot count -> import-ai -> the copy): the copy is made, page 4 has the columns ChatGPT and Gemini, page 2 and page 4 print the replies' numbers (1 of 8 for each assistant, 16 answers, Alpha Homes 1 named 2 times), Perplexity is nowhere; an old perplexity answer and a copilot on file change no byte; a gemini that was blocked STOPs naming gemini and the file",
+  check("case 39: the whole way with no hand-written ai-answers.json (replies as the paste step saves them -> ai-oneshot count -> import-ai -> the copy): the copy is made, page 4 has the columns ChatGPT and Gemini, page 2 and page 4 print the replies' numbers (1 of 8 for each assistant, 16 answers, Alpha Homes 1 named 2 times), Perplexity is nowhere; an old perplexity answer and a copilot on file change no byte; a gemini that was blocked leaves the AI section out and the internal file names gemini",
     ...T(() => {
       const bad = [], ch = chain();
       if (ch.bad.length) return [false, ch.bad.join(" | ")];
@@ -933,7 +1030,7 @@ try {
       const gb = chain({ geminiBlocked: true });
       if (gb.bad.length) return [false, gb.bad.join(" | ")];
       const rb = copyOf(gb);
-      if (!(rb.status === 1 && /^STOP: .*ai-answers\.json has no gemini answer with status ok \(blocked\)/.test(rb.stderr) && emptyOut(rb))) bad.push("gemini blocked: " + rb.status + " " + JSON.stringify(rb.stderr));
+      if (!(rb.status === 0 && !GAP.test(norm(rb)) && droppedOf(copyOf.last).some((d) => d.section === "ai" && /gemini/.test(d.reason)))) bad.push("gemini blocked: " + rb.status + " " + JSON.stringify(rb.stderr));
       return [bad.length === 0, bad.join(" | ")];
     }));
 } catch (e) {

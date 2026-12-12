@@ -402,6 +402,7 @@ let DM = null;
 let LN = {}; try { LN = await import(pathToFileURL(path.join(dir, "lib-next-step.mjs")).href); } catch {}
 try { DM = await import(pathToFileURL(path.join(dir, "client-copy-design.mjs")).href + "?" + Math.random()); } catch {}
 const bp = (col, client, over = {}) => DM.buildPages({ ...ctxOf(col, client), ...over });
+const wantDrop = (bad, name, fn, section, text) => { let c; try { c = fn(); } catch (e) { bad.push(`${name}: threw ${e.message}`); return; } const d = (c.dropped || []).find((x) => x.section === section); if (!d || !d.reason.includes(text)) bad.push(`${name}: not dropped as ${section} with "${text}": ${JSON.stringify(c.dropped)}`); };
 const stopOf = (fn) => { try { fn(); return ""; } catch (e) { return e.isStop ? e.message : "NOT A STOP: " + e.message; } };
 const built = (col, client, over = {}) => { try { return { r: bp(col, client, over) }; } catch (e) { return { err: e.stack || String(e) }; } };
 
@@ -488,11 +489,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   want("no position", stopRun((j) => { delete j.points[3].position; }), "STOP: .pewp/local/2026-11-13/grid.json has no points[3].position");
   want("row 4", stopRun((j) => { j.points[3].row = 4; }), "row and column");
   const r = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.summary.engines[1].status = "blocked"; } } });
-  want("gemini not ok", stopOf(() => collect(cfgOf(r, clientFor(r.spec)))), "has no gemini answer with status ok (blocked)");
+  wantDrop(bad, "gemini not ok", () => collect(cfgOf(r, clientFor(r.spec))), "ai", "has no gemini answer with status ok (blocked)");
   const r0 = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.summary.engines = j.summary.engines.filter((e) => e.engine !== "gemini"); } } });
-  want("gemini not on file", stopOf(() => collect(cfgOf(r0, clientFor(r0.spec)))), "has no gemini answer with status ok (not on file)");
+  wantDrop(bad, "gemini not on file", () => collect(cfgOf(r0, clientFor(r0.spec))), "ai", "has no gemini answer with status ok (not on file)");
   return [bad.length === 0, bad.join(" | ")];
-}); check("case 4: THE DATA STOPS: plan.n 4, a solv count that its points do not show (top three, in the list), a point without position, a point outside the 3 by 3, an assistant not ok", ok, detail); }
+}); check("case 4: THE DATA STOPS: plan.n 4, a solv count that its points do not show (top three, in the list), a point without position, a point outside the 3 by 3, an assistant not ok leaves the AI section out", ok, detail); }
 
 { const [ok, detail] = T(() => {
   if (bA.err) return [false, bA.err];
@@ -587,9 +588,9 @@ const wantStop = (bad, name, got, text) => { if (!got.startsWith("STOP: ") || !g
   if (SL.google.first5[0].title !== "Roof help \u2013 County Agency") bad.push(`title ${SL.google.first5[0].title}`);
   if ((colA.S.serpLists || []).length !== 2) bad.push(`sources ${(colA.S.serpLists || []).length}`);
   const r = makeRun({ ...A(), patch: { "research/serp.json": (j) => { j.captures = j.captures.filter((c) => !(c.engine === "bing" && c.device === "desktop" && c.query.toLowerCase() === queryA.toLowerCase())); } } });
-  wantStop(bad, "no bing capture", stopOf(() => withCol(r, clientFor(r.spec))), "has no desktop capture");
+  wantDrop(bad, "no bing capture", () => withCol(r, clientFor(r.spec)), "desktop-results", "has no desktop capture");
   return [bad.length === 0, bad.join(" | ")];
-}); check("case 10: DATA serpLists: the query of the top product in the home city, the two desktop lists (read, first five, not localized, no position of ours), the title as read, two sources; a missing desktop capture STOPs", ok, detail); }
+}); check("case 10: DATA serpLists: the query of the top product in the home city, the two desktop lists (read, first five, not localized, no position of ours), the title as read, two sources; a missing desktop capture leaves that section out (dropped, with its reason)", ok, detail); }
 
 { const [ok, detail] = T(() => {
   const bad = [], D = colA.D;
@@ -610,13 +611,13 @@ const wantStop = (bad, name, got, text) => { if (!got.startsWith("STOP: ") || !g
   if (ins("chatgpt") !== " | Birch Roofs/Cedar Roofs | ") bad.push(`chatgpt ${ins("chatgpt")}`);
   if (ins("gemini") !== "Zinc Roofs/Birch Roofs/Cedar Roofs/Maple Roofs | Cedar Roofs | ") bad.push(`gemini ${ins("gemini")}`);
   const r1 = makeRun({ ...A(), patch: { "captures/ai/gemini-0.json": (j) => { j.answerText = "Nothing."; } } });
-  wantStop(bad, "name not in the text", stopOf(() => withCol(r1, clientFor(r1.spec))), "does not hold the name");
+  wantDrop(bad, "name not in the text", () => withCol(r1, clientFor(r1.spec)), "ai", "does not hold the name");
   const r2 = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.rows.find((x) => x.file === "gemini-2.json").status = "blocked"; } } });
-  wantStop(bad, "no ok row", stopOf(() => withCol(r2, clientFor(r2.spec))), "has no ok row for the question");
+  wantDrop(bad, "no ok row", () => withCol(r2, clientFor(r2.spec)), "ai", "has no ok row for the question");
   const r3 = makeRun({ ...A(), patch: { "research/ai-answers.json": (j) => { j.rows.push({ ...j.rows.find((x) => x.file === "chatgpt-0.json") }); } } });
-  wantStop(bad, "two ok rows", stopOf(() => withCol(r3, clientFor(r3.spec))), "has two ok rows");
+  wantDrop(bad, "two ok rows", () => withCol(r3, clientFor(r3.spec)), "ai", "has two ok rows");
   return [bad.length === 0, bad.join(" | ")];
-}); check("case 12: DATA aiGrid: 3 questions in order with type and named flags per assistant, the businesses named instead in the order of their first mention; a name not in its answer, a question without an ok row, two ok rows STOP", ok, detail); }
+}); check("case 12: DATA aiGrid: 3 questions in order with type and named flags per assistant, the businesses named instead in the order of their first mention; a name not in its answer, a question without an ok row, two ok rows leave the AI section out (dropped, with its reason)", ok, detail); }
 
 { const [ok, detail] = T(() => {
   if (bA.err) return [false, bA.err];
