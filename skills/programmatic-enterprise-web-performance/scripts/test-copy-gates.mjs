@@ -2,7 +2,7 @@
 // Test of client-copy-gates.mjs (scripts/client-copy-gates.mjs): the report rules as gates over the finished html and sheet of the client copy, run on
 // INVENTED pages (no file of a client, no network, no browser). Every gate is a STOP of one line, STOP: gate <name>: <what was found>; the first gate that
 // fails speaks, in the order sections, blank page, pictures, last page, dashes, contact line, internal words, numbers, internal (the lines of the internal sheet).
-// What is pinned: 6 to 8 sections with the cover first; no section without visible text; the logo as the only picture; the pipeline list on the last page
+// What is pinned: 5 to 8 sections with the cover first (HEAD 18:29: 5 pages allowed); no section without visible text; the logo as the only picture; the pipeline list on the last page
 // only; no em or en dash; no contact line; no internal word (a status word only in capitals); every number of a page held by a printed cell of that page's
 // sheet rows, with the four exemptions checked (header month, footer, step and plan counters, page references); the step ids equal the pipeline's.
 // --mutants: watched-fail. Copies the skill, breaks one thing at a time, runs this test against the copy and requires the named
@@ -25,8 +25,9 @@ if (args.includes("--mutants")) {
   const GATES = "client-copy-gates.mjs", LIST = "[WORD, UPPER, BROKEN, FILE, CODE, STEP]";
   const MUT = [
     { id: "sections-marked-unchecked", file: GATES, from: "marked !== opens || ", to: "", red: "case 2:" },
-    { id: "sections-min-one", file: GATES, from: "opens < 6", to: "opens < 1", red: "case 2:" },
-    { id: "sections-min-five", file: GATES, from: "opens < 6", to: "opens < 5", red: "case 14:" },
+    { id: "sections-min-one", file: GATES, from: "opens < 5", to: "opens < 1", red: "case 2:" },
+    { id: "sections-min-four", file: GATES, from: "opens < 5", to: "opens < 4", red: "case 14:" },
+    { id: "sections-min-six", file: GATES, from: "opens < 5", to: "opens < 6", red: "case 14:" },
     { id: "sections-max-eighty", file: GATES, from: "opens > 8", to: "opens > 80", red: "case 2:" },
     { id: "sections-built-unchecked", file: GATES, from: "opens !== pages ||", to: "", red: "case 2:" },
     { id: "cover-first-unchecked", file: GATES, from: "!secs[0].startsWith('<section class=\"cover\" id=\"p1\">')", to: "false", red: "case 2:" },
@@ -133,13 +134,13 @@ run("case 1: THE BASE: the invented copy (6 sections, and 8 with filler pages) p
   bad.push(...want(ask(BASE.replace("4 results", "4 results and 31 more").replace("Hilltop", `Hilltop ${D1}`)), gate("dashes")));
   return [bad.length === 0, bad.join(" | ")];
 });
-run("case 2: SECTIONS: fewer than 6, more than 8, a count that differs from the pages built, a first section that is not the cover, a section not marked cover or pg, a section out of order", () => {
+run("case 2: SECTIONS: fewer than 5, more than 8, a count that differs from the pages built, a first section that is not the cover, a section not marked cover or pg, a section out of order", () => {
   const bad = [], at3 = '<section class="pg" id="p3">';
-  bad.push(...want(ask(mkDoc(4), TSV, 4), /^STOP: gate sections: the copy has 4 sections \(4 marked cover or pg, 4 built\); it needs 6 to 8, every one marked$/));
-  bad.push(...want(ask(mkDoc(9), TSV, 9), /^STOP: gate sections: the copy has 9 sections \(9 marked cover or pg, 9 built\); it needs 6 to 8, every one marked$/));
-  bad.push(...want(ask(BASE, TSV, 7), /^STOP: gate sections: the copy has 6 sections \(6 marked cover or pg, 7 built\); it needs 6 to 8, every one marked$/));
+  bad.push(...want(ask(mkDoc(4), TSV, 4), /^STOP: gate sections: the copy has 4 sections \(4 marked cover or pg, 4 built\); it needs 5 to 8, every one marked$/));
+  bad.push(...want(ask(mkDoc(9), TSV, 9), /^STOP: gate sections: the copy has 9 sections \(9 marked cover or pg, 9 built\); it needs 5 to 8, every one marked$/));
+  bad.push(...want(ask(BASE, TSV, 7), /^STOP: gate sections: the copy has 6 sections \(6 marked cover or pg, 7 built\); it needs 5 to 8, every one marked$/));
   bad.push(...want(ask(BASE.replace('<section class="cover" id="p1">', '<section class="pg" id="p1">')), /^STOP: gate sections: the first section is not the cover$/));
-  bad.push(...want(ask(BASE.replace(at3, '<section class="pg sheet" id="p3">')), /^STOP: gate sections: the copy has 6 sections \(5 marked cover or pg, 6 built\); it needs 6 to 8, every one marked$/));
+  bad.push(...want(ask(BASE.replace(at3, '<section class="pg sheet" id="p3">')), /^STOP: gate sections: the copy has 6 sections \(5 marked cover or pg, 6 built\); it needs 5 to 8, every one marked$/));
   bad.push(...want(ask(BASE.replace(at3, '<section class="pg" id="p7">')), /^STOP: gate sections: section 3 is not <section class="pg" id="p3">$/));
   return [bad.length === 0, bad.join(" | ")];
 });
@@ -239,10 +240,10 @@ run("case 13: THE INTERNAL SHEET: a page whose visible text holds a line of the 
   if (ask(BASE) !== "") bad.push(`old base: ${ask(BASE)}`);
   return [bad.length === 0, bad.join(" | ")];
 });
-run("case 14: THE FLOOR: a copy with one analysis page (5 sections) is refused with its own line, and the same copy with one more page passes", () => {
+run("case 14: THE FLOOR: a copy of 4 sections is refused with its own line; 5 sections pass (HEAD 18:29: 5 pages allowed), and 6, 7 and 8", () => {
   const bad = [];
-  bad.push(...want(ask(mkDoc(5), TSV, 5), /^STOP: gate sections: the copy has 5 sections \(5 marked cover or pg, 5 built\); it needs 6 to 8, every one marked$/));
-  for (const n of [6, 7, 8]) { const g = ask(mkDoc(n), TSV, n); if (g !== "") bad.push(`green half ${n} sections: ${g}`); }
+  bad.push(...want(ask(mkDoc(4), TSV, 4), /^STOP: gate sections: the copy has 4 sections \(4 marked cover or pg, 4 built\); it needs 5 to 8, every one marked$/));
+  for (const n of [5, 6, 7, 8]) { const g = ask(mkDoc(n), TSV, n); if (g !== "") bad.push(`green half ${n} sections: ${g}`); }
   return [bad.length === 0, bad.join(" | ")];
 });
 run("case 15: THE TITLE SAYS ONLY WHAT WAS READ: a title with AI search and no assistants topic, local and no local topic, SEO and none of its five topics is refused with its line; a title that matches its topics passes; no topics handed in refuses nothing", () => {

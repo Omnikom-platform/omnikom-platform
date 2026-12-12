@@ -160,6 +160,7 @@ async function scenarios(sdir, pipeFile = PIPE) {
     // ---------------- V: the validity rules ----------------
     const real = val(manifest);
     check("V: the real pipeline.json is valid (the rules below are red only for their own broken copy)", real.length === 0, real.join(" | "));
+    { const held = manifest.steps.filter((s) => "hold" in s).map((s) => s.id); check("V: the real manifest holds no step (no 'hold' key): client-copy and client-copy-pdf run; the audit writer holds the copy itself (exit 3 BLOCKED held)", held.length === 0 && !!step(manifest, "client-copy") && !!step(manifest, "client-copy-pdf"), "held: " + held.join(",")); }
     const RULES = [
       ["an unknown top-level key", (m) => { m.extra = 1; }, /unknown key 'extra' at the top level/],
       ["a version other than 1", (m) => { m.version = 2; }, /version must be 1/],
