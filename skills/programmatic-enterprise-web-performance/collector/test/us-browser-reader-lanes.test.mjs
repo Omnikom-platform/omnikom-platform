@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import os from 'node:os';
 import { withEdge } from '../src/us-browser-reader.mjs';
 
 function stubs() {
@@ -33,11 +34,12 @@ function stubs() {
 
 test('L1 two parallel lanes each connect to their own Edge port', async () => {
   const s = stubs();
+  const prevLocal = process.env.LOCALAPPDATA, base = fs.mkdtempSync(path.join(os.tmpdir(), 'lanes-')); process.env.LOCALAPPDATA = base;   // the reader's profile root: this test's own temp folder, never the machine's
   const lane = (socksPort) => withEdge({ profileName: 'omnikom-audit-browser-lanetest', socksPort, deps: s.deps }, async (conn) => conn.url);   // one Edge per kept profile: parallel lanes are two exits
-  const seasoned = path.join(process.env.LOCALAPPDATA || '', 'omnikom-audit-browser-lanetest', 'omnikom-google-us', 'Default');   // invented stand-in of the seasoned profile: withEdge refuses a read without it (PROFILE)
+  const seasoned = path.join(base, 'omnikom-audit-browser-lanetest', 'omnikom-google-us', 'Default');   // invented stand-in of the seasoned profile: withEdge refuses a read without it (PROFILE)
   fs.mkdirSync(seasoned, { recursive: true }); fs.writeFileSync(path.join(seasoned, 'Preferences'), '{"invented":1}');
   let urls;
-  try { urls = await Promise.all([lane(1081), lane(1082)]); } finally { for (const x of s.servers) x.close(); fs.rmSync(path.join(process.env.LOCALAPPDATA || '', 'omnikom-audit-browser-lanetest'), { recursive: true, force: true, maxRetries: 0 }); }
+  try { urls = await Promise.all([lane(1081), lane(1082)]); } finally { for (const x of s.servers) x.close(); if (prevLocal === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = prevLocal; fs.rmSync(base, { recursive: true, force: true, maxRetries: 0 }); }
   assert.equal(urls.length, 2);
   for (const u of urls) {
     const m = u.match(/:(\d+)\/devtools\/page\/T-(.+)$/);
