@@ -13,7 +13,7 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 
 // a fake browser: the start page (a search box that answers on defaultHost), a results page with an ad, look-alike hosts and the real result,
 // and an engine page. startMode "results" begins on a results page for direct tests of the click signals.
-function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null } = {}) {
+function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null } = {}) {
   const log = [];
   const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [] };
   const itemsFor = () => {
@@ -61,6 +61,11 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
       if (method === "Runtime.evaluate") {
         const e = String(p.expression || "");
         if (e === m.EXPR_LOC) return { result: { value: { href: st.href, host: st.host } } };
+        if (dom && (e === m.EXPR_BOX || e === m.EXPR_BOXVALUE)) {
+          if (st.mode === "blank") return { result: { value: null } };
+          dom.st = st;
+          return { result: { value: new Function("document", "return " + e)(dom.document) } };
+        }
         if (e === m.EXPR_BOX) return { result: { value: st.mode === "start" && noBox ? null : st.mode === "blank" ? null : { x: 400, y: 80 } } };
         if (e === m.EXPR_BOXVALUE) return { result: { value: st.typed } };
         if (e === m.EXPR_RESULTS) return { result: { value: st.mode === "results" ? itemsFor().map(({ x, y, ...r }) => r) : [] } };
@@ -71,6 +76,45 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
       return {};
     },
   };
+}
+
+// a fake DOM for the page expressions: elements with attributes, an optional open shadow root, a rect; the root answers querySelectorAll("*")
+// with its own descendants only (never through a shadow root), like the real one. The box value is the fake page's typed text.
+function fakeDom(shadowDepth, { decoys = true } = {}) {
+  const sel = (e, s) => s.split(",").some((part) => {
+    const mm = /^([a-z]*)((?:\[[^\]]+\])*)$/.exec(part.trim()); if (!mm) return false;
+    if (mm[1] && mm[1] !== e.tag) return false;
+    return [...mm[2].matchAll(/\[([a-z-]+)(?:=([^\]]+))?\]/g)].every((a) => a[2] === undefined ? e.attrs[a[1]] !== undefined : e.attrs[a[1]] === a[2]);
+  });
+  const mkRoot = (kids) => {
+    const all = []; const walk = (k) => { for (const c of k) { all.push(c); walk(c.kids); } }; walk(kids);
+    return { querySelectorAll: () => all, querySelector: (s) => all.find((c) => sel(c, s)) || null };
+  };
+  const ctx = { st: null };
+  const mkEl = (tag, attrs, kids = [], shadowKids = null) => {
+    const e = { tag, tagName: tag.toUpperCase(), attrs, kids, matches: (s) => sel(e, s), getBoundingClientRect: () => ({ x: 300, y: 70, width: 200, height: 20 }), shadowRoot: shadowKids ? mkRoot(shadowKids) : null };
+    e.shadowKids = shadowKids;
+    if (tag === "input") Object.defineProperty(e, "value", { get: () => (ctx.st ? ctx.st.typed : "") });
+    return e;
+  };
+  // the box sits shadowDepth shadow roots down; decoys: a hidden input#q in the light DOM, a button#q and a text-less div#q inside the first shadow root
+  let inner = [mkEl("input", { id: "q", type: "search", placeholder: "Search the web" })];
+  let box = inner[0];
+  const hosts = [];
+  for (let d = 0; d < shadowDepth; d++) { const h = mkEl("div", { id: "h" + d }, [], decoys && d === 0 ? [mkEl("button", { id: "q" }), mkEl("div", { id: "q" }), ...inner] : inner); hosts.push(h); inner = [h]; }
+  const top = decoys ? [mkEl("input", { id: "q", type: "hidden" }), ...inner] : inner;
+  const doc = mkRoot(top);
+  // rebuild so a shadow host's shadowRoot sees its own shadowKids (mkEl builds roots from shadowKids; nested hosts are inside them)
+  const walkAll = (rootKids) => { for (const c of rootKids) { if (c.shadowKids) { c.shadowRoot = mkRoot(c.shadowKids); walkAll(c.shadowKids); } walkAll(c.kids); } };
+  walkAll(top);
+  const find = (kids, id, found = []) => { for (const c of kids) { if (c === box) found.push(c); find(c.kids, id, found); if (c.shadowKids) find(c.shadowKids, id, found); } return found; };
+  // activeElement: the outermost shadow host while the box is focused (like a browser), the host's shadowRoot.activeElement leads down to the box
+  const chain = []; { let k = top; for (let d = 0; d < shadowDepth; d++) { const h = k.find((c) => c.shadowKids); chain.push(h); k = h.shadowKids.filter((c) => c.shadowKids || c === box); } }
+  const wire = (i) => { if (i >= chain.length) return; chain[i].shadowRoot.activeElement = i + 1 < chain.length ? chain[i + 1] : box; wire(i + 1); };
+  wire(0);
+  doc.querySelectorAll = ((orig) => orig)(doc.querySelectorAll);
+  Object.defineProperty(doc, "activeElement", { get: () => (ctx.st && ctx.st.focus ? (chain[0] || box) : null) });
+  return { document: doc, box, set st(v) { ctx.st = v; } };
 }
 
 async function scenarios(dir) {
@@ -166,6 +210,27 @@ async function scenarios(dir) {
   const d1 = await reach("google"), d2 = await reach("google", { defaultHost: "duckduckgo.com" }), d3 = await reach("bing", { defaultHost: "duckduckgo.com" });
   check("case7 defaultSearchHost is returned (bing.com and another host)", d1.r.defaultSearchHost === "www.bing.com" && d2.r.defaultSearchHost === "duckduckgo.com", JSON.stringify([d1.r, d2.r]));
   check("case7 bing on a start page whose search is not bing: not ok, the host is recorded, no setting touched", d3.r.ok === false && d3.r.defaultSearchHost === "duckduckgo.com", JSON.stringify(d3.r));
+  // 8: the box inside nested open shadow roots (Edge's start page: input#q, 4 deep), found by its type and role, never by id alone
+  const sh = fakeDom(4);
+  const s1 = await reach("google", { dom: sh });
+  check("case8 shadow: the box 4 shadow roots deep is found and clicked, the word 'google' typed, the result picked", s1.r.ok === true && typedKeys(s1.f) === "google" && s1.f.log.some((x) => x.click === "box") && JSON.stringify(s1.f.st.clicked) === "[3]", JSON.stringify({ r: s1.r, typed: typedKeys(s1.f) }));
+  const sq = mk({ startMode: "results", dom: fakeDom(4) });
+  const q8 = "emergency plumber Denver CO";
+  const r8 = await m.typeQuery(sq.f, q8, { rand: () => 0.5, sleep: sq.sleep }).catch((e) => ({ crash: e.message }));
+  check("case8 shadow: the box value is read through the shadow roots and equals the typed text", r8.ok === true && r8.matched === true && r8.boxValue === q8, JSON.stringify(r8));
+  const nd = await reach("google", { dom: fakeDom(4, { decoys: false }) });
+  check("case8 shadow: no decoys needed, still found without hidden or id-only look-alikes", nd.r.ok === true, JSON.stringify(nd.r));
+  const idOnly = fakeDom(1); idOnly.box.attrs = { id: "q" };
+  const io = await reach("google", { dom: idOnly });
+  check("case8 shadow: an element with id q and no search type, name or role is not the box (no match by id alone)", io.r.ok === false && /no start-page search box/.test(io.r.blocked || ""), JSON.stringify(io.r));
+  const deep = await reach("google", { dom: fakeDom(10, { decoys: false }) });
+  check("case8 shadow: the walk is bounded in depth (a box 10 shadow roots down is not reached)", deep.r.ok === false && /no start-page search box/.test(deep.r.blocked || ""), JSON.stringify(deep.r));
+  // 9: more engines
+  const cg = await reach("chatgpt", { spec: { host: "chat.openai.com" } });
+  check("case9 chatgpt: a result on chat.openai.com is accepted as the same engine", cg.r.ok === true && JSON.stringify(cg.f.st.clicked) === "[3]" && cg.r.host === "chat.openai.com", JSON.stringify(cg.r));
+  const cp = await reach("copilot"), dd = await reach("duckduckgo");
+  check("case9 copilot: types 'copilot' and picks copilot.microsoft.com", cp.r.ok === true && typedKeys(cp.f) === "copilot" && cp.r.host === "copilot.microsoft.com", JSON.stringify(cp.r));
+  check("case9 duckduckgo: types 'duckduckgo' and picks duckduckgo.com", dd.r.ok === true && typedKeys(dd.f) === "duckduckgo" && dd.r.host === "duckduckgo.com", JSON.stringify(dd.r));
   return results;
 }
 
@@ -173,6 +238,7 @@ const LR = "lib-reach-engine.mjs";
 const MUTANTS = [
   { name: "r1 reachEngine navigates to the engine URL", patches: [{ file: LR, from: "await conn.send('Page.navigate', { url: START_PAGE });", to: "await conn.send('Page.navigate', { url: 'https://' + spec.host + '/' });" }], expect: [/^case1 google: the only Page\.navigate/] },
   { name: "r2 typePhrase sends a char event", patches: [{ file: LR, from: "await typeKey(conn, ch);", to: "await typeKey(conn, ch); await conn.send('Input.dispatchKeyEvent', { type: 'char', key: ch, text: ch });" }], expect: [/^case1 google: the word/, /^case5/] },
+  { name: "f1 the shadow walk is removed", patches: [{ file: LR, from: 'if(x.shadowRoot&&c[1]<8)q.push([x.shadowRoot,c[1]+1])', to: '' }], expect: [/^case8 shadow: the box 4 shadow roots deep/, /^case8 shadow: the box value/] },
   { name: "r3 typeQuery accepts site:", patches: [{ file: LR, from: "checkQuery(query);", to: "if (false) checkQuery(query);" }], expect: [/^case4 refused/] },
 ];
 
