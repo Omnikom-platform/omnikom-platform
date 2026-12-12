@@ -11,13 +11,23 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 
 // a fake Google: the home page has a box; Enter turns it into a results page whose box holds what the key events spelled (or shows boxOverride)
+import { START_PAGE, EXPR_LOC as R_LOC, EXPR_BOX as R_BOX, EXPR_BOXVALUE as R_BOXVALUE, EXPR_RESULTS as R_RESULTS } from "./lib-reach-engine.mjs";
 function fakePage(m, { boxOverride = null, noNext = false } = {}) {
   const log = [];            // ordered: {nav}, {key}, {click}, {sleep}, {eval}
-  const st = { path: "/", typed: "", page: 1 };
+  const st = { path: "/", typed: "", page: 1, phase: "blank", startTyped: "" };   // phase: the reach (start page, results list) before google.com is the page
   return {
     log, st,
     async send(method, p = {}) {
-      if (method === "Page.navigate") { log.push({ nav: p.url }); st.path = /\/search/.test(p.url) ? "/search" : "/"; return {}; }
+      if (method === "Page.navigate") { log.push({ nav: p.url }); st.path = /\/search/.test(p.url) ? "/search" : "/"; st.phase = p.url === START_PAGE ? "start" : "engine"; return {}; }
+      if (method === "Runtime.evaluate" && String(p.expression || "") === R_LOC) return { result: { value: { href: st.phase === "start" ? START_PAGE : st.phase === "results" ? "https://www.bing.com/search" : "https://www.google.com/", host: st.phase === "start" ? "newtab" : st.phase === "results" ? "www.bing.com" : "www.google.com" } } };
+      if (method === "Runtime.evaluate" && String(p.expression || "").startsWith('(function(){var a=document.querySelectorAll("a[href]")[')) return { result: { value: { x: 1, y: 1 } } };
+      if (st.phase === "start" || st.phase === "results") {
+        const e = String(p.expression || "");
+        if (method === "Runtime.evaluate") { if (e === R_BOX) return { result: { value: { x: 1, y: 1 } } }; if (e === R_BOXVALUE) return { result: { value: st.startTyped } }; if (e === R_RESULTS) return { result: { value: st.phase === "results" ? [{ i: 0, host: "www.google.com", path: "/", ad: false, form: false }] : [] } }; }
+        if (method === "Input.dispatchKeyEvent") { if (p.type === "keyDown" && p.key !== "Enter" && p.text) st.startTyped += p.text; if (p.type === "keyDown" && p.key === "Enter" && st.phase === "start") st.phase = "results"; return {}; }
+        if (method === "Input.dispatchMouseEvent") { if (p.type === "mousePressed" && st.phase === "results") { st.phase = "engine"; st.path = "/"; } return {}; }
+        return {};
+      }
       if (method === "Input.dispatchKeyEvent") {
         log.push({ key: p.type, text: p.text, k: p.key });
         // the browser inserts the text of a keyDown AND the text of a char event (Enter is a key, not text)
@@ -54,7 +64,7 @@ async function scenarios(dir) {
   };
   const base = await run("plain query");
   const navs = base.f.log.filter((x) => x.nav !== undefined).map((x) => x.nav);
-  check("navigate: the only Page.navigate is the google.com home page, never a /search URL (m1)", navs.length === 1 && /^https:\/\/www\.google\.com\/(\?[^/]*)?$/.test(navs[0]) && !navs.some((u) => /\/search/.test(u)), JSON.stringify(navs));
+  check("navigate: the only Page.navigate is the browser's start page, Google is reached by its name typed there, never a link (m1)", navs.length === 1 && navs[0] === START_PAGE && base.f.st.startTyped === "google", JSON.stringify(navs));
   for (const q of QUERIES) {
     const { f, r } = await run(q);
     const chars = f.st.typed;
@@ -98,7 +108,7 @@ async function scenarios(dir) {
 
 const LG = "lib-google-typed.mjs";
 const MUTANTS = [
-  { name: "m1 navigate straight to the search URL", patches: [{ file: LG, from: "await conn.send('Page.navigate', { url: homeUrl });", to: "await conn.send('Page.navigate', { url: 'https://www.google.com/' + 'search?q=' + encodeURIComponent(query) });" }], expect: [/^navigate:/] },
+  { name: "m1 navigate straight to the search URL", patches: [{ file: LG, from: "const rr = await reachEngine(conn, 'google', { rand, sleep, settleMs });", to: "await conn.send('Page.navigate', { url: 'https://www.google.com/' + 'search?q=' + encodeURIComponent(query) }); const rr = { ok: true };" }], expect: [/^navigate:/] },
   { name: "m2 no pause before Enter", patches: [{ file: LG, from: "await sleep(enterPause(rand));", to: "" }], expect: [/^pace/] },
   { name: "m3 type by insertText", patches: [{ file: LG, from: "for (const ch of String(query)) { await typeKey(conn, ch); await sleep(keyDelay(rand)); }", to: "await conn.send('Input.insertText', { text: String(query) }); await sleep(keyDelay(rand));" }], expect: [/^typing: no Input\.insertText/] },
   { name: "m5 send the char event again", patches: [{ file: LG, from: "await conn.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });", to: "await conn.send('Input.dispatchKeyEvent', { type: 'char', key: ch, text: ch, unmodifiedText: ch });\n  await conn.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });" }], expect: [/^typing: the search box holds/] },

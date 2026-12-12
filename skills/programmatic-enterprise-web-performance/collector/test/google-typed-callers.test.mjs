@@ -11,12 +11,13 @@ import { EXPR_BOX, EXPR_RESULTS, EXPR_NEXT, EXPR_HTML } from '../../scripts/lib-
 const noSearch = (url) => assert.ok(!/\/search/.test(url), 'a /search URL was handed to the reader: ' + url);
 const seamFor = (calls) => async (args) => { calls.push(args); return { result: 'PASS', status: 200, serp: { organic: [{ url: 'https://a.com', title: 'A' }], resultStats: 'About 1 result' }, names: ['A'], extracted: { rating: 4.5, reviewCount: 10 } }; };
 
-test('C1 browserJob index: site:<domain> is typed through the warm US reader, no /search URL, no headless read', async () => {
+test('C1 browserJob index: the business name is typed through the warm US reader, no /search URL, no headless read', async () => {
   const seen = [], calls = [];
   const read = async (o) => { seen.push(o); return { robot: false, rows: [{ url: 'https://a.com', title: 'A' }], footer: 'About 1 result' }; };
-  const out = await browserJob({ type: 'index', domain: 'example.com', egress: 'us' }, true, { read, readPage: seamFor(calls) }).catch(() => null);
+  const out = await browserJob({ type: 'index', domain: 'example.com', name: 'Example Plumbing', egress: 'us' }, true, { read, readPage: seamFor(calls) }).catch(() => null);
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].query, 'site:example.com');
+  assert.equal(seen[0].query, 'Example Plumbing');   // the business name is typed, never site: (HEAD 13:56)
+  assert.equal(out.note, 'indexed count not measured');
   assert.ok(!('url' in seen[0]) || !/\/search/.test(seen[0].url));
   assert.equal(calls.length, 0, 'the headless reader was reached for a Google read');
   assert.ok(out && out.type === 'index');
@@ -34,12 +35,12 @@ test('C3 reputation google: the query plus " reviews" is typed through the warm 
   const calls = [], warmCalls = [];
   const read = async (a) => { calls.push(a); return { extracted: { rating: 4.5, reviewCount: 10 } }; };
   const warmRead = async (a) => { warmCalls.push(a); return { text: 'Acme Plumbing 4.5 (10) reviews' }; };
-  const g = await reputation('Acme', 'google', 'Acme Plumbing Denver', { read, warmRead });
+  const g = await reputation('Acme', 'google', 'Acme Plumbing Denver', { read, warmRead, pace: async () => {} });
   assert.equal(warmCalls[0].query, 'Acme Plumbing Denver reviews');
   assert.equal(calls.length, 0, 'the headless reader was reached for Google');
   assert.ok(g && g.listed === true && g.rating === 4.5 && g.reviewCount === 10, JSON.stringify(g));
-  await reputation('Acme', 'yelp', 'Acme Plumbing Denver', { read, warmRead });
-  assert.equal(calls[0].typed, null);
+  await reputation('Acme', 'yelp', 'Acme Plumbing Denver', { read, warmRead, pace: async () => {} });
+  assert.deepEqual(calls[0].reach, { engine: 'yelp', query: 'Acme Plumbing Denver' });   // reached by its name, no search link
   assert.equal(warmCalls.length, 1);
 });
 

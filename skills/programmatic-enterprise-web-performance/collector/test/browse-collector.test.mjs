@@ -41,7 +41,7 @@ function fakeBrowser(engineHost) {
       if (e === G_RES) return { result: { value: { path: st.path, value: st.typed } } };
       if (e === G_NEXT) return { result: { value: null } };
       if (e === G_HTML) return { result: { value: '<html></html>' } };
-      const mm = /^REVEAL (\d+)/.exec(e); if (mm) return { result: { value: { x: 100, y: 200 } } };
+      if (e.startsWith('(function(){var a=document.querySelectorAll("a[href]")[')) return { result: { value: { x: 100, y: 200 } } };
     }
     return {}; } };
 }
