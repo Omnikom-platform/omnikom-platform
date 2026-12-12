@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1513,
+    "sources": 1514,
     "unowned": 0
   },
   "files": [
@@ -356,7 +356,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect-directories.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect-maps.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect-profile.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.mjs","owner":"seo-and-audits","exports":["footerLocation","snapshotToCaptures","writeAdsCaptures","writeAutocompleteCaptures","writeIndexCaptures","writeMapsCaptures","writeReputationCaptures","writeSerpCaptures","writeSocialCaptures","writeTrendsCaptures"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/browse-collector-2.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/us-browser-reader.test.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.mjs","owner":"seo-and-audits","exports":["footerLocation","snapshotToCaptures","writeAdsCaptures","writeAutocompleteCaptures","writeIndexCaptures","writeMapsCaptures","writeReputationCaptures","writeSerpCaptures","writeSocialCaptures","writeTrendsCaptures"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/browse-collector-2.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/net-restore-r2.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/us-browser-reader.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/collect.mjs","owner":"seo-and-audits","exports":["collect","indexArgs","seedsFor"],"tests":["factory/advisor/test/stress/run-stress.mjs","factory/advisor/test/test-report.mjs","skills/programmatic-enterprise-web-performance/collector/test/browse-collector-5.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/collect-import-closure.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/phrases-collect.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/diagnose.mjs","owner":"seo-and-audits","exports":["classifyBlock"],"tests":[],"feature":""},
@@ -480,7 +480,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/guard-readonly.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-ads.mjs","owner":"seo-and-audits","exports":["def"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-ai.mjs","owner":"seo-and-audits","exports":["keepPoint","pointOf"],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/import-index.mjs","owner":"seo-and-audits","exports":["NOT_MEASURED","countFromText","def"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/import-index.mjs","owner":"seo-and-audits","exports":["NOT_MEASURED","countFromText","def"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/net-restore-r2.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-reputation.mjs","owner":"seo-and-audits","exports":["def"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-social.mjs","owner":"seo-and-audits","exports":["def"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-trends.mjs","owner":"seo-and-audits","exports":["def"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs"],"feature":""},
@@ -510,6 +510,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-growth.mjs","owner":"seo-and-audits","exports":["LocaleMissing","carriesQuery","categoryPath","clusterByOverlap","compatibleTypes","containsPhrase","directoryEntry","intentDetail","intentOf","isCompatible","isSchemaType","matchPages","modifiersFor","namesOtherPlace","normResultUrl","pageTypeOf","pageTypeOfPage","placesIn","queryModifiers","schemaInfoOf"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-halves.mjs","owner":"seo-and-audits","exports":["halvesOf","readPosition","recordHalves"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-home.mjs","owner":"seo-and-audits","exports":["HomeError","MERGE_LINE","engineRoot","homeProblems","hostOf","runFolderOf","workspaceRoot"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-index-lines.mjs","owner":"seo-and-audits","exports":["indexLines"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/net-restore-r2.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-industry.mjs","owner":"seo-and-audits","exports":["INDUSTRIES_DIR","LICENCE_DEFAULT","detectLicences","licenceDetectFor","readPacks","resolvePack","sellsToSetting","topicSetting"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-keep.mjs","owner":"seo-and-audits","exports":["KeepError","keepProcess","procExe"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-lanes.mjs","owner":"seo-and-audits","exports":["CAPTURE_LANES","CLIENT_NAME","DESKTOP_QUEUE","FIRST_ANSWER_MIN","GOOGLE_HOST","GOOGLE_WALL_MS","ID_ALIASES","LANES","ROBOT_PAGE","WAITS_RESULTS_READER","judgeRecord","laneOf","makeGoogleGuard","makeHost","queryWordsVerdict","siteResultsVerdict","suggestVerdict"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
