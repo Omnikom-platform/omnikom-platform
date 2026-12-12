@@ -2,7 +2,7 @@
 // before anything is written; the first gate that fails is a STOP of one line: STOP: gate <name>: <what was found>. Reads nothing, writes nothing.
 import { stop } from "./client-copy-data.mjs";
 
-export const STEP_IDS = ["approve-business", "approve-seeds", "demand-bing", "research-plan", "approve-cost", "capture-collect", "collect-demand", "collect-serp", "collect-trends", "collect-social", "collect-ads", "collect-index", "index-import", "autocomplete-import", "phrases-check", "trends-import", "ai-prompt", "ai-lock", "ai-ask", "ai-count", "ai-import", "targets-validate", "local-grid-plan", "capture-maps", "collect-maps", "confirm-profile", "rivals-check", "approve-competitors", "authority-anchors", "authority-classify", "authority-vet", "local-grid-import", "capture-directories", "collect-reviews", "reputation-import", "social-import", "ads-import", "client-profile", "analysis-judge", "report-live", "verify-ai", "client-copy", "client-copy-pdf", "page-plan"];
+export const STEP_IDS = ["approve-business", "audit-writer", "local-rank-import", "approve-seeds", "demand-bing", "research-plan", "approve-cost", "capture-collect", "collect-demand", "collect-serp", "collect-trends", "collect-social", "collect-ads", "collect-index", "index-import", "autocomplete-import", "phrases-check", "trends-import", "ai-prompt", "ai-lock", "ai-ask", "ai-count", "ai-import", "targets-validate", "local-grid-plan", "capture-maps", "collect-maps", "confirm-profile", "rivals-check", "approve-competitors", "authority-anchors", "authority-classify", "authority-vet", "local-grid-import", "capture-directories", "collect-reviews", "reputation-import", "social-import", "ads-import", "client-profile", "analysis-judge", "report-live", "verify-ai", "client-copy", "client-copy-pdf", "page-plan"];
 const WORD = /\b(?:pending|not run|not read in this review|could not read|not in this review)\b/i;
 const UPPER = /\b(?:BLOCKED|UNPROVEN|PARTIAL|PARTLY|MISSING|WORKS|TODO|TBD)\b/;
 const BROKEN = /\bundefined\b|\bNaN\b|\bnull\b|\[object |[{}]|@@/;
@@ -16,6 +16,12 @@ const NUM = /\d+(?:[.,]\d+)*/g;
 
 /** The text a reader sees: style, script and svg dropped, tags to spaces, the entities of the design decoded, white space squeezed. */
 export const visible = (h) => String(h).replace(/<(style|script|svg)\b[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;|&middot;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+
+/** The text a reader sees inside the charts of the page (part 10 of the playbook): the text and title elements of every inline svg of class chart. visible() drops it; the gates "numbers" and "internal words" read it. */
+export const chartText = (h) => (String(h).match(/<svg\b[^>]*\bclass="chart"[^>]*>[\s\S]*?<\/svg>/g) || []).flatMap((c) => (c.match(/<(?:text|title)\b[^>]*>[\s\S]*?<\/(?:text|title)>/g) || []).map((x) => visible(x.replace(/<(?:text|title)\b[^>]*>|<\/(?:text|title)>/g, " ")))).join(" ");
+
+/** The first word of the report rules (a status word, a word in capitals, a broken value, a file name, a code word, a step id) that a text holds, or null. The writer step refuses an answer with one. */
+export const gapWord = (t) => { for (const re of Object.values({ WORD, UPPER, BROKEN, FILE, CODE, STEP })) { const m = re.exec(String(t)); if (m) return m[0]; } return null; };
 
 // title: the title of the report as the running heads print it (default the fixed text of the first clients' copy); topics: the topics of the sections printed, when
 // the title is built from them.
@@ -34,13 +40,20 @@ export function gates({ html, tsv, pages, logoUrl, branches, approvedWords, inte
   if (imgs.length > 1 || imgs.some((t) => !(t.includes('class="logo"') && t.includes(`src="${logoUrl}"`)))) fail("pictures", `${imgs.length} <img> found; only the logo may be a picture`);
   const pic = /url\(|image-set\(|<(?:picture|video|canvas|object|embed|iframe|image|foreignObject)\b|data:image/i.exec(html.replace(/@font-face\s*\{[^}]*\}/gi, ""));
   if (pic) fail("pictures", `the html holds ${pic[0]}; only the logo may be a picture`);
+  // e2: a chart (playbook part 10) is an inline svg of class chart, one of four kinds, drawn in the page from the run's data: no image, no use, no link, no url() in it
+  const CHART_BAD = /<(?:image|use|foreignObject|a)\b|href=|url\(/i;
+  (html.match(/<svg\b[^>]*\bclass="chart"[^>]*>[\s\S]*?<\/svg>/g) || []).forEach((c) => {
+    if (!/\bdata-chart="(?:map|rivals|demand|ai)"/.test(c.slice(0, c.indexOf(">")))) fail("pictures", "a chart is not one of the four (map, rivals, demand, ai)");
+    const cb = CHART_BAD.exec(c);
+    if (cb) fail("pictures", `a chart holds ${cb[0]}; a chart is drawn from data, never a picture`);
+  });
   // f: the pipeline list (ol.steps) is on the last page and on no other
   const steps = secs.map((s, i) => (/<ol class="steps[ "]/.test(s) ? i + 1 : 0)).filter(Boolean);
   if (steps.join() !== String(secs.length)) fail("last page", `the pipeline list is on page ${steps.join(", ") || "none"}; it belongs on the last page, ${secs.length}, only`);
   // h: no em dash and no en dash, as a character or an entity, in the html or the sheet
   const dm = DASH.exec(html) || DASH.exec(tsv);
   if (dm) fail("dashes", `the ${DASH.exec(html) ? "html" : "sheet"} holds a dash (${dm[0]})`);
-  const text = secs.map(visible);
+  const text = secs.map((s) => visible(s) + " " + chartText(s));
   // g: no contact line: an e-mail address, a phone number, mailto:, tel:, an element of class contact; on every page, the last included
   text.forEach((t, i) => { const m = EMAIL.exec(t) || PHONE.exec(t); if (m) fail("contact line", `page ${i + 1} prints "${m[0]}"`); });
   const ct = /mailto:|tel:|class="contact"/i.exec(html);
@@ -57,7 +70,7 @@ export function gates({ html, tsv, pages, logoUrl, branches, approvedWords, inte
       .replace(/<div class="rf">([\s\S]*?)<\/div>/, (_, x) => { if (visible(x) !== `Prepared by Omnikom ${pg} / ${secs.length}`) fail("numbers", `the footer of page ${pg} is not "${pg} / ${secs.length}"`); return " "; })
       .replace(/<span class="sn">([\s\S]*?)<\/span>/g, (_, x) => { if (visible(x) !== String(++n)) fail("numbers", `a step number on page ${pg} is not ${n}`); return " "; })
       .replace(/<table class="plan">[\s\S]*?<\/table>/, (tb) => tb.replace(/<tr\b[^>]*>\s*<td>([\s\S]*?)<\/td>/g, (_, x) => { if (visible(x) !== String(++k)) fail("numbers", `a row number of the plan on page ${pg} is not ${k}`); return "<tr>"; }));
-    const v = visible(t).replace(/\bpages? (\d+(?:(?:,| and| to) \d+)*)(?![\d%])/gi, (_, xs) => { for (const x of xs.match(/\d+/g)) if (+x < 1 || +x > secs.length) fail("numbers", `page ${pg} refers to page ${x}, which is not in the copy`); return " "; });
+    const v = (visible(t) + " " + chartText(t)).replace(/\bpages? (\d+(?:(?:,| and| to) \d+)*)(?![\d%])/gi, (_, xs) => { for (const x of xs.match(/\d+/g)) if (+x < 1 || +x > secs.length) fail("numbers", `page ${pg} refers to page ${x}, which is not in the copy`); return " "; });
     const have = new Set(rows.filter((r) => r[0] === String(pg)).flatMap((r) => (r[2] || "").match(NUM) || []).map(norm));
     const miss = [...new Set((v.match(NUM) || []).map(norm))].filter((x) => !have.has(x));
     if (miss.length) fail("numbers", `page ${pg} prints ${miss.slice(0, 4).join(", ")}${miss.length > 4 ? ` and ${miss.length - 4} more` : ""} and no printed cell of page ${pg} of the sheet holds ${miss.length === 1 ? "it" : "them"}`);

@@ -1,0 +1,352 @@
+// Usage: node test-audit-writer.mjs [--scripts <dir>] [--quiet] [--mutants] [--only <id>]
+// Test of audit-writer.mjs (the Claude writing step of the client copy, playbook audit-writer-playbook.md) and lib-writer-check.mjs, on TWO INVENTED fixtures with
+// different data: A holds every kind of source; B holds three and its site and map sections are dropped (those steps were not gathered). A fake model (io.ask)
+// hands back queued answers; no Claude call, no network. Pinned: 5 to 8 pages; no gap word; every claim holds a pointer that resolves (T1 to T5); the four charts only
+// for a gathered kind that has its section; a refusal gets one more ask, a second refusal is BLOCKED with nothing written; the prompt holds the playbook and only the
+// gathered files; no API key is read; the examples of judge-brief.md and audit-writer-brief.md carry numbers. --mutants: watched-fail on a copy of the skill.
+// Exit 0 = all pass, exit 1 = a case failed.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn, spawnSync } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const A = process.argv.slice(2);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const dir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
+const quiet = A.includes("--quiet");
+const skill = path.dirname(dir);
+
+if (A.includes("--mutants")) {
+  const L = "lib-writer-check.mjs";
+  const MUT = [
+    { id: "claim-without-pointer-passes", file: L, from: 'if (typeof v === "string" && v !== "" && !POINTER.test(v)) say(at, CLAIM);', to: "", red: "case 4:" },
+    { id: "chart-for-dropped-section-passes", file: L, from: "if (!held.has(CHART_TOPIC[c.kind])) say(", to: "if (false) say(", red: "case 3:" },
+    { id: "chart-label-typed-passes", file: L, from: "else if (!WHOLE.test(it[k])) say(", to: "else if (false) say(", red: "case 6:" },
+    { id: "gap-word-passes", file: L, from: "const gw = gapWord(v);", to: "const gw = null;", red: "case 5:" },
+    { id: "page-count-unchecked", file: L, from: "if (pages < MIN_REPORT_PAGES || pages > MAX_REPORT_PAGES)", to: "if (false)", red: "case 7:" },
+    { id: "pointer-check-skipped", file: L, from: "const r = checkAnalysis({ pewp, profile, analysis: answer });", to: "const r = { ...checkAnalysis({ pewp, profile, analysis: answer }), problems: [] };", red: "case 8:" },
+    { id: "copy-ignores-writer", file: "analysis-copy.mjs", from: "const fromWriter = isObj(writerRaw) && Array.isArray(writerRaw.sections);", to: "const fromWriter = false;", red: "case 12:" },
+    { id: "charts-not-placed", file: "analysis-copy.mjs", from: "  withCharts(all, packed, sections, chartSpecs, checked, byAt, add);", to: "", red: "case 12:" },
+    { id: "chart-rows-not-added", file: "analysis-copy.mjs", from: "    for (const row of d.rows) add(row);", to: "", red: "case 12:" },
+    { id: "summary-page-unset", file: "analysis-copy.mjs", from: "  page = 2;   // the rows of the summary page are page 2 also when no line of \"have\" sets it\n", to: "", red: "case 12:" },
+    { id: "answer-file-not-written", file: "audit-writer.mjs", from: "  fs.writeFileSync(outputs[2], JSON.stringify(answerObj, null, 1) + \"\\n\");", to: "  void 0;", red: "case 12:" },
+    { id: "copy-floor-off", file: "lib-writer-check.mjs", from: "floor: true, fixEvidence", to: "floor: false, fixEvidence", red: "case 14:" },
+    { id: "held-copy-falls-back-to-judge", file: "analysis-copy.mjs", from: 'if (fs.existsSync(path.join(pewp, "writer.json")) && !fromWriter) {', to: "if (false) {", red: "case 15:" },
+    { id: "skipped-writer-leaves-no-file", file: "audit-writer.mjs", from: 'clear = () => { for (const f of outputs) fs.writeFileSync(f, "{}\\n"); };', to: 'clear = () => { for (const f of outputs) if (fs.existsSync(f)) fs.writeFileSync(f, "{}\\n"); };', red: "case 15:" },
+    { id: "writer-step-not-before-copy", file: "../pipeline.json", from: "    \"analysis-judge\",\n    \"audit-writer\",\n    \"verify\"", to: "    \"analysis-judge\",\n    \"verify\"", red: "case 13:" },
+  ];
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "writer-mut-"));
+  let ok = 0;
+  const runOne = (m) => new Promise((resolve) => {
+    const copy = path.join(root, m.id);
+    fs.cpSync(skill, copy, { recursive: true, filter: (s) => !/[\\/](runs|site-checks|\.git)([\\/]|$)/.test(s) });
+    const f = path.join(copy, "scripts", m.file); const src = fs.readFileSync(f, "utf8");
+    const hits = src.split(m.from).length - 1;
+    if (hits !== 1) return resolve({ good: false, line: "MUTANT " + m.id + ": PATCH DID NOT APPLY (target text found " + hits + " times in " + m.file + ")" });
+    fs.writeFileSync(f, src.replace(m.from, () => m.to));
+    const c = spawn(process.execPath, [path.join(copy, "scripts", "test-audit-writer.mjs"), "--scripts", path.join(copy, "scripts"), "--quiet"], { stdio: ["ignore", "pipe", "pipe"] });
+    let out = ""; c.stdout.on("data", (d) => (out += d)); c.stderr.on("data", (d) => (out += d));
+    const t = setTimeout(() => c.kill(), 240000);
+    c.on("close", (code) => {
+      clearTimeout(t);
+      const failed = (out.match(/^FAIL .*$/gm) || []).map((l) => l.slice(5).split(" :: ")[0]);
+      const hit = failed.some((n) => n.startsWith(m.red));
+      resolve({ good: code !== 0 && hit, line: "MUTANT " + m.id + ": " + (code === 0 ? "STAYED GREEN (case measures nothing)" : hit ? "red for the right reason" : "red, but NOT the expected case") + " | expected " + m.red + " | failed: " + (failed.join(" ; ").slice(0, 160) || "(none)") });
+    });
+  });
+  const only = A.includes("--only") ? A[A.indexOf("--only") + 1] : null;
+  const queue = MUT.filter((m) => !only || m.id === only);
+  await Promise.all(Array.from({ length: 2 }, async () => { while (queue.length) { const r = await runOne(queue.shift()); console.log(r.line); if (r.good) ok++; else process.exitCode = 1; } }));
+  console.log("mutants: " + ok + "/" + (only ? 1 : MUT.length) + " red for the right reason");
+  fs.rmSync(root, { recursive: true, force: true });
+  process.exit(process.exitCode || 0);
+}
+
+const results = [];
+const check = (name, ok, detail = "") => { results.push({ name, ok: !!ok, detail }); if (!quiet) console.log((ok ? "PASS " : "FAIL ") + name + (ok ? "" : " :: " + String(detail).slice(0, 500))); else if (!ok) console.log("FAIL " + name + " :: " + String(detail).slice(0, 300)); };
+const imp = (f) => import(pathToFileURL(path.join(dir, f)).href + "?" + Math.random()).catch((e) => ({ error: e }));
+const W = await imp("audit-writer.mjs");
+const FIXES = JSON.parse(fs.readFileSync(path.join(skill, "client-copy", "fixes.json"), "utf8"));
+const fixFor = (topic) => FIXES.find((f) => f.evidence.includes(topic)).id;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "writer-"));
+const S = (f, p) => "{{" + f + "#" + p + "}}";
+const wj = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o)); };
+// the copy builder's book: an invented one of which every row the backing names reads WORKS (as test-analysis-copy.mjs), so a copy of the skill (the mutants) builds the copy too; the default path, docs/ of the repository, is not in such a copy
+const BOOK = path.join(tmp, "book-ok.md");
+fs.writeFileSync(BOOK, Object.values(JSON.parse(fs.readFileSync(path.join(skill, "client-copy", "backing.json"), "utf8"))).flat().map((id) => "| " + id + " a row | WORKS |").join("\n"));
+
+// ---- the two invented fixtures
+const DATA_A = {
+  "research/site.json": { name: "Birchwood Plumbing", words: 212, sitePages: 9 },
+  "local/map.json": { points: [{ place: "North Gate", position: 2 }, { place: "Mill Road", position: 7 }, { place: "Quay", position: 0 }, { place: "Hilltop", position: 1 }], reviews: 31 },
+  "approved/rivals.json": { rows: [{ name: "Hilltop Pipes", words: 640, reviews: 120 }, { name: "Creek Drains", words: 455, reviews: 88 }] },
+  "research/demand.json": { rows: [{ product: "boiler repair", searches: 880 }, { product: "drain cleaning", searches: 590 }, { product: "leak repair", searches: 240 }] },
+  "ai/answers.json": { engines: [{ name: "ChatGPT", named: 1, instead: 7 }, { name: "Gemini", named: 0, instead: 8 }] },
+};
+const DATA_B = {
+  "approved/rivals.json": { rows: [{ name: "Corner Loaf", words: 300, reviews: 52 }, { name: "Mill Street Ovens", words: 410, reviews: 77 }] },
+  "research/demand.json": { rows: [{ product: "sourdough", searches: 410 }, { product: "birthday cake", searches: 320 }] },
+  "ai/answers.json": { engines: [{ name: "ChatGPT", named: 0, instead: 5 }, { name: "Gemini", named: 2, instead: 4 }] },
+  "research/site.json": { name: "Lantern Hill Bakery", words: 90, sitePages: 3 },   // a file of a step that was NOT gathered
+  "local/map.json": { points: [{ place: "Harbor", position: 3 }], reviews: 10 },
+};
+const stp = (id, gathered, files) => ({ id, what: id, state: gathered ? "RUN" : "NOT RUN", bucket: gathered ? "gathered" : "not gathered", outputs: files, ...(gathered ? { jsonFiles: files } : {}) });
+const st = (id, steps) => ({ id, what: "the " + id + " station", verdict: "OPEN", steps });
+const profile = (gathered) => ({ step: "client-profile", stations: [
+  st("site", [stp("s-site", gathered.includes("site"), ["research/site.json"])]),
+  st("demand", [stp("s-demand", gathered.includes("demand"), ["research/demand.json"])]),
+  st("assistants", [stp("s-ai", gathered.includes("assistants"), ["ai/answers.json"])]),
+  st("local", [stp("s-local", gathered.includes("local"), ["local/map.json"])]),
+  st("rivals", [stp("s-rivals", gathered.includes("rivals"), ["approved/rivals.json"])]),
+] });
+let n = 0;
+const mk = (data, gathered) => { const host = "c" + ++n + ".example.test", pewp = path.join(tmp, "site-checks", host, ".pewp"); for (const [f, o] of Object.entries(data)) wj(path.join(pewp, f), o); wj(path.join(pewp, "profile.json"), { ...profile(gathered), host, key: "https://" + host + "/" }); return { key: "https://" + host + "/", pewp }; };
+const FA = ["site", "demand", "assistants", "local", "rivals"], FB = ["demand", "assistants", "rivals"];
+
+// ---- the model's answers (pointers only; no digit typed)
+const ans = (o) => JSON.stringify(o);
+const chartMap = { kind: "map", title: "Where you show on the map", items: [0, 1, 2, 3].map((i) => ({ label: S("local/map.json", "points[" + i + "].place"), value: S("local/map.json", "points[" + i + "].position") })) };
+const chartRivals = { kind: "rivals", title: "Words of text on the home page", items: [{ label: S("research/site.json", "name"), value: S("research/site.json", "words"), you: true }, ...[0, 1].map((i) => ({ label: S("approved/rivals.json", "rows[" + i + "].name"), value: S("approved/rivals.json", "rows[" + i + "].words") }))] };
+const chartDemand = { kind: "demand", title: "How often buyers search each month", items: [0, 1, 2].map((i) => ({ label: S("research/demand.json", "rows[" + i + "].product"), value: S("research/demand.json", "rows[" + i + "].searches") })) };
+const chartAi = { kind: "ai", title: "Answers that name you and answers that name rivals", items: [0, 1].map((i) => ({ label: S("ai/answers.json", "engines[" + i + "].name"), value: S("ai/answers.json", "engines[" + i + "].named"), other: S("ai/answers.json", "engines[" + i + "].instead") })) };
+const sec = (topic, title, lede, points, table) => ({ topic, title, lede, points, ...(table ? { table } : {}) });
+const GOOD_A = {
+  business: S("research/site.json", "name"),
+  verdict: "Buyers who search for a plumber find your rivals before they find you.",
+  numbers: [{ value: S("research/site.json", "words"), label: "words of text on your home page that search engines can read" }, { value: S("local/map.json", "reviews") + " reviews", label: "Google reviews on your map listing" }],
+  have: [{ value: S("research/site.json", "sitePages"), text: "Your site has a page for each part of the work." }],
+  back: ["Your home page has " + S("research/site.json", "words") + " words and the rival nearest to you has " + S("approved/rivals.json", "rows[0].words") + "."],
+  sections: [
+    sec("demand", "What buyers search for", "Buyers search most for " + S("research/demand.json", "rows[0].product") + " in your area.", ["Buyers search for " + S("research/demand.json", "rows[0].product") + " " + S("research/demand.json", "rows[0].searches") + " times in a month.", "Buyers search for " + S("research/demand.json", "rows[1].product") + " " + S("research/demand.json", "rows[1].searches") + " times in a month."]),
+    sec("assistants", "What AI assistants say", "ChatGPT names rivals in " + S("ai/answers.json", "engines[0].instead") + " answers and names you in " + S("ai/answers.json", "engines[0].named") + ".", ["ChatGPT names you in " + S("ai/answers.json", "engines[0].named") + " answers and names rivals in " + S("ai/answers.json", "engines[0].instead") + "."]),
+    sec("local", "How you are seen on the map", "On the map " + S("local/map.json", "points[0].place") + " shows you at position " + S("local/map.json", "points[0].position") + ".", ["You have " + S("local/map.json", "reviews") + " reviews on your map listing."]),
+    sec("rivals", "What your rivals do", S("approved/rivals.json", "rows[0].name") + " writes " + S("approved/rivals.json", "rows[0].words") + " words on its home page.", [S("approved/rivals.json", "rows[0].name") + " has " + S("approved/rivals.json", "rows[0].words") + " words on its home page."], { columns: ["Business", "Words"], rows: [[S("approved/rivals.json", "rows[0].name"), S("approved/rivals.json", "rows[0].words")], [S("approved/rivals.json", "rows[1].name"), S("approved/rivals.json", "rows[1].words")]] }),
+  ],
+  plan: [{ fix: fixFor("local"), why: "You have " + S("local/map.json", "reviews") + " reviews on your map listing." }],
+  charts: [chartMap, chartRivals, chartDemand, chartAi],
+};
+const GOOD_B = {
+  business: S("approved/rivals.json", "rows[0].name"),
+  verdict: "Buyers who search for bread ask the AI assistants and hear about your rivals.",
+  numbers: [{ value: S("research/demand.json", "rows[0].searches"), label: "searches a month for sourdough in your area" }],
+  have: [],
+  back: ["The AI assistants name you in " + S("ai/answers.json", "engines[0].named") + " answers to the questions we asked."],
+  sections: [
+    sec("demand", "What buyers search for", "Buyers search most for " + S("research/demand.json", "rows[0].product") + " in your area.", ["Buyers search for " + S("research/demand.json", "rows[0].product") + " " + S("research/demand.json", "rows[0].searches") + " times in a month."]),
+    sec("assistants", "What AI assistants say", "Gemini names rivals in " + S("ai/answers.json", "engines[1].instead") + " answers and names you in " + S("ai/answers.json", "engines[1].named") + ".", ["Gemini names you in " + S("ai/answers.json", "engines[1].named") + " answers and names rivals in " + S("ai/answers.json", "engines[1].instead") + "."]),
+    sec("rivals", "What your rivals do", S("approved/rivals.json", "rows[1].name") + " has " + S("approved/rivals.json", "rows[1].reviews") + " reviews on the map.", [S("approved/rivals.json", "rows[0].name") + " has " + S("approved/rivals.json", "rows[0].reviews") + " reviews."]),
+  ],
+  plan: [{ fix: fixFor("demand"), why: "Buyers search for " + S("research/demand.json", "rows[0].product") + " " + S("research/demand.json", "rows[0].searches") + " times in a month." }],
+  charts: [{ ...chartDemand, items: chartDemand.items.slice(0, 2) }, chartAi, { kind: "rivals", title: "Reviews on the map", items: [0, 1].map((i) => ({ label: S("approved/rivals.json", "rows[" + i + "].name"), value: S("approved/rivals.json", "rows[" + i + "].reviews") })) }],
+};
+// the copy builder needs 2 analysis pages at least half full (analysis-shape.mjs MIN_PAGES): every section holds the most points (6) of two lines each
+const PADWORDS = ["Also", "Again", "Further", "Besides", "Moreover", "In addition", "Likewise", "Similarly", "Equally", "Notably", "Plainly", "Clearly", "Overall", "Finally", "Lastly"];
+const PADPTR = { demand: S("research/demand.json", "rows[0].product"), assistants: S("ai/answers.json", "engines[0].name"), local: S("local/map.json", "points[0].place"), rivals: S("approved/rivals.json", "rows[0].name"), site: S("research/site.json", "name") };
+for (const g of [GOOD_A, GOOD_B]) for (const s of g.sections) for (let i = 0; s.points.length < 6; i++) s.points.push(PADWORDS[i] + ", " + PADPTR[s.topic] + " comes up in what we read, and it is worth a line of its own in this report, so the page for it holds more than one short sentence.");   // 6 points of two lines: the most a section holds
+GOOD_B.sections[2].table = { columns: ["Business", "Reviews"], rows: [0, 1].map((i) => [S("approved/rivals.json", "rows[" + i + "].name"), S("approved/rivals.json", "rows[" + i + "].reviews")]) };   // the last section of B is the only one that reaches half a page on its own
+
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const cli = (answer) => ({ kind: "ok", exitCode: 0, seconds: 1, costUsd: 0.1, cli: { is_error: false, result: typeof answer === "string" ? answer : ans(answer), usage: {} } });
+const fake = (queue) => { const calls = [], lines = [], q = [...queue]; return { calls, lines, io: { log: (l) => lines.push(String(l)), now: () => Date.now(), brief: () => fs.readFileSync(path.join(skill, "audit-writer-brief.md"), "utf8"), playbook: () => fs.readFileSync(path.join(skill, "audit-writer-playbook.md"), "utf8"), fixes: () => FIXES, ask: async (o) => { calls.push(o); return q.length ? cli(q.shift()) : cli("no queued answer"); } } }; };
+const go = async (m, queue) => { const f = fake(queue); let code; try { code = await W.write(f.io, [m.key, "--cwd", tmp]); } catch (e) { code = "threw " + e.message; } return { ...f, code }; };
+const rd = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+const run = async (name, fn) => { let r; try { r = await fn(); } catch (e) { r = [false, e.stack || String(e)]; } check(name, r[0], r[1]); };
+const out = (m) => ({ w: path.join(m.pewp, "writer.json"), sheet: path.join(m.pewp, "writer.sheet.json"), run: path.join(m.pewp, "writer", "run.json"), refused: path.join(m.pewp, "writer", "refused.txt") });
+const texts = (o) => { const r = []; (function v(x) { if (typeof x === "string") r.push(x); else if (Array.isArray(x)) x.forEach(v); else if (x && typeof x === "object") Object.values(x).forEach(v); })(o); return r; };
+
+if (!W.write) { check("case 1: the writer step exists (audit-writer.mjs exports write)", false, "audit-writer.mjs: " + (W.error ? String(W.error.message).slice(0, 200) : "no write")); }
+else {
+await run("case 1: FIXTURE A (every kind of source): the answer is written and checked; 5 to 8 pages; no gap word; all four charts; every pointer resolved to its value; every value has a sheet row", async () => {
+  const m = mk(DATA_A, FA), r = await go(m, [GOOD_A]), o = out(m), bad = [];
+  if (r.code !== 0) bad.push("exit " + r.code + " " + r.lines.join(" / "));
+  const w = rd(o.w), s = rd(o.sheet), run1 = rd(o.run);
+  if (!w || !s) return [false, bad.concat("no output").join(" | ")];
+  if (w.business !== "Birchwood Plumbing" || w.numbers[0].value !== "212") bad.push("pointers not resolved: " + w.business);
+  if (texts(w).some((t) => /\{\{|\}\}/.test(t))) bad.push("a pointer is left in the output");
+  if (!(run1.pages >= 5 && run1.pages <= 8)) bad.push("pages " + run1.pages);
+  if (JSON.stringify(w.charts.map((c) => c.kind)) !== JSON.stringify(["map", "rivals", "demand", "ai"])) bad.push("charts " + JSON.stringify(w.charts.map((c) => c.kind)));
+  const pointers = (JSON.stringify(GOOD_A).match(/\{\{/g) || []).length;
+  if (s.rows.length !== pointers) bad.push("sheet rows " + s.rows.length + " vs " + pointers + " pointers");
+  if (!s.rows.every((x) => x.file && x.where && x.value !== undefined && x.measured)) bad.push("a sheet row lacks file, where, value or measured");
+  if (r.calls.length !== 1) bad.push("asks " + r.calls.length);
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 2: FIXTURE B (site and map dropped): written with its three charts only; nothing about the dropped kinds; 5 to 8 pages", async () => {
+  const m = mk(DATA_B, FB), r = await go(m, [GOOD_B]), o = out(m), bad = [];
+  if (r.code !== 0) return [false, "exit " + r.code + " " + r.lines.join(" / ")];
+  const w = rd(o.w), run1 = rd(o.run);
+  if (JSON.stringify(w.charts.map((c) => c.kind)) !== JSON.stringify(["demand", "ai", "rivals"])) bad.push("charts " + JSON.stringify(w.charts.map((c) => c.kind)));
+  if (w.sections.some((x) => x.topic === "site" || x.topic === "local")) bad.push("a dropped section is there");
+  if (!(run1.pages >= 5 && run1.pages <= 8)) bad.push("pages " + run1.pages);
+  if (!/Lantern Hill|Harbor/.test(JSON.stringify(w)) === false) bad.push("a value of a not gathered file got in");
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 3: A CHART ONLY WHEN ITS DATA EXISTS: in fixture B a map chart (its kind not gathered) is refused with its line; the second ask without it passes; a chart of a gathered kind with no section of its own is refused too", async () => {
+  const m = mk(DATA_B, FB), bad = [];
+  const withMap = clone(GOOD_B); withMap.charts.push({ kind: "map", title: "Where you show on the map", items: [{ label: S("local/map.json", "points[0].place"), value: S("local/map.json", "points[0].position") }, { label: S("local/map.json", "points[0].place"), value: S("local/map.json", "points[0].position") }] });
+  const r = await go(m, [withMap, GOOD_B]);
+  if (r.code !== 0 || r.calls.length !== 2) bad.push("exit " + r.code + " asks " + r.calls.length + " " + r.lines.join(" / "));
+  else if (!/map/.test(r.calls[1].prompt) || !/not gathered|dropped|no section/i.test(r.calls[1].prompt.split("Your answer was refused")[1] || "")) bad.push("the second prompt does not say why: " + (r.calls[1].prompt.split("Your answer was refused")[1] || "").slice(0, 200));
+  const m2 = mk(DATA_B, FB), noSec = clone(GOOD_B); noSec.sections = noSec.sections.filter((x) => x.topic !== "rivals");  const m3 = mk(DATA_B, FB), r3 = await go(m3, [noSec, noSec]);
+  if (r3.code !== 3) bad.push("a chart with no section of its kind: exit " + r3.code);
+  const rf3 = fs.existsSync(out(m3).refused) ? fs.readFileSync(out(m3).refused, "utf8") : "";
+  if (!/there is no section about rivals/.test(rf3)) bad.push("a chart with no section of its kind: refused.txt has not its own line: " + rf3.slice(0, 160));   // the line of THIS rule: the fixture breaks other rules too (the floor), so exit 3 alone proves nothing
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 4: EVERY CLAIM HOLDS A POINTER: a point, a lede, a reason or a back line with no pointer is refused twice and the step is BLOCKED (exit 3) with refused.txt and no writer.json", async () => {
+  const bad = [];
+  for (const [name, edit] of [["point", (a) => { a.sections[0].points.push("Search engines like pages with more text."); }], ["lede", (a) => { a.sections[0].lede = "Buyers search for what you sell and find your rivals first."; }], ["back", (a) => { a.back.push("Your site is hard to use on a phone."); }], ["why", (a) => { a.plan[0].why = "Your map listing needs more reviews."; }]]) {
+    const m = mk(DATA_A, FA), a = clone(GOOD_A); edit(a);
+    const r = await go(m, [a, a]), o = out(m);
+    if (r.code !== 3) bad.push(name + ": exit " + r.code);
+    if (rd(o.w) && rd(o.w).sections) bad.push(name + ": writer.json holds an answer");
+    const rf = fs.existsSync(o.refused) ? fs.readFileSync(o.refused, "utf8") : "";
+    if (!/no pointer/.test(rf)) bad.push(name + ": refused.txt says " + rf.slice(0, 100));
+    if (r.calls.length !== 2) bad.push(name + ": asks " + r.calls.length);
+  }
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 5: NO GAP WORD: pending, not run, a status word in capitals or a code word in a claim is refused", async () => {
+  const bad = [];
+  for (const w of ["pending", "not run", "BLOCKED", "wordsSent"]) {
+    const m = mk(DATA_A, FA), a = clone(GOOD_A); a.sections[0].points.push("The check is " + w + " for " + S("research/site.json", "words") + " words.");
+    const r = await go(m, [a, a]);
+    if (r.code !== 3) bad.push(w + ": exit " + r.code);
+    const rf = fs.existsSync(out(m).refused) ? fs.readFileSync(out(m).refused, "utf8") : "";
+    if (!rf.includes('the word "')) bad.push(w + ": refused.txt has no gap word line: " + rf.slice(0, 160));   // a 7th point also breaks the most points a section holds: exit 3 alone proves nothing
+  }
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 6: A CHART VALUE IS A POINTER: a typed number or a typed label in a chart is refused; so is a chart value that points at a list", async () => {
+  const bad = [];
+  for (const [name, edit] of [["typed value", (a) => { a.charts[2].items[0].value = "880"; }], ["typed label", (a) => { a.charts[2].items[0].label = "boiler repair"; }], ["number as number", (a) => { a.charts[2].items[0].value = 880; }], ["list", (a) => { a.charts[2].items[0].value = S("research/demand.json", "rows"); }], ["one item", (a) => { a.charts[2].items = a.charts[2].items.slice(0, 1); }], ["kind twice", (a) => { a.charts.push(clone(a.charts[2])); }], ["unknown kind", (a) => { a.charts[2].kind = "photo"; }]]) {
+    const m = mk(DATA_A, FA), a = clone(GOOD_A); edit(a);
+    const r = await go(m, [a, a]);
+    if (r.code !== 3) bad.push(name + ": exit " + r.code);
+  }
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 7: PAGES: the report is 4 fixed pages and the analysis pages, 5 to 8 in all; pagesFor reports it, and a count outside the bounds is a refusal line", async () => {
+  const L = await imp("lib-writer-check.mjs");
+  if (!L.pagesFor) return [false, "no pagesFor in lib-writer-check.mjs"];
+  const bad = [], small = [sec("demand", "x".repeat(6), "y".repeat(30), ["a"])];
+  if (L.pagesFor(small) !== 5) bad.push("one small section: " + L.pagesFor(small));
+  const big = (t) => sec(t, "x".repeat(6), "y".repeat(30), ["p", "p", "p", "p", "p", "p"], { columns: ["a", "b"], rows: Array.from({ length: 12 }, () => ["a", "b"]) });
+  const nine = L.pagesFor([big("site"), big("demand"), big("search"), big("local"), big("rivals"), big("standing"), big("assistants"), big("site"), big("local")]);
+  if (nine <= 8) bad.push("nine big sections: " + nine);
+  const lines = L.checkWriter({ pewp: "/none", profile: profile(FA), answer: { ...clone(GOOD_A), sections: Array.from({ length: 9 }, () => big("site")) }, fixIds: FIXES.map((f) => f.id), gatheredStations: FA });
+  if (!JSON.stringify(lines.lines || lines).includes("pages")) bad.push("no page line: " + JSON.stringify(lines).slice(0, 200));
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 8: THE TRACE (T1, T3, T5): a pointer to a file of a step that was not gathered, to a missing path, or to a list; a typed digit; a number in words are refused", async () => {
+  const bad = [];
+  for (const [name, edit] of [["not gathered", (a) => { a.back = ["Your home page has " + S("research/site.json", "words") + " words."]; }], ["missing", (a) => { a.back = ["You have " + S("local/map.json", "nothing") + " reviews."]; }], ["list", (a) => { a.back = ["You have " + S("approved/rivals.json", "rows") + " rivals."]; }], ["digit", (a) => { a.back = ["You have 5 rivals and " + S("approved/rivals.json", "rows[0].name") + " leads."]; }], ["number word", (a) => { a.back = ["You have three rivals and " + S("approved/rivals.json", "rows[0].name") + " leads."]; }]]) {
+    const m = mk(DATA_B, FB), a = clone(GOOD_B); edit(a);
+    const r = await go(m, [a, a]);
+    if (r.code !== 3) bad.push(name + ": exit " + r.code);
+  }
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 9: THE PROMPT: it holds the playbook text and the gathered files only; the dropped kinds' files and topics are not named; the model may only read (Read, Grep, Glob) and runs on the Claude login", async () => {
+  const m = mk(DATA_B, FB), r = await go(m, [GOOD_B]), p = (r.calls[0] || {}).prompt || "", o = r.calls[0] || {}, bad = [];
+  if (!p.includes("[T1]") || !p.includes("[W8]")) bad.push("the playbook is not in the prompt");
+  if (!p.includes("ai/answers.json") || !p.includes("research/demand.json")) bad.push("a gathered file is missing from the prompt");
+  if (p.includes("research/site.json") || p.includes("local/map.json")) bad.push("a not gathered file is in the prompt");
+  if (/\{\{[A-Z]+\}\}/.test(p)) bad.push("a slot is left in the prompt: " + (/\{\{[A-Z]+\}\}/.exec(p) || [])[0]);
+  if (JSON.stringify(o.tools) !== JSON.stringify(["Read", "Grep", "Glob"]) || o.restricted !== true) bad.push("tools " + JSON.stringify(o.tools) + " restricted " + o.restricted);
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 10: THE FLOOR AND THE LOGIN: fewer than two gathered kinds asks no model (exit 4); the source reads no API key, calls the model only through lib-model.mjs ask and never a network", async () => {
+  const m = mk(DATA_B, ["demand"]), r = await go(m, [GOOD_B]), bad = [];
+  if (r.code !== 4 || r.calls.length !== 0) bad.push("floor: exit " + r.code + " asks " + r.calls.length);
+  const src = fs.readFileSync(path.join(dir, "audit-writer.mjs"), "utf8") + fs.readFileSync(path.join(dir, "lib-writer-check.mjs"), "utf8");
+  if (/API_KEY|ANTHROPIC|process\.env|fetch\(|https?:\/\//.test(src.replace(/\/\/.*$/gm, ""))) bad.push("the source names a key, the env, fetch or a url: " + (/API_KEY|ANTHROPIC|process\.env|fetch\(|https?:\/\//.exec(src) || [])[0]);
+  if (!/from "\.\/lib-model\.mjs"/.test(src)) bad.push("lib-model.mjs ask is not the model path");
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 11: THE EXAMPLES CARRY NUMBERS: in the example of judge-brief.md and of audit-writer-brief.md every lede, point, back line and reason holds a pointer", async () => {
+  const bad = [];
+  for (const f of ["judge-brief.md", "audit-writer-brief.md"]) {
+    const t = fs.existsSync(path.join(skill, f)) ? fs.readFileSync(path.join(skill, f), "utf8") : "", j = /```json\r?\n([\s\S]*?)\r?\n```/.exec(t);
+    if (!j) { bad.push(f + ": no json example"); continue; }
+    const ex = JSON.parse(j[1]), claims = [...ex.back, ...ex.plan.map((p) => p.why), ...ex.sections.flatMap((s) => [s.lede, ...s.points])];
+    for (const c of claims) if (!/\{\{[^{}]+#[^{}]+\}\}/.test(c)) bad.push(f + ": no number: " + c.slice(0, 60));
+  }
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 12: THE PDF IS THE WRITER'S: after a writer run the copy builder prints the writer's words and its charts to the html the PDF step reads, with a sheet row for every chart label and value; a dropped kind has no chart", async () => {
+  const bad = [], pdf = await import(pathToFileURL(path.join(dir, "client-copy-pdf.mjs")).href);
+  for (const [name, data, gathered, good, kinds] of [["A", DATA_A, FA, GOOD_A, ["map", "rivals", "demand", "ai"]], ["B", DATA_B, FB, GOOD_B, ["rivals", "demand", "ai"]]]) {
+    const m = mk(data, gathered), pf = path.join(m.pewp, "profile.json"), p0 = rd(pf); wj(pf, { ...p0, generatedAt: "2026-12-01T10:00:00Z" });
+    const r = await go(m, [good]);
+    if (r.code !== 0) { bad.push(name + ": writer exit " + r.code); continue; }
+    const o = out(m), outDir = path.join(m.pewp, "client-copy");
+    const c = spawnSync(process.execPath, [path.join(dir, "analysis-copy.mjs"), m.key, "--pewp", m.pewp, "--out", outDir, "--book", BOOK], { encoding: "utf8", timeout: 120000, cwd: tmp });
+    if (c.status !== 0) { bad.push(name + ": analysis-copy exit " + c.status + " " + String(c.stderr || c.stdout).trim().split("\n").pop().slice(0, 200)); continue; }
+    const html = pdf.newestHtml(outDir), h = html ? fs.readFileSync(html, "utf8") : "";
+    if (!html) { bad.push(name + ": no html for the PDF step"); continue; }
+    const w = rd(o.w), svgs = [...h.matchAll(/<svg class="chart" data-chart="(\w+)"/g)].map((x) => x[1]);
+    if (JSON.stringify([...svgs].sort()) !== JSON.stringify([...kinds].sort())) bad.push(name + ": charts in the html " + JSON.stringify(svgs));
+    if (!h.includes(w.verdict)) bad.push(name + ": the writer's verdict is not in the html");
+    if (/\{\{[^{}]*#/.test(h)) bad.push(name + ": a pointer is left in the html");
+    const want = w.charts.reduce((a, c1) => a + c1.items.length * (c1.kind === "ai" ? 3 : 2), 0), tsv = fs.readdirSync(outDir).filter((f) => /^numbers-.*\.tsv$/.test(f)).map((f) => fs.readFileSync(path.join(outDir, f), "utf8")).join("\n");
+    const cv = (tsv.match(/chart (?:label|value)/g) || []).length;
+    if (cv < want) bad.push(name + ": " + cv + " chart rows in the sheet, " + want + " wanted");
+    if (pdf.countSections(h) !== (rd(o.run).pages)) bad.push(name + ": " + pdf.countSections(h) + " pages in the html, the writer counted " + rd(o.run).pages);
+  }
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 13: THE STEP: pipeline.json has the writer after the gather and the internal report, and the copy step reads its files", async () => {
+  const pj = JSON.parse(fs.readFileSync(path.join(skill, "pipeline.json"), "utf8")), by = Object.fromEntries(pj.steps.map((s) => [s.id, s])), bad = [];
+  const w = by["audit-writer"], cc = by["client-copy"];
+  if (!w) return [false, "no step audit-writer"];
+  if (w.script !== "scripts/audit-writer.mjs") bad.push("script " + w.script);
+  for (const d of ["client-profile", "report-live"]) if (!w.dependsOn.includes(d)) bad.push("audit-writer does not depend on " + d);
+  for (const f of ["writer.json", "writer.sheet.json", "writer.answer.json"]) if (!w.outputs.some((x) => x.endsWith("/" + f))) bad.push("audit-writer has no output " + f);
+  if (!w.runsClaude || w.runsClaude.playbook !== "audit-writer-brief.md") bad.push("runsClaude " + JSON.stringify(w.runsClaude));
+  if (!cc.dependsOn.includes("audit-writer")) bad.push("client-copy does not depend on audit-writer");
+  for (const f of ["writer.json", "writer.sheet.json", "writer.answer.json"]) if (!cc.inputs.some((x) => x.endsWith("/" + f))) bad.push("client-copy has no input " + f);
+  if (!by["client-copy-pdf"].dependsOn.includes("client-copy")) bad.push("the PDF does not follow the copy");
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 14: THE COPY'S FLOOR: an answer whose sections fill under 2 pages at least half full is refused (the copy builder would stop on it), with the floor line", async () => {
+  const m = mk(DATA_B, FB), a = clone(GOOD_B); a.sections.forEach((s) => { s.points = s.points.slice(0, 1); delete s.table; });
+  const r = await go(m, [a, a]), rf = fs.existsSync(out(m).refused) ? fs.readFileSync(out(m).refused, "utf8") : "";
+  return [r.code === 3 && /at least half full/.test(rf), "exit " + r.code + " refused.txt: " + rf.slice(0, 160)];
+});
+await run("case 15: NO OLD COPY: a writer that fails or is skipped never lets the judge's analysis be printed: writer.json is {} (also in a folder it never wrote before), the copy builder ends exit 3 with the BLOCKED held line (the reason stays in the run's own view) and writes no html for the PDF step; the PDF step follows the copy and no Claude mark lets it run past a held copy", async () => {
+  const bad = [], lib = await import(pathToFileURL(path.join(dir, "lib-pipeline.mjs")).href);
+  const copyOf = (m) => { const outDir = path.join(m.pewp, "client-copy"), c = spawnSync(process.execPath, [path.join(dir, "analysis-copy.mjs"), m.key, "--pewp", m.pewp, "--out", outDir, "--book", BOOK], { encoding: "utf8", timeout: 120000, cwd: tmp }); const lines = String(c.stdout || "").trim().split(/\r?\n/); return { code: c.status, last: lines[lines.length - 1] || "", err: String(c.stderr || "").trim(), html: fs.existsSync(outDir) ? fs.readdirSync(outDir).filter((f) => f.endsWith(".html")) : [] }; };
+  // (a) failed: a good writer run, then the judge's three files made from it (a judge copy that WOULD print), then the writer fails (the model ends with code 1)
+  const m = mk(DATA_A, FA), pf = path.join(m.pewp, "profile.json"); wj(pf, { ...rd(pf), generatedAt: "2026-12-01T10:00:00Z" });
+  const r1 = await go(m, [GOOD_A]);
+  if (r1.code !== 0) return [false, "the good writer run: exit " + r1.code];
+  const { charts, ...judge } = rd(path.join(m.pewp, "writer.answer.json"));
+  wj(path.join(m.pewp, "analysis.json"), judge); wj(path.join(m.pewp, "analysis.checked.json"), rd(out(m).w)); wj(path.join(m.pewp, "analysis.sheet.json"), rd(out(m).sheet));
+  const f = fake([]); f.io.ask = async () => ({ kind: "ok", exitCode: 1, seconds: 1, costUsd: 0 });
+  const code = await W.write(f.io, [m.key, "--cwd", tmp]);
+  if (code !== 3) bad.push("failed writer: exit " + code);
+  if (JSON.stringify(rd(out(m).w)) !== "{}") bad.push("failed writer: writer.json is " + JSON.stringify(rd(out(m).w)).slice(0, 60));
+  const c1 = copyOf(m);
+  if (c1.code !== 3 || !/^BLOCKED: held: .*audit writer.* \| unblocks: .*audit-writer/.test(c1.last)) bad.push("failed writer: copy exit " + c1.code + " last line " + JSON.stringify(c1.last.slice(0, 160)) + " " + c1.err.slice(0, 120));
+  if (c1.html.length) bad.push("failed writer: the judge's copy was printed: " + c1.html.join());
+  const oc = c1.code === 3 ? lib.stepOutcome({ id: "client-copy" }, { code: c1.code, lastLine: c1.last, output: c1.last, evidence: { state: "missing" } }) : null;
+  if (!oc || oc.outcome !== "blocked") bad.push("the runner does not read the held copy as blocked: " + JSON.stringify(oc));
+  // (b) skipped in a folder the writer never wrote: too little gathered
+  const m2 = mk(DATA_B, ["demand"]), r2 = await go(m2, [GOOD_B]);
+  if (r2.code !== 4) bad.push("skipped writer: exit " + r2.code);
+  if (JSON.stringify(rd(out(m2).w)) !== "{}") bad.push("skipped writer: writer.json is " + JSON.stringify(rd(out(m2).w)));
+  const c2 = copyOf(m2);
+  if (c2.code !== 3 || !/^BLOCKED: held: /.test(c2.last) || c2.html.length) bad.push("skipped writer: copy exit " + c2.code + " " + JSON.stringify(c2.last.slice(0, 120)) + " html " + c2.html.join());
+  // (c) the PDF step: it depends on the copy, and neither carries a Claude mark (seo-run lets a step run past a BLOCKED dependency only when that one runs Claude with needsAi)
+  const pj = JSON.parse(fs.readFileSync(path.join(skill, "pipeline.json"), "utf8")), by = Object.fromEntries(pj.steps.map((s) => [s.id, s]));
+  if (!by["client-copy-pdf"].dependsOn.includes("client-copy")) bad.push("the PDF does not follow the copy");
+  for (const id of ["client-copy", "audit-writer"]) if (by[id].needsAi === true && by[id].runsClaude) bad.push(id + " carries a Claude mark: its BLOCKED state would let the next step run");
+  return [bad.length === 0, bad.join(" | ")];
+});
+}
+
+const failed = results.filter((r) => !r.ok);
+console.log(results.length - failed.length + "/" + results.length + " passed" + (failed.length ? "; FAILED: " + failed.map((r) => r.name.split(":")[0]).join(" | ") : ""));
+process.exit(failed.length ? 1 : 0);

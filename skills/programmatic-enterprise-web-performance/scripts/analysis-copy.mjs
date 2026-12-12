@@ -6,7 +6,7 @@
 // packed onto pages by their size in lines (analysis-shape.mjs: a page is about 40 lines; sections that fit share a page; at least 2 analysis pages at least half
 // full are needed; a page with little on it is set larger, class roomy), the plan, the last page; the title says only what the sections held (SEO, AI search, local; AB-8b); a business with a site and one with none are built the same way. Every pointer is filled from its row of the sheet, every value and
 // every text is escaped for html. Starts no model, no browser, makes no network request. Nothing is written before every gate of client-copy-gates.mjs has passed.
-// Exit 0 built; 1 a STOP (one line on stderr, nothing written); 2 a usage fault (one line).
+// Exit 0 built; 1 a STOP (one line on stderr, nothing written); 2 a usage fault (one line); 3 held: writer.json is there and holds no answer (the writer was skipped or failed), the last line is "BLOCKED: held: <why> | unblocks: <what>", nothing written.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -17,6 +17,7 @@ import { CSS } from "./client-copy-design.mjs";
 import { gates, visible } from "./client-copy-gates.mjs";
 import { writeSign, signProblem, signerProblem } from "./client-copy-final.mjs";
 import { writeFacts } from "./domain-facts.mjs";
+import { drawChart, CHART_KINDS } from "./client-copy-charts.mjs";
 import { checkShape, pagesOf, fullPages, HALF_LINES, MIN_PAGES, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -50,6 +51,25 @@ const ourWords = (html) => {
   (html.match(/<section\b[\s\S]*?<\/section>/g) || []).forEach((s, i) => { const m = re.exec(visible(s)); if (m) stop(`STOP: gate our words: page ${i + 1} prints "${m[0]}"`); });
 };
 
+/** The writer's charts (playbook part 10): each is drawn at the foot of the page of the section whose topic its kind names, from the checked values and the sheet rows of the writer's answer. One row of the copy's sheet for every label and every value. Returns nothing; changes `all` (the pages, cover first) and adds the rows. */
+export function withCharts(all, packed, sections, specs, checked, byAt, add) {
+  (Array.isArray(specs) ? specs : []).forEach((spec, i) => {
+    const at = "$.charts[" + i + "]", cs = checked?.charts?.[i];
+    if (!isObj(spec) || !isObj(cs) || !Array.isArray(spec.items) || !(spec.kind in CHART_KINDS)) return stop("STOP: the chart " + at + " is not in the form the writer's check makes");
+    const si = sections.findIndex((s) => s.topic === CHART_KINDS[spec.kind]), n = packed.findIndex((pg) => pg.sections.includes(si));
+    if (si < 0 || n < 0) return stop("STOP: the chart " + at + " has no section of its own to stand in");
+    const src = (item, key, j) => { const m = /^\{\{([^{}]*)\}\}$/.exec(String(item?.[key])); const r = m && byAt.get(at + ".items[" + j + "]." + key + "\u0001" + m[1]); return r ? { file: r.file, where: r.where, value: String(r.value), measured: r.measured } : null; };
+    const show = (v) => { const s = String(v); return plain(String(Number(s)) === s ? fmt(Number(s)) : s); };
+    const items = spec.items.map((it, j) => { const c = cs.items?.[j] || {}; return { label: plain(String(c.label)), value: show(c.value), labelSrc: src(it, "label", j), valueSrc: src(it, "value", j), ...(spec.kind === "ai" ? { other: show(c.other), otherSrc: src(it, "other", j) } : {}), ...(it.you === true ? { you: true } : {}) }; });
+    const d = drawChart({ kind: spec.kind, title: plain(String(cs.title)), items }, { page: 3 + n });
+    if (!d) return;
+    for (const row of d.rows) add(row);
+    const p = all[2 + n], k = p.lastIndexOf('</div><div class="rf">');
+    if (k < 0) return stop("STOP: the page of the chart " + at + " has no foot to put it before");
+    all[2 + n] = p.slice(0, k) + '<div class="mt">' + d.html + "</div>" + p.slice(k);
+  });
+}
+
 /** The old data layer's rule for a line of what is in the draft: { key: true } when every product book row the key names reads WORKS. */
 export function draftRowsWork(backing, book) {
   const out = {};
@@ -68,6 +88,8 @@ const readJson = (dir, file, what) => {
   if (!fs.existsSync(p) || !fs.statSync(p).isFile()) stop("STOP: " + file + " is missing" + (what ? " (" + what + ")" : ""));
   try { return JSON.parse(fs.readFileSync(p, "utf8").replace(/^﻿/, "")); } catch { return stop("STOP: " + file + " is not JSON"); }
 };
+/** The copy is held (exit 3): the one BLOCKED line the runner reads. */
+const held = (why) => { const e = new Error("BLOCKED: held: " + why + " | unblocks: run audit-writer until it ends WRITER OK, then client-copy"); e.isHeld = true; throw e; };
 /** Every pointer of the analysis with the path it stands in, as analysis-check.mjs names the path. */
 const pointersOf = (v, at, out = []) => {
   if (typeof v === "string") for (const m of v.matchAll(/\{\{([^{}]*)\}\}/g)) out.push([at, m[1]]);
@@ -99,12 +121,18 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   const logoUrl = pathToFileURL(logoFile).href;
 
   // ---- the analysis: all four files there, checked after it was written, in its shape, every pointer with its row
-  const analysis = readJson(pewp, "analysis.json");
-  const checked = readJson(pewp, "analysis.checked.json");
-  const sheetFile = readJson(pewp, "analysis.sheet.json");
+  // the audit writer's answer (writer.json holds a report) is what is printed; with none, the judge's analysis is (an older run, or a writer that was skipped)
+  let writerRaw = null; try { writerRaw = JSON.parse(fs.readFileSync(path.join(pewp, "writer.json"), "utf8").replace(/^\uFEFF/, "")); } catch { /* none */ }
+  const fromWriter = isObj(writerRaw) && Array.isArray(writerRaw.sections);
+  // a writer that ran and wrote no answer (skipped, failed, refused: it leaves writer.json {}) holds the copy: the judge's analysis is never printed for the client (owner via HEAD 19:19); the reason is the run's own line, never the copy's
+  if (fs.existsSync(path.join(pewp, "writer.json")) && !fromWriter) { let oc = "none"; try { oc = String(JSON.parse(fs.readFileSync(path.join(pewp, "writer", "run.json"), "utf8").replace(/^\uFEFF/, "")).outcome); } catch { /* none */ } held("the audit writer wrote no client copy in this run (writer/run.json outcome: " + oc + "); the judge's analysis is never printed for the client"); }
+  const analysis0 = readJson(pewp, fromWriter ? "writer.answer.json" : "analysis.json");
+  const { charts: chartSpecs = [], ...analysis } = isObj(analysis0) ? analysis0 : {};
+  const checked = fromWriter ? writerRaw : readJson(pewp, "analysis.checked.json");
+  const sheetFile = readJson(pewp, fromWriter ? "writer.sheet.json" : "analysis.sheet.json");
   const profile = readJson(pewp, "profile.json");
   const mt = (f) => fs.statSync(path.join(pewp, f)).mtimeMs;
-  const stale = mt("analysis.checked.json") < mt("analysis.json") || mt("analysis.sheet.json") < mt("analysis.json");
+  const stale = !fromWriter && (mt("analysis.checked.json") < mt("analysis.json") || mt("analysis.sheet.json") < mt("analysis.json"));
   if (stale) stop("STOP: the analysis was not checked after it was written");
   if (!isObj(analysis) || !isObj(checked) || !isObj(sheetFile) || !Array.isArray(sheetFile.rows) || !isObj(profile)) stop("STOP: the analysis files are not of the form analysis-check.mjs writes");
   const gatheredStations = (Array.isArray(profile.stations) ? profile.stations : []).filter((st) => (Array.isArray(st?.steps) ? st.steps : []).some((sp) => sp.bucket === "gathered")).map((st) => String(st.id));
@@ -149,6 +177,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   all.push('<section class="cover" id="p1">\n<img class="logo" src="' + logoUrl + '" alt="Omnikom">\n<div class="title"><p class="caps">Audit</p><h1>' + title + '</h1><p>' + F(analysis.business, "$.business") + "<br>" + esc(MONTH) + "</p></div>\n" +
     '<div class="panel"><p class="caps">What we found</p><p class="lead">' + F(analysis.verdict, "$.verdict") + '</p></div>\n<div class="nums">' + nums + "</div>\n</section>");
 
+  page = 2;   // the rows of the summary page are page 2 also when no line of "have" sets it
   const haveHtml = have.length > 0 ? '<h3 class="m0">What you already have going for you</h3><ul class="have">' + have.map((h, i) => "<li><b>" + (page = 2, F(h.value, "$.have[" + i + "].value")) + "</b><span>" + F(h.text, "$.have[" + i + "].text") + "</span></li>").join("") + "</ul>" : "";
   all.push(sheetPage(2, head("Summary", have.length ? "What works for you today, and what holds you back" : "What holds you back today", "") + haveHtml +
     "<h3" + (have.length ? "" : ' class="m0"') + ">What holds you back</h3><ol class=\"back\">" + back.map((b, i) => "<li><span>" + F(b, "$.back[" + i + "]") + "</span></li>").join("") + "</ol>", 3 + 3 * have.length + 2 * back.length));
@@ -173,6 +202,8 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
     }
     if (pg.lines < HALF_LINES) notes.push("page " + page + " is under half full (" + pg.lines + " of 40 lines)");
   });
+
+  withCharts(all, packed, sections, chartSpecs, checked, byAt, add);
 
   page = 3 + printed;
   const planRows = plan.map((p, i) => {
@@ -265,6 +296,7 @@ function cli() {
     console.log("sections: " + r.pages);
   } catch (e) {
     if (e && e.isStop) { console.error(e.message); process.exit(1); }
+    if (e && e.isHeld) { console.log(e.message); process.exit(3); }
     throw e;
   }
 }
