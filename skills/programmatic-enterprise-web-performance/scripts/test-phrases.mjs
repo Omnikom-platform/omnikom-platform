@@ -9,6 +9,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { J, W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
+import * as LS from "./lib-phrase-sheet.mjs";   // PB2C: the fixtures' phrase sheet and the claude lines in it
 
 const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,13 +59,16 @@ function businessFiles(pewp, business = BUSINESS) { W(path.join(pewp, "business.
 function fixture(dir, label) {   // a run folder like the engine's: .pewp with the business, the seeds and the stub's folder
   const root = path.join(dir, label), pewp = path.join(root, ".pewp");
   businessFiles(pewp); W(path.join(pewp, "research", "seeds.json"), SEEDS);
+  LS.writeSheet(pewp, LS.buildSheet(LS.intakeFromBusiness(BUSINESS), LS.loadTemplates(), []));   // PB2C: the Claude phrases join the sheet, so the sheet must be there
   return { root, pewp, rec: path.join(root, "stub") };
 }
 const stubEnv = (f, mode, extra = {}) => ({ ...process.env, PEWP_CLAUDE_CMD: STUBFILE, STUB_DIR: f.rec, STUB_MODE: mode, ...extra });
 let STUBFILE = "";
 const calls = (f) => (fs.existsSync(path.join(f.rec, "calls.txt")) ? fs.readFileSync(path.join(f.rec, "calls.txt"), "utf8").trim().split("\n").filter(Boolean).length : 0);
 const rd = (f, n) => fs.readFileSync(path.join(f.rec, n), "utf8");
-const seedsText = (f) => fs.readFileSync(path.join(f.pewp, "research", "seeds.json"), "utf8");
+const seedsText = (f) => fs.readFileSync(path.join(f.pewp, "phrases.tsv"), "utf8");   // PB2C: what a Claude step changes is the sheet
+const addClaude = (f, rows) => LS.addLines(f.pewp, rows.map((r) => ({ engine: "claude", kind: "query", template: "claude", phrase: r.query, audience: "", place: r.location || "", vars: { phrase: { value: r.query, source: "claude phrases.md" } } })));
+const claudeRows = (f) => LS.readSheet(f.pewp).filter((l) => l.engine === "claude");
 
 async function scenarios(dir) {
   const results = [], check = checker(results);
@@ -128,9 +132,9 @@ async function scenarios(dir) {
     const skill = path.join(tmp, "skill");
     fs.cpSync(dir, path.join(skill, "scripts"), { recursive: true });
     for (const d of ["rules", "schemas", "playbooks"]) if (fs.existsSync(path.join(REALSKILL, d))) fs.cpSync(path.join(REALSKILL, d), path.join(skill, d), { recursive: true });
-    W(path.join(skill, "scripts", "fx-seeds.mjs"), 'import fs from "node:fs"; import path from "node:path"; const o = process.argv[3]; const pewp = path.dirname(path.dirname(o)); fs.mkdirSync(path.dirname(o), { recursive: true }); fs.mkdirSync(path.join(pewp, "approved"), { recursive: true }); fs.writeFileSync(o, fs.readFileSync(process.env.FX_SEEDS)); fs.writeFileSync(path.join(pewp, "business.json"), fs.readFileSync(process.env.FX_BUSINESS)); fs.writeFileSync(path.join(pewp, "approved", "business.json"), fs.readFileSync(process.env.FX_BUSINESS));\n');
+    W(path.join(skill, "scripts", "fx-seeds.mjs"), 'import fs from "node:fs"; import path from "node:path"; const o = process.argv[3]; const pewp = path.dirname(path.dirname(o)); fs.mkdirSync(path.dirname(o), { recursive: true }); fs.mkdirSync(path.join(pewp, "approved"), { recursive: true }); fs.writeFileSync(o, fs.readFileSync(process.env.FX_SEEDS)); fs.writeFileSync(path.join(pewp, "business.json"), fs.readFileSync(process.env.FX_BUSINESS)); fs.writeFileSync(path.join(pewp, "approved", "business.json"), fs.readFileSync(process.env.FX_BUSINESS)); for (const n of ["phrases.tsv", "phrases.json"]) fs.writeFileSync(path.join(pewp, n), fs.readFileSync(path.join(process.env.FX_SHEET, n)));\n');
     W(path.join(skill, "scripts", "fx-approve.mjs"), 'import fs from "node:fs"; import path from "node:path"; const pewp = process.argv[2]; fs.mkdirSync(path.join(pewp, "approved"), { recursive: true }); fs.writeFileSync(path.join(pewp, "approved", "seeds.json"), fs.readFileSync(path.join(pewp, "research", "seeds.json")));\n');
-    W(path.join(tmp, "fx-business.json"), BUSINESS); W(path.join(tmp, "fx-seeds.json"), SEEDS);
+    W(path.join(tmp, "fx-business.json"), BUSINESS); W(path.join(tmp, "fx-seeds.json"), SEEDS); LS.writeSheet(path.join(tmp, "fx-sheet"), LS.buildSheet(LS.intakeFromBusiness(BUSINESS), LS.loadTemplates(), []));
     const S = (id, over) => ({ id, module: "keywords", what: "step " + id, script: "scripts/fx-" + id + ".mjs", args: [], inputs: [], outputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 2, evidence: [], kind: "stable", maxAgeDays: null, ...over });
     const manifest = { version: 1, name: "t", what: "t", steps: [
       S("seeds", { args: ["--out", "{pewp}/research/seeds.json"], outputs: ["{pewp}/research/seeds.json"], evidence: ["{pewp}/research/seeds.json"] }),
@@ -139,7 +143,7 @@ async function scenarios(dir) {
     ] };
     const { runSeo } = await imp(path.join(REPO, "tools", "omnikom-cli", "lib", "seo-run.mjs"));
     const drive = async (slug, mode, extra = {}) => {
-      const rec = path.join(tmp, "drv-" + slug, "stub"), env = { ...process.env, PEWP_CLAUDE_CMD: STUBFILE, STUB_DIR: rec, STUB_MODE: mode, FX_SEEDS: path.join(tmp, "fx-seeds.json"), FX_BUSINESS: path.join(tmp, "fx-business.json"), ...extra };
+      const rec = path.join(tmp, "drv-" + slug, "stub"), env = { ...process.env, PEWP_CLAUDE_CMD: STUBFILE, STUB_DIR: rec, STUB_MODE: mode, FX_SEEDS: path.join(tmp, "fx-seeds.json"), FX_BUSINESS: path.join(tmp, "fx-business.json"), FX_SHEET: path.join(tmp, "fx-sheet"), ...extra };
       const data = path.join(tmp, "drv-" + slug); fs.mkdirSync(data, { recursive: true });
       const sk = path.join(data, "skill"); fs.cpSync(skill, sk, { recursive: true });
       const r = await runSeo({ manifest, skillDir: sk, data: sk, repoRoot: REPO, url: "profile:inv-" + slug, client: "inv-" + slug, env, heavyScript: path.join(tmp, "no-heavy.mjs") });
@@ -153,16 +157,16 @@ async function scenarios(dir) {
     {
       const bad = [], seeds = fs.existsSync(path.join(b.pewp, "research", "seeds.json")) ? J(path.join(b.pewp, "research", "seeds.json")) : { queries: [] };
       if (calls(b.f) !== 1) bad.push("stub calls " + calls(b.f));
-      const cl = seeds.queries.filter((q) => q.source === "claude");
-      if (cl.length !== 3 || !ROWS3.every((r) => cl.some((q) => q.query === r.phrase))) bad.push("seeds.json claude rows " + JSON.stringify(cl).slice(0, 200));
-      if (seeds.queries.length !== 5) bad.push("seeds.json holds " + seeds.queries.length + " rows, not 5 (the 2 seeds stay)");
+      const cl = claudeRows(b.f);
+      if (cl.length !== 3 || !ROWS3.every((r) => cl.some((q) => q.phrase === r.phrase))) bad.push("sheet claude rows " + JSON.stringify(cl).slice(0, 200));
+      if (seeds.queries.length !== 2) bad.push("seeds.json holds " + seeds.queries.length + " rows, not 2 (the seeds file is not touched)");
       let prop = null; try { prop = J(path.join(b.pewp, "research", "phrases-proposed.json")); } catch { /* none */ }
       if (!prop || prop.by !== "claude" || prop.model !== "claude-sonnet-5-5" || prop.playbook !== "phrases.md" || !prop.at || prop.phrases?.length !== 3 || !prop.phrases.every((p) => p.phrase && p.form && "place" in p && p.why)) bad.push("phrases-proposed.json " + JSON.stringify(prop).slice(0, 200));
       let rj = null; try { rj = J(path.join(b.pewp, "research", "phrases", "run.json")); } catch { /* none */ }
       if (!rj || rj.model !== "claude-sonnet-5-5" || typeof rj.seconds !== "number" || rj.exitCode !== 0 || !rj.usage || rj.total_cost_usd !== 0.0123) bad.push("run.json " + JSON.stringify(rj));
       if (rj && /ignore the playbook|candle/i.test(JSON.stringify(rj))) bad.push("run.json holds the prompt or the answer");
       if (b.state("phrases") !== "RUN" || b.state("approve") !== "RUN") bad.push("states " + b.state("phrases") + "/" + b.state("approve"));
-      check("b: a driver run calls the stub once; seeds.json holds its phrases marked claude beside the seeds; phrases-proposed.json has the shape; run.json has model, seconds, usage, cost and no text; approve runs", !bad.length, bad.join(" | "));
+      check("b: a driver run calls the stub once; the phrase sheet holds its phrases as claude lines and seeds.json is untouched; phrases-proposed.json has the shape; run.json has model, seconds, usage, cost and no text; approve runs", !bad.length, bad.join(" | "));
     }
 
     // ---- c: the prompt
@@ -212,7 +216,7 @@ async function scenarios(dir) {
         ["login", "exit", { STUB_ERR: "Not logged in - Please run /login", STUB_CODE: "1" }, /^BLOCKED: claude not signed in: Not logged in/],
         ["rate", "exit", { STUB_ERR: "Claude usage limit reached, rate limited until 5pm", STUB_CODE: "1" }, /^BLOCKED: rate limited: Claude usage limit/],
         ["nojson", "ok", { STUB_RESULT: "I could not think of any phrases." }, /^BLOCKED: answer not usable: no JSON/],
-        ["dup", "ok", { STUB_RESULT: phrasesAnswer([{ ...ROWS3[0], phrase: "soy candles" }, ROWS3[1]]) }, /^BLOCKED: answer not usable: .*seed/],
+        ["dup", "ok", { STUB_RESULT: phrasesAnswer([{ ...ROWS3[0], phrase: "soy candles near Marlow" }, ROWS3[1]]) }, /^BLOCKED: answer not usable: .*seed/],
         ["zero", "ok", { STUB_RESULT: phrasesAnswer([]) }, /^BLOCKED: answer not usable: .*1 to 40/],
         ["many", "ok", { STUB_RESULT: phrasesAnswer(Array.from({ length: 41 }, (_, i) => ({ phrase: "candle idea number " + i, form: "service", place: null, why: "w" }))) }, /^BLOCKED: answer not usable: .*1 to 40/],
         ["field", "ok", { STUB_RESULT: phrasesAnswer([{ phrase: "candle gift ideas", form: "service", place: null }]) }, /^BLOCKED: answer not usable: .*why/],
@@ -263,7 +267,7 @@ async function scenarios(dir) {
       const bad = [], f = fixture(tmp, "g"), rows = [];
       const names = ["candle gift for a new neighbour", "scented candle workshop near me", "wax melt starter kit ideas", "banana bread recipe at midnight"];
       for (let i = 0; i < 26; i++) rows.push({ query: i < 4 ? names[i] : "candle idea number " + i, source: "claude", from: "claude phrases.md", location: null });
-      W(path.join(f.pewp, "research", "seeds.json"), { ...SEEDS, queries: [...SEEDS.queries, ...rows] });
+      addClaude(f, rows);
       W(path.join(f.pewp, "research", "autocomplete.json"), { rows: [{ seed: "scented candle workshop near me", suggestion: "scented candle workshop near me for kids", engine: "google" }, { seed: "x", suggestion: "unrelated suggestion", engine: "bing" }] });
       let asked = null;
       const bingRun = async (ctx, o) => { asked = o; return { keywords: [{ query: names[0], volume: { value: 10 } }, { query: names[3], volume: { value: 0 } }], skippedSeeds: [] }; };
@@ -287,7 +291,7 @@ async function scenarios(dir) {
       check("g: research.mjs takes at most 10 claude phrases into autocompleteRequests (14 given)", n === 10, String(n));
       // Bing is asked for the phrase plain and with the city; a phrase only the city form measures is kept
       const f4 = fixture(tmp, "g3"), bad4 = [];
-      W(path.join(f4.pewp, "research", "seeds.json"), { ...SEEDS, queries: [...SEEDS.queries, { query: "candle workshop for beginners", source: "claude", from: "c", location: "Marlow, OR" }, { query: "wax melt kits", source: "claude", from: "c", location: null }] });
+      addClaude(f4, [{ query: "candle workshop for beginners", location: "Marlow, OR" }, { query: "wax melt kits", location: null }]);
       W(path.join(f4.pewp, "research", "autocomplete.json"), { rows: [] });
       let asked4 = null;
       const bing4 = async (ctx, o) => { asked4 = o; return { keywords: [{ query: "candle workshop for beginners marlow", volume: { value: 10 } }], skippedSeeds: [] }; };
@@ -303,8 +307,7 @@ async function scenarios(dir) {
     // ---- h: AI-STEPS S3: the isolated set, the structured answer first, the text parse as the fallback
     {
       const runJ = (a) => { try { return J(path.join(a.pewp, "research", "phrases", "run.json")); } catch { return {}; } };
-      const seedsHave = (a, p) => { try { return seedsOf(a).includes(p); } catch { return false; } };
-      const seedsOf = (a) => fs.readFileSync(path.join(a.pewp, "research", "seeds.json"), "utf8");
+      const seedsHave = (a, p) => { try { return claudeRows(a).some((l) => l.phrase === p); } catch { return false; } };
       const st = (x) => JSON.stringify(x);
       const a = await drive("h-argv", "ok", { STUB_RESULT: phrasesAnswer(ROWS3) });
       const argv = a.state("phrases") === "RUN" ? JSON.parse(rd(a.f, "argv.json")) : [];
@@ -346,7 +349,7 @@ async function scenarios(dir) {
       const ALL = { buy: "buy soy candles online", sell: "sell handmade candles wholesale", need: "need a candle for a power cut", compare: "best soy candle brands", brand: "lantern row candle studio reviews" };
       const kindRun = async (label, kinds, extraSeeds = {}) => {
         const f = fixture(tmp, "k-" + label), rows = kinds.map((k) => ({ query: ALL[k], source: "claude", from: "c", location: null }));
-        W(path.join(f.pewp, "research", "seeds.json"), { ...SEEDS, ...extraSeeds, queries: [...SEEDS.queries, ...(extraSeeds.queries || []), ...rows] });
+        W(path.join(f.pewp, "research", "seeds.json"), { ...SEEDS, ...extraSeeds, queries: [...SEEDS.queries, ...(extraSeeds.queries || [])] }); addClaude(f, rows);
         W(path.join(f.pewp, "research", "autocomplete.json"), { rows: [] });
         const bingRun = async () => ({ keywords: rows.map((r) => ({ query: r.query, volume: { value: 10 } })), skippedSeeds: [] });
         let res = null, err = null, gate = null;

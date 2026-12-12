@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { ask, argvOf, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { context, runCli, normQuery, Blocked, placesOf } from "./research-lib.mjs";
-import { mergeClaudeSeeds } from "./research-seeds.mjs";
+import { readSheet, addLines } from "./lib-phrase-sheet.mjs";
 
 export const FENCE_START = "<<<BUSINESS-DATA";
 export const FENCE_END = "BUSINESS-DATA" + ">>>";
@@ -83,9 +83,10 @@ export async function runClaudeStep({ mark, skillDir, pewp, env = process.env, t
   const row = modelRow(readModels(skillDir), mark.modelKey);
   if (!row) return blocked("schemas/models.json has no model and effort for " + mark.modelKey, "add the keys " + mark.modelKey + " and " + mark.modelKey + ".effort to schemas/models.json");
   const { model, effort } = row;
-  const business = jread(path.join(pewp, "approved", "business.json")), seedsDoc = jread(path.join(rdir, "seeds.json"));
-  if (!business || !seedsDoc || !Array.isArray(seedsDoc.queries)) return blocked("approved/business.json or research/seeds.json is not readable", "run the steps that write them");
-  const seedSet = new Set(seedsDoc.queries.map((q) => normQuery(q.query)));
+  const business = jread(path.join(pewp, "approved", "business.json"));
+  if (!business) return blocked("approved/business.json is not readable", "run the steps that write it");
+  let sheet; try { sheet = readSheet(pewp); } catch (e) { return blocked(String(e.message).replace(/^BLOCKED: /, ""), "node phrase-sheet.mjs build " + pewp + " (the Claude phrases join the phrase sheet, not seeds.json)"); }
+  const seedsDoc = { queries: sheet.map((l) => ({ query: l.phrase })) }, seedSet = new Set(sheet.map((l) => normQuery(l.phrase)));
   // one session per folder
   const held0 = jread(lockFile), held = held0 && Number.isInteger(held0.pid) && alive(held0.pid);
   if (held) return { state: "WAITING", line: "a Claude session is running, pid " + held0.pid };
@@ -108,9 +109,9 @@ export async function runClaudeStep({ mark, skillDir, pewp, env = process.env, t
     if (r.kind === "no-result") return blocked("answer not usable: the CLI printed no result text", "run the step again");
     const a = parseAnswer(via ? JSON.stringify(r.structured) : r.answer, seedSet);
     if (a.reason) return blocked("answer not usable: " + a.reason, "run the step again; the seeds stand and approve-seeds still runs");
-    mergeClaudeSeeds({ rdir }, a.rows);
+    const put = addLines(pewp, a.rows.map((r) => ({ engine: "claude", kind: "query", template: "claude", phrase: r.phrase, audience: "", place: r.place || "", vars: { phrase: { value: r.phrase, source: "claude phrases.md" } } })));
     jwrite(path.join(rdir, "phrases-proposed.json"), { by: "claude", model, playbook: path.basename(mark.playbook), at: new Date(now()).toISOString(), phrases: a.rows });   // last: the step's evidence is newer than what it merged into
-    return { state: "RUN", line: "PHRASES OK: " + a.rows.length + " phrases added to the seeds as source claude (" + model + ")" };
+    return { state: "RUN", line: "PHRASES OK: " + put.added.length + " phrases added to the phrase sheet as source claude (" + model + ")" + (put.dropped.length ? ", " + put.dropped.length + " dropped (see the sheet footer)" : "") + "; the sheet needs \"sheet ok\" again" };
   } finally { release(); }
 }
 
@@ -125,16 +126,18 @@ async function realBing(ctx, o) { const { run } = await import("./research-bing.
 
 export async function checkPhrases(ctx0, { pewp, bingRun = realBing } = {}) {
   const ctx = ctx0 || contextOf(pewp), rdir = ctx.rdir;
-  const seeds = jread(path.join(rdir, "seeds.json"));
-  if (!seeds) throw new Blocked("seeds.json not found | unblocks: run the seeds step");
-  const phrases = [...new Set((seeds.queries || []).filter((q) => q.source === "claude").map((q) => normQuery(q.query)))];
+  let sheet; try { sheet = readSheet(ctx.pewp || pewp); } catch (e) { throw new Blocked(String(e.message).replace(/^BLOCKED: /, "") + " | unblocks: node phrase-sheet.mjs build <run folder>"); }
+  const claudeLines = sheet.filter((l) => l.engine === "claude");
+  const seeds = jread(path.join(rdir, "seeds.json")) || {};   // kindGaps and the brand seed (source "brand: sheet <template>", written by research-seeds from the sheet) stay in seeds.json
+  const claudePhrases = () => [...new Set(claudeLines.map((l) => normQuery(l.phrase)))];
+  const phrases = claudePhrases();
   const ac = jread(path.join(rdir, "autocomplete.json"));
   const suggestions = (ac?.rows || []).map((r) => plain(r.suggestion)).filter(Boolean);
   // Bing: the first 25 phrases, its own call budget, no related keywords
   const toAsk = phrases.slice(0, MAX_BING);
   // a phrase with a place is asked twice: plain and with the city (the part of "City, ST" before the comma, unless the phrase has it)
   const cityOf = new Map();
-  for (const q of seeds.queries || []) if (q.source === "claude" && typeof q.location === "string") { const c = normQuery(q.location.split(",")[0]); const k = normQuery(q.query); if (c && !plain(k).includes(plain(c))) cityOf.set(k, normQuery(k + " " + c)); }
+  for (const q of claudeLines) if (q.place) { const c = normQuery(q.place.split(",")[0]); const k = normQuery(q.phrase); if (c && !plain(k).includes(plain(c))) cityOf.set(k, normQuery(k + " " + c)); }
   const withCity = toAsk.filter((p) => cityOf.has(p)).map((p) => cityOf.get(p));
   const askList = [...toAsk, ...withCity];
   let keywords = [], skipped = [], bingFailed = null;
