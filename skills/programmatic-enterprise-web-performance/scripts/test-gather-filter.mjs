@@ -409,7 +409,7 @@ test('13 on-demand-is-never-owed: the manifest rules, the stations and the board
 function writers(stubs = {}) {
   const t = path.join(TMP, 'w' + (seq++)), src = path.join(t, 'collector', 'src');
   placeRules(path.join(t, 'scripts'));
-  put(path.join(t, 'scripts', 'lib-reach-engine.mjs'), fs.readFileSync(path.join(SRC, '..', '..', 'scripts', 'lib-reach-engine.mjs'), 'utf8'));   // mapsList.mjs (B2B) imports the reach engine
+  for (const f of ['lib-reach-engine.mjs', 'lib-google-typed.mjs']) put(path.join(t, 'scripts', f), fs.readFileSync(path.join(SRC, '..', '..', 'scripts', f), 'utf8'));   // mapsList.mjs (B2B) imports the reach engine
   for (const f of ['reading.mjs', 'collect-to-captures.mjs', 'collect-directories.mjs', 'sources-extra.mjs', 'mapsList.mjs', 'rival-reads.mjs', 'sitemap-read.mjs']) copyIf(SRC, src, f);
   for (const [f, text] of Object.entries(stubs)) put(path.join(src, f), text.replace(/\bEXP /g, 'export '));
   return { t, src, load: (f) => import(pathToFileURL(path.join(src, f)).href) };
@@ -523,7 +523,7 @@ test('18 adopt-and-fresh-need-stage: an on-demand step named without --stage is 
 });
 
 test('19 a-blocked-maps-row-says-what-was-on-the-page: title and extractError; a failed evaluate is no robot check', async () => {
-  const w = writers({ 'read.mjs': 'EXP const readPage = async () => globalThis.__page;\nEXP const GOOGLE_HOME = \'https://www.google.com/\';', 'us-browser-reader.mjs': 'EXP const read = async () => null;' });
+  const w = writers({ 'read.mjs': 'EXP const readPage = async () => globalThis.__page;\nEXP const GOOGLE_HOME = \'https://www.google.com/\';', 'us-browser-reader.mjs': 'EXP const read = async () => null;\nEXP const phraseOfDomain = (d) => d;' });
   const { mapsGrid } = await w.load('sources-extra.mjs');
   const { writeMapsCaptures } = await w.load('collect-to-captures.mjs');
   const pewp = path.join(w.t, 'pewp');
