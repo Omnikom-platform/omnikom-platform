@@ -32,5 +32,16 @@ await t("the lane file written by main is the object that holds the stations lis
   eq(/const out = \{[^\n]*stations: \[\]/.test(src) && /writeFileSync\(path\.join\(lanes, "work\.json"\), JSON\.stringify\(out/.test(src), true);
   for (const s of ["bing suggestions", "google suggestions", "ads library", "bing results"]) eq(src.includes('station("' + s + '"'), true, s);
 });
+for (const [station, host] of [["bing suggestions", "www.bing.com"], ["google suggestions", "www.google.com"], ["ads library", "adstransparency"]]) {
+  await t("BROWSE-TMF2: " + station + " after a robot page: the row shows walls 1 and blocked, the wall is in the lane's stops once", async () => {
+    const stops = []; let clock = 0;
+    const x = await W.runStation(station, async () => { clock += 5; return { asked: 2, wrote: 0, rows: [], set: [], stops: [{ host, reason: "a robot page" }] }; }, { now: () => clock, stops });
+    eq([x.row.walls, x.row.blocked, x.row.exit], [1, true, 0]); eq(stops.length, 1);
+  });
+}
+await t("BROWSE-TMF2: main does not add a typed station's stops after its timer stopped", () => {
+  const src = fs.readFileSync(process.env.WORK_LANE_UNDER_TEST || path.join(HERE, "work-lane.mjs"), "utf8");
+  eq(/out\.stops\.push\(\.\.\.(s|g|a)\.stops\)/.test(src), false);
+});
 console.log("\n" + (n - fails) + "/" + n + " passed");
 process.exit(fails ? 1 : 0);
