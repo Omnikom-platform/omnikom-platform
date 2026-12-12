@@ -58,7 +58,7 @@ const ladderPart = (r) => { if (!r || r.edgePid == null) return ''; const rc = r
 
 // jobs = Google/Bing jobs (pool, concurrency); dirJobs = directories (serial). swap(fn, egress, ctx) is collect.mjs's swap-on-catch.
 // log(line) gets lines without the "[collect] " prefix. boundS = seconds left, null = no bound.
-export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, swap, log, boundS = null, secondsPerRead = SECONDS_PER_READ, now = Date.now, minGapMs = MIN_GAP_MS, jitterMs = () => Math.floor(Math.random() * JITTER_MS), jobTimeoutMs = JOB_TIMEOUT_MS, abortGraceMs = ABORT_GRACE_MS, rest = null, exits = [], sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, swap, log, boundS = null, secondsPerRead = SECONDS_PER_READ, now = Date.now, minGapMs = MIN_GAP_MS, jitterMs = () => Math.floor(Math.random() * JITTER_MS), jobTimeoutMs = JOB_TIMEOUT_MS, abortGraceMs = ABORT_GRACE_MS, rest = null, exits = [], prepareExit = null, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const dup = duplicateCounts(jobs);
   const total = jobs.length + dirJobs.length;
   const T = expectedSeconds(jobs, concurrency, secondsPerRead) + dirJobs.reduce((n, j) => n + secondsFor(j, secondsPerRead), 0);
@@ -70,6 +70,10 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
   }
   // the exit rest (lib-pace.mjs makeExitRest, in memory): a resting exit gets no read; its job goes to the resting-free exit with the fewest reads, or waits for the first wake
   const lane = [...new Set([...exits, ...jobs.map((j) => j.egress), ...dirJobs.map((j) => j.egress)])];
+  // the copies of the seasoned profile for every exit of the run are taken now, before the first read (HEAD 04:23); a failure is one line, and the read of that exit says it again
+  if (prepareExit) {
+    for (const e of lane) { try { await prepareExit(e); } catch (err) { log('profile prepare ' + e + ' failed: ' + String((err && err.message) || err).slice(0, 120)); } }
+  }
   const busy = new Map(), walls = new Map();
   const pick = async (pref) => {
     if (!rest) return pref;

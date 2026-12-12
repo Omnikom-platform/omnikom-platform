@@ -154,6 +154,20 @@ async function scenarios(dir, mu) {
       check("K9b: a lock held by a live pid is waited for: no spawn until it is freed", out2 === "READ" && sleeps >= 3 && r2.launches.length === 1, JSON.stringify({ out2, sleeps }));
     }
 
+    // S7 (HEAD 04:23): the copies for the other exits are taken at the start of the run, before the first browser job: a wall on us never passes into a copy
+    {
+      const r = rig(); const order = [];
+      const dirsAt = () => ["us2", "us3"].map((e) => fs.existsSync(path.join(r.kept(e), "profile.json")));
+      const out = await lim(S2.runStage2({ jobs: [job("a", "us"), job("b", "us2"), job("c", "us3")], concurrency: 1, exits: ["us", "us2", "us3"], minGapMs: 0, jobTimeoutMs: 600000, swap: (fn, e) => fn(e), log: (l) => { if (/^profile prepare/.test(l)) order.push(l); },
+        prepareExit: (e) => { order.push("prepare:" + e); return R.prepareExitProfile(e); },
+        browserJob: async (j) => { order.push("job:" + j.s.query + ":" + dirsAt().join("/")); return { result: "PASS", status: 200, edgePid: 1, profile: "kept" }; } }).catch((x) => "ERR " + x.message));
+      const firstJob = order.find((o) => /^job:/.test(o)) || "";
+      const lastPrep = order.map((o, i) => (/^prepare:/.test(o) ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
+      check("S7: in a run over us, us2 and us3 every copy is made before the first browser job starts (us2 and us3 have their folders when job a runs)", out !== "HUNG" && !/^ERR/.test(String(out)) && firstJob === "job:a:true/true" && lastPrep < order.indexOf(firstJob), JSON.stringify({ out: typeof out === "string" ? out : "ok", order }));
+      const cs = fs.readFileSync(path.join(src, "collect.mjs"), "utf8");
+      check("S7b: collect hands stage 2 the prepare seam of the reader", /runStage2\(\{[^\n]*prepareExit: src\.prepareExit/.test(cs), "collect.mjs runStage2 call");
+    }
+
     // ---- stage 2: the gap, the busy exit, the worn mark ----
     const clock = () => { const c = { t: 0 }; const sleep = async (ms) => { const target = c.t + ms; await Promise.resolve(); c.t = Math.max(c.t, target); }; return { c, now: () => c.t, sleep }; };
     async function stage(jobs, behave, { exits, concurrency } = {}) {
@@ -205,6 +219,7 @@ const MUTANTS = [
   { name: "m5: no lock (a held lock is taken at once)", patches: [], srcPatch: { file: "kept-profile.mjs", from: "if (!held || !held.pid || !alive(held.pid)) {", to: "if (true) {" }, expect: [/^K8:/, /^K9b:/] },
   { name: "m7: the fresh path is back (no seasoned source still launches)", patches: [], srcPatch: { file: "kept-profile.mjs", from: "if (!fs.existsSync(source)) throw", to: "if (false) throw" }, expect: [/^K0:/] },
   { name: "m8: cleanup calls a name-match kill again", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "if (proc.pid) { try { killTree(proc.pid); } catch {} }", to: "if (proc.pid) { try { killTree(proc.pid); } catch {} } (deps.killByProfile || (() => {}))(runId + ' --proxy-server');" }, expect: [/^K10:/] },
+  { name: "m9: the copies are taken on first use again (no prepare at the start of the run)", patches: [], srcPatch: { file: "stage2.mjs", from: "if (prepareExit) {", to: "if (false) {" }, expect: [/^S7:/] },
   { name: "m6: a worn exit is re-seeded (its rest is cleared)", patches: [], srcPatch: { file: "stage2.mjs", from: "if (walls.get(used) === 2) wornNote =", to: "if (walls.get(used) === 2) rest.clean(used);\n        if (walls.get(used) === 2) wornNote =" }, expect: [/^G3b:/] },
 ];
 

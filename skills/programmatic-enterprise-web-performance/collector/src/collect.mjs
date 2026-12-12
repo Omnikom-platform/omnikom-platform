@@ -84,7 +84,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     const dirJobs = (on('directories') ? plan.directory : []).map(j => ({ ...j, egress: exits[0] }));
     // the plan line, the stop at 0 s when it cannot fit the bound, one outcome line per job (stage2.mjs); directories run serial inside it
     const { makeExitRest } = await import('../../scripts/lib-pace.mjs');   // the exit rest, in memory for this run (owner 2026-12-11 fix 4)
-    const { gpool, dpool } = await runStage2({ jobs, dirJobs, concurrency: laneCap(concurrency, exits.length), rest: makeExitRest(), exits, boundS: boundS == null ? null : boundS - (Date.now() - t0) / 1000, browserJob: keepingJob(src.browserJob, keepRoot), swap, log: clog });
+    const { gpool, dpool } = await runStage2({ jobs, dirJobs, concurrency: laneCap(concurrency, exits.length), rest: makeExitRest(), exits, prepareExit: src.prepareExit, boundS: boundS == null ? null : boundS - (Date.now() - t0) / 1000, browserJob: keepingJob(src.browserJob, keepRoot), swap, log: clog });
     snap.data.browser = [...gpool, ...dpool];
     snap.timing.stage2_discover_s = +((Date.now() - s2) / 1000).toFixed(1);
     clog('stage2 discover done');

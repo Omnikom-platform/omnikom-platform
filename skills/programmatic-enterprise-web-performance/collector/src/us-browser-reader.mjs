@@ -81,6 +81,14 @@ async function waitFor(fn, ms, step = 400) { const t0 = Date.now(); while (Date.
 
 // ---- launch the real Edge, drive it by CDP, hand the page session to work(), always clean up ----
 // deps = the test seam (a stub launcher, gate, CDP client); production passes none.
+// the folder that holds the kept profiles (one place for the reader and the run's early copies)
+const localRoot = (profileName = null) => (profileName ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), profileName) : (process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')));
+// HEAD 04:23: stage 2 calls this for every exit at the start of the run, before its first read: the copy of the seasoned folder is taken then, never after a read.
+// The seasoned omnikom-google-us itself is never touched here. Throws (before any read) when it is missing or the folder belongs to another exit.
+export function prepareExitProfile(exit, root = localRoot()) {
+  if (exit === 'us') return null;
+  return prepareProfile({ root, exit });
+}
 export async function withEdge(opts, work) {
   if (process.env.PEWP_NO_REAL_EDGE === '1' && !opts.deps) throw new Error('withEdge: a test reached the real Edge launcher with no seam (PEWP_NO_REAL_EDGE=1): no Edge opened');   // tests set it (HEAD 2026-12-12 02:58)
   const { socksPort = portForExit('us'), profileName = null, deps = {}, signal: sig = null } = opts;   // sig = the stage-2 per-read timeout: it ends work() so the finally closes this Edge and its profile
@@ -89,7 +97,7 @@ export async function withEdge(opts, work) {
   if (!gate.ok) { const why = 'US exit gate failed (' + (gate.error || 'loc=' + gate.loc + ' ip=' + gate.ip) + '): no browser opened'; throw gate.code ? new EngineError(gate.code, why, { exit: gate.exit }) : new Error(why); }
   // the kept profile of this exit (PROFILE): %LOCALAPPDATA%/omnikom-google-<exit>, never deleted, one Edge at a time under a lock file
   const exitName = gate.exit || (exitForPort(socksPort) || {}).name || 'us';
-  const root = profileName ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), profileName) : (process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'));
+  const root = localRoot(profileName);
   const release = await lockProfile({ root, exit: exitName, sleep: deps.sleep, alive: deps.alive, now: deps.now, signal: sig });
   try {
   const { dir: profileDir, profile } = prepareProfile({ root, exit: exitName, copy: deps.copyProfile });

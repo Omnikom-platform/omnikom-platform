@@ -2,6 +2,7 @@ import { fetchDirect } from './fetchDirect.mjs';
 import { readPage as realReadPage, GOOGLE_HOME } from './read.mjs';
 import { retire } from './profiles.mjs';
 import { read as usBrowserRead } from './us-browser-reader.mjs';
+export { prepareExitProfile as prepareExit } from './us-browser-reader.mjs';   // stage 2 copies the other exits' profiles at the start of the run (HEAD 04:23)
 import { usReaderToFb, readSerp } from './us-browser-fallback.mjs';
 import { wallKindOf } from './stage2.mjs';
 import { portForExit } from './exits.mjs';
