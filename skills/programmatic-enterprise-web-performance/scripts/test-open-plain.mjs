@@ -109,7 +109,7 @@ async function scenarios(dir) {
   // O8: the shipped engines file holds the perplexity page description measured on the real page (2026-11-23)
   { const [ok, detail] = await T(async () => {
     const real = JSON.parse(fs.readFileSync(path.join(dir, "work-browser-engines.json"), "utf8"));
-    const EXPECTED = JSON.parse('{"url":"https://www.perplexity.ai/","mode":"incognito","signedIn":true,"freshContext":false,"composer":"[contenteditable=\\"true\\"]","send":"button[aria-label=\\"Submit\\"]","reply":"div.prose","modeProof":"button[aria-label=\\"Exit incognito\\"]","modeSteps":["button[aria-label^=\\"Use incognito\\"]"],"capSeconds":180,"quietSeconds":8,"humanCheck":"ring"}');
+    const EXPECTED = JSON.parse('{"mode":"incognito","signedIn":true,"freshContext":false,"composer":"[contenteditable=\\"true\\"]","send":"button[aria-label=\\"Submit\\"]","reply":"div.prose","modeProof":"button[aria-label=\\"Exit incognito\\"]","modeSteps":["button[aria-label^=\\"Use incognito\\"]"],"capSeconds":180,"quietSeconds":8,"humanCheck":"ring"}');
     return [JSON.stringify(real.perplexity) === JSON.stringify(EXPECTED), "the perplexity object differs: " + JSON.stringify(real.perplexity)];
   }); check("O8: the shipped work-browser-engines.json holds the perplexity page description measured on the real page 2026-11-23", ok, detail); }
   return results;

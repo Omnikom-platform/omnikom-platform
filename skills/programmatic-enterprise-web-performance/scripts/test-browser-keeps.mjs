@@ -38,7 +38,7 @@ const COMMON = ["--disable-features=msImplicitSignin", "--disable-sync", "--no-f
 const WORK_ARGS = ["--remote-debugging-port=0", "--proxy-server=socks5://127.0.0.1:1081", ...COMMON];
 const DIRECT_ARGS = ["--remote-debugging-port=0", ...COMMON];
 const SSH_ARGS = ["-i", KEY, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-D", "127.0.0.1:1081", "-N", `vantage@${IP}`];
-const VANTAGE_ARGS = ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions", "--lang=en-US", "--window-size=1280,900", "about:blank"];
+const VANTAGE_ARGS = ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions", "--lang=en-US", "--window-size=1280,900", "edge://newtab/"];
 const keepArgs = (name, exe, args) => ["keep", name, "--why", WHY[name], "--", exe, ...args];
 
 // The fake `run`: records every call, answers `kept <name> pid N`. o.exit2: names answered "is already kept"; o.fail: names answered exit 1; o.onKeep(name): a side effect (the world reacts).
