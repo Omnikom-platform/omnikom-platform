@@ -97,8 +97,10 @@ async function scenarios(dir) {
   check("case4 a cleared wall is in the table and not flagged", /429 cleared/.test(cells(clr.table || "")[2]?.[4] || "") && !clr.rows[0].flags.includes("wall"), JSON.stringify(clr.rows));
   check("case4 the IP class sits next to the wall", cells(held.table || "")[2]?.[6] === "data-centre", JSON.stringify(cells(held.table || "")[2]));
 
-  // 5 IP class
-  check("case5 classifyIp: a hosting org is a data-centre, a carrier is mobile, an ISP is residential", sc.classifyIp({ org: "AS16509 Amazon.com, Inc." }) === "data-centre" && sc.classifyIp({ org: "AS21928 T-Mobile USA, Inc." }) === "mobile" && sc.classifyIp({ org: "AS7922 Comcast Cable Communications" }) === "residential", JSON.stringify([sc.classifyIp({ org: "AS16509 Amazon.com, Inc." }), sc.classifyIp({ org: "AS21928 T-Mobile USA, Inc." }), sc.classifyIp({ org: "AS7922 Comcast Cable Communications" })]));
+  // 5 IP class: the cell names its source (the lookup's org name); an org name outside the known class lists is marked a guess
+  const ipc = [sc.classifyIp({ org: "AS16509 Amazon.com, Inc." }), sc.classifyIp({ org: "AS21928 T-Mobile USA, Inc." }), sc.classifyIp({ org: "AS7922 Comcast Cable Communications" }), sc.classifyIp({ org: "AS64500 Example Regional Telecom" })];
+  check("case5 classifyIp: a hosting org is a data-centre, a carrier is mobile, a known ISP is residential, each with the org name", /^data-centre \(.*Amazon/.test(ipc[0]) && /^mobile \(.*T-Mobile/.test(ipc[1]) && /^residential \(.*Comcast/.test(ipc[2]) && !/guess/.test(ipc[0] + ipc[1] + ipc[2]), JSON.stringify(ipc));
+  check("case5 classifyIp: an org that matches no known class says guess and still names the org", /guess/.test(ipc[3]) && /Example Regional Telecom/.test(ipc[3]), JSON.stringify(ipc[3]));
   check("case5 classifyIp: no answer is unknown", sc.classifyIp(null) === "unknown" && sc.classifyIp({}) === "unknown", "");
   const unk = await sc.checkStations({ ...base, only: ["trends"], openConn: async (st) => realRead(st), detectWall: async () => null, ipClass: async () => null }).catch((e) => ({ rows: [], crash: String(e.message) }));
   check("case5 an exit with no IP class shows unknown and is flagged", (unk.rows[0] || {}).ipClass === "unknown" && (unk.rows[0] || { flags: [] }).flags.includes("IP class"), JSON.stringify(unk.rows));
@@ -106,6 +108,37 @@ async function scenarios(dir) {
   // 6 a station that cannot be reached is shown with the reason, and a reader that throws does not stop the sweep
   const boom = await sc.checkStations({ ...base, only: ["bing", "yelp"], openConn: async (st) => { if (st.id === "bing") throw new Error("no tab"); return realRead(st); }, detectWall: async () => null, ipClass: async () => "residential" }).catch((e) => ({ rows: [], crash: String(e.message) }));
   check("case6 a thrown error is one flagged row and the next station still runs", boom.rows.length === 2 && /no tab/.test(boom.rows[0].reached) && boom.rows[0].flags.includes("not reached") && boom.rows[1].flags.length === 0, JSON.stringify(boom.rows));
+
+  // 8 the default wall detector is the collector's own ladder (recoverWall): a wall is looked at, recovered the sanctioned way, and its kind and result are shown
+  const wallPage = (m, spec, cfg) => {
+    const base = fakePage(m, spec), s = { up: true, clicks: 0, reloads: 0, restarts: 0, ...cfg };
+    return { s, async send(method, p = {}) {
+      if (method === "Input.dispatchMouseEvent" && p.y >= 700) { if (p.type === "mousePressed") { s.clicks++; if (s.clearOn === "click" && s.box) s.up = false; } return {}; }
+      if (method === "Page.reload") { s.reloads++; if (s.clearOn === "reload") s.up = false; return {}; }
+      if (method === "Runtime.evaluate") {
+        const e = String(p.expression || "");
+        if (/responseStatus/.test(e)) return { result: { value: s.up ? s.status || 200 : 200 } };
+        if (/bframe/.test(e)) return { result: { value: s.up && s.image ? true : false } };
+        if (/querySelector\('iframe/.test(e)) return { result: { value: s.up && s.box ? s.box : null } };
+        if (/document\.body \? document\.body\.innerText\.slice\(0,2000\)/.test(e)) return { result: { value: s.up ? s.text : "Search results" } };
+      }
+      return base.send(method, p);
+    } };
+  };
+  const wallOnly = async (cfg, id = "maps") => { let pg; const r = await sc.checkStations({ ...base, only: [id], openConn: async (st) => (pg = wallPage(m, m.ENGINES[st.engine], cfg)), ipClass: async () => "residential" }).catch((e) => ({ rows: [], table: "", crash: String(e.message) })); return { r, row: (r.rows || [])[0] || { wall: "x", flags: [] }, s: pg && pg.s, cell: cells(r.table || "")[2]?.[4] || "" }; };
+  const box = { x: 400, y: 700, width: 300, height: 70, w: 300, h: 70 };
+  const w1 = await wallOnly({ text: "Verify you are human", box, clearOn: "click" });
+  check("case8 a checkbox wall the click clears shows 'checkbox cleared', one click, no flag", w1.cell === "checkbox cleared" && w1.s.clicks === 1 && !w1.row.flags.includes("wall"), JSON.stringify([w1.cell, w1.s, w1.row.flags, w1.r.crash]));
+  const w2 = await wallOnly({ text: "Verify you are human", image: true, box, clearOn: "click" });
+  check("case8 an image grid shows 'image grid held', is flagged, and is never clicked or reloaded", w2.cell === "image grid held" && w2.s.clicks === 0 && w2.s.reloads === 0 && w2.row.flags.includes("wall"), JSON.stringify([w2.cell, w2.s, w2.row.flags, w2.r.crash]));
+  const w3 = await wallOnly({ text: "Too many requests", status: 429, clearOn: "reload" });
+  check("case8 a 429 the hard reload clears shows '429 cleared'", w3.cell === "429 cleared" && w3.s.reloads === 1 && w3.s.clicks === 0 && !w3.row.flags.includes("wall"), JSON.stringify([w3.cell, w3.s, w3.row.flags, w3.r.crash]));
+  const w4 = await wallOnly({ text: "Just a moment...", clearOn: "never" });
+  check("case8 a wall with no checkbox shows 'no-checkbox held' and no click", w4.cell === "no-checkbox held" && w4.s.clicks === 0 && w4.row.flags.includes("wall"), JSON.stringify([w4.cell, w4.s, w4.row.flags, w4.r.crash]));
+  const w5 = await wallOnly({ up: false, text: "", clearOn: "never" });
+  check("case8 a clean page shows wall none and no reload", w5.cell === "none" && w5.row.wall === null && w5.s.reloads === 0 && w5.s.clicks === 0, JSON.stringify([w5.cell, w5.s, w5.r.crash]));
+  const w6 = await wallOnly({ text: "Verify you are human", box, clearOn: "never" });
+  check("case8 a checkbox wall that stays shows 'checkbox held' after at most 2 clicks", w6.cell === "checkbox held" && w6.s.clicks === 2 && w6.row.flags.includes("wall"), JSON.stringify([w6.cell, w6.s, w6.r.crash]));
 
   // 7 the script holds no built engine link and no browser launch
   const src = fs.readFileSync(path.join(dir, "station-check.mjs"), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l));
@@ -118,6 +151,9 @@ const SC = "station-check.mjs";
 const MUTANTS = [
   { name: "s1 built-link detection off", patches: [{ file: SC, from: "const BUILT_ON = true;", to: "const BUILT_ON = false;" }], expect: [/^case2 a Page\.navigate/, /^case2 a Target\.createTarget/] },
   { name: "s2 IP class column missing", patches: [{ file: SC, from: "const IP_ON = true;", to: "const IP_ON = false;" }], expect: [/^case1 every row names the exit/, /^case1 header has the 7 columns/] },
+  { name: "s3 wall detector back to the stub (any wall held)", patches: [{ file: SC, from: "const WALL_REAL = true;", to: "const WALL_REAL = false;" }], expect: [/^case8 a clean page/, /^case8 a checkbox wall the click clears/, /^case8 a 429/] },
+  { name: "s4 image grid probe off (the ladder would click a grid)", patches: [{ file: SC, from: "const IMG_ON = true;", to: "const IMG_ON = false;" }], expect: [/^case8 an image grid/] },
+  { name: "s5 guess marker off", patches: [{ file: SC, from: "const GUESS_ON = true;", to: "const GUESS_ON = false;" }], expect: [/^case5 classifyIp: an org that matches no known class/] },
 ];
 
 if (isMain(import.meta.url)) {
