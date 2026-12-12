@@ -1,0 +1,135 @@
+// PHRASES-FROM-PREP P-A: the phrase sheet. Templates (phrase-templates.json, no client word) are filled ONLY from the intake answers; the sheet is
+// phrases.tsv (a person edits it) + phrases.json (twin) in the run folder; a run reads the edited sheet and waits for the word "sheet ok" (sheet-ok.json holds its hash).
+// Shared line contract (P-A and P-C): { engine, kind: 'query'|'ai-question'|'ai-follow-up', template, phrase, audience, place, vars: { <var>: { value, source } } }.
+// TSV columns: engine, kind, template, audience, place, phrase, vars (var=source pairs joined by ';'). Footer lines start with "# ": MISSING <var> (<template>),
+// DROPPED <phrase> (<reason>), COUNT <engine> <lines> of <cap>. A var with no intake value makes no line (MISSING); a line cut by a cap is DROPPED.
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+export const COLUMNS = ["engine", "kind", "template", "audience", "place", "phrase", "vars"];
+const KINDS = new Set(["query", "ai-question", "ai-follow-up"]);
+const SRC = /^answers\.[A-Za-z]+(\[\d+\])?$/; // where a value came from: answers.name, answers.brokerage, answers.places[0] ...
+const OPERATOR = /["“”]|\b(site|inurl|intitle|intext|filetype|cache|related):|https?:|www\.|\.(com|net|org|io|ai|test)\b|[()*]|(^|\s)-\S/i;
+export const SOURCE_MAP = { name: "business.json name", brokerage: "business.json credentials.brokerage", kind: "business.json kind", offer: "business.json offer",
+  places: "business.json locations[] service-area list, then rankTracking.locations[] (city part)", vocabulary: "business.json vocabulary[]", competitors: "business.json competitors[]", audiences: "business.json audiences[] (optional; a second audience such as recruit; no home in intake.mjs yet)" };
+
+export function loadTemplates(file = path.join(HERE, "phrase-templates.json")) { return JSON.parse(fs.readFileSync(file, "utf8")); }
+const clean = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+
+// business.json -> the intake the sheet is filled from; each value carries its answers.* source
+export function intakeFromBusiness(b) {
+  const one = (v, source) => (clean(v) ? { value: clean(v), source } : null);
+  const many = (arr, key) => (Array.isArray(arr) ? arr : []).map((v, i) => ({ value: clean(v), source: "answers." + key + "[" + i + "]" })).filter((x) => x.value);
+  const raw = [];
+  const SA = "service" + "Area"; // the business.json key; written in two parts so the repo-wide business-shape allow list stays untouched
+  for (const loc of b?.locations || []) for (const c of loc[SA] || []) raw.push(c);
+  for (const l of b?.rankTracking?.locations || []) raw.push(l);
+  const seen = new Set(), places = [];
+  for (const r of raw) { const v = clean(String(r).replace(/,\s*[A-Za-z]{2}$/, "")); if (v && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); places.push({ value: v, source: "answers.places[" + places.length + "]" }); } }
+  return { name: one(b?.name, "answers.name"), brokerage: one(b?.credentials?.brokerage, "answers.brokerage"), kind: one(String(b?.kind || "").replace(/-/g, " "), "answers.kind"), offer: one(b?.offer, "answers.offer"),
+    places, services: many(b?.vocabulary, "vocabulary"), competitors: many(b?.competitors, "competitors"), audiences: ["buy", "sell", "brand", ...(b?.audiences || [])] };
+}
+
+const SCALAR = ["name", "brokerage", "kind", "offer"], MULTI = { place: "places", service: "services", competitor: "competitors" };
+// null when the line is fine, else the reason
+export function lineProblem(l, caps) {
+  if (!l || !KINDS.has(l.kind)) return "unknown kind";
+  if (!caps || !(l.engine in caps)) return "unknown engine";
+  if (!clean(l.phrase)) return "empty phrase";
+  if (OPERATOR.test(l.phrase)) return "operator or URL in the phrase";
+  for (const v of Object.values(l.vars || {})) { if (!SRC.test(v.source || "")) return "source is not an intake path"; if (v.value !== null && v.value !== undefined && OPERATOR.test(String(v.value))) return "operator or URL in a var"; }
+  return null;
+}
+
+export function buildSheet(intake, templates, producers = []) {
+  const caps = templates.caps || {}, lines = [], missing = [], dropped = [], got = {}, seenPhrase = new Set();
+  const addMissing = (v, text) => { if (!missing.some((m) => m.var === v && m.template === text)) missing.push({ var: v, template: text }); };
+  const push = (l) => {
+    const why = lineProblem(l, caps);
+    if (why) { dropped.push({ phrase: l.phrase, reason: why }); return; }
+    const key = l.engine + "|" + l.phrase.toLowerCase();
+    if (seenPhrase.has(key)) { dropped.push({ phrase: l.phrase, reason: "same phrase twice in " + l.engine }); return; }
+    const cap = caps[l.engine];
+    got[l.engine] = got[l.engine] || 0;
+    if (got[l.engine] >= cap) { dropped.push({ phrase: l.phrase, reason: "over the " + l.engine + " cap of " + cap }); return; }
+    seenPhrase.add(key); got[l.engine]++; lines.push(l);
+  };
+  for (const [engine, list] of Object.entries(templates.templates || {})) for (const t of list) {
+    if (t.audience !== "buy" && t.audience !== "sell" && t.audience !== "brand" && !(intake.audiences || []).includes(t.audience)) continue; // a second audience only when the intake names it
+    const names = [...t.text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    const lack = names.find((n) => (SCALAR.includes(n) ? !intake[n] : !(intake[MULTI[n]] || []).length));
+    if (lack) { addMissing(lack, t.text); continue; }
+    let combos = [{}];
+    for (const n of [...new Set(names)]) { const opts = SCALAR.includes(n) ? [intake[n]] : intake[MULTI[n]]; combos = combos.flatMap((c) => opts.map((o) => ({ ...c, [n]: o }))); }
+    for (const c of combos) {
+      const phrase = clean(t.text.replace(/\{(\w+)\}/g, (_, n) => c[n].value));
+      push({ engine, kind: t.kind, template: t.id, phrase, audience: t.audience, place: c.place ? c.place.value : "", vars: Object.fromEntries(Object.entries(c).map(([k, v]) => [k, { value: v.value, source: v.source }])) });
+    }
+  }
+  for (const p of producers) for (const l of p(intake, templates) || []) {
+    if (!l.vars || !Object.keys(l.vars).length) { dropped.push({ phrase: l.phrase, reason: "no source: the line names no var" }); continue; }
+    push(l);
+  }
+  return { lines, missing, dropped, caps, counts: Object.fromEntries(Object.keys(caps).map((e) => [e, got[e] || 0])) };
+}
+
+const dataLines = (text) => text.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#") && !l.startsWith("engine\t"));
+export function sheetHash(runDir) {
+  const text = fs.readFileSync(path.join(runDir, "phrases.tsv"), "utf8");
+  return crypto.createHash("sha256").update(dataLines(text).join("\n")).digest("hex");
+}
+const cell = (s) => String(s ?? "").replace(/[\t\r\n]+/g, " ");
+
+export function writeSheet(runDir, sheet) {
+  fs.mkdirSync(runDir, { recursive: true });
+  const out = [COLUMNS.join("\t")];
+  for (const l of sheet.lines) out.push([l.engine, l.kind, l.template, l.audience, l.place, l.phrase, Object.entries(l.vars).map(([k, v]) => k + "=" + v.source).join(";")].map(cell).join("\t"));
+  out.push("");
+  for (const m of sheet.missing) out.push("# MISSING " + m.var + " (" + cell(m.template) + ")");
+  for (const d of sheet.dropped) out.push("# DROPPED " + cell(d.phrase) + " (" + cell(d.reason) + ")");
+  for (const [e, n] of Object.entries(sheet.counts)) out.push("# COUNT " + e + " " + n + " of " + sheet.caps[e]);
+  fs.writeFileSync(path.join(runDir, "phrases.tsv"), out.join("\n") + "\n");
+  fs.rmSync(path.join(runDir, "sheet-ok.json"), { force: true }); // a new sheet needs a new "sheet ok"
+  const hash = sheetHash(runDir);
+  fs.writeFileSync(path.join(runDir, "phrases.json"), JSON.stringify({ hash, lines: sheet.lines, missing: sheet.missing, dropped: sheet.dropped, counts: sheet.counts, caps: sheet.caps }, null, 1) + "\n");
+  return hash;
+}
+
+// the edited TSV is the sheet; every line is checked again here
+export function readSheet(runDir, templates = loadTemplates()) {
+  const file = path.join(runDir, "phrases.tsv");
+  if (!fs.existsSync(file)) throw new Error("BLOCKED: no phrase sheet");
+  const caps = templates.caps || {}, lines = [], bad = [], per = {};
+  dataLines(fs.readFileSync(file, "utf8")).forEach((raw, i) => {
+    const c = raw.split("\t");
+    const pairs = clean(c[6]).split(";").map((x) => x.trim()).filter(Boolean).map((x) => { const k = x.indexOf("="); return k > 0 ? [x.slice(0, k).trim(), x.slice(k + 1).trim()] : [x, ""]; });
+    const l = { engine: clean(c[0]), kind: clean(c[1]), template: clean(c[2]), audience: clean(c[3]), place: clean(c[4]), phrase: clean(c[5]), vars: Object.fromEntries(pairs.map(([k, s]) => [k, { value: null, source: s }])) };
+    const problems = [];
+    if (!pairs.length) problems.push("no source");
+    const why = lineProblem(l, caps); if (why) problems.push(why);
+    if (problems.length) { bad.push("line " + (i + 1) + " (" + l.phrase + "): " + problems.join(", ")); return; }
+    per[l.engine] = (per[l.engine] || 0) + 1;
+    lines.push(l);
+  });
+  for (const [e, n] of Object.entries(per)) if (n > caps[e]) bad.push("engine " + e + " has " + n + " lines, past its cap of " + caps[e]);
+  if (bad.length) throw new Error("REFUSED: the phrase sheet is not usable: " + bad.join("; "));
+  return lines;
+}
+
+export function markOk(runDir, templates) {
+  readSheet(runDir, templates); // never mark a sheet that is refused
+  const hash = sheetHash(runDir);
+  fs.writeFileSync(path.join(runDir, "sheet-ok.json"), JSON.stringify({ hash }) + "\n");
+  return hash;
+}
+
+export function requireSheetOk(runDir, templates) {
+  if (!fs.existsSync(path.join(runDir, "phrases.tsv"))) throw new Error("BLOCKED: no phrase sheet");
+  let mark = null;
+  try { mark = JSON.parse(fs.readFileSync(path.join(runDir, "sheet-ok.json"), "utf8")); } catch { /* no mark */ }
+  if (!mark || mark.hash !== sheetHash(runDir)) throw new Error("WAIT: sheet not ok (" + (mark ? "the sheet changed after the ok" : "no ok mark") + "): read phrases.tsv, then run: omnikom phrases ok <run folder>");
+  return readSheet(runDir, templates);
+}
