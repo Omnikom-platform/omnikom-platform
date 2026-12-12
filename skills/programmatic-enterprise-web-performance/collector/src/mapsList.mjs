@@ -2,12 +2,14 @@
 // A real browser loads /maps/search, scrolls div[role="feed"] to the end, and reads the cards from the DOM.
 // Pure parsers below are browser-free and unit-tested; EXTRACT_JS + scrollFeed run in the page (the source half).
 
+import { reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';
 export function zoomForCellKm(km) { if (km <= 1.5) return 16; if (km <= 3) return 15; if (km <= 6) return 14; return 13; }
 
-export function searchUrl(query, lat, lng, zoom) {
-  const q = (query || '').trim().replace(/ /g, '+');
-  if (lat != null && lng != null) return 'https://www.google.com/maps/search/' + q + '/@' + lat + ',' + lng + ',' + (zoom || 14) + 'z?hl=en&gl=us';
-  return 'https://www.google.com/maps/search/' + q + '?hl=en&gl=us';
+// BROWSE-LIKE-A-PERSON: Google Maps is reached by its name through the start page and the plain phrase is typed in its own box (no search link).
+export async function searchMaps(conn, query, opts = {}) {
+  const reached = await reachEngine(conn, 'maps', opts);
+  if (!reached.ok) return { ok: false, blocked: reached.blocked };
+  return typeQuery(conn, String(query || '').trim(), opts);
 }
 
 const CID_RE = /!1s0x[0-9a-f]+:(0x[0-9a-f]+)/;
@@ -43,7 +45,7 @@ export function cardToData(parsed, locality, country) {
 
 // Runs in the page: div[role="feed"] a.hfpxzc -> {name, href, website, lines}. Same shape the parsers expect.
 export const EXTRACT_JS = `() => {
-  const abs = (el) => { const raw = el ? el.getAttribute('href') : null; if (!raw) return null; try { return new URL(raw, 'https://www.google.com/').href; } catch (e) { return raw; } };
+  const abs = (el) => { const raw = el ? el.getAttribute('href') : null; if (!raw) return null; try { return new URL(raw, location.href).href; } catch (e) { return raw; } };
   const out = [];
   for (const a of document.querySelectorAll('div[role="feed"] a.hfpxzc')) {
     const card = a.closest('div[jsaction]') || a.parentElement;

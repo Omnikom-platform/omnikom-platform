@@ -39,7 +39,7 @@ export function keepingJob(browserJob, root) {
     const dir = keepJobDir(root, job);
     const rec = await browserJob({ ...job, keepDir: dir });
     if (rec && (rec.result === 'BLOCK' || rec.wall || rec.wallText)) {
-      writeKept(dir, 'wall.json', JSON.stringify({ wallKind: rec.wall || null, wallText: rec.wallText || '', url: 'https://www.google.com/search?q=' + encodeURIComponent(job.s.query), exit: job.egress || null }));
+      writeKept(dir, 'wall.json', JSON.stringify({ wallKind: rec.wall || null, wallText: rec.wallText || '', url: rec.finalUrl || rec.url || '', exit: job.egress || null }));
     }
     return rec;
   };

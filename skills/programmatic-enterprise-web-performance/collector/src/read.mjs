@@ -1,12 +1,25 @@
 import { classifyBlock } from './diagnose.mjs';
-import { googleTyped, HOME as GOOGLE_HOME } from '../../scripts/lib-google-typed.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
+import { googleTyped, HOME as GOOGLE_HOME } from '../../scripts/lib-google-typed.mjs';
+import { START_PAGE, reachEngine, typeQuery } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
 export { GOOGLE_HOME };
+// The entry url of a read (CLAUDE.md rule 4, BROWSE-LIKE-A-PERSON): a typed or reached read opens the browser's own start page, never an engine link.
+// strict: an engine host as the url is refused (throw). Off until every caller reaches its engine (the sweep rows still PENDING in test-browse-like-person.mjs).
+export const ENGINE_HOST = /(^|\.)(google\.com|bing\.com)$/i;
+export function entryUrl({ url, typed = null, reach = null, strict = false }) {
+  if (typed || reach) return START_PAGE;
+  if (strict) { let h = ''; try { h = new URL(url).hostname; } catch {} if (ENGINE_HOST.test(h)) throw new Error('engine host refused as an entry url (reach it with reachEngine): ' + h); }
+  return url;
+}
 
 // Type the query into the google.com page the tab shows: one key event per character, a pause, Enter, the results box checked (lib-google-typed.mjs).
 // The patchright page is driven through its own CDP session; nothing is navigated here.
 export async function typeIntoPage(page, typed, opts = {}) {
+  const { reach = true, ...rest } = opts;
   const cdp = await page.context().newCDPSession(page);
-  try { return await googleTyped({ send: (m, p) => cdp.send(m, p) }, typed.query, { atHome: true, pages: typed.pages || 1, settleMs: 0, ...opts }); }
+  try {
+    const conn = { send: (m, p) => cdp.send(m, p) };
+    if (reach) { const rr = await reachEngine(conn, 'google', {}); if (!rr.ok) return { html: '', boxValue: null, matched: false, pages: 0, noBox: true, blocked: rr.blocked }; }   // the start page, the word typed, the result picked by its host (lib-reach-engine.mjs)
+    return await googleTyped(conn, typed.query, { atHome: true, pages: typed.pages || 1, settleMs: 0, ...rest }); }
   finally { await cdp.detach().catch(() => {}); }
 }
 
@@ -74,7 +87,7 @@ async function clearInterstitial(page, ms = 45000) {
   return { cleared: !walled, reloads, clicks };
 }
 
-export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null, typed = null }) {   // typed = { query, pages? }: url is then the google.com home page and the query is typed into its box
+export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null, typed = null, reach = null, strict = false }) {   // typed = { query, pages? }: Google is reached from the start page and the query typed into its box; reach = { engine, query }: the same for Bing or Maps; url is then not loaded
   const { launch, humanScroll } = await browserLib();
   const { ctx } = await launch({ profileId, egress, headless, device });
   const rec = { url, profileId, egress, device };
@@ -82,7 +95,7 @@ export async function readPage({ url, selector, egress = 'us', profileId = 'read
   let page;
   try {
     page = await ctx.newPage();
-    const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    const resp = await page.goto(entryUrl({ url, typed, reach, strict }), { waitUntil: 'domcontentloaded', timeout: 30000 });
     rec.status = resp ? resp.status() : null;
     const headers = resp ? await resp.allHeaders() : {};
     await page.waitForTimeout(rand(4500, 7000));                     // slower settle (owner: browser pace was too fast)
@@ -93,6 +106,21 @@ export async function readPage({ url, selector, egress = 'us', profileId = 'read
       const t = await typeIntoPage(page, typed);
       rec.typed = { query: typed.query, matched: t.matched, boxValue: t.boxValue };
       if (!t.matched) typedErr = t.noBox ? 'no-search-box' : 'query-mismatch';
+    }
+    if (reach) {
+      const cdp = await page.context().newCDPSession(page);
+      try {
+        const conn = { send: (m, p) => cdp.send(m, p) };
+        const rr = await reachEngine(conn, reach.engine, {});
+        if (!rr.ok) typedErr = 'engine-not-reached: ' + rr.blocked;
+        else {
+          const t = await typeQuery(conn, reach.query, {});
+          rec.typed = { query: reach.query, matched: t.matched, boxValue: t.boxValue, defaultSearchHost: rr.defaultSearchHost };
+          if (!t.matched) typedErr = t.blocked || 'query-mismatch';
+          await page.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
+          await page.waitForTimeout(rand(2500, 4000));
+        }
+      } finally { await cdp.detach().catch(() => {}); }
     }
     if (Array.isArray(actions)) { for (const a of actions) {
       try {

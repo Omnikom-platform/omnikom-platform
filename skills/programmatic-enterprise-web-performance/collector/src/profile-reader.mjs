@@ -25,8 +25,8 @@ async function pageSnapshot() {
   return out;
 }
 
-export async function readMaps(url, { egress = 'us' } = {}) {
-  const r = await readPage({ url, selector: 'h1, a.hfpxzc', egress, device: 'desktop', profileId: 'gbp-profile', scroll: false, evaluate: pageSnapshot, waitSelector: 'h1', waitMs: 3000 });
+export async function readMaps(url, { egress = 'us', reach = null } = {}) {
+  const r = await readPage({ url, reach, selector: 'h1, a.hfpxzc', egress, device: 'desktop', profileId: 'gbp-profile', scroll: false, evaluate: pageSnapshot, waitSelector: 'h1', waitMs: 3000 });
   const x = r.extracted || {};
   return { status: r.status, url: x.url || url, html: x.html || '', tabs: x.tabs || {}, error: r.extractError || r.error || null };
 }
