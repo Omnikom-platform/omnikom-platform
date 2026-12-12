@@ -189,5 +189,22 @@
       "exits": { "0": "done (or --dry-run)", "1": "a profile could not be warmed", "2": "wrong command line" },
       "output": "one line per profile: its name and state (warm or worn)",
       "example": "omnikom warm us --dry-run"
+    },
+    "stations check": {
+      "script": "skills/programmatic-enterprise-web-performance/scripts/station-check.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-station-check.mjs",
+      "summary": "One live read per station on one exit: how reached, built link, wall, IP class, as a table",
+      "usage": "omnikom stations check --port <cdp port> --exit <name> --query <phrase> --name <business name phrase> [--only <ids>] [--out <file>]",
+      "args": "none; the browser on the exit must already run with its DevTools port open",
+      "flags": {
+        "port": { "value": true, "help": "the DevTools port of the exit's browser" },
+        "exit": { "value": true, "help": "the exit's name, written in the Exit column" },
+        "query": { "value": true, "help": "a normal search phrase typed in the engines' own boxes (no operator, no URL)" },
+        "name": { "value": true, "help": "the business name phrase typed for the name stations" },
+        "only": { "value": true, "help": "comma list of station ids, for example google,maps (default: all 13)" },
+        "out": { "value": true, "help": "write the table to this file instead of printing it" }
+      },
+      "exits": { "0": "every station reached, no built link, no wall, IP class known", "1": "the table holds at least one flagged row", "2": "wrong command line" },
+      "output": "one markdown table: station, reached how, typed, built link seen, wall, exit, IP class",
+      "example": "omnikom stations check --port 9444 --exit us-exit-1 --query \"emergency plumber\" --name \"Acme Plumbing Example\""
     }
   } }
