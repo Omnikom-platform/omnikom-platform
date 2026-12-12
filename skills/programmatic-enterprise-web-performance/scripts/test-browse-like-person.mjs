@@ -65,6 +65,16 @@ const PENDING = [
   {"file":"collector/src/sources.mjs","match":"const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, typed: { quer","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
   {"file":"collector/src/sources.mjs","match":"const url = 'https://www.google.com/maps/search/' + encodeURIComponent(job.s.query) + '/@'","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
   {"file":"collector/src/sources.mjs","match":"const url = 'https://www.bing.com/search?q=' + encodeURIComponent(job.s.query) + '&cc=us&s","row":"A sources.mjs:32,37,61,73-74,79,89","wave":"wave 2"},
+  {"file":"scripts/ai-ask-engine.mjs","match":"let target=await fetch(openUrl,{method:'PUT'","row":"A ai-ask-engine.mjs:51-52, :77 (indirect, GUARD2)","wave":"wave 2"},
+  {"file":"scripts/vantage.mjs","match":"const g = await openPage(cdp, FOOTER_URL);","row":"A vantage.mjs:292 FOOTER_URL (indirect via vantage's own helper, GUARD2; owner J4)","wave":"wave 2"},
+  {"file":"scripts/ai-ask-engine.mjs","match":"if(!target||!target.webSocketDebuggerUrl){ target=await fetch(openUrl","row":"A ai-ask-engine.mjs:51-52, :77 (indirect, GUARD2)","wave":"wave 2"},
+  {"file":"scripts/work-lane.mjs","match":"let r; try { r = await evalFn(\"https://www.bing.com/osjson.aspx","row":"A work-lane.mjs:35 (indirect, GUARD2; owner B3)","wave":"wave 2"},
+  {"file":"collector/src/sources-extra.mjs","match":"const r = await readPage({ url, selector: 'widget, .widget, trends-widget'","row":"A sources-extra.mjs:90,147,196-200,221-222,294 (indirect, GUARD2; owner B2)","wave":"wave 2"},
+  {"file":"collector/src/sources-extra.mjs","match":"const { stdout } = await pexec('curl.exe', ['-s', '-m', '25', '--socks5-hostname', '127.0.0.1:' + socksPort, '-A', DIR_UA, url]","row":"A sources-extra.mjs:90,147,196-200,221-222,294 (indirect, GUARD2; owner B2)","wave":"wave 2"},
+  {"file":"collector/src/sources.mjs","match":"try { return await withSwap(pid, headless, (p, h) => readPage({ url, typed: { query: job.s.query }","row":"A sources.mjs:32,37,61,73-74,79,89 (indirect, GUARD2; owner B2)","wave":"wave 2"},
+  {"file":"collector/src/sources.mjs","match":"const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, selector: 'a[href*=","row":"A sources.mjs:32,37,61,73-74,79,89 (indirect, GUARD2; owner B2)","wave":"wave 2"},
+  {"file":"collector/src/sources.mjs","match":"const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, selector: 'li.b_algo","row":"A sources.mjs:32,37,61,73-74,79,89 (indirect, GUARD2; owner B2)","wave":"wave 2"},
+  {"file":"collector/src/stream-collect.mjs","match":"try { const { stdout } = await pexec('curl.exe', ['-s','-m','20','--socks5-hostname'","row":"A stream-collect.mjs:28 (indirect, GUARD2; owner B2)","wave":"wave 2"},
   {"file":"collector/src/stream-collect.mjs","match":"const url = 'https://www.google.com/complete/search?client=firefox&hl=en&q=' + encodeURICo","row":"A stream-collect.mjs:28 (NOT CHECKED)","wave":"wave 2"},
   {"file":"collector/src/us-browser-reader.mjs","match":"const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&","row":"A us-browser-reader.mjs:248, :298, :331","wave":"wave 2"},
   {"file":"collector/src/us-browser-reader.mjs","match":"const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&","row":"A us-browser-reader.mjs:248, :298, :331","wave":"wave 2"}
@@ -106,6 +116,16 @@ async function scenarios(dir) {
     writeFile(path.join(t, S1, "bad-nav2.mjs"), "await conn.send('Page.navigate', { url: 'https://chat.openai.com/?q=' + q });\nawait conn.send('Page.navigate', { url: 'https://copilot.microsoft.com/?q=' + q });\nawait conn.send('Page.navigate', { url: 'https://duckduckgo.com/?q=' + q });\n");
     const v2 = g.scan(t, { exempt: [] }).filter((x) => x.file.endsWith("bad-nav2.mjs"));
     check("R1: a navigate to chat.openai.com, copilot.microsoft.com and duckduckgo.com is flagged (3 lines, R1)", v2.length === 3 && v2.every((x) => x.kind === "R1"), JSON.stringify(v2));
+    // indirect navigates (BROWSE-GUARD2): an engine URL held in a variable or passed to a helper in the same file
+    writeFile(path.join(t, S1, "ind-var.mjs"), "const u = 'https://www.google.com/search?q=' + q;\nawait conn.send('Page.navigate', { url: u });\nconst target = GOOGLE_HOME;\nawait page.goto(target);\n");
+    writeFile(path.join(t, S1, "ind-helper.mjs"), "async function go(u) {\n  await conn.send('Page.navigate', { url: u });\n}\nawait go('https://www.bing.com/search?q=x');\n");
+    writeFile(path.join(t, S1, "ind-clean.mjs"), "const u = 'https://example.org/';\nawait conn.send('Page.navigate', { url: u });\nasync function go2(w) {\n  await conn.send('Page.navigate', { url: w });\n}\nawait go2('https://example.org/x');\nconst other = 'a';\nawait page.goto(u2);\n");
+    const vi = g.scan(t, { exempt: [] });
+    const iv = vi.filter((x) => x.file.endsWith("ind-var.mjs")).filter((x) => x.kind === "R1").map((x) => x.line);
+    check("indirect (i): an engine URL held in a const and then passed to Page.navigate or goto is flagged R1 on the navigate line", iv.includes(2) && iv.includes(4), JSON.stringify(vi.filter((x) => x.file.endsWith("ind-var.mjs"))));
+    const ih = vi.filter((x) => x.file.endsWith("ind-helper.mjs"));
+    check("indirect (ii): a helper that navigates its argument, called with an engine URL, is flagged R1 on the call line", ih.some((x) => x.line === 4 && x.kind === "R1"), JSON.stringify(ih));
+    check("indirect (iii): a non-engine URL through a variable or a helper stays clean", vi.filter((x) => x.file.endsWith("ind-clean.mjs")).length === 0, JSON.stringify(vi.filter((x) => x.file.endsWith("ind-clean.mjs"))));
     const ex = g.scan(t, { exempt: [{ file: S1 + "bad-nav.mjs", match: "Page.navigate", reason: "a reason of the owner" }] });
     check("an EXEMPT line is not flagged", ex.every((x) => !x.file.endsWith("bad-nav.mjs")), JSON.stringify(ex));
   } finally { rmTmp(t); }
@@ -120,6 +140,8 @@ const MUTANTS = [
   { name: "g1 the scan finds no engine URL", patches: [{ file: GB, from: "if (URL_LITERAL.test(text)) at(NAV_VERB.test(text) ? 'R1' : 'R2');", to: "if (false) at(NAV_VERB.test(text) ? 'R1' : 'R2');" }], expect: [/^R1: a Page\.navigate/, /^R2:/] },
   { name: "g2 the scan finds no operator", patches: [{ file: GB, from: "if (OPERATOR_IN_STRING.test(text) || URL_AS_QUERY.test(text)) at('R3');", to: "if (false) at('R3');" }], expect: [/^R3: an operator/, /^R3: a URL passed/] },
   { name: "f2 duckduckgo dropped from the guard hosts", patches: [{ file: GB, from: "|duckduckgo\\\\.com", to: "" }], expect: [/^R1: a navigate to chat\.openai\.com/] },
+  { name: "g4 the variable data-flow step removed", patches: [{ file: GB, from: "else if ((INDIRECT_VERB.test(text) && [...tainted[i]].some((n) => word(n, text))) || (viaHelper && [...tainted[i]].some((n) => word(n, text)))) at('R1');", to: "" }], expect: [/^indirect \(i\)/] },
+  { name: "g5 the helper step removed", patches: [{ file: GB, from: "at(NAV_VERB.test(text) || viaHelper ? 'R1' : 'R2')", to: "at(NAV_VERB.test(text) ? 'R1' : 'R2')" }], expect: [/^indirect \(ii\)/] },
   { name: "g3 an EXEMPT entry with no reason", patches: [{ file: GB, from: "reason: 'owner: the Google Maps tbm=map&pb= plain HTTP request is exempt (a plain request, no page, has not walled)'", to: "reason: ''" }], expect: [/^EXEMPT: every entry carries/] },
 ];
 
