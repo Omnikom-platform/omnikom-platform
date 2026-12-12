@@ -1,5 +1,5 @@
 import { fetchDirect } from './fetchDirect.mjs';
-import { readPage as realReadPage, GOOGLE_HOME } from './read.mjs';
+import { readPage as realReadPage } from './read.mjs';
 import { retire } from './profiles.mjs';
 import { read as usBrowserRead } from './us-browser-reader.mjs';
 export { prepareExitProfile as prepareExit } from './us-browser-reader.mjs';   // stage 2 copies the other exits' profiles at the start of the run (HEAD 04:23)
@@ -58,22 +58,19 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0', s
   const dirStr = (job.dir && job.dir.name) || '';
   const pid = (job.type + '-' + cityStr + '-' + dirStr).replace(/\W/g, '').slice(0, 28);  // unique per type+city+dir (no collisions)
   if (job.type === 'serp') {
-    const url = GOOGLE_HOME;   // the query is typed into the box (read.mjs typed:), never built into a URL (CLAUDE.md rule 4, owner 2026-12-12); the place comes from the exit
     const serpDevice = job.s.device || 'desktop';
-    const headlessRead = async () => {
-      if (job.signal && job.signal.aborted) return { r: { result: 'ERROR', error: 'read aborted at the timeout' }, swaps: 0 };   // a cut read never starts the headless path
-      try { return await withSwap(pid, headless, (p, h) => readPage({ url, typed: { query: job.s.query }, selector: 'a h3', egress: job.egress || 'us', profileId: p, headless: h, extract: 'serp', device: serpDevice })); }
-      catch (e) { return { r: { result: 'ERROR', error: String(e.message).slice(0, 120) }, swaps: 0 }; }
-    };
+    // PROFILE-WARM (HEAD 03:32): Google is read through the warm Edge launcher only; the headless datacenter read of Google is gone, so a read the Edge could not make is an ERROR row, never a fresh-profile read
+    const headlessRead = async () => ({ r: { result: 'ERROR', error: 'the warm US Edge read gave no rows' }, swaps: 0 });
     const { r, via, swaps } = await readSerp({ reader: () => serpViaUsBrowser(job, seams.read), headless: headlessRead });
     if (r.result === 'BLOCK' && !r.wall) r.wall = wallKindOf({ text: r.wallText, status: r.status });   // a headless wall: kind from its page text
     return { type: 'serp', query: job.s.query, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, wall: r.wall, wallText: r.wallText, wallCapture: r.wallCapture, recovered: r.recovered, edgePid: r.edgePid, swaps, source: via, at: Date.now() };
   }
   if (job.type === 'index') {
-    const url = GOOGLE_HOME;   // 'site:<domain>' is typed into the box
-    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url, typed: { query: 'site:' + job.domain }, selector: 'a h3', egress: job.egress || 'us', profileId: p, headless: h, extract: 'serp', device: 'desktop' }));
-    const indexed = r.serp && (r.serp.resultStats || (r.serp.organic || []).length);
-    return { type: 'index', domain: job.domain, status: r.status, result: indexed ? 'PASS' : r.result, serp: r.serp, diag: r.diag, swaps, source: 'google-index', at: Date.now() };
+    // 'site:<domain>' is typed into the box of the warm US Edge reader (PROFILE-WARM, HEAD 03:32): no headless Google read
+    const fb = await serpViaUsBrowser({ s: { query: 'site:' + job.domain }, egress: job.egress, signal: job.signal, keepDir: job.keepDir }, seams.read).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
+    const serp = fb.serp, indexed = serp && (serp.resultStats || (serp.organic || []).length);
+    const walled = fb.robot || fb.blocked;
+    return { type: 'index', domain: job.domain, status: serp ? 200 : null, result: indexed ? 'PASS' : walled ? 'BLOCK' : serp ? 'PASS' : 'ERROR', serp, wall: fb.wallKind, wallText: fb.wallText, diag: fb.error ? { reason: fb.error } : undefined, swaps: 0, source: 'google-index', at: Date.now() };
   }
   if (job.type === 'localpack') {
     const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url: null, reach: { engine: 'maps', query: job.s.query }, selector: 'a[href*="/maps/place"], div[role="feed"] div[role="article"]', egress: job.egress || 'us', profileId: p, headless: h, device: 'desktop' }));
