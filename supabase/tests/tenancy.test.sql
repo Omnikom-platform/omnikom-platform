@@ -4538,7 +4538,7 @@ do $$ declare v_id uuid; b jsonb; c jsonb; begin
   b := service.client_board(test.cl('00000000-0000-0000-0000-00000000056a', 'aal2'), v_id);
   assert jsonb_array_length(b -> 'clients') = 1, 'T56c one client';
   c := b -> 'clients' -> 0;
-  assert (select array_agg(k order by k) from jsonb_object_keys(c) k) = array['answers', 'created_at', 'first_break', 'id', 'industry', 'last_run', 'name', 'parts', 'pct', 'site', 'slug'], 'T56c the client keys';
+  assert (select array_agg(k order by k) from jsonb_object_keys(c) k) = array['answers', 'created_at', 'first_break', 'id', 'industry', 'last_run', 'name', 'next_question', 'parts', 'pct', 'site', 'slug'], 'T56c the client keys (migration 69 adds next_question)';
   assert c ->> 'name' = 'TEST T56 One' and c ->> 'industry' = 'plumbing' and c ->> 'slug' = 'te' || 'st-t56-one', 'T56c name, industry, slug';
   assert jsonb_typeof(c -> 'site') = 'null' and jsonb_typeof(c -> 'last_run') = 'null', 'T56c no site and no run are null';
   assert jsonb_typeof(c -> 'pct') = 'null' and jsonb_typeof(c -> 'first_break') = 'null', 'T56c no score: pct and first_break are null, never 0 (migration 66)';
@@ -5902,6 +5902,39 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   assert (select confirmed_at is not null from business_answers where id = a1), 'T68e confirmed';
   perform service.set_answer(s, w, 'launchState', '', '"preview"'::jsonb, 'told');
   assert (select confirmed_at is null and confirmed_by is null from business_answers where id = a1), 'T68e a changed value is unconfirmed again';
+end $$;
+
+-- ===== T69 FINISH-LINK-COUNT (migration 69): service.client_board says per client the first question of the add still unanswered, null when every one is answered; the list is private.add_questions(). TEST rows only. Mutants "finish69: ..." in run-local.mjs =====
+reset role;
+insert into workspaces (id, slug, name, industry) values
+  ('69696969-0000-0000-0000-0000000000a1', 'te' || 'st-t69-a', 'TEST T69 A', 'test'), ('69696969-0000-0000-0000-0000000000a2', 'te' || 'st-t69-b', 'TEST T69 B', 'test'),
+  ('69696969-0000-0000-0000-0000000000a3', 'te' || 'st-t69-c', 'TEST T69 C', 'test');
+-- C: no answer at all
+-- A: site, profile and 30 places, no reach: 32 answers, more than the add needs in number
+insert into business_answers (workspace_id, question, item, value, source) values
+  ('69696969-0000-0000-0000-0000000000a1', 'position.site', '', '"https://a.test-t69.example/"'::jsonb, 'told'),
+  ('69696969-0000-0000-0000-0000000000a1', 'position.profile', '', '"none"'::jsonb, 'told');
+insert into business_answers (workspace_id, question, item, value, source)
+  select '69696969-0000-0000-0000-0000000000a1', 'position.place', 'p' || g, '{"kind":"served","city":"Testville","state":"CA","profile":"none"}'::jsonb, 'told' from generate_series(1, 30) g;
+-- B: every question of the add answered
+insert into business_answers (workspace_id, question, item, value, source)
+  select '69696969-0000-0000-0000-0000000000a2', q, case when q = 'position.place' then 'p1' else '' end, case when q = 'position.place' then '{"kind":"served","city":"Testville","state":"CA","profile":"none"}'::jsonb else '"x"'::jsonb end, 'told' from unnest(private.add_questions()) q;
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); x jsonb; begin
+  -- (a) the list: the site, the profile, the reach, a place, then the 8 intake questions
+  assert private.add_questions() = array['position.site', 'position.profile', 'position.reach', 'position.place', 'kind', 'offer', 'audience', 'goals', 'competitors', 'brand.constraints', 'existing.searchConsole', 'launchState'], 'T69a the list of the add';
+  -- (d) a client with no answer at all: the first question of the list, the site
+  x := service.client_board(s, '69696969-0000-0000-0000-0000000000a3') -> 'clients' -> 0;
+  assert x ->> 'next_question' = 'position.site', 'T69d a client with no answers has next_question position.site: ' || coalesce(x ->> 'next_question', 'null');
+  -- (b) 30 places and no reach: the first unanswered question is the reach
+  x := service.client_board(s, '69696969-0000-0000-0000-0000000000a1') -> 'clients' -> 0;
+  assert (x -> 'answers' ->> 'count')::int = 32, 'T69b the client holds 32 answers';
+  assert x ->> 'next_question' = 'position.reach', 'T69b first unanswered is position.reach: ' || coalesce(x ->> 'next_question', 'null');
+  -- (c) a complete client: the key is there and null
+  x := service.client_board(s, '69696969-0000-0000-0000-0000000000a2') -> 'clients' -> 0;
+  assert x ? 'next_question' and jsonb_typeof(x -> 'next_question') = 'null', 'T69c a complete client has next_question null';
+  -- (e) the whole board (no workspace asked) says the same for A
+  x := (select c from jsonb_array_elements(service.client_board(s) -> 'clients') c where c ->> 'name' = 'TEST T69 A');
+  assert x ->> 'next_question' = 'position.reach', 'T69e the whole board names position.reach for A: ' || coalesce(x ->> 'next_question', 'null');
 end $$;
 
 select 'ALL TENANCY TESTS PASSED' as result;

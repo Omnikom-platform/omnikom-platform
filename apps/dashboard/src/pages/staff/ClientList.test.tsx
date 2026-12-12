@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../supabase', () => ({ supabase: {} }));
 import fixture from './__fixtures__/client-board.staging.json';
 import { ClientListView, type ClientRow } from './ClientList';
+import { ADD_QUESTIONS, firstOpenStep } from './AddClient.model';
 import { client, need } from './parts.test.kit';
 import { text, walk } from './tree.test.kit';
 
@@ -86,11 +87,26 @@ vi.mock('../../data', () => ({ useClientBoard: () => ({ data: [], isLoading: fal
 vi.mock('@tanstack/react-router', () => ({ Link: () => null }));
 describe('the tab title (STAFF-WORDS)', () => {
   it('the clients screen is titled Clients', () => { expect(titleOf(ClientList, {})).toBe('Clients'); });
-  it('a client with fewer answers than the add form asks for has a Finish adding link to its own wizard; one with enough has none', () => {
-    const [a, b] = many(2);
-    const tree = ClientListView({ rows: [{ ...need(a, 'a'), answers: { count: 1 } }, { ...need(b, 'b'), answers: { count: 12 } }] });
+  it('the Finish adding link follows the board\'s next_question: shown when it names a question, hidden when null, whatever the count of answers', () => {
+    const [a, b, c] = many(3);
+    const tree = ClientListView({ rows: [{ ...need(a, 'a'), answers: { count: 32 }, next_question: 'position.reach' }, { ...need(b, 'b'), answers: { count: 1 }, next_question: null }, { ...need(c, 'c'), answers: { count: 12 }, next_question: null }] });
     const links = walk(tree).filter(e => e.props.to === '/staff/add/$ws');
     expect(links.map(l => (l.props.params as { ws: string }).ws)).toEqual(['id-0']);
     expect(text(need(links[0], 'link'))).toBe('Finish adding');
+  });
+  it('the count rule is gone: no ANSWERS_NEEDED in the model or the list', () => {
+    const dir = import.meta.dirname;
+    for (const f of ['AddClient.model.ts', 'ClientList.tsx']) expect(readFileSync(resolve(dir, f), 'utf8')).not.toContain('ANSWERS_NEEDED');
+  });
+  it('the add\'s question list in migration 69 is the wizard\'s: the site, profile, reach, place, then the intake questions', () => {
+    const sql = readFileSync(resolve(import.meta.dirname, '../../../../../supabase/migrations/20261209000069_finish_link.sql'), 'utf8');
+    const m = /private\.add_questions\(\) returns text\[\][^]*?select array\[([^\]]*)\]/.exec(sql);
+    expect(m, 'the list is in migration 69').not.toBeNull();
+    expect([...(m![1] ?? '').matchAll(/'([^']+)'/g)].map(x => x[1])).toEqual(ADD_QUESTIONS);
+  });
+  it('firstOpenStep walks the same list: the step of the first question not answered', () => {
+    const stepOf = (q: string) => (q === 'position.site' ? 1 : q === 'position.profile' ? 2 : q === 'position.reach' ? 3 : q === 'position.place' ? 4 : 5);
+    ADD_QUESTIONS.forEach((q, i) => expect(firstOpenStep(ADD_QUESTIONS.slice(0, i).map(question => ({ question })))).toBe(stepOf(q)));
+    expect(firstOpenStep(ADD_QUESTIONS.map(question => ({ question })))).toBe(6);
   });
 });
