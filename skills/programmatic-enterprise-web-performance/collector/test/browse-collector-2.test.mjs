@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { START_PAGE, EXPR_LOC, EXPR_BOX, EXPR_BOXVALUE, EXPR_RESULTS } from '../../scripts/lib-reach-engine.mjs';
+import { START_PAGE, EXPR_LOC, EXPR_BOX, EXPR_BOXVALUE, EXPR_RESULTS, exprReveal } from '../../scripts/lib-reach-engine.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(here, '..', 'src');
@@ -32,7 +32,7 @@ function fakeBrowser(engineHost, enginePath = '/') {
       if (e === EXPR_BOX) return { result: { value: st.mode === 'blank' ? null : { x: 400, y: 80 } } };
       if (e === EXPR_BOXVALUE) return { result: { value: st.typed } };
       if (e === EXPR_RESULTS) return { result: { value: st.mode === 'results' ? items.map((x) => ({ ...x })) : [] } };
-      const mm = /^REVEAL (\d+)/.exec(e); if (mm) return { result: { value: { x: 100, y: 200 } } };
+      if (e === exprReveal(0)) return { result: { value: { x: 100, y: 200 } } };
     }
     return {}; } };
 }
