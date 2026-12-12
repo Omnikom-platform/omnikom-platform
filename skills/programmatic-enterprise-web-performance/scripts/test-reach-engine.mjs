@@ -146,7 +146,8 @@ async function scenarios(dir) {
     if (!e) continue;
     check("case1 table " + name + ": types " + JSON.stringify(m.ENGINES[name].type) + " and ends on " + m.ENGINES[name].host + (m.ENGINES[name].path || ""), e.r.ok === true && typedKeys(e.f) === m.ENGINES[name].type && JSON.stringify(e.f.st.clicked) === "[3]", JSON.stringify({ r: e.r, typed: typedKeys(e.f) }));
   }
-  check("case1 table: the engines of the brief exist (google maps trends adstransparency bing bingmaps chatgpt gemini perplexity yelp bbb trustpilot fbadslibrary)", ["google", "maps", "trends", "adstransparency", "bing", "bingmaps", "chatgpt", "gemini", "perplexity", "yelp", "bbb", "trustpilot", "fbadslibrary"].every((n) => m.ENGINES && m.ENGINES[n]), JSON.stringify(Object.keys(m.ENGINES || {})));
+  check("case1 table: the engines of the brief exist (google maps trends adstransparency bing bingmaps chatgpt gemini yelp bbb trustpilot fbadslibrary)", ["google", "maps", "trends", "adstransparency", "bing", "bingmaps", "chatgpt", "gemini", "yelp", "bbb", "trustpilot", "fbadslibrary"].every((n) => m.ENGINES && m.ENGINES[n]), JSON.stringify(Object.keys(m.ENGINES || {})));
+  check("case1 table: Perplexity is not an engine (not asked live, M332)", !!m.ENGINES && !("perplexity" in m.ENGINES) && !Object.values(m.ENGINES).some((v) => /perplexity/i.test(JSON.stringify(v))), JSON.stringify(Object.keys(m.ENGINES || {})));
   const un = await m.reachEngine(mk().f, "nosuch", {}).then(() => "ok", () => "threw");
   check("case1 table: an unknown engine name throws", un === "threw", un);
   // 2: bing stays

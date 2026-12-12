@@ -90,7 +90,7 @@ async function scenarios(dir) {
 
   // h
   const isrc = fs.readFileSync(path.join(dir, "lib-ai-intents.mjs"), "utf8");
-  check("h: CAPS are read from phrase-templates.json, not written as numbers in lib-ai-intents.mjs", !!ai && ["chatgpt", "gemini", "perplexity"].every((e) => ai.CAPS?.[e] === tpl.caps?.[e]) && !/export const CAPS = \{\s*chatgpt: \d/.test(isrc) && /phrase-templates\.json/.test(isrc.split("export const CAPS")[1]?.split("\n")[0] || ""), (isrc.match(/export const CAPS.*/) || [""])[0]);
+  check("h: CAPS are read from phrase-templates.json, not written as numbers in lib-ai-intents.mjs", !!ai && ["chatgpt", "gemini"].every((e) => ai.CAPS?.[e] === tpl.caps?.[e]) && !("perplexity" in (ai.CAPS || {})) && !(ai.ENGINES || []).includes("perplexity") && !/export const CAPS = \{\s*chatgpt: \d/.test(isrc) && /phrase-templates\.json/.test(isrc.split("export const CAPS")[1]?.split("\n")[0] || ""), (isrc.match(/export const CAPS.*/) || [""])[0]);
   rmTmp(tmp);
   return results;
 }
@@ -103,7 +103,7 @@ const MUTANTS = [
   { name: "e1 sheetPhrases skips requireSheetOk", patches: [{ file: "lib-phrase-sheet.mjs", from: "const lines = requireSheetOk(runDir, templates);", to: "const lines = readSheet(runDir, templates);" }], expect: [/^e: sheetPhrases before/] },
   { name: "a1 the audience split drops the order", patches: [{ file: "lib-phrase-sheet.mjs", from: ".filter(Boolean))];\nexport const audienceKey", to: ".filter(Boolean).sort())];\nexport const audienceKey" }], expect: [/^a: 'buyers and sellers/] },
   { name: "g1 the probe line left out of the footer", patches: [{ file: "lib-phrase-sheet.mjs", from: "out.push(\"# PROBE vantage \"", to: "out.push(\"# NOTE vantage \"" }], expect: [/^g: the sheet footer names/] },
-  { name: "h1 CAPS written as numbers again", patches: [{ file: "lib-ai-intents.mjs", from: "export const CAPS = capsFromTemplates();", to: "export const CAPS = { chatgpt: 10, gemini: 10, perplexity: 10 };" }], expect: [/^h: CAPS are read/] },
+  { name: "h1 CAPS written as numbers again", patches: [{ file: "lib-ai-intents.mjs", from: "export const CAPS = capsFromTemplates();", to: "export const CAPS = { chatgpt: 10, gemini: 10 };" }], expect: [/^h: CAPS are read/] },
 ];
 
 if (isMain(import.meta.url)) {
