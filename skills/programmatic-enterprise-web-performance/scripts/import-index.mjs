@@ -45,10 +45,10 @@ export const def = {
     }
     const declared = toNum(j.declaredUrls);
     if (e.length) return { errors: e };
-    return { errors: [], row: { engine, query: j.query, resultCount: n, countText: NOT_MEASURED, matchedHost: String(j.matchedHost).toLowerCase(), countShown: false, declaredUrls: declared != null && declared >= 0 ? declared : null, listedUrls: listed.length, serviceChecks: checks } };
+    return { errors: [], row: { engine, query: j.query, resultCount: n, countText: NOT_MEASURED, matchedHost: String(j.matchedHost).toLowerCase(), countShown: false, declaredUrls: declared != null && declared >= 0 ? declared : null, degraded: j.degraded === true, listedUrls: listed.length, serviceChecks: checks } };
   },
   summarize(rows) {
-    const eng = (name) => { const r = rows.filter((x) => x.engine === name).sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))[0]; return r ? { indexedCount: r.resultCount, declaredUrls: r.declaredUrls ?? null, listedUrls: r.listedUrls, file: r.file } : null; };
+    const eng = (name) => { const r = rows.filter((x) => x.engine === name).sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt))[0]; return r ? { indexedCount: r.resultCount, declaredUrls: r.declaredUrls ?? null, degraded: r.degraded === true, listedUrls: r.listedUrls, file: r.file } : null; };
     const svc = new Map();
     for (const r of rows) for (const c of r.serviceChecks) svc.set(c.service, (svc.get(c.service) || false) || c.listed);
     return { google: eng("google"), bing: eng("bing"), servicesChecked: svc.size, servicesListed: [...svc.values()].filter(Boolean).length, servicesMissing: [...svc].filter(([, v]) => !v).map(([k]) => k).sort() };
