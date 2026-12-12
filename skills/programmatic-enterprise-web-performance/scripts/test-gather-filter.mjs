@@ -104,7 +104,8 @@ async function collected(opts, env = null, profile = PROFILE) {
   globalThis.__calls = [];
   const was = process.env.OMNIFRAME_COLLECT_ONLY;
   if (env) process.env.OMNIFRAME_COLLECT_ONLY = env; else delete process.env.OMNIFRAME_COLLECT_ONLY;
-  try { await collect(profile, { pewpDir: 'unused', mapsMax: 21, minGapMs: 0, ...opts }); }
+  const seedsOverride = profile.services.flatMap((svc) => profile.serviceAreas.map((c) => ({ query: svc + ' ' + c.city + ' ' + c.state, service: svc, city: c.city, state: c.state, lat: c.lat, lng: c.lng, canonical: c.city + ',' + (c.stateName || c.state) + ',United States' })));   // PB2F: the seeds a services x places walk gave before the phrase sheet; no run folder here
+  try { await collect(profile, { pewpDir: 'unused', mapsMax: 21, minGapMs: 0, seedsOverride, ...opts }); }
   finally { if (was === undefined) delete process.env.OMNIFRAME_COLLECT_ONLY; else process.env.OMNIFRAME_COLLECT_ONLY = was; }
   return globalThis.__calls;
 }
