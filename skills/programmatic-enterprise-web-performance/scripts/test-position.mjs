@@ -51,6 +51,12 @@ const FIX = {
   // online only, no place at all
   online: { industry: "software", site: "https://online-only.test/", reach: "online", places: [] },
 };
+// MAPS-PLACE: a business with a branch (a place customers can visit) is local for maps and directories, whatever its reach
+const BR = {
+  oneStateBranch: { industry: "real-estate", site: "https://test-branch-realty.test/", reach: "one-state", states: ["CA"], cities: [], places: [{ ...place("p1", "Testville", "CA", URL1), address: "1 Test St" }, place("p2", "Mockton", "CA", "none", "served"), place("p3", "Fakeville", "CA", "none", "served")] },
+  oneStateServed: { industry: "real-estate", site: "https://test-branch-realty.test/", reach: "one-state", states: ["CA"], cities: [], places: [place("p2", "Mockton", "CA", URL1, "served"), place("p3", "Fakeville", "CA", "none", "served")] },
+  onlineBranch: { industry: "software", site: "https://online-branch.test/", reach: "online", states: [], cities: [], places: [place("p1", "Testville", "CA", URL1)] },
+};
 const step = (id, skipWhen) => (skipWhen ? { id, skipWhen } : { id });
 const MANIFEST = { steps: [
   step("intake"), step("snapshot", ["site-none"]), step("psi", ["site-none"]), step("crux", ["site-none"]), step("checker", ["site-none"]),
@@ -94,13 +100,19 @@ async function scenarios(dir, fault) {
   eq("rules: noSite fires site-none only", L.rulesOf(FIX.noSite).fired, ["site-none"]);
   eq("rules: noProfile fires profile-none only", L.rulesOf(FIX.noProfile).fired, ["profile-none"]);
   eq("rules: notLocal fires not-local only", L.rulesOf(FIX.notLocal).fired, ["not-local"]);
-  eq("rules: notLocalOffice fires not-local only (its office has a profile)", L.rulesOf(FIX.notLocalOffice).fired, ["not-local"]);
+  eq("rules: notLocalOffice fires nothing (a branch office is local whatever the reach; MAPS-PLACE)", L.rulesOf(FIX.notLocalOffice).fired, []);
   eq("rules: one place with a profile and one without fires nothing and says nothing is unknown", L.rulesOf({ ...FIX.full, places: [place("p1", "Fakeville", "CA", URL1), place("p2", "Mockton", "NV", "none")] }), { fired: [], notes: [] });
   eq("rules: no place at all fires profile-none", L.rulesOf(FIX.online).fired.sort(), ["not-local", "profile-none"]);
   eq("rules: every profile unknown does not fire profile-none", L.rulesOf(FIX.unknownProfile).fired, []);
   eq("rules: every profile unknown says so", L.rulesOf(FIX.unknownProfile).notes, ["profile unknown"]);
   eq("rules: unknown beside none does not fire profile-none (never a guess)", L.rulesOf({ ...FIX.full, places: [place("p1", "Fakeville", "CA", "none"), place("p2", "Mockton", "NV", "unknown")] }).fired, []);
-  eq("rules: reach text of your own is not local", L.rulesOf({ ...FIX.full, reach: "the whole coast road" }).fired, ["not-local"]);
+  eq("MP1: one-state with one branch and two served cities fires no not-local", L.rulesOf(BR.oneStateBranch).fired, []);
+  eq("MP2: one-state with served cities only still fires not-local", L.rulesOf(BR.oneStateServed).fired, ["not-local"]);
+  eq("MP3: online with one branch fires no not-local", L.rulesOf(BR.onlineBranch).fired, []);
+  { const bp = plan(BR.oneStateBranch); const mp = (id) => row(bp.parts, id); const sp2 = plan(BR.oneStateServed);
+    check("MP4: one-state with a branch keeps directories ON and maps OFF by beta only", mp("directories").mode === "ON" && mp("maps").mode === "OFF" && mp("maps").rule === "beta", J([mp("directories"), mp("maps")]));
+    check("MP5: one-state with served cities only keeps directories OFF by not-local", row(sp2.parts, "directories").mode === "OFF" && row(sp2.parts, "directories").rule === "not-local", J(row(sp2.parts, "directories"))); }
+  eq("rules: reach text of your own is not local", L.rulesOf({ ...FIX.full, reach: "the whole coast road", places: [place("p1", "Fakeville", "CA", URL1, "served")] }).fired, ["not-local"]);
   eq("rules: a position of the site only fires site-none and says profile and reach are unknown", L.rulesOf(FIX.siteOnly), { fired: ["site-none"], notes: ["profile unknown", "reach unknown"] });
   eq("rules: no position fires nothing", L.rulesOf(null).fired, []);
 
@@ -147,7 +159,7 @@ async function scenarios(dir, fault) {
   eq("plan: notLocal turns off the four local steps whole", off(p.notLocal.steps), [...LOCAL_STEPS].sort());
   check("plan: capture-maps and local stay ON for notLocal and list the maps half as not applicable: not-local", ["capture-maps", "local"].every((id) => row(p.notLocal.steps, id).mode === "ON" && row(p.notLocal.steps, id).halves.some((h) => h.part === "maps" && h.rule === "not-local")), J(["capture-maps", "local"].map((id) => row(p.notLocal.steps, id))));
   eq("plan: notLocalOffice keeps the listing part ON", row(p.notLocalOffice.parts, "listing").mode, "ON");
-  eq("plan: notLocalOffice turns off the maps part", row(p.notLocalOffice.parts, "maps").mode, "OFF");
+  eq("plan: notLocalOffice (a branch) keeps directories ON and its maps part is OFF by beta only, never by not-local (MAPS-PLACE)", [row(p.notLocalOffice.parts, "directories").mode, row(p.notLocalOffice.parts, "maps").mode, row(p.notLocalOffice.parts, "maps").rule], ["ON", "OFF", "beta"]);
   check("plan: notLocalOffice capture-maps lists only its maps half", J(row(p.notLocalOffice.steps, "capture-maps").halves.map((h) => h.part)) === J(["maps"]), J(row(p.notLocalOffice.steps, "capture-maps")));
   eq("plan: online, no profile, site: local halves are maps, listing, directories", row(p.online.steps, "local").halves.map((h) => h.part), ["maps", "listing", "directories"]);
   eq("plan: online, no profile, no site: local halves are maps, site-checks, listing, directories", row(plan({ ...FIX.online, site: "none" }).steps, "local").halves.map((h) => h.part), ["maps", "site-checks", "listing", "directories"]);
@@ -200,13 +212,13 @@ async function scenarios(dir, fault) {
   eq("real: noSite turns off the eight site steps", off(real(FIX.noSite).steps), sorted(SITE_REAL));
   eq("real: noProfile turns off no whole step", off(real(FIX.noProfile).steps), []);
   eq("real: notLocal turns off the six local-area steps", off(real(FIX.notLocal).steps), sorted(LOCAL_REAL));
-  eq("real: notLocalOffice turns off the same six; its own listing stays ON in local", [off(real(FIX.notLocalOffice).steps), row(real(FIX.notLocalOffice).steps, "capture-maps").halves.map((h) => h.part), row(real(FIX.notLocalOffice).steps, "local").mode], [sorted(LOCAL_REAL), [], "ON"]);
+  eq("real: notLocalOffice (a branch) turns off none of the six by rule; only the maps half is off (beta); its own listing stays ON in local", [off(real(FIX.notLocalOffice).steps), row(real(FIX.notLocalOffice).steps, "capture-maps").halves.map((h) => h.part), row(real(FIX.notLocalOffice).steps, "local").mode], [[], ["maps"], "ON"]);
   eq("real: unknownProfile turns no step off", off(real(FIX.unknownProfile).steps), []);
   eq("real: online turns off the six local-area steps", off(real(FIX.online).steps), sorted(LOCAL_REAL));
   eq("real: siteOnly (an old run folder) turns off the eight site steps", off(real(FIX.siteOnly).steps), sorted(SITE_REAL));
   eq("real: no position turns no step off", off(real(null).steps), []);
-  eq("real: no site and not local together turn off both lists", off(real({ ...FIX.noSite, reach: "country" }).steps), sorted([...SITE_REAL, ...LOCAL_REAL]));
-  check("real: local, capture-collect and collect-reviews are ON in every fixture; capture-maps is OFF exactly in notLocal, notLocalOffice and online", Object.entries(FIX).every(([name, f]) => ["local", "capture-collect", "collect-reviews"].every((id) => row(real(f).steps, id).mode === "ON") && (row(real(f).steps, "capture-maps").mode === "OFF") === ["notLocal", "notLocalOffice", "online"].includes(name)), Object.entries(FIX).map(([name, f]) => name + ":" + row(real(f).steps, "capture-maps").mode).join(" "));
+  eq("real: no site and not local together turn off both lists", off(real({ ...FIX.noSite, reach: "country", places: [place("p1", "Fakeville", "CA", URL1, "served")] }).steps), sorted([...SITE_REAL, ...LOCAL_REAL]));
+  check("real: local, capture-collect and collect-reviews are ON in every fixture; capture-maps is OFF exactly in notLocal and online", Object.entries(FIX).every(([name, f]) => ["local", "capture-collect", "collect-reviews"].every((id) => row(real(f).steps, id).mode === "ON") && (row(real(f).steps, "capture-maps").mode === "OFF") === ["notLocal", "online"].includes(name)), Object.entries(FIX).map(([name, f]) => name + ":" + row(real(f).steps, "capture-maps").mode).join(" "));
   eq("real: the plan has one row per step of pipeline.json, in its order", real(FIX.full).steps.map((s) => s.id), pipeIds);
   // EXACT BOTH WAYS for a named exception: the parts the rule leaves ON must EQUAL the named list; every other step and rule: the rule turns off every part the step serves
   const keptOf = (s, r) => PARTS.filter((p) => p.steps.includes(s.id) && !p.offWhen.includes(r)).map((p) => p.id).sort();
@@ -390,7 +402,8 @@ const MUTANTS = [
   { name: "cross: profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^rules: noProfile fires profile-none only/, /^plan: noProfile writes the finding/] },
   { name: "site-none never fires", patches: [{ file: "lib-position.mjs", from: "if (position.site === \"none\") fired.push(\"site-none\");", to: "if (false) fired.push(\"site-none\");" }], expect: [/^rules: noSite fires site-none only/, /^plan: noSite turns off exactly the six/] },
   { name: "profile-none never fires", patches: [{ file: "lib-position.mjs", from: "else fired.push(\"profile-none\");", to: "else { /* never */ }" }], expect: [/^rules: noProfile fires profile-none only/, /^plan: noProfile turns off the listing part only/] },
-  { name: "not-local never fires", patches: [{ file: "lib-position.mjs", from: "if (reach !== \"local\") fired.push(\"not-local\");", to: "if (false) fired.push(\"not-local\");" }], expect: [/^rules: notLocal fires not-local only/, /^plan: notLocal turns off maps and directories/] },
+  { name: "MP: a branch no longer makes a business local", patches: [{ file: "lib-position.mjs", from: "if (reach !== \"local\" && !hasBranch) fired.push(\"not-local\");", to: "if (reach !== \"local\") fired.push(\"not-local\");" }], expect: [/^MP1:/, /^MP3:/, /^MP4:/] },
+  { name: "not-local never fires", patches: [{ file: "lib-position.mjs", from: "if (reach !== \"local\" && !hasBranch) fired.push(\"not-local\");", to: "if (false) fired.push(\"not-local\");" }], expect: [/^rules: notLocal fires not-local only/, /^plan: notLocal turns off maps and directories/] },
   { name: "an unknown profile counts as none (a guess)", patches: [{ file: "lib-position.mjs", from: "else if (profiles.some((v) => !(v === \"none\"))) notes.push(\"profile unknown\");", to: "else if (false) notes.push(\"profile unknown\");" }], expect: [/^rules: every profile unknown does not fire profile-none/] },
   { name: "one place with a profile is not enough", patches: [{ file: "lib-position.mjs", from: "if (profiles.some(isUrl))", to: "if (profiles.every(isUrl))" }], expect: [/^rules: one place with a profile and one without fires nothing/] },
   { name: "a reach nobody gave counts as not local", patches: [{ file: "lib-position.mjs", from: "else notes.push(\"reach unknown\");", to: "else fired.push(\"not-local\");" }], expect: [/^rules: a position of the site only fires site-none/] },

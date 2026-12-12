@@ -21,7 +21,7 @@ export const RULE_IDS = ["site-none", "profile-none", "not-local"];
 export const RULE_TEXT = {
   "site-none": "the business has no site (position.site is none)",
   "profile-none": "the business has no Google business profile (no place has one)",
-  "not-local": "the business is not local (position.reach is not local)",
+  "not-local": "the business is not local (position.reach is not local and it has no branch)",
 };
 export const FINDING_TEXT = {
   "site-none": "has no site",
@@ -137,7 +137,8 @@ export function rulesOf(position) {
     else fired.push("profile-none");
   }
   const reach = position.reach;
-  if (typeof reach === "string" && reach.trim() !== "") { if (reach !== "local") fired.push("not-local"); }
+  const hasBranch = Array.isArray(places) && places.some((p) => isObj(p) && p.kind === "branch");
+  if (typeof reach === "string" && reach.trim() !== "") { if (reach !== "local" && !hasBranch) fired.push("not-local"); }   // a place customers can visit is local for maps and directories, whatever the reach (HEAD 2026-12-12)
   else notes.push("reach unknown");
   return { fired, notes };
 }

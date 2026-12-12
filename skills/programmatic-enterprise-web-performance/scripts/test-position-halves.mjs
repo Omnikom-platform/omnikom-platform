@@ -20,11 +20,11 @@ fs.mkdirSync(path.dirname(PARTS_NO_MAPS_BETA), { recursive: true });
 fs.writeFileSync(PARTS_NO_MAPS_BETA, JSON.stringify(JSON.parse(fs.readFileSync(path.join(SKILL, "schemas", "engine-parts.json"), "utf8")).map((p) => { if (p.id !== "maps") return p; const { beta, betaWhy, ...rest } = p; return rest; })));
 process.env.PEWP_ENGINE_PARTS = PARTS_NO_MAPS_BETA;
 
-const place = (id, city, state, profile) => ({ id, kind: "branch", city, state, address: "1 Test Way", profile });
+const place = (id, city, state, profile, kind = "branch") => ({ id, kind, city, state, address: kind === "branch" ? "1 Test Way" : null, profile });
 const POS = {
   full: { site: "https://fake-cafe.test/", reach: "local", places: [place("p1", "Fakeville", "CA", "https://maps.test/p1")] },
   noProfile: { site: "https://fake-cafe.test/", reach: "local", places: [place("p1", "Fakeville", "CA", "none")] },
-  notLocal: { site: "https://fake-law.test/", reach: "several-states", places: [place("p1", "Mockton", "NV", "https://maps.test/p2")] },
+  notLocal: { site: "https://fake-law.test/", reach: "several-states", places: [place("p1", "Mockton", "NV", "https://maps.test/p2", "served")] },   // a place served only: a branch would make it local (MAPS-PLACE),
   neither: { site: "https://fake-law.test/", reach: "country", places: [] },
   unknown: { site: "https://fake-cafe.test/", reach: "local", places: [place("p1", "Fakeville", "CA", "unknown")] },
 };
@@ -125,7 +125,7 @@ async function scenarios(dir) {
     const PROF = (code) => 'import fs from "node:fs"; import path from "node:path"; fs.mkdirSync(path.join(process.argv[2], "captures", "local"), { recursive: true }); fs.writeFileSync(path.join(process.argv[2], "ran-profile.txt"), "ran"); fs.writeFileSync(path.join(process.argv[2], "captures", "local", "profile.json"), JSON.stringify({ status: "ok" })); process.exit(' + code + ');';
     W(path.join(home, "src", "collect-profile.mjs"), PROF(0));
     const rp = (p) => fs.existsSync(path.join(p, "ran-profile.txt"));
-    const POS_NONE_NOT_LOCAL = { ...POS.notLocal, places: [place("p1", "Mockton", "NV", "none")] };
+    const POS_NONE_NOT_LOCAL = { ...POS.notLocal, places: [place("p1", "Mockton", "NV", "none", "served")] };
     const l1p = pewp(POS.notLocal), m1 = cf(l1p);
     check("listing-half: full run, not local with a profile, runs collect-profile after the main child, exit 0", m1.status === 0 && fr(l1p) !== null && rp(l1p) && !("listing" in hi(l1p)) && R(path.join(l1p, "captures", "local", "profile.json")).status === "ok", m1.status + " " + m1.stdout + m1.stderr + J(hi(l1p)));
     const l2p = pewp(POS.full), m2 = cf(l2p);
@@ -202,7 +202,7 @@ async function scenarios(dir) {
     check("local-run: not local: the report says pack, reviews and grid not applicable: not-local and never NOT MEASURED, grid", l2.report.includes("- pack: not applicable: not-local") && l2.report.includes("- reviews: not applicable: not-local") && l2.report.includes("- grid: not applicable: not-local") && !l2.report.includes("NOT MEASURED, grid") && !l2.report.includes("NOT MEASURED, pack") && !l2.report.includes("NOT MEASURED, reviews"), l2.report);
     eq("local-run: not local: the first line says map pack not applicable", l2.report.split("\n").find((x) => x.startsWith("**")), "**Business Profile not measured; map pack not applicable; name/address/phone not checked.**");
     eq("local-run: not local: partialLine names profile and nap only", LR.partialLine(l2.summary.parts, l2.res.dir), "PARTIAL: profile, nap not measured (BLOCKED); see " + path.join(l2.res.dir, "report.md"));
-    const l14 = runL({ ...POS.notLocal, places: [place("p1", "Mockton", "NV", "none")] }, null, true);
+    const l14 = runL({ ...POS.notLocal, places: [place("p1", "Mockton", "NV", "none", "served")] }, null, true);
     eq("local-run: not local with no profile and a site folder: the site half ran, nap is ok", l14.summary.parts, { profile: "not applicable", pack: "not applicable", nap: "ok", reviews: "not applicable", grid: "not applicable" });
     check("local-run: not local with no profile: profile-none leads the profile and reviews lines, and the site half is read", l14.report.includes("- profile: not applicable: profile-none") && l14.report.includes("- reviews: not applicable: profile-none") && l14.report.includes("Site /index.html: phone is"), l14.report);
     eq("local-run: not local with no profile and a site folder: partialLine is empty", LR.partialLine(l14.summary.parts, l14.res.dir), "");

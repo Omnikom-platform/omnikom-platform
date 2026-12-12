@@ -53,7 +53,7 @@ test("applyListOf is the whole board: one entry per part, off with its rule id f
   return bad.length ? bad.join("; ") : null;
 });
 
-test("cases.json holds the 12 rows", () => (cases.length === 12 ? null : "rows: " + cases.length));
+test("cases.json holds the 14 rows", () => (cases.length === 14 ? null : "rows: " + cases.length));
 
 let failed = 0;
 for (const r of results) { console.log((r.bad ? "FAIL " : "ok   ") + r.name + (r.bad ? " :: " + r.bad : "")); if (r.bad) failed++; }

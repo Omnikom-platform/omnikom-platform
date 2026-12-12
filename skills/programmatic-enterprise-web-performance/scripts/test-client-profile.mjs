@@ -222,7 +222,7 @@ async function scenarios(dir) {
 
       // the live path: the halves file is written by the REAL writer of the mixed steps (lib-halves.mjs recordHalves, as capture-collect and local-run call it) from a real position.json, then read by the profile
       const mL = mk(RUNS());
-      fs.writeFileSync(path.join(mL.pewp, "position.json"), JSON.stringify({ position: { industry: "invented", type: "x", site: "https://invented.test", reach: "one-state", places: [{ id: "p1", kind: "branch", city: "A", state: "IL", address: "1 Invented Way", profile: "none" }] }, answers: [] }));
+      fs.writeFileSync(path.join(mL.pewp, "position.json"), JSON.stringify({ position: { industry: "invented", type: "x", site: "https://invented.test", reach: "one-state", places: [{ id: "p1", kind: "served", city: "A", state: "IL", address: null, profile: "none" }] }, answers: [] }));
       const lh = await import(pathToFileURL(path.join(scriptsDir, "lib-halves.mjs")).href), oldEnv = process.env.PEWP_ENGINE_PARTS;
       process.env.PEWP_ENGINE_PARTS = PARTS;
       try { lh.recordHalves(mL.pewp, lh.halvesOf(mL.pewp, ["maps", "listing"])); } finally { if (oldEnv === undefined) delete process.env.PEWP_ENGINE_PARTS; else process.env.PEWP_ENGINE_PARTS = oldEnv; }

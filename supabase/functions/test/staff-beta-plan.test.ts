@@ -78,6 +78,18 @@ t('a set_answer of position.reach online turns maps off by not-local with no cli
   eq(modeOf(store.parts, 'listing').mode, 'on', 'listing still on');
 });
 
+t('a set_answer of position.reach one-state on a business with a branch keeps directories on and maps off by beta only', async () => {
+  const branch: Answer = { question: 'position.place', item: 'p1', value: { kind: 'branch', city: 'Testville', state: 'CA', address: '1 Test St', profile: 'https://maps.test/place-1' }, source: 'told' };
+  const served = (item: string, city: string): Answer => ({ question: 'position.place', item, value: { kind: 'served', city, state: 'CA', address: null, profile: 'none' }, source: 'told' });
+  const { store, c } = fake({ answers: [SITE, branch, served('p2', 'Mockton'), served('p3', 'Fakeville')] });
+  const r = await door(c, 'set_answer', { workspace: WS, question: 'position.reach', value: 'one-state', source: 'told' });
+  eq(r.status, 200, 'status');
+  eq(modeOf(store.parts, 'directories').mode, 'on', 'directories stay on (a branch is local)');
+  eq(modeOf(store.parts, 'directories').reason, null, 'directories carry no not-local reason');
+  eq(modeOf(store.parts, 'maps').mode, 'off_criteria', 'maps off');
+  eq(modeOf(store.parts, 'maps').reason, 'beta', 'maps off by beta only');
+});
+
 t('set_answer and the plan are one transaction: a failing plan leaves the answer unsaved', async () => {
   const { store, log, c } = fake({ answers: [SITE], failApply: true });
   let status = 0;

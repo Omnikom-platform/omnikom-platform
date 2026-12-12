@@ -249,7 +249,7 @@
   ]
  },
  {
-  "name": "not local, one branch office with profile",
+  "name": "country reach, one branch office with profile (a branch is local)",
   "answers": [
    {
     "question": "position.industry",
@@ -295,12 +295,10 @@
    }
   ],
   "switches": [],
-  "off": [
-   "directories",
-   "maps"
-  ],
+  "off": [],
   "noRule": [
-   "profile-none"
+   "profile-none",
+   "not-local"
   ]
  },
  {
@@ -586,6 +584,155 @@
   "off": [],
   "managerOff": [
    "serp"
+  ]
+ },
+ {
+  "name": "one-state, one branch and two cities served (MAPS-PLACE)",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "real-estate",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://test-branch-realty.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "one-state",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [
+     "CA"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [],
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p1",
+    "value": {
+     "kind": "branch",
+     "city": "Testville",
+     "state": "CA",
+     "address": "1 Test St",
+     "profile": "https://maps.test/place-1"
+    },
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p2",
+    "value": {
+     "kind": "served",
+     "city": "Mockton",
+     "state": "CA",
+     "address": null,
+     "profile": "none"
+    },
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p3",
+    "value": {
+     "kind": "served",
+     "city": "Fakeville",
+     "state": "CA",
+     "address": null,
+     "profile": "none"
+    },
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": [],
+  "noRule": [
+   "not-local",
+   "site-none"
+  ]
+ },
+ {
+  "name": "one-state, cities served only (MAPS-PLACE)",
+  "answers": [
+   {
+    "question": "position.industry",
+    "item": "",
+    "value": "real-estate",
+    "source": "told"
+   },
+   {
+    "question": "position.site",
+    "item": "",
+    "value": "https://test-branch-realty.test/",
+    "source": "told"
+   },
+   {
+    "question": "position.reach",
+    "item": "",
+    "value": "one-state",
+    "source": "told"
+   },
+   {
+    "question": "position.states",
+    "item": "",
+    "value": [
+     "CA"
+    ],
+    "source": "told"
+   },
+   {
+    "question": "position.cities",
+    "item": "",
+    "value": [],
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p2",
+    "value": {
+     "kind": "served",
+     "city": "Mockton",
+     "state": "CA",
+     "address": null,
+     "profile": "https://maps.test/place-1"
+    },
+    "source": "told"
+   },
+   {
+    "question": "position.place",
+    "item": "p3",
+    "value": {
+     "kind": "served",
+     "city": "Fakeville",
+     "state": "CA",
+     "address": null,
+     "profile": "none"
+    },
+    "source": "told"
+   }
+  ],
+  "switches": [],
+  "off": [
+   "directories",
+   "maps"
+  ],
+  "noRule": [
+   "site-none",
+   "profile-none"
   ]
  }
 ]
