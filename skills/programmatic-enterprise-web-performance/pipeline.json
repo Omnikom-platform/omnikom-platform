@@ -721,7 +721,8 @@
     "{pewp}/captures/trends/",
     "{pewp}/captures/social/",
     "{pewp}/captures/reputation/",
-    "{pewp}/captures/ads/"
+    "{pewp}/captures/ads/",
+    "{pewp}/captures/local/rank/"
    ],
    "dependsOn": [
     "research-plan"
