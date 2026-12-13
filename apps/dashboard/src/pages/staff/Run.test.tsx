@@ -1,3 +1,4 @@
+import order from 'virtual:run-order';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +8,7 @@ import { planLinks, APPROVAL_FILE, APPROVAL_STEP, DOC_KINDS, approveGate, approv
 import { text, walk } from './tree.test.kit';
 
 const run = (state: RunState, o: Partial<RunRow> = {}): RunRow => ({ id: 'r1', state, waiting_for: null, error: null, created_at: '2026-12-05T10:00:00Z', started_at: null, finished_at: null, ...o });
-const step = (name: string, state: StepState, o: Partial<StepRow> = {}): StepRow => ({ step: name, station: 'collect', part: null, state, skip_reason: null, detail: null, ...o });
+const step = (name: string, state: StepState, o: Partial<StepRow> = {}): StepRow => ({ step: name, station: order.steps.find(x => x.id === name)?.station ?? 'site', part: null, state, skip_reason: null, detail: null, ...o });
 const ALL_STEP_STATES: StepState[] = ['pending', 'running', 'done', 'skipped', 'waiting_person', 'waiting_claude', 'failed', 'blocked'];
 const noop = () => {};
 const props = (o: Partial<RunViewProps> & { run: RunRow | null; steps?: StepRow[]; docs?: DocRow[] }): RunViewProps => ({
@@ -19,26 +20,26 @@ const labelled = (tree: ReturnType<typeof view>, label: string) => buttons(tree)
 
 describe('step words', () => {
   it('gives each of the 8 step states its own words', () => {
-    const labels = ALL_STEP_STATES.map(s => stepView(step('a', s, { skip_reason: 'no-site', detail: 'x' })).label);
+    const labels = ALL_STEP_STATES.map(s => stepView(step('doctor', s, { skip_reason: 'no-site', detail: 'x' })).label);
     expect(new Set(labels).size).toBe(8);
   });
   it('skipped and blocked are pills with their line; the others are plain', () => {
-    expect(stepView(step('a', 'skipped', { skip_reason: 'no-site' }))).toMatchObject({ kind: 'pill', note: 'no-site' });
-    expect(stepView(step('a', 'blocked', { detail: 'the page would not load' }))).toMatchObject({ kind: 'pill', note: 'the page would not load' });
-    for (const s of ['pending', 'running', 'done', 'waiting_person', 'waiting_claude', 'failed'] as StepState[]) expect(stepView(step('a', s)).kind).toBe('plain');
+    expect(stepView(step('doctor', 'skipped', { skip_reason: 'no-site' }))).toMatchObject({ kind: 'pill', note: 'no-site' });
+    expect(stepView(step('doctor', 'blocked', { detail: 'the page would not load' }))).toMatchObject({ kind: 'pill', note: 'the page would not load' });
+    for (const s of ['pending', 'running', 'done', 'waiting_person', 'waiting_claude', 'failed'] as StepState[]) expect(stepView(step('doctor', s)).kind).toBe('plain');
   });
   it('seeded fault: blocked shown as failed (own words, own pill)', () => {
-    const b = stepView(step('a', 'blocked', { detail: 'x' })), f = stepView(step('a', 'failed', { detail: 'x' }));
+    const b = stepView(step('doctor', 'blocked', { detail: 'x' })), f = stepView(step('doctor', 'failed', { detail: 'x' }));
     expect(b.label).not.toBe(f.label); expect(b.kind).not.toBe(f.kind);
-    const tree = view({ run: run('blocked', { error: 'cannot go on' }), steps: [step('a', 'blocked', { detail: 'x' })] });
-    expect(walk(tree).filter(e => e.props['data-step'] === 'a')[0]!.props['data-state']).toBe('blocked');
+    const tree = view({ run: run('blocked', { error: 'cannot go on' }), steps: [step('doctor', 'blocked', { detail: 'x' })] });
+    expect(walk(tree).filter(e => e.props['data-step'] === 'doctor')[0]!.props['data-state']).toBe('blocked');
     expect(text(tree)).toContain('Blocked'); expect(text(tree)).not.toContain('Failed');
   });
   it('seeded fault: a skipped step counted as missing (also blocked and failed: not missing)', () => {
-    const c = countSteps([step('a', 'done'), step('b', 'skipped', { skip_reason: 'no-site' }), step('c', 'blocked', { detail: 'x' }), step('d', 'failed'), step('e', 'pending'), step('f', 'waiting_claude')]);
+    const c = countSteps([step('doctor', 'done'), step('vantage', 'skipped', { skip_reason: 'no-site' }), step('psi', 'blocked', { detail: 'x' }), step('crux', 'failed'), step('checker', 'pending'), step('intake', 'waiting_claude')]);
     expect(c).toEqual({ done: 1, skipped: 1, blocked: 1, failed: 1, missing: 2 });
     expect(countsLine(c)).toBe('1 done, 1 skipped, 1 blocked, 1 failed, 2 to do');
-    const tree = view({ run: run('running'), steps: [step('a', 'skipped', { skip_reason: 'no-site' })] });
+    const tree = view({ run: run('running'), steps: [step('doctor', 'skipped', { skip_reason: 'no-site' })] });
     expect(text(tree)).toContain('0 to do');
   });
 });
@@ -53,12 +54,12 @@ describe('nothing to run', () => {
     expect(walk(tree).some(e => e.props.role === 'alert')).toBe(false);
   });
   it('guard: a done run with one step that ran and 2 held is not "nothing to run"', () => {
-    const steps = [step('a', 'done'), held('b'), held('c')];
+    const steps = [step('doctor', 'done'), held('b'), held('c')];
     expect(nothingToRun(run('done'), steps)).toBeNull();
     expect(text(view({ run: run('done'), steps }))).not.toContain('nothing to run');
   });
   it('guard: skipped for another reason, or a run not done, is not this line', () => {
-    expect(nothingToRun(run('done'), [step('a', 'skipped', { skip_reason: 'no-site' })])).toBeNull();
+    expect(nothingToRun(run('done'), [step('doctor', 'skipped', { skip_reason: 'no-site' })])).toBeNull();
     expect(nothingToRun(run('running'), [held('a')])).toBeNull();
     expect(nothingToRun(run('done'), [])).toBeNull();
   });
@@ -105,14 +106,24 @@ describe('Resume and waiting', () => {
     expect(text(tree)).toContain('Waiting for Claude');
     expect(buttons(tree).map(b => text(b))).toEqual(['Run']);
   });
+  it('a person wait with no question to answer and no file to approve says so, above the bare Resume (HEAD 2026-12-13 06:00)', () => {
+    const LINE = 'Nothing to answer here. Press Resume to go on.';
+    const tree = view({ run: run('waiting_person'), steps: [step('doctor', 'waiting_person')] });
+    const all = walk(tree);
+    const at = all.findIndex(e => e.type === 'p' && text(e) === LINE);
+    expect(at).toBeGreaterThan(-1);
+    expect(at).toBeLessThan(all.indexOf(labelled(tree, 'Resume')!));
+    expect(text(waitApprove('approve-business', [bodyRow('business', SHA_A)]))).not.toContain(LINE);
+    for (const s of ['queued', 'running', 'waiting_claude', 'done', 'failed'] as RunState[]) expect(text(view({ run: run(s) })), s).not.toContain(LINE);
+  });
 });
 
 describe('documents', () => {
-  const pdf: DocRow = { id: 'd1', kind: 'audit-pdf', name: '', step: null, body: null, storage_path: 'w/r1/audit.pdf', sha256: null };
+  const pdf: DocRow = { id: 'd1', kind: 'client-copy-pdf', name: '', step: null, body: null, storage_path: 'w/r1/audit.pdf', sha256: null };
   const plan: DocRow = { id: 'd2', kind: 'page-plan', name: '', step: null, body: { pages: ['home', 'contact'] }, storage_path: null, sha256: null };
-  const stepDoc: DocRow = { id: 'd3', kind: 'findings', name: 'speed', step: 'site-scan', body: 'plain words', storage_path: null, sha256: null };
+  const stepDoc: DocRow = { id: 'd3', kind: 'findings', name: 'speed', step: 'snapshot', body: 'plain words', storage_path: null, sha256: null };
   it('groups by step, run-level documents first', () => {
-    expect(groupDocs([stepDoc, pdf, plan]).map(g => [g.step, g.docs.map(d => d.id)])).toEqual([[null, ['d1', 'd2']], ['site-scan', ['d3']]]);
+    expect(groupDocs([stepDoc, pdf, plan]).map(g => [g.step, g.docs.map(d => d.id)])).toEqual([[null, ['d1', 'd2']], ['snapshot', ['d3']]]);
   });
   it('a body is text (a string as it is, a document as indented JSON); a path is a "Get the file" button that passes the document id', () => {
     const onFile = vi.fn();
@@ -144,7 +155,7 @@ const waitApprove = (stepId: string, docs: DocRow[], o: Partial<RunViewProps> = 
 
 describe('the waiting need (RUN-SCREEN-2)', () => {
   it('a waiting run shows the waiting step detail as written, above Resume', () => {
-    const tree = view({ run: run('waiting_person', { waiting_for: 'old line' }), steps: [step('site-scan', 'waiting_person', { detail: 'Person needed: confirm the address with the client' })] });
+    const tree = view({ run: run('waiting_person', { waiting_for: 'old line' }), steps: [step('snapshot', 'waiting_person', { detail: 'Person needed: confirm the address with the client' })] });
     const t = text(tree);
     expect(t).toContain('Person needed: confirm the address with the client');
     expect(t.indexOf('Person needed')).toBeLessThan(t.indexOf('Resume'));
@@ -152,7 +163,7 @@ describe('the waiting need (RUN-SCREEN-2)', () => {
   });
   it('without a step detail the run waiting_for is the line; other states show no need', () => {
     expect(text(view({ run: run('waiting_person', { waiting_for: 'the owner' }) }))).toContain('the owner');
-    expect(walk(view({ run: run('running'), steps: [step('a', 'waiting_person', { detail: 'x' })] })).some(e => e.props['data-need'] !== undefined)).toBe(false);
+    expect(walk(view({ run: run('running'), steps: [step('doctor', 'waiting_person', { detail: 'x' })] })).some(e => e.props['data-need'] !== undefined)).toBe(false);
   });
 });
 
@@ -252,28 +263,28 @@ describe('Audit PDF and Page plan by kind', () => {
 });
 
 describe('the run screen speaks words (RS2-LOOKFIX)', () => {
-  const RAW = ['site-scan', 'search-snapshot', 'page-plan', 'audit-pdf', 'approval-business', 'findings: speed', 'client-copy-pdf', 'evidence:'];
+  const RAW = ['city-centres', 'search-console', 'page-plan', 'audit-pdf', 'approval-business', 'findings: speed', 'client-copy-pdf', 'evidence:'];
   const docs = [adoc('p1', DOC_KINDS.pdf, { storage_path: 'w/a.pdf', sha256: SHA_A }), adoc('p2', DOC_KINDS.plan, { name: 'sitemap.json', body: { pages: ['home', 'services', 'contact'] } }),
-    adoc('p3', 'evidence', { name: 'findings.json', step: 'site-scan', body: 'plain words' }), adoc('p4', 'approval-business', { name: 'business.json', step: 'page-plan', storage_path: 'w/b.json', sha256: SHA_B })];
-  const steps = [step('site-scan', 'done'), step('search-snapshot', 'failed', { detail: 'Search page did not load' }), step('page-plan', 'pending')];
+    adoc('p3', 'evidence', { name: 'findings.json', step: 'city-centres', body: 'plain words' }), adoc('p4', 'approval-business', { name: 'business.json', step: 'page-plan', storage_path: 'w/b.json', sha256: SHA_B })];
+  const steps = [step('city-centres', 'done'), step('search-console', 'failed', { detail: 'Search page did not load' }), step('page-plan', 'pending')];
   it('every step and document name comes from one label map; an unknown id falls back to words', () => {
     const t = text(view({ run: run('done'), steps, docs }));
     for (const raw of RAW) expect(t).not.toContain(raw);
-    for (const w of ['Site scan', 'Search snapshot', 'Page plan', 'Audit PDF', 'Business file', 'Evidence from Site scan']) expect(t).toContain(w);
+    for (const w of ['City centres', 'Search console', 'Page plan', 'Audit PDF', 'Business file', 'Evidence from City centres']) expect(t).toContain(w);
     expect(stepLabel('some-new-step')).toBe('Some new step');
-    expect(text(view({ run: run('done'), steps: [step('some-new-step', 'done')] }))).toContain('Some new step');
+    expect(text(view({ run: run('done'), steps: [step('some-new-step', 'done')] }))).toContain('Some new step'); // unknown id on purpose
   });
   it('a run that failed after a step ran says where it stopped; "did not start" is only for a start error', () => {
     const t = text(view({ run: run('failed'), steps }));
-    expect(t).toContain('The run stopped at Search snapshot'); expect(t).not.toContain('did not start');
-    expect(text(view({ run: run('failed'), steps: [step('site-scan', 'pending')] }))).not.toContain('The run stopped at');
+    expect(t).toContain('The run stopped at Search console'); expect(t).not.toContain('did not start');
+    expect(text(view({ run: run('failed'), steps: [step('city-centres', 'pending')] }))).not.toContain('The run stopped at');
   });
   it('a known reason is a plain sentence from one map, and a failed step puts its reason on its own line', () => {
     expect(reasonText('no heartbeat from the worker')).toBe('The run stopped answering');
     expect(reasonText('something else')).toBe('something else');
     const t = text(view({ run: run('failed', { error: 'no heartbeat from the worker' }), steps }));
     expect(t).toContain('The run stopped answering'); expect(t).not.toContain('heartbeat');
-    const li = walk(view({ run: run('failed'), steps })).find(e => e.props['data-step'] === 'search-snapshot')!;
+    const li = walk(view({ run: run('failed'), steps })).find(e => e.props['data-step'] === 'search-console')!;
     expect(walk(li).some(e => e.props['data-reason'] !== undefined && text(e) === 'Search page did not load')).toBe(true);
   });
   it('the page plan shows as a list of page names, never as JSON text', () => {
@@ -299,4 +310,33 @@ vi.mock('./run-data', async orig => ({ ...(await orig<object>()), useRun: () => 
 vi.mock('@tanstack/react-router', () => ({ Link: () => null, useParams: () => ({ ws: 'ws-1' }) }));
 describe('the tab title (STAFF-WORDS)', () => {
   it('the run screen is titled with the client name from the board, then run', () => { expect(titleOf(Run, {})).toBe('TEST title client: run'); });
+});
+
+describe('the steps by station (RUNORDER)', () => {
+  const steps = [step('capture-maps', 'done'), step('doctor', 'done'), step('classify', 'pending'), step('approve-business', 'waiting_person', { detail: 'x' }), step('local-grid-plan', 'running'), step('collect-maps', 'pending'), step('confirm-profile', 'waiting_person')];
+  const tree = view({ run: run('waiting_person'), steps });
+  const lines = (t: ReturnType<typeof view>) => walk(t).filter(e => e.props['data-step']);
+  it('draws one heading per station in pipeline order, the step lines under their own', () => {
+    const blocks = walk(tree).filter(e => e.props['data-station']);
+    expect(blocks.map(b => b.props['data-station'])).toEqual(['site', 'business', 'local']);
+    expect(walk(blocks[0]!).filter(e => e.props['data-step']).map(e => e.props['data-step'])).toEqual(['doctor']);
+    expect(text(blocks[1]!)).toContain('Who the business is');
+  });
+  it('keeps every step line with its data-step and data-state', () => {
+    expect(lines(tree).map(e => e.props['data-step']).sort()).toEqual(steps.map(s => s.step).sort());
+    expect(lines(tree).find(e => e.props['data-step'] === 'approve-business')!.props['data-state']).toBe('waiting_person');
+  });
+  it('a pending step names the step it waits for', () => {
+    const li = lines(tree).find(e => e.props['data-step'] === 'collect-maps')!;
+    expect(walk(li).some(e => e.props['data-waits-for'])).toBe(true);
+  });
+  it('a person step says what to do and which button', () => {
+    const li = lines(tree).find(e => e.props['data-step'] === 'approve-business')!;
+    expect(text(li)).toContain('Approve');
+    expect(text(lines(tree).find(e => e.props['data-step'] === 'confirm-profile')!)).toContain('Resume');
+  });
+  it('a collect-maps row shows its what line', () => {
+    const li = lines(tree).find(e => e.props['data-step'] === 'collect-maps')!;
+    expect(text(li)).toContain('Google Maps grid');
+  });
 });

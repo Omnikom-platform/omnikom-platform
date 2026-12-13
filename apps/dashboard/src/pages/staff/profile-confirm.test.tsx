@@ -1,3 +1,4 @@
+import order from 'virtual:run-order';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
@@ -5,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../supabase', () => ({ supabase: {} }));
 import { RunView } from './Run';
 import { profilePanel, ProfileConfirm } from './ProfileConfirm';
-import { LINK, ProfileProblem, profilePlaces, profileReady, saveProfileAnswer, type AnswerRow } from './profile-confirm';
+import { PROFILE_DOC as PROFILE_DOC_NAME, LINK, ProfileProblem, profilePlaces, profileReady, saveProfileAnswer, type AnswerRow } from './profile-confirm';
 import type { DocRow, RunRow, StepRow } from './run-view';
 import { text, walk } from './tree.test.kit';
 import { STAFF, STAFF_KEYS, staffWords } from './staff-words';
@@ -18,7 +19,7 @@ const WS = 'aaaaaaaa-0000-4000-8000-000000000001';
 const place = (id: string, kind: 'branch' | 'served', city: string, state: string, address?: string): AnswerRow => ({ id: 'a-' + id, question: 'position.place', item: id, value: { kind, city, state, profile: 'unknown', ...(address ? { address } : {}) }, confirmed_at: null });
 const said = (id: string, answer: string, confirmed: boolean, link?: string): AnswerRow => ({ id: 'c-' + id, question: 'confirm.profile', item: id, value: { answer, ...(link ? { link } : {}) }, confirmed_at: confirmed ? '2026-12-11T10:00:00Z' : null });
 const PLACES = [place('tx-austin', 'branch', 'Austin', 'TX', '1 Main St'), place('tx-dallas', 'served', 'Dallas', 'TX')];
-const PROFILE_DOC = (body: unknown): DocRow => ({ id: 'd1', kind: 'evidence', name: 'capture-maps/captures/local/profile.json', step: 'capture-maps', body, storage_path: null, sha256: 'x' });
+const PROFILE_DOC = (body: unknown): DocRow => ({ id: 'd1', kind: 'evidence', name: PROFILE_DOC_NAME, step: order.profileStep, body, storage_path: null, sha256: 'x' });
 const FOUND = PROFILE_DOC({ state: 'read', name: 'Acme Doors', address: '1 Main St, Austin, TX', profileUrl: 'https://www.google.com/maps/place/acme' });
 const send = (out: Record<string, unknown> | null = { id: 'ans1' }) => { const calls: [string, Record<string, unknown>][] = []; return { calls, send: async (a: string, args: Record<string, unknown>) => { calls.push([a, args]); return out; } }; };
 const run: RunRow = { id: 'r1', state: 'waiting_person', waiting_for: null, error: null, created_at: '2026-12-11T10:00:00Z', started_at: null, finished_at: null };
@@ -30,6 +31,10 @@ const panelOf = (rows: ReturnType<typeof profilePlaces>) => profilePanel({ rows,
 const buttons = (t: ReturnType<typeof rv>) => walk(t).filter(e => e.type === 'button').map(b => text(b));
 
 describe('the places and what was found', () => {
+  it('a place with no city or no state never shows the word null in its label', () => {
+    const rows = profilePlaces([{ id: 'a1', question: 'position.place', item: 'p1', value: { kind: 'served', state: 'TX' }, confirmed_at: null }, { id: 'a2', question: 'position.place', item: 'p2', value: { kind: 'served' }, confirmed_at: null }, { id: 'a3', question: 'position.place', item: 'p3', value: { kind: 'served', city: 'Dallas', address: '2 Elm St' }, confirmed_at: null }], []);
+    expect(rows.map(r => r.label)).toEqual(['TX', 'p2', 'Dallas, 2 Elm St']);
+  });
   it('one row per place, with its label, the found profile for a branch only, and its answer', () => {
     const rows = profilePlaces([...PLACES, said('tx-austin', 'yes', true)], [FOUND]);
     expect(rows.map(r => r.id)).toEqual(['tx-austin', 'tx-dallas']);
@@ -180,7 +185,7 @@ describe('the Run screen', () => {
   });
   it('a wait with no place answers keeps the plain Resume', () => { expect(buttons(rv([], []))).toContain('Resume'); });
   it('a step other than confirm-profile shows no places', () => {
-    const tree = RunView({ data: { run, steps: [{ ...wait, step: 'site-scan' }], docs: [FOUND], answers: PLACES }, note: null, busy: false, onRun: noop, onResume: noop, onFile: noop });
+    const tree = RunView({ data: { run, steps: [{ ...wait, step: 'snapshot' }], docs: [FOUND], answers: PLACES }, note: null, busy: false, onRun: noop, onResume: noop, onFile: noop });
     expect(text(tree)).not.toContain(STAFF.question); expect(buttons(tree)).toContain('Resume');
   });
 });
