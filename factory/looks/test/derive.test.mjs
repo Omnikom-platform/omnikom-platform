@@ -85,7 +85,11 @@ test('R1 text on the accent is the ink or the paper tone, whichever reads better
   const w = new Map(D.derivePalette({ brand: '#1f6f54', second: '#c8643c', ground: 'paper' }).decls), wo = new Map(D.derivePalette({ brand: '#1f6f54', ground: 'paper' }).decls);
   assert.notEqual(w.get('--ds-bg-highlight'), wo.get('--ds-bg-highlight')); assert.equal(wo.get('--ds-bg-highlight'), wo.get('--ds-bg-accent'));
   assert.equal(w.get('--ds-bg-highlight'), '#c8643c'); assert.equal(w.get('--ds-bg-accent'), '#1f6f54');
-  assert.equal(w.get('--ds-text-accent-on-band'), wo.get('--ds-text-accent-on-band'), 'the brand, not the second, takes the accent roles');
+  // the band is now the second colour, so the accent text on it is solved against that band: still a tone of the brand's hue, not of the second's
+  const hueGap = (a, b) => Math.abs(((D.hexToOklch(a).h - D.hexToOklch(b).h + 540) % 360) - 180);
+  assert.ok(hueGap(w.get('--ds-text-accent-on-band'), '#1f6f54') < 6, 'the brand, not the second, takes the accent roles: ' + w.get('--ds-text-accent-on-band'));
+  assert.ok(hueGap(w.get('--ds-text-accent-on-band'), '#c8643c') > 60);
+  assert.equal(w.get('--ds-text-accent'), wo.get('--ds-text-accent'), 'the accent text on the page is the brand\'s with or without a second colour');
 });
 
 test('R2 ownLook returns the signal kit flat map, checked; a failing look is refused by pair name', () => {

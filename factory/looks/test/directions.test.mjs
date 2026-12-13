@@ -143,6 +143,21 @@ test('R4 the command line says so when a direction is weak', () => {
   assert.equal(run('--brand', '#e8b730', '--out', tmp()).stdout.includes('WEAK'), false, 'a strong direction exists on the other ground');
 });
 
+// ---------------------------------------------------------------- SECOND-BAND R5 --second reaches the band
+test('R5 --second reaches the band: every direction written by the command line has the second colour as its band (a dark one as given, a light one only darker)', () => {
+  for (const [second, asGiven] of [['#101a44', true], ['#f2e6c8', false]]) {
+    const out = tmp(), p = run('--brand', '#f2b33d', '--second', second, '--n', '3', '--out', out);
+    assert.equal(p.status, 0, p.stderr);
+    for (let i = 1; i <= 3; i++) {
+      const d = JSON.parse(fs.readFileSync(path.join(out, 'direction-' + i + '.json'), 'utf8')), look = rebuild(d), band = L.resolve(look.decls, '--deep');
+      assert.equal(d.palette.second, second);
+      if (asGiven) { assert.equal(band, second, d.name + ' band'); assert.equal(d.moved.some((x) => x.role === '--ds-bg-inverse'), false); }
+      else { const mv = d.moved.find((x) => x.role === '--ds-bg-inverse'); assert.ok(mv && mv.from === second && mv.to === band, d.name + ': the move is listed'); }
+      assert.equal(L.resolve(look.decls, '--ds-bg-logo'), band, d.name + ' logo tile');
+    }
+  }
+});
+
 // ---------------------------------------------------------------- R6 the sweep
 test('R6 SWEEP: 60 brand colours over hue, lightness and chroma', () => {
   const brands = [];

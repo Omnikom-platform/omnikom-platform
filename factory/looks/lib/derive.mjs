@@ -102,7 +102,10 @@ function derivePaletteUncached(input) {
   const canvas = paper ? sunk : surf;
   const ink = tone(0.18);                       // the darkest tone: text on paper, the photo ground, the logo tile
   const pap = tone(0.985, 0.012);               // the lightest tone: text on the band and on a dark fill
-  const band = oklchToHex(paper ? 0.2 : 0.13, bandC, h);
+  // the band: the brand's hue made dark; or, with a second colour, that colour as given when the texts on it read (the plain text and the quiet text
+  // at SECOND_MIN), else only its lightness moves, as little as needed (the move is listed)
+  const band = second == null ? oklchToHex(paper ? 0.2 : 0.13, bandC, h)
+    : fit('--ds-bg-inverse', S2, (m) => (x) => cr(pap, x) >= SECOND_MIN + m, 0, moved, 'the text on the band must read at ' + SECOND_MIN + ':1 (the second colour is too light)');
   const primary = paper ? ink : tone(0.99, 0.008);
   const body = paper ? tone(0.27) : tone(0.91);
   const grounds = [surf, sunk];
@@ -137,6 +140,7 @@ function derivePaletteUncached(input) {
   // warnings: a fill that does not stand out from the page (nothing refuses it: the text on it reads)
   const sep = cr(fill, surf);
   if (sep < 1.5) warnings.push('--ds-bg-accent is ' + (Math.round(sep * 100) / 100) + ':1 against the page: the button fill does not stand out');
+  if (second != null) { const sepBand = cr(fill, band); if (sepBand < 1.5) warnings.push('--ds-bg-accent is ' + (Math.round(sepBand * 100) / 100) + ':1 against the band: a button on the band does not stand out'); }
 
   const d = new Map([
     ['color-scheme', paper ? 'light' : 'dark'],
@@ -165,7 +169,10 @@ function derivePaletteUncached(input) {
     ['--ds-light', paper ? 'rgba(255, 255, 255, 0.95)' : rgba(pap, 0.6)], ['--ds-shade', paper ? rgba(ink, 0.55) : 'rgba(0, 0, 0, 0.75)'],
   ]);
   if (d.size !== ROLES.length || ROLES.some((r) => !d.has(r))) throw new Error('derivePalette: the role set drifted from ROLES');
-  return { decls: ROLES.map((r) => [r, d.get(r)]), moved, warnings };
+  const decls = ROLES.map((r) => [r, d.get(r)]);
+  // the logo tile hangs from the header and carries the white wordmark: with a second colour it is the band (the signal kit's own look does the same); without one it stays the ink (site-roles.css)
+  if (second != null) decls.push(['--ds-bg-logo', 'var(--ds-bg-inverse)']);
+  return { decls, moved, warnings };
 }
 
 // ---------------------------------------------------------------- the guarded look
