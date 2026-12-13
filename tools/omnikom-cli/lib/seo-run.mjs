@@ -49,15 +49,15 @@ const clip = s => (s !== null && s.length > MAX_LINE ? s.slice(0, MAX_LINE) + ' 
 export function runStep(guard, argv, { cwd, env, timeout, graceMs, kill, listProcs, maxBuffer = 64 * 1024 * 1024, lock }) {
   return new Promise(resolve => {
     const out = [], err = [], timers = [];
-    let child, size = 0, timedOut = false, waitedOut = false, settled = false, error = null, seen = '', gate = null;
+    let child, size = 0, timedOut = false, waitedOut = false, settled = false, overflow = false, error = null, seen = '', gate = null;
     const finish = (status, signal, leftover = []) => {
       if (settled) return;
       settled = true;
       for (const t of timers) clearTimeout(t);
-      resolve({ status, signal, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8'), timedOut, waitedOut, error, leftover });
+      resolve({ status: overflow ? null : status, signal, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8'), timedOut, waitedOut, error, leftover });
     };
     try { child = spawn(argv[0], argv.slice(1), { cwd, env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { error = e; finish(null, null); return; }
-    const take = list => d => { size += d.length; if (size > maxBuffer) { error = new Error('the step printed more than 64 MB'); kill(child.pid); return; } list.push(d); };
+    const take = list => d => { size += d.length; if (size > maxBuffer) { if (!overflow) { overflow = true; error = new Error('the step printed more than 64 MB'); kill(child.pid); } return; } list.push(d); };   // killed once; its exit code is no answer (Windows ends a killed child with 1): status is null, the error says why
     const takeErr = take(err);
     const stop = () => {
       kill(child.pid);
@@ -162,10 +162,9 @@ function putFile(file, body) {
 }
 
 // ---- VE-3a (A3): an input of a step is written by a step's output, or it is in this short table of what is written OUTSIDE the manifest (writer file, the text that file must hold, and why).
-// The test (test/seo-sheet-age.mjs) proves every input of the real manifest has a writer, and that each file named here holds `names`. Exactly these three; a fourth needs a reason a person signed.
+// The test (test/seo-sheet-age.mjs) proves every input of the real manifest has a writer, and that each file named here holds `names`. Exactly these two; a third needs a reason a person signed. (research/competitors-proposed.json is no entry: the step rivals-check writes it, so a table entry would be a second writer.)
 export const WRITTEN_OUTSIDE = [
   { input: SHEET_INPUT, writer: 'tools/omnikom-cli/lib/seo-run.mjs', names: 'stations/sheet.json', why: 'the runner writes it (writeSheet, the function seo station uses) after a step that reads it is saved as RUNNING and before it starts: the sheet is made from the run log, so no script of the manifest can' },
-  { input: '{pewp}/research/competitors-proposed.json', writer: 'skills/programmatic-enterprise-web-performance/scripts/competitors-discover.mjs', names: 'competitors-proposed.json', why: 'deliberate: the discovery agents find the competitors and competitors-discover.mjs writes the proposal from what they found; approve-competitors is BLOCKED until it is there and its brief says so (test-pipeline.mjs pins that wording)' },
   { input: '{pewp}/phrases.tsv', writer: 'skills/programmatic-enterprise-web-performance/scripts/phrase-sheet.mjs', names: 'phrases.tsv', why: 'deliberate: a person reads and may edit the phrase sheet, so no step makes it on its own: node phrase-sheet.mjs build writes it, then the person reads it and says "sheet ok" (the prep step before phrases)' },
 ];
 // -> [{ step, input }]: every input (as the manifest writes it) that no OTHER step's output covers (either way: the input is a file under an output folder or the other way round) and the table does not list

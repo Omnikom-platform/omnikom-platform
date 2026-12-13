@@ -331,6 +331,11 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     r = await run(s);
     check('seo run: only BLOCKED, SKIPPED and WAITING steps exit 0 (they are states, not failures); a script that asks for input (NEEDS-INPUT, exit 3) is WAITING, with the owner\'s answers named', r.exit === 0 && r.json.ok === true && r.json.data.failed === 0 && row(r, 'ni').state === 'WAITING' && row(r, 'ni').detail === 'needs the owner\'s answers' && row(r, 'ni').exit === 3 && row(r, 'ni').line === 'BLOCKED: answers | unblocks: y', r.all.slice(0, 300) + JSON.stringify(row(r, 'ni')));
 
+    // AREA1-RUNORDER (HEAD 06:06 safety proof): a step that depends on a BLOCKED (exit 3), a SKIPPED (exit 4; a position rule gives the same state) and a HELD step
+    s = site(M(S('b2', { script: 'scripts/blocked.mjs' }), S('s2', { script: 'scripts/skipped.mjs' }), S('h2', { hold: 'on hold' }), S('last2', { dependsOn: ['b2', 's2', 'h2'] })));
+    r = await run(s);
+    check('seo run: a BLOCKED or HELD dependency stops the step after it (BLOCKED, never started); a SKIPPED one settles [seo-run-order]', row(r, 'last2').state === 'BLOCKED' && row(r, 'last2').detail.startsWith('BLOCKED: waits for b2 (BLOCKED), h2 (HELD)') && starts(s, 'last2') === 0, JSON.stringify(states(r)) + ' ' + JSON.stringify(row(r, 'last2')).slice(0, 300));
+
     // ================================================================ pre-checks never start the script
     const KEY = randomBytes(12).toString('hex');
     s = site(M(S('needs-key', { script: 'scripts/keys.mjs', needsKeys: ['FIXTURE_KEY', 'FIXTURE_OTHER'] })));
