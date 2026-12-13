@@ -1,0 +1,34 @@
+{
+  "client": {
+    "phone": {
+      "value": "(555) 010-0142",
+      "source": "prep-sheet.md#L4",
+      "how": "given"
+    },
+    "address": {
+      "value": "18 Tern Street, Suite 2, Alder Bay, OR 97000",
+      "source": "prep-sheet.md#L5",
+      "how": "given"
+    },
+    "officePhone": {
+      "value": "+1-555-010-0177",
+      "source": "prep-sheet.md#L6",
+      "how": "given"
+    },
+    "instagram": {
+      "value": "https://instagram.example/marlowfinch",
+      "source": "prep-sheet.md#L7",
+      "how": "given"
+    },
+    "experience": {
+      "value": "12 years selling homes in the bay towns",
+      "source": "prep-sheet.md#L8",
+      "how": "given"
+    },
+    "role": {
+      "value": "Principal agent",
+      "source": "prep-sheet.md#L9",
+      "how": "given"
+    }
+  }
+}

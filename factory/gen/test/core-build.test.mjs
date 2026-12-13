@@ -176,6 +176,10 @@ async function liveGen(mutate = () => {}, skip = []) {
   plan.client.legal.lines[1] = { id: 'broker', text: { value: 'Supervising broker: invented, OR 000000002', source: 'fixture' } };
   mutate(plan);
   const gen = makeStubGen(tmpDir(), { plan });
+  // a live build needs a font file for every face the tokens name (G-FONT)
+  fs.mkdirSync(path.join(gen, 'client', 'fonts'));
+  fs.writeFileSync(path.join(gen, 'client', 'fonts', 'fonts.json'), JSON.stringify(['Fraunces', 'Inter'].map((family) => ({ family, weight: '400', style: 'normal', file: family.toLowerCase() + '.woff2', licence: 'test', source: 'test' }))));
+  for (const f of ['fraunces', 'inter']) fs.writeFileSync(path.join(gen, 'client', 'fonts', f + '.woff2'), 'wOF2 stand-in');
   // first a draft, to learn which pages have no words yet; then give each of them a words file
   const d = await draft(gen);
   const gaps = JSON.parse(html(d.out, '_factory/build.json')).gaps;

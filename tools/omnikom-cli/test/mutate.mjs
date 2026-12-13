@@ -371,7 +371,7 @@ const MUTANTS = [
   ["take approval-not-sent: an upload error is swallowed [approval-not-sent]", "commands/take.mjs", "catch (e) { why = String((e && e.message) || e); }", "catch (e) { }", 'unit', ['takeTests']],
   ["take approval-not-sent: a laptop path is stored in the reason [approval-not-sent]", "commands/take.mjs", "${noPaths(why, pewp)}", "${why}", 'unit', ['takeTests']],
   ["take approval-not-sent: a refused run_document still waits [approval-not-sent]", "commands/take.mjs", "if (!sent.ok) why =", "if (false) why =", 'unit', ['takeTests']],
-  ["ci: the CLI mutants shard step is not mapped [ci-shards]", "commands/ci.mjs", "/^cli-mutants-\\d+: node tools\\/omnikom-cli\\/test\\/ci-heavy\\.mjs --shard \\d+\\/15$/, ", "", 'unit'],
+  ["ci: the CLI mutants shard step is not mapped [ci-shards]", "commands/ci.mjs", "/^cli-mutants-\\d+: node tools\\/omnikom-cli\\/test\\/ci-heavy\\.mjs --shard \\d+\\/17$/, ", "", 'unit'],
   ["ci-heavy: the scope check always says not needed", "test/ci-heavy.mjs", "if (!v.needed) {", "if (true) {", 'unit'],
   ["ci-heavy: the child exit code is ignored", "test/ci-heavy.mjs", "if (code !== 0) {", "if (false) {", 'unit'],
   ["ci-heavy: a file the cli job reads through impact is not counted", "test/ci-heavy.mjs", "reached = a.changed.filter(c => c.gates.includes('job cli')).map(c => c.path);", "reached = [];", 'unit'],

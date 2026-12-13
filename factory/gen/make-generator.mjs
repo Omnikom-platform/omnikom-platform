@@ -1,4 +1,4 @@
-// node make-generator.mjs --plan P.json --out GEN_DIR [--core DIR] [--words DIR] [--media DIR] [--validator FILE]
+// node make-generator.mjs --plan P.json --out GEN_DIR [--core DIR] [--words DIR] [--media DIR] [--fonts DIR] [--validator FILE]
 // Writes the generator folder of SEAMS section 4: build.mjs, CORE.lock.json, core/, client/.
 import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, cpSync, realpathSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
@@ -68,7 +68,7 @@ from ../CORE.lock.json. To take a newer core, run update-core.mjs: it replaces c
 plan.feeder.json is the plan exactly as the feeder wrote it. It is a record; the build never reads it.
 `;
 
-export async function makeGenerator({ plan: planFile, out, core, words, media, validator }) {
+export async function makeGenerator({ plan: planFile, out, core, words, media, fonts, validator }) {
   const outDir = resolve(out);
   if (existsSync(outDir) && readdirSync(outDir).length > 0) refuse(outDir + ' exists and is not empty');
   let bytes, plan;
@@ -94,15 +94,16 @@ export async function makeGenerator({ plan: planFile, out, core, words, media, v
   if (words) cpSync(resolve(words), join(outDir, 'client', 'words'), { recursive: true });
   else for (const [name, text] of stubs) writeFileSync(join(outDir, 'client', 'words', name), text);
   if (media) cpSync(resolve(media), join(outDir, 'client', 'media'), { recursive: true });
+  if (fonts) cpSync(resolve(fonts), join(outDir, 'client', 'fonts'), { recursive: true });   // fonts.json + the .woff2 files it names
   return outDir;
 }
 
 const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
   const a = args(process.argv.slice(2));
-  if (!a || !a.plan || !a.out) { console.error('usage: node make-generator.mjs --plan P.json --out GEN_DIR [--core DIR] [--words DIR] [--media DIR]'); process.exit(2); }
+  if (!a || !a.plan || !a.out) { console.error('usage: node make-generator.mjs --plan P.json --out GEN_DIR [--core DIR] [--words DIR] [--media DIR] [--fonts DIR]'); process.exit(2); }
   try {
-    const dir = await makeGenerator({ plan: a.plan, out: a.out, core: a.core, words: a.words, media: a.media, validator: a.validator });
+    const dir = await makeGenerator({ plan: a.plan, out: a.out, core: a.core, words: a.words, media: a.media, fonts: a.fonts, validator: a.validator });
     console.log('generator written: ' + dir);
   } catch (e) {
     if (!(e instanceof Refusal)) console.error('make-generator: ' + oneLine(e.stack || e.message));

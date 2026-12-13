@@ -1,6 +1,8 @@
 // The gates (SEAMS section 5), run on the built html before anything stays in out. Each returns stops
 // [{gate, route, msg}]; G-LEGAL and G-GAP are only listed in a draft and stop a live build.
 
+import { checkLd } from './ld.mjs';
+
 const decode = (s) => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0*39;|&#x27;/gi, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
 const tags = (html, name) => html.match(new RegExp('<' + name + '\\b[^>]*>', 'gi')) || [];
 const attr = (tag, name) => { const m = new RegExp('\\s' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', 'i').exec(tag); return m ? decode(m[1] !== undefined ? m[1] : m[2]) : null; };
@@ -209,7 +211,7 @@ export function runGates(c) {
 
   if (c.lockProblems && c.lockProblems.length) global('G-LOCK', 'the core is not the locked core: ' + c.lockProblems.map((x) => x.file + ' (' + x.problem + ')').join(', '));
   if (c.live && !c.siteUrl) global('G-CANON', 'a live build needs the site url in client/site.json (site.url)');
-  for (const p of c.pages) stops.push(...checkPage(p, c));
+  for (const p of c.pages) stops.push(...checkPage(p, c), ...checkLd(p));
   stops.push(...checkMotion(c.css || []));
   if (c.css && c.css.length) stops.push(...checkPhone(c.css));
 

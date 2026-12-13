@@ -18,7 +18,7 @@ export function loadViews(dir = VIEWS_DIR) {
 }
 
 export function renderView(view, partials) {
-  const root = { site: view.site, page: view.page, menus: view.menus };
+  const root = { site: { preload: [], ...view.site }, page: view.page, menus: view.menus };
   const main = view.sections.map((s) => {
     const name = 'section-' + s.kind;
     if (!(name in partials)) throw new Error('no partial ' + name);

@@ -1,0 +1,30 @@
+{
+  "places": [
+    {
+      "slug": "alder-bay",
+      "facts": [
+        {
+          "text": "Most homes are two-storey houses on grid streets near the harbour.",
+          "source": "fixture: invented"
+        },
+        {
+          "text": "The ferry dock is a ten minute walk from Tern Street.",
+          "source": "fixture: invented"
+        }
+      ]
+    },
+    {
+      "slug": "port-wren",
+      "facts": [
+        {
+          "text": "Port Wren has a long boardwalk, a rail halt and older cottages.",
+          "source": "fixture: invented"
+        },
+        {
+          "text": "The rail halt is 400 metres from the boardwalk.",
+          "source": "fixture: invented"
+        }
+      ]
+    }
+  ]
+}
