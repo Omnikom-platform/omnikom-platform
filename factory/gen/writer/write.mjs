@@ -12,7 +12,7 @@ import { extractJson } from '../feeder/feed.mjs';
 import { wordsName } from '../core/lib/words.mjs';
 import { expandRoutes, fillArea } from '../core/lib/routes.mjs';
 import { defaultSections } from '../core/lib/types.mjs';
-import { checkPage, checkSame, lengthRange, wordCount, proseOf, questionCount } from './checks.mjs';
+import { checkPage, checkSame, lengthRange, wordCount, proseOf, questionCount, countryOf } from './checks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FAMILY_CHUNK = 8;
@@ -31,6 +31,24 @@ export function keysRead(entry) {
   const keys = ['title', 'description', 'h1', 'hero_lede'];
   if (list.some((s) => s.kind === 'prose')) keys.push('body');
   return keys;
+}
+// the section kinds of a page in order: the plan's sections, else the type's defaults
+export const sectionKindsOf = (entry) => (Array.isArray(entry.page.sections) && entry.page.sections.length ? entry.page.sections : defaultSections(entry.type)).map((s) => s.kind);
+// the spelling line of the prompt, by country (the W-SPELL check covers the US only)
+const BRITISH_COUNTRIES = new Set(['GB', 'UK', 'AU', 'NZ', 'IE']);
+export function spellingLine(country) {
+  if (country === 'US') return 'SPELLING: this client is in the US. Write American English: license, neighborhood, center, color, favorite, organize, program, inquiry, while, meters. Write dates as "December 13, 2026".';
+  if (BRITISH_COUNTRIES.has(country)) return 'SPELLING: this client is in the ' + country + '. Write British English: licence, neighbourhood, centre, colour. Write dates as "13 December 2026".';
+  return '';
+}
+// the names a British form may stand inside (a place of the plan, the client's name, its address, its people): W-SPELL leaves them alone
+export function namesOf(plan) {
+  const c = plan.client || {};
+  const a = val((c.contact || {}).address);
+  const list = [val(c.name), ...(plan.areas || []).map((x) => x && x.name), ...(c.people || []).map((p) => val(p.name))];
+  if (a && typeof a === 'object') list.push(a.street, a.city);
+  else if (typeof a === 'string') list.push(a);
+  return list.filter((x) => typeof x === 'string' && x.trim());
 }
 export const NOTHING_TO_WRITE = 'no prose section and no section that reads a words key the writer fills: nothing of a words file is shown';
 
@@ -148,6 +166,8 @@ export function buildPrompt({ plan, digest, specs, entries, routes, relatedBodie
     orders.length ? 'ORDERS (these bind above every other rule):\n' + orders.map((o) => '- ' + o).join('\n') : '',
     'PAGES TO WRITE (JSON):\n' + JSON.stringify(specs),
     relatedBodies.length ? 'OTHER PAGES OF THIS FAMILY, ALREADY WRITTEN (do not repeat their sentences):\n' + relatedBodies.map((b) => '## ' + b.route + '\n' + b.body.slice(0, 1800)).join('\n\n') : '',
+    'SECTIONS (the section kinds of each page, in order; a page with no form section has no form to point to: send the reader to the contact page instead; a page with a steps section does not tell the same steps again in its body):\n' + entries.map((e) => { const k = sectionKindsOf(e); return '- ' + e.route + ': ' + k.join(', ') + ' (' + (k.includes('form') ? 'a form' : 'no form') + '; ' + (k.includes('steps') ? 'a steps section' : 'no steps section') + '; ' + (k.includes('faq') ? 'a faq' : 'no faq') + ')'; }).join('\n'),
+    spellingLine(countryOf(plan)),
     'QUESTIONS: a page whose "questions.phrases" list is not empty ends its body with one "## Questions" block (the last h2): one "### question?" line for each phrase as people ask it, the area filled in, and under it an answer of 1 to 3 short sentences from THE FACTS only. "required": true means the block must be there. A page whose list is empty gets no block and no question.',
     'Answer with ONLY one JSON object: {"pages": [{"route": "...", "frontMatter": {"title": "...", "description": "...", "h1": "...", "hero_lede": "..."}, "body": "markdown"}]}. One entry for each page above, with the same route. Copy title, description and h1 exactly as given. hero_lede is one short line (optional).',
   ].filter(Boolean);
@@ -243,6 +263,7 @@ export async function writeAll({ plan, digest, places = {}, outDir, only = null,
         const problems = checkPage({
           entry: e, fm, body: p.body, expected: { title: spec.title, description: spec.description, h1: spec.h1 },
           phrase: spec.phrase, areas: Array.isArray(plan.areas) ? plan.areas : [], hasPlaceFacts: !(e.area && !spec.placeFacts.length), routes, factText, questions: spec.questions,
+          hasForm: sectionKindsOf(e).includes('form'), titles: [...(plan.pages || []).map((x) => x && x.title), ...[...specsAll.values()].map((s) => s.title)], country: countryOf(plan), names: [...namesOf(plan), ...(e.area ? [e.area.name] : [])],
         });
         if (problems.length) probs.set(e.route, problems); else { result.set(e.route, { fm, body: p.body }); passed.push(e); }
       }

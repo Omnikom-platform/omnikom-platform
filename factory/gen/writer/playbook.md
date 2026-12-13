@@ -23,6 +23,11 @@ writes the files and checks every page. A page that fails a check is sent back t
 - Copy title, description and h1 exactly as given. The one other front matter key is hero_lede, one short line.
 - Body length: service, service-area, area, about and guide pages 280 to 700 words; home 120 to 400; contact and tool 60 to 250; an area page with no place facts 180 to 400.
 - Write a phone number, an email or an address only as the facts hold it.
+- Spell for the client's country (US: license, neighborhood, center; dates as "December 13, 2026").
+- The person's years and licence history are told in full on the about page only. On any other page: at most one short clause, never a paragraph of its own.
+- A place page is for someone who may live there: homes, streets, parks, transit, schools as things. At most two history or number facts on the page; no incorporation dates, areas in square miles, census counts or route numbers beyond those two.
+- When the page has a steps section, the body does not tell the same steps again; it adds what the steps do not say.
+- The prompt lists the section kinds of each page. A page with no form section has no form: point to the contact page, never to "the form on this page".
 - Answer with only the JSON object that the prompt asks for.
 
 ## What the program checks (a page that fails is not written)
@@ -34,6 +39,9 @@ writes the files and checks every page. A page that fails a check is sent back t
 - W-SAME: in one family, no sentence of 8 or more words is on more than 2 member pages, and a page shares under 30 percent of its sentences with any other member.
 - W-FAIR: nothing about who lives in a place or who it is for (family-friendly, safe, safest, low crime, good schools, best schools, exclusive, desirable neighbors, young professionals, retirees), and nothing about race, religion, origin, disability, sex or family status.
 - W-QUESTIONS: the "## Questions" block is the last h2 of the body, holds 3 to 5 questions, each ends with "?" and holds one of the page's question phrases, each answer is 8 to 60 words, and no two member pages share an answer sentence of 8 or more words. The same question with another area name is allowed. A block on a page with no question phrase is refused. W-LENGTH and W-PHRASE count the body without the block.
+- W-FORM: a page with no form section (see the prompt's section list) may not say "form on this page", "form below", "form above" or "the form here" in the body, the questions or hero_lede, nor "fill in the form", "fill out the form" or "use the form" unless the next 6 words name another page: "the contact page", "the contact form", a route such as /contact/, or a page title with "page".
+- W-SPELL: for a US client these British forms are refused as whole words: licence, licences, licenced, neighbourhood(s), colour(s), centre(s), favourite, organise(d), realise(d), programme, enquiry, enquiries, whilst, metres, kilometres. A place name or the client's name that holds one is left alone. A British form in the plan's own title, description or h1 is reported as the plan's fault.
+- The rules on the person's history, the place page and the steps are not checked by the program; the playbook is their only guard.
 - W-BANNED and W-MD: the banned words and the markdown rules above.
 
 ## What the site shows from your answer
