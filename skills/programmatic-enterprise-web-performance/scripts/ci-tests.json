@@ -10,6 +10,7 @@
   { "file": "test-plan-prev.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-authority-cache.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 25 },
   { "file": "test-stations.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 2 },
+  { "file": "test-run-order.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-client-profile.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 67 },
   { "file": "test-judge.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 11 },
   { "file": "test-analysis-copy.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 69 },

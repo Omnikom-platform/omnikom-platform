@@ -114,8 +114,8 @@ export async function seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib })
     // ---- A3: every input of the real manifest has a writer
     const real = loadManifest(join(REPO_ROOT, 'skills', 'programmatic-enterprise-web-performance', 'pipeline.json'));
     const table = run_.WRITTEN_OUTSIDE;
-    const tableOk = Array.isArray(table) && table.length === 3 && table.map(e => e.input).sort().join() === ['{pewp}/phrases.tsv', '{pewp}/research/competitors-proposed.json', SHEET].sort().join();
-    check('seo manifest writers: the table "written outside the manifest" has exactly three entries: stations/sheet.json, research/competitors-proposed.json and phrases.tsv [seo-sheet-age]', tableOk, JSON.stringify(table));
+    const tableOk = Array.isArray(table) && table.length === 2 && table.map(e => e.input).sort().join() === ['{pewp}/phrases.tsv', SHEET].sort().join();
+    check('seo manifest writers: the table "written outside the manifest" has exactly two entries: stations/sheet.json and phrases.tsv (research/competitors-proposed.json is written by the step rivals-check, so a table entry would be a second writer) [seo-sheet-age]', tableOk, JSON.stringify(table));
     const lone = typeof run_.inputsWithoutWriter === 'function' ? run_.inputsWithoutWriter(real.manifest) : null;
     check('seo manifest writers: every input of the real manifest is a step\'s output or is in the table [seo-sheet-age]', Array.isArray(lone) && lone.length === 0, JSON.stringify(lone));
     const bare = typeof run_.inputsWithoutWriter === 'function' ? run_.inputsWithoutWriter(real.manifest, []) : null;
