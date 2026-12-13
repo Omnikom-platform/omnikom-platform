@@ -49,6 +49,22 @@ async function scenarios(dir) {
     ck("approval d: " + t.kind + ": the document is enqueued before the one run_wait and no call is refused", idx(sink, "run_document") >= 0 && idx(sink, "run_document") < idx(sink, "run_wait") && sink.ok.filter((c) => c.fn === "run_wait").length === 1 && sink.refused.length === 0 && end.exit === 0, JSON.stringify([sink.ok.map((c) => c.fn), sink.refused]));
   });
 
+  await safe("phrase sheet", async () => {   // PHRASESHEET: the seeds step waits for the phrase sheet; staff read the sheet's text on the Run page before they press Resume
+    const SHEET = "engine\tkind\ttemplate\taudience\tplace\tphrase\tvars\ngoogle\tquery\tg-1\tbuy\tPinecrest\tcandle shop in Pinecrest\tplace=answers.places[0]\n";
+    const line = "NEEDS-INPUT: phrase sheet ready: read it in the run documents, then press Resume";
+    const wait = (id) => ({ ...waiting(id), line, waiting: { who: ["the owner's answers"], brief: line } });
+    const { p, sink, w } = mk("sheet");
+    put(p, "phrases.tsv", SHEET);
+    w.settle({ id: "seeds", module: "m" }, wait("seeds")); const end = await w.finish();
+    const d = docs(sink).filter((x) => x.p_kind === "phrase-sheet");
+    ck("sheet a: a seeds wait sends phrases.tsv as one run document of kind phrase-sheet whose body is the sheet text (the Run page shows a string body as text)", d.length === 1 && d[0].p_name === "phrases.tsv" && d[0].p_body === SHEET && !d[0].p_storage_path && d[0].p_sha256 === sha(SHEET), JSON.stringify(docs(sink).map((x) => [x.p_kind, x.p_name])));
+    ck("sheet b: the sheet document is enqueued before the one run_wait and no call is refused", idx(sink, "run_document") >= 0 && idx(sink, "run_document") < idx(sink, "run_wait") && sink.ok.filter((c) => c.fn === "run_wait").length === 1 && sink.refused.length === 0 && end.exit === 0, JSON.stringify([sink.ok.map((c) => c.fn), sink.refused.length]));
+    const q = mk("nosheet"); q.w.settle({ id: "seeds", module: "m" }, wait("seeds")); await q.w.finish();
+    ck("sheet c: a seeds wait with no phrases.tsv in the run folder sends no sheet document", docs(q.sink).filter((x) => x.p_kind === "phrase-sheet").length === 0 && q.sink.refused.length === 0, JSON.stringify(docs(q.sink).map((x) => x.p_kind)));
+    const r = mk("othersheet"); put(r.p, "phrases.tsv", SHEET); r.w.settle({ id: "approve-seeds", module: "m" }, waiting("approve-seeds")); await r.w.finish();
+    ck("sheet d: only the seeds step sends the sheet (an approval wait does not)", docs(r.sink).filter((x) => x.p_kind === "phrase-sheet").length === 0, JSON.stringify(docs(r.sink).map((x) => x.p_kind)));
+  });
+
   await safe("approval over the limit", async () => {
     const raw = Buffer.from(bigJson(W.LIMITS.body + 1000));
     const { p, sink, w } = mk("over");

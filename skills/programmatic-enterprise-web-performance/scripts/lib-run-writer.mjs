@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { APPROVAL_FILE, APPROVAL_STEP } from "./lib-approval-files.mjs";
+import { SHEET_DOC } from "./lib-phrase-sheet.mjs";
 import { familiesOf, SEND_BEFORE_WAIT } from "./lib-family-rows.mjs";
 
 export const LIMITS = { body: 200000, docs: 200, name: 300 };
@@ -97,6 +98,17 @@ export async function approvalDocOf(pewp, stepId, upload) {
   return abs && fs.existsSync(abs) ? fileDoc(rel, abs, "approval-" + APPROVAL_STEP[stepId], upload) : null;
 }
 
+// PHRASESHEET: the phrase sheet the seeds step waits on, as one run document (kind phrase-sheet, body = the sheet text, so the Run page shows it as text); an upload past the body limit; null with no sheet
+export async function sheetDocOf(pewp, upload) {
+  const abs = path.join(pewp, SHEET_DOC.name);
+  if (!fs.existsSync(abs)) return null;
+  const bytes = fs.readFileSync(abs), sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
+  if (bytes.length <= LIMITS.body) return { ...SHEET_DOC, sha256, body: bytes.toString("utf8") };
+  if (!upload) return null;
+  const up = await upload(SHEET_DOC.name, bytes);
+  return { ...SHEET_DOC, storage_path: up.storage_path, sha256: up.sha256 };
+}
+
 // the input files of a person-waiting step (entry.waiting.inputs: the manifest step's inputs, written by tools/omnikom-cli/lib/seo-run.mjs (waiting = { inputs: step.inputs }), absolute paths, or names relative to the run folder), as { found: [{ name, abs }], missing: [name] }; no cap
 export function signedInputs(pewp, entry) {
   const found = [], missing = [], seen = new Set();
@@ -124,6 +136,13 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
 
   // one file as one document (fileDoc below); null = left out
   const docOf = (name, abs, kind = "evidence") => fileDoc(name, abs, kind, sink.upload);
+  // the phrase sheet a person reads at the seeds wait; enqueued before the one run_wait like an approval file
+  async function sheetDocument() {
+    try {
+      const d = await sheetDocOf(pewp, sink.upload);
+      if (d) enqueueCall("run_document", "sheet/" + d.name, null, { p_run: run, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: d.storage_path ?? null, p_sha256: d.sha256 ?? null });
+    } catch (e) { say("DB: phrase sheet not written: " + e.message); }
+  }
   // the file a person reads at approve-<kind>, as a run document of kind approval-<kind>, named by its path in the run folder; enqueued before the one run_wait (58:166 refuses every later call)
   async function approvalDocument(stepId, ins = { found: [] }) {
     try {
@@ -206,6 +225,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
           p_started: entry.startedAt ?? null, p_ended: entry.endedAt ?? now(), p_detail: detail, p_fresh_until: freshUntil, p_documents: docs });
       }
       if (row.need && APPROVAL_STEP[step.id]) await approvalDocument(step.id, ins);
+      if (row.need && step.id === "seeds") await sheetDocument();
       for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + "\n");
     } catch (e) { say("DB: step " + step.id + " not written: " + e.message); }
     await flush();
