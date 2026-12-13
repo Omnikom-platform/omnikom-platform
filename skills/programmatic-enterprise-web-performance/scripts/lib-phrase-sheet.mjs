@@ -132,11 +132,14 @@ export function writeSheet(runDir, sheet) {
 }
 
 // PHRASES-FROM-PREP PB2C: the Claude PHRASES step adds its phrases to the sheet (engine "claude", template "claude", source "claude phrases.md"). A line that fails the sheet's own checks, repeats a phrase
-// or passes the engine's cap is listed as DROPPED; the old "sheet ok" is void (a changed sheet needs a new ok). -> { added, dropped }
+// or passes the engine's cap is listed as DROPPED; a "sheet ok" that matched the sheet before is carried to the new hash (carriedBy), any other ok is void. -> { added, dropped }
 export function addLines(runDir, lines, templates = loadTemplates()) {
   const caps = templates.caps || {}, have = readSheet(runDir, templates), per = {}, seen = new Set(have.map((l) => l.engine + "|" + l.phrase.toLowerCase()));
   for (const l of have) per[l.engine] = (per[l.engine] || 0) + 1;
   const added = [], dropped = [];
+  // a staff "sheet ok" that matched the sheet BEFORE this step is carried to the new sheet (carriedBy); no ok, or an ok for an older sheet, stays not ok
+  let carried = false;
+  try { carried = JSON.parse(fs.readFileSync(path.join(runDir, "sheet-ok.json"), "utf8")).hash === sheetHash(runDir); } catch { /* no mark */ }
   for (const l of lines) {
     const why = lineProblem(l, caps) || (seen.has(l.engine + "|" + l.phrase.toLowerCase()) ? "same phrase twice in " + l.engine : null) || ((per[l.engine] || 0) >= caps[l.engine] ? "over the " + l.engine + " cap of " + caps[l.engine] : null);
     if (why) { dropped.push({ phrase: l.phrase, reason: why }); continue; }
@@ -154,6 +157,7 @@ export function addLines(runDir, lines, templates = loadTemplates()) {
   let twin = {}; try { twin = JSON.parse(fs.readFileSync(path.join(runDir, "phrases.json"), "utf8")); } catch { /* no twin yet */ }
   const counts = { ...(twin.counts || {}) }; for (const e of Object.keys(caps)) if (e in per) counts[e] = per[e];
   fs.writeFileSync(path.join(runDir, "phrases.json"), JSON.stringify({ ...twin, hash: sheetHash(runDir), lines: [...(twin.lines || []), ...added], dropped: [...(twin.dropped || []), ...dropped], counts, caps: twin.caps || caps }, null, 1) + "\n");
+  if (carried) fs.writeFileSync(path.join(runDir, "sheet-ok.json"), JSON.stringify({ hash: sheetHash(runDir), carriedBy: "claude phrases" }) + "\n");
   return { added, dropped };
 }
 
