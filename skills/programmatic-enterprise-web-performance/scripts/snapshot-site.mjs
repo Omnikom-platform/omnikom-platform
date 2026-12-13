@@ -35,6 +35,7 @@ import os from "node:os";
 import zlib from "node:zlib";
 import { launchBrowser, measurePage } from "./cdp-measure.mjs";
 import { mainTextHash } from "./lib-freshness.mjs";
+import { wallOf, pathsFor, readBy, wallLine, realReaders } from "./lib-snapwall.mjs";
 import { numArg, politeMs, UsageError, POLITE_GAP_MS, MIN_GAP_MS, RETRY_WAIT_MS, MIN_RETRY_WAIT_MS } from "./lib-polite.mjs";
 
 const args = process.argv.slice(2);
@@ -77,12 +78,17 @@ const ignoreRobots = args.includes("--ignore-robots");
 const useBrowser = !args.includes("--no-browser");
 const profiles = args.includes("--desktop") ? ["mobile", "desktop"] : ["mobile"];
 const note = opt("--note", "");
+// --country US: a US client's site is read by the US exits and the real Edge when the plain request meets a wall (lib-snapwall.mjs pathsFor)
+const country = String(opt("--country", "")).toUpperCase();
 // Nothing runs unbounded: each browser measurement has a hard cap (--page-cap-s), and so does the whole run (--max-minutes).
 const deadline = Date.now() + maxMinutes * 60000;
 const UA = "Mozilla/5.0 (compatible; PEWP-SiteCheck/1.0; site audit, read-only)";
 const LIMIT = 190 * 1024;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// PEWP_SNAPWALL_SEAM (tests only): a module whose `readers` replace every real reader (plain, socks, usEdge, laptopEdge), so no test reaches the network or Edge
+const seam = process.env.PEWP_SNAPWALL_SEAM ? (await import(process.env.PEWP_SNAPWALL_SEAM)).readers : null;
+const readers = seam || realReaders({ ua: UA });
 const origin = start.origin;
 const log = (s) => console.log(s);
 fs.mkdirSync(path.join(out, "site"), { recursive: true });
@@ -92,6 +98,9 @@ const writeJson = (rel, o) => write(rel, JSON.stringify(o, null, 1) + "\n");
 
 // Exit codes: 3 = the site rate-limited twice, 4 = the run time cap was reached.
 class Stop extends Error { constructor(msg, code = 3) { super(msg); this.code = code; } }
+class Walled extends Error { constructor(w) { super("WALLED " + w.status); this.w = w; } }
+let readPath = "plain";   // the path that reads the whole site (the gate below picks it)
+let gateMode = false;    // the home read of the gate: a 429 is a wall answer there, not the run's polite allowance
 let lastRequest = 0;
 let requests = 0;
 let rateLimited = 0;
@@ -118,24 +127,32 @@ async function get(url) {
   lastRequest = Date.now();
   requests++;
   const t = performance.now();
+  // plain: this script's own polite fetch (below); any other path: lib-snapwall.mjs readers (curl by a US exit, or a real Edge with its own user agent)
+  const r = readPath === "plain" && !seam?.plain ? await plainFetch(url) : await readBy(readPath === "plain" ? { plain: seam.plain } : readers, readPath, url);
+  const ttfbMs = r.ttfbMs ?? Math.round(performance.now() - t);
+  if (r.error && r.status == null) return { url, error: String(r.error).slice(0, 200) };
+  const headers = r.headers || {};
+  if (r.status === 429 && readPath === "plain" && !gateMode) {
+    await on429(url, "on"); // throws on the run's second 429
+    return get(url);
+  }
+  if (r.error) return { url, status: r.status, headers, ttfbMs, error: r.error };
+  const buf = r.body || Buffer.alloc(0);
+  return { url, status: r.status, headers, ttfbMs, totalMs: Math.round(performance.now() - t), bytes: buf.length, body: buf };
+}
+async function plainFetch(url) {
+  const t0 = performance.now();
   let res;
   try {
     res = await fetch(url, { redirect: "manual", headers: { "user-agent": UA, accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "accept-encoding": "br, gzip" }, signal: AbortSignal.timeout(45000) });
   } catch (e) {
-    return { url, error: String(e.cause?.code || e.message || e).slice(0, 200) };
+    return { error: String(e.cause?.code || e.message || e).slice(0, 200) };
   }
-  const ttfbMs = Math.round(performance.now() - t);
-  const headers = Object.fromEntries(res.headers.entries());
-  if (res.status === 429) {
-    await res.arrayBuffer().catch(() => {});
-    await on429(url, "on"); // throws on the run's second 429
-    return get(url);
-  }
+  const headers = Object.fromEntries(res.headers.entries()), ttfbMs = Math.round(performance.now() - t0);
+  if (res.status === 429) { await res.arrayBuffer().catch(() => {}); return { status: 429, headers, ttfbMs, body: Buffer.alloc(0) }; }
   // the 45 s limit also covers the body: a body that stalls or breaks is this request's error, not a crash of the run
-  let buf;
-  try { buf = Buffer.from(await res.arrayBuffer()); }
-  catch (e) { return { url, status: res.status, headers, ttfbMs, error: `body not received: ${String(e.cause?.code || e.message || e).slice(0, 160)}` }; }
-  return { url, status: res.status, headers, ttfbMs, totalMs: Math.round(performance.now() - t), bytes: buf.length, body: buf };
+  try { return { status: res.status, headers, ttfbMs, body: Buffer.from(await res.arrayBuffer()) }; }
+  catch (e) { return { status: res.status, headers, ttfbMs, error: `body not received: ${String(e.cause?.code || e.message || e).slice(0, 160)}` }; }
 }
 async function getChain(url) {
   const chain = [];
@@ -246,6 +263,33 @@ function makeSampler(intervalMs = 2000) {
 const sampler = makeSampler();
 const trustOf = (avg) => (avg == null ? "UNTRUSTED: machine load not sampled" : avg > busyPct ? `UNTRUSTED: machine busy (cpu avg ${Math.round(avg)}%)` : "trusted");
 try {
+  // THE GATE (SNAPWALL): the home page is read first; a wall answer (403/429/503, or a wall page) is never the page. A US client goes on to each US exit and the real Edge;
+  // the first path that answers with no wall reads the whole site. None = WALLED (nothing is saved as a page, the step ends BLOCKED, never DONE).
+  let gateHome = null;
+  {
+    const tried = [];
+    let chosen = null;
+    gateMode = true;
+    let order = pathsFor(country);
+    for (let i = 0; i < order.length; i++) {
+      const p = order[i];
+      readPath = p;
+      const ch = await getChain(start.href), f = ch.final;
+      const w = f.error || f.excluded ? null : wallOf({ status: f.status, body: f.body, headers: f.headers });
+      tried.push({ path: p, status: f.status ?? ("error: " + f.error), ...(w ? { wall: w.kind, text: w.text } : {}) });
+      if (w) { if (i === 0) order = pathsFor(country, w); continue; }   // CLOUDFLARE_LOCAL_EDGE (lib-snapwall.mjs): a Cloudflare wall shortens the list to the laptop Edge
+      if (f.error && p !== "plain") continue;   // that reader could not run (no Edge, no tunnel): the next path is tried
+      chosen = p; gateHome = ch; break;          // clean, or a site that did not answer at all (plain error: the old behaviour, no escalation)
+    }
+    gateMode = false;
+    if (!chosen) {
+      const top = tried.find((x) => x.wall) || tried[0];
+      throw new Walled({ status: top.status, where: "home page " + start.href, text: String(top.text || "").slice(0, 120), exitsTried: tried.map(({ path: pp, status, wall }) => ({ path: pp, status, ...(wall ? { wall } : {}) })) });
+    }
+    readPath = chosen;
+    site.read = { path: chosen, tried: tried.map(({ path: pp, status }) => ({ path: pp, status })) };
+    if (chosen !== "plain") log(`the plain request met a wall: the site is read by ${chosen}`);
+  }
   // Site level: robots, sitemaps, probes.
   log(`robots.txt for ${origin}`);
   const rob = await get(`${origin}/robots.txt`);
@@ -291,7 +335,7 @@ try {
   const pick = [start.href];
   for (const p of include) pick.push(new URL(p, origin).href);
   let candidates = sm.urls.map((l) => l.loc).filter((u) => { try { return new URL(u).origin === origin; } catch { return false; } });
-  const homeChain = await getChain(start.href);
+  const homeChain = gateHome || await getChain(start.href);
   const homeHtml = homeChain.final.body ? homeChain.final.body.toString("utf8") : "";
   if (!candidates.length) candidates = [...new Set([...homeHtml.matchAll(/href="([^"#]+)"/g)].map((m) => { try { const u = new URL(m[1], start.href); u.hash = ""; return u.origin === origin ? u.href : null; } catch { return null; } }).filter(Boolean))];
   const groups = new Map();
@@ -341,7 +385,8 @@ try {
   }
 
   // Browser pass: real Chrome, one page at a time, the same 429 rule.
-  if (useBrowser) {
+  if (useBrowser && readPath !== "plain") { site.browserSkipped = `the site was read by ${readPath} (the plain request was walled): the headless Chrome pass would only see the wall, so no lab speed was taken; use PageSpeed Insights`; log(site.browserSkipped); }
+  else if (useBrowser) {
     browser = await launchBrowser();
     site.browser = browser.version;
     site.browserFailures = [];
@@ -398,9 +443,12 @@ try {
     }
   }
 } catch (e) {
-  if (e instanceof Stop) { site.stoppedEarly = e.message; exit = e.code; console.error(`STOPPED: ${e.message}`); }
+  if (e instanceof Walled) { site.walled = e.w; site.stoppedEarly = `WALLED ${e.w.status}: ${e.w.where}`; exit = 3; console.error(`STOPPED: ${site.stoppedEarly}`); }
+  else if (e instanceof Stop) { site.stoppedEarly = e.message; exit = e.code; console.error(`STOPPED: ${e.message}`); }
   else { site.stoppedEarly = `error: ${e.stack || e}`; exit = 1; console.error(e); }
 } finally {
+  gateMode = false;
+  try { await readers.close?.(); } catch {}
   sampler.stop();
   if (browser) await browser.close();
   if (sampler.started) {
@@ -422,7 +470,8 @@ try {
   writeJson("_site.json", site);
   write("README.md", `# Snapshot of ${site.url}\n\nMade by \`snapshot-site.mjs\` on ${site.startedAt}. Start with \`_site.json\` (pages, groups, skipped, stoppedEarly).\n${note ? `\nNote from whoever ran it: ${note}\n` : ""}\nThis folder is evidence about a LIVE site, not its source code. \`file:line\` in findings points at these saved files; the fix belongs on the site (or its platform). Re-run the snapshot, then \`node .checks/run-all.mjs\`, to see whether a fix landed.\n`);
 }
-log(`${exit === 0 ? "SNAPSHOT DONE" : "SNAPSHOT INCOMPLETE"}: ${site.pages.length} pages, ${requests} HTTP requests, ${rateLimited} rate-limit responses -> ${out}`);
+if (site.walled) log(wallLine(site.walled, start.host, site.walled.exitsTried));
+else log(`${exit === 0 ? "SNAPSHOT DONE" : "SNAPSHOT INCOMPLETE"}: ${site.pages.length} pages, ${requests} HTTP requests, ${rateLimited} rate-limit responses -> ${out}`);
 // Let open keep-alive sockets close before exiting: process.exit() while one is closing trips a libuv assertion on
 // Windows (exit 3221226505 after a successful run). A fallback timer still guarantees the process ends.
 process.exitCode = exit;

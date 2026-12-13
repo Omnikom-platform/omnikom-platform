@@ -29,6 +29,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isMain } from "./lib-main.mjs";
+import { psiWalled } from "./lib-snapwall.mjs";
 import { runCli, Blocked, Usage, today as todayStr, iso, sleep, W } from "./research-lib.mjs";
 import { cachedFetch } from "./cache.mjs";
 import { locate, isUrl } from "./state.mjs";
@@ -46,6 +47,7 @@ const scrubber = (key) => (s) => {
   return t;
 };
 class Stop429 extends Error {}
+class WalledRun extends Error { constructor(w) { super("WALLED " + w.status + ": " + w.why); this.w = w; } }
 // A 429 is waited out and the same page asked again, twice; the third 429 stops the run (Stop429).
 const RETRIES = 2;
 const RETRY_CAP_MS = 120000;
@@ -157,6 +159,8 @@ export async function run(a) {
           const stored = fs.readFileSync(res.cacheFile, "utf8");
           if ([key, encodeURIComponent(key)].some((k) => stored.includes(k))) { fs.rmSync(res.cacheFile, { force: true }); throw new KeyLeak(`the cache file would have held the key, so it was deleted (${path.basename(res.cacheFile)}); nothing else was kept`); }
         }
+        const wallSeen = psiWalled(body);   // SNAPWALL: PageSpeed's own browser saw a wall page (NOT_HTML, or the main document answered 403/429/503): that run is no score
+        if (wallSeen) throw new WalledRun(wallSeen);
         const row = { ...readAnswer(body), ...readExtras(body) };
         const one = { run, ...row, fetchedAt: res.fetchedAt, cacheFile: res.cacheFile ? path.relative(loc.pewp, res.cacheFile).split(path.sep).join("/") : null };
         got.set(pk, [...(got.get(pk) || []), one]);
@@ -164,6 +168,7 @@ export async function run(a) {
       } catch (e) {
         if (e instanceof Stop429) { stop429 = true; stopped = `${e.message}: stopped at ${strategy} ${url}; the pages after it were not asked. Try again later, or check the key's quota in Google Cloud.`; break outer; }
         if (e instanceof KeyLeak) { stopped = e.message; break outer; }
+        if (e instanceof WalledRun) { failures.push({ url, strategy, run, error: e.message, walled: true }); console.log(`psi ${strategy} ${url}: DROPPED (${e.message})`); continue; }
         const why = e.name === "TimeoutError" || e.name === "AbortError" ? `no answer within ${Math.round(timeoutMs / 1000)} s` : scrub(e.cause?.code || e.message || e).slice(0, 300);
         failures.push({ url, strategy, run, error: scrub(why) });
         console.log(`psi ${strategy} ${url}: FAILED (${scrub(why)})`);
@@ -188,6 +193,7 @@ export async function run(a) {
   if (pages.length) W(outFile, { generatedAt: iso(), pages, failures });
   const lines = [];
   if (pages.length) lines.push(`wrote ${pages.length} page result(s) to ${outFile}${failures.length ? ` (${failures.length} failed, listed under "failures")` : ""}`);
+  if (!pages.length && !stopped && failures.length && failures.every((f) => f.walled)) throw new Blocked(`${failures[0].error}: every PageSpeed run was served a wall page, so there is no score | unblocks: read the site by the US exit and the real Edge, or ask the site's owner to allow PageSpeed`);
   if (stopped) { console.error(`STOPPED: ${stopped}`); process.exitCode = stop429 ? 3 : 1; }
   else if (!pages.length) { lines.push(`every page failed (${failures.length}): nothing was written`); process.exitCode = 1; }
   return lines.join("\n");
