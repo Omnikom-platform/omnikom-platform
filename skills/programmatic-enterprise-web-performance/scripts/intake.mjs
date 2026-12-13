@@ -263,6 +263,31 @@ export function questionsFor(missing, invalid, facts, cand, optional = [], contr
   });
 }
 
+// ---------- staff answers in position.json ----------
+// take.mjs writes <pewp>/position.json as { name?, position, answers }: the answers staff gave on the Add client screen (rows { item, value, question }) and the position built from them.
+// Each plain field answer is taken as answered by the owner (told); market comes from position.country and position.language; locations from position.places; a profile
+// "unknown" or "none" is answered as null (confirm-profile settles the places later). The result is merged BELOW intake-answers.json and --answers, so those still win.
+const PLAIN_STAFF_FIELDS = ["audience", "brand.constraints", "competitors", "existing.searchConsole", "goals", "kind", "launchState", "offer"];
+export function answersFromPosition(pos) {
+  const out = {}, isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  if (!isObj(pos)) return out;
+  const give = (field, value) => { if (value !== undefined && value !== "") out[field] = { value, answeredBy: "owner" }; };
+  const rows = Array.isArray(pos.answers) ? pos.answers : [];
+  for (const f of PLAIN_STAFF_FIELDS) { const r = [...rows].reverse().find((a) => isObj(a) && a.question === f && a.value !== undefined && a.value !== null); if (r) give(f, r.value); }
+  if (typeof pos.name === "string" && pos.name.trim()) give("name", pos.name.trim());
+  const p = isObj(pos.position) ? pos.position : {};
+  if (typeof p.country === "string" && p.country) give("market.country", p.country);
+  if (typeof p.language === "string" && p.language) give("market.language", p.language);
+  const places = (Array.isArray(p.places) ? p.places : []).filter((x) => isObj(x) && x.city);
+  if (places.length) {
+    const loc = (x) => ({ name: x.state ? `${x.city}, ${x.state}` : String(x.city), address: x.kind === "branch" && x.address ? x.address : null, serviceArea: [] });
+    give("locations", places.map(loc));
+  }
+  const prof = [...rows].reverse().find((a) => isObj(a) && a.question === "position.profile");
+  if (prof && typeof prof.value === "string") give("existing.businessProfile", ["unknown", "none", ""].includes(prof.value.trim().toLowerCase()) ? null : prof.value.trim());
+  return out;
+}
+
 // ---------- the step ----------
 export async function run(ctx, { answersFile = null, snapshotDir = null, refresh = false, requireVocabulary = false } = {}) {
   const { loc } = ctx;
@@ -283,9 +308,10 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
     return j;
   };
   const parts = [readAnswers(path.join(loc.pewp, "intake-answers.json"), false), answersFile ? readAnswers(answersFile, true) : {}].map(unwrapAnswers);
-  const answers = normaliseAnswers({ ...parts[0].answers, ...parts[1].answers });
+  const staff = unwrapAnswers(answersFromPosition(J(path.join(loc.pewp, "position.json"), null))); // staff answers from position.json: the lowest layer
+  const answers = deepMerge(normaliseAnswers(staff.answers), normaliseAnswers({ ...parts[0].answers, ...parts[1].answers }));
   const answerDeleg = { ...parts[0].deleg, ...parts[1].deleg };
-  const answerProv = { ...parts[0].prov, ...parts[1].prov }; // who answered each field (a later file wins, like the values)
+  const answerProv = { ...staff.prov, ...parts[0].prov, ...parts[1].prov }; // who answered each field (a later file wins, like the values)
   // merge answers (win) over accepted facts
   const accepted = [], defaulted = [];
   const take = (field, value, why) => { accepted.push({ field, value, source: facts.find((x) => x.field === field)?.source || why }); return value; };
