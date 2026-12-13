@@ -1566,6 +1566,13 @@
       "description": "Optional: which look the build uses ({\"v\":4} is today; {\"recipe\":\"<name>\"} for a recipe of factory/looks; {\"own\":{\"name\":\"<slug>\",\"palette\":{\"brand\":\"#rrggbb\",\"second\":\"#rrggbb\",\"ground\":\"paper|night\"},\"type\":\"<id>\",\"shape\":\"<id>\",\"depth\":\"<id>\",\"density\":\"<id>\"}} for a look made from the client's own colour, second is optional, the ids are facets of factory/looks; the page is marked data-look=<name>); no key means v4",
       "x-needed": "optional",
       "x-absent": "the build uses look v4 (today's look); --recipe <name> or --look <file.json> (an own look, wins over the pack) on the command line also picks a look"
+    },
+    "home": {
+      "type": "object",
+      "description": "Optional: how the home page is put together ({\"order\":[...]} the movable sections in the order wanted, each named once, the hero stays first and the closing call and footer last; {\"variants\":{\"hero\":\"cinema\",\"three-ways\":\"cinema\"}} a variant composition of a section); the names are in sections.json (SECTIONS.md); a wrong or repeated or missing name stops the build with one line",
+      "x-needed": "optional",
+      "x-shows": "home",
+      "x-absent": "the home page is today's page: the registry's section order and the default variant of every section"
     }
   },
   "required": [

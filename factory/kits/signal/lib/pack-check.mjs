@@ -13,6 +13,7 @@ import { makeFill } from './fill.mjs';
 import { measureInputs } from './measure-inputs.mjs';
 import { validate } from './schema-lite.mjs';
 import { check as checkContent } from './platform.mjs';
+import { checkHome } from './sections.mjs';
 
 const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEXT = /\.(html|css|js|mjs|json|svg|txt|md)$/i;
@@ -55,6 +56,7 @@ export function checkPack(dir, opts = {}) {
   if (P === undefined) return faults;
   const schema = JSON.parse(fs.readFileSync(path.join(kit, 'pack.schema.json'), 'utf8'));
   for (const x of validate(P, schema)) add('pack.json', x.key, x.msg);
+  for (const x of checkHome(P.home)) add('pack.json', x.key, x.msg);   // the home page's order and variants (names: sections.json)
   const packKeysBad = new Set(faults.filter((x) => x.file === 'pack.json').map((x) => x.key));
 
   // 2 the files pack.json names

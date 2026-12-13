@@ -14,7 +14,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import './lib/precheck.mjs';   // first: the pack checker (check-pack.mjs) runs before anything reads the pack, and stops the build with its lines
 import { load, check, place } from './lib/content.mjs';
-import { siteCss } from './lib/measure-inputs.mjs';
+import { siteCss, minCss } from './lib/measure-inputs.mjs';
 import { render, loadPartials, esc } from './lib/render.mjs';
 import * as IMG from './tools/images.mjs';
 import { wizardsHtml } from './lib/wizards.mjs';
@@ -23,6 +23,7 @@ import * as WG from './lib/wg.mjs';
 import zlib from 'node:zlib';
 import * as PK from './lib/pack.mjs';
 import * as LK from './lib/look.mjs';
+import * as SEC from './lib/sections.mjs';
 const P = PK.P;
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,7 @@ const DIST = path.resolve(arg('out'));
 const META = path.resolve(arg('meta') || `${DIST}-meta`);
 IMG.setCache(PK.at('assets/img-cache'), path.join(META, 'img-cache'));
 const stop = (wg, msg) => { console.error(`BUILD STOPPED: ${wg} ${msg}`); process.exit(1); };
+for (const x of SEC.checkHome(P.home)) stop('HOME', `${x.key}: ${x.msg}`);   // check-pack says the same first; this holds when the build is called without it
 const ORIGIN = P.origin;
 const PLAN = JSON.parse(fs.readFileSync(PK.at(P.files.plan), 'utf8'));
 // look: pack.json "look" ({"v": 4} is today's path; no key means {"v": 4}) or {"recipe": "<name>"}, or --recipe <name> (factory/looks, lib/look.mjs)
@@ -76,6 +78,18 @@ const ASSET_SRC = {
 if (!ASSET_SRC.site[2].includes('// fields moved to the wizard')) throw new Error('site.js closing-cta guard not applied');
 const ASSET = Object.fromEntries(Object.entries(ASSET_SRC).map(([k, [n, ext, t]]) => [k, `/assets/${n}.${sha(t)}.${ext}`]));
 const partials = loadPartials(path.join(ROOT, 'src/v4/partials'), path.join(ROOT, 'src/pages'));
+// home variants (sections.json, pack.json home.variants): each is one partial and one sheet in src/variants (outside the measured partials, so site-measure.json stays fresh);
+// the sheet goes only into a page that wears the variant, after the page's own sheet
+const HOMEVAR = SEC.homeVariants(P.home);
+const variantsUsed = new Set();
+function homeSection(sec, ctx) {
+  const v = HOMEVAR[sec];
+  if (v === 'default') return render(partials[sec], ctx, partials, sec);
+  const def = SEC.variantOf(sec, v);
+  variantsUsed.add(def.css);
+  return render(PK.read(path.join(ROOT, def.partial)), ctx, partials, sec + '/' + v);
+}
+const variantCss = () => [...variantsUsed].map((f) => minCss(PK.read(path.join(ROOT, f)))).join('');
 
 // ------------------------------------------------------------------ 1b. WG-1 / WG-2: critical CSS inline, one purged sheet per template, deferred
 // src/site-measure.json is written by tools/measure-site.mjs (Chromium coverage of every page of the unsplit build): per template the
@@ -368,11 +382,11 @@ function graph(pth, jsonld, description) {
   const clean = (v) => typeof v === 'string' ? v.replace(/\s*\[(?:Q-\d+ · )?client to (?:confirm|send)[^\]]*\]/g, '').trim() : Array.isArray(v) ? v.map(clean) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x)])) : v;
   return `<script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@graph': clean(nodes) }).replace(/</g, '\\u003c')}</script>`;
 }
-function emit(pth, { seo, main, jsonld = '', bodyClass = '', ctx, noindex = false }) {
+function emit(pth, { seo, main, jsonld = '', bodyClass = '', ctx, noindex = false, variantCss = '' }) {
   jsonld = graph(pth, jsonld + (trailOf(pth).length > 1 ? ld(breadcrumbLd(pth)) : ''), seo.description);
   const template = templateOf(pth);
   if (!CSSFULL && !TPLCSS[template]) stop('WG-2', `src/site-measure.json has no CSS for the template "${template}" (${pth}): run node tools/measure-site.mjs`);
-  const css = CSSFULL ? `<link rel="stylesheet" href="${ASSET.css}">` : TPLCSS[template].head;
+  const css = (CSSFULL ? `<link rel="stylesheet" href="${ASSET.css}">` : TPLCSS[template].head) + (variantCss ? `<style data-variant>${variantCss}</style>` : '');   // a variant's rules come after the page's sheet, so they win
   const html0 = render(partials.layout, { ...ctx, css, wizards: pth === '/connect' ? WIZARDS : `<template id="wz-tpl">${WIZARDS}</template>`, seo, main, jsonld, bodyClass, noindex: !LAUNCH || pth === '/404' || noindex, canonical: pth === '/404' ? '' : ORIGIN + pth }, partials, 'layout');
   const html = LOOK ? LK.markHtml(html0, LOOK.name) : html0;   // a recipe build names its look beside data-v
   const file = pth === '/' ? 'index.html' : pth.endsWith('/') ? `${pth.slice(1)}index.html` : `${pth.slice(1)}.html`;
@@ -398,10 +412,24 @@ for (const r of of('pages')) {
         at: { headingHtml: heading(H['about-team'].heading), bodyHtml: H['about-team'].body }, team: feed('/', 'team-grid').map(memberView) };
       const sold = cardsBlock(hctx, '/', 'recently-sold', { id: 'recently-sold', eyebrow: 'Recently sold', headingText: 'Recently *sold*' });
       const fxHome = fxOnce('home', () => listingsBlock(hctx, '/', null, 'our-listings', true) + cardsFrom(hctx, FX.map(cardView), { id: 'recently-sold', eyebrow: 'Recently sold', headingText: 'Recently *sold*' }));
-      main = block('hero', hctx) + block('trust', hctx) + block('three-ways', hctx) + block('home-value', hctx) + block('how-we-sell', hctx)
-        + block('areas', { ...hctx, cities: routeCities }) + listingsBlock(hctx, '/', null, 'our-listings') + sold + block('about-team', hctx) + partnersHtml() + block('closing-cta', hctx) + fxHome;
+      // the sections in the order of sections.json (home.order moves the movable ones; the hero stays first, the closing call last); a section prints its variant when home.variants names one
+      const homeBlocks = {
+        hero: () => homeSection('hero', hctx),
+        trust: () => block('trust', hctx),
+        'three-ways': () => homeSection('three-ways', hctx),
+        'home-value': () => block('home-value', hctx),
+        'how-we-sell': () => block('how-we-sell', hctx),
+        areas: () => block('areas', { ...hctx, cities: routeCities }),
+        'our-listings': () => listingsBlock(hctx, '/', null, 'our-listings'),
+        'recently-sold': () => sold,
+        'about-team': () => block('about-team', hctx),
+        partners: () => partnersHtml(),
+        'closing-cta': () => block('closing-cta', hctx),
+      };
+      for (const n of SEC.NAMES) if (!homeBlocks[n]) stop('HOME', 'sections.json names "' + n + '", build.mjs does not build it');
+      main = SEC.homeOrder(P.home).map((n) => homeBlocks[n]()).join('') + fxHome;
       jsonld = ld(ORG, { '@type': 'WebSite', name: site.name, url: `${ORIGIN}/` });
-      emit(pth, { seo: pg.seo, main, jsonld, bodyClass: 'pg-home', ctx: hctx });
+      emit(pth, { seo: pg.seo, main, jsonld, bodyClass: 'pg-home', ctx: hctx, variantCss: variantCss() });
       continue;
     }
     case 'agent-in-area': {
