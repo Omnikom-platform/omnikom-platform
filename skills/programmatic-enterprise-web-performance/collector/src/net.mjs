@@ -25,10 +25,21 @@ export async function ensureUsExit(name = 'us') {
   return e;
 }
 // Verify every requested exit is a live US tunnel. The base 'us' is mandatory (fail-closed); other lanes that are down are dropped with a warning, never run on the real IP.
-export async function ensureExits(names = ['us']) {
+// A cold first answer can pass the 20 s curl limit while the tunnel is up: try up to 3 times, 2 s apart (opts.probe / opts.pauseMs are test seams).
+async function exitWarm(name, { probe = exitStatus, pauseMs = 2000, tries = 3 } = {}) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    if (i) await new Promise(r => setTimeout(r, pauseMs));
+    last = await probe(name);
+    if (last.us) return last;
+    if (last.error && /^unknown exit/.test(last.error)) return last;
+  }
+  return last;
+}
+export async function ensureExits(names = ['us'], opts = {}) {
   const uniq = [...new Set(names)];
-  const checks = await Promise.all(uniq.map(exitStatus));
-  const base = checks.find(c => c.name === 'us') || (await exitStatus('us'));
+  const checks = await Promise.all(uniq.map(n => exitWarm(n, opts)));
+  const base = checks.find(c => c.name === 'us') || (await exitWarm('us', opts));
   if (!base.us) throw new Error('FAIL-CLOSED: base us exit not US (' + JSON.stringify(base) + ')');
   const live = checks.filter(c => c.us).map(c => c.name);
   const dead = checks.filter(c => !c.us);
