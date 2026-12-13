@@ -66,7 +66,7 @@ export function makeStubGen(dir, o = {}) {
   fs.writeFileSync(path.join(c, 'site.json'), JSON.stringify(plan, null, 2) + '\n');
   fs.writeFileSync(path.join(c, 'tokens.css'), o.tokens || TOKENS);
   if (o.style !== undefined) fs.writeFileSync(path.join(c, 'style.css'), o.style);
-  fs.writeFileSync(path.join(c, 'media', 'hero.jpg'), 'stub jpeg bytes');
+  fs.writeFileSync(path.join(c, 'media', 'hero.jpg'), PNG);   // a real 1 by 1 picture: its size is read (CORE-MEDIA)
   const words = o.words || STUB_WORDS;
   for (const [n, t] of Object.entries(words)) { fs.mkdirSync(path.dirname(path.join(c, 'words', n)), { recursive: true }); fs.writeFileSync(path.join(c, 'words', n), t); }
   const facts = o.facts === undefined ? STUB_FACTS : o.facts;

@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 // gather.mjs: a plain program, no model. A finished audit run folder (and an optional folder of client .md notes) in,
 // one digest.json out. Every value carries the file it came from. It never invents and never fills a blank.
-// Usage: node gather.mjs --run PEWP_DIR [--client DIR] [--exclude TEXT]... [--cap BYTES] [--snapshot DIR | --no-snapshot] --out digest.json
+// Usage: node gather.mjs --run PEWP_DIR [--client DIR] [--exclude TEXT]... [--cap BYTES] [--snapshot DIR | --no-snapshot] [--orders FILE.md] [--facts FILE.json] [--media DIR] --out digest.json
+// --orders FILE.md: every line that starts "- " is an order (digest.orders). --facts FILE.json: a list of {key, value, source} given facts; "legal.ID" adds a legal line,
+// any other key sets a client fact that wins over the run folder's. Orders and given facts are never cut by the cap.
+// --media DIR: the client's pictures. DIR/credits.json (a list of {file, alt, title, author, licence, licenceUrl, sourcePage, role?}) and the jpg, jpeg, png and webp files under DIR give
+// digest.media = [{file, src, alt, role, area?}] sorted by file; a picture with no credits row or no alt is not listed and is named in digest.unreadable. The cap never cuts digest.media.
 // The client's own site snapshot (a dated folder of an audit run) is read too: --snapshot DIR, else the newest dated folder in PEWP_DIR/../snapshots.
-// Exit: 0 written, 1 nothing readable, 2 usage.
+// Exit: 0 written, 1 nothing readable (or a credits.json that is not a list), 2 usage (or a media folder that is not there).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,13 +57,90 @@ function walk(dir, base = dir, acc = []) {
 // ---- the client's own site snapshot (an audit run's snapshots/DATE folder): style, menu and pages ----
 // A path with "set-aside" in it is never opened, whatever else is true of it.
 export function isSetAside(file) { return /set-aside/i.test(String(file).split('\\').join('/')); }
-// Only a folder named as a date is a snapshot candidate.
-export function isDateFolder(name) { return /^\d{4}-\d\d-\d\d$/.test(String(name)); }
+// Only a folder named as a date is a snapshot candidate: YYYY-MM-DD, or YYYY-MM-DD-N for the Nth snapshot of a day.
+export function isDateFolder(name) { return /^\d{4}-\d\d-\d\d(?:-\d+)?$/.test(String(name)); }
+const snapParts = (name) => { const m = /^(\d{4}-\d\d-\d\d)(?:-(\d+))?$/.exec(name); return m ? { date: m[1], n: m[2] ? Number(m[2]) : 1 } : { date: String(name), n: 1 }; };
+const newestFirst = (a, b) => { const x = snapParts(a), y = snapParts(b); return y.date.localeCompare(x.date) || y.n - x.n; };
+// A snapshot holds at least one page folder under pages/.
+const hasPages = (dir) => { try { return fs.readdirSync(path.join(dir, 'pages'), { withFileTypes: true }).some((e) => e.isDirectory()); } catch { return false; } };
+
+// The lines of an orders file that start "- " become orders O1.. with FILE#Lline as their source. Returns {orders} or {error}.
+export function readOrders(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return { error: 'gather: --orders file not readable: ' + file + ' (' + e.code + ')' }; }
+  const base = path.basename(file);
+  const orders = [];
+  text.replace(/^\uFEFF/, '').split('\n').forEach((line, i) => {
+    const l = line.replace(/\r$/, '');
+    if (!l.startsWith('- ') || !l.slice(2).trim()) return;
+    orders.push({ id: 'O' + (orders.length + 1), text: l.slice(2).trim(), source: base + '#L' + (i + 1) });
+  });
+  return { orders };
+}
+
+// A facts file is a JSON list of {key, value, source}. A row with no source (or no key or value) is refused. Returns {facts} or {error}.
+export function readFacts(file) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return { error: 'gather: --facts file not readable: ' + file + ' (' + e.code + ')' }; }
+  let list;
+  try { list = JSON.parse(text.replace(/^\uFEFF/, '')); } catch (e) { return { error: 'gather: --facts file is not JSON: ' + path.basename(file) + ' (' + e.message + ')' }; }
+  if (!Array.isArray(list)) return { error: 'gather: --facts file is not a list: ' + path.basename(file) };
+  for (let i = 0; i < list.length; i++) {
+    const row = list[i];
+    const at = 'gather: --facts row ' + (i + 1) + (row && typeof row.key === 'string' ? ' (' + row.key + ')' : '');
+    if (!row || typeof row !== 'object' || Array.isArray(row)) return { error: at + ' is not an object' };
+    if (typeof row.key !== 'string' || !row.key.trim()) return { error: at + ' has no key' };
+    const noSource = typeof row.source !== 'string' || row.source.trim() === '';
+    if (noSource) return { error: at + ' has no source' };
+    if (blank(row.value)) return { error: at + ' has no value' };
+  }
+  return { facts: list.map((r) => ({ key: r.key.trim(), value: r.value, source: r.source.trim() })) };
+}
 
 const GENERIC_FACE = new Set(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace',
   'ui-rounded', 'inherit', 'initial', 'unset', 'revert', '-apple-system', 'blinkmacsystemfont', 'emoji', 'math', 'fangsong']);
 const WHERE_ORDER = ['background', 'color', 'border', 'other'];
 const SAMPLE_OTHERS = 12; // pages sampled for style besides the home page
+// The pictures of a media folder (--media): DIR/credits.json and the picture files under DIR. Returns {media, unreadable, input} or {error}.
+// role: "area" for areas/<slug>.<ext> (with area: <slug>); else the credits row's role when it is hero or portrait; else "other".
+export function readMedia(dir) {
+  const credits = path.join(dir, 'credits.json');
+  let rows = [];
+  let input = null;
+  if (fs.existsSync(credits)) {
+    let list;
+    try { list = JSON.parse(fs.readFileSync(credits, 'utf8').replace(/^\uFEFF/, '')); } catch (e) { return { error: 'gather: media credits.json is not JSON or not readable: ' + credits }; }
+    if (!Array.isArray(list)) return { error: 'gather: media credits.json is not a list: ' + credits };
+    rows = list;
+    const st = fs.statSync(credits);
+    input = { path: 'media/credits.json', size: st.size, mtime: st.mtime.toISOString() };
+  }
+  const byFile = new Map();
+  for (const row of rows) if (row && typeof row === 'object' && typeof row.file === 'string') { const k = row.file.split('\\').join('/'); if (!byFile.has(k)) byFile.set(k, row); }
+  const files = [];
+  const walk = (d, rel) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/');
+      else if (e.isFile() && /\.(jpe?g|png|webp)$/i.test(e.name)) files.push(rel + e.name);
+    }
+  };
+  walk(dir, '');
+  files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const media = [];
+  const unreadable = [];
+  for (const file of files) {
+    const row = byFile.get(file);
+    if (!row) { unreadable.push({ path: 'media/' + file, error: 'picture has no credits row' }); continue; }
+    const alt = typeof row.alt === 'string' ? row.alt.trim() : '';
+    if (!alt) { unreadable.push({ path: 'media/' + file, error: 'picture has no alt' }); continue; }
+    const areaM = /^areas\/([^/]+)\.(jpe?g|png|webp)$/i.exec(file);
+    const out = { file, src: '/media/' + file, alt, role: areaM ? 'area' : (row.role === 'hero' || row.role === 'portrait') ? row.role : 'other' };
+    if (areaM) out.area = areaM[1];
+    media.push(out);
+  }
+  return { media, unreadable, input };
+}
+
 const PHOTO_CAP = 12;
 const PHOTO_FLOOR = 6; // the cap cuts photos down to this many before any phrase
 const PHRASE_FLOOR = 120; // the cap never leaves fewer phrases than this
@@ -188,13 +269,15 @@ export function parseMenu(navHtml, source) {
   return tidy(root);
 }
 
-export function gather({ run, client = null, excludes = [], cap = DEFAULT_CAP, snapshot = null }) {
+export function gather({ run, client = null, excludes = [], cap = DEFAULT_CAP, snapshot = null, orders = [], facts = [], media = null }) {
   const d = {
     schema: 'feeder-digest/1',
     client: {}, areas: [], services: [], phrases: [], rivals: [], existingPages: [], menu: [], audiences: [], marketplaces: [],
     snapshot: null, // {path, pagesRead, pagesFound} of the snapshot folder read, null when none
     brand: { colours: [], fonts: [], tone: [], photos: [], logo: [], voice: [], platform: [] }, // logo, voice, platform: empty when no snapshot
     reviews: [], legal: [], notes: [],
+    orders, // the head's orders, {id, text, source}: never cut by the cap
+    media: media ? media.media : [], // the client's pictures, {file, src, alt, role, area?}: never cut by the cap
     inputs: [], excluded: [], absent: [], ignored: [], unreadable: [], cut: {},
   };
   const open = (full, label, record = true) => {
@@ -629,7 +712,7 @@ export function gather({ run, client = null, excludes = [], cap = DEFAULT_CAP, s
     let candidates = [];
     if (snapshot === 'auto') {
       const base = path.join(run, '..', 'snapshots');
-      try { candidates = fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory() && isDateFolder(e.name)).map((e) => path.join(base, e.name)).sort().reverse(); } catch { candidates = []; }
+      try { candidates = fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory() && isDateFolder(e.name)).map((e) => e.name).sort(newestFirst).map((n) => path.join(base, n)); } catch { candidates = []; }
     } else candidates = [path.resolve(snapshot)];
     let read = false;
     for (const dir of candidates) {
@@ -640,6 +723,7 @@ export function gather({ run, client = null, excludes = [], cap = DEFAULT_CAP, s
       if (m !== null) { d.excluded.push({ path: label, match: m }); continue; }
       let ok = false; try { ok = fs.statSync(dir).isDirectory(); } catch { ok = false; }
       if (!ok) continue;
+      if (!hasPages(dir)) { d.unreadable.push({ path: label, error: 'snapshot holds no pages' }); continue; }
       try { readSnapshot(dir, label); read = true; } catch (e) { d.unreadable.push({ path: label, error: 'snapshot could not be read: ' + e.message }); }
       break;
     }
@@ -653,6 +737,30 @@ export function gather({ run, client = null, excludes = [], cap = DEFAULT_CAP, s
     d.ignored.push(a.source + ': "' + a.value + '" is an area name, not an audience');
     return false;
   });
+
+  // the media folder (--media): credits.json is an input like any other file read; a picture left out is named in unreadable
+  if (media) { if (media.input) d.inputs.push(media.input); d.unreadable.push(...media.unreadable); }
+
+  // given facts (--facts): the given fact wins over the run folder's; the old value is named in ignored. Never cut by the cap.
+  for (const f of facts) {
+    const legal = /^legal\.(.+)$/.exec(f.key);
+    if (legal) {
+      // a run row of the same id (named "ID" or "legal.ID") gives way: one row per id, the old one named in ignored
+      const bare = (id) => String(id).replace(/^legal\./, '');
+      d.legal = d.legal.filter((l) => {
+        if (l.how === 'given' || bare(l.id) !== legal[1]) return true;
+        if (JSON.stringify(l.value) !== JSON.stringify(f.value)) d.ignored.push('legal.' + legal[1] + ' (' + l.source + '): ' + JSON.stringify(l.value) + ' replaced by a given fact (' + f.source + ')');
+        return false;
+      });
+      d.legal.push({ id: legal[1], text: f.value, value: f.value, source: f.source, how: 'given' });
+      continue;
+    }
+    const old = d.client[f.key];
+    // the run folder gives some keys as a list (socials): name each old value and source
+    const was = Array.isArray(old) ? { value: old.map((x) => (x && typeof x === 'object' && 'value' in x ? x.value : x)), source: old.map((x) => x && x.source).filter(Boolean).join(', ') } : old;
+    if (was && JSON.stringify(was.value) !== JSON.stringify(f.value)) d.ignored.push('client.' + f.key + ' (' + was.source + '): ' + JSON.stringify(was.value) + ' replaced by a given fact (' + f.source + ')');
+    d.client[f.key] = { value: f.value, source: f.source, how: 'given' };
+  }
 
   // order and cap
   d.phrases.sort((p, q) => (q.volume ?? -1) - (p.volume ?? -1) || p.text.localeCompare(q.text));
@@ -697,16 +805,25 @@ export function main(argv) {
     const k = argv[i];
     if (k === '--exclude') o.exclude.push(argv[++i]);
     else if (k === '--no-snapshot') o.noSnapshot = true;
-    else if (['--run', '--client', '--out', '--cap', '--snapshot'].includes(k)) o[k.slice(2)] = argv[++i];
+    else if (['--run', '--client', '--out', '--cap', '--snapshot', '--orders', '--facts', '--media'].includes(k)) o[k.slice(2)] = argv[++i];
     else { console.error('gather: unknown argument ' + k); return 2; }
   }
-  if (!o.run || !o.out || o.exclude.some((e) => !e)) { console.error('usage: node gather.mjs --run PEWP_DIR [--client DIR] [--exclude TEXT]... [--cap BYTES] [--snapshot DIR | --no-snapshot] --out digest.json'); return 2; }
+  if (!o.run || !o.out || o.exclude.some((e) => !e)) { console.error('usage: node gather.mjs --run PEWP_DIR [--client DIR] [--exclude TEXT]... [--cap BYTES] [--snapshot DIR | --no-snapshot] [--orders FILE.md] [--facts FILE.json] [--media DIR] --out digest.json'); return 2; }
   if (!fs.existsSync(o.run) || !fs.statSync(o.run).isDirectory()) { console.error('gather: run folder not found: ' + o.run); return 2; }
   if (o.client && (!fs.existsSync(o.client) || !fs.statSync(o.client).isDirectory())) { console.error('gather: client folder not found: ' + o.client); return 2; }
+  let mediaRead = null;
+  if (o.media !== undefined) {
+    if (!fs.existsSync(o.media) || !fs.statSync(o.media).isDirectory()) { console.error('gather: media folder not found: ' + o.media); return 2; }
+    mediaRead = readMedia(path.resolve(o.media));
+    if (mediaRead.error) { console.error(mediaRead.error); return 1; }
+  }
   const cap = o.cap === undefined ? DEFAULT_CAP : Number(o.cap);
   if (!Number.isFinite(cap) || cap < 500) { console.error('gather: --cap is a number of bytes, 500 or more'); return 2; }
-  const d = gather({ run: path.resolve(o.run), client: o.client ? path.resolve(o.client) : null, excludes: o.exclude, cap, snapshot: o.noSnapshot ? null : o.snapshot || 'auto' });
-  if (!d.inputs.length) { console.error('gather: no input file could be read in ' + o.run); return 1; }
+  let orders = [], facts = [];
+  if (o.orders !== undefined) { const r = readOrders(o.orders); if (r.error) { console.error(r.error); return 1; } orders = r.orders; }
+  if (o.facts !== undefined) { const r = readFacts(o.facts); if (r.error) { console.error(r.error); return 1; } facts = r.facts; }
+  const d = gather({ run: path.resolve(o.run), client: o.client ? path.resolve(o.client) : null, excludes: o.exclude, cap, snapshot: o.noSnapshot ? null : o.snapshot || 'auto', orders, facts, media: mediaRead });
+  if (d.inputs.length - (mediaRead && mediaRead.input ? 1 : 0) < 1) { console.error('gather: no input file could be read in ' + o.run); return 1; }
   fs.mkdirSync(path.dirname(path.resolve(o.out)), { recursive: true });
   fs.writeFileSync(o.out, JSON.stringify(d, null, 2) + '\n');
   console.log('digest ' + o.out + ': ' + d.inputs.length + ' files read, ' + d.excluded.length + ' excluded, ' + d.absent.length + ' absent, ' + d.phrases.length + ' phrases' + (Object.keys(d.cut).length ? ', cut ' + JSON.stringify(d.cut) : ''));

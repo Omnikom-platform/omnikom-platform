@@ -1,0 +1,103 @@
+{
+  "inputs": [
+    {
+      "path": "fixture: invented digest"
+    }
+  ],
+  "orders": [
+    "Never use the word \"cheap\" on any page."
+  ],
+  "phrases": [
+    {
+      "text": "homes for sale in alder bay",
+      "kind": "service",
+      "audience": "First-time and move-up buyers",
+      "place": "Alder Bay",
+      "source": "fixture"
+    },
+    {
+      "text": "homes for sale in port wren",
+      "kind": "service",
+      "audience": "First-time and move-up buyers",
+      "place": "Port Wren",
+      "source": "fixture"
+    },
+    {
+      "text": "homes for sale in quince hollow",
+      "kind": "service",
+      "audience": "First-time and move-up buyers",
+      "place": "Quince Hollow",
+      "source": "fixture"
+    },
+    {
+      "text": "how long does it take to buy a house",
+      "kind": "question",
+      "audience": "First-time and move-up buyers",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "what does a listing agent do",
+      "kind": "question",
+      "audience": "Owners in the three towns",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "sell my house alder bay",
+      "kind": "service",
+      "audience": "Owners in the three towns",
+      "place": "Alder Bay",
+      "source": "fixture"
+    },
+    {
+      "text": "living in port wren",
+      "kind": "area",
+      "audience": "",
+      "place": "Port Wren",
+      "source": "fixture"
+    },
+    {
+      "text": "living in alder bay",
+      "kind": "area",
+      "audience": "",
+      "place": "Alder Bay",
+      "source": "fixture"
+    },
+    {
+      "text": "alder bay real estate agent",
+      "kind": "brand",
+      "audience": "",
+      "place": "Alder Bay",
+      "source": "fixture"
+    },
+    {
+      "text": "what streets are in {area}",
+      "kind": "question",
+      "audience": "",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "what home types are in {area}",
+      "kind": "question",
+      "audience": "",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "how do people get around {area}",
+      "kind": "question",
+      "audience": "",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "is there a ferry from port wren",
+      "kind": "question",
+      "audience": "",
+      "place": "Port Wren",
+      "source": "fixture"
+    }
+  ]
+}

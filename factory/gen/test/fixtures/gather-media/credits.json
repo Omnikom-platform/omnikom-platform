@@ -1,0 +1,96 @@
+[
+  {
+    "file": "areas/alder-bay.jpg",
+    "alt": "Alder Bay harbour at first light",
+    "title": "Test picture",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/areas-alder-bay-jpg",
+    "role": "hero"
+  },
+  {
+    "file": "areas/port-wren.png",
+    "alt": "Port Wren sea wall in the rain",
+    "title": "Test picture",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/areas-port-wren-png"
+  },
+  {
+    "file": "areas/north/cove.jpg",
+    "alt": "North cove at low tide",
+    "title": "Test picture",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/areas-north-cove-jpg",
+    "role": "hero"
+  },
+  {
+    "file": "hero.jpg",
+    "alt": "A Marlow Finch Homes front door",
+    "title": "Test picture",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/hero-jpg",
+    "role": "hero"
+  },
+  {
+    "file": "portrait.png",
+    "alt": "  Marlow Finch, agent, smiling  ",
+    "title": "Test picture",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/portrait-png",
+    "role": "portrait"
+  },
+  {
+    "file": "blog/first.webp",
+    "alt": "A one pixel test picture",
+    "title": "Test picture",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/blog-first-webp",
+    "role": "banner"
+  },
+  {
+    "file": "gallery/Wide.JPG",
+    "alt": "A wide street at noon",
+    "title": "Test picture",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/gallery-Wide-JPG"
+  },
+  {
+    "file": "noalt.jpg",
+    "title": "Test picture",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/noalt-jpg"
+  },
+  {
+    "file": "blankalt.jpg",
+    "alt": "   ",
+    "title": "Test picture",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/blankalt-jpg"
+  },
+  {
+    "file": "ghost.jpg",
+    "alt": "A row whose file is gone",
+    "title": "Test picture",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/ghost-jpg"
+  }
+]

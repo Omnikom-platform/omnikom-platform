@@ -1,0 +1,26 @@
+[
+  {
+    "family": "Fraunces",
+    "weight": "400",
+    "style": "normal",
+    "file": "fraunces-400.woff2",
+    "licence": "test stand-in, no licence needed",
+    "source": "made by Omnikom for this test"
+  },
+  {
+    "family": "Inter",
+    "weight": "400",
+    "style": "normal",
+    "file": "inter-400.woff2",
+    "licence": "test stand-in, no licence needed",
+    "source": "made by Omnikom for this test"
+  },
+  {
+    "family": "Inter",
+    "weight": "700",
+    "style": "normal",
+    "file": "inter-700.woff2",
+    "licence": "test stand-in, no licence needed",
+    "source": "made by Omnikom for this test"
+  }
+]

@@ -5,8 +5,8 @@
 </div>
 {{/fields}}<div class="hp" aria-hidden="true"><label>Leave this field empty<input type="text" name="company_site" tabindex="-1" autocomplete="off"></label></div>
 {{#hidden}}<input type="hidden" name="{{name}}" value="{{value}}">
-{{/hidden}}<button type="submit" class="btn">{{submit}}</button>
+{{/hidden}}<p class="consent">{{consent}}</p>
+<button type="submit" class="btn">{{submit}}</button>
 <p class="form-status" role="status" aria-live="polite"></p>
-<p class="consent">{{consent}}</p>
 {{#draftNote}}<p class="form-draft">{{draftNote}}</p>
 {{/draftNote}}</form>

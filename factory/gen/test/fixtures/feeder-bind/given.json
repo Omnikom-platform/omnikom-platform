@@ -1,0 +1,18 @@
+{
+  "client": {
+    "phone": {
+      "value": "+1-555-010-0142",
+      "source": "prep-sheet.md#L12",
+      "how": "given"
+    }
+  },
+  "legal": [
+    {
+      "id": "broker",
+      "text": "Marlow Finch Homes, supervising broker Ada Quill, OR licence 000000002",
+      "value": "Marlow Finch Homes, supervising broker Ada Quill, OR licence 000000002",
+      "source": "prep-sheet.md#L14",
+      "how": "given"
+    }
+  ]
+}

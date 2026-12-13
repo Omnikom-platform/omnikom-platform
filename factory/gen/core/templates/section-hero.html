@@ -6,6 +6,6 @@
 {{#sub}}<p class="lede">{{sub}}</p>
 {{/sub}}<div class="actions">{{#cta}}<a class="btn" href="{{href}}">{{label}}</a>{{/cta}}{{#cta2}}<a class="btn btn-quiet" href="{{href}}">{{label}}</a>{{/cta2}}</div>
 </div>
-{{#image}}<figure class="hero-media"><img src="{{src}}" alt="{{alt}}" decoding="async" fetchpriority="high">{{#credit}}<figcaption>{{credit}}</figcaption>{{/credit}}</figure>
+{{#image}}<figure class="hero-media"><img src="{{src}}" alt="{{alt}}"{{#width}} width="{{width}}"{{/width}}{{#height}} height="{{height}}"{{/height}} loading="eager" decoding="async" fetchpriority="high">{{#credit}}<figcaption>{{credit}}</figcaption>{{/credit}}</figure>
 {{/image}}</div>
 </section>
