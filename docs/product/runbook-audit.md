@@ -32,18 +32,18 @@ Fix: Restart that exit's tunnel, or update the exit registry if the IP changed.
 
 ## EDGE_LAUNCH
 
-Meaning: Edge did not start, or it opened no DevTools port.
+Meaning: Chrome did not start, or it opened no DevTools port.
 
 Retry can help: yes
 
 Likely causes, in order:
-1. An old Edge process holds the profile folder.
+1. An old Chrome process holds the profile folder.
 2. The profile folder is locked or damaged.
 3. The DevTools port is already in use.
 
-Confirm: tasklist /FI "IMAGENAME eq msedge.exe"
+Confirm: tasklist /FI "IMAGENAME eq chrome.exe"
 
-Fix: Close the old Edge process of that profile, then start the step again. If the profile folder is damaged, make a fresh seeded profile.
+Fix: Close the old Chrome process of that profile, then start the step again. If the profile folder is damaged, make a fresh seeded profile.
 
 ## CDP_TIMEOUT
 
@@ -58,7 +58,7 @@ Likely causes, in order:
 
 Confirm: node skills/programmatic-enterprise-web-performance/collector/src/net.mjs status us us2 us3 us4 us5
 
-Fix: Restart the tab. If every call hangs, restart Edge and the exit's tunnel.
+Fix: Restart the tab. If every call hangs, restart Chrome and the exit's tunnel.
 
 ## CDP_CLOSED
 
@@ -67,12 +67,12 @@ Meaning: The DevTools connection dropped.
 Retry can help: yes
 
 Likely causes, in order:
-1. Edge crashed or was closed.
+1. Chrome crashed or was closed.
 2. The tab was closed by the page or by a person.
 
-Confirm: tasklist /FI "IMAGENAME eq msedge.exe"
+Confirm: tasklist /FI "IMAGENAME eq chrome.exe"
 
-Fix: Start Edge again, then run the step again.
+Fix: Start Chrome again, then run the step again.
 
 ## NAV_TIMEOUT
 

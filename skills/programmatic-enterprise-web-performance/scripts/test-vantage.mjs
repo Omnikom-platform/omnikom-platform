@@ -332,7 +332,7 @@ t("footerProof opens the browser's own start page, never an engine link; GOOGLE_
   const cdp = { listeners: new Set(), send: async (m, p) => { if (m === "Page.navigate") { nav.push({ m, url: p?.url }); throw new Error("stop at the first navigation"); } return m === "Target.createTarget" ? { targetId: "T1" } : m === "Target.attachToTarget" ? { sessionId: "S1" } : {}; } };
   await V.footerProof(cdp, home, home).catch(() => {});
   const first = nav.find((x) => x.url);
-  eq(first?.url, "edge://newtab/", "first page opened");
+  eq(first?.url, "chrome://newtab/", "first page opened");
   eq(nav.some((x) => /^https?:\/\/[^/]*(google|bing)\.com/.test(x.url || "")), false, "no engine link navigated");
 });
 t("ORIGINS (permission grant) holds the same two engine origins and no engine link is written in the source", () => {

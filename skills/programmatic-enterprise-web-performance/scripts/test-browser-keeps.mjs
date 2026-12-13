@@ -22,6 +22,7 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 const PROC = path.join(os.homedir(), ".claude", "tools", "proc", "proc.exe");
 const BUILD = path.join(os.homedir(), ".claude", "tools", "proc", "build.cmd");
 const EDGE = "C:\\no-such-folder\\Edge\\msedge.exe"; // never a real path: an old script that ignored the seam would get ENOENT, not a window
+const CHROME = "C:\\no-such-folder\\Chrome\\chrome.exe"; // CHROME-SWAP: the clean lane's browser; never a real path
 const SSH = "C:\\Windows\\System32\\OpenSSH\\ssh.exe";
 const KEY = "C:\\Users\\x\\.ssh\\omnikom-us-vantage";
 const IP = "192.0.2.10"; // TEST-NET-1: nothing answers there
@@ -34,11 +35,12 @@ const WHY = {
   "pewp-clean-edge": "PEWP clean browser: logged-out ai-clean profile Edge, no proxy, debugging port on 127.0.0.1",
   "pewp-vantage-edge": "PEWP vantage browser: US vantage Edge profile with a debugging port on 127.0.0.1",
 };
-const COMMON = ["--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--new-window", "--window-size=1300,900", "edge://newtab/"];
+const COMMON = ["--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--new-window", "--window-size=1300,900", "chrome://newtab/"];
 const WORK_ARGS = ["--remote-debugging-port=0", "--proxy-server=socks5://127.0.0.1:1081", ...COMMON];
 const DIRECT_ARGS = ["--remote-debugging-port=0", ...COMMON];
+const CLEAN_ARGS = DIRECT_ARGS.filter((a) => !/msImplicitSignin/.test(a));   // Chrome has no Edge sign-in flag
 const SSH_ARGS = ["-i", KEY, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-D", "127.0.0.1:1081", "-N", `vantage@${IP}`];
-const VANTAGE_ARGS = ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions", "--lang=en-US", "--window-size=1280,900", "edge://newtab/"];
+const VANTAGE_ARGS = ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions", "--lang=en-US", "--window-size=1280,900", "chrome://newtab/"];
 const keepArgs = (name, exe, args) => ["keep", name, "--why", WHY[name], "--", exe, ...args];
 
 // The fake `run`: records every call, answers `kept <name> pid N`. o.exit2: names answered "is already kept"; o.fail: names answered exit 1; o.onKeep(name): a side effect (the world reacts).
@@ -63,7 +65,7 @@ function world(mod, tmp, label, o = {}) {
   w.io = {
     ...real, env, fs,
     now: () => w.T, sleep: async (ms) => { w.T += ms; }, log: (l) => w.lines.push(l),
-    edgeExe: () => EDGE, keyPath: () => KEY, keyExists: () => true, seed: (d) => fs.mkdirSync(d, { recursive: true }),
+    edgeExe: () => EDGE, chromeExe: () => CHROME, keyPath: () => KEY, keyExists: () => true, seed: (d) => fs.mkdirSync(d, { recursive: true }),
     listProcs: async () => [], kill: async () => {},
     portOpen: async (p) => (p === 1081 ? w.tunnel : w.answering.has(p)),
     exitTrace: async () => TRACE_US,
@@ -81,13 +83,13 @@ function world(mod, tmp, label, o = {}) {
 async function scenarios(dir) {
   const results = [], check = checker(results);
   const tmp = mkTmp("browserkeeps");
-  const savedPath = process.env.PATH, savedEdge = process.env.EDGE_PATH;
+  const savedPath = process.env.PATH, savedChrome = process.env.CHROME_PATH;
   const emptyBin = path.join(tmp, "emptybin"); fs.mkdirSync(emptyBin);
   process.env.PATH = emptyBin; // nothing can be found by name: a script that ignored the seam and spawned ssh.exe or a browser would only get ENOENT
   // work-browser reads the exit registry from ../collector/src/exits.mjs; a mutant copy of scripts/ has no collector/ beside it (lib-test-kit copies rules, playbooks, schemas only), so its import crashed all 29 mutants with "Cannot find module": the seam PEWP_EXITS names the real file
   const savedExits = process.env.PEWP_EXITS;
   if (!savedExits && !fs.existsSync(path.join(dir, "..", "collector", "src", "exits.mjs"))) process.env.PEWP_EXITS = path.join(scriptsDir, "..", "collector", "src", "exits.mjs");
-  const dummyEdge = path.join(tmp, "msedge.exe"); fs.writeFileSync(dummyEdge, ""); process.env.EDGE_PATH = dummyEdge; // vantage.mjs reads EDGE_PATH once, at import
+  const dummyChrome = path.join(tmp, "chrome.exe"); fs.writeFileSync(dummyChrome, ""); process.env.CHROME_PATH = dummyChrome; // vantage.mjs reads CHROME_PATH once, at import (CHROME-SWAP)
   const imp = (f) => import(pathToFileURL(path.join(dir, f)).href + "?" + Math.random());
   try {
     // ---- lib-keep.mjs: the one place that runs proc keep ----
@@ -125,7 +127,7 @@ async function scenarios(dir) {
     let w = world(wb, tmp, "w1"); let code = await wb.run(["open"], w.io);
     check("work: open exits 0 and starts exactly two keeps, the ssh tunnel first, then the Edge, and nothing else", code === 0 && w.runs.length === 2 && w.runs[0].args[1] === "pewp-work-ssh" && w.runs[1].args[1] === "pewp-work-edge" && w.runs.every((r) => r.cmd === PROC && r.args[0] === "keep"), JSON.stringify({ code, lines: w.lines, runs: w.runs.map((r) => r.args.slice(0, 2)) }));
     check("work: the ssh keep args are exactly `keep pewp-work-ssh --why <text> -- <ssh.exe> <the tunnel args>`", JSON.stringify(w.keep("pewp-work-ssh")?.args) === JSON.stringify(keepArgs("pewp-work-ssh", SSH, SSH_ARGS)), JSON.stringify(w.keep("pewp-work-ssh")?.args));
-    check("work: the Edge keep args are exactly `keep pewp-work-edge --why <text> -- <msedge.exe> --user-data-dir=<audit dir> <the nine args>`", JSON.stringify(w.keep("pewp-work-edge")?.args) === JSON.stringify(keepArgs("pewp-work-edge", EDGE, [`--user-data-dir=${w.prof}`, ...WORK_ARGS])), JSON.stringify(w.keep("pewp-work-edge")?.args));
+    check("work: the Edge keep args are exactly `keep pewp-work-edge --why <text> -- <msedge.exe> --user-data-dir=<audit dir> <the nine args>`", JSON.stringify(w.keep("pewp-work-edge")?.args) === JSON.stringify(keepArgs("pewp-work-edge", CHROME, [`--user-data-dir=${w.prof}`, ...WORK_ARGS])), JSON.stringify(w.keep("pewp-work-edge")?.args));
     check("work: the state file keeps the Edge keep's pid (5151), not the ssh keep's (6161), and the port", w.state()?.pid === 5151 && w.state()?.port === 9222, JSON.stringify(w.state()));
     w = world(wb, tmp, "w2", { tunnel: true }); code = await wb.run(["open"], w.io);
     check("work: a tunnel that is already up starts no ssh keep, only the Edge keep", code === 0 && w.runs.length === 1 && w.runs[0].args[1] === "pewp-work-edge", JSON.stringify({ code, runs: w.runs.map((r) => r.args.slice(0, 2)) }));
@@ -146,7 +148,7 @@ async function scenarios(dir) {
     for (const [file, label, name, stateHome, profKey] of [["direct-browser.mjs", "direct", "pewp-direct-edge", "DIRECT", "direct"], ["clean-browser.mjs", "clean", "pewp-clean-edge", "CLEAN", "clean"]]) {
       const mod = safe(await imp(file));
       let x = world(mod, tmp, label + "1"); let c = await mod.run(["open"], x.io);
-      check(`${label}: open exits 0 and runs exactly one keep with the exact args \`keep ${name} --why <text> -- <msedge.exe> --user-data-dir=<profile> <the eight args, no proxy>\``, c === 0 && x.runs.length === 1 && JSON.stringify(x.runs[0].args) === JSON.stringify(keepArgs(name, EDGE, [`--user-data-dir=${x.prof}`, ...DIRECT_ARGS])) && x.runs[0].cmd === PROC, JSON.stringify({ c, lines: x.lines, runs: x.runs.map((r) => r.args) }));
+      check(`${label}: open exits 0 and runs exactly one keep with the exact args \`keep ${name} --why <text> -- <msedge.exe> --user-data-dir=<profile> <the eight args, no proxy>\``, c === 0 && x.runs.length === 1 && JSON.stringify(x.runs[0].args) === JSON.stringify(keepArgs(name, CHROME, [`--user-data-dir=${x.prof}`, ...(label === "clean" ? CLEAN_ARGS : DIRECT_ARGS)])) && x.runs[0].cmd === PROC, JSON.stringify({ c, lines: x.lines, runs: x.runs.map((r) => r.args) }));
       check(`${label}: the state file keeps the pid that keep printed (${PID[name]}) and the port`, x.state()?.pid === PID[name] && x.state()?.port === 9222, JSON.stringify(x.state()));
       x = world(mod, tmp, label + "2", { exists: procMissing }); c = await mod.run(["open"], x.io);
       check(`${label}: proc.exe missing is BLOCKED, exit 3, the last line names build.cmd, nothing is run, no state`, c === 3 && /^BLOCKED: .+ \| unblocks: build .*build\.cmd$/.test(x.last()) && x.last().includes(BUILD) && x.runs.length === 0 && x.state() === null, JSON.stringify({ c, last: x.last(), st: x.state() }));
@@ -166,7 +168,7 @@ async function scenarios(dir) {
       const vw = (o = {}) => { const x = { runs: [] }; x.run = fakeRun(x, { ...o, onKeep: (name) => { fs.writeFileSync(path.join(x.prof, "DevToolsActivePort"), `${srvPort}\n/devtools/browser/x\n`); } }); return x; };
       let x = vw(); const h1 = vhome("1"); x.prof = va.profileDir(h1); let b = null, err = "";
       try { b = await va.launchBrowser({ home: h1 }, { run: x.run, exists: () => true, spawn: noSpawn }); } catch (e) { err = e.message; }
-      const want = keepArgs("pewp-vantage-edge", dummyEdge, [`--user-data-dir=${x.prof}`, ...VANTAGE_ARGS]);
+      const want = keepArgs("pewp-vantage-edge", dummyChrome, [`--user-data-dir=${x.prof}`, ...VANTAGE_ARGS]);
       check("vantage: launchBrowser runs exactly one keep with the exact args `keep pewp-vantage-edge --why <text> -- <msedge.exe> --user-data-dir=<profile> <its args>`", x.runs.length === 1 && x.runs[0].cmd === PROC && JSON.stringify(x.runs[0].args) === JSON.stringify(want), err + JSON.stringify(x.runs.map((r) => r.args)));
       check("vantage: launchBrowser returns the pid keep printed (5454) and the port from DevToolsActivePort", b?.pid === 5454 && b?.port === srvPort, err + JSON.stringify(b));
       x = vw(); const h2 = vhome("2"); x.prof = va.profileDir(h2); let e2 = null;
@@ -185,7 +187,7 @@ async function scenarios(dir) {
     const left = ["work-browser.mjs", "direct-browser.mjs", "clean-browser.mjs", "vantage.mjs"].filter((f) => /detached\s*:\s*true/.test(code2(f)) || /\.unref\(\)/.test(code2(f)));
     check("guard: work-browser, direct-browser, clean-browser and vantage have no `detached: true` spawn and no .unref() in code (a detached child stays in the session's job)", left.length === 0, left.join(", "));
     check("guard: work-browser has no spawn of ssh.exe of its own (the tunnel goes through keepProcess)", !/\bspawn\(\s*"ssh\.exe"/.test(code2("work-browser.mjs")), "");
-  } finally { if (savedExits === undefined) delete process.env.PEWP_EXITS; else process.env.PEWP_EXITS = savedExits; process.env.PATH = savedPath; if (savedEdge === undefined) delete process.env.EDGE_PATH; else process.env.EDGE_PATH = savedEdge; rmTmp(tmp); }
+  } finally { if (savedExits === undefined) delete process.env.PEWP_EXITS; else process.env.PEWP_EXITS = savedExits; process.env.PATH = savedPath; if (savedChrome === undefined) delete process.env.CHROME_PATH; else process.env.CHROME_PATH = savedChrome; rmTmp(tmp); }
   return results;
 }
 
