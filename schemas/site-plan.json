@@ -1,0 +1,1096 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://omnikom.ai/schemas/site-plan.json",
+  "title": "site-plan/1",
+  "description": "The plan file between the feeder and the generator. The shape is checked here; links, form ids, areas, services and routes that must exist are checked by factory/gen/plan/validate.mjs (P-ROUTE, P-FORM, P-AREA, P-SERVICE, P-DUP), which a schema cannot say.",
+  "type": "object",
+  "required": [
+    "schema",
+    "client",
+    "rhythm",
+    "style",
+    "areas",
+    "pages",
+    "families",
+    "collections",
+    "menus",
+    "forms",
+    "rivals",
+    "provenance"
+  ],
+  "properties": {
+    "schema": {
+      "const": "site-plan/1"
+    },
+    "client": {
+      "type": "object",
+      "required": [
+        "slug",
+        "name",
+        "kind",
+        "industry",
+        "contact",
+        "legal"
+      ],
+      "properties": {
+        "slug": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "name": {
+          "$ref": "#/$defs/fact"
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "industry": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "contact": {
+          "type": "object",
+          "properties": {
+            "phone": {
+              "$ref": "#/$defs/fact"
+            },
+            "email": {
+              "$ref": "#/$defs/fact"
+            },
+            "address": {
+              "$ref": "#/$defs/fact"
+            },
+            "hours": {
+              "$ref": "#/$defs/fact"
+            }
+          }
+        },
+        "legal": {
+          "type": "object",
+          "required": [
+            "lines"
+          ],
+          "properties": {
+            "lines": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/legalLine"
+              }
+            },
+            "badges": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "privacy": {
+              "type": "string"
+            },
+            "terms": {
+              "type": "string"
+            }
+          }
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "role"
+            ],
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/fact"
+              },
+              "role": {
+                "$ref": "#/$defs/fact"
+              },
+              "licence": {
+                "$ref": "#/$defs/fact"
+              }
+            }
+          }
+        },
+        "social": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "label",
+              "href"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "href": {
+                "$ref": "#/$defs/fact"
+              }
+            }
+          }
+        },
+        "claims": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "text",
+              "source"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "text": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "source": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      }
+    },
+    "rhythm": {
+      "type": "object",
+      "required": [
+        "summary",
+        "goal",
+        "services",
+        "channels"
+      ],
+      "properties": {
+        "summary": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "goal": {
+          "enum": [
+            "leads",
+            "calls",
+            "bookings"
+          ]
+        },
+        "services": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "source"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "name": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "how": {
+                "type": "string"
+              },
+              "audience": {
+                "type": "string"
+              },
+              "cta": {
+                "type": "object",
+                "required": [
+                  "label"
+                ],
+                "properties": {
+                  "label": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "form": {
+                    "type": "string"
+                  }
+                }
+              },
+              "source": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          }
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "label"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "\\S"
+              },
+              "label": {
+                "type": "string",
+                "pattern": "\\S"
+              }
+            }
+          }
+        }
+      }
+    },
+    "style": {
+      "type": "object",
+      "required": [
+        "direction",
+        "palette",
+        "type",
+        "tone",
+        "motion",
+        "photo",
+        "shape"
+      ],
+      "properties": {
+        "direction": {
+          "type": "object",
+          "required": [
+            "product",
+            "character",
+            "world",
+            "moments",
+            "signature"
+          ],
+          "properties": {
+            "product": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "character": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "world": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "moments": {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            "signature": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        },
+        "palette": {
+          "type": "object",
+          "required": [
+            "bg",
+            "ink",
+            "accent",
+            "surface",
+            "muted"
+          ],
+          "properties": {
+            "bg": {
+              "$ref": "#/$defs/style"
+            },
+            "ink": {
+              "$ref": "#/$defs/style"
+            },
+            "accent": {
+              "$ref": "#/$defs/style"
+            },
+            "surface": {
+              "$ref": "#/$defs/style"
+            },
+            "muted": {
+              "$ref": "#/$defs/style"
+            }
+          }
+        },
+        "type": {
+          "type": "object",
+          "required": [
+            "display",
+            "text"
+          ],
+          "properties": {
+            "display": {
+              "$ref": "#/$defs/style"
+            },
+            "text": {
+              "$ref": "#/$defs/style"
+            }
+          }
+        },
+        "tone": {
+          "$ref": "#/$defs/style"
+        },
+        "motion": {
+          "$ref": "#/$defs/style"
+        },
+        "photo": {
+          "$ref": "#/$defs/style"
+        },
+        "shape": {
+          "type": "object",
+          "required": [
+            "radius"
+          ],
+          "properties": {
+            "radius": {
+              "$ref": "#/$defs/style"
+            }
+          }
+        }
+      }
+    },
+    "areas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "slug",
+          "name",
+          "region",
+          "source"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "region": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "source": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/page"
+      }
+    },
+    "families": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/family"
+      }
+    },
+    "collections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "hub",
+          "item",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "hub": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "item": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "type": {
+            "$ref": "#/$defs/pageType"
+          }
+        }
+      }
+    },
+    "menus": {
+      "type": "object",
+      "required": [
+        "header",
+        "footer"
+      ],
+      "properties": {
+        "header": {
+          "type": "object",
+          "required": [
+            "kind",
+            "items"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "bar",
+                "mega"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/menuItem"
+              }
+            },
+            "cta": {
+              "$ref": "#/$defs/link"
+            }
+          }
+        },
+        "footer": {
+          "type": "object",
+          "required": [
+            "columns",
+            "legal"
+          ],
+          "properties": {
+            "columns": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "title",
+                  "items"
+                ],
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "pattern": "\\S"
+                  },
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/link"
+                    }
+                  }
+                }
+              }
+            },
+            "legal": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/link"
+              }
+            }
+          }
+        }
+      }
+    },
+    "forms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "fields",
+          "consent"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "channel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "submit": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "type",
+                "label"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "type": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "label": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "options": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "consent": {
+            "type": "object",
+            "required": [
+              "text"
+            ],
+            "properties": {
+              "text": {
+                "$ref": "#/$defs/fact"
+              }
+            }
+          }
+        }
+      }
+    },
+    "rivals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "domain",
+          "source"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "domain": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "source": {
+            "type": "string",
+            "pattern": "\\S"
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": [
+        "inputs",
+        "model",
+        "writtenAt"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "model": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "writtenAt": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "nonBlank": {
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "pageType": {
+      "enum": [
+        "home",
+        "about",
+        "service",
+        "service-area",
+        "area",
+        "areas-hub",
+        "guide",
+        "posts-hub",
+        "post",
+        "items-hub",
+        "item",
+        "team",
+        "profile",
+        "tool",
+        "reviews",
+        "faq",
+        "contact",
+        "legal",
+        "notfound"
+      ]
+    },
+    "sectionKind": {
+      "enum": [
+        "hero",
+        "prose",
+        "services",
+        "steps",
+        "cards",
+        "stats",
+        "areas",
+        "faq",
+        "reviews",
+        "posts",
+        "items",
+        "team",
+        "form",
+        "calculator",
+        "cta"
+      ]
+    },
+    "fact": {
+      "description": "Every fact is a value and where it came from. A null or blank value is refused.",
+      "type": "object",
+      "required": [
+        "value",
+        "source"
+      ],
+      "properties": {
+        "value": {
+          "not": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "pattern": "^\\s*$"
+              }
+            ]
+          }
+        },
+        "source": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "style": {
+      "description": "A style value names its source (from) or is a stated default (default true and why). Blank is refused.",
+      "type": "object",
+      "required": [
+        "value"
+      ],
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "\\S"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "from"
+          ],
+          "properties": {
+            "from": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        },
+        {
+          "required": [
+            "default",
+            "why"
+          ],
+          "properties": {
+            "default": {
+              "const": true
+            },
+            "why": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        }
+      ]
+    },
+    "phrase": {
+      "type": "object",
+      "required": [
+        "text",
+        "source"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "legalLine": {
+      "description": "A legal line has its text as a fact, or is missing with the question to ask.",
+      "type": "object",
+      "required": [
+        "id"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "missing",
+            "question"
+          ],
+          "properties": {
+            "missing": {
+              "const": true
+            },
+            "question": {
+              "type": "string",
+              "pattern": "\\S"
+            }
+          }
+        },
+        {
+          "required": [
+            "text"
+          ],
+          "properties": {
+            "text": {
+              "$ref": "#/$defs/fact"
+            }
+          }
+        }
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/nonBlank"
+        }
+      }
+    },
+    "link": {
+      "type": "object",
+      "required": [
+        "label",
+        "href"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "href": {
+          "type": "string",
+          "pattern": "\\S"
+        }
+      }
+    },
+    "menuItem": {
+      "type": "object",
+      "required": [
+        "label",
+        "href"
+      ],
+      "properties": {
+        "label": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "href": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/link"
+          }
+        }
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/sectionKind"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "stats"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "required": [
+                    "source"
+                  ],
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "reviews"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "required": [
+                    "source"
+                  ],
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "pattern": "\\S"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "page": {
+      "type": "object",
+      "required": [
+        "route",
+        "type",
+        "title",
+        "description",
+        "h1",
+        "sections"
+      ],
+      "properties": {
+        "route": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "type": {
+          "$ref": "#/$defs/pageType"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "h1": {
+          "type": "string"
+        },
+        "phrase": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/phrase"
+            }
+          ]
+        },
+        "form": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "service": {
+          "type": "string"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/section"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "contact",
+                  "legal",
+                  "notfound"
+                ]
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "phrase"
+            ],
+            "properties": {
+              "phrase": {
+                "$ref": "#/$defs/phrase"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "family": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "pattern",
+        "areas",
+        "title",
+        "h1",
+        "sections"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "\\S"
+        },
+        "type": {
+          "$ref": "#/$defs/pageType"
+        },
+        "pattern": {
+          "type": "string",
+          "pattern": "^/.*\\{area\\}"
+        },
+        "areas": {
+          "anyOf": [
+            {
+              "const": "all"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "h1": {
+          "type": "string"
+        },
+        "phrase": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/phrase"
+            }
+          ]
+        },
+        "form": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "service": {
+          "type": "string"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/section"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "contact",
+                  "legal",
+                  "notfound"
+                ]
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "phrase"
+            ],
+            "properties": {
+              "phrase": {
+                "$ref": "#/$defs/phrase"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
