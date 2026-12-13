@@ -130,6 +130,13 @@ Pictures. The prompt shows digest.media under THE MEDIA when there are pictures.
 - With no digest.media, put no image in the plan.
 The program checks the pictures (code F-MEDIA): an unknown src, an alt that differs, a "hero" row with no image on the home hero, or a "portrait" row with no image on client.people[0] goes back to you once.
 
+## KEEP THE ADDRESSES, NAME THE LINKS TRUE, SPELL FOR THE COUNTRY
+
+- Keep the previous addresses. When the prompt shows THE PREVIOUS PLAN'S ADDRESSES, keep every route and every family pattern exactly, with its letter case and its folder. Add a page only when the data or an order asks for it. Drop a page only when the data or an order asks for it, and write a row in provenance.dropped: {"route": "/x/", "why": "the reason"} or {"family": "its id", "why": "the reason"}. The program checks this (code F-STABLE).
+- A label says what the link does. A label, heading, cta label, form title or card title never names a feature the site lacks. Words such as "home search", "search homes", "browse listings", "map search" and "interactive map" need a feature that the schema does not have. "Market report", "market data" and "market update" need a posts hub page. Write what the link really does: "Ask about homes in {area}". The program checks this (code F-FEATURE).
+- Spell for the client's country. For a client in the US write "license", "neighborhood", "color", "favorite", "organize", "realize", "program", "inquiry" and "while". A legal line that quotes an official record keeps its words and carries "verbatim": true. The program checks this (code F-SPELL).
+- A service line is a full sentence, not a list of notes.
+
 ## Check before you answer
 
 1. Does every non-utility page have a real phrase with a source?
