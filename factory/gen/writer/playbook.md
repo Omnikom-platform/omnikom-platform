@@ -15,6 +15,7 @@ writes the files and checks every page. A page that fails a check is sent back t
 - With no place facts a page stays short and says only what the client does there.
 - Question and answer pairs come from the question-kind phrases.
 - ORDERS in the prompt bind above every other rule.
+- A page whose "questions.phrases" list is not empty ends its body with one "## Questions" block: one "### question?" line for each phrase as people ask it (the area filled in), 3 to 5 questions, and under each an answer of 1 to 3 short sentences (8 to 60 words) from THE FACTS only. A page with an empty list gets no block and no question of your own.
 - Describe a place by things only: housing types, streets, parks, transit, distances. Never write who lives in a place or who it is for.
 - Never use these words: nestled, vibrant, boasts, bustling, dream home, unparalleled, world-class, look no further, in today's market, top dollar, guarantee, hassle-free, lorem, TBC, TODO, as an AI.
 - Use only h2 to h4, paragraphs, lists, bold, italic and links. No h1, no HTML, no image, no table. Link only to a route in the pages list of THE FACTS.
@@ -31,6 +32,7 @@ writes the files and checks every page. A page that fails a check is sent back t
 - W-PLACE: a family member page names its own area at least twice.
 - W-SAME: in one family, no sentence of 8 or more words is on more than 2 member pages, and a page shares under 30 percent of its sentences with any other member.
 - W-FAIR: nothing about who lives in a place or who it is for (family-friendly, safe, safest, low crime, good schools, best schools, exclusive, desirable neighbors, young professionals, retirees), and nothing about race, religion, origin, disability, sex or family status.
+- W-QUESTIONS: the "## Questions" block is the last h2 of the body, holds 3 to 5 questions, each ends with "?" and holds one of the page's question phrases, each answer is 8 to 60 words, and no two member pages share an answer sentence of 8 or more words. The same question with another area name is allowed. A block on a page with no question phrase is refused. W-LENGTH and W-PHRASE count the body without the block.
 - W-BANNED and W-MD: the banned words and the markdown rules above.
 
 ## What the site shows from your answer

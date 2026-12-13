@@ -196,7 +196,8 @@ test('W-SAME across a family: a member that copies another is sent back, with th
   const fake = fakeModel({ tweak: (route, n, page, ctx) => {
     if (route === '/buy/port-wren/' && n === 1) {
       const first = pageFor(ctx.specs.find((s) => s.route === '/buy/alder-bay/'));
-      page.body = first.body + '\nHomes for sale in Port Wren. Port Wren is on the bay.';
+      const own = page.body.includes('\n## Questions') ? page.body.slice(page.body.indexOf('\n## Questions')) : ''; // the page's own block: the copy is the prose
+      page.body = first.body.split('\n## Questions')[0] + '\nHomes for sale in Port Wren. Port Wren is on the bay.\n' + own;
     }
     return page;
   } });
