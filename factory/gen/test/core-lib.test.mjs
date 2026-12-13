@@ -286,5 +286,6 @@ test('view: the form section: fields typed, consent text, hidden fields, draft n
   assert.equal(contact.fields[3].isTextarea, true);
   assert.equal(contact.fields[3].isInput, false);
   assert.equal(view(seedPlan(), '/').page.jsonld.includes('FAQPage'), true);
-  assert.equal(view(seedPlan(), '/contact/').page.jsonld, '');
+  const cj = view(seedPlan(), '/contact/').page.jsonld;   // CORE-SEO: every page has its breadcrumb; contact also the business; no questions, no FAQPage
+  assert.ok(cj.includes('BreadcrumbList') && cj.includes('RealEstateAgent') && !cj.includes('FAQPage'));
 });
