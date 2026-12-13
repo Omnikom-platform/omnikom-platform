@@ -254,6 +254,8 @@ export async function takeTests({ check, cli }) {
     said('a REFUSED (exit 2) of confirm-profile ends the run blocked with the REFUSED line, no child', rn.calls.length === 0 && /'blocked', 'PROFILE-NOT-SIGNED: place p1: REFUSED: no profile with a link was found for place p1'/.test(sqlAll(w)) && r.json.data.took[0].state === 'blocked', r.all.slice(0, 300)); }
   { const w = world([prun([pa('p1', 'yes')])]), rn = runner(0), calls = []; const sp = w.spawn; w.spawn = (c, a, o) => { if (c !== 'psql') calls.push(a); return sp(c, a, o); };
     await go(ARGS, w, rn); said('a new run (no step rows) signs no profile answer', calls.length === 0 && rn.calls.length === 1, JSON.stringify(calls)); }
+  { folder(); const w = rworld({ steps: PSTEPS, run: prun([pa('p1', undefined)]) }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('a confirmed profile answer with no answer text ends the run blocked, no confirm-profile call (never --answer undefined), no child', pcalls(w).length === 0 && rn.calls.length === 0 && /'blocked', 'PROFILE-NOT-SIGNED: place p1 has a confirmed answer but no answer/.test(sqlAll(w)) && r.json.data.took[0].state === 'blocked', r.all.slice(0, 300) + JSON.stringify(pcalls(w).map(a => a.args.slice(2)))); }
   // THE SEAM: the real confirm-profile.mjs writes approved/profile.json from a confirmed yes
   { const skill = join(root, 's' + (n + 1)), here = join(process.env.OMNIKOM_REPO_ROOT || fileURLToPath(new URL('../../..', import.meta.url)), 'skills', 'programmatic-enterprise-web-performance', 'scripts');
     mkdirSync(skill, { recursive: true }); cpSync(here, join(skill, 'scripts'), { recursive: true });

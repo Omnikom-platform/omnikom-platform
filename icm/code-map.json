@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1535,
+    "sources": 1536,
     "unowned": 0
   },
   "files": [
@@ -798,6 +798,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-import.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-lanes.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-timing.mjs","owner":"seo-and-audits","exports":["scenarios"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-writer-faults.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-run-writer.mjs","owner":"seo-and-audits","exports":["MIGRATIONS","SEAM_FNS","WS_KNOWN","fakeSink","nameProblems","paramsOf"],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-sign-by-rule.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-sitemap.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

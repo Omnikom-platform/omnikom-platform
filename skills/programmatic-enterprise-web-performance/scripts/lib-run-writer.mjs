@@ -19,6 +19,7 @@ const OUTBOX = "db-outbox.jsonl";
 const FAMILIES_KEEP_ON_CONNECTION = true;
 const WALL = /I-ANSWER|^S-|does not exist|could not find/;
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
+const msgOf = (e) => String((e && e.message) || e);   // a sink may throw a string or nothing
 const first = (t) => String(t || "").split("\n")[0].trim();
 
 // the outbox file is append-only: a call line {seq, run, take, fn, step, state, args}, then {ack: seq} when sent, {closed: seq} when a newer run or take took it over,
@@ -173,7 +174,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
     if (long.length) notes.push("left out: " + long.length + " (name over 300)");
     if (all.length > LIMITS.docs) { notes.push("evidence: " + LIMITS.docs + " of " + total); all = all.slice(0, LIMITS.docs); }
     const docs = []; let failedUp = 0;
-    for (const f of all) { try { docs.push(await docOf(f.name, f.abs, KIND_STEPS.includes(stepId) ? stepId : "evidence")); } catch (e) { failedUp++; upLeft++; say("DB: upload of " + f.name + " failed: " + e.message); } }
+    for (const f of all) { try { const d = await docOf(f.name, f.abs, KIND_STEPS.includes(stepId) ? stepId : "evidence"); if (d) docs.push(d); else { failedUp++; upLeft++; say("DB: " + f.name + " is over the body limit and the sink has no upload"); } } catch (e) { failedUp++; upLeft++; say("DB: upload of " + f.name + " failed: " + msgOf(e)); } }
     if (failedUp) notes.push("left out: " + failedUp + " (upload failed)");
     return { docs, notes };
   }
@@ -189,12 +190,12 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       if (e.fn === "run_wait" && e.take !== take) { append({ closed: e.seq }); continue; }
       try { await sink.call(e.fn, e.args); } catch (err) {
         if (e.fn === "run_families") {
-          if (WALL.test(String(err.message))) { const code = String(err.message).trim().split(/[\s:]/)[0]; fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + "\n"); say("DB FAMILIES: not written (" + code + ")"); continue; }
+          if (WALL.test(msgOf(err))) { const code = msgOf(err).trim().split(/[\s:]/)[0]; fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + "\n"); say("DB FAMILIES: not written (" + code + ")"); continue; }
           if (FAMILIES_KEEP_ON_CONNECTION) return false;
         }
-        if (err && err.kind === "refused") { append({ refused: e.seq, run, error: first(err.message) }); say("DB: step " + e.step + " refused (" + (err.code || err.state || "refused") + ")"); continue; }
-        append({ stopped: e.seq, run, error: first(err && err.message) });
-        say("DB: step " + e.step + " not sent: " + err.message); return false; }
+        if (err && err.kind === "refused") { append({ refused: e.seq, run, error: first(msgOf(err)) }); say("DB: step " + e.step + " refused (" + (err.code || err.state || "refused") + ")"); continue; }
+        append({ stopped: e.seq, run, error: first(msgOf(err)) });
+        say("DB: step " + e.step + " not sent: " + msgOf(err)); return false; }
       fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + "\n");
     }
     return true;

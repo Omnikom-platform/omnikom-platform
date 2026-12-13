@@ -105,7 +105,8 @@ function signProfiles(ctx, answers, pewp) {
     const v = a.value && typeof a.value === 'object' ? a.value : {}, place = String(a.item || '');
     const by = typeof a.confirmed_by_name === 'string' ? a.confirmed_by_name.trim() : '';
     if (!by || by.includes('@')) return `PROFILE-NOT-SIGNED: place ${place.slice(0, 40)} has a confirmed answer but no staff name to sign it with; confirm it again from the board`;
-    const args = [join(skill, 'scripts', 'confirm-profile.mjs'), pewp, '--place', place, '--answer', String(v.answer)];
+    if (typeof v.answer !== 'string' || !v.answer.trim()) return `PROFILE-NOT-SIGNED: place ${place.slice(0, 40)} has a confirmed answer but no answer text; confirm it again from the board`;
+    const args = [join(skill, 'scripts', 'confirm-profile.mjs'), pewp, '--place', place, '--answer', v.answer.trim()];
     if (typeof v.link === 'string' && v.link.trim()) args.push('--link', v.link.trim());
     args.push('--by', by);
     const r = ctx.spawn(process.execPath, args, { encoding: 'utf8', cwd: skill, env: ctx.env, timeout: 120000 });
