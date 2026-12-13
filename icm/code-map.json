@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1606,
+    "sources": 1607,
     "unowned": 0
   },
   "files": [
@@ -429,7 +429,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/local-requests.mjs","owner":"seo-and-audits","exports":["localRequests"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/wire-local-requests.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/mapsList.mjs","owner":"seo-and-audits","exports":["EXTRACT_JS","cardToData","cidFromHref","parseCard","parseCategoryStreet","parseOpenAndPhone","parseRating","searchMaps","searchUrl","unwrapWebsite","zoomForCellKm"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/mapsList.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/browse-collector-2.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/netr1-grid-trends.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/mapsList.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/collector/src/net.mjs","owner":"seo-and-audits","exports":["ensureBridge","ensureBridgeFor","ensureExits","ensureUsExit","exitStatus","portForExit","stopBridge","usExit"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/wire-local-requests.test.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/src/net.mjs","owner":"seo-and-audits","exports":["ensureBridge","ensureBridgeFor","ensureExits","ensureUsExit","exitStatus","portForExit","stopBridge","usExit"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/exit-warm.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/wire-local-requests.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/pin.mjs","owner":"seo-and-audits","exports":["STATES","applyFit","pageFitsQuery","typedQueryOf"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/bing-reason.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/collect-pin.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/pool.mjs","owner":"seo-and-audits","exports":["pool"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/wire-local-requests.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/src/profile-reader.mjs","owner":"seo-and-audits","exports":["readMaps","saveImage"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/browse-collector-4.test.mjs"],"feature":""},
@@ -463,6 +463,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/collector/test/collect-fit.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/test/collect-import-closure.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/test/collect-pin.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/collector/test/exit-warm.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/test/geofor-seed.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/test/google-typed-callers.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/collector/test/grid-url.test.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
