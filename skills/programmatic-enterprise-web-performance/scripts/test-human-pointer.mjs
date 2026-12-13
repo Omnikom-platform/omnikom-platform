@@ -52,21 +52,22 @@ async function scenarios(dir) {
     const kinds = r.ev.filter((e) => e.k !== "sleep").map((e) => e.k); const nMove = kinds.filter((k) => k === "move").length;
     eq([kinds.slice(0, nMove).every((k) => k === "move"), kinds.slice(nMove)], [true, ["press", "release"]], "4: moves, then press, then release (nothing else)");
     const pr = r.ev.find((e) => e.k === "press"), rl = r.ev.find((e) => e.k === "release"), lm = r.ev[iLast];
-    eq([[lm.x, lm.y], [pr.x, pr.y], [rl.x, rl.y]], [[to.x, to.y], [to.x, to.y], [to.x, to.y]], "4b: the last move, the press and the release are all at the target");
+    eq([lm ? [lm.x, lm.y] : null, [pr.x, pr.y], [rl.x, rl.y]], [[to.x, to.y], [to.x, to.y], [to.x, to.y]], "4b: the last move, the press and the release are all at the target");
     check("4c: the click moved first (at least 8 moves)", nMove >= 8, "moves " + nMove); }
 
   // 5: the pointer position is remembered per io: a second click starts where the first ended, not at the viewport centre
   { const r = rec(9); const t1 = { x: 200, y: 150 }, t2 = { x: 900, y: 600 };
     await humanClick(r.io, { to: t1, rand: r.rand, sleep: r.sleep }); const n1 = r.ev.length;
     await humanClick(r.io, { to: t2, rand: r.rand, sleep: r.sleep });
-    const m2 = moves(r.ev.slice(n1)), d0 = Math.hypot(m2[0].x - t1.x, m2[0].y - t1.y);
+    const m2 = moves(r.ev.slice(n1)), d0 = m2.length ? Math.hypot(m2[0].x - t1.x, m2[0].y - t1.y) : Infinity;
     check("5: the second click's first move is near the first click's target (cursor remembered)", d0 < 0.25 * Math.hypot(t2.x - t1.x, t2.y - t1.y), "first move " + JSON.stringify(m2[0]) + " is " + d0.toFixed(1) + " px from the last target"); }
   // 5b: a first move with no from starts at the viewport centre (1300 x 900 window), not at 0,0
   { const r = rec(3); await humanClick(r.io, { to: { x: 640, y: 440 }, rand: r.rand, sleep: r.sleep });
-    const m = moves(r.ev); check("5b: a fresh pointer starts near the viewport centre, not the corner", Math.hypot(m[0].x - 650, m[0].y - 450) < 120, "first move " + JSON.stringify(m[0])); }
+    const m = moves(r.ev); check("5b: a fresh pointer starts near the viewport centre, not the corner", m.length > 0 && Math.hypot(m[0].x - 650, m[0].y - 450) < 120, "first move " + JSON.stringify(m[0])); }
   return results;
 }
 const MUTANTS = [
+  { name: "m0 teleport: the click presses with no move before it", patches: [{ file: "lib-human-pointer.mjs", from: "await humanMove(io, { from: cursorOf(io), to, rand, sleep });", to: "" }], expect: [/^4b:/, /^4c:/] },
   { name: "m1 a 3-step straight line", patches: [{ file: "lib-human-pointer.mjs", from: "const N = 14 + Math.floor(rand() * 8);", to: "const N = 3;" }], expect: [/^1:/, /^1c:/] },
   { name: "m1b no control-point offset (straight)", patches: [{ file: "lib-human-pointer.mjs", from: "const bend = (0.08 + rand() * 0.17) * dist * (rand() < 0.5 ? -1 : 1);", to: "const bend = 0;" }], expect: [/^1b:/] },
   { name: "m1c constant step timing", patches: [{ file: "lib-human-pointer.mjs", from: "await sleep(stepMs(i, N, rand));", to: "await sleep(10);" }], expect: [/^1c:/] },

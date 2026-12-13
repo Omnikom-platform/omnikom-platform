@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1578,
+    "sources": 1577,
     "unowned": 0
   },
   "files": [
@@ -659,7 +659,6 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan-site.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/golive/search-gate.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan.mjs","owner":"seo-and-audits","exports":[],"tests":["factory/test/mutate.mjs","factory/test/run.mjs","supabase/functions/test/mutate.mjs","supabase/functions/test/staff-beta-plan.test.ts","tools/omnikom-cli/test/mutate-run.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/part-plan.mjs","tools/part-plan/test/plan.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/position.mjs","owner":"seo-and-audits","exports":["REQUIRED_POSITION","checkAnswers"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/probe-live-sorry.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/profile-inputs.mjs","owner":"seo-and-audits","exports":["CHECKS","REQUIRED_IDS","STEPS","contractFile","intakeNeed","loadContract","pickAnswer","rowQuestion","typeOptions","validateContract"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/proof-gates.mjs","owner":"seo-and-audits","exports":["LABELS","proofGates","rootHashes"],"tests":["tools/omnikom-cli/test/fixtures/seo/skill/scripts/proof-gates.mjs","tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/psi.mjs","owner":"seo-and-audits","exports":["readAnswer","readExtras","run"],"tests":["tools/audit/test/metrics.mjs"],"feature":""},

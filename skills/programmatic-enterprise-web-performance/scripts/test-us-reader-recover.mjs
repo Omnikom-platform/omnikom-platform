@@ -99,7 +99,7 @@ test('wallIoFor wires the CDP primitives (reload=ignoreCache, status from naviga
   await io.clickXY(5, 5); assert.equal(conn.calls.click, 1);
   await io.restart(); assert.equal(conn.calls.navigate, 1);
 });
-test('CAPTCHA-1: the wall click is a human move then press then release (no teleport), and wallIoFor hands the page CDP to the nested-frame lookup', async () => {
+T('m6: CAPTCHA-1: the wall click is a human move then press then release (no teleport), and wallIoFor hands the page CDP to the nested-frame lookup', async () => {
   const conn = fakeConn({ status: 200, text: '', image: false, box: null }), ev = [];
   const inner = conn.send; conn.send = async (m, p = {}) => { if (m === 'Input.dispatchMouseEvent') ev.push({ t: p.type, x: p.x, y: p.y }); return inner(m, p); };
   const io = wallIoFor(conn, 'https://x/');
@@ -110,6 +110,17 @@ test('CAPTCHA-1: the wall click is a human move then press then release (no tele
   assert.deepEqual([ev[iPress].x, ev[iPress].y, ev[iPress + 1].x, ev[iPress + 1].y], [321, 123, 321, 123], 'press and release at the target');
   assert.deepEqual([ev[iPress - 1].x, ev[iPress - 1].y], [321, 123], 'the last move settles on the target');
   assert.equal(typeof io.send, 'function', 'wallIoFor passes the page CDP send on, for the nested-frame lookup');
+});
+T('m7: CAPTCHA-1 (HEAD 12-13): a read that hits no wall makes no pointer call, no frame walk and takes no extra wait', async () => {
+  const conn = fakeConn({ status: 200, text: 'results for real estate agent omaha', image: false, box: { x: 10, y: 20, w: 50, h: 50 } });
+  const waits = [], prev = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...a) => { waits.push(ms); return prev(fn, ms, ...a); };
+  let res;
+  try { res = await readWithRecovery(conn, 'https://www.google.com/search?q=x', driver(conn)); } finally { globalThis.setTimeout = prev; }
+  assert.equal(res.blocked, false, 'a results page is read as is');
+  assert.equal(res.recovered, null, 'no wall: the ladder never runs');
+  assert.deepEqual(conn.calls.methods.filter((m) => m === 'Input.dispatchMouseEvent' || m.startsWith('DOM.') || m === 'Page.getFrameTree' || m === 'Page.reload' || m === 'Page.navigate'), [], 'no pointer event, no frame walk, no reload, no restart on a read with no wall');
+  assert.deepEqual(waits, [], 'no wait is added to a read with no wall (no pointer step, no dwell, no nap)');
 });
 test('a wall that held carries its kind and the first 160 characters of its page text; a cleared read carries neither', async () => {
   const sorry = fakeConn({ status: 200, text: 'Our systems have detected unusual traffic from your computer network.\n' + 'y'.repeat(300), image: false, box: null });
