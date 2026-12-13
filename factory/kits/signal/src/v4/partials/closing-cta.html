@@ -1,0 +1,25 @@
+<section id="closing-cta" aria-labelledby="cc-eb">
+  <figure class="cc-ph">
+    <img class="cc-img" src="/assets/stock/home-stone-trees-crop.jpg" alt="" width="1515" height="1251" loading="lazy"><span class="cc-credit">Photo: @@photos.stone.credit@@</span>
+    <figcaption class="cc-line">
+      <img loading="lazy" class="cc-mark" src="/assets/brand/@@slug@@-mark-light.svg" alt="" width="64" height="64">
+      <p id="cc-h" class="display">{{{cc.headingHtml}}}</p>
+      <p>{{cc.lead}}</p>
+    </figcaption>
+  </figure>
+  <div class="wrap cc-wrap">
+    <form class="cc-form" id="cc-form" action="/connect" method="post" novalidate aria-labelledby="cc-fh">
+      <div class="cc-top"><h2 class="eyebrow" id="cc-eb">Talk to @@name.full@@</h2><h3 id="cc-fh" class="sub">Pick a topic to start</h3></div>
+      <fieldset class="cc-topic"><legend class="label">I want to</legend>
+        <div class="cc-seg">{{#contactTopics}}<label class="cc-opt"><input type="radio" name="topic" value="{{value}}"{{#checked}} checked{{/checked}}>{{label}}</label>{{/contactTopics}}</div></fieldset>
+      
+      
+      <small class="note cc-consent">{{{consent.contactHtml}}}</small>
+      <div class="cc-acts">
+        <button class="btn btn-pri" type="submit" id="cc-send">Continue <span class="i arrow"></span></button>
+        <a class="btn btn-sec" href="{{site.tel}}"><span class="i phone"></span>Call {{site.phone}}</a>
+      </div>
+      <p class="sent cc-sent" id="cc-sent" role="status" hidden><span class="i ok"></span><span>Draft: nothing was sent. On the live site this goes to the team.</span></p>
+    </form>
+  </div>
+</section>

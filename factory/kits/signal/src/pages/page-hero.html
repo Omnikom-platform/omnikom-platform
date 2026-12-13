@@ -1,0 +1,13 @@
+<section id="hero" class="hb on-deep pg-hero" aria-labelledby="pg-h1">
+  <div class="hro-photo"><img src="{{hero.photo.src}}" width="{{hero.photo.width}}" height="{{hero.photo.height}}" alt="{{hero.photo.alt}}" fetchpriority="high"><div class="hd-scrim"></div><div class="hb-scrim"></div></div>
+  <div class="wrap hb-in pg-in">
+    <div class="hb-top">
+      <nav class="pg-crumbs" aria-label="Breadcrumb"><ol>{{#hero.crumbs}}<li>{{#href}}<a href="{{href}}">{{name}}</a>{{/href}}{{^href}}<span aria-current="page">{{name}}</span>{{/href}}</li>{{/hero.crumbs}}</ol></nav>
+      <h1 class="hb-h1 pg-h1" id="pg-h1">{{{hero.headingHtml}}}</h1>
+      {{#hero.leadHtml}}<p class="pg-lead">{{{hero.leadHtml}}}</p>{{/hero.leadHtml}}
+      {{?hero.ctas}}<div class="pg-acts">{{#hero.ctas}}<a class="btn {{cls}}" href="{{href}}">{{label}}</a>{{/hero.ctas}}</div>{{/hero.ctas}}
+    </div>
+    <div class="hro-foot"><span class="hro-eho"><span class="i i-sm ic-eho" aria-hidden="true"></span>Equal Housing Opportunity</span><span>{{{hero.photo.creditHtml}}}</span></div>
+    <span class="hro-card pg-sentinel" aria-hidden="true"></span>
+  </div>
+</section>

@@ -1,0 +1,21 @@
+<section id="about-team" aria-labelledby="at-title">
+  <div class="at-row">
+    <div class="at-text">
+      <h2 class="eyebrow" id="at-title">Who we are</h2>
+      <p class="title">{{{at.headingHtml}}}</p>
+      <div class="at-copy">{{{at.bodyHtml}}}</div>
+    </div>
+    <figure class="at-photo">
+      <div class="at-ph"><img src="/assets/stock/@@photos.hills.file@@" width="1800" height="1200" alt="@@photos.hills.alt@@"></div>
+      <figcaption class="note">Photo: @@photos.hills.credit@@</figcaption>
+    </figure>
+  </div>
+
+  <div class="wrap at-team-wrap">
+    <div class="head at-head">
+      <div><p class="eyebrow">The team</p><h3 class="title">Who you<span class="ka">&rsquo;</span>ll <em>work with</em></h3></div>
+      <a class="btn btn-sec" href="/team">Meet the team<span class="i i-sm" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></span></a>
+    </div>
+    <ul class="at-team">{{#team}}<li class="at-p">{{{avHtml}}}<a class="at-pl" href="{{href}}"><b>{{name}}</b></a><span class="at-role">{{{roleHtml}}}</span></li>{{/team}}</ul>
+  </div>
+</section>

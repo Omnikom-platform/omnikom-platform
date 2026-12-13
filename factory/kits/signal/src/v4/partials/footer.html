@@ -1,0 +1,21 @@
+<footer id="footer" class="on-deep ft">
+<div class="wrap ft-in">
+  <div class="ft-top">
+    <div class="ft-brand"><a class="ft-logo" href="/" aria-label="@@name.full@@, home"><img loading="lazy" src="/assets/brand/@@slug@@-wordmark-light.svg" width="280" height="98" alt=""></a>
+      <span class="eyebrow ft-eb">@@hero.eyebrowShort@@</span>
+      <a class="ft-tel" href="{{site.tel}}">{{site.phone}}</a>
+      <a class="ft-msg" href="/connect">Send us a message <span class="i i-sm ic-arrow" aria-hidden="true"></span></a>
+      <a class="ft-ig" href="{{site.instagram}}" rel="noopener"><span class="ft-ic"><span class="i i-sm ic-ig" aria-hidden="true"></span></span><span><span class="vh">@@name.short@@ on Instagram: </span>@@instagram.handle@@</span></a></div>
+    <nav class="ft-pri" aria-label="Footer"><ul><li><a href="/buying">Buy<span class="i i-sm ic-arrow" aria-hidden="true"></span></a></li><li><a href="/selling">Sell<span class="i i-sm ic-arrow" aria-hidden="true"></span></a></li><li><a href="/home_value">Home value<span class="i i-sm ic-arrow" aria-hidden="true"></span></a></li><li><a href="{{home}}#three-ways">Cash offer<span class="i i-sm ic-arrow" aria-hidden="true"></span></a></li><li><a href="/areas-we-serve/">Areas<span class="i i-sm ic-arrow" aria-hidden="true"></span></a></li><li><a href="/team">Team<span class="i i-sm ic-arrow" aria-hidden="true"></span></a></li><li><a href="/financing">Financing<span class="i i-sm ic-arrow" aria-hidden="true"></span></a></li><li><a href="/connect">Contact<span class="i i-sm ic-arrow" aria-hidden="true"></span></a></li></ul></nav>
+  </div>
+  <div class="ft-groups">
+    <h2 class="ft-h">Ten cities</h2>
+    <details class="ft-g cities" open><summary>Ten cities<span class="ft-pm" aria-hidden="true"></span></summary><div class="ft-gi"><ul class="ft-cities">{{#cities}}<li><a href="{{realtor}}">{{name}}</a></li>{{/cities}}</ul></div></details>
+  </div>
+  <div class="ft-legal">
+    <div class="ft-l1"><span class="ft-eho"><span class="i  ic-eho" aria-hidden="true"></span>Equal Housing Opportunity</span><span>{{site.licenceLine}}</span><span>Office: {{site.addressLine}}</span><span>{{{site.brokerLineHtml}}}</span><span>Each office is independently owned and operated.</span><span>{{{site.financingLineHtml}}}</span></div>
+    <div class="ft-wire"><span class="i i-sm ic-alert" aria-hidden="true"></span><span>{{{site.footerNoticeHtml}}}</span></div>
+    <div class="ft-l3"><span>© {{site.year}} {{site.name}}</span><a href="/faq">Questions</a><a href="/reviews">Reviews</a><a href="/blog">Articles</a><a href="/privacy_policy">Privacy</a><a href="/tos">Terms</a><a href="/accessibility-statement/">Accessibility</a></div>
+  </div>
+</div>
+</footer>

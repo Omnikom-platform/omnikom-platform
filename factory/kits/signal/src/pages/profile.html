@@ -1,0 +1,19 @@
+<section class="pg-body" aria-label="About {{profile.name}}">
+  <div class="wrap pg-grid">
+    <div class="pg-prose">
+      <h2>About {{profile.first}}</h2>{{{profile.bioHtml}}}
+      <h2>Cities {{profile.first}} works in</h2>
+      {{?profile.cities}}<ul class="pg-chips">{{#profile.cities}}<li><a class="chip" href="{{realtor}}">{{name}}</a></li>{{/profile.cities}}</ul>{{/profile.cities}}
+      {{^profile.cities}}<p>{{{profile.noCitiesHtml}}}</p>{{/profile.cities}}
+    </div>
+    <aside class="pg-side" aria-label="Contact {{profile.name}}">
+      <div class="pg-card pg-call">{{{profile.avHtml}}}<p class="eyebrow">{{profile.role}}</p>
+        {{#profile.phone}}<a class="pg-tel" href="{{profile.tel}}">{{profile.phone}}</a>{{/profile.phone}}
+        {{#profile.email}}<a class="pg-mail" href="mailto:{{profile.email}}">{{profile.email}}</a>{{/profile.email}}
+        {{#profile.licence}}<small class="note">{{profile.licence.authority}} (<a href="{{profile.licence.source}}" rel="noopener">public record</a>)</small>{{/profile.licence}}
+        {{^profile.licence}}<small class="note">{{{profile.noLicenceHtml}}}</small>{{/profile.licence}}
+        {{#profile.languages}}<small class="note">Languages: {{profile.languages}}</small>{{/profile.languages}}
+        <a class="btn btn-pri" href="#cc-form">Send {{profile.first}} a message</a></div>
+    </aside>
+  </div>
+</section>

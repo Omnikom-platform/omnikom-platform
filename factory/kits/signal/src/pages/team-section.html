@@ -1,0 +1,8 @@
+<section id="team-grid" class="pg-team{{#teamSec.tint}} tint{{/teamSec.tint}}" aria-labelledby="tg-h">
+  <div class="wrap">
+    <div class="head"><div><p class="eyebrow">{{teamSec.eyebrow}}</p><h2 class="title" id="tg-h">{{{teamSec.headingHtml}}}</h2></div>{{#teamSec.allHref}}<a class="btn btn-sec" href="{{teamSec.allHref}}">Meet the team<span class="i i-sm ic-arrow" aria-hidden="true"></span></a>{{/teamSec.allHref}}</div>
+    {{?teamSec.members}}<ul class="at-team">{{#teamSec.members}}<li class="at-p">{{{avHtml}}}<a class="at-pl" href="{{href}}"><b>{{name}}</b></a><span class="at-role">{{{roleHtml}}}</span></li>{{/teamSec.members}}</ul>{{/teamSec.members}}
+    {{^teamSec.members}}<p class="pg-empty">{{{teamSec.emptyHtml}}}</p>{{/teamSec.members}}
+    {{#teamSec.note}}<small class="note">{{{teamSec.note}}}</small>{{/teamSec.note}}
+  </div>
+</section>

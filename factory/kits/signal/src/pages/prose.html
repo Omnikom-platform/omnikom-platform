@@ -1,0 +1,10 @@
+<section class="pg-body" aria-label="{{prose.label}}">
+  <div class="wrap pg-grid">
+    <div class="pg-prose">{{{prose.html}}}</div>
+    <aside class="pg-side" aria-label="Related pages">
+      {{?prose.facts}}<div class="pg-card pg-numbers"><p class="eyebrow">{{prose.factsTitle}}</p><small class="note">The figures on this page: {{prose.factsSource}}</small><div class="note">{{{prose.factsQ}}}</div></div>{{/prose.facts}}
+      {{?prose.related}}<div class="pg-card"><p class="eyebrow">{{prose.relatedTitle}}</p><ul class="pg-links">{{#prose.related}}<li><a href="{{href}}">{{label}}<span class="i i-sm ic-arrow" aria-hidden="true"></span></a></li>{{/prose.related}}</ul></div>{{/prose.related}}
+      <div class="pg-card pg-call"><p class="eyebrow">Talk to an agent</p><a class="pg-tel" href="{{site.tel}}">{{site.phone}}</a><a class="btn btn-pri" href="{{prose.ctaHref}}">{{prose.ctaLabel}}</a><small class="note">{{site.licenceLine}}</small></div>
+    </aside>
+  </div>
+</section>

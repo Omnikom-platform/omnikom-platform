@@ -1,0 +1,46 @@
+<section id="listings" class="ls" aria-labelledby="ls-title">
+ <div class="wrap">
+  <div class="head">
+   <div><p class="eyebrow">{{ls.eyebrow}}</p><h2 class="title" id="ls-title">{{{ls.headingHtml}}}</h2>
+    <p class="lead">{{ls.lead}}</p></div>
+   <a class="ls-all" href="{{ls.searchHref}}">{{ls.searchLabel}}<i class="i i-sm" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></i></a>
+  </div>
+
+  <div class="ls-grid">
+   <div class="ls-own">
+    {{?ls.cards}}<ul class="ls-cards" aria-label="{{ls.cardsLabel}}">{{#ls.cards}}<li class="lcard ls-card"><div class="ph"><img src="{{photo.src}}" width="{{photo.width}}" height="{{photo.height}}" alt="{{photo.alt}}" loading="lazy"><span class="status">{{statusLabel}}</span></div><div class="bd"><p class="ls-k">{{kicker}}</p><a class="cover" href="{{href}}"><span>{{title}}</span></a></div></li>{{/ls.cards}}</ul>{{/ls.cards}}{{^ls.cards}}<p class="ls-none">{{ls.emptyText}}</p>{{/ls.cards}}
+    {{#ls.hasSamples}}<small class="note ls-note">Sample. Your team&rsquo;s own listings go here, added by hand. <span class="ls-tbc">[client to send: your own listings, each with price, address, photos and details]</span></small>{{/ls.hasSamples}}
+   </div>
+
+   <form class="hf" id="home-finder" action="/connect" method="post" novalidate aria-labelledby="hf-h">
+    <div class="hf-top"><p class="eyebrow">Home finder</p><h3 class="sub" id="hf-h">Tell us what you<span class="ka">&rsquo;</span>re looking for</h3>
+     <p>We&rsquo;ll send you matching homes.</p></div>
+    <div class="hf-row">
+     <div class="field"><label for="hf-city">City</label>
+      <div class="hf-sel"><select class="input" id="hf-city" name="city" required aria-describedby="hf-city-e"><option value="">Choose a city</option>{{#finder.cities}}<option value="{{slug}}"{{#selected}} selected{{/selected}}>{{name}}</option>{{/finder.cities}}</select><i class="i i-sm" style="--i:url(/assets/code/icon-chevron.svg)" aria-hidden="true"></i></div>
+      <span class="msg" id="hf-city-e" hidden><i class="i i-sm" style="--i:url(/assets/code/home-value-icon-alert.svg)" aria-hidden="true"></i>Choose a city</span></div>
+     <div class="field"><label for="hf-budget">Budget</label>
+      <div class="hf-sel"><select class="input" id="hf-budget" name="budget"><option value="">Any budget</option>{{#finder.budget}}<option value="{{value}}">{{label}}</option>{{/finder.budget}}</select><i class="i i-sm" style="--i:url(/assets/code/icon-chevron.svg)" aria-hidden="true"></i></div></div>
+    </div>
+    <fieldset><legend>Bedrooms</legend>
+     <div class="hf-seg"><label class="hf-opt"><input type="radio" name="beds" value="" checked>Any</label>{{#finder.beds}}<label class="hf-opt"><input type="radio" name="beds" value="{{value}}">{{label}}</label>{{/finder.beds}}</div></fieldset>
+    <div class="field"><label for="hf-when">When are you moving?</label>
+     <div class="hf-sel"><select class="input" id="hf-when" name="timing">{{#finder.timing}}<option value="{{value}}"{{#selected}} selected{{/selected}}>{{label}}</option>{{/finder.timing}}</select><i class="i i-sm" style="--i:url(/assets/code/icon-chevron.svg)" aria-hidden="true"></i></div></div>
+    <div class="hf-row">
+     <div class="field"><label for="hf-name">Name</label>
+      <input class="input" id="hf-name" name="name" type="text" autocomplete="name" required aria-describedby="hf-name-e">
+      <span class="msg" id="hf-name-e" hidden><i class="i i-sm" style="--i:url(/assets/code/home-value-icon-alert.svg)" aria-hidden="true"></i>Enter your name</span></div>
+     <div class="field"><label for="hf-tel">Phone</label>
+      <input class="input" id="hf-tel" name="phone" type="tel" inputmode="tel" autocomplete="tel" required aria-describedby="hf-tel-e">
+      <span class="msg" id="hf-tel-e" hidden><i class="i i-sm" style="--i:url(/assets/code/home-value-icon-alert.svg)" aria-hidden="true"></i>Enter a 10-digit phone</span></div>
+    </div>
+    <div class="field"><label for="hf-mail">Email</label>
+     <input class="input" id="hf-mail" name="email" type="email" inputmode="email" autocomplete="email" required aria-describedby="hf-mail-e">
+     <span class="msg" id="hf-mail-e" hidden><i class="i i-sm" style="--i:url(/assets/code/home-value-icon-alert.svg)" aria-hidden="true"></i>Enter an email like name@example.com</span></div>
+    <small class="note hf-consent">{{{consent.finderHtml}}}</small>
+    <button class="btn btn-pri" type="submit" id="hf-send">Send me matching homes<i class="i i-sm" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></i></button>
+    <p class="sent hf-sent" id="hf-sent" role="status" hidden><i class="i" style="--i:url(/assets/code/icon-check.svg)" aria-hidden="true"></i><span><b>Draft: nothing was sent.</b> On the live site an agent replies with matching homes.</span></p>
+   </form>
+  </div>
+ </div>
+</section>

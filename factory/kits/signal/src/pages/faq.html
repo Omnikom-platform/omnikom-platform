@@ -1,0 +1,6 @@
+<section class="pg-faq tint" id="questions" aria-labelledby="qa-h">
+  <div class="wrap pg-faq-in">
+    <div><p class="eyebrow">Questions</p><h2 class="title" id="qa-h">{{{faqSec.headingHtml}}}</h2></div>
+    <div class="pg-qa">{{#faqSec.items}}<details{{#_first}} open{{/_first}}><summary>{{question}}<span class="i i-sm" style="--i:url(/assets/code/icon-close.svg)" aria-hidden="true"></span></summary><div class="pg-ans">{{{answerHtml}}}</div></details>{{/faqSec.items}}</div>
+  </div>
+</section>

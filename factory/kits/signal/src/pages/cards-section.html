@@ -1,0 +1,7 @@
+<section class="pg-cards ls" id="{{cardsSec.id}}" aria-labelledby="{{cardsSec.id}}-h">
+  <div class="wrap">
+    <div class="head"><div><p class="eyebrow">{{cardsSec.eyebrow}}</p><h2 class="title" id="{{cardsSec.id}}-h">{{{cardsSec.headingHtml}}}</h2></div><a class="ls-all" href="{{cardsSec.searchHref}}">{{cardsSec.searchLabel}}<i class="i i-sm" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></i></a></div>
+    <ul class="ls-cards pg-grid3" aria-label="{{cardsSec.label}}">{{#cardsSec.cards}}<li class="lcard ls-card"><div class="ph"><img src="{{photo.src}}" width="{{photo.width}}" height="{{photo.height}}" alt="{{photo.alt}}" loading="lazy"><span class="status">{{statusLabel}}</span></div><div class="bd"><p class="ls-k">{{kicker}}</p><a class="cover" href="{{href}}"><span>{{title}}</span></a></div></li>{{/cardsSec.cards}}</ul>
+    {{#cardsSec.hasSamples}}<small class="note ls-note">Sample. Your team&rsquo;s own listings go here, added by hand. <span class="ls-tbc">[client to send: your own listings, each with price, address, photos and details]</span></small>{{/cardsSec.hasSamples}}
+  </div>
+</section>

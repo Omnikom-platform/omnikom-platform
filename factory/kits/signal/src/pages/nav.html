@@ -1,0 +1,4 @@
+<nav class="hd-nav nv" aria-label="Main"><ul class="nv-l">{{#navItems}}
+  <li class="nv-i" data-nv>{{#href}}<a class="nv-a" href="{{href}}">{{label}}</a>{{/href}}<button type="button" class="nv-t{{^href}} nv-t-only{{/href}}" aria-expanded="false" aria-controls="nv-{{id}}">{{^href}}<span>{{label}}</span>{{/href}}{{#href}}<span class="vh">{{label}}: more pages</span>{{/href}}<span class="i i-sm ic-chevron" aria-hidden="true"></span></button>
+    <div class="nv-p mm" id="nv-{{id}}" hidden>{{{panelHtml}}}</div></li>{{/navItems}}
+</ul></nav>
