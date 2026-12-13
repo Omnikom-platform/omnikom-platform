@@ -1,4 +1,4 @@
-// checks.mjs: the page checks of the WRITER (W-FRONT, W-LENGTH, W-PHRASE, W-INVENTED, W-PLACE, W-SAME, W-FAIR, W-BANNED, W-MD).
+// checks.mjs: the page checks of the WRITER (W-FRONT, W-LENGTH, W-PHRASE, W-INVENTED, W-PLACE, W-SAME, W-FAIR, W-BANNED, W-MD, W-FORM, W-SPELL).
 // Each check returns a list of problems [{code, msg}]; an empty list is a pass. A check gives ONE problem per page that lists
 // every hit, so a retry prompt stays short. Node built-ins only; nothing here imports from outside factory/gen.
 
@@ -305,7 +305,63 @@ export function checkMd({ body, fm = {}, routes = [], factText = '' }) {
   return one('W-MD', hits);
 }
 
-// every check of one page. ctx: {entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText}
+
+// ---- W-FORM, W-SPELL (WRITER-4) ------------------------------------------------------------------------------------
+// W-FORM: a page with no form section must not point to a form on the page. hasForm undefined = unknown, nothing is checked.
+const FORM_POINT = /(?<![A-Za-z])(form\s+on\s+this\s+page|form\s+below|form\s+above|the\s+form\s+here|fill\s+in\s+the\s+form|fill\s+out\s+the\s+form|use\s+the\s+form)(?![A-Za-z])/gi;
+export function checkForm({ body, fm = {}, hasForm }) {
+  if (hasForm !== false) return [];
+  const text = [String(body), ...(typeof fm.hero_lede === 'string' ? [fm.hero_lede] : [])].join('\n');
+  const hits = [...new Set([...text.matchAll(FORM_POINT)].map((m) => m[0].toLowerCase().replace(/\s+/g, ' ')))];
+  return one('W-FORM', hits.map((h) => 'the words "' + h + '" point to a form on this page; this page has no form: send the reader to the contact page instead'));
+}
+
+// W-SPELL: the British forms a US client does not use (whole words, any case) and the US form of each
+export const BRITISH = {
+  licence: 'license', licences: 'licenses', licenced: 'licensed', neighbourhood: 'neighborhood', neighbourhoods: 'neighborhoods',
+  colour: 'color', colours: 'colors', centre: 'center', centres: 'centers', favourite: 'favorite', organise: 'organize', organised: 'organized',
+  realise: 'realize', realised: 'realized', programme: 'program', enquiry: 'inquiry', enquiries: 'inquiries', whilst: 'while',
+  metres: 'meters', kilometres: 'kilometers',
+};
+const BRITISH_RE = new RegExp('(?<![A-Za-z])(' + Object.keys(BRITISH).join('|') + ')(?![A-Za-z])', 'gi');
+// the country of the plan: client.country, else client.market (a string, or an object with value or country), else the US privacy standard of the legal block
+export function countryOf(plan) {
+  const c = plan && typeof plan.client === 'object' && plan.client ? plan.client : {};
+  const read = (v) => {
+    if (typeof v === 'string') return v.trim().toUpperCase();
+    if (v && typeof v === 'object') return read(v.value !== undefined ? v.value : v.country);
+    return '';
+  };
+  const a = read(c.country) || read(c.market);
+  if (a) return a;
+  const l = c.legal && typeof c.legal === 'object' ? c.legal : {};
+  return [l.privacy, l.terms].some((x) => typeof x === 'string' && /-us$/i.test(x)) ? 'US' : '';
+}
+const stripNames = (text, names) => {
+  let t = String(text);
+  for (const n of [...new Set((names || []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))].sort((x, y) => y.length - x.length)) t = t.replace(new RegExp(esc(n), 'gi'), ' ');
+  return t;
+};
+const britishIn = (text, names) => [...new Set([...stripNames(text, names).matchAll(BRITISH_RE)].map((m) => m[0].toLowerCase()))];
+const say = (w) => '"' + w + '" (US: "' + BRITISH[w] + '")';
+// expected: the plan's title, description and h1 when known; a British form that is already in the plan's value is the plan's fault
+export function checkSpell({ body, fm = {}, expected = null, country, names = [] }) {
+  if (String(country || '').toUpperCase() !== 'US') return [];
+  const hits = [];
+  for (const k of ['title', 'description', 'h1']) {
+    const p = expected && typeof expected[k] === 'string' ? britishIn(expected[k], names) : [];
+    if (p.length) { hits.push("the plan's " + k + ' has the British spelling ' + p.map(say).join(', ') + '; the writer must copy it, so the plan must change'); continue; }
+    const w = typeof fm[k] === 'string' ? britishIn(fm[k], names) : [];
+    if (w.length) hits.push('the ' + k + ' has the British spelling ' + w.map(say).join(', '));
+  }
+  const w = britishIn(String(body), names);
+  if (w.length) hits.push('the body has the British spelling ' + w.map(say).join(', '));
+  const l = typeof fm.hero_lede === 'string' ? britishIn(fm.hero_lede, names) : [];
+  if (l.length) hits.push('the hero_lede has the British spelling ' + l.map(say).join(', '));
+  return one('W-SPELL', hits);
+}
+
+// every check of one page. ctx: {entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText, hasForm, country, names}
 export function checkPage(ctx) {
   const { entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText } = ctx;
   const text = [String(body), ...strings(fm)].join('\n');
@@ -319,5 +375,7 @@ export function checkPage(ctx) {
     ...checkBanned(text),
     ...checkMd({ body, fm, routes, factText }),
     ...checkQuestions({ body, questions: ctx.questions }),
+    ...checkForm({ body, fm, hasForm: ctx.hasForm }),
+    ...checkSpell({ body, fm, expected, country: ctx.country, names: ctx.names }),
   ];
 }
