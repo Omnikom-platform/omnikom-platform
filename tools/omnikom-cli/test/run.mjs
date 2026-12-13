@@ -20,6 +20,7 @@ import { seoRunTests, RULE_ENGINE_FILES } from './seo-run.mjs';
 import { seoLockWaitTests } from './seo-lock-wait.mjs';
 import { seoSheetAgeTests } from './seo-sheet-age.mjs';
 import { seoMapsNaTests } from './seo-maps-na.mjs';
+import { seoRunOrderTests } from './seo-run-order.mjs';
 import { wrapTests } from './wrap.mjs';
 import { registryTests } from './registry.mjs';
 import { toolkitTests } from './toolkit.mjs';
@@ -2014,6 +2015,7 @@ const MODULES = {
   seoLockWaitTests: () => seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }),
   seoSheetAgeTests: () => seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   seoMapsNaTests: () => seoMapsNaTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  seoRunOrderTests: () => seoRunOrderTests({ check, lib }),
   wrapTests: () => wrapTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   registryTests: () => registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   sessionCheckTests: () => sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
