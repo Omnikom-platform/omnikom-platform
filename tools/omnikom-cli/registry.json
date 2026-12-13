@@ -200,6 +200,19 @@
       "output": "one line per profile: its name and state (warm or worn)",
       "example": "omnikom warm us --dry-run"
     },
+    "warm-panel": {
+      "script": "skills/programmatic-enterprise-web-performance/scripts/warm-panel.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-warm-panel.mjs",
+      "summary": "Start Omnikom profiles, the local panel (127.0.0.1) that shows the exits and browser profiles and opens, marks warm, test-reads and closes them",
+      "usage": "omnikom warm-panel [--port <n>] [--root <folder>]",
+      "args": "none; warm-panel.cmd on the desktop starts it and shows it in a Chrome app window",
+      "flags": {
+        "port": { "value": true, "help": "the local port (default 47600)" },
+        "root": { "value": true, "help": "the folder that holds the profile folders (default %LOCALAPPDATA%)" }
+      },
+      "exits": { "0": "the panel was already running (it keeps serving until stopped)", "2": "wrong command line" },
+      "output": "one line: Omnikom profiles on http://127.0.0.1:<port>",
+      "example": "omnikom warm-panel --port 47600"
+    },
     "stations check": {
       "script": "skills/programmatic-enterprise-web-performance/scripts/station-check.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-station-check.mjs",
       "summary": "One live read per station on one exit: how reached, built link, wall, IP class, as a table",

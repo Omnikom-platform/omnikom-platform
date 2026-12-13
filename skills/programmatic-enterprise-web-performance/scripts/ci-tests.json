@@ -175,5 +175,6 @@
   { "file": "test-run-timing.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-test-guard.mjs", "plain": ["--no-mutants"], "mutants": [] },
   { "file": "test-phrases-from-prep.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 20 },
-  { "file": "test-import-local-rank.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 3 }
+  { "file": "test-import-local-rank.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 3 },
+  { "file": "test-warm-panel.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 3 }
 ]
