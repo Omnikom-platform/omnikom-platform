@@ -12,6 +12,7 @@ import { expandRoutes, collectionEntries } from './lib/routes.mjs';
 import { KINDS } from './lib/types.mjs';
 import { wordsName, parseWords } from './lib/words.mjs';
 import { siteView, menusFor, pageView, makeIndex, val } from './lib/view.mjs';
+import { localize } from './lib/spell.mjs';
 import { readMedia, relOf, picture, creditsHtml, pictureStops } from './lib/media.mjs';
 import { runGates } from './lib/gates.mjs';
 import { readFonts, fontFaceCss, missingFonts, preloadHrefs, findOutsideFonts, FONT_DIR } from './lib/fonts.mjs';
@@ -95,8 +96,8 @@ async function buildInto({ root, out, live, templates }) {
   }
   const media = readMedia(path.join(client, 'media'));
   // credits.json with rows: one page lists every picture, linked in the footer's legal row (the plan's own /photo-credits/ page wins)
-  const CREDITS = '/photo-credits/', creditsPage = media.rows.length > 0 && !seen.has(CREDITS);
-  if (creditsPage) entries.push({ route: CREDITS, type: 'legal', page: { route: CREDITS, type: 'legal', title: 'Photo credits', description: 'Who made each picture on this site and the licence it is used under.', h1: 'Photo credits', phrase: null, channel: null, form: null, sections: [{ kind: 'hero' }, { kind: 'prose' }] }, area: null, familyId: null });
+  const CREDITS = '/photo-credits/', creditsPage = media.publicRows.length > 0 && !seen.has(CREDITS);
+  if (creditsPage) entries.push({ route: CREDITS, type: 'legal', page: { route: CREDITS, type: 'legal', title: 'Photo credits', description: localize(plan, 'Who made each picture on this site and the licence it is used under.'), h1: 'Photo credits', phrase: null, channel: null, form: null, sections: [{ kind: 'hero' }, { kind: 'prose' }] }, area: null, familyId: null });
   const index = makeIndex(plan, entries);
 
   const words = new Map();
@@ -104,7 +105,7 @@ async function buildInto({ root, out, live, templates }) {
     const f = path.join(wordsDir, wordsName(e.route) + '.md');
     if (fs.existsSync(f)) words.set(e.route, parseWords(fs.readFileSync(f, 'utf8'), { route: e.route, facts, name: 'client/words/' + wordsName(e.route) + '.md', area: e.area, media }));
   }
-  if (creditsPage && !words.has(CREDITS)) words.set(CREDITS, { fm: {}, body: '', lede: '', html: creditsHtml(media.rows) });
+  if (creditsPage && !words.has(CREDITS)) words.set(CREDITS, { fm: {}, body: '', lede: '', html: creditsHtml(media.rows, localize(plan, 'Licence')) });
   const collections = new Map();
   for (const e of entries.filter((x) => x.page.collection && x.slug)) {
     const w = words.get(e.route), fm = w ? w.fm : {};
@@ -141,7 +142,7 @@ async function buildInto({ root, out, live, templates }) {
     dropped.push(...v.dropped);
     if (v.longLede) longLede.push(e.route);
     noSize.push(...v.noSize);
-    const rootCtx = { site, page: v.page, menus: menusFor(plan, e.route, { credits: media.rows.length > 0 }) };
+    const rootCtx = { site, page: v.page, menus: menusFor(plan, e.route, { credits: media.publicRows.length > 0 }) };
     let html;
     try {
       const main = v.sections.map((s) => render(partials['section-' + s.kind], [rootCtx, s], partials, 'section-' + s.kind)).join('\n');

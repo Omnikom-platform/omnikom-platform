@@ -28,6 +28,8 @@ export function siteView(plan, { live = false, clientCss = false } = {}) {
   const email = str(contact.email).trim();
   const a = val(contact.address) && typeof val(contact.address) === 'object' ? val(contact.address) : null;
   const legal = c.legal || {};
+  const lineTexts = (legal.lines || []).filter((l) => !l.missing).map((l) => str(l.text).trim().toLowerCase()).filter(Boolean);
+  const sameAsLine = (label) => lineTexts.includes(String(label).trim().toLowerCase());
   return {
     name: str(c.name),
     lang: 'en',
@@ -43,7 +45,8 @@ export function siteView(plan, { live = false, clientCss = false } = {}) {
       if (l.missing || !text) { const q = l.question || 'What is the text of the legal line "' + l.id + '"?'; return { id: String(l.id), text: 'MISSING: ' + q, missing: true, question: q }; }
       return { id: String(l.id), text, missing: false, question: '' };
     }),
-    badges: (legal.badges || []).map((id) => ({ id: String(id), label: badgeLabel(id) })),
+    // a badge that says what a legal line already says is shown once: the line stays, the box goes
+    badges: (legal.badges || []).map((id) => ({ id: String(id), label: badgeLabel(id) })).filter((b) => !sameAsLine(b.label)),
     css: ['/assets/tokens.css', '/assets/site.css'].concat(clientCss ? ['/assets/client.css'] : []),
     js: '/assets/site.js',
     powered: { href: 'https://omnikom.io/', logo: '/assets/omnikom-logo.png', label: 'Powered by' },

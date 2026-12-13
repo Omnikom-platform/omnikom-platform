@@ -37,7 +37,7 @@ const ans = (n, seed) => filler(n, seed);
 const block = (qs) => '## Questions\n\n' + qs.map(([q, a]) => '### ' + q + '\n' + a).join('\n\n');
 const GOOD = [['What streets are in Alder Bay?', ans(12, 1)], ['What home types are in Alder Bay?', ans(12, 2)], ['How do people get around Alder Bay?', ans(12, 3)]];
 const spec = { route: '/areas/alder-bay/', type: 'area', title: 'Living in Alder Bay', description: 'Alder Bay homes', h1: 'Alder Bay', phrase: 'living in alder bay', audience: '', form: null, area: { name: 'Alder Bay', region: 'CA', slug: 'alder-bay' }, sections: [], placeFacts: ['Alder Bay has a harbour.'], thin: false, words: { min: 280, max: 700 } };
-const proseOf = (words, phrase = 'living in alder bay') => '## Alder Bay\n\nLooking for ' + phrase + '? Alder Bay is a town with a harbour in Alder Bay.\n\n' + filler(words, 9);
+const proseOf = (words, phrase = 'living in alder bay') => '## Alder Bay\n\nThis page is about ' + phrase + '. Alder Bay is a town with a harbour in Alder Bay.\n\n' + filler(words, 9);
 function check(body, questions = { required: true, phrases: PH }, over = {}) {
   return checkPage({
     entry: { type: 'area', area: spec.area }, fm: { title: spec.title, description: spec.description, h1: spec.h1 }, body,
@@ -102,7 +102,7 @@ test('W-LENGTH and W-PHRASE count the body without the block; W-MD accepts the b
   assert.deepEqual(codes(checkLength({ body: proseOf(240) + '\n\n' + block(qs), type: 'area' })), ['W-LENGTH']);
   const phraseOnlyInQ = proseOf(300, 'something else') + '\n\n' + block([['What is living in Alder Bay like?', ans(12, 1)], GOOD[1], GOOD[2]]);
   assert.deepEqual(codes(checkPhrase({ body: phraseOnlyInQ, phrase: 'living in alder bay' })), ['W-PHRASE']);
-  const four = proseOf(300, 'living in alder bay, living in alder bay, living in alder bay, living in alder bay');
+  const four = proseOf(300); // WRITER-5: the phrase once (was four times)
   assert.deepEqual(checkPhrase({ body: four + '\n\n' + block([['What is living in Alder Bay like?', ans(12, 1)], GOOD[1], GOOD[2]]), phrase: 'living in alder bay' }), []);
 });
 

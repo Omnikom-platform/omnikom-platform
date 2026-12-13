@@ -1,5 +1,6 @@
 // A stand-in for the model, used only by the writer-*.test.mjs files. It reads the PAGES TO WRITE line of the prompt and answers
-// with invented pages that pass every check (letters-only filler, the phrase once, the area twice, the place facts as bullets).
+// with invented pages that pass every check (letters-only filler, the phrase once in a plain statement, never in a heading, a question or the
+// last paragraph, the area twice, the place facts as bullets, no heading a plan section shows, no contact closing).
 // tweak(route, n, page, ctx) may change the n-th answer for a route (n counts from 1); a tweak returns the page, or a string to send as the whole answer.
 const SYL = ['bar', 'del', 'fon', 'gil', 'hom', 'jan', 'kel', 'lor', 'mis', 'nor', 'pel', 'quin', 'ros', 'sul', 'tev', 'vor', 'wel', 'yor', 'zan', 'cor'];
 const word = (i) => SYL[i % 20] + SYL[(i * 7 + 3) % 20] + SYL[Math.floor(i / 20) % 20] + SYL[Math.floor(i / 400) % 20];
@@ -24,7 +25,7 @@ const sayIt = (phrase) => {
 
 export function pageFor(spec) {
   const where = spec.area ? ' in ' + spec.area.name : '';
-  const parts = ['## ' + spec.h1, '', (spec.phrase ? 'Looking for ' + sayIt(spec.phrase) + '? ' : 'Here is how it works. ') + 'This is what the work looks like' + where + '.'];
+  const parts = ['## How the work goes', '', (spec.phrase ? 'This page is about ' + sayIt(spec.phrase) + '. ' : 'Here is how it works. ') + 'This is what the work looks like' + where + '.'];
   if (spec.placeFacts.length) parts.push('', ...spec.placeFacts.map((f) => '- ' + f));
   const closing = spec.area ? 'Ask about ' + spec.area.name + ' on the [home page](/).' : 'Start on the [home page](/).';
   const used = count(parts.join('\n')) + count(closing);

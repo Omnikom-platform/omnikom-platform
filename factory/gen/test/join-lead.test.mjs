@@ -35,7 +35,7 @@ for (const [name, post] of [['urlencoded', asUrl], ['multipart', asMulti]]) {
     assert.match(res.headers.get('content-type'), /^text\/html/);
     assert.match(res.headers.get('x-robots-tag'), /noindex/);
     const html = await res.text();
-    assert.match(html, /This draft does not send\. Nothing left your browser\./);
+    assert.match(html, /This draft does not send\. Your message was not passed on to anyone\./);
     assert.match(html, /<h1>/);
     assert.equal(calls.length, 0, 'fetch is never called in a draft');
   });
@@ -44,7 +44,7 @@ for (const [name, post] of [['urlencoded', asUrl], ['multipart', asMulti]]) {
     const res = await post(FIELDS, assets('/thank-you/'));
     assert.equal(res.status, 200);
     assert.equal(res.headers.get('location'), null);
-    assert.match(await res.text(), /This draft does not send\. Nothing left your browser\./);
+    assert.match(await res.text(), /This draft does not send\. Your message was not passed on to anyone\./);
     assert.equal(calls.length, 0);
   });
   test(name + ' draft: the site holds assets but no thank-you page: the plain page, not a 303', async () => {

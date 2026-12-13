@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 const ENDPOINT = 'https://fonts.googleapis.com/css2?family=';
-const GAP_MS = 2000;
+export const GAP_MS = 2000;
 
 // "Lato:400,700;Open Sans" -> [{name: 'Lato', weights: ['400', '700']}, {name: 'Open Sans', weights: ['400']}]
 export function parseFamilies(s) {
@@ -76,7 +76,7 @@ export async function getFonts({ families, out, http, sleep = (ms) => new Promis
   return rows;
 }
 
-const realHttp = {
+export const realHttp = {
   async text(url, headers) { const r = await fetch(url, { headers, signal: AbortSignal.timeout(30000) }); return { status: r.status, body: await r.text() }; },
   async bytes(url, headers) { const r = await fetch(url, { headers, signal: AbortSignal.timeout(30000) }); return { status: r.status, body: Buffer.from(await r.arrayBuffer()) }; },
 };
