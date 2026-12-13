@@ -5,7 +5,7 @@ import { setLiveExits, swapOnCatch } from './transport.mjs';
 import { pool } from './pool.mjs';
 import { laneCap } from './exits.mjs';
 import path from 'node:path';
-import { runStage2, runBeside, boundFromEnv, MIN_GAP_MS } from './stage2.mjs';
+import { runStage2, runBeside, boundFromEnv, liveLogger, MIN_GAP_MS } from './stage2.mjs';
 import * as src from './sources.mjs';
 import { writeSnapshot } from './snapshot.mjs';
 import { mapsGrid, trends, social, reputation, ads, indexCoverage } from './sources-extra.mjs';
@@ -54,7 +54,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
   const capped = (list) => (only && seedLimit ? list.slice(0, seedLimit) : list);
   validateProfile(profile);
   const t0 = Date.now();
-  const clog = (m) => console.error('[collect] ' + m + ' +' + ((Date.now() - t0) / 1000).toFixed(1) + 's');
+  const clog = liveLogger(pewpDir ? path.join(pewpDir, 'seo-run', 'capture-collect.live.log') : null, t0);   // BING-REASON: each line also lands in the step's live log as it happens
   const exitChk = await ensureExits(exits);     // fail-closed per lane: base us mandatory, dead lanes dropped, never the real IP
   exits = exitChk.live;
   setLiveExits(exits);                           // the ONE transport swaps fetchDirect onto these verified-live lanes
