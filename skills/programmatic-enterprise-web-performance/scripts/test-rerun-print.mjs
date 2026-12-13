@@ -109,7 +109,8 @@ async function scenarios(dir, mu) {
       const events = [], ls = [], servers = [], signals = [];
       const base = tmp;   // run-* profile folders: none may be left when the line prints
       const lockF = path.join(base, "omnikom-chrome-us-a.lock");   // PROFILE-WARM: the pool's lock of the warm profile is held through the Edge cleanup and freed before the line prints
-      const pool = { pick: async () => { fs.writeFileSync(lockF, "{}"); return { name: "omnikom-chrome-us-a", dir: warmDir, release: async () => { fs.rmSync(lockF, { force: true }); } }; }, onClean() {}, onHeldWall: async () => {} };
+      const lease = async () => { fs.writeFileSync(lockF, "{}"); return { name: "omnikom-chrome-us-a", exit: "us", dir: warmDir, release: async () => { fs.rmSync(lockF, { force: true }); } }; };   // ROTATE: the launcher leases through pickAny unless the caller pins its exit
+      const pool = { pick: lease, pickAny: lease, onClean() {}, onHeldWall: async () => {} };
       const spawnE = (_exe, args) => {
         const dirArg = args.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);
         const srv = http.createServer((req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:" + srv.address().port + "/devtools/browser/x" })); });
@@ -155,7 +156,7 @@ async function scenarios(dir, mu) {
 }
 
 const MUTANTS = [
-  { name: "sources drops recovered and edgePid", patches: [], srcPatch: { file: "sources.mjs", from: "recovered: r && r.recovered, edgePid: r && r.edgePid };", to: "recovered: undefined, edgePid: undefined };" }, expect: [/^P1:/, /^P2:/, /^P3:/] },
+  { name: "sources drops recovered and edgePid", patches: [], srcPatch: { file: "sources.mjs", from: "recovered: r && r.recovered, edgePid: r && r.edgePid, leasedExit: r && r.leasedExit };", to: "recovered: undefined, edgePid: undefined, leasedExit: r && r.leasedExit };" }, expect: [/^P1:/, /^P2:/, /^P3:/] },
   { name: "withEdge does not pass the pid", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "work(conn, { runId, port, pid: proc.pid, profile, exit: exitName })", to: "work(conn, { runId, port, profile, exit: exitName })" }, expect: [/^P4:/] },
   { name: "usSerpFallback adds the keys without an Edge", patches: [], srcPatch: { file: "us-browser-fallback.mjs", from: "fb && fb.edgePid != null ? {", to: "fb ? {" }, expect: [/^P5:/] },
   { name: "the read is not handed the abort signal", patches: [], srcPatch: { file: "sources.mjs", from: "signal: job.signal, socksPort", to: "socksPort" }, expect: [/^T1:/] },

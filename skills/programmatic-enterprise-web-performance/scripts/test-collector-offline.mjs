@@ -46,6 +46,12 @@ const OFFLINE = [
   'test/rv-col-f3-trends-geo.test.mjs',   // Trends geo follows the region of the run (fake page)
   'test/chrome-swap.test.mjs',   // CHROME-SWAP: Chrome launcher, start page, fresh pool profiles, signed-in refusal, clean lane (fakes, temp folders)
   'src/stage2.test.mjs',              // stage 2: plan line, stop at 0 s, one outcome line per browser job (stub browserJob)
+  'test/bing-reach-channel.test.mjs',   // COLLECT-FIT: reach reads run in the installed Edge (fake readChannel/browserJob, no browser)
+  'test/bing-reason.test.mjs',   // BING-REASON: every ERROR job line says why; Bing's rewrite accepted only with phrase, city and state (fakes)
+  'test/collect-fit.test.mjs',   // COLLECT-FIT: keep gathered pages, fit the queue, Google never reads one exit twice inside the gap (fakes)
+  'test/collect-pin.test.mjs',   // COLLECT-FIT PIN: local queries typed "City, ST"; PASS only when the page is for the typed query (synthetic rows)
+  'test/exit-warm.test.mjs',   // ensureExits retries a slow first answer from the base us exit (fakes)
+  'test/snapshot-captures.test.mjs',   // SNAPSHOT-CAPTURES: one finished snapshot replays into the capture files (synthetic client, temp folders)
 ];
 const SKIP_BROWSER = [
   'src/bing-local.test.mjs',          // -> bing-local.mjs -> engine.mjs (patchright)
