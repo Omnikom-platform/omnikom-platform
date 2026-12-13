@@ -191,6 +191,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       try { await sink.call(e.fn, e.args); } catch (err) {
         if (e.fn === "run_families") {
           if (WALL.test(msgOf(err))) { const code = msgOf(err).trim().split(/[\s:]/)[0]; fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + "\n"); say("DB FAMILIES: not written (" + code + ")"); continue; }
+          if (err && err.kind === "refused") { append({ refused: e.seq, run, step: "families", error: first(msgOf(err)) }); say("DB FAMILIES: refused and not sent (" + (err.code || "refused") + ")"); continue; }   // a refusal that matches no wall pattern: the family call is settled as refused, never kept to block the later calls, and finish() names it
           if (FAMILIES_KEEP_ON_CONNECTION) return false;
         }
         if (err && err.kind === "refused") { append({ refused: e.seq, run, error: first(msgOf(err)) }); say("DB: step " + e.step + " refused (" + (err.code || err.state || "refused") + ")"); continue; }
