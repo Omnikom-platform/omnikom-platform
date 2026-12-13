@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1524,
+    "sources": 1528,
     "unowned": 0
   },
   "files": [
@@ -1503,6 +1503,10 @@
     {"path":"tools/site-sign/sign-site.mjs","owner":"cli-and-testing","exports":["REGISTER_UNSET","check","keyFunction","lockJs","marks","onRequest","stripHeaders","treeHash"],"tests":["tools/site-sign/deploy-signed.test.mjs","tools/site-sign/seal-site.test.mjs","tools/site-sign/sign-site.test.mjs"],"feature":""},
     {"path":"tools/site-sign/sign-site.test.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/staging-extensions.mjs","owner":"platform-build","exports":[],"tests":["tools/test/test-pgenv-clean.mjs"],"feature":""},
+    {"path":"tools/standing-orders/no-paid-data.mjs","owner":"cli-and-testing","exports":["ALLOW","scan","trackedFiles"],"tests":["tools/standing-orders/no-paid-data.test.mjs"],"feature":""},
+    {"path":"tools/standing-orders/no-paid-data.test.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
+    {"path":"tools/standing-orders/run.mjs","owner":"cli-and-testing","exports":[],"tests":["tools/standing-orders/run.test.mjs"],"feature":""},
+    {"path":"tools/standing-orders/run.test.mjs","owner":"cli-and-testing","exports":[],"tests":[],"feature":""},
     {"path":"tools/team-kit/agent-anchor.mjs","owner":"clients","exports":[],"tests":["tools/omnikom-cli/test/impact-stamp-hooks.mjs"],"feature":""},
     {"path":"tools/team-kit/agent-role.mjs","owner":"clients","exports":["detectRole","gapRows","isTmp","leadSessionId","loadRoles","matchesAny","normPath","phaseRows","projectRoot","readStdinJson","readText","relToRoot"],"tests":[],"feature":""},
     {"path":"tools/team-kit/boot.mjs","owner":"clients","exports":["TEAM","bootPrompt"],"tests":[],"feature":""},
