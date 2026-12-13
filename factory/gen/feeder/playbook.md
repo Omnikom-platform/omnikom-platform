@@ -12,7 +12,11 @@ SHAPE of the example. Never copy its words, names, numbers or colours into your 
 
 ## Step 1: read the digest
 
-Read every part: client, areas, services, phrases, rivals, existingPages, brand, reviews, legal, notes, absent.
+Read every part: client, areas, services, audiences, phrases, rivals, marketplaces, existingPages, menu, snapshot, brand, reviews, legal, notes, absent, cut.
+"audiences" are the groups of visitors the business serves. "marketplaces" are listing sites: they are not rivals. Do not list them as rivals.
+A phrase may carry "audience", "place", "engines" (the search tools that gave it), "intent", "winningPageType" and "targetPage".
+A fact, service, area or audience with "draft": true came from an unconfirmed draft. It may shape a page. Never print it as a claim, a licence, a number or contact data.
+A fact with "confirmed": true was confirmed by the owner.
 "phrases" are searches that people make, with a volume where one is known. "notes" may say that a data step was blocked.
 "absent" lists files that were not found. Treat what is absent as unknown. Do not guess it.
 
@@ -31,6 +35,12 @@ List the channels (for example city search pages, direct and referral).
 
 The style is a theme from the business's own colours, faces, photos and tone.
 - Use digest.brand first. Use digest.notes second.
+- The client's own site was read when digest.snapshot is not null: it names the snapshot folder, the pages read and the pages found. Each colour, face and photo from it has a source file. brand.logo, brand.voice and brand.platform are always lists; they are empty when no snapshot was read.
+- PALETTE from brand.colours. Take bg or surface from the most used non-white, non-black colour with where "background". Take accent from the most used strong colour. Take ink from the text colour (where "color"). Pure white and pure black are flagged: use them only when nothing else fits, and say so in "why". Every value gets "from": the source file. Check that ink on bg has a contrast of 4.5:1 or more. When you must adjust a colour to reach it, say so in "why".
+- FACES from brand.fonts. The face with role "display" is the heading face. Name a face as it is only when you can confirm that it is open licence. A face you cannot confirm becomes a default: the nearest open face, with the reason in "why".
+- PHOTO and TONE from digest.brand.photos (alt text, file names) and digest.brand.voice (the home page's h1, h2 and description). These are samples of the client's own words. Do not copy them as claims.
+- The brokerage or platform template is not the client. digest.brand.platform lists what tells them apart: the generator, the stylesheet and script hosts that are not the client's, a "powered by" or brokerage line, a response header. Every colour and face has an "origin": "template-stylesheet" (from a stylesheet or a style block that every page shares) or "inline" (from an inline style or a page's own block). Every photo has hints: alt, file, place (header, footer or main), ownHost.
+- A style value that comes from the brokerage or platform template says so in "from": "brokerage template: FILE". A value from the client's own marks says "client's own: FILE". You may use brokerage colours. You must say which is which. style.direction.signature says in one sentence which marks are the client's and which are the template's.
 - Every style value is {"value": ..., "from": "the source file"} when the digest shows it.
 - A style value that the digest does not show is a default that you chose: {"value": ..., "default": true, "why": "..."}.
   Never leave a value blank. Never mark a guess as sourced.
@@ -46,10 +56,20 @@ Choose the pages that a business of this kind and rhythm needs: home, about, one
 legal pages, a 404 page, and a posts hub only when the digest shows content to publish.
 - Every page except contact, legal and notfound needs a "phrase": a real phrase from digest.phrases, with its source.
   No phrase, no page. Never write a phrase that is not in the digest.
-- Use the client's own route names when digest.existingPages shows them. Keep those routes. A new page gets a route
+- Use the client's own route names when digest.existingPages shows them and the page still serves the offer. Keep those routes. A new page gets a route
   in the same style.
-- Use a family (programmatic pages, one per area) only where the phrases show demand for each area. One family needs one
-  phrase pattern that the digest supports, for example "homes for sale in {area}". Areas without demand get no page.
+- Every page of the plan names the phrase it targets and the audience it serves. Take the audience from digest.audiences or from the phrase.
+- Follow the client's own menu names (digest.menu) where the pages still exist. A menu item for a page that is not in the plan is not used.
+- SERVICES: when digest.services is empty, derive the service list from client.offer and from the phrases' kind, template
+  and audience groups. Mark each one as derived, with its source (the offer fact or the phrase rows it came from), and never leave the site without service pages.
+- FAMILIES for a local business: each service that has per-place phrases (phrases of that service with a "place") gets its own
+  family /{service}/{area}/ over EVERY area in digest.areas, not only the areas whose phrase has a volume. The family's phrase
+  pattern comes from those phrases. A member area with no phrase of its own is named as "area from the client's own list", with
+  the digest.areas row as its source. When the client's existing site already has a route for that service or its hub
+  (digest.existingPages, digest.menu), keep that route name.
+- For a business that is not local, use a family (one page per area) only where the phrases show demand for each area. One
+  family needs one phrase pattern that the digest supports, for example "homes for sale in {area}".
+- LEGAL pages are /privacy/ and /terms/, unless the client's existing names for them are in digest.menu; then keep those names.
 - Each page and family has a title (60 characters or fewer), a description, one h1, a channel, a form id or null, and
   sections. Use only the section kinds and page types that the schema lists.
 - Put {area} and {region} in family text where the area name belongs.

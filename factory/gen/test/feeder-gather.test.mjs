@@ -18,7 +18,7 @@ function tmp(tag) { return fs.mkdtempSync(path.join(os.tmpdir(), 'feeder-' + tag
 function gather(args, script = GATHER) {
   const dir = tmp('out');
   const out = path.join(dir, 'digest.json');
-  const r = spawnSync(process.execPath, [script, ...args, '--out', out], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  const r = spawnSync(process.execPath, [script, ...args, ...(args.includes('--snapshot') ? [] : ['--no-snapshot']), '--out', out], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
   const digest = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : null;
   return { status: r.status, stdout: r.stdout, stderr: r.stderr, digest, text: fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : '', out };
 }
@@ -86,7 +86,7 @@ test('it never invents and never fills a blank', () => {
   assert.deepEqual(Object.keys(r.digest.client), ['name']);
   assert.deepEqual(r.digest.areas, []);
   assert.deepEqual(r.digest.phrases, []);
-  assert.deepEqual(r.digest.brand, { colours: [], fonts: [], tone: [], photos: [] });
+  assert.deepEqual(r.digest.brand, { colours: [], fonts: [], tone: [], photos: [], logo: [], voice: [], platform: [] });
   assert.ok(r.digest.absent.includes('targets.json'));
 });
 
@@ -120,9 +120,9 @@ test('the digest is capped; phrases go by volume first and the cut is said', () 
   const clusters = [];
   for (let i = 0; i < 400; i++) clusters.push({ primaryQuery: 'phrase number ' + i, volume: i, location: 'Alder Bay, OR' });
   fs.writeFileSync(path.join(run, 'targets.json'), JSON.stringify({ clusters }));
-  const r = gather(['--run', run, '--cap', '6000']);
+  const r = gather(['--run', run, '--cap', '30000']); // 120 phrases always stay (FEEDER-STYLE cut order), so the cap is above their size
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(Buffer.byteLength(r.text) <= 6000, 'size ' + Buffer.byteLength(r.text));
+  assert.ok(Buffer.byteLength(r.text) <= 30000, 'size ' + Buffer.byteLength(r.text));
   assert.ok(r.digest.cut.phrases > 100, JSON.stringify(r.digest.cut));
   assert.equal(r.digest.cut.phrases + r.digest.phrases.length, 400);
   assert.equal(r.digest.phrases[0].text, 'phrase number 399', 'the biggest volume stays');

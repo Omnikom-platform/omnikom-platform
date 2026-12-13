@@ -1,0 +1,19 @@
+{
+  "clusters": [
+    {
+      "primaryQuery": "dentist in quillon heights",
+      "volume": 90,
+      "location": "Quillon Heights, WA",
+      "intent": "local",
+      "winningPageType": "service-area",
+      "targetPage": "/dentist/quillon-heights/"
+    },
+    {
+      "primaryQuery": "clear aligners cost",
+      "volume": 30,
+      "intent": "price",
+      "winningPageType": "guide",
+      "targetPage": "/aligners/cost/"
+    }
+  ]
+}
