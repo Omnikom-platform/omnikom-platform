@@ -55,11 +55,16 @@ export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch
     run = id;
   }
 
+  // one meaning: a failure throws, the refusal text in the message; call and rows share this one line (the mutant row "sink: a refusal answered, not thrown" hits both)
+  function must(r) {
+    if (!r.ok) throw callFailure(r, safe);
+    return r;
+  }
+
   async function call(fn, args = {}) {
     if (!/^[a-z_][a-z0-9_]*$/.test(fn)) throw new Usage('the sink calls a service function by its plain name');
     if (fn !== 'run_import') needRun(`the call ${fn}`);
-    const r = sql.scalar(buildCall(fn, args));
-    if (!r.ok) throw callFailure(r, safe);   // one meaning: a failure throws, the refusal text in the message
+    const r = must(sql.scalar(buildCall(fn, args)));
     return r.value === undefined || r.value === '' ? null : r.value;   // job 10b: the function's value (run_import: the run id, run_end: the state), null for a void one
   }
 
@@ -92,7 +97,7 @@ export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch
   }
 
   // a read for the commands that must look before they claim (seo resume by command): the rows of one select, a failure throws
-  async function rows(q) { const r = sql.rows(q); if (!r.ok) throw callFailure(r, safe); return r.rows; }
+  async function rows(q) { return must(sql.rows(q)).rows; }
 
   return { call, upload, rows, setRun, worker, get runId() { return run; } };
 }
