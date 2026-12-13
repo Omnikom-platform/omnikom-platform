@@ -134,7 +134,11 @@ const CASES = [
   ['P-LEGAL', 'legal line text not a fact', (p) => { p.client.legal.lines[0].text = 'see office'; }],
   ['P-SCHEMA', 'legal line id blank', (p) => { p.client.legal.lines[0].id = ' '; }],
   ['P-FORM', 'page form that is not a form id', (p) => { firstWith(p.pages, (x) => typeof x.form === 'string').form = 5; }, true], // the schema's type catches this one
-  ['P-CLAIM', 'stats item that is not an object', (p) => { const s = p.pages[0].sections.find((x) => x.kind === 'stats'); s.items[0] = null; }],
+  ['P-CLAIM', 'stats item that is not an object', (p) => { const s = p.pages[0].sections.find((x) => x.kind === 'stats'); s.items[0] = null; }],  // CHECK-FIX: client.url is an https URL (a plain string or a fact), optional in a draft
+  ['P-SCHEMA', 'client url that is http, not https', (p) => { p.client.url = 'http://marlow-finch.example/'; }],
+  ['P-SCHEMA', 'client url that is not a string', (p) => { p.client.url = 5; }],
+  ['P-SCHEMA', 'client url fact whose value is not an https URL', (p) => { p.client.url = { value: 'marlow-finch.example', source: 'intake 2026-12-13' }; }],
+  ['P-FACT', 'client url fact with no source', (p) => { p.client.url = { value: 'https://marlow-finch.example/' }; }],
 ];
 // what a JSON Schema can say: shape and sources. It cannot say that a link names a page, a form id exists or a route is used once.
 const SCHEMA_CATCHES = new Set(['P-SCHEMA', 'P-FACT', 'P-STYLE', 'P-LEGAL', 'P-CLAIM', 'P-PHRASE', 'P-TYPE']);
@@ -214,4 +218,27 @@ test('CLI: exit 0 on a valid plan, 1 with one line per problem, 2 on usage', () 
   assert.equal(cli().status, 2);
   assert.equal(cli(join(HERE, 'bad-plans', 'missing.json')).status, 2);
   assert.equal(cli('a', 'b').status, 2);
+});
+
+test('CHECK-FIX: sms: links pass where tel: and mailto: pass', () => {
+  const plan = clone(load('marlow-finch'));
+  plan.menus.header.items[1].href = 'sms:+15550100';
+  plan.menus.footer.legal[0].href = 'SMS:+15550100';
+  assert.deepEqual(validatePlan(plan), []);
+  assert.equal(schemaAccepts(plan), true);
+});
+
+test('CHECK-FIX: client.url is optional (a draft) and, when given, an https URL as a string or as a fact', () => {
+  for (const name of FIXTURES) {
+    const none = clone(load(name));
+    delete none.client.url;
+    assert.deepEqual(validatePlan(none), []);
+    assert.equal(schemaAccepts(none), true);
+    for (const url of ['https://marlow-finch.example/', { value: 'https://marlow-finch.example', source: 'intake 2026-12-13' }]) {
+      const plan = clone(load(name));
+      plan.client.url = url;
+      assert.deepEqual(validatePlan(plan), [], JSON.stringify(url));
+      assert.equal(schemaAccepts(plan), true, JSON.stringify(url));
+    }
+  }
 });

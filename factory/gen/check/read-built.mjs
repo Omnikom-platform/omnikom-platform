@@ -86,23 +86,44 @@ const decode = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
 const clean = (s) => decode(s.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 const blockOf = (html, tag) => { const m = new RegExp('<' + tag + '\\b[^>]*>([\\s\\S]*?)</' + tag + '>', 'i').exec(html); return m ? m[1] : null; };
 
-// links in a fragment as [{label, href, children}]; a nested list after a link becomes that link's children
-export function linksOf(fragment) {
+// What one link says: its label is its first text piece (or its heading), the rest of its text is its note (a description).
+// Pieces are cut at every tag except inline emphasis; pictures, icons and scripts carry no text.
+const INLINE = /^\/?(b|strong|em|i|u|small|mark|sup|sub|abbr|cite|wbr)$/i;
+function labelAndNote(inner) {
+  const bare = inner.replace(/<(svg|picture|script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<img\b[^>]*>/gi, ' ');
+  const heading = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/i.exec(bare);
+  const rest = heading ? bare.replace(heading[0], ' \u0001 ') : bare;
+  const cut = rest.replace(/<(\/?[a-z][a-z0-9]*)\b[^>]*>/gi, (m, t) => (INLINE.test(t) ? '' : '\u0001'));
+  const pieces = cut.split('\u0001').map((p) => clean(p)).filter(Boolean);
+  if (heading) return { label: clean(heading[2]), note: pieces.join(' ') };
+  return { label: pieces[0] || '', note: pieces.slice(1).join(' ') };
+}
+
+// links in a fragment as [{label, href, children, note?}]. A list inside an item (a nested list, or a mega-menu panel) holds that item's
+// children; the item is the first link of its <li>. In the header any other link in the same <li> (a panel's call-to-action) is not a
+// menu entry; a footer is a set of places to go, so there every link counts ({ panels: false }).
+export function linksOf(fragment, { panels = true } = {}) {
   const root = [];
-  const lists = [root];
-  let last = null;
-  const re = /<(\/?)(ul|ol)\b[^>]*>|<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+  const frames = [{ arr: root, head: null, inLi: false }];
+  const top = () => frames[frames.length - 1];
+  const re = /<(\/?)(ul|ol|li)\b[^>]*>|<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   let m;
   while ((m = re.exec(fragment))) {
+    const f = top();
     if (m[2]) {
-      if (m[1]) { if (lists.length > 1) lists.pop(); last = null; }
-      else if (last) lists.push(last.children);
-      else lists.push(lists[lists.length - 1]);
+      const tag = m[2].toLowerCase();
+      if (tag === 'li') { f.inLi = !m[1]; f.head = null; }
+      else if (m[1]) { if (frames.length > 1) frames.pop(); }
+      else frames.push({ arr: f.head ? f.head.children : f.arr, head: null, inLi: false });
     } else {
       const href = /\bhref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(m[3]);
       if (!href) continue;
-      last = { label: clean(m[4]), href: decode(href[2] ?? href[3] ?? href[4] ?? ''), children: [] };
-      lists[lists.length - 1].push(last);
+      if (panels && f.inLi && f.head) continue;
+      const { label, note } = labelAndNote(m[4]);
+      const item = { label, href: decode(href[2] ?? href[3] ?? href[4] ?? ''), children: [] };
+      if (note) item.note = note;
+      f.arr.push(item);
+      f.head = item;
     }
   }
   return root;
@@ -111,7 +132,7 @@ function menusOf(homeHtml) {
   const header = blockOf(homeHtml, 'header');
   const nav = header ? blockOf(header, 'nav') : null;
   const footer = blockOf(homeHtml, 'footer');
-  return { header: nav ? linksOf(nav) : [], footer: footer ? linksOf(footer) : [] };
+  return { header: nav ? linksOf(nav) : [], footer: footer ? linksOf(footer, { panels: false }) : [] };
 }
 
 // ---- tokens
@@ -154,12 +175,21 @@ function tokensOf(site, homeHtml) {
   return { colors: [...new Set([...colors, ...used])], fonts: [...new Set([...fonts, ...usedFonts])] };
 }
 
+// the site's own host, from the home page's canonical link (or og:url); no "www."; null when the page names none
+function hostOf(home) {
+  const tag = [...home.matchAll(/<link\b[^>]*>/gi)].map((x) => x[0]).find((t) => /rel\s*=\s*["']?canonical/i.test(t));
+  const og = [...home.matchAll(/<meta\b[^>]*>/gi)].map((x) => x[0]).find((t) => /property\s*=\s*["']og:url/i.test(t));
+  const h = /\b(?:href|content)\s*=\s*["']([^"']+)["']/i.exec(tag || og || '');
+  try { return h ? new URL(decode(h[1])).host.toLowerCase().replace(/^www\./, '') : null; } catch { return null; }
+}
+
 export function readBuilt(site) {
   if (!existsSync(site) || !statSync(site).isDirectory()) throw new Error('not a folder: ' + site);
   const routes = routesOf(site);
   const homePath = join(site, 'index.html');
   const home = existsSync(homePath) ? readFileSync(homePath, 'utf8') : '';
-  return { routes, families: familiesOf(routes), menus: menusOf(home), tokens: tokensOf(site, home), pageCount: routes.length };
+  const host = hostOf(home);
+  return { routes, families: familiesOf(routes), menus: menusOf(home), tokens: tokensOf(site, home), pageCount: routes.length, ...(host ? { host } : {}) };
 }
 
 function main(argv) {
