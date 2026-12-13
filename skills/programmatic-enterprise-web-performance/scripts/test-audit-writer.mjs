@@ -330,7 +330,7 @@ await run("case 15: NO OLD COPY: a writer that fails or is skipped never lets th
   if (code !== 3) bad.push("failed writer: exit " + code);
   if (JSON.stringify(rd(out(m).w)) !== "{}") bad.push("failed writer: writer.json is " + JSON.stringify(rd(out(m).w)).slice(0, 60));
   const c1 = copyOf(m);
-  if (c1.code !== 3 || !/^BLOCKED: held: .*audit writer.* \| unblocks: .*audit-writer/.test(c1.last)) bad.push("failed writer: copy exit " + c1.code + " last line " + JSON.stringify(c1.last.slice(0, 160)) + " " + c1.err.slice(0, 120));
+  if (c1.code !== 3 || !/^BLOCKED: held: .*audit writer.* \| unblocks: press Resume on the Run page/.test(c1.last)) bad.push("failed writer: copy exit " + c1.code + " last line " + JSON.stringify(c1.last.slice(0, 160)) + " " + c1.err.slice(0, 120));
   if (c1.html.length) bad.push("failed writer: the judge's copy was printed: " + c1.html.join());
   const oc = c1.code === 3 ? lib.stepOutcome({ id: "client-copy" }, { code: c1.code, lastLine: c1.last, output: c1.last, evidence: { state: "missing" } }) : null;
   if (!oc || oc.outcome !== "blocked") bad.push("the runner does not read the held copy as blocked: " + JSON.stringify(oc));
@@ -356,7 +356,7 @@ await run("case 16: NO WRITER, NO COPY: with no writer.json at all (a run from b
   fs.rmSync(path.join(m.pewp, "writer"), { recursive: true, force: true });
   const outDir = path.join(m.pewp, "client-copy"), c = spawnSync(process.execPath, [path.join(dir, "analysis-copy.mjs"), m.key, "--pewp", m.pewp, "--out", outDir, "--book", BOOK], { encoding: "utf8", timeout: 120000, cwd: tmp });
   const lines = String(c.stdout || "").trim().split(/\r?\n/), last = lines[lines.length - 1] || "";
-  if (c.status !== 3 || !/^BLOCKED: held: .*no writer\.json.* \| unblocks: .*audit-writer/.test(last)) bad.push("copy exit " + c.status + " last line " + JSON.stringify(last.slice(0, 160)) + " " + String(c.stderr || "").trim().slice(0, 120));
+  if (c.status !== 3 || !/^BLOCKED: held: .*no writer\.json.* \| unblocks: press Resume on the Run page/.test(last)) bad.push("copy exit " + c.status + " last line " + JSON.stringify(last.slice(0, 160)) + " " + String(c.stderr || "").trim().slice(0, 120));
   const html = fs.existsSync(outDir) ? fs.readdirSync(outDir).filter((f) => /\.(html|tsv)$/.test(f)) : [];
   if (html.length) bad.push("the judge's copy was printed: " + html.join());
   return [bad.length === 0, bad.join(" | ")];

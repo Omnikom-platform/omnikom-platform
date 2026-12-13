@@ -31,7 +31,7 @@ const STOPS = [["client-profile","catch (e) { throw new Stop(e?.name === \"HomeE
   ["client-profile","\" is not a sheet of the stations\"","Resume"],
   ["client-profile","\"the sheet is older than the run log (","Resume"],
   ["client-profile","\"the sheet lacks the station\"","Resume"],
-  ["client-profile","throw needs(\"station \"","none"],
+  ["client-profile","throw needs(\"station \"","Resume"],
   ["client-profile","\" is not an object of step id to ruling\"","none"],
   ["client-profile","throw blocked(e.message, \"repair that file","none"],
   ["client-profile","\" cannot be read as halves of the mixed steps\"","Resume"],
@@ -60,7 +60,6 @@ const STOPS = [["client-profile","catch (e) { throw new Stop(e?.name === \"HomeE
   ["plan-site","BLOCKED: business.json is not the approved one","Approve"],
   ["plan-site","BLOCKED: no authority.json","Resume"]];
 const OWNER_DECISION = ["client-profile: catch (e) { throw new Stop(e?.name === \"HomeError\"",
-  "client-profile: throw needs(\"station \"",
   "client-profile: \" is not an object of step id to ruling\"",
   "client-profile: throw blocked(e.message, \"repair that file",
   "client-profile: throw blocked(e.message, \"repair schemas/engine-parts.json\")",
@@ -81,6 +80,17 @@ const OWNER_DECISION = ["client-profile: catch (e) { throw new Stop(e?.name === 
   const none = STOPS.filter((s) => s[2] === "none").map((s) => s[0] + ": " + s[1]).sort();
   check("1b the stops with no Run page button are exactly the owner-decision list", JSON.stringify(none) === JSON.stringify([...OWNER_DECISION].sort()), "got " + JSON.stringify(none));
   check("1c every row of STOPS names a button the Run page has", STOPS.every((s) => ["Run", "Resume", "Approve", "none"].includes(s[2])));
+}
+
+// ---- case 6: the held copy and the header of analysis-copy ----
+{
+  const C = await imp("analysis-copy.mjs");
+  let err = null;
+  const empty = path.join(tmp, "held"); fs.mkdirSync(empty, { recursive: true });
+  try { C.build({ pewp: empty, name: "x", wordsDir: path.join(dir, "..", "client-copy"), assetsDir: path.join(dir, "..", "assets", "client-copy"), bookAbs: path.join(dir, "..", "..", "..", "docs", "product", "1-product.md") }); } catch (e) { err = e; }
+  check("6a analysis-copy: a held copy says Resume (the Run page press), not a step to run", !!err && err.isHeld === true && /unblocks: press Resume on the Run page/.test(err.message) && !/run audit-writer/.test(err.message), err ? err.message.slice(-160) : "no stop");
+  const head = fs.readFileSync(path.join(dir, "analysis-copy.mjs"), "utf8").split("\n").slice(0, 3).join("\n");
+  check("6b analysis-copy: the header says 5 to 8 pages (the owner's rule)", /5 to 8 pages/.test(head) && !/6 to 8 pages/.test(head), head.slice(0, 120));
 }
 
 // ---- cases 2 and 3 ----
