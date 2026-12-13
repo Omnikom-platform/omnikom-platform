@@ -29,7 +29,10 @@ export function titlesFor(city) {
   const raw = String(city).trim(), i = raw.indexOf(",");
   if (i < 0) return [raw];
   const name = raw.slice(0, i).trim(), st = raw.slice(i + 1).trim();
-  return [...new Set([`${name}, ${STATES[st.toUpperCase()] || st}`, name])];
+  // a US state (code or spelled out) pins the page: "Town, CA" is read only from "Town, California"; a missing page is a blocked row, never the plain title
+  const full = STATES[st.toUpperCase()] || Object.values(STATES).find((v) => v.toLowerCase() === st.toLowerCase());
+  if (full) return [`${name}, ${full}`];
+  return [...new Set([`${name}, ${st}`, name])];
 }
 const wikiUrl = (title) => `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_")).replace(/%2C/g, ",").replace(/%3A/g, ":")}`;
 const valid = (c) => c && Number.isFinite(c.lat) && Number.isFinite(c.lon) && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180 && (!c.globe || c.globe === "earth");

@@ -101,6 +101,9 @@ try {
   const mopPlaces = lib.knownPlaces(MOP), mopNoRt = lib.knownPlaces({ locations: MOP.locations });
   check("lib: a location that is a list is a label, not a place: the Matter of Place shape gives the three states, never 'California, New York and Florida'", mopPlaces.map((p) => p.label).sort().join("|") === "California|Florida|New York" && mopNoRt.map((p) => p.label).sort().join("|") === "California|Florida|New York" && ![...mopPlaces, ...mopNoRt].some((p) => /,| and /.test(p.city)), JSON.stringify([mopPlaces, mopNoRt]));
   const miami = lib.knownPlaces({ locations: [{ name: "Miami", address: "1 Main St, Miami, FL 33101", serviceArea: ["Florida", "Tampa", "New York"] }] }).map((p) => p.label).sort();
+  const namedOnly = { locations: [{ name: "Tracy, CA", serviceArea: [] }, { name: "Manteca, CA", serviceArea: [] }, { name: "California, New York and Florida" }, { name: "United States" }] };
+  const withArea = { locations: [{ name: "Tracy, CA", serviceArea: ["Lathrop, CA"] }, { name: "Manteca, CA" }] };
+  check("lib: placesOf falls back to the locations' own names when no location has a service area (a label or a national word is no place); a service area that exists still wins", lib.placesOf(namedOnly).join("|") === "Tracy, CA|Manteca, CA" && lib.placesOf(withArea).join("|") === "Lathrop, CA" && lib.placesOf({ locations: [] }).length === 0 && lib.placesOf(null).length === 0, JSON.stringify([lib.placesOf(namedOnly), lib.placesOf(withArea)]));
   check("lib: a service-area entry that is itself a state gets no state code ('Florida', never 'Florida, FL'); a city keeps the office state", miami.join("|") === "Florida|Miami, FL|New York|Tampa, FL", miami.join("|"));
 
   // ---- G19: no negative timeout (research.mjs printed `TimeoutNegativeWarning: -1 is a negative number` during the Matter of Place run) ----
