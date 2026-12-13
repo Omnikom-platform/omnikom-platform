@@ -336,6 +336,15 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     r = await run(s);
     check('seo run: a BLOCKED or HELD dependency stops the step after it (BLOCKED, never started); a SKIPPED one settles [seo-run-order]', row(r, 'last2').state === 'BLOCKED' && row(r, 'last2').detail.startsWith('BLOCKED: waits for b2 (BLOCKED), h2 (HELD)') && starts(s, 'last2') === 0, JSON.stringify(states(r)) + ' ' + JSON.stringify(row(r, 'last2')).slice(0, 300));
 
+    // AREA1-RUNORDER round 4: "after" = wait until each selected listed step has ENDED in any state; never blocks because one stopped
+    s = site(M(S('b3', { script: 'scripts/blocked.mjs' }), S('s3', { script: 'scripts/skipped.mjs' }), S('h3', { hold: 'on hold' }), S('slow3', { args: ['--id', 'slow3', '--out', '{pewp}/slow3.json', '--ms', '1200'] }), S('last3', { after: ['b3', 's3', 'h3', 'slow3'] })));
+    r = await run(s);
+    { const lg = JSON.parse(readFileSync(join(s.pewp, 'seo-run.json'), 'utf8')), at = id => lg.steps.find(x => x.id === id) || {}, lastEnd = Math.max(...['b3', 's3', 'h3', 'slow3'].map(id => Date.parse(at(id).endedAt) || 0));
+      check('seo run: a step with "after" on a BLOCKED, a SKIPPED, a HELD and a slow step RUNS, and starts only after all four have ended [seo-run-order]', states(r).last3 === 'RUN' && states(r).b3 === 'BLOCKED' && states(r).h3 === 'HELD' && Date.parse(at('last3').startedAt) >= lastEnd, JSON.stringify(states(r)) + ' last start ' + at('last3').startedAt + ' last end ' + new Date(lastEnd).toISOString()); }
+    s = site(M(S('x4'), S('y4', { after: ['x4'] })));
+    r = await run(s, ['--only', 'y4']);
+    check('seo run: "after" never waits for a step this run does not select: --only y4 runs y4 and never starts x4 [seo-run-order]', states(r).y4 === 'RUN' && starts(s, 'x4') === 0, JSON.stringify(states(r)));
+
     // ================================================================ pre-checks never start the script
     const KEY = randomBytes(12).toString('hex');
     s = site(M(S('needs-key', { script: 'scripts/keys.mjs', needsKeys: ['FIXTURE_KEY', 'FIXTURE_OTHER'] })));

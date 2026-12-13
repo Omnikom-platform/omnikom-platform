@@ -10,6 +10,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { stationsOf } from "./lib-stations.mjs";
+import { validateManifest } from "./lib-pipeline.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PIPE = process.env.RUN_ORDER_PIPELINE || path.join(here, "..", "pipeline.json");   // the env name lets the builder show the red on an older manifest
@@ -47,8 +49,13 @@ export function faults(m) {
   if (JSON.stringify(Object.entries(got).sort()) !== JSON.stringify(Object.entries(REPLACES).sort())) f.push("R2 the steps that declare replaces are not the owner's pairs: " + JSON.stringify(got));
   const dep = (id) => (m.steps.find((s) => s.id === id) || { dependsOn: [] }).dependsOn;
   if (!dep("capture-collect").includes("vantage")) f.push("C1 capture-collect does not depend on vantage");
-  // client-profile has no dependsOn: a BLOCKED or HELD dependency would stop it (seo-run.mjs decide(); test seo-run.mjs [seo-run-order]). Its place stays where the stations and the run order pin it: before analysis-judge, which needs it
+  // client-profile has no dependsOn (a BLOCKED or HELD dependency would stop it: seo-run.mjs decide()); it has "after" = every default gather step of the other stations, so it starts when they have all ENDED
   if (dep("client-profile").length) f.push("C2 client-profile has dependsOn: a BLOCKED, HELD or WAITING step in it would stop the profile: " + dep("client-profile").slice(0, 3).join(", "));
+  const own = stationsOf(m).find((s) => s.steps.includes("client-profile")), want = stationsOf(m).filter((s) => s.id !== own.id).flatMap((s) => s.steps).filter((id) => !(m.steps.find((s) => s.id === id) || {}).onDemand);
+  const after = (m.steps.find((s) => s.id === "client-profile") || {}).after || [];
+  const miss = want.filter((id) => !after.includes(id)), extra = after.filter((id) => !want.includes(id));
+  if (miss.length) f.push("C3 client-profile after misses " + miss.length + " steps it reads: " + miss.slice(0, 4).join(", "));
+  if (extra.length) f.push("C3 client-profile after names " + extra.length + " steps it does not read: " + extra.slice(0, 4).join(", "));
   return f;
 }
 const bad = [];
@@ -57,6 +64,11 @@ const real = JSON.parse(fs.readFileSync(PIPE, "utf8"));
 const got = faults(real);
 check("W1-W5: the real manifest has no default-run double writer and names the files its steps write", got.length === 0, JSON.stringify(got));
 check("KNOWN pairs are real: each pair still overlaps (a pair that no longer does is removed from KNOWN)", KNOWN.every((k) => { const a = real.steps.find((s) => s.id === k.pair[0]), b = real.steps.find((s) => s.id === k.pair[1]); return a.outputs.some((x) => b.outputs.some((y) => covers(x, y) || covers(y, x))); }), "stale KNOWN entry");
+// the validator (lib-pipeline.mjs [after]): an id that is no step, and a loop through dependsOn plus after, are refused
+{ const rules = (mut) => { const m = JSON.parse(JSON.stringify(real)); mut(m); return validateManifest(m, { scriptExists: () => true }).problems.map((p) => p.rule); };
+  check("validator: after names a step that exists", rules((m) => { m.steps.find((s) => s.id === "client-profile").after.push("ghost"); }).includes("after"));
+  check("validator: no cycle through dependsOn plus after (doctor after client-profile)", rules((m) => { m.steps.find((s) => s.id === "doctor").after = ["client-profile"]; }).includes("cycle"));
+  check("validator: the real manifest has no problem about after", !rules(() => {}).some((r) => r === "after" || r === "cycle")); }
 if (!process.argv.includes("--no-mutants")) {
   const clone = () => JSON.parse(JSON.stringify(real));
   const set = (m, id, outputs) => { m.steps.find((s) => s.id === id).outputs = outputs; return m; };
@@ -68,6 +80,8 @@ if (!process.argv.includes("--no-mutants")) {
     "collect-demand stops declaring replaces": [(m) => { delete m.steps.find((s) => s.id === "collect-demand").replaces; return m; }, /W1 .*collect-demand|R2/],
     "capture-collect forgets vantage": [(m) => { const s = m.steps.find((x) => x.id === "capture-collect"); s.dependsOn = s.dependsOn.filter((d) => d !== "vantage"); return m; }, /C1/],
     "client-profile gets a dependsOn": [(m) => { m.steps.find((s) => s.id === "client-profile").dependsOn = ["doctor"]; return m; }, /C2 .*has dependsOn/],
+    "client-profile forgets one step in after": [(m) => { const s = m.steps.find((x) => x.id === "client-profile"); s.after = s.after.slice(1); return m; }, /C3 .*misses/],
+    "client-profile after names an on-demand step": [(m) => { m.steps.find((x) => x.id === "client-profile").after.push("collect-maps"); return m; }, /C3 .*does not read/],
     "a third step writes requests.json": [(m) => { m.steps.find((s) => s.id === "local-rank-import").outputs.push("{pewp}/captures/local/grid/requests.json"); return m; }, /W1 .*local-rank-import/],
   };
   for (const [name, [fn, want]] of Object.entries(MUT)) { const g = faults(fn(clone())); check("mutant caught: " + name, g.some((x) => want.test(x)), JSON.stringify(g)); }
