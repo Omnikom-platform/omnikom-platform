@@ -1,0 +1,12 @@
+{
+  "name": "cinema-build-deps",
+  "private": true,
+  "description": "Pinned build libraries for the kit build.mjs (installed into the kit .deps by npm ci)",
+  "dependencies": {
+    "d3-contour": "4.0.2",
+    "esbuild": "0.25.12",
+    "gsap": "3.13.0",
+    "lenis": "1.1.13",
+    "three": "0.165.0"
+  }
+}
