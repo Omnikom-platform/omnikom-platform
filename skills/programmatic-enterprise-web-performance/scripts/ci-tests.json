@@ -141,6 +141,7 @@
   { "file": "test-prompt-map.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 28 },
   { "file": "test-prompt-plan.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 33 },
   { "file": "test-psi.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 201 },
+  { "file": "test-area5-reads.mjs", "plain": [], "mutants": [], "weight": 10 },
   { "file": "test-rules.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 27 },
   { "file": "test-sitemap.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 45 },
   { "file": "test-wall-clear.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 1 },
