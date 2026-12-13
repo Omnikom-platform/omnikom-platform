@@ -85,34 +85,34 @@ async function scenarios(dir) {
     check("the warm queries are a fixed list of >=3 plain everyday searches with no client word", Array.isArray(q) && q.length >= 3 && q.every((s) => typeof s === "string" && s.length > 3 && !/https?:|\.com/.test(s)), JSON.stringify(q));
     // CLI: a dry run prints each profile's state from a temp folder, spawns nothing
     const root = path.join(tmp, "profiles");
-    writeFile(path.join(root, "omnikom-google-us-a", "profile.json"), { state: "warm", exit: "us", warmedAt: 5 });
-    writeFile(path.join(root, "omnikom-google-us-b", "profile.json"), { state: "worn", exit: "us" });
+    writeFile(path.join(root, "omnikom-chrome-us-a", "profile.json"), { state: "warm", exit: "us", warmedAt: 5 });
+    writeFile(path.join(root, "omnikom-chrome-us-b", "profile.json"), { state: "worn", exit: "us" });
     const cli = spawnSync(process.execPath, [path.join(dir, "warm-profile.mjs"), "us", "--dry-run", "--root", root], { encoding: "utf8", timeout: 20000, env: { ...process.env, PEWP_NO_REAL_EDGE: "1" } });
     const out = String(cli.stdout || "");
-    check("the warm command with --dry-run prints each profile's state and exits 0", cli.status === 0 && /omnikom-google-us-a[^\n]*warm/.test(out) && /omnikom-google-us-b[^\n]*worn/.test(out), "exit " + cli.status + "; out " + out.slice(0, 200) + "; err " + String(cli.stderr || "").slice(0, 200));
+    check("the warm command with --dry-run prints each profile's state and exits 0", cli.status === 0 && /omnikom-chrome-us-a[^\n]*warm/.test(out) && /omnikom-chrome-us-b[^\n]*worn/.test(out), "exit " + cli.status + "; out " + out.slice(0, 200) + "; err " + String(cli.stderr || "").slice(0, 200));
     // F4: the warm CLI rests the exit after a wall: the other side of the same exit is not warmed in this run
     const root2 = path.join(tmp, "profiles2");
-    writeFile(path.join(root2, "omnikom-google-us-a", "profile.json"), { state: "cold", exit: "us" });
-    writeFile(path.join(root2, "omnikom-google-us-b", "profile.json"), { state: "cold", exit: "us" });
+    writeFile(path.join(root2, "omnikom-chrome-us-a", "profile.json"), { state: "cold", exit: "us" });
+    writeFile(path.join(root2, "omnikom-chrome-us-b", "profile.json"), { state: "cold", exit: "us" });
     const pg2 = fakePage(m, { serps: [{ wall: true, html: WALL }, { html: SERP(5) }, { html: SERP(5) }] }), ck2 = clock(), rest2 = makeExitRest({ now: ck2.now }), edgeDirs = [];
     const withEdge = async (o, fn) => { edgeDirs.push(path.basename(o.profileDir)); return fn(pg2.conn); };
     const logs = []; const origLog = console.log; console.log = (...x) => logs.push(x.join(" "));
     const mainErr = await fail(typeof m.main === "function" ? m.main(["us", "--root", root2], { withEdge, portForExit: () => 1, rest: rest2, reach: pg2.reach, typeQuery: pg2.typeQuery, now: ck2.now, sleep: ck2.sleep, rand: lowRand }) : Promise.reject(new Error("main is not exported")));
     console.log = origLog;
-    check("(f4) the warm CLI: after a wall on profile -a the exit rests and profile -b is never warmed in this run", !mainErr && edgeDirs.length === 1 && edgeDirs[0] === "omnikom-google-us-a" && rest2.resting("us"), "err " + (mainErr && mainErr.message) + "; warmed " + JSON.stringify(edgeDirs) + "; resting " + rest2.resting("us"));
+    check("(f4) the warm CLI: after a wall on profile -a the exit rests and profile -b is never warmed in this run", !mainErr && edgeDirs.length === 1 && edgeDirs[0] === "omnikom-chrome-us-a" && rest2.resting("us"), "err " + (mainErr && mainErr.message) + "; warmed " + JSON.stringify(edgeDirs) + "; resting " + rest2.resting("us"));
     // (g) a result that never comes is "no result in N s", not a wall, and puts no rest.hold; N is the engine reader's own wait
     const g = await run("g", { serps: [{ never: true, html: "<html>home</html>" }] });
     const waited = g.ck.sleeps.filter((ms) => ms <= 1000).reduce((s, x) => s + x, 0);
     check("(g) no result page: wall false, reason 'no result in " + RESULTS_MS / 1000 + " s', no rest.hold", g.out && g.out.wall === false && g.out.reason === "no result in " + RESULTS_MS / 1000 + " s" && !g.rest.resting("us"), "out " + JSON.stringify(g.out) + "; resting " + g.rest.resting("us"));
     check("(g) the wait for the result page equals the reader's RESULTS_MS (imported)", waited >= RESULTS_MS && waited <= RESULTS_MS + 1000, "waited " + waited + " vs " + RESULTS_MS);
     const root3 = path.join(tmp, "profiles3");
-    writeFile(path.join(root3, "omnikom-google-us-a", "profile.json"), { state: "cold", exit: "us" });
-    writeFile(path.join(root3, "omnikom-google-us-b", "profile.json"), { state: "worn", exit: "us" });
+    writeFile(path.join(root3, "omnikom-chrome-us-a", "profile.json"), { state: "cold", exit: "us" });
+    writeFile(path.join(root3, "omnikom-chrome-us-b", "profile.json"), { state: "worn", exit: "us" });
     const pg3 = fakePage(m, { serps: [{ never: true, html: "<html>home</html>" }] }), ck3 = clock(), rest3 = makeExitRest({ now: ck3.now });
     const logs3 = []; const ol3 = console.log; console.log = (...x) => logs3.push(x.join(" "));
     await fail(m.main(["us", "--root", root3], { withEdge: async (o, fn) => fn(pg3.conn), portForExit: () => 1, rest: rest3, reach: pg3.reach, typeQuery: pg3.typeQuery, now: ck3.now, sleep: ck3.sleep, rand: lowRand }));
     console.log = ol3;
-    check("(g) the CLI prints name, now, state and the reason in brackets for a cold profile", logs3.some((l) => /^omnikom-google-us-a  now cold \(no result in 15 s\)$/.test(l)), JSON.stringify(logs3));
+    check("(g) the CLI prints name, now, state and the reason in brackets for a cold profile", logs3.some((l) => /^omnikom-chrome-us-a  now cold \(no result in 15 s\)$/.test(l)), JSON.stringify(logs3));
     const reg = readJ(path.resolve(dir, "../../../tools/omnikom-cli/registry.json"));
     const row = reg && reg.commands && reg.commands.warm;
     check("registry.json has a thin 'warm' row for scripts/warm-profile.mjs and this test", row && /scripts\/warm-profile\.mjs$/.test(row.script) && /test-warm-profile\.mjs$/.test(row.test) && row.summary.length <= 100, JSON.stringify(row));

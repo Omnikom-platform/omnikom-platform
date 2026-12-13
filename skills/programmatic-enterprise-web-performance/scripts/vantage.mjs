@@ -24,7 +24,7 @@ import { recoverWall } from "./lib-wall-io.mjs";
 import { googleTyped } from "./lib-google-typed.mjs";
 import { reachEngine, reachedConn, typeQuery, START_PAGE, ENGINES } from "./lib-reach-engine.mjs";   // every engine is reached by its name from the start page (CLAUDE.md rule 4)
 import { signalsFromEnv } from "./lib-signals.mjs";   // Google is read like a person: the query is typed (CLAUDE.md rule 4, owner 2026-12-12)
-import { isMain } from "./lib-main.mjs";
+import { isMain, chromeExe } from "./lib-main.mjs";   // CHROME-SWAP: Google Chrome, never Edge
 import { fileURLToPath } from "node:url";
 import { knownPlaces } from "./research-lib.mjs";
 
@@ -43,8 +43,7 @@ export const gapFor = (engine) => (isSearch(engine) ? GAP_MS : AI_GAP_MS);
 const ENGINE_HOST = /(^|\.)(google\.[a-z.]+|bing\.com|chatgpt\.com|openai\.com|gemini\.google\.com|perplexity\.ai|copilot\.microsoft\.com|yelp\.com|bbb\.org|trustpilot\.com)$/i;
 export const isEngineAddress = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) && (ENGINE_HOST.test(u.hostname) || (/(^|\.)facebook\.com$/i.test(u.hostname) && /^\/ads\/library/.test(u.pathname))); } catch { return false; } };
 export const IP_LOOKUP = "https://ipinfo.io/json";
-const EDGE = [process.env.EDGE_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"]
-  .filter(Boolean).find((p) => fs.existsSync(p));
+const CHROME = (() => { try { return chromeExe(); } catch { return null; } })();   // read once, at import
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class Blocked extends Error {
@@ -246,18 +245,18 @@ export async function runningPort(home) { const s = readState(home); return s.po
 // The browser starts through `proc keep` (lib-keep.mjs), outside the session's job object: a detached node spawn would die with the session. io: { run, exists } is the seam of test-browser-keeps.mjs.
 const KEEP_EDGE = { name: "pewp-vantage-edge", why: "PEWP vantage browser: US vantage Edge profile with a debugging port on 127.0.0.1" };
 export async function launchBrowser({ home, proxy }, io = {}) {
-  if (!EDGE) throw new Blocked("Microsoft Edge not found", "install Edge or set EDGE_PATH");
+  if (!CHROME) throw new Blocked("Google Chrome not found", "install Chrome or set CHROME_PATH");
   const prof = assertOwnProfile(profileDir(home));
   fs.mkdirSync(prof, { recursive: true });
   try { fs.rmSync(path.join(prof, "DevToolsActivePort"), { force: true }); } catch { /* none */ }
   const args = ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check",
     "--disable-sync", "--disable-extensions", "--lang=en-US", "--window-size=1280,900", ...(proxy ? [`--proxy-server=${proxy}`] : []), START_PAGE];
   let child; // seeds Local State first (a first start on a new profile probes the Windows account), then proc keep
-  try { child = spawnBrowser({ exe: EDGE, dir: prof, args, keep: KEEP_EDGE }, io); } catch (e) { if (e instanceof KeepError) throw new Blocked(e.what, e.unblocks); throw e; }
+  try { child = spawnBrowser({ exe: CHROME, dir: prof, args, keep: KEEP_EDGE }, io); } catch (e) { if (e instanceof KeepError) throw new Blocked(e.what, e.unblocks); throw e; }
   if (child.already) { const p = await runningPort(home); if (p) return { pid: readState(home).pid, port: p, profile: prof }; throw new Blocked("proc keep pewp-vantage-edge is live but its DevTools port does not answer", "proc stop pewp-vantage-edge, then run start again"); }
   let port = null;
   for (let i = 0; i < 100 && !port; i++) { await sleep(150); try { port = Number(fs.readFileSync(path.join(prof, "DevToolsActivePort"), "utf8").split("\n")[0].trim()) || null; } catch { /* not yet */ } }
-  if (!port || !(await answers(port))) throw new Blocked("Edge did not open its DevTools port", "close other Edge windows using this profile and run start again");
+  if (!port || !(await answers(port))) throw new Blocked("Chrome did not open its DevTools port", "close other Chrome windows using this profile and run start again");
   return { pid: child.pid, port, profile: prof };
 }
 

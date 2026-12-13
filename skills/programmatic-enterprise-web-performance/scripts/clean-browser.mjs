@@ -1,4 +1,4 @@
-// The clean browser (ai-ask ChatGPT, OMNIKOM 2026-12-02): a dedicated, SEEDED, logged-out Edge profile (%LOCALAPPDATA%\\omnikom-ai-clean) with a debugging port on
+// The clean browser (ai-ask ChatGPT, OMNIKOM 2026-12-02): a dedicated, SEEDED, logged-out Chrome profile (%LOCALAPPDATA%\\omnikom-chrome-ai) with a debugging port on
 // 127.0.0.1, traffic leaving by this laptop's OWN connection (residential IP) — NO proxy, NO tunnel, NO sign-in. WHY a second profile: ChatGPT's Cloudflare Turnstile
 // flags the audit profile (its heavy US-exit automation history is baked into its fingerprint), so ChatGPT stays walled there even on a residential IP; a fresh seeded
 // profile on the same residential IP loads ChatGPT clean (proven 2026-12-02). Logged-out is enough for a public question and means no sign-in, so zero account-lockout risk.
@@ -9,7 +9,9 @@
 // Never start this through heavy.mjs. Exit codes: 0 ok, 2 usage, 3 BLOCKED. Only the pid tree of the browser this script recorded at its own spawn (state file: pid and start time; lib-pidtree.mjs) is ever closed, never a process picked by its name or command line.
 // The profile is SEEDED (Local State) before the first spawn so Edge does not probe the OS account (one failed logon per fresh profile; ten lock the account — lib-browser-profile.mjs).
 import nodeFs from "node:fs";
-import { START_PAGE } from "./lib-reach-engine.mjs";   // the browser opens on its own start page, never on a built link (CLAUDE.md rule 4)
+import { START_PAGE } from "./lib-reach-engine.mjs";
+// (above) the browser opens on its own start page, never on a built link (CLAUDE.md rule 4)
+import { chromeExe, seedPreferences } from "./lib-main.mjs";   // CHROME-SWAP: Google Chrome, never Edge
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";
@@ -22,10 +24,10 @@ import { spawnBrowser as libSpawnBrowser, seedProfile } from "./lib-browser-prof
 // The standing browser starts through `proc keep` (lib-keep.mjs), outside the session's job object: a detached node spawn would die with the session.
 const KEEP_EDGE = { name: "pewp-clean-edge", why: "PEWP clean browser: logged-out ai-clean profile Edge, no proxy, debugging port on 127.0.0.1" };
 const POLITE_WAIT_MS = 20_000, PORT_WAIT_MS = 180_000;
-const BROWSER_ARGS = ["--remote-debugging-port=0", "--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run",
+const BROWSER_ARGS = ["--remote-debugging-port=0", "--disable-sync", "--no-first-run",
   "--no-default-browser-check", "--new-window", "--window-size=1300,900", START_PAGE];
 
-export const cleanDir = (env = process.env) => env.OMNIKOM_AI_CLEAN_DIR || path.win32.join(env.LOCALAPPDATA || path.win32.join(os.homedir(), "AppData", "Local"), "omnikom-ai-clean");
+export const cleanDir = (env = process.env) => env.OMNIKOM_AI_CLEAN_DIR || path.win32.join(env.LOCALAPPDATA || path.win32.join(os.homedir(), "AppData", "Local"), "omnikom-chrome-ai");   // CHROME-SWAP: a fresh Chrome profile; the old Edge omnikom-ai-clean folder is never reused
 const stateFile = (env = process.env) => path.join(env.CLEAN_BROWSER_HOME || path.join(os.homedir(), ".claude", "state", "omnikom-clean-browser"), "state.json");
 const readState = (io) => { try { return JSON.parse(io.fs.readFileSync(stateFile(io.env), "utf8")); } catch { return null; } };
 const writeState = (io, s) => { const f = stateFile(io.env); io.fs.mkdirSync(path.dirname(f), { recursive: true }); io.fs.writeFileSync(f, JSON.stringify(s, null, 2) + "\n"); };
@@ -48,9 +50,9 @@ export async function openBrowser(io) {
   // the browser this script recorded at its OWN earlier spawn (pid and start time in the state file), with the processes under it: nothing else is ever closed, whatever its name or command line
   await closeRecorded(io, readState(io), { waitMs: POLITE_WAIT_MS, what: "clean browser" });
 
-  const exe = io.edgeExe();
-  if (!exe) return blocked(io, "Microsoft Edge not found", "install Edge or set EDGE_PATH");
-  io.seed(dir); // Local State seeded BEFORE spawn so Edge never probes the OS account
+  const exe = io.chromeExe();
+  if (!exe) return blocked(io, "Google Chrome not found", "install Chrome or set CHROME_PATH");
+  io.seed(dir); // Local State seeded BEFORE spawn so Chrome never probes the OS account
   const before = await io.failedLogons();
   const startedMs = io.now();
   let child;
@@ -68,7 +70,7 @@ export async function openBrowser(io) {
   }
   if (!port) {
     const alive = child?.pid != null && (await io.listProcs()).some((p) => p.pid === child.pid);
-    return blocked(io, `Edge did not open its DevTools port in 180 s; the Edge it started ${alive ? "is still running" : "has exited"}: pid ${child?.pid ?? "unknown"}`, "no other Edge window holding the clean profile; run open again");
+    return blocked(io, `Chrome did not open its DevTools port in 180 s; the Chrome it started ${alive ? "is still running" : "has exited"}: pid ${child?.pid ?? "unknown"}`, "no other Chrome window holding the clean profile; run open again");
   }
   const bound = await checkBound(io, port);
   if (bound !== 0) { await io.browserClose(port).catch(() => {}); return 3; }
@@ -123,8 +125,8 @@ export function realIo(env = process.env, seam = {}) { // seam: { run, exists } 
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     log: (l) => console.log(l),
-    seed: (dir) => seedProfile(dir),
-    edgeExe: () => [env.EDGE_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].find((p) => p && nodeFs.existsSync(p)) || null,
+    seed: (dir) => { seedProfile(dir); seedPreferences(dir); },   // Local State and location blocked (geolocation 2) before the first spawn
+    chromeExe: () => { try { return chromeExe(env); } catch { return null; } },
     listProcs: async () => listProcs(),   // pid, ppid, start time only (lib-pidtree.mjs)
     kill: async (pid, force) => killPid(pid, force),
     fetchJson: async (url) => (await fetch(url, { signal: AbortSignal.timeout(3000) })).json(),

@@ -20,7 +20,7 @@ function fakeBrowser(engineHost, enginePath = '/') {
   const log = []; const st = { mode: 'blank', host: '', typed: '', focus: false, startPhrase: null, query: null, path: '/', engineKeys: 0 };
   const items = [{ i: 0, host: engineHost, path: enginePath, ad: false, form: false }];
   return { log, st, async send(m, p = {}) {
-    if (m === 'Page.navigate') { log.push({ nav: p.url }); st.mode = /^edge:/.test(p.url) ? 'start' : 'engine'; st.host = st.mode === 'start' ? 'newtab' : new URL(p.url).host; return {}; }
+    if (m === 'Page.navigate') { log.push({ nav: p.url }); st.mode = /^chrome:/.test(p.url) ? 'start' : 'engine'; st.host = st.mode === 'start' ? 'newtab' : new URL(p.url).host; return {}; }
     if (m === 'Input.dispatchKeyEvent') {
       if (p.type === 'keyDown' && p.key !== 'Enter' && p.text && st.focus) { st.typed += p.text; if (st.mode === 'engine') st.engineKeys++; }
       if (p.type === 'keyDown' && p.key === 'Enter' && st.focus) { if (st.mode === 'start') { st.startPhrase = st.typed; st.mode = 'results'; st.host = 'www.bing.com'; } else { st.query = st.typed; st.path = '/search'; } }

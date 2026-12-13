@@ -56,7 +56,7 @@ async function scenarios(dir, mu) {
 
     // K9b, aimed at the pool: a read waits while both warm profiles are in use (the pool answers {waitMs}), then takes the one that frees
     const order = [];
-    const picks = [{ waitMs: 5 }, { waitMs: 5 }, { name: "omnikom-google-us-a", dir: mk("lease", "warm"), release: async () => { order.push("release"); } }];
+    const picks = [{ waitMs: 5 }, { waitMs: 5 }, { name: "omnikom-chrome-us-a", dir: mk("lease", "warm"), release: async () => { order.push("release"); } }];
     const pool = { pick: async (x) => { order.push("pick:" + x); return picks.shift(); }, pickAny: async (xs) => { order.push("pick:" + xs[0]); return picks.shift(); }, onHeldWall: async () => {}, onClean: () => {} };
     spawnLog.length = 0;
     const eW = await fail(r.withWarmEdge({ deps: stubDeps({ spawn: () => { order.push("spawn"); throw new Error("stub launcher: no browser in tests"); } }) }, async () => "ran", { pool, sleep: async (ms) => { order.push("sleep"); } }));
@@ -69,12 +69,12 @@ async function scenarios(dir, mu) {
     const mkX = (name, exit) => { const d = path.join(t, name); writeFile(path.join(d, "profile.json"), { state: "warm", exit, warmedAt: 1 }); return d; };
     const ids = (port) => ({ ok: true, loc: "US", ip: "0.0.0.0", exit: ["us", "us2", "us3", "us4", "us5"][port - 1081] });
     const gateDeps = () => stubDeps({ exitIsUS: async (port) => { seenGate.push(port); return ids(port); } });
-    const anyPool = { pick: async (x) => { calls2.push("pick:" + x); return null; }, pickAny: async (xs) => { calls2.push("pickAny:" + xs.join("/")); return { name: "omnikom-google-us3-a", exit: "us3", dir: mkX("l3", "us3"), release: async () => { calls2.push("release"); } }; }, onHeldWall: async () => {}, onClean: () => {} };
+    const anyPool = { pick: async (x) => { calls2.push("pick:" + x); return null; }, pickAny: async (xs) => { calls2.push("pickAny:" + xs.join("/")); return { name: "omnikom-chrome-us3-a", exit: "us3", dir: mkX("l3", "us3"), release: async () => { calls2.push("release"); } }; }, onHeldWall: async () => {}, onClean: () => {} };
     await fail(r.withWarmEdge({ deps: gateDeps() }, async () => "ran", { pool: anyPool, sleep: async () => {}, exits: ["us", "us2", "us3"] }));
     check("(a) withWarmEdge leases through pickAny over the ready exits, never pick(exit) (m1)", calls2[0] === "pickAny:us/us2/us3" && !calls2.some((c) => c.startsWith("pick:")), calls2.join(","));
     check("(a) the leased exit sets the gate port (us3 = 1083)", seenGate[0] === 1083, JSON.stringify(seenGate));
     calls2.length = 0;
-    const pinPool = { ...anyPool, pick: async (x) => { calls2.push("pick:" + x); return { name: "omnikom-google-us-a", exit: "us", dir: mkX("l1", "us"), release: async () => {} }; } };
+    const pinPool = { ...anyPool, pick: async (x) => { calls2.push("pick:" + x); return { name: "omnikom-chrome-us-a", exit: "us", dir: mkX("l1", "us"), release: async () => {} }; } };
     await fail(r.withWarmEdge({ pin: true, socksPort: 1081, deps: gateDeps() }, async () => "ran", { pool: pinPool, sleep: async () => {}, exits: ["us", "us2"] }));
     check("(a) a caller that pins its exit (pin: true) keeps pick(exit)", calls2[0] === "pick:us" && !calls2.some((c) => c.startsWith("pickAny")), calls2.join(","));
     // (f) no warm profile on any exit: ProfileNotWarm that names the warm panel, no sleep, no launch
@@ -83,19 +83,19 @@ async function scenarios(dir, mu) {
     const eF = await fail(r.withWarmEdge({ deps: stubDeps() }, async () => "ran", { pool: nonePool, sleep: async () => { slept++; }, exits: ["us", "us2"] }));
     check("(f) every profile of every exit needs-check or cold: ProfileNotWarm naming 'open the warm panel', no wait, no launch", eF && eF.name === "ProfileNotWarm" && /open the warm panel/.test(eF.message) && slept === 0 && spawnLog.length === 0, (eF && eF.name) + ": " + (eF && eF.message) + "; slept " + slept);
     // (g) the lane line names exit= and profile=
-    const line = r.laneLine("lane1", "edge://newtab/ typed=a%20b", 51234, "us4", "omnikom-google-us4-b");
-    check("(g) the lane log line names exit= and profile=, and keeps the lane= url= port= head the measure script reads", /^\[us-browser-reader\] lane=lane1 url=.+ port=51234 exit=us4 profile=omnikom-google-us4-b$/.test(line), line);
+    const line = r.laneLine("lane1", "edge://newtab/ typed=a%20b", 51234, "us4", "omnikom-chrome-us4-b");
+    check("(g) the lane log line names exit= and profile=, and keeps the lane= url= port= head the measure script reads", /^\[us-browser-reader\] lane=lane1 url=.+ port=51234 exit=us4 profile=omnikom-chrome-us4-b$/.test(line), line);
     // REVIEW (OMNIFRAME (a), gap 1): the run's exit rest and exits reach the REAL pool through the real chain stage2 -> sources.browserJob -> read -> withWarmEdge -> pickAny
     { const wp = await imp(dir, "lib-warm-pool.mjs"), pace = await imp(dir, "lib-pace.mjs");
       const st2 = await import(pathToFileURL(path.join(src, "stage2.mjs")).href + "?" + Math.random()), so = await import(pathToFileURL(path.join(src, "sources.mjs")).href + "?" + Math.random());
       const root = path.join(t, "chain"), ago = (min) => new Date(Date.now() - min * 60000).toISOString();
-      for (const [e, min] of [["us", 60], ["us2", 30]]) writeFile(path.join(root, "omnikom-google-" + e + "-a", "profile.json"), { state: "warm", exit: e, warmedAt: 1, lastUsedAt: ago(min) });
+      for (const [e, min] of [["us", 60], ["us2", 30]]) writeFile(path.join(root, "omnikom-chrome-" + e + "-a", "profile.json"), { state: "warm", exit: e, warmedAt: 1, lastUsedAt: ago(min) });
       const realPool = wp.makeWarmPool({ root, pidAlive: () => true, copySeasoned: async () => {}, warm: async () => ({ state: "cold" }) });   // built with NO rest, like the production pool
       const runRest = pace.makeExitRest(); runRest.hold("us");   // us met a wall it could not clear earlier in this run: it rests
       const ids = (port) => ({ ok: true, loc: "US", ip: "0.0.0.0", exit: ["us", "us2", "us3", "us4", "us5"][port - 1081] });
       const viaChain = (job) => so.browserJob(job, true, { read: (o) => r.read({ ...o, withEdge: (eo, work) => r.withWarmEdge({ ...eo, deps: stubDeps({ exitIsUS: async (p) => ids(p) }) }, work, { pool: realPool, sleep: async () => {}, waitMaxMs: 0 }) }), readPage: async () => { throw new Error("headless reached"); } });
       await st2.runStage2({ jobs: [{ type: "index", domain: "plain.example", name: "Plain Co", egress: "us" }], concurrency: 1, minGapMs: 0, exits: ["us", "us2"], rest: runRest, sleep: async () => {}, swap: (fn, e) => fn(e), log: () => {}, browserJob: viaChain });
-      const used = (e) => (readJ(path.join(root, "omnikom-google-" + e + "-a", "profile.json")) || {}).lastUsedAt;
+      const used = (e) => (readJ(path.join(root, "omnikom-chrome-" + e + "-a", "profile.json")) || {}).lastUsedAt;
       check("(a-rest) the real chain hands the run's rest to the pool: the resting exit us is never leased, us2 carries the read", Date.parse(used("us")) < Date.now() - 50 * 60000 && Date.parse(used("us2")) > Date.now() - 60000, JSON.stringify({ us: used("us"), us2: used("us2") }));
       // the way back: the exit the profile was leased from reaches stage2, so a held wall rests THAT exit and the run end report counts it
       const lines = [], rest2 = pace.makeExitRest();

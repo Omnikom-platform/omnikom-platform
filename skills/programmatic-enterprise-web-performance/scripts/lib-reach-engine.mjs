@@ -5,7 +5,7 @@
 // Pure of any browser library: conn is a raw-CDP shaped { send(method, params) }; rand, sleep are injected so the tests are exact.
 import { typeKey, pressEnter } from './lib-google-typed.mjs';
 
-export const START_PAGE = 'edge://newtab/';
+export const START_PAGE = 'chrome://newtab/';
 export const RESULTS_MS = 15000;   // how long a reader waits for a result page (reachEngine resultsMs default; warm-profile waits as long)
 // the pace of a person (HUMANPACE, owner 03:33: not waiting for the browser to load, and clicking the result the moment it shows, is what looked like a robot)
 export const PAUSE_MIN_MS = 1500;    // head 03:35 choice, not the owner
@@ -228,7 +228,7 @@ export async function reachEngine(conn, name, opts = {}) {
   const o = { ...opts, rand, sleep };
   await conn.send('Page.enable', {});
   const loc0 = await evalValue(conn, EXPR_LOC);
-  if (!loc0 || !/^edge:\/\/newtab/.test(String(loc0.href))) { await conn.send('Page.navigate', { url: START_PAGE }); await sleep(settleMs); }
+  if (!loc0 || !/^chrome:\/\/newtab/.test(String(loc0.href))) { await conn.send('Page.navigate', { url: START_PAGE }); await sleep(settleMs); }
   await settleAfterLaunch(conn, o);
   if (!await waitLoaded(conn, resultsMs, sleep)) return { ok: false, blocked: 'start page did not finish loading', host: null, defaultSearchHost: null };
   const box = await waitValue(conn, EXPR_BOX, (v) => v && typeof v.x === 'number', 10000, sleep);

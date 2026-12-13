@@ -14,7 +14,7 @@
 // Hard limits: only the pid tree of the browser this script recorded at its own spawn (state file: pid and start time; lib-pidtree.mjs) is ever closed: never a process picked by its name or command line (the owner's own Edge is never touched); the profile is read only for "Local State" and "DevToolsActivePort";
 // no sign-in or cookie handling; no location override and no permission grant, ever; no headless. Every outside thing comes in through one io object, so test-direct-browser.mjs starts nothing.
 import nodeFs from "node:fs";
-import { START_PAGE } from "./lib-reach-engine.mjs";   // the browser opens on its own start page, never on a built link (CLAUDE.md rule 4)
+const START_PAGE = "edge://newtab/";   // this lane stays Edge (AUDIT head 20:33): it opens on Edge's own start page, never on a built link (CLAUDE.md rule 4)
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";

@@ -42,6 +42,7 @@ async function scenarios(dir) {
     const log = { opened: [], reached: [], typed: [], connects: 0 }, lines = [];
     const saved = { ...mod.drv }, savedSleep = ace.io.sleep;
     mod.drv.workPort = async () => 9222;
+    mod.drv.launch = async (o, work) => work(null, { port: 9222 });   // CHROME-SWAP: read-bing launches a warm Chrome of the pool (withWarmEdge); faked, so a test never leases a real profile or starts a browser
     mod.drv.connect = async () => { log.connects++; return { close() {}, send: async () => ({}), listeners: new Set() }; };
     mod.drv.openPlain = async (c, url) => { log.opened.push(url); return { sessionId: "s", targetId: "t" + log.opened.length }; };
     mod.drv.reach = async (c, tab, name) => { log.reached.push(name); return { ok: true, host: "www.bing.com" }; };
