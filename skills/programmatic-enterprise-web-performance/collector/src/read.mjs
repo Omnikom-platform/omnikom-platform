@@ -140,7 +140,7 @@ export async function readPage({ url, selector, egress = 'us', profileId = 'read
         const rr = await reachEngine(conn, reach.engine, {});
         if (!rr.ok) typedErr = 'engine-not-reached: ' + rr.blocked;
         else {
-          const t = await typeQuery(reachedConn(rr, conn), reach.query, {});
+          const t = await typeQuery(reachedConn(rr, conn), reach.query, { fit: reach.fit });
           if (ad.out.adopted) page = ad.out.adopted;   // the result opened in a new tab: the read goes on there
           rec.typed = { query: reach.query, matched: t.matched, boxValue: t.boxValue, defaultSearchHost: rr.defaultSearchHost };
           if (!t.matched) typedErr = t.blocked || 'query-mismatch';
