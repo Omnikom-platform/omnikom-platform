@@ -14,13 +14,13 @@
 // Hard limits: only the pid tree of the browser this script recorded at its own spawn (state file: pid and start time; lib-pidtree.mjs) is ever closed: never a process picked by its name or command line (the owner's own Edge is never touched); the profile is read only for "Local State" and "DevToolsActivePort";
 // no sign-in or cookie handling; no location override and no permission grant, ever; no headless. Every outside thing comes in through one io object, so test-direct-browser.mjs starts nothing.
 import nodeFs from "node:fs";
-import { START_PAGE } from "./lib-reach-engine.mjs";   // the browser opens on its own start page, never on a built link (CLAUDE.md rule 4)
+const START_PAGE = "edge://newtab/";   // this lane stays Edge (AUDIT head 20:33): it opens on Edge's own start page, never on a built link (CLAUDE.md rule 4)
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { isMain, chromeExe } from "./lib-main.mjs";   // CHROME-SWAP: Google Chrome, never Edge
+import { isMain } from "./lib-main.mjs";
 import { listProcs, killPid, rootOf, closeRecorded, treeGone } from "./lib-pidtree.mjs";
 import { spawnBrowser as libSpawnBrowser } from "./lib-browser-profile.mjs";
 import { auditDir } from "./work-browser.mjs";
@@ -57,8 +57,8 @@ export async function openBrowser(io) {
   // the browser this script recorded at its OWN earlier spawn (pid and start time in the state file), with the processes under it: nothing else is ever closed, whatever its name or command line
   await closeRecorded(io, readState(io), { waitMs: POLITE_WAIT_MS, what: "direct browser" });
 
-  const exe = io.chromeExe();
-  if (!exe) return blocked(io, "Google Chrome not found", "install Chrome or set CHROME_PATH");
+  const exe = io.edgeExe();
+  if (!exe) return blocked(io, "Microsoft Edge not found", "install Edge or set EDGE_PATH");
   const before = await io.failedLogons();
   const startedMs = io.now();
   let child;
@@ -76,7 +76,7 @@ export async function openBrowser(io) {
   }
   if (!port) {
     const alive = child?.pid != null && (await io.listProcs()).some((p) => p.pid === child.pid);
-    return blocked(io, `Chrome did not open its DevTools port in 180 s; the Chrome it started ${alive ? "is still running" : "has exited"}: pid ${child?.pid ?? "unknown"}`, "no other Chrome window holding the audit profile; run open again");
+    return blocked(io, `Edge did not open its DevTools port in 180 s; the Edge it started ${alive ? "is still running" : "has exited"}: pid ${child?.pid ?? "unknown"}`, "no other Edge window holding the audit profile; run open again");
   }
   const bound = await checkBound(io, port);
   if (bound !== 0) { await io.browserClose(port).catch(() => {}); return 3; }
@@ -132,7 +132,7 @@ export function realIo(env = process.env, seam = {}) { // seam: { run, exists } 
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     log: (l) => console.log(l),
-    chromeExe: () => { try { return chromeExe(env); } catch { return null; } },
+    edgeExe: () => [env.EDGE_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].find((p) => p && nodeFs.existsSync(p)) || null,
     listProcs: async () => listProcs(),   // pid, ppid, start time only (lib-pidtree.mjs)
     kill: async (pid, force) => killPid(pid, force),
     fetchJson: async (url) => (await fetch(url, { signal: AbortSignal.timeout(3000) })).json(),
