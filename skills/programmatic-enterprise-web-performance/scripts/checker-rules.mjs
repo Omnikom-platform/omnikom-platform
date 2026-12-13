@@ -21,6 +21,7 @@ import { isMain } from "./lib-main.mjs";
 import { makeVars } from "./lib-pipeline.mjs";
 import { runFolderOf } from "./lib-home.mjs";
 import { latestComplete } from "./live-target.mjs";
+import { walledNewest } from "./lib-snapwall.mjs";
 import { readChecklist, finishLedger, ledgerLine, writeLedger } from "./lib-ledger.mjs";
 
 const USAGE = "usage: node checker-rules.mjs <url or profile:slug> [--cwd DIR]";
@@ -168,6 +169,8 @@ async function produce(argv, io) {
   let vars;
   try { vars = makeVars({ url: key, client: "", skillDir, data: at >= 0 ? path.resolve(argv[at + 1]) : runFolderOf(key).data }); } catch (e) { throw new Stop(e?.name === "HomeError" ? "BLOCKED: " + e.message : e.message + "\n" + USAGE, e?.name === "HomeError" ? 3 : 2); }   // no --cwd: the run's home (lib-home.mjs); two homes = BLOCKED (3)
   const snapshots = vars.runDir + "/snapshots", snap = latestComplete(snapshots);
+  const wall = walledNewest(snapshots);   // SNAPWALL: the newest snapshot is a wall page saved as the page: never judged
+  if (wall && (!snap || path.basename(wall.dir) > path.basename(snap.dir))) throw blocked("the snapshot of this site is WALLED (status " + wall.status + ", " + wall.dir.replace(/\\/g, "/") + "): the site answered a wall, not its pages", "run the snapshot step again (it reads by the US exit and the real Edge)");
   if (!snap) throw blocked("there is no snapshot of this site (" + snapshots + ")", "run the snapshot step first");
   const out = vars.work + "/checker/.checks", lines = checklist(skillDir);
   const program = io.audit && io.listRules ? { audit: io.audit, listRules: io.listRules } : await loadProgram(skillDir);

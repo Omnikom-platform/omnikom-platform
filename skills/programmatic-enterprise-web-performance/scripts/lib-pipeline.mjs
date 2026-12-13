@@ -61,6 +61,7 @@ import { KNOWN_ENGINES } from "./lib-engines.mjs";
 import { LANES, CAPTURE_LANES } from "./lib-lanes.mjs";
 import { RULE_IDS, RULE_TEXT, rulesOf } from "./lib-position.mjs";
 import { sittingToken } from "./lib-sitting.mjs";
+import { evidenceWalled, allRowsBlocked } from "./lib-snapwall.mjs";
 
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key", "sitting"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
@@ -456,8 +457,14 @@ export function notCurrent(step, files, { now = Date.now(), io } = {}) {
   if (d.rule) return d;
   const newest = d.ms;
   if (typeof step.maxAgeDays === "number" && now - newest > step.maxAgeDays * 86400000) return { rule: "over-age", message: `over age: ${(Math.floor((now - newest) / 8640000) / 10).toFixed(1)} days, limit ${step.maxAgeDays}` };
+  // SNAPWALL: evidence that names a walled snapshot (latest.json -> a 403/429/503 home page) is no result; a file of rows that were ALL blocked or errored is none either
+  for (const f of files) {
+    const w = evidenceWalled(f.path, fs);
+    if (w) return { rule: "walled-snapshot", message: `${f.path} names a snapshot of a WALLED site (status ${w.status}: ${w.why}): the step runs again` };
+  }
   for (const glob of new Set(files.map((f) => f.glob))) {
     const mine = files.filter((f) => f.glob === glob);
+    if (mine.length && mine.every((f) => allRowsBlocked(f.path, fs))) return { rule: "all-rows-blocked", message: `${glob} holds only rows that were blocked or errored: no result, the step runs again` };
     if (mine.every((f) => blockedText(f.path, fs) !== null)) return { rule: "blocked-record", message: `${glob} holds only BLOCKED records: ${blockedText(mine[0].path, fs)}` };
   }
   return null;
