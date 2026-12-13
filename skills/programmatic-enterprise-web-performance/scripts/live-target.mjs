@@ -1,4 +1,5 @@
 // Usage: node live-target.mjs <url> [--fresh] [--max-age-days 7] [--cwd DIR] [-- <snapshot-site options>]
+// A WALLED snapshot (the site answered 403/429/503 or a wall page, new shape _site.json.walled, old shape a home page with such a status) is never complete: it is skipped here, so no reader gets it and no reuse happens.
 // Returns the snapshot folder to check for a live URL: the newest COMPLETE snapshot under
 // <cwd>/site-checks/<host>/snapshots/<date>/ if it is younger than --max-age-days (default 7: client sites rate-limit,
 // so a re-run reuses instead of re-crawling), else takes a new one with snapshot-site.mjs (options after --).
@@ -12,6 +13,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { locate } from "./state.mjs";
+import { snapshotWalled, wallLine } from "./lib-main.mjs";
 import { readPositionFiles, rulesOf, RULE_TEXT, PositionError } from "./lib-position.mjs";
 
 export function latestComplete(snapshotsDir) {
@@ -19,7 +21,7 @@ export function latestComplete(snapshotsDir) {
   for (const d of fs.readdirSync(snapshotsDir).filter((x) => /^\d{4}-\d{2}-\d{2}(-\d+)?$/.test(x)).sort().reverse()) {
     try {
       const s = JSON.parse(fs.readFileSync(path.join(snapshotsDir, d, "_site.json"), "utf8"));
-      if (!s.stoppedEarly && s.finishedAt && s.pages?.length) return { dir: path.join(snapshotsDir, d), finishedAt: s.finishedAt, site: s };
+      if (!s.stoppedEarly && s.finishedAt && s.pages?.length && !s.walled && !snapshotWalled(path.join(snapshotsDir, d))) return { dir: path.join(snapshotsDir, d), finishedAt: s.finishedAt, site: s };
     } catch {}
   }
   return null;
@@ -47,9 +49,12 @@ if (isMain(import.meta.url)) {
   let name = new Date().toISOString().slice(0, 10);
   for (let n = 2; fs.existsSync(path.join(loc.snapshots, name)); n++) name = `${new Date().toISOString().slice(0, 10)}-${n}`;
   const dir = path.join(loc.snapshots, name);
-  const r = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), "snapshot-site.mjs"), loc.target, dir, ...pass], { stdio: ["ignore", "inherit", "inherit"], timeout: 4 * 3600_000 });
+  // the client's country (position.json country, else business.json market.country): a US client is read by the US exits and the real Edge when the plain request is walled
+  let country = ""; try { country = String(readPositionFiles(loc.pewp).position?.country || ""); } catch {} if (!country) { try { country = String(JSON.parse(fs.readFileSync(path.join(loc.pewp, "business.json"), "utf8"))?.market?.country || ""); } catch {} } country = country.toUpperCase();
+  const r = spawnSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), "snapshot-site.mjs"), loc.target, dir, ...(country && !pass.includes("--country") ? ["--country", country] : []), ...pass], { stdio: ["ignore", "inherit", "inherit"], timeout: 4 * 3600_000 });
   if (r.error?.code === "ETIMEDOUT") { console.log(`FAILED ${dir}: the snapshot ran over 4 h and was stopped`); process.exit(1); }
   if (r.error) { console.log(`FAILED ${dir}: snapshot-site.mjs could not run (${r.error.code || r.error.message})`); process.exit(1); }
   if (r.status === 0) { let fin = null; try { fin = JSON.parse(fs.readFileSync(path.join(dir, "_site.json"), "utf8")).finishedAt || null; } catch {} pointer(dir, fin, false); console.log(`NEW ${dir}`); }
+  else if (r.status === 3 && snapshotWalled(dir)) { const w = JSON.parse(fs.readFileSync(path.join(dir, "_site.json"), "utf8")).walled; console.log(wallLine(w, new URL(loc.target).host, w.exitsTried)); process.exit(3); }   // WALLED: no latest.json, the step is BLOCKED and a resume runs it again
   else { console.log(`FAILED ${dir} exit ${r.status} (see ${path.join(dir, "_site.json")})`); process.exit(1); }
 }
