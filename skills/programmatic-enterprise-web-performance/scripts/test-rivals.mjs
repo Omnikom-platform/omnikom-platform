@@ -113,14 +113,15 @@ async function scenarios(dir) {
       if (!sent.includes("Harbor Lane Plumbing") || !sent.includes("BUSINESS-DATA")) bad.push("the prompt lacks the fenced business data");
       const ctx = { pewp: f.pewp, rdir: path.join(f.pewp, "research"), domain: BUSINESS.domain, business: BUSINESS };
       let c = null;
-      try { c = await C.checkRivals(ctx, { timeoutMs: 1500 }); } catch (e) { bad.push("checkRivals threw: " + String(e.message).slice(0, 100)); }
+      try { c = await C.checkRivals(ctx, { timeoutMs: 1500, edgeFn: async () => ({ error: "no debug Edge in a test" }) }); } catch (e) { bad.push("checkRivals threw: " + String(e.message).slice(0, 100)); }
       const pp = path.join(f.pewp, "research", "competitors-proposed.json"), prop = fs.existsSync(pp) ? J(pp) : null;
       const st = {}; if (prop) for (const x of prop.rows) st[x.name] = x.state;
-      const want = { "Rival One Plumbing": "shown", "Rival Two": "shown", "Rival Three Drains": "name-missing", "Rival Four Pipes": "not-found", "Rival Five Boilers": "http-error", "Rival Six Heating": "no-answer", "Rival Seven Rooter": "rate-limited", "Rival Eight Rooter": "not-checked" };
+      const want = { "Rival One Plumbing": "shown", "Rival Two": "shown", "Rival Four Pipes": "not-found", "Rival Five Boilers": "http-error", "Rival Six Heating": "no-answer", "Rival Seven Rooter": "rate-limited", "Rival Eight Rooter": "not-checked" };
       for (const [n, s] of Object.entries(want)) if (st[n] !== s) bad.push(n + ": " + (st[n] ?? "missing") + " (want " + s + ")");
       if (prop) {
         const ne = prop.needsEvidence || [];
-        if (ne.length !== 6 || ne.includes("Rival One Plumbing") || ne.includes("Rival Two")) bad.push("needsEvidence is " + JSON.stringify(ne));
+        if (ne.length !== 5 || ne.includes("Rival One Plumbing") || ne.includes("Rival Two")) bad.push("needsEvidence is " + JSON.stringify(ne));
+        if (st["Rival Three Drains"] !== undefined || !(prop.dropped || []).some((d) => d.name === "Rival Three Drains" && /name-missing/.test(d.why))) bad.push("the name-missing row is not dropped with its reason: " + JSON.stringify(prop.dropped));
         const nf = ne.find((x) => String(x).startsWith("Rival Four Pipes"));
         if (!nf || !/not-found/.test(nf) || !/404/.test(nf)) bad.push("needsEvidence holds no state word and reason for the not-found row: " + JSON.stringify(nf));
         const apDir = fs.mkdtempSync(path.join(path.dirname(f.pewp), "apv-")); fs.mkdirSync(path.join(apDir, "research")); fs.copyFileSync(pp, path.join(apDir, "research", "competitors-proposed.json"));
@@ -287,12 +288,13 @@ async function scenarios(dir) {
         rowOf("Rival Eight Rooter", "rival-eight.test", srvs.limit.base + "/b"),
       ];
       await runR(f, "ok", answer(rows));
-      await C.checkRivals({ pewp: f.pewp, rdir: path.join(f.pewp, "research"), domain: SHAPED.domain, business: SHAPED }, { timeoutMs: 1500 });
+      await C.checkRivals({ pewp: f.pewp, rdir: path.join(f.pewp, "research"), domain: SHAPED.domain, business: SHAPED }, { timeoutMs: 1500, edgeFn: async () => ({ error: "no debug Edge in a test" }) });
       const md = fs.readFileSync(path.join(f.pewp, "research", "competitors-proposed.md"), "utf8");
       const cells = (l) => l.split("|").slice(1, -1).map((x) => x.trim());
       const trs = md.split("\n").filter((l) => /^\| (?:#|\d+) \|/.test(l)).map(cells);
       if (!trs.length || trs[0].join(",") !== "#,Name,Where,Kind,Closeness,Evidence,State") bad.push("header " + JSON.stringify(trs[0]));
-      const wantState = { "Rival One Plumbing": "shown", "Rival Three Drains": "page does not name it", "Rival Four Pipes": "page not found", "Rival Five Boilers": "not checked: 403 from " + h("forbidden"), "Rival Six Heating": "no answer from " + h("hang"), "Rival Seven Rooter": "not checked: 429 from " + h("limit"), "Rival Eight Rooter": "not checked" };
+      const wantState = { "Rival One Plumbing": "shown", "Rival Four Pipes": "page not found", "Rival Five Boilers": "not checked: 403 from " + h("forbidden"), "Rival Six Heating": "no answer from " + h("hang"), "Rival Seven Rooter": "not checked: 429 from " + h("limit"), "Rival Eight Rooter": "not checked" };
+      if (trs.find((c) => c[1] === "Rival Three Drains") || !/Left out[^\n]*Rival Three Drains \(name-missing/.test(md)) bad.push("the name-missing row is not left out with its reason");
       for (const [n, s] of Object.entries(wantState)) { const r = trs.find((c) => c[1] === n); if (!r || r[6] !== s) bad.push(n + ": " + (r ? r[6] : "missing") + " (want " + s + ")"); }
       const bare = D.table({ business: "x.test", generatedAt: "2026-01-01T00:00:00Z", source: [], rows: [{ name: "No State Co", platform: "web", kind: "agency", closeness: 3, evidenceUrl: null }], needsEvidence: [], dropped: [] });
       const br = bare.split("\n").find((l) => l.includes("No State Co")) || "";
