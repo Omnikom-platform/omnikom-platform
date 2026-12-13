@@ -62,7 +62,7 @@ await t("R4 research reads captures/related as related searches, apart from auto
 });
 await t("R5 work-lane: a competitor named in approved/competitors.json is typed by that name; a bare host keeps the host label", async () => {
   const W = await imp("work-lane.mjs"), S = await imp("lib-phrase-sheet.mjs"), d = tmp();
-  const BIZ = { name: "Tern Test Realty", kind: "real-estate-agent", vocabulary: ["homes", "condos"], competitors: ["https://www.rival-one.example/", "rival-two.example"], audience: "buyers and sellers", locations: [{ ["service" + "Area"]: ["Sampleton, CA"] }] };
+  const BIZ = { name: "Tern Test Realty", kind: "real-estate-agent", vocabulary: ["homes", "condos"], competitors: ["https://www.rival-one.example/", "rival two"], audience: "buyers and sellers", locations: [{ ["service" + "Area"]: ["Sampleton, CA"] }] };
   S.writeSheet(d, S.buildSheet(S.intakeFromBusiness(BIZ), S.loadTemplates(), [])); S.markOk(d);
   put(path.join(d, "business.json"), BIZ);
   put(path.join(d, "approved", "competitors.json"), { rows: [{ name: "Rival One Realty", domain: "rival-one.example" }, { name: "No Domain Co" }] });
