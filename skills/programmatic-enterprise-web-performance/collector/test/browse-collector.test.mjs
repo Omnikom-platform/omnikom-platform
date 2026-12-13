@@ -59,10 +59,10 @@ test('B2 typeIntoPage reaches Google through the start page (the name typed in i
 
 test('B3 browserJob bing-serp: the reader gets the engine to reach and the phrase, not a bing URL', async () => {
   const calls = [];
-  await browserJob({ type: 'bing-serp', s: { query: 'emergency plumber Austin', city: 'Austin' }, egress: 'us' }, true, { readPage: seamFor(calls) }).catch(() => {});
+  await browserJob({ type: 'bing-serp', s: { query: 'emergency plumber Austin', city: 'Austin', state: 'TX' }, egress: 'us' }, true, { readPage: seamFor(calls) }).catch(() => {});
   assert.equal(calls.length, 1);
   assert.doesNotMatch(String(calls[0].url), /bing\.com/);
-  assert.deepEqual(calls[0].reach, { engine: 'bing', query: 'emergency plumber Austin' });
+  assert.deepEqual(calls[0].reach, { engine: 'bing', query: 'emergency plumber Austin, TX' });   // COLLECT-FIT PIN: the state is typed with the phrase
 });
 
 test('B4 browserJob localpack: the reader gets Maps to reach and the phrase typed in its own box, not a maps URL', async () => {

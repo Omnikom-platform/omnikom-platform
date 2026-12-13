@@ -15,7 +15,7 @@ export function usReaderToFb(r) {
   if (r.error) return { error: r.error };   // a typed read that failed its own check (query-mismatch, no-search-box): no rows, the headless path decides
   if (r.blocked) return { blocked: true, wall: (r.recovered && r.recovered.wall) || 'status' };
   const organic = (r.rows || []).map((row, i) => ({ position: i + 1, url: row.url, title: row.title }));
-  return { serp: { organic, footer: r.footer || '', paa: [], relatedSearches: [], resultStats: '', aiOverview: { present: false, text: '', sources: [] } }, footerCity: r.footerCity };
+  return { serp: { organic, footer: r.footer || '', paa: [], relatedSearches: [], resultStats: '', aiOverview: { present: false, text: '', sources: [] } }, footerCity: r.footerCity, ...(r.boxHeld !== undefined ? { boxHeld: r.boxHeld } : {}) };   // boxHeld: the results box held the typed query (COLLECT-FIT PIN)
 }
 
 // usSerpFallback(fb, r): decide the SERP row after the datacenter path was walled and we read through the US real-Edge reader.
@@ -24,7 +24,7 @@ export function usReaderToFb(r) {
 export function usSerpFallback(fb, r) {
   const ran = fb && fb.edgePid != null ? { recovered: fb.recovered, edgePid: fb.edgePid } : {};   // what the wall ladder did and which Edge ran it: kept for the stage-2 outcome line
   if (fb && fb.serp && (fb.serp.organic || []).length)
-    return { r: { status: 200, result: 'PASS', serp: fb.serp, names: fb.serp.organic.map(o => o.title), diag: r && r.diag, ...ran }, via: 'us-browser-reader' };
+    return { r: { status: 200, result: 'PASS', serp: fb.serp, names: fb.serp.organic.map(o => o.title), boxHeld: fb.boxHeld, diag: r && r.diag, ...ran }, via: 'us-browser-reader' };
   if (fb && fb.robot)
     return { r: { ...(r || {}), result: 'BLOCK', wall: fb.wallKind, wallText: fb.wallText, wallCapture: fb.wallCapture, ...ran, diag: { reason: 'robot wall on both the datacenter path and the US real-Edge reader' } }, via: 'us-browser-reader' };
   if (fb && fb.blocked)

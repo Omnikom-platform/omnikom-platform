@@ -346,7 +346,7 @@ export async function read(opts) {
           const p = parseSerpHtml(r.html);
           // the results box must hold the typed query, or the read fails and no row is kept (a robot page has no box: the wall ladder judges it)
           if (!r.matched && !p.robot) return { robot: false, rows: [], footer: '', footerCity: '', error: r.noBox ? 'no-search-box' : 'query-mismatch', boxValue: r.boxValue, htmlBytes: r.html.length };
-          return { ...p, htmlBytes: r.html.length, ...(withText ? { text: r.html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 8000) } : {}) };   // withText: the reputation read parses the page text
+          return { ...p, boxHeld: Boolean(r.matched), htmlBytes: r.html.length, ...(withText ? { text: r.html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 8000) } : {}) };   // withText: the reputation read parses the page text
         },
       });
       return { which, query, url: START_PAGE, typed: true, ...result, edgePid: pid, profile };

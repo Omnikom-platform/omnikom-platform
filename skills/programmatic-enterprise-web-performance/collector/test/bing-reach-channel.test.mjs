@@ -23,7 +23,7 @@ test('C2 readPage passes that channel to launch, and launch hands it to the brow
 
 test('C3 a bing-serp record carries the read error text', async () => {
   const fake = async () => ({ result: 'ERROR', error: 'page.goto: net::ERR_ABORTED at edge://newtab/', names: [] });
-  const rec = await browserJob({ type: 'bing-serp', s: { query: 'q', city: 'c' }, city: 'c', egress: 'us' }, true, { readPage: fake });
+  const rec = await browserJob({ type: 'bing-serp', s: { query: 'q', city: 'c', state: 'CA' }, city: 'c', egress: 'us' }, true, { readPage: fake });
   assert.equal(rec.result, 'ERROR');
   assert.match(rec.error, /ERR_ABORTED/);
 });
