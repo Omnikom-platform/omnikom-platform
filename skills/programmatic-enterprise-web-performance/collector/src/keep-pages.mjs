@@ -31,6 +31,30 @@ export function writeKept(dir, name, text) {
   try { fs.writeFileSync(tmp, text, 'utf8'); fs.renameSync(tmp, path.join(dir, name)); }
   catch (e) { fs.rmSync(tmp, { force: true }); throw e; }   // a failed write leaves no temp file behind
 }
+// COLLECT-FIT: a finished PASS job is written as {pewp}/captures/collect/jobs/<key>.json the moment it ends; a re-run reads only the jobs without one.
+import crypto from 'node:crypto';
+const cityText = (j) => (typeof j.city === 'string' ? j.city : (j.city && j.city.city) || (j.s && j.s.city) || '');
+export const jobKey = (j) => crypto.createHash('sha1').update([j.type, (j.s && j.s.query) || '', cityText(j), (j.dir && j.dir.name) || '', (j.s && j.s.device) || ''].join('|')).digest('hex').slice(0, 20);
+const keptFile = (dir, j) => path.join(dir, jobKey(j) + '.json');
+export function splitKept(dir, jobs) {
+  const todo = [], kept = new Map();
+  for (const j of jobs) {
+    let rec = null;
+    if (dir) { try { const o = JSON.parse(fs.readFileSync(keptFile(dir, j), 'utf8')); if (o && o.record && o.record.result === 'PASS') rec = o.record; } catch { /* no usable record: the job is read again */ } }
+    if (rec) kept.set(j, rec); else todo.push(j);
+  }
+  return { todo, kept };
+}
+// the results in the order of the plan: the kept record, else the next result of the read jobs
+export function mergeKept(jobs, kept, results) { let i = 0; return jobs.map((j) => (kept.has(j) ? kept.get(j) : results[i++])); }
+export function recordingJob(browserJob, dir) {
+  if (!dir) return browserJob;
+  return async (job) => {
+    const rec = await browserJob(job);
+    if (rec && rec.result === 'PASS') writeKept(dir, jobKey(job) + '.json', JSON.stringify({ key: jobKey(job), type: job.type, query: (job.s && job.s.query) || null, city: cityText(job), record: rec }));
+    return rec;
+  };
+}
 // browserJob wrapper: a Google serp job gets its own dump folder (job.keepDir -> sources.mjs dumpDir); a held wall writes wall.json from the result already in hand
 export function keepingJob(browserJob, root) {
   if (!root) return browserJob;

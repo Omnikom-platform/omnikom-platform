@@ -21,8 +21,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { barePlace, isCityPlace, isLocalBusiness, knownPlaces } from './research-lib.mjs';
 import { FAMILIES } from '../collector/src/families.mjs';
-import { unread } from '../collector/src/reading.mjs';
-import { halvesOf, recordHalves } from './lib-halves.mjs';
+import { unread } from '../collector/src/reading.mjs';import { halvesOf, recordHalves } from './lib-halves.mjs';
 
 const a = process.argv.slice(2);
 const pewp = a[0];
@@ -33,7 +32,7 @@ const only = a[1] === '--only' ? a[2] || '' : null;
 const runName = only !== null ? null : a[1] === '--maps-only' ? 'maps-only' : a[1] === '--directories-only' ? 'directories-only' : String(a[1] || '').startsWith('--') ? null : 'all';
 if (runName) { const t0 = Date.now(); process.on('exit', (code) => recordTime(runName, t0, code, false)); }   // the full run and the two flag forms: one silent entry each
 const skill = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const timeoutMs = +(process.env.OMNIFRAME_COLLECT_TIMEOUT_MS || 1500000); // 25 min default; a full collect is minutes
+const timeoutMs = +(process.env.OMNIFRAME_COLLECT_TIMEOUT_MS || 9000000); // 150 min = queueTimeoutMs() of collector/src/stage2.mjs: 40 Google phrases on one exit at 180 s each, plus 25% (collector/test/collect-fit.test.mjs T1 pins the two equal; no import here: test-gather-filter copies a fixed file list). The run keeps its PASS rows, so a kill loses only the job in hand
 const usage = (m) => { console.error(m); process.exit(2); };
 if (only !== null) {
   if (!Object.hasOwn(FAMILIES, only)) usage('not a collector family: ' + (only || '(none named)') + (only === 'ai' ? ' (own steps)' : '') + '; families: ' + Object.keys(FAMILIES).join(', '));

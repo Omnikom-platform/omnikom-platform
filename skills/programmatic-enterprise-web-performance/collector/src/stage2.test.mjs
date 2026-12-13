@@ -150,3 +150,19 @@ test('a Google serp job reads through the US real-Edge reader first; the headles
   assert.deepEqual(order, ['reader', 'headless'], 'only a reader that could not run falls to the headless read');
   assert.equal(err.r.result, 'PASS');
 });
+
+test('an error outcome line carries the error text (or the diag reason) on one line, 120 characters at most; an ok line carries none', async () => {
+  const jobs = [
+    { type: 'bing-serp', s: seedOf('a', CITIES[0]), city: 'Aville', egress: 'us' },
+    { type: 'bing-serp', s: seedOf('b', CITIES[0]), city: 'Aville', egress: 'us' },
+    { type: 'bing-serp', s: seedOf('c', CITIES[0]), city: 'Aville', egress: 'us' },
+  ];
+  const recs = { a: { result: 'ERROR', error: 'engine-not-reached: no-box' + ' x'.repeat(100) }, b: { result: 'ERROR', status: 'ERROR', diag: { reason: 'query-mismatch\nline two' } }, c: { result: 'PASS' } };
+  const lines = [];
+  await runStage2({ minGapMs: 0, jobs, concurrency: 1, browserJob: async (j) => recs[j.s.query], swap: (fn, e) => fn(e), log: (m) => lines.push(m) });
+  const out = lines.filter((l) => l.startsWith('job '));
+  assert.match(out[0], / error="engine-not-reached: no-box/);
+  assert.ok(out[0].match(/error="([^"]*)"/)[1].length <= 120);
+  assert.match(out[1], / error="query-mismatch line two"/);
+  assert.doesNotMatch(out[2], /error=/);
+});

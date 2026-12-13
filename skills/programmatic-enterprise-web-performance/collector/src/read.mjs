@@ -4,6 +4,8 @@ import { START_PAGE, reachEngine, reachedConn, typeQuery, isEngineHost } from '.
 // The entry url of a read (CLAUDE.md rule 4, BROWSE-LIKE-A-PERSON): a typed or reached read opens the browser's own start page, never an engine link.
 // strict (default ON): any search or AI engine host as the url is refused (throw): every ENGINES host and alt with its subdomains, Google with any country ending.
 // There is no allow option: the plain tbm=map request is not loaded by readPage (google-local.mjs makes it as a plain request, no page).
+// A read that starts on the Edge start page (edge://newtab/) runs in the installed Edge: the bundled Chromium aborts that address (net::ERR_ABORTED, COLLECT-FIT: every Bing read).
+export const readChannel = ({ typed = null, reach = null } = {}) => (typed || reach ? 'msedge' : undefined);
 export function entryUrl({ url, typed = null, reach = null, strict = true }) {
   if (typed || reach) return START_PAGE;
   if (strict && isEngineHost(url)) throw new Error('engine host refused as an entry url (reach it with reachEngine): ' + new URL(String(url)).hostname);
@@ -111,7 +113,7 @@ async function clearInterstitial(page, ms = 45000) {
 
 export async function readPage({ url, selector, egress = 'us', profileId = 'reader', headless = process.env.HEADLESS !== '0', scroll = true, extract = 'basic', evaluate = null, evaluateArg = null, waitSelector = null, waitMs = 0, device = 'desktop', actions = null, typed = null, reach = null, strict = true }) {   // typed = { query, pages? }: Google is reached from the start page and the query typed into its box; reach = { engine, query }: the same for Bing or Maps; url is then not loaded
   const { launch, humanScroll } = await browserLib();
-  const { ctx } = await launch({ profileId, egress, headless, device });
+  const { ctx } = await launch({ profileId, egress, headless, device, channel: readChannel({ typed, reach }) });
   const rec = { url, profileId, egress, device };
   const t0 = Date.now();
   let page;
