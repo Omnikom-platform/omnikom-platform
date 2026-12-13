@@ -24,6 +24,7 @@ const SHOWS = {
   'files.contract': 'no page: where the pack keeps this file', 'files.rows': 'no page: where the pack keeps this file', 'files.plan': 'no page: where the pack keeps this file', 'files.measure': 'no page: where the pack keeps this file', 'files.fxRows': 'no page', 'files.factsCities': 'city pages: the source link of a Census sentence',
   clientWords: 'no page: test/no-client-words.test.mjs reads it',
   look: 'every page: colours and type',
+  home: 'the home page: the order of its sections and their variants',
   photoLicenceUrls: 'photo credits: a credit that matches a key becomes a link to that licence (UNPROVEN: the plain pack has none)',
   'sourceLinks.agentProfile': 'running text that says Homes.com: becomes a link', 'sourceLinks.licenceLookup': 'running text that says DRE public lookup: becomes a link', 'sourceLinks.censusDefault': 'running text that cites the Census when the city has no facts file: becomes a link',
   widePattern: 'UNPROVEN: the city view flag "wide" (a slug that matches); where a template reads it was not traced',
