@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1477,
+    "sources": 1481,
     "unowned": 0
   },
   "files": [
@@ -138,15 +138,18 @@
     {"path":"apps/dashboard/src/pages/staff/add-client-answers.ts","owner":"platform-build","exports":["readAnswers"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-page-look.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-page-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/client-page-view.ts","owner":"platform-build","exports":["ClientScore","FamilyRow","GATHER_ALL_ID","GATHER_ALL_LABEL","GATHER_WORD","GATHER_WORDS","GatherAllView","HERO_WORDS","Hero","ScoreRead","Steps","TILE_WORDS","Tile","gatherAllView","heroView","pressGatherAll","pressGatherTile","tilesView","toggleTile"],"tests":["apps/dashboard/src/pages/staff/client-page-view.test.ts"],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/client-page-view.ts","owner":"platform-build","exports":["ClientScore","FamilyRow","GATHER_ALL_ID","GATHER_ALL_LABEL","GATHER_WORD","GATHER_WORDS","GatherAllView","HERO_WORDS","Hero","ScoreRead","Steps","TILE_WORDS","Tile","gatherAllView","heroView","pressGatherAll","pressGatherTile","stepCounts","tilesView","toggleTile"],"tests":["apps/dashboard/src/pages/staff/client-page-view.test.ts"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-tabs.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/client-tabs.ts","owner":"platform-build","exports":["ClientTab","TabId","activeTab","clientTabs"],"tests":["apps/dashboard/src/pages/staff/client-tabs.test.ts"],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/competitors-edit.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/competitors-edit.tsx","owner":"platform-build","exports":["COMPETITOR_WORDS","CompetitorsEditor","CompetitorsEditorView","competitorsFrom","saveCompetitors"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/effects.test.kit.ts","owner":"platform-build","exports":["titleOf"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/engine-names.test.kit.ts","owner":"platform-build","exports":["FAMILY_IDS","INDUSTRY_SLUGS","MEASURE_PAIRS","MEASURE_SOURCES","STEP_IDS"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/entries-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/entries-view.ts","owner":"platform-build","exports":["EntriesModel","WORDS","entriesView"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/industries.ts","owner":"platform-build","exports":["INDUSTRIES","industryOptions"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/intake.model.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/intake.model.ts","owner":"platform-build","exports":["EMPTY_INTAKE","GOALS","IntakeForm","KIND_OPTIONS","LAUNCH","intakeAnswers","saveIntake"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/intake.model.ts","owner":"platform-build","exports":["EMPTY_INTAKE","GOALS","IntakeForm","KIND_OPTIONS","LAUNCH","competitorList","intakeAnswers","saveIntake"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-calls.ts","owner":"platform-build","exports":["Send","partsCalls"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-view.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/parts-view.ts","owner":"platform-build","exports":["ACTIVE_RUN_STATES","ActiveRun","BoardClient","BoardPart","ClientBoard","FlipResult","GatherCheck","PartData","PartLine","PartMode","PlanEntry","QueueRun","SetPart","SetPartMode","WORDS","applyAll","canGather","flipPart","makeGatherer","missingPartIds","partView","pillReason","reasonOk"],"tests":["apps/dashboard/src/pages/staff/client-page-view.test.ts","apps/dashboard/src/pages/staff/parts-view.test.ts","apps/dashboard/tests/unit-mutants.test.mjs"],"feature":""},
@@ -173,6 +176,7 @@
     {"path":"apps/dashboard/src/pages/staff/steps/StepIntake.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepIntake.tsx","owner":"platform-build","exports":["StepIntake"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepLink.tsx","owner":"platform-build","exports":["StepLink"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/steps/StepPlaces.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepPlaces.tsx","owner":"platform-build","exports":["StepPlaces"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepReach.tsx","owner":"platform-build","exports":["StepReach"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/steps/StepReview.tsx","owner":"platform-build","exports":["StepReview"],"tests":[],"feature":""},

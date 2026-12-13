@@ -27,7 +27,7 @@ export function StepIntake({ api, ws, onSaved }: { api: Api; ws: string; onSaved
           <label key={g.value} className={css.choice}><input type="checkbox" name="goals" value={g.value} checked={f.goals.includes(g.value)} onChange={e => set({ goals: e.target.checked ? [...f.goals, g.value] : f.goals.filter(x => x !== g.value) })} />{g.label}</label>
         ))}
       </fieldset>
-      <label className={css.field} data-plan="DP-1.7-13">Competitors already known, one domain per line
+      <label className={css.field} data-plan="DP-1.7-13">Competitors already known, one name or site per line
         <textarea name="competitors" rows={3} value={f.competitors} disabled={f.noCompetitors} onChange={e => set({ competitors: e.target.value })} />
       </label>
       <label className={css.choice} data-plan="DP-1.7-13"><input type="checkbox" name="noCompetitors" checked={f.noCompetitors} onChange={e => set({ noCompetitors: e.target.checked })} />None known</label>

@@ -26,15 +26,21 @@ const line = (v: string) => v.trim();
 const lines = (v: string) => v.split('\n').map(line).filter(Boolean);
 const need = (ok: boolean, say: string) => { if (!ok) throw new FormProblem(say); };
 
+/** The competitors answer of a form: one name or one site per line, kept as typed (migration 68 accepts any text of 1 to 253 characters); "none known" is the empty list. */
+export function competitorList(f: Pick<IntakeForm, 'competitors' | 'noCompetitors'>): string[] {
+  const comp = f.noCompetitors ? [] : lines(f.competitors);
+  need(f.noCompetitors || comp.length > 0, t('DP-1.7-13', 'List the competitors, or tick that none are known.'));
+  need(comp.length <= 20 && comp.every(c => c.length <= 253), t('DP-1.7-13', 'Give up to 20 competitors, one per line.'));
+  return comp;
+}
+
 /** The 8 answers of a form, in the shapes the database takes; a wrong form throws and nothing is sent. "None" is the empty list. */
 export function intakeAnswers(f: IntakeForm): { question: string; value: unknown }[] {
   need(KIND_OPTIONS.some(o => o.value === f.kind), t('DP-1.7-13', 'Pick the kind of business.'));
   need(line(f.offer).length >= 1 && line(f.offer).length <= 300, t('DP-1.7-13', 'Say what it sells, in one line of up to 300 characters.'));
   need(line(f.audience).length >= 1 && line(f.audience).length <= 300, t('DP-1.7-13', 'Say who it is for, in one line of up to 300 characters.'));
   need(f.goals.length > 0 && f.goals.every(g => GOALS.some(o => o.value === g)), t('DP-1.7-13', 'Pick at least one goal.'));
-  const comp = f.noCompetitors ? [] : lines(f.competitors);
-  need(f.noCompetitors || comp.length > 0, t('DP-1.7-13', 'List the competitors, or tick that none are known.'));
-  need(comp.length <= 20 && comp.every(c => c.length <= 253), t('DP-1.7-13', 'Give up to 20 competitors, one per line.'));
+  const comp = competitorList(f);
   const lim = f.noConstraints ? [] : lines(f.constraints);
   need(f.noConstraints || lim.length > 0, t('DP-1.7-13', 'List the brand limits, or tick that there are none.'));
   need(lim.length <= 20 && lim.every(c => c.length <= 300), t('DP-1.7-13', 'Give up to 20 brand limits, one per line.'));

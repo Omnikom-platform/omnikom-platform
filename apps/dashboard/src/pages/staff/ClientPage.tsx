@@ -7,10 +7,11 @@ import { useClientBoard, useClientData, type ClientBoardRow } from '../../data';
 import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import { EntriesSection } from './PartsBoard';
+import { CompetitorsEditor } from './competitors-edit';
 import { partsCalls } from './parts-calls';
 import { readRun } from './run-data';
 import { clientTabs } from './client-tabs';
-import { gatherAllView, heroView, pressGatherAll, pressGatherTile, tilesView, toggleTile, TILE_WORDS, HERO_WORDS, type Steps } from './client-page-view';
+import { gatherAllView, heroView, pressGatherAll, pressGatherTile, tilesView, toggleTile, TILE_WORDS, HERO_WORDS, stepCounts } from './client-page-view';
 import { RAIL_WORDS, railEntry, railOrder, type RailRow } from './rail-view';
 import css from './ClientPage.module.css';
 
@@ -70,7 +71,7 @@ export function ClientPage() {
   if (one.error || all.error) return <p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p>;
   if (one.isLoading || all.isLoading) return <Skeleton />;
   if (!row) return <section className={css.layout}><p data-plan="DP-1.7-25">{t('DP-1.7-25', 'This client was not found.')}</p></section>;
-  const steps: Steps | null = run.data && run.data.run && run.data.steps.length ? { run: run.data.steps.filter(s => s.state === 'done').length, of: run.data.steps.length } : null;
+  const steps = run.data && run.data.run ? stepCounts(run.data.steps) : null;
   // the hero is drawn only from a finished read: while a read loads or after one failed, "No score yet" would be untrue
   const heroRead = data.isError || run.isError ? 'error' : data.isLoading || run.isLoading ? 'loading' : 'ok';
   const hero = heroView(data.data?.client ?? null, steps);
@@ -126,6 +127,7 @@ export function ClientPage() {
             </ul>
           )}
         </section>
+        <CompetitorsEditor ws={ws} />
         {EntriesSection({ state: { data: data.data, error: data.isError, loading: data.isLoading } })}
       </div>
     </div>
