@@ -1,0 +1,26 @@
+{
+  "name": "Tessera Dental",
+  "phone": "+1-555-010-0177",
+  "audiences": [
+    "Families"
+  ],
+  "services": [
+    {
+      "name": "Teeth cleaning"
+    }
+  ],
+  "locations": [
+    {
+      "name": "Quillon Heights, WA",
+      "serviceArea": [
+        "Brindle Cove, WA"
+      ]
+    }
+  ],
+  "competitors": [
+    {
+      "name": "Bramble Dental",
+      "domain": "brambledental.example"
+    }
+  ]
+}

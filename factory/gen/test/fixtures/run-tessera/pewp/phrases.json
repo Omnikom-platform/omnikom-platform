@@ -1,0 +1,69 @@
+{
+  "lines": [
+    {
+      "engine": "google",
+      "kind": "service",
+      "template": "{service} in {place}",
+      "phrase": "dentist in quillon heights",
+      "audience": "Families with young children",
+      "place": "Quillon Heights, WA",
+      "vars": {
+        "service": "dentist"
+      }
+    },
+    {
+      "engine": "bing",
+      "kind": "service",
+      "template": "{service} in {place}",
+      "phrase": "dentist in quillon heights",
+      "audience": "Families with young children",
+      "place": "Quillon Heights, WA",
+      "vars": {
+        "service": "dentist"
+      }
+    },
+    {
+      "engine": "chatgpt",
+      "kind": "service",
+      "template": "best {service} in {place}",
+      "phrase": "dentist in quillon heights",
+      "audience": "Families with young children",
+      "place": "Quillon Heights, WA",
+      "vars": {
+        "service": "dentist"
+      }
+    },
+    {
+      "engine": "google",
+      "kind": "service",
+      "template": "{service} near {place}",
+      "phrase": "teeth cleaning near brindle cove",
+      "audience": "Adults who want clear teeth",
+      "place": "Brindle Cove, WA",
+      "vars": {
+        "service": "teeth cleaning"
+      }
+    },
+    {
+      "engine": "google",
+      "kind": "service",
+      "template": "pediatric {service} {place}",
+      "phrase": "pediatric dentist quillon heights",
+      "audience": "Families with young children",
+      "place": "Brindle Cove, WA",
+      "vars": {
+        "service": "dentist"
+      }
+    }
+  ],
+  "dropped": [
+    {
+      "phrase": "dentist",
+      "reason": "too broad"
+    }
+  ],
+  "counts": {
+    "lines": 5,
+    "dropped": 1
+  }
+}

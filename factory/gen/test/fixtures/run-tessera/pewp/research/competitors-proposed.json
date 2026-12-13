@@ -1,0 +1,27 @@
+{
+  "rows": [
+    {
+      "name": "Bramble Dental",
+      "domain": "brambledental.example",
+      "kind": "local-practice",
+      "closeness": "direct",
+      "state": "checked",
+      "stateReason": "opened and read"
+    },
+    {
+      "name": "Oak Row Dental",
+      "domain": "oakrow.example",
+      "kind": "local-practice",
+      "closeness": "direct",
+      "state": "proposed",
+      "stateReason": "not yet opened"
+    }
+  ],
+  "marketplaces": [
+    "tooth-finder.example",
+    {
+      "name": "Smile Directory",
+      "domain": "smiledirectory.example"
+    }
+  ]
+}
