@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { context } from './research-lib.mjs';
 import { clearWall } from './lib-wall-clear.mjs';
 import { sittingName, sittingDir as sittingDirOf } from './lib-sitting.mjs';
@@ -24,12 +24,24 @@ const engFile = opt.get('engines-file') || path.join(here,'work-browser-engines.
 const CFGALL = JSON.parse(fs.readFileSync(engFile,'utf8'));
 // port: --port forces every engine onto one browser; else each engine uses its own residential browser — chatgpt the clean logged-out profile, gemini the signed-in audit profile
 const forcedPort = opt.has('port') ? Number(opt.get('port')) : null;
-const portCache = new Map();
+const portCache = new Map(), openFail = new Map();
+const readPort = async (kind) => { try { return kind==='clean' ? Number(await (await import('./clean-browser.mjs')).cleanPort()) || null : Number(await (await import('./direct-browser.mjs')).directPort()) || null; } catch { return null; } };
+// a closed browser is opened here by the browser's own open command (profiles and settings as they are), once per kind; PEWP_ASK_OPENER names a module with openBrowser(kind) -> {code, lines} (tests only)
+async function openOwn(kind){
+  if(process.env.PEWP_ASK_OPENER) return (await import(pathToFileURL(path.resolve(process.env.PEWP_ASK_OPENER)).href)).openBrowser(kind);
+  const mod = await import(kind==='clean' ? './clean-browser.mjs' : './direct-browser.mjs'); const lines=[];
+  const code = await mod.run(['open'], { ...mod.realIo(), log:(l)=>lines.push(String(l)) });
+  return { code, lines };
+}
 async function portFor(kind){
   if(forcedPort) return forcedPort;
   if(portCache.has(kind)) return portCache.get(kind);
-  let p=null;
-  try { p = kind==='clean' ? Number(await (await import('./clean-browser.mjs')).cleanPort()) || null : Number(await (await import('./direct-browser.mjs')).directPort()) || null; } catch { p=null; }
+  let p = await readPort(kind);
+  if(!p){
+    let r; try { r = await openOwn(kind); } catch(e) { r = { code:3, lines:['BLOCKED: the '+kind+' browser did not open: '+e.message+' | unblocks: node '+(kind==='clean'?'clean-browser':'direct-browser')+'.mjs open'] }; }
+    if(r.code===0) p = await readPort(kind);
+    if(!p) openFail.set(kind, (r.lines||[]).filter(l=>/^BLOCKED:/.test(l)).pop() || ('BLOCKED: the '+kind+' browser is not open | unblocks: node '+(kind==='clean'?'clean-browser':'direct-browser')+'.mjs open'));
+  }
   portCache.set(kind,p);
   return p;
 }
@@ -43,7 +55,7 @@ async function run(engine){
   const C = CFGALL[engine]; if(!C){say(engine+': no config');return;}
   const kind = C.browser==='clean' ? 'clean' : 'audit';
   const port = await portFor(kind);
-  if(!port){ say(engine+': BLOCKED the '+kind+' browser is not open | unblocks: node '+(kind==='clean'?'clean-browser':'direct-browser')+'.mjs open'); asked[engine]={asked:false,blocked:'no browser'}; return; }
+  if(!port){ say(engine+': '+(openFail.get(kind)||('BLOCKED: the '+kind+' browser is not open | unblocks: node '+(kind==='clean'?'clean-browser':'direct-browser')+'.mjs open'))); asked[engine]={asked:false,blocked:'no browser'}; return; }
   const base='http://127.0.0.1:'+port;
   asked[engine]={asked:false};
   const listR=await fetch(base+'/json/list',{signal:AbortSignal.timeout(8000)}).then(r=>r.json());
@@ -190,4 +202,7 @@ const askedPath=(opt.get('asked-out'))||path.join(sittingDir,'asked.json');
 fs.mkdirSync(path.dirname(askedPath),{recursive:true});
 fs.writeFileSync(askedPath, JSON.stringify({askedAt:new Date().toISOString(),sitting,url:URL,port:forcedPort,engines:asked,log},null,1));
 console.log('ASKED_JSON '+askedPath);
+// no engine could be asked because its browser would not open: the step is BLOCKED (exit 3, last line BLOCKED: ...), never RUN with nothing asked
+const closed = engList.filter(e=>asked[e]&&asked[e].blocked==='no browser');
+if(closed.length && closed.length===engList.length){ const k=CFGALL[closed[0]].browser==='clean'?'clean':'audit'; console.log(openFail.get(k)||'BLOCKED: the browser is not open | unblocks: node direct-browser.mjs open'); process.exit(3); }
 process.exit(0);

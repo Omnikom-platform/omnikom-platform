@@ -18,7 +18,11 @@ export function crossCuttingPlan({ services = [], rivals = [], name = '', on = (
 export function clientStateOf(profile) {
   const a = profile && Array.isArray(profile.serviceAreas) ? profile.serviceAreas[0] : null;
   const s = a && typeof a.state === 'string' ? a.state.trim() : '';
-  return s || null;
+  if (s) return s;
+  // no state field: a location written "Town, ST" (its name or address, ZIP after the code is fine) gives the two-letter code; a place without one stays null
+  const places = [a, ...(profile && Array.isArray(profile.locations) ? profile.locations : [])].filter(Boolean);
+  for (const p of places) for (const t of [p.name, p.address]) { const m = typeof t === 'string' && t.match(/,\s*([A-Z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$/); if (m) return m[1]; }
+  return null;
 }
 
 // A sitemap response as text: a gzip body (magic 1f 8b) is gunzipped, anything else is read as UTF-8 (as lib-freshness.mjs readText does for .gz files).

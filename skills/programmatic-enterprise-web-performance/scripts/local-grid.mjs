@@ -20,6 +20,7 @@ import { isMain } from "./lib-main.mjs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { locate, markStage } from "./state.mjs";
+import { placesOf } from "./research-lib.mjs";
 import { readJson, writeJson, loadCaptures, normName, nfkc, words, ymd } from "./local-lib.mjs";
 import { fact, isDay } from "./measure-sources.mjs";
 import { findOurs } from "./local-pack.mjs";
@@ -51,8 +52,7 @@ export function gridPoints(center, n, spacingKm) {
 const validCenter = (c) => c && Number.isFinite(c.lat) && Number.isFinite(c.lng) && Math.abs(c.lat) <= 90 && Math.abs(c.lng) <= 180;
 
 export function cityList(business) {
-  const out = []; for (const l of business?.locations || []) for (const c of l.serviceArea || []) if (c && !out.includes(c)) out.push(c);
-  return out;
+  return placesOf(business);
 }
 
 // plan: cities with sourced centres get points; the rest are BLOCKED with the step that unblocks them.

@@ -49,6 +49,8 @@ const okCrawl = (c) => /^CC-MAIN-\d{4}-\d{2}$/.test(String(c));
 const INDEX_FAILS_STOP = 5; // this many index-block reads failing in a row (not "nothing found") is an unreachable index, not five empty domains
 export const HARD_CAP = 600; // requests per run, never more (the head of operations, 2026-11-11)
 export const MIN_GAP_MS = 5000; // the floor gap to data.commoncrawl.org; the learned pace only ever raises it (owner 2026-12-03)
+export const MAX_TRIES = 5; // a 429 or 503 is tried this many times in all, waiting BACKOFF_BASE_MS, then double each time, between them
+export const BACKOFF_BASE_MS = 2000;
 export const PACE_STEP_MS = 5000; // a rate wall (403/429/503/dropped) raises the learned gap by this much, to find the gap the host does not throttle
 export const PACE_CLEAR_RUNS = 3; // more than this many runs in a row with no rate wall = the sweet spot is found and the gap is locked (written)
 const WALL_KINDS = new Set(["dropped", "http-403", "http-429", "http-503"]); // stop kinds that mean the host is throttling us: they bump the pace
@@ -203,14 +205,21 @@ function makeClient({ pewp, cacheDir, gapMs, maxRequests }) {
     await pace(isLocalUrl(url) ? url : "https://commoncrawl.org/", gapMs); // one gap for every request to Common Crawl
     stats.requests++; stats[kind]++;
   };
+  // A 429 or 503 is retried with a growing wait (2, 4, 8, 16 s; at most 5 tries, each try paced and counted); only a file that still fails after the tries stops the run (owner 2026-12-13).
+  const backoffMs = (url, i) => (isLocalUrl(url) && process.env.PEWP_TEST_BACKOFF_MS != null ? Number(process.env.PEWP_TEST_BACKOFF_MS) : BACKOFF_BASE_MS) * 2 ** i;
+  async function tried(url, kind, doFetch) {
+    for (let i = 0; ; i++) {
+      await spend(url, kind);
+      let res; try { res = await doFetch(); } catch (e) { throw dropped(url, e); }
+      if ((res.status === 429 || res.status === 503) && i < MAX_TRIES - 1) { try { await res.body?.cancel(); } catch {} await new Promise((r) => setTimeout(r, backoffMs(url, i))); continue; }
+      return res;
+    }
+  }
   const limited = async (res, url) => { if (res.status === 429 || res.status === 503 || res.status === 403) { try { await res.body?.cancel(); } catch {} throw new Stop(`Common Crawl answered ${res.status} for ${url}: the run stops here`, `http-${res.status}`, res.status); } };
   async function get(url, { range = null, kind }) {
     const file = path.join(dir, crypto.createHash("sha256").update(`${url} ${range || ""}`).digest("hex").slice(0, 28) + ".bin");
     if (fs.existsSync(file) && fs.statSync(file).size > 0) { stats.cached++; return { status: 200, body: fs.readFileSync(file), fromCache: true }; }
-    await spend(url, kind);
-    let res;
-    try { res = await fetch(url, { headers: { "user-agent": UA, ...(range ? { range: `bytes=${range}` } : {}) }, signal: AbortSignal.timeout(60000) }); }
-    catch (e) { throw dropped(url, e); }
+    const res = await tried(url, kind, () => fetch(url, { headers: { "user-agent": UA, ...(range ? { range: `bytes=${range}` } : {}) }, signal: AbortSignal.timeout(60000) }));
     await limited(res, url);
     if (range && res.status !== 206) { try { await res.body?.cancel(); } catch {} return { status: res.status, error: "the byte range was not honoured" }; } // never read a whole multi-GB file
     const body = Buffer.from(await res.arrayBuffer());
@@ -221,15 +230,13 @@ function makeClient({ pewp, cacheDir, gapMs, maxRequests }) {
     return { status: res.status, body };
   }
   async function head(url, kind) {
-    await spend(url, kind);
-    let res; try { res = await fetch(url, { method: "HEAD", headers: { "user-agent": UA }, signal: AbortSignal.timeout(60000) }); } catch (e) { throw dropped(url, e); }
+    const res = await tried(url, kind, () => fetch(url, { method: "HEAD", headers: { "user-agent": UA }, signal: AbortSignal.timeout(60000) }));
     await limited(res, url);
     return { status: res.status, length: Number(res.headers.get("content-length")) };
   }
   // One streamed download to <file> (a .part file, renamed only when the byte count matches what the HEAD said).
   async function download(url, file, length, kind) {
-    await spend(url, kind);
-    const res = await fetch(url, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(30 * 60000) }).catch((e) => { throw dropped(url, e); });
+    const res = await tried(url, kind, () => fetch(url, { headers: { "user-agent": UA }, signal: AbortSignal.timeout(30 * 60000) }));
     await limited(res, url);
     if (res.status !== 200) { try { await res.body?.cancel(); } catch {} throw new Error(`${url}: HTTP ${res.status}`); }
     fs.mkdirSync(path.dirname(file), { recursive: true });

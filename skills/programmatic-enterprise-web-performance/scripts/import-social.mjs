@@ -20,6 +20,12 @@ const PLATFORMS = ["youtube", "tiktok", "instagram", "linkedin", "facebook", "x"
 
 export const def = {
   module: "social", dir: "social", out: "social", script: "import-social.mjs",
+  // no public profile listed (LinkedIn and Facebook are never read logged out): nothing to capture, so the step is SKIPPED with its reason, not BLOCKED
+  skipWhenEmpty(ctx) {
+    const list = ctx.business?.existing?.socials;
+    if (!Array.isArray(list) || list.some((u) => typeof u !== "string")) return null;
+    return list.filter((u) => !/linkedin|facebook/i.test(u)).length ? null : "the business lists no public social profile to read (LinkedIn and Facebook are not read logged out)";
+  },
   how: "the main session reads each public profile in the owner's browser (no login, 45 s apart per site; a login wall is recorded as blocked) and saves one file per profile as <pewp>/captures/social/<platform>-<handle>.json in the format at the top of scripts/import-social.mjs",
   check(j) {
     const e = [];
