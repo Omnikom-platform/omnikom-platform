@@ -6,6 +6,7 @@ export { prepareExitProfile as prepareExit } from './us-browser-reader.mjs';   /
 import { usReaderToFb, readSerp } from './us-browser-fallback.mjs';
 import { wallKindOf } from './stage2.mjs';
 import { portForExit } from './exits.mjs';
+import { typedQueryOf, applyFit } from './pin.mjs';
 
 // Google organic reads go through the US real, non-headless Edge FIRST (owner proof 2026-11-21); the headless datacenter read is only the fallback when the reader could not run (readSerp, us-browser-fallback.mjs).
 // The read leaves by the socks port of the exit collect gave this job (exits.mjs); geo is the Trends/Google region, never an exit name. `read` is the test seam.
@@ -53,6 +54,9 @@ export async function wikiEntity(city) {
 }
 export async function browserJob(job, headless = process.env.HEADLESS !== '0', seams = {}) {   // seams.read = the test seam of the US reader; seams.readPage = the headless reader's
   const readPage = seams.readPage || realReadPage;
+  // COLLECT-FIT PIN: a local serp / bing-serp query is typed with its place ("<phrase> City, ST"); a city with no state is an ERROR row, never a bare query
+  const pin = job.type === 'serp' || job.type === 'bing-serp' ? typedQueryOf(job.s) : null;
+  if (pin && pin.error) return { type: job.type, query: job.s.query, city: job.s.city, state: job.s.state || '', status: 'ERROR', result: 'ERROR', error: pin.error, results: [], source: job.type, at: Date.now() };
   await jitter();                                            // desync simultaneous hits from one IP
   const cityStr = typeof job.city === 'string' ? job.city : (job.city && job.city.city) || '';
   const dirStr = (job.dir && job.dir.name) || '';
@@ -61,9 +65,9 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0', s
     const serpDevice = job.s.device || 'desktop';
     // PROFILE-WARM (HEAD 03:32): Google is read through the warm Edge launcher only; the headless datacenter read of Google is gone, so a read the Edge could not make is an ERROR row, never a fresh-profile read
     const headlessRead = async () => ({ r: { result: 'ERROR', error: 'the warm US Edge read gave no rows' }, swaps: 0 });
-    const { r, via, swaps } = await readSerp({ reader: () => serpViaUsBrowser(job, seams.read), headless: headlessRead });
+    const { r, via, swaps } = await readSerp({ reader: () => serpViaUsBrowser({ ...job, s: { ...job.s, query: pin.typed } }, seams.read), headless: headlessRead });
     if (r.result === 'BLOCK' && !r.wall) r.wall = wallKindOf({ text: r.wallText, status: r.status });   // a headless wall: kind from its page text
-    return { type: 'serp', query: job.s.query, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, wall: r.wall, wallText: r.wallText, wallCapture: r.wallCapture, recovered: r.recovered, edgePid: r.edgePid, swaps, source: via, at: Date.now() };
+    return applyFit({ type: 'serp', query: job.s.query, typed: pin.typed, state: job.s.state || '', boxHeld: r.boxHeld, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, wall: r.wall, wallText: r.wallText, wallCapture: r.wallCapture, recovered: r.recovered, edgePid: r.edgePid, swaps, source: via, at: Date.now() });
   }
   if (job.type === 'index') {
     // the business name is typed into the box of the warm US Edge reader (no site: operator, HEAD 13:56): the results are matched by host, the indexed count is not measured
@@ -83,8 +87,8 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0', s
     return { type: 'directory', dir: job.dir.name, city: job.city.city, status: r.status, result: r.result, listings: (r.listings || r.names || []).slice(0, 10), diag: r.diag, swaps, source: job.dir.name, at: Date.now() };
   }
   if (job.type === 'bing-serp') {
-    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url: null, reach: { engine: 'bing', query: job.s.query }, selector: 'li.b_algo h2 a', egress: job.egress || 'us', profileId: p, headless: h, extract: 'bing', device: 'desktop' }));
-    return { type: 'bing-serp', engine: 'bing', query: job.s.query, city: job.s.city, status: r.status, result: r.result, error: r.error, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, swaps, source: 'bing-serp', at: Date.now() };
+    const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url: null, reach: { engine: 'bing', query: pin.typed }, selector: 'li.b_algo h2 a', egress: job.egress || 'us', profileId: p, headless: h, extract: 'bing', device: 'desktop' }));
+    return applyFit({ type: 'bing-serp', engine: 'bing', query: job.s.query, typed: pin.typed, state: job.s.state || '', boxHeld: Boolean(r.typed && r.typed.matched), city: job.s.city, status: r.status, result: r.result, error: r.error, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, swaps, source: 'bing-serp', at: Date.now() });
   }
   return { error: 'unknown job type ' + job.type };
 }
