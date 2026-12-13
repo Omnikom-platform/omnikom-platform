@@ -48,6 +48,24 @@
           "type": "string",
           "pattern": "\\S"
         },
+        "url": {
+          "description": "The client's own https address (optional in a draft; a live build needs it). A plain string or a fact.",
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^https://\\S+$"
+            },
+            {
+              "$ref": "#/$defs/fact",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "pattern": "^https://\\S+$"
+                }
+              }
+            }
+          ]
+        },
         "contact": {
           "type": "object",
           "properties": {
