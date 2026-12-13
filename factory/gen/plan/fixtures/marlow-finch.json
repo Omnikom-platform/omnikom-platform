@@ -1,0 +1,827 @@
+{
+  "schema": "site-plan/1",
+  "client": {
+    "slug": "marlow-finch",
+    "name": {
+      "value": "Marlow Finch Homes",
+      "source": "fixture: invented run data, 2026-12-13"
+    },
+    "kind": "real-estate-agent",
+    "industry": "real-estate",
+    "contact": {
+      "phone": {
+        "value": "+1-555-010-0142",
+        "source": "fixture: invented run data, 2026-12-13"
+      },
+      "email": {
+        "value": "hello@marlowfinch.example",
+        "source": "fixture: invented run data, 2026-12-13"
+      },
+      "address": {
+        "value": {
+          "street": "18 Tern Street, Suite 2",
+          "city": "Alder Bay",
+          "region": "OR",
+          "postal": "97000"
+        },
+        "source": "fixture: invented run data, 2026-12-13"
+      },
+      "hours": {
+        "value": "Mon-Sat 9:00-18:00",
+        "source": "fixture: invented run data, 2026-12-13"
+      }
+    },
+    "legal": {
+      "lines": [
+        {
+          "id": "licence",
+          "text": {
+            "value": "Marlow Finch, OR licence 000000001",
+            "source": "fixture: invented run data, 2026-12-13"
+          }
+        },
+        {
+          "id": "broker",
+          "missing": true,
+          "question": "What is the licensed name and number of the supervising broker?"
+        }
+      ],
+      "badges": [
+        "equal-housing"
+      ],
+      "privacy": "standard-us",
+      "terms": "standard-us"
+    },
+    "people": [
+      {
+        "name": {
+          "value": "Marlow Finch",
+          "source": "fixture: invented run data, 2026-12-13"
+        },
+        "role": {
+          "value": "Principal agent",
+          "source": "fixture: invented run data, 2026-12-13"
+        },
+        "licence": {
+          "value": "OR 000000001",
+          "source": "fixture: invented run data, 2026-12-13"
+        }
+      }
+    ],
+    "social": [
+      {
+        "label": "Instagram",
+        "href": {
+          "value": "https://instagram.example/marlowfinch",
+          "source": "fixture: invented run data, 2026-12-13"
+        }
+      }
+    ],
+    "claims": [
+      {
+        "id": "years",
+        "text": "12 years selling homes on the bay",
+        "source": "fixture: invented run data, 2026-12-13"
+      }
+    ]
+  },
+  "rhythm": {
+    "summary": "A one-agent practice. Buyers start with a city and a budget; sellers start with a price question. Most first contacts are a call or a short form, then a walk-through.",
+    "goal": "leads",
+    "services": [
+      {
+        "id": "buy",
+        "name": "Buying a home",
+        "how": "A call, a short list of homes, tours, an offer.",
+        "audience": "First-time and move-up buyers",
+        "cta": {
+          "label": "Start your search",
+          "form": "contact"
+        },
+        "source": "fixture: invented run data, 2026-12-13"
+      },
+      {
+        "id": "sell",
+        "name": "Selling a home",
+        "how": "A walk-through, a price, preparation, listing, offers.",
+        "audience": "Owners in the three towns",
+        "cta": {
+          "label": "Get a price",
+          "form": "valuation"
+        },
+        "source": "fixture: invented run data, 2026-12-13"
+      }
+    ],
+    "channels": [
+      {
+        "id": "organic-city",
+        "label": "City search pages"
+      },
+      {
+        "id": "direct",
+        "label": "Direct and referral"
+      }
+    ]
+  },
+  "style": {
+    "direction": {
+      "product": "A local agent site that answers a price question fast.",
+      "character": "Calm, exact, coastal.",
+      "world": "Grey sea light, timber, paper.",
+      "moments": "The first screen states the town and the next step.",
+      "signature": "A thin tide line under every page title."
+    },
+    "palette": {
+      "bg": {
+        "value": "#f6f3ee",
+        "from": "fixture brand sheet"
+      },
+      "ink": {
+        "value": "#1c2a33",
+        "from": "fixture brand sheet"
+      },
+      "accent": {
+        "value": "#0f6b6e",
+        "from": "fixture brand sheet"
+      },
+      "surface": {
+        "value": "#ffffff",
+        "default": true,
+        "why": "no surface colour in the data"
+      },
+      "muted": {
+        "value": "#5b6770",
+        "default": true,
+        "why": "derived from ink for 4.5:1 on bg"
+      }
+    },
+    "type": {
+      "display": {
+        "value": "Fraunces",
+        "from": "fixture brand sheet"
+      },
+      "text": {
+        "value": "Inter",
+        "default": true,
+        "why": "no text face in the data; open licence"
+      }
+    },
+    "tone": {
+      "value": "warm and direct",
+      "from": "fixture reviews"
+    },
+    "motion": {
+      "value": "calm",
+      "default": true,
+      "why": "no motion signal in the data"
+    },
+    "photo": {
+      "value": "wide daylight exteriors",
+      "from": "fixture profile photos"
+    },
+    "shape": {
+      "radius": {
+        "value": 6,
+        "default": true,
+        "why": "no shape signal in the data"
+      }
+    }
+  },
+  "areas": [
+    {
+      "slug": "alder-bay",
+      "name": "Alder Bay",
+      "region": "OR",
+      "source": "fixture: invented run data, 2026-12-13"
+    },
+    {
+      "slug": "port-wren",
+      "name": "Port Wren",
+      "region": "OR",
+      "source": "fixture: invented run data, 2026-12-13"
+    },
+    {
+      "slug": "quince-hollow",
+      "name": "Quince Hollow",
+      "region": "OR",
+      "source": "fixture: invented run data, 2026-12-13"
+    }
+  ],
+  "pages": [
+    {
+      "route": "/",
+      "type": "home",
+      "title": "Marlow Finch Homes | Alder Bay real estate agent",
+      "description": "Buy or sell a home in Alder Bay, Port Wren and Quince Hollow with a local agent.",
+      "h1": "A home on the bay, with a local agent",
+      "phrase": {
+        "text": "alder bay real estate agent",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "contact",
+      "sections": [
+        {
+          "kind": "hero",
+          "eyebrow": "Alder Bay, Port Wren, Quince Hollow",
+          "sub": "Buying or selling, the first step is a short call.",
+          "image": {
+            "src": "/media/hero.jpg",
+            "alt": "Houses above the bay at Alder Bay",
+            "credit": "fixture"
+          },
+          "cta": {
+            "label": "Start your search",
+            "href": "/contact/"
+          },
+          "cta2": {
+            "label": "What is my home worth?",
+            "href": "/home-value/"
+          }
+        },
+        {
+          "kind": "services",
+          "heading": "What I do"
+        },
+        {
+          "kind": "stats",
+          "heading": "In numbers",
+          "items": [
+            {
+              "value": "12",
+              "label": "years on the bay",
+              "source": "fixture: invented run data, 2026-12-13"
+            }
+          ]
+        },
+        {
+          "kind": "areas",
+          "heading": "Where I work"
+        },
+        {
+          "kind": "reviews",
+          "heading": "What clients say",
+          "items": [
+            {
+              "text": "Clear at every step.",
+              "name": "R. Vale",
+              "source": "fixture: invented run data, 2026-12-13"
+            }
+          ]
+        },
+        {
+          "kind": "faq",
+          "heading": "Common questions",
+          "items": [
+            {
+              "q": "What does a first call cover?",
+              "a": "Your town, budget and timing. It takes about fifteen minutes."
+            }
+          ]
+        },
+        {
+          "kind": "cta",
+          "heading": "Talk it through",
+          "text": "A call costs nothing and commits you to nothing.",
+          "cta": {
+            "label": "Contact Marlow",
+            "href": "/contact/"
+          }
+        }
+      ]
+    },
+    {
+      "route": "/about/",
+      "type": "about",
+      "title": "About Marlow Finch",
+      "description": "Who Marlow Finch is and how she works.",
+      "h1": "About Marlow",
+      "phrase": {
+        "text": "marlow finch realtor",
+        "source": "fixture research/gsc.json"
+      },
+      "channel": "direct",
+      "form": null,
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Twelve years on the bay."
+        },
+        {
+          "kind": "prose"
+        },
+        {
+          "kind": "team",
+          "heading": "Who you work with"
+        },
+        {
+          "kind": "cta",
+          "heading": "Say hello",
+          "text": "Call or write.",
+          "cta": {
+            "label": "Contact",
+            "href": "/contact/"
+          }
+        }
+      ]
+    },
+    {
+      "route": "/buy/",
+      "type": "service",
+      "service": "buy",
+      "title": "Buying a home | Marlow Finch Homes",
+      "description": "How buying works with Marlow, town by town.",
+      "h1": "Buying a home",
+      "phrase": {
+        "text": "buy a home alder bay",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "contact",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "From the first call to the keys."
+        },
+        {
+          "kind": "steps",
+          "heading": "How it goes",
+          "items": [
+            {
+              "title": "A call",
+              "text": "Town, budget, timing."
+            },
+            {
+              "title": "A short list",
+              "text": "Homes that fit."
+            },
+            {
+              "title": "An offer",
+              "text": "Written with the numbers in front of you."
+            }
+          ]
+        },
+        {
+          "kind": "areas",
+          "heading": "Buying by town"
+        },
+        {
+          "kind": "form",
+          "heading": "Start your search",
+          "form": "contact"
+        }
+      ]
+    },
+    {
+      "route": "/sell/",
+      "type": "service",
+      "service": "sell",
+      "title": "Selling a home | Marlow Finch Homes",
+      "description": "How selling works with Marlow.",
+      "h1": "Selling a home",
+      "phrase": {
+        "text": "sell my house alder bay",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "valuation",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "A price first, then a plan."
+        },
+        {
+          "kind": "prose"
+        },
+        {
+          "kind": "form",
+          "heading": "Get a price",
+          "form": "valuation"
+        }
+      ]
+    },
+    {
+      "route": "/home-value/",
+      "type": "tool",
+      "title": "What is my home worth? | Marlow Finch Homes",
+      "description": "Ask for a price range for your home.",
+      "h1": "What is my home worth?",
+      "phrase": {
+        "text": "home value alder bay",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "valuation",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "A range in one working day."
+        },
+        {
+          "kind": "form",
+          "heading": "Your home",
+          "form": "valuation"
+        }
+      ]
+    },
+    {
+      "route": "/areas/",
+      "type": "areas-hub",
+      "title": "Towns | Marlow Finch Homes",
+      "description": "The three towns Marlow works in.",
+      "h1": "Towns on the bay",
+      "phrase": {
+        "text": "alder bay neighborhoods",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": null,
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Three towns, one agent."
+        },
+        {
+          "kind": "areas",
+          "heading": "Pick a town"
+        }
+      ]
+    },
+    {
+      "route": "/blog/",
+      "type": "posts-hub",
+      "collection": "posts",
+      "title": "Notes | Marlow Finch Homes",
+      "description": "Local notes on the three towns.",
+      "h1": "Notes from the bay",
+      "phrase": {
+        "text": "alder bay housing market",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": null,
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Short local notes."
+        },
+        {
+          "kind": "posts"
+        }
+      ]
+    },
+    {
+      "route": "/contact/",
+      "type": "contact",
+      "title": "Contact | Marlow Finch Homes",
+      "description": "Call or write to Marlow Finch.",
+      "h1": "Contact Marlow",
+      "phrase": null,
+      "channel": "direct",
+      "form": "contact",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Call, or leave a note."
+        },
+        {
+          "kind": "form",
+          "form": "contact"
+        }
+      ]
+    },
+    {
+      "route": "/privacy/",
+      "type": "legal",
+      "legal": "privacy",
+      "title": "Privacy | Marlow Finch Homes",
+      "description": "How this site handles your data.",
+      "h1": "Privacy",
+      "phrase": null,
+      "channel": null,
+      "form": null,
+      "sections": [
+        {
+          "kind": "prose"
+        }
+      ]
+    },
+    {
+      "route": "/terms/",
+      "type": "legal",
+      "legal": "terms",
+      "title": "Terms | Marlow Finch Homes",
+      "description": "Terms of use of this site.",
+      "h1": "Terms of use",
+      "phrase": null,
+      "channel": null,
+      "form": null,
+      "sections": [
+        {
+          "kind": "prose"
+        }
+      ]
+    },
+    {
+      "route": "/404.html",
+      "type": "notfound",
+      "title": "Page not found | Marlow Finch Homes",
+      "description": "This page does not exist.",
+      "h1": "Page not found",
+      "phrase": null,
+      "channel": null,
+      "form": null,
+      "sections": [
+        {
+          "kind": "cta",
+          "heading": "Back to the start",
+          "text": "The page you asked for is not here.",
+          "cta": {
+            "label": "Home",
+            "href": "/"
+          }
+        }
+      ]
+    }
+  ],
+  "families": [
+    {
+      "id": "buy-area",
+      "type": "service-area",
+      "service": "buy",
+      "pattern": "/buy/{area}/",
+      "areas": "all",
+      "title": "Buy a home in {area}, {region} | Marlow Finch Homes",
+      "description": "Buying a home in {area}: prices, home types and the next step.",
+      "h1": "Buying a home in {area}",
+      "phrase": {
+        "text": "homes for sale in {area}",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "contact",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "What buying in {area} looks like this year."
+        },
+        {
+          "kind": "prose"
+        },
+        {
+          "kind": "faq",
+          "heading": "Questions about {area}",
+          "items": []
+        },
+        {
+          "kind": "form",
+          "heading": "Ask about {area}",
+          "form": "contact"
+        }
+      ]
+    },
+    {
+      "id": "area",
+      "type": "area",
+      "pattern": "/areas/{area}/",
+      "areas": [
+        "alder-bay",
+        "port-wren"
+      ],
+      "title": "{area}, {region} | Marlow Finch Homes",
+      "description": "Living in {area}.",
+      "h1": "Living in {area}",
+      "phrase": {
+        "text": "living in {area}",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": null,
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "A short guide to {area}."
+        },
+        {
+          "kind": "prose"
+        },
+        {
+          "kind": "cta",
+          "heading": "See {area} with Marlow",
+          "text": "A morning is enough.",
+          "cta": {
+            "label": "Contact",
+            "href": "/contact/"
+          }
+        }
+      ]
+    }
+  ],
+  "collections": [
+    {
+      "id": "posts",
+      "hub": "/blog/",
+      "item": "/blog/{slug}/",
+      "type": "post"
+    }
+  ],
+  "menus": {
+    "header": {
+      "kind": "mega",
+      "items": [
+        {
+          "label": "Buy",
+          "href": "/buy/",
+          "children": [
+            {
+              "label": "Alder Bay",
+              "href": "/buy/alder-bay/"
+            },
+            {
+              "label": "Port Wren",
+              "href": "/buy/port-wren/"
+            },
+            {
+              "label": "Quince Hollow",
+              "href": "/buy/quince-hollow/"
+            }
+          ]
+        },
+        {
+          "label": "Sell",
+          "href": "/sell/",
+          "children": []
+        },
+        {
+          "label": "Towns",
+          "href": "/areas/",
+          "children": [
+            {
+              "label": "Alder Bay",
+              "href": "/areas/alder-bay/"
+            },
+            {
+              "label": "Port Wren",
+              "href": "/areas/port-wren/"
+            }
+          ]
+        },
+        {
+          "label": "Notes",
+          "href": "/blog/",
+          "children": []
+        },
+        {
+          "label": "About",
+          "href": "/about/",
+          "children": []
+        }
+      ],
+      "cta": {
+        "label": "Contact",
+        "href": "/contact/"
+      }
+    },
+    "footer": {
+      "columns": [
+        {
+          "title": "Services",
+          "items": [
+            {
+              "label": "Buy",
+              "href": "/buy/"
+            },
+            {
+              "label": "Sell",
+              "href": "/sell/"
+            },
+            {
+              "label": "Home value",
+              "href": "/home-value/"
+            }
+          ]
+        },
+        {
+          "title": "Towns",
+          "items": [
+            {
+              "label": "Alder Bay",
+              "href": "/areas/alder-bay/"
+            },
+            {
+              "label": "Port Wren",
+              "href": "/areas/port-wren/"
+            }
+          ]
+        }
+      ],
+      "legal": [
+        {
+          "label": "Privacy",
+          "href": "/privacy/"
+        },
+        {
+          "label": "Terms",
+          "href": "/terms/"
+        }
+      ]
+    }
+  },
+  "forms": [
+    {
+      "id": "contact",
+      "purpose": "A first note from a buyer or seller",
+      "channel": "organic-city",
+      "submit": "Send",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text",
+          "label": "Your name",
+          "required": true
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "label": "Email",
+          "required": true
+        },
+        {
+          "name": "phone",
+          "type": "tel",
+          "label": "Phone",
+          "required": false
+        },
+        {
+          "name": "message",
+          "type": "textarea",
+          "label": "How can Marlow help?",
+          "required": false
+        }
+      ],
+      "consent": {
+        "text": {
+          "value": "By sending this form you agree that Marlow Finch Homes may call, text or email you about your request. Consent is not a condition of any purchase.",
+          "source": "fixture: invented run data, 2026-12-13"
+        }
+      }
+    },
+    {
+      "id": "valuation",
+      "purpose": "A price range request from an owner",
+      "channel": "organic-city",
+      "submit": "Ask for a price range",
+      "fields": [
+        {
+          "name": "address",
+          "type": "text",
+          "label": "Home address",
+          "required": true
+        },
+        {
+          "name": "name",
+          "type": "text",
+          "label": "Your name",
+          "required": true
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "label": "Email",
+          "required": true
+        },
+        {
+          "name": "timing",
+          "type": "select",
+          "label": "When do you plan to sell?",
+          "required": false,
+          "options": [
+            "In 3 months",
+            "In 6 months",
+            "Not sure yet"
+          ]
+        }
+      ],
+      "consent": {
+        "text": {
+          "value": "By sending this form you agree that Marlow Finch Homes may call, text or email you about your request. Consent is not a condition of any purchase.",
+          "source": "fixture: invented run data, 2026-12-13"
+        }
+      }
+    }
+  ],
+  "rivals": [
+    {
+      "name": "Tern and Tide Realty",
+      "domain": "ternandtide.example",
+      "source": "fixture: invented run data, 2026-12-13"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      "fixture"
+    ],
+    "model": "none (hand-written fixture)",
+    "writtenAt": "2026-12-13T04:10:00Z"
+  }
+}

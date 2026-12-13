@@ -1,0 +1,39 @@
+{
+  "generatedAt": "2026-12-01T10:00:00.000Z",
+  "target": "marlowfinch.example",
+  "facts": [
+    {
+      "field": "name",
+      "value": "Marlow Finch Homes",
+      "source": "snapshot 2026-12-01: JSON-LD name",
+      "confidence": "found"
+    },
+    {
+      "field": "legal.licence",
+      "value": "Marlow Finch, OR licence 000000001",
+      "source": "snapshot 2026-12-01: footer",
+      "confidence": "found"
+    },
+    {
+      "field": "vocabulary.candidates",
+      "value": [
+        "tide",
+        "bay",
+        "harbour"
+      ],
+      "source": "snapshot 2026-12-01: repeated words",
+      "confidence": "suggest"
+    }
+  ],
+  "accepted": [],
+  "defaulted": [
+    {
+      "field": "market.language",
+      "value": "en",
+      "why": "default"
+    }
+  ],
+  "missing": [],
+  "invalid": [],
+  "questions": []
+}
