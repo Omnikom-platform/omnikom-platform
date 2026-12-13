@@ -23,7 +23,8 @@ test('rivals-check: two rivals on one evidence page are each judged against thei
   const prop = JSON.parse(fs.readFileSync(path.join(rdir, 'competitors-proposed.json'), 'utf8'));
   const st = Object.fromEntries(prop.rows.map((x) => [x.name, x.state]));
   assert.equal(st['Rival One Plumbing'], 'shown');
-  assert.equal(st['Rival Two Drains'], 'name-missing');
+  assert.equal(st['Rival Two Drains'], undefined, 'a name-missing row is not proposed');
+  assert.ok(prop.dropped.some((d) => d.name === 'Rival Two Drains' && /name-missing/.test(d.why)), JSON.stringify(prop.dropped));
   assert.equal(asked, 1, 'one GET per page');
 });
 
