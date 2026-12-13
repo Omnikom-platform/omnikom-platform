@@ -142,6 +142,10 @@ export function givenUnused(plan, digest) {
   return givenFacts(digest).filter(([k, f]) => !FIELDS[k] && !markedMissing(plan, k) && !(flat(f.value) && all.includes(flat(f.value)))).map(([k]) => k);
 }
 
+// The digest part of the prompt never prints the orders key (empty or not): orders show only under THE ORDERS,
+// so a digest with no key, with [] and the old digest give the same prompt byte for byte.
+export const digestShown = (digest) => { const { orders, ...rest } = digest; return rest; };
+
 const fmtProblems = (ps) => ps.map((p) => '- ' + p.code + ' ' + (p.path || '(plan)') + ': ' + p.msg).join('\n');
 
 export async function feed({ digest, seam, validate, model = 'opus', playbook, schemaText = '', exampleText = '', now = () => new Date() }) {
@@ -151,7 +155,7 @@ export async function feed({ digest, seam, validate, model = 'opus', playbook, s
     schemaText ? 'THE SCHEMA (JSON Schema of site-plan/1):\n' + schemaText : '',
     'ONE WORKED EXAMPLE (an invented business; copy the shape, never the words):\n' + exampleText,
     orders.length ? 'THE ORDERS (they bind above every rule of the playbook; answer each one in provenance.orders as {"id": "O1", "kept": "the plan part that keeps it"}):\n' + orders.map((o) => '- ' + o.id + ': ' + o.text + (o.source ? ' (' + o.source + ')' : '')).join('\n') : '',
-    'THE DIGEST (the data you plan from):\n' + JSON.stringify(digest, null, 2),
+    'THE DIGEST (the data you plan from):\n' + JSON.stringify(digestShown(digest), null, 2),
     'Write the plan now. Output ONLY the JSON.',
   ].filter(Boolean).join('\n\n');
   const rounds = [];
