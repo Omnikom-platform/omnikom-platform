@@ -162,15 +162,14 @@ ul, ol { margin: 0; padding: 0; }
 .tile h3 a { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
 .tile h3 a::after { content: ""; position: absolute; inset: 0; }
 .tile h3 a:hover { text-decoration-thickness: 2px; }
-/* one person: a row beside the words (picture at most 240px), stacked on the phone (picture at most 200px and centred, name centred, text left) */
+/* one person: a row beside the words (picture at most 240px), stacked on the phone (picture at most 200px and centred, every text line centred) */
 @media (min-width: 600px) {
   .tiles.is-people > .tile:only-child { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: var(--g); }
   .tiles.is-people > .tile:only-child img { width: 100%; max-width: 15rem; flex: 0 0 min(15rem, 40%); aspect-ratio: 1 / 1; }
 }
 @media (max-width: 599px) {
   .tiles.is-people > .tile:only-child img { max-width: 12.5rem; margin-inline: auto; }
-  .tiles.is-people > .tile:only-child .tile-body h3 { text-align: center; }
-  .tiles.is-people > .tile:only-child .tile-body p { text-align: left; }
+  .tiles.is-people > .tile:only-child .tile-body { text-align: center; }
 }
 .meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.75rem 0 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--t1); }
 .meta:empty { display: none; }

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1563,
+    "sources": 1564,
     "unowned": 0
   },
   "files": [
@@ -310,9 +310,9 @@
     {"path":"factory/gen/check/feeder-check.mjs","owner":"factory","exports":["SINGLE_PAGE_THRESHOLD","check","main"],"tests":["factory/gen/test/feeder-check.test.mjs"],"feature":""},
     {"path":"factory/gen/check/read-built.mjs","owner":"factory","exports":["familiesOf","linksOf","readBuilt","routesOf"],"tests":["factory/gen/test/check-read-built.test.mjs","factory/gen/test/check-rebuild-check.test.mjs","factory/gen/test/join-build.test.mjs"],"feature":""},
     {"path":"factory/gen/check/rebuild-check.mjs","owner":"factory","exports":["compare","linkKey"],"tests":["factory/gen/test/check-rebuild-check.test.mjs","factory/gen/test/join-build.test.mjs","factory/gen/test/join-check.test.mjs"],"feature":""},
-    {"path":"factory/gen/core/assets/site.js","owner":"factory","exports":[],"tests":["factory/gen/test/core-build.test.mjs","factory/gen/test/core-fonts.test.mjs","factory/gen/test/core-lib.test.mjs","factory/gen/test/join-lead.test.mjs","factory/gen/test/pages-render.test.mjs","tools/site-sign/seal-site.test.mjs"],"feature":""},
+    {"path":"factory/gen/core/assets/site.js","owner":"factory","exports":[],"tests":["factory/gen/test/core-build.test.mjs","factory/gen/test/core-fonts.test.mjs","factory/gen/test/core-lib.test.mjs","factory/gen/test/core-look-4.test.mjs","factory/gen/test/join-lead.test.mjs","factory/gen/test/pages-render.test.mjs","tools/site-sign/seal-site.test.mjs"],"feature":""},
     {"path":"factory/gen/core/build.mjs","owner":"factory","exports":["build","run"],"tests":["factory/gen/test/core-build.test.mjs","factory/gen/test/core-fonts.test.mjs","factory/gen/test/core-gates.test.mjs","factory/gen/test/core-look.test.mjs","factory/gen/test/core-media.test.mjs","factory/gen/test/core-seo.test.mjs","factory/gen/test/core-spell.test.mjs","factory/gen/test/join-build.test.mjs","factory/gen/test/look2-fixture.mjs","factory/gen/test/look3-fixture.mjs","factory/gen/test/make-core-update.test.mjs","factory/gen/test/make-generator.test.mjs","factory/gen/test/stubs/make-stub-gen.mjs","factory/gen/test/writer-core-join.test.mjs","factory/gen/test/writer-write.test.mjs","factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
-    {"path":"factory/gen/core/functions/api/lead.js","owner":"factory","exports":["onRequest","onRequestPost"],"tests":["factory/gen/test/core-lead.test.mjs","factory/gen/test/join-build.test.mjs","factory/gen/test/join-lead.test.mjs","factory/runner/test/lib/fake-wrangler.mjs","factory/runner/test/mutate.mjs","factory/runner/test/run.mjs","tools/golive/search-gate.test.mjs","tools/golive/site-manifest.test.mjs"],"feature":""},
+    {"path":"factory/gen/core/functions/api/lead.js","owner":"factory","exports":["onRequest","onRequestPost"],"tests":["factory/gen/test/core-lead.test.mjs","factory/gen/test/core-look-4.test.mjs","factory/gen/test/join-build.test.mjs","factory/gen/test/join-lead.test.mjs","factory/runner/test/lib/fake-wrangler.mjs","factory/runner/test/mutate.mjs","factory/runner/test/run.mjs","tools/golive/search-gate.test.mjs","tools/golive/site-manifest.test.mjs"],"feature":""},
     {"path":"factory/gen/core/lib/fonts.mjs","owner":"factory","exports":["FONT_DIR","findOutsideFonts","fontFaceCss","missingFonts","preloadHrefs","readFonts","stackFaces"],"tests":["factory/gen/test/core-fonts.test.mjs"],"feature":""},
     {"path":"factory/gen/core/lib/gates.mjs","owner":"factory","exports":["checkMotion","checkPhone","runGates"],"tests":["factory/gen/test/core-gates.test.mjs","factory/gen/test/core-seo.test.mjs","factory/gen/test/join-gates.test.mjs","factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/gen/core/lib/ld.mjs","owner":"factory","exports":["articleNode","breadcrumbNode","businessNode","businessType","checkLd","faqNode","ldJson","ldScript"],"tests":["factory/gen/test/core-seo.test.mjs"],"feature":""},
@@ -341,6 +341,7 @@
     {"path":"factory/gen/test/core-lib.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
     {"path":"factory/gen/test/core-look-2.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
     {"path":"factory/gen/test/core-look-3.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
+    {"path":"factory/gen/test/core-look-4.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
     {"path":"factory/gen/test/core-look.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
     {"path":"factory/gen/test/core-media.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
     {"path":"factory/gen/test/core-no-client-text.test.mjs","owner":"factory","exports":["WORDS","scan"],"tests":[],"feature":""},

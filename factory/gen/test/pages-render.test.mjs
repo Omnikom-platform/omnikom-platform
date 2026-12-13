@@ -311,7 +311,7 @@ test('js: under 200 lines, no dependency, draft answer text, mortgage maths', ()
   const js = read(JS_PATH);
   assert.ok(js.split('\n').length < 200, 'lines ' + js.split('\n').length);
   assert.doesNotMatch(js, /\bimport\b|\brequire\(|\beval\(|https?:\/\//);
-  assert.ok(js.includes('This draft does not send. Nothing left your browser.'));
+  assert.ok(js.includes('This draft does not send. Your message was not passed on to anyone.'));
   assert.ok(js.includes("form.getAttribute('action')"), 'posts to the form\'s own action, which the template sets to /api/lead');
   const ctx = { document: { querySelectorAll: () => [], addEventListener() {} }, window: {} };
   ctx.window = ctx;
@@ -445,7 +445,7 @@ test('js: the lead form posts a JSON object of its fields to /api/lead and reads
   assert.deepEqual(JSON.parse(sent.calls[0].opts.body), { name: 'Ada Park', email: 'ada@example.com', answers: { topic: 'Selling' }, company_site: '', form: 'contact', page: '/contact/' });   // JOIN-FIX: fields outside the envelope go under answers (the lead function forwards nothing else)
   assert.match(sent.text, /^Thank you/); assert.equal(sent.reset, 1); assert.equal(sent.button.disabled, false);
   const draft = await runLeadForm({ status: 200, body: { draft: true, sent: false } });
-  assert.equal(draft.text, 'This draft does not send. Nothing left your browser.'); assert.equal(draft.reset, 0);
+  assert.equal(draft.text, 'This draft does not send. Your message was not passed on to anyone.'); assert.equal(draft.reset, 0);
   const bad = await runLeadForm({ status: 400, body: { error: 'Please give an email or a phone.' } });
   assert.equal(bad.text, 'Please give an email or a phone.'); assert.match(bad.kind, /is-error/); assert.equal(bad.reset, 0);
   for (const a of [{ status: 415, body: { error: 'json only' } }, { status: 500, body: { error: 'boom' } }, { status: 502 }, { status: 200, body: {} }, { status: 200, body: { sent: false } }, 'network']) {

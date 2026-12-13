@@ -52,7 +52,7 @@ function leadOfForm(data) {
   }
   return lead;
 }
-const DRAFT_TEXT = 'This draft does not send. Nothing left your browser.';
+const DRAFT_TEXT = 'This draft does not send. Your message was not passed on to anyone.';
 const OK_TEXT = 'Thank you. We have your message and will answer soon.';
 const ERR_TEXT = 'Something went wrong and your message was not sent. Please call or email us instead.';
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
