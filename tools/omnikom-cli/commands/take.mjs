@@ -115,6 +115,10 @@ function signProfiles(ctx, answers, pewp) {
   return null;
 }
 
+// the ONE rule of an open approval (take and seo resume by command): an approve-* step still pending, or waiting for a person (run_wait, migration 58, until a claim or a resume), with its detail whose kind is not in `signed`
+export const approvalKind = step => APPROVAL_STEP[step];
+export const openApprovals = (steps, signed) => steps.filter(x => (x.state === 'pending' || x.state === 'waiting_person') && APPROVAL_STEP[x.step] && String(x.detail || '').trim() && !signed.has(APPROVAL_STEP[x.step]));
+
 // a taken run that already has step rows is a resume: the folder gate, the signatures, the wait. Answers null (go on and resume) or the result of the run.
 async function resumeGate(ctx, sql, worker, run, pewp, steps, key) {
   if (!ownsFolder(pewp, run.id)) {
@@ -129,7 +133,7 @@ async function resumeGate(ctx, sql, worker, run, pewp, steps, key) {
     catch (e) { return endBlocked(ctx, sql, worker, run, undefined, `PHRASE-SHEET-NOT-OK: the phrase sheet could not be marked ok: ${noPaths(String((e && e.message) || e), pewp)}`); }
   }
   const s = signApprovals(ctx, sql, run, pewp, key);
-  const open = steps.filter(x => x.state === 'pending' && APPROVAL_STEP[x.step] && String(x.detail || '').trim() && !s.signed.has(APPROVAL_STEP[x.step]));
+  const open = openApprovals(steps, s.signed);
   if (open.length) {
     const kind = APPROVAL_STEP[open[0].step];
     const need = `approval of ${kind}: ${s.reasons[kind] || 'no confirmed approval yet'}`.substring(0, 300);

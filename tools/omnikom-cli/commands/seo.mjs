@@ -27,7 +27,8 @@ import { result } from '../lib/ctx.mjs';
 import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, norm, describe, PipelineError, RUN_OPTIONS, makeVars } from '../lib/seo-manifest.mjs';
 import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN, HELD } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
-import { takeVerb } from './take.mjs';
+import { takeVerb, openApprovals, approvalKind } from './take.mjs';
+import { uuidLit } from '../lib/sql.mjs';
 import { defaultEnvIfThere } from '../lib/default-env.mjs';
 // JOB-13 A12b2: the staff tool reads and writes the ONE run home lib-home.mjs names (the client's folder when one holds the site, else the engine's); two homes of one key = BLOCKED (3), never picked
 const HOME = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-home.mjs');
@@ -156,7 +157,7 @@ const seoVerb = async ctx => {
 };
 // job 5a-2: the ONE place the run writer is built: only when OMNIKOM_RUN_ID is set (the taker's child); a local seo run writes nothing, makes no sink and no outbox file.
 // The sink is the run sink (staging only); a test hands its own in ctx.seo.makeSink.
-// RESUME-TAKE: a resume with a run id first claims that run for its own worker (service.run_claim, migration 70) and goes on only if the claim is granted: a refusal is one BLOCKED line (exit 3)
+// RESUME-TAKE: a resume with a run id first claims that run for its own worker (service.run_claim, migration 71) and goes on only if the claim is granted: a refusal is one BLOCKED line (exit 3)
 // before any step starts. 'held' = the taker's child (the run is already running under this worker; the taker ends it). 'claimed' = this command took it, so it also beats and ends the run.
 // seo run with a run id is not claimed here: the taker's child is its only caller.
 async function runWriter(ctx, manifest, skillDir, url, verb) {
@@ -167,6 +168,15 @@ async function runWriter(ctx, manifest, skillDir, url, verb) {
   const sink = ((ctx.seo && ctx.seo.makeSink) || makeRunSink)({ env: ctx.env, runId: id, worker });
   let claimed = false;
   if (verb === 'resume') {
+    // an approval still open in the database stops the resume before the claim: nothing is claimed, no step runs (the rule is take.mjs's openApprovals)
+    let steps, answers;
+    try {
+      steps = await sink.rows(`select step, state, detail from public.audit_run_steps where run_id = ${uuidLit(id)}`);
+      answers = await sink.rows(`select a.question, a.value from public.business_answers a join public.audit_runs r on r.workspace_id = a.workspace_id where r.id = ${uuidLit(id)} and a.item = '' and a.question like 'approval.%' and a.confirmed_at is not null`);
+    } catch (e) { throw new Blocked(redact(`could not read the approvals of run ${id}: ${String((e && e.message) || e).split(/\r?\n/)[0]}`, ctx.env).slice(0, 300), 'check STAGING_DB_URL, then resume again'); }
+    const signed = new Set(answers.filter(a => a.value && typeof a.value === 'object' && a.value.approved === true).map(a => String(a.question).slice('approval.'.length)));
+    const open = openApprovals(steps, signed);
+    if (open.length) throw new Blocked(`approval ${approvalKind(open[0].step)} is open on run ${id}: confirm it first, then resume`, 'confirm the approval on the run page, then resume the run');
     try { claimed = (await sink.call('run_claim', { p_run: id, p_worker: worker })) === 'claimed'; }
     catch (e) { throw new Blocked(redact(`the database refused the claim of run ${id} for worker ${worker}: ${String((e && e.message) || e).split(/\r?\n/)[0]}`, ctx.env).slice(0, 300), 'resume the run from its page (the taker claims it), or wait until its holder ends it'); }
   }
