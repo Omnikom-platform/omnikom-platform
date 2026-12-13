@@ -38,7 +38,7 @@ import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mj
 import { EngineError } from './errors.mjs';
 import { seedLocalState } from './kept-profile.mjs';
 import { makeWarmPool } from '../../scripts/lib-warm-pool.mjs';   // PROFILE-WARM: two warm profiles per exit
-import { checkExit, exitForPort, portForExit } from './exits.mjs';   // the registry holds the ports and IPs; the gate is cached per exit
+import { NAMES as EXIT_NAMES, checkExit, exitForPort, portForExit } from './exits.mjs';   // the registry holds the ports and IPs; the gate is cached per exit
 const EDGE_PATHS = [
   'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
@@ -173,26 +173,36 @@ export async function withEdge(opts, work) {
 // No warm profile at all is ProfileNotWarm (run: omnikom warm <exit>). deps.pool, deps.sleep, deps.waitMaxMs = test seams.
 let POOL = null;
 const realPool = () => (POOL ||= makeWarmPool({ root: localRoot() }));
+// ROTATE (owner 2026-12-13 19:50): the lease comes from ANY ready exit (the least recently used rested profile, an exit that rests skipped); opts.pin = true keeps pick(exit) for a caller that names its exit on purpose.
+// deps.exits = the ready exits (default: the five of exits.mjs; an exit with no warm profile is passed over by the pool). A profile that met a wall the recovery did not clear is benched (needs-check) by the pool.
 export async function withWarmEdge(opts, work, deps = {}) {
-  const pool = deps.pool || realPool(), sleep = deps.sleep || nap, exit = (exitForPort(opts.socksPort ?? portForExit('us')) || {}).name || 'us';
+  const pool = deps.pool || realPool(), sleep = deps.sleep || nap, pinned = opts.pin === true, rot = opts.rotation || {}, exits = (rot.exits && rot.exits.length ? rot.exits : null) || deps.exits || EXIT_NAMES;   // rotation: the run's exits and exit rest (stage2)
+  const exit = (exitForPort(opts.socksPort ?? portForExit('us')) || {}).name || 'us';
+  const take = () => (pinned ? pool.pick(exit) : pool.pickAny(exits, { rest: rot.rest || null }));
   const maxWait = deps.waitMaxMs ?? 1200000; let waited = 0;   // total time slept: the loop ends even when a fake sleep moves no clock
-  let lease = await pool.pick(exit);
+  let lease = await take();
   while (!(lease && lease.name)) {
-    if (!lease) throw new ProfileNotWarm('exit ' + exit + ' has no warm profile: run the warm step first (omnikom warm ' + exit + ')');
-    if ((opts.signal && opts.signal.aborted) || waited > maxWait) throw new Error('read aborted while waiting for a warm profile of ' + exit);
-    const w = Math.min(lease.waitMs || 1000, 30000); waited += w; await sleep(w); lease = await pool.pick(exit);
+    if (!lease) throw new ProfileNotWarm(pinned ? 'exit ' + exit + ' has no warm profile: run the warm step first (omnikom warm ' + exit + ')' : 'no exit has a warm profile (every profile is cold or needs a robot check): open the warm panel');
+    if ((opts.signal && opts.signal.aborted) || waited > maxWait) throw new Error('read aborted while waiting for a warm profile of ' + (pinned ? exit : 'any exit'));
+    const w = Math.min(lease.waitMs || 1000, 30000); waited += w; await sleep(w); lease = await take();
   }
+  const leaseExit = lease.exit || exit;
   try {
-    const r = await withEdge({ ...opts, profileDir: lease.dir }, work);
-    if (r && (r.blocked || r.robot)) await pool.onHeldWall(exit, lease.name); else if (pool.onClean) pool.onClean(lease.name);
+    const port = lease.exit ? portForExit(lease.exit) : opts.socksPort;   // the gate and the proxy are those of the leased profile's exit
+    const r = await withEdge({ ...opts, ...(port ? { socksPort: port } : {}), profileDir: lease.dir }, work);
+    if (r && (r.blocked || r.robot)) await pool.onHeldWall(leaseExit, lease.name, { kind: wallKindWord(r), host: 'google' }); else if (pool.onClean) pool.onClean(lease.name);
     return r;
   } finally { await lease.release(); }
 }
+// the lastWall kind of a held wall: grid | 429 | 403 | 503 | robot
+const wallKindWord = (r) => (r.wallKind === 'image-grid' ? 'grid' : [429, 403, 503].includes(Number(r.status)) ? String(r.status) : 'robot');
 
 // one line per lane launch: which lane, the URL it loads, its own DevTools port
 // the lane line names the typed query as typed=<encoded query> on the home page (measure-google-reads.mjs reads it); it is a log label, never navigated
 const typedLaneUrl = (query) => START_PAGE + ' typed=' + encodeURIComponent(query);   // the lane log line: the start page, then the phrase typed
-function laneLog(lane, url, port) { console.error('[us-browser-reader] lane=' + lane + ' url=' + url + ' port=' + port); }
+// ROTATE: the line also names the exit and the profile folder the read leased (exit= profile=), after the lane= url= port= head measure-google-reads.mjs reads
+export const laneLine = (lane, url, port, exit, profile) => '[us-browser-reader] lane=' + lane + ' url=' + url + ' port=' + port + ' exit=' + exit + ' profile=' + profile;
+function laneLog(lane, url, port, exit, profile) { console.error(laneLine(lane, url, port, exit, profile)); }
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -319,8 +329,8 @@ async function reachAndType(conn, engine, query, opts = {}) {
 
 // ---- dry smoke test (non-Google): launch + CDP + navigate + read outerHTML, to validate the mechanism ----
 export async function dry({ url = 'https://example.com/', socksPort = portForExit('us'), lane = null } = {}) {
-  return withWarmEdge({ socksPort }, async (conn, { runId, port }) => {
-    laneLog(lane || runId, url, port);
+  return withWarmEdge({ socksPort }, async (conn, { runId, port, exit }) => {
+    laneLog(lane || runId, url, port, exit, runId);
     const { html } = await loadAndRead(conn, url, { settleMs: 4000 });
     const loaded = await conn.send('Runtime.evaluate', { expression: 'location.href', returnByValue: true }).then((r) => r.result.value).catch(() => null);
     const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '';
@@ -332,12 +342,13 @@ export async function dry({ url = 'https://example.com/', socksPort = portForExi
 // opts: { query, city, geo, which:'serp'|'trends', socksPort, dumpDir, lane }
 // returns {rows, footer, footerCity, robot} for serp, or {series, regions, robot} for trends.
 export async function read(opts) {
-  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null, withEdge: edge = withWarmEdge, typed = {}, pages = 1, withText = false, trendsLoad = {} } = opts;   // withEdge, typed, trendsLoad = test seams
-  const exitName = (exitForPort(socksPort) || {}).name || String(socksPort);
-  return edge({ socksPort, signal }, async (conn, { runId, port, pid, profile }) => {
+  const { which = 'serp', query = '', geo = 'US', socksPort = portForExit('us'), dumpDir = null, lane = null, signal = null, withEdge: edge = withWarmEdge, typed = {}, pages = 1, withText = false, trendsLoad = {}, rotation = null } = opts;   // withEdge, typed, trendsLoad = test seams
+  const requestedExit = (exitForPort(socksPort) || {}).name || String(socksPort);
+  return edge({ socksPort, signal, ...(rotation ? { rotation } : {}) }, async (conn, { runId, port, pid, profile, exit: leased }) => {
+    const exitName = leased || requestedExit;   // the exit of the leased profile, which may not be the one asked for
     if (which === 'serp') {
       const url = null;   // no link: the start page is opened, Google is reached by its name, the query is typed into its box
-      laneLog(lane || runId, typedLaneUrl(query), port);
+      laneLog(lane || runId, typedLaneUrl(query), port, exitName, runId);
       const result = await readWithRecovery(conn, url, {
         dumpDir, exit: exitName,
         load: () => googleTyped(conn, query, { pages, ...typed }),
@@ -349,10 +360,10 @@ export async function read(opts) {
           return { ...p, boxHeld: Boolean(r.matched), htmlBytes: r.html.length, ...(withText ? { text: r.html.replace(/<(script|style)[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 8000) } : {}) };   // withText: the reputation read parses the page text
         },
       });
-      return { which, query, url: START_PAGE, typed: true, ...result, edgePid: pid, profile };
+      return { which, query, url: START_PAGE, typed: true, ...result, edgePid: pid, profile, leasedExit: exitName };
     } else {
       const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(query);   // owner 2026-12-12 restore (068e4843): the geo code and the term are in the address
-      laneLog(lane || runId, url, port);
+      laneLog(lane || runId, url, port, exitName, runId);
       const loadOpts = { settleMs: 10000, captureNet: /\/trends\/api\/widgetdata\/(comparedgeo|multiline)/i, waitNet: true, waitNetMs: 18000, scroll: true, ...trendsLoad };
       const result = await readWithRecovery(conn, url, {
         dumpDir, exit: exitName,
@@ -365,7 +376,7 @@ export async function read(opts) {
           return { ...parseTrendsResult(r.html, r.bodies), htmlBytes: r.html.length, payloads: r.bodies.length };
         },
       });
-      return { which, query, geo, url, ...result };
+      return { which, query, geo, url, ...result, leasedExit: exitName };
     }
   });
 }

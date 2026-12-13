@@ -110,13 +110,14 @@ async function scenarios(dir, mu) {
     // K11 (J3, from J5's pick): both warm profiles in use -> pick says { waitMs, exit }; withWarmEdge waits in a bounded loop, then fails plainly; a later free profile is used
     {
       let sleeps = 0, picks = 0, spawns = 0;
-      const busyPool = { pick: async () => { picks++; return { waitMs: 5000, exit: "us" }; }, onHeldWall: async () => {}, onClean() {} };
+      const busyPool = { pickAny: async () => { picks++; return { waitMs: 5000, exit: "us" }; }, pick: async () => { picks++; return { waitMs: 5000, exit: "us" }; }, onHeldWall: async () => {}, onClean() {} };
       const sleep = async () => { if (++sleeps > 2000) throw new Error("ENDLESS: more than 2000 waits"); };
       const e = await safe(R.withWarmEdge({ deps: { spawn: () => { spawns++; throw new Error("no spawn"); } } }, async () => "ran", { pool: busyPool, sleep }));
       check("K11: a pool that always answers waitMs makes withWarmEdge fail plainly after a bounded number of waits (no spawn, not ProfileNotWarm)", e && e.err && !/ENDLESS/.test(e.err) && !/no warm profile: run/.test(e.err) && /waiting for a warm profile/.test(e.err) && sleeps > 0 && sleeps <= 2000 && spawns === 0, JSON.stringify({ err: e && e.err, sleeps, picks, spawns }));
       let n = 0, released = 0, dirs = [];
       const dir = path.join(fs.mkdtempSync(path.join(tmp, "k11-")), "omnikom-google-us-a"); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, "profile.json"), JSON.stringify({ state: "warm", exit: "us" }));
-      const freePool = { pick: async () => (++n <= 2 ? { waitMs: 5000, exit: "us" } : { name: "omnikom-google-us-a", dir, release: async () => { released++; } }), onHeldWall: async () => {}, onClean() {} };
+      const freeAns = async () => (++n <= 2 ? { waitMs: 5000, exit: "us" } : { name: "omnikom-google-us-a", dir, release: async () => { released++; } });
+      const freePool = { pick: freeAns, pickAny: freeAns, onHeldWall: async () => {}, onClean() {} };
       let s2 = 0;
       const e2 = await safe(R.withWarmEdge({ deps: { spawn: () => { spawns++; throw new Error("no spawn"); }, exitIsUS: async () => ({ ok: true }) } }, async () => "ran", { pool: freePool, sleep: async () => { s2++; } }));
       check("K11b: two waitMs answers then a lease: two waits, then the profile is used and released", s2 === 2 && released === 1 && spawns >= 1, JSON.stringify({ s2, released, spawns, err: e2 && e2.err }));
