@@ -170,7 +170,7 @@
     {"path":"apps/dashboard/src/pages/staff/run-look3.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-look4.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-order.test.ts","owner":"platform-build","exports":[],"tests":[],"feature":""},
-    {"path":"apps/dashboard/src/pages/staff/run-order.ts","owner":"platform-build","exports":["RunOrder","StationBlock","groupByStation","personLine","waitsFor","waitsLine","whatOf"],"tests":[],"feature":""},
+    {"path":"apps/dashboard/src/pages/staff/run-order.ts","owner":"platform-build","exports":["RunOrder","StationBlock","groupByStation","noteShown","personLine","waitsFor","waitsLine","whatOf"],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-reason.test.tsx","owner":"platform-build","exports":[],"tests":[],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/run-view.ts","owner":"platform-build","exports":["ACTIVE","APPROVAL_FILE","APPROVAL_STEP","Approval","ApproveGate","Counts","DOC_KINDS","DocGroup","DocRow","Need","RunControls","RunRow","RunState","StepRow","StepState","StepView","WORDS","approvalFor","approveGate","bodyLines","bodyText","controls","countSteps","countsLine","docName","failedLine","fileWords","groupDocs","isActive","needOf","nothingLine","nothingToRun","openKey","parseNeed","plainFiles","planLinks","reasonText","runReason","runWord","stepLabel","stepView"],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"apps/dashboard/src/pages/staff/staff-gate.ts","owner":"platform-build","exports":["Stage","stage"],"tests":[],"feature":""},

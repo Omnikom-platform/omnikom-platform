@@ -12,7 +12,7 @@ import { makeApprover, runCalls } from './run-calls';
 import { WORDS, plainFiles, planLinks, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, runReason, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
 import { ProfileConfirm } from './ProfileConfirm';
 import order from 'virtual:run-order';
-import { groupByStation, waitsFor, waitsLine, whatOf, personLine } from './run-order';
+import { groupByStation, noteShown, waitsFor, waitsLine, whatOf, personLine } from './run-order';
 import { PROFILE_STEP, WORDS as PROFILE_WORDS, profilePlaces, profileReady, saveProfileAnswer, type ProfileAnswer } from './profile-confirm';
 import css from './Run.module.css';
 import staff from './Staff.module.css';
@@ -115,7 +115,7 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
                         <li key={s.step} className={css.line} data-step={s.step} data-state={s.state}>
                           <span className={css.name}>{stepLabel(s.step)}</span>
                           {v.kind === 'pill'
-                            ? <span className={css.pill} data-pill="" data-plan="DP-1.7-16">{v.label}{v.note ? <span className={css.muted}>{v.note}</span> : null}</span>
+                            ? <span className={css.pill} data-pill="" data-plan="DP-1.7-16">{v.label}{noteShown(v.note, wait) ? <span className={css.muted}>{noteShown(v.note, wait)}</span> : null}</span>
                             : <span data-plan="DP-1.7-16">{v.label}</span>}
                           {v.kind === 'plain' && v.note ? <span className={css.reason} data-reason="">{v.note}</span> : null}
                           {what ? <span className={css.reason} data-what="">{plainFiles(what)}</span> : null}
