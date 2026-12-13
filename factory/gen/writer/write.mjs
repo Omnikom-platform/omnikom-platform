@@ -242,7 +242,7 @@ export async function writeAll({ plan, digest, places = {}, outDir, only = null,
         const fm = Object.fromEntries(Object.entries(p.frontMatter));
         const problems = checkPage({
           entry: e, fm, body: p.body, expected: { title: spec.title, description: spec.description, h1: spec.h1 },
-          phrase: spec.phrase, hasPlaceFacts: !(e.area && !spec.placeFacts.length), routes, factText, questions: spec.questions,
+          phrase: spec.phrase, areas: Array.isArray(plan.areas) ? plan.areas : [], hasPlaceFacts: !(e.area && !spec.placeFacts.length), routes, factText, questions: spec.questions,
         });
         if (problems.length) probs.set(e.route, problems); else { result.set(e.route, { fm, body: p.body }); passed.push(e); }
       }

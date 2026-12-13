@@ -104,11 +104,74 @@ export function checkFront({ fm, expected }) {
   return one('W-FRONT', hits);
 }
 
-export function checkPhrase({ body: whole, phrase }) {
+// ---- W-PHRASE ----------------------------------------------------------------------------------------------------
+// The phrase is counted the way a person says it: its words in the same order with, between two of them, zero to two joining
+// words (in, a, an, the, near, for, of, to, at, on, a comma). "my" in the phrase may be written "your". The exact old form still counts.
+const JOIN = new Set(['in', 'a', 'an', 'the', 'near', 'for', 'of', 'to', 'at', 'on', ',']);
+const tokensOf = (s) => norm(plain(s)).match(/[a-z0-9']+|,/g) || [];
+const sameWord = (t, w) => t === w || (w === 'my' && t === 'your');
+export function phraseCount(text, phrase) {
+  const exact = norm(plain(text)).split(norm(phrase)).length - 1;
+  const pw = tokensOf(phrase).filter((t) => t !== ',');
+  if (!pw.length) return exact;
+  const tk = tokensOf(text);
+  // tk[i..] must hold pw[j..]; the end of the match, or -1
+  const rest = (i, j) => {
+    if (j === pw.length) return i;
+    for (let g = 0; g <= 2; g++) {
+      if (g > 0 && !JOIN.has(tk[i + g - 1])) break;
+      if (i + g < tk.length && sameWord(tk[i + g], pw[j])) { const e = rest(i + g + 1, j + 1); if (e >= 0) return e; }
+    }
+    return -1;
+  };
+  let n = 0;
+  for (let i = 0; i < tk.length;) {
+    const e = sameWord(tk[i], pw[0]) ? rest(i + 1, 1) : -1;
+    if (e >= 0) { n++; i = e; } else i++;
+  }
+  return Math.max(exact, n);
+}
+// the place of the plan that the phrase holds after other words: {pre, name, tokens, post}, or null
+function placeInPhrase(phrase, areas) {
+  const pw = tokensOf(phrase).filter((t) => t !== ',');
+  const names = (Array.isArray(areas) ? areas : []).map((a) => (a && typeof a === 'object' ? a.name : a)).filter((x) => typeof x === 'string' && x.trim());
+  for (const name of names.sort((x, y) => y.length - x.length)) {
+    const an = tokensOf(name).filter((t) => t !== ',');
+    for (let p = 1; an.length && p + an.length <= pw.length; p++) {
+      if (an.every((w, k) => pw[p + k] === w)) return { pre: pw.slice(0, p), name, tokens: an, post: pw.slice(p + an.length) };
+    }
+  }
+  return null;
+}
+export function checkPhrase({ body: whole, phrase, areas = [], fm = {} }) {
   if (!phrase) return [];
-  const body = proseOf(whole);
-  const p = norm(phrase), n = norm(plain(body)).split(p).length - 1;
-  return n >= 1 && n <= 4 ? [] : [{ code: 'W-PHRASE', msg: 'the phrase "' + phrase + '" is in the body ' + n + ' times; it must be there 1 to 4 times' }];
+  const out = [];
+  const n = phraseCount(proseOf(whole), phrase);
+  if (n < 1 || n > 4) out.push({ code: 'W-PHRASE', msg: 'the phrase "' + phrase + '" is in the body ' + n + ' times; it must be there 1 to 4 times (the small joining words in, a, the, near, for, of, to, at, on may stand between its words)' });
+  const pl = placeInPhrase(phrase, areas);
+  const last = pl && pl.pre[pl.pre.length - 1];
+  if (pl && !JOIN.has(last)) {
+    const texts = [proseOf(whole), fm && fm.hero_lede, fm && fm.description].filter((x) => typeof x === 'string');
+    // glued: ALL the phrase's words before the place (joining words allowed between them) end straight before the place.
+    // A sentence end (. ! ? : ; or a new line) is a break, so "buy a home. Alder Bay has" and a name such as
+    // "<business> Harrow Fen" (the page's words are not all there) are not glued.
+    const glued = texts.some((t) => {
+      const tk = String(plain(t)).toLowerCase().replace(/[\u2018\u2019]/g, "'").match(/[a-z0-9']+|,|[.!?:;\n]/g) || [];
+      // tk[..e] ends with pre[..j]: the last of them at e, up to two joining words between two of them
+      const ends = (e, j, gap = 2) => {
+        if (j < 0) return true;
+        for (let g = 0; g <= gap; g++) {
+          if (g > 0 && !JOIN.has(tk[e - g + 1])) break;
+          if (e - g >= 0 && sameWord(tk[e - g], pl.pre[j]) && ends(e - g - 1, j - 1)) return true;
+        }
+        return false;
+      };
+      for (let i = 1; i + pl.tokens.length <= tk.length; i++) if (pl.tokens.every((w, k) => tk[i + k] === w) && ends(i - 1, pl.pre.length - 1, 0)) return true;
+      return false;
+    });
+    if (glued) out.push({ code: 'W-PHRASE', msg: 'the phrase "' + phrase + '" is written glued to the place ("' + last + ' ' + pl.name + '"); write it the way a person says it: ' + [...pl.pre, 'in', pl.name, ...pl.post].join(' ') });
+  }
+  return out;
 }
 
 const RANK = /(?:\b(?:best|top|leading|awards?|award-winning)\b|\bnumber one\b|#1\b)/gi;
@@ -249,7 +312,7 @@ export function checkPage(ctx) {
   return [
     ...checkFront({ fm, expected }),
     ...checkLength({ body, type: entry.type, hasPlaceFacts }),
-    ...checkPhrase({ body, phrase }),
+    ...checkPhrase({ body, phrase, fm, areas: Array.isArray(ctx.areas) ? ctx.areas : (entry.area ? [entry.area] : []) }),
     ...checkInvented({ body, fm, factText }),
     ...(entry.area ? checkPlace({ body, areaName: entry.area.name }) : []),
     ...checkFair(text, factText),

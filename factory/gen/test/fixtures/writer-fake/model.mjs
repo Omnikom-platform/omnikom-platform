@@ -11,9 +11,20 @@ export const filler = (n, seed = 0) => {
 };
 const count = (s) => s.split(/\s+/).filter((t) => /[A-Za-z0-9]/.test(t)).length;
 
+// the phrase as a person says it (W-PHRASE refuses "buy a home alder bay"): the joining word "in" goes before the place name
+const PLACES = ['alder bay', 'port wren', 'quince hollow', 'harrow fen', 'saltmarsh', 'lower eddy'];
+const JOIN = ['in', 'a', 'an', 'the', 'near', 'for', 'of', 'to', 'at', 'on'];
+const sayIt = (phrase) => {
+  for (const p of PLACES) {
+    const i = phrase.toLowerCase().indexOf(' ' + p);
+    if (i > 0 && !JOIN.includes(phrase.slice(0, i).split(' ').pop().toLowerCase())) return phrase.slice(0, i) + ' in' + phrase.slice(i);
+  }
+  return phrase;
+};
+
 export function pageFor(spec) {
   const where = spec.area ? ' in ' + spec.area.name : '';
-  const parts = ['## ' + spec.h1, '', (spec.phrase ? 'Looking for ' + spec.phrase + '? ' : 'Here is how it works. ') + 'This is what the work looks like' + where + '.'];
+  const parts = ['## ' + spec.h1, '', (spec.phrase ? 'Looking for ' + sayIt(spec.phrase) + '? ' : 'Here is how it works. ') + 'This is what the work looks like' + where + '.'];
   if (spec.placeFacts.length) parts.push('', ...spec.placeFacts.map((f) => '- ' + f));
   const closing = spec.area ? 'Ask about ' + spec.area.name + ' on the [home page](/).' : 'Start on the [home page](/).';
   const used = count(parts.join('\n')) + count(closing);

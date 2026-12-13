@@ -11,6 +11,7 @@ writes the files and checks every page. A page that fails a check is sent back t
 - Every claim comes from the facts list. Say nothing about results, prices or the market without a fact.
 - Make no promise.
 - Use the page's phrase as people say it: once at least, four times at most.
+- Write the phrase the way a person says it, with the small joining words (in, a, the, near, for, of, to, at, on), never as the raw search string: "a real estate agent in Alder Bay", not "real estate agent Alder Bay"; "your" may stand for "my". Put it once in the first 100 words and at most 4 times in all.
 - Member pages of one family differ in substance: each uses its own place facts and its own phrases.
 - With no place facts a page stays short and says only what the client does there.
 - Question and answer pairs come from the question-kind phrases.
@@ -27,7 +28,7 @@ writes the files and checks every page. A page that fails a check is sent back t
 ## What the program checks (a page that fails is not written)
 - W-FRONT: title, description and h1 are the plan's values, with the area and region filled in. hero_lede is the only other key.
 - W-LENGTH: the body length named above.
-- W-PHRASE: the page's phrase (with the area filled in) is in the body at least once and at most four times.
+- W-PHRASE: the page's phrase (with the area filled in) is in the body at least once and at most four times, counted with up to two joining words between its words; the glued form (the words straight before the place name, "real estate agent Alder Bay") in the body, hero_lede or description is refused.
 - W-INVENTED: a number of two or more digits, a percent, a money amount, a year, a rank word (best, top, number one, leading, award) or a quoted review must be in THE FACTS. If it is not in THE FACTS, leave it out.
 - W-PLACE: a family member page names its own area at least twice.
 - W-SAME: in one family, no sentence of 8 or more words is on more than 2 member pages, and a page shares under 30 percent of its sentences with any other member.
