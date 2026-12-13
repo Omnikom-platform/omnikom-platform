@@ -10,8 +10,12 @@ writes the files and checks every page. A page that fails a check is sent back t
 - Say what the client does and the steps of the work.
 - Every claim comes from the facts list. Say nothing about results, prices or the market without a fact.
 - Make no promise.
-- Use the page's phrase as people say it: once at least, four times at most.
-- Write the phrase the way a person says it, with the small joining words (in, a, the, near, for, of, to, at, on), never as the raw search string: "a real estate agent in Alder Bay", not "real estate agent Alder Bay"; "your" may stand for "my". Put it once in the first 100 words and at most 4 times in all.
+- Say the page's topic in your own words. The exact phrase stands once at most (not at all when the h1 or title already has it), in a plain statement in the first 100 words, never in a heading, a question or the call to act.
+- When you write the phrase, write it the way a person says it, with the small joining words (in, a, the, near, for, of, to, at, on), never as the raw search string: "a real estate agent in Alder Bay", not "real estate agent Alder Bay"; "your" may stand for "my".
+- Never use the phrase to say what the person is: use the title from the facts ("broker", never "agent" for a broker).
+- The first body sentence names the person or the office; "she", "he" or "they" come only after that.
+- Do not write a heading that a section of the page already shows, and do not close the body with a contact section when the page has a form or a call-to-act section.
+- Ask the reader only for details the page's form has a field for.
 - Member pages of one family differ in substance: each uses its own place facts and its own phrases.
 - With no place facts a page stays short and says only what the client does there.
 - Question and answer pairs come from the question-kind phrases.
@@ -23,17 +27,27 @@ writes the files and checks every page. A page that fails a check is sent back t
 - Copy title, description and h1 exactly as given. The one other front matter key is hero_lede, one short line.
 - Body length: service, service-area, area, about and guide pages 280 to 700 words; home 120 to 400; contact and tool 60 to 250; an area page with no place facts 180 to 400.
 - Write a phone number, an email or an address only as the facts hold it.
+- Spell for the client's country (US: license, neighborhood, center; dates as "December 13, 2026").
+- The person's years and licence history are told in full on the about page only. On any other page: at most one short clause, never a paragraph of its own.
+- A place page is for someone who may live there: homes, streets, parks, transit, schools as things. At most two history or number facts on the page; no incorporation dates, areas in square miles, census counts or route numbers beyond those two.
+- When the page has a steps section, the body does not tell the same steps again; it adds what the steps do not say.
+- The prompt lists the section kinds of each page. A page with no form section has no form: point to the contact page, never to "the form on this page".
 - Answer with only the JSON object that the prompt asks for.
 
 ## What the program checks (a page that fails is not written)
 - W-FRONT: title, description and h1 are the plan's values, with the area and region filled in. hero_lede is the only other key.
 - W-LENGTH: the body length named above.
-- W-PHRASE: the page's phrase (with the area filled in) is in the body at least once and at most four times, counted with up to two joining words between its words; the glued form (the words straight before the place name, "real estate agent Alder Bay") in the body, hero_lede or description is refused.
+- W-PHRASE: the page's phrase (with the area filled in) is in the body once only (0 or 1 times when the h1 or title already has it), counted with up to two joining words between its words. It is refused in a body heading, in a sentence that ends with "?" and in the last paragraph before the Questions block. The glued form (the words straight before the place name, "real estate agent Alder Bay") in the body, hero_lede or description is refused.
+- W-HEAD: a body "##" heading that equals the heading of a section of the page in the plan (the area filled in) is refused.
+- W-END: a page with a form or a call-to-act section does not end its body with a contact section: a last "##" heading that starts with get in touch, contact, say hello, reach out, call us, talk to, ask, start with a call or next steps is refused (the Questions block is not counted).
 - W-INVENTED: a number of two or more digits, a percent, a money amount, a year, a rank word (best, top, number one, leading, award) or a quoted review must be in THE FACTS. If it is not in THE FACTS, leave it out.
 - W-PLACE: a family member page names its own area at least twice.
 - W-SAME: in one family, no sentence of 8 or more words is on more than 2 member pages, and a page shares under 30 percent of its sentences with any other member.
 - W-FAIR: nothing about who lives in a place or who it is for (family-friendly, safe, safest, low crime, good schools, best schools, exclusive, desirable neighbors, young professionals, retirees), and nothing about race, religion, origin, disability, sex or family status.
 - W-QUESTIONS: the "## Questions" block is the last h2 of the body, holds 3 to 5 questions, each ends with "?" and holds one of the page's question phrases, each answer is 8 to 60 words, and no two member pages share an answer sentence of 8 or more words. The same question with another area name is allowed. A block on a page with no question phrase is refused. W-LENGTH and W-PHRASE count the body without the block.
+- W-FORM: a page with no form section (see the prompt's section list) may not say "form on this page", "form below", "form above" or "the form here" in the body, the questions or hero_lede, nor "fill in the form", "fill out the form" or "use the form" unless the next 6 words name another page: "the contact page", "the contact form", a route such as /contact/, or a page title with "page".
+- W-SPELL: for a US client these British forms are refused as whole words: licence, licences, licenced, neighbourhood(s), colour(s), centre(s), favourite, organise(d), realise(d), programme, enquiry, enquiries, whilst, metres, kilometres. A place name or the client's name that holds one is left alone. A British form in the plan's own title, description or h1 is reported as the plan's fault.
+- The rules on the person's history, the place page and the steps are not checked by the program; the playbook is their only guard.
 - W-BANNED and W-MD: the banned words and the markdown rules above.
 
 ## What the site shows from your answer

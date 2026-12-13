@@ -107,14 +107,13 @@ test('R2 built: one person is a lone tile in the people list; the img keeps its 
   assert.match(h, /<img src="\/media\/team-ada\.jpg" alt="Ada Quill at her desk" width="1200" height="800"/);
 });
 
-test('R2 css: the solo person is a row on desktop with the picture at most 240px; stacked on the phone, picture at most 200px, centred, name centred, text left', () => {
+test('R2 css: the solo person is a row on desktop with the picture at most 240px; stacked on the phone, picture at most 200px, centred, every text line centred (CORE-LOOK-4)', () => {
   const S = '.tiles.is-people > .tile:only-child';
   assert.equal(declOf(S, 'flex-direction', '(min-width: 600px)'), 'row');
   assert.equal(declOf(S + ' img', 'max-width', '(min-width: 600px)'), '15rem');
   assert.equal(declOf(S + ' img', 'max-width', '(max-width: 599px)'), '12.5rem');
   assert.equal(declOf(S + ' img', 'margin-inline', '(max-width: 599px)'), 'auto');
-  assert.equal(declOf(S + ' .tile-body h3', 'text-align', '(max-width: 599px)'), 'center');
-  assert.equal(declOf(S + ' .tile-body p', 'text-align', '(max-width: 599px)'), 'left');
+  assert.equal(declOf(S + ' .tile-body', 'text-align', '(max-width: 599px)'), 'center');
 });
 
 test('R2 built: three people stay a plain people grid (no solo class)', () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // feed.mjs: the digest in, a site plan out. One model call behind the seam; one more only when the plan has problems.
-// Usage: node feed.mjs --digest digest.json --out plan.json [--model opus]
+// Usage: node feed.mjs --digest digest.json --out plan.json [--previous PLAN.json] [--model opus]
 // Exit: 0 plan written, 1 problems after the second call (never a third), 2 usage.
 // Writes plan.json (only on success) and plan.json.log.
 import fs from 'node:fs';
@@ -192,9 +192,109 @@ export function homeProblems(plan) {
 // media only under THE MEDIA, so a digest with no key, with [] and the old digest give the same prompt byte for byte.
 export const digestShown = (digest) => { const { orders, media, ...rest } = digest; return rest; };
 
+// F-STABLE: a second plan keeps the first plan's addresses. With a previous plan, every previous page route and every previous
+// family (id + pattern) is in the new plan, unless provenance.dropped has a row {route} or {family: id or pattern} with a "why" of 10+ characters.
+// A route that differs only by letter case or by a moved folder is not the same route: the problem names both.
+const asList = (v) => (Array.isArray(v) ? v : []);
+const droppedRows = (plan) => asList(plan && plan.provenance && plan.provenance.dropped).filter((r) => r && typeof r === 'object' && typeof r.why === 'string' && r.why.trim().length >= 10);
+const leaf = (r) => String(r).split('/').filter(Boolean).pop() || '';
+export function stableProblems(plan, previous) {
+  if (!previous || typeof previous !== 'object') return [];
+  const rows = droppedRows(plan);
+  const waived = (key) => rows.some((r) => r.route === key || r.family === key);
+  const out = [];
+  const routes = asList(plan && plan.pages).map((p) => p && p.route).filter((r) => typeof r === 'string');
+  const oldRoutes = asList(previous.pages).map((p) => p && p.route).filter((r) => typeof r === 'string');
+  for (const r of oldRoutes) {
+    if (routes.includes(r) || waived(r)) continue;
+    const fresh = routes.filter((n) => !oldRoutes.includes(n));
+    const byCase = fresh.find((n) => n.toLowerCase() === r.toLowerCase());
+    const byFolder = fresh.find((n) => leaf(n).toLowerCase() === leaf(r).toLowerCase() && leaf(r));
+    if (byCase) out.push({ code: 'F-STABLE', path: 'pages', msg: 'the previous plan has the route "' + r + '"; the new plan has "' + byCase + '", which differs only by letter case; keep "' + r + '" exactly' });
+    else if (byFolder) out.push({ code: 'F-STABLE', path: 'pages', msg: 'the previous plan has the route "' + r + '"; the new plan has "' + byFolder + '", which moves it to another folder; keep "' + r + '" exactly' });
+    else out.push({ code: 'F-STABLE', path: 'pages', msg: 'the previous plan has the route "' + r + '" and the new plan has not; keep it, or add {"route": "' + r + '", "why": "the reason, 10 characters or more"} to provenance.dropped' });
+  }
+  const fams = asList(plan && plan.families).filter((f) => f && typeof f === 'object');
+  for (const f of asList(previous.families).filter((x) => x && typeof x === 'object')) {
+    if (fams.some((n) => n.id === f.id && n.pattern === f.pattern) || waived(f.id) || waived(f.pattern)) continue;
+    const sameId = fams.find((n) => n.id === f.id), samePattern = fams.find((n) => n.pattern === f.pattern);
+    if (sameId) out.push({ code: 'F-STABLE', path: 'families', msg: 'the previous plan has the family "' + f.id + '" with the pattern "' + f.pattern + '"; the new plan has the pattern "' + sameId.pattern + '"; keep "' + f.pattern + '" exactly' });
+    else if (samePattern) out.push({ code: 'F-STABLE', path: 'families', msg: 'the previous plan has the family "' + f.id + '" with the pattern "' + f.pattern + '"; the new plan has that pattern under the id "' + samePattern.id + '"; keep the id "' + f.id + '"' });
+    else out.push({ code: 'F-STABLE', path: 'families', msg: 'the previous plan has the family "' + f.id + '" (pattern "' + f.pattern + '") and the new plan has not; keep it, or add {"family": "' + f.id + '", "why": "the reason, 10 characters or more"} to provenance.dropped' });
+  }
+  return out;
+}
+
+// the plan's text values with their paths; keys named in skip are not text; a function may refuse a whole object
+function textsIn(v, p, skipKey, acc = []) {
+  if (typeof v === 'string') acc.push({ path: p, text: v });
+  else if (Array.isArray(v)) v.forEach((x, i) => textsIn(x, p + '[' + i + ']', skipKey, acc));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (!skipKey(k, v, p)) textsIn(x, p ? p + '.' + k : k, skipKey, acc); }
+  return acc;
+}
+const wordRe = (w) => new RegExp('(^|[^\\p{L}\\p{N}])' + esc(w).replace(/ /g, '\\s+') + '($|[^\\p{L}\\p{N}])', 'iu');
+
+// F-FEATURE: a label, heading, cta label, form title or card title may not name a feature the plan does not have.
+const FEATURE_ALWAYS = ['home search', 'search homes', 'search for homes', 'property search', 'browse listings', 'view listings', 'see listings', 'map search', 'interactive map'];
+const FEATURE_MARKET = ['market report', 'market data', 'market update'];
+export function featureProblems(plan) {
+  const pages = asList(plan && plan.pages);
+  const hasHub = pages.some((p) => p && p.type === 'posts-hub');
+  const kinds = new Set();
+  const collect = (v) => { if (Array.isArray(v)) v.forEach(collect); else if (v && typeof v === 'object') { if (typeof v.kind === 'string') kinds.add(v.kind); Object.values(v).forEach(collect); } };
+  collect(plan);
+  const hasSearch = kinds.has('listings') || kinds.has('search');
+  const words = [...(hasSearch ? [] : FEATURE_ALWAYS.slice(0, 7)), ...FEATURE_ALWAYS.slice(7), ...(hasHub ? [] : FEATURE_MARKET)];
+  const out = [];
+  const texts = textsIn(plan, '', (k, o, p) => k === 'provenance' && !p).filter((t) => /(^|\.|\])(label|heading|title)$/.test(t.path) || /^forms\[\d+\]\.submit$/.test(t.path)); // a form's submit is its cta label
+  for (const t of texts) {
+    const hit = words.filter((w) => wordRe(w).test(t.text));
+    if (hit.length) out.push({ code: 'F-FEATURE', path: t.path, msg: 'the text "' + t.text.slice(0, 80) + '" names "' + hit.join('", "') + '", a feature this site does not have; name what the link really does' });
+  }
+  return out;
+}
+
+// F-SPELL: for a US client the British forms are problems in any plan text. Keys, ids, routes, sources and names are not text.
+const BRITISH = { licence: 'license', licences: 'licenses', licenced: 'licensed', neighbourhood: 'neighborhood', neighbourhoods: 'neighborhoods', colour: 'color', colours: 'colors', favourite: 'favorite', organise: 'organize', organised: 'organized', realise: 'realize', realised: 'realized', programme: 'program', enquiry: 'inquiry', enquiries: 'inquiries', whilst: 'while' };
+const SPELL_SKIP = new Set(['id', 'slug', 'route', 'pattern', 'href', 'src', 'source', 'from', 'why', 'kind', 'type', 'schema', 'model', 'writtenAt', 'inputs', 'service', 'areas', 'channel', 'form', 'phrase', 'rivals', 'domain', 'url', 'email', 'address', 'provenance', 'default', 'region', 'calc', 'action']);
+const SPELL_NAME = /^(client\.name|client\.people\[\d+\]\.name|areas\[\d+\]\.name)$/;
+export function spellProblems(plan, country) {
+  if (String(country || '').toUpperCase() !== 'US') return [];
+  const skip = (k, o, p) => SPELL_SKIP.has(k) || (k === 'name' && (typeof o.type === 'string' || SPELL_NAME.test(p ? p + '.name' : 'name'))) || (k === 'text' && o.verbatim === true);
+  const out = [];
+  for (const t of textsIn(plan, '', skip)) {
+    const hit = Object.keys(BRITISH).filter((w) => wordRe(w).test(t.text));
+    if (hit.length) out.push({ code: 'F-SPELL', path: t.path, msg: 'the client is in the US; "' + hit.join('", "') + '" is British spelling in "' + t.text.slice(0, 80) + '"; write ' + hit.map((w) => '"' + BRITISH[w] + '"').join(', ') });
+  }
+  return out;
+}
+const US_STATES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));
+const countryCode = (v) => { const s = String(v && typeof v === 'object' && 'value' in v ? v.value : v || '').trim().toUpperCase(); return ['USA', 'UNITED STATES', 'UNITED STATES OF AMERICA'].includes(s) ? 'US' : s || undefined; };
+// the client's country: the plan's own field when it has one, then the digest (country fact, market), then a US state in the plan's address,
+// then client.legal.privacy or client.legal.terms ending in "-us"
+export function clientCountry(plan, digest) {
+  const pc = plan && plan.client;
+  const dc = (digest && digest.client) || {};
+  const market = dc.market && dc.market.value && typeof dc.market.value === 'object' ? dc.market.value.country : undefined;
+  const given = countryCode(pc && pc.country) || countryCode(dc.country) || countryCode(market);
+  if (given) return given;
+  const a = pc && pc.contact && pc.contact.address && pc.contact.address.value;
+  if (a && typeof a === 'object' && US_STATES.has(String(a.region || '').toUpperCase())) return 'US';
+  const lg = (pc && pc.legal) || {}; // last: a privacy or terms template named "...-us" (the writer reads the same)
+  return [lg.privacy, lg.terms].some((t) => typeof t === 'string' && t.toLowerCase().endsWith('-us')) ? 'US' : undefined;
+}
+
+// The block of the previous plan's addresses: shown only with --previous.
+export function previousBlock(previous) {
+  const pages = asList(previous.pages).filter((p) => p && typeof p.route === 'string').map((p) => '- ' + p.route + ' | ' + (typeof p.title === 'string' ? p.title : ''));
+  const fams = asList(previous.families).filter((f) => f && typeof f.id === 'string').map((f) => '- ' + f.id + ' | ' + f.pattern);
+  return ["THE PREVIOUS PLAN'S ADDRESSES (keep them):", 'Pages (route | title):', ...pages, 'Families (id | pattern):', ...(fams.length ? fams : ['- none']),
+    'Rule: keep every route and every pattern exactly. Add a page only when the data or an order asks for it. Drop a page only when the data or an order asks for it and say so: add a row {"route": "/x/", "why": "..."} (a family: {"family": "its id", "why": "..."}) to provenance.dropped, with a why of 10 characters or more. A route that differs only by letter case or by a moved folder is not the same route. The program checks this (code F-STABLE).'].join('\n');
+}
+
 const fmtProblems = (ps) => ps.map((p) => '- ' + p.code + ' ' + (p.path || '(plan)') + ': ' + p.msg).join('\n');
 
-export async function feed({ digest, seam, validate, model = 'opus', playbook, schemaText = '', exampleText = '', now = () => new Date() }) {
+export async function feed({ digest, seam, validate, model = 'opus', playbook, schemaText = '', exampleText = '', previous = null, previousName = '', now = () => new Date() }) {
   const system = playbook;
   const orders = Array.isArray(digest.orders) ? digest.orders.filter((o) => o && o.id) : [];
   const media = mediaRows(digest);
@@ -203,6 +303,7 @@ export async function feed({ digest, seam, validate, model = 'opus', playbook, s
     'ONE WORKED EXAMPLE (an invented business; copy the shape, never the words):\n' + exampleText,
     orders.length ? 'THE ORDERS (they bind above every rule of the playbook; answer each one in provenance.orders as {"id": "O1", "kept": "the plan part that keeps it"}):\n' + orders.map((o) => '- ' + o.id + ': ' + o.text + (o.source ? ' (' + o.source + ')' : '')).join('\n') : '',
     media.length ? 'THE MEDIA (the only pictures you may place; copy the src and the alt exactly, as the playbook says):\n' + media.map((m) => '- ' + (m.role || 'other') + (m.area ? ' (' + m.area + ')' : '') + ': src ' + m.src + ' | alt ' + JSON.stringify(m.alt === undefined ? '' : m.alt)).join('\n') : '',
+    previous ? previousBlock(previous) : '',
     'THE DIGEST (the data you plan from):\n' + JSON.stringify(digestShown(digest), null, 2),
     'Write the plan now. Output ONLY the JSON.',
   ].filter(Boolean).join('\n\n');
@@ -219,11 +320,13 @@ export async function feed({ digest, seam, validate, model = 'opus', playbook, s
     else {
       plan = ex.value;
       const rows = plan.provenance && Array.isArray(plan.provenance.orders) ? plan.provenance.orders : undefined; // the model's answers to the orders
+      const dropped = plan.provenance && Array.isArray(plan.provenance.dropped) ? plan.provenance.dropped : undefined; // the model's rows for the pages it drops
       plan.provenance = { inputs: (digest.inputs || []).map((i) => i.path), model, writtenAt: now().toISOString() };
       if (orders.length && rows) plan.provenance.orders = rows; // the plan validator takes extra provenance keys
       else if (orders.length) plan.provenance.orders = [];
+      if (previous) { plan.provenance.previous = previousName; if (dropped) plan.provenance.dropped = dropped; }
       if (validate) { const v = await validate(plan); if (Array.isArray(v)) problems.push(...v); }
-      problems.push(...inventedFacts(plan, digest), ...givenProblems(plan, digest), ...orderProblems(plan, digest), ...mediaProblems(plan, digest), ...homeProblems(plan));
+      problems.push(...inventedFacts(plan, digest), ...givenProblems(plan, digest), ...orderProblems(plan, digest), ...mediaProblems(plan, digest), ...homeProblems(plan), ...stableProblems(plan, previous), ...featureProblems(plan), ...spellProblems(plan, clientCountry(plan, digest)));
     }
     rounds.push({ call, promptChars: system.length + prompt.length, problems });
     if (!problems.length) return { ok: true, plan, calls: call, rounds, answer, unused: givenUnused(plan, digest) };
@@ -245,13 +348,19 @@ export async function main(argv, deps = {}) {
   const out = deps.out || ((m) => console.log(m));
   const o = {};
   for (let i = 0; i < argv.length; i++) {
-    if (['--digest', '--out', '--model'].includes(argv[i])) o[argv[i].slice(2)] = argv[++i];
+    if (['--digest', '--out', '--model', '--previous'].includes(argv[i])) o[argv[i].slice(2)] = argv[++i];
     else { err('feed: unknown argument ' + argv[i]); return 2; }
   }
-  if (!o.digest || !o.out) { err('usage: node feed.mjs --digest digest.json --out plan.json [--model opus]'); return 2; }
+  if (!o.digest || !o.out) { err('usage: node feed.mjs --digest digest.json --out plan.json [--previous PLAN.json] [--model opus]'); return 2; }
   if (!fs.existsSync(o.digest)) { err('feed: digest not found: ' + o.digest); return 2; }
   let digest;
   try { digest = JSON.parse(fs.readFileSync(o.digest, 'utf8')); } catch (e) { err('feed: digest is not JSON: ' + e.message); return 2; }
+  let previous = null;
+  if (o.previous !== undefined) {
+    if (!fs.existsSync(o.previous)) { err('feed: previous plan not found: ' + o.previous); return 2; }
+    try { previous = JSON.parse(fs.readFileSync(o.previous, 'utf8')); } catch (e) { err('feed: the previous plan is not JSON: ' + e.message); return 2; }
+    if (!previous || typeof previous !== 'object' || !Array.isArray(previous.pages)) { err('feed: the previous plan is not a site plan (no pages list): ' + o.previous); return 2; }
+  }
   const model = o.model || 'opus';
   const playbook = fs.readFileSync(path.join(HERE, 'playbook.md'), 'utf8');
   const schemaPath = deps.schemaPath || path.resolve(HERE, '..', '..', '..', 'schemas', 'site-plan.json');
@@ -263,9 +372,9 @@ export async function main(argv, deps = {}) {
   else if (deps.validate === null) vnote = 'none';
   const seam = deps.seam || (await import('./seam.mjs')).askModel;
   let r;
-  try { r = await feed({ digest, seam, validate, model, playbook, schemaText, exampleText }); }
+  try { r = await feed({ digest, seam, validate, model, playbook, schemaText, exampleText, previous, previousName: previous ? path.basename(o.previous) : '' }); }
   catch (e) { err('feed: the model call failed: ' + e.message); fs.mkdirSync(path.dirname(path.resolve(o.out)), { recursive: true }); fs.writeFileSync(o.out + '.log', 'model: ' + model + '\nerror: ' + e.message + '\n'); return 1; }
-  const log = ['model: ' + model, 'calls: ' + r.calls, 'prompt chars: ' + r.rounds.map((x) => x.promptChars).join(', '), 'validator: ' + vnote, 'schema text: ' + (schemaText ? 'in the prompt' : 'absent')];
+  const log = [...(previous ? ['previous: ' + path.basename(o.previous)] : []), 'model: ' + model, 'calls: ' + r.calls, 'prompt chars: ' + r.rounds.map((x) => x.promptChars).join(', '), 'validator: ' + vnote, 'schema text: ' + (schemaText ? 'in the prompt' : 'absent')];
   for (const x of r.rounds) log.push('call ' + x.call + ' problems: ' + (x.problems.length ? '\n' + fmtProblems(x.problems) : 'none'));
   for (const k of r.unused || []) log.push('given, not used: ' + k);
   fs.mkdirSync(path.dirname(path.resolve(o.out)), { recursive: true });

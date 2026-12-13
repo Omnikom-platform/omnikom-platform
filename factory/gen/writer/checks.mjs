@@ -1,4 +1,4 @@
-// checks.mjs: the page checks of the WRITER (W-FRONT, W-LENGTH, W-PHRASE, W-INVENTED, W-PLACE, W-SAME, W-FAIR, W-BANNED, W-MD).
+// checks.mjs: the page checks of the WRITER (W-FRONT, W-LENGTH, W-PHRASE, W-HEAD, W-END, W-INVENTED, W-PLACE, W-SAME, W-FAIR, W-BANNED, W-MD, W-FORM, W-SPELL).
 // Each check returns a list of problems [{code, msg}]; an empty list is a pass. A check gives ONE problem per page that lists
 // every hit, so a retry prompt stays short. Node built-ins only; nothing here imports from outside factory/gen.
 
@@ -104,17 +104,46 @@ export function checkFront({ fm, expected }) {
   return one('W-FRONT', hits);
 }
 
+// ---- W-HEAD ------------------------------------------------------------------------------------------------------
+// A body "## " heading (not the Questions block) that equals, trimmed and in any case, the heading of a section of the page in the plan
+// (headings: the area already filled in) is refused: the page would show two sections with the same heading.
+export function checkHead({ body, headings }) {
+  const list = (Array.isArray(headings) ? headings : []).filter((h) => typeof h === 'string' && h.trim()).map(norm);
+  if (!list.length) return [];
+  const hits = [];
+  for (const l of proseOf(body).split('\n')) {
+    const m = /^##\s+(.+?)\s*$/.exec(l);
+    if (m && list.includes(norm(m[1])) && !hits.includes(m[1].trim())) hits.push(m[1].trim());
+  }
+  return one('W-HEAD', hits.map((h) => 'the page already shows a section named "' + h + '": do not write that heading in the body'));
+}
+
+// ---- W-END -------------------------------------------------------------------------------------------------------
+// A page with a form or a cta section in the plan (action: {heading, kind}) does not close its body with a contact section: the last
+// body "## " section (the Questions block not counted) must not start like a contact line.
+const CONTACT_END = /^(get in touch|contact|say hello|reach (her|him|them|us|out)|call (her|him|them|us|today|now)|talk to|ask (her|him|them|us|a question|about)|start with a call|next steps?)\b/i;
+export function checkEnd({ body, action }) {
+  if (!action || typeof action !== 'object') return [];
+  const heads = proseOf(body).split('\n').map((l) => /^##\s+(.+?)\s*$/.exec(l)).filter(Boolean).map((m) => m[1].trim());
+  const last = heads[heads.length - 1];
+  if (!last || !CONTACT_END.test(last)) return [];
+  return [{ code: 'W-END', msg: 'the page ends with its own "' + (String(action.heading || '').trim() || action.kind || 'call to act') + '" section: do not close the body with a contact section' }];
+}
+
 // ---- W-PHRASE ----------------------------------------------------------------------------------------------------
 // The phrase is counted the way a person says it: its words in the same order with, between two of them, zero to two joining
 // words (in, a, an, the, near, for, of, to, at, on, a comma). "my" in the phrase may be written "your". The exact old form still counts.
 const JOIN = new Set(['in', 'a', 'an', 'the', 'near', 'for', 'of', 'to', 'at', 'on', ',']);
-const tokensOf = (s) => norm(plain(s)).match(/[a-z0-9']+|,/g) || [];
+// breaks: a sentence end (. ! ? ; :) is a token of its own, so a phrase is never counted across two sentences
+// the dot after a short form (St., Mt., Ft.) is part of a name, not a sentence end
+const SHORT = new Set(['st', 'mt', 'ft', 'pt', 'dr', 'mr', 'mrs', 'ms', 'jr', 'sr', 'ave', 'rd', 'blvd']);
+const tokensOf = (s, breaks = false) => (norm(plain(s)).match(breaks ? /[a-z0-9']+|,|[.!?;:]/g : /[a-z0-9']+|,/g) || []).filter((t, i, a) => !(t === '.' && SHORT.has(a[i - 1])));
 const sameWord = (t, w) => t === w || (w === 'my' && t === 'your');
 export function phraseCount(text, phrase) {
   const exact = norm(plain(text)).split(norm(phrase)).length - 1;
   const pw = tokensOf(phrase).filter((t) => t !== ',');
   if (!pw.length) return exact;
-  const tk = tokensOf(text);
+  const tk = tokensOf(text, true);
   // tk[i..] must hold pw[j..]; the end of the match, or -1
   const rest = (i, j) => {
     if (j === pw.length) return i;
@@ -143,11 +172,22 @@ function placeInPhrase(phrase, areas) {
   }
   return null;
 }
-export function checkPhrase({ body: whole, phrase, areas = [], fm = {} }) {
+export function checkPhrase({ body: whole, phrase, areas = [], fm = {}, expected = null }) {
   if (!phrase) return [];
   const out = [];
-  const n = phraseCount(proseOf(whole), phrase);
-  if (n < 1 || n > 4) out.push({ code: 'W-PHRASE', msg: 'the phrase "' + phrase + '" is in the body ' + n + ' times; it must be there 1 to 4 times (the small joining words in, a, the, near, for, of, to, at, on may stand between its words)' });
+  const prose = proseOf(whole);
+  const n = phraseCount(prose, phrase);
+  // the phrase is already in the page's h1 or title (the plan's, or the copy in the front matter): the body may hold it 0 or 1 times
+  const top = [expected && expected.h1, expected && expected.title, fm && fm.h1, fm && fm.title].some((t) => typeof t === 'string' && phraseCount(t, phrase) > 0);
+  if (n > 1) out.push({ code: 'W-PHRASE', msg: 'the phrase "' + phrase + '" is in the body ' + n + ' times; it stands once only' + (top ? ' (and not at all is fine: the h1 or title has it)' : '') + ' (the small joining words in, a, the, near, for, of, to, at, on may stand between its words)' });
+  else if (n < 1 && !top) out.push({ code: 'W-PHRASE', msg: 'the phrase "' + phrase + '" is in the body 0 times; it must be there once (the small joining words in, a, the, near, for, of, to, at, on may stand between its words)' });
+  // never in a heading outside the Questions block (prose has no Questions block), never in a question to the reader, never in the call to act
+  const heads = prose.split('\n').filter((l) => /^#{2,4}\s/.test(l) && phraseCount(l, phrase) > 0).map((l) => l.replace(/^#+\s*/, '').trim());
+  if (heads.length) out.push({ code: 'W-PHRASE', msg: 'the phrase "' + phrase + '" is in the body heading "' + heads[0].slice(0, 60) + '"; never put the phrase in a heading (the Questions block excepted)' });
+  const asks = (plain(prose).match(/[^.!?\n]*\?/g) || []).filter((s) => phraseCount(s, phrase) > 0).map((s) => s.trim());
+  if (asks.length) out.push({ code: 'W-PHRASE', msg: 'the phrase "' + phrase + '" is in the question "' + asks[0].slice(0, 70) + '"; never put the phrase in a question to the reader (the Questions block excepted)' });
+  const paras = prose.split(/\n\s*\n/).map((p) => p.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n').trim()).filter(Boolean); // heading lines dropped, their text kept
+  if (paras.length > 1 && phraseCount(paras[paras.length - 1], phrase) > 0) out.push({ code: 'W-PHRASE', msg: 'the phrase "' + phrase + '" is in the last paragraph before the Questions block, the call to act; never put the phrase in the call to act' });
   const pl = placeInPhrase(phrase, areas);
   const last = pl && pl.pre[pl.pre.length - 1];
   if (pl && !JOIN.has(last)) {
@@ -305,19 +345,91 @@ export function checkMd({ body, fm = {}, routes = [], factText = '' }) {
   return one('W-MD', hits);
 }
 
-// every check of one page. ctx: {entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText}
+
+// ---- W-FORM, W-SPELL (WRITER-4) ------------------------------------------------------------------------------------
+// W-FORM: a page with no form section must not point to a form on the page. hasForm undefined = unknown, nothing is checked.
+// "form on this page", "form below", "form above", "the form here" always point at this page. "fill in / fill out / use the form"
+// point at this page unless the next 6 words name another page: "contact page" or "contact form", a route of the plan (not "/"),
+// or a page of the plan as "<its title before |> page".
+const FORM_HERE = /(?<![A-Za-z])(form\s+on\s+this\s+page|form\s+below|form\s+above|the\s+form\s+here)(?![A-Za-z])/gi;
+const FORM_USE = /(?<![A-Za-z])(fill\s+in\s+the\s+form|fill\s+out\s+the\s+form|use\s+the\s+form)(?![A-Za-z])/gi;
+const pageName = (t) => String(t == null ? '' : t).split('|')[0].replace(/\s+/g, ' ').trim().toLowerCase();
+export function checkForm({ body, fm = {}, hasForm, routes = [], titles = [] }) {
+  if (hasForm !== false) return [];
+  const text = [String(body), ...(typeof fm.hero_lede === 'string' ? [fm.hero_lede] : [])].join('\n');
+  const paths = (routes || []).filter((r) => typeof r === 'string' && r.length > 1).map((r) => r.toLowerCase());
+  const names = [...new Set((titles || []).map(pageName).filter((n) => n.length >= 3))];
+  const elsewhere = (after) => {
+    const next = after.split(/\s+/).filter(Boolean).slice(0, 6).join(' ').toLowerCase();
+    return /contact\s+(page|form)/.test(next) || paths.some((r) => next.includes(r)) || names.some((n) => next.includes(n + ' page'));
+  };
+  const found = [...[...text.matchAll(FORM_HERE)], ...[...text.matchAll(FORM_USE)].filter((m) => !elsewhere(text.slice(m.index + m[0].length)))];
+  const hits = [...new Set(found.map((m) => m[0].toLowerCase().replace(/\s+/g, ' ')))];
+  return one('W-FORM', hits.map((h) => 'the words "' + h + '" point to a form on this page; this page has no form: send the reader to the contact page instead'));
+}
+
+// W-SPELL: the British forms a US client does not use (whole words, any case) and the US form of each
+export const BRITISH = {
+  licence: 'license', licences: 'licenses', licenced: 'licensed', neighbourhood: 'neighborhood', neighbourhoods: 'neighborhoods',
+  colour: 'color', colours: 'colors', centre: 'center', centres: 'centers', favourite: 'favorite', organise: 'organize', organised: 'organized',
+  realise: 'realize', realised: 'realized', programme: 'program', enquiry: 'inquiry', enquiries: 'inquiries', whilst: 'while',
+  metres: 'meters', kilometres: 'kilometers',
+};
+const BRITISH_RE = new RegExp('(?<![A-Za-z])(' + Object.keys(BRITISH).join('|') + ')(?![A-Za-z])', 'gi');
+// the country of the plan: client.country, else client.market (a string, or an object with value or country), else the US privacy standard of the legal block
+export function countryOf(plan) {
+  const c = plan && typeof plan.client === 'object' && plan.client ? plan.client : {};
+  const read = (v) => {
+    if (typeof v === 'string') return v.trim().toUpperCase();
+    if (v && typeof v === 'object') return read(v.value !== undefined ? v.value : v.country);
+    return '';
+  };
+  const a = read(c.country) || read(c.market);
+  if (a) return a;
+  const l = c.legal && typeof c.legal === 'object' ? c.legal : {};
+  return [l.privacy, l.terms].some((x) => typeof x === 'string' && /-us$/i.test(x)) ? 'US' : '';
+}
+const stripNames = (text, names) => {
+  let t = String(text);
+  for (const n of [...new Set((names || []).filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim()))].sort((x, y) => y.length - x.length)) t = t.replace(new RegExp(esc(n), 'gi'), ' ');
+  return t;
+};
+const britishIn = (text, names) => [...new Set([...stripNames(text, names).matchAll(BRITISH_RE)].map((m) => m[0].toLowerCase()))];
+const say = (w) => '"' + w + '" (US: "' + BRITISH[w] + '")';
+// expected: the plan's title, description and h1 when known; a British form that is already in the plan's value is the plan's fault
+export function checkSpell({ body, fm = {}, expected = null, country, names = [] }) {
+  if (String(country || '').toUpperCase() !== 'US') return [];
+  const hits = [];
+  for (const k of ['title', 'description', 'h1']) {
+    const p = expected && typeof expected[k] === 'string' ? britishIn(expected[k], names) : [];
+    if (p.length) { hits.push("the plan's " + k + ' has the British spelling ' + p.map(say).join(', ') + '; the writer must copy it, so the plan must change'); continue; }
+    const w = typeof fm[k] === 'string' ? britishIn(fm[k], names) : [];
+    if (w.length) hits.push('the ' + k + ' has the British spelling ' + w.map(say).join(', '));
+  }
+  const w = britishIn(String(body), names);
+  if (w.length) hits.push('the body has the British spelling ' + w.map(say).join(', '));
+  const l = typeof fm.hero_lede === 'string' ? britishIn(fm.hero_lede, names) : [];
+  if (l.length) hits.push('the hero_lede has the British spelling ' + l.map(say).join(', '));
+  return one('W-SPELL', hits);
+}
+
+// every check of one page. ctx: {entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText, hasForm, titles, country, names, headings, action}
 export function checkPage(ctx) {
   const { entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText } = ctx;
   const text = [String(body), ...strings(fm)].join('\n');
   return [
     ...checkFront({ fm, expected }),
     ...checkLength({ body, type: entry.type, hasPlaceFacts }),
-    ...checkPhrase({ body, phrase, fm, areas: Array.isArray(ctx.areas) ? ctx.areas : (entry.area ? [entry.area] : []) }),
+    ...checkPhrase({ body, phrase, fm, expected, areas: Array.isArray(ctx.areas) ? ctx.areas : (entry.area ? [entry.area] : []) }),
     ...checkInvented({ body, fm, factText }),
     ...(entry.area ? checkPlace({ body, areaName: entry.area.name }) : []),
     ...checkFair(text, factText),
     ...checkBanned(text),
     ...checkMd({ body, fm, routes, factText }),
     ...checkQuestions({ body, questions: ctx.questions }),
+    ...checkHead({ body, headings: ctx.headings }),
+    ...checkEnd({ body, action: ctx.action }),
+    ...checkForm({ body, fm, hasForm: ctx.hasForm, routes, titles: ctx.titles }),
+    ...checkSpell({ body, fm, expected, country: ctx.country, names: ctx.names }),
   ];
 }

@@ -12,6 +12,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUN = path.join(HERE, 'fixtures', 'run-marlow', 'pewp');
 const CLIENT = path.join(HERE, 'fixtures', 'run-marlow', 'client');
 const SEED = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'plan', 'fixtures', 'marlow-finch.json'), 'utf8'));
+SEED.client.legal.lines.forEach((l) => { if (l.text) l.verbatim = true; }); // F-SPELL: the seed's legal line quotes an official record ("licence"); a line that quotes says so
 SEED.pages.forEach((p) => { p.sections = p.sections.filter((s) => s.kind !== 'stats' || (s.items || []).length >= 3); }); // F-HOME: a stats section needs 3 or more items; the seed has one figure, which the planner now puts in the hero
 const DIGEST = gather({ run: RUN, client: CLIENT });
 
