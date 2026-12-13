@@ -107,6 +107,22 @@ export function checkQuery(query) {
   if (URLISH.test(q)) throw new Error('query refused: a URL is not a query: ' + JSON.stringify(q));
 }
 
+// boxMatches(boxValue, query, fit): the engine box holds the typed query. Exact (trimmed) always; with fit = { phrase, city, state } also Bing's own rewrite of it (comma dropped, case changed, state spelled out)
+// when the box still holds the phrase, the city AND the state ("CA" <-> "California", the state's own name only). A bare phrase, another city or another state never match.
+const STATE_NAMES = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
+export function boxMatches(boxValue, query, fit) {
+  if (boxValue == null) return false;
+  if (String(boxValue).trim() === String(query).trim()) return true;
+  if (!fit || !fit.phrase || !fit.city || !fit.state) return false;
+  const s = String(fit.state).trim();
+  const ab = STATE_NAMES[s.toUpperCase()] ? s.toUpperCase() : (Object.entries(STATE_NAMES).find(([, n]) => n.toLowerCase() === s.toLowerCase()) || [])[0];
+  if (!ab) return false;
+  const raw = ' ' + String(boxValue).replace(/[^A-Za-z0-9]+/g, ' ').trim() + ' ';
+  const low = raw.toLowerCase();
+  const norm = (t) => ' ' + String(t).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  return low.includes(norm(fit.phrase)) && low.includes(norm(fit.city)) && (raw.includes(' ' + ab + ' ') || low.includes(norm(STATE_NAMES[ab])));
+}
+
 // typeQuery: click the engine's own box, clear it with select-all and Backspace key events, type the phrase, Enter. -> { ok, matched, boxValue }
 export async function typeQuery(conn, query, opts = {}) {
   const { rand = Math.random, sleep = realSleep, resultsMs = RESULTS_MS } = opts;
@@ -128,9 +144,9 @@ export async function typeQuery(conn, query, opts = {}) {
   if (opts.submit !== false) {   // submit:false leaves the engine's suggestion dropdown open to be read
     await pause(rand, sleep);   // P3 between the last key and Enter
     await pressEnter(conn);
-    if (!await waitLoaded(conn, resultsMs, sleep, true)) return { ok: false, matched: boxValue != null && String(boxValue).trim() === String(query).trim(), boxValue, blocked: 'result page did not finish loading' };
+    if (!await waitLoaded(conn, resultsMs, sleep, true)) return { ok: false, matched: boxMatches(boxValue, query, opts.fit), boxValue, blocked: 'result page did not finish loading' };
   }
-  return { ok: true, matched: boxValue != null && String(boxValue).trim() === String(query).trim(), boxValue };
+  return { ok: true, matched: boxMatches(boxValue, query, opts.fit), boxValue };
 }
 
 const idleSeen = new WeakSet();
