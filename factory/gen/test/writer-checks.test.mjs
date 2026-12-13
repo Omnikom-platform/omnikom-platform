@@ -58,13 +58,13 @@ test('W-FRONT: title, description and h1 are the plan values; only hero_lede may
   assert.deepEqual(codes(checkFront({ fm: { ...expected, hero_lede: 'two\nlines' }, expected })), ['W-FRONT'], 'a value on one line only');
 });
 
-test('W-PHRASE: the phrase is in the body once to four times, any case', () => {
+test('W-PHRASE: the phrase is in the body once, any case (WRITER-5: was once to four times)', () => {
   const p = 'homes for sale in Alder Bay';
   assert.deepEqual(checkPhrase({ body: 'Intro. Homes for sale in alder bay start here.', phrase: p }), []);
   assert.deepEqual(codes(checkPhrase({ body: 'Intro with no phrase.', phrase: p })), ['W-PHRASE']);
-  const four = (p + '. ').repeat(4), five = (p + '. ').repeat(5);
-  assert.deepEqual(checkPhrase({ body: four, phrase: p }), []);
-  assert.deepEqual(codes(checkPhrase({ body: five, phrase: p })), ['W-PHRASE']);
+  const two = (p + '. ').repeat(2), four = (p + '. ').repeat(4);
+  assert.deepEqual(codes(checkPhrase({ body: two, phrase: p })), ['W-PHRASE']);
+  assert.deepEqual(codes(checkPhrase({ body: four, phrase: p })), ['W-PHRASE']);
   assert.deepEqual(checkPhrase({ body: 'anything', phrase: null }), [], 'a page with no phrase');
 });
 

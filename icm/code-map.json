@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1565,
+    "sources": 1566,
     "unowned": 0
   },
   "files": [
@@ -377,6 +377,7 @@
     {"path":"factory/gen/test/stubs/assets/site.js","owner":"factory","exports":[],"tests":[],"feature":""},
     {"path":"factory/gen/test/stubs/make-stub-gen.mjs","owner":"factory","exports":["CORE","GEN_HOME","SEED","STUBS","STUB_FACTS","STUB_WORDS","copyTree","listFiles","makeStubGen","seedPlan","sha","tmpDir","writeLock"],"tests":[],"feature":""},
     {"path":"factory/gen/test/writer-4.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
+    {"path":"factory/gen/test/writer-5.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
     {"path":"factory/gen/test/writer-checks.test.mjs","owner":"factory","exports":["filler"],"tests":[],"feature":""},
     {"path":"factory/gen/test/writer-core-join.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
     {"path":"factory/gen/test/writer-phrase.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
@@ -384,8 +385,8 @@
     {"path":"factory/gen/test/writer-write.test.mjs","owner":"factory","exports":[],"tests":[],"feature":""},
     {"path":"factory/gen/tools/get-fonts.mjs","owner":"factory","exports":["GAP_MS","getFonts","parseCss2","parseFamilies","realHttp"],"tests":["factory/gen/test/core-fonts.test.mjs"],"feature":""},
     {"path":"factory/gen/update-core.mjs","owner":"factory","exports":[],"tests":["factory/gen/test/join-build.test.mjs","factory/gen/test/make-core-update.test.mjs"],"feature":""},
-    {"path":"factory/gen/writer/checks.mjs","owner":"factory","exports":["ALLOWED_KEYS","BRITISH","checkBanned","checkFair","checkForm","checkFront","checkInvented","checkLength","checkMd","checkPage","checkPhrase","checkPlace","checkQuestions","checkSame","checkSpell","countryOf","lengthRange","parseQuestions","phraseCount","proseOf","questionCount","splitQuestions","wordCount"],"tests":["factory/gen/test/writer-4.test.mjs","factory/gen/test/writer-checks.test.mjs","factory/gen/test/writer-phrase.test.mjs","factory/gen/test/writer-questions.test.mjs","factory/gen/test/writer-write.test.mjs"],"feature":""},
-    {"path":"factory/gen/writer/write.mjs","owner":"factory","exports":["FAMILY_CHUNK","MAX_CALLS_PER_GROUP","MAX_QUESTIONS","NOTHING_TO_WRITE","QUESTION_TYPES","SINGLES_PER_CALL","SKIP_TYPES","buildPrompt","clientFacts","fileText","keysRead","main","namesOf","questionPhrasesOf","sectionKindsOf","spellingLine","writeAll"],"tests":["factory/gen/test/writer-4.test.mjs","factory/gen/test/writer-core-join.test.mjs","factory/gen/test/writer-phrase.test.mjs","factory/gen/test/writer-questions.test.mjs","factory/gen/test/writer-write.test.mjs"],"feature":""},
+    {"path":"factory/gen/writer/checks.mjs","owner":"factory","exports":["ALLOWED_KEYS","BRITISH","checkBanned","checkEnd","checkFair","checkForm","checkFront","checkHead","checkInvented","checkLength","checkMd","checkPage","checkPhrase","checkPlace","checkQuestions","checkSame","checkSpell","countryOf","lengthRange","parseQuestions","phraseCount","proseOf","questionCount","splitQuestions","wordCount"],"tests":["factory/gen/test/writer-4.test.mjs","factory/gen/test/writer-5.test.mjs","factory/gen/test/writer-checks.test.mjs","factory/gen/test/writer-phrase.test.mjs","factory/gen/test/writer-questions.test.mjs","factory/gen/test/writer-write.test.mjs"],"feature":""},
+    {"path":"factory/gen/writer/write.mjs","owner":"factory","exports":["FAMILY_CHUNK","MAX_CALLS_PER_GROUP","MAX_QUESTIONS","NOTHING_TO_WRITE","QUESTION_TYPES","SINGLES_PER_CALL","SKIP_TYPES","actionOf","buildPrompt","clientFacts","fileText","headingsOf","keysRead","main","namesOf","questionPhrasesOf","sectionKindsOf","spellingLine","writeAll"],"tests":["factory/gen/test/writer-4.test.mjs","factory/gen/test/writer-5.test.mjs","factory/gen/test/writer-core-join.test.mjs","factory/gen/test/writer-phrase.test.mjs","factory/gen/test/writer-questions.test.mjs","factory/gen/test/writer-write.test.mjs"],"feature":""},
     {"path":"factory/lib/design.mjs","owner":"platform-build","exports":["DesignError","loadDesign"],"tests":["factory/test/mutate.mjs","tools/audit/test/mutate.mjs","tools/audit/test/run.mjs"],"feature":""},
     {"path":"factory/lib/export.mjs","owner":"platform-build","exports":["SCHEMA","loadExport","mediaRecord","validateExport"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},
     {"path":"factory/lib/family-gate.mjs","owner":"platform-build","exports":["FAMILY_GATES","FRAME_LIMIT","SENTENCE_PAGES","checkFamilies","familyPages","pageText"],"tests":["factory/test/mutate.mjs","factory/test/run.mjs"],"feature":""},

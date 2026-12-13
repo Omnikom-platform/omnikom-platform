@@ -27,9 +27,9 @@ test('R1: the joining words between the words of the phrase count', () => {
   assert.deepEqual(codes(ph('A real estate agent works near Alder Bay.', 'real estate agent alder bay')), ['W-PHRASE'], 'a word outside the list (works)');
 });
 
-test('R1: the count rule stays 1 to 4, the old exact form still counts', () => {
+test('R1: the count rule is once only (WRITER-5: was 1 to 4), the old exact form still counts', () => {
   const one = 'a real estate agent in Alder Bay. ';
-  assert.deepEqual(ph(one.repeat(4), 'real estate agent alder bay'), []);
+  assert.deepEqual(ph(one, 'real estate agent alder bay'), []);
   assert.match(ph(one.repeat(5), 'real estate agent alder bay')[0].msg, /5 times/);
   assert.deepEqual(codes(ph('nothing here', 'real estate agent alder bay')), ['W-PHRASE']);
   assert.deepEqual(ph('Homes for sale in alder bay start here.', 'homes for sale in alder bay'), [], 'exact form of a phrase that holds joining words');
@@ -53,7 +53,7 @@ test('R2: a place name before a noun, or the natural form, is fine', () => {
 });
 
 test('R2: the glued form in the lede or the description is refused too; other text is not read', () => {
-  const body = 'A real estate agent in Alder Bay helps you. She is a real estate agent in Alder Bay.';
+  const body = 'A real estate agent in Alder Bay helps you. She is a good listener.'; // WRITER-5: the phrase once (was twice)
   assert.deepEqual(ph(body, 'real estate agent alder bay', { fm: { hero_lede: 'Your real estate agent Alder Bay.' } }).map((p) => p.code), ['W-PHRASE']);
   assert.deepEqual(codes(ph(body, 'real estate agent alder bay', { fm: { description: 'A real estate agent Alder Bay for you.' } })), ['W-PHRASE']);
   assert.deepEqual(ph(body, 'real estate agent alder bay', { fm: { title: 'Real estate agent Alder Bay', h1: 'Real estate agent Alder Bay' } }), [], 'title and h1 are copied as given: not read');
@@ -62,12 +62,12 @@ test('R2: the glued form in the lede or the description is refused too; other te
 test('R2: only a phrase that ends with (or holds) a place of the plan and has words before it', () => {
   assert.deepEqual(ph('Alder Bay homes are listed. A home Alder Bay.', 'alder bay homes'), [], 'phrase does not hold a place after other words: the place comes first');
   assert.deepEqual(ph('A real estate agent Alder Bay. Another.', 'real estate agent'), [], 'a phrase with no place has no glued rule');
-  assert.deepEqual(ph('Is a real estate agent Alder Bay okay and a real estate agent in Alder Bay.', 'real estate agent alder bay', { areas: [{ name: 'Elsewhere' }] }), [], 'the phrase holds no place of the plan: no glued rule');
+  assert.deepEqual(ph('See a real estate agent Alder Bay today.', 'real estate agent alder bay', { areas: [{ name: 'Elsewhere' }] }), [], 'the phrase holds no place of the plan: no glued rule');
 });
 
 test('checkPage hands the plan areas, the lede and the description to the phrase check', () => {
   const fm = { title: 'T', description: 'A real estate agent Alder Bay.', h1: 'H' };
-  const body = 'a real estate agent in Alder Bay. '.repeat(2);
+  const body = 'a real estate agent in Alder Bay. '; // WRITER-5: once (was twice)
   const ctx = { entry: { type: 'contact', area: null }, fm, body, expected: { title: 'T', description: 'A real estate agent Alder Bay.', h1: 'H' }, phrase: 'real estate agent alder bay', areas: AREAS, hasPlaceFacts: true, routes: ['/'], factText: '' };
   const w = checkPage(ctx).filter((p) => p.code === 'W-PHRASE');
   assert.equal(w.length, 1);
@@ -85,7 +85,7 @@ test('R4: the playbook asks for the natural form', () => {
   assert.match(pb, /the way a person says it/);
   assert.match(pb, /joining words/);
   assert.match(pb, /first 100 words/);
-  assert.match(pb, /at most 4 times|four times at most/);
+  assert.match(pb, /once at most/); // WRITER-5: was "at most 4 times"
 });
 
 // REVIEW (WRITER-3): the glued refusal reads the phrase's words before the place, not only the last one, and stops at a sentence end.
