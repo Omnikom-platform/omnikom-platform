@@ -1,5 +1,5 @@
 {
- "note": "Phrase templates: no client word here. Every placeholder in braces is filled only from the intake answers (lib-phrase-sheet.mjs). Vars: name, brokerage, kind, offer, place, service. Order inside an engine is the audience order: buy, sell, brand, then a second audience (recruit) that exists only when the intake names it. caps are upper limits per engine, not targets (HEAD 2026-12-12 14:00). producers: modules in scripts/ that export produce(intake, templates) and return sheet lines (P-C adds ai-intents).",
+ "note": "Phrase templates: no client word here. Every placeholder in braces is filled only from the intake answers (lib-phrase-sheet.mjs). Vars: name, brokerage, kind, offer, place, service. Order inside an engine is the audience order: buy, sell, brand, then a second audience (recruit) that exists only when the intake names it. caps are upper limits per engine, not targets (HEAD 2026-12-12 14:00). producers: modules in scripts/ that export produce(intake, templates) and return sheet lines (P-C adds ai-intents). serviceNouns: a vocabulary word is a {service} only when its last word is listed for the business kind (else default). No offer sentence is ever a query.",
  "caps": {
   "google": 40,
   "maps": 40,
@@ -14,6 +14,37 @@
   "claude": 40
  },
  "producers": [],
+ "serviceNouns": {
+  "real-estate-agent": [
+   "agent",
+   "broker",
+   "realtor",
+   "realty",
+   "brokerage"
+  ],
+  "default": [
+   "service",
+   "services",
+   "contractor",
+   "specialist",
+   "repair",
+   "installation",
+   "cleaning",
+   "lawyer",
+   "attorney",
+   "dentist",
+   "plumber",
+   "electrician",
+   "consultant",
+   "agency",
+   "class",
+   "classes",
+   "lessons",
+   "studio",
+   "clinic",
+   "firm"
+  ]
+ },
  "templates": {
   "google": [
    {
@@ -33,12 +64,6 @@
     "kind": "query",
     "audience": "buy",
     "text": "{service} near {place}"
-   },
-   {
-    "id": "g-offer-1",
-    "kind": "query",
-    "audience": "buy",
-    "text": "{offer} {place}"
    },
    {
     "id": "g-sell-1",
@@ -135,12 +160,6 @@
     "kind": "query",
     "audience": "buy",
     "text": "{service} near {place}"
-   },
-   {
-    "id": "b-offer-1",
-    "kind": "query",
-    "audience": "buy",
-    "text": "{offer} {place}"
    },
    {
     "id": "b-sell-1",

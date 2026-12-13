@@ -237,6 +237,7 @@ export function assemble(c, { industries = null, requireVocabulary = false, cont
   const src = ["search-console", "browser-capture"].includes(rt.source) ? rt.source : b.existing.searchConsole ? "search-console" : "browser-capture";
   if (c.ownerDecision && typeof c.ownerDecision === "object" && !Array.isArray(c.ownerDecision)) b.ownerDecision = c.ownerDecision; // optional: first-page-map items the owner decides (item id -> why); lib-phrase-map.mjs reads it
   if (c.credentials && typeof c.credentials === "object") b.credentials = c.credentials; // optional: licence number, brokerage (feeds rules/industries checks)
+  { const sv = Array.isArray(c.services) ? clean(c.services) : null; if (sv && sv.length) b.services = sv; } // the answers' own "services" list; prepOf reads it
   if (b.audiences.length) b.prep = prepOf(b); // the prep the AI questions read (lib-ai-intents.mjs): company, audiences, services; MISSING parts show in the sheet
   b.rankTracking = { source: src, locations: clean(rt.locations) || [], devices: (clean(rt.devices) || ["mobile"]).filter((d) => ["mobile", "desktop"].includes(d)) };
   if (!b.rankTracking.devices.length) b.rankTracking.devices = ["mobile"];
