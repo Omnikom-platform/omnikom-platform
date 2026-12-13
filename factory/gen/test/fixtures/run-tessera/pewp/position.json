@@ -1,0 +1,47 @@
+{
+  "name": "Tessera Dental",
+  "position": {
+    "type": "practice",
+    "site": "https://tessera-dental.example/",
+    "reach": "city",
+    "states": [
+      "WA"
+    ],
+    "cities": [
+      "Quillon Heights",
+      "Brindle Cove"
+    ],
+    "serves": "families",
+    "licenceStates": [
+      "WA"
+    ],
+    "country": "US",
+    "language": "en",
+    "places": [
+      {
+        "name": "Quillon Heights",
+        "region": "WA"
+      },
+      {
+        "name": "Harrow Point",
+        "region": "WA"
+      }
+    ]
+  },
+  "answers": [
+    {
+      "item": "yearsOpen",
+      "value": "since 2011",
+      "source": "owner call, 2026-12-01",
+      "question": "How long has the practice been open?",
+      "confirmed_at": "2026-12-02T10:00:00Z"
+    },
+    {
+      "item": "parking",
+      "value": "free lot at the back",
+      "source": "intake form",
+      "question": "Is there parking?",
+      "confirmed_at": null
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+<section id="{{id}}" class="items">
+{{?heading}}<h2>{{heading}}</h2>{{/heading}}
+{{#items}}<article>{{#image}}<img src="{{src}}" alt="{{alt}}">{{/image}}<h3><a href="{{href}}">{{title}}</a></h3>{{#meta}}<span>{{.}}</span>{{/meta}}</article>{{/items}}
+{{?empty}}<p>{{empty}}</p>{{/empty}}
+</section>

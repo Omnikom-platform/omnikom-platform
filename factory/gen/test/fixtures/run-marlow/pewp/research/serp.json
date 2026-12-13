@@ -1,0 +1,16 @@
+{
+  "step": "serp",
+  "status": "ok",
+  "captures": [
+    {
+      "id": "A01",
+      "query": "real estate agent in alder bay",
+      "organic": []
+    },
+    {
+      "id": "A02",
+      "query": "homes for sale in port wren",
+      "organic": []
+    }
+  ]
+}

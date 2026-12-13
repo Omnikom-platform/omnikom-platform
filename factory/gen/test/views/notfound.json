@@ -1,0 +1,201 @@
+{
+  "site": {
+    "name": "Marlow Finch Homes",
+    "lang": "en",
+    "draft": true,
+    "year": 2026,
+    "phone": {
+      "display": "(555) 010-0142",
+      "href": "tel:+15550100142"
+    },
+    "email": {
+      "display": "hello@marlowfinch.example",
+      "href": "mailto:hello@marlowfinch.example"
+    },
+    "address": {
+      "street": "18 Tern Street, Suite 2",
+      "city": "Alder Bay",
+      "region": "OR",
+      "postal": "97000",
+      "line": "18 Tern Street, Suite 2, Alder Bay, OR 97000"
+    },
+    "hours": "Mon-Sat 9:00-18:00",
+    "social": [
+      {
+        "label": "Instagram",
+        "href": "https://instagram.example/marlowfinch"
+      }
+    ],
+    "legalLines": [
+      {
+        "id": "licence",
+        "text": "Marlow Finch, OR licence 000000001",
+        "missing": false,
+        "question": ""
+      },
+      {
+        "id": "broker",
+        "text": "MISSING: What is the licensed name and number of the supervising broker?",
+        "missing": true,
+        "question": "What is the licensed name and number of the supervising broker?"
+      }
+    ],
+    "badges": [
+      {
+        "id": "equal-housing",
+        "label": "Equal Housing Opportunity"
+      }
+    ],
+    "css": [
+      "/assets/tokens.css",
+      "/assets/site.css"
+    ],
+    "js": "/assets/site.js",
+    "powered": {
+      "href": "https://omnikom.io/",
+      "logo": "/assets/omnikom-logo.png",
+      "label": "Powered by"
+    }
+  },
+  "menus": {
+    "header": {
+      "mega": false,
+      "items": [
+        {
+          "label": "Buy",
+          "href": "/buy/",
+          "current": false,
+          "hasChildren": true,
+          "children": [
+            {
+              "label": "Alder Bay",
+              "href": "/buy/alder-bay/"
+            },
+            {
+              "label": "Tern Harbor",
+              "href": "/buy/tern-harbor/"
+            },
+            {
+              "label": "Quillon",
+              "href": "/buy/quillon/"
+            }
+          ]
+        },
+        {
+          "label": "Sell",
+          "href": "/sell/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        },
+        {
+          "label": "Areas",
+          "href": "/areas/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        },
+        {
+          "label": "About",
+          "href": "/about/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        }
+      ],
+      "cta": {
+        "label": "Get a price",
+        "href": "/contact/"
+      }
+    },
+    "footer": {
+      "columns": [
+        {
+          "title": "Homes",
+          "items": [
+            {
+              "label": "Buy",
+              "href": "/buy/"
+            },
+            {
+              "label": "Sell",
+              "href": "/sell/"
+            },
+            {
+              "label": "Areas",
+              "href": "/areas/"
+            }
+          ]
+        },
+        {
+          "title": "Company",
+          "items": [
+            {
+              "label": "About",
+              "href": "/about/"
+            },
+            {
+              "label": "Contact",
+              "href": "/contact/"
+            },
+            {
+              "label": "Journal",
+              "href": "/blog/"
+            }
+          ]
+        }
+      ],
+      "legal": [
+        {
+          "label": "Privacy",
+          "href": "/privacy/"
+        },
+        {
+          "label": "Terms",
+          "href": "/terms/"
+        }
+      ]
+    }
+  },
+  "page": {
+    "route": "/404/",
+    "type": "notfound",
+    "bodyClass": "page-notfound",
+    "title": "Page not found | Marlow Finch Homes",
+    "description": "That page is not here.",
+    "h1": "That page is not here",
+    "canonical": "",
+    "noindex": true,
+    "jsonld": "",
+    "area": false,
+    "draftNote": "This is a draft. Forms on it do not send."
+  },
+  "sections": [
+    {
+      "kind": "hero",
+      "eyebrow": "",
+      "heading": "That page is not here",
+      "sub": "The link may be old, or the page moved.",
+      "image": false,
+      "cta": {
+        "label": "Go to the home page",
+        "href": "/"
+      },
+      "cta2": false,
+      "id": "hero-0",
+      "first": true
+    },
+    {
+      "kind": "cta",
+      "heading": "Looking for a home?",
+      "text": "Call and we will find it for you.",
+      "cta": false,
+      "phone": {
+        "display": "(555) 010-0142",
+        "href": "tel:+15550100142"
+      },
+      "id": "cta-1",
+      "first": false
+    }
+  ]
+}

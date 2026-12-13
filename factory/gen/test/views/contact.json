@@ -1,0 +1,276 @@
+{
+  "site": {
+    "name": "Marlow Finch Homes",
+    "lang": "en",
+    "draft": true,
+    "year": 2026,
+    "phone": {
+      "display": "(555) 010-0142",
+      "href": "tel:+15550100142"
+    },
+    "email": {
+      "display": "hello@marlowfinch.example",
+      "href": "mailto:hello@marlowfinch.example"
+    },
+    "address": {
+      "street": "18 Tern Street, Suite 2",
+      "city": "Alder Bay",
+      "region": "OR",
+      "postal": "97000",
+      "line": "18 Tern Street, Suite 2, Alder Bay, OR 97000"
+    },
+    "hours": "Mon-Sat 9:00-18:00",
+    "social": [
+      {
+        "label": "Instagram",
+        "href": "https://instagram.example/marlowfinch"
+      }
+    ],
+    "legalLines": [
+      {
+        "id": "licence",
+        "text": "Marlow Finch, OR licence 000000001",
+        "missing": false,
+        "question": ""
+      },
+      {
+        "id": "broker",
+        "text": "MISSING: What is the licensed name and number of the supervising broker?",
+        "missing": true,
+        "question": "What is the licensed name and number of the supervising broker?"
+      }
+    ],
+    "badges": [
+      {
+        "id": "equal-housing",
+        "label": "Equal Housing Opportunity"
+      }
+    ],
+    "css": [
+      "/assets/tokens.css",
+      "/assets/site.css"
+    ],
+    "js": "/assets/site.js",
+    "powered": {
+      "href": "https://omnikom.io/",
+      "logo": "/assets/omnikom-logo.png",
+      "label": "Powered by"
+    }
+  },
+  "menus": {
+    "header": {
+      "mega": false,
+      "items": [
+        {
+          "label": "Buy",
+          "href": "/buy/",
+          "current": false,
+          "hasChildren": true,
+          "children": [
+            {
+              "label": "Alder Bay",
+              "href": "/buy/alder-bay/"
+            },
+            {
+              "label": "Tern Harbor",
+              "href": "/buy/tern-harbor/"
+            },
+            {
+              "label": "Quillon",
+              "href": "/buy/quillon/"
+            }
+          ]
+        },
+        {
+          "label": "Sell",
+          "href": "/sell/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        },
+        {
+          "label": "Areas",
+          "href": "/areas/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        },
+        {
+          "label": "About",
+          "href": "/about/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        }
+      ],
+      "cta": {
+        "label": "Get a price",
+        "href": "/contact/"
+      }
+    },
+    "footer": {
+      "columns": [
+        {
+          "title": "Homes",
+          "items": [
+            {
+              "label": "Buy",
+              "href": "/buy/"
+            },
+            {
+              "label": "Sell",
+              "href": "/sell/"
+            },
+            {
+              "label": "Areas",
+              "href": "/areas/"
+            }
+          ]
+        },
+        {
+          "title": "Company",
+          "items": [
+            {
+              "label": "About",
+              "href": "/about/"
+            },
+            {
+              "label": "Contact",
+              "href": "/contact/"
+            },
+            {
+              "label": "Journal",
+              "href": "/blog/"
+            }
+          ]
+        }
+      ],
+      "legal": [
+        {
+          "label": "Privacy",
+          "href": "/privacy/"
+        },
+        {
+          "label": "Terms",
+          "href": "/terms/"
+        }
+      ]
+    }
+  },
+  "page": {
+    "route": "/contact/",
+    "type": "contact",
+    "bodyClass": "page-contact",
+    "title": "Contact Marlow Finch Homes",
+    "description": "Call, write or visit. One agent answers.",
+    "h1": "Talk to Marlow",
+    "canonical": "",
+    "noindex": true,
+    "jsonld": "",
+    "area": false,
+    "draftNote": "This is a draft. Forms on it do not send."
+  },
+  "sections": [
+    {
+      "kind": "hero",
+      "eyebrow": "",
+      "heading": "Talk to Marlow",
+      "sub": "Call, write or come by. A person answers, usually the same day.",
+      "image": false,
+      "cta": {
+        "label": "Call (555) 010-0142",
+        "href": "tel:+15550100142"
+      },
+      "cta2": false,
+      "id": "hero-0",
+      "first": true
+    },
+    {
+      "kind": "prose",
+      "heading": "Where and when",
+      "html": "<p>18 Tern Street, Suite 2, Alder Bay, OR 97000.</p><p>Mon-Sat 9:00-18:00. Evenings by appointment.</p>",
+      "id": "prose-1",
+      "first": false
+    },
+    {
+      "kind": "form",
+      "heading": "Send a note",
+      "form": {
+        "id": "contact",
+        "action": "/api/lead",
+        "submit": "Send my message",
+        "fields": [
+          {
+            "name": "name",
+            "type": "text",
+            "label": "Your name",
+            "required": true,
+            "isSelect": false,
+            "isTextarea": false,
+            "isInput": true,
+            "options": []
+          },
+          {
+            "name": "email",
+            "type": "email",
+            "label": "Email",
+            "required": true,
+            "isSelect": false,
+            "isTextarea": false,
+            "isInput": true,
+            "options": []
+          },
+          {
+            "name": "phone",
+            "type": "tel",
+            "label": "Phone (optional)",
+            "required": false,
+            "isSelect": false,
+            "isTextarea": false,
+            "isInput": true,
+            "options": []
+          },
+          {
+            "name": "topic",
+            "type": "select",
+            "label": "What do you need",
+            "required": false,
+            "isSelect": true,
+            "isTextarea": false,
+            "isInput": false,
+            "options": [
+              "Buying a home",
+              "Selling a home",
+              "Both",
+              "Something else"
+            ]
+          },
+          {
+            "name": "message",
+            "type": "textarea",
+            "label": "Anything we should know",
+            "required": false,
+            "isSelect": false,
+            "isTextarea": true,
+            "isInput": false,
+            "options": []
+          }
+        ],
+        "consent": "By sending this form you agree that Marlow Finch Homes may call, text or email you about your request. Message and data rates may apply. Reply STOP to opt out.",
+        "hidden": [
+          {
+            "name": "form",
+            "value": "contact"
+          },
+          {
+            "name": "page",
+            "value": "/contact/"
+          }
+        ],
+        "draftNote": "This is a draft. This form does not send."
+      },
+      "id": "form-2",
+      "first": false
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+<form class="lead-form" method="post" action="{{form.action}}" data-form="{{form.id}}">
+{{#form.fields}}<label>{{label}}{{?isSelect}}<select name="{{name}}">{{#options}}<option>{{.}}</option>{{/options}}</select>{{/isSelect}}{{?isTextarea}}<textarea name="{{name}}"></textarea>{{/isTextarea}}{{?isInput}}<input type="{{type}}" name="{{name}}"{{?required}} required{{/required}}>{{/isInput}}</label>
+{{/form.fields}}{{#form.hidden}}<input type="hidden" name="{{name}}" value="{{value}}">
+{{/form.hidden}}<input class="hp" name="hp" tabindex="-1" autocomplete="off">
+<p class="consent">{{form.consent}}</p>
+<button type="submit">{{form.submit}}</button>
+{{?form.draftNote}}<p class="draft-note">{{form.draftNote}}</p>{{/form.draftNote}}
+</form>

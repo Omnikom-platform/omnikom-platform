@@ -1,0 +1,83 @@
+{
+  "name": "Marlow Finch Homes",
+  "domain": "marlowfinch.example",
+  "kind": "real-estate-agent",
+  "industry": "real-estate",
+  "offer": "A one-agent practice that helps buyers and sellers in three coastal towns: buying, selling and free home valuations.",
+  "audience": "Households in the three towns",
+  "market": {
+    "country": "US",
+    "language": "en"
+  },
+  "locations": [
+    {
+      "name": "Alder Bay coast, OR",
+      "address": {
+        "street": "18 Tern Street, Suite 2",
+        "city": "Alder Bay",
+        "region": "OR",
+        "postal": "97000"
+      },
+      "serviceArea": [
+        "Alder Bay, OR",
+        "Port Wren, OR",
+        "Quince Hollow, OR"
+      ]
+    }
+  ],
+  "phone": "+1-555-010-0142",
+  "email": "hello@marlowfinch.example",
+  "hours": "Mon-Sat 9:00-18:00",
+  "services": [
+    {
+      "name": "Buying a home",
+      "how": "A call, a short list of homes, tours, an offer."
+    },
+    {
+      "name": "Selling a home",
+      "how": "A walk-through, a price, preparation, listing, offers."
+    }
+  ],
+  "goals": [
+    "leads",
+    "calls"
+  ],
+  "competitors": [
+    {
+      "name": "Gull Street Realty",
+      "domain": "gullstreet.example"
+    }
+  ],
+  "vocabulary": [
+    "real estate agent",
+    "homes for sale",
+    "home valuation"
+  ],
+  "notOffer": "not a lender, not a property manager",
+  "brand": {
+    "constraints": [
+      "the word Realtor only after membership is confirmed",
+      "reviews only with the writer's written OK"
+    ],
+    "colours": [
+      "#0f6b6e",
+      "#1c2a33",
+      "#f6f3ee"
+    ],
+    "fonts": [
+      "Fraunces"
+    ]
+  },
+  "existing": {
+    "site": "https://marlowfinch.example",
+    "searchConsole": false,
+    "businessProfile": "Business listing: 4.9 stars, 31 reviews (read 2026-12-01)",
+    "socials": [
+      "https://instagram.example/marlowfinch"
+    ]
+  },
+  "provenance": {
+    "phone": "the site, not confirmed by the owner"
+  },
+  "launchState": "live"
+}

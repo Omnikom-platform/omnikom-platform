@@ -1,0 +1,24 @@
+{
+  "step": "clusters",
+  "status": "ok",
+  "clusters": [
+    {
+      "id": "c1",
+      "head": "alder bay real estate agent",
+      "place": "Alder Bay, OR",
+      "volume": {
+        "value": "T3",
+        "rank": 3
+      }
+    },
+    {
+      "id": "c2",
+      "head": "quince hollow open houses",
+      "place": "Quince Hollow, OR",
+      "volume": {
+        "value": "T1",
+        "rank": 1
+      }
+    }
+  ]
+}

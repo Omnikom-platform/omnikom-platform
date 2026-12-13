@@ -1,0 +1,59 @@
+{
+  "name": "Tessera Dental",
+  "domain": "tessera-dental.example",
+  "kind": "dental-practice",
+  "industry": "dental",
+  "audiences": [
+    "Families with young children",
+    "Adults who want clear teeth"
+  ],
+  "position": {
+    "type": "single-location practice",
+    "reach": "local"
+  },
+  "contact": {
+    "name": {
+      "value": "Dr. Ines Calloway",
+      "source": "intake form, field owner"
+    },
+    "phone": {
+      "value": "+1-555-010-0177",
+      "source": "intake form, field phone"
+    }
+  },
+  "locations": [
+    {
+      "name": "Quillon Heights, WA",
+      "address": {
+        "street": "4 Wick Lane",
+        "city": "Quillon Heights",
+        "region": "WA",
+        "postal": "98000"
+      },
+      "serviceArea": [
+        "Brindle Cove, WA"
+      ]
+    }
+  ],
+  "prep": {
+    "company": "Tessera Dental Group",
+    "audiences": [
+      {
+        "label": "Parents of young children",
+        "buy": "a gentle first visit",
+        "sell": "a calm recall plan"
+      }
+    ],
+    "services": [
+      "Teeth cleaning",
+      {
+        "name": "Clear aligners"
+      }
+    ]
+  },
+  "vocabulary": [
+    "dentist",
+    "teeth cleaning"
+  ],
+  "notOffer": "not an orthodontic hospital"
+}

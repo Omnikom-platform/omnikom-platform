@@ -1,0 +1,24 @@
+<header class="site-header">
+<div class="wrap hdr">
+<a class="brand" href="/">{{site.name}}</a>
+<nav class="nav-bar{{#menus.header.mega}} is-mega{{/menus.header.mega}}" aria-label="Main">
+<ul class="nav-list">
+{{#menus.header.items}}<li class="nav-item{{#hasChildren}} has-sub{{/hasChildren}}"><a href="{{href}}"{{#current}} aria-current="page"{{/current}}>{{label}}</a>{{#hasChildren}}<ul class="sub">{{#children}}<li><a href="{{href}}">{{label}}</a></li>{{/children}}</ul>{{/hasChildren}}</li>
+{{/menus.header.items}}</ul>
+</nav>
+<div class="hdr-end">
+{{#site.phone}}<a class="hdr-tel" href="{{href}}">{{display}}</a>{{/site.phone}}
+{{#menus.header.cta}}<a class="btn btn-sm" href="{{href}}">{{label}}</a>{{/menus.header.cta}}
+<details class="menu-m">
+<summary class="menu-btn"><span class="menu-ico" aria-hidden="true"></span><span>Menu</span></summary>
+<nav class="menu-panel" aria-label="Menu">
+<ul class="m-list">
+{{#menus.header.items}}<li><a href="{{href}}"{{#current}} aria-current="page"{{/current}}>{{label}}</a>{{#hasChildren}}<ul>{{#children}}<li><a href="{{href}}">{{label}}</a></li>{{/children}}</ul>{{/hasChildren}}</li>
+{{/menus.header.items}}</ul>
+{{#site.phone}}<a class="m-tel" href="{{href}}">{{display}}</a>{{/site.phone}}
+{{#menus.header.cta}}<a class="btn" href="{{href}}">{{label}}</a>{{/menus.header.cta}}
+</nav>
+</details>
+</div>
+</div>
+</header>

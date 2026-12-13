@@ -1,0 +1,10 @@
+{
+ "url": "https://www.marlowfinch.example/",
+ "finalUrl": "https://www.marlowfinch.example/",
+ "status": 200,
+ "headers": {
+  "content-type": "text/html",
+  "x-powered-by": "Pinewood Sites"
+ },
+ "fetchedAt": "2026-01-05T10:00:00.000Z"
+}

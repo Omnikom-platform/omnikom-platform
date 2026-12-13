@@ -1,0 +1,8 @@
+<section class="sec services-sec" id="{{id}}">
+<div class="wrap">
+{{#heading}}<h2 class="sec-h">{{heading}}</h2>
+{{/heading}}<ol class="svc-list">
+{{#items}}<li class="svc"><span class="svc-n" aria-hidden="true">{{_n}}</span><div class="svc-body"><h3>{{name}}</h3><p>{{text}}</p>{{#href}}<a class="more" href="{{href}}">{{#cta}}{{cta}}{{/cta}}{{^cta}}Read more{{/cta}}<span class="sr"> about {{name}}</span></a>{{/href}}</div></li>
+{{/items}}</ol>
+</div>
+</section>

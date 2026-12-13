@@ -162,3 +162,4 @@ dated line in the position log. Tests: `tools/departments/test/run.mjs`, mutants
 | cli-and-testing | CLI and testing tooling (the omnikom CLI, the client stand-in, the gates) | opus | sonnet per slice | tools/omnikom-cli/, tools/kit/, tools/crm-map/, tools/test/ |
 | seo-and-audits | SEO and audits | opus | sonnet per slice | skills/programmatic-enterprise-web-performance/, tools/audit/ |
 | clients | Clients | opus | sonnet per slice | clients/, sops/clients/, tools/client-infra/, tools/client-questions/, tools/team-kit/ |
+| factory | Factory | fable | sonnet per slice | factory/gen, schemas/site-plan.json |

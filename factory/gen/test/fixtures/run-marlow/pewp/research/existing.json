@@ -1,0 +1,25 @@
+{
+  "step": "existing",
+  "status": "ok",
+  "pages": [
+    {
+      "url": "/",
+      "title": "Marlow Finch Homes"
+    },
+    {
+      "url": "/buyers/",
+      "title": "Buyers"
+    },
+    {
+      "url": "/sellers/",
+      "title": "Sellers"
+    }
+  ],
+  "keywords": [
+    {
+      "query": "alder bay realtor",
+      "location": "Alder Bay",
+      "volume": 40
+    }
+  ]
+}
