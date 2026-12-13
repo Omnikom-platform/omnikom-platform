@@ -54,7 +54,8 @@ async function scenarios(dir) {
   async function drive(f, { pages = [], pf = pagesFile("p" + stopN), argv = null, recover = null } = {}) {
     const log = { loads: [], starts: [], open: 0, maxOpen: 0, connects: 0, ports: 0, evals: 0, closed: 0, waits: [], recovers: 0 };
     const savedDrv = { ...mod.drv }, savedSleep = ace.io.sleep, lines = [];
-    mod.drv.workPort = async () => { log.ports++; return 9222; };
+    mod.drv.workPort = async () => { log.ports++; return 9222; };   // the old path: kept only so a run that still asks it is counted (P13 proves it is never asked)
+    mod.drv.launch = async (o, work) => { log.ports++; return work(null, { port: 9222 }); };   // the pool's Chrome launcher (withWarmEdge), faked: hands the reader port to the read
     mod.drv.connect = async () => { log.connects++; return { close() {}, send: async () => ({}), listeners: new Set() }; };
     mod.drv.openPlain = async (c, url) => { log.starts.push(url); log.open++; log.maxOpen = Math.max(log.maxOpen, log.open); return { sessionId: "s", targetId: "t" + (log.starts.length) }; };
     mod.drv.reach = async () => ({ ok: true });
@@ -71,6 +72,29 @@ async function scenarios(dir) {
   const nothingOpened = (x) => x.log.ports === 0 && x.log.connects === 0 && x.log.loads.length === 0 && x.log.evals === 0;
 
   try {
+    // ------------------------------------------------------------ P13 (CHROME-SWAP follow-up, AUDIT head 20:33): Bing is never read in the signed-in work browser; the read launches a warm Chrome of the pool on a US exit
+    {
+      const f = fresh(tmp, "p13", [item("q one")]);
+      const warm = path.join(tmp, "omnikom-chrome-us-a"); fs.mkdirSync(warm, { recursive: true }); W(path.join(warm, "profile.json"), { state: "warm", exit: "us" });
+      const picks = [], spawns = [], lg = { workPort: 0 }, lines = [];
+      const savedDrv = { ...mod.drv }, savedSleep = ace.io.sleep;
+      mod.drv.workPort = async () => { lg.workPort++; return 9222; };
+      mod.drv.connect = async () => ({ close() {}, send: async () => ({}), listeners: new Set() });
+      mod.drv.openPlain = async () => { throw new Error("no page in P13"); };
+      ace.io.sleep = async () => {};
+      const pool = { pick: async (e) => { picks.push(e); return { name: "omnikom-chrome-us-a", dir: warm, release: async () => {} }; }, onHeldWall: async () => {}, onClean() {} };
+      const edgeDeps = { portWaitMs: 50, spawn: (exe, args) => { spawns.push({ exe, args }); return { pid: undefined, kill() {} }; }, cdpConn: () => ({ ready: Promise.resolve(), send: async () => ({}), close() {} }), exitIsUS: async () => ({ ok: true }), taskkill() {} };
+      let r = null, err = null;   // reader: a mutant copy of scripts/ has no collector/ beside it, so the test names the real us-browser-reader.mjs
+      try { r = await mod.run([SITE, "--cwd", f.cwd, "--pages-file", pagesFile("p13")], { out: (l) => lines.push(l), poolDeps: { pool, sleep: async () => {} }, edgeDeps, reader: path.join(here, "..", "collector", "src", "us-browser-reader.mjs") }); } catch (e) { err = e; } finally { Object.assign(mod.drv, savedDrv); ace.io.sleep = savedSleep; }
+      const bad = [];
+      if (err) bad.push("threw " + err.message);
+      if (lg.workPort !== 0) bad.push("workPort asked " + lg.workPort + " time(s)");
+      if (picks.join() !== "us") bad.push("pool picks " + JSON.stringify(picks));
+      if (!spawns.length || !spawns.every((s) => /^chrome(\.exe)?$/i.test(path.basename(String(s.exe))))) bad.push("spawns " + JSON.stringify(spawns.map((s) => s.exe)));
+      if (!spawns.every((s) => s.args.some((a) => /^--proxy-server=socks5:\/\/127\.0\.0\.1:\d+$/.test(a)) && s.args.some((a) => a.startsWith("--user-data-dir=") && a.includes("omnikom-chrome-us-a")))) bad.push("args " + JSON.stringify(spawns.map((s) => s.args)));
+      if (!r || r.code !== 3 || !/^BLOCKED/.test(lines[lines.length - 1] || "")) bad.push("end " + (r && r.code) + " " + lines.slice(-1));
+      check("P13: the Bing read never asks workPort (the signed-in work browser); it takes a warm profile of the pool for exit us and starts chrome.exe on it through the US exit's socks proxy", bad.length === 0, bad.join(" | "));
+    }
     // ------------------------------------------------------------ P1 the pace block
     {
       const bad = [], ok = (o) => { try { mod.checkReadPace({ ...PACE, ...o }); return true; } catch { return false; } };
@@ -285,7 +309,7 @@ async function scenarios(dir) {
       ace.io.sleep = async () => {};
       let out = null, err = null;
       try { out = await mod.drv.recover(cdp, { sessionId: "s1", targetId: "t-old" }, "q recover"); } catch (e) { err = e; } finally { Object.assign(mod.drv, saved); ace.io.sleep = savedSleep; }
-      const want = ["close:t-old", "open:" + "edge://newtab/", "reach:t-new:bing", "type:t-new:q recover"];
+      const want = ["close:t-old", "open:" + "chrome://newtab/", "reach:t-new:bing", "type:t-new:q recover"];
       const got = calls.filter((c) => !c.startsWith("eval"));
       check("P9s: drv.recover restarts the tab through the injected driver: the old tab is closed, the start page opened, Bing reached by its name, the phrase typed, the fresh tab returned, a reload sent", !err && JSON.stringify(got) === JSON.stringify(want) && !!out && out.tab && out.tab.targetId === "t-new" && sent.includes("Page.reload") && !!out.outcome && out.outcome.cleared === false && out.outcome.wall === "throttled", JSON.stringify({ err: err && err.message, got, tab: out && out.tab, outcome: out && out.outcome, sent: [...new Set(sent)] }));
     }
@@ -329,6 +353,7 @@ async function scenarios(dir) {
 
 const RB = "read-bing.mjs";
 const MUTANTS = [
+  { name: "the read asks the work browser again (workPort)", patches: [{ file: RB, from: "  launch: async (opts, work, deps, reader) => (await import(", to: "  launch: async (opts, work, deps, reader) => work(null, { port: Number(await drv.workPort()) }), launchReal: async (opts, work, deps, reader) => (await import(" }], expect: [/^P13:/] },
   { name: "the gap is not waited", patches: [{ file: RB, from: 'if (i > 0) await pause(pace.gapSeconds, "gap before the next load");', to: "" }], expect: [/^P8:/] },
   { name: "a gap of 44 is accepted", patches: [{ file: RB, from: "const MIN_GAP_SECONDS = GAP_MS / 1000;", to: "const MIN_GAP_SECONDS = GAP_MS / 1000 - 1;" }], expect: [/^P1:/] },
   { name: "a second tab is opened", patches: [{ file: RB, from: "        if (!tab) {\n          tab = await drv.openPlain(cdp, START_PAGE);", to: "        if (true) {\n          tab = await drv.openPlain(cdp, START_PAGE);" }], expect: [/^P8:/] },

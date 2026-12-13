@@ -24,7 +24,7 @@ export async function launch({ profileId = 'default', egress = 'direct', headles
   const mobile = device === 'mobile';
   const { ctx, profile } = await openProfile(profileId, egress, (dir) => chromium.launchPersistentContext(dir, {
     headless,
-    channel,   // 'msedge' for a reach read: the engine start page edge://newtab/ is an Edge page, the bundled Chromium aborts it (COLLECT-FIT)
+    channel,   // 'chrome' for a reach read: the engine start page chrome://newtab/ is a Chrome page, the bundled Chromium aborts it (COLLECT-FIT)
     proxy: eg.proxy,
     locale: eg.locale,
     timezoneId: eg.timezoneId,

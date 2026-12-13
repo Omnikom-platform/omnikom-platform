@@ -5,7 +5,7 @@
 // tunnel loads Google organic results with no check (owner proof 2026-11-21). This module is the WALLED FALLBACK for
 // those two sources only.
 //
-// How it drives the browser: it launches the ACTUAL msedge.exe (not patchright, not the bundled chromium) headful,
+// How it drives the browser: it launches the ACTUAL chrome.exe (Google Chrome, signed into no account; not patchright, not the bundled chromium) headful,
 // through the US tunnel, with a dedicated DevTools port (NOT 9333, the owner's debug Edge), and drives it by raw CDP
 // over the DevTools WebSocket (Node >=20 global WebSocket/fetch -- zero npm deps so the parser test runs with an empty
 // node_modules). It NAVIGATES and READS (document.documentElement.outerHTML + passive network bodies) and recovers a wall
@@ -14,7 +14,7 @@
 // number, never uses Claude-in-Chrome / the owner's main Edge / port 9333.
 //
 // It mirrors head-of-operations/tools/us-vantage-browser.ps1's safety (tunnel on 127.0.0.1:1081, loc=US gate, the
-// Local-State profile seed that stops a fresh profile from testing the DELL account's blank password, the same msedge
+// Local-State profile seed that stops a fresh profile from testing the DELL account's blank password, the same browser
 // flags). It cannot CALL that launcher because the launcher opens a port-less window that Edge's single-instance would
 // fold a CDP launch into, defeating CDP; so the launch is reproduced here, in scope, with the port added.
 //
@@ -38,19 +38,12 @@ import { wallKindOf, oneLine } from './stage2.mjs';   // pure helpers; stage2.mj
 
 import { EngineError } from './errors.mjs';
 import { seedLocalState } from './kept-profile.mjs';
+import { chromeExe, signedInAccount } from '../../scripts/lib-main.mjs';   // CHROME-SWAP: the one Chrome path helper and the signed-in check
 import { makeWarmPool } from '../../scripts/lib-warm-pool.mjs';   // PROFILE-WARM: two warm profiles per exit
 import { NAMES as EXIT_NAMES, checkExit, exitForPort, portForExit } from './exits.mjs';   // the registry holds the ports and IPs; the gate is cached per exit
-const EDGE_PATHS = [
-  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-];
 // the tree of the one pid this module's own spawn() returned (KILL RULE: never a name, a port or a process diff)
 function killTreeOf(pid) {
   try { execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', timeout: 10000 }); } catch {}
-}
-function edgeExe() {
-  for (const p of EDGE_PATHS) { try { if (fs.existsSync(p)) return p; } catch {} }
-  throw new Error('msedge.exe not found in the known locations');
 }
 
 // ---- the loc=US gate (never open a browser unless the tunnel really exits at our US machine) ----
@@ -115,6 +108,7 @@ export async function withEdge(opts, work) {
   const profileDir = given, profile = 'kept';   // the pool holds the lock file of this profile for the whole read
   let meta = {}; try { meta = JSON.parse(fs.readFileSync(path.join(profileDir, 'profile.json'), 'utf8')); } catch {}
   if (meta.exit && meta.exit !== exitName) throw new Error('withEdge: profile ' + path.basename(profileDir) + ' belongs to exit ' + meta.exit + ', not ' + exitName + ': no browser opened');   // never shared between exits
+  if (signedInAccount(profileDir)) throw new Error('withEdge: profile ' + path.basename(profileDir) + ' is signed in to a browser account: no browser opened');   // CHROME-SWAP: an audit profile is signed into no account (HEAD 19:32 rule 2)
   seedLocalState(profileDir);   // a profile must not test the account password (fresh-profile lockouts)
   try {
   const runId = path.basename(profileDir);
@@ -127,11 +121,10 @@ export async function withEdge(opts, work) {
       '--proxy-server=socks5://127.0.0.1:' + socksPort,
       '--remote-debugging-port=0',              // Edge picks a free port: parallel lanes never share one (a fixed 9335 sent every lane to lane 1's Edge)
       '--remote-allow-origins=*',               // newer Edge rejects a CDP ws upgrade whose Origin is not allow-listed
-      '--disable-features=msImplicitSignin',
       '--disable-sync', '--no-first-run', '--no-default-browser-check',
       '--new-window', '--window-size=1300,900', 'about:blank',
     ];
-    const proc = spawnEdge(deps.spawn ? 'msedge' : edgeExe(), args, { detached: false, stdio: 'ignore' });
+    const proc = spawnEdge(deps.spawn ? 'chrome' : chromeExe(), args, { detached: false, stdio: 'ignore' });
     let bconn, conn, targetId, port;
     const cleanup = async () => {
       if (conn) conn.close();
@@ -142,7 +135,7 @@ export async function withEdge(opts, work) {
     };
     try {
       // The port is read ONLY from this launch's own profile dir (DevToolsActivePort), never from a shared fixed port.
-      port = await waitFor(async () => { try { const m = fs.readFileSync(dtapFile, 'utf8').match(/^(\d+)/); return (m && +m[1] > 0) ? m[1] : null; } catch { return null; } }, 15000);
+      port = await waitFor(async () => { try { const m = fs.readFileSync(dtapFile, 'utf8').match(/^(\d+)/); return (m && +m[1] > 0) ? m[1] : null; } catch { return null; } }, deps.portWaitMs ?? 15000);
       const ver = port && await waitFor(async () => { try { return await httpJson('http://127.0.0.1:' + port + '/json/version'); } catch { return null; } }, 8000);
       if (!ver || !ver.webSocketDebuggerUrl) throw new Error('DevTools endpoint never came up (own DevToolsActivePort, attempt ' + attempt + ')');
       bconn = openCdp(ver.webSocketDebuggerUrl); await bconn.ready;

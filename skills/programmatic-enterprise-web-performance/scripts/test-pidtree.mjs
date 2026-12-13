@@ -106,7 +106,7 @@ async function scenarios(dir) {
       const w = { T: 1_000_000, lines: [], kills: [], active: false };
       const io = {
         env, fs, now: () => w.T, sleep: async (ms) => { w.T += ms; }, log: (l) => w.lines.push(l),
-        edgeExe: () => "C:\\Edge\\msedge.exe", seed: () => {}, keyPath: () => "k", keyExists: () => true,
+        edgeExe: () => "C:\\Edge\\msedge.exe", chromeExe: () => "C:\\Chrome\\chrome.exe", seed: () => {}, keyPath: () => "k", keyExists: () => true,
         portOpen: async (p) => p === 1081, startSsh: async () => {}, exitTrace: async () => "ip=34.42.198.254\nloc=US\n",
         listEdge: async () => oldListEdge(),                      // what today's code asks
         listProcs: async () => (pt ? pt.listProcs() : []),        // what the narrowed code asks

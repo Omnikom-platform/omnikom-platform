@@ -1,5 +1,5 @@
 // browse-collector.test.mjs -- BROWSE-LIKE-A-PERSON B2: the collector reads reach an engine like a person. A typed or reached read opens the
-// browser's own start page (edge://newtab/), never an engine link; an engine host is refused as an entry url; googleTyped reaches Google through
+// browser's own start page (chrome://newtab/), never an engine link; an engine host is refused as an entry url; googleTyped reaches Google through
 // reachEngine; the bing-serp and localpack jobs hand the reader an engine to reach and a plain phrase to type. Fakes only: no browser, no network.
 // Run: node --import <netguard-import.mjs> --test --test-timeout=60000 test/browse-collector.test.mjs
 import { test } from 'node:test';
@@ -26,7 +26,7 @@ function fakeBrowser(engineHost) {
   const log = []; const st = { mode: 'blank', host: '', typed: '', focus: false, startPhrase: null, query: null, path: '/' };
   const items = [{ i: 0, host: engineHost, path: '/', ad: false, form: false }];
   return { log, st, async send(m, p = {}) {
-    if (m === 'Page.navigate') { log.push({ nav: p.url }); st.mode = /^edge:/.test(p.url) ? 'start' : 'engine'; st.host = st.mode === 'start' ? 'newtab' : new URL(p.url).host; return {}; }
+    if (m === 'Page.navigate') { log.push({ nav: p.url }); st.mode = /^chrome:/.test(p.url) ? 'start' : 'engine'; st.host = st.mode === 'start' ? 'newtab' : new URL(p.url).host; return {}; }
     if (m === 'Input.dispatchKeyEvent') {
       if ((p.type === 'keyDown') && p.key !== 'Enter' && p.text && st.focus) st.typed += p.text;
       if (p.type === 'keyDown' && p.key === 'Enter' && st.focus) { if (st.mode === 'start') { st.startPhrase = st.typed; st.mode = 'results'; st.host = 'www.bing.com'; } else { st.query = st.typed; st.path = '/search'; } }

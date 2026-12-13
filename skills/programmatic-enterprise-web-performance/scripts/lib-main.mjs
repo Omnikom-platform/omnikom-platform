@@ -32,3 +32,27 @@ export function snapshotWalled(dir, fsx = fs) {
   return null;
 }
 export const wallLine = (w, host, tried = []) => "BLOCKED: WALLED " + w.status + " " + host + ": " + String(w.text || w.kind || "").replace(/\s+/g, " ").slice(0, 80) + " (tried " + (tried.length ? tried.map((x) => x.path + " " + x.status).join(", ") : "nothing else") + ") | unblocks: read the site by the US exit and the real Edge, or ask the site's owner to allow our address";
+
+// CHROME-SWAP (owner 2026-12-13 19:30): every audit browser is Google Chrome on a profile signed into no account. Kept here (no imports) for the same reason as above.
+// chromeExe: CHROME_PATH, then the installed Chrome; never Edge. exists is a test seam.
+export function chromeExe(env = process.env, exists = (p) => fs.existsSync(p)) {
+  const local = env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, "Google", "Chrome", "Application", "chrome.exe") : null;
+  const found = [env.CHROME_PATH, "C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe", local]
+    .filter((p) => p && !/msedge/i.test(p)).find((p) => exists(p));
+  if (!found) throw new Error("chrome.exe not found (set CHROME_PATH): no browser opened");
+  return found;
+}
+// seedPreferences: a fresh Chrome profile never lets the laptop's place leak: Default/Preferences blocks geolocation (2) before the first launch. An existing file is kept.
+export function seedPreferences(dir) {
+  const pf = path.join(dir, "Default", "Preferences");
+  fs.mkdirSync(path.dirname(pf), { recursive: true });
+  if (!fs.existsSync(pf)) fs.writeFileSync(pf, JSON.stringify({ profile: { default_content_setting_values: { geolocation: 2 } } }), "utf8");
+}
+// true when the profile folder's Local State shows a browser-level sign-in (an account name, a gaia id, an Edge account type or signed=true on any profile entry).
+// It never returns or prints an account name.
+export function signedInAccount(dir, fsx = fs) {
+  const ls = readJson(path.join(dir, "Local State"), fsx);
+  const cache = ls && ls.profile && ls.profile.info_cache;
+  if (!cache || typeof cache !== "object") return false;
+  return Object.values(cache).some((e) => !!e && typeof e === "object" && (!!e.user_name || !!e.gaia_id || e.edge_account_type !== undefined || e.signed === true));
+}

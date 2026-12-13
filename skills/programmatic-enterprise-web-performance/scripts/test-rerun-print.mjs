@@ -24,7 +24,7 @@ async function scenarios(dir, mu) {
   const results = [], check = checker(results);
   const tmp = mkTmp("rerunprint");
   const profileName = "omnikom-audit-browser-rerunprint";
-  const warmDir = path.join(tmp, "omnikom-google-us-a");   // PROFILE-WARM: an invented warm profile in this test's own temp folder; withEdge refuses a profile not marked warm
+  const warmDir = path.join(tmp, "omnikom-chrome-us-a");   // PROFILE-WARM: an invented warm profile in this test's own temp folder; withEdge refuses a profile not marked warm
   fs.mkdirSync(warmDir, { recursive: true }); fs.writeFileSync(path.join(warmDir, "profile.json"), JSON.stringify({ state: "warm", exit: "us" }));
   const savedTimeout = globalThis.setTimeout;
   try {
@@ -108,8 +108,8 @@ async function scenarios(dir, mu) {
     async function cutRun({ jobTimeoutMs, work }) {
       const events = [], ls = [], servers = [], signals = [];
       const base = tmp;   // run-* profile folders: none may be left when the line prints
-      const lockF = path.join(base, "omnikom-google-us-a.lock");   // PROFILE-WARM: the pool's lock of the warm profile is held through the Edge cleanup and freed before the line prints
-      const pool = { pick: async () => { fs.writeFileSync(lockF, "{}"); return { name: "omnikom-google-us-a", dir: warmDir, release: async () => { fs.rmSync(lockF, { force: true }); } }; }, onClean() {}, onHeldWall: async () => {} };
+      const lockF = path.join(base, "omnikom-chrome-us-a.lock");   // PROFILE-WARM: the pool's lock of the warm profile is held through the Edge cleanup and freed before the line prints
+      const pool = { pick: async () => { fs.writeFileSync(lockF, "{}"); return { name: "omnikom-chrome-us-a", dir: warmDir, release: async () => { fs.rmSync(lockF, { force: true }); } }; }, onClean() {}, onHeldWall: async () => {} };
       const spawnE = (_exe, args) => {
         const dirArg = args.find((a) => a.startsWith("--user-data-dir=")).slice("--user-data-dir=".length);
         const srv = http.createServer((req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ webSocketDebuggerUrl: "ws://127.0.0.1:" + srv.address().port + "/devtools/browser/x" })); });

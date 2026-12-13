@@ -14,7 +14,7 @@
 // for "Local State" (a parse check, in lib-browser-profile.mjs) and "DevToolsActivePort"; no sign-in or cookie handling; no location override and no permission grant, ever; no headless; no retry around a failed exit check.
 // Every outside thing (process list, taskkill, ssh, curl, spawn, fetch, clock, files) comes in through one io object, so test-work-browser.mjs starts nothing.
 import nodeFs from "node:fs";
-import { START_PAGE } from "./lib-reach-engine.mjs";   // the browser opens on its own start page, never on a built link (CLAUDE.md rule 4)
+const START_PAGE = "edge://newtab/";   // this lane stays Edge (AUDIT head 20:33): it opens on Edge's own start page, never on a built link (CLAUDE.md rule 4)
 import os from "node:os";
 import net from "node:net";
 import path from "node:path";

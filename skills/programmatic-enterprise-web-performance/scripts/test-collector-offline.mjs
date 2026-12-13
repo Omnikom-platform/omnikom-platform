@@ -44,6 +44,7 @@ const OFFLINE = [
   'test/netr1-grid-trends.test.mjs',   // NETR1: map grid at each point's own @lat,lng, Trends with geo
   'test/trends-geo-edge.test.mjs',   // TRENDSGEO: Trends read by the US Edge reader at explore?geo=&q=
   'test/rv-col-f3-trends-geo.test.mjs',   // Trends geo follows the region of the run (fake page)
+  'test/chrome-swap.test.mjs',   // CHROME-SWAP: Chrome launcher, start page, fresh pool profiles, signed-in refusal, clean lane (fakes, temp folders)
   'src/stage2.test.mjs',              // stage 2: plan line, stop at 0 s, one outcome line per browser job (stub browserJob)
 ];
 const SKIP_BROWSER = [

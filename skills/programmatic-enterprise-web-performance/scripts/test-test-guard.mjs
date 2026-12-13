@@ -68,7 +68,7 @@ const G4 = [
 const G6 = [
   'const m = (e) => String((e && e.message) || e).slice(0, 160);',
   'import fs from "node:fs"; import path from "node:path";',
-  'const warmDir = path.join(process.env.LOCALAPPDATA, "omnikom-google-us-a"); fs.mkdirSync(warmDir, { recursive: true }); fs.writeFileSync(path.join(warmDir, "profile.json"), JSON.stringify({ state: "warm", exit: "us" }));   // an invented warm profile in a temp root, so the launcher passes its warm check and reaches the launch',
+  'const warmDir = path.join(process.env.LOCALAPPDATA, "omnikom-chrome-us-a"); fs.mkdirSync(warmDir, { recursive: true }); fs.writeFileSync(path.join(warmDir, "profile.json"), JSON.stringify({ state: "warm", exit: "us" }));   // an invented warm profile in a temp root, so the launcher passes its warm check and reaches the launch',
   'const { read, withEdge } = await import(process.argv[2]);',
   'try { await read({ query: "invented query" }); console.log("G6a resolved"); } catch (e) { console.log("G6a threw: " + m(e)); }',
   'try { await withEdge({ socksPort: 1081, profileDir: warmDir, deps: { exitIsUS: async () => ({ ok: true }) } }, async () => 1); console.log("G6b resolved"); } catch (e) { console.log("G6b threw: " + m(e)); }',
@@ -183,7 +183,7 @@ async function scenarios(dir) {
     const reader = url(path.join(here, "..", "collector", "src", "us-browser-reader.mjs"));
     const g6 = run(files.G6, { args: [reader], env: { LOCALAPPDATA: path.join(tmp, "local"), HOME: tmp, USERPROFILE: tmp } });
     check("G6: read() with no stub fails and the guard log names the refused program (curl.exe gate, never a browser)", /G6a threw/.test(g6.out) && /TEST GUARD: refused child curl\.exe/.test(g6.log) && !/TRIPWIRE/.test(g6.out), g6.out + " | " + g6.log);
-    check("G6: withEdge with the gate stubbed and no launcher stub is refused at msedge.exe (or finds no Edge) and opens nothing", /G6b threw: (TEST GUARD: refused child msedge\.exe|msedge\.exe not found)/.test(g6.out) && !/TRIPWIRE|G6b resolved/.test(g6.out), g6.out);
+    check("G6: withEdge with the gate stubbed and no launcher stub is refused at chrome.exe (or finds no Chrome) and opens nothing", /G6b threw: (TEST GUARD: refused child chrome\.exe|chrome\.exe not found)/.test(g6.out) && !/TRIPWIRE|G6b resolved/.test(g6.out), g6.out);
 
     // G7: cmd.exe, shell: true, exec refused; git passes; taskkill on an own pid passes, on another pid is refused
     const idle = path.join(tmp, "idle.mjs");

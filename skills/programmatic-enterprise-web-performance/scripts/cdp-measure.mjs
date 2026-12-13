@@ -9,14 +9,9 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { spawnBrowser } from "./lib-browser-profile.mjs";
+import { chromeExe } from "./lib-main.mjs";   // CHROME-SWAP: Google Chrome, never Edge
 
-const CHROME = [
-  process.env.CHROME_PATH,
-  "C:/Program Files/Google/Chrome/Application/chrome.exe",
-  "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
-  "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-  "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-].filter(Boolean).find((p) => fs.existsSync(p));
+const CHROME = (() => { try { return chromeExe(); } catch { return ["/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"].find((p) => fs.existsSync(p)); } })();   // Windows Chrome or CHROME_PATH, else Linux/mac Chrome; never Edge
 export const CHROME_PATH = CHROME;
 
 export const PROFILES = {
