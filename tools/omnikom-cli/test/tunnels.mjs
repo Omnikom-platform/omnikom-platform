@@ -226,6 +226,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       return [r.exit === 3 && r.json.code === 'BLOCKED' && /proc stop tunnel-1181/.test(r.json.error) && /boom/.test(r.json.error) && after === before, { exit: r.exit, err: r.json && r.json.error, before, after }];
     });
     await t('o no procExe in the machine file is Blocked, exit 3, naming the key and build.cmd; no keeper starts and nothing is spawned detached', async () => {
+      await reap();
       calls.length = 0;
       const r = await run(['tunnels', 'on'], noProc);
       const started = calls.filter(c => (c.opts && c.opts.detached) || c.args.includes('keep')).length;
@@ -233,6 +234,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       return [r.exit === 3 && r.json.code === 'BLOCKED' && /procExe/.test(r.json.error) && /build\.cmd/.test(r.json.unblock) && started === 0 && sshPids().length === 0 && Object.keys(state()).length === 0, { exit: r.exit, err: r.json && r.json.error, unblock: r.json && r.json.unblock, started }];
     });
     await t('p a proc keep that fails is Blocked, exit 3, with no pid recorded and no fallback keeper', async () => {
+      await reap();
       keepFail = true;
       const r = await run(['tunnels', 'on']);
       keepFail = false;
