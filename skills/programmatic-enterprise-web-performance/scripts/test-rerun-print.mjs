@@ -62,7 +62,13 @@ async function scenarios(dir, mu) {
     const l3 = await line(WALLED);
     check("P3: a held wall prints cleared=no clicks=0 reloads=3 restarts=1", ["cleared=no", "clicks=0", "reloads=3", "restarts=1", "edgePid=4242"].every((t) => tokens(l3).includes(t)), l3);
     check("P3: the held-wall part (wall=, WALL_HELD rest) stays on the line, and there is no box= field", l3.includes("outcome=wall") && l3.includes("BLOCKED: WALL_HELD us rest=2m") && !/\bbox=/.test(l3), l3);
-    check("P3: stage2.mjs has no box= field", !/\bbox=/.test(fs.readFileSync(path.join(src, "stage2.mjs"), "utf8")), "grep box= in stage2.mjs");
+    { // the one box= field (BING-REASON) sits in errorPart's no-reason branch only, never in the job line parts
+      const s2 = fs.readFileSync(path.join(src, "stage2.mjs"), "utf8");
+      const hits = s2.split("\n").map((t, i) => [i, t]).filter(([, t]) => /\bbox=/.test(t));
+      const start = s2.split("\n").findIndex((t) => t.startsWith("const errorPart"));
+      const end = s2.split("\n").findIndex((t) => t.startsWith("const profilePart"));
+      check("P3: stage2.mjs has box= only in errorPart (no-reason branch)", hits.length === 1 && start >= 0 && hits[0][0] > start && hits[0][0] < end, "box= lines: " + hits.map(([i]) => i + 1).join(","));
+    }
     // P4: withEdge hands work() the pid of the Edge it spawned (777 is not a multiple of 4: no Windows process has it, so the cleanup taskkill hits nothing)
     const servers = [];
     const spawn = (_exe, args) => {
@@ -155,7 +161,7 @@ const MUTANTS = [
   { name: "the read is not handed the abort signal", patches: [], srcPatch: { file: "sources.mjs", from: "signal: job.signal, socksPort", to: "socksPort" }, expect: [/^T1:/] },
   { name: "withEdge ignores the abort", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "return await Promise.race([w, aborted]);", to: "return await w;" }, expect: [/^T1:/] },
   { name: "stage 2 never aborts the cut read", patches: [], srcPatch: { file: "stage2.mjs", from: "cutting = true; ac.abort();", to: "cutting = true;" }, expect: [/^T1:/] },
-  { name: "the headless result drops the Edge fields", patches: [], srcPatch: { file: "us-browser-fallback.mjs", from: "{ r: { ...h.r, ...ran }, via", to: "{ r: h.r, via" }, expect: [/^B:/] },
+  { name: "the headless result drops the Edge fields", patches: [], srcPatch: { file: "us-browser-fallback.mjs", from: "{ r: { ...h.r, ...ran, ...why }, via", to: "{ r: { ...h.r, ...why }, via" }, expect: [/^B:/] },
   { name: "a ladder that threw prints undefined", patches: [], srcPatch: { file: "stage2.mjs", from: "const seen = (v) => (v === undefined || v === null ? 'err' : v);", to: "const seen = (v) => v;" }, expect: [/^A:/, /^N:/] },
   { name: "withEdge does not wait for its cleanup", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "sig.removeEventListener('abort', onAbort); await cleanup(); }", to: "sig.removeEventListener('abort', onAbort); cleanup(); }" }, expect: [/^T1:/] },
   { name: "stage 2 prints the cut line without waiting for the read", patches: [], srcPatch: { file: "stage2.mjs", from: "await Promise.race([jobP, new Promise((g) => { graceTimer = setTimeout(g, abortGraceMs); })]);", to: "graceTimer = 0;" }, expect: [/^T1:/] },
