@@ -121,13 +121,23 @@ export function contextOf(pewp) {
   return { pewp, rdir: path.join(pewp, "research"), business, market: business?.market || null, domain: business?.domain || null };
 }
 const plain = (s) => String(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// PHRASES-CHECK-FIT: the search lines of the sheet (kind "query"; an AI question is not one)
+const searchLines = (sheet) => sheet.filter((l) => l.kind === "query");
+// a serp capture file is read as research-serp-import.mjs reads it (jsonCapture :107, the status rule :88): it passes when it says result PASS, or, with no result field, when it is no robot check, no blocked row and holds an organic result
+const passes = (j) => !!j && typeof j === "object" && (j.result !== undefined ? j.result === "PASS" : !j.robotCheck && !j.blocked && Array.isArray(j.organic) && j.organic.length >= 1);
+function passedSearchLines(sheet, rdir) {
+  const dir = path.join(path.dirname(rdir), "captures", "serp"), ok = new Set();
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => /\.json$/i.test(x)) : []) { const j = jread(path.join(dir, f)); if (passes(j) && j.query) ok.add(normQuery(j.query)); }
+  return [...new Set(searchLines(sheet).map((l) => normQuery(l.phrase)).filter((p) => ok.has(p)))];
+}
 const volumeOf = (k) => { const v = k && k.volume; const n = typeof v === "number" ? v : v && typeof v === "object" ? v.value : null; return Number.isFinite(Number(n)) ? Number(n) : 0; };
 async function realBing(ctx, o) { const { run } = await import("./research-bing.mjs"); return run(ctx, o); }
 
 export async function checkPhrases(ctx0, { pewp, bingRun = realBing } = {}) {
   const ctx = ctx0 || contextOf(pewp), rdir = ctx.rdir;
   let sheet; try { sheet = readSheet(ctx.pewp || pewp); } catch (e) { throw new Blocked(String(e.message).replace(/^BLOCKED: /, "") + " | unblocks: node phrase-sheet.mjs build <run folder>"); }
-  const claudeLines = sheet.filter((l) => l.engine === "claude");
+  // PHRASES-CHECK-FIT R1: the sheet's AI-engine lines (kind ai-question / ai-follow-up, lib-phrase-sheet.mjs KINDS) are questions for an AI engine, never search phrases: they enter no list below
+  const claudeLines = searchLines(sheet).filter((l) => l.engine === "claude");
   const seeds = jread(path.join(rdir, "seeds.json")) || {};   // kindGaps and the brand seed (source "brand: sheet <template>", written by research-seeds from the sheet) stay in seeds.json
   const claudePhrases = () => [...new Set(claudeLines.map((l) => normQuery(l.phrase)))];
   const phrases = claudePhrases();
@@ -157,10 +167,14 @@ export async function checkPhrases(ctx0, { pewp, bingRun = realBing } = {}) {
       else notMeasured.push({ phrase, why: i >= MAX_BING ? "over the cap of " + MAX_BING + " Bing phrases" : bingFailed || "Bing did not measure it" });
     } else kept.push({ phrase, source: bing ? "bing" : "autocomplete" });
   });
-  const missingKinds = missingSearchKinds(kept.map((k) => k.phrase), seeds, ctx.business);
+  // R2: a sheet search line whose results page was read (captures/serp) covers its kind like a kept phrase
+  const serpLines = passedSearchLines(sheet, rdir);
+  const missingKinds = missingSearchKinds([...kept.map((k) => k.phrase), ...serpLines], seeds, ctx.business);
+  const coveredBy = {};
+  for (const k of SEARCH_KINDS) if (k !== "brand" && !missingKinds.includes(k)) { const by = [...kept.map((x) => x.phrase), ...serpLines].filter((p) => KIND_WORDS[k].test(plain(p))); if (by.length) coveredBy[k] = [...new Set(by)]; }
   const generatedAt = new Date().toISOString();
   jwrite(path.join(rdir, "phrases-dropped.json"), { step: "phrases-dropped", generatedAt, dropped });
-  jwrite(path.join(rdir, "phrases-checked.json"), { step: "phrases-checked", status: "ok", generatedAt, caps: { bing: MAX_BING, autocomplete: MAX_AUTOCOMPLETE }, bingFailed, kept, notMeasured, missingKinds });
+  jwrite(path.join(rdir, "phrases-checked.json"), { step: "phrases-checked", status: "ok", generatedAt, caps: { bing: MAX_BING, autocomplete: MAX_AUTOCOMPLETE }, bingFailed, kept, notMeasured, missingKinds, coveredBy });
   return { kept, dropped, notMeasured, bingFailed, missingKinds };
 }
 // the kinds with no kept phrase and no stated gap; brand is also covered by a seed whose source starts "brand" (research-seeds.mjs)

@@ -44,12 +44,12 @@ export const kindOf = (row) => (row.state === "RUN" ? "done" : row.state === "NO
 // def is the step of the manifest; without it the approval check is left out. stateOf(id) gives the state of a step; without it a "written by" row counts as waiting (fail closed).
 const WAITS = "BLOCKED: waits for ", MISSING = "BLOCKED: missing input ", UNBLOCKS = " | unblocks: ";
 export const isApproval = (def) => def?.needsPerson === true || /^(approve|confirm)-/.test(def?.id ?? "");
-// the steps a row waits for: the ones named after "waits for", or the writers named in "(written by a, b)" that are not RUN; [] when the row does not only wait
+// the steps a row waits for: the ones named after "waits for", or the writers named in "(written by a, b)" that are not RUN or SKIPPED (a done source: the block is the step's own); [] when the row does not only wait
 const waitedFor = (row, stateOf) => {
   const detail = String(row?.detail ?? ""), head = detail.split(UNBLOCKS)[0];
   if (row?.state === "BLOCKED" && detail.startsWith(WAITS)) return head.slice(WAITS.length).split(", ").map((x) => x.replace(/\s*\(.*$/, "").trim()).filter(Boolean);
   if (!detail.startsWith(MISSING)) return [];
-  return [...head.matchAll(/\(written by ([^)]*)\)/g)].flatMap((m) => m[1].split(",").map((x) => x.trim()).filter(Boolean)).filter((id) => !stateOf || stateOf(id) !== "RUN");
+  return [...head.matchAll(/\(written by ([^)]*)\)/g)].flatMap((m) => m[1].split(",").map((x) => x.trim()).filter(Boolean)).filter((id) => !stateOf || !["RUN", "SKIPPED"].includes(stateOf(id)));
 };
 export const waitsOnly = (row, stateOf) => (row?.state === "BLOCKED" && String(row.detail ?? "").startsWith(WAITS)) || waitedFor(row, stateOf).length > 0;
 export const rulingCounts = (ruling, row, def, stateOf) => Boolean(ruling) && kindOf(row) === "judge" && !(def && isApproval(def)) && !waitsOnly(row, stateOf) && ruling.ruling === "not gathered" && ruling.state === row.state && ruling.detail === row.detail;
