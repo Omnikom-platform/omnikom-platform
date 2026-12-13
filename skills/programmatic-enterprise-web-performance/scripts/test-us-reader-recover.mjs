@@ -99,6 +99,29 @@ test('wallIoFor wires the CDP primitives (reload=ignoreCache, status from naviga
   await io.clickXY(5, 5); assert.equal(conn.calls.click, 1);
   await io.restart(); assert.equal(conn.calls.navigate, 1);
 });
+T('m6: CAPTCHA-1: the wall click is a human move then press then release (no teleport), and wallIoFor hands the page CDP to the nested-frame lookup', async () => {
+  const conn = fakeConn({ status: 200, text: '', image: false, box: null }), ev = [];
+  const inner = conn.send; conn.send = async (m, p = {}) => { if (m === 'Input.dispatchMouseEvent') ev.push({ t: p.type, x: p.x, y: p.y }); return inner(m, p); };
+  const io = wallIoFor(conn, 'https://x/');
+  await io.clickXY(321, 123);
+  const kinds = ev.map((e) => e.t), iPress = kinds.indexOf('mousePressed');
+  assert.ok(iPress >= 8 && kinds.slice(0, iPress).every((k) => k === 'mouseMoved'), 'at least 8 mouseMoved points come before the press, and nothing else');
+  assert.deepEqual(kinds.slice(iPress), ['mousePressed', 'mouseReleased'], 'press then release');
+  assert.deepEqual([ev[iPress].x, ev[iPress].y, ev[iPress + 1].x, ev[iPress + 1].y], [321, 123, 321, 123], 'press and release at the target');
+  assert.deepEqual([ev[iPress - 1].x, ev[iPress - 1].y], [321, 123], 'the last move settles on the target');
+  assert.equal(typeof io.send, 'function', 'wallIoFor passes the page CDP send on, for the nested-frame lookup');
+});
+T('m7: CAPTCHA-1 (HEAD 12-13): a read that hits no wall makes no pointer call, no frame walk and takes no extra wait', async () => {
+  const conn = fakeConn({ status: 200, text: 'results for real estate agent omaha', image: false, box: { x: 10, y: 20, w: 50, h: 50 } });
+  const waits = [], prev = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...a) => { waits.push(ms); return prev(fn, ms, ...a); };
+  let res;
+  try { res = await readWithRecovery(conn, 'https://www.google.com/search?q=x', driver(conn)); } finally { globalThis.setTimeout = prev; }
+  assert.equal(res.blocked, false, 'a results page is read as is');
+  assert.equal(res.recovered, null, 'no wall: the ladder never runs');
+  assert.deepEqual(conn.calls.methods.filter((m) => m === 'Input.dispatchMouseEvent' || m.startsWith('DOM.') || m === 'Page.getFrameTree' || m === 'Page.reload' || m === 'Page.navigate'), [], 'no pointer event, no frame walk, no reload, no restart on a read with no wall');
+  assert.deepEqual(waits, [], 'no wait is added to a read with no wall (no pointer step, no dwell, no nap)');
+});
 test('a wall that held carries its kind and the first 160 characters of its page text; a cleared read carries neither', async () => {
   const sorry = fakeConn({ status: 200, text: 'Our systems have detected unusual traffic from your computer network.\n' + 'y'.repeat(300), image: false, box: null });
   const res = await readWithRecovery(sorry, 'https://www.google.com/search?q=x', driver(sorry));
@@ -221,7 +244,7 @@ T('a held wall\'s capture path reaches the stage-2 job line through the real bro
   const { runStage2 } = await import('../collector/src/stage2.mjs');
   const walled = { robot: true, blocked: true, rows: [], recovered: { wall: 'no-checkbox' }, wallText: 'Our systems have detected unusual traffic', wallKind: 'sorry', wallCapture: '/p/wall-sorry-us1.png', edgePid: 7 };
   const lines = [];
-  const job = { type: 'serp', s: { query: 'q', city: 'c', canonical: 'c' }, egress: 'us1', city: 'c' };
+  const job = { type: 'serp', s: { query: 'q', city: 'Austin', state: 'TX', canonical: 'Austin, TX' }, egress: 'us1', city: 'Austin' };   // a city with its state: COLLECT-PIN refuses a stateless city before any read
   const rec = await browserJob(job, true, { read: async () => walled });   // the real record (run first: this file's 0 ms timers would cut a job inside stage 2)
   await runStage2({ jobs: [job], concurrency: 1, browserJob: async () => rec, swap: async (fn) => fn(), log: (l) => lines.push(l) }).catch(() => {});
   const wall = lines.find((l) => l.startsWith('job serp'));

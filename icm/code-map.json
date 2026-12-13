@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1652,
+    "sources": 1655,
     "unowned": 0
   },
   "files": [
@@ -626,6 +626,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-growth.mjs","owner":"seo-and-audits","exports":["LocaleMissing","carriesQuery","categoryPath","clusterByOverlap","compatibleTypes","containsPhrase","directoryEntry","intentDetail","intentOf","isCompatible","isSchemaType","matchPages","modifiersFor","namesOtherPlace","normResultUrl","pageTypeOf","pageTypeOfPage","placesIn","queryModifiers","schemaInfoOf"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-halves.mjs","owner":"seo-and-audits","exports":["halvesOf","readPosition","recordHalves"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-home.mjs","owner":"seo-and-audits","exports":["HomeError","MERGE_LINE","engineRoot","homeProblems","hostOf","runFolderOf","workspaceRoot"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-human-pointer.mjs","owner":"seo-and-audits","exports":["cursorOf","humanClick","humanMove"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-index-lines.mjs","owner":"seo-and-audits","exports":["indexLines"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/net-restore-r2.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-industry.mjs","owner":"seo-and-audits","exports":["INDUSTRIES_DIR","LICENCE_DEFAULT","detectLicences","licenceDetectFor","readPacks","resolvePack","sellsToSetting","topicSetting"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-keep.mjs","owner":"seo-and-audits","exports":["KeepError","keepProcess","procExe"],"tests":[],"feature":""},
@@ -823,6 +824,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-google-warm-guard.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-grid-text.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-grid-url.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-human-pointer.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-import-captures-accept.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-import-local-rank.mjs","owner":"seo-and-audits","exports":["MUTANTS"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-importers.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -938,6 +940,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-verify.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-waiting-needs.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-wall-clear.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-wall-frame.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-warm-launcher.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-warm-pool.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-warm-profile.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
