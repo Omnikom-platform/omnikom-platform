@@ -116,11 +116,11 @@ async function scenarios(dir) {
       try { c = await C.checkRivals(ctx, { timeoutMs: 1500, edgeFn: async () => ({ error: "no debug Edge in a test" }) }); } catch (e) { bad.push("checkRivals threw: " + String(e.message).slice(0, 100)); }
       const pp = path.join(f.pewp, "research", "competitors-proposed.json"), prop = fs.existsSync(pp) ? J(pp) : null;
       const st = {}; if (prop) for (const x of prop.rows) st[x.name] = x.state;
-      const want = { "Rival One Plumbing": "shown", "Rival Two": "shown", "Rival Four Pipes": "not-found", "Rival Five Boilers": "http-error", "Rival Six Heating": "no-answer", "Rival Seven Rooter": "rate-limited", "Rival Eight Rooter": "not-checked" };
+      const want = { "Rival One Plumbing": "shown", "Rival Two": "shown", "Rival Four Pipes": "not-found", "Rival Six Heating": "no-answer", "Rival Seven Rooter": "rate-limited", "Rival Eight Rooter": "not-checked" };
       for (const [n, s] of Object.entries(want)) if (st[n] !== s) bad.push(n + ": " + (st[n] ?? "missing") + " (want " + s + ")");
       if (prop) {
         const ne = prop.needsEvidence || [];
-        if (ne.length !== 5 || ne.includes("Rival One Plumbing") || ne.includes("Rival Two")) bad.push("needsEvidence is " + JSON.stringify(ne));
+        if (ne.length !== 4 || ne.includes("Rival One Plumbing") || ne.includes("Rival Two")) bad.push("needsEvidence is " + JSON.stringify(ne));
         if (st["Rival Three Drains"] !== undefined || !(prop.dropped || []).some((d) => d.name === "Rival Three Drains" && /name-missing/.test(d.why))) bad.push("the name-missing row is not dropped with its reason: " + JSON.stringify(prop.dropped));
         const nf = ne.find((x) => String(x).startsWith("Rival Four Pipes"));
         if (!nf || !/not-found/.test(nf) || !/404/.test(nf)) bad.push("needsEvidence holds no state word and reason for the not-found row: " + JSON.stringify(nf));
@@ -129,8 +129,8 @@ async function scenarios(dir) {
         if (ap.status === 0 || !/Rival Four Pipes:[^\n]*not-found/.test((ap.stdout || "") + (ap.stderr || ""))) bad.push("approve.mjs competitors prints no state word for the not-found row: " + String((ap.stdout || "") + (ap.stderr || "")).slice(0, 160));
         const why = prop.rows.find((x) => x.name === "Rival Four Pipes");
         if (!why || !/404/.test(why.stateReason || "")) bad.push("the not-found row names no status 404");
-        const why5 = prop.rows.find((x) => x.name === "Rival Five Boilers");
-        if (!why5 || !/403/.test(why5.stateReason || "")) bad.push("the http-error row names no status 403");
+        const why5 = (prop.dropped || []).find((x) => x.name === "Rival Five Boilers");   // a 403 the laptop Edge could not read is walled: left out with its reason
+        if (st["Rival Five Boilers"] !== undefined || !why5 || !/^http-error: 403 from [^;]*; laptop Edge: /.test(why5.why || "")) bad.push("the walled 403 row is not dropped with its reason: " + JSON.stringify(prop.dropped));
       } else bad.push("competitors-proposed.json is not written");
       if (srvs.limit.hits.length !== 1) bad.push("the 429 host was asked " + srvs.limit.hits.length + " times");
       if (srvs.nf.hits.length !== 1) bad.push("the 404 host was asked " + srvs.nf.hits.length + " times");
@@ -293,7 +293,7 @@ async function scenarios(dir) {
       const cells = (l) => l.split("|").slice(1, -1).map((x) => x.trim());
       const trs = md.split("\n").filter((l) => /^\| (?:#|\d+) \|/.test(l)).map(cells);
       if (!trs.length || trs[0].join(",") !== "#,Name,Where,Kind,Closeness,Evidence,State") bad.push("header " + JSON.stringify(trs[0]));
-      const wantState = { "Rival One Plumbing": "shown", "Rival Four Pipes": "page not found", "Rival Five Boilers": "not checked: 403 from " + h("forbidden"), "Rival Six Heating": "no answer from " + h("hang"), "Rival Seven Rooter": "not checked: 429 from " + h("limit"), "Rival Eight Rooter": "not checked" };
+      const wantState = { "Rival One Plumbing": "shown", "Rival Four Pipes": "page not found", "Rival Six Heating": "no answer from " + h("hang"), "Rival Seven Rooter": "not checked: 429 from " + h("limit"), "Rival Eight Rooter": "not checked" };
       if (trs.find((c) => c[1] === "Rival Three Drains") || !/Left out[^\n]*Rival Three Drains \(name-missing/.test(md)) bad.push("the name-missing row is not left out with its reason");
       for (const [n, s] of Object.entries(wantState)) { const r = trs.find((c) => c[1] === n); if (!r || r[6] !== s) bad.push(n + ": " + (r ? r[6] : "missing") + " (want " + s + ")"); }
       const bare = D.table({ business: "x.test", generatedAt: "2026-01-01T00:00:00Z", source: [], rows: [{ name: "No State Co", platform: "web", kind: "agency", closeness: 3, evidenceUrl: null }], needsEvidence: [], dropped: [] });
