@@ -90,6 +90,14 @@ export function scan(root, { exempt = EXEMPT, dirs = SCAN_DIRS } = {}) {
 }
 
 // the owner's exceptions: a line of file holding match is not a violation (reason = his words)
+// NAMED REASON CLOUDFLARE_LOCAL_EDGE (owner 2026-12-13 05:14, via HEAD): a client's own site page that a Cloudflare wall blocks is re-read through the laptop's local Edge (no proxy; the debug Edge on 9333, our own tab only).
+// The US exit is NOT tried for that page; the local-Edge read is the evidence and carries no quality mark. Code: lib-snapwall.mjs pathsFor / isCloudflare, snapshot-site.mjs gate. Test: test-snapwall.mjs C4, C6, C7.
+// Owner's words: "if a site gets blocked by that cloudflare error that means it is due to the datacenter ip address so the only thing we need to do for those types is to use my local browser since it won't affect the quality of the data gathering"
+export const CLOUDFLARE_LOCAL_EDGE = {
+  quote: "if a site gets blocked by that cloudflare error that means it is due to the datacenter ip address so the only thing we need to do for those types is to use my local browser since it won't affect the quality of the data gathering",
+  at: "2026-12-13 05:14",
+  readOnlyBy: "the laptop's Edge with no proxy",
+};
 export const EXEMPT = [
   { file: 'skills/programmatic-enterprise-web-performance/collector/src/google-local.mjs', match: 'tbm=map', reason: 'owner: the Google Maps tbm=map&pb= plain HTTP request is exempt (a plain request, no page, has not walled)' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/research-bing.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
