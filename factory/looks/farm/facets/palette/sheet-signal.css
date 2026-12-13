@@ -1,0 +1,50 @@
+/* Palette · sheet-signal — from refs/004-data-sheet (light).
+   Measured with tools/palette.py: paper #e9e7e8 (70% of the sheet), navy ink #131d2c / panel #182434,
+   signal red-orange block #e75337, rules #a6a6aa, table hairlines #bfc4cd, footer text #d2d6de. */
+[data-palette="sheet-signal"] {
+  color-scheme: light;
+
+  --ds-bg-canvas: #ecebed;
+  --ds-bg-app: #e9e7e8;
+  --ds-bg-surface: #f4f3f4;
+  --ds-bg-sunken: #dedcde;
+  --ds-bg-hover: #e2e0e2;
+  --ds-bg-inverse: #182434;
+  --ds-bg-accent: #e75337;
+  --ds-bg-accent-hover: #f06648;
+  --ds-bg-accent-soft: #f6d3cb;
+  --ds-bg-accent-subtle: #f3e3df;
+  --ds-bg-success: #3f9c78;
+  --ds-bg-success-soft: #d9ece4;
+  --ds-bg-danger-soft: #f6d3cb;
+
+  --ds-text-primary: #131d2c;
+  --ds-text-secondary: #444a56;
+  --ds-text-muted: #797f89;
+  --ds-text-inverse: #ffffff;
+  --ds-text-on-accent: #ffffff;
+  --ds-text-accent: #c7402a;
+  --ds-text-success: #2e7d5f;
+  --ds-text-danger: #c7402a;
+
+  --ds-border-subtle: #bfc4cd;
+  --ds-border-default: #a6a6aa;
+  --ds-border-dashed: #a6a6aa;
+  --ds-border-focus: #e75337;
+
+  --ds-status-online: #3f9c78;
+  --ds-status-new: #e75337;
+  --ds-status-attention: #e7a237;
+  --ds-chart-track: #dedcde;
+
+  --ds-bg-selected: var(--ds-bg-inverse);
+  --ds-text-on-selected: var(--ds-text-inverse);
+  --ds-bg-highlight: #182434;
+  --ds-text-on-highlight: #ffffff;
+  --ds-ink: #131d2c;
+  --ds-promo-cta-bg: #182434;
+  --ds-promo-cta-fg: #ffffff;
+
+  --ds-light: rgba(255, 255, 255, 0.9);
+  --ds-shade: rgba(19, 29, 44, 0.35);
+}

@@ -1,0 +1,51 @@
+/* Palette · omnikom-night — derived: ember-noir's structure in the Omnikom brand.
+   Brand values from Omnikom-platform brand/pdf-kit/README.md: dark #131318, ink #15161B, paper #F4F2EC,
+   lime #A8D41A (small marks only: it marks what belongs to the client; never a page background, never body text).
+   The logo file itself measures #ACC804; the README value is used until the owner rules. */
+[data-palette="omnikom-night"] {
+  color-scheme: dark;
+
+  --ds-bg-canvas: #0b0b0e;
+  --ds-bg-app: #131318;
+  --ds-bg-surface: #1c1d23;
+  --ds-bg-sunken: #0b0b0e;
+  --ds-bg-hover: #25262d;
+  --ds-bg-inverse: #f4f2ec;
+  --ds-bg-accent: #a8d41a;
+  --ds-bg-accent-hover: #b9e22e;
+  --ds-bg-accent-soft: #2a3310;
+  --ds-bg-accent-subtle: #1b2009;
+  --ds-bg-success: #a8d41a;
+  --ds-bg-success-soft: #2a3310;
+  --ds-bg-danger-soft: #3a1416;
+
+  --ds-text-primary: #f4f2ec;
+  --ds-text-secondary: #b8b6b0;
+  --ds-text-muted: #8a8a88;
+  --ds-text-inverse: #15161b;
+  --ds-text-on-accent: #15161b;
+  --ds-text-accent: #a8d41a;
+  --ds-text-success: #a8d41a;
+  --ds-text-danger: #f08a8a;
+
+  --ds-border-subtle: #2c2d33;
+  --ds-border-default: #6e6f74;
+  --ds-border-dashed: #4a4b50;
+  --ds-border-focus: #a8d41a;
+
+  --ds-status-online: #a8d41a;
+  --ds-status-new: #a8d41a;
+  --ds-status-attention: #e7c237;
+  --ds-chart-track: #25262d;
+
+  --ds-bg-selected: var(--ds-bg-inverse);
+  --ds-text-on-selected: var(--ds-text-inverse);
+  --ds-bg-highlight: #a8d41a;
+  --ds-text-on-highlight: #15161b;
+  --ds-ink: #15161b;
+  --ds-promo-cta-bg: #f4f2ec;
+  --ds-promo-cta-fg: #15161b;
+
+  --ds-light: rgba(244, 242, 236, 0.6);
+  --ds-shade: rgba(0, 0, 0, 0.75);
+}

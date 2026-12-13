@@ -1,0 +1,40 @@
+/* The bridge: the one block that sets every kit token from a design-farm role (--ds-*). A look (a farm recipe, factory/looks/) fills the
+   roles; this file is the whole contract between the look and this kit. The scale tokens (--fs-*, --sp-*) stay the kit's own.
+   Used only when a build asks for a recipe (pack.json "look": {"recipe": "<name>"} or --recipe <name>); the default path reads base.css as before. */
+:root {
+  --surface: var(--ds-bg-surface);
+  --surface-2: var(--ds-bg-sunken);
+  --ink: var(--ds-text-primary);
+  --ink-2: var(--ds-text-body);
+  --muted: var(--ds-text-secondary);
+  --line: var(--ds-border-default);
+  --line-strong: var(--ds-border-strong);
+  --deep: var(--ds-bg-inverse);
+  --on-deep: var(--ds-text-inverse);
+  --on-deep-2: var(--ds-text-inverse-soft);
+  --acc: var(--ds-bg-accent);
+  --acc-ink: var(--ds-text-on-accent);
+  --acc-text: var(--ds-text-accent);
+  --acc-on-deep: var(--ds-text-accent-on-band);
+  --acc-hover: var(--ds-bg-accent-hover);
+  --acc-press: var(--ds-bg-accent-press);
+  --err: var(--ds-text-danger);
+  --focus: var(--ds-border-focus);
+  --focus-on-deep: var(--ds-border-focus-on-inverse);
+  --focus-on-photo: var(--ds-border-focus-on-photo);
+  --ff-display: var(--ds-font-display);
+  --ff-text: var(--ds-font-sans);
+  --ff-mono: var(--ds-font-mono);
+  --fw-display: var(--ds-weight-display);
+  --ls-display: var(--ds-tracking-display);
+  --ws-display: var(--ds-word-spacing-display);
+  --kern-punct: var(--ds-kern-punct);
+  --kern-apos: var(--ds-kern-apos);
+  --r-1: var(--ds-radius-md);
+  --r-2: var(--ds-radius-lg);
+  --r-3: var(--ds-radius-xl);
+  --r-btn: var(--ds-radius-control);
+  --sh-1: var(--ds-shadow-1);
+  --sh-2: var(--ds-shadow-2);
+  --sh-3: var(--ds-shadow-3);
+}

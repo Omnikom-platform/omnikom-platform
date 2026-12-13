@@ -1,0 +1,6 @@
+/* Type · inter-tight — refs/003. Neo-grotesque set in capitals at regular weight, tracked tight at display sizes.
+   The poster's face reads as a Helvetica-class grotesque; Inter Tight is the free stand-in. */
+[data-type="inter-tight"] {
+  --ds-font-sans: "Inter Tight", "Helvetica Neue", Arial, ui-sans-serif, system-ui, sans-serif;
+  --ds-font-display: var(--ds-font-sans);
+}

@@ -1,0 +1,36 @@
+/* Site roles: what a website needs that the design farm's --ds-* roles do not name (farm commit 96113ce).
+   One :root block. Each role says which kit token it serves and why no farm role fits. Its default is written only from farm
+   roles, so every farm palette works without knowing it. A facet may set the role itself (the signal facets do, to the exact
+   values of the kit's own look). The kit tokens are named after the Signal kit's design/foundations/base.css. */
+:root {
+  /* serves --ink-2 (body text and form labels). The farm has primary, secondary and muted text, nothing between primary and secondary:
+     a paragraph in --ds-text-primary reads as a heading, one in --ds-text-secondary as a caption. */
+  --ds-text-body: color-mix(in srgb, var(--ds-text-primary) 62%, var(--ds-text-secondary));
+
+  /* serves --line-strong (the border of an input, chip or outlined button). --ds-border-default is a hairline for cards and rules;
+     a control's edge must be darker than a hairline, and no farm border role is. The muted text colour is the nearest quiet tone. */
+  --ds-border-strong: var(--ds-text-muted);
+
+  /* serves --on-deep-2 (quiet text on the dark band: captions, labels, nav). The farm has --ds-text-inverse and nothing softer. */
+  --ds-text-inverse-soft: color-mix(in srgb, var(--ds-text-inverse) 72%, var(--ds-bg-inverse));
+
+  /* serves --focus-on-deep (the focus ring of a control on the dark band). --ds-border-focus is chosen for the page surface; the band
+     is the inverse surface, where the farm's own answer for an accent is --ds-text-accent-on-band. */
+  --ds-border-focus-on-inverse: var(--ds-text-accent-on-band);
+
+  /* serves --focus-on-photo (the focus ring of a control drawn straight on a photo; the photo has a dark scrim in every look).
+     The farm has no role for a photo. DEVIATION from "farm roles only": the default is the colour white, a constant of the scrim, not a farm role. */
+  --ds-border-focus-on-photo: #ffffff;
+
+  /* serves --acc-press (a pressed accent button). The farm has --ds-bg-accent-hover and no pressed state. */
+  --ds-bg-accent-press: color-mix(in srgb, var(--ds-bg-accent) 90%, #000);
+
+  /* serves --ws-display (word spacing of display headings). The farm's type facets set weight and tracking only. 0 = the browser's own. */
+  --ds-word-spacing-display: 0;
+
+  /* serves --kern-punct (optical kerning of a full stop or comma that ends a display heading). Type tuning the farm has no role for. */
+  --ds-kern-punct: 0;
+
+  /* serves --kern-apos (the same for an apostrophe inside a display word). Type tuning the farm has no role for. */
+  --ds-kern-apos: 0;
+}

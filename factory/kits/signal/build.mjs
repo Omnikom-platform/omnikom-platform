@@ -20,6 +20,7 @@ import * as CSS from './lib/css.mjs';
 import * as WG from './lib/wg.mjs';
 import zlib from 'node:zlib';
 import * as PK from './lib/pack.mjs';
+import * as LK from './lib/look.mjs';
 const P = PK.P;
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +39,10 @@ IMG.setCache(PK.at('assets/img-cache'), path.join(META, 'img-cache'));
 const stop = (wg, msg) => { console.error(`BUILD STOPPED: ${wg} ${msg}`); process.exit(1); };
 const ORIGIN = P.origin;
 const PLAN = JSON.parse(fs.readFileSync(PK.at(P.files.plan), 'utf8'));
+// look: pack.json "look" ({"v": 4} is today's path; no key means {"v": 4}) or {"recipe": "<name>"}, or --recipe <name> (factory/looks, lib/look.mjs)
+let LOOKSPEC = null, LOOK = null;
+try { LOOKSPEC = LK.lookSpec(P.look, arg('recipe')); } catch (e) { stop('LOOK', e.message); }
+if (LOOKSPEC && CSSFULL) stop('LOOK', 'a recipe is built with the per-template sheets, not --css-full');
 
 // ------------------------------------------------------------------ 1. content: validate, then place
 const data = load();
@@ -85,9 +90,11 @@ if (!CSSFULL) {
   if (MEASURE.inputs.css !== CSS.hash(FULLCSS)) stop('WG-2', 'src/site-measure.json is stale (the stylesheet changed): run node tools/measure-site.mjs');
   if (MEASURE.inputs.markup !== CSS.markupHash(PK.fillFs(fs), path, ROOT)) stop('WG-2', 'src/site-measure.json is stale (a template or partial changed): run node tools/measure-site.mjs');
   UNITS = CSS.parse(FULLCSS);
+  if (LOOKSPEC) { try { LOOK = LK.forRecipe(LOOKSPEC.recipe, ROOT, UNITS); } catch (e) { stop('LOOK', e.message); } }   // the recipe's :root block replaces the kit's token units
+  const dropTok = (set) => (LOOK ? new Set([...set].filter((i) => !LOOK.dropUnits.has(i))) : set);
   for (const [name, t] of Object.entries(MEASURE.css.templates)) {
-    const keep = CSS.unranges(t.keep), crit = CSS.unranges(t.critical);
-    const critical = CSS.emit(UNITS, crit), rest = CSS.emit(UNITS, new Set([...keep].filter((i) => !crit.has(i) || UNITS[i].kind !== 'font-face')));
+    const keep = dropTok(CSS.unranges(t.keep)), crit = dropTok(CSS.unranges(t.critical));
+    const critical = (LOOK ? LOOK.css : '') + CSS.emit(UNITS, crit), rest = CSS.emit(UNITS, new Set([...keep].filter((i) => !crit.has(i) || UNITS[i].kind !== 'font-face')));
     const href = `/assets/${name}.${sha(rest)}.css`;
     TPLCSS[name] = { href, rest, critical, head: `<style>${critical}</style><link rel="stylesheet" href="${href}" media="print" data-defer><noscript><link rel="stylesheet" href="${href}"></noscript>` };
   }
@@ -365,7 +372,8 @@ function emit(pth, { seo, main, jsonld = '', bodyClass = '', ctx, noindex = fals
   const template = templateOf(pth);
   if (!CSSFULL && !TPLCSS[template]) stop('WG-2', `src/site-measure.json has no CSS for the template "${template}" (${pth}): run node tools/measure-site.mjs`);
   const css = CSSFULL ? `<link rel="stylesheet" href="${ASSET.css}">` : TPLCSS[template].head;
-  const html = render(partials.layout, { ...ctx, css, wizards: pth === '/connect' ? WIZARDS : `<template id="wz-tpl">${WIZARDS}</template>`, seo, main, jsonld, bodyClass, noindex: !LAUNCH || pth === '/404' || noindex, canonical: pth === '/404' ? '' : ORIGIN + pth }, partials, 'layout');
+  const html0 = render(partials.layout, { ...ctx, css, wizards: pth === '/connect' ? WIZARDS : `<template id="wz-tpl">${WIZARDS}</template>`, seo, main, jsonld, bodyClass, noindex: !LAUNCH || pth === '/404' || noindex, canonical: pth === '/404' ? '' : ORIGIN + pth }, partials, 'layout');
+  const html = LOOK ? LK.markHtml(html0, LOOK.name) : html0;   // a recipe build names its look beside data-v
   const file = pth === '/' ? 'index.html' : pth.endsWith('/') ? `${pth.slice(1)}index.html` : `${pth.slice(1)}.html`;
   out.push({ pth, file, html, seo, template });
 }
