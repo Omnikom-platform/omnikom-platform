@@ -121,6 +121,13 @@ L("W3 wallOf: a normal 200 page, a big 200 page that only mentions a captcha, an
   let m = 0, clears2 = 0;
   const io2 = { ...io, look: async () => ({ status: 200, title: "Just a moment...", text: "Checking your browser" }), clearWall: async () => { clears2++; return { cleared: false, wall: "no-checkbox" }; }, sleep: async (ms) => { m += ms; } };
   try { const r2 = await lib.readTab(io2, { waitMs: 30000, pollMs: 1000 }); check("I2 readTab: a challenge still there after 30 s: clearWall once, then WALLED (never solved)", r2.walled === true && clears2 === 1 && m >= 29000 && m <= 33000, JSON.stringify(r2).slice(0, 200) + " waited " + m); } catch (e) { check("I2 readTab walled", false, e.message + libErr); }
+  // I3: Cloudflare's challenge page answers 403 (a real Edge shows the navigation status 403); the wait must run on the title, not on the status, and the cleared page is judged by what it shows (HEAD 2026-12-13 06:53)
+  let k = 0, clears3 = 0;
+  const io3 = { navigate: async () => {}, look: async () => { k++; return k <= 2 ? { status: 403, title: "Just a moment...", text: "Performing security verification" } : { status: 403, title: "Intero Real Estate Services", text: "Welcome to the real page" }; }, clearWall: async () => { clears3++; return { cleared: false }; }, fetchText: async () => ({ status: 200, headers: {}, text: HOME }), sleep: async () => {} };
+  try { const r3 = await lib.readTab(io3, { waitMs: 30000, pollMs: 1000 }); check("I3 readTab: a 403 'Just a moment' challenge that clears is waited out, then read (status 200, not walled, no wall tool used)", r3.status === 200 && !r3.walled && clears3 === 0 && k >= 3, JSON.stringify(r3).slice(0, 200) + " looks " + k); } catch (e) { check("I3 readTab 403 challenge", false, e.message + libErr); }
+  let m4 = 0;
+  const io4 = { ...io3, look: async () => ({ status: 403, title: "Just a moment...", text: "x" }), sleep: async (ms) => { m4 += ms; } };
+  try { const r4 = await lib.readTab(io4, { waitMs: 30000, pollMs: 1000 }); check("I4 readTab: a 403 challenge that never clears stays WALLED after 30 s", r4.walled === true && m4 >= 29000 && m4 <= 33000, JSON.stringify(r4).slice(0, 160) + " waited " + m4); } catch (e) { check("I4 readTab 403 never", false, e.message + libErr); }
 }
 // E: the doors
 try {
