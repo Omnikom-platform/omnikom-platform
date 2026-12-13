@@ -33,6 +33,7 @@ if (args.includes("--mutants")) {
     { id: "block-cap-off", from: "if (n <= cap) return Array.from", to: "if (true) return Array.from", red: "block cap" },
     { id: "status-filter-off", from: 'if (!j || !j.url || String(j.status) !== "200" || !/html/i.test(j.mime || j["mime-detected"] || "")) continue;', to: "if (!j || !j.url) continue;", red: "blocks: only HTML 200" },
     { id: "budget-off", from: "if (stats.requests >= maxRequests) throw", to: "if (false) throw", red: "budget" },
+    { id: "no-retry", from: "export const MAX_TRIES = 5;", to: "export const MAX_TRIES = 1;", red: "retry:" },
     { id: "stop-on-503-off", from: "res.status === 429 || res.status === 503 || res.status === 403", to: "false", red: "stop:" },
     { id: "dropped-not-stopping", from: "catch (e) { throw dropped(url, e); }\n    await limited(res, url);\n    if (range", to: 'catch (e) { return { status: 0, error: "x" }; }\n    await limited(res, url);\n    if (range', red: "stop: a dropped connection" },
     { id: "pace-wall-not-bumped", from: 'if (hitWall) out.pace = onWall(', to: "if (false) out.pace = onWall(", red: "pace: a 503" },
@@ -85,7 +86,7 @@ const guardLog = [];
 const isLocalHost = (h) => ["127.0.0.1", "localhost", "[::1]", "::1"].includes(h);
 const realFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => { const url = typeof input === "string" ? input : input?.url ?? String(input); let h = ""; try { h = new URL(url).hostname; } catch {} if (!isLocalHost(h)) { guardLog.push(url); return Promise.reject(new Error("NETWORK GUARD: refused non-local request " + url)); } return realFetch(input, init); };
-process.env.PEWP_TEST_GAP_MS = "0";
+process.env.PEWP_TEST_GAP_MS = "0"; process.env.PEWP_TEST_BACKOFF_MS = "1";
 
 // ---------------------------------------------------------------- harness
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-anchors-"));
@@ -166,7 +167,7 @@ const server = http.createServer((req, res) => {
   if (state.failed) state.afterFail++;
   const isPage = p.startsWith("/crawl-data/"), isIndex = p.startsWith("/cc-index/");
   const n = isPage ? ++state.pageCount : ++state.indexCount, f = isPage ? state.failPage : state.failIndex;
-  if (f && n === f.at) { state.failed = true; res.writeHead(f.status, { "content-type": "text/plain" }); return res.end("slow down"); }
+  if (f && n >= f.at && n < f.at + (f.times || 1)) { state.failed = true; res.writeHead(f.status, { "content-type": "text/plain" }); return res.end("slow down"); }
   const range = (buf) => { const m = (req.headers.range || "").match(/bytes=(\d+)-(\d+)/); if (!m) return null; return buf.subarray(Number(m[1]), Number(m[2]) + 1); };
   if (p === "/cc-index/collections/index.html") { res.writeHead(200, { "content-type": "text/html" }); return res.end(LISTING); }
   if (p === `/cc-index/collections/${CRAWL}/indexes/cluster.idx`) { if (req.method === "HEAD") { res.writeHead(200, { "content-length": CLUSTER.length }); return res.end(); } res.writeHead(200, { "content-length": CLUSTER.length }); return res.end(CLUSTER); }
@@ -185,7 +186,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 process.env.PEWP_CC_DATA = base;
-const cliEnv = (state2) => ({ ...process.env, PEWP_CC_DATA: base, PEWP_TEST_GAP_MS: "0", OMNIKOM_PACE_DIR: path.join(state2 || path.join(tmp, "state-cli"), "pace") });
+const cliEnv = (state2) => ({ ...process.env, PEWP_CC_DATA: base, PEWP_TEST_GAP_MS: "0", PEWP_TEST_BACKOFF_MS: "1", OMNIKOM_PACE_DIR: path.join(state2 || path.join(tmp, "state-cli"), "pace") });
 
 // ---------------------------------------------------------------- fixture: authority.json (what authority.mjs wrote)
 const authority = (extra = {}) => ({ release: "cc-main-2026-aug-sep-oct", target: "paragonaltcap.com",
@@ -284,18 +285,25 @@ try {
 
   // ================================================================ stops (through the CLI: exit 0 and a PARTIAL: last line) and the self-tuning pace
   const stateS = path.join(tmp, "state-503");
-  resetState(); LOG.length = 0; state.failPage = { at: 2, status: 503 };
+  resetState(); LOG.length = 0; state.failPage = { at: 2, status: 503, times: 99 };
   const p503 = freshPewp("s503"), c503 = await cli(p503, [], stateS);
   const pace503 = J(paceFile(path.join(stateS, "pace"))), j503 = J(path.join(p503, "authority", "anchors.json"));
-  check("stop: a 503 from Common Crawl stops the run at once (exit 0 with a PARTIAL: last line, nothing sent after it, partial result written)", c503.code === 0 && state.failed && state.afterFail === 0 && j503?.stopped?.status === 503 && /^PARTIAL: /.test(lastLine(c503.out)), `exit ${c503.code}; after the 503: ${state.afterFail}; ${c503.err.slice(0, 200)}`);
+  check("stop: a 503 that lasts through 5 tries stops the run (exit 0 with a PARTIAL: last line, the file named, 4 retries and nothing else after it, partial result written)", c503.code === 0 && state.failed && state.afterFail === 4 && /\.warc\.gz/.test(j503?.stopped?.message || "") && j503?.stopped?.status === 503 && /^PARTIAL: /.test(lastLine(c503.out)), `exit ${c503.code}; after the 503: ${state.afterFail}; ${c503.err.slice(0, 200)}`);
   check("pace: a 503 raises the learned gap by 5 s and resets the clean count (exit 0, never 3)", pace503 && pace503.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && pace503.cleanRuns === 0 && pace503.locked === false, JSON.stringify([pace503]));
+  // retry with backoff: a 503 twice then 200 gives a run with no stop; the retried requests are counted
+  resetState(); LOG.length = 0; state.failPage = { at: 2, status: 503, times: 2 };
+  const pRtA = freshPewp("retry"), cRtA = await cli(pRtA, [], path.join(tmp, "state-retry")), jRtA = J(path.join(pRtA, "authority", "anchors.json"));
+  check("retry: a 503 twice then 200 on a WARC file is retried and the step runs on (no stop, no PARTIAL line, three requests for that file)", cRtA.code === 0 && state.failed && !jRtA?.stopped && !/^PARTIAL: /m.test(cRtA.out) && state.afterFail >= 2, `exit ${cRtA.code}; stopped ${JSON.stringify(jRtA?.stopped)}; ${lastLine(cRtA.out)}`);
+  resetState(); LOG.length = 0; state.failPage = { at: 2, status: 429, times: 99 };
+  const pRtB = freshPewp("retry429"), cRtB = await cli(pRtB, [], path.join(tmp, "state-retry2")), jRtB = J(path.join(pRtB, "authority", "anchors.json"));
+  check("retry: a 429 that never clears is tried 5 times in all, then PARTIAL names the file", cRtB.code === 0 && state.pageCount - 1 === 5 && jRtB?.stopped?.status === 429 && /\.warc\.gz/.test(jRtB.stopped.message) && /^PARTIAL: /.test(lastLine(cRtB.out)), `exit ${cRtB.code}; tries ${state.pageCount - 1}; ${lastLine(cRtB.out)}`);
   const n0 = LOG.length; resetState();
   const cAgain = await cli(freshPewp("s503b"), [], stateS);
   check("pace: the run after a wall is NOT refused — it runs (exit 0, requests sent), proving there is no 24 h lockout", cAgain.code === 0 && LOG.length > n0 && J(paceFile(path.join(stateS, "pace")))?.gapMs === imp.MIN_GAP_MS + imp.PACE_STEP_MS && J(paceFile(path.join(stateS, "pace")))?.cleanRuns === 1, `exit ${cAgain.code}; ${LOG.length - n0} requests; ${cAgain.err.slice(0, 200)}`);
   const stateT = path.join(tmp, "state-429");
-  resetState(); LOG.length = 0; state.failIndex = { at: 3, status: 429 };
+  resetState(); LOG.length = 0; state.failIndex = { at: 3, status: 429, times: 99 };
   const p429 = freshPewp("s429"), c429 = await cli(p429, [], stateT);
-  check("stop: a 429 while downloading cluster.idx stops the run too (PARTIAL: last line, exit 0), and nothing is kept as the cluster file", c429.code === 0 && /^PARTIAL: /.test(lastLine(c429.out)) && state.failed && state.afterFail === 0 && J(path.join(p429, "authority", "anchors.json"))?.stopped?.status === 429 && !fs.existsSync(path.join(p429, "cache", "anchors", `${CRAWL}-cluster.idx`)), `exit ${c429.code}; after: ${state.afterFail}`);
+  check("stop: a 429 while downloading cluster.idx stops the run too (PARTIAL: last line, exit 0), and nothing is kept as the cluster file", c429.code === 0 && /^PARTIAL: /.test(lastLine(c429.out)) && state.failed && state.afterFail === 4 && J(path.join(p429, "authority", "anchors.json"))?.stopped?.status === 429 && !fs.existsSync(path.join(p429, "cache", "anchors", `${CRAWL}-cluster.idx`)), `exit ${c429.code}; after: ${state.afterFail}`);
   const stateD = path.join(tmp, "state-drop");
   resetState(); LOG.length = 0; state.dropBlocks = true;
   const pD = freshPewp("drop"), cD = await cli(pD, [], stateD), jD = J(path.join(pD, "authority", "anchors.json"));
@@ -307,7 +315,7 @@ try {
   check("index failure: five index block reads failing in a row (a 500) stop the run; those domains are 'index-error', never 'no pages'", I.stopped?.kind === "index-unreachable" && nBlk === 5 && I.readDomains.length > 0 && I.readDomains.every((d) => d.status === "index-error") && /could not be read because the index failed/.test(I.targets["kapitus.com"].coverage), `stopped ${JSON.stringify(I.stopped)}; block reads ${nBlk}; ${JSON.stringify(I.readDomains.map((d) => d.status))}`);
   // ================================================================ pace: the learned gap is applied, clean runs count, and more than 3 locks the sweet spot
   const paceWall = path.join(tmp, "pace-wall"), savedPD = process.env.OMNIKOM_PACE_DIR; process.env.OMNIKOM_PACE_DIR = paceWall;
-  resetState(); LOG.length = 0; state.failPage = { at: 2, status: 503 };
+  resetState(); LOG.length = 0; state.failPage = { at: 2, status: 503, times: 99 };
   const W1 = await imp.runAnchors(opts(freshPewp("pw1"))); const pw = J(paceFile(paceWall));
   resetState(); state.failPage = null;
   const W2 = await imp.runAnchors(opts(freshPewp("pw2")));
