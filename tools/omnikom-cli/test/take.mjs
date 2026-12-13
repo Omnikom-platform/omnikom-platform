@@ -256,6 +256,11 @@ export async function takeTests({ check, cli }) {
     await go(ARGS, w, rn); said('a new run (no step rows) signs no profile answer', calls.length === 0 && rn.calls.length === 1, JSON.stringify(calls)); }
   { folder(); const w = rworld({ steps: PSTEPS, run: prun([pa('p1', undefined)]) }), rn = runner(0), r = await go(ARGS, w, rn);
     said('a confirmed profile answer with no answer text ends the run blocked, no confirm-profile call (never --answer undefined), no child', pcalls(w).length === 0 && rn.calls.length === 0 && /'blocked', 'PROFILE-NOT-SIGNED: place p1 has a confirmed answer but no answer/.test(sqlAll(w)) && r.json.data.took[0].state === 'blocked', r.all.slice(0, 300) + JSON.stringify(pcalls(w).map(a => a.args.slice(2)))); }
+  // HEAD 05:51: a run that ends blocked is not a failed take: exit 0, ok, and the run row carries 'blocked' with its reason (three kinds of block)
+  { folder(); const w = rworld({ steps: PSTEPS, run: prun([pa('p1', 'yes', { row: { confirmed_by_name: null } })]) }), rn = runner(0), r = await go(ARGS, w, rn);
+    said('a run blocked by PROFILE-NOT-SIGNED keeps exit 0 and ok, and run_end carries blocked with its reason', r.exit === 0 && r.json.ok === true && r.json.code === 'ok' && r.json.data.took[0].state === 'blocked' && /service\.run_end\('11111111[^']*'::uuid, 'w1', 'blocked', 'PROFILE-NOT-SIGNED: [^']+'\)/.test(sqlAll(w)), r.all.slice(0, 300)); }
+  { const w = world([{ ...RUN, kind: 'bogus' }]), rn = runner(0), r = await go(ARGS, w, rn);
+    said('a run blocked by UNKNOWN-KIND keeps exit 0 and ok, and run_end carries blocked with its reason', r.exit === 0 && r.json.ok === true && rn.calls.length === 0 && /service\.run_end\('11111111[^']*'::uuid, 'w1', 'blocked', 'UNKNOWN-KIND: (?:[^']|'')+'\)/.test(w.sql.join('\n')), r.all.slice(0, 300)); }
   // THE SEAM: the real confirm-profile.mjs writes approved/profile.json from a confirmed yes
   { const skill = join(root, 's' + (n + 1)), here = join(process.env.OMNIKOM_REPO_ROOT || fileURLToPath(new URL('../../..', import.meta.url)), 'skills', 'programmatic-enterprise-web-performance', 'scripts');
     mkdirSync(skill, { recursive: true }); cpSync(here, join(skill, 'scripts'), { recursive: true });

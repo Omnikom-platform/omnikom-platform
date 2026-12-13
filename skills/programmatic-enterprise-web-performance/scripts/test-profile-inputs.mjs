@@ -17,7 +17,7 @@ process.env.PEWP_PROFILE_INPUTS ??= CONTRACT; // a mutant copy of the scripts fo
 const rd = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 const NEED = ["name", "domain", "kind", "offer", "audience", "market.country", "market.language", "locations", "goals", "competitors", "brand.constraints", "existing.searchConsole", "existing.site", "existing.businessProfile", "launchState"];
 const OPTIONAL = ["vocabulary", "notOffer", "related"];
-const POSITION = ["position.industry", "position.type", "position.site", "position.reach", "position.states", "position.cities", "position.serves", "position.showsAddress", "position.licenceStates", "position.country", "position.language", "position.place"];
+const POSITION = ["position.industry", "position.type", "position.site", "position.profile", "position.reach", "position.states", "position.cities", "position.serves", "position.showsAddress", "position.licenceStates", "position.country", "position.language", "position.place"];
 // the 26 ids of the old list that no code read (review-input-contract section 4): none of them may come back
 const REMOVED = ["profile.pick", "market.scope", "brand.look", "offer.details", "leads.recipients", "legal.facts", "access.domain", "access.searchConsole", "proof.primary", "proof.second", "proof.licence", "proof.registry", "proof.napMatch", "proof.verifiedBy", "demand.searches", "demand.rivals", "demand.localPack", "demand.aiAnswers", "content.about", "content.team", "content.services", "content.areas", "content.listings", "content.reviews", "content.photos", "content.logo"];
 // question texts of SHAPE.md (scenario menu), word for word: the step cell of steps 1 to 5 and the question column of 4a to 4g
@@ -25,6 +25,7 @@ const TEXT = {
   "position.industry": ["Pick the industry from our list"],
   "position.type": ["Pick the type of business"],
   "position.site": ["Pick \"has a site\" and paste the link, or pick \"has no site\""],
+  "position.profile": ["Does it have a Google business profile?"],
   "position.reach": ["How far does it sell?", "Pick \"local\" or \"not local\". For \"not local\": pick from a list (one state, several states, the whole country, online only) or type a custom value"],
   "position.states": ["Which states? (for one state or several states)"],
   "position.cities": ["Which cities stand for the area? (for every reach wider than local)"],
@@ -61,7 +62,7 @@ async function scenarios(dir) {
     const v = pi.validateContract(c);
     check("list: schemas/profile-inputs.json passes the validator", v.ok === true && rowsOf(c).length > 0, JSON.stringify(v.errors));
     const ids = rowsOf(c).map((r) => r.id);
-    check("list: the 15 intake need rows, the 3 optional rows and the 12 position rows are all there, and nothing else (" + ids.length + " rows)", [...NEED, ...OPTIONAL, ...POSITION].every((i) => ids.includes(i)) && ids.length === NEED.length + OPTIONAL.length + POSITION.length, ids.join());
+    check("list: the 15 intake need rows, the 3 optional rows and the 13 position rows are all there, and nothing else (" + ids.length + " rows)", [...NEED, ...OPTIONAL, ...POSITION].every((i) => ids.includes(i)) && ids.length === NEED.length + OPTIONAL.length + POSITION.length, ids.join());
     check("list: none of the 26 rows no code read is in the list", REMOVED.every((i) => !ids.includes(i)), ids.filter((i) => REMOVED.includes(i)).join());
     check("list: intakeNeed gives the 15 need rows in the order intake asks them", pi.intakeNeed(c).map((r) => r.id).join() === NEED.join(), pi.intakeNeed(c).map((r) => r.id).join());
     const bad = POSITION.filter((id) => { const q = row(id)?.question; return !q || !TEXT[id].every((t) => JSON.stringify(q).includes(JSON.stringify(t).slice(1, -1))); });
@@ -84,6 +85,11 @@ async function scenarios(dir) {
     const dropped = clone(); dropped.rows = dropped.rows.filter((r) => r.id !== "position.site");
     const e2 = pi.validateContract(dropped);
     check("floor: a list with a required row dropped (position.site) is red, naming it", e2.ok === false && e2.errors.some((e) => /position\.site/.test(e)), JSON.stringify(e2.errors));
+    const noprof = clone(); noprof.rows = noprof.rows.filter((r) => r.id !== "position.profile");
+    const e5 = pi.validateContract(noprof);
+    check("floor: a list with the position.profile row dropped is red, naming it (the wizard and migration 69 write it)", e5.ok === false && e5.errors.some((e) => /position\.profile/.test(e)), JSON.stringify(e5.errors));
+    const pc = row("position.profile")?.check, okOf = (v) => !!pi.CHECKS[pc] && pi.CHECKS[pc](v, row("position.profile"));
+    check("read: position.profile accepts none, unknown and a link, and refuses other words (what the wizard saves)", okOf("none") && okOf("unknown") && okOf("https://maps.app.goo.gl/test") && !okOf("maybe") && !okOf(""), String(pc));
     const notext = clone(); delete rw(notext, "domain").question;
     const e3 = pi.validateContract(notext);
     check("text: a required row with no question text is red, naming it (domain)", e3.ok === false && e3.errors.some((e) => /domain/.test(e) && /question/.test(e)), JSON.stringify(e3.errors));
