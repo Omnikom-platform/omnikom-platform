@@ -1,4 +1,5 @@
 import { PACK_DIR } from './pack.mjs';
+import { MOD, goneHref } from './modules.mjs';
 // the text of the 25 search pages, as the head's seo-pages folder wrote it (copied verbatim
 // into seo-pages/ here). A file is its front matter (between two "---" lines), then the page, then a line "---" and the
 // writer's notes (sources, captures, facts), which never ship. md() turns the page's few kinds of block into HTML:
@@ -36,7 +37,7 @@ export function seoFile(name, { optional = false, city } = {}) {
 const href = (u, r) => (u.startsWith('/') ? r + u.slice(1) : u);
 export function inline(s, r) {
   const keep = [], hold = (h) => `\u0000${keep.push(h) - 1}\u0000`;
-  let t = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, a, u) => hold(`<a href="${esc(href(u, r))}">${bold(esc(a))}</a>`));
+  let t = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, a, u) => hold(goneHref(u) ? bold(esc(a)) : `<a href="${esc(href(u, r))}">${bold(esc(a))}</a>`));
   t = t.replace(/https?:\/\/[^\s<>()]+/g, (u) => { const tail = (u.match(/[.,;:]+$/) || [''])[0], v = u.slice(0, u.length - tail.length); return hold(`<a href="${esc(v)}">${esc(v.replace(/^https?:\/\/(?:www\.)?([^/]+).*$/, '$1'))}</a>`) + tail; });   // B (P2-Q1#10): a bare address shows its site, not the whole address
   return unhold(bold(esc(t)).replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]));
 }
@@ -240,7 +241,7 @@ export function fmtFact(f) {
   return Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 });
 }
 // VE-W1: one figure of a city as its fact span (the market table), its source added to used; '' when the city has no such figure
-export function factHtml(city, p, used) { try { const f = factOf(city, p, `market table ${city}`); used.add(f.src); return factSpan(f); } catch { return ''; } }
+export function factHtml(city, p, used) { if (!MOD('marketData')) return ''; try { const f = factOf(city, p, `market table ${city}`); used.add(f.src); return factSpan(f); } catch { return ''; } }
 // {{fact:<path>|abs}} shows the size without its sign ("fell by 5.0%": the verb gives the direction);
 // data-value stays the signed figure of the data
 export const factSpan = (f, abs, city) => `<span data-fact="${esc(f.path)}" data-value="${esc(f.value)}" data-src="${esc(f.src)}" data-date="${esc(f.date)}"${city ? ` data-city="${esc(city)}"` : ''}>${esc(abs ? fmtFact(f).replace(/^[+-]/, '') : fmtFact(f))}</span>`;
@@ -300,8 +301,23 @@ export function censusOf(city, t, a, b, d, mode, where = 'census') {
   const m = /^(\d{4})-(\d{4})$/.exec(CCD.vintage || '');
   return { path: `census.${t}.${a}${b ? '-' + b : ''}${d ? '/' + d : ''}`, value, text, src: 'census-acs5-' + t.toLowerCase(), date: m ? `${m[1]}-01-01/${m[2]}-12-31` : String(CCD.vintage || '') };
 }
+// marketData off: a line that holds a market figure ({{fact:}}) or a hand-typed sourced figure ({{src:}}) is not written, and a head left with no text goes with it
+const MARKET_LINE = /\{\{(?:fact|src):/;
+function dropMarketLines(s) {
+  if (MOD('marketData') || !MARKET_LINE.test(s)) return s;
+  const L = s.split('\n'), out = [];
+  for (let i = 0; i < L.length;) {
+    if (!/^#{2,3} /.test(L[i])) { if (!MARKET_LINE.test(L[i])) out.push(L[i]); i++; continue; }
+    let j = i + 1; while (j < L.length && !/^#{1,3} /.test(L[j])) j++;
+    const body = L.slice(i + 1, j), kept = body.filter((x) => !MARKET_LINE.test(x));
+    if (kept.length !== body.length && !kept.some((x) => x.trim() && !/^Sources:/.test(x))) { i = j; continue; }
+    out.push(L[i], ...kept); i = j;
+  }
+  return out.join('\n');
+}
 function tokens(s, city, where, used, plain) {
   s = expandShared(s, city, where);   // J3: a sentence the city pages share is written once (shared-words.mjs), first, so every later token reads it
+  s = dropMarketLines(s);
   s = countTags(s, city, where);
   s = s.replace(PHONE_TOKEN, (_, k) => (k === 'licence' ? licenceLine() : PHONE_FORM[k]));
   s = s.replace(SRC_TOKEN, (_, id) => { if (!srcEntry(id)) throw new Error(`${where}: {{src:${id}}} is not in sources.json`); used.add(id); return plain ? '' : `\uE000${HELD.push(`<span data-src-mark="${id}"></span>`) - 1}\uE001`; });
@@ -356,6 +372,7 @@ const GRID = {
 GRID.value = GRID.sell;
 const LABEL = { zhvi: 'Typical home value', zhviChange1y: 'Change in one year', zhviChange5y: 'Change in five years', belowPeakPct: 'Compared with the peak', 'redfin.medianSale': 'Median sale price', 'redfin.medianSaleYoYpct': 'Median sale, change in a year', 'redfin.homesSold': 'Homes sold', 'redfin.homesSoldYoYpct': 'Homes sold, change in a year', 'redfin.medianDaysOnMarket': 'Median days on the market', 'redfin.saleToListPct': 'Sale price to list price', 'redfin.shareSoldAboveListPct': 'Homes sold above list price', 'redfin.monthsOfSupply': 'Months of supply' };
 export function facts(city, intent, seal = '') {
+  if (!MOD('marketData')) return { html: '', used: new Set(), count: 0 };
   const list = GRID[intent]; if (!list) throw new Error(`facts(): no grid for intent "${intent}"`);
   const c = mk().cities?.[city]; if (!c) throw new Error(`facts(): market.json has no city "${city}"`);
   const used = new Set(), by = {};
@@ -371,6 +388,7 @@ export function facts(city, intent, seal = '') {
 const words = (h) => h.replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ').split(/\s+/).filter((w) => /[\w$]/.test(w)).length;
 // L5: a city page's answer block: one question and a 40-60 word direct answer that holds the figures as data facts
 export function cityAnswer(city, name) {
+  if (!MOD('marketData')) return { html: '', used: new Set(), words: 0 };
   const used = new Set(), F = (p) => { const f = factOf(city, p, `city answer ${city}`); used.add(f.src); return factSpan(f); };
   const m = mk(), z = monthOf(m.zillow.month), [a, b] = String(m.redfin.period).split(' to ').map(monthOf);
   // J3 (a): a city Zillow publishes no index for (market.json noSource.zillow) gets the Redfin-only answer; no question asks for a figure the city lacks

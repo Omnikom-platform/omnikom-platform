@@ -240,7 +240,7 @@ if (location.hash === '#menu') setMenu(true);
     $$('[data-ck-open]').forEach((b) => b.addEventListener('click', () => show(true)));
     if (!kept()) show(false);
   }
-  // the chat's code (src/chat.js) is fetched on the first open only; A: every opener (the corner launcher and, on a
+  /*@m chat*/// the chat's code (src/chat.js) is fetched on the first open only; A: every opener (the corner launcher and, on a
   // phone, the tab bar's "Plan a call") opens it, and focus goes back to the one that was pressed
   let ready = null;
   $$('[data-chat-open]').forEach((open) => open.addEventListener('click', () => {
@@ -252,7 +252,7 @@ if (location.hash === '#menu') setMenu(true);
   // calculator or the banner lies under it (a 5 x 5 grid of points over its box and 6 px around), html.chat-off hides it.
   const chatL = $('.chat-l');
   if (chatL && document.elementsFromPoint) {
-    const KEEP = '.calc-strip, .calc-out, .calc-in, form, .ck, [data-pbar]';
+    const KEEP = '@@calculator{.calc-strip, .calc-out, .calc-in, }@@form, .ck, [data-pbar]';
     let t = 0;
     const check = () => {
       t = 0;
@@ -274,7 +274,7 @@ if (location.hash === '#menu') setMenu(true);
     };
     const later = () => { if (!t) t = setTimeout(check, 100); };
     addEventListener('scroll', later, { passive: true }); addEventListener('resize', later); check();
-  }
+  }/*@/m*/
 }
 
 /* ---------------- the robot check on the lead forms and the chat (, 2026-11-24; live build only) ---------------- */
@@ -346,7 +346,7 @@ document.addEventListener('click', (e) => {
 // section that carries the motif gets .ctr-on when it comes within 600 px of the screen, so the drawings never compete
 // with the first photo and a page that never shows them never fetches them. The menu and curtain are handled above.
 {
-  const CTR = '.ihead, .band-night, .words, .ftr, .band-read, .pd-hero, .glance, .calc-out, .c-layer, .phero-contour, .art-contour, .pcard-img.typo';
+  const CTR = '.ihead, .band-night, .words, .ftr, .band-read, .pd-hero, .glance, @@calculator{.calc-out, }@@.c-layer, .phero-contour, .art-contour, .pcard-img.typo';
   const start = () => {
     const els = $$(CTR); if (!els.length) return;
     if (!('IntersectionObserver' in window)) { els.forEach((el) => el.classList.add('ctr-on')); return; }
@@ -464,7 +464,7 @@ function stacks() {
     });
   });
 }
-/* ---------------- the hero film (Home) ---------------- */
+/*@m film*//* ---------------- the hero film (Home) ---------------- */
 function heroFilm() {
   const hero = $('[data-hero]'); if (!hero) return;
   const v = $('.hero-video', hero), btn = $('[data-pause]', hero), lbl = $('.hp-t', btn);
@@ -536,7 +536,7 @@ function bgFilms() {
   });
 }
 
-/* ---------------- the three valleys (v5.2): the still renderer, framed by data ---------------- */
+/*@/m*//*@m terrainMap*//* ---------------- the three valleys (v5.2): the still renderer, framed by data ---------------- */
 // One component, two renderers (BRIEF-v5.2). This is the still renderer, a first-class one (on many machines the 3D never
 // takes over): the picture (the designed still, a render of the same scene) sits in the map panel at its own size and is
 // moved by one transform from the panel's top-left corner (translate3d + scale, never a CSS translate that GSAP could
@@ -758,7 +758,7 @@ function valleys() {
   onLoad(() => ScrollTrigger.refresh());
 }
 
-/* ---------------- listing rail: drag, glide, progress ---------------- */
+/*@/m*//* ---------------- listing rail: drag, glide, progress ---------------- */
 function rails() {
   $$('[data-rail]').forEach((rl) => {
     const t = $('[data-track]', rl), bar = $('[data-bar]', rl);
@@ -988,7 +988,7 @@ function quoteCards() {
   fit(); PHONE.addEventListener?.('change', fit);
 }
 
-/* ---------------- the profile film: a designed play button over the poster (native controls after play) ---------------- */
+/*@m film*//* ---------------- the profile film: a designed play button over the poster (native controls after play) ---------------- */
 function films() {
   $$('[data-vid]').forEach((w) => {
     const v = $('video', w); if (!v) return;
@@ -1005,7 +1005,7 @@ function films() {
   });
 }
 
-/* ---------------- forms: steps and the "does not send" message ---------------- */
+/*@/m*//* ---------------- forms: steps and the "does not send" message ---------------- */
 function forms() {
   // SEC-010: no inline onsubmit attribute (a strict CSP forbids it); a sample form (preview) sends nothing; a lead form
   // (launch build, data-lead="<flow>") sends one JSON lead to the site's own /api/lead (go-live 2026-11-12)
@@ -1099,7 +1099,7 @@ function toast(msg) {
   t.textContent = msg; void t.offsetWidth; t.classList.add('is-on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('is-on'), 3000);
 }
 
-/* ---------------- mortgage calculator ---------------- */
+/*@m calculator*//* ---------------- mortgage calculator ---------------- */
 function calc() {
   const c = $('[data-calc]'); if (!c) return;
   const q = new URLSearchParams(location.search);
@@ -1142,7 +1142,7 @@ function calc() {
   const strip = $('.calc-strip', c), out = $('.calc-out', c);
   if (strip && out && 'IntersectionObserver' in window) new IntersectionObserver(([e]) => strip.classList.toggle('is-off', e.isIntersecting), { threshold: .15 }).observe(out);
 }
-
+/*@/m*/
 /* ---------------- Leaflet maps (local OpenStreetMap tiles) ---------------- */
 // Round 1 D06: under 600 px no Leaflet map is created (the page shows its chip list, address card or city card instead);
 // a window that grows past 600 px creates its maps then.
@@ -1235,7 +1235,7 @@ function fitWord() {
   let t = 0; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(fit, 150); });
 }
 
-/* ---------------- map.js (the 3D valleys), fetched only when the valleys come near (speed fix 3, 2026-10-19) ---------------- */
+/*@m terrainMap*//* ---------------- map.js (the 3D valleys), fetched only when the valleys come near (speed fix 3, 2026-10-19) ---------------- */
 // The page names the bundle in body[data-map3d]; it is added when the valleys section is within one and a half screens.
 // Where map.js would keep the still anyway (static page, phones under 600 px) it is never fetched, and the section says
 // why exactly as map.js would. ?capture (stills.mjs) loads it at once.
@@ -1254,18 +1254,18 @@ function fitWord() {
   }
 }
 
-/* ---------------- boot ---------------- */
+/*@/m*//* ---------------- boot ---------------- */
 // Round 1 D23: each motion part runs on its own (one failing never stops the others), and if any of them failed, or the
 // boot never finished, every hidden start state is lifted after 4 s (html.reveal-safe), so no content stays invisible.
 const safely = (name, fn) => { try { fn(); return true; } catch (err) { console.warn(`$$pfx: ${name} failed`, err); return false; } };
 Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]).then(() => root.classList.add('fonts'));
-[heroFilm, bgFilms, rails, quotes, marquee, quoteCards, guideNav, lightbox, pagers, filters, chips, forms, calc, maps, films, bioFold, wideOpen, fitWord].forEach((f) => safely(f.name, f));
+[/*@m film*/heroFilm, bgFilms, /*@/m*/rails, quotes, marquee, quoteCards, guideNav, lightbox, pagers, filters, chips, forms, /*@m calculator*/calc, /*@/m*/maps, /*@m film*/films, /*@/m*/bioFold, wideOpen, fitWord].forEach((f) => safely(f.name, f));
 let booted = !MOTION;
 if (MOTION) {
   // lines are split after the fonts arrive, so the breaks are the real ones; the wait is capped at 800 ms so the first view is never held back longer
   Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 800))]).then(() => {
-    const ok = [safely('stacks', stacks), safely('reveals', reveals), safely('valleys', valleys)];
-    if (!ok[2]) $('[data-valleys]')?.classList.add('v-fallback');
+    const ok = [safely('stacks', stacks), safely('reveals', reveals)/*@m terrainMap*/, safely('valleys', valleys)/*@/m*/];
+    /*@m terrainMap*/if (!ok[2]) $('[data-valleys]')?.classList.add('v-fallback');/*@/m*/
     booted = ok.every(Boolean);
     safely('refresh', () => ScrollTrigger.refresh());
   });

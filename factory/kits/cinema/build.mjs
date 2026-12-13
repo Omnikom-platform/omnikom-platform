@@ -23,7 +23,8 @@ import { makeCrops } from './crops.mjs';
 import { reachSay } from './places.mjs';
 import { MAKE, FORCE, noteMissing, needMedia, onLateStop } from './media-io.mjs';
 import { SRC, STATIC, BUILD_DATA, OUT_DIR, prepareOut, syncStatic } from './out.mjs';
-import { PACK_DIR, META_DIR, DEPS_DIR, TEXT, PFX, PACK, T, ID, DATA, escRe } from './pack.mjs';
+import { PACK_DIR, META_DIR, DEPS_DIR, TEXT, PFX, PACK, T, ID, DATA, escRe, need } from './pack.mjs';
+import { MOD, OFF, stripModules, cssDrop, keyframesDrop } from './modules.mjs';
 // the phone map's names are packed here, once per build, from the measured poses (proof/fixtures/map-pack-b3.json: the
 // panel, the still's pose and each name's size at 320, 360 and 390 px). valleys() prints the result into the page; app.js reads it and packs nothing.
 // The result is kept in .deps by the hash of its inputs (26 s to pack), so the same inputs give the same bytes.
@@ -164,9 +165,10 @@ const HERO = path.join(SRC, 'assets', 'site-media', 'hero');
 // the film is made only in a media-gen run (CINEMA_MEDIA_MAKE=1); a build records a missing hero file and stops
 // with exit 1 at needMedia() below, before any page is written
 const HERO_FILES = ['wide.webm', 'wide.mp4', 'wide-720.mp4', 'tall.webm', 'tall.mp4', 'phone.webm', 'phone.mp4', 'wide.jpg', 'tall.jpg', 'band.webm', 'band.mp4', 'band.jpg'].map(f => path.join(HERO, `hero-${f}`));
-if (!MAKE()) HERO_FILES.forEach(noteMissing);
+if (!MOD('film')) { /* film off: no film file is needed */ }
+else if (!MAKE()) HERO_FILES.forEach(noteMissing);
 else if (FORCE() || !HERO_FILES.every(f => fs.existsSync(f))) toolMissing('film.mjs');
-if (!fs.existsSync(path.join(PACK_DIR, 'src', 'terrain-data.js')) || !fs.existsSync(path.join(STATIC, 'assets', 'v4', 'contours.svg'))) toolMissing('terrain.mjs');
+if (MOD('terrainMap') && (!fs.existsSync(path.join(PACK_DIR, 'src', 'terrain-data.js')) || !fs.existsSync(path.join(STATIC, 'assets', 'v4', 'contours.svg')))) toolMissing('terrain.mjs');
 
 // clean crops of marked listing photos (crops.mjs, ffmpeg) when missing
 makeCrops();
@@ -181,7 +183,7 @@ const OUT = path.join(SITE, 'assets', 'v4'); fs.mkdirSync(OUT, { recursive: true
 const flatText = (o, p = '') => Object.entries(o).flatMap(([k, v]) => typeof v === 'string' ? [[p + k, v]] : flatText(v, p + k + '.'));
 const CLIENT_TEXT = new Map(flatText(TEXT.client || {}));
 const dataAt = (k) => k.split('.').reduce((o, p) => { if (o === undefined || !(p in Object(o))) throw new Error('cinema kit: the pack lacks data.' + k); return o[p]; }, PACK.data || {});
-const fillClient = (s) => s.split('$$pfx').join(PFX).replace(/__DATA__\.([A-Za-z0-9_.]+[A-Za-z0-9_])/g, (m, k) => JSON.stringify(dataAt(k))).replace(/__TEXT__\.([A-Za-z0-9_.]+)/g, (m, k) => {
+const fillClient = (s) => stripModules(s).split('[data-chat-cfg]').join(MOD('chat') ? '[data-chat-cfg]' : '[data-site-cfg]').split('$$pfx').join(PFX).replace(/__DATA__\.([A-Za-z0-9_.]+[A-Za-z0-9_])/g, (m, k) => JSON.stringify(dataAt(k))).replace(/__TEXT__\.([A-Za-z0-9_.]+)/g, (m, k) => {
   if (!CLIENT_TEXT.has(k)) throw new Error('cinema kit: the pack lacks text.client.' + k);
   return JSON.stringify(CLIENT_TEXT.get(k));
 });
@@ -197,8 +199,8 @@ const pkgOf = n => JSON.parse(fs.readFileSync(path.join(DEPS, 'node_modules', n,
 const LIBNOTE = (g => '/*! GSAP ' + g.version + ' (gsap, ScrollTrigger, SplitText), ' + g.homepage + ' | (c) GreenSock, Inc. | ' + g.license + ' | assets/licences/gsap-licence.txt */')(pkgOf('gsap')) + '\n'
   + (l => '/*! Lenis ' + l.version + ', ' + l.homepage + ' | (c) darkroom.engineering | ' + l.license + ' licence | assets/licences/lenis-licence.txt */')(pkgOf('lenis'));
 await build({ ...common, banner: { js: LIBNOTE }, entryPoints: [path.join(HERE, 'src', 'app.js')], outfile: path.join(RAW, 'app.js') });
-await build({ ...common, entryPoints: [path.join(HERE, 'src', 'map.js')], outfile: path.join(RAW, 'map.js') });
-await build({ ...common, entryPoints: [path.join(HERE, 'src', 'chat.js')], outfile: path.join(RAW, 'chat.js') });   // the booking chat, loaded on its first open
+if (MOD('terrainMap')) await build({ ...common, entryPoints: [path.join(HERE, 'src', 'map.js')], outfile: path.join(RAW, 'map.js') });
+if (MOD('chat')) await build({ ...common, entryPoints: [path.join(HERE, 'src', 'chat.js')], outfile: path.join(RAW, 'chat.js') });   // the booking chat, loaded on its first open
 // round 1 D03: every :hover selector is moved into @media (hover: hover) and (pointer: fine), so a tap on a phone never
 // leaves a zoomed photo, a fill or a moved line behind; the :focus-visible half of each rule stays outside. The source
 // keeps hover and focus side by side for readability; this pass splits them at build time.
@@ -219,8 +221,9 @@ function gateHover(css) {
   const split = (s) => { const out = []; let d = 0, cur = ''; for (const ch of s) { if (ch === '(' || ch === '[') d++; else if (ch === ')' || ch === ']') d--; if (ch === ',' && !d) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
   const emit = (nodes) => nodes.map((n) => {
     if (n.kids) return `${n.at}{${emit(n.kids)}}`;
-    if (n.sel.startsWith('@')) return `${n.sel}{${n.body}}`;
-    const parts = split(n.sel), hov = parts.filter((p) => p.includes(':hover')), rest = parts.filter((p) => !p.includes(':hover'));
+    if (n.sel.startsWith('@')) return keyframesDrop(n.sel) ? '' : `${n.sel}{${n.body}}`;
+    const kept = cssDrop(n.sel); if (!kept) return '';
+    const parts = split(kept), hov = parts.filter((p) => p.includes(':hover')), rest = parts.filter((p) => !p.includes(':hover'));
     return (rest.length ? `${rest.join(',')}{${n.body}}` : '') + (hov.length ? `@media (hover: hover) and (pointer: fine){${hov.join(',')}{${n.body}}}` : '');
   }).join('\n');
   return emit(parse(css));
@@ -251,8 +254,8 @@ for (const [, u] of fontsCss.matchAll(/url\("([^"]+)"\)/g)) if (!fs.existsSync(p
 // PRF-006: the @font-face rules are part of site.css (a render-blocking <link> the preload scanner sees), not a second stylesheet
 // that the page would discover only after the first one: HTML, then site.css, then the font files.
 fs.appendFileSync(path.join(RAW, 'site.css'), fontsCss.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, ''));
-VER.v = createHash('sha256').update(fs.readFileSync(path.join(RAW, 'app.js'))).update(fs.readFileSync(path.join(RAW, 'map.js'))).update(fs.readFileSync(path.join(RAW, 'chat.js'))).update(fs.readFileSync(path.join(RAW, 'site.css'))).digest('hex').slice(0, 10);
-for (const [k, n] of [['app', 'app.js'], ['map', 'map.js'], ['chat', 'chat.js'], ['css', 'site.css']]) V[k] = 'assets/v4/' + emitHashed(OUT, n, fs.readFileSync(path.join(RAW, n)));
+VER.v = createHash('sha256').update(fs.readFileSync(path.join(RAW, 'app.js'))).update(MOD('terrainMap') ? fs.readFileSync(path.join(RAW, 'map.js')) : '').update(MOD('chat') ? fs.readFileSync(path.join(RAW, 'chat.js')) : '').update(fs.readFileSync(path.join(RAW, 'site.css'))).digest('hex').slice(0, 10);
+for (const [k, n] of [['app', 'app.js'], ['map', 'map.js'], ['chat', 'chat.js'], ['css', 'site.css']].filter(([k]) => (k !== 'chat' || MOD('chat')) && (k !== 'map' || MOD('terrainMap')))) V[k] = 'assets/v4/' + emitHashed(OUT, n, fs.readFileSync(path.join(RAW, n)));
 fs.rmSync(RAW, { recursive: true, force: true });
 // The map library (Leaflet), served from the site itself since 2026-11-14: it came from cdnjs.cloudflare.com, a third party
 // on every city page and a style sheet from another host ahead of the first paint. The files in vendor are the ones
@@ -329,7 +332,7 @@ written.length = 0; REG.reset(); FEED.length = 0;
 const cleanPages = () => { for (const e of fs.readdirSync(SITE)) { if (e.startsWith('.') || ['assets', '_build', '_shots', 'CREDITS.md', 'render.json'].includes(e)) continue; fs.rmSync(path.join(SITE, e), { recursive: true, force: true }); } };
 cleanPages(); onLateStop(cleanPages);   // a phone crop found missing while a page renders stops the build and takes the pages written so far away
 fs.writeFileSync(path.join(SITE, 'third-party.json'), THIRD_PARTY);   // the signer's declaration of the map library (made above)
-const PINS = fs.existsSync(STILLS) ? JSON.parse(fs.readFileSync(STILLS, 'utf8')) : null;
+const PINS = MOD('terrainMap') && fs.existsSync(STILLS) ? JSON.parse(fs.readFileSync(STILLS, 'utf8')) : null;
 
 const L = D.listings.slice().sort((a, b) => (a.status === 'Sold') - (b.status === 'Sold') || (new Date(b.dateSold || '2100-01-01') - new Date(a.dateSold || '2100-01-01')));
 const active = L.filter(l => l.status !== 'Sold');
@@ -451,7 +454,7 @@ const ALLP = POSTS.concat(GUIDE_POSTS).map((p, i) => ({ p, i, iso: isoDate(p.dat
 const postsIn = s => ALLP.filter(p => p.city === s).length;
 // ONE market post a month on all eleven cities (seo-pages/market/, written by market-post.mjs). Each is drawn from
 // its own month's snapshot in data/market-months/, so an old post never moves with a newer market.json.
-const MARKET = (fs.existsSync(path.join(PACK_DIR, 'seo-pages', 'market')) ? fs.readdirSync(path.join(PACK_DIR, 'seo-pages', 'market')).filter(x => x.endsWith('.md')).sort() : []).map(x => {
+const MARKET = (MOD('marketData') && fs.existsSync(path.join(PACK_DIR, 'seo-pages', 'market')) ? fs.readdirSync(path.join(PACK_DIR, 'seo-pages', 'market')).filter(x => x.endsWith('.md')).sort() : []).map(x => {
   const n = `market/${x}`, ym = (/^data:\s*(\d{4}-\d\d)\s*$/m.exec(fs.readFileSync(path.join(PACK_DIR, 'seo-pages', n), 'utf8')) || [])[1], sp = path.join(PACK_DIR, 'data', 'market-months', `${ym}.json`);
   if (!ym || !fs.existsSync(sp)) throw new Error(`seo-pages/${n}: no data month, or no snapshot data/market-months/${ym}.json`);
   const snap = JSON.parse(fs.readFileSync(sp, 'utf8').replace(/^\uFEFF/, ''));
@@ -478,7 +481,8 @@ const CALC0 = (() => {
 })();
 // C: h1 (F47) makes the calculator the page's head (crumbs, eyebrow, H1, one lede); act (F13) puts the next step in the
 // result panel; a mortgage-insurance row (F51); a share link for the estimate (F52); a hint when the rate is over 20% (F50)
-const calcBlock = (r, { id = 'calc', eb = 'Mortgage calculator', h = 'What would it cost a month?', p = 'Estimate a monthly payment: principal and interest, property tax, insurance and HOA dues. The numbers update as you type.', cls = 'band-stone', foot = '', h1 = false, crumbsHtml = '', act = '' } = {}) => `<section class="sec calc-sec ${cls}${h1 ? ' calc-top' : ''}" id="${id}" aria-labelledby="${h1 ? 'h1' : id + '-h'}">
+const calcBlock = (r, o) => (MOD('calculator') ? calcBlockOn(r, o) : '');
+const calcBlockOn = (r, { id = 'calc', eb = 'Mortgage calculator', h = 'What would it cost a month?', p = 'Estimate a monthly payment: principal and interest, property tax, insurance and HOA dues. The numbers update as you type.', cls = 'band-stone', foot = '', h1 = false, crumbsHtml = '', act = '' } = {}) => `<section class="sec calc-sec ${cls}${h1 ? ' calc-top' : ''}" id="${id}" aria-labelledby="${h1 ? 'h1' : id + '-h'}">
   <div class="wrap">
     <div class="sec-head"><div>${crumbsHtml}<p class="eyebrow">${eb}</p>${h1 ? `<h1 id="h1" class="calc-h1" data-r="hero">${h}</h1>` : `<h2 id="${id}-h" data-r="lines">${h}</h2>`}</div><p>${p}</p></div>
     <div class="calc" data-calc>
@@ -545,7 +549,8 @@ const ANCHOR = DATA.build.anchor;   // v5.2: a city, a city and a city left of t
 const PRI = [T("identity.PRI.s01"), T("identity.PRI.s02"), T("identity.PRI.s03"), T("identity.PRI.s04"), T("identity.PRI.s05"), T("identity.PRI.s06"), T("identity.PRI.s07"), T("identity.PRI.s08"), T("identity.PRI.s09"), T("identity.PRI.s10"), T("identity.PRI.s11")];
 // a city not in PRI takes the next places after it, in list order (never -1, never shared)
 const priOf = s => { const i = PRI.indexOf(s); return i >= 0 ? i : PRI.length + Object.keys(CITY).filter(x => !PRI.includes(x)).indexOf(s); };
-const valleys = (r, { hub = false } = {}) => {
+const valleys = (r, o) => (MOD('terrainMap') ? valleysOn(r, o) : '');
+const valleysOn = (r, { hub = false } = {}) => {
   // labels near the right edge of the still sit on the left of their light (flip), so none is cut by the screen edge
   // round 1 D10: each label has its own side (a city left, a city right with a short leader, a city below, a city
   // above, a city right); a collision pass (app.js for the still, map.js for the 3D) hides the lower-priority label of
@@ -597,7 +602,7 @@ const valleys = (r, { hub = false } = {}) => {
 const heroFilm = r => `<section class="hero" aria-labelledby="h1" data-hero data-pin>
   <div class="hero-media">
     <picture class="hero-poster"><source media="(max-width: 599px) and (orientation: portrait)" type="image/webp" srcset="${r}assets/site-media/phone/hero/hero-tall.webp"><source media="(max-aspect-ratio: 4/5)" type="image/webp" srcset="${r}assets/site-media/hero/hero-tall.webp"><source media="(max-aspect-ratio: 4/5)" srcset="${r}assets/site-media/hero/hero-tall.jpg"><source type="image/webp" srcset="${r}assets/site-media/hero/hero-wide.webp"><img src="${r}assets/site-media/hero/hero-wide.jpg" width="1920" height="1080" alt="" fetchpriority="high" data-h></picture>
-    <video class="hero-video" muted loop playsinline preload="none" data-wide="${r}assets/site-media/hero/hero-wide" data-mid="${r}assets/site-media/hero/hero-wide-720" data-tall="${r}assets/site-media/hero/hero-tall" data-phone="${r}assets/site-media/hero/hero-phone" aria-hidden="true"></video>
+${MOD('film') ? `    <video class="hero-video" muted loop playsinline preload="none" data-wide="${r}assets/site-media/hero/hero-wide" data-mid="${r}assets/site-media/hero/hero-wide-720" data-tall="${r}assets/site-media/hero/hero-tall" data-phone="${r}assets/site-media/hero/hero-phone" aria-hidden="true"></video>` : ''}
   </div>
   <div class="hero-shade" aria-hidden="true"></div>
   <div class="hero-fade"><div class="hero-in">
@@ -607,14 +612,14 @@ const heroFilm = r => `<section class="hero" aria-labelledby="h1" data-hero data
     <div class="hero-cta"><a class="btn btn-paper" href="${ROUTES.buy}">Buy ${ARROW}</a><a class="btn btn-ghost-light" href="${ROUTES.sell}">Sell ${ARROW}</a></div>
   </div></div>
   <div class="hero-foot">
-    <p class="hero-film">Filmed over her valleys <span aria-hidden="true">·</span>${T("home.heroFilm.s07")}</p>
+${MOD('film') ? `    <p class="hero-film">Filmed over her valleys <span aria-hidden="true">·</span>${T("home.heroFilm.s07")}</p>` : ''}
     <a class="hero-scroll" href="#purpose"><span>Scroll</span><b aria-hidden="true"><i></i></b></a>
-    <button class="hero-pause" type="button" data-pause aria-pressed="false"><span class="hp-ico" aria-hidden="true"><i></i><i></i></span><span class="hp-t">Pause film</span></button>
+${MOD('film') ? `    <button class="hero-pause" type="button" data-pause aria-pressed="false"><span class="hp-ico" aria-hidden="true"><i></i><i></i></span><span class="hp-t">Pause film</span></button>` : ''}
   </div>
 </section>`;
 
 page({
-  file: 'index.html', over: true, leaflet: false, map3d: true, bodyClass: 'home',
+  file: 'index.html', over: true, leaflet: false, map3d: MOD('terrainMap'), bodyClass: 'home',
   title: T("home.heroFilm.title"),   // A (FIXES.md line 11, decision 4)
   desc: T("home.heroFilm.desc"),
   ld: [agentLd],
@@ -627,7 +632,7 @@ ${heroFilm(r)}
     <h2 id="purpose-h" class="statement" data-r="lines">Buying, selling, and planning <em>with</em> purpose</h2>
     <p class="purpose-lede${lc(D.intro)}" data-r="up">${esc(D.intro)}</p>
     <div class="paths">
-      <div class="path path-a">${M['m/office'] ? frame(r, 'm/office', 'A bright home office with a marble-and-wood desk and tall windows', { sizes: '(max-width: 900px) 100vw, 46vw', max: 1600, par: '0.08', attrs: 'fetchpriority="low"' }) : ''}<a class="path-cover" href="${L.length ? 'properties/' : ROUTES.buy}" tabindex="-1" aria-hidden="true" aria-label="Find the right home"></a><span class="path-body"><span class="eyebrow"><span class="eb-n">01</span>Buy</span><span class="path-t">Find the right home</span><span class="path-d">The ten steps from research to keys, a payment calculator, and guides to every community.</span><span class="path-links">${L.length ? `<a class="tlink" href="properties/">Browse her homes ${ARROW}</a><a class="tlink tl-2" href="${ROUTES.buy}">The buyer’s guide ${ARROW}</a>` : `<a class="tlink" href="${ROUTES.buy}">The buyer’s guide ${ARROW}</a><a class="tlink tl-2" href="neighborhoods/">Neighborhood guides ${ARROW}</a>`}</span></span></div>
+      <div class="path path-a">${M['m/office'] ? frame(r, 'm/office', 'A bright home office with a marble-and-wood desk and tall windows', { sizes: '(max-width: 900px) 100vw, 46vw', max: 1600, par: '0.08', attrs: 'fetchpriority="low"' }) : ''}<a class="path-cover" href="${L.length ? 'properties/' : ROUTES.buy}" tabindex="-1" aria-hidden="true" aria-label="Find the right home"></a><span class="path-body"><span class="eyebrow"><span class="eb-n">01</span>Buy</span><span class="path-t">Find the right home</span><span class="path-d">The ten steps from research to keys, ${MOD('calculator') ? 'a payment calculator, ' : ''}and guides to every community.</span><span class="path-links">${L.length ? `<a class="tlink" href="properties/">Browse her homes ${ARROW}</a><a class="tlink tl-2" href="${ROUTES.buy}">The buyer’s guide ${ARROW}</a>` : `<a class="tlink" href="${ROUTES.buy}">The buyer’s guide ${ARROW}</a><a class="tlink tl-2" href="neighborhoods/">Neighborhood guides ${ARROW}</a>`}</span></span></div>
       <a class="path path-b" href="${ROUTES.value}">${M['m/aerialPool'] ? frame(r, 'm/aerialPool', 'Aerial view of a tile-roofed home with a pool among green hills', { sizes: '(max-width: 900px) 100vw, 40vw', max: 1600, attrs: 'fetchpriority="low"' }) : ''}<span class="path-body"><span class="eyebrow"><span class="eb-n">02</span>Sell</span><span class="path-t">Know what it’s worth</span><span class="path-d">Start with a market analysis of your home, then follow the eight-step seller’s plan.</span><span class="tlink">Value my home ${ARROW}</span></span></a>
       <a class="path path-c" href="contact-us/">${frame(r, 'm/portraitBrick', T("home.heroFilm.s08"), { sizes: '(max-width: 900px) 100vw, 40vw', max: 1200, attrs: 'fetchpriority="low"' })}<span class="path-body"><span class="eyebrow"><span class="eb-n">03</span>Plan</span><span class="path-t">Talk it through</span><span class="path-d">Call or send a note. ${HOURS}.</span><span class="tlink">${T("home.heroFilm.s13", ARROW)}</span></span></a>
     </div>
@@ -688,7 +693,7 @@ ${HOME_POSTS.length ? `    <div class="journal-head"><div><p class="eyebrow">Jou
 </section>
 
 <section class="cta-band film" aria-labelledby="cta-h">
-  <div class="cta-media"><picture class="pic"><source type="image/webp" srcset="${r}assets/site-media/hero/hero-band.webp"><img src="${r}assets/site-media/hero/hero-band.jpg" width="1280" height="540" alt="" loading="lazy"></picture><video class="bgvid" muted loop playsinline preload="none" data-src="${r}assets/site-media/hero/hero-band" aria-hidden="true"></video></div>
+  <div class="cta-media"><picture class="pic"><source type="image/webp" srcset="${r}assets/site-media/hero/hero-band.webp"><img src="${r}assets/site-media/hero/hero-band.jpg" width="1280" height="540" alt="" loading="lazy"></picture>${MOD('film') ? `<video class="bgvid" muted loop playsinline preload="none" data-src="${r}assets/site-media/hero/hero-band" aria-hidden="true"></video>` : ''}</div>
   <div class="cta-in"><p class="eyebrow on-dark">Next step</p><h2 id="cta-h" data-r="lines">Let’s build your next chapter together</h2><p class="cta-p" data-r="up">${T("home.heroFilm.s18")}</p><div class="actions center" data-r="up"><a class="btn btn-paper" href="contact-us/">${T("home.heroFilm.s19", ARROW)}</a></div></div>
 </section>
 
@@ -841,7 +846,7 @@ ${keys.length > 3 ? `<section class="pd-mosaic" aria-label="Photos">
       <dl class="facts-table">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${groups.length ? `<details class="pd-more" open data-wide-open><summary><h2 class="h-sub">Property details</h2></summary><div class="amen">${groups.map(g => `<div class="amen-g"><h3>${esc(g.group)}</h3><dl>${g.rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div>`).join('')}</div></details>` : ''}
       ${l.lat ? `<h2 class="h-sub">Location</h2><div class="loc">${addrCard(r, l)}<div class="map" data-map="${mapAttr({ points: [{ lat: l.lat, lng: l.lng, label: l.street, sub: `${l.city}, CA`, kind: 'home' }] }, { c: [l.lat, l.lng], z: 13, w: 1100, h: 480, drag: false })}" data-tiles="${r}assets/site-media/relief/" role="region" aria-label="Map showing ${esc(l.street)}"></div></div><p class="map-note">${esc(l.location)}</p>` : ''}
-      ${!sold ? `<p class="pd-calc">Estimate a monthly payment for this home: <a class="tlink" href="${r}${ROUTES.calc}?price=${money(l.price)}#calc">open the mortgage calculator ${ARROW}</a></p>` : ''}
+      ${!sold && MOD('calculator') ? `<p class="pd-calc">Estimate a monthly payment for this home: <a class="tlink" href="${r}${ROUTES.calc}?price=${money(l.price)}#calc">open the mortgage calculator ${ARROW}</a></p>` : ''}
     </div>
     ${T("property.priceBar.s06")}
       <div class="pd-sticky">
@@ -882,7 +887,7 @@ ${sold ? ctaBand(r, { h: 'Looking for a home like this one?', p: T("property.pri
 // NEIGHBORHOODS HUB + 11 CITY PAGES
 // =====================================================================
 page({
-  file: 'neighborhoods/index.html', sec: 'neighborhoods/', over: true, map3d: true, bodyClass: 'hub',
+  file: 'neighborhoods/index.html', sec: 'neighborhoods/', over: true, map3d: MOD('terrainMap'), bodyClass: 'hub',
   // the regions join the title only while it fits the 60-character limit (lib.mjs page())
   title: ((t) => (t.length <= 60 ? t : `Neighborhood Guides: ${nCities()} Cities`))(`Neighborhood Guides: ${nCities()} Cities, ${regionSay('&')}`),
   desc: hubDesc({ n: nCities(), first: Object.values(CITY)[0].name, last: Object.values(CITY).at(-1).name, says: VALLEYS.map(v => v.say) }),   // C (F123)
@@ -931,8 +936,8 @@ const INTENTS = ['sell', 'buy'];
 const HELD_NOINDEX = new Set(JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'data', 'areas-2026-12', 'held-noindex.json'), 'utf8')).pages);
 const hasSeo = f => fs.existsSync(path.join(PACK_DIR, 'seo-pages', f));
 const INTENT_OK = Object.fromEntries(INTENTS.map(i => [i, Object.keys(CITY).filter(s => hasSeo(`${i}/${s}.md`))]));
-const HV_OK = s => hasSeo(`home-value/${s}.md`);
-const ML_ROOT = T("hub.ML_ROOT.s01");
+const HV_OK = s => MOD('marketData') && hasSeo(`home-value/${s}.md`);
+const ML_ROOT = 'https://' + need('hosts.mls') + '/';
 const mlUrl = name => `${ML_ROOT}search/For_Sale/${encodeURIComponent(name).replace(/%20/g, '+')}_3_CA`;
 const mlLink = (name, cls = 'tlink') => `<a class="${cls}" href="${esc(mlUrl(name))}" rel="noopener">Search homes in ${esc(name)}${cls === 'tlink' ? ' ' + ARROW : ''}</a>`;
 const intentChips = (r, intent) => INTENT_OK[intent].length ? `<section class="sec-tight hv-cities intent-cities" aria-labelledby="ic-${intent}-h"><div class="wrap"><p class="eyebrow">By city</p><h2 id="ic-${intent}-h">${intent === 'sell' ? 'Selling' : 'Buying'} a home, city by city</h2><ul class="chips">${INTENT_OK[intent].map(s => `<li><a href="${r}${intent}/${s}/">${CITY[s].name}</a></li>`).join('')}</ul></div></section>` : '';
@@ -996,7 +1001,7 @@ ${askBand(r, { flow: 'city', p: 'ca', cls: 'sec band-stone city-ask', u: Math.ma
 ${own(r)}
 ${T("hub.mrows.s05", esc(c.name))}
 ${cityNext(r, s, c)}
-<section class="sec city-market" id="market" aria-labelledby="gl-h">
+${MOD('marketData') ? `<section class="sec city-market" id="market" aria-labelledby="gl-h">
   <div class="wrap city-grid solo">
     <aside class="glance" aria-labelledby="gl-h">
       ${FROM_SITE}
@@ -1008,7 +1013,7 @@ ${cityNext(r, s, c)}
       <p class="cmp-line"><a class="tlink on-dark" href="${r}relocating/">Compare the ${numWord(nCities())} cities ${ARROW}</a></p>
     </aside>
   </div>
-</section>
+</section>` : ''}
 ${near.length ? `<section class="sec band-stone" aria-labelledby="hh-h">
   <div class="wrap"><div class="sec-head"><div><h2 id="hh-h" data-r="lines">${here.length ? `${T("hub.mrows.s03", c.name)}` : `${T("hub.mrows.tpl")}`}</h2></div></div>
   <div class="lgrid n${near.length}" data-r="stagger">${near.map(l => listingCard(r, l, { attrs: false, sizes: '(max-width: 599px) 80vw, (max-width: 1100px) 50vw, 33vw' })).join('')}</div></div>
@@ -1166,7 +1171,7 @@ const GUIDE_H = { 'how-much-does-a-real-estate-agent-cost/': 'How much does a re
 const moreGuides = (r, eb, list) => `<section class="sec-tight more-guides" aria-label="Guides ${eb.toLowerCase()}"><div class="wrap"><div class="prose"><p class="eyebrow">Guides ${eb.toLowerCase()}</p><ul>${list.map(u => `<li><a href="${r}${u}">${GUIDE_H[u]}</a></li>`).join('')}</ul></div></div></section>`;
 const BUDGETS = ['Under $500,000', '$500,000 to $750,000', '$750,000 to $1,000,000', '$1,000,000 to $1,500,000', '$1,500,000 to $2,000,000', 'Over $2,000,000', 'Not sure yet'];
 // B (P2-G2#6): /relocating/ asks where the visitor is moving from, and the form takes it (an answer, as area is)
-const buyerSection = (r, { chips = '<li><a href="#guide">Buyer’s guide</a></li><li><a href="#calc">Mortgage calculator</a></li>', from = false } = {}) => `<section class="sec band-stone buyer-ask" id="looking" aria-labelledby="look-h">
+const buyerSection = (r, { chips = '<li><a href="#guide">Buyer’s guide</a></li>' + (MOD('calculator') ? '<li><a href="#calc">Mortgage calculator</a></li>' : ''), from = false } = {}) => `<section class="sec band-stone buyer-ask" id="looking" aria-labelledby="look-h">
   <div class="wrap form-wrap">
     <div class="form-side"><p class="eyebrow">Buyers</p><h2 id="look-h" data-r="lines">${T("guides.buyerSection.s01")}</h2><p class="lede" data-r="up">Where you want to live, your budget and when you plan to move are enough to start.</p>
       <p class="eyebrow next-h">Or start here</p><ul class="chips">${chips}</ul></div>
@@ -1339,8 +1344,8 @@ ${askForm(r, head, c ? { head: `${T("intent.i.s01")}<span class="ask-nw">about $
 const SEO_PAGES = [
   { file: 'how-much-does-a-real-estate-agent-cost/index.html', src: 'questions/realtor-cost.md', sec: '', trail: [['Home', ''], ['Agent cost']], act: [T("intent.SEO_PAGES.s01"), '#ask'], form: r => askForm(r, 'How much does a real estate agent cost in California?', { head: (T("intent.SEO_PAGES.head") + '<span class="ask-nw">her fee</span>'), lede: T("intent.SEO_PAGES.lede"), u: 12 }) },
   { file: 'sell-your-house-without-an-agent/index.html', src: 'questions/sell-without-agent.md', sec: ROUTES.sell, trail: [['Home', ''], ['Sell', ROUTES.sell], ['Without an agent']], act: ['Get a price for your home', '#value'], form: r => valueSection(r, { eb: 'Step 1, done for you', h: 'Get your price right before you list', lede: T("intent.SEO_PAGES.lede_2"), more: `<a class="tlink" href="${r}${ROUTES.value}">How a home valuation works ${ARROW}</a>` }) },
-  { file: 'first-time-home-buyer/index.html', src: 'guides/first-time-buyer.md', sec: ROUTES.buy, trail: [['Home', ''], ['Buy', ROUTES.buy], ['First-time buyers']], act: [T("intent.SEO_PAGES.s02"), '#looking'], form: r => buyerSection(r, { chips: `<li><a href="${r}buy/#guide">Buyer’s guide</a></li><li><a href="${r}${ROUTES.calc}">Mortgage calculator</a></li>` }) },
-  { file: 'relocating/index.html', src: 'guides/relocating.md', sec: ROUTES.buy, trail: [['Home', ''], ['Buy', ROUTES.buy], ['Relocating']], act: [T("intent.SEO_PAGES.s03"), '#looking'], form: r => buyerSection(r, { from: true, chips: `<li><a href="${r}neighborhoods/">The ${numWord(nCities())} cities</a></li>${MARKET_NEW ? `<li><a href="${marketHref(r)}">${esc(MARKET_NEW.fm.h1 || MARKET_NEW.fm.title)}</a></li>` : ''}<li><a href="${r}${ROUTES.calc}">Mortgage calculator</a></li>` }) },
+  { file: 'first-time-home-buyer/index.html', src: 'guides/first-time-buyer.md', sec: ROUTES.buy, trail: [['Home', ''], ['Buy', ROUTES.buy], ['First-time buyers']], act: [T("intent.SEO_PAGES.s02"), '#looking'], form: r => buyerSection(r, { chips: `<li><a href="${r}buy/#guide">Buyer’s guide</a></li>${MOD('calculator') ? `<li><a href="${r}${ROUTES.calc}">Mortgage calculator</a></li>` : ''}` }) },
+  { file: 'relocating/index.html', src: 'guides/relocating.md', sec: ROUTES.buy, trail: [['Home', ''], ['Buy', ROUTES.buy], ['Relocating']], act: [T("intent.SEO_PAGES.s03"), '#looking'], form: r => buyerSection(r, { from: true, chips: `<li><a href="${r}neighborhoods/">The ${numWord(nCities())} cities</a></li>${MARKET_NEW ? `<li><a href="${marketHref(r)}">${esc(MARKET_NEW.fm.h1 || MARKET_NEW.fm.title)}</a></li>` : ''}${MOD('calculator') ? `<li><a href="${r}${ROUTES.calc}">Mortgage calculator</a></li>` : ''}` }) },
 ];
 // the article flow's enquiry band (as on her articles), the page's question sent with the lead as its answer
 function askForm(r, topic, o = {}) { return askBand(r, { flow: 'article', p: 'ar', cls: 'sec band-stone city-ask', u: o.u || 13, head: o.head || (T("intent.askForm.s01") + '<span class="ask-nw">a message</span>'), lede: o.lede || T("intent.askForm.s02"), hidden: `<input type="hidden" name="article" value="${esc(topic)}" data-answer>` }); }
@@ -1367,14 +1372,14 @@ ${prose(md(f.body.slice(cut), r), 'sec-tight seo-sources')}
 // full step on Buy, so the guide's text is not repeated in full on a second page
 const firstSentences = (s, n = 2) => (String(s).match(/[^.!?]+[.!?]+(\s|$)/g) || [s]).slice(0, n).join('').trim();
 const BUDGET_STEPS = [2, 3].map(n => ({ n, ...D.buyersGuide.steps[n - 1] }));
-page({
+if (MOD('calculator')) page({
   file: 'mortgage-calculator/index.html', sec: ROUTES.calc,
   title: T("intent.BUDGET_STEPS.title"),
   desc: 'Estimate a monthly mortgage payment for a California home: principal and interest, property tax, insurance and HOA dues. The numbers update as you type.',
   // C30 (SE-101): no WebApplication node here: Google's Software App result needs offers and a rating or review, and this page has
   // neither to state. The page is described by its WebPage and BreadcrumbList nodes.
   main: r => `
-${calcBlock(r, { h1: true, crumbsHtml: crumbs(r, [['Home', ''], ['Buy', ROUTES.buy], ['Mortgage calculator']]), eb: 'Buy', h: 'California mortgage calculator', p: 'Estimate your mortgage payment: principal and interest, taxes, insurance and HOA dues. It updates as you type; nothing you enter is sent.', act: `<p class="calc-act"><a class="btn btn-paper" href="${r}contact-us/">${T("intent.BUDGET_STEPS.s01", ARROW)}</a>${LAUNCH ? `<button type="button" class="btn btn-ghost-light" data-chat-open data-chat-src="${r}${V.chat}" aria-haspopup="dialog">Plan a call</button>` : ''}</p>`, foot: `<p class="calc-link">${L.length ? `<a class="tlink" href="${r}properties/">Browse homes in your budget ${ARROW}</a>` : ''}<a class="tlink" href="${r}${ROUTES.buy}">The buyer’s guide ${ARROW}</a></p>` })}
+${calcBlock(r, { h1: true, crumbsHtml: crumbs(r, [['Home', ''], ['Buy', ROUTES.buy], ['Mortgage calculator']]), eb: 'Buy', h: 'California mortgage calculator', p: 'Estimate your mortgage payment: principal and interest, taxes, insurance and HOA dues. It updates as you type; nothing you enter is sent.', act: `<p class="calc-act"><a class="btn btn-paper" href="${r}contact-us/">${T("intent.BUDGET_STEPS.s01", ARROW)}</a>${LAUNCH && MOD('chat') ? `<button type="button" class="btn btn-ghost-light" data-chat-open data-chat-src="${r}${V.chat}" aria-haspopup="dialog">Plan a call</button>` : ''}</p>`, foot: `<p class="calc-link">${L.length ? `<a class="tlink" href="${r}properties/">Browse homes in your budget ${ARROW}</a>` : ''}<a class="tlink" href="${r}${ROUTES.buy}">The buyer’s guide ${ARROW}</a></p>` })}
 <section class="sec-tight calc-how" aria-labelledby="how-h">
   <div class="wrap"><div class="prose"><p class="eyebrow">The method</p><h2 id="how-h">How the estimate works</h2>
     <p>The loan is the home price less your down payment. Principal and interest is the standard fixed-rate payment on that loan, over the term you choose, at the rate you enter.</p>
@@ -1397,7 +1402,7 @@ page({
   title: T("about.BUDGET_STEPS.title"),
   // the search snippet names only what the page shows: no review, no "what clients say"; no credentials strip, no "her credentials"
   desc: `${T("about.BUDGET_STEPS.s01", (a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0])(['her story', 'her approach', ...(D.testimonials.length ? ['what clients say'] : []), ...(D.awards.length ? ['her credentials'] : [])]), numWord(nValleys()))}`,
-  ld: [crumbLd([['Home'], ['About']]), { '@context': 'https://schema.org', '@type': 'Person', name: T("about.BUDGET_STEPS.name"), jobTitle: 'Real Estate Advisor', worksFor: { '@type': 'Organization', name: T("about.BUDGET_STEPS.name_2") }, telephone: PHONE_LD, email: EMAIL, sameAs: [T("about.BUDGET_STEPS.s02"), T("about.BUDGET_STEPS.s03")] }],
+  ld: [crumbLd([['Home'], ['About']]), { '@context': 'https://schema.org', '@type': 'Person', name: T("about.BUDGET_STEPS.name"), jobTitle: 'Real Estate Advisor', worksFor: { '@type': 'Organization', name: T("about.BUDGET_STEPS.name_2") }, telephone: PHONE_LD, email: EMAIL, sameAs: [need('social.instagram'), need('social.facebook')] }],
   main: r => `
 <section class="profile-top" aria-labelledby="h1">
   <div class="profile-img">${frame(r, 'm/agentBg', T("about.BUDGET_STEPS.s04"), { sizes: '(max-width: 900px) 100vw, 50vw', eager: true, max: 1600, attrs: 'data-h' })}</div>
@@ -1417,12 +1422,12 @@ page({
     <div class="portrait-pair">${frame(r, 'm/portraitDress', T("about.BUDGET_STEPS.s05"), { sizes: '(max-width: 900px) 50vw, 22vw', max: 1200 })}${frame(r, 'm/portraitTeal', T("about.BUDGET_STEPS.s06"), { sizes: '(max-width: 900px) 50vw, 22vw', max: 1200, fcls: 'drop' })}</div>
   </div>
 </section>
-<section class="band-night sec" aria-labelledby="vid-h">
+${MOD('film') ? `<section class="band-night sec" aria-labelledby="vid-h">
   <div class="wrap split top">
     <div class="split-copy"><p class="eyebrow on-dark">Film</p><h2 id="vid-h" data-r="lines">From valley <em>to</em> valley</h2><p class="muted-dark">A short film across her valleys. Press play.</p></div>
     <div class="vid" data-vid><video class="profile-vid" controls muted preload="none" playsinline poster="${src(r, 'm/videoPoster', 800)}"><source src="${r}${M['file/video.webm'].src[0]}" type="video/webm"><source src="${r}${M['file/video.mp4'].src[0]}" type="video/mp4">Your browser cannot play this video.</video></div>
   </div>
-</section>
+</section>` : ''}
 <section class="sec" id="approach" aria-labelledby="ap-h"><span id="team"></span>
   <div class="wrap split top${M['m/team2'] ? '' : ' one'}">
     <div class="split-copy"><p class="eyebrow">Her approach</p><h2 id="ap-h" data-r="lines">${T("about.BUDGET_STEPS.s17")}</h2><dl class="approach">${D.approach.map((a, i) => `<div><dt><span>0${i + 1}</span>${esc(a.k)}</dt><dd>${esc(a.v.replace('{{reach}}', reachSay()))}</dd></div>`).join('')}</dl></div>
@@ -1524,7 +1529,7 @@ const SELL_POST = /sell|appraisal|preparing|timing|landlord|price|median|sold/;
 const artNext = b => { const c = b.city && CITY[b.city]; if (!c) return `<p class="art-next">Buying? Read <a href="{{R}}buy/">the buyer’s guide</a>. Selling? Ask <a href="{{R}}home-valuation/">what your home is worth</a>.</p>`;
   const hv = HV_CITIES.includes(b.city) ? `home-valuation/${b.city}/` : 'home-valuation/';
   return SELL_POST.test(b.slug) ? `<p class="art-next">Selling in ${c.name}? See <a href="{{R}}${hv}">what ${c.name} homes are worth</a> and <a href="{{R}}sell/">the seller’s guide</a>.</p>`
-    : `<p class="art-next">Buying in ${c.name}? Read <a href="{{R}}buy/">the buyer’s guide</a>, <a href="{{R}}neighborhoods/${b.city}/">${T("blog.hv.s01", c.name)}</a> and <a href="{{R}}${ROUTES.calc}">the mortgage calculator</a>.</p>`; };
+    : `<p class="art-next">Buying in ${c.name}? Read <a href="{{R}}buy/">the buyer’s guide</a>${MOD('calculator') ? ', ' : ' and '}<a href="{{R}}neighborhoods/${b.city}/">${T("blog.hv.s01", c.name)}</a>${MOD('calculator') ? ` and <a href="{{R}}${ROUTES.calc}">the mortgage calculator</a>` : ''}.</p>`; };
 // B (F37): a long article (4 sections or more) lists them under the byline, folded, on every width
 function artToc(body) { const hs = [...body.matchAll(/<h2 id="([^"]+)">([\s\S]*?)<\/h2>/g)]; return hs.length < 4 ? '' : `<nav class="art-toc" aria-label="In this article"><details><summary>In this article <span class="art-toc-n">${hs.length} sections</span></summary><ol>${hs.map(([, id, t]) => `<li><a href="#${id}">${t.replace(/<[^>]+>/g, '')}</a></li>`).join('')}</ol></details></nav>`; };
 for (const b of POSTS) {
@@ -1597,7 +1602,7 @@ page({
   </div>
 </section>
 <section class="next-strip band-stone" aria-label="Or start here">   <!-- OWNER M333 (2026-11-27): its own strip, out of the form's column, so the sticky heading has nothing to slide over -->
-  <div class="wrap form-next"><p class="eyebrow next-h">Or start here</p><ul class="chips"><li><a href="${r}${ROUTES.calc}">Mortgage calculator</a></li><li><a href="${r}${ROUTES.value}">Home valuation</a></li><li><a href="${r}${ROUTES.sell}">Seller’s guide</a></li><li><a href="${r}${ROUTES.buy}">Buyer’s guide</a></li></ul></div>
+  <div class="wrap form-next"><p class="eyebrow next-h">Or start here</p><ul class="chips">${MOD('calculator') ? `<li><a href="${r}${ROUTES.calc}">Mortgage calculator</a></li>` : ''}<li><a href="${r}${ROUTES.value}">Home valuation</a></li><li><a href="${r}${ROUTES.sell}">Seller’s guide</a></li><li><a href="${r}${ROUTES.buy}">Buyer’s guide</a></li></ul></div>
 </section>
 ${ctaBand(r, { primary: `<a class="btn btn-paper" href="mailto:${EMAIL}">${T("contact.modIso.s02", ARROW)}</a>` })}
 `,
@@ -1624,7 +1629,7 @@ return TILESET.size;
 if (!fs.existsSync(path.join(PACK_DIR, 'tables.json'))) toolMissing('tables.mjs');
 const tiles = pages();
 // ---------- 5. map stills ----------
-if (process.argv.includes('--stills') || !fs.existsSync(STILLS) || !fs.existsSync(path.join(STATIC, 'assets', 'v4', 'map-still-wide.jpg'))) {
+if (MOD('terrainMap') && (process.argv.includes('--stills') || !fs.existsSync(STILLS) || !fs.existsSync(path.join(STATIC, 'assets', 'v4', 'map-still-wide.jpg')))) {
   toolMissing('stills.mjs');
   syncStatic();
   pages();
@@ -1646,7 +1651,7 @@ page({
   title: T("tail.tiles.title"),
   desc: T("tail.tiles.desc"),
   main: r => `
-${plainHead(r, { eb: 'Error 404', h1: 'We can’t find that&nbsp;page', lede: 'The address may have changed or been mistyped.', extra: `<div class="actions"><a class="btn btn-ink" href="/">Go to the home page ${ARROW}</a><a class="tlink" href="/contact-us/">${T("tail.tiles.s01")}</a></div><nav class="nf-nav" aria-label="Main pages"><p class="eyebrow">Or go to</p><ul class="nf-go">${[['Neighborhoods', 'neighborhoods/'], ['Home valuation', ROUTES.value], ['Sell', ROUTES.sell], ['Buy', ROUTES.buy], ['Mortgage calculator', ROUTES.calc], ['Journal', 'blog/']].map(([t, h]) => `<li><a href="/${h}">${t}</a></li>`).join('')}</ul></nav>` })}
+${plainHead(r, { eb: 'Error 404', h1: 'We can’t find that&nbsp;page', lede: 'The address may have changed or been mistyped.', extra: `<div class="actions"><a class="btn btn-ink" href="/">Go to the home page ${ARROW}</a><a class="tlink" href="/contact-us/">${T("tail.tiles.s01")}</a></div><nav class="nf-nav" aria-label="Main pages"><p class="eyebrow">Or go to</p><ul class="nf-go">${[['Neighborhoods', 'neighborhoods/'], ['Home valuation', ROUTES.value], ['Sell', ROUTES.sell], ['Buy', ROUTES.buy], ...(MOD('calculator') ? [['Mortgage calculator', ROUTES.calc]] : []), ['Journal', 'blog/']].map(([t, h]) => `<li><a href="/${h}">${t}</a></li>`).join('')}</ul></nav>` })}
 `,
 });
 {
@@ -1767,7 +1772,7 @@ fs.writeFileSync(path.join(SITE, 'CREDITS.md'), `${T("tail.openPhotoCredits.s01"
   // C33 (PRF-008): the files whose name carries a content hash get a year and `immutable`. One splat in each pattern, matching the
   // <name>.<hash>.<ext> bundles and the hashed fonts only: assets/v4 also holds files whose name stays the same when they change
   // (contours.svg, map-still-*.jpg, the unhashed names no longer built), and an immutable rule must never cover those.
-  const HASHED_CACHE = ['/assets/v4/app.*.js', '/assets/v4/map.*.js', '/assets/v4/chat.*.js', '/assets/v4/site.*.css', '/assets/fonts/*']
+  const HASHED_CACHE = ['/assets/v4/app.*.js', ...(MOD('terrainMap') ? ['/assets/v4/map.*.js'] : []), ...(MOD('chat') ? ['/assets/v4/chat.*.js'] : []), '/assets/v4/site.*.css', '/assets/fonts/*']
     .map(p => `\n${p}\n  Cache-Control: public, max-age=31536000, immutable\n`).join('')
     // head 21:02: the photos (assets/site-media) keep their names when a photo is re-graded, so a week and a day of revalidation, never immutable
     + '\n/assets/site-media/*\n  Cache-Control: public, max-age=604800, stale-while-revalidate=86400\n';
@@ -1803,6 +1808,8 @@ const REDIRECTS = [
 // "openRedirects" (/terms-and-conditions waits for a Terms page; /home-search/listings for the MLS decision, DEF-07).
 // An old address that fits none of these stops the build: it needs a decision, never a silent 404.
 const GONE = new Set(['/test', '/cash-offer-draft']), OPEN = new Set(['/terms-and-conditions', '/home-search/listings']);
+// a page of a module that is switched off is gone on purpose: its old address answers 404 (modules.mjs)
+if (!MOD('calculator')) GONE.add('/mortgage-calculator');
 // A (decision 2, 2026-11-25): with no listing shown there is no /properties/ page: /properties goes to /buy/ and an old
 // listing goes to the guide of its city when its address names one of the eleven ("...-a city-ca"), else to /buy/
 const propTarget = p => { if (D.listings.length) return '/properties/'; const m = Object.keys(CITY).find(s => p.includes(`-${s}-ca`)); return m ? `/neighborhoods/${m}/` : '/buy/'; };
@@ -1863,4 +1870,4 @@ if (LAUNCH) {
   if (left.length) { console.log(`LAUNCH NOT READY: ${left.length} placeholder text(s) left; each needs its fact in _build/launch.json:`); for (const t of left) console.log(`  - ${t}`); process.exitCode = 1; }
   else console.log('LAUNCH FACTS: no placeholder left');
 }
-console.log(`v4 built: ${written.length} pages; app.js ${Math.round(fs.statSync(path.join(SITE, V.app)).size / 1024)} KB, map.js ${Math.round(fs.statSync(path.join(SITE, V.map)).size / 1024)} KB, site.css ${Math.round(fs.statSync(path.join(SITE, V.css)).size / 1024)} KB, version ${VER.v}; map tiles needed: ${tiles}`);
+console.log(`v4 built: ${written.length} pages; app.js ${Math.round(fs.statSync(path.join(SITE, V.app)).size / 1024)} KB, ${MOD('terrainMap') ? `map.js ${Math.round(fs.statSync(path.join(SITE, V.map)).size / 1024)} KB, ` : ''}site.css ${Math.round(fs.statSync(path.join(SITE, V.css)).size / 1024)} KB, version ${VER.v}; map tiles needed: ${tiles}`);
