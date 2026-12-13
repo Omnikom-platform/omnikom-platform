@@ -10,7 +10,8 @@ const len = (s) => [...s].length;
 
 // ---- G-MOTION: only transform and opacity are animated ----------------------------------------------------------
 const MOTION_OK = new Set(['transform', 'opacity']);
-const TIME = /^-?[\d.]+m?s$/, TIMING = /^(ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end)$|^(cubic-bezier|steps|linear)\(/i;
+// a var() token in a transition or animation value is a time or timing value (a token of the site's own), never a property name
+const TIME = /^-?[\d.]+m?s$|^var\(/, TIMING = /^(ease|ease-in|ease-out|ease-in-out|linear|step-start|step-end)$|^(cubic-bezier|steps|linear)\(/i;
 const ANIM_OTHER = /^(infinite|normal|reverse|alternate|alternate-reverse|forwards|backwards|both|running|paused|-?[\d.]+)$/i;
 
 function splitTop(v, sep) {
@@ -62,6 +63,74 @@ export function checkMotion(files) {
           for (const t of names) if (t !== 'none' && !frames.has(t)) probs.push({ gate: 'G-MOTION', route: f.name, msg: f.name + ': animation "' + t + '" has no @keyframes in the stylesheets' });
         }
       }
+    }
+  }
+  return probs;
+}
+
+// ---- G-PHONE: the owner's phone rules (R18) as CSS facts on the built stylesheets ----------------------------------------
+// Parsed rules: {media, sels: [selector], decl: {prop: value}}; at-rules other than @media are skipped.
+function parseRules(text, media = null, out = []) {
+  let i = 0;
+  while (i < text.length) {
+    const open = text.indexOf('{', i);
+    if (open < 0) break;
+    const head = text.slice(i, open).trim(), close = closeOf(text, open), body = text.slice(open + 1, close);
+    if (/^@media\b/i.test(head)) parseRules(body, head.slice(6).trim(), out);
+    else if (!head.startsWith('@')) {
+      const decl = {};
+      for (const d of body.split(';')) { const k = d.indexOf(':'); if (k > 0) decl[d.slice(0, k).trim().toLowerCase()] = d.slice(k + 1).trim().replace(/\s*!important$/i, ''); }
+      out.push({ media, sels: head.split(',').map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean), decl });
+    }
+    i = close + 1;
+  }
+  return out;
+}
+const phoneMedia = (m) => { const x = /\(\s*max-width\s*:\s*([\d.]+)px\s*\)/i.exec(m || ''); return !!x && Number(x[1]) <= 600; };
+const minMedia = (m) => /\bmin-width\b/i.test(m || '');
+const px = (v, big = 16) => { const m = /^(-?[\d.]+)(px|rem|em)$/.exec(String(v || '').trim()); return m ? Number(m[1]) * (m[2] === 'px' ? 1 : big) : null; };
+const lastCompound = (s) => s.split(/\s*[>+~]\s*|\s+/).pop().replace(/::?[\w-]+(\([^)]*\))?/g, '');
+const TAP = 24;   // px: stacked links sit at least this far apart
+
+export function checkPhone(files) {
+  const probs = [];
+  const bad = (name, msg) => probs.push({ gate: 'G-PHONE', route: name, msg: name + ': ' + msg });
+  const rules = [];
+  for (const f of files) for (const r of parseRules(String(f.text).replace(/\/\*[\s\S]*?\*\//g, ''))) rules.push({ ...r, file: f.name });
+  const where = files.length === 1 ? files[0].name : files.map((f) => f.name).join(' + ');
+  const phone = rules.filter((r) => phoneMedia(r.media));
+
+  for (const h of ['h1', 'h2', 'h3']) {
+    const set = phone.filter((r) => r.sels.includes(h) && r.decl['text-align']);
+    if (!set.length || set[set.length - 1].decl['text-align'] !== 'center') bad(where, h + ' is not centred (text-align: center) inside a max-width media rule of 600px or less');
+  }
+  for (const r of phone) {
+    if (r.decl['text-align'] !== 'center') continue;
+    for (const s of r.sels) { const l = lastCompound(s); if (/^(p|li)(?![\w-])/.test(l)) bad(where, 'body text is centred on a phone: "' + s + '" sets text-align: center (only headings are centred, p and li stay left)'); }
+  }
+  const btn = phone.filter((r) => r.sels.includes('.btn') && r.decl.width);
+  if (!btn.length || btn[btn.length - 1].decl.width !== '100%') bad(where, '.btn is not width: 100% inside a max-width media rule of 600px or less');
+
+  // tap targets: footer lists keep a gap (or margin) of 24px; the nav keeps its stacked links 24px apart (margin, or padding of the link)
+  const foot = rules.filter((r) => r.sels.some((s) => /foot/.test(s) && /(^|[ >])ul\b|contact|social|links/.test(s)) && /^(grid|flex)$/.test(r.decl.display || ''));
+  const gapOf = (r) => { const g = r.decl['row-gap'] || (r.decl.gap || '').split(/\s+/)[0]; return px(g); };
+  if (!foot.length) bad(where, 'no footer list rule found: stacked footer links need a gap of 1.5rem or 24px');
+  for (const r of foot) { const g = gapOf(r); if (g === null || g < TAP) bad(where, 'footer list "' + r.sels.join(', ') + '" keeps links ' + (g === null ? 'no gap' : g + 'px') + ' apart (24px or 1.5rem needed)'); }
+  const sub = rules.filter((r) => r.sels.some((s) => /\.sub\b.*li \+ li/.test(s)));
+  const mlist = rules.filter((r) => r.sels.some((s) => /\.m-list\b.*\ba$/.test(s)) && r.decl.padding);
+  if (!sub.length) bad(where, 'no nav list spacing rule found (.sub li + li): stacked nav links need a margin of 1.5rem or 24px');
+  for (const r of sub) { const m = px(r.decl['margin-top']); if (m === null || m < TAP) bad(where, 'nav list "' + r.sels.join(', ') + '" keeps links ' + (m === null ? 'no space' : m + 'px') + ' apart (24px or 1.5rem needed)'); }
+  if (!mlist.length) bad(where, 'no mobile nav link rule found (.m-list a): stacked nav links need 24px between them');
+  for (const r of mlist) {
+    const p = r.decl.padding.split(/\s+/), v = px(p[0]), w = p.length > 2 ? px(p[2]) : v;
+    if (v === null || w === null || v + w < TAP) bad(where, 'nav list "' + r.sels.join(', ') + '" keeps links ' + (v === null || w === null ? 'no space' : v + w + 'px') + ' apart (24px or 1.5rem needed)');
+  }
+
+  for (const r of rules) {
+    if (minMedia(r.media)) continue;
+    for (const k of ['width', 'min-width']) {   // a min-width forces the width just as hard
+      const w = px(r.decl[k]);
+      if (w !== null && w > 320) bad(where, 'a fixed width over 320px outside a min-width media rule: "' + r.sels.join(', ') + '" has ' + k + ' ' + r.decl[k]);
     }
   }
   return probs;
@@ -142,6 +211,7 @@ export function runGates(c) {
   if (c.live && !c.siteUrl) global('G-CANON', 'a live build needs the site url in client/site.json (site.url)');
   for (const p of c.pages) stops.push(...checkPage(p, c));
   stops.push(...checkMotion(c.css || []));
+  if (c.css && c.css.length) stops.push(...checkPhone(c.css));
 
   const unsourced = (c.claims || []).filter((x) => !x.source || !String(x.source).trim());
   if (unsourced.length) {

@@ -47,8 +47,11 @@ export function compare(truth, built, { ignoreCollections = false } = {}) {
     const show = (x) => (x ? "'" + x.label + "' -> " + x.href + (x.depth ? ' (level ' + (x.depth + 1) + ')' : '') : 'nothing');
     lines.push('HEADER item ' + (i + 1) + ': truth ' + show(a) + ' but built ' + show(b));
   }
-  const tf = new Set(flat(truth.menus.footer));
-  const bf = new Set(flat(built.menus.footer));
+  // our own "Powered by" link (R10) is on every built footer and on no old site: it is never a difference (dropped on both sides,
+  // so a truth read from one of our own built sites matches too)
+  const ours = (x) => !x.endsWith(' | https://omnikom.io/');
+  const tf = new Set(flat(truth.menus.footer).filter(ours));
+  const bf = new Set(flat(built.menus.footer).filter(ours));
   for (const x of tf) if (!bf.has(x)) lines.push('FOOTER link missing: ' + x);
   for (const x of bf) if (!tf.has(x)) lines.push('FOOTER link extra: ' + x);
 

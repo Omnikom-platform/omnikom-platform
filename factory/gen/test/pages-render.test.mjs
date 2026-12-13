@@ -442,7 +442,7 @@ test('js: the lead form posts a JSON object of its fields to /api/lead and reads
   assert.equal(sent.calls[0].url, '/api/lead');
   assert.equal(sent.calls[0].opts.method, 'POST');
   assert.equal(sent.calls[0].opts.headers['Content-Type'], 'application/json');
-  assert.deepEqual(JSON.parse(sent.calls[0].opts.body), { name: 'Ada Park', email: 'ada@example.com', topic: 'Selling', company_site: '', form: 'contact', page: '/contact/' });
+  assert.deepEqual(JSON.parse(sent.calls[0].opts.body), { name: 'Ada Park', email: 'ada@example.com', answers: { topic: 'Selling' }, company_site: '', form: 'contact', page: '/contact/' });   // JOIN-FIX: fields outside the envelope go under answers (the lead function forwards nothing else)
   assert.match(sent.text, /^Thank you/); assert.equal(sent.reset, 1); assert.equal(sent.button.disabled, false);
   const draft = await runLeadForm({ status: 200, body: { draft: true, sent: false } });
   assert.equal(draft.text, 'This draft does not send. Nothing left your browser.'); assert.equal(draft.reset, 0);

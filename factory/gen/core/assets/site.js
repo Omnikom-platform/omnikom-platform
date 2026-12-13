@@ -22,10 +22,16 @@
     );
   }
 
-  /* the lead function takes only JSON: one object of the form's field names to their values (honeypot included) */
+  /* the lead function takes JSON: the envelope fields (form, page, channel, name, email, phone, honeypot) at the top and every
+     other field the visitor filled under "answers"; it forwards nothing else */
+  var ENVELOPE = ['form', 'page', 'channel', 'name', 'email', 'phone', 'consentText', 'idempotencyKey', 'company_site', 'hp'];
   function bodyOf(form) {
-    var o = {};
-    new FormData(form).forEach(function (v, k) { o[k] = typeof v === 'string' ? v : ''; });
+    var o = {}, answers = {}, any = false;
+    new FormData(form).forEach(function (v, k) {
+      var s = typeof v === 'string' ? v : '';
+      if (ENVELOPE.indexOf(k) >= 0) { o[k] = s; } else { answers[k] = s; any = true; }
+    });
+    if (any) o.answers = answers;
     return JSON.stringify(o);
   }
 
