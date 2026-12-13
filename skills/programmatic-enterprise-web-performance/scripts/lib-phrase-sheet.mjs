@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const COLUMNS = ["engine", "kind", "template", "audience", "place", "phrase", "vars"];
@@ -92,6 +92,19 @@ export function buildSheet(intake, templates, producers = []) {
     push(l);
   }
   return { lines, missing, dropped, caps, probe: templates.probe || {}, counts: Object.fromEntries(Object.keys(caps).map((e) => [e, got[e] || 0])) };
+}
+
+// PHRASESHEET: the run builds the sheet itself (research-seeds.mjs, when phrases.tsv is not there), then waits for a person: the line staff read on the Run page (plain words, no shell command).
+// take.mjs knows the wait by SHEET_WAIT_START and marks "sheet ok" when the person presses Resume.
+export const SHEET_WAIT_START = "NEEDS-INPUT: phrase sheet";
+export const SHEET_WAIT = SHEET_WAIT_START + " ready: read it in the run documents, then press Resume";
+export const SHEET_DOC = { kind: "phrase-sheet", name: "phrases.tsv" }; // the run document that holds the sheet text
+// business.json (parsed) -> phrases.tsv + phrases.json in the run folder; the caller decides whether a sheet may be written (a sheet a person edited is never overwritten here by the run). -> { sheet, hash }
+export async function buildRunSheet(runDir, b) {
+  const templates = loadTemplates(), producers = [];
+  for (const m of templates.producers || []) producers.push((await import(pathToFileURL(path.join(HERE, m)).href)).produce);
+  const sheet = buildSheet(intakeFromBusiness(b), templates, producers);
+  return { sheet, hash: writeSheet(runDir, sheet) };
 }
 
 const dataLines = (text) => text.split(/\r?\n/).filter((l) => l.trim() && !l.startsWith("#") && !l.startsWith("engine\t"));
