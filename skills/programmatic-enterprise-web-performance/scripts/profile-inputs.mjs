@@ -12,7 +12,7 @@ export const contractFile = () => process.env.PEWP_PROFILE_INPUTS || path.join(p
 export const STEPS = ["intake", "plan", "position"];
 const WHO = ["collector", "client", "operator", "default"];
 // The floor: ids no list may lose (intake's need list and the position rows every plan reads).
-export const REQUIRED_IDS = ["name", "domain", "kind", "offer", "audience", "market.country", "market.language", "locations", "goals", "competitors", "brand.constraints", "existing.searchConsole", "existing.site", "existing.businessProfile", "launchState", "position.industry", "position.type", "position.site", "position.reach"];
+export const REQUIRED_IDS = ["name", "domain", "kind", "offer", "audience", "market.country", "market.language", "locations", "goals", "competitors", "brand.constraints", "existing.searchConsole", "existing.site", "existing.businessProfile", "launchState", "position.industry", "position.type", "position.site", "position.profile", "position.reach"];
 const rowsOf = (c) => (c.rows || []).filter((r) => r.id);
 const isUrlish = (v) => /^(https?:\/\/)?[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(\/\S*)?$/i.test(String(v));
 
@@ -30,6 +30,7 @@ export const CHECKS = {
   enum: (v, row) => (row.values || []).includes(v),
   domainOrNotDecided: (v) => v === "not decided yet" || !!v,
   siteOrNone: (v) => v === "none" || isUrlish(v),
+  profileLink: (v) => v === "none" || v === "unknown" || isUrlish(v),
   reachValue: (v, row) => (row.values || []).includes(v) || (typeof v === "string" && !!v.trim()),
   stateList: (v) => Array.isArray(v) && v.every((s) => /^[A-Z]{2}$/.test(String(s))),
   servesList: (v, row) => Array.isArray(v) && v.length > 0 && v.every((s) => (row.values || []).includes(s)),
