@@ -1,0 +1,10 @@
+@media (prefers-color-scheme:dark){:root{--primary:#ff00ff}}
+:root{--brand:#1b7f5c;--primary:var(--brand);--unused:#c0392b;--triplet:200 30 90}
+.cta{background:var(--primary)}
+h1{color:hsl(210,60%,40%)}
+.tag{border-color:teal}
+.dot{background:rgb(var(--triplet))}
+:root{--sec:#c2185b}
+:root[data-v="2"]{--sec:#8a2be2}
+:root[data-v="9"]{--sec:#ff8800}
+.pill{background:var(--sec)}
