@@ -610,7 +610,7 @@ const MUTANTS = [
   { name: "writer: a body over 200000 bytes sent inline", patches: [{ file: "lib-run-writer.mjs", from: "if (bytes.length <= LIMITS.body) {", to: "if (bytes.length <= 300000) {" }], expect: [/^writer e: a 250000/] },
   { name: "writer: more than 200 documents in one call", patches: [{ file: "lib-run-writer.mjs", from: "if (all.length > LIMITS.docs) {", to: "if (all.length > 100000) {" }], expect: [/^writer f/] },
   { name: "writer: a document name without its step", patches: [{ file: "lib-run-writer.mjs", from: "const name = stepId + \"/\" + path", to: "const name = path" }], expect: [/^writer a: a document name/] },
-  { name: "outbox: skips ahead past a failed call", patches: [{ file: "lib-run-writer.mjs", from: "not sent: \" + err.message); return false; }", to: "not sent: \" + err.message); continue; }" }], expect: [/^writer h: the sink fails/] },
+  { name: "outbox: skips ahead past a failed call", patches: [{ file: "lib-run-writer.mjs", from: "not sent: \" + msgOf(err)); return false; }", to: "not sent: \" + msgOf(err)); continue; }" }], expect: [/^writer h: the sink fails/] },
   { name: "outbox: a duplicate send", patches: [{ file: "lib-run-writer.mjs", from: "return false; }\n      fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + \"\\n\");", to: "return false; }\n      " }], expect: [/^writer h: after recovery/] },
   { name: "outbox: exit 0 with calls not sent", patches: [{ file: "lib-run-writer.mjs", from: "left ? \"DB OUTBOX: \" + left", to: "0 ? \"DB OUTBOX: \" + left" }], expect: [/^writer i: calls left/] },
   { name: "writer: a key value in a log line", patches: [{ file: "lib-run-writer.mjs", from: "const say = (l) => log(scrub(l));", to: "const say = (l) => log(l);" }], expect: [/^writer j/] },
@@ -638,15 +638,15 @@ const MUTANTS = [
   { name: "writer: a refused toRows not counted", patches: [{ file: "lib-run-writer.mjs", from: "refusedNow.length ? \"DB REFUSED: \"", to: "0 ? \"DB REFUSED: \"" }], expect: [/^writer s4/] },
   { name: "writer: the detail cut removed", patches: [{ file: "lib-run-writer.mjs", from: "return cp.length <= CUT ?", to: "return cp.length <= 1e9 ?" }], expect: [/^writer s5/] },
   { name: "writer: the detail cut before the scrub", patches: [{ file: "lib-run-writer.mjs", from: "cutDetail(scrub([row.detail, ...notes].filter(Boolean).join(\"; \")))", to: "scrub(cutDetail([row.detail, ...notes].filter(Boolean).join(\"; \")))" }], expect: [/^writer s5/] },
-  { name: "writer: a refusal read as a stop", patches: [{ file: "lib-run-writer.mjs", from: "if (err && err.kind === \"refused\") {", to: "if (false) {" }], expect: [/^writer s6/] },
-  { name: "writer: a refusal acked silently", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(err.message) });", to: "append({ ack: e.seq });" }], expect: [/^writer s6/] },
-  { name: "writer: a refusal without its error", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(err.message) });", to: "append({ refused: e.seq, run });" }], expect: [/^writer s6: \{refused/] },
+  { name: "writer: a refusal read as a stop", patches: [{ file: "lib-run-writer.mjs", from: "if (err && err.kind === \"refused\") { append({ refused: e.seq, run, error:", to: "if (false) { append({ refused: e.seq, run, error:" }], expect: [/^writer s6/] },
+  { name: "writer: a refusal acked silently", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(msgOf(err)) });", to: "append({ ack: e.seq });" }], expect: [/^writer s6/] },
+  { name: "writer: a refusal without its error", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(msgOf(err)) });", to: "append({ refused: e.seq, run });" }], expect: [/^writer s6: \{refused/] },
   { name: "writer: {refused} read as unsent", patches: [{ file: "lib-run-writer.mjs", from: "{ gone.add(x.refused); refused.push(x); }", to: "{ refused.push(x); }" }], expect: [/^writer s7/] },
   { name: "writer: an old take run_wait resent", patches: [{ file: "lib-run-writer.mjs", from: "if (e.fn === \"run_wait\" && e.take !== take) {", to: "if (false) {" }], expect: [/^writer s10/] },
   { name: "writer: this take run_wait closed", patches: [{ file: "lib-run-writer.mjs", from: "if (e.fn === \"run_wait\" && e.take !== take) {", to: "if (e.fn === \"run_wait\") {" }], expect: [/^writer s10/] },
   { name: "writer: the signed inputs not sent", patches: [{ file: "lib-run-writer.mjs", from: "for (const f of ins.found) {", to: "for (const f of []) {" }], expect: [/^writer pd \(1\)/] },
   { name: "writer: signed inputs sent for every person-wait", patches: [{ file: "lib-run-writer.mjs", from: "const ins = row.need && APPROVAL_STEP[step.id] ? signedInputs(pewp, entry)", to: "const ins = row.need ? signedInputs(pewp, entry)" }], expect: [/^writer pd \(5\)/] },
-  { name: "writer: the DETAIL line kept in the error", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(err.message) });", to: "append({ refused: e.seq, run, error: String(err.message) });" }], expect: [/^writer s6: \{refused/] },
+  { name: "writer: the DETAIL line kept in the error", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(msgOf(err)) });", to: "append({ refused: e.seq, run, error: String(msgOf(err)) });" }], expect: [/^writer s6: \{refused/] },
 ];
 if (isMain(import.meta.url) && process.argv.slice(2).includes("--help")) { console.log("usage: node test-run-writer.mjs [--no-mutants] [--mutant <name part>]"); process.exit(0); }
 if (isMain(import.meta.url)) process.exitCode = await main({ label: "RUN WRITER", scenarios, MUTANTS, scriptsDir: HERE, argv: process.argv.slice(2) });

@@ -73,7 +73,7 @@ async function scenarios(dir, mu) {
   const calls = [];
   const warmRead = async (o) => { calls.push(o); return { serp: { organic: [{ title: "a", url: "https://a.example/" }], resultStats: "1 result" }, footerCity: null }; };
   for (const [label, job] of [
-    ["serp", { type: "serp", s: { query: "plain query", city: "x", canonical: "x" }, egress: "us" }],
+    ["serp", { type: "serp", s: { query: "plain query", city: "Austin", state: "TX", canonical: "Austin,Texas,United States" }, egress: "us" }],
     ["site:", { type: "index", domain: "example.com", egress: "us" }],
   ]) {
     calls.length = 0;

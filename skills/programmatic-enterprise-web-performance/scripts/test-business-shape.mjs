@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const REPO = path.resolve(here, "..", "..", "..");
 const SELF = "test-business-shape.mjs";
-const COUNT = 127;
+const COUNT = 133;
 const ALLOW = [
   ["ai-oneshot.mjs",83,"a2b3bb05"],
   ["ai-oneshot.mjs",92,"485baa1b"],
@@ -146,6 +146,12 @@ const ALLOW = [
   ["test-step-contracts.mjs",161,"4015ddf3"],
   ["test-step-contracts.mjs",245,"007f7245"],
   ["test-topic-filter.mjs",17,"4d7e5549"],
+  ["test-area5-reads.mjs",21,"36fc10c7"],
+  ["test-area5-reads.mjs",39,"a5eebd96"],
+  ["test-area5-reads.mjs",98,"36fc10c7"],
+  ["test-phrase-sheet-shape.mjs",13,"ac281304"],
+  ["test-phrase-sheet-shape.mjs",39,"a51ed7c8"],
+  ["test-staff-chain.mjs",74,"3ec77743"],
 ];
 
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.name === "node_modules" ? [] : x.isDirectory() ? walk(path.join(d, x.name)) : x.name.endsWith(".mjs") ? [path.join(d, x.name)] : [])) : []);
