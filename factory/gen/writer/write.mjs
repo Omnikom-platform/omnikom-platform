@@ -263,7 +263,7 @@ export async function writeAll({ plan, digest, places = {}, outDir, only = null,
         const problems = checkPage({
           entry: e, fm, body: p.body, expected: { title: spec.title, description: spec.description, h1: spec.h1 },
           phrase: spec.phrase, areas: Array.isArray(plan.areas) ? plan.areas : [], hasPlaceFacts: !(e.area && !spec.placeFacts.length), routes, factText, questions: spec.questions,
-          hasForm: sectionKindsOf(e).includes('form'), country: countryOf(plan), names: [...namesOf(plan), ...(e.area ? [e.area.name] : [])],
+          hasForm: sectionKindsOf(e).includes('form'), titles: [...(plan.pages || []).map((x) => x && x.title), ...[...specsAll.values()].map((s) => s.title)], country: countryOf(plan), names: [...namesOf(plan), ...(e.area ? [e.area.name] : [])],
         });
         if (problems.length) probs.set(e.route, problems); else { result.set(e.route, { fm, body: p.body }); passed.push(e); }
       }

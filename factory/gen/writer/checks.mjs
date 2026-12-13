@@ -308,11 +308,23 @@ export function checkMd({ body, fm = {}, routes = [], factText = '' }) {
 
 // ---- W-FORM, W-SPELL (WRITER-4) ------------------------------------------------------------------------------------
 // W-FORM: a page with no form section must not point to a form on the page. hasForm undefined = unknown, nothing is checked.
-const FORM_POINT = /(?<![A-Za-z])(form\s+on\s+this\s+page|form\s+below|form\s+above|the\s+form\s+here|fill\s+in\s+the\s+form|fill\s+out\s+the\s+form|use\s+the\s+form)(?![A-Za-z])/gi;
-export function checkForm({ body, fm = {}, hasForm }) {
+// "form on this page", "form below", "form above", "the form here" always point at this page. "fill in / fill out / use the form"
+// point at this page unless the next 6 words name another page: "contact page" or "contact form", a route of the plan (not "/"),
+// or a page of the plan as "<its title before |> page".
+const FORM_HERE = /(?<![A-Za-z])(form\s+on\s+this\s+page|form\s+below|form\s+above|the\s+form\s+here)(?![A-Za-z])/gi;
+const FORM_USE = /(?<![A-Za-z])(fill\s+in\s+the\s+form|fill\s+out\s+the\s+form|use\s+the\s+form)(?![A-Za-z])/gi;
+const pageName = (t) => String(t == null ? '' : t).split('|')[0].replace(/\s+/g, ' ').trim().toLowerCase();
+export function checkForm({ body, fm = {}, hasForm, routes = [], titles = [] }) {
   if (hasForm !== false) return [];
   const text = [String(body), ...(typeof fm.hero_lede === 'string' ? [fm.hero_lede] : [])].join('\n');
-  const hits = [...new Set([...text.matchAll(FORM_POINT)].map((m) => m[0].toLowerCase().replace(/\s+/g, ' ')))];
+  const paths = (routes || []).filter((r) => typeof r === 'string' && r.length > 1).map((r) => r.toLowerCase());
+  const names = [...new Set((titles || []).map(pageName).filter((n) => n.length >= 3))];
+  const elsewhere = (after) => {
+    const next = after.split(/\s+/).filter(Boolean).slice(0, 6).join(' ').toLowerCase();
+    return /contact\s+(page|form)/.test(next) || paths.some((r) => next.includes(r)) || names.some((n) => next.includes(n + ' page'));
+  };
+  const found = [...[...text.matchAll(FORM_HERE)], ...[...text.matchAll(FORM_USE)].filter((m) => !elsewhere(text.slice(m.index + m[0].length)))];
+  const hits = [...new Set(found.map((m) => m[0].toLowerCase().replace(/\s+/g, ' ')))];
   return one('W-FORM', hits.map((h) => 'the words "' + h + '" point to a form on this page; this page has no form: send the reader to the contact page instead'));
 }
 
@@ -361,7 +373,7 @@ export function checkSpell({ body, fm = {}, expected = null, country, names = []
   return one('W-SPELL', hits);
 }
 
-// every check of one page. ctx: {entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText, hasForm, country, names}
+// every check of one page. ctx: {entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText, hasForm, titles, country, names}
 export function checkPage(ctx) {
   const { entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText } = ctx;
   const text = [String(body), ...strings(fm)].join('\n');
@@ -375,7 +387,7 @@ export function checkPage(ctx) {
     ...checkBanned(text),
     ...checkMd({ body, fm, routes, factText }),
     ...checkQuestions({ body, questions: ctx.questions }),
-    ...checkForm({ body, fm, hasForm: ctx.hasForm }),
+    ...checkForm({ body, fm, hasForm: ctx.hasForm, routes, titles: ctx.titles }),
     ...checkSpell({ body, fm, expected, country: ctx.country, names: ctx.names }),
   ];
 }

@@ -188,3 +188,29 @@ test('namesOf: the client, its people, its office street and city, and the plan\
   const n = namesOf(readJson(PLAN));
   for (const x of ['Marlow Finch Homes', 'Marlow Finch', '18 Tern Street, Suite 2', 'Alder Bay', 'Port Wren', 'Quince Hollow']) assert.ok(n.includes(x), x);
 });
+
+test('W-FORM: a pointer to the form of ANOTHER page passes; a pointer to this page is still refused', () => {
+  const routes = ['/', '/about/', '/sell/', '/contact/'];
+  const titles = ['Marlow Finch Homes | Alder Bay real estate agent', 'Selling a home | Marlow Finch Homes', 'Contact | Marlow Finch Homes'];
+  const ok = ['Use the form on the contact page.', 'Write to me with the contact form.', 'Send it with the form on our contact page.',
+    'Fill in the form on the [contact page](/contact/) and I will call.', 'Use the form at [this link](/sell/) to ask for a price.',
+    'Fill out the form on the Selling a home page.', 'USE THE FORM ON THE CONTACT PAGE.'];
+  for (const t of ok) assert.deepEqual(checkForm({ body: t, fm: {}, hasForm: false, routes, titles }), [], t);
+  // "contact page" / "contact form" pass on their own, with no route or title known
+  for (const t of ['Use the form on the contact page.', 'Fill in the form under Contact Form on the site.']) assert.deepEqual(checkForm({ body: t, fm: {}, hasForm: false }), [], 'alone: ' + t);
+  const bad = ['Use the form on this page to ask.', 'See the form below on the contact page.', 'The form above links to the contact page.', 'Use the form.',
+    'Fill in the form and I will call you back about it.', 'Please FILL OUT THE FORM today.', 'Use the form to contact me.',
+    'Use the form and then, after a short wait, read the contact page.', 'Use the form; the home page has more.'];
+  for (const t of bad) assert.deepEqual(codes(checkForm({ body: t, fm: {}, hasForm: false, routes, titles })), ['W-FORM'], t);
+});
+test('run: "use the form on the contact page" on a page with no form is written at once', async () => {
+  const r = await run(addTo('/about/', 'Use the form on the contact page to write to me.', 9));
+  assert.equal(r.code, 0, r.errs.join('\n'));
+  assert.equal(r.fake.calls.filter((c) => c.routes.includes('/about/')).length, 1, 'no retry');
+  assert.ok(readFileSync(join(r.out, 'about.md'), 'utf8').includes('form on the contact page'));
+});
+test('run: a plan page title passed to W-FORM lets "fill out the form on the <title> page" through', async () => {
+  const r = await run(addTo('/about/', 'Fill out the form on the Selling a home page.', 9));
+  assert.equal(r.code, 0, r.errs.join('\n'));
+  assert.equal(r.fake.calls.filter((c) => c.routes.includes('/about/')).length, 1, 'no retry');
+});
