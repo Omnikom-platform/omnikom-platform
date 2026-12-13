@@ -17,6 +17,7 @@
 // (M-01..M-13), icm/phase-1/protocols/p1.2-site-plan (one target keyword per page, title <=60, description <=160).
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { validate, validateBusiness } from "./targets-validate.mjs";
 import { tokens, overlap, slugify, titleCase, STOP, THRESHOLD } from "./lib-text.mjs";
@@ -128,7 +129,14 @@ const brand = business.name;
 // A "near me" query has no place, and a "location" that is the business's own name is not a place: the page is local by intent only.
 const normName = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const effLocation = (c) => (!c.location || /\b(near me|nearby|close to me)\b/i.test(c.primaryQuery) || normName(c.location) === normName(business.name) ? null : c.location);
-const clusters = targets.clusters.map((c) => ({ ...c, location: effLocation(c) }));
+// AI questions (phrases.json lines of kind ai-question / ai-follow-up) are not pages: a cluster whose primary query is one is left out
+const aiKey = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+let aiSet = new Set();
+try { aiSet = new Set((j(path.join(pewp, "phrases.json")).lines || []).filter((l) => l && (l.kind === "ai-question" || l.kind === "ai-follow-up")).map((l) => aiKey(l.phrase))); } catch { aiSet = new Set(); }
+const aiLeftOut = targets.clusters.filter((c) => aiSet.has(aiKey(c.primaryQuery))).length;
+// a page slug over 80 characters: cut at a word end, plus the first 8 hex of the sha1 of the full slug (two long slugs never collide)
+const capSlug = (s) => (s.length <= 80 ? s : s.slice(0, 80).replace(/-[^-]*$/, "") + "-" + crypto.createHash("sha1").update(s).digest("hex").slice(0, 8));
+const clusters = targets.clusters.filter((c) => !aiSet.has(aiKey(c.primaryQuery))).map((c) => ({ ...c, location: effLocation(c) }));
 const usedPaths = new Set();
 const uniquePath = (p) => { let x = p, n = 2; while (usedPaths.has(x)) x = p.replace(/\/$/, "") + `-${n++}/`; usedPaths.add(x); return x; };
 let pages = clusters.map((c) => {
@@ -214,7 +222,7 @@ for (const pg of pages) {
   const wr = c?.wordRange?.value;
   pg.wordRange = wr ? { min: wr[0], max: wr[1], source: `${c.wordRange.source} (${c.wordRange.fetchedAt.slice(0, 10)})` } : { min: DEFAULT_WORDS[pg.kind][0], max: DEFAULT_WORDS[pg.kind][1], source: "default for this page kind (no SERP depth data in targets.json); " + (pg.kind === "city-landing" ? "CODE-NEEDS-SEO §6 floor about 1,000 words of non-template text" : "adjust when SERP depth is measured") };
   pg.cta = bizCta(pg.kind) + (business.goals.includes("calls") && pg.kind !== "guide" ? " or call {{PHONE}}" : "");
-  pg.slug = pg.path === "/" ? "home" : slugify(pg.path);
+  pg.slug = pg.path === "/" ? "home" : capSlug(slugify(pg.path));
 }
 
 // ---- internal-link plan (CODE-NEEDS-SEO §5) ----
@@ -315,7 +323,7 @@ for (const pg of pages) fs.writeFileSync(path.join(pewp, pg.brief), briefMd(pg))
 
 writeJson("sitemap.json", {
   version: 1, business: business.domain, generatedAt: OPTS.today, source: "targets.json",
-  summary: { pages: pages.length, clusterPages: pages.filter((x) => x.cluster).length, supportPages: pages.filter((x) => !x.cluster).length, links: links.length, programmaticPages: pages.filter((x) => x.programmatic).length },
+  summary: { pages: pages.length, clusterPages: pages.filter((x) => x.cluster).length, supportPages: pages.filter((x) => !x.cluster).length, links: links.length, aiQuestionsLeftOut: aiLeftOut, programmaticPages: pages.filter((x) => x.programmatic).length },
   pages: pages.map((pg) => ({ path: pg.path, slug: pg.slug, cluster: pg.cluster ? pg.cluster.id : null, role: pg.role, kind: pg.kind, parent: pg.parent, children: children(pg), primaryQuery: pg.cluster ? pg.cluster.primaryQuery : null, intent: pg.cluster ? pg.cluster.intent : null, location: pg.cluster?.location || null, title: pg.title, h1: pg.h1, metaDescription: pg.metaDescription, schema: pg.schema, programmatic: pg.programmatic, isNew: pg.isNew, wordRange: pg.wordRange, brief: pg.brief, ...(pg.prompts?.length ? { prompts: pg.prompts.map((r) => r.id) } : {}) })),
   links,
 });
@@ -432,7 +440,7 @@ fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.
   "This is the page plan (the file plan/sitemap.json): which pages the site should have and which search each one targets. It is not the sitemap file search engines read (sitemap.xml); that file is made later from the pages that are built.", "",
   "| Rank | Item | Impact | Effort | Quick win |", "|---|---|---|---|---|", ...order.map((x) => `| ${x.rank} | ${x.what} | ${x.impact} | ${x.effort} | ${x.quickWin ? "yes" : ""} |`), "",
   ...(found.causes.length ? ["Fixes from the analysis (task rows):"] : []), ...findLines, ...(found.unread.length ? [`Not read (cannot be parsed): ${found.unread.join(", ")}`] : []), "",
-  ...gapLines, "",
+  ...gapLines, ...(aiLeftOut ? [`left out ${aiLeftOut} AI question${aiLeftOut === 1 ? "" : "s"} (not pages)`] : []), "",
   `Programmatic data source: ${OPTS.dataSource || "TO DECIDE (plan/programmatic.json)"}.`, `Off-site link gap: ${offsite.links.status}.`,
   ...(pm ? [`Prompt map (${pm.rel}): ${promptLine}; the file plan/prompt-coverage.json says which page answers which prompt.`] : []), ""].join("\n"));
 writePlanDigest(planDir); // last write into plan/: the one file the person signs (plan/digest.json)
