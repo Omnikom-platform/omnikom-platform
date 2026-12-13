@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync, m
 import { spawn, spawnSync } from 'node:child_process';
 import { tmpdir, homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import http from 'node:http';
 import { pidAlive } from './harness.mjs';
@@ -1313,20 +1313,34 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const n2 = rec(x).length;
       r = await resume(x, [], env, { makeSink: f.make });
       check('seo resume by command: an approval open in the database = exit 3, one BLOCKED line that names it and says to confirm it first, no claim, no step, no outbox file [resume-claim]', r.exit === 3 && r.json && r.json.code === 'BLOCKED' && !/\n/.test(String(r.json.error)) && /approval research-cost/.test(String(r.json.error)) && /confirm it first/.test(String(r.json.error)) && f.calls.length === 0 && rec(x).length === n2 && !existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, r.json, f.calls.map(c => c.fn), rec(x).length, n2]));
-      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { ...open, answers: [{ question: 'approval.research-cost', value: { approved: true, sha256: 'x' } }] });
-      await run(x);
+      // the approved file: the answer's sha256 must be the sha256 of the file in the run folder (take.mjs's own check); equal = the replay's path, the check only reads
+      const AF = '{"cost":1}', shaAF = createHash('sha256').update(AF).digest('hex');
+      const putAF = (x, body) => { mkdirSync(join(x.pewp, 'research'), { recursive: true }); writeFileSync(join(x.pewp, 'research', 'research-cost.json'), body); };
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { ...open, answers: [{ question: 'approval.research-cost', value: { approved: true, sha256: shaAF } }] });
+      await run(x); putAF(x, AF);
       r = await resume(x, [], env, { makeSink: f.make });
-      check('seo resume by command: the same approval confirmed in the database does not stop the resume [resume-claim]', r.exit === 0 && f.calls[0].fn === 'run_claim', JSON.stringify([r.exit, f.calls.map(c => c.fn)]));
+      check('seo resume by command: the same approval confirmed in the database, its file with the approved sha256, does not stop the resume [resume-claim]', r.exit === 0 && f.calls[0].fn === 'run_claim', JSON.stringify([r.exit, f.calls.map(c => c.fn)]));
+      check('seo resume by command: the file check only reads (the approved file is as it was) [resume-claim]', readFileSync(join(x.pewp, 'research', 'research-cost.json'), 'utf8') === AF && readdirSync(join(x.pewp, 'research')).join() === 'research-cost.json', readdirSync(join(x.pewp, 'research')).join());
+      const aq = f.reads.find(q => /business_answers/.test(q)) || '';
+      check('seo resume by command: the answers query is the shared one (approval answers of this run, confirmed, no item) [resume-claim]', /from public\.business_answers a/.test(aq) && aq.includes(RID) && /a\.item = ''/.test(aq) && /a\.question like 'approval\.%'/.test(aq) && /a\.confirmed_at is not null/.test(aq) && /a\.value/.test(aq) && /a\.confirmed_by/.test(aq), aq);
+      // the file changed since it was approved (or is gone): one BLOCKED line names the approval, exit 3, nothing claimed, no step, no outbox file
+      for (const [why, body] of [['changed', '{"cost":2}'], ['gone', null]]) {
+        x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { ...open, answers: [{ question: 'approval.research-cost', value: { approved: true, sha256: shaAF } }] });
+        await run(x); if (body !== null) putAF(x, body);
+        const n3 = rec(x).length;
+        r = await resume(x, [], env, { makeSink: f.make });
+        check(`seo resume by command: an approved file ${why} since the approval = exit 3, one BLOCKED line naming the approval and the changed file, no claim, no step, no outbox file [resume-claim]`, r.exit === 3 && r.json && r.json.code === 'BLOCKED' && !/\n/.test(String(r.json.error)) && /approval research-cost/.test(String(r.json.error)) && /file changed since it was approved/.test(String(r.json.error)) && f.calls.length === 0 && rec(x).length === n3 && !existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, r.json && r.json.error, f.calls.map(c => c.fn), rec(x).length, n3]));
+      }
       // a run that waits for a person: run_wait (migration 58) leaves its approve-* step in state waiting_person until the claim; that approval is open too
       x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { steps: [{ step: 'approve-cost', state: 'waiting_person', detail: 'the cost of the research' }] });
       await run(x);
       r = await resume(x, [], env, { makeSink: f.make });
       check('seo resume by command: an approval step waiting for a person (run_wait) is open: exit 3, the line names it, no claim [resume-claim]', r.exit === 3 && r.json && /approval research-cost/.test(String(r.json.error)) && /confirm it first/.test(String(r.json.error)) && f.calls.length === 0, JSON.stringify([r.exit, r.json && r.json.error, f.calls.map(c => c.fn)]));
-      // a confirmed answer that did not approve is no signature: the approval stays open
-      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { ...open, answers: [{ question: 'approval.research-cost', value: { approved: false, sha256: 'x' } }] });
-      await run(x);
+      // a confirmed answer that did not approve is no signature, even with its file at the read sha256: the approval stays open
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { ...open, answers: [{ question: 'approval.research-cost', value: { approved: false, sha256: shaAF } }] });
+      await run(x); putAF(x, AF);
       r = await resume(x, [], env, { makeSink: f.make });
-      check('seo resume by command: a confirmed answer that did not approve leaves the approval open: exit 3, no claim [resume-claim]', r.exit === 3 && /approval research-cost/.test(String(r.json && r.json.error)) && f.calls.length === 0, JSON.stringify([r.exit, r.json && r.json.error, f.calls.map(c => c.fn)]));
+      check('seo resume by command: a confirmed answer that did not approve (its file unchanged) leaves the approval open: exit 3, confirm it first, no claim [resume-claim]', r.exit === 3 && /approval research-cost/.test(String(r.json && r.json.error)) && /confirm it first/.test(String(r.json && r.json.error)) && f.calls.length === 0, JSON.stringify([r.exit, r.json && r.json.error, f.calls.map(c => c.fn)]));
       // a claimed run is beaten while its steps run and ended on every path: a failed step = run_end failed with its line; a throw after the claim (here a bad --only) = run_end failed, then the error
       x = site(M(S('a'), S('b', { script: 'scripts/fail.mjs', dependsOn: ['a'] }))); f = mk('claimed');
       await run(x);

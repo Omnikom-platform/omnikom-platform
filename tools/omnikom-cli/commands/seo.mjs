@@ -27,7 +27,7 @@ import { result } from '../lib/ctx.mjs';
 import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, norm, describe, PipelineError, RUN_OPTIONS, makeVars } from '../lib/seo-manifest.mjs';
 import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN, HELD } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
-import { takeVerb, openApprovals, approvalKind } from './take.mjs';
+import { takeVerb, openApprovals, approvalKind, approvalAnswersSql, approvedKinds } from './take.mjs';
 import { uuidLit } from '../lib/sql.mjs';
 import { defaultEnvIfThere } from '../lib/default-env.mjs';
 // JOB-13 A12b2: the staff tool reads and writes the ONE run home lib-home.mjs names (the client's folder when one holds the site, else the engine's); two homes of one key = BLOCKED (3), never picked
@@ -166,21 +166,25 @@ async function runWriter(ctx, manifest, skillDir, url, verb) {
   const { createWriter } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs');
   const worker = ctx.env.OMNIKOM_RUN_WORKER || (verb === 'resume' ? `resume-${hostname()}`.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80) : null);   // a resume by hand: its own worker name, never the taker's take-<host>, so a run the taker holds is refused, not 'held'
   const sink = ((ctx.seo && ctx.seo.makeSink) || makeRunSink)({ env: ctx.env, runId: id, worker });
+  const pewp = dirname(statusSeo({ manifest, skillDir, data: dataOf(url, ctx.env, skillDir), url, client: undefined }).logFile);
   let claimed = false;
   if (verb === 'resume') {
     // an approval still open in the database stops the resume before the claim: nothing is claimed, no step runs (the rule is take.mjs's openApprovals)
     let steps, answers;
     try {
       steps = await sink.rows(`select step, state, detail from public.audit_run_steps where run_id = ${uuidLit(id)}`);
-      answers = await sink.rows(`select a.question, a.value from public.business_answers a join public.audit_runs r on r.workspace_id = a.workspace_id where r.id = ${uuidLit(id)} and a.item = '' and a.question like 'approval.%' and a.confirmed_at is not null`);
+      answers = await sink.rows(approvalAnswersSql({ run: id }));
     } catch (e) { throw new Blocked(redact(`could not read the approvals of run ${id}: ${String((e && e.message) || e).split(/\r?\n/)[0]}`, ctx.env).slice(0, 300), 'check STAGING_DB_URL, then resume again'); }
-    const signed = new Set(answers.filter(a => a.value && typeof a.value === 'object' && a.value.approved === true).map(a => String(a.question).slice('approval.'.length)));
+    const { signed, changed } = approvedKinds(answers, pewp);   // the file check is take.mjs's: an approved answer whose file changed since is not signed
     const open = openApprovals(steps, signed);
-    if (open.length) throw new Blocked(`approval ${approvalKind(open[0].step)} is open on run ${id}: confirm it first, then resume`, 'confirm the approval on the run page, then resume the run');
+    if (open.length) {
+      const k = approvalKind(open[0].step);
+      if (changed.has(k)) throw new Blocked(`approval ${k} is open on run ${id}: the file changed since it was approved; confirm it again, then resume`, 'confirm the approval again on the run page, then resume the run');
+      throw new Blocked(`approval ${k} is open on run ${id}: confirm it first, then resume`, 'confirm the approval on the run page, then resume the run');
+    }
     try { claimed = (await sink.call('run_claim', { p_run: id, p_worker: worker })) === 'claimed'; }
     catch (e) { throw new Blocked(redact(`the database refused the claim of run ${id} for worker ${worker}: ${String((e && e.message) || e).split(/\r?\n/)[0]}`, ctx.env).slice(0, 300), 'resume the run from its page (the taker claims it), or wait until its holder ends it'); }
   }
-  const pewp = dirname(statusSeo({ manifest, skillDir, data: dataOf(url, ctx.env, skillDir), url, client: undefined }).logFile);
   const writer = createWriter({ sink, pewp, run: id, worker, env: ctx.env, log: line => process.stderr.write(line + '\n') });
   const end = async (state, error) => { try { await sink.call('run_end', { p_run: id, p_worker: worker, p_state: state, ...(error ? { p_error: error } : {}) }); } catch (e) { process.stderr.write(`DB: run ${id} not ended: ${String((e && e.message) || e).split(/\r?\n/)[0]}\n`); } };
   const finish = async work => {
