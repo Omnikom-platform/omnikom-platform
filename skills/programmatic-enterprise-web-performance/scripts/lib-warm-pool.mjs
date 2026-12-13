@@ -7,6 +7,8 @@ import path from "node:path";
 
 export const SIDES = ["a", "b"];
 export const GAP_MS = 120000, JITTER_MS = 40000, WORN_AFTER_WALLS = 2, LOCK_WAIT_MS = 5000;
+// a profile the owner warmed by hand is locked: code never marks it worn, re-warms it or copies over it (HEAD 03:47)
+export const isOwnerWarmed = (meta) => !!meta && meta.warmedBy === "owner";
 export const profileName = (exit, side) => "omnikom-google-" + exit + "-" + side;
 const alive = (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return e.code === "EPERM"; } };
 
@@ -50,6 +52,7 @@ export function makeWarmPool({ root, now = Date.now, rand = Math.random, rest = 
     return wait;
   }
   async function onHeldWall(exit, name) {
+    if (isOwnerWarmed(readMeta(name))) return;   // owner-warmed: the walls are not even counted
     const n = (walls.get(name) || 0) + 1; walls.set(name, n);
     if (n >= WORN_AFTER_WALLS) { const m = readMeta(name) || {}; fs.writeFileSync(metaOf(name), JSON.stringify({ ...m, state: "worn", exit }), "utf8"); }
   }
@@ -58,7 +61,7 @@ export function makeWarmPool({ root, now = Date.now, rand = Math.random, rest = 
   async function warmExit(exit) {
     for (const s of SIDES) {
       const name = profileName(exit, s);
-      if (!fs.existsSync(dirOf(name)) || stateOf(name) === "warm" || busy.has(name)) continue;
+      if (!fs.existsSync(dirOf(name)) || stateOf(name) === "warm" || isOwnerWarmed(readMeta(name)) || busy.has(name)) continue;
       if (rest && rest.resting(exit)) return;
       const unlock = lock(name); if (!unlock) continue;
       busy.add(name);
