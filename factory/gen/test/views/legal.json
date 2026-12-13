@@ -1,0 +1,193 @@
+{
+  "site": {
+    "name": "Marlow Finch Homes",
+    "lang": "en",
+    "draft": true,
+    "year": 2026,
+    "phone": {
+      "display": "(555) 010-0142",
+      "href": "tel:+15550100142"
+    },
+    "email": {
+      "display": "hello@marlowfinch.example",
+      "href": "mailto:hello@marlowfinch.example"
+    },
+    "address": {
+      "street": "18 Tern Street, Suite 2",
+      "city": "Alder Bay",
+      "region": "OR",
+      "postal": "97000",
+      "line": "18 Tern Street, Suite 2, Alder Bay, OR 97000"
+    },
+    "hours": "Mon-Sat 9:00-18:00",
+    "social": [
+      {
+        "label": "Instagram",
+        "href": "https://instagram.example/marlowfinch"
+      }
+    ],
+    "legalLines": [
+      {
+        "id": "licence",
+        "text": "Marlow Finch, OR licence 000000001",
+        "missing": false,
+        "question": ""
+      },
+      {
+        "id": "broker",
+        "text": "MISSING: What is the licensed name and number of the supervising broker?",
+        "missing": true,
+        "question": "What is the licensed name and number of the supervising broker?"
+      }
+    ],
+    "badges": [
+      {
+        "id": "equal-housing",
+        "label": "Equal Housing Opportunity"
+      }
+    ],
+    "css": [
+      "/assets/tokens.css",
+      "/assets/site.css"
+    ],
+    "js": "/assets/site.js",
+    "powered": {
+      "href": "https://omnikom.io/",
+      "logo": "/assets/omnikom-logo.png",
+      "label": "Powered by"
+    }
+  },
+  "menus": {
+    "header": {
+      "mega": false,
+      "items": [
+        {
+          "label": "Buy",
+          "href": "/buy/",
+          "current": false,
+          "hasChildren": true,
+          "children": [
+            {
+              "label": "Alder Bay",
+              "href": "/buy/alder-bay/"
+            },
+            {
+              "label": "Tern Harbor",
+              "href": "/buy/tern-harbor/"
+            },
+            {
+              "label": "Quillon",
+              "href": "/buy/quillon/"
+            }
+          ]
+        },
+        {
+          "label": "Sell",
+          "href": "/sell/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        },
+        {
+          "label": "Areas",
+          "href": "/areas/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        },
+        {
+          "label": "About",
+          "href": "/about/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        }
+      ],
+      "cta": {
+        "label": "Get a price",
+        "href": "/contact/"
+      }
+    },
+    "footer": {
+      "columns": [
+        {
+          "title": "Homes",
+          "items": [
+            {
+              "label": "Buy",
+              "href": "/buy/"
+            },
+            {
+              "label": "Sell",
+              "href": "/sell/"
+            },
+            {
+              "label": "Areas",
+              "href": "/areas/"
+            }
+          ]
+        },
+        {
+          "title": "Company",
+          "items": [
+            {
+              "label": "About",
+              "href": "/about/"
+            },
+            {
+              "label": "Contact",
+              "href": "/contact/"
+            },
+            {
+              "label": "Journal",
+              "href": "/blog/"
+            }
+          ]
+        }
+      ],
+      "legal": [
+        {
+          "label": "Privacy",
+          "href": "/privacy/"
+        },
+        {
+          "label": "Terms",
+          "href": "/terms/"
+        }
+      ]
+    }
+  },
+  "page": {
+    "route": "/privacy/",
+    "type": "legal",
+    "bodyClass": "page-legal",
+    "title": "Privacy Policy | Marlow Finch Homes",
+    "description": "What Marlow Finch Homes collects through this site and what it does with it.",
+    "h1": "Privacy policy",
+    "canonical": "",
+    "noindex": true,
+    "jsonld": "",
+    "area": false,
+    "draftNote": "This is a draft. Forms on it do not send."
+  },
+  "sections": [
+    {
+      "kind": "hero",
+      "eyebrow": "",
+      "heading": "Privacy policy",
+      "sub": "What we collect and what we do with it.",
+      "image": false,
+      "cta": false,
+      "cta2": false,
+      "id": "hero-0",
+      "first": true
+    },
+    {
+      "kind": "prose",
+      "heading": "",
+      "html": "<p>This policy says what Marlow Finch Homes collects when you use this site and what we do with it. It is a fixture text written for tests; it is not legal advice and names no real business.</p><h2>What we collect</h2><p>The details you type into a form: your name, email, phone and message. The page you were on when you sent it.</p><h2>How we use it</h2><ul><li>To answer your request</li><li>To keep a record of who asked what</li></ul><h2>Your choices</h2><p>You can ask to see, correct or delete what we hold by writing to <a href=\"mailto:hello@marlowfinch.example\">hello@marlowfinch.example</a>. We answer within 45 days.</p><h3>A table of retention</h3><table><thead><tr><th>Record</th><th>Kept for</th><th>Why we keep it for that long</th></tr></thead><tbody><tr><td>Form messages</td><td>24 months</td><td>So that we can pick up a conversation that went quiet</td></tr><tr><td>Server logs</td><td>30 days</td><td>To find and fix faults, and to see abuse</td></tr></tbody></table><p>A very long web address, to check that nothing overflows a narrow phone: https://marlowfinch.example/a/very/long/path/that/goes/on/and/on/and/on/without/any/break/at/all/until/the/end</p>",
+      "id": "prose-1",
+      "first": false
+    }
+  ]
+}

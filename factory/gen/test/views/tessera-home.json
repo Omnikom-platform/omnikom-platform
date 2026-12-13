@@ -1,0 +1,236 @@
+{
+  "site": {
+    "name": "Tessera Dental",
+    "lang": "en",
+    "draft": true,
+    "year": 2026,
+    "phone": {
+      "display": "(555) 010-0177",
+      "href": "tel:+15550100177"
+    },
+    "email": {
+      "display": "smile@tessera.example",
+      "href": "mailto:smile@tessera.example"
+    },
+    "address": {
+      "street": "4 Quarry Lane",
+      "city": "Stonewick",
+      "region": "OR",
+      "postal": "97001",
+      "line": "4 Quarry Lane, Stonewick, OR 97001"
+    },
+    "hours": "Tue-Fri 8:00-17:00",
+    "social": [],
+    "legalLines": [
+      {
+        "id": "licence",
+        "text": "Tessera Dental, OR dental practice licence 000000002",
+        "missing": false,
+        "question": ""
+      }
+    ],
+    "badges": [],
+    "css": [
+      "/assets/tokens.css",
+      "/assets/site.css"
+    ],
+    "js": "/assets/site.js",
+    "powered": {
+      "href": "https://omnikom.io/",
+      "logo": "/assets/omnikom-logo.png",
+      "label": "Powered by"
+    }
+  },
+  "menus": {
+    "header": {
+      "mega": true,
+      "items": [
+        {
+          "label": "Treatments",
+          "href": "/treatments/",
+          "current": false,
+          "hasChildren": true,
+          "children": [
+            {
+              "label": "Check-ups",
+              "href": "/treatments/check-ups/"
+            },
+            {
+              "label": "Whitening",
+              "href": "/treatments/whitening/"
+            },
+            {
+              "label": "Implants",
+              "href": "/treatments/implants/"
+            },
+            {
+              "label": "Children",
+              "href": "/treatments/children/"
+            },
+            {
+              "label": "Emergency care",
+              "href": "/treatments/emergency/"
+            },
+            {
+              "label": "Clear aligners",
+              "href": "/treatments/aligners/"
+            }
+          ]
+        },
+        {
+          "label": "About",
+          "href": "/about/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        },
+        {
+          "label": "Fees",
+          "href": "/fees/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        }
+      ],
+      "cta": {
+        "label": "Book a visit",
+        "href": "/contact/"
+      }
+    },
+    "footer": {
+      "columns": [
+        {
+          "title": "Treatments",
+          "items": [
+            {
+              "label": "Check-ups",
+              "href": "/treatments/check-ups/"
+            },
+            {
+              "label": "Implants",
+              "href": "/treatments/implants/"
+            }
+          ]
+        }
+      ],
+      "legal": [
+        {
+          "label": "Privacy",
+          "href": "/privacy/"
+        }
+      ]
+    }
+  },
+  "page": {
+    "route": "/tessera/",
+    "type": "home",
+    "bodyClass": "page-home",
+    "title": "Tessera Dental | Family dentist in Stonewick, OR",
+    "description": "A calm family dental practice in Stonewick with early appointments.",
+    "h1": "A dentist who explains before they start",
+    "canonical": "",
+    "noindex": true,
+    "jsonld": "",
+    "area": false,
+    "draftNote": "This is a draft. Forms on it do not send."
+  },
+  "sections": [
+    {
+      "kind": "hero",
+      "eyebrow": "Stonewick, Oregon",
+      "heading": "A dentist who explains before they start",
+      "sub": "Check-ups, children and emergencies in Stonewick, with early appointments.",
+      "image": false,
+      "cta": {
+        "label": "Book a visit",
+        "href": "/contact/"
+      },
+      "cta2": {
+        "label": "See treatments",
+        "href": "/treatments/"
+      },
+      "id": "hero-0",
+      "first": true
+    },
+    {
+      "kind": "services",
+      "heading": "What we do",
+      "items": [
+        {
+          "name": "Check-ups and cleaning",
+          "text": "Twice a year, forty minutes, and a plan you can read.",
+          "href": "/treatments/check-ups/",
+          "cta": "About check-ups"
+        },
+        {
+          "name": "Children",
+          "text": "Short, quiet first visits from age two.",
+          "href": "/treatments/children/",
+          "cta": "About children"
+        },
+        {
+          "name": "Emergency care",
+          "text": "Same-day pain relief when you call before noon.",
+          "href": "/treatments/emergency/",
+          "cta": "About emergencies"
+        }
+      ],
+      "id": "services-1",
+      "first": false
+    },
+    {
+      "kind": "steps",
+      "heading": "Your first visit",
+      "items": [
+        {
+          "n": "1",
+          "title": "Arrive",
+          "text": "Fill in one page, not six."
+        },
+        {
+          "n": "2",
+          "title": "Look",
+          "text": "We photograph and explain."
+        },
+        {
+          "n": "3",
+          "title": "Choose",
+          "text": "A written plan and its cost."
+        }
+      ],
+      "id": "steps-2",
+      "first": false
+    },
+    {
+      "kind": "faq",
+      "heading": "Before you book",
+      "items": [
+        {
+          "q": "Do you take new patients?",
+          "a": "Yes, most weeks."
+        },
+        {
+          "q": "Is there parking?",
+          "a": "Four spaces behind the building."
+        }
+      ],
+      "id": "faq-3",
+      "first": false
+    },
+    {
+      "kind": "cta",
+      "heading": "A visit this week",
+      "text": "Most new patients are seen within seven days.",
+      "cta": {
+        "label": "Book a visit",
+        "href": "/contact/"
+      },
+      "phone": {
+        "display": "(555) 010-0177",
+        "href": "tel:+15550100177"
+      },
+      "id": "cta-4",
+      "first": false
+    }
+  ]
+}

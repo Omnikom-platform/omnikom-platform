@@ -1,0 +1,11 @@
+/* invented client "Tessera Dental": cool white, navy ink, teal, sans display, round corners */
+:root {
+  --bg: #f7fafc;
+  --ink: #0b2239;
+  --accent: #0b6e8a;
+  --surface: #e3eef5;
+  --muted: #4a5b6b;
+  --font-display: "Trebuchet MS", "Segoe UI", sans-serif;
+  --font-text: Verdana, system-ui, sans-serif;
+  --radius: 14px;
+}
