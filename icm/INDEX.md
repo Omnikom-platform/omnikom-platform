@@ -290,7 +290,7 @@ none
 | factory/README.md | platform-build | 196 | factory: the website build, one export in, one folder of static files out | Slice 4.1 (the factory core). Owner: the platform build department (`docs/departments/platform-build.md`). The shape follows `docs/blueprint/03-FRONTEND.md` ... |  |
 | factory/advisor/packs/ | platform-build | 0 | 1 file, not listed |  |  |
 | factory/gen/CREDITS.md | factory | 3 | Credits | - omnikom-logo.png (core/assets): our own Omnikom logo, a byte-identical copy of brand/pdf-kit/omnikom-logo-full.png; no outside source |  |
-| factory/gen/feeder/playbook.md | factory | 139 | The planner: how to turn a client's gathered data into a site plan | You are the planner of a website factory. You get a DIGEST: facts that a program gathered about one business, each with the file it came from. You write the ... |  |
+| factory/gen/feeder/playbook.md | factory | 146 | The planner: how to turn a client's gathered data into a site plan | You are the planner of a website factory. You get a DIGEST: facts that a program gathered about one business, each with the file it came from. You write the ... |  |
 | factory/gen/test/fixtures/fonts-marlow/CREDITS.md | factory | 1 | CREDITS | fraunces-400.woff2, inter-400.woff2, inter-700.woff2: made by Omnikom for this test, no outside source (make-woff2.mjs writes them). |  |
 | factory/gen/test/fixtures/gather-orders/orders.md | factory | 8 | Orders for the Marlow Finch run | Standing notes from the head of operations. Only dash lines are orders. - Tessera side audience: one page at most, no page family - a nested line is not an o... |  |
 | factory/gen/test/fixtures/look-marlow/words/about.md | factory | 9 | How I work | Short calls, plain numbers and no pressure. |  |
