@@ -94,7 +94,7 @@ const liveFiles = pattern => globPaths(pattern).flatMap(p => filesUnder(p));
 function prepare(manifest, vars, named = []) {
   return runOrder(manifest).steps.filter(s => !s.onDemand || named.includes(s.id)).map(s => ({   // an onDemand step is part of a run only when --only or --from names it
     id: s.id, module: s.module, what: s.what, script: s.script, waiting: isWaiting(s), heavy: s.heavy, hits: s.hits,
-    needsKeys: s.needsKeys, optionalKeys: s.optionalKeys ?? [], dependsOn: s.dependsOn, timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true, skipWithoutKey: typeof s.skipWithoutKey === 'string' ? s.skipWithoutKey : null,
+    needsKeys: s.needsKeys, optionalKeys: s.optionalKeys ?? [], dependsOn: s.dependsOn, after: Array.isArray(s.after) ? s.after : [], timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true, skipWithoutKey: typeof s.skipWithoutKey === 'string' ? s.skipWithoutKey : null,
     work: s.needsBrowser === 'work', needsBrowser: s.needsBrowser, needsAi: s.needsAi, needsPerson: s.needsPerson, engines: Array.isArray(s.engines) ? s.engines : [], hold: typeof s.hold === 'string' && s.hold.trim() ? s.hold : null, skipWhen: s.skipWhen ?? null, skipWhenPartOff: s.skipWhenPartOff ?? null, unlessSkipped: s.unlessSkipped ?? {},
     args: substitute(s.args, vars),
     inputs: substitute(s.inputs, vars), outputs: substitute(s.outputs, vars), staleOn: substitute(s.staleOn ?? [], vars),
@@ -553,7 +553,7 @@ export async function runSeo(o) {
   while (pending.size || flying.size) {
     let progressed = false;
     for (const step of steps) {
-      if (!pending.has(step.id) || flying.has(step.id) || !step.dependsOn.every(d => settled.has(d))) continue;
+      if (!pending.has(step.id) || flying.has(step.id) || !step.dependsOn.every(d => settled.has(d)) || !step.after.every(a => !selected.has(a) || settled.has(a))) continue;   // after: wait until each selected listed step has ENDED in any state; a step this run does not select is never waited on
       const d = decide(step);
       if (d.final) { settle(step, d.final); progressed = true; continue; }
       const key = hostKey(step);
