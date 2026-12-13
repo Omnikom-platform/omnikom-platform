@@ -1,6 +1,6 @@
 // Usage: node scripts/analysis-copy.mjs <url or profile:slug> --pewp <the run's .pewp folder> --out <folder> [--words <folder>] [--assets <folder>] [--book <file>]
 // The client's report of 5 to 8 pages, printed from the audit writer's answer only (AB-8, parts AU.S-4 and AU.D-47; owner via HEAD 19:19: never from the judge's analysis): <stem>.html and numbers-<date>.tsv, the stem always ending
-// -draft (a final copy needs a staff sign: --sign-by "<name>" writes it for the draft read, then --final makes the copy without -draft; client-copy-final.mjs). Reads only: <pewp>/writer.answer.json, writer.json, writer.sheet.json, writer/run.json and profile.json (and
+// -draft (a final copy needs a staff sign: --sign-by "<name>" writes it for the draft read, then --final makes the copy without -draft; client-copy-final.mjs). Reads only: <pewp>/writer.answer.json, writer.json, writer.sheet.json, writer/run.json and profile.json (and phrases.json and business.json for the plan row that names the towns, when present; and
 // internal/not-gathered.json when there is one), --words (default client-copy/ of the skill: fixes.json, how-we-work.json, backing.json), --assets (default
 // assets/client-copy/) and --book (default docs/product/1-product.md of the repository). Pages: the cover, the summary, one page for each section of the analysis
 // packed onto pages by their size in lines (analysis-shape.mjs: a page is about 40 lines; sections that fit share a page; at least 2 analysis pages at least half
@@ -104,6 +104,24 @@ const pointersOf = (v, at, out = []) => {
   return out;
 };
 const joinAnd = (xs) => (xs.length > 1 ? xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1] : xs[0]);
+
+/** A plan row that names the pages to build: fills {audiences} ("a buyer page and a seller page") and {towns} from the run's own phrases.json (lines of kind "query", the brand and recruit audiences left out) and business.json audiences (the label word that starts with the phrase's audience, in the singular). No file, no town or no label for an audience: null, and the row keeps its fixed text. */
+export function phrasedFix(template, pewp) {
+  const rd = (f) => { try { return JSON.parse(fs.readFileSync(path.join(pewp, f), "utf8")); } catch { return null; } };
+  const lines = rd("phrases.json")?.lines, labels = rd("business.json")?.audiences;
+  if (!Array.isArray(lines) || !Array.isArray(labels)) return null;
+  const keys = [], towns = [];
+  for (const l of lines) {
+    if (!isObj(l) || l.kind !== "query" || !isText(l.audience) || /^(brand|recruit)$/i.test(l.audience.trim())) continue;
+    const k = l.audience.trim().toLowerCase();
+    if (!keys.includes(k)) keys.push(k);
+    if (isText(l.place) && !towns.includes(l.place.trim())) towns.push(l.place.trim());
+  }
+  if (!keys.length || !towns.length) return null;
+  const words = keys.map((k) => { for (const lb of labels) { const m = typeof lb === "string" ? lb.toLowerCase().match(new RegExp("\\b" + escRe(k) + "[a-z]*", "")) : null; if (m) return m[0].replace(/s$/, ""); } return ""; });
+  if (words.some((w) => !w)) return null;
+  return plain(template.replace("{audiences}", joinAnd(words.map((w) => "a " + w + " page"))).replace("{towns}", joinAnd(towns)));
+}
 
 /** Reads everything, builds the pages and runs the gates; returns { html, tsv, name, date, pages }. Writes nothing. */
 export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
@@ -212,9 +230,10 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   page = 3 + printed;
   const planRows = plan.map((p, i) => {
     const fx = fixById.get(p.fix);
-    const fixText = fx.fix;
+    const byPhrases = isText(fx.fixByPhrases) ? phrasedFix(fx.fixByPhrases, pewp) : null;
+    const fixText = byPhrases || fx.fix;
     const who = fx.who;
-    add([page, "plan row " + fx.id, fixText, "client-copy/fixes.json", "id=" + fx.id, fixText, "(not dated)", "STANDARD COPY"]);
+    add([page, "plan row " + fx.id, fixText, byPhrases ? "client-copy/fixes.json + phrases.json + business.json" : "client-copy/fixes.json", byPhrases ? "id=" + fx.id + " fixByPhrases" : "id=" + fx.id, fixText, "(not dated)", "STANDARD COPY"]);
     return "<tr" + (i === 0 ? ' class="first"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(fixText) + "</td><td>" + F(p.why, "$.plan[" + i + "].why") + "</td><td>" + esc(who) + "</td></tr>";
   }).join("");
   all.push(sheetPage(page, head("Action plan", "What to fix, in this order", "") + '<table class="plan"><tr><th>#</th><th>What to do</th><th>Why</th><th>Who</th></tr>' + planRows + "</table>", 3 + 3 * plan.length));
