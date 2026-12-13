@@ -8,7 +8,7 @@ import path from "node:path";
 import os from "node:os";
 import { isMain } from "./lib-main.mjs";
 import { EXPR_RESULTS, EXPR_HTML } from "./lib-google-typed.mjs";
-import { reachedConn } from "./lib-reach-engine.mjs";
+import { reachedConn, RESULTS_MS } from "./lib-reach-engine.mjs";
 import { makeExitRest } from "./lib-pace.mjs";
 
 export const SEARCHES = 3;
@@ -42,9 +42,10 @@ export async function warmProfile(dir, exit, { conn, now = Date.now, sleep = (ms
     await pressConsent(cur);
     await typeQuery(cur, queries[i]);
     let res = null;
-    for (let w = 0; w < 20 && !(res && /^\/(search|sorry)/.test(String(res.path))); w++) { res = await evalValue(cur, EXPR_RESULTS); if (!(res && /^\/(search|sorry)/.test(String(res.path)))) await sleep(500); }
+    for (let w = 0; w < RESULTS_MS / 500 && !(res && /^\/(search|sorry)/.test(String(res.path))); w++) { res = await evalValue(cur, EXPR_RESULTS); if (!(res && /^\/(search|sorry)/.test(String(res.path)))) await sleep(500); }
     const html = String(await evalValue(cur, EXPR_HTML) || "");
-    if (!res || /^\/sorry/.test(String(res.path)) || WALL_RE.test(html)) { if (rest) rest.hold(exit); return { state: "cold", reads, wall: true }; }
+    if (!res || !/^\/(search|sorry)/.test(String(res.path))) return { state: "cold", reads, wall: false, reason: "no result in " + RESULTS_MS / 1000 + " s" };
+    if (/^\/sorry/.test(String(res.path)) || WALL_RE.test(html)) { if (rest) rest.hold(exit); return { state: "cold", reads, wall: true }; }
     const rows = (html.match(/<h3[\s>]/g) || []).length;
     if (rows < 1 || res.value !== queries[i]) return { state: "cold", reads, wall: false, reason: "no clean results" };
     reads++;
@@ -70,9 +71,10 @@ export async function main(argv, { withEdge = null, portForExit = null, rest = m
   const { makeWarmPool } = await import("./lib-warm-pool.mjs");
   withEdge = withEdge || (await import("../collector/src/us-browser-reader.mjs")).withEdge;
   portForExit = portForExit || (await import("../collector/src/exits.mjs")).portForExit;
-  const pool = makeWarmPool({ root, rest, warm: (dir, e) => withEdge({ socksPort: portForExit(e), profileDir: dir, allowCold: true }, (conn) => warmProfile(dir, e, { conn, rest, ...seam })) });
+  const reasons = new Map();
+  const pool = makeWarmPool({ root, rest, warm: async (dir, e) => { const r = await withEdge({ socksPort: portForExit(e), profileDir: dir, allowCold: true }, (conn) => warmProfile(dir, e, { conn, rest, ...seam })); if (r && r.reason) reasons.set(path.basename(dir), r.reason); return r; } });
   await pool.ensure(exit); await pool.tick();
-  for (const n of dirs) console.log(n + "  now " + stateOf(path.join(root, n)));
+  for (const n of dirs) console.log(n + "  now " + stateOf(path.join(root, n)) + (reasons.get(n) ? " (" + reasons.get(n) + ")" : ""));
   return 0;
 }
 if (isMain(import.meta.url)) process.exit(await main(process.argv.slice(2)));
