@@ -175,8 +175,42 @@ export const PAIRS = [
   ['--acc-ink', '--acc', 4.5], ['--acc-text', '--surface', 4.5],
   ['--acc-on-deep', '--deep', 3],
 ];
-// check one flat map (kit look): every declared property resolves, and every pair holds. Returns { unresolved: [msg], failures: [{pair, ratio, min}], ratios: [...] }
-export function checkLook(m) {
+// ---------------------------------------------------------------- scoped rules of a bridge (job LOOKS-FIX)
+// A bridge may hold, besides its one plain :root block, rules scoped under :root[data-look]: they give a place of the page its own roles
+// (text over a photo, the logo tile) or switch a piece of the page by look. scopedRules() returns them as { sels, decls } with the
+// ":root[data-look]" prefix of each selector removed; scopedCss() returns them for the page's CSS, minified.
+const SCOPE = ':root[data-look]';
+export function scopedRules(bridgeCss) {
+  return rules(bridgeCss).filter((r) => r.sels.every((s) => s.startsWith(SCOPE)))
+    .map((r) => ({ sels: r.sels.map((s) => s.slice(SCOPE.length).trim()), decls: declarations(r.body) }));
+}
+export function scopedCss(bridgeCss) {
+  return rules(bridgeCss).filter((r) => r.sels.every((s) => s.startsWith(SCOPE)))
+    .map((r) => r.sels.map((s) => s.replace(/\s+/g, ' ')).join(',') + '{' + declarations(r.body).map(([k, v]) => k + ':' + v.replace(/\s*,\s*/g, ',')).join(';') + '}').join('');
+}
+// the flat map as it stands inside a place of the page: the plain map with the scoped rules of each selector in the chain on top, outermost first
+export function placeMap(m, scoped, chain) {
+  const out = new Map(m);
+  for (const sel of chain) for (const r of scoped) if (r.sels.includes(sel)) for (const [k, v] of r.decls) out.set(k, v);
+  return out;
+}
+
+// text over a photo (job LOOKS-FIX R1). Places of the kit that paint text straight over a photo, in the page's own CSS: the header over
+// the hero photo, the hero and page hero, three-ways, the closing-cta photo, the partner strip. Under such text the page paints the photo
+// darkened by a scrim whose darkest colour is SCRIM (site.css's own rgba(12, 14, 16)) or the place's --deep. The text tokens must hold
+// 4.5:1 on both. The logo is the pack's light wordmark file (white, LOGO_INK) on its tile (--deep of ".hd .hd-mark"): 3:1.
+export const PHOTO_PLACES = ['.hd', '#hero.hb', '#three-ways', '.cc-ph', '.pt'];
+export const SCRIM = '#0c0e10';
+export const LOGO_INK = '#ffffff';
+export const PHOTO_TEXT = [['--on-deep', 4.5], ['--on-deep-2', 4.5], ['--acc-on-deep', 4.5]];
+export const LOGO_MARK = ['.hd', '.hd .hd-mark'];
+// the map of the areas section: an image on a light ground (site.css #areas.ar background #dfe0dc, pin labels haloed #fffdf8); its --ink is 4.5:1 on both
+export const MAP_PLACE = '#areas.ar .ar-stage';
+export const MAP_GROUNDS = ['#dfe0dc', '#fffdf8'];
+
+// check one flat map (kit look): every declared property resolves, and every pair holds. scoped = scopedRules() of the kit's bridge
+// (none: the places read the plain map). Returns { unresolved: [msg], failures: [{pair, ratio, min}], ratios: [...] }
+export function checkLook(m, scoped = []) {
   const unresolved = [], failures = [], ratios = [];
   for (const k of m.keys()) { try { resolve(m, k); } catch (e) { if (e instanceof Unresolved) unresolved.push(k + ': ' + e.message); else throw e; } }
   for (const [fg, bg, min] of PAIRS) {
@@ -186,5 +220,19 @@ export function checkLook(m) {
     ratios.push(rec);
     if (ratio < min) failures.push(rec);
   }
+  const seen = new Set();
+  const add = (pair, ratio, min) => {
+    const rec = { pair, ratio: Math.round(ratio * 100) / 100, min };
+    ratios.push(rec);
+    if (ratio < min && !seen.has(pair + '|' + rec.ratio)) { seen.add(pair + '|' + rec.ratio); failures.push(rec); }
+  };
+  for (const sel of PHOTO_PLACES) {
+    const p = placeMap(m, scoped, [sel]);
+    for (const [fg, min] of PHOTO_TEXT) for (const [label, bg] of [['the photo scrim', () => SCRIM], ['--deep of a place over a photo', () => resolve(p, '--deep')]]) {
+      try { add(fg + ' on ' + label, contrast(resolve(p, fg), bg()), min); } catch (e) { if (e instanceof Unresolved) unresolved.push(fg + ' in ' + sel + ': ' + e.message); else throw e; }
+    }
+  }
+  try { const mp = placeMap(m, scoped, [MAP_PLACE]); for (const g of MAP_GROUNDS) add('--ink on the map photo ' + g + ' (pin labels)', contrast(resolve(mp, '--ink'), g), 4.5); } catch (e) { if (e instanceof Unresolved) unresolved.push('map ink: ' + e.message); else throw e; }
+  try { const tile = placeMap(m, scoped, LOGO_MARK); add('the logo on its tile', contrast(LOGO_INK, resolve(tile, '--deep')), 3); } catch (e) { if (e instanceof Unresolved) unresolved.push('logo tile: ' + e.message); else throw e; }
   return { unresolved, failures, ratios };
 }

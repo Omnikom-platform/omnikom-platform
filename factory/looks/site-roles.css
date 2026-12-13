@@ -22,6 +22,27 @@
      The farm has no role for a photo. DEVIATION from "farm roles only": the default is the colour white, a constant of the scrim, not a farm role. */
   --ds-border-focus-on-photo: #ffffff;
 
+  /* serves --deep, --on-deep, --on-deep-2, --acc-on-deep and --focus-on-deep in the places that paint text straight over a photo (the
+     header over the hero, the hero, three-ways, the closing-cta photo, the partner strip). The farm's band roles (--ds-bg-inverse and its
+     text) turn LIGHT in a dark palette, and the page darkens its photos with a dark scrim whatever the palette: black text on a dark
+     photo. These roles are for a photo only: always a dark ground and light text. --ds-ink is the farm's darkest tone in every palette.
+     DEVIATION from "farm roles only": --ds-text-on-photo is the colour white (the scrim is always dark), as --ds-border-focus-on-photo. */
+  --ds-bg-photo: var(--ds-ink);
+  --ds-text-on-photo: #ffffff;
+  --ds-text-on-photo-soft: color-mix(in srgb, var(--ds-text-on-photo) 78%, var(--ds-bg-photo));
+  --ds-text-accent-on-photo: var(--ds-bg-accent);
+  --ds-border-focus-on-photo-band: var(--ds-text-accent-on-photo);
+
+  /* serves --ink in the map of the areas section (#areas.ar .ar-stage): the map is a photo on a light ground in every palette, and its pin labels
+     are drawn in --ink with a near-white halo, so the ink here is always dark. --ds-ink is the farm's darkest tone in every palette. */
+  --ds-text-on-map: var(--ds-ink);
+
+  /* serves the logo tile (the tab that hangs from the header, background --deep) and the wordmark drawn on it. The wordmark file of a pack
+     (assets/brand/<slug>-wordmark-light.svg) is white, so the tile is always dark: the farm's darkest tone, as for a photo.
+     --ds-logo-ink is that white; the looks test measures it against the tile at 3:1. */
+  --ds-bg-logo: var(--ds-ink);
+  --ds-logo-ink: #ffffff;
+
   /* serves --acc-press (a pressed accent button). The farm has --ds-bg-accent-hover and no pressed state. */
   --ds-bg-accent-press: color-mix(in srgb, var(--ds-bg-accent) 90%, #000);
 

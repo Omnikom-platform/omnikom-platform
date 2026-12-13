@@ -84,6 +84,16 @@
           "pair": "--acc-text on --surface",
           "ratio": 4.31,
           "min": 4.5
+        },
+        {
+          "pair": "--acc-on-deep on the photo scrim",
+          "ratio": 4.49,
+          "min": 4.5
+        },
+        {
+          "pair": "--acc-on-deep on --deep of a place over a photo",
+          "ratio": 4.06,
+          "min": 4.5
         }
       ]
     },
@@ -92,6 +102,20 @@
         {
           "pair": "--acc-ink on --acc",
           "ratio": 3.71,
+          "min": 4.5
+        }
+      ]
+    },
+    "soft-cobalt": {
+      "failures": [
+        {
+          "pair": "--acc-on-deep on the photo scrim",
+          "ratio": 1.67,
+          "min": 4.5
+        },
+        {
+          "pair": "--acc-on-deep on --deep of a place over a photo",
+          "ratio": 1.55,
           "min": 4.5
         }
       ]

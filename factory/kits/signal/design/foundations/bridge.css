@@ -38,3 +38,22 @@
   --sh-2: var(--ds-shadow-2);
   --sh-3: var(--ds-shadow-3);
 }
+
+/* Places the page paints text straight over a photo (the header over the hero, hero and page hero, three-ways, the closing-cta photo,
+   the partner strip) read their own roles, not the band's: a dark palette turns the band light, and the photo's scrim stays dark.
+   Scoped under :root[data-look], so the plain path (base.css) never sees them. The kit's sheets read --deep, --on-deep, ... there. */
+:root[data-look] .hd, :root[data-look] #hero.hb, :root[data-look] #three-ways, :root[data-look] .cc-ph, :root[data-look] .pt {
+  --deep: var(--ds-bg-photo);
+  --on-deep: var(--ds-text-on-photo);
+  --on-deep-2: var(--ds-text-on-photo-soft);
+  --acc-on-deep: var(--ds-text-accent-on-photo);
+  --focus-on-deep: var(--ds-border-focus-on-photo-band);
+}
+/* the map of the areas section is an image on a light ground in every palette; its pin labels take a dark ink */
+:root[data-look] #areas.ar .ar-stage { --ink: var(--ds-text-on-map); }
+/* the logo tile hangs from the header and carries the white wordmark */
+:root[data-look] .hd .hd-mark { --deep: var(--ds-bg-logo); }
+
+/* The home-value card is an image drawn in the signal colours (.hv-card .c4). Any other look shows the card the sheet draws from tokens (.hv-pc). */
+:root[data-look]:not([data-look="signal"]) .hv-card { display: none; }
+:root[data-look]:not([data-look="signal"]) .hv-pc { display: grid; }

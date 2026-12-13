@@ -595,6 +595,11 @@ fs.copyFileSync(PK.at('assets/apple-touch-icon.png'), path.join(DIST, 'assets/ap
 for (const f of fs.readdirSync(path.join(DIST, 'assets/fonts'))) if (/^(fraunces|instrument-sans|manrope)-/.test(f)) fs.rmSync(path.join(DIST, 'assets/fonts', f));
 fs.appendFileSync(path.join(DIST, 'assets/fonts/LICENSES.md'), '\n\n## Licence texts of the fonts in use (SIL Open Font License 1.1)\n\n' + fs.readdirSync(path.join(ROOT, 'src/font-licenses')).map((f) => '### ' + f.replace('-OFL.txt', '') + '\n\n' + fs.readFileSync(path.join(ROOT, 'src/font-licenses', f), 'utf8').replace(/^Copyright (\d{4})/m, 'Copyright (c) $1')).join('\n\n'));
 fs.rmSync(path.join(DIST, 'assets/fonts/fonts.css'), { force: true });   // the @font-face rules ship inside the hashed app.css
+// a recipe's own families (factory/looks/fonts): their woff2 files and licence texts (the @font-face rules are in the recipe's inline CSS)
+if (LOOK && LOOK.fontFiles.length) {
+  for (const f of LOOK.fontFiles) fs.copyFileSync(f.from, path.join(DIST, 'assets/fonts', f.to));
+  fs.appendFileSync(path.join(DIST, 'assets/fonts/LICENSES.md'), '\n\n' + LOOK.fontLicences.map((l) => '### ' + l.family + '\n\n' + l.text.trim()).join('\n\n') + '\n');
+}
 fs.mkdirSync(path.join(DIST, '.well-known'), { recursive: true });
 fs.writeFileSync(path.join(DIST, '.well-known/security.txt'), `Contact: ${ORIGIN}/connect\nExpires: ${P.securityExpires}\nPreferred-Languages: en\nCanonical: ${ORIGIN}/.well-known/security.txt\n`);
 const QF = (pth) => { const c = (contract.pages.find((p) => p.path === pth) || {}).bind; try { return c ? JSON.parse(fs.readFileSync(path.join(PK.at(P.files.factsCities), `${c}.json`), 'utf8')).facts[0].source : P.sourceLinks.censusDefault; } catch { return P.sourceLinks.censusDefault; } };

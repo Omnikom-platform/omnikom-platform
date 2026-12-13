@@ -53,6 +53,14 @@
   --ds-text-inverse-soft: #b8bdd6;
   --ds-border-focus-on-inverse: #f2b33d;
   --ds-border-focus-on-photo: #fff;
+  /* the same for the places over a photo and for the logo tile: the kit's band values (--deep, --on-deep, --on-deep-2, --acc-on-deep, --focus-on-deep) */
+  --ds-bg-photo: var(--ds-bg-inverse);
+  --ds-text-on-photo: var(--ds-text-inverse);
+  --ds-text-on-photo-soft: var(--ds-text-inverse-soft);
+  --ds-text-accent-on-photo: var(--ds-text-accent-on-band);
+  --ds-border-focus-on-photo-band: var(--ds-border-focus-on-inverse);
+  --ds-bg-logo: var(--ds-bg-inverse);
+  --ds-text-on-map: var(--ds-text-primary);
 
   /* Light physics consumed by depth facets */
   --ds-light: rgba(255, 255, 255, 0.95);

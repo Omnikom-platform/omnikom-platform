@@ -15,10 +15,11 @@ const registry = JSON.parse(execFileSync('git', ['-C', FARM, 'show', COMMIT + ':
 const recipes = { signal: { palette: 'signal-navy', depth: 'signal-drop', shape: 'signal-round', type: 'jakarta-inter-tight', density: 'comfortable' }, ...registry.recipes };
 const bridgeCss = fs.readFileSync(path.join(KIT, 'design/foundations/bridge.css'), 'utf8');
 const kitBaseCss = fs.readFileSync(path.join(KIT, 'design/foundations/base.css'), 'utf8');
+const scoped = L.scopedRules(bridgeCss);
 const doc = { farmCommit: COMMIT, recipes, refused: {} };
 for (const name of Object.keys(recipes)) {
   const { decls } = L.kitLook(name, { bridgeCss, kitBaseCss, recipes: doc });
-  const r = L.checkLook(decls);
+  const r = L.checkLook(decls, scoped);
   if (r.unresolved.length) { console.error(name + ': UNRESOLVED ' + r.unresolved.join(' | ')); process.exitCode = 1; continue; }
   if (r.failures.length) doc.refused[name] = { failures: r.failures.map((f) => ({ pair: f.pair, ratio: f.ratio, min: f.min })) };
 }
