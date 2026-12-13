@@ -244,7 +244,7 @@ test('7 the retry: one failing answer then a good one writes the plan; two faili
 
 test('8 no orders and no given facts: the prompt is the old prompt byte for byte, and the plan is the old plan', async () => {
   const seen = [];
-  const digest = clone(BASE); delete digest.orders;
+  const digest = clone(BASE); delete digest.orders; delete digest.media; // the old digest had neither key (gather now always writes media: [])
   const r = await F.feed({ digest: { ...clone(BASE), orders: [] }, seam: async (q) => { seen.push(q.prompt); return JSON.stringify(SEED); }, validate: () => [], playbook: 'pb', schemaText: 'S', exampleText: 'E', now: () => new Date('2026-12-13T00:00:00Z') });
   const old = ['THE SCHEMA (JSON Schema of site-plan/1):\nS', 'ONE WORKED EXAMPLE (an invented business; copy the shape, never the words):\nE', 'THE DIGEST (the data you plan from):\n' + JSON.stringify(digest, null, 2), 'Write the plan now. Output ONLY the JSON.'].join('\n\n');
   assert.equal(seen[0], old);
