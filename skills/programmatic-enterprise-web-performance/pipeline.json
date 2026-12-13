@@ -725,7 +725,8 @@
     "{pewp}/captures/local/rank/"
    ],
    "dependsOn": [
-    "research-plan"
+    "research-plan",
+    "vantage"
    ],
    "needsBrowser": "headless",
    "needsAi": false,
@@ -781,7 +782,10 @@
    "kind": "time-sensitive",
    "maxAgeDays": 30,
    "onDemand": true,
-   "partialSettles": true
+   "partialSettles": true,
+   "replaces": [
+    "capture-collect"
+   ]
   },
   {
    "id": "collect-serp",
@@ -818,7 +822,10 @@
    "kind": "time-sensitive",
    "maxAgeDays": 30,
    "onDemand": true,
-   "partialSettles": true
+   "partialSettles": true,
+   "replaces": [
+    "capture-collect"
+   ]
   },
   {
    "id": "collect-trends",
@@ -855,7 +862,10 @@
    "kind": "time-sensitive",
    "maxAgeDays": 30,
    "onDemand": true,
-   "partialSettles": true
+   "partialSettles": true,
+   "replaces": [
+    "capture-collect"
+   ]
   },
   {
    "id": "collect-social",
@@ -892,7 +902,10 @@
    "kind": "time-sensitive",
    "maxAgeDays": 30,
    "onDemand": true,
-   "partialSettles": true
+   "partialSettles": true,
+   "replaces": [
+    "capture-collect"
+   ]
   },
   {
    "id": "collect-ads",
@@ -929,7 +942,10 @@
    "kind": "time-sensitive",
    "maxAgeDays": 30,
    "onDemand": true,
-   "partialSettles": true
+   "partialSettles": true,
+   "replaces": [
+    "capture-collect"
+   ]
   },
   {
    "id": "collect-index",
@@ -969,7 +985,10 @@
    "kind": "time-sensitive",
    "maxAgeDays": 30,
    "onDemand": true,
-   "partialSettles": true
+   "partialSettles": true,
+   "replaces": [
+    "capture-collect"
+   ]
   },
   {
    "id": "index-import",
@@ -1205,7 +1224,7 @@
     "{pewp}/captures/ai-oneshot/{sitting}/prompt-lock.json"
    ],
    "outputs": [
-    "{pewp}/captures/ai-oneshot/"
+    "{pewp}/captures/ai-oneshot/{sitting}/asked.json"
    ],
    "dependsOn": [
     "ai-lock"
@@ -1450,7 +1469,7 @@
     "{pewp}/captures/local/grid/requests.json"
    ],
    "outputs": [
-    "{pewp}/captures/local/grid/",
+    "{pewp}/captures/local/grid/*__*.json",
     "{pewp}/captures/local/profile.json"
    ],
    "dependsOn": [
@@ -1492,7 +1511,8 @@
     "{pewp}/captures/local/grid/requests.json"
    ],
    "outputs": [
-    "{pewp}/captures/local/grid/"
+    "{pewp}/captures/local/grid/*__*.json",
+    "{pewp}/captures/local/profile.json"
    ],
    "dependsOn": [
     "local-grid-plan"
@@ -1511,7 +1531,10 @@
    "kind": "time-sensitive",
    "maxAgeDays": 30,
    "onDemand": true,
-   "partialSettles": true
+   "partialSettles": true,
+   "replaces": [
+    "capture-maps"
+   ]
   },
   {
    "id": "confirm-profile",
@@ -2004,7 +2027,11 @@
    "kind": "time-sensitive",
    "maxAgeDays": 90,
    "onDemand": true,
-   "partialSettles": true
+   "partialSettles": true,
+   "replaces": [
+    "capture-collect",
+    "capture-directories"
+   ]
   },
   {
    "id": "local",
