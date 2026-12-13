@@ -75,7 +75,16 @@ function walk(l0, c, h, dir, ok, what) {
   throw new Error('derivePalette: no tone for ' + what);
 }
 
+const paletteCache = new Map();
+// the same input gives the same palette (a pure function): the directions command asks for one palette hundreds of times, so it is kept
 export function derivePalette(input) {
+  const k = input && typeof input === 'object' ? JSON.stringify([input.brand, input.second ?? null, input.ground]) : null;
+  if (k != null && paletteCache.has(k)) { const c = paletteCache.get(k); return { decls: c.decls.map((x) => [...x]), moved: c.moved.map((x) => ({ ...x })), warnings: [...c.warnings] }; }
+  const r = derivePaletteUncached(input);
+  if (k != null) paletteCache.set(k, r);
+  return { decls: r.decls.map((x) => [...x]), moved: r.moved.map((x) => ({ ...x })), warnings: [...r.warnings] };
+}
+function derivePaletteUncached(input) {
   const { brand, second, ground } = input || {};
   if (typeof brand !== 'string' || !HEX.test(brand)) throw new Error('derivePalette: brand must be #rrggbb, got ' + JSON.stringify(brand));
   if (second != null && (typeof second !== 'string' || !HEX.test(second))) throw new Error('derivePalette: second must be #rrggbb, got ' + JSON.stringify(second));
