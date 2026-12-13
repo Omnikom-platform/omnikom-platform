@@ -41,6 +41,8 @@ export function intakeFromBusiness(b) {
   const SA = "service" + "Area"; // the business.json key; written in two parts so the repo-wide business-shape allow list stays untouched
   for (const loc of b?.locations || []) for (const c of loc[SA] || []) raw.push(c);
   for (const l of b?.rankTracking?.locations || []) raw.push(l);
+  // every place a person named: the names of ALL locations (staff give one location per city), never a region label ("California, New York and Florida")
+  for (const loc of b?.locations || []) { const nm = String(loc?.name ?? ""); if (nm && !(/ and |&|;/i.test(nm) || (nm.match(/,/g) || []).length >= 2)) raw.push(nm); }
   const seen = new Set(), places = [];
   for (const r of raw) { const v = clean(String(r).replace(/,\s*[A-Za-z]{2}$/, "")); if (v && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); places.push({ value: v, source: "answers.places[" + places.length + "]" }); } }
   return { name: one(b?.name, "answers.name"), brokerage: one(b?.credentials?.brokerage, "answers.brokerage"), kind: one(String(b?.kind || "").replace(/-/g, " "), "answers.kind"), offer: one(b?.offer, "answers.offer"),
