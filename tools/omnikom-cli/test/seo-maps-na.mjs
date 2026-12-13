@@ -13,7 +13,6 @@ export async function seoMapsNaTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const URL_ = 'http://127.0.0.1:9/', HOST = '127.0.0.1';
   const real = loadManifest(join(SKILL, 'pipeline.json')).manifest.steps.find(x => x.id === 'capture-maps');
   const parts = JSON.parse(readFileSync(join(SKILL, 'schemas', 'engine-parts.json'), 'utf8'));
-  const BETA_WHY = (parts.find(p => p.id === 'maps') || {}).betaWhy;
   // the real step with its script, its paths and its browser swapped: nothing here starts a browser or a request
   const { engines, ...rest } = real;
   const step = { ...rest, script: 'scripts/noevidence.mjs', args: ['--id', 'capture-maps'], inputs: [], unlessSkipped: {}, dependsOn: [], needsBrowser: 'none', heavy: false, hits: 'none', timeoutMinutes: 1, station: 'one' };
@@ -33,8 +32,8 @@ export async function seoMapsNaTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   try {
     check('seo maps-na: the real capture-maps step names the part whose switch skips it [seo-maps-na]', real.skipWhenPartOff === 'maps', JSON.stringify(real.skipWhenPartOff));
     let s = site(), r = await run(s), w = row(r);
-    check('seo maps-na: maps part off by the beta: capture-maps is SKIPPED with the part\'s reason, never started, and the skipped file says so [seo-maps-na]',
-      w.state === 'SKIPPED' && starts(s) === 0 && String(w.detail).includes(BETA_WHY) && existsSync(join(s.pewp, 'skipped', 'capture-maps.json')) && /"rule": "beta"/.test(readFileSync(join(s.pewp, 'skipped', 'capture-maps.json'), 'utf8')), JSON.stringify(w));
+    check('seo maps-na: maps part has no beta key (MAPS-ON): a local business starts capture-maps, which exits 0 with no evidence and is FAILED, never SKIPPED [seo-maps-na]',
+      w.state === 'FAILED' && starts(s) === 1 && !(parts.find(p => p.id === 'maps') || {}).beta, JSON.stringify(w));
     s = site(); writeFileSync(join(s.pewp, 'switches.json'), JSON.stringify([{ part: 'maps', mode: 'on', reason: 'serves three towns' }])); r = await run(s); w = row(r);
     check('seo maps-na: maps part turned on by the manager: a capture-maps that exits 0 and writes no evidence is FAILED, never RUN and never SKIPPED [seo-maps-na]', w.state === 'FAILED' && starts(s) === 1, JSON.stringify(w));
   } finally {

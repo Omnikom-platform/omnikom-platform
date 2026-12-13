@@ -275,8 +275,11 @@ const OUT = "local 2026-10-22: ";
 }
 {
   // the real parts file (Maps in the beta): the report path prints the part's own betaWhy after "not applicable: " (lib-halves.mjs), never "not measured" and never a NOT MEASURED line for the pack
-  const BETA = "Maps is not in the beta (owner: it opens later, by a measurement); it comes back when the beta key is removed from engine-parts.json";
-  const was = process.env.PEWP_ENGINE_PARTS; process.env.PEWP_ENGINE_PARTS = REAL_PARTS;
+  // MAPS-ON: the real file no longer carries the maps beta key, so this case reads a copy where maps has one (the report path is what is proved)
+  const BETA = "Maps is off for this test line, so the report prints this line";
+  const BETA_PARTS = path.join(tmp, "engine-parts-maps-beta.json");
+  fs.writeFileSync(BETA_PARTS, JSON.stringify(JSON.parse(fs.readFileSync(REAL_PARTS, "utf8")).map((p) => (p.id === "maps" ? { ...p, beta: "off", betaWhy: BETA } : p))));
+  const was = process.env.PEWP_ENGINE_PARTS; process.env.PEWP_ENGINE_PARTS = BETA_PARTS;
   let B = { text: "", lines: [], r: { parts: {} } }, err = "";
   try { B = go(world(7, BASE)); } catch (e) { err = String(e); } finally { process.env.PEWP_ENGINE_PARTS = was; }
   check("case 22: on the real parts file (Maps in the beta) the report says the map pack is not applicable with the part's own beta line, and does not call the pack not measured",
