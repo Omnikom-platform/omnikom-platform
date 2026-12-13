@@ -15,9 +15,10 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 
 // a fake browser: the start page (a search box that answers on defaultHost), a results page with an ad, look-alike hosts and the real result,
 // and an engine page. startMode "results" begins on a results page for direct tests of the click signals.
-function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, navPolls = 0, enterIgnore = 0, needScroll = false, onlyPhrase = null, boxExtra = "", newTab = null, deadClicks = 0 } = {}) {
+function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = "blank", spec = null, dom = null, loadPolls = 0, resultsLoad = null, navPolls = 0, enterIgnore = 0, needScroll = false, onlyPhrase = null, boxExtra = "", newTab = null, deadClicks = 0 } = {}) {
   const log = [];
-  const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [], polls: 0, ignored: 0, wheeled: false, enters: 0, opened: (newTab && newTab.pre) ? [...newTab.pre] : [], closed: [], dead: 0 };
+  const st = { mode: startMode, href: startMode === "blank" ? "about:blank" : "https://" + defaultHost + "/search?q=x", host: startMode === "blank" ? "" : defaultHost, typed: "", sel: false, focus: false, phrase: null, query: null, clicked: [], polls: 0, ignored: 0, wheeled: false, loading: 0, early: 0, enters: 0, opened: (newTab && newTab.pre) ? [...newTab.pre] : [], closed: [], dead: 0 };
+  const startLoad = (n = loadPolls) => { st.loading = n; };   // HUMANPACE: the page is loading for n readyState polls after each navigation, click and Enter
   const realOk = () => (!onlyPhrase || st.phrase === onlyPhrase) && (!needScroll || st.wheeled);
   const itemsFor = () => {
     const h = spec ? spec.host : "www.example.org", p = spec && spec.path ? spec.path : "/";
@@ -37,11 +38,12 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
       if (method === "Target.getTargetInfo") return { targetInfo: { targetId: "T1", type: "page", url: st.href } };
       if (method === "Target.closeTarget") { st.closed.push(p.targetId); return { success: true }; }
       if (method === "Page.navigate") {
-        log.push({ nav: p.url }); st.href = p.url;
+        log.push({ nav: p.url }); st.href = p.url; startLoad();
         if (/^edge:\/\/newtab/.test(p.url)) { st.mode = "start"; st.host = "newtab"; } else { st.mode = "engine"; st.host = hostOf(p.url); }
         return {};
       }
       if (method === "Input.dispatchKeyEvent") {
+        if (st.loading > 0 && p.type !== "keyUp") st.early++;   // the keyUp of the Enter that starts a load is part of that Enter
         log.push({ key: p.type, text: p.text, k: p.key, mod: p.modifiers, ch: p.type === "char" });
         if (p.type === "keyDown" && p.key === "a" && (p.modifiers & 2)) { st.sel = true; return {}; }
         if (p.type === "keyDown" && p.key === "Backspace") { if (st.sel) { st.typed = ""; st.sel = false; } else st.typed = st.typed.slice(0, -1); return {}; }
@@ -49,8 +51,8 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
         if (p.type === "keyDown" && p.key === "Enter" && st.focus) {
           st.enters++;
           if (st.mode === "start" && st.ignored < enterIgnore) { st.ignored++; }
-          else if (st.mode === "start") { st.phrase = st.typed; st.mode = "results"; st.host = defaultHost; st.href = "https://" + defaultHost + "/search?q=" + encodeURIComponent(st.typed); }
-          else { st.query = st.typed; if (st.mode === "results") st.phrase = st.typed; }
+          else if (st.mode === "start") { startLoad(resultsLoad ?? loadPolls); st.phrase = st.typed; st.mode = "results"; st.host = defaultHost; st.href = "https://" + defaultHost + "/search?q=" + encodeURIComponent(st.typed); }
+          else { startLoad(); st.query = st.typed; if (st.mode === "results") st.phrase = st.typed; }
         }
         return {};
       }
@@ -58,12 +60,13 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
         if (p.type === "mouseMoved") log.push({ move: [p.x, p.y] });
         if (p.type === "mouseWheel") { log.push({ wheel: p.deltaY }); st.wheeled = true; }
         if (p.type === "mousePressed") {
+          if (st.loading > 0) st.early++;
           if (p.y === 80) { log.push({ click: "box" }); st.focus = true; }
           else if (st.mode === "results") {
             const it = itemsFor().find((x) => x.y === p.y);
             if (it && st.dead < deadClicks) { log.push({ click: it.i, dead: true }); st.dead++; }   // a click the page ignores (REACHFIX)
             else if (it && newTab) { log.push({ click: it.i }); st.clicked.push(it.i); if (newTab.open !== false) st.opened.push({ targetId: "T2", type: "page", url: newTab.url || ("https://" + it.host + (it.path || "/")), ...(newTab.opener === false ? {} : { openerId: "T1" }) }); }
-            else if (it) { log.push({ click: it.i }); st.clicked.push(it.i); st.mode = "engine"; st.host = it.host; st.href = "https://" + it.host + (it.path || "/"); st.typed = ""; st.focus = false; }
+            else if (it) { startLoad(); log.push({ click: it.i }); st.clicked.push(it.i); st.mode = "engine"; st.host = it.host; st.href = "https://" + it.host + (it.path || "/"); st.typed = ""; st.focus = false; }
           }
         }
         return {};
@@ -71,6 +74,7 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
       if (method === "Runtime.evaluate") {
         const e = String(p.expression || "");
         try { new vm.Script(e); } catch { return { result: { value: null } }; } // a real page runs only valid JavaScript
+        if (m.EXPR_READY !== undefined && e === m.EXPR_READY) { if (st.loading > 0) { st.loading--; return { result: { value: false } }; } return { result: { value: true } }; }
         if (e === m.EXPR_LOC) return { result: { value: { href: st.href, host: st.host } } };
         if (dom && (e === m.EXPR_BOX || e === m.EXPR_BOXVALUE)) {
           if (st.mode === "blank") return { result: { value: null } };
@@ -192,9 +196,9 @@ async function scenarios(dir) {
   // 6: signals
   const tp = async (text, signals, rv) => { const x = mk({ startMode: "results" }); x.f.st.focus = true; await m.typePhrase(x.f, text, { rand: () => rv, sleep: x.sleep, signals }); return x; };
   const off = await tp("ab cd", {}, 0.5);
-  check("case6 rhythm off: one 90-220 ms delay per character and nothing else", off.sleeps.length === 5 && off.sleeps.every((d) => d >= 90 && d <= 220), JSON.stringify(off.sleeps));
+  check("case6 rhythm off: one 80-220 ms delay per character and nothing else", off.sleeps.length === 5 && off.sleeps.every((d) => d >= 80 && d <= 220), JSON.stringify(off.sleeps));
   const on = await tp("ab cd", { rhythm: true }, 0.5);
-  check("case6 rhythm on: 60-220 ms per key and one 200-600 ms pause after the space", on.sleeps.length === 6 && on.sleeps.filter((d) => d >= 200 && d <= 600).length >= 1 && on.sleeps.every((d) => d >= 60 && d <= 600), JSON.stringify(on.sleeps));
+  check("case6 rhythm on: 80-220 ms per key and one 200-600 ms pause after the space", on.sleeps.length === 6 && on.sleeps.filter((d) => d >= 200 && d <= 600).length >= 1 && on.sleeps.every((d) => d >= 80 && d <= 600), JSON.stringify(on.sleeps));
   const lo = await tp("ab cd", { rhythm: true }, 0), hi = await tp("ab cd", { rhythm: true }, 0.999);
   check("case6 rhythm on: now and then a 0.8-1.5 s pause (low random yes, high random no)", lo.sleeps.some((d) => d >= 800 && d <= 1500) && !hi.sleeps.some((d) => d >= 800), JSON.stringify([lo.sleeps, hi.sleeps]));
   const dOff = mk({ startMode: "results" }); await m.dwell(dOff.f, { rand: () => 0.5, sleep: dOff.sleep, signals: {} });
@@ -377,6 +381,77 @@ async function scenarios(dir) {
   const rg2 = mk({ spec: m.ENGINES.google, deadClicks: 99 });
   const rr2 = await m.reachEngine(rg2.f, "google", { rand: () => 0.5, sleep: rg2.sleep, signals: {} }).catch((e) => ({ crash: e.message }));
   check("RF3 google: a page that ignores every click gets exactly one more click, never more: NOT REACHED", rr2.ok === false && rg2.f.log.filter((x) => x.click === 3).length === 2, JSON.stringify({ rr2, n: rg2.f.log.filter((x) => x.click === 3).length }));
+
+  // HUMANPACE (head 03:35, owner 03:33): the speed of a person. (a) nothing is done on a page that is still loading, (b) three pauses of 1.5-4 s,
+  // (c) 80-220 ms between keys, (d) after Enter the wait for the load runs up to the reader's own timeout, no 10 s cap
+  const hpNames = Object.keys(m.ENGINES);
+  const hpBefore = (log, i) => { let j = i - 1; while (j >= 0 && log[j].move) j--; return j >= 0 && log[j].sleep !== undefined ? log[j].sleep : null; };
+  const hpMin = 1500, hpMax = 4000;
+  const hpLow = () => 0, hpHigh = () => 0.999999;
+  for (const name of hpNames) {
+    const x = await reach(name, { loadPolls: 3 });
+    check("HP-a " + name + ": no key and no click while the page is loading (after the start page, Enter and the result click)", x.r.ok === true && x.f.st.early === 0 && x.f.st.loading === 0, JSON.stringify({ early: x.f.st.early, loading: x.f.st.loading, r: x.r }));   // loading 0: it returns only when the page it stands on has loaded
+  }
+  {
+    const ta = mk({ startMode: "results" }); ta.f.st.loading = 3;
+    const tar = await m.typeQuery(ta.f, "emergency plumber Denver CO", { rand: () => 0.5, sleep: ta.sleep }).catch((e) => ({ crash: e.message }));
+    check("HP-a typeQuery: no key and no click while the engine page is loading, and it returns only when the result page has loaded", tar.ok === true && ta.f.st.early === 0 && ta.f.st.loading === 0, JSON.stringify({ early: ta.f.st.early, loading: ta.f.st.loading, tar }));
+  }
+  for (const name of hpNames) {
+    for (const [lab, rv, rf] of [["min", hpMin, hpLow], ["max", hpMax, hpHigh]]) {
+      const okAt = (v) => v !== null && (lab === "min" ? v === rv : v > rv - 10 && v <= rv);
+      const x = await reach(name, {}, { rand: rf }), L = x.f.log;
+      const ei = L.findIndex((e) => e.key === "keyDown" && e.k === "Enter"), pe = hpBefore(L, ei);
+      check("HP-b " + name + " " + lab + ": a pause of " + rv + " ms sits right before Enter on the start page", okAt(pe), JSON.stringify({ pe }));
+      const bi = L.findIndex((e) => e.click === "box"), pb = hpBefore(L, bi);
+      check("HP-b " + name + " " + lab + ": a pause of " + rv + " ms sits right before the click into the start-page box", okAt(pb), JSON.stringify({ pb }));
+      if (!m.ENGINES[name].stay) {
+        const ci = L.findIndex((e) => e.click !== undefined && e.click !== "box"), pc = hpBefore(L, ci);
+        check("HP-b " + name + " " + lab + ": a pause of " + rv + " ms sits right before the click on the engine result", ci >= 0 && okAt(pc), JSON.stringify({ ci, pc }));
+      }
+      const q = mk({ startMode: "results" });
+      await m.typeQuery(q.f, "emergency plumber Denver CO", { rand: rf, sleep: q.sleep });
+      const Q = q.f.log, qb = Q.findIndex((e) => e.click === "box"), qe = Q.findIndex((e) => e.key === "keyDown" && e.k === "Enter");
+      check("HP-b " + name + " " + lab + ": engine box: a pause of " + rv + " ms before the click into the box", okAt(hpBefore(Q, qb)), JSON.stringify({ p: hpBefore(Q, qb) }));
+      check("HP-b " + name + " " + lab + ": engine box: a pause of " + rv + " ms between the last key and Enter", okAt(hpBefore(Q, qe)), JSON.stringify({ p: hpBefore(Q, qe) }));
+    }
+  }
+  for (const [lab, rv, rf] of [["min", 80, hpLow], ["max", 220, hpHigh]]) {
+    const x = await reach("google", {}, { rand: rf }), L = x.f.log, end = L.findIndex((e) => e.key === "keyDown" && e.k === "Enter");
+    const gaps = []; let prev = -1;
+    for (let i = 0; i < end; i++) if (L[i].key === "keyDown" && L[i].text) { if (prev >= 0) gaps.push(L.slice(prev + 1, i).filter((e) => e.sleep !== undefined).reduce((a, e) => a + e.sleep, 0)); prev = i; }
+    check("HP-c " + lab + ": the gap between two keys is " + rv + " ms at the " + lab + " random", gaps.length === 5 && gaps.every((g) => lab === "min" ? g === rv : g > rv - 1 && g <= rv), JSON.stringify(gaps));
+  }
+  {
+    const x = await reach("google", { resultsLoad: 30 }, { resultsMs: 15000 });
+    check("HP-d after Enter a result page that loads in 12 s is waited for (no 10 s cap): nothing acted on while loading, engine reached", x.r.ok === true && x.f.st.early === 0, JSON.stringify({ early: x.f.st.early, r: x.r }));
+    const n = await reach("google", { resultsLoad: 1e9 }, { resultsMs: 2000 });
+    check("HP-d a result page that never finishes loading within the reader's own timeout: blocked, no click", n.r.ok === false && /did not finish loading/.test(n.r.blocked || "") && n.f.st.early === 0 && n.f.st.clicked.length === 0, JSON.stringify({ r: n.r, early: n.f.st.early }));
+    const tq = mk({ startMode: "results", loadPolls: 30 });
+    const tr = await m.typeQuery(tq.f, "emergency plumber Denver CO", { rand: () => 0.5, sleep: tq.sleep, resultsMs: 15000 }).catch((e) => ({ crash: e.message }));
+    check("HP-d typeQuery: after Enter the load is waited for up to the reader's own timeout (12 s load, 15 s timeout)", tr.ok === true && tq.f.st.loading === 0, JSON.stringify({ tr, loading: tq.f.st.loading }));
+  }
+  // HP-c rhythm (review): the rhythm signal is ON by default in live runs (lib-signals.mjs); its gap between two keys keeps the 80-220 ms of HEAD 03:35
+  for (const [lab, rv] of [["min", 0.06], ["max", 0.999999]]) {
+    const x = await reach("google", {}, { rand: () => rv, signals: { rhythm: true } }), L = x.f.log, end = L.findIndex((e) => e.key === "keyDown" && e.k === "Enter");
+    const gaps = []; let prev = -1;
+    for (let i = 0; i < end; i++) if (L[i].key === "keyDown" && L[i].text) { if (prev >= 0) gaps.push(L.slice(prev + 1, i).filter((e) => e.sleep !== undefined).reduce((a, e) => a + e.sleep, 0)); prev = i; }
+    check("HP-c rhythm on " + lab + ": the gap between two keys is 80-220 ms", gaps.length === 5 && gaps.every((g) => g >= 80 && g <= 220), JSON.stringify(gaps));
+  }
+  // HP-e (review): a readyState read that throws (the page is changing: Execution context was destroyed) or answers an exception is still loading
+  for (const kind of ["throws", "answers an exception"]) {
+    const x = mk({ spec: m.ENGINES.google, loadPolls: 3 }), f = x.f;
+    const conn = { send: async (meth, p) => {
+      if (meth === "Runtime.evaluate" && p && p.expression === m.EXPR_READY && f.st.loading > 0) {
+        f.st.loading--;
+        if (kind === "throws") throw new Error("Execution context was destroyed.");
+        return { result: { type: "object", subtype: "error" }, exceptionDetails: { text: "Uncaught" } };
+      }
+      return f.send(meth, p);
+    } };
+    const r = await m.reachEngine(conn, "google", { rand: () => 0.5, sleep: x.sleep, signals: {} }).catch((e) => ({ crash: String(e.message) }));
+    check("HP-e google: a readyState read that " + kind + " is still loading: no key and no click until it answers true", r.ok === true && f.st.early === 0 && f.st.loading === 0, JSON.stringify({ early: f.st.early, loading: f.st.loading, r }));
+  }
   return results;
 }
 
@@ -392,7 +467,7 @@ const MUTANTS = [
   { name: "h3 isEngineHost matches a look-alike suffix", patches: [{ file: LR, from: "host === e || host.endsWith('.' + e)", to: "host === e || host.endsWith(e)" }], expect: [/^case12 isEngineHost: look-alikes/] },
   { name: "r3 typeQuery accepts site:", patches: [{ file: LR, from: "checkQuery(query);", to: "if (false) checkQuery(query);" }], expect: [/^case4 refused/] },
 
-  { name: "x1 no second Enter on the start page", patches: [{ file: LR, from: "    await sleep(enterPause(rand));\n    await pressEnter(conn);\n    res = await", to: "    res = await" }], expect: [/^case13a the first Enter/] },
+  { name: "x1 no second Enter on the start page", patches: [{ file: LR, from: "    await pause(rand, sleep);   // P4b\n    await pressEnter(conn);\n    res = await", to: "    res = await" }], expect: [/^case13a the first Enter/] },
   { name: "x2 one read of the results, no polling", patches: [{ file: LR, from: "let v = await waitValue(conn, EXPR_RESULTS, hasHost, resultsMs, sleep);", to: "let v = await evalValue(conn, EXPR_RESULTS); if (!hasHost(v)) v = null;" }, { file: LR, from: "return waitValue(conn, EXPR_RESULTS, hasHost, scrollMs, sleep);", to: "const w = await evalValue(conn, EXPR_RESULTS); return hasHost(w) ? w : null;" }], expect: [/^case13b/] },
   { name: "x3 no scroll", patches: [{ file: LR, from: "await conn.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 400, y: 400, deltaX: 0, deltaY: 400 });", to: "" }], expect: [/^case13c/] },
   { name: "x4 no second name", patches: [{ file: LR, from: "if (!items && spec.type2) {", to: "if (false) {" }], expect: [/^case13d/] },
@@ -410,6 +485,25 @@ const MUTANTS = [
   { name: "rf2b the box value reads .value only", patches: [{ file: LR, from: "e?(e.value!==undefined?e.value:(e.innerText||e.textContent||\"\")):null", to: "e?e.value:null" }], expect: [/^RF2/] },
   { name: "rf3 no second click", patches: [{ file: LR, from: "if (t >= reclickMs && !reclicked", to: "if (false && !reclicked" }], expect: [/^RF3 google: the first click/] },
   { name: "rf3b the second click repeats without bound", patches: [{ file: LR, from: "reclicked = true; const at2", to: "const at2" }], expect: [/^RF3 google: a page that ignores/] },
+  { name: "hp1 no pause before the click on the engine result", patches: [{ file: LR, from: "  await pause(rand, sleep);   // P1 before the click on the engine's result\n", to: "" }], expect: [/^HP-b google (min|max): a pause of \d+ ms sits right before the click on the engine result/] },
+  { name: "hp2 no pause before the click into the engine box", patches: [{ file: LR, from: "  await pause(rand, sleep);   // P2 before the click into the engine box\n", to: "" }], expect: [/^HP-b google (min|max): engine box: a pause of \d+ ms before the click/] },
+  { name: "hp3 no pause between the last key and Enter in the engine box", patches: [{ file: LR, from: "    await pause(rand, sleep);   // P3 between the last key and Enter\n", to: "" }], expect: [/^HP-b google (min|max): engine box: a pause of \d+ ms between the last key and Enter/] },
+  { name: "hp4 no pause before Enter on the start page", patches: [{ file: LR, from: "  await pause(rand, sleep);   // P4 between the last key and Enter on the start page\n", to: "" }], expect: [/^HP-b google (min|max): a pause of \d+ ms sits right before Enter on the start page/] },
+  { name: "hp5 no pause before the click into the start-page box", patches: [{ file: LR, from: "  await pause(rand, sleep);   // P0 before the click into the start-page box\n", to: "" }], expect: [/^HP-b google (min|max): a pause of \d+ ms sits right before the click into the start-page box/] },
+  { name: "hp6 the pause minimum is 400 ms", patches: [{ file: LR, from: "PAUSE_MIN_MS = 1500;", to: "PAUSE_MIN_MS = 400;" }], expect: [/^HP-b google min/] },
+  { name: "hp7 the pause maximum is 9 s", patches: [{ file: LR, from: "PAUSE_MAX_MS = 4000;", to: "PAUSE_MAX_MS = 9000;" }], expect: [/^HP-b google max/] },
+  { name: "hp8 the key gap minimum is 90 ms", patches: [{ file: LR, from: "KEY_GAP_MIN_MS = 80;", to: "KEY_GAP_MIN_MS = 90;" }], expect: [/^HP-c min/] },
+  { name: "hp9 the key gap maximum is 900 ms", patches: [{ file: LR, from: "KEY_GAP_MAX_MS = 220;", to: "KEY_GAP_MAX_MS = 900;" }], expect: [/^HP-c max/] },
+  { name: "hp10 no load wait after the start page opens", patches: [{ file: LR, from: "  if (!await waitLoaded(conn, resultsMs, sleep)) return { ok: false, blocked: 'start page did not finish loading'", to: "  if (false) return { ok: false, blocked: 'start page did not finish loading'" }], expect: [/^HP-a google/] },
+  { name: "hp11 no load wait after Enter on the start page", patches: [{ file: LR, from: "  if (!await waitLoaded(conn, resultsMs, sleep, true)) return { ok: false, blocked: 'the result page did not finish loading', host: res.host", to: "  if (false) return { ok: false, blocked: 'the result page did not finish loading', host: res.host" }], expect: [/^HP-a bing/] },
+  { name: "hp12 no load wait on the engine page after the click", patches: [{ file: LR, from: "    if (land) { if (!await waitLoaded(conn, resultsMs, sleep, true)) return", to: "    if (land) { if (false) return" }], expect: [/^HP-a google/] },
+  { name: "hp13 typeQuery does not wait for the page before its box", patches: [{ file: LR, from: "  if (!await waitLoaded(conn, resultsMs, sleep)) return { ok: false, matched: false, blocked: 'page did not finish loading' };", to: "" }], expect: [/^HP-a typeQuery/] },
+  { name: "hp14 typeQuery does not wait for the result page after Enter", patches: [{ file: LR, from: "    if (!await waitLoaded(conn, resultsMs, sleep, true)) return { ok: false, matched:", to: "    if (false) return { ok: false, matched:" }], expect: [/^HP-d typeQuery/] },
+  { name: "hp15 the load wait after Enter is capped at 10 s", patches: [{ file: LR, from: "  if (!await waitLoaded(conn, resultsMs, sleep, true)) return { ok: false, blocked: 'the result page did not finish loading', host: res.host", to: "  if (!await waitLoaded(conn, Math.min(resultsMs, 10000), sleep, true)) return { ok: false, blocked: 'the result page did not finish loading', host: res.host" }], expect: [/^HP-d after Enter a result page that loads/] },
+  { name: "hp16 a page that never loads is acted on anyway", patches: [{ file: LR, from: "    await sleep(400);\n  }\n  return false;\n}", to: "    await sleep(400);\n  }\n  return true;\n}" }], expect: [/^HP-d a result page that never finishes/] },
+  { name: "hp17 the rhythm key gap is 60-220 ms", patches: [{ file: LR, from: "      await sleep(keyGap(rand));\n      if (ch === ' ')", to: "      await sleep(60 + rand() * 160);\n      if (ch === ' ')" }], expect: [/^HP-c rhythm on min/] },
+  { name: "hp18 a readyState read that throws counts as loaded", patches: [{ file: LR, from: "} catch { /* the page is changing: still loading */ }", to: "} catch { return true; }" }], expect: [/^HP-e google: a readyState read that throws/] },
+  { name: "hp19 a readyState read that answers an exception counts as loaded", patches: [{ file: LR, from: "if (!(r && r.exceptionDetails)) {", to: "if (true) {" }], expect: [/^HP-e google: a readyState read that answers an exception/] },
   { name: "y2 the click may open an engine host", patches: [{ file: LR, from: "x && !x.ad && !x.form && !isEngineHost(x.host) &&", to: "x && !x.ad && !x.form &&" }], expect: [/^case14b/] },
 ];
 if (isMain(import.meta.url)) {
