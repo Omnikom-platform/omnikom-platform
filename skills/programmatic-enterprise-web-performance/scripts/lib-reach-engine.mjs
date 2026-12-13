@@ -3,10 +3,15 @@
 // engine's own result is picked by its visible host and clicked, and the query is typed in the engine's own box one key event per character.
 // No script loads a built link on a search or AI engine; queries are normal phrases (no operator, no URL). Never changes a browser setting.
 // Pure of any browser library: conn is a raw-CDP shaped { send(method, params) }; rand, sleep are injected so the tests are exact.
-import { typeKey, pressEnter, keyDelay, enterPause } from './lib-google-typed.mjs';
+import { typeKey, pressEnter } from './lib-google-typed.mjs';
 
 export const START_PAGE = 'edge://newtab/';
 export const RESULTS_MS = 15000;   // how long a reader waits for a result page (reachEngine resultsMs default; warm-profile waits as long)
+// the pace of a person (HUMANPACE, owner 03:33: not waiting for the browser to load, and clicking the result the moment it shows, is what looked like a robot)
+export const PAUSE_MIN_MS = 1500;    // head 03:35 choice, not the owner
+export const PAUSE_MAX_MS = 4000;    // head 03:35 choice, not the owner
+export const KEY_GAP_MIN_MS = 80;    // head 03:35 choice, not the owner
+export const KEY_GAP_MAX_MS = 220;   // head 03:35 choice, not the owner
 // an input or textarea wins over a role element wherever it sits in the page (Trends lists a Select country combobox before its Search input); the role elements
 // (searchbox, combobox, textbox: Gemini's prompt is a contenteditable DIV role=textbox) are the fallback
 export const BOX_SELECTOR = 'textarea[name=q], input[name=q], input[type=search], input[type=text], textarea, [role=searchbox], [role=combobox], [role=textbox]';
@@ -30,6 +35,8 @@ export const ENGINES = {
 };
 
 // expressions the page evaluates (exported so a fake page can recognise them)
+// the page has finished loading (document.readyState is complete)
+export const EXPR_READY = '(document.readyState==="complete")';
 export const EXPR_LOC = '({href:location.href,host:location.host})';
 // the one deep find: the first element that matches the box selector (its type, name or role, never an id alone) and has a size, looking in the
 // page and in every open shadow root below it (the browser's start page keeps its box 4 roots down); breadth first, 8 roots deep, 4000 nodes at most
@@ -50,6 +57,22 @@ async function waitValue(conn, expression, ok, ms, sleep) {
   for (let t = 0; t <= ms; t += 400) { const v = await evalValue(conn, expression); if (ok(v)) return v; await sleep(400); }
   return null;
 }
+// waitLoaded: poll readyState until complete, at most ms (the reader's own timeout). A thrown evaluate (the page is changing) or an exception means still loading;
+// only the answer false means loading (a stand-in page that does not know the expression answers something else). -> true when loaded
+async function waitLoaded(conn, ms, sleep, settle = false) {
+  if (settle) await sleep(400);   // the page needs a moment to start leaving the old document after Enter or a click
+  for (let t = 0; t <= ms; t += 400) {
+    try {
+      const r = await conn.send('Runtime.evaluate', { expression: EXPR_READY, returnByValue: true });
+      if (!(r && r.exceptionDetails)) { const v = r && r.result ? r.result.value : undefined; if (v !== false) return true; }
+    } catch { /* the page is changing: still loading */ }
+    await sleep(400);
+  }
+  return false;
+}
+// a person's pause before an action: PAUSE_MIN_MS to PAUSE_MAX_MS
+const pause = (rand, sleep) => sleep(PAUSE_MIN_MS + rand() * (PAUSE_MAX_MS - PAUSE_MIN_MS));
+const keyGap = (rand) => KEY_GAP_MIN_MS + rand() * (KEY_GAP_MAX_MS - KEY_GAP_MIN_MS);
 async function moveTo(conn, p) {
   const x0 = p.x - 60, y0 = p.y - 30;
   for (let k = 1; k <= 3; k++) await conn.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x0 + (p.x - x0) * k / 3, y: y0 + (p.y - y0) * k / 3 });
@@ -60,16 +83,16 @@ async function clickAt(conn, p) {
   await conn.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: 1 });
 }
 
-// typePhrase: one keyDown (with text) and one keyUp per character (typeKey). rhythm: 60-220 ms per key, 200-600 ms after a space, now and then 0.8-1.5 s.
+// typePhrase: one keyDown (with text) and one keyUp per character (typeKey). rhythm: KEY_GAP_MIN_MS-KEY_GAP_MAX_MS (80-220) ms per key, 200-600 ms after a space, now and then 0.8-1.5 s.
 export async function typePhrase(conn, text, opts = {}) {
   const { rand = Math.random, sleep = realSleep, signals = {} } = opts;
   for (const ch of String(text)) {
     await typeKey(conn, ch);
     if (signals.rhythm) {
-      await sleep(60 + rand() * 160);
+      await sleep(keyGap(rand));
       if (ch === ' ') await sleep(200 + rand() * 400);
       if (rand() < 0.05) await sleep(800 + rand() * 700);
-    } else await sleep(keyDelay(rand));
+    } else await sleep(keyGap(rand));
   }
 }
 
@@ -86,10 +109,12 @@ export function checkQuery(query) {
 
 // typeQuery: click the engine's own box, clear it with select-all and Backspace key events, type the phrase, Enter. -> { ok, matched, boxValue }
 export async function typeQuery(conn, query, opts = {}) {
-  const { rand = Math.random, sleep = realSleep } = opts;
+  const { rand = Math.random, sleep = realSleep, resultsMs = RESULTS_MS } = opts;
   checkQuery(query);
+  if (!await waitLoaded(conn, resultsMs, sleep)) return { ok: false, matched: false, blocked: 'page did not finish loading' };
   const box = await waitValue(conn, EXPR_BOX, (v) => v && typeof v.x === 'number', 10000, sleep);
   if (!box) return { ok: false, matched: false, blocked: 'no search box' };
+  await pause(rand, sleep);   // P2 before the click into the engine box
   await clickAt(conn, box);
   await sleep(300 + rand() * 400);
   const ctrlA = { key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2, commands: ['selectAll'] };
@@ -100,7 +125,11 @@ export async function typeQuery(conn, query, opts = {}) {
   await conn.send('Input.dispatchKeyEvent', { ...bs, type: 'keyUp' });
   await typePhrase(conn, query, opts);
   const boxValue = await evalValue(conn, EXPR_BOXVALUE);
-  if (opts.submit !== false) { await sleep(enterPause(rand)); await pressEnter(conn); }   // submit:false leaves the engine's suggestion dropdown open to be read
+  if (opts.submit !== false) {   // submit:false leaves the engine's suggestion dropdown open to be read
+    await pause(rand, sleep);   // P3 between the last key and Enter
+    await pressEnter(conn);
+    if (!await waitLoaded(conn, resultsMs, sleep, true)) return { ok: false, matched: boxValue != null && String(boxValue).trim() === String(query).trim(), boxValue, blocked: 'result page did not finish loading' };
+  }
   return { ok: true, matched: boxValue != null && String(boxValue).trim() === String(query).trim(), boxValue };
 }
 
@@ -185,12 +214,14 @@ export async function reachEngine(conn, name, opts = {}) {
   const loc0 = await evalValue(conn, EXPR_LOC);
   if (!loc0 || !/^edge:\/\/newtab/.test(String(loc0.href))) { await conn.send('Page.navigate', { url: START_PAGE }); await sleep(settleMs); }
   await settleAfterLaunch(conn, o);
+  if (!await waitLoaded(conn, resultsMs, sleep)) return { ok: false, blocked: 'start page did not finish loading', host: null, defaultSearchHost: null };
   const box = await waitValue(conn, EXPR_BOX, (v) => v && typeof v.x === 'number', 10000, sleep);
   if (!box) return { ok: false, blocked: 'no start-page search box', host: null, defaultSearchHost: null };
+  await pause(rand, sleep);   // P0 before the click into the start-page box
   await clickAt(conn, box);
   await sleep(300 + rand() * 400);
   await typePhrase(conn, spec.type, o);
-  await sleep(enterPause(rand));
+  await pause(rand, sleep);   // P4 between the last key and Enter on the start page
   await pressEnter(conn);
   const onResults = (v) => v && /^https?:/.test(String(v.href));
   let res = await waitValue(conn, EXPR_LOC, onResults, leaveMs, sleep);
@@ -198,12 +229,13 @@ export async function reachEngine(conn, name, opts = {}) {
     // Enter left the start page where it was: the box must still hold the name; then Enter once more, never a third time
     const held = await evalValue(conn, EXPR_BOXVALUE);
     if (held == null || String(held).trim() !== spec.type) return { ok: false, blocked: 'start page did not search (the box does not hold ' + JSON.stringify(spec.type) + ')', host: null, defaultSearchHost: null };
-    await sleep(enterPause(rand));
+    await pause(rand, sleep);   // P4b
     await pressEnter(conn);
     res = await waitValue(conn, EXPR_LOC, onResults, leaveMs, sleep);
     if (!res) return { ok: false, blocked: 'start page did not search', host: null, defaultSearchHost: null };
   }
   const defaultSearchHost = res.host;
+  if (!await waitLoaded(conn, resultsMs, sleep, true)) return { ok: false, blocked: 'the result page did not finish loading', host: res.host, defaultSearchHost };
   if (spec.stay) {
     const ok = /(^|\.)bing\.com$/.test(String(res.host));
     return ok ? { ok: true, host: res.host, defaultSearchHost } : { ok: false, blocked: 'start-page search is not bing', host: res.host, defaultSearchHost };
@@ -228,6 +260,8 @@ export async function reachEngine(conn, name, opts = {}) {
   if (!pick) return { ok: false, blocked: 'no result with the host ' + spec.host + ' (names tried: ' + tried.map((n) => JSON.stringify(n)).join(', ') + ')', host: res.host, defaultSearchHost };
   const at = await evalValue(conn, exprReveal(pick.i));
   if (!at) return { ok: false, blocked: 'result not on the page', host: res.host, defaultSearchHost };
+  if (!await waitLoaded(conn, resultsMs, sleep)) return { ok: false, blocked: 'the result page did not finish loading', host: res.host, defaultSearchHost };
+  await pause(rand, sleep);   // P1 before the click on the engine's result
   // the click may load the result in this tab or open it in a NEW tab (Edge does for most results). Before the click: this tab's id and the tabs open now.
   const ownId = opts.selfTargetId || conn.targetId || await ownTargetId(conn);
   const before = new Set((await pageTargets(conn)).map((x) => x.targetId));
@@ -263,7 +297,7 @@ export async function reachEngine(conn, name, opts = {}) {
       if (opened) return { ok: false, blocked: 'the new tab is not ' + spec.host + ' (it shows ' + hostOfUrl(strayHost || opened.url) + ')', host: null, defaultSearchHost };
       return { ok: false, blocked: 'no new tab opened on ' + spec.host + ' and this tab did not load it (the page that loaded is not ' + spec.host + ')', host: null, defaultSearchHost };
     }
-    if (land) { await sleep(settleMs); success = true; return { ok: true, host: land.host, defaultSearchHost, targetId: ownId, sessionId: null, conn: null }; }
+    if (land) { if (!await waitLoaded(conn, resultsMs, sleep, true)) return { ok: false, blocked: spec.host + ' did not finish loading', host: land.host, defaultSearchHost }; await sleep(settleMs); success = true; return { ok: true, host: land.host, defaultSearchHost, targetId: ownId, sessionId: null, conn: null }; }
     opened = cand;
     if (typeof adopt !== 'function') return { ok: false, blocked: 'the click opened a new tab and the caller gave no way to adopt it', host: null, defaultSearchHost };
     const h = await adopt({ targetId: cand.targetId });
@@ -272,6 +306,7 @@ export async function reachEngine(conn, name, opts = {}) {
     if (!nconn) return { ok: false, blocked: 'the new tab could not be adopted', host: null, defaultSearchHost };
     const there = await waitValue(nconn, EXPR_LOC, onSpec, resultsMs, sleep);
     if (!there) return { ok: false, blocked: 'the new tab is not ' + spec.host, host: null, defaultSearchHost };
+    if (!await waitLoaded(nconn, resultsMs, sleep, true)) return { ok: false, blocked: spec.host + ' did not finish loading', host: there.host, defaultSearchHost };
     await sleep(settleMs);
     success = true;
     return { ok: true, host: there.host, defaultSearchHost, targetId: cand.targetId, sessionId: h.sessionId ?? null, conn: nconn };
