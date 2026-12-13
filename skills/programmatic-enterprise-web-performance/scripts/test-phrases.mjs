@@ -216,7 +216,7 @@ async function scenarios(dir) {
         ["login", "exit", { STUB_ERR: "Not logged in - Please run /login", STUB_CODE: "1" }, /^BLOCKED: claude not signed in: Not logged in/],
         ["rate", "exit", { STUB_ERR: "Claude usage limit reached, rate limited until 5pm", STUB_CODE: "1" }, /^BLOCKED: rate limited: Claude usage limit/],
         ["nojson", "ok", { STUB_RESULT: "I could not think of any phrases." }, /^BLOCKED: answer not usable: no JSON/],
-        ["dup", "ok", { STUB_RESULT: phrasesAnswer([{ ...ROWS3[0], phrase: "soy candles near Marlow" }, ROWS3[1]]) }, /^BLOCKED: answer not usable: .*seed/],
+        ["dup", "ok", { STUB_RESULT: phrasesAnswer([{ ...ROWS3[0], phrase: "candle making class near Marlow" }, ROWS3[1]]) }, /^BLOCKED: answer not usable: .*seed/],
         ["zero", "ok", { STUB_RESULT: phrasesAnswer([]) }, /^BLOCKED: answer not usable: .*1 to 40/],
         ["many", "ok", { STUB_RESULT: phrasesAnswer(Array.from({ length: 41 }, (_, i) => ({ phrase: "candle idea number " + i, form: "service", place: null, why: "w" }))) }, /^BLOCKED: answer not usable: .*1 to 40/],
         ["field", "ok", { STUB_RESULT: phrasesAnswer([{ phrase: "candle gift ideas", form: "service", place: null }]) }, /^BLOCKED: answer not usable: .*why/],

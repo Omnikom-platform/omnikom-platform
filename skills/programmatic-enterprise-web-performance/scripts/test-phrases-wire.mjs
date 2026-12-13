@@ -45,8 +45,8 @@ async function scenarios(dir) {
   const b = await safe("bare sheet", () => lib.buildSheet(lib.intakeFromBusiness(BARE), tpl, []));
   if (!a || !b) { rmTmp(tmp); return results; }
   const off = a.lines.filter((l) => l.vars.offer);
-  check("b: offer fills a template: 'home sales Pinecrest' with the source answers.offer", off.some((l) => l.phrase === "home sales Pinecrest" && l.vars.offer.source === "answers.offer"), off.map((l) => l.phrase).join("|"));
-  check("b: no offer -> no offer line and MISSING offer in the footer", !b.lines.some((l) => l.vars.offer) && b.missing.some((m) => m.var === "offer"), JSON.stringify(b.missing.map((m) => m.var)));
+  check("b: the offer reaches the AI intake and fills no search template (PHRASE-SHEET-FIX R1: an offer is never a query)", lib.intakeFromBusiness({ ...AGENT, audiences: undefined }).aiIntake?.offer === "home sales" && off.length === 0 && !a.lines.some((l) => /home sales/.test(l.phrase) && l.engine !== "chatgpt"), off.map((l) => l.phrase).join("|") + "");
+  check("b: no offer -> no offer line (an offer is never a query, so no MISSING offer in the search footer)", !b.lines.some((l) => l.vars.offer) && !b.missing.some((m) => m.var === "offer"), JSON.stringify(b.missing.map((m) => m.var)));
   const al = ai ? ai.aiLines({ name: "Marlowe Quill", kind: "real estate agent", company: "Tern Hollow Brokerage", offer: "home sales", places: [{ full: "Pinecrest, CA, United States", source: "answers.places[0]" }], audiences: [{ label: "buyers", buy: "buy a home", sell: "sell a home" }], services: [] }) : null;
   const alB = ai ? ai.aiLines({ name: "Orla Venn", kind: "real estate agent", places: [{ full: "Pinecrest, CA, United States" }], audiences: [{ label: "buyers", buy: "buy a home", sell: "sell a home" }], services: [] }) : null;
   check("b: the AI questions use the offer as an intent, with its source", !!al && al.lines.some((l) => l.kind === "ai-question" && /home sales/.test(l.phrase) && l.vars.intent?.source === "answers.offer"), al ? al.lines.map((l) => l.phrase).join("|") : "no aiLines");
@@ -77,7 +77,7 @@ async function scenarios(dir) {
   check("e: sheetPhrases before 'sheet ok' throws WAIT and returns nothing", typeof sp2 === "function" && !!r3.err && /^WAIT: sheet not ok/.test(r3.err), JSON.stringify(r3).slice(0, 200));
   lib.markOk(rd, tpl);
   const r4 = (() => { try { return sp2(rd, "google", tpl); } catch (e) { return String(e.message); } })();
-  check("e: after 'sheet ok' it returns the google lines of the sheet and no other engine's", Array.isArray(r4) && r4.length > 5 && r4.every((l) => l.engine === "google") && r4.some((l) => l.phrase === "home sales Pinecrest"), Array.isArray(r4) ? r4.length : String(r4));
+  check("e: after 'sheet ok' it returns the google lines of the sheet and no other engine's", Array.isArray(r4) && r4.length > 5 && r4.every((l) => l.engine === "google") && r4.some((l) => l.phrase === "buy a home Pinecrest"), Array.isArray(r4) ? r4.length : String(r4));
   fs.appendFileSync(path.join(rd, "phrases.tsv"), "google\tquery\tx\tbuy\t\tadded by hand\tname=answers.name\n");
   const r5 = (() => { try { return sp2(rd, "google", tpl); } catch (e) { return String(e.message); } })();
   check("e: an edit after the ok makes it WAIT again", typeof r5 === "string" && /^WAIT: sheet not ok/.test(r5), String(r5).slice(0, 100));
@@ -96,7 +96,7 @@ async function scenarios(dir) {
 }
 
 const MUTANTS = [
-  { name: "b1 offer ignored in the sheet", patches: [{ file: "lib-phrase-sheet.mjs", from: "offer: one(b?.offer, \"answers.offer\")", to: "offer: null" }], expect: [/^b: offer fills a template/] },
+  { name: "b1 offer dropped from the AI intake", patches: [{ file: "lib-ai-intents.mjs", from: "offer: txt(b.offer),", to: "offer: \"\"," }], expect: [/^b: the offer reaches/] },
   { name: "c1 competitor cap removed", patches: [{ file: "lib-phrase-sheet.mjs", from: "if (l.group === \"competitor\" && (gotC[l.engine] || 0) >= (templates.competitorCaps?.[l.engine] ?? 0))", to: "if (false)" }], expect: [/^c: competitor lines are capped/] },
   { name: "c2 competitor host not kept", patches: [{ file: "lib-phrase-sheet.mjs", from: "host: hostOf(v)", to: "host: null" }], expect: [/^c: a competitor line is/] },
   { name: "d1 a run with no prep goes on", patches: [{ file: "ai-oneshot.mjs", from: "if (!b.prep || typeof b.prep !== \"object\") throw new Blocked(", to: "if (false) throw new Blocked(" }], expect: [/^d: a run with no prep BLOCKS/] },
