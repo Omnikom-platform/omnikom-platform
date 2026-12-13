@@ -15,7 +15,7 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 const imp = (dir, f) => import(pathToFileURL(path.join(dir, f)).href + "?" + Math.random());
 const SA = "service" + "Area";
 const AGENT = { name: "Marlowe Quill", kind: "real-estate-agent", offer: "home sales", audience: "buyers and sellers, plus agents", vocabulary: ["realtor"],
-  competitors: ["rival-one.test", "rival-two.test", "rival-three.test", "rival-four.test"], locations: [{ name: "Main office", [SA]: ["Pinecrest", "Elmvale"] }], credentials: { brokerage: "Tern Hollow Brokerage" } };
+  competitors: [{ name: "Rival One", url: "rival-one.test" }, { name: "Rival Two", url: "rival-two.test" }, { name: "Rival Three", url: "rival-three.test" }, { name: "Rival Four", url: "rival-four.test" }], locations: [{ name: "Main office", [SA]: ["Pinecrest", "Elmvale"] }], credentials: { brokerage: "Tern Hollow Brokerage" } };
 const BARE = { name: "Orla Venn", kind: "real-estate-agent", vocabulary: ["realtor"], locations: [], credentials: {} };
 const HOST = "sample-valley-realty.test", SITE = "https://" + HOST + "/";
 const BIZ = { name: "Sample Valley Realty", domain: HOST, phone: "(555) 010-2000", kind: "real estate agent", market: { country: "US", language: "en" },
@@ -54,7 +54,7 @@ async function scenarios(dir) {
 
   // c
   const comp = a.lines.filter((l) => l.vars.competitor), cc = tpl.competitorCaps || {};
-  check("c: a competitor line is the competitor's name + the home place, with its source and its host", comp.some((l) => l.engine === "google" && l.phrase === "rival one Pinecrest" && l.vars.competitor.source === "answers.competitors[0]" && l.vars.competitor.host === "rival-one.test" && l.vars.home.source === "answers.places[0]"), comp.slice(0, 2).map((l) => l.phrase).join("|"));
+  check("c: a competitor line is the competitor's name + the home place, with its source and its host", comp.some((l) => l.engine === "google" && l.phrase === "Rival One Pinecrest" && l.vars.competitor.source === "answers.competitors[0]" && l.vars.competitor.host === "rival-one.test" && l.vars.home.source === "answers.places[0]"), comp.slice(0, 2).map((l) => l.phrase).join("|"));
   const per = (e) => comp.filter((l) => l.engine === e).length;
   check("c: competitor lines are capped per engine by competitorCaps, the rest are DROPPED with that reason", Object.keys(cc).length > 0 && Object.entries(cc).every(([e, n]) => per(e) > 0 && per(e) <= n) && a.dropped.some((d) => /competitor cap of \d+/.test(d.reason)), JSON.stringify(cc) + " " + per("google") + " " + JSON.stringify(a.dropped.slice(-2)));
   check("c: no competitor -> no competitor line and MISSING competitor", !b.lines.some((l) => l.vars.competitor) && b.missing.some((m) => m.var === "competitor"));
@@ -98,7 +98,7 @@ async function scenarios(dir) {
 const MUTANTS = [
   { name: "b1 offer dropped from the AI intake", patches: [{ file: "lib-ai-intents.mjs", from: "offer: txt(b.offer),", to: "offer: \"\"," }], expect: [/^b: the offer reaches/] },
   { name: "c1 competitor cap removed", patches: [{ file: "lib-phrase-sheet.mjs", from: "if (l.group === \"competitor\" && (gotC[l.engine] || 0) >= (templates.competitorCaps?.[l.engine] ?? 0))", to: "if (false)" }], expect: [/^c: competitor lines are capped/] },
-  { name: "c2 competitor host not kept", patches: [{ file: "lib-phrase-sheet.mjs", from: "host: hostOf(v)", to: "host: null" }], expect: [/^c: a competitor line is/] },
+  { name: "c2 competitor host not kept", patches: [{ file: "lib-phrase-sheet.mjs", from: "host: r.host, source", to: "host: null, source" }], expect: [/^c: a competitor line is/] },
   { name: "d1 a run with no prep goes on", patches: [{ file: "ai-oneshot.mjs", from: "if (!b.prep || typeof b.prep !== \"object\") throw new Blocked(", to: "if (false) throw new Blocked(" }], expect: [/^d: a run with no prep BLOCKS/] },
   { name: "e1 sheetPhrases skips requireSheetOk", patches: [{ file: "lib-phrase-sheet.mjs", from: "const lines = requireSheetOk(runDir, templates);", to: "const lines = readSheet(runDir, templates);" }], expect: [/^e: sheetPhrases before/] },
   { name: "a1 the audience split drops the order", patches: [{ file: "lib-phrase-sheet.mjs", from: ".filter(Boolean))];\nexport const audienceKey", to: ".filter(Boolean).sort())];\nexport const audienceKey" }], expect: [/^a: 'buyers and sellers/] },
