@@ -12,7 +12,7 @@ import { extractJson } from '../feeder/feed.mjs';
 import { wordsName } from '../core/lib/words.mjs';
 import { expandRoutes, fillArea } from '../core/lib/routes.mjs';
 import { defaultSections } from '../core/lib/types.mjs';
-import { checkPage, checkSame, lengthRange, wordCount } from './checks.mjs';
+import { checkPage, checkSame, lengthRange, wordCount, proseOf, questionCount } from './checks.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FAMILY_CHUNK = 8;
@@ -93,7 +93,34 @@ function pickPhrases(digest, specs, areas) {
   return list.filter(ok).sort((a, b) => rank(a) - rank(b)).slice(0, 40).map((p) => ({ text: p.text, kind: p.kind || '', audience: p.audience || '', place: p.place || '' }));
 }
 
-function specOf(entry, plan, placeFacts) {
+// The question phrases of one page (W-QUESTIONS): the digest's question-kind phrases that fit the page's place and audience, the
+// area and region filled in, own place first. A page type with no Questions block, or fewer than 3 phrases: none (no block, never an invented question).
+export const QUESTION_TYPES = new Set(['service', 'service-area', 'area', 'guide']);
+export const MAX_QUESTIONS = 5;
+export function questionPhrasesOf(entry, audience, digest) {
+  if (!QUESTION_TYPES.has(entry.type)) return [];
+  const list = Array.isArray(digest.phrases) ? digest.phrases : [];
+  const area = entry.area || null;
+  const places = area ? [lc(area.name), lc(area.slug)] : [];
+  const aud = lc(audience);
+  const fill = (t) => String(t).replace(/\{area\}/gi, area ? area.name : '\u0000').replace(/\{region\}/gi, area && area.region ? area.region : '\u0000');
+  const out = [];
+  for (const p of list) {
+    if (!p || p.kind !== 'question' || typeof p.text !== 'string' || !p.text.trim()) continue;
+    const pl = lc(p.place);
+    if (pl && !places.some((x) => x && (pl === x || pl.startsWith(x + ',') || pl.startsWith(x + ' ')))) continue;
+    const au = lc(p.audience);
+    if (au && au !== aud) continue; // a phrase made for an audience goes only to a page of that audience
+    const text = fill(p.text).trim();
+    if (text.includes('\u0000') || out.some((o) => o.text.toLowerCase() === text.toLowerCase())) continue;
+    out.push({ text, rank: pl ? 0 : au ? 1 : 2 });
+  }
+  const phrases = out.map((o, i) => ({ ...o, i })).sort((a, b) => a.rank - b.rank || a.i - b.i).slice(0, MAX_QUESTIONS).map((o) => o.text);
+  return phrases.length >= 3 ? phrases : [];
+}
+const planFaqHasItems = (pg) => (Array.isArray(pg.sections) ? pg.sections : []).some((s) => s.kind === 'faq' && Array.isArray(s.items) && s.items.length);
+
+function specOf(entry, plan, placeFacts, digest = {}) {
   const pg = fillArea(entry.page, entry.area);
   const facts = entry.area ? placeFacts.get(entry.area.slug) || [] : [];
   const r = lengthRange(entry.type, !(entry.area && !facts.length));
@@ -104,6 +131,7 @@ function specOf(entry, plan, placeFacts) {
     area: entry.area ? { name: entry.area.name, region: entry.area.region || '', slug: entry.area.slug } : null,
     sections: (Array.isArray(pg.sections) ? pg.sections : []).map((s) => ({ kind: s.kind, ...(s.heading ? { heading: s.heading } : {}), ...(s.sub ? { sub: s.sub } : {}) })),
     placeFacts: facts, thin: r.thin, words: { min: r.min, max: r.max },
+    questions: (() => { const phrases = questionPhrasesOf(entry, audienceOf(entry, plan), digest); return { required: phrases.length > 0 && !planFaqHasItems(pg), phrases }; })(),
   };
 }
 
@@ -114,12 +142,13 @@ export function buildPrompt({ plan, digest, specs, entries, routes, relatedBodie
   const pageList = (plan.pages || []).map((p) => ({ route: p.route, title: p.title }));
   const facts = { client: clientFacts(plan), services, phrases: pickPhrases(digest, specs, areas), pages: pageList };
   const orders = ordersOf(digest);
-  const factText = [...allStrings(facts), ...orders, ...specs.flatMap((s) => [s.title, s.description, s.h1, s.phrase || '', ...s.placeFacts])].join('\n');
+  const factText = [...allStrings(facts), ...orders, ...specs.flatMap((s) => [s.title, s.description, s.h1, s.phrase || '', ...s.placeFacts, ...((s.questions && s.questions.phrases) || [])])].join('\n');
   const parts = [
     'THE FACTS (the only facts you may use; the phrases are what people search; the pages are the routes you may link to):\n' + JSON.stringify(facts),
     orders.length ? 'ORDERS (these bind above every other rule):\n' + orders.map((o) => '- ' + o).join('\n') : '',
     'PAGES TO WRITE (JSON):\n' + JSON.stringify(specs),
     relatedBodies.length ? 'OTHER PAGES OF THIS FAMILY, ALREADY WRITTEN (do not repeat their sentences):\n' + relatedBodies.map((b) => '## ' + b.route + '\n' + b.body.slice(0, 1800)).join('\n\n') : '',
+    'QUESTIONS: a page whose "questions.phrases" list is not empty ends its body with one "## Questions" block (the last h2): one "### question?" line for each phrase as people ask it, the area filled in, and under it an answer of 1 to 3 short sentences from THE FACTS only. "required": true means the block must be there. A page whose list is empty gets no block and no question.',
     'Answer with ONLY one JSON object: {"pages": [{"route": "...", "frontMatter": {"title": "...", "description": "...", "h1": "...", "hero_lede": "..."}, "body": "markdown"}]}. One entry for each page above, with the same route. Copy title, description and h1 exactly as given. hero_lede is one short line (optional).',
   ].filter(Boolean);
   if (retry) parts.push('YOUR PREVIOUS ANSWER FOR THE PAGES THAT FAILED:\n' + retry.previous.slice(0, 40000) + '\n\nTHESE PAGES HAVE PROBLEMS. Fix every one of them and write ONLY these pages again, as the same JSON.\n' + retry.lines.join('\n'));
@@ -155,14 +184,14 @@ export async function writeAll({ plan, digest, places = {}, outDir, only = null,
   const hasProse = (e) => keysRead(e).includes('body');
   const rows = new Map(); // route -> report row
   const accepted = new Map(); // route -> body (kept or written), for the family check
-  const rowOf = (e, extra) => ({ route: e.route, file: fileOf(e), words: 0, thin: false, rendered: hasProse(e), problems: [], ...extra });
+  const rowOf = (e, extra) => ({ route: e.route, file: fileOf(e), words: 0, questions: 0, thin: false, rendered: hasProse(e), problems: [], ...extra });
   const pending = [];
   for (const e of todo) {
     const f = path.join(outDir, fileOf(e));
     const thin = lengthRange(e.type, !(e.area && !(placeFacts.get(e.area.slug) || []).length)).thin;
     if (!force && fs.existsSync(f)) {
       const body = bodyOfFile(fs.readFileSync(f, 'utf8'));
-      if (body) { accepted.set(e.route, body); rows.set(e.route, rowOf(e, { words: wordCount(body), thin, kept: true })); say('kept ' + fileOf(e)); continue; }
+      if (body) { accepted.set(e.route, body); rows.set(e.route, rowOf(e, { words: wordCount(proseOf(body)), questions: questionCount(body), thin, kept: true })); say('kept ' + fileOf(e)); continue; }
     }
     pending.push(e);
   }
@@ -176,7 +205,7 @@ export async function writeAll({ plan, digest, places = {}, outDir, only = null,
 
   for (const group of groups) {
     const fam = group[0].familyId;
-    const specsAll = new Map(group.map((e) => [e.route, specOf(e, plan, placeFacts)]));
+    const specsAll = new Map(group.map((e) => [e.route, specOf(e, plan, placeFacts, digest)]));
     const result = new Map(); // route -> {fm, body}
     let live = group.slice(); // the pages still to answer
     let probs = new Map(); // route -> [problem]
@@ -213,7 +242,7 @@ export async function writeAll({ plan, digest, places = {}, outDir, only = null,
         const fm = Object.fromEntries(Object.entries(p.frontMatter));
         const problems = checkPage({
           entry: e, fm, body: p.body, expected: { title: spec.title, description: spec.description, h1: spec.h1 },
-          phrase: spec.phrase, hasPlaceFacts: !(e.area && !spec.placeFacts.length), routes, factText,
+          phrase: spec.phrase, hasPlaceFacts: !(e.area && !spec.placeFacts.length), routes, factText, questions: spec.questions,
         });
         if (problems.length) probs.set(e.route, problems); else { result.set(e.route, { fm, body: p.body }); passed.push(e); }
       }
@@ -235,7 +264,7 @@ export async function writeAll({ plan, digest, places = {}, outDir, only = null,
       if (result.has(e.route)) {
         const { fm, body } = result.get(e.route);
         fs.writeFileSync(path.join(outDir, fileOf(e)), fileText(fm, body));
-        rows.set(e.route, rowOf(e, { words: wordCount(body), thin: spec.thin, written: true }));
+        rows.set(e.route, rowOf(e, { words: wordCount(proseOf(body)), questions: questionCount(body), thin: spec.thin, written: true }));
         say('wrote ' + fileOf(e));
       } else {
         accepted.delete(e.route);

@@ -70,6 +70,34 @@
       "audience": "",
       "place": "Alder Bay",
       "source": "fixture"
+    },
+    {
+      "text": "what streets are in {area}",
+      "kind": "question",
+      "audience": "",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "what home types are in {area}",
+      "kind": "question",
+      "audience": "",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "how do people get around {area}",
+      "kind": "question",
+      "audience": "",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "is there a ferry from port wren",
+      "kind": "question",
+      "audience": "",
+      "place": "Port Wren",
+      "source": "fixture"
     }
   ]
 }

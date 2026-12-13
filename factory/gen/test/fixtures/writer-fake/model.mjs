@@ -19,6 +19,15 @@ export function pageFor(spec) {
   const used = count(parts.join('\n')) + count(closing);
   const target = spec.words.min + 40;
   parts.push('', '### What to expect', '', filler(Math.max(10, target - used - 4), hash(spec.route)), '', closing);
+  // the Questions block, when the call hands this page 3 or more question phrases: one question for each phrase, each with its own answer
+  const qp = spec.questions && Array.isArray(spec.questions.phrases) ? spec.questions.phrases : [];
+  if (qp.length >= 3) {
+    parts.push('', '## Questions');
+    for (const p of qp) {
+      const withArea = spec.area && !p.toLowerCase().includes(spec.area.name.toLowerCase()) ? p + ' in ' + spec.area.name : p;
+      parts.push('', '### ' + withArea[0].toUpperCase() + withArea.slice(1) + '?', '', filler(12, hash(spec.route + p)));
+    }
+  }
   return { route: spec.route, frontMatter: { title: spec.title, description: spec.description, h1: spec.h1, hero_lede: 'A short plain line for this page.' }, body: parts.join('\n') };
 }
 

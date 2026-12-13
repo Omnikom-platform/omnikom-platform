@@ -2,6 +2,7 @@
 // Each check returns a list of problems [{code, msg}]; an empty list is a pass. A check gives ONE problem per page that lists
 // every hit, so a retry prompt stays short. Node built-ins only; nothing here imports from outside factory/gen.
 
+// the page checks of the WRITER also hold W-QUESTIONS (the "## Questions" block, read by the core as the page's question list)
 // the keys of a words file that the core reads (core/lib/view.mjs: title, description, h1; the hero lede from hero_lede)
 export const ALLOWED_KEYS = ['title', 'description', 'h1', 'hero_lede'];
 const REQUIRED_KEYS = ['title', 'description', 'h1'];
@@ -27,7 +28,66 @@ export function lengthRange(type, hasPlaceFacts = true) {
   if (type === 'home') return { min: 120, max: 400, thin: false };
   return { min: 60, max: 250, thin: false };
 }
-export function checkLength({ body, type, hasPlaceFacts = true }) {
+// ---- the "## Questions" block ---------------------------------------------------------------------------------------
+// The core (core/lib/words.mjs) reads: the h2 "Questions", then "### question" lines each followed by its answer lines; the block ends at
+// the next # or ## heading or the end of the body. splitQuestions finds the first block the same way.
+const QHEAD = /^##\s+Questions\s*$/i;
+export function splitQuestions(body) {
+  const L = String(body).replace(/\r\n/g, '\n').split('\n');
+  const starts = L.map((l, i) => (QHEAD.test(l) ? i : -1)).filter((i) => i >= 0);
+  if (!starts.length) return { prose: L.join('\n'), lines: null, blocks: 0, after: [] };
+  const s = starts[0];
+  let e = L.length;
+  for (let i = s + 1; i < L.length; i++) if (/^#{1,2}\s/.test(L[i])) { e = i; break; }
+  const after = L.slice(e).filter((l) => /^##\s/.test(l));
+  return { prose: L.slice(0, s).concat(L.slice(e)).join('\n'), lines: L.slice(s + 1, e), blocks: starts.length, after };
+}
+export const proseOf = (body) => splitQuestions(body).prose;
+// the questions of a block: [{q, a}] and the faults the core would stop on
+export function parseQuestions(lines) {
+  const qs = [], faults = [];
+  for (const l of lines || []) {
+    const h = /^###\s+(.+?)\s*$/.exec(l);
+    if (h) qs.push({ q: h[1], lines: [] });
+    else if (qs.length) qs[qs.length - 1].lines.push(l.trim());
+    else if (l.trim()) faults.push('text before the first question: "' + l.trim().slice(0, 40) + '"');
+  }
+  const out = qs.map((x) => ({ q: x.q, a: x.lines.filter(Boolean).join(' ') }));
+  for (const x of out) if (!x.a) faults.push('the question "' + x.q.slice(0, 50) + '" has no answer');
+  return { questions: out, faults };
+}
+export function questionCount(body) {
+  const b = splitQuestions(body);
+  return b.lines ? parseQuestions(b.lines).questions.length : 0;
+}
+const alnum = (s) => norm(plain(s)).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+// ctx.questions: {required, phrases} (the question phrases of this page, the area filled in); undefined = nothing to compare with
+export function checkQuestions({ body, questions: qctx }) {
+  if (!qctx) return [];
+  const b = splitQuestions(body);
+  const phrases = Array.isArray(qctx.phrases) ? qctx.phrases : [];
+  if (!b.lines) return qctx.required ? [{ code: 'W-QUESTIONS', msg: 'the body must end with a "## Questions" block of 3 to 5 questions, one for each of these question phrases: ' + phrases.slice(0, 5).join(' | ') }] : [];
+  const hits = [];
+  if (b.blocks > 1) hits.push('there is more than one "## Questions" heading');
+  if (b.after.length) hits.push('the Questions block must be the last h2 of the body; "' + b.after[0].slice(0, 40) + '" comes after it');
+  if (!phrases.length) { hits.push('this page has no question phrase: write no Questions block and invent no question'); return [{ code: 'W-QUESTIONS', msg: hits.join('; ') }]; }
+  const { questions, faults } = parseQuestions(b.lines);
+  hits.push(...faults);
+  if (questions.length < 3 || questions.length > 5) hits.push('the block has ' + questions.length + ' questions; it needs 3 to 5');
+  const free = phrases.map(alnum).filter(Boolean);
+  for (const x of questions) {
+    if (!/\?\s*$/.test(x.q)) hits.push('the question "' + x.q.slice(0, 50) + '" does not end with "?"');
+    const n = x.a ? wordCount(x.a) : 0;
+    if (x.a && (n < 8 || n > 60)) hits.push('the answer to "' + x.q.slice(0, 40) + '" has ' + n + ' words; it needs 8 to 60');
+    const qn = alnum(x.q), i = free.findIndex((p) => qn.includes(p));
+    if (i < 0) hits.push('the question "' + x.q.slice(0, 60) + '" is not one of the question phrases of this page (' + phrases.slice(0, 5).join(' | ') + ')');
+    else free.splice(i, 1);
+  }
+  return one('W-QUESTIONS', hits);
+}
+
+export function checkLength({ body: whole, type, hasPlaceFacts = true }) {
+  const body = proseOf(whole);
   const n = wordCount(body), r = lengthRange(type, hasPlaceFacts);
   return n >= r.min && n <= r.max ? [] : [{ code: 'W-LENGTH', msg: 'the body has ' + n + ' words; a ' + type + ' page needs ' + r.min + ' to ' + r.max + (r.thin ? ' (no place facts: short page)' : '') }];
 }
@@ -44,8 +104,9 @@ export function checkFront({ fm, expected }) {
   return one('W-FRONT', hits);
 }
 
-export function checkPhrase({ body, phrase }) {
+export function checkPhrase({ body: whole, phrase }) {
   if (!phrase) return [];
+  const body = proseOf(whole);
   const p = norm(phrase), n = norm(plain(body)).split(p).length - 1;
   return n >= 1 && n <= 4 ? [] : [{ code: 'W-PHRASE', msg: 'the phrase "' + phrase + '" is in the body ' + n + ' times; it must be there 1 to 4 times' }];
 }
@@ -92,9 +153,12 @@ export function checkPlace({ body, areaName }) {
 }
 
 // ---- W-SAME ------------------------------------------------------------------------------------------------------
+// the questions are left out of the sentences (the same question with another area name is allowed); the answers stay in
 const sentencesOf = (body) => {
   const out = [];
-  for (const line of plain(body).split('\n')) for (const s of line.split(/(?<=[.!?])\s+/)) {
+  const b = splitQuestions(body);
+  const text = b.lines ? proseOf(body) + '\n' + parseQuestions(b.lines).questions.map((x) => x.a).join('\n') : body;
+  for (const line of plain(text).split('\n')) for (const s of line.split(/(?<=[.!?])\s+/)) {
     const t = norm(s).replace(/^[-\d.\s]+(?=[a-z])/, '').replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
     if (t.split(' ').length >= 3) out.push(t);
   }
@@ -108,6 +172,10 @@ export function checkSame(items) {
   const where = new Map();
   sets.forEach((s, i) => { for (const t of s) if (t.split(' ').length >= 8) { if (!where.has(t)) where.set(t, []); where.get(t).push(i); } });
   for (const [t, pages] of where) for (const i of pages.slice(2)) hits[i].push('the sentence "' + t.slice(0, 60) + '..." is on ' + pages.length + ' member pages (2 at most)');
+  // an answer sentence of 8 or more words is on one member page only
+  const ansOf = (body) => { const b = splitQuestions(body); return b.lines ? new Set(sentencesOf('## Questions\n' + parseQuestions(b.lines).questions.map((x) => '### q\n' + x.a).join('\n')).filter((t) => t.split(' ').length >= 8)) : new Set(); };
+  const ans = items.map((it) => ansOf(it.body));
+  for (let j = 1; j < items.length; j++) for (let i = 0; i < j; i++) for (const t of ans[j]) if (ans[i].has(t)) { hits[j].push('the answer sentence "' + t.slice(0, 60) + '..." is also an answer on ' + items[i].route + ' (an answer sentence of 8 words or more is on one member page only)'); break; }
   for (let j = 1; j < items.length; j++) for (let i = 0; i < j; i++) {
     let shared = 0; for (const t of sets[j]) if (sets[i].has(t)) shared++;
     const ratio = Math.max(shared / (sets[j].size || 1), shared / (sets[i].size || 1));
@@ -187,5 +255,6 @@ export function checkPage(ctx) {
     ...checkFair(text, factText),
     ...checkBanned(text),
     ...checkMd({ body, fm, routes, factText }),
+    ...checkQuestions({ body, questions: ctx.questions }),
   ];
 }
