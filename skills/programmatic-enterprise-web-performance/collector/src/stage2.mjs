@@ -1,4 +1,5 @@
 import { pool } from './pool.mjs';
+import { pageFitsQuery } from './pin.mjs';
 
 // Stage 2 of the collector, the part that needs no browser package: the plan line, the stop, and one outcome line per browser job.
 // SECONDS_PER_READ: seconds of one browser read per job type; the plan line sums them. Sources:
@@ -53,7 +54,7 @@ export function duplicateCounts(search) {
 export function outcomeOf(rec) {
   if (rec && rec.timeout) return 'timeout';
   if (!rec || rec.error || rec.status === 'ERROR') return 'error';
-  if (rec.result === 'PASS') return 'ok';
+  if (rec.result === 'PASS') return (rec.type === 'serp' || rec.type === 'bing-serp') && 'typed' in rec && !pageFitsQuery(rec).ok ? 'error' : 'ok';   // COLLECT-FIT PIN: a pinned row is ok only when its page is for the typed query
   if (rec.result === 'BLOCK' || rec.status === 429 || rec.status === 403) return 'wall';
   return 'error';
 }
