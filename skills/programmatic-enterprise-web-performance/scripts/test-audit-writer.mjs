@@ -31,6 +31,8 @@ if (A.includes("--mutants")) {
     { id: "chart-rows-not-added", file: "analysis-copy.mjs", from: "    for (const row of d.rows) add(row);", to: "", red: "case 12:" },
     { id: "summary-page-unset", file: "analysis-copy.mjs", from: "  page = 2;   // the rows of the summary page are page 2 also when no line of \"have\" sets it\n", to: "", red: "case 12:" },
     { id: "answer-file-not-written", file: "audit-writer.mjs", from: "  fs.writeFileSync(outputs[2], JSON.stringify(answerObj, null, 1) + \"\\n\");", to: "  void 0;", red: "case 12:" },
+    { id: "coverage-unchecked", file: L, from: "if (gatheredStations.includes(t) && !have.has(t)) say(", to: "if (false) say(", red: "case 17:" },
+    { id: "writer-max-four", file: L, from: "maxSections: WRITER_MAX_SECTIONS", to: "maxSections: 4", red: "case 18:" },
     { id: "copy-floor-off", file: "lib-writer-check.mjs", from: "floor: true, fixEvidence", to: "floor: false, fixEvidence", red: "case 14:" },
     { id: "held-copy-falls-back-to-judge", file: "analysis-copy.mjs", from: "if (!fromWriter) held(heldWhy(pewp));", to: "", red: "case 15:" },
     { id: "old-judge-path-back", file: "analysis-copy.mjs", from: 'if (!fromWriter) held(heldWhy(pewp));\n  const files = ["writer.answer.json", "writer.json", "writer.sheet.json"];', to: 'if (!fromWriter && fs.existsSync(path.join(pewp, "writer.json"))) held(heldWhy(pewp));\n  const files = fromWriter ? ["writer.answer.json", "writer.json", "writer.sheet.json"] : ["analysis.json", "analysis.checked.json", "analysis.sheet.json"];', red: "case 16:" },
@@ -359,6 +361,43 @@ await run("case 16: NO WRITER, NO COPY: with no writer.json at all (a run from b
   if (c.status !== 3 || !/^BLOCKED: held: .*no writer\.json.* \| unblocks: press Resume on the Run page/.test(last)) bad.push("copy exit " + c.status + " last line " + JSON.stringify(last.slice(0, 160)) + " " + String(c.stderr || "").trim().slice(0, 120));
   const html = fs.existsSync(outDir) ? fs.readdirSync(outDir).filter((f) => /\.(html|tsv)$/.test(f)) : [];
   if (html.length) bad.push("the judge's copy was printed: " + html.join());
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 17: COVERAGE: an answer with no section for a gathered topic among search, local, rivals and demand is refused with 'a gathered topic has no section: <topic>' (search and demand named)", async () => {
+  const L = await imp("lib-writer-check.mjs"), st = ["site", "demand", "search", "assistants", "local", "rivals"];
+  const a = clone(GOOD_A); a.sections = a.sections.filter((s) => ["assistants", "local", "rivals"].includes(s.topic)); delete a.charts;
+  const r = L.checkWriter({ pewp: "/none", profile: profile(st), answer: a, fixIds: FIXES.map((f) => f.id), gatheredStations: st });
+  const txt = r.lines.join("\n"), bad = [];
+  for (const t of ["search", "demand"]) if (!txt.includes("a gathered topic has no section: " + t)) bad.push("no refusal for " + t);
+  if (txt.includes("a gathered topic has no section: local") || txt.includes("a gathered topic has no section: rivals")) bad.push("refused a topic that has a section");
+  const ok = L.checkWriter({ pewp: "/none", profile: profile(FA), answer: (() => { const b = clone(GOOD_A); delete b.charts; return b; })(), fixIds: FIXES.map((f) => f.id), gatheredStations: FA });
+  if (ok.lines.join("\n").includes("a gathered topic has no section")) bad.push("refused a complete answer: " + ok.lines.join(" | ").slice(0, 200));
+  return [bad.length === 0, bad.join(" | ") + " lines: " + txt.slice(0, 300)];
+});
+await run("case 18: SIX SECTIONS: the writer may hold six sections (the judge keeps its own four)", async () => {
+  const L = await imp("lib-writer-check.mjs"), SH = await imp("analysis-shape.mjs"), st = ["site", "demand", "search", "assistants", "local", "rivals"];
+  const bad = [], a = clone(GOOD_A); delete a.charts;
+  a.sections.push(sec("site", "How your website reads", "Your home page holds " + S("research/site.json", "words") + " words.", ["Your home page holds " + S("research/site.json", "words") + " words."]), sec("search", "How you show in search", "Your site has " + S("research/site.json", "sitePages") + " pages.", ["Your site has " + S("research/site.json", "sitePages") + " pages."]));
+  if (a.sections.length !== 6) return [false, "fixture holds " + a.sections.length + " sections"];
+  const r = L.checkWriter({ pewp: "/none", profile: profile(st), answer: a, fixIds: FIXES.map((f) => f.id), gatheredStations: st });
+  if (r.lines.some((l) => /^shape: \$\.sections: /.test(l) && !/half full/.test(l))) bad.push("six sections refused: " + r.lines.join(" | ").slice(0, 300));
+  if (SH.MAX_SECTIONS !== 4) bad.push("the judge's MAX_SECTIONS moved to " + SH.MAX_SECTIONS);
+  if (!(SH.WRITER_MAX_SECTIONS >= 6)) bad.push("no WRITER_MAX_SECTIONS of 6");
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case 19: THE PLAYBOOK holds the coverage words: local (map pack, office, reviews), rivals (ads), demand (phrases, no volume), the page plan (six sections, pages named from phrases, search first)", async () => {
+  const t = fs.readFileSync(path.join(skill, "audit-writer-playbook.md"), "utf8"), bad = [];
+  const row = (k) => (t.split("\n").find((l) => l.startsWith("| " + k)) || "").toLowerCase();
+  const lo = row("The map listing"), ri = row("What rivals do"), de = row("What buyers search for");
+  for (const w of ["map pack", "office", "reviews"]) if (!lo.includes(w)) bad.push("local row lacks " + w);
+  if (!/who buys ads/.test(ri)) bad.push("rivals row lacks who buys ads");
+  for (const w of ["phrases", "no volume"]) if (!de.includes(w)) bad.push("demand row lacks " + w);
+  if (!/2 to 6 sections|up to six sections|2 to six sections/.test(t)) bad.push("P4 still says 2 to 4 sections");
+  if (/2 to 4 sections/.test(t)) bad.push("2 to 4 sections remains");
+  if (!/search section comes first/i.test(t)) bad.push("no search-first rule");
+  if (!/no profile of its own/.test(t)) bad.push("no own-profile rule");
+  if (!/buyer and seller pages per town|the kind of page and the town/.test(t)) bad.push("no named-pages rule");
+  if (!t.includes("coverage change HEAD for the owner 2026-12-13 14:30")) bad.push("status line");
   return [bad.length === 0, bad.join(" | ")];
 });
 }
