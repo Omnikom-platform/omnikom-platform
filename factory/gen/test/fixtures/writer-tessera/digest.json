@@ -1,0 +1,51 @@
+{
+  "inputs": [
+    {
+      "path": "fixture: invented digest"
+    }
+  ],
+  "phrases": [
+    {
+      "text": "dentist in harrow fen",
+      "kind": "service",
+      "audience": "",
+      "place": "Harrow Fen",
+      "source": "fixture"
+    },
+    {
+      "text": "dental implants saltmarsh",
+      "kind": "service",
+      "audience": "",
+      "place": "Saltmarsh",
+      "source": "fixture"
+    },
+    {
+      "text": "how much does a check up cost",
+      "kind": "question",
+      "audience": "",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "how long does an implant take",
+      "kind": "question",
+      "audience": "Adults with a missing tooth",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "what does an implant consultation involve",
+      "kind": "question",
+      "audience": "Adults with a missing tooth",
+      "place": "",
+      "source": "fixture"
+    },
+    {
+      "text": "can i get an implant in {area}",
+      "kind": "question",
+      "audience": "Adults with a missing tooth",
+      "place": "",
+      "source": "fixture"
+    }
+  ]
+}

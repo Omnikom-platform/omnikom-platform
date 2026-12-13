@@ -19,7 +19,8 @@ test.afterEach(() => { globalThis.fetch = realFetch; });
 // the Pages static-asset binding: answers 200 for the routes it holds
 const assets = (...routes) => ({ ASSETS: { fetch: async (r) => new Response('x', { status: routes.includes(new URL(r.url || r).pathname) ? 200 : 404 }) } });
 
-const FIELDS = { form: 'contact', page: '/contact/', channel: 'organic-city', name: 'Jo Test', email: 'jo@example.com', phone: '555 010 0199', message: 'hello there', company_site: '' };
+const MARKER = 'TEST Omnikom check - please ignore';   // M344: every test lead carries this text
+const FIELDS = { form: 'contact', page: '/contact/', channel: 'organic-city', name: 'Jo Test', email: 'jo@example.com', phone: '555 010 0199', message: MARKER, company_site: '' };
 const urlenc = (o) => new URLSearchParams(o).toString();
 const multi = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.append(k, v); return f; };
 const send = (body, headers, env) => onRequestPost({ request: new Request('https://site.example/api/lead', { method: 'POST', headers, body }), env });
@@ -61,7 +62,7 @@ for (const [name, post] of [['urlencoded', asUrl], ['multipart', asMulti]]) {
     assert.equal(sent.site, 'site.example');
     assert.equal(sent.name, 'Jo Test');
     assert.equal(sent.form, 'contact');
-    assert.deepEqual(sent.answers, { message: 'hello there', token: 'evil', site: 'evil.example', receivedAt: 'x' });
+    assert.deepEqual(sent.answers, { message: MARKER, token: 'evil', site: 'evil.example', receivedAt: 'x' });
     assert.ok(!('company_site' in sent));
   });
   test(name + ' live without a thank-you page: 200 plain page "Thank you"', async () => {
@@ -123,7 +124,7 @@ test('multipart: an uploaded file is never read or forwarded', async () => {
   const res = await send(f, {}, { ...LIVE });
   assert.equal(res.status, 200);
   const sent = JSON.parse(calls[0].opts.body);
-  assert.deepEqual(sent.answers, { message: 'hello there' });
+  assert.deepEqual(sent.answers, { message: MARKER });
   assert.ok(!JSON.stringify(sent).includes('secret') && !JSON.stringify(sent).includes('cv.txt'));
 });
 test('a broken multipart body is 400, not a crash', async () => {
@@ -157,7 +158,7 @@ test('site.js posts the envelope fields at the top and every other field under a
   assert.equal(sent[0].name, 'Jo Test');
   assert.equal(sent[0].form, 'contact');
   assert.equal(sent[0].company_site, '');
-  assert.deepEqual(sent[0].answers, { message: 'hello there', budget: 'tel-extra' });
+  assert.deepEqual(sent[0].answers, { message: MARKER, budget: 'tel-extra' });
   assert.equal(sent[0].consentText, 'I agree'); assert.equal(sent[0].idempotencyKey, 'k-1');   // every field of the function's fixed list goes flat
   assert.ok(!('message' in sent[0]) && !('budget' in sent[0]));
 });

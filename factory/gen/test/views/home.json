@@ -179,7 +179,9 @@
       "image": {
         "src": "/assets/media/bay.svg",
         "alt": "Placeholder drawing of a bay with a house on the shore",
-        "credit": "Fixture drawing"
+        "credit": "Fixture drawing",
+        "width": 1200,
+        "height": 900
       },
       "cta": {
         "label": "Start your search",
@@ -263,7 +265,9 @@
           "href": "/blog/bay-side-upkeep/",
           "image": {
             "src": "/assets/media/card.svg",
-            "alt": "Placeholder drawing of a roofline"
+            "alt": "Placeholder drawing of a roofline",
+            "width": 1200,
+            "height": 900
           }
         },
         {
@@ -272,7 +276,9 @@
           "href": "/blog/price-view/",
           "image": {
             "src": "/assets/media/card.svg",
-            "alt": "Placeholder drawing of a roofline"
+            "alt": "Placeholder drawing of a roofline",
+            "width": 1200,
+            "height": 900
           }
         },
         {
@@ -293,7 +299,9 @@
           "href": "/blog/walk-through/",
           "image": {
             "src": "/assets/media/card.svg",
-            "alt": "Placeholder drawing of a roofline"
+            "alt": "Placeholder drawing of a roofline",
+            "width": 1200,
+            "height": 900
           }
         }
       ],
@@ -326,31 +334,38 @@
       "items": [
         {
           "name": "Alder Bay",
-          "href": "/buy/alder-bay/"
+          "href": "/buy/alder-bay/",
+          "image": false
         },
         {
           "name": "Tern Harbor",
-          "href": "/buy/tern-harbor/"
+          "href": "/buy/tern-harbor/",
+          "image": false
         },
         {
           "name": "Quillon",
-          "href": "/buy/quillon/"
+          "href": "/buy/quillon/",
+          "image": false
         },
         {
           "name": "Mill Point",
-          "href": ""
+          "href": "",
+          "image": false
         },
         {
           "name": "North Shingle",
-          "href": ""
+          "href": "",
+          "image": false
         },
         {
           "name": "Heron Flats",
-          "href": ""
+          "href": "",
+          "image": false
         },
         {
           "name": "Saltmarsh Road",
-          "href": ""
+          "href": "",
+          "image": false
         }
       ],
       "id": "areas-6",
@@ -408,19 +423,22 @@
           "title": "What a bay-side house costs to keep",
           "href": "/blog/bay-side-upkeep/",
           "date": "2026-11-04",
-          "excerpt": "Salt, wind and the roof: what to look at first."
+          "excerpt": "Salt, wind and the roof: what to look at first.",
+          "image": false
         },
         {
           "title": "Reading a price view",
           "href": "/blog/price-view/",
           "date": "2026-10-12",
-          "excerpt": "The three numbers that matter and the two that do not."
+          "excerpt": "The three numbers that matter and the two that do not.",
+          "image": false
         },
         {
           "title": "Offers in a slow month",
           "href": "/blog/slow-month/",
           "date": "2026-09-20",
-          "excerpt": "What changes when fewer buyers are looking."
+          "excerpt": "What changes when fewer buyers are looking.",
+          "image": false
         }
       ],
       "id": "posts-9",
@@ -436,7 +454,9 @@
           "href": "/homes/12-dune-row/",
           "image": {
             "src": "/assets/media/card.svg",
-            "alt": "Placeholder drawing of a roofline"
+            "alt": "Placeholder drawing of a roofline",
+            "width": 1200,
+            "height": 900
           },
           "meta": [
             "3 bedrooms",
@@ -458,7 +478,9 @@
           "href": "/homes/44-quillon-road/",
           "image": {
             "src": "/assets/media/card.svg",
-            "alt": "Placeholder drawing of a roofline"
+            "alt": "Placeholder drawing of a roofline",
+            "width": 1200,
+            "height": 900
           },
           "meta": [
             "4 bedrooms",
@@ -487,7 +509,9 @@
           "licence": "OR 000000001",
           "image": {
             "src": "/assets/media/portrait.svg",
-            "alt": "Placeholder drawing of a person"
+            "alt": "Placeholder drawing of a person",
+            "width": 1200,
+            "height": 900
           },
           "href": "/about/"
         },

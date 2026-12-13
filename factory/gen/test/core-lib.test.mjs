@@ -231,17 +231,17 @@ test('view: every section kind carries exactly the keys of SEAMS section 7 (all 
     if (k === 'prose') continue;   // no words: dropped
     assert.ok(by[k], 'section ' + k + ' is present');
   }
-  assert.deepEqual(keys(by.hero.image), ['alt', 'credit', 'src']);
+  assert.deepEqual(keys(by.hero.image), ['alt', 'credit', 'height', 'src', 'width']);
   assert.deepEqual(keys(by.hero.cta), ['href', 'label']);
   assert.deepEqual(keys(by.services.items[0]), ['cta', 'href', 'name', 'text']);
   assert.deepEqual(keys(by.steps.items[0]), ['n', 'text', 'title']);
   assert.deepEqual(by.steps.items.map((i) => i.n), [1, 2]);
   assert.deepEqual(keys(by.cards.items[0]), ['href', 'image', 'text', 'title']);
-  assert.deepEqual(keys(by.cards.items[0].image), ['alt', 'src']);
+  assert.deepEqual(keys(by.cards.items[0].image), ['alt', 'height', 'src', 'width']);
   assert.equal(by.cards.items[1].image, false);
-  assert.deepEqual(keys(by.areas.items[0]), ['href', 'name']);
+  assert.deepEqual(keys(by.areas.items[0]), ['href', 'image', 'name']);
   assert.deepEqual(keys(by.faq.items[0]), ['a', 'q']);
-  assert.deepEqual(keys(by.posts.items[0]), ['date', 'excerpt', 'href', 'title']);
+  assert.deepEqual(keys(by.posts.items[0]), ['date', 'excerpt', 'href', 'image', 'title']);
   assert.deepEqual(keys(by.items.items[0]), ['href', 'image', 'meta', 'title']);
   assert.deepEqual(keys(by.team.items[0]), ['href', 'image', 'licence', 'name', 'role']);
   assert.deepEqual(keys(by.form.form), ['action', 'consent', 'draftNote', 'fields', 'hidden', 'id', 'submit']);
@@ -255,12 +255,12 @@ test('view: defaults and drops: services from rhythm, areas hrefs, unsourced sta
   const v = allView();
   const by = Object.fromEntries(v.sections.map((s) => [s.kind, s]));
   assert.deepEqual(by.services.items.map((i) => [i.name, i.text, i.href, i.cta]), [['Buying a home', 'A call, a short list of homes, tours, an offer.', '/buy/', 'Start your search'], ['Selling a home', 'A walk-through, a price, preparation, listing, offers.', '/sell/', 'Get a price']]);
-  assert.deepEqual(by.areas.items, [{ name: 'Alder Bay', href: '/areas/alder-bay/' }, { name: 'Port Wren', href: '/areas/port-wren/' }, { name: 'Quince Hollow', href: '' }]);
+  assert.deepEqual(by.areas.items, [{ name: 'Alder Bay', href: '/areas/alder-bay/', image: false }, { name: 'Port Wren', href: '/areas/port-wren/', image: false }, { name: 'Quince Hollow', href: '', image: false }]);
   assert.deepEqual(by.stats.items, [{ value: '12', label: 'years' }]);
   assert.deepEqual(by.reviews.items, [{ text: 't', name: 'n' }]);
   assert.deepEqual(v.dropped.map((d) => d.section + ':' + d.item).sort(), ['prose:', 'reviews:no source', 'stats:no source']);
   assert.deepEqual(by.team.items, [{ name: 'Marlow Finch', role: 'Principal agent', licence: 'OR 000000001', image: false, href: '' }]);
-  assert.deepEqual(by.posts.items, [{ title: 'A', href: '/blog/a/', date: '2026-01-02', excerpt: 'About a' }]);
+  assert.deepEqual(by.posts.items, [{ title: 'A', href: '/blog/a/', date: '2026-01-02', excerpt: 'About a', image: false }]);
   assert.equal(by.items.items[0].meta[0], '2026-01-02');
   assert.equal(by.calculator.calc, 'mortgage');
   assert.equal(by.hero.heading, 'All');
@@ -286,5 +286,6 @@ test('view: the form section: fields typed, consent text, hidden fields, draft n
   assert.equal(contact.fields[3].isTextarea, true);
   assert.equal(contact.fields[3].isInput, false);
   assert.equal(view(seedPlan(), '/').page.jsonld.includes('FAQPage'), true);
-  assert.equal(view(seedPlan(), '/contact/').page.jsonld, '');
+  const cj = view(seedPlan(), '/contact/').page.jsonld;   // CORE-SEO: every page has its breadcrumb; contact also the business; no questions, no FAQPage
+  assert.ok(cj.includes('BreadcrumbList') && cj.includes('RealEstateAgent') && !cj.includes('FAQPage'));
 });
