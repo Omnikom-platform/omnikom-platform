@@ -1,9 +1,9 @@
 {
   "version": 1,
   "counts": {
-    "docs": 383,
+    "docs": 384,
     "unownedDocs": 29,
-    "unplaced": 222,
+    "unplaced": 223,
     "over300": 11
   },
   "docs": [
@@ -88,7 +88,7 @@
     {"path":"docs/departments/README.md","title":"Departments: who owns what, and how sessions are organised","summary":"Rewritten in place by the head of operations on the owner's order of 2026-11-12 (M65): \"get us to going back at the building process properly without losing ...","owner":"head-of-operations","layer":"unplaced","lines":165,"loadFor":[]},
     {"path":"docs/departments/TEMPLATE.md","title":"Department: {{NAME}} (`{{SLUG}}`)","summary":"Created {{DATE}} by `tools/departments/new-department.mjs`. Rules for every department: `docs/departments/README.md`.","owner":"head-of-operations","layer":"unplaced","lines":46,"loadFor":[]},
     {"path":"docs/departments/briefs/takeover-after-account-switch.md","title":"Takeover brief: the build restarts on another Claude account (sent by `tools/departments/start-all.mjs`)","summary":"You are the new head of operations. The message that pointed you here names you (`HEAD-OF-OPERATIONS_Omnikom_<date><letter>`) and the Claude account this mac...","owner":"head-of-operations","layer":"unplaced","lines":26,"loadFor":[]},
-    {"path":"docs/departments/cli-and-testing.md","title":"Department: CLI and testing tooling (`cli-and-testing`)","summary":"Created 2026-10-30 by the lead session (DECISIONS 33). Rules for every department: `docs/departments/README.md`.","owner":"head-of-operations","layer":"unplaced","lines":926,"loadFor":[]},
+    {"path":"docs/departments/cli-and-testing.md","title":"Department: CLI and testing tooling (`cli-and-testing`)","summary":"Created 2026-10-30 by the lead session (DECISIONS 33). Rules for every department: `docs/departments/README.md`.","owner":"head-of-operations","layer":"unplaced","lines":929,"loadFor":[]},
     {"path":"docs/departments/clients.md","title":"Department: Clients (`clients`)","summary":"Created 2026-10-30 by `tools/departments/new-department.mjs`. Rules for every department: `docs/departments/README.md`.","owner":"head-of-operations","layer":"unplaced","lines":153,"loadFor":[]},
     {"path":"docs/departments/factory.md","title":"Department: Factory (`factory`)","summary":"Created 2026-12-13 by `tools/departments/new-department.mjs`. Rules for every department: `docs/departments/README.md`.","owner":"head-of-operations","layer":"unplaced","lines":46,"loadFor":[]},
     {"path":"docs/departments/head-of-operations.md","title":"Department: Head of operations (`head-of-operations`)","summary":"Created 2026-10-30; rewritten in place 2026-11-11. Rules for every department: `docs/departments/README.md`.","owner":"head-of-operations","layer":"unplaced","lines":87,"loadFor":[]},
@@ -134,6 +134,7 @@
     {"path":"planning/anonymise-private-notes.md","title":"Private: real names behind the neutral lines left in tracked files (DECISIONS 47). planning/ never reaches the public copy.","summary":"Written 2026-11-01 by BUILDER_head-of-operations_anonymise. Neutral names per `planning/anonymise-map.md` (example-a = elev8, example-b = pine, example-c = c...","owner":"head-of-operations","layer":"unplaced","lines":20,"loadFor":[]},
     {"path":"planning/inputs/2026-10-23-chatgpt-omnikom-website-cms-full-chat.md","title":"Full Conversation Export — CMS, Website Factory & AI-Native Website Management","summary":"**Export date:** 2026-10-23 **Format:** Markdown transcript, in chronological order. **Preservation note:** All user-visible messages are included. Original ...","owner":"head-of-operations","layer":"unplaced","lines":664,"loadFor":[]},
     {"path":"planning/inputs/2026-10-23-owner-draft-deepseek-brief.md","title":"Owner draft: platform brief (unfinished, written for DeepSeek, never sent)","summary":"Banked verbatim 2026-10-23. Unfinished: it stops at \"Note\".","owner":"head-of-operations","layer":"unplaced","lines":22,"loadFor":[]},
+    {"path":"proven/PROVEN.md","title":"Proven","summary":"What works and is locked. A line here is a function that was built, ran properly and was proven by its test. Its code and its test do not change without the ...","owner":"cli-and-testing","layer":"unplaced","lines":6,"loadFor":[]},
     {"path":"skills/SOURCE.md","title":"Where each skill copy came from (owner decision 2026-10-24: skills live in this repo, still usable outside)","summary":"| Copy here | Copied from | Version at copy | Date | |---|---|---|---| | `programmatic-enterprise-web-performance/` | `the installed copy (own git repo), now...","owner":"head-of-operations","layer":3,"lines":15,"loadFor":[]},
     {"path":"skills/context-economics/SKILL.md","title":"Context economics: when to swap, how, and what to report","summary":"Every call of a Claude Code session re-sends its whole context. On a warm cache that context is billed at the cache-read price, which is cheap but grows with...","owner":null,"layer":3,"lines":251,"loadFor":[]},
     {"path":"skills/design-tournament/SKILL.md","title":"Design Tournament — the protocol","summary":"A reusable, niche-adaptive methodology for turning a template-feeling page into something that reads as genuinely agency-built. Built and proven on a real cl...","owner":"head-of-operations","layer":3,"lines":236,"loadFor":[]},
