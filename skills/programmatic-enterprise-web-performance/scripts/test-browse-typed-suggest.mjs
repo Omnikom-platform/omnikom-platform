@@ -15,7 +15,7 @@ const t = async (name, fn) => { n++; try { await fn(); console.log("ok   " + nam
 const eq = (a, b, m = "") => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(m + " expected " + JSON.stringify(b) + " got " + JSON.stringify(a)); };
 const code = (f) => fs.readFileSync(path.join(dir, f), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
 const SA = "service" + "Area";
-const BIZ = { name: "Tern Test Realty", credentials: { brokerage: "Tern Test" }, kind: "real-estate-agent", vocabulary: ["homes", "condos"], competitors: ["https://www.rival-one.example/", "rival-two.example"], audience: "buyers and sellers", locations: [{ [SA]: ["Sampleton, CA", "Exampleville, CA"] }] };
+const BIZ = { name: "Tern Test Realty", credentials: { brokerage: "Tern Test" }, kind: "real-estate-agent", vocabulary: ["homes", "condos"], competitors: ["rival one", "rival two"], audience: "buyers and sellers", locations: [{ [SA]: ["Sampleton, CA", "Exampleville, CA"] }] };
 function run({ ok = true } = {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "btsug-"));
   fs.mkdirSync(path.join(d, "approved"), { recursive: true });
@@ -102,7 +102,7 @@ await t("H4 Bing Maps local rank is read by the collector (bing-local.mjs, mapsG
   eq(/READ_ELSEWHERE/.test(code("work-lane.mjs").split("async function main")[1]), true);
 });
 await t("H5 ads: each capture carries its role; a competitor named in the prep is typed by that name, the host label is the fallback, and the capture says which", async () => {
-  const d = run(); fs.writeFileSync(path.join(d, "business.json"), JSON.stringify({ ...BIZ, competitors: [{ name: "Rival One Realty", domain: "rival-one.example" }, "https://www.rival-two.example/"] }));
+  const d = run(); fs.writeFileSync(path.join(d, "business.json"), JSON.stringify({ ...BIZ, competitors: [{ name: "Rival One Realty", domain: "rival-one.example" }, "rival two"] }));   // SHEET-LABELS (1382611e): a domain-only rival with no name is dropped, so the fixture types its names
   const a = W.adsAdvertisers(d);
   eq(a.map((x) => x.phrase), ["Tern Test Realty", "Rival One Realty", "rival two"]);
   eq(a.map((x) => x.role), ["client", "competitor", "competitor"]);
