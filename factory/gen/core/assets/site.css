@@ -97,7 +97,7 @@ ul, ol { margin: 0; padding: 0; }
 
 /* sections */
 .sec { padding: var(--sec) 0; }
-.hero + .sec, .hero + .prose-sec { padding-top: 0; }
+.hero + .sec:where(:not(.steps-sec):not(.stats-sec):not(.reviews-sec):not(.cta-sec)), .hero + .prose-sec { padding-top: 0; }
 /* two sections on one background share one gap: the second drops its top space */
 .sec:not(.hero):not(.steps-sec):not(.stats-sec):not(.reviews-sec):not(.cta-sec) + .sec:not(.hero):not(.steps-sec):not(.stats-sec):not(.reviews-sec):not(.cta-sec),
 .steps-sec + .steps-sec, .steps-sec + .stats-sec, .steps-sec + .reviews-sec, .stats-sec + .steps-sec, .stats-sec + .stats-sec, .stats-sec + .reviews-sec, .reviews-sec + .steps-sec, .reviews-sec + .stats-sec, .reviews-sec + .reviews-sec { padding-top: 0; }
@@ -144,17 +144,31 @@ ul, ol { margin: 0; padding: 0; }
 .stats li { display: flex; flex-direction: column; gap: 0.5rem; min-width: min(13rem, 100%); max-width: 18rem; }
 .stat-v { font-family: var(--font-display); font-size: var(--t5); line-height: 1; }
 .stat-l { color: var(--muted); }
+/* one or two figures (no third item; the css reads the count, so the section views keep the exact keys of SEAMS section 7): a compact line, no band, half the section space (its own padding also wins over the hero and band gap rules) */
+.stats-sec:not(:has(.stats > li:nth-child(3))) { background: none; padding-top: calc(var(--sec) / 2); padding-bottom: calc(var(--sec) / 2); }
+.stats-sec:not(:has(.stats > li:nth-child(3))) + .steps-sec, .stats-sec:not(:has(.stats > li:nth-child(3))) + .reviews-sec, .stats-sec:not(:has(.stats > li:nth-child(3))) + .stats-sec:has(.stats > li:nth-child(3)) { padding-top: var(--sec); }
+.stats-sec:not(:has(.stats > li:nth-child(3))) .stats li { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; max-width: none; }
 
 /* tiles: cards, listings and people share one composition that fills every row by count (3 across, a last pair 6+6, a last single 12) */
 .tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 4vw, 3.5rem) var(--g); list-style: none; }
 .tile { position: relative; display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 .tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); }
-.is-people .tile img { aspect-ratio: 4 / 5; max-width: 20rem; }
+.is-people .tile img { aspect-ratio: 1 / 1; object-position: top center; max-width: 20rem; }
 .tile-body { min-width: 0; }
 .tile-body p { margin: 0.5rem 0 0; color: var(--muted); }
 .tile h3 a { text-decoration: none; }
 .tile h3 a::after { content: ""; position: absolute; inset: 0; }
 .tile h3 a:hover { text-decoration: underline; }
+/* one person: a row beside the words (picture at most 240px), stacked on the phone (picture at most 200px and centred, name centred, text left) */
+@media (min-width: 600px) {
+  .tiles.is-people > .tile:only-child { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: var(--g); }
+  .tiles.is-people > .tile:only-child img { width: 100%; max-width: 15rem; flex: 0 0 min(15rem, 40%); aspect-ratio: 1 / 1; }
+}
+@media (max-width: 599px) {
+  .tiles.is-people > .tile:only-child img { max-width: 12.5rem; margin-inline: auto; }
+  .tiles.is-people > .tile:only-child .tile-body h3 { text-align: center; }
+  .tiles.is-people > .tile:only-child .tile-body p { text-align: left; }
+}
 .meta { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.75rem 0 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--t1); }
 .meta:empty { display: none; }
 .fine { color: var(--muted); font-size: var(--t1); }
