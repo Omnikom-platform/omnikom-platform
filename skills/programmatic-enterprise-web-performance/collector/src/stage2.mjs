@@ -1,5 +1,7 @@
 import { pool } from './pool.mjs';
 import { pageFitsQuery } from './pin.mjs';
+import fs from 'node:fs';
+import nodePath from 'node:path';
 
 // Stage 2 of the collector, the part that needs no browser package: the plan line, the stop, and one outcome line per browser job.
 // SECONDS_PER_READ: seconds of one browser read per job type; the plan line sums them. Sources:
@@ -67,7 +69,29 @@ const wallPart = (r) => (outcomeOf(r) !== 'wall' ? '' : ' wall=' + (r.wall || wa
 // a wall ladder that threw left no counts, and a read that threw left no result: they print as err, never as undefined (- stays "no wall met")
 const seen = (v) => (v === undefined || v === null ? 'err' : v);
 // an error line says why: the read's own error text, else its diag reason, one line, 120 characters
-const errorPart = (r) => { if (!r || outcomeOf(r) !== 'error') return ''; const t = oneLine((r.error || (r.diag && r.diag.reason) || ''), 120); return t ? ' error="' + t + '"' : ''; };
+// liveLogger(file, t0, sink): the collector's "[collect] ..." line goes to the console and, as one appended line, to file (the step's live log, readable while it runs; BING-REASON). No file = console only.
+export function liveLogger(file, t0, sink = (l) => console.error(l)) {
+  return (m) => {
+    const line = '[collect] ' + m + ' +' + ((Date.now() - t0) / 1000).toFixed(1) + 's';
+    sink(line);
+    if (!file) return;
+    try { fs.mkdirSync(nodePath.dirname(file), { recursive: true }); fs.appendFileSync(file, line + '\n'); } catch { /* the live log never stops a run */ }
+  };
+}
+// no reason at all (BING-REASON, HEAD 09:43): the line still names the source and the read's own fields, never a bare ERROR
+const errorPart = (r) => {
+  if (!r || outcomeOf(r) !== 'error') return '';
+  const t = oneLine((r.error || (r.diag && r.diag.reason) || ''), 120);
+  if (t) return ' error="' + t + '"';
+  const bits = ['no reason given by ' + (r.source || r.type || 'the read')];
+  const box = r.typed && typeof r.typed === 'object' ? r.typed.boxValue : null;
+  if (r.title) bits.push('title=' + r.title);
+  if (box != null) bits.push('box=' + box);
+  if (r.boxHeld !== undefined) bits.push('boxHeld=' + r.boxHeld);
+  if (r.swapCaught) bits.push('swapCaught=' + r.swapCaught);
+  if (r.status !== undefined && r.status !== 'ERROR') bits.push('status=' + r.status);
+  return ' error="' + oneLine(bits.join(' '), 200) + '"';
+};
 const profilePart = (r) => (r && r.profile ? ' profile=' + r.profile : '') + (r && r.gapS !== undefined ? ' gap=' + r.gapS : '');
 const ladderPart = (r) => { if (!r || r.edgePid == null) return ''; const rc = r.recovered; return ' cleared=' + (rc ? (rc.cleared ? 'yes' : 'no') : '-') + ' clicks=' + (rc ? seen(rc.clicks) : '-') + ' reloads=' + (rc ? seen(rc.reloads) : '-') + ' restarts=' + (rc ? seen(rc.restarts) : '-') + ' edgePid=' + r.edgePid; };   // profile= and gap= follow it (profilePart)
 

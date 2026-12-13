@@ -62,7 +62,7 @@ test('B3 browserJob bing-serp: the reader gets the engine to reach and the phras
   await browserJob({ type: 'bing-serp', s: { query: 'emergency plumber Austin', city: 'Austin', state: 'TX' }, egress: 'us' }, true, { readPage: seamFor(calls) }).catch(() => {});
   assert.equal(calls.length, 1);
   assert.doesNotMatch(String(calls[0].url), /bing\.com/);
-  assert.deepEqual(calls[0].reach, { engine: 'bing', query: 'emergency plumber Austin, TX' });   // COLLECT-FIT PIN: the state is typed with the phrase
+  assert.deepEqual(calls[0].reach, { engine: 'bing', query: 'emergency plumber Austin, TX', fit: { phrase: 'emergency plumber Austin', city: 'Austin', state: 'TX' } });   // COLLECT-FIT PIN: the state is typed with the phrase
 });
 
 test('B4 browserJob localpack: the reader gets Maps to reach and the phrase typed in its own box, not a maps URL', async () => {
