@@ -50,6 +50,22 @@ export function namesOf(plan) {
   else if (typeof a === 'string') list.push(a);
   return list.filter((x) => typeof x === 'string' && x.trim());
 }
+// the sections of a page as the plan holds them (area filled in): the plan's list, else the type's defaults
+const sectionsOf = (entry) => (Array.isArray(entry.page.sections) && entry.page.sections.length ? fillArea(entry.page, entry.area).sections : defaultSections(entry.type));
+// the heading of each section of the page (W-HEAD): the body may not write one of them again
+export const headingsOf = (entry) => sectionsOf(entry).map((s) => (typeof s.heading === 'string' && s.heading.trim() ? s.heading.trim() : typeof s.title === 'string' ? s.title.trim() : '')).filter(Boolean);
+// the form or call-to-act section of the page (W-END): {heading, kind}, or null; a form section wins
+export function actionOf(entry) {
+  const list = sectionsOf(entry);
+  const s = list.find((x) => x.kind === 'form') || list.find((x) => x.kind === 'cta');
+  return s ? { heading: typeof s.heading === 'string' ? s.heading.trim() : '', kind: s.kind } : null;
+}
+// the labels of the fields of the form a form section shows
+const formLabels = (plan, entry, s) => {
+  const id = s.form || entry.page.form;
+  const f = (plan.forms || []).find((x) => x && x.id === id);
+  return f && Array.isArray(f.fields) ? f.fields.map((x) => String(x.label || x.name || '').trim()).filter(Boolean) : [];
+};
 export const NOTHING_TO_WRITE = 'no prose section and no section that reads a words key the writer fills: nothing of a words file is shown';
 
 const lc = (s) => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim();
@@ -153,6 +169,14 @@ function specOf(entry, plan, placeFacts, digest = {}) {
   };
 }
 
+// one indented line for each section of a page that has a heading, and for a form the labels of its fields
+function sectionLines(plan, e) {
+  return sectionsOf(e).filter((s) => typeof s.heading === 'string' && s.heading.trim()).map((s) => {
+    const fields = s.kind === 'form' ? '; its fields: ' + (formLabels(plan, e, s).join(', ') || 'none known') : '';
+    return '\n  - ' + s.kind + ' "' + s.heading.trim() + '"' + fields;
+  }).join('');
+}
+
 // the prompt of one call; also returns factText, the text every number and claim of the answer is checked against
 export function buildPrompt({ plan, digest, specs, entries, routes, relatedBodies = [], retry = null }) {
   const areas = entries.filter((e) => e.area).map((e) => e.area);
@@ -166,7 +190,7 @@ export function buildPrompt({ plan, digest, specs, entries, routes, relatedBodie
     orders.length ? 'ORDERS (these bind above every other rule):\n' + orders.map((o) => '- ' + o).join('\n') : '',
     'PAGES TO WRITE (JSON):\n' + JSON.stringify(specs),
     relatedBodies.length ? 'OTHER PAGES OF THIS FAMILY, ALREADY WRITTEN (do not repeat their sentences):\n' + relatedBodies.map((b) => '## ' + b.route + '\n' + b.body.slice(0, 1800)).join('\n\n') : '',
-    'SECTIONS (the section kinds of each page, in order; a page with no form section has no form to point to: send the reader to the contact page instead; a page with a steps section does not tell the same steps again in its body):\n' + entries.map((e) => { const k = sectionKindsOf(e); return '- ' + e.route + ': ' + k.join(', ') + ' (' + (k.includes('form') ? 'a form' : 'no form') + '; ' + (k.includes('steps') ? 'a steps section' : 'no steps section') + '; ' + (k.includes('faq') ? 'a faq' : 'no faq') + ')'; }).join('\n'),
+    'SECTIONS (the section kinds of each page, in order; a page with no form section has no form to point to: send the reader to the contact page instead; a page with a steps section does not tell the same steps again in its body; a section heading listed under a page is already on the page: never write it as a heading in the body; ask the reader only for details the form has a field for):\n' + entries.map((e) => { const k = sectionKindsOf(e); return '- ' + e.route + ': ' + k.join(', ') + ' (' + (k.includes('form') ? 'a form' : 'no form') + '; ' + (k.includes('steps') ? 'a steps section' : 'no steps section') + '; ' + (k.includes('faq') ? 'a faq' : 'no faq') + ')' + sectionLines(plan, e); }).join('\n'),
     spellingLine(countryOf(plan)),
     'QUESTIONS: a page whose "questions.phrases" list is not empty ends its body with one "## Questions" block (the last h2): one "### question?" line for each phrase as people ask it, the area filled in, and under it an answer of 1 to 3 short sentences from THE FACTS only. "required": true means the block must be there. A page whose list is empty gets no block and no question.',
     'Answer with ONLY one JSON object: {"pages": [{"route": "...", "frontMatter": {"title": "...", "description": "...", "h1": "...", "hero_lede": "..."}, "body": "markdown"}]}. One entry for each page above, with the same route. Copy title, description and h1 exactly as given. hero_lede is one short line (optional).',
@@ -263,7 +287,7 @@ export async function writeAll({ plan, digest, places = {}, outDir, only = null,
         const problems = checkPage({
           entry: e, fm, body: p.body, expected: { title: spec.title, description: spec.description, h1: spec.h1 },
           phrase: spec.phrase, areas: Array.isArray(plan.areas) ? plan.areas : [], hasPlaceFacts: !(e.area && !spec.placeFacts.length), routes, factText, questions: spec.questions,
-          hasForm: sectionKindsOf(e).includes('form'), titles: [...(plan.pages || []).map((x) => x && x.title), ...[...specsAll.values()].map((s) => s.title)], country: countryOf(plan), names: [...namesOf(plan), ...(e.area ? [e.area.name] : [])],
+          hasForm: sectionKindsOf(e).includes('form'), headings: headingsOf(e), action: actionOf(e), titles: [...(plan.pages || []).map((x) => x && x.title), ...[...specsAll.values()].map((s) => s.title)], country: countryOf(plan), names: [...namesOf(plan), ...(e.area ? [e.area.name] : [])],
         });
         if (problems.length) probs.set(e.route, problems); else { result.set(e.route, { fm, body: p.body }); passed.push(e); }
       }
