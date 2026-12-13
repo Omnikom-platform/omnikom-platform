@@ -91,5 +91,8 @@ export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch
     return { ok: true, storage_path: path, sha256 };
   }
 
-  return { call, upload, setRun, worker, get runId() { return run; } };
+  // a read for the commands that must look before they claim (seo resume by command): the rows of one select, a failure throws
+  async function rows(q) { const r = sql.rows(q); if (!r.ok) throw callFailure(r, safe); return r.rows; }
+
+  return { call, upload, rows, setRun, worker, get runId() { return run; } };
 }

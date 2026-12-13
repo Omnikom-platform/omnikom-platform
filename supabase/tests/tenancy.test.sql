@@ -4959,7 +4959,7 @@ do $$ declare f text; begin
   assert not has_function_privilege('authenticated', 'private.run_position(uuid)', 'execute') and not has_function_privilege('service_role', 'private.run_mine(uuid,text)', 'execute'), 'T58h the private helpers are closed';
 end $$;
 -- (i) 58b: queue_run takes a kind (full or missing); waiting_claude keeps the worker and counts as active; the board says what each part holds
--- (m) RESUME-TAKE (migration 70): run_claim claims one named run for a worker. Queued or waiting for a person, no worker: running under it; the same worker again: held; another worker, an ended run, a bad name: refused
+-- (m) RESUME-TAKE (migration 71): run_claim claims one named run for a worker. Queued or waiting for a person, no worker: running under it; the same worker again: held; another worker, an ended run, a bad name: refused
 insert into workspaces (id, slug, name, industry) values ('58585858-0000-0000-0000-000000000002', 'te' || 'st-t58c', 'TEST T58C', 'test');
 insert into engine_parts (workspace_id, part) select '58585858-0000-0000-0000-000000000002'::uuid, p from unnest(enum_range(null::engine_part)) p;
 do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '58585858-0000-0000-0000-000000000002'; r uuid; begin

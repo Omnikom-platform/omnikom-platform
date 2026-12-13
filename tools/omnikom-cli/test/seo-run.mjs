@@ -1285,7 +1285,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     // ================================================================ RESUME-TAKE: seo resume by command claims its run for its own worker first; a refused claim stops it before any step [resume-claim]
     {
       const RID = '77777777-7777-4777-8777-777777777777';
-      const mk = (claimAnswer, refuse) => { const f = { made: [], calls: [] }; f.make = o => { f.made.push(o); return { call: async (fn, args) => { f.calls.push({ fn, args }); if (fn === 'run_claim' && refuse) throw new Error('S-RUN-STATE: this run cannot be claimed: it is done'); return fn === 'run_claim' ? claimAnswer : null; }, upload: async () => { throw new Error('no upload here'); } }; }; return f; };
+      const mk = (claimAnswer, refuse, db = {}) => { const f = { made: [], calls: [], reads: [] }; f.make = o => { f.made.push(o); return { rows: async q => { f.reads.push(q); return /audit_run_steps/.test(q) ? (db.steps || []) : (db.answers || []); }, call: async (fn, args) => { f.calls.push({ fn, args }); if (fn === 'run_claim' && refuse) throw new Error('S-RUN-STATE: this run cannot be claimed: it is done'); return fn === 'run_claim' ? claimAnswer : null; }, upload: async () => { throw new Error('no upload here'); } }; }; return f; };
       const env = { OMNIKOM_RUN_ID: RID, OMNIKOM_RUN_WORKER: 'take-w1' };
       let x = site(M(S('a'), S('b', { dependsOn: ['a'] }))), f = mk('claimed');
       await run(x);
@@ -1306,6 +1306,27 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       await run(x);
       r = await resume(x, [], {}, { makeSink: f.make });
       check('seo resume with no OMNIKOM_RUN_ID: no sink and no claim [resume-claim]', r.exit === 0 && f.made.length === 0 && f.calls.length === 0, JSON.stringify([r.exit, f.calls.length]));
+      // an approval open in the database (an approve-* step pending with its detail, no confirmed approval answer): one line names it and says to confirm it first; nothing is claimed, no step runs
+      const open = { steps: [{ step: 'approve-cost', state: 'pending', detail: 'the cost of the research' }] };
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, open);
+      await run(x);
+      const n2 = rec(x).length;
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: an approval open in the database = exit 3, one BLOCKED line that names it and says to confirm it first, no claim, no step, no outbox file [resume-claim]', r.exit === 3 && r.json && r.json.code === 'BLOCKED' && !/\n/.test(String(r.json.error)) && /approval research-cost/.test(String(r.json.error)) && /confirm it first/.test(String(r.json.error)) && f.calls.length === 0 && rec(x).length === n2 && !existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, r.json, f.calls.map(c => c.fn), rec(x).length, n2]));
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { ...open, answers: [{ question: 'approval.research-cost', value: { approved: true, sha256: 'x' } }] });
+      await run(x);
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: the same approval confirmed in the database does not stop the resume [resume-claim]', r.exit === 0 && f.calls[0].fn === 'run_claim', JSON.stringify([r.exit, f.calls.map(c => c.fn)]));
+      // a run that waits for a person: run_wait (migration 58) leaves its approve-* step in state waiting_person until the claim; that approval is open too
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { steps: [{ step: 'approve-cost', state: 'waiting_person', detail: 'the cost of the research' }] });
+      await run(x);
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: an approval step waiting for a person (run_wait) is open: exit 3, the line names it, no claim [resume-claim]', r.exit === 3 && r.json && /approval research-cost/.test(String(r.json.error)) && /confirm it first/.test(String(r.json.error)) && f.calls.length === 0, JSON.stringify([r.exit, r.json && r.json.error, f.calls.map(c => c.fn)]));
+      // a confirmed answer that did not approve is no signature: the approval stays open
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { ...open, answers: [{ question: 'approval.research-cost', value: { approved: false, sha256: 'x' } }] });
+      await run(x);
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: a confirmed answer that did not approve leaves the approval open: exit 3, no claim [resume-claim]', r.exit === 3 && /approval research-cost/.test(String(r.json && r.json.error)) && f.calls.length === 0, JSON.stringify([r.exit, r.json && r.json.error, f.calls.map(c => c.fn)]));
       // a claimed run is beaten while its steps run and ended on every path: a failed step = run_end failed with its line; a throw after the claim (here a bad --only) = run_end failed, then the error
       x = site(M(S('a'), S('b', { script: 'scripts/fail.mjs', dependsOn: ['a'] }))); f = mk('claimed');
       await run(x);
@@ -1324,7 +1345,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       // a resume by hand with no OMNIKOM_RUN_WORKER never claims in the taker's default name (take-<host>): a run this laptop's taker holds is refused, not 'held' and written beside the taker's child
       const TAKER = `take-${hostname()}`.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80);
       x = site(M(S('a'))); f = { made: [], calls: [] };
-      f.make = o => { f.made.push(o); return { call: async (fn, args) => { f.calls.push({ fn, args }); if (fn === 'run_claim' && args.p_worker !== TAKER) throw new Error('S-RUN-STATE: this run cannot be claimed: it is running'); return fn === 'run_claim' ? 'held' : null; }, upload: async () => { throw new Error('no upload here'); } }; };
+      f.make = o => { f.made.push(o); return { rows: async () => [], call: async (fn, args) => { f.calls.push({ fn, args }); if (fn === 'run_claim' && args.p_worker !== TAKER) throw new Error('S-RUN-STATE: this run cannot be claimed: it is running'); return fn === 'run_claim' ? 'held' : null; }, upload: async () => { throw new Error('no upload here'); } }; };
       await run(x);
       const n1 = rec(x).length;
       r = await resume(x, [], { OMNIKOM_RUN_ID: RID }, { makeSink: f.make });
