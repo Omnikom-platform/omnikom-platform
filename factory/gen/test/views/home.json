@@ -1,0 +1,608 @@
+{
+  "site": {
+    "name": "Marlow Finch Homes",
+    "lang": "en",
+    "draft": true,
+    "year": 2026,
+    "phone": {
+      "display": "(555) 010-0142",
+      "href": "tel:+15550100142"
+    },
+    "email": {
+      "display": "hello@marlowfinch.example",
+      "href": "mailto:hello@marlowfinch.example"
+    },
+    "address": {
+      "street": "18 Tern Street, Suite 2",
+      "city": "Alder Bay",
+      "region": "OR",
+      "postal": "97000",
+      "line": "18 Tern Street, Suite 2, Alder Bay, OR 97000"
+    },
+    "hours": "Mon-Sat 9:00-18:00",
+    "social": [
+      {
+        "label": "Instagram",
+        "href": "https://instagram.example/marlowfinch"
+      }
+    ],
+    "legalLines": [
+      {
+        "id": "licence",
+        "text": "Marlow Finch, OR licence 000000001",
+        "missing": false,
+        "question": ""
+      },
+      {
+        "id": "broker",
+        "text": "MISSING: What is the licensed name and number of the supervising broker?",
+        "missing": true,
+        "question": "What is the licensed name and number of the supervising broker?"
+      }
+    ],
+    "badges": [
+      {
+        "id": "equal-housing",
+        "label": "Equal Housing Opportunity"
+      }
+    ],
+    "css": [
+      "/assets/tokens.css",
+      "/assets/site.css"
+    ],
+    "js": "/assets/site.js",
+    "powered": {
+      "href": "https://omnikom.io/",
+      "logo": "/assets/omnikom-logo.png",
+      "label": "Powered by"
+    }
+  },
+  "menus": {
+    "header": {
+      "mega": false,
+      "items": [
+        {
+          "label": "Buy",
+          "href": "/buy/",
+          "current": false,
+          "hasChildren": true,
+          "children": [
+            {
+              "label": "Alder Bay",
+              "href": "/buy/alder-bay/"
+            },
+            {
+              "label": "Tern Harbor",
+              "href": "/buy/tern-harbor/"
+            },
+            {
+              "label": "Quillon",
+              "href": "/buy/quillon/"
+            }
+          ]
+        },
+        {
+          "label": "Sell",
+          "href": "/sell/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        },
+        {
+          "label": "Areas",
+          "href": "/areas/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        },
+        {
+          "label": "About",
+          "href": "/about/",
+          "current": false,
+          "hasChildren": false,
+          "children": []
+        }
+      ],
+      "cta": {
+        "label": "Get a price",
+        "href": "/contact/"
+      }
+    },
+    "footer": {
+      "columns": [
+        {
+          "title": "Homes",
+          "items": [
+            {
+              "label": "Buy",
+              "href": "/buy/"
+            },
+            {
+              "label": "Sell",
+              "href": "/sell/"
+            },
+            {
+              "label": "Areas",
+              "href": "/areas/"
+            }
+          ]
+        },
+        {
+          "title": "Company",
+          "items": [
+            {
+              "label": "About",
+              "href": "/about/"
+            },
+            {
+              "label": "Contact",
+              "href": "/contact/"
+            },
+            {
+              "label": "Journal",
+              "href": "/blog/"
+            }
+          ]
+        }
+      ],
+      "legal": [
+        {
+          "label": "Privacy",
+          "href": "/privacy/"
+        },
+        {
+          "label": "Terms",
+          "href": "/terms/"
+        }
+      ]
+    }
+  },
+  "page": {
+    "route": "/",
+    "type": "home",
+    "bodyClass": "page-home",
+    "title": "Marlow Finch Homes | Homes in Alder Bay, OR",
+    "description": "A one-agent practice selling and buying homes in Alder Bay, Tern Harbor and Quillon.",
+    "h1": "Homes for people who live on the bay",
+    "canonical": "",
+    "noindex": true,
+    "jsonld": "",
+    "area": false,
+    "draftNote": "This is a draft. Forms on it do not send."
+  },
+  "sections": [
+    {
+      "kind": "hero",
+      "eyebrow": "Alder Bay and the towns around it",
+      "heading": "Homes for people who live on the bay",
+      "sub": "One agent, three towns, and a plain answer to what your home is worth.",
+      "image": {
+        "src": "/assets/media/bay.svg",
+        "alt": "Placeholder drawing of a bay with a house on the shore",
+        "credit": "Fixture drawing"
+      },
+      "cta": {
+        "label": "Start your search",
+        "href": "/contact/"
+      },
+      "cta2": {
+        "label": "Get a price",
+        "href": "/sell/"
+      },
+      "id": "hero-0",
+      "first": true
+    },
+    {
+      "kind": "prose",
+      "heading": "A one-agent practice",
+      "html": "<p>Marlow Finch is a one-agent practice. You speak to the person who walks the house, writes the offer and answers the phone on a Sunday evening. That is the whole idea, and it is why most first calls end with a plan for the week.</p><h3>What a first call covers</h3><p>We ask what you want to change, how soon, and what a good month looks like. Then we tell you plainly what the market in Alder Bay will and will not give you, and what we would do first.</p><ul><li>A short list of homes that fit, not a long one</li><li>Tours booked around your work</li><li>A written price view before you sign anything</li></ul><p>Read how <a href=\"/buy/\">buying</a> and <a href=\"/sell/\">selling</a> work, or <a href=\"/contact/\">send a note</a>.</p>",
+      "id": "prose-1",
+      "first": false
+    },
+    {
+      "kind": "services",
+      "heading": "Two ways we start",
+      "items": [
+        {
+          "name": "Buying a home",
+          "text": "A call, a short list of homes, tours and an offer. First-time and move-up buyers.",
+          "href": "/buy/",
+          "cta": "See how buying works"
+        },
+        {
+          "name": "Selling a home",
+          "text": "A walk-through, a price, preparation, listing and offers. Owners in the three towns.",
+          "href": "/sell/",
+          "cta": "See how selling works"
+        },
+        {
+          "name": "Not sure yet",
+          "text": "Some people only want to know where they stand. We talk it through, no list and no pressure.",
+          "href": "",
+          "cta": ""
+        }
+      ],
+      "id": "services-2",
+      "first": false
+    },
+    {
+      "kind": "steps",
+      "heading": "How it goes",
+      "items": [
+        {
+          "n": "1",
+          "title": "A call",
+          "text": "Ten minutes on what you want and by when."
+        },
+        {
+          "n": "2",
+          "title": "A plan",
+          "text": "Homes or a price, in writing, within two days."
+        },
+        {
+          "n": "3",
+          "title": "The work",
+          "text": "Tours, preparation, offers, paperwork."
+        },
+        {
+          "n": "4",
+          "title": "Keys",
+          "text": "Closing day, and a call a month later."
+        }
+      ],
+      "id": "steps-3",
+      "first": false
+    },
+    {
+      "kind": "cards",
+      "heading": "From the journal",
+      "items": [
+        {
+          "title": "What a bay-side house costs to keep",
+          "text": "Salt, wind and the roof: what to look at first.",
+          "href": "/blog/bay-side-upkeep/",
+          "image": {
+            "src": "/assets/media/card.svg",
+            "alt": "Placeholder drawing of a roofline"
+          }
+        },
+        {
+          "title": "Reading a price view",
+          "text": "The three numbers that matter and the two that do not.",
+          "href": "/blog/price-view/",
+          "image": {
+            "src": "/assets/media/card.svg",
+            "alt": "Placeholder drawing of a roofline"
+          }
+        },
+        {
+          "title": "Offers in a slow month",
+          "text": "What changes when fewer buyers are looking.",
+          "href": "/blog/slow-month/",
+          "image": false
+        },
+        {
+          "title": "Moving with children in school",
+          "text": "Timing a move around the term.",
+          "href": "/blog/school-move/",
+          "image": false
+        },
+        {
+          "title": "Your first walk-through",
+          "text": "What we look at, and what we ask you.",
+          "href": "/blog/walk-through/",
+          "image": {
+            "src": "/assets/media/card.svg",
+            "alt": "Placeholder drawing of a roofline"
+          }
+        }
+      ],
+      "id": "cards-4",
+      "first": false
+    },
+    {
+      "kind": "stats",
+      "heading": "In numbers",
+      "items": [
+        {
+          "value": "12",
+          "label": "years selling homes on the bay"
+        },
+        {
+          "value": "3",
+          "label": "towns, each known street by street"
+        },
+        {
+          "value": "1",
+          "label": "agent on every file, start to keys"
+        }
+      ],
+      "id": "stats-5",
+      "first": false
+    },
+    {
+      "kind": "areas",
+      "heading": "Where we work",
+      "items": [
+        {
+          "name": "Alder Bay",
+          "href": "/buy/alder-bay/"
+        },
+        {
+          "name": "Tern Harbor",
+          "href": "/buy/tern-harbor/"
+        },
+        {
+          "name": "Quillon",
+          "href": "/buy/quillon/"
+        },
+        {
+          "name": "Mill Point",
+          "href": ""
+        },
+        {
+          "name": "North Shingle",
+          "href": ""
+        },
+        {
+          "name": "Heron Flats",
+          "href": ""
+        },
+        {
+          "name": "Saltmarsh Road",
+          "href": ""
+        }
+      ],
+      "id": "areas-6",
+      "first": false
+    },
+    {
+      "kind": "faq",
+      "heading": "Questions we hear",
+      "items": [
+        {
+          "q": "Do you charge to give a price view?",
+          "a": "No. A price view is part of the first conversation."
+        },
+        {
+          "q": "Can I sell before I buy?",
+          "a": "Yes. We plan the order with you so you are never between homes with nowhere to go."
+        },
+        {
+          "q": "How soon can we tour?",
+          "a": "Usually within two days of the first call."
+        },
+        {
+          "q": "Do you work outside the three towns?",
+          "a": "Rarely. We tell you who we would call instead."
+        }
+      ],
+      "id": "faq-7",
+      "first": false
+    },
+    {
+      "kind": "reviews",
+      "heading": "What clients say",
+      "items": [
+        {
+          "text": "Marlow told us the price was too high before we told them. We sold in nine days.",
+          "name": "A seller in Alder Bay"
+        },
+        {
+          "text": "One person, every time. It sounds small until you have used the alternative.",
+          "name": "A buyer in Tern Harbor"
+        },
+        {
+          "text": "Straight answers and a Sunday phone call.",
+          "name": "A buyer in Quillon"
+        }
+      ],
+      "id": "reviews-8",
+      "first": false
+    },
+    {
+      "kind": "posts",
+      "heading": "Latest notes",
+      "items": [
+        {
+          "title": "What a bay-side house costs to keep",
+          "href": "/blog/bay-side-upkeep/",
+          "date": "2026-11-04",
+          "excerpt": "Salt, wind and the roof: what to look at first."
+        },
+        {
+          "title": "Reading a price view",
+          "href": "/blog/price-view/",
+          "date": "2026-10-12",
+          "excerpt": "The three numbers that matter and the two that do not."
+        },
+        {
+          "title": "Offers in a slow month",
+          "href": "/blog/slow-month/",
+          "date": "2026-09-20",
+          "excerpt": "What changes when fewer buyers are looking."
+        }
+      ],
+      "id": "posts-9",
+      "first": false
+    },
+    {
+      "kind": "items",
+      "heading": "Homes right now",
+      "empty": "No homes are listed right now. Call us for what is coming.",
+      "items": [
+        {
+          "title": "12 Dune Row, Alder Bay",
+          "href": "/homes/12-dune-row/",
+          "image": {
+            "src": "/assets/media/card.svg",
+            "alt": "Placeholder drawing of a roofline"
+          },
+          "meta": [
+            "3 bedrooms",
+            "2 baths",
+            "1,640 sq ft"
+          ]
+        },
+        {
+          "title": "7 Kelp Lane, Tern Harbor",
+          "href": "/homes/7-kelp-lane/",
+          "image": false,
+          "meta": [
+            "2 bedrooms",
+            "1 bath"
+          ]
+        },
+        {
+          "title": "44 Quillon Road",
+          "href": "/homes/44-quillon-road/",
+          "image": {
+            "src": "/assets/media/card.svg",
+            "alt": "Placeholder drawing of a roofline"
+          },
+          "meta": [
+            "4 bedrooms",
+            "3 baths",
+            "2,210 sq ft",
+            "Garden"
+          ]
+        },
+        {
+          "title": "3 Mill Point Close",
+          "href": "/homes/3-mill-point/",
+          "image": false,
+          "meta": []
+        }
+      ],
+      "id": "items-10",
+      "first": false
+    },
+    {
+      "kind": "team",
+      "heading": "Who you will talk to",
+      "items": [
+        {
+          "name": "Marlow Finch",
+          "role": "Principal agent",
+          "licence": "OR 000000001",
+          "image": {
+            "src": "/assets/media/portrait.svg",
+            "alt": "Placeholder drawing of a person"
+          },
+          "href": "/about/"
+        },
+        {
+          "name": "Wren Ostler",
+          "role": "Transaction coordinator",
+          "licence": "",
+          "image": false,
+          "href": ""
+        }
+      ],
+      "id": "team-11",
+      "first": false
+    },
+    {
+      "kind": "form",
+      "heading": "Tell us what you want",
+      "form": {
+        "id": "contact",
+        "action": "/api/lead",
+        "submit": "Send my message",
+        "fields": [
+          {
+            "name": "name",
+            "type": "text",
+            "label": "Your name",
+            "required": true,
+            "isSelect": false,
+            "isTextarea": false,
+            "isInput": true,
+            "options": []
+          },
+          {
+            "name": "email",
+            "type": "email",
+            "label": "Email",
+            "required": true,
+            "isSelect": false,
+            "isTextarea": false,
+            "isInput": true,
+            "options": []
+          },
+          {
+            "name": "phone",
+            "type": "tel",
+            "label": "Phone (optional)",
+            "required": false,
+            "isSelect": false,
+            "isTextarea": false,
+            "isInput": true,
+            "options": []
+          },
+          {
+            "name": "topic",
+            "type": "select",
+            "label": "What do you need",
+            "required": false,
+            "isSelect": true,
+            "isTextarea": false,
+            "isInput": false,
+            "options": [
+              "Buying a home",
+              "Selling a home",
+              "Both",
+              "Something else"
+            ]
+          },
+          {
+            "name": "message",
+            "type": "textarea",
+            "label": "Anything we should know",
+            "required": false,
+            "isSelect": false,
+            "isTextarea": true,
+            "isInput": false,
+            "options": []
+          }
+        ],
+        "consent": "By sending this form you agree that Marlow Finch Homes may call, text or email you about your request. Message and data rates may apply. Reply STOP to opt out.",
+        "hidden": [
+          {
+            "name": "form",
+            "value": "contact"
+          },
+          {
+            "name": "page",
+            "value": "/"
+          }
+        ],
+        "draftNote": "This is a draft. This form does not send."
+      },
+      "id": "form-12",
+      "first": false
+    },
+    {
+      "kind": "calculator",
+      "heading": "What would a loan cost each month",
+      "calc": "mortgage",
+      "id": "calculator-13",
+      "first": false
+    },
+    {
+      "kind": "cta",
+      "heading": "Ready when you are",
+      "text": "Call, or send a note. You get a person, usually the same day.",
+      "cta": {
+        "label": "Send a note",
+        "href": "/contact/"
+      },
+      "phone": {
+        "display": "(555) 010-0142",
+        "href": "tel:+15550100142"
+      },
+      "id": "cta-14",
+      "first": false
+    }
+  ]
+}

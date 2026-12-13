@@ -1,0 +1,24 @@
+<footer class="site-footer">
+<div class="wrap foot">
+<div class="foot-top">
+<div class="foot-brand">
+<p class="foot-name">{{site.name}}</p>
+{{#site.address}}<p>{{line}}</p>{{/site.address}}
+{{#site.hours}}<p>{{site.hours}}</p>{{/site.hours}}
+<ul class="foot-contact">{{#site.phone}}<li><a href="{{href}}">{{display}}</a></li>{{/site.phone}}{{#site.email}}<li><a href="{{href}}">{{display}}</a></li>{{/site.email}}</ul>
+<ul class="foot-social">{{#site.social}}<li><a href="{{href}}" target="_blank" rel="noopener">{{label}}</a></li>{{/site.social}}</ul>
+</div>
+{{#menus.footer.columns}}<nav class="foot-col" aria-label="{{title}}">
+<p class="foot-h">{{title}}</p>
+<ul>{{#items}}<li><a href="{{href}}">{{label}}</a></li>{{/items}}</ul>
+</nav>
+{{/menus.footer.columns}}</div>
+<div class="foot-legal">
+{{#site.legalLines}}<p class="legal-line{{#missing}} is-missing{{/missing}}">{{text}}</p>
+{{/site.legalLines}}<ul class="badges">{{#site.badges}}<li class="badge">{{label}}</li>{{/site.badges}}</ul>
+<ul class="foot-links">{{#menus.footer.legal}}<li><a href="{{href}}">{{label}}</a></li>{{/menus.footer.legal}}</ul>
+<p class="copy">&copy; {{site.year}} {{site.name}}</p>
+</div>
+</div>
+<a class="powered" href="https://omnikom.io/" target="_blank" rel="noopener"><span>{{site.powered.label}}</span> <img src="{{site.powered.logo}}" alt="Omnikom" width="120" height="33" loading="lazy" decoding="async"></a>
+</footer>

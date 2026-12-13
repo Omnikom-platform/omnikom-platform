@@ -1,0 +1,13 @@
+<section class="sec calc-sec" id="{{id}}">
+<div class="wrap narrow">
+{{#heading}}<h2 class="sec-h">{{heading}}</h2>
+{{/heading}}<div class="calc" data-calc="{{calc}}">
+<div class="field"><label for="{{id}}-price">Home price</label><input id="{{id}}-price" type="number" inputmode="decimal" min="0" step="1000" value="500000" data-k="price"></div>
+<div class="field"><label for="{{id}}-down">Down payment, percent</label><input id="{{id}}-down" type="number" inputmode="decimal" min="0" max="100" step="1" value="20" data-k="down"></div>
+<div class="field"><label for="{{id}}-rate">Interest rate, percent a year</label><input id="{{id}}-rate" type="number" inputmode="decimal" min="0" max="30" step="0.125" value="6.5" data-k="rate"></div>
+<div class="field"><label for="{{id}}-years">Years</label><input id="{{id}}-years" type="number" inputmode="numeric" min="1" max="50" step="1" value="30" data-k="years"></div>
+<p class="calc-out" aria-live="polite">Estimated monthly payment <strong data-out>&mdash;</strong></p>
+<p class="fine">An estimate for principal and interest only. Taxes, insurance and fees are extra.</p>
+</div>
+</div>
+</section>

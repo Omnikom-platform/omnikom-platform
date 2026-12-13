@@ -1,0 +1,9 @@
+<section class="sec items-sec" id="{{id}}">
+<div class="wrap">
+{{#heading}}<h2 class="sec-h">{{heading}}</h2>
+{{/heading}}<ul class="tiles">
+{{#items}}<li class="tile">{{#image}}<img src="{{src}}" alt="{{alt}}" loading="lazy" decoding="async">{{/image}}<div class="tile-body"><h3><a href="{{href}}">{{title}}</a></h3><ul class="meta">{{#meta}}<li>{{.}}</li>{{/meta}}</ul></div></li>
+{{/items}}</ul>
+{{^items}}{{#empty}}<p class="empty">{{empty}}</p>
+{{/empty}}{{/items}}</div>
+</section>
