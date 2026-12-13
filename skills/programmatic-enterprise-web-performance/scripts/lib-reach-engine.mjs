@@ -6,6 +6,7 @@
 import { typeKey, pressEnter, keyDelay, enterPause } from './lib-google-typed.mjs';
 
 export const START_PAGE = 'edge://newtab/';
+export const RESULTS_MS = 15000;   // how long a reader waits for a result page (reachEngine resultsMs default; warm-profile waits as long)
 // an input or textarea wins over a role element wherever it sits in the page (Trends lists a Select country combobox before its Search input); the role elements
 // (searchbox, combobox, textbox: Gemini's prompt is a contenteditable DIV role=textbox) are the fallback
 export const BOX_SELECTOR = 'textarea[name=q], input[name=q], input[type=search], input[type=text], textarea, [role=searchbox], [role=combobox], [role=textbox]';
@@ -178,7 +179,7 @@ export function pickResult(items, spec) {
 export async function reachEngine(conn, name, opts = {}) {
   const spec = ENGINES[name];
   if (!spec) throw new Error('unknown engine ' + name);
-  const { rand = Math.random, sleep = realSleep, settleMs = 1500, resultsMs = 15000, leaveMs = 4000, scrollMs = 4000 } = opts;
+  const { rand = Math.random, sleep = realSleep, settleMs = 1500, resultsMs = RESULTS_MS, leaveMs = 4000, scrollMs = 4000 } = opts;
   const o = { ...opts, rand, sleep };
   await conn.send('Page.enable', {});
   const loc0 = await evalValue(conn, EXPR_LOC);

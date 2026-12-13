@@ -15,6 +15,7 @@ const readJ = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } ca
 
 import { spawnSync } from "node:child_process";
 import * as typed from "./lib-google-typed.mjs";
+import { RESULTS_MS } from "./lib-reach-engine.mjs";
 import { makeExitRest } from "./lib-pace.mjs";
 const SERP = (n) => "<html><body>" + Array.from({ length: n }, (_, i) => "<div class=g><a href='https://r" + i + ".example/'><h3>Result " + i + "</h3></a></div>").join("") + "</body></html>";
 const WALL = "<html><title>Sorry</title><body>Our systems have detected unusual traffic from your computer network</body></html>";
@@ -35,7 +36,7 @@ function fakePage(m, { consent = false, serps }) {
       const val = (v) => ({ result: { value: v } });
       if (m.EXPR_CONSENT && e === m.EXPR_CONSENT) return val(onConsent ? { x: 50, y: 60 } : null);
       if (e === typed.EXPR_BOX) return val(onConsent ? null : { x: 10, y: 10 });
-      if (e === typed.EXPR_RESULTS) return val(onResults ? { path: cur.wall ? "/sorry/index" : "/search", value: cur.wall ? null : lastTyped } : { path: "/", value: "" });
+      if (e === typed.EXPR_RESULTS) return val(cur.never ? { path: "/", value: "" } : onResults ? { path: cur.wall ? "/sorry/index" : "/search", value: cur.wall ? null : lastTyped } : { path: "/", value: "" });
       if (e === typed.EXPR_HTML) return val(onConsent ? CONSENT : onResults ? cur.html : "<html>home</html>");
       if (e === typed.EXPR_NEXT) return val(null);
       return val(null);
@@ -99,6 +100,19 @@ async function scenarios(dir) {
     const mainErr = await fail(typeof m.main === "function" ? m.main(["us", "--root", root2], { withEdge, portForExit: () => 1, rest: rest2, reach: pg2.reach, typeQuery: pg2.typeQuery, now: ck2.now, sleep: ck2.sleep, rand: lowRand }) : Promise.reject(new Error("main is not exported")));
     console.log = origLog;
     check("(f4) the warm CLI: after a wall on profile -a the exit rests and profile -b is never warmed in this run", !mainErr && edgeDirs.length === 1 && edgeDirs[0] === "omnikom-google-us-a" && rest2.resting("us"), "err " + (mainErr && mainErr.message) + "; warmed " + JSON.stringify(edgeDirs) + "; resting " + rest2.resting("us"));
+    // (g) a result that never comes is "no result in N s", not a wall, and puts no rest.hold; N is the engine reader's own wait
+    const g = await run("g", { serps: [{ never: true, html: "<html>home</html>" }] });
+    const waited = g.ck.sleeps.filter((ms) => ms <= 1000).reduce((s, x) => s + x, 0);
+    check("(g) no result page: wall false, reason 'no result in " + RESULTS_MS / 1000 + " s', no rest.hold", g.out && g.out.wall === false && g.out.reason === "no result in " + RESULTS_MS / 1000 + " s" && !g.rest.resting("us"), "out " + JSON.stringify(g.out) + "; resting " + g.rest.resting("us"));
+    check("(g) the wait for the result page equals the reader's RESULTS_MS (imported)", waited >= RESULTS_MS && waited <= RESULTS_MS + 1000, "waited " + waited + " vs " + RESULTS_MS);
+    const root3 = path.join(tmp, "profiles3");
+    writeFile(path.join(root3, "omnikom-google-us-a", "profile.json"), { state: "cold", exit: "us" });
+    writeFile(path.join(root3, "omnikom-google-us-b", "profile.json"), { state: "worn", exit: "us" });
+    const pg3 = fakePage(m, { serps: [{ never: true, html: "<html>home</html>" }] }), ck3 = clock(), rest3 = makeExitRest({ now: ck3.now });
+    const logs3 = []; const ol3 = console.log; console.log = (...x) => logs3.push(x.join(" "));
+    await fail(m.main(["us", "--root", root3], { withEdge: async (o, fn) => fn(pg3.conn), portForExit: () => 1, rest: rest3, reach: pg3.reach, typeQuery: pg3.typeQuery, now: ck3.now, sleep: ck3.sleep, rand: lowRand }));
+    console.log = ol3;
+    check("(g) the CLI prints name, now, state and the reason in brackets for a cold profile", logs3.some((l) => /^omnikom-google-us-a  now cold \(no result in 15 s\)$/.test(l)), JSON.stringify(logs3));
     const reg = readJ(path.resolve(dir, "../../../tools/omnikom-cli/registry.json"));
     const row = reg && reg.commands && reg.commands.warm;
     check("registry.json has a thin 'warm' row for scripts/warm-profile.mjs and this test", row && /scripts\/warm-profile\.mjs$/.test(row.script) && /test-warm-profile\.mjs$/.test(row.test) && row.summary.length <= 100, JSON.stringify(row));
@@ -107,6 +121,9 @@ async function scenarios(dir) {
 }
 
 const MUTANTS = [
+  { name: "m8: the result wait is back to 10 s", patches: [{ file: "warm-profile.mjs", from: "w < RESULTS_MS / 500", to: "w < 20" }], expect: [/^\(g\) the wait/] },
+  { name: "m9: a missing result is a wall again", patches: [{ file: "warm-profile.mjs", from: 'return { state: "cold", reads, wall: false, reason: "no result in " + RESULTS_MS / 1000 + " s" };', to: '{ if (rest) rest.hold(exit); return { state: "cold", reads, wall: true }; }' }], expect: [/^\(g\) no result page/] },
+  { name: "m10: the reason is dropped from the print", patches: [{ file: "warm-profile.mjs", from: "(reasons.get(n) ? \" (\" + reasons.get(n) + \")\" : \"\")", to: "\"\"" }], expect: [/^\(g\) the CLI prints/] },
   { name: "m1: a profile is warm after 1 clean read, not 3", patches: [{ file: "warm-profile.mjs", from: "export const SEARCHES = 3;", to: "export const SEARCHES = 1;" }], expect: [/^\(e\) the delays/] },
   { name: "m6: warmProfile loads google by a Page.navigate", patches: [{ file: "warm-profile.mjs", from: "    const at = await reach(cur, \"google\");", to: "    await cur.send(\"Page.navigate\", { url: \"https://www.google.com/\" });\n    const at = await reach(cur, \"google\");" }], expect: [/^\(e\) no Page\.navigate/] },
   { name: "m7: the warm CLI passes no rest", patches: [{ file: "warm-profile.mjs", from: "warmProfile(dir, e, { conn, rest, ...seam })", to: "warmProfile(dir, e, { conn, ...seam })" }], expect: [/^\(f4\)/] },
