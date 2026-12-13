@@ -13,6 +13,7 @@ import { KINDS } from './lib/types.mjs';
 import { wordsName, parseWords } from './lib/words.mjs';
 import { siteView, menusFor, pageView, makeIndex, val } from './lib/view.mjs';
 import { runGates } from './lib/gates.mjs';
+import { readFonts, fontFaceCss, missingFonts, preloadHrefs, findOutsideFonts, FONT_DIR } from './lib/fonts.mjs';
 
 const coreDir = path.dirname(fileURLToPath(import.meta.url));
 const FIXED = ['layout', 'header', 'footer', 'form'];
@@ -111,7 +112,12 @@ async function buildInto({ root, out, live, templates }) {
   if (lack.length) throw stop('G-TEMPLATE', 'missing templates: ' + lack.join(', '));
 
   const clientCss = fs.existsSync(path.join(client, 'style.css'));
+  const tokensFile = path.join(client, 'tokens.css');
+  const tokensCss = fs.existsSync(tokensFile) ? fs.readFileSync(tokensFile, 'utf8') : '';
+  const fonts = readFonts(client).rows;   // the faces the site carries itself
+  const fontsMissing = missingFonts(tokensCss, fonts);
   const site = siteView(plan, { live, clientCss });
+  site.preload = preloadHrefs(tokensCss, fonts);
   const pages = [], gaps = [], dropped = [];
   for (const e of entries) {
     const v = pageView({ plan, entry: e, words: words.get(e.route) || null, live, siteUrl, index, collections });
@@ -131,9 +137,8 @@ async function buildInto({ root, out, live, templates }) {
   for (const p of pages) files.set(fileOfRoute(p.route), p.html);
   const assets = path.join(root, 'core', 'assets');
   for (const f of walk(assets)) files.set('/assets/' + f, fs.readFileSync(path.join(assets, f)));
-  const tokensFile = path.join(client, 'tokens.css');
-  const tokensCss = fs.existsSync(tokensFile) ? fs.readFileSync(tokensFile, 'utf8') : '';
-  if (tokensCss) files.set('/assets/tokens.css', tokensCss);
+  for (const r of fonts) files.set(FONT_DIR + r.file, fs.readFileSync(r.abs));
+  if (fonts.length || tokensCss) files.set('/assets/tokens.css', fontFaceCss(fonts) + tokensCss);   // the @font-face rules come before any rule that uses a face
   if (clientCss) files.set('/assets/client.css', fs.readFileSync(path.join(client, 'style.css'), 'utf8'));
   const media = path.join(client, 'media');
   for (const f of walk(media)) files.set('/media/' + f, fs.readFileSync(path.join(media, f)));
@@ -151,6 +156,8 @@ async function buildInto({ root, out, live, templates }) {
     legalMissing: site.legalLines.filter((l) => l.missing).map((l) => ({ id: l.id, question: l.question })),
     gaps, lockProblems,
   });
+  result.stops.push(...findOutsideFonts([...files].filter(([p]) => /\.(html|css|js|svg)$/.test(p)).map(([p, t]) => ({ name: p.slice(1), text: String(t) }))));
+  if (live && fontsMissing.length) result.stops.push({ gate: 'G-FONT', route: '', msg: 'the tokens name a face with no row in client/fonts/fonts.json: ' + fontsMissing.join(', ') + ' (a live build needs a font file for every named face)' });
   if (result.stops.length) {
     const first = result.stops[0];
     const err = stop(first.gate, first.msg);   // line 1 of the CLI is the first problem; run() prints every problem after it
@@ -162,7 +169,7 @@ async function buildInto({ root, out, live, templates }) {
   for (const e of entries) pageTypes[e.route] = e.type;
   files.set('/_factory/build.json', JSON.stringify({
     routes: entries.map((e) => e.route), menus: plan.menus || {}, tokens: tokenFacts(tokensCss), pageTypes, gaps: result.listed.gaps,
-    legal: result.listed.legal, dropped, live, core: lockVersion(root),
+    legal: result.listed.legal, dropped, live, core: lockVersion(root), fontsMissing,
   }, null, 2) + '\n');
 
   emptyOut(out);
