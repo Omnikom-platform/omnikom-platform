@@ -50,4 +50,31 @@ for (const e of ["chatgpt", "gemini", "claude"]) {
 check("R4: the long offer is listed as DROPPED, not asked", sheet.dropped.some((d) => /offer as a question/.test(d.phrase)), JSON.stringify(sheet.dropped.slice(0, 2)));
 check("R5: sheet format kept (tsv columns, hash, COUNT footer)", /^engine\tkind\ttemplate\taudience\tplace\tphrase\tvars\n/.test(fs.readFileSync(path.join(run, "phrases.tsv"), "utf8")) && /# COUNT chatgpt \d+ of 10/.test(fs.readFileSync(path.join(run, "phrases.tsv"), "utf8")) && L.sheetHash(run).length === 64);
 check("R5: the written sheet is readable and ok-able (sources pass)", (() => { try { L.markOk(run); return true; } catch (e) { console.log(e.message.slice(0, 300)); return false; } })());
+// SHEET-LABELS: the sell rows say a seller label; a rival row searches the rival's name, never a domain stem
+const aiRows = rows.filter((l) => l.kind === "ai-question");
+const sellRows = aiRows.filter((l) => / sell /.test(l.phrase) || /(sell|selling)/i.test(l.vars.intent?.value || ""));
+const buyRows = aiRows.filter((l) => l.vars.intent?.source === "answers.audiences[0].buy");
+const sellOnly = aiRows.filter((l) => l.vars.intent?.source === "answers.audiences[0].sell");
+check("S1: the sell AI rows exist", sellOnly.length > 0);
+check("S1: no sell AI row says 'buyers' in its audience", sellOnly.every((l) => !/buyer/i.test(l.audience || "")) && sellOnly.every((l) => /seller/i.test(l.audience || "")), sellOnly.map((l) => l.audience).join("|"));
+check("S1: the buy AI rows keep the buyer label", buyRows.length > 0 && buyRows.every((l) => /buyers/i.test(l.audience || "")), buyRows.map((l) => l.audience).join("|"));
+const R = { ...b, competitors: ["Steve Dhillon", "stevedhillon.com", "https://www.janedoehomes.com/about", { name: "Pat Lee", url: "patlee.com" }] };
+const rs = L.buildSheet(L.intakeFromBusiness(R), L.loadTemplates());
+const cq = rs.lines.filter((l) => l.group === "competitor").map((l) => l.phrase);
+check("S2: a rival typed as a name is searched by its name", cq.includes("Steve Dhillon Fremont"), cq.join("|"));
+check("S2: a rival object with a name is searched by its name", cq.includes("Pat Lee Fremont"), cq.join("|"));
+check("S2: no row searches a domain stem", !cq.some((p) => /stevedhillon|janedoehomes|patlee/i.test(p)), cq.join("|"));
+check("S2: a domain-only rival is listed as DROPPED 'no rival name, only a domain'", rs.dropped.filter((d) => /no rival name, only a domain/.test(d.reason)).length === 2, JSON.stringify(rs.dropped.slice(0, 4)));
+const known = L.buildSheet(L.intakeFromBusiness({ ...b, competitors: ["stevedhillon.com"] }, L.loadTemplates(), { "stevedhillon.com": "Steve Dhillon" }), L.loadTemplates()).lines.filter((l) => l.group === "competitor").map((l) => l.phrase);
+check("S2: a domain with a known rival name (rivals data) is searched by that name", known.includes("Steve Dhillon Fremont"), known.join("|"));
+// ROUND 2: buildRunSheet reads research/competitor-sites.json ({"<name>": {domain, url}}) into the host -> name map
+const run2 = fs.mkdtempSync(path.join(os.tmpdir(), "pss2-"));
+fs.mkdirSync(path.join(run2, "research"));
+fs.writeFileSync(path.join(run2, "research", "competitor-sites.json"), JSON.stringify({ "Steve Dhillon": { domain: "stevedhillon.com", url: "https://www.stevedhillon.com/" }, "No Site": { domain: null, url: null } }));
+const r2 = (await L.buildRunSheet(run2, { ...b, competitors: ["stevedhillon.com", "unknownrival.com"] })).sheet;
+const c2 = r2.lines.filter((l) => l.group === "competitor").map((l) => l.phrase);
+check("S3: a domain rival named in research/competitor-sites.json is searched by that name", c2.includes("Steve Dhillon Fremont") && !c2.some((p) => /stevedhillon|unknownrival/i.test(p)), c2.join("|"));
+check("S3: a domain rival with no name anywhere is DROPPED", r2.dropped.some((d) => d.phrase === "unknownrival.com" && /no rival name, only a domain/.test(d.reason)), JSON.stringify(r2.dropped.slice(0, 3)));
+const r3 = (await L.buildRunSheet(fs.mkdtempSync(path.join(os.tmpdir(), "pss3-")), { ...b, competitors: ["stevedhillon.com"] })).sheet;
+check("S3: no competitor-sites.json -> the domain is DROPPED, the build does not fail", r3.dropped.some((d) => d.phrase === "stevedhillon.com"), JSON.stringify(r3.dropped.slice(0, 2)));
 if (results.includes(false)) { console.log("RED"); process.exit(1); } console.log("GREEN " + results.length);

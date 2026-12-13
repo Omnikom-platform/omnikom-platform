@@ -28,7 +28,7 @@ export function aiLines(intake, caps = CAPS) {
   const first = auds[0] || {};
   if (txt(first.buy)) classes.push({ cls: "buy", tpl: Q, audience: first.label || null, intent: first.buy, src: "answers.audiences[0].buy" });
   else missing.push("MISSING buy (" + Q + ")");
-  if (txt(first.sell)) classes.push({ cls: "sell", tpl: Q, audience: first.label || null, intent: first.sell, src: "answers.audiences[0].sell" });
+  if (txt(first.sell)) classes.push({ cls: "sell", tpl: Q, audience: first.sellLabel || first.label || null, intent: first.sell, src: "answers.audiences[0].sell" });
   else missing.push("MISSING sell (" + Q + ")");
   const offerWords = txt(intake.offer).split(/\s+/).filter(Boolean).length;
   if (offerWords > OFFER_MAX_WORDS) dropped.push("DROPPED offer as a question (" + offerWords + " words: a sentence is not an intent)");
