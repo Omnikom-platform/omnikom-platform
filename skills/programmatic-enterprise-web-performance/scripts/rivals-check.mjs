@@ -20,16 +20,21 @@ export const STATES = ["shown", "name-missing", "not-found", "http-error", "no-a
 const HEADERS = { "user-agent": UA, accept: "text/html,*/*;q=0.8" };
 const strip = (s) => String(s ?? "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
 
-async function checkOne(row, url, timeoutMs, fetchFn) {
+// one GET per page: what the page answered, kept per URL (two rivals on one page are each judged against their own name afterwards)
+async function fetchPage(url, timeoutMs, fetchFn) {
   let res, body;
   try {
     res = await fetchFn(url, { signal: AbortSignal.timeout(timeoutMs), redirect: "follow", headers: HEADERS });
     const code0 = res.status;
     if (code0 >= 200 && code0 < 300) body = await res.text(); else await res.body?.cancel?.();
   } catch (e) {
-    return { state: "no-answer", reason: "no answer from " + url + (e && (e.name === "TimeoutError" || e.name === "AbortError") ? " within " + timeoutMs / 1000 + " s" : " (" + String(e && e.cause?.code || e && e.message || e).slice(0, 60) + ")") };
+    return { failed: { state: "no-answer", reason: "no answer from " + url + (e && (e.name === "TimeoutError" || e.name === "AbortError") ? " within " + timeoutMs / 1000 + " s" : " (" + String(e && e.cause?.code || e && e.message || e).slice(0, 60) + ")") } };
   }
-  const code = res.status;
+  return { code: res.status, body };
+}
+function judge(row, url, got) {
+  if (got.failed) return got.failed;
+  const { code, body } = got;
   if (code === 429) return { state: "rate-limited", reason: "429 from " + url };
   if (code === 404 || code === 410) return { state: "not-found", reason: code + " from " + url };
   if (code < 200 || code >= 300) return { state: "http-error", reason: code + " from " + url };
@@ -49,13 +54,14 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch } = 
     const url = typeof row.evidenceUrl === "string" ? row.evidenceUrl : "";
     let host = null; try { host = new URL(url).host; } catch { /* no usable url */ }
     let checked;
-    if (!host) checked = { state: "not-checked", reason: "the row has no usable evidence URL" };
+    if (!host) checked = { state: "not-checked", reason: row.ownerNamed ? (row.siteReason || "no site found for this name in public data") : "the row has no usable evidence URL" };   // an owner-named rival with no site says why (competitors-discover's siteReason)
     else if (limited.has(host)) {
       checked = { state: "not-checked", reason: "not asked: " + host + " answered 429 earlier in this run" };
-    } else if (seen.has(url)) checked = seen.get(url);
-    else {
-      checked = await checkOne(row, url, timeoutMs, fetchFn);
-      seen.set(url, checked);
+    } else if (!seen.has(url)) {
+      seen.set(url, await fetchPage(url, timeoutMs, fetchFn));
+    }
+    if (host && !checked) {
+      checked = judge(row, url, seen.get(url));
       if (checked.state === "rate-limited") limited.add(host);
     }
     const shown = checked.state === "shown";
@@ -64,7 +70,7 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch } = 
     checkedRows.push({ ...row, evidenceUrl: shown ? row.evidenceUrl : null, note: [row.note, "state " + checked.state + ": " + checked.reason].filter(Boolean).join("; ") });
   }
   const checkedFile = path.join(ctx.rdir, "competitors-checked.json");
-  W(checkedFile, { by: doc?.by ?? null, model: doc?.model ?? null, playbook: doc?.playbook ?? null, at: doc?.at ?? null, rows: checkedRows });
+  W(checkedFile, { by: doc?.by ?? null, model: doc?.model ?? null, playbook: doc?.playbook ?? null, at: doc?.at ?? null, rows: checkedRows, ...(Array.isArray(doc?.marketplaces) && doc.marketplaces.length ? { marketplaces: doc.marketplaces } : {}) });   // marketplaces (portals) ride along; they are never rows, so never counted
   const r = discover(ctx, { candidatesFile: checkedFile });
   if (r.status !== "written") throw new Error("competitors-discover wrote nothing");
   const out = r.doc, outJson = r.files[0];
@@ -72,7 +78,7 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch } = 
     const c = states.get(strip(x.domain) || String(x.handle || "").toLowerCase() || String(x.name).toLowerCase());
     if (c) { x.state = c.state; x.stateReason = c.reason; }
   }
-  out.needsEvidence = out.rows.filter((x) => x.state !== "shown").map((x) => x.name + " (" + x.state + ": " + x.stateReason + ")");
+  out.needsEvidence = out.rows.filter((x) => x.state !== "shown" && !x.ownerNamed).map((x) => x.name + " (" + x.state + ": " + x.stateReason + ")");
   W(outJson, out);
   W(r.files[1], table(out));
   const counts = {}; for (const x of out.rows) counts[x.state] = (counts[x.state] || 0) + 1;
