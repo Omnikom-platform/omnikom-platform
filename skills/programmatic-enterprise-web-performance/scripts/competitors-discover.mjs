@@ -25,6 +25,30 @@ export const KINDS = ["publisher", "social-curator", "paid-media", "agency", "br
 // hosts that are a platform or a link-in-bio page, never the competitor's own site (they must not reach the link comparison)
 const NOT_OWN_SITE = /^(linktr\.ee|lnk\.bio|beacons\.ai|bio\.link|campsite\.bio|instagram\.com|youtube\.com|youtu\.be|tiktok\.com|facebook\.com|pinterest\.com|x\.com|twitter\.com|substack\.com|linkedin\.com)$/i;
 
+// ---------- the owner's own answers: names and sites ----------
+// Portals and big brokerages are marketplaces: listed apart, never one of the owner's rivals and never put in place of one.
+export const MARKETPLACE_HOSTS = /(^|\.)(zillow|redfin|realtor|compass|homes|trulia|movoto|opendoor|apartments|loopnet|rightmove|zoopla)\.(com|ca|co\.uk)$/i;
+export const isMarketplace = (d) => MARKETPLACE_HOSTS.test(String(d || ""));
+const looksLikeDomain = (s) => !/\s/.test(s) && /\.[a-z]{2,}$/i.test(s);
+// business.competitors (the owner's answers, in her order) -> one row each. lookup(name) -> { domain, url } | null (injected: the real one is the reach-like-a-person step; scripts here never search).
+export async function ownerNamed(list, lookup = async () => null) {
+  const out = [];
+  for (const entry of Array.isArray(list) ? list : []) {
+    const name = String(entry ?? "").trim(); if (!name) continue;
+    let site = null, url = null, siteReason = null, portal = null;
+    if (looksLikeDomain(name)) { site = domainOf(name); url = `https://${site}/`; }
+    else {
+      let f = null; try { f = await lookup(name); } catch (e) { siteReason = `no site found: the lookup failed (${String(e?.message || e).slice(0, 80)})`; }
+      const d = f?.domain ? domainOf(String(f.domain)) : null;
+      if (d && isMarketplace(d)) { portal = { name: f.name || d, domain: d, evidenceUrl: f.url || null, why: `the lookup for "${name}" found only a portal` }; siteReason = `no site found: only a portal (${d}) came up, it is listed under marketplaces`; }
+      else if (d) { site = d; url = f.url || `https://${d}/`; }
+      else if (!siteReason) siteReason = "no site found for this name in public data";
+    }
+    out.push({ row: { name, ownerNamed: true, site, domain: site, handle: null, platform: "web", kind: "other", evidenceUrl: url, closeness: 5, siteReason, note: [site ? `site found for the owner's answer "${name}"` : siteReason, "named by the owner"].filter(Boolean).join("; ") }, portal });
+  }
+  return out;
+}
+
 // ---------- markdown tables ----------
 const cellsOf = (line) => {
   const t = line.trim().replace(/^\|/, "").replace(/\|$/, "");
@@ -204,19 +228,20 @@ export function table(doc) {
     `${doc.rows.length} rows from ${doc.source.length ? doc.source.join(", ") : "no file"}. Closeness 5 = nearest. Read it, strike out what is wrong, then approve: ${"`"}node approve.mjs <target> competitors --by "<owner name>"${"`"}.`, ""];
   if (doc.needsEvidence.length) L.push(`**Needs an evidence URL before it can be approved (${doc.needsEvidence.length}):** ${doc.needsEvidence.join("; ")}`, "");
   if ((doc.excluded || []).some((x) => x.relation)) L.push(`Left out (related to the business, never a competitor): ${doc.excluded.filter((x) => x.relation).map((x) => `${x.name || x.domain} (${x.relation})`).join("; ")}`, "");
+  if ((doc.marketplaces || []).length) L.push(`Marketplaces (portals and large brokerages, listed apart, not the owner's rivals): ${doc.marketplaces.map((m) => `${m.name} (${m.domain})`).join("; ")}`, "");
   if (doc.dropped.length) L.push(`Left out (nobody to track): ${doc.dropped.map((d) => `${d.name} (${d.why})`).join("; ")}`, "");
   L.push("| # | Name | Where | Kind | Closeness | Evidence | State |", "|---|---|---|---|---|---|---|");
-  doc.rows.forEach((r, i) => L.push(`| ${i + 1} | ${esc(r.name)} | ${esc([r.handle, r.domain].filter(Boolean).join(" · ") + ` (${r.platform})`)} | ${r.kind} | ${r.closeness} | ${r.evidenceUrl ? esc(r.evidenceUrl) : "**none**"} | ${esc(stateCell(r))} |`));
+  doc.rows.forEach((r, i) => L.push(`| ${i + 1} | ${esc(r.name)} | ${esc(r.ownerNamed && !r.site ? r.siteReason : [r.handle, r.domain].filter(Boolean).join(" · ") + ` (${r.platform})`)} | ${r.kind} | ${r.closeness} | ${r.evidenceUrl ? esc(r.evidenceUrl) : "**none**"} | ${esc(stateCell(r))} |`));
   return L.join("\n") + "\n";
 }
 
 // the step: returns { status:"written", doc, files } or { status:"nothing", brief }
-export function run(ctx, { candidatesFile = null } = {}) {
+export function run(ctx, { candidatesFile = null, named = [] } = {}) {
   const inputsDir = path.join(ctx.pewp, "inputs"), outJson = path.join(ctx.rdir, "competitors-proposed.json"), outMd = path.join(ctx.rdir, "competitors-proposed.md");
   const mds = fs.existsSync(inputsDir) ? fs.readdirSync(inputsDir).filter((f) => /^competitors-.+\.md$/i.test(f)).sort() : [];
   const candFile = candidatesFile ? path.resolve(candidatesFile) : path.join(ctx.rdir, "competitors-candidates.json");
   const hasCand = fs.existsSync(candFile);
-  if (!mds.length && !hasCand) return { status: "nothing", brief: brief(ctx, outJson) };
+  if (!mds.length && !hasCand && !named.length) return { status: "nothing", brief: brief(ctx, outJson) };
   const rows = [], dropped = [], source = [], perFile = {};
   for (const f of mds) {
     const r = parseCompetitorsMd(fs.readFileSync(path.join(inputsDir, f), "utf8"), `inputs/${f}`);
@@ -234,8 +259,19 @@ export function run(ctx, { candidatesFile = null } = {}) {
   const prev = (J(outJson, {})?.excluded || []).filter((x) => x && x.relation), key = (x) => `${hostOf(x.domain)}|${nameKey(x.name)}`;
   const excluded = [...prev, ...relatedOf(ctx.pewp).rows.filter((x) => !prev.some((p) => key(p) === key(x))).map((x) => ({ domain: x.domain, name: x.name, relation: x.relation, reason: `declared ${x.relation} of the business` }))];
   const isRel = (r) => excluded.some((x) => (x.domain && hostOf(r.domain) === x.domain) || (x.name && nameKey(r.name) === nameKey(x.name)));
-  const merged = mergeRows(rows).filter((r) => !isRel(r)).sort((a, b) => b.closeness - a.closeness); // stable: file order within a closeness
-  const doc = { step: "competitors-discover", generatedAt: iso(), business: ctx.domain || null, source, rows: merged, needsEvidence: merged.filter((r) => !r.evidenceUrl).map((r) => r.name), dropped, ...(excluded.length ? { excluded } : {}), readPerFile: perFile };
+  // the owner's own answers come first, in her order; a marketplace is listed apart; a discovered row on an owner-named site is that rival, not a second row
+  const marketplaces = named.filter((n) => n.portal).map((n) => n.portal);
+  const ownRows = named.map((n) => n.row).filter((r) => !isRel(r));
+  const ownDomains = new Set(ownRows.map((r) => r.domain).filter(Boolean));
+  const found = mergeRows(rows).filter((r) => !isRel(r));
+  // a discovered row is a marketplace when it says so (kind) or, for a real-estate business, when its host is a known portal or national brokerage (a media business may well compete with one)
+  const realEstate = /real-estate|realtor|broker/i.test(`${ctx.business?.kind || ""} ${ctx.business?.industry || ""}`);
+  const portalRow = (r) => r.kind === "marketplace" || (realEstate && r.domain && isMarketplace(r.domain));
+  for (const r of found) if (portalRow(r) && !marketplaces.some((m) => m.domain === r.domain)) marketplaces.push({ name: r.name, domain: r.domain, evidenceUrl: r.evidenceUrl, why: r.kind === "marketplace" ? "kind marketplace: not one of the owner's rivals" : "a portal or large brokerage: not one of the owner's rivals" });
+  const discovered = found.filter((r) => !portalRow(r) && !(r.domain && ownDomains.has(r.domain))).sort((a, b) => b.closeness - a.closeness); // stable: file order within a closeness
+  for (const r of found) if (r.domain && ownDomains.has(r.domain)) { const o = ownRows.find((x) => x.domain === r.domain); if (looksLikeDomain(o.name)) { o.answer = o.name; o.name = r.name; } o.note += `; also found by discovery as "${r.name}" (${r.kind})`; }
+  const merged = [...ownRows, ...discovered];
+  const doc = { step: "competitors-discover", generatedAt: iso(), business: ctx.domain || null, source, rows: merged, needsEvidence: merged.filter((r) => !r.evidenceUrl && !r.ownerNamed).map((r) => r.name), dropped, ...(marketplaces.length ? { marketplaces } : {}), ...(excluded.length ? { excluded } : {}), readPerFile: perFile };
   W(outJson, doc);
   W(outMd, table(doc));
   return { status: "written", doc, files: [outJson, outMd] };
@@ -247,7 +283,10 @@ await runCli(import.meta.url, "node competitors-discover.mjs <target> [--cwd DIR
     const pewp = path.resolve(a.get("pewp")), business = J(path.join(pewp, "business.json"));
     ctx = { ...ctx, pewp, rdir: path.join(pewp, "research"), business, domain: business?.domain || ctx.domain };
   }
-  const r = run(ctx, { candidatesFile: a.get("candidates") });
+  // the owner's named rivals: their sites come from research/competitor-sites.json ({"<name>": {"domain", "url"}}, written by the browse step that reads public pages like a person); none there = site null with a reason
+  const sites = J(path.join(ctx.rdir, "competitor-sites.json"), {});
+  const named = await ownerNamed(ctx.business?.competitors, async (n) => sites?.[n] ?? null);
+  const r = run(ctx, { candidatesFile: a.get("candidates"), named });
   if (r.status === "nothing") { console.log(r.brief); console.log(`BLOCKED: no competitor files to read. The main session runs the discovery above, saves the answers, then runs this again.`); process.exitCode = 3; return; }
   const d = r.doc;
   const by = {}; for (const x of d.rows) by[x.kind] = (by[x.kind] || 0) + 1;
