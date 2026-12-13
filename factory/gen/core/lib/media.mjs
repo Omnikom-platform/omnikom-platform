@@ -134,11 +134,11 @@ export function figureHtml(alt, url, media) {
 }
 
 // the body of the credits page: one line per row
-export function creditsHtml(rows) {
+export function creditsHtml(rows, label = 'Licence') {
   const link = (u, text) => (/^https?:\/\//i.test(String(u || '')) ? '<a href="' + esc(u) + '">' + esc(text) + '</a>' : esc(text));
   return '<ul class="credit-list">\n' + rows.filter((r) => !isOwn(r)).map((r) => '<li><strong>' + esc(r.title || r.rel) + '</strong>' +
     (r.author ? ', by ' + esc(r.author) : '') +
-    (r.licence ? '. Licence: ' + link(r.licenceUrl, r.licence) : '') +
+    (r.licence ? '. ' + label + ': ' + link(r.licenceUrl, r.licence) : '') +
     (r.sourcePage ? '. ' + link(r.sourcePage, 'Source') : '') + '</li>').join('\n') + '\n</ul>';
 }
 
