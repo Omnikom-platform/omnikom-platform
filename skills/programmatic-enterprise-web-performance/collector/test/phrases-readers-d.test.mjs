@@ -43,7 +43,7 @@ test('e: deriveSeeds after "sheet ok" returns exactly the google lines of the sh
   const pewp = world('d2'), want = sheetOf(pewp, 'google'), got = deriveSeeds(PROFILE, pewp);
   assert.ok(want.length > 5);
   assert.deepEqual(got.map((s) => s.query), want);
-  assert.ok(got.some((s) => s.query === 'home sales near Pinecrest' && s.city === 'Pinecrest' && s.canonical === 'Pinecrest,Florida,United States'));
+  assert.ok(got.some((s) => s.query === 'homes for sale Pinecrest' && s.city === 'Pinecrest' && s.canonical === 'Pinecrest,Florida,United States'));
   assert.ok(!got.some((s) => /house hunting Pinecrest FL/.test(s.query)), 'no services x places query');
 });
 
@@ -61,7 +61,7 @@ test('e: buildProfile after "sheet ok" takes its Google seeds from the sheet, no
   const pewp = world('p3'), p = buildProfile(pewp), want = sheetOf(pewp, 'google');
   assert.deepEqual(p._seedsOverride.map((s) => s.query), want);
   assert.ok(!p.seeds.includes('zebra crossing query'));
-  const s = p._seedsOverride.find((x) => x.query === 'home sales near Pinecrest');
+  const s = p._seedsOverride.find((x) => x.query === 'homes for sale Pinecrest');
   assert.ok(s && s.canonical === 'Pinecrest,Florida,United States' && s.city === 'Pinecrest' && s.state === 'FL', JSON.stringify(s));
 });
 
