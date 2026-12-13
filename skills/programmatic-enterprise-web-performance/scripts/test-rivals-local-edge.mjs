@@ -61,11 +61,11 @@ for (const [label, edgeFn, want] of [
   const u = 'http://rival-one.test/about';
   const { ctx, rdir } = setup([row('Rival One Plumbing', 'rival-one.test', u)]);
   await run(ctx, { fetchFn: fetchWith({ [u]: 403 }), edgeFn });
-  const r = proposed(rdir).rows[0];
-  assert.equal(r.state, 'http-error');
-  assert.equal(r.evidenceUrl, null);
-  assert.match(r.stateReason, /403 from http:\/\/rival-one\.test\/about; laptop Edge: /);
-  assert.match(r.stateReason, want);
+  const p = proposed(rdir);
+  assert.equal(p.rows.length, 0);   // T5: the walled row is dropped, its reason kept in dropped
+  const why = p.dropped.find((x) => x.name === 'Rival One Plumbing').why;
+  assert.match(why, /^http-error: 403 from http:\/\/rival-one\.test\/about; laptop Edge: /);
+  assert.match(why, want);
 });
 
 test('T4: a name-missing row is dropped with its reason, and approve does not refuse on it', async () => {
@@ -78,4 +78,34 @@ test('T4: a name-missing row is dropped with its reason, and approve does not re
   assert.ok(!p.needsEvidence.some((x) => /Rival Two/.test(x)));
   const ap = spawnSync(process.execPath, [path.join(here, 'approve.mjs'), 'x', 'competitors', '--pewp', pewp, '--by', 'Test Owner'], { encoding: 'utf8', timeout: 30000 });
   assert.ok(!/Rival Two Drains/.test((ap.stdout || '') + (ap.stderr || '')), (ap.stdout || '') + (ap.stderr || ''));
+});
+
+const walled = { fetchFn: fetchWith({ 'http://b.test/x': 403 }), edgeFn: async () => page('x', 0) };
+const approveText = (pewp) => { const ap = spawnSync(process.execPath, [path.join(here, 'approve.mjs'), 'x', 'competitors', '--pewp', pewp, '--by', 'Test Owner'], { encoding: 'utf8', timeout: 30000 }); return (ap.stdout || '') + (ap.stderr || ''); };
+
+test('T5: a walled row (Edge read failed) is dropped with its reason; shown rows stay; approve does not refuse on it', async () => {
+  const { ctx, rdir, pewp } = setup([row('Rival One Plumbing', 'rival-one.test', 'http://a.test/x'), row('Rival Two Drains', 'rival-two.test', 'http://b.test/x')]);
+  await run(ctx, walled);
+  const p = proposed(rdir);
+  assert.deepEqual(p.rows.map((x) => x.name), ['Rival One Plumbing']);
+  assert.equal(p.rows[0].state, 'shown');
+  const d = p.dropped.find((x) => x.name === 'Rival Two Drains');
+  assert.ok(d && /^http-error: /.test(d.why) && /laptop Edge: /.test(d.why), JSON.stringify(p.dropped));
+  assert.ok(!p.needsEvidence.some((x) => /Rival Two/.test(x)), JSON.stringify(p.needsEvidence));
+  assert.ok(!/Rival Two Drains/.test(approveText(pewp)));
+});
+
+test('T5b: an owner-named row is never dropped as walled (the guard sits in the walled test)', async () => {
+  // competitors-discover keeps ownerNamed only on rows built from the owner's own answers (named), which checkRivals does not pass: so the guard is pinned in source
+  const src = fs.readFileSync(path.join(here, 'rivals-check.mjs'), 'utf8');
+  assert.match(src, /const walledRow = \(y\) => y\.state === "http-error" && !y\.ownerNamed && String\(y\.stateReason \|\| ""\)\.includes\("laptop Edge:"\);/);
+});
+
+test('T5c: a plain 403 or 500 with no Edge read is not dropped', async () => {
+  const { ctx, rdir } = setup([row('Rival Two Drains', 'rival-two.test', 'http://b.test/x'), row('Rival Three Pipes', 'rival-three.test', 'http://c.test/x')]);
+  await run(ctx, { fetchFn: fetchWith({ 'http://b.test/x': 500, 'http://c.test/x': 404 }), edgeFn: async () => { throw new Error('never'); } });
+  const p = proposed(rdir);
+  assert.equal(p.rows.length, 2, JSON.stringify(p.rows.map((x) => x.state)));
+  assert.ok(p.rows.every((x) => !/laptop Edge/.test(x.stateReason)), JSON.stringify(p.rows.map((x) => x.stateReason)));
+  assert.ok(!p.dropped.some((x) => /http-error/.test(x.why || '')));
 });
