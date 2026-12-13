@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1541,
+    "sources": 1542,
     "unowned": 0
   },
   "files": [
@@ -654,6 +654,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-approval-parity.mjs","owner":"seo-and-audits","exports":["differences","literalPairs"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-approve.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-area4-report.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-area5-reads.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-audit-writer.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-authority-anchors.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-authority-cache.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

@@ -16,9 +16,11 @@ import { locate } from "./state.mjs";
 import { snapshotWalled, wallLine } from "./lib-main.mjs";
 import { readPositionFiles, rulesOf, RULE_TEXT, PositionError } from "./lib-position.mjs";
 
+// the date, then the number after it as a number: "-10" is newer than "-2" (a plain text sort puts "-2" last)
+const newestFirst = (p, q) => { const [dp, np = "1"] = [p.slice(0, 10), p.slice(11)], [dq, nq = "1"] = [q.slice(0, 10), q.slice(11)]; return dp < dq ? 1 : dp > dq ? -1 : Number(nq || 1) - Number(np || 1); };
 export function latestComplete(snapshotsDir) {
   if (!fs.existsSync(snapshotsDir)) return null;
-  for (const d of fs.readdirSync(snapshotsDir).filter((x) => /^\d{4}-\d{2}-\d{2}(-\d+)?$/.test(x)).sort().reverse()) {
+  for (const d of fs.readdirSync(snapshotsDir).filter((x) => /^\d{4}-\d{2}-\d{2}(-\d+)?$/.test(x)).sort(newestFirst)) {
     try {
       const s = JSON.parse(fs.readFileSync(path.join(snapshotsDir, d, "_site.json"), "utf8"));
       if (!s.stoppedEarly && s.finishedAt && s.pages?.length && !s.walled && !snapshotWalled(path.join(snapshotsDir, d))) return { dir: path.join(snapshotsDir, d), finishedAt: s.finishedAt, site: s };

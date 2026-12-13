@@ -57,8 +57,9 @@ if (mapsOnly) {
   const block = Object.values(h.halves).find((x) => x.blocked);
   if (block) halfBlocked = block.blocked;
   if (!h.halves.maps.on || h.halves.maps.blocked) {
-    if (h.halves.maps.blocked) console.log('BLOCKED: ' + h.halves.maps.blocked + ' | unblocks: the manager gives that fact');
-    process.exit(h.halves.maps.blocked ? 3 : 0);
+    const stop = h.halves.maps.blocked || halfBlocked;   // the grid's own question first, else the own listing's: a blocked half is never a silent exit 0
+    if (stop) console.log('BLOCKED: ' + stop + ' | unblocks: the manager gives that fact');
+    process.exit(stop ? 3 : 0);
   }
 }
 const dirOnly = a[1] === '--directories-only';   // the 'local'-station citations step after approve-business (curl-only, no patchright)
@@ -110,7 +111,7 @@ function directoryArgs(entry, biz) {
   const rulesFile = path.join(skill, 'rules', 'citation-sources.json');
   const cs = JSON.parse(fs.readFileSync(rulesFile, 'utf8'));
   const subKey = Object.keys(cs).filter(k => k.startsWith('US:') && k !== 'US:aggregators')
-    .find(k => { const s = k.slice(3); return industry.includes(s) || s.includes(industry); });
+    .find(k => { const s = k.slice(3); return industry && (industry.includes(s) || s.includes(industry)); });   // no industry: the general list only, never the first industry's
   const raw = [...(cs['US'] || []), ...(subKey ? cs[subKey] : [])];
   const domains = raw.map(d => String(d).split(' ')[0]);   // "google.com (Google Business Profile)" -> "google.com"
   if (!name) { console.error('business.json has no name; cannot read citations'); process.exit(2); }
