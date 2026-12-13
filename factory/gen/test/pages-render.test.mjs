@@ -143,7 +143,7 @@ test('pages: every img has an alt attribute', () => {
   assert.ok(n >= 6, 'the fixtures hold images, saw ' + n);
 });
 
-test('pages: every form posts to /api/lead with the consent line under the button and a hidden honeypot', () => {
+test('pages: every form posts to /api/lead with the consent line above the button and a hidden honeypot', () => {
   let forms = 0;
   for (const p of PAGES) {
     for (const m of p.html.matchAll(/<form\b[^>]*>[\s\S]*?<\/form>/g)) {
@@ -155,7 +155,7 @@ test('pages: every form posts to /api/lead with the consent line under the butto
       assert.match(f, /<input type="text" name="company_site" tabindex="-1" autocomplete="off">/, p.name + ' honeypot');
       assert.match(f, /<div class="hp" aria-hidden="true">/, p.name + ' honeypot wrapper');
       const consent = p.view.sections.find((s) => s.kind === 'form').form.consent;
-      assert.ok(f.indexOf(consent) > f.indexOf('<button'), p.name + ' consent sits under the button');
+      assert.ok(f.indexOf(consent) < f.indexOf('<button'), p.name + ' consent sits above the button (CORE-LOOK rule 4)');
       assert.match(f, /<button type="submit"/, p.name);
       assert.match(f, /class="form-status" role="status" aria-live="polite"/, p.name);
       for (const fld of p.view.sections.find((s) => s.kind === 'form').form.fields) {
@@ -287,7 +287,7 @@ test('css: the type scale holds at most five sizes, all through the five variabl
 
 test('css: whitespace first, a 60-72 character measure, and the phone rules as CSS facts', () => {
   const css = CSS();
-  const prose = css.match(/\.prose\s*\{([^}]*)\}/);
+  const prose = css.match(/\.prose\s*>\s*:not\(\.toc\):not\(\.table-wrap\)\s*\{([^}]*)\}/); // CORE-LOOK: the measure sits on the prose children, so a table may take the container width
   assert.ok(prose, '.prose rule');
   const ch = Number((prose[1].match(/max-width:\s*(\d+)ch/) || [])[1]);
   assert.ok(ch >= 60 && ch <= 72, 'measure ' + ch);

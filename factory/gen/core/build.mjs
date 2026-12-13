@@ -18,6 +18,7 @@ import { readFonts, fontFaceCss, missingFonts, preloadHrefs, findOutsideFonts, F
 
 const coreDir = path.dirname(fileURLToPath(import.meta.url));
 const FIXED = ['layout', 'header', 'footer', 'form'];
+const EMPTY_KINDS = new Set(['prose', 'faq', 'steps', 'cards', 'services', 'reviews', 'stats', 'areas', 'posts', 'items']);
 
 function readJson(file, gate, what) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { throw stop(gate, what + ' cannot be read: ' + e.message); }
@@ -132,12 +133,13 @@ async function buildInto({ root, out, live, templates }) {
   const fontsMissing = missingFonts(tokensCss, fonts);
   const site = siteView(plan, { live, clientCss });
   site.preload = preloadHrefs(tokensCss, fonts);
-  const pages = [], gaps = [], dropped = [], noPicture = [], noSize = [], noCredit = [];
+  const pages = [], gaps = [], dropped = [], longLede = [], noPicture = [], noSize = [], noCredit = [];
   for (const e of entries) {
     const v = pageView({ plan, entry: e, words: words.get(e.route) || null, live, siteUrl, index, collections, media });
     if (v.gap) gaps.push(e.route);
     if (v.noPicture) noPicture.push(e.route);
     dropped.push(...v.dropped);
+    if (v.longLede) longLede.push(e.route);
     noSize.push(...v.noSize);
     const rootCtx = { site, page: v.page, menus: menusFor(plan, e.route, { credits: media.rows.length > 0 }) };
     let html;
@@ -188,6 +190,7 @@ async function buildInto({ root, out, live, templates }) {
   files.set('/_factory/build.json', JSON.stringify({
     routes: entries.map((e) => e.route), menus: plan.menus || {}, tokens: tokenFacts(tokensCss), pageTypes, gaps: result.listed.gaps,
     legal: result.listed.legal, dropped, noPicture, noSize, noCredit, live, core: lockVersion(root), fontsMissing,
+    emptySections: dropped.filter((d) => !d.item && EMPTY_KINDS.has(d.section)).map((d) => ({ route: d.route, section: d.section })), longLede,
   }, null, 2) + '\n');
 
   emptyOut(out);

@@ -112,7 +112,7 @@ export function markdown(body, media = emptyMedia()) {
     if (l.startsWith('>')) { out.push('<blockquote><p>' + inline(run(/^>/).map((x) => x.replace(/^> ?/, '')).join(' ')) + '</p></blockquote>'); continue; }
     const p = [l]; i++;
     while (i < L.length && L[i].trim() && !START.test(L[i]) && !SKIP.test(L[i])) p.push(L[i++]);
-    out.push('<p>' + inline(p.join(' ')) + '</p>');
+    out.push('<p' + (/^Sources?:/.test(p[0]) ? ' class="note"' : '') + '>' + inline(p.join(' ')) + '</p>');
   }
   return out.join('\n');
 }

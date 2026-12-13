@@ -50,6 +50,10 @@ describe('intake questions: what is saved', () => {
     expect(a.find(x => x.question === 'competitors')!.value).toEqual([]);
     expect(a.find(x => x.question === 'brand.constraints')!.value).toEqual([]);
   });
+  it('a plain name and a site are two competitor answers, the name kept as typed (HEAD 05:46, E)', () => {
+    const a = intakeAnswers({ ...GOOD, competitors: ' TEST Rival Realty \n\ntestrival.example ' });
+    expect(a.find(x => x.question === 'competitors')!.value).toEqual(['TEST Rival Realty', 'testrival.example']);
+  });
   it('a yes is true', () => { expect(intakeAnswers({ ...GOOD, searchConsole: 'yes' }).find(x => x.question === 'existing.searchConsole')!.value).toBe(true); });
   it('a wrong form is refused before any call', async () => {
     const bad: Partial<IntakeForm>[] = [{ kind: 'plumber' }, { kind: '' }, { offer: '  ' }, { audience: '' }, { goals: [] }, { goals: ['fame'] }, { competitors: '', noCompetitors: false }, { constraints: '', noConstraints: false }, { searchConsole: '' }, { launchState: 'soon' }];

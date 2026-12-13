@@ -3,6 +3,7 @@
 import { fillArea } from './routes.mjs';
 import { defaultSections, KINDS } from './types.mjs';
 import { stop } from './stop.mjs';
+import { dropRepeatedHeadings, tocFor, ledeIsLong } from './look.mjs';
 import { emptyMedia, areaPicture, picture, relOf, creditLine } from './media.mjs';
 
 export const val = (x) => (x && typeof x === 'object' && !Array.isArray(x) && 'value' in x ? x.value : x);
@@ -135,7 +136,7 @@ export function pageView({ plan, entry, words = null, live = false, siteUrl = ''
   }
   let faqUsed = false;
   const gap = !words && type !== 'notfound' && list.some((s) => s.kind === 'prose');
-  let proseUsed = false;
+  let proseUsed = false, longLede = false;
   const coll = (s) => (collections.get(s.collection || pg.collection) || []).slice().sort(byDate);
   // every picture the page writes carries its size; one whose size cannot be read is listed (build.json noSize; a live build stops)
   const sized = (p) => { if (p && p.width === '' && !noSize.some((x) => x.src === p.src)) noSize.push({ route, src: p.src }); return p; };
@@ -161,13 +162,15 @@ export function pageView({ plan, entry, words = null, live = false, siteUrl = ''
           image = { ...p, credit: s.image.credit == null ? creditLine(media.credit(relOf(s.image.src))) : String(s.image.credit) };
         }
         if (image && !heroImage) heroImage = image;
-        return { eyebrow: s.eyebrow || '', heading: s.heading || h1, sub: (words && words.lede) || s.sub || '', image, cta: ctaOf(s.cta), cta2: ctaOf(s.cta2) };
+        const sub = (words && words.lede) || s.sub || '';
+        if (ledeIsLong(sub)) longLede = true;
+        return { eyebrow: s.eyebrow || '', heading: s.heading || h1, sub, image, cta: ctaOf(s.cta), cta2: ctaOf(s.cta2) };
       }
       case 'prose': {
-        const html = !proseUsed && words ? words.html : '';
+        const body = !proseUsed && words ? dropRepeatedHeadings(words.html, [h1, s.heading]) : '';
         proseUsed = true;
-        if (!html) { drop('prose'); return null; }
-        return { heading: s.heading || '', html };
+        if (!body.trim()) { drop('prose'); return null; }
+        return { heading: s.heading || '', html: tocFor(body) + body };
       }
       case 'services': {
         const src = s.items || ((plan.rhythm && plan.rhythm.services) || []);
@@ -265,11 +268,11 @@ export function pageView({ plan, entry, words = null, live = false, siteUrl = ''
   const jsonld = ldScript(graph);
 
   const page = {
-    route, type, bodyClass: 'page-' + type, title: String(title), description: String(description), h1: String(h1),
+    route, type, bodyClass: 'page-' + type + (longLede ? ' has-long-lede' : ''), title: String(title), description: String(description), h1: String(h1),
     canonical: live && siteUrl && type !== 'notfound' ? siteUrl.replace(/\/+$/, '') + route : '',
     noindex: !live || type === 'notfound', jsonld,
     area: area ? { slug: area.slug, name: area.name, region: area.region } : false,
     draftNote: live ? '' : 'This is a draft. Forms on it do not send.',
   };
-  return { page, sections, dropped, gap, noSize, noPicture: !!area && !heroImage };
+  return { page, sections, dropped, gap, longLede, noSize, noPicture: !!area && !heroImage };
 }

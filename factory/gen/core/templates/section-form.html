@@ -1,5 +1,8 @@
 <section class="sec form-sec" id="{{id}}">
-<div class="wrap narrow">
+<div class="wrap">
 {{#heading}}<h2 class="sec-h">{{heading}}</h2>
-{{/heading}}{{#form}}{{>form}}{{/form}}</div>
+{{/heading}}<div class="form-grid">
+{{#form}}{{>form}}{{/form}}<aside class="form-contact">{{#site.phone}}<p><span class="fc-l">Call</span><a href="{{href}}">{{display}}</a></p>{{/site.phone}}{{#site.email}}<p><span class="fc-l">Email</span><a href="{{href}}">{{display}}</a></p>{{/site.email}}{{#site.address}}<p><span class="fc-l">Visit</span>{{line}}</p>{{/site.address}}{{#site.hours}}<p><span class="fc-l">Hours</span>{{site.hours}}</p>{{/site.hours}}</aside>
+</div>
+</div>
 </section>

@@ -220,19 +220,22 @@ test('the words image line is refused: a missing file or an empty alt is G-ALT; 
 });
 
 // ---- 4. every img ------------------------------------------------------------------------------------------------------
-test('every img on every page has width, height and alt; the hero img is eager with fetchpriority high and every other img is lazy', async () => {
+test('every img on every page has width, height and alt; the hero img is eager with fetchpriority high, the footer Powered-by logo is not lazy (the one exception, CORE-LOOK rule 8) and every other img is lazy', async () => {
   const { out } = await built();
-  let heroes = 0, all = 0;
+  let heroes = 0, all = 0, logos = 0;
   for (const f of listFiles(out).filter((x) => x.endsWith('.html'))) {
     const h = html(out, f), tags = imgs(h);
     for (const i of tags) {
       all++;
       assert.ok(/^\d+$/.test(i.width) && /^\d+$/.test(i.height) && typeof i.alt === 'string' && i.alt.length, f + ': ' + i._tag);
       const inHero = /<figure class="hero-media">[^]*?<\/figure>/.exec(h) && /<figure class="hero-media">[^]*?<\/figure>/.exec(h)[0].includes(i._tag);
-      if (inHero) { heroes++; assert.deepEqual([i.loading, i.fetchpriority], ['eager', 'high'], f); } else assert.deepEqual([i.loading, i.fetchpriority], ['lazy', undefined], f + ': ' + i._tag);
+      if (inHero) { heroes++; assert.deepEqual([i.loading, i.fetchpriority], ['eager', 'high'], f); }
+      else if (i.src === '/assets/omnikom-logo.png') { logos++; assert.notEqual(i.loading, 'lazy', f + ': the footer logo must not be lazy'); assert.equal(i.fetchpriority, undefined, f); }
+      else assert.deepEqual([i.loading, i.fetchpriority], ['lazy', undefined], f + ': ' + i._tag);
     }
   }
   assert.ok(heroes >= 5 && all > heroes + 10, 'heroes ' + heroes + ', all ' + all);
+  assert.ok(logos >= 5, 'every page carries the footer logo: ' + logos);
 });
 
 // ---- 5. the credits page -----------------------------------------------------------------------------------------------

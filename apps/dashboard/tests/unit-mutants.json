@@ -28,5 +28,15 @@
       "L4"
     ],
     "test": "apps/dashboard/src/lib/live.test.ts"
+  },
+  {
+    "name": "ro1 run-order: waitsFor names a finished dependency",
+    "file": "apps/dashboard/src/pages/staff/run-order.ts",
+    "from": " && r.state !== 'done' && r.state !== 'skipped')",
+    "to": ")",
+    "expect": [
+      "a finished dependency is never named"
+    ],
+    "test": "apps/dashboard/src/pages/staff/run-order.test.ts"
   }
 ]
