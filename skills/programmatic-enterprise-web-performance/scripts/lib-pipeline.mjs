@@ -66,7 +66,7 @@ import { evidenceWalled, allRowsBlocked } from "./lib-snapwall.mjs";
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key", "sitting"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
 export const REQUIRED = ["id", "module", "what", "script", "args", "inputs", "outputs", "dependsOn", "needsBrowser", "needsAi", "needsPerson", "needsKeys", "heavy", "hits", "pace", "timeoutMinutes", "evidence", "kind", "maxAgeDays"];
-export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys", "skipWithoutKey", "datedBy", "staleOn", "skipWhenPartOff", "hold", "replaces"];
+export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys", "skipWithoutKey", "datedBy", "staleOn", "skipWhenPartOff", "hold", "replaces", "after"];
 export const STEP_KEYS = [...REQUIRED, ...OPTIONAL];
 export const BROWSER = ["none", "headless", "owner", "work"];
 export const KINDS = ["stable", "time-sensitive", "derived"];
@@ -380,6 +380,13 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
     if (Array.isArray(s.dependsOn)) {
       for (const d of s.dependsOn) { if (d === s.id) bad("self-dependency", at, `dependency cycle: ${d} -> ${d}`); else if (!known.has(d)) bad("dependsOn", at, `dependsOn '${d}' is not a step`); else if (s.onDemand !== true && m.steps.some((x) => isObj(x) && x.id === d && x.onDemand === true)) bad("on-demand", at, `depends on ${d}, which runs only on demand: no full run would ever reach this step`); }
       if (isStr(s.id)) graph.set(s.id, s.dependsOn.filter((d) => known.has(d) && d !== s.id));
+    }
+    if ("after" in s) {   // [after] the step starts when each listed step has ENDED in any state (seo-run.mjs scheduler); the ids exist, and no cycle runs through dependsOn plus after
+      if (!(Array.isArray(s.after) && s.after.length > 0 && s.after.every(isStr))) bad("type", at, "after must be a non-empty list of step ids");
+      else {
+        for (const a of s.after) { if (a === s.id) bad("self-dependency", at, `dependency cycle: ${a} -> ${a}`); else if (!known.has(a)) bad("after", at, `after '${a}' is not a step`); }
+        if (isStr(s.id)) graph.set(s.id, [...(graph.get(s.id) || []), ...s.after.filter((a) => known.has(a) && a !== s.id)]);
+      }
     }
   });
   // a cycle: depth-first, reporting each loop once, as a -> b -> a
