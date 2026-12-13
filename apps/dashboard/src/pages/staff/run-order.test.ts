@@ -64,6 +64,21 @@ describe('(b) what a pending step waits for', () => {
   });
 });
 
+describe('(b2) what a blocked step waits for (RUNORDER-2)', () => {
+  it('a blocked step names its one open dependency (a person wait counts as open)', () => {
+    const rows = [row('b1', 'done', 'two'), row('b2', 'waiting_person', 'two'), row('a1', 'blocked', 'one')];
+    expect(waitsFor(rows[2]!, rows, TEST)).toBe('b2');
+  });
+  it('with two open dependencies the first in run order', () => {
+    const rows = [row('b1', 'done', 'two'), row('b2', 'blocked', 'two'), row('a1', 'blocked', 'one'), row('a2', 'blocked', 'one')];
+    expect(waitsFor(rows[3]!, rows, TEST)).toBe('b2');
+  });
+  it('a blocked step whose dependencies are all done or skipped names nothing', () => {
+    const rows = [row('b1', 'done', 'two'), row('b2', 'skipped', 'two'), row('a1', 'blocked', 'one')];
+    expect(waitsFor(rows[2]!, rows, TEST)).toBe(null);
+  });
+});
+
 describe('(c) what a person must do', () => {
   it('approve-business: open the file, press Approve', () => {
     const l = personLine(row('approve-business', 'waiting_person'))!;
@@ -78,7 +93,9 @@ describe('(c) what a person must do', () => {
   });
   it('says nothing for a step that does not wait for a person, or a person step in another state', () => {
     expect(personLine(row('approve-business', 'pending'))).toBe(null);
-    expect(personLine(row('site-scan', 'waiting_person'))).toBe(null);
+  });
+  it('any other step waiting for a person says Press Resume (RUNORDER-2)', () => {
+    expect(personLine(row('classify', 'waiting_person'))).toBe('Press ' + WORDS.resume);
   });
   it('the wait line uses the label of the step', () => {
     expect(stepLabel('approve-business')).toBe('Business file approval');

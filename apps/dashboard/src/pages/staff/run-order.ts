@@ -24,9 +24,9 @@ export function groupByStation(rows: StepRow[], pipeline: RunOrder): StationBloc
   });
 }
 
-/** the step a pending step waits for: its first dependency, in run order, whose row is not done and not skipped; null when none, or the step is not pending */
+/** the step a pending step waits for: its first dependency, in run order, whose row is not done and not skipped; null when none, or the step is not pending or blocked */
 export function waitsFor(row: StepRow, rows: StepRow[], pipeline: RunOrder): string | null {
-  if (row.state !== 'pending') return null;
+  if (row.state !== 'pending' && row.state !== 'blocked') return null;
   const dep = pipeline.steps.find(s => s.id === row.step)?.dependsOn ?? [];
   const rank = (id: string): number => { const s = pipeline.steps.find(x => x.id === id); return s ? pipeline.stations.findIndex(x => x.id === s.station) * 1000 + pipeline.steps.indexOf(s) : Infinity; };
   const open = dep.filter(id => rows.some(r => r.step === id && r.state !== 'done' && r.state !== 'skipped'));
@@ -46,5 +46,9 @@ export function personLine(row: StepRow): string | null {
     return (file ? t('DP-1.7-16', 'Open the') + ' ' + fileWords(file) + ', ' + t('DP-1.7-16', 'then press') : t('DP-1.7-16', 'Press')) + ' ' + WORDS.approve;
   }
   if (row.step === PROFILE_STEP) return t('DP-1.7-16', 'Answer the profile question of each place, then press') + ' ' + WORDS.resume;
-  return null;
+  // any other step that waits for a person: only Resume lets the run go on
+  return t('DP-1.7-16', 'Press') + ' ' + WORDS.resume;
 }
+
+/** the engine's own words for a blocked row repeat the wait line when that shows: hidden then, any other detail stays */
+export const noteShown = (note: string | null, wait: string | null): string | null => (wait && note && /^BLOCKED: waits for/.test(note) ? null : note);

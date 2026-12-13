@@ -330,6 +330,22 @@ describe('the steps by station (RUNORDER)', () => {
     const li = lines(tree).find(e => e.props['data-step'] === 'collect-maps')!;
     expect(walk(li).some(e => e.props['data-waits-for'])).toBe(true);
   });
+  it('a blocked step shows one Waits for line and not the engine BLOCKED: waits for detail (RUNORDER-2)', () => {
+    const dep = order.steps.find(x => x.id === 'collect-maps')!.dependsOn[0]!;
+    const own = [step(dep, 'running'), step('collect-maps', 'blocked', { detail: 'BLOCKED: waits for ' + dep + ' (BLOCKED) | unblocks: x' })];
+    const li = lines(view({ run: run('running'), steps: own })).find(e => e.props['data-step'] === 'collect-maps')!;
+    expect(walk(li).filter(e => e.props['data-waits-for']).length).toBe(1);
+    expect(text(li)).not.toContain('BLOCKED: waits for');
+    const other = [step(dep, 'running'), step('collect-maps', 'blocked', { detail: 'no key set' })];
+    expect(text(lines(view({ run: run('running'), steps: other })).find(e => e.props['data-step'] === 'collect-maps')!)).toContain('no key set');
+  });
+  it('a blocked step with no Waits for line keeps the engine BLOCKED: waits for detail (RUNORDER-2 review)', () => {
+    const dep = order.steps.find(x => x.id === 'collect-maps')!.dependsOn[0]!;
+    const own = [step(dep, 'done'), step('collect-maps', 'blocked', { detail: 'BLOCKED: waits for ' + dep + ' (BLOCKED) | unblocks: x' })];
+    const li = lines(view({ run: run('running'), steps: own })).find(e => e.props['data-step'] === 'collect-maps')!;
+    expect(walk(li).filter(e => e.props['data-waits-for']).length).toBe(0);
+    expect(text(li)).toContain('BLOCKED: waits for ' + dep);
+  });
   it('a person step says what to do and which button', () => {
     const li = lines(tree).find(e => e.props['data-step'] === 'approve-business')!;
     expect(text(li)).toContain('Approve');
