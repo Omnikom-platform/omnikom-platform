@@ -342,7 +342,8 @@ export async function runSeo(o) {
   const writersOf = raw => steps.filter(t => t.rawOutputs.some(x => related(x, raw))).map(t => t.id);
   const sheetPath = substitute(SHEET_INPUT, vars);
   const runnerWrites = (step, p) => !step.waiting && p === sheetPath;   // VE-3a (A1): the runner itself writes the sheet just before it starts a step that reads it (execute), so its absence now is not a missing input
-  const inputsMissing = step => step.inputs.map((p, i) => ({ p, raw: step.rawInputs[i] })).filter(({ p, raw }) => liveFiles(p).length === 0 && !offIds.has(step.unlessSkipped[raw]) && !runnerWrites(step, p));
+  const offWritten = (step, raw) => { const w = writersOf(raw).filter(id => id !== step.id); return w.length > 0 && w.every(id => offIds.has(id) && planRows.get(id)?.rule === 'beta'); };   // RL-BETA-SKIP: an input whose every writer is OFF by beta (engine-parts.json betaSteps) does not block its reader; a writer OFF by a skipWhen rule still blocks unless unlessSkipped waives it
+  const inputsMissing = step => step.inputs.map((p, i) => ({ p, raw: step.rawInputs[i] })).filter(({ p, raw }) => liveFiles(p).length === 0 && !offIds.has(step.unlessSkipped[raw]) && !runnerWrites(step, p) && !offWritten(step, raw));
 
   // a runnable step that an earlier run finished: exit 0 in the log AND the evidence, still current
   function doneBefore(step) {
