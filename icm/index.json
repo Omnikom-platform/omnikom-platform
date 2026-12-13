@@ -1,9 +1,9 @@
 {
   "version": 1,
   "counts": {
-    "docs": 382,
+    "docs": 383,
     "unownedDocs": 29,
-    "unplaced": 221,
+    "unplaced": 222,
     "over300": 11
   },
   "docs": [
@@ -119,9 +119,10 @@
     {"path":"docs/research/design-addons-2026-10-28.md","title":"Five Claude design add-ons: evaluation (2026-10-28)","summary":"Source: Instagram reel by duncanrogoff (transcript `C:\\Users\\DELL\\Videos\\watch\\Instagram-DfAtBw1iQj9\\transcript.md`). It names five \"free plugins\": Awesome D...","owner":null,"layer":"unplaced","lines":154,"loadFor":[]},
     {"path":"factory/README.md","title":"factory: the website build, one export in, one folder of static files out","summary":"Slice 4.1 (the factory core). Owner: the platform build department (`docs/departments/platform-build.md`). The shape follows `docs/blueprint/03-FRONTEND.md` ...","owner":"platform-build","layer":"unplaced","lines":196,"loadFor":[]},
     {"path":"factory/advisor/packs/","title":"1 file, not listed","summary":"","owner":"platform-build","layer":"unplaced","lines":0,"loadFor":[],"group":true},
-    {"path":"factory/gen/feeder/playbook.md","title":"The planner: how to turn a client's gathered data into a site plan","summary":"You are the planner of a website factory. You get a DIGEST: facts that a program gathered about one business, each with the file it came from. You write the ...","owner":"factory","layer":"unplaced","lines":88,"loadFor":[]},
+    {"path":"factory/gen/feeder/playbook.md","title":"The planner: how to turn a client's gathered data into a site plan","summary":"You are the planner of a website factory. You get a DIGEST: facts that a program gathered about one business, each with the file it came from. You write the ...","owner":"factory","layer":"unplaced","lines":108,"loadFor":[]},
     {"path":"factory/gen/test/fixtures/run-marlow/client/notes.md","title":"Marlow Finch Homes: notes from the call","summary":"Colours: #0f6b6e, #1c2a33 Fonts: Fraunces, Inter Tone: warm, direct Photos: wide daylight exteriors Licence: OR 000000001","owner":"factory","layer":"unplaced","lines":9,"loadFor":[]},
     {"path":"factory/gen/test/fixtures/run-marlow/client/snapshots/own-build.md","title":"Snapshot of the site we built ourselves","summary":"OWN-BUILD-MARKER-77: Tide Line Homes, serving Pebble Cove.","owner":"factory","layer":"unplaced","lines":3,"loadFor":[]},
+    {"path":"factory/gen/test/fixtures/run-tessera/pewp/business-definition.md","title":"Tessera Dental: what we know","summary":"- Family practice with one clinic and four chairs. - Does not offer sedation. A plain line that is not a bullet. * Open on Saturdays by appointment.","owner":"factory","layer":"unplaced","lines":6,"loadFor":[]},
     {"path":"factory/worker/README.md","title":"The site's lead endpoint (`/api/lead`)","summary":"What it is: `lead-endpoint.mjs`, one handler that takes the form's JSON, refuses the obvious, signs the body with the site's own key and forwards it to the p...","owner":"platform-build","layer":"unplaced","lines":44,"loadFor":[]},
     {"path":"planning/ANALYSIS.md","title":"Omnikom Platform: what we are actually building (analysis, 2026-10-23)","summary":"Sources: `inputs/2026-10-23-chatgpt-omnikom-website-cms-full-chat.md` (ChatGPT), `inputs/2026-10-23-owner-draft-deepseek-brief.md` (owner draft), and what wa...","owner":"head-of-operations","layer":"unplaced","lines":108,"loadFor":[]},
     {"path":"planning/CONTEXT.md","title":"Context: everything learned building three real client sites (2026-10-16 to 2026-10-24)","summary":"The platform automates what was done by hand for three clients. This file is the lessons and the map of where the proven code is, so nobody re-learns them. F...","owner":"head-of-operations","layer":"unplaced","lines":80,"loadFor":[]},
