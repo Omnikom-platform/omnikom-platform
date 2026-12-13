@@ -53,6 +53,7 @@ export async function takeVerb(ctx, pewpOf) {
 // job 7c: the approval kinds a person signs, the file each signs (approve.mjs FILE_KINDS) and the pipeline step that waits for each
 // the maps live once, in the skill's lib-approval-files.mjs (the run writer reads them too, to send the file a person approves)
 const { APPROVAL_FILE, APPROVAL_STEP } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-approval-files.mjs');
+const { SHEET_WAIT_START } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-phrase-sheet.mjs');
 // the run key: the site url as stored when the position names an http(s) site, else profile:<slug>
 export const keyOf = (position, slug) => (position && typeof position.site === 'string' && /^https?:\/\//i.test(position.site) ? position.site : `profile:${slug}`);
 const lastLine = s => String(s || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).pop() || '';
@@ -120,6 +121,11 @@ async function resumeGate(ctx, sql, worker, run, pewp, steps, key) {
     const b = sql.exec(`select service.run_end(${uuidLit(run.id)}, ${lit(worker)}, 'blocked', ${lit(line)});`);
     if (!b.ok) throw new Blocked(`could not end run ${run.id}: ${b.message}`, 'the run was failed as stale or is held by another worker');
     return { run: run.id, slug: run.slug, state: 'blocked', error: line };
+  }
+  // PHRASESHEET: the run waits on the phrase sheet (the seeds step); the press on Resume is the person's "sheet ok": mark it (the sheet's hash) before the child runs seeds again; a sheet changed later is not ok (markOk hashes it now)
+  if (steps.some(x => x.step === 'seeds' && x.state === 'pending' && String(x.detail || '').startsWith(SHEET_WAIT_START))) {
+    try { (await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-phrase-sheet.mjs')).markOk(pewp); }
+    catch (e) { return endBlocked(ctx, sql, worker, run, undefined, `PHRASE-SHEET-NOT-OK: the phrase sheet could not be marked ok: ${noPaths(String((e && e.message) || e), pewp)}`); }
   }
   const s = signApprovals(ctx, sql, run, pewp, key);
   const open = steps.filter(x => x.state === 'pending' && APPROVAL_STEP[x.step] && String(x.detail || '').trim() && !s.signed.has(APPROVAL_STEP[x.step]));

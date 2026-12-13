@@ -355,7 +355,7 @@ export async function run(ctx, o = {}) {
   // 2 seeds
   if (o.services?.length || o.patterns?.length || o.queries?.length) S.seeds = await step("seeds", () => seeds.run(ctx, { services: o.services, patterns: o.patterns, raw: o.queries }), (r) => `${r.queries.length} seed queries`);
   else if (readStep(ctx, "seeds")?.status === "ok") { S.seeds = readStep(ctx, "seeds"); skip("seeds", `${S.seeds.queries.length} seed queries from research/seeds.json`); }
-  else { S.seeds = await seeds.run(ctx, {}); steps.push({ step: "seeds", status: "ok", note: `${S.seeds.queries.length} seed queries from the phrase sheet (phrases.tsv, sheet ok; the owner approves them)` }); } // PHRASES-FROM-PREP PB2C: no sheet or no "sheet ok" = BLOCKED (exit 3), nothing below runs
+  else { S.seeds = await seeds.run(ctx, { sheetWait: false }); steps.push({ step: "seeds", status: "ok", note: `${S.seeds.queries.length} seed queries from the phrase sheet (phrases.tsv, sheet ok; the owner approves them)` }); } // PHRASES-FROM-PREP PB2C: no sheet or no "sheet ok" = BLOCKED (exit 3), nothing below runs
   if (!o.yes) { const g = seedsApproval(ctx); if (g.needed && !g.ok) throw new NeedsApproval(needsApprovalText(ctx, g)); } // G3: nothing below spends a call on unapproved seeds
   const seedList = (readStep(ctx, "seeds")?.queries || []).map((s) => s.query);
   // D3/D7: a local business never asks Bing for related keywords, and asks a volume for the bare services only (a city seed has no number there; the related list is US-wide)

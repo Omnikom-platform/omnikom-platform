@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
-import { W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
+import { W, mkTmp, rmTmp, checker, main, runner } from "./lib-test-kit.mjs";
 
 const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -45,12 +45,29 @@ async function scenarios(dir) {
   const tryRun = async (fn) => { try { return { v: await fn() }; } catch (e) { return { err: String(e.message || e) }; } };
   const seedsFile = (c) => path.join(c.rdir, "seeds.json");
 
-  // e1: no sheet
+  // e1: no sheet: the run builds it itself from business.json and waits for a person (PHRASESHEET); no shell command in the line
+  const WAITRE = /^NEEDS-INPUT: phrase sheet/, NOCMD = (m) => !/\bnode\b|\.mjs|BLOCKED|omnikom phrases|unblocks/.test(m);
   { const c = mk("e1"); const r = await tryRun(() => S1.run(c, {}));
-    check("e1: research-seeds with no phrase sheet is BLOCKED 'no phrase sheet' and writes no seeds from the vocabulary", /no phrase sheet/.test(r.err || "") && !(fs.existsSync(seedsFile(c)) && (JSON.parse(fs.readFileSync(seedsFile(c), "utf8")).queries || []).length), JSON.stringify(r).slice(0, 200)); }
+    check("e1: research-seeds with no phrase sheet builds it from business.json and WAITS for a person (a NEEDS-INPUT line in plain words, no shell command), writes no seeds",
+      WAITRE.test(r.err || "") && NOCMD(r.err || "") && fs.existsSync(path.join(c.pewp, "phrases.tsv")) && fs.existsSync(path.join(c.pewp, "phrases.json")) && !fs.existsSync(seedsFile(c)), JSON.stringify(r).slice(0, 200)); }
   // e2: sheet, no ok
   { const c = mk("e2", { sheet: true }); const r = await tryRun(() => S1.run(c, {}));
-    check("e2: a sheet nobody said 'sheet ok' to makes research-seeds WAIT and write no queries", /WAIT: sheet not ok/.test(r.err || "") && !(fs.existsSync(seedsFile(c)) && (JSON.parse(fs.readFileSync(seedsFile(c), "utf8")).queries || []).length), JSON.stringify(r).slice(0, 200)); }
+    check("e2: a sheet nobody said 'sheet ok' to makes research-seeds WAIT for a person (NEEDS-INPUT, no shell command) and write no queries", WAITRE.test(r.err || "") && NOCMD(r.err || "") && !(fs.existsSync(seedsFile(c)) && (JSON.parse(fs.readFileSync(seedsFile(c), "utf8")).queries || []).length), JSON.stringify(r).slice(0, 200)); }
+  // e5: a sheet a person edited is never built again
+  { const c = mk("e5", { sheet: true }); const tsv = path.join(c.pewp, "phrases.tsv"), edited = fs.readFileSync(tsv, "utf8").replace(/^(google\t[^\t]*\t[^\t]*\t[^\t]*\t[^\t]*\t)[^\t]*/m, "$1hand edited candle phrase"); fs.writeFileSync(tsv, edited);
+    const r = await tryRun(() => S1.run(c, {}));
+    check("e5: research-seeds never overwrites a sheet that is there (a person's edit stays byte for byte)", WAITRE.test(r.err || "") && fs.readFileSync(tsv, "utf8") === edited && edited.includes("hand edited candle phrase"), JSON.stringify(r).slice(0, 200)); }
+  // e6: the hash rule: an ok mark is void once the sheet changed
+  { const c = mk("e6", { sheet: true, ok: true }); const tsv = path.join(c.pewp, "phrases.tsv");
+    const okRun = await tryRun(() => S1.run(c, {}));
+    fs.writeFileSync(tsv, fs.readFileSync(tsv, "utf8").replace(/^(google\t[^\t]*\t[^\t]*\t[^\t]*\t[^\t]*\t)[^\t]*/m, "$1changed after the ok"));
+    const r = await tryRun(() => S1.run(c, {}));
+    check("e6: a sheet changed after 'sheet ok' is not ok: seeds ran on the ok sheet, then WAITS again", !okRun.err && (okRun.v?.queries || []).length > 0 && WAITRE.test(r.err || ""), JSON.stringify([okRun.err, r]).slice(0, 200)); }
+  // e7: the command line: exit 3 and the one NEEDS-INPUT line on stdout (the seo run reads that as a wait for a person); after the ok, exit 0
+  { const cwd = path.join(tmp, "e7"), pewp = path.join(cwd, "site-checks", "test-shop", ".pewp"); W(path.join(pewp, "business.json"), BIZ); W(path.join(pewp, "approved", "business.json"), BIZ);
+    const run = runner(dir, tmp, path.join(tmp, "e7-net.log")), a = await run("research-seeds.mjs", ["profile:test-shop", "--cwd", cwd], { timeout: 60000 });
+    try { lib.markOk(pewp, tpl); } catch { /* no sheet was built */ } const b = await run("research-seeds.mjs", ["profile:test-shop", "--cwd", cwd], { timeout: 60000 });
+    check("e7: research-seeds on the command line exits 3 with one NEEDS-INPUT line before the ok, and 0 after it", a.code === 3 && /^NEEDS-INPUT: phrase sheet/m.test(a.so) && NOCMD(a.so) && b.code === 0, JSON.stringify([a.code, a.out.slice(0, 160), b.code, b.out.slice(0, 160)])); }
   // e3: ok sheet, one phrase edited by a person
   { const c = mk("e3", { sheet: true });
     const tsv = path.join(c.pewp, "phrases.tsv"), t = fs.readFileSync(tsv, "utf8").split("\n"), i = t.findIndex((l) => l.startsWith("google\t"));
