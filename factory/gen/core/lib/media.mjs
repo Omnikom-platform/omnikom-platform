@@ -52,7 +52,10 @@ export function imageSize(buf) {
 
 // a picture reference ("/media/a/b.jpg", "media/a/b.jpg", "a/b.jpg") as the path under client/media
 export const relOf = (s) => String(s || '').replace(/^\/+/, '').replace(/^media\//, '');
+// a credits row of the client's own picture ("own": true): it keeps its row (G-CREDIT) and its alt (G-ALT), but has no caption and is not on the credits page
+export const isOwn = (row) => !!row && row.own === true;
 export const creditLine = (row) => {
+  if (isOwn(row)) return '';
   const t = row ? [row.author, row.licence].map((x) => String(x || '').trim()).filter(Boolean).join(', ') : '';
   return t ? 'Photo: ' + t : '';
 };
@@ -71,6 +74,7 @@ function makeMedia(sizes, rows, hasCredits = false) {
   const credits = new Map(rows.map((r) => [r.rel, r]));
   return {
     rows, sizes, hasCredits,
+    publicRows: rows.filter((r) => !isOwn(r)),   // the rows the credits page lists: a client's own picture is not one
     has: (rel) => sizes.has(rel),
     size: (rel) => sizes.get(rel) || null,
     credit: (rel) => credits.get(rel) || null,
@@ -132,7 +136,7 @@ export function figureHtml(alt, url, media) {
 // the body of the credits page: one line per row
 export function creditsHtml(rows) {
   const link = (u, text) => (/^https?:\/\//i.test(String(u || '')) ? '<a href="' + esc(u) + '">' + esc(text) + '</a>' : esc(text));
-  return '<ul class="credit-list">\n' + rows.map((r) => '<li><strong>' + esc(r.title || r.rel) + '</strong>' +
+  return '<ul class="credit-list">\n' + rows.filter((r) => !isOwn(r)).map((r) => '<li><strong>' + esc(r.title || r.rel) + '</strong>' +
     (r.author ? ', by ' + esc(r.author) : '') +
     (r.licence ? '. Licence: ' + link(r.licenceUrl, r.licence) : '') +
     (r.sourcePage ? '. ' + link(r.sourcePage, 'Source') : '') + '</li>').join('\n') + '\n</ul>';
