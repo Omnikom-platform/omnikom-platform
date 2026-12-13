@@ -107,13 +107,23 @@ const allStrings = (v, acc = []) => {
 };
 const ordersOf = (digest) => (Array.isArray(digest.orders) ? digest.orders : digest.orders ? [digest.orders] : []).map((o) => (typeof o === 'string' ? o : o && (o.text || o.order) ? String(o.text || o.order) : JSON.stringify(o)));
 
+// W-ROLE: every role the facts give: the plan's people, a given facts row with key "role" (gather.mjs makes it digest.client.role =
+// {value, source, how}), and a plain digest.facts row {key: "role", value}.
+export function rolesOf(plan, digest = {}) {
+  const d = digest || {};
+  const rows = Array.isArray(d.facts) ? d.facts.filter((f) => f && f.key === 'role').map((f) => f.value) : [];
+  const list = [...clientFacts(plan).people.map((x) => x.role), val(plan.client && plan.client.role), val(d.client && d.client.role), ...rows];
+  return [...new Set(list.filter((x) => typeof x === 'string' && x.trim()))];
+}
+
 // every page the writer may link, family members too: {route, title, type, audience, ...}
 export function pagesOf(plan) {
   const seen = new Set(), out = [];
   for (const e of expandRoutes(plan)) {
     if (seen.has(e.route)) continue;
     seen.add(e.route);
-    out.push({ route: e.route, title: fillArea(e.page, e.area).title || '', type: e.type, audience: audienceOf(e, plan) });
+    const f = fillArea(e.page, e.area);
+    out.push({ route: e.route, title: f.title || '', h1: f.h1 || '', type: e.type, audience: audienceOf(e, plan) });
   }
   return out;
 }
@@ -210,6 +220,7 @@ export function buildPrompt({ plan, digest, specs, entries, routes, relatedBodie
     relatedBodies.length ? 'OTHER PAGES OF THIS FAMILY, ALREADY WRITTEN (do not repeat their sentences):\n' + relatedBodies.map((b) => '## ' + b.route + '\n' + b.body.slice(0, 1800)).join('\n\n') : '',
     'SECTIONS (the section kinds of each page, in order; a page with no form section has no form to point to: send the reader to the contact page instead; a page with a steps section does not tell the same steps again in its body; a section heading listed under a page is already on the page: never write it as a heading in the body. The fields are listed only so that you never ask the reader for a detail the form has no field for. Never list, count or describe the fields. The reader sees the form):\n' + entries.map((e) => { const k = sectionKindsOf(e); return '- ' + e.route + ': ' + k.join(', ') + ' (' + (k.includes('form') ? 'a form' : 'no form') + '; ' + (k.includes('steps') ? 'a steps section' : 'no steps section') + '; ' + (k.includes('faq') ? 'a faq' : 'no faq') + ')' + sectionLines(plan, e); }).join('\n'),
     spellingLine(countryOf(plan)),
+    "LINKS AND ROLES: A link's text is a few plain words that name the page inside the sentence. Never use a page's title or heading as the link text or as the subject of a sentence. Never put 'the' in front of a role the facts give without it.",
     'QUESTIONS: a page whose "questions.phrases" list is not empty ends its body with one "## Questions" block (the last h2): one "### question?" line for each phrase as people ask it, the area filled in, and under it an answer of 1 to 3 short sentences from THE FACTS only. "required": true means the block must be there. A page whose list is empty gets no block and no question.',
     'Answer with ONLY one JSON object: {"pages": [{"route": "...", "frontMatter": {"title": "...", "description": "...", "h1": "...", "hero_lede": "..."}, "body": "markdown"}]}. One entry for each page above, with the same route. Copy title, description and h1 exactly as given. hero_lede is one short line (optional).',
   ].filter(Boolean);
@@ -305,7 +316,7 @@ export async function writeAll({ plan, digest, places = {}, outDir, only = null,
         const problems = checkPage({
           entry: e, fm, body: p.body, expected: { title: spec.title, description: spec.description, h1: spec.h1 },
           phrase: spec.phrase, areas: Array.isArray(plan.areas) ? plan.areas : [], hasPlaceFacts: !(e.area && !spec.placeFacts.length), routes, factText, questions: spec.questions,
-          hasForm: sectionKindsOf(e).includes('form'), pages: pagesOf(plan).map((x) => ({ route: x.route, type: x.type })), headings: headingsOf(e), action: actionOf(e), titles: [...(plan.pages || []).map((x) => x && x.title), ...[...specsAll.values()].map((s) => s.title)], country: countryOf(plan), names: [...namesOf(plan), ...(e.area ? [e.area.name] : [])],
+          hasForm: sectionKindsOf(e).includes('form'), pages: pagesOf(plan).map((x) => ({ route: x.route, type: x.type, title: x.title, h1: x.h1 })), roles: rolesOf(plan, digest), headings: headingsOf(e), action: actionOf(e), titles: [...(plan.pages || []).map((x) => x && x.title), ...[...specsAll.values()].map((s) => s.title)], country: countryOf(plan), names: [...namesOf(plan), ...(e.area ? [e.area.name] : [])],
         });
         if (problems.length) probs.set(e.route, problems); else { result.set(e.route, { fm, body: p.body }); passed.push(e); }
       }

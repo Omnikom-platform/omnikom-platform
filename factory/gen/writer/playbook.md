@@ -18,6 +18,8 @@ writes the files and checks every page. A page that fails a check is sent back t
 - The form's fields are listed so that you never ask for a detail the form lacks. Do not list, count or describe the fields; the reader sees the form.
 - A list of guides links only guide pages written for the reader of this page (a page for sellers lists the guides for sellers). The about page and the contact page are not guides.
 - Give the person's role in full, as the facts give it, the first time a page names the person; use the same words on every page.
+- Never put 'the' in front of a role the facts give without it.
+- A link's text is a few plain words that name the page inside the sentence. Never use a page's title or heading as the link text or as the subject of a sentence.
 - Never write a section or a sentence that says what the page does not cover or what the facts do not hold. If the facts hold nothing on a topic, leave the topic out.
 - Member pages of one family differ in substance: each uses its own place facts and its own phrases.
 - With no place facts a page stays short and says only what the client does there.
@@ -44,6 +46,8 @@ writes the files and checks every page. A page that fails a check is sent back t
 - W-HEAD: a body "##" heading that equals the heading of a section of the page in the plan (the area filled in) is refused.
 - W-FORMTELL: the body does not describe the form. A body heading (h2 to h4, the Questions block not read) with the word form is refused, and so is a sentence with the word form or note together with asks, ask for, field, fields, box or boxes. "Use the form on this page" and "the contact form" are fine.
 - W-GUIDES: under a body heading with the word guide or guides, every link must go to a guide page of the plan. A link to the about, contact, service, home or area page there is refused.
+- W-LINKTEXT: an inside link whose text is the target page's title (or its part before " | ") or its heading is refused. Name the page in a few plain words inside the sentence (for example: the Alder Bay buying page, her guide to selling first).
+- W-ROLE: when the facts give a person's role, "the" directly before the role is refused: write the role as the facts give it; "the" in front claims the only one.
 - W-END: a page with a form or a call-to-act section does not end its body with a contact section: a last "##" heading that starts with get in touch, contact, say hello, reach out, call us, talk to, ask, start with a call or next steps is refused (the Questions block is not counted).
 - W-INVENTED: a number of two or more digits, a percent, a money amount, a year, a rank word (best, top, number one, leading, award) or a quoted review must be in THE FACTS. If it is not in THE FACTS, leave it out.
 - W-PLACE: a family member page names its own area at least twice.

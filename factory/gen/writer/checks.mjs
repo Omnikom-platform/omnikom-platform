@@ -1,4 +1,4 @@
-// checks.mjs: the page checks of the WRITER (W-FRONT, W-LENGTH, W-PHRASE, W-HEAD, W-END, W-FORMTELL, W-GUIDES, W-INVENTED, W-PLACE, W-SAME, W-FAIR, W-BANNED, W-MD, W-FORM, W-SPELL).
+// checks.mjs: the page checks of the WRITER (W-FRONT, W-LENGTH, W-PHRASE, W-HEAD, W-END, W-FORMTELL, W-GUIDES, W-LINKTEXT, W-ROLE, W-INVENTED, W-PLACE, W-SAME, W-FAIR, W-BANNED, W-MD, W-FORM, W-SPELL).
 // Each check returns a list of problems [{code, msg}]; an empty list is a pass. A check gives ONE problem per page that lists
 // every hit, so a retry prompt stays short. Node built-ins only; nothing here imports from outside factory/gen.
 
@@ -471,7 +471,39 @@ export function checkGuides({ body, pages }) {
   return one('W-GUIDES', hits);
 }
 
-// every check of one page. ctx: {entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText, hasForm, titles, country, names, headings, action, pages}
+// ---- W-LINKTEXT, W-ROLE (WRITER-7) ----------------------------------------------------------------------------------
+// W-LINKTEXT: an inside link whose text is the target page's title (or its part before " | ") or h1 reads as a search phrase glued in.
+// pages: [{route, title, h1}]; outside links, routes not in the list and pages with no title or h1 are not judged.
+export function checkLinkText({ body, pages }) {
+  if (!Array.isArray(pages) || !pages.length) return [];
+  const names = new Map();
+  for (const p of pages) {
+    if (!p || typeof p.route !== 'string') continue;
+    const set = new Set([p.title, String(p.title || '').split(' | ')[0], p.h1].map((x) => norm(x || '')).filter(Boolean));
+    names.set(p.route, set);
+  }
+  const hits = [];
+  for (const m of String(body).matchAll(/(?<!!)\[([^\]]*)\]\(([^)\s]*)\)/g)) {
+    const r = m[2].split('#')[0].split('?')[0];
+    const text = norm(m[1]);
+    if (text && names.has(r) && names.get(r).has(text)) { const t = 'the link "' + m[1].trim().replace(/\s+/g, ' ') + '" to ' + r + ' uses the title or heading of that page as its text'; if (!hits.includes(t)) hits.push(t); }
+  }
+  return hits.length ? [{ code: 'W-LINKTEXT', msg: hits.join('; ') + ': name the page in a few plain words inside the sentence (for example: the Alder Bay buying page, her guide to selling first)' }] : [];
+}
+
+// W-ROLE: the facts give a role without "the"; "the" directly before it claims the only one. roles: the role values of the facts.
+export function checkRole({ body, roles }) {
+  if (!Array.isArray(roles)) return [];
+  const text = norm(plain(body));
+  const hits = [];
+  for (const r of roles) {
+    const role = norm(r || '');
+    if (role && new RegExp('(?<![a-z])the ' + esc(role)).test(text) && !hits.includes(role)) hits.push(role);
+  }
+  return hits.length ? [{ code: 'W-ROLE', msg: hits.map((h) => '"the ' + h + '"').join('; ') + ": write the role as the facts give it; 'the' in front claims the only one" }] : [];
+}
+
+// every check of one page. ctx: {entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText, hasForm, titles, country, names, headings, action, pages, roles}
 export function checkPage(ctx) {
   const { entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText } = ctx;
   const text = [String(body), ...strings(fm)].join('\n');
@@ -491,5 +523,7 @@ export function checkPage(ctx) {
     ...checkSpell({ body, fm, expected, country: ctx.country, names: ctx.names }),
     ...checkFormTell({ body }),
     ...checkGuides({ body, pages: ctx.pages }),
+    ...checkLinkText({ body, pages: ctx.pages }),
+    ...checkRole({ body, roles: ctx.roles }),
   ];
 }
