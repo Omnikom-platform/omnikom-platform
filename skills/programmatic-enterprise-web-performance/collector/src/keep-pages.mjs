@@ -33,6 +33,7 @@ export function writeKept(dir, name, text) {
 }
 // COLLECT-FIT: a finished PASS job is written as {pewp}/captures/collect/jobs/<key>.json the moment it ends; a re-run reads only the jobs without one.
 import crypto from 'node:crypto';
+import { pageFitsQuery } from './pin.mjs';
 const cityText = (j) => (typeof j.city === 'string' ? j.city : (j.city && j.city.city) || (j.s && j.s.city) || '');
 export const jobKey = (j) => crypto.createHash('sha1').update([j.type, (j.s && j.s.query) || '', cityText(j), (j.dir && j.dir.name) || '', (j.s && j.s.device) || ''].join('|')).digest('hex').slice(0, 20);
 const keptFile = (dir, j) => path.join(dir, jobKey(j) + '.json');
@@ -40,7 +41,7 @@ export function splitKept(dir, jobs) {
   const todo = [], kept = new Map();
   for (const j of jobs) {
     let rec = null;
-    if (dir) { try { const o = JSON.parse(fs.readFileSync(keptFile(dir, j), 'utf8')); if (o && o.record && o.record.result === 'PASS') rec = o.record; } catch { /* no usable record: the job is read again */ } }
+    if (dir) { try { const o = JSON.parse(fs.readFileSync(keptFile(dir, j), 'utf8')); if (o && o.record && o.record.result === 'PASS' && ((o.record.type !== 'serp' && o.record.type !== 'bing-serp') || pageFitsQuery(o.record).ok)) rec = o.record; /* COLLECT-FIT PIN: a kept serp row is judged again; one that does not fit is read again */ } catch { /* no usable record: the job is read again */ } }
     if (rec) kept.set(j, rec); else todo.push(j);
   }
   return { todo, kept };
