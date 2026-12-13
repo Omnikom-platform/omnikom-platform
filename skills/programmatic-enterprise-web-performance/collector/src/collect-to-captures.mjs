@@ -90,6 +90,12 @@ export function writeSerpCaptures(snapshot, pewpDir) {
   return { dir, count: written.length, files: written };
 }
 
+// The query is plain words (the name, else the domain's first label): never a domain or a URL, which import-index.mjs refuses. The site is found by matchedHost.
+export function indexQuery(b) {
+  const words = String(b.name || String(b.domain || '').replace(/^www\./, '').split('.')[0]).replace(/[^a-z0-9]+/gi, ' ').trim();
+  return (words || 'site') + ' indexed pages';
+}
+
 export function writeIndexCaptures(snapshot, pewpDir) {
   const dir = path.join(pewpDir, 'captures', 'index');
   const written = [];
@@ -97,7 +103,7 @@ export function writeIndexCaptures(snapshot, pewpDir) {
     const engine = b.engine || 'google';
     const declared = (b.serp && typeof b.serp.declaredUrls === 'number') ? b.serp.declaredUrls : (typeof b.declaredUrls === 'number' ? b.declaredUrls : null);
     const sitemapsFetched = (b.sitemap && typeof b.sitemap.sitemapsFetched === 'number') ? b.sitemap.sitemapsFetched : null;
-    const base = { engine, countSource: indexCountSource(engine), query: b.domain + ' indexed pages', capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', location: { requested: snapshot.egress || '', footer: (b.serp && b.serp.footer) || '' }, serviceChecks: [], declaredUrls: declared, sitemapsFetched };
+    const base = { engine, countSource: indexCountSource(engine), query: indexQuery(b), matchedHost: String(b.domain || '').replace(/^www\./, '').toLowerCase(), capturedAt: new Date(b.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', location: { requested: snapshot.egress || '', footer: (b.serp && b.serp.footer) || '' }, serviceChecks: [], declaredUrls: declared, sitemapsFetched };
     const cap = withNational(snapshot, b.blocked
       ? { ...base, resultCountText: 'BLOCKED: ' + b.blocked, countShown: false, listedUrls: [], blocked: b.blocked, unblock: b.unblock || null }
       : { ...base, ...(b.degraded ? { degraded: true, degradedReason: b.degradedReason || null } : {}), resultCountText: b.serp.resultStats || 'No count shown', countShown: !!b.serp.resultStats, listedUrls: (b.serp.organic || []).map(o => o.url) }, base.location.footer);
