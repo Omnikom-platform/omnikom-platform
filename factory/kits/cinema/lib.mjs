@@ -10,7 +10,8 @@ import { slim, phoneCopy } from './slim.mjs';
 import { FORCE, missingManifestLines } from './media-io.mjs';
 import { faqText, h2Questions, openingHoursOf } from './seo-core.mjs';
 
-import { KIT_DIR, PACK_DIR, ID, DATA, PFX } from './pack.mjs';
+import { KIT_DIR, PACK_DIR, ID, DATA, PFX, need } from './pack.mjs';
+import { MOD } from './modules.mjs';
 const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const HERE = KIT_DIR;
 import { OUT_DIR, SRC } from './out.mjs';
@@ -55,7 +56,7 @@ slim(M);
 export const V = { css: 'assets/v4/site.css', app: 'assets/v4/app.js', map: 'assets/v4/map.js', chat: 'assets/v4/chat.js' };   // build.mjs swaps in the content-hashed file names (PRF-008)
 // her booking calendar's address (launch.json calendlyUrl; '' until she has one, owner M275). Set, the
 // chat offers "Pick a time" and _headers lets that origin, and only it, into a frame (build.mjs)
-export const BOOKING = LAUNCH ? String(LAUNCH_CFG.calendlyUrl || '').trim() : '';
+export const BOOKING = LAUNCH && MOD('chat') ? String(LAUNCH_CFG.calendlyUrl || '').trim() : '';
 if (BOOKING && !/^https:\/\/calendly\.com\/[\w-]+(\/[\w-]+)*\/?$/.test(BOOKING)) throw new Error(`${T("lib.BOOKING.s01", BOOKING)}<name> address`);
 // the public site key of the Cloudflare Turnstile widget (launch.json turnstileSiteKey); set, every
 // lead form and the chat's last step carry the robot check (app.js), and the CSP lets its host into script-src and frame-src
@@ -71,8 +72,8 @@ export const VER = { v: '' };
 // the number's one source is phone.mjs; lib re-exports the forms the pages use
 import { PHONE, TEL, SMS, PHONE_LD } from './phone.mjs';
 export { PHONE, TEL, SMS, PHONE_LD };
-export const EMAIL = T("lib.EMAIL.s01");
-export const HOURS = 'Monday to Friday, 9 AM to 5 PM';
+export const EMAIL = need('email');
+export const HOURS = need('hours');
 export const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 // placeholders (binding default DEF-03): quiet muted text in one style, never a bright {{token}} chip (v4.1 brief 3)
 // every placeholder written is recorded: a launch build that wrote one is not ready (build.mjs reports them and exits 1)
@@ -193,7 +194,7 @@ const hdrKey = (r, sec, href) => (sec === ROUTES.buy ? [href, T("lib.hdrKey.s01"
 const EHO = ' · Equal Housing Opportunity';
 const MEGA = {
   buy: { t: 'Buy', h: ROUTES.buy, note: T("lib.MEGA.note") + numWord(nCities()) + ' communities.', img: ['g/buy-1', D.buyersGuide.images[1]?.alt || ''],
-    links: [['Buyer’s guide', ROUTES.buy, 'Ten steps, research to closing'], ['First-time buyers', 'first-time-home-buyer/', 'CalHFA help and first costs'], ...(D.listings.length ? [['Properties', 'properties/', 'Her listings and recent sales']] : []), ['Mortgage calculator', ROUTES.calc, 'Estimate a monthly payment'], ['Neighborhoods', 'neighborhoods/', `${Cap(numWord(nCities()))} cities, ${numWord(nValleys())} valleys`]] },
+    links: [['Buyer’s guide', ROUTES.buy, 'Ten steps, research to closing'], ['First-time buyers', 'first-time-home-buyer/', 'CalHFA help and first costs'], ...(D.listings.length ? [['Properties', 'properties/', 'Her listings and recent sales']] : []), ...(MOD('calculator') ? [['Mortgage calculator', ROUTES.calc, 'Estimate a monthly payment']] : []), ['Neighborhoods', 'neighborhoods/', `${Cap(numWord(nCities()))} cities, ${numWord(nValleys())} valleys`]] },
   sell: { t: 'Sell', h: ROUTES.sell, note: 'Start with what your home is worth today, then follow a plan built around your goals and your timeline.', img: ['g/sell-1', D.sellersGuide.images[1]?.alt || ''],
     links: [['Home valuation', ROUTES.value, 'A market analysis, not a guess'], ['Seller’s guide', ROUTES.sguide, 'Eight steps to a confident sale'], ['Cash offer', ROUTES.cash, 'A simple, as-is sale']] },
   about: { t: 'About', h: ROUTES.about, note: T("lib.MEGA.note_2"), img: ['m/portraitPinkStand', T("lib.MEGA.s01")],
@@ -222,14 +223,14 @@ function hoodPanel(r, sec) {
 }
 const FMENU = [
   ['Home', '', D.listings.length ? [['Properties', 'properties/']] : []],   // A (decision 2): no empty listings surface
-  ['Buy', ROUTES.buy, [['Buyer’s guide', ROUTES.buy], ['First-time buyers', 'first-time-home-buyer/'], ['Mortgage calculator', ROUTES.calc]]],   // B (P2-G1#7)
+  ['Buy', ROUTES.buy, [['Buyer’s guide', ROUTES.buy], ['First-time buyers', 'first-time-home-buyer/'], ...(MOD('calculator') ? [['Mortgage calculator', ROUTES.calc]] : [])]],   // B (P2-G1#7)
   ['Sell', ROUTES.sell, [['Home valuation', ROUTES.value], ['Seller’s guide', ROUTES.sguide], ['Cash offer', ROUTES.cash]]],
   ['Neighborhoods', 'neighborhoods/', Object.entries(CITY).map(([s, c]) => [c.name, `neighborhoods/${s}/`])],
   [T("lib.FMENU.s01"), ROUTES.about, [['Her approach', ROUTES.team], ...(D.testimonials.length ? [['Testimonials', ROUTES.reviews]] : [])]],
   ['Journal', 'blog/', []],
   ['Contact', 'contact-us/', []],
 ];
-const SOCIAL = [['Instagram', T("lib.SOCIAL.s01")], ['Facebook', T("lib.SOCIAL.s02")], ['YouTube', T("lib.SOCIAL.s03")], ['TikTok', T("lib.SOCIAL.s04")]];
+const SOCIAL = [['Instagram', need('social.instagram')], ['Facebook', need('social.facebook')], ['YouTube', need('social.youtube')], ['TikTok', need('social.tiktok')]];
 const ICON = {
   Instagram: '<rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1" fill="currentColor" stroke="none"/>',
   Facebook: '<path d="M13.4 21v-7.6h2.6l.4-3h-3V8.5c0-.9.3-1.5 1.6-1.5h1.6V4.3a21 21 0 0 0-2.3-.1c-2.3 0-3.9 1.4-3.9 4v2.2H8v3h2.4V21" fill="currentColor" stroke="none"/>',
@@ -298,7 +299,7 @@ function footer(r) {
   return `<footer class="ftr">
   <div class="wrap">
     <div class="ftr-invite"><p class="fi-h">Questions? <em>${T("lib.pl.s04")}</em></p><p class="fi-b"><a class="fi-call" href="${TEL}">${PHONE_ICO}<span>Call ${PHONE}</span></a><a class="fi-o" href="${SMS}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10.5H9.5L5 19.5V16H4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg><span>Text</span></a><a class="fi-o" href="mailto:${EMAIL}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>Email</span></a></p></div>
-    <div class="ftr-pcols"><nav aria-label="Buy and sell"><p class="fcol-h">Buy &amp; sell</p>${pl([...(D.listings.length ? [['Properties', 'properties/']] : []), ['Buy', ROUTES.buy], ['Sell', ROUTES.sell], ['Home value', ROUTES.value], ['Mortgage calculator', ROUTES.calc]])}</nav>${T("lib.pl.s05")}<p class="fcol-h">${T("lib.pl.s06")}</p>${pl([['About', ROUTES.about], ['Neighborhoods', 'neighborhoods/'], ['Journal', 'blog/'], ['Contact', 'contact-us/']])}</nav><nav class="fp-g" aria-label="Guides"><p class="fcol-h">Guides</p>${pl(GUIDES)}</nav></div>
+    <div class="ftr-pcols"><nav aria-label="Buy and sell"><p class="fcol-h">Buy &amp; sell</p>${pl([...(D.listings.length ? [['Properties', 'properties/']] : []), ['Buy', ROUTES.buy], ['Sell', ROUTES.sell], ['Home value', ROUTES.value], ...(MOD('calculator') ? [['Mortgage calculator', ROUTES.calc]] : [])])}</nav>${T("lib.pl.s05")}<p class="fcol-h">${T("lib.pl.s06")}</p>${pl([['About', ROUTES.about], ['Neighborhoods', 'neighborhoods/'], ['Journal', 'blog/'], ['Contact', 'contact-us/']])}</nav><nav class="fp-g" aria-label="Guides"><p class="fcol-h">Guides</p>${pl(GUIDES)}</nav></div>
     <div class="ftr-grid">
       <dl class="ftr-contact">
         <div><dt>Call</dt><dd><a class="ftr-tel" href="${TEL}">${PHONE}</a></dd></div>
@@ -307,7 +308,7 @@ function footer(r) {
         ${addressLine() ? `<div class="ftr-office"><dt>Office</dt><dd><address class="ftr-addr">${esc(addressLine())}</address></dd></div>` : ''}
       </dl>
       <div class="ftr-links">
-        ${col('Buy &amp; sell', 'fc-a', [...(D.listings.length ? [['All properties', 'properties/']] : []), ['Buy', ROUTES.buy], ['Sell', ROUTES.sell], ['Home value', ROUTES.value], ['Mortgage calculator', ROUTES.calc]])}
+        ${col('Buy &amp; sell', 'fc-a', [...(D.listings.length ? [['All properties', 'properties/']] : []), ['Buy', ROUTES.buy], ['Sell', ROUTES.sell], ['Home value', ROUTES.value], ...(MOD('calculator') ? [['Mortgage calculator', ROUTES.calc]] : [])])}
         ${col(T("lib.pl.s01"), 'fc-b', [['About', ROUTES.about], ['Neighborhoods', 'neighborhoods/'], ['Journal', 'blog/'], ['Contact', 'contact-us/']])}
         ${col('Guides', 'fc-g', GUIDES)}
         <div class="fcol fc-d"><p class="fcol-h">Follow</p>${socialIcons('soc')}</div>
@@ -338,7 +339,7 @@ ${LAUNCH ? '' : `    <p class="fb-b">${ph(T("lib.pl.s03"))}</p>`}
 const pbar = (r, sec, key) => `<nav class="pbar" aria-label="Quick actions" data-pbar>
   <a class="pbar-a" href="${TEL}">${PHONE_ICO}<span>Call</span></a>
   <a class="pbar-a" href="${SMS}"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10.5H9.5L5 19.5V16H4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><span>Text</span></a>
-${LAUNCH ? `  <button type="button" class="pbar-a" data-chat-open data-chat-src="${r}${V.chat}" aria-haspopup="dialog">${CAL_ICO}<span>Plan a call</span></button>\n` : ''}  <a class="pbar-a pbar-key" href="${hdrKey(r, sec, key)[0]}"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">${sec === ROUTES.buy ? '<rect x="3" y="5.5" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.4"/>' : '<path d="M3.5 11.5 12 4l8.5 7.5M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>'}</svg><span>${hdrKey(r, sec, key)[1]}</span></a>
+${LAUNCH && MOD('chat') ? `  <button type="button" class="pbar-a" data-chat-open data-chat-src="${r}${V.chat}" aria-haspopup="dialog">${CAL_ICO}<span>Plan a call</span></button>\n` : ''}  <a class="pbar-a pbar-key" href="${hdrKey(r, sec, key)[0]}"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">${sec === ROUTES.buy ? '<rect x="3" y="5.5" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.4"/>' : '<path d="M3.5 11.5 12 4l8.5 7.5M6 9.5V20h12V9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>'}</svg><span>${hdrKey(r, sec, key)[1]}</span></a>
 </nav>`;
 
 // ---------- stacked sections (DESIGN 7 "glide") ----------
@@ -431,7 +432,7 @@ function guard(file, body) {
 // Twitter tags, and ONE JSON-LD @graph (organization, website, web page, breadcrumb from the visible trail, the page's own
 // nodes) with stable @ids, escaped for a <script>. SITE_ORIGIN sets the domain (default: the preview); SITE_INDEX=1 drops
 // the preview's noindex at launch.
-export const ORIGIN = (process.env.SITE_ORIGIN || T("lib.ORIGIN.s01")).replace(/\/+$/, '');
+export const ORIGIN = (process.env.SITE_ORIGIN || need('origin')).replace(/\/+$/, '');
 export const INDEXABLE = process.env.SITE_INDEX === '1';
 export const urlOf = file => `${ORIGIN}/${file.replace(/(^|\/)index\.html$/, '$1')}`;
 // head decision 11:39 (C11): the agent worksFor her BROKER, as the footer shows it; the brand node is not her employer
@@ -455,8 +456,9 @@ function trailOf(body, canonical) {
 // her own line and her broker's line are TWO values, launch.json
 // facts.agentLine and facts.brokerLine. licenceLine is made from them (the footer bar, llms.txt and launch-check read it); the header,
 // the footer wordmark, /contact-us/, every consent block and the legal pages print them through these helpers (10140.6(b)(1), 2773(a)(3)).
-export const agentLine = () => FACT('agentLine');
-export const brokerLine = () => FACT('brokerLine');
+// the licence lines of the footer: made from identity.licence (person, prefix, numbers) in the launch view; a pack without those numbers keeps the written lines of launch.json facts
+export const agentLine = () => (LAUNCH && ID.licence?.agent ? `${ID.person.full}, ${ID.licence.prefix}${ID.licence.agent}` : FACT('agentLine'));
+export const brokerLine = () => (LAUNCH && ID.licence?.broker?.number ? `${ID.licence.broker.name}, ${ID.licence.prefix}${ID.licence.broker.number}` : FACT('brokerLine'));
 export const licenceLine = () => [agentLine(), brokerLine()].filter(Boolean).join(' · ');
 export const licBoth = () => (agentLine() && brokerLine() ? `${esc(agentLine())} · ${esc(brokerLine())}` : '');
 // the office address is ONE value, launch.json facts.address {street, city, region, postal}.
@@ -610,9 +612,10 @@ const CHAT_ICO = '<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="t
 function ckChat(r) {
   if (!LAUNCH) return '';
   const cfg = { cities: Object.values(CITY).map(c => c.name), consent: FACT('consentText'), phone: PHONE, tel: TEL, privacy: `${r}privacy/`, booking: BOOKING, pick: BOOKING ? { label: 'Pick a time', title: T("lib.cfg.title"), intro: 'Pick a time for a call now, or call her.' } : undefined, robot: ROBOT };   // the words ship only with a booking address
-  return `<section class="ck" data-ck-box hidden aria-label="Cookie choice"><p class="ck-t">No advertising or tracking cookies. A page visit loads nothing from another company${ROBOT ? '; Cloudflare Turnstile loads only when you start a form or the chat, to check that you are not a robot' : ''}. A few settings, such as this choice, stay in your browser.${BOOKING ? T("lib.cfg.s01") : ''} <a class="ul" href="${r}privacy/">Privacy notice</a></p><div class="ck-b"><button type="button" class="btn btn-ink" data-ck-choice="all">Accept all</button><button type="button" class="btn btn-ink" data-ck-choice="necessary">Necessary only</button></div></section>
+  return `<section class="ck" data-ck-box hidden aria-label="Cookie choice"><p class="ck-t">No advertising or tracking cookies. A page visit loads nothing from another company${ROBOT ? `; Cloudflare Turnstile loads only when you start a form${MOD('chat') ? ' or the chat' : ''}, to check that you are not a robot` : ''}. A few settings, such as this choice, stay in your browser.${BOOKING ? T("lib.cfg.s01") : ''} <a class="ul" href="${r}privacy/">Privacy notice</a></p><div class="ck-b"><button type="button" class="btn btn-ink" data-ck-choice="all">Accept all</button><button type="button" class="btn btn-ink" data-ck-choice="necessary">Necessary only</button></div></section>${MOD('chat') ? `
 <button type="button" class="chat-l" data-chat-open data-chat-src="${r}${V.chat}" aria-haspopup="dialog">${CHAT_ICO}<span>Plan a call</span></button>
-<script type="application/json" data-chat-cfg>${safeJson(cfg)}</script>`;
+<script type="application/json" data-chat-cfg>${safeJson(cfg)}</script>` : ROBOT ? `
+<script type="application/json" data-site-cfg>${safeJson({ robot: ROBOT })}</script>` : ''}`;
 }
 
 // ---------- shared components ----------

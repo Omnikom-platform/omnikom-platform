@@ -21,6 +21,8 @@ export const DATA = PACK.data || {};
 export const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // the client's lists and tables the code reads (listing slugs, overrides)
 // the internal code prefix of the client's output (class names, page globals, id stems): a pack value, put in by the build
 export const PFX = ID.prefix || '';
+// a named identity value the build cannot do without ('social.instagram' = identity.social.instagram): the pack lacks it, the build stops
+export const need = (name) => { let o = ID; for (const p of name.split('.')) { if (o === undefined || o === null || !(p in Object(o))) throw new Error('cinema kit: the pack lacks identity.' + name); o = o[p]; } return o; };
 // T('page.part.key', a, b): the pack's text with ⟦0⟧ ⟦1⟧ ... replaced by the arguments (one pass, never a replacement string)
 export const T = (key, ...a) => {
   let o = TEXT;

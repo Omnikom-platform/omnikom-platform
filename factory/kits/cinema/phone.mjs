@@ -1,7 +1,7 @@
-import { T } from './pack.mjs';
+import { need } from './pack.mjs';
 // her ONE phone number. Every form the site shows, the schema, the proofs and the
 // launch check are made from DIGITS here; no other file types the number (proof/phone-source.test.mjs). A new number is this one line.
-export const DIGITS = T("phone.DIGITS.s01");
+export const DIGITS = need('phone');
 const [a, b, c] = [DIGITS.slice(0, 3), DIGITS.slice(3, 6), DIGITS.slice(6)];
 export const PHONE = `(${a}) ${b}-${c}`;            // shown on the page
 export const TEL = `tel:+1${DIGITS}`;               // the Call links

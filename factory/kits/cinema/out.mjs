@@ -10,6 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { KIT_DIR, PACK_DIR, SITE_ROOT } from './pack.mjs';
+import { MOD } from './modules.mjs';
 
 const HERE = KIT_DIR;
 export const SRC = SITE_ROOT;   // the folder that holds assets/site-media (pack.json "mediaDir")
@@ -26,7 +27,8 @@ export const BUILD_DATA = path.join(OUT_DIR, '.build');
 
 export function syncStatic() {
   fs.cpSync(KIT_STATIC, OUT_DIR, { recursive: true, preserveTimestamps: true });
-  fs.cpSync(STATIC, OUT_DIR, { recursive: true, preserveTimestamps: true });
+  // terrainMap off: the stills of the 3D map are not copied (modules.mjs)
+  fs.cpSync(STATIC, OUT_DIR, { recursive: true, preserveTimestamps: true, filter: (f) => MOD('terrainMap') || !/[\\/]map-still-[^\\/]*$/.test(f) });
 }
 export function prepareOut() {
   fs.mkdirSync(BUILD_DATA, { recursive: true });
