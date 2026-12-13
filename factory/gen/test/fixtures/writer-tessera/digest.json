@@ -1,0 +1,30 @@
+{
+  "inputs": [
+    {
+      "path": "fixture: invented digest"
+    }
+  ],
+  "phrases": [
+    {
+      "text": "dentist in harrow fen",
+      "kind": "service",
+      "audience": "",
+      "place": "Harrow Fen",
+      "source": "fixture"
+    },
+    {
+      "text": "dental implants saltmarsh",
+      "kind": "service",
+      "audience": "",
+      "place": "Saltmarsh",
+      "source": "fixture"
+    },
+    {
+      "text": "how much does a check up cost",
+      "kind": "question",
+      "audience": "",
+      "place": "",
+      "source": "fixture"
+    }
+  ]
+}
