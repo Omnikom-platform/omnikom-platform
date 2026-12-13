@@ -1,0 +1,27 @@
+{
+  "step": "competitors",
+  "status": "ok",
+  "sites": [
+    {
+      "domain": "gullstreet.example",
+      "finalUrl": "https://www.gullstreet.example/",
+      "status": 200,
+      "page": {
+        "title": "Gull Street Realty | Alder Bay homes",
+        "h1": [
+          "Homes on the bay"
+        ]
+      }
+    },
+    {
+      "domain": "harbourhomes.example",
+      "status": 200,
+      "page": {
+        "title": "Harbour Homes",
+        "h1": [
+          "Find your harbour"
+        ]
+      }
+    }
+  ]
+}

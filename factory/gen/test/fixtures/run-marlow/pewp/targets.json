@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "business": "Marlow Finch Homes",
+  "market": {
+    "country": "US",
+    "language": "en"
+  },
+  "clusters": [
+    {
+      "id": "c-0-0",
+      "primaryQuery": "real estate agent in alder bay",
+      "queries": [
+        "real estate agent in alder bay"
+      ],
+      "intent": "local",
+      "location": "Alder Bay, OR",
+      "volume": {
+        "value": "T3",
+        "rank": 3,
+        "estimate": true,
+        "source": "fixture demand tier"
+      },
+      "targetPage": "/"
+    },
+    {
+      "id": "c-0-1",
+      "primaryQuery": "homes for sale in alder bay",
+      "queries": [
+        "homes for sale in alder bay"
+      ],
+      "intent": "local",
+      "location": "Alder Bay, OR",
+      "volume": {
+        "value": "T2",
+        "rank": 2,
+        "estimate": true,
+        "source": "fixture demand tier"
+      },
+      "targetPage": "/"
+    },
+    {
+      "id": "c-0-2",
+      "primaryQuery": "home value alder bay",
+      "queries": [
+        "home value alder bay"
+      ],
+      "intent": "local",
+      "location": "Alder Bay, OR",
+      "volume": {
+        "value": "T1",
+        "rank": 1,
+        "estimate": true,
+        "source": "fixture demand tier"
+      },
+      "targetPage": "/"
+    },
+    {
+      "id": "c-1-0",
+      "primaryQuery": "real estate agent in port wren",
+      "queries": [
+        "real estate agent in port wren"
+      ],
+      "intent": "local",
+      "location": "Port Wren, OR",
+      "volume": {
+        "value": "T3",
+        "rank": 3,
+        "estimate": true,
+        "source": "fixture demand tier"
+      },
+      "targetPage": "/"
+    },
+    {
+      "id": "c-1-1",
+      "primaryQuery": "homes for sale in port wren",
+      "queries": [
+        "homes for sale in port wren"
+      ],
+      "intent": "local",
+      "location": "Port Wren, OR",
+      "volume": {
+        "value": "T2",
+        "rank": 2,
+        "estimate": true,
+        "source": "fixture demand tier"
+      },
+      "targetPage": "/"
+    },
+    {
+      "id": "c-1-2",
+      "primaryQuery": "home value port wren",
+      "queries": [
+        "home value port wren"
+      ],
+      "intent": "local",
+      "location": "Port Wren, OR",
+      "volume": {
+        "value": "T1",
+        "rank": 1,
+        "estimate": true,
+        "source": "fixture demand tier"
+      },
+      "targetPage": "/"
+    },
+    {
+      "id": "c-2-0",
+      "primaryQuery": "real estate agent in quince hollow",
+      "queries": [
+        "real estate agent in quince hollow"
+      ],
+      "intent": "local",
+      "location": "Quince Hollow, OR",
+      "volume": {
+        "value": "T3",
+        "rank": 3,
+        "estimate": true,
+        "source": "fixture demand tier"
+      },
+      "targetPage": "/"
+    },
+    {
+      "id": "c-2-1",
+      "primaryQuery": "homes for sale in quince hollow",
+      "queries": [
+        "homes for sale in quince hollow"
+      ],
+      "intent": "local",
+      "location": "Quince Hollow, OR",
+      "volume": {
+        "value": "T2",
+        "rank": 2,
+        "estimate": true,
+        "source": "fixture demand tier"
+      },
+      "targetPage": "/"
+    },
+    {
+      "id": "c-2-2",
+      "primaryQuery": "home value quince hollow",
+      "queries": [
+        "home value quince hollow"
+      ],
+      "intent": "local",
+      "location": "Quince Hollow, OR",
+      "volume": {
+        "value": "T1",
+        "rank": 1,
+        "estimate": true,
+        "source": "fixture demand tier"
+      },
+      "targetPage": "/"
+    }
+  ]
+}
