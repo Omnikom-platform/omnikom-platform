@@ -95,7 +95,7 @@ async function buildInto({ root, out, live, templates }) {
   }
   const media = readMedia(path.join(client, 'media'));
   // credits.json with rows: one page lists every picture, linked in the footer's legal row (the plan's own /photo-credits/ page wins)
-  const CREDITS = '/photo-credits/', creditsPage = media.rows.length > 0 && !seen.has(CREDITS);
+  const CREDITS = '/photo-credits/', creditsPage = media.publicRows.length > 0 && !seen.has(CREDITS);
   if (creditsPage) entries.push({ route: CREDITS, type: 'legal', page: { route: CREDITS, type: 'legal', title: 'Photo credits', description: 'Who made each picture on this site and the licence it is used under.', h1: 'Photo credits', phrase: null, channel: null, form: null, sections: [{ kind: 'hero' }, { kind: 'prose' }] }, area: null, familyId: null });
   const index = makeIndex(plan, entries);
 
@@ -141,7 +141,7 @@ async function buildInto({ root, out, live, templates }) {
     dropped.push(...v.dropped);
     if (v.longLede) longLede.push(e.route);
     noSize.push(...v.noSize);
-    const rootCtx = { site, page: v.page, menus: menusFor(plan, e.route, { credits: media.rows.length > 0 }) };
+    const rootCtx = { site, page: v.page, menus: menusFor(plan, e.route, { credits: media.publicRows.length > 0 }) };
     let html;
     try {
       const main = v.sections.map((s) => render(partials['section-' + s.kind], [rootCtx, s], partials, 'section-' + s.kind)).join('\n');

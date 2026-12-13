@@ -94,6 +94,8 @@ ul, ol { margin: 0; padding: 0; }
 .hero:not(.has-img) h1 { max-width: 20ch; }
 .hero:not(.has-img) .lede { max-width: 60ch; }
 .hero:not(.has-img) + .sec, .hero:not(.has-img) + .prose-sec { padding-top: clamp(2.5rem, 5vw, 4rem); }
+/* a list of places or cards after it is its own band: the normal section gap, not the shorter text gap */
+.hero:not(.has-img) + .sec.areas-sec, .hero:not(.has-img) + .sec.cards-sec { padding-top: var(--sec); }
 
 /* sections */
 .sec { padding: var(--sec) 0; }
@@ -150,15 +152,16 @@ ul, ol { margin: 0; padding: 0; }
 .stats-sec:not(:has(.stats > li:nth-child(3))) .stats li { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.75rem; max-width: none; }
 
 /* tiles: cards, listings and people share one composition that fills every row by count (3 across, a last pair 6+6, a last single 12) */
-.tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 4vw, 3.5rem) var(--g); list-style: none; }
+.tiles { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(2rem, 4vw, 3.5rem) var(--g); align-items: start; list-style: none; }
 .tile { position: relative; display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
 .tile img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); }
 .is-people .tile img { aspect-ratio: 1 / 1; object-position: top center; max-width: 20rem; }
 .tile-body { min-width: 0; }
 .tile-body p { margin: 0.5rem 0 0; color: var(--muted); }
-.tile h3 a { text-decoration: none; }
+/* a card title that is a link looks like one: underlined like the other text links */
+.tile h3 a { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 0.2em; }
 .tile h3 a::after { content: ""; position: absolute; inset: 0; }
-.tile h3 a:hover { text-decoration: underline; }
+.tile h3 a:hover { text-decoration-thickness: 2px; }
 /* one person: a row beside the words (picture at most 240px), stacked on the phone (picture at most 200px and centred, name centred, text left) */
 @media (min-width: 600px) {
   .tiles.is-people > .tile:only-child { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: var(--g); }
@@ -263,7 +266,11 @@ textarea { min-height: 8rem; resize: vertical; }
 /* pictures: a card with a picture (areas, posts), a figure inside the words, the credit line */
 .area-list li.has-pic { flex: 1 1 14rem; max-width: 20rem; }
 .area-list li.has-pic a { display: block; }
-.area-list li.has-pic img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); margin-bottom: 0.6rem; }
+.area-list li.has-pic a, .area-list li.has-pic span { padding-top: 0; }
+.area-list li.has-pic img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); margin-bottom: 0.6rem; }
+@media (max-width: 600px) {
+  .area-list li.has-pic { flex-basis: 100%; max-width: none; }
+}
 .posts li.has-pic img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); }
 .prose-fig { margin: 2rem 0; }
 .prose-fig img { width: 100%; border-radius: var(--radius); }
@@ -296,7 +303,9 @@ textarea { min-height: 8rem; resize: vertical; }
   .tile:last-child:nth-child(3n + 1) { grid-column: span 12; flex-direction: row; align-items: center; gap: var(--g); }
   .tile:last-child:nth-child(3n + 1) img { width: 50%; aspect-ratio: 16 / 9; }
   .tile:nth-last-child(2):nth-child(3n + 1), .tile:last-child:nth-child(3n + 2) { grid-column: span 6; }
-  .tile:nth-child(3n + 2) { margin-top: 2.5rem; }
+  /* exactly four cards: 2 x 2, never 3 + 1 */
+  .tiles:has(> .tile:nth-child(4):last-child) > .tile { grid-column: span 6; flex-direction: column; align-items: stretch; margin-top: 0; }
+  .tiles:has(> .tile:nth-child(4):last-child) > .tile img { width: 100%; aspect-ratio: 4 / 3; }
   .quotes { grid-template-columns: repeat(12, minmax(0, 1fr)); }
   .quote:first-child { grid-column: 1 / 8; grid-row: 1 / span 3; }
   .quote:first-child p { font-size: var(--t4); }
