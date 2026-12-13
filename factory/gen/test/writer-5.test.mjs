@@ -167,10 +167,10 @@ test('the prompt SECTIONS block gives the heading of each section and the field 
   assert.match(block, /\/buy\/: hero, steps, areas, form \(a form; a steps section; no faq\)/, 'the old line stays');
   assert.match(block, /areas "Buying by town"/);
   assert.match(block, /steps "How it goes"/);
-  assert.match(block, /form "Start your search"[^\n]*Your name, Email, Phone, How can Marlow help\?/);
+  assert.match(block, /form "Start your search"[^\n]*Your name \(text\), Email \(email\), Phone \(tel\), How can Marlow help\? \(textarea\)/); // WRITER-6: label + type
   const fam = fake.calls.find((c) => c.routes.includes('/buy/alder-bay/')).prompt;
   assert.match(fam, /faq "Questions about Alder Bay"/);
-  assert.match(fam, /form "Ask about Alder Bay"[^\n]*Your name, Email, Phone, How can Marlow help\?/);
+  assert.match(fam, /form "Ask about Alder Bay"[^\n]*Your name \(text\), Email \(email\), Phone \(tel\), How can Marlow help\? \(textarea\)/);
   const sell = fake.calls.find((c) => c.routes.includes('/sell/')).prompt;
   assert.match(sell, /form "Get a price"[^\n]*(?!Your name)/);
   assert.match(buy, /already on the page/i, 'the block says a listed heading is not written again');
@@ -193,7 +193,7 @@ test('the playbook: the new phrase rule and four rules, W-PHRASE changed, W-HEAD
     'Never use the phrase to say what the person is: use the title from the facts ("broker", never "agent" for a broker).',
     'The first body sentence names the person or the office; "she", "he" or "they" come only after that.',
     'Do not write a heading that a section of the page already shows, and do not close the body with a contact section when the page has a form or a call-to-act section.',
-    "Ask the reader only for details the page's form has a field for.",
+    "The form's fields are listed so that you never ask for a detail the form lacks. Do not list, count or describe the fields; the reader sees the form.", // WRITER-6 replaced rule (iv)
     '- W-HEAD:', '- W-END:',
   ]) assert.ok(pb.includes(line), 'missing from playbook.md: ' + line);
   assert.ok(!/once at least, four times at most|at most 4 times in all|at least once and at most four times/.test(pb), 'the old 1-to-4 count is gone');
