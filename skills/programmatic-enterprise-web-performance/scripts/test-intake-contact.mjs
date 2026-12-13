@@ -106,6 +106,37 @@ async function scenarios(dir) {
       x = await intake("none");
       check("position: business.json holds the pointer \"position\": \"position.json\" and no copy of the position", x.b?.position === "position.json" && !("places" in x.b) && !("reach" in x.b), JSON.stringify(x.b?.position));
     }
+    // 6d. staff answers in position.json (STAFFANSWERS): intake takes each as answered (owner, told) and asks only what is truly missing; every value here is invented (TEST)
+    {
+      const row = (question, value, item = "") => ({ item, value, source: "told", question, confirmed_at: null, confirmed_by: null, confirmed_by_name: null });
+      const place = (id, o) => row("position.place", o, id);
+      const PLACES = [{ id: "p1", city: "Testville", state: "TS", kind: "served", profile: "unknown" }, { id: "p2", city: "Sampleton", state: "TS", kind: "branch", address: "1 Test Way, Sampleton, TS 00000", profile: "unknown" }];
+      const POSITION = { name: "TEST Staff Answers Co", position: { type: "business", site: "none", reach: "local", states: [], cities: [], serves: [], showsAddress: null, licenceStates: [], country: "US", language: "en", places: PLACES },
+        answers: [row("audience", "TEST buyers"), row("brand.constraints", ["TEST no hype"]), row("competitors", ["TEST Rival One", "TEST Rival Two"]), row("existing.searchConsole", false), row("goals", ["leads"]), row("kind", "lender"), row("launchState", "live"), row("offer", "TEST loans"),
+          place("p1", PLACES[0]), place("p2", PLACES[1]), row("position.profile", "unknown"), row("position.reach", "local"), row("position.site", "none"), row("position.type", "business")] };
+      let m = 0;
+      const withPos = async (pos, answers = null) => {
+        const folder = path.join(tmp, "sp" + m++);
+        fs.mkdirSync(folder, { recursive: true });
+        fs.writeFileSync(path.join(folder, "index.html"), PAGES.none);
+        W(path.join(folder, ".pewp", "position.json"), pos);
+        if (answers) W(path.join(folder, ".pewp", "intake-answers.json"), answers);
+        const r = await run("intake.mjs", [folder, "--cwd", tmp]);
+        const df = path.join(folder, ".pewp", "business.draft.json"), ff = path.join(folder, ".pewp", "intake-facts.json");
+        return { r, b: fs.existsSync(df) ? J(df) : null, facts: fs.existsSync(ff) ? J(ff) : null };
+      };
+      x = await withPos(POSITION);
+      const sb = x.b || {}, sp = sb.provenance || {};
+      check("staff answers: each plain answer in position.json (audience, offer, kind, goals, competitors, brand.constraints, existing.searchConsole, launchState) lands in the business, answered by the owner, not asked", sb.audience === "TEST buyers" && sb.offer === "TEST loans" && sb.kind === "lender" && isDeepStrictEqual(sb.goals, ["leads"]) && isDeepStrictEqual(sb.competitors, ["test rival one", "test rival two"]) && isDeepStrictEqual(sb.brand?.constraints, ["TEST no hype"]) && sb.existing?.searchConsole === false && sb.launchState === "live" && ["audience", "offer", "kind", "goals", "competitors", "brand.constraints", "existing.searchConsole", "launchState"].every((f) => sp[f] === "owner") && !(x.facts?.missing || []).some((f) => ["audience", "offer", "kind", "goals", "competitors", "brand.constraints", "existing.searchConsole", "launchState"].includes(f)), JSON.stringify([sb, sp, x.facts?.missing]));
+      check("staff answers: market.country and market.language come from position.country and position.language", sb.market?.country === "US" && sb.market?.language === "en" && !(x.facts?.missing || []).some((f) => f.startsWith("market")), JSON.stringify([sb.market, x.facts?.missing]));
+      check("staff answers: locations come from position.places (city, state; the address only on the branch row), in the business.json locations shape", isDeepStrictEqual(sb.locations, [{ name: "Testville, TS", address: null, serviceArea: [] }, { name: "Sampleton, TS", address: "1 Test Way, Sampleton, TS 00000", serviceArea: [] }]) && !(x.facts?.missing || []).includes("locations"), JSON.stringify(sb.locations));
+      check("staff answers: existing.businessProfile with position.profile \"unknown\" is answered as null, not asked", sb.existing?.businessProfile === null && !(x.facts?.missing || []).includes("existing.businessProfile"), JSON.stringify([sb.existing, x.facts?.missing]));
+      check("staff answers: the name comes from the top-level name in position.json, and the only fields still asked are the two a folder target cannot give (domain, existing.site)", sb.name === "TEST Staff Answers Co" && sp.name === "owner" && isDeepStrictEqual(x.facts?.missing, ["domain", "existing.site"]), JSON.stringify([sb.name, x.facts?.missing]));
+      x = await withPos(POSITION, { offer: "TEST other loans", market: { country: "GB" } });
+      check("staff answers: an intake-answers.json answer wins over the position answer for the same field; the other position fields stay", x.b?.offer === "TEST other loans" && x.b?.market?.country === "GB" && x.b?.market?.language === "en" && x.b?.audience === "TEST buyers", JSON.stringify([x.b?.offer, x.b?.market, x.b?.audience]));
+      x = await withPos({ ...POSITION, answers: POSITION.answers.filter((a) => a.question !== "offer" && a.question !== "audience") });
+      check("staff answers: a field neither the position nor the answers file holds is still asked (offer, audience)", x.r.code === 3 && ["offer", "audience"].every((f) => x.facts?.missing?.includes(f)) && !x.facts.missing.includes("kind"), JSON.stringify([x.r.code, x.facts?.missing]));
+    }
     // 7. the business still passes its own shape check
     const tvLib = await import(pathToFileURL(path.join(dir, "targets-validate.mjs")).href + "?" + Math.random());
     const vb = tvLib.validateBusiness(firstB || {});
@@ -131,6 +162,7 @@ const MUTANTS = [
   { name: "a row with no question text is dropped silently", patches: [{ file: IN, from: "if (row && !row.question?.question) throw new Error(", to: "if (false) throw new Error(" }], expect: [/^questions: a missing field whose row has no text/] },
   { name: "the domain answer not decided yet is refused", patches: [{ file: "profile-inputs.mjs", from: 'domainOrNotDecided: (v) => v === "not decided yet" || !!v,', to: "domainOrNotDecided: (v) => !!v && v !== \"not decided yet\"," }], expect: [/^domain: "not decided yet" is a valid answer/] },
   { name: "business.json has no position pointer", patches: [{ file: IN, from: 'b.position = "position.json";', to: "" }], expect: [/^position: business.json holds the pointer/] },
+  { name: "staff answers in position.json are not read", patches: [{ file: IN, from: "export function answersFromPosition(pos) {", to: "export function answersFromPosition(pos) { return {};" }], expect: [/^staff answers: each plain answer/, /^staff answers: market\.country/, /^staff answers: locations come/, /^staff answers: existing\.businessProfile/, /^staff answers: the name comes/] },
   { name: "a question text is kept in the table of intake.mjs", patches: [{ file: IN, from: "q = rowQuestion(row, { facts, cand });", to: 'q = { ...rowQuestion(row, { facts, cand }), question: "What is the business called (the name customers know)?" };' }], expect: [/^contract: a row added to the JSON/, /^questions: bare/] },
 ];
 

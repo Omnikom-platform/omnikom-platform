@@ -12,7 +12,7 @@ export async function takeTests({ check, cli }) {
   const POS = { answers: [{ question: 'test.name', item: '', value: 'TEST take', source: 'told' }], parts: [{ part: 'serp', mode: 'on', reason: null }] };
   const RUN = { id: ID, workspace_id: '22222222-2222-4222-8222-222222222222', slug: 'test-take', position: POS };
   const env = { STAGING_DB_URL: 'postgres://u:secret@db.staging.test:5432/postgres', OMNIKOM_TAKE_BEAT_MS: '30' };
-  const world = (queue, { failTake = false, failEnd = false, endAnswer = null } = {}) => {
+  const world = (queue, { failTake = false, failEnd = false, endAnswer = null, wsName = null } = {}) => {
     const sql = [];
     const spawn = (cmd, args, o) => {
       const input = String((o && o.input) || '');
@@ -21,6 +21,7 @@ export async function takeTests({ check, cli }) {
         if (failTake) return { status: 1, stdout: '', stderr: 'psql: error: connection to server failed: boom', error: undefined };
         return { status: 0, stdout: JSON.stringify([{ v: queue.length ? queue.shift() : null }]) + '\n', stderr: '' };
       }
+      if (wsName && /from public\.workspaces/.test(input)) return { status: 0, stdout: JSON.stringify([{ name: wsName }]) + '\n', stderr: '' };
       if (failEnd && /service\.run_end\(/.test(input)) return { status: 1, stdout: '', stderr: 'psql: error: could not end the run', error: undefined };
       if (endAnswer && /service\.run_end\(/.test(input)) return { status: 0, stdout: JSON.stringify([{ v: endAnswer }]) + '\n', stderr: '' };
       return { status: 0, stdout: '', stderr: '' };
@@ -44,6 +45,10 @@ export async function takeTests({ check, cli }) {
       && /service\.run_take\('w1'\)/.test(w.sql[0]) && w.sql.filter(s => /service\.run_end\(/.test(s)).length === 1 && /service\.run_end\('11111111-1111-4111-8111-111111111111'::uuid, 'w1', 'done', null\)/.test(w.sql.join('\n'))
       && existsSync(file) && JSON.stringify(JSON.parse(readFileSync(file, 'utf8'))) === JSON.stringify({ position: null, answers: POS.answers })
       && rn.calls.length === 1 && rn.calls[0].args.slice(1).join(' ') === 'seo run profile:test-take --client test-take --fresh', r.all.slice(0, 300)); }
+  // STAFFANSWERS: the client row's name is written as the top-level "name" of position.json (intake reads it); no row = no name key
+  { const w = world([RUN], { wsName: 'TEST Take Client' }), rn = runner(0), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, rn);
+    const file = join(r.skillDir, 'site-checks', 'test-take', '.pewp', 'position.json'), j = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+    said('position.json carries the workspace name from the client row as "name"', r.exit === 0 && j.name === 'TEST Take Client' && j.position === null && JSON.stringify(j.answers) === JSON.stringify(POS.answers) && w.sql.some(s => /from public\.workspaces/.test(s) && s.includes(RUN.workspace_id)), JSON.stringify(j)); }
   // a child that fails: the run ends failed with the exit and the last line; the command exits 1
   { const w = world([RUN]), rn = runner(1, 'noise\nstep serp FAILED'), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, rn);
     said('a failed seo run ends the run failed with its error line (exit 1)', r.exit === 1 && r.json.code === 'TAKE-FAILED' && /service\.run_end\('11111111[^']*'::uuid, 'w1', 'failed', 'seo run exit 1: step serp FAILED'\)/.test(w.sql.join('\n')), r.all.slice(0, 300)); }
