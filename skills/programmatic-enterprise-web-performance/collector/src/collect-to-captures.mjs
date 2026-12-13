@@ -140,6 +140,7 @@ export function writeTrendsCaptures(snapshot, pewpDir) {
 export function writeSocialCaptures(snapshot, pewpDir) {
   const dir = path.join(pewpDir, 'captures', 'social');
   const written = [];
+  fs.mkdirSync(dir, { recursive: true });   // SOCIAL-REASON: a run that found no profile still leaves the folder, so import-social runs and says why (SKIPPED), not "missing input"
   (snapshot.data.social || []).forEach((s) => {
     const handle = String(s.handle || 'profile').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40);
     const base = { platform: s.platform, profileUrl: s.profileUrl, capturedAt: new Date(s.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)' };
