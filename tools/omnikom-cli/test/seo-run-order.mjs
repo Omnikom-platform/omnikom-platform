@@ -9,10 +9,10 @@ export async function seoRunOrderTests({ check, lib }) {
   const dir = mkdtempSync(join(tmpdir(), 'omnikom-runorder-'));
   try {
     const big = join(dir, 'big.mjs');
-    writeFileSync(big, "const chunk = 'x'.repeat(4096); const t = setInterval(() => { for (let i = 0; i < 50; i++) process.stdout.write(chunk); }, 5); setTimeout(() => clearInterval(t), 20000);\n");
+    writeFileSync(big, "const chunk = 'x'.repeat(4096); for (let i = 0; i < 50; i++) process.stdout.write(chunk); setTimeout(() => process.exit(7), 400);\n");
     const kills = [];
     const guard = { isAlive: () => false, listProcs: () => [], killTree: () => {} };
-    const kill = pid => { kills.push(pid); try { process.kill(pid); } catch { /* gone already */ } };
+    const kill = pid => { kills.push(pid); };   // the kill does nothing: the step ends itself with exit code 7 (as a killed child on Windows ends with a code, not null), so only the runner's own rule can make the status null
     const r = await run_.runStep(guard, [process.execPath, big], { cwd: dir, env: process.env, timeout: 30000, graceMs: 200, kill, maxBuffer: 20000 });
     check('seo run order: a step that prints more than the buffer ends with status null and the reason (the runner then says "could not run", never a bare exit code) [seo-run-order]', r.status === null && r.error && /more than 64 MB/.test(r.error.message) && !r.timedOut, JSON.stringify({ status: r.status, error: r.error && r.error.message, timedOut: r.timedOut }));
     check('seo run order: the step is killed once, not at every chunk after the limit [seo-run-order]', kills.length === 1, 'kills: ' + kills.length);

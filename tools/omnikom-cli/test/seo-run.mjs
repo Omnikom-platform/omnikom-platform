@@ -430,13 +430,15 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     s = site(M(S('stuck', { script: 'scripts/hang.mjs', args: ['--id', 'stuck', '--pidfile', '{work}/pid'], timeoutMinutes: 0.05 }), S('goes-on')));
     const tStuck = Date.now();
     // the process list is a fake that names the grandchild (the pidfile) under the step's own pid: the real list is a PowerShell call that the netguard preload refuses
-    const grandOf = root => [{ pid: Number(existsSync(join(s.work, 'pid')) ? readFileSync(join(s.work, 'pid'), 'utf8') : 0), ppid: root, name: 'node', cmd: '' }];
+    const listedFor = [];
+    const grandOf = root => (listedFor.push(root), [{ pid: Number(existsSync(join(s.work, 'pid')) ? readFileSync(join(s.work, 'pid'), 'utf8') : 0), ppid: root, name: 'node', cmd: '' }]);
     r = await run(s, [], {}, { killTree: () => false, graceMs: 3000, listProcs: grandOf });
     const stuckMs = Date.now() - tStuck;
     const stuckPid = Number(existsSync(join(s.work, 'pid')) ? readFileSync(join(s.work, 'pid'), 'utf8') : 0);
     const stuckLog = JSON.parse(readFileSync(join(s.pewp, 'seo-run.json'), 'utf8')).steps.find(x => x.id === 'stuck');
     check('seo run: a process that survives the kill settles the step as FAILED within timeout + grace (not at the 90 s the process lives), naming its pids; the independent step goes on', row(r, 'stuck').state === 'FAILED' && row(r, 'stuck').detail.startsWith('timeout after 0.05 min; the process tree did not exit after the kill (pids ') && stuckMs < 45000 && stuckPid > 0 && row(r, 'stuck').leftover.includes(stuckPid) && row(r, 'goes-on').state === 'RUN' && r.exit === 1, JSON.stringify([row(r, 'stuck'), stuckMs, stuckPid]));
     check('seo run: the run log records the pids that did not exit', stuckLog && JSON.stringify(stuckLog.leftover) === JSON.stringify(row(r, 'stuck').leftover) && stuckLog.state === 'FAILED', JSON.stringify(stuckLog));
+    check('seo run: the step\'s descendants are looked for in the process list the test hands, with the step\'s own pid [seo-run]', listedFor.length >= 1 && listedFor.every(p => Number.isInteger(p) && p > 0), JSON.stringify(listedFor));
     for (const p of row(r, 'stuck').leftover || []) if (pidAlive(p)) guard.killTree(p);
 
     // ================================================================ order, parallel, one step per host, heavy one at a time
