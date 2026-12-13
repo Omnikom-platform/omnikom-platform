@@ -91,7 +91,7 @@ await t("H3 Bing related searches are their own kind: captures/related/<seed>.bi
   const j = JSON.parse(fs.readFileSync(path.join(d, "captures", "related", f[0]), "utf8"));
   eq([j.seed, j.engine, j.kind, j.method, j.related], ["homes in sampleton", "bing", "related-searches", "typed-then-results", ["a", "b"]]);
   eq("suggestions" in j, false); eq(/results page/.test(j.browser) && !/own box/.test(j.browser), true, j.browser);
-  const main = code("work-lane.mjs").split("async function main")[1];
+  const main = code("work-lane.mjs").split("export async function relatedInPool")[1];
   eq(/putRelatedRows\(/.test(main) && !/putSuggestRows\(\{[^}]*engine: "bing"/.test(main), true);
 });
 await t("H4 Bing Maps local rank is read by the collector (bing-local.mjs, mapsGrid; client-plan.mjs:91): the lane names it and does not call it BLOCKED", () => {
