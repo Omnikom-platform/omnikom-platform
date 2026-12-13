@@ -133,6 +133,29 @@ export async function adsByTyping({ conn, pewp, lines, reach = reachEngine, type
   }
   return { asked: lines.length, wrote, left, stops };
 }
+// CHROME-SWAP-2 (owner 2026-12-13 19:30): the Bing related searches run in a warm Chrome profile of the pool on a US exit (withWarmEdge, as read-bing), never in the signed-in work browser (no workPort).
+export const drv = {
+  launch: async (opts, work, deps) => (await import("../collector/src/us-browser-reader.mjs")).withWarmEdge(opts, work, deps),
+  vantage: () => import("./vantage.mjs"),
+};
+export async function relatedInPool({ ctx, seeds, station, deadline, out, lanes, d = drv, rel = {} }) {
+  try {
+    const s = await station("bing related searches", () => d.launch({}, async (_c, { port, exit, runId }) => {
+      const V = await d.vantage(); let cdp = null, tab = null; const opened = [];
+      try {
+        cdp = await V.connect(port); tab = await V.openPlain(cdp, START_PAGE);
+        const conn = V.tabConn(cdp, tab.sessionId, tab.targetId, opened);
+        return { ...(await relatedByTyping({ conn, engine: "bing", phrases: seeds, deadline, ...rel })), asked: seeds.length, exit: exit || null, profile: runId || null };
+      } finally { if (tab) await V.closePage(cdp, tab.targetId); for (const id of opened) await V.closePage(cdp, id); cdp?.close(); }
+    }, rel.poolDeps));
+    out.parts.bingRelated = { seeds: seeds.length, kept: s.rows.length, setAside: s.set.length, exit: s.exit, profile: s.profile, rows: s.rows, set: s.set };   // the pool exit and profile the read leased (the lane line names them)
+    const b = ctx.business || J(path.join(ctx.pewp, "business.json")) || {}, places = allPlaces(ctx, (n) => readStep(ctx, n));
+    putRelatedRows({ pewp: ctx.pewp, rows: s.rows, language: b?.market?.language || "en", places });
+    fs.writeFileSync(path.join(lanes, "work-bing-related.json"), JSON.stringify(out.parts.bingRelated, null, 1) + "\n");
+  } catch (e) { const w = /^(WAIT|BLOCKED)/.test(e.message); out.blocked.push(blockedLine("Bing related searches", w ? e.message : "the Chrome pool read failed: " + String(e.message || e).slice(0, 100), w ? "the phrase sheet and omnikom phrases ok" : "a warm Chrome profile in the pool (omnikom warm), then run again")); }
+}
+// the lane's last line; the related searches name the Chrome pool exit and profile they leased
+export const workLaneLine = (out, secs) => { const r = out.parts.bingRelated || {}; return "WORK LANE: " + (r.kept ?? 0) + " seeds with suggestions" + (r.exit ? ", bing related in the Chrome pool" + " exit=" + r.exit + " profile=" + r.profile : "") + ", bing results: " + (out.parts.bingResults?.last || "not run") + ", " + out.blocked.length + " BLOCKED lines, " + out.stops.length + " stops, " + secs + " s"; };
 async function main() {
   const argv = process.argv.slice(2), usage = "usage: node work-lane.mjs <url> [--cwd DIR] [--max-seeds N] [--related]";
   const val = (n) => { const i = argv.indexOf("--" + n); return i >= 0 ? argv[i + 1] : null; };
@@ -141,30 +164,15 @@ async function main() {
   const out = { startedAt: new Date(t0).toISOString(), parts: {}, blocked: [], stops: [], stations: [] };
   const lanes = path.join(ctx.pewp, "lanes"); fs.mkdirSync(lanes, { recursive: true });
   const station = async (name, fn) => { const x = await runStation(name, fn, { stops: out.stops }); out.stations.push(x.row); if (x.error) throw new Error(x.error); return x.result; };   // a row per station for run-timing.json
-  const { workPort } = await import("./work-browser.mjs");
-  let port = null; try { port = Number(await workPort()) || null; } catch {}
-  if (!port) out.blocked.push(blockedLine("the work browser", "it is not open", "node work-browser.mjs open"));
-  else {
-    const V = await import("./vantage.mjs");
-    let cdp = null, tab = null; const opened = [];
-    if (argv.includes("--related")) try {   // the related searches of the sheet's Bing phrases: the fallback for what the request lane left, opt-in
-      const seeds = sheetBingPhrases(ctx.pewp).slice(0, Number(val("max-seeds")) || 80);
-      cdp = await V.connect(port);
-      tab = await V.openPlain(cdp, START_PAGE);
-      const conn = V.tabConn(cdp, tab.sessionId, tab.targetId, opened);
-      const s = await station("bing related searches", async () => ({ ...(await relatedByTyping({ conn, engine: "bing", phrases: seeds, deadline })), asked: seeds.length }));
-      out.parts.bingRelated = { seeds: seeds.length, kept: s.rows.length, setAside: s.set.length, rows: s.rows, set: s.set };
-      const b = ctx.business || J(path.join(ctx.pewp, "business.json")) || {}, places = allPlaces(ctx, (n) => readStep(ctx, n));
-      putRelatedRows({ pewp: ctx.pewp, rows: s.rows, language: b?.market?.language || "en", places });
-      fs.writeFileSync(path.join(lanes, "work-bing-related.json"), JSON.stringify(out.parts.bingRelated, null, 1) + "\n");
-    } catch (e) { out.blocked.push(blockedLine("Bing related searches", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
-    finally { if (tab) await V.closePage(cdp, tab.targetId); for (const id of opened) await V.closePage(cdp, id); cdp?.close(); }
-    else out.parts.bingRelated = { note: "asked only with --related (Bing related searches, typed)" };
-    if (argv.includes("--ads")) { let c2 = null, t2 = null; const opened2 = []; try {   // the ads library, reached by name, one advertiser typed per sheet line
+  if (argv.includes("--related")) await relatedInPool({ ctx, seeds: sheetBingPhrases(ctx.pewp).slice(0, Number(val("max-seeds")) || 80), station, deadline, out, lanes });
+  else out.parts.bingRelated = { note: "asked only with --related (Bing related searches, typed)" };
+  {
+    if (argv.includes("--ads")) { const { workPort } = await import("./work-browser.mjs"); let port = null; try { port = Number(await workPort()) || null; } catch {}
+      if (!port) out.blocked.push(blockedLine("the ads library", "the work browser is not open", "node work-browser.mjs open")); else { const V = await import("./vantage.mjs"); let c2 = null, t2 = null; const opened2 = []; try {   // the ads library, reached by name, one advertiser typed per sheet line
       c2 = await V.connect(port); t2 = await V.openPlain(c2, START_PAGE);
       const a = await station("ads library", () => adsByTyping({ conn: V.tabConn(c2, t2.sessionId, t2.targetId, opened2), pewp: ctx.pewp, lines: adsAdvertisers(ctx.pewp), deadline }));
       out.parts.ads = { asked: a.asked, wrote: a.wrote, left: a.left };    } catch (e) { out.blocked.push(blockedLine("the ads library", /^(WAIT|BLOCKED)/.test(e.message) ? e.message : "the work browser tab failed: " + String(e.message || e).slice(0, 100), /^(WAIT|BLOCKED)/.test(e.message) ? "the phrase sheet and omnikom phrases ok" : "node work-browser.mjs open, then run again")); }
-    finally { if (t2) await V.closePage(c2, t2.targetId); for (const id of opened2) await V.closePage(c2, id); c2?.close(); } }
+    finally { if (t2) await V.closePage(c2, t2.targetId); for (const id of opened2) await V.closePage(c2, id); c2?.close(); } } }
     if (Date.now() < deadline) {
       const r = (await station("bing results", async () => { const x = spawnSync(process.execPath, [path.join(HERE, "read-bing.mjs"), argv[0], "--cwd", val("cwd") || process.cwd()], { encoding: "utf8", timeout: Math.max(60000, deadline - Date.now()) }); const ls = String(x.stdout || "").trim().split("\n"); if (/stopped|stop until|robot|429|403/i.test(ls[ls.length - 1] || "")) out.stops.push({ host: "www.bing.com", reason: ls[ls.length - 1] }); return { ...x, state: x.status ? "NOT MEASURED" : undefined }; }));
       const lines = String(r.stdout || "").trim().split("\n"); out.parts.bingResults = { exit: r.status, last: lines[lines.length - 1] || String(r.error || "") };
@@ -175,6 +183,6 @@ async function main() {
   out.readElsewhere = READ_ELSEWHERE.map(([what, why]) => what + " - " + why);
   out.endedAt = new Date().toISOString();
   fs.writeFileSync(path.join(lanes, "work.json"), JSON.stringify(out, null, 1) + "\n");
-  console.log("WORK LANE: " + (out.parts.bingRelated?.kept ?? 0) + " seeds with suggestions, bing results: " + (out.parts.bingResults?.last || "not run") + ", " + out.blocked.length + " BLOCKED lines, " + out.stops.length + " stops, " + Math.round((Date.now() - t0) / 1000) + " s");
+  console.log(workLaneLine(out, Math.round((Date.now() - t0) / 1000)));
 }
 if (isMain(import.meta.url)) main().catch((e) => { console.error("FAILED: " + e.message); process.exit(1); });

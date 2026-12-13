@@ -139,6 +139,10 @@ test('j: no search-engine read (read-bing, us-browser-reader, the ai-ask clean l
   for (const rel of ['../../scripts/read-bing.mjs', '../src/us-browser-reader.mjs', '../../scripts/clean-browser.mjs', '../../scripts/lib-warm-pool.mjs', '../src/kept-profile.mjs']) {
     assert.doesNotMatch(code(rel), /omnikom-audit-browser|work-browser\.mjs|direct-browser\.mjs|workPort|directPort|auditDir/, rel);
   }
+  // CHROME-SWAP-2: work-lane.mjs too, except its ads library block (not a search engine; the only reader that still asks the work browser)
+  const wl = code('../../scripts/work-lane.mjs'), a = wl.indexOf('if (argv.includes("--ads"))'), b = wl.indexOf('if (Date.now() < deadline)', a);
+  assert.ok(a > 0 && b > a, 'work-lane anchors');
+  assert.doesNotMatch(wl.slice(0, a) + wl.slice(b), /omnikom-audit-browser|work-browser\.mjs|direct-browser\.mjs|workPort|directPort|auditDir/, 'work-lane.mjs');
   assert.equal(path.win32.basename(cleanDir({ LOCALAPPDATA: 'C:/x' })), 'omnikom-chrome-ai');   // the clean lane's own folder, never the audit profile
 });
 
