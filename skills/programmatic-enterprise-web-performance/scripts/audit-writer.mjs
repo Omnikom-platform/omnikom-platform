@@ -63,15 +63,16 @@ export async function write(io, argv) {
   const model = opt("--model", row?.model), effort = opt("--effort", row?.effort), minutes = Number(opt("--timeout-min", 15));
   if ((model !== undefined && (!model || String(model).startsWith("--"))) || (effort !== undefined && (!effort || String(effort).startsWith("--"))) || !(minutes > 0)) return usage("an option has no usable value");
   let loc; try { loc = locate(key, { cwd }); } catch (e) { return usage(e.message); }
-  const pewp = loc.pewp, blocked = (what, unblocks) => { out("BLOCKED: " + what + " | unblocks: " + unblocks); return 3; };
+  // a file is never deleted here: an older answer is overwritten with an empty object (and a missing one is written as one), so a failed or skipped run leaves no readable answer (writer/run.json says what happened)
+  const pewp = loc.pewp, outputs = ["writer.json", "writer.sheet.json", "writer.answer.json"].map((f) => path.join(pewp, f)), clear = () => { for (const f of outputs) fs.writeFileSync(f, "{}\n"); };   // also where none was before: the copy builder reads {} as a writer that ran and wrote nothing, and holds the copy
+  // every stop clears an older answer too (a stop before the ask left the last run's answer for the copy to print), when the run's folder is there
+  const blocked = (what, unblocks) => { if (fs.existsSync(pewp)) clear(); out("BLOCKED: " + what + " | unblocks: " + unblocks); return 3; };
   if (!model || !effort) return blocked("schemas/models.json has no model and effort for audit-writer or analysis-judge", "add the keys audit-writer and audit-writer.effort to schemas/models.json");
   const fixes = io.fixes(), fixProblem = fixesProblem(fixes);
   if (fixProblem) return blocked("client-copy/fixes.json: " + fixProblem, "give that fix an evidence list of known topics in client-copy/fixes.json");
   let profile = null; try { profile = JSON.parse(fs.readFileSync(path.join(pewp, "profile.json"), "utf8").replace(/^\uFEFF/, "")); } catch { /* none */ }
   if (!isObj(profile)) return blocked("there is no profile (" + norm(path.join(pewp, "profile.json")) + ")", "run client-profile first");
 
-  // a file is never deleted here: an older answer is overwritten with an empty object (and a missing one is written as one), so a failed or skipped run leaves no readable answer (writer/run.json says what happened)
-  const outputs = ["writer.json", "writer.sheet.json", "writer.answer.json"].map((f) => path.join(pewp, f)), clear = () => { for (const f of outputs) fs.writeFileSync(f, "{}\n"); };   // also where none was before: the copy builder reads {} as a writer that ran and wrote nothing, and holds the copy
   const startedAt = new Date(io.now()).toISOString();
   const topicStations = stationsGathered(profile).filter((s) => TOPICS.includes(s.id)), gatheredStations = topicStations.map((s) => s.id);
   const chartKinds = Object.keys(CHART_KINDS).filter((k) => gatheredStations.includes(CHART_KINDS[k]));

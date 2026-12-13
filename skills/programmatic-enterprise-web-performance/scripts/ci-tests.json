@@ -50,6 +50,7 @@
   { "file": "test-client-copy-pdf.mjs", "plain": [], "mutants": ["--mutants"], "weight": 128 },
   { "file": "test-copy-steps.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-next-step.mjs", "plain": [], "mutants": [], "weight": 1 },
+  { "file": "test-area4-report.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-copy-rules.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-copy-design.mjs", "plain": [], "mutants": ["--mutants"], "weight": 73 },
   { "file": "test-copy-gates.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
