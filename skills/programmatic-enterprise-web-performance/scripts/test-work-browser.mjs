@@ -13,13 +13,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 
 const DIR = "C:\\Users\\x\\AppData\\Local\\omnikom-audit-browser";
-const EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";   // the owner's own browser in the process-line checks
-const CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";   // CHROME-SWAP: the browser work-browser starts
+const EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
 const AUDIT_LINE = '"' + EDGE + '" --user-data-dir="' + DIR + '" --proxy-server=socks5://127.0.0.1:1081 --no-first-run about:blank';
 const OWNER_LINE = '"' + EDGE + '" --no-startup-window --win-session-start';
 const RENDERER_LINE = '"' + EDGE + '" --type=renderer --user-data-dir="' + DIR + '" --lang=en-US';
 const TRACE_US = "fl=1\nip=34.42.198.254\nloc=US\ncolo=SJC\n";
-const NINE = ["--remote-debugging-port=0", "--proxy-server=socks5://127.0.0.1:1081", "--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--new-window", "--window-size=1300,900", "chrome://newtab/"];
+const NINE = ["--remote-debugging-port=0", "--proxy-server=socks5://127.0.0.1:1081", "--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--new-window", "--window-size=1300,900", "edge://newtab/"];
 
 // A world of fakes. o: procs [{pid, commandLine}], answering [ports], tunnel (bool), trace, politeWorks, activeAge (ms before the spawn the DevToolsActivePort was written; null = fresh)
 function world(home, o = {}) {
@@ -31,7 +30,7 @@ function world(home, o = {}) {
     now: () => w.T,
     sleep: async (ms) => { w.T += ms; },
     log: (l) => w.lines.push(l),
-    chromeExe: () => CHROME,
+    edgeExe: () => EDGE,
     keyPath: () => "C:\\Users\\x\\.ssh\\omnikom-us-vantage",
     keyExists: () => true,
     listProcs: async () => w.procs.filter((p) => w.alive.has(p.pid)).map((p) => ({ pid: p.pid, ppid: p.ppid ?? 1, created: p.created ?? 1000 })),
@@ -128,7 +127,7 @@ async function scenarios(dir) {
     w = world(home("f"), { procs: [] });
     code = await wb.run(["open"], w.io);
     const sp = w.spawned[0];
-    check("open: the spawn gets the nine args, no --headless, keepState true, the audit folder and Chrome", code === 0 && sp && JSON.stringify(sp.opts.args) === JSON.stringify(NINE) && !sp.opts.args.some((a) => /headless/.test(a)) && sp.flags?.keepState === true && sp.opts.dir === DIR && sp.opts.exe === CHROME, JSON.stringify({ code, sp }));
+    check("open: the spawn gets the nine args, no --headless, keepState true, the audit folder and Edge", code === 0 && sp && JSON.stringify(sp.opts.args) === JSON.stringify(NINE) && !sp.opts.args.some((a) => /headless/.test(a)) && sp.flags?.keepState === true && sp.opts.dir === DIR && sp.opts.exe === EDGE, JSON.stringify({ code, sp }));
     const st = stateOf("f");
     check("open: the state file holds pid, port read back, startedAt and dir; the lines say port and exit, and the failed logon count",
       st && st.port === 9222 && st.pid === 4242 && st.dir === DIR && !!st.startedAt && w.lines.includes("work browser: open on port 9222 (US exit 34.42.198.254)") && w.lines.some((l) => /^failed logons: before 0, after 0$/.test(l)), JSON.stringify({ st, lines: w.lines }));
@@ -149,7 +148,7 @@ async function scenarios(dir) {
 
     w = world(home("h2"), { procs: [], activeAge: 5000, startedAlive: true });
     code = await wb.run(["open"], w.io);
-    check("open: when the wait runs out it says the Chrome it started is still running (pid) when it is", code === 3 && /the Chrome it started is still running: pid 4242 \| unblocks: /.test(w.lines[w.lines.length - 1]), JSON.stringify({ code, lines: w.lines }));
+    check("open: when the wait runs out it says the Edge it started is still running (pid) when it is", code === 3 && /the Edge it started is still running: pid 4242 \| unblocks: /.test(w.lines[w.lines.length - 1]), JSON.stringify({ code, lines: w.lines }));
 
     // 7. status and close
     w = world(home("i"), {});

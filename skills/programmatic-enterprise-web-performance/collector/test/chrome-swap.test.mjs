@@ -10,9 +10,7 @@ import { withEdge } from '../src/us-browser-reader.mjs';
 import { START_PAGE } from '../../scripts/lib-reach-engine.mjs';
 import { makeWarmPool, profileName } from '../../scripts/lib-warm-pool.mjs';
 import { chromeExe, signedInAccount } from '../../scripts/lib-main.mjs';
-import { openBrowser, realIo as cleanIo } from '../../scripts/clean-browser.mjs';
-import { realIo as directIo } from '../../scripts/direct-browser.mjs';
-import { realIo as workIo } from '../../scripts/work-browser.mjs';
+import { openBrowser, realIo as cleanIo, cleanDir } from '../../scripts/clean-browser.mjs';
 import { CODES } from '../src/errors.mjs';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'chrome-swap-'));
@@ -121,22 +119,27 @@ test('g: the ai-ask clean lane launches Chrome with no proxy on its own fresh lo
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('h: direct-browser, work-browser, vantage and cdp-measure find Chrome through chromeExe(), never an Edge path', async () => {
+test('h: vantage and cdp-measure find Chrome through chromeExe(), never an Edge path (direct-browser and work-browser stay on Edge: AUDIT head 20:33)', async () => {
   const root = tmp();
   try {
     const exe = path.join(root, 'chrome.exe'); fs.writeFileSync(exe, '');
     const edge = path.join(root, 'msedge.exe'); fs.writeFileSync(edge, '');
-    for (const [name, mk] of [['direct-browser', directIo], ['work-browser', workIo]]) {
-      assert.equal(typeof mk({}).chromeExe, 'function', name + ': io.chromeExe');
-      assert.equal(mk({ CHROME_PATH: exe }).chromeExe(), exe, name);
-      assert.doesNotMatch(String(mk({ CHROME_PATH: edge, LOCALAPPDATA: path.join(root, 'none') }).chromeExe()), /msedge/i, name + ': an Edge CHROME_PATH is never taken');
-    }
-    for (const f of ['direct-browser.mjs', 'work-browser.mjs', 'vantage.mjs', 'cdp-measure.mjs']) {
+    assert.equal(chromeExe({ CHROME_PATH: exe }), exe);
+    assert.doesNotMatch(String((() => { try { return chromeExe({ CHROME_PATH: edge, LOCALAPPDATA: path.join(root, 'none') }); } catch { return ''; } })()), /msedge/i, 'an Edge CHROME_PATH is never taken');
+    for (const f of ['vantage.mjs', 'cdp-measure.mjs']) {
       const src = fs.readFileSync(new URL('../../scripts/' + f, import.meta.url), 'utf8');
       assert.doesNotMatch(src, /msedge|EDGE_PATH|edgeExe/i, f + ' names an Edge launch path');
       assert.match(src, /chromeExe\(/, f + ' uses chromeExe()');
     }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('j: no search-engine read (read-bing, us-browser-reader, the ai-ask clean lane, the pool) ever opens omnikom-audit-browser or asks the work or direct browser', () => {
+  const code = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
+  for (const rel of ['../../scripts/read-bing.mjs', '../src/us-browser-reader.mjs', '../../scripts/clean-browser.mjs', '../../scripts/lib-warm-pool.mjs', '../src/kept-profile.mjs']) {
+    assert.doesNotMatch(code(rel), /omnikom-audit-browser|work-browser\.mjs|direct-browser\.mjs|workPort|directPort|auditDir/, rel);
+  }
+  assert.equal(path.win32.basename(cleanDir({ LOCALAPPDATA: 'C:/x' })), 'omnikom-chrome-ai');   // the clean lane's own folder, never the audit profile
 });
 
 test('i: the engine error rows for a browser launch or drop name Chrome, not Edge; the codes stay', () => {

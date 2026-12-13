@@ -35,10 +35,10 @@ const WHY = {
   "pewp-clean-edge": "PEWP clean browser: logged-out ai-clean profile Edge, no proxy, debugging port on 127.0.0.1",
   "pewp-vantage-edge": "PEWP vantage browser: US vantage Edge profile with a debugging port on 127.0.0.1",
 };
-const COMMON = ["--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--new-window", "--window-size=1300,900", "chrome://newtab/"];
+const COMMON = ["--disable-features=msImplicitSignin", "--disable-sync", "--no-first-run", "--no-default-browser-check", "--new-window", "--window-size=1300,900", "edge://newtab/"];   // work and direct stay Edge on its own start page, as on 2cfb091a (AUDIT head 20:33)
 const WORK_ARGS = ["--remote-debugging-port=0", "--proxy-server=socks5://127.0.0.1:1081", ...COMMON];
 const DIRECT_ARGS = ["--remote-debugging-port=0", ...COMMON];
-const CLEAN_ARGS = DIRECT_ARGS.filter((a) => !/msImplicitSignin/.test(a));   // Chrome has no Edge sign-in flag
+const CLEAN_ARGS = DIRECT_ARGS.filter((a) => !/msImplicitSignin/.test(a)).map((a) => (a === "edge://newtab/" ? "chrome://newtab/" : a));   // Chrome has no Edge sign-in flag; it opens on its own start page
 const SSH_ARGS = ["-i", KEY, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30", "-D", "127.0.0.1:1081", "-N", `vantage@${IP}`];
 const VANTAGE_ARGS = ["--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--no-default-browser-check", "--disable-sync", "--disable-extensions", "--lang=en-US", "--window-size=1280,900", "chrome://newtab/"];
 const keepArgs = (name, exe, args) => ["keep", name, "--why", WHY[name], "--", exe, ...args];
@@ -127,7 +127,7 @@ async function scenarios(dir) {
     let w = world(wb, tmp, "w1"); let code = await wb.run(["open"], w.io);
     check("work: open exits 0 and starts exactly two keeps, the ssh tunnel first, then the Edge, and nothing else", code === 0 && w.runs.length === 2 && w.runs[0].args[1] === "pewp-work-ssh" && w.runs[1].args[1] === "pewp-work-edge" && w.runs.every((r) => r.cmd === PROC && r.args[0] === "keep"), JSON.stringify({ code, lines: w.lines, runs: w.runs.map((r) => r.args.slice(0, 2)) }));
     check("work: the ssh keep args are exactly `keep pewp-work-ssh --why <text> -- <ssh.exe> <the tunnel args>`", JSON.stringify(w.keep("pewp-work-ssh")?.args) === JSON.stringify(keepArgs("pewp-work-ssh", SSH, SSH_ARGS)), JSON.stringify(w.keep("pewp-work-ssh")?.args));
-    check("work: the Edge keep args are exactly `keep pewp-work-edge --why <text> -- <msedge.exe> --user-data-dir=<audit dir> <the nine args>`", JSON.stringify(w.keep("pewp-work-edge")?.args) === JSON.stringify(keepArgs("pewp-work-edge", CHROME, [`--user-data-dir=${w.prof}`, ...WORK_ARGS])), JSON.stringify(w.keep("pewp-work-edge")?.args));
+    check("work: the Edge keep args are exactly `keep pewp-work-edge --why <text> -- <msedge.exe> --user-data-dir=<audit dir> <the nine args>`", JSON.stringify(w.keep("pewp-work-edge")?.args) === JSON.stringify(keepArgs("pewp-work-edge", EDGE, [`--user-data-dir=${w.prof}`, ...WORK_ARGS])), JSON.stringify(w.keep("pewp-work-edge")?.args));
     check("work: the state file keeps the Edge keep's pid (5151), not the ssh keep's (6161), and the port", w.state()?.pid === 5151 && w.state()?.port === 9222, JSON.stringify(w.state()));
     w = world(wb, tmp, "w2", { tunnel: true }); code = await wb.run(["open"], w.io);
     check("work: a tunnel that is already up starts no ssh keep, only the Edge keep", code === 0 && w.runs.length === 1 && w.runs[0].args[1] === "pewp-work-edge", JSON.stringify({ code, runs: w.runs.map((r) => r.args.slice(0, 2)) }));
@@ -148,7 +148,7 @@ async function scenarios(dir) {
     for (const [file, label, name, stateHome, profKey] of [["direct-browser.mjs", "direct", "pewp-direct-edge", "DIRECT", "direct"], ["clean-browser.mjs", "clean", "pewp-clean-edge", "CLEAN", "clean"]]) {
       const mod = safe(await imp(file));
       let x = world(mod, tmp, label + "1"); let c = await mod.run(["open"], x.io);
-      check(`${label}: open exits 0 and runs exactly one keep with the exact args \`keep ${name} --why <text> -- <msedge.exe> --user-data-dir=<profile> <the eight args, no proxy>\``, c === 0 && x.runs.length === 1 && JSON.stringify(x.runs[0].args) === JSON.stringify(keepArgs(name, CHROME, [`--user-data-dir=${x.prof}`, ...(label === "clean" ? CLEAN_ARGS : DIRECT_ARGS)])) && x.runs[0].cmd === PROC, JSON.stringify({ c, lines: x.lines, runs: x.runs.map((r) => r.args) }));
+      check(`${label}: open exits 0 and runs exactly one keep with the exact args \`keep ${name} --why <text> -- <msedge.exe> --user-data-dir=<profile> <the eight args, no proxy>\``, c === 0 && x.runs.length === 1 && JSON.stringify(x.runs[0].args) === JSON.stringify(keepArgs(name, label === "clean" ? CHROME : EDGE, [`--user-data-dir=${x.prof}`, ...(label === "clean" ? CLEAN_ARGS : DIRECT_ARGS)])) && x.runs[0].cmd === PROC, JSON.stringify({ c, lines: x.lines, runs: x.runs.map((r) => r.args) }));
       check(`${label}: the state file keeps the pid that keep printed (${PID[name]}) and the port`, x.state()?.pid === PID[name] && x.state()?.port === 9222, JSON.stringify(x.state()));
       x = world(mod, tmp, label + "2", { exists: procMissing }); c = await mod.run(["open"], x.io);
       check(`${label}: proc.exe missing is BLOCKED, exit 3, the last line names build.cmd, nothing is run, no state`, c === 3 && /^BLOCKED: .+ \| unblocks: build .*build\.cmd$/.test(x.last()) && x.last().includes(BUILD) && x.runs.length === 0 && x.state() === null, JSON.stringify({ c, last: x.last(), st: x.state() }));

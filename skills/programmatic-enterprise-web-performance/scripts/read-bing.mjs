@@ -22,7 +22,7 @@
 // Exit 0 = at least one capture read or already there. 3 = BLOCKED (nothing could be read, a wall that did not clear, no work browser, no description). 2 = usage or a bad pace block.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { connect, openPlain, evalIn, closePage, looksLikeRobotCheck, aiWallReason, GAP_MS, reachInTab } from "./vantage.mjs";
 import { START_PAGE, typeQuery } from "./lib-reach-engine.mjs";
 import { sheetPhrases } from "./lib-phrase-sheet.mjs";
@@ -161,7 +161,9 @@ const conn = (cdp, tab) => ({ send: (m, p) => cdp.send(m, p, tab.sessionId) });
 const reachBing = (cdp, tab, name = "bing") => reachInTab(cdp, tab.sessionId, name);
 const typeIn = (cdp, tab, query) => typeQuery(conn(cdp, tab), query);
 export const drv = {
-  workPort: async () => (await import("./work-browser.mjs")).workPort(),
+  // CHROME-SWAP follow-up (AUDIT head 20:33): the read runs in a warm Chrome profile of the pool on a US exit (withWarmEdge, chrome.exe), never in the signed-in work browser.
+  // reader: the path of us-browser-reader.mjs; run() passes opts.reader (a test's mutant copy of scripts/ has no collector/ beside it).
+  launch: async (opts, work, deps, reader) => (await import(pathToFileURL(reader || path.join(here, "..", "collector", "src", "us-browser-reader.mjs")).href)).withWarmEdge(opts, work, deps),
   connect, openPlain, evalIn, closePage, reach: reachBing, type: typeIn,
   // owner 2026-12-02: the sanctioned recovery — tick the checkbox, else hard-refresh, else restart the tab, keyed on the page's HTTP status; never a 24 h stop. Returns { outcome, tab } (tab may be a fresh one after a restart).
   recover: async (cdp, tab, query) => {
@@ -233,10 +235,9 @@ export async function run(argv, opts = {}) {
   const restLeft = (from, why) => { for (const t of sel.toRead.slice(from)) left.push({ id: t.id, why }); };
 
   if (!sel.toRead.length) return finish();   // nothing to load: no browser is needed
-  if (!port) { try { port = Number(await drv.workPort()) || null; } catch { port = null; } }
-  if (!port) { restLeft(0, "no work browser"); return finish("BLOCKED: the work browser is not open | unblocks: node work-browser.mjs open"); }
+  const session = async (port) => {
   let cdp = null, tab = null;
-  try { cdp = await drv.connect(port); } catch (e) { restLeft(0, "no work browser"); return finish("BLOCKED: the work browser does not answer on port " + port + " (" + e.message + ") | unblocks: node work-browser.mjs open"); }
+  try { cdp = await drv.connect(port); } catch (e) { restLeft(0, "no Chrome reader"); return finish("BLOCKED: the Chrome reader does not answer on port " + port + " (" + e.message + ") | unblocks: omnikom warm us"); }
 
   try {
     let notRead = 0;
@@ -297,6 +298,11 @@ export async function run(argv, opts = {}) {
     cdp.close();
   }
   return finish();
+  };
+  if (port) return session(port);   // --port: a Chrome reader already open on that port
+  let res = null;
+  try { return await drv.launch({ deps: opts.edgeDeps }, async (_conn, { port: p }) => (res = await session(p)), opts.poolDeps, opts.reader); }
+  catch (e) { if (res) return res; restLeft(0, "no Chrome reader"); return finish("BLOCKED: the Chrome reader did not start (" + String((e && e.message) || e).replace(/\s+/g, " ").slice(0, 160) + ") | unblocks: omnikom warm us"); }
 }
 
 if (isMain(import.meta.url)) {
