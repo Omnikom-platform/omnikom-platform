@@ -10,7 +10,11 @@ import { slim, phoneCopy } from './slim.mjs';
 import { FORCE, missingManifestLines } from './media-io.mjs';
 import { faqText, h2Questions, openingHoursOf } from './seo-core.mjs';
 
-import { KIT_DIR, PACK_DIR, ID, DATA, PFX, need } from './pack.mjs';
+import { KIT_DIR, PACK_DIR, ID, DATA, PFX, need, LOOKSPEC } from './pack.mjs';
+import { colourOf } from './look.mjs';
+// a recipe build names its look on the page (data-look) and gives the browser's theme colour as the look's dark band; no recipe: today's bytes
+const LOOK_ATTR = LOOKSPEC ? ` data-look="${LOOKSPEC.recipe}"` : '';
+const THEME = LOOKSPEC ? colourOf(LOOKSPEC.recipe, '--night') : '#0E1512';
 import { MOD } from './modules.mjs';
 const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export const HERE = KIT_DIR;
@@ -558,7 +562,7 @@ export function page({ file, title, desc, sec = '', over = false, main, ld = [],
   const feedLink = /^blog\/(index\.html|[^/]+\/index\.html)$/.test(file) && !noindex ? `${T("lib.feedLink.s01", ORIGIN)}
 ` : '';
   const html = `<!doctype html>
-<html lang="en-US"${FIXTURE ? ' data-fixture="${PFX}-areas"' : ''}>
+<html lang="en-US"${FIXTURE ? ' data-fixture="${PFX}-areas"' : ''}${LOOK_ATTR}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -574,7 +578,7 @@ ${notFound ? '' : `<meta property="og:url" content="${esc(canonical)}">
 `}<meta property="og:image" content="${esc(image)}">
 <meta property="og:locale" content="en_US">
 ${artMeta}<meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#0E1512">
+<meta name="theme-color" content="${THEME}">
 ${feedLink}<link rel="icon" href="${r}assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${r}assets/apple-touch-icon.png">
 <script>${HEAD_JS}</script>

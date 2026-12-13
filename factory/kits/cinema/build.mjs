@@ -23,7 +23,8 @@ import { makeCrops } from './crops.mjs';
 import { reachSay } from './places.mjs';
 import { MAKE, FORCE, noteMissing, needMedia, onLateStop } from './media-io.mjs';
 import { SRC, STATIC, BUILD_DATA, OUT_DIR, prepareOut, syncStatic } from './out.mjs';
-import { PACK_DIR, META_DIR, DEPS_DIR, TEXT, PFX, PACK, T, ID, DATA, escRe, need } from './pack.mjs';
+import { PACK_DIR, META_DIR, DEPS_DIR, TEXT, PFX, PACK, T, ID, DATA, escRe, need, LOOKSPEC } from './pack.mjs';
+import { wearSheet, fontsOf } from './look.mjs';
 import { MOD, OFF, stripModules, cssDrop, keyframesDrop } from './modules.mjs';
 // the phone map's names are packed here, once per build, from the measured poses (proof/fixtures/map-pack-b3.json: the
 // panel, the still's pose and each name's size at 320, 360 and 390 px). valleys() prints the result into the page; app.js reads it and packs nothing.
@@ -228,7 +229,8 @@ function gateHover(css) {
   }).join('\n');
   return emit(parse(css));
 }
-await build({ stdin: { contents: gateHover(fs.readFileSync(path.join(HERE, 'src', 'style.css'), 'utf8').split('__PFX__').join(PFX)), resolveDir: path.join(HERE, 'src'), loader: 'css', sourcefile: 'style.css' }, bundle: true, minify: true, outfile: path.join(RAW, 'site.css'), logLevel: 'warning', external: ['*.svg', '*.jpg', '*.png', '*.woff2'] });
+const SHEET_SRC = fs.readFileSync(path.join(HERE, 'src', 'style.css'), 'utf8');   // a recipe: the sheet's tokens and literals read the look (look.mjs wearSheet)
+await build({ stdin: { contents: gateHover((LOOKSPEC ? wearSheet(SHEET_SRC, LOOKSPEC.recipe) : SHEET_SRC).split('__PFX__').join(PFX)), resolveDir: path.join(HERE, 'src'), loader: 'css', sourcefile: 'style.css' }, bundle: true, minify: true, outfile: path.join(RAW, 'site.css'), logLevel: 'warning', external: ['*.svg', '*.jpg', '*.png', '*.woff2'] });
 // PRF-008: everything the pages load from /assets gets a content hash in its file name (app.<hash>.js, site.<hash>.css,
 // map.<hash>.js, fonts.<hash>.css, archivo-latin.<hash>.woff2), so the host can serve it `immutable`. esbuild's plain
 // app.js / map.js / site.css stay as the build outputs; the pages link the hashed copies. The font sources live in
@@ -241,6 +243,7 @@ const emitHashed = (dir, name, buf) => {
 };
 for (const dir of [OUT, FONTS_OUT]) for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if (HASHED.test(f)) fs.rmSync(path.join(dir, f));
 let fontsCss = fs.readFileSync(path.join(FONTS_SRC, 'fonts.css'), 'utf8');
+const PACK_FONTS_CSS = fontsCss;
 for (const f of fs.readdirSync(FONTS_SRC).filter(f => f.endsWith('.woff2'))) {
   if (!fontsCss.includes(`"${f}"`)) throw new Error(`fonts.css does not name ${f}`);
   const n = emitHashed(FONTS_OUT, f, fs.readFileSync(path.join(FONTS_SRC, f)));
@@ -254,6 +257,14 @@ for (const [, u] of fontsCss.matchAll(/url\("([^"]+)"\)/g)) if (!fs.existsSync(p
 // PRF-006: the @font-face rules are part of site.css (a render-blocking <link> the preload scanner sees), not a second stylesheet
 // that the page would discover only after the first one: HTML, then site.css, then the font files.
 fs.appendFileSync(path.join(RAW, 'site.css'), fontsCss.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, ''));
+// a recipe's own families (factory/looks/fonts) that the pack's fonts.css does not hold: hashed like the pack's, their @font-face rules in the same sheet, their licence texts beside them
+if (LOOKSPEC) {
+  const RF = fontsOf(LOOKSPEC.recipe, PACK_FONTS_CSS);
+  let rcss = RF.css;
+  for (const f of RF.files) rcss = rcss.split('/assets/fonts/' + f.to).join('../fonts/' + emitHashed(FONTS_OUT, f.to, fs.readFileSync(f.from)));
+  if (rcss) fs.appendFileSync(path.join(RAW, 'site.css'), rcss);
+  if (RF.licences.length) fs.writeFileSync(path.join(FONTS_OUT, 'LICENSES.md'), RF.licences.map((l) => '### ' + l.family + '\n\n' + l.text.trim()).join('\n\n') + '\n');
+}
 VER.v = createHash('sha256').update(fs.readFileSync(path.join(RAW, 'app.js'))).update(MOD('terrainMap') ? fs.readFileSync(path.join(RAW, 'map.js')) : '').update(MOD('chat') ? fs.readFileSync(path.join(RAW, 'chat.js')) : '').update(fs.readFileSync(path.join(RAW, 'site.css'))).digest('hex').slice(0, 10);
 for (const [k, n] of [['app', 'app.js'], ['map', 'map.js'], ['chat', 'chat.js'], ['css', 'site.css']].filter(([k]) => (k !== 'chat' || MOD('chat')) && (k !== 'map' || MOD('terrainMap')))) V[k] = 'assets/v4/' + emitHashed(OUT, n, fs.readFileSync(path.join(RAW, n)));
 fs.rmSync(RAW, { recursive: true, force: true });
