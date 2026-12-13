@@ -98,6 +98,7 @@
   { "file": "test-gbp-profile.mjs", "plain": [], "mutants": ["--mutants"], "weight": 2 },
   { "file": "test-confirm-profile.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 17 },
   { "file": "test-rivals.mjs", "plain": [], "mutants": ["--mutants"], "weight": 70 },
+  { "file": "test-rivals-local-edge.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-capture-list.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-client-board.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 98 },
   { "file": "test-client-board-server.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 14 },
