@@ -30,6 +30,8 @@ h2 { font-size: var(--t4); }
 h3 { font-size: var(--t3); }
 p { margin: 0 0 1em; }
 a { color: inherit; text-decoration-color: var(--accent); text-decoration-thickness: 0.12em; text-underline-offset: 0.2em; }
+/* a phone number is one unit: it never breaks across two lines */
+a[href^="tel:"] { white-space: nowrap; }
 ul, ol { margin: 0; padding: 0; }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 6px var(--bg); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
