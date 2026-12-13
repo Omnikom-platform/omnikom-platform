@@ -20,6 +20,7 @@ import { relatedErrors, normalRelated } from "./lib-related.mjs";
 import { delegationOf } from "./lib-provenance.mjs";
 import path from "node:path";
 import zlib from "node:zlib";
+import crypto from "node:crypto";
 import { rulesDir } from "./lib-rules.mjs";
 import { splitAudiences, prepOf } from "./lib-phrase-sheet.mjs";
 import { markStage } from "./state.mjs";
@@ -215,7 +216,8 @@ export function assemble(c, { industries = null, requireVocabulary = false, cont
   if (badGoals.length) invalid.push({ field: "goals", why: `${badGoals.join(", ")} not in ${GOALS.join("|")}` });
   b.goals = [...new Set(goals.filter((g) => GOALS.includes(g)))];
   // competitors: [] is a valid answer: "none known"
-  b.competitors = [...new Set((clean(c.competitors) || []).map(domainOf))];
+  // an answer may be a NAME ("Jane Doe Brokerage"): kept as typed, in the owner's order; only an address (no space, a dot or a scheme) is read as a domain. competitors-discover finds a name's site.
+  b.competitors = (clean(c.competitors) || []).map((x) => (/^[a-z]+:\/\//i.test(x) || (!/\s/.test(x) && /\.[a-z]{2,}(?:[/:?#]|$)/i.test(x)) ? domainOf(x) : x.replace(/\s+/g, " "))).filter((x, i, all) => all.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
   if (c.vocabulary !== undefined) { // owner-only; [] is not an answer (a business has words)
     const v = [...new Set(clean(c.vocabulary) || [])];
     if (!v.length) invalid.push({ field: "vocabulary", why: "[] is not an answer: list the words the business and its readers use for what it does" }); else b.vocabulary = v;
@@ -291,7 +293,10 @@ export function answersFromPosition(pos) {
 // ---------- the step ----------
 export async function run(ctx, { answersFile = null, snapshotDir = null, refresh = false, requireVocabulary = false } = {}) {
   const { loc } = ctx;
-  if (!refresh && ctx.business && !answersFile && !fs.existsSync(path.join(loc.pewp, "intake-answers.json"))) return { status: "complete", businessFile: path.join(loc.pewp, "business.json"), reused: true };
+  // the staff answers in position.json: a business.json made from an older copy of them is not reused (a changed answer must reach the chain); intake-facts.json holds the fingerprint
+  const posDoc = J(path.join(loc.pewp, "position.json"), null), posSha = posDoc == null ? null : crypto.createHash("sha256").update(JSON.stringify(posDoc)).digest("hex");
+  const factsBefore = J(path.join(loc.pewp, "intake-facts.json"), null), positionChanged = !!posSha && !!factsBefore?.positionSha && factsBefore.positionSha !== posSha;
+  if (!refresh && ctx.business && !answersFile && !positionChanged && !fs.existsSync(path.join(loc.pewp, "intake-answers.json"))) return { status: "complete", businessFile: path.join(loc.pewp, "business.json"), reused: true };
   let site = null, label = null;
   if (loc.kind === "url") {
     const dir = snapshotDir || latestComplete(loc.snapshots)?.dir;
@@ -308,8 +313,8 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
     return j;
   };
   const parts = [readAnswers(path.join(loc.pewp, "intake-answers.json"), false), answersFile ? readAnswers(answersFile, true) : {}].map(unwrapAnswers);
-  const staff = unwrapAnswers(answersFromPosition(J(path.join(loc.pewp, "position.json"), null))); // staff answers from position.json: the lowest layer
-  const answers = deepMerge(normaliseAnswers(staff.answers), normaliseAnswers({ ...parts[0].answers, ...parts[1].answers }));
+  const staff = unwrapAnswers(answersFromPosition(posDoc)); // staff answers from position.json: the lowest layer
+  const answers = deepMerge(deepMerge(normaliseAnswers(staff.answers), normaliseAnswers(parts[0].answers)), normaliseAnswers(parts[1].answers)); // each layer on its own: a nested "market" in one file must not wipe the other file's market part
   const answerDeleg = { ...parts[0].deleg, ...parts[1].deleg };
   const answerProv = { ...staff.prov, ...parts[0].prov, ...parts[1].prov }; // who answered each field (a later file wins, like the values)
   // merge answers (win) over accepted facts
@@ -381,7 +386,7 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
   business.provenance = provenanceOf(business, answers, answerProv, accepted, defaulted);
   const delegations = Object.fromEntries(Object.entries(business.provenance).filter(([, v]) => v === "delegated").map(([f]) => [f, answerDelegOf(answerDeleg, f)]).filter(([, d]) => d));
   if (Object.keys(delegations).length) business.delegations = delegations; // who answered for the owner, and when (approve.mjs prints it)
-  const doc = { generatedAt: iso(), target: loc.target, siteSource: label, facts, accepted, defaulted, missing, invalid, questions, provenance: business.provenance };
+  const doc = { generatedAt: iso(), ...(posSha ? { positionSha: posSha } : {}), target: loc.target, siteSource: label, facts, accepted, defaulted, missing, invalid, questions, provenance: business.provenance };
   W(path.join(loc.pewp, "intake-facts.json"), doc);
   W(path.join(loc.pewp, "business.draft.json"), business);
   if (!missing.length && !invalid.length) {
