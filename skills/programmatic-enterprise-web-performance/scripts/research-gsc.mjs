@@ -35,6 +35,7 @@ async function gsc(ctx, token, url, body) {
 export async function run(ctx, { property = null, days = 90, country = null, maxRows = 5000, endDate = null } = {}) {
   const b = needBusiness(ctx);
   if (noSite(ctx)) return { skipped: true, reason: NO_SITE };   // NOSITE-BING: our Search Console holds only a client's own domain; no site, no property to ask for
+  if (b.existing?.searchConsole === false) return { skipped: true, exit4: true, reason: "the staff answered No to Search Console at intake (existing.searchConsole is false); no property to ask for" };   // STAFF-VOCAB: owner rule, Search Console "no" at intake
   let token;
   try { token = await accessToken(); } catch (e) { if (e instanceof Blocked) { writeBlocked(ctx, "gsc", e.unblock); throw e; } throw e; }
   try {
@@ -77,6 +78,7 @@ await runCli(import.meta.url, "node research-gsc.mjs <target> [--property P] [--
     if (e instanceof NeedsInput) { console.log(`NEEDS-INPUT search-console: ${ctx.domain} is not verified in our own Search Console account | what: add the Domain property ${ctx.domain} and verify it (DNS TXT record) | where: the Omnikom Search Console account | who: one person with access to the domain's DNS and that account; the run goes on with the other steps`); process.exitCode = 3; return; }
     throw e;
   }
+  if (r.skipped && r.exit4) { console.log(`SKIPPED: ${r.reason}`); process.exitCode = 4; return; }   // exit 4 + "SKIPPED: <reason>" = SKIPPED by script (lib-pipeline.mjs judge)
   if (r.skipped) return `SKIPPED gsc: ${r.reason}`;
   return `OK gsc: ${r.rowCount} rows for ${r.property} ${r.range.start}..${r.range.end} -> ${path.join(ctx.rdir, "gsc.json")}`;
 });
