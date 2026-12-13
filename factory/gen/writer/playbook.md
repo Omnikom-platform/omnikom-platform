@@ -15,7 +15,10 @@ writes the files and checks every page. A page that fails a check is sent back t
 - Never use the phrase to say what the person is: use the title from the facts ("broker", never "agent" for a broker).
 - The first body sentence names the person or the office; "she", "he" or "they" come only after that.
 - Do not write a heading that a section of the page already shows, and do not close the body with a contact section when the page has a form or a call-to-act section.
-- Ask the reader only for details the page's form has a field for.
+- The form's fields are listed so that you never ask for a detail the form lacks. Do not list, count or describe the fields; the reader sees the form.
+- A list of guides links only guide pages written for the reader of this page (a page for sellers lists the guides for sellers). The about page and the contact page are not guides.
+- Give the person's role in full, as the facts give it, the first time a page names the person; use the same words on every page.
+- Never write a section or a sentence that says what the page does not cover or what the facts do not hold. If the facts hold nothing on a topic, leave the topic out.
 - Member pages of one family differ in substance: each uses its own place facts and its own phrases.
 - With no place facts a page stays short and says only what the client does there.
 - Question and answer pairs come from the question-kind phrases.
@@ -39,6 +42,8 @@ writes the files and checks every page. A page that fails a check is sent back t
 - W-LENGTH: the body length named above.
 - W-PHRASE: the page's phrase (with the area filled in) is in the body once only (0 or 1 times when the h1 or title already has it), counted with up to two joining words between its words. It is refused in a body heading, in a sentence that ends with "?" and in the last paragraph before the Questions block. The glued form (the words straight before the place name, "real estate agent Alder Bay") in the body, hero_lede or description is refused.
 - W-HEAD: a body "##" heading that equals the heading of a section of the page in the plan (the area filled in) is refused.
+- W-FORMTELL: the body does not describe the form. A body heading (h2 to h4, the Questions block not read) with the word form is refused, and so is a sentence with the word form or note together with asks, ask for, field, fields, box or boxes. "Use the form on this page" and "the contact form" are fine.
+- W-GUIDES: under a body heading with the word guide or guides, every link must go to a guide page of the plan. A link to the about, contact, service, home or area page there is refused.
 - W-END: a page with a form or a call-to-act section does not end its body with a contact section: a last "##" heading that starts with get in touch, contact, say hello, reach out, call us, talk to, ask, start with a call or next steps is refused (the Questions block is not counted).
 - W-INVENTED: a number of two or more digits, a percent, a money amount, a year, a rank word (best, top, number one, leading, award) or a quoted review must be in THE FACTS. If it is not in THE FACTS, leave it out.
 - W-PLACE: a family member page names its own area at least twice.
