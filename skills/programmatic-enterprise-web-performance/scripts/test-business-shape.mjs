@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const REPO = path.resolve(here, "..", "..", "..");
 const SELF = "test-business-shape.mjs";
-const COUNT = 125;
+const COUNT = 127;
 const ALLOW = [
   ["ai-oneshot.mjs",83,"a2b3bb05"],
   ["ai-oneshot.mjs",92,"485baa1b"],
@@ -32,6 +32,7 @@ const ALLOW = [
   ["client-copy-data.mjs",689,"a5e0978c"],
   ["intake.mjs",126,"c7a26f4e"],
   ["intake.mjs",208,"9e2b1170"],
+  ["intake.mjs",283,"11963e5d"],
   ["intake.mjs",295,"77dc2a98"],
   ["intake.mjs",337,"485ed625"],
   ["lib-board.mjs",158,"7246a369"],
@@ -85,6 +86,7 @@ const ALLOW = [
   ["test-gbp-profile.mjs",42,"df1e08f0"],
   ["test-intake-contact.mjs",28,"0528d8e2"],
   ["test-intake-contact.mjs",63,"d5168a09"],
+  ["test-intake-contact.mjs",132,"53758cd0"],
   ["test-measure.mjs",246,"8af6afcd"],
   ["test-measure.mjs",367,"ea8c16c6"],
   ["test-national-mode.mjs",16,"aa2d345a"],

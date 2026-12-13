@@ -68,6 +68,7 @@
   { "file": "test-sign-by-rule.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 18 },
   { "file": "test-read-bing.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 4 },
   { "file": "test-waiting-needs.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
+  { "file": "test-staff-vocab.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
   { "file": "test-us-reader-recover.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-us-reader-recover-mutants.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-us-fallback.mjs", "plain": [], "mutants": [], "weight": 1 },
