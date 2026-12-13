@@ -213,10 +213,10 @@ test('R5 an edit, proven: a sentence in the pack, the look, one change in the ge
   assert.match(page(o2, 'index.html'), /data-look="forest-lime"/); assert.doesNotMatch(page(o1, 'index.html'), /data-look=/, 'the build before had no look');
   assert.ok(page(o2, 'index.html').includes(now), 'the pack edit is still there');
   // 3. one change in the generator's own code: the home page loses its trust section
-  const bf = path.join(g, 'factory/kits/signal/build.mjs'), b0 = fs.readFileSync(bf, 'utf8'), cut = "block('trust', hctx) + ";
+  const bf = path.join(g, 'factory/kits/signal/build.mjs'), b0 = fs.readFileSync(bf, 'utf8'), cut = "trust: () => block('trust', hctx),";
   assert.ok(b0.includes(cut), 'the patch target exists in the emitted build.mjs');
   assert.ok(page(o2, 'index.html').includes('<section id="trust"'), 'the trust section is on the home page before the change');
-  fs.writeFileSync(bf, b0.replace(cut, '')); sizes.push('factory/kits/signal/build.mjs: ' + span(b0, fs.readFileSync(bf, 'utf8')));
+  fs.writeFileSync(bf, b0.replace(cut, () => "trust: () => '',")); sizes.push('factory/kits/signal/build.mjs: ' + span(b0, fs.readFileSync(bf, 'utf8')));
   const o3 = rebuild('code');
   assert.ok(!page(o3, 'index.html').includes('<section id="trust"'), 'the home page lost the trust section');
   for (const f of baseFiles.filter((x) => x !== 'index.html')) assert.equal(page(o3, f), page(o2, f), f + ' is the same as before the code change');
