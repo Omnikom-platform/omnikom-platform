@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1603,
+    "sources": 1604,
     "unowned": 0
   },
   "files": [
@@ -1070,6 +1070,7 @@
     {"path":"supabase/migrations/20261208000067_gather_per_family.sql","owner":"platform-build","exports":["fn:service.queue_run","fn:service.run_take"],"tests":[],"feature":""},
     {"path":"supabase/migrations/20261208000068_intake_questions.sql","owner":"platform-build","exports":["fn:private.intake_ok","fn:private.intake_packs","fn:private.run_position","fn:service.run_take","fn:service.set_answer"],"tests":["apps/dashboard/src/pages/staff/intake.model.test.ts"],"feature":""},
     {"path":"supabase/migrations/20261209000069_finish_link.sql","owner":"platform-build","exports":["fn:private.add_questions","fn:service.client_board"],"tests":["apps/dashboard/src/pages/staff/ClientList.test.tsx"],"feature":""},
+    {"path":"supabase/migrations/20261209000070_run_claim.sql","owner":"platform-build","exports":["fn:service.run_claim"],"tests":[],"feature":""},
     {"path":"supabase/ops/alerts.mjs","owner":"platform-build","exports":["ALERTS","RULES","Stop","deliver","environmentOf","main","parseArgs","pgEnv","render","runQueries","statusData"],"tests":["supabase/ops/test/6b-alerts-fixture.mjs","supabase/ops/test/6b-mutate.mjs","supabase/ops/test/alerts-test-alert.test.mjs","supabase/ops/test/alerts.test.mjs"],"feature":""},
     {"path":"supabase/ops/backup.mjs","owner":"platform-build","exports":["DEFAULT_RECIPIENT","MAX_BYTES","Stop","labelOf","main","parseArgs","pgEnv","readRecipient","regionOf","scrubber","signV4","sizeS3","stampOf","uploadS3"],"tests":["supabase/ops/test/6b-fake-s3.mjs","supabase/ops/test/6b-mutate.mjs","supabase/ops/test/backup.test.mjs","supabase/ops/test/bring-up.test.mjs","tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"supabase/ops/bring-up.mjs","owner":"platform-build","exports":["bringUp","secretNames"],"tests":["supabase/ops/test/bring-up.test.mjs"],"feature":""},

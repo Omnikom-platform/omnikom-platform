@@ -4946,19 +4946,46 @@ end $$;
 -- (h) the doors: no machine function for anon, authenticated, PUBLIC or the function role; run_resume closed to authenticated; no machine function takes claims; one queue_run
 do $$ declare f text; begin
   foreach f in array array['service.run_take(text)', 'service.run_beat(uuid,text)', 'service.run_end(uuid,text,text,text)', 'service.run_step(uuid,text,text,text,engine_part,step_state,text,timestamptz,timestamptz,text,timestamptz,jsonb)', 'service.run_import(uuid,jsonb,timestamptz,text,boolean)',
-                           'service.run_document(uuid,text,text,text,jsonb,text,text)', 'service.run_wait(uuid,text,text,text)', 'service.run_resume(jsonb,uuid)'] loop
+                           'service.run_document(uuid,text,text,text,jsonb,text,text)', 'service.run_wait(uuid,text,text,text)', 'service.run_claim(uuid,text)', 'service.run_resume(jsonb,uuid)'] loop
     assert not has_function_privilege('anon', f, 'execute') and not has_function_privilege('authenticated', f, 'execute'), f || ' is closed to anon and authenticated';
     assert has_function_privilege('service_role', f, 'execute'), f || ' is open to service_role';
     assert (select prosecdef and proconfig = array['search_path=""'] from pg_proc where oid = f::regprocedure), f || ' is a definer function with an empty search_path';
     assert (select proacl is not null and not exists (select 1 from aclexplode(proacl) a where a.grantee = 0) from pg_proc where oid = f::regprocedure), f || ' is not executable by PUBLIC';
     assert has_function_privilege('omnikom_fn', f, 'execute') = (f = 'service.run_resume(jsonb,uuid)'), f || ': only the staff function is open to the function role';
   end loop;
-  assert not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname in ('run_take', 'run_beat', 'run_end', 'run_step', 'run_document', 'run_wait', 'run_import') and p.proargnames[1] = 'p_claims'), 'T58h no machine function takes claims';
+  assert not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname in ('run_take', 'run_beat', 'run_end', 'run_step', 'run_document', 'run_wait', 'run_import', 'run_claim') and p.proargnames[1] = 'p_claims'), 'T58h no machine function takes claims';
   assert (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'service' and p.proname = 'queue_run') = 1, 'T58h one queue_run only (the old signature was dropped)';
   assert has_function_privilege('service_role', 'service.queue_run(jsonb,uuid,audit_type,text,text)', 'execute') and has_function_privilege('omnikom_fn', 'service.queue_run(jsonb,uuid,audit_type,text,text)', 'execute') and not has_function_privilege('authenticated', 'service.queue_run(jsonb,uuid,audit_type,text,text)', 'execute'), 'T58h queue_run keeps its grants';
   assert not has_function_privilege('authenticated', 'private.run_position(uuid)', 'execute') and not has_function_privilege('service_role', 'private.run_mine(uuid,text)', 'execute'), 'T58h the private helpers are closed';
 end $$;
 -- (i) 58b: queue_run takes a kind (full or missing); waiting_claude keeps the worker and counts as active; the board says what each part holds
+-- (m) RESUME-TAKE (migration 70): run_claim claims one named run for a worker. Queued or waiting for a person, no worker: running under it; the same worker again: held; another worker, an ended run, a bad name: refused
+insert into workspaces (id, slug, name, industry) values ('58585858-0000-0000-0000-000000000002', 'te' || 'st-t58c', 'TEST T58C', 'test');
+insert into engine_parts (workspace_id, part) select '58585858-0000-0000-0000-000000000002'::uuid, p from unnest(enum_range(null::engine_part)) p;
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '58585858-0000-0000-0000-000000000002'; r uuid; begin
+  r := service.queue_run(s, w);
+  perform test.expect_error(format($q$select service.run_claim(%L, 'bad worker')$q$, r), 'I-ANSWER worker');
+  perform test.expect_error($q$select service.run_claim('58585858-0000-0000-0000-0000000000fe', 't58-m')$q$, 'S-NOT-FOUND');
+  assert (select a.state::text = 'queued' and a.worker is null from audit_runs a where a.id = r), 'T58m a refused claim took nothing';
+  assert service.run_claim(r, 't58-m') = 'claimed', 'T58m a queued run is claimed';
+  assert (select a.state::text = 'running' and a.worker = 't58-m' and a.started_at is not null and a.heartbeat_at = now() from audit_runs a where a.id = r), 'T58m claimed: running, the worker, started, a heartbeat';
+  assert (select count(*) = 1 and bool_and(l.actor is null and l.workspace_id = w and l.detail ->> 'worker' = 't58-m' and l.detail ->> 'from' = 'queued') from audit_log l where l.action = 'run-claim' and l.target = r::text), 'T58m one run-claim audit row';
+  assert service.run_claim(r, 't58-m') = 'held', 'T58m the same worker again holds it';
+  assert (select count(*) = 1 from audit_log l where l.action = 'run-claim' and l.target = r::text), 'T58m holding it again writes no audit row';
+  perform test.expect_error(format($q$select service.run_claim(%L, 't58-n')$q$, r), 'S-RUN-STATE');
+  assert (select a.worker = 't58-m' from audit_runs a where a.id = r), 'T58m another worker did not take it over';
+  perform service.run_step(r, 't58-m', 'ask-owner', 'gather', 'serp', 'running', null, now(), null, null);
+  perform service.run_wait(r, 't58-m', 'ask-owner', 'T58 need the owner');
+  assert (select a.state::text = 'waiting_person' and a.worker is null from audit_runs a where a.id = r), 'T58m the run waits for a person';
+  assert service.run_claim(r, 't58-n') = 'claimed', 'T58m a run that waits for a person is claimed by command';
+  assert (select a.state::text = 'running' and a.worker = 't58-n' and a.waiting_for is null from audit_runs a where a.id = r), 'T58m claimed from waiting_person: running, the new worker, no wait';
+  assert (select st.state::text = 'pending' from audit_run_steps st where st.run_id = r and st.step = 'ask-owner'), 'T58m the waiting step is pending again';
+  assert (select count(*) = 2 from audit_log l where l.action = 'run-claim' and l.target = r::text and l.detail ->> 'from' in ('queued', 'waiting_person')), 'T58m the second claim is recorded with its old state';
+  perform service.run_step(r, 't58-n', 'ask-owner', 'gather', 'serp', 'done', null, now(), now(), null);
+  perform service.run_end(r, 't58-n', 'done');
+  perform test.expect_error(format($q$select service.run_claim(%L, 't58-n')$q$, r), 'S-RUN-STATE');
+  assert (select a.state::text = 'done' from audit_runs a where a.id = r), 'T58m an ended run is not claimed';
+end $$;
 create function test.t58_data(b jsonb, p text) returns text language sql as $$ select x ->> 'data' from jsonb_array_elements(b -> 'clients' -> 0 -> 'parts') x where x ->> 'part' = p $$;
 do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '58585858-0000-0000-0000-000000000000'; w2 uuid := '58585858-0000-0000-0000-000000000001'; r uuid; rb uuid; r2 uuid; n bigint; b jsonb; begin
   n := (select count(*) from audit_runs a where a.workspace_id = w);
