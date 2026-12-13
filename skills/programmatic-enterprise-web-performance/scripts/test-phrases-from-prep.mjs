@@ -16,7 +16,7 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 const imp = (dir, f) => import(pathToFileURL(path.join(dir, f)).href + "?" + Math.random());
 
 // invented: one agent with 2 places, a brokerage and a second audience; one with no brokerage and no place
-const AGENT = { name: "Marlowe Quill", kind: "real-estate-agent", offer: "home sales", audience: "home sellers and buyers", vocabulary: ["realtor", "home buyer agent"], competitors: ["rival-one.test"],
+const AGENT = { name: "Marlowe Quill", kind: "real-estate-agent", offer: "home sales", audience: "home sellers and buyers", vocabulary: ["realtor", "home buyer agent"], competitors: [{ name: "Rival One", url: "rival-one.test" }],
   locations: [{ name: "Main office", serviceArea: ["Pinecrest", "Elmvale"] }], credentials: { brokerage: "Tern Hollow Brokerage" }, audiences: ["recruit"] };
 const BARE = { name: "Orla Venn", kind: "real-estate-agent", offer: "home sales", vocabulary: ["realtor"], locations: [], credentials: {} };
 const FIXTURE_WORDS = ["Marlowe", "Quill", "Tern Hollow", "Pinecrest", "Elmvale", "Orla", "Venn", "rival-one"];
