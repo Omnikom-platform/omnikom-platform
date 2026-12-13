@@ -1,0 +1,61 @@
+/* Palette · brass-night — the night ground of the same source: a green-black page, a lifted green-black card tone, brass-hi as the accent.
+   Values are the source's: --night, --night-2, --ink, --brass-hi, --mute-dark, --line-dark and the colours its night band sets
+   (headings #fff, text #E9E7E1). Where a role has no value in the source, the line says so.
+   The band (--ds-bg-inverse) stays dark: the page is already night, so the band is the source's near-black --ink, a shade apart, and the
+   rhythm of the page comes from --ds-bg-sunken (night-2). Ratios measured by lib/look.mjs: white on night 18.51, mute-dark on night 8.11, brass-hi on night 10.13, ink on brass-hi 10.45. */
+[data-palette="brass-night"] {
+  color-scheme: dark;
+
+  --ds-bg-canvas: #0e1512;                 /* source --night */
+  --ds-bg-app: #0e1512;                    /* source --night */
+  --ds-bg-surface: #0e1512;                /* source --night */
+  --ds-bg-sunken: #16201b;                 /* source --night-2: "cards and lines on dark" */
+  --ds-bg-hover: color-mix(in srgb, var(--ds-bg-sunken) 85%, var(--ds-text-primary));
+  --ds-bg-inverse: #0f100e;                /* source --ink */
+  --ds-bg-accent: #d9bc88;                 /* source --brass-hi: brass on dark */
+  --ds-bg-accent-hover: color-mix(in srgb, var(--ds-bg-accent) 80%, #ffffff);
+  --ds-bg-accent-soft: color-mix(in srgb, var(--ds-bg-accent) 18%, var(--ds-bg-surface));
+  --ds-bg-accent-subtle: color-mix(in srgb, var(--ds-bg-accent) 8%, var(--ds-bg-surface));
+  --ds-bg-success: #6fbf94;                /* no value in the source: chosen */
+  --ds-bg-success-soft: color-mix(in srgb, var(--ds-bg-success) 18%, var(--ds-bg-surface));
+  --ds-bg-danger-soft: color-mix(in srgb, var(--ds-text-danger) 16%, var(--ds-bg-surface));
+
+  --ds-text-primary: #ffffff;              /* source: a night band sets its headings to #fff */
+  --ds-text-body: #e9e7e1;                 /* source: a night band sets its text to #E9E7E1 */
+  --ds-text-secondary: #a9ada5;            /* source --mute-dark: "secondary text on night (8:1)"; measured 8.11 */
+  --ds-text-muted: color-mix(in srgb, var(--ds-text-secondary) 78%, var(--ds-bg-surface));   /* derived; not used for text by the kit */
+  --ds-text-inverse: #fbfaf7;              /* source --paper on the band */
+  --ds-text-on-accent: #0f100e;            /* source --ink on brass-hi */
+  --ds-text-accent: #d9bc88;               /* source --brass-hi: measured 10.13:1 on night */
+  --ds-text-success: #6fbf94;              /* no value in the source: chosen */
+  --ds-text-danger: #f0958a;               /* no value in the source: chosen, 8.26:1 on night */
+
+  --ds-border-subtle: color-mix(in srgb, var(--ds-border-default) 55%, transparent);
+  --ds-border-default: rgba(233, 217, 184, 0.16);   /* source --line-dark */
+  --ds-border-dashed: var(--ds-text-muted);
+  /* source line-dark is a hairline (rgba .16 of a warm white over night). A boxed field or outlined button needs 3:1: the muted tone (5.37:1 on night). */
+  --ds-border-strong: var(--ds-text-muted);
+  --ds-border-focus: #d9bc88;              /* brass-hi */
+
+  --ds-status-online: #6fbf94;
+  --ds-status-new: #d9bc88;
+  --ds-status-attention: #d9bc88;
+  --ds-chart-track: #16201b;
+
+  --ds-bg-selected: var(--ds-bg-accent);
+  --ds-text-on-selected: var(--ds-text-on-accent);
+  --ds-bg-highlight: #d9bc88;
+  --ds-text-on-highlight: #0f100e;
+  --ds-ink: #0f100e;                       /* source --ink: the darkest tone */
+  --ds-promo-cta-bg: #fbfaf7;
+  --ds-promo-cta-fg: #0f100e;
+
+  --ds-text-accent-on-band: #d9bc88;       /* brass-hi */
+  --ds-text-inverse-soft: #a9ada5;         /* source --mute-dark */
+  --ds-border-focus-on-inverse: #d9bc88;
+  --ds-text-accent-on-photo: #d9bc88;
+  --ds-border-focus-on-photo-band: #d9bc88;
+
+  --ds-light: rgba(233, 231, 225, 0.6);
+  --ds-shade: rgba(0, 0, 0, 0.75);
+}

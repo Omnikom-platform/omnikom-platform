@@ -24,3 +24,18 @@ The kit ships Plus Jakarta Sans, Inter Tight and JetBrains Mono itself (design/a
 - ibm-plex-mono-500.woff2 (normal, weight 500, 14904 bytes) sha256 6e618344335cc436ffd25deba4f4cb5a60ca6c3a4832e67f236ca43922f74eea from https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3twJwlBFgg.woff2
 - ibm-plex-mono-600.woff2 (normal, weight 600, 15588 bytes) sha256 cecb8f0bc58b996a828bc0a23e2814e4acec33f0f531adf565c0248e242061e1 from https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3vAOwlBFgg.woff2
 - ibm-plex-mono-700.woff2 (normal, weight 700, 14884 bytes) sha256 6409ea2f83985da94a62b576ba4faa8753e3a512e79a6d072acddb8e425e5ba5 from https://fonts.gstatic.com/s/ibmplexmono/v23/-F6qfjptAgt5VM-kVkqdyU8n3pQPwlBFgg.woff2
+
+## Belleza
+
+- fetched: 2026-12-13
+- css2 API: https://fonts.googleapis.com/css2?family=Belleza&display=swap
+- licence: https://raw.githubusercontent.com/google/fonts/main/ofl/belleza/OFL.txt
+- belleza-normal.woff2 (normal, weight 400, 16896 bytes) sha256 f2c2b2ffbe7940fc3cf7f6302690c3104d104cce8ec02137fa90c0841b38ffd4 from https://fonts.gstatic.com/s/belleza/v18/0nkoC9_pNeMfhX4BhcH4ag.woff2
+
+## Lato
+
+- fetched: 2026-12-13
+- css2 API: https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap
+- licence: https://raw.githubusercontent.com/google/fonts/main/ofl/lato/OFL.txt
+- lato-400.woff2 (normal, weight 400, 23580 bytes) sha256 918b7dc3e2e2d015c16ce08b57bcb64d2253bafc1707658f361e72865498e537 from https://fonts.gstatic.com/s/lato/v25/S6uyw4BMUTPHjx4wXg.woff2
+- lato-700.woff2 (normal, weight 700, 23040 bytes) sha256 c447dd7677b419db7b21dbdfc6277c7816a913ffda76fd2e52702df538de0e49 from https://fonts.gstatic.com/s/lato/v25/S6u9w4BMUTPHh6UVSwiPGQ.woff2

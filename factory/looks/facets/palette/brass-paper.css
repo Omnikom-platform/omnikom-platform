@@ -1,0 +1,62 @@
+/* Palette · brass-paper — a warm white page, near-black ink, one brass accent, a green-black night band. The values are those of the second
+   source generator's style sheet (its :root block; "source" below). Where a role has no value in the source, the line says so.
+   Bridged to the kit: surface = paper, surface-2 = stone, deep = night (the band), accent = brass.
+   Ratios measured by lib/look.mjs: ink on paper 18.28, mute on paper 6.50 (stone 5.86), brass-deep on paper 5.63 (stone 5.08), ink on brass 5.52, brass-hi on night 10.13. */
+[data-palette="brass-paper"] {
+  color-scheme: light;
+
+  --ds-bg-canvas: #f1eee8;                 /* source --stone */
+  --ds-bg-app: #fbfaf7;                    /* source --paper */
+  --ds-bg-surface: #fbfaf7;                /* source --paper */
+  --ds-bg-sunken: #f1eee8;                 /* source --stone, the alternate light band */
+  --ds-bg-hover: color-mix(in srgb, var(--ds-bg-sunken) 90%, var(--ds-text-primary));
+  --ds-bg-inverse: #0e1512;                /* source --night, the dark band */
+  --ds-bg-accent: #a88450;                 /* source --brass */
+  --ds-bg-accent-hover: #d9bc88;           /* source --brass-hi: the fill a paper button takes on hover */
+  --ds-bg-accent-soft: color-mix(in srgb, var(--ds-bg-accent) 22%, var(--ds-bg-surface));
+  --ds-bg-accent-subtle: color-mix(in srgb, var(--ds-bg-accent) 10%, var(--ds-bg-surface));
+  --ds-bg-success: #2f6b4f;                /* no value in the source: a deep green, chosen */
+  --ds-bg-success-soft: color-mix(in srgb, var(--ds-bg-success) 16%, var(--ds-bg-surface));
+  --ds-bg-danger-soft: color-mix(in srgb, var(--ds-text-danger) 12%, var(--ds-bg-surface));
+
+  --ds-text-primary: #0f100e;              /* source --ink */
+  --ds-text-body: #24231f;                 /* source --text */
+  --ds-text-secondary: #5e5b53;            /* source --mute */
+  --ds-text-muted: color-mix(in srgb, var(--ds-text-secondary) 78%, var(--ds-bg-surface));   /* derived: a quieter tone of --mute; not used for text by the kit */
+  --ds-text-inverse: #fbfaf7;              /* source --paper on the night band */
+  --ds-text-on-accent: #0f100e;            /* source --ink on brass (5.52:1). White on brass is 3.45:1 and would fail the 4.5 guard */
+  --ds-text-accent: #7e5f33;               /* source --brass-deep: "brass for small text on paper and stone (AA)" */
+  --ds-text-success: #2f6b4f;              /* no value in the source: chosen, 6.03:1 on paper */
+  --ds-text-danger: #9b2c20;               /* no value in the source: chosen, 7.25:1 on paper */
+
+  --ds-border-subtle: color-mix(in srgb, var(--ds-border-default) 55%, transparent);
+  --ds-border-default: rgba(15, 16, 14, 0.14);   /* source --line */
+  --ds-border-dashed: var(--ds-text-muted);
+  /* source fields are an underline of rgba(15,16,14,.3) = 1.9:1 on paper. The kit draws boxed fields and outlined buttons and needs 3:1, so
+     the edge is the muted tone (3.89:1 on paper, 3.50:1 on stone) instead of the source value. */
+  --ds-border-strong: var(--ds-text-muted);
+  --ds-border-focus: #a88450;              /* source: the focus ring is --brass */
+
+  --ds-status-online: #2f6b4f;
+  --ds-status-new: #a88450;
+  --ds-status-attention: #a88450;
+  --ds-chart-track: #f1eee8;
+
+  --ds-bg-selected: var(--ds-bg-inverse);
+  --ds-text-on-selected: var(--ds-text-inverse);
+  --ds-bg-highlight: #a88450;
+  --ds-text-on-highlight: #0f100e;
+  --ds-ink: #0f100e;                       /* source --ink */
+  --ds-promo-cta-bg: #0f100e;
+  --ds-promo-cta-fg: #fbfaf7;
+
+  /* the dark band */
+  --ds-text-accent-on-band: #d9bc88;       /* source --brass-hi: "brass on dark (contrast 9:1 on night)"; measured 10.13 on #0E1512 */
+  --ds-text-inverse-soft: #a9ada5;         /* source --mute-dark */
+  --ds-border-focus-on-inverse: #d9bc88;   /* brass-hi */
+  --ds-text-accent-on-photo: #d9bc88;      /* source --brass-hi over a darkened photo */
+  --ds-border-focus-on-photo-band: #d9bc88;
+
+  --ds-light: rgba(255, 255, 255, 0.95);
+  --ds-shade: rgba(15, 16, 14, 0.55);
+}

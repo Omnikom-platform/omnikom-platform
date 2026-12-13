@@ -12,7 +12,10 @@ const KIT = path.resolve(arg('kit') || path.join(L.LOOKS, '..', 'kits', 'signal'
 if (!FARM) { console.error('usage: node make-recipes.mjs --farm <design-farm repo> [--kit <kit folder>]'); process.exit(2); }
 const COMMIT = '96113ce';
 const registry = JSON.parse(execFileSync('git', ['-C', FARM, 'show', COMMIT + ':registry.json'], { maxBuffer: 1 << 26, timeout: 60000 }).toString());
-const recipes = { signal: { palette: 'signal-navy', depth: 'signal-drop', shape: 'signal-round', type: 'jakarta-inter-tight', density: 'comfortable' }, ...registry.recipes };
+const recipes = { signal: { palette: 'signal-navy', depth: 'signal-drop', shape: 'signal-round', type: 'jakarta-inter-tight', density: 'comfortable' }, ...registry.recipes,
+  // our own recipes (not in the farm's registry): the look of a second source generator, as facets (job CINEMA-LOOK)
+  'brass-paper': { palette: 'brass-paper', depth: 'long-shade', shape: 'straight-edge', type: 'belleza-lato', density: 'comfortable' },
+  'brass-night': { palette: 'brass-night', depth: 'long-shade', shape: 'straight-edge', type: 'belleza-lato', density: 'comfortable' } };
 const bridgeCss = fs.readFileSync(path.join(KIT, 'design/foundations/bridge.css'), 'utf8');
 const kitBaseCss = fs.readFileSync(path.join(KIT, 'design/foundations/base.css'), 'utf8');
 const scoped = L.scopedRules(bridgeCss);

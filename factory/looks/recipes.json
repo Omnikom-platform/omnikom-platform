@@ -70,6 +70,20 @@
       "shape": "pebble",
       "type": "hanken-grotesk",
       "density": "comfortable"
+    },
+    "brass-paper": {
+      "palette": "brass-paper",
+      "depth": "long-shade",
+      "shape": "straight-edge",
+      "type": "belleza-lato",
+      "density": "comfortable"
+    },
+    "brass-night": {
+      "palette": "brass-night",
+      "depth": "long-shade",
+      "shape": "straight-edge",
+      "type": "belleza-lato",
+      "density": "comfortable"
     }
   },
   "refused": {

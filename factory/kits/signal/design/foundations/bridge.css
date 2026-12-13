@@ -54,6 +54,12 @@
 /* the logo tile hangs from the header and carries the white wordmark */
 :root[data-look] .hd .hd-mark { --deep: var(--ds-bg-logo); }
 
+/* Case of the display headings and tracking of the eyebrows (roles --ds-case-display and --ds-tracking-eyebrow, site-roles.css). Their defaults
+   are the browser's and the kit's own values, so a look that sets neither is not moved. Only the elements named here take them: the h2 of the
+   footer (.ft-h) and the other labels keep their own uppercase, and a heading that is not a display heading keeps its case. */
+:root[data-look] h1, :root[data-look] .title, :root[data-look] .pg-prose h2 { text-transform: var(--ds-case-display); }
+:root[data-look] .tr-pre, :root[data-look] .hv-pc-eb, :root[data-look] .ft-h, :root[data-look] .hv-b h3 { letter-spacing: var(--ds-tracking-eyebrow); }
+
 /* The home-value card is an image drawn in the signal colours (.hv-card .c4). Any other look shows the card the sheet draws from tokens (.hv-pc). */
 :root[data-look]:not([data-look="signal"]) .hv-card { display: none; }
 :root[data-look]:not([data-look="signal"]) .hv-pc { display: grid; }

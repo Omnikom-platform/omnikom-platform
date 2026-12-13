@@ -54,4 +54,12 @@
 
   /* serves --kern-apos (the same for an apostrophe inside a display word). Type tuning the farm has no role for. */
   --ds-kern-apos: 0;
+
+  /* serves the case of display headings (the page's h1, every .title (h2, p or h3 section title), and the h2 of a prose page; bridge.css scoped rules). The farm's type facets
+     set weight and tracking, never case. "inherit" is the browser's own for an inherited property: a look that does not set it changes nothing. */
+  --ds-case-display: inherit;
+
+  /* serves the letter-spacing of the kit's upper-case eyebrows (.tr-pre, .hv-pc-eb, .ft-h, .hv-b h3; bridge.css scoped rules). The farm has no
+     tracking role for a label. 0.12em is the value the kit's own sheets give those four, so a look that does not set it changes nothing. */
+  --ds-tracking-eyebrow: 0.12em;
 }
