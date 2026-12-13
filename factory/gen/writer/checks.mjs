@@ -1,4 +1,4 @@
-// checks.mjs: the page checks of the WRITER (W-FRONT, W-LENGTH, W-PHRASE, W-HEAD, W-END, W-INVENTED, W-PLACE, W-SAME, W-FAIR, W-BANNED, W-MD, W-FORM, W-SPELL).
+// checks.mjs: the page checks of the WRITER (W-FRONT, W-LENGTH, W-PHRASE, W-HEAD, W-END, W-FORMTELL, W-GUIDES, W-LINKTEXT, W-ROLE, W-INVENTED, W-PLACE, W-SAME, W-FAIR, W-BANNED, W-MD, W-FORM, W-SPELL).
 // Each check returns a list of problems [{code, msg}]; an empty list is a pass. A check gives ONE problem per page that lists
 // every hit, so a retry prompt stays short. Node built-ins only; nothing here imports from outside factory/gen.
 
@@ -413,7 +413,97 @@ export function checkSpell({ body, fm = {}, expected = null, country, names = []
   return one('W-SPELL', hits);
 }
 
-// every check of one page. ctx: {entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText, hasForm, titles, country, names, headings, action}
+// ---- W-FORMTELL, W-GUIDES (WRITER-6) --------------------------------------------------------------------------------
+// W-FORMTELL: the body does not describe the form that stands beside it. Refused: a body heading (h2 to h4, the Questions block not read) with
+// the whole word "form"; a sentence (ends as phraseCount reads them: . ! ? ; : or a new line, St./Mt. kept whole) with the whole word "form"
+// or "note" together with asks, ask for, field, fields, box or boxes (the lines of one paragraph read as one text). A plain pointer ("use the form on this page") stays allowed.
+const FORM_WORD = /(?<![A-Za-z])form(?![A-Za-z])/i;
+const FORMTELL_PAIR = /(?<![A-Za-z])(form|note)(?![A-Za-z])/i;
+const FORMTELL_ASK = /(?<![A-Za-z])(asks|ask\s+for|fields?|box(?:es)?)(?![A-Za-z])/i;
+function sentencesOfLine(line) {
+  const out = [];
+  let cur = '';
+  const re = /[^\s]+\s*/g;
+  for (const m of line.matchAll(re)) {
+    const w = m[0];
+    const bare = w.trim();
+    const ends = /[.!?;:]$/.test(bare) && !(bare.endsWith('.') && SHORT.has(bare.slice(0, -1).toLowerCase().replace(/[^a-z]/g, '')));
+    cur += w;
+    if (ends) { out.push(cur.trim()); cur = ''; }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+const cut80 = (s) => s.trim().replace(/\s+/g, ' ').slice(0, 80);
+export function checkFormTell({ body }) {
+  const hits = [];
+  const say = (what) => 'the body describes the form ("' + cut80(what) + '"): the form stands on the page; do not list or describe its fields';
+  // the lines of one paragraph are read as one text (a sentence may wrap); a blank line, a heading or a list, quote or table line ends it
+  let para = [];
+  const flush = () => { if (para.length) for (const s of sentencesOfLine(plain(para.join(' ')))) if (FORMTELL_PAIR.test(s) && FORMTELL_ASK.test(s)) hits.push(say(s)); para = []; };
+  for (const l of proseOf(body).split('\n')) {
+    const h = /^#{1,6}\s+(.+?)\s*$/.exec(l);
+    if (h) { flush(); if (/^#{2,4}\s/.test(l) && FORM_WORD.test(h[1])) hits.push(say(plain(h[1]).trim())); continue; }
+    if (!l.trim()) { flush(); continue; }
+    if (/^\s*([-*+>|]|\d+[.)])\s?/.test(l)) { flush(); para = [l]; flush(); continue; }
+    para.push(l);
+  }
+  flush();
+  return one('W-FORMTELL', [...new Set(hits)]);
+}
+
+// W-GUIDES: under a body heading with the whole word guide or guides, every link (to the next heading) goes to a plan page of type "guide".
+// pages: [{route, type}] of the plan; none known = nothing is checked; a route the plan does not have is W-MD's business.
+export function checkGuides({ body, pages }) {
+  if (!Array.isArray(pages) || !pages.length) return [];
+  const type = new Map(pages.filter((p) => p && typeof p.route === 'string').map((p) => [p.route, p.type]));
+  const hits = [];
+  let under = null;
+  for (const l of proseOf(body).split('\n')) {
+    const h = /^#{1,6}\s+(.+?)\s*$/.exec(l);
+    if (h) { under = /(?<![A-Za-z])guides?(?![A-Za-z])/i.test(h[1]) ? h[1].trim() : null; continue; }
+    if (!under) continue;
+    for (const m of l.matchAll(/(?<!!)\[[^\]]*\]\(([^)\s]*)\)/g)) {
+      const r = m[1].split('#')[0].split('?')[0];
+      if (type.has(r) && type.get(r) !== 'guide') { const t = 'the list under "' + under + '" links ' + r + ', which is not a guide page'; if (!hits.includes(t)) hits.push(t); }
+    }
+  }
+  return one('W-GUIDES', hits);
+}
+
+// ---- W-LINKTEXT, W-ROLE (WRITER-7) ----------------------------------------------------------------------------------
+// W-LINKTEXT: an inside link whose text is the target page's title (or its part before " | ") or h1 reads as a search phrase glued in.
+// pages: [{route, title, h1}]; outside links, routes not in the list and pages with no title or h1 are not judged.
+export function checkLinkText({ body, pages }) {
+  if (!Array.isArray(pages) || !pages.length) return [];
+  const names = new Map();
+  for (const p of pages) {
+    if (!p || typeof p.route !== 'string') continue;
+    const set = new Set([p.title, String(p.title || '').split(' | ')[0], p.h1].map((x) => norm(x || '')).filter(Boolean));
+    names.set(p.route, set);
+  }
+  const hits = [];
+  for (const m of String(body).matchAll(/(?<!!)\[([^\]]*)\]\(([^)\s]*)\)/g)) {
+    const r = m[2].split('#')[0].split('?')[0];
+    const text = norm(m[1]);
+    if (text && names.has(r) && names.get(r).has(text)) { const t = 'the link "' + m[1].trim().replace(/\s+/g, ' ') + '" to ' + r + ' uses the title or heading of that page as its text'; if (!hits.includes(t)) hits.push(t); }
+  }
+  return hits.length ? [{ code: 'W-LINKTEXT', msg: hits.join('; ') + ': name the page in a few plain words inside the sentence (for example: the Alder Bay buying page, her guide to selling first)' }] : [];
+}
+
+// W-ROLE: the facts give a role without "the"; "the" directly before it claims the only one. roles: the role values of the facts.
+export function checkRole({ body, roles }) {
+  if (!Array.isArray(roles)) return [];
+  const text = norm(plain(body));
+  const hits = [];
+  for (const r of roles) {
+    const role = norm(r || '');
+    if (role && new RegExp('(?<![a-z])the ' + esc(role)).test(text) && !hits.includes(role)) hits.push(role);
+  }
+  return hits.length ? [{ code: 'W-ROLE', msg: hits.map((h) => '"the ' + h + '"').join('; ') + ": write the role as the facts give it; 'the' in front claims the only one" }] : [];
+}
+
+// every check of one page. ctx: {entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText, hasForm, titles, country, names, headings, action, pages, roles}
 export function checkPage(ctx) {
   const { entry, fm, body, expected, phrase, hasPlaceFacts, routes, factText } = ctx;
   const text = [String(body), ...strings(fm)].join('\n');
@@ -431,5 +521,9 @@ export function checkPage(ctx) {
     ...checkEnd({ body, action: ctx.action }),
     ...checkForm({ body, fm, hasForm: ctx.hasForm, routes, titles: ctx.titles }),
     ...checkSpell({ body, fm, expected, country: ctx.country, names: ctx.names }),
+    ...checkFormTell({ body }),
+    ...checkGuides({ body, pages: ctx.pages }),
+    ...checkLinkText({ body, pages: ctx.pages }),
+    ...checkRole({ body, roles: ctx.roles }),
   ];
 }

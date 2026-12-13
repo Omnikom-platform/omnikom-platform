@@ -3,6 +3,7 @@
 import { fillArea } from './routes.mjs';
 import { defaultSections, KINDS } from './types.mjs';
 import { stop } from './stop.mjs';
+import { esc } from './render.mjs';
 import { dropRepeatedHeadings, tocFor, ledeIsLong } from './look.mjs';
 import { emptyMedia, areaPicture, picture, relOf, creditLine } from './media.mjs';
 
@@ -20,6 +21,29 @@ function phoneView(p) {
   const m = /^1?(\d{3})(\d{3})(\d{4})$/.exec(digits);
   if (m) return { display: '(' + m[1] + ') ' + m[2] + '-' + m[3], href: 'tel:+1' + m[1] + m[2] + m[3] };
   return { display: raw, href: 'tel:' + (raw.startsWith('+') ? '+' : '') + digits };
+}
+// CORE-TEL: the client's own phone number, printed as plain text in body text, becomes a tel: link (the same display and href as the footer,
+// so the nowrap rule on tel: links keeps it on one line). The text between tags is the only place it links: never inside a link, a heading,
+// a button, a label, a form control, a script or a style, and never inside a tag (an attribute). No number in the text: the same string back.
+const NO_LINK = new Set(['a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'script', 'style', 'button', 'label', 'select', 'option', 'textarea', 'title']);
+const reOf = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function phoneLinker(plan) {
+  const raw = str(plan && plan.client && plan.client.contact && plan.client.contact.phone).trim();
+  const p = phoneView(raw);
+  if (!p) return (html) => html;
+  const forms = [...new Set([p.display, raw].filter(Boolean).flatMap((t) => [esc(t), t]))].sort((x, y) => y.length - x.length);
+  const re = new RegExp('(?<!\\d)(?:' + forms.map(reOf).join('|') + ')(?!\\d)', 'g');
+  return (html) => {
+    let skip = 0;
+    return String(html).split(/(<[^>]*>)/).map((part, i) => {
+      if (i % 2) {
+        const m = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)/.exec(part);
+        if (m && NO_LINK.has(m[2].toLowerCase())) skip = Math.max(0, skip + (m[1] ? -1 : 1));
+        return part;
+      }
+      return skip ? part : part.replace(re, (t) => '<a href="' + p.href + '">' + t + '</a>');
+    }).join('');
+  };
 }
 const ctaOf = (c) => (c && c.label && c.href ? { label: String(c.label), href: String(c.href) } : false);
 
@@ -115,6 +139,27 @@ function formView(plan, id, route, channel, live) {
     hidden: [{ name: 'form', value: String(f.id) }, { name: 'page', value: route }, { name: 'channel', value: channel ? String(channel) : '' }],
     draftNote: live ? '' : 'This draft does not send your message.',
   };
+}
+
+// A family member page (one page per place): a select of the form that has an option equal to the page's place (trimmed, any case)
+// starts on that option. The template prints every option as <option>text</option>, so the first equal option of such a select gets its
+// "selected" attribute here, on the printed html; anything else (no place, no equal option, other fields) is returned as it came.
+export function markAreaOption(html, form, areaName) {
+  const want = String(areaName || '').trim().toLowerCase();
+  if (!want || !form || !Array.isArray(form.fields)) return html;
+  let out = html;
+  for (const f of form.fields) {
+    if (!f.isSelect) continue;
+    const at = f.options.findIndex((o) => String(o).trim().toLowerCase() === want);
+    if (at < 0) continue;
+    const head = '<select id="f-' + esc(form.id) + '-' + esc(f.name) + '"';
+    const from = out.indexOf(head), to = from < 0 ? -1 : out.indexOf('</select>', from);
+    if (to < 0) continue;
+    const parts = out.slice(from, to).split('<option>');   // parts[0] is the select tag; option i is parts[i + 1]
+    if (parts.length <= at + 1) continue;
+    out = out.slice(0, from) + parts.map((p, i) => (i === 0 ? p : (i === at + 1 ? '<option selected>' : '<option>') + p)).join('') + out.slice(to);
+  }
+  return out;
 }
 
 export function pageView({ plan, entry, words = null, live = false, siteUrl = '', index, collections = new Map(), media = emptyMedia() }) {
