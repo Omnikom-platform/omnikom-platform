@@ -15,6 +15,7 @@ const FX = path.join(HERE, 'fixtures', 'feeder-home');
 const RUN = path.join(HERE, 'fixtures', 'run-marlow', 'pewp');
 const CLIENT = path.join(HERE, 'fixtures', 'run-marlow', 'client');
 const SEED = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'plan', 'fixtures', 'marlow-finch.json'), 'utf8'));
+SEED.client.legal.lines.forEach((l) => { if (l.text) l.verbatim = true; }); // F-SPELL: the seed's legal line quotes an official record ("licence"); a line that quotes says so
 const BASE = gather({ run: RUN, client: CLIENT });
 const MEDIA = JSON.parse(fs.readFileSync(path.join(FX, 'media.json'), 'utf8'));
 const HERO = MEDIA[0], PORTRAIT = MEDIA[1];

@@ -15,6 +15,7 @@ const FX = path.join(HERE, 'fixtures', 'feeder-bind');
 const RUN = path.join(HERE, 'fixtures', 'run-marlow', 'pewp');
 const CLIENT = path.join(HERE, 'fixtures', 'run-marlow', 'client');
 const SEED = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'plan', 'fixtures', 'marlow-finch.json'), 'utf8'));
+SEED.client.legal.lines.forEach((l) => { if (l.text) l.verbatim = true; }); // F-SPELL: the seed's legal line quotes an official record ("licence"); a line that quotes says so
 SEED.pages.forEach((p) => { p.sections = p.sections.filter((s) => s.kind !== 'stats' || (s.items || []).length >= 3); }); // F-HOME: a stats section needs 3 or more items; the seed has one figure, which the planner now puts in the hero
 const BASE = gather({ run: RUN, client: CLIENT });
 const ORDERS = JSON.parse(fs.readFileSync(path.join(FX, 'orders.json'), 'utf8'));
@@ -23,7 +24,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const withOrders = () => ({ ...clone(BASE), orders: clone(ORDERS) });
 const withGiven = () => { const d = clone(BASE); d.client.phone = clone(GIVEN.client.phone); d.legal.push(...clone(GIVEN.legal)); return d; };
 const KEPT = [{ id: 'O1', kept: 'none planned: a per-area family for the side audience' }, { id: 'O2', kept: 'page / (home): the hero leads with selling' }];
-const GOODGIVEN = () => { const p = clone(SEED); p.client.legal.lines = p.client.legal.lines.map((l) => (l.id === 'broker' ? { id: 'broker', text: { value: GIVEN.legal[0].text, source: GIVEN.legal[0].source } } : l)); return p; };
+const GOODGIVEN = () => { const p = clone(SEED); p.client.legal.lines = p.client.legal.lines.map((l) => (l.id === 'broker' ? { id: 'broker', verbatim: true, text: { value: GIVEN.legal[0].text, source: GIVEN.legal[0].source } } : l)); return p; };
 const planWith = (orders) => { const p = clone(SEED); p.provenance = { inputs: [], model: 'x', writtenAt: 'x', orders }; return p; };
 
 function stub(answers) {
@@ -127,7 +128,7 @@ test('3b F-GIVEN: a given legal row may not be marked missing by the plan', asyn
   const found = F.givenProblems(clone(SEED), d);
   assert.ok(found.some((x) => x.code === 'F-GIVEN' && /broker/.test(x.msg)), JSON.stringify(found));
   const fixed = clone(SEED);
-  fixed.client.legal.lines = fixed.client.legal.lines.map((l) => (l.id === 'broker' ? { id: 'broker', text: { value: GIVEN.legal[0].text, source: GIVEN.legal[0].source } } : l));
+  fixed.client.legal.lines = fixed.client.legal.lines.map((l) => (l.id === 'broker' ? { id: 'broker', verbatim: true, text: { value: GIVEN.legal[0].text, source: GIVEN.legal[0].source } } : l));
   assert.deepEqual(F.givenProblems(fixed, d), []);
   const r = await run(d, [ans(clone(SEED)), ans(fixed)]);
   assert.equal(r.code, 0, r.errs);
