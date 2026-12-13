@@ -107,6 +107,26 @@ async function scenarios(dir) {
       const root2 = mkRoot(), us2 = path.join(root2, "omnikom-google-us"); fs.mkdirSync(path.join(us2, "Default"), { recursive: true }); fs.writeFileSync(path.join(us2, "Default", "Preferences"), "{not json");
       await m.makeWarmPool({ root: root2, now: ck.now, rand: () => 0.5, rest: makeExitRest({ now: ck.now }), pidAlive: () => true, warm: async () => ({ state: "cold" }) }).ensure("us9");
       check("(f) a Preferences that does not parse is left as it is", fs.readFileSync(path.join(root2, NAME("us9", "a"), "Default", "Preferences"), "utf8") === "{not json", "changed"); }
+    // (OWNERLOCK) a profile the owner warmed by hand (profile.json warmedBy owner) is never turned worn, re-warmed or copied over by code
+    { const root = mkRoot(), ck = clock(); seed(root, "us", "a", "warm", { warmedBy: "owner" }); seed(root, "us", "b", "warm", { warmedBy: "owner" });
+      const pa = path.join(root, NAME("us", "a"), "profile.json"), before = fs.readFileSync(pa, "utf8");
+      const p = mk(root, ck); await p.onHeldWall("us", NAME("us", "a")); await p.onHeldWall("us", NAME("us", "a")); await p.onHeldWall("us", NAME("us", "a"));
+      check("(OL-a) an owner profile after held walls keeps its profile.json byte for byte", fs.readFileSync(pa, "utf8") === before, fs.readFileSync(pa, "utf8"));
+      const got = await p.pick("us");
+      check("(OL-a) the owner profile stays warm: pick still hands it out", !!(got && got.name), JSON.stringify(got));
+      if (got && got.release) await got.release(); }
+    { const root = mkRoot(), ck = clock(); seed(root, "us", "a", "worn", { warmedBy: "owner" }); seed(root, "us", "b", "cold", { warmedBy: "owner" });
+      const warmed = []; const p = mk(root, ck, { warm: async (d) => { warmed.push(d); return { state: "warm" }; } });
+      await p.tick(); await p.ensure("us");
+      check("(OL-b) tick and ensure never warm an owner profile, worn or cold", warmed.length === 0, warmed.join(","));
+      check("(OL-b) the owner profiles keep their state", (readJ(path.join(root, NAME("us", "a"), "profile.json")) || {}).state === "worn" && (readJ(path.join(root, NAME("us", "b"), "profile.json")) || {}).state === "cold", "state changed"); }
+    { const root = mkRoot(), ck = clock(); seed(root, "us", "a", "warm", { warmedBy: "owner" }); seed(root, "us", "b", "warm");
+      const copied = []; const p = mk(root, ck, { copySeasoned: async (d) => { copied.push(d); } });
+      await p.ensure("us");
+      check("(OL-c) ensure never copies over an existing folder, owner or not", copied.length === 0, copied.join(",")); }
+    { const root = mkRoot(), ck = clock(); seed(root, "us", "a", "warm");
+      const p = mk(root, ck); await p.onHeldWall("us", NAME("us", "a")); await p.onHeldWall("us", NAME("us", "a"));
+      check("(OL-d) a profile not marked owner still goes worn after two held walls", (readJ(path.join(root, NAME("us", "a"), "profile.json")) || {}).state === "worn", JSON.stringify(readJ(path.join(root, NAME("us", "a"), "profile.json")))); }
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -118,5 +138,8 @@ const MUTANTS = [
   { name: "m6: a third read while both are in use is refused (null), not waited", patches: [{ file: "lib-warm-pool.mjs", from: "if (!warmOnes.length) return { waitMs: LOCK_WAIT_MS, exit };", to: "if (!warmOnes.length) return null;" }], expect: [/^\(K8\)/] },
   { name: "m7: the lock file is written without pid and time", patches: [{ file: "lib-warm-pool.mjs", from: "JSON.stringify({ pid: process.pid, time: now() })", to: "JSON.stringify({})" }], expect: [/^\(F2\)/] },
   { name: "m8: the copy keeps the crash state (clean step skipped)", patches: [{ file: "lib-warm-pool.mjs", from: "cleanCopy(dir);", to: "" }], expect: [/^\(f\)/] },
+  { name: "OL-a: an owner profile is turned worn by held walls", patches: [{ file: "lib-warm-pool.mjs", from: "if (isOwnerWarmed(readMeta(name))) return;", to: "" }], expect: [/^\(OL-a\)/] },
+  { name: "OL-b: an owner profile is re-warmed by code", patches: [{ file: "lib-warm-pool.mjs", from: "|| isOwnerWarmed(readMeta(name))", to: "" }], expect: [/^\(OL-b\)/] },
+  { name: "OL-c: ensure copies over an existing folder", patches: [{ file: "lib-warm-pool.mjs", from: "if (!fs.existsSync(dirOf(name))) await copySeasoned", to: "if (true) await copySeasoned" }], expect: [/^\(OL-c\)/] },
 ];
 if (isMain(import.meta.url)) process.exit(await main({ label: "WARM POOL", scenarios, MUTANTS, scriptsDir, argv: A }));
