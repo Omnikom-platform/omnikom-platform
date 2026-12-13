@@ -24,6 +24,16 @@ const SPLIT = /\s*(?:,|;|&|\band\b|\bplus\b|\bas well as\b)\s*/i;
 export const splitAudiences = (text) => [...new Set(String(text ?? "").split(SPLIT).map(clean).filter(Boolean))];
 export const audienceKey = (w) => (/buy/i.test(w) ? "buy" : /sell/i.test(w) ? "sell" : /agent|recruit|team|join/i.test(w) ? "recruit" : clean(w).toLowerCase());
 const hostOf = (v) => clean(v).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[/?#].*$/, "");
+// SHEET-LABELS: a rival is searched by its name. A value that looks like a domain is never a name; a rival object brings its name; known maps host -> name (rivals data)
+const looksDomain = (v) => /^https?:\/\//i.test(clean(v)) || /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}([/?#].*)?$/i.test(clean(v));
+export function rivalOf(v, known = {}) {
+  const o = v && typeof v === "object" ? v : null, nm = o ? clean(o.name) : "", host = hostOf(o ? (o.domain || o.url || o.host || "") : v);
+  if (nm && !looksDomain(nm)) return { name: nm, host };
+  const str = o ? "" : clean(v);
+  if (str && !looksDomain(str)) return { name: str, host: "" };
+  const h = host || hostOf(str), k = known[h] ?? known[h.replace(/^www\./, "")];
+  return { name: clean(k), host: h };
+}
 const nameOfHost = (v) => hostOf(v).split(".")[0].replace(/[-_]+/g, " ");
 // the prep of the intake (the key business.prep that lib-ai-intents reads): company, audiences[{label, buy, sell, ask}], services; the intent words are templates (phrase-templates.json "intents")
 // the places of the business in the order ai-oneshot asks them (rankTracking.locations, then each location name and its service-area list): [{ city, state }]; a region label is no place
@@ -60,13 +70,13 @@ export function prepOf(b, templates = loadTemplates()) {
   const cities = new Set(placeList(b).map((p) => p.city.toLowerCase())); // R3: a place is never an audience
   const words = splitAudiences(b?.audience).filter((w) => !cities.has(clean(w).toLowerCase().replace(/,\s*[a-z]{2}$/, ""))), intents = templates.intents || {};
   const buyW = words.find((w) => audienceKey(w) === "buy"), sellW = words.find((w) => audienceKey(w) === "sell");
-  const first = { label: buyW || sellW || null, buy: buyW ? intents.buy : null, sell: sellW ? intents.sell : null };
+  const first = { label: buyW || sellW || null, sellLabel: sellW || null, buy: buyW ? intents.buy : null, sell: sellW ? intents.sell : null };
   const rest = words.filter((w) => w !== buyW && w !== sellW).map((w) => ({ label: w, ask: audienceKey(w) === "recruit" ? intents.recruit : null }));
   return { company: clean(b?.credentials?.brokerage), audiences: [first, ...rest], services: (Array.isArray(b?.services) && b.services.length ? b.services.map((s) => clean(typeof s === "string" ? s : s?.name)).filter(Boolean) : servicesOf(b, templates).map((s) => s.value)) };
 }
 
 // business.json -> the intake the sheet is filled from; each value carries its answers.* source
-export function intakeFromBusiness(b, templates = loadTemplates()) {
+export function intakeFromBusiness(b, templates = loadTemplates(), knownRivals = {}) {
   const one = (v, source) => (clean(v) ? { value: clean(v), source } : null);
   const many = (arr, key) => (Array.isArray(arr) ? arr : []).map((v, i) => ({ value: clean(v), source: "answers." + key + "[" + i + "]" })).filter((x) => x.value);
   const raw = [];
@@ -77,10 +87,12 @@ export function intakeFromBusiness(b, templates = loadTemplates()) {
   for (const loc of b?.locations || []) { const nm = String(loc?.name ?? ""); if (nm && !(/ and |&|;/i.test(nm) || (nm.match(/,/g) || []).length >= 2)) raw.push(nm); }
   const seen = new Set(), places = [];
   for (const r of raw) { const v = clean(String(r).replace(/,\s*[A-Za-z]{2}$/, "")); if (v && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); places.push({ value: v, source: "answers.places[" + places.length + "]" }); } }
+  const rivals = (Array.isArray(b?.competitors) ? b.competitors : []).map((v, i) => { const r = rivalOf(v, knownRivals); return { value: r.name, host: r.host, source: "answers.competitors[" + i + "]" }; });
   return { name: one(b?.name, "answers.name"), brokerage: one(b?.credentials?.brokerage, "answers.brokerage"), kind: one(String(b?.kind || "").replace(/-/g, " "), "answers.kind"), offer: one(b?.offer, "answers.offer"),
     places, home: places[0] ? { ...places[0] } : null, services: servicesOf(b, templates),
     aiIntake: intakeOf({ ...b, prep: b?.prep && typeof b.prep === "object" ? b.prep : prepOf(b, templates) }, placesFull(b).map((full) => ({ full }))),
-    competitors: (Array.isArray(b?.competitors) ? b.competitors : []).map((v, i) => ({ value: nameOfHost(v), host: hostOf(v), source: "answers.competitors[" + i + "]" })).filter((x) => x.value),
+    competitors: rivals.filter((x) => x.value),
+    noRivalName: rivals.filter((x) => !x.value && x.host).map((x) => x.host),
     audiences: [...new Set(["buy", "sell", "brand", ...(Array.isArray(b?.audiences) ? b.audiences : splitAudiences(b?.audience)).map(audienceKey)])] };
 }
 
@@ -98,6 +110,7 @@ export function lineProblem(l, caps) {
 
 export function buildSheet(intake, templates, producers = []) {
   const caps = templates.caps || {}, lines = [], missing = [], dropped = [], got = {}, gotC = {}, seenPhrase = new Set();
+  for (const h of intake.noRivalName || []) dropped.push({ phrase: h, reason: "no rival name, only a domain" });
   const addMissing = (v, text) => { if (!missing.some((m) => m.var === v && m.template === text)) missing.push({ var: v, template: text }); };
   const push = (l) => {
     const why = lineProblem(l, caps);
@@ -146,11 +159,18 @@ export function aiProducer(extra) {
     return r.lines;
   };
 }
+// research/competitor-sites.json ({"<name>": {domain, url}}, written by the browse step) -> { host: name }; absent or unreadable = {}
+export function knownRivalsOf(runDir) {
+  let j; try { j = JSON.parse(fs.readFileSync(path.join(runDir, "research", "competitor-sites.json"), "utf8")); } catch { return {}; }
+  const out = {};
+  for (const [name, v] of Object.entries(j && typeof j === "object" ? j : {})) { const h = hostOf(v?.domain || v?.url || ""); if (h && clean(name) && !looksDomain(name)) out[h] = clean(name); }
+  return out;
+}
 export async function buildRunSheet(runDir, b) {
   const templates = loadTemplates(), producers = [], extra = { missing: [], dropped: [] };
   for (const m of templates.producers || []) producers.push((await import(pathToFileURL(path.join(HERE, m)).href)).produce);
   producers.push(aiProducer(extra));
-  const sheet = buildSheet(intakeFromBusiness(b, templates), templates, producers);
+  const sheet = buildSheet(intakeFromBusiness(b, templates, knownRivalsOf(runDir)), templates, producers);
   for (const m of extra.missing) if (!sheet.missing.some((x) => x.var === m.var && x.template === m.template)) sheet.missing.push(m);
   sheet.dropped.push(...extra.dropped);
   return { sheet, hash: writeSheet(runDir, sheet) };
