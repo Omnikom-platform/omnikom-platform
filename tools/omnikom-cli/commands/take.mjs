@@ -194,7 +194,9 @@ async function work(ctx, sql, worker, run, pewpOf) {
   mkdirSync(pewp, { recursive: true });
   if (key.startsWith('profile:')) writeFileSync(join(pewp, 'run-key.json'), JSON.stringify({ key, client: run.slug }, null, 1) + '\n');   // same bytes as seo-run.mjs; a site key has none
   const switches = (Array.isArray(snap.parts) ? snap.parts : []).filter(p => p && typeof p.part === 'string' && (p.mode === 'off_manager' || (p.mode === 'on' && p.reason))).map(p => ({ part: p.part, mode: p.mode === 'off_manager' ? 'off' : 'on', reason: p.reason })).sort((a, b) => (a.part < b.part ? -1 : 1));
-  writeFileSync(join(pewp, 'position.json'), JSON.stringify({ position, answers }, null, 1) + '\n');
+  const nm = sql.rows(`select name from public.workspaces where id = ${uuidLit(run.workspace_id)}`);   // the client row's name: intake takes it as the owner's answer (no row, no name key)
+  const wsName = nm.ok && nm.rows[0] && typeof nm.rows[0].name === 'string' && nm.rows[0].name.trim() ? nm.rows[0].name.trim() : null;
+  writeFileSync(join(pewp, 'position.json'), JSON.stringify({ ...(wsName ? { name: wsName } : {}), position, answers }, null, 1) + '\n');
   writeFileSync(join(pewp, 'switches.json'), JSON.stringify(switches, null, 1) + '\n');
   if (resumed) { const bad = signProfiles(ctx, answers, pewp); if (bad) return endBlocked(ctx, sql, worker, run, undefined, noPaths(bad, pewp)); }   // after position.json: confirm-profile writes the place's profile into it
   const beat = () => sql.exec(`select service.run_beat(${uuidLit(run.id)}, ${lit(worker)});`);
