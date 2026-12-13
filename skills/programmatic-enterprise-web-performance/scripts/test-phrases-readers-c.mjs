@@ -102,16 +102,31 @@ async function scenarios(dir) {
     const bad = [];
     if (r.v?.state !== "RUN") bad.push("state " + JSON.stringify(r).slice(0, 200));
     if (!Array.isArray(claude) || claude.length !== 2 || !claude.every((l) => Object.values(l.vars).every((v) => v.source === "claude phrases.md") && l.template === "claude")) bad.push("sheet claude lines " + JSON.stringify(claude).slice(0, 200));
-    if (fs.existsSync(path.join(c1.pewp, "sheet-ok.json"))) bad.push("sheet-ok.json still there after the sheet changed");
+    if (!fs.existsSync(path.join(c1.pewp, "sheet-ok.json"))) bad.push("sheet-ok.json lost: the staff ok must hold through the Claude step");
     const sd = fs.existsSync(seedsFile(c1)) ? fs.readFileSync(seedsFile(c1), "utf8") : "";
     if (/claude/.test(sd)) bad.push("seeds.json holds a claude row");
-    check("f1: the Claude phrases join the sheet as engine claude lines (template claude, source 'claude phrases.md'), the old 'sheet ok' is void, seeds.json is not written", !bad.length, bad.join(" | ")); }
+    check("f1: the Claude phrases join the sheet as engine claude lines (template claude, source 'claude phrases.md'), the staff 'sheet ok' holds, seeds.json is not written", !bad.length, bad.join(" | ")); }
   { lib.markOk(c1.pewp, tpl);
     const keep = ROWS[0].phrase; const asked = [];
     const bingRun = async (cx, o) => { asked.push(...o.seeds); return { keywords: [{ query: keep, volume: { value: 10 } }], skippedSeeds: [] }; };
     const r = await tryRun(() => PC.checkPhrases(PC.contextOf(c1.pewp), { pewp: c1.pewp, bingRun }));
     check("f2: phrases-check measures the claude lines of the sheet (no seeds.json needed): the phrase with a Bing estimate is kept as bing, the other is dropped 'no source'",
       !r.err && r.v.kept.some((k) => k.phrase === keep && k.source === "bing") && r.v.dropped.some((d) => d.phrase === ROWS[1].phrase) && asked.includes(keep), JSON.stringify(r.err || { kept: r.v.kept, dropped: r.v.dropped, asked })); }
+  // K: a staff "sheet ok" holds through the Claude phrases step (addLines carries an ok that matched the sheet before it)
+  { const c = mk("k1", { sheet: true, ok: true }); const before = JSON.parse(fs.readFileSync(path.join(c.pewp, "sheet-ok.json"), "utf8")).hash;
+    const r = await tryRun(() => lib.addLines(c.pewp, [{ engine: "claude", kind: "query", template: "claude", phrase: "candle gift for a new neighbour", audience: "", place: "", vars: { phrase: { value: "candle gift for a new neighbour", source: "claude phrases.md" } } }], tpl));
+    let ok = null, why = ""; try { lib.requireSheetOk(c.pewp, tpl); ok = JSON.parse(fs.readFileSync(path.join(c.pewp, "sheet-ok.json"), "utf8")); } catch (e) { why = String(e.message).slice(0, 120); }
+    check("k1: a sheet marked ok, then addLines adds a claude line: requireSheetOk passes and sheet-ok.json holds the new sheet hash (carriedBy 'claude phrases')",
+      !r.err && r.v?.added?.length === 1 && !!ok && ok.hash === lib.sheetHash(c.pewp) && ok.hash !== before && ok.carriedBy === "claude phrases", JSON.stringify({ err: r.err, why, ok, before })); }
+  { const c = mk("k2", { sheet: true, ok: true });
+    const f = path.join(c.pewp, "phrases.tsv"); fs.appendFileSync(f, "");
+    const old = fs.readFileSync(f, "utf8"); const lines = old.split("\n"); lines.splice(1, 1); fs.writeFileSync(f, lines.join("\n")); // the sheet changed after the ok: the mark is stale
+    const r = await tryRun(() => lib.addLines(c.pewp, [{ engine: "claude", kind: "query", template: "claude", phrase: "candle gift for a new neighbour", audience: "", place: "", vars: { phrase: { value: "candle gift for a new neighbour", source: "claude phrases.md" } } }], tpl));
+    let passed = true; try { lib.requireSheetOk(c.pewp, tpl); } catch { passed = false; }
+    const c2 = mk("k3", { sheet: true }); const r2 = await tryRun(() => lib.addLines(c2.pewp, [{ engine: "claude", kind: "query", template: "claude", phrase: "candle gift for a new neighbour", audience: "", place: "", vars: { phrase: { value: "candle gift for a new neighbour", source: "claude phrases.md" } } }], tpl));
+    check("k2: a stale mark (older sheet) and a sheet with no mark stay not ok after addLines", !r.err && !passed && !fs.existsSync(path.join(c.pewp, "sheet-ok.json")) && !r2.err && !fs.existsSync(path.join(c2.pewp, "sheet-ok.json")), JSON.stringify({ r: r.err, passed, r2: r2.err })); }
+  { const c = mk("k4", { sheet: true, ok: true }); lib.writeSheet(c.pewp, lib.buildSheet(lib.intakeFromBusiness(BIZ), tpl, []));
+    check("k4: writeSheet (a new sheet) still voids the ok", !fs.existsSync(path.join(c.pewp, "sheet-ok.json")), ""); }
   // PB2G: the explicit path (--service, --query, --file, --industry) builds from phrase-templates.json too, and refuses an operator or a URL
   const seedQ = (c) => (fs.existsSync(seedsFile(c)) ? JSON.parse(fs.readFileSync(seedsFile(c), "utf8")).queries || [] : []);
   { const c = mk("x1"); const r = await tryRun(() => S1.run(c, { services: ["soy candles"] }));
@@ -133,6 +148,7 @@ async function scenarios(dir) {
 }
 
 const MUTANTS = [
+  { name: "k1 addLines does not carry the ok", patches: [{ file: "lib-phrase-sheet.mjs", from: "if (carried) fs.writeFileSync(", to: "if (false) fs.writeFileSync(" }], expect: [/^k1:/, /^f1:/] },
   { name: "e1 seeds fall back to the vocabulary without a sheet", patches: [{ file: "research-seeds.mjs", from: "const FROM_SHEET = true;", to: "const FROM_SHEET = false;" }], expect: [/^e1:/, /^e2:/, /^e3:/] },
   { name: "e2 seeds read the sheet without the ok", patches: [{ file: "research-seeds.mjs", from: "import { sheetPhrases, buildSheet", to: "import { readSheet, sheetPhrases, buildSheet" }, { file: "research-seeds.mjs", from: "engines.flatMap((e) => sheetPhrases(ctx.pewp, e))", to: "engines.flatMap((e) => readSheet(ctx.pewp).filter((l) => l.engine === e))" }], expect: [/^e2:/] },
   { name: "e4 research.mjs asks Bing the seeds of the old list", patches: [{ file: "research.mjs", from: "fromSheet ? seeds.sheetBingSeeds(ctx) : isLocalBusiness(b)", to: "isLocalBusiness(b)" }], expect: [/^e4:/] },
