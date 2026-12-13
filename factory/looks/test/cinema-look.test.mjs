@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as L from '../lib/look.mjs';
+import { scan as scanClientWords, wordRe } from '../../kits/signal/lib/client-scan.mjs';   // one scan, one exemption list, shared with the kit's no-client-words test
 
 const KIT = path.join(L.LOOKS, '..', 'kits', 'signal');
 const readKit = (...p) => fs.readFileSync(path.join(KIT, ...p), 'utf8');
@@ -132,10 +133,8 @@ test('R3 fetch-fonts.mjs fetches a named family alone and leaves the files of th
 test('R5 no client word in factory/looks or in the kit (the four names of the second source, and the pack\'s own words when SIGNAL_PACK is set)', () => {
   const words = ['Fran' + 'cine', 'Masu' + 'di', 'V' + 'TV', 'E' + 'li'];   // written in halves so this file does not hold them
   if (process.env.SIGNAL_PACK) words.push(...JSON.parse(fs.readFileSync(path.join(process.env.SIGNAL_PACK, 'pack.json'), 'utf8')).clientWords);
-  const esc = (s) => s.replace(/[.*+?^$\{}()|[\]\\]/g, '\\$&');
-  const re = new RegExp('(?<![A-Za-z0-9])(' + words.map(esc).join('|') + ')(?![A-Za-z0-9])', 'gi');
-  const hits = [];
-  for (const root of [L.LOOKS, KIT]) (function walk(d) { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) walk(p); else if (/\.(html|js|mjs|css|json|md|txt|svg|xml)$/i.test(n.name)) { const s = fs.readFileSync(p, 'utf8'); for (const m of s.matchAll(re)) hits.push(path.relative(root, p) + ':' + s.slice(0, m.index).split('\n').length + ' "' + m[0] + '"'); } } })(root);
+  const re = wordRe(words);
+  const hits = [L.LOOKS, KIT].flatMap((root) => scanClientWords(root, re));
   assert.deepEqual(hits, [], hits.slice(0, 30).join('\n'));
 });
 

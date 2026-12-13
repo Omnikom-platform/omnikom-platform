@@ -6,16 +6,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { textFiles, wordRe, scan as scanKit, rel as relTo, lineOf } from '../lib/client-scan.mjs';
 
 const KIT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TEXT = /\.(html|js|mjs|css|json|md|txt|svg|xml)$/i;
-const ALLOWED_HOSTS = [/^(www\.)?schema\.org$/, /^(www\.)?w3\.org$/, /^(scripts\.sil\.org|openfontlicense\.org)$/, /^(www\.)?gnu\.org$/, /^github\.com$/, /^fonts\.google\.com$/, /^(www\.)?sitemaps\.org$/];
+const ALLOWED_HOSTS = [/^(www\.)?schema\.org$/, /^(www\.)?w3\.org$/, /^(scripts\.sil\.org|openfontlicense\.org)$/, /^(www\.)?gnu\.org$/, /^github\.com$/, /^fonts\.google\.com$/, /^(www\.)?sitemaps\.org$/, /^([a-z]+\.)?example\.(com|org|net)$/];   // example.* is reserved for sample text (RFC 2606): the plain pack's origin
 
-const files = [];
-(function walk(d) { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) walk(p); else if (TEXT.test(n.name)) files.push(p); } })(KIT);
-const rel = (p) => path.relative(KIT, p).split(path.sep).join('/');
-const lineOf = (text, i) => text.slice(0, i).split('\n').length;
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const files = textFiles(KIT);   // the scan and its one exemption list are lib/client-scan.mjs, shared with factory/looks/test/cinema-look.test.mjs R5
+const rel = (p) => relTo(KIT, p);
 
 function scan(re, label) {
   const hits = [];
@@ -25,17 +22,23 @@ function scan(re, label) {
 
 test('the kit has text files to scan', () => assert.ok(files.length > 20, 'found ' + files.length));
 
+// the plain pack lives in the kit, so every check below reads it too: no client word, no real phone, no real domain
+test('the scan reaches the plain pack (packs/plain)', () => {
+  const plain = files.map(rel).filter((f) => f.startsWith('packs/plain/'));
+  for (const must of ['packs/plain/pack.json', 'packs/plain/rows.json', 'packs/plain/contract.json', 'packs/plain/fragments/areas-map.html']) assert.ok(plain.includes(must), must + ' is not scanned');
+});
+
 test('(a) no client word from the pack in the kit', (t) => {
   if (!process.env.SIGNAL_PACK) return t.skip('SIGNAL_PACK not set: the client word list is the pack\'s');
   const words = JSON.parse(fs.readFileSync(path.join(process.env.SIGNAL_PACK, 'pack.json'), 'utf8')).clientWords;
   assert.ok(Array.isArray(words) && words.length > 20, 'pack.json clientWords is empty');
-  const re = new RegExp('(?<![A-Za-z0-9])(' + words.map(esc).join('|') + ')(?![A-Za-z0-9])', 'gi');
-  const hits = scan(re, 'client word');
+  const hits = scanKit(KIT, wordRe(words));   // the same scan as cinema-look R5 (lib/client-scan.mjs)
   assert.deepEqual(hits, [], hits.length + ' client word(s) in the kit:\n' + hits.slice(0, 40).join('\n'));
 });
 
 test('(b) no US phone number in the kit', () => {
-  const hits = scan(/(?<![\d.])(\+?1[\s.-]?)?\(?[2-9]\d{2}\)?[\s.-]?[2-9]\d{2}[\s.-]\d{4}(?![\d])/g, 'phone');
+  // 555-0100 to 555-0199 are the numbers reserved for fiction: the plain pack uses them
+  const hits = scan(/(?<![\d.])(\+?1[\s.-]?)?\(?[2-9]\d{2}\)?[\s.-]?[2-9]\d{2}[\s.-]\d{4}(?![\d])/g, 'phone').filter((h) => !/"[^"]*555[\s.-]01\d\d"$/.test(h));
   assert.deepEqual(hits, [], hits.join('\n'));
 });
 

@@ -3,6 +3,7 @@
 // (a value of pack.json) and @@file:name@@ (a file of the pack's fragments/ folder); code reads P directly.
 import fs from 'node:fs';
 import path from 'node:path';
+import { makeFill } from './fill.mjs';
 
 const i = process.argv.indexOf('--pack');
 const DIR = process.env.SIGNAL_PACK_DIR || (i >= 0 ? process.argv[i + 1] : null);
@@ -11,13 +12,5 @@ export const DIR_ABS = path.resolve(DIR);
 export const at = (rel) => path.join(DIR_ABS, rel);
 export const P = JSON.parse(fs.readFileSync(at('pack.json'), 'utf8'));
 
-const pick = (key) => key.split('.').reduce((o, k) => (o == null ? o : o[k]), P);
-export function fill(text) {
-  return text
-    .replace(/@@file:([\w.-]+)@@/g, (m, f) => fs.readFileSync(at(path.join('fragments', f)), 'utf8'))
-    .replace(/@@([\w.]+)@@/g, (m, k) => { const v = pick(k); if (typeof v !== 'string' && typeof v !== 'number') throw new Error(`pack.json has no value for ${k}`); return String(v); })
-    .replace(/__PK_(\w+)__/g, (m, k) => { const v = pick(k); if (typeof v !== 'string') throw new Error(`pack.json has no value for ${k}`); return v; });
-}
-export const read = (file) => fill(fs.readFileSync(file, 'utf8'));
-// fs with every text read filled: the freshness hash of the markup is taken over the filled text, as it was over the source's own text
-export const fillFs = (real) => ({ ...real, readFileSync: (f, enc) => (enc ? fill(real.readFileSync(f, enc)) : real.readFileSync(f)) });
+const F = makeFill(DIR_ABS, P);
+export const fill = F.fill, read = F.read, fillFs = F.fillFs;

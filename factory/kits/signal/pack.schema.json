@@ -1,0 +1,1611 @@
+{
+  "type": "object",
+  "properties": {
+    "areas": {
+      "type": "object",
+      "description": "Values of the areas band",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "roads": {
+          "type": "string",
+          "description": "Road names shown on the home page areas band and the areas hub (the \"roads\" line)",
+          "x-needed": "stops",
+          "x-shows": "areas-we-serve, home",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "roads"
+      ]
+    },
+    "hero": {
+      "type": "object",
+      "description": "Home page hero text",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "eyebrowFull": {
+          "type": "string",
+          "description": "Small line above the home hero heading",
+          "x-needed": "stops",
+          "x-shows": "home",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "cityExample": {
+          "type": "string",
+          "description": "Example city or ZIP shown in the home search box",
+          "x-needed": "stops",
+          "x-shows": "home",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "eyebrowShort": {
+          "type": "string",
+          "description": "Short region line used in the headers of inner pages",
+          "x-needed": "stops",
+          "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "eyebrowFull",
+        "cityExample",
+        "eyebrowShort"
+      ]
+    },
+    "trust": {
+      "type": "object",
+      "description": "Trust strip",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "reach": {
+          "type": "string",
+          "description": "Text of the reach figure in the trust strip",
+          "x-needed": "stops",
+          "x-shows": "home",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "reach"
+      ]
+    },
+    "homeSearchUrl": {
+      "type": "string",
+      "description": "Full URL of the outside home-search site",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "minLength": 1
+    },
+    "phone": {
+      "type": "object",
+      "description": "Business phone",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "display": {
+          "type": "string",
+          "description": "Phone as shown on the page (the build links it in running text)",
+          "x-needed": "stops",
+          "x-shows": "",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "tel": {
+          "type": "string",
+          "description": "Phone for tel: links, with +country code",
+          "x-needed": "changes",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 4 output file(s)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "display",
+        "tel"
+      ]
+    },
+    "demo": {
+      "type": "object",
+      "description": "Demo values",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "phone": {
+          "type": "string",
+          "description": "Phone number the demo form shows when it fills a sample",
+          "x-needed": "stops",
+          "x-shows": "",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "phone"
+      ]
+    },
+    "instagram": {
+      "type": "object",
+      "description": "Instagram",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "description": "Handle with @, shown in the footer and the social line",
+          "x-needed": "stops",
+          "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "handle"
+      ]
+    },
+    "photos": {
+      "type": "object",
+      "description": "Named photos of the home page",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "hills": {
+          "type": "object",
+          "description": "Hills picture",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name under assets/stock",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            },
+            "alt": {
+              "type": "string",
+              "description": "Alt text",
+              "x-needed": "stops",
+              "x-shows": "home",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            },
+            "credit": {
+              "type": "string",
+              "description": "Credit text",
+              "x-needed": "stops",
+              "x-shows": "home",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "file",
+            "alt",
+            "credit"
+          ]
+        },
+        "lake": {
+          "type": "object",
+          "description": "Lake picture",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "File name under assets/stock",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "file"
+          ]
+        },
+        "stone": {
+          "type": "object",
+          "description": "Stone picture",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "properties": {
+            "credit": {
+              "type": "string",
+              "description": "Credit text",
+              "x-needed": "stops",
+              "x-shows": "agent-profile/sample-agent-five, agent-profile/sample-agent-four, agent-profile/sample-agent-one and 15 more pages (18 in all)",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "credit"
+          ]
+        }
+      },
+      "required": [
+        "hills",
+        "lake",
+        "stone"
+      ]
+    },
+    "name": {
+      "type": "object",
+      "description": "The business name in three forms",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "full": {
+          "type": "string",
+          "description": "Full name with the group word",
+          "x-needed": "stops",
+          "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 28 more pages (31 in all)",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "short": {
+          "type": "string",
+          "description": "Short name",
+          "x-needed": "stops",
+          "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "noGroup": {
+          "type": "string",
+          "description": "Name without the group word",
+          "x-needed": "stops",
+          "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "full",
+        "short",
+        "noGroup"
+      ]
+    },
+    "slug": {
+      "type": "string",
+      "description": "Short lowercase id of the business; names the /assets/brand/<slug>-*.svg files",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "minLength": 1
+    },
+    "files": {
+      "type": "object",
+      "description": "Where the pack keeps its data files (paths from the pack folder)",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "plan": {
+          "type": "string",
+          "description": "The page plan JSON (sitemap, internal links)",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "measure": {
+          "type": "string",
+          "description": "The site measure JSON (WG-2: the CSS each template needs)",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "fxRows": {
+          "type": "string",
+          "description": "Optional: effects rows, read only with --css-full --fx",
+          "x-needed": "none",
+          "x-absent": "no effect (read only with --css-full --fx)",
+          "minLength": 1
+        },
+        "rows": {
+          "type": "string",
+          "description": "The content rows JSON",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "contract": {
+          "type": "string",
+          "description": "The site contract (pages, collections) JSON",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "factsCities": {
+          "type": "string",
+          "description": "Optional: folder of facts per city (<slug>.json); a page without one links sourceLinks.censusDefault",
+          "x-needed": "none",
+          "x-absent": "pages link sourceLinks.censusDefault",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "plan",
+        "measure",
+        "rows",
+        "contract"
+      ]
+    },
+    "origin": {
+      "type": "string",
+      "description": "Site origin: https:// then the host, with no trailing slash",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "minLength": 1
+    },
+    "photoLicenceUrls": {
+      "type": "object",
+      "description": "Photo credit text to licence URL; links a credit to its licence page",
+      "x-needed": "none",
+      "x-absent": "UNPROVEN: read only when a photo credit matches a licence; no change on the plain pack",
+      "properties": {},
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "site": {
+      "type": "object",
+      "description": "Two text lines of the site data",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "brokerLineHtml": {
+          "type": "string",
+          "description": "Footer broker line; {brokerNumber} is filled",
+          "x-needed": "stops",
+          "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "financingLineHtml": {
+          "type": "string",
+          "description": "Footer financing line; {nmls} and {lender} are filled",
+          "x-needed": "stops",
+          "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "brokerLineHtml",
+        "financingLineHtml"
+      ]
+    },
+    "route": {
+      "type": "array",
+      "description": "City slugs in the order of the corridor map; each must be an areas row slug",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "partners": {
+      "type": "object",
+      "description": "The partners band on the home page",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "items": {
+          "type": "array",
+          "description": "The partner logos with their one-line text",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "x-needed": "changes",
+            "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+            "properties": {
+              "mark": {
+                "type": "string",
+                "description": "HTML of the logo image",
+                "x-needed": "changes",
+                "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+                "minLength": 1
+              },
+              "line": {
+                "type": "string",
+                "description": "One-line text under the logo",
+                "x-needed": "stops",
+                "x-shows": "home",
+                "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "mark",
+              "line"
+            ]
+          }
+        },
+        "bg": {
+          "type": "string",
+          "description": "Background picture of the band (an /assets/ path)",
+          "x-needed": "changes",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "minLength": 1
+        },
+        "eyebrow": {
+          "type": "string",
+          "description": "Small line above the band",
+          "x-needed": "changes",
+          "x-shows": "home",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "minLength": 1
+        },
+        "credit": {
+          "type": "string",
+          "description": "Credit line for that picture",
+          "x-needed": "changes",
+          "x-shows": "home",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "items",
+        "bg",
+        "eyebrow",
+        "credit"
+      ]
+    },
+    "heroPhotos": {
+      "type": "object",
+      "description": "Hero picture of each page, keyed by page path, plus default and team",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "/buying": {
+          "type": "object",
+          "x-needed": "changes",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "properties": {
+            "file": {
+              "type": "string",
+              "x-needed": "changes",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+              "minLength": 1
+            },
+            "w": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "h": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "credit": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "buying",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            },
+            "alt": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "buying",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "file",
+            "w",
+            "h",
+            "credit",
+            "alt"
+          ]
+        },
+        "/selling": {
+          "type": "object",
+          "x-needed": "changes",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "properties": {
+            "file": {
+              "type": "string",
+              "x-needed": "changes",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+              "minLength": 1
+            },
+            "w": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "h": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "credit": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "selling",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            },
+            "alt": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "selling",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "file",
+            "w",
+            "h",
+            "credit",
+            "alt"
+          ]
+        },
+        "/financing": {
+          "type": "object",
+          "x-needed": "changes",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "properties": {
+            "file": {
+              "type": "string",
+              "x-needed": "changes",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+              "minLength": 1
+            },
+            "w": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "h": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "credit": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "financing",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            },
+            "alt": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "financing",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "file",
+            "w",
+            "h",
+            "credit",
+            "alt"
+          ]
+        },
+        "/home_value": {
+          "type": "object",
+          "x-needed": "changes",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "properties": {
+            "file": {
+              "type": "string",
+              "x-needed": "changes",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+              "minLength": 1
+            },
+            "w": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "h": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "credit": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "home_value",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            },
+            "alt": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "home_value",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "file",
+            "w",
+            "h",
+            "credit",
+            "alt"
+          ]
+        },
+        "/connect": {
+          "type": "object",
+          "x-needed": "changes",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "properties": {
+            "file": {
+              "type": "string",
+              "x-needed": "changes",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+              "minLength": 1
+            },
+            "w": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "h": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "credit": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "connect",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            },
+            "alt": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "connect",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "file",
+            "w",
+            "h",
+            "credit",
+            "alt"
+          ]
+        },
+        "/areas-we-serve/": {
+          "type": "object",
+          "x-needed": "changes",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "properties": {
+            "file": {
+              "type": "string",
+              "x-needed": "changes",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+              "minLength": 1
+            },
+            "w": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "h": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "credit": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "areas-we-serve",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            },
+            "alt": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "areas-we-serve",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "file",
+            "w",
+            "h",
+            "credit",
+            "alt"
+          ]
+        },
+        "default": {
+          "type": "object",
+          "description": "Picture of every page with no entry of its own",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "properties": {
+            "file": {
+              "type": "string",
+              "x-needed": "changes",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 8 output file(s)",
+              "minLength": 1
+            },
+            "w": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "h": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "credit": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "404, accessibility-statement, blog and 5 more pages (8 in all)",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            },
+            "alt": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "404, accessibility-statement, blog and 5 more pages (8 in all)",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "file",
+            "w",
+            "h",
+            "credit",
+            "alt"
+          ]
+        },
+        "team": {
+          "type": "object",
+          "description": "Picture of the team page and the agent profile pages",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "properties": {
+            "file": {
+              "type": "string",
+              "x-needed": "changes",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 7 output file(s)",
+              "minLength": 1
+            },
+            "w": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "h": {
+              "type": "number",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+            },
+            "credit": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "agent-profile/sample-agent-five, agent-profile/sample-agent-four, agent-profile/sample-agent-one and 4 more pages (7 in all)",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            },
+            "alt": {
+              "type": "string",
+              "x-needed": "stops",
+              "x-shows": "agent-profile/sample-agent-five, agent-profile/sample-agent-four, agent-profile/sample-agent-one and 4 more pages (7 in all)",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "file",
+            "w",
+            "h",
+            "credit",
+            "alt"
+          ]
+        }
+      },
+      "required": [
+        "default",
+        "team"
+      ],
+      "additionalProperties": {
+        "type": "object",
+        "x-needed": "changes",
+        "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+        "properties": {
+          "file": {
+            "type": "string",
+            "x-needed": "changes",
+            "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+            "minLength": 1
+          },
+          "w": {
+            "type": "number",
+            "x-needed": "stops",
+            "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+          },
+          "h": {
+            "type": "number",
+            "x-needed": "stops",
+            "x-absent": "the build stops with a stack trace (check-pack names the key first)"
+          },
+          "credit": {
+            "type": "string",
+            "x-needed": "stops",
+            "x-shows": "buying",
+            "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+            "minLength": 1
+          },
+          "alt": {
+            "type": "string",
+            "x-needed": "stops",
+            "x-shows": "buying",
+            "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "file",
+          "w",
+          "h",
+          "credit",
+          "alt"
+        ]
+      }
+    },
+    "mega": {
+      "type": "object",
+      "description": "The five mega-menu panels",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "buy": {
+          "type": "object",
+          "description": "Mega-menu panel Buy",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "properties": {
+            "eyebrow": {
+              "type": "string",
+              "description": "Small line",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string",
+              "description": "Panel heading",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "description": "Panel paragraph",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "cta": {
+              "type": "array",
+              "description": "Button as [label, path, wizard id]",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "primary": {
+              "type": "array",
+              "description": "Menu links as [label, path, note, wizard id]",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "x-needed": "changes",
+                "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "citiesTitle": {
+              "type": "string",
+              "description": "Heading of the city list",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "eyebrow",
+            "title",
+            "text",
+            "cta",
+            "primary",
+            "citiesTitle"
+          ]
+        },
+        "sell": {
+          "type": "object",
+          "description": "Mega-menu panel Sell",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "properties": {
+            "eyebrow": {
+              "type": "string",
+              "description": "Small line",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string",
+              "description": "Panel heading",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "description": "Panel paragraph",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "cta": {
+              "type": "array",
+              "description": "Button as [label, path, wizard id]",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "primary": {
+              "type": "array",
+              "description": "Menu links as [label, path, note, wizard id]",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "x-needed": "changes",
+                "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "citiesTitle": {
+              "type": "string",
+              "description": "Heading of the city list",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "eyebrow",
+            "title",
+            "text",
+            "cta",
+            "primary",
+            "citiesTitle"
+          ]
+        },
+        "areas": {
+          "type": "object",
+          "description": "Mega-menu panel Areas",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "properties": {
+            "eyebrow": {
+              "type": "string",
+              "description": "Small line",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string",
+              "description": "Panel heading",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "description": "Panel paragraph",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "cta": {
+              "type": "array",
+              "description": "Button as [label, path, wizard id]",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "eyebrow",
+            "title",
+            "text",
+            "cta"
+          ]
+        },
+        "team": {
+          "type": "object",
+          "description": "Mega-menu panel Team",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "properties": {
+            "eyebrow": {
+              "type": "string",
+              "description": "Small line",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string",
+              "description": "Panel heading",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "description": "Panel paragraph",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "cta": {
+              "type": "array",
+              "description": "Button as [label, path, wizard id]",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "required": [
+            "eyebrow",
+            "title",
+            "text",
+            "cta"
+          ]
+        },
+        "about": {
+          "type": "object",
+          "description": "Mega-menu panel About",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "properties": {
+            "eyebrow": {
+              "type": "string",
+              "description": "Small line",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "title": {
+              "type": "string",
+              "description": "Panel heading",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string",
+              "description": "Panel paragraph",
+              "x-needed": "changes",
+              "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+              "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+              "minLength": 1
+            },
+            "cta": {
+              "type": "array",
+              "description": "Button as [label, path, wizard id]",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "primary": {
+              "type": "array",
+              "description": "Menu links as [label, path, note, wizard id]",
+              "x-needed": "stops",
+              "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+              "minItems": 1,
+              "items": {
+                "type": "array",
+                "x-needed": "changes",
+                "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "eyebrow",
+            "title",
+            "text",
+            "cta",
+            "primary"
+          ]
+        }
+      },
+      "required": [
+        "buy",
+        "sell",
+        "areas",
+        "team",
+        "about"
+      ]
+    },
+    "hvCityDefault": {
+      "type": "string",
+      "description": "City name the home-value form shows on pages with no city",
+      "x-needed": "stops",
+      "x-shows": "home_value, home",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "minLength": 1
+    },
+    "ogImage": {
+      "type": "string",
+      "description": "Path of the social share picture (an /assets/ path)",
+      "x-needed": "changes",
+      "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+      "minLength": 1
+    },
+    "emptyLine": {
+      "type": "string",
+      "description": "Line shown on a page that has no listings yet",
+      "x-needed": "stops",
+      "x-shows": "homes-for-sale-in-sample-city-1, homes-for-sale-in-sample-city-2, homes-for-sale-in-sample-city-3 and 5 more pages (8 in all)",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "minLength": 1
+    },
+    "areasHome": {
+      "type": "object",
+      "description": "Heading block of the areas band on the home page",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "eyebrow": {
+          "type": "string",
+          "description": "Small line above the heading",
+          "x-needed": "stops",
+          "x-shows": "home",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "heading": {
+          "type": "string",
+          "description": "Heading (use *word* for the emphasised word)",
+          "x-needed": "changes",
+          "x-shows": "home",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "minLength": 1
+        },
+        "lead": {
+          "type": "string",
+          "description": "Paragraph under the heading",
+          "x-needed": "stops",
+          "x-shows": "home",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "eyebrow",
+        "heading",
+        "lead"
+      ]
+    },
+    "areasHub": {
+      "type": "object",
+      "description": "Heading block of the /areas-we-serve/ page",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "eyebrow": {
+          "type": "string",
+          "description": "Small line above the heading",
+          "x-needed": "stops",
+          "x-shows": "areas-we-serve",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "heading": {
+          "type": "string",
+          "description": "Heading",
+          "x-needed": "changes",
+          "x-shows": "areas-we-serve",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "minLength": 1
+        },
+        "lead": {
+          "type": "string",
+          "description": "Paragraph under the heading",
+          "x-needed": "stops",
+          "x-shows": "areas-we-serve",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "eyebrow",
+        "heading",
+        "lead"
+      ]
+    },
+    "orgLogo": {
+      "type": "string",
+      "description": "Path of the organisation logo used in the JSON-LD (an /assets/ path)",
+      "x-needed": "changes",
+      "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+      "minLength": 1
+    },
+    "contentDate": {
+      "type": "string",
+      "description": "ISO date the content was written; the sitemap lastmod value",
+      "x-needed": "changes",
+      "x-absent": "the build runs; sitemap.xml lastmod is the word undefined",
+      "minLength": 1
+    },
+    "teamGroups": {
+      "type": "array",
+      "description": "Groups of the team page; a team row joins the first group whose match pattern fits its group key",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "x-needed": "changes",
+        "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Group key a team row carries",
+            "x-needed": "changes",
+            "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "description": "Short label",
+            "x-needed": "stops",
+            "x-shows": "team",
+            "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "description": "Heading of the group (*word* is emphasised)",
+            "x-needed": "changes",
+            "x-shows": "team",
+            "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+            "minLength": 1
+          },
+          "match": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Regular expression a team row group key must match (null for the last group, which takes everyone else)",
+            "x-needed": "changes",
+            "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "title",
+          "match"
+        ]
+      }
+    },
+    "brokerOf": {
+      "type": "object",
+      "description": "Agent licence number to the licence number of the broker of record (must be a number held in the settings row licences)",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {},
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minProperties": 0
+    },
+    "brokerName": {
+      "type": "object",
+      "description": "Broker licence number to the broker company name",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {},
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "t": {
+      "type": "object",
+      "description": "Small texts the templates use",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "reviewsSource": {
+          "type": "string",
+          "description": "Source line of a review that has no givenOn date",
+          "x-needed": "none",
+          "x-shows": "",
+          "x-absent": "only reviews with no givenOn show the gap",
+          "minLength": 1
+        },
+        "teamNote": {
+          "type": "string",
+          "description": "Note under the team page",
+          "x-needed": "changes",
+          "x-shows": "team",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "minLength": 1
+        },
+        "postsNote": {
+          "type": "string",
+          "description": "Note on the blog page",
+          "x-needed": "changes",
+          "x-shows": "blog",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "minLength": 1
+        },
+        "listingsDesc": {
+          "type": "string",
+          "description": "Meta description of the listings page",
+          "x-needed": "stops",
+          "x-shows": "listings",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "teamNote",
+        "postsNote",
+        "listingsDesc"
+      ]
+    },
+    "agentsNote": {
+      "type": "object",
+      "description": "The line on each city agent page naming the agents who serve the city",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Template with {city}, {primary} and {extra}",
+          "x-needed": "stops",
+          "x-shows": "realtor-in-sample-city-1, realtor-in-sample-city-2, realtor-in-sample-city-3",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minLength": 1
+        },
+        "primary": {
+          "type": "string",
+          "description": "Name of the agent who serves every city",
+          "x-needed": "changes",
+          "x-shows": "realtor-in-sample-city-1, realtor-in-sample-city-2, realtor-in-sample-city-3",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 3 output file(s)",
+          "minLength": 1
+        },
+        "extraCities": {
+          "type": "array",
+          "description": "City slugs whose agent page gets agentsNote.extra",
+          "x-needed": "stops",
+          "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "extra": {
+          "type": "string",
+          "description": "Text added after the primary name on the pages of the cities in extraCities (starts with a space)",
+          "x-needed": "changes",
+          "x-shows": "realtor-in-sample-city-2",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 1 output file(s)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "text",
+        "primary",
+        "extraCities",
+        "extra"
+      ]
+    },
+    "homeSearchHost": {
+      "type": "string",
+      "description": "Host name of the outside home-search site; the build stops if a link to it is left in the client view",
+      "x-needed": "stops",
+      "x-shows": "",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "minLength": 1
+    },
+    "sourceLinks": {
+      "type": "object",
+      "description": "Link targets for source phrases in running text",
+      "x-needed": "none",
+      "x-absent": "UNPROVEN: read only when page text cites Census, Homes.com or the DRE lookup; absent gives an undefined link",
+      "properties": {
+        "agentProfile": {
+          "type": "string",
+          "description": "Link for the text \"Homes.com\"",
+          "x-needed": "none",
+          "x-absent": "no change in the built output of the plain pack",
+          "minLength": 1
+        },
+        "licenceLookup": {
+          "type": "string",
+          "description": "Link for the text \"DRE public lookup\"",
+          "x-needed": "none",
+          "x-absent": "no change in the built output of the plain pack",
+          "minLength": 1
+        },
+        "censusDefault": {
+          "type": "string",
+          "description": "Link for Census text on a page that has no facts file",
+          "x-needed": "none",
+          "x-absent": "no change in the built output of the plain pack",
+          "minLength": 1
+        }
+      }
+    },
+    "securityExpires": {
+      "type": "string",
+      "description": "Expiry date of /.well-known/security.txt",
+      "x-needed": "changes",
+      "x-absent": "the build runs; .well-known/security.txt reads \"Expires: undefined\"",
+      "minLength": 1
+    },
+    "wizard": {
+      "type": "object",
+      "description": "Wizard texts",
+      "x-needed": "stops",
+      "x-absent": "the build stops with a stack trace (check-pack names the key first)",
+      "properties": {
+        "financingConsent": {
+          "type": "string",
+          "description": "Label of the financing consent box in the wizards",
+          "x-needed": "changes",
+          "x-shows": "404, accessibility-statement, agent-profile/sample-agent-five and 27 more pages (30 in all)",
+          "x-absent": "the build runs; the text it fills is empty or the word undefined, on 30 output file(s)",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "financingConsent"
+      ]
+    },
+    "clientWords": {
+      "type": "array",
+      "description": "Words of this client that must never appear in kit code (test only; the no-client-words test reads it)",
+      "x-needed": "none",
+      "x-absent": "no effect on the build (a test reads it)"
+    },
+    "widePattern": {
+      "type": "string",
+      "description": "Regular expression on a city slug; a match marks the city as wide in the city view",
+      "x-needed": "none",
+      "x-absent": "UNPROVEN: absent makes an undefined pattern, which matches every slug; where the wide flag shows was not traced",
+      "minLength": 1
+    },
+    "look": {
+      "type": [
+        "object",
+        "string"
+      ],
+      "description": "Optional: which look the build uses ({\"v\":4} is today; {\"recipe\":\"<name>\"} for a recipe of factory/looks); no key means v4",
+      "x-needed": "optional",
+      "x-absent": "the build uses look v4 (today's look); --recipe <name> on the command line also picks a look"
+    }
+  },
+  "required": [
+    "areas",
+    "hero",
+    "trust",
+    "homeSearchUrl",
+    "phone",
+    "demo",
+    "instagram",
+    "photos",
+    "name",
+    "slug",
+    "files",
+    "origin",
+    "photoLicenceUrls",
+    "site",
+    "route",
+    "partners",
+    "heroPhotos",
+    "mega",
+    "hvCityDefault",
+    "ogImage",
+    "emptyLine",
+    "areasHome",
+    "areasHub",
+    "orgLogo",
+    "contentDate",
+    "teamGroups",
+    "brokerOf",
+    "brokerName",
+    "t",
+    "agentsNote",
+    "homeSearchHost",
+    "sourceLinks",
+    "securityExpires",
+    "wizard",
+    "widePattern"
+  ],
+  "title": "Signal kit pack.json",
+  "description": "Every client value of one pack. Each key: x-needed = stops (the build stops without it), changes (the build runs and the output changes) or none; x-shows = where it shows on the site; x-absent = what happens when it is absent. PACK.md lists them with the files of a pack.",
+  "x-source": "Made from removal runs: each key removed from a copy of packs/plain, the build run, the output compared (PACK.md, \"How this was found\")."
+}

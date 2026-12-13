@@ -12,7 +12,9 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import './lib/precheck.mjs';   // first: the pack checker (check-pack.mjs) runs before anything reads the pack, and stops the build with its lines
 import { load, check, place } from './lib/content.mjs';
+import { siteCss } from './lib/measure-inputs.mjs';
 import { render, loadPartials, esc } from './lib/render.mjs';
 import * as IMG from './tools/images.mjs';
 import { wizardsHtml } from './lib/wizards.mjs';
@@ -64,10 +66,8 @@ const byId = new Map(rows.concat(FX).map((r) => [r.id, r]));
 const of = (coll) => rows.filter((r) => r.collection === coll);
 const S = byId.get('settings').data;
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex').slice(0, 10);
-const minCss = (c) => c.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ').replace(/\s*([{};,>])\s*/g, '$1').replace(/;}/g, '}').trim();
-const fontsCss = PK.read(path.join(DESIGN, 'assets/fonts/fonts.css')).split('@font-face').filter((b, i) => i === 0 || !/font-family: '(Fraunces|Instrument Sans|Manrope)'/.test(b)).join('@font-face');
 const ASSET_SRC = {
-  css: ['app', 'css', minCss([fontsCss.replace(/url\((?!\/)([^)]+)\)/g, 'url(/assets/fonts/$1)'), PK.read(path.join(DESIGN, 'foundations/base.css')), PK.read(path.join(ROOT, 'src/v4/site.css')), PK.read(path.join(ROOT, 'src/pages/pages.css'))].join('\n'))],
+  css: ['app', 'css', siteCss(PK.read, ROOT)],
   site: ['site', 'js', PK.read(path.join(ROOT, 'src/v4/site.js')).split('var q = new URLSearchParams(location.search);').join("var q = new URLSearchParams('');").split("new URLSearchParams(location.search).get('rise')").join('null').split("new URLSearchParams(location.search).get('state')").join('null').split("\n  };\n  function check(id, show) {").join("\n  };\n  Object.keys(rules).forEach(function (id) { if (!document.getElementById(id)) delete rules[id]; });   // fields moved to the wizard\n  function check(id, show) {")],
   pages: ['pages', 'js', PK.read(path.join(ROOT, 'src/pages/pages.js'))],
   wizard: ['wizard', 'js', PK.read(path.join(ROOT, 'src/pages/wizard.js'))],
