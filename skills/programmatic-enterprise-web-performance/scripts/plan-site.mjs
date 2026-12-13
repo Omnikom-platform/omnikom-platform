@@ -116,6 +116,40 @@ if (!vt.ok || !vb.ok) {
   for (const e of [...vt.errors, ...vb.errors].slice(0, 10)) console.log(`  ${e.rule} ${e.path}: ${e.message}`);
   process.exit(1);
 }
+// The business read (job PROFILE-FROM-DATA, owner 2026-12-13 17:26: "the decision on making the website will never come from before the data"):
+// {pewp}/business-read.json holds the site type and the audiences the data shows, each resting on rows (file + field and/or quote). The form's
+// answers are drafts: where the read exists the plan follows it. A type or audience with no row that checks out is BLOCKED, nothing written.
+const readPath = path.join(pewp, "business-read.json");
+let readDoc = null;
+try { readDoc = j(readPath); } catch (e) { if (e.code !== "ENOENT") readDoc = { bad: e.message }; }
+const blockPlan = (why, unblock) => { if (args.includes("--as-step")) { console.log(`BLOCKED: ${why} | unblocks: ${unblock}`); process.exit(3); } console.error(`plan refused: ${why}`); process.exit(1); };
+if (args.includes("--require-business-read") && !readDoc) blockPlan("no business-read.json: the plan never comes before the data", "run the business-read step");
+function rowHolds(row) { // a row counts only when its file is in the run, its field is set and its words are found
+  if (!row || typeof row.file !== "string" || !row.file) return false;
+  const f = path.resolve(pewp, row.file);
+  if (!f.startsWith(path.dirname(pewp) + path.sep) || !fs.existsSync(f)) return false;
+  let hay;
+  try { hay = fs.readFileSync(f, "utf8"); } catch { return false; }
+  if (row.field) {
+    let v; try { v = String(row.field).split(".").reduce((o, k) => (o == null ? undefined : o[k]), JSON.parse(noBom(hay))); } catch { return false; }
+    if (v == null || v === "" || (Array.isArray(v) && !v.length)) return false;
+    hay = typeof v === "string" ? v : JSON.stringify(v);
+  } else if (!row.quote) return false;
+  if (row.quote && !hay.toLowerCase().includes(String(row.quote).toLowerCase())) return false;
+  return true;
+}
+const basis = { state: "no business read", siteType: null, audiences: [], questions: [] };
+if (readDoc) {
+  if (readDoc.bad) blockPlan(`business-read.json cannot be read (${readDoc.bad})`, "run the business-read step again");
+  const held = (x) => (x && typeof x.value === "string" && x.value.trim() && Array.isArray(x.rows) ? { value: x.value.trim(), rows: x.rows.filter(rowHolds) } : null);
+  const st = held(readDoc.read?.siteType);
+  if (!st || !st.rows.length) blockPlan("the site type rests on no data row", "the business-read step names the file and field the site type comes from");
+  const auds = (readDoc.read?.audiences || []).slice(0, 2).map(held);
+  if (!auds.length || auds.some((x) => !x || !x.rows.length)) blockPlan("an audience rests on no data row", "the business-read step names the file and field each audience comes from");
+  basis.state = "from business read"; basis.siteType = st; basis.audiences = auds;
+  basis.questions = (readDoc.questions || []).filter((q) => q && q.form && q.data).map((q) => ({ field: q.field, form: q.form, data: q.data, rows: q.rows || [] }));
+  if (basis.audiences.length) business.audience = basis.audiences.map((x) => x.value).join(" and ");
+}
 let industry = null;
 if (business.industry) { try { industry = loadIndustry(business.industry); } catch (e) { console.log(`ERROR plan cannot judge: ${e.message}`); process.exit(2); } }
 // the prompt map (approved copy first); a bad map or a bad fact stops the plan before anything is written
@@ -314,7 +348,7 @@ for (const pg of pages) pg.brief = `plan/briefs/${pg.slug}.md`;
 for (const pg of pages) fs.writeFileSync(path.join(pewp, pg.brief), briefMd(pg));
 
 writeJson("sitemap.json", {
-  version: 1, business: business.domain, generatedAt: OPTS.today, source: "targets.json",
+  version: 1, business: business.domain, generatedAt: OPTS.today, source: "targets.json", basis,
   summary: { pages: pages.length, clusterPages: pages.filter((x) => x.cluster).length, supportPages: pages.filter((x) => !x.cluster).length, links: links.length, programmaticPages: pages.filter((x) => x.programmatic).length },
   pages: pages.map((pg) => ({ path: pg.path, slug: pg.slug, cluster: pg.cluster ? pg.cluster.id : null, role: pg.role, kind: pg.kind, parent: pg.parent, children: children(pg), primaryQuery: pg.cluster ? pg.cluster.primaryQuery : null, intent: pg.cluster ? pg.cluster.intent : null, location: pg.cluster?.location || null, title: pg.title, h1: pg.h1, metaDescription: pg.metaDescription, schema: pg.schema, programmatic: pg.programmatic, isNew: pg.isNew, wordRange: pg.wordRange, brief: pg.brief, ...(pg.prompts?.length ? { prompts: pg.prompts.map((r) => r.id) } : {}) })),
   links,
@@ -433,6 +467,7 @@ fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.
   "| Rank | Item | Impact | Effort | Quick win |", "|---|---|---|---|---|", ...order.map((x) => `| ${x.rank} | ${x.what} | ${x.impact} | ${x.effort} | ${x.quickWin ? "yes" : ""} |`), "",
   ...(found.causes.length ? ["Fixes from the analysis (task rows):"] : []), ...findLines, ...(found.unread.length ? [`Not read (cannot be parsed): ${found.unread.join(", ")}`] : []), "",
   ...gapLines, "",
+  ...(basis.questions.length ? [...basis.questions.map((q) => `Question: the form said ${q.form}; the data says ${q.data}`), ""] : []),
   `Programmatic data source: ${OPTS.dataSource || "TO DECIDE (plan/programmatic.json)"}.`, `Off-site link gap: ${offsite.links.status}.`,
   ...(pm ? [`Prompt map (${pm.rel}): ${promptLine}; the file plan/prompt-coverage.json says which page answers which prompt.`] : []), ""].join("\n"));
 writePlanDigest(planDir); // last write into plan/: the one file the person signs (plan/digest.json)
