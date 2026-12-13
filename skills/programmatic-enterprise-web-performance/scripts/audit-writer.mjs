@@ -18,7 +18,7 @@ import { isMain } from "./lib-main.mjs";
 import { ask as askModel, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { locate } from "./state.mjs";
-import { TOPICS, MIN_SECTIONS, MAX_SECTIONS, PLAIN_TOPIC, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
+import { TOPICS, MIN_SECTIONS, WRITER_MAX_SECTIONS, PLAIN_TOPIC, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
 import { checkWriter, MIN_REPORT_PAGES, MAX_REPORT_PAGES } from "./lib-writer-check.mjs";
 import { CHART_KINDS } from "./client-copy-charts.mjs";
 
@@ -50,7 +50,7 @@ function look(answer) {
 const fill = (brief, playbook, pewp, files, topics, fixes, charts) => brief.split("{{PLAYBOOK}}").join(playbook).split("{{PEWP}}").join(norm(pewp)).split("{{FILES}}").join(files.length ? files.join("\n") : "(none: no gathered step left a .json file)")
   .split("{{TOPICS}}").join(topics.map((s) => "- " + s.id + ": " + s.what).join("\n")).split("{{CHARTS}}").join(charts.length ? charts.map((k) => "- " + k + ": " + CHART_WORDS[k]).join("\n") : "(none: no kind with a chart was gathered)")
   .split("{{FIXES}}").join(fixes.map((f) => "- " + f.id + ": " + f.fix + " (may rest on: " + (f.evidence || []).map((t) => PLAIN_TOPIC[t]).join(", ") + ")").join("\n"))
-  .split("{{MINMAX}}").join(MIN_SECTIONS + " to " + MAX_SECTIONS).split("{{PAGES}}").join(MIN_REPORT_PAGES + " to " + MAX_REPORT_PAGES);
+  .split("{{MINMAX}}").join(MIN_SECTIONS + " to " + WRITER_MAX_SECTIONS).split("{{PAGES}}").join(MIN_REPORT_PAGES + " to " + MAX_REPORT_PAGES);
 
 export async function write(io, argv) {
   const out = (l) => io.log(l);

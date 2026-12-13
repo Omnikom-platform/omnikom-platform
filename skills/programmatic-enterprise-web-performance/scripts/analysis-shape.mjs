@@ -4,7 +4,8 @@
 // The keys, exactly: business, verdict, numbers, have, back, sections, plan. Bounds (counts and lengths of the texts) are in the code below, one line each.
 // Not here: the 200 character limit, the pointer rules, digits outside a pointer: those are analysis-check.mjs's.
 export const MIN_SECTIONS = 2;   // the floor: fewer gathered kinds of source than this and judge.mjs asks no model (exit 4)
-export const MAX_SECTIONS = 4;
+export const MAX_SECTIONS = 4;   // the judge's own limit
+export const WRITER_MAX_SECTIONS = 6;   // the audit writer's limit: one section per gathered topic (HEAD for the owner, 2026-12-13 14:30)
 // The size of a page, in lines (AB-8c; measured on the printed bakery: a section of 13 lines takes about 30 percent of the page's height)
 export const PAGE_LINES = 40;
 export const GAP_LINES = 2;    // between two sections on one page
@@ -84,7 +85,7 @@ export function fixesProblem(fixes) {
 
 // floor: false leaves the floor of pages to the caller (analysis-copy.mjs stops on it in its own words)
 // fixEvidence ({ fix id: [topics] }) and fileTopics (fileTopicsOf) together switch on the check that a plan row rests on its own kind of evidence
-export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = true, fixEvidence = null, fileTopics = null } = {}) {
+export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = true, fixEvidence = null, fileTopics = null, maxSections = MAX_SECTIONS } = {}) {
   const bad = [];
   const say = (at, what) => bad.push(at + ": " + what);
   // a text: not empty, no space at its start or end, within bounds; returns whether it is a usable text
@@ -127,7 +128,7 @@ export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = tr
   });
   if ("back" in obj && list(obj.back, "$.back", 1, 5)) obj.back.forEach((b, i) => text(b, "$.back[" + i + "]"));
 
-  if ("sections" in obj && list(obj.sections, "$.sections", MIN_SECTIONS, MAX_SECTIONS)) {
+  if ("sections" in obj && list(obj.sections, "$.sections", MIN_SECTIONS, maxSections)) {
     const seen = new Set();
     obj.sections.forEach((s, i) => {
       const at = "$.sections[" + i + "]";
@@ -154,7 +155,7 @@ export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = tr
     });
   }
 
-  if (floor && Array.isArray(obj.sections) && obj.sections.length >= MIN_SECTIONS && obj.sections.length <= MAX_SECTIONS && obj.sections.every(isObj)) {
+  if (floor && Array.isArray(obj.sections) && obj.sections.length >= MIN_SECTIONS && obj.sections.length <= maxSections && obj.sections.every(isObj)) {
     const k = fullPages(obj.sections);
     if (k < MIN_PAGES) say("$.sections", "the sections fill " + k + " page(s) at least half full and the report needs " + MIN_PAGES + " (a page is about " + PAGE_LINES + " lines: a section's heading and lede 5, a point 1 or 2, a table 2 plus its rows): use more of what the files hold");
   }
