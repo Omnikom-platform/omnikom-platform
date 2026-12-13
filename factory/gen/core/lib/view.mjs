@@ -3,6 +3,7 @@
 import { fillArea } from './routes.mjs';
 import { defaultSections, KINDS } from './types.mjs';
 import { stop } from './stop.mjs';
+import { esc } from './render.mjs';
 import { dropRepeatedHeadings, tocFor, ledeIsLong } from './look.mjs';
 import { emptyMedia, areaPicture, picture, relOf, creditLine } from './media.mjs';
 
@@ -115,6 +116,27 @@ function formView(plan, id, route, channel, live) {
     hidden: [{ name: 'form', value: String(f.id) }, { name: 'page', value: route }, { name: 'channel', value: channel ? String(channel) : '' }],
     draftNote: live ? '' : 'This draft does not send your message.',
   };
+}
+
+// A family member page (one page per place): a select of the form that has an option equal to the page's place (trimmed, any case)
+// starts on that option. The template prints every option as <option>text</option>, so the first equal option of such a select gets its
+// "selected" attribute here, on the printed html; anything else (no place, no equal option, other fields) is returned as it came.
+export function markAreaOption(html, form, areaName) {
+  const want = String(areaName || '').trim().toLowerCase();
+  if (!want || !form || !Array.isArray(form.fields)) return html;
+  let out = html;
+  for (const f of form.fields) {
+    if (!f.isSelect) continue;
+    const at = f.options.findIndex((o) => String(o).trim().toLowerCase() === want);
+    if (at < 0) continue;
+    const head = '<select id="f-' + esc(form.id) + '-' + esc(f.name) + '"';
+    const from = out.indexOf(head), to = from < 0 ? -1 : out.indexOf('</select>', from);
+    if (to < 0) continue;
+    const parts = out.slice(from, to).split('<option>');   // parts[0] is the select tag; option i is parts[i + 1]
+    if (parts.length <= at + 1) continue;
+    out = out.slice(0, from) + parts.map((p, i) => (i === 0 ? p : (i === at + 1 ? '<option selected>' : '<option>') + p)).join('') + out.slice(to);
+  }
+  return out;
 }
 
 export function pageView({ plan, entry, words = null, live = false, siteUrl = '', index, collections = new Map(), media = emptyMedia() }) {

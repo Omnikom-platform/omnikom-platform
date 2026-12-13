@@ -11,7 +11,7 @@ import { verifyLock, lockVersion } from './lib/lock.mjs';
 import { expandRoutes, collectionEntries } from './lib/routes.mjs';
 import { KINDS } from './lib/types.mjs';
 import { wordsName, parseWords } from './lib/words.mjs';
-import { siteView, menusFor, pageView, makeIndex, val } from './lib/view.mjs';
+import { siteView, menusFor, pageView, makeIndex, val, markAreaOption } from './lib/view.mjs';
 import { localize } from './lib/spell.mjs';
 import { readMedia, relOf, picture, creditsHtml, pictureStops } from './lib/media.mjs';
 import { runGates } from './lib/gates.mjs';
@@ -145,7 +145,8 @@ async function buildInto({ root, out, live, templates }) {
     const rootCtx = { site, page: v.page, menus: menusFor(plan, e.route, { credits: media.publicRows.length > 0 }) };
     let html;
     try {
-      const main = v.sections.map((s) => render(partials['section-' + s.kind], [rootCtx, s], partials, 'section-' + s.kind)).join('\n');
+      const place = e.familyId && e.area ? e.area.name : '';   // a family member page: its forms' place select starts on this place
+      const main = v.sections.map((s) => { const h = render(partials['section-' + s.kind], [rootCtx, s], partials, 'section-' + s.kind); return s.kind === 'form' ? markAreaOption(h, s.form, place) : h; }).join('\n');
       html = render(partials.layout, [{ ...rootCtx, main }], partials, 'layout');
     } catch (err) { throw stop('G-TEMPLATE', e.route + ': ' + err.message); }
     pages.push({ route: e.route, type: e.type, html });
