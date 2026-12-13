@@ -80,6 +80,34 @@ try {
   check("E: no snapshot: exit 0, words from the offer and the kind alone", re.code === 0 && be.vocabulary?.length > 0 && Object.values(be.vocabularySource || {}).every((s) => s === "offer" || s === "kind"), `${re.code} ${JSON.stringify(be.vocabularySource)}`);
   check("nothing under site-checks was written but the client's own business.json and business-definition.md", fs.readdirSync(a.pewp).every((f) => ["business.json", "business-definition.md"].includes(f)), fs.readdirSync(a.pewp).join());
 
+  // V1 (VOCABFIX): intake then classify, twice in a row, with the vocabulary delegated (the head answers for the owner with the derived words): classify never ends NEEDS-INPUT for it
+  const ownerAns = (b) => Object.fromEntries(["name", "kind", "offer", "audience", "goals", "competitors", "brand.constraints", "market.country", "market.language", "locations", "launchState", "existing.site", "existing.searchConsole", "existing.businessProfile", "existing.socials"].map((f) => [f, { value: f.split(".").reduce((x, k) => x?.[k], b), answeredBy: "owner" }]));
+  const intake = (c) => run("intake.mjs", ["https://harborlane.test/", "--cwd", path.dirname(path.dirname(path.dirname(c.pewp))), "--refresh"]);
+  for (const [tag, deleg] of [["v1-plain", false], ["v1-deleg", true]]) {
+    const b0 = biz(), cl = client(tag, b0), provs = [], codes = [];
+    const ans = ownerAns(b0); if (deleg) ans.vocabulary = { value: ["staging", "open houses"], answeredBy: { by: "head of operations", delegatedBy: "owner", at: "2026-12-13T02:00:00Z" } };
+    w(path.join(cl.pewp, "intake-answers.json"), ans);
+    let lastOut = "";
+    for (let i = 0; i < 2; i++) { const ri = await intake(cl); const rc = await classify(cl); codes.push(ri.code + "/" + rc.code); if (ri.code !== 0) lastOut = "INTAKE " + ri.out.slice(0, 600); provs.push(cl.biz().provenance?.vocabulary); if (ri.code === 0) lastOut = rc.out; }
+    check("V1 " + tag + ": intake then classify twice: the second classify exits 0, not NEEDS-INPUT for vocabulary", codes[1] === "0/0" && !/vocabulary not answered/.test(lastOut), codes.join(" ") + " " + lastOut.slice(-250));
+    check("V1 " + tag + ": provenance.vocabulary is the one accepted value both times (" + (deleg ? "delegated" : "derived") + ")", provs[0] === provs[1] && provs[0] === (deleg ? "delegated" : "derived"), JSON.stringify(provs));
+  }
+  // V3 (VOCABFIX): a delegated vocabulary whose record says from "derived" (the head signed the old single-word list) is re-derived as phrases and stamped derived; a typed one is kept
+  const oldList = ["real estate agent", "home", "buying", "selling", "north", "bay", "broker", "years", "backed", "keel", "real"];
+  const dBiz = (from) => biz({ offer: "Home buying and selling in Port Alder and the North Bay with a broker of 35+ years, backed by Keel Real Estate Services", vocabulary: oldList, vocabularySource: Object.fromEntries(oldList.map((x) => [x, "offer"])),
+    delegations: { vocabulary: { by: "head of operations", delegatedBy: "owner", at: "2026-12-13T02:52:56.504Z", ...(from ? { from } : {}) } }, provenance: { ...biz().provenance, vocabulary: "delegated" } });
+  const v3 = client("v3", dBiz("derived")), r3 = await classify(v3), b3 = v3.biz();
+  check("V3: delegated from 'derived': vocabulary holds 'north bay' and none of north/bay/years/backed/real alone; classify exit 0", r3.code === 0 && b3.vocabulary.includes("north bay") && !b3.vocabulary.some((x) => ["north", "bay", "years", "backed", "real"].includes(x)), r3.code + " " + JSON.stringify(b3.vocabulary));
+  check("V3: stamped derived with a source for each word, the stale delegation record gone", b3.provenance.vocabulary === "derived" && b3.vocabulary.every((x) => b3.vocabularySource?.[x]) && !b3.delegations?.vocabulary, JSON.stringify([b3.provenance.vocabulary, b3.delegations]));
+  const v3b = client("v3b", dBiz(null)), r3b = await classify(v3b), b3b = v3b.biz();
+  check("V3: a delegation with no from 'derived' (a person typed the words) is kept as it is", r3b.code === 0 && JSON.stringify(b3b.vocabulary) === JSON.stringify(oldList) && b3b.provenance.vocabulary === "delegated", r3b.code + " " + JSON.stringify([b3b.vocabulary, b3b.provenance.vocabulary]));
+  // V2 (VOCABFIX): the derived words are phrases, no filler
+  const { deriveVocabulary } = await import("./classify-business.mjs");
+  const dv = deriveVocabulary({ name: "Harbor Lane Realty", domain: "harborlane.test", kind: "real-estate-agent", locations: [{ name: "Port Alder, CA" }], offer: "Home buying and selling in Port Alder and the North Bay with a broker of 35+ years, backed by Keel Real Estate Services" }).vocabulary;
+  check("V2: a phrase stays one item (north bay) and its words are not items alone", dv.includes("north bay") && !dv.includes("north") && !dv.includes("bay"), JSON.stringify(dv));
+  check("V2: no filler or leftover single words (years, backed, real), no place", dv.every((x) => !["years", "backed", "real", "port", "alder", "services"].includes(x)) && !dv.some((x) => /\bport alder\b/.test(x)), JSON.stringify(dv));
+  check("V2: real estate and home buying are kept as phrases; every item is in the source text", dv.includes("real estate agent") && dv.includes("home buying") && dv.every((x) => ("home buying and selling in port alder and the north bay with a broker of 35+ years, backed by keel real estate services real estate agent").includes(x)), JSON.stringify(dv));
+
   // F: research-gsc with the staff answer No
   let hits = 0;
   const srv = http.createServer((q, s) => { hits++; s.setHeader("content-type", "application/json"); s.end(JSON.stringify({ siteEntry: [] })); });
