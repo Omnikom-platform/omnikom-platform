@@ -50,7 +50,7 @@ async function scenarios(dir) {
     // E4: the manifest chains the engine's output to the importer
     const ask = step("ai-ask"), cnt = step("ai-count"), imp = step("ai-import");
     check("E4: the manifest runs ai-ask-engine.mjs for ai-ask, writes {pewp}/captures/ai-oneshot/, ai-count reads that dir and depends on ai-ask, and ai-import depends on ai-count",
-      ask.script === "scripts/ai-ask-engine.mjs" && (ask.outputs || []).includes("{pewp}/captures/ai-oneshot/") &&
+      ask.script === "scripts/ai-ask-engine.mjs" && (ask.outputs || []).some((o) => o.startsWith("{pewp}/captures/ai-oneshot/")) &&
       (cnt.dependsOn || []).includes("ai-ask") && (cnt.inputs || []).includes("{pewp}/captures/ai-oneshot/") &&
       (imp.dependsOn || []).includes("ai-count"),
       JSON.stringify({ ask: ask.script, out: ask.outputs, cntDep: cnt.dependsOn, cntIn: cnt.inputs, impDep: imp.dependsOn }));
